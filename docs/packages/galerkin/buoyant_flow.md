@@ -52,9 +52,10 @@ result.relative_energy_balance, result.continuation, result.warnings
   eps T0 / ΔT: against the same case at 0 K, 1e-4 K at 300 K agrees to 5e-10 and 1e-6 K to 3e-8. The floor
   accepts only a stalled iteration, never ends a falling one (`galerkin._rounding_floor.rounding_stop`): Newton
   converges when its residual in the rows' own scale reaches 1e-10, and stops at rounding when the floored one is
-  at 1e-10, every group still above 1e-10 in its own scale is within 4 eps of its terms' absolute size, and the
-  own residual has stalled (it falls by less than half in an iteration) or no iteration is left;
-  `stopped_at_rounding` says which. The floored norm alone admits 100 eps, far above the rounding of the rows (a
+  at 1e-10, every group still above 1e-10 in its own scale is within 1 eps of its terms' absolute size, and the
+  own residual has stalled (it falls by less than half in an iteration). When `newton_iterations` are used up the
+  last state needs the same stall; a state still falling is not a rounding stop, and the solve (or that
+  continuation step) is unconverged. `stopped_at_rounding` says which stop it was. The floored norm alone admits 100 eps, far above the rounding of the rows (a
   stalled residual is 0.1 to 0.25 eps of its terms): below about 3e-10 K at 300 K a slow early Newton phase,
   falling by less than half per iteration at 14 to 95 eps, counted as stalled and stopped. Before, the floored norm could end Newton while it was still falling fast, and
   with strong convection the error was up to about 1000 times larger. The velocity against the same case at 0 K,
@@ -71,9 +72,30 @@ result.relative_energy_balance, result.continuation, result.warnings
   The error is now within about eps T0 / ΔT (6.7e-7 at 1e-7 K, 6.7e-4 at 1e-10 K), with or without convection;
   the 0.24 at 1e-10 K was not rounding but that early stop. With and without SUPG at Ra 3e4 to 2e5 and 1e-8 to
   3e-11 K it is 0.3 to 0.6 times eps T0 / ΔT (it was up to 1.4 at 3e-11 K), and 2.7 times at 1e-11 K. Below
-  that (3e-12 K, about 50 roundings of 300 K) Newton can stop at 1 to 4 eps of its terms before the rows'
-  rounding; the warning then says so and states about 10 x eps T0 / ΔT for a stop at x eps (0.49 for an error of
-  0.29 at 3e-12 K). When the floor exceeds 1e6 times the heat
+  that (3e-12 K, about 50 roundings of 300 K) Newton can stop at 0.5 to 1 eps of its terms before the rows'
+  rounding; the warning then says so and states at least about 10 x eps T0 / ΔT for a stop at x eps (0.21 for an
+  error of 0.15 at 3e-12 K).
+
+  The rows' rounding was first taken as 4 eps, and a stop as soon as `newton_iterations` were used up. A check
+  with `newton_iterations` cut to 1 to 8 and `continuation_steps=1` found accepted states still falling, many
+  times off (the velocity against the same case at 0 K, here with textbook water, unused engine oil and the air
+  above, the 20 mm square, 8 × 8, heated through the left wall by a temperature (side) or by the flux k ΔT / L
+  (flux), the right wall at T0):
+
+  | case | iterations | before | now |
+  |---|---|---|---|
+  | oil, flux, Ra 1e5, 1e-10 K | 4 | 0.88, warned as 4.6e-2 | refused (7 converge, 2.0e-3) |
+  | water, flux, Ra 1e3, 1e-10 K | 2 | 2.1e-2 | refused (3 converge, 2.9e-4) |
+  | water, side, Ra 1e3, 1e-6 K | 3 | 7.2e-6, no warning | refused (5 converge, 6.2e-9) |
+  | air, flux, Ra 1e5, 1e-8 K | 8 | 5.1e-4 | refused |
+  | oil, flux, Ra 1e5, 1e-10 K | 30 | 0.23 (stopped at 3.9 eps after 5) | 2.0e-3 (after 7) |
+
+  Over those three fluids, side and flux heating, Ra 1e3 and 1e5, 1e-6, 1e-8 and 1e-10 K and 1 to 8 iterations,
+  33 of 288 states were accepted more than 5 max(eps T0 / ΔT, 1e-9) off; none is now (94 accepted, 194 refused).
+  The warning's numbers, eps T0 / ΔT and 10 x eps T0 / ΔT, come from the side-heated air square; for the warned
+  states off by more than that limit they were 1.1 to 39 times below the error, and for the warned states accepted
+  now they are up to 1.3 times below it. They are
+  no bounds: the warning says "at least about". When the floor exceeds 1e6 times the heat
   rows' own scale (from about 1e-7 K at 300 K) and the inputs hold a temperature difference, the result warns
   ("rounding limits the resolution"); an isothermal room stays quiet. The heat
   rows are measured from the mean prescribed temperature, else (convection only) the mean ambient temperature;
