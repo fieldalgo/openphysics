@@ -71,7 +71,7 @@ class PointSpring:
     """Linear springs between the points of two links, or of one link and ground (``second=None``).
 
     Three translational (N/m) and three rotational (N m per radian) stiffnesses act along ``axes``, the rows of a
-    rotation matrix (default: the global axes). Zero leaves a direction free. Both ends are carried rigidly to
+    rotation matrix (default: the global axes). Zero, the default of the rotational ones, leaves a direction free. Both ends are carried rigidly to
     ``position`` (m; default: midway between the points, or the point itself for a spring to ground), so that a rigid
     motion of everything produces no force.
     """
@@ -79,7 +79,7 @@ class PointSpring:
     first: str
     second: str | None = None
     translational_spring_stiffness: np.ndarray = field(kw_only=True)
-    rotational_spring_stiffness: np.ndarray = field(default=(0., 0., 0.), kw_only=True)
+    rotational_spring_stiffness: np.ndarray | None = field(default=None, kw_only=True)
     position: np.ndarray | None = field(default=None, kw_only=True)
     axes: np.ndarray | None = field(default=None, kw_only=True)
 
@@ -90,7 +90,8 @@ class PointSpring:
         if self.first is None or self.first == self.second:
             raise ValueError("a spring joins two different links, or one link and ground")
         for name in ("translational_spring_stiffness", "rotational_spring_stiffness"):
-            value = _vector(name, getattr(self, name))
+            given = getattr(self, name)
+            value = _vector(name, (0., 0., 0.) if given is None else given)
             if np.any(value < 0):
                 raise ValueError(f"{name} must not be negative")
             object.__setattr__(self, name, value)
@@ -122,11 +123,12 @@ class PretensionSection:
         object.__setattr__(self, "faces", _tags(self.faces))
         if len(self.faces) != 2:
             raise ValueError("a pretension section needs the face tags of its two sides")
+        for name in ("axial_force", "adjustment"):
+            refuse_text(name, getattr(self, name))
         if (self.axial_force is None) == (self.adjustment is None):
             raise ValueError("give a pretension section either axial_force or adjustment")
         for name in ("axial_force", "adjustment"):
             if getattr(self, name) is not None:
-                refuse_text(name, getattr(self, name))
                 object.__setattr__(self, name, finite_scalar(getattr(self, name), name))
         if self.axial_force is not None and self.axial_force < 0:
             raise ValueError("axial_force must not be negative: a bolt is tightened in tension")

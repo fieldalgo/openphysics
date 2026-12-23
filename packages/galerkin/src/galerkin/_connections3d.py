@@ -22,7 +22,7 @@ from .quadratic_mesh3d import QuadraticMesh3D
 
 _RANK_TOLERANCE = 1e-9
 _PLANE_TOLERANCE = 1e-8
-#: a solve whose last correction moves an unknown by more than this part of the largest one is refused
+#: a solve whose last correction changes an unknown or a stress by more than this part of the largest one is refused
 _ANSWER_LIMIT = 1e-9
 COMPONENTS = ("ux", "uy", "uz", "rx", "ry", "rz")
 
@@ -166,6 +166,26 @@ class Connected:
         for motion, stiffness, _ in self.springs:
             operator = operator + motion.T @ sparse.diags(stiffness) @ motion
         self.operator = operator.tocsr()
+
+    def elastic(self, e):
+        """Strain, stress and internal nodal forces from displacement differences within each element.
+
+        The product of the assembled stiffness with ``e`` loses digits when a body on soft springs moves much further
+        than it deforms; the differences do not."""
+        displacement = e[:self.nodal].reshape(-1, 3)
+        if self.bulk is not None:
+            return self.bulk.fields(displacement)
+        strain, stress = _elasticity3d.strain_stress(self.mesh, displacement, self.gradients, self.shear, self.lame)
+        internal = np.zeros_like(displacement)
+        np.add.at(internal, self.mesh.tets, np.einsum("tij,taj,t->tai", stress, self.gradients, self.volumes))
+        return strain, stress, internal
+
+    def spring_forces(self, e):
+        """The springs' part of ``operator @ e``."""
+        force = np.zeros(self.size)
+        for motion, stiffness, _ in self.springs:
+            force += motion.T @ (stiffness * (motion @ e))
+        return force
 
     # ------------------------------------------------------------------------------------------ constraints
 
@@ -418,8 +438,18 @@ class Connected:
         scale = np.ldexp(1., -np.frexp(np.sqrt(diagonal))[1])
         matrix = (sparse.diags(scale) @ matrix @ sparse.diags(scale)).tocsr()
 
+        loaded = np.any(force) or np.any(tension)
+        stiffest = np.max(np.abs(self.stiffness.diagonal()))
+
         def right_side(e):
-            return scale * (transform.T @ (force - self.operator @ e) + self.lift.T @ raw_force)
+            stress, internal = self.elastic(e)[1:]
+            # An unloaded rigid motion has no stress: what is left is the rounding of the displacements.
+            if not loaded and np.max(np.abs(internal)) <= (1e3 * np.finfo(float).eps * stiffest
+                                                           * np.max(np.abs(e[:self.nodal]))):
+                stress = np.zeros_like(stress)
+            balance = force - self.spring_forces(e)
+            balance[:self.nodal] -= internal.ravel()
+            return scale * (transform.T @ balance + self.lift.T @ raw_force), stress
 
         def factor():
             return _elasticity3d._factor(matrix.tocsc())
@@ -430,18 +460,20 @@ class Connected:
         else:
             self.solver = factor()
         y = np.zeros(size)
+        residual, stress = right_side(start)
         change = np.inf
-        for _ in range(4):
-            residual = right_side(start + transform @ (scale * y))
+        for _ in range(6):
             if not np.any(residual):
                 change = 0.
                 break
             step = self.solver.solve(residual)
             y = y + step
-            change = np.max(np.abs(step)) / max(np.max(np.abs(y)), np.finfo(float).tiny)
-            if not np.isfinite(change):
-                break
-            if change <= 1e-3 * _ANSWER_LIMIT:
+            before = stress
+            residual, stress = right_side(start + transform @ (scale * y))
+            tiny = np.finfo(float).tiny
+            change = max(np.max(np.abs(step)) / max(np.max(np.abs(y)), tiny),
+                         np.max(np.abs(stress - before)) / max(np.max(np.abs(stress)), tiny))
+            if not np.isfinite(change) or change <= 1e-3 * _ANSWER_LIMIT:
                 break
         if not change <= _ANSWER_LIMIT:
             raise ValueError("the connected system is too ill-conditioned: its solution still changes by "
@@ -456,13 +488,10 @@ class Connected:
         mesh = self.mesh
         e = self.tie @ raw
         displacement = e[:self.nodal].reshape(-1, 3)
-        if self.bulk is None:
-            strain, stress = _elasticity3d.strain_stress(mesh, displacement, self.gradients, self.shear, self.lame)
-        else:
-            strain, stress, _ = self.bulk.fields(displacement)
-        internal = self.stiffness @ e[:self.nodal]
-        residual = internal - self.applied.ravel()
-        tied = self.operator @ e - force         # forces of supports, ties and rigid links on e
+        strain, stress, internal = self.elastic(e)
+        residual = internal.ravel() - self.applied.ravel()
+        tied = self.spring_forces(e) - force     # forces of supports, ties and rigid links on e
+        tied[:self.nodal] += internal.ravel()
         held = self.tie.T @ tied
         reaction = np.zeros(self.nodal)
         for master, dof in self.supports.items():

@@ -4736,6 +4736,28 @@
    "places": ["result"],
    "description": {"en": "Rotation at the stations along a member, from the element's exact field, Cartesian components (output).", "ko": "부재를 따라 놓인 계산점의 회전, 요소의 정확한 장에서 구함, 직교 좌표 성분(출력)."}
   },
+  "translational_spring_stiffness": {
+   "dimension": {"M": 1, "T": -2},
+   "unit": "N/m",
+   "menu": ["N/m", "N/mm", "kN/m", "kN/mm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["document", "api"],
+   "description": {"en": "Stiffness of an elastic support on one translation of a node, in global axes: force per metre of displacement.", "ko": "절점 병진 한 성분에 둔 탄성 지지의 강성(전역 축): 변위 1 m당 힘."}
+  },
+  "rotational_spring_stiffness": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "N m",
+   "menu": ["N m", "kN m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["document", "api"],
+   "description": {"en": "Stiffness of an elastic support on one rotation of a node, in global axes: moment per radian of rotation.", "ko": "절점 회전 한 성분에 둔 탄성 지지의 강성(전역 축): 회전 1 rad당 모멘트."}
+  },
   "mode_rotation": {
    "dimension": {"L": -1},
    "unit": "1/m",
@@ -5918,6 +5940,30 @@
    "qualifiers": {"direction": ["inward"]},
    "sign": {"inward_hole_current_per_depth": {"en": "Hole part of the current through a contact; positive enters the body.", "ko": "접촉을 지나는 전류의 정공 성분. 양수는 물체로 들어감."}},
    "description": {"en": "Hole part of a contact current per metre of depth (output).", "ko": "깊이 1 m당 접촉 전류의 정공 성분(출력)."}
+  },
+  "axial_force": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "N",
+   "menu": ["mN", "N", "kN"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api", "result"],
+   "sign": {"axial_force": {"en": "Positive in tension.", "ko": "양수는 인장."}},
+   "description": {"en": "Force carried by the cross-section of a bolt at its pretension section.", "ko": "볼트의 예하중 단면이 전달하는 힘."}
+  },
+  "adjustment": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api", "result"],
+   "sign": {"adjustment": {"en": "Positive shortens the bolt.", "ko": "양수는 볼트를 짧게 함."}},
+   "description": {"en": "Relative normal displacement of the two sides of a pretension section: the length a bolt is tightened by.", "ko": "예하중 단면 두 면의 법선 방향 상대 변위. 볼트를 조인 길이."}
   }
  }
 }

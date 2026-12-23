@@ -248,3 +248,23 @@ def test_units_do_not_change_the_answer(case, unit, stress):
         other = result.pretension_sections[name]
         assert _close(other.adjustment / unit, state.adjustment)
         assert _close(other.axial_force / force, state.axial_force)
+
+
+@pytest.mark.parametrize("nu", (.3, .45))
+@pytest.mark.parametrize("kind", ("rigid", "distributing"))
+def test_sphere_of_the_convergence_study_is_the_same_without_the_engine(nu, kind):
+    """The coarsest mesh of H1, also where its order criterion is registered, not met: the discrete answers agree."""
+    from test_structural_connections3d import _shell_mesh
+    plain = _shell_mesh(4)
+    mesh = type(plain)(plain.nodes, plain.tets, regions=np.zeros(len(plain.tets), dtype=int), region_names=["shell"],
+                       tagged_faces=plain.tagged_faces)
+    link = {"rigid": RigidLink, "distributing": DistributingLink}[kind]("inner", position=(0., 0., 0.))
+    point = solve_connected_elasticity_3d(
+        mesh, youngs_modulus=2 * (1 + nu), poisson_ratio=nu, prescribed_displacement=held(mesh, "outer"),
+        links={"p": link}, force={"p": (0., 0., 1.)}, moment={"p": (1., 0., 0.)}).points["p"]
+    ref = Reference(mesh, order=1, young={"shell": 2 * (1 + nu)}, poisson=nu,
+                    points={"p": (kind, ("inner",), (0., 0., 0.))})
+    ref.support(held(mesh, "outer"))
+    x = ref.solve({int(ref.point("p")[2]): 1., int(ref.point("p")[3]): 1.})[ref.point("p")]
+    assert _close(point.displacement, x[:3])
+    assert _close(point.rotation, x[3:])
