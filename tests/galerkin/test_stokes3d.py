@@ -112,17 +112,28 @@ def duct_profile(points, b, derivative=False):
 
 
 def _duct_series(points, b, derivative):
+    """The series at each point. A term is a factor of z times a factor of y, so each factor is evaluated once
+    per distinct coordinate of a block and gathered; every point still sums the same 10,001 products in the
+    same order, so the values are those of a point-by-point evaluation to the bit. Blocks of 512 distinct z
+    (and of y within them) and batches of 64 points bound the memory."""
     c = 4*G*A_WIDTH**2/(MU*PI**3)
     sign = np.where(((TERMS - 1)//2) % 2 == 0, 1.0, -1.0)/TERMS**3
     u, uy, uz = (np.zeros(len(points)) for _ in range(3))
-    for s in range(0, len(points), 512):
-        y, z = points[s:s + 512, 1:2], points[s:s + 512, 2:3]
-        zf, dzf = _z_factor(z, b, TERMS[None, :])
-        cy, sy = np.cos(TERMS*PI*y/A_WIDTH), np.sin(TERMS*PI*y/A_WIDTH)
-        u[s:s + 512] = c*np.sum(sign*zf*cy, axis=1)
-        if derivative:
-            uy[s:s + 512] = c*np.sum(sign*zf*(-TERMS*PI/A_WIDTH)*sy, axis=1)
-            uz[s:s + 512] = c*np.sum(sign*dzf*cy, axis=1)
+    all_z, of_z = np.unique(points[:, 2], return_inverse=True)
+    for first in range(0, len(all_z), 512):
+        zf, dzf = _z_factor(all_z[first:first + 512, None], b, TERMS[None, :])
+        zf, dzf = sign*zf, sign*dzf
+        in_block = np.flatnonzero((of_z >= first) & (of_z < first + 512))
+        in_block = in_block[np.argsort(points[in_block, 1], kind="stable")]
+        for s in range(0, len(in_block), 64):
+            at = in_block[s:s + 64]
+            y, of_y = np.unique(points[at, 1], return_inverse=True)
+            cy, zfp = np.cos(TERMS*PI*y[:, None]/A_WIDTH)[of_y], zf[of_z[at] - first]
+            u[at] = c*np.sum(zfp*cy, axis=1)
+            if derivative:
+                sy = np.sin(TERMS*PI*y[:, None]/A_WIDTH)[of_y]
+                uy[at] = c*np.sum(zfp*(-TERMS*PI/A_WIDTH)*sy, axis=1)
+                uz[at] = c*np.sum(dzf[of_z[at] - first]*cy, axis=1)
     return (u, uy, uz) if derivative else u
 
 
@@ -164,11 +175,20 @@ def solve_duct(n, b):
 
 
 def duct_exact(b):
+    last = []                                       # the last points and their (u, u_y, u_z)
+
+    def profile(x):
+        """duct_profile with derivatives, kept for the next call: errors() asks for the velocity and then for
+        the gradient at the same points."""
+        if not last or not np.array_equal(last[0], x):
+            last[:] = [np.array(x), duct_profile(x, b, derivative=True)]
+        return last[1]
+
     def velocity(x):
-        return np.column_stack([duct_profile(x, b), 0*x[:, 0], 0*x[:, 0]])
+        return np.column_stack([profile(x)[0], 0*x[:, 0], 0*x[:, 0]])
 
     def gradient(x):
-        _, uy, uz = duct_profile(x, b, derivative=True)
+        _, uy, uz = profile(x)
         g = np.zeros((len(x), 3, 3))
         g[:, 0, 1], g[:, 0, 2] = uy, uz
         return g
