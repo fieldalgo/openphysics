@@ -49,8 +49,6 @@ import {createModel3dView} from './workspace-model3d-view.mjs';
 import {createMagnetics2dView} from './workspace-magnetics2d-view.mjs';
 import {createShellView} from './workspace-shell-view.mjs';
 import {createPhysics2dView} from './workspace-physics2d-view.mjs';
-import {pageOfDocument} from './workspace-open-document.mjs';
-import {writeModel3dSession} from './workspace-model3d-session.mjs';
 import {model3dSaveText,MODEL3D_KEEP_TEXT,model3dSessionSaveNotice} from './workspace-model3d-save.mjs';
 import {CAD_BLANK,CAD_CARD,blankCadDocument,isCadDocument,rectangleDocument,replayCad} from './workspace-cad-document.mjs';
 import {importStepFile,exportStepFile} from './workspace-cad-import.mjs';
@@ -62,6 +60,7 @@ import {BLANK3D,blankDocument} from './workspace-sketch-solid.mjs';
 import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHeading,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
 import {model3dRecoveryStore,loadModel3dRecovery,readModel3dRecovery,model3dRecoveryMake,notKeptText,model3dRecoveryWanted,model3dStamp,model3dRecordExtra,model3dFooter,restoredModel3dText,model3dReviewWords,model3dOfferItem} from './workspace-model3d-recovery.mjs';
 import {ENVELOPE,matchesAgainText} from './workspace-multiphysics.mjs';
+import {documentRoute,model3dDocument} from './workspace-document-route.mjs';
 import {checkSessionModels,isModelDocument,multiphysicsLoadText,sizeText} from './workspace-multiphysics-session.mjs';
 import {readProject,writeProject,projectEntry,projectFileName,nameFromFile,nameSource,savedProjectName,validateProjectName,isProjectDocument,componentsRefusal,projectSavedNotice,modelsText,modelParts,model3dParts,projectRunCounts,MAX_PROJECT_BYTES,PROJECT_FORMAT} from './workspace-project-file.mjs';
 import {saveToFile,sanitizeFileName,modelFileName,notWrittenNotice,rememberFile,currentFileFor,suggestedSaveName,downloadAgainNote,asksBeforeDownloadAgain,downloadAgainQuestion,nextDownloadAgain,DOWNLOAD_AGAIN_BUTTONS,fileHoldsText,PROJECT_PICKER_DESCRIPTION} from './workspace-files.mjs';
@@ -2731,6 +2730,28 @@ async function applyOpenedProject(read,fileName){
   notice(`Opened project ${read.name} (${fileName}): ${modelsText(words)}. Results were read from the file, not recomputed; nothing was run.`);if(ws)appendCurrentInputs(mp?ws.title:'');
  }finally{openingModel=false;}
 }
+// A bare document of a type that a page of its own runs (workspace-document-route.mjs) opens on that page. The
+// server's reader reads the text first: a duplicate key is refused, not resolved by the browser's JSON.parse.
+async function checkReadable(text){
+ const response=await fetch('/api/multiphysics/validate',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"doc":'+text+'}'});
+ let reply;try{reply=await response.json();}catch{throw new Error('Use the Studio server to open model files. Response is not JSON.');}
+ const unreadable=(reply.diagnostics||[]).filter(d=>d.code==='E-JSON'||d.code==='E-KEY-DUPLICATE');
+ if(reply.detail||unreadable.length)throw new Error(reply.detail||unreadable.map(d=>`${d.path?d.path+': ':''}${d.message}`).join('; '));
+}
+function openRoutedDocument(tree,route,fileName){
+ guardLeave(fileName,route==='model3d'?'model3d':false,()=>{
+  for(const view of [magView,shellView,p2dView])if(view.active())view.leave();
+  if(!leaveMultiphysics())return;
+  if(route==='model3d'){
+   const {doc,renamed}=model3dDocument(tree);
+   m3Store.keepPrevious();fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:fileHeading(doc,fileName),card:null});m3Slot().savedRuns='';m3Slot().savedMapless=null;topOfPage();
+   notice(`Opened model file ${fileName}: it holds the model but no runs.`+(renamed===null?'':` Its physics entry ${renamed} is named heat here.`));return;
+  }
+  if(m3View.active())m3View.leave();
+  fileScope++;({'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView})[route].open(tree);topOfPage();
+  notice(`Opened model file ${fileName}: it holds the model but no runs.`);
+ });
+}
 $('open-session').onclick=()=>{if(solverBusy){notice('Wait for the current calculation before opening a session.');return;}try{rejectInvalidInput();$('session-file').click();}catch(e){notice(e.message);}};
 $('session-file').onchange=async event=>{const file=event.target.files[0];event.target.value='';if(!file)return;try{
  // a project file (P3): its format is the first key Studio writes, so its first bytes say so
@@ -2743,20 +2764,14 @@ $('session-file').onchange=async event=>{const file=event.target.files[0];event.
  const loaded=await workspaceLoads.read(async()=>{if(solverBusy)throw new Error('Calculation is still running.');if(file.size>MAX_SESSION_BYTES)throw new Error('Session exceeds 16 MiB.');
   const text=await file.text();
   // a bare model file opens as the model with no runs (§5), read by the server's reader as written
-  if(file.size<=(1<<20)){let tree=null;try{tree=JSON.parse(text.replace(/^\uFEFF/,''));}catch{}if(isModelDocument(tree)){
-   // the page of the document's type; one no page shows is refused before anything is replaced
-   const target=pageOfDocument(tree);if(target.refusal)throw new Error(target.refusal);
-   if(target.page==='model3d')return {session:parseSession(writeModel3dSession(tree))};
-   if(target.page!=='multiphysics')return {document:tree,page:target.page};
-   return {model:text.replace(/^\uFEFF/,'')};}}
+  if(file.size<=(1<<20)){let tree=null;try{tree=JSON.parse(text.replace(/^\uFEFF/,''));}catch{}if(isModelDocument(tree)){const model=text.replace(/^\uFEFF/,''),route=documentRoute(tree);if(route)await checkReadable(model);return {model,tree,route};}}
   const session=parseSession(text);
   if(session.application==='model3d')await checkCadSession(session);
   // a multiphysics session: the server checks every model before anything in the tab is replaced
   if(session.application==='multiphysics')await checkSessionModels(session,validateModel);
   return {session};});
  if(!loaded)return;if(solverBusy)throw new Error('Calculation started while reading the file.');
- if(loaded.value.page){const view={shell:shellView,magnetics2d:magView,physics2d:p2dView}[loaded.value.page];
-  if(!leaveMultiphysics())return;fileScope++;view.open(loaded.value.document,{asTitle:file.name});notice(`Opened ${file.name}: the document; nothing was run.`);return;}
+ if(loaded.value.route){openRoutedDocument(loaded.value.tree,loaded.value.route,file.name);return;}
  if(loaded.value.model!==undefined){const text=loaded.value.model,asked=!!leaveText(file.name);
   const open=()=>{openingModel=true;fileScope++;multiView.openText(text,file.name,{asSession:true}).then(()=>{multiphysicsProject();rememberOpened(file.name);}).catch(e=>notice('Session open failed: '+e.message+(multiView.active()?' The current model and its runs are kept.':' Current inputs kept.'))).finally(()=>{openingModel=false;});};
   // an edited model or one with runs is replaced only after the open question, as a session is
