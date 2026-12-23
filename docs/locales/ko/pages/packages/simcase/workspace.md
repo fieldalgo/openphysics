@@ -2093,6 +2093,9 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
 **Library → 3D frames**를 고르면 곧은 보와 트러스 부재로 된 골조를 만들고 하중을 주고 실행합니다. 이 화면은
 [3D 골조](frame3d.md)의 세 문서 유형 `mechanics.frame3d`(정적), `mechanics.frame_modes3d`,
 `mechanics.frame_buckling3d`를 `/api/frame/run`으로 실행합니다. 처음에는 수평 하중을 받는 문형 골조를 엽니다.
+이 화면의 경로(`/api/frame/check`, `/api/frame/run`, 단위 바꾸기의 `/api/form/convert`)는 `application/json` 본문만
+받고(아니면 415) 32,000,000바이트까지 받습니다(넘으면 413). 실행 한도의 골조와 그 단위 바꾸기는 몇 메가바이트이기
+때문이며, 다른 화면의 본문 경로는 1 MiB를 그대로 둡니다.
 
 - **열기.** **Open example**은 함께 배포하는 네 문서를 보여 줍니다: 문형 골조, 끝 하중을 받는 외팔보, 보의 모드,
   기둥의 좌굴. **Open document**는 문서 파일을, **Open session**은 이 화면의 세션 파일을 읽습니다. **Save
