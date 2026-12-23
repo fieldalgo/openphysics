@@ -31,12 +31,21 @@ def entry(doc):
     return value
 
 
+def conducting_cell():
+    """The shipped cell of layers as one of the thermal kind: its materials' conductivities alone."""
+    doc = json.loads((EXAMPLES / "homogenization_layer_stack.json").read_text(encoding="utf-8"))
+    (name,) = doc["physics"]
+    doc["physics"][name] = {"type": "thermal.homogenization3d", "cell": "whole"}
+    doc["materials"] = {m: {"thermal_conductivity": f"{k + 1} W/(m K)"} for k, m in enumerate(doc["materials"])}
+    return doc
+
+
 def complete():
     """One complete document of each kind."""
     found = {}
     documents = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(EXAMPLES.glob("*.json"))]
     documents += [json.loads(p.read_text(encoding="utf-8"))["document"] for p in sorted(FIXTURES.glob("model3d-*run-record.json"))]
-    for doc in documents + [column(), package()]:
+    for doc in documents + [column(), package(), conducting_cell()]:
         if len(doc.get("physics", {})) == 1:
             found.setdefault(entry(doc)["type"], doc)
     return found
@@ -102,7 +111,8 @@ def test_the_step_names_what_each_kind_solves(shown):
         for text in (said["ko"], said["sequence"]["ko"]):
             assert not re.search(r"[A-Za-z]{3,}", text), (kind, text)
         named.setdefault(tuple(said["names"]), []).append(kind)
-    assert [kinds for kinds in named.values() if len(kinds) > 1] == [["thermal.steady3d", "thermal.transient3d"]]
+    assert [kinds for kinds in named.values() if len(kinds) > 1] == [["thermal.steady3d", "thermal.transient3d"],
+                                                                     ["thermoelectric.steady3d", "thermoelectric.transient3d"]]
 
 
 def test_the_step_is_called_after_what_the_document_gives(shown):
@@ -145,3 +155,44 @@ def test_what_the_reader_needs_and_the_document_lacks_is_said(shown):
         if kind not in HEAT and "fixed temperature" in said["en"].lower():
             heat.append((name, said["en"]))
     assert (silent, false, english, heat) == ([], [], [], [])
+
+
+QUANTITY = re.compile(r"^([-+0-9.eE]+) (\S.*)$")
+
+
+def vectors(node, path=()):
+    """The lists of quantity texts in a document: ``(path, [values], unit)``."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            yield from vectors(value, (*path, key))
+    elif isinstance(node, list) and node and all(isinstance(x, str) and QUANTITY.match(x) for x in node):
+        units = {QUANTITY.match(x)[2] for x in node}
+        if len(units) == 1:
+            yield path, [float(QUANTITY.match(x)[1]) for x in node], units.pop()
+
+
+def test_a_vector_written_as_unit_and_values_is_shown(shown):
+    """The reader takes ``["1 Pa", "2 Pa", "3 Pa"]`` and ``{"unit": "Pa", "values": [1, 2, 3]}``. The second made the page of some
+    kinds fail to draw, and hid or garbled the load on others."""
+    sent = {}
+    for kind in shown["kinds"]:
+        doc = copy.deepcopy(shown["sent"][kind])
+        for load in ({"body_force_density": ["0 N/m^3", "0 N/m^3", "5 N/m^3"]}, {}):
+            more = copy.deepcopy(doc)
+            entry(more).update({k: v for k, v in load.items() if k not in entry(more)})
+            if refusal(more) is None:
+                break
+        for path, values, unit in vectors(more["physics"]):
+            tagged = {"physics": copy.deepcopy(more["physics"])}
+            at = tagged["physics"]
+            for key in path[:-1]:
+                at = at[key]
+            at[path[-1]] = {"unit": unit, "values": values}
+            tagged = {**copy.deepcopy(more), **tagged}
+            if refusal(tagged) is None:
+                sent[f"{kind} {'.'.join(path)}"] = (more, tagged)
+    assert {name.split(" ")[0] for name in sent} >= {"mechanics.elasticity3d", "mechanics.topology3d", "mechanics.rotating_modes3d"}
+    plain, tagged = (read({name: pair[i] for name, pair in sent.items()})["documents"] for i in (0, 1))
+    for name in sent:
+        want, got = ([n.replace(".0 ", " ") for n in d[name]["notes"]] for d in (plain, tagged))
+        assert got == want, name

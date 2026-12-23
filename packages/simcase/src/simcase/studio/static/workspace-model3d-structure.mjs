@@ -12,11 +12,14 @@
 // The results reuse the thermal stress run's drawing (stressSurface, stressCut, deformation): the
 // record keeps u per surface node and the von Mises stress per surface triangle; it has no temperature.
 // The words of this module are in STRINGS (English and Korean, the same keys).
+import {writtenNumber,componentsOf} from './workspace-number.mjs';
 import {keepElementOrder,recordKind} from './workspace-model3d-cells.mjs';
 import {orthotropicWords} from './workspace-model3d-moisture.mjs';
 import {writtenNumber} from './workspace-number.mjs';
+import {axesNote} from './workspace-model3d-directions.mjs';
 import {stressSurface,stressCut,deformation,lengthText,supportLabels,rollerAxis,
  QUANTITIES as STRESS_QUANTITIES} from './workspace-model3d-stress.mjs';
+import {unitsOf} from './workspace-units.mjs';
 
 export const ELASTIC='mechanics.elasticity3d';
 export const ELASTIC_RECORD='mechanics-elasticity3d-run-v1';
@@ -33,6 +36,7 @@ export const STRINGS=Object.freeze({
   removed_heat:'Heat transfer settings removed; Undo restores them.',
   removed_structure:'Structure settings removed; Undo restores them.',
   removed_modes:'Natural frequency settings removed; Undo restores them.',
+  removed_prestressed:'Settings of natural frequencies under load removed; Undo restores them.',
   run_structure:'Displacement (deformed) · von Mises stress',run_modes:'Natural frequencies · mode shapes',
   relative:'relative',shape_note:'A mode shape is mass-normalised (φᵀMφ = 1): its size is relative, not a length.',
   frequencies:'Natural frequencies',mode:'Mode',frequency:'Frequency',residual:'Relative residual',
@@ -51,6 +55,7 @@ export const STRINGS=Object.freeze({
   removed_heat:'열전달 설정을 지웠습니다. 실행 취소로 되돌립니다.',
   removed_structure:'구조 설정을 지웠습니다. 실행 취소로 되돌립니다.',
   removed_modes:'고유진동수 설정을 지웠습니다. 실행 취소로 되돌립니다.',
+  removed_prestressed:'하중을 받는 고유진동수 설정을 지웠습니다. 실행 취소로 되돌립니다.',
   run_structure:'변위(변형) · von Mises 응력',run_modes:'고유진동수 · 모드 모양',
   relative:'상대값',shape_note:'모드 모양은 질량 정규화(φᵀMφ = 1)라 크기가 길이가 아닌 상대값입니다.',
   frequencies:'고유진동수',mode:'모드',frequency:'진동수',residual:'상대 잔차',
@@ -79,7 +84,7 @@ export const solidOf=doc=>{const e=entryOf(doc);return e&&(e.type===ELASTIC||e.t
 export function replacePhysics(doc,entry){
  const old=entryOf(doc),out=copy(doc);
  out.physics={[SOLID_KEY]:entry};
- const notice=!old?null:old.type===ELASTIC?W.removed_structure:old.type==='mechanics.modes3d'?W.removed_modes:W.removed_heat;
+ const notice=!old?null:old.type===ELASTIC?W.removed_structure:old.type==='mechanics.modes3d'?W.removed_modes:old.type==='mechanics.prestressed_modes3d'?W.removed_prestressed:W.removed_heat;
  return {doc:out,notice};
 }
 /** Add Structure: {doc, notice}; a document that is already Structure is returned as it is. */
@@ -112,8 +117,8 @@ export function removeSolidSupport(doc,name){
  if(isObject(e.supports))delete e.supports[name];return out;
 }
 const QNUM=/^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(\S.*)?$/;
-const P_UNITS=['Pa','kPa','MPa','GPa','N/m^2'];
-const F_UNITS=['N/m^3','kN/m^3','MN/m^3'];
+const P_UNITS=Object.keys(unitsOf(['traction'],['Pa','kPa','MPa','GPa'])),GAUGE_UNITS=Object.keys(unitsOf(['gauge_pressure'],['Pa','kPa','MPa','GPa']));
+const F_UNITS=Object.keys(unitsOf(['body_force_density'],['N/m^3','kN/m^3']));
 function quantity(raw,units,what){
  const m=QNUM.exec(String(raw??''));if(!m)fail(`Enter ${what} as a number and a unit such as 1 ${units[0]}.`);
  const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
@@ -134,7 +139,7 @@ export function setTraction(doc,name,components){
 export function setGaugePressure(doc,name,raw){
  requireStructure(doc);
  const key=String(name??'').trim();if(!key)fail('Enter the boundary name of the pressure.');
- const v=quantity(raw,P_UNITS,'a gauge pressure');
+ const v=quantity(raw,GAUGE_UNITS,'a gauge pressure');
  const {out,e}=withSolid(doc,'a pressure');e.gauge_pressure={...(e.gauge_pressure||{}),[key]:v};return out;
 }
 /** Set the body force density: three components ("-77000 N/m^3"), or null to remove it. */
@@ -193,7 +198,7 @@ export function solidRows(doc,check=null){
  const rows=[{key:'solid',label:modes?W.modes:W.structure,level:2,note:supported?'':W.not_set_support,
    problem:marks.has('solid')||!supported},
   {key:'solid:material',label:modes?W.modes_material:W.elastic_material,level:3,
-   note:(missing.length?`${from}; not set for ${missing.join(', ')}`:from)+orthotropicWords(doc),problem:marks.has('solid:material')}];
+   note:(missing.length?`${from}; not set for ${missing.join(', ')}`:from)+orthotropicWords(doc)+axesNote(doc),problem:marks.has('solid:material')}];
  if(modes)rows.push({key:'solid:modes',label:W.mode_count,level:3,note:String(e.mode_count??''),problem:false});
  for(const [key,kind] of Object.entries(e.supports||{})){
   if(!labels[key])continue;const axis=rollerAxis(key);
@@ -205,11 +210,11 @@ export function solidRows(doc,check=null){
  if(!modes){
   const loads=loadLabels(doc);
   for(const [k,v] of Object.entries(e.traction||{}))
-   rows.push({key:`solid:traction:${k}`,label:loads[`traction:${k}`],level:3,note:`${k} · (${v.map(shown).join(', ')})`,problem:marks.has(`solid:traction:${k}`)});
+   rows.push({key:`solid:traction:${k}`,label:loads[`traction:${k}`],level:3,note:`${k} · (${componentsOf(v).map(shown).join(', ')})`,problem:marks.has(`solid:traction:${k}`)});
   for(const [k,v] of Object.entries(e.gauge_pressure||{}))
    rows.push({key:`solid:gauge_pressure:${k}`,label:loads[`gauge_pressure:${k}`],level:3,note:`${k} · ${shown(v)}`,problem:marks.has(`solid:gauge_pressure:${k}`)});
-  if(Array.isArray(e.body_force_density))
-   rows.push({key:'solid:body',label:W.body_force,level:3,note:`(${e.body_force_density.map(shown).join(', ')})`,problem:false});
+  if(e.body_force_density!==undefined)
+   rows.push({key:'solid:body',label:W.body_force,level:3,note:`(${componentsOf(e.body_force_density).map(shown).join(', ')})`,problem:false});
  }
  rows.push({key:'solid:free',label:W.free,level:3,note:W.free_note,problem:false});
  return rows;

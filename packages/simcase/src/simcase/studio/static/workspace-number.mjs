@@ -15,3 +15,5 @@ export const writtenQuantity=text=>{
  const t=String(text).trim(),m=/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(\s+[^\s\d+\-*/(].*)$/.exec(t);
  return m?writtenNumber(m[1])+m[2]:t;
 };
+/** The components of a vector as a document may write it, a list of quantities or {unit, values}: a text each, "5 mm". */
+export const componentsOf=v=>v!==null&&typeof v==='object'&&Array.isArray(v.values)?v.values.map(x=>`${x}${v.unit===undefined?'':` ${v.unit}`}`):[].concat(v??[]);
