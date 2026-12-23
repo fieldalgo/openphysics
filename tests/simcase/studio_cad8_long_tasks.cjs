@@ -14,15 +14,15 @@ test('the four CAD requests that wait on the worker are known by route; others a
   .map(T.cadTaskKind),['replay','list','export','mesh',null,null]);
 });
 
-test('the limit is the server\'s: 20 s plus 3 s per MiB, and for a mesh 30 s plus 3 s per MiB then 180 s of meshing',()=>{
+test('the limit is the server\'s: 60 s plus 3 s per MiB, and for a mesh the same then 180 s of meshing',()=>{
  const mib='x'.repeat(1024*1024);
  assert.equal(T.cadTaskBytes({name:'a.step',text:mib}),1024*1024);
  assert.equal(T.cadTaskBytes({doc:{files:[{text:mib},{text:'é'}]}}),1024*1024+2);
  assert.equal(T.cadTaskBytes({doc:{commands:[]}}),0);
- assert.equal(T.cadTaskLimit('list',0),20);
- assert.equal(T.cadTaskLimit('list',3*1024*1024),29);
- assert.equal(T.cadTaskLimit('replay',1024*1024+1),23);
- assert.equal(T.cadTaskLimit('mesh',2*1024*1024),216);
+ assert.equal(T.cadTaskLimit('list',0),60);
+ assert.equal(T.cadTaskLimit('list',3*1024*1024),69);
+ assert.equal(T.cadTaskLimit('replay',1024*1024+1),63);
+ assert.equal(T.cadTaskLimit('mesh',2*1024*1024),246);
 });
 
 test('the status line says what runs, its seconds and its limit, in English and Korean',()=>{
@@ -37,7 +37,7 @@ test('a request that answers in time is passed through; a worker timeout gains t
  const tasks=T.createCadTasks({word:(en)=>en,later:()=>0,cancelLater:()=>{},
   send:async(method,url,body,opts)=>{sent.push([method,url,!!opts?.signal]);return url.endsWith('replay')?{ok:true,bodies:[]}:{ok:false,code:'CAD_WORKER',params:{reason:'timeout'}};}});
  assert.deepEqual(await tasks.request('/api/model3d/cad/replay',{doc:{files:[]}}),{ok:true,bodies:[]});
- assert.deepEqual(await tasks.request('/api/model3d/cad/step-list',{name:'a.step',text:'abc'}),{ok:false,code:'CAD_WORKER',params:{reason:'timeout',limit_s:20,kind:'list'}});
+ assert.deepEqual(await tasks.request('/api/model3d/cad/step-list',{name:'a.step',text:'abc'}),{ok:false,code:'CAD_WORKER',params:{reason:'timeout',limit_s:60,kind:'list'}});
  await tasks.request('/api/model3d/check',{doc:{}});
  assert.deepEqual(sent,[['POST','/api/model3d/cad/replay',true],['POST','/api/model3d/cad/step-list',true],['POST','/api/model3d/check',false]]);
  assert.deepEqual(tasks.running(),[]);
@@ -55,13 +55,13 @@ test('a stopped wait words what did not happen and that the worker may still be 
 });
 
 test('a timeout with its limit says what to try: a simpler part, or the solids from separate files',()=>{
- const list=K.cadRefusal({code:'CAD_WORKER',params:{reason:'timeout',limit_s:38,kind:'list'}});
- assert.match(list.en,/^Reading the file took longer than the CAD worker's limit for it \(38 s: 20 s plus 3 s per MiB of file text\), so it was stopped\. Export a simpler version of the part .*export its solids to separate files and import them one at a time\. Nothing was imported\.$/);
+ const list=K.cadRefusal({code:'CAD_WORKER',params:{reason:'timeout',limit_s:78,kind:'list'}});
+ assert.match(list.en,/^Reading the file took longer than the CAD worker's limit for it \(78 s: 60 s plus 3 s per MiB of file text\), so it was stopped\. Export a simpler version of the part .*export its solids to separate files and import them one at a time\. Nothing was imported\.$/);
  assert.match(list.ko,/솔리드를 파일 여러 개로 나눠 내보낸 뒤 하나씩 가져오세요/);
  assert.match(K.cadRefusal({code:'CAD_WORKER',params:{reason:'timeout',limit_s:24,kind:'replay'}}).en,/within its limit for this model \(24 s: .*or its solids from separate files\. The model is unchanged\.$/);
  assert.match(K.cadRefusal({code:'CAD_WORKER',params:{reason:'timeout',limit_s:24,kind:'export'}}).en,/^Writing the STEP file took longer .* No file was written; the model is unchanged\.$/);
  // without the page's limit (an older caller), and while meshing, the words stay as they were
- assert.match(K.cadRefusal({code:'CAD_WORKER',params:{reason:'timeout'}}).en,/^The CAD worker did not answer in time \(it may take 20 s plus 3 s per MiB/);
+ assert.match(K.cadRefusal({code:'CAD_WORKER',params:{reason:'timeout'}}).en,/^The CAD worker did not answer in time \(it may take 60 s plus 3 s per MiB/);
  assert.match(K.cadRefusal({code:'CAD_WORKER',params:{reason:'timeout',limit_s:216,kind:'mesh'}},null,{during:'mesh'}).en,/while preparing the faces for meshing/);
 });
 
