@@ -700,9 +700,10 @@ def pushing(p, solid) -> dict:
 
 def _cause(state, has_bolts, loaded) -> str:
     """Whether the bolts or the loads pull a plane apart, and what that means for the bolt force."""
-    parts = "real parts would separate there, and the bolts would take more of the load than given here"
+    parts = ("real parts would separate there, and the bolts would take more of the load than given here; do not rely on "
+             "axial_force_change, nor on axial_force where the loads pull on one side")
     alone = ("Bonded parts are pulled where they reach past the zone that the bolt presses; real ones lift off "
-             "there. The bolt force stays nearly right while the loads are small against it; its change under them does not")
+             "there. The bolt force stays nearly right while the loads are small against it; axial_force_change does not")
     if not has_bolts:
         return "The two parts are solved as bonded; real ones would separate there"
     before, opened = state["tightened_tensile_area_fraction"], state["opened_area_fraction"]
@@ -728,20 +729,24 @@ def warn(doc, path, joints, clamped, pushed, loaded) -> None:
         found = Diagnostic(code, at, message)
         doc.diagnostics.append(found if accepted.get(code) is None else acknowledge(found, accepted[code]))
 
-    def opens(at, subject, state, force=None):
+    def opens(at, subject, state, force=None, more=""):
         if state["opens"]:
             add(OPENS, at, f"{subject} is in tension over {100*state['tensile_area_fraction']:.3g} % of its area (largest "
                 f"normal stress {state['maximum_normal_stress']:.4g} Pa"
                 + ("" if force is None else f"; total normal force {force:.4g} N")
-                + f"). {_cause(state, has_bolts, loaded)}")
+                + f"). {_cause(state, has_bolts, loaded)}{more}")
     for key, state in joints.items():
         opens(f"{path}.joints.{key}", "the joint", state, state["normal_force"])
     for state in clamped:
         opens(f"{path}.bolts.{state['bolt']}", f"the face between {' and '.join(state['between'])}, which this bolt clamps "
-              "and no joint names,", state)
+              "and no joint names,", state, more=". Small faces such as a nut's can be in tension on a coarse mesh only: "
+              "compare with a smaller mesh.element_size")
     for key, force in pushed.items():
-        add(PUSHES, f"{path}.bolts.{key}", f"the bolt pushes with {-force:.4g} N. A real bolt cannot push: it would be "
-            "loose, and the parts would carry this force themselves")
+        loose = doc.si["physics"][name]["bolts"][key].get("axial_force") == 0
+        add(PUSHES, f"{path}.bolts.{key}", f"the bolt pushes with {-force:.4g} N. " + (
+            "It is not tightened (axial_force is 0), so whatever presses the parts together, their weight included, does "
+            "this. A real bolt would be loose" if loose else "A real bolt cannot push: it would be loose, and the parts "
+            "would carry this force themselves"))
 
 
 def external_force(p, solid) -> np.ndarray:
