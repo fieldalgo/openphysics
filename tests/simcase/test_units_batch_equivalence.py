@@ -871,8 +871,9 @@ if (HARNESS / "compare.py").is_file():
     #: 169 until the phase-field fracture one,
     #: 170 until the species channel with its flow block,
     #: 171 until the three thin film ones,
-    #: 174 until the three thermoviscous acoustics ones
-    PHASE3_CORPUS_SIZE = 177
+    #: 174 until the three thermoviscous acoustics ones,
+    #: 177 until the two buoyant flow ones
+    PHASE3_CORPUS_SIZE = 179
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

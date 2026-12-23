@@ -941,10 +941,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # until then.
     # W-RESOLUTION of mechanics.phase_field_fracture2d (a mesh or a damaged triangle longer than half the length
     # scale): 101 and 31 until then.
-    assert len(codes) == 113
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 43
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
+    # E-CONTINUATION-STOPPED, W-NON-BOUSSINESQ, W-TURBULENCE-LIKELY, I-CONTINUATION and I-LIBRARY-TEMPERATURE of
+    # thermal.buoyant2d: 100, 51, 30 and 19 until then.
+    assert len(codes) == 118
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 45
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 21
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

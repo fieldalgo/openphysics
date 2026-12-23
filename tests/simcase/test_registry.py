@@ -67,6 +67,7 @@ BUILTIN = {
     "thin_film2d": {"flow.thin_film2d"},
     "participating_radiation2d": {"thermal.participating_radiation2d"},
     "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
+    "thermal.buoyant2d": {"thermal.buoyant2d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -141,6 +142,7 @@ def test_stage_refusals_keep_their_messages():
         "participating_radiation2d": "{stage} is an EM 2D stage; use run(document) for thermal.participating_radiation2d",
         "acoustics_thermoviscous2d": "{stage} is not a thermoviscous acoustics stage; use run(document) for "
                                      "acoustics.thermoviscous2d",
+        "thermal.buoyant2d": "{stage} is not a buoyant flow stage; use run(document)",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -156,7 +158,7 @@ def test_stage_refusals_keep_their_messages():
         "mechanics.explicit_dynamics3d", "mechanics_contact2d",
         "thin_film2d",
         "participating_radiation2d",
-        "acoustics_thermoviscous2d"]
+        "acoustics_thermoviscous2d", "thermal.buoyant2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -232,7 +234,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 77 until flow.thin_film2d
     # 78 until thermal.participating_radiation2d
     # 79 until acoustics.thermoviscous2d
-    assert len(listed) == 80
+    # 80 until thermal.buoyant2d
+    assert len(listed) == 81
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
