@@ -77,6 +77,26 @@ def test_p3_apex(hardening, shear):
     assert cases.relative(r.cohesion, C + hardening*kappa) <= 1e-10
 
 
+@pytest.mark.parametrize("hardening", [0., 50e6])
+@pytest.mark.parametrize("remainder", [-.005, .005])
+def test_the_boundary_of_cone_and_apex_is_within_one_percent_of_the_cohesion(hardening, remainder):
+    """Post hoc: a return to the cone that would leave sqrt(J2) = remainder * cohesion. Just above 0 it stays on
+    the cone, just below it goes to the apex; a boundary moved by 1 % of the cohesion either way fails."""
+    mesh, (eta, xi, etabar) = cases.block(), reference.cone(PHI, PSI)
+    shear, bulk, size = E/2/(1 + NU), E/3/(1 - 2*NU), 2*C
+    multiplier = (size - remainder*C)/shear
+    pressure = (multiplier*(shear + bulk*eta*etabar + xi**2*hardening) - size + xi*C)/eta
+    strain = size/(2*shear)*np.diag([1., -1., 0.]) + pressure/(3*bulk)*np.eye(3)      # sqrt(J2) = size, p = pressure
+    r = solve_drucker_prager_3d(mesh, **SOIL, cohesion_hardening_modulus=hardening, load_factors=[1.],
+                                prescribed_displacement=cases.homogeneous(mesh, strain))
+    stress, (plastic, _), branch = reference.drucker_prager_step(
+        E, NU, C, hardening, (eta, xi, etabar), (np.zeros((3, 3)), 0.), strain)
+    assert branch == ("cone" if remainder > 0 else "apex")
+    assert np.all(r.apex_points == (remainder < 0))
+    assert cases.relative(r.stress, stress) <= 1e-10
+    assert cases.relative(r.plastic_strain, plastic) <= 1e-10
+
+
 @pytest.mark.parametrize("cone", CONES)
 def test_p4_general_paths_match_the_tensor_update(cone):
     rng, seen = np.random.default_rng(4), set()
