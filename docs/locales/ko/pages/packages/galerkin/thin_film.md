@@ -41,7 +41,7 @@ s.film_stiffness, s.film_damping_coefficient
 ## 입력
 
 - `gap`: 스칼라, 절점 값, 점의 콜백, 또는 영역별 표. 영역 사이에서 값이 뛸 수 있습니다(계단 베어링). **공간에 고정된 값입니다.** 간격의 변화를 만드는 벽이 그 모양을 지니고 움직이면
-  `gap_moves_with="lower"` 또는 `"upper"`로 밝혀야 하며, 그러면 `dh/dt = -U . grad h` 항이 더해집니다. 밝히지 않으면 부호나 크기가 틀린 답을 얻습니다.
+  `gap_moves_with="lower"` 또는 `"upper"`로 밝혀야 하며, 그러면 `dh/dt = -U . grad h` 항이 영역 사이 틈의 단차까지 포함해 더해집니다. 밝히지 않으면 부호나 크기가 틀린 답을 얻습니다.
   `film_gap_rate`는 그 밖의 `dh/dt`를 줍니다. 둘 다 한 순간의 해이며, `theta`의 변화를 알 수 없는 `"mass-conserving"`에서는 거부합니다. 이때는 간격을 콜백 `(points, t)`나 시각마다 한 행의 절점 값으로 받는
   `solve_transient_liquid_film`을 쓰십시오.
 - `wall_velocity`: `{"lower": (Ux, Uy), "upper": (Ux, Uy)}`, m/s. 빠진 벽은 정지해 있습니다.
