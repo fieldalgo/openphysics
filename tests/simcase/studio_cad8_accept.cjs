@@ -14,12 +14,15 @@ const gap={class:'SmBrep',number:0,label:'Bad Gap: Edge/Vertex gap across Edgeus
 const cusp={class:'SmBSplineCurve',number:14,label:'Bad CurveCusp: 3D BSplineCurve Warning: Extremely small radius of curvature (often an almost kink point - sometimes what\'s desired)',count:1};
 const acceptable={tests:[gap,cusp],volume_mm3:1000.02,mesh_volume_mm3:999.7,bound_mm3:0.6};
 
-test('every test of the table has words, matched by class, number and label',()=>{
+test('every test of the table has words, matched by class, number and name (the label before its colon)',()=>{
  assert.equal(A.ACCEPT_TESTS.length,11);
  assert.deepEqual(A.acceptTestWords(gap),{en:'an edge does not quite reach its first corner (3 places)',ko:'모서리가 첫 꼭짓점에 조금 못 미칩니다(3곳)'});
  assert.equal(A.acceptTestWords(cusp).en,'an edge\'s curve bends almost to a point');
- // the same number in the same class with another label is another test: shown by the kernel's label
- assert.equal(A.acceptTestWords({...cusp,label:'Other'}).en,'SmBSplineCurve #14 "Other"');
+ // the message after the colon can carry values: not compared
+ assert.equal(A.acceptTestWords({...gap,label:'Bad Gap: gap 0.0021 at edge 7',count:1}).en,'an edge does not quite reach its first corner');
+ // the same number in the same class with another name is another test: shown as the kernel prints it
+ assert.equal(A.acceptTestWords({...cusp,label:'Other: x'}).en,'SmBSplineCurve::Test #14 Other: x');
+ assert.equal(A.acceptTestWords({...gap,number:1}).en,'a corner lies slightly off a face, at an edge\'s start (3 places)');
  for(const t of A.ACCEPT_TESTS)assert.ok(t.en&&t.ko&&A.acceptTestWords({...t,count:1}).en===t.en);
 });
 
@@ -31,9 +34,9 @@ test('the listing: an acceptable solid is its own status, worded before import, 
  assert.equal(row.status,'acceptable');
  assert.deepEqual(row.acceptable,acceptable);
  const note=row.notes.find(n=>n.kind==='acceptable');
- assert.match(note.en,/only on tests that leave its shape for analysis as it is: an edge does not quite reach its first corner \(3 places\); an edge's curve bends almost to a point\./);
+ assert.match(note.en,/only on tests that leave its shape for analysis as it is: an edge does not quite reach its first corner \(3 places\) \[SmBrep::Test #0 Bad Gap: Edge\/Vertex gap across Edgeuse start larger than tol\]; an edge's curve bends almost to a point \[SmBSplineCurve::Test #14 Bad CurveCusp: /);
  assert.match(note.en,/1000\.02 mm³, its mesh 999\.7 mm³, within 0\.6 mm³/);
- assert.match(note.ko,/모서리가 첫 꼭짓점에 조금 못 미칩니다\(3곳\); 모서리의 곡선이 거의 한 점으로 꺾입니다/);
+ assert.match(note.ko,/모서리가 첫 꼭짓점에 조금 못 미칩니다\(3곳\) \[SmBrep::Test #0 Bad Gap: [^\]]*\]; 모서리의 곡선이 거의 한 점으로 꺾입니다/);
  assert.ok(!row.notes.some(n=>n.kind==='measure_unreliable'));
  assert.deepEqual(D.summaryWords(D.diagnosisSummary(D.diagnoseReply(reply))).en,'1 solid · 1 can be imported · 1 fails only the kernel\'s strict check (can be accepted)');
  // malformed or absent: not acceptable (the row is as before)
@@ -57,6 +60,13 @@ test('accepted_bodies: read only for bodies the document imports with the key, a
  assert.equal(A.isAcceptedBodies([{body:'body3',tests:[gap],extra:1}],doc),false);
  const r={result:'x',document:doc,versions:{},accepted_bodies:list};
  assert.deepEqual(H.withoutAccepted(r),{result:'x',document:doc,versions:{}});
+ // the record's last key (section 4.9), nowhere else
+ assert.equal(H.withoutAccepted({result:'x',document:doc,accepted_bodies:list,versions:{}}),null);
+ // an assembly names an accepted part body once per instance, qualified
+ const asm={kind:'assembly',parts:[{id:'partdef1',commands:doc.commands}],instances:[{id:'inst4',part:'partdef1'},{id:'inst5',part:'partdef1'}]};
+ assert.deepEqual([...A.acceptedImports(asm)],['inst4:body3','inst5:body3']);
+ assert.equal(A.isAcceptedBodies([{body:'inst5:body3',tests:[gap]}],asm),true);
+ assert.equal(A.isAcceptedBodies([{body:'body3',tests:[gap]}],asm),false);
  assert.equal(H.withoutAccepted({...r,accepted_bodies:[{body:'body5',tests:[gap]}]}),null);
  assert.equal(H.withoutUnconfirmed({...r,accepted_bodies:'yes'}),null);
  const w=A.acceptedWarning(r);
