@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from ._curved_shapes import FACE_DEGREE, face_points, face_shapes, shape_derivatives
 from .core.checks import readonly_copy
 from .core.quadrature import triangle_symmetric_rule
 from .quadratic_mesh3d import QuadraticMesh3D, TET10_EDGES
@@ -14,10 +15,6 @@ from .quadratic_mesh3d import QuadraticMesh3D, TET10_EDGES
 __all__ = ["CurvedMesh3D"]
 
 _CHUNK = 256
-# the degree of the rule of every face integral: exact for the area vector times two shape functions of a flat face
-FACE_DEGREE = 6
-# d(barycentric k) / d(xi, eta, zeta) of the reference tetrahedron: x = p0 + xi (p1 - p0) + ...
-_REFERENCE = np.vstack((-np.ones(3), np.eye(3)))
 
 # The Jacobian determinant of a ten-node map is a cubic: 20 values on this lattice fix it, and with it its 20
 # Bernstein coefficients. The determinant lies in the range of the coefficients over the whole tetrahedron, so
@@ -55,31 +52,9 @@ def _load_moments():
     return out
 
 
-def shape_derivatives(barycentric):
-    """(Q, 10, 3) derivatives of the ten shape functions along the reference coordinates."""
-    start, end = TET10_EDGES.T
-    deriv = np.zeros((len(barycentric), 10, 4))
-    deriv[:, np.arange(4), np.arange(4)] = 4 * barycentric - 1
-    deriv[:, np.arange(4, 10), start] = 4 * barycentric[:, end]
-    deriv[:, np.arange(4, 10), end] = 4 * barycentric[:, start]
-    return deriv @ _REFERENCE
-
-
 @functools.cache
 def _lattice_derivatives():
     return shape_derivatives(_LATTICE / 3)
-
-
-def face_shapes(barycentric):
-    """(Q, 6) values and (Q, 6, 2) derivatives of the six-node triangle's shape functions."""
-    lam = barycentric
-    pairs = TET10_EDGES[:3]
-    values = np.column_stack((lam * (2 * lam - 1), 4 * lam[:, pairs[:, 0]] * lam[:, pairs[:, 1]]))
-    deriv = np.zeros((len(lam), 6, 3))
-    deriv[:, np.arange(3), np.arange(3)] = 4 * lam - 1
-    deriv[:, np.arange(3, 6), pairs[:, 0]] = 4 * lam[:, pairs[:, 1]]
-    deriv[:, np.arange(3, 6), pairs[:, 1]] = 4 * lam[:, pairs[:, 0]]
-    return values, deriv @ np.array([[-1.0, -1.0], [1.0, 0.0], [0.0, 1.0]])
 
 
 class CurvedMesh3D:
@@ -146,25 +121,11 @@ class CurvedMesh3D:
     def face_area_vectors(self, triangles):
         """(F, 3) integrals in m^2 of the unit normal, along the winding, over the curved six-node ``triangles``, exact."""
         bary, weights = triangle_symmetric_rule(FACE_DEGREE)
-        return np.einsum("q,fqi->fi", weights, self._face_points(np.asarray(triangles), bary)[1])
+        return np.einsum("q,fqi->fi", weights, face_points(self, np.asarray(triangles), bary)[1])
 
     def _face_measure(self, triangles):
         bary, weights = triangle_symmetric_rule(FACE_DEGREE)
-        return face_shapes(bary)[0], weights * np.linalg.norm(self._face_points(np.asarray(triangles), bary)[1], axis=2)
-
-    def _gradients(self, selected, derivatives):
-        """Gradients (t, Q, 10, 3) of the shape functions and the Jacobian determinant (t, Q) of the tetrahedra
-        ``selected``, at the points of ``derivatives`` (``shape_derivatives``)."""
-        jacobian = np.einsum("tni,qnj->tqij", self.nodes[self.tets[selected]], derivatives)
-        return derivatives @ np.linalg.inv(jacobian), np.linalg.det(jacobian)
-
-    def _face_points(self, faces, barycentric):
-        """Points (F, Q, 3) of the six-node ``faces`` (F, 6), and their area vectors (F, Q, 3): twice the area per
-        unit of a rule whose weights sum to 1 over the triangle, along the normal of the faces' winding."""
-        values, deriv = face_shapes(barycentric)
-        nodes = self.nodes[faces]
-        tangent = np.einsum("fni,qnj->fqij", nodes, deriv)
-        return np.einsum("qn,fni->fqi", values, nodes), np.cross(tangent[..., 0], tangent[..., 1]) / 2
+        return face_shapes(bary)[0], weights * np.linalg.norm(face_points(self, np.asarray(triangles), bary)[1], axis=2)
 
 
 def jacobian_coefficients(nodes, tets):
