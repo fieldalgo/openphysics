@@ -4,9 +4,9 @@
 
 [Documentation home](../../README.md)
 
-The type integrates the motion of a hyperelastic `3d` component in time with the explicit central difference of
-[`galerkin.explicit_dynamics3d`](../galerkin/explicit_dynamics3d.md): impacts, stress waves, drops and fast
-transients. Rigid planes and spheres can touch the body, with Coulomb friction, and can move. The kind calls only
+The type integrates the motion of a hyperelastic or elastic-plastic `3d` component in time with the explicit
+central difference of [`galerkin.explicit_dynamics3d`](../galerkin/explicit_dynamics3d.md): impacts, stress waves,
+drops and fast transients. Rigid planes and spheres can touch the body, with Coulomb friction, and can move. The kind calls only
 the engine's public function and classes.
 
 ```python
@@ -27,6 +27,17 @@ Shipped examples:
   error is 3.8e-4 of the impact energy (2.0e-2 with `contact_step_limit: null`), and it carries no warning.
 - [`explicit_sphere_indentation.json`](../../../examples/simcase/explicit_sphere_indentation.json): a rigid sphere
   pressed 2.5 mm into a rubber block held on its base, with μ = 0.3 and damping.
+- [`explicit_taylor_bar.json`](../../../examples/simcase/explicit_taylor_bar.json): the engine page's copper Taylor
+  bar (L0 32.4 mm, R0 3.2 mm, 227 m/s onto a rigid wall, J2 plasticity with linear hardening), as a whole cylinder
+  on a 3.2 mm mesh: **304 tetrahedra**, 2,568 steps at `contact_step_limit` 0.25, about 4 s on one thread. Its energy
+  balance error is 4.9e-4 of the energy scale. It raises `W-EXPLICIT-PLASTIC-SHOCK`: 227 m/s is far above the
+  copper's v_HEL of 21.2 m/s.
+  - At 80 µs its length is 21.83 mm and its foot radius 7.38 mm. These are this example's numbers, not a
+    validation. With one element across the radius, **the foot radius is not converged**.
+  - The judged Taylor bar is the engine page's P5, a quarter bar at R0/h = 4: L 21.51 mm (−0.69 %) and foot
+    7.29 mm (+3.83 %) against 21.66 mm and 7.02 mm.
+  - The example is a whole bar, not P5's quarter with symmetry rollers: a `cylinder` feature cannot be cut by the
+    domain's sides or by void boxes.
 
 ## Geometry and materials
 
@@ -39,9 +50,31 @@ Each material gives `youngs_modulus`, `poisson_ratio` and `mass_density`.
   tetrahedra lock volumetrically as ν approaches 0.5. So is one at or below −1.
 - E and ρ are positive.
 
+With `model: {"type": "j2_plasticity"}` each material of the body also gives its plasticity values. The names are
+those [`mechanics.plasticity3d`](mechanics_plasticity3d.md) reads, so one material record serves both:
+- `yield_stress` σ_y (required, > 0);
+- `isotropic_hardening_modulus` H (optional, ≥ 0; absent is 0, perfect plasticity), for linear and Voce hardening;
+- for Voce, `saturation_stress` Q and `saturation_rate` b (both required, ≥ 0): σ_f = σ_y + Q (1 − e^(−b ε_p)) + H ε_p;
+- for the table, `flow_stress_table: {"equivalent_plastic_strain": [...], "flow_stress": {"unit", "values"}}`. The
+  strains start at 0 and increase, the stresses do not decrease, and the first stress is the yield stress. The flow
+  stress is linear between the points and constant after the last.
+
+`mechanics.plasticity3d` has no Voce or table keys, so those three names are this kind's. `kinematic_hardening_modulus`
+is refused (the engine has isotropic hardening only). A key the chosen hardening does not read, or any plasticity key
+of an elastic run, is checked and not used (`I-UNUSED-PROPERTY`).
+
+**One law for the body.** The engine takes one plasticity law for the whole body. So every material of the regions
+the mesh solves must give the same plasticity values; otherwise `E-CONTRACT` at the second material's key names
+both regions and both materials. A region outside the body (a feature wholly covered by a later one, which the mesh
+does not hold) is not compared. The elastic constants may differ by region.
+
 ## Physics keys
 
-- `model`: as [`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md); absent is Neo-Hookean.
+- `model`: as [`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md); absent is Neo-Hookean. Or
+  `{"type": "j2_plasticity", "hardening": "linear" | "voce" | "table", "nodal_volume": true | false}`: the engine's
+  finite-strain J2 plasticity with isotropic hardening (default `"linear"`), with the nodal volume against locking
+  (default `true`, as the engine's). The values come from the materials (above). `c01_fraction` and `terms` with
+  `j2_plasticity`, and `hardening` or `nodal_volume` with a hyperelastic model, are `E-KEY-UNKNOWN`.
 - **Motion:**
   - `supports: {boundary: "fixed" | "roller"}`: held at 0 through the run;
   - `prescribed_displacement` and `prescribed_velocity`: `{boundary: {"x"?, "y"?, "z"?: value or drive}}`.
@@ -111,10 +144,23 @@ estimates the cost after meshing and before the solve:
 The estimate is made at the reference state. With an `initial_displacement`, the words say so, and the engine
 estimates again from the state it starts in.
 
+With `j2_plasticity` the estimate is the same stage-1 bound at the reference state, which is the engine's first
+estimate. The engine's later estimates use the elastic Hencky tangent at the committed plastic state, so plastic
+flow alone does not lower the step below the first one; large deformation can. On the Taylor example and the Voce
+bar of the checks the steps taken equal the predicted steps.
+
+**A start beyond yield is refused.** The engine would return such a start at time[0], and the work of that return
+is not booked, so the energy balance would not hold. Before the solve, the kind takes the engine's start (the
+initial displacement, with each prescribed component at its value at time[0]) and computes in each tetrahedron the
+von Mises equivalent of the Hencky trial stress, √(3/2) |2μ dev(½ ln F Fᵀ)| with F = I + ∇u_0. If it exceeds σ_y
+anywhere, `E-DOMAIN` at `physics.<e>.initial_displacement.<region>` (at `prescribed_displacement.<boundary>` when no
+initial displacement holds that region) names the tetrahedron and both stresses.
+
 ## After the run
 
 - **`W-EXPLICIT-ENERGY-BALANCE`** at `physics.<e>`: the largest |`energy_balance_error`| is above 1e-3 of the energy scale,
-  max over the outputs of K + W + E_c + |W_ext| + |W_s|. That is the engine page's level for its smooth cases, with
+  max over the outputs of K + W + E_c + |W_ext| + |W_s|, plus the plastic work D_p with `j2_plasticity` (the engine
+  books D_p in the balance). That is the engine page's level for its smooth cases, with
   the contact terms added.
   In a contact run with this warning, lower `contact_step_limit` to 0.35 or 0.25. The energy is made where face nodes
   enter and leave contact, and it grows steeply with ω_c dt. On the bar of G4 at 25 mm, the default cap gives 3.8e-4
@@ -141,19 +187,40 @@ The engine's own contact warnings reach the document at its paths:
   when a rigid surface moves farther in one step than the shortest edge of its faces and can pass nodes without a
   force.
 
+Before the solve, with `j2_plasticity`, **`W-EXPLICIT-PLASTIC-SHOCK`**: a velocity step above the Hugoniot elastic
+limit's particle velocity. The engine has no artificial viscosity, so behind a plastic shock the ringing of the
+central difference is locked into `equivalent_plastic_strain`, and the energy balance does not show it (Limitations).
+- **The threshold.** A stepped velocity drives a plastic shock only above v_HEL = σ_HEL/(ρ c_L), with
+  σ_HEL = σ_y (1 − ν)/(1 − 2ν) and c_L = √(E (1 − ν)/((1 + ν)(1 − 2ν) ρ)), exact in uniaxial strain with linear
+  elasticity up to yield. Below it a step gives no plastic strain. The warning fires above 1 × v_HEL, per region.
+- **A step** is a velocity change faster than 3 h_min/c_L, three element transit times (h_min is the smallest
+  element edge). A change that takes that long or longer is a ramp.
+- **Where:**
+  - at `physics.<e>.initial_velocity.<region>`, when the region's velocity toward a rigid contact surface of its
+    nodes exceeds v_HEL (along the plane's normal, or toward the sphere's centre);
+  - at `physics.<e>.prescribed_velocity.<boundary>`, when a component's drive changes by more than v_HEL within a
+    monotone run shorter than 3 h_min/c_L, or jumps at time[0] from the initial velocity of the regions it touches.
+    The touched regions' lowest v_HEL and lowest c_L are used.
+- The words give v, v_HEL, σ_HEL, c_L and how long to ramp. The Taylor example raises it (227 m/s against 21.2 m/s);
+  its judged length and foot radius are the engine page's P5, not its plastic strain.
+
 All of them can be acknowledged with `accept`.
 
 A run that stops raises `E-SOLVE-STOPPED` at `physics.<e>`, and no result is returned. It stops on an inverted
-element, a fixed step above a later estimate, or a node at a sphere's centre. The words give the time reached, the
-last output and the element. Other engine refusals become `E-VALUE` with the engine's words.
+element, a fixed step above a later estimate, or a node at a sphere's centre, and with the nodal-volume plasticity on
+a nodal volume ratio J_a ≤ 0. The words give the time reached, the last output and the element, or the node and its
+regions. Other engine refusals become `E-VALUE` with the engine's words.
 
 ## Results
 
 `ExplicitDynamics3DRunResult` holds the engine's result in `solved`, the mesh and the kind's `cost`.
 - **`fields.npz`:** `displacement`, `velocity`, `reaction_force` and, with contact, `contact_force`, each
-  (S, N, 3), with `time`, `interpolated` and the mesh.
+  (S, N, 3), with `time`, `interpolated` and the mesh. With `j2_plasticity` also `equivalent_plastic_strain` and
+  `pressure` (the Cauchy mean stress, Pa, tension positive), each (S, T) per tetrahedron. An elastic run writes
+  neither.
 - **`history.csv`:** one row per output with:
-  - every term of the energy ledger (K, W, W_ext, D, E_c, D_f, W_s) and `energy_balance_error`;
+  - every term of the energy ledger (K, W, W_ext, D, E_c, D_f, W_s, and `plastic_dissipated_energy_J` D_p with
+    `j2_plasticity`, before the error) and `energy_balance_error`;
   - the total contact force, `minimum_gap` and the linear momentum;
   - the stable and used steps, and `interpolated`.
 - **The summary:**
@@ -161,7 +228,10 @@ last output and the element. Other engine refusals become `E-VALUE` with the eng
   - the energy check;
   - the final energies and momenta;
   - the largest displacement and velocity;
-  - with contact: the peak total contact force, the smallest gap and the penetration ratio.
+  - with contact: the peak total contact force, the smallest gap and the penetration ratio;
+  - with `j2_plasticity`, `plasticity`: the hardening, the nodal volume, the yield stress, the final plastic work
+    and its ratio to the energy scale, the largest equivalent plastic strain with its time, tetrahedron and region,
+    and the pressure range.
 
 **Read a contact force through its impulse.** On unstructured faces the contact nodes chatter in and out of contact
 at the penalty frequency. So a sampled contact force, its mean over the outputs and its median are not the contact
@@ -246,6 +316,63 @@ Injected faults, each run against its registered check:
 - **Not caught, registered, not met:** K12, the step taken as 0.9 dt_est without dividing the median interval. Its
   step count is the same, so G3 cannot see it. The post hoc step check catches it.
 
+### J2 plasticity (XP1–XP9)
+
+`tests/simcase/test_mechanics_explicit3d_plasticity.py` holds the checks registered before the code (2026-12-23,
+with one amendment). Measured on Linux x86-64, Python 3.12, one BLAS thread, 2026-12-23; every check passes under
+`OPENBLAS_CORETYPE` SkylakeX and Haswell. The three documents of XP1 are the Taylor example (304 tetrahedra), a
+Voce bar fixed on one end and pushed by a ramped velocity on the other (384 tetrahedra, `nodal_volume: false`), and
+a table-hardening block pressed by a rigid sphere (384 tetrahedra).
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| XP1 | the run against `solve_explicit_dynamics_3d` called by the test with a `J2Plasticity` built from the document's JSON | SHA-256 of every result array (the three plasticity arrays included) and the step counts equal | equal, all three |
+| XP2 | MPa / Pa and GPa / Pa for the elastic modulus, the yield stress, the hardening modulus, Voce's saturation stress and the table | byte-identical results and summaries (the reader gives one double for both spellings, checked first) | one double for each of five pairs; identical, all three documents |
+| XP3 | the kind's stable step against the engine's first estimate; the predicted steps against the steps taken | ≤ 1e-10; equal on the Taylor example and the Voce bar | ≤ 4.4e-16 / ≤ 8.9e-16; 2,568 against 2,568 (the contact step cap sets the step) and 295 against 295 |
+| XP4 | the Taylor example's energy ratio with D_p in the scale, against the ratio recomputed from the engine's arrays | within 1e-12; level 1e-3 unchanged | 4.885e-4, equal; no warning |
+| XP5 | every refusal by code and path, with no engine call; the regions that differ inside the body and one outside it; a start beyond yield and one at 0.9 σ_y | all | all 16, both region cases, both starts (0.9 σ_y runs; 1.2 times that displacement is refused) |
+| XP6 | every existing document of the kind (29: the examples, the kind's and Studio's test documents), on the base and on the change | SHA-256 of the results and of the written outputs equal, per kernel | equal, all 29 under both kernels; the committed test compares the shipped bar with a direct engine call and checks that an elastic run writes no plasticity output |
+| XP7 | the summary's largest equivalent plastic strain, its time, tetrahedron and region, and the final plastic work | equal to the arrays' maximum and the last history entry | equal, all three |
+| XP8 | time | at most 30 s added to the default pytest; the Taylor example under 10 s | 29 s for the file; the example 4.3 s |
+| XP9 | `W-EXPLICIT-PLASTIC-SHOCK` | fires on the review's 400 and 150 m/s steps, not on the same case ramped over ≥ 3 h_min/c_L or on a step at 0.9 v_HEL; the Taylor example warns | the Taylor example warns (227 m/s against v_HEL 21.16 m/s); the aluminium cases **registered, not met**: not run (below) |
+
+**XP9's aluminium cases, registered, not met.** The amendment fixed the cases on the engine's review: aluminium in
+uniaxial strain, stepped at 400 and 150 m/s and ramped. The aluminium's yield stress, moduli and density are not in
+the engine's tests or page (only the measured plastic strains are), so the cases were not built rather than built
+on guessed values. Post hoc, on the example's copper (v_HEL 21.16 m/s, c_L 4,586 m/s): v_HEL equals the closed form
+to 1e-12; a prescribed velocity step at 1.1 v_HEL warns and one at 0.9 v_HEL does not; a 227 m/s ramp over
+1.01 × 3 h_min/c_L does not warn and one over half of it does; an impact at 0.9 v_HEL does not warn and one at
+1.1 v_HEL does.
+
+**Post hoc changes.**
+- The materials use the names `mechanics.plasticity3d` reads; it has no Voce or table keys, so `saturation_stress`,
+  `saturation_rate` and `flow_stress_table` are the registration's.
+- The example is a whole cylinder, not the registered quarter with symmetry rollers (a `cylinder` feature cannot
+  be cut), on a 3.2 mm mesh with `contact_step_limit` 0.25 so that it runs in about 4 s with its energy balance
+  under 1e-3.
+- The yielding-start refusal sits at `prescribed_displacement.<boundary>` when no initial displacement holds the
+  region: a region-wise initial displacement is uniform, so a start strains elements only against a held or
+  prescribed boundary.
+- XP6's committed comparison covers the shipped bar; the sphere indentation (15 s for the pair) is compared by the
+  recorded digests only, to keep the file within 30 s.
+
+Injected faults, each applied to the kind's module and run against the file:
+
+| Fault | Expected to fail | Caught by |
+|---|---|---|
+| L1 the yield stress read in MPa as Pa | XP2 | XP2 (all three documents), and XP1, XP3–XP5, XP7, XP9 |
+| L2 the hardening modulus dropped | XP1 | XP1 (Taylor), XP4 |
+| L3 Voce's rate and saturation swapped | XP1 | XP1 (Voce) |
+| L4 `nodal_volume` not passed (false) | XP1 | XP1 (Taylor, table), XP4 |
+| L5 D_p left out of the energy scale | XP4 | XP4 |
+| L6 regions with different yield stresses taken from the first | XP5 | XP5 (regions that differ) |
+| L7 the plastic history column from the wrong array | XP7 | XP7 (all three) |
+| L8 the plasticity fields written for an elastic run | XP6 | XP6 (no plasticity output on an elastic run) |
+| L9 the yielding-start check skipped | XP5 | XP5 (the start beyond yield) |
+| L10 v_HEL from the bar speed √(E/ρ) and σ_y | XP9 | XP9 (the Taylor words; post hoc: the closed form, the 0.9 v_HEL step and impact, the ramp) |
+| L11 the transit-time window ignored | XP9 | XP9 post hoc (the ramp over 1.01 × 3 h_min/c_L) |
+| L12 regions compared outside the body | XP5 | XP5 (a region outside the body) |
+
 ## Limitations
 
 - **Engine limits:** linear tetrahedra, dead loads, mass-proportional damping only, and contact with prescribed
@@ -259,3 +386,14 @@ Injected faults, each run against its registered check:
   face edges can pass between the face nodes (`W-CONTACT-SPHERE-SIZE`).
 - **Studio:** headless only; Studio refuses the type with its coded headless refusal.
 - **No study loops** over these documents.
+- **No artificial viscosity (J2 plasticity).** Behind a strong shock the ringing of the central difference is locked
+  into `equivalent_plastic_strain`, and the energy balance does not show it. In the engine's review, aluminium in
+  uniaxial strain under a 400 m/s velocity step gave 0.0604, 0.0555 and 0.0526 on 100, 200 and 400 cells against
+  0.04665 of the two-shock solution, and at 150 m/s +14 % and +8.5 %; with the velocity ramped instead the error
+  was +0.5 %. Ramp strong impacts over a few element transit times (at least 3 h_min/c_L), as
+  `W-EXPLICIT-PLASTIC-SHOCK` advises, or read the plastic strain behind a shock as an upper bound. The warning does
+  not see a rigid surface that moves onto a body at rest.
+- **One plasticity law for the body.** The engine takes one law; regions with different plasticity values are
+  refused rather than split.
+- **The Taylor example is coarse.** One element across the radius: its length and foot radius are not converged
+  and are not a validation; the engine page's P5 is.

@@ -326,8 +326,9 @@ EXAMPLES.update(contact_cylinder_on_block=CONTACT_CYLINDER_ON_BLOCK, sliding_cyl
 from .phase_change2d_examples import PHASE_CHANGE_NEUMANN_STRIP, PHASE_CHANGE_PARAFFIN_IN_ALUMINIUM
 EXAMPLES.update(phase_change_neumann_strip=PHASE_CHANGE_NEUMANN_STRIP)
 EXAMPLES.update(phase_change_paraffin_in_aluminium=PHASE_CHANGE_PARAFFIN_IN_ALUMINIUM)
-from .mechanics_explicit3d_examples import EXPLICIT_BAR_IMPACT, EXPLICIT_SPHERE_INDENTATION
-EXAMPLES.update(explicit_bar_impact=EXPLICIT_BAR_IMPACT, explicit_sphere_indentation=EXPLICIT_SPHERE_INDENTATION)
+from .mechanics_explicit3d_examples import EXPLICIT_BAR_IMPACT, EXPLICIT_SPHERE_INDENTATION, EXPLICIT_TAYLOR_BAR
+EXAMPLES.update(explicit_bar_impact=EXPLICIT_BAR_IMPACT, explicit_sphere_indentation=EXPLICIT_SPHERE_INDENTATION,
+                explicit_taylor_bar=EXPLICIT_TAYLOR_BAR)
 from .species_transport2d_examples import SPECIES_CHANNEL_STOKES_REACTOR, SPECIES_TUBULAR_REACTOR
 EXAMPLES.update(species_tubular_reactor=SPECIES_TUBULAR_REACTOR,
                 species_channel_stokes_reactor=SPECIES_CHANNEL_STOKES_REACTOR)

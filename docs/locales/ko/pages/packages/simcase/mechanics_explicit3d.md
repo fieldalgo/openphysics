@@ -4,7 +4,7 @@
 
 [문서 홈](../../index.md)
 
-이 형식은 초탄성 `3d` 구성 요소의 운동을 [`galerkin.explicit_dynamics3d`](../galerkin/explicit_dynamics3d.md)의
+이 형식은 초탄성 또는 탄소성 `3d` 구성 요소의 운동을 [`galerkin.explicit_dynamics3d`](../galerkin/explicit_dynamics3d.md)의
 양해법 중앙 차분으로 시간에 따라 적분합니다. 충돌, 응력파, 낙하, 빠른 과도 현상이 대상입니다. 강체 평면과 구가
 Coulomb 마찰을 가지고 물체에 닿을 수 있고, 움직일 수도 있습니다. 이 kind는 엔진의 공개 함수와 클래스만 부릅니다.
 
@@ -26,6 +26,16 @@ result.save("out/impact")                          # summary.json, fields.npz, h
   3.8e-4이고(`contact_step_limit: null`이면 2.0e-2), 경고가 붙지 않습니다.
 - [`explicit_sphere_indentation.json`](../../../../../../examples/simcase/explicit_sphere_indentation.json): 바닥이
   고정된 고무 블록에 강체 구를 2.5 mm 누름. μ = 0.3, 감쇠 있음.
+- [`explicit_taylor_bar.json`](../../../../../../examples/simcase/explicit_taylor_bar.json): 엔진 페이지의 구리
+  Taylor 막대(L0 32.4 mm, R0 3.2 mm, 227 m/s로 강체벽에 충돌, 선형 경화의 J2 소성)를 3.2 mm 메시의 온 원기둥으로
+  둔 것: **사면체 304개**, `contact_step_limit` 0.25에서 2,568걸음, 스레드 하나로 약 4 s. 에너지 수지 오차는 에너지
+  척도의 4.9e-4입니다. 227 m/s가 구리의 v_HEL 21.2 m/s보다 훨씬 크므로 `W-EXPLICIT-PLASTIC-SHOCK`을 냅니다.
+  - 80 µs에서 길이는 21.83 mm, 발 반지름은 7.38 mm입니다. 이 예제의 숫자이고 검증이 아닙니다. 반지름 방향에
+    요소가 하나뿐이므로 **발 반지름은 수렴하지 않았습니다**.
+  - 판정한 Taylor 막대는 엔진 페이지의 P5, 곧 R0/h = 4의 1/4 막대입니다: 21.66 mm와 7.02 mm에 대해 L 21.51 mm
+    (−0.69 %), 발 7.29 mm(+3.83 %).
+  - 이 예제는 P5처럼 대칭 롤러를 둔 1/4 막대가 아니라 온 막대입니다. `cylinder` 특징은 영역의 옆면이나 빈 상자로
+    자를 수 없습니다.
 
 ## 기하와 재료
 
@@ -38,9 +48,30 @@ result.save("out/impact")                          # summary.json, fields.npz, h
   사면체가 부피로 잠기기 때문입니다. −1 이하도 거부합니다.
 - E와 ρ는 양수입니다.
 
+`model: {"type": "j2_plasticity"}`이면 물체의 재료마다 소성 값도 줍니다. 이름은
+[`mechanics.plasticity3d`](mechanics_plasticity3d.md)가 읽는 이름과 같으므로 재료 기록 하나를 둘 다에 씁니다.
+- `yield_stress` σ_y(필수, > 0);
+- `isotropic_hardening_modulus` H(선택, ≥ 0; 없으면 0, 완전 소성). 선형과 Voce 경화에 씁니다;
+- Voce에는 `saturation_stress` Q와 `saturation_rate` b(둘 다 필수, ≥ 0): σ_f = σ_y + Q (1 − e^(−b ε_p)) + H ε_p;
+- 표에는 `flow_stress_table: {"equivalent_plastic_strain": [...], "flow_stress": {"unit", "values"}}`. 변형률은
+  0에서 시작해 늘고, 응력은 줄지 않으며, 첫 응력은 항복 응력입니다. 유동 응력은 점 사이에서 선형이고 마지막 점
+  뒤로는 일정합니다.
+
+`mechanics.plasticity3d`에는 Voce나 표 키가 없으므로, 그 세 이름은 이 kind의 것입니다. `kinematic_hardening_modulus`는
+거부합니다(엔진은 등방 경화만 합니다). 고른 경화가 읽지 않는 키나 탄성 실행의 소성 키는 확인만 하고 쓰지 않습니다
+(`I-UNUSED-PROPERTY`).
+
+**물체에 법칙 하나.** 엔진은 물체 전체에 소성 법칙 하나를 받습니다. 그래서 메시가 푸는 영역의 모든 재료가 같은
+소성 값을 주어야 하고, 그렇지 않으면 둘째 재료의 키에서 `E-CONTRACT`가 두 영역과 두 재료를 밝힙니다. 물체 밖의
+영역(뒤의 특징에 완전히 덮여 메시에 없는 특징)은 비교하지 않습니다. 탄성 상수는 영역마다 달라도 됩니다.
+
 ## 물리 키
 
 - `model`: [`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md)와 같습니다. 없으면 Neo-Hookean입니다.
+  또는 `{"type": "j2_plasticity", "hardening": "linear" | "voce" | "table", "nodal_volume": true | false}`: 등방
+  경화(기본값 `"linear"`)가 있는 엔진의 유한 변형 J2 소성이고, 잠김을 막는 절점 부피를 씁니다(기본값 `true`, 엔진의
+  값). 값은 재료에서 옵니다(위). `j2_plasticity`에 준 `c01_fraction`과 `terms`, 초탄성 모델에 준 `hardening`이나
+  `nodal_volume`은 `E-KEY-UNKNOWN`입니다.
 - **운동:**
   - `supports: {boundary: "fixed" | "roller"}`: 실행 내내 0으로 붙잡습니다;
   - `prescribed_displacement`와 `prescribed_velocity`: `{boundary: {"x"?, "y"?, "z"?: 값 또는 구동}}`. 성분 하나는
@@ -107,10 +138,21 @@ result.save("out/impact")                          # summary.json, fields.npz, h
 추정은 기준 상태에서 합니다. `initial_displacement`가 있으면 메시지가 그렇다고 적고, 엔진은 시작 상태에서 다시
 추정합니다.
 
+`j2_plasticity`에서도 추정은 기준 상태의 같은 1단계 한계이며, 이것이 엔진의 첫 추정입니다. 엔진의 나중 추정은
+확정된 소성 상태의 탄성 Hencky 접선을 쓰므로, 소성 흐름만으로는 간격이 첫 추정 아래로 내려가지 않습니다. 큰 변형은
+내릴 수 있습니다. 검사의 Taylor 예제와 Voce 막대에서 밟은 걸음은 예측한 걸음과 같습니다.
+
+**항복을 넘는 시작은 거부합니다.** 엔진은 그런 시작을 time[0]에서 되돌리고, 그 되돌림의 일은 장부에 들어가지 않으므로
+에너지 수지가 맞지 않습니다. 풀기 전에 이 kind는 엔진의 시작 상태(초기 변위에, 지정한 성분은 time[0]의 값을 넣은
+것)를 잡고 사면체마다 Hencky 시험 응력의 von Mises 등가 응력 √(3/2) |2μ dev(½ ln F Fᵀ)|, F = I + ∇u_0를 계산합니다.
+어디서든 σ_y를 넘으면 `physics.<e>.initial_displacement.<region>`에서(그 영역에 초기 변위가 없으면
+`prescribed_displacement.<boundary>`에서) `E-DOMAIN`이 그 사면체와 두 응력을 밝힙니다.
+
 ## 실행 뒤
 
 - **`W-EXPLICIT-ENERGY-BALANCE`**(`physics.<e>`): 가장 큰 |`energy_balance_error`|가 에너지 척도의 1e-3을 넘음. 척도는 출력에
-  걸친 K + W + E_c + |W_ext| + |W_s|의 최댓값입니다. 엔진 페이지가 매끄러운 사례에 쓰는 수준에 접촉 항을 더한
+  걸친 K + W + E_c + |W_ext| + |W_s|의 최댓값이고, `j2_plasticity`에서는 소성 일 D_p를 더합니다(엔진이 D_p를
+  수지에 넣습니다). 엔진 페이지가 매끄러운 사례에 쓰는 수준에 접촉 항을 더한
   것입니다.
   접촉 실행에서 이 경고가 나오면 `contact_step_limit`를 0.35나 0.25로 낮추세요. 에너지는 면 절점이 접촉에 드나드는
   곳에서 생기고, ω_c dt에 따라 가파르게 커집니다. 25 mm의 G4 막대에서 기본 상한은 κ = 1에서 충돌 에너지의 3.8e-4를
@@ -133,19 +175,39 @@ result.save("out/impact")                          # summary.json, fields.npz, h
   `physics.<e>.contact_penalty_factor`에. 강체 면이 한 걸음에 그 면의 가장 짧은 변보다 멀리 움직여 힘 없이 절점을
   지나칠 수 있을 때도 `physics.<e>.contact.<c>.displacement`에 냅니다.
 
+풀기 전에, `j2_plasticity`에서 **`W-EXPLICIT-PLASTIC-SHOCK`**: 위고니오 탄성 한계의 입자 속도를 넘는 속도 계단.
+엔진에는 인공 점성이 없어서, 소성 충격파 뒤의 중앙 차분 떨림이 `equivalent_plastic_strain`에 고정되고 에너지 수지는
+그것을 보여 주지 않습니다(한계).
+- **기준.** 계단 속도는 v_HEL = σ_HEL/(ρ c_L)를 넘을 때만 소성 충격파를 일으킵니다. σ_HEL = σ_y (1 − ν)/(1 − 2ν),
+  c_L = √(E (1 − ν)/((1 + ν)(1 − 2ν) ρ))이며, 항복까지 선형 탄성인 단축 변형에서 정확합니다. 그 아래의 계단은 소성
+  변형을 만들지 않습니다. 경고는 영역마다 1 × v_HEL을 넘을 때 나옵니다.
+- **계단**은 요소 통과 시간 셋, 곧 3 h_min/c_L보다 빠른 속도 변화입니다(h_min은 가장 짧은 요소 변). 그만큼 또는 더
+  오래 걸리는 변화는 경사입니다.
+- **위치:**
+  - `physics.<e>.initial_velocity.<region>`: 그 영역의 절점이 닿는 강체 접촉면 쪽 속도(평면의 법선을 따라, 또는 구의
+    중심 쪽)가 v_HEL을 넘을 때;
+  - `physics.<e>.prescribed_velocity.<boundary>`: 한 성분의 구동이 3 h_min/c_L보다 짧은 단조 구간 안에서 v_HEL보다
+    많이 바뀌거나, time[0]에 닿는 영역의 초기 속도에서 뛸 때. 닿는 영역의 가장 낮은 v_HEL과 가장 낮은 c_L을 씁니다.
+- 메시지는 v, v_HEL, σ_HEL, c_L과 얼마 동안 경사를 줄지 알려 줍니다. Taylor 예제가 이 경고를 냅니다(227 m/s 대
+  21.2 m/s). 판정한 길이와 발 반지름은 엔진 페이지의 P5이며, 이 예제의 소성 변형률이 아닙니다.
+
 모두 `accept`로 인정할 수 있습니다.
 
 멈춘 실행은 `physics.<e>`에서 `E-SOLVE-STOPPED`를 내고, 결과는 돌려주지 않습니다. 뒤집힌 요소, 나중 추정을
-넘는 고정 간격, 구의 중심에 닿은 절점에서 멈춥니다. 메시지에는 도달한 시각, 마지막 출력, 요소가 나옵니다. 그 밖의
+넘는 고정 간격, 구의 중심에 닿은 절점에서 멈추고, 절점 부피 소성에서는 절점 부피 비 J_a ≤ 0에서도 멈춥니다.
+메시지에는 도달한 시각, 마지막 출력, 요소, 또는 그 절점과 영역이 나옵니다. 그 밖의
 엔진 거부는 엔진의 말을 그대로 둔 `E-VALUE`가 됩니다.
 
 ## 결과
 
 `ExplicitDynamics3DRunResult`는 `solved`에 엔진의 결과를, 메시와 kind의 `cost`를 담습니다.
 - **`fields.npz`:** `displacement`, `velocity`, `reaction_force`, 접촉이 있으면 `contact_force`. 각각
-  (S, N, 3)이고 `time`, `interpolated`, 메시가 함께 있습니다.
+  (S, N, 3)이고 `time`, `interpolated`, 메시가 함께 있습니다. `j2_plasticity`이면 `equivalent_plastic_strain`과
+  `pressure`(Cauchy 평균 응력, Pa, 인장이 양수)도 있으며, 각각 사면체마다 (S, T)입니다. 탄성 실행은 둘 다 쓰지
+  않습니다.
 - **`history.csv`:** 출력마다 한 행에 다음을 적습니다.
-  - 에너지 장부의 모든 항(K, W, W_ext, D, E_c, D_f, W_s)과 `energy_balance_error`;
+  - 에너지 장부의 모든 항(K, W, W_ext, D, E_c, D_f, W_s, `j2_plasticity`에서는 오차 앞에
+    `plastic_dissipated_energy_J` D_p)과 `energy_balance_error`;
   - 전체 접촉력, `minimum_gap`, 선운동량;
   - 안정 간격과 사용한 간격, `interpolated`.
 - **요약:**
@@ -153,7 +215,9 @@ result.save("out/impact")                          # summary.json, fields.npz, h
   - 에너지 확인;
   - 마지막 에너지와 운동량;
   - 가장 큰 변위와 속도;
-  - 접촉이 있으면 전체 접촉력의 최댓값, 가장 작은 틈, 침투 비.
+  - 접촉이 있으면 전체 접촉력의 최댓값, 가장 작은 틈, 침투 비;
+  - `j2_plasticity`이면 `plasticity`: 경화, 절점 부피, 항복 응력, 마지막 소성 일과 그 에너지 척도에 대한 비, 가장 큰
+    등가 소성 변형률과 그 시각, 사면체, 영역, 압력 범위.
 
 **접촉력은 충격량으로 읽으세요.** 비정렬 면에서는 접촉 절점이 벌칙 진동수로 붙었다 떨어졌다 합니다. 그래서
 출력에서 뽑은 접촉력, 그 평균, 그 중앙값은 접촉력이 아닙니다. 막대 예제에서 뽑은 최댓값은 ρcVA의 2.3배입니다.
@@ -232,6 +296,59 @@ Haswell에서 통과합니다. 숫자는 SkylakeX의 것이고, 다른 곳에는
 - **못 잡음, 등록했으나 미충족:** K12, 중앙값 간격을 나누지 않고 0.9 dt_est를 간격으로 씀. 걸음 수가 같아서 G3가
   보지 못합니다. 사후 간격 검사가 잡습니다.
 
+### J2 소성 (XP1–XP9)
+
+`tests/simcase/test_mechanics_explicit3d_plasticity.py`에 코드 전에 등록한 검사(2026-12-23, 수정 하나)가 있습니다.
+Linux x86-64, Python 3.12, BLAS 스레드 하나, 2026-12-23에 쟀고, 모든 검사가 `OPENBLAS_CORETYPE` SkylakeX와 Haswell에서
+통과합니다. XP1의 세 문서는 Taylor 예제(사면체 304개), 한 끝을 고정하고 다른 끝을 경사 속도로 미는 Voce 막대(사면체
+384개, `nodal_volume: false`), 강체 구가 누르는 표 경화 블록(사면체 384개)입니다.
+
+| 검사 | 경우 | 기준 | 측정 |
+|---|---|---|---|
+| XP1 | 테스트가 문서의 JSON으로 만든 `J2Plasticity`로 직접 부른 `solve_explicit_dynamics_3d`와 비교 | 모든 결과 배열(소성 배열 셋 포함)의 SHA-256과 걸음 수가 같음 | 셋 모두 같음 |
+| XP2 | 탄성 계수, 항복 응력, 경화 계수, Voce의 포화 응력, 표에 MPa / Pa와 GPa / Pa | 결과와 요약이 바이트까지 같음(먼저 두 표기에 판독기가 같은 double을 주는지 확인) | 다섯 쌍 모두 같은 double; 세 문서 모두 같음 |
+| XP3 | kind의 안정 간격과 엔진의 첫 추정; 예측한 걸음과 밟은 걸음 | ≤ 1e-10; Taylor 예제와 Voce 막대에서 같음 | ≤ 4.4e-16 / ≤ 8.9e-16; 2,568 대 2,568(접촉 간격 상한이 간격을 정함)과 295 대 295 |
+| XP4 | 척도에 D_p를 넣은 Taylor 예제의 에너지 비와 엔진의 배열로 다시 계산한 비 | 1e-12 이내; 수준 1e-3 그대로 | 4.885e-4, 같음; 경고 없음 |
+| XP5 | 엔진 호출 없이 코드와 경로로 하는 모든 거부; 물체 안에서 다른 영역과 물체 밖의 영역; 항복을 넘는 시작과 0.9 σ_y의 시작 | 모두 | 16개 모두, 두 영역 경우, 두 시작(0.9 σ_y는 실행; 그 변위의 1.2배는 거부) |
+| XP6 | 이 kind의 기존 문서 모두(29개: 예제, kind와 Studio의 테스트 문서)를 기준 커밋과 변경에서 | 결과와 쓴 출력의 SHA-256이 커널마다 같음 | 두 커널에서 29개 모두 같음; 커밋한 테스트는 제공 막대를 엔진 직접 호출과 비교하고 탄성 실행이 소성 출력을 쓰지 않는지 확인 |
+| XP7 | 요약의 가장 큰 등가 소성 변형률, 그 시각, 사면체, 영역과 마지막 소성 일 | 배열의 최댓값과 이력의 마지막 값과 같음 | 셋 모두 같음 |
+| XP8 | 시간 | 기본 pytest에 30 s 이하 추가; Taylor 예제 10 s 미만 | 파일 29 s; 예제 4.3 s |
+| XP9 | `W-EXPLICIT-PLASTIC-SHOCK` | 검토의 400과 150 m/s 계단에서 나오고, 같은 경우를 3 h_min/c_L 이상 경사로 주거나 0.9 v_HEL 계단에서는 나오지 않음; Taylor 예제는 경고 | Taylor 예제가 경고함(227 m/s 대 v_HEL 21.16 m/s); 알루미늄 경우 **등록했으나 미충족**: 실행하지 않음(아래) |
+
+**XP9의 알루미늄 경우, 등록했으나 미충족.** 수정은 엔진의 검토, 곧 400과 150 m/s 계단과 경사를 받는 단축 변형
+알루미늄으로 경우를 정했습니다. 그 알루미늄의 항복 응력, 탄성 계수, 밀도는 엔진의 테스트나 페이지에 없고 잰 소성
+변형률만 있으므로, 짐작한 값으로 만들지 않고 경우를 만들지 않았습니다. 사후로, 예제의 구리(v_HEL 21.16 m/s,
+c_L 4,586 m/s)에서: v_HEL이 닫힌 식과 1e-12 이내로 같고; 1.1 v_HEL의 속도 지정 계단은 경고하고 0.9 v_HEL은
+하지 않으며; 1.01 × 3 h_min/c_L에 걸친 227 m/s 경사는 경고하지 않고 그 절반에 걸친 경사는 경고하고; 0.9 v_HEL의
+충돌은 경고하지 않고 1.1 v_HEL은 경고합니다.
+
+**사후 변경.**
+- 재료는 `mechanics.plasticity3d`가 읽는 이름을 씁니다. 그 kind에는 Voce나 표 키가 없으므로 `saturation_stress`,
+  `saturation_rate`, `flow_stress_table`은 등록의 이름입니다.
+- 예제는 등록한 대칭 롤러의 1/4 막대가 아니라 온 원기둥입니다(`cylinder` 특징은 자를 수 없음). 3.2 mm 메시와
+  `contact_step_limit` 0.25로, 약 4 s에 실행되고 에너지 수지가 1e-3 아래입니다.
+- 항복 시작 거부는 그 영역에 초기 변위가 없으면 `prescribed_displacement.<boundary>`에서 냅니다. 영역별 초기 변위는
+  균일하므로, 시작 변형은 붙잡거나 지정한 경계에 맞선 요소에서만 생깁니다.
+- XP6의 커밋한 비교는 제공 막대를 다룹니다. 구 압입(한 쌍에 15 s)은 파일을 30 s 안에 두려고 기록한 다이제스트로만
+  비교합니다.
+
+주입한 결함은 각각 kind의 모듈에 넣고 파일로 실행했습니다.
+
+| 결함 | 실패해야 할 검사 | 잡은 검사 |
+|---|---|---|
+| L1 MPa의 항복 응력을 Pa로 읽음 | XP2 | XP2(세 문서 모두), 그리고 XP1, XP3–XP5, XP7, XP9 |
+| L2 경화 계수를 버림 | XP1 | XP1(Taylor), XP4 |
+| L3 Voce의 속도와 포화를 바꿈 | XP1 | XP1(Voce) |
+| L4 `nodal_volume`을 넘기지 않음(false) | XP1 | XP1(Taylor, 표), XP4 |
+| L5 에너지 척도에서 D_p를 뺌 | XP4 | XP4 |
+| L6 항복 응력이 다른 영역을 첫 영역 값으로 둠 | XP5 | XP5(다른 영역) |
+| L7 소성 이력 열을 다른 배열에서 가져옴 | XP7 | XP7(셋 모두) |
+| L8 탄성 실행에 소성 장을 씀 | XP6 | XP6(탄성 실행의 소성 출력 없음) |
+| L9 항복 시작 검사를 건너뜀 | XP5 | XP5(항복을 넘는 시작) |
+| L10 막대 속도 √(E/ρ)와 σ_y로 v_HEL을 계산 | XP9 | XP9(Taylor 메시지; 사후: 닫힌 식, 0.9 v_HEL 계단과 충돌, 경사) |
+| L11 통과 시간 창을 무시함 | XP9 | XP9 사후(1.01 × 3 h_min/c_L 경사) |
+| L12 물체 밖의 영역도 비교함 | XP5 | XP5(물체 밖의 영역) |
+
 ## 한계
 
 - **엔진의 한계:** 선형 사면체, 고정 하중, 질량 비례 감쇠만, 정해진 강체 평면과 구와의 접촉만(물체끼리의 접촉
@@ -245,3 +362,12 @@ Haswell에서 통과합니다. 숫자는 SkylakeX의 것이고, 다른 곳에는
   지나갈 수 있습니다(`W-CONTACT-SPHERE-SIZE`).
 - **Studio:** headless만. Studio는 코드가 붙은 headless 거부로 이 형식을 거부합니다.
 - 이 문서들에 대한 **스터디 루프 없음**.
+- **인공 점성 없음(J2 소성).** 강한 충격파 뒤에서 중앙 차분의 떨림이 `equivalent_plastic_strain`에 고정되고, 에너지
+  수지는 그것을 보여 주지 않습니다. 엔진의 검토에서 400 m/s 속도 계단을 받는 단축 변형 알루미늄은 100, 200, 400
+  셀에서 0.0604, 0.0555, 0.0526을 주었고 두 충격파 해는 0.04665였으며, 150 m/s에서는 +14 %와 +8.5 %였습니다. 속도를
+  경사로 주면 오차는 +0.5 %였습니다. `W-EXPLICIT-PLASTIC-SHOCK`이 권하듯 강한 충돌은 요소 통과 시간 몇 개(3 h_min/c_L
+  이상)에 걸쳐 경사로 주거나, 충격파 뒤의 소성 변형률을 상한으로 읽으세요. 이 경고는 정지한 물체로 움직여 오는 강체면은
+  보지 않습니다.
+- **물체에 소성 법칙 하나.** 엔진은 법칙 하나를 받습니다. 소성 값이 다른 영역은 나누지 않고 거부합니다.
+- **Taylor 예제는 거칩니다.** 반지름 방향에 요소가 하나이므로 길이와 발 반지름은 수렴하지 않았고 검증이 아닙니다.
+  검증은 엔진 페이지의 P5입니다.
