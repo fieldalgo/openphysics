@@ -13,6 +13,7 @@ export function sameApartFromDisplay(a,b){
 }
 
 export function createCadMeshControls(){
+ let onSize=null;
  let current=null,size='2',tolerance='',generation=0,result=null,busy=false,visible=false,error='',errorFaces=null;
  function clear(){
   generation++;result=null;busy=false;visible=false;error='';errorFaces=null;
@@ -43,6 +44,9 @@ export function createCadMeshControls(){
     clear();ctx.render();ctx.$('cad-mesh-form')?.querySelector('input')?.focus();
    }
   };
+  // stage 8: what follows the size (the clean-up form's proposed defeature sizes and its hint) is told once the size
+  // is set (change: Enter or leaving the field), not at every key; it updates in place, with no redraw of the panel
+  input.onchange=()=>{size=input.value;if(Number(size)>0)onSize?.(Number(size));};
   form.onsubmit=async event=>{
    event.preventDefault();
    if(drafts.size){status.textContent=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');return;}
@@ -83,7 +87,8 @@ export function createCadMeshControls(){
  // for the study editor
  const stats=()=>result?.stats?{nodes:result.stats.nodes,tetrahedra:result.stats.tetrahedra,
   ...(Number.isSafeInteger(result.display?.counts?.triangles)?{triangles:result.display.counts.triangles}:{})}:null;
- return {documentChanged,render,reset,sizeMm:()=>Number(size),settings,stats};
+ // follow(f): f(h) is called when a mesh size h > 0 is set in the field (one listener; null removes it)
+ return {documentChanged,render,reset,sizeMm:()=>Number(size),settings,stats,follow:f=>{onSize=f;}};
 }
 
 /** A button that selects the faces a refusal names (the gap refusal's two faces), or null without them. */
