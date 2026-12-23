@@ -48,10 +48,12 @@ state.travel, state.electric_force                            # over the gap; N 
   tolerance gives no state: the step is halved, and the curve ends with an error if that does not help.
 - **Curve:** pseudo-arc-length steps from V = 0; pull-in is the first maximum of V.
 - **Stability:** the lowest eigenvalues of the stiffness, with the field and the gap condensed, relative to the solid without a voltage
-  (`lowest_stiffness_ratio`). They are 1 without a voltage and reach zero where stability is lost. Lanczos iterations find them, and more
+  (`lowest_stiffness_ratio`). They are 1 without a voltage and zero where stability is lost. Lanczos iterations find them, and more
   are asked for as long as all that were found are negative.
 - **Another branch nearby:** a structure that tilts has a second branch beside its curve. A step in which the limit cannot be located is taken back
-  and halved.
+  and halved. When the solid leans very slightly from the start, the search can step over to the tilted branch. The limit is then the last stable state that was
+  found: 0.3 to 0.9 % low where this was looked at, on the safe side, and dependent on `arc_step`. `lowest_stiffness_ratio` is not zero there; when it is above 1e-3,
+  `limit_note` and a RuntimeWarning say so.
 
 ## Natural frequencies
 
@@ -67,7 +69,7 @@ modes.frequency                                               # (voltage, mode):
 ```
 
 - The field softens the solid; tension and the stretch of a large deflection stiffen it. The square of the lowest frequency reaches zero
-  where stability is lost. In between it need not fall steadily: the beam of T9 has 7.04 MHz at 0 V, 6.89 at 100 V, 7.58 at 200 V and zero
+  where stability is lost, except at a limit that was only approached (`limit_note`). In between it need not fall steadily: the beam of T9 has 7.04 MHz at 0 V, 6.89 at 100 V, 7.58 at 200 V and zero
   at 210.8 V.
 - `K_c φ = (2πf)² M φ`: `K_c` is the exact tangent of the static problem, with the field and the motion of the gap condensed, `M` the consistent
   mass of the given shape. `K_c` is inverted by conjugate gradients. A second iteration counts the eigenvalues below the
@@ -83,6 +85,7 @@ modes.frequency                                               # (voltage, mode):
 - **`prescribed_displacement`**: `{tag: (0 or None, 0 or None, 0 or None)}`, 0 holds the component.
 - **`sliding_boundary`**: tags of gap walls across an axis along which the gap's mesh slides: planes of symmetry. The other walls stay.
   Charge and force are then those of the part that is modelled, and stability is judged only for motions with that symmetry (`symmetry_note`).
+  A side of the solid held in some directions only brings the same note, since it may be a plane of symmetry too.
 - **`initial_stress`** (Pa, tension positive): a symmetric 3 × 3 matrix. Where it does not balance on the free faces, the solid
   deforms before any voltage is applied. That deformation is solved for and is part of every `displacement` and `travel`, the
   first state at 0 V included. A stress that buckles the solid is refused.
@@ -115,7 +118,7 @@ The criteria were registered before the code. Linux, Python 3.12, one thread.
 | T12, refusals and stalled iterations | typed errors, no state | as registered | met |
 | T13, injected faults | all caught | ten of ten; frequencies: nine of nine, one only after a test was added | met |
 | T14, one run of the beam of T9 | ≤ 15 min | 33 s on the mesh of T9 (4,845 nodes), 8.1 min on one with half the element size (35,409 nodes, 6 GB) | met |
-| T14, all new fast tests together, those of the frequencies included | ≤ 30 s | 51 to 61 s | registered, not met |
+| T14, all new fast tests together, those of the frequencies included | ≤ 30 s | 51 to 68 s | registered, not met |
 | T15, a stress out of balance on a free block | its stretch is in the result | equal to 1e-12 | met |
 | T17, layers and beams in the 2D engine, which judges ripples, up to 0.98e-3 of the modulus | pull-in is the limit in each | four of four | met |
 | T18, a slice held in plane strain against the 2D engine: lowest frequency over that without a voltage, at 0.5 and 0.9 of the maximum | differences fall, finest ≤ 0.5 % | 0.36, 0.08, 0.02 %; 3.9, 0.91, 0.21 % | met |
