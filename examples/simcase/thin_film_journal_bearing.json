@@ -1,0 +1,67 @@
+{
+  "openphysics": "0.3",
+  "name": "Journal bearing with an axial groove",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "film": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": null,
+        "domain": {
+          "xmin": 0,
+          "xmax": 157.079632679,
+          "ymin": 0,
+          "ymax": 25
+        },
+        "background": {
+          "material": "oil"
+        }
+      }
+    }
+  },
+  "materials": {
+    "oil": {
+      "source": "document value: a mineral oil near its working temperature",
+      "dynamic_viscosity": "0.02 Pa s",
+      "mass_density": "860 kg/m^3"
+    }
+  },
+  "physics": {
+    "bearing": {
+      "type": "flow.thin_film2d",
+      "film": "liquid",
+      "gap": {
+        "type": "journal",
+        "radius": "25 mm",
+        "radial_clearance": "25 um",
+        "eccentricity_ratio": 0.6,
+        "smallest_gap_at": "78.5398163395 mm"
+      },
+      "wall_velocity": {
+        "lower": [
+          "5 m/s",
+          "0 m/s"
+        ]
+      },
+      "prescribed_pressure": {
+        "left": "0.2 MPa",
+        "right": "0.2 MPa",
+        "bottom": "0 Pa",
+        "top": "0 Pa"
+      },
+      "cavitation": "mass-conserving",
+      "cavitation_pressure": "0 Pa"
+    }
+  },
+  "mesh": {
+    "element_size": "1.5 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

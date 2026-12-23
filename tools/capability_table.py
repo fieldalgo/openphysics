@@ -82,6 +82,7 @@ STUDIO_NAMED_NOT_RUN = {
     "thermal.phase_change2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.explicit_dynamics3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "species.transport2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "flow.thin_film2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.phase_field_fracture2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
@@ -324,7 +325,7 @@ ROWS: tuple[Row, ...] = (
     Row("fluids", "Darcy flow in porous media", "다공성 매질의 Darcy 유동", ("porous_flow",),
         ("flow.darcy2d", "flow.darcy_transient2d"), "2D", "steady, transient", "linear", S + "porous2d.md#validation"),
     Row("fluids", "Thin-film flow (Reynolds): bearings, gas films, squeeze films", "얇은 막 유동(Reynolds): 베어링, 기체 막, 압착막",
-        ("thin_film",), (), "2D", "steady, transient, frequency", "linear; nonlinear", G + "thin_film.md#validation"),
+        ("thin_film",), ("flow.thin_film2d",), "2D", "steady, transient, frequency", "linear; nonlinear", G + "thin_film.md#validation"),
     Row("fluids", "Fluid-structure interaction", "유체-구조 연성", ("fsi",), (),
         "2D", "steady", "nonlinear", G + "fsi.md#validation"),
     Row("fluids", "Compressible inviscid flow (Euler equations)", "압축성 비점성 유동(Euler 방정식)",
