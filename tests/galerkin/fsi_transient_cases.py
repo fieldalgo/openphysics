@@ -57,7 +57,7 @@ def plate_cavity():
     return tensor_mesh(xs, ys, (0.0, 0.4, 0.475, 0.525), tag)
 
 
-def plate_start(mesh):
+def plate_start(mesh, straight=False):
     """The plate's static deflection (P2 dofs of the solid region) under a uniform load on its top face, scaled so
     that the tip (0.4, 0.5) moves TIP_DEFLECTION, and its strain energy is the start energy E(0)."""
     solid, _map = region_submesh(mesh, "solid")
@@ -74,7 +74,8 @@ def plate_start(mesh):
             f[b, 1] -= q * L / 6
             f[space.edge_dof[(min(a, b), max(a, b))], 1] -= q * L * 2 / 3
         return f
-    kw = dict(youngs_modulus=E_S, poisson_ratio=NU_S, prescribed_displacement={"clamp": (0.0, 0.0)})
+    kw = dict(youngs_modulus=E_S, poisson_ratio=NU_S, prescribed_displacement={"clamp": (0.0, 0.0)},
+              straight_edges=("interface",) if straight else None)
     tip = lambda r: float(r.evaluate([(0.4, 0.5)])[0, 1])                    # noqa: E731
     q = 1.0
     for _ in range(6):                                                         # secant on the (nearly linear) tip
@@ -108,7 +109,7 @@ def block_channel(refine=1):
     return tensor_mesh(xs, ys, (-0.1, 0.0, 0.0, 1.0), tag)
 
 
-def block_start(mesh, pressure):
+def block_start(mesh, pressure, straight=False):
     """The block's static displacement (P2 dofs of the solid region) under a uniform pressure on its face x = 0, and
     the face's mean x-displacement as a function of a (..., N + E, 2) displacement array."""
     solid, _map = region_submesh(mesh, "solid")
@@ -134,5 +135,6 @@ def block_start(mesh, pressure):
             s = s + L * (U[..., a, 0] + 4 * U[..., mid, 0] + U[..., b, 0]) / 6
         return s / CHANNEL["H"]
     r = solve_st_venant_kirchhoff_2d(solid, force_per_depth=f, youngs_modulus=E_B, poisson_ratio=NU_B,
-                                     prescribed_displacement={"clamp": (0.0, 0.0)})
+                                     prescribed_displacement={"clamp": (0.0, 0.0)},
+                                     straight_edges=("interface",) if straight else None)
     return solid, np.asarray(r.displacement), face_mean

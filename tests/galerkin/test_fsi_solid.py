@@ -210,3 +210,44 @@ def test_an_enclosed_fluid_is_refused():
     with pytest.raises(ValueError, match="is enclosed"):
         solve_fsi_steady_2d(m, mass_density=1000.0, dynamic_viscosity=1.0, prescribed_velocity=bc,
                             youngs_modulus=1e6, poisson_ratio=0.4, prescribed_displacement={"cylinder": (0.0, 0.0)})
+
+
+def test_straight_edges_keep_the_midpoints_on_their_chords():
+    """straight_edges ties each tagged edge's P2 midpoint to its chord by reducing the degrees of freedom: the tagged
+    midpoints are the means of their ends, the reduced tangent is symmetric, and a cantilever (L = 1, t = 0.1, two
+    elements through the thickness) with its top, bottom and tip edges straight is a little stiffer than the free P2
+    one (measured 3.5 %, within the 5 % allowed here; the convergence of that difference is a study record)."""
+    import galerkin.fsi as fsi
+    mesh = rectangle_mesh(1.0, 0.1, 20, 2)
+    space = p2.space(mesh)
+    nodes = np.asarray(mesh.nodes)
+    f = np.zeros((space.size, 2))
+    for a, b in np.sort(np.asarray(mesh.boundary_edges["right"]), axis=1).tolist():
+        h = abs(nodes[b, 1] - nodes[a, 1])
+        f[a, 1] += h / 6
+        f[b, 1] += h / 6
+        f[space.edge_dof[(a, b)], 1] += 2 * h / 3
+    f *= 1e-3
+    kw = dict(youngs_modulus=1e6, poisson_ratio=0.3, prescribed_displacement={"left": (0.0, 0.0)}, force_per_depth=f)
+    free_ = solve_st_venant_kirchhoff_2d(mesh, **kw)
+    tied = solve_st_venant_kirchhoff_2d(mesh, **kw, straight_edges=("top", "bottom", "right"))
+    u = np.asarray(tied.displacement)
+    for tag in ("top", "bottom", "right"):
+        for a, b in np.sort(np.asarray(mesh.boundary_edges[tag]), axis=1).tolist():
+            assert np.allclose(u[space.edge_dof[(a, b)]], 0.5 * (u[a] + u[b]), rtol=0, atol=1e-14 * np.abs(u).max())
+    ratio = float(tied.evaluate([(1.0, 0.05)])[0, 1] / free_.evaluate([(1.0, 0.05)])[0, 1])
+    assert 0.95 < ratio < 1.0, ratio
+    solid = fsi._Solid(mesh, *fsi._lame(1e6, 0.3))
+    rows = fsi._straight_rows(mesh, solid, ("top", "bottom", "right"))
+    free = np.ones(2 * solid.n2, dtype=bool)
+    left = np.unique(np.asarray(mesh.boundary_edges["left"]))
+    free[np.concatenate([left, left + solid.n2])] = False
+    tie = fsi._Tie(solid.n2, rows, free)
+    import scipy.sparse as sps
+    Je = solid.jacobian(np.zeros((len(solid.dofs), 12)))
+    K = sps.csr_matrix((Je.ravel(), (np.repeat(solid.dofs, 12, axis=1).ravel(), np.tile(solid.dofs, (1, 12)).ravel())),
+                       (2 * solid.n2, 2 * solid.n2))
+    Kr = tie.matrix(K)
+    assert abs(Kr - Kr.T).max() <= 1e-13 * abs(Kr).max()
+    with pytest.raises(ValueError, match="straight_edges"):
+        solve_st_venant_kirchhoff_2d(mesh, **kw, straight_edges=("lid",))

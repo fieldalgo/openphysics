@@ -63,7 +63,9 @@ The module also holds the solid's dynamics (`solve_st_venant_kirchhoff_dynamic_2
 | `mesh_stiffness` | "area" (1/area, the default) or "uniform" |
 
 `solve_st_venant_kirchhoff_2d` takes the solid arguments plus `body_force_density` (N/m³ per reference volume),
-`force_per_depth` (N/m at the P2 degrees of freedom), `initial_displacement` and `load_steps`. `region_submesh(mesh,
+`force_per_depth` (N/m at the P2 degrees of freedom), `initial_displacement`, `load_steps` and `straight_edges`
+(boundary tags whose edges stay straight: each P2 edge midpoint is tied to its chord, u_m = (u_a + u_b)/2, by reducing
+the degrees of freedom). `region_submesh(mesh,
 region)` extracts one region with its boundary tags and an "interface" tag. The tag name "interface" is reserved: a
 mesh that already has a boundary tag of that name is refused, where an earlier version overwrote it.
 Both solvers take a mesh of exactly two regions; triangles of any other region are refused by name.
@@ -266,6 +268,23 @@ The fluid's or the solid's own error is chained to it; neither escapes on its ow
 **Refusals.** A fluid region whose boundary tags all carry a prescribed velocity is refused. With the deforming
 solid closing the rest, an incompressible fluid there has no solution when the interface moves. Leave one boundary
 without data (stress free).
+
+**Straight interface (`straight_interface=True`, both solvers; off by default).**
+- The solid's interface edge midpoints are tied to their chords, u_m = (u_a + u_b)/2, by reducing the solid's
+  degrees of freedom, x = P q + c. The stiffness, the mass, the loads and the residual are all reduced by the same
+  P, so symmetry and the scheme's energy identity are kept.
+- The solid's interface trace is then the fluid's. The fluid's force reaches the solid through Pᵀ, the transpose
+  Tᵀ of the velocity transfer: each fluid midpoint force goes half to each end vertex. The transfer does no work of
+  its own, and no interface mode is left that the fluid neither loads nor sees.
+- The cost is a piecewise-linear trace of the solid's interface. On a cantilever (L = 1, t = 0.1) with its top,
+  bottom and tip edges straight, the tip deflection is 3.9 %, 0.58 % and 0.11 % below the reference, and the first
+  frequency 2.1 %, 0.31 % and 0.06 % above it, at 2, 4 and 8 elements through the thickness. Both fall at order
+  about 2.5.
+- A given solid start that violates the tie is projected onto it. A start from a deflected solid should be the tied
+  equilibrium, `solve_st_venant_kirchhoff_2d(..., straight_edges=("interface",))` on the solid region: the projection
+  of an untied deflection puts its energy into a stiff mode.
+- The validation of this option against the stage-3 and stage-4 cases is in progress. The default stays the earlier
+  transfer, bit for bit.
 
 **Start.**
 - The fluid starts from `initial_velocity` on the mesh that the initial interface displacement gives.
