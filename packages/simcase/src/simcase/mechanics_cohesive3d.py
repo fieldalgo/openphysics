@@ -398,7 +398,7 @@ def solver_arguments(doc, plain, route, built) -> tuple:
 
 # ----------------------------------------------------------------------------- the run
 
-def _engine_solve(mesh, kwargs) -> tuple:
+def _engine_solve(mesh, kwargs, on_step=None) -> tuple:
     """``(result, the engine's RuntimeWarning texts, None or its CohesiveConvergenceError)``; a path that stopped
     gives the result of its converged steps. The warnings go to the log and the summary, and are given on."""
     from galerkin.cohesive_zone3d import CohesiveConvergenceError, solve_cohesive_zone_3d
@@ -406,7 +406,7 @@ def _engine_solve(mesh, kwargs) -> tuple:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", RuntimeWarning)
         try:
-            solution = solve_cohesive_zone_3d(mesh, **kwargs)
+            solution = solve_cohesive_zone_3d(mesh, **kwargs, on_step=on_step)
         except CohesiveConvergenceError as exc:
             solution, stopped = exc.partial, exc
     for w in caught:
@@ -423,14 +423,17 @@ def run_cohesive3d(doc, verbose=True):
     return _solve(doc, plain, route, built, time.perf_counter() - t0, verbose)
 
 
-def solve_cohesive3d(doc, mesh, verbose=True):
+def solve_cohesive3d(doc, mesh, verbose=True, on_step=None):
     """Solve a ``mechanics.cohesive3d`` document on an existing mesh (``build_thermal3d_mesh``'s result or its
-    ``mesh3d_from_arrays`` read-back); the result is ``simcase.run``'s, bit for bit, with no mesh time."""
+    ``mesh3d_from_arrays`` read-back); the result is ``simcase.run``'s, bit for bit, with no mesh time.
+
+    ``on_step(done, count)`` is called after each converged step with the number of converged steps and of all steps.
+    What it raises ends the solve and reaches the caller unchanged; no result is kept then."""
     doc, mesh, route, built = m3._accepted(doc, mesh, "solve_cohesive3d", TYPE)
-    return _solve(doc, mesh, route, built, 0.0, verbose)
+    return _solve(doc, mesh, route, built, 0.0, verbose, on_step)
 
 
-def _solve(doc, plain, route, built, mesh_seconds, verbose):
+def _solve(doc, plain, route, built, mesh_seconds, verbose, on_step=None):
     _name, _p, path = _entry(doc)
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, plain, route, built))
     t0 = time.perf_counter()
@@ -438,10 +441,22 @@ def _solve(doc, plain, route, built, mesh_seconds, verbose):
     mesh_seconds += time.perf_counter() - t0
     t0 = time.perf_counter()
     where, stopped = f"{path}.control_displacement", None
+    raised = []
+
+    def report(done, count):
+        try:
+            on_step(done, count)
+        except BaseException as error:                        # the caller's own, not a refusal of the engine
+            raised.append(error)
+            raise
     try:
-        solution, notes, exc = _engine_solve(mesh, kwargs)
+        solution, notes, exc = _engine_solve(mesh, kwargs, None if on_step is None else report)
     except ValueError as error:
+        if raised:
+            raise
         raise DocumentError(f"{path}: {error}", path=path, code="E-CONTRACT") from error
+    if raised:                                                # a CohesiveConvergenceError from on_step
+        raise raised[0]
     if exc is not None:
         if solution is None:
             _refuse(f"{where}: the path stopped before its first step ({exc}); nothing converged, so nothing is kept. "
