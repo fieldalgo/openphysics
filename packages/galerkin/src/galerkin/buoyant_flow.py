@@ -202,14 +202,16 @@ def _part_mesh(fluid, triangles):
                 fluid.region_names), used
 
 
-def _fluid_parts(fluid, rho, mu, prescribed, traction, force):
+def _fluid_parts(fluid, rho, mu, prescribed, traction, force, flow_class=NavierStokes):
     """The fluid's edge-connected parts, each with its own Navier–Stokes system (one connected fluid: one part,
-    on the fluid sub-mesh itself). Parts that share only a vertex are refused."""
+    on the fluid sub-mesh itself). Parts that share only a vertex are refused. ``flow_class`` builds each part's
+    system from (mesh, rho, mu, prescribed, traction, force); galerkin.transient_buoyant_flow passes its transient
+    one."""
     ids = _components(fluid.triangles)
     count = int(ids.max()) + 1
     if count == 1:
         return [_Part(np.arange(len(fluid.triangles)), np.arange(len(fluid.nodes)),
-                      NavierStokes(fluid, rho, mu, prescribed, traction, force))]
+                      flow_class(fluid, rho, mu, prescribed, traction, force))]
     owners = np.full(len(fluid.nodes), -1)
     for k in range(count):
         nodes = np.unique(fluid.triangles[ids == k])
@@ -229,7 +231,7 @@ def _fluid_parts(fluid, rho, mu, prescribed, traction, force):
         triangles = np.flatnonzero(ids == k)
         mesh, nodes = _part_mesh(fluid, triangles)
         own = set(mesh.boundary_edges)
-        parts.append(_Part(triangles, nodes, NavierStokes(
+        parts.append(_Part(triangles, nodes, flow_class(
             mesh, rho, mu, {tag: v for tag, v in prescribed.items() if tag in own},
             None if traction is None else {tag: v for tag, v in traction.items() if tag in own}, force)))
     return parts
@@ -252,7 +254,7 @@ class _Coupled:
 
     def __init__(self, mesh, fluid_regions, rho, mu, beta, k, rho_c, t_ref, g, prescribed_velocity, traction,
                  prescribed_temperature, heat_source_density, inward_heat_flux, convection, stabilization,
-                 body_force_density=None):
+                 body_force_density=None, flow_class=NavierStokes):
         names = [fluid_regions] if isinstance(fluid_regions, str) else list(fluid_regions)
         self.fluid = region_submesh(mesh, names, INTERFACE)
         p, t, _area, _boundary, components, labels = triangle_geometry(mesh)
@@ -266,7 +268,9 @@ class _Coupled:
                              "velocity by this solver")
         if INTERFACE in self.fluid.boundary_edges:
             prescribed[INTERFACE] = (0.0, 0.0)
-        self.parts = _fluid_parts(self.fluid, rho, mu, prescribed, traction, body_force_density)
+        self.parts = (_fluid_parts(self.fluid, rho, mu, prescribed, traction, body_force_density)
+                      if flow_class is NavierStokes else
+                      _fluid_parts(self.fluid, rho, mu, prescribed, traction, body_force_density, flow_class))
         self.flow = self.parts[0].flow                    # the first (with one connected fluid, the only) part
         if len(self.parts) == 1:
             self.rho_f, self.mu_f = self.flow.rho, self.flow.mu
@@ -533,8 +537,13 @@ class _Coupled:
         whole = self.P @ u
         return np.stack([whole[:self.n_t], whole[self.n_t:]], axis=-1)[self.cells]      # (T, 6, 2)
 
-    def heat_parts(self, u, temperature):
-        """The heat residual pieces and the Jacobian blocks dR_T/dT and dR_T/du (u in the fluid numbering)."""
+    def heat_parts(self, u, temperature, time_term=None):
+        """The heat residual pieces and the Jacobian blocks dR_T/dT and dR_T/du (u in the fluid numbering).
+
+        time_term: None (steady), or (c, h, anchor) for a time step whose discrete derivative is c T - h (h a field
+        at the P2 dofs; anchor the temperature the rows' increments are taken from): the matrix gains c M_T
+        (``self.mass_t``, int rho_c phi_i phi_j), the right-hand side M_T (h - c anchor), and the SUPG strong
+        residual rho_c (c T - h)."""
         u_local = self._velocity_local(u)
         u_q = np.einsum("qi,tic->tqc", self.phi, u_local)
         stream = np.einsum("tqc,tqjc->tqj", u_q, self.dphi)                       # u . grad phi_j
@@ -553,9 +562,15 @@ class _Coupled:
             h_stream = np.where(projected > 0, 2 * speed / np.where(projected > 0, projected, 1.0), 0.0)
             tau = supg_tau(speed, h_stream, rc, self.k, 2)                             # lagged: not differentiated
             operator = rc[:, None, None] * stream - (self.k[:, None] * self.lap)[:, None, :]
-            supg = np.einsum("t,tq,tqi,tqj->tij", tau, self.w, stream, operator)
             supg_load = np.einsum("t,tq,tqi,tq->ti", tau, self.w, stream, self.q)
             strong = rc[:, None] * np.einsum("tqc,tqc->tq", u_q, dT) - (self.k * lap_T)[:, None] - self.q  # (T, Q)
+            if time_term is not None:                      # rho_c (c T - h) in the strong residual
+                c, h, anchor = time_term
+                h_q = np.einsum("qi,ti->tq", self.phi, h[self.cells])
+                operator = operator + c * rc[:, None, None] * self.phi[None]
+                supg_load = supg_load + np.einsum("t,tq,tqi,tq->ti", tau * rc, self.w, stream, h_q - c * anchor)
+                strong = strong + rc[:, None] * (c * np.einsum("qi,ti->tq", self.phi, T_local) - h_q)
+            supg = np.einsum("t,tq,tqi,tqj->tij", tau, self.w, stream, operator)
             d_supg = [np.einsum("t,tq,qj,tqi,tq->tij", tau, self.w, self.phi, self.dphi[..., c], strong)
                       + np.einsum("t,tq,tqi,qj,tq->tij", tau * rc, self.w, stream, self.phi, dT[..., c])
                       for c in range(2)]
@@ -567,6 +582,10 @@ class _Coupled:
         F_supg = np.bincount(self.cells.ravel(), weights=supg_load.ravel(), minlength=self.n_t)
         A_T = (self.K + C + S + self.H).tocsr()
         rhs = self.F + F_supg + self.Bc - self.G
+        if time_term is not None:
+            c, h, anchor = time_term
+            A_T = (A_T + c * self.mass_t).tocsr()
+            rhs = rhs + self.mass_t @ (h - c * anchor)
         D = sp.hstack([self._matrix(d_adv[c] + d_supg[c]) for c in range(2)]).tocsr()   # (n_t, 2 n_t) whole u
         return A_T, rhs, (D @ self.P).tocsr()
 
@@ -607,6 +626,9 @@ class _Coupled:
             r_u = fl.A @ u_k + Cu @ u_k + fl.B.T @ p_k - fl.load - f_k
             s_u = abs(fl.A) @ np.abs(u_k) + abs(Cu) @ np.abs(u_k) + abs(fl.B.T) @ np.abs(p_k) + np.abs(fl.load) \
                 + np.abs(f_k)
+            extra = self.momentum_term(part, u_k)
+            if extra is not None:                          # a time step's c M u - M h and its scale
+                r_u, s_u = r_u + extra[0], s_u + extra[1]
             r_p = (fl.B @ u_k)[part.free_p]
             s_p = (abs(fl.B) @ np.abs(u_k))[part.free_p]
             out.append((r_u[part.free_u], s_u[part.free_u], r_p, s_p, Cu))
@@ -619,8 +641,9 @@ class _Coupled:
         against a fast one); the normalized residual is the largest of them and the heat rows'."""
         f_b, df_b = self.buoyancy(temperature, s)
         flows = self.flow_residuals(u, pressure, f_b)
-        A_T, rhs, dT_du = self.heat_parts(u, temperature)
         anchor = (float(np.mean(list(self.fixed_t.values()))) if self.fixed_t else 0.0)
+        term = self.heat_time_term(anchor)
+        A_T, rhs, dT_du = self.heat_parts(u, temperature) if term is None else self.heat_parts(u, temperature, term)
         increment = temperature - anchor
         held = self.H @ np.full(self.n_t, anchor)
         r_t = A_T @ increment - (rhs - held)
@@ -637,7 +660,9 @@ class _Coupled:
         J_uu, B = [], []
         for part, f in zip(self.parts, flows):
             fl, u_k = part.flow, u[self.velocity_slice(part)]
-            J = (fl.A + f[4] + fl.newton_part(u_k)).tocsr()
+            J = fl.A + f[4] + fl.newton_part(u_k)
+            extra = self.momentum_jacobian(part)
+            J = (J if extra is None else J + extra).tocsr()
             J_uu.append(J[part.free_u][:, part.free_u])
             B.append(fl.B.tocsr()[part.free_p][:, part.free_u])
         J_uu, B = _diagonal(J_uu), _diagonal(B)
@@ -646,6 +671,19 @@ class _Coupled:
                   [B, None, None],
                   [dT_du[ft][:, fu], None, A_T[ft][:, ft]]]
         return norm, vector, sp.bmat(blocks, format="csc")
+
+    # time-step hooks: none in the steady system (galerkin.transient_buoyant_flow overrides them)
+    def momentum_term(self, part, u_k):
+        """An extra term of the part's momentum rows and its scale, or None."""
+        return None
+
+    def momentum_jacobian(self, part):
+        """Its derivative in the part's velocity, or None."""
+        return None
+
+    def heat_time_term(self, anchor):
+        """``heat_parts``'s time_term, or None."""
+        return None
 
     def update(self, u, pressure, multiplier, temperature, step):
         fu, ft = self.free_u, self.free_t
@@ -898,3 +936,11 @@ def _warnings(system, temperature, velocity=None):
                            "with a body_force_density of the size of the buoyancy rho beta dT |g|, shaped as one roll, "
                            "and pass that result as initial=")
     return out, rayleigh
+
+
+# The coupled system and the input and warning helpers under public names, for galerkin.transient_buoyant_flow,
+# which steps this system in time (not part of this module's API: they are not in __all__).
+CoupledSystem = _Coupled
+refuse_two_conditions = _refuse_two_conditions
+vector2 = _vector2
+flow_warnings = _warnings
