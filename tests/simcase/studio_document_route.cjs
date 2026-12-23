@@ -26,7 +26,7 @@ test('each shipped document opens on the page that runs its type, any other in t
  const seen=new Set();
  for(const name of fs.readdirSync(EXAMPLES).filter(f=>f.endsWith('.json'))){
   const doc=load(name),types=Object.values(doc.physics).map(p=>p.type);
-  assert.equal(R.documentRoute(doc),types.length===1?pages[types[0]]??null:null,name);types.forEach(t=>seen.add(t));
+  assert.equal(R.documentRoute(doc),types.length===1&&!Object.values(doc.physics)[0].circuit?pages[types[0]]??null:null,name);types.forEach(t=>seen.add(t));
  }
  for(const type of Object.keys(pages))assert.ok(seen.has(type),type);
 });

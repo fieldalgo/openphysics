@@ -7,7 +7,7 @@ inductors, capacitors, voltage and current sources, [diodes and timed switches](
 field model. The field is that of [2D transient eddy currents](transient_eddy_current.md): planar `A_z` over a model
 length, or axisymmetric `A_phi` over the full revolution, on P1 triangles, in SI units. Use it for a coil in a
 resonant circuit, a transformer with loads, or busbars fed through a filter. For one resistance per coil the existing
-solver is enough.
+solver is enough. As a document, without diodes and switches: [the `circuit` block of `em.transient_eddy2d`](../simcase/em_transient_eddy2d.md#circuit).
 
 ```python
 import numpy as np
