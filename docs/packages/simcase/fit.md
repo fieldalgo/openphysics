@@ -69,7 +69,9 @@ A model may instead be a Python callable, `fit(spec, model=f)`: `f({name: SI flo
   scale is estimated.
 - **A CSV file** has the columns `name,value,unit,sigma` (an empty `sigma` for none) and either a `result`
   column or the spec's `data.result`, a list path whose entries the rows are, in order. It must be UTF-8
-  text (a leading byte-order mark is taken); another encoding is refused with `FitError` at `data.csv`.
+  text (a leading byte-order mark is taken); another encoding is refused with `FitError` at `data.csv`. Any other
+  column (`units`, ` unit`, `Sigma`, `std`) is refused there too, as an unknown key of a JSON row is, so a
+  misspelt unit or σ column is never read as absent.
 
 ## How it fits
 
