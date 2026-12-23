@@ -17,17 +17,20 @@ stabilization. The nonlinear system is solved as galerkin.navier_stokes does in 
 Every linear system (non-symmetric) is solved by sparse LU, refused above 300,000 unknowns. See
 docs/packages/galerkin/navier_stokes3d.md.
 """
+import warnings
 from dataclasses import dataclass
 from types import MappingProxyType
 
 import numpy as np
 
+from . import _cells_across
 from . import _navier_stokes3d_common as ns_common
 from . import _navier_stokes3d_krylov as _krylov
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
 from .navier_stokes import NavierStokesConvergenceError
 from .quadratic_mesh3d import QuadraticMesh3D
+from .stokes3d import CellsAcrossWarning
 
 __all__ = ["NavierStokes3DResult", "solve_navier_stokes_3d"]
 
@@ -175,6 +178,7 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     in 1,000 iterations (validated for Reynolds numbers up to about 100). Refuses what solve_stokes_3d refuses (direct
     solve), a negative mass density, an initial_velocity of the wrong shape, an unknown solver or Schur complement,
     and more unknowns than the solver's limit; raises galerkin's AMGUnavailableError for "gmres" without PyAMG.
+    Warns (galerkin.stokes3d.CellsAcrossWarning) when a passage between no-slip walls has too few cells across.
     """
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
                         ("prescribed_velocity", prescribed_velocity), ("traction", traction),
@@ -200,6 +204,9 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                          f"{MAX_ITERATIVE_UNKNOWNS}")
     density = ns_common.density(mesh, mass_density)
     setup = common.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
+    found = _cells_across.coarse_passage(mesh, setup.keys, [setup.u])
+    if found:
+        warnings.warn(_cells_across.message(found), CellsAcrossWarning, stacklevel=2)
     system = ns_common.System(setup, density)
     krylov = None if solver == "direct" else _krylov.Krylov(system, schur_complement or "lsc")
     u, pressure, history = _iterate(system, initial_velocity, krylov)

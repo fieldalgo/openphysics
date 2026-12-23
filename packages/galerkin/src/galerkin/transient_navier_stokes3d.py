@@ -21,6 +21,7 @@ velocity with the previous step's pressure, zero before the first step), to the 
 max(1e-12, min(1e-4, 1e-2 r)) of that correction system, r the normalized residual of the iterate. See
 docs/packages/galerkin/transient_navier_stokes3d.md.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -28,6 +29,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 
+from . import _cells_across
 from . import _flow_residual
 from . import _navier_stokes3d_common as ns_common
 from . import _navier_stokes3d_krylov as _krylov
@@ -36,6 +38,7 @@ from ._public import ResultSurface, refuse_text
 from .core.checks import uniform_step
 from .navier_stokes3d import MAX_UNKNOWNS
 from .quadratic_mesh3d import QuadraticMesh3D
+from .stokes3d import CellsAcrossWarning
 
 __all__ = ["TransientNavierStokes3DConvergenceError", "TransientNavierStokes3DResult",
            "solve_transient_navier_stokes_3d"]
@@ -313,13 +316,17 @@ def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, t
     The result's pressure[k] and wall_force[tag][k] belong to time[k+1]. Raises
     TransientNavierStokes3DConvergenceError when a step's Newton iteration does not reach a normalized residual
     of 1e-10 in 10 solves, or (solver="gmres") when a linear solve does not converge. Refuses what
-    solve_navier_stokes_3d refuses, and a time grid that is not uniform.
+    solve_navier_stokes_3d refuses, and a time grid that is not uniform. Warns (galerkin.stokes3d.CellsAcrossWarning)
+    when a passage between no-slip walls has too few cells across.
     """
     mesh, problem, t, velocities, pressures, forces, finals, counts = _solve(
         mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity, time=time,
         initial_velocity=initial_velocity, prescribed_velocity=prescribed_velocity, traction=traction,
         body_force_density=body_force_density, element_order=element_order, solver=solver,
         schur_complement=schur_complement)
+    found = _cells_across.coarse_passage(mesh, problem.setup.keys, velocities[1:])     # a wall at every instant solved
+    if found:
+        warnings.warn(_cells_across.message(found), CellsAcrossWarning, stacklevel=2)
     velocity = velocities.reshape(len(t), -1, 3)
     wall = {tag: np.array(values).reshape(-1, 3) for tag, values in forces.items()}
     flow = {tag: np.array([common.boundary_flux(problem.system.problem, np.asarray(faces), u)[0] for u in velocities])
