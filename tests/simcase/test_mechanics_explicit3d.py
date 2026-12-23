@@ -18,8 +18,10 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import json
 import math
 from fractions import Fraction
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -28,6 +30,8 @@ from galerkin.explicit_dynamics3d import RigidPlane3D, RigidSphere3D, solve_expl
 from simcase import Document, DocumentError, run
 from simcase import thermal3d as t3
 import simcase.mechanics_explicit3d as kind
+
+ROOT = Path(__file__).resolve().parents[2]
 
 MM = 1e-3
 MS = 1e-3
@@ -596,6 +600,46 @@ def test_g5_the_penetration_warning(impact):
     print(f"G5 penetration: pressed block {pressed.penetration_ratio:.3e}, G4 {impact.penetration_ratio:.3e}")
     assert "W-PENETRATION" in codes(pressed) and codes(pressed)["W-PENETRATION"].path == "physics.run.contact"
     assert "W-PENETRATION" not in codes(impact)
+
+
+def small_sphere(radius_mm=1.0):
+    """The shipped indentation with a sphere far smaller than its contact faces (2.5 mm mesh), pressed 2.5 mm."""
+    tree = json.loads((ROOT / "examples" / "simcase" / "explicit_sphere_indentation.json").read_text(encoding="utf-8"))
+    ball = tree["physics"]["indent"]["contact"]["ball"]
+    ball["rigid_sphere"] = {"center": ["8.9 mm", "9.2 mm", f"{10 + radius_mm + 1e-4!r} mm"], "radius": f"{radius_mm!r} mm"}
+    return tree
+
+
+def test_g5_a_sphere_smaller_than_its_faces_is_warned_of_before_the_solve(engine_calls):
+    """Post hoc (an independent review): a 1 mm sphere on a 2.5 mm mesh presses through the faces with almost no force;
+    a radius below twice the median face edge is warned of before the solve; the shipped 10 mm sphere is not."""
+    shipped = json.loads((ROOT / "examples" / "simcase" / "explicit_sphere_indentation.json").read_text(encoding="utf-8"))
+    with pytest.raises(engine_calls.reached):           # raised in the run, before the engine
+        solved(small_sphere())
+    found = []
+    for tree, fires in ((small_sphere(), True), (small_sphere(5.0), False), (shipped, False)):
+        doc = Document.from_dict(copy.deepcopy(tree))
+        doc.validate()
+        doc2 = doc.copy()
+        doc2.validate()
+        mesh, _route, built_ = t3.build(doc2)
+        kind.sphere_sizes(doc2, mesh, built_)
+        codes_ = {d.code: d for d in doc2.diagnostics}
+        assert ("W-CONTACT-SPHERE-SIZE" in codes_) is fires, tree["physics"]["indent"]["contact"]["ball"]
+        if fires:
+            d = codes_["W-CONTACT-SPHERE-SIZE"]
+            assert d.path == "physics.indent.contact.ball.rigid_sphere.radius" and "median edge" in d.message
+            found.append(d.message)
+    accepted = small_sphere()
+    accepted["physics"]["indent"]["accept"] = {"W-CONTACT-SPHERE-SIZE": "a point probe on purpose"}
+    doc = Document.from_dict(accepted)
+    doc.validate()
+    doc2 = doc.copy()
+    doc2.validate()
+    mesh, _route, built_ = t3.build(doc2)
+    kind.sphere_sizes(doc2, mesh, built_)
+    assert {d.code: d for d in doc2.diagnostics}["W-CONTACT-SPHERE-SIZE"].acknowledged == "a point probe on purpose"
+    print("G5 small sphere:", found[0][:160])
 
 
 def test_g5_accepting_the_warnings():
