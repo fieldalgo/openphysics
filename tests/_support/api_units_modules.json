@@ -33,6 +33,7 @@
       "galerkin.mindlin_plate",
       "galerkin.laminated_plate",
       "galerkin.laminate_failure",
+      "galerkin.laminate_crack_band",
       "galerkin.shell",
       "galerkin.frame3d",
       "galerkin.hexahedra",
