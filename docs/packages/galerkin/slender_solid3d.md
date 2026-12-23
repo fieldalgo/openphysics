@@ -23,8 +23,8 @@ These solvers call it themselves and issue one `LinearTetrahedraLockingWarning` 
 `solve_thermoelasticity_3d`, `solve_thermoelasticity_history_3d`, `solve_structural_modes_3d`, `solve_structural_harmonic_3d`,
 `solve_structural_transient_3d`, `solve_random_vibration_3d` and `solve_response_spectrum_3d`; `ThermoelasticOperator3D`,
 once when it is built; `solve_elasticity_adaptive_3d`, for its last mesh; and `solve_linear_buckling_3d`,
-`solve_prestressed_modes_3d`, `solve_rotating_modes_3d`, `campbell_diagram_3d` and `critical_speeds_3d`, for the supports of the
-modes, not those of a separate prestress. A warning changes no result. Silence a solve you have checked with
+`solve_prestressed_modes_3d`, `solve_prestressed_harmonic_3d`, `solve_rotating_modes_3d`, `campbell_diagram_3d` and
+`critical_speeds_3d`, for the supports of the vibration, not those of a separate prestress. A warning changes no result. Silence a solve you have checked with
 `warnings.filterwarnings("ignore", category=LinearTetrahedraLockingWarning)`; a caller that reports `slender_solids` itself wraps
 its solves in `with slender_solids_reported():`.
 
