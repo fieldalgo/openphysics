@@ -154,7 +154,6 @@ def test_stage_refusals_keep_their_messages():
         "phase_field_fracture2d": "{stage} is not a stage of phase-field fracture documents; use run(document)",
         "laminate_damage2d": "{stage} is not a stage of laminate damage documents; use run(document)",
         "thin_film2d": "{stage} is not a thin film stage; use run(document) for flow.thin_film2d",
-        "fsi2d": "{stage} is not a stage of the fluid–structure kinds; use run(document)",
         "homogenization": "{stage} is an EM 2D stage; use run(document) for homogenization documents",
         "topology2d": "{stage} is an EM 2D stage; use run(document) for mechanics.topology2d",
         "thermoelectric3d": "{stage} is not a stage of the thermoelectric types; use run(document)",
@@ -163,6 +162,7 @@ def test_stage_refusals_keep_their_messages():
         "em.electrostatic_actuation2d": "{stage} is not an actuation stage; use run(document) for em.electrostatic_actuation2d",
         "mechanics.explicit_dynamics3d": "{stage} is an EM 2D stage; use run(document) for mechanics.explicit_dynamics3d",
         "mechanics_contact2d": "{stage} is not a stage of mechanics.contact2d; use run(document)",
+        "fsi2d": "{stage} is not a stage of the fluid–structure kinds; use run(document)",
         "participating_radiation2d": "{stage} is an EM 2D stage; use run(document) for thermal.participating_radiation2d",
         "acoustics_thermoviscous2d": "{stage} is not a thermoviscous acoustics stage; use run(document) for "
                                      "acoustics.thermoviscous2d",
@@ -281,7 +281,7 @@ def test_unknown_type_error_lists_every_registered_type():
     # 88 until the two MHD types
     # 90 until thermal.state_space3d and mechanics.state_space3d
     # 91 until mechanics.frame_large_displacement3d
-    assert len(listed) == 102
+    assert len(listed) == 105
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
