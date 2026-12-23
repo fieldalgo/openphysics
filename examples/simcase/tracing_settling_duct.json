@@ -1,0 +1,139 @@
+{
+  "openphysics": "0.3",
+  "name": "Glass beads settling in a duct flow",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "duct": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 1,
+          "ymin": 0,
+          "ymax": 1,
+          "zmin": 0,
+          "zmax": 4
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "stack",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "water",
+                "thickness": 4,
+                "material": "water"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "water": {
+      "dynamic_viscosity": "1e-3 Pa s",
+      "mass_density": "1000 kg/m^3",
+      "source": "document value"
+    }
+  },
+  "physics": {
+    "beads": {
+      "type": "flow.particles3d",
+      "flow_model": "stokes",
+      "prescribed_velocity": {
+        "z0": [
+          "0 m/s",
+          "0 m/s",
+          "2 mm/s"
+        ],
+        "left": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ],
+        "right": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ],
+        "bottom": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ],
+        "top": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ]
+      },
+      "releases": {
+        "beads": {
+          "grid": {
+            "origin": [
+              "0.2 mm",
+              "0.3 mm",
+              "0.2 mm"
+            ],
+            "first_edge": [
+              "0.6 mm",
+              "0 mm",
+              "0 mm"
+            ],
+            "second_edge": [
+              "0 mm",
+              "0.5 mm",
+              "0 mm"
+            ],
+            "counts": [
+              5,
+              4
+            ]
+          },
+          "initial_velocity": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ],
+          "particle_diameter": "20 um",
+          "particle_density": "2500 kg/m^3"
+        }
+      },
+      "gravitational_acceleration": [
+        "0 m/s^2",
+        "-9.81 m/s^2",
+        "0 m/s^2"
+      ],
+      "wall_actions": {
+        "bottom": "stop"
+      },
+      "steps_per_interval": 100
+    }
+  },
+  "mesh": {
+    "element_size": "0.25 mm"
+  },
+  "study": {
+    "type": "transient",
+    "time": {
+      "unit": "s",
+      "values": [
+        0.0,
+        0.5,
+        1.0,
+        2.0,
+        4.0
+      ]
+    }
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

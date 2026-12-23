@@ -208,7 +208,10 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "event_step", "event_triangle", "event_ply", "event_mode",
               # the liquid-metal ducts: the wall edges that carry a sheet current
               "wall_edges"}   # flow.richards2d: true at an active seepage node
-"interface_lower_edges", "interface_upper_edges"}      # mechanics.cohesive2d: node pairs of its interface
+"interface_lower_edges", "interface_upper_edges",      # mechanics.cohesive2d: node pairs of its interface
+# the tracing documents: the release, the end and the arrival of every particle, as indices
+              "release_index", "final_status", "arrival_boundary", "final_tetrahedron", "reflection_count",
+              "release_names", "boundary_names", "refraction_count", "facet_normal_count", "path_offsets"}
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 EXAMPLES = sorted((ROOT / "examples" / "simcase").glob("*.json"))
