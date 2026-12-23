@@ -49,8 +49,8 @@
 | 탄성 전극의 정전 구동, 풀인, 고유진동수 | 2D | 정상, 모드 | 비선형 | `electrostatic_actuation`, `_actuation_vibration` (비공개) | `em.electrostatic_actuation2d` | 아니요 | [문서](packages/simcase/em_electrostatic_actuation2d.md#검증) |
 | 경계요소(패널) 정전기 | 3D | 정상 | 선형 | `panel_electrostatics` | Python만 | 아니요 | [문서](packages/galerkin/panel_electrostatics.md#검증) |
 | 반도체 drift-diffusion | 2D | 정상 | 비선형 | `semiconductor`, `_drift_diffusion` (비공개) | `semiconductor.steady2d` | 예 | [문서](packages/galerkin/semiconductor.md#검증) |
-| 주어진 장 속 전하 입자와 항력 입자 | 3D | 과도 | 비선형 | `particle_tracing` | `em.charged_particles3d`, `flow.particles3d` | 아니요 | [문서](packages/galerkin/particle_tracing.md#검증) |
-| 굴절률이 주어진 영역 속 기하광학 광선 | 3D | — | 비선형 | `ray_tracing` | `em.rays3d` | 아니요 | [문서](packages/galerkin/ray_tracing.md#검증) |
+| 주어진 장 속 전하 입자와 항력 입자 | 3D | 과도 | 비선형 | `particle_tracing` | `em.charged_particles3d`, `flow.particles3d` | 예 | [문서](packages/galerkin/particle_tracing.md#검증) |
+| 굴절률이 주어진 영역 속 기하광학 광선 | 3D | — | 비선형 | `ray_tracing` | `em.rays3d` | 예 | [문서](packages/galerkin/ray_tracing.md#검증) |
 | 정자기 | 2D, 축대칭 | 정상 | 선형; 비선형 B-H | `magnetostatics` | `em.magnetostatics2d` | 아니요 | [문서](packages/galerkin/magnetostatics.md#검증) |
 | 정자기와 와전류 | 3D | 정상, 주파수 | 선형; 비선형 B-H (정자기) | `magnetostatics3d`, `eddy_current3d` | `em.magnetostatics3d`, `em.eddy_current3d`, `em.moving_conductor3d` | 예 | [문서](packages/simcase/em_magnetic3d.md#검증) |
 | 와전류와 직렬 임피던스 | 2D | 주파수 | 선형 | `eddy_current` | Python만 | 아니요 | [문서](packages/galerkin/eddy_current.md#검증) |
@@ -82,7 +82,7 @@
 | 과도 열 후 준정적 응력 | 3D | 과도 | 선형 | `transient_thermoelasticity3d` | `mechanics.transient_thermoelastic3d` | 아니요 | [문서](packages/simcase/mechanics_transient_thermoelastic3d.md#검증) |
 | 고유진동수와 모드 형상 | 3D | 모드 | 선형 | `structural_modes3d` | `mechanics.modes3d` | 예 | [문서](packages/simcase/mechanics_modes3d.md#검증) |
 | 정적 하중을 받는 고유진동수 | 3D | 모드 | 선형 | `prestressed_modes3d` | `mechanics.prestressed_modes3d` | 아니요 | [문서](packages/simcase/mechanics_prestressed_modes3d.md#검증) |
-| 회전하는 고체: 모드, 캠벨 선도, 임계 속도 | 3D | 모드 | 선형 | `rotating_modes3d` | Python만 | 아니요 | [문서](packages/galerkin/rotating_modes3d.md#검증) |
+| 회전하는 고체: 모드, 캠벨 선도, 임계 속도 | 3D | 모드 | 선형 | `rotating_modes3d` | `mechanics.rotating_modes3d` | 아니요 | [문서](packages/simcase/mechanics_rotating_modes3d.md#검증) |
 | 강제 조화 진동 | 3D | 주파수 | 선형 | `structural_harmonic3d` | `mechanics.harmonic3d` | 아니요 | [문서](packages/simcase/mechanics_harmonic3d.md#검증) |
 | 과도 구조 동역학 | 3D | 과도 | 선형 | `structural_transient3d` | `mechanics.transient3d` | 아니요 | [문서](packages/simcase/mechanics_transient3d.md#검증) |
 | 응답 스펙트럼 해석 | 3D | 모드 | 선형 | `response_spectrum3d` | `mechanics.response_spectrum3d` | 아니요 | [문서](packages/simcase/mechanics_response_spectrum3d.md#검증) |
