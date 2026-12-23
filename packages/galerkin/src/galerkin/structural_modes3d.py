@@ -52,7 +52,8 @@ def solve_structural_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     count = positive_integer(mode_count, "mode_count")
     accepts(mesh, "structural modes")
     solid = SolidOperators(mesh, youngs_modulus, poisson_ratio, mass_density)
-    _, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    fixed, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    _elasticity3d.refuse_free_parts(mesh, fixed)
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
     warn_slender_solids(mesh, prescribed_displacement, four_node=False)   # four-node tetrahedra: LockingWarning
