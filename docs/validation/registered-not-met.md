@@ -396,12 +396,12 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "N1 ENF first-step compliance, meshes A, C"
 - **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: E1 the same, ENF mesh A; Registered: ≤ 0.5 %; Result: 0.53 %; Verdict: registered, not met
-  - **Cause:** "a trapezoidal sum over 0.05 mm steps"
-  - **Next action:** not documented
+  - **Cause:** "most of it comes from the large steps before the crack grows"
+  - **Next action:** "Begin with a step that stays elastic and take small steps until the crack grows when you need the work."
   - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "E1 the same, ENF mesh A"
 - **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: E4 the same at 0.05 mm with a law that does not depend on the mode mixity; Registered: ≤ 0.5 %; Result: 0.61 %; Verdict: registered, not met
-  - **Cause:** "a trapezoidal sum over 0.05 mm steps"
-  - **Next action:** not documented
+  - **Cause:** "most of it comes from the large steps before the crack grows"
+  - **Next action:** "Begin with a step that stays elastic and take small steps until the crack grows when you need the work."
   - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "E4 the same at 0.05 mm with a law that does not depend on the mode mixity"
 - **Item** ([Size and time](../packages/galerkin/cohesive_zone3d.md#size-and-time)): T2 (registered: reusing a factorization must leave load and damage within 1e-8) was measured and not adopted. GMRES preconditioned by an earlier factorization needed 54 factorizations instead of 148 on mesh B and 17 min instead of 27, but 1.8 GB instead of 1.1, and changed the damage by up to 2.6e-8 (registered, not met); on mesh A it saved no time.
   - **Cause:** not documented
