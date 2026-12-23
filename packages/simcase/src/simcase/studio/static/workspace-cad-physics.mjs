@@ -402,7 +402,8 @@ export function addStudy(doc,{id:given,...fields}){
  * Edit a study (section 7): `changes` maps `name`, `kind`, `initial_kelvin`, `time`, `reference_kelvin`,
  * `heat`, `element_order` (version 16 section 15.1), `mesh`, `electric_mesh`, `heat_mesh` (version 15) or
  * `coupling` (version 14) to a value, or any but the first two to null to clear them; an `element_order`
- * of 1 given here removes the key; a coupling given here is written without its fields set to
+ * of 1 given here removes the key; `element_shape` (version 16 section 17.1) is set or cleared like
+ * the others, and a kind change keeps it with `element_order` on the structural kinds; a coupling given here is written without its fields set to
  * their defaults, and not at all when none is left; mesh settings left empty are not written. Changing
  * the kind keeps `id` and `name` and drops the fields the new kind does not take (and the coupling fields
  * it does not take; `mesh` stays unless the new kind is a sweep); setting `heat` drops `heat_mesh` unless
@@ -416,7 +417,7 @@ export function editStudy(doc,id,changes){
  let fields={...old,...changes,id};
  const kind=fields.kind;
  if(Object.hasOwn(CAD_STUDY_KEYS,kind)&&kind!==old.kind){
-  const takes=[...CAD_STUDY_KEYS[kind],...(CAD_STUDY_OPTIONAL[kind]??[]),...(CAD_ELEMENT_ORDER_KINDS.includes(kind)?['element_order']:[]),
+  const takes=[...CAD_STUDY_KEYS[kind],...(CAD_STUDY_OPTIONAL[kind]??[]),...(CAD_ELEMENT_ORDER_KINDS.includes(kind)?['element_order','element_shape']:[]),
    ...CAD_STUDY_MESH_KEYS[kind],...(CAD_COUPLING_KEYS[kind]?['coupling']:[])];
   fields=Object.fromEntries(Object.entries(fields).filter(([k])=>takes.includes(k)));
   if(isPlain(fields.coupling)&&!Object.hasOwn(changes,'coupling')){
