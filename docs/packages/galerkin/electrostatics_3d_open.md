@@ -86,8 +86,12 @@ sphere's nodes with the mesh, so the problem stays one sparse symmetric system.
   charge, limited by the discretisation.
 - **Energy.** `stored_energy` is the energy of all space, exterior included.
 - **Capacitance matrix.** Conductors against infinity (and the optional ground), every other
-  conductor at 0 V. As in `capacitance_matrix_3d`, the charge route and the energy route
-  `V_i^T K V_j` must agree to `1e-10` of the largest entry; the matrix is then symmetrised.
+  conductor at 0 V. As in `capacitance_matrix_3d`, the charge route must agree with the energy
+  `int E_i . D_j` of the element fields, exterior included, to `1e-10` of the largest entry; the matrix
+  is then symmetrised.
+- **Large permittivity ratios.** The volume's share of `K V` is formed from potential differences and the solve is
+  corrected once with its own factor, as in [the enclosed solve](electrostatics_3d.md). Valid problems used to be
+  refused from a ratio of about `1e5`; none of 72 with ratios from `1e4` to `1e6` is now.
 - **Solve.** The free block is factored once per set of held nodes with SuperLU in its symmetric
   mode (minimum-degree ordering of `A^T + A`, no row pivoting) and reused for every column.
 
