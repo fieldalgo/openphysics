@@ -1878,6 +1878,25 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 과도 Navier–Stokes 유동(Taylor–Hood 사면체, BDF2): 확립되지 않음: "n = 4는 322배, **n = 8은 12배(등록, 미충족)**"
 
+### [turbulent_heat.md](../packages/galerkin/turbulent_heat.md)
+
+- **항목** ([2D 난류 강제 대류 열전달](../packages/galerkin/turbulent_heat.md#2d-난류-강제-대류-열전달)): > 이 모듈이 쓰는 [RANS 유동](../packages/galerkin/rans.md)처럼 **실험적**입니다. 호출마다 `TurbulentHeatExperimentalWarning`을 냅니다. > 검증 평판의 가장 고운 메시는 벽 셀의 가로세로비가 1e4 단위(약 3e4)이고 첫 꼭짓점이 y⁺ ≈ 0.4에 있습니다. 거기서 > 마찰과 열전달이 3–7 % 높게 나옵니다. 등록 비교 T1–T3은 미충족입니다([검증](../packages/galerkin/turbulent_heat.md#검증) 참고).
+  - **원인:** "기준을 벗어난 것은 열 모형의 방정식이 아니라 그 메시를 따릅니다"
+  - **다음 조치:** "다음 조치는 벽 셀의 가로세로비와 첫 간격이 M3의 c_f를 올리는지 묻는 등록 연구입니다"
+  - **영향:** 2D 난류 강제 대류 열전달: 확립되지 않음: "마찰과 열전달이 3–7 % 높게 나옵니다"
+- **항목** ([평판(`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#평판testsgalerkintest_turbulent_heat_platepy-slow)): 검사: T1 Stanton 수; 기준: Lienhard에 ±11 % 안; 결과(P2): +8.5, +10.9, +11.8, +10.9 %; 판정: 등록, 미충족
+  - **원인:** "기준을 벗어난 것은 열 모형의 방정식이 아니라 그 메시를 따릅니다"
+  - **다음 조치:** "다음 조치는 벽 셀의 가로세로비와 첫 간격이 M3의 c_f를 올리는지 묻는 등록 연구입니다"
+  - **영향:** 2D 난류 강제 대류 열전달: 확립되지 않음: "T1 Stanton 수"
+- **항목** ([평판(`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#평판testsgalerkintest_turbulent_heat_platepy-slow)): 검사: T2 유사 인자 s; 기준: 행진 풀이에 ±3 % 안; 결과(P2): +5.0, +4.3, +5.5, +3.0 %; 판정: 등록, 미충족
+  - **원인:** "기준을 벗어난 것은 열 모형의 방정식이 아니라 그 메시를 따릅니다"
+  - **다음 조치:** "다음 조치는 벽 셀의 가로세로비와 첫 간격이 M3의 c_f를 올리는지 묻는 등록 연구입니다"
+  - **영향:** 2D 난류 강제 대류 열전달: 확립되지 않음: "T2 유사 인자 s"
+- **항목** ([평판(`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#평판testsgalerkintest_turbulent_heat_platepy-slow)): 검사: T3 St(0.97)의 격자 수렴; 기준: 차이가 줄고 마지막이 2 % 이하; 결과(P2): −5.9 %, 이어 +6.7 %; 판정: 등록, 미충족
+  - **원인:** "기준을 벗어난 것은 열 모형의 방정식이 아니라 그 메시를 따릅니다"
+  - **다음 조치:** "다음 조치는 벽 셀의 가로세로비와 첫 간격이 M3의 c_f를 올리는지 묻는 등록 연구입니다"
+  - **영향:** 2D 난류 강제 대류 열전달: 확립되지 않음: "T3 St(0.97)의 격자 수렴"
+
 ### [verification_collection.md](../packages/galerkin/verification_collection.md)
 
 - **항목** ([NAFEMS 균열 시험 1.1, 2.1, 3: 판의 균열](../packages/galerkin/verification_collection.md#nafems-균열-시험-11-21-3-판의-균열)): 실행 전에 정한 기준: S5-a, 가장자리 균열: 1 % 이내; 첫 모델, a/80에서 측정: 1.54 %; 판정: **등록, 미충족**; 고친 모델, *사후*: 같음

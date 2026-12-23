@@ -16,33 +16,24 @@ solved on the fluid part (``region_submesh``). The default ``stabilization="supg
 upwind Petrov–Galerkin term; ``"none"`` is the plain Galerkin form. NumPy only. See
 docs/packages/galerkin/conjugate_heat.md.
 """
-from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
 import numpy as np
-import scipy.sparse as sp
-from scipy.sparse.linalg import splu
-from scipy.spatial import cKDTree
 
+from . import _conjugate_heat_solve as _chs
 from . import _electrostatics_p2 as _p2
 from .core.backend import is_live
-from .core.checks import finite_scalar, readonly_copy
+from .core.checks import readonly_copy
 from .core.triangles import triangle_geometry
 from .mesh import Mesh
 from .navier_stokes import NavierStokesResult
 from .stokes import StokesResult
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS as _EDGE_WEIGHTS,
-                                     exterior_mask as _exterior_mask, local_edges as _local_edges,
-                                     per_triangle as _per_triangle, prescribed_temperatures as _prescribed,
-                                     source_values as _source, tag_edges as _tag_edges, supg_tau as _tau)
+from ._conjugate_heat_common import (exterior_mask as _exterior_mask, local_edges as _local_edges,
+                                     per_triangle as _per_triangle)
 
 __all__ = ["ConjugateHeatResult", "region_submesh", "solve_conjugate_heat"]
-
-_RESIDUAL_TOLERANCE = 1e-10       # normalized free residual, as galerkin.thermal
-_MATCH = 1e-12                    # coordinate match of a sub-mesh, relative to the mesh extent
-_NO_SLIP = 1e-12                  # interface speed, relative to the largest speed of the sub-mesh result
 
 
 @dataclass(frozen=True)
@@ -191,46 +182,9 @@ def _from_flow_result(mesh, result, p, t, space):
     """Map a planar flow result on ``mesh`` or on a sub-mesh of it to (T, 6, 2); zero outside it."""
     if getattr(result, "coordinate_system", "cartesian") != "cartesian":
         raise ValueError("prescribed_velocity must be a planar (cartesian) flow result")
-    sub = result.mesh
-    extent = max(float(np.ptp(p, axis=0).max()), np.finfo(float).tiny)
-    distance, parent = cKDTree(p).query(np.asarray(sub.nodes, dtype=float))
-    if np.any(distance > _MATCH * extent):
-        raise ValueError("the prescribed_velocity result's mesh is not a sub-mesh of this mesh: a node of it "
-                         "matches no node "
-                         f"(largest distance {float(distance.max()):.3e} m)")
-    lookup = {tuple(sorted(tri)): k for k, tri in enumerate(t.tolist())}
-    matched = np.full(len(t), False)
-    for tri in parent[np.asarray(sub.triangles)].tolist():
-        k = lookup.get(tuple(sorted(tri)))
-        if k is None:
-            raise ValueError("the prescribed_velocity result's mesh is not a sub-mesh of this mesh: a triangle of "
-                             "it is not a "
-                             "triangle of this mesh")
-        matched[k] = True
-    values = np.zeros((space.size, 2))
-    held = np.zeros(space.size, dtype=bool)
-    sub_u = np.asarray(result.velocity, dtype=float)
-    n_sub = len(sub.nodes)
-    values[parent] = sub_u[:n_sub]
-    held[parent] = True
-    for k, (a, b) in enumerate(np.asarray(result.edges, dtype=int).tolist()):
-        dof = space.edge_dof[tuple(sorted((int(parent[a]), int(parent[b]))))]
-        values[dof] = sub_u[n_sub + k]
-        held[dof] = True
-    inside = np.zeros(space.size, dtype=bool)
-    inside[space.cells[matched].ravel()] = True
-    outside = np.zeros(space.size, dtype=bool)
-    outside[space.cells[~matched].ravel()] = True
-    shared = inside & outside
-    speed = np.linalg.norm(values, axis=1)
-    top = float(speed.max()) if len(speed) else 0.0
-    if np.any(speed[shared] > _NO_SLIP * top):
-        raise ValueError("the velocity is not zero on the interface between the flow result's mesh and the rest of "
-                         f"this mesh (largest interface speed {float(speed[shared].max()):.3e} m/s): the "
-                         "fluid–solid interface must be a no-slip wall")
-    local = values[space.cells]
-    local[~matched] = 0.0
-    return local
+    return _chs.map_flow_fields(mesh, result, (result.velocity,), p, t, space)[0][0]
+
+
 
 
 # -- boundary data ---------------------------------------------------------------------------
@@ -289,205 +243,8 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     space = _p2.space(mesh)
     k = _per_triangle(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
     rho_c = _per_triangle(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=False)
-    grad, area, bary, weights, points = _p2.affine_geometry(mesh)
-    w = area[:, None] * weights[None, :]                                           # (T, Q)
-    q_source = _source(mesh, heat_source_density, points)                         # (T, Q)
     u_local = _velocity(mesh, prescribed_velocity, p, t, space)                               # (T, 6, 2)
+    return _chs.solve(mesh, k, rho_c, u_local, order, stabilization, prescribed_temperature, heat_source_density,
+                      inward_heat_flux, convection)
 
-    p2_values = _p2.basis(bary)                                                    # (Q, 6)
-    p2_grads = _p2.basis_gradients(grad, bary)                                     # (T, Q, 6, 2)
-    u_q = np.einsum("qi,tic->tqc", p2_values, u_local)                             # (T, Q, 2)
-    div_u = np.einsum("tqid,tid->tq", p2_grads, u_local)                           # (T, Q)
-    if order == 1:
-        cells, n_dof, phi = t, len(p), bary                                        # phi (Q, 3)
-        dphi = np.broadcast_to(grad[:, None], (len(t), len(bary), 3, 2))           # (T, Q, 3, 2)
-        lap = np.zeros((len(t), 3))
-    else:
-        cells, n_dof, phi, dphi = space.cells, space.size, p2_values, p2_grads
-        gg = np.einsum("tad,tbd->tab", grad, grad)                                 # grad lambda_a . grad lambda_b
-        lap = np.concatenate([4 * np.einsum("taa->ta", gg),
-                              np.stack([8 * gg[:, i, j] for i, j in _p2.LOCAL_EDGES], axis=1)], axis=1)
-    nb = cells.shape[1]
 
-    # Galerkin terms
-    diffusion = np.einsum("t,tq,tqid,tqjd->tij", k, w, dphi, dphi)
-    stream = np.einsum("tqc,tqjc->tqj", u_q, dphi)                                 # u . grad phi_j
-    advection = np.einsum("t,tq,qi,tqj->tij", rho_c, w, phi, stream)
-    load = np.einsum("tq,qi,tq->ti", w, phi, q_source)
-    # SUPG
-    centroid = _p2.basis(np.full((1, 3), 1.0 / 3.0))[0]
-    u_c = np.einsum("i,tic->tc", centroid, u_local)
-    speed = np.linalg.norm(u_c, axis=1)
-    projected = np.abs(np.einsum("tc,tac->ta", u_c, grad)).sum(axis=1)
-    h_stream = np.where(projected > 0, 2 * speed / np.where(projected > 0, projected, 1.0), 0.0)
-    peclet = np.where(k > 0, rho_c * speed * h_stream / (2 * k), 0.0)
-    if stabilization == "supg":
-        tau = _tau(speed, h_stream, rho_c, k, order)
-        operator = rho_c[:, None, None] * stream - (k[:, None] * lap)[:, None, :]  # (T, Q, nb)
-        supg = np.einsum("t,tq,tqi,tqj->tij", tau, w, stream, operator)
-        supg_load = np.einsum("t,tq,tqi,tq->ti", tau, w, stream, q_source)
-    else:
-        supg = np.zeros_like(advection)
-        supg_load = np.zeros_like(load)
-
-    def matrix(local):
-        rows = np.repeat(cells, nb, axis=1).ravel()
-        cols = np.tile(cells, (1, nb)).ravel()
-        return sp.csr_matrix((local.ravel(), (rows, cols)), (n_dof, n_dof))
-
-    def vector(local):
-        return np.bincount(cells.ravel(), weights=local.ravel(), minlength=n_dof)
-
-    K, C, S = matrix(diffusion), matrix(advection), matrix(supg)
-    F, F_supg = vector(load), vector(supg_load)
-
-    # exterior edges: (a, b, owning triangle), oriented counterclockwise
-    exterior_local = _exterior_mask(t)
-    tri_index, local_index = np.nonzero(exterior_local)
-    ab = _local_edges(t)[tri_index, local_index]
-    exterior_oriented = np.concatenate([ab, tri_index[:, None]], axis=1)
-    exterior_key = {(min(a, b), max(a, b)): (a, b, k_) for a, b, k_ in exterior_oriented.tolist()}
-
-    def tag_edges(tag, name):
-        return _tag_edges(mesh, exterior_oriented, exterior_key, tag, name)
-
-    s = _EDGE_POINTS
-    if order == 1:
-        edge_shape = np.stack([1 - s, s], axis=1)                                  # (5, 2)
-    else:
-        edge_shape = np.stack([(1 - s) * (1 - 2 * s), s * (2 * s - 1), 4 * s * (1 - s)], axis=1)
-
-    def edge_dofs(rows):
-        if order == 1:
-            return rows[:, :2]
-        return np.concatenate([rows[:, :2], np.array([[space.edge_dof[(min(a, b), max(a, b))]]
-                                                      for a, b in rows[:, :2].tolist()], dtype=int).reshape(-1, 1)],
-                              axis=1)
-
-    def lengths(rows):
-        return np.linalg.norm(p[rows[:, 1]] - p[rows[:, 0]], axis=1)
-
-    G = None
-    if inward_heat_flux is not None:
-        if not isinstance(inward_heat_flux, Mapping):
-            raise ValueError("inward_heat_flux must map boundary edge tags to W/m^2")
-        G = np.zeros(n_dof)
-        for tag, value in inward_heat_flux.items():
-            if is_live(value):
-                raise TypeError("inward_heat_flux: galerkin.conjugate_heat takes NumPy values only")
-            q_in = finite_scalar(value, f"inward_heat_flux[{tag!r}]")
-            rows = tag_edges(tag, "inward_heat_flux")
-            local = -q_in * lengths(rows)[:, None] * (_EDGE_WEIGHTS @ edge_shape)[None, :]
-            G += np.bincount(edge_dofs(rows).ravel(), weights=local.ravel(), minlength=n_dof)
-    H = sp.csr_matrix((n_dof, n_dof))
-    B = None
-    if convection is not None:
-        if not isinstance(convection, Mapping):
-            raise ValueError("convection must map boundary edge tags to (h, ambient_temperature) pairs")
-        B = np.zeros(n_dof)
-        mass = np.einsum("q,qi,qj->ij", _EDGE_WEIGHTS, edge_shape, edge_shape)
-        for tag, pair in convection.items():
-            if is_live(pair) or (isinstance(pair, (tuple, list)) and any(is_live(v) for v in pair)):
-                raise TypeError("convection: galerkin.conjugate_heat takes NumPy values only")
-            if not isinstance(pair, (tuple, list)) or len(pair) != 2:
-                raise ValueError(f"convection[{tag!r}] must be an (h, ambient_temperature) pair")
-            h = finite_scalar(pair[0], f"convection[{tag!r}] heat_transfer_coefficient")
-            ambient = finite_scalar(pair[1], f"convection[{tag!r}] ambient_temperature")
-            if h < 0:
-                raise ValueError(f"convection[{tag!r}] heat_transfer_coefficient must be >= 0")
-            rows = tag_edges(tag, "convection")
-            dofs = edge_dofs(rows)
-            length = lengths(rows)
-            local = h * length[:, None, None] * mass[None]
-            H = H + sp.csr_matrix((local.ravel(), (np.repeat(dofs, dofs.shape[1], axis=1).ravel(),
-                                                   np.tile(dofs, (1, dofs.shape[1])).ravel())), (n_dof, n_dof))
-            B += np.bincount(dofs.ravel(), weights=(h * ambient * length[:, None]
-                                                    * (_EDGE_WEIGHTS @ edge_shape)[None, :]).ravel(), minlength=n_dof)
-
-    fixed_values = _prescribed(mesh, prescribed_temperature, order, space, n_dof, exterior_oriented[:, :2], tag_edges)
-    # every connected part needs a prescribed temperature or a positive convection coefficient
-    dof_labels = labels if order == 1 else _p2.labels(space, labels)
-    supported = np.zeros(components, dtype=bool)
-    for dof in fixed_values:
-        supported[dof_labels[dof]] = True
-    robin_rows = np.flatnonzero(np.asarray(abs(H).sum(axis=1)).ravel() > 0)
-    supported[np.unique(dof_labels[robin_rows])] = True
-    if not supported.all():
-        raise ValueError("each connected component requires prescribed_temperature or a positive convection "
-                         "heat_transfer_coefficient")
-
-    A = (K + C + S + H).tocsr()
-    # Solve for the increment over one anchor temperature (the mean prescribed value, else the mean ambient), as
-    # galerkin.thermal does: K, C and S annihilate constants, so the rows then carry increments, not absolute
-    # temperatures, and their rounding is relative to the temperature rise.
-    ambients = [float(pair[1]) for pair in (convection or {}).values()]
-    anchor = (float(np.mean(list(fixed_values.values()))) if fixed_values
-              else float(np.mean(ambients)) if ambients else 0.0)
-    held = H @ np.full(n_dof, anchor)
-    rhs = F + F_supg + (0.0 if B is None else B - held) - (0.0 if G is None else G)
-    if not (np.all(np.isfinite(A.data)) and np.all(np.isfinite(rhs))):
-        raise ValueError("assembled conjugate heat system exceeds floating-point range")
-    fixed = np.array(sorted(fixed_values), dtype=int)
-    free = np.setdiff1d(np.arange(n_dof), fixed)
-    increment = np.zeros(n_dof)
-    increment[fixed] = [fixed_values[d] - anchor for d in fixed.tolist()]
-    if len(free):
-        A_ff = A[free][:, free].tocsc()
-        try:
-            increment[free] = splu(A_ff).solve(rhs[free] - A[free][:, fixed] @ increment[fixed])
-        except RuntimeError as exc:
-            raise ValueError("singular conjugate heat system") from exc
-    residual = A @ increment - rhs
-    scale = max(float(np.max(abs(A) @ np.abs(increment) + np.abs(rhs))), np.finfo(float).tiny)
-    if not np.all(np.isfinite(increment)) or (
-            len(free) and float(np.max(np.abs(residual[free]))) > _RESIDUAL_TOLERANCE * scale):
-        raise ValueError("conjugate heat solve failed the normalized free residual tolerance")
-    temperature = increment + anchor
-    reaction = np.zeros(n_dof)
-    reaction[fixed] = residual[fixed]
-    advective = (C + S) @ increment - F_supg
-    convective = None if B is None else H @ increment - (B - held)
-
-    # enthalpy flow and the terms of int rho_c u . grad T = exterior + divergence + interior jump
-    T_local = temperature[cells]                                                   # (T, nb)
-    divergence = -float(np.einsum("t,tq,tq,qi,ti->", rho_c, w, div_u, phi, T_local))
-    all_local = _local_edges(t)
-    edge_flow = np.zeros((len(t), 3))
-    vertex_bary = np.eye(3)
-    for e, (i, j) in enumerate(_p2.LOCAL_EDGES):
-        b = (1 - s)[:, None] * vertex_bary[i] + s[:, None] * vertex_bary[j]        # (5, 3)
-        tangent = p[all_local[:, e, 1]] - p[all_local[:, e, 0]]                    # (T, 2), length included
-        normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1)                 # outward for ccw, |n| = length
-        u_e = np.einsum("qi,tic->tqc", _p2.basis(b), u_local)
-        T_e = np.einsum("qi,ti->tq", b if order == 1 else _p2.basis(b), T_local)
-        edge_flow[:, e] = rho_c * np.einsum("q,tqc,tc,tq->t", _EDGE_WEIGHTS, u_e, normal, T_e)
-    exterior_total = float(edge_flow[exterior_local].sum())
-    jump = float(edge_flow[~exterior_local].sum())
-    by_tag = {}
-    for tag in mesh.boundary_edges:
-        rows = tag_edges(tag, "outward_enthalpy_flow_per_depth")
-        local_of = {(int(a), int(b), int(k_)) for a, b, k_ in rows.tolist()}
-        total = 0.0
-        for a, b, k_ in local_of:
-            e = [tuple(x) for x in all_local[k_].tolist()].index((a, b))
-            total += float(edge_flow[k_, e])
-        by_tag[tag] = total
-
-    if order == 1:
-        gradient = np.einsum("tad,ta->td", grad, T_local)
-    else:
-        gradient = np.einsum("tad,ta->td", _p2.basis_gradients(grad, np.full((1, 3), 1 / 3))[:, 0], T_local)
-    heat_flux = -k[:, None] * gradient
-
-    def ro(a):
-        return None if a is None else readonly_copy(a)
-
-    return ConjugateHeatResult(
-        temperature=ro(temperature), edges=ro(space.edges) if order == 2 else None, element_order=order,
-        stabilization=stabilization, heat_flux=ro(heat_flux), generated_heat_rate_per_depth=ro(F),
-        residual_heat_rate_per_depth=ro(residual), reaction_heat_rate_per_depth=ro(reaction),
-        outward_prescribed_heat_rate_per_depth=ro(G), ambient_convective_heat_rate_per_depth=ro(B),
-        outward_convective_heat_rate_per_depth=ro(convective), advective_heat_rate_per_depth=ro(advective),
-        outward_enthalpy_flow_per_depth=MappingProxyType(by_tag), exterior_enthalpy_outflow_per_depth=exterior_total,
-        velocity_divergence_heat_rate_per_depth=divergence, interior_jump_heat_rate_per_depth=jump,
-        peclet_number=ro(peclet))
