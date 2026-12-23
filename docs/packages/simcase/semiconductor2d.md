@@ -92,8 +92,13 @@ Delaunay for it, and the engine refuses meshine's region meshes (galerkin's vali
 - `impact_ionisation`: a list of semiconductor region names; absent or `[]` means none. The regions' materials
   need the four coefficients (`E-KEY-MISSING`), and a material whose regions are not listed may not give them
   (`E-UNREAD`). An unknown region is `E-SELECTION-UNKNOWN`, an insulator region `E-UNREAD`. A region not listed
-  has none (`a = 0`). Past breakdown the engine can converge to a current held by the series resistance, after very
-  many iterations; see the engine's [limits](../galerkin/semiconductor.md#limits).
+  has none (`a = 0`). Past breakdown the engine can converge to a current held by the series resistance and space
+  charge, after very many iterations; a bias point stops after the engine's iteration limit (11,000), as
+  `E-SOLVE-STOPPED`. See the engine's [limits](../galerkin/semiconductor.md#limits).
+- **`W-AVALANCHE-BREAKDOWN`** (after the solve, at `physics.<name>.impact_ionisation`): a bias point's
+  multiplication estimate (`1 / (1 - e int G / I)`) exceeds 1e3, so the point is past avalanche breakdown. The
+  current there is limited by the series resistance and space charge, and Chynoweth's local model is outside its
+  range. It names the first such point and the last one below. `--strict` stops on it; `accept` acknowledges it.
 - **Doping** — one of these, not both (`E-CONTRACT`):
   - `doping`: a region table `{region: {"donor_concentration", "acceptor_concentration"}}`.
     - A semiconductor region left out is refused: no zero is assumed, so write `"0 1/cm^3"`.

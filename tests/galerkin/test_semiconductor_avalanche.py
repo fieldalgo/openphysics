@@ -149,17 +149,17 @@ def test_region_tables_need_every_semiconductor_region():
 # ---- A1 at one point on a coarse mesh (the default run) ---------------------------------------------------------
 
 def test_a1_one_point_on_a_coarse_mesh():
-    """A1's bound at M = 5 on half the coarsest gate mesh (a smoke check; the gate itself is the slow test below)."""
+    """A1's bound at M = 2 on half the coarsest gate mesh (a smoke check; the gate itself is the slow test below)."""
     mesh = strip(0.5)
-    volts = [TARGETS[5]]
+    volts = [TARGETS[2]]
     M = multiplication(solve(mesh, volts), solve(mesh, volts, impact_ionisation=ION))[0]
-    assert abs(M / R.current_ratio(J, TARGETS[5])[0] - 1) < 1e-2
+    assert abs(M / R.current_ratio(J, TARGETS[2])[0] - 1) < 1e-2
 
 
 def test_injection_electron_coefficients_for_holes_fail_a1():
     """With the electrons' coefficients for holes too, V_BR moves to -40.35 V, so A1's M = 10 point is past it (the
     ramp stops there: reported). Below it, at -35 V, the error is far above A1's bound."""
-    mesh = strip(0.5)
+    mesh = strip(0.2)
     swapped = {**ION, "hole_a": ION["electron_a"], "hole_b": ION["electron_b"]}
     M = multiplication(solve(mesh, [-35.0]), solve(mesh, [-35.0], impact_ionisation=swapped))[0]
     assert abs(M / R.current_ratio(J, -35.0)[0] - 1) > 0.5
@@ -177,7 +177,8 @@ def sweep(level):
         off = solve(mesh, TARGETS.values())
         on = solve(mesh, TARGETS.values(), impact_ionisation=ION)
         _SWEEPS[level] = (multiplication(off, on), np.array([r.solver["iterations"] for r in off]),
-                          np.array([r.solver["iterations"] for r in on]))
+                          np.array([r.solver["iterations"] for r in on]),
+                          np.array([r.solver["multiplication_estimate"] for r in on]))
     return _SWEEPS[level]
 
 
@@ -191,9 +192,10 @@ def reference():
 def test_a1_multiplication_and_a4_iterations(level, reference):
     """A1: within 1e-2 of the reference on the finest mesh, falling with the mesh (from M = 2 up; at M = 1.1 every
     level is below 1e-4). A4: the sweep to M = 10 takes at most 3 times the iterations without ionisation."""
-    M, off, on = sweep(level)
+    M, off, on, estimate = sweep(level)
     errors = np.abs(M / reference - 1)
     assert on[:4].sum() <= 3 * off[:4].sum()
+    assert np.all(np.abs(estimate / M - 1) < 1e-3)              # post hoc: measured at most 7e-5
     if level == LEVELS[-1]:
         assert errors.max() < 1e-2
         coarser = [np.abs(sweep(lv)[0] / reference - 1) for lv in LEVELS[:-1]]
@@ -243,36 +245,158 @@ def test_held_out_edge_injection_multiplies_by_m_n(monkeypatch):
         assert abs(added[1] / added[0] / m_n - 1) < 1e-2
 
 
-class _Bound(Exception):
-    pass
+def capture_problem(monkeypatch):
+    """The engine's problem and state at each _result call (the last one: the last point solved)."""
+    import galerkin.semiconductor as sc
+    seen, real = {}, sc._result
+
+    def grab(problem, state, volts, iterations, norms):
+        seen["problem"], seen["state"] = problem, state.copy()
+        return real(problem, state, volts, iterations, norms)
+    monkeypatch.setattr(sc, "_result", grab)
+    return seen
+
+
+def test_injection_a_jacobian_without_dg_breaks_a4(monkeypatch):
+    """One Newton call at the M = 2 point from the converged state without ionisation: without the generation's
+    derivatives it takes more than A4's 3 times the iterations with them (measured 47 against 13), or does not
+    converge in its budget (as at M = 5)."""
+    seen = capture_problem(monkeypatch)
+    solve(strip(0.5), [TARGETS[2]], impact_ionisation=ION)
+    problem, state = seen["problem"], seen["state"]
+    ii, problem.ii = problem.ii, None
+    assert problem._newton_orders(state)[0]
+    problem.ii = ii
+    start = state.copy()
+    ok, with_dg, _ = problem._newton_orders(state)
+    assert ok
+    ionisation = dd.Problem.ionisation
+    monkeypatch.setattr(dd.Problem, "ionisation",
+                        lambda self, f: {**ionisation(self, f), "dG_ddelta": 0.0, "dG_dg": 0.0, "dG_dh": 0.0})
+    ok, without_dg, _ = problem._newton_orders(start)
+    assert not ok or without_dg > 3 * with_dg
+
+
+# ---- the result's fields, the iteration limit, the breakdown warning (post hoc, registered before they ran) -----
+
+def test_the_result_reports_the_estimate_and_the_phases():
+    off, on = solve(strip(0.2), [TARGETS[1.1]]), solve(strip(0.2), [TARGETS[1.1]], impact_ionisation=ION)
+    info = on[0].solver
+    M = multiplication(off, on)[0]
+    assert abs(info["multiplication_estimate"] / M - 1) < 1e-3
+    assert info["avalanche_current_per_depth"] > 0 and sum(info["ionisation_phase_iterations"]) <= info["iterations"]
+    assert np.isnan(on.equilibrium.solver["multiplication_estimate"])          # no current above its rounding
+    assert "multiplication_estimate" not in off[0].solver                      # off: today's keys
+
+
+@pytest.mark.parametrize("value, error", [(0, ValueError), (2.5, TypeError), (True, TypeError), ("100", TypeError)])
+def test_iteration_limit_is_a_positive_integer_and_needs_ionisation(value, error):
+    with pytest.raises(error, match="iteration_limit"):
+        solve(strip(0.1), [-1.0], impact_ionisation=ION, iteration_limit=value)
+    with pytest.raises(ValueError, match="with impact_ionisation only"):
+        solve(strip(0.1), [-1.0], iteration_limit=100)
+
+
+def test_the_iteration_limit_returns_the_points_solved_so_far():
+    with pytest.raises(dd.DriftDiffusionIterationLimitError) as caught:
+        solve(strip(0.2), [-1.0, -10.0], impact_ionisation=ION, iteration_limit=480)   # measured 465, then 508
+    words = str(caught.value)
+    assert "bias point 2 of 2" in words and "used more than 480 Newton iterations" in words
+    assert len(caught.value.points) == 2 and caught.value.points[1].electrode_potential["left"] == -1.0
+
+
+def test_a_ramp_that_fails_with_ionisation_names_it_and_the_estimate(monkeypatch):
+    import galerkin.semiconductor as sc
+    ramp, budget = sc._ramp, dd.NEWTON_ITERATIONS
+
+    def one_iteration_to_point_two(problem, state, start, target, method, step, index, count, predictor):
+        monkeypatch.setattr(dd, "NEWTON_ITERATIONS", 1 if index == 1 else budget)
+        return ramp(problem, state, start, target, method, step, index, count, predictor)
+    monkeypatch.setattr(sc, "_ramp", one_iteration_to_point_two)
+    with pytest.raises(dd.DriftDiffusionConvergenceError, match="Impact ionisation is on: the last converged state "
+                                                                "has a multiplication estimate of"):
+        solve(strip(0.2), [-1.0, -10.0], impact_ionisation=ION)
+
+
+def test_the_breakdown_warning_is_once_per_sweep_and_names_the_points(monkeypatch):
+    """The warning's text and count, with the limit lowered so that a cheap sweep passes it (the registered
+    predictions at 1e3 are the slow tests below)."""
+    import galerkin.semiconductor as sc
+    mesh, volts = strip(0.2), [-10.0, -20.0, -30.0]                 # estimates 1.0013, 1.026, 1.141
+    monkeypatch.setattr(sc, "BREAKDOWN_MULTIPLICATION", 1.01)
+    with pytest.warns(RuntimeWarning, match="is past avalanche breakdown") as caught:
+        solve(mesh, volts, impact_ionisation=ION)
+    words = [str(w.message) for w in caught if "avalanche" in str(w.message)]
+    assert len(words) == 1
+    assert words[0].startswith("bias point 2 of 3") and "(2 point(s) in all)" in words[0]
+    assert "the last point below it is bias point 1" in words[0] and "series resistance and space charge" in words[0]
 
 
 @pytest.mark.slow
-def test_injection_a_jacobian_without_dg_breaks_a4(monkeypatch):
-    """Without the generation's derivatives in the Jacobian, the sweep to M = 10 passes A4's bound (3 times the
-    iterations without ionisation); it is stopped there. Uncapped, it had not finished after 50 min on the coarsest
-    gate mesh (40 s with them)."""
-    mesh = strip(0.5)
-    volts = list(TARGETS.values())[:4]
-    bound = 3 * sum(r.solver["iterations"] for r in solve(mesh, volts))
-    ionisation, newton, used = dd.Problem.ionisation, dd.Problem._newton, [0]
+def test_p3_the_default_limit_stops_past_breakdown_with_the_points_before():
+    """Prediction P3 (registered before it ran): -52 V with the default limit."""
+    with pytest.raises(dd.DriftDiffusionIterationLimitError) as caught:
+        solve(strip(1), list(TARGETS.values()) + [-52.0], impact_ionisation=ION)
+    assert "bias point 6 of 6" in str(caught.value) and len(caught.value.points) == 6
 
-    def without_dg(self, f):
-        k = ionisation(self, f)
-        return dict(G=k["G"], dG_ddelta=0 * k["G"], dG_dg=0 * k["G"], dG_dh=0 * k["G"])
 
-    def counted(self, state, order):
-        out = newton(self, state, order)
-        used[0] += out[1]
-        if used[0] > bound:
-            raise _Bound
-        return out
+@pytest.mark.slow
+def test_p4_swapped_coefficients_stop_before_m2_naming_the_estimate():
+    """Prediction P4' (registered before it ran, after the fix of the rerun): the convergence error, not the
+    limit's, near the swapped root (-40.348 V), with a last estimate of at least 100 (measured 5,275)."""
+    swapped = {**ION, "hole_a": ION["electron_a"], "hole_b": ION["electron_b"]}
+    with pytest.raises(dd.DriftDiffusionConvergenceError) as caught:
+        solve(strip(1), [TARGETS[2]], impact_ionisation=swapped)
+    assert not isinstance(caught.value, dd.DriftDiffusionIterationLimitError)
+    words = str(caught.value)
+    estimate = float(words.split("multiplication estimate of ")[1].split(";")[0])
+    assert "-40.34" in words and estimate >= 100
 
-    monkeypatch.setattr(dd.Problem, "ionisation", without_dg)
-    monkeypatch.setattr(dd.Problem, "_newton", counted)
-    with pytest.raises(_Bound):
-        solve(mesh, volts, impact_ionisation=ION)
-    monkeypatch.setattr(dd.Problem, "ionisation", ionisation)
-    used[0] = 0
-    solve(mesh, volts, impact_ionisation=ION)            # with dG the same count stays inside the bound
-    assert used[0] <= bound
+
+@pytest.mark.slow
+def test_contact_edges_halving_the_first_cell_moves_m_by_under_1e_3():
+    """Edges at ohmic contacts add no generation (a model choice, post hoc): with the first cell at both contacts
+    halved, M at the M = 2, 5, 10 biases moves by under 1e-3 (measured at most 2.5e-6)."""
+    mesh = layered_rectangle_mesh([0.5e-9, 1e-9, 0.5e-6, 4.5e-6, 20.4e-6, 20.45e-6, 20.5e-6], 1e-7,
+                                  [1, 1, 499, 400, 159, 1, 1], 1, region_names=["p1", "p2", "p", "near", "far", "f2", "f3"])
+    p_side = {"p1", "p2", "p"}
+    names = ["p1", "p2", "p", "near", "far", "f2", "f3"]
+    common = dict(relative_permittivity=11.7, temperature=J.temperature, intrinsic_carrier_concentration=J.ni,
+                  electron_mobility=J.mu_n, hole_mobility=J.mu_p,
+                  donor_concentration={r: 0.0 if r in p_side else J.n_d for r in names},
+                  acceptor_concentration={r: J.n_a if r in p_side else 0.0 for r in names},
+                  electron_lifetime=J.tau, hole_lifetime=J.tau, bias_step=1.0)
+    volts = [TARGETS[2], TARGETS[5], TARGETS[10]]
+    halved = multiplication(solve_drift_diffusion(mesh, ohmic_contacts={"left": volts, "right": 0.0}, **common),
+                            solve_drift_diffusion(mesh, ohmic_contacts={"left": volts, "right": 0.0},
+                                                  impact_ionisation=ION, **common))
+    plain = multiplication(solve(strip(1), volts), solve(strip(1), volts, impact_ionisation=ION))
+    assert np.all(np.abs(halved / plain - 1) < 1e-3)
+
+
+# ---- held out: a graded junction (registered before it ran) ----------------------------------------------------
+
+G = R.GradedJunction()
+GRADED_TARGETS = {2: -44.1576, 5: -49.9699, 10: -51.5377, 20: -52.2734}   # R.graded_current_ratio, brentq
+GRADED_V_BR = -52.9809
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("level", LEVELS)
+def test_held_out_graded_junction(level):
+    """A Gaussian p+ diffusion (1e25 m^-3, 0.1 um) into 1e22 m^-3: M within 1e-2 of the reference at M = 2, 5, 10
+    on the finest mesh (20 reported), and V_BR from the 1/M line at M = 5, 10, 20 within 1e-2 of the root."""
+    common = dict(relative_permittivity=11.7, temperature=G.temperature, intrinsic_carrier_concentration=G.ni,
+                  electron_mobility=G.mu_n, hole_mobility=G.mu_p, electron_lifetime=G.tau, hole_lifetime=G.tau,
+                  donor_concentration=lambda x, y: np.full_like(x, G.n_d),
+                  acceptor_concentration=lambda x, y: G.n_a * np.exp(-(x / G.spread) ** 2),
+                  ohmic_contacts={"left": list(GRADED_TARGETS.values()), "right": 0.0}, bias_step=1.0)
+    mesh = strip(level)
+    M = multiplication(solve_drift_diffusion(mesh, **common),
+                       solve_drift_diffusion(mesh, impact_ionisation=ION, **common))
+    errors = np.abs(M / np.array(list(GRADED_TARGETS)) - 1)
+    volts = np.array(list(GRADED_TARGETS.values()))[1:]
+    slope, intercept = np.polyfit(volts, 1.0 / M[1:], 1)
+    if level == LEVELS[-1]:
+        assert errors[:3].max() < 1e-2
+        assert abs(-intercept / slope / GRADED_V_BR - 1) < 1e-2

@@ -852,3 +852,32 @@ def test_a_document_with_impact_ionisation_equals_the_api_by_sha256():
         acceptor_concentration={"background": 1e22, "n_side": 0.0}, ohmic_contacts={"left": [-1.0], "right": 0.0},
         method="newton", bias_step=0.05, impact_ionisation=table)
     assert digest(result) == api_digest(sweep, {"anode": "left", "cathode": "right"})
+
+
+def test_w_avalanche_breakdown_is_late_and_can_be_accepted(monkeypatch):
+    """The late code's plumbing: with the engine's limit lowered to 1 (any ionisation is above it) the run carries
+    W-AVALANCHE-BREAKDOWN at physics.dev.impact_ionisation, naming the point; accept acknowledges it. The engine's
+    own limit (1e3) and its predictions are galerkin's tests."""
+    import galerkin.semiconductor as engine
+    monkeypatch.setattr(engine, "BREAKDOWN_MULTIPLICATION", 1.0)
+    tree = ionising()
+    tree["physics"]["dev"]["contacts"]["anode"]["voltage"] = {"unit": "V", "values": [-1.0]}
+    doc = Document.from_dict(copy.deepcopy(tree))
+    run(doc, verbose=False)
+    late = [d for d in doc.diagnostics if d.code == "W-AVALANCHE-BREAKDOWN"]
+    assert len(late) == 1 and late[0].path == "physics.dev.impact_ionisation"
+    assert "bias point 1 of 1 (anode -1 V, cathode 0 V) is past avalanche breakdown" in late[0].message
+    assert "series resistance and space charge" in late[0].message and late[0].acknowledged is None
+    tree["physics"]["dev"]["accept"] = {"W-AVALANCHE-BREAKDOWN": "a breakdown sweep, on purpose"}
+    doc = Document.from_dict(tree)
+    run(doc, verbose=False)
+    late = [d for d in doc.diagnostics if d.code == "W-AVALANCHE-BREAKDOWN"]
+    assert len(late) == 1 and late[0].acknowledged
+
+
+def test_no_w_avalanche_breakdown_below_the_limit():
+    tree = ionising()
+    tree["physics"]["dev"]["contacts"]["anode"]["voltage"] = {"unit": "V", "values": [-1.0]}
+    doc = Document.from_dict(tree)
+    run(doc, verbose=False)
+    assert not [d for d in doc.diagnostics if d.code == "W-AVALANCHE-BREAKDOWN"]

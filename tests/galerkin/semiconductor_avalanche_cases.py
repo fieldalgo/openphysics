@@ -14,6 +14,7 @@ import numpy as np
 from scipy.constants import e, epsilon_0, k
 from scipy.integrate import cumulative_trapezoid, solve_bvp
 from scipy.interpolate import CubicSpline
+from scipy.linalg import solve_banded
 from scipy.optimize import brentq
 
 
@@ -137,3 +138,94 @@ def bias_for(j, target, low=-5.0, high=None):
     """The reverse bias where the reference I / I_0 is ``target`` (below breakdown)."""
     high = high if high is not None else breakdown_voltage(j) * 0.9999
     return brentq(lambda v: current_ratio(j, v)[0] - target, low, high, xtol=1e-6)
+
+
+# ---- a graded junction (the held-out breakdown case) -------------------------------------------------------------
+
+@dataclass(frozen=True)
+class GradedJunction(Junction):
+    """A Gaussian p+ diffusion into a uniform n side: N_A(x) = n_a exp(-(x / spread)^2) from the anode at x = 0,
+    N_D = n_d everywhere. The junction is where N_A = N_D. The field solve runs over [0, length]."""
+    spread: float = 0.1e-6
+    length: float = 8e-6
+
+    def net(self, x):
+        return self.n_d - self.n_a * np.exp(-(np.asarray(x) / self.spread) ** 2)
+
+    @property
+    def junction(self):
+        return self.spread * np.sqrt(np.log(self.n_a / self.n_d))
+
+
+def graded_grid(j, points=40001):
+    """A grid on [0, length], fine (0.2 nm) to 1 um past the junction, then geometric."""
+    fine = np.linspace(0.0, j.junction + 1e-6, int((j.junction + 1e-6) / 0.2e-9) + 1)
+    coarse = j.junction + 1e-6 + np.cumsum(np.geomspace(0.2e-9, 2e-8, points // 4))
+    x = np.concatenate([fine, coarse[coarse < j.length], [j.length]])
+    return x
+
+
+def graded_field(j, volts, x=None):
+    """(x, psi, E) of the graded junction (x from the anode), each carrier at its own contact's level (holes at
+    ``volts``, electrons at 0 V): the 1D Poisson equation alone, in u = psi / V_T, by three-point differences on
+    ``graded_grid`` and damped Newton (steps of at most 1 in u), ramped from 0 V in 1 V steps. E from the centred
+    difference."""
+    x = graded_grid(j) if x is None else x
+    vt, eps = thermal_voltage(j), j.eps_r * epsilon_0
+    c = e / (eps * vt)
+    h = np.diff(x)
+    hm = np.r_[h[0], h]
+    hp = np.r_[h, h[-1]]
+    vol = (hm + hp) / 2
+    net = j.net(x)
+    u = np.arcsinh(net / (2 * j.ni))
+    steps = np.linspace(0.0, volts, int(np.ceil(abs(volts))) + 1)[1:] if volts else [0.0]
+    for v in steps:
+        w = v / vt
+        u[0] = w + np.arcsinh(net[0] / (2 * j.ni))
+        u[-1] = np.arcsinh(net[-1] / (2 * j.ni))
+        for _ in range(200):
+            n = j.ni * np.exp(u)
+            p = j.ni * np.exp(w - u)
+            lap = np.zeros_like(u)
+            lap[1:-1] = (u[2:] - u[1:-1]) / h[1:] - (u[1:-1] - u[:-2]) / h[:-1]
+            f = lap + c * vol * (p - n + net)
+            f[0] = f[-1] = 0.0
+            diag = np.zeros_like(u)
+            diag[1:-1] = -1 / h[1:] - 1 / h[:-1] - c * vol[1:-1] * (p[1:-1] + n[1:-1])
+            diag[0] = diag[-1] = 1.0
+            upper = np.r_[0.0, 1 / h[1:]]
+            lower = np.r_[1 / h[:-1], 0.0]
+            ab = np.zeros((3, len(u)))
+            ab[0, 1:] = upper
+            ab[1] = diag
+            ab[2, :-1] = lower
+            du = solve_banded((1, 1), ab, -f)
+            du = np.clip(du, -1.0, 1.0)
+            u += du
+            if np.max(np.abs(du)) < 1e-12:
+                break
+        else:
+            raise RuntimeError(f"the graded field did not converge at {v} V")
+    psi = vt * u
+    return x, psi, np.abs(np.gradient(psi, x))
+
+
+def graded_current_ratio(j, volts):
+    """I / I_0 of the graded junction: SRH generation where both carriers are below a tenth of |N| and n p below
+    half of ni^2, weighted by M; the neutral sides' diffusion is left out (its share is about 1e-5 on the abrupt
+    junction). Returns (I / I_0, M(0), ionisation integral)."""
+    x, psi, E = graded_field(j, volts)
+    M, integral = multiplication(j, x, E)
+    vt = thermal_voltage(j)
+    n = j.ni * np.exp(psi / vt)
+    p = j.ni * np.exp((volts - psi) / vt)
+    generation = (j.ni ** 2 - n * p) / (j.tau * (n + j.ni) + j.tau * (p + j.ni))
+    net = np.abs(j.net(x))
+    depleted = (n < 0.1 * net) & (p < 0.1 * net) & (n * p < 0.5 * j.ni ** 2)
+    G = np.where(depleted, generation, 0.0)
+    return np.trapezoid(G * M, x) / np.trapezoid(G, x), M[0], integral
+
+
+def graded_breakdown_voltage(j, low=-5.0, high=-120.0):
+    return brentq(lambda v: multiplication(j, *graded_field(j, v)[::2])[1] - 1.0, low, high, xtol=1e-6)

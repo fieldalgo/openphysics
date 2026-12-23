@@ -855,11 +855,14 @@ def solve(doc, mesh):
     regions, insulators, _semis = _regions(doc)
     contacts = _contacts(doc, grid(doc), regions, insulators)
     try:
-        with warnings.catch_warnings():        # the engine's own words on it become W-DEBYE-MESH below
+        with warnings.catch_warnings():        # the engine's own words become W-DEBYE-MESH, W-AVALANCHE-BREAKDOWN
             warnings.filterwarnings("ignore", message="the cells across an inversion or accumulation layer",
+                                    category=RuntimeWarning)
+            warnings.filterwarnings("ignore", message=r"bias point \d+ of \d+ .* is past avalanche breakdown",
                                     category=RuntimeWarning)
             sweep = solve_drift_diffusion(mesh, **kwargs)
         _debye_layer(doc, mesh, sweep)
+        _avalanche_breakdown(doc, contacts, sweep)
         return sweep, kwargs
     except DriftDiffusionConvergenceError as exc:
         _stopped(doc, contacts, exc)
@@ -912,6 +915,35 @@ def _debye_layer(doc, mesh, sweep) -> None:
         f"than 1 mV was above this; give the cells there a size of at most {DEBYE_CELL_LIMIT * smallest / per:.3g} "
         f"{g.unit} across the layer and compare the results"))
     reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get("W-DEBYE-MESH")
+    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+
+
+def _avalanche_breakdown(doc, contacts, sweep) -> None:
+    """``W-AVALANCHE-BREAKDOWN`` (late): a bias point whose multiplication estimate (``solver``) exceeds the engine's
+    BREAKDOWN_MULTIPLICATION, once per run, naming the first such point and the last one below."""
+    from galerkin.semiconductor import BREAKDOWN_MULTIPLICATION
+    from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    name, _p, path = _entry(doc)
+    estimates = [r.solver.get("multiplication_estimate", np.nan) for r in sweep.results]
+    past = [k for k, m in enumerate(estimates) if m > BREAKDOWN_MULTIPLICATION]
+    if not past:
+        return
+    tags = {tag: c for c, (_kind, tag, _v, _phi) in contacts.items()}
+
+    def at(k):
+        volts = sweep.results[k].electrode_potential
+        return ", ".join(f"{tags.get(t, t)} {volts[t]:.6g} V" for t in volts)
+    first = past[0]
+    below = [k for k in range(first) if estimates[k] <= BREAKDOWN_MULTIPLICATION]
+    before = (f"the last point below it is bias point {below[-1] + 1} ({at(below[-1])}, estimate "
+              f"{estimates[below[-1]]:.4g})" if below else "no bias point before it is below it")
+    found = Diagnostic("W-AVALANCHE-BREAKDOWN", f"{path}.impact_ionisation", (
+        f"bias point {first + 1} of {len(estimates)} ({at(first)}) is past avalanche breakdown: its multiplication "
+        f"estimate is {estimates[first]:.4g}, above {BREAKDOWN_MULTIPLICATION:g} ({len(past)} point(s) in all); "
+        f"{before}. There the current is limited by the series resistance and space charge, and Chynoweth's local "
+        f"model is outside its range"))
+    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get("W-AVALANCHE-BREAKDOWN")
     doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
 
 

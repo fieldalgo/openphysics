@@ -46,6 +46,13 @@ class DriftDiffusionConvergenceError(RuntimeError):
     """A bias step (or the equilibrium) did not converge; the message names the step."""
 
 
+class DriftDiffusionIterationLimitError(DriftDiffusionConvergenceError):
+    """With impact ionisation, a bias point used more Newton iterations than ``iteration_limit``. ``points`` holds
+    the results solved so far: the equilibrium first, then each bias point before the one that stopped."""
+
+    points = ()
+
+
 def _newton_solve(A, b, order):
     """The Newton step's solve. ``order="symmetric"``: SuperLU with the minimum-degree order of A + A^T and the
     diagonal as pivots (``galerkin.core.solve.spd_options``); an exactly singular factor takes the default solve.
@@ -370,6 +377,7 @@ class Problem:
         self.owner, self.owner_names = majority_contacts(device)
         self._weights = None
         self.ii = None
+        self.phase_iterations = [0, 0]
 
     def set_impact_ionisation(self, a_n, b_n, a_p, b_p):
         """Chynoweth coefficients on each carrier edge's two sides, arrays (2, edges) (alpha = a exp(-b / E), a in
@@ -732,7 +740,9 @@ class Problem:
         With impact ionisation, the call first converges without it, then goes on with it from there: after a bias
         step the potential next to a contact jumps, and the transient field in Newton's first iterates otherwise
         feeds the generation back on itself (a realistic hole coefficient ran away on 0.5 nm cells). The
-        iterations of both runs count. Without impact ionisation the call is as before."""
+        iterations of both runs count, and ``self.phase_iterations`` adds them up per phase (without, with); a first
+        run that does not converge is dropped and the second starts from the call's state. Without impact
+        ionisation the call is as before."""
         if self.ii is None:
             return self._newton_orders(state)
         ii, saved = self.ii, state.copy()
@@ -743,9 +753,17 @@ class Problem:
             self.ii = ii
         if not relaxed:
             state.assign(saved)
-            first = 0
         converged, more, norms = self._newton_orders(state)
+        self.phase_iterations[0] += first
+        self.phase_iterations[1] += more
         return converged, first + more, norms
+
+    def avalanche_current(self, state):
+        """e times the generation by impact ionisation over the device, in A/m (0 without it)."""
+        if self.ii is None:
+            return 0.0
+        f = self.fluxes(state)
+        return ELEMENTARY_CHARGE * self.vt * self.c0 * self.mu * float(np.sum(self.ionisation(f)["G"]))
 
     def _newton_orders(self, state):
         """``newton`` without the impact-ionisation start: the symmetric order, then the default order's rerun.
