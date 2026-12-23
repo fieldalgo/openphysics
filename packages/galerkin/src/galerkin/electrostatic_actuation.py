@@ -81,7 +81,9 @@ class ElectrostaticActuation2DResult(ResultSurface):
 
     mesh: the reference mesh; edges (E, 2): its edges, whose midpoints follow the nodes in every P2 array;
     electric_potential (S,) V: the solid's voltage against the ground (>= 0); displacement (S, N + E, 2) m, in the solid
-    the motion of the material and in the gap that of the mesh; charge_per_depth (S,) C/m on the solid; travel (S,):
+    the motion of the material and in the gap that of the mesh; charge_per_depth (S,) C/m on the solid;
+    reaction_force_per_depth (S, 2) N/m: the force of the supports on the solid, minus the total electric force on it
+    (loads that only push the solid against a gap wall in the wall's normal direction are left out); travel (S,):
     the largest displacement of the solid's surface over ``gap`` (m), the smallest initial distance between it and the
     ground; unstable_modes (S,) int: the number of negative eigenvalues of the solid's tangent stiffness at a fixed
     voltage, with the field and the gap condensed; stable (S,) bool: whether there is none (false also at the pull-in
@@ -95,6 +97,7 @@ class ElectrostaticActuation2DResult(ResultSurface):
     electric_potential: np.ndarray
     displacement: np.ndarray
     charge_per_depth: np.ndarray
+    reaction_force_per_depth: np.ndarray
     travel: np.ndarray
     gap: float
     unstable_modes: np.ndarray
@@ -104,7 +107,8 @@ class ElectrostaticActuation2DResult(ResultSurface):
     stability_limit_index: object
 
     PER_DEPTH_KIND = "charges"
-    UNITS = MappingProxyType({"electric_potential": "V", "displacement": "m", "charge_per_depth": "C/m", "gap": "m"})
+    UNITS = MappingProxyType({"electric_potential": "V", "displacement": "m", "charge_per_depth": "C/m",
+                              "reaction_force_per_depth": "N/m", "gap": "m"})
 
     @property
     def pull_in_electric_potential(self):
@@ -278,6 +282,14 @@ class _Model:
         self.free = np.flatnonzero(free)
         self.solid_free = np.flatnonzero(np.isin(self.free, np.concatenate([solid_dofs, solid_dofs + n])))
         self.start = start
+        self.solid_nodes = solid_dofs
+        # surface nodes at a gap wall that is not parallel to axis k: a motion along k there is no motion of the solid
+        self.at_wall = []
+        for k in (0, 1):
+            crossing = [e for e in gap_exterior if not (member[e[0]] and member[e[1]])
+                        and abs(self.points[e[0], 1 - k] - self.points[e[1], 1 - k]) > 1e-12]
+            touched = _edge_dofs(space, np.array(crossing)) if crossing else np.zeros(0, dtype=int)
+            self.at_wall.append(np.intersect1d(surface, touched))
         on_surface = np.isin(self.free, np.concatenate([surface, surface + n]))
         self.surface_free, self.surface_other = np.flatnonzero(on_surface), np.flatnonzero(~on_surface)
         self.solid_inside = np.setdiff1d(self.solid_free, self.surface_free)
@@ -413,6 +425,19 @@ class _Model:
         r[2*n:3*n] = f[2*n:3*n]
         r += self.constraint @ z
         return r
+
+    def reaction(self, z, beta):
+        """(2,) the force of the supports on the solid over E L: the residual at its held degrees of freedom."""
+        full = self.residual(z, beta)
+        inner = self.solid.vector(self.stress(self._kinematics(z)[0]), self.size)
+        out = np.zeros(2)
+        for k in (0, 1):
+            force = full[self.solid_nodes + k*self.n]
+            walled = np.isin(self.solid_nodes, self.at_wall[k])
+            force[walled] = inner[self.solid_nodes[walled] + k*self.n]
+            held = ~np.isin(self.solid_nodes + k*self.n, self.free)
+            out[k] = np.sum(force[held])
+        return out
 
     def tangent(self, z, beta):
         """(K, d residual / d beta) on the free unknowns."""
@@ -683,6 +708,8 @@ def _result(model, states, pull_in, limit, checks):
         mesh=model.mesh, edges=readonly_copy(model.space.edges), electric_potential=readonly_copy(volts),
         displacement=readonly_copy(np.stack([np.stack([s.z[:n], s.z[n:2*n]], axis=1) for s in states])*model.L),
         charge_per_depth=readonly_copy(charge),
+        reaction_force_per_depth=readonly_copy(np.stack([model.reaction(s.z, s.beta) for s in states])
+                                               *model.E*model.L),
         travel=readonly_copy(np.array([np.max(model.travel_of(s.z)) for s in states])), gap=model.gap*model.L,
         unstable_modes=readonly_copy(modes), stable=readonly_copy(stable),
         stiffness_eigenvalue=readonly_copy(np.array([c[1] for c in checks])), pull_in_index=pull_in,
