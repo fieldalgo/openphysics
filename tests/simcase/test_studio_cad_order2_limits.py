@@ -547,3 +547,54 @@ def test_the_job_route_gives_its_child_the_run_s_time_left(native, no_factoring,
         time.sleep(0.1)
     assert status["status"] == "refused", status
     assert_stopped_for_time(status)
+
+
+def test_an_iteration_not_accepted_after_a_memory_stop_says_what_happened(monkeypatch):
+    """The second solve after a memory stop iterates alone (factor_check "memory_stop"); its refusal says the
+    factorization was stopped at the limit, never "it would need about N MB, over the limit": the compact bound
+    (here 365 MB) can lie far under the limit after a stop. factor_mb is the limit it was stopped at."""
+    import simcase
+    from simcase.studio import cad_structure_p2
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setattr(simcase, "amg_available", lambda: True)
+    exc = ValueError("the elastic system of 18,420 unknowns was not solved: the iteration was not accepted (its cap, "
+                     "its correction test or a check of the solve), and direct_fallback is off, so nothing was factored")
+    check = dict(fits=False, factor_mb=cad_limits.factor_mb_p2(18_759), method="memory_stop")
+    assert check["factor_mb"] < 8192
+    refused = cad_structure_p2.unsolved_refusal(exc, 18_759, check)
+    assert refused["params"] == dict(reason="unsolved", unknowns=18_759, factor_mb=8192, limit_mb=8192,
+                                     preconditioner="amg", element_order=2, factor_check="memory_stop")
+    assert ("was not solved: its factorization was stopped at the 8,192 MB memory limit, and its iteration (amg "
+            "preconditioner) alone was not accepted.") in refused["refused"]
+    assert "would need about" not in refused["refused"] and "over the" not in refused["refused"]
+    # stopped for time as well: the same words first, and no memory limit to raise (none is known to be enough)
+    exc.iteration_stopped = dict(elapsed_s=12.0, at_least_s=60.0, iterations=40)
+    monkeypatch.setattr(cad_limits, "machine_mb", lambda: 16_000.0)
+    slow = cad_structure_p2.unsolved_refusal(exc, 18_759, check)
+    assert "its factorization was stopped at the 8,192 MB memory limit, and its iteration" in slow["refused"]
+    assert slow["params"]["factor_check"] == "memory_stop" and slow["params"]["factor_mb"] == 8192
+    assert cad_limits.LIMIT_VARIABLE not in slow["refused"]
+
+
+def test_a_memory_stop_then_an_iteration_not_accepted_is_refused_with_its_own_words(native, monkeypatch, tmp_path):
+    """Through the run: the first solve child stopped at the limit (StoppedChild), the second one real with its
+    factorization forbidden and only the diagonal preconditioner (a sitecustomize on its path), which does not solve
+    the bimetal cantilever at h 2 mm (18,759 unknowns, 2,641 iterations to its cap). The compact bound, 365 MB, is far
+    under the 8,192 MB limit; the refusal says the factorization was stopped at the limit."""
+    hook = tmp_path / "hook"
+    hook.mkdir()
+    (hook / "sitecustomize.py").write_text(
+        "import os\n"
+        "if os.environ.get('OPENPHYSICS_TEST_DIAGONAL'):\n"
+        "    from simcase import structure3d_p2\n"           # where simcase's lazy names come from
+        "    structure3d_p2.amg_available = lambda: False\n")
+    monkeypatch.syspath_prepend(str(hook))
+    monkeypatch.setenv("OPENPHYSICS_TEST_DIAGONAL", "1")
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    solves = stop_first_solve(monkeypatch)
+    out = cad_study.run(bimetal_cantilever(2.0), "study99", 2.0, None, jobs=Jobs())
+    assert solves == ["simcase.studio.cad_study"] * 2
+    assert out.get("code") == "CAD_STRUCTURE" and out["params"]["factor_check"] == "memory_stop", out
+    assert out["params"]["factor_mb"] == out["params"]["limit_mb"] == 8192
+    assert "its factorization was stopped at the 8,192 MB memory limit" in out["refused"]
+    assert "would need about" not in out["refused"]
