@@ -160,3 +160,20 @@ def test_result_surface(criterion):
     assert 0 < p.first_ply_load_factor <= p.ultimate_load_factor < np.inf
     hot = progressive_failure(LAYERS, k, **{**PATH, "criterion": criterion}, **LOAD, temperature_change=-5000.0)
     assert hot.first_ply_load_factor == 0
+
+
+def test_a_strength_in_mpa_warns():
+    low = PlyStrength(**{k: v / 1e6 for k, v in STRENGTH.items()})
+    s = laminate_ply_stresses(LAYERS, **LOAD)
+    with pytest.warns(UserWarning, match="longitudinal_tensile_strength.*not given in MPa") as seen:
+        ply_failure(s, low, criterion="maximum_stress")
+    assert len(seen) == 1 and seen[0].filename == __file__
+    with pytest.warns(UserWarning, match="MPa") as seen:
+        progressive_failure(LAYERS, low, **PATH, **LOAD)
+    assert len(seen) == 1 and seen[0].filename == __file__
+
+
+def test_ordinary_strengths_do_not_warn(recwarn):
+    ply_failure(laminate_ply_stresses(LAYERS, **LOAD), PlyStrength(**STRENGTH), criterion="tsai_wu")
+    progressive_failure(LAYERS, PlyStrength(**STRENGTH), **PATH, **LOAD)
+    assert not recwarn.list
