@@ -155,6 +155,10 @@ export function repairReport(feature){
  if(feature.nothing===true)return [{en:'Nothing to repair: the body was closed and valid. The repair is kept and changes nothing, so the model replays the same when the file is fixed.',
   ko:'고칠 것이 없습니다. 바디가 닫혀 있고 유효했습니다. 수리는 남아 있지만 아무것도 바꾸지 않으므로, 파일을 고친 뒤에도 모델이 똑같이 다시 만들어집니다.'}];
  const r=feature.repaired??{},out=repairLines(r);
+ // method "apex": the cones' apex rows set onto their apex, nothing else moved (section 5.1, "The apex step")
+ if(feature.method==='apex'){const rows=Number.isInteger(r.apex_rows)?r.apex_rows:null,mv=Number.isFinite(r.largest_apex_move_mm)?fmt(r.largest_apex_move_mm):null;
+  return [{en:`Cone apexes closed: ${rows!==null?`${rows} row${rows===1?'':'s'}`:'the rows'} of the control net set exactly onto ${rows===1?'its':'their'} apex${mv!==null?`, a point moved at most ${mv} mm`:''}. Faces, edges and tolerances stay as they were.`,
+   ko:`원뿔 꼭짓점을 맞췄습니다: 조정망의 ${rows!==null?`행 ${rows}개`:'행'}를 꼭짓점에 정확히 옮겼고${mv!==null?`, 점이 움직인 거리는 최대 ${mv} mm입니다`:''}. 면, 모서리, 공차는 그대로입니다.`}];}
  // method "worker": the worker's planar patch and stitch, not the kernel's repair (section 5.1)
  if(feature.method==='worker')out.unshift({en:'Covered by the worker\'s planar patch and stitch',ko:'작업기의 평면 덮기와 꿰매기로 고침'});
  // method "extend": the exact path, the faces beside each gap extended on their own surfaces until they met, nothing
