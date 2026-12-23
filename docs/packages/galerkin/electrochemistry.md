@@ -445,7 +445,9 @@ the registration expected does not appear in this case.
 - **Separate parts:** every separate part of the electrolyte needs something that sets each concentration and the potential in it: a prescribed value, an
   electrode whose reaction depends on it, outflow, or, for a concentration in a transient run, the stored amount. A part, or a closed cell, that lacks one is
   refused before the solve, with its place and the names of the unknowns. The test: in the Jacobian the rows of each unknown, added over the part, leave only its balance,
-  and nothing is set if these sums are linearly dependent. Before 2026-12-23 such a part kept its start value as if it were the answer.
+  and nothing is set if these sums are linearly dependent, or if constants added to the unknowns of the part change no equation (a species that no
+  reaction depends on, beside one with a prescribed value). A reaction so slow that rounding errors hide it does not count: a 1 mm cell of 1 S/m held only by an
+  exchange current density of 1e-9 A/m² is solved, one of 1e-12 A/m² is refused. Before 2026-12-23 such a part kept its start value as if it were the answer.
 - **Porous electrodes:**
   - one reaction per region;
   - no solid-phase diffusion inside particles (no P2D battery model);
