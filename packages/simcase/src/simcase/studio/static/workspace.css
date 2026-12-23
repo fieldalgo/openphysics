@@ -602,6 +602,7 @@ dialog::backdrop{background:#162a4b66}
 .m3-probe input{width:6em}
 .m3-heat-add{display:flex;flex-wrap:wrap;gap:6px;align-items:end;margin-top:8px}.m3-heat-add input{width:9em}
 .m3-refused{color:#a33a2c}
+.m3-tensor{overflow-x:auto}
 .m3-kept{border-top:1px solid #d4d9e1;margin-top:12px}.m3-kept-source,.m3-kept-omitted{flex-basis:100%;margin:0;font-size:12px;overflow-wrap:anywhere}.m3-kept-omitted{color:#8a5a00}.m3-kept-files input{max-width:100%}
 .m3-regions{position:relative;font-size:12px}
 .m3-regions summary{cursor:pointer;padding:2px 6px;border:1px solid #c9d1dc;border-radius:3px}
