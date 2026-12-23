@@ -213,7 +213,7 @@ Studio의 3D 보기는 두 종류를 이 두 함수로, 분할 뒤 사면체 10,
 
 `flow.stokes3d-result-v1` 또는 `flow.navier_stokes3d-result-v1`, 필드 배치 `flow3d-taylor-hood-p2p1-v1`:
 `node_coordinates` (N, 3), `tetrahedra` (M, 4), `tetrahedron_regions` (M,), `edges` (E, 2), 꼭짓점 다음 모서리
-중점의 `velocity` (N + E, 3) m/s, 꼭짓점의 `pressure` (N,) Pa와 그 추정 오차 `pressure_error_estimate` (N,) Pa([압력의 오차](../galerkin/stokes.md#압력의-오차), 파일의 5 %).
+중점의 `velocity` (N + E, 3) m/s, 꼭짓점의 `pressure` (N,) Pa와 그 추정 오차 `pressure_error_estimate` (N,) Pa([압력의 오차](../galerkin/stokes.md#압력의-오차), 경고가 있을 때만 저장).
 요약은 추정 오차의 최댓값(너무 크면 `W-PRESSURE-UNCERTAIN` 경고), 이름 붙은 경계마다 바깥 방향 체적 유량(m³/s),
 점성 소산(W), 지정 속도 경계마다 벽 전단 응력 크기의 범위, 압력 범위와 그 기준(모든 면이 지정 속도면 평균 0,
 아니면 견인력 경계가 정함), 모서리 개수, 요청 유량과 실제 유량(`prescribed_flow`), Navier–Stokes에서는 잔차와 단계 수를 줍니다. `save`는 `summary.json`,

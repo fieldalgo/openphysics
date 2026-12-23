@@ -4,8 +4,9 @@
 
 The direct flow solves accept an answer by its velocity. Its pressure can be far less accurate: where a thin channel alone
 ties a bulk to the outlet, the rounding of the flux times the channel's resistance shifts the whole bulk. The factors
-of the last linear solve, applied to what the returned (velocity, pressure) leave of the equations, estimate that
-error (``_saddle_point.Factored.error``); measured, within a factor of about 10. It is an estimate, not a bound.
+of the last linear solve, applied to what the returned (velocity, pressure) leave of the equations and to three random
+roundings of them, estimate that error (``_saddle_point.Factored.error`` and ``samples``). It is an estimate, not a bound,
+and mostly on the large side.
 
 Package-private: the steady flow solvers and the two-phase flow share it.
 """
@@ -43,9 +44,9 @@ def regions_of(mesh, elements):
     return np.asarray(ids, dtype=int), list(names)
 
 
-def findings(pressure, error, cells, nodes, sizes, stress, thickness, ids, names):
+def findings(pressure, errors, cells, nodes, sizes, stress, thickness, ids, names):
     """[(name, largest |error|, scale, that of the differences inside the region, their scale, whether the differences
-    hold)] of the regions whose estimate exceeds ``LEVEL`` of the region's own pressure scale.
+    hold)] of the regions where one of the estimates ``errors`` exceeds ``LEVEL`` of the region's own pressure scale.
 
     ``cells`` are the elements' vertices, ``nodes`` the coordinates, ``sizes`` the elements' areas or volumes, ``stress``
     their largest viscous stress and ``thickness`` their viscosity times largest speed. The scale is the largest of the
@@ -67,13 +68,20 @@ def findings(pressure, error, cells, nodes, sizes, stress, thickness, ids, names
         local = pressure[c]
         scale = max(float(w @ np.mean(np.abs(local), axis=1)), viscous)
         inner = max(float(w @ np.mean(np.abs(local - w @ np.mean(local, axis=1)), axis=1)), viscous)
-        e = error[members]
-        worst, inside = float(np.max(np.abs(e))), 0.5*float(np.ptp(e))
+        own_errors = [e[members] for e in errors]
+        worst = max(float(np.max(np.abs(e))) for e in own_errors)
+        inside = max(0.5*float(np.ptp(e)) for e in own_errors)
         # storing the pressure itself rounds its differences: that is no finding
         differences = inside > LEVEL*inner and inside > 100*_EPS*scale
         if worst > LEVEL*scale or differences:
             out.append((name, worst, scale, inside, inner, not differences))
     return out
+
+
+def largest(errors):
+    """The estimate to report at the nodes: the one of ``errors`` with the largest entry, whole, so that differences of it
+    are those of one possible error."""
+    return max(errors, key=lambda e: float(np.max(np.abs(e), initial=0.0)))
 
 
 def uncertain_forces(forces):
@@ -98,6 +106,6 @@ def warn(solver, found, forces=(), where="", stacklevel=3):
         f"{solver}: computed forces are uncertain{where}")
     for label, value, error in forces:
         text += f"; {label} = {value:.6g} N by about +-{error:.2g} N"
-    warnings.warn(text + ". This is an estimate (within a factor of about 10), not a bound; pressure_error_estimate gives "
+    warnings.warn(text + ". This is an estimate, not a bound; pressure_error_estimate gives "
                   "it at every node. The system is ill-conditioned: a channel much thinner than the rest of the domain "
                   "or viscosities far apart", RuntimeWarning, stacklevel=stacklevel + 1)
