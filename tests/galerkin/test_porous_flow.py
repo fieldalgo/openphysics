@@ -237,7 +237,8 @@ def test_sh_shared_corners_sum_to_the_total(order, scheme):
                          fluid_mass_density=RHO, gravitational_acceleration=G, element_order=order)
     flows = steady.outward_volumetric_flow_rate_per_depth
     assert abs(sum(flows.values()) - steady.fluid_source_rate_per_depth) <= 1e-12 * max(abs(v) for v in flows.values())
-    assert flows["bottom"] == pytest.approx(-3e-9, rel=1e-12) and flows["top"] == pytest.approx(1e-9, rel=1e-12)
+    assert flows["bottom"] == pytest.approx(-3e-9, rel=1e-12, abs=0)
+    assert flows["top"] == pytest.approx(1e-9, rel=1e-12, abs=0)
 
 
 # -- refusals ---------------------------------------------------------------------------------------------------

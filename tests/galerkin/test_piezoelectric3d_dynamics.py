@@ -91,7 +91,7 @@ def test_m2_admittance(order, nz, gate, record_property):
     c0 = k["eps33"] * W * W / T
     analytic = c0 / (1 - k["kt2"] * np.tan(g) / g)
     q = r.charge["top"]
-    assert np.allclose(r.electrode_current["top"], -1j * omega * q)
+    assert np.allclose(r.electrode_current["top"], -1j * omega * q, atol=0)
     errors = np.abs(q[:4].real - analytic[:4]) / np.abs(analytic[:4])
     static = thickness_mode(np.array([T]), **MAT, thickness=T, kind="voltage", electric_potential=1.0)
     c_static = W * W * static.surface_charge_density
