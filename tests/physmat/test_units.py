@@ -948,10 +948,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # E-CONTINUATION-STOPPED, W-NON-BOUSSINESQ, W-TURBULENCE-LIKELY, I-CONTINUATION and I-LIBRARY-TEMPERATURE of
     # thermal.buoyant2d, and W-REST-ABOVE-ONSET (a fluid heated from below at rest above onset): 100, 51, 30 and 19
     # until then.
-    assert len(codes) == 124
+    # W-FSI-INTERFACE-POWER and I-FSI-THIN-SOLID of fsi.transient2d and fsi.steady2d (the two sides' interface powers
+    # part; a solid one triangle thick): 102, 32 and 19 until then.
+    assert len(codes) == 126
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 51
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 21
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 52
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 22
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1599,6 +1601,10 @@ PHASE_FIELD_MENUS = {"critical_energy_release_rate": ("N/m", "kN/m", "kJ/m^2"), 
 # simcase's mechanics.phase_field_fracture2d documents add kN/m and kJ/m^2 to the toughness menu and the depth total
 # fracture_energy (output).
 PHASE_FIELD_OUTPUT_ONLY = {"fracture_energy_per_depth": "J/m", "fracture_energy": "J"}
+#: simcase's fsi.transient2d documents: the fluid's kinetic energy, its outflow flux and the two sides' interface
+#: powers, per metre of depth (results)
+FSI_DOCUMENT_OUTPUT_ONLY = {"kinetic_energy_per_depth": "J/m", "kinetic_energy_flux_per_depth": "W/m",
+                            "interface_power_per_depth": "W/m"}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -1758,7 +1764,7 @@ def test_r11_every_menu_equals_the_design_table():
               PHASE_FIELD_OUTPUT_ONLY, PARTICIPATING_RADIATION_MENUS, PARTICIPATING_RADIATION_OUTPUT_ONLY,
               LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
-              EXPLICIT_PLASTICITY_MENUS)
+              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1804,8 +1810,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **MOISTURE_OUTPUT_ONLY,
                        **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
-                       **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY,
-                       **LAMINATE_FAILURE_OUTPUT_ONLY}.items():
+                       **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY, **LAMINATE_FAILURE_OUTPUT_ONLY,
+                       **FSI_DOCUMENT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2493,7 +2499,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("equivalent_plastic_strain").places == ("api", "result")
     # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and ten results: 660 and 852 until then.
     # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and fifteen results: 660 and 852 until then.
-    assert len(units._ENTRIES) == 738 and len(names) == 990
+    # simcase's fsi.steady2d and fsi.transient2d documents add kinetic_energy_per_depth, kinetic_energy_flux_per_depth
+    # and interface_power_per_depth (results) and the document place of spectral_radius: 634 and 821 until then.
+    for name in ("kinetic_energy_per_depth", "kinetic_energy_flux_per_depth", "interface_power_per_depth"):
+        assert units.quantity(name).places == ("result",), name
+    assert units.quantity("spectral_radius").places == ("document", "api")
+    assert len(units._ENTRIES) == 741 and len(names) == 993
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

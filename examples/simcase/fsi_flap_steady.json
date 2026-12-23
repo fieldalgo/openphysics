@@ -1,0 +1,106 @@
+{
+  "openphysics": "0.3",
+  "name": "Flexible flap clamped to the floor of a channel (2D steady fluid-structure interaction)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "channel": {
+        "dimension": "2d",
+        "length_unit": "m",
+        "depth": null,
+        "domain": {
+          "xmin": 0,
+          "xmax": 2,
+          "ymin": 0,
+          "ymax": 0.5
+        },
+        "background": {
+          "material": "fluid"
+        },
+        "features": [
+          {
+            "name": "flap",
+            "type": "rect",
+            "x": 0.5,
+            "y": 0,
+            "w": 0.04,
+            "h": 0.2,
+            "material": "rubber"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "fluid": {
+      "mass_density": "1 kg/m^3",
+      "dynamic_viscosity": "0.05 Pa s",
+      "source": "document value (a model fluid, nu = 0.05 m^2/s)"
+    },
+    "rubber": {
+      "youngs_modulus": {
+        "value": "2 kPa",
+        "accept": {
+          "W-MAGNITUDE": "a model soft solid chosen so the flap bends visibly under a slow flow"
+        }
+      },
+      "poisson_ratio": 0.3,
+      "source": "document value (a model soft solid)"
+    }
+  },
+  "physics": {
+    "fsi": {
+      "type": "fsi.steady2d",
+      "solid_regions": [
+        "flap"
+      ],
+      "prescribed_velocity": {
+        "bottom": [
+          "0 m/s",
+          "0 m/s"
+        ],
+        "top": [
+          "0 m/s",
+          "0 m/s"
+        ],
+        "left": [
+          "0.1 m/s",
+          "0 m/s"
+        ]
+      },
+      "prescribed_displacement": {
+        "bottom": [
+          "0 m",
+          "0 m"
+        ]
+      },
+      "displacement_probes": {
+        "tip": [
+          "0.52 m",
+          "0.2 m"
+        ]
+      },
+      "force_boundaries": {
+        "flap": [
+          "interface"
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.05 m",
+    "controls": [
+      {
+        "select": "flap",
+        "element_size": "0.02 m"
+      }
+    ]
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

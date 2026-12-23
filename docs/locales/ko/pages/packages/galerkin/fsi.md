@@ -4,7 +4,7 @@
 
 `galerkin.fsi`는 비압축성 유동과 대변형 탄성 고체를 2D, 깊이 1 m당으로 연성합니다. 고체는 평면 변형 St.
 Venant–Kirchhoff 재료입니다. 연성은 정상(`solve_fsi_steady_2d`) 또는 비정상(`solve_transient_fsi_2d`,
-[비정상 연성](#비정상-연성) 참고)이며, 유체와 고체 영역을 함께 가진 하나의 맞물린 격자를 씁니다. 문서 타입은 없습니다.
+[비정상 연성](#비정상-연성) 참고)이며, 유체와 고체 영역을 함께 가진 하나의 맞물린 격자를 씁니다. 문서로는 [유체-구조 문서(`fsi.steady2d`, `fsi.transient2d`)](../simcase/fsi2d.md)에서 풉니다.
 
 ```python
 from galerkin.fsi import solve_fsi_steady_2d, solve_st_venant_kirchhoff_2d, fluid_boundary_force, region_submesh
