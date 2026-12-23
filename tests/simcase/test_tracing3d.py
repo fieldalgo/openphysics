@@ -1,22 +1,24 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""``em.charged_particles3d`` and ``flow.particles3d``: particles followed through a 3d component from a document.
+"""``em.charged_particles3d``, ``flow.particles3d`` and ``em.rays3d``: particles and rays followed through a 3d
+component from a document.
 
-The physics of the trace is galerkin's (``tests/galerkin/test_particle_tracing*.py``); these are checks of the
-document route. Registered before the implementation, never loosened:
+The physics of the trace is galerkin's (``tests/galerkin/test_particle_tracing*.py``, ``test_ray_tracing*.py``);
+these are checks of the document route. Registered before the implementation, never loosened:
 
 - D1: every array of a document's result equals, bit for bit, a direct engine call whose arguments this file
   writes itself.
 - D2: the solved field equals, bit for bit, the result of the field's own document (``em.electrostatics3d``,
   ``flow.stokes3d``, ``flow.navier_stokes3d``).
 - D3: closed forms: flight time between plates (1e-6), cyclotron radius (1e-10), Stokes settling
-  speed (1e-10).
+  speed (1e-10), Snell's law at two faces (1e-12).
+- D4: a glass ball meshed by meshloom, reported in the documentation (no order is promised of its mesh).
 - D5: a document written in mm, um or m gives the same result: 1e-12 in uniform fields, 1e-9 in a solved one.
 - D6: the arrival table equals a recount from the saved arrays, and the counts add up to the particles.
 - D7, D15: each refusal by code and path; the size limits before any mesh is built.
 - D8: save, read back, the command line.
 - D9: each warning of the engine is one diagnostic, in the summary and the log.
-- D10: a flipped potential or a renamed wall or reversed gravity changes the result.
+- D10: a flipped potential, a renamed wall, reversed gravity or swapped indices change the result.
 - D14: particles that arrive nowhere are counted by status, and a boundary nobody reached has null statistics.
 """
 
@@ -31,6 +33,7 @@ import pytest
 from galerkin import QuadraticMesh3D
 from galerkin.electrostatics3d import solve_electrostatics_3d
 from galerkin.particle_tracing import trace_charged_particles_3d, trace_drag_particles_3d
+from galerkin.ray_tracing import trace_rays_3d
 from simcase import Document, DocumentError, run
 from simcase import thermal3d, tracing3d
 
@@ -343,6 +346,11 @@ def change(path, value):
     return apply
 
 
+def counts(n, m):
+    return {"origin": ["1 mm"] * 3, "first_edge": ["1 mm", "0 mm", "0 mm"], "second_edge": ["0 mm", "1 mm", "0 mm"],
+            "counts": [n, m]}
+
+
 E1 = "physics.beam."
 CHARGED_REFUSALS = [
     (change("electric_field", ["1 V/m", "0 V/m", "0 V/m"]), "E-CONTRACT", E1 + "electric_field"),
@@ -362,6 +370,7 @@ CHARGED_REFUSALS = [
      "E-CONTRACT", E1 + "releases.electrons"),
     (change("releases.electrons.position", None), "E-KEY-MISSING", E1 + "releases.electrons"),
     (change("releases.electrons.position", []), "E-DOMAIN", E1 + "releases.electrons.position"),
+    (change("releases.electrons.grid", counts(-1, 2)), "E-VALUE-FORM", E1 + "releases.electrons.grid.counts[0]"),
     (change("releases.electrons.position", [["1 mm", "1 mm"]]), "E-VALUE-FORM", E1 + "releases.electrons.position[0]"),
     (change("releases.electrons.initial_velocity", None), "E-KEY-MISSING", E1 + "releases.electrons.initial_velocity"),
     (change("releases.electrons.initial_velocity", ["4e7 m/s", "0 m/s", "0 m/s"]), "E-DOMAIN",
@@ -374,11 +383,11 @@ CHARGED_REFUSALS = [
     (change("steps_per_interval", 0), "E-DOMAIN", E1 + "steps_per_interval"),
     (change("/study", {"type": "single"}), "E-CONTRACT", "study.type"),
     (change("/study", None), "E-CONTRACT", "study.type"),
-    (change("/study.time.values", [0.0]), "E-CONTRACT", None),
+    (change("/study.time.values", [0.0]), "E-CONTRACT", "study.time"),
     (change("/study.time.values", [0.0, 2.0, 1.0]), "E-CONTRACT", "study.time.values[2]"),
     (change("/results", {"plots": True}), "E-CONTRACT", "results.plots"),
     (change("/mesh.element_size", None), "E-KEY-MISSING", "mesh.element_size"),
-    (change("/geometry.components.gap.dimension", "2d"), None, None),
+    (change("/geometry.components.gap.dimension", "2d"), "E-CONTRACT", "geometry.components.gap.dimension"),
 ]
 
 
@@ -393,17 +402,8 @@ def test_charged_refusals(edit, code, path):
     """D7."""
     tree = charged(prescribed_electric_potential={"z0": "0 V", "z1": "100 V"})
     edit(tree)
-    exc = refusal(tree)
-    found = [(d.code, d.path) for d in exc.diagnostics if d.code.startswith("E-")]
-    if path is not None:
-        assert (code, path) in found, found
-    elif code is not None:
-        assert found[0][0] == code
-
-
-def counts(n, m):
-    return {"origin": ["1 mm"] * 3, "first_edge": ["1 mm", "0 mm", "0 mm"], "second_edge": ["0 mm", "1 mm", "0 mm"],
-            "counts": [n, m]}
+    found = [(d.code, d.path) for d in refusal(tree).diagnostics if d.code.startswith("E-")]
+    assert (code, path) in found, found
 
 
 @pytest.mark.parametrize("n, m, times, steps, code, path", [
@@ -644,3 +644,202 @@ def test_drag_refusals(edit, code, path):
     edit(tree)
     found = [(d.code, d.path) for d in refusal(tree).diagnostics if d.code.startswith("E-")]
     assert (code, path) in found, found
+
+
+# ---------------------------------------------------------------------------------- rays
+
+def plate(size="2 mm", glass=1.5, **physics):
+    """Three rays from one point under a glass plate: straight up, oblique and at 45 degrees."""
+    return {"openphysics": "0.3", "name": "case", "geometry": {"version": 1, "components": {"plate": {
+        "dimension": "3d", "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 20, "zmin": 0, "zmax": 15},
+        "background": {"material": None},
+        "features": [{"name": "stack", "type": "layers", "z0": 0, "layers": [
+            {"name": "below", "thickness": 5, "material": "physmat:vacuum"},
+            {"name": "glass", "thickness": 4, "material": "glass"},
+            {"name": "above", "thickness": 6, "material": "air"}]}]}}},
+        "materials": {"glass": {"refractive_index": glass}, "air": {"refractive_index": 1}},
+        "physics": {"rays": {"type": "em.rays3d", "releases": {
+            name: {"position": [["5 mm", "10 mm", "1 mm"]], "ray_direction": direction}
+            for name, direction in (("straight", [0, 0, 1]), ("oblique", [0.5, 0, 1]), ("steep", [1, 0, 1]))},
+            **physics}},
+        "mesh": {"element_size": size}}
+
+
+INDICES = {"physmat:vacuum": 1.0, "glass": 1.5, "air": 1.0}
+DIRECTIONS = np.array([[0, 0, 1], [0.5, 0, 1], [1, 0, 1.0]])
+
+
+def same_rays(result, direct):
+    """D1 for rays."""
+    a = result.arrays()
+    for name, expected in (
+            ("position", direct.position), ("ray_direction", direct.ray_direction), ("path_length", direct.path_length),
+            ("optical_path_length", direct.optical_path_length), ("refraction_count", direct.refraction_count),
+            ("reflection_count", direct.reflection_count), ("facet_normal_count", direct.facet_normal_count),
+            ("final_tetrahedron", direct.final_tetrahedron), ("path_position", direct.path_points),
+            ("path_offsets", direct.path_offsets)):
+        assert np.array_equal(a[name], expected), name
+    assert [result.statuses[i] for i in a["final_status"]] == direct.status.tolist()
+    walls = [result.boundary_names[i] if i >= 0 else "" for i in a["arrival_boundary"]]
+    assert [result.tag_of.get(w, w) for w in walls] == direct.wall_tag.tolist()
+
+
+def recount_rays(result):
+    """D6 for rays."""
+    a, s = result.arrays(), result.summary()
+    status = np.array(s["statuses"])[a["final_status"]]
+    assert sum(s["count_by_status"].values()) == s["rays"] == len(status)
+    assert s["count_by_status"] == {k: int(np.sum(status == k)) for k in s["statuses"]}
+    for i, name in enumerate(s["boundary_names"]):
+        here, row = a["arrival_boundary"] == i, s["arrivals"][name]
+        assert [row["stopped"], row["escaped"]] == [int(np.sum(here & (status == k))) for k in ("stopped", "escaped")]
+        values = a["optical_path_length"][here]
+        assert (row["optical_path_length"] is None) if not here.any() else (
+            [row["optical_path_length"][k]["value"] for k in ("minimum", "mean", "maximum")]
+            == [values.min(), values.mean(), values.max()])
+    assert sum(r["stopped"] + r["escaped"] for r in s["arrivals"].values()) + s["count_not_arrived"] == s["rays"]
+    return s
+
+
+def test_plate_bits_snell_and_optical_path():
+    """D1, D3 (Snell's law at two faces and the optical path, 1e-12) and D6; swapped indices change it (D10)."""
+    result = solve(plate())
+    same_rays(result, trace_rays_3d(result.mesh, position=[[5e-3, 10e-3, 1e-3]] * 3, ray_direction=DIRECTIONS,
+                                    refractive_index=INDICES))
+    outside = np.arctan2(DIRECTIONS[:, 0], DIRECTIONS[:, 2])
+    inside = np.arcsin(np.sin(outside) / 1.5)
+    x = 5e-3 + 10e-3 * np.tan(outside) + 4e-3 * np.tan(inside)
+    a = result.arrays()
+    assert np.abs(a["position"][:, 0] - x).max() < 1e-12 * 20e-3
+    assert np.abs(a["ray_direction"][:, 0] - np.sin(outside)).max() < 1e-12
+    optical = 10e-3 / np.cos(outside) + 1.5 * 4e-3 / np.cos(inside)
+    assert np.abs(a["optical_path_length"] / optical - 1).max() < 1e-12
+    s = recount_rays(result)
+    assert s["arrivals"]["z1"]["escaped"] == 3 and s["refraction_count"] == 6
+    swapped = plate(glass=1)
+    swapped["materials"]["air"]["refractive_index"] = 1.5
+    moved = solve(swapped).arrays()["position"][:, 0]
+    assert np.abs(moved - (5e-3 + 8e-3 * np.tan(outside) + 6e-3 * np.tan(inside))).max() < 1e-12 * 20e-3
+    assert np.all(np.abs(moved - x)[1:] > 1e-4)
+
+
+def test_rays_that_never_arrive_and_total_reflection():
+    """D1, D9 and D14: a guided ray reflected totally until the length limit, one kept between two mirrors."""
+    tree = plate(maximum_path_length="40 mm", wall_actions={"left": "reflect", "right": "reflect"})
+    entry(tree)["releases"] = {"guided": {"position": [["10 mm", "10 mm", "7 mm"]], "ray_direction": [1, 0, 0.5]}}
+    result = solve(tree)
+    s = recount_rays(result)
+    assert s["count_by_status"]["path_limit"] == 1 == s["count_not_arrived"] and s["reflection_count"] > 2
+    assert all(row["optical_path_length"] is None for row in s["arrivals"].values())
+    assert not [d for d in result.doc.diagnostics if d.code == "W-TRACE-LIMITED"]
+    same_rays(result, trace_rays_3d(
+        result.mesh, position=[[10e-3, 10e-3, 7e-3]], ray_direction=(1, 0, 0.5), maximum_path_length=40e-3,
+        refractive_index=INDICES, wall_actions={"left": "reflect", "right": "reflect"}))
+    entry(tree)["maximum_path_length"] = "1 km"
+    result = solve(tree)
+    assert recount_rays(result)["count_by_status"]["interaction_limit"] == 1
+    found = [d.message for d in result.doc.diagnostics if d.code == "W-TRACE-LIMITED"]
+    assert len(found) == 1 and "'interaction_limit'" in found[0]
+
+
+def through_ball(x, radius=5e-3, index=1.5, plane=10e-3):
+    """Where rays along +z at the transverse points x (P, 2) meet the plane behind a ball centred at the origin."""
+    h = np.linalg.norm(x, axis=1)
+    first, second = np.arcsin(h / radius), np.arcsin(h / radius / index)
+    turn, chord = first - second, 2 * radius * np.cos(second)
+    r, z = h - chord * np.sin(turn), chord * np.cos(turn) - radius * np.cos(first)
+    return x * ((r - (plane - z) * np.tan(2 * turn)) / h)[:, None]
+
+
+@needs_meshloom
+def test_glass_ball_bits_and_image():
+    """D1 on the meshloom route with smooth normals, and the image error of the shipped mesh. The mesher's sphere
+    promises no order, so D4 is reported and has no limit. The 100 um here was set after the measurement (57 um; 373 um
+    with facet normals) and only catches a wrong normal or index."""
+    result = solve(shipped("tracing_glass_ball_rays"))
+    start = grid([-2e-3, -2e-3, -9e-3], [4e-3, 0, 0], [0, 4e-3, 0], 4, 4)
+    index = {r: (1.5 if r == "ball" else 1.0) for r in result.mesh.region_names}
+    assert sorted(index.values()) == [1.0, 1.5]
+    same_rays(result, trace_rays_3d(result.mesh, position=start, ray_direction=(0, 0, 1), refractive_index=index,
+                                    surface_normals="smooth", wall_actions={result.tag_of["z1"]: "stop"}))
+    s = recount_rays(result)
+    assert s["arrivals"]["z1"]["stopped"] == 16
+    error = result.arrays()["position"][:, :2] - through_ball(start[:, :2])
+    assert np.sqrt((error ** 2).sum(axis=1).mean()) < 100e-6
+
+
+def test_ray_units():
+    """D5: the plate written in mm, um and m, 1e-12."""
+    results = []
+    for unit, scale in (("mm", 1), ("um", 1000), ("m", 1e-3)):
+        tree = plate()
+        component = tree["geometry"]["components"]["plate"]
+        component["length_unit"] = unit
+        component["domain"] = {k: v * scale for k, v in component["domain"].items()}
+        for layer in component["features"][0]["layers"]:
+            layer["thickness"] = layer["thickness"] * scale
+        results.append(solve(tree).arrays())
+    for other in results[1:]:
+        for name in ("position", "ray_direction", "optical_path_length", "path_position"):
+            assert np.abs(results[0][name] - other[name]).max() <= 1e-12 * np.abs(results[0][name]).max(), name
+
+
+def test_ray_command_line_and_read_back(tmp_path):
+    """D8 for rays."""
+    path = tmp_path / "plate.json"
+    path.write_text(json.dumps(plate()), encoding="utf-8")
+    done = subprocess.run([sys.executable, "-m", "simcase", "run", str(path), "-o", str(tmp_path / "out")],
+                          capture_output=True, text=True, encoding="utf-8")
+    assert done.returncode == 0, done.stderr
+    assert "3 rays: 3 escaped" in done.stdout
+    expected = solve(plate()).arrays()
+    with np.load(tmp_path / "out" / "fields.npz", allow_pickle=False) as saved:
+        assert all(np.array_equal(saved[k], v) for k, v in expected.items())
+    s = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
+    assert s["field_units"]["path_position"] == "m" and s["study"] == {"type": "single"}
+
+
+E3 = "physics.rays."
+RAY_REFUSALS = [
+    (change("step_length", "1 mm"), "E-CONTRACT", E3 + "step_length"),
+    (change("steps_per_interval", 2), "E-CONTRACT", E3 + "steps_per_interval"),
+    (change("refractive_index", 1.5), "E-CONTRACT", E3 + "refractive_index"),
+    (change("electric_field", ["1 V/m"] * 3), "E-CONTRACT", E3 + "electric_field"),
+    (change("prescribed_velocity", {}), "E-CONTRACT", E3 + "prescribed_velocity"),
+    (change("surface_normals", "exact"), "E-VALUE-FORM", E3 + "surface_normals"),
+    (change("maximum_path_length", "0 mm"), "E-DOMAIN", E3 + "maximum_path_length"),
+    (change("releases", {}), "E-KEY-MISSING", E3 + "releases"),
+    (change("releases.steep.ray_direction", [0, 0, 0]), "E-DOMAIN", E3 + "releases.steep.ray_direction"),
+    (change("releases.steep.ray_direction", [1, 0]), "E-VALUE-FORM", E3 + "releases.steep.ray_direction"),
+    (change("releases.steep.ray_direction", None), "E-KEY-MISSING", E3 + "releases.steep.ray_direction"),
+    (change("releases.steep.initial_velocity", STILL), "E-KEY-UNKNOWN", E3 + "releases.steep.initial_velocity"),
+    (change("releases.steep.grid", counts(101, 100)), "E-CONTRACT", E3 + "releases.steep"),
+    (change("releases.many", {"grid": counts(100, 100), "ray_direction": [0, 0, 1]}), "E-DOMAIN", E3 + "releases"),
+    (change("wall_actions", {"nowhere": "stop"}), "E-SELECTION-UNKNOWN", E3 + "wall_actions.nowhere"),
+    (change("/materials.glass.refractive_index", None), "E-PROPERTY-MISSING", "materials.glass.refractive_index"),
+    (change("/materials.glass.refractive_index", 0.9), "E-DOMAIN", "materials.glass.refractive_index"),
+    (change("/materials.glass.refractive_index", {"n": 1.5, "k": 0.1}), "E-VALUE-FORM",
+     "materials.glass.refractive_index"),
+    (change("/materials.glass.refractive_index", {"model": "sellmeier", "reference_medium": "vacuum", "terms": [
+        {"strength": 1.0, "resonance_wavelength": "100 nm"}]}), "E-VALUE-FORM", "materials.glass.refractive_index"),
+    (change("/study", {"type": "transient", "time": {"unit": "s", "values": [0, 1]}}), "E-CONTRACT", "study.type"),
+    (change("/results", {"plots": True}), "E-CONTRACT", "results.plots"),
+]
+
+
+@pytest.mark.parametrize("edit, code, path", RAY_REFUSALS)
+def test_ray_refusals(edit, code, path):
+    """D7 and, for the number of rays, D15."""
+    tree = plate()
+    edit(tree)
+    found = [(d.code, d.path) for d in refusal(tree).diagnostics if d.code.startswith("E-")]
+    assert (code, path) in found, found
+
+
+def test_a_ray_outside_the_mesh_is_named():
+    tree = plate()
+    entry(tree)["releases"]["steep"]["position"] = [["5 mm", "10 mm", "15.5 mm"]]
+    with pytest.raises(DocumentError) as caught:
+        solve(tree)
+    assert (caught.value.code, caught.value.path) == ("E-DOMAIN", E3 + "releases.steep.position[0]")

@@ -1351,7 +1351,7 @@ PARTICLE_OUTPUT_ONLY = {"particle_speed": "m/s", "end_time": "s", "step_rotation
                         "steps_per_relaxation_time": "1", "particle_reynolds_number": "1"}  # simcase's tracing documents
 # The registry additions of galerkin.ray_tracing (ray_direction and path_length are also results).
 RAY_MENUS = {"ray_direction": BARE, "step_length": L_MENU, "path_length": L_MENU}
-RAY_OUTPUT_ONLY = {"optical_path_length": "m"}
+RAY_OUTPUT_ONLY = {"optical_path_length": "m", "path_position": "m"}
 # The registry additions of galerkin.electrochemistry (api inputs; concentration is also a result, with initial_,
 # prescribed_ and reference_ roles; species_flux has the inward_ direction) and its output species_rate_per_depth.
 # simcase's electrochemistry2d kind adds a second unit to concentration (mmol/cm^3, which is mol/L), the diffusion
@@ -2168,7 +2168,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert "api" in units.quantity(name).places, name
     # galerkin.ray_tracing adds ray_direction, path_length (api, result; maximum_ statistic), step_length (api) and
     # optical_path_length (result): 585 and 766 until then.
-    assert units.quantity("maximum_path_length").places == ("api", "result")
+    assert "api" in units.quantity("maximum_path_length").places
     assert units.quantity("optical_path_length").places == ("result",)
     # galerkin's 2D and axisymmetric eddy currents add applied_magnetic_flux_density (api, complex vector): 589 and
     # 771 until then.
@@ -2183,14 +2183,15 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin's Chaboche and Drucker-Prager solvers take eight new quantities: 597 and 783 until then.
     for name in PLASTIC_MODELS_MENUS:
         assert units.quantity(name).places == (("api", "result") if name == "cohesion" else ("api",)), name
-    # simcase's tracing documents add PARTICLE_OUTPUT_ONLY (results) and document places for the particles' properties
-    # and advection_velocity: 605 and 791 until then.
+    # simcase's tracing documents add PARTICLE_OUTPUT_ONLY and path_position (results) and document places for the
+    # particles' properties, advection_velocity, ray_direction and path_length: 605 and 791 until then.
     for name in PARTICLE_MENUS:
         assert units.quantity(name).places == ("document", "api"), name
-    assert units.quantity("advection_velocity").places == ("document", "api", "result")
+    for name in ("advection_velocity", "ray_direction", "maximum_path_length"):
+        assert units.quantity(name).places == ("document", "api", "result"), name
     for name in PARTICLE_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 610 and len(names) == 796
+    assert len(units._ENTRIES) == 611 and len(names) == 797
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

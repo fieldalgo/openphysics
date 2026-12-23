@@ -1,12 +1,13 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""``em.charged_particles3d`` and ``flow.particles3d``: particles followed through a ``3d`` component, charges in an
-electric and a magnetic field, small spheres with drag in a flow.
+"""``em.charged_particles3d``, ``flow.particles3d`` and ``em.rays3d``: particles and light rays followed through a
+``3d`` component: charges in an electric and a magnetic field, small spheres with drag in a flow, rays of geometrical
+optics through regions of constant refractive index.
 
 A format 0.3 document with one version 1 component of dimension ``3d``, meshed by ``mesh.element_size`` on the
-route of ``thermal.steady3d`` (``thermal3d.build``), is traced with ``galerkin.particle_tracing``. The one physics
-entry holds the field and the particles:
+route of ``thermal.steady3d`` (``thermal3d.build``), is traced with ``galerkin.particle_tracing`` or
+``galerkin.ray_tracing``. The one physics entry holds the field and the particles or rays:
 
 - ``em.charged_particles3d`` (``trace_charged_particles_3d``): the electric field is solved first, on the same mesh,
   from ``prescribed_electric_potential`` (exactly the ``em.electrostatics3d`` solve of the same boundaries), or is the
@@ -15,14 +16,17 @@ entry holds the field and the particles:
   ``prescribed_velocity`` and ``traction`` (exactly the ``flow.stokes3d`` or ``flow.navier_stokes3d`` solve, on whose
   mesh the particles then move), or is the uniform ``advection_velocity``; the drag law, gravity with buoyancy and a
   uniform ``electric_field`` act on the spheres. Particles do not act on the flow;
-- ``releases`` names groups of particles (``position`` points or a ``grid``) with one starting velocity and one set
+- ``em.rays3d`` (``trace_rays_3d``): each region has the constant real ``refractive_index`` of its material
+  (``"physmat:vacuum"`` is 1); rays bend by Snell's law where it changes and reflect totally where they must;
+- ``releases`` names groups (``position`` points or a ``grid``) with one starting velocity or direction and one set
   of properties each;
-- ``wall_actions`` gives a boundary ``escape``, ``stop`` or ``reflect``; every other exterior face lets particles
+- ``wall_actions`` gives a boundary ``escape``, ``stop`` or ``reflect``; every other exterior face lets them
   escape, reported as ``I-DEFAULT-BOUNDARY``.
 
-``study.time`` holds the output times, the first being the start, and ``steps_per_interval`` the equal steps
-between two of them. The summary counts the particles by how they ended and, per boundary, those that arrived with
-their arrival times and speeds. A warning of the engine becomes a ``W-TRACE-LIMITED`` diagnostic.
+For particles ``study.time`` holds the output times, the first being the start, and ``steps_per_interval`` the equal
+steps between two of them; rays have no time and take the single study. The summary counts how every path ended and,
+per boundary, the arrivals with their times and speeds, or their optical path lengths. A warning of the engine becomes
+a ``W-TRACE-LIMITED`` diagnostic.
 See docs/packages/simcase/tracing3d.md.
 """
 
@@ -48,28 +52,34 @@ from .transient_thermal_contract import study_times_03
 
 CHARGED = "em.charged_particles3d"
 DRAG = "flow.particles3d"
-TYPES = (CHARGED, DRAG)
-RESULT_FORMATS = {CHARGED: "em.charged_particles3d-result-v1", DRAG: "flow.particles3d-result-v1"}
-FIELD_LAYOUTS = {CHARGED: "tracing3d-charged-particles-v1", DRAG: "tracing3d-drag-particles-v1"}
+RAYS = "em.rays3d"
+PARTICLES = (CHARGED, DRAG)
+TYPES = (CHARGED, DRAG, RAYS)
+RESULT_FORMATS = {CHARGED: "em.charged_particles3d-result-v1", DRAG: "flow.particles3d-result-v1",
+                  RAYS: "em.rays3d-result-v1"}
+FIELD_LAYOUTS = {CHARGED: "tracing3d-charged-particles-v1", DRAG: "tracing3d-drag-particles-v1",
+                 RAYS: "tracing3d-rays-v1"}
 POTENTIAL = "prescribed_electric_potential"
-#: the most particles of one document
+#: the most particles or rays of one document
 MAXIMUM_TRACED = 10_000
 #: the most stored points: particles times output times
 MAXIMUM_STORED_POINTS = 2_000_000
 #: the most steps: ``steps_per_interval`` times the intervals of ``study.time``
 MAXIMUM_STEPS = 100_000
 ACTIONS = ("escape", "stop", "reflect")
-#: how a particle can end, in the order of the ``final_status`` codes (``galerkin.particle_tracing``)
+#: how a path can end, in the order of the ``final_status`` codes (``galerkin.particle_tracing``, ``.ray_tracing``)
 STATUSES = {CHARGED: ("completed", "stopped", "escaped", "reflection_limit", "speed_limit", "lost"),
-            DRAG: ("completed", "stopped", "escaped", "reflection_limit", "lost")}
+            DRAG: ("completed", "stopped", "escaped", "reflection_limit", "lost"),
+            RAYS: ("stopped", "escaped", "path_limit", "interaction_limit", "lost")}
 ARRIVED = ("stopped", "escaped")
 _GRID = ("origin", "first_edge", "second_edge")
 #: what a release gives beside its points: {key: required}
 RELEASE_KEYS = {CHARGED: {"initial_velocity": True, "particle_charge": True, "particle_mass": True},
                 DRAG: {"initial_velocity": True, "particle_diameter": True, "particle_density": True,
-                       "particle_charge": False}}
+                       "particle_charge": False},
+                RAYS: {"ray_direction": True}}
 #: those keys that are vectors
-_VECTORS = ("initial_velocity",)
+_VECTORS = ("initial_velocity", "ray_direction")
 #: ``flow_model`` -> the document type that solves the flow
 FLOW_MODELS = {"stokes": flow3d.STOKES, "navier_stokes": flow3d.NAVIER_STOKES}
 FLOW_KEYS = ("flow_model", "prescribed_velocity", "traction")
@@ -77,8 +87,10 @@ DRAG_LAWS = ("schiller_naumann", "stokes")
 FLUID_KEYS = ("dynamic_viscosity", "mass_density")
 #: the uniform vectors each type takes
 UNIFORM = {CHARGED: ("electric_field", "magnetic_flux_density"),
-           DRAG: ("advection_velocity", "electric_field", "gravitational_acceleration")}
+           DRAG: ("advection_velocity", "electric_field", "gravitational_acceleration"), RAYS: ()}
+SURFACE_NORMALS = ("facet", "smooth")
 _FLOW = f"{CHARGED} follows charges in vacuum; it takes no flow"
+_NO_FIELD = f"{RAYS} follows light rays; it takes no field"
 _REFUSED = {
     CHARGED: {
         "advection_velocity": _FLOW, "prescribed_velocity": _FLOW, "traction": _FLOW, "flow_model": _FLOW,
@@ -94,6 +106,14 @@ _REFUSED = {
         "body_force_density": f"{DRAG} solves the flow without a body force; gravitational_acceleration acts on the "
                               "particles",
         **{key: f"{DRAG} takes it from materials.<m>" for key in FLUID_KEYS},
+    },
+    RAYS: {
+        "step_length": f"{RAYS} takes a constant index per region, where paths are straight and need no step; graded "
+                       "media are not taken in documents (use galerkin.ray_tracing.trace_rays_3d)",
+        "steps_per_interval": f"{RAYS} has no time steps",
+        "refractive_index": f"{RAYS} takes refractive_index from materials.<m>",
+        **{key: _NO_FIELD for key in (POTENTIAL, *UNIFORM[CHARGED], *FLOW_KEYS, "advection_velocity",
+                                      "gravitational_acceleration", "drag_law")},
     },
 }
 
@@ -125,7 +145,7 @@ def _entry_slots(type_name):
     p = "physics.*{" + type_name + "}"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
            {"pattern": f"{p}.wall_actions", "kind": "structural", "forms": ["OBJECT"], "default": None,
-            "default_reason": "absent: a particle escapes through every exterior face it reaches"},
+            "default_reason": "absent: every exterior face lets what reaches it escape"},
            {"pattern": f"{p}.wall_actions.*", "kind": "enum", "values": list(ACTIONS)}]
     out += _release_slots(p, type_name)
     if type_name == CHARGED:
@@ -134,7 +154,7 @@ def _entry_slots(type_name):
                 {"pattern": f"{p}.{POTENTIAL}.*", "kind": "quantity", "quantity": POTENTIAL, "forms": ["QS", "AV"]},
                 {"pattern": f"{p}.magnetic_flux_density", "kind": "quantity", "quantity": "magnetic_flux_density",
                  "forms": ["SL", "TA"], "default": None, "default_reason": "absent: no magnetic field"}]
-    else:
+    elif type_name == DRAG:
         out += [{"pattern": f"{p}.flow_model", "kind": "enum", "values": list(FLOW_MODELS), "default": None,
                  "default_reason": "absent: no flow is solved"},
                 *({"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], "default": None,
@@ -149,10 +169,17 @@ def _entry_slots(type_name):
                  "default_reason": "absent: no gravity (no value is assumed)"},
                 {"pattern": f"{p}.drag_law", "kind": "enum", "values": list(DRAG_LAWS), "default": DRAG_LAWS[0],
                  "default_reason": "model default: Schiller-Naumann, which tends to Stokes drag at small Re"}]
-    out += [{"pattern": f"{p}.electric_field", "kind": "quantity", "quantity": "electric_field",
-             "forms": ["SL", "TA"], "default": None, "default_reason": "absent: no uniform electric field"},
-            {"pattern": f"{p}.steps_per_interval", "kind": "index", "default": 1,
-             "default_reason": "numerical default: one step per output interval"}]
+    else:
+        out += [{"pattern": f"{p}.surface_normals", "kind": "enum", "values": list(SURFACE_NORMALS),
+                 "default": SURFACE_NORMALS[0], "default_reason": "model default: the plane normal of each mesh face"},
+                {"pattern": f"{p}.maximum_path_length", "kind": "quantity", "quantity": "maximum_path_length",
+                 "forms": ["QS", "AV"], "default": None,
+                 "default_reason": "absent: 100 diagonals of the mesh's bounding box"}]
+    if type_name in PARTICLES:
+        out += [{"pattern": f"{p}.electric_field", "kind": "quantity", "quantity": "electric_field",
+                 "forms": ["SL", "TA"], "default": None, "default_reason": "absent: no uniform electric field"},
+                {"pattern": f"{p}.steps_per_interval", "kind": "index", "default": 1,
+                 "default_reason": "numerical default: one step per output interval"}]
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in _REFUSED[type_name].items()]
     return out
@@ -164,7 +191,7 @@ def tracing3d_slots():
     for type_name in TYPES:
         out += _entry_slots(type_name)
     out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
-             "reads": {CHARGED: ["relative_permittivity"], DRAG: list(FLUID_KEYS)}},
+             "reads": {CHARGED: ["relative_permittivity"], DRAG: list(FLUID_KEYS), RAYS: ["refractive_index"]}},
             {"pattern": "materials.*.relative_permittivity", "kind": "override", "default": 1,
              "default_reason": "dimensionless default: vacuum (relative_permittivity 1)"}]
     return tuple(out + common.common_slots("3D tracing", True))
@@ -265,7 +292,7 @@ def release_table(doc):
 def _check_releases(p, path):
     """The number of particles, refused above the limit before any point is made."""
     if not p.get("releases"):
-        _refuse(f"{path}.releases: name at least one group of particles", f"{path}.releases", "E-KEY-MISSING")
+        _refuse(f"{path}.releases: name at least one group", f"{path}.releases", "E-KEY-MISSING")
     total = 0
     for name, spec in p["releases"].items():
         total += _count(spec, f"{path}.releases.{name}")
@@ -338,6 +365,46 @@ def _check_drag(doc, p, path, plan):
                     f"{at}.particle_charge")
 
 
+def refractive_indices(doc, regions):
+    """``{region: index}`` of ``regions`` ({region: material}): real constants of at least 1."""
+    materials, out = doc.si.get("materials") or {}, {}
+    for region, mname in regions.items():
+        if mname == common.VACUUM:
+            out[region] = 1.0
+            continue
+        where = f"materials.{mname}"
+        if mname is None or mname not in materials:
+            _refuse(f"{where}: region {region!r} names material {mname!r}, which is not \"{common.VACUUM}\" or a name "
+                    "of materials", where, "E-MATERIAL-UNKNOWN")
+        at = f"{where}.refractive_index"
+        value = materials[mname].get("refractive_index")
+        if value is None:
+            _refuse(f"{at}: {RAYS} needs a refractive_index for every material", at, "E-PROPERTY-MISSING")
+        if isinstance(value, dict):
+            _refuse(f"{at}: {RAYS} takes one constant number; a dispersion model needs a wavelength, which these "
+                    "documents do not have", at, "E-VALUE-FORM")
+        if common.authored_is_complex(doc, mname, "refractive_index") or np.iscomplexobj(value) and np.imag(value):
+            _refuse(f"{at}: {RAYS} takes a real refractive_index (rays carry no absorption); write one number", at,
+                    "E-VALUE-FORM")
+        out[region] = float(np.real(value))
+        if not out[region] >= 1:
+            _refuse(f"{at}: must be at least 1 (got {out[region]:g})", at, "E-DOMAIN")
+    return out
+
+
+def _check_rays(doc, p, path, plan):
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {RAYS} supports only {{"type": "single"}}', "study.type")
+    for name, spec in p["releases"].items():
+        at = f"{path}.releases.{name}.ray_direction"
+        if not np.any(_vector(spec["ray_direction"], at, "ray_direction")):
+            _refuse(f"{at}: the direction is zero", at, "E-DOMAIN")
+    limit = p.get("maximum_path_length")
+    if limit is not None and not limit > 0:
+        _refuse(f"{path}.maximum_path_length: must be > 0", f"{path}.maximum_path_length", "E-DOMAIN")
+    refractive_indices(doc, plan.regions)
+
+
 def _check_times(doc, p, path, total):
     if doc.si["study"].get("type") != "transient":
         _refuse(f'study: {p["type"]} takes {{"type": "transient", "time": ...}} with the output times', "study.type")
@@ -382,14 +449,15 @@ def validate(doc) -> None:
     if kind != CHARGED:                     # the shared default of a property this type does not read
         doc.defaults_applied[:] = [d for d in doc.defaults_applied if not d["path"].endswith(".relative_permittivity")]
     total = _check_releases(p, path)
-    _check_times(doc, p, path, total)
+    if kind in PARTICLES:
+        _check_times(doc, p, path, total)
     release_table(doc)
     for key in UNIFORM[kind]:
         if p.get(key) is not None:
             _vector(p[key], f"{path}.{key}", key)
     plan = t3._plan(doc, kind=kind)
     comp = doc.component
-    (_check_charged if kind == CHARGED else _check_drag)(doc, p, path, plan)
+    {CHARGED: _check_charged, DRAG: _check_drag, RAYS: _check_rays}[kind](doc, p, path, plan)
     walls = p.get("wall_actions") or {}
     for boundary in walls:
         m3._check_name(plan, comp, boundary, f"{path}.wall_actions.{boundary}", "A wall action")
@@ -536,6 +604,28 @@ def _constant(p, key):
     return None if p.get(key) is None else tuple(float(v) for v in p[key])
 
 
+def _trace(doc, p, path, mesh, released, tag_of, materials, solved):
+    """``(the engine's keyword arguments, its result)`` for the validated document on ``mesh``."""
+    from galerkin import QuadraticMesh3D, particle_tracing, ray_tracing
+    kwargs = {**released, "wall_actions": {tag_of[b]: a for b, a in (p.get("wall_actions") or {}).items()}}
+    if p["type"] == RAYS:
+        limit = p.get("maximum_path_length")
+        kwargs.update(refractive_index=refractive_indices(doc, materials), surface_normals=p["surface_normals"],
+                      maximum_path_length=None if limit is None else float(limit))
+        return kwargs, _traced(doc, path, ray_tracing.trace_rays_3d, mesh, **kwargs)
+    kwargs.update(time=np.array(study_times_03(doc), dtype=float), steps_per_interval=p["steps_per_interval"],
+                  **{key: _constant(p, key) for key in UNIFORM[p["type"]]})
+    if p["type"] == CHARGED:
+        if solved.solved is not None:
+            kwargs["electric_field"] = solved.solved.electric_field
+        return kwargs, _traced(doc, path, particle_tracing.trace_charged_particles_3d, mesh, **kwargs)
+    kwargs.update(fluid(doc, materials), drag_law=p["drag_law"])
+    if solved.solved is not None:                           # the flow is known at the P2 nodes of the solve's mesh
+        kwargs["advection_velocity"] = solved.solved.velocity
+        mesh = QuadraticMesh3D(mesh)
+    return kwargs, _traced(doc, path, particle_tracing.trace_drag_particles_3d, mesh, **kwargs)
+
+
 def run(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
@@ -550,6 +640,7 @@ def run(doc, verbose=True):
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     names, index, position, values = release_table(doc)
     _check_inside(doc, mesh, names, index, position)
+    trace_mesh, tag_of = wall_mesh(doc, mesh, built)        # refuses a wall name before a field is solved
     t_mesh = time.perf_counter() - t0
     start = time.perf_counter()
     view = field_document(doc)
@@ -559,24 +650,12 @@ def run(doc, verbose=True):
         solved = _solve_potential(doc, view, mesh, built)
     else:
         solved = _solve_flow(doc, view, mesh, route, built)
-    trace_mesh, tag_of = wall_mesh(doc, mesh, built, solved.mesh)
+        trace_mesh, tag_of = wall_mesh(doc, mesh, built, solved.mesh)
     materials = t3._region_materials(doc, mesh)
-    kwargs = {"position": position, **values, "time": np.array(study_times_03(doc), dtype=float),
-              **{key: _constant(p, key) for key in UNIFORM[p["type"]]}, "steps_per_interval": p["steps_per_interval"],
-              "wall_actions": {tag_of[b]: action for b, action in (p.get("wall_actions") or {}).items()}}
-    from galerkin import QuadraticMesh3D, particle_tracing
-    if p["type"] == CHARGED:
-        if view is not None:
-            kwargs["electric_field"] = solved.solved.electric_field
-        traced = _traced(doc, path, particle_tracing.trace_charged_particles_3d, trace_mesh, **kwargs)
-    else:
-        kwargs.update(fluid(doc, materials), drag_law=p["drag_law"])
-        if view is not None:                                # the flow is known at the P2 nodes of the solve's mesh
-            kwargs["advection_velocity"] = solved.solved.velocity
-        traced = _traced(doc, path, particle_tracing.trace_drag_particles_3d,
-                         trace_mesh if view is None else QuadraticMesh3D(trace_mesh), **kwargs)
-    result = ParticleTracing3DRunResult(doc, trace_mesh, route, materials, kwargs, tag_of, names, index, solved, traced,
-                                        {"mesh": t_mesh, "solve": time.perf_counter() - start})
+    kwargs, traced = _trace(doc, p, path, trace_mesh, {"position": position, **values}, tag_of, materials, solved)
+    kind = RayTracing3DRunResult if p["type"] == RAYS else ParticleTracing3DRunResult
+    result = kind(doc, trace_mesh, route, materials, kwargs, tag_of, names, index, solved, traced,
+                  {"mesh": t_mesh, "solve": time.perf_counter() - start})
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.result_lines()]
     result.log = log_lines_03(doc, printed)
@@ -598,8 +677,8 @@ def _range(values, quantity):
 
 
 @dataclass
-class ParticleTracing3DRunResult:
-    """A particle tracing result in SI: ``traced`` is galerkin's ``ParticleTrajectories3DResult``; ``mesh`` is the
+class _Tracing3DRunResult:
+    """A tracing result in SI: ``traced`` is the result of galerkin's trace; ``mesh`` is the
     document's mesh, or the one its flow was solved on, with the wall boundaries as face tags; ``solved`` is the field
     solved before it (``SolvedField``)."""
     doc: object
@@ -610,7 +689,7 @@ class ParticleTracing3DRunResult:
     solver_arguments: dict
     #: boundary name of wall_actions -> the face tag the engine was given
     tag_of: dict
-    #: release names, and the release of every particle as an index into them
+    #: release names, and the release of every path as an index into them
     release_names: list
     release_index: np.ndarray
     solved: SolvedField
@@ -642,19 +721,15 @@ class ParticleTracing3DRunResult:
 
     @property
     def final_status(self) -> np.ndarray:
-        """(P,) how each particle ended, as an index into ``statuses``."""
+        """(P,) how each path ended, as an index into ``statuses``."""
         return np.array([self.statuses.index(s) for s in self.traced.status.tolist()], dtype=np.int64)
 
     @property
     def arrival_boundary(self) -> np.ndarray:
-        """(P,) where each particle ended, as an index into ``boundary_names``; -1 when it arrived nowhere."""
+        """(P,) where each path ended, as an index into ``boundary_names``; -1 when it arrived nowhere."""
         code = {self.tag_of.get(b, b): i for i, b in enumerate(self.boundary_names)}
         code[""] = -1
         return np.array([code[t] for t in self.traced.wall_tag.tolist()], dtype=np.int64)
-
-    def _arrival_values(self) -> dict:
-        speed = np.linalg.norm(self.traced.velocity[-1], axis=1)
-        return {"arrival_time": (self.traced.end_time, "end_time"), "arrival_speed": (speed, "particle_speed")}
 
     def arrivals(self) -> dict:
         """``{boundary name: {"wall_action", "stopped", "escaped", ranges of the arrival values or None}}``."""
@@ -683,58 +758,15 @@ class ParticleTracing3DRunResult:
                 out.append(f"  at {name}: {row['stopped']} stopped, {row['escaped']} escaped; " + ", ".join(ranges))
         return out
 
-    _what = "particles"
+    def _mesh_specs(self) -> dict:
+        return {"node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
+                "tetrahedra": (None, "tetrahedron_connectivity", None),
+                "tetrahedron_regions": (None, "tetrahedra", None), **self.solved.specs}
 
     def _mesh_arrays(self) -> dict:
         return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
                 "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
                 "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64), **self.solved.arrays}
-
-    def arrays(self) -> dict:
-        r = self.traced
-        return {**self._mesh_arrays(), "release_index": self.release_index, "time": r.time,
-                "position": r.position, "velocity": r.velocity,
-                "final_status": self.final_status, "arrival_boundary": self.arrival_boundary, "end_time": r.end_time,
-                "reflection_count": r.reflection_count, "final_tetrahedron": r.final_tetrahedron,
-                **({"step_rotation": r.step_resolution} if self.physics_type == CHARGED else
-                   {"steps_per_relaxation_time": r.step_resolution,
-                    "particle_reynolds_number": r.maximum_reynolds_number})}
-
-    def _specs(self) -> dict:
-        xyz = ["x", "y", "z"]
-        return {"node_coordinates": ("node_coordinates", "nodes", xyz),
-                "tetrahedra": (None, "tetrahedron_connectivity", None),
-                "tetrahedron_regions": (None, "tetrahedra", None), **self.solved.specs,
-                "release_index": (None, "particles", None), "time": ("time", "times", None),
-                "position": ("position", "particles", xyz),
-                "velocity": ("velocity", "particles", xyz),
-                "final_status": (None, "particles", None), "arrival_boundary": (None, "particles", None),
-                "end_time": ("end_time", "particles", None), "reflection_count": (None, "particles", None),
-                "final_tetrahedron": (None, "particles", None),
-                **{key: (key, "particles", None)
-                   for key in ("step_rotation", "steps_per_relaxation_time", "particle_reynolds_number")}}
-
-    _time_axes = {"position": "time", "velocity": "time"}
-
-    def _study(self) -> dict:
-        p = common.entry(self.doc)[1]
-        return {"type": "transient", "time": results_common.tagged_array(self.traced.time.tolist(), "time"),
-                "steps_per_interval": int(p["steps_per_interval"])}
-
-    def _uniform(self) -> dict:
-        p = common.entry(self.doc)[1]
-        return {f"uniform_{key}": results_common.tagged_array(_constant(p, key), key)
-                for key in UNIFORM[p["type"]] if p.get(key) is not None}
-
-    def _limits(self) -> dict:
-        vo = results_common.value_object
-        r = self.traced
-        if self.physics_type == CHARGED:
-            return {"step_rotation": vo(float(r.step_resolution.max()), "step_rotation")}
-        given = self.solver_arguments
-        return {"drag_law": given["drag_law"], **{key: vo(given[key], key) for key in FLUID_KEYS},
-                "steps_per_relaxation_time": vo(float(r.step_resolution.min()), "steps_per_relaxation_time"),
-                "particle_reynolds_number": vo(float(r.maximum_reynolds_number.max()), "particle_reynolds_number")}
 
     def summary(self) -> dict:
         doc = self.doc
@@ -772,6 +804,105 @@ class ParticleTracing3DRunResult:
         return m3._SolidResult.save(self, outdir)
 
 
+@dataclass
+class ParticleTracing3DRunResult(_Tracing3DRunResult):
+    """A particle tracing result: ``traced`` is galerkin's ``ParticleTrajectories3DResult``."""
+
+    _what = "particles"
+
+    def _arrival_values(self) -> dict:
+        speed = np.linalg.norm(self.traced.velocity[-1], axis=1)
+        return {"arrival_time": (self.traced.end_time, "end_time"), "arrival_speed": (speed, "particle_speed")}
+
+    def arrays(self) -> dict:
+        r = self.traced
+        return {**self._mesh_arrays(), "release_index": self.release_index, "time": r.time,
+                "position": r.position, "velocity": r.velocity,
+                "final_status": self.final_status, "arrival_boundary": self.arrival_boundary, "end_time": r.end_time,
+                "reflection_count": r.reflection_count, "final_tetrahedron": r.final_tetrahedron,
+                **({"step_rotation": r.step_resolution} if self.physics_type == CHARGED else
+                   {"steps_per_relaxation_time": r.step_resolution,
+                    "particle_reynolds_number": r.maximum_reynolds_number})}
+
+    def _specs(self) -> dict:
+        xyz = ["x", "y", "z"]
+        return {**self._mesh_specs(), "release_index": (None, "particles", None), "time": ("time", "times", None),
+                "position": ("position", "particles", xyz),
+                "velocity": ("velocity", "particles", xyz),
+                "final_status": (None, "particles", None), "arrival_boundary": (None, "particles", None),
+                "end_time": ("end_time", "particles", None), "reflection_count": (None, "particles", None),
+                "final_tetrahedron": (None, "particles", None),
+                **{key: (key, "particles", None)
+                   for key in ("step_rotation", "steps_per_relaxation_time", "particle_reynolds_number")}}
+
+    _time_axes = {"position": "time", "velocity": "time"}
+
+    def _study(self) -> dict:
+        p = common.entry(self.doc)[1]
+        return {"type": "transient", "time": results_common.tagged_array(self.traced.time.tolist(), "time"),
+                "steps_per_interval": int(p["steps_per_interval"])}
+
+    def _uniform(self) -> dict:
+        p = common.entry(self.doc)[1]
+        return {f"uniform_{key}": results_common.tagged_array(_constant(p, key), key)
+                for key in UNIFORM[p["type"]] if p.get(key) is not None}
+
+    def _limits(self) -> dict:
+        vo = results_common.value_object
+        r = self.traced
+        if self.physics_type == CHARGED:
+            return {"step_rotation": vo(float(r.step_resolution.max()), "step_rotation")}
+        given = self.solver_arguments
+        return {"drag_law": given["drag_law"], **{key: vo(given[key], key) for key in FLUID_KEYS},
+                "steps_per_relaxation_time": vo(float(r.step_resolution.min()), "steps_per_relaxation_time"),
+                "particle_reynolds_number": vo(float(r.maximum_reynolds_number.max()), "particle_reynolds_number")}
+
+
+@dataclass
+class RayTracing3DRunResult(_Tracing3DRunResult):
+    """A ray tracing result: ``traced`` is galerkin's ``RayPaths3DResult``."""
+
+    _what = "rays"
+    _time_axes = {}
+
+    def _arrival_values(self) -> dict:
+        return {"optical_path_length": (self.traced.optical_path_length, "optical_path_length")}
+
+    def arrays(self) -> dict:
+        r = self.traced
+        return {**self._mesh_arrays(), "release_index": self.release_index, "position": r.position,
+                "ray_direction": r.ray_direction, "final_status": self.final_status,
+                "arrival_boundary": self.arrival_boundary, "path_length": r.path_length,
+                "optical_path_length": r.optical_path_length, "refraction_count": r.refraction_count,
+                "reflection_count": r.reflection_count, "facet_normal_count": r.facet_normal_count,
+                "final_tetrahedron": r.final_tetrahedron, "path_position": r.path_points,
+                "path_offsets": r.path_offsets}
+
+    def _specs(self) -> dict:
+        xyz = ["x", "y", "z"]
+        counts = ("release_index", "final_status", "arrival_boundary", "refraction_count", "reflection_count",
+                  "facet_normal_count", "final_tetrahedron")
+        return {**self._mesh_specs(), **{key: (None, "rays", None) for key in counts},
+                "position": ("position", "rays", xyz), "ray_direction": ("ray_direction", "rays", xyz),
+                "path_length": ("path_length", "rays", None),
+                "optical_path_length": ("optical_path_length", "rays", None),
+                "path_position": ("path_position", "path_vertices", xyz), "path_offsets": (None, "ray_offsets", None)}
+
+    def _study(self) -> dict:
+        return {"type": "single"}
+
+    def _uniform(self) -> dict:
+        return {}
+
+    def _limits(self) -> dict:
+        r = self.traced
+        index = {k: results_common.value_object(v, "refractive_index")
+                 for k, v in self.solver_arguments["refractive_index"].items()}
+        return {"refractive_index_by_region": index, "surface_normals": self.solver_arguments["surface_normals"],
+                "refraction_count": int(r.refraction_count.sum()), "reflection_count": int(r.reflection_count.sum()),
+                "facet_normal_count": int(r.facet_normal_count.sum())}
+
+
 def summary_text(doc) -> str:
     shown = common.shown
     doc.validate()
@@ -789,8 +920,22 @@ def summary_text(doc) -> str:
     fields += [f"uniform {key} {list(_constant(p, key))} {results_common.value_object(0.0, key)['unit']}"
                for key in UNIFORM[p["type"]] if p.get(key) is not None]
     what = ("charged particles in a 3d component, Boris steps" if p["type"] == CHARGED else
-            f"small spheres with {p['drag_law']} drag in a 3d component, exponential steps")
-    times = study_times_03(doc)
+            f"small spheres with {p.get('drag_law')} drag in a 3d component, exponential steps")
+    if p["type"] == RAYS:
+        what = "rays of geometrical optics in a 3d component"
+        materials = doc.si.get("materials") or {}
+        given = [f"{m} {float(np.real(v['refractive_index'])):g}" for m, v in materials.items()
+                 if "refractive_index" in v]
+        fields = ["refractive index " + (", ".join(given) or "1 everywhere")]
+        limit = p.get("maximum_path_length")
+        how = (f"{total} rays in {len(p['releases'])} release(s); {p['surface_normals']} normals; paths up to "
+               f"{'100 mesh diagonals' if limit is None else format(limit, 'g') + ' m'}")
+        output = "end points and directions, path and optical path lengths (m), arrivals per boundary, count per status"
+    else:
+        times = study_times_03(doc)
+        how = (f"{total} particles in {len(p['releases'])} release(s); {len(times)} output times from {times[0]:g} to "
+               f"{times[-1]:g} s, {p['steps_per_interval']} step(s) per interval")
+        output = "position (m) and velocity (m/s) at the output times, arrivals per boundary, count per status"
     walls = ", ".join(f"{b} {a}" for b, a in (p.get("wall_actions") or {}).items())
     return "\n".join([
         f"{doc.si['name']} (openphysics 0.3)",
@@ -798,15 +943,15 @@ def summary_text(doc) -> str:
         f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
         f"{shown(doc, 'mesh.element_size')}",
         f"  field: {'; '.join(fields) or 'none (straight paths)'}",
-        f"  {total} particles in {len(p['releases'])} release(s); {len(times)} output times from {times[0]:g} to "
-        f"{times[-1]:g} s, {p['steps_per_interval']} step(s) per interval",
+        f"  {how}",
         f"  walls: {walls + '; ' if walls else ''}other exterior faces: escape",
-        "  output: position (m) and velocity (m/s) at the output times, arrivals per boundary, count per status"])
+        f"  output: {output}"])
 
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
     name="tracing3d", types=frozenset(TYPES), precedence=65,
-    validate=validate, run=run, summary=summary_text, result_types=(ParticleTracing3DRunResult,), fresh_output=True,
+    validate=validate, run=run, summary=summary_text, fresh_output=True,
+    result_types=(ParticleTracing3DRunResult, RayTracing3DRunResult),
     stage_refusal="{stage} is not a tracing stage; use run(document) for 3D particle and ray tracing",
     slots=tracing3d_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))

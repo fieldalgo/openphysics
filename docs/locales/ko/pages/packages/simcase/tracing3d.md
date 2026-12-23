@@ -1,16 +1,17 @@
-# 3D 입자 추적 문서(`em.charged_particles3d`, `flow.particles3d`)
+# 3D 입자·광선 추적 문서(`em.charged_particles3d`, `flow.particles3d`, `em.rays3d`)
 
 [English](../../../../../packages/simcase/tracing3d.md) | **한국어**
 
 [문서 홈](../../index.md)
 
-추적 문서는 버전 1 `3d` 구성 요소 하나 속의 입자를 Python 없이 JSON으로 따라갑니다. 물리 항목 하나에 장과 입자를 함께
-씁니다. 장을 풀어야 하면 문서가 같은 메시에서 먼저 풀고 이어서 추적합니다.
+추적 문서는 버전 1 `3d` 구성 요소 하나 속의 입자나 광선을 Python 없이 JSON으로 따라갑니다. 물리 항목 하나에 장과
+추적할 것을 함께 씁니다. 장을 풀어야 하면 문서가 같은 메시에서 먼저 풀고 이어서 추적합니다.
 
 | 유형 | 엔진 | 장 |
 |---|---|---|
 | `em.charged_particles3d` | [`trace_charged_particles_3d`](../galerkin/particle_tracing.md) | 정전기장: `prescribed_electric_potential`로 풀거나 균일. 자기장: 균일 |
 | `flow.particles3d` | [`trace_drag_particles_3d`](../galerkin/particle_tracing.md) | 유동: `flow_model`과 경계 자료로 풀거나 균일. 중력, 균일 전기장 |
+| `em.rays3d` | [`trace_rays_3d`](../galerkin/ray_tracing.md) | 영역마다 재료의 `refractive_index` |
 
 ```json
 {
@@ -39,7 +40,7 @@
 
 이것은 `examples/simcase/tracing_electron_gap.json`입니다. 한쪽 판 바로 위에서 정지 상태로 놓은 전자 16개가 반대쪽 판에서
 멈춥니다. `tracing_proton_cyclotron.json`은 균일 자기장에서 양성자 하나를 돌리고, `tracing_settling_duct.json`은
-Stokes 유동에 실려 덕트를 지나는 유리구를 가라앉힙니다.
+Stokes 유동에 실려 덕트를 지나는 유리구를 가라앉힙니다. `tracing_glass_ball_rays.json`은 유리구로 평행 광선을 모읍니다.
 
 ```sh
 simcase run examples/simcase/tracing_electron_gap.json -o gap
@@ -56,30 +57,31 @@ simcase run examples/simcase/tracing_electron_gap.json -o gap
 `layers` 형상 하나뿐이면 `meshine.extrude`(면 태그 `z0`, `z1`, `left`, `right`, `bottom`, `top`), 나머지는 모두
 meshloom이며, meshloom에서는 형상 id나 부분 이름으로도 경계를 부릅니다. 경로는 영역 경계를 그대로 지나갑니다.
 
-## 놓는 입자(`releases`)
+## 출발(`releases`)
 
-`releases`는 입자 무리에 이름을 붙입니다. 하나 이상이어야 합니다:
+`releases`는 입자나 광선의 무리에 이름을 붙입니다. 하나 이상이어야 합니다:
 
 | 키 | 뜻 |
 |---|---|
 | `position` | 출발점 `[x, y, z]`의 목록 |
 | `grid` | `position` 대신: `origin`, `first_edge`, `second_edge`, `counts` [n, m]. 점은 origin + first_edge i/(n − 1) + second_edge j/(m − 1)이고 j가 먼저 변합니다. 개수가 1이면 origin 쪽에 둡니다 |
-| `initial_velocity` | 무리에 하나인 `[x, y, z]`. 전하는 빛의 속력의 10분의 1 이하 |
+| `initial_velocity` | 입자: 무리에 하나인 `[x, y, z]`. 전하는 빛의 속력의 10분의 1 이하 |
 | `particle_charge`, `particle_mass` | `em.charged_particles3d`: 무리의 입자마다 갖는 값. 전하에는 부호가 있습니다 |
 | `particle_diameter`, `particle_density` | `flow.particles3d`: 구마다 갖는 값. 밀도는 유체보다 작을 수 없습니다 |
+| `ray_direction` | `em.rays3d`: 무리에 하나인 `[x, y, z]`. 0만 아니면 길이는 자유 |
 | `particle_charge` | `flow.particles3d`: `electric_field`가 있으면 꼭 주고, 없으면 거부합니다 |
 
 메시 밖의 출발점은 장을 풀기 전에 무리 이름과 그 안의 번호를 밝혀 거부합니다.
 
 ## 벽
 
-`wall_actions`는 경계에 `"escape"`(그곳으로 나감), `"stop"`(그곳에 멈춤), `"reflect"`(속력을 지키며 튐) 가운데 하나를
-줍니다. **나머지 바깥 면은 모두 입자를 내보내며**, 메시 태그마다 `I-DEFAULT-BOUNDARY`로 알립니다. 메시 면을 함께 갖는 두
+`wall_actions`는 경계에 `"escape"`(그곳으로 나감), `"stop"`(그곳에 멈춤), `"reflect"`(속력을 지키며 튐, 광선에는 거울) 가운데 하나를
+줍니다. **나머지 바깥 면은 모두 닿은 것을 내보내며**, 메시 태그마다 `I-DEFAULT-BOUNDARY`로 알립니다. 메시 면을 함께 갖는 두
 이름은 거부합니다.
 
 ## 시각
 
-`study`는 출력 시각을 담은 `{"type": "transient", "time": {...}}`이고 첫 시각이 출발입니다. 두 시각 사이를
+광선에는 시각이 없습니다. `study`는 기본값인 `{"type": "single"}`입니다. 입자의 `study`는 출력 시각을 담은 `{"type": "transient", "time": {...}}`이고 첫 시각이 출발입니다. 두 시각 사이를
 `steps_per_interval`(없으면 1)개의 같은 단계로 나눕니다. 경로는 출력 시각에만 저장하지만 벽은 가는 길의 정확한 점에서
 만납니다. 그래서 도착 시각은 출력 시각을 어디에 두는지에 달려 있지 않습니다.
 
@@ -122,15 +124,37 @@ meshloom이며, meshloom에서는 형상 id나 부분 이름으로도 경계를 
 결합은 한 방향입니다. 입자는 유동에도 서로에게도 영향을 주지 않습니다. 부가 질량은 셈하지 않으므로 유체보다 가벼운 입자는
 거부하고, 밀도가 유체의 10배에 못 미치면 경고합니다. 받지 않는 것: 자기장, 푼 전기장, 유체의 체적력.
 
+## `em.rays3d`: 매질
+
+```json
+"rays": {
+  "type": "em.rays3d",
+  "surface_normals": "smooth",
+  "releases": {"bundle": {"grid": {"...": "..."}, "ray_direction": [0, 0, 1]}},
+  "wall_actions": {"z1": "stop"}
+}
+```
+
+- **굴절률**: 영역마다 재료가 1 이상의 실수 하나로 `refractive_index`를 줍니다. `"physmat:vacuum"`은 1입니다. 광선은 영역
+  안에서 곧고, 굴절률이 바뀌는 곳에서 Snell 법칙으로 꺾이며, 꺾일 수 없으면 전반사합니다. 메시 밖에는 매질이 없습니다.
+  나가는 광선은 안에서 갖던 방향 그대로 나갑니다.
+- **`surface_normals`**: `"facet"`(없을 때)은 평평한 메시 면에서 굴절하며 평면에서는 정확합니다. `"smooth"`는 꼭짓점 법선을
+  보간하며 곡면에 씁니다.
+- **`maximum_path_length`**: 나갈 길을 못 찾는 광선을 끝낼 길이. 없으면 메시 대각선의 100배입니다.
+
+받지 않는 것: 분산 모델, 복소·분포 굴절률, 형상의 정확한 법선, 편광, 진폭, 부분 반사. 분포 굴절률과 정확한 법선에는
+[galerkin을 직접](../galerkin/ray_tracing.md) 쓰십시오.
+
 ## 메시를 만들기 전에 확인하는 한도
 
-입자 10,000개, 저장 점(입자 × 출력 시각) 2,000,000개, 단계(`steps_per_interval` × 구간 수) 100,000개입니다. 더 큰 문서는
+입자나 광선 10,000개, 저장 점(입자 × 출력 시각) 2,000,000개, 단계(`steps_per_interval` × 구간 수) 100,000개입니다. 더 큰 문서는
 그렇게 만든 키에서 거부합니다(`E-DOMAIN`).
 
 ## 결과
 
 `result_format`은 `em.charged_particles3d-result-v1`(`field_layout` `tracing3d-charged-particles-v1`)이나
-`flow.particles3d-result-v1`(`tracing3d-drag-particles-v1`)입니다. P는 입자 수, S는
+`flow.particles3d-result-v1`(`tracing3d-drag-particles-v1`)이고, 아래의 광선은 `em.rays3d-result-v1`
+(`tracing3d-rays-v1`)입니다. P는 입자 수, S는
 출력 시각 수, N은 절점 수, T는 사면체 수, E는 모서리 수입니다.
 
 | 배열 | 모양 | 뜻 |
@@ -149,19 +173,33 @@ meshloom이며, meshloom에서는 형상 id나 부분 이름으로도 경계를 
 | `steps_per_relaxation_time` | (P,) | 구: 항력 완화 시간 하나에 든 단계 수의 최솟값. 항력은 정확히 적분하므로 1보다 작아도 안정하며, 속도 차이가 처음 생기는 과정을 나누어 보지 못했다는 뜻입니다 |
 | `particle_reynolds_number` | (P,) | 구: 유체와의 속도 차이로 셈한 가장 큰 레이놀즈 수 |
 
-요약의 `arrivals`는 경계마다 벽 동작, `stopped`와 `escaped` 개수, `arrival_time`과 `arrival_speed`의 최소·평균·최대를
-줍니다. **아무것도 도착하지 않은 곳에서는 0이 아니라 `null`입니다.** `count_by_status`는 끝난 방식마다 세고,
+광선은 메시, `release_index`, `final_status`, `arrival_boundary`, `reflection_count`, `final_tetrahedron`을 위와 같이
+저장하고 다음을 더합니다:
+
+| 배열 | 모양 | 뜻 |
+|---|---|---|
+| `position`, `ray_direction` | (P, 3) | 끝점(m)과 그곳의 단위 방향 |
+| `path_length`, `optical_path_length` | (P,) | m. 뒤의 것은 굴절률을 광선을 따라 적분한 값 |
+| `refraction_count` | (P,) | 굴절한 면의 수. 전반사와 거울은 `reflection_count` |
+| `facet_normal_count` | (P,) | `"smooth"`에서 면 자신의 법선을 대신 써야 했던 면의 수 |
+| `path_position`, `path_offsets` | (V, 3), (P + 1,) | 모든 경로의 꼭짓점. 광선 k는 `path_offsets[k]:path_offsets[k+1]` 행 |
+
+요약의 `arrivals`는 경계마다 벽 동작, `stopped`와 `escaped` 개수, `arrival_time`과 `arrival_speed`(광선은
+`optical_path_length`)의 최소·평균·최대를 줍니다. **아무것도 도착하지 않은 곳에서는 0이 아니라 `null`입니다.** `count_by_status`는 끝난 방식마다 세고,
 `count_not_arrived`는 벽에 닿지 못한 입자를 셉니다:
 
 | 상태 | 뜻 |
 |---|---|
-| `completed` | 마지막 출력 시각에 아직 안에 있음 |
+| `completed` | 입자: 마지막 출력 시각에 아직 안에 있음 |
 | `stopped`, `escaped` | 벽에 도착 |
-| `reflection_limit` | 한 단계에 100번 넘게 튐 |
+| `path_limit` | 광선: `maximum_path_length`에 이름(경고 없음) |
+| `interaction_limit` | 광선: 갇힌 광선처럼 면을 1,000번 만남 |
+| `reflection_limit` | 입자: 한 단계에 100번 넘게 튐 |
 | `speed_limit` | 전하: 빛의 속력의 10분의 1을 넘으려 함. 그 위에서는 풀이가 맞지 않음 |
 | `lost` | 메시를 따라가지 못함 |
 
-마지막 셋에는 엔진의 경고가 따릅니다. 속도 차이가 항력 법칙의 범위를 벗어나거나 밀도비가 10보다 작을 때도 경고합니다. 엔진 경고는 하나마다 물리 항목의 `W-TRACE-LIMITED` 진단 하나가 되어 요약과
+마지막 넷에는 엔진의 경고가 따릅니다. 속도 차이가 항력 법칙의 범위를 벗어나거나, 밀도비가 10보다 작거나, 매끈한 법선을
+면의 법선으로 바꿔야 했을 때도 경고합니다. 엔진 경고는 하나마다 물리 항목의 `W-TRACE-LIMITED` 진단 하나가 되어 요약과
 `log.txt`에 남습니다.
 
 이 유형들은 화면 없이 돌며 Studio는 열지 않습니다.
@@ -172,13 +210,24 @@ meshloom이며, meshloom에서는 형상 id나 부분 이름으로도 경계를 
 
 | 확인 | 한계 | 측정 |
 |---|---|---|
-| 추적한 모든 배열을 시험이 따로 만든 인수로 엔진을 직접 부른 결과와 비교: 푼 장, 균일장, 직교장, 장 없음, 무리 둘, 영역 둘, meshloom 경로의 이름 붙은 구, Stokes·Navier–Stokes(모서리 사면체를 나눈 메시)·균일 유동 | 비트 단위로 같음 | 같음 |
+| 추적한 모든 배열을 시험이 따로 만든 인수로 엔진을 직접 부른 결과와 비교: 푼 장, 균일장, 직교장, 장 없음, 무리 둘, 영역 둘, meshloom 경로의 이름 붙은 구, Stokes·Navier–Stokes(모서리 사면체를 나눈 메시)·균일 유동, 판·두 거울 사이·메시로 만든 구를 지나는 광선 | 비트 단위로 같음 | 같음 |
 | 푼 장과 `em.electrostatics3d`·`flow.stokes3d`·`flow.navier_stokes3d` 문서 | 비트 단위로 같음 | 같음 |
 | 두 판 사이의 비행 시간, s = a t²/2 | 1e-6 | 1.3e-8 |
 | 41개 시각의 사이클로트론 반지름 m v/(q B) | 1e-10 | 4.4e-15 |
 | Stokes 침강 속도 (ρp − ρf) g d²/(18 μ) | 1e-10 | 1.1e-16 |
 | 같은 문서를 mm, µm, m로 쓴 결과 | 균일 1e-12, 푼 장 1e-9 | 0, 0 |
+| 판의 두 면에서 Snell 법칙: 나가는 점(20 mm 기준), 방향, 광로 길이 | 1e-12 | 1.7e-16, 1.9e-17, 0 |
 | 도착 표와 배열에서 다시 센 값, 개수의 합은 P | 정확히 같음 | 같음 |
 | 거부의 코드와 경로, 메시 전 크기 거부 | 전부 | 전부 |
 
-엔진 자체의 물리는 [엔진 문서](../galerkin/particle_tracing.md#검증)에서 검증합니다.
+유리구(n = 1.5, 반지름 5 mm)는 메시를 메셔가 만들기 때문에 한계 없이 보고만 합니다. 축에서 2.8 mm 안의 광선 16개가 중심
+뒤 10 mm 평면에서 정확한 광선과 떨어진 거리의 rms입니다.
+
+| `mesh.element_size` | 사면체 | `"facet"` | `"smooth"` |
+|---|---|---|---|
+| 2 mm | 2,579 | 772 µm | 85 µm |
+| 1.4 mm(예제) | 6,747 | 373 µm | 57 µm |
+| 1 mm | 16,964 | 251 µm | 23 µm |
+
+엔진 자체의 물리는 엔진 문서에서 검증합니다: [입자](../galerkin/particle_tracing.md#검증),
+[광선](../galerkin/ray_tracing.md#검증).

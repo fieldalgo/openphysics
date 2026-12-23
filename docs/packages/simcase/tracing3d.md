@@ -1,17 +1,18 @@
-# 3D particle tracing documents (`em.charged_particles3d`, `flow.particles3d`)
+# 3D particle and ray tracing documents (`em.charged_particles3d`, `flow.particles3d`, `em.rays3d`)
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/tracing3d.md)
 
 [Documentation home](../../README.md)
 
-A tracing document follows particles through one version 1 `3d` component from JSON, without Python. The one physics
-entry holds both the field and the particles: when the field has to be solved, the document solves it first, on the
+A tracing document follows particles or light rays through one version 1 `3d` component from JSON, without Python. The
+one physics entry holds both the field and what is traced: when the field has to be solved, the document solves it first, on the
 same mesh, and then traces.
 
 | Type | Engine | Field |
 |---|---|---|
 | `em.charged_particles3d` | [`trace_charged_particles_3d`](../galerkin/particle_tracing.md) | electrostatic, solved from `prescribed_electric_potential` or uniform; uniform magnetic |
 | `flow.particles3d` | [`trace_drag_particles_3d`](../galerkin/particle_tracing.md) | a flow solved from `flow_model` and its boundary data or uniform; gravity; uniform electric |
+| `em.rays3d` | [`trace_rays_3d`](../galerkin/ray_tracing.md) | the `refractive_index` of each region's material |
 
 ```json
 {
@@ -40,7 +41,8 @@ same mesh, and then traces.
 
 This is `examples/simcase/tracing_electron_gap.json`: 16 electrons released at rest above one plate, stopped at the
 other. `tracing_proton_cyclotron.json` turns a proton in a uniform magnetic field, and
-`tracing_settling_duct.json` lets glass beads settle while a Stokes flow carries them along a duct.
+`tracing_settling_duct.json` lets glass beads settle while a Stokes flow carries them along a duct. `tracing_glass_ball_rays.json` focuses parallel rays with
+a glass ball.
 
 ```sh
 simcase run examples/simcase/tracing_electron_gap.json -o gap
@@ -60,28 +62,29 @@ or a part. Paths cross region boundaries unchanged.
 
 ## Releases
 
-`releases` names groups of particles, at least one:
+`releases` names groups of particles or rays, at least one:
 
 | Key | Meaning |
 |---|---|
 | `position` | the starting points, a list of `[x, y, z]` |
 | `grid` | in place of `position`: `origin`, `first_edge`, `second_edge` and `counts` [n, m]; the points are origin + first_edge i/(n − 1) + second_edge j/(m − 1), j running fastest. A count of 1 stays at the origin's side |
-| `initial_velocity` | one `[x, y, z]` for the group; for charges at most a tenth of the speed of light |
+| `initial_velocity` | particles: one `[x, y, z]` for the group; for charges at most a tenth of the speed of light |
 | `particle_charge`, `particle_mass` | `em.charged_particles3d`: of each particle of the group; the charge is signed |
 | `particle_diameter`, `particle_density` | `flow.particles3d`: of each sphere; the density not below the fluid's |
+| `ray_direction` | `em.rays3d`: one `[x, y, z]` for the group, of any length but zero |
 | `particle_charge` | `flow.particles3d`: with `electric_field`, required then and refused without it |
 
 A starting point outside the mesh is refused by its release and its number in it, before any field is solved.
 
 ## Walls
 
-`wall_actions` gives a boundary one of `"escape"` (the particle leaves there), `"stop"` (it stays there) or `"reflect"`
-(it bounces, keeping its speed). **Every other exterior face lets particles escape**, reported per mesh tag as
+`wall_actions` gives a boundary one of `"escape"` (it leaves there), `"stop"` (it stays there) or `"reflect"`
+(it bounces, keeping its speed; for rays a mirror). **Every other exterior face lets what reaches it escape**, reported per mesh tag as
 `I-DEFAULT-BOUNDARY`. Two names that share mesh faces are refused.
 
 ## Times
 
-`study` is `{"type": "transient", "time": {...}}` with the output times; the first is the start. `steps_per_interval`
+Rays have no time: their `study` is `{"type": "single"}`, the default. For particles `study` is `{"type": "transient", "time": {...}}` with the output times; the first is the start. `steps_per_interval`
 (default 1) equal steps lie between two of them. A path is stored at the output times only, but walls are met at the
 exact point on the way: arrival times do not depend on where the output times lie.
 
@@ -126,16 +129,38 @@ The coupling is one way: particles do not act on the flow or on each other. The 
 particle lighter than the fluid is refused and one less than ten times as dense is warned about. Not taken: a magnetic
 field, a solved electric field, a body force of the fluid.
 
+## `em.rays3d`: the medium
+
+```json
+"rays": {
+  "type": "em.rays3d",
+  "surface_normals": "smooth",
+  "releases": {"bundle": {"grid": {"...": "..."}, "ray_direction": [0, 0, 1]}},
+  "wall_actions": {"z1": "stop"}
+}
+```
+
+- **Index**: each region's material gives `refractive_index`, one real number of at least 1; `"physmat:vacuum"` is 1.
+  Rays are straight in a region, bend by Snell's law where the index changes, and reflect totally where they must.
+  Outside the mesh there is no medium: a ray that escapes leaves along the direction it had inside.
+- **`surface_normals`**: `"facet"` (default) refracts at the plane mesh faces, exact for plane surfaces; `"smooth"`
+  interpolates vertex normals, for curved ones.
+- **`maximum_path_length`**: where to end a ray that finds no way out; absent means 100 diagonals of the mesh.
+
+Not taken: a dispersion model, a complex or graded index, exact normals of a shape, polarization, amplitude, partial
+reflection. For graded media and exact normals use [galerkin directly](../galerkin/ray_tracing.md).
+
 ## Limits, checked before meshing
 
-10,000 particles; 2,000,000 stored points (particles × output times); 100,000 steps (`steps_per_interval` ×
+10,000 particles or rays; 2,000,000 stored points (particles × output times); 100,000 steps (`steps_per_interval` ×
 intervals). Larger documents are refused at the key that makes them so (`E-DOMAIN`).
 
 ## Results
 
-`result_format` `em.charged_particles3d-result-v1` (`field_layout` `tracing3d-charged-particles-v1`) or
-`flow.particles3d-result-v1` (`tracing3d-drag-particles-v1`). P is the number of
-particles, S of output times, N of nodes, T of tetrahedra, E of edges.
+The `result_format` is `em.charged_particles3d-result-v1` (`field_layout` `tracing3d-charged-particles-v1`) or
+`flow.particles3d-result-v1` (`tracing3d-drag-particles-v1`), and for rays, further down, `em.rays3d-result-v1`
+(`tracing3d-rays-v1`). P is the number of particles or rays, S of output times, N of nodes, T of tetrahedra, E of
+edges.
 
 | Array | Shape | Meaning |
 |---|---|---|
@@ -153,20 +178,33 @@ particles, S of output times, N of nodes, T of tetrahedra, E of edges.
 | `steps_per_relaxation_time` | (P,) | spheres: the fewest steps within the drag relaxation time. The drag is integrated exactly, so a value below 1 is stable; it means that the start-up of the slip is not resolved |
 | `particle_reynolds_number` | (P,) | spheres: the largest Reynolds number of the slip |
 
+Rays save the mesh, `release_index`, `final_status`, `arrival_boundary`, `reflection_count` and `final_tetrahedron` as
+above, and:
+
+| Array | Shape | Meaning |
+|---|---|---|
+| `position`, `ray_direction` | (P, 3) | the end point in m, and the unit direction there |
+| `path_length`, `optical_path_length` | (P,) | m; the second is the index integrated along the ray |
+| `refraction_count` | (P,) | surfaces refracted at; `reflection_count` holds total reflections and mirrors |
+| `facet_normal_count` | (P,) | with `"smooth"`, surfaces where the face's own normal had to be used |
+| `path_position`, `path_offsets` | (V, 3), (P + 1,) | the vertices of all paths; ray k has the rows `path_offsets[k]:path_offsets[k+1]` |
+
 The summary's `arrivals` gives, for each boundary, its wall action, the number `stopped` and `escaped`, and the
-minimum, mean and maximum `arrival_time` and `arrival_speed`. **Where nothing arrived these are `null`, not 0.**
+minimum, mean and maximum `arrival_time` and `arrival_speed`, or for rays `optical_path_length`. **Where nothing arrived these are `null`, not 0.**
 `count_by_status` counts every way to end, and `count_not_arrived` those that reached no wall:
 
 | Status | Meaning |
 |---|---|
-| `completed` | still inside at the last output time |
+| `completed` | particles: still inside at the last output time |
 | `stopped`, `escaped` | arrived at a wall |
-| `reflection_limit` | more than 100 reflections in one step |
+| `path_limit` | rays: reached `maximum_path_length` (no warning) |
+| `interaction_limit` | rays: met 1,000 surfaces, as a trapped ray does |
+| `reflection_limit` | particles: more than 100 reflections in one step |
 | `speed_limit` | charges: about to pass a tenth of the speed of light, where the solve does not hold |
 | `lost` | the walk through the mesh failed |
 
-The last three come with a warning of the engine, which also warns when the slip leaves the range of the drag law and
-when the density ratio is below 10. Every engine warning becomes one `W-TRACE-LIMITED` diagnostic at the
+The last four come with a warning of the engine, which also warns when the slip leaves the range of the drag law, when
+the density ratio is below 10 and when a smooth normal had to be replaced. Every engine warning becomes one `W-TRACE-LIMITED` diagnostic at the
 physics entry, in the summary and in `log.txt`.
 
 The types run headless; Studio does not open them.
@@ -177,13 +215,24 @@ Registered before the implementation; `tests/simcase/test_tracing3d.py`.
 
 | Check | Limit | Measured |
 |---|---|---|
-| every traced array against a direct engine call with the test's own arguments: solved, uniform, crossed and no field, two releases, two regions, a named sphere on the meshloom route; Stokes, Navier–Stokes (on a mesh with split corner tetrahedra) and uniform flow | same bits | same |
+| every traced array against a direct engine call with the test's own arguments: solved, uniform, crossed and no field, two releases, two regions, a named sphere on the meshloom route; Stokes, Navier–Stokes (on a mesh with split corner tetrahedra) and uniform flow; rays through a plate, between mirrors and through a meshed ball | same bits | same |
 | the solved field against the `em.electrostatics3d`, `flow.stokes3d` or `flow.navier_stokes3d` document | same bits | same |
 | flight time between plates, s = a t²/2 | 1e-6 | 1.3e-8 |
 | cyclotron radius m v/(q B) over 41 times | 1e-10 | 4.4e-15 |
 | Stokes settling speed (ρp − ρf) g d²/(18 μ) | 1e-10 | 1.1e-16 |
 | the same document written in mm, µm and m | 1e-12 uniform, 1e-9 solved | 0, 0 |
+| Snell's law at both faces of a plate: exit point (of 20 mm), direction, optical path | 1e-12 | 1.7e-16, 1.9e-17, 0 |
 | the arrival table against a recount from the arrays; counts add up to P | exact | exact |
 | refusals, by code and path; sizes refused before meshing | all | all |
 
-The physics of the engine itself is validated on [its own page](../galerkin/particle_tracing.md#validation).
+The glass ball (n = 1.5, radius 5 mm) is reported, without a limit, because its mesh comes from the mesher: 16 rays
+within 2.8 mm of the axis, rms distance from the exact ray in the plane 10 mm behind the centre.
+
+| `mesh.element_size` | Tetrahedra | `"facet"` | `"smooth"` |
+|---|---|---|---|
+| 2 mm | 2,579 | 772 µm | 85 µm |
+| 1.4 mm (the example) | 6,747 | 373 µm | 57 µm |
+| 1 mm | 16,964 | 251 µm | 23 µm |
+
+The physics of the engines themselves is validated on their own pages: [particles](../galerkin/particle_tracing.md#validation),
+[rays](../galerkin/ray_tracing.md#validation).
