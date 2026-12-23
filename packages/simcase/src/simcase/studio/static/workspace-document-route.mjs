@@ -2,7 +2,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 //
-// A document with one physics entry goes to the page that runs its type: the 3D model, Transient magnetics,
+// A document with one physics entry goes to the page that runs its type: the 3D model, 2D magnetics,
 // Plates and shells, 2D physics or 3D frames. Everything else (several physics, a coupled document, heat and optical modes on
 // regions, a type no page runs) opens in the multiphysics view, whose Run says when Studio does not run the model.
 import {MODEL3D_KINDS} from './workspace-model3d-session.mjs';
