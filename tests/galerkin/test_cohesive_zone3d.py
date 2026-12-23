@@ -1,0 +1,311 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""galerkin.cohesive_zone3d: the mixed-mode law, single elements and small double cantilever beams (DCB).
+
+The law without a mesh, a patch test on an oblique interface, separation of a pair of elements in pure and mixed
+mode against the closed-form toughness, and small DCB runs: damage never heals, unloading is linear, the answer
+does not depend on the units, the orientation or the numbering. The DCB and ENF studies against independent
+fracture mechanics are in docs/packages/galerkin/cohesive_zone3d.md. Tolerances are the pre-registered ones.
+"""
+import numpy as np
+import pytest
+
+from galerkin.cohesive_zone2d import CohesiveLaw2D
+from galerkin.cohesive_zone3d import (CohesiveConvergenceError, CohesiveLaw3D, CohesiveZone3DResult,
+                                      solve_cohesive_zone_3d)
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
+
+E, NU = 70e9, 0.3
+G1, G2 = 300.0, 600.0
+N = 30e6
+S = N * np.sqrt(G2 / G1)
+K = 1e16
+LAW = dict(cohesive_stiffness=K, cohesive_normal_strength=N, cohesive_shear_strength=S,
+           mode_i_fracture_energy=G1, mode_ii_fracture_energy=G2, mixed_mode_exponent=2.0)
+
+
+def two_bodies(xs, ys, zs, move=lambda p: p):
+    """The box mesh on the grid (xs, ys, zs), zs[0] = 0, and its mirror image below z = 0, with separate nodes.
+
+    Tags are box_mesh's x0 ... z1 with "up_" and "lo_"; the interface is lo_z0 | up_z0. ``move`` maps the nodes."""
+    box = box_mesh(1, 1, 1, len(xs) - 1, len(ys) - 1, len(zs) - 1)
+    index = np.rint(box.nodes * [len(xs) - 1, len(ys) - 1, len(zs) - 1]).astype(int)
+    up = np.column_stack([np.asarray(axis, dtype=float)[index[:, c]] for c, axis in enumerate((xs, ys, zs))])
+    count = len(up)
+    faces = {}
+    for tag, f in box.tagged_faces.items():
+        faces["up_" + tag], faces["lo_" + tag] = f, f[:, [1, 0, 2]] + count
+    mesh = Mesh3D(move(np.vstack([up, up * [1, 1, -1]])), np.vstack([box.tets, box.tets[:, [1, 0, 2, 3]] + count]),
+                  {tag: np.unique(f) for tag, f in faces.items()}, regions=np.repeat([0, 1], len(box.tets)),
+                  region_names=["upper", "lower"], tagged_faces=faces)
+    return QuadraticMesh3D.from_mesh(mesh)
+
+
+PAIR = ("lo_z0", "up_z0")
+
+
+# ------------------------------------------------------------------------------------------------ the law
+
+def test_mixed_mode_area_is_the_bk_toughness_and_the_peak_is_k_delta0():            # M1
+    law = CohesiveLaw3D(**LAW)
+    for b in (0.0, 0.25, 0.5, 0.75, 1.0):
+        gc = G1 + (G2 - G1) * b ** 2
+        d0 = np.sqrt((N / K) ** 2 + ((S / K) ** 2 - (N / K) ** 2) * b ** 2)
+        df = 2 * gc / (K * d0)
+        lam = np.unique(np.concatenate([np.linspace(0, 1.2 * df, 4001), [d0, df]]))
+        sep = lam[:, None] * [np.sqrt(b) * 0.6, np.sqrt(b) * 0.8, np.sqrt(1 - b)]
+        traction, damage, _ = law.evaluate(interface_separation=sep, damage=np.zeros(len(lam)))
+        assert sum(np.trapezoid(traction[:, c], sep[:, c]) for c in range(3)) == pytest.approx(gc, rel=1e-9)
+        assert np.max(np.linalg.norm(traction, axis=1)) == pytest.approx(K * d0, rel=1e-12)
+        assert damage[-1] == 1.0 and np.all(np.diff(damage) >= 0)
+
+
+def test_consistent_tangent_matches_central_differences():                          # M2
+    law = CohesiveLaw3D(**LAW)
+    rng = np.random.default_rng(0)
+    # 2000 states, less those within 1e-6 (relative) of a kink of the law, where it has no derivative
+    sep = rng.normal(size=(2000, 3)) * rng.choice([3e-9, 1e-8, 1e-6, 1e-5], size=(2000, 1))
+    hist = rng.choice([0.0, 0.1, 0.5, 0.9], size=2000)
+    _, damage, tangent = law.evaluate(interface_separation=sep, damage=hist)
+    lam = np.sqrt(sep[:, 0] ** 2 + sep[:, 1] ** 2 + np.maximum(sep[:, 2], 0) ** 2)
+    be = ((sep[:, 0] ** 2 + sep[:, 1] ** 2) / lam ** 2) ** 2
+    d0 = np.sqrt((N / K) ** 2 + ((S / K) ** 2 - (N / K) ** 2) * be)
+    df = 2 * (G1 + (G2 - G1) * be) / (K * d0)
+    trial = np.clip(df * (lam - d0) / (lam * (df - d0)), 0, 1)
+    smooth = ((np.abs(lam / d0 - 1) > 1e-6) & (np.abs(lam / df - 1) > 1e-6) & (np.abs(trial - hist) > 1e-6)
+              | (trial == 0) & (hist == 0) & (np.abs(lam / d0 - 1) > 1e-6))
+    smooth &= np.abs(sep[:, 2]) > 1e-6 * np.abs(sep).max(axis=1)
+    for band in (-0.01 * N / K, 0.01 * N / K):
+        smooth &= np.abs(sep[:, 2] - band) > 1e-6 * np.abs(sep).max(axis=1)
+    assert smooth.sum() > 1900 and np.sum(damage[smooth] > hist[smooth]) > 300
+    step = 1e-7 * np.abs(sep).max(axis=1)
+    worst = 0.0
+    for c in range(3):
+        shift = step[:, None] * np.eye(3)[c]
+        high, low = (law.evaluate(interface_separation=sep + s * shift, damage=hist)[0] for s in (1, -1))
+        worst = max(worst, np.max(np.abs((high - low) / (2 * step[:, None]) - tangent[:, :, c])[smooth]))
+    assert worst <= 1e-6 * K
+
+
+def test_the_law_does_not_depend_on_the_tangent_axes_and_reduces_to_2d():           # M3
+    law, plane = CohesiveLaw3D(**LAW), CohesiveLaw2D(**LAW)
+    rng = np.random.default_rng(1)
+    sep = rng.normal(size=(500, 3)) * rng.choice([3e-9, 1e-8, 1e-6, 1e-5], size=(500, 1))
+    hist = rng.choice([0.0, 0.3, 0.9, 1.0], size=500)
+    traction, damage, tangent = law.evaluate(interface_separation=sep, damage=hist)
+    c, s = np.cos(0.7), np.sin(0.7)
+    turn = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+    turned = law.evaluate(interface_separation=sep @ turn.T, damage=hist)
+    size = np.maximum(np.linalg.norm(traction, axis=1), 1e-300)
+    assert np.max(np.abs(turned[0] - traction @ turn.T) / size[:, None]) <= 1e-12 * K * 1e-5 / size.min() + 1e-12
+    assert np.max(np.abs(turned[1] - damage)) <= 1e-12
+    assert np.max(np.abs(turned[2] - turn @ tangent @ turn.T)) <= 1e-12 * np.max(np.abs(tangent))
+    sep[:, 1] = 0.0
+    traction, damage, tangent = law.evaluate(interface_separation=sep, damage=hist)
+    flat = plane.evaluate(interface_separation=sep[:, [0, 2]], damage=hist)
+    assert np.allclose(traction[:, [0, 2]], flat[0], rtol=1e-12, atol=0) and np.all(traction[:, 1] == 0)
+    assert np.allclose(damage, flat[1], rtol=1e-12, atol=0)
+    assert np.max(np.abs(tangent[:, [0, 2]][:, :, [0, 2]] - flat[2])) <= 1e-12 * K
+
+
+def test_damage_does_not_heal_and_unloading_is_secant():                            # M4
+    law = CohesiveLaw3D(**LAW)
+    top = 0.5 * (N / K + 2 * G1 / N)
+    _, damage, _ = law.evaluate(interface_separation=[[0, 0, top]], damage=[0.0])
+    sep = np.linspace(0.05, 0.99, 10)[:, None] * [0, 0, top]
+    traction, after, _ = law.evaluate(interface_separation=sep, damage=np.full(10, damage[0]))
+    assert np.array_equal(after, np.full(10, damage[0]))
+    assert np.allclose(traction[:, 2], (1 - damage[0]) * K * sep[:, 2], rtol=1e-12, atol=0)
+    closed = law.evaluate(interface_separation=[[0, 0, -1e-8]], damage=[1.0])[0]
+    assert closed[0, 2] == pytest.approx(-K * 1e-8, rel=1e-12)                      # contact with the full stiffness
+
+
+def test_law_refuses_inconsistent_data():
+    with pytest.raises(ValueError, match="mode I"):
+        CohesiveLaw3D(**{**LAW, "mode_i_fracture_energy": 1e-3})
+    with pytest.raises(ValueError, match="mixed_mode_exponent"):
+        CohesiveLaw3D(**{**LAW, "mixed_mode_exponent": 0.5})
+    with pytest.raises(TypeError):
+        CohesiveLaw3D(**{**LAW, "cohesive_stiffness": "1e16"})
+    with pytest.raises(ValueError, match="damage"):
+        CohesiveLaw3D(**LAW).evaluate(interface_separation=[[0, 0, 1e-9]], damage=[1.5])
+
+
+# ---------------------------------------------------------------------------------------- single elements
+
+def test_uniform_traction_on_an_oblique_interface():                                # P1
+    """Uniaxial stress sigma through a tilted interface: the separation is sigma n_z / K along z everywhere."""
+    def tilt(p):
+        x, y, z = p.T
+        plane = 0.2 * x + 0.1 * y
+        return np.column_stack([x, y, plane + z * (1 - np.sign(z) * plane)])
+    mesh = two_bodies(np.linspace(0, 1, 3), np.linspace(0, 1, 3), [0, 1.0], tilt)
+    p = mesh.nodes
+
+    def node(x, y):
+        return int(np.flatnonzero(np.all(np.abs(p - [x, y, -1]) < 1e-12, axis=1))[0])
+    supports = {(node(0, 0), c): 0.0 for c in range(3)}
+    supports |= {(node(1, 0), 1): 0.0, (node(1, 0), 2): 0.0, (node(0, 1), 2): 0.0}
+    law = CohesiveLaw3D(**{**LAW, "cohesive_stiffness": 1e11, "mode_i_fracture_energy": 3e4,
+                           "mode_ii_fracture_energy": 6e4})
+    pull = {("up_z1", 2): 1.0, ("lo_z1", 2): -1.0}
+    r = solve_cohesive_zone_3d(mesh, youngs_modulus=E, poisson_ratio=NU,
+                               cohesive_interface=PAIR, cohesive_law=law, prescribed_displacement=supports,
+                               load_pattern=pull, control_pattern=pull, control_displacement=[1e-5])
+    assert r.damage.max() == 0
+    normal = r.interface_axes[:, 2]
+    assert np.allclose(normal, np.array([-0.2, -0.1, 1]) / np.sqrt(1.05), rtol=1e-12)
+    sigma = r.force[0]                                                              # over an area of 1 m^2
+    jump = np.einsum("epi,eij->epj", r.interface_separation, r.interface_axes)
+    exact = sigma * normal[:, None, 2:] * [0, 0, 1] / 1e11
+    assert np.max(np.abs(jump - exact)) <= 1e-8 * np.abs(exact).max()
+
+
+def pull_apart(direction, steps):
+    """A stiff upper body leaves a fixed lower one along ``direction`` (sliding 1, sliding 2, opening).
+
+    The bodies are turned so that the direction is z, and the upper one may only move along z: it cannot rotate,
+    so the separation stays proportional and uniform. A layer of 1 Pa, held at its top, keeps it from floating
+    once it is separated."""
+    direction = np.asarray(direction, dtype=float)
+    side = np.cross(direction, [0, 0, 1.0]) if abs(direction[2]) < 0.9 else np.array([1.0, 0, 0])
+    side /= np.linalg.norm(side)
+    turn = np.stack([side, np.cross(direction, side), direction])
+    linear = two_bodies([0, 1e-3], [0, 1e-3], [0, 1e-3, 2e-3], lambda p: p @ turn.T).linear_mesh
+    height = (linear.nodes[linear.tets].mean(axis=1) @ turn)[:, 2]
+    mesh = QuadraticMesh3D.from_mesh(Mesh3D(
+        linear.nodes.copy(), linear.tets.copy(), {k: v.copy() for k, v in linear.boundary.items()},
+        regions=np.where(height > 1e-3, 1, 0),
+        region_names=["stiff", "soft"], tagged_faces={k: v.copy() for k, v in linear.tagged_faces.items()}))
+    lower = np.unique(mesh.tets[height < 0])
+    held = {(int(n), c): 0.0 for n in lower for c in range(3)}
+    held |= {(int(n), c): 0.0 for n in np.setdiff1d(np.arange(mesh.num_nodes), lower) for c in range(2)}
+    held |= {("up_z1", c): 0.0 for c in range(3)}
+    pattern = {("up_z0", 2): 1.0}
+    return solve_cohesive_zone_3d(mesh, youngs_modulus={"stiff": E, "soft": 1.0}, poisson_ratio=0.0,
+                                  cohesive_interface=PAIR, cohesive_law=CohesiveLaw3D(**LAW),
+                                  prescribed_displacement=held, load_pattern=pattern, control_pattern=pattern,
+                                  control_displacement=steps)
+
+
+@pytest.mark.parametrize("direction, b", [((0, 0, 1), 0.0), ((1, 0, 0), 1.0), ((0, 1, 0), 1.0), ((0.6, 0.8, 0), 1.0),
+                                          ((np.sqrt(0.5), 0, np.sqrt(0.5)), 0.5)])
+@pytest.mark.filterwarnings("ignore:load step 0")                                  # one step: its work is not integrated
+def test_a_separated_element_has_dissipated_its_toughness(direction, b):            # P2 and P3
+    gc = G1 + (G2 - G1) * b ** 2
+    onset = np.sqrt(N ** 2 + (S ** 2 - N ** 2) * b ** 2) / K
+    final = 2 * gc / (K * onset)
+    for steps in (np.r_[0.5 * onset, np.linspace(onset, 1.1 * final, 12)], [1.1 * final]):
+        r = pull_apart(direction, steps)
+        assert np.all(r.damage[-1] == 1.0)
+        assert r.dissipated_energy[-1] == pytest.approx(gc * 1e-6, rel=1e-6)
+        assert r.delaminated_area[-1] == pytest.approx(1e-6, rel=1e-12) and r.process_zone_area[-1] == 0
+
+
+# ------------------------------------------------------------------------------------------- a small DCB
+
+STEPS = np.r_[0.1, 0.2, np.arange(0.24, 0.401, 0.02), 0.2, 0.0, 0.2, 0.4, 0.42] * 1e-3
+TOP = 10                                                                            # the last step at 0.4 mm
+
+
+def small_dcb(length=1.0, force=1.0, turn=np.eye(3), steps=STEPS, tilt=0.0, **options):
+    """A 14 mm DCB, 4 mm wide, arms 1.5 mm, pre-crack 6 mm, one arm-end force tilted along the width by ``tilt``
+    (mixed mode); every length times ``length``, every force times ``force``, the body turned by ``turn``."""
+    mesh = two_bodies(np.r_[0, 3, np.arange(5, 11), 14] * 1e-3 * length, np.linspace(0, 4e-3, 3) * length,
+                      np.array([0, 1.5e-3]) * length, lambda p: p @ turn.T)
+    row = mesh.tagged_faces["lo_z0"][:, :3]
+    pre = ((mesh.nodes[row].mean(axis=1) @ turn)[:, 0] < 6e-3 * length).astype(float)
+
+    def pattern(tag, vector):
+        return {(tag, c): float(w) for c, w in enumerate(turn @ vector) if w}
+    ends = pattern("up_x0", [0, tilt, 1.0]) | pattern("lo_x0", [0, 0, -1.0])
+    law = CohesiveLaw3D(cohesive_stiffness=K * force / length, cohesive_normal_strength=N * force,
+                        cohesive_shear_strength=S * force, mode_i_fracture_energy=G1 * force * length,
+                        mode_ii_fracture_energy=G2 * force * length)
+    return solve_cohesive_zone_3d(
+        mesh, youngs_modulus=E * force, poisson_ratio=NU, cohesive_interface=PAIR, cohesive_law=law,
+        prescribed_displacement={(tag, c): 0.0 for tag in ("up_x1", "lo_x1") for c in range(3)},
+        load_pattern=ends, control_pattern=ends, control_displacement=np.asarray(steps) * length,
+        initial_damage=pre, **options)
+
+
+@pytest.fixture(scope="module")
+def run():
+    return small_dcb()
+
+
+@pytest.mark.filterwarnings("ignore:load step 0")
+def test_damage_is_irreversible_and_unloading_is_linear(run):                               # I1-I5 on the small mesh
+    r = run
+    assert isinstance(r, CohesiveZone3DResult) and r.UNITS["force"] == "N"
+    assert r.delaminated_area[TOP] > 4e-3 * (6e-3 + 1e-3) and r.force[TOP] < 0.95 * r.force.max()
+    assert np.all(np.diff(r.damage, axis=0) >= 0)
+    assert np.array_equal(r.damage[TOP], r.damage[TOP + 2]) and np.max(r.damage[TOP + 4] - r.damage[TOP]) <= 1e-12
+    secant = r.force[TOP] / r.control_displacement[TOP]
+    for j in (TOP + 1, TOP + 3, TOP + 4):
+        assert r.force[j] == pytest.approx(secant * r.control_displacement[j], rel=1e-6)
+    assert abs(r.force[TOP + 2]) <= 5e-4 * r.force.max()                            # the closing band's force
+    assert np.any(r.damage[-1] > r.damage[TOP] + 1e-3)
+    straight = small_dcb(steps=np.r_[0.4, 0.42] * 1e-3)                             # one step, never unloaded
+    assert np.allclose(straight.force, r.force[[TOP, -1]], rtol=1e-6)
+    assert np.allclose(r.load_point_displacement, r.control_displacement, rtol=1e-12)
+
+
+@pytest.mark.parametrize("length, force", [(1e-9 / 14e-3, 1.0), (1e-6 / 14e-3, 1.0), (1 / 14e-3, 1.0),
+                                           (1e3 / 14e-3, 1.0), (1.0, 1e-9), (1.0, 1e3)])
+def test_the_answer_does_not_depend_on_the_units(run, length, force):               # U: specimens of 1e-9 to 1e3 m
+    r = small_dcb(length, force)
+    peak = run.force.max()
+    assert np.max(np.abs(r.force / (force * length ** 2) - run.force)) <= 1e-6 * peak
+    assert np.max(np.abs(r.damage - run.damage)) <= 1e-6
+    assert np.allclose(r.dissipated_energy / (force * length ** 3), run.dissipated_energy, rtol=1e-6)
+
+
+def test_the_answer_does_not_depend_on_the_orientation():                           # M5
+    steps = np.r_[0.2, 0.3, 0.36] * 1e-3
+    reference = small_dcb(steps=steps, tilt=2.0)
+    sliding = np.abs(reference.interface_separation[..., :2]).max()
+    assert reference.damage[-1].max() == 1.0 and sliding > 0.05 * reference.interface_separation[..., 2].max()
+    about_the_normal = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1.0]])
+    cyclic = np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0.0]])
+    for turn in (about_the_normal, cyclic):
+        r = small_dcb(steps=steps, tilt=2.0, turn=turn)
+        assert np.allclose(r.force, reference.force, rtol=1e-7)
+        assert np.allclose(r.dissipated_energy, reference.dissipated_energy, rtol=1e-7)
+
+
+# ------------------------------------------------------------------------------------------------ inputs
+
+def test_solver_refuses_bad_inputs():
+    mesh = two_bodies([0, 1.0], [0, 1.0], [0, 1.0])
+    good = dict(youngs_modulus=E, poisson_ratio=NU, cohesive_interface=PAIR, cohesive_law=CohesiveLaw3D(**LAW),
+                prescribed_displacement={("lo_z1", c): 0.0 for c in range(3)}, load_pattern={("up_z1", 2): 1.0},
+                control_pattern={("up_z1", 2): 1.0}, control_displacement=[1e-9])
+    assert solve_cohesive_zone_3d(mesh, **good).force[0] > 0
+    for error, match, change in (
+            (ValueError, "homogeneous", {"prescribed_displacement": {("lo_z1", 0): 1e-6}}),
+            (ValueError, "face tag", {"load_pattern": {("nowhere", 2): 1.0}}),
+            (ValueError, "component", {"control_pattern": {("up_z1", 3): 1.0}}),
+            (ValueError, "supported", {"load_pattern": {("lo_z1", 2): 1.0}}),
+            (ValueError, "matching", {"cohesive_interface": ("lo_z0", "up_z1")}),
+            (ValueError, "pair", {"cohesive_interface": "lo_z0"}),
+            (ValueError, "per interface element", {"initial_damage": [0.0]}),
+            (ValueError, "nonempty", {"control_displacement": []}),
+            (TypeError, "CohesiveLaw3D", {"cohesive_law": CohesiveLaw2D(**LAW)}),
+            (ValueError, "iteration_limit", {"iteration_limit": 0})):
+        with pytest.raises(error, match=match):
+            solve_cohesive_zone_3d(mesh, **{**good, **change})
+    with pytest.raises(TypeError, match="QuadraticMesh3D"):
+        solve_cohesive_zone_3d(mesh.linear_mesh, **good)
+
+
+def test_convergence_error_names_the_step():
+    with pytest.raises(CohesiveConvergenceError) as info:
+        small_dcb(steps=[1e-6, 1e-3], iteration_limit=1)
+    assert info.value.step_index == 1
+
+
+def test_a_step_too_large_for_the_work_integral_warns():
+    with pytest.warns(RuntimeWarning, match="load step 0 .* smaller steps"):
+        small_dcb(steps=[0.4e-3])
