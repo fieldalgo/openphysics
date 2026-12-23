@@ -876,6 +876,7 @@
     "tests/simcase/test_derived.py": 27.8,
     "tests/simcase/test_diagnostics_one_path_prefix.py": 0.3,
     "tests/simcase/test_dropped_features_once.py": 21.9,
+    "tests/simcase/test_effective_material.py": 12.0,
     "tests/simcase/test_electric_joule.py": 2.7,
     "tests/simcase/test_electric_regions.py": 6.3,
     "tests/simcase/test_electrochemistry2d.py": 87.6,
