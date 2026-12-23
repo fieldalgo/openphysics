@@ -24,7 +24,7 @@ import time
 
 import numpy as np
 
-from . import thermal3d, thermal3d_natural
+from . import anisotropic3d, thermal3d, thermal3d_natural
 from .diagnostics import DocumentError
 from .heat_range import add_range_note, add_time_note, diffusivities
 from .registry import PhysicsKind, register
@@ -35,7 +35,7 @@ RESULT_FORMAT = "thermal.transient3d-result-v2"     # v2: outward_heat_rate_by_b
 RESULT_FORMAT_RADIATION = "thermal.transient3d-result-v3"
 FIELD_LAYOUT = "thermal3d-transient-p1-node-tet-regions-v1"
 ALLOWED_KEYS = frozenset({"type", "initial_temperature", "prescribed_temperature", "heat_source_density",
-                          "heat_source_window", "inward_heat_flux", "convection", "radiation"})
+                          "heat_source_window", "inward_heat_flux", "convection", "radiation", "material_axes"})
 #: the most study times a document takes, and the most temperature values (times x nodes) a run holds
 MAXIMUM_TIMES = 200
 MAXIMUM_VALUES = 20_000_000
@@ -108,7 +108,7 @@ def _slots():
              "forms": ["BD", "AV"], "required": True},
             {"pattern": f"{p}.radiation.*.ambient_temperature", "kind": "quantity", "quantity": "ambient_temperature",
              "forms": ["QS", "AV"], "required": True}]
-    return tuple(out)
+    return tuple(out + anisotropic3d.physics_slots(p))
 
 
 def natural_groups(p) -> dict:
@@ -201,6 +201,8 @@ def validate_transient3d(doc) -> None:
             if key not in materials[mname]:
                 _refuse(thermal3d.property_missing(key, mname, region, PHYSICS), f"{where}.{key}",
                         "E-PROPERTY-MISSING")
+    anisotropic3d.check_axes(doc, plan, path, directional=anisotropic3d.check_conductivity(doc, plan, path),
+                             records=False, turns="a thermal_conductivity of three values")
     initial = float(p["initial_temperature"])
     prescribed = p.get("prescribed_temperature") or {}
     for key, value in prescribed.items():
@@ -262,8 +264,7 @@ def solver_inputs(doc, mesh, built):
     name, p = next(iter(doc.si["physics"].items()))
     materials = doc.si["materials"]
     table = thermal3d._region_materials(doc, mesh)
-    from .thermal_conductivity_table import conductivity_argument
-    kappa = {r: conductivity_argument(materials[m]["thermal_conductivity"]) for r, m in table.items()}
+    kappa = anisotropic3d.conductivities(doc, table)
     capacity = {r: float(materials[m]["volumetric_heat_capacity"]) for r, m in table.items()}
     source = p.get("heat_source_density")
     if isinstance(source, dict):
@@ -680,6 +681,8 @@ class Transient3DRunResult:
         if tables:
             result["thermal_conductivity_model"] = tables
             result["newton_residuals"] = [[float(r) for r in step] for step in (s.newton_residuals or ())]
+        result.update(anisotropic3d.summary_entries(
+            doc, table, anisotropic3d.directional_regions(doc, table, "thermal_conductivity")))
         results_common.dumps_summary(result)            # finite JSON only
         return result
 
@@ -740,6 +743,7 @@ def summary_transient3d(doc) -> str:
     out.append("  no heat_source_density" if source is None else
                "  heat_source_density given" + ("" if window is None else f", on from {window[0]:.6g} s to "
                                                                           f"{window[1]:.6g} s"))
+    out += anisotropic3d.conductivity_lines(doc)
     out.append(f"  result: {RESULT_FORMAT_RADIATION if p.get('radiation') else RESULT_FORMAT}; layout: {FIELD_LAYOUT}")
     return "\n".join(out)
 
