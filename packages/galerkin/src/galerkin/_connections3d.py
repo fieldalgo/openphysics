@@ -403,13 +403,25 @@ class Connected:
                              f"motion{'' if free == 1 else 's'} of the solids, links and pretension sections; add "
                              "supports, springs or links")
 
-    def ties(self, links):
-        """(n, 2) node pairs that join solids stiffly: bonds, pretension sections and, with ``links``, each rigid link's nodes."""
+    def ties(self, most=None):
+        """(n, 2) node pairs that join solids stiffly: bonds, pretension sections and the nodes of each rigid link that holds
+        at most ``most`` solids (default: any number), those that bonds and sections join counting as one."""
         pairs = [np.column_stack((a.ravel(), b.ravel())) for a, b in self.bonded]
         pairs += [np.column_stack((section.a, section.b)) for section in self.sections]
-        pairs += [np.column_stack((np.full(len(point.nodes), point.nodes[0]), point.nodes))
-                  for point in (self.rigid if links else ())]
+        if most is None or (most > 0 and self.rigid):
+            part = None if most is None else self._solids(np.concatenate(pairs) if pairs else None)
+            pairs += [np.column_stack((np.full(len(point.nodes), point.nodes[0]), point.nodes)) for point in self.rigid
+                      if part is None or len(np.unique(part[point.nodes])) <= most]
         return np.concatenate(pairs) if pairs else np.zeros((0, 2), dtype=int)
+
+    def _solids(self, ties=None):
+        """The solid of each node: tetrahedra joined by shared nodes and by the node pairs ``ties``."""
+        count, tets = self.mesh.num_nodes, np.asarray(self.mesh.tets)
+        ends = np.column_stack((np.repeat(tets[:, 0], tets.shape[1] - 1), tets[:, 1:].ravel()))
+        if ties is not None:
+            ends = np.concatenate((ends, ties))
+        return sparse.csgraph.connected_components(
+            sparse.coo_matrix((np.ones(len(ends), dtype=bool), ends.T), shape=(count, count)), directed=False)[1]
 
     def holders(self, ties=None):
         """``{(node, component): 0.}`` of the nodes that hold each solid, as supports for the rule of ``slender_solids``.
@@ -417,13 +429,7 @@ class Connected:
         Supports and held link points hold a solid; along an axis where none does, its springs to ground; where it has none
         either, what joins it to a solid that is held: a rigid link on both, a spring, a bond or a section. With ``ties``
         the solids those pairs join are one solid."""
-        count = self.mesh.num_nodes
-        tets = np.asarray(self.mesh.tets)
-        ends = np.column_stack((np.repeat(tets[:, 0], tets.shape[1] - 1), tets[:, 1:].ravel()))
-        if ties is not None:
-            ends = np.concatenate((ends, ties))
-        part = sparse.csgraph.connected_components(
-            sparse.coo_matrix((np.ones(len(ends), dtype=bool), ends.T), shape=(count, count)), directed=False)[1]
+        count, part = self.mesh.num_nodes, self._solids(ties)
         held, springs = np.zeros((2, count, 3), dtype=bool)
         supports = np.fromiter(self.supports.values(), dtype=int)
         held[supports // 3, supports % 3] = True
