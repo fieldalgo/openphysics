@@ -38,7 +38,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
-from simcase import Document, run  # noqa: E402
+from simcase import Document, DocumentError, run  # noqa: E402
 from simcase.studio import app, physics2d_electrochem as A, physics2d_runs  # noqa: E402
 
 RUNNER = HERE / "studio_physics2d_electrochem_runner.mjs"
@@ -596,3 +596,128 @@ def test_u_the_words_in_english_and_korean():
         for k, v in strings["ko"].items():
             if re.search(r"[A-Za-z]{2,}", re.sub(r"\{\w+\}", "", strings["en"][k])):
                 assert any("\uac00" <= c <= "\ud7a3" for c in v), (k, v)
+
+
+# --------------------------------------------------------------------------- the engine's reports (registered 2026-12-23)
+# The engine and kind may report the rounding floor of each current row over its scale (rounding_floor_excess, with
+# W-ROUNDING-RESOLUTION above its warning level) and a first time step solved again from the steady start
+# (first_step_restarted, I-FIRST-STEP-RESTARTED). These tests hold with and without those reports: toy summaries for
+# the rows and paths, and the end-to-end cases judged against what the kind itself reports for the same document.
+
+TOY_STATE = {"iteration_count": 4, "relative_residual": {"value": 1e-12, "unit": "1"},
+             "relative_charge_balance": {"value": 1e-13, "unit": "1"}}
+
+
+def _labels(rows):
+    return [r[0] for r in rows]
+
+
+def test_e_the_floor_excess_and_the_restart_are_value_rows_when_the_summary_has_them():
+    entry_ = {"porous_electrodes": {}}
+    plain = A._values(TOY_STATE, {"distribution": "secondary"}, entry_, [], "9 nodes")
+    state = {**TOY_STATE, "rounding_floor_excess": {"electric_potential": {"value": 0.08, "unit": "1"},
+                                                    "electrode_potential": {"value": 1.9e6, "unit": "1"}}}
+    rows = A._values(state, {"distribution": "secondary", "first_step_restarted": True}, entry_, [], "9 nodes")
+    assert rows[:len(plain)] == plain
+    assert rows[len(plain):] == [
+        ["Rounding floor over scale, electrolyte current rows", 0.08, None],
+        ["Rounding floor over scale, solid (electrode) current rows", 1.9e6, None],
+        ["First time step", A.RESTARTED_NOTE, None]]
+    # an older engine's summary (neither key), and a run that was not restarted: the rows as before
+    assert A._values(TOY_STATE, {"distribution": "secondary", "first_step_restarted": False}, entry_, [], "9 nodes") == plain
+
+
+def test_e_the_rounding_warning_marks_the_electrode_it_names():
+    entry_ = {"porous_electrodes": {"electrode": {}, "left_electrode": {}}}
+    words = ("rounding limits the resolution: solid (electrode) potential differences of 6.1e-11 V in 'electrode' at a "
+             "level of 3.99 V are below the rounding of its current rows")
+    d = {"code": "W-ROUNDING-RESOLUTION", "path": "physics.cell.porous_electrodes", "message": words}
+    assert A.warning_path(d, entry_) == "physics.cell.porous_electrodes.electrode"
+    assert A.warning_path({**d, "message": "rounding limits the resolution of the electrolyte"}, entry_) == \
+        "physics.cell.porous_electrodes"
+    other = {"code": "I-FIRST-STEP-RESTARTED", "path": "physics.cell", "message": "the first time step ..."}
+    assert A.warning_path(other, entry_) == "physics.cell"
+    assert A.warning_path({"code": "I-DEFAULT-BOUNDARY", "path": None, "message": "x"}, entry_) is None
+
+
+def test_e_the_page_lists_both_codes_at_their_rows(client):
+    doc, _status, record, _ = routed(client, "transient")
+    toy = copy.deepcopy(record)
+    toy["warnings"] = record["warnings"] + [
+        {"code": "W-ROUNDING-RESOLUTION", "path": "physics.cell.porous_electrodes.electrode", "message": "rounding ..."},
+        {"code": "I-FIRST-STEP-RESTARTED", "path": "physics.cell", "message": "the first time step ..."}]
+    assert page({"action": "check", "record": toy}) == {"ok": True}
+    shown = page({"action": "tables", "record": toy, "instant": 4})["warnings"]
+    assert [w["code"] for w in shown][-2:] == ["W-ROUNDING-RESOLUTION", "I-FIRST-STEP-RESTARTED"]
+    assert page({"action": "paths", "doc": doc, "paths": ["physics.cell.porous_electrodes.electrode", "physics.cell"]}) == [
+        "porous_electrode.electrode", "type"]
+
+
+def _two_electrodes(u_right, v_right, conductivity, steady):
+    """Two porous electrodes (0.4 mm each) behind a 0.2 mm separator, each held by its collector (left 0 V)."""
+    doc = example("electrochemistry_porous_transient")
+    p = entry(doc)
+    doc["geometry"]["components"]["cell"]["features"] = [
+        {"type": "rect", "name": "left_electrode", "material": "electrolyte", "x": 0, "y": 0, "w": 0.4, "h": 0.2},
+        {"type": "rect", "name": "separator", "material": "electrolyte", "x": 0.4, "y": 0, "w": 0.2, "h": 0.2},
+        {"type": "rect", "name": "electrode", "material": "electrolyte", "x": 0.6, "y": 0, "w": 0.4, "h": 0.2}]
+    p["porous_electrodes"]["left_electrode"] = copy.deepcopy(p["porous_electrodes"]["electrode"])
+    p["porous_electrodes"]["left_electrode"]["reaction"]["equilibrium_potential"] = "0.1 V"
+    p["porous_electrodes"]["electrode"]["reaction"]["equilibrium_potential"] = u_right
+    for pe in p["porous_electrodes"].values():
+        pe["electrical_conductivity"] = conductivity
+    p["prescribed_electrode_potential"] = {"left": "0 V", "right": v_right}
+    p.pop("bulk")
+    if steady:
+        doc["study"] = {"type": "single"}
+        for key in ("transport", "species", "eliminated_species", "porous_media", "initial_concentration"):
+            p.pop(key, None)
+        p["type"] = "electrochemistry.secondary2d"
+        for pe in p["porous_electrodes"].values():
+            pe.pop("porosity", None)
+            pe.pop("effective_transport_factor", None)
+            for key in ("stoichiometry", "cathodic_orders", "anodic_orders", "reference_concentration", "electrons"):
+                pe["reaction"].pop(key, None)
+        doc["materials"] = {"electrolyte": {"electrical_conductivity": "1 S/m"}}
+    else:
+        doc["study"]["time"]["values"] = [0, 0.25, 0.5, 0.75]
+    return doc
+
+
+@pytest.mark.parametrize("name, doc", [
+    ("stiff solid, steady (warns with the floor report)", lambda: _two_electrodes("3.9 V", "3.6 V", "1e6 S/m", True)),
+    ("far cell in time (restarted with the transient start)", lambda: _two_electrodes("3.9 V", "3.6 V", "100 S/m", False)),
+    ("shipped porous transient", lambda: example("electrochemistry_porous_transient")),
+])
+def test_e_end_to_end_the_page_shows_what_the_kind_reports(client, name, doc):
+    """Through the route, judged against simcase.run on the same document: every warning and info diagnostic in the
+    warnings list at its row (the rounding warning at its electrode), the floor excess and the restart as value
+    rows exactly when the summary has them, and a document the kind refuses refused by the route with its code."""
+    doc = doc()
+    try:
+        result = run(Document.from_dict(doc), verbose=False)
+    except DocumentError as exc:
+        status, record, _ = route(client, doc)
+        assert status["status"] == "failed" and record is None and status["error"]["code"] == exc.code, status
+        return
+    s = result.summary()
+    status, record, _ = route(client, doc)
+    assert status["status"] == "done", status
+    entry_ = entry(doc)
+    want = [(d["code"], A.warning_path(d, entry_)) for d in s.get("diagnostics") or []
+            if d.get("severity") in ("warning", "info")]
+    assert [(w["code"], w["path"]) for w in record["warnings"]] == want
+    for code, path in want:
+        if code == "W-ROUNDING-RESOLUTION" and path.endswith(".electrode"):
+            assert page({"action": "paths", "doc": doc, "paths": [path]}) == ["porous_electrode.electrode"]
+    last = s["steps"][-1] if "steps" in s else s
+    values = record["steps"]["values"][-1] if "steps" in record else record["values"]
+    labels = _labels(values)
+    excess = last.get("rounding_floor_excess") or {}
+    assert [x for x in labels if x.startswith("Rounding floor over scale")] == [
+        f"Rounding floor over scale, {A.EXCESS_ROWS.get(k, k)}" for k in excess]
+    assert ("First time step" in labels) == (s.get("first_step_restarted") is True)
+    assert page({"action": "check", "record": record}) == {"ok": True}
+    shown = page({"action": "tables", "record": record, **({"instant": len(record["time"]["values"]) - 1}
+                                                          if "time" in record else {})})
+    assert [w["code"] for w in shown["warnings"]] == [c for c, _ in want]
