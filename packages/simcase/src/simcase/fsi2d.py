@@ -836,7 +836,7 @@ def run(doc, verbose=True):
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
-        print("\n".join(printed))
+        print("\n".join([*printed, *flow2d.pressure_lines(doc)]))
     result.summary()
     return result
 
