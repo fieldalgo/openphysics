@@ -43,6 +43,7 @@ sys.path.insert(0, str(HERE))
 
 from simcase import Document, run  # noqa: E402
 from simcase.studio import app, physics2d_acoustics as A, physics2d_runs  # noqa: E402
+from acoustics2d_runs import run_once  # noqa: E402
 
 RUNNER = HERE / "studio_physics2d_acoustics_runner.mjs"
 STATIC = Path(A.__file__).parent / "static"
@@ -89,7 +90,7 @@ def cavity_sweep() -> dict:
 CASES = {"duct": lambda: shipped("porous_lined_duct"), "resonator": lambda: shipped("thermoviscous_resonator"),
          "layer": lambda: shipped("porous_layer_absorption"), "duct_edited": duct_edited, "cavity_sweep": cavity_sweep}
 MAIN = ["duct", "resonator", "layer", "duct_edited"]
-_ROUTED, _DIRECT = {}, {}
+_ROUTED, _DIRECT, _SOLVED = {}, {}, {}
 
 
 @pytest.fixture(scope="module")
@@ -113,16 +114,25 @@ def route(client, doc, timeout=300.0):
     return status, record, time.monotonic() - start
 
 
+def solved(client, doc):
+    """The route's answer for a document that runs, solved once per document across the module's tests (the record
+    is only read)."""
+    key = json.dumps(doc, sort_keys=True)
+    if key not in _SOLVED:
+        _SOLVED[key] = route(client, doc)
+    return _SOLVED[key]
+
+
 def routed(client, name):
     if name not in _ROUTED:
         doc = CASES[name]()
-        _ROUTED[name] = (doc, *route(client, doc))
+        _ROUTED[name] = (doc, *solved(client, doc))
     return _ROUTED[name]
 
 
 def direct(name):
     if name not in _DIRECT:
-        _DIRECT[name] = run(Document.from_dict(CASES[name]()), verbose=False)
+        _DIRECT[name] = run_once(CASES[name]())
     return _DIRECT[name]
 
 
@@ -316,6 +326,7 @@ def _celsius():
     d = shipped("thermoviscous_resonator")
     entry(d)["ambient_temperature"] = "20 K"
     d["materials"]["air"]["isobaric_expansion_coefficient"] = "3.41e-3 1/K"
+    d["mesh"]["element_size"] = "1 mm"           # the test checks the warning's row, not numbers: a coarser mesh
     return d
 
 
@@ -328,7 +339,7 @@ WARNED = [(_dbm_low, "W-POROUS-RANGE", "porous.lining"), (_coarse, "W-POROUS-MES
 @pytest.mark.parametrize("make,code,row", WARNED, ids=[c for _m, c, _r in WARNED])
 def test_w_each_warning_lands_at_its_row(client, make, code, row):
     doc = make()
-    status, rec, _s = route(client, doc)
+    status, rec, _s = solved(client, doc)
     assert status["status"] == "done", status
     found = [w for w in rec["warnings"] if w["code"] == code]
     assert found, rec["warnings"]
@@ -336,11 +347,11 @@ def test_w_each_warning_lands_at_its_row(client, make, code, row):
 
 
 def test_w_the_transmission_end_warning_is_beside_the_transmission_loss_and_the_null_coefficient_is_not_0(client):
-    status, rec, _s = route(client, _end())
+    status, rec, _s = solved(client, _end())
     labels = [label for label, _v, _u in rec["values"]]
     i = labels.index("Transmission loss")
     assert labels[i + 1] == "Transmission loss: W-TRANSMISSION-END"
-    status, rec, _s = route(client, _uneven())
+    status, rec, _s = solved(client, _uneven())
     value = next(v for label, v, _u in rec["values"] if label.startswith("Sound absorption coefficient"))
     assert value == A.NO_ABSORPTION
     assert rec["history"]["series"][0]["values"] == [None]
@@ -450,10 +461,10 @@ def test_r_k_the_setters_refuse_in_named_words():
 
 def test_l_the_kinds_unknowns_bound_refuses_after_meshing_before_solving(client):
     doc = shipped("porous_lined_duct")
-    doc["mesh"]["element_size"] = "0.45 mm"
+    doc["mesh"]["element_size"] = "0.52 mm"      # just above the kind's bound (0.45 mm before the trim: 473897)
     status, _rec, seconds = route(client, doc)
     assert status["status"] == "failed" and status["error"]["code"] == "E-MESH-COUNT", status
-    assert "473897 complex unknowns, above 300000" in status["error"]["detail"]
+    assert "317502 complex unknowns, above 300000" in status["error"]["detail"]
     assert seconds < 30
 
 
@@ -566,7 +577,7 @@ def test_post_hoc_a_document_with_perforated_plates_opens_shows_them_read_only_r
     assert not any(f["row"].startswith("plate.") for f in forms)
     status, rec, _s = route(client, doc)
     assert status["status"] == "done", status
-    result = run(Document.from_dict(_example(name)), verbose=False)
+    result = run_once(_example(name))
     assert rec["result_sha256"] == A.digests(result)
     rows_by_frequency = {r["frequency"]["value"]: r for r in result.summary()["frequencies"]}
     for j, f in enumerate(rec["frequency"]["values"]):
