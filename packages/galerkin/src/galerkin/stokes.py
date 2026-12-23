@@ -118,7 +118,8 @@ def solve_stokes(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=
         edge midpoints) or mesh.boundary (the nodes, and the midpoints of exterior edges between
         two of them): a constant (u_x, u_y) or a callback (x, y) -> (..., 2) evaluated at those
         points. A point on two tags keeps its first value; values that differ by more than 1e-12 of
-        the larger of the two (or of the tag's largest boundary speed) are refused.
+        the larger of the two (or of the largest speed prescribed on the tags so far, this one
+        included) are refused.
     traction: {tag: traction} in Pa on exterior boundary tags, sigma n with n outward: a constant
         or a callback (x, y) -> (..., 2). Zero is a stress-free boundary, -p_out n a pressure
         outlet. Boundaries in neither mapping are stress-free as well.
