@@ -808,6 +808,8 @@ class TransientBuoyantRunResult:
         for text in dict.fromkeys(merged_warnings(self.collected.warnings)):
             code = warning_code(text)
             notes.append(Diagnostic(code, self.warning_path(code), text))
+        if self.instants and self.instants[-1] > 0:     # the first instant is at rest, whatever the inlet prescribes
+            notes += steady.flow_rate_notes(self.instant(self.instants[-1]).prescribed_flow(), path)
         entering = {}
         for k in self.instants:
             instant = self.instant(k)
@@ -956,6 +958,8 @@ class TransientBuoyantRunResult:
                                                     for t, v in flows.items()},
                 "volumetric_flow_rate_per_depth": {t: vo(v["flow"], "volumetric_flow_rate_per_depth")
                                                    for t, v in flows.items()}}
+            if k > 0:
+                out["last_instant"]["prescribed_flow"] = steady.flow_rate_values(instant.prescribed_flow(flows))
             if note:
                 out["last_instant"]["nusselt_number_note"] = note
         defect = c.array("relative_heat_defect")
