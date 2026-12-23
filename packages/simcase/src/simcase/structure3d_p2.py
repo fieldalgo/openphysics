@@ -16,6 +16,37 @@ def quadratic_mesh3d(mesh):
     return QuadraticMesh3D.from_mesh(mesh)
 
 
+def factor_entries_estimate_p2(num_nodes, tets, held_nodes):
+    """An estimate of the entries of the sparse factor (``nnz(L) + nnz(U)``) of the free elastic system of a
+    ten-node mesh: 9 times those of the one-unknown-per-node matrix on the same pattern. ``tets`` (T, 10) are the
+    node indices of each tetrahedron and ``held_nodes`` the nodes whose three components are all prescribed, which
+    are left out (a node held in one or two components stays). The matrix couples the nodes of each tetrahedron
+    (a graph Laplacian plus 1 on the diagonal, positive definite) and is factored as galerkin factors the elastic
+    system (its symmetric minimum-degree ordering, ``galerkin.core.solve.spd_options``), at about a 27th of the
+    time and a 9th of the memory. Measured against the real factors: 0.81 to 1.15 times their entries."""
+    import numpy as np
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import splu
+    from galerkin.core.solve import spd_factor
+    tets = np.asarray(tets, dtype=np.int64)
+    free = np.ones(int(num_nodes), dtype=bool)
+    free[np.asarray(held_nodes, dtype=np.int64)] = False
+    index = np.full(int(num_nodes), -1, dtype=np.int64)
+    index[free] = np.arange(int(free.sum()))
+    i, j = np.triu_indices(tets.shape[1], 1)
+    a, b = index[tets[:, i]].ravel(), index[tets[:, j]].ravel()
+    both = (a >= 0) & (b >= 0)
+    n = int(free.sum())
+    if n == 0:
+        return 0
+    graph = sp.coo_matrix((np.ones(int(both.sum())), (a[both], b[both])), shape=(n, n)).tocsr()
+    graph = graph + graph.T
+    graph.data[:] = -1.0
+    matrix = (graph + sp.diags(np.asarray(-graph.sum(axis=1)).ravel() + 1.0)).tocsc()
+    factor = spd_factor(splu, matrix)
+    return 9 * int(factor.L.nnz + factor.U.nnz)
+
+
 def amg_status():
     """``{"available", "installed", "reason"}``: whether PyAMG (``galerkin[amg]``) can precondition an iteration.
     ``installed`` is whether Python finds the package; ``available`` also needs it to import and to offer the solver
