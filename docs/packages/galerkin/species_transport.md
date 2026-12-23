@@ -112,6 +112,15 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
 - A `time` sequence gives a `TransientSpeciesTransportResult`: `time`, `states` (one steady-type result per output
   time), `step_sizes`, `accepted_steps`, `rejected_steps` and `balance` over the run.
 - `InflowWithoutInletValueWarning` (a `UserWarning`) names inflow boundaries without an inlet value; see Limits.
+- **A steady level that nothing fixes is refused.** Before a steady solve, `undetermined_levels` looks for a species
+  with no sink and for a conserved combination that no boundary holds. A species has no sink when it has no
+  prescribed concentration, no mass transfer with k_m > 0, no outflow and no reaction that consumes it (A → B with
+  only A prescribed: B). A conserved combination is one that every reaction leaves unchanged while no boundary holds
+  any of its species (closed A ⇌ B: A + B). Either is a `ValueError` naming the species. After the solve, a species
+  whose balance closure exceeds `STEADY_CLOSURE_LIMIT` (1e-6) of the largest balance term is refused
+  (`SpeciesTransportConvergenceError`). The comparison uses the largest term of any species, but at least D c of
+  the data. Before this check, such a solve reported convergence at about 1e14 mol/m^3 (independent review,
+  2026-12-23). A transient solve is not affected: its initial state sets the levels.
 - `species_transport_residual(mesh, *, concentration, ...)` returns the steady residual, its Jacobian and the free
   unknowns for a given state, for checks and for polishing a solution.
 

@@ -52,9 +52,13 @@ def _einsum(*operands):
 
 __all__ = ["InflowWithoutInletValueWarning", "SpeciesTransportConvergenceError", "DilutedSpecies", "ArrheniusRateConstant", "MassActionReaction",
            "MassTransfer", "SpeciesTransportResult", "TransientSpeciesTransportResult", "solve_species_transport",
-           "species_transport_residual"]
+           "species_transport_residual", "undetermined_levels", "level_text", "STEADY_CLOSURE_LIMIT"]
 
 NEWTON_TOLERANCE = 1e-10
+#: a steady solve whose balance closure of a species exceeds this share of the largest balance term of any species is
+#: refused:
+#: Newton's scaled residual can be small while a species' level is not determined (independent review, 2026-12-23)
+STEADY_CLOSURE_LIMIT = 1e-6
 NEWTON_MAX_ITERATIONS = 50
 LINE_SEARCH_HALVINGS = 30
 # minimum degree on the pattern of A + A^T: the systems are structurally symmetric (FEM), and it fills about half as
@@ -1053,6 +1057,78 @@ def _initial(problem, given, what):
     return c
 
 
+def undetermined_levels(names, reactions, anchored):
+    """What fixes nothing in a steady problem: ``[(kind, {species: weight}), ...]``, empty when every level is set.
+
+    ``reactions`` is a sequence of ``(stoichiometry {species: nu}, reversible)`` (volume and surface reactions
+    alike); ``anchored`` the species that a boundary can take away or hold: a prescribed concentration, a mass
+    transfer with k_m > 0, or an advective outflow. Two cases are found:
+
+    - ``"no sink"``: a species that is not anchored and that no reaction consumes (nu < 0, or nu > 0 in a
+      reversible reaction). Whatever enters it or is produced has nowhere to go: no steady state exists, and a
+      solve drifts to an arbitrary level.
+    - ``"conserved"``: a combination sum w_i c_i of species that are not anchored, with sum_i w_i nu_ij = 0 for
+      every reaction j. Reactions do not change it and no boundary sets it, so its level is free (closed A <=> B
+      is ``{A: 1, B: 1}``)."""
+    out = []
+    free = [n for n in names if n not in anchored]
+    for n in free:
+        consumed = any(nu.get(n, 0) < 0 or (nu.get(n, 0) > 0 and reversible) for nu, reversible in reactions)
+        if not consumed:
+            out.append(("no sink", {n: 1.0}))
+    sinkless = {n for _, combo in out for n in combo}
+    rest = [n for n in free if n not in sinkless]
+    if rest:
+        M = np.array([[float(nu.get(n, 0)) for n in rest] for nu, _ in reactions]).reshape(len(reactions), len(rest))
+        _, sv, vt = np.linalg.svd(M) if M.size else (None, np.zeros(0), np.eye(len(rest)))
+        rank = int(np.sum(sv > 1e-12 * max(1.0, float(sv.max(initial=0.0)))))
+        for w in vt[rank:]:
+            w = np.round(w / w[np.argmax(np.abs(w))], 12)
+            w = -w if w[np.flatnonzero(w)[0]] < 0 else w
+            out.append(("conserved", {n: float(v) for n, v in zip(rest, w) if abs(v) > 1e-12}))
+    return out
+
+
+def level_text(found):
+    """One sentence per entry of ``undetermined_levels``."""
+    lines = []
+    for kind, combo in found:
+        if kind == "no sink":
+            (n,), = [tuple(combo)]
+            lines.append(f"species {n!r} has no sink: no prescribed concentration, no mass transfer with k_m > 0, no "
+                         "outflow and no reaction that consumes it, so a steady state does not exist")
+        else:
+            text = ""
+            for k, (n, v) in enumerate(combo.items()):
+                coef = "" if abs(v) == 1 else f"{abs(v):g} "
+                text += (("-" if v < 0 else "") if k == 0 else (" - " if v < 0 else " + ")) + coef + n
+            lines.append(f"the combination {text} is conserved by every reaction and no boundary holds it (no "
+                         "prescribed concentration, mass transfer with k_m > 0 or outflow for its species), so its "
+                         "steady level is not determined")
+    return "; ".join(lines)
+
+
+def _steady_anchored(problem):
+    """The species a boundary holds or takes away in a steady solve (``undetermined_levels``)."""
+    anchored = {problem.names[i] for (i, _tag) in problem.dirichlet}
+    anchored |= {problem.names[i] for (i, _tag), (k_m, _cb) in problem.transfer.items() if k_m > 0}
+    if problem.velocity.kind != "none":
+        speeds = []
+        for tag in problem.tags():
+            edges, pts, shape, wq, normal = problem._edge_geo(tag)
+            u = problem._boundary_velocity(edges, pts, shape, 0.0)
+            speeds.append((_einsum("eqi,ei->eq", u, normal), np.abs(u).max(initial=0.0)))
+        top = max((v[1] for v in speeds), default=0.0)
+        if top > 0 and any(np.any(un > 1e-12 * top) for un, _ in speeds):
+            anchored |= set(problem.names)                  # an outflow carries every species away
+    return anchored
+
+
+def _steady_reactions(problem):
+    rxs = list(problem.reactions) + [r for rs in problem.surface.values() for r in rs]
+    return [({n: float(v) for n, v in zip(problem.names, r.nu) if v}, r.reverse is not None) for r in rxs]
+
+
 def _steady_start(problem):
     """Newton's start for a steady solve: each species at the mean of its prescribed values, else of its bulk
     values (mass transfer), else 0."""
@@ -1106,10 +1182,32 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     if not transient:
         if initial_concentration is not None:
             raise ValueError("initial_concentration belongs to a transient run (give time)")
+        found = undetermined_levels(problem.names, _steady_reactions(problem), _steady_anchored(problem))
+        if found:
+            raise ValueError("steady solve: " + level_text(found) + "; give a prescribed concentration, a mass "
+                             "transfer or an outflow, or solve in time")
         stage = _Stage(problem, 0.0)
         c, iterations, rel, _ = _newton(problem, stage, _steady_start(problem), "steady solve")
         F, _, parts = problem.residual(c, 0.0, stage.tau, want_jacobian=False, parts=True)
         balance = _balance(problem, F, [parts], [1.0], np.zeros(problem.S))
+        scales = {}
+        for name in problem.names:
+            t = balance[name]
+            scales[name] = max([abs(v) for v in (*t["diffusive_inflow"].values(), *t["advective_inflow"].values(),
+                                                 t["production"], t["source"], t["assembled_advection"])], default=0.0)
+        # the largest term of any species, but at least D c of the data (mol/s per metre of depth): a problem at
+        # rest or at equilibrium has every term near 0
+        data = [np.abs(v).max() for (_, _), (_, v) in problem.dirichlet.items()]
+        data += [abs(cb) for (_, _), (_, cb) in problem.transfer.items()]
+        floor = float(np.max(np.abs(problem.tensor))) * max(data, default=0.0)
+        scale = max(max(scales.values(), default=0.0), floor)
+        for name in problem.names:
+            closure = balance[name]["closure"]
+            if abs(closure) > STEADY_CLOSURE_LIMIT * scale:
+                raise SpeciesTransportConvergenceError(
+                    f"steady solve: the balance of {name!r} does not close ({closure:.3g} against the largest balance "
+                    f"term {scale:.3g}, above {STEADY_CLOSURE_LIMIT:g} of it): its level is not determined by the "
+                    "problem", [rel])
         pe = _peclet(problem, c, 0.0) if problem.velocity.kind != "none" else 0.0
         return _state(problem, c, balance, iterations, rel, pe)
     times = np.asarray(time, dtype=float)

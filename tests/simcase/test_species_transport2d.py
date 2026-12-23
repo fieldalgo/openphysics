@@ -501,3 +501,39 @@ def test_the_shipped_channel_example_runs():
     result = run(Document.from_dict(examples.EXAMPLES["species_channel_stokes_reactor"]), verbose=False)
     assert result.solved.relative_residual < 1e-10
     assert result.summary()["flow"]["model"] == "flow.stokes2d"
+
+
+# ---- independent review, 2026-12-23: a steady level that nothing fixes -------------------------------------------
+
+def review_document(reverse=None, held=True):
+    """The review's case: A -> B, k 1e-4 1/s, D 1e-9 m^2/s, 10 x 2 mm, element 1 mm, only A prescribed on the left
+    (before the fix: B = 1.87e14 mol/m^3 at a scaled residual of 1.33e-16)."""
+    data = base()
+    entry = data["physics"]["s"]
+    entry["species"] = {n: {"diffusion_coefficient": "1e-9 m^2/s"} for n in "AB"}
+    rx = {"stoichiometry": {"A": -1, "B": 1}, "forward_rate_constant": "1e-4 1/s"}
+    if reverse:
+        rx["reverse_rate_constant"] = reverse
+    entry["reactions"] = [rx]
+    entry["prescribed_concentration"] = {"left": {"A": "1 mol/m^3"}}
+    if not held:
+        entry.pop("prescribed_concentration")
+    return data
+
+
+@pytest.mark.parametrize("reverse, held, where, text", [
+    (None, True, "physics.s.species.B", "species 'B' has no sink"),
+    ("2e-4 1/s", False, "physics.s.species.A", "the combination A + B is conserved"),
+])
+def test_review_a_steady_level_that_nothing_fixes_is_refused_by_name(reverse, held, where, text):
+    with pytest.raises(DocumentError) as error:
+        Document.from_dict(review_document(reverse, held)).validate()
+    assert error.value.path == where and text in str(error.value)
+
+
+def test_review_the_same_document_runs_once_b_has_a_sink():
+    data = review_document()
+    data["physics"]["s"]["prescribed_concentration"]["right"] = {"B": "0 mol/m^3"}
+    result = run(Document.from_dict(data), verbose=False)
+    b = result.solved.balance["B"]
+    assert abs(b["closure"]) <= 1e-8 * b["production"]
