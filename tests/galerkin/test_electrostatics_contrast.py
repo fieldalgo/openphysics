@@ -185,6 +185,32 @@ def test_an_open_boundary_beyond_a_dense_shell(dense, order, ratio):
 
 
 @pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize("gap", [1e-8, 1e-9, 1e-10])
+def test_a_tilted_thin_gap_is_not_refused(gap, order):
+    """The charge check and the matrix's energy route integrate with the stiffness's areas. The reference is exact
+    arithmetic on the mesh's own coordinates: one layer of triangles, every node held. The quadratic stiffness rounds
+    its own areas, by up to 1.2e-9 here, so its charge is only held to 1e-8."""
+    from fractions import Fraction
+    flat = rectangle_mesh(1.0, gap, 6, 1)
+    turn = np.array([[np.cos(0.3), -np.sin(0.3)], [np.sin(0.3), np.cos(0.3)]])
+    mesh = Mesh(flat.nodes @ turn.T, flat.triangles, flat.boundary, flat.boundary_edges)
+    top, bottom = (np.unique(mesh.boundary[name]) for name in ("top", "bottom"))
+    exact = Fraction(0)
+    for cell in mesh.triangles:
+        (x0, y0), (x1, y1), (x2, y2) = [[Fraction(float(v)) for v in mesh.nodes[i]] for i in cell]
+        b, c = (y1 - y2, y2 - y0, y0 - y1), (x2 - x1, x0 - x2, x1 - x0)
+        held = [k for k in range(3) if cell[k] in top]
+        exact += (sum(b[k] for k in held)**2 + sum(c[k] for k in held)**2)/(2*abs(b[0]*c[1] - b[1]*c[0]))
+    exact = float(exact)*epsilon_0
+    solved = solve_electrostatics(mesh, relative_permittivity=1.0, conductors={"top": (top, 1.0)}, ground=bottom,
+                                  element_order=order)
+    C = capacitance_matrix(mesh, relative_permittivity=1.0, conductors={"top": top}, ground=bottom, element_order=order)
+    limit = 1e-12 if order == 1 else 1e-8
+    assert solved.charge_per_depth["top"] == pytest.approx(exact, rel=limit, abs=0)
+    assert C[0, 0] == pytest.approx(exact, rel=limit, abs=0)
+
+
+@pytest.mark.parametrize("order", [1, 2])
 def test_a_free_charge_far_above_the_flux_is_solved(order):
     """1e-9 V across the gap and 1 C/m^3 in it: the reactions keep the rounding of the load."""
     mesh = rectangle_mesh(1.0, 1.0, 5, 1)
