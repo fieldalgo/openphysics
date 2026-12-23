@@ -46,7 +46,7 @@ import numpy as np
 from physmat import units
 from physmat.units import Diagnostic, Suggestion
 
-from .checks import GRADING_UNUSED, reads_grading
+from .checks import MESH_INPUT_UNUSED, reads_grading
 from .diagnostics import DiagnosticList, DocumentError
 from .engine_warnings import collecting
 from .reader import display_path
@@ -234,7 +234,7 @@ def resolve_envelope(tree: dict, result) -> Any:
                                            coupled_inputs=incoming.get(name, frozenset()),
                                            geometry_complexes=complexes)
         _merge_diagnostics(result.diagnostics, [d for d in views[name].diagnostics
-                                                if not (d.code == GRADING_UNUSED and grading_read)])
+                                                if not (d.code == MESH_INPUT_UNUSED and d.path == "mesh.grading" and grading_read)])
     result.views = views
     if result.diagnostics.errors:
         return result
