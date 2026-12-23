@@ -37,6 +37,17 @@ MINIMUM_ZONE_ELEMENTS = 2.0
 RELEASED_FRACTION = 0.1
 #: a point that can still carry less than this fraction of its strength does not hold a part of the body
 HOLDING_FRACTION = 1e-6
+#: an increment in which sound points begin to soften is halved if its work, less the stored and the dissipated energy, is
+#: more than this fraction of the dissipated energy
+LOST_ENERGY = 0.02
+#: relative difference of the loads that one increment and its two halves lead to, at which it is halved
+SAME_LOAD = 1e-3
+#: with fewer elements across the softening zone than this, such an increment is repeated in two halves
+CHECKED_FRONT = 4.0
+#: the first dissipation-controlled substep asks for this fraction of the smallest energy of an integration point
+FIRST_ARC = 0.1
+#: an increment that dissipates less than this fraction of the smallest energy of an integration point passes over nothing
+NEXT_TO_NOTHING = 1e-9
 #: a softening point is let go when no substep can be taken and the energy it still has to release is at most this
 #: fraction of the smallest energy of an integration point
 LAST_ENERGY = 1e-4
@@ -462,19 +473,79 @@ class LoadPath:
         return surface, elements_across_the_zone(softened, state[2].reshape(shape), self.area,
                                                  np.any((state[2] >= 1) & (self.d_hist < 1)))
 
-    def passes_over(self, solved, softening=None):
+    def passes_over(self, solved, softening=None, smallest=False):
         """The increment may have passed over a snap-back or an elastic stretch, into another equilibrium: halve it.
 
-        softening: the points that soften at the start of a dissipation-controlled substep. If they have all separated
-        and others grew, the path was perhaps elastic in between. An increment of the control displacement (None) is
-        too large if points separate in it while sound ones begin to soften, on a mesh too coarse for the softening
-        zone: with a finer one the front may cross elements in one increment, and the loads agree."""
-        state = solved[2]
+        A snap-back releases energy that no point dissipates, so the work of an increment in which sound points begin to
+        soften must balance. The defect of the trapezoidal work can hide that, but hardly in one increment and in its two
+        halves. softening: the points that soften at the start of a dissipation-controlled substep; if they have all
+        separated and others grew, the path was perhaps elastic in between, and if the control displacement advanced
+        while sound points began to soften, it perhaps went further ahead and back. An increment of the control displacement
+        (None) is also too large if a sound point separates in it, except in the smallest one, or if it ends on the
+        returning part of a snap-back. With enough elements across the softening zone the front moves on smoothly:
+        there only an increment in which points separate too has to balance."""
+        u, lam, state, _ = solved
+        if softening is not None and np.all(state[2][softening] >= 1) and np.any((state[2] > self.d_hist) & ~softening):
+            return True
+        begins = np.any((self.d_hist <= 0) & (state[2] > 0))
+        separates = np.any((self.d_hist < 1) & (state[2] >= 1))
+        dissipated, grew, end = self.released(state)
         if softening is not None:
-            return bool(np.all(state[2][softening] >= 1) and np.any((state[2] > self.d_hist) & ~softening))
-        if not (np.any((self.d_hist < 1) & (state[2] >= 1)) and np.any((self.d_hist <= 0) & (state[2] > 0))):
+            ahead = self.direction * (self.c @ (u - self.u)) > 0
+            return bool(begins) and (ahead and dissipated > FIRST_ARC * self.point_energy
+                                     or abs(self.unbalanced(u, lam, state, dissipated)) > LOST_ENERGY * dissipated)
+        if dissipated <= NEXT_TO_NOTHING * self.point_energy:
+            return False                                # also the last increment of a step when it is a rounding error
+        coarse = self.zone_after(state, grew, end)[1] < CHECKED_FRONT
+        if coarse and self.goes_back(state, grew):
+            return True
+        if not begins or not (separates or coarse):
             return False
-        return self.zone_after(state, *self.released(state)[1:])[1] < MINIMUM_ZONE_ELEMENTS
+        if not smallest and np.any((self.d_hist <= 0) & (state[2] >= 1)):
+            return True
+        if abs(self.unbalanced(u, lam, state, dissipated)) > LOST_ENERGY * dissipated:
+            return True
+        return coarse and not self.halves_agree(solved)
+
+    def goes_back(self, state, grew):
+        """The state lies on the returning part of a snap-back: the damage would grow with a falling control displacement.
+
+        Newton can converge there, past the turning point, although no controlled displacement leads to it."""
+        softening = grew & (state[2] < 1)
+        if not softening.any():
+            return False
+        rate = self.solve(state[3], np.zeros(len(self.free)), self.c[self.free], 0.0, -self.direction)
+        if rate is None:
+            return True
+        du = np.zeros(len(self.u))
+        du[self.free] = rate[0]
+        opening = state[0].copy()
+        opening[:, -1] = np.maximum(opening[:, -1], 0.0)
+        growth = np.sum(opening * self.separation(du), axis=1)[softening] / np.linalg.norm(opening[softening], axis=1)
+        onset, final = state[4][softening], state[5][softening]
+        return float(np.sum(self.weight[softening] * onset * final / (final - onset) * growth)) < 0
+
+    def unbalanced(self, u, lam, state, dissipated):
+        """Trapezoidal work of an increment to ``state``, less what is stored and dissipated in it."""
+        work = 0.5 * (lam + self.lam) * (self.f @ u - self.f @ self.u)
+        return work - self.stored(u, state) + self.strain_energy() - dissipated
+
+    def halves_agree(self, solved):
+        """Two halves of an increment of the control displacement balance too and lead to the same load."""
+        kept = {name: getattr(self, name) for name in ("u", "lam", "d_hist", "state", "surface", "across", "work", "dissipated")}
+        end, defect, total = self.c @ solved[0], 0.0, 0.0
+        try:
+            for target in (0.5 * (self.c @ self.u + end), end):
+                half = self.newton(self.c, 0.0, target, False)
+                if half is None:
+                    return False
+                dissipated = self.released(half[2])[0]
+                defect, total = defect + self.unbalanced(*half[:3], dissipated), total + dissipated
+                self.accept(half)
+            return abs(defect) <= LOST_ENERGY * total and abs(self.lam - solved[1]) <= SAME_LOAD * abs(solved[1])
+        finally:
+            for name, value in kept.items():
+                setattr(self, name, value)
 
     def let_go(self):
         """The state in which the softening points with next to no energy left have separated, or None.
@@ -507,12 +578,13 @@ class LoadPath:
         """Take load step ``index`` from c . u = start to target; return (iterations, substeps, arc substeps)."""
         iters, subs, arcs = 0, 0, 0
         self.across = np.inf
+        self.direction = 1.0 if target >= start else -1.0
         at, ds = start, target - start
         smallest = abs(target - start) / 2 ** MAX_STEP_HALVINGS
         while at != target:
             trial = target if abs(ds) >= abs(target - at) else at + ds
             solved = self.newton(self.c, 0.0, trial, False)
-            if solved is not None and not self.passes_over(solved):
+            if solved is not None and not self.passes_over(solved, smallest=abs(trial - at) < 2 * smallest):
                 self.accept(solved)
                 iters, subs, at = iters + solved[3], subs + 1, trial
                 ds *= 2.0
@@ -532,29 +604,25 @@ class LoadPath:
                 self.accept(solved)
                 iters, subs, at, ds = iters + solved[3], subs + 1, trial, target - trial
                 continue
-            more = self._dissipation_control(index, start, target, arcs, loose, smallest)
+            more = self._dissipation_control(index, target, arcs, loose, smallest)
             iters, arcs = iters + more[0], more[1]
-            if more[2]:
-                return iters, subs + 1, arcs
             at = float(self.c @ self.u)
             ds = target - at
         return iters, subs, arcs
 
-    def _dissipation_control(self, index, start, target, arcs, loose, smallest):
-        """A snap-back of the controlled displacement itself: dissipation-based arc length until an equilibrium
-        at the target exists from the more damaged state, or until no point is left on its damage surface (those that
-        softened have separated). From there the response is elastic up to the next onset and nothing dissipates, so
-        the displacement control takes over again. Returns (iterations, arc substeps so far, target reached).
+    def _dissipation_control(self, index, target, arcs, loose, smallest):
+        """A snap-back of the controlled displacement itself: dissipation-based arc length until the damage grows with
+        the control displacement again, or until no point is left on its damage surface (those that softened have
+        separated; the response is elastic up to the next onset and nothing dissipates). The displacement control then
+        takes over again. Returns (iterations, arc substeps so far).
 
         The constraint (P0 f . u - P f . u0) / 2 = tau also holds near the origin, where the interface has only
         unloaded: a substep counts only if its damage releases the energy asked for (at least a tenth, the
         constraint being exact for secant unloading and vanishing increments). A substep that passes the target is
         not taken either, since going back to the target from there would be an unloading of a state more damaged
         than the path's. loose: the smallest increment of the control displacement already set a part loose."""
-        iters, tau = 0, 0.1 * self.point_energy
+        iters, tau = 0, FIRST_ARC * self.point_energy
         tau_min, tau_max = 1e-6 * self.point_energy, 10.0 * self.point_energy
-        direction = 1.0 if target >= start else -1.0
-        s_last = self.c @ self.u
         while True:
             if arcs >= MAX_ARC_LENGTH_SUBSTEPS:
                 raise CohesiveConvergenceError(
@@ -563,14 +631,14 @@ class LoadPath:
             softening = self.next_to_soften()
             solved = self.newton(0.5 * self.lam * self.f, -0.5 * (self.f @ self.u), tau, True, softening)
             if (solved is None or softening is not None and self.passes_over(solved, softening) or self.released(solved[2])[0] < RELEASED_FRACTION * tau
-                    or direction * (self.c @ solved[0] - target) > 0):
+                    or self.direction * (self.c @ solved[0] - target) > 0):
                 tau /= 2.0
                 if tau >= tau_min:
                     continue
                 solved = self.let_go()
                 if solved is not None:
                     self.accept(solved)
-                    return iters + solved[3], arcs + 1, False
+                    return iters + solved[3], arcs + 1
                 # a part came loose here or at the smallest increment of the control displacement, or it was loose, or
                 # rested on the other one, before this step
                 loose = loose or self.loose or self.leaves_a_loose_part(self.state, contact=False)
@@ -587,23 +655,21 @@ class LoadPath:
                 raise CohesiveConvergenceError(
                     f"load step {index} (control_displacement {float(target)!r} m) did not converge under "
                     "displacement or dissipation control", index)
+            ahead = self.direction * (self.c @ (solved[0] - self.u)) > 0
+            again = ahead and not self.goes_back(solved[2], solved[2][2] > self.d_hist)
             self.accept(solved)
             iters, arcs, loose = iters + solved[3], arcs + 1, False
             tau = min(1.5 * tau, tau_max)
-            s_now = self.c @ self.u
-            rising = direction * (s_now - s_last) > 0
-            s_last = s_now
-            if rising:                              # not inside the snap-back: try the target itself
-                direct = self.newton(self.c, 0.0, target, False)
-                if direct is not None and not self.passes_over(direct):
-                    self.accept(direct)
-                    return iters + direct[3], arcs, True
-            if self.below_surface().min() > ON_SURFACE:
-                return iters, arcs, False
+            if again or self.below_surface().min() > ON_SURFACE:
+                return iters, arcs
 
     def strain_energy(self):
         """Energy of the body and of the elastic interface at the current state."""
-        sep, d, k = self.state[0], self.state[2], self.params[0]
+        return self.stored(self.u, self.state)
+
+    def stored(self, u, state):
+        """``strain_energy`` of another state."""
+        sep, d, k = state[0], state[2], self.params[0]
         potential = closing(sep[:, -1], CONTACT_BAND * self.params[1])[2]
         surface = 0.5 * (1 - d) * k * np.sum(sep * sep, axis=1) + d * k * potential
-        return float(0.5 * self.u @ (self.k @ self.u) + np.sum(self.weight * surface))
+        return float(0.5 * u @ (self.k @ u) + np.sum(self.weight * surface))
