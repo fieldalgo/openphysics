@@ -108,8 +108,8 @@ def cubes(cells=(3, 4), friction=0.0, end_transits=3.0, outputs=61):
     residual, times = [], [0.0]
     orig = pcm.PairContact.step
 
-    def spy(self, u0, u1, state):
-        out = orig(self, u0, u1, state)
+    def spy(self, u0, u1, state, *more):
+        out = orig(self, u0, u1, state, *more)
         new = out[0]
         formed = new["status"] == pcm.PAIRED
         residual.append(float(np.sum(np.abs(new["gap"][formed])*np.linalg.norm(new["stick"][formed], axis=1))))
@@ -291,8 +291,8 @@ def step_check_bars(cells=40, at_transits=1.0):
     keep = {}
     orig = pcm.PairContact.step
 
-    def spy(self, u0, u1, state):
-        out = orig(self, u0, u1, state)
+    def spy(self, u0, u1, state, *more):
+        out = orig(self, u0, u1, state, *more)
         keep["pairs"], keep["state"] = self, out[0]
         return out
 
@@ -378,8 +378,8 @@ def thin_plate(speed=2.0, kappa=1.0, end_factor=3.0):
     far_pairs = [0]
     orig = pcm.PairContact.step
 
-    def spy(self, u0, u1, state):
-        out = orig(self, u0, u1, state)
+    def spy(self, u0, u1, state, *more):
+        out = orig(self, u0, u1, state, *more)
         for i, (slave, master) in enumerate(self.passes):
             if "pl_z0" in (slave, master):
                 far_pairs[0] += int(np.sum(out[0]["status"][self.slices[i]] == pcm.PAIRED))
@@ -435,8 +435,8 @@ def press(lower=4, upper=3, strain=0.05, transits=60.0):
     dropped = [0]
     orig = pcm.PairContact.step
 
-    def spy(self, u0, u1, state):
-        out = orig(self, u0, u1, state)
+    def spy(self, u0, u1, state, *more):
+        out = orig(self, u0, u1, state, *more)
         new = out[0]
         lost = (state["status"] == pcm.PAIRED) & (new["status"] != pcm.PAIRED) & (new["gap"] < 0)
         dropped[0] += int(lost.sum())

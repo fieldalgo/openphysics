@@ -37,16 +37,16 @@ def inject(which):
         out["d4_6_4"] = pc.patch(6, 4)
     elif which == "b":
         step = pcm.PairContact.step
-        def no_reaction(self, u0, u1, state):
-            new, nodal, e, d, g, om = step(self, u0, u1, state)
+        def no_reaction(self, u0, u1, state, *more):
+            new, nodal, e, d, g, om = step(self, u0, u1, state, *more)
             f = np.zeros((self.n, 3)); np.add.at(f, self.node, new["force"])
             return new, f.ravel(), e, d, g, om
         pcm.PairContact.step = no_reaction
         out["d3a"] = pc.cubes(friction=0.0)
     elif which == "c":
         step = pcm.PairContact.step
-        def twice(self, u0, u1, state):
-            new, nodal, e, d, g, om = step(self, u0, u1, state)
+        def twice(self, u0, u1, state, *more):
+            new, nodal, e, d, g, om = step(self, u0, u1, state, *more)
             return new, nodal, e, 2*d, g, om
         pcm.PairContact.step = twice
         out["d6"] = pc.friction_blocks()
@@ -61,8 +61,8 @@ def inject(which):
         out["d1_2V"] = {k: v for k, v in r.items() if k not in ("displacement", "contact_force")}
     elif which == "f":
         proj = pcm.PairContact._project
-        def face_normal(self, x0, x1, penetration):
-            tri, masters, phi, gap, normal, edge = proj(self, x0, x1, penetration)
+        def face_normal(self, x0, x1, penetration, *more):
+            tri, masters, phi, gap, normal, edge = proj(self, x0, x1, penetration, *more)
             for i, (slave, master) in enumerate(self.passes):
                 sl = self.slices[i]
                 tag = self.tags[master]
