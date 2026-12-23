@@ -10,6 +10,7 @@
       "galerkin.transient_joule_heat3d",
       "galerkin.factorizations",
       "galerkin.steady_joule_heat3d",
+      "galerkin.thermoelectric3d",
       "galerkin.transient_heat",
       "galerkin.phase_change",
       "galerkin.electric",

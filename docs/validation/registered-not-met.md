@@ -1282,6 +1282,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The registered retry B2′ refines the transient case the same way"
   - **Impact:** Surface radiation in heat conduction: not established: "B2's order clause, registered and not met"
 
+### [thermoelectric3d.md](../packages/galerkin/thermoelectric3d.md)
+
+- **Item** ([Registered and not met](../packages/galerkin/thermoelectric3d.md#registered-and-not-met)): - **Order of the largest nodal temperature error (B, D, E, M), gate 1.8: registered, not met.** 1.66 (B), 1.61 to 1.64 (D), 1.64 (E) and 1.61 (M). The main-branch heat solver shows the same 1.66 on the same meshes with a uniform source, so the cause is the P1 element at insulated ends, junctions and edges, not the coupling. Post hoc: the L2 errors fall at 1.95 (B), 1.93 to 1.94 (D), 1.96 (E) and 1.93 (M), and one mesh finer the largest errors of B and E fall at 1.72 and 1.71.
+  - **Cause:** "the cause is the P1 element at insulated ends, junctions and edges, not the coupling"
+  - **Next action:** not documented
+  - **Impact:** Steady 3D thermoelectric cooling and generation: not established: "Order of the largest nodal temperature error (B, D, E, M), gate 1.8"
+- **Item** ([Registered and not met](../packages/galerkin/thermoelectric3d.md#registered-and-not-met)): - **Peak temperature at δ = 0.8 (N2), gate 0.1 K on 32 cells: registered, not met.** 0.113 K, order 1.96. Post hoc: 0.028 K on 64 cells.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Steady 3D thermoelectric cooling and generation: not established: "Peak temperature at δ = 0.8 (N2), gate 0.1 K on 32 cells"
+
 ### [threads.md](../packages/galerkin/threads.md)
 
 - **Item** ([Measured](../packages/galerkin/threads.md#measured)): The registered first run, with 65,536-tetrahedron chunks at every thread count, gave an assembly speedup of 1.37: **registered, not met**, against a gate of 1.4. The element matrices gained little there, because NumPy's 3×3 `inv` and `det` hold the global interpreter lock. Its elasticity peak at 4 threads was 1.6 GiB. Dividing the chunk among the threads afterwards (post hoc) gave the numbers above, at the same results bit for bit.
