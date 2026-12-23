@@ -57,7 +57,12 @@ export const STRINGS=Object.freeze({
   too_many:'{members} galerkin members: Studio runs at most {max}.',information:'Information',
   start:'start',end:'end',axes:'Local axes',sections_drawn:'Sections',
   rows_note:'End forces of {shown} of {total} member ends; the largest normal stress of the same members.',member_filter:'Members containing',show_all:'Show all rows',
-  run_elsewhere:'The run of {title} ended after another document was opened; its result was not kept.'}),
+  run_elsewhere:'The run of {title} ended after another document was opened; its result was not kept.',
+  drawn_items:'Drawn on the model',legend_release:'release',legend_spring:'spring',legend_envelope:'line load (envelope)',
+  row_release:'{end}: {component} released',row_spring:'spring {component} {value}',
+  row_point_force:'point force at {at} m: {value}, {axes}',row_point_moment:'point moment at {at} m: {value}, {axes}',
+  row_segment:'line load from {from} m to {to} m: {start} to {end}, {axes}',row_line:'line load over the member: {value}, {axes}',
+  local_axes_given:'given in local axes, drawn in global',global_axes_given:'global axes'}),
  ko:Object.freeze({app:'3D 골조',card_status:'골조와 트러스 · 부재력, 모드, 좌굴',
   card_description:'3D 골조를 만들거나 열고 하중을 준 뒤 실행해 단면력도나 모드를 읽습니다.',
   card_scope:'곧은 보와 트러스 부재 · 정적, 모드, 좌굴 · 부재 안 하중, 스프링',
@@ -80,7 +85,12 @@ export const STRINGS=Object.freeze({
   too_many:'galerkin 부재 {members}개: Studio는 최대 {max}개를 실행합니다.',information:'알림',
   start:'시작',end:'끝',axes:'국소 축',sections_drawn:'단면',
   rows_note:'부재 끝 {total}개 중 {shown}개의 끝단력과, 같은 부재의 가장 큰 수직 응력입니다.',member_filter:'다음을 포함하는 부재',show_all:'모든 행 보기',
-  run_elsewhere:'다른 문서를 연 뒤에 {title}의 실행이 끝났습니다. 그 결과는 남기지 않았습니다.'}),
+  run_elsewhere:'다른 문서를 연 뒤에 {title}의 실행이 끝났습니다. 그 결과는 남기지 않았습니다.',
+  drawn_items:'모델에 그린 것',legend_release:'해제',legend_spring:'스프링',legend_envelope:'선하중(포락선)',
+  row_release:'{end}: {component} 해제',row_spring:'스프링 {component} {value}',
+  row_point_force:'{at} m의 집중 힘: {value}, {axes}',row_point_moment:'{at} m의 집중 모멘트: {value}, {axes}',
+  row_segment:'{from} m에서 {to} m까지 선하중: {start}에서 {end}, {axes}',row_line:'부재 전체 선하중: {value}, {axes}',
+  local_axes_given:'국소 축으로 주고 전역 축으로 그림',global_axes_given:'전역 축'}),
 });
 let LANGUAGE='en';
 export const setLanguage=l=>{if(!(l in STRINGS))throw new Error(`No words for language ${JSON.stringify(l)}.`);LANGUAGE=l;};
@@ -395,18 +405,89 @@ export function modeGeometry(dec,mode,scale){
 
 // -- loads (SI, global axes, from the check or the record): arrows of |load| × the stated scale
 export function loadPoint(dec,k,distance){const s=nodeAt(dec,dec.model.ends[2*k]),x=axisOf(dec,k,0);return [s[0]+distance*x[0],s[1]+distance*x[1],s[2]+distance*x[2]];}
-/** Arrows of the loads: forces and moments on their own scales (N and N m per m of arrow). */
+/** Arrows of the point loads (nodal, inside a member) and gravity: forces and moments on their own scales (N and N m
+ * per m of arrow). Line loads are drawn by lineLoadGlyphs. */
 export function loadArrows(dec,scales){
  const L=dec.loads,out=[];if(!L)return out;
  const arrow=(at,value,what,source,scale)=>{const len=norm(value);if(len>0)out.push({at,value,what,source,length:len*scale,scale});};
  for(const [j,n] of L.nodal.entries())arrow(nodeAt(dec,n.node),n.value,n.what,{list:'nodal',index:j},n.what==='force'?scales.force:scales.moment);
- for(const [j,p] of L.points.entries())arrow(loadPoint(dec,p.member,p.distance),p.value,p.what,{list:'points',index:j},p.what==='force'?scales.force:scales.moment);
- for(const [j,s] of L.segments.entries())for(const [t,q] of [[s.from,s.start],[s.to,s.end]])arrow(loadPoint(dec,s.member,t),q,'line',{list:'segments',index:j},scales.line);
- for(const [j,l] of L.lines.entries()){const k=l.member,len=norm(sub(nodeAt(dec,dec.model.ends[2*k+1]),nodeAt(dec,dec.model.ends[2*k])));
-  for(const t of [0,len/2,len])arrow(loadPoint(dec,k,t),l.value,'line',{list:'lines',index:j},scales.line);}
+ for(const [j,p] of L.points.entries())arrow(loadPoint(dec,p.member,p.distance),p.value,p.what,{list:'points',index:j,member:p.member},p.what==='force'?scales.force:scales.moment);
  if(L.gravity){const N=dec.model.nodes.length/3,c=[0,0,0];for(let a=0;a<N;a++)for(let q=0;q<3;q++)c[q]+=dec.model.nodes[3*a+q]/N;
   arrow(c,L.gravity,'gravity',{list:'gravity',index:0},DRAWN_FRACTION*extentOf(dec.model.nodes)/norm(L.gravity));}
  return out;
+}
+// -- glyphs of releases, springs and line loads (sizes from the model's extent, the same at every zoom)
+/** The glyph size h: a fixed fraction of the model's extent. */
+export const GLYPH_FRACTION=0.025;
+export const glyphSize=dec=>GLYPH_FRACTION*extentOf(dec.model.nodes);
+const axpy=(p,t,e)=>[p[0]+t*e[0],p[1]+t*e[1],p[2]+t*e[2]];
+const E3=[[1,0,0],[0,1,0],[0,0,1]];
+const memberLength=(dec,k)=>norm(sub(nodeAt(dec,dec.model.ends[2*k+1]),nodeAt(dec,dec.model.ends[2*k])));
+const entryOfDoc=doc=>{const p=doc?.physics;if(!isObject(p))return {};const v=Object.values(p)[0];return isObject(v)?v:{};};
+/** A ring of radius r about centre in the plane of a and b (24 segments, as line-segment pairs). */
+function ring(centre,a,b,r){const out=[];for(let t=0;t<24;t++){const u=2*Math.PI*t/24,w=2*Math.PI*(t+1)/24;
+ for(const v of [u,w])out.push(...axpy(axpy(centre,r*Math.cos(v),a),r*Math.sin(v),b));}return out;}
+/** The releases of a document as drawn: per (member, end, component) a marker inside the member end.
+ * rx, ry, rz: a ring of radius h/2 normal to the member's local axis (x̂, ŷ, ẑ); ux: two strokes along ŷ. */
+export function releaseGlyphs(dec,doc){
+ const out=[],h=glyphSize(dec),members=doc?.geometry?.frame?.members??{};
+ for(const [k,name] of dec.model.memberNames.entries()){const rel=members[name]?.released;if(!isObject(rel))continue;
+  const L=memberLength(dec,k),d=Math.min(0.08*L,2*h),x=axisOf(dec,k,0);
+  for(const [end,s] of [['start',1],['end',-1]]){const comps=RELEASABLE.filter(c=>(rel[end]??[]).includes(c));
+   const at=nodeAt(dec,dec.model.ends[2*k+(end==='end'?1:0)]);
+   comps.forEach((c,j)=>{const centre=axpy(at,s*(d+0.6*h*j),x);
+    if(c==='ux'){const y=axisOf(dec,k,1),segs=[];for(const o of [-0.15*h,0.15*h]){const m=axpy(centre,o,x);segs.push(...axpy(m,-h/2,y),...axpy(m,h/2,y));}
+     out.push({member:k,name,end,component:c,centre,normal:x,direction:y,segments:segs});}
+    else{const r=RELEASABLE.indexOf(c)-1,n=axisOf(dec,k,r),a=axisOf(dec,k,(r+1)%3),b=axisOf(dec,k,(r+2)%3);
+     out.push({member:k,name,end,component:c,centre,normal:n,segments:ring(centre,a,b,h/2)});}});}}
+ return out;
+}
+/** The springs of a document as drawn, in global axes: ux, uy, uz a zigzag of 6 teeth from the node to node − 2h·e_c
+ * (amplitude h/3, in the plane of e_c and the next global axis); rx, ry, rz a coil of two turns about e_c centred at
+ * the node (radius h/2, pitch h/4). The stiffness text is the document's own. */
+export function springGlyphs(dec,doc){
+ const out=[],h=glyphSize(dec),springs=entryOfDoc(doc).springs??{};
+ for(const [node,comps] of Object.entries(springs)){const a=dec.model.nodeNames.indexOf(node);if(a<0||!isObject(comps))continue;const at=nodeAt(dec,a);
+  for(const c of COMPONENTS){if(!(c in comps))continue;const i=COMPONENTS.indexOf(c)%3,e=E3[i],side=E3[(i+1)%3],third=E3[(i+2)%3],pts=[];
+   if(c[0]==='u'){for(let t=0;t<=12;t++){const amp=t===0||t===12?0:(t%2?1:-1)*h/3;pts.push(axpy(axpy(at,-2*h*t/12,e),amp,side));}}
+   else{const turns=2,n=48,p=h/4;for(let t=0;t<=n;t++){const u=2*Math.PI*turns*t/n;pts.push(axpy(axpy(axpy(at,(h/2)*Math.cos(u),side),(h/2)*Math.sin(u),third),p*(u/(2*Math.PI)-turns/2),e));}}
+   const segs=[];for(let t=0;t+1<pts.length;t++)segs.push(...pts[t],...pts[t+1]);
+   out.push({node:a,name:node,component:c,at,axis:e,text:String(comps[c]),segments:segs});}}
+ return out;
+}
+/** The line loads as drawn: n = max(2, 1 + ceil(8 (to − from) / L)) arrows evenly spaced on [from, to] with the
+ * linear value q(t) (whole-member loads: from 0 to L, qa = qb), the envelope through the arrow tails and the base line
+ * along the member over [from, to] only. Arrow length |q| × the line scale. */
+export function lineLoadGlyphs(dec,scales){
+ const L=dec.loads,out=[];if(!L)return out;
+ const glyph=(k,load,list,index,f0,f1,qa,qb)=>{const len=memberLength(dec,k),n=Math.max(2,1+Math.ceil(8*(f1-f0)/len)),arrows=[],envelope=[];
+  for(let j=0;j<n;j++){const t=f0+(f1-f0)*j/(n-1),w=(t-f0)/(f1-f0),q=[0,1,2].map(c=>qa[c]+(qb[c]-qa[c])*w),at=loadPoint(dec,k,t);
+   arrows.push({t,at,value:q,what:'line',length:norm(q)*scales.line,scale:scales.line,source:{list,index}});envelope.push(axpy(at,-scales.line,q));}
+  out.push({member:k,load,list,index,from:f0,to:f1,start:qa,end:qb,arrows,envelope,base:[loadPoint(dec,k,f0),loadPoint(dec,k,f1)]});};
+ for(const [j,s] of L.segments.entries())glyph(s.member,s.load,'segments',j,s.from,s.to,s.start,s.end);
+ for(const [j,l] of L.lines.entries())glyph(l.member,l.load,'lines',j,0,memberLength(dec,l.member),l.value,l.value);
+ return out;
+}
+/** The legend of the arrow scales: one scale per kind, with its unit. */
+export function arrowLegend(scales){
+ const out=[];for(const [kind,unit] of [['force','N'],['moment','N m'],['line','N/m']])if(scales[kind])out.push({kind,unit,scale:scales[kind],text:scaleWords('diagram',scales[kind],unit)});
+ return out;
+}
+const vecText=(v,unit)=>`(${v.map(shown).join(', ')}) ${unit}`;
+/** The same facts as text (keyboard, screen reader): one row per document member with releases or member loads, one
+ * per node with springs. */
+export function drawnRows(dec,doc){
+ const rows=[],byMember=new Map(),put=(k,text)=>{if(!byMember.has(k))byMember.set(k,[]);byMember.get(k).push(text);};
+ for(const g of releaseGlyphs(dec,doc))put(g.member,words('row_release',{end:words(g.end),component:g.component}));
+ const L=dec.loads,docLoads=entryOfDoc(doc).member_loads??[];
+ const axesOf=i=>words(docLoads[i]?.axes==='local'?'local_axes_given':'global_axes_given');
+ if(L){for(const p of L.points)put(p.member,words(p.what==='force'?'row_point_force':'row_point_moment',{at:shown(p.distance),value:vecText(p.value,p.what==='force'?'N':'N m'),axes:axesOf(p.load)}));
+  for(const s of L.segments)put(s.member,words('row_segment',{from:shown(s.from),to:shown(s.to),start:vecText(s.start,'N/m'),end:vecText(s.end,'N/m'),axes:axesOf(s.load)}));
+  for(const l of L.lines)put(l.member,words('row_line',{value:vecText(l.value,'N/m'),axes:axesOf(l.load)}));}
+ for(const [k,texts] of [...byMember.entries()].sort((a,b)=>a[0]-b[0]))rows.push({what:'member',index:k,name:dec.model.memberNames[k],texts});
+ const byNode=new Map();for(const g of springGlyphs(dec,doc)){if(!byNode.has(g.node))byNode.set(g.node,[]);byNode.get(g.node).push(words('row_spring',{component:g.component,value:g.text}));}
+ for(const [a,texts] of [...byNode.entries()].sort((x,y)=>x[0]-y[0]))rows.push({what:'node',index:a,name:dec.model.nodeNames[a],texts});
+ return rows;
 }
 /** Every point-load position on the diagrams, with the station spacing it is read against. */
 export function jumpMarkers(dec){

@@ -362,6 +362,9 @@ def test_f5_the_drawn_geometry_is_numpys(solved, name):
             assert np.max(np.abs(np.asarray(shape).reshape(-1, 3) - (nodes + phi[j]))) <= 1e-12 * extent
             checked += len(nodes)
     loads, gravity = _si_loads(record["document"], axes, list(model.member_names))
+    # line loads are drawn as glyphs (arrows along [from, to] with an envelope), checked against the engine's segments
+    # in test_studio_frame_glyphs.py (G4); the arrows here are the nodal and point loads and gravity
+    loads = [x for x in loads if x[0] != "line"]
     arrows = [a for a in drawn["arrows"] if a["what"] != "gravity"]
     assert len(arrows) == len([x for x in loads if np.linalg.norm(x[1]) > 0])
     want = sorted((round(float(np.linalg.norm(v)), 9), what) for what, v in loads if np.linalg.norm(v) > 0)
