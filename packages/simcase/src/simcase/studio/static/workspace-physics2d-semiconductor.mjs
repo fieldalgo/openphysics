@@ -95,8 +95,13 @@ export function setRecombination(doc,list){
 }
 export function setMethod(doc,method,step){
  if(!METHODS.includes(method))fail(`The method is ${METHODS.join(' or ')}.`);
- const out=copy(doc),{e}=entryOf(out);e.method=method;
- e.bias_step=quantity(step,'voltage','the bias step',{sign:'positive'}).text;return out;
+ const was=entryOf(doc).e,text=String(step??'').trim();
+ // the defaults the form showed (newton, 0.05 V) for keys the document leaves out: nothing written for them
+ const keepMethod=was.method===undefined&&method==='newton',keepStep=was.bias_step===undefined&&text==='0.05 V';
+ const out=copy(doc),{e}=entryOf(out);
+ if(!keepMethod)e.method=method;
+ if(!keepStep)e.bias_step=was.bias_step!==undefined&&text===String(was.bias_step).trim()?was.bias_step:quantity(step,'voltage','the bias step',{sign:'positive'}).text;
+ return out;
 }
 /** A region's donor and acceptor concentrations, each a number in the chosen unit (written as typed). */
 /** A concentration as typed (a number and its unit, in any of the reader's spellings); a value whose text is the
