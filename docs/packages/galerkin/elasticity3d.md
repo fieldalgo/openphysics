@@ -87,6 +87,18 @@ bonded and ten-node solves make against the element stresses) is solved by an it
    most `ceil(100 n^(1/3))` iterations (2,980 at 26,460 unknowns, 4,298 at 79,380).
    While the factorization below can follow, the first solve gets at most three fifths of that number:
    one that needs more leaves its correction, which takes about as many iterations again, too few.
+4. When all three corrections fail that test, up to three more are taken under the same test, each
+   from the residual computed as if in twice the working precision: every product of the operator split
+   exactly (Dekker) and every row summed by Sum2 (Ogita, Rump and Oishi 2005), in double operations only
+   and in a fixed order, so the result is the same on every platform. In working precision the residual's
+   own rounding, about eps (|K| |x|), limits how small a correction can get, and on stiff second-order
+   systems that floor lies above `1e-10`. A result accepted by one of the first three corrections is
+   unchanged, bit for bit; the steady heat solve takes no such correction.
+   Measured on 2026-12-23 (one thread, AMG preconditioner): a 67,350-unknown second-order chip whose
+   ordinary corrections stalled at 1.7e-9 to 3.8e-9 was accepted after two accurate corrections (the
+   second 8.4e-17), equal to the exact solution of the assembled system, where the factorization that
+   followed before was 5.1e-9 from it; an accurate residual took 0.4 to 0.6 s there, the ordinary one
+   0.01 s.
 
 The factorization of earlier releases is built once per operator, at the first of: a right-hand side
 whose iteration is not accepted; the iterations summed over the operator's right-hand sides passing
