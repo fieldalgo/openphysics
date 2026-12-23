@@ -67,12 +67,16 @@ def reads(study, heat):
 
 # ---- section 6 and 9, steps 2 to 6 ------------------------------------------------------------------------
 
-def interface_refusal(doc, solid):
+def interface_refusal(doc, solid, bodies=None):
+    """CAD_CONDITION_INTERFACE: a structural condition on a face with no exposed part. For a study listing
+    ``bodies`` (cad_document_v16.md section 18.2), with the worker's contact pairs, a face with no exposed part is
+    exposed for the study when every pair it lies in is with a left-out body."""
     faces = cad_mesh.faces_of_solid(solid)
     for c in _structural(doc):
         for face in c.get("faces", []):
             entry = faces.get(face)
-            if entry is not None and entry.get("exposed_area_mm2", entry["area_mm2"]) == 0:
+            if entry is not None and entry.get("exposed_area_mm2", entry["area_mm2"]) == 0 \
+                    and not covered_only_by_left_out(solid, face, bodies):
                 return _refused("CAD_CONDITION_INTERFACE", f"Face {face} lies wholly in a contact between bodies; "
                                 "a structural condition needs an exposed face.", face=face, condition=c.get("id"))
     return None
@@ -252,11 +256,55 @@ def used_conditions(doc, study):
     return dict(doc, conditions=[c for c in doc.get("conditions", []) if c.get("id") not in gone]), unused
 
 
+#: the worker gives contact pairs (cad_document_v16.md section 18.2.1, ``--contact-pairs``): a study listing its
+#: bodies asks for them; until the worker has them, a condition on a face a left-out body touches is refused
+CONTACT_PAIRS = False
+
+
+def wants_pairs(study):
+    return CONTACT_PAIRS and study.get("bodies") is not None
+
+
+def has_pairs(solid):
+    """Whether the reply carries the contact pairs (each contact's ``pair_areas_mm2``, the PLC's ``facet_pairs``)."""
+    return "facet_pairs" in solid.get("plc", {})
+
+
+def _pairs_with(solid, face, bodies):
+    """``(listed, left_out)``: the counts of the contact pairs ``face`` lies in whose other face is on a listed body,
+    and on a left-out one."""
+    keep = set(bodies)
+    listed = left_out = 0
+    for contact in solid.get("contacts", []):
+        a, b = contact["bodies"]
+        for fa, fb in contact.get("faces", []):
+            other = b if fa == face else a if fb == face else None
+            if other is not None:
+                listed, left_out = (listed + 1, left_out) if other in keep else (listed, left_out + 1)
+    return listed, left_out
+
+
+def touches_left_out(solid, face, bodies):
+    """With the contact pairs, ``face`` lies in a pair with a left-out body (that part counts as exposed)."""
+    if solid is None or bodies is None or not has_pairs(solid):
+        return False
+    return _pairs_with(solid, face, bodies)[1] > 0
+
+
+def covered_only_by_left_out(solid, face, bodies):
+    """With the contact pairs, every pair ``face`` lies in is with a left-out body (section 18.2: decided by the pairs,
+    never by comparing areas)."""
+    if bodies is None or not has_pairs(solid):
+        return False
+    listed, left_out = _pairs_with(solid, face, bodies)
+    return left_out > 0 and listed == 0
+
+
 def uncounted_refusal(doc, solid, study):
     """CAD_STUDY_BODIES ``not_built`` (cad_document_v16.md section 18.2): a structural condition on a face of a listed
     body that lies in a contact with an unlisted body. That part of the face counts as exposed for the study, but
     which contact triangles are the face's needs the worker's contact pairs (section 18.2.1), not built yet."""
-    if study.get("bodies") is None:
+    if study.get("bodies") is None or has_pairs(solid):
         return None
     keep = set(study["bodies"])
     touching = set()
@@ -276,16 +324,18 @@ def uncounted_refusal(doc, solid, study):
     return None
 
 
-def anchor_refusal(doc, solid, bonded):
+def anchor_refusal(doc, solid, bonded, whole=None, bodies=None):
     """CAD_STRUCTURE_ANCHOR reason none (section 9, step 5): a structural group without an exposed face of
-    a support."""
+    a support. ``whole`` (the reply with every body) and ``bodies`` for a study listing its bodies: a support also
+    holds on a face part a left-out body covers (cad_document_v16.md section 18.2, with the contact pairs)."""
     faces = cad_mesh.faces_of_solid(solid)
     held = set()
     for c in _structural(doc):
         if c["kind"] in SUPPORTS:
             for face in c.get("faces", []):
                 entry = faces.get(face)
-                if entry is not None and entry.get("exposed_area_mm2", entry["area_mm2"]) > 0:
+                if entry is not None and (entry.get("exposed_area_mm2", entry["area_mm2"]) > 0
+                                          or touches_left_out(whole, face, bodies)):
                     held.add(cad_mesh.tag_bodies(face)[0])
     for group in cad_heat.thermal_groups(solid, bonded):
         if not held & set(group):
@@ -372,7 +422,7 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
     if thermal:
         # step 1: the heat solve's own checks (version 10 section 9, steps 1 to 6)
         checked = study_runs.check_study(doc, heat_view(study, heat), h_mm, curve_tolerance_mm,
-                                         edge_points=cad_structure_p2.curved(study))
+                                         edge_points=cad_structure_p2.curved(study), contact_pairs=wants_pairs(study))
         if "refusal" in checked:
             return checked
         prepared = checked["prepared"]
@@ -381,7 +431,8 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
         if refusal:
             return dict(refusal=refusal)
         prepared, refusal = cad_mesh.prepare(doc, h_mm, curve_tolerance_mm, model=model,
-                                             edge_points=cad_structure_p2.curved(study))
+                                             edge_points=cad_structure_p2.curved(study),
+                                             **(dict(contact_pairs=True) if wants_pairs(study) else {}))
         if refusal:
             return dict(refusal=refusal)
     solid = prepared["solid"]
@@ -393,7 +444,7 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
     unit_m = cad_mesh.UNIT_MM[doc.get("unit", "mm")] / 1000.0
     elastic = listed_solid(solid, study.get("bodies"))      # the bodies of the elastic solve (section 18)
     for c in (lambda: uncounted_refusal(model, solid, study),
-              lambda: interface_refusal(model, solid),
+              lambda: interface_refusal(model, solid, study.get("bodies")),
               lambda: support_conflict(model, plc, set(bonded), unit_m, held),
               lambda: cad_heat.material_refusal(model, solid),
               lambda: property_refusal(model, elastic, thermal),
@@ -401,7 +452,7 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
               lambda: study_runs.table_refusal(model, elastic, study, ("young_modulus",)) if not thermal else None,
               lambda: reference_refusal(model, solid, study),
               lambda: capacity_refusal(model, solid, study, heat),
-              lambda: anchor_refusal(model, elastic, bonded),
+              lambda: anchor_refusal(model, elastic, bonded, solid, study.get("bodies")),
               lambda: symmetry_refusal(model, solid, axes)):
         refusal = c()
         if refusal:
@@ -444,6 +495,10 @@ def solver_inputs(model, study, solid, bonded, heat, axes):
         else:
             loads.append(dict(id=c["id"], kind="force", force=[float(c[k]) for k in ("fx", "fy", "fz")],
                               faces=list(c["faces"])))
+    if study.get("bodies") is not None and has_pairs(solid):
+        # section 18.2.1: each contact's pairs of faces, so that the listed mesh gives its face the triangles a
+        # left-out body covers
+        inputs["contact_faces"] = {c["tag"]: [list(p) for p in c.get("faces", [])] for c in solid.get("contacts", [])}
     inputs["structure"] = dict(bodies=props, supports=supports, loads=loads,
                                materials={b["id"]: entries[b["id"]]["material"] for b in solid["bodies"]},
                                reference_kelvin=float(study["reference_kelvin"]) if "reference_kelvin" in study else None)
@@ -769,7 +824,7 @@ def solve(volume_mesh, inputs, report, kept=None):
         if meshes is not None:
             from .cad_study import bodies_refusal
             return bodies_refusal(inputs["study"])           # with several meshes: not built
-        mesh = hmesh.listed(listed)
+        mesh = hmesh.listed(listed, inputs.get("contact_faces"))
     s = inputs["structure"]
     if cad_structure_p2.element_order(inputs["study"]) == 2:
         # cad_document_v16.md section 15: one mesh (section 15.3 refuses several), its own steady heat if any
