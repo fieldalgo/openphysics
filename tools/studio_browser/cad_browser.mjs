@@ -494,14 +494,18 @@ try {
       tick('body3'); tick('body7'); await pause(800);
       out.back = legendOf(sbox);
       // the Joule run: the potential with an insulating body (its nodes have none: NaN), of it alone, and its temperature
+      // stage 8 (item 9): a study map is drawn in the centre Graphics view (#canvas), chosen in the run's box
       const jbox = document.createElement('div'); host.append(jbox);
-      const jstate = {map: {[joule.run]: 'potential'}};
-      ST.mountStudyResults(jbox, joule, jstate, {word: e => e}); await pause(800);
-      out.jAll = legendOf(jbox);
-      jbox.querySelector('.cad-map-bodies input[data-body="body3"]').click(); await pause(600);
-      out.jInsulating = legendOf(jbox);
-      const choose = jbox.querySelector('select'); choose.value = 'temperature'; choose.dispatchEvent(new Event('change')); await pause(800);
-      out.jTemperature = legendOf(jbox); out.jCanvas = !!jbox.querySelector('.cad-study-map canvas');
+      const jstate = {}, centre = document.getElementById('canvas');
+      const mountJoule = () => { jbox.replaceChildren(); ST.mountStudyResults(jbox, joule, jstate, {word: e => e, render: mountJoule, title: 'Run 1'}); };
+      mountJoule();
+      const pick = k => { const c = jbox.querySelector('select'); c.value = k; c.dispatchEvent(new Event('change')); };
+      pick('potential'); await pause(800);
+      out.jAll = legendOf(centre); out.jInBox = !!jbox.querySelector('canvas');
+      centre.querySelector('.cad-map-bodies input[data-body="body3"]').click(); await pause(600);
+      out.jInsulating = legendOf(centre);
+      pick('temperature'); await pause(800);
+      out.jTemperature = legendOf(centre); out.jCanvas = !!centre.querySelector('.cad-study-map canvas');
       return out;
     }, {structure, joule});
     await tab.screenshot({path: join(out, 'study-bodies.png')});
@@ -512,7 +516,7 @@ try {
       && /· colour scale over the surface of the bodies shown \(body3\); the whole run: /.test(sb.body3 ?? '') && sb.body3Canvas
       && sb.none === 'Choose at least one body to show.' && !sb.noneCanvas
       && sb.jAll === 'Blue 0 V — Red 0.1 V' && sb.jInsulating === 'Blue 0 V — Red 0.1 V · colour scale over the surface of the bodies shown (body7); the whole run: 0–0.1 V'
-      && /^Blue .+ K — Red .+ K · colour scale over the surface of the bodies shown \(body7\); the whole run: .+ K$/.test(sb.jTemperature ?? '') && sb.jCanvas, sb);
+      && /^Blue .+ K — Red .+ K · colour scale over the surface of the bodies shown \(body7\); the whole run: .+ K$/.test(sb.jTemperature ?? '') && sb.jCanvas && !sb.jInBox, sb);
   }
 
   // ---- RN: Results says "No result of the current model yet." only when no run of the current model is listed ----
