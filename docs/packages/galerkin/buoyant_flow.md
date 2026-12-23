@@ -74,7 +74,8 @@ result.relative_energy_balance, result.continuation, result.warnings
   point symmetry (1.6e-4 with a non-uniform wall temperature; see the P4 note). `rayleigh_number` is the estimate g beta dT L^3 / (nu alpha)
   per fluid region (dT its temperature range, L its extent along g).
 - **Warnings** (strings in `result.warnings`): non-Boussinesq when beta · max|T − T_ref| over the fluid exceeds 0.1;
-  turbulence likely when a Rayleigh estimate exceeds 1e8.
+  turbulence likely when a Rayleigh estimate exceeds 1e8; at rest above onset when a fluid region heated from below
+  (its temperature rises along g) has a Rayleigh estimate above 1708 and a flow at rest (max|u| L / alpha < 1).
 
 A fluid triangle with three vertices on prescribed-velocity edges (a corner) is refused, as in galerkin.stokes:
 split it. `body_force_density` adds a force besides the buoyancy (constant or a callback).
@@ -169,6 +170,13 @@ Notes:
   or that it is the solution observed.
 - **Boussinesq.** Constant properties; the density varies only in the buoyancy. Large temperature differences are
   warned (beta dT > 0.1), not modelled; no turbulence model (a Rayleigh estimate above 1e8 is warned).
+- **Heated from below: the rest state.** Below a fluid heated from below, the motionless conduction state solves
+  the equations at any Rayleigh number. Above onset (1708 between rigid plates) it is unstable, but Newton started
+  from rest converges to it: the square cavity heated from below at Ra 1e4 returns Nu 1.000 instead of about 2.158.
+  The result then carries the "at rest above onset" warning. Recipe: solve once with a `body_force_density` of the
+  size of the buoyancy rho beta dT |g|, shaped as one roll (for the unit square,
+  `(0, A cos(pi x) sin(pi y))`, A about Ra Pr in the nondimensional units), and pass that result as `initial=` to
+  the solve without the force. In the cavity that gives Nu 2.1579. A force a tenth of that size falls back to rest.
 - **Spurious flow at rest.** Where the buoyancy is balanced by a pressure the P1 pressure cannot hold (a fluid
   heated from above, T linear in y), Taylor–Hood gives a spurious flow. In the closed square cavity, Pr 0.71, its
   largest speed in units of alpha/L is 5.7e-4, 7.1e-5, 8.9e-6 at h = 1/32, 1/64, 1/128 for Ra 1e4 and 100 times
