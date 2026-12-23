@@ -548,3 +548,17 @@ def test_s5_a_step_that_fails_inside_the_damage_solve_says_the_limit_does_not_he
         run(Document.from_dict(example()), verbose=False)
     assert err.value.code == "E-PATH-STOPPED"
     assert kind.SOLVER_ADVICE in str(err.value) and kind.ADVICE not in str(err.value)
+
+
+def test_s5_a_body_that_separates_under_a_traction_is_told_to_prescribe_a_displacement(monkeypatch):
+    from galerkin.phase_field_fracture2d import PhaseFieldConvergenceError
+
+    def separates(mesh, **arguments):
+        n = len(mesh.nodes)
+        raise PhaseFieldConvergenceError("load step 0 (factor 0.4): the body separated under the traction",
+                                         step_index=0, load_factor=0.0, displacement=np.zeros((n, 2)),
+                                         damage=np.zeros(n), iterate_damage=np.zeros(n))
+    monkeypatch.setattr(kind, "engine", lambda: separates)
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(example()), verbose=False)
+    assert err.value.code == "E-PATH-STOPPED" and kind.SEPARATION_ADVICE in str(err.value)
