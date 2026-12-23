@@ -115,7 +115,9 @@ def _slots(kind):
                  "required": True},
                 q("narrow_ducts.*.radius", "length"), q("narrow_ducts.*.gap", "length"),
                 q("narrow_ducts.*.ambient_temperature", "ambient_temperature", required=True),
-                *porous.slots(p, own_temperature=True)]
+                *porous.slots(p, own_temperature=True),
+                refused("perforated_plates", f"{PRESSURE} takes no perforated plate yet; acoustics.thermoviscous2d with "
+                        '"wall_model": "boundary_layer" does')]
     else:
         out += [{"pattern": f"{p}.mode_count", "kind": "quantity", "quantity": "mode_count", "forms": ["BC"],
                  "required": True},
@@ -128,6 +130,7 @@ def _slots(kind):
                 refused("narrow_ducts", f"{MODES} solves the lossless cavity; the losses of narrow ducts belong to "
                         f"{PRESSURE}"),
                 refused("porous_regions", f"{MODES} solves the lossless cavity; porous absorbers belong to {PRESSURE}"),
+                refused("perforated_plates", f"{MODES} solves the lossless cavity; perforated plates belong to acoustics.thermoviscous2d"),
                 refused("absorption", f"{MODES} has no drive; the absorption coefficient belongs to {PRESSURE}")]
     out += [refused("plane", f"{kind} solves the 3d fluid; plane is a 2D key"),
             refused("pml", f"{kind} does not expose the engine's perfectly matched layer; close the domain with "

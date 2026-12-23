@@ -54,6 +54,7 @@ The slit's physics and mesh:
 | `wall_model` | `"resolved"` (default) or `"boundary_layer"`, see below |
 | `transmission` | `{"from": driven boundary, "to": impedance boundary}` |
 | `porous_regions`, `absorption` | foam or fibrous material in regions (`boundary_layer` only), and the absorption coefficient at a boundary: [porous absorbers](acoustics_porous_regions.md) |
+| `perforated_plates` | plates with round holes between two regions (`boundary_layer` only): [perforated plates](acoustics_perforated_plates.md) |
 
 - Every other exterior boundary is a rigid, no-slip wall at the ambient temperature (`I-DEFAULT-BOUNDARY`).
 - The gas's material gives `mass_density`, `speed_of_sound`, `dynamic_viscosity`, `thermal_conductivity` and
