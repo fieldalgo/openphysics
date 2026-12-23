@@ -479,6 +479,9 @@ other parts. To run a part locally:
 PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/18
 ```
 
+The parts reuse meshloom's compiled kernel from a cache whose key hashes every file of
+`packages/meshloom/`; when one changed, each part compiles it (about a minute).
+
 **The fast tier of pull requests.** On a pull request the source tests run in thirty-six parts, on the
 runners the installed parts leave free, and with `--fast`, which leaves out the tests listed in `tools/shards/slow_tests.json`: those whose mean time over three main
 runs, or whose time in a run of the fast tier itself, was 30 seconds or longer, and the tests that share a
