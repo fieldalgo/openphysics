@@ -5,6 +5,8 @@
 The gates and thresholds were registered before the code; they are not changed here. Complex values are published
 in exp(-i omega t), so the admittance is Y = G - i omega C and a capacitance is positive when Im Y_kk < 0.
 """
+import functools
+
 import numpy as np
 import pytest
 from scipy.constants import e
@@ -567,3 +569,103 @@ def test_sj6_recombination_dropped_from_the_linearisation_fails_s7(monkeypatch):
     monkeypatch.setattr(ss_module.Linearisation, "__init__", without_recombination)
     g0_error, real_error, imaginary_error = s7_errors()
     assert g0_error > 1e-2 or real_error > 5e-3 or imaginary_error > 1e-2
+
+
+# ---- S9c and SJ9: the high-frequency MOS capacitance in weak inversion ------------------------------------
+
+@functools.lru_cache(maxsize=None)
+def frozen_number_capacitance(gate, phi_ms, eps_oxide, n_a=1e23, ni=1e16, oxide=10e-9, depth=1e-6, points=20001):
+    """(C_LF, C_HF) per area of the MOS capacitor, by quadrature on the first-integral profile (Brews 1974).
+
+    eps psi'' = (e / V_T) ((p + n) psi - n phi) on the DC profile, psi = 1 at the surface and 0 in the bulk. LF:
+    phi = 0 (electrons in equilibrium with the bulk); HF: one common phi with integral n (psi - phi) = 0 (the
+    inversion electron number frozen). C_s is the response charge; each is in series with C_ox."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.linalg import spsolve
+    eps = 11.7 * epsilon_0
+    half = -n_a / 2
+    n0 = ni * ni / (np.hypot(half, ni) - half)
+    p0 = ni * ni / n0
+    u_s = (mos_surface_potential_exact(gate, phi_ms, eps_oxide) - VT * np.arcsinh(-n_a / (2 * ni))) / VT
+
+    def g(u):
+        return p0 * (np.exp(-u) + u - 1) + n0 * (np.exp(u) - u - 1)
+
+    # the profile through its inverse x(u) = integral du / sqrt(2 e g / (eps V_T)), on a grid in u: linear over the
+    # depletion region, logarithmic into the bulk (where g ~ (n0 + p0) u^2 / 2 and x grows as log u)
+    magnitude = np.concatenate([np.linspace(abs(u_s), 1e-2, points // 2, endpoint=False),
+                                np.geomspace(1e-2, 1e-14, points - points // 2)])
+    u = np.sign(u_s) * magnitude
+    slope = np.sqrt(2 * e * g(u) / (eps * VT))
+    x = np.concatenate([[0.0], np.cumsum(np.diff(magnitude) * -0.5 * (1 / slope[1:] + 1 / slope[:-1]))])
+    inside = x <= depth
+    x, u = x[inside], u[inside]
+    n, p = n0 * np.exp(u), p0 * np.exp(-u)
+    m = len(x)
+    w = np.zeros(m)
+    w[1:] += np.diff(x) / 2
+    w[:-1] += np.diff(x) / 2
+    hl, hr = np.diff(x)[:-1], np.diff(x)[1:]
+    inner = np.arange(1, m - 1)
+    rows = np.concatenate([inner, inner, inner, [0, m - 1]])
+    cols = np.concatenate([inner - 1, inner + 1, inner, [0, m - 1]])
+    vals = np.concatenate([eps * 2 / (hl * (hl + hr)), eps * 2 / (hr * (hl + hr)),
+                           -eps * 2 / (hl * hr) - e / VT * (p[inner] + n[inner]), [1.0, 1.0]])
+    result = []
+    for frozen in (False, True):
+        if frozen:
+            extra_rows = np.concatenate([inner, np.full(m, m), [m]])
+            extra_cols = np.concatenate([np.full(m - 2, m), np.arange(m), [m]])
+            extra_vals = np.concatenate([e / VT * n[inner], w * n, [-np.sum(w * n)]])
+        else:
+            extra_rows, extra_cols, extra_vals = np.array([m]), np.array([m]), np.array([1.0])
+        A = coo_matrix((np.concatenate([vals, extra_vals]),
+                        (np.concatenate([rows, extra_rows]), np.concatenate([cols, extra_cols]))), shape=(m + 1, m + 1))
+        b = np.zeros(m + 1)
+        b[0] = 1.0
+        y = spsolve(A.tocsc(), b)
+        c_s = e / VT * np.sum(w * ((p + n) * y[:m] - n * (y[m] if frozen else 0.0)))
+        result.append(1 / (oxide / (eps_oxide * epsilon_0) + 1 / c_s))
+    return tuple(result)
+
+
+def s9c_relative_error():
+    _, sweep, _ = mos_solve(4, [0.5], 0.0, 3.9, frequencies=[1e8 / (2 * np.pi)])
+    ss = sweep[0].small_signal
+    k = ss.contacts.index("left")
+    c0, c_hf = ss.quasi_static_capacitance_per_depth[k, k], ss.capacitance_per_depth[0, k, k]
+    low, high = frozen_number_capacitance(0.5, 0.0, 3.9)
+    return ((c0 - c_hf) / c0) / ((low - high) / low) - 1
+
+
+def test_s9c_weak_inversion_lf_minus_hf_against_the_frozen_number_reference():
+    """3.9 / 0 at 0.5 V, finest level: (C(0) - C(1e8 rad/s)) / C(0), 8.07e-6, against the reference's 8.01e-6."""
+    low, _ = frozen_number_capacitance(0.5, 0.0, 3.9)
+    assert abs(low / (mos_capacitance(0.5, 0.0, 3.9) / 1e-8) - 1) <= 1e-6      # the reference's LF limit
+    assert abs(s9c_relative_error()) <= 5e-2
+
+
+def test_sj9_the_local_density_frozen_fails_s9c(monkeypatch):
+    """n^ = 0 on the inversion-layer nodes (the connected electron edges with a conductance at least 1e-8 of the
+    largest that reach no ohmic contact; failing that, the nodes with n at least 1e-8 of its largest) instead of
+    the electron continuity there."""
+    original = ss_module.Linearisation.__init__
+
+    def frozen_density(self, problem, state, contacts):
+        original(self, problem, state, contacts)
+        n, _ = problem.densities(state)
+        s, N = problem.s, problem.N
+        layer = np.flatnonzero(n[s] >= 1e-8 * np.max(n[s]))
+        layer = layer[~np.isin(s[layer], problem.carrier_fixed)]
+        rows = N + layer
+        jac = self.jac
+        keep = ~np.isin(jac.rows, rows)
+        self.jac = CooMatrix(np.concatenate([jac.rows[keep], rows, rows]),
+                             np.concatenate([jac.cols[keep], rows, s[layer]]),
+                             np.concatenate([jac.values[keep], np.ones(len(rows)), -np.ones(len(rows))]), jac.shape)
+        keep = ~np.isin(self.M_free.rows, rows)
+        self.M_free = CooMatrix(self.M_free.rows[keep], self.M_free.cols[keep], self.M_free.values[keep],
+                                self.M_free.shape)
+
+    monkeypatch.setattr(ss_module.Linearisation, "__init__", frozen_density)
+    assert abs(s9c_relative_error()) > 5e-2
