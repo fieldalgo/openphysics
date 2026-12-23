@@ -7,14 +7,14 @@
 // deformed surface coloured by a field in a three.js view (vendored three.js 0.186.1, as the 3D view), the probe, the
 // values, the laminate tables, the ply editor and the through-thickness sketch; saves and opens sessions
 // (workspace-shell-session.mjs) and the document (documentText).
-import {warningsHtml} from './workspace-warnings.mjs';
+import {chosenLanguage,warningsHtml} from './workspace-warnings.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,entryOf,kindOf,kindWords,
  documentText,setPlanform,setCells,setQuantity,setPoissonRatio,setShearCorrection,setSurface,setSectionKind,setLayer,addLayer,
  removeLayer,moveLayer,setPlyMaterial,setMaterialAxis,setSupport,setMembraneSupport,setHeld,setTraction,setPointForce,
  removePointForce,switchUnits,treeRows,fieldOfPath,fieldsOf,componentsOf,fieldModel,autoScale,facetFrame,probeText,
- throughThickness,plyInterfaces,valueRows,laminateTables,estimateText,shown,siOf,offAxisFacet} from './workspace-shell.mjs';
-import {writeShellSession,readShellSession,sessionFileName,canonicalJson} from './workspace-shell-session.mjs';
+ throughThickness,sameCase,plyInterfaces,valueRows,laminateTables,estimateText,shown,siOf,offAxisFacet} from './workspace-shell.mjs';
+import {writeShellSession,readShellSession,sessionFileName} from './workspace-shell-session.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,DEADLINE_MS=15*60*1000;
@@ -284,12 +284,14 @@ export function createShellView(ctx){
    `<button type="button" data-shell-save${doc?'':' disabled'}>${esc(W.save_session)}</button>`+
    (est?`<span class="note" data-shell-run-estimate>${esc(est)}</span>`:'')+`</div>`;
  }
+ /** A note in the workspace's chosen language; the page's other words are English. */
+ const told=(mark,key,vars={})=>{const language=chosenLanguage();return `<p class="note" role="status" translate="no" lang="${language}" ${mark}>${esc(words(key,vars,language))}</p>`;};
  function graphics(host){
   const record=viewed===null?null:records[viewed];
   let html=toolbar();
-  if(running&&running.opened!==opened)html+=`<p class="note" role="status" data-shell-left-run>${esc(W.run_left)}</p>`;
+  if(running&&running.opened!==opened)html+=told('data-shell-left-run','run_left');
   if(record){
-   if(canonicalJson(record.document)!==canonicalJson(doc))html+=`<p class="note" role="status" data-shell-stale>${esc(words('stale',{n:numbers[viewed]}))}</p>`;
+   if(!sameCase(record.document,doc))html+=told('data-shell-stale','stale',{n:numbers[viewed]});
    const specs=fieldsOf(record);if(!field||!specs.some(f=>f.name===field))field=record.default_field;
    const spec=specs.find(f=>f.name===field),comps=componentsOf(spec);if(!component||!comps.includes(component))component=comps[0];
    if(scale===null)scale=autoScale(record);

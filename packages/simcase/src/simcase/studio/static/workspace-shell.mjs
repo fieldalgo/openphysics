@@ -72,7 +72,7 @@ export const STRINGS=Object.freeze({
   view_note:'면은 보이는 배율로 변형해 그리고, 값은 실행 결과 그대로입니다.'}),
 });
 export const W=STRINGS.en;
-export const words=(key,vars={})=>String(W[key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
+export const words=(key,vars={},language='en')=>String(STRINGS[language][key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
 
 // -- documents
 const fail=message=>{throw new Error(message);};
@@ -355,6 +355,20 @@ export function switchUnits(doc,kind,unit){
  else if(kind==='expansion'){for(const m of Object.values(out.materials||{})){if(m.orthotropic)at(m.orthotropic,'linear_expansion_coefficient');else at(m,'linear_expansion_coefficient');}}
  else fail(`No unit menu for ${kind}.`);
  return out;
+}
+/** Whether two documents state the same case: equal, or different only in the units their quantities are written in. */
+export function sameCase(a,b){
+ const base=doc=>Object.keys(UNITS).reduce((d,kind)=>switchUnits(d,kind,Object.keys(UNITS[kind])[0]),switchUnits(doc,'length_unit','m'));
+ const near=(x,y)=>x===y||Math.abs(x-y)<=1e-13*Math.max(Math.abs(x),Math.abs(y));      // the 15 digits a conversion writes
+ const same=(x,y)=>{
+  if(typeof x==='number'&&typeof y==='number')return near(x,y);
+  if(typeof x==='string'&&typeof y==='string'){const m=QNUM.exec(x),n=QNUM.exec(y);return x===y||!!m&&!!n&&m[2]===n[2]&&near(Number(m[1]),Number(n[1]));}
+  if(Array.isArray(x)||Array.isArray(y))return Array.isArray(x)&&Array.isArray(y)&&x.length===y.length&&x.every((v,i)=>same(v,y[i]));
+  if(isObject(x)&&isObject(y)){const k=Object.keys(x);return k.length===Object.keys(y).length&&k.every(i=>Object.hasOwn(y,i)&&same(x[i],y[i]));}
+  return x===y;};
+ if(same(a,b))return true;
+ let p,q;try{p=base(a);q=base(b);}catch{return false;}
+ return !JSON.stringify([p,q]).includes('NaN')&&same(p,q);                              // NaN: a value the page cannot read
 }
 
 // -- the model tree (K2)
