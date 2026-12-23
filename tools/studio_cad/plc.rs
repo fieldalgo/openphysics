@@ -299,6 +299,18 @@ pub fn face_points_by(body: &kernel::Body, fast: bool) -> Result<Vec<Option<Vec3
 /// [`face_points_by`]'s points, each with the face's normal there when the search found one
 /// (`face_normal_at` at that point, as asked again later: the same call on the same point).
 pub fn face_points_normals(body: &kernel::Body, fast: bool) -> Result<Vec<Option<(Vec3, Option<Vec3>)>>, String> {
+    face_points_normals_where(body, fast, &|_| true)
+}
+
+/// [`face_points_by`] (not `fast`) for the faces `want` names only, `None` for every other face: each face's point is
+/// found from the body's one mesh and that face alone, so a face's point is the one [`face_points`] gives it. The
+/// placement's plane geometry (placement.rs) asks it for the plane faces only, which on a part of hundreds of curved
+/// faces spares a kernel query per curved face.
+pub fn face_points_where(body: &kernel::Body, want: &dyn Fn(usize) -> bool) -> Result<Vec<Option<Vec3>>, String> {
+    Ok(face_points_normals_where(body, false, want)?.into_iter().map(|p| p.map(|(q, _)| q)).collect())
+}
+
+fn face_points_normals_where(body: &kernel::Body, fast: bool, want: &dyn Fn(usize) -> bool) -> Result<Vec<Option<(Vec3, Option<Vec3>)>>, String> {
     // A kernel query copies the whole body it asks for its rollback, so on a body of many faces (an
     // underfill round hundreds of bumps) each face's normals are asked of that face alone, copied once
     // into a body of its own, as the sampling does (sample.rs `face_body`); the whole body is asked
@@ -308,6 +320,9 @@ pub fn face_points_normals(body: &kernel::Body, fast: bool) -> Result<Vec<Option
         .into_iter()
         .enumerate()
         .map(|(f, (candidates, corners))| {
+            if !want(f) {
+                return Ok(None);
+            }
             let one = if alone { sample::face_alone(body, f) } else { None };
             let normal_at = |q: Vec3| match &one {
                 Some(one) => one.face_normal_at(0, q),
