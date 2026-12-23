@@ -793,6 +793,7 @@ def run(doc, verbose=True):
     result = SpeciesRunResult(doc, mesh, region_materials, kwargs, solved, timings, [], flow)
     result.flag_prescribed_inflow()
     result.flag_overshoot()
+    _flag_concentration_jump(doc, mesh)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -803,6 +804,17 @@ def _negative_species(message):
     """The species named by the engine's ``NegativeConcentrationWarning`` text (``'A' to -0.18 mol/m^3, ...``)."""
     import re
     return re.findall(r"'([^']+)' to -", message)
+
+
+def _flag_concentration_jump(doc, mesh):
+    """``W-CONCENTRATION-JUMP`` where two names of ``prescribed_concentration`` meet at different concentrations."""
+    _name, p, path = common.entry(doc)
+    given = {}
+    for tag, per in (p.get("prescribed_concentration") or {}).items():
+        nodes = np.unique(np.asarray(mesh.boundary_edges[tag], dtype=int)).tolist()
+        for nm, value in per.items():
+            given.setdefault(nm, {})[tag] = (f"{path}.prescribed_concentration.{tag}", nodes, float(value))
+    common.warn_concentration_jump(doc, given, "the diffusive inflows of the two in the balance")
 
 
 def _warned_tags(message):
