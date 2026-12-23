@@ -23,6 +23,7 @@ import math
 import warnings
 
 import numpy as np
+from scipy.interpolate import PchipInterpolator
 
 from .core.checks import readonly_copy
 from ._public import ResultSurface, refuse_text
@@ -36,13 +37,16 @@ RIGID_FILM = 2.4474842                          # h_min M in Moes' units of a ri
 BARUS_LIMIT = 15.0
 SPIKE_STEP_LIMIT = 0.1
 SLOPE_LIMIT = 0.3
+WIDTH_LIMIT = 0.1
 OUTLET_NODES = 10
 STARVED_ELASTIC, STARVED_RIGID = 9.0, 45.0                              # there the smallest film is about 1 % low, measured
 
 NEWTON_ITERATIONS = 60
 NEWTON_TOLERANCE = 1e-11
 START_NODES = 200
-REGRIDS = 4
+REGRIDS, MOST_REGRIDS = 4, 12
+TIME_STEPS, TIME_ITERATIONS = 200, 40
+SLOPE_SHARE, SPREAD = 0.3, 4                                             # of the nodes, by the rises and falls of the pressure; passes of smoothing
 
 _G3, _W3 = np.polynomial.legendre.leggauss(3)
 _T3, _W3 = 0.5 * (1 + _G3), 0.5 * _W3
@@ -51,6 +55,11 @@ _T4, _W4 = 0.5 * (1 + _G4), 0.5 * _W4
 
 
 _UNBOUNDED = 'With compressibility="none" the pressure spike may have no bounded height here: use compressibility="dowson-higginson"'
+
+_RIGID = ("Between rigid cylinders the pressure of an oil that thickens with pressure may have no bounded value above some load: leave out rigid and "
+          "give youngs_modulus and poisson_ratio")
+_TOO_THIN = ("The pressure spike of an oil that thickens this strongly is thinner than the nodes can follow. Another node_count, smaller or larger, may "
+             "get through")
 
 
 class ElastohydrodynamicWarning(UserWarning):
@@ -155,16 +164,23 @@ def _log_matrix(x):
     return out
 
 
-def _nodes(count, inlet, outlet, edge, width, spike=None):
-    """Nodes from -inlet to outlet: even over the contact, clusters of ``width`` at -edge and +edge and one at the spike, coarser upstream."""
-    s = np.unique(np.concatenate([-np.geomspace(inlet, 1.5, 4000), np.linspace(-1.5, outlet, 20000)]))
+def _nodes(count, inlet, outlet, edge, width, spike=None, found=None):
+    """Nodes from -inlet to outlet: even over the contact, clusters of ``width`` at -edge and +edge and one at the spike, coarser upstream.
+    ``found``: (nodes, pressures) of a solution; SLOPE_SHARE of the nodes then share out its rises and falls evenly."""
+    s = np.unique(np.concatenate([-np.geomspace(inlet, 1.5, 4000), np.linspace(-1.5, outlet, 20000)] + ([] if found is None else [found[0]])))
     parts = [(0.20, np.where(s < 0, 1 / (1 + np.maximum(-s - 1.0, 0.0) / 0.3), 0.0)), (0.35, ((s > -1.2) & (s < 1.25)).astype(float)),
              (0.20, 1 / (1 + ((s + edge) / width) ** 2)), (0.25, 1 / (1 + ((s - edge) / width) ** 2))]
     if spike is not None:
         parts = [(0.85 * share, f) for share, f in parts] + [(0.15, 1 / (1 + ((s - spike[0]) / spike[1]) ** 2))]
     mean = lambda f: 0.5 * (f[1:] + f[:-1]) * np.diff(s)
-    density = sum(share * (f + 1e-9) / np.sum(mean(f + 1e-9)) for share, f in parts)
-    reached = np.concatenate([[0.0], np.cumsum(mean(density))])
+    cells = sum(share * mean(f + 1e-9) / np.sum(mean(f + 1e-9)) for share, f in parts)
+    if found is not None:
+        change = np.abs(np.diff(found[1]))
+        for _ in range(SPREAD):
+            change = np.convolve(np.pad(change, 1), (0.25, 0.5, 0.25), "valid")                      # also beside a rise: it moves a little with the nodes
+        sums = np.concatenate([[0.0], np.cumsum(change)])
+        cells = (1 - SLOPE_SHARE) * cells + SLOPE_SHARE * np.diff(np.interp(s, found[0], sums)) / sums[-1]
+    reached = np.concatenate([[0.0], np.cumsum(cells)])
     x = np.interp(np.linspace(0, reached[-1], count), reached, s)
     x[0], x[-1] = -inlet, outlet
     return x
@@ -222,12 +238,40 @@ class _Contact:
         return film, flow, J, here + after + before
 
     def solve(self, p, h0, share, drag):
-        """Newton's method from (p, h0): (p, h0, iterations, residual), or None if it stops."""
+        """The steady state from (p, h0): (p, h0, iterations, residual), or None. Where Newton's method stops, the film is followed in time
+        with growing steps first, and Newton's method tried again from there."""
+        found, total, rate = self.newton(p, h0, share, drag), 0, 30.0
+        if found is not None or not self.elastic or self.oil.pr is None:                # with a constant density there may be no steady state
+            return found
+        for _ in range(TIME_STEPS):
+            trial = self.newton(p, h0, share, drag, rate, self.oil.density(p)[0] * self.film(p, h0))
+            if trial is None:
+                rate *= 4
+                if rate > 1e6:
+                    return None
+                continue
+            p, h0, total = trial[0], trial[1], total + trial[2]
+            if trial[2] < 20:
+                rate /= 2
+            if rate < 0.01:
+                found = self.newton(p, h0, share, drag)
+                if found is not None:
+                    return *found[:2], total + found[2], found[3]
+        return None
+
+    def newton(self, p, h0, share, drag, rate=0.0, before=None):
+        """Newton's method from (p, h0): (p, h0, iterations, residual), or None if it stops. ``rate``: 1/dt of a step in time from rho h = ``before``."""
         half = 0.5 * math.pi
-        for iteration in range(NEWTON_ITERATIONS):
+        for iteration in range(NEWTON_ITERATIONS if not rate else TIME_ITERATIONS):
             _, flow, J, by_h0 = self.flow(p, h0, share, drag, True)
             balance, rows, column = np.diff(flow), np.diff(J, axis=0), np.diff(by_h0)               # of the inner nodes
             inner = np.arange(self.n - 2)
+            if rate:
+                film, (rho, slope), w = self.film(p, h0)[1:-1], self.oil.density(p[1:-1]), rate * self.weight[1:-1]
+                balance = balance + w * (rho * film - before[1:-1])
+                rows = rows + (w * rho)[:, None] * self.bend[1:-1]
+                rows[inner, inner + 1] += w * slope * film
+                column = column + w * rho
             own = np.maximum(np.abs(rows[inner, inner + 1]), 1e-300)
             full = np.zeros(self.n, dtype=bool)
             full[1:-1] = p[1:-1] - balance / own > 0
@@ -266,23 +310,24 @@ class _Contact:
 
 
 def _spike(contact, p, share=1.0):
-    """(index, width) of the largest local maximum downstream of the contact's middle that stands out of the pressure upstream, or None."""
+    """(index, width) of the pressure spike, or None: the largest local maximum anywhere from which the pressure drops by a fiftieth within 0.05 c, or that
+    lies behind a dip. The dome of a dry contact drops by a thousandth there."""
     x = contact.x
-    peaks = [i for i in range(1, len(x) - 1) if p[i] > p[i - 1] and p[i] >= p[i + 1] and x[i] > 0.3]
-    if not peaks or contact.oil.alpha == 0:
+    if contact.oil.alpha == 0:
         return None
-    i = max(peaks, key=lambda j: p[j])
-    middle = np.searchsorted(x, 0.0)
-    if not np.min(p[middle:i], initial=np.inf) < p[i] - 0.002:
-        return None
-    low = p[i] - 1 / float(contact.oil.log_viscosity(p[i:i + 1], share)[1][0])                       # there the viscosity is down by e
-    left, right = i - int(np.argmax(p[i::-1] < low)), i + int(np.argmax(p[i:] < low))
-    return i, float(np.clip(0.5 * (x[right] - x[left]), 1e-5, 0.02))
+    for i in sorted((i for i in range(1, len(x) - 1) if p[i] > p[i - 1] and p[i] >= p[i + 1]), key=lambda j: -p[j]):
+        steep = np.min(p[np.abs(x - x[i]) < 0.05], initial=p[i]) < 0.98 * p[i]
+        dip = np.maximum.accumulate(p[:i]) - p[:i] > 0.002                                          # places behind a higher one
+        if steep or (np.any(dip) and np.min(p[:i][dip]) < p[i] - 0.002):
+            low = p[i] - 1 / float(contact.oil.log_viscosity(p[i:i + 1], share)[1][0])               # there the viscosity is down by e
+            left, right = i - int(np.argmax(p[i::-1] < low)), i + int(np.argmax(p[i:] < low))
+            return i, float(np.clip(0.5 * (x[right] - x[left]), 1e-4, 0.02))
+    return None
 
 
 def _calculate(oil, elastic, edge, drag, inlet, outlet, count, first_film):
     """(contact, p, h0, iterations, residual) on ``count`` nodes: a start on few nodes with constant viscosity, the wall speed raised to its
-    value, then alpha, then the nodes gathered where the solution needs them."""
+    value, then alpha, with the nodes gathered anew at every step, then more nodes, gathered until no pressure step stays large."""
     contact = _Contact(_nodes(min(START_NODES, count), inlet, outlet, edge, min(1.0, max(first_film, 1e-9) ** (2 / 3))), elastic, oil)
     x, total = contact.x, 0
     if edge > 0.5:
@@ -309,27 +354,65 @@ def _calculate(oil, elastic, edge, drag, inlet, outlet, count, first_film):
         trial = contact.solve(*state[:2], min(1.0, share + step), drag)
         if trial is None:
             step /= 2
-            if step < 1e-3:
+            if step < 1e-2:
                 raise ElastohydrodynamicConvergenceError(
                     f"Newton's method stopped at {share:.3g} of the pressure-viscosity coefficient (full load and wall speed; the last residual "
-                    f"reached there is {state[3]:.1e}). {_UNBOUNDED if oil.pr is None else 'Raise node_count.'}")
+                    f"reached there is {state[3]:.1e}). {_advice(oil, elastic)}")
             continue
-        state, share, step, total = trial, min(1.0, share + step), 1.5 * step, total + trial[2]
-    for turn in range(REGRIDS):
-        p, h0 = state[:2]
-        spike = _spike(contact, p)
-        smallest = float(np.min(contact.film(p, h0)))
-        nodes = _nodes(count, inlet, outlet, edge, min(1.0, max(smallest ** (2 / 3), 1e-4)),
-                       None if spike is None else (contact.x[spike[0]], spike[1]))
+        share, total = min(1.0, share + step), total + trial[2]
+        contact, state, steps = _gather(contact, trial, share, drag, edge)
+        total += steps
+    while contact.n < count:                                                                        # more nodes, at most twice as many at a time
+        size = min(count, 2 * contact.n)
+        nodes = np.interp(np.linspace(0, contact.n - 1, size), np.arange(contact.n), contact.x)
         finer = _Contact(nodes, elastic, oil)
-        state = finer.solve(np.interp(nodes, contact.x, p), h0, 1.0, drag)
-        if state is None:
-            where = "" if spike is None else f"; the pressure spike had reached {p[spike[0]] / np.max(p[contact.x < 0.3]):.3g} of the central pressure"
+        trial = finer.solve(_carried(contact.x, state[0], nodes), state[1], 1.0, drag)
+        if trial is None:
+            high = float(np.max(state[0]) / np.interp(0.0, contact.x, state[0]))
             raise ElastohydrodynamicConvergenceError(
-                f"at full load, wall speed and viscosity Newton's method did not converge on {count} nodes (gathering {turn + 1} of {REGRIDS}){where}. "
-                f"{_UNBOUNDED if oil.pr is None else 'Raise node_count.'}")
-        contact, total = finer, total + state[2]
+                f"at full load, wall speed and viscosity Newton's method converged on {contact.n} nodes and not on {size}; the largest pressure had "
+                f"reached {high:.3g} of the central pressure. {_advice(oil, elastic)}")
+        total += trial[2]
+        contact, state, steps = _gather(finer, trial, 1.0, drag, edge)
+        total += steps
+    best, fine = None, 0.5 * SPIKE_STEP_LIMIT / (edge or 1.0)                                           # in P0
+    for turn in range(MOST_REGRIDS):
+        contact, state, steps = _gather(contact, state, 1.0, drag, edge)
+        total += steps
+        largest = float(np.max(np.abs(np.diff(state[0]))))
+        if best is None or largest < best[0]:
+            best = largest, contact, state
+        if largest < fine and turn >= REGRIDS - 1:
+            break
+    else:
+        largest, contact, state = best
+    if oil.pr is None and edge and largest > 1 / edge:
+        raise ElastohydrodynamicConvergenceError(
+            f"at full load, wall speed and viscosity neighbouring nodes differ by {largest * edge:.3g} of the Hertz pressure on {count} nodes; the largest "
+            f"pressure had reached {float(np.max(state[0]) / np.interp(0.0, contact.x, state[0])):.3g} of the central pressure. {_UNBOUNDED}")
     return contact, state[0], state[1], total, state[3]
+
+
+def _advice(oil, elastic):
+    return _RIGID if not elastic else _UNBOUNDED if oil.pr is None else _TOO_THIN
+
+
+def _carried(x, p, nodes):
+    return np.maximum(PchipInterpolator(x, p)(nodes), 0.0)
+
+
+def _gather(contact, state, share, drag, edge):
+    """(contact, state, Newton steps) with the nodes moved to where the solution needs them, or as far as Newton follows."""
+    (p, h0), x = state[:2], contact.x
+    spike = _spike(contact, p, share)
+    smallest = float(np.min(contact.film(p, h0)))
+    nodes = _nodes(contact.n, -x[0], x[-1], edge, min(1.0, max(smallest ** (2 / 3), 1e-4)), None if spike is None else (x[spike[0]], spike[1]), (x, p))
+    for part in (1.0, 0.5, 0.25, 0.125):
+        moved = _Contact(x + part * (nodes - x), contact.elastic, contact.oil)
+        trial = moved.newton(_carried(x, p, moved.x), h0, share, drag)
+        if trial is not None:
+            return moved, trial, trial[2]
+    return contact, state, 0
 
 
 # -- the result ----------------------------------------------------------------------------------------------------
@@ -340,7 +423,7 @@ class LineContactResult(ResultSurface):
 
     position (N,) m, increasing; pressure (N,) Pa; gap (N,) m, the film between the walls; film_fraction (N,), 1 up to the outlet, then what the
     flow fills. smallest_gap, central_gap (at x = 0) in m; outlet_position in m, where the film breaks up.
-    spike_position, spike_pressure: the largest local maximum of the pressure downstream of the contact's middle, or None.
+    spike_position, spike_pressure: the largest local maximum of the pressure from which it falls steeply or that lies behind a dip, or None.
     hertz_half_width in m and hertz_pressure in Pa of the dry contact, load_parameter M = w/(E' R (2U)^(1/2)) and material_parameter
     L = alpha E' (2U)^(1/4) with U = mu0 u/(E' R) (Moes); None for rigid cylinders without youngs_modulus.
     volumetric_flow_rate_per_depth in m^2/s at the density at p = 0, positive along x; film_friction_force_per_depth {"lower", "upper"}: N/m, the
@@ -404,20 +487,30 @@ def _validity(contact, p, film, oil, edge, spike, barus, inlet, to_slope):
     if edge > 0:
         needed = edge + min(needed, STARVED_ELASTIC * edge ** (-1 / 3) * smallest ** (2 / 3))
     loaded = np.flatnonzero(p > 1e-2 * np.max(p))
-    slope = float(np.max(np.abs(np.diff(film) / contact.d)[loaded[0]:loaded[-1]])) * to_slope
+    first, final = loaded[0], loaded[-1]
+    slopes, begin = np.gradient(film, x), x[first]
+    if first > 0:                                                                                  # where the pressure passes 1 %, between two nodes
+        begin = np.interp(1e-2 * np.max(p), p[first - 1:first + 1], x[first - 1:first + 1])
+    slope = max(abs(float(np.interp(begin, x, slopes))), float(np.max(np.abs(slopes[first:final + 1])))) * to_slope
     last = int(np.flatnonzero(p > 0)[-1]) + 1
     narrow = last - int(np.argmin(film))                                                          # from the smallest film to the outlet
-    jump = 0.0 if spike is None else float(max(abs(p[spike[0]] - p[spike[0] - 1]), abs(p[spike[0] + 1] - p[spike[0]]))) / hertz
+    jump = float(np.max(np.abs(np.diff(p)))) / hertz
     out = {"pressure_viscosity_exponent": oil.alpha * hertz, "gap_slope": slope, "outlet_nodes": narrow, "spike_step": jump,
-           "inlet_length_ratio": inlet / needed}
+           "inlet_length_ratio": inlet / needed, "contact_width_ratio": edge * to_slope, "roelands_exponent": oil.z}
     if barus and out["pressure_viscosity_exponent"] > BARUS_LIMIT:
         _warn(f"alpha p_H is {out['pressure_viscosity_exponent']:.3g}, above {BARUS_LIMIT:g}: the Barus law overstates the viscosity by orders of "
               "magnitude there; use RoelandsViscosity")
     if jump > SPIKE_STEP_LIMIT:
-        _warn(f"the pressure spike is not resolved: neighbouring nodes differ by {jump:.3g} of the Hertz pressure, more than {SPIKE_STEP_LIMIT:g}. "
-              "Its height is set by the grid, and with compressibility=\"none\" it may have no bound; the film thickness is less affected")
+        _warn(f"the pressure is not resolved: neighbouring nodes differ by {jump:.3g} of the Hertz pressure, more than {SPIKE_STEP_LIMIT:g}. "
+              "The height of its spike is set by the grid, and with compressibility=\"none\" it may have no bound; the film thickness is less affected")
     if slope > SLOPE_LIMIT:
         _warn(f"the gap slope reaches {slope:.3g} in the loaded film, above {SLOPE_LIMIT:g}: the Reynolds equation and the parabolic gap do not hold")
+    if out["contact_width_ratio"] > WIDTH_LIMIT:
+        _warn(f"the contact's half width is {out['contact_width_ratio']:.3g} of the reduced radius, above {WIDTH_LIMIT:g}: the bodies do not deform as "
+              "half-spaces and the gap between them is no parabola")
+    if oil.z is not None and oil.z > 1:
+        _warn(f"the exponent z of the Roelands law is {oil.z:.3g}, above 1: the viscosity then rises faster than with the Barus law, which no oil does; "
+              "dynamic_viscosity and pressure_viscosity_coefficient do not belong to one oil")
     if narrow < OUTLET_NODES:
         _warn(f"only {narrow} nodes lie between the smallest film and the outlet, fewer than {OUTLET_NODES}: raise node_count")
     if out["inlet_length_ratio"] < 1:
@@ -446,7 +539,8 @@ def solve_line_contact(*, reduced_radius, force_per_depth, wall_velocity, dynami
     compressibility: "dowson-higginson", rho/rho0 = (5.9e8 + 1.34 p)/(5.9e8 + p) with p in Pa (mineral oil), or "none". With a constant density the
         pressure spike of a thick oil has no bounded height above a limit of alpha that depends on the load; the call then raises.
     inlet_length: how far upstream of x = 0 the oil fills the gap, in m; None takes a length that floods the contact.
-    node_count: nodes of the line, at least 100. The matrices are dense: 800 nodes take about a second, 3200 about a minute.
+    node_count: nodes of the line, at least 100. The matrices are dense: 800 nodes take about 2 s, for a thick oil some minutes;
+        400 take a quarter of that and change the smallest film by less than 1 %.
     rigid: True leaves the deformation out; youngs_modulus and poisson_ratio may then be left out.
     The surfaces are taken as smooth. Raises ElastohydrodynamicConvergenceError if no solution is reached, ValueError for invalid input, and warns
     (ElastohydrodynamicWarning) where the result cannot be trusted.
