@@ -2721,7 +2721,8 @@ MOVED_HELPERS = {"elasticity": ["lame", "constitutive", "element_materials", "el
                  # module name is also bound on galerkin once imported)
                  "mode_coordinates": ["mode_coordinates", "scalar_coordinate_system", "solve_scalar_coordinates"]}
 MOVED_HELPERS["core.checks"] = ["uniform_step"]                  # never moved: always in galerkin.core
-NEVER_PUBLIC = {"region_property", "uniform_step", *MOVED_HELPERS["mode_coordinates"]}
+MOVED_HELPERS["core.solve"] = ["spd_splu"]                       # likewise
+NEVER_PUBLIC = {"region_property", "uniform_step", "spd_splu", *MOVED_HELPERS["mode_coordinates"]}
 # names that galerkin.kernels added later and no public module ever held: kernel name -> (module, name there)
 ADDED = {"p2_space": ("galerkin._p2_geometry", "space")}
 
