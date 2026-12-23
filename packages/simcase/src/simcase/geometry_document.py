@@ -259,9 +259,14 @@ def _range_text(raw, value: Fraction, grid: qty.GridLength | None, kind: str, na
     return str(_double(value, name, where))
 
 
+#: spellings physmat refuses with advice that stay free as parameter names: ``d`` (the day; write ``day``) is a common
+#: name for a thickness, and no quantity can be written with it, so an expression that uses it stays unambiguous
+_FREE_NAMES = frozenset({"d"})
+
+
 def is_unit_symbol(name: str) -> bool:
-    """True for a name that is an accepted or known-refused unit spelling (``nm``, ``m``, ``bar``)."""
-    return qty.is_quantity_text(f"1 {name}")
+    """True for a name that is an accepted or known-refused unit spelling (``nm``, ``m``, ``bar``), except ``d``."""
+    return name not in _FREE_NAMES and qty.is_quantity_text(f"1 {name}")
 
 
 # --------------------------------------------------------------------------- expressions

@@ -378,7 +378,8 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 `head_tolerance`는 `cm m`를, `volumetric_flux`(`inward_` 포함)와 `saturated_hydraulic_conductivity`는
 `mm/day cm/day m/day m/s`를, `rainfall_rate`는 `mm/h mm/day cm/day m/day m/s`를 받습니다. 일(day)의 SI 기호
 `d`는 "day로 쓰라"는 안내와 함께 이름으로 거부되고(단위마다 받아들이는 표기는 하나이며, `d`는 데시 접두어이기도
-합니다), `mm/d`, `cm/d`, `m/d`도 그렇습니다. `km/day` 같은 다른 접두어 복합 단위는 그 읽기로 거부됩니다. 따라서
+합니다), `mm/d`, `cm/d`, `m/d`도 그렇습니다. `d`는 형상 매개변수의 이름으로 계속 쓸 수 있고, `day`는 이제 단위 기호라서
+쓸 수 없습니다. `km/day` 같은 다른 접두어 복합 단위는 그 읽기로 거부됩니다. 따라서
 `"-50 cm"`는 정확히 -1/2 m이고 `"240 mm/day"`는 정확히 1/360000 m/s로, `"10 mm/h"`와 같은 double입니다.
 
 메뉴 일부:
