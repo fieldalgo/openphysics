@@ -26,9 +26,11 @@ The shell knows no physics. Each problem type is an **adapter** (``ADAPTERS``; t
   ``p2`` interpolation, the edge midpoints of ``edges``; for a ``p0`` interpolation one per triangle), ``values``
   rows, ``boundary`` rows (``columns``, ``rows``), ``balance`` (or None: of flow, or of energy with ``what``),
   ``history`` (or None; for a transient run ``{title, x: {values, unit}, series: [{name, values}]}``), ``warnings``
-  (optional: ``code``, ``path``, ``message``) and, for a transient run, ``time`` ``{values, unit}`` with ``steps``
-  (per instant: ``fields`` {name: [values]}, ``vector``, ``boundary_rows``, ``values``); its top-level arrays and rows
-  are the last instant's, and a field with ``of_vector`` (magnitude, x or y) is computed from the vector.
+  (optional: ``code``, ``path``, ``message``, and ``instant`` for a warning that belongs to one instant) and, for a
+  transient run, ``time`` ``{values, unit}`` with ``steps`` (per instant: ``fields`` {name: [values]}, ``vector``,
+  ``boundary_rows``, ``values``; with ``fields_at``, the instants that hold fields, the fields and vector at those
+  only); its top-level arrays and rows are the last instant's, and a field with ``of_vector`` (magnitude, x or y) is
+  computed from the vector.
 
 A run meshes, checks the bound and solves in a **spawn child process** (``Cancel`` terminates it); the parent keeps
 the record. A child whose adapter gives ``digests`` also writes the run's full-precision arrays to a snapshot in the
