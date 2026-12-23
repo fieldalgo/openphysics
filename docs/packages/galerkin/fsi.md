@@ -7,7 +7,7 @@
 `galerkin.fsi` couples an incompressible flow with a large-deformation elastic solid in 2D, per metre of depth. The
 solid is a plane-strain St. Venant–Kirchhoff material. The coupling is steady (`solve_fsi_steady_2d`) or transient
 (`solve_transient_fsi_2d`, see [Transient coupling](#transient-coupling)), on one conforming mesh with a fluid and a
-solid region. There is no document type.
+solid region. As a document: [fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`)](../simcase/fsi2d.md).
 
 ```python
 from galerkin.fsi import solve_fsi_steady_2d, solve_st_venant_kirchhoff_2d, fluid_boundary_force, region_submesh

@@ -81,6 +81,8 @@ STUDIO_NAMED_NOT_RUN = {
     "mechanics.explicit_dynamics3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "species.transport2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.phase_field_fracture2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "fsi.steady2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "fsi.transient2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
 
@@ -290,7 +292,7 @@ ROWS: tuple[Row, ...] = (
         "2D", "transient", "nonlinear", G + "level_set.md#validation"),
     Row("fluids", "Darcy flow in porous media", "다공성 매질의 Darcy 유동", ("porous_flow",),
         ("flow.darcy2d", "flow.darcy_transient2d"), "2D", "steady, transient", "linear", S + "porous2d.md#validation"),
-    Row("fluids", "Fluid-structure interaction", "유체-구조 연성", ("fsi",), (),
+    Row("fluids", "Fluid-structure interaction", "유체-구조 연성", ("fsi",), ("fsi.steady2d", "fsi.transient2d"),
         "2D", "steady", "nonlinear", G + "fsi.md#validation"),
     Row("fluids", "Compressible inviscid flow (Euler equations)", "압축성 비점성 유동(Euler 방정식)",
         ("compressible_flow",), (), "2D", "transient", "nonlinear", G + "compressible_flow.md#validation"),

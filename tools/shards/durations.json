@@ -877,6 +877,7 @@
     "tests/simcase/test_flow2d_navier_stokes.py": 12.1,
     "tests/simcase/test_flow2d_stokes.py": 11.7,
     "tests/simcase/test_flow3d.py": 1059.9,
+    "tests/simcase/test_fsi2d.py": 45.0,
     "tests/simcase/test_galerkin_imports.py": 5.2,
     "tests/simcase/test_gallery.py": 5.0,
     "tests/simcase/test_geometry3d_without_meshloom.py": 0.2,

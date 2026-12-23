@@ -419,6 +419,10 @@ _BUILTIN_MANIFEST = {
     "mechanics_contact2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("displacement", "displacement", "m", "node"),
                                       _out("stress", "stress", "Pa", "element")]},
+    # 2D fluid–structure interaction: the fluid's pressure per vertex of its own (reference) mesh, as in flow2d; the
+    # solid's displacement is saved at its P2 degrees of freedom, which no port location names
+    "fsi2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+              "ports": [_out("pressure", "pressure", "Pa", "node")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",

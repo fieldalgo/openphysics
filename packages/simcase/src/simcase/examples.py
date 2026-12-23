@@ -311,3 +311,5 @@ from .species_transport2d_examples import SPECIES_TUBULAR_REACTOR
 EXAMPLES.update(species_tubular_reactor=SPECIES_TUBULAR_REACTOR)
 from .mechanics_fracture2d_examples import PHASE_FIELD_EDGE_CRACK
 EXAMPLES.update(phase_field_edge_crack=PHASE_FIELD_EDGE_CRACK)
+from .fsi2d_examples import FSI_FLAP_STARTUP, FSI_FLAP_STEADY
+EXAMPLES.update(fsi_flap_steady=FSI_FLAP_STEADY, fsi_flap_startup=FSI_FLAP_STARTUP)

@@ -261,6 +261,7 @@
   "W-TIME-SCALE": {"severity": "warning", "en": "The time scale of a transient looks wrong.", "ko": "과도 해석의 시간 축척이 이상해 보임."},
   "W-INFLOW-NO-INLET": {"severity": "warning", "en": "The velocity enters a boundary where a species has no inlet value.", "ko": "화학종의 유입 값이 없는 경계로 속도가 들어옴."},
   "W-PHASE-STEP": {"severity": "warning", "en": "Many nodes melted or froze completely within one time step.", "ko": "한 시간 걸음 안에서 많은 절점이 완전히 녹거나 얼었음."},
+  "W-FSI-INTERFACE-POWER": {"severity": "warning", "en": "The fluid's and the solid's interface powers differ: the coupled energy may not be conserved.", "ko": "유체와 고체의 경계면 일률이 어긋남: 연성 에너지가 보존되지 않을 수 있음.", "raised_by": ["simcase.fsi2d"]},
   "W-CAVITY-SCALE": {"severity": "warning", "en": "The cavity size and frequency do not fit.", "ko": "공진기 크기와 주파수가 맞지 않음."},
   "W-PM-ROUNDING": {"severity": "warning", "en": "A geometry value moved by 1e-3 pm or more onto the pm grid.", "ko": "형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.", "raised_by": ["physmat.units"]},
   "W-WIEDEMANN-FRANZ": {"severity": "warning", "en": "Thermal and electrical conductivity disagree with the Wiedemann-Franz law.", "ko": "열·전기 전도도가 비데만-프란츠 법칙과 맞지 않음."},
@@ -291,6 +292,7 @@
   "I-CONSTANT-UNDER-COUPLING": {"severity": "info", "en": "A constant property is used under a coupling.", "ko": "결합 아래에서 상수 물성을 씀."},
   "I-MESH-CONTROL-RAISED": {"severity": "info", "en": "A mesh control is raised to what the mesher needs.", "ko": "메시 제어 값을 메셔에 필요한 값으로 올림."},
   "I-STEP-SIZES": {"severity": "info", "en": "A transient study has more than one distinct step size; each needs its own sparse factorization, and the solver keeps a bounded number of them at a time.", "ko": "과도 study에 서로 다른 시간 간격이 여럿이며, 간격마다 희소 분해가 따로 필요하고 솔버는 한 번에 보관하는 분해 수를 제한함."},
+  "I-FSI-THIN-SOLID": {"severity": "info", "en": "A solid region is one triangle thick: bending is represented, but stresses across it are coarse.", "ko": "고체 영역의 두께가 삼각형 하나임: 굽힘은 표현되지만 두께 방향 응력은 거침.", "raised_by": ["simcase.fsi2d"]},
   "I-NO-CURRENT": {"severity": "info", "en": "Every fixed potential of a Joule entry is equal: no current flows and nothing is heated.", "ko": "Joule 항목의 고정 전위가 모두 같음: 전류가 흐르지 않고 가열되지 않음."}
  },
  "display_groups": {
@@ -367,7 +369,7 @@
   "fluid_source_density": {"dimension": {"T": -1}, "unit": "1/s", "menu": ["1/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "description": {"en": "Volume of fluid injected per unit volume per second (a sink is negative).", "ko": "단위 부피당 초당 주입되는 유체 부피(흡입은 음수)."}},
   "fluid_mass_density": {"dimension": {"M": 1, "L": -3}, "unit": "kg/m^3", "menu": ["kg/m^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["material", "api"], "description": {"en": "Mass density of the pore fluid (the gravity part of the Darcy flux).", "ko": "간극 유체의 질량 밀도(Darcy 유속의 중력 항)."}},
   "solid_mass_density": {"dimension": {"M": 1, "L": -3}, "unit": "kg/m^3", "menu": ["kg/m^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["material", "api"], "description": {"en": "Mass density of the solid of a fluid-structure interaction (the fluid's is mass_density).", "ko": "유체-구조 연성에서 고체의 질량 밀도(유체의 것은 mass_density)."}},
-  "solid_velocity": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["m/s"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["api"], "qualifiers": {"role": ["initial"]}, "description": {"en": "Velocity of the solid of a fluid-structure interaction, at its degrees of freedom (the fluid's is velocity).", "ko": "유체-구조 연성에서 고체의 속도, 그 자유도에서(유체의 것은 velocity)."}},
+  "solid_velocity": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["m/s"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["api", "result"], "qualifiers": {"role": ["initial"]}, "description": {"en": "Velocity of the solid of a fluid-structure interaction, at its degrees of freedom (the fluid's is velocity).", "ko": "유체-구조 연성에서 고체의 속도, 그 자유도에서(유체의 것은 velocity)."}},
   "darcy_velocity": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["m/s"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["result"], "sign": {"darcy_velocity": {"en": "Global components; a component is positive along its axis.", "ko": "전체 좌표 성분. 성분은 축 방향이 양수."}}, "description": {"en": "Darcy flux q = -(kappa/mu)(grad p - rho_f g) (output).", "ko": "Darcy 유속 q = -(kappa/mu)(grad p - rho_f g)(출력)."}},
   "effective_stress": {"dimension": {"M": 1, "L": -1, "T": -2}, "unit": "Pa", "menu": ["Pa"], "kind": "ordinary", "rank": ["tensor"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Effective (drained, Terzaghi-Biot) stress C eps(u), tension positive (output).", "ko": "유효(배수, Terzaghi-Biot) 응력 C eps(u). 인장이 양수(출력)."}},
   "total_stress": {"dimension": {"M": 1, "L": -1, "T": -2}, "unit": "Pa", "menu": ["Pa"], "kind": "ordinary", "rank": ["tensor"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Total stress of a porous solid, C eps(u) - alpha p I, tension positive (output).", "ko": "다공성 고체의 전응력 C eps(u) - alpha p I. 인장이 양수(출력)."}},
@@ -4066,6 +4068,39 @@
    "places": ["result"],
    "description": {"en": "Strain energy per metre of depth.", "ko": "깊이 1 m당 변형 에너지."}
   },
+  "kinetic_energy_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "J/m",
+   "menu": ["J/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Kinetic energy per metre of depth, int 1/2 rho |u|^2 (output).", "ko": "깊이 1 m당 운동 에너지, int 1/2 rho |u|^2 (출력)."}
+  },
+  "kinetic_energy_flux_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -3},
+   "unit": "W/m",
+   "menu": ["W/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Kinetic energy carried out of a domain per metre of depth, int 1/2 rho |u|^2 u.n over its open boundary (output).", "ko": "깊이 1 m당 영역 밖으로 실려 나가는 운동 에너지, 열린 경계에서 int 1/2 rho |u|^2 u.n (출력)."}
+  },
+  "interface_power_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -3},
+   "unit": "W/m",
+   "menu": ["W/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Power delivered across a fluid-structure interface per metre of depth, the traction times the interface velocity (output).", "ko": "깊이 1 m당 유체-구조 경계면을 건너 전달되는 일률, 견인력과 경계면 속도의 곱 (출력)."}
+  },
   "stiffness_energy_functional": {
    "dimension": {"M": 1, "L": 2, "T": -2},
    "unit": "J",
@@ -5332,7 +5367,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0", "max": "1"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "symbols": ["rho_inf"],
    "description": {"en": "High-frequency spectral radius rho_inf of a dissipative time integration (generalized-alpha): 1 damps nothing, 0 damps the highest modes in one step.", "ko": "감쇠가 있는 시간 적분(일반화 알파)의 고주파 스펙트럼 반지름 rho_inf: 1은 감쇠가 없고, 0은 가장 높은 모드를 한 단계에 감쇠한다."}
   },
