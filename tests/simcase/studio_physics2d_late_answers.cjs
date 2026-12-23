@@ -141,3 +141,27 @@ test('T8: opening another document clears the old failure text and the time inde
  view.showInstant(1);view.open(docB());await tick();   // the same text again (a session saved and opened): kept
  assert.equal(view.instant(),1);
 });
+
+test('T7: a running run shows its progress beside Cancel; a run dropped by opening another document shows none',async()=>{
+ const {view,routes}=harness(),gate=deferred();
+ const progress={time:40,end_time:120,accepted_steps:233,rejected_steps:2};
+ let polls=0;
+ routes.status=()=>{polls++;return polls===1?{run:'p2d-1',status:'running',progress,elapsed_seconds:12.3}:gate.promise;};
+ view.open(docA());await tick();
+ const running=view.run();
+ for(let i=0;i<40&&!view.progress();i++)await new Promise(r=>setTimeout(r,20));
+ assert.equal(view.progress(),'t = 40 s of 120 s · 233 steps accepted (2 rejected) · 12 s');
+ view.open(docB());await tick();
+ assert.equal(view.progress(),'');
+ gate.resolve({run:'p2d-1',status:'running',progress:{...progress,time:80},elapsed_seconds:20});
+ await new Promise(r=>setTimeout(r,300));
+ assert.equal(view.progress(),'');
+ gate.resolve();routes.status=()=>({run:'p2d-1',status:'done',seconds:1});await running.catch(()=>null);
+});
+
+test('progressText: the words with and without an end time, and none without progress', ()=>{
+ assert.equal(P.progressText({progress:{time:0.5,end_time:null,accepted_steps:3,rejected_steps:0},elapsed_seconds:1.04}),
+  't = 0.5 s · 3 steps accepted (0 rejected) · 1 s');
+ assert.equal(P.progressText({status:'running'}),'');assert.equal(P.progressText(null),'');
+ for(const k of ['progress','progress_open'])assert.ok(/[\uac00-\ud7a3]/.test(P.STRINGS.ko[k]),k);
+});
