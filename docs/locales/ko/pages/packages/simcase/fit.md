@@ -68,6 +68,8 @@ result.save("out")                   # fit.json과, 맞춘 문서 model.json
   가집니다. `data.result`는 행들이 차례로 그 항목인 목록 경로입니다. 파일은 UTF-8 텍스트여야 하고(앞의
   바이트 순서 표시는 받습니다), 다른 인코딩은 `data.csv`에서 `FitError`로 거부합니다. 다른 열(`units`, ` unit`,
   `Sigma`, `std`)도 JSON 행의 모르는 키처럼 그곳에서 거부하므로, 잘못 쓴 단위나 σ 열을 없는 것으로 읽지 않습니다.
+  머리글보다 필드가 적은 행은 `data.csv[i]`에서 거부하고, CSV 행의 모든 거부는 파일 안의 그 행 줄 번호를
+  가집니다(`FitError.line`, 빈 줄 포함).
 
 ## 맞추는 방법
 

@@ -105,9 +105,17 @@ _RESULT = re.compile(r"^([^\[\]]+)((?:\[\d+\])*)$")
 class FitError(DocumentError):
     """A spec the fit cannot run, named by its path in the spec (``parameters[0].upper``)."""
 
-    def __init__(self, path: str, message: str, code: str = "E-CONTRACT"):
+    def __init__(self, path: str, message: str, code: str = "E-CONTRACT", line: int | None = None):
         super().__init__(f"{path}: {message}" if path else message, path=path or None, code=code)
         self.spec_path = path
+        #: for a row read from a CSV file, its line in the file (blank lines counted), else None
+        self.line = line
+
+
+def _at_line(exc: FitError, line: int | None) -> FitError:
+    if exc.line is None:
+        exc.line = line
+    return exc
 
 
 class _Stop(Exception):
@@ -315,6 +323,7 @@ class _Row:
     value_si: float | None = None
     sigma_si: float | None = None
     unit_si: str | None = None
+    line: int | None = None              # its line in a CSV file
 
 
 def _csv_rows(entry: dict, base) -> list[dict]:
@@ -325,7 +334,10 @@ def _csv_rows(entry: dict, base) -> list[dict]:
     try:
         with path.open(newline="", encoding="utf-8-sig") as f:      # a leading byte-order mark is taken
             reader = csv.DictReader(f)
-            table = list(reader)
+            table, lines = [], []
+            for record in reader:
+                table.append(record)
+                lines.append(reader.line_num)
             header = list(reader.fieldnames or [])
     except OSError as exc:
         raise FitError("data.csv", f"cannot read {str(path)!r}: {exc}") from None
@@ -341,63 +353,78 @@ def _csv_rows(entry: dict, base) -> list[dict]:
     rows = []
     for i, line in enumerate(table):
         where = f"data.csv[{i}]"
+        if None in line.values():
+            given = sum(v is not None for v in line.values())
+            raise FitError(where, f"line {lines[i]} has {given} of the header's {len(header)} fields",
+                           line=lines[i])
         if None in line or not {"name", "value"} <= set(line):
             raise FitError(where, "a CSV row has the columns name,value,unit,sigma (and result when data.result is "
-                                  "not given)")
+                                  "not given)", line=lines[i])
         try:
             value = float(line["value"])
             sigma = float(line["sigma"]) if (line.get("sigma") or "").strip() else None
         except ValueError:
-            raise FitError(where, f"value {line.get('value')!r} or sigma {line.get('sigma')!r} is not a number") \
-                from None
+            raise FitError(where, f"value {line.get('value')!r} or sigma {line.get('sigma')!r} is not a number",
+                           line=lines[i]) from None
         result = (line.get("result") or "").strip() or (f"{listed}[{i}]" if isinstance(listed, str) else None)
         if result is None:
-            raise FitError(where, "has no result: give a result column or data.result (a summary list)")
+            raise FitError(where, "has no result: give a result column or data.result (a summary list)",
+                           line=lines[i])
         row = {"name": line["name"], "result": result, "value": value}
         if (line.get("unit") or "").strip():
             row["unit"] = line["unit"].strip()
         if sigma is not None:
             row["sigma"] = sigma
         rows.append(row)
-    return rows
+    return rows, lines
 
 
 def _rows(spec: dict, callable_model: bool, base) -> list[_Row]:
     data = spec.get("data")
+    lines = None
     if isinstance(data, dict):
-        data = _csv_rows(data, base)
+        data, lines = _csv_rows(data, base)
     entries = _require(data, list, "data", "a non-empty list of rows, or {\"csv\": path}")
     if not entries:
         raise FitError("data", "must hold at least one row")
     out, names = [], set()
     for i, entry in enumerate(entries):
-        where = f"data[{i}]"
-        _require(entry, dict, where, "an object")
-        _keys(entry, _ROW_KEYS, where)
-        name = _require(entry.get("name"), str, f"{where}.name", "a name")
-        if name in names:
-            raise FitError(f"{where}.name", f"repeats the row name {name!r}")
-        names.add(name)
-        result = _require(entry.get("result"), str, f"{where}.result", "a summary path (path or path[i])")
-        if not _RESULT.match(result):
-            raise FitError(f"{where}.result", f"{result!r} is not a dotted path with optional [index] parts")
-        value = _number(entry.get("value"), f"{where}.value")
-        unit = entry.get("unit")
-        if unit is not None:
-            _require(unit, str, f"{where}.unit", "a unit text")
-            if callable_model and unit != "1":
-                raise FitError(f"{where}.unit", "a callable model's data are numbers in SI; give no unit")
-        sigma = None
-        if "sigma" in entry:
-            sigma = _number(entry["sigma"], f"{where}.sigma")
-            if not sigma > 0:
-                raise FitError(f"{where}.sigma", "must be above 0")
-        out.append(_Row(name, result, value, unit, sigma))
+        try:
+            out.append(_row(entry, i, names, callable_model))
+        except FitError as exc:
+            raise _at_line(exc, None if lines is None else lines[i]) from None
+        out[-1].line = None if lines is None else lines[i]
     given = [r.sigma is not None for r in out]
     if any(given) and not all(given):
         missing = given.index(False)
-        raise FitError(f"data[{missing}].sigma", "is missing: give sigma on every row or on none")
+        raise FitError(f"data[{missing}].sigma", "is missing: give sigma on every row or on none",
+                       line=out[missing].line)
     return out
+
+
+def _row(entry, i: int, names: set, callable_model: bool) -> _Row:
+    where = f"data[{i}]"
+    _require(entry, dict, where, "an object")
+    _keys(entry, _ROW_KEYS, where)
+    name = _require(entry.get("name"), str, f"{where}.name", "a name")
+    if name in names:
+        raise FitError(f"{where}.name", f"repeats the row name {name!r}")
+    names.add(name)
+    result = _require(entry.get("result"), str, f"{where}.result", "a summary path (path or path[i])")
+    if not _RESULT.match(result):
+        raise FitError(f"{where}.result", f"{result!r} is not a dotted path with optional [index] parts")
+    value = _number(entry.get("value"), f"{where}.value")
+    unit = entry.get("unit")
+    if unit is not None:
+        _require(unit, str, f"{where}.unit", "a unit text")
+        if callable_model and unit != "1":
+            raise FitError(f"{where}.unit", "a callable model's data are numbers in SI; give no unit")
+    sigma = None
+    if "sigma" in entry:
+        sigma = _number(entry["sigma"], f"{where}.sigma")
+        if not sigma > 0:
+            raise FitError(f"{where}.sigma", "must be above 0")
+    return _Row(name, result, value, unit, sigma)
 
 
 def _settings(spec: dict, parameters: list, rows: list) -> dict:
@@ -529,32 +556,39 @@ def _read(summary: dict, path: str, where: str) -> tuple[float, str]:
 
 def _bind(rows: list[_Row], summary: dict, document: bool) -> None:
     """Each row's value and sigma in the SI unit its result is recorded in (at the first run)."""
+    for i, row in enumerate(rows):
+        try:
+            _bind_row(i, row, summary, document)
+        except FitError as exc:
+            raise _at_line(exc, row.line) from None
+
+
+def _bind_row(i: int, row: "_Row", summary: dict, document: bool) -> None:
     from .optimization import _quantities_for
     from .uncertainty_analysis import UncertaintyError, _affine
-    for i, row in enumerate(rows):
-        _, unit_si = _read(summary, row.result, f"data[{i}].result")
-        row.unit_si = unit_si
-        if row.unit is None or row.unit == unit_si or not document:
-            row.value_si, row.sigma_si = row.value, row.sigma
-            continue
-        base = _RESULT.match(row.result).group(1)
-        values, scales = set(), set()
-        for quantity in _quantities_for(unit_si, base):
-            read = units.convert(f"{row.value!r} {row.unit}", quantity)
-            if read.ok and units.quantity(quantity).unit == unit_si:
-                values.add(read.value)
-                try:
-                    scales.add(float(_affine(row.unit, quantity, f"data[{i}].unit")[0]))
-                except UncertaintyError:
-                    pass
-        if not values or len(scales) != 1:
-            raise FitError(f"data[{i}].unit", f"{row.unit!r} is not a unit of the quantity {row.result!r} is "
-                                              f"recorded in ({unit_si!r})")
-        if len(values) > 1:
-            raise FitError(f"data[{i}].unit", f"{row.value!r} {row.unit} reads as more than one value in "
-                                              f"{unit_si!r} (an offset unit); write the row in {unit_si}")
-        row.value_si = values.pop()
-        row.sigma_si = None if row.sigma is None else row.sigma * scales.pop()
+    _, unit_si = _read(summary, row.result, f"data[{i}].result")
+    row.unit_si = unit_si
+    if row.unit is None or row.unit == unit_si or not document:
+        row.value_si, row.sigma_si = row.value, row.sigma
+        return
+    base = _RESULT.match(row.result).group(1)
+    values, scales = set(), set()
+    for quantity in _quantities_for(unit_si, base):
+        read = units.convert(f"{row.value!r} {row.unit}", quantity)
+        if read.ok and units.quantity(quantity).unit == unit_si:
+            values.add(read.value)
+            try:
+                scales.add(float(_affine(row.unit, quantity, f"data[{i}].unit")[0]))
+            except UncertaintyError:
+                pass
+    if not values or len(scales) != 1:
+        raise FitError(f"data[{i}].unit", f"{row.unit!r} is not a unit of the quantity {row.result!r} is "
+                                          f"recorded in ({unit_si!r})")
+    if len(values) > 1:
+        raise FitError(f"data[{i}].unit", f"{row.value!r} {row.unit} reads as more than one value in "
+                                          f"{unit_si!r} (an offset unit); write the row in {unit_si}")
+    row.value_si = values.pop()
+    row.sigma_si = None if row.sigma is None else row.sigma * scales.pop()
 
 
 # -- finite differences ------------------------------------------------------------------------------
@@ -682,10 +716,13 @@ class _Model:
                 self.data_scale = rms if rms > 0 and math.isfinite(rms) else 1.0
         model = np.empty(len(self.rows))
         for i, row in enumerate(self.rows):
-            value, unit = _read(results, row.result, f"data[{i}].result")
+            try:
+                value, unit = _read(results, row.result, f"data[{i}].result")
+            except FitError as exc:
+                raise _at_line(exc, row.line) from None
             if document and unit != row.unit_si:
                 raise FitError(f"data[{i}].result", f"{row.result!r} is recorded in {unit!r}, at the first run in "
-                                                    f"{row.unit_si!r}")
+                                                    f"{row.unit_si!r}", line=row.line)
             model[i] = value
         data = np.array([r.value_si for r in self.rows])
         sigma = np.array([self.data_scale if r.sigma_si is None else r.sigma_si for r in self.rows])
