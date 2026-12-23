@@ -156,6 +156,10 @@ B1 values: u_x(A) 2.2739e-5 (2D 2.2707e-5), u_y(A) 7.9598e-4 (2D 8.1092e-4), dra
 met. The miss is not caused by the transfer: it was −1.81 % with Tᵀ and is −1.84 % with the node-to-node transfer.
 Measurements made after the run, none of them a gate, locate it: the slab's solid alone under a uniform load
 differs from 2D by 0.03 % in u_y(A); around the rigid body the slab's lift on the bar is 0.85 % below the 2D lift.
+A later post hoc measurement separates the two sides at two levels each. The solid alone, loaded with the 2D interface
+force, differs from 2D by +0.042 % at B1 and +0.011 % at B2. The flow around the bar held at the 2D shape gives a bar
+lift −1.29 % below 2D at B1 and −0.38 % with the near-body cell size halved. So the miss is the fluid mesh's
+discretization error, and it falls with refinement.
 The difference is in the flow's load on the bar on the split prisms, a discretization error. Against the published
 Turek–Hron values (u_x 2.2705e-5, u_y 8.2088e-4, drag 14.2943, lift 0.76375, reported, no gate) the B1 slab is
 +0.15 %, −3.0 %, −0.09 % and +0.19 %.
@@ -257,7 +261,8 @@ amendment 3:
 - **B is in effect one-way coupled.** Its displacement (6e-5 m on a plate 0.1 m thick, strain 2e-4) is too small to
   test the mesh motion, large deformation or the nonlinearity of St. Venant–Kirchhoff; B-soft covers those, with
   no published reference (self-convergence only).
-- S-a for u_y(A) is registered and not met at B1 (−1.81 % against 1 %; the flow's load on the bar). S-b, which was to
+- S-a for u_y(A) is registered and not met at B1 (−1.84 % against 1 %). It is the fluid mesh's discretization error:
+  halving the near-body cell size reduces the bar lift difference from −1.29 % to −0.38 % (post hoc). S-b, which was to
   show that difference fall on B2, is not decidable: the iterative solve stalls on the B2 slab (edge ratio 43.6; the
   engine is validated to 4), and "direct" would need about 14 GiB. Equal layers cannot bring a footprint whose edges
   range by a factor of 47 to an edge ratio of 4 (the best is 7.25). A thin slab with a graded footprint needs
