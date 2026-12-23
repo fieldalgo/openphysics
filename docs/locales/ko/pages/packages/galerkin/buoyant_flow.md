@@ -19,14 +19,25 @@
 (T_ref에서의 정수압 rho g . x는 들어 있지 않습니다).
 
 ```python
+import numpy as np
 from galerkin.buoyant_flow import solve_buoyant_flow
+from galerkin.mesh import Mesh, rectangle_mesh
+
+grid = rectangle_mesh(0.044, 0.04, 22, 20)                # 공기 40 mm와 그 오른쪽의 벽 4 mm
+row, column = np.divmod(np.arange(22 * 20), 22)
+a = row * 23 + column                                     # 칸의 꼭짓점: 아래 a, b, 위 d, c
+b, c, d = a + 1, a + 24, a + 23
+out = (row < 10) == (column < 10)                         # 공기의 네 모서리에서 나가는 대각선
+triangles = np.vstack([np.where(out, [a, b, c], [a, b, d]).T, np.where(out, [a, c, d], [b, c, d]).T])
+wall = grid.nodes[triangles].mean(axis=1)[:, 0] > 0.04
+mesh = Mesh(grid.nodes, triangles, grid.boundary, grid.boundary_edges, wall.astype(int), ("air", "wall"))
 
 result = solve_buoyant_flow(
-    mesh, fluid_regions="air",                        # mesh: 이름 붙은 영역이 있는 galerkin.mesh.Mesh
+    mesh, fluid_regions="air",
     mass_density=1.2, dynamic_viscosity=1.8e-5, isobaric_expansion_coefficient=1 / 300,
     thermal_conductivity={"air": 0.026, "wall": 1.0}, volumetric_heat_capacity={"air": 1200.0, "wall": 2e6},
     reference_temperature=300.0, gravitational_acceleration=(0.0, -9.81),
-    prescribed_velocity={"left": (0, 0), "right": (0, 0), "bottom": (0, 0), "top": (0, 0)},
+    prescribed_velocity={"left": (0, 0), "bottom": (0, 0), "top": (0, 0)},     # 벽에서는 공기가 저절로 멈춤
     prescribed_temperature={"left": 310.0, "right": 290.0})
 result.velocity            # (n_f + e_f, 2) m/s, 유체 부분 메시의 P2 자유도에서
 result.temperature         # (N + E,) K, 메시의 P2 자유도에서

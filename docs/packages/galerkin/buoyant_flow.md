@@ -20,14 +20,25 @@ model: the density changes only in the buoyancy term, and p is the dynamic press
 T_ref is not included).
 
 ```python
+import numpy as np
 from galerkin.buoyant_flow import solve_buoyant_flow
+from galerkin.mesh import Mesh, rectangle_mesh
+
+grid = rectangle_mesh(0.044, 0.04, 22, 20)                # 40 mm of air and a 4 mm wall on its right
+row, column = np.divmod(np.arange(22 * 20), 22)
+a = row * 23 + column                                     # the corners of each cell: a, b below, d, c above
+b, c, d = a + 1, a + 24, a + 23
+out = (row < 10) == (column < 10)                         # diagonals that leave all four corners of the air
+triangles = np.vstack([np.where(out, [a, b, c], [a, b, d]).T, np.where(out, [a, c, d], [b, c, d]).T])
+wall = grid.nodes[triangles].mean(axis=1)[:, 0] > 0.04
+mesh = Mesh(grid.nodes, triangles, grid.boundary, grid.boundary_edges, wall.astype(int), ("air", "wall"))
 
 result = solve_buoyant_flow(
-    mesh, fluid_regions="air",                        # mesh: a galerkin.mesh.Mesh with named regions
+    mesh, fluid_regions="air",
     mass_density=1.2, dynamic_viscosity=1.8e-5, isobaric_expansion_coefficient=1 / 300,
     thermal_conductivity={"air": 0.026, "wall": 1.0}, volumetric_heat_capacity={"air": 1200.0, "wall": 2e6},
     reference_temperature=300.0, gravitational_acceleration=(0.0, -9.81),
-    prescribed_velocity={"left": (0, 0), "right": (0, 0), "bottom": (0, 0), "top": (0, 0)},
+    prescribed_velocity={"left": (0, 0), "bottom": (0, 0), "top": (0, 0)},     # the wall stops the air by itself
     prescribed_temperature={"left": 310.0, "right": 290.0})
 result.velocity            # (n_f + e_f, 2) m/s at the fluid sub-mesh's P2 dofs
 result.temperature         # (N + E,) K at the mesh's P2 dofs
