@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from functools import partial
 
 import numpy as np
+from scipy.linalg import eig
 from scipy.optimize import brentq
 
 from galerkin import Mesh, rectangle_mesh
@@ -34,6 +35,10 @@ class Field:
     displacement: np.ndarray | None = None
     exact_displacement: np.ndarray | None = None
     held: float | None = None           # a prescribed temperature that belongs to the range
+    flux: np.ndarray | None = None      # of each triangle
+    stress: np.ndarray | None = None
+    stress_zz: np.ndarray | None = None
+    exponent: float | None = None       # of the corner at the origin
 
 
 def _outline(mesh):
@@ -143,13 +148,13 @@ def ring_elastic(ratio, n):
 # ----------------------------------------------------------------------------- corners
 
 class Fan:
-    """A sector of ``angle`` degrees (a multiple of 45) as a polygon of triangles about its apex, split in four ``splits``
+    """A sector of ``angle`` degrees (a multiple of 45, or 120) as a polygon of triangles about its apex, split in four ``splits``
     times. A split keeps the nodes it had first. ``first`` and ``last`` are the nodes of the two faces, ``arc`` the rest of
     the outline, ``theta`` the angle from the first face."""
 
     def __init__(self, angle, splits, start=0):
-        k, full = angle // 45, angle == 360
-        a = np.radians(start + 45 * np.arange(k if full else k + 1))
+        k, full = -(-angle // 45), angle == 360
+        a = np.radians(start + angle / k * np.arange(k if full else k + 1))
         p = np.vstack([[0, 0], np.column_stack([np.cos(a), np.sin(a)])])
         t = np.array([[0, 1 + i, 1 + (i + 1) % len(a)] for i in range(k)])
         self.wedge = np.arange(k)
@@ -186,7 +191,7 @@ def corner_heat(faces, angle, splits):
     exact = fan.r**exponent * (np.cos if faces == "insulated-insulated" else np.sin)(exponent * fan.theta)
     fixed = {*fan.arc, *(fan.first if faces.startswith("fixed") else ()), *(fan.last if faces.endswith("fixed") else ())}
     s = solve_steady_heat(fan.mesh(), thermal_conductivity=1.0, prescribed_temperature={int(i): float(exact[i]) for i in fixed})
-    return Field(fan.mesh(), np.arange(len(fan.p)), s.temperature, exact)
+    return Field(fan.mesh(), np.arange(len(fan.p)), s.temperature, exact, flux=s.heat_flux, exponent=exponent)
 
 
 def inclusion_exponent(ratio):
@@ -211,7 +216,7 @@ def corner_inclusion(ratio, splits):
     exact = fan.r**exponent * np.where(np.abs(phi) <= np.pi / 4 + 1e-12, inside(phi), scale * outside(phi))
     s = solve_steady_heat(fan.mesh((fan.wedge >= 2).astype(int)), thermal_conductivity={"inside": float(ratio), "outside": 1.0},
                           prescribed_temperature={int(i): float(exact[i]) for i in fan.arc})
-    return Field(fan.mesh(), np.arange(len(fan.p)), s.temperature, exact)
+    return Field(fan.mesh(), np.arange(len(fan.p)), s.temperature, exact, flux=s.heat_flux, exponent=exponent)
 
 
 def williams(x, theta, kappa):
@@ -224,13 +229,22 @@ def williams(x, theta, kappa):
             [x * (x + 1) * s, -x * (x + 1) * c, x * (x - 1) * ss, -x * (x - 1) * cc])
 
 
+#: the entries of (u_r, u_theta, sigma_theta, tau) that vanish on a face
+VANISHING = {"clamped": (0, 1), "free": (2, 3), "normal held": (1, 3), "tangential held": (0, 2)}
+
+
 def corner_exponent(angle, faces, kappa):
     """(L, the four coefficients): the smallest L in (0.2, 1) with a field that meets both faces' conditions."""
     def conditions(x):
         rows = []
         for theta, face in zip((0.0, np.radians(angle)), faces):
-            rows += williams(x, theta, kappa)[:2] if face == "clamped" else williams(x, theta, kappa)[2:]
+            field = williams(x, theta, kappa)
+            rows += [field[i] for i in VANISHING[face]]
         return np.array(rows, dtype=float)
+    if faces == ("normal held", "normal held"):           # |k pi / w - 1|, where two fields can share an exponent
+        w = np.radians(angle)
+        exponent = min(v for v in (abs(k * np.pi / w - 1) for k in range(1, 6)) if v > 1e-9)
+        return exponent, np.linalg.svd(conditions(exponent))[2][-1]
     x = np.linspace(0.2, 0.98, 1500)
     d = [np.linalg.det(conditions(v)) for v in x]
     exponent = min(brentq(lambda v: np.linalg.det(conditions(v)), a, b, xtol=1e-14)
@@ -238,18 +252,89 @@ def corner_exponent(angle, faces, kappa):
     return exponent, np.linalg.svd(conditions(exponent))[2][-1]
 
 
-def corner_elastic(angle, faces, plane, splits):
-    nu, fan = 0.3, Fan(angle, splits)
+def corner_elastic(angle, faces, plane, splits, nu=0.3):
+    """A face that holds one component is given both of the exact field, which has the same solution."""
+    fan = Fan(angle, splits)
     kappa = 3 - 4 * nu if plane == "strain" else (3 - nu) / (1 + nu)
     exponent, q = corner_exponent(angle, faces, kappa)
     ur, ut = (fan.r**exponent * (1 + nu) * sum(k * f for k, f in zip(q, term))
               for term in williams(exponent, fan.theta, kappa)[:2])
     c, s = np.cos(fan.theta), np.sin(fan.theta)
     exact = np.column_stack([ur * c - ut * s, ur * s + ut * c])
-    held = {*fan.arc, *(fan.first if faces[0] == "clamped" else ()), *(fan.last if faces[1] == "clamped" else ())}
+    held = {*fan.arc, *(fan.first if faces[0] != "free" else ()), *(fan.last if faces[1] != "free" else ())}
     solved = solve_elasticity(fan.mesh(), youngs_modulus=1.0, poisson_ratio=nu, plane=plane,
                               prescribed_displacement={(int(i), k): float(exact[i, k]) for i in held for k in (0, 1)})
-    return Field(fan.mesh(), np.arange(len(fan.p)), displacement=solved.displacement, exact_displacement=exact)
+    s = solved.stress
+    return Field(fan.mesh(), np.arange(len(fan.p)), displacement=solved.displacement, exact_displacement=exact, stress=s,
+                 stress_zz=nu * (s[:, 0] + s[:, 1]) * (plane == "strain"), exponent=exponent)
+
+
+def exponent_by_elements(sectors, plane="strain", closed=True, elements=24):
+    """The smallest exponent in (0, 1) of the fields u = r^L V(angle) by finite elements over the angle, with no closed form of
+    the field: the two equations of equilibrium, weighted with V, give a quadratic eigenvalue problem for L. ``sectors``: [(degrees,
+    E, nu)] of a full ring, or between two free faces. ``elements``: of three nodes in each sector."""
+    nodes = 2 * elements * len(sectors) + (0 if closed else 1)
+    a = np.zeros((3, 2 * nodes, 2 * nodes))                                              # the parts of L^0, L^1, L^2
+    x, w = np.polynomial.legendre.leggauss(4)
+    shape = np.array([x * (x - 1) / 2, 1 - x**2, x * (x + 1) / 2])
+    slope = np.array([x - 0.5, -2 * x, x + 0.5])
+    first = 0
+    for angle, e, nu in sectors:
+        half = np.radians(angle) / elements / 2
+        mu = e / (2 * (1 + nu))
+        lam = 2 * mu * nu / (1 - 2 * nu) if plane == "strain" else 2 * mu * nu / (1 - nu)
+        for _ in range(elements):
+            own = np.ravel([[2 * ((first + i) % nodes), 2 * ((first + i) % nodes) + 1] for i in range(3)])
+            first += 2
+            for q in range(4):
+                n, d, o = shape[:, q], slope[:, q] / half, np.zeros(3)
+                vr, vt, dr, dt = (np.ravel(np.column_stack(c)) for c in ((n, o), (o, n), (d, o), (o, d)))
+                err, ett, shear = (o_ for o_ in ((0 * vr, vr), (vr + dt, 0 * vr), (dr - vt, vt)))   # the parts of L^0, L^1
+                srr = [(lam + 2 * mu) * err[k] + lam * ett[k] for k in (0, 1)]
+                stt = [(lam + 2 * mu) * ett[k] + lam * err[k] for k in (0, 1)]
+                srt = [mu * shear[k] for k in (0, 1)]
+                for k in (0, 1):
+                    a[k][np.ix_(own, own)] += w[q] * half * (-np.outer(dr, srt[k]) - np.outer(vr, stt[k])
+                                                              - np.outer(dt, stt[k]) + np.outer(vt, srt[k]))
+                    a[k + 1][np.ix_(own, own)] += w[q] * half * (np.outer(vr, srr[k]) + np.outer(vt, srt[k]))
+    a /= np.abs(a).max()
+    m, one, zero = 2 * nodes, np.eye(2 * nodes), np.zeros((2 * nodes, 2 * nodes))
+    found = eig(np.block([[zero, one], [-a[0], -a[1]]]), np.block([[one, zero], [zero, a[2]]]), right=False)
+    found = found[np.isfinite(found)]
+    assert len(found) > m
+    return min(v.real for v in found if 0.05 < v.real < 0.95)                    # not the rigid motions at 0 and 1
+
+
+# ----------------------------------------------------------------------------- finite peaks: an elliptic hole
+
+class Ellipse:
+    """An elliptic hole of half axes a (along x) and b in a plate under unit tension along y, or in a unit heat flow along y
+    past an insulated rim, by the conformal map z = R (zeta + m / zeta). The peaks are 1 + 2 a / b and 1 + a / b."""
+
+    def __init__(self, a, b):
+        self.a, self.b, self.scale, self.m = a, b, (a + b) / 2, (a - b) / (a + b)
+
+    def _zeta(self, p):
+        z = (p[:, 0] + 1j * p[:, 1]) / self.scale
+        root = np.sqrt(z**2 - 4 * self.m + 0j)
+        one, two = (z + root) / 2, (z - root) / 2
+        return np.where(np.abs(one) >= np.abs(two), one, two)
+
+    def displacement(self, p, youngs_modulus, poisson_ratio):
+        """Plane stress, by Muskhelishvili's potentials: phi from the far field, psi from the free rim."""
+        zeta, r, m = self._zeta(np.asarray(p, dtype=float)), self.scale, self.m
+        c, mu = -2 - m, youngs_modulus / (2 * (1 + poisson_ratio))
+        kappa = (3 - poisson_ratio) / (1 + poisson_ratio)
+        z, slope = r * (zeta + m / zeta), 1 - m / zeta**2
+        phi, dphi = r / 4 * (zeta + c / zeta), (1 - c / zeta**2) / 4 / slope                # dphi = d phi / d z
+        psi = -r / 4 * (1 / zeta + c * zeta) - r * (1 / zeta + m * zeta) * dphi
+        u = (kappa * phi - z * np.conj(dphi) - np.conj(psi)) / (2 * mu)
+        return np.column_stack([u.real, u.imag])
+
+    def temperature(self, p):
+        """For a conductivity of 1: minus the potential of the flow."""
+        zeta = self._zeta(np.asarray(p, dtype=float))
+        return -(self.scale * (-1j * zeta + 1j / zeta)).real
 
 
 GRIDS, RINGS, SPLITS = (2, 4, 8, 16), (1, 2, 4), (1, 2, 3, 4)
@@ -271,5 +356,17 @@ CASES = {
 }
 
 
+#: the corners the exponents of which the amendment of 2026-12-23 added
+CORNERS = {
+    **{f"corner normal-normal {w}": (partial(corner_elastic, w, ("normal held", "normal held"), "strain"), SPLITS)
+       for w in (270, 135)},
+    "corner normal-normal 120": (partial(corner_elastic, 120, ("normal held", "normal held"), "strain"), SPLITS),
+    **{f"corner normal-clamped {w}": (partial(corner_elastic, w, ("normal held", CLAMPED), "strain"), SPLITS) for w in (135, 270)},
+    "corner tangential-free 270": (partial(corner_elastic, 270, ("tangential held", FREE), "strain"), SPLITS),
+    **{f"corner clamped-free 90, nu {v}": (partial(corner_elastic, 90, (CLAMPED, FREE), "strain", nu=v), SPLITS)
+       for v in (0.1, 0.499)},
+}
+
+
 def finer(name, n):
-    return n + 1 if CASES[name][1] is SPLITS else 2 * n
+    return n + 1 if (CASES.get(name) or CORNERS[name])[1] is SPLITS else 2 * n
