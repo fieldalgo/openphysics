@@ -34,7 +34,7 @@ __all__ = ["CrackGrowthLife", "CrackGrowthScaleWarning", "crack_growth_life"]
 
 # Bounds of the check for an input in another unit: chosen for plausibility, not taken from a publication.
 _FAR = 1e3              # K, the threshold and the toughness of one crack lie closer together than this factor
-_SLOW, _FAST = 1e-16, 1.0       # growth of one cycle over the crack length
+_SLOW, _FAST = 1e-16, 0.1       # growth of one cycle over the crack length
 
 
 class CrackGrowthScaleWarning(UserWarning):
@@ -93,12 +93,15 @@ def _check_scales(a, k, peak, opening, effective, speed, reference, m, threshold
     acting = np.where(np.outer(k, opening) > threshold, effective, 0.0).max(axis=1)
     with np.errstate(over="ignore", under="ignore"):
         growth = speed * (k * acting / reference) ** m / a
-    if acting.any() and growth.max() < _SLOW or growth[0] > _FAST:
-        at = 0 if growth[0] > _FAST else int(np.argmax(growth))
+    whole = np.where(k * peak < toughness, growth, 0.0)         # lengths at which the crack is not broken yet
+    ask = "Is every K in Pa m^(1/2)? 1 MPa m^(1/2) is 1e6."
+    if acting.any() and growth.max() < _SLOW or whole.max() > _FAST:
+        at = int(np.argmax(whole if whole.max() > _FAST else growth))
         found.append(f"one cycle grows the crack of {a[at]:.3g} m by {growth[at] * a[at]:.3g} m")
+        ask += " Are crack_length in m and reference_growth_rate in m per cycle?"
     if found:
-        warnings.warn("; ".join(found) + ". Is every K in Pa m^(1/2)? 1 MPa m^(1/2) is 1e6. If these values are meant, "
-                      "the result stands", CrackGrowthScaleWarning, stacklevel=3)
+        warnings.warn("; ".join(found) + f". {ask} If these values are meant, the result stands",
+                      CrackGrowthScaleWarning, stacklevel=3)
 
 
 def crack_growth_life(*, crack_length, stress_intensity_factor, load_factor, reference_growth_rate,
@@ -114,7 +117,7 @@ def crack_growth_life(*, crack_length, stress_intensity_factor, load_factor, ref
     The law is da/dN = v (Delta K / K_ref)^m: reference_growth_rate v in m per cycle, reference_stress_intensity_range
     K_ref in Pa m^(1/2), paris_exponent m > 0. A coefficient C published for da/dN in m per cycle and Delta K in
     MPa m^(1/2) is v = C at K_ref = 1e6. threshold_stress_intensity_range: cycles with Delta K at or below it do not
-    grow the crack. fracture_toughness: growth stops where the largest K reaches it. walker_exponent: gamma in (0, 1],
+    grow the crack. fracture_toughness: growth stops where the largest K reaches it. Leave either out to do without it. walker_exponent: gamma in (0, 1],
     which replaces Delta K in the law (not in the threshold) by Delta K / (1 - R)^(1 - gamma).
 
     ``CrackGrowthScaleWarning`` is issued when K and these constants are too far apart to be in the same unit, for example
