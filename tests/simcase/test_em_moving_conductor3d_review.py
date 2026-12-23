@@ -117,3 +117,44 @@ def test_a_zero_coil_current_is_refused():
     with pytest.raises(DocumentError) as caught:
         quiet_run(two_coils("1 A", "0 A"))
     assert caught.value.path == "physics.brake.coils.right.current" and "nonzero" in str(caught.value)
+
+
+# ----------------------------------------------------------------------------- one region, several bodies
+
+
+def two_plates(region):
+    data = json.loads(PLATE.read_text(encoding="utf-8"))
+    data["mesh"]["element_size"] = "8 mm"
+    stack = data["geometry"]["components"]["stack"]["features"][0]
+    stack["layers"] = [{"name": "below", "thickness": 10, "material": "air"},
+                       {"name": "lower", "thickness": 5, "material": "aluminium"},
+                       {"name": "between", "thickness": 5, "material": "air"},
+                       {"name": "upper", "thickness": 5, "material": "aluminium"},
+                       {"name": "gap", "thickness": 5, "material": "air"},
+                       {"name": "winding", "thickness": 10, "material": "air"},
+                       {"name": "above", "thickness": 25, "material": "air"}]
+    data["physics"]["brake"]["motion"]["plate"]["region"] = region
+    return data
+
+
+def test_a_material_of_two_layers_warns_and_a_layer_moves_alone():
+    both = quiet_run(two_plates("aluminium"))
+    (found,) = [w for w in both.warnings if w.code == "W-MOVING-BODIES"]
+    assert found.path == "physics.brake.motion.plate.region" and "is 2 separate bodies" in found.message
+    upper = quiet_run(two_plates("upper"))
+    assert not [w for w in upper.warnings if w.code == "W-MOVING-BODIES"]
+    assert upper.lorentz_force[0, 0] < 0 and upper.lorentz_force[0, 0] != both.lorentz_force[0, 0]
+    z = np.asarray(upper.mesh.nodes)[np.asarray(upper.mesh.tets)][:, :, 2].mean(axis=1)
+    speed = np.linalg.norm(np.asarray(upper.velocity).reshape(len(z), -1, 3), axis=2).max(axis=1)
+    aluminium = np.asarray(upper.mesh.regions) == list(upper.mesh.region_names).index("aluminium")
+    upper_tets, lower_tets = aluminium & (z > -0.005), aluminium & (z < -0.010)     # -5..0 mm, -15..-10 mm
+    assert upper_tets.any() and lower_tets.any() and not (aluminium & ~upper_tets & ~lower_tets).any()
+    assert np.all(speed[upper_tets] > 0) and np.all(speed[lower_tets] == 0)
+    both_speed = np.linalg.norm(np.asarray(both.velocity).reshape(len(z), -1, 3), axis=2).max(axis=1)
+    assert np.all(both_speed[aluminium] > 0)
+
+
+def test_a_layer_of_a_material_that_does_not_conduct_is_refused():
+    with pytest.raises(DocumentError) as caught:
+        quiet_run(two_plates("between"))
+    assert caught.value.path == "physics.brake.motion.plate.region" and "does not conduct" in str(caught.value)
