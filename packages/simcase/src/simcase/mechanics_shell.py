@@ -537,7 +537,7 @@ def run_shell(doc, verbose=True):
                             code="E-CONTRACT") from exc
     failure = None
     if "failure" in p:
-        failure = mechanics_laminate.evaluate(doc, p, path, kind, mesh, solved, kw,
+        failure = mechanics_laminate.evaluate(doc, p, path, kind, mesh, _engine(function), solved, kw,
                                               mechanics_laminate.stack(doc, p, path))
     result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0}, failure)
     peak = result.peak()

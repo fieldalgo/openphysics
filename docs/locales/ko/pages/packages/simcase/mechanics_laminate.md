@@ -79,13 +79,15 @@ r.failure.points, r.failure.path              # galerkin의 PlyFailure와 Progre
 
 | 배열 | 뜻 |
 |---|---|
-| `mechanical_reserve_factor` | 첫 층이 기준에 이르는, 압력·표면력·점하중의 배수. 온도는 준 값 그대로 둠. 어떤 배수로도 이르지 않으면 무한대 |
+| `mechanical_reserve_factor` | 첫 층이 기준에 이르는, 압력·표면력·점하중의 배수. 온도와 그 반력은 고정함. 어떤 배수로도 이르지 않으면 무한대 |
 | `failure_index` | 문서의 하중에서, 지배 지점의 기준 값; 1이면 파손 |
 | `governing_ply`, `governing_height` | 전체 적층의 맨 아래를 0으로 센 층 번호, 그리고 그 층의 0 아래, 1 가운데, 2 위 |
 | `failure_mode` | 번호; `summary()["failure"]["failure_mode_numbers"]`가 이름을 알려 줌 |
 | `matrix_failed`, `fiber_failed` | (삼각형, 층), 경로 끝에 파손된 곳이 1; 스터디에만 있음 |
 
-응력은 각 삼각형 무게중심의 값입니다. `summary()["failure"]`에는 가장 낮은 배수와 그 위치가 있고, 스터디라면 첫 층 파손
+응력은 각 삼각형 무게중심의 값입니다. 온도가 있으면 하중과 온도를 따로 풉니다. 팽창을 구속하는 지지에는 온도의 반력이
+생기는데, 이 반력은 하중과 함께 커지면 안 되기 때문입니다
+([이유](../galerkin/laminate_failure.md#열팽창이-구속될-때의-여유-계수)). `summary()["failure"]`에는 가장 낮은 배수와 그 위치가 있고, 스터디라면 첫 층 파손
 하중 배수, 모든 단계, 경로가 어떻게 끝났는지도 있습니다. 단계 수 상한에서 멈춘 경로의 마지막 하중은 파손 하중이
 아니므로 `ultimate_load_factor`가 아니라 `last_load_factor`로 적습니다.
 
@@ -114,8 +116,8 @@ r.failure.points, r.failure.path              # galerkin의 PlyFailure와 Progre
 
 ## 검증
 
-기준은 첫 실행 전(2026-12-23)에 등록했고 바꾸지 않았습니다. 시험: `tests/simcase/test_mechanics_laminate.py`(47개, 스레드
-하나로 약 35초). Haswell과 SkylakeX OpenBLAS 커널에서 모두 통과합니다.
+기준은 첫 실행 전(2026-12-23)에 등록했고 바꾸지 않았습니다. 시험: `tests/simcase/test_mechanics_laminate.py`(49개, 스레드
+하나로 약 40초). Haswell과 SkylakeX OpenBLAS 커널에서 모두 통과합니다.
 
 | | 검사 | 기준 | 측정 |
 |---|---|---|---|
@@ -130,6 +132,7 @@ r.failure.points, r.failure.path              # galerkin의 PlyFailure와 Progre
 | D8 | 경고 | 요약, 파일, 출력 글에 있음 | 충족 |
 | D9 | `explain`; 저장 뒤의 배열 | SI 값; 같음 | 충족 |
 | 사후 | 강도가 다른 두 층 재료(강도를 뒤섞어 넣은 오류가 잡히지 않은 뒤 더함) | 배열이 엔진과 같음 | 같음 |
+| 사후 | 예제의 판을 60 K 데웠을 때 파손 여유 배수와 스터디의 첫 층 파손 하중 배수(엔진 검토 뒤 더함: 한 번만 풀면 온도의 반력에도 배수가 곱해짐) | 1e-9 | 충족; 판 예제의 가장 낮은 배수가 1.640에서 1.759로 바뀜 |
 
 D5는 A. K. Kaw, *Mechanics of Composite Materials*(2판, 2006) 문제 5.15의 답입니다. 유리/에폭시, 0.005 in 층 셋, 하중은
 lb/in입니다. 출처가 파손 이론을 밝히지 않아, 인쇄된 강도만 필요한 세 이론 가운데 표의 첫 값에 가장 가까운 것을 고른
