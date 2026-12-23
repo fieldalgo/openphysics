@@ -565,9 +565,9 @@ derivation.
   their sample points but the kernel's trim, centroid and fallback queries (with a 0.1 mm tolerance at h 1, a
   two-turn helix of 118 mm² takes 1.0 to 1.1 s and a twenty-turn helix of 1,184 mm² 23 to 24 s, ten
   times the area in 22 times the time, with 8,192 triangles). A model whose free-form faces take
-  longer than the worker's 20 s is refused by its timeout, `CAD_WORKER` `timeout`, as the
+  longer than the worker's limit (20 s then) is refused by its timeout, `CAD_WORKER` `timeout`, as the
   twenty-turn helix is at h 2 and 1 (since stage 7c the replay for meshing waits 30 s, [stage 7c
-  section 3.6](cad_stage7c.md#36-the-replay-for-meshing-waits-30-s), and the helix is not measured again); at h 0.5 or 0.01 mm it is refused `CAD_MESH_UNSUPPORTED`
+  section 3.6](cad_stage7c.md#36-the-replay-for-meshing-waits-30-s), and since stage 8 every request 60 s; the helix is not measured again); at h 0.5 or 0.01 mm it is refused `CAD_MESH_UNSUPPORTED`
   (`surface`). A faster trim check on faces whose trim is not their chart's rectangle is an open item
   for a later stage.
 

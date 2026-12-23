@@ -563,7 +563,7 @@ Added by the parts as they land, in the order schema, worker, solve, Studio.
   F = 400 case takes 15.8 to 16.0 s on one test machine and 12.2 s on another, little margin below the
   worker's 20 s timeout; on a slower machine a model with F ≤ 400 can still end in `CAD_WORKER`
   `timeout`. Since stage 7c the replay for meshing waits 30 s plus 3 s per MiB ([stage 7c section
-  3.6](cad_stage7c.md#36-the-replay-for-meshing-waits-30-s)): on CI the case took 21.7 s once, ended in
+  3.6](cad_stage7c.md#36-the-replay-for-meshing-waits-30-s)), since stage 8 60 s: on CI the case took 21.7 s once, ended in
   the 20 s timeout once, and took 21.8 s on macOS; Windows is not measured.
 - **Correction (stage 7b, contract version 14 section 9).** The model below undercounts the direct
   solver's fill on compact bodies: an electric run was measured on a 10 mm cube with 354 692

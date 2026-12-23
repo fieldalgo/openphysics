@@ -1407,25 +1407,25 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         return pair(`The model cannot be shown: the CAD kernel draws no part of${f}. A surface that meets its own axis, such as a torus whose tube touches the axis, can do this; for example, move the profile off the axis.`,
           `모델을 표시할 수 없습니다: CAD 커널이 ${p.face ? `면 ${p.face}` : '어느 면'}을(를) 전혀 그리지 못합니다. 자기 축에 닿는 곡면(관이 축에 닿는 토러스 등)에서 이런 일이 생깁니다. 예를 들어 프로파일을 축에서 떼어 놓으세요.`);
       }
-      // the limits of version 7 section 10 and stage 7c section 3.6; meshing waits longer than the other requests
+      // the limits of version 7 section 10
       if (p.reason === 'timeout' && during === 'mesh')
-        return pair('The CAD worker did not answer in time while preparing the faces for meshing (it may take 30 s plus 3 s per MiB of file text), so meshing was stopped. The model has too many or too complex faces to prepare in that time; a larger mesh size does not always help. Export a simpler version of the part from its CAD program (fewer faces). The model is unchanged.',
-          'CAD 작업기가 메시를 위해 면을 준비하는 동안 제때 답하지 않아(30 s에 파일 텍스트 MiB당 3 s까지) 메시 생성을 멈췄습니다. 그 시간 안에 준비하기에는 면이 너무 많거나 복잡합니다. 메시 크기를 키워도 늘 도움이 되지는 않습니다. 원래 CAD 프로그램에서 면이 더 적은 단순한 부품으로 내보내세요. 모델은 바뀌지 않았습니다.', false);
+        return pair('The CAD worker did not answer in time while preparing the faces for meshing (it may take 60 s plus 3 s per MiB of file text), so meshing was stopped. The model has too many or too complex faces to prepare in that time; a larger mesh size does not always help. Export a simpler version of the part from its CAD program (fewer faces). The model is unchanged.',
+          'CAD 작업기가 메시를 위해 면을 준비하는 동안 제때 답하지 않아(60 s에 파일 텍스트 MiB당 3 s까지) 메시 생성을 멈췄습니다. 그 시간 안에 준비하기에는 면이 너무 많거나 복잡합니다. 메시 크기를 키워도 늘 도움이 되지는 않습니다. 원래 CAD 프로그램에서 면이 더 적은 단순한 부품으로 내보내세요. 모델은 바뀌지 않았습니다.', false);
       // stage 8 (workspace-cad-task.mjs): the limit the request reached and what it was doing, when the page knows them
       if (p.reason === 'timeout' && Number.isFinite(p.limit_s)) {
         const s = p.limit_s;
-        if (p.kind === 'list') return pair(`Reading the file took longer than the CAD worker's limit for it (${s} s: 20 s plus 3 s per MiB of file text), so it was stopped. Export a simpler version of the part from its CAD program (fewer faces), or export its solids to separate files and import them one at a time. Nothing was imported.`,
-          `파일 읽기가 CAD 작업기의 한도(${s} s: 20 s에 파일 텍스트 MiB당 3 s)를 넘어 멈췄습니다. 원래 CAD 프로그램에서 면이 더 적은 단순한 부품으로 내보내거나, 솔리드를 파일 여러 개로 나눠 내보낸 뒤 하나씩 가져오세요. 아무것도 가져오지 않았습니다.`, false);
-        if (p.kind === 'export') return pair(`Writing the STEP file took longer than the CAD worker's limit for this model (${s} s: 20 s plus 3 s per MiB of file text), so it was stopped. No file was written; the model is unchanged.`,
-          `STEP 파일 쓰기가 이 모델에 대한 CAD 작업기의 한도(${s} s: 20 s에 파일 텍스트 MiB당 3 s)를 넘어 멈췄습니다. 파일을 쓰지 않았고 모델은 바뀌지 않았습니다.`, false);
-        if (p.kind === 'replay') return pair(`The CAD worker did not finish rebuilding the model within its limit for this model (${s} s: 20 s plus 3 s per MiB of file text), so the request was stopped. A large imported file or a dense solid takes long: import a simpler version of the part (fewer faces), or its solids from separate files. The model is unchanged.`,
-          `CAD 작업기가 이 모델에 대한 한도(${s} s: 20 s에 파일 텍스트 MiB당 3 s) 안에 모델을 다시 만들지 못해 요청을 멈췄습니다. 큰 가져온 파일이나 촘촘한 솔리드는 오래 걸립니다. 면이 더 적은 단순한 부품을 가져오거나, 솔리드를 파일 여러 개로 나눠 가져오세요. 모델은 바뀌지 않았습니다.`, false);
+        if (p.kind === 'list') return pair(`Reading the file took longer than the CAD worker's limit for it (${s} s: 60 s plus 3 s per MiB of file text), so it was stopped. Export a simpler version of the part from its CAD program (fewer faces), or export its solids to separate files and import them one at a time. Nothing was imported.`,
+          `파일 읽기가 CAD 작업기의 한도(${s} s: 60 s에 파일 텍스트 MiB당 3 s)를 넘어 멈췄습니다. 원래 CAD 프로그램에서 면이 더 적은 단순한 부품으로 내보내거나, 솔리드를 파일 여러 개로 나눠 내보낸 뒤 하나씩 가져오세요. 아무것도 가져오지 않았습니다.`, false);
+        if (p.kind === 'export') return pair(`Writing the STEP file took longer than the CAD worker's limit for this model (${s} s: 60 s plus 3 s per MiB of file text), so it was stopped. No file was written; the model is unchanged.`,
+          `STEP 파일 쓰기가 이 모델에 대한 CAD 작업기의 한도(${s} s: 60 s에 파일 텍스트 MiB당 3 s)를 넘어 멈췄습니다. 파일을 쓰지 않았고 모델은 바뀌지 않았습니다.`, false);
+        if (p.kind === 'replay') return pair(`The CAD worker did not finish rebuilding the model within its limit for this model (${s} s: 60 s plus 3 s per MiB of file text), so the request was stopped. A large imported file or a dense solid takes long: import a simpler version of the part (fewer faces), or its solids from separate files. The model is unchanged.`,
+          `CAD 작업기가 이 모델에 대한 한도(${s} s: 60 s에 파일 텍스트 MiB당 3 s) 안에 모델을 다시 만들지 못해 요청을 멈췄습니다. 큰 가져온 파일이나 촘촘한 솔리드는 오래 걸립니다. 면이 더 적은 단순한 부품을 가져오거나, 솔리드를 파일 여러 개로 나눠 가져오세요. 모델은 바뀌지 않았습니다.`, false);
       }
       // stage 8: the request's worker ended by its Stop (cad_replay.cancel); the page words its own CAD_CANCELLED
       if (p.reason === 'cancelled') return pair('The CAD request was stopped, and the CAD worker serving it was ended. The model is unchanged.',
         'CAD 요청을 멈추고 그 요청의 CAD 작업기를 끝냈습니다. 모델은 바뀌지 않았습니다.', false);
-      if (p.reason === 'timeout') return pair('The CAD worker did not answer in time (it may take 20 s plus 3 s per MiB of file text), so the request was stopped. A large STEP file or a dense solid can take long; try a smaller file or fewer solids. The model is unchanged.',
-        'CAD 작업기가 제때 답하지 않아(20 s에 파일 텍스트 MiB당 3 s까지) 요청을 멈췄습니다. 큰 STEP 파일이나 촘촘한 솔리드는 오래 걸릴 수 있습니다. 더 작은 파일이나 더 적은 솔리드로 해 보세요. 모델은 바뀌지 않았습니다.', false);
+      if (p.reason === 'timeout') return pair('The CAD worker did not answer in time (it may take 60 s plus 3 s per MiB of file text), so the request was stopped. A large STEP file or a dense solid can take long; try a smaller file or fewer solids. The model is unchanged.',
+        'CAD 작업기가 제때 답하지 않아(60 s에 파일 텍스트 MiB당 3 s까지) 요청을 멈췄습니다. 큰 STEP 파일이나 촘촘한 솔리드는 오래 걸릴 수 있습니다. 더 작은 파일이나 더 적은 솔리드로 해 보세요. 모델은 바뀌지 않았습니다.', false);
       // the worker ended without an answer: a fault of the program, whatever the file holds
       if (p.reason === 'stopped') return pair('The CAD worker stopped unexpectedly before it could answer. This is a fault in the program, which this model or file brought out. Please report it, with the file if you can share it. The model is unchanged.',
         'CAD 작업기가 답하기 전에 예기치 않게 멈췄습니다. 이 모델이나 파일 때문에 드러난 프로그램의 결함입니다. 이 문제를 알려 주시고, 보낼 수 있으면 파일도 함께 보내 주세요. 모델은 바뀌지 않았습니다.', false);
