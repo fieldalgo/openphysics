@@ -33,6 +33,16 @@
    "split": false,
    "why": "its two tests use the same cached solves (_calculated of test_laplace_corner_linear_field.py)"
   },
+  "tests/galerkin/test_magnetostatics3d_derivatives.py": {
+   "split": true,
+   "why": "the cache only spares repeats within a process: a part that needs a value computes it itself, as every test did before the cache",
+   "shares": [
+    "cache test_magnetostatics3d_derivatives.py:solved",
+    "cache test_magnetostatics3d_derivatives.py:live_gradient",
+    "cache magnetostatics3d_cases.py:solenoid_mesh",
+    "cache magnetostatics3d_cases.py:transformer_mesh"
+   ]
+  },
   "tests/galerkin/test_maxwell3d_p2.py": {
    "split": true,
    "why": "_CACHE keys a solve by mesh, frequency, material and end; of the slow tests only the comparison with first order and test_b use the same ones",
@@ -89,6 +99,34 @@
    "why": "RUNNERS is filled on import, not by tests",
    "shares": [
     "cache test_cad_transfer_runner.py:RUNNERS"
+   ]
+  },
+  "tests/simcase/test_open_boundary_filter.py": {
+   "split": true,
+   "why": "the cache only spares repeats within a process: a part that needs a value computes it itself, as every test did before the cache",
+   "shares": [
+    "cache open_boundary_fixtures.py:reference_modes"
+   ]
+  },
+  "tests/simcase/test_open_boundary_slab.py": {
+   "split": true,
+   "why": "the cache only spares repeats within a process: a part that needs a value computes it itself, as every test did before the cache",
+   "shares": [
+    "cache open_boundary_fixtures.py:reference_modes"
+   ]
+  },
+  "tests/simcase/test_pml_additional_searches.py": {
+   "split": true,
+   "why": "the cache only spares repeats within a process: a part that needs a value computes it itself, as every test did before the cache",
+   "shares": [
+    "cache open_boundary_fixtures.py:reference_modes"
+   ]
+  },
+  "tests/simcase/test_uncertainty_documents.py": {
+   "split": true,
+   "why": "the cache only spares repeats within a process: a part that needs a value computes it itself, as every test did before the cache",
+   "shares": [
+    "cache test_optimize.py:cantilever"
    ]
   }
  }
