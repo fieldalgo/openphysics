@@ -290,3 +290,15 @@ def test_a_small_starting_overlap_that_would_throw_the_bodies_apart_is_refused()
     mesh, (_, off) = cases.join((a, (0, 0, 0), "a"), (b, (0.1 - 0.2*0.025, 0, 0), "b"))
     with pytest.raises(ValueError, match="deepest 0.005 m"):
         _run(mesh, {("a_x1", "b_x0"): ed.SurfacePair3D()}, 1.0, off, 1e-7, outputs=2)
+
+
+def test_the_first_minimum_gap_leaves_out_rejected_pairs():
+    # review of the contact (2026-12-23), point 7: a block 0.1 mm above a 2 mm plate, paired with both faces of the
+    # plate, read -0.0021 at the first output (the rejected pairs against the plate's far face)
+    plate = box_mesh(0.2, 0.2, 0.002, 4, 4, 1)
+    block = box_mesh(0.05, 0.05, 0.05, 2, 2, 2)
+    mesh, (_, ob) = cases.join((plate, (0, 0, 0), "p"), (block, (0.075, 0.075, 0.002 + 1e-4), "b"))
+    r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=1e7, poisson_ratio=0.3, mass_density=1000.0,
+                                      time=[0.0, 1e-5], contact={("b_z0", "p_z1"): ed.SurfacePair3D(),
+                                                                ("b_z0", "p_z0"): ed.SurfacePair3D()})
+    assert abs(r.minimum_gap[0] - 1e-4) <= 1e-12
