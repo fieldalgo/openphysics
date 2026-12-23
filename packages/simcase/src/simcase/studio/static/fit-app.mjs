@@ -11,7 +11,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=200,CHECK_MS=250;
 const state={doc:null,title:'',leaves:[],chosen:new Map(),csvText:'',csvBytes:null,records:[],viewed:null,running:null,
- refusal:null,units:{},checkToken:0,checkTimer:null,examples:[],docToken:0};
+ refusal:null,units:{},checkToken:0,checkTimer:null,examples:[],docToken:0,leftOut:new Map()};
 
 async function request(url,body){
  const reply=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
@@ -38,10 +38,24 @@ function parametersOf(){
  return state.leaves.filter(l=>state.chosen.get(l.path)?.on).map(l=>{const c=state.chosen.get(l.path);
   return {name:c.name,path:l.path,lower:c.lower,upper:c.upper,start:c.start};});
 }
+function leftOutOf(){
+ const names=new Set(M.csvNames(state.csvText).map(r=>r.name));
+ return [...state.leftOut.entries()].filter(([name,c])=>c.on&&names.has(name)).map(([row,c])=>({row,reason:c.reason}));
+}
 function specOf(){
  return M.specOf({parameters:parametersOf(),result:$('result-list').value,level:$('level').value,scheme:$('scheme').value,
-  starts:$('starts').value,maxEvaluations:$('max-evaluations').value});
+  starts:$('starts').value,maxEvaluations:$('max-evaluations').value,leftOut:leftOutOf()});
 }
+function renderLeftOut(){
+ $('left-out').innerHTML=M.csvNames(state.csvText).map(r=>{const c=state.leftOut.get(r.name)??{on:false,reason:''};
+  return `<label data-fit-leave="${esc(r.name)}"><input type="checkbox" data-row="${esc(r.name)}" data-k="on"${c.on?' checked':''}> ${esc(M.words('leave_out'))} <code>${esc(r.name)}</code></label>`+
+   `<input type="text" spellcheck="false" maxlength="200" data-row="${esc(r.name)}" data-k="reason" aria-label="${esc(`${M.words('reason')} ${r.name}`)}" placeholder="${esc(M.words('reason'))}" value="${esc(c.reason)}">`;
+ }).join('');
+}
+$('left-out').addEventListener('input',e=>{
+ const t=e.target,name=t.dataset.row,k=t.dataset.k;if(name===undefined||!k)return;
+ const c=state.leftOut.get(name)??{on:false,reason:''};c[k]=k==='on'?t.checked:t.value;state.leftOut.set(name,c);scheduleCheck();
+});
 function csvBase64(){return M.base64Of(state.csvBytes??M.utf8(state.csvText));}
 function renderLeaves(){
  const box=$('leaves');
@@ -57,13 +71,14 @@ $('leaves').addEventListener('input',e=>{
  c[k]=k==='on'?t.checked:t.value;state.chosen.set(l.path,c);scheduleCheck();
 });
 for(const id of ['result-list','level','scheme','starts','max-evaluations'])$(id).addEventListener('input',()=>scheduleCheck());
-$('csv').addEventListener('input',()=>{state.csvText=$('csv').value;state.csvBytes=null;scheduleCheck();});
+$('csv').addEventListener('input',()=>{state.csvText=$('csv').value;state.csvBytes=null;renderLeftOut();scheduleCheck();});
 
 function scheduleCheck(){clearTimeout(state.checkTimer);state.checkTimer=setTimeout(checkInputs,CHECK_MS);renderStale();}
 async function checkInputs(){
  if(!state.doc)return;
  const token=++state.checkToken,params=parametersOf();
  if(!params.length){showRefusal(null);$('run').disabled=true;return;}
+ if(leftOutOf().some(e=>!e.reason.trim())){$('run').disabled=true;say(M.words('reason_needed'));return;}
  say(M.words('checking'));
  try{
   const answer=await request('/api/fit/check',{doc:state.doc,spec:specOf(),csv:csvBase64()});
@@ -81,6 +96,7 @@ async function openDocument(doc,{title=null,spec=null,csvText='',runs=[]}={}){
  $('result-list').value=spec?.data?.result??'';$('level').value=String(spec?.level??0.95);
  $('scheme').value=spec?.jacobian?.scheme??'forward';$('starts').value=String(spec?.starts?.count??1);$('max-evaluations').value=spec?.max_evaluations!==undefined?String(spec.max_evaluations):'';
  for(const p of spec?.parameters??[])state.chosen.set(p.path,{on:true,name:p.name,lower:p.lower,upper:p.upper,start:p.start??''});
+ state.leftOut=new Map((spec?.left_out??[]).map(e=>[e.row,{on:true,reason:e.reason??''}]));renderLeftOut();
  $('save-session').disabled=false;
  try{
   const answer=await request('/api/fit/check',{doc:state.doc});
@@ -179,6 +195,7 @@ function renderDetails(){
  const good=M.goodnessLines(r),misfit=M.misfitOf(r);
  if(good.length||misfit)html+=`<h3>${esc(M.words('goodness'))}</h3>`+good.map(l=>`<p data-fit-goodness>${esc(l)}</p>`).join('')+
   (misfit?`<p class="misfit" data-fit-misfit>${esc(misfit)}</p>`:'');
+ html+=`<h3>${esc(M.words('left_out_heading'))}</h3><p data-fit-left-out-line>${esc(M.leftOutLine(r))}</p>`;
  const ident=M.identifiabilityLines(r);
  if(ident.length)html+=`<h3>${esc(M.words('identifiability'))}</h3>`+ident.map(l=>`<p data-fit-identifiability>${esc(l)}</p>`).join('');
  html+=M.summaryLines(r).map(l=>`<p class="note" data-fit-summary>${esc(l)}</p>`).join('');
@@ -194,7 +211,7 @@ $('full-precision').addEventListener('change',renderTable);
 $('runs').addEventListener('change',e=>{state.viewed=Number(e.target.value);renderResults();});
 $('run').addEventListener('click',run);
 $('cancel').addEventListener('click',cancel);
-$('language').addEventListener('change',e=>{M.setLanguage(e.target.value);applyWords();renderLeaves();renderRuns();renderResults();});
+$('language').addEventListener('change',e=>{M.setLanguage(e.target.value);applyWords();renderLeaves();renderLeftOut();renderRuns();renderResults();});
 
 // -- files
 function pick(input){return new Promise(resolve=>{input.value='';input.onchange=()=>resolve(input.files[0]??null);input.click();});}
@@ -206,7 +223,7 @@ $('open-session').addEventListener('click',async()=>{const file=await pick($('se
  catch(e){showRefusal({detail:e.message});}});
 $('open-csv').addEventListener('click',async()=>{const file=await pick($('csv-file'));if(!file)return;
  state.csvBytes=new Uint8Array(await file.arrayBuffer());state.csvText=new TextDecoder().decode(state.csvBytes).replace(/^\ufeff/,'');
- $('csv').value=state.csvText;scheduleCheck();});
+ $('csv').value=state.csvText;renderLeftOut();scheduleCheck();});
 $('save-session').addEventListener('click',()=>{
  if(!state.doc)return;
  try{

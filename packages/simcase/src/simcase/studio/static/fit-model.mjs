@@ -51,7 +51,11 @@ export const STRINGS=Object.freeze({
   residual_sd:'residual standard deviation s = {s} {unit} with {dof} degree(s) of freedom (σ not given)',
   misfit:'the residuals are larger than sigma explains; the intervals assume that the model is right',
   bound_note:'{name} ended at its bound; the other intervals hold only if that bound is right.',
-  level_note:'{text}'}),
+  level_note:'{text}',
+  left_out_heading:'Points left out',left_out_hint:'Tick a row to leave it out of the fit and say why; the CSV stays as it is.',
+  leave_out:'Leave out',reason:'Reason',reason_needed:'Give a reason for each point left out.',
+  left_out_some:'Points left out (not in the fit): {k} of {m} — {items}',left_out_none:'Points left out: none of {m}',
+  left_out_item:'{name} (line {line}): {reason}',left_out_item_no_line:'{name}: {reason}',left_out_marker:'left out: {reason}'}),
  ko:Object.freeze({app:'매개변수 맞춤',title:'문서의 값을 측정 데이터에 맞춤',
   scope:'thermal.steady2d 또는 mechanics.elasticity2d 문서의 물리 값과 재료 값을 simcase.fit으로 CSV 파일의 행에 맞춥니다. 한 번에 하나씩 맞춥니다.',
   example:'예제',choose:'선택…',open_document:'문서 열기',open_session:'세션 열기',save_session:'세션 저장',
@@ -85,7 +89,11 @@ export const STRINGS=Object.freeze({
   residual_sd:'잔차 표준편차 s = {s} {unit}, 자유도 {dof} (σ 없음)',
   misfit:'잔차가 σ로 설명되는 것보다 큽니다. 구간은 모델이 옳다고 가정합니다',
   bound_note:'{name}이(가) 경계에서 끝났습니다. 다른 구간은 그 경계가 옳을 때만 성립합니다.',
-  level_note:'{text}'}),
+  level_note:'{text}',
+  left_out_heading:'제외한 점',left_out_hint:'행을 표시하면 맞춤에서 빼고 이유를 적습니다. CSV는 그대로 둡니다.',
+  leave_out:'제외',reason:'이유',reason_needed:'제외한 점마다 이유를 적으세요.',
+  left_out_some:'제외한 점 (맞춤에 쓰지 않음): {m}개 중 {k}개 — {items}',left_out_none:'제외한 점: {m}개 중 없음',
+  left_out_item:'{name} ({line}행): {reason}',left_out_item_no_line:'{name}: {reason}',left_out_marker:'제외: {reason}'}),
 });
 
 let LANG='en';
@@ -219,25 +227,28 @@ export function plotOf(r,{band=true}={}){
  const curve=c.x.values.map((x,i)=>({x,y:c.model.values[i]}));
  const drawn=band&&!bandReason(r)?c.band.half_width.map((h,i)=>({x:c.x.values[i],lower:c.model.values[i]-h,upper:c.model.values[i]+h,half:h})):null;
  return {view:c.view,unit:c.model.unit,xLabel:c.view==='segment'?words('x_segment',{unit:c.x.unit}):words('x_rows'),
-  rows,curve,band:drawn,label:f.status==='converged'?words('model_curve'):words('model_last')};
+  rows,curve,band:drawn,label:f.status==='converged'?words('model_curve'):words('model_last'),
+  left:(Array.isArray(f.left_out)?f.left_out:[]).map((e,i)=>({name:e.name,reason:e.reason,data:e.value_si,
+   x:c.left_out?.[i]?.x??null})).filter(q=>isNumber(q.x)&&isNumber(q.data))};
 }
 
 const esc=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
 /** The plot and the residual panel below it, on one x axis, as SVG markup (no inline style). */
 export function plotSvg(p,{width=640,height=420}={}){
  if(!p)return `<p class="note" data-fit-no-curve>${esc(words('no_curve'))}</p>`;
- const left=64,right=12,top=12,mainH=Math.round(height*0.62),gap=34,resTop=top+mainH+gap,resH=height-resTop-34;
- const xs=[...p.curve.map(q=>q.x),...p.rows.map(q=>q.x)],x0=Math.min(...xs),x1=Math.max(...xs);
- const ys=[...p.curve.map(q=>q.y),...p.rows.flatMap(q=>q.sigma?[q.data-q.sigma,q.data+q.sigma]:[q.data])];
+ const padL=64,right=12,top=12,mainH=Math.round(height*0.62),gap=34,resTop=top+mainH+gap,resH=height-resTop-34;
+ const left=p.left??[];
+ const xs=[...p.curve.map(q=>q.x),...p.rows.map(q=>q.x),...left.map(q=>q.x)],x0=Math.min(...xs),x1=Math.max(...xs);
+ const ys=[...p.curve.map(q=>q.y),...p.rows.flatMap(q=>q.sigma?[q.data-q.sigma,q.data+q.sigma]:[q.data]),...left.map(q=>q.data)];
  if(p.band)ys.push(...p.band.flatMap(b=>[b.lower,b.upper]));
  const y0=Math.min(...ys),y1=Math.max(...ys);
  const rs=p.rows.flatMap(q=>q.sigma?[q.residual-q.sigma,q.residual+q.sigma]:[q.residual]),rmax=Math.max(...rs.map(Math.abs),0)||1;
- const X=x=>left+(width-left-right)*(x1>x0?(x-x0)/(x1-x0):0.5);
+ const X=x=>padL+(width-padL-right)*(x1>x0?(x-x0)/(x1-x0):0.5);
  const Y=y=>top+mainH*(y1>y0?(y1-y)/(y1-y0):0.5);
  const R=v=>resTop+resH*(0.5-v/(2*rmax));
  const n=v=>v.toFixed(2);
  let s=`<svg class="fit-plot" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(`${words('plot')}; ${words('residuals')}`)}">`;
- s+=`<rect class="fit-frame" x="${left}" y="${top}" width="${width-left-right}" height="${mainH}"/>`;
+ s+=`<rect class="fit-frame" x="${padL}" y="${top}" width="${width-padL-right}" height="${mainH}"/>`;
  if(p.band){
   const upper=p.band.map(b=>`${n(X(b.x))},${n(Y(b.upper))}`),lower=p.band.slice().reverse().map(b=>`${n(X(b.x))},${n(Y(b.lower))}`);
   s+=`<polygon class="fit-band" data-fit-band points="${upper.concat(lower).join(' ')}"/>`;
@@ -247,8 +258,11 @@ export function plotSvg(p,{width=640,height=420}={}){
   if(q.sigma)s+=`<line class="fit-bar" data-fit-bar="${i}" x1="${n(X(q.x))}" x2="${n(X(q.x))}" y1="${n(Y(q.data-q.sigma))}" y2="${n(Y(q.data+q.sigma))}"/>`;
   s+=`<circle class="fit-point" data-fit-point="${i}" cx="${n(X(q.x))}" cy="${n(Y(q.data))}" r="3.5"><title>${esc(`${q.name}: ${full(q.data)} ${p.unit}`)}</title></circle>`;
  });
- s+=`<rect class="fit-frame" x="${left}" y="${resTop}" width="${width-left-right}" height="${resH}"/>`;
- s+=`<line class="fit-zero" x1="${left}" x2="${width-right}" y1="${n(R(0))}" y2="${n(R(0))}"/>`;
+ left.forEach((q,i)=>{
+  s+=`<circle class="fit-left-out" data-fit-left-out="${i}" cx="${n(X(q.x))}" cy="${n(Y(q.data))}" r="4"><title>${esc(`${q.name}: ${words('left_out_marker',{reason:q.reason})}`)}</title></circle>`;
+ });
+ s+=`<rect class="fit-frame" x="${padL}" y="${resTop}" width="${width-padL-right}" height="${resH}"/>`;
+ s+=`<line class="fit-zero" x1="${padL}" x2="${width-right}" y1="${n(R(0))}" y2="${n(R(0))}"/>`;
  p.rows.forEach((q,i)=>{
   if(q.sigma)s+=`<line class="fit-bar" x1="${n(X(q.x))}" x2="${n(X(q.x))}" y1="${n(R(q.residual-q.sigma))}" y2="${n(R(q.residual+q.sigma))}"/>`;
   s+=`<circle class="fit-residual" data-fit-residual="${i}" cx="${n(X(q.x))}" cy="${n(R(q.residual))}" r="3"><title>${esc(`${q.name}: ${full(q.residual)} ${p.unit}`)}</title></circle>`;
@@ -256,8 +270,8 @@ export function plotSvg(p,{width=640,height=420}={}){
  const t=(x,y,text,cls='fit-tick')=>`<text class="${cls}" x="${n(x)}" y="${n(y)}">${esc(text)}</text>`;
  s+=t(4,top+10,`${formatNumber(y1).text} ${p.unit}`)+t(4,top+mainH,formatNumber(y0).text);
  s+=t(4,resTop+10,`+${formatNumber(rmax).text}`)+t(4,resTop+resH,`−${formatNumber(rmax).text}`);
- s+=t(left,resTop-8,words('residuals'),'fit-axis');
- s+=t(left,height-18,formatNumber(x0).text)+t(width-right-60,height-18,formatNumber(x1).text)+t(left+(width-left-right)/2-60,height-4,p.xLabel,'fit-axis');
+ s+=t(padL,resTop-8,words('residuals'),'fit-axis');
+ s+=t(padL,height-18,formatNumber(x0).text)+t(width-right-60,height-18,formatNumber(x1).text)+t(padL+(width-padL-right)/2-60,height-4,p.xLabel,'fit-axis');
  return s+'</svg>';
 }
 
@@ -307,6 +321,15 @@ export function goodnessLines(r){
  if(isNumber(g.residual_standard_deviation))return [words('residual_sd',{s:formatNumber(g.residual_standard_deviation).text,unit:r.fit.residuals[0]?.unit??'',dof:g.dof})];
  return [];
 }
+/** The line of the points the reader left out, from the record's fit alone: which, how many of all the rows given,
+ * and why (the reasons verbatim). A fit without a left_out list (simcase-fit-v1, saved before) left none out. */
+export function leftOutLine(r){
+ const f=r.fit,left=Array.isArray(f.left_out)?f.left_out:[],m=f.residuals.length+left.length;
+ if(!left.length)return words('left_out_none',{m});
+ const items=left.map(e=>e.line!==null&&e.line!==undefined?words('left_out_item',{name:e.name,line:e.line,reason:e.reason})
+  :words('left_out_item_no_line',{name:e.name,reason:e.reason}));
+ return words('left_out_some',{k:left.length,m,items:items.join('; ')});
+}
 /** The misfit sentence when the record's report() text holds it, else null. */
 export const misfitOf=r=>typeof r.report==='string'&&r.report.split('\n').some(l=>l.trim()===MISFIT)?words('misfit'):null;
 /** The Jacobian line, the cost line and the starts, as report() states them. */
@@ -325,7 +348,7 @@ export const startLines=r=>(r.fit.starts??[]).map(s=>words('start_row',{i:s.star
 export function base64Of(bytes){let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(s);}
 export const utf8=text=>new TextEncoder().encode(text);
 /** The spec the page sends: the chosen parameters (texts as typed) and the settings; no rounding of any text (S1). */
-export function specOf({parameters,result='',level=null,scheme='forward',starts=null,maxEvaluations=null}){
+export function specOf({parameters,result='',level=null,scheme='forward',starts=null,maxEvaluations=null,leftOut=[]}){
  const spec={parameters:parameters.map(p=>{const e={name:p.name,path:p.path,lower:p.lower,upper:p.upper};
   if(p.start!==undefined&&p.start!==null&&String(p.start).trim()!=='')e.start=p.start;return e;}),data:{}};
  if(result&&result.trim())spec.data.result=result.trim();
@@ -333,7 +356,20 @@ export function specOf({parameters,result='',level=null,scheme='forward',starts=
  if(scheme&&scheme!=='forward')spec.jacobian={scheme};
  if(starts!==null&&starts!==''&&Number(starts)>1)spec.starts={count:Number(starts),seed:0};
  if(maxEvaluations!==null&&maxEvaluations!=='')spec.max_evaluations=Number(maxEvaluations);
+ if(leftOut.length)spec.left_out=leftOut.map(e=>({row:e.row,reason:e.reason}));
  return spec;
+}
+/** The row names of a CSV text, in order (the column "name"; a quoted field may hold commas), for the left-out list. */
+export function csvNames(text){
+ const lines=String(text??'').replace(/^\ufeff/,'').split(/\r?\n/),cells=line=>{const out=[];let cur='',q=false;
+  for(let i=0;i<line.length;i++){const ch=line[i];if(q){if(ch==='"'&&line[i+1]==='"'){cur+='"';i++;}else if(ch==='"')q=false;else cur+=ch;}
+   else if(ch==='"')q=true;else if(ch===','){out.push(cur);cur='';}else cur+=ch;}
+  out.push(cur);return out;};
+ let k=0;while(k<lines.length&&!lines[k].trim())k++;
+ if(k>=lines.length)return [];
+ const col=cells(lines[k]).indexOf('name');if(col<0)return [];
+ const out=[];for(let i=k+1;i<lines.length;i++){if(!lines[i].trim())continue;const c=cells(lines[i]);if(c[col])out.push({name:c[col],line:i+1});}
+ return out;
 }
 /** A refusal in the page's words: detail, its path and, for a CSV row, the CSV line. */
 export function refusalLines(e){
