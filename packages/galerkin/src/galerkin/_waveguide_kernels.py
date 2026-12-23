@@ -740,7 +740,60 @@ def _cutoff_distance(nodal, N, Mk):
     return float(1.0 / abs(mu)) if mu is not None and np.isfinite(mu) and mu != 0 else 0.0
 
 
-def _static_projector(B, free, n_e, k0, M):
+#: The symmetric factor of a search with coordinate factors is given up for the default one above these:
+#: the asymmetry max|A - A^T| / max|A|, the backward error of a check solve, and the residual of an eigenpair.
+SYMMETRIC_ASYMMETRY = 1e-12
+SYMMETRIC_BACKWARD_ERROR = 1e-12
+SYMMETRIC_PAIR_RESIDUAL = 1e-9
+
+
+def _factor(matrix, symmetric=False):
+    """(SuperLU's factor of the CSC ``matrix``, whether it is the symmetric one).
+
+    With ``symmetric`` a complex-symmetric matrix is ordered symmetrically and takes its diagonal pivots down
+    to a hundredth of the column's largest: about half the entries of SciPy's default factor. Such pivots are
+    not stable for every matrix, so an asymmetric or exactly singular matrix, or a check solve with a backward
+    error above ``SYMMETRIC_BACKWARD_ERROR``, gets the default factor."""
+    if symmetric:
+        largest = np.max(np.abs(matrix.data), initial=0.0)
+        difference = (matrix - matrix.T).data
+        if np.max(np.abs(difference), initial=0.0) <= SYMMETRIC_ASYMMETRY * largest:
+            try:
+                lu = spla.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01,
+                               options={"SymmetricMode": True})
+            except RuntimeError:
+                pass
+            else:
+                if _check_solve(matrix, lu) <= SYMMETRIC_BACKWARD_ERROR:
+                    return lu, True
+                del lu                  # freed before the default factor is made
+    return spla.splu(matrix), False
+
+
+def _check_solve(matrix, lu):
+    """Backward error (max norms) of ``lu`` for the right-hand side exp(i k); inf for a non-finite solution."""
+    b = np.exp(1j * np.arange(matrix.shape[0]))
+    x = lu.solve(b)
+    if not np.all(np.isfinite(x)):
+        return np.inf
+    scale = np.max(abs(matrix) @ np.abs(x) + np.abs(b))
+    return float(np.max(np.abs(matrix @ x - b)) / scale)
+
+
+def _pairs_resolved(A, B, nu, sigma, vecs):
+    """Whether the pairs of the search solve A x = lambda B x, lambda = sigma + 1/nu, to
+    ``SYMMETRIC_PAIR_RESIDUAL`` of |A x| + |lambda| |B x|. The roots of the static family (lambda = 0) and
+    nonfinite ones are not modes and not looked at."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        lam = sigma + 1.0 / nu
+        checked = np.isfinite(lam) & (np.abs(lam) > STATIC_ROOT_TOL * abs(sigma))
+    lam, vecs = lam[checked], vecs[:, checked]
+    ax, bx = A @ vecs, B @ vecs
+    size = np.linalg.norm(ax, axis=0) + np.abs(lam) * np.linalg.norm(bx, axis=0)
+    return bool(np.all(np.linalg.norm(ax - lam * bx, axis=0) <= SYMMETRIC_PAIR_RESIDUAL * size))
+
+
+def _static_projector(B, free, n_e, k0, M, symmetric=False):
     """The projector P [x_t; x_z] = [x_t; -N^-1 G^T x_t] (N = K - k0^2 M, G^T the nodal-edge
     block of B, both on the free DOFs), or None when the search is not deflated.
 
@@ -757,7 +810,7 @@ def _static_projector(B, free, n_e, k0, M):
     node_ids = free[nodes] - n_e
     nodal = B[nodes][:, nodes].tocsc()
     try:
-        N = spla.splu(nodal)
+        N, _ = _factor(nodal, symmetric)
     except RuntimeError:
         delta = 0.0
     else:
@@ -828,17 +881,28 @@ def _solve_modes_numpy(mesh: Mesh, eps_r, k0: float, n_target: float | complex,
     # Shift-invert as a standard problem: nu = 1 / (lam - sigma), lam = -beta^2
     sigma = -(k0 * n_target) ** 2
     shifted = (A - sigma * B).tocsc()
-    dtype, lu = core_solve.factor_dtype(shifted), spla.splu(shifted)
-    del shifted
-    project = _static_projector(B, free, n_e, k0, M)
-    if project is None:     # no free node, or k0^2 near a TM cutoff: today's search
-        op = spla.LinearOperator((n, n), matvec=lambda x: lu.solve(B @ x), dtype=dtype)
-        v0 = np.ones(n)
-    else:                   # the static family is projected out of every Krylov vector
-        op = spla.LinearOperator((n, n), matvec=lambda x: project(lu.solve(B @ x)), dtype=dtype)
-        v0 = project(np.ones(n, dtype=dtype))
-    nu, vecs = spla.eigs(op, k=num_modes, which="LM", v0=v0,
-                         ncv=min(n, max(4 * num_modes, 40)), maxiter=20000, **arpack_rng())
+    dtype = core_solve.factor_dtype(shifted)
+
+    def search(symmetric):
+        """(nu, vectors, projector, whether a symmetric factor was used)."""
+        lu, used = _factor(shifted, symmetric)
+        project = _static_projector(B, free, n_e, k0, M, symmetric)
+        if project is None:     # no free node, or k0^2 near a TM cutoff: today's search
+            op = spla.LinearOperator((n, n), matvec=lambda x: lu.solve(B @ x), dtype=dtype)
+            v0 = np.ones(n)
+        else:                   # the static family is projected out of every Krylov vector
+            op = spla.LinearOperator((n, n), matvec=lambda x: project(lu.solve(B @ x)), dtype=dtype)
+            v0 = project(np.ones(n, dtype=dtype))
+        nu, vecs = spla.eigs(op, k=num_modes, which="LM", v0=v0,
+                             ncv=min(n, max(4 * num_modes, 40)), maxiter=20000, **arpack_rng())
+        return nu, vecs, project, used
+
+    # Coordinate factors (PML, bend) make a complex-symmetric pencil, factored symmetrically; a search whose pairs
+    # do not solve the pencil is run again with the default factor. Every other search keeps the default one.
+    nu, vecs, project, used = search(coordinate_factors is not None)
+    if used and not _pairs_resolved(A, B, nu, sigma, vecs):
+        del project                     # its factor is freed before the new ones are made
+        nu, vecs, project, used = search(False)
 
     beta2 = -(sigma + 1.0 / nu)
     if coordinate_factors is not None and not np.isfinite(np.sqrt(beta2.astype(complex))).all():
