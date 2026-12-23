@@ -14,9 +14,9 @@ from galerkin import _mhd_common as common
 from galerkin import mhd, mhd3d
 from galerkin._mhd_layers import impermeable
 from galerkin.mesh3d import Mesh3D, box_mesh
-from galerkin.mhd import MhdConvergenceError, MhdLayerWarning, solve_mhd_flow
+from galerkin.mhd import MhdConvergenceError, MhdLayerWarning, MhdWallWarning, solve_mhd_flow
 from galerkin.mhd3d import solve_mhd_flow_3d
-from galerkin.mhd_duct import rectangular_duct_mesh
+from galerkin.mhd_duct import rectangular_duct_mesh, solve_mhd_duct
 from galerkin.navier_stokes import solve_navier_stokes
 from galerkin.navier_stokes3d import solve_navier_stokes_3d
 from galerkin.stokes import solve_stokes
@@ -369,6 +369,458 @@ def test_a_spanwise_field_forced_to_zero_is_caught(monkeypatch):                
         e.index = np.array([-1])
     wrong(monkeypatch, "SpanwiseField", change)
     assert channel(10, False)[0] > 1e-3
+
+
+# -- thin conducting walls: gates W1 to W11 and injections of registration-walls.md ---------------------------------
+
+FOUR_WALLS = (0.02, 0.2, 0.05, 0.5)                                       # z0, z1, y0, y1, as the duct's gate A13
+FOUR_CURRENTS = np.array([0.00684438, -0.05809045, -0.00214603, -0.01190588])
+
+
+def within(balance):
+    cells, everything, walls, power = balance
+    return cells <= 1e-10 and everything <= 1e-9 and walls <= 1e-9 and power <= 1e-8
+
+
+def walled_channel(c, conductance, conductivity=1.0):
+    """W1 at Hartmann number 20 between walls of ratio c: errors of the profile and of E, and the flow."""
+    profile, slope, field = cases.conducting_channel(20.0, c)
+    b = 20/np.sqrt(conductivity)
+    flow = solve_mhd_flow(
+        cases.grid(np.linspace(0, 1, 3), wall_lines(20, 1)), mass_density=0.0, dynamic_viscosity=1.0,
+        electrical_conductivity=conductivity, magnetic_flux_density=(0.0, b, 0.0), prescribed_velocity=WALLS,
+        traction={"left": lambda x, y: np.stack([1+0*y, -slope(y)], axis=-1),
+                  "right": lambda x, y: np.stack([0*y, slope(y)], axis=-1)},
+        wall_sheet_conductance=dict.fromkeys(("bottom", "top"), conductance))
+    y = np.concatenate([flow.mesh.nodes, flow.mesh.nodes[flow.edges].mean(axis=1)])[:, 1]
+    gap = np.abs(flow.velocity-np.column_stack([profile(y), 0*y])).max()/profile(0.0)
+    return gap, abs(flow.spanwise_electric_field/(field*b/20)-1), flow
+
+
+@pytest.mark.parametrize("c", [0.05, 0.5])
+def test_w1_walls_that_carry_the_spanwise_current(c):
+    gap, field, flow = walled_channel(c, 7*c, 7.0)
+    assert gap <= 1e-3 and field <= 1e-4 and flow.power_imbalance <= 1e-8
+    exact = hartmann_channel(position=[0.0, 0.7], length=2.0, dynamic_viscosity=1.0, electrical_conductivity=7.0,
+                             magnetic_flux_density=20/np.sqrt(7), pressure_gradient=1.0, wall_sheet_conductance=7*c)
+    np.testing.assert_allclose(cases.conducting_channel(20.0, c)[0](np.array([0.0, 0.7])), exact.axial_velocity)
+    sheet = flow.wall_sheet_current_density
+    assert sheet["top"].shape == (2, 3) and np.all(sheet["top"][:, :2] == 0)
+    liquid = flow.mesh.areas()@flow.current_density[:, 2]
+    assert abs(liquid+sheet["top"][0, 2]+sheet["bottom"][0, 2]) <= 1e-9*abs(liquid)
+    assert flow.wall_joule_power_per_depth == pytest.approx(2*7*c*flow.spanwise_electric_field**2)
+
+
+def test_w2_w9_w10_orders_in_the_plane_with_two_walls():
+    (coarse, one), (fine, two) = cases.wall_plane(8), cases.wall_plane(16)
+    u, p, j = orders(coarse, fine)
+    assert u >= 2.7 and p >= 1.8 and j >= 1.8
+    assert within(cases.balances(one)) and within(cases.balances(two))
+
+
+def test_w3_w9_w10_orders_in_3d_with_three_walls():
+    (coarse, _), (fine, solution) = cases.wall_cube(2), cases.wall_cube(4)
+    u, p, j = orders(coarse, fine)
+    assert u >= 2.7 and p >= 1.8 and j >= 1.8 and within(cases.balances(solution))
+
+
+def section(walls, refinements):
+    names = ("bottom", "top", "left", "right")
+    mesh = rectangular_duct_mesh(width=2.0, height=2.0, hartmann_number=20.0, field_axis="y", refinements=refinements)
+    duct = solve_mhd_duct(mesh, dynamic_viscosity=1.0, electrical_conductivity=1.0, magnetic_flux_density=(0.0, 20.0),
+                          pressure_gradient=1.0, wall_sheet_conductance=dict(zip(names, walls)))
+    middle, currents = duct.mesh.nodes[duct.wall_edges].mean(axis=1), []
+    for tag, axis in zip(names, (0, 0, 1, 1)):
+        rows = np.flatnonzero([t == tag for t in duct.wall_tags])
+        currents.append(duct.wall_sheet_current_density[rows[np.argsort(np.abs(middle[rows, axis]))[:2]]].mean())
+    return lambda p: cases.duct_velocity(duct, p), np.array(currents)
+
+
+def test_w4_a_coarse_3d_duct_with_four_different_walls():
+    profile, _currents = section(FOUR_WALLS, 0)
+    gradient, currents, solution = cases.walled_duct(5, 4, FOUR_WALLS, profile)
+    assert abs(gradient-1) <= 5e-3 and within(cases.balances(solution))
+    assert np.abs(currents-FOUR_CURRENTS).max() <= 5e-2*np.abs(FOUR_CURRENTS).max()
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("walls", [(0.1, 0.1, 0.0, 0.0), FOUR_WALLS])
+def test_w4_the_registered_3d_ducts_with_walls(walls):
+    profile, exact = section(walls, 1)
+    gradient, currents, solution = cases.walled_duct(8, 8, walls, profile)
+    assert abs(gradient-1) <= 5e-3 and within(cases.balances(solution))
+    exact = FOUR_CURRENTS if walls == FOUR_WALLS else exact
+    assert np.abs(currents-exact).max() <= 5e-2*np.abs(exact).max()
+
+
+def uneven_field(x, y):
+    return np.stack([0*x, 0*x, 10*(1+x)], axis=-1)
+
+
+def walled_cavity(walls=None, **extra):
+    return cases.solve2(cases.square(16), magnetic_flux_density=uneven_field, prescribed_velocity=CAVITY,
+                        wall_sheet_conductance=walls, **extra)
+
+
+@pytest.mark.parametrize("tags", [cases.SIDES, ("left", "right")])
+def test_w5_the_limits_of_a_wall_in_the_plane(tags):
+    """Walls that touch are one conductor, separate ones two. The poor limit holds to the mesh error: 5e-6 on 8 cells.
+    """
+    groups = (tags,) if len(tags) == 4 else tuple((tag,) for tag in tags)
+    for ratio, plain in ((1e-8, walled_cavity()), (1e8, walled_cavity(floating_electrodes=groups))):
+        solution = walled_cavity(dict.fromkeys(tags, ratio))
+        assert np.abs(solution[-1][0]-plain[-1][0]).max() <= 1e-6 and within(cases.balances(solution))
+
+
+def sides(mesh):
+    return tuple(mesh.boundary_edges if hasattr(mesh, "boundary_edges") else mesh.tagged_faces)
+
+
+def driven(mesh):
+    """A lid-driven cavity across a field that is not uniform (2D) or oblique (3D)."""
+    if len(sides(mesh)) == 4:
+        return dict(magnetic_flux_density=uneven_field, prescribed_velocity=CAVITY)
+    lid = {**dict.fromkeys(cases.FACES, (0.0, 0.0, 0.0)),
+           "z1": lambda p: np.column_stack([256*np.prod((p[:, :2]*(1-p[:, :2]))**2, axis=1), 0*p[:, 0], 0*p[:, 0]])}
+    return dict(magnetic_flux_density=(6.0, 8.0, 10.0), prescribed_velocity=lid)
+
+
+def test_w5_a_good_wall_in_3d_is_a_floating_conductor():
+    """The other limit is registered and not met in 3D: see the documentation."""
+    arguments = driven(cases.cube(2))
+    wall = cases.solve3(cases.cube(2), wall_sheet_conductance={"x0": 1e8, "x1": 1e8}, **arguments)
+    perfect = cases.solve3(cases.cube(2), floating_electrodes=(("x0",), ("x1",)), **arguments)
+    assert np.abs(wall[-1][0]-perfect[-1][0]).max() <= 1e-6 and within(cases.balances(wall))
+
+
+@pytest.mark.parametrize("solve, mesh, sizes", [(cases.solve2, cases.square, (8, 16)),
+                                                pytest.param(cases.solve3, cases.cube, (4, 6), marks=pytest.mark.slow)])
+def test_w5b_a_poor_wall_and_no_wall_differ_by_a_mesh_error(solve, mesh, sizes):
+    gaps = []
+    for n in sizes:
+        a, b = (solve(mesh(n), wall_sheet_conductance=walls, **driven(mesh(n)))[-1][0]
+                for walls in (None, dict.fromkeys(sides(mesh(n)), 1e-8)))
+        gaps.append(np.abs(a-b).max())
+    assert np.log(gaps[0]/gaps[1])/np.log(sizes[1]/sizes[0]) >= 1.8
+
+
+@pytest.mark.parametrize("solve, mesh", [(cases.solve2, cases.square(8)), (cases.solve3, cases.cube(2))])
+def test_w14_a_wall_just_above_the_floor_and_one_below(solve, mesh):
+    assert common.MIN_WALL_RATIO == 1e-10
+    names, arguments = sides(mesh), driven(mesh)
+    poor, last = (solve(mesh, wall_sheet_conductance=dict.fromkeys(names, c), **arguments) for c in (1e-8, 1.1e-10))
+    assert np.abs(poor[-1][0]-last[-1][0]).max() <= 1e-6*np.abs(poor[-1][0]).max() and within(cases.balances(last))
+    below, none = (solve(mesh, wall_sheet_conductance=dict.fromkeys(names, c), **arguments) for c in (0.9e-10, 0.0))
+    assert below[-4].surface is None and np.array_equal(below[-1][0], none[-1][0])
+
+
+def test_the_floor_is_relative_to_the_liquid_and_the_body():
+    mesh = cases.flip_corners(cases.grid(np.linspace(0, 4, 5), np.linspace(0, 1, 5)))        # sigma L = 2e6*4
+    lid = {**CAVITY, "top": lambda x, y: np.stack([x*(4-x), 0*x], axis=-1)}
+    for axis in (1, 2):
+        def field(x, y, axis=axis):
+            return (1+x+y)[..., None]*np.eye(3)[axis]
+        for conductance, carries in ((0.9*8e-4, False), (1.1*8e-4, True)):
+            flow = quiet(solve_mhd_flow, mesh, mass_density=0.0, dynamic_viscosity=1.0, electrical_conductivity=2e6,
+                         magnetic_flux_density=field, prescribed_velocity=lid,
+                         wall_sheet_conductance={"bottom": conductance})
+            sheet = flow.wall_sheet_current_density["bottom"]
+            assert sheet.shape == (4, 3) and bool(np.any(sheet)) == carries
+
+
+def test_w11_a_uniform_normal_field_does_nothing_between_walls():
+    gaps = []
+    for n in (8, 16):
+        arguments = dict(mass_density=1.0, prescribed_velocity=CAVITY,
+                         wall_sheet_conductance=dict.fromkeys(cases.SIDES, 0.5))
+        on, off = (cases.solve2(cases.square(n), magnetic_flux_density=(0.0, 0.0, b), **arguments) for b in (20.0, 0.0))
+        gaps.append(np.abs(on[-1][0]-off[-1][0]).max())
+    assert np.log2(gaps[0]/gaps[1]) >= 1.8
+
+
+@pytest.mark.parametrize("conductance", [0.05, 0.05**2*7])                                   # 1: S = c_w, or c_w twice
+def test_a_wrong_conductance_is_caught(conductance):
+    gap, field, _flow = walled_channel(0.05, conductance, 7.0)
+    assert gap > 1e-3 and field > 1e-4
+
+
+def test_a_wall_without_the_spanwise_current_is_caught(monkeypatch):                         # 8
+    def change(e):
+        e.tt = e.tt-e.wall*(e.tt != 0)
+        e.wall = 0.0
+    wrong(monkeypatch, "SpanwiseField", change)
+    gap, field, _flow = walled_channel(0.05, 0.05)
+    assert gap > 1e-3 and field > 1e-4
+
+
+@pytest.mark.slow
+def test_walls_on_the_wrong_sides_are_caught():                                              # 2
+    profile, _currents = section(FOUR_WALLS, 0)
+    gradient, currents, _solution = cases.walled_duct(5, 4, (*FOUR_WALLS[2:], *FOUR_WALLS[:2]), profile)
+    assert abs(gradient-1) > 2e-2
+    assert np.abs(currents-FOUR_CURRENTS).max() > 5e-2*np.abs(FOUR_CURRENTS).max()
+
+
+def wrong_surface(monkeypatch, change):
+    class Wrong(common.WallSurface):
+        def __init__(self, nodes, table, walls):
+            super().__init__(nodes, table, walls)
+            change(self)
+    monkeypatch.setattr(common, "WallSurface", Wrong)
+
+
+def leak(s):
+    s.stiffness = common.diags_array(np.asarray(abs(s.stiffness).sum(axis=0)).ravel())
+
+
+def reversed_current(s):
+    s.stiffness = -s.stiffness
+
+
+def linear_potential(s):
+    """The potential at an edge's midpoint is the mean of its ends: the linear surface element."""
+    corners = len(s.vertices)
+    ends = np.searchsorted(s.vertices, s.edges)
+    rows = np.arange(len(ends))+corners
+    lift = common.coo_array(
+        (np.concatenate([np.ones(corners), np.full(2*len(ends), 0.5)]),
+         (np.concatenate([np.arange(corners), rows, rows]), np.concatenate([np.arange(corners), *ends.T]))),
+        shape=(s.size, s.size)).tocsr()
+    hold = np.zeros(s.size)
+    hold[corners:] = 1.0
+    s.stiffness = (lift.T@s.stiffness@lift+common.diags_array(hold)).tocsr()
+    spread = s.spread
+    s.spread = lambda size, d: spread(size, d)@lift
+
+
+@pytest.mark.parametrize("change", [leak, reversed_current, linear_potential])               # 3, 4, 6
+def test_a_wrong_wall_equation_is_caught_by_the_orders(monkeypatch, change):
+    wrong_surface(monkeypatch, change)
+    try:
+        u, _p, j = orders(cases.wall_plane(8)[0], cases.wall_plane(16)[0])
+    except (ValueError, MhdConvergenceError):
+        return
+    assert not (u >= 2.7 and j >= 1.8)
+
+
+def test_a_wall_current_that_stops_at_the_corners_is_caught(monkeypatch):                    # 5
+    def split(s):
+        """Every wall gets its own copy of the surface unknowns."""
+        dofs, start = s.dofs.copy(), 0
+        for k, wall in enumerate(s.walls):
+            dofs[start:start+len(wall.faces)] += k*s.size
+            start += len(wall.faces)
+        used, s.dofs = np.unique(dofs, return_inverse=True)
+        s.dofs = s.dofs.reshape(dofs.shape)
+        s.points, s.patch, s.size = s.points[used % s.size], used//s.size, len(used)
+        local = np.einsum("w,wq,wqni,wqmi->wnm", s.conductance, s._weights, s._slopes, s._slopes)
+        s.stiffness = common._matrix(local, s.dofs, s.dofs, (s.size, s.size))
+    # W3 does not see it and W4 only just: their corner currents are zero or pass through the liquid beside the corner
+    u, _p, j = orders(cases.wall_plane(8, 5.0)[0], cases.wall_plane(16, 5.0)[0])
+    assert u >= 2.7 and j >= 1.8
+    wrong_surface(monkeypatch, split)
+    u, _p, j = orders(cases.wall_plane(8, 5.0)[0], cases.wall_plane(16, 5.0)[0])
+    assert u < 2.7 and j < 1.8
+
+
+@pytest.mark.parametrize("n", [8, pytest.param(16, marks=pytest.mark.slow)])
+def test_w13_the_plane_problem_turned(n):
+    assert max(cases.turned_gap(cases.wall_plane, n, cases.rotation(None))) <= 1e-9
+
+
+@pytest.mark.parametrize("n", [2, pytest.param(4, marks=pytest.mark.slow)])
+def test_w13_the_cube_turned_about_a_skew_axis(n):
+    assert max(cases.turned_gap(cases.wall_cube, n, cases.rotation((1.0, 2.0, 3.0)))) <= 1e-9
+
+
+def cartesian_gradient(s):
+    """The surface gradient from the Cartesian components other than the one nearest to the normal."""
+    d = s.points.shape[1]
+    x = s.points[s.dofs[:, :d]]
+    spans = x[:, 1:]-x[:, :1]
+    drop = (np.argmin(np.abs(spans[:, 0]), axis=1) if d == 2 else
+            np.argmax(np.abs(np.cross(spans[:, 0], spans[:, 1])), axis=1))
+    spans[np.arange(len(x)), :, drop] = 0.0
+    inner = np.linalg.solve(np.einsum("wai,wbi->wab", spans, spans), spans)
+    gradients = np.concatenate([-inner.sum(axis=1, keepdims=True), inner], axis=1)
+    rule = common._face_rule(d)[0]
+    s._slopes = np.einsum("qna,wai->wqni", common._surface_slopes(rule), gradients)
+    s._middle = np.einsum("na,wai->wni", common._surface_slopes(np.full((1, d), 1/d))[0], gradients)
+    local = np.einsum("w,wq,wqni,wqmi->wnm", s.conductance, s._weights, s._slopes, s._slopes)
+    s.stiffness = common._matrix(local, s.dofs, s.dofs, (s.size, s.size))
+
+
+@pytest.mark.parametrize("case, n, axis", [                                                      # 11
+    (cases.wall_plane, 8, None),
+    pytest.param(cases.wall_cube, 2, (1.0, 2.0, 3.0), marks=pytest.mark.slow)])
+def test_a_surface_gradient_from_cartesian_components_is_caught(monkeypatch, case, n, axis):
+    errors = case(n)[0]
+    wrong_surface(monkeypatch, cartesian_gradient)
+    np.testing.assert_allclose(case(n)[0], errors, rtol=1e-6)                  # walls along the axes do not show it
+    try:
+        assert max(cases.turned_gap(case, n, cases.rotation(axis))) > 1e-9
+    except (ValueError, MhdConvergenceError):
+        pass
+
+
+def test_a_balance_without_the_walls_power_is_caught(monkeypatch):                           # 7
+    monkeypatch.setattr(common.PotentialTrace, "wall_joule", lambda self, trace: 0.0)
+    assert cases.balances(cases.wall_plane(8)[1])[3] > 1e-8
+
+
+def test_a_wall_joined_to_electrodes():
+    """A wall between two electrodes is a resistor beside the liquid; one that touches them shares their potential."""
+    mesh = cases.grid(np.linspace(0, 4, 9), np.linspace(-1, 1, 5))
+    arguments = dict(mass_density=0.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
+                     magnetic_flux_density=(0.0, 0.0, 1e-6), prescribed_velocity=WALLS)
+    flow = quiet(solve_mhd_flow, mesh, wall_sheet_conductance={"top": 3.0, "bottom": 0.0},
+                 prescribed_electric_potential={"left": 2.0, "right": 0.0}, **arguments)
+    # liquid: sigma height/length = 2/4 S per metre; wall: 3/4
+    assert flow.reaction_current_per_depth["left"] == pytest.approx(2*(2/4+3/4), rel=1e-6)
+    np.testing.assert_allclose(flow.wall_sheet_current_density["top"], [[1.5, 0, 0]]*8, atol=1e-9)
+    assert np.all(flow.wall_sheet_current_density["bottom"] == 0)
+    assert flow.wall_joule_power_per_depth == pytest.approx(3.0) and flow.power_imbalance <= 1e-8
+    assert flow.inward_electric_power_per_depth == pytest.approx(5.0, rel=1e-6)
+
+    def ramp(p):
+        return 2-p[:, 0]/2
+    floating = quiet(solve_mhd_flow, mesh, wall_sheet_conductance={"top": 3.0},
+                     floating_electrodes=(("left",), ("right",)), prescribed_electric_potential={"bottom": ramp},
+                     **arguments)
+    assert all(abs(floating.reaction_current_per_depth[k]) < 1e-9 for k in (("left",), ("right",)))
+    assert floating.power_imbalance <= 1e-8
+
+
+def one_sided(mirror, floating, conductance=0.5):
+    """A square with electrodes at the top (1 V) and the bottom; one side is a wall that joins them, the lower half of
+    the other a wall that touches the bottom only: an electrode on two separate walls."""
+    n = 8
+    lines = np.linspace(-1, 1, n+1)
+    square = cases.grid(lines, lines)
+    nodes, triangles, edges = square.nodes, square.triangles, dict(square.boundary_edges)
+    if mirror:                                    # the same cells seen from behind, their nodes numbered backwards
+        last = len(nodes)-1
+        nodes, triangles = nodes[::-1]*[-1, 1], last-triangles
+        edges = {tag: last-pairs for tag, pairs in edges.items()}
+    join, other = edges.pop("left"), edges.pop("right")
+    low = nodes[other].mean(axis=1)[:, 1] < 0
+    edges.update(join=join, stub=other[low], rest=other[~low])
+    mesh = cases.flip_corners(cases.Mesh(nodes, triangles, {}, edges))
+    sign = -1 if mirror else 1
+    electric = (dict(prescribed_electric_potential={"top": 1.0}, floating_electrodes=(("bottom",),)) if floating else
+                dict(prescribed_electric_potential={"top": 1.0, "bottom": -0.5}))
+    solution = cases.solve2(
+        mesh, magnetic_flux_density=lambda x, y: np.stack([0*x, 0*x, sign*(5+y)], axis=-1),
+        prescribed_velocity=dict.fromkeys(edges, (0.0, 0.0)),
+        wall_sheet_conductance=dict.fromkeys(("join", "stub"), conductance),
+        body_force_density=lambda x, y: np.stack([1e3*sign*np.sin(3*y), 0*y], axis=-1), **electric)
+    problem, electric, (u, _p, trace, _history) = solution[0], solution[2], solution[-1]
+    current = electric.current(u, trace)
+    currents = electric.electrode_currents(current, trace)[0]
+    speed = u.reshape(2, -1)[:, :len(nodes)]*[[sign], [1]]
+    sheets = [np.abs(k).max() for k in electric.wall_currents(trace).values()]
+    largest = max([abs(i) for i in currents.values()]+sheets)
+    return (speed[:, ::sign], currents, largest, (electric.joule(current), electric.wall_joule(trace)),
+            cases.balances(solution))
+
+
+@pytest.mark.parametrize("floating", [True, False])
+@pytest.mark.parametrize("conductance", [0.5, 1e3])
+def test_w15_an_electrode_on_two_separate_walls_and_its_mirror_image(floating, conductance):
+    """Whether a wall has a level of its own is decided wall by wall, not by the first point of the electrode."""
+    (u, currents, scale, powers, balance), (v, mirrored, _largest, reflected, other) = (
+        one_sided(mirror, floating, conductance) for mirror in (False, True))
+    np.testing.assert_allclose(u, v, atol=1e-10*np.abs(u).max())
+    for a, b in zip(currents.values(), mirrored.values()):
+        assert abs(a-b) <= 1e-9*scale
+    np.testing.assert_allclose(powers, reflected, rtol=1e-9)
+    assert within(balance) and within(other)
+    if floating:
+        assert max(abs(currents[("bottom",)]), abs(mirrored[("bottom",)])) <= 1e-9*scale
+
+
+def test_w15_a_3d_electrode_on_two_separate_walls_and_its_mirror_image():
+    """The electrode z0 floats; x0 joins it to z1, held at 1 V, and a strip of x1 touches z0 only."""
+    results = []
+    for mirror in (False, True):
+        box = box_mesh(2.0, 2.0, 2.0, 3, 3, 4)
+        faces = dict(box.tagged_faces)
+        nodes = box.nodes-1
+        if mirror:                                # numbered backwards, too
+            last = len(nodes)-1
+            nodes = nodes[::-1]*[-1, 1, 1]
+            faces = {tag: last-np.asarray(f) for tag, f in faces.items()}
+        other = np.asarray(faces.pop("x1"))
+        low = nodes[other][:, :, 2].mean(axis=1) < 0
+        faces.update(stub=other[low], rest=other[~low])
+        if mirror:
+            faces = {tag: np.asarray(f)[:, ::-1] for tag, f in faces.items()}
+        tets = last-box.tets if mirror else box.tets
+        mesh = cases.split_corners(Mesh3D(nodes, tets, tagged_faces=faces), tuple(faces))
+        sign = -1.0 if mirror else 1.0
+        solution = cases.solve3(
+            mesh, magnetic_flux_density=lambda p, s=sign: np.column_stack([0*p[:, 0], s*(5+p[:, 2]), 0*p[:, 0]]),
+            prescribed_velocity=dict.fromkeys(faces, (0.0, 0.0, 0.0)), wall_sheet_conductance={"x0": 0.5, "stub": 0.5},
+            prescribed_electric_potential={"z1": 1.0}, floating_electrodes=(("z0",),),
+            body_force_density=lambda p, s=sign: np.column_stack([1e3*s*np.sin(3*p[:, 2]), 0*p[:, 0], 0*p[:, 0]]))
+        electric, (u, _p, trace, _history) = solution[3], solution[-1]
+        current = electric.current(u, trace)
+        joule = electric.joule(current)
+        assert within(cases.balances(solution)) and joule > 0
+        largest = max(np.abs(k).max() for k in electric.wall_currents(trace).values())       # A/m on walls 2 m wide
+        assert abs(electric.electrode_currents(current, trace)[0][("z0",)]) <= 1e-9*largest
+        speed = u.reshape(-1, 3)[:len(nodes)]*[sign, 1, 1]
+        results.append((speed[::int(sign)], joule, electric.wall_joule(trace)))
+    np.testing.assert_allclose(results[0][0], results[1][0], atol=1e-10*np.abs(results[0][0]).max())
+    np.testing.assert_allclose(results[0][1:], results[1][1:], rtol=1e-9)
+
+
+def test_many_electrodes_on_one_wall_stay_cheap(monkeypatch):
+    """The rims are found once each: the search was repeated for every earlier electrode, 2**n times."""
+    calls, real = [], common.WallSurface.on
+    monkeypatch.setattr(common.WallSurface, "on", lambda self, *a: calls.append(1) or real(self, *a))
+    mesh = cases.grid(np.linspace(0, 1, 33), np.linspace(0, 1, 5))
+    top = mesh.boundary_edges.pop("top")
+    mesh.boundary_edges.update({f"e{k}": top[4*k+1:4*k+2] for k in range(8)},
+                               wall=np.delete(top, np.arange(1, 32, 4), axis=0))
+    solve_mhd_flow(mesh, mass_density=0.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
+                   magnetic_flux_density=(0.0, 0.0, 1.0),
+                   prescribed_velocity=dict.fromkeys(("left", "bottom"), (0.0, 0.0)),
+                   wall_sheet_conductance={"wall": 1.0},
+                   prescribed_electric_potential={f"e{k}": float(k) for k in range(8)})
+    assert len(calls) == 8
+
+
+def test_the_wall_warning_and_refusals():
+    arguments = dict(mass_density=0.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
+                     magnetic_flux_density=(0.0, 0.0, 1.0), prescribed_velocity=CAVITY)
+    joined = dict(floating_electrodes=(("left",), ("right",)), prescribed_electric_potential={"top": 0.0})
+    with pytest.warns(MhdWallWarning, match="one group of floating_electrodes") as seen:
+        solve_mhd_flow(cases.square(4), wall_sheet_conductance={"bottom": 2e8}, **joined, **arguments)
+    assert [w.message.tag for w in seen] == ["bottom"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        solve_mhd_flow(cases.square(4), wall_sheet_conductance={"bottom": 0.5e8}, **joined, **arguments)
+        solve_mhd_flow(cases.square(4), wall_sheet_conductance={"bottom": 1e12}, **arguments)
+    for change, message in ((dict(wall_sheet_conductance={"left": -1.0}), ">= 0"),
+                            (dict(wall_sheet_conductance={"lid": 1.0}), "unknown"),
+                            (dict(wall_sheet_conductance=1.0), "must map"),
+                            (dict(wall_sheet_conductance={"left": 1.0}, floating_electrodes=(("left",),)),
+                             "shares a face"),
+                            (dict(wall_sheet_conductance={"top": 1.0}, floating_electrodes=(("left",),),
+                                  prescribed_electric_potential={"bottom": 1.0, "right": 0.0}), None),
+                            (dict(wall_sheet_conductance={"top": 1.0},
+                                  prescribed_electric_potential={"left": 1.0, "right": 0.0}), None)):
+        if message is None:
+            solve_mhd_flow(cases.square(4), **change, **arguments)
+            continue
+        with pytest.raises(ValueError, match=message):
+            solve_mhd_flow(cases.square(4), **change, **arguments)
+    walls = dict.fromkeys(cases.FACES, (0.0, 0.0, 0.0))
+    with pytest.raises(ValueError, match="joins the electrodes"):
+        solve_mhd_flow_3d(cases.cube(2), mass_density=0.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
+                          magnetic_flux_density=(0.0, 0.0, 0.1), prescribed_velocity=walls,
+                          wall_sheet_conductance={"z0": 1.0}, prescribed_electric_potential={"x0": 1.0, "y0": 0.0})
 
 
 # -- other uses, warnings and refusals ----------------------------------------------------------------------------

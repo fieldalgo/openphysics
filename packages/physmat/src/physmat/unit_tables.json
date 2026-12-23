@@ -4632,6 +4632,7 @@
   "von_mises_stress": "von_mises_stress",
   "wall_force": "wall_force",
   "wall_force_per_depth": "wall_force_per_depth",
+  "wall_joule_power": "wall_joule_power",
   "wall_joule_power_per_depth": "wall_joule_power_per_depth",
   "wall_radiative_heat_rate_per_depth": "wall_radiative_heat_rate_per_depth",
   "wall_shear_stress": "wall_shear_stress",
