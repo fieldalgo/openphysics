@@ -37,6 +37,13 @@ SLOPES = {"steady_heat": 1.851, "transient_heat": 2.493, "electric": 3.262, "str
 #: The structure's slope is that of the runs the iteration solves (stacked_bond at h 1 mm); a run whose solve
 #: factors (a cantilever, factored at once for its supports' reach) is covered by memory_mb's factorization term
 SLOPES_P2 = {"steady_heat_p2": 20.759, "structural_p2": 20.522}
+#: MB, the base of the order 2 lines and of the factorization's term in a run's estimate: a multi-body chip
+#: package of 1,531 tetrahedra (thermo_structural, factored) peaked at 199.7 MB where BASE_MB's line gives 176.9,
+#: and one of 2,523 at 238.4 MB, 0.97 of the factorization's model; the excess (167.9 MB at the first, its line
+#: less the slope) plus the 22 MB that CI's runner measures above the calibration's processor (BASE_MB), rounded up
+#: to 5 MB. Every measured order 2 run is then at most 0.90 of its estimate (tests/simcase/data/
+#: cad_memory_route_p2.json and cad_memory_calibration_p2.json)
+BASE_MB_P2 = 190.0
 #: section 15.6 and mechanics.thermoelastic3d (Limitations): the displacement unknowns of an order 2 solve, at most
 MAXIMUM_UNKNOWNS_P2 = 820_000
 #: section 15.4: the peak memory of factoring an order 2 elastic system of n unknowns, ADVICE_BASE_MB + c n^e MB,
@@ -53,11 +60,12 @@ def factor_mb_p2(unknowns):
 
 
 def factor_term_mb_p2(unknowns):
-    """The factorization's memory in a run's estimate, MB: ``factor_mb_p2``, at most the memory limit. The
+    """The factorization's memory in a run's estimate, MB: ``factor_mb_p2`` on the order 2 base (``BASE_MB_P2``
+    in place of ``ADVICE_BASE_MB``), at most the memory limit. The
     factorization runs only where its check (``cad_fill.check``: the smaller of that model and the referee's
     count of the factor's entries) fits the limit, so the limit bounds it even where the model alone is above
     it (an imported part of 215,313 unknowns: about 29 GB by the model, 1,658 MB factored)."""
-    return min(factor_mb_p2(unknowns), float(limit_mb()))
+    return min(factor_mb_p2(unknowns) + BASE_MB_P2 - ADVICE_BASE_MB, float(limit_mb()))
 #: the steps of the transient calibration runs, which the transient slope includes
 CALIBRATED_STEPS = 10
 #: MB per node and step of a transient solve's temperature history (8 bytes)
@@ -161,7 +169,8 @@ def memory_mb(kinds, tetrahedra, nodes, steps=0, unknowns=None, path=None):
     iteration is accepted); the refusals never pass it, and the factorization's term never refuses."""
     peak = 0.0
     for kind in kinds:
-        value = BASE_MB + (SLOPES_P2[kind] if kind in SLOPES_P2 else SLOPES[kind]) * tetrahedra / 1000.0
+        value = (BASE_MB_P2 + SLOPES_P2[kind] * tetrahedra / 1000.0 if kind in SLOPES_P2
+                 else BASE_MB + SLOPES[kind] * tetrahedra / 1000.0)
         if kind == "structural_p2":
             n = unknowns if unknowns is not None else 3.0 * (nodes + EDGES_PER_NODE_AND_TETRAHEDRON * (nodes + tetrahedra))
             if path != "iterative":
