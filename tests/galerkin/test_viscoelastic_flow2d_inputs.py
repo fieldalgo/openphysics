@@ -104,3 +104,85 @@ def test_boundary_checks_are_the_stokes_ones():
     mesh, prescribed = _channel()
     with pytest.raises(ValueError, match="not a tag"):
         _prepare(prescribed_velocity=dict(prescribed, nowhere=(0.0, 0.0)))
+
+
+# -- walls that slide along themselves are not inflow ----------------------------------------------------------------
+
+def _taylor_couette_case():
+    """Oldroyd-B flow between a rotating inner cylinder (r 1, speed 1 m/s) and a fixed outer one (r 2): no inflow
+    anywhere. Exact: u_theta = A r + B / r, gamma = -2 B / r^2, c (polar) = [[1, W], [W, 1 + 2 W^2]] in (r, theta),
+    W = lambda gamma."""
+    import galerkin.viscoelastic_flow2d as ve
+    from galerkin.mesh import annulus_mesh
+    mesh = annulus_mesh(1.0, 2.0, 8, 48)
+    r1, r2, omega, lam = 1.0, 2.0, 1.0, 0.5
+    A = -omega * r1 ** 2 / (r2 ** 2 - r1 ** 2)
+    B = omega * r1 ** 2 * r2 ** 2 / (r2 ** 2 - r1 ** 2)
+    def velocity(x, y):
+        r = np.hypot(x, y)
+        ut = A * r + B / r
+        return np.stack([-ut * y / r, ut * x / r], -1)
+    def conformation(x, y):
+        r, t = np.hypot(x, y), np.arctan2(y, x)
+        W = lam * (-2 * B / r ** 2)
+        local = np.zeros(np.shape(x) + (2, 2))
+        local[..., 0, 0], local[..., 1, 1] = 1.0, 1 + 2 * W * W
+        local[..., 0, 1] = local[..., 1, 0] = W
+        Q = np.stack([np.stack([np.cos(t), -np.sin(t)], -1), np.stack([np.sin(t), np.cos(t)], -1)], -2)
+        return Q @ local @ np.swapaxes(Q, -1, -2)
+    model = ve.OldroydB(polymer_viscosity=0.41, relaxation_time=lam)
+    kwargs = dict(prescribed_velocity={"inner": velocity, "outer": (0.0, 0.0)}, inflow_conformation=None)
+    return mesh, model, kwargs, velocity, conformation
+
+
+def _tilted_couette_case(angle):
+    """Plane Couette flow (gap H = 1, top wall at 1 m/s along itself, bottom fixed) in a strip 2 m long rotated by
+    ``angle``: the ends carry the exact linear profile (the left one with its exact conformation); the moving wall
+    slides along itself and is no inflow."""
+    import galerkin.viscoelastic_flow2d as ve
+    from galerkin.mesh import Mesh
+    base = stokes_cases.box_mesh(2.0, 1.0, 8, 4)
+    R = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+    mesh = Mesh(base.nodes @ R.T, base.triangles, base.boundary, base.boundary_edges, base.regions, base.region_names)
+    lam, U = 0.5, 1.0
+    def local(x, y):
+        p = np.stack([x, y], -1) @ R                                # strip coordinates (s, eta)
+        return p[..., 1]
+    def velocity(x, y):
+        eta = local(x, y)
+        return (U * eta)[..., None] * R[:, 0]
+    def conformation(x, y):
+        W = lam * U * np.ones(np.shape(x))
+        c = np.zeros(np.shape(x) + (2, 2))
+        c[..., 0, 0], c[..., 1, 1] = 1 + 2 * W * W, 1.0
+        c[..., 0, 1] = c[..., 1, 0] = W
+        return R @ c @ R.T
+    model = ve.OldroydB(polymer_viscosity=0.41, relaxation_time=lam)
+    kwargs = dict(prescribed_velocity={"left": velocity, "right": velocity, "bottom": velocity, "top": velocity},
+                  inflow_conformation={"left": conformation})
+    return mesh, model, kwargs, velocity, conformation
+
+
+@pytest.mark.parametrize("case", [pytest.param("taylor_couette", marks=pytest.mark.slow), "tilted_couette_0.3",
+                                  "tilted_couette_1.1", "tilted_couette_2.0"])
+def test_walls_sliding_along_themselves_are_not_inflow(case, record_property):
+    """A wall moving along itself carries no flux: it is no inflow tag, needs no inflow conformation, and the solve
+    reproduces the exact state (the conformation is not held there). Measured on the first passing run: the tilted
+    strips are exact to 3e-15 (velocity and conformation, linear fields); the Taylor–Couette annulus (8 x 48, a
+    polygonal boundary, slow: about 15 s) is within 2.8e-3 (velocity) and 3.9e-2 (conformation). The bounds 1e-2
+    and 5e-2 were set after that run; the check is that the solve runs without an inflow state and lands near the
+    exact one (with the identity given, as the old refusal suggested, the conformation was 80 % off)."""
+    import galerkin.viscoelastic_flow2d as ve
+    if case == "taylor_couette":
+        mesh, model, kwargs, velocity, conformation = _taylor_couette_case()
+    else:
+        mesh, model, kwargs, velocity, conformation = _tilted_couette_case(float(case.split("_")[-1]))
+    result = ve.solve_viscoelastic_flow(mesh, model=model, solvent_viscosity=0.59, mass_density=0.0, **kwargs)
+    pts = stokes_cases.p2_points(mesh, result.edges)
+    u_exact = velocity(pts[:, 0], pts[:, 1])
+    c_exact = conformation(mesh.nodes[:, 0], mesh.nodes[:, 1])
+    e_u = float(np.max(np.abs(result.velocity - u_exact)) / np.max(np.abs(u_exact)))
+    e_c = float(np.max(np.abs(result.conformation - c_exact)) / np.max(np.abs(c_exact)))
+    record_property("errors", (e_u, e_c))
+    print(case, "velocity", e_u, "conformation", e_c)
+    assert e_u <= 1e-2 and e_c <= 5e-2, (e_u, e_c)
