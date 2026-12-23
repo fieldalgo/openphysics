@@ -163,6 +163,11 @@ iterations that is about 23 minutes at 50,000 triangles (AT2, no split), about 2
 hours at 200,000 with the spectral split. **A practical size today is about 50,000 triangles on one thread;**
 spend them in the band where the crack runs (h ≤ l/2 there) and keep the rest of the body coarse.
 
+The tests follow the same budget: the pull-request selection (`-m "not slow"`) of the phase-field engine and
+document tests runs 85 tests in about 45 s on one thread; `tests/galerkin/test_phase_field_fracture2d_cracks.py`
+(G2b at c = l/4 and the Griffith bracket; its module fixture alone takes about 40 s) and the document read-back
+test are marked `slow` (5 tests, about 70 s) and run with the full suite on main.
+
 ## Limits
 
 - 2D, P1, small strain, quasi-static, one isotropic material. No dynamics, plasticity, cohesive or anisotropic
