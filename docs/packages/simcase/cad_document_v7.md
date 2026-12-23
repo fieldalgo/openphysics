@@ -384,8 +384,9 @@ replying with the worker's `--step-list` reply plus `sha256` and `bytes` of `tex
 Both take the Host and Origin checks of the other CAD routes. A document without its files' `text` is
 at most 131 072 bytes of JSON (the version 6 limit); a CAD request body (replay, mesh, heat, list,
 export) is at most 131 072 + 2 × 10 485 760 bytes, refused with HTTP 413 before it is parsed. Studio
-waits for the worker at most 20 s plus 3 s per MiB of file text in the request (the replay for meshing,
-the `--plc` request: 30 s plus 3 s per MiB since [stage 7c](cad_stage7c.md#36-the-replay-for-meshing-waits-30-s), with the user's approval); past it the request is
+waits for the worker at most 60 s plus 3 s per MiB of file text in the request, the replay for meshing (`--plc`)
+included, since stage 8, with the user's approval (before: 20 s, and 30 s for the replay for meshing since
+[stage 7c](cad_stage7c.md#36-the-replay-for-meshing-waits-30-s)); past it the request is
 refused with `CAD_WORKER` `params.reason` `timeout`. (A whole read takes about 1.4 s per MiB and a
 selected solid well under 1 s at 20 MiB on a 4-core Linux machine with the pinned kernel; a single dense
 solid near the limit may still time out, and is refused rather than waited for.)
@@ -464,7 +465,7 @@ implementing parts.
   C0 control character (U+0000–U+001F) other than TAB, LF and CR, or with an unpaired surrogate
   (`CAD_IMPORT` `encoding`; DEL and the C1 characters are allowed), and a text over 10 MiB
   (`CAD_IMPORT` `size`), as Studio's page already does. Its time limit is
-  20 s + 3 s per MiB of the text. `step-export` checks that the worker's `sha256` and `bytes` describe
+  60 s + 3 s per MiB of the text. `step-export` checks that the worker's `sha256` and `bytes` describe
   its `text`. The import cache is `OPENPHYSICS_CAD_CACHE` when set (empty: no cache), else
   `$XDG_CACHE_HOME/openphysics/cad-import` or `~/.cache/openphysics/cad-import`; the server makes it
   with mode 700 and does not use a directory that another user owns or that others can write. That
@@ -474,7 +475,7 @@ implementing parts.
   (an absolute path), and removes that variable from the worker's environment when there is no cache,
   so the worker uses no directory the server did not choose. With a cache it also gives
   `OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S`, the shortest time limit, in seconds, of any request on the
-  same text (20 s + 3 s per MiB, also for the `--plc` replay, whose own limit is longer). The worker keeps what a
+  same text (60 s + 3 s per MiB). The worker keeps what a
   request read in memory and writes it into the cache only when the request ends within that budget, so a
   request the server stops at its limit, or one that only a longer limit let finish, leaves the cache as it
   was, and the next request on the text reads as it did (stage 8 found a replay that timed out with an

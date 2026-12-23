@@ -546,17 +546,16 @@ fn refuse(reason: &str, message: impl Into<String>, params: Value) -> Error {
 
 /// What the removal leaves of the request's time limit for the rest of the request and its reply.
 const AFTER_REMOVAL: std::time::Duration = std::time::Duration::from_secs(2);
-/// The removal's time where the request records no limit (the STEP export's replay): the replay's 20 s
+/// The removal's time where the request records no limit (the STEP export's replay): the replay's 60 s
 /// limit less `AFTER_REMOVAL`.
-const UNLIMITED_BUDGET: std::time::Duration = std::time::Duration::from_secs(18);
+const UNLIMITED_BUDGET: std::time::Duration = std::time::Duration::from_secs(58);
 
 /// When the server stops this request (its time limit from the request's start), once the replay has
 /// read its document; unset outside a replay.
 static DEADLINE: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
 /// Record the request's time limit: `limit_s` seconds from `started`, the limit the server applies
-/// (cad_document_v7.md section 10: 20 s plus 3 s per MiB of file text; 30 s plus 3 s per MiB for the
-/// replay for meshing, stage 7c).
+/// (cad_document_v7.md section 10, [`crate::step::request_limit_s`]).
 pub fn set_time_limit(started: std::time::Instant, limit_s: f64) {
     let _ = DEADLINE.set(started + std::time::Duration::from_secs_f64(limit_s.max(0.0)));
 }
@@ -583,9 +582,9 @@ mod tests {
     #[test]
     fn the_removal_never_outlasts_the_request() {
         assert_eq!(budget_left(None), UNLIMITED_BUDGET);
-        // a fresh 20 s replay: 18 s
-        assert_eq!(budget_left(Some(Duration::from_secs(20))), Duration::from_secs(18));
-        // an import that took 15 s of 20: 5 s left, 3 s for the removal, 2 s for the rest
+        // a fresh 60 s replay: 58 s, what a request without a recorded limit gets
+        assert_eq!(budget_left(Some(Duration::from_secs(60))), UNLIMITED_BUDGET);
+        // an import that took 55 s of 60: 5 s left, 3 s for the removal, 2 s for the rest
         assert_eq!(budget_left(Some(Duration::from_secs(5))), Duration::from_secs(3));
         // past the margin or the limit: nothing tried, `"complete": false` at once
         assert_eq!(budget_left(Some(Duration::from_secs(1))), Duration::ZERO);
