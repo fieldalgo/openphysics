@@ -134,7 +134,7 @@ async function check(browser, v) {
     fields.join() === 'speed,velocity_x,velocity_y,pressure' &&
     Object.values(d.fields).every(f => f.last > 1000 && f.first > 1000) &&
     d.histories.length === 3 && /flow rate/.test(d.histories[0]) && /Wall force/.test(d.histories[1]) && /Newton/.test(d.histories[2]) &&
-    /^from t = 1\.3 s$/.test(d.from ?? '') && d.pointsAll.join() === d.pointsAgain.join() && !d.fromAfterAll &&
+    /^from t = 1\.3 s \(instant 26 of 50\)$/.test(d.from ?? '') && d.pointsAll.join() === d.pointsAgain.join() && !d.fromAfterAll &&
     d.pointsFrom.length === d.pointsAll.length && d.pointsFrom.every((n, i) => n < d.pointsAll[i]) &&
     ['speed', 'velocity_x', 'pressure'].every(f => d.fields[f].firstHash !== d.fields[f].lastHash) && d.series === 4 + 4 + 1 && d.noScroll &&
     saved.runs.length === 1 && saved.runs[0].adapter === 'flow2d' && d.reopened === 'Run 1 matches the model' &&
