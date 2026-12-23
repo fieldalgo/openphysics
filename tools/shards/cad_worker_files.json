@@ -88,6 +88,7 @@
   "tests/simcase/test_studio_cad_torus_lattice.py",
   "tests/simcase/test_studio_cad_transfer.py",
   "tests/simcase/test_studio_cad_upgrade.py",
+  "tests/simcase/test_studio_cad_v16_accept.py",
   "tests/simcase/test_studio_cad_v16_accept_key.py",
   "tests/simcase/test_studio_cad_v16_element_order.py",
   "tests/simcase/test_studio_cad_v16_features.py",
