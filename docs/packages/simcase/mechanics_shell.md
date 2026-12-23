@@ -100,7 +100,7 @@ Refused before any solve, each with one error diagnostic:
   orthotropic record with the wrong counts, or one galerkin's `OrthotropicPly` refuses (its message, for example
   ν12² E2/E1 ≥ 1);
 - in the loads and supports: temperatures or `membrane_supports` without layers; a
-  temperature on a ply whose material gives no `linear_expansion_coefficient` (`E-PROPERTY-MISSING`; write 0 for a ply that
+  temperature other than 0 on a ply whose material gives no `linear_expansion_coefficient` (`E-PROPERTY-MISSING`; write 0 for a ply that
   does not expand); an unknown side or component;
   `held` entries that repeat a component or mix `"clamped"` with components, an empty object, or two
   sides that give a component different values at their common corner; a point force not at a mesh vertex
