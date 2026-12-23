@@ -918,6 +918,14 @@ def test_u13_a_library_solid_takes_its_density_and_specific_heat_from_physmat():
 
 # ---------------------------------------------------------------------------------------------- the kind
 
+def test_kind_takes_precedence_95_after_the_steady_kind():
+    # 81, the number after the steady kind's 80, is another kind's; registry.kinds() orders by precedence alone
+    assert kind.KIND.precedence == 95 and steady.KIND.precedence == 80
+    from simcase import registry
+    names = [k.name for k in registry.kinds()]
+    assert names.index(kind.TYPE) == names.index(steady.TYPE) + 1, names
+
+
 def test_kind_initial_temperature_per_region_takes_the_mean_on_an_interface():
     from galerkin.kernels import p2_space
     tree = copy.deepcopy(GLAZING)
