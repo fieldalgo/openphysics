@@ -43,6 +43,21 @@ export function valueRows(entry){
 /** The keys physmat lacks for this material, in panel order. */
 export const missingKeys=entry=>ORDER.filter(k=>k in (entry.missing??{}));
 
+/**
+ * What the picker says of the values physmat lacks, {en, ko}, or null when none is missing: they are named,
+ * left unset, and the line says where to type them; a structural run's two elastic values are named when
+ * either is among them.
+ */
+export function missingText(entry){
+ const missing=missingKeys(entry);
+ if(!missing.length)return null;
+ const elastic=missing.includes('young_modulus')||missing.includes('poisson_ratio');
+ return {en:`Not in physmat, left unset: ${missing.map(lower).join(', ')}. Type them in this material's row under Materials after Add material`
+   +(elastic?'; a structural study needs Young\'s modulus and Poisson\'s ratio.':'.'),
+  ko:`physmat에 없어 비워 둠: ${missing.map(k=>LIBRARY_WORDS[k][1]).join(', ')}. 재료 추가 뒤 재료 목록의 이 재료 줄에 넣으세요`
+   +(elastic?'. 구조 스터디에는 영률과 푸아송 비가 필요합니다.':'.')};
+}
+
 export const fetchLibrary=t=>fetch(`/api/model3d/cad/materials?temperature_k=${encodeURIComponent(t)}`)
  .then(r=>r.ok?r.json():r.json().then(b=>Promise.reject(new Error(typeof b?.detail==='string'?b.detail:`HTTP ${r.status}`)),()=>Promise.reject(new Error(`HTTP ${r.status}`))));
 
@@ -76,10 +91,9 @@ export function mountLibraryPicker(host,{word,state,version,pick=()=>{},load=fet
   for(const r of valueRows(m))values.append(el('li',{dataset:{property:r.key}},
    `${word(...LIBRARY_WORDS[r.key])} ${r.value}${r.unit?' '+r.unit:''}, ${word(r.temperature.en,r.temperature.ko)} · `,
    el('small',{className:'cad-library-source'},word('source: ','출처: ')+r.source)));
-  const {later}=libraryProperties(m,version),missing=missingKeys(m);
+  const {later}=libraryProperties(m,version);
   const parts=[];
-  if(missing.length)parts.push(word(`Not in physmat, left unset: ${missing.map(lower).join(', ')}.`,
-   `physmat에 없어 비워 둠: ${missing.map(k=>LIBRARY_WORDS[k][1]).join(', ')}.`));
+  const gap=missingText(m);if(gap)parts.push(word(gap.en,gap.ko));
   if(later.length)parts.push(word(`A version ${version} document has no field for ${later.map(lower).join(', ')}; it is not added.`,
    `버전 ${version} 문서에는 ${later.map(k=>LIBRARY_WORDS[k][1]).join(', ')} 항목이 없어 넣지 않습니다.`));
   status.textContent=parts.join(' ');
