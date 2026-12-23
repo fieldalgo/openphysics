@@ -121,7 +121,7 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   prescribed concentration, no mass transfer with k_m > 0, no outflow and no reaction that consumes it (A → B with
   only A prescribed: B). A conserved combination is one that every reaction leaves unchanged while no boundary holds
   any of its species (closed A ⇌ B: A + B). Either is a `ValueError` naming the species. After the solve, a species
-  whose balance closure exceeds `STEADY_CLOSURE_LIMIT` (1e-6) of the largest balance term is refused
+  whose balance closure exceeds `STEADY_CLOSURE_LIMIT` (1e-2; a converged closure is the sum of the residual rows, 1.2e-6 on a 405-node strip) of the largest balance term is refused
   (`SpeciesTransportConvergenceError`). The comparison uses the largest term of any species, but at least D c of
   the data. Before this check, such a solve reported convergence at about 1e14 mol/m^3 (independent review,
   2026-12-23). A transient solve is not affected: its initial state sets the levels.
