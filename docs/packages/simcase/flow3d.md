@@ -89,13 +89,95 @@ split mesh. The split is deterministic.
 ## Refused
 
 - A `2d` or `axisymmetric` component (those take `flow.stokes2d` and `flow.navier_stokes2d`).
-- `element_order`, `solver`, `schur_complement`, `initial_velocity`: the document solves Taylor–Hood by sparse
-  LU from the Stokes flow; galerkin's iterative solvers stay a library option. `supports` and
-  `gauge_pressure`, the mechanics keys, are refused by name.
-- A mesh above galerkin's direct-solve limit of 300,000 unknowns (3 per P2 node and 1 per vertex):
-  `E-MESH-COUNT` at `mesh.element_size`, before the solve.
+- `element_order` and `initial_velocity`: the document solves Taylor–Hood from the Stokes flow. `supports` and
+  `gauge_pressure`, the mechanics keys, are refused by name. For `solver`, `relative_tolerance` and
+  `schur_complement`, see [Solver choice](#solver-choice).
+- A mesh above the chosen solver's bound (3 unknowns per P2 node and 1 per vertex): `E-MESH-COUNT` at
+  `mesh.element_size`, before the solve.
 - galerkin's own refusals after meshing (a nonzero net flux with every face prescribed), `E-CONTRACT` at the
   physics entry, in its words.
+
+## Solver choice
+
+The physics entry takes `"solver"`:
+
+- `"direct"`, the default: sparse LU, as before.
+- The type's iterative solver: `"minres-amg"` for `flow.stokes3d` (MINRES with an AMG velocity block), and `"gmres"`
+  for `flow.navier_stokes3d` and `flow.transient_navier_stokes3d` (GMRES in each Newton step).
+
+### Requirements and options
+
+- **PyAMG:** the iterative solvers need it, through `pip install "galerkin[amg]"`. Without it, the document is
+  refused before meshing with `E-DEPENDENCY-MISSING` at `physics.<name>.solver`, naming that command.
+- **`relative_tolerance`:** for `"minres-amg"` only, at most 1e-6.
+- **`schur_complement`:** for `"gmres"` only, passed to galerkin.
+- Another type's solver, plain `"minres"`, an unknown name, or one of these keys with `"direct"` is refused by
+  name.
+- **No convergence:** an iterative solve that does not converge is `E-DOMAIN` at `physics.<name>`, in galerkin's
+  words. Nothing falls back to direct.
+- **Results:** the summary gives `linear_iterations`, the count of each linear solve, and for Stokes also
+  `linear_relative_residual`. They are reported, not part of the result's meaning.
+
+**Which to choose.** Take the iterative path from about 6,000 tetrahedra, and direct below. It is faster from
+about 2,000 (Stokes) or 3,000 (Navier–Stokes) tetrahedra, and both faster and smaller from about 6,000. The engines'
+iterative solvers are validated up to Re 100.
+
+### Size bounds
+
+| Solver | Bound (unknowns) | Measured memory |
+|---|---|---|
+| `"direct"` | 300,000 (galerkin's limit) | — |
+| `"minres-amg"` | 1,071,949 (galerkin's limit) | about 4.9 KiB per unknown |
+| `"gmres"`, steady | 580,000 (11 GiB at the measured rate) | about 19.6 KiB per unknown |
+| `"gmres"`, transient | 470,799 (galerkin's limit) | about 22.3 KiB per unknown |
+
+- The rates were measured on a 15 GiB, 4-vCPU Xeon at 2.1 GHz with one BLAS thread. The bounds scale with a
+  machine's memory.
+- Where the machine's memory can be read, an iterative run whose estimate is more than three quarters of it is
+  refused. The estimate and the memory it was compared with are printed before the solve and kept in the summary.
+- A run above a bound is `E-MESH-COUNT` at `mesh.element_size`. The message names the bound, the estimate and the
+  machine.
+
+### Warnings
+
+- **`W-DIRECT-SOLVE-COST`:** a direct solve from 60,000 unknowns gets this warning, with an estimate of its time and
+  memory and the exact line `"solver": "…"` to add. The estimate is "about", from laws fitted on the machine above.
+- **`W-ITERATIVE-STRETCHED-CELLS`:** with an iterative solver, a mesh in which some tetrahedron's longest edge is
+  more than 4 times its shortest gets this warning. Thin layers on the extrude route are the usual case. The
+  measure and the limit are galerkin's (`galerkin.navier_stokes3d.cell_stretch`, `STRETCH_LIMIT`). The iterative
+  solvers are not validated on such cells and may stop without converging; use `"direct"`.
+
+### Times and memory
+
+Measured at this release's base on the machine above, the probes' duct (1 × 1 × 8 mm) and cube (1 mm). Each cell
+gives the solve time in seconds and the peak memory in GiB.
+
+| Shape, tets | Unknowns | Stokes direct | `"minres-amg"` | NS direct | `"gmres"` |
+|---|---|---|---|---|---|
+| duct, 6,144 | 29,628 | 2.7, 0.47 | 2.3, 0.23 | 44, 0.88 | 25, 0.69 |
+| cube, 15,744 | 73,834 | 193, 4.28 | 6.7, 0.40 | 988, 4.70 | 115, 1.50 |
+| duct, 21,024 | 101,426 | 57, 2.52 | 12, 0.47 | 461, 3.87 | 114, 1.89 |
+| duct, 49,152 | 220,340 | above 30 min | 36, 1.05 | above 30 min | 436, 4.24 |
+| cube, 123,624 | 546,512 | above the limit | 97, 2.54 | above the limit | 1,630, 10.2 |
+
+- The iterative counts depend on galerkin's preconditioner and may change with it.
+- The shipped `flow_duct_navier_stokes3d_gmres.json` is the Navier–Stokes duct with `"solver": "gmres"`.
+
+### Verification of the solver choice (2026-12-23)
+
+The criteria were registered before the code, in `tests/simcase/test_flow3d_iterative.py` and
+`tests/simcase/test_flow3d_solver_keys.py`. Each difference is relative to the largest magnitude of its quantity.
+
+| Gate | Bound | Measured |
+|---|---|---|
+| A1: `"minres-amg"` against direct, duct 6,144 tets and cube 2,964 tets; velocity, pressure, every flow rate, every wall shear stress, dissipation | each ≤ 1e-7 | ≤ 3.3e-9 |
+| A2: `"gmres"` against direct, the same two meshes (slow) | each ≤ 1e-8 | ≤ 9.8e-10 |
+| A2b: `"gmres"` against direct at Re about 100, the duct (slow) | each ≤ 1e-8 | ≤ 1.6e-12; GMRES took one Newton step more (6 against 5) |
+| A3: transient `"gmres"` against direct, the duct start-up example, 4 steps; velocity and pressure at every instant, every flow rate and wall force history | each ≤ 1e-8 | ≤ 1.1e-10 |
+| C, R: the cost warning at its threshold; the tolerance, dependency and size refusals; no fall-back to direct | as stated | pass |
+| W: the stretched-cell warning on a layer ten times thinner than the element size, silent on the duct and with direct | as stated | pass |
+| G: each iterative path twice in a process and in a fresh process | identical bytes | pass |
+| D0: documents without `solver` | identical bytes to before | pass |
 
 ## Mesh once, solve on it (Python)
 
@@ -146,7 +228,7 @@ counts, the requested and actual flow rates (`prescribed_flow`), and for Navier�
   all: a triangular duct with one cell across and its walls named first. No report does not mean an accurate result. See
   [what is counted and missed](../galerkin/stokes3d.md#limits).
 - Steady, laminar, incompressible, Newtonian; constant boundary data and body force.
-- Sparse LU only: memory grows quickly with size (the duct at h = 0.125 mm, 165,700 unknowns, needed more than
-  11 GiB). galerkin's iterative solvers are not reached from a document.
+- With `"direct"`, memory grows quickly with size (the duct at h = 0.125 mm, 165,700 unknowns, needed more than
+  11 GiB). The iterative solvers are not validated above Re 100, nor on cells stretched beyond 4:1.
 - No slip (free) velocity components, no outflow stabilization (a stress-free outlet with backflow is solved
   as written), no continuation in Reynolds number.

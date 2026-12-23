@@ -1,0 +1,95 @@
+{
+  "openphysics": "0.3",
+  "name": "Entry flow in a square duct at Re 10, iterative solve (3D steady Navier-Stokes, GMRES)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "duct": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 1,
+          "ymin": 0,
+          "ymax": 1,
+          "zmin": 0,
+          "zmax": 8
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "fluid",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "fluid",
+                "thickness": 8,
+                "material": "water"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "water": {
+      "dynamic_viscosity": "1e-3 Pa s",
+      "mass_density": "1000 kg/m^3",
+      "source": "document value"
+    }
+  },
+  "physics": {
+    "flow": {
+      "type": "flow.navier_stokes3d",
+      "prescribed_velocity": {
+        "z0": [
+          "0 m/s",
+          "0 m/s",
+          "10 mm/s"
+        ],
+        "left": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ],
+        "right": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ],
+        "bottom": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ],
+        "top": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ]
+      },
+      "traction": {
+        "z1": [
+          "0 Pa",
+          "0 Pa",
+          "0 Pa"
+        ]
+      },
+      "solver": "gmres"
+    }
+  },
+  "mesh": {
+    "element_size": "0.25 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
