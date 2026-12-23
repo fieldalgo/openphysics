@@ -30,7 +30,8 @@ from .laminate_failure import PlyStrength
 from .laminated_plate import IsotropicPly, OrthotropicPly
 from .shell import DamagedFacets
 
-__all__ = ["PlyFractureEnergy", "CrackBandFailure", "CrackBandExperimentalWarning", "solve_crack_band_shell"]
+__all__ = ["PlyFractureEnergy", "CrackBandFailure", "CrackBandExperimentalWarning", "largest_facet_extent",
+           "solve_crack_band_shell"]
 
 MODES = ("fiber_tension", "fiber_compression", "matrix_tension", "matrix_compression", "shear")
 #: stiffness left to a family after its last tooth
@@ -96,6 +97,11 @@ class CrackBandFailure(ResultSurface):
     the undamaged shell at load factor 1. ``maximum_displacement`` (m), ``external_work`` and ``strain_energy`` (J, the
     change of the elastic energy) belong to the step just before its damage.
 
+    ``intact_load`` (J) is the work of the undamaged shell's force on the prescribed values, per load factor; None if
+    loads drive the shell. The force itself, along a displacement d that one edge is given at load factor 1, is
+    ``load_carried * intact_load / d``. Held temperatures add to that force, so it need not be zero at load factor 0 and
+    cannot be taken from the work of the first step.
+
     ``dissipated_energy`` and ``released_energy`` (J) are totals that include the step's own damage. The cracks
     dissipate the first. The shell gives up the second at the drops, which is more, because a weakened facet stretches
     while its neighbours unload; the difference shrinks with more teeth. The work done up to a step is its
@@ -114,7 +120,7 @@ class CrackBandFailure(ResultSurface):
     UNITS = MappingProxyType({"load_factor": "1", "load_carried": "1", "maximum_displacement": "m",
                               "external_work": "J", "strain_energy": "J", "dissipated_energy": "J",
                               "released_energy": "J", "fiber_damage": "1", "matrix_damage": "1", "size_ratio": "1",
-                              "first_ply_load_factor": "1", "ultimate_load_factor": "1"})
+                              "first_ply_load_factor": "1", "ultimate_load_factor": "1", "intact_load": "J"})
     BASIS = "3d"
 
     load_factor: np.ndarray
@@ -136,6 +142,7 @@ class CrackBandFailure(ResultSurface):
     end_reason: str
     lowered_facets: int
     size_ratio: np.ndarray
+    intact_load: float | None
 
 
 def _per_ply(name, value, kind, count):
@@ -301,15 +308,20 @@ def _joint_extent(stored, energy):
     return out
 
 
+def _allowed(strength, energy, plies, criterion):
+    """(modulus, 2 E G / X^2, the largest extent that ``criterion`` allows), each (plies, 5)."""
+    modulus = np.stack([plies.e1, plies.e1, plies.e2, plies.e2, plies.g12], axis=1)
+    single = 2.0 * modulus * energy / strength ** 2
+    if criterion == "maximum_stress":
+        return modulus, single, np.minimum(single, _joint_extent(strength ** 2 / (2.0 * modulus), energy))
+    return modulus, single, single
+
+
 def _sized(strength, energy, plies, length, oversized_facets, criterion):
     """Strengths (facets, plies, 5) that no facet is too large for, the number of facets lowered to that end, and the
     largest extent over the allowed one (plies, 5)."""
-    modulus = np.stack([plies.e1, plies.e1, plies.e2, plies.e2, plies.g12], axis=1)
+    modulus, single, allowed = _allowed(strength, energy, plies, criterion)
     band = length[..., [0, 0, 1, 1, 1]]
-    allowed = 2.0 * modulus * energy / strength ** 2
-    single = allowed
-    if criterion == "maximum_stress":
-        allowed = np.minimum(allowed, _joint_extent(strength ** 2 / (2.0 * modulus), energy))
     over = band > allowed * (1.0 + 1e-12)
     if not over.any():
         return np.broadcast_to(strength, band.shape).copy(), 0, (band / allowed).max(axis=0)
@@ -330,6 +342,33 @@ def _sized(strength, energy, plies, length, oversized_facets, criterion):
         excess = np.maximum(band / _joint_extent(lowered ** 2 / (2.0 * modulus), energy), 1.0)
         lowered = lowered / np.sqrt(excess)
     return lowered, count, (band / allowed).max(axis=0)
+
+
+def _material(layers, strengths, fracture_energies, criterion):
+    """The checked strengths and energies, one per ply."""
+    if isinstance(layers, (str, bytes)) or not isinstance(layers, Sequence) or len(layers) == 0 \
+            or not all(isinstance(p, (IsotropicPly, OrthotropicPly)) for p in layers):
+        raise ValueError("layers must be a non-empty sequence of IsotropicPly or OrthotropicPly")
+    strengths = _per_ply("strengths", strengths, PlyStrength, len(layers))
+    energies = _per_ply("fracture_energies", fracture_energies, PlyFractureEnergy, len(layers))
+    if criterion not in ("hashin_rotem", "maximum_stress"):
+        raise ValueError('criterion must be "hashin_rotem" or "maximum_stress": the fracture energy needs a failure mode '
+                         "that one stress drives")
+    return strengths, energies
+
+
+def _table(records, names):
+    return np.array([[getattr(r, name) for name in names] for r in records], dtype=float)
+
+
+def largest_facet_extent(*, layers, strengths, fracture_energies, criterion="hashin_rotem"):
+    """The largest extent (plies, 5) in m that a triangle may have across a crack in solve_crack_band_shell, for fibre
+    tension and compression, matrix tension and compression, and shear; a larger one is refused or its strengths are
+    lowered. Fibre modes: its extent along the ply's fibres; the others: across them. Arguments
+    as there."""
+    strengths, energies = _material(layers, strengths, fracture_energies, criterion)
+    return _allowed(_table(strengths, _STRENGTHS), _table(energies, [f.name for f in fields(PlyFractureEnergy)]),
+                    _Plies(layers, 5.0 / 6.0), criterion)[2].copy()
 
 
 def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_count, material_axis,
@@ -358,14 +397,7 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
 
     Cracks run along or across the fibres of each ply, the plies of a triangle crack independently, and a crack that
     closes again stays soft. Delamination and large displacements are left out."""
-    if isinstance(layers, (str, bytes)) or not isinstance(layers, Sequence) or len(layers) == 0 \
-            or not all(isinstance(p, (IsotropicPly, OrthotropicPly)) for p in layers):
-        raise ValueError("layers must be a non-empty sequence of IsotropicPly or OrthotropicPly")
-    strengths = _per_ply("strengths", strengths, PlyStrength, len(layers))
-    energies = _per_ply("fracture_energies", fracture_energies, PlyFractureEnergy, len(layers))
-    if criterion not in ("hashin_rotem", "maximum_stress"):
-        raise ValueError('criterion must be "hashin_rotem" or "maximum_stress": the fracture energy needs a failure mode '
-                         "that one stress drives")
+    strengths, energies = _material(layers, strengths, fracture_energies, criterion)
     if oversized_facets not in ("refuse", "lower_strength"):
         raise ValueError('oversized_facets must be "refuse" or "lower_strength"')
     for name, value, low in (("tooth_count", tooth_count, 2), ("step_limit", step_limit, 1)):
@@ -380,10 +412,9 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
                           temperature_change=temperature_change, temperature_gradient=temperature_gradient, held=held,
                           prescribed=prescribed, held_vertices=held_vertices, caller="solve_crack_band_shell")
     plies = _Plies(layers, correction)
-    energy = np.array([[getattr(g, f.name) for f in fields(g)] for g in energies], dtype=float)
+    energy = _table(energies, [f.name for f in fields(PlyFractureEnergy)])
     length = _band_lengths(shell, plies.theta)
-    strength, lowered, size = _sized(np.array([[getattr(k, name) for name in _STRENGTHS] for k in strengths],
-                                              dtype=float), energy, plies, length, oversized_facets, criterion)
+    strength, lowered, size = _sized(_table(strengths, _STRENGTHS), energy, plies, length, oversized_facets, criterion)
     count = (len(length), len(layers), 2)                             # the last axis: fibre, matrix
     tooth, last = np.zeros(count, dtype=int), np.ones(count)
     relative, stiffness = np.ones(count), np.ones(count)
@@ -510,4 +541,5 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
     return CrackBandFailure(
         path[:, 0], path[:, 1] / (intact if driven else 1.0), *path[:, 2:].T, step, facet, ply,
         np.array(MODES)[kind.astype(int)], 1.0 - stiffness[..., 0], 1.0 - stiffness[..., 1], first,
-        at_peak if passed else None, end, reason, lowered, size)
+        at_peak if passed else None, end, reason, lowered, size,
+        intact if driven else None)
