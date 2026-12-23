@@ -66,8 +66,10 @@ d is the wall distance: the exact Euclidean distance to the union of the wall ed
   - The element Jacobians are the exact derivatives of the element residuals, by complex-step differentiation.
   - A local pseudo time step adds the mass of the velocity and ν̃ equations. It is the CFL number over the sum of the
     element's rates: |u|/h, ν_eff/h_min², the velocity gradient and the production.
-  - The CFL number follows switched evolution relaxation on the residual norm. A step that raises the norm more than
-    tenfold is undone with a smaller CFL number.
+  - The CFL number follows switched evolution relaxation on a residual norm: the 2-norm of the momentum residual over
+    the largest momentum term at the first step, so that it does not depend on the units. A step that raises the
+    norm more than tenfold is undone with a smaller CFL number. The momentum block alone was chosen after
+    measurement (post hoc; see [Unit invariance](#unit-invariance-2026-12-22)).
   - Without `initial_velocity`, the start is the Stokes flow with the boundary velocities.
 - **Stopping:** when the normalized residual of the flow and of the ν̃ equations is at most 1e-8. Otherwise
   `RansConvergenceError` is raised; its `history` holds the residual of every step.
