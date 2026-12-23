@@ -434,3 +434,38 @@ def test_a_plate_held_in_y_on_both_sides_follows_reloaded_and_reversed_paths(mod
                                                                ("right", 1): 0.0, ("right", 0): u})
     assert np.all(np.diff(r.damage_history, axis=0) >= 0)
     assert r.damage.max() > 0
+
+
+def _through_cracked_plate():
+    ell = 1e-3
+    mesh = rectangle_mesh(4 * ell, 4 * ell, 20, 20)
+    ys = np.unique(mesh.nodes[:, 1])
+    rows = np.isclose(mesh.nodes[:, 1], ys[10]) | np.isclose(mesh.nodes[:, 1], ys[11])
+    base = dict(youngs_modulus=E, poisson_ratio=NU, plane="strain", critical_energy_release_rate=GC,
+                length_scale=ell, prescribed_damage={int(i): 1.0 for i in np.flatnonzero(rows)}, load_factors=[1.0])
+    return mesh, base, 4 * ell
+
+
+@pytest.mark.parametrize("traction", [1e5, 1e6])
+def test_a_small_traction_on_a_through_crack_stops_with_the_separation_named(traction):
+    """The traction loads the upper half, which reaches the held bottom only through the broken row: the residual
+    stiffness alone carries it, however small the displacement (0.011 and 0.11 of the plate before the check)."""
+    mesh, base, size = _through_cracked_plate()
+    with pytest.raises(PhaseFieldConvergenceError, match="separated under the traction"):
+        solve_phase_field_fracture_2d(mesh, prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0},
+                                      traction={"top": (0.0, traction)}, **base)
+
+
+def test_large_prescribed_and_rigid_motions_are_not_a_separation():
+    """Without a traction nothing is checked: a through crack opened by a prescribed displacement of 1.2 times the
+    plate, and a body moved rigidly by 1.08 times its length, converge."""
+    mesh, base, size = _through_cracked_plate()
+    r = solve_phase_field_fracture_2d(mesh, prescribed_displacement={
+        ("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 0.0, ("top", 1): 1.2 * size}, **base)
+    assert np.abs(r.displacement[:, 1]).max() == pytest.approx(1.2 * size)
+    bar = rectangle_mesh(4e-3, 2e-3, 20, 10)
+    moved = solve_phase_field_fracture_2d(bar, youngs_modulus=E, poisson_ratio=NU, plane="strain",
+                                          critical_energy_release_rate=GC, length_scale=1e-3, load_factors=[1.0],
+                                          prescribed_displacement={("left", 0): 1.08 * 4e-3, ("left", 1): 0.0,
+                                                                   ("right", 0): 1.08 * 4e-3})
+    assert np.allclose(moved.displacement[:, 0], 1.08 * 4e-3, rtol=1e-12) and moved.damage.max() == 0
