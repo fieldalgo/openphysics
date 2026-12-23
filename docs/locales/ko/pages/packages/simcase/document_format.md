@@ -113,7 +113,7 @@ python -m simcase.slots --write      # regenerate it (deterministic, sorted)
 | 형태 | 예 | 자리 |
 |---|---|---|
 | 물리량 문자열 | `"0.25 um"`, `"45 W/(m K)"` | 차원이 있는 스칼라 |
-| 태그 배열 | `{"unit": "s", "values": [0, 0.1, 0.3]}` | 계열(`study.time`, sweep 값) |
+| 태그 배열 | `{"unit": "s", "values": [0, 0.1, 0.3]}` | 계열(`study.time`, sweep 값). [수분 형식](moisture3d.md#키)은 `study.time`에 `"maximum_step"`도 받습니다 |
 | 물리량 문자열 3개 이하의 짧은 목록 | `["0 um", "0.11 um"]` | 벡터(`position`, `traction`) |
 | 성분 객체 | `{"x": "0 mm"}` | 변위 성분 |
 | 주석 값 | `{"value": "4 J/(m^3 K)", "accept": {"W-MAGNITUDE": "manufactured solution"}}` | 모든 물리량 자리 |
