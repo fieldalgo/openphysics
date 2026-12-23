@@ -26,7 +26,7 @@ export const STRINGS=Object.freeze({
   structure:'Structure (3D)',modes:'Natural frequencies (3D)',heat:'Heat transfer (3D)',
   elastic_material:'Elastic material',modes_material:'Elastic material and density',
   from_materials_e:'from Materials (E, ν)',from_materials_m:'from Materials (E, ν, ρ)',
-  not_set_support:'not set: add a support',free:'Free',free_note:'every other outer face',
+  not_set_support:'not set: add a support',held:'Held components',free:'Free',free_note:'every other outer face',
   fixed:'Fixed',roller:'Roller',all_directions:'all directions',normal:'normal',
   traction:'Traction',pressure:'Gauge pressure',body_force:'Body force',mode_count:'Mode count',
   removed_heat:'Heat transfer settings removed; Undo restores them.',
@@ -44,7 +44,7 @@ export const STRINGS=Object.freeze({
   structure:'구조 (3D)',modes:'고유진동수 (3D)',heat:'열전달 (3D)',
   elastic_material:'탄성 재료',modes_material:'탄성 재료와 밀도',
   from_materials_e:'재료에서 (E, ν)',from_materials_m:'재료에서 (E, ν, ρ)',
-  not_set_support:'미설정: 지지를 추가하세요',free:'자유',free_note:'나머지 모든 바깥 면',
+  not_set_support:'미설정: 지지를 추가하세요',held:'고정된 성분',free:'자유',free_note:'나머지 모든 바깥 면',
   fixed:'고정',roller:'롤러',all_directions:'모든 방향',normal:'법선',
   traction:'표면력',pressure:'게이지 압력',body_force:'체적력',mode_count:'모드 수',
   removed_heat:'열전달 설정을 지웠습니다. 실행 취소로 되돌립니다.',
@@ -164,21 +164,29 @@ export function markedSolidRows(doc,check){
  const marks=new Set(),path=check?.run?.ok===false?check.run.path||'':'';
  let m=/^physics\.[^.]+\.supports\.(.+)$/.exec(path);
  if(m)marks.add(`solid:support:${m[1]}`);else if(/^physics\.[^.]+\.supports$/.test(path))marks.add('solid');
+ m=/^physics\.[^.]+\.prescribed_displacement\.([^.]+)/.exec(path);if(m)marks.add(`solid:held:${m[1]}`);
  m=/^physics\.[^.]+\.(traction|gauge_pressure)\.(.+)$/.exec(path);if(m)marks.add(`solid:${m[1]}:${m[2]}`);
  if(/^physics\.[^.]+\.(mode_count|body_force_density|traction|gauge_pressure)$/.test(path))marks.add('solid');
  if(/^materials\.[^.]+\.((youngs_modulus|poisson_ratio|mass_density)$|orthotropic)|^physics\.[^.]+\.material_axes/.test(path))marks.add('solid:material');
  return marks;
 }
 const shown=v=>String(v).replace(/\^3/g,'³').replace(/\^2/g,'²');
+/** The components a document's prescribed_displacement holds at zero on each boundary, {name: 'y, z'}. Natural
+ * frequencies take it from a file; Studio shows it and keeps it, and does not edit it. */
+export function heldComponents(doc){
+ const e=solidOf(doc),held=e&&e.type!==ELASTIC&&isObject(e.prescribed_displacement)?e.prescribed_displacement:{};
+ return Object.fromEntries(Object.entries(held).map(([k,c])=>[k,['x','y','z'].filter(a=>isObject(c)&&a in c).join(', ')]));
+}
 /** The tree rows of Structure or Natural frequencies (in place of Heat transfer's). */
 export function solidRows(doc,check=null){
  const e=solidOf(doc);if(!e)return [];
  const modes=e.type!==ELASTIC,marks=markedSolidRows(doc,check),labels=supportLabels(doc);
+ const held=Object.entries(heldComponents(doc)),supported=Object.keys(labels).length+held.length>0;
  const keys=modes?['youngs_modulus','poisson_ratio','mass_density']:['youngs_modulus','poisson_ratio'];
  const missing=Object.entries(doc.materials||{}).filter(([,p])=>isObject(p)&&!isObject(p.orthotropic)&&keys.some(k=>p[k]===undefined)).map(([n])=>n);
  const from=modes?W.from_materials_m:W.from_materials_e;
- const rows=[{key:'solid',label:modes?W.modes:W.structure,level:2,note:Object.keys(labels).length?'':W.not_set_support,
-   problem:marks.has('solid')||!Object.keys(labels).length},
+ const rows=[{key:'solid',label:modes?W.modes:W.structure,level:2,note:supported?'':W.not_set_support,
+   problem:marks.has('solid')||!supported},
   {key:'solid:material',label:modes?W.modes_material:W.elastic_material,level:3,
    note:(missing.length?`${from}; not set for ${missing.join(', ')}`:from)+orthotropicWords(doc),problem:marks.has('solid:material')}];
  if(modes)rows.push({key:'solid:modes',label:W.mode_count,level:3,note:String(e.mode_count??''),problem:false});
@@ -187,6 +195,8 @@ export function solidRows(doc,check=null){
   rows.push({key:`solid:support:${key}`,label:labels[key],level:3,
    note:`${key} · ${kind==='fixed'?W.all_directions:axis?`${W.normal} (${axis})`:W.normal}`,problem:marks.has(`solid:support:${key}`)});
  }
+ for(const [key,axes] of held)
+  rows.push({key:`solid:held:${key}`,label:W.held,level:3,note:`${key} · ${axes} = 0`,problem:marks.has(`solid:held:${key}`)});
  if(!modes){
   const loads=loadLabels(doc);
   for(const [k,v] of Object.entries(e.traction||{}))
