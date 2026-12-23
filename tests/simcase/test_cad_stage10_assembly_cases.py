@@ -21,10 +21,15 @@ What the worker confirms here, by case:
 - IA17: an instance's `source` of 32 entries accepted and of 33 refused by the worker's reader.
 - IA18-IA20: the replacing file's listing gives the new placements, and a document holding the placements the
   rules keep (IA20's moved instance and its instance without a fixed constraint) replays to them.
+- IA21: in an inch document, the old file's placements divided once by 25.4 are the case's old placements, and the
+  replacing file's placements with block_1 kept replay to their boxes.
+- Every fixture of cad_assembly_step_expected.json (the generated replacing file after its SHA-256): its tree is the
+  construction's listing, within the tolerances above.
 
 What stays Studio's, and is not exercised here: the refusal of IA3 and IA4 before the document is built
 (section 4.2.2), which instances take a replacing file's placements and the notice's names (IA18-IA20,
-section 4.3), and the conversion of the listing's mm to the document unit (IA16: the translation 76.19999999999999
+section 4.3, IA21's unit change and which instance it finds moved), and the conversion of the listing's mm to the
+document unit (IA16: the translation 76.19999999999999
 mm divided by 25.4 gives 2.9999999999999996 in; it is not rounded, the coordinator's decision, so that it places the
 solid where the worker does and compares alike on replacement). The tests need the pinned CAD worker; without it
 they are skipped, not passed.
@@ -171,6 +176,9 @@ def test_a_mirror_or_a_scale_is_refused_unplaced_and_imports_placed(case, path, 
     reply = cad_replay.replay(unplaced)
     assert (reply["ok"], reply["code"], reply.get("path")) == (False, c["expect"]["code"], "/commands/0")
     assert reply["params"] == dict(c["expect"]["params"], reason=c["expect"]["reason"])
+    # the refusal and the listing give the same numbers, to the bit (both to 1e-12)
+    (listed_occurrence,) = [o for o in listing["tree"]["occurrences"] if o["occurrence"] == occurrence]
+    assert (reply["params"]["determinant"], reply["params"]["scale"]) == (listed_occurrence["determinant"], listed_occurrence["scale"])
 
 
 def test_ia17_a_source_of_32_entries_is_read_and_of_33_refused():
@@ -242,3 +250,69 @@ def test_a_replacing_file_lists_the_new_placements_and_kept_placements_replay(ca
         for row, w in zip(rotation, want["rotation_matrix"]):
             assert row == pytest.approx(w, abs=1e-12)
         assert boxes[name] == pytest.approx(placed_box(PRODUCT_BOX[found[name]["product"]], want), abs=1e-9 * 100)
+
+
+def test_ia21_a_unit_change_then_a_replacing_file():
+    """The worker's part of IA21: in an inch document, the old file's placements divided once by 25.4 are the case's
+    old placements, the replacing file's are the new ones, and a document holding them (block_1 kept where the user
+    moved it) replays to their boxes. Which instance is found moved, and the notice, are Studio's (section 4.3)."""
+    c = CASES["IA21"]
+    want = c["expect"]
+    _, old = listed(c["replaces"])
+    by_name = {o["name"]: o for o in old["tree"]["occurrences"]}
+    for name, translation in want["old_placements_in"].items():
+        moved = [x / 25.4 for x in by_name[name]["placement"].get("translation", [0.0, 0.0, 0.0])]
+        assert moved == pytest.approx(translation, abs=1e-9 * 100 / 25.4)
+    text = replacing_file()
+    assert hashlib.sha256(text.encode()).hexdigest() == c["replacing_sha256"]
+    _, listing = listed("ia1_two_levels.step", text)
+    doc = A.build("ia1_two_levels.step", text, listing, mm_per_unit=25.4)
+    doc["unit"] = "in"
+    for instance in doc["instances"]:
+        if instance["name"] == "block_1":
+            instance["placement"] = {"translation": want["block_1"]["translation_in"]}
+    found = {o["name"]: o for o in listing["tree"]["occurrences"]}
+    boxes = dict(zip([i["name"] for i in doc["instances"]], replayed_boxes(doc)))
+    for instance in doc["instances"]:
+        name = instance["name"]
+        translation = instance.get("placement", {}).get("translation", [0.0, 0.0, 0.0])
+        assert translation == pytest.approx(want[name]["translation_in"], abs=1e-9 * 100 / 25.4)
+        rotation = A.rotation_matrix(instance.get("placement"))
+        for row, w in zip(rotation, want[name]["rotation_matrix"]):
+            assert row == pytest.approx(w, abs=1e-12)
+        in_mm = {"rotation_matrix": want[name]["rotation_matrix"], "translation_mm": [x * 25.4 for x in want[name]["translation_in"]]}
+        assert boxes[name] == pytest.approx(placed_box(PRODUCT_BOX[found[name]["product"]], in_mm), abs=1e-9 * 100)
+
+
+EXPECTED = json.loads((STEP / "stage10" / "cad_assembly_step_expected.json").read_text(encoding="utf-8"))
+GENERATED = "ia1_replaced (generated, not stored)"
+
+
+def step_name(raw):
+    """A STEP string's text: its \\X2\\...\\X0\\ runs (UTF-16 code units in hex) decoded, as the listing gives names."""
+    out, rest = "", raw
+    while "\\X2\\" in rest:
+        before, after = rest.split("\\X2\\", 1)
+        hexes, rest = after.split("\\X0\\", 1)
+        out += before + bytes.fromhex(hexes).decode("utf-16-be")
+    return out + rest
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED))
+def test_every_fixture_s_tree_is_its_expected_listing(name):
+    """Section 4.2.1's tree of each stage 10 fixture, against the construction's listing in
+    cad_assembly_step_expected.json, within section 12's tolerances; the generated replacing file is made by the
+    fixture script and checked against its SHA-256 first."""
+    want = EXPECTED[name]
+    if name == GENERATED:
+        text = replacing_file()
+        assert hashlib.sha256(text.encode()).hexdigest() == want["sha256"]
+        _, listing = listed("ia1_two_levels.step", text)
+    else:
+        _, listing = listed(f"stage10/{name}")
+    tree = listing["tree"]
+    assert [(p["name"], len(p["items"])) for p in tree["products"]] == [(step_name(p["name"]), p["boxes"]) for p in want["products"]]
+    # section 4.2.1: an occurrence's name is its usage's where that is not empty, else its node's (the product's) name
+    occurrences = [dict(o, placed_bbox_mm=o["placed_boxes_mm"], usage=step_name(o["usage"] or o["product"]),
+                        product=step_name(o["product"])) for o in want["occurrences"]]
+    assert_tree(tree, occurrences)
