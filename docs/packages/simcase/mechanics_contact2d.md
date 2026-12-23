@@ -105,7 +105,10 @@ Contract rules:
   a body by a prescribed displacement, for example on its top.
 - **Contact surfaces.** A slave or master selects exterior edges of exactly one body ("… lies on 2 separate bodies"),
   the two must be on different bodies ("… self contact is not supported"), and a contact surface shares no edge with
-  a traction. The surfaces reach the engine as the tags `contact:<pair>:slave` and `contact:<pair>:master`.
+  a traction. Two pairs whose slaves (or masters) share an edge and that have the same partner (the same master
+  body, or both a rigid surface) are refused ("… give each contact surface once"): the second would change
+  the pairing of the first. The surfaces reach the engine as the tags `contact:<pair>:slave` and
+  `contact:<pair>:master`.
 - **Rigid line.** A polyline along the line: over the slave's extent projected on the line, widened by the load
   path's translations and the slave body's prescribed displacements, plus two element sizes on each side, with short
   end segments of two element sizes.
@@ -141,7 +144,7 @@ at that depth, which a load factor cannot write. Without a path, a document has 
 
 Refusals of the solve keep the engine's reason: galerkin's `ContactConvergenceError` is `E-DOMAIN` at
 `physics.<name>.contact` ("the active set …" or, with large sliding, "the contact geometry … does not settle at step
-k (…)"); its `ValueError` (for example redundant constraints of two pairs on one surface) is `E-CONTRACT` there, as
+k (…)"); its `ValueError` (for example redundant constraints of a pair and its mirror, slave and master swapped) is `E-CONTRACT` there, as
 "the contact solve failed: <the engine's text>"; a result that is not finite is `E-DOMAIN`.
 
 With large sliding and friction, slip in the first step is measured from the reference configuration (the engine's
