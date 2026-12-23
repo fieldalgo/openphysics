@@ -180,8 +180,11 @@ updates and 311 s with MD and 162 s without; P1 n = 16 (7803 unknowns) 168 s.
   `SoftBendingWarning` when a solid that reaches at least 2 thicknesses from its supports has fewer than three elements
   across its thickness and its strain varies inside the elements by 0.33 or more of its size at the end of the path
   (0.88–0.91, 0.40–0.41 and 0.27 in bending with one, two and three elements; at most 0.09 in tension, necking and clamped
-  ends included). The result does not change. Two limits: the thickness is measured along x, y and z, so an oblique bar can be
-  missed, and so can a solid that mostly stretches and bends in a small part.
+  ends included). The result does not change. What it misses: an oblique bar, because the thickness is measured along x, y and z; a
+  solid that mostly stretches and bends in a small part; and short ones, a cantilever 1.5 times as long as thick deflected 1.50
+  times too much and a bar held at both ends 3.5 times as long 1.40 times, without a warning. Nor does it see that a bar one
+  element thick moves sideways when it is only pulled: by 49 to 76 % of its stretch, against 0 to 3 % with
+  `mean_dilatation=False`.
 - The stress of a perfectly plastic state carries the rounding of `K ln J_bar` (F1: up to 2.0e-10
   of the stress on one OpenBLAS kernel).
 - With perfect plasticity the result depends on how the load path is divided into increments,
