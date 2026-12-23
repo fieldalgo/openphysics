@@ -41,6 +41,7 @@ before the grading was implemented):
 ``build_mesh3d`` refuses the extrude route itself, with or without a control, as before.
 """
 import copy
+import functools
 import json
 from pathlib import Path
 
@@ -54,6 +55,7 @@ import simcase  # noqa: E402
 from simcase import Document, build_mesh3d, estimate_mesh3d, run  # noqa: E402
 from simcase.geometry_document import GeometryError  # noqa: E402
 from simcase.thermal3d import build_thermal3d_mesh  # noqa: E402
+from shared_meshes import shared_meshes  # noqa: E402,F401  (the entries differ, the meshes do not)
 
 STATIC = Path(simcase.__file__).parent / "studio" / "static"
 EXTRUDE_WORDS = ("mesh.controls[0]: a distance grading (near, far, refinement_distance) is not taken for a 3d "
@@ -103,6 +105,12 @@ ENTRIES = {
     "build_thermal3d_mesh": lambda doc: tetrahedra(build_thermal3d_mesh(doc)),
     "simcase.run": lambda doc: tetrahedra(run(Document.from_dict(doc), verbose=False)),
 }
+
+
+@functools.lru_cache(maxsize=None)
+def card2_count(entry, via_top):
+    """The tetrahedra an entry point gives the ungraded card 2, which both names of a grading compare with 0."""
+    return ENTRIES[entry](card2(via_top))
 
 
 def refusal(call, doc):
@@ -191,7 +199,7 @@ def test_r1_the_meshloom_route_refuses_an_unknown_name_in_the_selectors_words(en
 @pytest.mark.parametrize("select", ["via", "nowhere"])
 def test_r1_the_curved_routes_refuse_a_grading_by_name(entry, via_top, select):
     doc = card2(via_top)
-    assert ENTRIES[entry](doc) > 0
+    assert card2_count(entry, via_top) > 0
     words, code, path = refusal(ENTRIES[entry], graded(doc, select, 0.02, 0.1, 0.3, "m"))
     assert SAMPLED_WORDS in words and (code, path) == ("E-3D-COMBINATION", "mesh.controls[0]"), (words, code)
 
