@@ -90,6 +90,7 @@ references and fixed thresholds.
 | Surface radiation to the surroundings, emissivity sigma (T^4 - T_amb^4), for steady and transient 2D heat (planar and axisymmetric) and steady and transient 3D heat, with convection on the same edges or faces; Newton on the exact tangent | `solve_steady_heat(..., radiation=)`, `solve_transient_heat(..., radiation=)`, `solve_steady_heat_3d(..., radiation=)`, `solve_transient_heat_3d(..., radiation=)` | [Contract and validation](thermal_radiation.md) | — |
 | Natural convection with a temperature-dependent coefficient h0 \|T − T_amb\|^n (default n = 1/4) for steady 2D heat (planar and axisymmetric) and steady 3D heat, alone or with radiation and convection on the same edges or faces; Newton on the exact tangent | `solve_steady_heat(..., natural_convection=)`, `solve_steady_heat_3d(..., natural_convection=)` | [Contract and validation](thermal_radiation.md#natural-convection-ht-steady-2d) | — |
 | Radiation exchange between grey diffuse surfaces of a 2D planar steady heat solve: view factors with occlusion (crossed strings, piecewise Gauss), radiosity, open enclosures closed by the surroundings; Newton on the exact tangent | `solve_steady_heat(..., enclosure_radiation=)`, `enclosure_view_factors` | [Contract and validation](enclosure_radiation.md) | — |
+| Thermal radiation in absorbing, emitting and scattering grey media, planar 2D and steady: P1 approximation or discrete ordinates (linear discontinuous elements), grey walls, radiative equilibrium or a given temperature, coupled to conduction by Newton; refractive index 1 | `galerkin.participating_radiation.solve_radiative_transfer`, `solve_conduction_radiation` | [Contract and validation](participating_radiation.md) | — |
 | Radiation exchange between grey diffuse surfaces of a 3D steady heat solve: view factors by exact point-to-polygon factors with ray occlusion, radiosity, open enclosures closed by the surroundings; Newton on the exact tangent | `solve_steady_heat_3d(..., enclosure_radiation=)`, `enclosure_view_factors_3d` | [Contract and validation](enclosure_radiation_3d.md) | — |
 | Temperature-dependent thermal conductivity k(T) in steady 2D heat (planar and axisymmetric) and steady 3D heat, with radiation and natural convection too; Newton on the exact tangent | `solve_steady_heat(..., thermal_conductivity=ThermalConductivityModel(...))` | [Contract and validation](thermal_nonlinear_conductivity.md) | — |
 | Derivatives with respect to materials, sources and boundary values on JAX or PyTorch: steady and transient heat, steady electric conduction, elasticity, thermoelasticity, and waveguide eigenvalues and fields, PEC box resonances with respect to the lengths | `solve_steady_heat`, `solve_steady_electric`, `solve_transient_heat`, `solve_elasticity`, `solve_thermoelasticity`, `solve_waveguide_modes` (its kernel `galerkin.kernels.solve_modes`, fields through `eval_edge_field`), `solve_cavity_box` with JAX or PyTorch inputs | [Contract and validation](differentiation.md) | — |
@@ -248,6 +249,9 @@ src/galerkin/
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
   porous_flow.py # 2D steady and transient Darcy flow (P1, P2)
   poroelasticity.py # 2D quasi-static Biot poroelasticity, plane strain (Taylor–Hood)
+  participating_radiation.py # 2D radiation in absorbing, emitting and scattering media (P1, discrete ordinates), alone or with conduction
+  _participating_inputs.py # its directions and input checks (package-private)
+  _participating_transfer.py # its P1 and discontinuous transport operators, GMRES and preconditioner (package-private)
   _porous_common.py # Spaces, assembly, boundary data and the equilibrated, refined solve behind porous_flow and poroelasticity (package-private)
   _stokes3d_common.py # The 3D Taylor–Hood Stokes system (quadrature, viscous and divergence matrices, loads, prescribed velocities, input checks, flow and shear summaries) behind stokes3d (package-private)
   navier_stokes3d.py # 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra, Picard then Newton)
@@ -526,6 +530,8 @@ project.
 [2D steady conjugate heat transfer: advection–diffusion, SUPG, validation](conjugate_heat.md).
 
 [2D Darcy flow: steady and transient, anisotropic, gravity, validation](porous_flow.md).
+
+[2D radiation in participating media: P1, discrete ordinates, conduction, validation](participating_radiation.md).
 
 [2D poroelasticity (Biot): Terzaghi, Mandel, undrained limit, validation](poroelasticity.md).
 

@@ -1441,6 +1441,11 @@ SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
 FINITE_PLASTICITY_DOCUMENT_MENUS = {"inverse_plastic_right_cauchy_green": ("1",)}
 # The registry additions of galerkin's Chaboche and Drucker-Prager solvers: the hardening constants of the first, the
 # angles and cohesion of the second (all api; the cohesion is a result as well).
+# The registry addition of galerkin.participating_radiation.
+PARTICIPATING_RADIATION_MENUS = {"absorption_coefficient": ("1/m", "1/cm"), "scattering_coefficient": ("1/m", "1/cm"),
+                                 "radiative_heat_source_density": ("W/m^3", "W/cm^3", "W/mm^3")}
+PARTICIPATING_RADIATION_OUTPUT_ONLY = {"incident_radiation": "W/m^2", "radiative_heat_flux": "W/m^2",
+                                       "wall_radiative_heat_rate_per_depth": "W/m"}
 PLASTIC_MODELS_MENUS = {
     **dict.fromkeys(("back_stress_modulus", "isotropic_saturation_stress", "cohesion", "cohesion_hardening_modulus"),
                     ("Pa", "kPa", "MPa", "GPa", "psi", "ksi")),
@@ -1683,7 +1688,8 @@ def test_r11_every_menu_equals_the_design_table():
               TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
               TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS, EXPLICIT_DOCUMENT_MENUS,
               COMPRESSIBLE_FLOW_MENUS, EXPLICIT_CONTACT_CAP_MENUS, REACTING_SPECIES_OUTPUT_ONLY, PHASE_FIELD_MENUS,
-              PHASE_FIELD_OUTPUT_ONLY)
+              PHASE_FIELD_OUTPUT_ONLY, PARTICIPATING_RADIATION_MENUS,
+              PARTICIPATING_RADIATION_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1706,12 +1712,12 @@ def test_r11_every_menu_equals_the_design_table():
                        **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **FRAME_SPRING_MENUS,
                        **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS, **PHASE_CHANGE_DOCUMENT_MENUS, **FSI_MENUS,
                        **EXPLICIT_DOCUMENT_MENUS, **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS,
-                       **PHASE_FIELD_MENUS}.items():
+                       **PHASE_FIELD_MENUS, **PARTICIPATING_RADIATION_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
         assert units.quantity(base).unit == unit and unit not in DESIGN_MENUS[base], base
-    for base, unit in {**OUTPUT_ONLY, **RAY_OUTPUT_ONLY, **PHASE2_OUTPUT_ONLY, **PHASE3_OUTPUT_ONLY, **PHASE3_L3_OUTPUT_ONLY,
+    for base, unit in {**OUTPUT_ONLY, **RAY_OUTPUT_ONLY, **PARTICIPATING_RADIATION_OUTPUT_ONLY, **PHASE2_OUTPUT_ONLY, **PHASE3_OUTPUT_ONLY, **PHASE3_L3_OUTPUT_ONLY,
                        **AXISYMMETRIC_CHARGE_OUTPUT_ONLY, **MAGNETOSTATICS_OUTPUT_ONLY,
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
@@ -2337,7 +2343,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("length_scale", "residual_stiffness", "damage_tolerance", "energy_tolerance",
                  "staggered_iteration_limit"):
         assert "document" in units.quantity(name).places, name
-    assert len(units._ENTRIES) == 659 and len(names) == 851
+    # galerkin.participating_radiation adds the three bases of PARTICIPATING_RADIATION_MENUS (api; the heat source also
+    # a result) and the three of PARTICIPATING_RADIATION_OUTPUT_ONLY: 659 and 851 until then.
+    assert units.quantity("absorption_coefficient").places == units.quantity("scattering_coefficient").places == ("api",)
+    assert units.quantity("radiative_heat_source_density").places == ("api", "result")
+    assert units.q("2 1/cm", "absorption_coefficient") == 200.0
+    assert len(units._ENTRIES) == 665 and len(names) == 857
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
