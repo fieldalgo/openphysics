@@ -159,9 +159,141 @@ def scale(args):
     return out
 
 
+def _dcb_mesh(h, ell, a0, coarse):
+    from phase_field_meshes import graded, tensor_mesh
+    xs = graded(0.0, 20 * h, 0.0, 14 * h, ell / 4, coarse)          # fine along the held crack and the growth
+    ys = graded(-h, h, -2 * ell, 2 * ell, ell / 4, coarse)
+    return tensor_mesh(xs, ys)
+
+
+def dcb(args):
+    """Amendment 2 (G13): a double cantilever beam opened at x = 0, held at x = L; the monotonic path M and the cycle
+    C (to delta_1, held twice, unloaded to 0, reloaded, on to delta_2). Records what G13a-d compare; asserts
+    nothing."""
+    from galerkin.phase_field_fracture2d import solve_phase_field_fracture_2d
+    from phase_field_meshes import E, GC, NU
+    h = 1e-3
+    ell = h / args.dcb_ell_ratio
+    a0 = 5 * h
+    mesh = _dcb_mesh(h, ell, a0, args.dcb_coarse * ell)
+    p = mesh.nodes
+    mid = np.isclose(p[:, 1], 0.0, atol=1e-9 * h)
+    # a held band symmetric about the crack plane (node lines at -l/4, 0 and l/4: two broken rows), so the loading
+    # and the crack stay symmetric (one row on one side let the damage turn into the upper arm)
+    row = mid | np.isclose(np.abs(p[:, 1]), ell / 4, atol=1e-9 * h)
+    crack = np.flatnonzero(row & (p[:, 0] <= a0 * (1 + 1e-12)))
+    left = np.isclose(p[:, 0], 0.0, atol=1e-9 * h)
+    upper, lower = np.flatnonzero(left & (p[:, 1] > ell / 2)), np.flatnonzero(left & (p[:, 1] < -ell / 2))
+    right = np.flatnonzero(np.isclose(p[:, 0], 20 * h, atol=1e-9 * h))
+    prescribed = {(int(n), 1): 0.5 for n in upper}
+    prescribed.update({(int(n), 1): -0.5 for n in lower})
+    prescribed.update({(int(n), c): 0.0 for n in right for c in (0, 1)})
+    e_prime = E / (1 - NU ** 2)
+    gc_eff = 1.14 * GC
+    d0 = 4 * a0 ** 2 * np.sqrt(gc_eff / (3 * e_prime * h ** 3))
+    # amendment 2b: the onset with the root rotation, a0 + 0.67 h in beam theory (the plain form is below the onset)
+    d1 = 1.25 * d0 * ((a0 + 0.67 * h) / a0) ** 2
+    d2 = args.dcb_end * d1
+    up = list(np.arange(1, 21) * d1 / 20)
+    beyond = list(d1 + np.arange(1, int(round((d2 - d1) / (d1 / 20))) + 1) * d1 / 20)
+    paths = {"M": up + beyond,
+             "C": up + [d1, d1] + list(d1 * (1 - np.arange(1, 11) / 10)) + up + beyond}
+    kw = dict(youngs_modulus=E, poisson_ratio=NU, plane="strain", critical_energy_release_rate=GC, length_scale=ell,
+              model="AT2", split="none", residual_stiffness=1e-6, damage_tolerance=1e-12, energy_tolerance=1e-12,
+              prescribed_displacement=prescribed, prescribed_damage={int(n): 1.0 for n in crack},
+              staggered_iteration_limit=20000)
+    out = dict(triangles=len(mesh.triangles), nodes=len(p), ell=ell, delta_0=d0, delta_1=d1, delta_2=d2,
+               a0=a0, held_nodes=len(crack))
+    on = np.flatnonzero(mid)                                      # the tip on the crack plane
+    for name, factors in paths.items():
+        start = time.perf_counter()
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            r = solve_phase_field_fracture_2d(mesh, load_factors=[float(f) for f in factors], **kw)
+        tips = []
+        for d in r.damage_history:
+            hit = on[d[on] >= 0.9]
+            tips.append(float(p[hit, 0].max()) if len(hit) else None)
+        out[name] = dict(load_factors=[float(f) for f in factors], wall_s=time.perf_counter() - start,
+                         reaction=[float(x[upper, 1].sum()) for x in r.reaction_force_per_depth_history],
+                         tip=tips, iterations=r.staggered_iterations.tolist(),
+                         warnings=[f"{type(w.message).__name__}: {w.message}" for w in caught],
+                         damage_change=[float(np.abs(r.damage_history[k] - r.damage_history[k - 1]).max())
+                                        if k else None for k in range(len(factors))])
+        np.save(args.out.replace(".jsonl", f"_dcb_{name}_damage.npy"), r.damage_history)
+    return out
+
+
+def g13(args):
+    """Amendment 2b (G13): surfing along a strip (G3's reduced case) on the monotonic path M and on the cycle C
+    (held, unloaded to 0 and reloaded at t* = 1, then on). Records what G13a-d compare; asserts nothing.
+    --g13-tolerances runs C only up to the reload at each damage tolerance (the table if G13a is not met)."""
+    from galerkin.phase_field_fracture2d import PhaseFieldConvergenceError
+    ell, steps, model = args.ell, 30, args.model
+    tough = _toughness(model)
+    mesh, c, crack = cases.surfing_case(ell, steps, model)
+    boundary = np.unique(np.concatenate([mesh.boundary[t] for t in ("left", "right", "bottom", "top")]))
+    k_c = np.sqrt(cases.E_PRIME * cases.GC * tough)
+    times = list(np.linspace(0, 2, steps + 1)[1:])
+    k_star = int(np.argmin(np.abs(np.array(times) - 1.0)))
+    plan = {"M": [(t, 1.0) for t in times],
+            "C": [(t, 1.0) for t in times[:k_star + 1]] + [(times[k_star], f) for f in (1.0, 1.0, 0.5, 0.0, 0.5, 1.0)]
+            + [(t, 1.0) for t in times[k_star + 1:]]}
+    tolerances = args.g13_tolerances or [1e-12]
+    out = dict(triangles=len(mesh.triangles), ell=ell, cell=c, toughness=tough, t_star=times[k_star],
+               k_star=k_star, runs={})
+    for dtol in tolerances:
+        for name, path_plan in plan.items():
+            if args.g13_tolerances and name == "M":
+                continue
+            if args.g13_tolerances:
+                path_plan = path_plan[:k_star + 1 + 6]
+            start = time.perf_counter()
+            path = cases.Path(mesh, ell, {int(n): 1.0 for n in crack}, model=model, damage_tolerance=dtol,
+                              energy_tolerance=1e-12, staggered_scheme="over-relaxed")
+            rows = []
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                for t, factor in path_plan:
+                    u = cases.williams_mode_one(mesh.nodes[boundary], np.array([1.0 + t, c / 2]), factor * k_c)
+                    before = path.damage.copy()
+                    prescribed = {(int(n), comp): float(u[i, comp]) for i, n in enumerate(boundary)
+                                  for comp in (0, 1)}
+                    used, rounding = dtol, False
+                    while True:
+                        try:
+                            entry = path.step(prescribed)
+                            break
+                        except PhaseFieldConvergenceError as exc:
+                            # the stopping rule caught at the rounding floor: retry at ten times the tolerance,
+                            # and record the step as a rounding stop (amendment 2b's table)
+                            if "staggered iterations" not in str(exc) or used >= 1e-8:
+                                raise
+                            used, rounding = used * 10, True
+                            path.kw["damage_tolerance"] = used
+                    path.kw["damage_tolerance"] = dtol
+                    rows.append(dict(t=float(t), s=float(factor), fracture=entry["fracture"],
+                                     damage_tolerance_used=used, rounding_stop=rounding,
+                                     tip=float(cases.crack_tip_x(mesh, entry["damage"], (0.0, c), scale=ell)),
+                                     reaction=float(np.abs(entry["force"][boundary]).sum()),
+                                     damage_change=float(np.abs(entry["damage"] - before).max()),
+                                     iterations=entry["iterations"]))
+            np.save(args.out.replace(".jsonl", f"_g13_{name}_{dtol:g}_damage.npy"),
+                    np.array([h["damage"] for h in path.history]))
+            out["runs"][f"{name} {dtol:g}"] = dict(rows=rows, wall_s=time.perf_counter() - start,
+                                                   warnings=[f"{type(w.message).__name__}: {w.message}"[:300]
+                                                             for w in caught])
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("case", choices=["g2", "g2b", "g3", "g4", "g6", "scale"])
+    parser.add_argument("case", choices=["g2", "g2b", "g3", "g4", "g6", "scale", "dcb", "g13"])
+    parser.add_argument("--g13-tolerances", type=float, nargs="+", default=None,
+                        help="g13: run C up to the reload at each damage tolerance")
+    parser.add_argument("--dcb-ell-ratio", type=float, default=20.0, help="dcb: h / l")
+    parser.add_argument("--dcb-coarse", type=float, default=4.0, help="dcb: the coarse cell in l")
+    parser.add_argument("--dcb-end", type=float, default=1.4, help="dcb: delta_2 / delta_1")
     parser.add_argument("--out", required=True)
     parser.add_argument("--cells", type=int, nargs="+", default=None)
     parser.add_argument("--residual-stiffness", type=float, default=1e-6)
@@ -182,7 +314,7 @@ def main():
     if args.steps is None:
         args.steps = 2000 if args.case == "g6" else 80
     start = time.time()
-    numbers = {"g2": g2, "g2b": g2b, "g3": g3, "g4": g4, "g6": g6, "scale": scale}[args.case](args)
+    numbers = {"g2": g2, "g2b": g2b, "g3": g3, "g4": g4, "g6": g6, "scale": scale, "dcb": dcb, "g13": g13}[args.case](args)
     record = dict(case=args.case, command=" ".join(sys.argv), date=time.strftime("%Y-%m-%d", time.gmtime()),
                   python=platform.python_version(), numpy=np.__version__, scipy=scipy.__version__,
                   wall_time_s=round(time.time() - start, 1), numbers=numbers)
