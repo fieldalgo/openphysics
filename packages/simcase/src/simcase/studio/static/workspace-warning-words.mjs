@@ -30,5 +30,6 @@ export const KOREAN=Object.freeze({
  "W-STRAIN-LARGE":"선형 탄성에 비해 변형률이나 변위가 큼.",
  "W-TEMPERATURE-RANGE":"풀이 온도가 예상 범위를 벗어남.",
  "W-TIME-SCALE":"과도 해석의 시간 축척이 이상해 보임.",
+ "W-WAVEFORM-SAMPLING":"시간 간격이 구동 파형을 따라가지 못함.",
  "W-WIEDEMANN-FRANZ":"열·전기 전도도가 비데만-프란츠 법칙과 맞지 않음.",
 });
