@@ -73,7 +73,7 @@ state.displacement                                    # (2, N + E, 2) m
 | `sliding_boundary` | 단위 셀의 옆면처럼 간극 메시가 따라 미끄러지는 곧은 벽의 태그 |
 | `mesh_stiffness`, `arc_step` | 간극의 늘림 "area" 또는 "uniform"; 간극을 단위로 한 최대 호 걸음(0.05) |
 | `electric_potential` | (solve) 전압 하나 또는 커지는 순서의 여러 값 |
-| `maximum_travel`, `electric_potential` | (path) 곡선의 끝: 표면 변위/간극(0.6), 전압(None) |
+| `maximum_travel`, `electric_potential` | (path) 곡선의 끝: 표면 변위/간극(0.6; 바로 뒤에서 찾은 전압 최댓값은 마지막 상태로 남김), 전압(None) |
 
 고정단 모서리에서는 탄성 응력이 특이합니다. 그 모서리로 메시를 촘촘히 하십시오. 아래 보에서 두께에 요소 둘인 균일 메시는
 풀인 전압에 0.1~0.6 %의 오차를 남깁니다.
