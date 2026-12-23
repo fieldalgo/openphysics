@@ -7,7 +7,8 @@ machine is that of [2D rotating machines](rotating_machine.md): two meshes that 
 magnets, windings and solid conductors on either side. The circuit is that of
 [circuits coupled to 2D eddy currents](circuit_eddy_current.md): resistors, inductors, capacitors, sources, diodes and timed
 switches. Use it for a generator on a rectifier, a drive in block commutation, or a cage whose end rings have a resistance and
-an inductance. For one resistance per winding the machine solver alone is enough.
+an inductance. For one resistance per winding the machine solver alone is enough. As a document:
+[the `circuit` block of `em.rotating_machine2d`](../simcase/em_rotating_machine2d.md#circuit).
 
 ```python
 import numpy as np

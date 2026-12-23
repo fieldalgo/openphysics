@@ -41,7 +41,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `em.transient_eddy2d` | `2d`(A_z, 전류나 전기장으로 구동하는 고체 도체) 또는 `axisymmetric`(A_phi, 전류나 전압으로 구동하는 권선 코일) 구성 요소의 재료 영역에서 정지 상태부터 시간 영역 선형 와전류: 상수·사인·표 구동 또는 집중 소자 회로, 자속 벽, BDF2 또는 후진 Euler; 시각마다 퍼텐셜·B·J·전류·구동 값·손실·에너지; P1; Studio에 없음 | — | [2D 과도 와전류](em_transient_eddy2d.md) |
 | `em.eddy_current2d` | `2d` 구성 요소의 긴 도체에서 하나 이상의 주파수에 대한 시간 조화 와전류: 위상이 있는 최댓값 전류, 자속 벽 또는 귀환 도체, 균일 외부장; 1 m당 장·손실·에너지와 임피던스 행렬; P1 또는 P2; Studio에 없음 | — | [주파수에서의 2D 와전류](em_eddy_current2d.md) |
 | `em.induction_heating_axisymmetric` | `axisymmetric` 구성 요소의 정상 유도 가열, 일정한 물성의 한 방향 결합: 최댓값 전류의 다발 코일 또는 균일한 축방향 자기장, 자속 벽; 지정 온도, 들어오는 열유속, 대류; 영역별 손실, 온도, 한 바퀴 전체의 열 수지; P1; Studio에 없음 | — | [회전체의 유도 가열](em_induction_heating_axisymmetric.md) |
-| `em.rotating_machine2d` | 축 방향 길이를 가진 회전자가 도는 2D 기계: 기계 기하 블록(각도로 섹터를 나눈 층으로 된 회전자 원판과 고정자 고리, 미끄럼 원에서 만남), 선형 철심과 자석, 전류나 전압으로 구동하는 권선, 고체 도체, 피치 격자 위의 회전자 속도; 시각마다 토크(Arkkio)·쇄교 자속·전압·손실·에너지; P1 | — | [2D 회전기](em_rotating_machine2d.md) |
+| `em.rotating_machine2d` | 축 방향 길이를 가진 회전자가 도는 2D 기계: 기계 기하 블록(각도로 섹터를 나눈 층으로 된 회전자 원판과 고정자 고리, 미끄럼 원에서 만남), 선형 철심과 자석, 전류나 전압으로 구동하거나 집중 소자 회로에 이은 권선, 고체 도체, 피치 격자 위의 회전자 속도; 시각마다 토크(Arkkio)·쇄교 자속·전압·손실·에너지; P1 | — | [2D 회전기](em_rotating_machine2d.md) |
 | `em.rotating_machine_static2d` | 같은 기계를 권선 전류를 상수로 두고 회전자 각도로 정자기 훑기: 각도마다 코깅 토크·쇄교 자속·에너지·공에너지; P1 | — | [2D 회전기](em_rotating_machine2d.md) |
 | `electrochemistry.secondary2d` | `2d` 성분의 재료 영역에서 1차 또는 2차 전류 분포: 옴 전해질, Butler–Volmer·선형 전극과 다공성 전극; 전극마다의 전류, 전하 균형, 최대 과전압; P1 | — | [2D 전기화학](electrochemistry2d.md) |
 | `electrochemistry.tertiary2d` | 3차 분포: Nernst–Planck(전기적 중성)이나 지지 전해질 속 희박 화학종, 정상 또는 과도, 다공성 전극과 분리막; 화학종 균형; P1 | — | [2D 전기화학](electrochemistry2d.md) |
