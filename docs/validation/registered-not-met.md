@@ -574,7 +574,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Quadratic (P2) plane elasticity, straight-sided or curved: not established: "H1 **registered, not met** for the pair (8, 16): 1.76 (strain), 1.75 (stress)"
 - **Item** ([Closed forms and a manufactured solution](../packages/galerkin/elasticity_p2.md#closed-forms-and-a-manufactured-solution)): Gate: G-3; Threshold: finest curved L2 at least 10 times below straight's, last order 0.5 higher; Result: met for E-1 (42 and 42 times); order part met everywhere; ratio **registered, not met** for E-2 (2.7, 2.9 times) and E-3 (5.9, 4.8 times)
-  - **Cause:** not documented
+  - **Cause:** "their ratio about doubles with each level, and the level where it passes 10 depends on the case"
   - **Next action:** not documented
   - **Impact:** Quadratic (P2) plane elasticity, straight-sided or curved: not established: "ratio **registered, not met** for E-2 (2.7, 2.9 times) and E-3 (5.9, 4.8 times)"
 
@@ -1427,7 +1427,7 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [thermal_p2.md](../packages/galerkin/thermal_p2.md)
 
 - **Item** ([Closed forms and a manufactured solution](../packages/galerkin/thermal_p2.md#closed-forms-and-a-manufactured-solution)): Gate: G-3; Threshold: H-1b, H-2, H-3: finest curved L2 at least 10 times below straight's and its last order 0.5 higher; Result: met for H-1b (80 times; 2.95 against 2.02); **registered, not met** for the ratio of H-2 (9.7 times) and H-3 (1.5 times), whose order parts are met (2.96 against 1.97; 3.04 against 2.52)
-  - **Cause:** not documented
+  - **Cause:** "The ratio about doubles with each level, and the level where it passes 10 depends on the case"
   - **Next action:** not documented
   - **Impact:** Quadratic (P2) steady heat, straight-sided or curved: not established: "**registered, not met** for the ratio of H-2 (9.7 times) and H-3 (1.5 times)"
 - **Item** ([Closed forms and a manufactured solution](../packages/galerkin/thermal_p2.md#closed-forms-and-a-manufactured-solution)): Gate: G-9; Threshold: free residual ≤ 1e-9 of the largest applied rate; the heat balance within 1e-10; Result: balance met everywhere (at most 4.4e-13); free residual met where heat is applied; **registered, not met** for H-1a and H-4, which apply no heat (the bound is 0): their free residual is 2.2e-12 to 4.2e-11 W/m, at most 3.4e-12 of the largest reaction
