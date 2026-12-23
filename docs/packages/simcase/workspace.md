@@ -2803,12 +2803,13 @@ factor, three runs each. The times fit t = a (M/8330)^b × (Newton iterations) w
 iterations per state; time grows with about M² because every converged state factors the whole tangent densely.
 **Registered, not met**: the registered sizes, about 1,000 to 16,000 galerkin members, could not be measured in full.
 4,224 members were killed for memory in their first step, and 1,040 members by arc length used 7.1 GB at 26 states,
-so 4,000 to 16,000 members were not run and 1,040 members ran two of the five paths: 25 arc-length steps took 132.5 s
-and 10 load factors 53.5 s on their own. The bound comes from grids of 96, 168, 252 and 480 members, added after the
+so 4,000 to 16,000 members were not run and 1,040 members ran two of the five paths through the route: 25
+arc-length steps took 137.8 s (one run) and 10 load factors a median 53.2 s (three runs). The bound comes from grids of 96, 168, 252 and 480 members, added after the
 procedure (post hoc). By the registered rule it is 16,968 member-states (168 members, 101 states: 54.2 s through the
 route; through the page a median 56.4 s, 49.8 to 57.3 s, four runs). That rule admits a path measured over 60 s (480
 members, 26 states, 12,480 member-states: 85.3 s), so a path whose estimate is over 60 s is refused as well (post
-hoc); every measured path that the two rules admit took at most 60 s. A record at the bound is about 0.6 MB, so the
+hoc); every measured path that the two rules admit took at most 60 s. The estimate is cautious under load control:
+1,040 members with 10 load factors (53.2 s) are estimated at 179 s and refused. A record at the bound is about 0.6 MB, so the
 64 MB record bound does not bind. After the record arrives, the chart and the shape are drawn in a median 0.36 s,
 and a state change is redrawn in a median 17 ms (at most 18 ms), headless Chromium with SwiftShader.
 
