@@ -1425,6 +1425,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Laminated plates and thermal bending: not established: "Same tool: a clamped bimetal (60 mm on 40 mm) under ΔT = 100·x K; Reference: as above; Result: **registered, not met: 1.8e-2 at n = 64 (bound 5e-3)**"
+- **Item** ([Validation](../packages/galerkin/laminated_plate.md#validation)): Case: Same, whole solves: such films on a plate, a tilted flat shell and a cylinder panel, h/L = 0.1 and 0.01, 8 × 8 cells: 112 frequency, buckling and static answers; Reference: the same equations and section in 80-bit arithmetic; Result: within 1e-6: met, 3.4e-7 (5e-5 before). Within twice `rounding_error_estimate` + 1e-9: **registered, not met in 10 of 112**, all at a modulus ratio of 1e12, at most 6.3e-9 off: the estimate does not see what the section still loses
+  - **Cause:** "the estimate does not see what the section still loses"
+  - **Next action:** not documented
+  - **Impact:** Laminated plates and thermal bending: not established: "registered, not met in 10 of 112"
+- **Item** ([Validation](../packages/galerkin/laminated_plate.md#validation)): Case: Same: A, B, D and thermal resultants of 2,000 random laminates of 1 to 40 plies; Reference: same, relative to the sum of the plies' shares; Result: **registered, not met: 1.004e-14 (bound 1e-14)**, one moment of a through-thickness gradient; the others within 8.1e-15
+  - **Cause:** "one moment of a through-thickness gradient"
+  - **Next action:** not documented
+  - **Impact:** Laminated plates and thermal bending: not established: "1.004e-14 (bound 1e-14)"
+- **Item** ([Validation](../packages/galerkin/laminated_plate.md#validation)): Case: Same: static, frequency and buckling answers of eight real laminates before and after the change, h/L = 0.05 and 0.01; Reference: the earlier answers; Result: **registered, not met: 40 of 96 differ by more than 1e-12**, at most 2e-9 (a steel film on rubber). Post hoc: changes of the section in the last bit move the answers as much; the static answers of all but that laminate agree within 2e-15
+  - **Cause:** "changes of the section in the last bit move the answers as much"
+  - **Next action:** not documented
+  - **Impact:** Laminated plates and thermal bending: not established: "40 of 96 differ by more than 1e-12"
 
 ### [level_set.md](../packages/galerkin/level_set.md)
 

@@ -72,9 +72,11 @@ def section(layers, k):
     z = -0.5 * h + np.concatenate([[0.0], np.cumsum(t)])
     a, b, d, s = np.zeros((3, 3)), np.zeros((3, 3)), np.zeros((3, 3)), np.zeros((2, 2))
     n0, m0, ng, mg = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3)
-    for ply, z0, z1 in zip(layers, z[:-1], z[1:]):
+    for ply, p1, c in zip(layers, t, 0.5 * (z[:-1] + z[1:])):
         qb, qs, alpha = ply_matrices(ply)
-        p1, p2, p3 = z1 - z0, 0.5 * (z1 * z1 - z0 * z0), (z1 ** 3 - z0 ** 3) / 3.0
+        # the integrals of 1, z, z^2 over the ply from its thickness and middle: differences of its faces' heights would lose
+        # the digits of a thin ply, and a stiff thin ply on a soft thick one multiplies that by D / (D - B A^-1 B)
+        p2, p3 = p1 * c, p1 * (c * c + p1 * p1 / 12.0)
         a += p1 * qb
         b += p2 * qb
         d += p3 * qb
