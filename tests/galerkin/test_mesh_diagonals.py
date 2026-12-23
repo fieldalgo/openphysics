@@ -92,6 +92,15 @@ def test_refusals():
     rectangle_mesh(1.0, 1.0, 3, 5, "alternating")        # an open grid takes odd counts (not mirror-symmetric then)
 
 
+@pytest.mark.parametrize("nx, ny", [(4, 4), (4, 5), (5, 4), (5, 5)])
+def test_corner_triangles_go_only_with_even_counts(nx, ny):
+    for split in ("uniform", "alternating"):
+        mesh = rectangle_mesh(1.0, 1.0, nx, ny, split)
+        edge = np.isin(np.arange(mesh.num_nodes), np.concatenate(list(mesh.boundary.values())))
+        corners = int(edge[mesh.triangles].all(axis=1).sum())
+        assert corners == (0 if split == "alternating" and nx % 2 == ny % 2 == 0 else 2)
+
+
 def test_a_symmetric_block_gives_a_symmetric_answer():
     r = solve_elasticity(rectangle_mesh(1.0, 1.0, 8, 8, "alternating"), youngs_modulus=1.0, poisson_ratio=0.3,
                          plane="strain", traction={"top": (0.0, -1.0)},
