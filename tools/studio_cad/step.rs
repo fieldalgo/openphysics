@@ -156,6 +156,7 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
         return Err(Error::new("CAD_WORKER", "/protocol", format!("A STEP list request takes protocol {PROTOCOL}")));
     }
     let text = object.get("text").and_then(Value::as_str).ok_or_else(|| Error::new("CAD_SCHEMA", "/text", "A STEP list request needs its text"))?;
+    listing_started(text.len());
     let mut reply = listing(text)?;
     // the length unit the file states for each solid (v16 section 4.6), which the kernel does not keep
     if let Some(file) = units::Units::read(text) {
@@ -230,12 +231,13 @@ fn needs_repair(report: &kernel::ImportReport, b: &kernel::ImportedBody) -> bool
 
 /// What closed solid `index` of `imp` is handed to a `repair` with (v16 section 4.4): the failing tests' names
 /// and the largest gap the kernel certifies, as the import itself decides ([`read_closed`]); `None` for a
-/// solid not handed over. Only a closed solid the import report finds failing the check is judged. Judged on
-/// the body as the import reads it, before anything measures it.
+/// solid not handed over. Only a closed solid the import report finds failing the check is judged, and only
+/// while the listing has the time for it ([`time_to_judge`]). Judged on the body as the import reads it,
+/// before anything measures it.
 fn hand_over(imp: &kernel::StepImport, index: usize) -> Option<(Vec<String>, f64)> {
     let b = &imp.bodies[index];
     let report = imp.report.settled().unwrap_or_else(|| imp.report.clone());
-    if !b.closed || !needs_repair(&report, b) {
+    if !b.closed || !needs_repair(&report, b) || LISTING.get().is_some_and(|(start, limit)| !time_to_judge(start.elapsed(), *limit)) {
         return None;
     }
     let (body, face_origin) = settled(imp, index);
@@ -244,6 +246,24 @@ fn hand_over(imp: &kernel::StepImport, index: usize) -> Option<(Vec<String>, f64
         Closed::Invalid { tolerance: Some((_, _, _, names, gap)), .. } => Some((names, gap)),
         _ => None,
     }
+}
+
+/// When this listing started and the server's limit on it; unset outside a listing (the unit tests).
+static LISTING: std::sync::OnceLock<(std::time::Instant, std::time::Duration)> = std::sync::OnceLock::new();
+
+/// Record that a listing of `bytes` of file text starts: the server stops it after 20 s plus 3 s per MiB
+/// (cad_document_v7.md section 10).
+pub fn listing_started(bytes: usize) {
+    let limit = std::time::Duration::from_secs_f64(20.0 + 3.0 * bytes as f64 / (1024.0 * 1024.0));
+    let _ = LISTING.set((std::time::Instant::now(), limit));
+}
+
+/// Whether a hand-over may still be judged `took` into a listing the server stops at `limit`: with at least
+/// three times `took` left. Judging runs the import's repair and checks again; on the public files that have
+/// such a solid it took 1.4 to 3.1 times what the listing had taken before it, and a listing that runs into
+/// its limit shows the user no solid at all.
+fn time_to_judge(took: std::time::Duration, limit: std::time::Duration) -> bool {
+    limit.saturating_sub(took) >= took * 3
 }
 
 /// The import `kernel::step_import` returns, from a shared one: once the reader's check of the parts has
@@ -1301,6 +1321,16 @@ mod tests {
             p.push([0.0, 10.0 * (1.0 - t), 5.0]);
         }
         p.into_iter().map(|q| q.map(|v| v * scale)).collect()
+    }
+
+    #[test]
+    fn a_hand_over_is_judged_only_with_three_times_the_time_taken_left() {
+        use std::time::Duration;
+        let limit = Duration::from_secs(24);
+        assert!(super::time_to_judge(Duration::from_millis(1500), limit));
+        assert!(super::time_to_judge(Duration::from_secs(6), limit));
+        assert!(!super::time_to_judge(Duration::from_millis(6001), limit));
+        assert!(!super::time_to_judge(Duration::from_secs(30), limit)); // already past the limit
     }
 
     #[test]
