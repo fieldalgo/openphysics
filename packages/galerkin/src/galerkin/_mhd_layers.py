@@ -99,7 +99,16 @@ def _wall_cell(points, cells, corners, normal, owner, thickness):
     return found
 
 
-def count_layers(points, cells, labels, corners, normal, owner, field, viscosity, conductivity):
+def _half_extent(points, direction):
+    """(W,) half the extent of the body along each unit ``direction`` (W, d)."""
+    unique, back = np.unique(direction, axis=0, return_inverse=True)
+    half = np.empty(len(unique))
+    for start in range(0, len(unique), 256):
+        half[start:start+256] = np.ptp(unique[start:start+256]@points.T, axis=1)/2
+    return half[back.ravel()]
+
+
+def count_layers(points, cells, labels, corners, normal, owner, field, viscosity, conductivity, *, gradient=None):
     """``LayerCells`` of W wall faces of the simplex mesh ``points`` (N, d), ``cells`` (T, d+1).
 
     ``labels`` (W,) names, ``corners`` (W, d) nodes, ``normal`` (W, d) outward, ``owner`` (W,) the cell on the wall,
@@ -108,27 +117,33 @@ def count_layers(points, cells, labels, corners, normal, owner, field, viscosity
     A wall crossed by the field has a Hartmann layer sqrt(mu/sigma)/|B . n|, one along it a side layer
     sqrt(H sqrt(mu/sigma)/|B|) with H half the extent of the body along B. Where the first would be thicker
     than the second (a wall nearly along the field) the side layer is counted.
+
+    ``gradient`` (W, 2) T/m, in 2D and in place of ``field``, is that of a field normal to the plane. A uniform one does
+    nothing; one that varies couples stream function and current through its gradient G alone, with
+    d^6/dn^6 = (sigma/mu) G^2 d^2/ds^2 near a wall, n across it and s along the lines of equal field. A wall that these
+    lines cross has the layer sqrt(sqrt(mu/sigma)/(G |s . n|)), one along them (H sqrt(mu/sigma)/G)^(1/3) with H half
+    the extent along them. The thinner is counted as a side layer.
     """
     hartmann, side = {}, {}
+    if gradient is not None:
+        field = np.column_stack([-gradient[:, 1], gradient[:, 0]])
     size = np.linalg.norm(field, axis=1)
     rows = np.flatnonzero((size > 0) & (conductivity > 0))
     if not len(rows):
         return LayerCells(hartmann, side)
     direction, size, labels = field[rows]/size[rows, None], size[rows], np.asarray(labels, dtype=object)[rows]
-    unique, back = np.unique(direction, axis=0, return_inverse=True)
-    half = np.empty(len(unique))
-    for start in range(0, len(unique), 256):
-        half[start:start+256] = np.ptp(unique[start:start+256]@points.T, axis=1)/2
-    half = half[back.ravel()]
+    half = _half_extent(points, direction)
     delta = np.sqrt(viscosity[rows]/conductivity[rows])/size
     across = np.abs(np.sum(direction*normal[rows], axis=1))
-    side_thickness = np.sqrt(half*delta)
+    side_thickness = np.sqrt(half*delta) if gradient is None else np.cbrt(half*delta)
     hartmann_thickness = np.where(across > PARALLEL, delta/np.maximum(across, PARALLEL), np.inf)
+    if gradient is not None:
+        hartmann_thickness = np.sqrt(hartmann_thickness)
     crossed = hartmann_thickness <= side_thickness
     thickness = np.where(crossed, hartmann_thickness, side_thickness)
     count = thickness/_wall_cell(points, cells, corners[rows], normal[rows], owner[rows], thickness)
     for tag in dict.fromkeys(labels.tolist()):
-        for table, kind in ((hartmann, crossed), (side, ~crossed)):
+        for table, kind in ((hartmann, crossed & (gradient is None)), (side, ~crossed | (gradient is not None))):
             pick = (labels == tag) & kind
             if np.any(pick):
                 table[tag] = float(count[pick].min())
