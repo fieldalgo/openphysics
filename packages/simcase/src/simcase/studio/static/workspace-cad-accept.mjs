@@ -65,6 +65,19 @@ export function acceptedImports(doc){
  return new Set((Array.isArray(doc.instances)?doc.instances:[]).flatMap(x=>of(parts.get(x?.part)?.commands).map(b=>`${x.id}:${b}`)));
 }
 
+/** The accepted bodies (as acceptedImports names them) that a `repair` on the same body follows (section 4.9
+ * "Accepted, then repaired"): the repair worked on the body as read, which keeps `accepted`. */
+export function repairedAccepted(doc){
+ const of=commands=>{
+  const list=Array.isArray(commands)?commands:[],out=[];
+  list.forEach((c,i)=>{if(c?.op==='import'&&c.accept==='kernel_check'&&text(c.body)&&list.slice(i+1).some(d=>d?.op==='repair'&&d.body===c.body))out.push(c.body);});
+  return out;
+ };
+ if(doc?.kind!=='assembly')return new Set(of(doc?.commands));
+ const parts=new Map((Array.isArray(doc.parts)?doc.parts:[]).map(p=>[p?.id,p]));
+ return new Set((Array.isArray(doc.instances)?doc.instances:[]).flatMap(x=>of(parts.get(x?.part)?.commands).map(b=>`${x.id}:${b}`)));
+}
+
 /**
  * Whether `x` is a record's `accepted_bodies` (section 4.9 "Every result says so"): at least one `{body, tests}`,
  * no body twice, each body imported by the run's document with the key.
@@ -85,12 +98,23 @@ export function acceptableWords(acceptable){
 }
 
 /** The warning beside a run's results, {en, ko}, or null when the record has no `accepted_bodies`. `name(body)`
- * gives a body's display name. */
-export function acceptedWarning(record,name=b=>b){
+ * gives a body's display name; `repaired` the accepted bodies a repair followed (repairedAccepted of the record's
+ * document, by default). A body used as read is worded so; one repaired after its accepted import (section 4.9
+ * "Accepted, then repaired") says that the repair worked on the body as read. */
+export function acceptedWarning(record,name=b=>b,{repaired=repairedAccepted(record?.document)}={}){
  const list=record?.accepted_bodies;
  if(!Array.isArray(list)||!list.length)return null;
- const each=list.map(b=>{const t=b.tests.map(acceptTestWords);return {en:`${name(b.body)}: ${t.map(x=>x.en).join('; ')}`,ko:`${name(b.body)}: ${t.map(x=>x.ko).join('; ')}`};});
+ const fixed=list.filter(b=>repaired.has(b.body));
+ const each=list.map(b=>{const t=b.tests.map(acceptTestWords);
+  const after=fixed.length&&fixed.length<list.length&&repaired.has(b.body)?{en:' (then repaired)',ko:'(그 뒤 수리함)'}:{en:'',ko:''};
+  return {en:`${name(b.body)}${after.en}: ${t.map(x=>x.en).join('; ')}`,ko:`${name(b.body)}${after.ko}: ${t.map(x=>x.ko).join('; ')}`};});
  const one=list.length===1;
+ if(fixed.length===list.length)
+  return {en:`Imported despite the kernel's strict check, then repaired: the repair worked on ${one?'this body':'these bodies'} as read. ${each.map(x=>x.en).join('. ')}. Check the results near those edges and faces.`,
+   ko:`커널의 엄격한 검사를 통과하지 못했지만 가져온 뒤 수리했습니다: 수리는 이 바디${one?'':'들'}를 읽은 그대로에서 시작했습니다. ${each.map(x=>x.ko).join('. ')}. 해당 모서리와 면 가까이의 결과를 확인하세요.`};
+ if(fixed.length)
+  return {en:`Imported despite the kernel's strict check: these bodies were used as read, or repaired after the import where said. ${each.map(x=>x.en).join('. ')}. Check the results near those edges and faces.`,
+   ko:`커널의 엄격한 검사를 통과하지 못했지만 가져왔습니다: 이 바디들은 읽은 그대로 쓰였거나, 적힌 곳은 가져온 뒤 수리했습니다. ${each.map(x=>x.ko).join('. ')}. 해당 모서리와 면 가까이의 결과를 확인하세요.`};
  return {en:`Imported despite the kernel's strict check: ${one?'this body was':'these bodies were'} used as read. ${each.map(x=>x.en).join('. ')}. These tests leave the shape for analysis as it is; check the results near those edges and faces.`,
   ko:`커널의 엄격한 검사를 통과하지 못했지만 가져왔습니다: 이 바디${one?'는':'들은'} 읽은 그대로 쓰였습니다. ${each.map(x=>x.ko).join('. ')}. 이 시험들은 해석용 형상을 바꾸지 않지만, 해당 모서리와 면 가까이의 결과를 확인하세요.`};
 }
