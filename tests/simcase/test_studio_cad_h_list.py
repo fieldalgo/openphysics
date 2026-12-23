@@ -6,8 +6,9 @@ Each line is byte for byte the reply of `--plc --h-mm=<h>` asked alone, with the
 refusal of that size's sampling, or a refusal before the sampling (which then stands on every size's line). The
 documents are the NIST FTC-11 import (cone bands beside smaller faces), a revolved ring with a 0.1 mm fillet sampled
 with its edge points, two discs stacked as an assembly and two boxes that overlap. With the import cache, a size whose
-reply is kept comes from the cache and the others from the one replay, still in the list's order. The tests need the
-pinned CAD worker; without it they are skipped, not passed.
+reply is kept comes from the cache and the others from the one replay, still in the list's order. Studio's
+`cad_replay.replay(..., h_list=[...])` returns one result per size, each what `h_mm` set to that size returns. The tests
+that run the worker need the pinned CAD worker; without it they are skipped, not passed.
 """
 import json
 import os
@@ -127,3 +128,33 @@ def test_the_list_s_own_refusals_are_one_line_before_the_document_is_read(worker
     reply = json.loads(out)
     assert out.count(b"\n") == 1
     assert (reply["ok"], reply["code"], reply["refused"]) == (False, "CAD_WORKER", message)
+
+
+def test_studio_s_replay_gives_one_result_per_size_as_asked_alone(worker, monkeypatch):
+    monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", worker)
+    make, h, _ = CASES["fillet_ring"]
+    doc, sizes = make(), [2 * h, h, h / 2]
+    alone = [cad_replay.replay(doc, for_mesh=True, h_mm=s, edge_points=True) for s in sizes]
+    assert all(r["ok"] for r in alone)
+    assert cad_replay.replay(doc, for_mesh=True, h_list=sizes, edge_points=True) == alone
+    # a refusal before the sampling stands on every size
+    overlap = cad_replay.replay(boxes(2), for_mesh=True, h_mm=2.0)
+    assert overlap["code"] == "CAD_MESH_UNSUPPORTED"
+    assert cad_replay.replay(boxes(2), for_mesh=True, h_list=[2.0, 1.0]) == [overlap] * 2
+
+
+@pytest.mark.parametrize("options, count", [
+    (dict(for_mesh=True, h_list=[]), 1), (dict(for_mesh=True, h_list=[1.0] * 17), 1),
+    (dict(for_mesh=True, h_list=["1"]), 1), (dict(for_mesh=True, h_list=[True]), 1), (dict(for_mesh=True, h_list=1.0), 1),
+    (dict(h_list=[2.0, 1.0]), 2), (dict(for_mesh=True, h_mm=1.0, h_list=[2.0, 1.0]), 2),
+])
+def test_studio_s_replay_refuses_a_list_that_is_not_1_to_16_sizes_for_a_mesh(options, count):
+    out = cad_replay.replay(P.ring(), **options)
+    assert out == [{"ok": False, "code": "CAD_SCHEMA", "path": "/h_list",
+                    "refused": "h_list is 1 to 16 sizes in mm, for a mesh, in place of h_mm."}] * count
+
+
+def test_studio_s_replay_passes_the_worker_s_own_refusal_to_every_size(worker, monkeypatch):
+    monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", worker)
+    out = cad_replay.replay(P.ring(), for_mesh=True, h_list=[2.0, 0.5], curve_tolerance_mm=1.0)
+    assert out == [{"ok": False, "code": "CAD_WORKER", "refused": "--curve-tolerance-mm must be at most --h-mm"}] * 2
