@@ -307,6 +307,26 @@ def wall_starts(doc, mesh) -> None:
                 f"t = 0 and touches regions starting at {given}. {advice}", where)
 
 
+#: the region helpers' names of the boundary groups, in this kind's words
+_GROUP_NAMES = {"outward_flux_w_m2": "inward_heat_flux", "convection": "convection",
+                "dirichlet_temperature_k": "prescribed_temperature"}
+
+
+def doubled_edges(doc, mesh) -> None:
+    """Refuse, by name and before the solve, two boundary entries of one group on the same mesh edges (a side and a
+    selection of it would apply its flux or convection twice) and a flux or convection on edges that another name
+    holds at a prescribed temperature (``thermal_regions._refuse_doubled_edges``, the region heat kinds' check)."""
+    from .diagnostics import _LEADING_PATH
+    from .thermal_regions import _refuse_doubled_edges
+    name, p, path = _entry(doc)
+    try:
+        _refuse_doubled_edges(mesh, path, dict(p.get("inward_heat_flux") or {}), dict(p.get("convection") or {}),
+                              dict(p.get("prescribed_temperature") or {}), lambda k: _GROUP_NAMES.get(k, k))
+    except DocumentError as exc:
+        found = _LEADING_PATH.match(str(exc))
+        _refuse(str(exc), found.group(1) if found else path)
+
+
 def build_mesh(doc):
     """``(mesh, {region: material})`` of a validated region document, with the mesher's diagnostics."""
     from .thermal_regions import build_region_mesh, component_03, handoff_03, mesh_diagnostics_03
@@ -327,6 +347,7 @@ def run_regions(doc, verbose=True):
     for d in doc.diagnostics:
         if d not in given.diagnostics:
             given.diagnostics.append(d)
+    doubled_edges(doc, mesh)
     kw = solver_inputs(doc, mesh, region_materials)
     wall_starts(doc, mesh)
     t_mesh = time.perf_counter() - t0
