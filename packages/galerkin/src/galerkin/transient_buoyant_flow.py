@@ -44,6 +44,7 @@ from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy
 from .core.triangles import triangle_geometry
 from .mesh import Mesh
+from .property_laws import as_law
 
 __all__ = ["TransientBuoyantFlowConvergenceError", "TransientBuoyantFlowResult", "solve_transient_buoyant_flow"]
 
@@ -555,6 +556,11 @@ def solve_transient_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_v
                         ("prescribed_temperature", prescribed_temperature), ("inward_heat_flux", inward_heat_flux),
                         ("convection", convection), ("probes", probes)):
         refuse_tagged_text(name, value)
+    for name, value in (("dynamic_viscosity", dynamic_viscosity), ("thermal_conductivity", thermal_conductivity)):
+        if any(as_law(v) is not None for v in (value.values() if isinstance(value, Mapping) else (value,))):
+            raise ValueError(f"{name}: temperature laws are for the steady engine only "
+                             "(galerkin.buoyant_flow.solve_buoyant_flow); the transient engine takes constants, per "
+                             "region")
     if not isinstance(mesh, Mesh) or mesh.regions is None or mesh.region_names is None:
         raise ValueError("mesh must be a galerkin.mesh.Mesh with named regions")
     for name, value, what in (("prescribed_velocity", prescribed_velocity, "velocities (m/s)"),
@@ -608,6 +614,7 @@ def solve_transient_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_v
         raise ValueError("isobaric_expansion_coefficient must be >= 0")
     system.tolerance = tolerance                       # the rounding floor of the residual scales is relative to it
     start = _initial_state(system, mesh, t, dt, initial, initial_temperature, initial_velocity)
+    system.initial_note = _other_properties(system, initial)
     if isinstance(initial, TransientBuoyantFlowResult):
         dt = float(initial.time_step)                  # checked equal to 1e-12 above; the same number continues BDF2
     probe = _probes(system, probes)
@@ -695,6 +702,31 @@ def _same_fluid(result, system):
     return all(tuple(theirs["regions"]) == tuple(mine.region_names)
                and np.array_equal(np.asarray(theirs["nodes"]), np.asarray(mine.nodes))
                for theirs, mine in zip(result.fluid_parts, system.parts))
+
+
+def _other_properties(system, initial):
+    """The warning when ``initial`` is a steady result computed with other mu or k than this run's constants (for
+    example with temperature laws, which this engine does not take), or None."""
+    if not isinstance(initial, BuoyantFlowResult):
+        return None
+    found = []
+    for name, ranges, mesh, values, unit in (
+            ("dynamic_viscosity", initial.dynamic_viscosity, system.fluid, system.mu_f, "Pa s"),
+            ("thermal_conductivity", initial.thermal_conductivity, system.mesh, system.k, "W/(m K)")):
+        regions = np.asarray(mesh.regions)
+        for r, region in enumerate(mesh.region_names):
+            mine = values[regions == r]
+            if region not in ranges or not len(mine):
+                continue
+            lo, hi = ranges[region]
+            if max(abs(lo - mine.min()), abs(hi - mine.max())) > 1e-12 * max(abs(hi), abs(float(mine.max()))):
+                found.append(f"{name} of region {region!r} {lo:.4g} to {hi:.4g} {unit} there, {float(mine.min()):.4g} "
+                             f"{unit} here")
+    if not found:
+        return None
+    return ("initial: the steady result was computed with other properties (" + "; ".join(found) + "): this run "
+            "starts from the state of another problem, so its first steps relax to this one's (temperature laws are "
+            "for the steady engine only; this engine takes constants)")
 
 
 def _initial_state(system, mesh, t, dt, initial, initial_temperature, initial_velocity):
@@ -1070,6 +1102,8 @@ def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, p
     warnings = in_time(warnings)
     if extremes is not None:
         warnings, rayleigh = extremes.merge(warnings, rayleigh)
+    if getattr(system, "initial_note", None):
+        warnings.append(system.initial_note)
     if jumps:
         at = ", ".join(f"t = {where:.6g} s (step to {reached:.6g} s, inputs change by {size:.3g})"
                        for reached, where, size in jumps[:3]) + (f" and {len(jumps) - 3} more" if len(jumps) > 3 else "")
