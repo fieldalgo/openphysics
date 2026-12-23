@@ -93,6 +93,11 @@ the same factorization gives `displacement` (N, 3) in m, the periodic fluctuatio
 (T, 6) in Pa, the microscopic stress of the cell heated by 1 K; its mean is zero. The coefficients are constants, and
 α of a region may be negative or zero.
 
+**Choosing the mesh for the expansion.** Its mesh error can be several times that of the stiffness. For a cube inclusion
+with moduli in the ratio of [E8](#thermal-expansion) it was about three times the error of the bulk modulus: 4.4, 1.5 and
+0.78 % at 8, 16 and 24 cubes per side, against 1.5, 0.50 and 0.26 % (n = 24 was run after the verdict on E8). Compare two
+meshes of your own cell. The [unit cell tutorial](unit_cell_tutorial.md) does so.
+
 A 2D mesh is refused. The in-plane values of a plane-strain cell hold the constraint (a factor 1 + ν for one
 material), so a later plane-strain or 3D solve would count it twice; extrude the cross-section by one layer of elements
 instead.
