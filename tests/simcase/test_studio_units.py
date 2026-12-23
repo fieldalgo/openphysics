@@ -84,7 +84,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # the species kind is a document for the command line and the API (simcase.species_transport2d)
             "species.transport2d",
             # phase-field fracture documents are for the command line and the API (simcase.mechanics_fracture2d)
-            "mechanics.phase_field_fracture2d"}
+            "mechanics.phase_field_fracture2d", "em.electrostatic_actuation2d"}
 
 
 @pytest.fixture
