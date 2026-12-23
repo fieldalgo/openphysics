@@ -121,6 +121,19 @@ export function structureTimes(record){
  * smallest principal stress, the displacement's size and, for a thermo-structural run, the load
  * temperature. [{key, en, ko}]; empty when the record keeps no maps.
  */
+/**
+ * What a structural map's colours are, {en, ko} (stage 8, item 9; version 11 section 8): a stress map holds, at
+ * each surface node, the volume-weighted mean of the stresses of the tetrahedra around it, each tetrahedron's
+ * stress being its mean; the displacement and the load temperature are nodal values.
+ */
+export function structureMapValuesText(key){
+ if(['von_mises','principal_max','principal_min'].includes(key))return {en:'Colours: at each surface node, the volume-weighted mean of the stresses of the tetrahedra around it (each tetrahedron holds one mean stress). Not a peak at a point.',
+  ko:'색: 표면 절점마다 둘레 사면체 응력의 부피 가중 평균(사면체마다 평균 응력 하나). 한 점의 최댓값이 아닙니다.'};
+ if(key==='displacement')return {en:'Colours: the displacement at each surface node (nodal values).',ko:'색: 표면 절점마다의 변위(절점 값).'};
+ if(key==='temperature')return {en:'Colours: the load temperature at each surface node (nodal values).',ko:'색: 표면 절점마다의 하중 온도(절점 값).'};
+ return null;
+}
+
 export function structureMaps(record){
  const s=record?.surface;if(!isStructuralRecord(record)||record.maps!=='kept'||!s)return [];
  const out=[];
@@ -281,12 +294,15 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
    const s=shownScale(),scaleWords=s===0?word('undeformed','변형 없음'):s===1?word('true scale','실제 크기'):`× ${s.toLocaleString(word('en-US','ko-KR'))}`;
    const head=resultHead({stale,title:`${title} · ${mapName} · ${scaleWords}`,word,pick:t=>word(t.en,t.ko),
     onModel:()=>{releaseCentre('structure',key);render();}});
+   // stage 8 (item 9, step c): the deformation scale is set in the header, beside what it draws
+   head.append(el('p',{className:'cad-result-controls'},el('label',{},word('Deformation scale ','변형 배율 '),scale),' ',autoButton,' ',scaleNote));
+   const valuesNote=structureMapValuesText(k),values=valuesNote?el('p',{className:'cad-structure-values'}):null;if(values)cadText(values,valuesNote);
    const {shown,partial}=shownBodies(record,hidden);
    const index=time?time.valueAsNumber:null;
    const sub=partial&&shown.length?bodyFieldSurface(record,shown):null;
    const surface=partial&&!sub?null:structureSurface(partial?{...record,surface:sub}:record,k,shownScale(),index);
    if(!surface){dropMapViewer(state.viewers,key);if(partial)cadText(legend,NO_BODY_TEXT);
-    host.replaceChildren(head,legend,...choice?[choice]:[]);return;}
+    host.replaceChildren(head,legend,...values?[values]:[],...choice?[choice]:[]);return;}
    const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
    const {canvas,viewer}=await keptMapViewer(state.viewers,key,()=>{
     const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className='cad-structure-map-canvas';
@@ -300,8 +316,9 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
    cadText(legend,{en:`Blue ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — Red ')}${tail.en}`,
     ko:`파랑 ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — 빨강 ')}${tail.ko}`});
    legend.dataset.unit=unit;
-   host.replaceChildren(head,colourBar({lo:surface.temperature_min.value,hi:surface.temperature_max.value,unit,title:mapName,word}),
-    legend,...choice?[choice]:[],view);
+   const end=v=>unit==='Pa'?stressText(v.value):unit==='mm'?lengthMm(v.value):`${g(v.value)} ${unit}`,loText=end(surface.temperature_min),hiText=end(surface.temperature_max);
+   host.replaceChildren(head,colourBar({lo:surface.temperature_min.value,hi:surface.temperature_max.value,unit,title:mapName,word,loText,hiText}),
+    legend,...values?[values]:[],...choice?[choice]:[],view);
    viewer.load(surface);
   };
   choose.onchange=()=>{
@@ -313,7 +330,7 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
   autoButton.onclick=()=>{delete state.scale[key];scale.value=String(auto);show(choose.value);};
   if(time)time.oninput=()=>{state.time[key]=time.valueAsNumber;show(choose.value);};
   words();
-  box.append(el('p',{},el('label',{},word('Map ','지도 '),choose),' ',el('label',{},word('Deformation scale ','변형 배율 '),scale),' ',autoButton,' ',scaleNote),
+  box.append(el('p',{},el('label',{},word('Map ','지도 '),choose),' ',el('span',{className:'cad-study-map-where'},word('(drawn in the Graphics view)','(그래픽 보기에 그림)'))),
    ...time?[el('p',{className:'cad-structure-time'},el('label',{},word('Time ','시각 '),time),' ',timeLabel)]:[]);
   timeWords();
   // a closed run (a <details> host) draws its map when first opened
