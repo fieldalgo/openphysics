@@ -351,3 +351,7 @@ from .richards2d_examples import RICHARDS_RAIN_DITCH
 EXAMPLES.update(richards_rain_ditch=RICHARDS_RAIN_DITCH)
 from .compressible_flow2d_examples import COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK
 EXAMPLES.update(compressible_wedge_oblique_shock=COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK)
+from .mhd2d_examples import (MHD_CHANNEL_BRAKE2D, MHD_DUCT_LITHIUM_HUNT, MHD_DUCT_THICK_WALLS,
+                             MHD_PUMP2D)
+EXAMPLES.update(mhd_duct_lithium_hunt=MHD_DUCT_LITHIUM_HUNT, mhd_duct_thick_walls=MHD_DUCT_THICK_WALLS,
+                mhd_channel_brake2d=MHD_CHANNEL_BRAKE2D, mhd_pump2d=MHD_PUMP2D)

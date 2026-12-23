@@ -996,9 +996,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-MOVING-BODIES of em.moving_conductor3d (one motion region of several bodies): 172 and 86 until then.
     # W-MOVING-RESOLUTION of em.moving_conductor3d (motion not resolved on the mesh): 173 and 87 until then.
     # Seven warnings and I-FIRST-DAMAGE-AT-HOLE of mechanics.laminate_damage2d: 174, 88 and 29 until then.
-    assert len(codes) == 182
+    # W-MHD-HARTMANN-LAYER, W-MHD-SIDE-LAYER, W-MHD-TURBULENT, W-MHD-WALL and W-MHD-ENGINE of flow.mhd_duct2d and
+    # flow.mhd2d: 182 and 95 until then.
+    assert len(codes) == 187
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 95
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 100
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 30
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -2664,10 +2666,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("document", "api"), name
     # galerkin.mhd_duct adds the first two bases of MHD_DUCT_MENUS and the three of MHD_DUCT_OUTPUT_ONLY (axial_velocity also as
     # a mean), the result place of pressure_gradient and the api place of volumetric_flow_rate: 745 and 997 until then.
-    assert units.quantity("pressure_gradient").places == units.quantity("volumetric_flow_rate").places == (
-        "api", "result")
+    # The document place of these two and of the next two came with flow.mhd_duct2d and flow.mhd2d.
+    for name in ("pressure_gradient", "volumetric_flow_rate"):
+        assert units.quantity(name).places == ("document", "api", "result")
+    for name in ("wall_sheet_conductance", "spanwise_electric_field"):
+        assert "document" in units.quantity(name).places
     # galerkin.mhd adds spanwise_electric_field (api, result): 750 and 1003 until then.
-    assert units.quantity("spanwise_electric_field").places == ("api", "result")
+    assert units.quantity("spanwise_electric_field").places == ("document", "api", "result")
     # the thin walls of galerkin.mhd3d add wall_joule_power (result): 751 and 1004 until then.
     assert len(units._ENTRIES) == 798 and len(names) == 1054
 
