@@ -1,0 +1,157 @@
+[
+ {
+  "id": "slab",
+  "title": "Heated slab: conductivity and flux from five probes",
+  "document": {
+   "openphysics": "0.3",
+   "name": "slab",
+   "geometry": {
+    "length_unit": "mm",
+    "depth": null,
+    "domain": {
+     "xmin": 0,
+     "xmax": 20,
+     "ymin": 0,
+     "ymax": 2
+    },
+    "background": {
+     "material": "wall"
+    }
+   },
+   "materials": {
+    "wall": {
+     "thermal_conductivity": "2 W/(m K)"
+    }
+   },
+   "physics": {
+    "heat": {
+     "type": "thermal.steady2d",
+     "heat_source_density": "1e6 W/m^3",
+     "prescribed_temperature": {
+      "left": "300 K"
+     },
+     "inward_heat_flux": {
+      "right": "2e4 W/m^2"
+     }
+    }
+   },
+   "mesh": {
+    "element_size": "1 mm"
+   },
+   "results": {
+    "derived": [
+     {
+      "name": "T",
+      "type": "probe",
+      "field": "temperature",
+      "points": [
+       [
+        "2 mm",
+        "1 mm"
+       ],
+       [
+        "6 mm",
+        "1 mm"
+       ],
+       [
+        "10 mm",
+        "1 mm"
+       ],
+       [
+        "14 mm",
+        "1 mm"
+       ],
+       [
+        "18 mm",
+        "1 mm"
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  "spec": {
+   "parameters": [
+    {
+     "name": "k",
+     "path": "materials.wall.thermal_conductivity",
+     "lower": "0.5 W/(m K)",
+     "upper": "10 W/(m K)",
+     "start": "1 W/(m K)"
+    },
+    {
+     "name": "q",
+     "path": "physics.heat.inward_heat_flux.right",
+     "lower": "0 W/m^2",
+     "upper": "1e5 W/m^2",
+     "start": "5e4 W/m^2"
+    }
+   ],
+   "data": {
+    "result": "derived.T"
+   }
+  },
+  "csv": "name,value,unit,sigma\nT0,338.994,K,0.05\nT1,410.973,K,0.05\nT2,475.037,K,0.05\nT3,530.985,K,0.05\nT4,578.961,K,0.05\n"
+ },
+ {
+  "id": "bar",
+  "title": "Elastic bar: Young's modulus from a displacement and an energy",
+  "document": {
+   "openphysics": "0.3",
+   "name": "bar",
+   "geometry": {
+    "length_unit": "mm",
+    "depth": null,
+    "domain": {
+     "xmin": 0,
+     "xmax": 20,
+     "ymin": 0,
+     "ymax": 2
+    },
+    "background": {
+     "material": "steel"
+    }
+   },
+   "materials": {
+    "steel": {
+     "youngs_modulus": "200 GPa",
+     "poisson_ratio": 0.3
+    }
+   },
+   "physics": {
+    "bar": {
+     "type": "mechanics.elasticity2d",
+     "plane": "stress",
+     "prescribed_displacement": {
+      "left": {
+       "x": "0 mm",
+       "y": "0 mm"
+      }
+     },
+     "traction": {
+      "right": [
+       "1e8 Pa",
+       "0 Pa"
+      ]
+     }
+    }
+   },
+   "mesh": {
+    "element_size": "1 mm"
+   }
+  },
+  "spec": {
+   "parameters": [
+    {
+     "name": "E",
+     "path": "materials.steel.youngs_modulus",
+     "lower": "100 GPa",
+     "upper": "300 GPa",
+     "start": "150 GPa"
+    }
+   ],
+   "data": {}
+  },
+  "csv": "name,value,unit,sigma,result\nu,0.00998927,mm,1e-6,balance.maximum_displacement\nW,0.997861,J/m,1e-4,balance.strain_energy_per_depth\n"
+ }
+]

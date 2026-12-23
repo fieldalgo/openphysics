@@ -1973,6 +1973,13 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
 - `studio_shell_page.cjs`: 검사나 실행 중에 다른 문서를 열 때와 실행 뒤에 고칠 때.
 - `tools/studio_browser/shell_browser.mjs`: 로컬 브라우저 검사.
 
+## 매개변수 맞춤 페이지
+
+`/fit`의 매개변수 맞춤 페이지는 Studio의 별도 페이지입니다. `thermal.steady2d` 또는 `mechanics.elasticity2d`
+문서의 물리 값과 재료 값을 `simcase.fit`으로 CSV 파일의 행에 맞추고(한 번에 하나, 취소 가능), 오차 막대가 있는
+데이터, 모델, 선형화 신뢰대, 곡선 아래의 잔차와 맞춤의 매개변수, 표시, 상관을 보여 줍니다. [Studio의 매개변수
+맞춤](studio_fit.md)을 보세요.
+
 ## 2D 물리
 
 **Library → 2D physics**(2D 물리)를 고르면 2D 문제를 전용 화면에서 풉니다. 이 화면은 문제 종류 위의 틀입니다. 종류마다

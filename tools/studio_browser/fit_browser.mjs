@@ -1,0 +1,155 @@
+// Real-browser checks of Studio's parameter-fit page (/fit).
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+//
+// A local check, run in the browser job, not in the default pytest: it needs Playwright with a Chromium it can launch.
+// From the repository root, with a Studio server running:
+//   python -m simcase.studio --no-browser --port 8790 &
+//   node tools/studio_browser/fit_browser.mjs http://127.0.0.1:8790 out-dir
+// Checks (registered before the code, thresholds fixed):
+//  G9   at 1440 × 900 and 390 × 844: the slab example from load to band; a refusal with its CSV line; Cancel during a
+//       fit of runs of at least 0.5 s ("cancelled" within 2 s, the next fit starts); no console error, no CSP
+//       violation, no inline script or style attribute; no horizontal scroll at 390.
+//  G1   the parameter table's text equals the page's formatter applied to the record's values (G13 in the DOM).
+//  G12a the residuals drawn equal data − model of the record's rows, sign included.
+//  G6   in Korean, the status in Hangul; the fit's message verbatim (English), labelled.
+//  G10  toggling the band and switching a parameter's unit redraw within 100 ms (median of 20, 1440 × 900).
+// It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
+import {createRequire} from 'node:module';
+import {mkdir, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+
+const require = createRequire(import.meta.url);
+const {chromium} = require('playwright');
+const base = process.argv[2] || 'http://127.0.0.1:8790';
+const out = process.argv[3] || 'fit-browser';
+await mkdir(out, {recursive: true});
+const report = {base, checks: {}};
+let failed = false;
+const check = (name, ok, detail = {}) => { report.checks[name] = {ok, ...detail}; if (!ok) failed = true; console.log(`${ok ? 'PASS' : 'FAIL'} ${name} ${JSON.stringify(detail).slice(0, 300)}`); };
+
+async function openPage(browser, viewport) {
+  const page = await browser.newPage({viewport});
+  const seen = {console: [], pageErrors: []};
+  page.on('console', m => { if (m.type() === 'error') seen.console.push(m.text()); });
+  page.on('pageerror', e => seen.pageErrors.push(String(e)));
+  await page.addInitScript(() => {
+    window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
+  });
+  await page.goto(base + '/fit');
+  await page.waitForSelector('body[data-fit-ready="true"]');
+  return {page, seen};
+}
+const waitReady = page => page.waitForFunction(() => /^(Ready|준비됨)/.test(document.getElementById('status').textContent), null, {timeout: 30000});
+async function runFit(page, timeout = 120000) {
+  const before = await page.evaluate(() => window.fitPage.state.records.length);
+  await page.click('#run');
+  await page.waitForFunction(n => window.fitPage.state.records.length > n && !window.fitPage.state.running, before, {timeout});
+  return page.evaluate(() => window.fitPage.state.records.at(-1));
+}
+
+async function slabChecks(browser, viewport, tag) {
+  const {page, seen} = await openPage(browser, viewport);
+  await page.selectOption('#example', 'slab');
+  await waitReady(page);
+  const rec = await runFit(page);
+  const dom = await page.evaluate(() => {
+    const M = window.fitPage.model, r = window.fitPage.state.records.at(-1);
+    const rows = [...document.querySelectorAll('[data-fit-parameter]')].map(tr => ({
+      name: tr.dataset.fitParameter, value: tr.querySelector('[data-fit-value]').textContent,
+      title: tr.querySelector('[data-fit-value]').title, se: tr.querySelector('[data-fit-se]').textContent}));
+    const want = r.fit.parameters.map(p => ({name: p.name, value: M.formatValue(p.value, p.standard_error).text,
+      title: M.full(p.value), se: M.formatValue(p.standard_error, p.standard_error).text}));
+    const residualTitles = [...document.querySelectorAll('[data-fit-residual] title')].map(t => t.textContent);
+    const residualWant = r.fit.residuals.map(x => `${x.name}: ${M.full(x.data - x.model)} ${r.fit.residuals[0].unit}`);
+    return {rows, want, band: !!document.querySelector('[data-fit-band]'), residualTitles, residualWant,
+      inlineScripts: document.querySelectorAll('script:not([src])').length, styled: document.querySelectorAll('[style]').length,
+      scroll: document.documentElement.scrollWidth - window.innerWidth, csp: window.__csp.slice(),
+      status: document.querySelector('[data-fit-status]')?.dataset.fitStatus};
+  });
+  await page.screenshot({path: join(out, `slab-${tag}.png`), fullPage: true});
+  check(`G9 ${tag}: the slab from load to band`, rec.fit.status === 'converged' && dom.band && dom.status === 'converged', {status: dom.status, band: dom.band});
+  check(`G1/G13 ${tag}: the table equals the formatter on the record`, JSON.stringify(dom.rows) === JSON.stringify(dom.want), {rows: dom.rows});
+  check(`G12a ${tag}: the residuals drawn are data − model`, dom.residualTitles.length === 5 && JSON.stringify(dom.residualTitles) === JSON.stringify(dom.residualWant), {residuals: dom.residualTitles});
+  check(`G9 ${tag}: no inline script or style, no CSP violation`, dom.inlineScripts === 0 && dom.styled === 0 && dom.csp.length === 0, {csp: dom.csp, styled: dom.styled});
+  if (viewport.width === 390) check('G9 390: no horizontal scroll', dom.scroll <= 0, {overflow: dom.scroll});
+
+  // a refusal: a row whose value is not a number, shown with its path and CSV line
+  const csv = await page.inputValue('#csv');
+  await page.fill('#csv', csv.replace('T2,475.037', 'T2,abc'));
+  await page.waitForSelector('#refusal:not([hidden])', {timeout: 20000});
+  const refusal = await page.textContent('#refusal');
+  check(`G9 ${tag}: a refusal with its path and CSV line`, /data\.csv\[2\]/.test(refusal) && /CSV line 4/.test(refusal), {refusal});
+  await page.fill('#csv', csv);
+  await waitReady(page);
+  check(`G9 ${tag}: no console error`, seen.console.length === 0 && seen.pageErrors.length === 0, seen);
+  return page;
+}
+
+async function timings(page) {
+  const median = list => list.slice().sort((a, b) => a - b)[Math.floor(list.length / 2)];
+  const band = [], unit = [];
+  for (let i = 0; i < 20; i++) {
+    band.push(await page.evaluate(async () => {
+      const t0 = performance.now(); document.getElementById('show-band').click();
+      await new Promise(r => requestAnimationFrame(() => r())); return performance.now() - t0;
+    }));
+    unit.push(await page.evaluate(async i => {
+      const select = document.querySelector('[data-fit-unit="q"]'), t0 = performance.now();
+      select.value = select.options[i % select.options.length].value; select.dispatchEvent(new Event('change', {bubbles: true}));
+      await new Promise(r => requestAnimationFrame(() => r())); return performance.now() - t0;
+    }, i + 1));
+  }
+  check('G10: band toggle and unit switch redraw within 100 ms (median of 20)', median(band) <= 100 && median(unit) <= 100,
+    {band_ms: median(band), unit_ms: median(unit)});
+}
+
+async function korean(page) {
+  await page.selectOption('#language', 'ko');
+  const ko = await page.evaluate(() => ({status: document.querySelector('[data-fit-status]').textContent,
+    label: document.querySelector('.message small').textContent, message: document.querySelector('[data-fit-message]').textContent,
+    record: window.fitPage.state.records.at(-1).fit.message}));
+  check('G6: Korean status, the fit message verbatim and labelled', /[\uac00-\ud7a3]/.test(ko.status) && /영어 원문/.test(ko.label) && ko.message === ko.record, ko);
+  await page.selectOption('#language', 'en');
+}
+
+async function cancelCheck(page) {
+  // a slab meshed at 0.1 mm: each run takes about 0.6 s
+  await page.evaluate(async () => {
+    const x = window.fitPage.state.examples.find(e => e.id === 'slab'), doc = JSON.parse(JSON.stringify(x.document));
+    doc.mesh.element_size = '0.1 mm';
+    await window.fitPage.open(doc, {title: 'slab-fine', spec: x.spec, csvText: x.csv});
+  });
+  await waitReady(page);
+  await page.click('#run');
+  await page.waitForFunction(() => { const m = /(\d+) run/.exec(document.getElementById('status').textContent); return m && Number(m[1]) >= 2; }, null, {timeout: 60000});
+  const t0 = Date.now();
+  await page.click('#cancel');
+  await page.waitForFunction(() => /cancelled/.test(document.getElementById('status').textContent), null, {timeout: 10000});
+  const seconds = (Date.now() - t0) / 1000;
+  const kept = await page.evaluate(() => window.fitPage.state.records.length);
+  check('G9: Cancel during a fit reads cancelled within 2 s, nothing kept', seconds <= 2 && kept === 0, {seconds, kept});
+  await page.selectOption('#example', 'slab');
+  await waitReady(page);
+  const next = await runFit(page);
+  check('G9: the next fit starts and finishes', next.fit.status === 'converged', {status: next.fit.status});
+}
+
+const browser = await chromium.launch();
+try {
+  const wide = await slabChecks(browser, {width: 1440, height: 900}, '1440');
+  await timings(wide);
+  await korean(wide);
+  await wide.close();
+  const narrow = await slabChecks(browser, {width: 390, height: 844}, '390');
+  await narrow.close();
+  const {page} = await openPage(browser, {width: 1440, height: 900});
+  await cancelCheck(page);
+  await page.close();
+} catch (e) {
+  check('the browser run completed', false, {error: String(e && e.stack || e)});
+} finally {
+  await browser.close();
+  await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1) + '\n');
+}
+process.exit(failed ? 1 : 0);

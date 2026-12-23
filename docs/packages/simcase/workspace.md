@@ -2491,6 +2491,13 @@ Checks:
 - `studio_shell_page.cjs`: another document opened during a check or a run, and an edit after a run.
 - `tools/studio_browser/shell_browser.mjs`: a local browser check.
 
+## Parameter fit page
+
+The parameter-fit page at `/fit` is a separate Studio page: it fits physics and material values of a
+`thermal.steady2d` or `mechanics.elasticity2d` document to the rows of a CSV file with `simcase.fit`, one fit at a
+time with Cancel, and shows the data with error bars, the model, its linearized band, the residuals under the
+curve and the fit's parameters, flags and correlations. See [Parameter fit in Studio](studio_fit.md).
+
 ## 2D physics
 
 Choose **Library → 2D physics** to run a 2D problem on its own page. The page is a shell over problem types; each

@@ -612,6 +612,8 @@ Studio endpoint는 FastAPI test client로 검사하며, n_eff가 슬랩 참조�
 
 같은 서버의 `/workspace`에서 [실험적 모델 작업공간](workspace.md)을 사용할 수 있습니다. 네이티브 JavaScript 모듈과 별도 지원 범위 계약을 사용하며, 기존 광학·열 편집기도 유지됩니다.
 
+`/fit`의 [매개변수 맞춤 페이지](studio_fit.md)는 `thermal.steady2d` 또는 `mechanics.elasticity2d` 문서의 값을 `simcase.fit`으로 CSV 파일의 행에 맞추고 데이터, 모델, 신뢰대와 잔차를 그립니다.
+
 `/geometry-lab`의 실험적 [형상 실험실](geometry_lab.md)은 버전 1 형상 문서의 파라미터를 편집하고 정확 엔진의 영역 복합체를 그립니다. 별도 페이지이며 물리 계산은 하지 않습니다. 그 실험적 [3D 보기](studio_3d.md)는 상자와 슬래브 층으로 된 `3d` 구성 요소를 면 고르기, 면 목록, 단면과 함께 보여 줍니다.
 
 ## 전체 구성에서의 위치
