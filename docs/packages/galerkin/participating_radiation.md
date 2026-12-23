@@ -50,7 +50,9 @@ Nothing is clipped. Discontinuous elements can undershoot at sharp fronts; the r
 `minimum_incident_radiation` and `negative_node_count` and a `ParticipatingRadiationWarning` is given. In
 radiative equilibrium a node with a negative emissive power has temperature NaN. The same warning is given
 when P1 is used in a thin medium (mean extinction times the mean beam length 4A/P below 1) and when the
-cells are thicker than the radiation's boundary layers (`sqrt(3 kappa beta) h > 1`).
+cells are coarse for the radiation's boundary layers (`sqrt(3 kappa beta) h > 0.3`). That warning concerns values near
+walls and corners: at κL = 10 the flux at a square's corner is 7.1% off at 0.77 and 3.4% at 0.38, while the mean wall
+flux is within 5e-4.
 
 ## Which method
 
@@ -93,6 +95,14 @@ peak and 3 to 4 s a solve on one core (Linux).
 
 Planar 2D and steady; grey; refractive index 1; isotropic scattering; opaque diffuse walls; no opaque solid
 inside the mesh; constant k; NumPy values only; no document type and no Studio screen.
+
+- **Very thick cells:** at optical thickness 1e5 on 16 cells (`beta h` = 6e3) the coupled discrete-ordinates solve stops
+  with `HeatNewtonError`, because GMRES stalls. P1 solves the case.
+- **The mesh warning is not given in radiative equilibrium**, where the medium temperature is the unknown.
+- **P1's thin-medium warning uses the mean over the mesh**, so a transparent region beside a thick one is not caught.
+- **A radiating wall cooled by convection:** its nodal temperatures zigzag with the diagonals of the mesh. The zigzag
+  falls with refinement.
+- **Temperatures are in K.** Values typed in Celsius are not detected.
 
 ## Validation
 
