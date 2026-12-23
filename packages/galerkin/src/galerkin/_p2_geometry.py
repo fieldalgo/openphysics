@@ -49,16 +49,22 @@ def space(mesh):
     return P2Space(edges, cells, n, n + len(edges), edge_dof)
 
 
-def affine_geometry(mesh):
-    """Barycentric gradients (T, 3, 2), areas (T,), quadrature barycentrics (Q, 3), weights (Q,) and the
-    physical quadrature points (T, Q, 2)."""
+def barycentric_gradients(mesh):
+    """Gradients (T, 3, 2) of the barycentric coordinates and twice the signed areas (T,)."""
     p = np.asarray(mesh.nodes)[np.asarray(mesh.triangles)]
     d1, d2 = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]
     det = d1[:, 0]*d2[:, 1] - d1[:, 1]*d2[:, 0]
     inv = np.stack([np.stack([d2[:, 1], -d1[:, 1]], axis=1), np.stack([-d2[:, 0], d1[:, 0]], axis=1)],
                    axis=1)/det[:, None, None]                                  # rows: d(xi, eta)/dx, /dy
     grad_xi, grad_eta = inv[:, :, 0], inv[:, :, 1]
-    grad = np.stack([-grad_xi - grad_eta, grad_xi, grad_eta], axis=1)            # (T, 3, 2)
+    return np.stack([-grad_xi - grad_eta, grad_xi, grad_eta], axis=1), det
+
+
+def affine_geometry(mesh):
+    """Barycentric gradients (T, 3, 2), areas (T,), quadrature barycentrics (Q, 3), weights (Q,) and the
+    physical quadrature points (T, Q, 2)."""
+    p = np.asarray(mesh.nodes)[np.asarray(mesh.triangles)]
+    grad, det = barycentric_gradients(mesh)
     bary, weights = triangle_product_rule()
     points = np.einsum("qa,tad->tqd", bary, p)
     return grad, np.abs(det)/2, bary, weights, points

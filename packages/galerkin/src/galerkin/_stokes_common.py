@@ -319,7 +319,7 @@ class Stokes:
         if len(self.fixed):
             values = np.array([self.held[d] for d in self.fixed.tolist()])
             u[self.fixed], u[self.fixed + self.n2] = values[:, 0], values[:, 1]
-        free = np.setdiff1d(np.arange(n_u), fixed_u)
+        self.free = free = np.setdiff1d(np.arange(n_u), fixed_u)
         gauge = self.enclosed()
         if gauge:
             flux = self.boundary_flux(u)
@@ -348,9 +348,8 @@ class Stokes:
         estimate = self.factors[-1].error(self.defect) if self.factors else None
         if estimate is None:
             return None
-        fixed = np.concatenate([self.fixed, self.fixed + self.n2, self.axis_radial])
         du = np.zeros(2 * self.n2)
-        du[np.setdiff1d(np.arange(2 * self.n2), fixed)] = estimate[0]
+        du[self.free] = estimate[0]
         return du, estimate[1]
 
     def pressure_error(self, solver, u, pressure, reaction=None, viscosity=None, stacklevel=3):
@@ -362,7 +361,11 @@ class Stokes:
         du, dp = estimate
         cells = self.space.cells
         local = np.stack([u[:self.n2][cells], u[self.n2:][cells]], axis=-1)
-        gradient = np.einsum("tqid,tic->tqcd", self.gradients, local)
+        if viscosity is None:             # the strain is linear in the element, so its largest entries are at the vertices
+            corners = _p2.basis_gradients(_p2.barycentric_gradients(self.mesh)[0], np.eye(3))
+        else:
+            corners = self.gradients
+        gradient = np.einsum("tqid,tic->tqcd", corners, local)
         scales = _pressure_error.element_scales(local, gradient, self.mu if viscosity is None else viscosity)
         found = _pressure_error.findings(pressure, dp, self.t, self.mesh.nodes, self.weights.sum(axis=1), *scales,
                                          *_pressure_error.regions_of(self.mesh, len(self.t)))
