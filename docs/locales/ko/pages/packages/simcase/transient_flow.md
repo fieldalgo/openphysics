@@ -122,6 +122,8 @@ study, 선택 사항인 초기 속도, 시간표를 따를 수 있는 경계값�
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](published_problems.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 기준은 2026-12-22 코드보다 먼저 등록했습니다. 시험은 `tests/simcase/test_transient_flow.py`에 있습니다. 시험이
 쓰는 엔진 필드는 `tests/galerkin/test_transient_navier_stokes_boundary_fields.py`에서 검증합니다.
 
