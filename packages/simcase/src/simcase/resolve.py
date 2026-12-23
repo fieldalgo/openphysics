@@ -269,7 +269,7 @@ def _unread_form(tree, kind, form) -> Diagnostic:
 
 def _frame_block_refusal(tree, kind) -> Diagnostic:
     """``E-CONTRACT`` at ``geometry.frame`` for a frame block under a physics type that is not a frame type."""
-    read = ", ".join(slots.FRAME_TYPES)
+    read = ", ".join(slots.FRAME_BLOCK_TYPES)
     for name, entry in tree["physics"].items():
         if isinstance(entry, dict) and entry.get("type") in kind.types:
             return Diagnostic("E-CONTRACT", "geometry.frame",

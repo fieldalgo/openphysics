@@ -1,0 +1,862 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``mechanics.frame_large_displacement3d``: the static path of a 3D frame under large displacements and rotations,
+written as a format 0.3 document and solved by ``galerkin.frame3d.solve_frame_3d_nonlinear``.
+
+The geometry is the ``geometry.frame`` block of ``mechanics.frame3d``, read and built by the same code
+(``simcase.mechanics_frame``). The physics entry holds the supports, the reference nodal loads q (dead forces, and
+fixed-axis moments in planar models only) and the path: load control with increasing load factors, or arc length.
+The result is the converged path: a state per load factor, the critical points, and the largest fibre stress at the
+section points. The material stays linear elastic. See ``docs/packages/simcase/frame_large_displacement3d.md``.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+import warnings
+
+import numpy as np
+
+from . import mechanics_frame as mf
+from .diagnostics import DocumentError
+from .registry import PhysicsKind, register
+
+TYPE = "mechanics.frame_large_displacement3d"
+TYPES = (TYPE,)
+KIND_NAME = "frame_large_displacement3d"
+RESULT_FORMAT = "mechanics.frame_large_displacement3d-result-v1"
+FIELD_LAYOUT = "frame3d-path-v1"
+ENGINE = "solve_frame_3d_nonlinear"
+BLOCK = mf.BLOCK
+COMPONENTS = mf.COMPONENTS
+ENTRY_KEYS = frozenset({"type", "held", "nodal_loads", "path", "critical_points"})
+ARC_KEYS = ("initial", "minimum", "maximum", "max_steps", "desired_iterations", "stop_load_factor",
+            "stop_displacement")
+#: the most load factors one document gives
+MAX_LOAD_FACTORS = 10_000
+#: the keys of the linear frame types this kind refuses by name (E-KEY-UNKNOWN), in the kind's words
+REFUSED_KEYS = {
+    "member_loads": f"{TYPE} takes nodal loads only: member loads would have to follow the deformed member, and "
+                    "the engine has none in this version; put a node at the load",
+    "springs": f"{TYPE} takes no springs in this version (a rotational spring needs a large-rotation definition); "
+               "hold the component instead",
+    "prescribed": f"{TYPE} takes no prescribed displacements in this version; hold the component instead",
+    "gravitational_acceleration": f"{TYPE} takes no gravity: it would be a member load; put the weight on the nodes",
+    "station_count": f"{TYPE} reports the nodes and the member ends of every state; station_count belongs to "
+                     "mechanics.frame3d",
+    "mode_count": f"{TYPE} follows a load path; mode_count belongs to mechanics.frame_modes3d and "
+                  "mechanics.frame_buckling3d",
+}
+#: the engine's words for a moment in a model that is not planar (galerkin.frame3d)
+MOMENT_WORDS = ("only fixed-axis moments in planar models are supported (all nodes in one plane, forces in it, "
+                "moments normal to it, beam orientations in it or normal to it); a fixed-axis moment in 3D does no "
+                "conservative work, and semi-tangential moments are not supported in this version")
+#: the planarity tolerance of the engine's check
+PLANAR_TOLERANCE = 1e-9
+_JUMP = "the displacement increment per unit load factor is"
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    raise DocumentError(message, path=path, code=code)
+
+
+# ----------------------------------------------------------------------------- slots
+
+def _slots():
+    p = "physics.*{" + TYPE + "}"
+
+    def q(key, quantity, forms=("QS",), **extra):
+        return {"pattern": f"{p}.{key}", "kind": "quantity", "quantity": quantity, "forms": list(forms), **extra}
+
+    def obj(key, **extra):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **extra}
+
+    def lst(key, **extra):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["LIST"], **extra}
+
+    def leaf(key, slot_kind, **extra):
+        return {"pattern": f"{p}.{key}", "kind": slot_kind, **extra}
+
+    a = "path.arc_length"
+    out = [leaf("type", "enum", values=[TYPE], required=True),
+           obj("held"), lst("held.*"), leaf("held.*[]", "enum", values=[*COMPONENTS, "clamped", "pinned"]),
+           lst("nodal_loads"), obj("nodal_loads[]"), leaf("nodal_loads[].node", "id", required=True),
+           q("nodal_loads[].force", "force", ("SL", "TA")),
+           q("nodal_loads[].moment", "applied_moment", ("SL", "TA")),
+           obj("path", required=True),
+           leaf("path.control", "enum", values=["load", "arc_length"], required=True),
+           q("path.load_factors", "load_path_factor", ("SL", "TA")),
+           obj(a),
+           q(f"{a}.initial", "length"), q(f"{a}.minimum", "length"), q(f"{a}.maximum", "length"),
+           q(f"{a}.max_steps", "load_step_count", ("BC",)),
+           q(f"{a}.desired_iterations", "iteration_limit", ("BC",)),
+           q(f"{a}.stop_load_factor", "load_path_factor", ("BD",)),
+           obj(f"{a}.stop_displacement"),
+           leaf(f"{a}.stop_displacement.node", "id", required=True),
+           leaf(f"{a}.stop_displacement.component", "enum", values=["ux", "uy", "uz"], required=True),
+           q(f"{a}.stop_displacement.value", "displacement", required=True),
+           leaf("critical_points", "bool", default=True,
+                default_reason="structural default: the critical points are found and placed")]
+    out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-KEY-UNKNOWN", "message": message}
+            for key, message in REFUSED_KEYS.items()]
+    return out
+
+
+def all_slots():
+    """The physics slots of the type and the document entries it shares (``simcase.slots``), data only."""
+    out = _slots()
+    out += [{"pattern": "materials.*", "kind": "override", "library": "any",
+             "library_properties": ["youngs_modulus", "poisson_ratio", "mass_density", "linear_expansion_coefficient"],
+             "reads": {TYPE: [*mf.MATERIAL_KEYS, "yield_stress"]}},
+            {"pattern": "name", "kind": "override", "default": "untitled",
+             "default_reason": "structural default: the document has no name"},
+            {"pattern": "results", "kind": "override", "default": {"save_fields": True, "plots": False},
+             "default_reason": "structural default of frame documents"},
+            {"pattern": "results.save_fields", "kind": "override", "default": True,
+             "default_reason": "structural default of frame documents"},
+            {"pattern": "results.plots", "kind": "override", "default": False,
+             "default_reason": "structural default of frame documents (headless)"},
+            {"pattern": "study", "kind": "override", "default": {"type": "single"},
+             "default_reason": "structural default: one load path"}]
+    return tuple(out)
+
+
+# ----------------------------------------------------------------------------- validation
+
+def _entry(doc):
+    name, p = next(iter(doc.si["physics"].items()))
+    return name, p, f"physics.{name}"
+
+
+def _beam_nodes(block):
+    out = set()
+    for rec in block["members"].values():
+        if rec.get("kind", "beam") == "beam":
+            out.update((rec["start"], rec["end"]))
+    return out
+
+
+def _check_held(block, p, path):
+    beams = _beam_nodes(block)
+    for node, comps in (p.get("held") or {}).items():
+        comps = set(comps)
+        if comps & {"clamped", "pinned"}:
+            continue
+        if node in beams and len(comps & {"rx", "ry", "rz"}) == 1:
+            _refuse(f"{path}.held.{node}: exactly one rotation component is held; under large rotation that is not "
+                    "a constraint on any rotation coordinate (hold none, two or three)", f"{path}.held.{node}")
+
+
+def _check_loads(doc, block, p, path):
+    loads = p.get("nodal_loads") or []
+    if not loads:
+        _refuse(f"{path}.nodal_loads: {TYPE} follows the path of λ times the nodal loads; give at least one",
+                f"{path}.nodal_loads", "E-KEY-MISSING")
+    if not any(np.any(np.asarray(load.get(k, (0, 0, 0)), dtype=float)) for load in loads for k in ("force", "moment")):
+        _refuse(f"{path}.nodal_loads: the reference load is zero: give a force or a moment", f"{path}.nodal_loads",
+                "E-DOMAIN")
+    beams = _beam_nodes(block)
+    for i, load in enumerate(loads):
+        if np.any(np.asarray(load.get("moment", (0, 0, 0)), dtype=float)) and load["node"] not in beams:
+            _refuse(f"{path}.nodal_loads[{i}].moment: node {load['node']} is met by truss bars only; it has no "
+                    "rotations to take a moment", f"{path}.nodal_loads[{i}].moment")
+
+
+def _check_planar(doc, block, p, path):
+    """The engine's planarity rule for moments, checked before the solve, with the engine's words."""
+    loads = p.get("nodal_loads") or []
+    moments = [(i, np.asarray(load["moment"], dtype=float)) for i, load in enumerate(loads)
+               if "moment" in load and np.any(np.asarray(load["moment"], dtype=float))]
+    if not moments:
+        return
+    first, _ = moments[0]
+    where = f"{path}.nodal_loads[{first}].moment"
+    model = mf.build_model(doc)
+    x = np.asarray(model.nodes, dtype=float)
+    tol = PLANAR_TOLERANCE
+    scale = float(np.max(np.abs(x - x.mean(axis=0)))) or 1.0
+    _, sv, vt = np.linalg.svd((x - x.mean(axis=0)) / scale)
+    m_dir = moments[0][1] / np.linalg.norm(moments[0][1])
+
+    def refuse(why, at=where):
+        _refuse(f"{at}: moment: {MOMENT_WORDS} ({why})", at)
+
+    if len(sv) > 1 and sv[1] > tol * sv[0]:
+        if len(sv) > 2 and sv[2] > tol * sv[0]:
+            refuse("the nodes are not in one plane")
+        normal = vt[2]
+    else:
+        if abs(float(m_dir @ vt[0])) > tol:
+            refuse("the moments are not normal to the line of the nodes")
+        normal = m_dir
+    for i, m in moments:
+        if np.linalg.norm(np.cross(m, normal)) > tol * np.linalg.norm(m):
+            refuse("a moment is not normal to the plane of the nodes", f"{path}.nodal_loads[{i}].moment")
+    for i, load in enumerate(loads):
+        f = np.asarray(load.get("force", (0, 0, 0)), dtype=float)
+        if np.any(f) and abs(float(f @ normal)) > tol * np.linalg.norm(f):
+            refuse("a force is not in the plane of the nodes", f"{path}.nodal_loads[{i}].force")
+    axes = mf.frame_member_axes(doc, model)
+    for j, mname in enumerate(model.member_names):
+        if block["members"][mname].get("kind", "beam") != "beam":
+            continue
+        ey = axes[j][1]
+        if not (abs(float(ey @ normal)) < tol or np.linalg.norm(np.cross(ey, normal)) < tol):
+            refuse(f"member {mname}: its orientation is neither in the plane nor normal to it",
+                   f"{BLOCK}.members.{mname}.orientation")
+
+
+def _check_path(block, p, path):
+    spec = p["path"]
+    where = f"{path}.path"
+    control = spec["control"]
+    if control == "load":
+        if "arc_length" in spec:
+            _refuse(f"{where}.arc_length: arc_length is for control arc_length; load control takes load_factors",
+                    f"{where}.arc_length")
+        if "load_factors" not in spec:
+            _refuse(f"{where}.load_factors: load control needs load_factors, an increasing list of load factors > 0",
+                    f"{where}.load_factors", "E-KEY-MISSING")
+        factors = [float(v) for v in spec["load_factors"]]
+        if not factors:
+            _refuse(f"{where}.load_factors: give at least one load factor", f"{where}.load_factors", "E-DOMAIN")
+        if len(factors) > MAX_LOAD_FACTORS:
+            _refuse(f"{where}.load_factors: at most {MAX_LOAD_FACTORS} load factors", f"{where}.load_factors",
+                    "E-DOMAIN")
+        for k, v in enumerate(factors):
+            if not math.isfinite(v):
+                _refuse(f"{where}.load_factors[{k}]: every load factor must be finite", f"{where}.load_factors[{k}]",
+                        "E-DOMAIN")
+            if k == 0 and not v > 0:
+                _refuse(f"{where}.load_factors[0]: the load factors start above 0 (the path starts from the "
+                        "undeformed state at 0)", f"{where}.load_factors[0]", "E-DOMAIN")
+            if k > 0 and not v > factors[k - 1]:
+                _refuse(f"{where}.load_factors[{k}]: the load factors must increase ({v:.12g} after "
+                        f"{factors[k - 1]:.12g}); to pass a limit point, use control arc_length",
+                        f"{where}.load_factors[{k}]", "E-DOMAIN")
+        return
+    if "load_factors" in spec:
+        _refuse(f"{where}.load_factors: load_factors are for control load; arc length takes arc_length",
+                f"{where}.load_factors")
+    arc = spec.get("arc_length") or {}
+    at = f"{where}.arc_length"
+    for key in ("initial", "minimum", "maximum"):
+        if key in arc and not (math.isfinite(arc[key]) and arc[key] > 0):
+            _refuse(f"{at}.{key}: an arc length is a positive length", f"{at}.{key}", "E-DOMAIN")
+    for a, b in (("minimum", "initial"), ("initial", "maximum"), ("minimum", "maximum")):
+        if a in arc and b in arc and arc[a] > arc[b]:
+            _refuse(f"{at}.{b}: {a} must not exceed {b}", f"{at}.{b}", "E-DOMAIN")
+    for key in ("max_steps", "desired_iterations"):
+        if key in arc and not (float(arc[key]) == int(arc[key]) and int(arc[key]) >= 1):
+            _refuse(f"{at}.{key}: give a whole number of at least 1", f"{at}.{key}", "E-DOMAIN")
+    if "stop_load_factor" in arc and not (math.isfinite(arc["stop_load_factor"]) and arc["stop_load_factor"] != 0):
+        _refuse(f"{at}.stop_load_factor: give a finite load factor other than 0 (the path starts at 0)",
+                f"{at}.stop_load_factor", "E-DOMAIN")
+    stop = arc.get("stop_displacement")
+    if stop is not None:
+        if stop["node"] not in block["nodes"]:
+            mf._unknown("node", stop["node"], block["nodes"], f"{at}.stop_displacement.node")
+        if not (math.isfinite(stop["value"]) and stop["value"] != 0):
+            _refuse(f"{at}.stop_displacement.value: give a displacement other than 0 (the path starts at 0)",
+                    f"{at}.stop_displacement.value", "E-DOMAIN")
+
+
+def _check_yield(doc, block):
+    for mname, rec in block["members"].items():
+        m = mf._material(doc, rec["material"])
+        if "yield_stress" not in m:
+            continue
+        where = f"materials.{rec['material']}.yield_stress"
+        value = m["yield_stress"]
+        if isinstance(value, (dict, list, bool)) or not isinstance(value, (int, float)):
+            _refuse(f"{where}: a frame member takes one constant yield_stress", where)
+        if not (math.isfinite(float(value)) and float(value) > 0):
+            _refuse(f"{where}: must be positive", where, "E-DOMAIN")
+
+
+def validate_frame_large(doc) -> None:
+    if doc.si is None:
+        _refuse(f"{TYPE} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
+    doc.sole_physics()
+    name, p, path = _entry(doc)
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", path)
+    for key in sorted(set(p) - ENTRY_KEYS):
+        if key in REFUSED_KEYS:
+            _refuse(f"{path}.{key}: {REFUSED_KEYS[key]}", f"{path}.{key}", "E-KEY-UNKNOWN")
+        _refuse(f"{TYPE} does not take {key}", f"{path}.{key}", "E-KEY-UNKNOWN")
+    if doc.data.get("mesh"):
+        _refuse(f"mesh: a frame document meshes nothing; split members with {BLOCK}.subdivision_count (or a "
+                "member's own subdivision_count)", "mesh", "E-CONTRACT")
+    block = mf._block(doc)
+    mf._check_names(doc, block, None)
+    for mname, rec in block["members"].items():
+        if any(rec.get("released") or {}):
+            _refuse(f"{BLOCK}.members.{mname}.released: {TYPE} has no end releases (the engine has none in this "
+                    "version); model the hinge with a separate node and a short member, or use mechanics.frame3d",
+                    f"{BLOCK}.members.{mname}.released")
+    total = sum(mf._counts(block, m, rec) for m, rec in block["members"].items())
+    if total > mf.MAX_ELEMENTS:
+        _refuse(f"at most {mf.MAX_ELEMENTS} galerkin members per document ({total} here)", f"{BLOCK}.subdivision_count",
+                "E-DOMAIN")
+    mf._check_entry(doc, block, TYPE, p, path)
+    _check_held(block, p, path)
+    _check_loads(doc, block, p, path)
+    _check_path(block, p, path)
+    mf._check_materials(doc, block, TYPE, p, path)
+    _check_yield(doc, block)
+    _check_planar(doc, block, p, path)
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {TYPE} supports only {{"type": "single"}}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {TYPE} is headless; plots=true is not supported", "results.plots")
+    mf._node_on_member(doc, block)
+
+
+# ----------------------------------------------------------------------------- the solve
+
+def solver_inputs(doc, model):
+    """The keyword arguments of the ``solve_frame_3d_nonlinear`` call for a validated document and its model: the
+    document's SI values and nothing else (the engine's own defaults for everything the document does not give)."""
+    _name, p, _path = _entry(doc)
+    kw = {"held": mf._held(p, model)}
+    force, moment = {}, {}
+    for load in p.get("nodal_loads") or []:
+        a = model.node_index[load["node"]]
+        if "force" in load:
+            force[a] = np.asarray(load["force"], dtype=float)
+        if "moment" in load:
+            moment[a] = np.asarray(load["moment"], dtype=float)
+    if force:
+        kw["force"] = force
+    if moment:
+        kw["moment"] = moment
+    spec = p["path"]
+    kw["control"] = spec["control"]
+    if spec["control"] == "load":
+        kw["load_factors"] = np.asarray([float(v) for v in spec["load_factors"]], dtype=float)
+    else:
+        arc = {}
+        for key, value in (spec.get("arc_length") or {}).items():
+            if key in ("max_steps", "desired_iterations"):
+                arc[key] = int(value)
+            elif key == "stop_displacement":
+                arc[key] = (model.node_index[value["node"]], value["component"], float(value["value"]))
+            else:
+                arc[key] = float(value)
+        kw["arc_length"] = arc
+    kw["critical_points"] = bool(p.get("critical_points", True))
+    return kw
+
+
+def _engine():
+    import galerkin.frame3d as gf
+    return gf.solve_frame_3d_nonlinear
+
+
+def _stop_met(solved, arc, model):
+    """Whether the last converged state meets the document's arc-length stop condition (None: none given)."""
+    lam_stop, disp_stop = arc.get("stop_load_factor"), arc.get("stop_displacement")
+    if lam_stop is None and disp_stop is None:
+        return None
+    lam = float(solved.load_factor[-1])
+    if lam_stop is not None and (lam - lam_stop) * math.copysign(1.0, lam_stop) >= 0:
+        return True
+    if disp_stop is not None:
+        node, comp, value = disp_stop
+        u = float(solved.displacement[-1, node, COMPONENTS.index(comp)])
+        if u * math.copysign(1.0, value) >= abs(value):
+            return True
+    return False
+
+
+def _target(doc, kw, solved):
+    """``(target dict, words)``: where the path was going when it stopped."""
+    from .results_common import value_object as vo
+    _name, p, _path = _entry(doc)
+    if kw["control"] == "load":
+        factors = list(kw["load_factors"])
+        k = min(len(solved.load_factor) - 1, len(factors) - 1)
+        return {**vo(float(factors[k]), "load_factor"), "condition": "load_factor"}, f"{float(factors[k]):.12g}"
+    arc = (p["path"].get("arc_length") or {})
+    if "stop_load_factor" in arc:
+        v = float(arc["stop_load_factor"])
+        return {**vo(v, "load_factor"), "condition": "stop_load_factor"}, f"stop_load_factor {v:.12g}"
+    if "stop_displacement" in arc:
+        s = arc["stop_displacement"]
+        return ({**vo(float(s["value"]), "displacement"), "condition": "stop_displacement", "node": s["node"],
+                 "component": s["component"]},
+                f"stop_displacement {s['component']} = {float(s['value']):.12g} m at node {s['node']}")
+    steps = int(kw["arc_length"].get("max_steps", 100))
+    return {"value": steps, "unit": "1", "condition": "max_steps"}, f"max_steps {steps}"
+
+
+def run_frame_large(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    name, p, path = _entry(doc)
+    from galerkin.frame3d import FrameNonlinearError
+    t0 = time.perf_counter()
+    model = mf.build_model(doc)
+    kw = solver_inputs(doc, model)
+    t_build = time.perf_counter() - t0
+    t0 = time.perf_counter()
+    stopped = None
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)     # the result carries them; they become diagnostics
+            solved = _engine()(model.nodes, model.members, **kw)
+    except FrameNonlinearError as exc:
+        solved = exc.path
+        _where, reason = mf.translate_refusal(str(exc), model, path)
+        stopped = [float(solved.load_factor[-1]), None, reason]
+    except ValueError as exc:
+        raise mf._refused_solve(exc, model, path, TYPE) from exc
+    if stopped is None and kw["control"] == "arc_length" and _stop_met(solved, kw["arc_length"], model) is False:
+        steps = int(kw["arc_length"].get("max_steps", 100))
+        stopped = [float(solved.load_factor[-1]), None, f"max_steps ({steps}) reached before the stop condition"]
+    target = None
+    if stopped is not None:
+        target, words = _target(doc, kw, solved)
+        stopped[1] = target
+    result = FrameLargeRunResult(doc, model, solved, kw, {"mesh": t_build, "solve": time.perf_counter() - t0},
+                                 None if stopped is None else tuple(stopped))
+    _diagnostics(doc, result, path)
+    printed = [doc.summary(), result.headline()]
+    if stopped is not None:
+        printed.append(f"stopped at load factor {stopped[0]:.12g} (target {words}): {stopped[2]}")
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    if stopped is not None:
+        from .mechanics_nonlinear3d import PathStoppedError
+        where = f"{path}.path.load_factors" if kw["control"] == "load" else f"{path}.path.arc_length"
+        exc = PathStoppedError(f"{where}: the path stopped at load factor {stopped[0]:.12g} on its way to {words} "
+                               f"({stopped[2]}); the converged part is kept with this error (error.partial; simcase "
+                               "run saves it)", path=where, code="E-PATH-STOPPED")
+        exc.partial = result
+        raise exc
+    return result
+
+
+# ----------------------------------------------------------------------------- warnings
+
+def _jumps(doc, result):
+    """``[(k, load factor, engine message)]`` of the engine's jump warnings, k the index in ``path.load_factors``."""
+    if result.inputs["control"] != "load":
+        return []
+    factors = [float(v) for v in result.inputs["load_factors"]]
+    out, used = [], set()
+    for message in result.solved.warnings:
+        if _JUMP not in message or not message.startswith("load factor "):
+            continue
+        text = message[len("load factor "):].split(":", 1)[0]
+        k = next((i for i, v in enumerate(factors) if f"{v:.9g}" == text and i not in used), None)
+        if k is None:
+            continue
+        used.add(k)
+        out.append((k, factors[k], message))
+    return out
+
+
+def _first_limit(result):
+    points = result.critical_points()
+    return next((c for c in points if c.kind == "limit"), None)
+
+
+def _load_above_limit(result):
+    """The §3 facts when the path's first limit point lies below the full load (λ_c < 1), else None."""
+    c = _first_limit(result)
+    if c is None or not c.load_factor < 1.0:
+        return None
+    lam = np.asarray(result.solved.load_factor, dtype=float)
+    before = lam[:c.after_step + 1]
+    j = int(np.argmax(before))
+    again = next((k for k in range(c.after_step + 1, len(lam)) if lam[k] >= 1.0), None)
+    return {"limit": float(c.load_factor), "after_step": int(c.after_step), "largest_before": float(before[j]),
+            "largest_state": j, "again": None if again is None else (again, float(lam[again]))}
+
+
+def _diagnostics(doc, result, path):
+    from physmat.units import Diagnostic
+    for k, lam, message in _jumps(doc, result):
+        doc.diagnostics.append(Diagnostic("W-PATH-JUMP", f"{path}.path.load_factors[{k}]", (
+            f"load factor {lam:.12g}: the converged state lies on another branch of the path: the step jumped "
+            f"(the engine: {message.split(': ', 1)[1]}); follow the path with control arc_length")))
+    above = _load_above_limit(result)
+    if above is not None:
+        again = (f"λ = 1 is reached again at state {above['again'][0]} (load factor {above['again'][1]:.12g}), after "
+                 "the limit (snap-through)" if above["again"] is not None
+                 else "λ = 1 is not reached on the computed path")
+        doc.diagnostics.append(Diagnostic("W-LOAD-ABOVE-LIMIT", f"{path}.nodal_loads", (
+            f"This frame does not carry the load you gave it: the path reaches a limit point at load factor "
+            f"{above['limit']:.12g} (< 1) after state {above['after_step']}; the largest load factor before it is "
+            f"{above['largest_before']:.12g} at state {above['largest_state']}; {again}")))
+    y = result.yield_exceeded()
+    if y is not None:
+        doc.diagnostics.append(Diagnostic("W-YIELD-EXCEEDED", f"materials.{y['material']}.yield_stress", (
+            f"the largest fibre stress {y['stress']:.6g} Pa exceeds yield_stress {y['yield_stress']:.6g} Pa of "
+            f"material {y['material']} first at state {y['state']} (load factor {y['load_factor']:.12g}), member "
+            f"{y['member']} at node {y['node']}, section point {y['section_point']}; {TYPE} keeps the material "
+            "linear elastic, so the result past this state is not physical for that material")))
+
+
+# ----------------------------------------------------------------------------- the result
+
+#: result array -> (registry quantity or None for a structural array, location)
+FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes"),
+    "member_connectivity": (None, "members"),
+    "member_of_element": (None, "members"),
+    "load_factor": ("load_factor", "states"),
+    "displacement": ("displacement", "states"),
+    "rotation": ("rotation", "states"),
+    "reaction_force": ("reaction_force", "states"),
+    "reaction_moment": ("reaction_moment", "states"),
+    "frame_transform": (None, "states"),
+    "end_force": ("end_force", "states"),
+    "end_moment": ("end_moment", "states"),
+    "maximum_normal_stress": ("maximum_normal_stress", "states"),
+    "critical_point_load_factor": ("critical_point_load_factor", "critical_points"),
+    "critical_point_kind": (None, "critical_points"),
+}
+
+NOTES = {
+    "elastic": (
+        "The material stays linear elastic in this kind: no yield is modelled. largest_fibre_stress is the largest "
+        "|σ| = |N/A + My z/Iy − Mz y/Iz| at the member ends and section points; W-YIELD-EXCEEDED marks the first state "
+        "past a material's yield_stress, beyond which the result is not physical for that material.",
+        "이 종류에서 재료는 선형 탄성으로 남습니다. 항복은 모델링하지 않습니다. largest_fibre_stress는 부재 끝과 단면점에서 "
+        "가장 큰 |σ| = |N/A + My z/Iy − Mz y/Iz|입니다. W-YIELD-EXCEEDED는 재료의 yield_stress를 처음 넘는 상태를 "
+        "표시하며, 그 뒤의 결과는 그 재료에서 물리적이지 않습니다."),
+    "bifurcation": (
+        "The path passes a bifurcation at load factor {lam} (after state {after}) and stays on its primary branch: "
+        "a perfect structure stays on this path, so a perfect straight column stays straight here. A small sideways "
+        "load (an imperfection, for example 1e-3 of the load across the member at the loaded node) shows the "
+        "buckled path.",
+        "경로가 하중 계수 {lam}(상태 {after} 다음)에서 분기점을 지나며 주 경로에 머뭅니다. 완전한 구조는 이 경로에 "
+        "남으므로, 곧은 완전 기둥은 여기서 곧게 남습니다. 작은 옆 하중(불완전성, 예: 하중 절점에서 부재를 가로지르는 "
+        "하중의 1e-3)을 주면 좌굴한 경로가 보입니다."),
+    "limit": (
+        "This frame does not carry the full load: the path reaches a limit point at load factor {lam} (< 1) after "
+        "state {after}. The largest load factor on the path before the limit is {big} at state {state}. {again}",
+        "이 골조는 주어진 하중 전체를 견디지 못합니다: 경로가 상태 {after} 다음, 하중 계수 {lam}(< 1)에서 극한점에 "
+        "이릅니다. 극한점 전 경로의 가장 큰 하중 계수는 상태 {state}의 {big}입니다. {again_ko}"),
+    "jump": (
+        "The converged state at load factor {lam} (path.load_factors[{k}]) lies on another branch of the path: the "
+        "step jumped past a limit point. Follow the path with control arc_length.",
+        "하중 계수 {lam}(path.load_factors[{k}])에서 수렴한 상태는 경로의 다른 가지에 있습니다: 단계가 극한점을 건너 "
+        "뛰었습니다. control arc_length로 경로를 따라가십시오."),
+}
+
+
+class FrameLargeRunResult:
+    """The result of a large-displacement frame document: the model (``simcase.mechanics_frame.FrameModel``), the
+    engine's ``FrameNonlinearResult`` (``solved``; of the converged part when the path stopped), the engine's keyword
+    arguments, the timings and ``stopped`` ((load factor reached, target, reason) or None)."""
+
+    def __init__(self, doc, model, solved, inputs, timings, stopped=None):
+        self.doc = doc
+        self.model = model
+        self.solved = solved
+        self.function = ENGINE
+        self.inputs = inputs
+        self.timings = timings
+        self.stopped = stopped
+        self.log = []
+        self._summary = None
+        self._stress = None
+        self.physics_type = TYPE
+        self.result_format = RESULT_FORMAT
+        self.field_layout = FIELD_LAYOUT
+
+    @property
+    def complete(self) -> bool:
+        return self.stopped is None
+
+    def critical_points(self):
+        """The engine's critical points in path order."""
+        return tuple(sorted(self.solved.critical_points, key=lambda c: (c.after_step, c.bracket_width)))
+
+    # -- the largest fibre stress
+
+    def fibre_stress(self):
+        """``(sigma (S,) or None, where [(element, end, point)] per state, missing member names)``: the signed σ of
+        the largest |σ| = |N/A + My z/Iy − Mz y/Iz| over every galerkin member with section points, both ends and the
+        points, from the engine's end forces (the same section points ``mechanics.frame3d`` uses)."""
+        if self._stress is None:
+            m, s = self.model, self.solved
+            ends = np.asarray(s.end_forces, dtype=float)
+            count = ends.shape[0]
+            best = np.zeros(count)
+            place = np.full((count, 3), -1, dtype=np.int64)          # (element, end 0/1, point) per state
+            missing = []
+            have = False
+            for mname in m.member_names:
+                if not len(m.members[m.elements_of[mname][0]].section.section_points):
+                    missing.append(mname)
+            for i, member in enumerate(m.members):
+                sec = member.section
+                pts = np.asarray(sec.section_points, dtype=float).reshape(-1, 2)
+                if not len(pts):
+                    continue
+                have = True
+                iy, iz = sec.second_moment_of_area
+                for end, base in (("start", 0), ("end", 6)):
+                    n, my, mz = ends[:, i, base], ends[:, i, base + 4], ends[:, i, base + 5]
+                    sigma = (n[:, None] / sec.cross_section_area + my[:, None] * pts[None, :, 1] / iy
+                             - mz[:, None] * pts[None, :, 0] / iz)
+                    if end == "start":
+                        sigma = -sigma                   # the section's own sign at the start face
+                    k = np.argmax(np.abs(sigma), axis=1)
+                    value = sigma[np.arange(count), k]
+                    take = (place[:, 0] < 0) | (np.abs(value) > np.abs(best))
+                    best[take] = value[take]
+                    place[take] = np.stack([np.full(count, i), np.full(count, base // 6), k], axis=1)[take]
+            where = [None if row[0] < 0 else (int(row[0]), ("start", "end")[int(row[1])], int(row[2]))
+                     for row in place]
+            self._stress = (best if have else None, where, missing)
+        return self._stress
+
+    def _stress_place(self, st):
+        m = self.model
+        i, end, point = self.fibre_stress()[1][st]
+        node = m.members[i].start if end == "start" else m.members[i].end
+        return {"member": m.member_names[m.element_member[i]], "node": m.node_names[node], "section_point": point,
+                "element": i, "end": end}
+
+    def yield_exceeded(self):
+        """The first state where |σ| at some section point of a member exceeds its material's ``yield_stress``."""
+        m, s = self.model, self.solved
+        materials = self.doc.si["materials"]
+        block = mf._block(self.doc)
+        ends = np.asarray(s.end_forces, dtype=float)
+        first = None
+        for i, member in enumerate(m.members):
+            mname = m.member_names[m.element_member[i]]
+            mat = block["members"][mname]["material"]
+            limit = (materials.get(mat) or {}).get("yield_stress")
+            sec = member.section
+            pts = np.asarray(sec.section_points, dtype=float).reshape(-1, 2)
+            if limit is None or not len(pts):
+                continue
+            iy, iz = sec.second_moment_of_area
+            for end, base in (("start", 0), ("end", 6)):
+                sigma = np.abs(ends[:, i, base][:, None] / sec.cross_section_area
+                               + ends[:, i, base + 4][:, None] * pts[None, :, 1] / iy
+                               - ends[:, i, base + 5][:, None] * pts[None, :, 0] / iz)
+                over = np.flatnonzero((sigma > float(limit)).any(axis=1))
+                if len(over) and (first is None or over[0] < first["state"]):
+                    st = int(over[0])
+                    k = int(np.argmax(sigma[st]))
+                    node = member.start if end == "start" else member.end
+                    first = {"state": st, "load_factor": float(s.load_factor[st]), "stress": float(sigma[st, k]),
+                             "yield_stress": float(limit), "material": mat, "member": mname,
+                             "node": m.node_names[node], "section_point": k}
+        return first
+
+    # -- arrays
+
+    def arrays(self) -> dict:
+        m, s = self.model, self.solved
+        ends = np.asarray(s.end_forces, dtype=float).reshape(len(s.load_factor), len(m.members), 2, 2, 3)
+        points = self.critical_points()
+        out = {"node_coordinates": np.asarray(m.nodes, dtype=float),
+               "member_connectivity": np.array([[x.start, x.end] for x in m.members], dtype=np.int64),
+               "member_of_element": np.asarray(m.element_member, dtype=np.int64),
+               "load_factor": np.asarray(s.load_factor, dtype=float),
+               "displacement": np.asarray(s.displacement, dtype=float),
+               "rotation": np.asarray(s.rotation, dtype=float),
+               "reaction_force": np.asarray(s.reaction_force, dtype=float),
+               "reaction_moment": np.asarray(s.reaction_moment, dtype=float),
+               "frame_transform": np.asarray(s.frame, dtype=float),
+               "end_force": np.ascontiguousarray(ends[:, :, :, 0, :]),
+               "end_moment": np.ascontiguousarray(ends[:, :, :, 1, :])}
+        sigma = self.fibre_stress()[0]
+        if sigma is not None:
+            out["maximum_normal_stress"] = np.asarray(sigma, dtype=float)
+        out["critical_point_load_factor"] = np.array([c.load_factor for c in points], dtype=float)
+        out["critical_point_kind"] = np.array([c.kind for c in points], dtype="<U11")
+        return out
+
+    def headline(self) -> str:
+        m, s = self.model, self.solved
+        size = f"{len(m.member_names)} members ({len(m.members)} galerkin members), {len(m.node_names)} nodes"
+        points = ", ".join(f"{c.kind} {c.load_factor:.6g}" for c in self.critical_points()) or "none"
+        return (f"{ENGINE}: {size}; {len(s.load_factor)} converged states, last load factor "
+                f"{float(s.load_factor[-1]):.6g}; critical points: {points}")
+
+    def summary(self) -> dict:
+        """The result's summary, computed once (treat it as read-only)."""
+        if self._summary is None:
+            self._summary = self._make_summary()
+        return self._summary
+
+    def _make_summary(self) -> dict:
+        from . import results_common
+        vo, ta = results_common.value_object, results_common.tagged_array
+        doc, m, s = self.doc, self.model, self.solved
+        name, p, path = _entry(doc)
+        arrays = self.arrays()
+        fields = {k: {"quantity": FIELDS[k][0], "location": FIELDS[k][1], "shape": list(a.shape)}
+                  for k, a in arrays.items()}
+        maps = results_common.field_maps(fields)
+        del maps["field_time_axes"]
+        lam = np.asarray(s.load_factor, dtype=float)
+        result = {"name": doc.si["name"], "physics_name": name, "physics_type": TYPE,
+                  **results_common.envelope(doc, result_format=RESULT_FORMAT, field_layout=FIELD_LAYOUT,
+                                            timing_=results_common.timing(self.timings["mesh"],
+                                                                          self.timings["solve"])),
+                  **maps,
+                  "engine": f"galerkin.frame3d.{ENGINE}",
+                  "frame": {"nodes": m.doc_nodes, "interior_nodes": len(m.node_names) - m.doc_nodes,
+                            "members": len(m.member_names), "galerkin_members": len(m.members),
+                            "node_names": list(m.node_names), "member_names": list(m.member_names)},
+                  "study": {"type": "single"}}
+        used = sorted({rec["material"] for rec in mf._block(doc)["members"].values()})
+        result["materials"] = results_common.material_summary({k: doc.si["materials"][k] for k in used
+                                                               if k in doc.si["materials"]})
+        result["material_model"] = "linear elastic"
+        result["control"] = self.inputs["control"]
+        result["complete"] = self.complete
+        if not self.complete:
+            reached, target, reason = self.stopped
+            result["stopped"] = {"at_load_factor": vo(reached, "load_factor"), "target": target, "reason": reason}
+        result["state_count"] = int(len(lam))
+        result["last_load_factor"] = vo(float(lam[-1]), "load_factor")
+        result["full_load_reached"] = bool(np.any(lam >= 1.0))
+        last = np.linalg.norm(np.asarray(s.displacement[-1], dtype=float), axis=1)
+        a = int(np.argmax(last))
+        result["maximum_displacement"] = {**vo(float(last[a]), "maximum_displacement"),
+                                          "at": {"node": m.node_names[a]}, "state": int(len(lam) - 1),
+                                          "over": "nodes at the last state"}
+        points = []
+        for c in self.critical_points():
+            u = np.linalg.norm(np.asarray(c.displacement, dtype=float), axis=1)
+            b = int(np.argmax(u))
+            points.append({"kind": c.kind, "load_factor": vo(float(c.load_factor), "load_factor"),
+                           "after_step": int(c.after_step), "refined": bool(c.refined),
+                           "largest_displacement": {**vo(float(u[b]), "displacement"), "node": m.node_names[b]}})
+        result["critical_points"] = points
+        sigma, _where, missing = self.fibre_stress()
+        if sigma is None:
+            result["largest_fibre_stress"] = "not available"
+        else:
+            st = int(np.argmax(np.abs(sigma)))
+            place = self._stress_place(st)
+            result["largest_fibre_stress"] = {**vo(float(sigma[st]), "maximum_normal_stress"), "state": st,
+                                              "load_factor": vo(float(lam[st]), "load_factor"),
+                                              "member": place["member"], "node": place["node"],
+                                              "end": place["end"], "section_point": place["section_point"],
+                                              "over": "every member end and section point, every state"}
+        if missing:
+            result["largest_fibre_stress_not_available"] = missing
+        notes = [{"topic": "elastic", "en": NOTES["elastic"][0], "ko": NOTES["elastic"][1]}]
+        above = _load_above_limit(self)
+        if above is not None:
+            if above["again"] is not None:
+                again = (f"λ = 1 is reached again at state {above['again'][0]} (load factor "
+                         f"{above['again'][1]:.12g}), after the limit: the frame snaps through.")
+                again_ko = (f"극한점 뒤 상태 {above['again'][0]}(하중 계수 {above['again'][1]:.12g})에서 λ = 1에 다시 "
+                            "이릅니다: 골조가 뛰어 넘습니다(snap-through).")
+            else:
+                again = "λ = 1 is not reached on the computed path."
+                again_ko = "계산한 경로에서는 λ = 1에 이르지 않습니다."
+            words = dict(lam=f"{above['limit']:.12g}", after=above["after_step"], big=f"{above['largest_before']:.12g}",
+                         state=above["largest_state"], again=again, again_ko=again_ko)
+            notes.append({"topic": "limit", "en": NOTES["limit"][0].format(**words),
+                          "ko": NOTES["limit"][1].format(**words)})
+            result["load_above_limit"] = {
+                "limit_load_factor": vo(above["limit"], "load_factor"), "after_step": above["after_step"],
+                "largest_load_factor_before": {**vo(above["largest_before"], "load_factor"),
+                                               "state": above["largest_state"]},
+                "full_load_reached_again": (None if above["again"] is None else
+                                            {"state": above["again"][0],
+                                             **vo(above["again"][1], "load_factor")})}
+        for c in self.critical_points():
+            if c.kind == "bifurcation":
+                words = dict(lam=f"{c.load_factor:.12g}", after=c.after_step)
+                notes.append({"topic": "bifurcation", "en": NOTES["bifurcation"][0].format(**words),
+                              "ko": NOTES["bifurcation"][1].format(**words)})
+                break
+        jumps = _jumps(doc, self)
+        for k, value, _message in jumps:
+            words = dict(lam=f"{value:.12g}", k=k)
+            notes.append({"topic": "jump", "en": NOTES["jump"][0].format(**words),
+                          "ko": NOTES["jump"][1].format(**words)})
+        result["path_jumps"] = [{"index": k, **vo(value, "load_factor")} for k, value, _ in jumps]
+        result["notes"] = notes
+        result["engine_warnings"] = list(s.warnings)
+        reactions = {}
+        held = set(p.get("held") or {})
+        for node in [n for n in m.node_names if n in held]:
+            b = m.node_index[node]
+            reactions[node] = {"force": ta(s.reaction_force[-1, b], "reaction_force"),
+                               "moment": ta(s.reaction_moment[-1, b], "reaction_moment")}
+        result["reactions"] = {"state": int(len(lam) - 1), "nodes": reactions}
+        results_common.dumps_summary(result)
+        return result
+
+    def _array_items(self):
+        yield from self.arrays().items()
+
+    def save(self, outdir):
+        """``summary.json``, ``fields.npz`` (with ``result_format``, ``field_layout`` and ``metadata_json``),
+        ``model.json`` and ``log.txt``; a stopped path's partial result is saved the same way."""
+        from . import results_common
+        from .joule3d import _write_npz
+        from .thermal import _OwnedOutput, model_bytes_03
+        owned = _OwnedOutput(outdir)
+        try:
+            owned.write(".incomplete", lambda f: f.write(b"incomplete frame result\n"))
+            summary = self.summary()
+            encoded = results_common.dumps_summary(summary).encode("utf-8")
+            model = model_bytes_03(self.doc)
+            owned.write("model.json", lambda f: f.write(model))
+            owned.write("log.txt", lambda f: f.write(("\n".join(self.log) + "\n").encode("utf-8")))
+            if self.doc.si["results"]["save_fields"]:
+                extra = {"result_format": self.result_format, "field_layout": self.field_layout,
+                         "metadata_json": results_common.metadata_json(summary)}
+                owned.write("fields.npz", lambda f: _write_npz(f, self._array_items(), extra))
+            owned.write("summary.json", lambda f: f.write(encoded))
+            owned.finish()
+        except Exception:
+            owned.cleanup()
+            raise
+        finally:
+            owned.close()
+        return owned.path
+
+
+def summary_frame_large(doc) -> str:
+    doc.validate()
+    name, p, path = _entry(doc)
+    block = mf._block(doc)
+    n = block.get("subdivision_count", 1)
+    spec = p["path"]
+    if spec["control"] == "load":
+        how = f"load control, {len(spec['load_factors'])} load factors to {float(spec['load_factors'][-1]):.6g}"
+    else:
+        how = "arc length"
+    out = [f'{doc.si["name"]} (openphysics 0.3)',
+           f"  physics {name}: {TYPE}, {len(block['nodes'])} nodes, {len(block['members'])} members "
+           f"(each in {n} part{'s' if n != 1 else ''} unless it says otherwise), {len(block['sections'])} sections",
+           "  held " + (", ".join(f"{node} {'/'.join(comps)}" for node, comps in (p.get('held') or {}).items())
+                        or "nothing"),
+           f"  path: {how}; nodal loads at {', '.join(load['node'] for load in p.get('nodal_loads') or [])}",
+           f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT}"]
+    return "\n".join(out)
+
+
+KIND = register(PhysicsKind(
+    name=KIND_NAME, types=frozenset(TYPES), precedence=75,
+    validate=validate_frame_large, run=run_frame_large, summary=summary_frame_large,
+    result_types=(FrameLargeRunResult,), fresh_output=True,
+    stage_refusal="{stage} is an EM 2D stage; use run(document) for the frame types",
+    slots=all_slots(), forms_03=frozenset({"frame"})))
+KINDS = (KIND,)

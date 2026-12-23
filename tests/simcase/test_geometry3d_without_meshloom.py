@@ -209,8 +209,8 @@ ENTRIES = {
 }
 #: no plain box of one material: two materials needed (a unit cell with an inclusion), or no 3d component
 NOT_A_PLAIN_BOX = {"mechanics.vibroacoustic3d", "piezoelectric.static3d", "mechanics.shell3d", "mechanics.frame3d",
-                   "mechanics.frame_modes3d", "mechanics.frame_buckling3d", "mechanics.homogenization3d",
-                   "thermal.homogenization3d",
+                   "mechanics.frame_modes3d", "mechanics.frame_buckling3d", "mechanics.frame_large_displacement3d",
+                   "mechanics.homogenization3d", "thermal.homogenization3d",
                    "thermal.conjugate3d"}
 
 

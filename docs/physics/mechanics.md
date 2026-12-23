@@ -106,6 +106,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`)](../packages/simcase/mechanics_laminate_damage2d.md)
 - [3D frames (`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md):
   frames of named nodes and members, written as JSON: statics, natural frequencies and linear buckling
+- [Large-displacement 3D frames (`mechanics.frame_large_displacement3d`)](../packages/simcase/frame_large_displacement3d.md):
+  the static path of the same frames under large displacements and rotations, by load control or arc length; limit points, bifurcations and stopped paths
 
 ## Python contracts and formulations
 

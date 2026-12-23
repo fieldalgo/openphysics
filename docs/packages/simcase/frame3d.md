@@ -15,7 +15,9 @@ Three document types write a 3D frame of straight members as JSON and solve it w
 
 A frame has no meshed regions. Its geometry is a `geometry.frame` block of named nodes, named cross-sections and
 named members; the other geometry forms (a rectangle, regions, version 1 components, a machine block) are not read
-by these types, and the other types refuse a frame block (`E-CONTRACT` at `geometry.frame`). Studio's **3D frames**
+by these types, and the other types refuse a frame block (`E-CONTRACT` at `geometry.frame`), except
+[large-displacement frames](frame_large_displacement3d.md) (`mechanics.frame_large_displacement3d`), which read the
+same block. Studio's **3D frames**
 page opens, edits and runs them ([3D frames in the workspace](workspace.md#3d-frames)); `simcase.run` and the
 command line run them without it.
 
