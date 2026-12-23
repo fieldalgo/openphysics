@@ -63,6 +63,17 @@ def steady3d(scaling, solver="direct", **kw):
                                   prescribed_velocity=_lid3d(length, speed), solver=solver, **kw)
 
 
+def gmres_counts():
+    """The GMRES iterations of each linear solve of the last steady 3D gmres solve (Stokes start first)."""
+    from galerkin import navier_stokes3d
+    return [navier_stokes3d.LAST.get("gmres_start_iterations")] + list(navier_stokes3d.LAST.get("gmres_iterations") or [])
+
+
+def same_counts(counts, reference):
+    """Amendment 3, R3: the same number of linear solves, each within one GMRES iteration of the reference's."""
+    return len(counts) == len(reference) and all(abs(a - b) <= 1 for a, b in zip(counts, reference))
+
+
 def transient2d(scaling):
     length, speed, mu = scaling
     mesh = stokes_cases.box_mesh(length, length, 12, 12)

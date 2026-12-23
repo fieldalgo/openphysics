@@ -7,13 +7,20 @@ extra) is imported only when a caller asks for solver="gmres".
 
 K = [[F, B^T], [B, 0]] on the free velocity components and every pressure vertex.
 
+Every path solves the row-scaled system D K x = D b, D = diag(1 on the velocity rows, c on the continuity rows),
+c = max|F_ij| / max|B_ij|: a momentum row's unit over a continuity row's, so the relative 2-norm that GMRES reduces
+weighs both kinds of row alike in any units (without it, when mu / L is small the continuity rows fill the norm and
+the momentum rows are never resolved). The preconditioner is applied to D^-1 y, so it is unchanged; the relative
+residuals below are of the scaled system. INJECT["row_scale"] = "off" (c = 1) and "not_undone" (P applied to y)
+are test hooks.
+
 P = [[F^, B^T], [0, -S^]] (block upper triangular): p = -S^-1 r_p, then u = F^-1 (r_u - B^T p).
 
 The solver (INJECT["method"]):
 
 - "single_vcycle", the default of solver="gmres": SciPy's GMRES on K P^-1 y = b, x = P^-1 y (right-preconditioned, so
   its residual is the true one), restart 50, at most MAX_ITERATIONS iterations per linear solve, zero start, the
-  relative residual ||b - K x|| / ||b|| recomputed at the end; F^-1 one V-cycle of PyAMG smoothed aggregation on the
+  relative residual ||D (b - K x)|| / ||D b|| recomputed at the end; F^-1 one V-cycle of PyAMG smoothed aggregation on the
   whole velocity block F (convection and the Newton part included), built on every velocity component in node-major
   3 x 3 blocks with the prescribed rows and columns replaced by the identity, the three translations as near-null
   space; every option explicit, no random number.
@@ -53,7 +60,7 @@ INNER_MAX = 30
 #: earlier single-V-cycle method ("single_vcycle") instead of the inner solve with FGMRES ("inner"), and the inner
 #: solve as first written ("scipy_left": SciPy's left-preconditioned GMRES, reported only)
 INJECT = {"schur_identity": False, "max_iterations": MAX_ITERATIONS, "inner_max": INNER_MAX,
-          "method": "single_vcycle", "inner": "right", "coarse": True}
+          "method": "single_vcycle", "inner": "right", "coarse": True, "row_scale": "on"}
 SMOOTHING_SWEEPS = 2
 
 
@@ -155,6 +162,13 @@ def velocity_mass_diagonal(problem):
     return np.repeat(out, 3)
 
 
+def continuity_row_scale(F, B):
+    """c = max|F_ij| / max|B_ij| (1.0 when either block is empty or zero), the weight of the continuity rows."""
+    top = float(abs(F).max()) if F.nnz else 0.0
+    bottom = float(abs(B).max()) if B.nnz else 0.0
+    return top/bottom if top > 0.0 and bottom > 0.0 else 1.0
+
+
 class Krylov:
     """The linear solver of one nonlinear solve: fixed pieces (mass diagonal, pressure Laplacian factor) built
     once, the velocity AMG hierarchy per matrix."""
@@ -209,9 +223,10 @@ class Krylov:
         """Velocity (with the prescribed values), pressure and multiplier 0.0 of [[matrix, B^T], [B, 0]] x =
         [rhs, 0] to the relative residual eta, and the GMRES iteration count.
 
-        start: None (the default: GMRES from zero on the whole system, eta relative to ||b||) or (velocity (3 n2,),
-        pressure (n_v,)), an iterate: GMRES then solves for the correction d of x = x_0 + d from zero, and eta is
-        relative to the residual ||b - K x_0|| of that iterate (the inexact-Newton form)."""
+        start: None (the default: GMRES from zero on the whole system, eta relative to ||D b||) or (velocity
+        (3 n2,), pressure (n_v,)), an iterate: GMRES then solves for the correction of x = x_0 + correction from
+        zero, and eta is relative to the residual ||D (b - K x_0)|| of that iterate (the inexact-Newton form); D the
+        row scaling of the module docstring."""
         setup, problem, free = self.setup, self.problem, self.free
         matrix = sp.csr_matrix(matrix)
         u = setup.u.copy()
@@ -269,6 +284,11 @@ class Krylov:
         if start is not None:
             x0 = np.concatenate([np.asarray(start[0], dtype=float).ravel()[free], np.asarray(start[1], dtype=float)])
             b = b - K @ x0
+        d = np.ones(n)
+        if INJECT["row_scale"] != "off":
+            d[nu:] = continuity_row_scale(F, Bf)
+        unscale = (lambda y: y) if INJECT["row_scale"] == "not_undone" else (lambda y: y/d)
+        b = d*b
         norm_b = float(np.linalg.norm(b))
         if norm_b == 0.0:
             if x0 is not None:
@@ -277,12 +297,12 @@ class Krylov:
             return u, np.zeros(problem.nv), 0.0, 0
         cap = INJECT["max_iterations"]
         if INJECT["method"] != "single_vcycle":
-            x, iterations = fgmres(lambda v: K @ v, precondition, b, eta, RESTART, cap)
-            residual = float(np.linalg.norm(b - K @ x))/norm_b
+            x, iterations = fgmres(lambda v: d*(K @ v), lambda y: precondition(unscale(y)), b, eta, RESTART, cap)
+            residual = float(np.linalg.norm(b - d*(K @ x)))/norm_b
             if not np.all(np.isfinite(x)) or residual > eta:
                 raise LinearStall(iterations, residual, eta)
             return self._finish(u, x if x0 is None else x0 + x, nu, iterations)
-        operator = LinearOperator((n, n), matvec=lambda y: K @ precondition(y), dtype=float)
+        operator = LinearOperator((n, n), matvec=lambda y: d*(K @ precondition(unscale(y))), dtype=float)
         count = [0]
 
         def tick(_):
@@ -296,8 +316,8 @@ class Krylov:
                 break
             y, _ = gmres(operator, b, x0=y, rtol=eta, atol=0.0, restart=min(RESTART, left),
                          maxiter=max(1, left//RESTART), callback=tick, callback_type="pr_norm")
-            x = precondition(y)
-            residual = float(np.linalg.norm(b - K @ x))/norm_b
+            x = precondition(unscale(y))
+            residual = float(np.linalg.norm(b - d*(K @ x)))/norm_b
             if residual <= eta or not np.all(np.isfinite(x)):
                 break
         if not np.all(np.isfinite(x)) or residual > eta:

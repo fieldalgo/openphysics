@@ -100,13 +100,26 @@ residual: a solve stopped early, 1e-7 to 6e-6 (dimensionless) from the same prob
 Registered before the change (`tests/galerkin/test_flow_residual_scales_*.py`). The bounds were set after a
 prototype was seen.
 
+The per-part stop alone left the 3D GMRES path unable to meet it at small mu / L: GMRES reduces one relative
+2-norm over the momentum and continuity rows, and the continuity rows filled it. Both 3D GMRES solvers now weigh the
+continuity rows by `c = max|F_ij| / max|B_ij|` (the velocity block over the divergence block of the matrix being
+solved), which carries the unit of a momentum row over a continuity row; the preconditioner is applied to the
+unweighted residual, and the forcing rule, the iteration cap and the tolerance are unchanged
+([3D iterative solver](navier_stokes3d.md#iterative-solver-gmres)). The rows "GMRES row weight" were registered before that
+change.
+
 | Check | Result |
 |---|---|
 | S1: the same dimensionless problem (Re 100) at five unit scalings, mu / L from 1e-9 to 1e6: direct solvers take the reference's iteration count and agree to 1e-12; gmres within 1e-9 of its reference and within its promise of the direct solve | met: direct at most 3.7e-15; steady 3D gmres at most 1.9e-10 |
-| S1, transient 3D gmres, channel start-up with the mass unit times 1e-7 | **registered, not met**: refused before and after the change; GMRES stalls above its target at a level that grows as 1/k (2.0e-9 to 2.4e-9 at k = 1e-7, by kernel; 9.0e-10 before); cause measured: the linear solve's one relative 2-norm over momentum and continuity rows, as scaling the continuity rows by k in that norm (a scratch test) lets k = 1e-5 and 1e-7 converge in the reference's 14 Newton solves. k = 1e-4 and 1e4 are met |
+| S1, transient 3D gmres, channel start-up with the mass unit times 1e-7 | met after the GMRES row weight below: within 1.3e-12 of the mass unit 1, the same GMRES iterations as times 1e-4. Before, refused with and without the per-part stop: GMRES stalled at a level that grew as 1/k (2.0e-9 to 2.4e-9 at k = 1e-7, by kernel) |
 | S3: the old common bound restored | caught in all five solvers (21 failures) |
 | S3: continuity removed from the stop | **registered, not met**: no S1 or S2 test fails; each linear solve leaves continuity at rounding level, so that part does not decide the stop in these cases. A unit test of the helper added after this (post hoc, `test_flow_residual_helper.py`) catches it |
 | S4: a flow at rest from a moving start, a creeping flow at its Stokes start | met: zero velocity, no refusal (as before) |
+| GMRES row weight, R1: closed 3D Couette u = (y, 0, 0), rho = 10 mu, mu = 1e-6 and 1e-8, zero and Stokes start, gmres within 1e-7 of direct; the transient version from rest within 1e-8 | met: at most 3.1e-9 (steady), 3.8e-11 (transient). Before: refused (Newton stagnated at 2.3e-2) or, before the per-part stop, accepted 3.0e-5 from direct; transient refused |
+| GMRES row weight, R2: the 3D lid cavity, rho = 100 mu, the same viscosities and starts, within 1e-7 of direct | met: at most 4.7e-11. Before: 4.6e-6 and 3.1e-6 from the zero start |
+| GMRES row weight, R3: steady 3D gmres at the five S1 scalings, the GMRES iterations of every linear solve within one of the reference's | met: equal |
+| GMRES row weight, the transient 3D Couette started from its own steady solution | **registered, not met**: refused before and after, at every mu including 1 (GMRES reaches 1,000 iterations at a relative residual of 0.2, target 1e-12): the step's right-hand side is at rounding level, and the forcing floor 1e-12 is relative to it |
+| GMRES row weight removed (c = 1) | caught: R1 and the mass unit times 1e-7 fail (6 failures) |
 
 ## Axisymmetric form
 
