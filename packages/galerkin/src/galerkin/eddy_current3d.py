@@ -46,6 +46,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from . import _mesh_holes3d
+from ._pivot_check import pivots_accepted as _pivots_accepted
 from .core.checks import real_array
 from .core.dissection import cross_section, dissected_factor
 from .core.spaces import EdgeSpace3D
@@ -279,7 +280,7 @@ def _factor(matrix, points):
     the edge midpoints ``points`` (``core.dissection``), and on a small, thin or slender mesh, or when that factor
     fails its checks, in SuperLU's minimum-degree order without pivoting."""
     if _dissects(matrix, points):
-        lu = dissected_factor(spla.splu, matrix, points)
+        lu = dissected_factor(spla.splu, matrix, points, accepted=_pivots_accepted)
         if lu is not None:
             return lu
     return spla.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
