@@ -223,6 +223,10 @@ def test_p_the_route_refuses_in_its_own_words_before_solving(client):
     other = json.loads((ROOT / "examples" / "simcase" / "topology_cantilever3d.json").read_text(encoding="utf-8"))
     reply = client.post("/api/magnetics2d/run", json={"doc": other})
     assert reply.status_code == 400 and reply.json()["detail"].startswith("Transient magnetics runs ")
+    circuit = json.loads((ROOT / "examples" / "simcase" / "transient_eddy_capacitor_discharge.json")
+                         .read_text(encoding="utf-8"))
+    reply = client.post("/api/magnetics2d/run", json={"doc": circuit})
+    assert reply.status_code == 400 and "a document with a circuit" in reply.json()["detail"]
     bad = copy.deepcopy(DOCUMENTS["m1"])
     bad["physics"]["machine"]["rotor_speed"] = "9001 deg/s"
     reply = client.post("/api/magnetics2d/check", json={"doc": bad}).json()

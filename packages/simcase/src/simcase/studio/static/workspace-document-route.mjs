@@ -25,7 +25,7 @@ export function documentRoute(doc){
  if(entries.length!==1||!isObject(entries[0]))return null;
  const type=entries[0].type;
  if(MODEL3D_KINDS.includes(type))return solid?'model3d':null;
- if(MAGNETIC_TYPES.includes(type))return 'transient-magnetics';
+ if(MAGNETIC_TYPES.includes(type))return entries[0].circuit===undefined?'transient-magnetics':null;   // it runs no circuit yet
  if(SHELL_TYPES.includes(type))return 'plates-shells';
  if(FRAME_TYPES.includes(type))return isObject(doc.geometry?.frame)?'frames':null;   // the page draws the frame block
  if(TRACING_TYPES.includes(type))return 'tracing';
