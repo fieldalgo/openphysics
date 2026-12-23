@@ -116,11 +116,11 @@ PML. The solution was too until 2026-12-23; since then, on all but small or slen
 changes by rounding.
 
 The largest measured differences, relative to the largest pressure, are
-1.1e-11 in the tests, except the narrow P2 duct of R3-C5 at k = 8 and 1 kHz: 1.0e-9 with the
-rigid end and 2.3e-10 with the anechoic one. The criterion registered for the change, 1e-10,
-is **registered, not met** there. That mesh sits on the rounding floor of the previous solve
-(below): against an iteratively refined solution the previous one is off by 1.0e-9 and 2.1e-10,
-the new one by 3.1e-11 and 1.4e-11.
+8.2e-11 in the tests, except the narrow ducts of R3-C5 on their finest meshes at 1 kHz: 1.0e-9 with
+the rigid end and 2.3e-10 with the anechoic one in P2, 3.8e-10 with the rigid end in P1. The
+criterion registered for the change, 1e-10, is **registered, not met** there. Those meshes sit on
+the rounding floor of the previous solve (below): against an iteratively refined solution the
+previous one is off by 1.0e-9, 2.1e-10 and 3.8e-10, the new one by 3.1e-11, 1.4e-11 and 5.5e-12.
 
 The direct solve factors the complex-symmetric matrix with diagonal pivots, in a
 nested-dissection order made from the mesh positions: always with `pml`, and without it from a
