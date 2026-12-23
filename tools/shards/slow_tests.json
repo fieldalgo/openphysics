@@ -525,7 +525,9 @@
   "tests/simcase/test_surface_crack_life.py::test_the_surface_value_follows_the_shape_and_size_of_the_equation[0.6-0.4]": 208.5,
   "tests/simcase/test_surface_crack_life.py::test_the_surface_value_follows_the_shape_and_size_of_the_equation[1.0-0.2]": 203.6,
   "tests/simcase/test_surface_crack_life.py::test_the_table_is_separate_documents": 30.0,
-  "tests/simcase/test_surface_crack_life.py::test_twice_the_intervals_change_less_than_the_estimate": 106.2
+  "tests/simcase/test_surface_crack_life.py::test_twice_the_intervals_change_less_than_the_estimate": 106.2,
+  "tests/simcase/test_surface_crack_life.py::test_a_crack_off_the_middle_of_the_width": 511.6,
+  "tests/simcase/test_surface_crack_life.py::test_a_deep_narrow_crack_against_the_path_of_the_equation": 1433.2
  },
  "listed_below_the_limit": {},
  "slow_only_in_the_fast_tier": [
@@ -1036,6 +1038,7 @@
   "tests/simcase/test_surface_crack_life.py::test_a_path_out_of_the_box_and_loads_that_close_the_crack_are_refused": 0.0,
   "tests/simcase/test_surface_crack_life.py::test_the_log_the_summary_and_the_files": 0.1,
   "tests/simcase/test_surface_crack_life.py::test_the_table_begins_with_the_front_of_the_run": 54.9,
-  "tests/simcase/test_surface_crack_life.py::test_the_toughness_may_be_reached_at_the_surface_first": 0.0
+  "tests/simcase/test_surface_crack_life.py::test_the_toughness_may_be_reached_at_the_surface_first": 0.0,
+  "tests/simcase/test_surface_crack_life.py::test_a_large_estimate_is_warned_about": 0.0
  }
 }
