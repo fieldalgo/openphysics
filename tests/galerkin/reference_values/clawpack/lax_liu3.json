@@ -1,0 +1,147 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "lax_liu3",
+ "physics": "2D Euler equations of an ideal gas, four-quadrant Riemann problem (Lax and Liu 1998, configuration 3), density at t = 0.3",
+ "comparison": "different-discretization",
+ "role": "report-only code-to-code value: a fine Clawpack (PyClaw, HLLE, unsplit, minmod) solution on squares, compared in the consumer with the product's finite-volume solution on triangles",
+ "references": [
+  {
+   "tool": "clawpack",
+   "version": "5.15.0",
+   "build": "sdist clawpack-5.15.0.tar.gz built locally with gfortran (meson-python, pip build isolation)",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI sdist"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/clawpack/clawpack",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install --require-hashes -r tests/galerkin/reference_values/clawpack/requirements.txt",
+    "lock": "tests/galerkin/reference_values/clawpack/requirements.txt"
+   },
+   "settings": {
+    "solver": "pyclaw.ClawSolver2D(riemann.euler_hlle_2D)",
+    "transverse_waves": 0,
+    "limiter": "minmod (PyClaw default)",
+    "cfl_desired": 0.4,
+    "cfl_max": 0.5,
+    "boundaries": "pyclaw.BC.extrap"
+   },
+   "discretization": {
+    "kind": "uniform squares, cell-centred finite volume, wave propagation",
+    "cells_per_side": 1200
+   },
+   "arrays": [
+    "density"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "initial states and grid are the generator's own; no openphysics package imported"
+   }
+  }
+ ],
+ "generator": {
+  "path": "tests/galerkin/reference_values/clawpack/generate_lax_liu3.py",
+  "sha256": "9eb690b135143c1b157c8255bf445dbe3288cbd0673a652c22271db7a286b47f",
+  "command": "python tests/galerkin/reference_values/clawpack/generate_lax_liu3.py OUTPUT_DIR --cells 1200",
+  "product_commit": "759eb497dc52757dcc59e130ceb8d426d8534b9c",
+  "clean": false
+ },
+ "generated_utc": "2026-12-23T08:36:42Z",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.4",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64 computation, float32 stored",
+  "backend/device": "cpu, Clawpack 5.15.0 Fortran kernels (gfortran), SciPy 1.18.1"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": 554.5,
+  "wall_time_s": 554.7,
+  "peak_rss_mb": 366.9,
+  "threads": 1,
+  "not_measured": [
+   "compile time of the sdist build"
+  ]
+ },
+ "inputs": {
+  "case": "Lax and Liu (1998) four-quadrant Riemann problem, configuration 3, on [0, 1]^2 to t = 0.3",
+  "gamma": 1.4,
+  "end_time": 0.3,
+  "interfaces": "x = 0.5 and y = 0.5",
+  "states_rho_u_v_p": {
+   "upper_right": [
+    1.5,
+    0.0,
+    0.0,
+    1.5
+   ],
+   "upper_left": [
+    0.532258064516129,
+    1.206045378311055,
+    0.0,
+    0.3
+   ],
+   "lower_left": [
+    0.137992831541219,
+    1.206045378311055,
+    1.206045378311055,
+    0.029032258064516
+   ],
+   "lower_right": [
+    0.532258064516129,
+    0.0,
+    1.206045378311055,
+    0.3
+   ]
+  },
+  "boundaries": "zero-order extrapolation on all four sides",
+  "cells_per_side": 1200,
+  "block_average": 3,
+  "stored_grid": [
+   400,
+   400
+  ],
+  "layout": "density[i, j] is the mean over a block of cells, at x = (i + 1/2)/400, y = (j + 1/2)/400"
+ },
+ "matched": [
+  "registered initial states, interfaces, gamma, end time and extrapolation boundaries"
+ ],
+ "not_matched": [
+  "Clawpack uses squares with an unsplit HLLE wave-propagation scheme and the minmod limiter; the product uses triangles, HLLC, a Venkatakrishnan limiter and SSP-RK3",
+  "extrapolation where gas enters is exact on Clawpack's squares, not on split triangles"
+ ],
+ "reference_self_check": [
+  "1995 time steps; full-resolution density between 0.137992831541219 and 1.75030443931391 (positive)",
+  "the stored density is bitwise equal to that of two earlier runs of the same settings (2026-12-22, and 2026-12-23 with this generator before a path fix that cannot change a value); 0 of 160000 entries differ"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows",
+  "other resolutions than the stored one (a 400 x 400 run was used only to try the generator)",
+  "other limiters or transverse corrections"
+ ],
+ "payload": {
+  "file": "lax_liu3_density.npz",
+  "format": "npz",
+  "file_sha256": "e8ea672423f8789bc73dea9c3e4c461bdffd6f550aafd817c5b7d5d076804520",
+  "arrays": [
+   "density"
+  ]
+ },
+ "values_sha256": "ff5030ad9c31e09bf822bae31098fda1974e4531b02dba1915016164596291ed",
+ "content_sha256": "3567544d71d7352f607b1fd56abe5b415f0412aa51cec20bec062a2109a1777e",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_compressible_flow_clawpack.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "the sdist build was not timed; source: generator"
+ },
+ "regeneration": []
+}
