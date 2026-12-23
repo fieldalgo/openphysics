@@ -87,6 +87,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.buckling3d` | 지지된 `3d` 구성 요소 하나가 자기 하중의 예응력 아래에서 갖는 가장 낮은 양의 선형 좌굴 하중 배수와 모드 형상: 재료별 E·ν, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, 1–100 모드, P1 사면체 | — | [3D 선형 좌굴](mechanics_buckling3d.md) |
 | `mechanics.topology3d` | 지지된 `3d` 구성 요소 하나에서 고체 재료 하나의 최소 순응도 위상 최적화: SIMP, 물리 반지름 밀도 필터, 최적성 기준 갱신, 고정 지지, 견인력·체적력, 부피 분율; 마지막 밀도·변위·순응도 이력, P1 사면체 | — | [3D 위상 최적화](mechanics_topology3d.md) |
 | `mechanics.topology2d` | 빈 특징을 둘 수 있는 `2d` 구성 요소 하나에서 고체 재료 하나의 최소 순응도 위상 최적화, 평면 응력 또는 변형률: SIMP, 물리 반지름 밀도 필터, 최적성 기준 갱신, 성분별 지지, 견인력·체적력, 부피 분율; 깊이 1미터당, P1 | `topology_cantilever2d` | [2D 위상 최적화](mechanics_topology2d.md) |
+| `mechanics.cohesive2d` | `2d` 구성 요소 하나의 두 영역 사이 계면의 응집 영역 박리, 평면 응력 또는 변형률: 이중선형 혼합 모드 법칙(강도, G_Ic, G_IIc), 계면을 따른 초기 균열, 성분별 지지, 경계의 하중·제어 패턴, 되돌림을 포함한 제어 변위 경로; 걸음별 힘·손상·에너지, 깊이 1미터당, P1 | `cohesive_double_cantilever_beam` | [2D 박리](mechanics_cohesive2d.md) |
 | `mechanics.homogenization2d` | 재료 영역의 `2d` 구성 요소로 그린 주기 단위 셀의 유효 평면 강성(3 × 3), 평면 변형률 또는 응력: 전체 셀 또는 거울 복사한 1/4 셀; P1 | `homogenization_fiber_composite` | [균질화 문서](homogenization.md) |
 | `mechanics.homogenization3d` | 주기 `3d` 셀 또는 거울 복사한 1/8 셀의 유효 강성(6 × 6); P1 사면체 | `homogenization_layer_stack` | [균질화 문서](homogenization.md) |
 | `thermal.homogenization2d` | 같은 `2d` 셀의 유효 면내 열전도도(2 × 2), 재료마다 상수 k 하나 | `homogenization_via_sheet` | [균질화 문서](homogenization.md) |
