@@ -1137,12 +1137,13 @@ The 3D run also takes `moisture.transient3d` and `mechanics.hygrothermal3d`
 ([moisture and swelling stress](moisture3d.md)), and `mechanics.elasticity3d` and `mechanics.thermoelastic3d` documents
 with [orthotropic materials](mechanics_thermoelastic3d.md#orthotropic-materials). They are opened with **File › Open**;
 a moisture model is also made on the page. Studio has no fields for orthotropic records and material axes: it shows them
-as the file has them, and keeps them through every edit.
+as the file has them, and keeps them through every edit; a region's axes can be deleted.
 
 - **Inputs.** **Add Moisture diffusion** and **Add Swelling stress** (Heat transfer page) put the type in place of the model's
   physics, with an initial humidity of 0 % and nothing else: the tree marks what is missing. The page has the initial
   humidity, the humidity held on each named face (it says whether the solid takes up moisture there or dries), each
-  material's D, C_sat or *takes up no moisture*, the stored times (a range or a list; days are written as hours) and the
+  material's D (one value, or three along the material axes, such as `8e-12, 8e-12, 1e-12 m^2/s`), C_sat or *takes up no
+  moisture*, the stored times (a range or a list; days are written as hours) and the
   solver's longest step. Without a longest step the reader's advice (`W-STEP-UNBOUNDED`) shows beside the times.
   Swelling stress adds the supports, the humidity without swelling, a temperature with its stress-free temperature, the
   element order and each material's β, E, ν and α. One type takes the place of the other and keeps the exposure. An edit
@@ -1172,9 +1173,9 @@ bound), `studio_model3d_moisture.cjs` (the screen's functions) and, by hand,
 `tools/studio_browser/model3d_moisture_browser.mjs`: three documents opened with File › Open and run in Chromium, the
 shown values against `simcase run` of the same files, and Cancel during a solve (4 checks, about 25 s). The inputs:
 `tests/simcase/test_studio_moisture_editing.py` (documents made with the page's functions against ones written by hand, and
-63 values against the document reader), `studio_model3d_moisture_edit.cjs` and, by hand,
+69 values against the document reader), `studio_model3d_moisture_edit.cjs` and, by hand,
 `tools/studio_browser/model3d_moisture_edit_browser.mjs` (uptake, drying and swelling models made from the blank model and
-run, Undo and Redo of 20 edits, recovery; 5 checks, about 2 minutes).
+run, three diffusion coefficients, Undo and Redo of 20 edits, recovery; 6 checks, about 2 minutes).
 
 ### Natural frequencies under load
 

@@ -50,6 +50,8 @@ test('E2: every field changes its own key and nothing else',()=>{
   [()=>E.setMoistureField(doc,'mat:emc:poisson_ratio','0.35'),[m+'poisson_ratio']],
   [()=>E.setMoistureField(doc,'mat:emc:linear_expansion_coefficient','10 ppm/K'),[m+'linear_expansion_coefficient']],
   [()=>E.setMoistureField(doc,'mat:cfrp:diffusion_coefficient','3e-12 m^2/s'),['materials.cfrp.diffusion_coefficient']],
+  [()=>E.setMoistureField(doc,'mat:emc:diffusion_coefficient','3e-12, 2e-12, 1e-12 m^2/s'),[m+'diffusion_coefficient']],
+  [()=>E.setMoistureField(doc,'axes:ply',''),[p+'material_axes']],
   [()=>E.setImpermeable(doc,'die',false).doc,['materials.die.impermeable']],
   [()=>E.setStoredRange(doc,'0 h','96 h','4'),['study.time.values']],
   [()=>E.setStoredList(doc,'0, 60, 120 min'),['study.time.unit','study.time.values']],
@@ -68,6 +70,23 @@ test('impermeable removes the values the reader refuses with it, and says so',()
  assert.deepEqual(E.materialFields(out,'emc'),['youngs_modulus','poisson_ratio','linear_expansion_coefficient']);
  assert.deepEqual(E.materialFields(doc,'cfrp'),[...E.MOISTURE_KEYS]);
  assert.deepEqual(E.materialFields(full('moisture.transient3d'),'emc'),E.MOISTURE_KEYS.slice(0,2));
+});
+
+test('F10: a diffusion coefficient along three material axes',()=>{
+ const doc=full(),set=raw=>E.setMoistureField(doc,'mat:cfrp:diffusion_coefficient',raw).materials.cfrp.diffusion_coefficient;
+ assert.deepEqual(set('8e-12, 4e-12, 1e-12 m^2/s'),['8e-12 m^2/s','4e-12 m^2/s','1e-12 m^2/s']);
+ assert.deepEqual(set('8e-8 cm²/s, 4e-12 m^2/s, 1e-12 m^2/s'),['8e-8 cm^2/s','4e-12 m^2/s','1e-12 m^2/s']);
+ for(const [raw,words] of [['8e-12, 4e-12 m^2/s',/or three/],['1, 2, 3, 4 m^2/s',/or three/],['8e-12,, 1e-12 m^2/s',/or three/],['8e-12, 0, 1e-12 m^2/s',/above zero/],['1, 2, 3',/unit/],['1 m^2/s, 2, 3',/unit/]])assert.throws(()=>set(raw),words,raw);
+ const turned=E.setMoistureField(doc,'mat:cfrp:diffusion_coefficient','8e-12, 4e-12, 1e-12 m^2/s');
+ const rows=Object.fromEntries(V.waveRows(turned).map(r=>[r.key,r]));
+ assert.match(rows['wave:material'].note,/cfrp D \(8e-12 m\^2\/s, 4e-12 m\^2\/s, 1e-12 m\^2\/s\)/);
+ assert.ok(E.moisturePage(turned,'materials',options()).includes('|8e-12 m^2/s, 4e-12 m^2/s, 1e-12 m^2/s]'));
+ // the axes turn the diffusion too: they stay with the moisture alone, and without a D of three values they go
+ const less=V.addWave(turned,Q.MOISTURE).doc;assert.deepEqual(less.physics.soak.material_axes,doc.physics.soak.material_axes);
+ assert.equal(V.waveRows(less).filter(r=>r.key==='wave:axes:ply').length,1);
+ assert.match(E.moisturePage(less,'wave:axes:ply',options()),/ply: 1 \(0, 1, 0\), 2 \(-1, 0, 0\).*data-m3-moisture-remove="axes:ply"/);
+ assert.equal(V.addWave(doc,Q.MOISTURE).doc.physics.soak.material_axes,undefined);
+ assert.throws(()=>E.setMoistureField(doc,'axes:ply','1, 0, 0'),/edited in the file/);
 });
 
 test('a held humidity above the initial one is uptake, below it drying',()=>{
@@ -147,7 +166,7 @@ test('the pages: a field for every value, none for an orthotropic record, the wa
  assert.ok(page('wave').includes('data-m3-wave="moisture.transient3d"')&&E.moisturePage(full('moisture.transient3d'),'wave',options()).includes('data-m3-wave="mechanics.hygrothermal3d"'));
  const materials=page('wave:material');
  assert.equal(materials,page('materials'));assert.ok(materials.includes('data-m3-moisture-impermeable="die" checked'));
- assert.ok(materials.includes('[mat:emc:diffusion_coefficient|emc, diffusion coefficient D|2e-12 m^2/s]')&&!materials.includes('[mat:cfrp:youngs_modulus')&&!materials.includes('[mat:die:diffusion'));
+ assert.ok(materials.includes('[mat:emc:diffusion_coefficient|emc, diffusion coefficient D (one value, or three along the material axes)|2e-12 m^2/s]')&&!materials.includes('[mat:cfrp:youngs_modulus')&&!materials.includes('[mat:die:diffusion'));
  assert.match(materials,/cfrp: An orthotropic material keeps/);
  assert.match(page('study',{warnings:['W-STEP-UNBOUNDED: give <1 h']}),/data-m3-moisture-warning>W-STEP-UNBOUNDED: give &lt;1 h</);
  assert.ok(page('study').includes('name="list" value="0, 24, 48 h"'));   // an uneven list is not lost to the range's steps
