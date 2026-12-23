@@ -1094,8 +1094,8 @@ def test_c_the_run_warnings_are_diagnostics_refused_by_strict_unless_accepted(tm
     plain = two(master="bottom")
     accepted = copy.deepcopy(plain)
     accepted["physics"]["pair"]["accept"] = {"W-CONTACT-NO-PAIRED": "the pair is a placeholder"}
-    found = [d for d in go(accepted).doc.diagnostics if d.code == kind.NO_PAIRED_WARNING]
-    assert len(found) == 1 and found[0].acknowledged == "the pair is a placeholder"
+    found = [d for d in go(accepted).doc.diagnostics if d.severity == "warning"]
+    assert [d.code for d in found] == [kind.NO_PAIRED_WARNING] and found[0].acknowledged == "the pair is a placeholder"
     for label, data, want in (("plain", plain, 3), ("accepted", accepted, 0)):
         doc = tmp_path / f"{label}.json"
         doc.write_text(json.dumps(data), encoding="utf-8")
