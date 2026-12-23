@@ -46,6 +46,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "electrochemistry2d_mesh", "solve_electrochemistry2d",
            "contact2d_mesh", "solve_contact2d_meshed",
            "thermoviscous2d_mesh", "solve_thermoviscous2d",
+           "transient_flow2d_mesh", "solve_transient_flow2d",
            "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "export",
            "frame_model", "frame_member_axes",
            "optimize", "OptimizationResult", "OptimizationError",
@@ -188,6 +189,7 @@ def _import_runner() -> None:
     from .em_transient_eddy2d import solve_transient_eddy2d, transient_eddy2d_mesh
     from .flow2d import flow2d_mesh, solve_flow2d
     from .velocity_profile import vectors as prescribed_velocity_vectors
+    from .transient_flow import solve_transient_flow2d, transient_flow2d_mesh
     from .flow3d import check_flow3d, solve_flow3d
     from .em_transient_eddy3d import build_transient_eddy3d_mesh, solve_transient_eddy3d
     from .em_moving_conductor3d import build_moving_conductor3d_mesh, solve_moving_conductor3d
