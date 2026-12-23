@@ -102,14 +102,18 @@ def sha(a) -> str:
 def test_the_types_route_names_the_flow_adapter(client):
     got = client.get("/api/physics2d/types").json()
     assert got["adapters"][0] == {"adapter": "flow2d", "title": physics2d_flow.TITLE,
-                                  "types": ["flow.stokes2d", "flow.navier_stokes2d"], "max_triangles": 40_000}
+                                  "types": ["flow.stokes2d", "flow.navier_stokes2d",
+                                                                         "flow.transient_navier_stokes2d"],
+                                  "max_triangles": 40_000}
 
 
 def test_the_shipped_examples_are_the_example_files():
     shipped = json.loads((Path(physics2d_flow.__file__).parent / "static" / "physics2d-examples.json")
                          .read_text(encoding="utf-8"))
     names = [x["name"] for x in shipped]
-    assert names == ["flow_channel_post", "flow_pipe_axisymmetric", "flow_lid_cavity", "flow_couette_end_tractions"]
+    assert names == ["flow_channel_post", "flow_pipe_axisymmetric", "flow_lid_cavity", "flow_couette_end_tractions",
+                     "transient_channel_startup"]
+    assert shipped[4]["document"] == c.example("transient_channel_startup")
     for x in shipped[:3]:
         assert x["document"] == c.example(x["name"])
     couette = Document.from_dict(shipped[3]["document"])
@@ -626,7 +630,7 @@ def test_k1_the_setters_refuse_in_named_words_and_change_nothing():
                        ([["setBoundary", "top", {"condition": "velocity", "value": ["1 m/s"]}]], "The velocity has two components."),
                        ([["setBoundary", "top", {"condition": "traction", "value": ["1 bar", "0 Pa"]}]], "bar is not a unit of the traction's first component"),
                        ([["setElementSize", "0.1"]], "Give the element size a unit"),
-                       ([["setType", "flow.stokes3d"]], "The flow types are flow.stokes2d and flow.navier_stokes2d."),
+                       ([["setType", "flow.stokes3d"]], "The flow types are flow.stokes2d, flow.navier_stokes2d and flow.transient_navier_stokes2d."),
                        ([["moveBoundary", "left", -1]], "left is already first in prescribed_velocity."),
                        ([["setBodyForce", ["1 Pa/m", "0 N/m^3"]]], "Pa/m is not a unit of the body force's first component")]:
         got = c.page({"action": "edit", "doc": doc, "ops": ops})

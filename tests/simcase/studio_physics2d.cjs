@@ -82,7 +82,7 @@ test('K1: a setter returns a new document and leaves its input as it was',()=>{
  assert.equal(JSON.stringify(doc),before);
  assert.equal(out.materials.w.dynamic_viscosity,'2e-3 Pa s');assert.deepEqual(out.physics.flow.traction,{left:['0 Pa','0 Pa']});
  assert.deepEqual(Object.keys(F.moveBoundary(doc,'bottom',-1).physics.flow.prescribed_velocity),['bottom','top']);
- assert.throws(()=>F.setType(doc,'flow.stokes3d'),/The flow types are flow\.stokes2d and flow\.navier_stokes2d\./);
+ assert.throws(()=>F.setType(doc,'flow.stokes3d'),/The flow types are flow\.stokes2d, flow\.navier_stokes2d and flow\.transient_navier_stokes2d\./);
  assert.equal(JSON.stringify(doc),before);
  assert.deepEqual(F.treeRows(doc).map(r=>r[0]),['type','materials.w','boundaries.top','boundaries.bottom','boundaries.left','boundaries.right','body_force','element_size']);
 });
