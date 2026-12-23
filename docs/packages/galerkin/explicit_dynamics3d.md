@@ -835,6 +835,10 @@ Post hoc, after the first review:
   subcycling. Damping is mass-proportional only.
 - **Plasticity** is J2 with isotropic hardening (above): no kinematic hardening, no rate dependence, no heating from
   plastic work, no damage. The nodal volume is the default; the plain element locks in plastic flow.
+  - One `J2Plasticity` serves every region: the elastic constants can differ per region, the yield stress and the
+    hardening cannot, and no region can stay elastic.
+  - There is no stress output: the results give `pressure`, `equivalent_plastic_strain` and the energies, not the
+    stress tensor or the von Mises stress.
 - **No artificial viscosity.** Behind a strong shock the ringing of the central-difference scheme is locked into
   `equivalent_plastic_strain`, and the energy balance does not show it. In a review, aluminium in uniaxial strain
   under a velocity step of 400 m/s gave 0.0604, 0.0555 and 0.0526 on 100, 200 and 400 cells against 0.04665 of the
