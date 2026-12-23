@@ -347,6 +347,8 @@ sheet). One thread, Haswell kernel; the finest mesh of each series the largest u
   spherical wall at 3a and the exact solution of that bounded problem, l = 1 with one more coefficient; checked by a
   numerical integration of the radial equation to 1.7e-13 and against the open-space form as the wall recedes), only
   the mesh is measured: the loss and the in-phase moment converge at second order (1.7–2.0) for μr = 1, 10 and 50.
+  The quadrature moment, which misses at μr = 10 and 50, is 1.3 % and 0.3 % of the in-phase one there, so its error
+  barely changes the total moment in use.
   A moving body with μr ≠ 1 warns when its walls are close (χ(ρ/d)² > 0.03, χ = (μr − 1)/(μr + 2), ρ its radius, d the
   distance to the nearest wall; `motion_info["wall_image"]`); the estimate gives 0.24, 0.10, 0.06 for the box at 2a,
   3a, 4a, against loss errors of 0.26, 0.11, 0.07.
