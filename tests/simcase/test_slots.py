@@ -94,6 +94,7 @@ def test_the_frozen_table_equals_its_generator():
                               "phase_field_fracture2d": ["mechanics.phase_field_fracture2d"],
                               "thin_film2d": ["flow.thin_film2d"],
                               "fsi2d": ["fsi.steady2d", "fsi.transient2d"],
+                              "tracing3d": ["em.charged_particles3d", "em.rays3d", "flow.particles3d"],
                               "mechanics_nonlinear3d": ["mechanics.contact3d",
                                                         "mechanics.finite_strain_plasticity3d",
                                                         "mechanics.hyperelasticity3d", "mechanics.plasticity3d"],
