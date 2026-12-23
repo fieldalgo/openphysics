@@ -260,7 +260,10 @@ its coupled sum adds (0.34 × max(0, n − 10) + 0.02 × max(0, N − 10)) × T 
 and N steps on the structure's T tetrahedra (nothing up to 10 of each; 50 saved of 50 steps at 175,000
 tetrahedra add about 2.5 GB; version 14 section 9). Before meshing the free unknowns n are taken as N (electric) or 3N
 (structural), and a structural solve above 10,000 of them takes the larger of its two path terms, since its
-path depends on how far the body reaches from its supports (version 12 section 15, version 14 section 9). Both models
+path depends on how far the body reaches from its supports (version 12 section 15, version 14 section 9). Where
+that path is open (at order 2: while the factorization fallback fits the memory limit, version 16 section 15.4),
+the estimate also gives the advice of each path, `memory_iterative_mb` and `memory_factor_mb`, right after
+`memory_advice_mb`, which is the larger of the two; a body its supports let iterate needs about the first. Both models
 are upper envelopes of measured runs (version 12 section 15).
 
 **Memory cap during the solve.** The memory model undercounts the direct solver's fill on compact bodies,
