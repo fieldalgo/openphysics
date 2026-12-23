@@ -9,20 +9,30 @@ cost does not grow with the mesh (online), with a bound on its error that
 holds for every table within the stated bounds.
 
 ```python
+import numpy as np
+from galerkin import Mesh, rectangle_mesh
 from galerkin.reduced_basis import AffineSteadyHeat, reduce_steady_heat
 
+base = rectangle_mesh(0.03, 0.02, 30, 20)                  # a heated core between two shells, on a base
+x, y = base.nodes[base.triangles].mean(axis=1).T
+regions = np.select([y < 0.005, x < 0.01, x < 0.02], [3, 1, 0], default=2)
+mesh = Mesh(base.nodes, base.triangles, base.boundary, base.boundary_edges, regions,
+            ["core", "shell_a", "shell_b", "base"])
+cold_nodes = [int(n) for n in base.boundary["bottom"]]
 problem = AffineSteadyHeat(mesh, thermal_conductivity={"core": (0.1, 1.0),
                                                        ("shell_a", "shell_b"): (1.0, 10.0),
                                                        "base": 150.0},
                            prescribed_temperature={node: 300.0 for node in cold_nodes},
                            heat_source_density={"core": 1e6, "shell_a": 0.0, "shell_b": 0.0, "base": 0.0})
+training = [[core, shell] for core in np.geomspace(0.1, 1.0, 8) for shell in np.geomspace(1.0, 10.0, 8)]
 model = reduce_steady_heat(problem, training, method="greedy", relative_tolerance=1e-5, iteration_limit=60)
 solution = model.solve(thermal_conductivity={"core": 0.3, ("shell_a", "shell_b"): 4.0})
 solution.temperature             # (N,) K, the node order of the full result
 solution.relative_error_bound    # bound on the relative error in the X norm
 check = model.check(thermal_conductivity={"core": 0.3, ("shell_a", "shell_b"): 4.0})
 check.relative_error, check.effectivity   # the full solve beside the bound
-problem.solve(thermal_conductivity=...)    # the public full solve, its result unchanged
+# the public full solve, its result unchanged
+problem.solve(thermal_conductivity={"core": 0.3, ("shell_a", "shell_b"): 4.0})
 ```
 
 ## Inputs

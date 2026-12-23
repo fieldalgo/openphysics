@@ -215,6 +215,25 @@ Pass the same `thermal_contact_conductance` map as in [steady thermal contact](t
 
 ```python
 import numpy as np
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.transient_heat3d import solve_transient_heat_3d
+
+# a substrate and a heater that touch, each with its own nodes
+bottom = box_mesh(0.01, 0.008, 0.0015, 10, 8, 3)
+top = box_mesh(0.01, 0.008, 0.0005, 10, 8, 1)
+shift = len(bottom.nodes)
+mesh = Mesh3D(np.vstack([bottom.nodes, top.nodes + [0.0, 0.0, 0.0015]]), np.vstack([bottom.tets, top.tets + shift]),
+              tagged_faces={**{f"substrate_{tag}": f for tag, f in bottom.tagged_faces.items()},
+                            **{f"heater_{tag}": f + shift for tag, f in top.tagged_faces.items()}},
+              regions=np.repeat([0, 1], [len(bottom.tets), len(top.tets)]), region_names=["substrate", "heater"])
+cold = {int(n): 300.0 for n in mesh.boundary["substrate_z0"]}
+time = np.linspace(0.0, 1.0, 21)
+result = solve_transient_heat_3d(
+    mesh, thermal_conductivity={"substrate": 150.0, "heater": 20.0},
+    volumetric_heat_capacity={"substrate": 1.6e6, "heater": 3.0e6}, time=time,
+    initial_temperature=np.full(mesh.num_nodes, 300.0), prescribed_temperature=cold,
+    heat_source_density={"substrate": 0.0, "heater": 5e7},                  # W/m^3, 2 W in all
+    thermal_contact_conductance={("heater_z0", "substrate_z1"): 5000.0})    # W/(m^2 K)
 
 dt = np.diff(result.time)
 power_to_substrate = result.contact_heat_rate[:, mesh.boundary["heater_z0"]].sum(axis=1)

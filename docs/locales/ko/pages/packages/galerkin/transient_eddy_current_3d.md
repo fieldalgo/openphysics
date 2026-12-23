@@ -12,7 +12,21 @@
 ```python
 import numpy as np
 from galerkin.eddy_current3d import Conductor, region_conductivity
+from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.transient_eddy_current3d import solve_transient_eddy_current_3d
+
+base = box_mesh(0.02, 0.02, 0.002, 10, 10, 1)              # 공기 상자 안에 z 방향으로 놓인 사각 도선, 단위 m
+
+
+def in_wire(points):
+    return (np.abs(points[:, :2] - 0.01) < 0.004).all(axis=1)
+
+
+faces = base.tagged_faces
+sides = np.vstack([faces[tag] for tag in ("x0", "x1", "y0", "y1")])
+mesh = Mesh3D(base.nodes, base.tets, regions=np.where(in_wire(base.nodes[base.tets].mean(axis=1)), 0, 1),
+              region_names=["wire", "air"], tagged_faces={"z0": faces["z0"], "z1": faces["z1"], "side": sides})
+terminals = tuple(faces[tag][in_wire(base.nodes[faces[tag]].mean(axis=1))] for tag in ("z0", "z1"))
 
 r = solve_transient_eddy_current_3d(
     mesh, time=np.linspace(0.0, 5e-3, 401),
