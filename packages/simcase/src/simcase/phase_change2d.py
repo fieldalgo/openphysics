@@ -282,8 +282,8 @@ def validate_phase_change(doc) -> None:
     if isinstance(p["initial_temperature"], dict):
         _refuse(f"{path}.initial_temperature: an initial temperature per region needs region geometry; the rectangle "
                 "form takes one value", f"{path}.initial_temperature")
-    from .mechanics_shell import _rectangle
-    _rectangle(doc, PHYSICS)
+    from .mechanics_shell import check_rectangle
+    check_rectangle(doc, PHYSICS)
     _validate_record(doc, p["material"])
     from .transient_thermal_contract import study_times_03
     times = study_times_03(doc)
