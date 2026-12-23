@@ -662,7 +662,7 @@ def _headless_thermal_type(doc):
                                     "em.eddy_current_axisymmetric", "em.tm0_axisymmetric",
                                     "thermal.phase_change2d",
                                     "species.transport2d",
-                                    "mechanics.phase_field_fracture2d", "flow.thin_film2d",
+                                    "mechanics.phase_field_fracture2d", "mechanics.laminate_damage2d", "flow.thin_film2d",
                                     "fsi.steady2d", "fsi.transient2d",
                                     "thermal.participating_radiation2d",
                                     "acoustics.thermoviscous2d")), None)
