@@ -154,6 +154,14 @@ Refusals of the solve:
 - a result that is not finite → `E-DOMAIN`; any other `ValueError` of the engine → `E-CONTRACT` at
   `physics.<name>`.
 
+## Mesh once, solve on it (Python)
+
+`simcase.phase_field_fracture2d_mesh(doc)` returns `(mesh, {region: material})`, the region mesh `run` solves on, and
+`simcase.solve_phase_field_fracture2d(doc, meshed)` solves on it, as `run` does: the result arrays are equal bit for
+bit, the summary differs only in its wall times, the same `W-RESOLUTION` diagnostics go on the document, and a path
+that stops raises the same `E-PATH-STOPPED` with the converged steps as `partial`
+(`tests/simcase/test_phase_field_fracture2d_exports.py`). Another kind is refused at its type.
+
 ## Results
 
 `mechanics.phase_field_fracture2d-result-v1`, layout `phase-field-fracture2d-p1-node-cell-regions-v1`.
