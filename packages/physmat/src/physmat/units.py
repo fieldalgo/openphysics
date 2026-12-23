@@ -693,7 +693,8 @@ def _resolve(unit_text: str, qo: Quantity, number_text: str | None, shown: str, 
     if refused is not None:                                                      # rule 8
         if "fix" in refused:
             fixed = refused["fix"]
-            msg = f'{shown}: "{unit_text}" is {refused["reading"]}; powers are written with ^, as in "{fixed}".'
+            how = "a half power is written ^(1/2) or ^(3/2)" if "/2)" in fixed else "powers are written with ^"
+            msg = f'{shown}: "{unit_text}" is {refused["reading"]}; {how}, as in "{fixed}".'
             if fixed in qo.menu:
                 return Diagnostic("E-UNIT-NOT-ACCEPTED", path, msg, Fix(value_text(fixed)))
             return Diagnostic("E-UNIT-NOT-ACCEPTED", path, msg + f" {qo.name} takes: {_menu_text(qo)}.")
