@@ -63,6 +63,7 @@ STUDIO_SOURCES = (
     ("simcase.studio.multiphysics_api", "STUDIO_TYPES", "keys"),
     ("simcase.studio.shell_runs", "TYPES", "items"),
     ("simcase.studio.physics2d_flow", "TYPES", "items"),
+    ("simcase.studio.tracing_runs", "TYPES", "items"),
 )
 STUDIO_DIR = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio"
 # Registered types that Studio's source names without running them, with where and why. Any other
