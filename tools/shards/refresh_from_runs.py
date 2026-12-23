@@ -11,6 +11,9 @@ their measured time. It also records the tests that share a fixture or a cache w
 run on pull requests (``left_sharing_work``), with their times. Without a run id it does only that, for a test just
 written: one that would do a listed test's shared work alone joins the list. Run it from the repository root of a checkout that has the runs' test files, read
 the diff and commit it. Nothing is lost by doing it late: a test that is not listed runs.
+
+With --times and five or more recent runs, of any branch, it only gives every file the mean time of its fast tests over
+them, which keeps the parts even as the suite changes. List the slow tests first.
 """
 import argparse
 import collections
@@ -65,7 +68,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("runs", nargs="*", metavar="RUN_ID")
     parser.add_argument("--repository", default="fieldalgo/openphysics")
+    parser.add_argument("--times", action="store_true",
+                        help="only set each file's time to its mean over these runs (five or more)")
     args = parser.parse_args(argv)
+    if args.times and len(set(args.runs)) < 5:
+        parser.error("--times needs five runs or more: the runners' processors differ by up to 1.6 times")
     if not args.runs:
         data = json.loads(shard.SLOW_TESTS.read_text(encoding="utf-8"))
         before = set(data.get("left_sharing_work", {}))
@@ -83,11 +90,17 @@ def main(argv=None):
             folder.mkdir()
             print(f"run {run}: {download(args.repository, run, folder)} source parts")
             folders.append(folder)
-        report = shard.add_fast_runs(folders, "runs " + ", ".join(args.runs))
+        source = "runs " + ", ".join(args.runs)
+        changed = shard.set_fast_times(folders, source) if args.times else {}
+        report = {} if args.times else shard.add_fast_runs(folders, source)
     for title, names in report.items():
         print(f"{title}: {len(names)}")
         for file, count in sorted(collections.Counter(name.split("::")[0] for name in names).items()):
             print(f"  {file}" + (f" ({count} tests)" if "::" in names[0] else ""))
+    if args.times:
+        print(f"file times set: {len(changed)}; the largest changes:")
+        for file, (old, new) in sorted(changed.items(), key=lambda item: -abs(item[1][1] - (item[1][0] or 0)))[:20]:
+            print(f"  {file}: {old} -> {new}")
 
 
 if __name__ == "__main__":
