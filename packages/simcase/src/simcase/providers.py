@@ -462,6 +462,11 @@ _BUILTIN_MANIFEST = {
     "structural_dynamics3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                               "ports": [_out("displacement", "displacement", "m", "node"),
                                         _out("frequency", "frequency", "Hz", "scalar")]},
+    # the harmonic response of a body under static load: the complex displacement at every frequency
+    "prestressed_harmonic3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                               "ports": [_out("displacement", "displacement", "m", "node"),
+                                         _out("stress", "stress", "Pa", "element"),
+                                         _out("frequency", "frequency", "Hz", "scalar")]},
     # periodic unit cells: the effective tensor, stiffness or conductivity by type (one per cell, not on the mesh)
     "homogenization": {"field": "structure", "engine": "galerkin", "process": "in_process",
                        "ports": [_out("elasticity_tensor", "elasticity_tensor", "Pa", "scalar"),

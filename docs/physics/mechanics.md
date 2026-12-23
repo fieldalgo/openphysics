@@ -18,6 +18,7 @@ Choose plane stress or plane strain and define displacement constraints and load
 - [State-space models of vibrating parts, and joining them](../packages/galerkin/structural_state_space3d.md)
 - [State-space models from documents (`mechanics.state_space3d`)](../packages/simcase/state_space3d.md)
 - [Natural frequencies of a solid under static load](../packages/galerkin/prestressed_modes3d.md)
+- [Harmonic response of a solid under static load](../packages/galerkin/prestressed_harmonic3d.md)
 - [Modes, Campbell diagram and critical speeds of a spinning solid](../packages/galerkin/rotating_modes3d.md)
 - [Bolt preload, rigid and distributing links, point springs](../packages/galerkin/structural_connections3d.md)
 - [Displacement and stress under harmonic loading](../packages/galerkin/structural_harmonic3d.md)
@@ -57,6 +58,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one supported `3d` component shaken at its base, a one-sided acceleration density, response densities at named nodes
 - [Natural frequencies of a 3D component under static load (`mechanics.prestressed_modes3d`)](../packages/simcase/mechanics_prestressed_modes3d.md):
   tractions, pressures, a body force or a thermal prestress, four- or ten-node tetrahedra
+- [Harmonic response of a 3D component under static load (`mechanics.prestressed_harmonic3d`)](../packages/simcase/mechanics_prestressed_harmonic3d.md):
+  a constant set of loads that gives the stress and a harmonic one that shakes the body, Rayleigh damping
 - [Vibration of a spinning 3D component (`mechanics.rotating_modes3d`)](../packages/simcase/mechanics_rotating_modes3d.md):
   Campbell diagram, whirl in both frames, stability and critical speeds
 - [Linear buckling of a supported 3D component (`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md):

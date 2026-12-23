@@ -66,7 +66,8 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "thermal.buoyant2d", "thermal.transient_buoyant2d",
 "mechanics.prestressed_modes3d",
 "em.charged_particles3d", "flow.particles3d", "em.rays3d",
-"mechanics.rotating_modes3d",
+"mechanics.prestressed_harmonic3d",
+            "mechanics.rotating_modes3d",
             # the transient magnetics page checks these through /api/magnetics2d/check, outside this round trip
             "em.rotating_machine2d", "em.rotating_machine_static2d",
             # the plates-and-shells page checks these through /api/shell/check, outside this round trip
