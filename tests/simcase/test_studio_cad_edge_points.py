@@ -1,7 +1,10 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """The worker's edge points (cad_document_v16.md section 17.2): with `--edge-points` beside `--plc`, every edge
-of a locked facet once, with the point of the exact geometry nearest its chord's midpoint.
+of a locked facet once, with the point of the exact geometry nearest its chord's midpoint. Every row is an edge
+of a facet: the segments of curved model edges the rule also takes are the pieces of the edges' samples as the
+faces' triangulations keep them (a split or a resampling replaces a segment by its pieces), so none lies
+between two PLC vertices without a facet edge there.
 
 The plate of test_studio_cad_defeature.py has vertical holes of known centres and radii, so a point on a hole wall
 must lie at the hole's radius from its axis; the flip-chip package of test_cad_contact_groups.py has curved contact
@@ -48,6 +51,16 @@ def locked_edges(plc):
     return edges
 
 
+def facet_edges(plc):
+    """Every edge of every facet of the PLC (each loop of each facet), as sorted vertex pairs."""
+    edges = set()
+    for facet in plc["facets"]:
+        for loop in facet:
+            for e in range(len(loop)):
+                edges.add(tuple(sorted((loop[e], loop[(e + 1) % len(loop)]))))
+    return edges
+
+
 @pytest.mark.parametrize("make", [plate, lambda: package(2)], ids=["plate", "package"])
 def test_every_locked_edge_once_sorted_and_the_rest_unchanged(worker, make):
     doc, _ = make()
@@ -60,6 +73,7 @@ def test_every_locked_edge_once_sorted_and_the_rest_unchanged(worker, make):
     pairs = [(a, b) for a, b, _ in points]
     assert all(a < b for a, b in pairs) and pairs == sorted(pairs) and len(set(pairs)) == len(pairs)
     assert set(pairs) == locked_edges(plc)
+    assert set(pairs) <= facet_edges(plc)
     assert all(q is not None and len(q) == 3 for *_, q in points)
 
 
@@ -136,3 +150,5 @@ def test_a_circle_between_two_planar_faces_gets_its_points_on_the_circle(worker)
     ring = sorted(on_circle, key=angle.get)
     expected = sorted(tuple(sorted((ring[k], ring[(k + 1) % len(ring)]))) for k in range(len(ring)))
     assert [(a, b) for a, b, _ in points] == expected
+    # each listed segment is an edge of the planar facets beside it: the rule takes no segment the facets lack
+    assert set(expected) <= facet_edges(plc)
