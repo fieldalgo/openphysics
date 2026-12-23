@@ -2285,6 +2285,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Axisymmetric electromagnetic documents (`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): not established: "D2 unchanged"
 
+### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
+
+- **Item** ([Validation](../packages/simcase/em_electrostatic_actuation2d.md#validation)): Check: M10, new fast tests; Registered: ≤ 6 s; Measured: 10.5 s; Verdict: **registered, not met**
+  - **Cause:** "the curve is followed once for most checks and that alone takes 4 s"
+  - **Next action:** "no change is planned"
+  - **Impact:** Electrostatic actuation documents (`em.electrostatic_actuation2d`): not established: "new fast tests"
+
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
 - **Item** ([Validation](../packages/simcase/em_transient_eddy2d.md#validation)): The registration also named a second form of the study times, `{"start", "stop", "steps"}`: registered, not met. It is not implemented, because the shared study schema of every transient kind takes a tagged time array only; a document lists its times (the examples write them out).
