@@ -20,7 +20,7 @@ import numpy as np
 
 from .diagnostics import DocumentError
 
-__all__ = ["NATURAL", "selection_faces", "face_keys", "tagged", "check", "natural"]
+__all__ = ["NATURAL", "selection_faces", "face_keys", "tagged", "check", "natural", "refuse_held", "refuse_shared"]
 
 #: the natural-condition maps and the words a refusal uses for each
 NATURAL = {"inward_heat_flux": "Heat flux", "convection": "Convection"}
@@ -28,6 +28,17 @@ NATURAL = {"inward_heat_flux": "Heat flux", "convection": "Convection"}
 
 def _refuse(message, path, code="E-CONTRACT"):
     raise DocumentError(message, path=path, code=code)
+
+
+def refuse_held(key, held, label, where):
+    """Refuse a natural condition (``label``: a value of ``NATURAL``) on faces that ``held`` fixes the temperature of."""
+    _refuse(f"{where}: {key} names faces that {held} holds at a fixed temperature; a {label.lower()} "
+            "cannot act on a fully prescribed-temperature face", where)
+
+
+def refuse_shared(other, key, where):
+    """Refuse two names of natural conditions on one face."""
+    _refuse(f"{other} and {key} share faces; give each outer face one heat flux or convection key.", where)
 
 
 def selection_faces(doc, mesh, built, key, where=None) -> np.ndarray:
@@ -79,11 +90,6 @@ def tagged(mesh, claims):
                   tagged_faces={t: np.asarray(v, dtype=int).reshape(-1, 3) for t, v in out.items()})
 
 
-def share_words(other, key) -> str:
-    """The refusal of two natural-condition names on one face."""
-    return f"{other} and {key} share faces; give each outer face one heat flux or convection key."
-
-
 def check(doc, mesh, built, fixed="prescribed_temperature", groups=NATURAL) -> dict:
     """``{(group, name): faces}`` of the natural-condition names of the document's sole physics, in
     document order, the faces those of ``mesh``, after the checks:
@@ -109,12 +115,11 @@ def check(doc, mesh, built, fixed="prescribed_temperature", groups=NATURAL) -> d
             holders = {held_by[f] for f in keys if f in held_by}
             held = next((k for k in p.get(fixed) or {} if k in holders), None)     # the first in document order
             if held is not None:
-                _refuse(f"{where}: {key} names faces that {held} holds at a fixed temperature; a {label.lower()} "
-                        "cannot act on a fully prescribed-temperature face", where)
+                refuse_held(key, held, label, where)
             sharers = {owner[f] for f in keys if f in owner} - {key}
             other = next((k for _g, k in claims if k in sharers), None)        # the first name read before
             if other is not None:
-                _refuse(share_words(other, key), where)
+                refuse_shared(other, key, where)
             for f in keys:
                 owner.setdefault(f, key)
             claims[(group, key)] = faces
