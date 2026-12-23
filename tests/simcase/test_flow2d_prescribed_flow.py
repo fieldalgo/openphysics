@@ -8,8 +8,9 @@ for it. Registered before the implementation, never loosened:
 
 - Q1: the solved flow rate is the prescribed v A within 1e-12, on three element sizes, for both kinds.
 - Q2: Stokes flow, more than three diameters from the inlet: the pressure gradient is Hagen–Poiseuille's (plane
-  Poiseuille's) at the prescribed flow within 1e-4, on three element sizes. The window also ends 8 mm before the
-  outlet: a stress-free end turns the flow near it (1.2e-4 at 1 H from it on the 1.6 mm mesh, 1.5e-8 at 2 H).
+  Poiseuille's) at the prescribed flow within 1e-4, on three element sizes. Registered, not met as first
+  measured: 1.2e-4 for the channel at 1.6 mm, its window ending 1 H from the outlet, whose stress-free end turns the
+  flow. Post hoc: the longer channel and the window used here, ending 2 H from the outlet, give 1.5e-8.
 - Q3: a developing Navier–Stokes channel: the change of a downstream pressure gradient halves or better at each
   halving of the element, and the two finest differ by less than 1 %. Run here on 1, 0.5 and 0.25 mm; with 0.125 mm
   (52 s, once): 21.8041, 21.3293, 21.1393, 21.0797 Pa/m, steps 0.475, 0.190, 0.060.
