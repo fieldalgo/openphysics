@@ -9,6 +9,8 @@
 //  K2 the map with the keyboard: focused, it draws a cross at its middle (gone on blur); Enter there reads a value with
 //     "A click: reads a value" (the probe line names the shown field, no streamline is drawn), and places a streamline seed
 //     with the seed choice.
+//  K3 every plot has its values as a table: one closed "Table of the values" under each history, opened with Enter
+//     on its summary, a header row and one row per instant.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -83,6 +85,17 @@ async function check(browser, v) {
   const ok2 = k.centre === 'shown' && /^u_x = [-\d.e]+ m\/s; u = \(/.test(k.probe ?? '') && k.clearAfterProbe === true &&
     /streamline/i.test(k.seeded ?? '') && k.clearAfterSeed === false && k.centreAfterBlur === '' && !seen.pageErrors.length;
   record(`K2 map by keyboard ${v.name}`, ok2, k);
+  const tb = {};
+  await page.selectOption('[data-p2d-history-range]', 'all'); await settle(page);   // K1 left it from the shown instant
+  tb.histories = await page.$$eval('svg.p2d-history', s => s.length);
+  tb.tables = await page.$$eval('details[data-p2d-plot-table]', s => s.map(d => d.open));
+  await page.focus('details[data-p2d-plot-table] summary'); await page.keyboard.press('Enter'); await settle(page);
+  tb.opened = await page.$eval('details[data-p2d-plot-table]', d => ({open: d.open, rows: d.querySelectorAll('tbody tr').length,
+    head: [...d.querySelectorAll('thead th')].map(th => th.textContent)}));
+  tb.instants = await page.$eval('[data-p2d-time]', i => Number(i.max) + 1);
+  const ok3 = tb.histories === 3 && tb.tables.length === 3 && tb.tables.every(o => !o) && tb.opened.open &&
+    tb.opened.rows >= tb.instants && /^t \(s\)$/.test(tb.opened.head[0] ?? '') && !seen.pageErrors.length;
+  record(`K3 plot tables ${v.name}`, ok3, tb);
   await page.close();
 }
 
