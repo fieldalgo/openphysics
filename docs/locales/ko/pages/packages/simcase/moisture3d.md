@@ -1,0 +1,122 @@
+# 3D 구성 요소의 수분과 팽윤 응력(`moisture.transient3d`, `mechanics.hygrothermal3d`)
+
+[English](../../../../../packages/simcase/moisture3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+버전 1 형상 블록의 `3d` 구성 요소 하나를 푸는 두 형식입니다.
+
+- `moisture.transient3d`는 고체가 수분을 흡수하는 과정(Fick 법칙)을 재료 속 상대 습도로 풉니다.
+- `mechanics.hygrothermal3d`는 같은 확산을 푼 뒤 연구 시각마다 팽윤 응력을 풉니다. 균일한 온도 변화를 함께 줄 수
+  있습니다.
+
+풀이와 식은 [`galerkin.moisture3d`](../galerkin/moisture3d.md)의 것입니다. 금속과 다이는 수분을 흡수하지 않으므로 재료에
+`"impermeable": true`를 적습니다. 결합은 한 방향이며 응력은 수분을 옮기지 않습니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Moulding compound on copper, 85 % relative humidity",
+  "geometry": {"version": 1, "components": {"package": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 5, "ymin": 0, "ymax": 5, "zmin": 0, "zmax": 1.5},
+    "background": {"material": null},
+    "features": [{"name": "stack", "type": "layers", "z0": 0, "layers": [
+      {"name": "frame", "thickness": 0.5, "material": "copper"},
+      {"name": "mould", "thickness": 1, "material": "compound"}]}]}}},
+  "materials": {
+    "copper": {"impermeable": true, "youngs_modulus": "120 GPa", "poisson_ratio": 0.34},
+    "compound": {"diffusion_coefficient": "1e-12 m^2/s", "saturated_moisture_concentration": "4 kg/m^3",
+                 "hygroscopic_expansion_coefficient": "2e-4 m^3/kg", "youngs_modulus": "24 GPa", "poisson_ratio": 0.3}},
+  "physics": {"moisture": {"type": "mechanics.hygrothermal3d", "initial_relative_humidity": "0 %",
+    "prescribed_relative_humidity": {"z1": "85 %"}, "supports": {"z0": "fixed"}}},
+  "study": {"type": "transient", "time": {"unit": "h", "values": [0, 24, 96, 168], "maximum_step": "1 h"}},
+  "mesh": {"element_size": "0.25 mm"}
+}
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("package.json"))
+result.time, result.relative_humidity          # (S,) s, (S, N)
+result.moisture_mass                           # (S,) kg
+result.displacement, result.stress             # (S, N, 3) m, (S, T, 3, 3) Pa; mechanics.hygrothermal3d only
+result.save("out/")                            # summary.json, fields.npz, model.json, log.txt
+```
+
+## 키
+
+형상, [메시 경로](thermal_steady3d.md#메시-경로), 경계 이름은 `thermal.steady3d`와 같습니다.
+
+| 키 | 뜻 |
+|---|---|
+| `materials.<m>.diffusion_coefficient` | D > 0, 예: `"1e-12 m^2/s"` |
+| `materials.<m>.saturated_moisture_concentration` | C_sat > 0, 재료가 상대 습도 100 %에서 갖는 농도, 예: `"4 kg/m^3"` |
+| `materials.<m>.hygroscopic_expansion_coefficient` | 농도당 팽윤 변형률, 예: `"2e-4 m^3/kg"`. `mechanics.hygrothermal3d` |
+| `materials.<m>.impermeable` | 위 세 값 대신 `true`. D나 C_sat에 0은 받지 않습니다 |
+| `materials.<m>.youngs_modulus`, `poisson_ratio` 또는 `orthotropic` | `mechanics.hygrothermal3d`. [직교이방성 재료](mechanics_thermoelastic3d.md#직교이방성-재료)와 `material_axes` |
+| `materials.<m>.linear_expansion_coefficient` | `temperature`를 주면 모든 재료에 필요 |
+| `physics.<name>.initial_relative_humidity` | 필수, 균일: `"0 %"`, `"40 %"` 또는 0에서 1 사이의 수 |
+| `physics.<name>.prescribed_relative_humidity` | 필수: `{boundary: 습도}`, 첫 연구 시각부터 유지 |
+| `physics.<name>.supports` | `mechanics.hygrothermal3d`에 필수: `mechanics.thermoelastic3d`의 [지지](mechanics_thermoelastic3d.md#지지)와 강체 운동 규칙 |
+| `physics.<name>.temperature`, `stress_free_temperature` | 선택, 둘 다 주거나 둘 다 생략: 노출 동안의 균일한 온도 |
+| `physics.<name>.stress_free_relative_humidity` | 선택: 팽윤 변형률이 없는 습도. 기본은 마른 상태 |
+| `physics.<name>.element_order` | 응력의 `1`(기본) 또는 `2`(10절점 사면체). 확산은 1차 |
+| `study.time` | `{"unit", "values", "maximum_step"}`: 저장 시각 2–200개와 가장 긴 시간 간격 |
+| `mesh.element_size` | 필수 |
+
+- **시간 간격.** `values`는 저장할 시각입니다. 풀이는 그 사이 구간마다 `maximum_step`(자기 단위를 가진 값) 이하의 같은
+  간격으로 나눕니다. 없으면 저장 시각이 그대로 시간 간격이 되며, 경고 `W-STEP-UNBOUNDED`가 가장 짧은 확산
+  시간(두께²/D, 두께는 영역을 감싸는 상자의 가장 짧은 변)을 알리고 그 1/200을 권합니다. 확산 시간보다 훨씬 이른 시각에는
+  더 짧은 간격이 필요합니다.
+- **경계.** 습도가 없는 바깥 면은 밀폐입니다(`I-DEFAULT-BOUNDARY`). 이름은 그 면 가운데 투과 영역의 면에만 작용하며, 모든
+  면이 불투과이면 거부합니다. 절점을 공유하는 두 이름은 같은 값이어야 합니다.
+- **풀이 전에 이름을 들어 거부**하는 것: 수분 물성과 함께 준 `impermeable`, 물성이 빠진 투과 재료, 0–1 밖의 습도, 두 온도
+  가운데 하나만 준 경우, 하중과 열 키. 다른 물리 형식은 재료의 수분 키를 거부합니다.
+
+## 결과
+
+형식은 `moisture.transient3d-result-v1`과 `mechanics.hygrothermal3d-result-v1`입니다. `fields.npz`에는 `time`,
+`relative_humidity`(S, N), `moisture_mass`(S,), `inward_moisture_mass_rate`(S − 1, N. 저장 구간의 평균)가 있습니다.
+`mechanics.hygrothermal3d`는 시각을 첫 축으로 `displacement`, `strain`, `stress`, `von_mises_stress`, `reaction_force`를
+더합니다. `element_order` 2에서 고체의 절점 배열은 메시 꼭짓점부터 시작해 모든 10절점 자유도를, 수분 배열은 꼭짓점만
+담습니다.
+
+- **농도**는 재료 사이에서 뛰므로 장은 연속인 습도 w를 담습니다. 영역의 C = w C_sat입니다. 요약은
+  `maximum_moisture_concentration_by_region`과 `mean_moisture_concentration_by_region`을 줍니다.
+- **질량 수지.** 지정 습도가 초기 습도와 다르면 노출은 갑작스럽습니다. 메시는 요소가 작아질수록 사라지는 양
+  `exposure_mass`를 곧바로 저장합니다. `moisture_mass_imbalance`는
+  `moisture_mass[k] − moisture_mass[0] = exposure_mass + Σ Δt Σ inward_moisture_mass_rate`에서 남는 값입니다.
+- `relative_humidity`는 불투과 영역에만 속한 절점에서 0입니다. `minimum_relative_humidity`와
+  `maximum_relative_humidity`는 나머지 절점의 값입니다.
+- `simcase.solve_moisture3d(document, mesh)`는 `build_thermal3d_mesh`의 메시나 다시 읽은 메시에서 같은 비트로 풉니다.
+
+## 검증
+
+`tests/simcase/test_moisture3d_documents.py`와 `test_crosscheck_skfem_moisture3d_documents.py`입니다. 기준과 메시는 구현
+전에 정했습니다(2026-12-23). 식의 수렴은 [galerkin 문서](../galerkin/moisture3d.md#검증)에 있습니다.
+
+| 경우 | 기준 | 측정 |
+|---|---|---|
+| 패키지(직교이방성 기판, 봉지재, 구리 다이, 85 °C)와 같은 메시·다시 읽은 메시에서 직접 부른 galerkin, 1차와 10절점 | 비트 동일 | 동일 |
+| 양면을 노출한 두 층(1 mm: D 1e-12, C_sat 4. 0.5 mm: 3e-12, 10), 두께 방향 요소 48개, 간격 125 s, 2e4·5e4·2e5 s에서 엄밀 급수와 비교 | w의 L2 오차 ≤ 1 % | 0.23 %, 0.10 %, 0.02 % |
+| 같은 문서를 ms, cm²/s, %로 적은 것 | 비트 동일 | 동일 |
+| 불투과 기둥이 있는 질량 수지, 기둥의 습도와 팽윤 | ≤ 1e-10, 0 | 1.2e-16, 0 |
+| 구리 0.5 mm 위의 포화 봉지재 1 mm, 변 30 mm, 10절점: 곡률 0.79646 1/m | ≤ 1 % | 0.002 % |
+| 같은 메시와 간격의 scikit-fem 약형식(수렴의 근거는 아님) | ≤ 1e-9 | 7.2e-16(w), 2.1e-14 |
+| `maximum_step` 무시, `impermeable` 무시 | 검출 | 급수와 15 % 차이, 기둥의 습도 0.23 |
+
+휘는 판은 가운데 아래에 무른 받침을 둔 1/4 모형이며, 받침의 영향은 오차에 들어 있습니다.
+
+## 한계
+
+- **두께를 충분히 나누십시오.** 한 면을 노출한 판의 곡률을 1 % 안에서 얻으려면 1차 요소 약 32층이
+  필요했습니다([측정](../galerkin/moisture3d.md#한계)). `I-THIN-LAYER`는 두 층 미만일 때만 알립니다.
+- 간격이 약 h²/(6 D)(h는 요소 크기)보다 짧으면 갑작스런 노출 옆의 습도가 0–1을 몇 백분의 일 벗어날 수 있고, 푼 그대로
+  보고합니다.
+- 두 재료 계면의 가장자리에서 응력은 특이합니다. 최댓값은 메시를 세분할수록 커지며 재료의 성질이 아닙니다.
+- 상수 물성, 균일한 온도 하나, 습도 이력·표면 전달 계수·증기압·박리·하중 없음.
+  `hygroscopic_expansion_coefficient`는 재료마다 수 하나입니다.
+- **크기.** 시간 간격은 100,000개까지, 습도 값(시간 간격 × 절점)은 2e7개까지, 응력의 저장 값은 5e7개까지이며
+  `E-MESH-COUNT`로 거부합니다. 저장 시각마다 탄성계를 새로 분해하거나 반복 풀이합니다.
+- Studio는 아직 이 형식을 실행하지 않습니다.
