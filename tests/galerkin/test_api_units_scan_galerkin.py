@@ -538,6 +538,12 @@ def _rigid_sphere_3d():
                                friction_coefficient=0.3)
 
 
+def _contact_step_cap():
+    from galerkin.explicit_dynamics3d import contact_step_cap
+    return contact_step_cap, dict(omega0_squared=4.0e12, pairs_per_node=1, contact_penalty_factor=1.0,
+                                  contact_step_limit=0.5)
+
+
 def _mooney_rivlin():
     from galerkin.hyperelasticity3d import MooneyRivlin
     return MooneyRivlin, dict(c01_fraction=0.5)
@@ -2557,6 +2563,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.explicit_dynamics3d:solve_explicit_dynamics_3d": _explicit_dynamics_3d,
                 "galerkin.explicit_dynamics3d:RigidPlane3D": _rigid_plane_3d,
                 "galerkin.explicit_dynamics3d:RigidSphere3D": _rigid_sphere_3d,
+                "galerkin.explicit_dynamics3d:contact_step_cap": _contact_step_cap,
                 "galerkin.hyperelasticity3d:MooneyRivlin": _mooney_rivlin,
                 # 2D non-Newtonian flow (2026-12-22): the solve, the laws and the Arrhenius shift
                 "galerkin.non_newtonian:solve_non_newtonian_flow": _non_newtonian_flow,
