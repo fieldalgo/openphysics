@@ -202,7 +202,9 @@ central difference is locked into `equivalent_plastic_strain`, and the energy ba
     nodes exceeds v_HEL (along the plane's normal, or toward the sphere's centre);
   - at `physics.<e>.prescribed_velocity.<boundary>`, when a component's drive changes by more than v_HEL within a
     monotone run shorter than 3 h_min/c_L, or jumps at time[0] from the initial velocity of the regions it touches.
-    The touched regions' lowest v_HEL and lowest c_L are used.
+    The touched regions' lowest v_HEL and lowest c_L are used. The jump at time[0] is checked for every drive; a sine
+    with more than 10^6 extrema in the run is judged by its half period instead of point by point: faster than
+    3 h_min/c_L, it is a step of twice its amplitude.
 - The words give v, v_HEL, σ_HEL, c_L and how long to ramp. The Taylor example raises it (227 m/s against 21.2 m/s);
   its judged length and foot radius are the engine page's P5, not its plastic strain.
 
@@ -322,7 +324,8 @@ Injected faults, each run against its registered check:
 
 `tests/simcase/test_mechanics_explicit3d_plasticity.py` holds the checks registered before the code (2026-12-23,
 with one amendment). Measured on Linux x86-64, Python 3.12, one BLAS thread, 2026-12-23; every check passes under
-`OPENBLAS_CORETYPE` SkylakeX and Haswell. The three documents of XP1 are the Taylor example (304 tetrahedra), a
+`OPENBLAS_CORETYPE` SkylakeX and Haswell. The three documents of XP1 are the Taylor example's document run to 20 µs (304 tetrahedra; the shipped example
+runs to 80 µs), a
 Voce bar fixed on one end and pushed by a ramped velocity on the other (384 tetrahedra, `nodal_volume: false`), and
 a table-hardening block pressed by a rigid sphere (384 tetrahedra).
 
@@ -330,12 +333,12 @@ a table-hardening block pressed by a rigid sphere (384 tetrahedra).
 |---|---|---|---|
 | XP1 | the run against `solve_explicit_dynamics_3d` called by the test with a `J2Plasticity` built from the document's JSON | SHA-256 of every result array (the three plasticity arrays included) and the step counts equal | equal, all three |
 | XP2 | MPa / Pa and GPa / Pa for the elastic modulus, the yield stress, the hardening modulus, Voce's saturation stress and the table | byte-identical results and summaries (the reader gives one double for both spellings, checked first) | one double for each of five pairs; identical, all three documents |
-| XP3 | the kind's stable step against the engine's first estimate; the predicted steps against the steps taken | ≤ 1e-10; equal on the Taylor example and the Voce bar | ≤ 4.4e-16 / ≤ 8.9e-16; 2,568 against 2,568 (the contact step cap sets the step) and 295 against 295 |
-| XP4 | the Taylor example's energy ratio with D_p in the scale, against the ratio recomputed from the engine's arrays | within 1e-12; level 1e-3 unchanged | 4.885e-4, equal; no warning |
+| XP3 | the kind's stable step against the engine's first estimate; the predicted steps against the steps taken | ≤ 1e-10; equal on the Taylor example and the Voce bar | ≤ 4.4e-16 / ≤ 8.9e-16; 642 against 642 (the contact step cap sets the step) and 295 against 295 |
+| XP4 | the Taylor example's energy ratio with D_p in the scale, against the ratio recomputed from the engine's arrays | within 1e-12; level 1e-3 unchanged | 4.845e-4 at 20 µs, equal (the shipped example to 80 µs: 4.885e-4); no warning |
 | XP5 | every refusal by code and path, with no engine call; the regions that differ inside the body and one outside it; a start beyond yield and one at 0.9 σ_y | all | all 16, both region cases, both starts (0.9 σ_y runs; 1.2 times that displacement is refused) |
 | XP6 | every existing document of the kind (29: the examples, the kind's and Studio's test documents), on the base and on the change | SHA-256 of the results and of the written outputs equal, per kernel | equal, all 29 under both kernels; the committed test compares the shipped bar with a direct engine call and checks that an elastic run writes no plasticity output |
 | XP7 | the summary's largest equivalent plastic strain, its time, tetrahedron and region, and the final plastic work | equal to the arrays' maximum and the last history entry | equal, all three |
-| XP8 | time | at most 30 s added to the default pytest; the Taylor example under 10 s | 29 s for the file; the example 4.3 s |
+| XP8 | time | at most 30 s added to the default pytest; the Taylor example under 10 s | 16.2 s / 16.4 s for the file alone; the example 4.5 s / 4.4 s |
 | XP9 | `W-EXPLICIT-PLASTIC-SHOCK` | fires on the review's 400 and 150 m/s steps, not on the same case ramped over ≥ 3 h_min/c_L or on a step at 0.9 v_HEL; the Taylor example warns | the Taylor example warns (227 m/s against v_HEL 21.16 m/s); the aluminium cases **registered, not met**: not run (below) |
 
 **XP9's aluminium cases, registered, not met.** The amendment fixed the cases on the engine's review: aluminium in
@@ -357,6 +360,9 @@ to 1e-12; a prescribed velocity step at 1.1 v_HEL warns and one at 0.9 v_HEL doe
   prescribed boundary.
 - XP6's committed comparison covers the shipped bar; the sphere indentation (15 s for the pair) is compared by the
   recorded digests only, to keep the file within 30 s.
+- After a review, to keep the file under 20 s: the tests run the Taylor example's document to 20 µs with three
+  outputs, and the table block's press lasts 10 µs. The shipped example is unchanged; its warning is checked on its
+  own document.
 
 Injected faults, each applied to the kind's module and run against the file:
 
