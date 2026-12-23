@@ -37,6 +37,7 @@ import random
 import subprocess
 import sys
 from fractions import Fraction
+from functools import lru_cache
 from itertools import combinations
 
 import numpy as np
@@ -207,6 +208,7 @@ def g1_doc(seed):
         background
 
 
+@lru_cache(maxsize=None)
 def _r(k_mm):
     """A grid value in mm as the exact rational of its metre double (rule H1)."""
     return Fraction(float(Fraction(k_mm, 1000)))

@@ -42,6 +42,7 @@ import random
 import re
 import sys
 from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -193,6 +194,7 @@ def g1c_doc(seed):
 
 # ----------------------------------------------------------------------------- the oracle
 
+@lru_cache(maxsize=None)
 def _R(v_mm):
     """A document value in mm as the exact rational of its metre double (rule H1)."""
     return Fraction(float(Fraction(v_mm) * MM))
