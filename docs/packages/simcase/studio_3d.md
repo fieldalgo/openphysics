@@ -884,7 +884,9 @@ The keys and the engine's limits are those of [3D steady flow](flow3d.md).
 
 - **Bound and estimate.** After meshing, `simcase.check_flow3d` counts the tetrahedra after the corner split and
   galerkin's unknowns. Studio solves at most **10,000 tetrahedra**; a larger mesh is refused before the solve
-  (`E-MESH-COUNT` at `mesh.element_size`) with the count and an element size that would fit, and the words say that
+  (`E-MESH-COUNT` at `mesh.element_size`) with the count and an element size that fits (the first of up to 8 candidates, each meshed and counted as the run
+  would, whose mesh is within the bound; none is named when none is found or the geometry has several components),
+  and the words say that
   the Python API (`simcase.run`, `simcase.solve_flow3d`) and the command line have no such bound: the document runs
   there as it is, up to the engine's own limit of 300,000 unknowns. The bound and the estimate's coefficients are one
   table per solver (`flow3d_runs.LIMITS`; today galerkin's sparse LU, the only solver a document reaches).

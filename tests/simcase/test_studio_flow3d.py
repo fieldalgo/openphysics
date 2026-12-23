@@ -344,7 +344,7 @@ def test_f5_a_mesh_over_the_bound_is_refused_before_the_solve(client):
     assert "12,624 tetrahedra" in e["message"] and "at most 10,000" in e["message"]
     assert "The Python API (simcase.run, simcase.solve_flow3d) and the command line have no such bound" in e["message"]
     assert model3d_api.runs.solve_processes_started == before
-    size = e["message"].split("(about ")[1].split(")")[0]
+    size = e["message"].split("A mesh.element_size of ")[1].split(" fits (")[0]
     assert held(reply.json()["run"]).result is None
     # the element size the words name fits
     fits = shipped("flow_duct_stokes3d", size)
