@@ -1,14 +1,16 @@
-# 2D compressible flow: the Euler equations of an ideal gas
+# 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/compressible_flow.md)
 
 `galerkin.compressible_flow` is galerkin's first density-based solver for high-speed gas flow. It solves the 2D
 Euler equations of a calorically perfect ideal gas on triangle meshes, with shocks, contact discontinuities and
-expansions, in SI units, per metre of depth. Viscosity, heat conduction and no-slip walls are not part of it yet.
+expansions, in SI units, per metre of depth. With a `transport_model` it solves the laminar Navier–Stokes equations:
+viscous stresses, heat conduction and no-slip walls (stage 2, [below](#viscous-flow-stage-2)).
 
 ```python
 from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, SupersonicOutflow, SubsonicInflow,
-    SubsonicOutflow, SlipWall, Periodic, solve_compressible_flow_2d, CompressibleFlowPositivityError)
+    SubsonicOutflow, SlipWall, NoSlipWall, Periodic, ConstantTransport, SutherlandTransport,
+    solve_compressible_flow_2d, CompressibleFlowPositivityError)
 ```
 
 **Why it lives in galerkin.** A cell-centred finite-volume scheme is the discontinuous Galerkin method of degree 0:
@@ -52,6 +54,36 @@ nothing beyond NumPy and SciPy.
 - **Steady flows** are reached by time marching to an end time you choose. `density_residual` (the area-weighted RMS
   of `d rho/dt` at the start of every step) shows how far the run is from steady.
 
+### Viscous flow (stage 2)
+
+- **Equations.** With `transport_model` the momentum and energy fluxes gain the viscous stress
+  `tau = mu (grad u + grad u^T - 2/3 (div u) I)` (Stokes' hypothesis, no bulk viscosity), the work `tau u` and the
+  heat flux `-k grad T`.
+- **Transport properties, given by you; there are no default values.** `ConstantTransport(dynamic_viscosity,
+  thermal_conductivity)`, or `SutherlandTransport(reference_dynamic_viscosity, reference_temperature,
+  sutherland_temperature, prandtl_number)`: `mu = mu_ref (T/T_ref)^(3/2) (T_ref + S)/(T + S)` and
+  `k = mu c_p / Pr`. Take the coefficients from a source; the tests use White's values for air (*Viscous Fluid
+  Flow*, 3rd ed., table 1-2: 1.716e-5 Pa s, 273 K, 111 K) and say so.
+- **Edge gradients.** The average of the two cells' unlimited least-squares gradients of `(u, v, T)`, with its
+  component along the centroid-to-centroid direction replaced by the difference quotient (the edge-normal
+  correction). `mu` and `k` on an edge come from the mean of the two cells' temperatures.
+- **No-slip walls.** `NoSlipWall(prescribed_velocity=None, prescribed_temperature=None)`: a wall at rest or moving
+  along itself, isothermal or (None) adiabatic. The inviscid ghost mirrors the velocity about the wall's
+  (`2 u_w - u`). The viscous flux takes the cell's gradient with its normal part replaced by the one-sided
+  difference to the wall value (zero for the temperature of an adiabatic wall). It is first order in the wall
+  distance; for profiles with zero curvature at the wall, such as Blasius', it is better (N0).
+- **Corners and the limiter.** Where two walls with different conditions meet, each edge uses its own wall, and the
+  corner cell's gradient takes no wall data (no ghost enters the least-squares stencil). The velocity jump at a
+  moving-wall corner is left to the cells. The limiter acts on the inviscid reconstruction only; the viscous
+  gradients are unlimited, and an adiabatic wall's heat flux is zero whatever the limiter does.
+- **Other boundaries** carry no viscous flux (in/outflow, slip walls, periodic pairs carry theirs as interior
+  edges).
+- **Time step.** `dt = courant_number · min r_in^2 / (r_in (|u| + c) + 2 nu_eff)`, `nu_eff = max(4/3, gamma/Pr) mu/rho`.
+  Explicit stepping is sensible up to a few 1e5 steps. **An implicit or dual-time method would be needed** (not in
+  this release) for free streams below M 0.1 (the acoustic step becomes tiny against the flow), for wall-resolved
+  meshes at Re_L ≥ 1e6 (Δy⁺ ≈ 1 makes the viscous limit `r^2/(2 nu)` govern), and for any case beyond about 2e5
+  steps.
+
 ### Boundary conditions
 
 Every boundary edge must carry exactly one condition, by its tag; an untagged edge is refused (there is no silent
@@ -64,6 +96,7 @@ default wall). All of them are ghost states.
 | `SubsonicInflow(total_pressure, total_temperature, flow_direction)` | the outgoing Riemann invariant `u_n + 2c/(gamma - 1)` from inside; the speed along `flow_direction` from it, `T0` and isentropy; `p` and `rho` from `p0`, `T0` |
 | `SubsonicOutflow(pressure)` | `p` given; entropy and the outgoing invariant from inside (a supersonic edge takes the inside state) |
 | `SlipWall()` | the mirror state (normal velocity reversed) |
+| `NoSlipWall(prescribed_velocity=None, prescribed_temperature=None)` | velocity mirrored about the wall's (viscous solves only) |
 | `Periodic(tags=(first, second), translation)` | the matched cells across: edges of the two tags paired by `translation`, to 1e-9 of the edge length |
 
 The subsonic and slip conditions take the reconstructed edge state from inside. `SupersonicOutflow` takes the cell
@@ -112,6 +145,7 @@ boundaries far enough away, or run long enough, for the reflected waves to leave
 | `boundary_conditions` | {tag: condition}, every boundary tag |
 | `end_time`, `output_times` | s; the result holds `0`, the output times and `end_time` |
 | `courant_number` | in (0, 1], default 0.5 |
+| `transport_model` | None (Euler) or a `ConstantTransport` / `SutherlandTransport` (Navier–Stokes) |
 | `riemann_solver`, `carbuncle_remedy` | `"hllc"` or `"hlle"`; True or False |
 | `reconstruction`, `limiter` | `"linear"` or `"constant"`; `"venkatakrishnan"`, `"barth_jespersen"` or `"none"` |
 | `max_steps` | a ValueError when reached before `end_time` |
@@ -136,6 +170,10 @@ keyword only.
 | `density_residual` | kg/(m^3 s) | (steps,) area-weighted RMS of `d rho/dt` at the start of each step |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) the momentum passed out through each tag over the run (on a slip wall, the time integral of the pressure force on it) |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | as above |
+| `wall_edge_midpoints` | m | (W, 2) the NoSlipWall edges |
+| `wall_traction` | Pa | (K, W, 2) force per area of the gas on the wall, pressure and viscous |
+| `wall_shear_stress` | Pa | (K, W) `mu du_t/dn` into the gas, `t = (-n_y, n_x)` of the outward normal `n` (on a lower wall, t = +x) |
+| `inward_heat_flux` | W/m^2 | (K, W) heat flux from the wall into the gas |
 | `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
 
 Arrays are read-only.
@@ -233,18 +271,93 @@ ghost helped (the latter is unstable). Prescribe the state (`SupersonicInflow`) 
   0.5 and 0.6), the Q1 nozzle and mesh, the X1 reference grid (1200 × 1200, 890 s; 1600 × 1600 was over the 30-minute
   budget) and our X1 ladder (n = 50, 100, 200; 400 was over the budget), and the B1 probe method.
 
+### Viscous validation (stage 2)
+
+Registered before the viscous code, with three amendments (the second before the cylinder runs, the third, N4′ and
+N5′ on a longer plate, after the N4 and N5 results and before their own runs). References: exact
+solutions (wall fluxes of quadratic profiles, the decaying shear wave, compressible Couette flow with viscous heating,
+integrated in the tests), the compressible flat-plate similarity solution in the Howarth–Dorodnitsyn variables with
+the actual μ(T) (solved in the tests), and the repository's incompressible engine (`galerkin.navier_stokes`,
+Taylor–Hood) for the cylinder. **No external flow solver was compared:** PyFR could not be run on this machine, and
+the incompressible engine, from the same repository, is not a fully independent reference. Sutherland's law uses
+White's coefficients for air (*Viscous Fluid Flow*, 3rd ed., table 1-2).
+
+**Setup.** As above; tests: `tests/galerkin/test_compressible_flow_viscous.py`.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| N0 | Quadratic u(y), T(y) at the centroids; wall shear and heat flux at the wall edges; aspect ratios 1, 10, 100, right-angle and perturbed splits; ny = 8, 16, 32 | AR 1 and 10: within 2 % at ny = 16, order ≥ 0.9; AR 100 reported (10 %) | right-angle: shear 1.04e-2, heat 1.39e-2; perturbed: 1.18e-2, 1.57e-2; order 1.0 at every aspect ratio: met |
+| N1 | Decaying shear wave, periodic box, M ≈ 0.1, ε = 1e-3, n = 16, 32, 64 | decay rate within 1 % at n = 64; L2(u) order ≥ 1.8, structured and perturbed | rate error 4.0e-4 (structured) and −3.7e-4 (perturbed); orders 2.27, 2.02 and 2.08, 1.89: met |
+| N2 | Couette flow with viscous heating (M 0.5 on the wall sound speed), both plates isothermal, ny = 8, 16, 32 | u, T within 1e-3 at ny = 32; order ≥ 1.8; wall heat flux within 1 % | T 8.2e-3, 1.8e-3, 4.3e-4 of the rise (orders 2.22, 2.03); heat 1.6e-4; u 3e-5 at every level (the exact u is linear, so its order is not decidable): met |
+| N3 | The same with an adiabatic lower plate | adiabatic wall temperature within 0.5 %; heat flux at the isothermal plate within 1 % | wall temperature 8.8e-5 of the rise; heat 6e-7; the adiabatic wall's flux exactly 0: met |
+| N4 | Flat plate, M 0.2, Re_L 1e4, adiabatic, constant μ, k; plate from x = 0 to the outlet at x = L; dy_wall 8e-3, 4e-3, 2e-3 L (aspect ratio 10) | c_f √Re_x within 3 % over 0.4 ≤ x/L ≤ 0.8 at the finest level, errors falling (0.2–0.4 reported) | **4.9 %, 2.8 %, 3.1 % (0.2–0.8: 8.8 %, 4.3 %, 3.1 %): registered, not met** |
+| N5 | Flat plates, M 2 and 5, Re_L 1e5, Sutherland, Pr 0.72, adiabatic and isothermal (T_w = T∞); dy_wall 4e-3, 2e-3, 1e-3 L | over 0.2–0.8 at the finest level, errors falling: c_f √Re_x within 3 %; adiabatic wall temperature within 1 %; isothermal Stanton √Re_x within 5 % | **c_f 7.9 % (M 2 adiabatic), 8.2 % (M 2 isothermal), 11.5 % (M 5 adiabatic), 8.7 % (M 5 isothermal); Stanton 7.0 % and 7.4 %: registered, not met.** Wall temperature: M 2 4.0 %, 3.1 %, 0.84 %: met; M 5 4.5 %, 1.3 %, 1.06 %: **registered, not met** |
+| N4′, N5′ | Flat plates continued to x = 1.6 L (amendment 3): N4′ at M 0.2, Re_L 2e4; N5′ at M 3, adiabatic and isothermal at T_w/T∞ = 2 | as N4 and N5 | pending |
+| N6 | Cylinder, Re 20, M 0.1, against `galerkin.navier_stokes` on the same mesh (wall cell 0.1 D, 2,249 triangles), t = 40 D/U | C_D within 2 %, recirculation length within 3 % | **C_D 1.969 against 2.307 (−14.6 %), L_r 0.775 D against 0.901 D (−14.0 %): registered, not met** |
+| N7 | Closed box of adiabatic walls, random smooth state, ≥ 200 steps | mass, energy ≤ 1e-13; momentum change minus the wall impulse ≤ 1e-12 | 6.6e-15, 5.4e-15; 1.8e-16: met |
+| N8 | Uniform state with transport, periodic | ≤ 1e-12 after 200 steps | 1.1e-16 after 216 steps: met |
+| N9 | `transport_model=None` | stage-1 results bit-identical | bit-identical: met |
+| N10 | Refusals: μ, k, Pr, T_ref, S ≤ 0; a wall temperature ≤ 0; text and booleans; NoSlipWall without a transport model | refused before stepping | every case: met |
+| N11 | Injected defects: (a) edge-normal correction dropped; (b) viscous work missing; (c) k with Pr inverted; (d) wall velocity not mirrored | each detected by N0–N3 | Couette T error at ny = 8 (baseline 8.2e-3): (a) 4.5e-2, (b) 0.113, (c) 0.204, (d) 3.3e-2 (seen through T, not u): all detected |
+| N12 | Cylinder, Re 40, on N6's mesh: C_D at M 0.2 and 0.1, extrapolated in M² to M → 0, against `galerkin.navier_stokes` (amendment 2) | within 2 % | **1.5259 and 1.5196, so 1.5175 at M → 0, against 1.7013 (−10.8 %): registered, not met.** L_r 1.947 D against 1.983 D (−1.8 %, reported) |
+
+**N4 and N5, not met.** The cause was found *post hoc*: the registered plate runs to the outlet. With the plate
+continued to x = 1.6 L (Re_L and the windows unchanged) the errors fall with the mesh and, at the finest level, are:
+
+- N4: 0.27 % (5.7 %, 0.54 %, 0.27 %);
+- M 2 adiabatic: c_f 2.5 % and wall temperature 0.67 %;
+- M 2 isothermal: c_f 1.4 % and Stanton 0.60 %;
+- M 5 isothermal: c_f 1.6 % and Stanton 0.73 %.
+
+M 5 adiabatic keeps 6.7 % over 0.4–0.8, for a physical reason. Its wall pressure is above p∞ by 27 %, 18 %, 15 %
+and 12 % at x = 0.2, 0.4, 0.6 and 0.8 L. The viscous interaction parameter is χ̄ = M³/√Re_x = 0.88 to 0.44, and
+the weak-interaction estimate 1 + 0.31 χ̄ gives 1.19 at x = 0.4. So the zero-pressure-gradient similarity solution
+does not apply there: on a plate, compare with it only where χ̄ is small (within 2.5 % at χ̄ ≤ 0.06 here; 6.7 % at
+χ̄ = 0.44–0.88).
+
+**Keep the outlet behind the wall you measure.** With the outlet 0.2 L behind the last measured point (the plate
+running to the outlet), c_f was 3 % (M 0.2) to 8 % (M 2) off. With 0.8 L it was 0.3–2.5 %. Put the outlet at least
+0.8 of the measured length behind the last point you measure.
+
+**N6 and N12, not met: mostly the inlet.** The compressible `SubsonicInflow` holds the free stream's total pressure
+and temperature, and with the cylinder's blockage its inlet speed falls to 0.88–0.95 U, while the incompressible run
+prescribes U. Given the compressible run's inlet profile, the incompressible engine gives the following:
+
+- N12: C_D 1.4389 (M 0.2) and 1.4522 (M 0.1). The compressible values are then +6.0 % and +4.6 % above it
+  (+4.2 % at M → 0), and L_r is +12 % above it.
+- N6: C_D +3.6 % and L_r +6.4 %.
+
+The residual difference falls from M 0.2 to M 0.1. On this mesh it does not show the growth with 1/M that the
+amendment predicted for the flux's low-Mach dissipation. On the finer study mesh (wall cell 0.05 D, 3,284 triangles)
+it falls further:
+
+- C_D 1.5107 (M 0.2) and 1.5044 (M 0.1) against 1.7256, so −12.9 % at M → 0;
+- against the matched inlet, +3.3 % and +2.0 %, so **+1.5 % at M → 0**;
+- L_r within 0.7 % of the matched-inlet value.
+
+The M 0.1 run there took 120,732 steps and 3,174 s, over the 30-minute budget: a study run, not a verdict. C_D still moved by 1.8–5.9 % over the last 10 D/U (sound
+waves between the reflecting boundaries); the verdict uses t = 40, as registered. The runs took 616 s and 902 s alone, and 380 s for M 0.2 (2–3 minutes of it
+shared with one short script).
+**For drag at low Mach numbers, prescribe the same inflow in both models**, or compare at the same mass flow; an
+inlet that fixes the totals is not the same flow as one that fixes the velocity.
+
+**Cost of the plates.** The finest runs took 1,203–1,819 s with four runs on four cores. Alone they take 667–775 s,
+with the same steps and values. The measured step counts are 0.994–1.015 of those predicted from the time-step
+limit, except M 5 adiabatic at the finest level: 1.25, because the hot wall raises the sound speed near it.
+
 The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
 
 **Study runs, not in the test suite.** The test suite keeps the cheaper levels: W1 and P1 at h = 1/40 and 1/80, V1 at
-n = 32 → 64 (one n = 128 case), K1 on a channel of nx = 100, Q1 at h = 0.1, X1 at n = 50 and 100, B1 at
-h = 1/400. The finest levels in the table above (W1, P1 at 1/160; V1 at 128 on the perturbed mesh and with the
-limiter; K1 at nx = 200; Q1 at h = 0.05; X1 at n = 200) and the five-period V1 run are study runs with the stage-1
+n = 32 → 64 (one n = 128 case), K1 on a channel of nx = 100, Q1 at h = 0.1, X1 at n = 50 and 100, R2 and R3 at
+h = 1/100 → 1/200, B1 at h = 1/400. The finest levels in the table above (W1, P1 at 1/160; V1 at 128 on the perturbed
+mesh and with the limiter; K1 at nx = 200; Q1 at h = 0.05; X1 at n = 200; R2 and R3 at 1/400) and the five-period V1 run are study runs with the stage-1
 code; their numbers are those above.
 
 ## Limitations
 
-- Inviscid only (no viscosity, heat conduction or no-slip walls), 2D, one calorically perfect ideal gas.
-- Explicit time stepping with a global time step; steady states by time marching only.
+- 2D, one calorically perfect ideal gas; laminar only (no turbulence model), no bulk viscosity.
+- Explicit time stepping with a global time step; steady states by time marching only; the implicit range above.
+- The wall shear and heat flux are first order in the wall distance (N0).
 - No positivity-preserving limiter: a state that loses positivity is refused, not repaired.
 - The default limiter leaves oscillations of 0.1–0.15 of the jump at weak shocks (p2/p1 ≈ 1.1); use
   `limiter="barth_jespersen"` there (above).
