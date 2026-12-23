@@ -748,7 +748,7 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
             while True:
                 if arcs >= MAX_ARC_LENGTH_SUBSTEPS:
                     raise CohesiveConvergenceError(
-                        f"load step {index} (control_displacement {target!r} m) did not reach its control value "
+                        f"load step {index} (control_displacement {float(target)!r} m) did not reach its control value "
                         f"in {MAX_ARC_LENGTH_SUBSTEPS} dissipation-controlled substeps", index)
                 solved = newton(u, lam, d_hist, 0.5 * lam * f_pat, -0.5 * (f_pat @ u), tau, iteration_limit, True)
                 if (solved is None or released(solved[2])[0] < RELEASED_FRACTION * tau
@@ -756,7 +756,7 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
                     tau /= 2.0
                     if tau < tau_min:
                         raise CohesiveConvergenceError(
-                            f"load step {index} (control_displacement {target!r} m) did not converge under "
+                            f"load step {index} (control_displacement {float(target)!r} m) did not converge under "
                             "displacement or dissipation control", index)
                     continue
                 accept(solved)

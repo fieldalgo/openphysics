@@ -58,6 +58,9 @@ touch, a third region at the interface, and a crack that covers all of it.
 `control_displacement`. The error carries the converged steps (`error.partial`), and `simcase run` saves them with
 `complete` false and `stopped` in the summary. Refine the interface or give smaller steps.
 
+The path also stops with `E-PATH-STOPPED` where the layers come apart completely and no support holds one of them, because the position of
+that layer is then undetermined. End the path before that displacement, or give both layers a support.
+
 ## Results
 
 `fields.npz` holds the mesh with the interface nodes twice, `interface_lower_faces` and `interface_upper_faces`,
@@ -130,6 +133,7 @@ The document changes none of this: it returns the engine's arrays bit for bit (C
 - One interface with one law, small displacements, isotropic linear elastic regions, zero supports.
 - Supports and loads act on whole boundaries, not on lines or points, and the control cannot be the opening at the crack
   mouth. An end-notched flexure test, with its three rollers, cannot be written; the end-loaded split is the mode II case.
+- A path past the complete separation needs supports that hold both layers on their own.
 - The interface must resolve the process zone: use at least four elements along the direction of growth and compare two
   sizes. The summary gives the longest interface edge; the warning above comes only below about two elements.
 - Only cracks with straight edges drawn with boxes were tested.
