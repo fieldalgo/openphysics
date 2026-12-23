@@ -3,6 +3,7 @@
 
 """Command line:  simcase run model.json [-o outdir]  |  simcase validate model.json  |  simcase example NAME
 |  simcase derive <result dir> <requests.json>
+|  simcase material <result dir> [--into model.json --name NAME -o new.json]
 |  simcase optimize spec.json [-o outdir] [--workers N] [--json] [--strict]
 |  simcase uncertainty spec.json [-o outdir] [--plan] [--resume] [--workers N] [--json]
    [--strict]
@@ -13,6 +14,8 @@ its authored text and SI value) and ``simcase fix`` (apply the value-preserving 
 gives the same as JSON and ``--strict`` refuses warnings: before the solve nothing is run, and a
 warning the run itself adds ends it with exit code 3 with the results written. Exit codes: 0 valid
 (and run succeeded), 1 run failure, 2 document errors, 3 refused only because of ``--strict``.
+``material`` prints the result of a 3D homogenization document as a material of another document, or adds
+it to a copy of one (``--into``): exit 2 when the cell gives no such material.
 ``optimize`` runs a design optimization spec (``simcase.optimize``): exit 0 when it converged,
 1 when it did not (not converged, infeasible or a failed run), 2 when the spec is refused.
 ``uncertainty`` runs an uncertainty and sensitivity spec (``simcase.uncertainty``) after printing
@@ -57,6 +60,12 @@ def main(argv=None) -> int:
     dv.add_argument("result", help="a saved result directory (fields.npz and summary.json)")
     dv.add_argument("requests", help="a JSON file holding a list of requests, as in results.derived")
     dv.add_argument("--json", action="store_true", help="print the values as JSON")
+    hm = sub.add_parser("material", help="print the result of a 3D homogenization document as a materials entry, or "
+                                         "add it to a copy of a document")
+    hm.add_argument("result", help="a saved result directory (fields.npz and summary.json)")
+    hm.add_argument("--into", default=None, metavar="MODEL", help="the document to copy with the material added")
+    hm.add_argument("--name", default=None, help="the material's name in that document")
+    hm.add_argument("-o", "--out", default=None, help="the new document file (with --into; never overwritten)")
     g = sub.add_parser("geometry", help="print the region complex of a version 1 geometry document (a diagnostic)")
     g.add_argument("model")
     g.add_argument("-c", "--component", default=None, help="component name (default: the only one)")
@@ -88,6 +97,8 @@ def main(argv=None) -> int:
         return _geometry(args.model, args.component)
     if args.cmd == "derive":
         return _derive(args)
+    if args.cmd == "material":
+        return _material(args)
     if args.cmd == "optimize":
         return _optimize(args)
     if args.cmd == "uncertainty":
@@ -138,6 +149,26 @@ def _derive(args) -> int:
             print(note)
         for line in format_lines(values):
             print(line)
+    return 0
+
+
+def _material(args) -> int:
+    from .effective_material import HomogenizedMaterialError, homogenized_material, write_with_material
+    given = [args.into is not None, args.name is not None, args.out is not None]
+    if any(given) and not all(given):
+        print("error: --into, --name and --out go together", file=sys.stderr)
+        return 2
+    try:
+        found = homogenized_material(Path(args.result))
+        if args.into is not None:
+            out = write_with_material(args.into, args.name, found.material, args.out)
+    except HomogenizedMaterialError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.into is None:
+        print(json.dumps(found.material, indent=2, ensure_ascii=False))
+    else:
+        print(f"wrote {out} with materials.{args.name}: {found.material['source']}")
     return 0
 
 
