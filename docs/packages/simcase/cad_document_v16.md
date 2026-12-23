@@ -992,6 +992,21 @@ commit as its reply gives them (`null` where it gives none), then this server's.
 planar boundary adapter or the curved edges' points is refused `CAD_VERSION` with
 `{"reason": "worker_feature", "feature"}`, `feature` `"plc"` or `"edge_points"`. Each message names what to install.
 
+**Several sizes in one request (draft).** `--plc --h-list=<h>,<h>,...` replays the document once and answers one
+entry per size, in the list's order, one JSON line each; it takes the place of `--h-mm`, with 1 to 16 sizes in mm.
+Each entry is the reply of `--plc --h-mm=<h>` with the same other options (`--curve-tolerance-mm`, `--edge-points`,
+`--face-geometry`, `--defeature-survey`), byte for byte, unless it is refused for want of time (below). A size the
+mesh refuses is one entry with its code and `params`, and the other sizes still answer; a refusal before sampling
+(the document's, an overlap, a contact area) and an answer with nothing to sample are the same for every size, so
+every entry repeats it. The option's own refusals are one line, `CAD_WORKER`, before the document is read: with
+`--h-mm`, a size that is not a positive number, more than 16 sizes, and a curve tolerance above any of the sizes
+(the message of the single request, "--curve-tolerance-mm must be at most --h-mm"). The import cache and the cache of
+the meshing input keep and give each size under the single request's key. **One time limit for the whole request**:
+the server's 60 s plus 3 s per MiB of file text, as for one size, and the worker gives its own steps that same
+limit. A size that finds too little of it left for a sampling it needs is refused `CAD_WORKER`
+`{"reason": "timeout", "during": "sampling"}` (above), and so is every size after it that finds none left; no entry
+otherwise depends on the clock. A caller that needs every size within one size's time sends fewer sizes.
+
 **The import cache.** Version 7's cache of STEP reads ([version 7 section 10](cad_document_v7.md)) holds as
 there, and no result depends on it. With a cache
 the server also gives `OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S`, the shortest time limit, in seconds, of any
