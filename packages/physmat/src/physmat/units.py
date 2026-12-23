@@ -668,6 +668,10 @@ def _resolve(unit_text: str, qo: Quantity, number_text: str | None, shown: str, 
             group = _hint_order(_SAME_DIM.get((dim, angle), []), qo)
             msg += f", which has the dimension of {_or(group[:3])}" if group else ", which no registry quantity takes"
             msg += f"; {qo.name} needs {qo.unit}."
+        if canonical == "C" and qo.kind == "absolute" and "degC" in qo.menu:
+            msg += " Degrees Celsius are written degC."
+            return Diagnostic("E-UNIT-DIMENSION", path, msg,
+                              suggestions=(Suggestion(value_text("degC"), None, si("degC"), qo.unit),))
         return Diagnostic("E-UNIT-DIMENSION", path, msg)
     if canonical == "degC" and qo.kind != "absolute":                            # rule 7
         msg = (f"{shown} is ambiguous: {qo.name} is a temperature difference, and degC is a point on the "

@@ -291,7 +291,9 @@ def rectangle_03(doc, label, required=("thermal_conductivity",), *, noun="heat",
         _refuse("physics: name must be an identifier")
     for key in required:
         if key not in p:
-            _refuse(f"physics.{name} needs {key}", f"physics.{name}.{key}", "E-KEY-MISSING")
+            empty = (" (write {} when convection alone sets the temperature)"
+                     if key == "prescribed_temperature" else "")
+            _refuse(f"physics.{name} needs {key}{empty}", f"physics.{name}.{key}", "E-KEY-MISSING")
     if isinstance(p.get("heat_source_density"), dict):
         _refuse(f"physics.{name}.heat_source_density: a rectangle takes one value; {{region: value}} belongs to "
                 "region documents", f"physics.{name}.heat_source_density")
