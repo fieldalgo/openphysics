@@ -166,23 +166,20 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
 
 /// The listing of a STEP text, its revolved lines read as what they are (analytic.rs).
 pub fn listing(text: &str) -> Result<Value, Error> {
-    analytic::listing(text, |t| Ok(list_reply(&read_for_list(t)?, PROTOCOL, t)))
+    analytic::listing(text, |t| {
+        let (imp, measures) = read_for_list(t)?;
+        Ok(list_reply(&imp, measures, PROTOCOL, t))
+    })
 }
 
-/// The reader's import of `text` for a listing: refused when the reader cannot read it (`read`),
-/// when it holds no solid (`empty`) or more than can be listed (`read`); the slot of each solid kept
-/// in the import cache, for the replays that import one of them (section 4).
-pub fn read_for_list(text: &str) -> Result<kernel::StepImport, Error> {
+/// The reader's import of `text` for a listing, with the measure of each body: refused when the reader cannot
+/// read it (`read`), when it holds no solid (`empty`) or more than can be listed (`read`); the slot of each
+/// solid kept in the import cache, for the replays that import one of them (section 4).
+pub fn read_for_list(text: &str) -> Result<(kernel::StepImport, Vec<Option<kernel::BodyMeasure>>), Error> {
     pin_reader();
     let dir = cache();
     let sha = sha256_hex(text.as_bytes());
-    // With a cache the listing reads as a replay does, through the kernel's import store, so that the
-    // replay of a solid the user picks next finds the read and its check done.
-    let read = match dir.as_deref() {
-        Some(d) => read_whole(text, &sha, Some(d)).and_then(|imp| checked(&imp)),
-        None => kernel::step_import(text),
-    };
-    let imp = read.map_err(|e| {
+    let refusal = |e: kernel::KernelError| {
         let message = e.to_string();
         // The pinned reader refuses a file that holds no body with this sentence rather than
         // returning an empty list (cad_document_v7.md section 13): that is `empty`, not `read`.
@@ -191,19 +188,37 @@ pub fn read_for_list(text: &str) -> Result<kernel::StepImport, Error> {
         } else {
             refused("read", message.clone(), json!({"message": message}))
         }
-    })?;
-    if imp.bodies.is_empty() {
+    };
+    // The listing reads as a replay does, with a cache through the kernel's import store, so that the
+    // replay of a solid the user picks next finds the read and its check done.
+    let read = read_whole(text, &sha, dir.as_deref()).map_err(refusal)?;
+    if read.bodies.is_empty() {
         return Err(no_solid(text));
     }
-    if imp.bodies.len() > MAX_SOLIDS {
-        let message = format!("The STEP file has {} solids, more than the {MAX_SOLIDS} that can be listed", imp.bodies.len());
+    if read.bodies.len() > MAX_SOLIDS {
+        let message = format!("The STEP file has {} solids, more than the {MAX_SOLIDS} that can be listed", read.bodies.len());
         return Err(refused("read", message.clone(), json!({"message": message})));
     }
+    let (imp, measures) = checked_and_measured(&read).map_err(refusal)?;
     // The slot of each solid, for the replays that import one of them (section 4's cache).
     if let Some(dir) = dir {
         keep_slots(&dir, &sha, &imp);
     }
-    Ok(imp)
+    Ok((imp, measures))
+}
+
+/// [`checked`] with the kernel's measure of each body, `None` for one it cannot measure. The reader's check of
+/// its parts runs on threads of its own once the file is read, so the bodies are measured meanwhile, at once;
+/// one that the check healed is measured again as healed.
+fn checked_and_measured(read: &kernel::StepImport) -> Result<(kernel::StepImport, Vec<Option<kernel::BodyMeasure>>), kernel::KernelError> {
+    let measure = |b: &kernel::Body| kernel::measure(b).ok();
+    let mut measures = crate::plc::each_at_once(read.bodies.len(), |k| measure(&read.bodies[k].body));
+    let imp = checked(read)?;
+    let healed: Vec<usize> = read.report.checks.wait_heals().iter().flat_map(|h| h.bodies()).map(|b| b.index).filter(|&k| k < measures.len()).collect();
+    for (&k, again) in healed.iter().zip(crate::plc::each_at_once(healed.len(), |i| measure(&imp.bodies[healed[i]].body))) {
+        measures[k] = again;
+    }
+    Ok((imp, measures))
 }
 
 /// The import `kernel::step_import` returns, from a shared one: once the reader's check of the parts has
@@ -226,7 +241,7 @@ fn checked(imp: &kernel::StepImport) -> Result<kernel::StepImport, kernel::Kerne
 /// The `--step-list` reply for a file the reader read: its schema, originating system, warnings and
 /// solids in reader order. Kept apart from the request so that the listing's shape changes in one
 /// place (track B's import report).
-pub fn list_reply(imp: &kernel::StepImport, protocol: u32, text: &str) -> Value {
+pub fn list_reply(imp: &kernel::StepImport, measures: Vec<Option<kernel::BodyMeasure>>, protocol: u32, text: &str) -> Value {
     // The import report once SMLib's check of the parts has ended (a whole read waits for it).
     let report = imp.report.settled().unwrap_or_else(|| imp.report.clone());
     let places = placements(imp);
@@ -234,11 +249,11 @@ pub fn list_reply(imp: &kernel::StepImport, protocol: u32, text: &str) -> Value 
         .bodies
         .iter()
         .zip(places)
-        .map(|(b, (occurrence, names))| {
-            // The placed solid's measures: exact volume and area, and the exact axis-aligned box of
+        .zip(measures)
+        .map(|((b, (occurrence, names)), measure)| {
+            // `measure`, the placed solid's: exact volume and area, and the exact axis-aligned box of
             // its faces, edges and vertices (SMLib's tight box); none for a body the kernel cannot
             // measure.
-            let measure = kernel::measure(&b.body).ok();
             // The faces' own colours, each by its STEP face (the reference's last part), in face order.
             let face_colors: Vec<Value> = b
                 .body
