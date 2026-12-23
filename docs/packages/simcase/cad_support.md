@@ -28,6 +28,15 @@ without running it: `{ok, found, source, wheel_version, simcase_version, protoco
 given. A worker of another release is used when its replies carry those values; the two versions show when they
 differ.
 
+In Studio, **Installed physics** (at the foot of the page) lists, under the physics providers, one line on the
+CAD worker: where it comes from, what its replies must carry, simcase's version and the worker wheel's. When the
+worker comes from the wheel and the wheel's version is not simcase's, a warning line follows ("The CAD worker wheel
+is version 0.0.1 and Studio (simcase) is version 0.0.2; install the wheel built from the same commit"); with the
+worker from the variable or PATH the wheel's version says nothing about the worker run, and no warning is given.
+A refusal for a missing worker (`CAD_WORKER` `missing`) or a mismatched one (`CAD_VERSION` `worker` or
+`worker_feature`) adds where Studio found the worker, or, when none is found, that it looked for
+`OPENPHYSICS_CAD_WORKER`, then the wheel, then PATH.
+
 ### Features
 
 | Feature | Since | What it takes |
