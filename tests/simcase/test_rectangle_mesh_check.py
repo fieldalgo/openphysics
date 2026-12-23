@@ -161,6 +161,7 @@ def test_g9_units_and_place():
     a, b, c = (check(d) for d in (metres, millimetres, moved))
     drop = lambda e: {k: v for k, v in e.items() if k not in ("solve_seconds", "next_step", "statement")}     # noqa: E731
     assert drop(a) == drop(b) and a["verdict"] == c["verdict"]
+    assert a["von_mises_stress_peak"]["rule"] == c["von_mises_stress_peak"]["rule"] == "unbounded"
     for key in ("displacement_change", "displacement_change_with_rigid_motion"):
         assert c[key] == pytest.approx(a[key], rel=1e-6)
 
@@ -212,11 +213,11 @@ def test_the_verdicts_and_their_words():
     unsure = result.summary()["mesh_check"]
     assert unsure["verdict"] == "not_shown" and CHANGE_LIMIT < unsure["displacement_change"] <= UNSURE_LIMIT
     assert "16 x 16 grid is not shown to be right, and the change is mostly its own error" in unsure["statement"]
-    assert "stresses are not judged; next, try mesh.subdivision_count [32, 32]" in unsure["statement"]
-    assert warned(result)[0]["message"] == unsure["statement"] and warned(result)[0]["path"] == "mesh.subdivision_count"
+    assert "next, try mesh.subdivision_count [32, 32]" in unsure["statement"]
+    assert unsure["statement"].startswith(warned(result)[0]["message"]) and warned(result)[0]["path"] == "mesh.subdivision_count"
     fine = check(KINDS["thermoelastic"])
     assert fine["verdict"] in ("speaks_for_temperature_and_displacement", "not_shown")
-    assert "heat fluxes and stresses are not judged" in fine["statement"]
+    assert {"heat_flux_peak", "von_mises_stress_peak"} <= set(fine) and "stresses are not judged" not in fine["statement"]
     warm = check(heat((8, 8), prescribed_temperature={"left": "300 K"}, heat_source_density="100 W/m^3"))
     assert warm["verdict"] == "speaks_for_temperature" and "speaks for the temperature on the 8 x 8 grid" in warm["statement"]
     assert "fixed by the loads" in warm["not_judged"]["note"]                      # the heat of one held side is the source's
@@ -269,8 +270,7 @@ def test_the_half_grid_and_a_crack_on_it():
     assert 0 < entry["displacement_change_with_rigid_motion"] < CHANGE_LIMIT
 
 
-@pytest.mark.parametrize("name", ["thermal_regions", "elastic_regions", "thermoelastic_regions", "transient_thermal_boundary",
-                                  "joule_rectangle", "fiber", "multiphysics_heated_slab"])
+@pytest.mark.parametrize("name", ["transient_thermal_boundary", "joule_rectangle", "fiber", "multiphysics_heated_slab"])
 def test_g14_other_documents_refuse_the_key(name):
     d = json.loads((EXAMPLES / f"{name}.json").read_text(encoding="utf-8"))
     d["results"] = {**d.get("results", {}), "mesh_check": True}

@@ -234,7 +234,7 @@ def test_g8_in_documents():
     assert err.value.path == "results.mesh_check" and err.value.code == "E-DOMAIN"
     for name in ("joule_rectangle", "transient_thermal_uniform", "hadley_rib"):     # thermal_slab and elastic_plate take it now
         d = example(name, check=True)
-        with pytest.raises(DocumentError, match="read by mechanics.plate2d and mechanics.shell3d, and by the rectangle"):
+        with pytest.raises(DocumentError, match="read by mechanics.plate2d and mechanics.shell3d, and by the documents of"):
             Document.from_dict(d).validate()
 
 

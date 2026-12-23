@@ -153,7 +153,8 @@ fan's or free convection's value: it decides the answer far more than k does.
   estimated element count is larger (`E-MESH-ESTIMATE`). `subdivision_count` and
   `grading` are refused. A version 1 block may add `mesh.controls`
   (`element_size`, `refinement_distance`, `circle_segment_count` on its selections).
-- `study` `{"type": "single"}`; `results.plots` must be false.
+- `study` `{"type": "single"}`; `results.plots` must be false. `results.mesh_check` (steady heat, not axisymmetric) solves
+  the document again on a finer mesh: [Is the mesh fine enough?](mesh_check.md).
 
 The reader records every default in `defaults_applied` and every value it read in
 `resolved_inputs` (authored text, SI value and unit).

@@ -133,7 +133,8 @@ simcase run examples/simcase/thermal_regions.json -o heated_plate
   `element_count_limit`(기본 600000)보다 추정 요소 수가 큰 메시는 거부합니다(`E-MESH-ESTIMATE`).
   `subdivision_count`와 `grading`은 거부합니다. 버전 1 블록은 `mesh.controls`(선택마다 `element_size`,
   `refinement_distance`, `circle_segment_count`)를 더할 수 있습니다.
-- `study` `{"type": "single"}`; `results.plots`는 false여야 합니다.
+- `study` `{"type": "single"}`; `results.plots`는 false여야 합니다. `results.mesh_check`(정상 열, 축대칭 제외)는 문서를 더 고운
+  메시에서 다시 풉니다: [메시가 충분히 고운가?](mesh_check.md).
 
 Reader는 모든 기본값을 `defaults_applied`에, 읽은 모든 값을 `resolved_inputs`(쓴 글, SI 값, 단위)에
 기록합니다.
