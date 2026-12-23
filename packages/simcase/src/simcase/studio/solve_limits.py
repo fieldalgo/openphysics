@@ -65,11 +65,12 @@ def memory(mesh, element_order: int = 1, bytes_per_entry: float = BYTES_PER_ENTR
     return base_memory + bytes_per_entry * 9.0 * float(np.sum(rows))
 
 
-def refusal(mesh, element_order: int = 1, bytes_per_entry: float = BYTES_PER_ENTRY, *, base_memory: float = BASE_MEMORY,
+def refusal(mesh, element_order: int = 1, bytes_per_entry: float = BYTES_PER_ENTRY, *, base_memory=BASE_MEMORY,
             seconds=None, advice: str | None = None) -> str | None:
     """Studio's words for a solve over ``MAXIMUM_MEMORY``, or over ``MAXIMUM_SECONDS`` where ``seconds(rows)`` estimates
-    its time; else None. ``advice`` names what else than the element size makes the run smaller."""
+    its time; else None. ``base_memory`` may be a function of the rows too. ``advice`` names what else than the element size makes the run smaller."""
     rows = rows_of(mesh, element_order)
+    base_memory = base_memory(rows) if callable(base_memory) else base_memory
     need = memory(mesh, element_order, bytes_per_entry, base_memory=base_memory, rows=rows)
     time = None if seconds is None else seconds(rows)
     if need <= MAXIMUM_MEMORY and (time is None or time <= MAXIMUM_SECONDS):

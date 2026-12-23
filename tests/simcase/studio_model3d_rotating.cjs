@@ -177,3 +177,22 @@ test('a row that has no value is seen in either language of the tree',async()=>{
   const rows=[row('materials','Materials',2,''),row('pre','A kind',2,notes[0]),row('pre:material','Material',3,notes[1]),row('pre:order','Order',3,'2'),row('mesh','Mesh 1',2,'')];
   assert.deepEqual(D.missingRows(rows).map(m=>[m.key,m.note,m.materials]),[['pre',notes[0],null],['pre:material',null,'steel, air']]);}
 });
+
+test('a buckled static state is marked wherever its frequencies stand',()=>{
+ const r=record();r.values.speeds[2].unstable_static_modes=2;const mark=/static state (has )?buckled/;
+ assert.ok(R.modeRows(r.values,2,'en').every(x=>x[5]==='static state buckled'));assert.ok(R.modeRows(r.values,1,'en').every(x=>x[5]==='yes'));
+ const svg=R.diagramSvg(r,{...R.openState(r),frame:'rotating'},'en');assert.equal((svg.match(/class="rk-buckled"/g)||[]).length,1);
+ for(const [,at,title] of svg.matchAll(/data-rk-point="(\d+):\d+"[^>]*><title>([^<]*)/g))assert.equal(mark.test(title),at==='2',title);
+ const html=show(r,{speed:2});assert.match(html,/60000 rpm · static state buckled/);assert.match(html,/not of a real state/);
+ const lines=V.waveCompareRows(r,record()).filter(x=>/Lowest frequency, 60000 rpm/.test(x[0]));assert.equal(lines.length,1);assert.match(lines[0][1],mark);assert.ok(!mark.test(lines[0][2]));assert.equal(lines[0][3],'—');
+ assert.ok(R.rotatingValueRows(r.values).some(x=>mark.test(x[1])));
+ const own=record();own.values.speeds.forEach(s=>{s.unstable_static_modes=1;});assert.ok(R.rotatingMenu(own).every(x=>mark.test(x.label)));assert.match(R.shapeWords(own,R.openState(own),'mode_shape_magnitude',1,'en'),mark);
+ own.warnings=[{code:'W-PRESTRESS-UNSTABLE',path:'physics.rotor.prestress_supports',message:'two\nlines',acknowledged:null}];
+ assert.match(R.shapeCsv(own,1),/^# mode 1[^\n]*\n# WARNING W-PRESTRESS-UNSTABLE at physics\.rotor\.prestress_supports: two lines\n/);
+});
+test('typed numbers are written as the reader takes them, and a refusal finds the row of a name with dots',()=>{
+ const doc=record().document,e=d=>Object.values(d.physics)[0];
+ assert.deepEqual(e(R.setPoint(doc,'.5 mm, 5. mm, 0 mm')).position,['0.5 mm','5 mm','0 mm']);assert.equal(e(R.setShapeSpeed(doc,'8000. rpm')).mode_shape_speed,'8000 rpm');assert.equal(e(R.setSpeeds(doc,'.5 rpm')).angular_velocity,'0.5 rpm');
+ assert.ok(R.markedRotatingRows('physics.rotor.supports.stack.sub.domain.x0').has('wave:support:stack.sub.domain.x0'));
+ for(const p of ['physics.rotor.traction.a.b[2]','physics.rotor.traction.a.b.values[1]','physics.rotor.traction.a.b'])assert.ok(R.markedRotatingRows(p).has('wave:load:a.b'),p);
+});
