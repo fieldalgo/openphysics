@@ -41,6 +41,7 @@ import galerkin.stokes3d
 from galerkin import QuadraticMesh3D
 from simcase import Document, DocumentError, run
 from simcase import flow3d
+from simcase.diagnostics import DiagnosticList
 
 MU = 1e-3            # Pa s
 RHO = 1000.0         # kg/m^3
@@ -403,3 +404,17 @@ def test_a_transient_document_reports_one_cell_across():
     doc["mesh"]["element_size"] = "1 mm"
     doc["study"]["time"]["values"] = [0.0, 0.1, 0.2]
     assert [d["path"] for d in cells_across(doc)] == ["mesh.element_size"]
+
+
+def test_a_second_run_of_a_document_replaces_its_cells_across_diagnostic():
+    """``result.doc`` carries the first run's diagnostics into the next one: coarse twice, then fine."""
+    doc = duct()
+    doc["mesh"]["element_size"] = "1 mm"
+    counted = lambda r: sum(d.code == "W-CELLS-ACROSS" for d in r.doc.diagnostics)     # noqa: E731
+    first = solve(doc)
+    second = run(first.doc, verbose=False)
+    assert (counted(first), counted(second)) == (1, 1)
+    second.doc.data["mesh"]["element_size"] = "0.5 mm"
+    fine = run(second.doc, verbose=False)
+    assert len(fine.mesh.tets) > len(second.mesh.tets) and counted(fine) == 0
+    assert type(fine.doc.diagnostics) is type(first.doc.diagnostics) is DiagnosticList
