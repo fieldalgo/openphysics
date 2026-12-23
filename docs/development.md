@@ -415,8 +415,8 @@ jobs at once. Each job collects the whole suite and keeps the test files that
 `tools/shards/openphysics_shard.py` assigns to its part: whole files, largest
 first, each to the part with the least time so far, by the per-file seconds in
 `tools/shards/durations.json` (a file missing from the table counts as the
-median). Every part computes the same assignment from the same collected files,
-so together the eighteen run every collected test exactly once; no test is
+median). Every part computes the same assignment from the same files, found by name, and imports only
+its own (reading all of them took each part about a minute), so together the eighteen run every collected test exactly once; no test is
 selected by name. The end of each log names the part's files, tests and
 estimated time. On one job the suite took 44 to 70 minutes on 2026-11-20,
 depending on the runner CPU, and its four parts 10 to 21 minutes on 2026-11-21;
