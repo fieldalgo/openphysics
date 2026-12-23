@@ -10,7 +10,6 @@ export const KOREAN=Object.freeze({
  "W-ACTUATION-NEAR-LIMIT":"요청한 전압이 한계에 매우 가까워 작은 오차가 변위에서 크게 증폭됨.",
  "W-ANISOTROPY-MISSING":"이방성 데이터가 없음.",
  "W-BACKFLOW-TEMPERATURE":"지정 온도가 없는 경계로 유체가 들어옴.",
- "W-BENDING-BUCKLING":"하중이 골조를 굽히거나 비트는 정도가 커서 골조가 옆으로 휘며 비틀리는 좌굴을 일으킬 수 있으나, 이 좌굴 풀이는 그것을 뺌. 참된 하중 계수가 훨씬 낮을 수 있음.",
  "W-CAVITY-SCALE":"공진기 크기와 주파수가 맞지 않음.",
  "W-CELL-PECLET-P1-SUPG":"P1과 SUPG에서 셀 Péclet 수가 1을 넘음: 온도가 휘는 곳에서 정확도를 잃음.",
  "W-CELL-PECLET-UNSTABILIZED":"안정화 없이 셀 Péclet 수가 1을 넘음: 온도가 진동할 수 있음.",
