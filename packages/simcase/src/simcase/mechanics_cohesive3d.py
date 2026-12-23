@@ -526,6 +526,13 @@ class Cohesive3DRunResult:
         return [np.asarray(self.mesh.tagged_faces[t], dtype=np.int64)
                 for t in self.solver_arguments["cohesive_interface"]]
 
+    def _grown(self):
+        """(S, E): the fraction of each interface triangle that has separated since the start.
+
+        Taken before any sum over triangles, so that an increase is exactly zero while nothing has grown: the difference
+        of two sums is not, their rounding depends on the order of the additions."""
+        return np.mean((self.solution.damage >= 1.0) & (self.initial_damage[:, None] < 1.0), axis=2)
+
     def arrays(self) -> dict:
         lower, upper = self._faces()
         out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
@@ -536,10 +543,9 @@ class Cohesive3DRunResult:
         out.update({k: np.asarray(getattr(self.solution, k), dtype=np.int64 if k in _INTEGER else float)
                     for k in FIELDS if k not in _OWN})
         if self.strips is not None:
-            damage, whole = self.solution.damage, self.delaminated_length
-            out.update(strip_edges=self.strips.edges, delaminated_length=whole,
-                       delaminated_length_increase=np.maximum(
-                           whole - self.strips.length(self.initial_damage >= 1.0), 0.0),
+            damage = self.solution.damage
+            out.update(strip_edges=self.strips.edges, delaminated_length=self.delaminated_length,
+                       delaminated_length_increase=self.strips.length(self._grown()),
                        process_zone_length=self.strips.length(np.mean((damage > 0) & (damage < 1), axis=2)))
         return out
 
@@ -620,8 +626,7 @@ class Cohesive3DRunResult:
         for key in ("control_displacement", "force", "load_point_displacement", "delaminated_area",
                     "process_zone_area", "dissipated_energy", "external_work", "strain_energy"):
             out[key] = ta(arrays[key], key)
-        out["delaminated_area_increase"] = ta(np.maximum(arrays["delaminated_area"] - cracked, 0.0),
-                                            "delaminated_area_increase")
+        out["delaminated_area_increase"] = ta(self._grown() @ area, "delaminated_area_increase")
         if self.strips is not None:
             growth = arrays["delaminated_length_increase"]
             out["front"] = {"growth_axis": self.strips.growth_axis, "width_axis": self.strips.width_axis,
