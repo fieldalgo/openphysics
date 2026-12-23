@@ -25,8 +25,9 @@ missing() {
   done
 }
 
+# A runner lives for one job, so apt's look for services to restart afterwards is time lost.
 apt() {
-  sudo timeout -k 5 "$limit" apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 "$@"
+  sudo env NEEDRESTART_SUSPEND=1 DEBIAN_FRONTEND=noninteractive timeout -k 5 "$limit" apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 "$@"
 }
 
 # From files only: with no package source apt downloads nothing, and it checks the dependencies before it
