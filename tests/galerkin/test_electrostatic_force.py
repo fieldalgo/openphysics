@@ -75,6 +75,43 @@ def test_a2_force_is_the_derivative_of_the_discrete_energy(P):
     assert abs(fixed_voltage/force - 1) <= 1e-6 and abs(fixed_charge/force - 1) <= 1e-6
 
 
+@pytest.mark.parametrize("axisymmetric", [False, True])
+@pytest.mark.parametrize("P", [1, 2])
+def test_a2_nodal_forces_are_derivatives_of_the_discrete_energy(P, axisymmetric):
+    """One node moved along each axis, against the energy: the radial force holds the hoop term of the 2 pi r measure.
+    Added after an independent review; the net axial force of A2 and A4 cannot see that term."""
+    m = spheres_rz(4) if axisymmetric else cylinders(4)
+
+    def solve(nodes):
+        return solve_electrostatic_force(
+            Mesh(nodes, m.triangles, m.boundary, m.boundary_edges), relative_permittivity=1.0, element_order=P,
+            conductors={"in": (m.boundary["inner"], 1.0)}, ground=m.boundary["outer"],
+            coordinate_system="axisymmetric" if axisymmetric else "cartesian")
+
+    def energy(nodes):
+        e = solve(nodes).electrostatics
+        return e.stored_energy if axisymmetric else e.stored_energy_per_depth
+    p = np.asarray(m.nodes)
+    r = solve(p)
+    f = np.asarray(r.applied_force if axisymmetric else r.applied_force_per_depth)
+    ring = np.linalg.norm(p - [0, 0.8] if axisymmetric else p - [0.8, 0], axis=1)
+    inner = np.asarray(m.boundary["inner"])
+    surface = inner[np.argmax(p[inner, 0])]                          # on the conductor, away from the axis
+    inside = np.flatnonzero((ring > 1.2) & (np.linalg.norm(p, axis=1) < 2.8) & (p[:, 0] > 0.5))[0]
+    worst, scale = 0.0, np.max(np.abs(f))
+    for node in (surface, inside):
+        expected = f[node].copy()
+        if P == 2:                                                    # its edges' midpoints move half as far
+            expected += 0.5*f[len(p) + np.flatnonzero(np.any(r.edges == node, axis=1))].sum(axis=0)
+        for k in (0, 1):
+            step = np.zeros_like(p)
+            step[node, k] = 1e-4
+            difference = (energy(p + step) - energy(p - step))/2e-4
+            worst = max(worst, abs(difference - expected[k])/scale)
+    print(f"A2 nodal, axisymmetric {axisymmetric}, P{P}: {worst:.2e}")
+    assert worst <= 1e-6
+
+
 def test_a3_eccentric_cylinders():
     p1, p2 = [], []
     for n in (4, 8, 16):
@@ -223,6 +260,14 @@ def test_a9_nodal_forces_balance():
                                               ground=outer).applied_force)
     for f in cases:
         assert np.all(np.abs(np.sum(f, axis=0)) <= 1e-12*np.sum(np.abs(f)))
+    # axisymmetric: only the axial sum vanishes; a uniform radial motion stretches the rings and does work
+    m = spheres_rz(8)
+    f = np.asarray(solve_electrostatic_force(m, relative_permittivity=1.0, ground=m.boundary["outer"],
+                                             conductors={"in": (m.boundary["inner"], 1.0)},
+                                             coordinate_system="axisymmetric").applied_force)
+    total, size = f.sum(axis=0), np.sum(np.abs(f), axis=0)
+    print("A9 axisymmetric", total/size)
+    assert abs(total[1]) <= 1e-12*size[1] and abs(total[0]) > 0.1*size[0]
 
 
 @pytest.mark.parametrize("scale", [1e-9, 1e-6, 1e3])
