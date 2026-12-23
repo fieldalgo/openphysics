@@ -20,7 +20,7 @@ from scipy.sparse.linalg import splu
 
 from . import _navier_stokes3d_common as ns_common
 from ._buoyant_flow3d_krylov import block_solve
-from ._rounding_floor import at_rounding, floor_excess, floored_ratio
+from ._rounding_floor import at_rounding, floor_excess, floored_ratio, rounding_multiple
 from .buoyant_flow import TOLERANCE
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
@@ -738,7 +738,12 @@ class Coupled:
         groups.append((r_t[ft], s_t[ft], absolute_t[ft]))
         norm = max(floored_ratio(r, sc, a, TOLERANCE) for r, sc, a in groups)
         # the same against the rows' own scale, without the floor: what Newton drives down (galerkin.buoyant_flow3d)
-        self.own_norm = max(floored_ratio(r, sc, np.zeros(1), TOLERANCE) for r, sc, _a in groups)
+        own = [floored_ratio(r, sc, np.zeros(1), TOLERANCE) for r, sc, _a in groups]
+        self.own_norm = max(own)
+        # how many roundings of their terms the groups still above the tolerance in their own scale are: what
+        # galerkin._rounding_floor.rounding_stop needs to tell rounding from a slow Newton phase
+        self.rounding_multiple = max([rounding_multiple(r, a) for (r, _sc, a), o in zip(groups, own) if o > TOLERANCE],
+                                     default=0.0)
         self.at_rounding = all(at_rounding(r, a) for r, _sc, a in groups)
         self.heat_floor_excess = floor_excess(s_t[ft], absolute_t[ft], TOLERANCE)
         self.part_norms = part_norms
