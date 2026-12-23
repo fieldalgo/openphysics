@@ -20,7 +20,8 @@ import galerkin.phase_field_fracture3d as pf3
 from galerkin.mesh3d import Mesh3D
 from galerkin.phase_field_fracture2d import energy_density as energy_density_2d
 from galerkin.phase_field_fracture3d import (PhaseFieldConvergenceError, PhaseFieldFracture3DResult,
-                                             PhaseFieldResolutionWarning, PhaseFieldStrengthWarning, _tensor,
+                                             PhaseFieldLoadStepWarning, PhaseFieldResolutionWarning,
+                                             PhaseFieldStrengthWarning, _tensor,
                                              energy_density, solve_phase_field_fracture_3d, uniform_strength)
 from phase_field3d_meshes import E, GC, NU, bar, rollers
 
@@ -251,10 +252,15 @@ def test_t8b_a_crack_grown_into_coarse_tetrahedra_warns():
     stretched = Mesh3D(nodes, mesh.tets, mesh.boundary)
     stretched.tagged_faces = mesh.tagged_faces
     start = np.where(nodes[:, 0] > 5 * ELL, 0.9, 0.0)
-    with pytest.warns(PhaseFieldResolutionWarning):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         r = _solve(stretched, initial_damage=start, prescribed_displacement=rollers(stretched, 1e-7),
-                   load_factors=[1.0])
+                   load_factors=[0.5, 1.0])
     assert r.resolution[-1] > 0.5
+    # one warning per step, naming both conditions, with the step and its load factor (planar F9)
+    found = [w.message for w in caught if issubclass(w.category, PhaseFieldResolutionWarning)]
+    assert [(w.step_index, w.load_factor) for w in found] == [(0, 0.5), (1, 1.0)]
+    assert all("damaged tetrahedra" in str(w) and "driving force" in str(w) for w in found)
 
 
 def test_t8d_size_history_and_memory_refusals_come_before_the_solve(monkeypatch):
@@ -309,13 +315,15 @@ def test_tolerances_bounds_plain_numbers_and_the_damage_that_cannot_decrease():
         _solve(object(), prescribed_displacement=held, load_factors=[1.0])
 
 
-def test_a_length_scale_above_a_quarter_of_the_body_warns():
-    """LENGTH_SCALE_WARNING (0.25, the planar value): the damage band no longer fits the body."""
-    mesh = bar(8 * ELL, ELL, 32, 4)                      # 8 l long: l is 1/8 of it, no warning
+def test_a_length_scale_above_a_quarter_of_the_middle_extent_warns():
+    """LENGTH_SCALE_WARNING (0.25, the planar value) of the middle extent: a thin slab 8 l x 5 l x l/4 (the
+    smallest extent is a thickness that a crack front runs through) is silent; a cube of l/2 warns."""
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(8 * ELL, 5 * ELL, ELL / 4, 32, 20, 1)
     with warnings.catch_warnings():
         warnings.filterwarnings("error", "length_scale", UserWarning)
         _solve(mesh, prescribed_displacement=rollers(mesh, 1e-9), load_factors=[1.0])
-    with pytest.warns(UserWarning, match="0.5 times the body"):
+    with pytest.warns(UserWarning, match="0.5 times the body's middle extent"):
         cube = _cube(8)
         _solve(cube, prescribed_displacement=rollers(cube, 1e-9), load_factors=[1.0], length_scale=ELL / 4)
 
@@ -569,3 +577,40 @@ def test_the_private_staggered_hook_saves_and_resumes_an_iterate(monkeypatch):
     resumed = _solve(mesh, **kw)
     assert resumed.staggered_iterations[-1] == plain.staggered_iterations[-1]
     assert np.abs(resumed.damage - plain.damage).max() <= 1e-12
+
+
+def _seeded_bar(width, depth, cells_w, cells_d):
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(width, depth, 4 * ELL, cells_w, cells_d, 16)
+    start = np.where(np.isclose(mesh.nodes[:, 2], 2 * ELL, atol=1e-9 * ELL), 0.5, 0.0)
+    ec = np.sqrt(3 * GC / (8 * E * ELL))
+    held = {("z0", 0): 0.0, ("z0", 1): 0.0, ("z0", 2): 0.0, ("z1", 0): 0.0, ("z1", 1): 0.0, ("z1", 2): 12 * ec * ELL}
+    return mesh, dict(model="AT1", initial_damage=start, prescribed_displacement=held)
+
+
+def _load_step_warnings(mesh, kw, factors):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _solve(mesh, load_factors=factors, **kw)
+    return [w.message for w in caught if issubclass(w.category, PhaseFieldLoadStepWarning)]
+
+
+def test_a_crack_grown_in_one_large_step_warns_with_its_step(monkeypatch):
+    """PhaseFieldLoadStepWarning: the crack area grown in a step (fracture-energy increase over Gc, from the damage
+    relaxed at zero load) above (JUMP_LENGTH l)^2 while the load rises by more than 10 %. A seeded bar of section
+    2 l x l/2 broken in one step warns with JUMP_LENGTH lowered to 0.5 (its section is l^2); loaded below the
+    break it does not (its unstable break jumps in any step). The full-size case is the slow test below."""
+    import galerkin.phase_field_fracture3d as pf3
+    monkeypatch.setattr(pf3, "JUMP_LENGTH", 0.5)
+    mesh, kw = _seeded_bar(2 * ELL, ELL / 2, 8, 2)
+    one = _load_step_warnings(mesh, kw, [1.0])
+    assert len(one) == 1 and one[0].step_index == 0 and one[0].load_factor == 1.0
+    assert not _load_step_warnings(mesh, kw, [0.1, 0.2])
+
+
+@pytest.mark.slow
+def test_a_section_of_six_square_lengths_broken_in_one_step_warns():
+    """With the registered JUMP_LENGTH 2: a section 3 l x 2 l broken in one step grows about 4.4 l^2 > (2 l)^2."""
+    mesh, kw = _seeded_bar(3 * ELL, 2 * ELL, 12, 8)
+    one = _load_step_warnings(mesh, kw, [1.0])
+    assert len(one) == 1 and one[0].step_index == 0
