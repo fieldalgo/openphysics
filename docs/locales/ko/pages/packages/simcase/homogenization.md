@@ -123,6 +123,7 @@ python -m simcase run board_with_stack.json -o board
 최대 변위는 0.572 µm입니다. 사본이 그대로는 거부되는 문서여도 `simcase material`은 사본을 쓰고 이유를 알려 줍니다.
 
 Python에서는 `simcase.homogenized_material("stack")`이나 실행 결과를 넣은 호출이 `material`(항목), `physics_type`, `deviation`을 가진 객체를 줍니다. 항목에는 숫자가 그대로 들어가고 `source`가 어떤 셀인지 적습니다. 문서가 결과 폴더를 가리키지는 않습니다. 이미 있는 파일은 덮어쓰지 않습니다.
+`simcase.material_of_files(summary, fields)`는 폴더 대신 두 파일, 곧 `summary.json`의 바이트와 연 `fields.npz`를 읽습니다. `simcase.add_material(document, name, material)`은 작성한 문서(dict)에 항목을 더한 사본을 줍니다.
 
 - **강성**은 셀의 x, y, z를 축으로 하는 [`orthotropic`](mechanics_thermoelastic3d.md#직교이방성-재료) 기록이 되며 `mechanics.elasticity3d`에서 씁니다. 부품의 축이 다르면 `material_axes`를 주십시오.
 - **열응력.** 셀의 재료가 `linear_expansion_coefficient`와 `thermal_conductivity`를 주었으면 항목에도 들어가고, 그대로 `mechanics.thermoelastic3d`에서 쓸 수 있습니다. 기록에는 전단 열팽창이 없습니다. 그래서 붙잡은 물체의 열응력을 1 % 넘게 잃는 셀은 거부합니다. 그 문서는 재료마다 열전도도를 하나만 받으므로, 어느 방향으로든 평균에서 1 % 넘게 다르면 열전도도만 빼고 이유를 `source`와 오류 출력에 적습니다. 나머지 항목은 그대로입니다. 층 적층은 대개 여기에 듭니다. 그때는 `thermal_conductivity`를 직접 주십시오. 온도가 균일하면 어떤 값이든 상관없고, 그렇지 않으면 그 선택이 답을 바꿉니다.
