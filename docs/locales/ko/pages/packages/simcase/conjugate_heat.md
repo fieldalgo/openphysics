@@ -96,7 +96,8 @@ s["energy_balance"]["relative_energy_balance"]
 3D 예제(5.25e-3)는 받지 않습니다.
 `W-TEMPERATURE-OUTSIDE-DATA`(`mesh.element_size`에서)는 열 흡수원이 없는데 온도가 모든 지정·주변 온도보다 범위의 1 % 넘게 낮거나, 열원이
 없는데 그만큼 높을 때 냅니다. 메시가 얇은 층을 풀지 못한다는 뜻입니다. 1 mm의 2D 예제(입구 300 K에 299.84 K)와 자기 크기의 3D
-예제(299.23 K)는 이 경고를 받고, 자기 크기의 2D 예제는 받지 않습니다. 엔진의 [한계](../galerkin/conjugate_heat.md#한계)를 보십시오.
+예제(299.23 K)는 이 경고를 받습니다. 3D 예제는 경고의 예로 그대로 둡니다. 0.33 mm로 하면 42 s 대신 105 s가 걸리고 온도가 298.87 K까지 내려가므로, 조금 촘촘한
+메시로는 없어지지 않습니다. 자기 크기의 2D 예제는 받지 않습니다. 엔진의 [한계](../galerkin/conjugate_heat.md#한계)를 보십시오.
 
 `fields.npz`에는 영역 메시, `temperature`, 요소마다 `heat_flux`와 `cell_peclet_number`, 그리고 부분 메시 위의 유동이
 있습니다: `flow_triangles`(2D) 또는 `flow_tetrahedra`(3D), `flow_edges`, `flow_node_to_node`(유동 절점마다 영역
