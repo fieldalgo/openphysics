@@ -215,7 +215,7 @@ prism in heat, in the plane and along the edge (27). 12 pairs with a finite peak
 | 3D G2 | of the pairs with e < 5 %, at most 10 % change by more than 5 % | 0 of 21 |
 | 3D G3 | of the pairs that change by at most 5 %, none has e > 15 % and at least 95 % have e < 10 % | none; **registered, not met**: 29 of 31 (93.5 %), the largest e 12.0 %. As registered for this case, the changes are numbers only |
 | 3D G4 | at least 90 % of the edge fields are `unbounded` (95 % in 2D; lowered in the registration, before any run, because the peak wanders along the edge), none is sent to a finer mesh | 27 of 27; none |
-| 3D G5 | no finite peak is `unbounded`; of those that change by at most 5 %, at least 95 % have an error below 15 % | none of 12; 3 of 3, at most 3.7 % |
+| 3D G5 | no finite peak is `unbounded`; of those that change by at most 5 %, at least 95 % have an error below 15 % | none of 12, and none of a clamped bar with ν = 0 on three meshes and an inclusion of equal material; 3 of 3, at most 3.7 % |
 | 3D G6 | ten whole documents get the rule written by hand | **registered, not met**: 8 of 10. A thin L prism and a clamped bar are at the right line, but their peak grew too little: `at_point` for `unbounded`, so they too are not sent to a finer mesh |
 | 3D G7, G16 | L against closed equations; the listed lines of the documents against a list written by hand | within 1e-4; equal |
 | 3D G8, G9, G11, G12 | rigid motion and 1000 K more, 1e-6; m for mm, the same bits; the change against galerkin on a mesh split by the test's own code, 1e-10; volumes and areas of the split mesh, 1e-12 | met |
