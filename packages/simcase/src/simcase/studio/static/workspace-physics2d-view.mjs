@@ -114,6 +114,10 @@ export function createPhysics2dView(ctx){
    const reply=await fetch(a.examplesUrl,{credentials:'same-origin'});
    if(!reply.ok)throw new Error('The shipped examples could not be read.');
    return (await reply.json()).map(x=>({...x,adapter:a.id}));}));
+  // an adapter that reads its unit menus from the server (menusUrl) gets them once, with the examples
+  await Promise.all(adapters().filter(a=>a.menusUrl&&a.useMenus).map(async a=>{
+   try{const reply=await fetch(a.menusUrl,{credentials:'same-origin'});if(reply.ok)a.useMenus((await reply.json()).quantities);}
+   catch{/* no menus: the forms list no units, and the reader still answers each edit */}}));
   examples=lists.flat();return examples;
  }
  async function check(){
