@@ -28,4 +28,4 @@ def test_the_core_knows_no_mesh():
     for node in ast.walk(ast.parse(inspect.getsource(core))):
         if isinstance(node, ast.ImportFrom):
             imported.add(node.module)
-    assert imported <= {"collections.abc", "dataclasses", "_public", "electrochemistry"}, imported
+    assert imported <= {"collections.abc", "dataclasses", "types", "_public", "electrochemistry"}, imported
