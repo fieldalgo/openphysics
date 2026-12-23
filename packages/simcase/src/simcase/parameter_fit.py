@@ -1866,10 +1866,11 @@ def _curve_blocks(model: "_Model", parameters, J, r, model_values, unc: dict, se
     tau = unc["identifiability"]["threshold"]
     Jf = J[:, free]
     _, _, d_all, _ = _least(Jf, r, tau)
+    pooled = frozenset(cv.index for cv, b in zip(model.curves, blocks) if b.get("noise_scale") == "pooled")
     first = {}
     for cv in model.curves:
         others = [g.index for g in model.curves if g.index != cv.index]
-        entry = _leave_one_out(model, Jf, r, cv, others, tau, absolute)
+        entry = _leave_one_out(model, Jf, r, cv, others, tau, absolute, pooled)
         _, _, d_o, norms_o = _least(Jf[rc != cv.index], r[rc != cv.index], tau)
         entry["shift_without"] = {}
         for a, j in enumerate(free):
@@ -1885,8 +1886,8 @@ def _curve_blocks(model: "_Model", parameters, J, r, model_values, unc: dict, se
         if len(active) < 2:
             break
         if step:
-            tests = {c: _leave_one_out(model, Jf, r, model.curves[c], [g for g in active if g != c], tau, absolute)
-                     for c in active}
+            tests = {c: _leave_one_out(model, Jf, r, model.curves[c], [g for g in active if g != c], tau, absolute,
+                                       pooled) for c in active}
         found = [(tests[c]["probability"], c) for c in active if tests[c]["testable"]]
         if not found:
             break
@@ -1914,7 +1915,19 @@ def _orthonormal(A, tau: float):
     return U[:, :int(np.sum(s >= tau * s[0]))]
 
 
-def _leave_one_out(model: "_Model", Jf, r, cv, others: list, tau: float, absolute: bool) -> dict:
+def _own_fit(model: "_Model", Jn, r, rows, tau: float):
+    """(residual sum of squares, rows, rank) of one curve at its own fit (unweighted as in the test, the tau rule)."""
+    import numpy as np
+    sw = np.sqrt(model.row_weight())[rows]
+    X = Jn[rows] / sw[:, None]
+    y = r[rows] / sw
+    H = _orthonormal(X, tau)
+    u = y - H @ (H.T @ y)
+    return float(u @ u), int(rows.sum()), int(H.shape[1])
+
+
+def _leave_one_out(model: "_Model", Jf, r, cv, others: list, tau: float, absolute: bool,
+                   pooled_curves=frozenset()) -> dict:
     """Curve ``cv`` against the fit of the curves ``others`` (amendment 3): its residuals at the others' estimate, in
     the directions the others determine, against their covariance and its own noise. With sigma a chi-square test
     (exact for a linear model); without sigma a Welch-type F test, its degrees of freedom by Welch-Satterthwaite on
@@ -2026,9 +2039,21 @@ def _leave_one_out(model: "_Model", Jf, r, cv, others: list, tau: float, absolut
         Q = float(q @ np.linalg.solve(V, q))
         entry.update(statistic=Q, dof=int(k), testable=True, probability=float(stats.chi2.sf(Q, k)))
         return entry
-    own_dof = float(dof_self)
-    s2 = own / dof_self if dof_self >= 1 else None
-    entry["scale"] = "own"
+    if cv.index in pooled_curves:
+        # amendment 4a, section 2: the pooled scale by extra sum of squares over every curve on it, each at its own fit
+        # the fit's pooled scale is r.r / (m - n_free) over every row, so every curve shares it (amendment 4b)
+        sums = [_own_fit(model, Jn, r, rc == g.index, tau) for g in model.curves]
+        own_dof = float(sum(n_j - r_j for _, n_j, r_j in sums))
+        if not own_dof > 0:
+            names_p = ", ".join(g.name for g in model.curves)
+            entry["reason"] = f"the curves on the pooled scale ({names_p}) leave no degrees of freedom"
+            return entry
+        s2 = float(sum(rss for rss, n_j, r_j in sums if n_j > r_j)) / own_dof
+        entry["scale"] = "pooled"
+    else:
+        own_dof = float(dof_self)
+        s2 = own / dof_self if dof_self >= 1 else None
+        entry["scale"] = "own"
     if k < 1 or own_dof < 1:
         entry["reason"] = (f"curve {cv.name!r} cannot estimate its own noise" if own_dof < 1 else
                            f"the other curves determine no direction curve {cv.name!r} sees")
