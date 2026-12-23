@@ -59,6 +59,7 @@ result.mass_normalized_displacement     # (4, N, 3), 1/kg^(1/2)
 | `materials.<m>.thermal_conductivity`, `.linear_expansion_coefficient` | required for every region with a thermal prestress |
 | `physics.<name>.mode_count` | required: how many of the lowest modes, 1 to 100 |
 | `physics.<name>.element_order` | required: `1` (four-node tetrahedra) or `2` (ten-node tetrahedra) |
+| `physics.<name>.accept` | `{"W-PRESTRESS-UNSTABLE": "reason"}` or `W-PRESTRESS-SUPPORT-RELEASED`: acknowledges a warning below |
 | `mesh.element_size` | required |
 
 At least one load is required, mechanical or thermal; without one use `mechanics.modes3d`.
@@ -70,6 +71,18 @@ for slender or thin parts.
 may be held there when it vibrates. Loads are therefore checked against the static supports: a load on a face that only
 `supports` holds is accepted, and one on a component that the static supports hold is refused. Each set alone must
 prevent every rigid motion.
+
+Two warnings concern the difference between the two sets. With `--strict` an unacknowledged one gives exit code 3.
+
+- **`W-PRESTRESS-UNSTABLE`: the loads already buckle the body on the static supports.** The linear static stress is then
+  not a state that the body can keep, and the frequencies belong to no real one. The example's bar pressed at 600 MPa
+  gives 1023 Hz, but as the cantilever that the static solve holds it buckles at 103 MPa. The summary's
+  `unstable_static_modes` counts the unstable modes. A `mechanics.buckling3d` document whose `supports` are the static ones
+  gives the load at which this starts.
+- **`W-PRESTRESS-SUPPORT-RELEASED`: `prestress_supports` holds something that `supports` does not.** The static solution has
+  a reaction there, and the answer holds only if that reaction stays on as a constant load when the hold is let go. A bar
+  warmed between two walls and then freed at one of them has lost its stress, unless something keeps pushing with the
+  wall's force.
 
 **What the load changed.** The result holds the loaded frequencies only. Run the same document with
 `"body_force_density": ["0 N/m^3", "0 N/m^3", "0 N/m^3"]` as its only load for the unloaded ones (1284.5 Hz in the
@@ -93,7 +106,7 @@ with a thermal prestress. At `element_order: 2` the nodal arrays are on the ten-
 
 `summary.json` has the envelope, field maps, route, regions, materials and mesh of the 3D mechanics types, both sets of
 supports, the loads as given (SI), `element_order`, `modes` (index, frequency, residual), `maximum_relative_residual`,
-`close_pairs` (consecutive modes within 1e-4, whose shapes are any basis of their space) and `unloaded_frequencies`, the
+`close_pairs` (consecutive modes within 1e-4, whose shapes are any basis of their space), `unstable_static_modes` and `unloaded_frequencies`, the
 note above.
 
 The static stress is not saved: solve the same loads and static supports with
@@ -121,18 +134,20 @@ thread. All are met.
 | PM6 | A zero body force, `element_order: 1`, against `mechanics.modes3d` | ≤ 1e-9 | 2.2e-13 |
 | PM7 | The document of PM1 with every load against scikit-fem 12.0.2 on the saved mesh (its own heat, static stress, K, K_σ and M), six modes | frequencies ≤ 1e-8, shapes ≤ 1e-8 | 1.6e-11, 1.8e-15 |
 | PM8 | The example written in mm and GPa, or m and MPa | ≤ 1e-9 | identical |
-| PM9 | Existing 3D elasticity, modes, buckling and harmonic documents before and after the change | every array identical | identical |
+| PM9 | Existing 3D elasticity, modes, buckling and harmonic documents before and after the change, compared once by hand; no test repeats it | every array identical | identical |
 
 PM5 and PM6 check consistency, not accuracy. Sixteen deliberate mistakes were tried, among them the static supports
 ignored, the two sets swapped, a load dropped or reversed, and wrong labels in the summary. Fifteen made the test file
 fail; an empty `close_pairs` did not, and a check for it was added afterwards.
 
+The two warnings were added after an independent review, with thresholds fixed before they were written: a bar pressed at 0.99
+and 1.01 times the load that `mechanics.buckling3d` gives for the static supports is silent and reported, at both element
+orders. The count of unstable modes equals that of a dense eigensolve ([engine page](../galerkin/prestressed_modes3d.md#validation)).
+
 ## Limitations
 
-- **A static state that has already buckled is not noticed when `prestress_supports` differ from `supports`.** Only the
-  loaded stiffness on `supports` is checked. The example's bar pressed at 600 MPa runs without a warning, although as a
-  cantilever it buckles at 103 MPa. Check the static state with a `mechanics.buckling3d` document whose `supports` are
-  the static ones.
+- A support of the static solve that is let go is taken to leave its reaction behind as a constant load
+  (`W-PRESTRESS-SUPPORT-RELEASED`); the redistribution of the stress on release is not solved.
 - Undamped, small vibrations about the undeformed shape, with the stress of linear statics: no large static
   displacements, contact or rotation. A pressure keeps its direction and does not follow the deformation.
 - Supports hold whole faces, so a pinned end cannot be written.
