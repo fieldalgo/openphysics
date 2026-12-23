@@ -7,7 +7,7 @@ that of [3D transient eddy currents](transient_eddy_current_3d.md): the modified
 linear materials. The circuit is that of [circuits coupled to 2D eddy currents](circuit_eddy_current.md): resistors, inductors,
 capacitors, sources, diodes and timed switches. Use it for a transformer or an inductor in a converter, or for busbars fed through a
 filter, when a plane or axisymmetric model does not do. Like the 3D engine it is an **internal module**, not part of `galerkin`'s
-public API.
+public API. As a document: [the `circuit` block of `em.transient_eddy3d`](../simcase/em_transient_eddy3d.md#circuit).
 
 ```python
 import numpy as np
