@@ -88,6 +88,14 @@ accepted velocities are right to the estimate, and the others are refused:
   differ by powers of two always give the same verdict; with other units it can differ between `1e13` and `4e15`, but an accepted
   velocity is right in every one.
 
+| Check (registered 2026-12-23) | Criterion | Measured |
+|---|---|---|
+| The same cavity in 2D and 3D from `1e-15` to `1e18 Pa s/m`, and `1e10 Pa s` over 1 µm, `1e21 Pa s` over 1000 km | velocity within `1e-12` | `3e-15`: met |
+| Developed channel flow, length over gap `r` from 1 to `1e12`, viscosity over gap `1e-9` to `1e15 Pa s/m`, three kinds of ends | velocity error at most `1e-15 r + 1e-12`, or refused | `3e-12` at `1e4`, `4e-10` at `1e6`, `3e-6` at `1e10`; mostly refused at `1e12`: met. **At `r = 1e8`: registered, not met** (up to `1.34e-7` against `1.00e-7`; the bound was set from a value rounded to one digit) |
+| The channel turned by 0.3 rad and 45°, `r = 1e6` | `1e-8` | `1e-9`: met |
+| A thin channel on a bulk (`h` from `1e-2` to `1e-10`, length 1, 10, 100) and two layers (contrast `1e6` to `1e18`, five units), against the same system refined with 80-bit residuals | an accepted velocity within `1e-3`; contrast `1e14` on 12×12 cells accepted within `1e-12` | `2e-4`; `1e-15`: met |
+| Fill of the factors, 64×64 and 96×96 cavities and boxes to 8³ | not above the unscaled solve | with the mean pressure outside the factors 14.2 against 79.0 million (closed 64×64), 41.3 against 118.1 (closed 96×96), 14.6 against 20.4 (open 64×64), 15.7 against 20.7 (8³): met |
+
 ### Error of the pressure
 
 An accepted velocity can come with a wrong pressure. In the lid-driven bulk above, only the thin channel ties the pressure to the
@@ -119,14 +127,6 @@ transient Navier–Stokes and turbulent flows give no estimate yet.
 | A block in a container behind a channel, `h` to `1e-6` | its force not reported and right to `1e-4` | right to `6e-11`: met |
 | Velocity and pressure of six flows | the same bits as before | met |
 | Viscosity in units that differ by powers of two | the same bits and the same verdict | met; with other units the verdict can differ where the estimate is near `1e-4` |
-
-| Check (registered 2026-12-23) | Criterion | Measured |
-|---|---|---|
-| The same cavity in 2D and 3D from `1e-15` to `1e18 Pa s/m`, and `1e10 Pa s` over 1 µm, `1e21 Pa s` over 1000 km | velocity within `1e-12` | `3e-15`: met |
-| Developed channel flow, length over gap `r` from 1 to `1e12`, viscosity over gap `1e-9` to `1e15 Pa s/m`, three kinds of ends | velocity error at most `1e-15 r + 1e-12`, or refused | `3e-12` at `1e4`, `4e-10` at `1e6`, `3e-6` at `1e10`; mostly refused at `1e12`: met. **At `r = 1e8`: registered, not met** (up to `1.34e-7` against `1.00e-7`; the bound was set from a value rounded to one digit) |
-| The channel turned by 0.3 rad and 45°, `r = 1e6` | `1e-8` | `1e-9`: met |
-| A thin channel on a bulk (`h` from `1e-2` to `1e-10`, length 1, 10, 100) and two layers (contrast `1e6` to `1e18`, five units), against the same system refined with 80-bit residuals | an accepted velocity within `1e-3`; contrast `1e14` on 12×12 cells accepted within `1e-12` | `2e-4`; `1e-15`: met |
-| Fill of the factors, 64×64 and 96×96 cavities and boxes to 8³ | not above the unscaled solve | with the mean pressure outside the factors 14.2 against 79.0 million (closed 64×64), 41.3 against 118.1 (closed 96×96), 14.6 against 20.4 (open 64×64), 15.7 against 20.7 (8³): met |
 
 ## Results
 
