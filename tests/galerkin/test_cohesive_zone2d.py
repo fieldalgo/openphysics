@@ -18,10 +18,9 @@ import numpy as np
 import pytest
 
 import api_scan
+from galerkin._cohesive import CONTACT_BAND, law_parameters, warn_of_work_defect
 from galerkin.cohesive_zone2d import (CohesiveConvergenceError, CohesiveInterface2D, CohesiveLaw2D,
-                                      CohesiveZone2DResult, CONTACT_BAND, _parameters, _warn_of_work_defect,
-                                      solve_cohesive_zone_2d,
-                                      split_mesh_at_interface)
+                                      CohesiveZone2DResult, solve_cohesive_zone_2d, split_mesh_at_interface)
 from galerkin.elasticity import solve_elasticity
 from galerkin.mesh import Mesh, rectangle_mesh
 
@@ -89,7 +88,7 @@ def test_mixed_mode_area_is_the_bk_toughness_and_the_peak_is_k_delta0():
 
 def test_consistent_tangent_matches_central_differences():
     c = law(cohesive_stiffness=1e14)
-    params = _parameters(c)
+    params = law_parameters(c)
     rng = np.random.default_rng(0)
     worst = 0.0
     for _ in range(300):
@@ -331,7 +330,7 @@ def test_dissipation_control_stays_on_the_loading_path():
 
 
 def test_a_dissipation_control_that_finds_no_path_ends_in_a_named_error(monkeypatch):
-    monkeypatch.setattr("galerkin.cohesive_zone2d.RELEASED_FRACTION", 1e9)           # no substep is ever accepted
+    monkeypatch.setattr("galerkin._cohesive.RELEASED_FRACTION", 1e9)           # no substep is ever accepted
     with pytest.raises(CohesiveConvergenceError, match="did not converge under displacement or dissipation control"):
         dcb(UP)
 
@@ -362,7 +361,7 @@ def test_the_work_balance_warning_needs_a_share_of_the_work(moved, warns):
     strain = work - dissipated - 2.0 * moved * np.array([0, 1, 1])
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        _warn_of_work_defect([1e-4, 2e-4, 3e-4], work, strain, dissipated, 2)
+        warn_of_work_defect([1e-4, 2e-4, 3e-4], work, strain, dissipated, 2)
     assert [("load step 1 " in str(w.message), "elastic" in str(w.message)) for w in caught] == [(True, False)] * warns
 
 
