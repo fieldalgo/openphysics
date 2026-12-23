@@ -62,7 +62,8 @@ from .core.checks import finite_scalar, positive_real
 from .mesh3d import OUTWARD_FACES, Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["CrackFrontResult", "CrackClosureWarning", "CrackEndWarning", "crack_front_integrals"]
+__all__ = ["CrackFrontResult", "CrackClosureWarning", "CrackEndWarning", "LinearCrackElementsWarning",
+           "crack_front_integrals"]
 
 _PLANAR = 1e-6          # crack faces and end faces: distance from their plane / element size at the front
 _CONSISTENT = 1e-9      # stress against E, nu times strain, relative to the largest stress
@@ -82,6 +83,10 @@ class CrackClosureWarning(UserWarning):
 class CrackEndWarning(UserWarning):
     """The face at an end of the front carries a load or is held at a displacement that varies over it: that end has no
     values."""
+
+
+class LinearCrackElementsWarning(UserWarning):
+    """The mesh has linear tetrahedra, on which K at a crack front is far less accurate than on quadratic ones."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -603,6 +608,7 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     r_out is refused, and so is a support there, except on a face at the end of the front: J holds for none of
     these. Where such a face carries a load or is held at a displacement that varies over it, the end's own values are
     all nan, with a ``CrackEndWarning``; if the front meets it obliquely the call is refused.
+    A ``Mesh3D`` gives a ``LinearCrackElementsWarning``: its K is far less accurate.
 
     front_averaging_length: half width (m) of the window along the front over which J and K are averaged; None is twice
     the length of the front's edges at each vertex, 0 gives the vertex values. A length above half the front's smallest
@@ -760,6 +766,9 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     scatter = np.nanmax(np.abs(single[1:] - np.stack([k1, k2, k3])), axis=(0, 2))
     scatter = np.divide(scatter, largest, out=np.zeros_like(scatter), where=largest > 0)
     overlap = k1 < -_OVERLAP * largest[:, None]
+    if isinstance(mesh, Mesh3D):
+        warnings.warn("K and J on linear tetrahedra are far less accurate than on quadratic ones: solve on "
+                      "QuadraticMesh3D.from_mesh(mesh)", LinearCrackElementsWarning, stacklevel=2)
     if overlap.any():
         warnings.warn(f"K_I < 0 at {int(overlap.any(axis=0).sum())} of {total} front vertices: the crack faces overlap "
                       "there, because contact between them is not modelled", CrackClosureWarning, stacklevel=2)
