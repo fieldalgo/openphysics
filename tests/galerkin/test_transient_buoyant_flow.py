@@ -670,11 +670,11 @@ def _quench_velocity(x, y):
 
 
 def test_kelvin_d_a_quench_without_buoyancy_decays_to_rounding():
-    # beta = 0: a divergence-free 1 mm/s roll decays with nothing to drive it, while 10 K conducts across. With the
-    # heat floor alone (and before it) it stalled at step 65 on velocities of 5e-31 m/s: the momentum and continuity rows of a
-    # velocity at rounding were measured against their own rounding. The velocity floor is the run's velocity
-    # scale U (here the initial 1e-3 m/s). BDF2 at dt 1 s damps it with complex factors (the decay is not monotone).
-    # The bounds are post hoc (measured 2.3e-37 m/s at 80 s)
+    # beta = 0: a divergence-free 1 mm/s roll decays with nothing to drive it, while 10 K conducts across. Before the
+    # floors, and with the heat floor alone, it stalled at step 65 on velocities of 5e-31 m/s: the momentum and
+    # continuity rows of a velocity at rounding were measured against their own rounding. The velocity floor is the
+    # run's velocity scale U (here the initial 1e-3 m/s). BDF2 at dt 1 s damps it with complex factors (the decay
+    # is not monotone). The bounds are post hoc (measured 2.3e-37 m/s at 80 s)
     result = _air(80, initial_temperature=300.0, prescribed_temperature={"left": 310.0, "right": 300.0},
                   isobaric_expansion_coefficient=0.0, initial_velocity=_quench_velocity)
     speeds = np.max(np.abs(np.asarray(result.velocity)), axis=(1, 2))
@@ -683,10 +683,11 @@ def test_kelvin_d_a_quench_without_buoyancy_decays_to_rounding():
 
 
 def test_kelvin_e_a_late_ramp_after_equilibrium_responds_as_at_zero_kelvin():
-    # the left wall at 310 K, the others insulated, isothermal at 310 K for 10 s, then the left wall rises by 1e-3 K over 10 s. At 310 K this raised at the first
-    # step; now it runs, and T - 310 K and u agree with the same case at 0 K (T_ref shifted with it) to what the
-    # floor allows: residuals of 100 eps at the 310 K level, 100 eps 310 K / 1e-3 K = 6.9e-9 of the ramp per step
-    # (measured u 7.6e-9, T 1.1e-8 after 25 steps; the bound 5e-8 is post hoc)
+    # the left wall at 310 K, the others insulated, isothermal at 310 K for 10 s, then the left wall rises by 1e-3 K
+    # over 10 s. At 310 K this raised at the first step; now it runs, and T - 310 K and u agree with the same case at
+    # 0 K (T_ref shifted with it) to what the floor allows: residuals of 100 eps at the 310 K level,
+    # 100 eps 310 K / 1e-3 K = 6.9e-9 of the ramp per step (measured u 7.6e-9, T 1.1e-8 after 25 steps; the bound
+    # 5e-8 is post hoc)
     def run(level):
         ramp = lambda x, y, t: level + 1e-3 * np.clip((t - 10.0) / 10.0, 0.0, 1.0) + 0 * x  # noqa: E731
         return _air(25, initial_temperature=level, prescribed_temperature={"left": ramp}, reference_temperature=level)
@@ -729,3 +730,34 @@ def test_kelvin_g_a_step_stalled_at_rounding_says_rounding(monkeypatch):
     with pytest.raises(TransientBuoyantFlowConvergenceError, match="rounding level of its terms") as caught:
         _air(20, initial_temperature=300.0, prescribed_temperature={t: 310.0 for t in cases.WALLS})
     assert caught.value.time_index == 14
+
+
+# ------------------------------------------------------------------------------------------------- the page's example
+
+def _page_example(path):
+    import re
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[2] / path).read_text(encoding="utf-8")
+    return re.search(r"```python\n(.*?)```", text, re.S).group(1)
+
+
+def test_the_first_example_of_the_page_runs_as_printed():
+    # the page's example was a 1 m air cavity at 10 K (Ra about 1e9) on a mesh it did not define; on 16 x 16 it
+    # raised at step 5. It is now a 20 mm cavity (Ra 8.0e3) with its mesh; it runs here exactly as printed, and the
+    # Korean page prints the same code (its comments translated). The checks on its result are post hoc
+    english = _page_example("docs/packages/galerkin/transient_buoyant_flow.md")
+    korean = _page_example("docs/locales/ko/pages/packages/galerkin/transient_buoyant_flow.md")
+
+    def code(block):
+        return [line.split("#")[0].rstrip() for line in block.splitlines()]
+    assert code(english) == code(korean)
+    namespace = {}
+    exec(compile(english, "transient_buoyant_flow.md", "exec"), namespace)  # noqa: S102 - the page's own code
+    result = namespace["result"]
+    centre = result.probe_temperature["centre"]
+    hot = float(result.reaction_heat_rate_per_depth["left"][-1])
+    print(f"page example: Ra {result.rayleigh_number['air']:.3g}, centre {centre[-1]:.4f} K, max|u| "
+          f"{float(np.max(np.abs(result.velocity[-1]))):.3e} m/s, hot wall {hot:.4f} W/m")
+    assert result.time[-1] == 60.0 and list(result.field_steps) == [0, 20, 40, 59, 60] and not result.warnings
+    assert 300.0 < centre[-1] < 310.0 and result.reaction_heat_rate_per_depth["left"][-1] > 0
+    assert namespace["result"].fields_at(namespace["points"])["temperature"].shape == (2,)
