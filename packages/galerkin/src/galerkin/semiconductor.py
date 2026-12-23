@@ -22,6 +22,7 @@ bias point with full Newton (default) or Gummel iteration. Contact currents come
 residuals at the contact nodes, so their sum vanishes to rounding. NumPy only: a JAX or PyTorch value raises
 TypeError, and so does a str.
 """
+import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -437,8 +438,8 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         raise DriftDiffusionConvergenceError(
             f"the equilibrium (all contacts at 0 V) did not converge with {method} after {iterations} iterations; "
             f"last scaled updates (psi, delta_n, delta_p; V_T) = {_fmt(norms)}{_worst(problem)}")
-    equilibrium = _result(problem, state, zero, iterations, norms, frequencies, small_signal_contacts,
-                          find_corner_frequency)
+    equilibrium = _with_small_signal(_result(problem, state, zero, iterations, norms), problem, state,
+                                     frequencies, small_signal_contacts, find_corner_frequency)
 
     def sweep(predictor):
         current, results, previous = state.copy(), [], zero
@@ -446,8 +447,8 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
             target = {tag: biases[tag][k] for tag in biases}
             problem.fallbacks = 0
             its, last = _ramp(problem, current, previous, target, method, step, k, count, predictor)
-            results.append(_result(problem, current, target, its, last, frequencies, small_signal_contacts,
-                                   find_corner_frequency))
+            results.append(_with_small_signal(_result(problem, current, target, its, last), problem, current,
+                                              frequencies, small_signal_contacts, find_corner_frequency))
             previous = target
         return tuple(results)
 
@@ -553,7 +554,14 @@ def _readonly(a):
     return a
 
 
-def _result(problem, state, volts, iterations, norms, frequencies=None, driven=None, corners=False):
+def _with_small_signal(result, problem, state, frequencies, driven, corners):
+    """``result`` with its small-signal analysis attached when ``frequencies`` is given."""
+    if frequencies is None:
+        return result
+    return dataclasses.replace(result, small_signal=_small_signal(problem, state, frequencies, driven, corners))
+
+
+def _result(problem, state, volts, iterations, norms):
     d = problem.d
     vt, c0 = problem.vt, problem.c0
     psi = state.psi * vt
@@ -596,6 +604,5 @@ def _result(problem, state, volts, iterations, norms, frequencies=None, driven=N
         recombination_rate=_readonly(rate), semiconductor_nodes=_readonly(semi),
         inward_electron_current_per_depth=MappingProxyType(electron),
         inward_hole_current_per_depth=MappingProxyType(hole), inward_current_per_depth=MappingProxyType(total),
-        current_imbalance_per_depth=float(sum(total.values())), solver=solver,
-        small_signal=None if frequencies is None else _small_signal(problem, state, frequencies, driven, corners))
+        current_imbalance_per_depth=float(sum(total.values())), solver=solver)
 
