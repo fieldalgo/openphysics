@@ -206,7 +206,9 @@ def test_amg_solves_a_cantilever_the_diagonal_iteration_does_not_where_factoring
     el = cad_structure._Elastic(mesh, inputs["structure"])
     lifted = cad_structure_p2.Lifted(mesh)
     factored = cad_structure_p2.solve(lifted, el)[0].displacement
-    monkeypatch.setattr(cad_structure_p2, "factor_fits", lambda unknowns: False)
+    from simcase.studio import cad_fill   # the factorization not allowed: the check says it does not fit
+    monkeypatch.setattr(cad_fill, "check", lambda lifted, prescribed: dict(fits=False, factor_mb=1e9,
+                                                                            method="referee"))
     monkeypatch.setattr(simcase, "amg_available", lambda: False)
     with pytest.raises(ValueError, match="direct_fallback is off"):
         cad_structure_p2.solve(lifted, el)
