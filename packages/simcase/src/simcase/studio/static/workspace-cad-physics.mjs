@@ -384,9 +384,9 @@ function studyIndex(doc,id){
  return i;
 }
 /**
- * Add a study {name, kind, initial_kelvin?, time?, reference_kelvin?, heat?, element_order?, mesh?,
+ * Add a study {name, kind, initial_kelvin?, time?, reference_kelvin?, heat?, element_order?, element_shape?, mesh?,
  * electric_mesh?, heat_mesh?, coupling?} (section 5; `reference_kelvin` and `heat` of version 11 section 5,
- * `element_order` of version 16 section 15.1, not written at 1, the mesh
+ * `element_order` of version 16 section 15.1, not written at 1, `element_shape` of section 17.1, the mesh
  * settings of version 15 section 5, written even when equal to a run's and not at all when empty,
  * `coupling` of version 14 section 5, whose fields set to their defaults are not written). Its ID comes from next_id (prefix
  * study) unless `id` gives one; it goes last. The fields are checked by the reader (a field of another
@@ -400,10 +400,11 @@ export function addStudy(doc,{id:given,...fields}){
 }
 /**
  * Edit a study (section 7): `changes` maps `name`, `kind`, `initial_kelvin`, `time`, `reference_kelvin`,
- * `heat`, `element_order` (version 16 section 15.1), `mesh`, `electric_mesh`, `heat_mesh` (version 15) or
- * `coupling` (version 14) to a value, or any but the first two to null to clear them; an `element_order`
- * of 1 given here removes the key; `element_shape` (version 16 section 17.1) is set or cleared like
- * the others, and a kind change keeps it with `element_order` on the structural kinds; a coupling given here is written without its fields set to
+ * `heat`, `element_order` (version 16 section 15.1), `element_shape` (version 16 section 17.1), `mesh`,
+ * `electric_mesh`, `heat_mesh` (version 15) or `coupling` (version 14) to a value, or any but the first two to
+ * null to clear them; an `element_order` of 1 given here removes the key, and an `element_order` of 1 or null
+ * also clears `element_shape` unless `changes` gives it a value (one left beside an order other than 2 is
+ * refused by the reader); a coupling given here is written without its fields set to
  * their defaults, and not at all when none is left; mesh settings left empty are not written. Changing
  * the kind keeps `id` and `name` and drops the fields the new kind does not take (and the coupling fields
  * it does not take; `mesh` stays unless the new kind is a sweep); setting `heat` drops `heat_mesh` unless
@@ -426,6 +427,9 @@ export function editStudy(doc,id,changes){
   }
  }
  if(changes.heat!==undefined&&changes.heat!==null&&!Object.hasOwn(changes,'heat_mesh'))delete fields.heat_mesh;
+ // version 16 section 15.1: an element_order set to 1 or cleared clears element_shape, unless this edit gives it
+ if(Object.hasOwn(changes,'element_order')&&changes.element_order!==2&&(changes.element_shape===undefined||changes.element_shape===null))
+  delete fields.element_shape;
  const study=studyOf(fields,Object.hasOwn(changes.time??{},'save_every'),Object.hasOwn(changes,'coupling'),Object.hasOwn(changes,'element_order'));
  if(JSON.stringify(study)===JSON.stringify(old))return doc;
  const studies=[...doc.studies];studies[i]=study;
