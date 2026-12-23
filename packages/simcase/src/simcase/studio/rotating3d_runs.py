@@ -35,7 +35,7 @@ import numpy as np
 import simcase
 from simcase import Document, mesh3d_from_arrays, reader
 
-from . import heat3d_transient, solve_limits, wave3d_common as w
+from . import heat3d_transient, run_warnings, solve_limits, wave3d_common as w
 from .joule3d_runs import triangle_tetrahedra  # noqa: F401  (the same surface triangle -> tetrahedron map)
 
 PHYSICS = "mechanics.rotating_modes3d"
@@ -59,6 +59,8 @@ NO_SUCH_EXPORT = "no such export: campbell.csv, critical_speeds.csv, cut.csv, su
 SHAPES = ("mass_normalized_displacement", "displacement")
 #: peak bytes an entry of the factor's profile (``solve_limits``) of this kind's solves, and without any
 BYTES_PER_ENTRY, BASE_MEMORY = 161.0, 0.2e9
+#: and a node and mode: twelve complex vectors of three components
+BYTES_PER_NODE_MODE = 576.0
 ADVICE = ", fewer speeds or fewer modes"
 
 read = w.read
@@ -87,7 +89,8 @@ def mesh_refusal(doc: dict, mesh) -> dict | None:
     """Studio's bounds of the time and the memory on the run's mesh, before the solve child starts."""
     entry = _entry(doc)
     over = solve_limits.refusal(getattr(mesh, "mesh", mesh), int(entry["element_order"]), BYTES_PER_ENTRY,
-                                base_memory=BASE_MEMORY, seconds=lambda rows: seconds(entry, rows), advice=ADVICE)
+                                base_memory=lambda rows: BASE_MEMORY + BYTES_PER_NODE_MODE * len(rows) * int(entry["mode_count"]),
+                                seconds=lambda rows: seconds(entry, rows), advice=ADVICE)
     return {"message": over, "code": "E-MESH-COUNT", "path": "mesh.element_size"} if over else None
 
 
@@ -146,6 +149,7 @@ class ModeView:
         self.shape = held.arrays["mass_normalized_displacement"][mode - 1]
         self.static = held.arrays["displacement"]
         s = held.summary
+        self.summary = s
         self.speed = s["mode_shape_speed"]["value"]
         row = next(r for r in s["speeds"] if r["angular_velocity"]["value"] == self.speed)
         self.frequency = row["modes"][mode - 1]["frequency"]["value"]
@@ -233,8 +237,15 @@ def record_menu(result: Held, kept, tri_tets) -> tuple[dict, dict]:
              "static_displacement_max": w.quantity(w.modulus(static).max(), "m")})
 
 
+def warning_lines(summary: dict) -> list[str]:
+    """The run's warnings as lines of a CSV's head: beside a frequency, wherever one is written."""
+    return [f"# WARNING {d['code']} at {d['path']}: {' '.join(d['message'].split())}"
+            for d in run_warnings.of_diagnostics(summary["diagnostics"])]
+
+
 def header_lines(view: ModeView) -> list[str]:
-    return [f"# mode: {view.mode} ({view.frequency!r} Hz in the frame that turns with the body) at {view.speed!r} rad/s"]
+    return [f"# mode: {view.mode} ({view.frequency!r} Hz in the frame that turns with the body) at {view.speed!r} rad/s",
+            *warning_lines(view.summary)]
 
 
 def _number(value):
@@ -249,7 +260,8 @@ def export(run, name: str, header) -> tuple[bytes, str, str]:
         lines = header("Campbell diagram") + [
             "# frequency_Hz, growth_rate and whirl are measured in the frame that turns with the body",
             "# stationary_*: the frame at rest, for a declared axisymmetric rotor; empty where a mode has no single value",
-            "# each speed is sorted on its own: the same mode number at two speeds need not be the same mode"]
+            "# each speed is sorted on its own: the same mode number at two speeds need not be the same mode",
+            *warning_lines(run.result.summary)]
         out.write("".join(line + "\n" for line in lines))
         writer.writerow(["angular_velocity_rad_s", "angular_velocity_rpm", "mode", "frequency_Hz", "growth_rate_1_s",
                          "stable", "whirl", "stationary_frequency_Hz", "stationary_direction"])
@@ -262,7 +274,7 @@ def export(run, name: str, header) -> tuple[bytes, str, str]:
     else:
         what = "critical speeds" if v["critical_speed_count"] else "critical speeds: none were asked for (critical_speed_count)"
         out.write("".join(line + "\n" for line in header(what) + [
-            "# a frequency in the frame that turns with the body is zero"]))
+            "# a frequency in the frame that turns with the body is zero", *warning_lines(run.result.summary)]))
         writer.writerow(["index", "angular_velocity_rad_s", "angular_velocity_rpm", "relative_residual"])
         for k, c in enumerate(v["critical_speeds"]):
             writer.writerow([k + 1, repr(float(c["angular_velocity"])), repr(float(c["angular_velocity"]) * 30 / np.pi),

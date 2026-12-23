@@ -655,7 +655,7 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .rk-scroll{overflow-x:auto;max-width:100%}.rk-scroll .m3-values{width:100%;font-size:11px}.rk-scroll .m3-values th,.rk-scroll .m3-values td{padding:3px 3px 3px 0}.rk-figure{margin:0}.rk-figure figcaption{font-size:12px}.rk-figure figcaption p{margin:2px 0}
 .rk-diagram{width:100%;max-width:560px;height:auto;font-size:11px;background:#fff}.rk-diagram text{fill:#3b4450}
 .rk-axis{stroke:#888;stroke-width:1}.rk-critical{stroke:#5b6573;stroke-width:1.2;stroke-dasharray:4 3}.rk-turn{stroke:#8995a3;stroke-width:1}
-.rk-range{fill:#f3ddae;fill-opacity:.55}
+.rk-range{fill:#f3ddae;fill-opacity:.55}.rk-buckled{fill:#e9b7b0;fill-opacity:.55}
 .rk-point{stroke-width:1.4;cursor:pointer}.rk-point{fill:transparent}.rk-point.forward{stroke:#1a5fb4}.rk-point.backward{stroke:#c64600}   /* not filled: two marks at one place stay both visible */
 .rk-point.plain{stroke:#5b6573}.rk-point.unstable{stroke:#b4041f;stroke-width:2}.rk-point.chosen{stroke:#111;stroke-width:2}
 .rk-legend{list-style:none;margin:4px 0;padding:0;display:flex;flex-wrap:wrap;gap:2px 12px}.rk-legend svg{vertical-align:-2px}

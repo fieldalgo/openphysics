@@ -10,6 +10,7 @@
 // The page's own sections are written in the chosen language (STRINGS, English and Korean, equal keys) and marked
 // translate="no"; the shared tree, legend and notices keep English and the page's translator.
 import {chosenLanguage} from './workspace-warnings.mjs';
+import {componentsOf,writtenQuantity} from './workspace-number.mjs';
 import {domainDiagonal} from './workspace-model3d-stress.mjs';
 
 export const ROTATING='mechanics.rotating_modes3d';
@@ -44,7 +45,7 @@ export const STRINGS=Object.freeze({
   index:'No.',speed:'Speed',residual:'Relative residual',
   diagram:'Speeds and frequencies',diagram_why:'The points are not joined: each speed is sorted on its own, so the same mode number at two speeds need not be the same mode.',
   forward:'with the spin',backward:'against the spin',plain:'no circular whirl',unstable:'unstable',
-  out_of_range:'static deformation out of range',one_per_turn:'f = Ω, once per turn',critical_line:'critical speed',
+  out_of_range:'static deformation out of range',buckled:'static state buckled',buckled_mark:'the static state has buckled: not of a real state',one_per_turn:'f = Ω, once per turn',critical_line:'critical speed',
   absent:'{count} points have no single value in this frame and are not drawn.',
   table:'Modes at',mode:'Mode',frequency:'Frequency',growth:'Growth rate',whirl:'Whirl (rotating frame)',seen:'Stationary frame',stable:'Stable',
   yes_word:'yes',no_word:'no',seen_forward:'forward',seen_backward:'backward',index_note:'The same number at another speed need not be the same mode.',
@@ -80,7 +81,7 @@ export const STRINGS=Object.freeze({
   index:'번호',speed:'회전수',residual:'상대 잔차',
   diagram:'회전수와 진동수',diagram_why:'점을 잇지 않았습니다. 회전수마다 따로 정렬하므로 번호가 같아도 같은 모드가 아닐 수 있습니다.',
   forward:'회전과 같은 방향',backward:'회전과 반대 방향',plain:'원 선회 아님',unstable:'불안정',
-  out_of_range:'정적 변형이 범위를 벗어남',one_per_turn:'f = Ω, 한 바퀴에 한 번',critical_line:'임계 회전수',
+  out_of_range:'정적 변형이 범위를 벗어남',buckled:'정적 상태가 좌굴함',buckled_mark:'정적 상태가 좌굴함: 실제 상태의 값이 아님',one_per_turn:'f = Ω, 한 바퀴에 한 번',critical_line:'임계 회전수',
   absent:'점 {count}개는 이 좌표계에서 값이 하나로 정해지지 않아 그리지 않았습니다.',
   table:'모드 표, 회전수',mode:'모드',frequency:'진동수',growth:'증가율',whirl:'선회(회전 좌표계)',seen:'정지 좌표계',stable:'안정',
   yes_word:'예',no_word:'아니오',seen_forward:'앞으로',seen_backward:'뒤로',index_note:'다른 회전수에서는 번호가 같아도 같은 모드가 아닐 수 있습니다.',
@@ -128,7 +129,7 @@ function withEntry(doc){const k=entryKey(doc);if(k===null)fail(`Not a ${ROTATING
 export function setSpeeds(doc,raw){
  const {out,e}=withEntry(doc),parts=String(raw??'').split(',').map(s=>s.trim()),m=TAIL.exec(parts.at(-1));
  if(!m||!parts.slice(0,-1).every(p=>NUM.test(p)))fail('Write the speeds as numbers separated by commas and one unit, such as 0, 1000, 2000 rpm.');
- e.angular_velocity=parts.length===1?parts[0]:{unit:m[2],values:[...parts.slice(0,-1),m[1]].map(Number)};
+ e.angular_velocity=parts.length===1?writtenQuantity(parts[0]):{unit:m[2],values:[...parts.slice(0,-1),m[1]].map(Number)};
  return out;
 }
 export function setAxis(doc,raw){
@@ -139,7 +140,7 @@ export function setAxis(doc,raw){
 export function setPoint(doc,raw){
  const {out,e}=withEntry(doc),parts=String(raw??'').split(',').map(s=>s.trim());
  if(!parts.every(p=>QUANTITY.test(p)))fail('Write the point as three lengths with units, such as 5 mm, 5 mm, 0 mm.');
- e.position=parts;return out;
+ e.position=parts.map(writtenQuantity);return out;
 }
 const COUNTS=Object.freeze(['mode_count','critical_speed_count','element_order']);
 export function setCount(doc,key,raw){
@@ -152,7 +153,7 @@ export function setCount(doc,key,raw){
 export function setShapeSpeed(doc,raw){
  const {out,e}=withEntry(doc),text=String(raw??'').trim();
  if(text==='')delete e.mode_shape_speed;
- else{if(!QUANTITY.test(text))fail('Write one of the speeds with its unit, such as 3000 rpm, or leave it empty.');e.mode_shape_speed=text;}
+ else{if(!QUANTITY.test(text))fail('Write one of the speeds with its unit, such as 3000 rpm, or leave it empty.');e.mode_shape_speed=writtenQuantity(text);}
  return out;
 }
 export function setStaticForm(doc,value){const {out,e}=withEntry(doc);if(!['small','large'].includes(value))fail('small or large');e.static_deformation=value;return out;}
@@ -167,8 +168,8 @@ const speedsWords=v=>isObject(v)?`${(v.values||[]).join(', ')} ${v.unit??''}`.tr
 /** The fields of the settings page: [key, label, value, hint]. The key is setValue's. */
 export function settingFields(e,language=chosenLanguage()){
  const T=STRINGS[language];
- return [['speeds',T.speeds_key,speedsWords(e.angular_velocity),T.speeds_hint],['axis',T.axis,(e.rotation_axis||[]).join(', '),''],
-  ['point',T.point,(e.position||[]).join(', '),T.point_hint],['mode_count',T.mode_count,String(e.mode_count??''),'1–100'],
+ return [['speeds',T.speeds_key,speedsWords(e.angular_velocity),T.speeds_hint],['axis',T.axis,componentsOf(e.rotation_axis).join(', '),''],
+  ['point',T.point,componentsOf(e.position).join(', '),T.point_hint],['mode_count',T.mode_count,String(e.mode_count??''),'1–100'],
   ['critical_speed_count',T.critical_count,String(e.critical_speed_count??''),`0–20; ${T.empty_none}`],
   ['shape_speed',T.shape_speed,String(e.mode_shape_speed??''),T.empty_none],['element_order',T.element_order,String(e.element_order??''),'1, 2']];
 }
@@ -184,7 +185,7 @@ const ROW_OF=Object.freeze({angular_velocity:'speeds',rotation_axis:'axis',posit
 /** The rows the engine's refusal marks (the keys of rotatingRows). */
 export function markedRotatingRows(path){
  const marks=new Set();
- let m=/^physics\.[^.]+\.(supports|prestress_supports|traction|gauge_pressure)\.([^.\[]+)/.exec(path);
+ let m=/^physics\.[^.]+\.(supports|prestress_supports|traction|gauge_pressure)\.(.+?)(?:\[\d+\]|\.values.*|\.unit)?$/.exec(path);
  if(m)marks.add(`wave:${({supports:'support',prestress_supports:'static_support'})[m[1]]??'load'}:${m[2]}`);
  m=/^physics\.[^.]+\.([a-z_]+)/.exec(path);
  if(m&&ROW_OF[m[1]])marks.add(`wave:${ROW_OF[m[1]]}`);
@@ -198,12 +199,12 @@ export function markedRotatingRows(path){
 export function rotatingRows(doc,e,row){
  row('wave',W.kind,2,Object.keys(e.supports||{}).length?'':'not set: add a support',!Object.keys(e.supports||{}).length);
  row('wave:speeds',W.speeds_key,3,speedsWords(e.angular_velocity)||'—',e.angular_velocity===undefined);
- row('wave:axis',W.axis,3,`(${(e.rotation_axis||[]).join(', ')})`,e.rotation_axis===undefined);
- row('wave:point',W.point,3,(e.position||[]).join(', ')||'—',e.position===undefined);
+ row('wave:axis',W.axis,3,`(${componentsOf(e.rotation_axis).join(', ')})`,e.rotation_axis===undefined);
+ row('wave:point',W.point,3,componentsOf(e.position).join(', ')||'—',e.position===undefined);
  for(const [b,v] of Object.entries(e.supports||{}))row(`wave:support:${b}`,W.support,3,`${b} · ${W[v]??v}`);
  for(const [b,v] of Object.entries(e.prestress_supports||{}))row(`wave:static_support:${b}`,W.static_support,3,`${b} · ${W[v]??v}`);
- for(const key of ['traction','gauge_pressure'])for(const [b,v] of Object.entries(e[key]||{}))row(`wave:load:${b}`,W.load,3,`${key} ${b} · ${Array.isArray(v)?`(${v.join(', ')})`:v}`);
- if(e.body_force_density)row('wave:load:body',W.load,3,`body_force_density (${e.body_force_density.join(', ')})`);
+ for(const key of ['traction','gauge_pressure'])for(const [b,v] of Object.entries(e[key]||{}))row(`wave:load:${b}`,W.load,3,`${key} ${b} · ${key==='traction'?`(${componentsOf(v).join(', ')})`:v}`);
+ if(e.body_force_density)row('wave:load:body',W.load,3,`body_force_density (${componentsOf(e.body_force_density).join(', ')})`);
  row('wave:mode_count',W.mode_count,3,String(e.mode_count??'—'),e.mode_count===undefined);
  row('wave:critical_speed_count',W.critical_count,3,e.critical_speed_count?String(e.critical_speed_count):W.none_asked);
  row('wave:shape_speed',W.shape_speed,3,e.mode_shape_speed===undefined?W.not_saved:String(e.mode_shape_speed));
@@ -279,14 +280,14 @@ export function diagramSvg(r,state,language=chosenLanguage(),size={}){
  const Z=STRINGS[language],v=r.values,g=diagramScale(v,state.frame,size),{points}=diagramPoints(v,state.frame),n=x=>x.toFixed(2);
  const {L,R,T,B,width,height,X,Y,x1,y1}=g,speeds=v.speeds.map(s=>s.angular_velocity),sorted=[...speeds].sort((a,b)=>a-b);
  const band=w=>{const i=sorted.indexOf(w),a=i>0?(sorted[i-1]+w)/2:w,b=i<sorted.length-1?(sorted[i+1]+w)/2:w;return [Math.min(X(a),X(w)-3),Math.max(X(b),X(w)+3)];};
- const shade=v.speeds.filter(s=>!s.static_deformation_in_range).map(s=>{const [a,b]=band(s.angular_velocity);return `<rect class="rk-range" x="${n(a)}" y="${T}" width="${n(b-a)}" height="${height-T-B}"/>`;}).join('');
+ const shade=v.speeds.filter(s=>!s.static_deformation_in_range||isBuckled(s)).map(s=>{const [a,b]=band(s.angular_velocity);return `<rect class="${isBuckled(s)?'rk-buckled':'rk-range'}" x="${n(a)}" y="${T}" width="${n(b-a)}" height="${height-T-B}"/>`;}).join('');
  const grid=ticks(0,rpm(x1)).map(t=>{const x=X(t*Math.PI/30);return `<text x="${n(x)}" y="${height-B+14}" text-anchor="middle">${t}</text><line class="rk-axis" x1="${n(x)}" x2="${n(x)}" y1="${height-B}" y2="${height-B+4}"/>`;}).join('')+
   ticks(0,y1).map(t=>`<text x="${L-6}" y="${n(Y(t)+3)}" text-anchor="end">${t}</text><line class="rk-axis" x1="${L-4}" x2="${L}" y1="${n(Y(t))}" y2="${n(Y(t))}"/>`).join('');
  const lines=v.critical_speeds.map((c,i)=>`<line class="rk-critical" data-rk-critical="${i+1}" x1="${n(X(c.angular_velocity))}" x2="${n(X(c.angular_velocity))}" y1="${T}" y2="${height-B}"><title>${esc(Z.critical_line)} ${i+1}: ${esc(speedText(c.angular_velocity))}</title></line>`).join('');
  // once per turn: f = Omega / (2 pi), up to the edge of the diagram
  const top=Math.min(x1,2*Math.PI*1.04*y1),turn=state.frame==='stationary'?`<line class="rk-turn" x1="${n(X(0))}" y1="${n(Y(0))}" x2="${n(X(top))}" y2="${n(Y(top/2/Math.PI))}"><title>${esc(Z.one_per_turn)}</title></line>`:'';
  const sense={forward:Z.forward,backward:Z.backward,plain:Z.plain};
- const marks=points.map(p=>`<path class="rk-point ${p.stable?p.sense:'unstable'}${p.k===state.speed?' chosen':''}" data-rk-point="${p.k}:${p.j+1}" d="${mark(p,X(p.omega),Y(p.f))}"><title>${esc(`${speedText(p.omega)}, ${Z.mode} ${p.j+1}: ${hertz(p.f)}, ${p.stable?sense[p.sense]:Z.unstable}`)}</title></path>`).join('');
+ const marks=points.map(p=>`<path class="rk-point ${p.stable?p.sense:'unstable'}${p.k===state.speed?' chosen':''}" data-rk-point="${p.k}:${p.j+1}" d="${mark(p,X(p.omega),Y(p.f))}"><title>${esc(`${speedText(p.omega)}, ${Z.mode} ${p.j+1}: ${hertz(p.f)}, ${p.stable?sense[p.sense]:Z.unstable}${isBuckled(v.speeds[p.k])?`, ${Z.buckled_mark}`:''}`)}</title></path>`).join('');
  return `<svg class="rk-diagram" id="rk-diagram" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(`${Z.diagram}, ${Z[state.frame]}: ${points.length}`)}">${shade}`+
   `<line class="rk-axis" x1="${L}" x2="${width-R}" y1="${height-B}" y2="${height-B}"/><line class="rk-axis" x1="${L}" x2="${L}" y1="${T}" y2="${height-B}"/>${grid}${lines}${turn}${marks}`+
   `<text x="${n((L+width-R)/2)}" y="${height-6}" text-anchor="middle">${esc(Z.speed)} (rpm)</text><text x="${-(height-B+T)/2}" y="12" text-anchor="middle" transform="rotate(-90)">${esc(Z.frequency)} (Hz)</text></svg>`;
@@ -294,18 +295,22 @@ export function diagramSvg(r,state,language=chosenLanguage(),size={}){
 /** The key of the diagram: [mark points, words] of what is drawn. */
 function legend(r,state,Z){
  const {points}=diagramPoints(r.values,state.frame),sample=(p,words)=>`<li><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path class="rk-point ${p.stable?p.sense:'unstable'}" d="${mark(p,6,6)}"/></svg> ${esc(words)}</li>`;
- const bar=(cls,words)=>`<li><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">${cls==='rk-range'?'<rect class="rk-range" width="12" height="12"/>':`<line class="${cls}" x1="6" x2="6" y1="0" y2="12"/>`}</svg> ${esc(words)}</li>`;
+ const bar=(cls,words)=>`<li><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">${cls==='rk-range'||cls==='rk-buckled'?`<rect class="${cls}" width="12" height="12"/>`:`<line class="${cls}" x1="6" x2="6" y1="0" y2="12"/>`}</svg> ${esc(words)}</li>`;
  return `<ul class="rk-legend">${['forward','backward','plain'].filter(s=>points.some(p=>p.stable&&p.sense===s)).map(s=>sample({stable:true,sense:s},Z[s])).join('')}`+
   `${points.some(p=>!p.stable)?sample({stable:false},Z.unstable):''}${r.values.critical_speeds.length?bar('rk-critical',Z.critical_line):''}`+
-  `${state.frame==='stationary'?bar('rk-turn',Z.one_per_turn):''}${r.values.speeds.some(s=>!s.static_deformation_in_range)?bar('rk-range',Z.out_of_range):''}</ul>`;
+  `${state.frame==='stationary'?bar('rk-turn',Z.one_per_turn):''}${r.values.speeds.some(s=>!s.static_deformation_in_range&&!isBuckled(s))?bar('rk-range',Z.out_of_range):''}${r.values.speeds.some(isBuckled)?bar('rk-buckled',Z.buckled_mark):''}</ul>`;
 }
 /** The critical speeds as rows [number, rpm, rad/s, residual]. */
 export const criticalRows=v=>v.critical_speeds.map((c,i)=>[String(i+1),speedText(c.angular_velocity),`${sig(c.angular_velocity)} rad/s`,Number(c.relative_residual).toExponential(2)]);
+/** Whether the static state at a speed (a row of values.speeds) has buckled on its supports: no real state has its frequencies. */
+export const isBuckled=s=>(s?.unstable_static_modes??0)>0;
+/** A frequency (Hz) of a speed in words, marked when its static state has buckled. */
+export const frequencyOf=(s,f,language=chosenLanguage())=>hertz(f)+(isBuckled(s)?` (${STRINGS[language].buckled})`:'');
 /** The modes of a speed: [mode, frequency, growth rate, whirl, stationary frame, stable]. */
 export function modeRows(v,k,language=chosenLanguage()){
  const Z=STRINGS[language],s=v.speeds[k];
  return s.frequency.map((f,j)=>[String(j+1),hertz(f),`${sig(s.growth_rate[j])} 1/s`,(s.whirl[j]<0?'−':'+')+Math.abs(s.whirl[j]).toFixed(3),
-  s.stationary_frequency[j]===null?'—':`${hertz(s.stationary_frequency[j])}${s.stationary_direction[j]?`, ${Z[`seen_${s.stationary_direction[j]}`]}`:''}`,s.mode_stable[j]?Z.yes_word:Z.no_word]);
+  s.stationary_frequency[j]===null?'—':`${hertz(s.stationary_frequency[j])}${s.stationary_direction[j]?`, ${Z[`seen_${s.stationary_direction[j]}`]}`:''}`,isBuckled(s)?Z.buckled:s.mode_stable[j]?Z.yes_word:Z.no_word]);
 }
 /** Why modes of a speed have no value in the stationary frame: the engine's sentences, each once, with the modes. */
 export function absentReasons(v,k){
@@ -371,12 +376,13 @@ export function shapeWords(r,state,field,mode,language=chosenLanguage()){
  if(!shapesHere(r,state))return fill(Z.shapes_elsewhere,{speed});
  if(field==='static_displacement_magnitude')return fill(Z.static_at,{speed});
  const scale=shapeScale(r,mode);
- return fill(Z.shape_at,{mode,speed,frequency:hertz(r.values.speeds[state.speed].frequency[mode-1]),phase:state.phase,scale:scale>=1e-3&&scale<1e6?scale:scale.toExponential(1)});
+ return fill(Z.shape_at,{mode,speed,frequency:frequencyOf(r.values.speeds[state.speed],r.values.speeds[state.speed].frequency[mode-1],language),phase:state.phase,scale:scale>=1e-3&&scale<1e6?scale:scale.toExponential(1)});
 }
 /** The CSV of a mode's complex shape at the surface nodes. */
 export function shapeCsv(r,mode){
  const s=r.surface,phi=complexShape(r,mode),p=decode(s.positions),o=s.origin_m||[0,0,0],at=r.values.mode_shape_speed.value,row=r.values.speeds.find(x=>x.angular_velocity===at);
  const lines=[`# mode ${mode} at ${at} rad/s: ${row.frequency[mode-1]} Hz in the frame that turns with the body`,
+  ...(r.warnings||[]).map(w=>`# WARNING ${w.code} at ${w.path}: ${String(w.message).replace(/\s+/g,' ')}`),
   '# complex shape phi exp(-i omega t), relative (mass-normalised); motion at the phase theta: re cos(theta) + im sin(theta)',
   'x_m,y_m,z_m,x_re,x_im,y_re,y_im,z_re,z_im'];
  for(let i=0;i<p.length/3;i++)lines.push([p[3*i]+o[0],p[3*i+1]+o[1],p[3*i+2]+o[2],...phi.subarray(6*i,6*i+6)].join(','));
@@ -398,14 +404,14 @@ export function rotatingSections(r,state,{mode,field},language=chosenLanguage())
  const diagram=`<h4>${esc(Z.diagram)}</h4><figure class="rk-figure">${diagramSvg(r,state,language)}<figcaption>${legend(r,state,Z)}<p class="muted" id="rk-why">${esc(Z.diagram_why)}</p>`+
   `${absent?`<p class="muted" id="rk-absent">${esc(fill(Z.absent,{count:absent}))}</p>`:''}<p class="muted">${esc(Z.only_listed)}</p></figcaption></figure>`;
  const reasons=absentReasons(v,state.speed);
- const modes=`<label class="m3-field">${esc(Z.table)} <select id="rk-speed" data-rk-speed>${v.speeds.map((s,k)=>`<option value="${k}"${k===state.speed?' selected':''}>${esc(speedText(s.angular_velocity))}${s.stable?'':` · ${esc(Z.unstable)}`}</option>`).join('')}</select></label>`+
+ const modes=`<label class="m3-field">${esc(Z.table)} <select id="rk-speed" data-rk-speed>${v.speeds.map((s,k)=>`<option value="${k}"${k===state.speed?' selected':''}>${esc(speedText(s.angular_velocity))}${isBuckled(s)?` · ${esc(Z.buckled)}`:s.stable?'':` · ${esc(Z.unstable)}`}</option>`).join('')}</select></label>`+
   `<p class="muted">${esc(Z.index_note)}</p>`+table('rk-modes',[Z.index,Z.frequency,Z.growth,Z.whirl,Z.seen,Z.stable],modeRows(v,state.speed,language))+
   (reasons.length?`<ul class="muted" id="rk-reasons">${reasons.map(x=>`<li>— ${esc(Z.mode)} ${x.modes.join(', ')}: ${esc(x.reason)}</li>`).join('')}</ul>`:'')+
   (chosen.unstable_static_modes?`<p class="rk-warn">${esc(fill(Z.static_unstable,{count:chosen.unstable_static_modes}))}</p>`:'');
  const drawn=hasShapes(r)&&shapesHere(r,state),shapeField=field!=='static_displacement_magnitude';
  const shape=`<h4>${esc(Z.shape)}</h4>`+(drawn?`<label class="m3-field">${esc(Z.colour)} <select id="m3-quantity" data-m3-wave-field>${[['mode_shape_magnitude',Z.shape_magnitude],['static_displacement_magnitude',Z.static_magnitude]].map(([f,l])=>
     `<option value="${f}"${f===field?' selected':''}>${esc(l)}</option>`).join('')}</select></label>`+
-   (shapeField?`<label class="m3-field">${esc(Z.mode)} <select id="m3-mode" data-m3-wave-entry>${chosen.frequency.map((f,j)=>`<option value="${j+1}"${j+1===mode?' selected':''}>${j+1} · ${esc(hertz(f))}</option>`).join('')}</select></label>`+
+   (shapeField?`<label class="m3-field">${esc(Z.mode)} <select id="m3-mode" data-m3-wave-entry>${chosen.frequency.map((f,j)=>`<option value="${j+1}"${j+1===mode?' selected':''}>${j+1} · ${esc(frequencyOf(chosen,f,language))}</option>`).join('')}</select></label>`+
     `<label class="m3-field">${esc(Z.phase)} <select id="rk-phase" data-rk-phase>${PHASES.map(p=>`<option value="${p}"${p===state.phase?' selected':''}>${p}°</option>`).join('')}</select></label>`:''):'')+
   `<p id="rk-shape-words" aria-live="polite">${esc(shapeWords(r,state,field,mode,language))}</p>`;
  return `<div class="rk" translate="no" lang="${language}">${frames}${critical}${diagram}${modes}${shape}</div>`;
@@ -417,11 +423,11 @@ export const rotatingName=()=>W.kind;
 export const rotatingRunWords=()=>W.run;
 /** The menu of the kept modes: none without shapes. */
 export const rotatingMenu=r=>{const at=r.values.mode_shape_speed?.value,s=r.values.speeds.find(x=>x.angular_velocity===at);
- return s&&(hasShapes(r)||r.maps!=='kept')?s.frequency.map((f,j)=>({index:j+1,label:`${W.mode} ${j+1} · ${hertz(f)}`})):[];};
+ return s&&(hasShapes(r)||r.maps!=='kept')?s.frequency.map((f,j)=>({index:j+1,label:`${W.mode} ${j+1} · ${frequencyOf(s,f,'en')}`})):[];};
 export const MODE_WORD=W.mode;
 /** The first rows of the values, for the run list and the notice. */
 export const rotatingValueRows=v=>[...v.critical_speeds.map((c,i)=>[`${W.critical_line} ${i+1}`,speedText(c.angular_velocity)]),
- ...v.speeds.map(s=>[`${W.lowest}, ${speedText(s.angular_velocity)}`,hertz(s.frequency[0])])];
+ ...v.speeds.map(s=>[`${W.lowest}, ${speedText(s.angular_velocity)}`,frequencyOf(s,s.frequency[0],'en')])];
 export const rotatingProbeText=(a,at)=>`${W.mode} ${a.mode} (${hertz(a.frequency.value)}, ${speedText(a.angular_velocity.value)}): |φ| = ${sig(a.mode_shape_magnitude.value,4)} (relative), `+
  `static u = (${a.static_displacement.value.map(x=>sig(x,4)).join(', ')}) m ${at}`;
 /** Compare: the critical speeds by number, then the lowest frequency at each speed that both runs have. */
@@ -429,6 +435,8 @@ export function rotatingCompareRows(a,b,row){
  const va=a.values,vb=b.values,out=[];
  for(let i=0;i<Math.max(va.critical_speeds.length,vb.critical_speeds.length);i++){
   const x=va.critical_speeds[i],y=vb.critical_speeds[i];out.push(row(`${W.critical_line} ${i+1}`,x&&rpm(x.angular_velocity),y&&rpm(y.angular_velocity),' rpm'));}
- for(const s of va.speeds){const t=vb.speeds.find(x=>x.angular_velocity===s.angular_velocity);if(t)out.push(row(`${W.lowest}, ${speedText(s.angular_velocity)}`,s.frequency[0],t.frequency[0],' Hz'));}
+ for(const s of va.speeds){const t=vb.speeds.find(x=>x.angular_velocity===s.angular_velocity);if(!t)continue;
+  const r=row(`${W.lowest}, ${speedText(s.angular_velocity)}`,s.frequency[0],t.frequency[0],' Hz'),marked=[isBuckled(s),isBuckled(t)];
+  out.push(marked.some(Boolean)?[r[0],...[1,2].map(k=>marked[k-1]?`${r[k]} (${W.buckled})`:r[k]),'—',...r.slice(4)]:r);}
  return out;
 }
