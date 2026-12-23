@@ -380,19 +380,35 @@ def test_a_front_in_coarse_elements_warns():
         small_dcb(steps=np.r_[0.03, 0.1, 0.2, 0.3, 0.4] * 1e-3)
 
 
-def test_a_zone_shorter_than_an_element_warns():
-    """2.5 mm elements and a zone of about 1.4 mm: at the end of a step no point is left half softened."""
+def coarse_dcb(steps):
+    """2.5 mm elements along the crack and a softening zone of about 1.4 mm."""
     mesh = two_bodies(np.array([0, 3.5, 6, 8.5, 11, 14]) * 1e-3, np.array([0, 4e-3]), np.array([0, 1.5e-3]))
     crack = mesh.nodes[mesh.tagged_faces["lo_z0"][:, :3]].mean(axis=1)[:, 0] < 6e-3
     law = CohesiveLaw3D(cohesive_stiffness=1e15, cohesive_normal_strength=90e6, cohesive_shear_strength=90e6,
                         mode_i_fracture_energy=150.0, mode_ii_fracture_energy=150.0)
     ends = {("up_x0", 2): 1.0, ("lo_x0", 2): -1.0}
+    return solve_cohesive_zone_3d(
+        mesh, youngs_modulus=E, poisson_ratio=NU, cohesive_interface=PAIR, cohesive_law=law, load_pattern=ends,
+        prescribed_displacement={(tag, c): 0.0 for tag in ("up_x1", "lo_x1") for c in range(3)},
+        control_pattern=ends, control_displacement=steps, initial_damage=crack.astype(float))
+
+
+def test_a_zone_shorter_than_an_element_warns():
+    """At the end of a step no point is left half softened."""
     with pytest.warns(RuntimeWarning, match=r"has (about 0\.\d|less than one) interface elements? across the zone"):
-        r = solve_cohesive_zone_3d(
-            mesh, youngs_modulus=E, poisson_ratio=NU, cohesive_interface=PAIR, cohesive_law=law, load_pattern=ends,
-            prescribed_displacement={(tag, c): 0.0 for tag in ("up_x1", "lo_x1") for c in range(3)},
-            control_pattern=ends, control_displacement=[0.21e-3, 0.42e-3], initial_damage=crack.astype(float))
+        r = coarse_dcb([0.21e-3, 0.42e-3])
     assert r.softening_zone_element_count.min() < 1 and set(np.unique(r.damage[-1])) == {0.0, 1.0}
+
+
+@pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")
+def test_three_snap_backs_end_in_the_same_state_for_any_number_of_steps():
+    """Each jump starts from a state in which no point softens yet, and leaves one in which none does any more."""
+    once = coarse_dcb([0.42e-3])
+    for count in (2, 5):
+        r = coarse_dcb(np.linspace(0, 0.42e-3, count + 1)[1:])
+        assert r.force[-1] == pytest.approx(once.force[-1], rel=1e-8)
+        assert np.array_equal(r.damage[-1], once.damage[-1])
+    assert once.dissipation_control_substep_count[0] > 10
 
 
 @pytest.mark.parametrize("moved, warns", [(0.57, True), (0.051, True), (0.049, False), (0.005, False)])
