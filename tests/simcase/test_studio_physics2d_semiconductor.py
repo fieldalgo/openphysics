@@ -4,7 +4,9 @@
 ``semiconductor.steady2d``, a bias sweep on the kind's tensor grid.
 
 Pre-registered (2026-12-22, before implementation, with amendment 1; thresholds never loosened). Cases: the shipped pn
-diode and MOS capacitor, and an edited pn diode (the doping in 1/m^3, another sweep, a coarser grid).
+diode and MOS capacitor, the MOS capacitor on a coarser grid, and an edited pn diode (the doping in 1/m^3, another
+sweep, a coarser grid). The shipped MOS capacitor (about 45 s a run) and the sweep that stops (about 100 s) are tests of
+their own, in tools/shards/slow_tests.json; the others share the coarse cases and stay quick.
 
 - A: the adapter runs through the server shell unchanged; the types route names it.
 - N1: the record's ``result_sha256`` is the SHA-256 of every array of ``simcase.run(doc).arrays()``.
@@ -68,6 +70,14 @@ def mos() -> dict:
     return example("semiconductor_mos_capacitor")
 
 
+def mos_coarse() -> dict:
+    """The MOS capacitor on a coarser grid (0.05 um, the oxide at 0.002 um): 676 nodes, a few seconds."""
+    d = mos()
+    d["mesh"]["element_size"] = "0.05 um"
+    d["geometry"]["components"]["mos"]["features"][0]["element_size"] = "0.002 um"
+    return d
+
+
 def edited() -> dict:
     """The pn diode with its doping in 1/m^3, a forward sweep of its own and a coarser grid."""
     d = diode()
@@ -105,7 +115,7 @@ def route(client, doc, timeout=600.0):
     return status, record, seconds
 
 
-CASES = {"diode": diode, "mos": mos, "edited": edited}
+CASES = {"diode": diode, "mos": mos_coarse, "edited": edited}
 _ROUTED, _DIRECT = {}, {}
 
 
@@ -175,6 +185,21 @@ def test_n1_the_route_solves_what_simcase_run_solves(client, name):
     assert status["status"] == "done", status
     assert record["result_sha256"] == {k: sha(v) for k, v in sorted(direct(name).arrays().items())}
     assert record["adapter"] == "semiconductor2d" and record["kind"] == TYPE
+
+
+def test_n1_n2_the_shipped_mos_capacitor(client):
+    """The shipped example itself, alone (no shared cache): the route's arrays and rows are simcase.run's."""
+    status, record, _ = route(client, mos())
+    assert status["status"] == "done", status
+    result = run(Document.from_dict(mos()), verbose=False)
+    assert record["result_sha256"] == {k: sha(v) for k, v in sorted(result.arrays().items())}
+    s = result.summary()
+    for k in range(s["points"]):
+        for r in record["steps"]["boundary_rows"][k]:
+            e = s["contacts"][r["name"]]
+            assert (r["current"], r["rounding_bound"], r["below_rounding"]) == (
+                e["inward_current_per_depth"]["values"][k], e["rounding_bound"]["values"][k], e["below_rounding"][k])
+    assert all(r["below_rounding"] for rows in record["steps"]["boundary_rows"] for r in rows)
 
 
 @pytest.mark.parametrize("name", ["diode", "mos", "edited"])
