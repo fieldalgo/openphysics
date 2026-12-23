@@ -226,7 +226,7 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | Job | 플랫폼 | 검사 내용 |
 |---|---|---|
 | `linux-py312` | Ubuntu 24.04 | 라이선스·release 버전·변경 기록 조각·meshloom 커널·Markdown 링크 검사; 빠른 사전 검사 묶음; 배포물 아홉 개; Studio Node 검사; 정상·과도·영역 Studio 자원 관측 각 1회 |
-| `linux-py312-tests` | Ubuntu 24.04, job 열여덟 개 | 고정 RII 데이터베이스로 소스 시험을 시간이 고르게 나뉜 열여덟 부분으로 동시에 실행. main push와 수동 실행에서는 모든 시험, pull request에서는 30초 이상 걸리는 시험을 뺀 빠른 시험(아래) |
+| `linux-py312-tests` | Ubuntu 24.04, job 열여덟 개, pull request에서는 서른여섯 개 | 고정 RII 데이터베이스로 소스 시험을 시간이 고르게 나뉜 그 수만큼의 부분으로 동시에 실행. main push와 수동 실행에서는 모든 시험, pull request에서는 30초 이상 걸리는 시험을 뺀 빠른 시험(아래) |
 | `installed-tests` | Ubuntu 24.04, job 열여덟 개; main push와 수동 실행에서만 | sdist에서 빌드한 wheel 아홉 개를 모든 extra와 함께 checkout 밖에 설치하고 `tests/`의 Python 시험 전체를 시간이 고르게 나뉜 열여덟 부분으로 동시에 실행 |
 | `blas-kernels` | Ubuntu 24.04, job 두 개 | 수치에 민감한 추적·고유공간·재료 공진기(복소 조밀·희소 고유값 풀이)·음향 독립 조립·광섬유 기준·길이 단위 독립성·반도체 drift-diffusion 시험을 OpenBLAS 커널 두 개로 강제해 실행 |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, 각 작업 세 개; main push와 수동 실행에서만 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험. OS마다 작업 공간 세션, 독립된 광학 브라우저 시나리오, 나머지 소비자 검사를 병렬 실행. Windows와 macOS 소비자 작업은 이어서 고정된 `gmsh` 휠을 설치하고(`--gmsh`, 검사 `installed-gmsh`) 라이선스를 다시 감사한 뒤, 휠이 PATH에 없고 임시 폴더(`%TEMP%`, `TMPDIR`)가 ASCII가 아닌 폴더 이름 아래에 있는 상태에서 gmshio의 Gmsh 사례를 실제 Gmsh로 실행. skip이 하나라도 있으면 실패 |
@@ -243,7 +243,7 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | `galerkin-order-gates` | Ubuntu 24.04; main push와 수동 dispatch에서만; 한도 180분 | pull request 부분에 넣기엔 긴 galerkin 등록 차수 시험. 각각 스위치가 있을 때만 정의됨: 2D 과도 Navier–Stokes의 공간 차수, `OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1`로 `tests/galerkin/test_transient_navier_stokes_solver.py`의 `test_spatial_orders_with_dt_tied_to_h`(`n = 8 ... 64`, 8~181 단계; 로컬 한 코어 약 58분, 거의 전부 `n = 64`); 그리고 `k(T)`와 복사를 함께 쓰는 과도 3D 열의 등록 재시도 B2′ 전 단계 행, `OPENPHYSICS_RADIATION3D_KT_GATES=1`로 `tests/galerkin/test_thermal_radiation3d_transient_conductivity_model.py`의 `test_b2_prime_uniform_refinement_all_levels`(가장 고운 단계 로컬 한 코어 약 460 s); 그리고 3D 과도 Navier–Stokes의 쌍 `4 → 8` 공간·벽 힘 차수, `OPENPHYSICS_NAVIER_STOKES3D_ORDER_GATES=1`로 `tests/galerkin/test_transient_navier_stokes3d.py`의 `test_w1_w7_orders_on_the_pair_4_to_8`(로컬 한 코어 264 s). meshloom 없이 checkout에서 실행하고, 단계가 `NODES`에 node id를 적고 정확히 그것들이 돌았는지 확인. pull request는 소스·설치 부분에서 파일들의 다른 시험을 실행([2D 과도 Navier–Stokes](packages/galerkin/transient_navier_stokes.md#검증), [열복사](packages/galerkin/thermal_radiation.md#열전도율-모델과-함께-쓰는-과도-3d)) |
 | `Validate main-only` (`validate-main-only.yml`) | Ubuntu 24.04; 수동 실행에서만 | 브랜치에 대해 `main-only.yml`의 job을 `validate.yml`의 나머지 없이 돌리고 gate `main-only-gate`; 같은 head SHA의 green pull request 실행과 함께일 때에만 증거(아래 참조) |
 
-필수 검사는 **`tests`** 하나입니다. 여섯 부분이(나뉜 부분의 job 열여덟 개씩, 설치 플랫폼 job 아홉 개, Studio 3D 면 브라우저 검사 모두 포함) 모두 성공해야 통과하며, 하나라도
+필수 검사는 **`tests`** 하나입니다. 여섯 부분이(나뉜 부분의 모든 job, 설치 플랫폼 job 아홉 개, Studio 3D 면 브라우저 검사 모두 포함) 모두 성공해야 통과하며, 하나라도
 실패·취소·건너뜀이면 실패합니다. main push와 수동 dispatch에서는 job `main-only`도 성공해야 합니다. 이 job은
 `.github/workflows/main-only.yml`(meshloom V26 job 세 개, `geometry3d-full-*` job 열다섯 개, 풀이 관문 job 다섯 개 `heat3d-solver-gates`, `heat3d-solver-hard`, `elastic3d-solver-gates`, `elastic3d-amg-gates`, `electrostatics3d-gates`, `studio-mesh3d-w8`, `studio-stress3d-caps`, `galerkin-order-gates`)을 부르며,
 그 파일의 gate job은 그중 하나라도 성공하지 않으면 실패합니다. pull request에서는 `main-only`, `installed-tests`, `installed-platforms`가 돌지 않으므로
@@ -398,7 +398,7 @@ main 실행 세 번에서 시험 전체의 16분의 1보다 긴 23.3분이어서
 PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/18
 ```
 
-**pull request의 빠른 시험.** pull request에서 소스 부분은 `--fast`로 돌며, `tools/shards/slow_tests.json`에
+**pull request의 빠른 시험.** pull request에서 소스 시험은 설치 부분이 비운 러너까지 써서 서른여섯 부분으로, `--fast`로 돌며, `tools/shards/slow_tests.json`에
 적힌 시험을 뺍니다. main 실행 세 번의 평균이 30초 이상인 시험입니다(약 30,000개 중 293개, 전체 시험 시간의 약 70%). 아주 빼는 것은 아닙니다. 병합 뒤의 main push 실행이 모든 시험과 Linux 설치 부분, Linux·macOS·Windows
 설치 패키지 검사, `main-only` job을 돌립니다. 목록에 없는 시험은 돌기 때문에 새 시험은 언제나 돕니다. pull request가 바꾼 시험 파일의 시험도
 모두 돕니다(`--changed-files=PATH`). 패키지 코드만 바꾼 경우에는 그 코드의 느린 시험이 돌지 않으므로, 해당하는
@@ -1191,7 +1191,7 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
 
 - Linux: `distributions-and-test-results`. 사전 검사 묶음별 JUnit XML, 배포물 체크섬과 보고서,
   `numeric-runtime.json`이 든 `.validation/` 디렉터리입니다.
-- 소스 시험: 부분마다 `source-tests-<k>-of-18`. `source-tests-<k>.xml`, 교차 검사 기록,
+- 소스 시험: 부분마다 `source-tests-<k>-of-18`(pull request에서는 `-of-36`). `source-tests-<k>.xml`, 교차 검사 기록,
   `numeric-runtime.json`이 든 `.validation/` 디렉터리입니다.
 - 설치 시험: 부분마다 `installed-test-results-<k>-of-18`. 빌드한 배포물, `installed-tests.xml`,
   `shard.json`, `installed-origins.json`, `suite-file-hashes.json`, 라이선스 보고서, 교차 검사
