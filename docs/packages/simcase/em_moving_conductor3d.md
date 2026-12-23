@@ -118,6 +118,12 @@ the loss in all conductors; and a `motion` block that holds the engine's `motion
 `peclet_above_one`, `peclet_accepted`, `interface_flux`, `formulation`, `flux_wall_exits`, `skin_cells` and
 `wall_image`. These are written whether or not a warning fired, with `warnings` (the codes). The run's lines and
 `log.txt` print the force and torque as "Lorentz force (J × B; not the total force when μr ≠ 1)" on every run.
+
+**The lift is low on every case measured, with or without a warning.** The force component normal to a moving
+plate (the lift of `lorentz_force`) came out 13 to 22 % below the exact slab on the plate under the coil with 5 mm
+cells: −13.3 % at 8 m/s (Péclet 0.025, 11.8 skin cells), −21.9 % at 8 m/s with σ = 4 MS/m (Péclet 0.10, 5.9 cells),
+−21.4 % at 120 m/s and −18.1 % at 223 m/s. Nothing warns about it. The drag was within 5 % at low speed. Do not read
+the lift at the run's accuracy; what the error follows is being studied.
 The centroid fields are coarse in a thin skin layer: on the sphere's L0 mesh ∫\|J\|²/σ from them is 6.9 % below the
 engine's loss, which integrates J exactly (four points per tetrahedron).
 
@@ -135,7 +141,7 @@ tetrahedra), the plate at 5, 3.54 and 2.5 mm (39,936, 129,024 and 319,488). Meas
 | K4 | the sphere's loss against twice the closed-form loss of a sphere in a linear AC field at ω = Ω (a rotating field is two linear ones in quadrature) | ≤ 2e-2 on L2, decreasing | −0.61, −1.18, −0.12 % | value met; **registered, not met: not decreasing** |
 | K5 | the plate's drag against the moving-slab solution (an infinite slab; the winding as 16 × 16 loops) | ≤ 5e-2 on L2, decreasing | +4.56, −2.29 %; L2 not run | **registered, not met** (L2 needs more memory than the 15 GiB the run had) |
 | K5t | the plate's drag with the plate length and the box both 1.5 times larger, on L1 | ≤ 1e-2 | not run on L1 (out of memory); after the results, on L0: +0.65 % | **registered, not met** (not run) |
-| K6 | the warnings and the `motion` block: (a) Pe ≈ 1.3 with `accept_peclet`, (b) flux walls on the exit faces, (c) the sphere with μr 50 and walls at 2a, (d) a skin layer under two cells, and the examples | the registered codes exactly; every `motion` number equal to the engine's; (a) without `accept_peclet` refused | (b), (d), the examples and the refusal as registered; numbers equal; (a) also carries W-MOVING-SKIN-CELLS (1.67 cells); (c) is refused (Pe 7.8) | **registered, not met** for (a) and (c) |
+| K6 | the warnings and the `motion` block: (a) Pe ≈ 1.3 with `accept_peclet`, (b) flux walls on the exit faces, (c) the sphere with μr 50 and walls at 2a, (d) a skin layer under two cells, and the examples | the registered codes exactly; every `motion` number equal to the engine's; (a) without `accept_peclet` refused | (b), (d) and the refusal as registered; numbers equal; (a) also carries W-MOVING-SKIN-CELLS (1.67 cells); (c) is refused (Pe 7.8); the examples carried none when judged, and since W-MOVING-RESOLUTION (added later) the sphere example carries it once, acknowledged (3.8 skin cells at 40 mm) | **registered, not met** for (a) and (c); the examples part **registered, not met by the letter**: one acknowledged warning |
 | K7 | each example in m instead of mm, the rotation in deg/s | ≤ 1e-10 | 0 | met |
 | K8 | refusals: 16 by value or name; the engine's: a slab rotating, a plate on a conductor at rest (a shared face) | code and path | all those run | met for those run; **registered, not met**: a half cylinder cut by the boundary and a contact along an edge alone were not built (the document routes do not make them; the engine's own tests refuse both) |
 | K9 | `explain`, `fix`, the saved files, the Lorentz names and line | met | met | met |
@@ -173,10 +179,12 @@ The new tests run in 57 s by default (one thread); three that repeat a mesh are 
 - No sliding contact: a moving body is separated from every other conductor by air.
 - One element size for the component on the sphere and `layers` routes; the direct solve's memory limits the mesh
   (the plate's 319,488-tetrahedron mesh did not fit in 15 GiB).
-- **Fast motion is not resolved without a warning.** The plate at 223 m/s (v/w 1.4, largest element Péclet number 0.70,
-  skin cells 2.24, 5 mm) has its drag 21.5 % above the exact slab and its lift 18 % below, and nothing warns: the
-  Péclet refusal starts at 1 and the skin-layer warning at 2 cells. At 8 m/s (Péclet 0.025) the drag is 4.6 % above.
-  Read results above a Péclet number of about 0.25 as unresolved, or refine.
+- **Fast motion.** Above a largest element Péclet number of 0.25, or below 4 cells across the motional skin layer,
+  a run carries `W-MOVING-RESOLUTION` at `mesh.element_size`. On the plate under the coil (5 mm) the drag was +10.8 %
+  at Péclet 0.38 (120 m/s) and +21.5 % at 0.70 (223 m/s, 2.24 skin cells), against +4.6 % at 0.025 (8 m/s). The
+  warning is a threshold, not a bound: at σ = 4 MS/m and 8 m/s (Péclet 0.10, 5.9 cells) the drag was +5.0 % without
+  it. The rotating-sphere example has 3.8 skin cells at 40 mm and carries it, acknowledged with `accept`: its loss is
+  0.61 % from the closed form on that mesh.
 - **A faceted body of revolution is not exactly one.** The sphere in a field along its spin axis should lose nothing;
   it loses 2.4e-5 W on the 40 mm mesh and 1.3e-5 W on the 28.3 mm one, 22 % and 11 % of its 1.13e-4 W in a transverse
   field of the same strength, falling about as h². That loss comes from the flat facets moving through the field.

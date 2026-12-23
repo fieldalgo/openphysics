@@ -80,7 +80,7 @@ def test_the_rotating_body_in_a_transverse_field_needs_its_axial_faces_as_walls(
         quiet_run(data)
     assert caught.value.path == "physics.spin.flux_walls" and "(0, 0, 1)" in str(caught.value)
     data["physics"]["spin"]["applied_flux_density"] = ["0 mT", "0 mT", "1 mT"]    # along the natural faces' normal
-    assert quiet_run(data).summary()["warnings"] == []
+    assert all(w.code == "W-MOVING-RESOLUTION" and w.acknowledged for w in quiet_run(data).warnings)
 
 
 def test_the_exit_warning_with_an_applied_field_says_where_natural_faces_may_go():
@@ -169,3 +169,47 @@ def test_the_output_says_the_numbers_are_the_meshed_bodies(tmp_path):
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     assert "a model of part of a body" in summary["motions"]["plate"]["scope_note"]
     assert "forces, torques and losses are those of the meshed bodies" in (out / "log.txt").read_text(encoding="utf-8")
+
+
+# ----------------------------------------------------------------------------- motion not resolved
+
+
+def test_fast_motion_warns_that_the_drag_may_be_high_and_strict_counts_it(tmp_path):
+    data = plate_in_applied_field()
+    data["physics"]["brake"]["motion"]["plate"]["translation"]["velocity"] = ["100 m/s", "0 m/s", "0 m/s"]
+    data["physics"]["brake"]["accept"] = {"W-MOVING-FLUX-WALL-EXIT": "the walls are meant"}
+    r = quiet_run(data)
+    (found,) = [w for w in r.warnings if w.code == "W-MOVING-RESOLUTION"]
+    pe = r.summary()["motion"]["peclet_max"]
+    assert found.path == "mesh.element_size" and f"{pe:.3g}" in found.message and "+21.5 % at Peclet 0.70" in found.message and "+10.8 % at Peclet 0.38" in found.message
+    (tmp_path / "fast.json").write_text(json.dumps(data))
+    assert main(["run", "--strict", str(tmp_path / "fast.json"), "-o", str(tmp_path / "a")]) == 3
+    data["physics"]["brake"]["accept"]["W-MOVING-RESOLUTION"] = "a coarse look"
+    (tmp_path / "accepted.json").write_text(json.dumps(data))
+    assert main(["run", "--strict", str(tmp_path / "accepted.json"), "-o", str(tmp_path / "b")]) == 0
+
+
+def test_slow_motion_does_not_warn():
+    r = quiet_run(plate_in_applied_field(size="10 mm"))
+    assert r.summary()["motion"]["peclet_max"] < 0.25
+    assert not [w for w in r.warnings if w.code == "W-MOVING-RESOLUTION"]
+
+
+@pytest.mark.slow
+def test_the_reviewed_case_223_m_per_s_on_5_mm_warns():
+    # the case that had its drag 21.5 % high without a warning (Peclet 0.70, 2.24 skin cells)
+    data = json.loads(PLATE.read_text(encoding="utf-8"))
+    data["physics"]["brake"]["motion"]["plate"]["translation"]["velocity"] = ["223 m/s", "0 m/s", "0 m/s"]
+    r = quiet_run(data)
+    m = r.summary()["motion"]
+    assert m["peclet_max"] == pytest.approx(0.70, abs=0.01) and m["skin_cells"] == pytest.approx(2.24, abs=0.01)
+    assert [w.code for w in r.warnings] == ["W-MOVING-RESOLUTION"]
+
+
+def test_either_of_two_layers_of_one_material_is_selected_by_name():
+    lower = quiet_run(two_plates("lower"))
+    z = np.asarray(lower.mesh.nodes)[np.asarray(lower.mesh.tets)][:, :, 2].mean(axis=1)
+    speed = np.linalg.norm(np.asarray(lower.velocity).reshape(len(z), -1, 3), axis=2).max(axis=1)
+    aluminium = np.asarray(lower.mesh.regions) == list(lower.mesh.region_names).index("aluminium")
+    assert np.all(speed[aluminium & (z < -0.010)] > 0) and np.all(speed[aluminium & (z > -0.005)] == 0)
+    assert not [w for w in lower.warnings if w.code == "W-MOVING-BODIES"]
