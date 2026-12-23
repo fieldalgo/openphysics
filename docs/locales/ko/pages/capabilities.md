@@ -49,7 +49,7 @@
 | 탄성 전극의 정전 구동, 풀인, 고유진동수 | 2D | 정상, 모드 | 비선형 | `electrostatic_actuation`, `_actuation_vibration` (비공개) | `em.electrostatic_actuation2d` | 예 | [문서](packages/simcase/em_electrostatic_actuation2d.md#검증) |
 | 준정전 해석: 전하 이완, 손실 유전체 | 2D, 축대칭 | 과도, 주파수 | 선형 | `electroquasistatic` | Python만 | 아니요 | [문서](packages/galerkin/electroquasistatic.md#검증) |
 | 준정전 해석: 전하 이완, 손실 유전체 | 3D | 과도, 주파수 | 선형 | `electroquasistatic3d` | Python만 | 아니요 | [문서](packages/galerkin/electroquasistatic.md#검증) |
-| 초기응력이 있는 단단한 3D 구조의 정전 구동과 풀인 | 3D | 정상 | 비선형 | `electrostatic_actuation3d`, `_actuation3d` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/electrostatic_actuation3d.md#검증) |
+| 초기응력이 있는 단단한 3D 구조의 정전 구동, 풀인, 고유진동수 | 3D | 정상 | 비선형 | `electrostatic_actuation3d`, `_actuation3d`, `_actuation_vibration3d` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/electrostatic_actuation3d.md#검증) |
 | 경계요소(패널) 정전기 | 3D | 정상 | 선형 | `panel_electrostatics` | Python만 | 아니요 | [문서](packages/galerkin/panel_electrostatics.md#검증) |
 | 반도체 drift-diffusion | 2D | 정상 | 비선형 | `semiconductor`, `_drift_diffusion` (비공개) | `semiconductor.steady2d` | 예 | [문서](packages/galerkin/semiconductor.md#검증) |
 | 주어진 장 속 전하 입자와 항력 입자 | 3D | 과도 | 비선형 | `particle_tracing` | `em.charged_particles3d`, `flow.particles3d` | 예 | [문서](packages/galerkin/particle_tracing.md#검증) |

@@ -135,7 +135,7 @@
 - [정상 2D 유체–구조 연성](../packages/galerkin/fsi.md)(층류 속 St. Venant–Kirchhoff 고체; 정상만)
 - [2D 정전 구동과 풀인](../packages/galerkin/electrostatic_actuation.md)
 - [정상 3D 유체–구조 연성](../packages/galerkin/fsi3d.md)(층류 속 초탄성 고체; 정상만)
-- [초기응력이 있는 3D 정전 구동과 풀인](../packages/galerkin/electrostatic_actuation3d.md)
+- [초기응력이 있는 3D 정전 구동, 풀인, 고유진동수](../packages/galerkin/electrostatic_actuation3d.md)
 - [3D 정상 Stokes 유동](../packages/galerkin/stokes3d.md); 문서로는 [3D 유동 문서(`flow.stokes3d`)](../packages/simcase/flow3d.md)
 - [3D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes3d.md); 문서로는 [`flow.navier_stokes3d`](../packages/simcase/flow3d.md#navierstokesflownavier_stokes3d)
 - 문서로 푸는 2D·3D 과도 Navier–Stokes 유동: [과도 유동 문서(`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`)](../packages/simcase/transient_flow.md)
