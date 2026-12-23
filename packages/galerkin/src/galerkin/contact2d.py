@@ -413,8 +413,7 @@ def solve_frictionless_contact_2d(bodies, contact_pairs, *, plane):
     Ball = sp.vstack([b for b, _ in blocks], format="csr") if blocks else sp.csr_array((0, size))
     G0 = np.concatenate([g for _, g in blocks])
     m = len(G0)
-    shortest = min(float(pr["_length"].min()) for pr in pairs)
-    c = max(s["e_max"] for s in systems) / shortest
+    c = _active_set_constant(systems, pairs)
 
     Kff = K[free][:, free].tocsc()
     try:
@@ -517,6 +516,16 @@ def _solve_active_set(matrix, rhs, **options):
             return sla.solve(matrix, rhs, **options)
     except (sla.LinAlgError, sla.LinAlgWarning, ValueError) as exc:
         raise ValueError("singular active-set system: redundant contact constraints") from exc
+
+
+def _active_set_constant(systems, pairs):
+    """c (Pa/m^2) of the tests ``lambda - c weighted_gap > 0``: E_max / (shortest slave edge * longest contact boundary).
+
+    The weighted gap is in m^2, so with this c the sets visited do not depend on the unit of length.
+    """
+    shortest = min(float(pr["_length"].min()) for pr in pairs)
+    longest = max(float(pr["_length"].sum()) for pr in pairs)
+    return max(s["e_max"] for s in systems) / (shortest * longest)
 
 
 def _initial_active(weighted_gap):
@@ -746,7 +755,7 @@ def solve_frictional_contact_2d(steps, *, plane, friction_coefficient, multiplie
     weight = np.concatenate([pr["weight"][k] for pr, k in zip(first["pairs"], keep)])
     mu = np.concatenate([np.full(int(k.sum()), m) for k, m in zip(keep, mu_pair)])
     m = len(weight)
-    c = max(s["e_max"] for s in systems) / min(float(pr["_length"].min()) for pr in first["pairs"])
+    c = _active_set_constant(systems, first["pairs"])
     Kff = K[free][:, free].tocsc()
     try:
         lu = spla.splu(Kff)
@@ -1092,7 +1101,7 @@ def solve_large_sliding_contact_2d(steps, *, plane):
     K = sp.block_diag([s["k"] for s in systems], format="csr")
     fixed = np.concatenate([s["fixed"] + o for s, o in zip(systems, offsets[:-1])]).astype(int)
     free = np.setdiff1d(np.arange(size), fixed)
-    c = max(s["e_max"] for s in systems) / min(float(pr["_length"].min()) for pr in first["pairs"])
+    c = _active_set_constant(systems, first["pairs"])
     try:
         lu = spla.splu(K[free][:, free].tocsc())
     except RuntimeError as exc:
@@ -1359,7 +1368,7 @@ def solve_large_sliding_frictional_contact_2d(steps, *, plane, friction_coeffici
     K = sp.block_diag([s["k"] for s in systems], format="csr")
     fixed = np.concatenate([s["fixed"] + o for s, o in zip(systems, offsets[:-1])]).astype(int)
     free = np.setdiff1d(np.arange(size), fixed)
-    c = max(s["e_max"] for s in systems) / min(float(pr["_length"].min()) for pr in first["pairs"])
+    c = _active_set_constant(systems, first["pairs"])
     try:
         lu = spla.splu(K[free][:, free].tocsc())
     except RuntimeError as exc:
