@@ -226,11 +226,11 @@ ENTRIES = {
     "thermal.phase_change3d": ({"initial_temperature": "300 K",
                                 "prescribed_temperature": {"x0": {"unit": "K", "values": [300, 330, 330]}}}, TIMES),
 }
-#: no plain box of one material: two materials needed (a unit cell with an inclusion), no 3d component, or a sector
-#: of a wheel, extruded from a footprint; or a type that needs no meshloom, as it lays its own grid on the box (flow.mhd3d)
+#: no plain box of one material: two materials (a unit cell with an inclusion) or two bodies needed, no 3d component, or a
+#: sector of a wheel, extruded from a footprint; or a type that needs no meshloom, as it lays its own grid on the box (flow.mhd3d)
 NOT_A_PLAIN_BOX = {"mechanics.vibroacoustic3d", "piezoelectric.static3d", "mechanics.shell3d", "mechanics.frame3d",
                    "mechanics.frame_modes3d", "mechanics.frame_buckling3d", "mechanics.frame_large_displacement3d",
-                   "mechanics.shell_large_displacement3d",
+                   "mechanics.shell_large_displacement3d", "mechanics.cohesive3d",
                    "mechanics.homogenization3d", "thermal.homogenization3d",
                    "thermal.conjugate3d", "flow.mhd3d", "mechanics.cyclic_modes3d",
                    "mechanics.cyclic_elasticity3d"}
