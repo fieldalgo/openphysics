@@ -755,6 +755,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [electrochemistry.md](../packages/galerkin/electrochemistry.md)
 
+- **Item** ([Formulation](../packages/galerkin/electrochemistry.md#formulation)): - **Iterations of the new start and the rounding floor: registered, not met.** "No call takes more iterations" holds for the calls above only. In the porous electrode tests, `test_ep6b_manufactured_three_ions` takes 3 → 4 iterations in each of its five steady calls (the start; results within 1.58e-10 relative), and `test_ep2_tafel_limit` at 1.0 takes 14 → 17 and 11 → 18 (the rounding floor; within 9.8e-13); `test_ep4_current_split_and_conservation` changes by at most 1.0e-13 in the same iterations. In ep2 the floor raises the scale that also weights the line search, which then accepts shorter steps while the iterate is far from the solution; the stopping test does not delay the stop. Weighting the line search by the rows' own scales instead stopped two other cells at their first iteration, so the line search was not changed.
+  - **Cause:** "the floor raises the scale that also weights the line search, which then accepts shorter steps while the iterate is far from the solution"
+  - **Next action:** not documented
+  - **Impact:** 2D electrochemical current distributions: not established: "No call takes more iterations"
 - **Item** ([Validation](../packages/galerkin/electrochemistry.md#validation)): Id: j6; Case: Electroneutrality written with \|z_i\|; Gate: EC5b or EC7c fails; Measured: **both pass: registered, not met.** For any two-ion electrolyte, \|z_i\|/\|z_S\| equals −z_i/z_S, and every registered case has two ions.
   - **Cause:** "every registered case has two ions"
   - **Next action:** "`test_electroneutrality_with_two_anions` now guards it"
