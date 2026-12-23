@@ -315,6 +315,10 @@ def validate_contact2d(doc) -> None:
 
 # ----------------------------------------------------------------------------- solver inputs
 
+def _edge_set(edges):
+    return {tuple(sorted(map(int, e))) for e in edges}
+
+
 def contact_bodies(mesh):
     """The node-connected parts of the mesh, ordered by their smallest node: ``[(triangles, nodes)]``."""
     from scipy.sparse import coo_matrix
@@ -433,7 +437,7 @@ def contact_inputs(doc, mesh, region_materials):
     factors, translation = steps_table(p)
     h = float(doc.si["mesh"]["element_size"])
     extent = max(float(np.ptp(nodes_xy, axis=0).max()), np.finfo(float).tiny)
-    surfaces, slave, rigid, masters = {}, {}, {}, {}
+    surfaces, slave, rigid, masters, sides = {}, {}, {}, {}, {}
     loaded = {tuple(sorted(map(int, e))) for tag in traction for e in np.asarray(mesh.boundary_edges[tag])}
     for pair, entry in p["contact"].items():
         where = f"{path}.contact.{pair}"
@@ -456,6 +460,18 @@ def contact_inputs(doc, mesh, region_materials):
         if "master" in owners and owners["master"] == owners["slave"]:
             _refuse(f"{where}.master: {entry['master']!r} and {entry['slave']!r} are on one body; self contact is not "
                     "supported", f"{where}.master")
+        # a second entry on the same side with the same partner would change the pairing of the first
+        partner = ("body", owners["master"]) if "master" in owners else ("rigid",)
+        for other, (o_slave, o_body, o_partner, o_master) in sides.items():
+            same_slave = bool(_edge_set(surfaces[(pair, "slave")]) & o_slave) and partner == o_partner
+            same_master = ("master" in owners and o_master is not None and o_body == owners["slave"]
+                           and bool(_edge_set(surfaces[(pair, "master")]) & o_master))
+            if same_slave or same_master:
+                role = "slave" if same_slave else "master"
+                _refuse(f"{where}.{role}: {entry[role]!r} shares edges with the {role} of contact pair {other!r}, "
+                        "with the same partner; give each contact surface once", f"{where}.{role}")
+        sides[pair] = (_edge_set(surfaces[(pair, "slave")]), owners["slave"], partner,
+                       _edge_set(surfaces[(pair, "master")]) if "master" in owners else None)
         slave_nodes = np.unique(surfaces[(pair, "slave")])
         slave[pair] = slave_nodes
         points = nodes_xy[slave_nodes]

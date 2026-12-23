@@ -100,7 +100,9 @@ result.engine                                                       # galerkin�
   막혀야 합니다. 접촉으로만 잡힌 몸체는 풀이 전에 그 영역을 밝혀 거절합니다. 그런 몸체는 지정 변위(예: 윗면)로 하중을
   줍니다.
 - **접촉면.** 종속면과 주면은 정확히 한 몸체의 외부 모서리를 고르고("… lies on 2 separate bodies"), 둘은 서로 다른
-  몸체여야 하며("… self contact is not supported"), 접촉면은 견인력과 모서리를 나누지 않습니다. 면은
+  몸체여야 하며("… self contact is not supported"), 접촉면은 견인력과 모서리를 나누지 않습니다. 종속면(또는
+  주면)이 모서리를 나누고 상대가 같은(같은 주 몸체, 또는 둘 다 강체면) 두 쌍은 거절합니다("… give each contact
+  surface once"). 둘째 쌍이 첫째 쌍의 짝짓기를 바꾸기 때문입니다. 면은
   `contact:<pair>:slave`, `contact:<pair>:master` 태그로 엔진에 갑니다.
 - **강체 직선.** 직선을 따른 꺾은선: 종속면을 직선에 투영한 범위를 하중 경로의 평행 이동과 종속 몸체의 지정 변위만큼
   넓히고 양쪽에 요소 크기 둘을 더하며, 끝에 요소 크기 둘 길이의 짧은 선분을 둡니다.
@@ -134,7 +136,7 @@ result.engine                                                       # galerkin�
 
 풀이의 거절은 엔진의 이유를 그대로 둡니다: galerkin의 `ContactConvergenceError`는 `physics.<name>.contact`에서
 `E-DOMAIN`("the active set …", 대미끄러짐이면 "the contact geometry … does not settle at step k (…)"), `ValueError`
-(예: 한 면에 쌍 둘이 겹친 중복 구속)는 같은 곳에서 "the contact solve failed: <엔진의 문장>"으로 `E-CONTRACT`, 유한하지
+(예: 쌍과 그 거울 쌍, 종속면과 주면을 바꾼 것의 중복 구속)는 같은 곳에서 "the contact solve failed: <엔진의 문장>"으로 `E-CONTRACT`, 유한하지
 않은 결과는 `E-DOMAIN`입니다.
 
 대미끄러짐에 마찰이 있으면 첫 단계의 미끄럼은 기준 형상에서 잽니다(엔진의 정의): 면이 닿기 전의 접선 이동도 미끄럼으로
