@@ -201,6 +201,9 @@ def s2b():
 # ---- S7c ----------------------------------------------------------------------------------------------------
 
 def s7c(n=99):
+    """S7c as judged (killed at 13.3 GB). The engine now refuses it before assembly (estimated 18 GB, above
+    MAX_ESTIMATED_MEMORY); the judged run is reproduced with the limit raised."""
+    st3.MAX_ESTIMATED_MEMORY = float("inf")
     from galerkin.mesh3d import box_mesh
     from species_transport3d_cases import first_order
     t0 = time.time()

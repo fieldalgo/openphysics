@@ -77,7 +77,7 @@ solve_species_transport_3d(mesh, *, species, reactions=(), advection_velocity=No
 - `time=None` gives a `SpeciesTransport3DResult` (the fields of the 2D `SpeciesTransportResult` and
   `linear_solver`); a `time` sequence gives a `TransientSpeciesTransport3DResult` (`time`, `states`, `step_sizes`,
   `accepted_steps`, `rejected_steps`, `balance` over the run).
-- `MAX_DIRECT_UNKNOWNS` is read when a solve starts.
+- `MAX_DIRECT_UNKNOWNS` is read when a solve starts, as is `MAX_ESTIMATED_MEMORY` (8 GB; see Limits).
 - `InflowFluxPecletWarning` names an inflow face without an inlet value whose tetrahedra have a cell Péclet number
   above `INFLOW_FLUX_PECLET_LIMIT` (1); the reason and the measurements are under Validation (S3c).
 
@@ -223,7 +223,11 @@ blocks of elements without the stored per-element operators, then register S7c a
 - **Prescribed values are constant in time** (functions of the nodes only), as in 2D.
 - **Direct solves** are limited by the factor's memory: S7b's 59,319 unknowns take 1.8 GB and 29 s, against 1.0 GB
   and 7 s by GMRES. Above `MAX_DIRECT_UNKNOWNS` "auto" takes GMRES.
-- **Memory:** the assembly keeps per-tetrahedron arrays of the whole mesh; 125,000 unknowns take 2.2 GB by GMRES,
-  and 1,000,000 did not fit in 13 GB (S7c). GMRES is preconditioned by an incomplete LU only.
+- **Memory:** the assembly keeps per-tetrahedron arrays of the whole mesh: about 17.8 kB per unknown for one
+  species by GMRES (2.22 GB peak at 125,000 unknowns; 3.0 kB per tetrahedron), and 1,000,000 unknowns did not fit
+  in 13 GB (S7c). Before assembly the solve estimates its memory (2.1 kB × species + 1.0 kB × species² per
+  tetrahedron, fitted to one species at 162,000 and 705,894 tetrahedra and three species at 24,576) and refuses a
+  solve above `MAX_ESTIMATED_MEMORY` (8 GB, the registration's bound; read when a solve starts), naming the
+  estimate; S7c's case is estimated at 18 GB. GMRES is preconditioned by an incomplete LU only.
 - **P1 only;** no P2 concentrations. A face-tag table is needed for every boundary condition.
 - The 2D page's other limits apply: diluted species only, no clipping, one-way heat, reactions in every region.

@@ -42,7 +42,7 @@ from .core.quadrature import triangle_symmetric_rule
 from .mesh3d import Mesh3D
 
 __all__ = ["InflowFluxPecletWarning", "SpeciesTransport3DResult", "TransientSpeciesTransport3DResult",
-           "solve_species_transport_3d", "MAX_DIRECT_UNKNOWNS", "INFLOW_FLUX_PECLET_LIMIT"]
+           "solve_species_transport_3d", "MAX_DIRECT_UNKNOWNS", "INFLOW_FLUX_PECLET_LIMIT", "MAX_ESTIMATED_MEMORY"]
 
 
 class InflowFluxPecletWarning(core.InflowWithoutInletValueWarning):
@@ -62,6 +62,14 @@ INFLOW_FLUX_PECLET_LIMIT = 1.0
 #: the largest system (nodes times species) that ``linear_solver="auto"`` solves by sparse LU (registration
 #: amendment 1, item 10: set from the reviewer's measurements, 7e7 nonzeros of the factors and 47 s at 59,000 nodes)
 MAX_DIRECT_UNKNOWNS = 50_000
+
+#: the largest memory (bytes) a solve may need by the estimate below before it is refused, read when a solve starts:
+#: the registration's 8 GB (S7c)
+MAX_ESTIMATED_MEMORY = 8e9
+#: the estimate's bytes per tetrahedron, per species and per species squared (the Jacobian's element entries), fitted
+#: to measured peaks (2026-12-23, one thread): one species at 162,000 and 705,894 tetrahedra (0.59 and 2.22 GB, about
+#: 3.0 kB each, GMRES) and three species at 24,576 tetrahedra (0.51 GB, S3a)
+_BYTES_PER_TET = (2.1e3, 1.0e3)
 
 #: Newton's stopping tolerance on the species-scaled residual, read when a solve starts (the 2D engine's value)
 NEWTON_TOLERANCE = core.NEWTON_TOLERANCE
@@ -340,6 +348,12 @@ class _Velocity:
         return _einsum("qa,fai->fqi", _FACE_P2_VERTEX, verts) + _einsum("qe,fei->fqi", _FACE_P2_EDGE, mids)
 
 
+def estimated_memory(tetrahedra, species):
+    """Bytes a solve needs by the fitted per-tetrahedron estimate (see ``_BYTES_PER_TET``)."""
+    a, b = _BYTES_PER_TET
+    return float(tetrahedra) * (a * species + b * species ** 2)
+
+
 # ---- linear solves --------------------------------------------------------------------------------------------
 
 def _gmres_tolerance_keyword():
@@ -397,6 +411,12 @@ class _Problem:
         self.mesh, self.species, self.supg, self.transient = mesh, tuple(species), stabilization == "supg", transient
         self.geo = _Tetrahedra(mesh.nodes, mesh.tets)
         self.N, self.S, self.T = mesh.nodes.shape[0], len(species), len(mesh.tets)
+        self.memory_estimate = estimated_memory(self.T, self.S)
+        if self.memory_estimate > MAX_ESTIMATED_MEMORY:
+            raise ValueError(f"the solve would need about {self.memory_estimate / 1e9:.1f} GB ({self.T} tetrahedra, "
+                             f"{self.S} species), above MAX_ESTIMATED_MEMORY = {MAX_ESTIMATED_MEMORY / 1e9:.1f} GB: the "
+                             "assembly keeps per-tetrahedron arrays of the whole mesh; use a coarser mesh, or raise "
+                             "galerkin.species_transport3d.MAX_ESTIMATED_MEMORY where the memory is there")
         self._refuse_untagged_faces()
         # the path, from the limit as it is when the solve starts
         self.linear_solver = (linear_solver if linear_solver != "auto"
