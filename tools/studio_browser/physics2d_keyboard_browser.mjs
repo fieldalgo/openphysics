@@ -1,0 +1,81 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// Studio's 2D physics page with the keyboard only, in Chromium against a running Studio:
+//   python -m simcase.studio --no-browser --port 8765 &
+//   node tools/studio_browser/physics2d_keyboard_browser.mjs http://127.0.0.1:8765 out-dir
+// The start-up of channel flow (in time, with velocity arrows) opened and run with Enter on Run, at 1440 and 390 pixels:
+//  K1 focus stays on its control through every redraw: Run while the run starts (Cancel) and once it ends (Run), Colour
+//     by, Colour range, History, Arrows (each changed by the keyboard), and Apply of a properties form.
+// It writes report.json to out-dir and exits non-zero if a check fails.
+import {createRequire} from 'node:module';
+import {mkdir, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+const require = createRequire(import.meta.url);
+const {chromium} = require('playwright');
+
+const base = process.argv[2] || 'http://127.0.0.1:8765';
+const out = process.argv[3] || 'physics2d-keyboard-browser';
+const VIEWPORTS = [{name: '1440', viewport: {width: 1440, height: 900}}, {name: '390', viewport: {width: 390, height: 844}}];
+const report = {base, checks: []};
+let failed = false;
+const record = (name, ok, detail) => { report.checks.push({name, ok, ...detail}); if (!ok) failed = true; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); };
+const settle = (page, ms = 300) => page.waitForTimeout(ms);
+// the focused control, named by its data-* attributes (and a form's submit button by its form)
+const focused = page => page.evaluate(() => {
+  const e = document.activeElement;
+  if (!e || e === document.body) return 'body';
+  const data = [...e.attributes].filter(a => a.name.startsWith('data-')).map(a => a.name).join(' ');
+  if (data) return `${e.tagName.toLowerCase()} ${data}`;
+  const form = e.closest('form');
+  return `${e.tagName.toLowerCase()} in ${form ? [...form.attributes].map(a => a.name).filter(n => n.startsWith('data-')).join(' ') : 'no form'}`;
+});
+
+async function check(browser, v) {
+  const page = await browser.newPage({viewport: v.viewport});
+  const seen = {console: [], pageErrors: []};
+  page.on('console', m => { if (m.type() === 'error') seen.console.push(m.text()); });
+  page.on('pageerror', e => seen.pageErrors.push(String(e)));
+  await page.goto(base + '/workspace');
+  await page.waitForSelector('[data-template="physics2d"]');
+  await page.click('[data-template="physics2d"]');
+  await page.waitForSelector('[data-p2d-run]:not([disabled])', {timeout: 60000});
+  const value = await page.waitForFunction(() => [...document.querySelectorAll('[data-p2d-example] option')]
+    .find(o => /^Start-up of channel flow/.test(o.textContent))?.value, null, {timeout: 30000}).then(h => h.jsonValue());
+  await page.selectOption('[data-p2d-example]', value); await settle(page, 1200);
+  const d = {};
+  await page.focus('[data-p2d-run]'); await page.keyboard.press('Enter');
+  await page.waitForSelector('[data-p2d-cancel]:not([hidden])', {timeout: 30000});
+  await settle(page, 200);
+  d.whileRunning = await focused(page);
+  await page.waitForFunction(() => /matches the model/.test(document.querySelector('[data-p2d-stale]')?.textContent || ''), null, {timeout: 300000});
+  await settle(page, 500);
+  d.afterRun = await focused(page);
+  d.changes = {};
+  for (const [sel, key] of [['[data-p2d-field]', 'ArrowDown'], ['[data-p2d-range]', 'ArrowDown'], ['[data-p2d-history-range]', 'ArrowDown'], ['[data-p2d-arrows]', 'Space']]) {
+    await page.focus(sel); await page.keyboard.press(key); await settle(page);
+    d.changes[sel] = await focused(page);
+  }
+  // a properties form: the tree's Element size row, Tab to its form, Apply with Enter
+  await page.focus('[data-p2d-select][aria-selected="true"]'); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await settle(page);
+  const apply = await page.$('#inspector form button[type="submit"]');
+  await apply.focus(); await page.keyboard.press('Enter'); await settle(page, 600);
+  d.afterApply = await focused(page);
+  const ok = d.whileRunning === 'button data-p2d-cancel' && d.afterRun === 'button data-p2d-run' &&
+    d.changes['[data-p2d-field]'] === 'select data-p2d-field' && d.changes['[data-p2d-range]'] === 'select data-p2d-range' &&
+    d.changes['[data-p2d-history-range]'] === 'select data-p2d-history-range' && d.changes['[data-p2d-arrows]'] === 'input data-p2d-arrows' &&
+    /^button in data-/.test(d.afterApply) && !seen.pageErrors.length;
+  record(`K1 focus kept ${v.name}`, ok, {...d, ...seen});
+  await page.close();
+}
+
+await mkdir(out, {recursive: true});
+const browser = await chromium.launch(process.getuid?.() === 0 ? {args: ['--no-sandbox']} : {});
+try {
+  for (const v of VIEWPORTS) await check(browser, v);
+} catch (e) {
+  failed = true; report.error = String(e?.stack ?? e); console.log('FAIL error', e);
+} finally {
+  await browser.close();
+  await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1));
+}
+process.exit(failed ? 1 : 0);
