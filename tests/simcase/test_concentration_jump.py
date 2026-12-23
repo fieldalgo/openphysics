@@ -56,7 +56,7 @@ def test_the_diffusive_inflows_grow_apart_and_their_sum_does_not(order):
     for size in ("0.125 mm", "0.0625 mm", "0.03125 mm"):
         result, warnings = solve(strip({t: {"A": values[t], "B": 1} for t in order}, size))
         assert [d.path for d in warnings] == [f"{PATH}.{order[1]}"]
-        for word in ("grows without bound", "values of this mesh", "Their sum is not affected", "leave a gap",
+        for word in ("grows without bound", "values of this mesh", "Their sum and the concentration field are not affected", "leave a gap",
                      f"A: {values[order[0]]} and {values[order[1]]} mol/m^3"):
             assert word in warnings[0].message
         assert "B:" not in warnings[0].message                                    # one concentration everywhere
