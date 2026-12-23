@@ -27,9 +27,8 @@ def note(doc, mesh, stress, inputs, where, instead, *, plane=None, scale=0.0) ->
     inputs: the solver's arguments with youngs_modulus and poisson_ratio; instead: what solves it without the error;
     scale: a stress of which ``FREE_EXPANSION`` counts as none."""
     from galerkin.stress_recovery import linear_cell_stiffness
-    from physmat.units import Diagnostic
 
-    from .diagnostics import acknowledge
+    from . import _small_strain
     if any(d.code == CODE for d in doc.diagnostics):
         return
     bodies = [b for b in linear_cell_stiffness(mesh, stress, plane=plane, youngs_modulus=inputs["youngs_modulus"],
@@ -49,7 +48,4 @@ def note(doc, mesh, stress, inputs, where, instead, *, plane=None, scale=0.0) ->
     if worst.largest_poisson_ratio >= NEARLY_INCOMPRESSIBLE:
         said += (f". The material is nearly incompressible (poisson_ratio {worst.largest_poisson_ratio:g}), where linear "
                  f"{cells} stay too stiff on much finer meshes")
-    name = next(iter(doc.si["physics"]))
-    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get(CODE)
-    found = Diagnostic(CODE, where, said)
-    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+    _small_strain.add(doc, CODE, where, said)

@@ -81,7 +81,7 @@ def _slots(kind):
     def refused(key, message, code="E-CONTRACT"):
         return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
 
-    out = [leaf("type", "enum", values=[kind], required=True),
+    out = [leaf("type", "enum", values=[kind], required=True), leaf("accept", "accept"),
            obj("held"), lst("held.*"), leaf("held.*[]", "enum", values=[*COMPONENTS, "clamped", "pinned"]),
            obj("springs"), obj("springs.*")]
     out += [q(f"springs.*.{c}", "translational_spring_stiffness") for c in COMPONENTS[:3]]
@@ -785,6 +785,10 @@ def run_frame(doc, verbose=True):
         solved = _engine(function)(model.nodes, model.members, **kw)
     except ValueError as exc:
         raise _refused_solve(exc, model, path, kind) from exc
+    if kind == STATIC:
+        from . import _small_strain
+        _small_strain.note(doc, max(float(np.linalg.norm(np.asarray(turn), axis=-1).max(initial=0.0))
+                                    for turn in (solved.rotation, solved.station_rotation)))
     result = FrameRunResult(doc, model, solved, function, kw, {"mesh": t_build, "solve": time.perf_counter() - t0})
     printed = [doc.summary(), result.headline()]
     from .thermal import log_lines_03

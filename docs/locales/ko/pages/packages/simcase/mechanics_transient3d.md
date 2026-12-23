@@ -48,6 +48,7 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | `mechanics.modes3d`와 같음 |
 | `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.accept` | `{"W-SMALL-STRAIN": "이유"}`: [작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)의 경고를 인정함. [시간 단계가 모자랄 때](#한계)의 `W-FEW-TIME-STEPS`도 같음 |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | 하중, `mechanics.elasticity3d`와 같고 첫 연구 시각부터 일정(계단 하중); 적어도 하나 필요 |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); 없으면 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); 없으면 0 |
@@ -122,6 +123,7 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 - 운동은 정지에서 시작합니다. 주어진 처음 변위나 속도는 아직 받지 않습니다.
 - Rayleigh 감쇠만. 지지는 그 성분을 0으로 잡습니다. 소변형률, 상수 등방 재료, 모든 계면 접합.
 - 모든 연구 시각을 위의 배열 상한 안에서 남깁니다. 보고 싶은 주기를 풀 수 있게 시각을 고르십시오(ωΔt가 작지 않으면
-  주기가 늘어납니다).
+  주기가 늘어납니다). 운동의 한 주기에 단계가 10개보다 적으면 실행이 `study.time`에 `W-FEW-TIME-STEPS`를 냅니다:
+  [판단 방법과 놓치는 것](../galerkin/structural_transient3d.md#시간-단계가-모자랄-때).
 - 헤드리스 전용: Studio의 validate는 답하고 Studio의 mesh·run은 `mechanics.modes3d`처럼 거부하며, 결과를 다른 형식으로
   내보내지 않습니다.

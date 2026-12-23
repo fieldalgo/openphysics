@@ -53,6 +53,7 @@ result.external_work                    # (81,) J; also kinetic_energy, strain_e
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | as in `mechanics.modes3d` |
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.accept` | `{"W-SMALL-STRAIN": "reason"}`: acknowledges the warning of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory); `W-FEW-TIME-STEPS`, of [too few time steps](#limitations), likewise |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | the loads, as in `mechanics.elasticity3d`, constant from the first study time on (a step load); at least one is required |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); absent means 0 |
@@ -138,6 +139,7 @@ W, so roundings of W add up. The engine's own energy checks are in its tests.
 - Rayleigh damping only. Supports hold their components at zero. Small strain, constant isotropic materials,
   bonded at every interface.
 - Every study time is kept, within the array bound above; choose the times to resolve the periods of interest
-  (the method lengthens periods when ωΔt is not small).
+  (the method lengthens periods when ωΔt is not small). With fewer than 10 steps per period of the motion the run reports
+  `W-FEW-TIME-STEPS` at `study.time`: [how it is judged and what it misses](../galerkin/structural_transient3d.md#too-few-time-steps).
 - Headless only: Studio's validate answers it, Studio's mesh and run refuse it as they refuse
   `mechanics.modes3d`, and the results are not exported to other formats.

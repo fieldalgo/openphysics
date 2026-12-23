@@ -1,6 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Average-acceleration Newmark dynamics of linear elastic P1 tetrahedra."""
+import math
+import warnings
 from collections import OrderedDict
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -19,7 +21,58 @@ from .elasticity3d import SectionResultant3D
 from ._tetra_materials import region_property
 from .core.checks import optional_nonnegative_scalar, real_array, sample_indices as _sample_indices
 
-__all__ = ["StructuralTransient3DResult", "solve_structural_transient_3d"]
+__all__ = ["FewStepsWarning", "StructuralTransient3DResult", "solve_structural_transient_3d"]
+
+#: fewer time steps than this per period of the motion are reported: its period then comes out 3.2 % long or more
+STEPS_PER_PERIOD = 10
+
+
+class FewStepsWarning(UserWarning):
+    """The motion solved has fewer than 10 time steps per period: the method lengthens the period, by 3.2 % at 10 steps and
+    12 % at 5, and the times saved can miss the peaks. Given by solve_structural_transient_3d; the result does not change.
+    ``steps`` is the number of steps per period."""
+
+    def __init__(self, steps):
+        super().__init__(f"the motion has only {steps:.2g} time steps per period: its period comes out about "
+                         f"{100*_lengthening(steps):.2g} % too long, and the times can miss its peaks; use at least 20 steps "
+                         "per period")
+        self.steps = steps
+
+
+def _lengthening(steps):
+    """How much longer average acceleration makes a period, as a fraction."""
+    half = math.pi/steps
+    return half/math.atan(half) - 1
+
+
+class _Pace:
+    """The steps per period of a motion, from its own displacement u and velocity v: the method keeps their amplitudes in the
+    exact ratio omega at any step. Sums over the steps, with the mass matrix and without a body's rigid motion."""
+
+    def __init__(self, mass, elastic):
+        self.mass, self.elastic = mass, elastic
+        self.weight = self.moving = self.square = 0.0
+        self.mean = np.zeros(len(elastic))
+        self.last = None
+
+    def add(self, dt, u, v):
+        u, v = u*self.elastic, v*self.elastic
+        speed = float(v @ (self.mass @ v))
+        if self.last is not None:
+            self.moving += dt**3*(self.last + speed)/2
+            self.mean += dt*u
+            self.square += dt*float(u @ (self.mass @ u))
+            self.weight += dt
+        self.last = speed
+
+    def steps(self):
+        """None without a motion."""
+        if not self.weight:
+            return None
+        spread = self.square - float(self.mean @ (self.mass @ self.mean))/self.weight
+        if not (self.moving > 0 and spread > 0):
+            return None
+        return 2*math.pi*math.sqrt(spread/self.moving)
 
 
 @dataclass(frozen=True, eq=False)
@@ -345,6 +398,8 @@ def solve_structural_transient_3d(
     if not np.isfinite(initial_energy):
         raise ValueError("initial structural energy exceeds floating-point range")
     previous_force = None
+    pace = _Pace(system.mf, system.coordinates.elastic)
+    pace.add(0.0, u, v)
     for i, t in enumerate(times):
         force = loads.at(i, t)
         free_force = system.coordinates.load(force[system.free])
@@ -361,6 +416,7 @@ def solve_structural_transient_3d(
             updated = total + increments
             compensation = (updated - total) - increments
             total = updated
+            pace.add(dt, u, v)
             if not all(np.all(np.isfinite(x)) for x in (u, v, total, absolute_work)):
                 raise ValueError(f"transient structural solution exceeds floating-point range at {t:g} s")
         previous_force = free_force
@@ -382,6 +438,9 @@ def solve_structural_transient_3d(
             outputs["kinetic_energy"][row], outputs["strain_energy"][row] = kinetic, energy
             outputs["dissipated_energy"][row], outputs["external_work"][row] = total
     outputs["time"] = times[list(indices)]
+    steps = pace.steps()
+    if steps is not None and steps < STEPS_PER_PERIOD:
+        warnings.warn(FewStepsWarning(steps), stacklevel=2)
     for array in outputs.values():
         array.flags.writeable = False
     return StructuralTransient3DResult(sample_indices=indices, _section_mesh=snapshot_geometry(mesh), **outputs)

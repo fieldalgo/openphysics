@@ -1,0 +1,78 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``W-SMALL-STRAIN`` and ``W-FEW-TIME-STEPS``: linear documents whose own result breaks what they assume."""
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from simcase import Document, _small_strain, run
+
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
+
+
+def example(name):
+    return json.loads((EXAMPLES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def found(data, code="W-SMALL-STRAIN"):
+    return [d for d in run(Document.from_dict(data), verbose=False).doc.diagnostics if d.code == code]
+
+
+def bar(shear):
+    data = example("elastic_plate")
+    data["geometry"]["domain"].update(xmax=100.0, ymax=10.0)
+    data["physics"]["plate"].update(youngs_modulus="200 GPa", traction={"right": ["0 MPa", f"{shear} MPa"]},
+                                    prescribed_displacement={"left": {"x": "0 mm", "y": "0 mm"}})
+    data["mesh"]["subdivision_count"] = [80, 8]
+    return data
+
+
+def test_a_bar_that_bends_far():
+    """The tip moves by 95 % and by 8 % of the length."""
+    [note] = found(bar(-500))
+    assert note.path == "physics.plate" and "turns by 1.4 rad and strains by 13 %" in note.message
+    assert not found(bar(-42))
+    data = bar(-500)
+    data["physics"]["plate"]["accept"] = {"W-SMALL-STRAIN": "only the shape is wanted"}
+    assert found(data)[0].acknowledged == "only the shape is wanted"
+
+
+def test_rotation_and_strain_of_a_given_displacement():
+    """A rigid turn, a stretch, and one cell of 200 that alone is strained."""
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.mesh3d import box_mesh
+    solid = box_mesh(1.0, 1.0, 1.0, 2, 2, 2)
+    turned = np.cross([0, 0, .2], solid.nodes)
+    assert _small_strain.deformation(solid.nodes, solid.tets, turned) == pytest.approx((.2, 0), abs=1e-12)
+    assert _small_strain.deformation(solid.nodes, solid.tets, solid.nodes*[.07, 0, 0]) == pytest.approx((0, .07), abs=1e-12)
+    flat = rectangle_mesh(1.0, 1.0, 10, 10)
+    lone = flat.nodes*0
+    lone[0] = .05
+    assert _small_strain.deformation(flat.nodes, flat.triangles, lone)[1] > .2                  # its two cells are 1 %
+    fine = rectangle_mesh(1.0, 1.0, 20, 20)
+    lone = fine.nodes*0
+    lone[0] = .025
+    assert _small_strain.deformation(fine.nodes, fine.triangles, lone) == (0, 0)
+
+
+def test_a_frame_and_a_plate():
+    frame = example("frame_cantilever_tip_load")
+    assert not found(frame)
+    frame["physics"]["frame"]["nodal_loads"][0]["force"][2] = "-200000 kN"
+    assert len(found(frame)) == 1
+    plate = example("plate_mindlin_square")
+    assert not found(plate)
+    plate["physics"]["plate"]["gauge_pressure"] = "100 kPa"
+    [note] = found(plate)
+    assert "times its thickness" in note.message
+
+
+def test_a_transient_with_few_time_steps():
+    data = example("transient_plate")
+    data["study"]["time"]["values"] = [0, 900, 1800, 2700, 3600]
+    data["physics"]["response"]["accept"] = {"W-FEW-TIME-STEPS": "a trial"}
+    [note] = found(data, "W-FEW-TIME-STEPS")
+    assert note.path == "study.time" and note.acknowledged == "a trial"
+    assert "time steps per period" in note.message
