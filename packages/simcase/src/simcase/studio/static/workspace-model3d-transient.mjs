@@ -204,7 +204,9 @@ export function setSourceWindow(doc,onRaw,offRaw){
  if(!(off>on))fail('The heat source turns off after it turns on.');
  for(const [side,t] of [['on',on],['off',off]])
   if(times.length&&!times.includes(t))fail(`Heat source 1 turns ${side} at ${showTime(t,times)}, which is not a study time; add it to the times.`);
- h.heat_source_window=[`${on} s`,`${off} s`];
+ // as the document writes that time: the engine compares the exact values, and seconds of a third of a minute are rounded
+ const own=t=>{const s=out.study?.time,k=times.indexOf(t);return k<0?`${t} s`:`${s.values[k]} ${s.unit}`;};
+ h.heat_source_window=[own(on),own(off)];
  return out;
 }
 

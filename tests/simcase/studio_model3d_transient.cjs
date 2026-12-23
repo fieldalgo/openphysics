@@ -89,7 +89,9 @@ test('the times are read in every unit of the engine\'s menu: the study row, the
  }
  const doc=T.switchStudy(card(),'transient').doc;doc.study.time={unit:'min',values:[0,1,2]};
  assert.deepEqual(T.studyRow(doc),{label:'Study 1 · Time dependent',note:'0–120 s · 2 steps'});
- assert.deepEqual(T.setSourceWindow(doc,'0 s','1 min').physics.heat.heat_source_window,['0 s','60 s']);
+ assert.deepEqual(T.setSourceWindow(doc,'0 s','1 min').physics.heat.heat_source_window,['0 min','1 min']);      // as the study writes them
+ const third=JSON.parse(JSON.stringify(doc));third.study.time={unit:'min',values:[0,1/3,1]};
+ assert.deepEqual(T.setSourceWindow(third,'20 s','60 s').physics.heat.heat_source_window,['0.3333333333333333 min','1 min']);      // 20 s is not that time to the engine
  throwsWords(()=>T.parseTime('2 days'),'Enter a time such as 2 ms or 0.5 s; "2 days" is not one.');
 });
 

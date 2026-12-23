@@ -337,6 +337,10 @@ accepts (`accept`) stays in the list with its reason. Without a warning nothing 
 A frame can get three of them: a material value or the gravity outside its usual range (`W-MAGNITUDE`), and a node coordinate
 that moved onto the picometre grid (`W-PM-ROUNDING`); and, from a buckling solve, that lateral-torsional buckling is left out (`W-BENDING-BUCKLING`).
 
+A value written `{"value": …, "accept": {…}}` is shown and edited as the value alone on the pages of 3D models, 2D physics, Transient
+magnetics, Plates and shells and the multiphysics model. The document that is checked, run and saved keeps the reason while the value is
+the accepted one: another value loses it, and the old value brings it back.
+
 The detailed sentence is English. When the workspace's language is Korean (`?lang=ko` in the address, or the choice made on the CAD
 page), the heading and a short Korean sentence for the code come first.
 

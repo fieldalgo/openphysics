@@ -5,6 +5,7 @@
 // words before the document changes); runs (POST /api/magnetics2d/run, then the run's record); draws a field at
 // a kept instant with ThermalStudio.draw (a machine's rotor turned by its angle), the probe, the time series
 // (lineGraph) and the values; saves and opens sessions (workspace-magnetics2d-session.mjs).
+import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {W,words,EDDY,MACHINE,STATIC,HEATING,isHarmonic,setPhasor,phasorOf,setFrequencies,frequenciesText,readOnlyRow,shownValue,EXAMPLES_URL,entryOf,kindOf,kindWords,sourcesOf,setDrive,setResistance,setMaterialValue,
  setRemanence,setTimes,setRotorSpeed,setRotorAngles,setFluxWall,stopText,treeRows,menuOf,fieldModel,seriesOf,valueRows,fieldNote,
  instantsOf,sig} from './workspace-magnetics2d.mjs';
@@ -20,6 +21,7 @@ export function createMagnetics2dView(ctx){
  const $=ctx.$;
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last 4)
  let numbers=[],runCount=0;
+ const keeper=acceptanceKeeper(),written=()=>keeper.written(doc);      // doc has plain values; written() is what leaves the page
  let shown=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,instant=null,running=null,message='',refusal=null,
   selection='kind',probe='',failed=false,opened={};
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
@@ -31,16 +33,16 @@ export function createMagnetics2dView(ctx){
  }
  async function check(){
   const asked=doc;refusal=null;                       // an answer about values the page no longer has is dropped
-  try{const answer=await ctx.request('/api/magnetics2d/check',{doc:asked});if(asked!==doc)return;if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};}
+  try{const answer=await ctx.request('/api/magnetics2d/check',{doc:written()});if(asked!==doc)return;if(!answer.ok)refusal={detail:answer.detail,path:keeper.shownPath(answer.path),code:answer.code};}
   catch(e){if(asked!==doc)return;refusal={detail:e.message};}
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);opened={};message='';doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
+  entryOf(next);opened={};message='';doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
   field=null;instant=null;shown=true;ctx.onShow?.();selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,label){
-  try{doc=fn(doc);message='';check();}
+  try{doc=keeper.taken(fn(doc));message='';check();}
   catch(e){say(e.message,'error');render();}
  }
  /** A run belongs to the document it was started from (`opened`): when another is open at its end, its result is dropped. */
@@ -49,7 +51,7 @@ export function createMagnetics2dView(ctx){
   if(refusal)return say(refusal.detail,'error');
   const mine=running={started:Date.now(),opened};render();
   try{
-   const start=await ctx.request('/api/magnetics2d/run',{doc});
+   const start=await ctx.request('/api/magnetics2d/run',{doc:written()});
    const id=start.run;let status;
    for(;;){
     status=await ctx.get(`/api/magnetics2d/runs/${encodeURIComponent(id)}`);
@@ -69,7 +71,7 @@ export function createMagnetics2dView(ctx){
  }
  function saveSession(){
   try{
-   const text=writeMagnetics2dSession(doc,records),name=sessionFileName(title);
+   const text=writeMagnetics2dSession(written(),records),name=sessionFileName(title);
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();
    setTimeout(()=>URL.revokeObjectURL(a.href),1000);say(words('saved',{file:name}));
   }catch(e){say(e.message,'error');}
@@ -157,7 +159,7 @@ export function createMagnetics2dView(ctx){
   let html=toolbar();
   if(running&&running.opened!==opened)html+=`<p class="note" role="status" data-mag-left-run>${esc(W.run_left)}</p>`;
   if(record){
-   if(canonicalJson(record.document)!==canonicalJson(doc))html+=`<p class="note" role="status" data-mag-stale>${esc(words('stale',{n:viewed+1}))}</p>`;
+   if(canonicalJson(record.document)!==canonicalJson(written()))html+=`<p class="note" role="status" data-mag-stale>${esc(words('stale',{n:viewed+1}))}</p>`;
    html+=warningsHtml(record.warnings);
    const menu=menuOf(record);if(instant===null||!record.kept.includes(instant))instant=record.kept.at(-1);
    if(!field||!record.fields[field])field=record.default_field;
@@ -214,7 +216,7 @@ export function createMagnetics2dView(ctx){
   show(){shown=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){shown=false;},
   renderPage,run,
-  document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),
-  sessionText:()=>writeMagnetics2dSession(doc,records),
+  document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),
+  sessionText:()=>writeMagnetics2dSession(written(),records),
  };
 }

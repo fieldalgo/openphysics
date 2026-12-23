@@ -10,6 +10,7 @@
 // transient run, a time slider (the last instant first) shows the fields, arrows, rows and values at an instant and
 // the history draws each boundary's series against time; labels every result out of date after an edit; saves and
 // opens sessions.
+import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {warningSentence} from './workspace-warnings.mjs';
 // the page lists the warnings itself: each links its tree row
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
@@ -101,6 +102,7 @@ export function createPhysics2dView(ctx){
  const $=ctx.$;
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last MAX_RECORDS)
  let numbers=[],runCount=0;
+ const keeper=acceptanceKeeper(),written=()=>keeper.written(doc);      // doc has plain values; written() is what leaves the page
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
   selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',
   opened=0,   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
@@ -117,8 +119,8 @@ export function createPhysics2dView(ctx){
  }
  async function check(){
   const asked=doc,token=opened;refusal=null;
-  try{const answer=await ctx.request('/api/physics2d/check',{doc:asked});if(asked!==doc||token!==opened)return;checked=answer;
-   if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};}
+  try{const answer=await ctx.request('/api/physics2d/check',{doc:written()});if(asked!==doc||token!==opened)return;checked=answer;
+   if(!answer.ok)refusal={detail:answer.detail,path:keeper.shownPath(answer.path),code:answer.code};}
   catch(e){if(asked===doc&&token===opened)refusal={detail:e.message};}
   render();
  }
@@ -129,12 +131,12 @@ export function createPhysics2dView(ctx){
   if(left.id)dropping=ctx.request(`/api/physics2d/runs/${encodeURIComponent(left.id)}/cancel`,{}).catch(()=>null);
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  adapterFor(next);dropRun();opened++;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
+  adapterFor(next);dropRun();opened++;doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   numbers=records.map((_,i)=>i+1);runCount=records.length;
   field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;ctx.onShow?.();selection='type';checked=null;ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
-  try{const next=fn(doc);adapterFor(next);doc=next;message=announce;check();}
+  try{const next=fn(doc);adapterFor(next);doc=keeper.taken(next);message=announce;check();}
   catch(e){say(e.message,'error');render();}
  }
  const record=()=>viewed===null?null:records[viewed];
@@ -151,13 +153,13 @@ export function createPhysics2dView(ctx){
   if(running)return say(W.running);
   if(!doc)return;
   if(refusal)return say(refusal.detail,'error');
-  const mine=running={started:Date.now(),id:null},asked=doc;render();
+  const mine=running={started:Date.now(),id:null},asked=doc,sent=written();render();
   // S0: the answer of a run belongs to the document it ran. Another document opened: nothing of it is kept.
   // The same document edited since: its record is kept (labelled out of date), its refusal is not this text's.
   const token=opened,elsewhere=()=>token!==opened,lateSay=()=>{if(!running)say(W.run_elsewhere);};
   try{
    if(dropping){const wait=dropping;dropping=null;await wait;}
-   const start=await ctx.request('/api/physics2d/run',{doc:asked});
+   const start=await ctx.request('/api/physics2d/run',{doc:sent});
    mine.id=start.run;
    if(mine.dropped){await ctx.request(`/api/physics2d/runs/${encodeURIComponent(start.run)}/cancel`,{}).catch(()=>null);lateSay();return;}
    let status;
@@ -172,8 +174,8 @@ export function createPhysics2dView(ctx){
    if(status.status!=='done'){
     const e=status.error||{};
     if(doc!==asked)return say(words('run_refused_edited',{detail:e.detail||'The run failed.'}),'error');
-    if(e.path!==undefined&&e.path!==null){refusal={detail:e.detail,path:e.path,code:e.code,...(e.stopped?{stopped:e.stopped}:{})};
-     selection=adapter().rowOfPath(doc,e.stopped?.contact?`${e.path}.${e.stopped.contact}`:e.path);}
+    if(e.path!==undefined&&e.path!==null){refusal={detail:e.detail,path:keeper.shownPath(e.path),code:e.code,...(e.stopped?{stopped:e.stopped}:{})};
+     selection=adapter().rowOfPath(doc,refusal.stopped?.contact?`${e.path}.${e.stopped.contact}`:e.path);}
     throw new Error(e.detail||'The run failed.');
    }
    const rec=await ctx.get(`/api/physics2d/runs/${encodeURIComponent(start.run)}/record`);
@@ -190,7 +192,7 @@ export function createPhysics2dView(ctx){
  }
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
  function saveSession(){
-  try{const text=writePhysics2dSession(doc,records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name}));}
+  try{const text=writePhysics2dSession(written(),records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name}));}
   catch(e){say(e.message,'error');}
  }
  async function openFile(file,asSession){
@@ -245,8 +247,8 @@ export function createPhysics2dView(ctx){
    `<button type="button" data-p2d-save${doc?'':' disabled'}>${esc(W.save_session)}</button></div>`;
  }
  function results(whole){
-  const rec=shownAt(whole),n=numbers[viewed],ok=matches(rec,doc),count=instantsOf(whole);
-  let html=`<p class="p2d-run-label${ok?'':' p2d-stale'}" role="status" data-p2d-stale="${ok?'false':'true'}">${esc(staleLabel(rec,doc,n))}</p>`;
+  const rec=shownAt(whole),n=numbers[viewed],ok=matches(rec,written()),count=instantsOf(whole);
+  let html=`<p class="p2d-run-label${ok?'':' p2d-stale'}" role="status" data-p2d-stale="${ok?'false':'true'}">${esc(staleLabel(rec,written(),n))}</p>`;
   if(!field||!rec.fields.some(f=>f.name===field))field=rec.default_field;
   const spec=fieldSpec(rec,field);
   html+=`<div class="mag-menus p2d-menus"><label>${esc(W.field)} <select data-p2d-field>${rec.fields.map(f=>`<option value="${esc(f.name)}"${f.name===field?' selected':''}>${esc(f.title)}${f.unit?` (${esc(f.unit)})`:''}</option>`).join('')}</select></label>`+
@@ -382,9 +384,9 @@ export function createPhysics2dView(ctx){
   show(){visible=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;resize?.disconnect();resize=null;},
   renderPage,run,cancel,
-  document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
+  document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
   selection:()=>selection,status:()=>message,edit,
-  sessionText:()=>writePhysics2dSession(doc,records),
+  sessionText:()=>writePhysics2dSession(written(),records),
   streamlines:()=>lines.slice(),
  };
 }

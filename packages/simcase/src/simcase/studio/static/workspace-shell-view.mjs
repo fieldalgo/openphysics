@@ -7,6 +7,7 @@
 // deformed surface coloured by a field in a three.js view (vendored three.js 0.186.1, as the 3D view), the probe, the
 // values, the laminate tables, the ply editor and the through-thickness sketch; saves and opens sessions
 // (workspace-shell-session.mjs) and the document (documentText).
+import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {warningsHtml} from './workspace-warnings.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,entryOf,kindOf,kindWords,
@@ -83,6 +84,7 @@ export function createShellView(ctx){
  const $=ctx.$;
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last 4)
  let numbers=[],runCount=0;
+ const keeper=acceptanceKeeper(),written=()=>keeper.written(doc);      // doc has plain values; written() is what leaves the page
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,component=null,scale=null,running=null,message='',
   refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null,opened={};
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
@@ -94,16 +96,16 @@ export function createShellView(ctx){
  }
  async function check(){
   const asked=doc;refusal=null;                       // an answer about values the page no longer has is dropped
-  try{const answer=await ctx.request('/api/shell/check',{doc:asked});if(asked!==doc)return;checked=answer;if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};}
+  try{const answer=await ctx.request('/api/shell/check',{doc:written()});if(asked!==doc)return;checked=answer;if(!answer.ok)refusal={detail:answer.detail,path:keeper.shownPath(answer.path),code:answer.code};}
   catch(e){if(asked!==doc)return;refusal={detail:e.message};}
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);opened={};message='';checked=null;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
+  entryOf(next);opened={};message='';checked=null;doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
   field=null;component=null;scale=null;picked=null;visible=true;ctx.onShow?.();selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
-  try{doc=fn(doc);message=announce;check();}
+  try{doc=keeper.taken(fn(doc));message=announce;check();}
   catch(e){say(e.message,'error');render();}
  }
  /** A run belongs to the document it was started from (`opened`): when another is open at its end, its result is dropped.
@@ -111,9 +113,9 @@ export function createShellView(ctx){
  async function run(){
   if(running)return say(W.running);
   if(refusal)return say(refusal.detail,'error');
-  const mine=running={started:Date.now(),estimate:checked?.estimated_seconds??null,opened,doc};render();
+  const mine=running={started:Date.now(),estimate:checked?.estimated_seconds??null,opened,doc,sent:written()};render();
   try{
-   const start=await ctx.request('/api/shell/run',{doc:mine.doc});
+   const start=await ctx.request('/api/shell/run',{doc:mine.sent});
    const id=start.run;let status;
    for(;;){
     status=await ctx.get(`/api/shell/runs/${encodeURIComponent(id)}`);
@@ -122,7 +124,7 @@ export function createShellView(ctx){
     await new Promise(r=>setTimeout(r,POLL_MS));
    }
    if(mine.opened!==opened)return;
-   if(status.status!=='done'){if(mine.doc===doc&&status.error?.path)refusal={detail:status.error.detail,path:status.error.path,code:status.error.code};
+   if(status.status!=='done'){if(mine.doc===doc&&status.error?.path)refusal={detail:status.error.detail,path:keeper.shownPath(status.error.path),code:status.error.code};
     if(mine.doc===doc&&refusal)selection=fieldOfPath(doc,refusal.path).row;throw new Error(status.error?.detail||'The run failed.');}
    const record=await ctx.get(`/api/shell/runs/${encodeURIComponent(id)}/record`);
    if(mine.opened!==opened)return;
@@ -134,12 +136,12 @@ export function createShellView(ctx){
  }
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
  function saveSession(){
-  try{const text=writeShellSession(doc,records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name}));}
+  try{const text=writeShellSession(written(),records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name}));}
   catch(e){say(e.message,'error');}
  }
  function saveDocument(){
   const name=`${String(title||'plate').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'plate'}.json`;
-  download(documentText(doc),name);say(words('saved',{file:name}));
+  download(documentText(written()),name);say(words('saved',{file:name}));
  }
  async function openFile(file,asSession){
   try{
@@ -183,9 +185,9 @@ export function createShellView(ctx){
    svg+=`<rect x="10" y="${y0.toFixed(1)}" width="${Wd}" height="${Math.max(1,hh).toFixed(1)}" fill="${i%2?'#e8eef8':'#f6eee2'}" stroke="#4b5563"/>`+
     `<line x1="${(85-30*Math.cos(a)).toFixed(1)}" y1="${(y0+hh/2+8*Math.sin(a)).toFixed(1)}" x2="${(85+30*Math.cos(a)).toFixed(1)}" y2="${(y0+hh/2-8*Math.sin(a)).toFixed(1)}" stroke="#7a2e1f"/>`+
     `<text x="${Wd+16}" y="${(y0+hh/2+4).toFixed(1)}" font-size="11">${esc(`${i+1}: ${l.material}, ${l.rotation??'0 deg'}`)}</text>`;});
-  const record=viewed===null?null:records[viewed];
-  if(record&&record.kind===PLATE&&record.triangle.strain&&picked&&String(plyInterfaces(record.document))===String(z)){      // the plies that were run
-   const line=throughThickness(record,record.document,picked.triangle),m=Math.max(1e-300,...line.flatMap(p=>p.strain.map(Math.abs)));
+  const record=viewed===null?null:records[viewed],ran=record&&keeper.plainly(record.document);
+  if(record&&record.kind===PLATE&&record.triangle.strain&&picked&&String(plyInterfaces(ran))===String(z)){      // the plies that were run
+   const line=throughThickness(record,ran,picked.triangle),m=Math.max(1e-300,...line.flatMap(p=>p.strain.map(Math.abs)));
    const x=v=>250+60*v/m,y=zz=>top+H*(1-(zz-z[0])/h);
    for(const [c,colour] of [[0,'#0969da'],[1,'#1a7f37'],[2,'#d1242f']])svg+=`<polyline fill="none" stroke="${colour}" points="${line.map(p=>`${x(p.strain[c]).toFixed(1)},${y(p.z).toFixed(1)}`).join(' ')}"/>`;
    svg+=`<line x1="250" y1="${top}" x2="250" y2="${top+H}" stroke="#9ca3af"/></svg><p class="note" data-shell-strain-line>${esc(words('strain_line',{t:picked.triangle}))}: `+
@@ -289,7 +291,7 @@ export function createShellView(ctx){
   let html=toolbar();
   if(running&&running.opened!==opened)html+=`<p class="note" role="status" data-shell-left-run>${esc(W.run_left)}</p>`;
   if(record){
-   if(canonicalJson(record.document)!==canonicalJson(doc))html+=`<p class="note" role="status" data-shell-stale>${esc(words('stale',{n:viewed+1}))}</p>`;
+   if(canonicalJson(record.document)!==canonicalJson(written()))html+=`<p class="note" role="status" data-shell-stale>${esc(words('stale',{n:viewed+1}))}</p>`;
    const specs=fieldsOf(record);if(!field||!specs.some(f=>f.name===field))field=record.default_field;
    const spec=specs.find(f=>f.name===field),comps=componentsOf(spec);if(!component||!comps.includes(component))component=comps[0];
    if(scale===null)scale=autoScale(record);
@@ -354,7 +356,7 @@ export function createShellView(ctx){
   show(){visible=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;surface?.dispose();surface=null;},
   renderPage,run,
-  document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,
-  sessionText:()=>writeShellSession(doc,records),documentText:()=>documentText(doc),
+  document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,
+  sessionText:()=>writeShellSession(written(),records),documentText:()=>documentText(written()),
  };
 }

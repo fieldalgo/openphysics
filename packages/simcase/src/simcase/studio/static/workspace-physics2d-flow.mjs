@@ -59,8 +59,12 @@ export function quantity(raw,kind,what,{sign='any'}={}){
  if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
  return {text:`${m[1]} ${u}`,si:v*units[u]};
 }
-const vector=(raw,kind,what)=>{
+/** A vector's two texts, from a list of quantities or {unit, values}. */
+export const shownPair=v=>Array.isArray(v)?v.map(String):isObject(v)&&Array.isArray(v.values)?v.values.map(x=>`${x} ${v.unit}`):['',''];
+/** The typed vector; the document's own `was` when its two texts were not changed. */
+const vector=(raw,kind,what,was)=>{
  if(!Array.isArray(raw)||raw.length!==2)fail(`${what[0].toUpperCase()+what.slice(1)} has two components.`);
+ if(was!==undefined&&shownPair(was).every((t,i)=>t===String(raw[i]??'').trim()))return was;
  return raw.map((c,i)=>quantity(c,kind,`${what}'s ${i?'second':'first'} component`).text);
 };
 
@@ -84,7 +88,7 @@ export function setBoundary(doc,name,{condition,value}){
  const out=copy(doc),{e}=entryOf(out);
  if(condition==='free'){dropBoundary(e,name);return out;}
  const key=condition==='velocity'?'prescribed_velocity':condition==='traction'?'traction':fail('A boundary has a prescribed velocity, a traction or neither (stress-free).');
- const v=vector(value,condition==='velocity'?'velocity':'stress',condition==='velocity'?'the velocity':'the traction');
+ const v=vector(value,condition==='velocity'?'velocity':'stress',condition==='velocity'?'the velocity':'the traction',e[key]?.[name]);
  const other=BOUNDARY_KEYS.find(k=>k!==key);
  if(e[other]&&name in e[other]){delete e[other][name];if(!Object.keys(e[other]).length)delete e[other];}
  (e[key]??={})[name]=v;
@@ -102,7 +106,7 @@ export function moveBoundary(doc,name,delta){
 export function setBodyForce(doc,value){
  const out=copy(doc),{e}=entryOf(out);
  if(value===null||value===undefined||(Array.isArray(value)&&value.every(v=>String(v).trim()===''))){delete e.body_force_density;return out;}
- e.body_force_density=vector(value,'body','the body force');return out;
+ e.body_force_density=vector(value,'body','the body force',e.body_force_density);return out;
 }
 export function setElementSize(doc,raw){
  const out=copy(doc);(out.mesh??={}).element_size=quantity(raw,'length','the element size',{sign:'positive'}).text;return out;
@@ -121,8 +125,8 @@ export function boundaryNames(doc,record=null){
 }
 export function conditionOf(doc,name){
  const {e}=entryOf(doc);
- if(e.prescribed_velocity&&name in e.prescribed_velocity)return {condition:'velocity',value:e.prescribed_velocity[name]};
- if(e.traction&&name in e.traction)return {condition:'traction',value:e.traction[name]};
+ if(e.prescribed_velocity&&name in e.prescribed_velocity)return {condition:'velocity',value:shownPair(e.prescribed_velocity[name])};
+ if(e.traction&&name in e.traction)return {condition:'traction',value:shownPair(e.traction[name])};
  return {condition:'free',value:null};
 }
 
@@ -136,7 +140,7 @@ export function treeRows(doc,refusal=null,record=null){
   rows.push([`boundaries.${b}`,`${W.boundaries}: ${b}`,(s.condition==='free'?W.stress_free:
    `${s.condition==='velocity'?W.velocity:W.traction} (${c[0]} ${s.value[0]}, ${c[1]} ${s.value[1]})`)+
    mark(`physics.${name}.prescribed_velocity.${b}`)+mark(`physics.${name}.traction.${b}`)]);}
- rows.push(['body_force',W.body_force,e.body_force_density?`(${e.body_force_density.join(', ')})`:W.none]);
+ rows.push(['body_force',W.body_force,e.body_force_density?`(${shownPair(e.body_force_density).join(', ')})`:W.none]);
  rows.push(['element_size',W.element_size,String(doc.mesh?.element_size??'—')+mark('mesh')]);
  return rows;
 }
@@ -166,7 +170,7 @@ export function settingsOf(doc,selection,h,record=null){
    [['velocity',W.velocity],['traction',W.traction],['free',W.stress_free]],s.condition)+h.input('c0',`${c[0]}`,v[0])+h.input('c1',`${c[1]}`,v[1]))+
    (s.condition==='free'?'':`<p><button type="button" data-flow-move="${h.esc(key)}" data-delta="-1">${h.esc(W.move_up)}</button> <button type="button" data-flow-move="${h.esc(key)}" data-delta="1">${h.esc(W.move_down)}</button></p>`)+
    h.refusedAt(`boundaries.${key}`));}
- else if(group==='body_force'){const b=e.body_force_density??['',''];
+ else if(group==='body_force'){const b=shownPair(e.body_force_density);
   out.push(h.form('data-flow-body',W.body_force,h.input('c0',c[0],b[0])+h.input('c1',c[1],b[1]))+h.refusedAt('body_force'));}
  else if(group==='element_size')out.push(h.form('data-flow-size',W.element_size,h.input('element_size',W.element_size,doc.mesh?.element_size??''))+h.refusedAt('element_size'));
  return out.join('');

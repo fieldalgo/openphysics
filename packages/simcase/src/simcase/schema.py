@@ -72,6 +72,11 @@ def __getattr__(name: str):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
+def _written_at(table: dict, path: str):
+    """What was read at a path; a value annotated with an accepted warning is written at its ``value`` key."""
+    return table.get(path, table.get(f"{path}.value"))
+
+
 @dataclass
 class Document:
     data: dict[str, Any] = field(default_factory=dict)
@@ -209,11 +214,14 @@ class Document:
 
     def exact(self, path: str):
         """The exact SI value (a Fraction, or a list of them) of a tagged value or shape number, or None."""
-        return self._need_v03("exact()").exact.get(path)
+        return _written_at(self._need_v03("exact()").exact, path)
 
     def pm(self, path: str) -> int:
         """The picometre count of a shape number."""
-        return self._need_v03("pm()").pm[path]
+        found = _written_at(self._need_v03("pm()").pm, path)
+        if found is None:
+            raise KeyError(path)
+        return found
 
     def um(self, path: str):
         """The micrometre double of a length, from its exact value (hazard H2): never si / 1e-6."""
@@ -229,14 +237,17 @@ class Document:
         """The angle number meshine takes (hazard H3): the authored number when written in deg,
         else math.degrees of the SI value."""
         from fractions import Fraction
-        c = self._need_v03("degrees()").conversions[path]
+        c = _written_at(self._need_v03("degrees()").conversions, path)
+        if c is None:
+            raise KeyError(path)
         if c.unit_text == "deg":
             return float(Fraction(c.number_text))
         return math.degrees(c.value)
 
     def authored(self, path: str):
-        """The authored token (a string or a number) of a value."""
-        return self._need_v03("authored()").authored.get(path)
+        """The authored token (a string or a number) of a value; of an annotated value, the value's."""
+        found = _written_at(self._need_v03("authored()").authored, path)
+        return found["value"] if isinstance(found, dict) and "accept" in found else found
 
     def resolved_inputs(self) -> dict:
         """``{path: {"authored", "value", "unit"[, "length_unit"]}}`` of every authored input slot."""
