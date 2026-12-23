@@ -65,8 +65,10 @@ def scalar_sweep(level):
     A = level.A
     if A.format != 'bsr' or A.blocksize != (1, 1) or A.indices.dtype != np.int32 or A.data.dtype != np.float64:
         return None
-    from pyamg import amg_core
     n = A.shape[0]
+    if A.indices.size + n >= 2 ** 31:                    # the rows, each one entry longer, need int64 pointers
+        return None
+    from pyamg import amg_core
     pointers = A.indptr + np.arange(n + 1, dtype=np.int32)
     first = np.zeros(A.indices.size + n, dtype=bool)
     first[pointers[:-1]] = True
