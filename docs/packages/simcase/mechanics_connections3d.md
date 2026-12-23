@@ -151,7 +151,8 @@ conical seats, or a clamped part that no face joins to the rest. Name those face
 | `point_masses.<l>.mass`, `.rotational_inertia` | a rigid body on the point of link `<l>` (`mechanics.modes3d`): kg, and the inertia tensor `{"unit": "kg m^2", "values": [[…], […], […]]}` about the point. Put the point at the centre of mass |
 
 Held points and springs to ground count as supports. When the document has one, `supports` may be empty (`{}`), and
-`mechanics.modes3d` needs none.
+`mechanics.modes3d` needs none. The warning of too few elements in bending,
+[`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending), measures from them too.
 
 **Which link?** A rigid link stiffens the part where it is attached, a distributing link does not. Use the rigid one for a
 stout flange, the distributing one for a load that a soft or unknown part passes on. The galerkin page has the
