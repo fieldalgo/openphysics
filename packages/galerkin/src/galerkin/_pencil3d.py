@@ -89,6 +89,28 @@ def factorize(matrix):
     return solve, int(np.sum(factor.U.diagonal().real < 0))
 
 
+def unstable_static_modes(mesh, elastic, geometric, prestress_displacement, free) -> int:
+    """How many modes of the static state are unstable: the negative eigenvalues of K + K_sigma on the components that
+    the static solve leaves free.
+
+    ``elastic`` and ``geometric`` hold all components; ``free`` are those of the vibration, on which the caller has
+    found K + K_sigma positive definite. It is then positive definite on every subset of them, so static supports that
+    hold all the vibration's need no factorization. A state exactly at its buckling load counts as unstable.
+    """
+    if geometric is None or prestress_displacement is None:
+        return 0
+    held = np.zeros(3 * mesh.num_nodes, dtype=bool)
+    held[[3 * int(node) + int(component) for node, component in prestress_displacement]] = True
+    loose = np.flatnonzero(~held)
+    if np.isin(loose, free).all():
+        return 0
+    _, (tangent,) = scaled(elastic[loose][:, loose], ((elastic + geometric)[loose][:, loose],))
+    try:
+        return factorize(tangent)[1]
+    except Singular:                                   # a zero pivot: move the zero to the unstable side and count
+        return factorize(tangent - 1e-12 * sparse.identity(len(loose), format="csr"))[1]
+
+
 def scaled(elastic, matrices):
     """Diagonal scaling by the elastic stiffness: (scale, [scale * matrix * scale])."""
     scale = 1 / np.sqrt(elastic.diagonal())

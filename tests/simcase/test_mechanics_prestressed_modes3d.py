@@ -235,6 +235,7 @@ def test_the_summary_says_what_was_solved():
     assert [m["index"] for m in s["modes"]] == [1, 2, 3, 4, 5, 6]
     assert [m["frequency"] for m in s["modes"]] == [{"value": f, "unit": "Hz"} for f in result.frequency]
     assert [m["relative_residual"] for m in s["modes"]] == result.relative_residual.tolist()
+    assert s["unstable_static_modes"] == result.response.unstable_static_modes == 0
     assert s["maximum_relative_residual"] == result.relative_residual.max() <= 1e-6
     assert s["mesh"]["quadratic_nodes"] == len(result.arrays()["node_coordinates"]) > s["mesh"]["nodes"]
     assert s["field_units"]["frequency"] == "Hz" and s["field_units"]["temperature"] == "K"
@@ -299,6 +300,64 @@ def test_pm8_the_units_of_the_document_do_not_change_the_result():
     error = np.abs(np.asarray(solved(data).frequency) / solved(example()).frequency - 1).max()
     print(f"PM8: {error:.2e}")
     assert error <= 1e-9
+
+
+# ----------------------------------------------------------------------------- the static state (after the review)
+
+def warnings(document):
+    return [(d.code, d.path, d.acknowledged) for d in document.diagnostics if d.code.startswith("W-PRESTRESS")]
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_ps1_a_static_state_that_has_buckled_is_reported(order, tmp_path, capsys):
+    """1 % below and above the load at which the bar buckles as the cantilever that the static solve holds."""
+    buckling = bar(-1e8, order=order, supports={"z0": "fixed"}, count=1)
+    buckling["physics"]["bar"]["type"] = "mechanics.buckling3d"
+    critical = 1e8 * float(solved(buckling).load_factor[0])
+    below, above = (solved(pulled(-critical * f, order=order)) for f in (0.99, 1.01))
+    assert warnings(below.doc) == [] and below.summary()["unstable_static_modes"] == 0
+    assert warnings(above.doc) == [("W-PRESTRESS-UNSTABLE", P0 + ".prestress_supports", None)]
+    assert above.summary()["unstable_static_modes"] == above.response.unstable_static_modes >= 1
+    said = next(d.message for d in above.doc.diagnostics if d.code == "W-PRESTRESS-UNSTABLE")
+    assert "prestress_supports alone" in said and "mechanics.buckling3d" in said
+    if order == 1:
+        data = pulled(-critical * 1.01, order=1)
+        model = tmp_path / "m.json"
+        for reason, status in ((None, 3), ("a jig holds the bar while it is pressed", 0)):
+            if reason:
+                data["physics"]["bar"]["accept"] = {
+                    "W-PRESTRESS-UNSTABLE": reason, "W-P1-LOCKING": "the linear mesh is what this case checks"}
+            model.write_text(json.dumps(data), encoding="utf-8")
+            assert main(["run", str(model), "-q", "--strict", "-o", str(tmp_path / f"o{status}")]) == status
+        assert "W-PRESTRESS-UNSTABLE" in capsys.readouterr().err
+
+
+def test_ps6_a_support_that_only_the_static_solve_has_is_reported():
+    """The review's case: a bar warmed between two walls and then let go at one of them."""
+    data = bar(supports={"z0": "fixed"}, static={"z0": "fixed", "z1": "fixed"}, stress_free_temperature="300 K",
+               prescribed_temperature={"z0": "340 K", "z1": "340 K"})
+    data["materials"]["steel"].update(thermal_conductivity="50 W/(m K)", linear_expansion_coefficient="12e-6 1/K")
+    document = Document.from_dict(data)
+    document.validate()
+    where = P0 + ".prestress_supports"
+    assert warnings(document) == [("W-PRESTRESS-SUPPORT-RELEASED", where, None)]
+    said = next(d.message for d in document.diagnostics if d.code == "W-PRESTRESS-SUPPORT-RELEASED")
+    assert "holds z1: x, y, z and supports does not" in said and "z0" not in said and "constant load" in said
+    free = {d.path for d in document.diagnostics if d.code == "I-DEFAULT-BOUNDARY"}
+    assert P0 + ".supports.z1" in free and P0 + ".supports.z0" not in free
+    data["physics"]["bar"]["accept"] = {"W-PRESTRESS-SUPPORT-RELEASED": "the wall's push stays on"}
+    assert warnings(Document.from_dict(data)) == [("W-PRESTRESS-SUPPORT-RELEASED", where, "the wall's push stays on")]
+
+
+@pytest.mark.parametrize("supports, static, said", [
+    ({"z0": "fixed"}, None, None), ({"z0": "fixed"}, {"z0": "fixed"}, None),
+    ({"z0": "fixed", "z1": "fixed"}, {"z0": "fixed"}, None), ({"z0": "fixed", "z1": "fixed"}, {"z0": "fixed", "z1": "roller"}, None),
+    ({"z0": "fixed", "z1": "roller"}, {"z0": "fixed", "z1": "fixed"}, "z1: tangential"),
+    ({"z0": "fixed"}, {"z0": "fixed", "left": "roller", "top": "fixed"}, "left: normal; top: x, y, z")])
+def test_ps6_only_released_components_are_named(supports, static, said):
+    document = Document.from_dict(bar(supports=supports, static=static, body_force_density=["1 N/m^3", "0 N/m^3", "0 N/m^3"]))
+    found = [d.message for d in document.diagnostics if d.code == "W-PRESTRESS-SUPPORT-RELEASED"]
+    assert len(found) == (said is not None) and (said is None or f"holds {said} and" in found[0])
 
 
 # ----------------------------------------------------------------------------- refusals

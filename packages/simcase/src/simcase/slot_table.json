@@ -2625,6 +2625,7 @@
 {"kind": "enum", "pattern": "physics.*{mechanics.poroelasticity2d}.type", "physics_kind": "porous2d", "required": true, "values": ["mechanics.poroelasticity2d"]},
 {"forms": ["QS", "AV"], "kind": "material_property", "pattern": "physics.*{mechanics.poroelasticity2d}.youngs_modulus", "physics_kind": "porous2d", "quantity": "youngs_modulus"},
 {"code": "E-ABSOLUTE-AS-LOAD", "kind": "refused", "message": "an absolute pressure is not a load; give the gauge_pressure (the pressure above the surroundings)", "pattern": "physics.*{mechanics.prestressed_modes3d}.absolute_pressure", "physics_kind": "structural_dynamics3d"},
+{"kind": "accept", "pattern": "physics.*{mechanics.prestressed_modes3d}.accept", "physics_kind": "structural_dynamics3d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.prestressed_modes3d does not rotate the body; rotation is not taken in documents", "pattern": "physics.*{mechanics.prestressed_modes3d}.angular_velocity", "physics_kind": "structural_dynamics3d"},
 {"default": null, "default_reason": "absent: no body force (no value is assumed)", "forms": ["SL", "TA", "AV"], "kind": "quantity", "pattern": "physics.*{mechanics.prestressed_modes3d}.body_force_density", "physics_kind": "structural_dynamics3d", "quantity": "body_force_density"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{mechanics.prestressed_modes3d}.convection", "physics_kind": "structural_dynamics3d"},
