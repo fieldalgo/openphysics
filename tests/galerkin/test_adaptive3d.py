@@ -117,7 +117,7 @@ def test_two_regions_layered_patch_and_source():
 
 
 def test_q_each_bisection_halves_its_parent():
-    state = adaptive3d._Bisection(box_mesh(1.0, 1.0, 1.0, 1, 1, 1))
+    state = adaptive3d.KuhnBisection(box_mesh(1.0, 1.0, 1.0, 1, 1, 1))
     tets_before = state.tets.copy()
     p = state.coordinates()
     volume = lambda q, t: np.abs(np.linalg.det(q[t[:, 1:]] - q[t[:, :1]])) / 6.0

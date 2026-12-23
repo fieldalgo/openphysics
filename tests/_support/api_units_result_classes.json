@@ -148,6 +148,7 @@
     {"module": "galerkin.adaptive", "class": "AdaptiveIteration", "reason": "one record per solve in AdaptiveSteadyHeatResult.history"},
     {"module": "galerkin.adaptive3d", "class": "AdaptiveSteadyHeat3DResult", "reason": "returned by solve_steady_heat_adaptive_3d"},
     {"module": "galerkin.adaptive_elasticity", "class": "AdaptiveElasticityResult", "reason": "returned by solve_elasticity_adaptive"},
+    {"module": "galerkin.adaptive_elasticity3d", "class": "AdaptiveElasticity3DResult", "reason": "returned by solve_elasticity_adaptive_3d"},
     {"module": "galerkin.semiconductor", "class": "DriftDiffusionResult", "reason": "one bias point of the DriftDiffusionSweep that solve_drift_diffusion returns"},
     {"module": "galerkin.semiconductor", "class": "DriftDiffusionSweep", "reason": "returned by solve_drift_diffusion"},
     {"module": "galerkin.structural_harmonic3d", "class": "StructuralHarmonic3DResult", "reason": "returned by solve_structural_harmonic_3d"},

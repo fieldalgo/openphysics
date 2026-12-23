@@ -2549,6 +2549,17 @@ def _elasticity_adaptive():
                                            marking_fraction=0.5)
 
 
+def _elasticity_adaptive_3d():
+    from galerkin.adaptive_elasticity3d import solve_elasticity_adaptive_3d
+    from galerkin.mesh3d import box_mesh
+    return solve_elasticity_adaptive_3d, dict(mesh=box_mesh(1.0, 1.0, 1.0, 1, 1, 1), youngs_modulus=2e11,
+                                              poisson_ratio=0.3,
+                                              prescribed_displacement={("x0", c): 0.0 for c in range(3)},
+                                              traction={"x1": (1e6, 0.0, 0.0)}, body_force_density=(0.0, 0.0, -7e4),
+                                              relative_tolerance=0.1, node_count_limit=100, iteration_limit=1,
+                                              marking_fraction=0.5)
+
+
 def _steady_heat_adaptive_3d():
     from galerkin.adaptive3d import solve_steady_heat_adaptive_3d
     from galerkin.mesh3d import box_mesh
@@ -2844,6 +2855,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.adaptive:solve_steady_heat_adaptive": _steady_heat_adaptive,
                 # adaptive 2D elasticity (2026-12-23)
                 "galerkin.adaptive_elasticity:solve_elasticity_adaptive": _elasticity_adaptive,
+                # adaptive 3D elasticity (2026-12-23)
+                "galerkin.adaptive_elasticity3d:solve_elasticity_adaptive_3d": _elasticity_adaptive_3d,
                 # adaptive 3D heat (2026-12-15)
                 "galerkin.adaptive3d:solve_steady_heat_adaptive_3d": _steady_heat_adaptive_3d,
                 "galerkin.adaptive3d:kuhn_mesh": _kuhn_mesh,
