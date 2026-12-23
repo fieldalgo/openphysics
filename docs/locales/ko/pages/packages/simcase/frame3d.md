@@ -14,7 +14,8 @@
 
 골조에는 격자를 만드는 영역이 없습니다. 기하는 이름 붙은 절점·단면·부재로 된 `geometry.frame` 블록입니다. 다른
 기하 형태(직사각형, 영역, 버전 1 구성요소, 기계 블록)는 이 유형이 읽지 않고, 다른 유형은 골조 블록을 거부합니다
-(`geometry.frame`에서 `E-CONTRACT`). Studio의 **3D 골조** 화면이 이 유형을 열고 고치고 실행합니다
+(`geometry.frame`에서 `E-CONTRACT`). 같은 블록을 읽는 [대변위 골조](frame_large_displacement3d.md)
+(`mechanics.frame_large_displacement3d`)는 예외입니다. Studio의 **3D 골조** 화면이 이 유형을 열고 고치고 실행합니다
 ([작업 공간의 3D 골조](workspace.md#3d-골조)). `simcase.run`과 명령줄은 화면 없이 실행합니다.
 
 ```json
