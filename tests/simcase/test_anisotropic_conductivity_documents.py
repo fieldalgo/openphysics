@@ -148,7 +148,7 @@ def cooled():
 def test_g2_a_cube_against_the_triple_series(cooled):
     mesh = cooled.mesh
     corners, volumes = mesh.nodes[mesh.tets], mesh.volumes()
-    assert mesh.num_tets >= 5 * 16 ** 3 and np.isclose(volumes.sum(), 0.125e-9)
+    assert mesh.num_tets >= 5 * 16 ** 3 and np.isclose(volumes.sum(), 0.125e-9, atol=0)
     error = norm = 0.0
     for w, b in ((-0.8, [.25] * 4), *((0.45, np.full(4, 1 / 6) + np.eye(4)[i] / 3) for i in range(4))):  # degree 3
         points = np.einsum("n,tnd->td", b, corners)
