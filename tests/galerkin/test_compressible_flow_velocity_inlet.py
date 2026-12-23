@@ -338,7 +338,7 @@ def test_vi5_a_vacuum_at_the_inlet_stops_the_solve():
 
 
 def test_the_inside_gas_leaving_through_the_inlet_is_counted_and_named():
-    with pytest.warns(RuntimeWarning, match="SubsonicVelocityInflow 'left': gas inside moved out through the inlet"):
+    with pytest.warns(RuntimeWarning, match="SubsonicVelocityInflow 'left': the gas next to the inlet moved outward, toward it"):
         result = _small(cf.SubsonicVelocityInflow(prescribed_velocity=(0.3, 0.0), prescribed_temperature=1.0),
                         initial_velocity=(-0.3, 0.0), end_time=0.02)
     assert result.velocity_inflow_backflow_edge_stages > 0
