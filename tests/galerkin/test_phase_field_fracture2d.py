@@ -277,7 +277,7 @@ def test_a_load_step_that_raises_the_load_and_runs_the_crack_far_warns():
     with pytest.warns(Warning) as caught:              # also the coarse damaged triangles of the run-away band
         _solve(mesh, **kw)
     jumps = [w.message for w in caught if isinstance(w.message, PhaseFieldLoadStepWarning)]
-    assert len(jumps) == 1 and jumps[0].step_index == 0 and jumps[0].load_factor == 1.0
+    assert len(jumps) == 1 and jumps[0].step_indices == [0] and jumps[0].load_factors == [1.0]
     assert "the crack grew by about" in str(jumps[0])
     kw["prescribed_displacement"][("top", 1)] = 1e-5              # below the onset: the band forms, no crack grows
     with warnings.catch_warnings():
@@ -290,9 +290,11 @@ def test_a_coarse_crack_tip_warns_at_the_first_step_and_a_fine_one_does_not():
     with pytest.warns(PhaseFieldResolutionWarning) as caught:
         r = _solve(coarse, **dict(kw, load_factors=[0.5, 1.0]))
     resolution = [w.message for w in caught if isinstance(w.message, PhaseFieldResolutionWarning)]
-    # one warning per step, naming both the coarse damaged triangles of the held crack and the coarse tip
-    assert [w.step_index for w in resolution] == [0, 1]
-    assert all("damaged triangle" in str(w) and "largest damage driving force" in str(w) for w in resolution)
+    # one warning for the run, listing its steps and naming both the coarse damaged triangles of the held crack and
+    # the coarse tip
+    assert len(resolution) == 1 and resolution[0].step_indices == [0, 1] and resolution[0].load_factors == [0.5, 1.0]
+    assert "damaged triangle" in str(resolution[0]) and "largest damage driving force" in str(resolution[0])
+    assert str(resolution[0]).startswith("load factors [0.5, 1.0]: ")
     assert r.damage.max() == 1.0 and np.sort(r.damage)[-len(kw["prescribed_damage"]) - 1] < 0.5   # no crack grown
     fine, kw = _notched_plate(fine_at_tip=True)
     with warnings.catch_warnings():
@@ -511,6 +513,20 @@ def _cut_off_end(k):
     held.update({(int(n), 1): 2e-6 for n in np.flatnonzero(np.isclose(y, 2 * ELL) & (x < 4 * ELL))})
     return mesh, dict(prescribed_damage={int(n): 1.0 for n in cut}, prescribed_displacement=held,
                       traction={"right": (1e5, 0.0)}, load_factors=[0.5, 1.0], residual_stiffness=k)
+
+
+def test_a_cut_off_piece_on_a_symmetry_line_is_not_held_by_it():
+    """The piece beyond the broken row is held in y along the bottom (a symmetry line) but free in x, the direction
+    of its traction: it is not held, and it stops."""
+    mesh, kw = _cut_off_end(1e-6)
+    x, y = mesh.nodes.T
+    beyond = np.flatnonzero(np.isclose(y, 0.0) & (x > 6.3 * ELL))
+    kw["prescribed_displacement"].update({(int(n), 1): 0.0 for n in beyond})
+    with pytest.raises(PhaseFieldConvergenceError, match="separated under the traction"):
+        _solve(mesh, **kw)
+    # held in x as well, the piece carries the traction through its own support: no stop
+    kw["prescribed_displacement"].update({(int(n), 0): 0.0 for n in beyond[:1]})
+    _solve(mesh, **kw)
 
 
 @pytest.mark.parametrize("k", [1e-6, 0.0])
