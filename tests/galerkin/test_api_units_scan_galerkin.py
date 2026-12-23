@@ -847,6 +847,16 @@ def _acoustic_exterior_3d():
                                             incident=wave(**wave_kwargs), memory_limit=2.0 ** 30)
 
 
+def _vibroacoustic_exterior_3d():
+    from galerkin.mesh3d import box_mesh
+    from galerkin.vibroacoustics3d_exterior import solve_vibroacoustic_exterior_3d
+    return solve_vibroacoustic_exterior_3d, dict(
+        mesh=box_mesh(1, 1, 1, 1, 1, 1), frequency=20., mass_density=2700., youngs_modulus=70e9, poisson_ratio=.33,
+        fluid_mass_density=1.2, speed_of_sound=343., prescribed_displacement={(0, 0): 0.0},
+        body_force_density=(0., 0., 1.), traction={"x1": (1., 0., 0.)}, mass_proportional_damping_coefficient=1.,
+        stiffness_proportional_damping_coefficient=1e-6, incident=None, fluid_loading=True, memory_limit=2.0 ** 30)
+
+
 def _vibroacoustic_box():
     import numpy as np
     from galerkin.mesh3d import Mesh3D, box_mesh
@@ -2439,6 +2449,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # exterior acoustics by boundary elements (2026-12-23)
                 "galerkin.acoustics3d_boundary:PlaneWave": _plane_wave,
                 "galerkin.acoustics3d_boundary:solve_acoustic_exterior_3d": _acoustic_exterior_3d,
+                "galerkin.vibroacoustics3d_exterior:solve_vibroacoustic_exterior_3d": _vibroacoustic_exterior_3d,
                 "galerkin.vibroacoustics3d:solve_vibroacoustic_3d": _vibroacoustic_3d,
                 "galerkin.vibroacoustics3d:solve_vibroacoustic_modes_3d": _vibroacoustic_modes_3d,
                 "galerkin.section_convergence3d:check_section_mesh_convergence_3d": _section_convergence_3d,

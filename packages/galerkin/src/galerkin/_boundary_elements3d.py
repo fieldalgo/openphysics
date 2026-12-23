@@ -62,7 +62,7 @@ def _six_points():
     return np.array(points), weights / weights.sum()
 
 
-_FAR_RULES = {3: (np.array([[4.0, 1.0, 1.0], [1.0, 4.0, 1.0], [1.0, 1.0, 4.0]]) / 6.0, np.full(3, 1.0 / 3.0)),
+FAR_RULES = {3: (np.array([[4.0, 1.0, 1.0], [1.0, 4.0, 1.0], [1.0, 1.0, 4.0]]) / 6.0, np.full(3, 1.0 / 3.0)),
               6: _six_points()}
 
 
@@ -278,7 +278,7 @@ class _FarOperator:
             v = v * inverse
             summed = (self.sum @ (test @ (real * u - imag * v)).T).T \
                 + 1j * (self.sum @ (test @ (imag * u + real * v)).T).T
-            load = np.einsum("nt,tl->nl", summed, self.velocity)
+            load = summed if isinstance(self.velocity, str) else np.einsum("nt,tl->nl", summed, self.velocity)
         return nodes, out, load
 
     def _project(self, test, kernel):
@@ -322,7 +322,7 @@ def _pair_correction(geometry, k, beta, i, j, order_i, order_j, rule, velocity):
 def workspace_bytes(num_triangles, num_nodes, threads=None):
     """Estimated peak bytes of ``solve``: the matrix (factored in place) plus the integration's temporary arrays."""
     threads = thread_count() if threads is None else threads
-    q = len(_FAR_RULES[DEFAULT.far][1])
+    q = len(FAR_RULES[DEFAULT.far][1])
     tested = _block_triangles(num_triangles, q) * q                                  # test points of one far block
     block = 13 * 8 * tested * q * num_triangles + 6 * 16 * tested * num_nodes
     pairs = 80 * num_triangles * 8 * 8 + 2 * _PAIR_STEP * 16 * 24                     # pair lists and pending results
@@ -333,16 +333,23 @@ def _rows(num_nodes):
     return np.zeros((num_nodes, num_nodes), dtype=complex)
 
 
+#: ``velocity=EACH`` of ``assemble``: the load operator itself, one column per triangle
+EACH = "each"
+
+
 def assemble(geometry, k, alpha, velocity=None, quadrature=DEFAULT):
     """(A, B): the Burton-Miller matrix (N, N) and the loads -(V + alpha (M'/2 + K')) q (N, L) of the columns q of
-    ``velocity`` (T, L), the normal derivatives dp/dn per triangle (None without them)."""
+    ``velocity`` (T, L), the normal derivatives dp/dn per triangle (None without them). With ``velocity=EACH``, B is the
+    (N, T) matrix of that operator, as for the identity, without an array of T by T."""
     g, beta = geometry, alpha.imag
     touching = touching_pairs(g.triangles, g.num_nodes)
     near = near_pairs(g, quadrature.near, touching)
     excluded = tuple(np.concatenate([touching[n][c] for n in touching] + [near[c]]) for c in (0, 1))
     matrix = _rows(g.num_nodes)
-    loads = None if velocity is None else np.zeros((g.num_nodes, velocity.shape[1]), dtype=complex)
-    far = _FarOperator(g, k, beta, _FAR_RULES[quadrature.far], excluded, velocity)
+    each = isinstance(velocity, str) and velocity == EACH
+    columns = 0 if velocity is None else len(g.triangles) if each else velocity.shape[1]
+    loads = None if velocity is None else np.zeros((g.num_nodes, columns), dtype=complex)
+    far = _FarOperator(g, k, beta, FAR_RULES[quadrature.far], excluded, velocity)
     for nodes, block, load in ordered_stream(far, far.blocks()):
         matrix[nodes] += block
         if loads is not None:
@@ -364,12 +371,16 @@ def assemble(geometry, k, alpha, velocity=None, quadrature=DEFAULT):
 
     for j, (ti, tj, matrices, vectors) in ordered_stream(correct, items):
         np.add.at(matrix, (ti[:, :, None], tj[:, None, :]), matrices)
-        if loads is not None:
+        if each:
+            np.add.at(loads, (ti, j[:, None]), vectors)
+        elif loads is not None:
             for column in range(loads.shape[1]):
                 np.add.at(loads[:, column], ti, vectors * velocity[j, column][:, None])
     mass = g.mass().tocoo()
     np.add.at(matrix, (mass.row, mass.col), 0.5 * mass.data)
-    if loads is not None:
+    if each:
+        np.add.at(loads, (g.triangles, np.arange(len(g.triangles))[:, None]), -0.5 * alpha * g.area[:, None] / 3.0)
+    elif loads is not None:
         moment = g.area[:, None] / 3.0 * velocity
         for column in range(loads.shape[1]):
             loads[:, column] -= 0.5 * alpha * np.bincount(g.triangles.ravel(), np.repeat(moment[:, column].real, 3),
@@ -599,7 +610,7 @@ def _intensity_plan(geometry, k, body):
     would take more than a small part of the solve (or, on few triangles, a few seconds)."""
     g = geometry
     triangles = len(g.triangles)
-    samples = len(_FAR_RULES[6][1]) * triangles
+    samples = len(FAR_RULES[6][1]) * triangles
     limit = max(2e8, 2.0 * triangles ** 2)
     whole = far_degree(k * np.sqrt(np.max(np.sum(g.nodes ** 2, axis=1)))) + 1
     options = [(samples * 2.0 * whole ** 2, "whole", whole)] if 2 * whole ** 2 <= _MOST_DIRECTIONS else []
@@ -611,7 +622,7 @@ def _intensity_plan(geometry, k, body):
         directions = 2 * count ** 2
         if directions <= _MOST_DIRECTIONS and bodies * directions <= _MOST_AMPLITUDES:
             pairs = 0.5 * bodies * (bodies - 1)
-            own = len(_FAR_RULES[6][1]) * np.sum(np.bincount(body) * 2.0 * (degrees + 1.0) ** 2)
+            own = len(FAR_RULES[6][1]) * np.sum(np.bincount(body) * 2.0 * (degrees + 1.0) ** 2)
             options.append((own + directions * pairs * top / 5.0, "bodies", count))
     work, way, count = min(options, default=(np.inf, None, None))
     return (way, count) if work <= limit else (None, None)
@@ -631,7 +642,7 @@ def _plane_wave_part(degree, argument, cosine):
 
 def _whole_intensity(geometry, k, pressure, derivative, count):
     directions, weights = sphere_rule(count)
-    amplitude = far_amplitude(geometry, k, pressure, derivative, directions, _FAR_RULES[6])
+    amplitude = far_amplitude(geometry, k, pressure, derivative, directions, FAR_RULES[6])
     return float(np.sum(weights * (amplitude.real ** 2 + amplitude.imag ** 2)))
 
 
@@ -644,7 +655,7 @@ def _intensity_by_body(geometry, k, pressure, derivative, body, count):
     centres, degrees = _body_degrees(geometry, k, body)
     directions, weights = sphere_rule(count)
     amplitudes = [finer_directions(far_amplitude(geometry, k, pressure, derivative, sphere_rule(degrees[n] + 1)[0],
-                                                 _FAR_RULES[6], np.flatnonzero(body == n), centres[n]), count)
+                                                 FAR_RULES[6], np.flatnonzero(body == n), centres[n]), count)
                   for n in range(len(centres))]
     total = sum(float(np.sum(weights * (f.real ** 2 + f.imag ** 2))) for f in amplitudes)
     for a in range(len(centres)):
