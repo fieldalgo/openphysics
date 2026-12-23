@@ -699,7 +699,7 @@ The longest runs, P3 at 16 × 32 cells and P5 at R0/h = 8 and 12, run by hand wi
 | P8 | the elastic and contact paths | bit-identical to the base | one digest over a contact bar at a rigid plane and two damped cubes (Hencky, Mooney–Rivlin) equal to the base's; the stage-1 and contact tests pass unchanged |
 | P9 | seven injected defects | each caught by its criterion | five caught; **registered, not met** for (d) and (e), below |
 | P10 | refusals; a two-region bar at an interface | a, b: refused; c: the interface stress within 1e-10 | all refused; c: 7.7e-14 |
-| P11 | cost | non-slow tests ≤ 60 s; slow ≤ 15 min, files ≤ 900 s; one step at 1e5 tetrahedra ≤ 1 s | non-slow 9.8 s; slow **registered, not met**, 1,100 s against 900 s in total; each file within 900 s (411 s, 688 s); one step at 104,544 tetrahedra 0.58 s, setup included |
+| P11 | cost | non-slow tests ≤ 60 s; slow ≤ 15 min, files ≤ 900 s; one step at 1e5 tetrahedra ≤ 1 s | non-slow 9.8 s; slow **registered, not met**, 1,100 s against 900 s in total; each file within 900 s (411 s, 688 s); one step at 104,544 tetrahedra: 0.84 s on average over the first 90 steps, setup and seven step estimates included (corrected after a review; first reported as 0.58 s); a step that carries the estimate takes 5.1 s |
 | P12 | determinism | bit-identical repeats | identical |
 
 **P1-b, measured.**
@@ -751,7 +751,18 @@ The longest runs, P3 at 16 × 32 cells and P5 at R0/h = 8 and 12, run by hand wi
   (9.9 s and 1.4 s), measured beside four other runs.
 - The slow files take 1,100 s in all: the ladders 411 s, the Taylor file 688 s. They ran on four cores with three
   one-thread studies running beside them.
-- One step at 104,544 tetrahedra (the Taylor bar at R0/h = 12) takes 0.58 s, setup included.
+- One step at 104,544 tetrahedra (the Taylor bar at R0/h = 12): 0.84 s on average over the first 90 steps, setup
+  included. A step takes 0.47 s and the step estimate 4.7 s; it runs every 20 steps and at the outputs (seven times
+  in those 90 steps), so a step that carries it takes 5.1 s, and over a long run a step takes 0.71 s on average.
+  Measured beside three other runs.
+  - A review found that the estimate formed the gradient and the nodal volume ratio of the whole mesh again for
+    each chunk of 4,096 elements: 4.3 s at 105,456 tetrahedra and 17.4 s at 279,936. The step was first reported
+    as 0.58 s. The estimate now forms them once, and its value is
+    unchanged to the bit. On a deformed, 99.7 % plastic cube it takes 3.4 s and 8.8 s (4.6 s and 18.7 s
+    before), linear in the mesh. The neo-Hookean estimate takes 0.70 s and 1.85 s.
+  - The rest is the elastic Hencky tangent of the 9 × 9 bound, evaluated on every element; the neo-Hookean
+    estimate evaluates only the elements its cheap bounds cannot rule out. Next: a cheap upper bound for the
+    plastic body, registered before it is used.
 - Next: measure the slow files again without other jobs; if they stay above 15 min, move the P7 Taylor case
   (325 s) to the study.
 - The finest P3 and P5 meshes run longer than a test may, so they are studies, not tests.

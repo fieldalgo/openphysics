@@ -937,7 +937,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "without its volumetric part the bound is still above the true top frequency"
   - **Next action:** "Post hoc, after the judgement, two checks catch them:"
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "five caught"
-- **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): P11; Check: cost; Criterion: non-slow tests ≤ 60 s; slow ≤ 15 min, files ≤ 900 s; one step at 1e5 tetrahedra ≤ 1 s; Measured: non-slow 9.8 s; slow **registered, not met**, 1,100 s against 900 s in total; each file within 900 s (411 s, 688 s); one step at 104,544 tetrahedra 0.58 s, setup included
+- **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): P11; Check: cost; Criterion: non-slow tests ≤ 60 s; slow ≤ 15 min, files ≤ 900 s; one step at 1e5 tetrahedra ≤ 1 s; Measured: non-slow 9.8 s; slow **registered, not met**, 1,100 s against 900 s in total; each file within 900 s (411 s, 688 s); one step at 104,544 tetrahedra: 0.84 s on average over the first 90 steps, setup and seven step estimates included (corrected after a review; first reported as 0.58 s); a step that carries the estimate takes 5.1 s
   - **Cause:** "They ran on four cores with three one-thread studies running beside them."
   - **Next action:** "Next: measure the slow files again without other jobs; if they stay above 15 min, move the P7 Taylor case (325 s) to the study."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "1,100 s against 900 s in total"
