@@ -773,11 +773,13 @@ appear in the file, not by their number. Our files order variables by size, so m
 the wrong names and can attach element values to the wrong block; its node-set contents and coordinates match.
 
 `simcase.export.read_vtu(path)` reads a VTU file with the standard library and NumPy (no extra): the points,
-the cell blocks (the linear types vertex, line, triangle, quad, tetra, hexahedron, wedge and pyramid), the point
-and cell arrays in their stored types, and our `units` and `conventions` FieldData as JSON. It takes ascii,
+the cell blocks (the linear types vertex, line, triangle, quad, tetra, hexahedron, wedge and pyramid, and the
+quadratic edge `line3` (VTK 21) and triangle `triangle6` (VTK 22)), the point and cell arrays in their stored
+types, and our `units` and `conventions` FieldData as JSON. A quadratic cell keeps VTK's node order: the vertices,
+then the midpoints of the edges (0, 1), (1, 2) and (2, 0). It takes ascii,
 inline binary and appended (raw or base64) data, UInt32 or UInt64 headers, zlib compression and either byte
 order, as VTK and ParaView write them. Other `VTKFile` types, several pieces, LZ4 and LZMA compression,
-polygon, polyhedron and quadratic cells, and damaged data are refused by name. Wedges keep VTK's node order;
+polygon, polyhedron, the other quadratic and higher-order cells, and damaged data are refused by name. Wedges keep VTK's node order;
 meshio's own reader reorders them. The VTU fixtures VTK wrote are checked against VTK's stored readings and meshio 5.3.5's. meshio is also read live on the fixtures without an AppendedData section: from CPython 3.13.13 and 3.14.4 (gh-145264) meshio 5.3.5 cannot read appended data, so its readings of every fixture are stored values made on CPython 3.12 (`tests/simcase/reference_values/meshio/`). `simcase.export.write_vtu(data, path)` writes what `read_vtu` read as
 `export_fields` writes (meshio, zlib, the FieldData block; needs `simcase[export]`), so an export read and
 written again has the same bytes.

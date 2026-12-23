@@ -128,6 +128,28 @@ def test_vtu_reads_every_inline_encoding_bit_for_bit(fmt, header, compress):
     assert got["cell_data"]["principal_stress"].tobytes() == STRESS.tobytes()
 
 
+def _mixed(types, offsets, conn):
+    """An ascii VTU of six points and the given cells (VTK XML formats)."""
+    pts = " ".join(str(v) for v in [0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0.5, 0])
+    return ('<?xml version="1.0"?>\n<VTKFile type="UnstructuredGrid" version="1.0" byte_order="LittleEndian">'
+            f'<UnstructuredGrid><Piece NumberOfPoints="6" NumberOfCells="{len(types)}">'
+            f'<Points><DataArray type="Float64" NumberOfComponents="3" format="ascii">{pts}</DataArray></Points>'
+            f'<Cells><DataArray type="Int64" Name="connectivity" format="ascii">{" ".join(map(str, conn))}</DataArray>'
+            f'<DataArray type="Int64" Name="offsets" format="ascii">{" ".join(map(str, offsets))}</DataArray>'
+            f'<DataArray type="UInt8" Name="types" format="ascii">{" ".join(map(str, types))}</DataArray></Cells>'
+            '</Piece></UnstructuredGrid></VTKFile>')
+
+
+def test_vtu_reads_quadratic_triangles_and_lines_in_blocks():
+    got = X.read_vtu(_mixed([22, 3, 3], [6, 8, 10], [0, 1, 2, 3, 4, 5, 0, 1, 1, 2]))
+    assert got["types"].tolist() == [22, 3, 3]
+    assert [(t, b.tolist()) for t, b in got["blocks"]] == [(22, [[0, 1, 2, 3, 4, 5]]), (3, [[0, 1], [1, 2]])]
+    with pytest.raises(ValueError, match="offsets disagree"):
+        X.read_vtu(_mixed([22, 3], [3, 5], [0, 1, 2, 0, 1]))
+    with pytest.raises(ValueError, match="not read"):
+        X.read_vtu(_mixed([23], [8], [0, 1, 2, 3, 4, 5, 0, 1]))
+
+
 def test_vtu_refuses_appended_data_and_other_compressors():
     with pytest.raises(ValueError):
         X.read_vtu(vtu("binary").replace("</UnstructuredGrid>", '</UnstructuredGrid><AppendedData encoding="raw">'

@@ -451,3 +451,65 @@ def test_importing_the_readers_imports_neither_meshio_nor_netcdf4():
                           cwd=ROOT, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "[]"
+
+
+# ---- V5: quadratic edges and triangles (VTK 21 and 22) ---------------------------------------------------
+
+#: a hand-written ascii VTU after VTK's XML format: one quadratic triangle (VTK 22: vertices 0, 1, 2, then the
+#: midpoints of (0, 1), (1, 2), (2, 0)), one quadratic edge (VTK 21: ends 0, 1, then the midpoint) and one line
+QUADRATIC_ASCII = b"""<VTKFile type="UnstructuredGrid" version="0.1" byte_order="LittleEndian" header_type="UInt32">
+  <UnstructuredGrid>
+    <Piece NumberOfPoints="6" NumberOfCells="3">
+      <PointData>
+        <DataArray type="Float64" Name="u" format="ascii">0 1 2 0.5 1.5 1</DataArray>
+      </PointData>
+      <CellData>
+        <DataArray type="Int64" Name="tag" format="ascii">7 8 9</DataArray>
+      </CellData>
+      <Points>
+        <DataArray type="Float64" NumberOfComponents="3" format="ascii">0 0 0 1 0 0 0 1 0 0.5 0 0 0.5 0.5 0 0 0.5 0</DataArray>
+      </Points>
+      <Cells>
+        <DataArray type="Int64" Name="connectivity" format="ascii">0 1 2 3 4 5 0 1 3 1 2</DataArray>
+        <DataArray type="Int64" Name="offsets" format="ascii">6 9 11</DataArray>
+        <DataArray type="UInt8" Name="types" format="ascii">22 21 3</DataArray>
+      </Cells>
+    </Piece>
+  </UnstructuredGrid>
+</VTKFile>
+"""
+
+
+def test_read_vtu_reads_quadratic_edges_and_triangles_in_vtk_order(tmp_path):
+    path = tmp_path / "quadratic.vtu"
+    path.write_bytes(QUADRATIC_ASCII)
+    data = export.read_vtu(path)
+    assert [(kind, block.tolist()) for kind, block in data.cells] == [
+        ("triangle6", [[0, 1, 2, 3, 4, 5]]), ("line3", [[0, 1, 3]]), ("line", [[1, 2]])]
+    assert data.cell_data["tag"][0].tolist() == [7] and data.cell_data["tag"][2].tolist() == [9]
+    assert data.point_data["u"].tolist() == [0, 1, 2, 0.5, 1.5, 1]
+    # the offsets must follow the quadratic widths: a triangle6 counted as 3 nodes is refused
+    path.write_bytes(QUADRATIC_ASCII.replace(b">6 9 11<", b">3 6 8<"))
+    with pytest.raises(ValueError, match="offsets do not match"):
+        export.read_vtu(path)
+
+
+def test_quadratic_cells_written_by_write_vtu_read_as_meshio_reads_them_and_round_trip(tmp_path):
+    meshio = pytest.importorskip("meshio", reason="install the export extra: pip install 'simcase[export]'")
+    rng = np.random.default_rng(22)
+    points = np.column_stack([rng.random((9, 2)), np.zeros(9)])
+    cells = [("triangle6", np.array([[0, 1, 2, 3, 4, 5], [1, 6, 2, 7, 8, 4]])), ("line3", np.array([[0, 1, 3]])),
+             ("line", np.array([[2, 0], [6, 1]]))]
+    data = export.VtuData(points, cells, {"u": rng.random(9), "v": rng.random((9, 2))},
+                          {"q": [rng.random(2), rng.random(1), rng.random(2)]},
+                          {"units": {"u": "K"}, "conventions": {}})
+    first = export.write_vtu(data, tmp_path / "a.vtu")
+    ours, theirs = export.read_vtu(first), meshio.read(first)
+    assert [(k, b.tolist()) for k, b in ours.cells] == [(c.type, c.data.tolist()) for c in theirs.cells]
+    assert [(k, b.tolist()) for k, b in ours.cells] == [(k, b.tolist()) for k, b in cells]
+    assert ours.points.tobytes() == theirs.points.tobytes() == points.tobytes()
+    for name in ("u", "v"):
+        assert ours.point_data[name].tobytes() == theirs.point_data[name].tobytes() == data.point_data[name].tobytes()
+    assert [b.tobytes() for b in ours.cell_data["q"]] == [b.tobytes() for b in theirs.cell_data["q"]]
+    assert ours.field_data == {"units": {"u": "K"}, "conventions": {}}
+    assert export.write_vtu(ours, tmp_path / "b.vtu").read_bytes() == first.read_bytes()
