@@ -131,6 +131,7 @@ references and fixed thresholds.
 | State-space models as NumPy and MATLAB files and as FMI 3.0 units (FMU) | `galerkin.state_space_export.save_state_space`, `load_state_space`, `export_fmu` | [Contract, validation and limits](state_space_export.md) | — |
 | 3D natural frequencies under static load | `galerkin.prestressed_modes3d.solve_prestressed_modes_3d` | [Contract and verification](prestressed_modes3d.md) | |
 | 3D spinning solids: modes, Campbell diagram, critical speeds (rotating frame) | `galerkin.rotating_modes3d.solve_rotating_modes_3d`, `campbell_diagram_3d`, `critical_speeds_3d` | [Contract and verification](rotating_modes3d.md) | |
+| Bolt preload, rigid (RBE2) and distributing (RBE3) links, point springs and point masses of 3D solids | `galerkin.structural_connections3d.solve_connected_elasticity_3d`, `solve_connected_modes_3d` | [Contract, validation and limits](structural_connections3d.md) | [Bolted joint](../../../examples/galerkin/bolted_joint_3d.py) |
 | 3D harmonic structural response | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [Contract and verification](structural_harmonic3d.md) | |
 | 3D random base vibration | `galerkin.random_vibration3d.solve_random_vibration_3d` | [Contract and verification](random_vibration3d.md) | [Beam on a shaker](../../../examples/galerkin/cantilever_random_vibration_3d.py) |
 | 3D response spectrum analysis (seismic or shock design spectrum): peak modal displacement, stress, support reaction and base shear combined by SRSS or CQC (Der Kiureghian correlation), effective-mass ratios and mass captured, optional missing-mass correction | `galerkin.response_spectrum3d.solve_response_spectrum_3d`, `DesignSpectrum`, `cqc_correlation`, `combine_modal_responses` | [Contract, validation and limits](response_spectrum3d.md) | — |
@@ -246,6 +247,7 @@ src/galerkin/
   response_spectrum3d.py # Design spectra, SRSS and CQC combination, and the 3D response spectrum solve
   core_loss.py    # Magnetic core loss of computed fields (Steinmetz, iGSE, Bertotti), post-processing
   substructuring3d.py # Craig-Bampton reduction of 3D parts and the modes of their assembly
+  structural_connections3d.py # Bolt preload, rigid and distributing links, point springs of 3D solids
   fatigue.py      # Rainflow counting and Miner damage (Basquin, Coffin-Manson, mean stress corrections) of load histories
   fracture3d.py   # J, K_I, K_II, K_III along a planar 3D crack front (domain and interaction integrals)
   crack_growth.py # Paris-law crack growth life from a K table and a load history

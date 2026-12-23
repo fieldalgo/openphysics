@@ -263,10 +263,10 @@ def rigid_bodies(mesh, merged=None):
     linear tetrahedra and for straight-sided ten-node tetrahedra, whose stiffness is integrated
     exactly, with positive volumes and moduli.
     """
-    return _rigid_parts(mesh, merged)[0]
+    return rigid_parts(mesh, merged)[0]
 
 
-def _rigid_parts(mesh, merged=None):
+def rigid_parts(mesh, merged=None):
     """``rigid_bodies`` and the part of each element, numbered from 0."""
     tets = np.asarray(mesh.tets)
     corners = tets[:, :4]
@@ -319,7 +319,7 @@ def _modes(points, axes):
 
 
 def check_parts_held(mesh, fixed, merged, labels, body_of):
-    """Refuse a supported component of several rigid parts (``_rigid_parts``) whose parts can still move.
+    """Refuse a supported component of several rigid parts (``rigid_parts``) whose parts can still move.
 
     The only displacements without strain energy are one rigid motion per part, equal where parts share a
     node (tied nodes counted as one, ``merged``) and zero on the prescribed components: six unknowns per
@@ -880,7 +880,7 @@ class ElasticEquilibrium:
         # of a spring interface count as tied here: both its stiffnesses are positive, so a displacement
         # without energy is continuous across it.
         merged = None if connections is None else connected_components(connections, directed=False)[1]
-        parts, part_of = _rigid_parts(mesh, merged)
+        parts, part_of = rigid_parts(mesh, merged)
         if parts != components:
             check_parts_held(mesh, fixed, merged, solid_components(mesh, connections)[1], part_of)
         self.supports = np.array(sorted(fixed), dtype=int)
