@@ -221,9 +221,9 @@ flux, convection or source; `results.plots`. Each refusal of the rectangle form 
   node shared by regions they are the mixture values: all regions there share one temperature.
 - `triangle_regions`: each triangle's region index, in the order of the summary's `mesh.regions` (the feature names,
   then `background`).
-- Per time and region (one column per region): `region_stored_heat_per_depth`, `latent_heat_per_depth` =
-  Σᵢ wᵢʳ L_r f_r,ᵢ, `sensible_heat_per_depth` = the rest, and `melted_area` = Σᵢ wᵢʳ f_r,ᵢ.
-  `stored_heat_per_depth` is the total.
+- Per time and region (one column per region): `latent_heat_per_depth` = Σᵢ wᵢʳ L_r f_r,ᵢ,
+  `sensible_heat_per_depth` = the region's stored heat minus that, and `melted_area` = Σᵢ wᵢʳ f_r,ᵢ. Their sum is
+  the region's stored heat; `stored_heat_per_depth` is the total over regions.
 - The summary's `regions` block is keyed by region name: material, `kind` (`phase_change` or `inert`), the last
   time's latent and sensible heat and melted area, and the phase-change values.
 - The step rates, `heat_rate_imbalance_per_depth` and `iteration_count`, as in the rectangle form. The summary's

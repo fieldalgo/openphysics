@@ -70,11 +70,10 @@ FIELDS = {
     "iteration_count": ("iteration_count", "domain", "time[1:]", None),
 }
 #: the region form's arrays: the nodal fields as above; per region (one column per region in mesh order, the
-#: summary's ``mesh.regions``) the stored, latent and sensible heat and the melted area
+#: summary's ``mesh.regions``) the latent and sensible heat (their sum is the region's stored heat) and the melted area
 REGION_FIELDS = {**{k: v for k, v in FIELDS.items() if k not in ("melted_length", "latent_heat_per_depth",
                                                                    "sensible_heat_per_depth", "melted_area")},
                  "triangle_regions": (None, "triangles", None, None),
-                 "region_stored_heat_per_depth": ("stored_heat_per_depth", "regions", "time", None),
                  "latent_heat_per_depth": ("latent_heat_per_depth", "regions", "time", None),
                  "sensible_heat_per_depth": ("sensible_heat_per_depth", "regions", "time", None),
                  "melted_area": ("melted_area", "regions", "time", None)}
