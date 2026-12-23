@@ -270,6 +270,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `em.transient_eddy3d`의 `W-CURRENT-STEP`입니다. 이 모듈은 그중 16개를
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `em.transient_eddy3d`의 `W-CURRENT-STEP`,
 `thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의 `W-INFLOW-NO-INLET`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
+`acoustics.pressure3d`·`acoustics.thermoviscous2d`의 `W-POROUS-RANGE`·`W-POROUS-MESH`·`W-ABSORPTION-PLANE-WAVE`,
 `mechanics.phase_field_fracture2d`의 `W-RESOLUTION`입니다. 이 모듈은 그중 16개를
 `thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의 `W-INFLOW-NO-INLET`,
 `mechanics.phase_field_fracture2d`의 `W-RESOLUTION`, `fsi.steady2d`·`fsi.transient2d`의 `W-FSI-INTERFACE-POWER`와
