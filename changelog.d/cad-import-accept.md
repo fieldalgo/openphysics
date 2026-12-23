@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- CAD import: **a closed solid that fails only the kernel's check tests an import may accept can be imported with `"accept": "kernel_check"`, and every result says so (CAD document version 16 section 4.9).** The STEP and IGES listings give every solid `acceptable`. A closed solid the import refuses `invalid` gets one when its failed tests are all in the section's list (matched by class, number and name) and its kernel volume and display-mesh volume (chord 0.01 mm) differ by at most the mesh's area times 0.01 mm. It then holds the tests with their counts, the two volumes and that bound; any other solid gives `null`. The listing decides this with the repair hand-over in one judgment, before it measures the solids. An import with the key reads such a solid as it is, a `repair` after it working on that body, and the replay's reply gives the body `accepted` (its tests). Studio's records of a run that accepted a body end with `accepted_bodies`: steady heat, study and sweep records. Without the key the solid is refused `invalid`, or handed to a following `repair`, as before. An import judges the hand-over only when a `repair` follows it, and acceptability only under the key.
+
+## 한국어
+
+- CAD 가져오기: **커널 검사에서 가져오기가 받아들일 수 있는 시험만 통과하지 못하는 닫힌 솔리드를 `"accept": "kernel_check"`로 가져올 수 있고, 모든 결과가 그 사실을 알립니다(CAD 문서 버전 16 4.9절).** STEP과 IGES 목록은 모든 솔리드에 `acceptable`을 줍니다. 가져오기가 `invalid`로 거부하는 닫힌 솔리드가 다음 두 조건을 만족하면 값을 받습니다: 통과하지 못한 시험이 모두 그 절의 목록에 있고(클래스, 번호, 이름으로 맞춤), 커널 부피와 표시 메시(현 0.01 mm) 부피의 차가 메시 넓이 곱하기 0.01 mm 이하입니다. 그 값에는 시험과 그 횟수, 두 부피와 그 한계가 들어가고, 다른 솔리드는 `null`을 받습니다. 목록은 이를 수리 넘김과 한 번의 판정으로 정하며, 솔리드를 재기 전에 정합니다. 이 키가 있는 가져오기는 그런 솔리드를 읽힌 그대로 읽고, 그 뒤의 `repair`는 그 바디에 작업하며, 재생 응답은 그 바디에 `accepted`(그 시험들)를 줍니다. 바디를 받아들인 실행의 Studio 기록은 `accepted_bodies`로 끝납니다: 정상 열, 해석, 스윕 기록. 키가 없으면 그 솔리드는 전처럼 `invalid`로 거부되거나 뒤의 `repair`에 넘겨집니다. 가져오기는 뒤에 `repair`가 있을 때만 넘김을, 키가 있을 때만 받아들일 수 있는지를 판정합니다.
