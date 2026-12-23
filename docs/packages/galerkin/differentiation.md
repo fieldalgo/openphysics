@@ -213,7 +213,7 @@ of the pair. When a returned eigenvalue lies within 1e-8 relative
 problem, whether or not that one was returned (the requested count may cut a pair), the
 mode keeps its exact values and gets a `DegenerateModeWarning` and NaN
 derivatives, so a backward pass that uses it gives NaN instead of a wrong
-number. The nearest other eigenvalue is found densely for small problems and by
+number, and so does a higher derivative of it. The nearest other eigenvalue is found densely for small problems and by
 shift-invert Arnoldi next to each mode otherwise, one more factorization per
 mode. Outputs that the objective does not
 use contribute nothing, so the other modes keep their derivatives. Break the

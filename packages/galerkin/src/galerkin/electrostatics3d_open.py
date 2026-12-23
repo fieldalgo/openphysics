@@ -523,13 +523,20 @@ def _solve(mesh, shared, conductors, ground, density):
         raise ValueError("electrostatic solve failed the charge balance with infinity")
     electric = -local_gradient(shared["gradients"], mesh.tets, parts)
     displacement = (epsilon_0 * shared["eps_r"])[:, None] * electric
+    image_tets, image_gradients, weights = shared["image_field"]
+    beyond = local_gradient(image_gradients, image_tets, parts)
+    inside = common.element_flux(n, mesh.tets, shared["volumes"][:, None], shared["gradients"][:, None],
+                                 displacement[:, None])
+    outside = common.element_flux(n, image_tets, weights[:, None], image_gradients[:, None], -beyond[:, None])
+    common.check_charges(sets, residual, load, inside[0] + outside[0] + robin @ potential,
+                         inside[1] + outside[1] + abs(robin) @ abs(potential))
     energy = 0.5 * (potential @ (residual + load))
     charge = {name: _number(np.sum(reaction[nodes])) for name, (nodes, _) in sets.items()}
     charge[INFINITY] = _number(infinity)
     conductor_nodes = {name: readonly_copy(nodes) for name, nodes in reported.items()}
     return {"potential": potential, "electric": electric, "displacement": displacement, "energy": _number(energy),
             "load": load, "reaction": reaction, "residual": residual, "conductor_nodes": conductor_nodes,
-            "charge": charge, "total": _number(np.sum(load)), "parts": parts}
+            "charge": charge, "total": _number(np.sum(load)), "beyond": beyond}
 
 
 def _refuse_text(*pairs):
@@ -606,8 +613,7 @@ def capacitance_matrix_3d_open(mesh: Mesh3D, *, relative_permittivity, conductor
         results.append(_solve(mesh, shared, spec, ground, density))
     # The energy route integrates the element fields of the two balls and the Robin term on the sphere: it reads
     # neither the stiffness nor the reactions.
-    image_tets, image_gradients, weights = shared["image_field"]
-    beyond = [local_gradient(image_gradients, image_tets, r["parts"]) for r in results]
+    weights, beyond = shared["image_field"][2], [r["beyond"] for r in results]
     energy = np.array([[shared["volumes"] @ np.einsum("tj,tj->t", a["electric"], b["displacement"])
                         + weights @ np.einsum("tj,tj->t", e, f) + a["potential"] @ (shared["robin"] @ b["potential"])
                         for b, f in zip(results, beyond)] for a, e in zip(results, beyond)])
