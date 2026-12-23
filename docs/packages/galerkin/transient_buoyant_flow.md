@@ -58,7 +58,8 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   `"interface"`, no slip), P2 temperature on the whole mesh, SUPG (`stabilization="supg"`, the default, or
   `"none"`) with tau lagged, one flow block and pressure gauge per fluid part. The steady engine's coupled system
   is reused through hooks that leave its arithmetic unchanged when unused (its results hash bit-identically before
-  and after).
+  and after); both engines take it, with the input checks and warnings, from the package-private
+  `galerkin._buoyant_flow_common`.
 - **Masses.** The momentum mass `M` of each fluid part is rho-weighted (`galerkin.transient_navier_stokes`'s); the
   heat mass `M_T = int rho_c phi_i phi_j` is assembled on the whole mesh (rho_c per region).
 - **Time.** A uniform grid: equal steps to 1e-12 relative, or to the rounding of the instants at their level,
