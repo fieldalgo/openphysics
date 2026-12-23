@@ -2390,7 +2390,9 @@ step *Build sdists and validate installed wheels*).
    in **Return to Optical waveguide (2 runs)** instead (round 18; *Open model* read as if it might reset
    the model), or **Return to Optical waveguide** for a model without runs; since round 20 the words
    name the model (*Return to Heated silicon waveguide (1 run)*), so two such cards never read alike. While another model is shown, it shows the model as it was left, with its study
-   settings; from the model's own Library page it starts the model over, and the message says when that set study settings back. Its description ends in
+   settings; from the optical model's own Library page it sets the study settings back to
+   their defaults and keeps the shapes, the wavelength and the runs. When one of them is set, the card reads *Open Optical waveguide
+   with default study settings (2 runs kept)*, and the message says that Undo restores them. Its description ends in
    *Runs stay in this tab when you switch models; this browser can bring completed runs back after you
    close it.* (round 28, G4; *Runs stay in this tab until you close it.* before, which browser recovery
    contradicted): choosing a model keeps the runs this tab holds, and the restore offer brings back the

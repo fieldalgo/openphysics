@@ -540,6 +540,9 @@ leaveDialog.oncancel=event=>{event.preventDefault();endLeave(false);};
 const TEMPLATE_NAMES={'heated-waveguide':'Heated silicon waveguide',optical:'Optical waveguide',heat:'Heat conduction',joule:'Joule heating'};
 // The Library page (P3): headed by the project line and its name, which Rename sets; a card whose
 // model is in the project but not shown reads "In this project · N runs".
+const otherModelShown=()=>multiView.active()||m3View.active()||Object.values(OWN_PAGES).some(view=>view.active());
+/** Whether the optical model has study settings of its own, which its card sets back from its own Library page. */
+const studyChanged=()=>isOptical()&&applicationChosen()&&(state.modeCount!==DEFAULT_MODE_COUNT||state.groupIndex||!!state.openBoundary||state.searchTarget!=null);
 function libraryOptions(){
  const inProject={};
  if(workspaceInProject()&&multiView.active()&&workspaceCard())inProject[workspaceCard()]=runs.length;
@@ -547,7 +550,7 @@ function libraryOptions(){
  // round 18 (X10): every model of the project, shown or not, with its runs: its card reads "Return to model"
  const returnTo={};if(workspaceInProject()&&workspaceCard())returnTo[workspaceCard()]=workspaceCard()==='optical'?runs.length:0;if(multiView.inProject())returnTo['heated-waveguide']=multiView.projectRuns();
  for(const [id,view] of Object.entries(OWN_PAGES))if(view.document())returnTo[id]=view.records?view.records().length:view.record()?1:0;
- return {onOpenFile:()=>$('open-session').click(),inProject,returnTo,kept:cardKept(),project:{line:projectLine(),name:project.name,onRename:renameProject},model3d:model3dResume()};
+ return {onOpenFile:()=>$('open-session').click(),inProject,returnTo,restudy:!otherModelShown()&&studyChanged()?'optical':null,kept:cardKept(),project:{line:projectLine(),name:project.name,onRename:renameProject},model3d:model3dResume()};
 }
 // A browser restore of a record saved to a project file (S4, round 16): the project names that file
 // and its name again, so the header and Save name it. The project reads as saved when the record
@@ -592,7 +595,7 @@ function renameProject(value){
 function chooseTemplate(id){
  if(OWN_PAGES[id]?.active()){OWN_PAGES[id].show();topOfPage();return;}      // its own page's Library: back to it, its run goes on
  if(heldByRun())return;
- const away=multiView.active()||m3View.active()||Object.values(OWN_PAGES).some(view=>view.active());      // another model is shown
+ const away=otherModelShown();
  if(m3View.active())m3View.leave();
  if(magView.active())magView.leave();
  if(shellView.active())shellView.leave();
@@ -629,7 +632,7 @@ function openTemplateCard(id){
  }
  if(id==='heated-waveguide'){multiView.openTemplate({note:multiView.active()?null:opticalRunsNote()});return;}
  if(!leaveMultiphysics())return;projectId('workspace');
- const study=isOptical()&&(state.modeCount!==DEFAULT_MODE_COUNT||state.groupIndex||state.openBoundary||state.searchTarget!=null);
+ const study=studyChanged();
  Object.assign(state,templatePhysics(id));shortcutModes.clear();state.modeCount=DEFAULT_MODE_COUNT;state.groupIndex=false;state.openBoundary=null;state.searchTarget=null;ui.closedNear=null;ui.pmlCheck=false;newModelInputs=signature();select('Geometry');notice(isHeat()||isOptical()||isJoule()?'Model ready. Edit settings, review the study, then run explicitly.'+(study?' The study settings are back at their defaults; Undo restores them.':''):'Setup preview ready. Coupled calculation is unavailable.');
 }
 // Where the optical runs of this tab are while another model is open (Messages, on switching).
