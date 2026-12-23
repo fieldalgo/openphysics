@@ -129,10 +129,13 @@ Whitney/P1 보간을 규칙의 점에서 평가해 적분합니다. `E_t`(Whitne
 
 ```python
 import numpy as np
-from galerkin import rectangle_mesh
+from galerkin import disk_mesh
 from galerkin.kernels import solve_modes
 from galerkin.mode_overlap import normalize_vector, coupling_efficiency, confinement_factor, interpolate_vector_field
 
+mesh = disk_mesh([4.1e-6, 20e-6], [6, 10], 32)             # 클래딩 안의 광섬유 코어, 단위 m
+n_core, n_clad, k0, w0 = 1.4504, 1.4447, 2 * np.pi / 1.55e-6, 5.2e-6
+eps_r = np.where(mesh.regions == 0, n_core**2, n_clad**2)
 n_eff, space, et, ez = solve_modes(mesh, eps_r, k0, n_target=n_core, num_modes=4)
 et0, ez0 = normalize_vector(space, et[0], ez[0], n_eff[0], k0)           # Re P = 1
 gamma = confinement_factor(space, et0, ez0, eps_r, mesh.regions == 0)   # 영역 0의 에너지

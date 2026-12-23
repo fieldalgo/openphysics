@@ -9,6 +9,12 @@
 
 ```python
 from galerkin.homogenization import homogenize_conductivity, homogenize_elasticity, mirror_quarter_cell
+from galerkin.mesh import Mesh, rectangle_mesh
+
+grid = rectangle_mesh(0.5, 0.5, 16, 16)           # 셀의 1/4. 개재물은 셀 가운데의 정사각형
+inclusion = (grid.nodes[grid.triangles].mean(axis=1) > 0.25).all(axis=1)
+quarter_mesh = Mesh(grid.nodes, grid.triangles, grid.boundary, grid.boundary_edges,
+                    inclusion.astype(int), ["matrix", "inclusion"])
 cell = mirror_quarter_cell(quarter_mesh)          # 왼쪽 아래 4분의 1 셀의 아무 메시(예: meshine)
 k = homogenize_conductivity(cell, thermal_conductivity={"matrix": 0.3, "inclusion": 400.0})
 k.thermal_conductivity                            # (2, 2) W/(m K): 평균 열유속 = -K 평균 기울기

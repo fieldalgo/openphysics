@@ -18,8 +18,10 @@ evaluated at the 36 points of the 6x6 Gauss–Duffy rule of each triangle, the r
 integral of the Stokes solvers.
 
 ```python
+from galerkin.mesh import rectangle_mesh
 from galerkin.non_newtonian import Carreau, solve_non_newtonian_flow
 
+mesh = rectangle_mesh(3.0, 1.0, 12, 6)                    # a channel 1 m high, 3 m long
 law = Carreau(zero_shear_viscosity=1.0, infinite_shear_viscosity=0.01, time_constant=1.0, flow_behavior_index=0.4)
 result = solve_non_newtonian_flow(mesh, viscosity_model=law, mass_density=0.0,
                                   prescribed_velocity={"bottom": (0.0, 0.0), "top": (0.0, 0.0)},
