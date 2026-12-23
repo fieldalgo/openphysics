@@ -23,7 +23,8 @@ def cut(name):
 
 
 def test_a_loose_block_of_electrolyte_is_refused_and_a_level_solves_it():
-    for name, words in (("electrochemistry_binary_layer", "the concentration of M"),):
+    for name, words in (("electrochemistry_binary_layer", "the concentration of M"),
+                        ("electrochemistry_secondary_cell", "the electric potential")):
         data, physics = cut(name)
         wall = physics["electrodes"].pop("left")
         with pytest.raises(DocumentError, match=f"nothing sets {words}.*separate part of the electrolyte about x = 0.0002 m") as caught:
