@@ -290,7 +290,9 @@ python -m simcase fix model.json [--in-place]
 - `validate` prints the extent lines, the summary and every diagnostic; `--json` prints
   `{"valid", "extent", "diagnostics", "defaults_applied", "resolved_inputs"}`.
 - `run` prints the extent lines and the diagnostics before it meshes, and refuses as
-  `validate` would; its `log.txt` starts with the same lines.
+  `validate` would; its `log.txt` starts with the same lines. After the run it prints every
+  unacknowledged warning the run raised that the document's check had not (under "warnings
+  raised by the run:"), and `--strict` exits 3 for them, with the results written.
 - `explain` lists one row per input: path, authored text, SI value, canonical unit, the
   `length_unit` of a shape number; then one row per enum input (a physics `type`, a support,
   `model.type`, `element_order`, …) with its value as written and `"kind": "enum"`, printed

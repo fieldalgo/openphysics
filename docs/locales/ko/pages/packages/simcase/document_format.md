@@ -271,7 +271,9 @@ python -m simcase fix model.json [--in-place]
 - `validate`는 extent 줄, 요약, 모든 진단을 출력합니다. `--json`은
   `{"valid", "extent", "diagnostics", "defaults_applied", "resolved_inputs"}`를 출력합니다.
 - `run`은 메시를 만들기 전에 extent 줄과 진단을 출력하고 `validate`처럼 거부합니다. `log.txt`도
-  같은 줄로 시작합니다.
+  같은 줄로 시작합니다. 실행 뒤에는 문서 검사에서 나오지 않았는데 실행이 낸, 확인하지 않은 경고를
+  모두 출력하며("warnings raised by the run:" 아래), `--strict`는 그 경고에 대해 결과를 쓴 채 3으로
+  끝납니다.
 - `explain`은 입력마다 한 줄을 냅니다. 경로, 작성한 텍스트, SI 값, 정식 단위, 형상 숫자의
   `length_unit`; 그다음 열거형 입력(물리 `type`, 지지, `model.type`, `element_order` 등)마다 적힌 값과
   `"kind": "enum"`을 담은 한 줄(`path: value`로 출력); 그다음 각 기본값과 그 이유입니다. 열거형 줄은 문서
