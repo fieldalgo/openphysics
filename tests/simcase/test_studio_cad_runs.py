@@ -294,5 +294,7 @@ def test_an_error_in_a_study_the_reader_accepts_is_not_hidden(monkeypatch):
     def broken(*args):
         raise KeyError("a defect of ours")
     monkeypatch.setattr(cad_parts, "resolved", broken)
+    # the reader accepts the document: without the CAD worker it would answer that it is not installed
+    monkeypatch.setattr(cad_study.cad_replay, "replay", lambda doc: {"ok": True})
     with pytest.raises(KeyError, match="a defect of ours"):
         cad_study.check(document("plate", POTENTIALS, dict(kind="electric")), "study99", 1)
