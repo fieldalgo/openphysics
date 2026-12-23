@@ -37,7 +37,8 @@ from ._shared_edges import refuse_dropped, refuse_shared_edges
 from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS as _EDGE_WEIGHTS,
                                      exterior_mask as _exterior_mask, local_edges as _local_edges,
                                      per_triangle as _per_triangle, prescribed_temperatures as _prescribed,
-                                     source_values as _source, tag_edges as _tag_edges, supg_tau as _tau)
+                                     source_values as _source, tag_edges as _tag_edges, supg_tau as _tau,
+                                     enthalpy_terms as _enthalpy_terms)
 
 __all__ = ["ConjugateHeatResult", "region_submesh", "solve_conjugate_heat"]
 
@@ -457,28 +458,8 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
 
     # enthalpy flow and the terms of int rho_c u . grad T = exterior + divergence + interior jump
     T_local = temperature[cells]                                                   # (T, nb)
-    divergence = -float(np.einsum("t,tq,tq,qi,ti->", rho_c, w, div_u, phi, T_local))
-    all_local = _local_edges(t)
-    edge_flow = np.zeros((len(t), 3))
-    vertex_bary = np.eye(3)
-    for e, (i, j) in enumerate(_p2.LOCAL_EDGES):
-        b = (1 - s)[:, None] * vertex_bary[i] + s[:, None] * vertex_bary[j]        # (5, 3)
-        tangent = p[all_local[:, e, 1]] - p[all_local[:, e, 0]]                    # (T, 2), length included
-        normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1)                 # outward for ccw, |n| = length
-        u_e = np.einsum("qi,tic->tqc", _p2.basis(b), u_local)
-        T_e = np.einsum("qi,ti->tq", b if order == 1 else _p2.basis(b), T_local)
-        edge_flow[:, e] = rho_c * np.einsum("q,tqc,tc,tq->t", _EDGE_WEIGHTS, u_e, normal, T_e)
-    exterior_total = float(edge_flow[exterior_local].sum())
-    jump = float(edge_flow[~exterior_local].sum())
-    by_tag = {}
-    for tag in mesh.boundary_edges:
-        rows = tag_edges(tag, "outward_enthalpy_flow_per_depth")
-        local_of = {(int(a), int(b), int(k_)) for a, b, k_ in rows.tolist()}
-        total = 0.0
-        for a, b, k_ in local_of:
-            e = [tuple(x) for x in all_local[k_].tolist()].index((a, b))
-            total += float(edge_flow[k_, e])
-        by_tag[tag] = total
+    divergence, exterior_total, jump, by_tag = _enthalpy_terms(mesh, p, t, rho_c, w, div_u, phi, T_local, u_local,
+                                                               order, tag_edges)
 
     if order == 1:
         gradient = np.einsum("tad,ta->td", grad, T_local)
