@@ -59,14 +59,26 @@ def _water_contents(residual, saturated):
         raise ValueError("water contents need 0 <= residual_water_content < saturated_water_content <= 1")
 
 
+#: m, the most negative air_entry_head accepted: below it the law is a different soil model, not a regularisation
+AIR_ENTRY_HEAD_MINIMUM = -0.1
+#: a refusal for a soil with n below this and no air_entry_head names air_entry_head as the way out
+AIR_ENTRY_HINT_EXPONENT = 1.2
+
+
 class VanGenuchtenMualem:
     """van Genuchten (1980) retention with Mualem's (1976) conductivity, m = 1 - 1/n; saturated for h >= 0:
 
     Se = [1 + (alpha |h|)^n]^(-m),  theta = theta_r + (theta_s - theta_r) Se,  K = Ks Se^l [1 - (1 - Se^(1/m))^m]^2.
+
+    air_entry_head h_s (m, -0.1 <= h_s <= 0; None or 0 is the law above, bit for bit): the air-entry form of Vogel,
+    van Genuchten and Cislerova (2001) and Ippisch, Vogel and Bastian (2006). With G = [1 + (alpha |h|)^n]^(-m) and
+    S_c = G(h_s): for h < h_s, Se = G / S_c and K = Ks Se^l (N(G) / N(S_c))^2 with N(x) = 1 - (1 - x^(1/m))^m; for
+    h >= h_s the soil is saturated. It removes the unbounded dK/dh at saturation for n < 2, and it changes the soil:
+    on h < h_s, K is the law above times S_c^(-l) N(S_c)^(-2) (10.3 for a clay with n = 1.09 at h_s = -2 cm).
     """
 
     def __init__(self, *, residual_water_content, saturated_water_content, van_genuchten_alpha, van_genuchten_exponent,
-                 saturated_hydraulic_conductivity, pore_connectivity=0.5):
+                 saturated_hydraulic_conductivity, pore_connectivity=0.5, air_entry_head=None):
         tr = _soil_scalar(residual_water_content, "residual_water_content")
         ts = _soil_scalar(saturated_water_content, "saturated_water_content")
         al = _soil_scalar(van_genuchten_alpha, "van_genuchten_alpha")
@@ -83,12 +95,22 @@ class VanGenuchtenMualem:
         self.residual_water_content, self.saturated_water_content = tr, ts
         self.van_genuchten_alpha, self.van_genuchten_exponent = al, n
         self.saturated_hydraulic_conductivity, self.pore_connectivity = ks, ell
+        hs = None if air_entry_head is None else _soil_scalar(air_entry_head, "air_entry_head")
+        if hs is not None:
+            if hs > 0:
+                raise ValueError("air_entry_head must be <= 0 (m): the head at which the soil starts to desaturate")
+            if hs < AIR_ENTRY_HEAD_MINIMUM:
+                raise ValueError(f"air_entry_head {hs!r} m is below {AIR_ENTRY_HEAD_MINIMUM:g} m: larger air-entry "
+                                 "heads make a different soil model, not a regularisation of this one")
+            hs = None if hs == 0 else hs
+        self.air_entry_head = hs
 
     def __repr__(self):
+        air = "" if self.air_entry_head is None else f", air_entry_head={self.air_entry_head!r}"
         return (f"VanGenuchtenMualem(residual_water_content={self.residual_water_content!r}, saturated_water_content="
                 f"{self.saturated_water_content!r}, van_genuchten_alpha={self.van_genuchten_alpha!r}, "
                 f"van_genuchten_exponent={self.van_genuchten_exponent!r}, saturated_hydraulic_conductivity="
-                f"{self.saturated_hydraulic_conductivity!r}, pore_connectivity={self.pore_connectivity!r})")
+                f"{self.saturated_hydraulic_conductivity!r}, pore_connectivity={self.pore_connectivity!r}{air})")
 
     def water_content(self, *, pressure_head):
         """theta(h) at the pressure head (m)."""
@@ -163,6 +185,13 @@ def _vg_capacity(soil, h):
     return np.where(h < 0, (ts - tr) * m * n * al * a ** (n - 1.0) * (1.0 + a ** n) ** (-m - 1.0), 0.0)
 
 
+def _log_rest(a, n):
+    """log(a^n / (1 + a^n)) without cancellation: n log a - log1p(a^n) for a <= 1, -log1p(a^-n) for a > 1 (the first
+    form cancels for a dry soil, a >> 1: 1e-10 relative in K at h = -100 m for the Celia soil)."""
+    with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+        return np.where(a > 1.0, -np.log1p(a ** (-n)), n * np.log(a) - np.log1p(a ** n))
+
+
 def _vg_k(soil, h):
     """(K, dK/dh). 1 - Se^(1/m) is a^n / (1 + a^n) exactly (Se = (1 + a^n)^-m), so it is evaluated from a = alpha |h|,
     not from Se: through Se it cancels near saturation, and for n < 2 K then jumps by about eps^m between heads one
@@ -174,7 +203,7 @@ def _vg_k(soil, h):
     a = soil.van_genuchten_alpha * np.where(wet, -h, 1.0)
     an = a ** n
     s = (1.0 + an) ** (-m)                                   # Se
-    log_rest = n * np.log(a) - np.log1p(an)                  # log(1 - Se^(1/m)) = log(a^n / (1 + a^n))
+    log_rest = _log_rest(a, n)                               # log(1 - Se^(1/m)) = log(a^n / (1 + a^n))
     bracket = -np.expm1(m * log_rest)                        # 1 - (1 - Se^(1/m))^m without cancellation
     k = np.where(wet, ks * s ** ell * bracket ** 2, ks)
     dbracket = np.exp((m - 1.0) * log_rest) * s ** (1.0 / m - 1.0)
@@ -204,7 +233,41 @@ def _gardner_k(soil, h):
     return k, np.where(h < 0, soil.gardner_alpha * k, 0.0)
 
 
-_LAWS = {VanGenuchtenMualem: (_vg_theta, _vg_capacity, _vg_k),
+def _air_entry(soil):
+    """(S_c, the K factor S_c^(-l) N(S_c)^(-2)) of an air-entry soil (exact, through a^n / (1 + a^n))."""
+    n = soil.van_genuchten_exponent
+    m = 1.0 - 1.0 / n
+    a = soil.van_genuchten_alpha * (-soil.air_entry_head)
+    sc = (1.0 + a ** n) ** (-m)
+    d = -np.expm1(m * _log_rest(a, n))
+    return sc, sc ** (-soil.pore_connectivity) / d ** 2
+
+
+def _air_theta(soil, h):
+    if soil.air_entry_head is None:
+        return _vg_theta(soil, h)
+    sc, _ = _air_entry(soil)
+    tr, ts = soil.residual_water_content, soil.saturated_water_content
+    return np.where(h < soil.air_entry_head, tr + (ts - tr) * _vg_se(soil, h) / sc, ts)
+
+
+def _air_capacity(soil, h):
+    if soil.air_entry_head is None:
+        return _vg_capacity(soil, h)
+    sc, _ = _air_entry(soil)
+    return np.where(h < soil.air_entry_head, _vg_capacity(soil, h) / sc, 0.0)
+
+
+def _air_k(soil, h):
+    if soil.air_entry_head is None:
+        return _vg_k(soil, h)
+    _, factor = _air_entry(soil)
+    k, dk = _vg_k(soil, h)
+    wet = h < soil.air_entry_head
+    return (np.where(wet, factor * k, soil.saturated_hydraulic_conductivity), np.where(wet, factor * dk, 0.0))
+
+
+_LAWS = {VanGenuchtenMualem: (_air_theta, _air_capacity, _air_k),
          ExponentialGardner: (_gardner_theta, _gardner_capacity, _gardner_k)}
 # the laws evaluate both branches of np.where: the discarded branch may divide by zero or overflow, so NumPy's
 # floating-point messages are silenced there (no value that is kept is non-finite: dK/dh is made finite above)
@@ -621,6 +684,15 @@ class _Problem:
                 C += np.where(sat, self.ss[:, None], 0.0)
         return W, C, K, dK
 
+    def saturated_everywhere(self, h):
+        """Whether every element's nodes are at or above its soil's saturation head (0, or air_entry_head)."""
+        H = h[self.tris]
+        for soil, idx in zip(self.soils, self.groups):
+            head = getattr(soil, "air_entry_head", None)
+            if np.any(H[idx] < (0.0 if head is None else head)):
+                return False
+        return True
+
     def stored(self, h=None, W=None):
         W = self.local(h, need_derivatives=False)[0] if W is None else W
         return float(np.sum(self.area[:, None] / 3.0 * W))
@@ -850,6 +922,18 @@ class _Stepper:
 
 # -- transient ---------------------------------------------------------------------------------------------------
 
+def _air_entry_hint(problem):
+    """The refusal's hint for van Genuchten-Mualem soils with n < AIR_ENTRY_HINT_EXPONENT and no air_entry_head."""
+    steep = [s for s in problem.soils if isinstance(s, VanGenuchtenMualem) and s.air_entry_head is None
+             and s.van_genuchten_exponent < AIR_ENTRY_HINT_EXPONENT]
+    if not steep:
+        return ""
+    return (f"; a soil has van_genuchten_exponent {min(s.van_genuchten_exponent for s in steep):g} < "
+            f"{AIR_ENTRY_HINT_EXPONENT:g}, whose K falls steeply just below saturation: air_entry_head (for example "
+            "-0.02 m) removes that slope, and it changes the soil (K grows by a constant factor below the air-entry "
+            "head)")
+
+
 def _initial_head(value, points):
     if callable(value):
         pc.numpy_only(value, "initial_pressure_head", _MODULE)
@@ -992,7 +1076,9 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
     passes = _count(seepage_passes, "seepage_passes", 1)
     times = pc.time_grid(time, "backward_euler")
     h = _initial_head(initial_pressure_head, problem.nodes)
-    if not len(problem.fixed_heads) and not len(problem.seep) and problem.ss is None and np.all(h >= 0):
+    # saturated everywhere (h >= 0, or h >= air_entry_head of the element's soil): the storage has no derivative
+    if (not len(problem.fixed_heads) and not len(problem.seep) and problem.ss is None
+            and problem.saturated_everywhere(h)):
         raise ValueError("the soil starts saturated with specific_storage 0 and no prescribed_pressure_head or "
                          "seepage_face: the storage has no derivative and the head has no level")
     stepper = _Stepper(problem, solver == "newton", head_tol, res_tol, limit, passes)
@@ -1008,6 +1094,7 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
             if depth >= halvings:
                 hint = ('; nonlinear_solver="newton" may converge where modified Picard does not (the solver is not '
                         "switched automatically)") if solver == "picard" else ""
+                hint += _air_entry_hint(problem)
                 raise RichardsConvergenceError(
                     f"solve_richards: the step to t = {float(t1)!r} s failed after {depth} halvings: {why}{hint}"
                 ) from why
@@ -1138,7 +1225,8 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
             total_passes += npass
     except _Failure as why:
         raise RichardsConvergenceError(
-            f"solve_steady_richards: no converged solution at continuation step {k} of {steps}: {why}") from why
+            f"solve_steady_richards: no converged solution at continuation step {k} of {steps}: {why}"
+            f"{_air_entry_hint(problem)}") from why
     finally:
         problem.fluxes = fluxes
     rates = problem.rates(R, active, given, drain_rates)
