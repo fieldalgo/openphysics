@@ -308,6 +308,22 @@ and what stopped it, with `factorized` false. With less than 120 s of the run le
 `memory` refusal is the answer and says so; a second solve that is refused (for example `unsolved`) gives its own
 refusal.
 
+**An order 2 iteration that cannot finish in time.** The solve child is told how much of the run's time is left
+when it starts (900 s for the first solve, the remainder for the second). Its order 2 elastic iteration gets that
+time minus 5 s, kept for the answer, as a limit (`galerkin.elasticity3d.iteration_time_limit`). After the solve, the answer (stress recovery, the record and
+its JSON) took at most 0.7 s at 514,227 unknowns. The iteration
+stops once its solve provably cannot end in time: after the first conjugate-gradient call, each of the at least
+four calls takes at least 0.6 of its time. Without that, it would run until the run's own time limit refused it.
+Where the factorization is allowed, it then factors. Otherwise the `CAD_STRUCTURE` `unsolved` refusal says the
+iteration would not finish within the run's time, after how many iterations and seconds, and the least time it
+needed. `params` add `stopped` `time`, `elapsed_s`, `at_least_s` and `iterations`. Where the factorization's bound
+is a number (not `referee_capped`, `referee_failed` or after a memory stop) and the machine has that much physical
+memory (as the operating system reports it on Linux and macOS), the words also name the memory limit that would
+let it be factored and where it is set (the server's `OPENPHYSICS_CAD_MEMORY_LIMIT_MB`). Elsewhere raising the limit could not help, so they do not. Nothing else compares the two
+methods' times: neither is faster on every model. A compact cylinder of 139,968 unknowns took 74 s with AMG and
+850 s factored (9.4 GB). A stacked bond of 60,897 took 29 s with AMG and 20 s factored. Bodies that reach far from
+their supports are factored at once by the reach rule.
+
 **Sweeps.** The points run in the order of their values, each a whole run (its document's checks,
 meshing, the size checks, the solve). A refused point is recorded with its code, path and params and
 the next point runs; cancelling keeps the finished points and marks the running one and the rest
