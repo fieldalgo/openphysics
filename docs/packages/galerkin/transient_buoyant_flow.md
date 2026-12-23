@@ -107,7 +107,11 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   (from about 1e-7 K at 300 K, judged at the default tolerance) and the inputs hold a temperature difference, the
   result warns ("rounding limits the resolution", as the steady engine), at the step where the excess is
   largest: at Ra 1e5 on 4 × 4, 1e-8 K at 300 K is warned (the velocity 1.0e-5 off the same run at 0 K; 5.2e-4 while the floor could end a falling iteration), while
-  that run, 1e-4 K at 300 K and an isothermal start stay quiet. The T1a, T2, T3b(i) and T8 runs are
+  that run, 1e-4 K at 300 K and an isothermal start stay quiet. The warning says the velocity can be wrong by at
+  least about eps T0 / dT (at least about 10 x eps T0 / dT after a stop at x > 1 eps of the terms). Both numbers
+  were measured on the steady side-heated air square and are no bounds: the 1e-8 K run here is 1.0e-5 off against
+  6.7e-6 stated, and in the steady engine heat entering through a wall flux or a volume source gave 2 to 12 times the
+  stated value. The T1a, T2, T3b(i) and T8 runs are
   bit-identical with and without the floors.
 - **SUPG in time.** The strong residual carries the step's discrete time derivative,
   `rho_c (D_t T + u . grad T) - k lap T - Q`, so the scheme stays consistent: this adds
