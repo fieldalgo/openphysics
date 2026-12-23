@@ -69,9 +69,18 @@ raises `AttributeError` that names the total):
 These checks raise `ValueError`, and nothing is repaired:
 
 - a nonfinite stiffness, load or solution;
-- a free residual above `1e-10` of `max(abs(K) abs(V) + abs(f))`;
+- a free residual above `1e-10` of `max_i(sum_j abs(K_ij (V_j - V_i)) + abs(f_i))`, the size of the flux itself;
+- a held node that does not hold its prescribed potential;
 - a per-component charge balance off by more than `1e-10` of the summed magnitudes;
 - a singular system.
+
+`K V` is formed as `sum_j K_ij (V_j - V_i)`, from potential differences, since every row of `K` sums to zero.
+The product `K V` itself subtracts numbers of the size `eps V` and loses as many digits as the permittivity
+ratio has. The solve is corrected once with its own factor and keeps the potential as a sum of two arrays until
+the fields, charges and energy are formed. A layered plate with a permittivity ratio of `1e6` gives its exact
+capacitance to `1e-15`, with the dense layer on either conductor; the product lost up to `7e-9` there and the
+checks above refused it. [2D electrostatics](electrostatics.md) and the
+[open boundary](electrostatics_3d_open.md) still form the product.
 
 `capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground, shared_factor=None)` returns the Maxwell
 capacitance matrix in F of the conductors `{name: node ids}` in their dictionary order, against
