@@ -4495,6 +4495,7 @@
   "generated_heat_rate_per_depth": "heat_rate_per_depth",
   "gravitational_acceleration": "gravitational_acceleration",
   "gravity_direction": "gravity_direction",
+  "grid_refinement": "grid_refinement",
   "group_index": "group_index",
   "growth_rate": "growth_rate",
   "half_wave_count": "half_wave_count",

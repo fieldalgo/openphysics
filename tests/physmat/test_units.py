@@ -1182,9 +1182,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # small-strain limits): 285 and 187 until then.
     # W-CONTACT-SURFACE-EDGE of mechanics.contact3d (a slave node beside its rigid surface, behind its continuation):
     # 310 and 209 until then.
-    assert len(codes) == 311
+    # W-MHD-END-FIELD, W-MHD-FACTORIZATION and W-MHD-MEMORY of flow.mhd3d: 311 and 210 until then.
+    assert len(codes) == 314
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 210
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 213
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 42
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1821,7 +1822,8 @@ MOVING_CONDUCTOR3D_MENUS = {"axis_direction": ("1",), "lorentz_torque": ("N mm",
 MOVING_CONDUCTOR3D_OUTPUT_ONLY = {"lorentz_force": "N", "magnetic_peclet_number": "1"}
 # The registry additions of galerkin.mhd_duct (the Hartmann number is also a result), and the flow rate of
 # refsol.stokes, which this solver also takes.
-MHD_DUCT_MENUS = {"wall_sheet_conductance": ("S",), "hartmann_number": ("1",), "volumetric_flow_rate": ("m^3/s",)}
+MHD_DUCT_MENUS = {"wall_sheet_conductance": ("S",), "hartmann_number": ("1",), "volumetric_flow_rate": ("m^3/s",),
+                  "grid_refinement": ("1",)}
 #: galerkin.duct_heat: the heat per metre of duct through walls of one temperature, and what it returns
 DUCT_HEAT_MENUS = {"axially_uniform_heat": ("W/m",), "inlet_temperature": ("K", "mK", "degC"),
                    "bulk_temperature": ("K", "mK", "degC"), "wall_temperature": ("K", "mK", "degC")}
@@ -3205,7 +3207,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert "api" in units.quantity(name).places, name
     # galerkin.elastohydrodynamic's line contact with heat adds temperature_viscosity_coefficient (api): 913 and 1218 until then.
     assert units.quantity("temperature_viscosity_coefficient").places == ("api",)
-    assert len(units._ENTRIES) == 914 and len(names) == 1219
+    # simcase's flow.mhd3d documents scale the kind's own grid with grid_refinement (document): 914 and 1219 until then.
+    assert units.quantity("grid_refinement").places == ("document",)
+    assert len(units._ENTRIES) == 915 and len(names) == 1220
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

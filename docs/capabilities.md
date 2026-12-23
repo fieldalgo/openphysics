@@ -142,7 +142,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Liquid-metal duct flow in a magnetic field | 2D | steady | linear | `mhd_duct` | `flow.mhd_duct2d` | no | [page](packages/galerkin/mhd_duct.md#validation) |
 | Temperature in a liquid-metal duct | 2D | steady | linear | `duct_heat` | Python only | no | [page](packages/galerkin/duct_heat.md#validation) |
 | Liquid-metal flow in a magnetic field | 2D | steady | nonlinear | `mhd` | `flow.mhd2d` | no | [page](packages/galerkin/mhd.md#validation) |
-| Liquid-metal flow in a magnetic field | 3D | steady | nonlinear | `mhd3d` | Python only | no | [page](packages/galerkin/mhd.md#validation) |
+| Liquid-metal flow in a magnetic field | 3D | steady | nonlinear | `mhd3d` | `flow.mhd3d` | no | [page](packages/galerkin/mhd.md#validation) |
 | Non-Newtonian flow | 2D | steady | nonlinear | `non_newtonian` | Python only | no | [page](packages/galerkin/non_newtonian.md#validation) |
 | Turbulence (RANS, Spalart-Allmaras) (experimental) | 2D | steady | nonlinear | `rans` | Python only | no | [page](packages/galerkin/rans.md#validation) |
 | Two-phase flow with surface tension (level set) | 2D | transient | nonlinear | `level_set` | Python only | no | [page](packages/galerkin/level_set.md#validation) |
