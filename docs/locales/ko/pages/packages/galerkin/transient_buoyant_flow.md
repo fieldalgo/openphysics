@@ -98,7 +98,8 @@ result.fields_at(points, level=-1)        # 저장한 필드를 점 (P, 2) m에�
   `initial_velocity`로 이어 갈 수 있습니다.
 - **초기 상태.** `initial_temperature`(스칼라, 메시 P2 자유도의 (N + E,) 배열, 또는 호출 가능 객체 (x, y))와
   `initial_velocity`(기본은 정지; 유체 부분 메시 P2 자유도의 (n_f + e_f, 2) 배열, 또는 호출 가능 객체 (x, y))를
-  지정 자유도까지 주어진 그대로 씁니다(사영하지 않으므로 초기 압력층이 생길 수 있습니다). 또는 `initial=`에
+  지정 자유도까지 주어진 그대로 씁니다(사영하지 않으므로 초기 압력층이 생길 수 있습니다). 값은 실수여야 합니다: 복소수를 돌려주는 호출 가능 객체(여기나
+  `prescribed_temperature`의 것)는 거부합니다. 또는 `initial=`에
   `BuoyantFlowResult`(한 수준: 첫 단계가 후진 Euler)나 `TransientBuoyantFlowResult`를 줍니다. 후자는 마지막 두 수준으로
   BDF2를 이어 가며, `time[0]`은 그 마지막 시각이어야 하고 시간 간격은 그 `time_step`입니다. 그래서 결과에서 이어 간
   풀이는 끊지 않은 풀이와 비트 단위로 같습니다(확인 T7). 그 결과는 같은 메시, 같은 유체의 것이어야 합니다:
