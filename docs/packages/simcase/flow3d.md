@@ -110,7 +110,7 @@ counts, and for Navier–Stokes the residuals and the step count. `save` writes 
   end tractions, a hydrostatic box with a stress-free top, rigid translation with every face prescribed: within
   1e-9 of their scales (1e-10 for the translation velocity).
 - Developed flow in the square duct (side a, plug inlet U, stress-free outlet) against the series solution
-  Q = k a⁴ G/μ, k = 0.0351443: the least-squares pressure slope over 2 mm ≤ z ≤ 4 mm. Relative error 1.32e-3 at h = 0.25 mm (registered ≤ 2e-2); the outlet carries the inlet flow to 1e-9. The registered finer level, h = 0.125 mm (165,700 unknowns, slow tier), has not been judged: its sparse LU needed more than 11 GiB and was stopped for lack of memory on a 16 GiB machine.
+  Q = k a⁴ G/μ, k = 0.0351443: the least-squares pressure slope over 2 mm ≤ z ≤ 4 mm. Relative error 1.32e-3 at h = 0.25 mm (registered ≤ 2e-2); the outlet carries the inlet flow to 1e-9. The registered finer level, h = 0.125 mm (165,700 unknowns, slow tier), gives 1.03e-4 (registered ≤ 1e-2 and below the coarser level), the outlet to 1e-9. A document's sparse LU did not fit in 16 GiB there, so the test solves this level with galerkin's `minres-amg` at a relative tolerance of 1e-10 (0.9 GiB); at h = 0.25 mm the two solvers give the same pressure slope to 5e-12.
 - The Navier–Stokes duct at Re 10 against the same reference over 3 mm ≤ z ≤ 6 mm. Relative error 1.32e-3 at h = 0.25 mm (registered ≤ 2e-2), 4 nonlinear steps. The developed
   region is convection-free, so this checks the developed limit; the inertial entry flow is checked only
   through the direct galerkin call.
