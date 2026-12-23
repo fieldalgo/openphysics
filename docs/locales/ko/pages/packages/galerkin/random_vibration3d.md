@@ -35,7 +35,7 @@ print(response.rms_displacement[tip, 2].mean(), response.effective_mass / respon
 - 질량 정규화된 최저 `mode_count`개 모드 $\phi_i$를 중첩한다.
 - 참여 계수는 $\Gamma_i=\phi_i^T(Mr)$(kg^1/2)이고, 유효 질량은 $\Gamma_i^2$(kg)이다.
 - 감쇠는 둘 중 하나로 준다.
-  - `modal_damping_ratio` $\zeta$: 한 값 또는 모드마다 한 값이며, 각각 0보다 크고 1보다 작다(2 %는 0.02).
+  - `modal_damping_ratio` $\zeta$: 한 값 또는 모드마다 한 값이며, 각각 0보다 크다. 비율이므로 2 %는 0.02이고, 1 이상은 경고와 함께 푼다.
   - Rayleigh 계수 `mass_proportional_damping_coefficient` $\alpha$(1/s)와 `stiffness_proportional_damping_coefficient` $\beta$(s): $\zeta_i=\alpha/(2\omega_i)+\beta\omega_i/2$가 된다.
 - 감쇠는 기저에 대한 상대 운동에 작용한다.
 
