@@ -30,7 +30,7 @@ import time
 
 import numpy as np
 
-from . import fatigue_life, thermal3d as t3, thermal3d_natural
+from . import fatigue_life, mesh3d_locking, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -1223,6 +1223,12 @@ ELASTIC_FIELDS = {k: v for k, v in FIELDS.items() if k in (
     "applied_force", "reaction_force", "residual_force", "prescribed_node_ids", "prescribed_components")}
 
 
+#: what solves the same problem without locking, the end of the ``W-P1-LOCKING`` message (``mesh3d_locking``)
+ELASTIC_UNLOCKED = ("solve it as mechanics.plasticity3d with element_order 2 and a yield_stress that is not reached, or "
+                    "with galerkin.hexahedra in Python")
+MODES_UNLOCKED = "solve it on a QuadraticMesh3D with galerkin's solve_prestressed_modes_3d in Python"
+
+
 def _slots_elastic():
     p = "physics.*{" + ELASTIC + "}"
 
@@ -1244,6 +1250,7 @@ def _slots_elastic():
            obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
            q("body_force_density", "body_force_density", ("SL", "TA"), default=None,
              default_reason="absent: no body force (no value is assumed)"),
+           {"pattern": f"{p}.accept", "kind": "accept"},
            refused("prescribed_displacement", f"{ELASTIC} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
                    "a prescribed nonzero displacement is not taken yet"),
            refused("gravitational_acceleration", "gravity needs mass_density, which this release does not read; "
@@ -1521,6 +1528,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
     check_size(mesh)
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
+    mesh3d_locking.warn(doc, mesh, fixed, ELASTIC_UNLOCKED)
     traction, load_mesh = _load_inputs(doc, mesh, built, fixed, supports)
     kwargs = elastic_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
@@ -1702,6 +1710,7 @@ def _slots_modes():
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            {"pattern": f"{p}.mode_count", "kind": "quantity", "quantity": "mode_count", "forms": ["BC"],
             "required": True},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            refused("absolute_pressure", "an absolute pressure is not a load; give the gauge_pressure (the pressure "
                    "above the surroundings)", "E-ABSOLUTE-AS-LOAD"),
            refused("plane", f"{MODES} solves the 3d body; plane is a 2D key")]
@@ -1839,6 +1848,7 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     check_size(mesh, _modes_bound())
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
+    mesh3d_locking.warn(doc, mesh, fixed, MODES_UNLOCKED)
     _check_mode_count(doc, mesh, fixed)
     kwargs = modes_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0

@@ -963,6 +963,7 @@
     "tests/simcase/test_material_summary.py": 0.8,
     "tests/simcase/test_mcp_server.py": 59.4,
     "tests/simcase/test_mechanics.py": 2.1,
+    "tests/simcase/test_mechanics3d_p1_locking.py": 170.3,
     "tests/simcase/test_mechanics3d_iteration_only.py": 32.1,
     "tests/simcase/test_mechanics_buckling3d.py": 21.8,
     "tests/simcase/test_mechanics_buckling3d_p2_column.py": 54.0,
