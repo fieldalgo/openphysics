@@ -395,7 +395,7 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
     Geometry, materials and supports are those of ``solve_cyclic_elasticity_3d``; supports are zero and may be left out. Rigid
     motions of a free or partly held wheel count as modes and come first, with frequency exactly 0; more of them than a
     connected wheel has, from parts that share no node, are refused. Very slender wheels give a
-    ``FrequencyRoundingWarning`` above a rounding estimate of 1 % and are refused above 10 %. ``harmonic_indices``
+    ``FrequencyRoundingWarning`` above a rounding estimate of 1 % and are refused above 10 %. A ``LockingWarning`` tells when linear tetrahedra are much too stiff. ``harmonic_indices``
     selects indices from 0 to N/2 (default: all). Every index other than 0 and N/2 stands for two wheel modes of equal
     frequency. The modes are those of the wheel at rest: no stress stiffening, spin softening or gyroscopic terms. The number of modes below the highest returned one is checked, so that no copy of a repeated one is missing.
     """
@@ -461,6 +461,9 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
         frequency[row] = np.sqrt(eigenvalues) / (2 * np.pi)
         shapes[row] = (basis @ vectors).T.reshape(count, mesh.num_nodes, 3)
     _structural_eigen.warn_rounding(rounding)
+    # The larger of the real and the imaginary part is a motion of the sector like any other.
+    elastic = [w.real if np.linalg.norm(w.real) >= np.linalg.norm(w.imag) else w.imag for row in range(len(indices)) for w in shapes[row, rigid_count[row]:]]
+    _structural_eigen.warn_locking(mesh, elastic, youngs_modulus, poisson_ratio)
     return CyclicModes3DResult(np.array(indices), np.array([1 if sector.is_real(n) else 2 for n in indices]), frequency, shapes,
                                rigid_count, residual, rounding, _sector=sector)
 
