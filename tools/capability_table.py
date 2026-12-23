@@ -66,6 +66,7 @@ STUDIO_SOURCES = (
     ("simcase.studio.physics2d_conjugate", "TYPES", "items"),
     ("simcase.studio.physics2d_porous", "TYPES", "items"),
     ("simcase.studio.physics2d_semiconductor", "TYPES", "items"),
+    ("simcase.studio.physics2d_electrochem", "TYPES", "items"),
     ("simcase.studio.frame_runs", "TYPES", "items"),
     ("simcase.studio.tracing_runs", "TYPES", "items"),
 )
