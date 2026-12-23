@@ -21,7 +21,8 @@ from ._p2_geometry import edge_shape
 
 #: Gauss-Legendre points along an edge
 EDGE_POINTS = 6
-#: two values of one unknown closer than this (relative) count as the same value
+#: two values of one unknown closer than this count as the same value: relative to the larger of the two or, for
+#: values near 0, to the largest given value where that is below 1 and to 1 otherwise
 SAME_VALUE = 1e-12
 
 
@@ -126,24 +127,42 @@ def sample(value, points, normals, name, components=None):
     return out
 
 
-def _same(a, b):
-    return abs(a - b) <= SAME_VALUE*max(1.0, abs(a), abs(b))
+def _same(a, b, largest=1.0):
+    return abs(a - b) <= SAME_VALUE*max(min(1.0, largest), abs(a), abs(b))
 
 
-def held(mesh, space_, points_of_dofs, node_values, tag_values, name):
+def _largest(values):
+    """The largest magnitude of the given NumPy values (0 without one)."""
+    return max((abs(float(v)) for v in values if not is_live(v)), default=0.0)
+
+
+def check_repeats(repeats, values):
+    """Refuse the repeats [(first value, second value, message)] that differ, judged by all given ``values``."""
+    if repeats:
+        largest = _largest(values)
+        for first, second, message in repeats:
+            if not _same(first, second, largest):
+                raise ValueError(message)
+
+
+def held(mesh, space_, points_of_dofs, node_values, tag_values, name, repeats):
     """{dof: value} of the essential data of one scalar unknown (a temperature or one displacement
     component).
 
     ``node_values`` {node: float} (node keys); ``tag_values`` [(tag, scalar or callable(points) -> (Q,))]
     (tag keys). A tag holds every node and edge unknown of its edges at the value at its point; an edge
     whose two endpoints are held and that no tag lists is held at the endpoints' mean. One unknown given
-    two different values is refused.
+    two different values is refused; values too close to be judged without the other components' data are
+    appended to ``repeats`` for ``check_repeats``.
     """
     out = {}
 
     def put(dof, value, where):
-        if dof in out and not _same(out[dof], value):
-            raise ValueError(f"{name}: {where} gives an unknown two different values")
+        if dof in out and out[dof] != value:
+            message = f"{name}: {where} gives an unknown two different values"
+            if not _same(out[dof], value):
+                raise ValueError(message)
+            repeats.append((out[dof], value, message))
         out.setdefault(dof, value)
 
     for node, value in node_values.items():
@@ -200,7 +219,7 @@ def expand_tags(mesh, prescribed, name, key_kind):
     node_keys, tag_keys = split_keys(prescribed, name, key_kind)
     if not tag_keys:
         return prescribed
-    out = dict(node_keys)
+    out, repeats = dict(node_keys), []
     nodes = np.asarray(mesh.nodes, dtype=float)
     for key, value in tag_keys:
         tag, component = (key, None) if key_kind == "scalar" else key
@@ -224,8 +243,13 @@ def expand_tags(mesh, prescribed, name, key_kind):
         for node, v in zip(ids, values):
             target = int(node) if component is None else (int(node), component)
             if target in out:
-                if not _same(float(np.asarray(out[target], dtype=float)), float(v)):
-                    raise ValueError(f"{name}: tag {tag!r} gives node {int(node)} a second, different value")
+                first, message = (float(np.asarray(out[target], dtype=float)),
+                                  f"{name}: tag {tag!r} gives node {int(node)} a second, different value")
+                if not _same(first, float(v)):
+                    raise ValueError(message)
+                if first != float(v):
+                    repeats.append((first, float(v), message))
                 continue
             out[target] = float(v)
+    check_repeats(repeats, out.values())
     return out
