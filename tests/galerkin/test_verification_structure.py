@@ -27,6 +27,7 @@ import verification_rotating_blade as rotating_blade
 import verification_skew_plate as skew_plate
 import verification_spectrum_beam as spectrum_beam
 import verification_spinning_disc as spinning_disc
+import verification_square_pad as square_pad
 import verification_strip_footing as strip_footing
 import verification_tension_shear_path as tension_shear_path
 import verification_tensioned_bar as tensioned_bar
@@ -271,3 +272,11 @@ def test_cohesive_beam_short_ladder():
     print("peeled beam:", values)
     for name, (reference, _) in cohesive_beam.REFERENCE.items():
         assert abs(values[name]/reference - 1) <= 0.04, name
+
+
+def test_square_pad_short_ladder():
+    """Steinbrenner's differences of settlement as tabulated by Bowles: 1 % with 5,000 nodes."""
+    values = square_pad.solve(square_pad.CI_LADDER[0])
+    print("square pad:", values)
+    for name, (published, _) in square_pad.REFERENCE.items():
+        assert abs(values[name]/published - 1) <= 0.01, name
