@@ -264,7 +264,8 @@ def test_the_workflow_command_collects_the_fast_tier_of_this_checkout(tmp_path):
                       "tests/galerkin/test_stokes3d.py tests/galerkin/test_maxwell3d_p2.py")
     assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
     slow = set(shard.load_slow_tests()[0])
-    ids = node_ids(result.stdout)
+    # each process prints its own list, so node_ids, which reads one, sees the first only
+    ids = [line for line in result.stdout.splitlines() if line.startswith("tests/") and "::" in line]
     changed = {name for name in slow if name.startswith("tests/galerkin/test_stokes3d.py::")}
     left_out = {name for name in slow if name.startswith("tests/galerkin/test_maxwell3d_p2.py::")}
     assert changed and changed <= set(ids) and left_out and not left_out & set(ids)
