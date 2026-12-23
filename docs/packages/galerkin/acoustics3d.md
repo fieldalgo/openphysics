@@ -111,13 +111,21 @@ coefficients vary inside the element. Velocity faces touching a layer are integr
 with the 7-point Radon rule of degree 5: weight 9/40 at the centroid, (155 − √15)/1200 at
 the three permutations of ((6 − √15)/21, (6 − √15)/21, (9 + 2√15)/21), and (155 + √15)/1200
 at those of ((6 + √15)/21, (6 + √15)/21, (9 − 2√15)/21), in barycentric coordinates with
-weights summing to 1. Without `pml` the matrices and
-the solution are bit-for-bit those of the code before the PML.
+weights summing to 1. Without `pml` the matrices are bit-for-bit those of the code before the
+PML. The solution was too until 2026-12-23; since then, on all but small or slender meshes, it
+changes by rounding. The largest measured differences, relative to the largest pressure, are
+4.7e-11 in the tests except one, and 6.6e-10 in that one, the narrow P2 duct of R3-C5 at k = 8
+and 1 kHz, which sits on the solve's rounding floor (below): against an iteratively refined
+solution the previous factor is off by 1.0e-9 there and the new one by 3.6e-10.
 
-With `pml` the direct solve factors the complex-symmetric matrix with diagonal pivots, in a nested-dissection order made
-from the mesh positions. A factor with a zero or rounding-sized pivot, or with a backward error above 1e-10 on a check
-solve, is made again with SciPy's default ordering and partial pivoting. Each solve with the accepted factor takes one step
-of iterative refinement: without it some frequencies away from any resonance lost two to three digits.
+The direct solve factors the complex-symmetric matrix with diagonal pivots, in a
+nested-dissection order made from the mesh positions: always with `pml`, and without it when a
+section across the mesh's longest side holds about 250 free nodes or more (a cube of 4,000
+nodes). On smaller or more slender meshes making the order takes longer than it saves, and the
+factor and the solution stay bit-for-bit those of before. A factor with a zero or rounding-sized
+pivot, or with a backward error above 1e-10 on a check solve, is made again with SciPy's default
+ordering and partial pivoting. Each solve with the accepted factor takes one step of iterative
+refinement: without it some frequencies away from any resonance lost two to three digits.
 
 ## Validation
 
@@ -559,6 +567,8 @@ threshold.
   with the nodes renumbered moves the field by 4.3e-10 of its peak, against an error of 1.1e-9 (a ratio of 0.4:
   the same order, not larger than the error). The lossless solve on the same meshes rises the same way, 3.4e-10 to 4.1e-9. At 10 kHz, where the error
   is 1.5e-8 at k = 8, the orders are 2.99 and 2.98. The 1 kHz order cannot be measured on this ladder.
+  With the factorization order of 2026-12-23 the k = 8 errors at 1 kHz are 5.6e-10 and 1.5e-10 (orders −3.01 and 0.52):
+  still not met.
 - **P1.** The max-norm orders rise along the ladder (1.59, 1.63, 1.70, 1.74 at 1 kHz, rigid) and stay below 1.8
   at k = 16. Post hoc, rigid end: the RMS nodal error converges at order 1.94–2.02 at both frequencies, and the
   largest error sits at a corner node of the far end, on two side walls. That locates the lag; no test here shows

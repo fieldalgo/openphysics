@@ -457,14 +457,29 @@ def _p2_prolongation(linear, quad, free):
     return R[free][:, vertices].tocsr()
 
 
-def _direct_factor(matrix, points=None):
+#: Without a layer, a mesh with fewer nodes than this in a section across its longest side keeps SciPy's default
+#: ordering: making the nested-dissection order takes longer than it saves. Measured on P1 and P2 boxes: even at 225
+#: (a cube of 3,400 nodes), twice as fast at 290; at 17 (a duct of 43,000 nodes) 0.9 s against 0.06 s.
+DISSECTION_SECTION = 250
+
+
+def _section_nodes(points):
+    """The nodes in a section across the longest side of the bounding box, as if they filled it evenly."""
+    if not len(points):
+        return 0.0
+    small, middle, long = np.sort(np.ptp(points, axis=0))
+    return float((len(points) / long) ** (2 / 3) * (small * middle) ** (1 / 3)) if long > 0 else 0.0
+
+
+def _direct_factor(matrix, points, layered):
     """SuperLU's factor of the free block, refused as singular (a resonance) by a zero or rounding-sized pivot.
 
-    points: the free nodes' positions, given with a perfectly matched layer: the complex-symmetric matrix is then
-    factored in a nested-dissection order with diagonal pivots preferred (``core.dissection``), and as without them,
-    in SciPy's default ordering with partial pivoting, when that factor fails its checks."""
+    points: the free nodes' positions; layered: whether the solve has a perfectly matched layer. The complex-symmetric
+    matrix is factored in a nested-dissection order with diagonal pivots preferred (``core.dissection``); without a
+    layer on a small or slender mesh (``DISSECTION_SECTION``), and when that factor fails its checks, in SciPy's
+    default ordering with partial pivoting."""
     singular = "singular acoustic system: the frequency is a resonance of the cavity"
-    if points is not None:
+    if layered or _section_nodes(points) >= DISSECTION_SECTION:
         lu = dissected_factor(splu, matrix, points, refine=True)
         if lu is not None:
             return lu
@@ -579,7 +594,7 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         p.flags.writeable = False
         return AcousticPressure3DResult(acoustic_pressure=p)
     nodes = linear.nodes if quad is None else quad.nodes
-    lu = _direct_factor(system[free][:, free].tocsc(), None if pml is None else nodes[free])
+    lu = _direct_factor(system[free][:, free].tocsc(), nodes[free], pml is not None)
     sol = lu.solve(rhs[free])
     if not np.all(np.isfinite(sol)):
         raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
