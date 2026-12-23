@@ -57,6 +57,12 @@ reused call and with reuse off.
   dropping the least recently used first, so at most 67.3 MB stay allocated
   from the first assembly until the process ends or the cache is cleared. An
   entry larger than the byte limit is not kept.
+- **Panel pairs.** While reuse is on, the integrated blocks of single panel pairs
+  are kept as well. A geometry that repeats pairs, with its conductors in another
+  order or as mirror images in the coordinate axes, does not integrate them again.
+  They are at most 2**16 blocks, 54 MB, beside the matrices above. They are not
+  in `nbytes`; after an assembly they stay only if they are below the byte limit
+  on their own. Turning reuse off or clearing the cache releases them.
 - **Control.** In `galerkin.laplace_corner_harmonic_assembly`:
 
   ```python
