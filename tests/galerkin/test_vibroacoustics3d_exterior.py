@@ -1,0 +1,292 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""galerkin.vibroacoustics3d_exterior: an elastic solid in an unbounded fluid against closed forms and limits.
+
+The registered judgement runs, to 1,442 wet nodes, are in studies/vibroacoustics3d_exterior_judgement.py and their values
+in docs/packages/galerkin/vibroacoustics3d_exterior.md. Here the same quantities run on 92 and 362 wet nodes.
+"""
+from pathlib import Path
+import re
+import warnings
+
+import numpy as np
+import pytest
+
+import acoustics3d_boundary_cases as cases
+import vibroacoustics3d_exterior_cases as setup
+from elastic_shell_in_fluid import ElasticShell
+from galerkin import _boundary_elements3d as elements
+from galerkin import _fluid_impedance3d as impedance
+from galerkin import vibroacoustics3d_exterior as module
+from galerkin.acoustics3d_boundary import ClosedSurface3D, PlaneWave, solve_acoustic_exterior_3d
+from galerkin.mesh3d import Mesh3D
+from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
+from galerkin.vibroacoustics3d_exterior import solve_vibroacoustic_exterior_3d
+
+WAVE = PlaneWave(direction=(0.0, 0.0, 1.0), acoustic_pressure=1.0)
+
+
+@pytest.fixture(autouse=True)
+def _worker_threads(monkeypatch):
+    """All CPUs: the results are the same bit for bit, the wait is shorter."""
+    monkeypatch.setenv("OPENPHYSICS_GALERKIN_THREADS", "auto")
+
+
+def _run(mesh, solid, fluid, ka, **loads):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)                                    # coarse meshes on purpose
+        return solve_vibroacoustic_exterior_3d(mesh, frequency=setup.hertz(np.asarray(ka), fluid), **solid, **fluid,
+                                               **loads)
+
+
+# -- the closed forms themselves --------------------------------------------------------------------------------------
+
+def test_series_limits():
+    cosine = np.linspace(-1.0, 1.0, 7)
+    hard = ElasticShell(1.0, 0.9, 2e20, 0.3, 1e10, 1000.0, 1500.0, 4500.0)
+    assert np.abs(hard.plane_wave(cosine)[0] - cases.rigid_surface(3.0, cosine)).max() <= 1e-6
+    still = ElasticShell(1.0, 0.8, 210e9, 0.3, 7800.0, 1e-9, 1500.0, 0.5)
+    lame = -(1 / 210e9) * ((1 - 0.6) + 1.3 * 0.8 ** 3 / 2) / (1 - 0.8 ** 3)                  # static outer pressure
+    assert still.degree(0, traction=-1.0)[0] == pytest.approx(lame, rel=1e-6, abs=0)
+
+
+# -- closed forms (A1 to A3, B1, F1) ----------------------------------------------------------------------------------
+
+def _series_errors(name, ka, m, layers):
+    material = setup.POLYMER if name == "solid" else setup.STEEL
+    series = setup.reference(material, setup.WATER, ka, inner=0.0 if name == "solid" else 0.8)
+    loads = {"body_force_density": (0.0, 0.0, 1.0)} if name == "body force" else {"incident": WAVE}
+    result = _run(setup.sphere_solid(m, layers, inner=series.b), material, setup.WATER, ka, **loads)
+    z = result.surface.nodes[:, 2]
+    exact = series.body_force(1.0, z) if name == "body force" else series.plane_wave(z)
+    assert abs(result.power_balance[0]) <= 1e-8
+    assert result.relative_residual[0] <= 1e-9
+    return np.array([*setup.errors(result, *exact), result.dissipation_correction[0]])
+
+
+def test_shell_converges_to_the_series():
+    coarse, fine = (_series_errors("shell", 3.0, *mesh) for mesh in ((3, 1), (6, 2)))
+    print("shell ka=3: pressure, displacement, correction", fine, "orders", np.log2(coarse / fine))
+    assert np.all(np.log2(coarse / fine) >= 1.7)
+    assert fine[0] <= 6e-2                                            # four times the bound at 1,442 wet nodes
+
+
+@pytest.mark.parametrize("name, ka, layers, bound", [("shell", 1.0, 1, 1.8e-2), ("solid", 1.0, 2, 9e-2),
+                                                     ("body force", 1.0, 1, 1.35e-1)])
+def test_against_the_series(name, ka, layers, bound):
+    """162 wet nodes: nine times the registered bounds at 1,442, by the second order."""
+    error = _series_errors(name, ka, 4, layers)
+    print(f"{name} ka={ka:g}: pressure, displacement, correction", error)
+    assert error[0] <= bound
+
+
+# -- the fluid never gives energy (B2) --------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("youngs, ka, degree", [(1e8, 0.113, 2), (3e9, 0.888, 3)])
+def test_the_fluid_takes_energy_at_undamped_resonances(youngs, ka, degree):
+    from scipy.special import eval_legendre
+    solid = module._Solid(setup.sphere_solid(4, 1), 1200.0, youngs, 0.35, None)
+    geometry = solid.surface.geometry
+    force = np.asarray(solid.normal.T @ (geometry.area * eval_legendre(degree, geometry.normal[:, 2])), dtype=complex)
+    fed = {}
+    for far in (True, False):
+        row = module._solve_one(solid, force, setup.hertz(ka, setup.WATER), 1000.0, 1500.0, 0.0, 0.0, None, True,
+                                elements.DEFAULT, far)
+        fed[far] = row[2]
+        if far:
+            assert row[4] == pytest.approx(row[2], rel=1e-6, abs=0)                       # all of it is radiated
+    print(f"E={youngs:g} ka={ka}: fed with the far-field dissipation {fed[True]:.3e} W, without {fed[False]:.3e} W")
+    assert fed[True] > 0.0
+    assert fed[False] < 0.0                                           # the case does need it
+
+
+# -- limits (C1, C2, C3) ----------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("alpha, beta", [(None, None), (20.0, 1e-5)])
+def test_light_fluid_is_the_structure_alone(alpha, beta):
+    mesh = setup.boxes([((0, 0, 0), (1.0, 0.8, 0.6), (3, 3, 2), True)], quadratic=False)
+    damping = dict(mass_proportional_damping_coefficient=alpha, stiffness_proportional_damping_coefficient=beta)
+    held = {(int(n), a): 0.0 for n in np.flatnonzero(mesh.nodes[:, 2] == 0.0) for a in range(3)}
+    loads = dict(traction={"0": (1.0, 2.0j, 0.5)}, prescribed_displacement=held, **setup.STEEL, **damping)
+    alone = solve_structural_harmonic_3d(mesh, frequency=[300.0, 700.0], **loads)
+    fluid = dict(setup.WATER, fluid_mass_density=1e-9)
+    loads = {name: value for name, value in loads.items() if name not in setup.STEEL}
+    light = _run(mesh, setup.STEEL, fluid, np.array([300.0, 700.0]) / setup.hertz(1.0, fluid), **loads)
+    gap = np.linalg.norm(light.displacement - alone.displacement) / np.linalg.norm(alone.displacement)
+    print("light fluid against the structure alone:", gap)
+    assert gap <= 1e-6
+    if beta:                                       # without damping the powers are below the rounding of force times speed
+        assert np.all(np.abs(light.power_balance) <= 1e-8)
+        assert np.all(light.dissipated_power > 0.0)
+        np.testing.assert_allclose(light.input_power, light.dissipated_power, rtol=1e-6)
+
+
+def test_hard_heavy_solid_scatters_as_a_rigid_body():
+    hard = {"youngs_modulus": 210e15, "poisson_ratio": 0.3, "mass_density": 7800e6}
+    result = _run(setup.sphere_solid(4, 1), hard, setup.WATER, 2.0, incident=WAVE)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        rigid = solve_acoustic_exterior_3d(result.surface, frequency=setup.hertz(2.0, setup.WATER), mass_density=1000.0,
+                                           speed_of_sound=1500.0, incident=WAVE)
+    gap = np.linalg.norm(result.acoustic_pressure[0] - rigid.acoustic_pressure) / np.linalg.norm(rigid.acoustic_pressure)
+    print("hard heavy solid against the rigid body:", gap)
+    assert gap <= 1e-5
+
+
+def test_change_made_by_fluid_loading():
+    mesh, ka = setup.sphere_solid(4, 1), 1.0
+    both, one = (_run(mesh, setup.STEEL, setup.WATER, ka, body_force_density=(0, 0, 1.0), fluid_loading=on)
+                 for on in (True, False))
+    z = both.surface.nodes[:, 2]
+    light = dict(setup.WATER, fluid_mass_density=1e-9)
+    exact = setup.reference(setup.STEEL, setup.WATER, ka).body_force(1.0, z)[1] \
+        - setup.reference(setup.STEEL, light, ka).body_force(1.0, z)[1]
+    change = np.einsum("ni,ni->n", (both.displacement - one.displacement)[0][both.wet_nodes], both.surface.nodes)
+    error = np.linalg.norm(change - exact) / np.linalg.norm(exact)
+    print("error of the change by loading:", error, "power one-way over two-way:",
+          one.radiated_power[0] / both.radiated_power[0])
+    assert error <= 0.1
+    assert one.iteration_count[0] == 0
+
+
+# -- resonances where a part of the method is singular (B4, F3) -------------------------------------------------------
+
+def test_resonance_of_the_solid_in_a_vacuum():
+    from scipy.sparse.linalg import eigsh
+    mesh = setup.sphere_solid(4, 1)
+    solid = module._Solid(mesh, 7800.0, 210e9, 0.3, None)
+    values = eigsh(solid.stiffness, k=4, M=solid.mass, sigma=4500.0 ** 2, return_eigenvectors=False,
+                   v0=np.ones(solid.stiffness.shape[0]))
+    ka = float(np.sqrt(values[np.argmin(np.abs(np.sqrt(values) - 4500.0))]) / 1500.0)
+
+    def error(ka):
+        result = _run(mesh, setup.STEEL, setup.WATER, ka, incident=WAVE)
+        return np.array(setup.errors(result, *setup.reference(setup.STEEL, setup.WATER, ka).plane_wave(
+            result.surface.nodes[:, 2])))
+    at, around = error(ka), 0.5 * (error(0.97 * ka) + error(1.03 * ka))
+    print(f"vacuum resonance ka={ka}: {at}, neighbours {around}")
+    assert np.all(at <= 1.1 * around)
+
+
+def test_interior_resonance_of_the_surface(monkeypatch):
+    """A solid steel sphere: the shell's own resonances leave too large an error to tell the equations apart."""
+    mesh, ka = setup.sphere_solid(4, 2, inner=0.0), 3.177803958165952         # the outer surface's own, as in stage one
+
+    def error(ka):
+        result = _run(mesh, setup.STEEL, setup.WATER, ka, incident=WAVE)
+        return setup.errors(result, *setup.reference(setup.STEEL, setup.WATER, ka, inner=0.0).plane_wave(
+            result.surface.nodes[:, 2]))[0]
+    at, around = error(ka), 0.5 * (error(0.97 * ka) + error(1.03 * ka))
+    monkeypatch.setattr(elements, "coupling", lambda k, radius: 0j)
+    plain = error(ka)
+    print(f"interior resonance: {at:.3e}, neighbours {around:.3e}, uncoupled equation {plain:.3e}")
+    assert plain >= 5 * at
+    assert at <= 1.1 * around
+
+
+# -- several bodies, invariance (F4, E2) ------------------------------------------------------------------------------
+
+def test_reciprocity_between_two_bodies():
+    gaps = []
+    for n in (2, 4):
+        mesh = setup.boxes([((0, 0, 0), (0.6, 0.6, 0.6), (n, n, n), False),
+                            ((1.2, 0.2, 0.1), (0.8, 0.8, 0.4), (n, n, n // 2), True)])
+        solid = module._Solid(mesh, 1200.0, 3e9, 0.35, None)
+        pushes = [solid.load(None, {"0": (1.0, 0.5, -0.3)}), solid.load(None, {"1": (0.2, -1.0, 0.7)})]
+        moved = [module._solve_one(solid, f, 400.0, 1000.0, 1500.0, 0.0, 0.0, None, True, elements.DEFAULT)[0]
+                 for f in pushes]
+        there, back = pushes[1] @ moved[0], pushes[0] @ moved[1]
+        gaps.append(abs(there - back) / abs(there))
+    print("reciprocity of two bodies:", gaps)
+    assert gaps[1] < gaps[0]
+    assert gaps[1] <= 1e-2
+
+
+def test_rotation_translation_and_threads(monkeypatch):
+    mesh = setup.boxes([((0, 0, 0), (1.0, 0.8, 0.6), (2, 2, 2), True)], quadratic=False)
+    spin = np.linalg.qr(np.random.default_rng(1).standard_normal((3, 3)))[0]
+    spin = spin * np.sign(np.linalg.det(spin))
+    wave, push, shift = np.array([1.0, 2.0, 2.0]) / 3.0, np.array([1.0, 2.0, 0.5]), np.array([60.0, -80.0, 0.0])
+    k = 2.0 * np.pi * 400.0 / 1500.0
+
+    def run(nodes, wave, push, amplitude=1.0):
+        moved = Mesh3D(nodes, mesh.tets, tagged_faces=mesh.tagged_faces)
+        return _run(moved, setup.POLYMER, setup.WATER, 400.0 / setup.hertz(1.0, setup.WATER), traction={"0": push},
+                    incident=PlaneWave(direction=wave, acoustic_pressure=amplitude)).displacement[0]
+    base = run(mesh.nodes, wave, push)
+    turned = run(mesh.nodes @ spin.T, spin @ wave, spin @ push)
+    away = run(mesh.nodes + shift, wave, push, np.exp(-1j * k * (wave @ shift)))
+    assert np.linalg.norm(turned - base @ spin.T) <= 1e-8 * np.linalg.norm(base)
+    assert np.linalg.norm(away - base) <= 1e-8 * np.linalg.norm(base)
+    monkeypatch.setenv("OPENPHYSICS_GALERKIN_THREADS", "1")
+    assert run(mesh.nodes, wave, push).tobytes() == base.tobytes()
+
+
+def test_load_operator_is_the_identity_load():
+    geometry = ClosedSurface3D(*cases.sphere_mesh(3)).geometry
+    count = len(geometry.triangles)
+    one, each = (elements.assemble(geometry, 2.0, 0.4j, v) for v in (np.eye(count, dtype=complex), elements.EACH))
+    assert np.array_equal(one[0], each[0])
+    np.testing.assert_allclose(each[1], one[1], rtol=0, atol=1e-15 * np.abs(one[1]).max())
+
+
+# -- refusals, units, documentation (E3, F2) --------------------------------------------------------------------------
+
+def test_refusals(monkeypatch):
+    mesh = setup.boxes([((0, 0, 0), (1.0, 1.0, 1.0), (2, 2, 2), False)], quadratic=False)
+    good = dict(frequency=100.0, **setup.STEEL, **setup.WATER, traction={"0": (1.0, 0.0, 0.0)})
+
+    def refuse(kind, message, **changes):
+        with pytest.raises(kind, match=message):
+            solve_vibroacoustic_exterior_3d(changes.pop("mesh", mesh), **{**good, **changes})
+    refuse(ValueError, "nothing to solve", traction=None)
+    refuse(ValueError, "positive frequencies", frequency=[100.0, 0.0])
+    refuse(ValueError, "nonempty exterior face tag", traction={"x": (1.0, 0, 0)})
+    refuse(ValueError, "zero prescribed displacement", prescribed_displacement={(0, 0): 1e-3})
+    refuse(ValueError, "every displacement is held",
+           prescribed_displacement={(n, a): 0.0 for n in range(mesh.num_nodes) for a in range(3)})
+    refuse(TypeError, "SI numbers only", fluid_mass_density="1 g/cm^3")
+    refuse(TypeError, "PlaneWave", incident=(0, 0, 1))
+    refuse(TypeError, "True or False", fluid_loading=1.0)
+    # two cubes that share one edge: the wet surface is not a manifold
+    a = setup.boxes([((0, 0, 0), (1, 1, 1), (1, 1, 1), False)], quadratic=False)
+    points = np.concatenate([a.nodes, a.nodes + [1.0, 1.0, 0.0]])
+    _, first, same = np.unique(points, axis=0, return_index=True, return_inverse=True)
+    pair = Mesh3D(points[first], same.ravel()[np.concatenate([a.tets, a.tets + len(a.nodes)])])
+    refuse(ValueError, "more than two triangles", mesh=pair, traction=None, body_force_density=(1.0, 0, 0))
+
+    def reached(*args, **kwargs):
+        raise AssertionError("allocated the fluid's matrices")
+    monkeypatch.setattr(elements, "assemble", reached)
+    needed = impedance.workspace_bytes(module._wet_surface(mesh)[0].geometry, 2 * np.pi * 100.0 / 1500.0)
+    refuse(MemoryError, "wet nodes need about", memory_limit=needed - 1)
+    refuse(AssertionError, "allocated", memory_limit=needed)
+
+
+def test_warnings_name_a_coarse_surface(monkeypatch):
+    mesh = setup.sphere_solid(3, 1)
+    monkeypatch.setattr(module, "LARGE_CORRECTION", 1e-6)
+    monkeypatch.setattr(module, "MANY_ITERATIONS", 1)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = solve_vibroacoustic_exterior_3d(mesh, frequency=setup.hertz(0.5, setup.WATER), **setup.STEEL,
+                                                 **setup.WATER, incident=WAVE)
+    text = [str(w.message) for w in caught]
+    assert any("too coarse" in t for t in text) and any("iteration took" in t for t in text)
+    assert result.units["displacement"] == "m" and result.exterior[0].units["acoustic_pressure"] == "Pa"
+
+
+def test_documented_example_runs_in_both_languages():
+    docs = Path(__file__).resolve().parents[2] / "docs"
+    pages = [docs / "packages/galerkin/vibroacoustics3d_exterior.md",
+             docs / "locales/ko/pages/packages/galerkin/vibroacoustics3d_exterior.md"]
+    blocks = [re.search(r"```python\n(.*?)```", page.read_text(encoding="utf-8"), re.S).group(1) for page in pages]
+    english, korean = ([line.split("#")[0].rstrip() for line in block.splitlines()] for block in blocks)
+    assert english == korean
+    names = {}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")                                        # the example's mesh is fine enough
+        exec(compile(blocks[0], "vibroacoustics3d_exterior.md", "exec"), names)
+    result = names["result"]
+    assert result.radiated_power[0] == pytest.approx(result.input_power[0], rel=1e-6, abs=0)
+    assert result.radiated_power[0] > 0.0

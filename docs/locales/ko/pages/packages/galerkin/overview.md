@@ -89,6 +89,7 @@
 | 정적 3D 선형탄성 | `galerkin.elasticity3d.solve_elasticity_3d` | [계약과 검증](elasticity3d.md) | |
 | 시간 조화 3D 음향: 압력 응답(압력·법선 속도·임피던스 면, 선택적 직교 PML 상자)과 공동 모드, P1·P2 사면체 | `galerkin.acoustics3d.solve_acoustic_pressure_3d`(`PMLBox`), `solve_acoustic_modes_3d` | [계약과 검증](acoustics3d.md) | |
 | 닫힌 표면 메시만으로 푸는 무한 공간의 3D 외부 음향: 방사와 평면파 산란, 표면과 바깥 점의 음압, 원거리 진폭, 방사 파워(P1 갈레르킨 경계요소, 밀집 행렬) | `galerkin.acoustics3d_boundary.solve_acoustic_exterior_3d`(`ClosedSurface3D`, `PlaneWave`) | [계약과 검증](acoustics3d_boundary.md) | |
+| 고체 메시만으로 푸는 무한 유체 속 3D 탄성체의 진동(양방향 연성): 변위, 젖은 면의 음압, 주위의 소리, 파워 수지; P1·P2 사면체 | `galerkin.vibroacoustics3d_exterior.solve_vibroacoustic_exterior_3d` | [계약과 검증](vibroacoustics3d_exterior.md) | |
 | 시간 조화 3D 음향–구조 연성: 한 일치 메시에서 탄성 고체와 음향 유체를 결합(변위와 압력, 접촉면 결합, Rayleigh 감쇠, 구조·음향 면 조건)과 연성 모드, P1·P2 사면체 | `galerkin.vibroacoustics3d.solve_vibroacoustic_3d`, `solve_vibroacoustic_modes_3d` | [계약과 검증](vibroacoustics3d.md) | |
 | 3D 고체 사이의 선형 탄성 접합 | `interface_normal_stiffness`, `interface_tangential_stiffness` | [강성과 접합력](elastic_interface3d.md) | [탄성 접합 히터](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D 고체의 2차 사면체 | `QuadraticMesh3D.from_mesh` | [변위·접합면 모멘트](quadratic_elasticity3d.md) | [히터 가열과 냉각](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
