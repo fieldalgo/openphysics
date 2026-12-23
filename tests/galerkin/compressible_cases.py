@@ -733,10 +733,11 @@ def plate_mesh(dy_wall, *, aspect=10.0, growth=1.1, height=0.5, lead=0.2, length
 
 
 def plate(mach, reynolds, dy_wall, *, wall="adiabatic", law="sutherland", temperature=300.0, end_flows=2.0,
-          aspect=10.0, length=1.0, **options):
+          aspect=10.0, length=1.0, wall_temperature_ratio=1.0, **options):
     """Laminar flat plate of length 1 m in air (gamma 1.4, R 287.05) at ``mach``, T_inf = 300 K, Re_L = ``reynolds``
     (the pressure is set by it); ``law`` "sutherland" (WHITE_AIR, Pr 0.72) or "constant" (mu, k of the free stream);
-    ``wall`` "adiabatic" or "isothermal" (T_w = T_inf). Supersonic: inflow at the inlet, extrapolation at the top and
+    ``wall`` "adiabatic" or "isothermal" (T_w = ``wall_temperature_ratio`` T_inf). Supersonic: inflow at the inlet,
+    extrapolation at the top and
     outlet; subsonic: SubsonicInflow, and SubsonicOutflow at the top and outlet. Run for ``end_flows`` flow-through
     times. ``length`` > 1 continues the plate past x = 1 (Re_L stays based on 1 m). Returns (result, mesh,
     free-stream dict)."""
@@ -752,7 +753,8 @@ def plate(mach, reynolds, dy_wall, *, wall="adiabatic", law="sutherland", temper
     transport = suth if law == "sutherland" else cf.ConstantTransport(
         dynamic_viscosity=mu, thermal_conductivity=mu * g * r / (g - 1) / 0.72)
     mesh = plate_mesh(dy_wall, aspect=aspect, length=length)
-    plate_bc = cf.NoSlipWall() if wall == "adiabatic" else cf.NoSlipWall(prescribed_temperature=temperature)
+    plate_bc = cf.NoSlipWall() if wall == "adiabatic" else \
+        cf.NoSlipWall(prescribed_temperature=wall_temperature_ratio * temperature)
     if mach > 1:
         inflow = cf.SupersonicInflow(mass_density=rho, prescribed_velocity=(u, 0.0), pressure=p)
         bc = {"inlet": inflow, "top": cf.SupersonicOutflow(), "outlet": cf.SupersonicOutflow()}
