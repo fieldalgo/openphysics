@@ -79,7 +79,9 @@ def prescribed_temperatures(prescribed, quad, linear, exterior_faces):
         for dof in dofs:
             if fixed.setdefault(dof, value) != value:
                 raise ValueError(f"prescribed_temperature gives dof {dof} two temperatures: {fixed[dof]!r} K from "
-                                 f"{origin[dof]} and {value!r} K from {source}")
+                                 f"{origin[dof]} and {value!r} K from {source}, where the two boundaries meet; give "
+                                 "them the same temperature, heat one of them by inward_heat_flux or convection "
+                                 "instead, or tag the boundaries so that the two temperatures do not share an edge")
             origin.setdefault(dof, source)
 
     for key, value in prescribed.items():
