@@ -161,8 +161,10 @@ does not name the step. Two of the engine's stops have their own next step:
   collectors whose potentials minus U differ, drive one; a cell with none is accepted at zero current with
   `W-ROUNDING-RESOLUTION`. The next step: measure the potentials from a nearby level (an equilibrium potential and
   its collector lowered together), or ask for a larger current;
-- a restarted first step that reached a clearly negative concentration (next section): take smaller first steps, with
-  the first study time closer to 0.
+- a restarted first step that reached a clearly negative concentration (next section), or one that the same interval in
+  two half steps does not reproduce: take smaller first steps, with the first study time closer to 0. An ordinary first
+  step that its halves do not reproduce gets `W-STEP-HALVES-DISAGREE` at the porous electrode instead (galerkin's
+  electrochemistry page: where the first step is checked, and what it costs).
 
 **A porous solid far from 0 V.** A steady solve starts from zero overpotential: each porous electrode's solid at its
 collector's potential, or at U plus the electrolyte's start where it has none, and, where no electrolyte potential is
