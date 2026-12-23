@@ -55,7 +55,25 @@ export function curvedConditionFaces(doc,reply){
  */
 export const BENDING_NOTE=Object.freeze({key:'bending',en:'First-order elements can give much too small a bending deflection. Second order is recommended where the part bends.',
  ko:'1차 요소는 굽힘 처짐을 크게 작게 낼 수 있습니다. 부품이 굽는 경우 2차를 권합니다.'});
-export function orderNotes(doc,study,reply,stats){
+/** The study option of version 16 section 17.1: `element_shape` "curved", beside an element_order of 2. */
+export const SHAPE_WORDS=Object.freeze(['Curve the edges along round faces','둥근 면을 따라 모서리 휘기']);
+/**
+ * What the editor says of a study with curved edges (section 17; the measurements on public parts are in the guide with
+ * their parts, not on the screen, and are not ranges for other parts): where they help, the curve tolerance they need,
+ * their cost on the parts measured, and that a face can keep straight edges.
+ */
+export const SHAPE_NOTE=Object.freeze({key:'shape',
+ en:'The middle node of each edge of a round face goes on the CAD surface, so that a circle is no longer a polygon. This helps where a round face carries the load, the heat or the support, where the part itself is round and bends, or for the stress at a hole or a fillet; on flat stacks with small round joints the mesh size is the larger error. Give the mesh a curve tolerance that cuts a circle into 12 pieces: with the default, often 8, the stress at a hole stays about 8 % low, curved or not. On the parts measured in the guide a solve took 0.8 to 1.6 times as long as with straight edges. Where the mesh is too coarse for a face to bend, that face keeps straight edges and the results list it.',
+ ko:'둥근 면의 모든 모서리 가운데 절점을 CAD 곡면 위에 놓아, 원이 더 이상 다각형이 아닙니다. 둥근 면이 하중·열·지지를 받는 경우, 부품 자체가 둥글고 굽는 경우, 구멍이나 필렛의 응력을 볼 때 도움이 됩니다. 작은 둥근 접합부가 있는 평평한 적층에서는 메시 크기가 더 큰 오차입니다. 메시의 곡선 허용 오차를 원이 12조각이 되게 주세요. 기본값(흔히 8조각)에서는 휘든 곧든 구멍의 응력이 약 8 % 낮게 남습니다. 안내서에서 잰 부품들에서 풀이 시간은 곧은 모서리의 0.8~1.6배였습니다. 메시가 너무 거칠어 면이 휠 수 없으면 그 면은 곧은 모서리로 남고 결과에 나열됩니다.'});
+/** Beside the note on curved faces with conditions, when the study could curve its edges and does not. */
+export const SHAPE_OFFER=Object.freeze({key:'shape-offer',
+ en:'Or choose Curve the edges along round faces, which puts the middle nodes of their edges on the surface.',
+ ko:'또는 «둥근 면을 따라 모서리 휘기»를 고르면 그 면의 모서리 가운데 절점이 곡면 위에 놓입니다.'});
+/**
+ * `shaped` (default false): the document takes `element_shape` (version 16 section 17.1), so a study with straight
+ * edges and curved faces with conditions is offered the option.
+ */
+export function orderNotes(doc,study,reply,stats,shaped=false){
  if(study?.element_order!==2)return ['structural','thermo_structural'].includes(study?.kind)?[{...BENDING_NOTE}]:[];
  const out=[];
  const u=orderUnknowns(stats,study.kind);
@@ -68,11 +86,13 @@ export function orderNotes(doc,study,reply,stats){
    ko:`2차에서는 사면체의 모든 모서리 가운데에 절점이 더해집니다. 지금 메시에서 미지수는 ${n(u.first,'ko')}개 대신 약 ${n(u.second,'ko')}개입니다${heat.ko}.${measured.ko}`});
  }else out.push({key:'cost-mesh',en:`At second order each tetrahedron gains a node at the middle of each edge, about seven to eight times the unknowns of first order on the same mesh. Generate the mesh to see the count.${measured.en}`,
   ko:`2차에서는 사면체의 모든 모서리 가운데에 절점이 더해져, 같은 메시에서 1차의 약 7~8배의 미지수가 됩니다. 메시를 만들면 개수를 보입니다.${measured.ko}`});
- const curved=curvedConditionFaces(doc,reply);
+ const curved=study.element_shape==='curved'?[]:curvedConditionFaces(doc,reply);
+ if(study.element_shape==='curved')out.push({...SHAPE_NOTE});
  if(curved.length){
   const listed=curved.slice(0,CURVED_SHOWN).join(', ')+(curved.length>CURVED_SHOWN?` (+${curved.length-CURVED_SHOWN})`:'');
   out.push({key:'curved',faces:curved,en:`Curved faces carry conditions (${listed}). At second order the elements' faces stay flat, as at first order, so near these faces the stress converges no faster than the mesh follows the surface: refine the mesh there rather than rely on the order.`,
    ko:`곡면에 조건이 있습니다(${listed}). 2차에서도 요소의 면은 1차처럼 평평하므로, 이 면 가까이의 응력은 메시가 곡면을 따르는 것보다 빨리 수렴하지 않습니다. 차수에 기대기보다 그곳의 메시를 촘촘하게 하세요.`});
+  if(shaped)out.push({...SHAPE_OFFER});
  }
  return out;
 }
