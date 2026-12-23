@@ -15,6 +15,7 @@ import numpy as np
 import fsi_cases as fc
 from galerkin import from_mesher
 from galerkin.mesh3d import Mesh3D
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
 
 DEPTH = 0.05
 RHO, MU = 1000.0, 1.0                        # FSI1 fluid
@@ -184,3 +185,154 @@ def small_channel_conditions(mean=0.01):
         u = 6 * mean * y * (0.3 - y) / 0.3 ** 2
         return np.column_stack([u, np.zeros(len(points)), np.zeros(len(points))])
     return {"inflow": inflow, "wall": (0.0, 0.0, 0.0), "side": (None, None, 0.0)}
+
+
+# ----------------------------------------------------------------------------- the slab gates (S, F, T)
+
+def fsi1_2d(mesh2d):
+    """u_x(A), u_y(A), drag and lift (per metre) of solve_fsi_steady_2d on the 2D mesh (FSI1)."""
+    from galerkin.fsi import fluid_boundary_force, solve_fsi_steady_2d
+    r = solve_fsi_steady_2d(mesh2d, mass_density=RHO, dynamic_viscosity=MU, prescribed_velocity=fc.flow_conditions(0.2),
+                            youngs_modulus=FSI1_YOUNGS, poisson_ratio=FSI1_NU, prescribed_displacement={"cylinder": (0.0, 0.0)})
+    a = r.solid.evaluate([fc.POINT_A])[0]
+    f = fluid_boundary_force(r.flow, ("cylinder", "interface"), mass_density=RHO, dynamic_viscosity=MU)
+    return {"ux_A": float(a[0]), "uy_A": float(a[1]), "drag": float(f[0]), "lift": float(f[1]),
+            "iterations": len(r.coupling_history)}
+
+
+def balance_checks(result, prescribed_velocity, supports, rho, mu, forces_on):
+    """F1, F2, F3, F4 and T at a converged coupled state (relative numbers, see the registration)."""
+    from galerkin import _navier_stokes3d_common as ns_common
+    from galerkin import _stokes3d_common as common
+    from galerkin import fsi3d
+    out = {}
+    total = np.asarray(result.fluid_interface_force).sum(axis=0)
+    out["F1"] = float(np.max(np.abs(np.asarray(result.interface_force).sum(axis=0) - total)) / np.linalg.norm(total))
+    # F2: the solid's internal force equals the applied load on its free interface components, and the reactions
+    # balance the total load, relative to the load norm
+    solid_q = result.solid_mesh
+    held = fsi3d._solid_constraints(solid_q, supports)
+    iface = np.unique(solid_q.tagged_faces["interface"])
+    free = np.ones((solid_q.num_nodes, 3), dtype=bool)
+    for (node, comp) in held:
+        free[node, comp] = False
+    residual = np.asarray(result.solid.residual_force)
+    load = np.asarray(result.solid.applied_force)
+    load_norm = float(np.linalg.norm(load))
+    out["F2_interface"] = float(np.linalg.norm(residual[iface][free[iface]]) / load_norm)
+    out["F2_reactions"] = float(np.linalg.norm(np.asarray(result.solid.reaction_force).sum(axis=0) + load.sum(axis=0))
+                                / load_norm)
+    # F3: the flow solver's own normalized residual at the coupled state
+    flow = result.flow
+    bc = dict(prescribed_velocity, interface=(0.0, 0.0, 0.0))
+    setup = common.Setup(flow.mesh, mu, bc, None, None)
+    system = ns_common.System(setup, ns_common.density(flow.mesh, rho))
+    u = np.asarray(flow.velocity).ravel()
+    out["F3"] = float(system.residual(u, np.asarray(flow.pressure), 0.0))
+    # F4: the residual forces of every prescribed row sum to the convective integral, relative to the drag
+    residual_f, convective = fsi3d._momentum_residual(flow.mesh, flow.velocity, flow.pressure, rho, mu)
+    rows = residual_f.ravel()[setup.keys]
+    sums = np.array([rows[setup.keys % 3 == i].sum() for i in range(3)])
+    drag = fsi3d.fluid_boundary_force_3d(flow, forces_on, mass_density=rho, dynamic_viscosity=mu)[0]
+    out["F4"] = float(np.max(np.abs(sums - convective)) / abs(drag))
+    # T: the identity for random fields on this interface, and on the converged state's force and displacement
+    fluid_q = QuadraticMesh3D(result.fluid_mesh)
+    iface_t = fsi3d._Interface(fluid_q, np.asarray(result.fluid_node_map), np.asarray(result.solid_node_map))
+    rng = np.random.default_rng(20261223)
+    worst = 0.0
+    fields = [(rng.standard_normal((len(iface_t.nodes), 3)), rng.standard_normal((len(iface_t.vertices), 3)))
+              for _ in range(5)]
+    fields.append((np.asarray(result.fluid_interface_force),
+                   np.asarray(result.solid.displacement)[iface_t.solid_vertices]))
+    for F, v in fields:
+        left = float(np.sum(F * iface_t.interpolate(v)))
+        right = float(np.sum(iface_t.transpose(F) * v))
+        worst = max(worst, abs(left - right) / float(np.sum(np.abs(F * iface_t.interpolate(v)))))
+    out["T"] = worst
+    return out
+
+
+def run_slab(mesh2d, *, depth=DEPTH, supports=None, reference=None, **kw):
+    """The slab of ``mesh2d`` (S): the 3D coupled FSI1 against solve_fsi_steady_2d on the same footprint. Returns
+    the 3D and 2D quantities, their relative differences, max |u_z| / max |u| of the fluid and the balance checks."""
+    from galerkin import fsi3d
+    supports = SLAB_SOLID_SUPPORTS if supports is None else supports
+    mesh = slab(mesh2d, depth)
+    bc = slab_flow_conditions(0.2)
+    result = fsi3d.solve_fsi_steady_3d(mesh, mass_density=RHO, dynamic_viscosity=MU, prescribed_velocity=bc,
+                                       youngs_modulus=FSI1_YOUNGS, poisson_ratio=FSI1_NU,
+                                       prescribed_displacement=supports, **kw)
+    solid_q = result.solid_mesh
+    disp = np.asarray(result.solid.displacement)
+    front = disp[vertex_at(solid_q, (fc.POINT_A[0], fc.POINT_A[1], 0.0))]
+    back = disp[vertex_at(solid_q, (fc.POINT_A[0], fc.POINT_A[1], depth))]
+    force = fsi3d.fluid_boundary_force_3d(result.flow, ("cylinder", "interface"), mass_density=RHO,
+                                          dynamic_viscosity=MU) / depth
+    v = np.asarray(result.flow.velocity)
+    q3 = {"ux_A": float((front[0] + back[0]) / 2), "uy_A": float((front[1] + back[1]) / 2), "drag": float(force[0]),
+          "lift": float(force[1]), "ux_A_front": float(front[0]), "ux_A_back": float(back[0]),
+          "uy_A_front": float(front[1]), "uy_A_back": float(back[1]), "force_z_per_depth": float(force[2]),
+          "uz_ratio": float(np.max(np.abs(v[:, 2])) / np.max(np.linalg.norm(v, axis=1))),
+          "iterations": len(result.coupling_history), "history": list(result.coupling_history),
+          "unknowns": int(3 * result.flow.mesh.num_nodes + result.flow.mesh.linear_mesh.num_nodes)}
+    q2 = fsi1_2d(mesh2d) if reference is None else reference
+    diff = {k: abs(q3[k] / q2[k] - 1) for k in ("ux_A", "uy_A", "drag", "lift")}
+    checks = balance_checks(result, bc, supports, RHO, MU, ("cylinder", "interface"))
+    return {"3d": q3, "2d": q2, "relative_difference": diff, "checks": checks}
+
+
+# ----------------------------------------------------------------------------- the plate gates (B, F, R)
+
+def fixed_point_change(result, mesh, **kw):
+    """B-soft's fixed-point check: from the converged solid interface displacement, one more fluid solve on its
+    mesh and one more solid solve; the relative change of the interface displacement."""
+    from galerkin import fsi3d
+    problem, _rest = fsi3d._prepare(mesh, **kw)
+    d = np.asarray(result.solid.displacement)[problem.interface.solid_vertices]
+    _flow, _f, _load, _s, out = problem.evaluate(d, result.flow, 0, [])
+    return float(np.linalg.norm(out - d) / np.linalg.norm(out))
+
+
+def largest_green_lagrange_strain(solid_result):
+    H = np.asarray(solid_result.deformation_gradient) - np.eye(3)
+    E = (H + np.swapaxes(H, -1, -2) + np.swapaxes(H, -1, -2) @ H) / 2
+    return float(np.max(np.abs(np.linalg.eigvalsh(E))))
+
+
+def run_plate(level, *, peak=0.2, youngs=RICHTER_YOUNGS, shear_scale=1.0, solver="direct", fixed_point=False,
+              mesh=None, **kw):
+    """Richter's plate (B) at ``level``: u_x(A) and the drag on the plate of the half domain, with the balance
+    checks. ``shear_scale`` scales mu_s (B-soft: 1/100), keeping nu_s."""
+    from galerkin import fsi3d
+    mesh = plate_in_duct(level) if mesh is None else mesh
+    bc = richter_flow_conditions(peak)
+    args = dict(mass_density=RICHTER_RHO, dynamic_viscosity=RICHTER_MU, prescribed_velocity=bc,
+                youngs_modulus=youngs * shear_scale, poisson_ratio=RICHTER_NU,
+                prescribed_displacement=RICHTER_SOLID_SUPPORTS, solver=solver, **kw)
+    result = fsi3d.solve_fsi_steady_3d(mesh, **args)
+    disp = np.asarray(result.solid.displacement)
+    a = disp[vertex_at(result.solid_mesh, RICHTER_POINT_A)]
+    force = fsi3d.fluid_boundary_force_3d(result.flow, "interface", mass_density=RICHTER_RHO,
+                                          dynamic_viscosity=RICHTER_MU)
+    out = {"ux_A": float(a[0]), "u_A": [float(x) for x in a], "drag": float(force[0]),
+           "force": [float(x) for x in force], "iterations": len(result.coupling_history),
+           "history": list(result.coupling_history), "max_displacement": float(np.max(np.linalg.norm(disp, axis=1))),
+           "max_displacement_per_thickness": float(np.max(np.linalg.norm(disp, axis=1)) / 0.1),
+           "largest_green_lagrange_strain": largest_green_lagrange_strain(result.solid),
+           "unknowns": int(3 * result.flow.mesh.num_nodes + result.flow.mesh.linear_mesh.num_nodes),
+           "solver": solver}
+    out["checks"] = balance_checks(result, bc, RICHTER_SOLID_SUPPORTS, RICHTER_RHO, RICHTER_MU, ("interface",))
+    if fixed_point:
+        out["fixed_point_change"] = fixed_point_change(result, mesh, **args)
+    return out, result
+
+
+def rigid_plate_force(level, peak=0.2, solver="direct"):
+    """The force on the undeformed plate from solve_navier_stokes_3d on the fluid region (R)."""
+    from galerkin import fsi3d
+    from galerkin.navier_stokes3d import solve_navier_stokes_3d
+    fluid, _fmap = fsi3d.region_submesh_3d(plate_in_duct(level), "fluid")
+    bc = dict(richter_flow_conditions(peak), interface=(0.0, 0.0, 0.0))
+    flow = solve_navier_stokes_3d(fluid, mass_density=RICHTER_RHO, dynamic_viscosity=RICHTER_MU,
+                                  prescribed_velocity=bc, solver=solver)
+    return fsi3d.fluid_boundary_force_3d(flow, "interface", mass_density=RICHTER_RHO, dynamic_viscosity=RICHTER_MU)
