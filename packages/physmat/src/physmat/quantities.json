@@ -323,6 +323,7 @@
   "W-PIECE-DROPPED": {"severity": "warning", "en": "A piece under the sliver limit is left out of the mesh.", "ko": "가는 조각 한도보다 작은 조각을 메시에서 뺌."},
   "W-CURRENT-STEP": {"severity": "warning", "en": "A current step from rest under BDF2 started after one backward-Euler step: the voltage after the step undershoots.", "ko": "후진 Euler 한 걸음 뒤에 시작한 BDF2에서 정지 상태의 전류 계단: 계단 뒤 전압이 아래로 넘침."},
   "E-INTERRUPTED-CURRENT": {"severity": "error", "en": "A switch opens while the current of a winding or inductor has no other path.", "ko": "권선이나 인덕터의 전류에 다른 길이 없는데 스위치가 열림."},
+  "W-CIRCUIT-IMPULSE": {"severity": "warning", "en": "A capacitor's voltage or a coil's flux jumps within one time step, so the current or voltage there follows the step and not the circuit.", "ko": "콘덴서의 전압이나 코일의 자속이 한 시간 단계 안에서 뛰어, 그때의 전류나 전압이 회로가 아니라 단계를 따름."},
   "W-DIODE-CHATTER": {"severity": "warning", "en": "A diode changes state in every time step, so its state follows the step and not the circuit.", "ko": "다이오드가 시간 단계마다 상태를 바꿈. 상태가 회로가 아니라 단계를 따름."},
   "W-TRACE-LIMITED": {"severity": "warning", "en": "A particle or ray trace ended paths at one of its limits, left the range where its model holds, or took steps too coarse for its paths; the message says which.", "ko": "입자나 광선 추적이 한도에 걸려 경로를 끝냈거나 모델이 맞는 범위를 벗어났거나 경로에 비해 단계가 거침. 무엇인지 메시지가 밝힘."},
   "I-PM-ROUNDING": {"severity": "info", "en": "A geometry value moved by less than 1e-3 pm onto the pm grid.", "ko": "형상 값이 pm 격자로 1e-3 pm 미만 옮겨짐.", "raised_by": ["physmat.units"]},

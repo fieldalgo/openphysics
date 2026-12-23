@@ -297,11 +297,10 @@ def _check_circuit(doc, h, p, path, axisymmetric, sources, owner, names, materia
         if _depth(doc) is None:
             _refuse(f"{where}: a planar document with a circuit gives its depth, the length along z the circuit's "
                     "currents and voltages are over", where, "E-KEY-MISSING")
-        if not sources:
-            for region in sorted(names):
-                if materials.get(region) is not None and conductivity(region) != 0:
-                    _refuse(f"{path}.conductors: region {region!r} conducts; name it a conductor (a passive body has "
-                            "one node nothing else uses)", f"{path}.conductors", "E-KEY-MISSING")
+        for region in sorted(names - set(owner)):
+            if materials.get(region) is not None and conductivity(region) != 0:
+                _refuse(f"{path}.conductors: region {region!r} conducts; name it a conductor (a passive body has one node "
+                        "nothing else uses)", f"{path}.conductors", "E-KEY-MISSING")
     from .transient_thermal_contract import study_times_03
     if doc.si["study"].get("type") != "transient":
         return                                                       # validate refuses the study in its own words
@@ -451,7 +450,7 @@ def solve(doc, mesh, region_materials):
     """The engine's result for a validated document on its mesh."""
     from galerkin.transient_eddy_current import (solve_transient_axisymmetric_eddy_current,
                                                  solve_transient_eddy_current)
-    _name, _p, path = common.entry(doc)
+    _name, p, path = common.entry(doc)
     _refuse_after_meshing(doc, mesh)
     kwargs = solver_arguments(doc, mesh, region_materials)
     axisymmetric = doc.component.dimension == "axisymmetric"
@@ -463,7 +462,7 @@ def solve(doc, mesh, region_materials):
         engine = solve_transient_axisymmetric_eddy_current if axisymmetric else solve_transient_eddy_current
     try:
         if "circuit" in kwargs:
-            return em_circuit.solve(lambda: engine(mesh, **kwargs), doc, common.entry(doc)[1], path), kwargs
+            return em_circuit.solve(lambda: engine(mesh, **kwargs), doc, p, path, _branches(p, path)), kwargs
         return engine(mesh, **kwargs), kwargs
     except DocumentError:
         raise

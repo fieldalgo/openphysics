@@ -26,12 +26,21 @@ KEYS = ("resistance", "blocking_resistance", "inductance", "capacitance", "elect
         "closed")
 #: what a constant electric_potential of an element is
 _CONSTANT = {"capacitor": "its voltage at the first time", "diode": "its forward threshold"}
+#: a capacitor's voltage, an inductor's current or a flux linkage that changes by more than this part of its range over the
+#: run in one step is not resolved: the step is longer than the time constant that limits the change
+_IMPULSE = 0.5
+#: ... with a current or voltage above this part of the circuit's largest (the rounding of an idle winding is no change)
+_IDLE = 1e-9
 #: a switch acts from an instant this close to one of the study's, in steps (the engine's own rule)
 _ON_GRID = 1e-9
 
 
 def _refuse(message, path, code="E-CONTRACT"):
     common.refuse(message, path, code)
+
+
+def _a(kind):
+    return ("an " if kind[0] in "aeiou" else "a ") + kind
 
 
 def nodes_slots(prefix):
@@ -75,10 +84,10 @@ def _check_values(spec, kind, at, check_drive, times):
     needed, optional = ELEMENTS[kind]
     for key in KEYS:
         if key in spec and key not in needed + optional:
-            _refuse(f"{at}.{key}: a {kind} takes {', '.join(needed + optional)}", f"{at}.{key}", "E-KEY-UNKNOWN")
+            _refuse(f"{at}.{key}: {_a(kind)} takes {', '.join(needed + optional)}", f"{at}.{key}", "E-KEY-UNKNOWN")
     for key in needed:
         if key not in spec:
-            _refuse(f"{at}.{key}: a {kind} needs its {key}", f"{at}.{key}", "E-KEY-MISSING")
+            _refuse(f"{at}.{key}: {_a(kind)} needs its {key}", f"{at}.{key}", "E-KEY-MISSING")
         if kind in ("voltage_source", "current_source"):
             check_drive(spec[key], f"{at}.{key}")
         elif key != "time" and not float(spec[key]) > 0:
@@ -86,7 +95,7 @@ def _check_values(spec, kind, at, check_drive, times):
     if kind in _CONSTANT and "electric_potential" in spec:
         where = f"{at}.electric_potential"
         if isinstance(spec["electric_potential"], dict):
-            _refuse(f"{where}: a {kind}'s electric_potential is {_CONSTANT[kind]}, one number", where, "E-VALUE-FORM")
+            _refuse(f"{where}: {_a(kind)}'s electric_potential is {_CONSTANT[kind]}, one number", where, "E-VALUE-FORM")
         if kind == "diode" and float(spec["electric_potential"]) < 0:
             _refuse(f"{where}: a forward threshold is not negative", where, "E-DOMAIN")
     if "blocking_resistance" in needed and not float(spec["resistance"]) < float(spec["blocking_resistance"]):
@@ -172,10 +181,33 @@ def build(p, branches, path, signal):
 
 # ----------------------------------------------------------------------------- solving
 
-def solve(call, doc, p, path):
+def impulses(solved, elements):
+    """``[(name, quantity, step index, part of the range, value)]`` of what follows the time step: the current of a
+    capacitor whose voltage jumps, the voltage of an inductor or winding whose current or flux linkage jumps."""
+    import numpy as np
+    def of(kind, values):
+        return {n: values[n] for n, spec in elements.items() if spec["element"] == kind}
+    out = []
+    for states, answer, quantity in ((of("capacitor", solved.electric_potential), solved.current, "current"),
+                                     (of("inductor", solved.current), solved.electric_potential, "voltage"),
+                                     (dict(solved.flux_linkage), solved.electric_potential, "voltage")):
+        floor = _IDLE * max(float(np.abs(v).max()) for v in answer.values())
+        for name, values in states.items():
+            spread = float(np.ptp(values))
+            if not spread > 0:
+                continue
+            jumps = np.abs(np.diff(values)) / spread
+            k = int(np.argmax(jumps))
+            if jumps[k] > _IMPULSE and abs(answer[name][k + 1]) > floor:
+                out.append((name, quantity, k + 1, float(jumps[k]), float(answer[name][k + 1])))
+    return out
+
+
+def solve(call, doc, p, path, branches):
     """``call()``, an engine solve with a circuit, with its refusal of an interrupted current as
     ``E-INTERRUPTED-CURRENT`` and its warning about an alternating diode as ``W-DIODE-CHATTER``, each at the element it
-    names. Other errors and warnings pass."""
+    names, and ``W-CIRCUIT-IMPULSE`` at every element whose current or voltage follows the time step. Other errors and
+    warnings pass. ``branches`` is ``{name: document path}`` of the field's sources."""
     import warnings
 
     from galerkin.circuit_eddy_current import CircuitChatterWarning, CircuitInterruptionError
@@ -193,11 +225,21 @@ def solve(call, doc, p, path):
     except CircuitInterruptionError as exc:
         where = named(str(exc).split(" at t = ")[0], "switch")
         _refuse(f"{where}: {exc}", where, "E-INTERRUPTED-CURRENT")
+    def add(code, where, message):
+        if not any(d.code == code and d.path == where for d in doc.diagnostics):
+            doc.diagnostics.append(Diagnostic(code, where, message))
+    for name, quantity, k, part, value in impulses(result, elements):
+        what = "voltage" if quantity == "current" else "current" if name in elements else "flux linkage"
+        where = branches.get(name, f"{path}.{BLOCK}.elements.{name}")
+        add("W-CIRCUIT-IMPULSE", where,
+            f"the {what} of {name!r} changes by {100 * part:.3g} % of its range in the step to t = {result.time[k]:.6g} s, "
+            f"faster than the step resolves: its {quantity} there ({value:.4g} {'A' if quantity == 'current' else 'V'}) "
+            "is about the change over the step, and grows as the step shrinks; with BDF2 the next step has a false value of "
+            "the opposite sign, and the energies of both are wrong. Ramp the source, add the resistance the real circuit has, or "
+            "shorten the step below the time constant")
     for w in caught:
         if issubclass(w.category, CircuitChatterWarning):
-            found = Diagnostic("W-DIODE-CHATTER", named(str(w.message), "diode"), str(w.message))
-            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
-                doc.diagnostics.append(found)
+            add("W-DIODE-CHATTER", named(str(w.message), "diode"), str(w.message))
         else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     return result
@@ -227,7 +269,7 @@ def arrays(solved, stack):
     out = {key: stack(getattr(solved, field), names[of], count) for key, (field, _q, of) in SERIES.items()}
     if solved.conducting:
         out["element_conducting"] = stack(solved.conducting, names["states"], count).astype("int64")
-        out["numerical_dissipation"] = stack({"": solved.numerical_dissipation}, [""], count)[:, 0]
+    out["numerical_dissipation"] = stack({"": solved.numerical_dissipation}, [""], count)[:, 0]
     return out
 
 
@@ -238,7 +280,7 @@ def field_specs(solved):
     if solved.conducting:
         out["element_conducting"] = {"quantity": None, "location": "times_circuit_states",
                                      "shape": [count, len(names["states"])], "components": names["states"]}
-        out["numerical_dissipation"] = {"quantity": "numerical_dissipation", "location": "times", "shape": [count]}
+    out["numerical_dissipation"] = {"quantity": "numerical_dissipation", "location": "times", "shape": [count]}
     return out
 
 
@@ -260,9 +302,11 @@ def summary(solved, ground, value_object):
         elements[n].update(conducting_at_end=bool(solved.conducting[n][-1]),
                            state_change_count=int(solved.state_change_count[n]))
     out = {"ground": ground, "nodes": names["nodes"], "elements": elements}
-    if solved.conducting:
-        lost = solved.numerical_dissipation
-        k = int(np.argmax(np.abs(lost)))
-        out["largest_numerical_dissipation"] = {**value_object(float(lost[k]), "numerical_dissipation"),
-                                                "time": value_object(float(solved.time[k]), "time")}
+    lost = solved.numerical_dissipation
+    k = int(np.argmax(np.abs(lost)))
+    out["total_numerical_dissipation"] = value_object(float(lost.sum()), "numerical_dissipation")
+    out["largest_numerical_dissipation"] = {**value_object(float(lost[k]), "numerical_dissipation"),
+                                            "time": value_object(float(solved.time[k]), "time")}
+    stored = solved.magnetic_energy + sum(solved.stored_energy.values(), np.zeros(len(lost)))
+    out["largest_total_stored_energy"] = value_object(float(stored.max()), "stored_energy")
     return out
