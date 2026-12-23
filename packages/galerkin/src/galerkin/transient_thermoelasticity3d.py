@@ -28,8 +28,8 @@ class ThermoelasticityHistory3DResult(ResultSurface):
 
 def solve_thermoelasticity_history_3d(
     mesh, *, time, temperature, sample_indices=None, stress_free_temperature,
-    linear_expansion_coefficient, youngs_modulus, poisson_ratio, prescribed_displacement,
-    body_force_density=None, traction=None, bonded_interfaces=None,
+    linear_expansion_coefficient, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
+    prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None,
     interface_normal_stiffness=None, interface_tangential_stiffness=None,
 ):
     """Solve static elasticity at each selected time in a same-mesh temperature history.
@@ -39,14 +39,15 @@ def solve_thermoelasticity_history_3d(
     A quadratic solid accepts either its original vertices or all quadratic nodes.
     By default all rows are solved, including the first. Explicit sample indices
     select exact stored rows in increasing order. Material and load arguments
-    have the same meaning and SI units as in solve_thermoelasticity_3d.
+    have the same meaning and SI units as in solve_thermoelasticity_3d (elasticity_tensor for an
+    anisotropic solid included).
     Each snapshot reports net nodal interface forces on the original mesh
     for both perfect bonds and finite linear elastic interfaces.
     """
     for name, value in (
         ("time", time), ("temperature", temperature), ("stress_free_temperature", stress_free_temperature),
         ("linear_expansion_coefficient", linear_expansion_coefficient), ("youngs_modulus", youngs_modulus),
-        ("poisson_ratio", poisson_ratio), ("prescribed_displacement", prescribed_displacement),
+        ("poisson_ratio", poisson_ratio), ("elasticity_tensor", elasticity_tensor), ("prescribed_displacement", prescribed_displacement),
         ("body_force_density", body_force_density),
     ):
         refuse_text(name, value)
@@ -59,7 +60,7 @@ def solve_thermoelasticity_history_3d(
     snapshots = _solid_elasticity3d.thermoelastic_snapshots(
         mesh, (nodal[index] for index in indices), stress_free_temperature=stress_free_temperature,
         linear_expansion_coefficient=linear_expansion_coefficient, youngs_modulus=youngs_modulus,
-        poisson_ratio=poisson_ratio, prescribed_displacement=prescribed_displacement,
+        poisson_ratio=poisson_ratio, elasticity_tensor=elasticity_tensor, prescribed_displacement=prescribed_displacement,
         body_force_density=body_force_density, traction=traction, bonded_interfaces=bonded_interfaces,
         interface_normal_stiffness=interface_normal_stiffness, interface_tangential_stiffness=interface_tangential_stiffness,
     )

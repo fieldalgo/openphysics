@@ -10,8 +10,8 @@ from ._solid_section_field3d import SectionSpace
 class QuadraticEquilibrium(ElasticEquilibrium):
     """Reuse the tie, spring and support equations with quadratic bulk and face integrals."""
 
-    def __init__(self, mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
-                 body_force_density=None, traction=None, bonded_interfaces=None,
+    def __init__(self, mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
+                 prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None,
                  interface_normal_stiffness=None, interface_tangential_stiffness=None, preconditioner="diagonal",
                  direct_fallback=True):
         refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
@@ -19,8 +19,10 @@ class QuadraticEquilibrium(ElasticEquilibrium):
         self.mesh = mesh
         self.direct_fallback = direct_fallback_option(direct_fallback)
         self.bulk = QuadraticBulk(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
-                                  body_force_density=body_force_density, traction=traction)
-        self.section_space = SectionSpace(mesh, self.bulk.gradients, self.bulk.shear, self.bulk.lame, tet10_basis)
+                                  elasticity_tensor=elasticity_tensor, body_force_density=body_force_density, traction=traction)
+        self.tensor = self.bulk.tensor
+        self.section_space = SectionSpace(mesh, self.bulk.gradients, self.bulk.shear, self.bulk.lame, tet10_basis,
+                                          tensor=self.tensor)
         self.applied, self.stiffness = self.bulk.applied, self.bulk.stiffness
         geometry = interface_geometry(mesh, bonded_interfaces, interface_normal_stiffness,
                                       interface_tangential_stiffness, traction, lift_faces=mesh.lift_faces)
