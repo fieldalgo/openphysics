@@ -334,8 +334,8 @@ limit. Steady heat, Joule heating, 3D models, Transient magnetics, Plates and sh
 of its run above the result. Each line gives the code, the place in the document and the sentence. A warning that the document
 accepts (`accept`) stays in the list with its reason. Without a warning nothing is shown.
 
-A frame can get three of them: a material value or the gravity outside its usual range (`W-MAGNITUDE`), and a node coordinate
-that moved onto the picometre grid (`W-PM-ROUNDING`); and, from a buckling solve, that lateral-torsional buckling is left out (`W-BENDING-BUCKLING`).
+A frame can get two of them: a material value or the gravity outside its usual range (`W-MAGNITUDE`), and a node coordinate
+that moved onto the picometre grid (`W-PM-ROUNDING`).
 
 The detailed sentence is English. When the workspace's language is Korean (`?lang=ko` in the address, or the choice made on the CAD
 page), the heading and a short Korean sentence for the code come first.

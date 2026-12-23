@@ -675,8 +675,7 @@ class _Problem:
         Where tags meet with different values, the node takes that of the tag through whose edges at the node the
         most fluid enters, integrated over ``times``: the inlet beside a wall carries the concentration it prescribes
         whatever the order of the tags. Equal inflows take the larger concentration; without inflow at the node, the
-        tag given last sets the value. Of tags that share an edge at the node (a selection laid over a side) the one
-        given last stands for all of them, with the largest of their inflows."""
+        tag given last sets the value. (Tags that share an edge were refused before.)"""
         N = self.N
         self.fixed = np.zeros(N * self.S, dtype=bool)
         self.fixed_values = np.zeros(N * self.S)
@@ -689,7 +688,7 @@ class _Problem:
         # a node whose tags agree is counted at the first tag, sorted, so that corners are not counted twice
         self.owner = {dof: min((tag for tag, _ in held), key=str) for dof, held in given.items()}
         self.shared_nodes = {}
-        inflow, beside = {}, {}
+        inflow = {}
         for dof, held in given.items():
             values = [v for _, v in held]
             if len(held) == 1 or max(values) - min(values) <= _SAME_VALUE * max(map(abs, values)):
@@ -697,18 +696,12 @@ class _Problem:
             node = dof % N
             for tag, _ in held:
                 if tag not in inflow:
-                    inflow[tag], beside[tag] = self._node_inflow(tag, times), self._node_edges(tag)
-            groups = []                                             # (edges at the node, last index, inflow)
-            for k, (tag, _) in enumerate(held):
-                edges, last, entering = beside[tag].get(node, frozenset()), k, inflow[tag].get(node, 0.0)
-                for group in [g for g in groups if g[0] & edges]:
-                    groups.remove(group)
-                    edges, entering = edges | group[0], max(entering, group[2])
-                groups.append((edges, last, entering))
-            top = max(g[2] for g in groups)
-            winner = len(held) - 1
+                    inflow[tag] = self._node_inflow(tag, times)
+            entering = [inflow[tag].get(node, 0.0) for tag, _ in held]
+            top, winner = max(entering), len(held) - 1
             if top > 0:
-                winner = max((g[1] for g in groups if g[2] >= (1 - _SAME_INFLOW) * top), key=lambda k: values[k])
+                winner = max((k for k, q in enumerate(entering) if q >= (1 - _SAME_INFLOW) * top),
+                             key=lambda k: values[k])
             tag, value = held[winner]
             self.owner[dof], self.fixed_values[dof] = tag, value
             counts = self.shared_nodes.setdefault(self.names[dof // N], {})
@@ -716,15 +709,6 @@ class _Problem:
                 if abs(v - value) > _SAME_VALUE * max(abs(v), abs(value)):
                     of = counts.setdefault(other, {})
                     of[tag] = of.get(tag, 0) + 1
-
-    def _node_edges(self, tag):
-        """``{node: {(a, b), ...}}``: the tag's edges at each of its nodes."""
-        edges = np.asarray((self.mesh.boundary_edges or {}).get(tag, ()), dtype=np.int64).reshape(-1, 2)
-        out = {}
-        for edge in map(tuple, np.sort(edges, axis=1).tolist()):
-            for node in edge:
-                out.setdefault(node, set()).add(edge)
-        return out
 
     def _node_inflow(self, tag, times):
         """``{node: int max(0, -u . n) phi ds}`` over the tag's edges; for a velocity callback in time, its integral
