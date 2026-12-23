@@ -111,11 +111,10 @@ def test_a_straight_front_in_mixed_mode():
     mesh = QuadraticMesh3D.from_mesh(cylinder(h, sectors, growth=growth))
     one, two = (solve_straight(mesh, k, youngs_modulus=1.0, poisson_ratio=NU)
                 for k in ((1.0, 0.6, 0.0), (0.0, 0.0, 0.8)))
-    # The sum meets no symmetry condition at the ends: they are held at a displacement that varies, which the function
-    # refuses by the reactions. The reactions are cleared, and only the inner vertices count.
-    front = _front(dataclasses.replace(one, displacement=one.displacement + two.displacement,
-                                       stress=one.stress + two.stress,
-                                       reaction_force=np.zeros_like(one.reaction_force)), mesh)
+    # The sum holds the ends at displacements that vary over them, so only the inner vertices have values.
+    front = _front(dataclasses.replace(one, **{name: getattr(one, name) + getattr(two, name) for name in (
+        "displacement", "stress", "reaction_force")}), mesh)
+    assert np.isnan(front.vertex_j_integral[:, front.front_end]).all()
     k, j = _errors(front, np.array([[1.0], [0.6], [0.8]]) + np.zeros(4), ends=False)
     print(f"\nA1 mixed h={h}: K, J error {100 * k:.3f} %, {100 * j:.3f} %")
     assert k <= 0.01 and j <= 0.02

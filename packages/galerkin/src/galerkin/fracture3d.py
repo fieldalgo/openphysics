@@ -96,7 +96,7 @@ class CrackFrontResult(ResultSurface):
     ``front_end`` (P,) marks nodes where a front meets another face. Those of them on a symmetry or antisymmetry plane,
     ``on_symmetry_plane`` (P,), have the values of the whole body. At every other end, such as a free surface, the
     singularity is not the square-root one, so K and J are not defined: the averages are nan there, and the numbers in
-    the ``vertex_`` fields are not values to use.
+    the ``vertex_`` fields are not values to use (nan too if the face is held at a displacement that varies).
 
     ``front_element_size`` (P,) is the largest distance from the front of a vertex of the tetrahedra that touch the
     front's node. ``loads_checked`` is True when both ``traction`` and ``body_force_density`` were given; the nodal
@@ -590,8 +590,9 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     be that material times its strain. body_force_density and traction are the solve's own arguments, if given: a
     body force, or a traction on a face that reaches inside r_out, is refused. Give both
     (``traction={}`` for none) for ``loads_checked`` to be True. Whatever is given, a nodal load of the result inside
-    r_out is refused, and so is a support there, except on a face at the end of the front held at a constant
-    displacement: J holds for none of these.
+    r_out is refused, and so is a support there, except on a face at the end of the front: J holds for none of
+    these. Where such a face is held at a displacement that varies over it, the end's own values are all nan; if the
+    front meets it obliquely the call is refused.
 
     front_averaging_length: half width (m) of the window along the front over which J and K are averaged; None is twice
     the length of the front's edges at each vertex, 0 gives the vertex values. A length above half the front's smallest
@@ -701,7 +702,10 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
                                  "at which the front ends")
             if traction is not None:
                 _check_traction(traction, linear.tagged_faces, alpha, label)
-            _check_nodal_loads(result, mesh, alpha, end_faces, mirrors, label)
+            _check_nodal_loads(result, mesh, alpha, end_faces, label)
+            unusable = [end for (plane, faces, _), end, mirror in zip(end_faces, (0, count - 1), mirrors)
+                        if mirror is None and _held_unevenly(result, faces, alpha, plane, label, np.where(
+                            i == end, 1 - along, 0.0) + np.where(j == end, along, 0.0))]
             if planes:
                 symmetric[[start, start + count - 1]] = [m is not None for m in mirrors]
             inside = np.flatnonzero((alpha[linear.tets] > 0).any(axis=1))
@@ -732,6 +736,7 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
             parity = [None if m is None else np.concatenate([[1.0], 2 * m - 1]) for m in mirrors]
             averages[row, rows] = _averages(values[row, rows], front.arc, area, spacing,
                                             float(length.sum()) if front.closed else None, width, parity)
+            values[row, [start + end for end in unusable]] = np.nan
         start += count
     effective = e / (1 - nu * nu)
     scale = np.array([1.0, effective / 2, effective / 2, field.shear])
@@ -752,9 +757,9 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
         *(v.copy() for v in single), scatter, radii, sizes, body_force_density is not None and traction is not None)
 
 
-def _check_nodal_loads(result, mesh, alpha, end_faces, mirrors, label):
+def _check_nodal_loads(result, mesh, alpha, end_faces, label):
     """Refuse loads and supports inside r_out by the result's own nodal forces. Only the faces at the ends of the front
-    may be held there, and not at a displacement that varies over them."""
+    may be held there."""
     applied, reaction = (getattr(result, name, None) for name in ("applied_force", "reaction_force"))
     inside = alpha > 0
     if isinstance(mesh, QuadraticMesh3D):                 # a midpoint counts when both ends of its edge do
@@ -772,17 +777,28 @@ def _check_nodal_loads(result, mesh, alpha, end_faces, mirrors, label):
     if np.any(np.abs(reaction[inside & ~on_end]) > least):
         raise ValueError(f"{label}: a prescribed displacement holds the body inside r_out; J allows supports only on "
                          "the faces at the ends of the front")
-    for (plane, faces, _), mirror in zip(end_faces, mirrors):
-        if mirror is not None or not len(faces):
-            continue
-        nodes = np.unique(faces)
-        nodes = nodes[alpha[nodes] > 0]
-        u, force = result.displacement[nodes], reaction[nodes]
-        limit = _HELD * np.abs(result.displacement).max()
-        for part in (np.outer(plane, plane), np.eye(3) - np.outer(plane, plane)):
-            if np.abs(force @ part).max(initial=0.0) > least and np.ptp(u @ part, axis=0).max(initial=0.0) > limit:
-                raise ValueError(f"{label}: the face at the end of the front is held at a displacement that varies "
-                                 "over it; J needs a free face or a constant displacement there")
+
+
+def _held_unevenly(result, faces, alpha, plane, label, hat):
+    """True when the face at one end of the front is held at a displacement that varies over it.
+
+    Such a face does work when q slides along it, so J and K at the end's own vertex are wrong. The other vertices are
+    right as long as their q is 0 on the face; ``hat``, the hat function of the end's vertex, is then 1 there. A front
+    that meets the face obliquely does not allow that and is refused."""
+    reaction = getattr(result, "reaction_force", None)
+    if type(reaction) is not np.ndarray or reaction.shape != result.displacement.shape:
+        return False
+    nodes = np.unique(faces)
+    nodes = nodes[alpha[nodes] > 0]
+    u, force = result.displacement[nodes], reaction[nodes]
+    least, limit = 1e-9 * np.abs(reaction).max(), _HELD * np.abs(result.displacement).max()
+    if not any(np.abs(force @ part).max(initial=0.0) > least and np.ptp(u @ part, axis=0).max(initial=0.0) > limit
+               for part in (np.outer(plane, plane), np.eye(3) - np.outer(plane, plane))):
+        return False
+    if np.any(hat[nodes] < 1 - 1e-9):
+        raise ValueError(f"{label}: the face at the end of the front is held at a displacement that varies over it, "
+                         "and the front does not meet it at a right angle; J needs a free face or a constant one there")
+    return True
 
 
 def _check_traction(traction, tagged, alpha, label):

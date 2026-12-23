@@ -411,7 +411,6 @@ def test_a_load_away_from_the_crack_is_accepted(straight):
     (dict(traction={"z1": (0.0, 0.0, 2.0)}), "carries a load"),
     (dict(traction={"upper": (0.0, -0.1, 0.0), "lower": (0.0, 0.1, 0.0)}), "carries a load"),
     (dict(body_force_density=(0.0, 1.0, 0.0)), "carries a load"),
-    (dict(twist=True), "displacement that varies"),
     (dict(wedge=True), "holds the body inside"),
     (dict(inside=True), "holds the body inside")])
 def test_a_load_near_the_front_is_refused_without_being_told(load, message, quadratic):
@@ -420,9 +419,6 @@ def test_a_load_near_the_front_is_refused_without_being_told(load, message, quad
     mesh = QuadraticMesh3D.from_mesh(mesh) if quadratic else mesh
     held = {(int(n), axis): 0.0 for n in np.unique(mesh.tagged_faces["outer"]) for axis in range(3)}
     load = dict(load)
-    if load.pop("twist", False):
-        held.update({(int(n), axis): 0.1 * mesh.nodes[n, 0] * (1 - np.hypot(*mesh.nodes[n, :2]))
-                     for n in np.unique(mesh.tagged_faces["z1"]) for axis in range(3)})
     radius = np.hypot(mesh.nodes[:, 0], mesh.nodes[:, 1])
     if load.pop("wedge", False):                                       # the crack held open at 0.4 < r < 0.66
         for tag, opening in (("upper", 0.1), ("lower", -0.1)):
@@ -437,6 +433,36 @@ def test_a_load_near_the_front_is_refused_without_being_told(load, message, quad
     for told in ({}, dict(body_force_density=(0.0, 0.0, 0.0)), dict(traction={})):
         with pytest.raises(ValueError, match=message):
             _front(result, mesh, **told)
+
+
+def _twisted(mesh):
+    """One end held at a displacement that varies over it: a function of the place, so a moved vertex gets another."""
+    x, r = mesh.nodes[:, 0], np.hypot(mesh.nodes[:, 0], mesh.nodes[:, 1])
+    held = {(int(n), axis): 0.0 for n in np.unique(mesh.tagged_faces["outer"]) for axis in range(3)}
+    held.update({(int(n), axis): 0.1 * (1 + axis) * x[n] * (1 - r[n])
+                 for n in np.unique(mesh.tagged_faces["z1"]) for axis in range(3)})
+    return solve_elasticity_3d(mesh, prescribed_displacement=held, **MATERIAL)
+
+
+def test_an_end_held_at_a_varying_displacement_spoils_only_its_own_vertex(monkeypatch):
+    """The other vertices have the derivative of the potential energy; the end's own J misses the work at the face."""
+    base = cylinder(0.25, 8, layers=2, growth=1.6)
+    mesh_at = lambda nodes: Mesh3D(nodes, base.tets, tagged_faces=base.tagged_faces)
+    energy = lambda r: 0.5 * np.sum(r.reaction_force * r.displacement)
+    front, seen = _recorded(monkeypatch, _twisted(base), base, base.num_nodes)
+    held = front.position[:, 2] == base.nodes[:, 2].max()
+    assert held.sum() == 1 and np.array_equal(np.isnan(front.vertex_j_integral[0]), held)
+    assert np.array_equal(np.isnan(front.j_integral[0]), front.front_end)
+    errors = []
+    for value, field in seen:
+        ahead, behind = (energy(_twisted(mesh_at(base.nodes + s * field))) for s in (1e-4, -1e-4))
+        errors.append(abs(value * 2e-4 / (behind - ahead) - 1))
+    print(f"\nheld end: J against the energy {errors}")
+    assert np.array_equal(np.array(errors) > 1e-6, held)
+    nodes = base.nodes.copy()
+    nodes[:, 0] += 0.5 * nodes[:, 2]                                   # an oblique end: every vertex's q reaches it
+    with pytest.raises(ValueError, match="right angle"):
+        _front(_twisted(mesh_at(nodes)), mesh_at(nodes))
 
 
 def test_the_ends_at_free_faces_against_a_closed_form():
