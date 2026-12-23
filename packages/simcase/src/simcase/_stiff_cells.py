@@ -21,18 +21,18 @@ def thermal_stress(inputs, temperature):
     return largest(inputs["youngs_modulus"])*largest(inputs["linear_expansion_coefficient"])*float(change)
 
 
-def note(doc, mesh, stress, inputs, where, instead, *, plane=None, scale=0.0) -> None:
+def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) -> None:
     """Append the diagnostic at ``where`` for the stiffest body of ``mesh``, unless the document has the code already.
 
-    inputs: the solver's arguments with youngs_modulus and poisson_ratio; instead: what solves it without the error;
+    solved: its result; inputs: the solver's arguments with youngs_modulus and poisson_ratio; instead: what solves it without the error;
     scale: a stress of which ``FREE_EXPANSION`` counts as none."""
     from galerkin.stress_recovery import linear_cell_stiffness
 
     from . import _small_strain
     if any(d.code == CODE for d in doc.diagnostics):
         return
-    bodies = [b for b in linear_cell_stiffness(mesh, stress, plane=plane, youngs_modulus=inputs["youngs_modulus"],
-                                               poisson_ratio=inputs["poisson_ratio"])
+    bodies = [b for b in linear_cell_stiffness(mesh, solved.stress, plane=plane, youngs_modulus=inputs["youngs_modulus"],
+                                               poisson_ratio=inputs["poisson_ratio"], displacement=solved.displacement)
               if b.deflection_ratio < LEAST_RATIO and b.stress > FREE_EXPANSION*scale]
     if not bodies:
         return
