@@ -112,6 +112,7 @@ def test_two_bonded_bars_stretched_together_keep_their_own_stress(native, order)
         dict(kind="displacement", dy=0, faces=[face(0, "ab")]),
         dict(kind="displacement", dz=0, faces=[face(0, "start"), face(1, "start")])], order)
     record, positions, body, s = surface_of(cad_study.run(doc, "study99", 2.0, None, jobs=Jobs()))
+    assert record["versions"]["analysis_adapter"] == 3 and "split" not in s
     exact = np.array(young) * strain
     vm = unpack(s["von_mises"], "<f4").astype(float)
     assert vm == pytest.approx(exact[body], rel=1e-6)
@@ -124,6 +125,35 @@ def test_two_bonded_bars_stretched_together_keep_their_own_stress(native, order)
     u = unpack(s["displacement"], "<f4", 3)
     assert np.array_equal(u[joint[:, 0]], u[joint[:, 1]])
     assert [record["values"]["bodies"][b]["max_von_mises_pa"] for b in ("body3", "body6")] == pytest.approx(exact, rel=1e-9)
+
+
+def test_a_coupled_thermoelastic_run_splits_every_saved_time(native):
+    """Clamped along x with Poisson's ratio 0 and heated uniformly at 1 K/s: each bar has its own E alpha dT at
+    every saved time. The bars widen freely, which cools them by 2 E alpha^2 T / (rho c) of the heating: 1.2e-6 here."""
+    young, alpha = (2e9, 0.7e9), 1e-6
+    box = lambda y0, y1: (dict(a=(0, y0), b=(BAR, y0), c=(BAR, y1), d=(0, y1)), ("ab", "bc", "cd", "da"), (), (), 3.0)
+    ends = [face(i, e) for i in (0, 1) for e in ("da", "bc")]
+    doc = document([box(0, 2), box(2, 5)], young, 0.0, [
+        dict(kind="displacement", dx=0, faces=ends), dict(kind="displacement", dy=0, faces=[face(0, "ab")]),
+        dict(kind="displacement", dz=0, faces=[face(0, "start"), face(1, "start")])], 1)
+    for m in doc["materials"]:
+        m["thermal_expansion"] = alpha
+    for b in doc["bodies"]:
+        b["heat_source_density"] = SOLID["density"] * SOLID["specific_heat"]
+    doc["studies"] = [dict(id="study98", name="Heat", kind="transient_heat",
+                           initial_kelvin=300.0, time=dict(end_s=4.0, steps=4, save_every=2)),
+                      dict(id="study99", name="Study", kind="thermo_structural", reference_kelvin=300.0, heat="study98",
+                           coupling=dict(thermoelastic=True))]
+    record, _, body, s = surface_of(cad_study.run(doc, "study99", 2.0, None, jobs=Jobs()))
+    assert record["result"] == "cad-structural-v3" and record["versions"]["analysis_adapter"] == 3
+    times = record["field"]["saved_s"]
+    assert times == [0.0, 2.0, 4.0] and len(s["von_mises"]) == len(s["displacement"]) == len(s["temperature"]) == 3
+    for t, vm, low, kelvin in zip(times, s["von_mises"], s["principal_min"], s["temperature"]):
+        exact = np.array(young)[body] * alpha * t
+        assert unpack(vm, "<f4").astype(float) == pytest.approx(exact, rel=1e-5, abs=1e-3)
+        assert unpack(low, "<f4").astype(float) == pytest.approx(-exact, rel=1e-5, abs=1e-3)
+        assert unpack(kelvin, "<f4") == pytest.approx(np.full(len(body), 300.0 + t), rel=1e-6)
+    assert s["von_mises_max"]["value"] == pytest.approx(young[0] * alpha * 4.0, rel=1e-5)
 
 
 def test_studio_reads_a_record_whose_surface_has_more_vertices_than_the_mesh_has_nodes(native, tmp_path):
@@ -140,10 +170,11 @@ def test_studio_reads_a_record_whose_surface_has_more_vertices_than_the_mesh_has
     reader = Path(cad_study.__file__).parent / "static" / "workspace-cad-heat-record.mjs"
     script = ("import fs from 'node:fs';const [r,m]=process.argv.slice(-2);"
               "const {isCadStructuralRecord:f}=await import(m);const d=JSON.parse(fs.readFileSync(r));const good=f(d);"
-              "d.surface.counts.vertices+=1;console.log(good,f(d));")
+              "d.versions.analysis_adapter=2;const old=f(d);d.versions.analysis_adapter=3;"
+              "d.surface.counts.vertices+=1;console.log(good,old,f(d));")
     out = subprocess.run([node, "--input-type=module", "-e", script, str(tmp_path / "record.json"), reader.as_uri()],
                          capture_output=True, text=True, timeout=60)
-    assert out.stdout.split() == ["true", "false"], out.stderr
+    assert out.stdout.split() == ["true", "false", "false"], out.stderr
 
 
 def lame_pair(pressure, a, c, b, young, nu):
