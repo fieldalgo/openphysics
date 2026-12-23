@@ -75,8 +75,7 @@ def _slots():
             ssd.slot(record, "position", "position", ("SL",)),
             ssd.slot(p, "time_range", "time", ("SL",), range=True, required=True),
             ssd.slot(p, "relative_tolerance", "relative_tolerance", ("BD", "AV"), default=0.01,
-                     default_reason="the engine's default 0.01"),
-            {"pattern": f"{p}.accept", "kind": "accept"}]
+                     default_reason="the engine's default 0.01")]
     return tuple(out + ssd.results_slots(PHYSICS))
 
 
