@@ -9,7 +9,7 @@ viscous stresses, heat conduction and no-slip walls (stage 2, [below](#viscous-f
 
 ```python
 from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, SupersonicOutflow, SubsonicInflow,
-    SubsonicOutflow, SlipWall, NoSlipWall, Periodic, ConstantTransport, SutherlandTransport,
+    SubsonicVelocityInflow, SubsonicOutflow, SlipWall, NoSlipWall, Periodic, ConstantTransport, SutherlandTransport,
     solve_compressible_flow_2d, CompressibleFlowPositivityError)
 ```
 
@@ -103,6 +103,7 @@ default wall). All of them are ghost states.
 | `SupersonicInflow(mass_density, prescribed_velocity, pressure)` | the given state |
 | `SupersonicOutflow()` | the boundary cell's average (extrapolation) |
 | `SubsonicInflow(total_pressure, total_temperature, flow_direction)` | the outgoing Riemann invariant `u_n + 2c/(gamma - 1)` from inside; the speed along `flow_direction` from it, `T0` and isentropy; `p` and `rho` from `p0`, `T0` |
+| `SubsonicVelocityInflow(prescribed_velocity, prescribed_temperature)` | `u` and `v` given, `T` given; `p` from the outgoing invariant with the inside entropy, `p_i (c*/c_i)^(2 gamma/(gamma - 1))` with `c* = c_i + (gamma - 1)/2 (u_n,i - u_n,b)`; `rho` from `p` and `T` |
 | `SubsonicOutflow(pressure)` | `p` given; entropy and the outgoing invariant from inside (a supersonic edge takes the inside state) |
 | `SlipWall()` | the mirror state (normal velocity reversed) |
 | `NoSlipWall(prescribed_velocity=None, prescribed_temperature=None)` | velocity mirrored about the wall's (viscous solves only) |
@@ -149,10 +150,32 @@ is counted in `outflow_backflow_edge_stages`, and a `RuntimeWarning` names the t
 **A `SubsonicInflow` whose `flow_direction` does not point into the domain** at any of its edges is refused before
 the first step, with its tag.
 
+**`SubsonicVelocityInflow`** gives the velocity and the temperature, and takes the pressure from inside. Use it where
+you know the inflow speed (low-speed flow, or a comparison with an incompressible run that prescribes it). It
+carries no viscous or heat flux, like the other inflow and outflow conditions. Before the first step it refuses,
+with its tag:
+
+- a velocity that does not point into the domain at any of its edges (along the boundary or zero included; for a
+  wall use `SlipWall` or `NoSlipWall`);
+- a normal inflow speed at or above the sound speed of the given temperature (use `SupersonicInflow`, which needs
+  the pressure too). A supersonic speed along the boundary with a subsonic normal part is allowed.
+
+Inside gas moving out through it (by more than 1e-3 of its sound speed) is counted in
+`velocity_inflow_backflow_edge_stages`, and a `RuntimeWarning` names the tag: the inlet then pushes like a piston.
+Where the gas inside moves away from the inlet so fast that the ghost pressure would be 0 or less
+(`u_n,i - u_n,b <= -2 c_i/(gamma - 1)`, a vacuum), the solve raises `CompressibleFlowPositivityError` with the tag,
+the boundary cell and the stage; nothing is clipped.
+
 **These conditions reflect.** They are not non-reflecting. A sound wave reaching `SubsonicOutflow` comes back with
 its pressure amplitude reversed (reflection coefficient −1, the fixed pressure), and one reaching `SubsonicInflow`
 comes back with `−(1 − M)/(1 + M)` (−0.54 at M = 0.3, the fixed `p0` and `T0`); B1 below measures both. Put the
 boundaries far enough away, or run long enough, for the reflected waves to leave.
+
+**`SubsonicVelocityInflow` reflects with +1** at every subsonic Mach number (a hard inlet: the pressure doubles
+there), and its fixed temperature sends in an entropy wave, `rho'/rho = 2 (gamma - 1)/gamma p'/p` (0.571 at
+gamma 1.4). With a `SubsonicOutflow` (−1) at the other end, the box is a quarter-wave resonator: the product of the
+two coefficients is 1 in size, so sound is damped only by the scheme, and the longest period is twice the acoustic
+round trip. VI2 below measures +1.
 
 ## Inputs
 
@@ -194,7 +217,7 @@ keyword only.
 | `wall_traction` | Pa | (K, W, 2) force per area of the gas on the wall, pressure and viscous |
 | `wall_shear_stress` | Pa | (K, W) `mu du_t/dn` into the gas, `t = (-n_y, n_x)` of the outward normal `n` (on a lower wall, t = +x) |
 | `inward_heat_flux` | W/m^2 | (K, W) heat flux from the wall into the gas |
-| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
+| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages`, `velocity_inflow_backflow_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
 | `misuse_edge_stages_by_tag` | — | the same four counts per boundary tag, {count name: {tag: edge-stages}}; tags with none are left out |
 | `misuse_edge_stages_by_tag_at_times` | — | (K,) the same, cumulative from the start, at each instant of `time` (the change over the last interval shows whether a misuse is still going on) |
 
@@ -387,6 +410,25 @@ n = 32 → 64 (one n = 128 case), K1 on a channel of nx = 100, Q1 at h = 0.1, X1
 h = 1/100 → 1/200, B1 at h = 1/400. The finest levels in the table above (W1, P1 at 1/160; V1 at 128 on the perturbed
 mesh and with the limiter; K1 at nx = 200; Q1 at h = 0.05; X1 at n = 200; R2 and R3 at 1/400) and the five-period V1 run are study runs with the stage-1
 code; their numbers are those above.
+
+### Velocity inlet validation
+
+Registered 2026-12-23 with amendment 1, before any code. Tests: `tests/galerkin/test_compressible_flow_velocity_inlet.py`.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| VI1 | Free stream, M 0.5 at 30°, along a perturbed Gmsh channel, `SubsonicVelocityInflow`, `SubsonicOutflow`, slip walls, 200 steps | every primitive ≤ 1e-12 (velocities over c∞) | ≤ 1.0e-15: met |
+| VI2 | B1's channel (h = 1/400) at M 0.3 and 0.1 with the new inlet and `SubsonicOutflow`, 2,000 uniform steps; a pressure pulse of 1e-4 sent to the inlet, B1's probe | uniform to 1e-11; reflected/incident within 0.05 of +1 at both M | uniform 1.9e-14 and 4.1e-14; R 0.9996 and 0.998: met. Reported: the entropy wave's ρ'/ρ over p'/p 0.559 at M 0.3 (predicted 0.571); at M 0.1 it does not reach the probe within the run |
+| VI3 | The channel (h = 1/50) at M 0.3 from a uniform state at T∞, inlet T_b = 1.1 T∞, to 1.5 flow-throughs | behind the contact T within 1e-3 of T_b, u within 1e-3 of U; backflow count 0 | T 1.2e-14, u 2.9e-14; 0: met |
+| VI4 | Re 40 cylinder, mesh A, M 0.2 and 0.1, both forms | C_D in M² to M → 0 within 2 % of 1.7013; L_r within 3 % of 1.983 D | not run yet: the timing run on mesh B comes first (amendment 1) |
+| VI5 | Refusals: velocity outward, along the boundary or zero; supersonic normal speed; T_b ≤ 0; text, booleans, wrong lengths, a missing argument; the vacuum case | refused before stepping; the vacuum case raised at its stage | every case: met (the vacuum case: `CompressibleFlowPositivityError` at stage 1 of step 0) |
+| VI6 | VI2 at M 0.3 scaled to SI (ρ × 1.2, p × 1e5, lengths × 1e-3, R 287.05) | ≤ 1e-10 relative in ρ, u, v, p | 9.5e-14: met |
+| VI7 | Existing cases without the new condition: Sod (HLLC and HLLE), Toro 3, a subsonic periodic channel, Quirk, two Couette runs, two plates; and the default test selection of the compressible flow files | bit-identical to outputs stored before the change; the new counter 0 | identical (SHA-256 of every result array); the default selection passes: met |
+| VI8 | Injected defects: (a) J+ sign flipped; (b) the temperature ignored; (c) the tangential velocity dropped; (d) the given T used for c*; (e) the direction check removed | each detected by its named gate | (a) VI2 R −0.84; (b) VI3 T error 0.091; (d) the ghost check fails; (e) the outward velocity runs: detected. **(c) registered, not met: VI1 does not see it** (deviation 1.0e-15), because its stream runs along its channel, normal to the inlet, with no tangential part. Post hoc: a free stream at 30° across the inlet with periodic sides sees it (0.26; 2.5e-16 without the defect) |
+| Ghost | Amendment 1: for 50 random inside states moving unlike the given velocity, the ghost pressure against p_i (c*/c_i)^7 computed from J+ | within 1e-12 relative | 1.8e-15: met |
+| VI9 | Cost | VI1–VI3, VI5–VI7 ≤ 120 s per test file's default selection; each VI4 run ≤ 30 minutes alone | the default selection 10.5 s (VI2 with VI6, 273 s, and VI8, 42 s, are on the slow list), one thread: met; VI4 not run yet |
+
+The mass-flux form (`SubsonicMassFluxInflow`, VI1b, VI2b, VI5b of amendment 1) comes next, before VI4.
 
 ## Limitations
 

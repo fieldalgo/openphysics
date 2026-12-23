@@ -352,6 +352,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "an inlet that fixes the totals is not the same flow as one that fixes the velocity"
   - **Next action:** "For drag at low Mach numbers, prescribe the same inflow in both models"
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "The compressible `SubsonicInflow` holds the free stream's total pressure"
+- **Item** ([Velocity inlet validation](../packages/galerkin/compressible_flow.md#velocity-inlet-validation)): Id: VI8; Case: Injected defects: (a) J+ sign flipped; (b) the temperature ignored; (c) the tangential velocity dropped; (d) the given T used for c*; (e) the direction check removed; Gate: each detected by its named gate; Measured: (a) VI2 R −0.84; (b) VI3 T error 0.091; (d) the ghost check fails; (e) the outward velocity runs: detected. **(c) registered, not met: VI1 does not see it** (deviation 1.0e-15), because its stream runs along its channel, normal to the inlet, with no tangential part. Post hoc: a free stream at 30° across the inlet with periodic sides sees it (0.26; 2.5e-16 without the defect)
+  - **Cause:** "because its stream runs along its channel, normal to the inlet, with no tangential part"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "(c) registered, not met: VI1 does not see it"
 
 ### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
 
