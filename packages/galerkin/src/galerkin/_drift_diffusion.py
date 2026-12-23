@@ -46,6 +46,13 @@ class DriftDiffusionConvergenceError(RuntimeError):
     """A bias step (or the equilibrium) did not converge; the message names the step."""
 
 
+class DriftDiffusionIterationLimitError(DriftDiffusionConvergenceError):
+    """With impact ionisation, a bias point used more Newton iterations than ``iteration_limit``. ``points`` holds
+    the results solved so far: the equilibrium first, then each bias point before the one that stopped."""
+
+    points = ()
+
+
 def _newton_solve(A, b, order):
     """The Newton step's solve. ``order="symmetric"``: SuperLU with the minimum-degree order of A + A^T and the
     diagonal as pivots (``galerkin.core.solve.spd_options``); an exactly singular factor takes the default solve.
@@ -369,6 +376,52 @@ class Problem:
         self.semi = device.semi_index >= 0
         self.owner, self.owner_names = majority_contacts(device)
         self._weights = None
+        self.ii = None
+        self.phase_iterations = [0, 0]
+
+    def set_impact_ionisation(self, a_n, b_n, a_p, b_p):
+        """Chynoweth coefficients on each carrier edge's two sides, arrays (2, edges) (alpha = a exp(-b / E), a in
+        1/m, b in V/m; an edge's alpha is the mean of its sides'); None turns it off."""
+        if a_n is None:
+            self.ii = None
+            return
+        x = self.d.nodes
+        length = np.hypot(*(x[self.cj] - x[self.ci]).T)
+        # no generation on an edge that touches an ohmic contact: the contacts sit in neutral regions, and there a
+        # bias step's jump of the contact potential would otherwise put a spurious field on the edge in Newton's
+        # first iterates
+        contact = np.zeros(self.N, dtype=bool)
+        contact[self.carrier_fixed] = True
+        self.ii = dict(a_n=np.asarray(a_n, float), b_n=np.asarray(b_n, float), a_p=np.asarray(a_p, float),
+                       b_p=np.asarray(b_p, float), length=length, live=~(contact[self.ci] | contact[self.cj]))
+
+    def ionisation(self, f):
+        """Per carrier edge: the impact-ionisation generation ``G_e = L (alpha_n |g| + alpha_p |h|)`` (half to each
+        end, in the fluxes' scaled units) and its derivatives in Delta, g and h.
+
+        E is the edge field ``|Delta| V_T / L``. A carrier counts on an edge only where the field drives it along its
+        flux there (``flux * Delta < 0``, with g minus the electrons' particle flux i -> j and h the holes'); elsewhere,
+        and where its flux is 0, alpha = 0. alpha and its derivatives vanish as E -> 0, and d|J|/dJ at 0 is taken as
+        0, so the derivatives stay finite."""
+        ii = self.ii
+        delta, g, h = f["delta"], f["g"], f["h"]
+        length = ii["length"]
+        field = np.abs(delta) * self.vt / length
+        with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+            def side_mean(a, b):
+                # alpha and d alpha / d Delta = alpha b / E^2 * dE/dDelta, dE/dDelta = sign(Delta) V_T / L, as the mean
+                # of the edge's two sides; the derivative only where alpha > 0: there E > b / 709, so b / E^2 is
+                # finite (alpha = 0 and b / E^2 = inf elsewhere)
+                alpha = np.where(field > 0, a * np.exp(-b / field), 0.0)
+                slope = np.where(alpha > 0, alpha * (b / field) / field, 0.0)
+                return alpha.mean(axis=0), slope.mean(axis=0) * np.sign(delta) * self.vt / length
+            an, dan = side_mean(ii["a_n"], ii["b_n"])
+            ap, dap = side_mean(ii["a_p"], ii["b_p"])
+        on_n = ((g * delta < 0) & ii["live"]).astype(float)
+        on_p = ((h * delta < 0) & ii["live"]).astype(float)
+        G = length * (on_n * an * np.abs(g) + on_p * ap * np.abs(h))
+        return dict(G=G, dG_ddelta=length * (on_n * dan * np.abs(g) + on_p * dap * np.abs(h)),
+                    dG_dg=length * on_n * an * np.sign(g), dG_dh=length * on_p * ap * np.sign(h))
 
     # ---- the reference -------------------------------------------------------------------------------
     def reference(self, voltages):
@@ -505,6 +558,11 @@ class Problem:
         rho = np.bincount(d.pieces["node"], self.rec_weight * r, minlength=N)
         fn -= rho
         fp += rho
+        if self.ii is not None:                                   # impact ionisation: a pair per event
+            G = self.ionisation(f)["G"] / 2
+            gen = np.bincount(self.ci, G, minlength=N) + np.bincount(self.cj, G, minlength=N)
+            fn += gen
+            fp -= gen
         if parts:
             return fpsi, fn, fp, f, rho
         return fpsi, fn, fp
@@ -610,6 +668,18 @@ class Problem:
         for row, sign in ((pi_, 1.0), (pj_, -1.0)):
             add(row, ci, sign * h_psii); add(row, cj, sign * h_psij)
             add(row, pi_, sign * h_di); add(row, pj_, sign * h_dj)
+        if self.ii is not None:
+            # G_e / 2 at each end, + in the electron rows and - in the hole rows; G_e depends on Delta = psi_j - psi_i,
+            # on g (psi_i, psi_j, delta_n i, j) and on h (psi_i, psi_j, delta_p i, j)
+            k = self.ionisation(f)
+            dd, dg, dh = k["dG_ddelta"] / 2, k["dG_dg"] / 2, k["dG_dh"] / 2
+            d_psii = -dd + dg * g_psii + dh * h_psii
+            d_psij = dd + dg * g_psij + dh * h_psij
+            for end_n, end_p in ((ni_, pi_), (nj_, pj_)):
+                for row, sign in ((end_n, 1.0), (end_p, -1.0)):
+                    add(row, ci, sign * d_psii); add(row, cj, sign * d_psij)
+                    add(row, ni_, sign * dg * g_di); add(row, nj_, sign * dg * g_dj)
+                    add(row, pi_, sign * dh * h_di); add(row, pj_, sign * dh * h_dj)
         # recombination: fn -= rho, fp += rho
         d = self.d
         _, dr_psi, dr_dn, dr_dp = self.recombination(state, n, p)
@@ -666,6 +736,37 @@ class Problem:
 
     def newton(self, state):
         """Full Newton from ``state`` (Dirichlet values already set). Returns (converged, iterations, norms).
+
+        With impact ionisation, the call first converges without it, then goes on with it from there: after a bias
+        step the potential next to a contact jumps, and the transient field in Newton's first iterates otherwise
+        feeds the generation back on itself (a realistic hole coefficient ran away on 0.5 nm cells). The
+        iterations of both runs count, and ``self.phase_iterations`` adds them up per phase (without, with); a first
+        run that does not converge is dropped and the second starts from the call's state. Without impact
+        ionisation the call is as before."""
+        if self.ii is None:
+            return self._newton_orders(state)
+        ii, saved = self.ii, state.copy()
+        self.ii = None
+        try:
+            relaxed, first, _ = self._newton_orders(state)
+        finally:
+            self.ii = ii
+        if not relaxed:
+            state.assign(saved)
+        converged, more, norms = self._newton_orders(state)
+        self.phase_iterations[0] += first
+        self.phase_iterations[1] += more
+        return converged, first + more, norms
+
+    def avalanche_current(self, state):
+        """e times the generation by impact ionisation over the device, in A/m (0 without it)."""
+        if self.ii is None:
+            return 0.0
+        f = self.fluxes(state)
+        return ELEMENTARY_CHARGE * self.vt * self.c0 * self.mu * float(np.sum(self.ionisation(f)["G"]))
+
+    def _newton_orders(self, state):
+        """``newton`` without the impact-ionisation start: the symmetric order, then the default order's rerun.
 
         The linear solves take the symmetric elimination order first (``_newton_solve``). A call that stops early
         with it (a non-finite residual, Jacobian or step, a singular solve, or no admissible update) is run again
