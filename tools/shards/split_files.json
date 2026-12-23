@@ -85,6 +85,19 @@
    "shares": [
     "cache test_cad_transfer_runner.py:RUNNERS"
    ]
+  },
+  "tests/simcase/test_surface_crack_life.py": {
+   "split": true,
+   "why": "of the slow tests only two use the run of one module fixture (grew, about 45 s); each of the others, up to 24 minutes, solves its own crack",
+   "together": [
+    [
+     "test_twice_the_intervals_change_less_than_the_estimate",
+     "test_the_table_is_separate_documents"
+    ]
+   ],
+   "shares": [
+    "fixture grew"
+   ]
   }
  }
 }
