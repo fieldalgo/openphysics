@@ -269,3 +269,38 @@ def test_refusals():
     clamp = {(int(i), c): 0.0 for i in mesh.boundary["x0"] for c in range(3)}
     with pytest.raises(ValueError, match="critical speed"):                  # most shapes only stiffen
         critical_speeds_3d(mesh, prescribed_displacement=clamp, mode_count=24, **STEEL, **R.AXIS)
+
+
+def test_the_lowest_modes_of_the_full_spectrum_below_between_and_above_the_critical_speeds():
+    """No mode is lost: a small bar with unequal bending stiffness against a dense solution of its first-order pencil."""
+    given = shaft(1, C.B, 1.2 * C.B)
+    names = ("mesh", "youngs_modulus", "poisson_ratio", "mass_density", "prescribed_displacement",
+             "prestress_displacement", "rotation_axis", "position")
+    solid = SpinningSolid(**{k: given[k] for k in names}, **R.NO_LOADS)
+    assert solid.free.size > _pencil3d.DENSE                      # the iterative path is the one under test
+    first, second = critical_speeds_3d(mode_count=2, **given).angular_velocity
+    for speed in (0.5 * first, (first + second) / 2, 1.3 * first, 3 * first):
+        k = (solid.stiffness + speed ** 2 * (solid.stiffening - solid.softening)).toarray()
+        c, m = speed * solid.coriolis.toarray(), solid.mass.toarray()
+        scale = 1 / np.sqrt(np.diag(solid.elastic.toarray()))
+        k, c, m = (scale[:, None] * a * scale for a in (k, c, m * REST[0] ** 2))
+        c = c * REST[0]
+        zero, one = np.zeros_like(k), np.eye(len(k))
+        inverse = np.linalg.eigvals(np.block([[-np.linalg.solve(k, c), -np.linalg.solve(k, m)], [one, zero]]))
+        rate = REST[0] / inverse[np.abs(inverse) > 1e-13 * np.max(np.abs(inverse))]
+        rate = rate[(rate.imag <= 0) & (rate.real >= -1e-6 * np.abs(rate))]       # one of each set +-rate, conjugates
+        reference = 1j * rate[np.argsort(np.abs(rate))][:8]
+        ours = solve_rotating_modes_3d(angular_velocity=speed, mode_count=8, **given)
+        omega = 2 * np.pi * ours.frequency + 1j * ours.growth_rate
+        assert np.max(np.abs(omega - reference) / np.abs(reference)) <= 1e-7, speed
+        unstable = lambda w: int(np.sum(w.imag > 1e-6 * np.abs(w)))
+        assert unstable(omega) == unstable(reference) == int(first < speed < second)
+
+
+def test_a_blade_that_can_only_flap_has_no_critical_speed():
+    """Its tension stiffens it at every speed: a named error, not an empty result."""
+    mesh, clamp, _ = R.blade_mesh(20, 1)
+    flap_only = {**clamp, **{(i, c): 0.0 for i in range(mesh.num_nodes) for c in (0, 1)}}
+    with pytest.raises(ValueError, match="no critical speed|only 0 critical"):
+        critical_speeds_3d(mesh, prescribed_displacement=flap_only, prestress_displacement=clamp, mode_count=1,
+                           **STEEL, **R.AXIS)
