@@ -671,6 +671,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "None planned: the gate stays exact"
   - **Impact:** 2D electrochemical current distributions: not established: "0 ≤ c_h ≤ c_b at every node"
 
+### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
+
+- **Item** ([The ripple limit](../packages/galerkin/electrostatic_actuation.md#the-ripple-limit)): Check: R8, added time of a run, clamped beam and g = H layer; Registered: ≤ 10 %; Measured: beam 4 to 9 %, layer 11 to 20 %; Verdict: **registered, not met** for the layer
+  - **Cause:** "a rippling layer takes longer because the limit over all motions of the mesh is located as well"
+  - **Next action:** not documented
+  - **Impact:** Electrostatic actuation and pull-in (2D): not established: "added time of a run"
+
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 
 - **Item** ([Validation](../packages/galerkin/electrostatics_3d_open.md#validation)): Id: K7; Case: disk a = 0.5 (zero thickness) in R = 1, h = 0.1, 0.07, 0.05, vs 8 eps0 a; Criterion: h = 0.1 < 5e-2; decreasing; order > 0.5; Measured: 7.26e-2, 4.96e-2, 3.50e-2; order 1.04 (0.07 to 0.05); Verdict: h = 0.1: registered, not met; decreasing and order: met
@@ -2090,13 +2097,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Axisymmetric electromagnetic documents (`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): not established: "D2 unchanged"
-
-### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
-
-- **Item** ([Validation](../packages/simcase/em_electrostatic_actuation2d.md#validation)): Check: D4, layer with g = H, 4 g wide, 8 or more element layers: usable limit over voltage maximum; Registered: 0.872 ± 0.01; Measured: 0.851 with 8 layers (1099 nodes); Verdict: **registered, not met**
-  - **Cause:** "The critical motion on a mesh is therefore as short as its elements, where the electric field is not resolved."
-  - **Next action:** "a limit that does not rest on element-size motions"
-  - **Impact:** Electrostatic actuation documents (`em.electrostatic_actuation2d`): not established: "usable limit over voltage maximum"
 
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
