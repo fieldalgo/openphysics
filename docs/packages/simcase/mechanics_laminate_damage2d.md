@@ -115,6 +115,7 @@ ended and `size_ratio`. If the path ended before the force had passed its larges
 | `W-STRENGTH-LOWERED` | `lower_strength` changed strengths: the share of the triangles and the lowest strengths |
 | `W-ULTIMATE-NOT-REACHED` | the path ended before the largest force was passed, and why |
 | `W-WINDOW-ENERGY` | a window above 0: `dissipated_energy` may count many cracks |
+| `I-FIRST-DAMAGE-AT-HOLE` | the first damage is at the edge of a hole and depends on the triangle there: the edge length and, for a circle, its ratio to the radius |
 | `W-LAMINATE-ENGINE` | every warning of the engine, in its own words |
 
 ## Validation

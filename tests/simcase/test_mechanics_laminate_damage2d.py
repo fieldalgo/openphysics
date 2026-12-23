@@ -285,6 +285,17 @@ def test_the_strip_says_where_it_breaks_first(solved):
     assert solved["hole"].summary()["first_damage"]["at_grip"] is None
 
 
+def test_first_damage_at_a_hole_is_said_with_the_edge_length_there(solved):
+    hole = solved["hole"]
+    found = [d for d in hole.summary()["diagnostics"] if d["code"] == "I-FIRST-DAMAGE-AT-HOLE"]
+    assert len(found) == 1 and found[0]["path"] == COUPON+"features[0]"
+    count = len(hole.mesh.boundary_edges["outer"])                       # equal edges on the half circle of radius 1 mm
+    (record,) = hole.holes_at_first_damage()
+    assert abs(record["ratio"]/(2*np.sin(np.pi/2/count))-1) <= 1e-2
+    assert f"{record['ratio']:.2g} of its radius" in found[0]["message"] and found[0]["message"] in "\n".join(hole.log)
+    assert not solved["strip"].holes_at_first_damage()
+
+
 # -- D9, D10 ------------------------------------------------------------------------------------------------------
 
 def test_d9_half_a_coupon_against_the_whole_one(solved):

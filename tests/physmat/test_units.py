@@ -952,11 +952,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # document's paths): 124 and 49 until then.
     # W-ROUNDING-RESOLUTION of thermal.buoyant2d (temperature differences below the rounding of their absolute
     # level): 126 and 51 until then.
-    # Five warnings of mechanics.laminate_damage2d: 127 and 52 until then.
-    assert len(codes) == 132
+    # Five warnings and I-FIRST-DAMAGE-AT-HOLE of mechanics.laminate_damage2d: 127, 52 and 23 until then.
+    assert len(codes) == 133
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 23
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
