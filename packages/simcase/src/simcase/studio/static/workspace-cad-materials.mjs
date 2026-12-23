@@ -576,7 +576,7 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    const unconfirmed=unconfirmedRunText(r);if(unconfirmed){const p=el('p',{className:'cad-run-unconfirmed'});cadText(p,unconfirmed);d.append(p);}
    // version 12 (cad_document_v12.md sections 9 and 10): the exports and the comparison with an
    // earlier run of the same study come first, so that the run's maps stay last
-   if(doc.version>=12&&cadResultName(r.result)!=='cad-sweep-v2'){mountExportMenu(d,r,{word});state.compare??={};mountCompare(d,records,r,state.compare,{word});}
+   if(doc.version>=12&&cadResultName(r.result)!=='cad-sweep-v2'){mountExportMenu(d,r,{word});state.compare??={};mountCompare(d,records,r,state.compare,{word,render,title:word(`Run ${n}`,`결과 ${n}`)});}
    if(cadResultName(r.result)==='cad-sweep-v2'){state.sweepResults??={};mountSweepResults(d,r,state.sweepResults,{word,runPoint,running});}
    else if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word,render,title:`${word(`Run ${n}`,`결과 ${n}`)} · ${study?.name??r.study??''}`,stale:staleResultText(st)});}
    // stage 8 (item 9): a map is drawn in the centre view, under a header naming the run
@@ -584,7 +584,7 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    // version 14: the coupled solve's history, the thermoelastic heat and the thermal strain
    if(doc.version>=14||/-v3$/.test(r.result??''))mountCoupledResults(d,r,{word});
    // version 15: the meshes of a run on several meshes, the transfers between them and their maps
-   state.transfers??={};mountTransfers(d,r,state.transfers,{word});
+   state.transfers??={};mountTransfers(d,r,state.transfers,{word,render,title:`${word(`Run ${n}`,`결과 ${n}`)} · ${study?.name??r.study??''}`,stale:staleResultText(st)});
    box.append(d);
   });
  }
