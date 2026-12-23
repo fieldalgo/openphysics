@@ -37,6 +37,7 @@ if not meshloom.kernel_available():
 import test_adversarial as A  # noqa: E402
 import test_fuzz as F  # noqa: E402
 from meshloom._core import mesh_plc  # noqa: E402
+from recovery_cases import fanned_plate  # noqa: E402
 
 FUZZ_SEEDS = [12, 24, 33, 184, 197, 205, 257, 322]
 
@@ -192,3 +193,17 @@ def test_a_cavity_opens_for_a_point_no_whole_layer_admits():
     it, by none once whole layers of tetrahedra are opened, and fits no neighbour: ``RecoveryError`` before. A cavity
     that opens only the faces a given point does not see admits one."""
     _thin_layer("thin_layer_0p1_h081.json")
+
+
+def test_a_stuck_point_is_tried_again_only_when_something_near_it_changed():
+    """20 x 1 x 0.2, long edges in 60 and 3 pieces: 1,254 points must leave the surface and hundreds of them wait for
+    others to go first. Each pass tried every waiting point again, 6,775 attempts in all, though most would read the same
+    tetrahedra and fail alike; 2,091 are needed. On a part with 21,410 such points that took 238 s of 636 s."""
+    points, facets = fanned_plate(20.0, 1.0, 0.2, 60, 3)
+    m = mesh_plc(points, facets, locked_facets=list(range(len(facets))))
+    v, _ = tet_and_region_volumes(m)
+    assert (v > 0).all() and v.sum() == pytest.approx(4.0, rel=1e-12)
+    faces = np.concatenate([np.asarray(f).reshape(-1, 3) for f in m["boundary_faces"].values()])
+    assert len(faces) == len(facets) and (np.asarray(m["node_source"])[np.unique(faces)] < len(points)).all()
+    assert m["stats"]["locked_points_moved"] > 1000
+    assert m["stats"]["locked_tries"] < 2 * m["stats"]["locked_points_moved"]
