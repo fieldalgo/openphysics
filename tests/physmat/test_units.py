@@ -919,11 +919,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FATIGUE-UNBOUNDED of results.fatigue (an infinite Miner sum): 81 until then.
     # W-LAMINAR-LIMIT of flow.navier_stokes2d (a pipe or channel above the laminar range) and
     # W-PRESCRIBED-FLOW of the 2D flow kinds (the solved flow rate is off the prescribed one): 82 until then.
-    # W-ACTUATION-EARLY-INSTABILITY, W-ACTUATION-ABOVE-LIMIT and W-ACTUATION-NEAR-LIMIT of simcase's
+    # W-ACTUATION-EARLY-INSTABILITY, W-ACTUATION-CORNERS, W-ACTUATION-ABOVE-LIMIT and W-ACTUATION-NEAR-LIMIT of simcase's
     # em.electrostatic_actuation2d (the voltage an actuated electrode survives): 84 until then.
-    assert len(codes) == 87
+    assert len(codes) == 88
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 28
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 29
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

@@ -60,8 +60,11 @@ MESH_NOTE = ("{findings}; a coarse mesh can put this limit too high (on the unsa
              "stability. Refine the mesh and compare two meshes")
 ALL_MOTIONS_NOTE = ("the limit when single-element motions count too, which no mesh resolves: its distance from the usable "
                     "limit is a mesh error that refining need not reduce")
-RIPPLES_NOTE = ("short ripples are not judged on {edges} surface edge(s) near corners; the ripple limit was checked against an "
-                "independent reference in uniform states only")
+RIPPLES_NOTE = ("short ripples are not judged on {edges} of {all} surface edges, which are near corners; the ripple limit was checked "
+                "against an independent reference in uniform states only")
+NO_RIPPLES_NOTE = "short ripples are not judged at all: all {all} surface edges are near corners"
+#: the pressure eps V^2/(2 gap^2) over Young's modulus above which the singular field at a corner matters for a soft solid
+SOFT = 1e-3
 _REFUSED = {
     "traction": "mechanical loads are not taken; the electric force is the only load",
     "gauge_pressure": "mechanical loads are not taken; the electric force is the only load",
@@ -358,7 +361,14 @@ def run(doc, verbose=True):
         with warnings.catch_warnings():
             # the early loss of stability is reported by this kind's own diagnostic
             warnings.filterwarnings("ignore", message="the solid loses its stability", category=RuntimeWarning)
-            curve = electrostatic_actuation_path_2d(model, maximum_travel=float(p["maximum_travel"]), **kwargs)
+            stopped = None
+            try:
+                curve = electrostatic_actuation_path_2d(model, maximum_travel=float(p["maximum_travel"]), **kwargs)
+            except ActuationConvergenceError as exc:
+                # a curve that stopped beyond the limit has answered the question
+                if exc.path is None or exc.path.stability_limit_index is None:
+                    raise
+                curve, stopped = exc.path, str(exc)
         limit = curve.stability_limit_electric_potential
         end = float(curve.electric_potential[-1]) if limit is None else limit
         asked = voltages(p)
@@ -370,7 +380,7 @@ def run(doc, verbose=True):
     result = ElectrostaticActuation2DRunResult(
         doc, mesh, model, region_materials, kwargs, *layers, curve, states,
         {v: wanted.index(v) for v in inside}, {v: wanted.index(v*(1.0 - SENSITIVITY_STEP)) for v in inside if v > 0},
-        {"mesh": mesh_seconds, "solve": time.perf_counter() - start})
+        {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, stopped=stopped)
     result.flag()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
@@ -404,6 +414,8 @@ class ElectrostaticActuation2DRunResult:
     lower_index: dict
     timings: dict
     log: list = field(default_factory=list)
+    #: why the curve could not be followed to maximum_travel, when it stopped after the limit had been found
+    stopped: str = None
 
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
@@ -424,7 +436,15 @@ class ElectrostaticActuation2DRunResult:
 
     @property
     def curve_end_reason(self):
-        return "maximum_travel"
+        return "maximum_travel" if self.stopped is None else "solver_stopped"
+
+    @property
+    def pressure_over_modulus(self) -> float:
+        """eps V^2/(2 gap^2) over Young's modulus at the limit, or at the end of the curve without one."""
+        from scipy.constants import epsilon_0
+        volts = float(self.curve.electric_potential[-1]) if self.usable_limit is None else self.usable_limit
+        a = self.solver_arguments
+        return epsilon_0*a["relative_permittivity"]*(volts/self.curve.gap)**2/2/a["youngs_modulus"]
 
     def mesh_note(self):
         found = []
@@ -477,6 +497,11 @@ class ElectrostaticActuation2DRunResult:
                            f"the solid loses its stability at {limit:.6g} V{where}: another mode, such as surface ripples, "
                            "gives way before pull-in; the voltage maximum is not a safe limit"
                            + (f"; {note}" if note else "")))
+        if self.curve.surface_edges_near_corners and self.pressure_over_modulus > SOFT:
+            add(Diagnostic("W-ACTUATION-CORNERS", path,
+                           f"the surface has corners and the solid is soft (electric pressure over Young's modulus "
+                           f"{self.pressure_over_modulus:.2g}): the field at a corner grows as the mesh is refined, and the limit "
+                           "can keep falling with it; compare two meshes and do not use this limit when they disagree"))
         for k, row in enumerate(self.voltage_rows()):
             at = f"{path}.{VOLTAGE}" + (f".values[{k}]" if isinstance(self.doc.si["physics"][name][VOLTAGE], (list, tuple,
                                                                                                           np.ndarray)) else "")
@@ -586,15 +611,17 @@ class ElectrostaticActuation2DRunResult:
             "electric_potential": vo(mesh, "electric_potential"),
             "over_usable_limit": None if mesh is None or limit is None else float(mesh/limit),
             "note": ALL_MOTIONS_NOTE}
+        out["surface_edge_count"] = c.surface_edge_count
         out["surface_edges_near_corners"] = c.surface_edges_near_corners
-        out["ripples_note"] = RIPPLES_NOTE.format(edges=c.surface_edges_near_corners)
+        out["ripples_note"] = (NO_RIPPLES_NOTE if c.surface_edges_near_corners == c.surface_edge_count else RIPPLES_NOTE).format(
+            edges=c.surface_edges_near_corners, all=c.surface_edge_count)
         out["gap_element_layers"] = self.gap_element_layers
         out["solid_element_layers"] = self.solid_element_layers
         out["surface_element_edge_over_gap"] = self.surface_edge_over_gap
         out["mesh_note"] = self.mesh_note()
         out["curve_end"] = {"travel": float(c.travel[-1]), "electric_potential": vo(float(c.electric_potential[-1]),
                                                                                     "electric_potential"),
-                            "reason": self.curve_end_reason}
+                            "reason": self.curve_end_reason, "detail": self.stopped}
         return out
 
     def _state(self, row, depth) -> dict:
