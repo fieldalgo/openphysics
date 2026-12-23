@@ -61,6 +61,19 @@ def resolution(level, scale):
 
 #: a Newton iteration whose own-scale residual falls by less than this factor per iteration has stalled
 STALL_RATIO = 0.5
+#: ... and a rounding stop needs the stall over STALL_WINDOW iterations: the lowest own residual of the last
+#: STALL_WINDOW above STALL_RATIO times the lowest before them. With SUPG the lagged tau makes Newton linear near
+#: rounding, falling by 0.5 to 0.8 per iteration and unevenly (it can rise for an iteration and fall again), so one
+#: iteration that did not halve the residual is no stall. Measured on 20 mm squares of water and air at 300 K against
+#: the same case at 0 K (wall flux and side heating, Ra 1e5-3e5, 1e-8 to 1e-10 K, 3 x 3, 8 x 8 and 16 x 16): with one
+#: iteration the velocity was up to 20 times the warning's number off (water, flux, Ra 2e5, 1e-10 K, 16 x 16:
+#: 3.4e-2 against 1.7e-3, after 8 iterations) and up to 70 times what Newton run on past the stop reaches (5e-4
+#: there). With Newton run on past every stop, a window of 2 stops within 1.2 (16 x 16), 1.4 (8 x 8) and 1.7 (3 x 3)
+#: times that, a window of 3 within 1.2, 1.3 and 1.9; with 3 the 425 states solved are at most 0.46, 0.67 and 2.8
+#: times the stated number off, except side-heated air on 3 x 3 (up to 9 times, as with any window). Three keeps one
+#: iteration of margin for an uneven fall, at about two more iterations per rounding stop; a Newton that reaches the
+#: tolerance in its own scale still stops at once
+STALL_WINDOW = 3
 #: a rounding stop needs every group still above the tolerance in its own scale within STOP_NOISE eps of its
 #: terms' absolute size (rounding_multiple). The floored norm alone admits FACTOR eps, far above the rows' rounding,
 #: and a slow Newton phase there is not rounding. Measured on an air square at 300 K (Ra 3e4-2e5, 1e-4 to 1e-12 K,
@@ -93,7 +106,7 @@ def rounding_multiple(residual, absolute):
     return r / a if a > 0 else (0.0 if r == 0 else float("inf"))
 
 
-def rounding_stop(own_history, tolerance, floored, last=False):
+def rounding_stop(own_history, tolerance, floored, last=False, window=None):
     """Whether a Newton iteration stops: STOP_CONVERGED, STOP_ROUNDING or None (go on).
 
     ``own_history`` holds the normalized residuals in the rows' own scale (no floor), the current one last;
@@ -101,10 +114,24 @@ def rounding_stop(own_history, tolerance, floored, last=False):
     above the tolerance has a rounding_multiple of at most STOP_NOISE; or a solver's own rounding test); ``last``
     that no iteration is left. The floor accepts only a stalled iteration at rounding, never ends a falling one: an
     iteration converges when its own residual reaches the tolerance, and stops at rounding when it is at the
-    rounding of its terms and has stalled (the own residual above STALL_RATIO times the previous one) or has no
-    iteration left."""
+    rounding of its terms and has stalled or has no iteration left. ``window``: the stall is stalled() over that
+    many iterations (galerkin.buoyant_flow passes STALL_WINDOW); None keeps the test of one iteration, the own
+    residual above STALL_RATIO times the previous one (galerkin.transient_buoyant_flow, whose time steps take a few
+    solves)."""
     own = float(own_history[-1])
     if own <= tolerance:
         return STOP_CONVERGED
-    stalled = last or (len(own_history) >= 2 and own > STALL_RATIO * float(own_history[-2]))
-    return STOP_ROUNDING if stalled and floored else None
+    if window is None:
+        halted = len(own_history) >= 2 and own > STALL_RATIO * float(own_history[-2])
+    else:
+        halted = stalled(own_history, window)
+    return STOP_ROUNDING if (last or halted) and floored else None
+
+
+def stalled(own_history, window=STALL_WINDOW):
+    """Whether the lowest of the last ``window`` own residuals is above STALL_RATIO times the lowest before them
+    (False until the history holds more than ``window`` residuals)."""
+    history = [float(x) for x in own_history]
+    if len(history) <= window:
+        return False
+    return min(history[-window:]) > STALL_RATIO * min(history[:-window])

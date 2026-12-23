@@ -54,9 +54,9 @@ result.relative_energy_balance, result.continuation, result.warnings
   accepts only a stalled iteration, never ends a falling one (`galerkin._rounding_floor.rounding_stop`): Newton
   converges when its residual in the rows' own scale reaches 1e-10, and stops at rounding when the floored one is
   at 1e-10, every group still above 1e-10 in its own scale is within 1 eps of its terms' absolute size, and the
-  own residual has stalled (it falls by less than half in an iteration). When `newton_iterations` are used up the
-  last state needs the same stall; a state still falling is not a rounding stop, and the solve (or that
-  continuation step) is unconverged. `stopped_at_rounding` says which stop it was. The floored norm alone admits 100 eps, far above the rounding of the rows (a
+  own residual has stalled: the lowest of its last 3 values is above half the lowest before them (see below). When
+  `newton_iterations` are used up the last state needs the same stall; a state still falling is not a rounding
+  stop, and the solve (or that continuation step) is unconverged. `stopped_at_rounding` says which stop it was. The floored norm alone admits 100 eps, far above the rounding of the rows (a
   stalled residual is 0.1 to 0.25 eps of its terms): below about 3e-10 K at 300 K a slow early Newton phase,
   falling by less than half per iteration at 14 to 95 eps, counted as stalled and stopped. Before, the floored norm could end Newton while it was still falling fast, and
   with strong convection the error was up to about 1000 times larger. The velocity against the same case at 0 K,
@@ -67,15 +67,19 @@ result.relative_energy_balance, result.continuation, result.warnings
   | Ra 1e5, the floor ending a falling iteration | 2.0e-9 | 2.1e-6 | 2.1e-6 | 2.2e-6 | 1.1e-3 | 5.2e-2 | 0.63 |
   | Ra 1e5, the floor accepting a stalled one only | 2.8e-10 | 2.9e-9 | 2.3e-8 | 2.1e-7 | 2.0e-6 | 2.4e-5 | 0.24 |
   | Ra 1e5, a stalled one at the rows' rounding only | 2.8e-10 | 2.9e-9 | 2.3e-8 | 2.1e-7 | 2.0e-6 | 2.4e-5 | 2.7e-4 |
+  | Ra 1e5, the same, stalled over 3 iterations (now) | 2.6e-10 | 2.7e-9 | 1.9e-8 | 2.1e-7 | 1.6e-6 | 2.5e-5 | 3.0e-4 |
   | Ra 1e6, ending a falling iteration | | | | 1.0e-4 | 5.4e-3 | 6.1e-2 | |
   | Ra 1e6, a stalled one only | | | | 5.2e-7 | 6.0e-6 | 5.9e-5 | |
+  | Ra 1e6, stalled over 3 iterations (now) | | | | 5.0e-7 | 4.6e-6 | 5.7e-5 | |
 
   The error is now within about eps T0 / ΔT (6.7e-7 at 1e-7 K, 6.7e-4 at 1e-10 K), with or without convection;
   the 0.24 at 1e-10 K was not rounding but that early stop. With and without SUPG at Ra 3e4 to 2e5 and 1e-8 to
   3e-11 K it is 0.3 to 0.6 times eps T0 / ΔT (it was up to 1.4 at 3e-11 K), and 2.7 times at 1e-11 K. Below
-  that (3e-12 K, about 50 roundings of 300 K) Newton can stop at 0.5 to 1 eps of its terms before the rows'
+  that (3e-12 K, about 50 roundings of 300 K) Newton could stop at 0.5 to 1 eps of its terms before the rows'
   rounding; the warning then says so and states at least about 10 x eps T0 / ΔT for a stop at x eps (0.21 for an
-  error of 0.15 at 3e-12 K).
+  error of 0.15 at 3e-12 K). With the stall over 3 iterations (below) Newton runs on to the rows' rounding there:
+  the air square at Ra 1e5 is 0.33, 0.27 and 0.30 times eps T0 / ΔT off at 3e-11, 1e-11 and 3e-12 K (7.3e-4,
+  1.8e-3 and 6.6e-3).
 
   The rows' rounding was first taken as 4 eps, and a stop as soon as `newton_iterations` were used up. A check
   with `newton_iterations` cut to 1 to 8 and `continuation_steps=1` found accepted states still falling, many
@@ -89,14 +93,62 @@ result.relative_energy_balance, result.continuation, result.warnings
   | water, flux, Ra 1e3, 1e-10 K | 2 | 2.1e-2 | refused (3 converge, 2.9e-4) |
   | water, side, Ra 1e3, 1e-6 K | 3 | 7.2e-6, no warning | refused (5 converge, 6.2e-9) |
   | air, flux, Ra 1e5, 1e-8 K | 8 | 5.1e-4 | refused |
-  | oil, flux, Ra 1e5, 1e-10 K | 30 | 0.23 (stopped at 3.9 eps after 5) | 2.0e-3 (after 7) |
+  | oil, flux, Ra 1e5, 1e-10 K | 30 | 0.23 (stopped at 3.9 eps after 5) | 2.0e-3 (after 7); 4.3e-4 (after 9) with the stall over 3 iterations |
 
   Over those three fluids, side and flux heating, Ra 1e3 and 1e5, 1e-6, 1e-8 and 1e-10 K and 1 to 8 iterations,
-  33 of 288 states were accepted more than 5 max(eps T0 / ΔT, 1e-9) off; none is now (94 accepted, 194 refused).
+  33 of 288 states were accepted more than 5 max(eps T0 / ΔT, 1e-9) off; none was then (94 accepted, 194 refused),
+  nor is with the stall over 3 iterations (54 accepted, 234 refused: a rounding stop takes about 2 more).
   The warning's numbers, eps T0 / ΔT and 10 x eps T0 / ΔT, come from the side-heated air square; for the warned
   states off by more than that limit they were 1.1 to 39 times below the error, and for the warned states accepted
   now they are up to 1.3 times below it. They are
-  no bounds: the warning says "at least about". When the floor exceeds 1e6 times the heat
+  no bounds: the warning says "at least about".
+
+  The stall was first read from one iteration: the own residual above half the one before. With SUPG the lagged
+  tau makes Newton linear near rounding, falling by 0.5 to 0.8 per iteration and unevenly (it can rise for an
+  iteration and fall again), so one iteration that did not halve it is no stall. An independent check found water
+  heated through a wall flux stopped while still falling, far off the 0 K case, and the warning stating much less.
+  A stall now needs 3 iterations whose lowest own residual is above half the lowest before them
+  (`galerkin._rounding_floor.STALL_WINDOW`), one more than the 2 that measurement needed, for an uneven fall
+  (`galerkin.transient_buoyant_flow`, whose time steps take a few solves, keeps the test of one iteration). A
+  rounding stop takes about 2 more iterations; a Newton that reaches 1e-10 in its own scale stops as before (the
+  engine's tests: 104 of 115 solves bit-identical with the same iterations, the 11 others all rounding stops at
+  300 K; an isothermal air square with a wall and a convection at 293.15 K now takes 3 iterations, not 1). At the
+  rounding level the check against the start (10 iterations without a 1e3-fold fall ramp gravity) no longer
+  applies: the floored residual can start near 1e-10 there (water heated by a flux at 300 K), and it ramped
+  gravity instead of letting the stall decide. The velocity against the same case at 0 K and what
+  the warning states (water, the 20 mm square, 16 × 16, heated through the left wall by the flux k ΔT / L, right
+  wall at T0; the check's own runs differ in detail, up to 5.1e-2 off against 1.8e-3 stated at Ra 2.5e5, 1e-10 K):
+
+  | case | before: off, stated (ratio) | now: off, stated (ratio) |
+  |---|---|---|
+  | Ra 2e5, 1e-10 K | 3.4e-2, 1.7e-3 (20), after 8 iterations | 4.9e-4, 1.7e-3 (0.29), after 11 |
+  | Ra 2e5, 2e-10 K | 1.6e-3, 8.4e-4 (1.9) | 2.2e-4, 8.4e-4 (0.26) |
+  | Ra 1.5e5, 2e-10 K | 5.0e-3, 8.0e-4 (6.3) | 1.9e-4, 8.0e-4 (0.24) |
+  | Ra 1.5e5, 1e-10 K | 6.5e-3, 1.6e-3 (4.0) | 4.9e-4, 1.6e-3 (0.31) |
+  | Ra 2.25e5, 1e-10 K | 1.7e-3, 1.7e-3 (0.98) | 5.3e-4, 1.7e-3 (0.31) |
+  | Ra 2.5e5, 1e-10 K | 1.6e-3, 1.8e-3 (0.90) | 4.9e-4, 1.8e-3 (0.27) |
+  | Ra 2.5e5, 2e-10 K | 1.5e-3, 8.8e-4 (1.7) | 2.5e-4, 8.8e-4 (0.29) |
+
+  The check that the velocity and the temperature have converged (see "Convergence of the velocity and the
+  temperature" below) does not catch these: it estimates the error from what the state leaves of the equations, and
+  at the rounding level that estimate is itself rounding. With it and the one-iteration stall, Ra 2e5 and 1.5e5 at
+  1e-10 K were still 3.4e-2 and 6.5e-3 off (20 and 4.0 times the stated number); with the stall over 3 iterations
+  4.9e-4 and 4.9e-4.
+
+  The gate, registered before the change: over water and air, flux and side heating, Ra 1e5 to 3e5, 1e-8 to
+  1e-10 K and 3 × 3, 8 × 8 and 16 × 16 (425 states; 7 more do not converge at 0 K), the velocity at 300 K is at
+  most 3 times the stated error off, or the solve is refused. Before, 22 states were more than 3 times off (up to
+  20); with the converged-state check 19 (up to 20: water with a flux on 16 × 16 at Ra 2e5 and 1.5e5, 1e-10 K, and
+  17 on 3 × 3); with the stall over 3 iterations as well 17, all on 3 × 3: side-heated air at Ra 1.5e5 to 2.5e5
+  (16 states, 3.1 to 20 times; before, 17 states up to 15 times) and air with a flux at Ra 3e5, 2e-10 K (3.1
+  times): registered, not met. Everywhere else the error is at most 2.9 times the stated one on 3 × 3, 0.65 times
+  on 8 × 8 and 0.46 times on 16 × 16. The coarse air cases are not cured by iterating: with a window of 8 or 15
+  iterations, or restarted from the result, they stay 4 to 9 times above (side-heated air, Ra 2.5e5, 3e-9 K:
+  1.98e-4, 1.68e-4 and 1.28e-4 against a stated 2.2e-5). On coarse meshes the stated number is a lower estimate.
+  Not used yet: the velocity's largest change over the last 3 iterations, measured on four of these states, is 0.34
+  to 2.7 times their error, and could be stated where it exceeds eps T0 / ΔT.
+
+  When the floor exceeds 1e6 times the heat
   rows' own scale (from about 1e-7 K at 300 K) and the inputs hold a temperature difference, the result warns
   ("rounding limits the resolution"); an isothermal room stays quiet. The heat
   rows are measured from the mean prescribed temperature, else (convection only) the mean ambient temperature;

@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """galerkin.buoyant_flow: the fixes from the independent review of 2026-12-23 (one section per item), each with
 the case that showed the defect."""
+import re
+
 import numpy as np
 import pytest
 
@@ -244,8 +246,9 @@ def test_review_a_difference_below_the_rounding_of_its_level_is_warned():
 def test_review_a_the_floor_never_ends_a_falling_iteration():
     # Ra 1e5 at 300 K with 1e-6 K between the walls: the floored norm reached 1e-10 while Newton was still falling
     # fast in the rows' own scale, and it stopped there; the velocity was 2.1e-6 off the same case at 0 K. The floor
-    # now accepts only a stalled iteration (galerkin._rounding_floor.rounding_stop): 2.3e-8, and the result says it
-    # stopped at rounding. The bound 1e-7 is post hoc; the same case at 0 K converges in its own scale
+    # now accepts only a stalled iteration (galerkin._rounding_floor.rounding_stop): 2.3e-8 (1.9e-8 since a stall
+    # needs STALL_WINDOW iterations), and the result says it stopped at rounding. The bound 1e-7 is post hoc; the same
+    # case at 0 K converges in its own scale
     loud, quiet = _strong_air_square(300.0, 1e-6), _strong_air_square(0.0, 1e-6)
     error = np.abs(loud.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
     print(f"review: 1e-6 K at 300 K, Ra 1e5: velocity off by {error:.1e}, {loud.continuation[-1][1]} iterations")
@@ -257,7 +260,8 @@ def test_review_a_a_slow_phase_above_rounding_is_not_a_rounding_stop():
     # than half in an iteration while the floored norm was at 1e-10, at 54 eps of the momentum terms (the floor admits
     # 100); that read as stalled and Newton stopped, the velocity 0.24 off the same case at 0 K. A rounding stop now
     # needs the residual within STOP_NOISE (1) eps of its terms; the stalled residual there is 0.15. Within
-    # 2 eps T0 / dT (2.7e-4 against 6.7e-4; the factor 2 is post hoc), and the warning states that resolution
+    # 2 eps T0 / dT (2.7e-4 against 6.7e-4, 3.0e-4 since a stall needs STALL_WINDOW iterations; the factor 2 is post
+    # hoc), and the warning states that resolution
     loud, quiet = _strong_air_square(300.0, 1e-10), _strong_air_square(0.0, 1e-10)
     error = np.abs(loud.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
     resolved = np.finfo(float).eps * 300.0 / 1e-10
@@ -268,18 +272,34 @@ def test_review_a_a_slow_phase_above_rounding_is_not_a_rounding_stop():
                for w in loud.warnings)
 
 
-def test_review_a_a_stop_above_the_rounding_of_its_terms_says_how_far():
-    # 3e-12 K at 300 K (about 50 roundings of the level): Newton stops at 0.97 eps of its terms, above their rounding
-    # (0.1-0.25), and the velocity is 0.15 off the 0 K case, against eps T0 / dT = 2.2e-2 (with STOP_NOISE 4: 2.2 eps,
-    # 0.29 off). The warning says where it stopped and "at least about" STOP_ERROR x eps T0 / dT (0.21), which here
-    # covers the error
-    loud, quiet = _strong_air_square(300.0, 3e-12), _strong_air_square(0.0, 3e-12)
+def test_review_a_a_stop_above_the_rounding_of_its_terms_says_how_far(monkeypatch):
+    # 3e-12 K at 300 K (about 50 roundings of the level): with the stall read from one iteration Newton stopped at
+    # 0.97 eps of its terms, above their rounding (0.1-0.25), and the velocity was 0.15 off the 0 K case, against
+    # eps T0 / dT = 2.2e-2 (with STOP_NOISE 4: 2.2 eps, 0.29 off). A stall now needs STALL_WINDOW iterations
+    # (galerkin._rounding_floor.stalled): Newton runs on to the rows' rounding and is 6.6e-3 off, within the stated
+    # eps T0 / dT. The earlier stop, reproduced with a window of one iteration, is still reported as such: the warning
+    # says where it stopped and "at least about" STOP_ERROR x eps T0 / dT (0.21), which covers the error
+    import galerkin._rounding_floor as floor
+
+    def stated(result):
+        text = [w for w in result.warnings if w.startswith("rounding limits the resolution")]
+        assert len(text) == 1, result.warnings
+        found = re.search(r"wrong by at least about (?:eps T0 / dT = )?([0-9.]+e[+-]\d+)", text[0])
+        return text[0], float(found.group(1))
+
+    quiet = _strong_air_square(0.0, 3e-12)
+    loud = _strong_air_square(300.0, 3e-12)
     error = np.abs(loud.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
-    text = [w for w in loud.warnings if w.startswith("rounding limits the resolution")]
-    print(f"review: 3e-12 K at 300 K, Ra 1e5: velocity off by {error:.1e}; {text}")
-    assert len(text) == 1 and "Newton stopped with its residual at" in text[0]
-    stated = float(text[0].split("wrong by at least about ")[1].split(" ")[0])
-    assert stated >= error
+    text, number = stated(loud)
+    print(f"review: 3e-12 K at 300 K, Ra 1e5: velocity off by {error:.1e}; stated {number:.1e}")
+    assert "Newton stopped with its residual at" not in text and number >= error
+    one = floor.stalled
+    monkeypatch.setattr(floor, "stalled", lambda history, window=1: one(history, 1))
+    early = _strong_air_square(300.0, 3e-12)
+    error = np.abs(early.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
+    text, number = stated(early)
+    print(f"review: the same, a stall of one iteration: velocity off by {error:.1e}; {text}")
+    assert "Newton stopped with its residual at" in text and number >= error
 
 
 # textbook values near 300 K (water: Incropera, Table A.6; unused engine oil: Table A.5): rho, mu, k, rho_c, beta
@@ -330,8 +350,9 @@ def test_review_a_iterations_used_up_are_no_rounding_stop_while_still_falling(fl
 def test_review_a_a_slow_phase_at_a_few_eps_is_no_rounding_stop():
     # oil heated by a wall flux, Ra 1e5, 1e-10 K: the own residual fell by 0.64 at 3.9 eps of its terms, within the
     # earlier STOP_NOISE (4) though the stalled residual there is 0.17-0.21; it stopped after 5 iterations 0.23 off
-    # the 0 K case (4.4e-4 run on). With STOP_NOISE 1 it stops after 7, 2.0e-3 off, within 5 eps T0 / dT (3.3e-3; post
-    # hoc), and the warning's "at least about" 1.5e-3 is within 1.3 of it
+    # the 0 K case (4.4e-4 run on). With STOP_NOISE 1 it stopped after 7, 2.0e-3 off, within 5 eps T0 / dT (3.3e-3;
+    # post hoc), and the warning's "at least about" 1.5e-3 was within 1.3 of it; since a stall needs STALL_WINDOW
+    # iterations it stops later, 4.3e-4 off
     loud, quiet = _heated_square("oil", "flux", 1e5, 1e-10, 300.0), _heated_square("oil", "flux", 1e5, 1e-10, 0.0)
     error = np.abs(loud.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
     print(f"review: oil, flux, Ra 1e5, 1e-10 K: off by {error:.1e} after {loud.continuation[-1][1]} iterations")

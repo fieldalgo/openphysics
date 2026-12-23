@@ -53,7 +53,7 @@ from ._buoyant_flow_common import (TOLERANCE, NavierStokes, flow_warnings as _wa
 from ._buoyant_flow_common import INTERFACE, Part as _Part, part_mesh as _part_mesh  # noqa: F401
 from ._buoyant_flow_stop import Settled
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._rounding_floor import STOP_NOISE, STOP_ROUNDING, rounding_stop
+from ._rounding_floor import STALL_WINDOW, STOP_NOISE, STOP_ROUNDING, rounding_stop
 from .conjugate_heat import ConjugateHeatResult
 from ._rounding_floor import FACTOR, at_rounding, floor_excess, floored_ratio, rounding_multiple
 from ._conjugate_heat_common import EDGE_WEIGHTS, enthalpy_terms, exterior_mask, local_edges, supg_tau, tag_edges
@@ -587,15 +587,17 @@ def _newton(system, state, s, iterations):
         # the velocity and the temperature too, at full gravity (a smaller fraction is only the next one's start)
         return s != 1.0 or lu is None or settled(lu, vector, (u, pressure, temperature, len(history), stop))
     for it in range(iterations):
-        stop = rounding_stop(own, TOLERANCE, at_its_rounding())
+        stop = rounding_stop(own, TOLERANCE, at_its_rounding(), window=STALL_WINDOW)
         if stop is not None:                      # the floor accepts a stalled iteration at rounding only
             if converged():
                 break
             stop = None
             if settled.idle:
                 break
-        if it >= STALL_AFTER and norm > STALL_DROP * history[0]:
-            break                                                  # stalled: the caller ramps gravity instead
+        # stalled: the caller ramps gravity instead. Not at the rounding of the terms, where the floored residual is
+        # at the tolerance and can have started near it (a small difference at 300 K): rounding_stop decides there
+        if it >= STALL_AFTER and norm > STALL_DROP * history[0] and not at_its_rounding():
+            break
         if not (np.isfinite(norm) and np.all(np.isfinite(J.data))):
             break
         try:
@@ -610,7 +612,8 @@ def _newton(system, state, s, iterations):
         history.append(norm)
         own.append(system.own_norm)
     if stop is None and not settled.idle:         # no iteration left (or none possible): the same test, stall included;
-        stop = rounding_stop(own, TOLERANCE, at_its_rounding())   # a state still falling is not at rounding
+        # a state still falling is not at rounding
+        stop = rounding_stop(own, TOLERANCE, at_its_rounding(), window=STALL_WINDOW)
         if stop is not None and not converged():
             stop = None
     if stop is None and settled.best is not None:
