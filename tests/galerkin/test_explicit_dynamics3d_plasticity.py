@@ -260,3 +260,24 @@ def test_a_bad_model_is_refused_with_j2_plasticity_named():
     with pytest.raises(TypeError, match=r"J2Plasticity\(\.\.\.\)"):
         ed.solve_explicit_dynamics_3d(m, youngs_modulus=E, poisson_ratio=NU, mass_density=RHO, time=[0.0, 1e-3],
                                       model="j2")
+
+
+@pytest.mark.parametrize("nodal", [False, True])
+def test_the_screening_bound_is_above_every_element_and_keeps_the_estimate(nodal):
+    # piece E (registered 2026-12-23), CB1 and CB2 on a plastic state: the cheap bound is at least each element's
+    # 9 x 9 value, and the screened estimate is the exhaustive maximum to the bit
+    m, law, r, _ = _compressed_cube(nodal)
+    body = ed._PlasticBody(m, E, NU, RHO, law)
+    for k in range(1, len(r.time)):
+        body.internal(r.displacement[k])
+        body.commit()
+    assert np.any(body.ep > 0)
+    u = r.displacement[-1]
+    h = body._gradient(u)
+    j = 1.0 + ed.jacobian_excess(h)
+    _, _, p_bar, second = body._volumetric(j)
+    fields = (h, j, p_bar, second)
+    exact = body.element_bounds(u, slice(None), fields)
+    cheap = body.screening_bounds(u, fields)
+    assert np.all(cheap >= exact), float(np.min(cheap/exact))
+    assert body.stable_step(u) == 2.0/np.sqrt(float(np.max(exact)))
