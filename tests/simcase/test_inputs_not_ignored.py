@@ -172,7 +172,25 @@ def test_a_box_meshed_by_element_size_takes_no_grading_and_no_minimum_angle(make
     data = make()
     Document.from_dict(copy.deepcopy(data)).validate()
     data["mesh"][key] = MESH[key]
-    assert refusal(data)[:2] == ("E-KEY-UNKNOWN", f"mesh.{key}")
+    code, path, said = refusal(data)
+    assert (code, path) == ("E-KEY-UNKNOWN", f"mesh.{key}") and "use mesh.controls" in said
+
+
+@pytest.mark.parametrize("name, void", [("flow_channel_post", "post"), ("electrochemistry_secondary_cell", "rod")])
+def test_an_element_size_on_a_void_is_refused(name, void):
+    """A void is not meshed: the size did nothing."""
+    data = example(name)
+    data["mesh"]["controls"] = [{"select": void, "element_size": "0.05 mm"}]
+    code, path, said = refusal(data)
+    assert (code, path) == ("E-CONTRACT", "mesh.controls[0].element_size") and f'"{void}"' in said and "refinement_distance" in said
+    data["mesh"]["controls"] = [{"select": void, "near": "0.02 mm", "far": "0.5 mm", "refinement_distance": "2 mm"}]
+    Document.from_dict(copy.deepcopy(data)).validate()                                      # what the refusal advises
+
+
+def test_an_element_size_on_a_selection_that_is_partly_meshed_is_taken():
+    data = example("electrochemistry_secondary_cell")
+    data["mesh"]["controls"] = [{"select": {"any": ["rod", "background"]}, "element_size": "0.3 mm"}]
+    Document.from_dict(data).validate()
 
 
 # ----------------------------------------------------------------------------- a grading of the mesh that no physics reads

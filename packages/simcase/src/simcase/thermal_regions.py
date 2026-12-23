@@ -530,8 +530,8 @@ def _sizes_a_mesh(rc, chosen):
 
 def mesh_controls_03(doc, h):
     """Each ``mesh.controls`` entry selects something the component has (an empty selection is refused
-    unless it is a named selection marked ``optional``); an element_size goes on a region (the reader has
-    checked the entries' own values)."""
+    unless it is a named selection marked ``optional``); an element_size goes on a region that is meshed (the
+    reader has checked the entries' own values)."""
     from .geometry_document import GeometryError, written
     for i, entry in enumerate((doc.si.get('mesh') or {}).get('controls') or []):
         where = f'mesh.controls[{i}]'
@@ -552,6 +552,9 @@ def mesh_controls_03(doc, h):
         if 'element_size' in entry and kind != 'region':
             _refuse(f"{where}: select {entry['select']!r} is a boundary selection; an element_size on a boundary is "
                     "not implemented yet (give it to a region)", f'{where}.select')
+        if 'element_size' in entry and chosen and all(h.complex().cells[c].void for c in chosen):
+            _refuse(f"{where}: select {written(select)} is void, which is not meshed, so an element_size there does "
+                    "nothing; to refine the mesh around it, give near, far and refinement_distance", f'{where}.element_size')
 
 
 def _region_entry_03(doc, kind_label, allowed_keys):
