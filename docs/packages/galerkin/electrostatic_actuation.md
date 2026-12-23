@@ -195,7 +195,7 @@ Registered before the code. *Known* marks thresholds that were chosen knowing th
 | F8, lengths 1e-9 to 1e3 m, other moduli and densities | 1e-9 | below 1e-9 | met |
 | F9, five faults | each caught | each caught | met |
 | F10, tangent against differences of the force on the solid with the field solved again, 0.9 of pull-in; its symmetry | 1e-6; 1e-10 | 6e-11; below 1e-10 | met |
-| F12, single-element motions flagged just below the mesh's limit of an uneven layer, not on beams | above 0.1; below 0.1 | 0.68; 4e-4 | met |
+| F12, single-element motions flagged just below the mesh's limit of an uneven layer, not on beams | above 0.1; below 0.1 | 0.83; 4e-4 | met |
 | F13, two identical separate beams | no copy of a double frequency missed | none | met |
 
 - **F1 and F2.** The plate on a spring has its mass at one point, a column has it spread out: at half of pull-in the first gives
