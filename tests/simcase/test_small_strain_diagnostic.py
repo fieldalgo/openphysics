@@ -67,6 +67,25 @@ def test_a_frame_and_a_plate():
     plate["physics"]["plate"]["gauge_pressure"] = "100 kPa"
     [note] = found(plate)
     assert "times its thickness" in note.message
+    assert not found(example("plate_laminate_reserve"))
+
+
+def strip(shear, right=("x", "y")):
+    """100 x 5 mm, held at the left and, in the components ``right``, at the right; pressed on top."""
+    data = bar(0)
+    data["geometry"]["domain"].update(ymax=5.0)
+    data["mesh"]["subdivision_count"] = [80, 4]
+    data["physics"]["plate"].update(traction={"top": ["0 MPa", f"{shear} MPa"]}, prescribed_displacement={
+        "left": {"x": "0 mm", "y": "0 mm"}, "right": {c: "0 mm" for c in right}})
+    return data
+
+
+def test_a_thin_strip_that_cannot_move_in():
+    """Linear deflections of 1.27 and 0.13 thicknesses; the same load with an end that slides in turns it by less than 0.3 rad."""
+    [note] = found(strip(-60))
+    assert "about 0.69 times this one: the body stiffens as it stretches" in note.message and "turns by" not in note.message
+    assert not found(strip(-6))
+    assert not found(strip(-10, right=("y",)))
 
 
 def test_a_transient_with_few_time_steps():
