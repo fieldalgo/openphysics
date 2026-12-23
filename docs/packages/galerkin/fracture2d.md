@@ -122,6 +122,8 @@ A second registration, also made before its results, checked by `tests/galerkin/
 - the slit limit (met): free expansion at notch widths 1e-9, 1e-10 and 1e-11 R, extrapolated to zero width by least squares, gives J and K of at most 2.84e-12 of their scales, against 1e-10
 - loads that add (not met): with the shear reversed so the thermal and shear K_II add, J against (K_I² + K_II²)/E′ is 2.51e-3 (plane strain) and 3.92e-3 (plane stress), within 2e-2, but a doubled thermal term in plane strain moves it only to 9.47e-3, not above 2e-2, so this check does not detect that fault
 
+Why that check does not see the fault (measured after the results): in plane strain, with loads that add, doubling the thermal terms raises J by 0.620 and (K_I² + K_II²)/E′ by 0.633 of the correct J, so their difference hardly moves. The same fault is caught by the first registration's checks, where it puts K_II 66 % off the closed form (gate 3 %) and spreads the annuli by 49 % (gate 1 %).
+
 ## Platform limits
 
 Recorded from the report-only platform run 49446883313; the test is unchanged, so on macOS and Windows it fails
