@@ -138,5 +138,5 @@ from the solver.
 
 ## Limits
 
-One gas at rest besides porous absorbers, linear sound, rigid walls without slip. No 3D, Studio, complex drives, perfectly matched layer or export to other formats. macOS
+One gas at rest besides porous absorbers, linear sound, rigid walls without slip. No 3D, Studio for the resolved model (Studio's 2D page runs the boundary-layer model, [workspace](workspace.md#acoustics-with-boundary-layer-losses-on-the-2d-page)), complex drives, perfectly matched layer or export to other formats. macOS
 and Windows are not verified.
