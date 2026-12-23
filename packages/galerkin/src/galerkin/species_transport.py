@@ -703,15 +703,23 @@ class _Problem:
             self.fixed_values[i * N + nodes] = values
             for dof, value in zip((i * N + nodes).tolist(), values.tolist()):
                 given.setdefault(dof, []).append((tag, value))
-        # a node whose tags agree is counted at the first tag, sorted, so that corners are not counted twice
+        # a node whose tags agree is divided between them in the balance (``shares``), by the length of their edges there
         self.owner = {dof: min((tag for tag, _ in held), key=str) for dof, held in given.items()}
-        self.shared_nodes = {}
-        inflow = {}
+        self.shared_nodes, self.shares = {}, {}
+        inflow, lengths = {}, {}
         for dof, held in given.items():
             values = [v for _, v in held]
-            if len(held) == 1 or max(values) - min(values) <= _SAME_VALUE * max(map(abs, values)):
+            if len(held) == 1:
                 continue
             node = dof % N
+            if max(values) - min(values) <= _SAME_VALUE * max(map(abs, values)):
+                for tag, _ in held:
+                    if tag not in lengths:
+                        lengths[tag] = self._node_lengths(tag)
+                at = {tag: lengths[tag][node] for tag, _ in held}
+                if sum(at.values()) > 0:
+                    self.shares[dof] = {tag: length / sum(at.values()) for tag, length in at.items() if length > 0}
+                continue
             for tag, _ in held:
                 if tag not in inflow:
                     inflow[tag] = self._node_inflow(tag, times)
@@ -727,6 +735,14 @@ class _Problem:
                 if abs(v - value) > _SAME_VALUE * max(abs(v), abs(value)):
                     of = counts.setdefault(other, {})
                     of[tag] = of.get(tag, 0) + 1
+
+    def _node_lengths(self, tag):
+        """(N,): half the length of the tag's edges at each node."""
+        edges = np.asarray((self.mesh.boundary_edges or {}).get(tag, ()), dtype=np.int64).reshape(-1, 2)
+        out = np.zeros(self.N)
+        half = 0.5 * np.linalg.norm(self.mesh.nodes[edges[:, 1]] - self.mesh.nodes[edges[:, 0]], axis=1)
+        np.add.at(out, edges.ravel(), np.repeat(half, 2))
+        return out
 
     def _node_inflow(self, tag, times):
         """``{node: int max(0, -u . n) phi ds}`` over the tag's edges; for a velocity callback in time, its integral
@@ -1372,7 +1388,8 @@ def _balance(problem, residual, parts_list, weights, accumulation):
         for dof, tag in owner.items():
             if dof // N == i:
                 # at a prescribed dof the residual row is the consistent inward diffusive flow
-                diffusive[tag] = diffusive.get(tag, 0.0) + float(residual[dof])
+                for name_, share in problem.shares.get(dof, {tag: 1.0}).items():
+                    diffusive[name_] = diffusive.get(name_, 0.0) + share * float(residual[dof])
         for w, parts in zip(weights, parts_list):
             for (kind, k, tag), value in parts["boundary"].items():
                 if k == i:
@@ -1925,10 +1942,11 @@ def _run_balance(problem, totals, given, last):
              **{f"element {e}": {n: float(problem.composition[i, k]) for i, n in enumerate(problem.names)}
                 for k, e in enumerate(problem.element_names or ())}}
     first = {n: {} for n in problem.names}
-    for dof, tag in problem.owner.items():
+    for dof, owner in problem.owner.items():
         i, node = divmod(dof, problem.N)
         taken = first[problem.names[i]]
-        taken[tag] = taken.get(tag, 0.0) + float(share[node] * (problem.fixed_values[dof] - given[dof]))
+        for tag, part in problem.shares.get(dof, {owner: 1.0}).items():
+            taken[tag] = taken.get(tag, 0.0) + part * float(share[node] * (problem.fixed_values[dof] - given[dof]))
     change = dict(zip(problem.names, _integral(problem, last) - _integral(problem, given)))
     out = {}
     for key, table in totals.items():
