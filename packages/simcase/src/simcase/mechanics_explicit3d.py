@@ -4,7 +4,8 @@
 """``mechanics.explicit_dynamics3d``: explicit finite-strain dynamics of a 3d component, with rigid contact.
 
 The run is ``galerkin.explicit_dynamics3d.solve_explicit_dynamics_3d``: central difference on linear tetrahedra with
-the lumped mass, Neo-Hookean by default (``model`` as ``mechanics.hyperelasticity3d``), rigid planes and spheres
+the lumped mass, Neo-Hookean by default (``model`` as ``mechanics.hyperelasticity3d``, or ``j2_plasticity``: the
+engine's finite-strain J2 plasticity with the yield stress and hardening of the materials), rigid planes and spheres
 with Coulomb friction by penalty. The geometry, mesh routes, boundary names and supports are those of the other 3D
 mechanics kinds (``simcase.mechanics3d``).
 
@@ -13,7 +14,9 @@ bound at the reference state (with the contact term), the step the run will take
 It gives them as ``I-EXPLICIT-COST``, warns above ``WARN_ELEMENT_STEPS`` (``W-EXPLICIT-COST``) and refuses above
 ``maximum_element_steps`` (``E-EXPLICIT-COST``, default ``DEFAULT_MAXIMUM_ELEMENT_STEPS``). After the run it warns
 when the energy balance error passes ``ENERGY_LEVEL`` of the run's energy scale (``W-EXPLICIT-ENERGY-BALANCE``) and when a
-penetration passes ``PENETRATION_FRACTION`` of the smallest contact-face edge (``W-PENETRATION``).
+penetration passes ``PENETRATION_FRACTION`` of the smallest contact-face edge (``W-PENETRATION``). With
+``j2_plasticity`` it warns before the solve of a velocity step above the Hugoniot elastic limit's particle velocity
+(``W-EXPLICIT-PLASTIC-SHOCK``): the engine has no artificial viscosity.
 
 Physics keys: ``model``, ``supports``, ``prescribed_displacement`` and ``prescribed_velocity`` ({boundary: {"x"?,
 "y"?, "z"?: value or drive}}), ``initial_displacement`` and ``initial_velocity`` ({region: vector}), ``traction``
@@ -77,7 +80,26 @@ PENETRATION_FRACTION = 0.05
 SPHERE_EDGE_FACTOR = 2.0
 HISTORY_FILE = "history.csv"
 _ELEMENT_CHUNK = 20_000
+#: the engine's J2 plasticity: the model type, its keys, its hardening rules and the material keys each rule reads
+PLASTIC_MODEL = "j2_plasticity"
+MODEL_TYPES = {**nl.MODEL_TYPES, PLASTIC_MODEL: ("hardening", "nodal_volume")}
+HARDENING_RULES = {"linear": ("yield_stress", "isotropic_hardening_modulus"),
+                   "voce": ("yield_stress", "saturation_stress", "saturation_rate", "isotropic_hardening_modulus"),
+                   "table": ("yield_stress", "flow_stress_table")}
+#: the plasticity keys a material may give (the names mechanics.plasticity3d reads, and the Voce and table keys)
+PLASTIC_MATERIAL_KEYS = ("yield_stress", "isotropic_hardening_modulus", "saturation_stress", "saturation_rate",
+                         "flow_stress_table")
+#: W-EXPLICIT-PLASTIC-SHOCK: a velocity change counts as a step when it is faster than this many element transit
+#: times h_min / c_L, and warns when it exceeds this fraction of v_HEL
+SHOCK_TRANSIT_TIMES = 3.0
+SHOCK_FRACTION = 1.0
+#: the most extrema of a sine drive the step check walks; beyond it a half period is judged alone
+_SINE_EXTREMA = 1_000_000
 
+PLASTIC_FIELDS = {
+    "equivalent_plastic_strain": ("equivalent_plastic_strain", "times_tetrahedra", "time", None),
+    "pressure": ("pressure", "times_tetrahedra", "time", None),
+}
 FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", None, ["x", "y", "z"]),
     "tetrahedra": (None, "tetrahedron_connectivity", None, None),
@@ -95,6 +117,18 @@ HISTORY = (("time_s", "time"), ("interpolated", "interpolated"), ("kinetic_energ
            ("dissipated_energy_J", "dissipated_energy"), ("contact_energy_J", "contact_energy"),
            ("frictional_dissipated_energy_J", "frictional_dissipated_energy"),
            ("rigid_surface_work_J", "rigid_surface_work"), ("energy_balance_error_J", "energy_balance_error"))
+#: with j2_plasticity the plastic work joins the energy terms, before energy_balance_error_J
+PLASTIC_HISTORY = ("plastic_dissipated_energy_J", "plastic_dissipated_energy")
+
+
+def is_plastic(p) -> bool:
+    """Whether a physics entry runs the engine's J2 plasticity."""
+    model = p.get("model")
+    return model is not None and model.get("type") == PLASTIC_MODEL
+
+
+def hardening_rule(p) -> str:
+    return (p.get("model") or {}).get("hardening", "linear")
 
 
 def _refuse(message, path=None, code="E-CONTRACT"):
@@ -122,7 +156,9 @@ def _slots():
 
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PHYSICS], "required": True},
            obj("model"),
-           {"pattern": f"{p}.model.type", "kind": "enum", "values": list(nl.MODEL_TYPES), "required": True},
+           {"pattern": f"{p}.model.type", "kind": "enum", "values": list(MODEL_TYPES), "required": True},
+           {"pattern": f"{p}.model.hardening", "kind": "enum", "values": list(HARDENING_RULES)},
+           {"pattern": f"{p}.model.nodal_volume", "kind": "bool"},
            q("model.c01_fraction", "c01_fraction", ("BD", "AV")),
            {"pattern": f"{p}.model.terms", "kind": "structural", "forms": ["LIST"]},
            {"pattern": f"{p}.model.terms[]", "kind": "structural", "forms": ["OBJECT"]},
@@ -172,7 +208,8 @@ def _slots():
                     "factor drive"),
             refused("absolute_pressure", "an absolute pressure is not a load", "E-ABSOLUTE-AS-LOAD")]
     out += [refused(key, f"{PHYSICS} has no heat; it is isothermal") for key in nl._HEAT_KEYS]
-    out += [row for row in nl._overrides({PHYSICS: list(MATERIAL_KEYS)}) if row["pattern"] != "study"]
+    reads = list(MATERIAL_KEYS) + [k for k in PLASTIC_MATERIAL_KEYS if k != "flow_stress_table"]
+    out += [row for row in nl._overrides({PHYSICS: reads}) if row["pattern"] != "study"]
     return tuple(out)
 
 
@@ -253,7 +290,8 @@ def validate_explicit_dynamics3d(doc) -> None:
         if not (math.isfinite(rho) and rho > 0):
             _refuse(f"{where}.mass_density: must be positive", f"{where}.mass_density", "E-DOMAIN")
     if p.get("model") is not None:
-        nl._validate_model(doc, plan, path, p["model"])
+        _validate_model(doc, plan, path, p["model"])
+    plastic_materials(doc, plan, p)
     for key in ("supports", "prescribed_displacement", "prescribed_velocity", "traction"):
         for boundary in p.get(key) or {}:
             m3._check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", "A boundary condition")
@@ -341,6 +379,350 @@ def _check_contact(plan, comp, path, cname, entry):
         _refuse(f"{where}.friction_coefficient: finite and at least 0", f"{where}.friction_coefficient", "E-DOMAIN")
     if entry.get("displacement") is not None:
         _check_load(entry["displacement"], f"{where}.displacement", "displacement")
+
+
+# ----------------------------------------------------------------------------- J2 plasticity
+
+def _validate_model(doc, plan, path, model):
+    """The keys of the model's type; a hyperelastic model goes on to ``mechanics.hyperelasticity3d``'s checks."""
+    where = f"{path}.model"
+    kind = model["type"]
+    for key in model:
+        if key == "type" or key in MODEL_TYPES[kind]:
+            continue
+        if kind == PLASTIC_MODEL or key in MODEL_TYPES[PLASTIC_MODEL]:
+            taken = ", ".join(MODEL_TYPES[kind]) or "no other key"
+            _refuse(f"{where}.{key}: the {kind} model does not take {key} (it takes {taken})", f"{where}.{key}",
+                    "E-KEY-UNKNOWN")
+    if kind != PLASTIC_MODEL:
+        nl._validate_model(doc, plan, path, model)
+
+
+def _unused(doc, where, words):
+    from physmat.units import Diagnostic
+    if not any(d.code == "I-UNUSED-PROPERTY" and d.path == where for d in doc.diagnostics):
+        doc.diagnostics.append(Diagnostic("I-UNUSED-PROPERTY", where, words))
+
+
+def _table(spec):
+    """(equivalent plastic strains, flow stresses in Pa) of a flow_stress_table."""
+    return (np.array([float(v) for v in spec["equivalent_plastic_strain"]], dtype=float),
+            np.array([float(v) for v in spec["flow_stress"]], dtype=float))
+
+
+def plastic_values(spec, rule) -> dict:
+    """The plasticity values of one material record that the hardening rule reads, in SI: {key: float or arrays};
+    an absent hardening modulus is 0 (perfect plasticity)."""
+    out = {}
+    for key in HARDENING_RULES[rule]:
+        if key == "flow_stress_table":
+            out[key] = _table(spec[key])
+        elif key == "isotropic_hardening_modulus":
+            out[key] = float(spec.get(key, 0.0))
+        else:
+            out[key] = float(spec[key])
+    return out
+
+
+def _same(a, b) -> bool:
+    if isinstance(a, tuple):
+        return all(x.shape == y.shape and np.array_equal(x, y) for x, y in zip(a, b))
+    return a == b
+
+
+def plastic_materials(doc, plan, p) -> None:
+    """The materials of the moving body (the regions the mesh solves, ``plan.regions``) against the J2 plasticity,
+    before meshing: each gives the values its hardening rule reads, in the engine's terms, and all of them give the
+    same values (the engine takes one law for the body). A region outside the body is not compared. Without
+    plasticity, a material's plasticity keys are checked by the reader and not used (``I-UNUSED-PROPERTY``)."""
+    materials = doc.si["materials"]
+    body = list(dict.fromkeys(plan.regions.values()))
+    if not is_plastic(p):
+        for mname in body:
+            for key in PLASTIC_MATERIAL_KEYS:
+                if key in materials[mname]:
+                    _unused(doc, f"materials.{mname}.{key}", f"{key} is read with model j2_plasticity only; this "
+                            "run is elastic, so it is checked and not used")
+        return
+    rule = hardening_rule(p)
+    if rule not in HARDENING_RULES:
+        _refuse(f"physics: model.hardening is one of {', '.join(HARDENING_RULES)}", "physics")
+    first = None
+    for mname in body:
+        spec = materials[mname]
+        where = f"materials.{mname}"
+        for key in HARDENING_RULES[rule]:
+            if key == "isotropic_hardening_modulus":
+                continue
+            if key not in spec:
+                _refuse(f"{where}.{key}: {mname} gives no {key.replace('_', ' ')}; the j2_plasticity model with "
+                        f"hardening {rule} needs {key} for every material of the body", f"{where}.{key}",
+                        "E-PROPERTY-MISSING")
+        for key in PLASTIC_MATERIAL_KEYS:
+            if key in spec and key not in HARDENING_RULES[rule]:
+                _unused(doc, f"{where}.{key}", f"{key} is not read by hardening {rule}; it is checked and not used")
+        y = float(spec["yield_stress"])
+        if not (math.isfinite(y) and y > 0):
+            _refuse(f"{where}.yield_stress: must be positive", f"{where}.yield_stress", "E-DOMAIN")
+        for key in ("isotropic_hardening_modulus", "saturation_stress", "saturation_rate"):
+            if key in spec and key in HARDENING_RULES[rule] and not (math.isfinite(float(spec[key]))
+                                                                      and float(spec[key]) >= 0):
+                _refuse(f"{where}.{key}: must not be negative (no softening)", f"{where}.{key}", "E-DOMAIN")
+        if rule == "table":
+            at = f"{where}.flow_stress_table"
+            e, sf = _table(spec["flow_stress_table"])
+            if e.size < 2 or sf.size != e.size:
+                _refuse(f"{at}: equivalent_plastic_strain and flow_stress give the same number of points, at least "
+                        f"two (here {e.size} and {sf.size})", f"{at}.flow_stress", "E-DOMAIN")
+            if not (np.all(np.isfinite(e)) and e[0] == 0 and np.all(np.diff(e) > 0)):
+                _refuse(f"{at}.equivalent_plastic_strain: starts at 0 and increases strictly",
+                        f"{at}.equivalent_plastic_strain", "E-DOMAIN")
+            if not (np.all(np.isfinite(sf)) and np.all(np.diff(sf) >= 0)):
+                _refuse(f"{at}.flow_stress: must not decrease (no softening)", f"{at}.flow_stress", "E-DOMAIN")
+            if sf[0] != y:
+                _refuse(f"{at}.flow_stress: its first value {sf[0]:.9g} Pa is the yield stress, and {mname}'s "
+                        f"yield_stress is {y:.9g} Pa", f"{at}.flow_stress", "E-DOMAIN")
+        values = plastic_values(spec, rule)
+        if first is None:
+            first = (mname, values)
+            continue
+        for key in HARDENING_RULES[rule]:
+            if not _same(values[key], first[1][key]):
+                r1 = next(r for r, m in plan.regions.items() if m == first[0])
+                r2 = next(r for r, m in plan.regions.items() if m == mname)
+                _refuse(f"{where}.{key}: regions {r1!r} (material {first[0]!r}) and {r2!r} (material {mname!r}) "
+                        f"give different {key}; the explicit engine takes one plasticity law for the whole body, so "
+                        "every material of the body gives the same plasticity values", f"{where}.{key}")
+
+
+def plasticity_model(doc, mesh):
+    """galerkin's ``J2Plasticity`` of the document: the values of the body's materials (one law; checked equal)."""
+    from galerkin.explicit_dynamics3d import J2Plasticity, LinearHardening, TabularHardening, VoceHardening
+    name, p, path = _entry(doc)
+    rule = hardening_rule(p)
+    table = t3._region_materials(doc, mesh)
+    values = plastic_values(doc.si["materials"][table[mesh.region_names[0]]], rule)
+    if rule == "linear":
+        hardening = LinearHardening(isotropic_hardening_modulus=values["isotropic_hardening_modulus"])
+    elif rule == "voce":
+        hardening = VoceHardening(saturation_stress=values["saturation_stress"],
+                                  saturation_rate=values["saturation_rate"],
+                                  isotropic_hardening_modulus=values["isotropic_hardening_modulus"])
+    else:
+        e, sf = values["flow_stress_table"]
+        hardening = TabularHardening(equivalent_plastic_strain=e, flow_stress=sf)
+    return J2Plasticity(yield_stress=values["yield_stress"], hardening=hardening,
+                        nodal_volume=bool(p["model"].get("nodal_volume", True)))
+
+
+def _gradients(nodes, tets):
+    """(T, 4, 3): the gradients of the four shape functions of each linear tetrahedron."""
+    x = nodes[tets]
+    jac = np.transpose(x[:, 1:] - x[:, :1], (0, 2, 1))
+    inv = np.linalg.inv(jac)
+    return np.concatenate([-inv.sum(axis=1, keepdims=True), inv], axis=1)
+
+
+def start_equivalent_stress(mesh, u0, shear):
+    """(T,): the von Mises equivalent of the Hencky trial stress of F = I + grad u0 per tetrahedron, with the shear
+    modulus per tetrahedron and no plastic strain yet: sqrt(3/2) |2 mu dev(1/2 ln b)|, b = F F^T (the engine's
+    trial state at the start)."""
+    nodes, tets = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets)
+    out = np.empty(len(tets))
+    for start in range(0, len(tets), _ELEMENT_CHUNK):
+        part = slice(start, start + _ELEMENT_CHUNK)
+        grads = _gradients(nodes, tets[part])
+        h = np.einsum("tai,taj->tij", u0[tets[part]], grads)          # du_i / dX_j
+        excess = h + np.swapaxes(h, 1, 2) + h @ np.swapaxes(h, 1, 2)   # b - I
+        e = 0.5 * np.log1p(np.linalg.eigvalsh(0.5 * (excess + np.swapaxes(excess, 1, 2))))
+        dev = e - e.mean(axis=1, keepdims=True)
+        out[part] = math.sqrt(1.5) * 2.0 * shear[part] * np.sqrt(np.einsum("ta,ta->t", dev, dev))
+    return out
+
+
+def check_yielding_start(doc, mesh, kwargs, law, by_key):
+    """Refuse a start beyond yield before the solve (``E-DOMAIN``): the engine would return it at time[0], and the
+    plastic work of that return is not booked. The start is the engine's: the initial displacement with each
+    prescribed component at its value at time[0]."""
+    name, p, path = _entry(doc)
+    u0 = np.zeros((mesh.num_nodes, 3)) if kwargs["initial_displacement"] is None \
+        else np.array(kwargs["initial_displacement"], dtype=float)
+    t0 = float(kwargs["time"][0])
+    for (node, comp), value in (kwargs["prescribed_displacement"] or {}).items():
+        u0[node, comp] = float(value(t0)) if callable(value) else float(value)
+    if not np.any(u0):
+        return
+    materials = doc.si["materials"]
+    table = t3._region_materials(doc, mesh)
+    regions = np.asarray(mesh.regions)
+    e = np.array([float(materials[table[r]]["youngs_modulus"]) for r in mesh.region_names])[regions]
+    nu = np.array([float(materials[table[r]]["poisson_ratio"]) for r in mesh.region_names])[regions]
+    stress = start_equivalent_stress(mesh, u0, e / (2 * (1 + nu)))
+    k = int(np.argmax(stress))
+    if not stress[k] > law.yield_stress:
+        return
+    region = mesh.region_names[regions[k]]
+    given = p.get("initial_displacement") or {}
+    held = set(np.asarray(mesh.tets)[k].tolist())
+    moved = [b for b in (p.get("prescribed_displacement") or {})
+             if held & {node for node, _c in by_key.get(b, ())}]
+    if region in given or not moved:
+        where = f"{path}.initial_displacement.{region if region in given else next(iter(given))}"
+    else:
+        where = f"{path}.prescribed_displacement.{moved[0]}"
+    _refuse(f"{where}: the start is beyond yield: tetrahedron {k} (region {region!r}) has an equivalent stress of "
+            f"{stress[k]:.6g} Pa at time[0], above the yield stress {law.yield_stress:.6g} Pa. The engine would "
+            "return it plastically before time[0], and the work of that return is not booked, so the energy balance "
+            "would not hold. Start within yield, or reach the displacement by a prescribed motion in time",
+            where, "E-DOMAIN")
+
+
+def hugoniot_limit(yield_stress, youngs_modulus, poisson_ratio, mass_density) -> dict:
+    """The Hugoniot elastic limit of a uniaxial-strain step, exact for linear elasticity up to yield:
+    sigma_HEL = sigma_y (1 - nu) / (1 - 2 nu), c_L = sqrt(E (1 - nu) / ((1 + nu)(1 - 2 nu) rho)) and its particle
+    velocity v_HEL = sigma_HEL / (rho c_L)."""
+    y, e, nu, rho = float(yield_stress), float(youngs_modulus), float(poisson_ratio), float(mass_density)
+    stress = y * (1 - nu) / (1 - 2 * nu)
+    speed = math.sqrt(e * (1 - nu) / ((1 + nu) * (1 - 2 * nu) * rho))
+    return {"stress": stress, "speed": speed, "velocity": stress / (rho * speed)}
+
+
+def smallest_edge(mesh) -> float:
+    """The smallest edge of the mesh's tetrahedra (m)."""
+    x = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.tets)]
+    pairs = ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3))
+    return float(min(np.linalg.norm(x[:, a] - x[:, b], axis=1).min() for a, b in pairs))
+
+
+def _drive_points(spec, t0, t1):
+    """(times, values) of a drive on [t0, t1], exact between the points (linear), with the sine's extrema as points;
+    None for a sine with more than _SINE_EXTREMA extrema in the run."""
+    if not isinstance(spec, dict):
+        return np.array([t0, t1]), np.array([float(spec)] * 2)
+    f = waveform(spec)
+    if spec["waveform"] == "table":
+        times = np.asarray(spec["time"], dtype=float)
+        inside = times[(times > t0) & (times < t1)]
+        t = np.concatenate([[t0], inside, [t1]])
+    else:
+        freq, phase = float(spec["frequency"]), float(spec.get("phase", 0.0))
+        first = math.ceil((2 * math.pi * freq * t0 + phase - math.pi / 2) / math.pi)
+        last = math.floor((2 * math.pi * freq * t1 + phase - math.pi / 2) / math.pi)
+        if last - first > _SINE_EXTREMA:
+            return None
+        k = np.arange(first, last + 1)
+        extrema = (math.pi / 2 + k * math.pi - phase) / (2 * math.pi * freq)
+        t = np.concatenate([[t0], extrema[(extrema > t0) & (extrema < t1)], [t1]])
+    return t, np.array([f(x) for x in t])
+
+
+def fastest_change(times, values, window):
+    """The largest change of a piecewise linear history over a time shorter than ``window``, within one monotone run
+    of it, between its points: (change, time) or (0, None). A change that takes ``window`` or longer is a ramp."""
+    best, at = 0.0, None
+    n = len(times)
+    start = 0
+    while start < n - 1:
+        end = start + 1
+        direction = np.sign(values[end] - values[start])
+        while end + 1 < n and np.sign(values[end + 1] - values[end]) == direction != 0:
+            end += 1
+        for i in range(start, end):
+            for j in range(i + 1, end + 1):
+                if times[j] - times[i] >= window:
+                    break
+                change = abs(values[j] - values[i])
+                if change > best:
+                    best, at = change, float(times[i])
+        start = end
+    return best, at
+
+
+def plastic_shock(doc, mesh, built, law):
+    """W-EXPLICIT-PLASTIC-SHOCK, before the solve: a velocity step above v_HEL (``hugoniot_limit``) of a region
+    the body's J2 plasticity runs in. A step is a velocity change faster than SHOCK_TRANSIT_TIMES h_min / c_L.
+    Checked: an initial velocity's component toward a rigid contact surface of its region, and each component of a
+    prescribed velocity: its jump at time[0] from the initial velocity of the regions it touches, and its drive."""
+    from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    name, p, path = _entry(doc)
+    accepted = ((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}
+    materials = doc.si["materials"]
+    table = t3._region_materials(doc, mesh)
+    names = list(mesh.region_names)
+    regions = np.asarray(mesh.regions)
+    tets = np.asarray(mesh.tets)
+    limit = {r: hugoniot_limit(law.yield_stress, *(materials[table[r]][k] for k in MATERIAL_KEYS)) for r in names}
+    h_min = smallest_edge(mesh)
+    region_nodes = {r: set(np.unique(tets[regions == i]).tolist()) for i, r in enumerate(names)}
+    x = np.asarray(mesh.nodes, dtype=float)
+    times = output_times(doc)
+    found = []
+
+    def words(v, lim, what, advice):
+        return (f"{what} {v:.6g} m/s, above the Hugoniot elastic limit's particle velocity v_HEL = "
+                f"{lim['velocity']:.6g} m/s (sigma_HEL = sigma_y (1 - nu)/(1 - 2 nu) = {lim['stress']:.6g} Pa, "
+                f"c_L = {lim['speed']:.6g} m/s). The explicit engine has no artificial viscosity: behind a plastic "
+                "shock the ringing of the central difference is locked into equivalent_plastic_strain, and the "
+                f"energy balance does not show it. {advice}")
+
+    for region, vector in (p.get("initial_velocity") or {}).items():
+        v = np.array([float(c) for c in vector], dtype=float)
+        lim = limit[region]
+        worst = 0.0
+        for entry in (p.get("contact") or {}).values():
+            nodes = sorted(set(np.unique(thermal3d_natural.selection_faces(doc, mesh, built, entry["boundary"]))
+                               .tolist()) & region_nodes[region])
+            if not nodes:
+                continue
+            if entry.get("rigid_plane") is not None:
+                n = np.array([float(c) for c in entry["rigid_plane"]["normal"]], dtype=float)
+                worst = max(worst, float(-v @ (n / np.linalg.norm(n))))
+            else:
+                d = x[nodes] - np.array([float(c) for c in entry["rigid_sphere"]["center"]], dtype=float)
+                d /= np.linalg.norm(d, axis=1, keepdims=True)
+                worst = max(worst, float(np.max(-d @ v)))
+        if worst > SHOCK_FRACTION * lim["velocity"]:
+            found.append((f"{path}.initial_velocity.{region}",
+                          words(worst, lim, f"region {region!r} meets a rigid contact surface at a normal velocity of",
+                                "Ramp the impact over a few element transit times (give the motion as a prescribed "
+                                "velocity ramped over at least "
+                                f"{SHOCK_TRANSIT_TIMES * h_min / lim['speed']:.3g} s = {SHOCK_TRANSIT_TIMES:g} h_min "
+                                "/ c_L), or read the plastic strain behind the shock as an upper bound")))
+    initial = p.get("initial_velocity") or {}
+    for boundary, comps in (p.get("prescribed_velocity") or {}).items():
+        nodes = set(np.unique(thermal3d_natural.selection_faces(doc, mesh, built, boundary)).tolist())
+        touched = [r for r in names if region_nodes[r] & nodes]
+        v_hel = min(limit[r]["velocity"] for r in touched)
+        lim = min((limit[r] for r in touched), key=lambda q: q["velocity"])
+        window = SHOCK_TRANSIT_TIMES * h_min / min(limit[r]["speed"] for r in touched)
+        worst = (0.0, None, None)
+        for c, spec in comps.items():
+            k = COMPONENTS.index(c)
+            points = _drive_points(spec, times[0], times[-1])
+            if points is None:
+                half = 0.5 / float(spec["frequency"])
+                change = 2 * abs(float(spec["amplitude"])) if half < window else 0.0
+                at = times[0]
+            else:
+                change, at = fastest_change(*points, window)
+                start = waveform(spec)(times[0]) if callable(waveform(spec)) else float(waveform(spec))
+                for r in touched:
+                    jump = abs(start - float(initial.get(r, (0.0, 0.0, 0.0))[k]))
+                    if jump > change:
+                        change, at = jump, times[0]
+            if change > worst[0]:
+                worst = (change, c, at)
+        if worst[0] > SHOCK_FRACTION * v_hel:
+            found.append((f"{path}.prescribed_velocity.{boundary}",
+                          words(worst[0], lim, f"the {worst[1]} velocity of {boundary!r} changes at t = {worst[2]:.6g} s "
+                                f"within less than {window:.3g} s ({SHOCK_TRANSIT_TIMES:g} h_min / c_L, h_min "
+                                f"{h_min:.3g} m) by", f"Ramp the drive over at least {window:.3g} s")))
+    for where, message in found:
+        diagnostic = Diagnostic("W-EXPLICIT-PLASTIC-SHOCK", where, message)
+        reason = accepted.get("W-EXPLICIT-PLASTIC-SHOCK")
+        doc.diagnostics.append(diagnostic if reason is None else acknowledge(diagnostic, reason))
+    return found
 
 
 # ----------------------------------------------------------------------------- the engine's inputs
@@ -501,7 +883,7 @@ def explicit_inputs(doc, mesh, built):
     table = t3._region_materials(doc, mesh)
     kwargs = {key: {r: float(materials[m][key]) for r, m in table.items()} for key in MATERIAL_KEYS}
     kwargs["time"] = np.array(output_times(doc), dtype=float)
-    kwargs["model"] = nl.hyperelastic_model(p)
+    kwargs["model"] = plasticity_model(doc, mesh) if is_plastic(p) else nl.hyperelastic_model(p)
     kwargs["prescribed_displacement"] = pd or None
     kwargs["prescribed_velocity"] = pv or None
     kwargs["initial_displacement"] = initial_state(doc, mesh, "initial_displacement")
@@ -614,7 +996,10 @@ def _cost_words(cost, model):
              f"{cost['tetrahedra']:,} tetrahedra = {cost['element_steps']:,} element-steps; roughly {shown} at "
              f"{SECONDS_PER_ELEMENT_STEP:g} s per element-step (one thread, Neo-Hookean, the engine page's machine; "
              "scale by your own rate)")
-    if model is not None:
+    if model is not None and model.get("type") == PLASTIC_MODEL:
+        words += ("; J2 plasticity takes longer per step, and the engine's later estimates (the elastic tangent at "
+                  "the deformed plastic state) can lower the step")
+    elif model is not None:
         words += "; Mooney-Rivlin and Ogden take longer per step"
     if cost["reference_state"]:
         words += "; the step is estimated at the reference state, not the given initial displacement"
@@ -820,12 +1205,19 @@ def solve_explicit_dynamics3d(doc, mesh, verbose=True):
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
-def _stopped(path, exc):
+def _stopped(path, exc, mesh=None):
     partial = exc.result
     reached = float(partial.time[-1])
     outputs = [float(t) for t in partial.time]
     last = outputs[-2] if len(outputs) > 1 and outputs[-1] > outputs[-2] else outputs[-1]
     element = "" if exc.element is None else f"; tetrahedron {int(exc.element)} inverted"
+    node = re.search(r"node (\d+) has a nodal volume ratio", str(exc))
+    if node is not None and mesh is not None:
+        # the nodal-volume plasticity's failure: a nodal volume ratio J_a <= 0 at a node, in its regions
+        k = int(node.group(1))
+        tets = np.asarray(mesh.tets)
+        held = sorted({mesh.region_names[int(r)] for r in np.asarray(mesh.regions)[np.any(tets == k, axis=1)]})
+        element = f"; node {k} (region {', '.join(repr(r) for r in held)}) has a nodal volume ratio J_a <= 0"
     _refuse(f"{path}: the run stopped at t = {reached:.6g} s (the last output reached: {last:.6g} s){element}. "
             f"No result is returned. The engine: {exc}", path, "E-SOLVE-STOPPED")
 
@@ -841,6 +1233,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     check_cost(doc, cost)
     _initial_contact(doc, mesh, built, kwargs)
     sphere_sizes(doc, mesh, built)
+    if is_plastic(p):
+        check_yielding_start(doc, mesh, kwargs, kwargs["model"], by_key)
+        plastic_shock(doc, mesh, built, kwargs["model"])
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
@@ -849,13 +1244,14 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             warnings.simplefilter("always", engine.ContactStepWarning)
             solved = engine.solve_explicit_dynamics_3d(run_mesh, **kwargs)
     except engine.ExplicitDynamicsError as exc:
-        _stopped(path, exc)
+        _stopped(path, exc, mesh)
     except (ValueError, TypeError) as exc:
         raise DocumentError(f"{path}: the explicit engine refused the run: {exc}", path=path, code="E-VALUE") from exc
     t_solve = time.perf_counter() - t0
     engine_warnings(doc, caught, contact_tags, engine)
     result = ExplicitDynamics3DRunResult(doc, mesh, solved, route, built, by_key, axes, cost,
                                          contact_edge(doc, mesh, built), {"mesh": t_mesh, "solve": t_solve})
+    result.law = kwargs["model"] if is_plastic(p) else None
     result.check_warnings()
     printed = [doc.summary(), f"cost before the run: {_cost_words(cost, p.get('model'))}",
                f"{solved.step_count} steps ({solved.rollback_count} rollbacks) over {len(solved.time)} outputs; "
@@ -881,6 +1277,7 @@ class ExplicitDynamics3DRunResult:
         self.doc, self.mesh, self.solved, self.route, self.built = doc, mesh, solved, route, built
         self.supports, self.axes, self.cost, self.contact_edge, self.timings = by_key, axes, cost, edge, timings
         self.log = []
+        self.law = None
 
     @property
     def node_coordinates(self):
@@ -907,10 +1304,17 @@ class ExplicitDynamics3DRunResult:
         return bool(_entry(self.doc)[1].get("contact"))
 
     @property
+    def plastic(self) -> bool:
+        return is_plastic(_entry(self.doc)[1])
+
+    @property
     def energy_scale(self) -> float:
+        """max over the outputs of K + W + E_c + |W_ext| + |W_s|, + D_p with plasticity (the engine books it)."""
         s = self.solved
         scale = (np.asarray(s.kinetic_energy) + np.asarray(s.strain_energy) + np.asarray(s.contact_energy)
                  + np.abs(np.asarray(s.external_work)) + np.abs(np.asarray(s.rigid_surface_work)))
+        if self.plastic:
+            scale = scale + np.asarray(s.plastic_dissipated_energy)
         return float(scale.max())
 
     @property
@@ -951,7 +1355,8 @@ class ExplicitDynamics3DRunResult:
             add("W-EXPLICIT-ENERGY-BALANCE", path,
                 f"the largest |energy_balance_error| is {self.energy_error:.6g} J at t = {float(self.time[k]):.6g} s, "
                 f"{self.energy_ratio:.3g} of the energy scale {self.energy_scale:.6g} J (the largest K + W + E_c + "
-                f"|W_ext| + |W_s| over the outputs), above {ENERGY_LEVEL:g}, the engine page's level for this kind")
+                f"|W_ext| + |W_s|{' + D_p' if self.plastic else ''} over the outputs), above {ENERGY_LEVEL:g}, the "
+                "engine page's level for this kind")
         ratio = self.penetration_ratio
         if ratio is not None and ratio > PENETRATION_FRACTION:
             add("W-PENETRATION", f"{path}.contact",
@@ -970,6 +1375,9 @@ class ExplicitDynamics3DRunResult:
                "reaction_force": np.asarray(s.reaction_force)}
         if self.has_contact:
             out["contact_force"] = np.asarray(s.contact_force)
+        if self.plastic:
+            out["equivalent_plastic_strain"] = np.asarray(s.equivalent_plastic_strain)
+            out["pressure"] = np.asarray(s.pressure)
         return out
 
     def history_rows(self):
@@ -980,10 +1388,14 @@ class ExplicitDynamics3DRunResult:
                                             "minimum_gap_m", "linear_momentum_x_kg_m_per_s",
                                             "linear_momentum_y_kg_m_per_s", "linear_momentum_z_kg_m_per_s",
                                             "stable_time_step_s", "time_step_s"]
+        columns = list(HISTORY)
+        if self.plastic:
+            columns.insert(len(columns) - 1, PLASTIC_HISTORY)
+            header.insert(len(HISTORY) - 1, PLASTIC_HISTORY[0])
         rows = []
         for k in range(len(s.time)):
             row = []
-            for _c, attr in HISTORY:
+            for _c, attr in columns:
                 v = np.asarray(getattr(s, attr))[k]
                 row.append("true" if v is np.True_ or v is True else "false" if v is np.False_ or v is False
                            else repr(float(v)))
@@ -1005,8 +1417,9 @@ class ExplicitDynamics3DRunResult:
         doc = self.doc
         name, p, path = _entry(doc)
         arrays = self.arrays()
-        fields = {k: {"quantity": FIELDS[k][0], "location": FIELDS[k][1], "time_axis": FIELDS[k][2],
-                      "shape": list(a.shape), "components": FIELDS[k][3]} for k, a in arrays.items()}
+        spec = {**FIELDS, **PLASTIC_FIELDS}
+        fields = {k: {"quantity": spec[k][0], "location": spec[k][1], "time_axis": spec[k][2],
+                      "shape": list(a.shape), "components": spec[k][3]} for k, a in arrays.items()}
         table = t3._region_materials(doc, self.mesh)
         result = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
                   **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
@@ -1055,9 +1468,35 @@ class ExplicitDynamics3DRunResult:
                                  "penetration_level": PENETRATION_FRACTION,
                                  "note": "the sampled contact force on unstructured faces chatters at the penalty "
                                          "frequency; its impulse (the momentum change) is the quantity to use"}
+        if self.plastic:
+            result["plasticity"] = self.plasticity_summary()
         result["supports"] = dict(p.get("supports") or {})
         results_common.dumps_summary(result)
         return result
+
+    def plasticity_summary(self) -> dict:
+        """The J2 plasticity's results: the law, the final plastic work and its ratio to the energy scale, the
+        largest equivalent plastic strain with its time, tetrahedron and region, and the pressure range."""
+        from . import results_common
+        vo = results_common.value_object
+        s = self.solved
+        p = _entry(self.doc)[1]
+        ep = np.asarray(s.equivalent_plastic_strain)
+        pressure = np.asarray(s.pressure)
+        k, t = np.unravel_index(int(np.argmax(ep)), ep.shape)
+        work = float(np.asarray(s.plastic_dissipated_energy)[-1])
+        scale = self.energy_scale
+        return {"hardening": hardening_rule(p), "nodal_volume": bool(p["model"].get("nodal_volume", True)),
+                "yield_stress": vo(float(self.law.yield_stress), "yield_stress"),
+                "final_plastic_work": vo(work, "plastic_dissipated_energy"),
+                "plastic_work_ratio": work / scale if scale > 0 else 0.0,
+                "largest_equivalent_plastic_strain": {
+                    "value": vo(float(ep[k, t]), "equivalent_plastic_strain"), "time": vo(float(self.time[k]), "time"),
+                    "tetrahedron": int(t), "region": self.mesh.region_names[int(np.asarray(self.mesh.regions)[t])]},
+                "pressure_range": {"minimum": vo(float(pressure.min()), "pressure"),
+                                   "maximum": vo(float(pressure.max()), "pressure")},
+                "note": "the engine has no artificial viscosity: behind a strong shock the ringing of the central "
+                        "difference is locked into equivalent_plastic_strain (W-EXPLICIT-PLASTIC-SHOCK)"}
 
     def save(self, outdir):
         """``summary.json``, ``fields.npz``, ``history.csv``, ``model.json`` and ``log.txt``."""
@@ -1087,6 +1526,13 @@ class ExplicitDynamics3DRunResult:
         return owned.path
 
 
+def _model_words(p) -> str:
+    if is_plastic(p):
+        nodal = "nodal volume" if p["model"].get("nodal_volume", True) else "element volume"
+        return f"J2 plasticity ({hardening_rule(p)} hardening, {nodal})"
+    return nl.model_words(p) if p.get("model") else "Neo-Hookean"
+
+
 def summary_explicit_dynamics3d(doc) -> str:
     from .thermal import _authored
     doc.validate()
@@ -1097,7 +1543,7 @@ def summary_explicit_dynamics3d(doc) -> str:
     return "\n".join([
         f'{doc.si["name"]} (openphysics 0.3)',
         f"  physics {name}: explicit dynamics of a 3d component from {times[0]:.6g} to {times[-1]:.6g} s, "
-        f"{len(times)} outputs; {nl.model_words(p) if p.get('model') else 'Neo-Hookean'}",
+        f"{len(times)} outputs; {_model_words(p)}",
         f"  component {comp.name}: {len(comp.features)} feature(s); element_size {_authored(doc, 'mesh.element_size')}",
         f"  supports {dict(p.get('supports') or {})}; contact {len(contact)} surface(s); the cost is estimated after "
         "meshing, before the solve",
