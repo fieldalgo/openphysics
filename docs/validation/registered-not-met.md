@@ -609,7 +609,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** 3D eddy currents and impedance: not established: "lift (0.8–2.3 % of the drag)"
 - **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Plate, v/w = 1.4–2.6 (Pe ≤ 0.96): lift/drag; the drag maximum; Criterion: ≤ 3e-2; ≤ 5e-2; Measured: −17 … −61 %; 1.59 w against 1.95 w; Verdict: **not met**
   - **Cause:** "truncation and the mesh at Pe near 1 contribute."
-  - **Next action:** "Place the outer walls far, or check the result against a run with them farther."
+  - **Next action:** "Leave the faces where a moving body leaves the domain natural."
   - **Impact:** 3D eddy currents and impedance: not established: "Plate, v/w = 1.4–2.6"
 - **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Strip, steady (v = w): drag, lift, loss; B_z on a line; Criterion: finest ≤ 1e-2, order ≥ 0.8; Measured: +0.48, −0.85, +0.48 %; 2.2e-2; orders 0.10–0.27; Verdict: values met; **line and orders not met**
   - **Cause:** not documented
