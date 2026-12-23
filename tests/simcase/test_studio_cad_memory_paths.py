@@ -38,14 +38,14 @@ def test_an_order_2_structure_has_two_paths():
     t, n = 20_000.0, 5_000.0
     iterative, direct = cad_limits.advice_paths_mb(["structural_p2"], t, n)
     assert iterative == cad_limits.memory_mb(["structural_p2"], t, n, path="iterative")
-    assert iterative == cad_limits.BASE_MB + cad_limits.SLOPES_P2["structural_p2"] * t / 1000.0
+    assert iterative == cad_limits.BASE_MB_P2 + cad_limits.SLOPES_P2["structural_p2"] * t / 1000.0
     assert direct == cad_limits.advice_mb(["structural_p2"], t, n) == cad_limits.memory_mb(["structural_p2"], t, n)
     assert iterative < direct
     # past the factorization's compact model the referee may still let it factor: two paths, the factor's at most
     # the limit (here the line itself is above it)
     big_t, big_n = 400_000.0, 80_000.0
     assert cad_limits.factor_mb_p2(3 * (big_n + 1.22 * (big_n + big_t))) > cad_limits.limit_mb()
-    line = cad_limits.BASE_MB + cad_limits.SLOPES_P2["structural_p2"] * big_t / 1000.0
+    line = cad_limits.BASE_MB_P2 + cad_limits.SLOPES_P2["structural_p2"] * big_t / 1000.0
     assert cad_limits.advice_paths_mb(["structural_p2"], big_t, big_n) == (line, max(line, cad_limits.limit_mb()))
 
 
@@ -122,7 +122,8 @@ def kinds_of(run):
 
 def test_the_factorization_s_term_is_its_model_at_most_the_limit(monkeypatch):
     monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
-    assert cad_limits.factor_term_mb_p2(50_000) == cad_limits.factor_mb_p2(50_000) < 8192
+    # the model on the order 2 base (BASE_MB_P2 in place of the model's 145 MB)
+    assert cad_limits.factor_term_mb_p2(50_000) == cad_limits.factor_mb_p2(50_000) + 45.0 < 8192
     assert cad_limits.factor_mb_p2(215_313) > 29_000 and cad_limits.factor_term_mb_p2(215_313) == 8192.0
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "2000")
     assert cad_limits.factor_term_mb_p2(215_313) == 2000.0
@@ -160,4 +161,4 @@ def test_a_large_order_2_structure_has_two_paths_the_factor_s_at_most_the_limit(
     t, n = 100_000.0, 20_000.0
     assert cad_limits.factor_mb_p2(3 * (n + 1.22 * (n + t))) > cad_limits.limit_mb()
     iterative, direct = cad_limits.advice_paths_mb(["structural_p2"], t, n)
-    assert iterative == cad_limits.BASE_MB + cad_limits.SLOPES_P2["structural_p2"] * t / 1000.0 < direct == 8192.0
+    assert iterative == cad_limits.BASE_MB_P2 + cad_limits.SLOPES_P2["structural_p2"] * t / 1000.0 < direct == 8192.0
