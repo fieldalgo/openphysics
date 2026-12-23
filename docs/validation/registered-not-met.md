@@ -561,6 +561,26 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The sentence contradicts itself"
   - **Next action:** "The rule was then changed to the reference configuration."
   - **Impact:** Frictionless contact of planar elastic bodies: not established: "F2's registered verdict stays not met"
+- **Item** ([Validation of finite strain](../packages/galerkin/contact2d.md#validation-of-finite-strain)): Criterion: B2, against hyperelasticity3d; Registered: displacements to 1e-9 on a Kuhn extrusion; Result: **registered, not met**: 1.7e-2 for a clamped block sheared by its top; a design error of the criterion (a Kuhn split is not mirror symmetric through the thickness, so the 3D discrete solution of a non-uniform state differs between the layers). Post hoc: the lifted force and tangent summed through the thickness equal the 2D ones (1e-12); a uniform state agrees to 1e-9
+  - **Cause:** "a Kuhn split is not mirror symmetric through the thickness"
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "displacements to 1e-9 on a Kuhn extrusion"
+- **Item** ([Validation of finite strain](../packages/galerkin/contact2d.md#validation-of-finite-strain)): Criterion: Q2, rate; Registered: order ≥ 1.8 over residual triples above 1e3 × tolerance; Result: met on P_f (smallest 2.21), Cattaneo–Mindlin (3.98) and Hertz (2.77); **registered, not met** on R1 with friction: in its rotation steps the full-step tail stalls (1.40e-4, 1.42e-4, then 1.2e-9), observed orders −979 and −30; cause not established. Post hoc: a pair without end crossings gives ≥ 1.8. Without the geometric stiffness (E1) P_f stops converging and the orders fall to 0.6–1.5
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "order ≥ 1.8 over residual triples above 1e3 × tolerance"
+- **Item** ([Validation of finite strain](../packages/galerkin/contact2d.md#validation-of-finite-strain)): Criterion: H1; Registered: at 0.001 R within 1 % of plane-strain Hertz; Result: **registered, not met** on the H1 meshes: 7.8 % at k = 3 (5 active nodes across the 0.19 mm contact). Post hoc, a fine zone only around the contact: 3.2 % (h = 31 µm), 0.58 % (h = 16 µm). The Hertz force is taken from the second moment of the contact force, P = π E* a²/(4R) with a² = 4 Σ x² f / Σ f (how a is obtained was not registered)
+  - **Cause:** "5 active nodes across the 0.19 mm contact"
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "at 0.001 R within 1 % of plane-strain Hertz"
+- **Item** ([Validation of finite strain](../packages/galerkin/contact2d.md#validation-of-finite-strain)): Criterion: S1; Registered: energy balance W − ΔE = D to 1e-3 per step; Result: **registered, not met**: 0.68 % median, 0.73 % largest after the first slide step (18.7 % there, the stick-to-slip transition), at k = 2. Cause: the step discretisation of the work and dissipation; with twice the steps (k = 0) the median halves (0.77 % to 0.35 %)
+  - **Cause:** "the step discretisation of the work and dissipation"
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "energy balance W − ΔE = D to 1e-3 per step"
+- **Item** ([Validation of finite strain](../packages/galerkin/contact2d.md#validation-of-finite-strain)): Criterion: S1; Registered: steady force: max − min ≤ 1 % at k = 2; Result: **registered, not met**: 1.9 % (tangential), 1.4 % (normal), a monotone drift of the force towards the end of the slide (k = 0: 194.4 to 191.6 N/m); likely the front of the contact reaching the graded mesh (the fine zone ends 4 mm ahead of the final position); not established
+  - **Cause:** "likely the front of the contact reaching the graded mesh"
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "steady force: max − min ≤ 1 % at k = 2"
 
 ### [contact3d.md](../packages/galerkin/contact3d.md)
 
