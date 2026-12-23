@@ -4362,6 +4362,7 @@
   "subdivision_count": "subdivision_count",
   "substep_count": "substep_count",
   "surface_charge_density": "surface_charge_density",
+  "surface_growth_ratio": "surface_growth_ratio",
   "surface_tension": "surface_tension",
   "sweep_index": "sweep_index",
   "tangential_force": "tangential_force",
