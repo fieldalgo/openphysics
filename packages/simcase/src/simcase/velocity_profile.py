@@ -276,6 +276,10 @@ def on_mesh(mesh, prescribed, path, axisymmetric=False) -> dict:
         if not any(abs(np.dot(v, normal)) > 1e-12 * math.hypot(*v) for v in vectors(value)):
             _refuse(f"{at}.mean_velocity: the mean velocity runs along {tag!r} and does not cross it; a developed flow "
                     "crosses its section", f"{at}.mean_velocity")
+        along = np.array([-normal[1], normal[0]])
+        if any(abs(np.dot(v, along)) > 1e-12 * math.hypot(*v) for v in vectors(value)):
+            _refuse(f"{at}.mean_velocity: the mean velocity has a component along {tag!r}; a developed flow is straight "
+                    "across its section. Give an oblique inflow by a table", f"{at}.mean_velocity")
         walls = set()
         for name, other in prescribed.items():
             if name != tag and at_rest(other):
