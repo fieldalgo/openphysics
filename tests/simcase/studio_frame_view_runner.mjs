@@ -19,13 +19,13 @@ function fakeContext() {
   return {pending, ctx: {$: () => null, ui: {}, render() {}, notice() {}, get: p => ask('GET', p), request: (p, b) => ask('POST', p, b)}};
 }
 const settle = () => new Promise(r => setTimeout(r, 0));
-async function answer(pending, match, value) {
+async function answer(pending, match, value, optional = false) {
   for (let k = 0; k < 50; k++) {
     await settle();
     const i = pending.findIndex(match);
     if (i >= 0) { const [p] = pending.splice(i, 1); p.ok(typeof value === 'function' ? value(p) : value); await settle(); return p; }
   }
-  throw new Error('no request matched');
+  if (!optional) throw new Error('no request matched');
 }
 const form = {fields: []};
 const isCheck = parts => p => p.path === '/api/frame/check' && p.body.doc.geometry.frame.subdivision_count === parts;
@@ -45,5 +45,27 @@ const out = {};
   await answer(pending, isCheck(24000), checked(24000, false));
   out.late_check = {shown_parts: view.document().geometry.frame.subdivision_count, checked_members: view.checked()?.galerkin_members ?? null,
     refusal: view.refusal()};
+}
+// A3: document A's run ends while document B is open
+for (const ending of ['done', 'refused']) {
+  const {pending, ctx} = fakeContext(), view = createFrameView(ctx);
+  const a = JSON.parse(JSON.stringify(request.doc)), b = JSON.parse(JSON.stringify(request.doc));
+  a.name = 'document_a'; b.name = 'document_b'; a.geometry.frame.subdivision_count = 2; b.geometry.frame.subdivision_count = 3;
+  view.open(a, {asTitle: 'A'});
+  await answer(pending, p => p.path.startsWith('/api/form/'), form);
+  await answer(pending, isCheck(2), checked(2, true));
+  const running = view.run();
+  await answer(pending, p => p.path === '/api/frame/run', {run: 'frame-a'});
+  view.open(b, {asTitle: 'B'});
+  await answer(pending, isCheck(3), checked(3, true));
+  if (ending === 'done') {
+    await answer(pending, p => p.path === '/api/frame/runs/frame-a', {status: 'done', seconds: 0.5});
+    // a page that keeps the run with its own document need not ask for the record at all
+    await answer(pending, p => p.path === '/api/frame/runs/frame-a/record', {result: 'studio-frame-run-v1', kind: 'mechanics.frame3d', model: {galerkin_members: 6}, document: a}, true);
+  } else {
+    await answer(pending, p => p.path === '/api/frame/runs/frame-a', {status: 'failed', error: {detail: 'A is a mechanism', path: 'physics.frame.held', code: 'E-CONTRACT'}});
+  }
+  await running;
+  out[`run_${ending}`] = {document: view.document().name, records: view.records().length, refusal: view.refusal()};
 }
 console.log(JSON.stringify(out));
