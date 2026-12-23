@@ -192,6 +192,7 @@ def solve_transient_thermoelastic3d(doc, mesh, verbose=True):
     return _solve(doc, heat, mesh, route, built, 0.0, verbose)
 
 
+@mesh3d_locking.reported
 def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermoelasticity3d import ThermoelasticOperator3D
     name, _p = doc.sole_physics()

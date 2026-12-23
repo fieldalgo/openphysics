@@ -21,7 +21,8 @@ for solid in slender_solids(mesh, prescribed_displacement=clamp):
 These solvers call it themselves and issue one `LinearTetrahedraLockingWarning` (four-node tetrahedra) or
 `CoarseThinPlateWarning` (ten-node) for the worst solid, at the line that called them: `solve_elasticity_3d`,
 `solve_thermoelasticity_3d`, `solve_thermoelasticity_history_3d`, `solve_structural_modes_3d`, `solve_structural_harmonic_3d`,
-`solve_structural_transient_3d`, `solve_random_vibration_3d` and `solve_response_spectrum_3d`; and `solve_linear_buckling_3d`
+`solve_structural_transient_3d`, `solve_random_vibration_3d` and `solve_response_spectrum_3d`; `ThermoelasticOperator3D`,
+once when it is built; `solve_elasticity_adaptive_3d`, for its last mesh; and `solve_linear_buckling_3d`
 and `solve_prestressed_modes_3d` through the static solve of their prestress. A warning changes no result. Silence a solve you have checked with
 `warnings.filterwarnings("ignore", category=LinearTetrahedraLockingWarning)`; a caller that reports `slender_solids` itself wraps
 its solves in `with slender_solids_reported():`.
