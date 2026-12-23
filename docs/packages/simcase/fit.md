@@ -78,7 +78,9 @@ A model may instead be a Python callable, `fit(spec, model=f)`: `f({name: SI flo
   column (`units`, ` unit`, `Sigma`, `std`) is refused there too, as an unknown key of a JSON row is, so a
   misspelt unit or σ column is never read as absent. A column given twice is refused too. A number is written with a
   decimal point: a decimal comma (0,5) splits the field in two, and a number with an underscore (3_339, which
-  Python would read as 3339) is refused. A row with fewer fields than the header is refused at
+  Python would read as 3339) is refused. A split field is not always refused: under the header `name,value,sigma`
+  the row `T0,338,99` (meant as 338,99) reads as 338 with σ 99; the fit then flags a χ² probability above 0.9999
+  (`goodness_of_fit.sigma_check`, below). A row with fewer fields than the header is refused at
   `data.csv[i]`, and every refusal of a CSV row carries the row's line in the file (`FitError.line`, blank lines
   counted).
 
@@ -182,7 +184,9 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
   - σ given: `chi_square` = Σ r_i² (2 cost), `reduced_chi_square` = chi_square / dof and `probability`, the
     chi-square survival function at chi_square with dof degrees of freedom (`scipy.stats.chi2.sf`). Below a
     probability of 0.01 the report adds "the residuals are larger than sigma explains; the intervals assume
-    that the model is right".
+    that the model is right". Above 0.9999, `sigma_check` and the report say "the residuals are far smaller than
+    sigma says (probability …): check sigma; a decimal comma in a CSV field splits a number into value and sigma"
+    (else `sigma_check` is `None`).
   - σ not given: `residual_standard_deviation` s = √(Σ r_i² / dof), the s the intervals use.
   - With σ or without, two checks of a misfit that s alone cannot show (rows in their order; for several curves,
     each curve's own in `curves[c].goodness_of_fit`). `runs` is the runs test on the residual signs, with at least
