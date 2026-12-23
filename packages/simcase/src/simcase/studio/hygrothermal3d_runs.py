@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from . import heat3d_transient, moisture3d_runs as moisture, stress3d_runs, wave3d_common as w
-from .moisture3d_runs import (EXPORTS, NO_CSV, NO_SUCH_EXPORT, at_mode, check_on_mesh, header_lines, read,  # noqa: F401
+from .moisture3d_runs import (EXPORTS, NO_CSV, NO_SUCH_EXPORT, at_mode, check_on_mesh, header_lines, read, reading_warnings,  # noqa: F401
                               size_refusal, studio_words, triangle_tetrahedra)
 
 PHYSICS = "mechanics.hygrothermal3d"

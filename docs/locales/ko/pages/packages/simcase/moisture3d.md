@@ -119,4 +119,5 @@ result.save("out/")                            # summary.json, fields.npz, model
   `hygroscopic_expansion_coefficient`는 재료마다 수 하나입니다.
 - **크기.** 시간 간격은 100,000개까지, 습도 값(시간 간격 × 절점)은 2e7개까지, 응력의 저장 값은 5e7개까지이며
   `E-MESH-COUNT`로 거부합니다. 저장 시각마다 탄성계를 새로 분해하거나 반복 풀이합니다.
-- [Studio](studio_3d.md#수분-팽윤-직교이방성-재료)는 이 형식을 열고, 풀고, 보입니다. 입력은 파일에서 고칩니다.
+- [Studio](studio_3d.md#수분-팽윤-직교이방성-재료)에서 이 형식을 만들고, 고치고, 풀고, 봅니다.
+  직교이방성 기록과 재료 축은 파일에서 고칩니다.
