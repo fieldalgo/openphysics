@@ -150,3 +150,18 @@ def test_n2_two_fsi1_runs_are_bit_identical():
             h.update(np.ascontiguousarray(a).tobytes())
         return h.hexdigest()
     assert digest(_benchmark_fsi()()) == digest(_benchmark_fsi()())
+
+
+def test_a_small_load_is_solved_in_any_length_unit():
+    """The same steel cantilever (1 m x 0.1 m, self weight 78.5 N/m^3) in metres and in millimetres (E in N/mm^2,
+    the body force in N/mm^3) gives the same tip deflection: an earlier round-off floor in E times the area was
+    1000 times larger relative to the residual in millimetres and returned exactly zero there."""
+    tips = []
+    for k in (1.0, 1e3):
+        mesh = rectangle_mesh(1.0 * k, 0.1 * k, 20, 2)
+        r = solve_st_venant_kirchhoff_2d(mesh, youngs_modulus=2e11 / k ** 2, poisson_ratio=0.3,
+                                         prescribed_displacement={"left": (0.0, 0.0)},
+                                         body_force_density=(0.0, -78.5 / k ** 3))
+        tips.append(float(r.evaluate([(1.0 * k, 0.05 * k)])[0, 1]) / k)
+    assert tips[0] < 0.0
+    assert abs(tips[1] / tips[0] - 1) <= 1e-8, tips
