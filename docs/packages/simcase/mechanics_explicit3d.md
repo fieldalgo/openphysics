@@ -52,7 +52,8 @@ Each material gives `youngs_modulus`, `poisson_ratio` and `mass_density`.
 
 With `model: {"type": "j2_plasticity"}` each material of the body also gives its plasticity values. The names are
 those [`mechanics.plasticity3d`](mechanics_plasticity3d.md) reads, so one material record serves both:
-- `yield_stress` σ_y (required, > 0);
+- `yield_stress` σ_y (required, > 0, and at most the material's Young's modulus: a larger one, a yield strain above
+  1 and most likely a unit slip, is refused with `E-DOMAIN`);
 - `isotropic_hardening_modulus` H (optional, ≥ 0; absent is 0, perfect plasticity), for linear and Voce hardening;
 - for Voce, `saturation_stress` Q and `saturation_rate` b (both required, ≥ 0): σ_f = σ_y + Q (1 − e^(−b ε_p)) + H ε_p;
 - for the table, `flow_stress_table: {"equivalent_plastic_strain": [...], "flow_stress": {"unit", "values"}}`. The
@@ -363,7 +364,7 @@ a table-hardening block pressed by a rigid sphere (384 tetrahedra).
 | XP2 | MPa / Pa and GPa / Pa for the elastic modulus, the yield stress, the hardening modulus, Voce's saturation stress and the table | byte-identical results and summaries (the reader gives one double for both spellings, checked first) | one double for each of five pairs; identical, all three documents |
 | XP3 | the kind's stable step against the engine's first estimate; the predicted steps against the steps taken | ≤ 1e-10; equal on the Taylor example and the Voce bar | ≤ 4.4e-16 / ≤ 8.9e-16; 642 against 642 (the contact step cap sets the step) and 295 against 295 |
 | XP4 | the Taylor example's energy ratio with D_p in the scale, against the ratio recomputed from the engine's arrays | within 1e-12; level 1e-3 unchanged | 4.845e-4 at 20 µs, equal (the shipped example to 80 µs: 4.885e-4); no warning |
-| XP5 | every refusal by code and path, with no engine call; the regions that differ inside the body and one outside it; a start beyond yield and one at 0.9 σ_y | all | all 16, both region cases, both starts (0.9 σ_y runs; 1.2 times that displacement is refused) |
+| XP5 | every refusal by code and path, with no engine call; the regions that differ inside the body and one outside it; a start beyond yield and one at 0.9 σ_y | all | all 16, and since amendment 2 a 17th (a yield stress above E), both region cases, both starts (0.9 σ_y runs; 1.2 times that displacement is refused) |
 | XP6 | every existing document of the kind (29: the examples, the kind's and Studio's test documents), on the base and on the change | SHA-256 of the results and of the written outputs equal, per kernel | equal, all 29 under both kernels; the committed test compares the shipped bar with a direct engine call and checks that an elastic run writes no plasticity output |
 | XP7 | the summary's largest equivalent plastic strain, its time, tetrahedron and region, and the final plastic work | equal to the arrays' maximum and the last history entry | equal, all three |
 | XP8 | time | at most 30 s added to the default pytest; the Taylor example under 10 s | 16.2 s / 16.4 s for the file alone; the example 4.5 s / 4.4 s |
@@ -417,11 +418,11 @@ Injected faults, each applied to the kind's module and run against the file:
 - **The estimate is at the reference state.** With an initial displacement, or as the body deforms, the engine's
   estimate moves. The step count then exceeds the prediction (the step never increases).
 - **Contact force per contact entry** is not given: the engine returns the nodal sum over every pair.
-- **Studio:** the 3D run takes the kind up to Studio's bound of 200,000,000 element-steps ([Studio 3D, explicit
-  dynamics](studio_3d.md#explicit-dynamics)); a longer run goes through Python or the command line.
+- **Studio** runs these documents in its 3D page, J2 plasticity included, up to its bound of 200,000,000
+  element-steps ([Studio 3D, explicit dynamics](studio_3d.md#explicit-dynamics)); a longer run goes through Python or
+  the command line. Its surfaces show the displacement and the velocity, not the plastic strain or the pressure.
 - **A rigid sphere needs faces smaller than itself.** Contact is node to surface: a sphere smaller than about two
   face edges can pass between the face nodes (`W-CONTACT-SPHERE-SIZE`).
-- **Studio:** headless only; Studio refuses the type with its coded headless refusal.
 - **No study loops** over these documents.
 - **No artificial viscosity (J2 plasticity).** Behind a strong shock the ringing of the central difference is locked
   into `equivalent_plastic_strain`, and the energy balance does not show it. In the engine's review, aluminium in
