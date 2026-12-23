@@ -177,7 +177,7 @@
      "test_example_runs[galerkin/visualize_fiber.py]"
     ]
    ],
-   "rest": 3,
+   "rest": 6,
    "shares": [
     "fixture workspace"
    ]
