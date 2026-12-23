@@ -1806,6 +1806,14 @@ pub fn build(
     loop {
         let Err(Unsampled(k, f, None, ..)) = seeded.as_ref().unwrap_or(&plain) else { break };
         let (k, f) = (*k, *f);
+        // only a sphere face is seeded again: another refused face would be sampled the same way again
+        let sphere = matches!(
+            kernel::face_surface_kind(bodies[k], f),
+            kernel::FaceSurfaceKind::Analytic(kernel::FaceSurface::Sphere { .. })
+        );
+        if !sphere {
+            break;
+        }
         if seed.len() >= SEED_TRIES || !time_for_another(longest.get()) || !seed.insert(name(k, f)) {
             break;
         }
