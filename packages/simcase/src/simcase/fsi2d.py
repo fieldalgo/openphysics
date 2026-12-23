@@ -535,7 +535,8 @@ def solver_arguments(doc, meshed):
         velocity, taken, _flow = flow2d.boundary_values(mesh, prescribed)
     else:
         parts = {b: tf.parts_of(v, 2) for b, v in p["prescribed_velocity"].items()}
-        velocity, taken = tf.corner_rule(lambda tag: flow2d.boundary_points(mesh, tag), parts, 2)
+        velocity, taken = tf.BoundaryVelocities(lambda values: flow2d.boundary_values(mesh, values),
+                                                parts).arguments(tf.study_times(doc)[0])
     velocity = _interface_wins(doc, mesh, velocity, taken)
     kwargs = {"mass_density": float(materials[fmat]["mass_density"]),
               "dynamic_viscosity": float(materials[fmat]["dynamic_viscosity"]),
