@@ -11,7 +11,9 @@ the reply's groups, the faces that remain and the volume after are all known in 
 The tests need the CAD worker; without it they are skipped, not passed.
 """
 import copy
+import json
 import math
+import subprocess
 
 import pytest
 import cad_worker
@@ -93,6 +95,18 @@ def defeature(doc, n, **keys):
     doc = copy.deepcopy(doc)
     doc["commands"].append({"op": "defeature", "id": f"defeature{n}", "body": "body3", **keys})
     return cad_replay.replay(doc)
+
+
+def defeature_direct(doc, n, env, **keys):
+    """The worker's own reply to `doc` with one defeature of body3 appended, the worker run directly with `env` added
+    to the environment (a variable the server never passes on, cad_replay.WORKER_TEST_ONLY_ENV)."""
+    doc = copy.deepcopy(doc)
+    doc["commands"].append({"op": "defeature", "id": f"defeature{n}", "body": "body3", **keys})
+    raw, refused = cad_replay._encoded(doc)
+    assert refused is None
+    job = subprocess.run([cad_worker.worker_path()], input=raw, capture_output=True, check=True, timeout=600,
+                         env={**cad_replay.worker_env(cad_replay.time_limit(doc)), **env})
+    return json.loads(job.stdout)
 
 
 @pytest.fixture(scope="module")
@@ -275,13 +289,13 @@ def chamfered_hole_plate():
 
 
 @pytest.mark.parametrize("calls", [0, 1, 2])
-def test_out_of_time_the_refusal_names_the_groups_not_yet_decided(built, monkeypatch, calls):
+def test_out_of_time_the_refusal_names_the_groups_not_yet_decided(built, calls):
     # The removal stopped after `calls` kernel calls of its halving, as if its time had run out
     # (OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS, for tests only). The groups it neither removed nor found failing are
     # `undecided`; keeping them and those in `failed` lets the rest go.
     doc = chamfered_hole_plate()
-    monkeypatch.setenv("OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS", str(calls))
-    reply = defeature(doc, 50, holes_mm=5)
+    # the server never passes the variable on (cad_replay.worker_env): the worker is run directly with it
+    reply = defeature_direct(doc, 50, {"OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS": str(calls)}, holes_mm=5)
     assert (reply["ok"], reply["code"]) == (False, "CAD_DEFEATURE"), reply
     params = reply["params"]
     assert (params["reason"], params["complete"]) == ("kernel", False)
@@ -291,7 +305,6 @@ def test_out_of_time_the_refusal_names_the_groups_not_yet_decided(built, monkeyp
     assert undecided and len(undecided) + len(failed) <= 4
     if calls == 0:
         assert (len(undecided), failed) == (4, [])
-    monkeypatch.delenv("OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS")
     keep = [f for g in undecided + failed for f in g["faces"]]
     b = body(defeature(doc, 50, holes_mm=5, keep=keep))
     (done,) = b["defeatures"]
