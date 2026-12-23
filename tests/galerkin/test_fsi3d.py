@@ -368,3 +368,32 @@ def test_a_squeezed_cell_warns(monkeypatch):
     monkeypatch.setattr(fsi3d, "SQUEEZE_WARNING", 2.0)
     with pytest.warns(UserWarning, match="squeezes a tetrahedron"):
         c3.run_pressure_cube(0.3)
+
+
+def _arrays(result):
+    out = {name: np.asarray(getattr(result, name)) for name in (
+        "interface_nodes", "interface_force", "fluid_interface_nodes", "fluid_interface_force")}
+    out.update(velocity=np.asarray(result.flow.velocity), pressure=np.asarray(result.flow.pressure),
+               nodes=np.asarray(result.flow.mesh.nodes), displacement=np.asarray(result.solid.displacement),
+               history=np.asarray([c for h in result.load_step_histories for c in h]))
+    return out
+
+
+def test_on_iteration_reports_every_iteration_and_changes_nothing():
+    """The progress callback: one record per coupling iteration, the converged state at the end of each load step,
+    and every array of the result bit for bit the same with and without it."""
+    plain = _solve(load_steps=2)
+    records = []
+    watched = _solve(load_steps=2, on_iteration=records.append)
+    a, b = _arrays(plain), _arrays(watched)
+    for name in a:
+        assert a[name].tobytes() == b[name].tobytes(), name
+    assert [r["change"] for r in records] == [c for h in plain.load_step_histories for c in h]
+    assert [(r["load_step"], r["load_steps"]) for r in records][-1] == (2, 2)
+    done = [r for r in records if r["converged"]]
+    assert [r["load_step"] for r in done] == [1, 2]
+    assert np.asarray(done[-1]["solid"].displacement).tobytes() == a["displacement"].tobytes()
+    assert np.asarray(done[-1]["flow"].velocity).tobytes() == a["velocity"].tobytes()
+    assert np.asarray(done[-1]["interface_displacement"]).shape[1] == 3
+    with pytest.raises(ValueError, match="on_iteration"):
+        _solve(on_iteration=3)
