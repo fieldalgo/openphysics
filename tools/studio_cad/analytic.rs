@@ -523,6 +523,9 @@ fn worth_a_second_read(took: Duration, left: Option<Duration>) -> bool {
     left.is_none_or(|left| left >= took)
 }
 
+/// The reading of each text imported from: it parses the whole text, and serves every solid of it.
+static READINGS: crate::step::PerText<Option<Reading>> = crate::step::PerText::new();
+
 /// The solid `item` read with `import` (which takes the text and whether an open solid is kept), its
 /// revolved lines as what they are, with the reply's `surfaces`: which reading it is, how many faces were
 /// converted, and how many stay on the surface of revolution they are written on. A solid that is refused that way is
@@ -531,13 +534,14 @@ fn worth_a_second_read(took: Duration, left: Option<Duration>) -> bool {
 /// refusal of the converted reading, which the listing shows, stands; so it does where the request's time
 /// would end before the second read (`worth_a_second_read`).
 pub fn import<T>(text: &str, item: u64, open_ok: bool, import: impl Fn(&str, bool) -> Result<T, Error>) -> Result<(T, Value), Error> {
-    let reading = read(text);
-    let (converted, kept) = reading.as_ref().map_or((0, 0), |r| (r.of(item).len(), r.kept(item)));
-    let Some(new) = reading.and_then(|r| r.text).filter(|_| converted > 0) else {
+    let reading = READINGS.get(text, |t| Ok::<_, Error>(read(t)))?;
+    let reading = reading.as_ref().as_ref();
+    let (converted, kept) = reading.map_or((0, 0), |r| (r.of(item).len(), r.kept(item)));
+    let Some(new) = reading.and_then(|r| r.text.as_deref()).filter(|_| converted > 0) else {
         return Ok((import(text, open_ok)?, json!({"read": "analytic", "converted": 0, "kept": kept})));
     };
     let started = Instant::now();
-    match import(&new, false) {
+    match import(new, false) {
         Ok(body) => Ok((body, json!({"read": "analytic", "converted": converted, "kept": kept}))),
         Err(e) if !worth_a_second_read(started.elapsed(), DEADLINE.get().map(|d| d.saturating_duration_since(Instant::now()))) => Err(e),
         Err(e) => {
