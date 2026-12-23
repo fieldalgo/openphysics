@@ -113,7 +113,8 @@ Measured with one thread on Linux: the helper mesh at Ha 15,000 has 8.0e4 unknow
 ## Limits
 
 - No entry length, no field that changes along the duct, no bends: the benchmark cases B of Smolentsev et al. (2015), a pipe
-  and a duct that leave a magnet, are not covered. They need a 3D solve with thin walls and an iterative solver.
+  and a duct that leave a magnet, are not covered. They need a 3D solve with thin walls and an iterative solver; the
+  [2D and 3D solvers](mhd.md) have neither.
 - No turbulence: instability of the side jets starts at moderate Reynolds numbers, and nothing here warns of it.
 - No heat, buoyancy, time dependence or induced field.
 - Walls are sheets: a thick wall or a contact resistance between wall and liquid is not modelled.
