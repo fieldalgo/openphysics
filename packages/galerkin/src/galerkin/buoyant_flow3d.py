@@ -57,6 +57,11 @@ THERMAL_LAYER_FACTOR = None        # c in h_n > c L Ra^(-1/4); None: not calibra
 #: times off (measured on the 20 mm cube, n = 2, of water, air and mercury at 300 K, heated through a wall
 #: temperature, a wall flux, a volume source or a convection, Ra 1e3 and 1e5, 1e-8 to 1e-12 K)
 RESOLUTION_LIMIT = 1e-3
+#: the momentum scale over the flow's own viscous and convective terms above this is warned: a load balanced by the
+#: pressure fills the scale, and the tolerance then allows a velocity error up to about TOLERANCE times the ratio
+#: (lid-driven mercury cube 0.2 m, 4e-5 m/s, rho g as a body force: 1.3e9 to 1.5e9, 1 Newton iteration instead of 4,
+#: 6.3 to 8.9 % off; the cavities, the air cube, the chimney and the manufactured case: 1.0 to 4.3)
+HYDROSTATIC_RATIO = 1e4
 INFLOW_FLOOR = 1e-9                # an inflow below this share of the largest boundary throughput is round-off
 INTERFACE = _system.INTERFACE
 SOLVERS = ("direct", "gmres")
@@ -567,6 +572,16 @@ def _thermal_layer(system, region_tets, name, ra, extent):
 
 def _warnings(system, temperature, velocity, heat):
     out = []
+    dynamic, scale = getattr(system, "momentum_scales", (0.0, 0.0))
+    ratio = scale / dynamic if dynamic > 0 else 0.0
+    LAST["momentum_scale_ratio"] = ratio
+    if ratio > HYDROSTATIC_RATIO:
+        out.append(f"hydrostatic load: the momentum rows' scale is {ratio:.3g} times the flow's own viscous and "
+                   "convective terms, because a load that the pressure balances (a uniform body force such as rho g) "
+                   "fills it; Newton's tolerance against that scale then allows a velocity error of up to about "
+                   f"{TOLERANCE * ratio:.1e} of the flow (a known limit of this engine); leave the hydrostatic part "
+                   "out of body_force_density where the inputs allow it (gravitational_acceleration acts through "
+                   "beta (T - T_ref) only)")
     out.extend(_inflow_without_temperature(system))
     count, tags = _open_faces(system)
     if count:
