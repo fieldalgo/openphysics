@@ -256,7 +256,7 @@ def test_review_a_a_slow_phase_above_rounding_is_not_a_rounding_stop():
     # Ra 1e5 at 300 K with 1e-10 K between the walls: after a slow early phase the own-scale residual fell by less
     # than half in an iteration while the floored norm was at 1e-10, at 54 eps of the momentum terms (the floor admits
     # 100); that read as stalled and Newton stopped, the velocity 0.24 off the same case at 0 K. A rounding stop now
-    # needs the residual within STOP_NOISE (4) eps of its terms; the stalled residual there is 0.15. Within
+    # needs the residual within STOP_NOISE (1) eps of its terms; the stalled residual there is 0.15. Within
     # 2 eps T0 / dT (2.7e-4 against 6.7e-4; the factor 2 is post hoc), and the warning states that resolution
     loud, quiet = _strong_air_square(300.0, 1e-10), _strong_air_square(0.0, 1e-10)
     error = np.abs(loud.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
@@ -264,18 +264,75 @@ def test_review_a_a_slow_phase_above_rounding_is_not_a_rounding_stop():
     print(f"review: 1e-10 K at 300 K, Ra 1e5: velocity off by {error:.1e} (eps T0 / dT {resolved:.1e}), "
           f"{loud.continuation[-1][1]} iterations")
     assert error <= 2 * resolved and loud.stopped_at_rounding
-    assert any(w.startswith("rounding limits the resolution") and "resolved to about eps T0 / dT" in w
+    assert any(w.startswith("rounding limits the resolution") and "wrong by at least about eps T0 / dT" in w
                for w in loud.warnings)
 
 
 def test_review_a_a_stop_above_the_rounding_of_its_terms_says_how_far():
-    # 3e-12 K at 300 K (about 50 roundings of the level): Newton stops at 2.2 eps of its terms, above their rounding
-    # (0.1-0.25), and the velocity is 0.29 off the 0 K case, against eps T0 / dT = 2.2e-2. The warning says where it
-    # stopped and the resolution STOP_ERROR x eps T0 / dT (0.49), which covers the error
+    # 3e-12 K at 300 K (about 50 roundings of the level): Newton stops at 0.97 eps of its terms, above their rounding
+    # (0.1-0.25), and the velocity is 0.15 off the 0 K case, against eps T0 / dT = 2.2e-2 (with STOP_NOISE 4: 2.2 eps,
+    # 0.29 off). The warning says where it stopped and "at least about" STOP_ERROR x eps T0 / dT (0.21), which here
+    # covers the error
     loud, quiet = _strong_air_square(300.0, 3e-12), _strong_air_square(0.0, 3e-12)
     error = np.abs(loud.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
     text = [w for w in loud.warnings if w.startswith("rounding limits the resolution")]
     print(f"review: 3e-12 K at 300 K, Ra 1e5: velocity off by {error:.1e}; {text}")
     assert len(text) == 1 and "Newton stopped with its residual at" in text[0]
-    stated = float(text[0].split("resolved only to about ")[1].split(" ")[0])
+    stated = float(text[0].split("wrong by at least about ")[1].split(" ")[0])
     assert stated >= error
+
+
+# textbook values near 300 K (water: Incropera, Table A.6; unused engine oil: Table A.5): rho, mu, k, rho_c, beta
+FLUIDS = {"water": (997.0, 8.55e-4, 0.613, 4.17e6, 2.76e-4), "oil": (884.0, 0.486, 0.145, 1.688e6, 7.0e-4),
+          "air": (1.2, 1.8e-5, 0.026, 1200.0, 1 / 300)}
+
+
+def _heated_square(fluid, heat, rayleigh, difference, level, **extra):
+    """A 20 mm square of ``fluid`` (8 x 8), the right wall at ``level`` K and the left one either ``difference`` K
+    warmer ("side") or taking in the flux k difference / L ("flux"), gravity scaled to ``rayleigh`` on that
+    difference."""
+    rho, mu, k, rho_c, beta = FLUIDS[fluid]
+    g = rayleigh * (mu / rho) * (k / rho_c) / (beta * difference * 0.02 ** 3)
+    heating = (dict(prescribed_temperature={"left": level + difference, "right": level}) if heat == "side" else
+               dict(prescribed_temperature={"right": level}, inward_heat_flux={"left": k * difference / 0.02}))
+    return solve_buoyant_flow(cases.square(8, width=0.02, height=0.02), fluid_regions=("fluid",),
+                              mass_density={"fluid": rho}, dynamic_viscosity={"fluid": mu},
+                              isobaric_expansion_coefficient={"fluid": beta}, thermal_conductivity={"fluid": k},
+                              volumetric_heat_capacity={"fluid": rho_c}, reference_temperature=level,
+                              gravitational_acceleration=(0.0, -g),
+                              prescribed_velocity={t: (0.0, 0.0) for t in ("left", "right", "top", "bottom")},
+                              **heating, **extra)
+
+
+@pytest.mark.parametrize("fluid, heat, rayleigh, difference, iterations, before", [
+    ("oil", "flux", 1e5, 1e-10, 4, 0.88), ("water", "flux", 1e3, 1e-10, 2, 2.1e-2),
+    ("water", "side", 1e3, 1e-6, 3, 7.2e-6), ("air", "flux", 1e5, 1e-8, 8, 5.1e-4)])
+def test_review_a_iterations_used_up_are_no_rounding_stop_while_still_falling(fluid, heat, rayleigh, difference,
+                                                                             iterations, before):
+    # newton_iterations used up (continuation_steps=1): "no iteration left" made the state a rounding stop whatever
+    # its own residual still did, and it was accepted ``before`` off the same case at 0 K (5 x max(eps T0 / dT, 1e-9)
+    # is the limit; the water case without a warning). The last state now needs the same stall as any other rounding
+    # stop, else the solve is refused as unconverged; the next iteration or two converge
+    from galerkin.buoyant_flow import BuoyantFlowConvergenceError
+    quiet = _heated_square(fluid, heat, rayleigh, difference, 0.0)
+    limit = 5 * max(np.finfo(float).eps * 300.0 / difference, 1e-9)
+    try:
+        loud = _heated_square(fluid, heat, rayleigh, difference, 300.0, newton_iterations=iterations,
+                              continuation_steps=1)
+    except BuoyantFlowConvergenceError:
+        return
+    error = np.abs(loud.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
+    print(f"review: {fluid} {heat} Ra {rayleigh:g} {difference:g} K, {iterations} iterations: off by {error:.1e} "
+          f"(was {before:.1e})")
+    assert error <= limit
+
+
+def test_review_a_a_slow_phase_at_a_few_eps_is_no_rounding_stop():
+    # oil heated by a wall flux, Ra 1e5, 1e-10 K: the own residual fell by 0.64 at 3.9 eps of its terms, within the
+    # earlier STOP_NOISE (4) though the stalled residual there is 0.17-0.21; it stopped after 5 iterations 0.23 off
+    # the 0 K case (4.4e-4 run on). With STOP_NOISE 1 it stops after 7, 2.0e-3 off, within 5 eps T0 / dT (3.3e-3; post
+    # hoc), and the warning's "at least about" 1.5e-3 is within 1.3 of it
+    loud, quiet = _heated_square("oil", "flux", 1e5, 1e-10, 300.0), _heated_square("oil", "flux", 1e5, 1e-10, 0.0)
+    error = np.abs(loud.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
+    print(f"review: oil, flux, Ra 1e5, 1e-10 K: off by {error:.1e} after {loud.continuation[-1][1]} iterations")
+    assert error <= 5 * np.finfo(float).eps * 300.0 / 1e-10 and loud.stopped_at_rounding

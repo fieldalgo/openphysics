@@ -39,7 +39,7 @@ from scipy.sparse.linalg import splu
 from . import _electrostatics_p2 as _p2
 from ._navier_stokes_common import NavierStokes
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._rounding_floor import (STOP_ERROR, STOP_NOISE, STOP_ROUNDING, WARN_EXCESS, at_rounding, floor_excess,
+from ._rounding_floor import (STOP_ERROR, STOP_NOISE, STOP_REPORTED, STOP_ROUNDING, WARN_EXCESS, at_rounding, floor_excess,
                               floored_ratio, rounding_multiple, rounding_stop)
 from ._conjugate_heat_common import (EDGE_POINTS, EDGE_WEIGHTS, exterior_mask, local_edges, per_triangle,
                                      prescribed_temperatures, source_values, supg_tau, tag_edges)
@@ -718,8 +718,8 @@ def _newton(system, state, s, iterations):
         norm, vector, J = system.residual(u, pressure, multiplier, temperature, s, jacobian=True)
         history.append(norm)
         own.append(system.own_norm)
-    if stop is None:                              # no iteration left (or none possible): the floor's test decides
-        stop = rounding_stop(own, TOLERANCE, at_its_rounding(), last=True)
+    if stop is None:                              # no iteration left (or none possible): the same test, stall included;
+        stop = rounding_stop(own, TOLERANCE, at_its_rounding())   # a state still falling is not at rounding
     system.stopped_at_rounding = stop == STOP_ROUNDING
     system.stop_rounding_multiple = system.rounding_multiple if system.stopped_at_rounding else 0.0
     return (u, pressure, multiplier, temperature), history, stop is not None
@@ -919,16 +919,18 @@ def _warnings(system, temperature, velocity=None):
         level = float(np.max(np.abs(temperature)))
         spread = float(np.ptp(temperature))
         resolved = np.finfo(float).eps * level / spread if spread > 0 else np.inf
-        # a stop above the rounding of the terms (rounding_multiple x > 1, the rounding itself is 0.1-0.25) leaves
-        # the velocity up to about STOP_ERROR x eps T0 / dT off: say so rather than the converged resolution
+        # a stop above the rounding of the terms (rounding_multiple x > STOP_REPORTED; the rounding itself is 0.1-0.25)
+        # leaves the velocity at least about STOP_ERROR x eps T0 / dT off: say so rather than the converged value
         multiple = float(getattr(system, "stop_rounding_multiple", 0.0))
-        if multiple > 1.0:
+        if multiple > STOP_REPORTED:
             accuracy = (f"Newton stopped with its residual at {multiple:.2g} eps of its terms, above their rounding, "
-                        f"so a difference is resolved only to about {STOP_ERROR * multiple * resolved:.1e} (eps T0 / "
-                        f"dT = {resolved:.1e} once converged) and the velocity can be wrong by that much")
+                        f"so the velocity can be wrong by at least about {STOP_ERROR * multiple * resolved:.1e} "
+                        f"(eps T0 / dT = {resolved:.1e} once converged)")
         else:
-            accuracy = (f"A difference is resolved to about eps T0 / dT = {resolved:.1e}, with or without "
-                        "convection, so the velocity is wrong by about that much")
+            accuracy = (f"The velocity can be wrong by at least about eps T0 / dT = {resolved:.1e}, with or without "
+                        "convection")
+        # neither number is a bound: both were measured on a side-heated air square, and with heat entering through
+        # a wall flux or a volume source the error was larger
         out.append(f"rounding limits the resolution: temperature differences of {spread:.2g} K at a level of "
                    f"{level:.6g} K are below the rounding of the heat rows (their floor is {excess:.2g} times their own "
                    f"scale). {accuracy}; solve with temperatures measured from a nearby level (T - T_ref) where the "
