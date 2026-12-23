@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from galerkin._eddy3d_motion import (
     Motion,
+    MovingConductorPecletWarning,
     Rotation,
     Translation,
     check_motion,
@@ -15,6 +16,8 @@ from galerkin._eddy3d_motion import (
 )
 from galerkin.core.spaces import TET_LOCAL_EDGES, EdgeSpace3D
 from galerkin.core.tets import tet_gradients
+from galerkin.eddy_current3d import Conductor, StrandedCoil, solve_eddy_current_3d
+from galerkin.magnetostatics3d import curl_current_density, solve_magnetostatics_3d
 from galerkin.mesh3d import Mesh3D, box_mesh
 from scipy.constants import mu_0
 
@@ -204,3 +207,111 @@ def test_peclet_number():
     assert np.allclose(pe[body], mu_0 * 1e6 * 10.0 * (x.max(1) - x.min(1)) / 2)
     assert np.allclose(pe[body], mu_0 * 1e6 * 10.0 / 6 / 2)     # every Kuhn tetrahedron spans one cell in x
     assert not np.any(pe[~body])
+
+
+# ---------------------------------------------------------------------------------------------- the solve
+
+WALLS = ["x0", "x1", "y0", "y1", "z0", "z1"]
+
+
+def plate_and_coil(n=8, sigma_value=4.0e5):
+    """A plate 3/8 < z < 5/8 through the unit box and a loop of current (curl of a bump) above it."""
+    mesh = box_with(lambda c: (c[:, 2] > 3 / 8) & (c[:, 2] < 5 / 8), n=n)
+    sigma = _sigma(mesh, sigma_value)
+
+    def T(P):
+        r2 = (P[:, 0] - 0.5) ** 2 + (P[:, 1] - 0.5) ** 2
+        g = np.clip(1 - r2 / 0.3 ** 2, 0, None) ** 2
+        h = np.clip(1 - ((P[:, 2] - 0.8125) / 0.07) ** 2, 0, None) ** 2
+        return np.column_stack([0 * g, 0 * g, g * h])
+    J = curl_current_density(mesh, T)
+    return mesh, sigma, StrandedCoil(J, 0.0)
+
+
+def test_steady_translation_in_a_uniform_field():
+    """J = sigma v x B in a plate shorted through the walls: P = sigma |v x B|^2 V = -F . v."""
+    mesh = box_with(lambda c: (c[:, 2] > 3 / 8) & (c[:, 2] < 5 / 8), n=8)
+    v = np.array([0.3, 0.1, 0.0])
+
+    def wall(P):                                                   # B = z_hat
+        return np.column_stack([-0.5 * (P[:, 1] - 0.5), 0.5 * (P[:, 0] - 0.5), 0 * P[:, 0]]) + 0j
+    r = solve_eddy_current_3d(mesh, angular_frequency=0.0, electrical_conductivity=_sigma(mesh, 1.0),
+                              flux_walls=WALLS, wall_vector_potential=wall, motion=[Translation("body", v)])
+    P, F = r.body_loss[0, 0], r.lorentz_force[0, :, 0]
+    assert P == pytest.approx(0.25 * (0.1 ** 2 + 0.3 ** 2), rel=1e-12)
+    assert abs(P + F @ v) <= 1e-12 * P
+    assert r.motion_info["formulation"] == "A-phi steady"
+
+
+def test_steady_rotation_power_identity():
+    mesh = polar_prism()
+    faces = mesh.boundary_faces()
+    mesh = Mesh3D(mesh.nodes, mesh.tets, tagged_faces={"outer": faces}, regions=mesh.regions,
+                  region_names=mesh.region_names)
+
+    def wall(P):                                                   # B = x_hat: A = (0, -z, 0) ... curl = x_hat
+        return np.column_stack([0 * P[:, 0], -P[:, 2], 0 * P[:, 0]]) + 0j
+    omega = 40.0
+    r = solve_eddy_current_3d(mesh, angular_frequency=0.0, electrical_conductivity=_sigma(mesh, 1e4),
+                              flux_walls=["outer"], wall_vector_potential=wall,
+                              motion=[Rotation("body", (0, 0, 0), (0, 0, 1), omega)])
+    P, T = r.body_loss[0, 0], r.lorentz_torque[0, :, 0]
+    assert P > 0
+    assert abs(P + omega * T[2]) <= 1e-12 * P
+
+
+@pytest.mark.parametrize("v", [(2.0, 0.0, 0.0), (0.0, -3.0, 0.0)])
+def test_time_harmonic_power_identity_with_a_coil(v):
+    """1/2 Re(V I*) of the coil (no resistance) = the conductor's loss + F . v."""
+    mesh, sigma, coil = plate_and_coil()
+    r = solve_eddy_current_3d(mesh, angular_frequency=300.0, electrical_conductivity=sigma, flux_walls=WALLS,
+                              stranded_coils=[coil], motion=[Translation("body", v)])
+    supplied = 0.5 * np.real(r.stranded_voltage[0, 0])
+    P, F = r.body_loss[0, 0], r.lorentz_force[0, :, 0]
+    assert abs(supplied - (P + F @ np.asarray(v))) <= 1e-10 * P
+    assert r.dissipated_power[0] == pytest.approx(P, rel=1e-12)
+
+
+def test_steady_without_motion_is_magnetostatics():
+    mesh, sigma, coil = plate_and_coil()
+    r = solve_eddy_current_3d(mesh, angular_frequency=0.0, electrical_conductivity=sigma, flux_walls=WALLS,
+                              stranded_coils=[coil])
+    m = solve_magnetostatics_3d(mesh, current_density=coil.current_density, flux_walls=WALLS)
+    B, Bm = r.magnetic_flux_density[:, :, 0].real, m.magnetic_flux_density
+    assert np.max(np.abs(B - Bm)) <= 1e-12 * np.max(np.abs(Bm))
+    assert r.dissipated_power[0] == 0.0
+
+
+def test_zero_velocity_gives_the_bytes_of_no_motion():
+    mesh, sigma, coil = plate_and_coil(n=8)
+    kw = dict(angular_frequency=300.0, electrical_conductivity=sigma, flux_walls=WALLS, stranded_coils=[coil])
+    r0 = solve_eddy_current_3d(mesh, **kw)
+    for motion in ([Translation("body", (0.0, 0.0, 0.0))], [Rotation("body", (0, 0, 0), (0, 0, 1), 0.0)]):
+        r1 = solve_eddy_current_3d(mesh, motion=motion, **kw)
+        for name in ("vector_potential", "electric_field", "magnetic_flux_density", "dissipated_power", "impedance"):
+            assert getattr(r0, name).tobytes() == getattr(r1, name).tobytes()
+        assert r1.lorentz_force is None and r1.motion_info["peclet_max"] == 0.0
+
+
+def test_peclet_above_one_is_refused_unless_accepted():
+    mesh, sigma, coil = plate_and_coil(n=8, sigma_value=4.0e7)
+    kw = dict(angular_frequency=0.0, electrical_conductivity=sigma, flux_walls=WALLS, stranded_coils=[coil],
+              motion=[Translation("body", (1.0, 0.0, 0.0))])     # Pe = mu0 sigma v h/2 = 3.14 at h = 1/8
+    with pytest.raises(ValueError, match=r"Peclet number .* reaches 3.14.*accept_peclet=True"):
+        solve_eddy_current_3d(mesh, **kw)
+    with pytest.warns(MovingConductorPecletWarning, match="reaches 3.14"):
+        r = solve_eddy_current_3d(mesh, accept_peclet=True, **kw)
+    assert r.motion_info["peclet_accepted"] and r.motion_info["peclet_max"] == pytest.approx(np.pi, rel=1e-6)
+
+
+def test_solve_refusals():
+    mesh, sigma, coil = plate_and_coil(n=8)
+    kw = dict(electrical_conductivity=sigma, flux_walls=WALLS, stranded_coils=[coil])
+    with pytest.raises(ValueError, match='solver="hx-pcg" takes neither motion'):
+        solve_eddy_current_3d(mesh, angular_frequency=1.0, solver="hx-pcg",
+                              motion=[Translation("body", (1.0, 0, 0))], **kw)
+    term = (mesh.faces_tagged("x0"), mesh.faces_tagged("x1"))
+    with pytest.raises(ValueError, match="angular_frequency=0 takes no voltage-driven conductors"):
+        solve_eddy_current_3d(mesh, angular_frequency=0.0, conductors=[Conductor("body", term)], **kw)
+    with pytest.raises(ValueError, match=r"angular_frequency must be a real scalar >= 0"):
+        solve_eddy_current_3d(mesh, angular_frequency=-1.0, **kw)
