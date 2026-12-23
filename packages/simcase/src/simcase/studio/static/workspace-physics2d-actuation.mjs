@@ -33,7 +33,8 @@ export const STRINGS=Object.freeze({
   mesh_lead:'This mesh can put the limit too high, on the unsafe side. In detail:',ripples_lead:'How short ripples were judged:',solver_lead:'The solver\'s message:',
   // the curve
   legend_solid:'solid line: stable',legend_dashed:'dashed line: not stable',legend_limit:'usable limit',legend_maximum:'voltage maximum',
-  legend_requested:'requested voltage',legend_off:'requested voltage without a stable state (on the voltage axis)',
+  legend_requested:'requested voltage',legend_no_stable_equilibrium:'requested voltage without a stable state (on the voltage axis)',
+  legend_beyond_the_end_of_the_curve:'requested voltage above the end of the curve, its state not known (on the voltage axis)',
   legend_above:'requested voltages above the curve, only in the table: {count}',legend_travel:'Travel is the largest displacement of the surface over the gap.',
   // the tables
   table:'Requested voltages',column_voltage:'Voltage (V)',column_status:'Status',column_displacement:'Largest displacement (m)',column_travel:'Travel',
@@ -69,7 +70,8 @@ export const STRINGS=Object.freeze({
   stopped_after:'풀이는 이동 {travel} 뒤로 곡선을 따라가지 못했습니다. 한계는 그 전에 찾았습니다.',
   mesh_lead:'이 메시에서는 한계가 실제보다 높게, 곧 위험한 쪽으로 나올 수 있습니다. 자세한 문장(영어):',ripples_lead:'짧은 잔물결을 어떻게 판정했는지(영어):',solver_lead:'풀이의 문장(영어):',
   legend_solid:'실선: 안정',legend_dashed:'점선: 안정하지 않음',legend_limit:'쓸 수 있는 한계',legend_maximum:'전압 최댓값',
-  legend_requested:'요청 전압',legend_off:'안정한 상태가 없는 요청 전압(전압 축 위)',
+  legend_requested:'요청 전압',legend_no_stable_equilibrium:'안정한 상태가 없는 요청 전압(전압 축 위)',
+  legend_beyond_the_end_of_the_curve:'곡선의 끝보다 높아 상태를 알 수 없는 요청 전압(전압 축 위)',
   legend_above:'곡선보다 높아 표에만 있는 요청 전압: {count}개',legend_travel:'이동은 표면의 가장 큰 변위를 간극으로 나눈 값입니다.',
   table:'요청 전압',column_voltage:'전압 (V)',column_status:'상태',column_displacement:'최대 변위 (m)',column_travel:'이동',
   column_ratio:'쓸 수 있는 한계에 대한 비',column_sensitivity:'민감도(전압의 상대 변화당 이동의 상대 변화)',column_force_x:'전기력 x (N/m)',column_force_y:'전기력 y (N/m)',column_charge:'전하 (C/m)',
@@ -292,10 +294,11 @@ export function limitHtml(record){
  if(l.mesh)html+=quoted('mesh_lead',l.mesh,' data-p2d-mesh-note');
  return html+quoted('ripples_lead',l.ripples)+'</section>';
 }
+/** The signs on the drawing. A requested voltage off the curve says what the table says: no stable state, or not known. */
 export function curveLegend(record,above=0){
- const kinds=new Set(record.curve.marks.map(m=>m.kind==='requested'&&m.x===null?'off':m.kind)),item=(sign,key,vars)=>`<li><span aria-hidden="true">${sign}</span> ${say('span',key,vars)}</li>`;
+ const kinds=new Set(record.curve.marks.filter(m=>m.kind!=='requested'||m.x!==null).map(m=>m.kind)),off=new Set(record.actuation.voltages.map(v=>v.status)),item=(sign,key,vars)=>`<li><span aria-hidden="true">${sign}</span> ${say('span',key,vars)}</li>`;
  return `<ul class="p2d-curve-legend" data-p2d-legend>${item('—','legend_solid')}${item('- -','legend_dashed')}${kinds.has('limit')?item('◆','legend_limit'):''}${kinds.has('maximum')?item('○','legend_maximum'):''}`+
-  `${kinds.has('requested')?item('■','legend_requested'):''}${kinds.has('off')?item('□','legend_off'):''}${above?item('↑','legend_above',{count:above}):''}</ul>`+say('p','legend_travel',{},' class="note"');
+  `${kinds.has('requested')?item('■','legend_requested'):''}${VOLT_STATUS.slice(1).filter(s=>off.has(s)).map(s=>item('□',`legend_${s}`)).join('')}${above?item('↑','legend_above',{count:above}):''}</ul>`+say('p','legend_travel',{},' class="note"');
 }
 /** The voltages as rows of {key: number or null}, each with its status. */
 export const voltageRows=record=>record.actuation.voltages.map(v=>({status:v.status,values:[v.electric_potential.value,v.maximum_displacement.value,v.travel,v.voltage_over_usable_limit,
