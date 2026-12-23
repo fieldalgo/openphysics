@@ -36,6 +36,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from . import _p2_geometry as _p2
+from . import _pressure_error
 from ._public import ResultSurface, refuse_text
 from ._rigid_parts import free_motions_2d, separate_parts_2d, where_2d
 from .core.checks import readonly_copy, uniform_step
@@ -1045,14 +1046,15 @@ def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
     velocity_bc["interface"] = (0.0, 0.0)
     disp_s = np.zeros((solid_space.size, 2))
     history, flow, prev_r, omega, iface_force = [], None, None, 0.5, None
+    latest = _pressure_error.Latest()
     fluid_nodes0 = np.asarray(fluid.nodes, dtype=float)
     for it in range(iteration_limit + 1):
         d_iface = disp_s[iface_s]
         motion = _extend(fluid, np.concatenate([other_f, iface_f]),
                          np.concatenate([np.zeros((len(other_f), 2)), d_iface]), mesh_stiffness)
         moved = Mesh(fluid_nodes0 + motion, np.asarray(fluid.triangles), fluid.boundary, fluid.boundary_edges)
-        flow = solve_navier_stokes(moved, mass_density=rho, dynamic_viscosity=mu, prescribed_velocity=velocity_bc,
-                                   initial_velocity=None if flow is None else np.asarray(flow.velocity))
+        flow = latest(solve_navier_stokes, moved, mass_density=rho, dynamic_viscosity=mu, prescribed_velocity=velocity_bc,
+                      initial_velocity=None if flow is None else np.asarray(flow.velocity))
         force_f = _steady_interface_force(flow, rho, mu, list(prescribed_velocity), iface_f)
         # to solid P2 dofs
         n_f = len(fluid.nodes)
@@ -1085,6 +1087,7 @@ def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
                 omega = -omega * float(prev_r @ dr) / denom
         prev_r = r
         disp_s = disp_s + omega * (new - disp_s)
+    latest.warn()
     solid_out = StVenantKirchhoff2DResult(mesh=solid, edges=readonly_copy(solid_space.edges),
                                           displacement=readonly_copy(disp_s),
                                           residual_history=sres.residual_history, load_steps=sres.load_steps)

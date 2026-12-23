@@ -365,7 +365,7 @@ def _solve(doc, prep, verbose):
     from galerkin.navier_stokes import NavierStokesConvergenceError
     start = time.perf_counter()
     try:
-        flow = solve_flow(prep.flow_model, prep.quadratic, prep.flow_kwargs)
+        flow = flow3d.solve_noting_pressure(doc, path, solve_flow, prep.flow_model, prep.quadratic, prep.flow_kwargs)
     except NavierStokesConvergenceError as exc:
         c2.flow2d.convergence_refusal(exc, path)
     except ValueError as exc:
