@@ -386,6 +386,13 @@ def test_the_estimate_counts_the_mesh_whole_and_the_elastic_solve_on_the_listed_
     assert 0 < share < whole
     tetrahedra, nodes = cad_limits.before_meshing(whole)
     assert listed["ok"] and listed["tetrahedra"] == math.ceil(tetrahedra) and listed["nodes"] == math.ceil(nodes)
+    keys = list(listed)
+    assert keys[keys.index("tetrahedra") + 1] == "solved_tetrahedra"
+    assert listed["solved_tetrahedra"] == math.ceil(cad_limits.before_meshing(share)[0]) < listed["tetrahedra"]
+    plain = dict(_part_study(order))
+    plain.pop("bodies")
+    steel = dict(O.bimetal_cantilever(2.0, element_order=order), conditions=doc["conditions"])
+    assert "solved_tetrahedra" not in cad_study.estimate(dict(steel, studies=[plain]), "study99", 2.0)
     kinds, steps = cad_study.solve_profile(checked)
     assert listed["memory_mb"] == math.ceil(cad_limits.memory_mb(kinds, *cad_limits.before_meshing(share), steps))
     if order == 2:
