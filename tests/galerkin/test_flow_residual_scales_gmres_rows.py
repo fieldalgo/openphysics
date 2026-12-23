@@ -51,7 +51,7 @@ def _steady(mesh, case, mu, solver, start=None):
 
 @pytest.mark.parametrize("start", ["zero", "stokes"])
 @pytest.mark.parametrize("mu", [1e-6, 1e-8], ids=str)
-@pytest.mark.parametrize("case", ["couette", "lid"])
+@pytest.mark.parametrize("case", ["couette", pytest.param("lid", marks=pytest.mark.slow)])   # lid: slow list
 def test_a3_steady_gmres_resolves_momentum_at_small_viscosity(mesh, case, mu, start, record_property):
     direct = _steady(mesh, case, mu, "direct")
     gmres = _steady(mesh, case, mu, "gmres", np.zeros(direct.velocity.shape) if start == "zero" else None)
@@ -72,6 +72,7 @@ def _rest(x):
     return np.zeros((len(x), 3))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("mu", [1e-6, 1e-8], ids=str)
 def test_a3_transient_gmres_couette_from_rest(mesh, mu, record_property):
     direct, gmres = _transient(mesh, mu, "direct", _rest), _transient(mesh, mu, "gmres", _rest)
@@ -81,6 +82,7 @@ def test_a3_transient_gmres_couette_from_rest(mesh, mu, record_property):
     assert difference <= fc.PROMISE["transient"] and max(gmres.newton_residuals) <= 1e-10
 
 
+@pytest.mark.slow
 def test_a3_transient_gmres_couette_from_its_solution_registered_not_met(mesh, record_property):
     direct = _transient(mesh, 1e-6, "direct", _couette)
     assert float(np.max(np.abs(direct.velocity[-1] - direct.velocity[0]))) <= 1e-12        # the start is steady
