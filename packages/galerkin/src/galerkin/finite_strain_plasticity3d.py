@@ -84,7 +84,7 @@ class FiniteStrainJ2Plasticity3DResult(ResultSurface):
     reaction_force the support force on the prescribed components. History arrays have one entry per
     converged load factor, halved increments included; residual_history holds one tuple of
     free-residual norms (N) per factor; jacobian_history (K, T) is det F as jacobian, at every factor
-    (its last row is jacobian).
+    (its last row is jacobian); stopping_correction_history is that of J2Plasticity3DResult.
     """
 
     displacement: np.ndarray
@@ -109,6 +109,7 @@ class FiniteStrainJ2Plasticity3DResult(ResultSurface):
     residual_history: tuple
     geometry_nodes: np.ndarray
     jacobian_history: np.ndarray
+    stopping_correction_history: tuple = ()
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -118,7 +119,8 @@ class FiniteStrainJ2Plasticity3DResult(ResultSurface):
         "point_inverse_plastic_right_cauchy_green": "1", "point_equivalent_plastic_strain": "1",
         "applied_force": "N", "reaction_force": "N", "residual_force": "N", "load_factor": "1",
         "displacement_history": "m", "equivalent_plastic_strain_history": "1", "reaction_force_history": "N",
-        "residual_history": "N", "geometry_nodes": "m", "jacobian_history": "1"})
+        "residual_history": "N", "geometry_nodes": "m", "jacobian_history": "1",
+        "stopping_correction_history": "1"})
 
 
 @dataclass(frozen=True)
@@ -406,4 +408,5 @@ def _result(body, fixed, u, state, s_done, factors, displacements, plastic, reac
         residual_force=residual.reshape(-1, 3), load_factor=np.array(factors),
         displacement_history=np.array(displacements), equivalent_plastic_strain_history=np.array(plastic),
         reaction_force_history=np.array(reactions), residual_history=tuple(residuals),
-        geometry_nodes=np.array(body.geometry, dtype=float), jacobian_history=np.array(jacobians))
+        geometry_nodes=np.array(body.geometry, dtype=float), jacobian_history=np.array(jacobians),
+        stopping_correction_history=tuple(body.stopping_corrections[:len(factors)]))

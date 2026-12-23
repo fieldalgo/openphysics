@@ -26,7 +26,7 @@ import numpy as np
 from scipy import sparse
 from scipy.sparse.linalg import splu
 
-from . import _elasticity3d
+from . import _elasticity3d, _newton_stop
 from ._public import ResultSurface, refuse_text
 from ._quadratic_bulk3d import tet10_basis
 from .buckling3d import RULE14
@@ -78,6 +78,11 @@ class NeoHookean3DResult(ResultSurface):
     force on the prescribed components (zero elsewhere). History arrays have one entry per
     converged load factor; residual_history and line_search_history hold one tuple per step: the
     free-residual norms (N) from the start of the step and the accepted line-search fractions.
+
+    stopping_correction_history has one entry per converged load factor: () for a step that met the residual
+    tolerance; for one whose residual stalled at rounding, the Newton correction left, a pair relative to the largest
+    displacement and, for its strain, to the largest strain among similar elements. The first estimates the error of
+    the displacement.
     """
 
     displacement: np.ndarray
@@ -96,6 +101,7 @@ class NeoHookean3DResult(ResultSurface):
     strain_energy_history: np.ndarray
     residual_history: tuple
     line_search_history: tuple
+    stopping_correction_history: tuple = ()
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -103,7 +109,7 @@ class NeoHookean3DResult(ResultSurface):
         "first_piola_kirchhoff_stress": "Pa", "second_piola_kirchhoff_stress": "Pa", "cauchy_stress": "Pa",
         "strain_energy_density": "J/m^3", "strain_energy": "J", "applied_force": "N", "reaction_force": "N",
         "residual_force": "N", "load_factor": "1", "displacement_history": "m", "strain_energy_history": "J",
-        "residual_history": "N", "line_search_history": "1"})
+        "residual_history": "N", "line_search_history": "1", "stopping_correction_history": "1"})
 
 
 # The laws are evaluated from the displacement gradient H = F - I. Written with F, as mu (F - F^-T) and ln det F, they
@@ -597,6 +603,8 @@ class _Newton:
         mask[fixed] = False
         self.free = np.flatnonzero(mask)
         self.rtol, self.max_iterations = rtol, max_iterations
+        self.stalled = _newton_stop.StalledResidual(getattr(solid.mesh, "linear_mesh", solid.mesh), self.free)
+        self.corrections = []                                              # one entry per accepted step
 
     def _residual(self, u, s):
         force, _ = self.solid.internal(u)
@@ -608,6 +616,13 @@ class _Newton:
             return True
         # a rounding plateau: far below the start of the step and no longer halving
         return len(history) > 2 and norm <= 1e-9 * history[0] and norm >= 0.5 * history[-2]
+
+    def _settled(self, u, residual):
+        """Whether a stalled residual is rounding and the correction left is small (``_newton_stop``)."""
+        sizes = self.stalled.accepted(self.solid.internal(u, tangent=True)[2], residual, u)
+        if sizes is not None:
+            self.corrections.append(sizes)
+        return sizes is not None
 
     def step(self, u_start, s_start, s):
         """Converged displacement at load factor s from the converged state at s_start, or None."""
@@ -633,6 +648,9 @@ class _Newton:
         history.append(float(np.linalg.norm(residual[free])))
         for _ in range(self.max_iterations):
             if self._converged(history[-1], internal, s, history):
+                self.corrections.append(())
+                return u, history, fractions
+            if _newton_stop.slow_steps(history) >= _newton_stop.SLOW_STEPS and self._settled(u, residual):
                 return u, history, fractions
             _, _, k = solid.internal(u, tangent=True)
             try:
@@ -653,11 +671,12 @@ class _Newton:
                         break
                 alpha /= 2
             if not accepted:
-                return None, history, fractions
+                return (u if self._settled(u, residual) else None), history, fractions
             u, residual, internal = trial, trial_residual, trial_internal
             fractions.append(alpha)
             history.append(norm)
         if self._converged(history[-1], internal, s, history):
+            self.corrections.append(())
             return u, history, fractions
         return None, history, fractions
 
@@ -723,7 +742,9 @@ def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_dis
     the tangent, then iterates Newton's method. An iterate is converged when the norm of the free
     residual is at most relative_tolerance times the larger of the norms of the internal and the
     applied force, at most 16 eps times the larger of that scale and the first residual of the
-    step, or once it is 1e-9 below the first residual of the step and no longer halves (rounding).
+    step, or once it is 1e-9 below the first residual of the step and no longer halves (rounding);
+    a residual that stalls at the rounding of the displacements is accepted by the Newton correction left
+    (stopping_correction_history).
     Each update tries the fractions 1, 1/2, ... 1/256 and takes the first with J > 0 at every
     integration point and a free residual norm reduced by at least 1e-4 times the fraction. A
     step that fails, or does not converge in iteration_limit updates, is halved, at most
@@ -790,4 +811,5 @@ def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_dis
         applied_force=solid.applied.reshape(-1, 3), reaction_force=reaction.reshape(-1, 3),
         residual_force=residual.reshape(-1, 3), load_factor=np.array(factors),
         displacement_history=np.array(displacements), strain_energy_history=np.array(energies),
-        residual_history=tuple(residuals), line_search_history=tuple(fractions))
+        residual_history=tuple(residuals), line_search_history=tuple(fractions),
+        stopping_correction_history=tuple(newton.corrections))
