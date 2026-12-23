@@ -85,3 +85,19 @@ def test_the_studio_page_shows_it(strict):
     result = run(Document.from_dict(layers()), verbose=False)
     assert [row for row in physics2d_flow.record(result)["values"] if row[0] == "Warning" and "uncertain" in row[1]]
     assert CODE in [w["code"] for w in run_warnings.of(result)]
+
+
+def test_an_iterative_solve_has_no_estimate_and_its_summary_no_entry(monkeypatch):
+    """A document's 3D flow is a direct solve; the slow duct test puts MINRES in its place, which keeps no factors."""
+    import json
+    from pathlib import Path
+    from galerkin import stokes3d
+    import simcase
+    path = Path(__file__).resolve().parents[2] / "examples" / "simcase" / "flow_duct_stokes3d.json"
+    document = json.loads(path.read_text())
+    document["mesh"]["element_size"] = "0.5 mm"
+    direct = stokes3d.solve_stokes_3d
+    monkeypatch.setattr(stokes3d, "solve_stokes_3d", lambda problem, **k: direct(problem, **{**k, "solver": "minres"}))
+    result = simcase.run(Document.from_dict(document), verbose=False)
+    assert result.solved.pressure_error_estimate is None
+    assert "maximum_pressure_error_estimate" not in result.summary() and CODE not in codes(result)
