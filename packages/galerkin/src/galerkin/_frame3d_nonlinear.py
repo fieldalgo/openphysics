@@ -51,6 +51,15 @@ LIMIT_PROJECTION = 1e-3
 PLACEMENT = 1e-6
 #: a load-controlled step warns when its displacement increment per unit load exceeds this times the previous one's
 JUMP_RATIO = 5.0
+#: a load-controlled step stands out when its secant displacement per unit load factor exceeds this times the larger
+#: tangent rate ‖K⁻¹q‖ at its two ends (``secant_check``; chosen after measuring: at most 1.03 on smooth paths)
+SECANT_RATIO = 1.5
+#: a load-controlled step stands out when the state at its middle load is more than this fraction of the chord off
+#: the chord's middle (``secant_check``; chosen after measuring: at most 0.23 on smooth paths, 0.36 to 0.5 across
+#: the jumps measured)
+MIDPOINT = 0.3
+#: halvings of a step that stands out before it is reported as a jump
+SECANT_DEPTH = 12
 #: the out-of-plane rotation (rad) a moment-loaded node of a planar model may reach at a converged state
 OUT_OF_PLANE = 1e-8
 #: at most this many halvings of the arc length per step
@@ -613,6 +622,7 @@ class Converged:
         self.history = np.asarray(history, float)
         self.floors = floors
         self.factor = None
+        self.rate = None
         self.count = -1
         self.sign = 0
         self.asymmetry = math.nan
@@ -886,6 +896,54 @@ def run(system, *, control, load_factors, arc, tol, limit, critical, check_state
     return out
 
 
+def tangent_rate(system, conv):
+    """‖du/dλ‖ = ‖K⁻¹q‖ (scaled) at a converged state: the tangent's displacement per unit load factor."""
+    if conv.rate is None:
+        fac = conv.free_factor(system)
+        conv.rate = math.inf if fac.singular else \
+            float(np.linalg.norm(system.free_disp(fac.solve(system.q[system.free]))))
+    return conv.rate
+
+
+def secant_check(system, a, c, tol, limit, depth=0):
+    """None when the load-controlled step from a to c is a continuous piece of one branch, else why it is not.
+
+    The step is solved again to its middle load from a (state m). It is accepted as continuous when (i) m lies near
+    the middle of the chord, ‖Δu_m − Δu_c/2‖ ≤ MIDPOINT ‖Δu_c‖, and (ii) the secant rate ‖Δu_c‖/|Δλ| is at most
+    SECANT_RATIO times the larger tangent rate ‖K⁻¹q‖ at a and c. On a branch u(λ), (i) tends to 0 as the step
+    shrinks, and stays at most 0.21 on the approach to a limit point (u ∝ √(λ* − λ)); (ii) holds with ratio 1
+    whenever ‖du/dλ‖ is monotone in the step (the chord is at most the integral of ‖du/dλ‖). A jump keeps m on
+    one side of it, (i) ≈ 0.5, and the secant rate of the piece that holds it doubles with every halving. A step
+    that fails either test is repeated in two halves (a to m, and m on to c's load, which must end at c), each
+    tested the same way, to SECANT_DEPTH halvings; a piece that still fails then, a half step that does not
+    converge, or halves that end elsewhere than c, report the jump."""
+    dlam = abs(c.load_factor - a.load_factor)
+    duc = increment(system, c.state, a.state)
+    chord = float(np.linalg.norm(duc))
+    span = f"between load factors {a.load_factor:.9g} and {c.load_factor:.9g}"
+    mid = 0.5 * (a.load_factor + c.load_factor)
+    try:
+        m = newton_load(system, a, mid, tol, limit)
+    except PathError as exc:
+        return f"{span} the step converged, but its first half did not ({exc})"
+    off = float(np.linalg.norm(increment(system, m.state, a.state) - 0.5 * duc)) / max(chord, 1e-300)
+    ratio = chord / dlam / max(tangent_rate(system, a), tangent_rate(system, c))
+    if off <= MIDPOINT and ratio <= SECANT_RATIO:
+        return None
+    if depth == SECANT_DEPTH:
+        return (f"{span}, after {SECANT_DEPTH} halvings of the step, the state at the middle load is "
+                f"{off:.2f} of the chord off its middle and the displacement per unit load factor is {ratio:.3g} "
+                "times the tangent's at the ends")
+    try:
+        c2 = newton_load(system, m, c.load_factor, tol, limit)
+    except PathError as exc:
+        return f"{span} the step converged, but its second half did not ({exc})"
+    if float(np.linalg.norm(increment(system, c2.state, c.state))) > 1e-6 * chord + 1e-9 * system.lc:
+        return f"{span} the step in two halves ends in another state than the step itself"
+    return (secant_check(system, a, m, tol, limit, depth + 1)
+            or secant_check(system, m, c2, tol, limit, depth + 1))
+
+
 def _load_path(system, out, load_factors, linear, tol, limit, critical, check_state):
     rate_prev = linear                                    # the first linear increment per unit load factor
     for lam in load_factors:
@@ -907,6 +965,10 @@ def _load_path(system, out, load_factors, linear, tol, limit, critical, check_st
                                 f"{a.load_factor:.9g} (negative eigenvalues of the symmetric tangent {a.count} -> "
                                 f"{c.count}, sign of det K {a.sign} -> {c.sign}): a critical point was passed under "
                                 "load control (use control='arc_length')")
+        jump = secant_check(system, a, c, tol, limit)
+        if jump is not None:
+            out.warnings.append(f"load factor {lam:.9g}: the path jumped: {jump}; the step left the branch it "
+                                "started on (snap-through or another branch; use control='arc_length')")
         rate_prev = rate
         out.append(system, c)
         check_singular(system, c)
