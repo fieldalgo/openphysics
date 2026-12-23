@@ -64,7 +64,7 @@ def solve_prestressed_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     if not isinstance(mesh, (Mesh3D, QuadraticMesh3D)):
         raise TypeError("prestressed modes take a galerkin.Mesh3D or a QuadraticMesh3D")
     count = positive_integer(mode_count, "mode_count")
-    _, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    fixed, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
     mass = _pencil3d.vector_mass(_pencil3d.scalar_mass(mesh, mass_density))[free][:, free]
@@ -75,6 +75,8 @@ def solve_prestressed_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
         prestress_displacement=prescribed_displacement if prestress_displacement is None else prestress_displacement,
         traction=traction, body_force_density=body_force_density, temperature=temperature,
         stress_free_temperature=stress_free_temperature, linear_expansion_coefficient=linear_expansion_coefficient)
+    if geometric is None:                   # a load can hold such a part by its stress, as a pendulum's weight does
+        _elasticity3d.refuse_free_parts(mesh, fixed)
     geometric_all = None if geometric is None else geometric[0]
     geometric = None if geometric is None else geometric_all[free][:, free]
     tangent = elastic if geometric is None else elastic + geometric
