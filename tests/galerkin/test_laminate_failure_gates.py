@@ -27,6 +27,8 @@ LY556 = dict(longitudinal_tensile_strength=1140e6, longitudinal_compressive_stre
              transverse_tensile_strength=36e6, transverse_compressive_strength=138e6, in_plane_shear_strength=61e6)
 FULL = PlyStrength(**LY556, transverse_shear_strength=0.378 * 138e6, shear_inclination_tension=0.30,
                    shear_inclination_compression=0.25)
+GRAPHITE_FULL = PlyStrength(**{**vars(GRAPHITE_STRENGTH), "transverse_shear_strength": 100e6,
+                               "shear_inclination_tension": 0.3, "shear_inclination_compression": 0.25})
 FIGURE = json.loads(Path(__file__).with_name("data").joinpath(
     "laminate_failure_nasa_tm_2003_212663_fig11.json").read_text(encoding="utf-8"))
 
@@ -267,6 +269,44 @@ def test_r7_laminate_and_load_turned_together(criterion):
         assert np.array_equal(f.mode, f0.mode)
         assert [v.failures for v in p.steps] == [v.failures for v in p0.steps] and p.end == p0.end
         assert abs(p.ultimate_load_factor / p0.ultimate_load_factor - 1) <= 1e-11
+
+
+@pytest.mark.parametrize("criterion", CRITERIA)
+def test_r7_pure_shear_turned(criterion):
+    """In a 0 or 90 degree ply under shear s11 is zero or noise of either sign; it must not decide the path."""
+    def run(phi):
+        layers = [OrthotropicPly(thickness=1e-3, rotation=np.deg2rad(a) + phi, **GRAPHITE)
+                  for a in (0, 90, 45, -45, -45, 45, 90, 0)]
+        return progressive_failure(layers, GRAPHITE_FULL, criterion=criterion, matrix_stiffness_retention=0.3,
+                                   fiber_stiffness_retention=1e-3, membrane_force_per_width=turned([0, 0, 1e6], phi))
+
+    p0 = run(0.0)
+    for phi in np.linspace(0, 2 * np.pi, 25)[1:]:
+        p = run(phi)
+        assert [len(v.failures) for v in p.steps] == [len(v.failures) for v in p0.steps] and p.end == p0.end
+        assert abs(p.first_ply_load_factor / p0.first_ply_load_factor - 1) <= 1e-11
+        assert abs(p.ultimate_load_factor / p0.ultimate_load_factor - 1) <= 1e-11
+
+
+def test_hashin_shear_fails_the_matrix_and_fibres_still_break():
+    """Shear beside a little fibre tension costs a ply its matrix, not its fibres, which break later, at X; where
+    fibre tension is the larger term it ends the ply at once. An unbreakable second ply holds the section."""
+    layers = [OrthotropicPly(thickness=1e-3, rotation=0.0, **GRAPHITE)] * 2
+    strong = PlyStrength(**{k: 1e3 * v for k, v in vars(GRAPHITE_STRENGTH).items() if k.endswith("strength") and v},
+                         transverse_shear_strength=1e11)
+    x, s = GRAPHITE_FULL.longitudinal_tensile_strength, GRAPHITE_FULL.in_plane_shear_strength
+
+    def first_ply(fibre, shear):
+        p = progressive_failure(layers, [GRAPHITE_FULL, strong], criterion="hashin", matrix_stiffness_retention=0.3,
+                                fiber_stiffness_retention=1e-3,
+                                membrane_force_per_width=[2e-3 * fibre * x, 0.0, 2e-3 * shear * s])
+        return [(v.load_factor, mode) for v in p.steps for ply, mode in v.failures if ply == 0]
+
+    (r0, mode0), (r1, mode1) = first_ply(0.5, 1.0)
+    assert (mode0, mode1) == ("matrix_tension", "fiber_tension")
+    assert abs(r0 - 1.25 ** -0.5) <= 1e-12 and abs(r1 - 2.0) <= 0.02            # nu12 of the failed ply shifts r1
+    (r0, mode0), = first_ply(1.0, 0.5)
+    assert mode0 == "fiber_tension" and abs(r0 - 1.25 ** -0.5) <= 1e-12
 
 
 # --- Puck ----------------------------------------------------------------------------------------------------

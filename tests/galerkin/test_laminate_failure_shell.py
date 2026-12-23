@@ -4,9 +4,12 @@
 
 Bounds were registered before the first run; docs/packages/galerkin/laminate_failure.md has the results.
 """
+import warnings
+
 import numpy as np
 import pytest
-from test_laminate_failure_gates import ANGLES, EPS, GRAPHITE, GRAPHITE_STRENGTH, KAPPA, SIDES, distorted, stack
+from test_laminate_failure_gates import (ANGLES, EPS, GRAPHITE, GRAPHITE_FULL, GRAPHITE_STRENGTH, KAPPA, SIDES,
+                                         distorted, stack)
 
 from galerkin import laminate_failure as lf
 from galerkin.laminated_plate import laminate_stiffness
@@ -157,6 +160,95 @@ def test_f9_first_step_is_the_linear_solution():
     r = lf.ply_failure(s, GRAPHITE_STRENGTH, criterion="maximum_stress").mechanical_reserve_factor
     assert abs(p.first_ply_load_factor / r.min() - 1) <= 1e-11, p.first_ply_load_factor / r.min() - 1
     assert p.end == "step_limit" and len(p.steps) == 1
+
+
+@pytest.mark.parametrize("criterion", ["hashin", "puck", "maximum_stress"])
+def test_pure_shear_turned(criterion):
+    """A flat sheet sheared on all sides: the same path in every orientation (rounding decided Hashin's before)."""
+    layers = stack((0, 90, 45, -45, -45, 45, 90, 0), 1e-3, **GRAPHITE)
+    seen = []
+    for angle in np.deg2rad([0.0, 30.0, 45.0]):
+        c, s = np.cos(angle), np.sin(angle)
+        turn = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+
+        def sheared(p, turn=turn):
+            return ((p @ turn)[:, [1, 0, 2]] * [5e-4, 5e-4, 0.0]) @ turn.T
+
+        r = lf.solve_progressive_shell(
+            planar_shell_mesh(rectangle_mesh(0.1, 0.1, 4, 4), orientation=turn), layers=layers,
+            **{**RULE, "strengths": GRAPHITE_FULL, "criterion": criterion}, material_axis=turn[:, 0],
+            load_factor_window=0.02, prescribed={side: (sheared, np.zeros_like) for side in SIDES})
+        seen.append((r.first_ply_load_factor, r.ultimate_load_factor, len(r.steps)))
+    assert np.abs(np.array(seen) / seen[0] - 1.0).max() <= 1e-9
+
+
+def test_reserve_factor_with_restrained_expansion():
+    """The documented recipe, loads and temperature solved apart, gives the load factor of the first failure; one
+    solve gives a larger one here, because the reactions to the temperature grow with it."""
+    layers = stack((0, 90, 90, 0), 5e-3, **GRAPHITE, **HOT)
+    mesh = planar_shell_mesh(rectangle_mesh(1.0, 1.0, 6, 6))
+    kw = dict(layers=layers, material_axis=(1.0, 0.0, 0.0), held={side: "clamped" for side in SIDES})
+
+    def stresses(**load):
+        heat = {k: v for k, v in load.items() if k == "temperature_change"}
+        return lf.recover_ply_stresses(solve_laminated_shell(mesh, **kw, **load), layers,
+                                       material_axis=(1.0, 0.0, 0.0), **heat)
+
+    def lowest(s):
+        return lf.ply_failure(s, GRAPHITE_STRENGTH, criterion="maximum_stress").mechanical_reserve_factor.min()
+
+    loads, heat = stresses(gauge_pressure=1e5), stresses(temperature_change=60.0)
+    apart = lowest(lf.PlyStresses(loads.stress + heat.stress, loads.stress, heat.stress, loads.position, layers))
+    path = lf.solve_progressive_shell(mesh, **kw, **RULE, gauge_pressure=1e5, temperature_change=60.0, step_limit=1)
+    assert abs(apart / path.first_ply_load_factor - 1) <= 1e-9
+    assert lowest(stresses(gauge_pressure=1e5, temperature_change=60.0)) > 1.02 * apart
+
+
+def test_a_ply_without_an_expansion_coefficient_warns():
+    bare, warm = stack((0, 90), 1e-3, **GRAPHITE), stack((0, 90), 1e-3, **GRAPHITE, **HOT)
+    load = dict(membrane_force_per_width=[1e4, 0.0, 0.0], temperature_change=-100.0)
+    with pytest.warns(UserWarning, match="ply 0, 1 has no linear_expansion_coefficient"):
+        lf.laminate_ply_stresses(bare, **load)
+    with pytest.warns(UserWarning, match="ply 1 has no linear_expansion_coefficient"):
+        lf.progressive_failure([warm[0], bare[1]], **RULE, **load)
+    mesh = planar_shell_mesh(rectangle_mesh(0.1, 0.1, 2, 2))
+    kw = dict(layers=bare, material_axis=(1.0, 0.0, 0.0), held={"left": "clamped"}, gauge_pressure=1e3,
+              temperature_change=-100.0)
+    with pytest.warns(UserWarning, match="ply 0, 1 has"):
+        lf.solve_progressive_shell(mesh, **kw, **RULE, step_limit=1)
+    with pytest.warns(UserWarning, match="ply 0, 1 has"):
+        lf.recover_ply_stresses(solve_laminated_shell(mesh, **kw), bare, material_axis=(1.0, 0.0, 0.0),
+                                temperature_change=-100.0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        lf.laminate_ply_stresses(warm, **load)
+        lf.laminate_ply_stresses(bare, membrane_force_per_width=[1e4, 0.0, 0.0])
+
+
+def test_prescribed_values_are_read_on_their_boundary():
+    """Zero on its own edge only: a support beside a load, not a second thing to scale."""
+    mesh = planar_shell_mesh(rectangle_mesh(0.1, 0.1, 2, 2))
+    kw = dict(layers=stack((0, 90), 1e-3, **GRAPHITE), material_axis=(1.0, 0.0, 0.0), gauge_pressure=1e3, **RULE,
+              step_limit=2)
+
+    def off(p):
+        return p[:, :1] * np.ones(3)                               # zero on the left edge, x = 0
+
+    a = lf.solve_progressive_shell(mesh, **kw, held={"left": "clamped"})
+    b = lf.solve_progressive_shell(mesh, **kw, prescribed={"left": (off, off)})
+    assert abs(a.first_ply_load_factor / b.first_ply_load_factor - 1) <= 1e-12
+    with pytest.raises(ValueError, match="not both"):
+        lf.solve_progressive_shell(mesh, **kw, prescribed={"right": (off, off)})
+
+
+@pytest.mark.parametrize("change, match", [
+    (dict(held=("left",)), "held must be a mapping"), (dict(gauge_pressure=np.nan), "gauge_pressure must be finite"),
+    (dict(traction=(0.0, np.inf, 0.0)), "traction must be finite")])
+def test_shell_refusals_name_the_input(change, match):
+    kw = dict(layers=stack((0, 90), 1e-3, **GRAPHITE), material_axis=(1.0, 0.0, 0.0), gauge_pressure=1e3,
+              held={"left": "clamped"})
+    with pytest.raises(ValueError, match=match):
+        solve_laminated_shell(planar_shell_mesh(rectangle_mesh(0.1, 0.1, 2, 2)), **{**kw, **change})
 
 
 def test_f10_load_factor_window():
