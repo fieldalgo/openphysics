@@ -111,6 +111,9 @@ result.fields_at(points, level=-1)        # 저장한 필드를 점 (P, 2) m에�
 - **시간 속의 SUPG.** 강한 잔차에 단계의 이산 시간 미분이 들어가
   `rho_c (D_t T + u . grad T) - k lap T - Q`가 되므로 기법이 일관성을 유지합니다. 이는
   `(alpha_0/dt) tau rho_c (u . grad phi_i) phi_j`와 그 u 미분을 더합니다. tau는 1/dt 항이 없는 정상 공식입니다.
+- **속도와 온도의 수렴.** [정상 엔진](buoyant_flow.md#속도와-온도의-수렴)처럼, 잔차를 만족한 단계도 어림한 오차가 유체 부분마다
+  가장 큰 속력의 1e-8과 온도 폭의 1e-8 아래여야 끝나고, 아니면 한 번 더 풉니다. `newton_tolerance`를 1e-10보다 크게 주면 1e-8도
+  그 비율로 커집니다. 돌려준 상태 뒤의 풀이는 `newton_solves`에 세지 않습니다.
 - **단계 안의 이어 풀기는 없음.** 수렴하지 않은 단계는 단계 번호(`time_index`), 그 시각(`time`), 잔차(`history`)를
   담은 `TransientBuoyantFlowConvergenceError`를 내고 더 작은 시간 간격을 권합니다. 그 `partial`은 그 단계 앞까지 계산한
   수준의 결과(`time[:time_index]`, `field_interval`대로의 필드와 마지막 두 수준; 거기서 멈춘 같은 풀이와 비트 단위로

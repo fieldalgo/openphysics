@@ -119,6 +119,11 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   very short steps the velocity is still tiny and its relative error can be far larger (measured in review: water at
   300 K, 1e-9 K, steps of 1e-4 of the diffusion time L² / α, 4.3e-2 against 5.7e-5 stated); the warning says so. The T1a, T2, T3b(i) and T8 runs are
   bit-identical with and without the floors.
+- **Convergence of the velocity and the temperature.** As in the
+  [steady engine](buoyant_flow.md#convergence-of-the-velocity-and-the-temperature), a step whose residual is met also
+  needs an estimated error below 1e-8 of each fluid part's largest speed and of the temperature's range, else it takes
+  another solve. A `newton_tolerance` above 1e-10 loosens the 1e-8 in proportion. Solves after the returned state are not counted in
+  `newton_solves`.
 - **SUPG in time.** The strong residual carries the step's discrete time derivative,
   `rho_c (D_t T + u . grad T) - k lap T - Q`, so the scheme stays consistent: this adds
   `(alpha_0/dt) tau rho_c (u . grad phi_i) phi_j` and its u-derivative. tau is the steady formula, without a 1/dt

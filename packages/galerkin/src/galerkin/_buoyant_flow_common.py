@@ -595,6 +595,9 @@ class CoupledSystem:
         absolute_u = [np.append(absolute_b[self.velocity_slice(part)][part.free_u], m) if m else
                       absolute_b[self.velocity_slice(part)][part.free_u] for part, (m, _c) in zip(self.parts, least)]
         absolute_p = [np.append(np.abs(f[3]), c) if c else np.abs(f[3]) for f, (_m, c) in zip(flows, least)]
+        # the size of every row's terms, whose roundings galerkin._buoyant_flow_stop estimates the effect of
+        self.terms = np.concatenate([f[1] + absolute_b[self.velocity_slice(part)][part.free_u]
+                                     for part, f in zip(self.parts, flows)] + [f[3] for f in flows] + [absolute_t])
         # below FACTOR eps the floor would exceed the terms themselves: a smaller tolerance floors at them
         tolerance = max(self.tolerance, FACTOR * float(np.finfo(float).eps))
         groups = []
