@@ -877,7 +877,8 @@ if (HARNESS / "compare.py").is_file():
     #: 180 until the three laminate ones,
     #: 183 until the two fluid–structure ones,
     #: 185 until those pieces were joined with the species examples and the delamination one
-    PHASE3_CORPUS_SIZE = 198
+    #: 198 until the nine published problems
+    PHASE3_CORPUS_SIZE = 207
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

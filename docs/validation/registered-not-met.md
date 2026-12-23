@@ -2447,6 +2447,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A serial run that must match a parallel one runs at one thread"
   - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
 
+### [published_problems.md](../packages/simcase/published_problems.md)
+
+- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M2: Nusselt number of the square duct within 3 % of 3.608; Measured: 4.198, +16.4 %, with a wall of 60 W/(m K); Verdict: **registered, not met**; *Post hoc*: 3.671, +1.7 %, with 15 W/(m K)
+  - **Cause:** "The first document had a wall that conducted too well."
+  - **Next action:** "No change of the software follows."
+  - **Impact:** Published problems as documents: heat, flow, devices and frames: not established: "M2: Nusselt number of the square duct within 3 % of 3.608"
+- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M8: buckling of an L-shaped frame within 2 % of 1.088 N (pulled) and 0.680 N (pushed), Code_Aster V3.01.105 (SSLL105); Measured: refused, "no positive load factor"; 1.648 N; Verdict: **registered, not met**; *Post hoc*: 
+  - **Cause:** "`mechanics.frame_buckling3d` leaves out the effect of bending moments, so it does not see a frame that buckles sideways and twists"
+  - **Next action:** "The problem will be judged again when the missing terms are in."
+  - **Impact:** Published problems as documents: heat, flow, devices and frames: not established: "M8: buckling of an L-shaped frame within 2 %"
+- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M3: rms lift coefficient behind the square cylinder within 10 % of 0.153; Measured: 0.190, +24 %; Verdict: **registered, not met**; *Post hoc*: 0.188 on a finer mesh
+  - **Cause:** "The published values scatter more than the bound allows for."
+  - **Next action:** "No change of the software follows, and the verdict stays."
+  - **Impact:** Published problems as documents: heat, flow, devices and frames: not established: "M3: rms lift coefficient behind the square cylinder within 10 % of 0.153"
+
 ### [semiconductor2d.md](../packages/simcase/semiconductor2d.md)
 
 - **Item** ([Validation](../packages/simcase/semiconductor2d.md#validation)): Check: S5; Case: the same: bottom-row x against the record's; Threshold: ≤ 1 ulp; Measured: **2 ulp: registered, not met.** 303 of 601 differ

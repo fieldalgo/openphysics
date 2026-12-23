@@ -205,6 +205,8 @@ member or node they name. Every member and node index in the text is followed by
 
 ## Validation
 
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
+
 `tests/simcase/test_mechanics_frame.py` holds the gates registered before the implementation:
 
 | Gate | Check | Bound | Measured |

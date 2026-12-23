@@ -1,0 +1,131 @@
+{
+  "openphysics": "0.3",
+  "name": "Sway buckling of a portal frame on hinges",
+  "geometry": {
+    "frame": {
+      "version": 1,
+      "length_unit": "m",
+      "subdivision_count": 16,
+      "nodes": {
+        "A": [
+          0,
+          0,
+          0
+        ],
+        "B": [
+          0,
+          0,
+          4
+        ],
+        "C": [
+          4,
+          0,
+          4
+        ],
+        "D": [
+          4,
+          0,
+          0
+        ]
+      },
+      "sections": {
+        "square": {
+          "shape": "rectangle",
+          "width": "100 mm",
+          "height": "100 mm"
+        }
+      },
+      "members": {
+        "left": {
+          "start": "A",
+          "end": "B",
+          "section": "square",
+          "material": "steel",
+          "orientation": [
+            0,
+            1,
+            0
+          ]
+        },
+        "top": {
+          "start": "B",
+          "end": "C",
+          "section": "square",
+          "material": "steel",
+          "orientation": [
+            0,
+            1,
+            0
+          ]
+        },
+        "right": {
+          "start": "D",
+          "end": "C",
+          "section": "square",
+          "material": "steel",
+          "orientation": [
+            0,
+            1,
+            0
+          ]
+        }
+      }
+    }
+  },
+  "materials": {
+    "steel": {
+      "youngs_modulus": "210 GPa",
+      "poisson_ratio": 0.3
+    }
+  },
+  "physics": {
+    "frame": {
+      "type": "mechanics.frame_buckling3d",
+      "held": {
+        "A": [
+          "ux",
+          "uy",
+          "uz",
+          "rx",
+          "rz"
+        ],
+        "D": [
+          "ux",
+          "uy",
+          "uz",
+          "rx",
+          "rz"
+        ],
+        "B": [
+          "uy",
+          "rx",
+          "rz"
+        ],
+        "C": [
+          "uy",
+          "rx",
+          "rz"
+        ]
+      },
+      "nodal_loads": [
+        {
+          "node": "B",
+          "force": [
+            "0 kN",
+            "0 kN",
+            "-1 kN"
+          ]
+        },
+        {
+          "node": "C",
+          "force": [
+            "0 kN",
+            "0 kN",
+            "-1 kN"
+          ]
+        }
+      ],
+      "mode_count": 1
+    }
+  }
+}

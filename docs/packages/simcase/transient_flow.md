@@ -129,6 +129,8 @@ uniform-flow case below is the exact check of the time stepping.
 
 ## Validation
 
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
+
 The gates were registered before the code on 2026-12-22. The tests are in `tests/simcase/test_transient_flow.py`.
 The engine fields they use are validated in `tests/galerkin/test_transient_navier_stokes_boundary_fields.py`.
 
