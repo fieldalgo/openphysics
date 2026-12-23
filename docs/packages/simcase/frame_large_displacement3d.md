@@ -145,7 +145,8 @@ explicitly. The step that passes a stop condition is shortened onto it, so the l
 member orientation that breaks the plane), load factors not increasing or not above 0 (`E-DOMAIN` at
 `path.load_factors[k]`), `arc_length` under load control or `load_factors` under arc length (`E-CONTRACT`), an
 unknown arc-length key (`E-KEY-UNKNOWN`), `minimum` above `initial` or `initial` above `maximum` (`E-DOMAIN`), a stop
-node the block does not have (`E-SELECTION-UNKNOWN`), no nodal loads (`E-KEY-MISSING`) or a zero load
+node the block does not have (`E-SELECTION-UNKNOWN`), a stop displacement on a component that `held` holds (it stays
+0: `E-CONTRACT` at `path.arc_length.stop_displacement.component`), no nodal loads (`E-KEY-MISSING`) or a zero load
 (`E-DOMAIN`).
 
 **Refused by the engine, before its path starts:** a frame that is a mechanism or not supported enough, with
@@ -155,7 +156,16 @@ A tangent that becomes singular at a converged state along the path stops the pa
 **A coarse compressed beam.** `W-COARSE-COMPRESSED-MEMBER` is raised at `geometry.frame.members.<m>` when a beam is in
 compression at some state and its straight run (the beams joined end to end, along one line, at nodes that only
 those two members meet) has fewer galerkin elements than `galerkin.frame3d.BUCKLING_ELEMENTS_PER_MEMBER` (4), the
-count the engine measured for a buckling or limit load within 1 %. The example's legs are runs of 20.
+count the engine measured for a buckling or limit load within 1 %. The example's legs are runs of 20. A document
+gets one such warning: when several runs are coarse it names them all, with their element counts, at the first
+one. A curved member drawn as straight chords (a polygonal arch) counts each chord as a run of its own, so the
+warning cannot tell whether the chords together resolve its buckling; compare with the chords split in 4.
+
+**A member bent far needs several elements too, and no warning says so.** On the cantilever elastica under a dead
+tip load across it with PL²/EI = 10 (the tip turns 82°), the tip deflection is 3.8 % below the elastica with one
+element per member, 0.5 % with two and within 0.1 % with four or more (the tests' column, 2 m, 50 mm square
+steel, 20 load steps; the elastica is Mattiasson's inextensible 0.81061 L). Split a member that turns far into 4
+or more. (Post hoc: whether to warn here was decided after measuring this, and no warning rule was measured.)
 
 ## Results
 
