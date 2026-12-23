@@ -197,7 +197,7 @@ def test_a_fake_provider_adds_a_kind_a_document_runs_on(fresh):
                                                   "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d",
                                                   "structural_dynamics3d", "thermal.conjugate3d", "transient_flow",
                                                   "semiconductor2d", "thermal.conjugate2d", "thermal_phase_change2d",
-                                                  "species_transport2d", "phase_field_fracture2d", "homogenization",
+                                                  "species_transport2d", "phase_field_fracture2d", "tracing3d", "homogenization",
                                                   "topology2d", "thermoelectric3d", "mechanics.explicit_dynamics3d",
                                                   "mechanics_contact2d", "moisture3d",
 "cohesive2d",
