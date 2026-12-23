@@ -275,6 +275,20 @@ def test_a_piston_delivers_its_volume_velocity(coordinates):
     assert np.abs(result.acoustic_pressure / expected - 1).max() <= 2e-3
 
 
+@pytest.mark.parametrize("offset", [1e-20, -1e-20])
+def test_axis_nodes_are_found_to_rounding(offset):
+    """A mesher's r = 1e-20 m on the axis was taken for a no-slip wall of a tiny radius, without a warning."""
+    mesh = grid_mesh(np.linspace(0, 1e-4, 9), np.linspace(0, 1e-3, 21))
+    nodes = mesh.nodes.copy()
+    nodes[nodes[:, 0] == 0.0, 0] = offset
+    case = dict(prescribed_acoustic_pressure={"bottom": 1.0}, specific_acoustic_impedance={"top": 413.0},
+                coordinate_system="axisymmetric")
+    for solve, layer in ((tv.solve_thermoviscous_acoustics, False), (tv.solve_boundary_layer_acoustics, True)):
+        exact, moved = (solve(m, **AIR.arguments(layer), **case).acoustic_pressure
+                        for m in (mesh, Mesh(nodes, mesh.triangles, {}, mesh.boundary_edges)))
+        assert np.abs(moved - exact).max() <= 1e-9
+
+
 def test_a_drive_across_a_wall_or_into_a_corner_of_two_walls_is_stopped():
     points = np.linspace(0, 1e-4, 7)
     mesh = grid_mesh(points, points)
