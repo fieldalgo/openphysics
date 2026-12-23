@@ -462,6 +462,103 @@ def test_a_fields_file_that_lies_about_its_size_is_not_unpacked(saved, tmp_path)
             tracemalloc.stop()
 
 
+def npy(header, body=b"", version=b"\1\0"):
+    """An array file with ``header`` as it stands, padded as numpy pads it."""
+    text = header.encode("latin1")
+    text += b" " * (-(len(text) + 11) % 64) + b"\n"
+    size = len(text).to_bytes(2 if version[0] == 1 else 4, "little")
+    return b"\x93NUMPY" + version + size + text + body
+
+
+SIX = "{'descr': %s, 'fortran_order': False, 'shape': %s, }"
+#: headers that numpy reads as arrays, or whose reading ends in another error than ValueError; none is a float64 (6, 6)
+FOREIGN_ARRAYS = {
+    "800 million elements of no size": npy(SIX % ("[('a', '<f8', (0,))]", "(800000000,)")),
+    "text": npy(SIX % ("'|S8'", "(6, 6)"), b"1.0".ljust(8) * 36),
+    "text of no size": npy(SIX % ("'<U0'", "(800000000,)")),
+    "a boolean in the shape": npy(SIX % ("'<f8'", "(True, 36)"), bytes(288)),
+    "a deep type": npy(SIX % ("(" * 3000, "(6, 6)"), bytes(288)),
+    "complex": npy(SIX % ("'<c16'", "(6, 6)"), bytes(576)),
+    "integers": npy(SIX % ("'<i8'", "(6, 6)"), bytes(288)),
+    "another shape": npy(SIX % ("'<f8'", "(3, 12)"), bytes(288)),
+    "another shape of its size": npy(SIX % ("'<f8'", "(36,)"), bytes(288)),
+    "a short body": npy(SIX % ("'<f8'", "(6, 6)"), bytes(280)),
+    "a long body": npy(SIX % ("'<f8'", "(6, 6)"), bytes(296)),
+    "a broken body": npy(SIX % ("'<f8'", "(6, 6)"), bytes(285)),
+    "a header past the end": b"\x93NUMPY\1\0\xff\xff{'descr': '<f8'",
+    "version 3": npy(SIX % ("'<f8'", "(6, 6)"), bytes(288), b"\3\0"),
+    "nothing": b"",
+}
+
+
+def with_array(folder, target, key, content):
+    """A copy of the results ``folder`` whose ``fields.npz`` holds ``content`` as the array file ``key``."""
+    (target / "summary.json").write_bytes((folder / "summary.json").read_bytes())
+    with zipfile.ZipFile(folder / "fields.npz") as old, zipfile.ZipFile(target / "fields.npz", "w") as new:
+        for name in old.namelist():
+            new.writestr(name, content if name == f"{key}.npy" else old.read(name))
+
+
+@pytest.mark.parametrize("name", FOREIGN_ARRAYS)
+def test_an_array_of_another_kind_is_refused_before_it_is_made(name, saved, tmp_path):
+    """The first took 6.3 GB from a request of 848 bytes; the others ended in another error than the refusal, or lost
+    their imaginary part."""
+    _result, folder = saved
+    with_array(folder, tmp_path, "elasticity_tensor", FOREIGN_ARRAYS[name])
+    tracemalloc.start()
+    try:
+        with pytest.raises(HomogenizedMaterialError, match="no elasticity_tensor in fields.npz"):
+            homogenized_material(tmp_path)
+        assert tracemalloc.get_traced_memory()[1] < 20 * 2 ** 20
+    finally:
+        tracemalloc.stop()
+
+
+@pytest.mark.parametrize("key", ["linear_expansion_coefficient", "thermal_conductivity"])
+@pytest.mark.parametrize("name", ["text", "800 million elements of no size", "another shape"])
+def test_a_thermal_array_of_another_kind_is_refused(key, name, saved, tmp_path):
+    _result, folder = saved
+    with zipfile.ZipFile(folder / "fields.npz") as archive:
+        if f"{key}.npy" not in archive.namelist():
+            (tmp_path / "more").mkdir()
+            source = tmp_path / "more"
+            (source / "summary.json").write_bytes((folder / "summary.json").read_bytes())
+            with zipfile.ZipFile(source / "fields.npz", "w") as new:
+                for member in archive.namelist():
+                    new.writestr(member, archive.read(member))
+                new.writestr(f"{key}.npy", b"")
+            folder = source
+    with_array(folder, tmp_path, key, FOREIGN_ARRAYS[name])
+    with pytest.raises(HomogenizedMaterialError, match="in fields.npz"):
+        homogenized_material(tmp_path)
+
+
+def test_both_orders_and_both_byte_orders_are_read(saved, tmp_path):
+    """numpy states a transposed array as fortran_order True; a big-endian machine writes >f8."""
+    result, folder = saved
+    c = np.asarray(result.tensor)
+    for i, (array, order) in enumerate(((c, "C"), (c, "F"), (c.astype(">f8"), "C"))):
+        content = io.BytesIO()
+        np.save(content, np.array(array, order=order))
+        assert (b"True" in content.getvalue()) == (order == "F")
+        (tmp_path / str(i)).mkdir()
+        with_array(folder, tmp_path / str(i), "elasticity_tensor", content.getvalue())
+        assert homogenized_material(tmp_path / str(i)).material == homogenized_material(folder).material
+
+
+@pytest.mark.parametrize("change", [
+    {"name": "half \ud800 of a pair"}, {"physics_type": "\ud800"}, {"cell_size": {"values": [10 ** 400, 1, 1]}},
+    {"elasticity_tensor": [{"values": [10 ** 400] * 6}] * 6}], ids=["name", "type", "size", "tensor"])
+def test_a_summary_that_cannot_be_shown_or_counted_is_refused(change, saved, tmp_path):
+    _result, folder = saved
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    (tmp_path / "summary.json").write_text(json.dumps({**summary, **change}), encoding="utf-8")
+    (tmp_path / "fields.npz").write_bytes((folder / "fields.npz").read_bytes())
+    with pytest.raises(HomogenizedMaterialError) as caught:
+        homogenized_material(tmp_path)
+    str(caught.value).encode()
+
+
 @pytest.mark.parametrize("key", ["name", "cell_size"])
 def test_a_summary_without_its_cell_is_refused(saved, tmp_path, key):
     _result, folder = saved
