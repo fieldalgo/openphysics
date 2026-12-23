@@ -189,9 +189,9 @@ the file's names, not the document's), so equal names change nothing but what th
 
 `"unplaced": true` on an `import` with a non-empty `occurrence` reads the solid at that occurrence, as an import
 without it does, and then applies the inverse of the occurrence's composed transform, so the body is the product's
-own geometry. The key is part of the import's identity: of the import cache's key, of the key under which a replay
-reads a solid once, and of the mesh key (section 11), so an unplaced and a placed read of one solid are kept apart.
-The move comes after the import's checks and repair, so validity, `accepted` and a hand-over are those of the placed
+own geometry. The key is part of the import's identity in the document, so of the replay's keys and of the mesh key
+(section 11). The read itself is the placed read: a replay reads a solid once, and an unplaced and a placed import of
+one solid share that read, the move applied after it. The move comes after the import's checks and repair, so validity, `accepted` and a hand-over are those of the placed
 solid. It is the kernel's rigid move of the solid: the faces keep their order and sources; where the kernel can only
 move the solid by renumbering its faces, the sources follow the kernel's history, and a face without one is refused
 with `CAD_WORKER` `history`, as version 7 does. The body is the product's own geometry to rounding (about 1e-13 mm on
@@ -217,8 +217,10 @@ where they differ (above) and none differing, 66 to 77 KiB in Hangul. Where a bu
 Studio refuses it with `CAD_SIZE` before any part is read, the message naming the size, and the user can import
 chosen solids into a part or fewer products. The
 server's time limit of a request (60 s + 3 s per MiB) counts each file once too. The worker gives a part
-definition's replay the files it names, from either place, and parses a file once per request, whatever the number
-of part definitions reading it.
+definition's replay the files it names, from either place. A request reads each file once: when an assembly is
+replayed, the worker counts the different solids every part definition imports from a file before replaying any,
+and reads the file whole once for all of them where that count asks for it, whatever the number of part definitions
+reading it. A part definition replayed on its own counts its own imports only.
 
 An instance's `source` (version 16) names a file of the assembly and an occurrence, a list of 1 to 32 integers from
 0, written after `part` and before `placement`; it is refused with `CAD_SCHEMA` at `/instances/<i>/source`
