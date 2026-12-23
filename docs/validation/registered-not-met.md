@@ -1444,6 +1444,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "a post hoc test bounds it at 1e-12"
   - **Impact:** Response spectrum analysis of a supported 3D solid: not established: "K-orthogonality of the residual to the included modes"
 
+### [richards.md](../packages/galerkin/richards.md)
+
+- **Item** ([Validation](../packages/galerkin/richards.md#validation)): Gate: VG2D; Check: 2D Celia-soil box with a flux patch and free drainage, Newton against Picard, both without substeps; Bound: ≤ 1e-6 m; Measured: Picard needed 4 substeps; 0.095 m; Verdict: **registered, not met**
+  - **Cause:** "modified Picard alternates between two states, with the patch nodes near +8 m and near −2 m, and does not converge in any number of iterations"
+  - **Next action:** "the Picard default stays, and Newton is the option for strong flux into dry soil"
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "Newton against Picard, both without substeps"
+- **Item** ([VG2D](../packages/galerkin/richards.md#vg2d)): VG2D is **registered, not met.** On its first step (dt = 300 s, a flux of 0.1 Ks into soil at −2 m) modified Picard alternates between two states, with the patch nodes near +8 m and near −2 m, and does not converge in any number of iterations; the step is halved into 4 substeps, so the two runs no longer solve the same discrete equations, and their heads differ by up to 0.095 m. Newton converges in 5 to 8 iterations per step without substeps. The test prints the verdict and asserts only Newton's substeps; both runs keep M1 and M2 (≤ 1.8e-14). Next action: not registered; the Picard default stays, and Newton is the option for strong flux into dry soil.
+  - **Cause:** "modified Picard alternates between two states, with the patch nodes near +8 m and near −2 m, and does not converge in any number of iterations"
+  - **Next action:** "the Picard default stays, and Newton is the option for strong flux into dry soil"
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "their heads differ by up to 0.095 m"
+
 ### [rotating_machine.md](../packages/galerkin/rotating_machine.md)
 
 - **Item** ([Validation](../packages/galerkin/rotating_machine.md#validation)): Id: T2; Case: SL torque at 10 A over 24 angles against `T_max sin 2(theta - theta_0)` (`T_max` = 0.204 N m); Gate: max error / `T_max` ≤ 5e-3 at N = 192; error falls ≥ 3 times 192 → 384; Measured: 3.5e-2, **8.9e-3: registered, not met**, 2.2e-3; ratio 3.99: met

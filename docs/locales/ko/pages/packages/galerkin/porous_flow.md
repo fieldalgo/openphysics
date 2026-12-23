@@ -104,5 +104,5 @@ SK 기록은 `tests/galerkin/reference_values/scikit-fem/poroelasticity2d.json`�
 ## 한계
 
 - 단상, 강체 골격이며, `mu`, `kappa`, `S`는 영역마다 상수입니다.
-- 불포화 유동과 포르히하이머 항은 없습니다.
+- 불포화 유동([`galerkin.richards`](richards.md) 참고)과 포르히하이머 항은 없습니다.
 - 평면 문제만 다룹니다.
