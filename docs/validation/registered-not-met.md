@@ -2483,6 +2483,26 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "since the polish of amendment 4 finishes the search"
   - **Next action:** not documented
   - **Impact:** Parameter fitting: not established: "the early stop `not_converged`"
+- **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: M2; Check: replication: without σ a weight 2 against the curve's rows twice; with σ a weight 4 against σ / 2; Threshold: 1e-10; Measured: with σ 0; without σ 1.4e-11 (**Haswell 1.4e-8, registered, not met**)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "without σ 1.4e-11 (**Haswell 1.4e-8"
+- **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: M7; Check: `shift_without` against brute-force refits; Threshold: 1e-9 (in standard errors, at least); Measured: **1.75e-9 under SkylakeX, registered, not met** (Haswell met); the Jacobian's relative error is about 1e-8
+  - **Cause:** "the Jacobian's relative error is about 1e-8"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "`shift_without` against brute-force refits"
+- **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: M7; Check: calibration over 400 draws: share of probabilities below 0.05, with σ and without; Threshold: 1.73 % to 8.27 %; Measured: with σ 5.5 % and 3.75 %; **without σ 0.0 % and 47.5 %, registered, not met**: the F test assumes the weights state the curves' relative noise
+  - **Cause:** "the F test assumes the weights state the curves' relative noise"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "without σ 0.0 % and 47.5 %"
+- **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: M7; Check: three exponential curves, the third offset by 3 σ; the control without; Threshold: its probability below 1e-3 and largest, `disagreeing` ["c3"]; the control at least 0.01; Measured: 2.9e-22 and largest; **`disagreeing` ["c1", "c2", "c3"] (0.0022, 6.5e-5), registered, not met**; control 0.86, 0.061, 0.070
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "`disagreeing` ["c3"]"
+- **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: R2; Check: 200 random linear fits of 2–4 curves: cost against the brute-force constrained optimum; covariance against the closed form; left out against deleted; Threshold: 1e-6; 1e-6; bit for bit; Measured: every converged cost; **covariance: 14 of 200 seeds (Haswell 15) over 1e-6 (largest 9.5e-4), registered, not met**, each with a curve at offset 1e6 (outputs rounded to about 1e-10 against differences of about 1e-5); left out identical
+  - **Cause:** "each with a curve at offset 1e6 (outputs rounded to about 1e-10 against differences of about 1e-5)"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "covariance against the closed form"
 
 ### [flow2d.md](../packages/simcase/flow2d.md)
 
