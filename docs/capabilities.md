@@ -102,6 +102,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Crack-tip J-integral and stress intensity | 2D | steady | linear | `fracture` | Python only | no | [page](packages/galerkin/fracture2d.md#validation) |
 | Fatigue life from a load history | post-processing | — | — | `fatigue` | `results.fatigue` | no | [page](packages/simcase/fatigue_life.md#validation) |
 | Plates and shells | 2D plate, 3D shell | steady | linear | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | yes | [page](packages/simcase/mechanics_shell.md#validation) |
+| Failure of composite laminates: ply stresses, criteria, ply discount | post-processing | — | — | `laminate_failure` | Python only | no | [page](packages/galerkin/laminate_failure.md#validation) |
 | Natural frequencies of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_modes` | Python only | no | [page](packages/galerkin/plate_shell_modes.md#validation) |
 | Linear buckling of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_buckling` | Python only | no | [page](packages/galerkin/plate_shell_buckling.md#validation) |
 | Frames and trusses: forces, modes and buckling | 3D beams | steady, modal | linear | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | yes | [page](packages/simcase/frame3d.md#validation) |

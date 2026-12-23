@@ -334,7 +334,7 @@ def shell_model(mesh, *, held, held_vertices, isotropic=None, laminate=None):
         modulus = largest_modulus(layers)
         section = (a / (modulus * length), b / (modulus * length ** 2), d / (modulus * length ** 3),
                    s / (modulus * length), None, thermal)
-        c, sn = _sh.material_rotation(geo, axis)
+        c, sn = _laminate_common.material_rotation(geo.frame, axis)
         a_t, b_t, d_t, s_t, _ = _sh.facet_section(c, sn, section)
         ke, local, _ = _sh.laminate_element_stiffness(geo, a_t, b_t, d_t, s_t)
     dofs = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(nt, 36)
