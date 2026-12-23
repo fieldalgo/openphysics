@@ -1011,7 +1011,12 @@ As version 11 section 9 on the ten-node mesh, with these changes:
   Where PyAMG is installed on the server (`galerkin[amg]`, which a `simcase[studio]` install brings except on
   Linux aarch64 and Windows ARM64, where PyPI has no PyAMG wheel), the iteration is preconditioned with one
   smoothed-aggregation AMG V-cycle in place of the diagonal; which systems are iterated, the factorization and
-  its guard, and the acceptance of the result are the same. Since PyAMG is optional, the same document can be
+  its guard, and the acceptance of the result are the same. Its iteration cap is lower: min(⌈100 n^(1/3)⌉, 2,500)
+  in place of ⌈100 n^(1/3)⌉, of which the first solve takes three fifths (at most 1,500), and the budget summed
+  over the solve's right-hand sides is that cap × n / 10,000. Accepted AMG solves on the order 2 CAD path took
+  204 to 680 iterations in all (18,759 to 973,038 unknowns, two right-hand sides), so a system the AMG
+  iteration does not accept is refused within minutes instead of running into the run's time limit. The
+  diagonal iteration, the heat solve's iteration and the factorization keep their caps. Since PyAMG is optional, the same document can be
   solved on one server and refused on another: the refusal says which preconditioner was used.
 - **Loads not yet checked by the engine.** The engine's order 2 path was checked under thermal strain only;
   the pressure and force loads above are compared with an independent ten-node solve (track H) before their
@@ -1095,9 +1100,12 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
 - **A system that is not solved.** Where the iteration is not accepted and a factorization would not fit the
   memory limit (section 15.4), the run is refused with `CAD_STRUCTURE` `reason` `unsolved`, `params`
   `{"reason", "unknowns", "factor_mb", "limit_mb", "preconditioner", "element_order"}` (`factor_mb` the
-  factorization's model, `limit_mb` the run's memory limit, `preconditioner` `"amg"` or `"diagonal"`), and the
-  advice to use a larger mesh size or element order 1; without PyAMG the message adds that installing it may
-  solve the system.
+  factorization's model, `limit_mb` the run's memory limit, `preconditioner` `"amg"` or `"diagonal"`). The message: "The elastic system
+  of {n} second-order unknowns was not solved: its iteration ({preconditioner} preconditioner) was not
+  accepted, and factoring it would need about {factor_mb} MB, over the {limit_mb} MB limit. Use a larger mesh
+  size or element order 1, or remove small features that keep the mesh fine; a model whose factorization fits
+  the {limit_mb} MB limit is factored instead." With the diagonal preconditioner its last sentence ends "…is
+  factored instead; installing PyAMG (galerkin[amg]) on the server may also solve it."
 - The estimate route answers with the order 2 counts (`element_order`, `quadratic_nodes`, `unknowns` and
   `limits.unknowns`); `quadratic_nodes` is then max(0, ⌈unknowns / 3 − N⌉), N the estimated nodes. While the
   structure's solver path is open (at order 1 when its free unknowns from above exceed 10,000, at order 2
