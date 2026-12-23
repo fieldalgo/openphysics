@@ -35,6 +35,12 @@ nothing beyond NumPy and SciPy.
     `eps^2 = (5 d/L)^3`, `d` the cell's inscribed diameter and `L` the square root of the mesh area. A change of
     units therefore changes nothing (gate U1);
   - `limiter="barth_jespersen"`, or `"none"`;
+
+  **Weak shocks: use Barth–Jespersen.** With K = 5, Venkatakrishnan's limiter barely acts on weak shocks. A shock
+  of p2/p1 = 1.1 moving through the 1 × 0.05 strip, measured over the density jump: Venkatakrishnan leaves an
+  undershoot of 0.11, 0.14 and 0.15 below the jump and 0.044–0.050 above it at h = 1/100, 1/200 and 1/400, and
+  refining does not reduce it. Barth–Jespersen gives at most 0.005 below and 0.014 above. A different K would need its
+  own validation.
   - `reconstruction="constant"` gives the first-order scheme.
 
   If a limited edge state of a cell has `rho <= 0` or `p <= 0`, that cell's gradients are set to zero for that
@@ -234,6 +240,8 @@ code; their numbers are those above.
 - Inviscid only (no viscosity, heat conduction or no-slip walls), 2D, one calorically perfect ideal gas.
 - Explicit time stepping with a global time step; steady states by time marching only.
 - No positivity-preserving limiter: a state that loses positivity is refused, not repaired.
+- The default limiter leaves oscillations of 0.1–0.15 of the jump at weak shocks (p2/p1 ≈ 1.1); use
+  `limiter="barth_jespersen"` there (above).
 - The subsonic boundary conditions reflect sound (above).
 - `SupersonicOutflow` is not exact where gas enters (above, X1).
 - A `SubsonicOutflow` pressure at or below the normal-shock pressure of a supersonic exit has no effect (counted and
