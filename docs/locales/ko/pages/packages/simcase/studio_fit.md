@@ -55,9 +55,14 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/fit 을 �
   않음, 범위 안에서 정해지지 않음). 표준오차가 있는 값은 그 표준오차의 첫 두 유효숫자보다 한 자리 더(p =
   floor(log10 SE)일 때 10^(p − 2) 자리)에서 반올림하고, 표준오차와 구간도 같은 자리에서 보입니다. 표준오차가 없는
   값은 유효숫자 6자리입니다. 전체 값은 각 숫자의 도움말이고, **전체 자릿수**를 켜면 그 자리에 보입니다. 각
-  매개변수의 단위는 범위의 단위와 SI 사이에서 바꿀 수 있습니다.
-- **그 밖:** 맞춤이 강한 상관으로 표시한 쌍을 표시한 상관 행렬, 맞춤이 보고한 그대로의 데이터가 정하는 것(특잇값과
-  정해지지 않는 방향과 그 비), 야코비안 줄(방식, 걸음, 출력 잡음과 출처), 비용, 행, σ, 자유도, σ를 추정할 때 s²,
+  매개변수의 단위는 범위의 단위와 SI 사이에서 바꿀 수 있습니다. 맞춤이 어떤 매개변수를 고정하면(정해지지 않거나
+  경계에 있을 때: 경계에서 표준오차 하나 이내) 다른 매개변수의 항목에는 맞춤의 `conditional on <이름>`이 있고,
+  페이지는 그것을 그 구간 옆에 보입니다.
+- **맞음의 정도**는 맞춤이 주는 그대로(`goodness_of_fit`): σ가 있으면 χ², 그 자유도, 축소 χ², 확률; σ가 없으면 잔차
+  표준편차. 맞춤의 보고가 "the residuals are larger than sigma explains; the intervals assume that the model is
+  right"라고 하면 페이지가 그 문장을 보입니다. 페이지는 이 가운데 어느 것도 계산하지 않습니다.
+- **그 밖:** 맞춤이 강한 상관으로 표시한 쌍을 표시한 상관 행렬, 맞춤이 보고한 그대로의 데이터가 정하는 것(`identifiability`
+  블록: 특잇값 비와 그 문턱을 기록의 표기 그대로, 정해지지 않는 방향과 그 비), 야코비안 줄(방식, 걸음, 출력 잡음과 출처), 비용, 행, σ, 자유도, σ를 추정할 때 s²,
   실행 수와 초, 모든 시작점.
 - **언어.** 페이지는 영어와 한국어입니다. 고정된 표시와 상태는 번역하고, 맞춤의 자유 문구(SciPy의 메시지, 실행
   오류)는 영어 원문 그대로 표시해 둡니다.
@@ -65,8 +70,8 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/fit 을 �
 ## 기록과 세션
 
 끝난 맞춤은 `studio-fit-run-v1` 기록입니다: `{result, run, kind, document, document_sha256, spec, csv_text,
-csv_sha256, fit, fitted_document, curve, seconds}`. `fit`은 바꾸지 않은 `FitResult.as_dict()`(형식
-`simcase-fit-v1`), `fitted_document`는 `FitResult.save`가 `model.json`으로 쓰는 것, `spec`은 맞춤에 준 spec(CSV는
+csv_sha256, fit, report, fitted_document, curve, seconds}`. `fit`은 바꾸지 않은 `FitResult.as_dict()`(형식
+`simcase-fit-v1`), `report`는 `FitResult.report()`의 텍스트, `fitted_document`는 `FitResult.save`가 `model.json`으로 쓰는 것, `spec`은 맞춤에 준 spec(CSV는
 `data.csv`로 적음), `csv_sha256`은 보낸 CSV 바이트의 SHA-256입니다. `curve`는 보기, x 값(선분이면 그 시작점(미터)과
 방향), 모델 값, 행에서의 곡선, 신뢰대 또는 신뢰대가 없는 이유, 각 매개변수의 SI 단위를 담습니다. 기록은 최대
 8,000,000바이트이고, 서버는 마지막 끝난 맞춤 네 개와 실패한 맞춤 네 개를 둡니다.
@@ -86,15 +91,14 @@ csv_sha256, fit, fitted_document, curve, seconds}`. `fit`은 바꾸지 않은 `F
 - 문서 종류 둘, 물리 항목 하나; 매개변수 최대 넷; 한 번에 하나의 맞춤을 직렬로(작업자 없음).
 - 신뢰대는 선형화한 것이고 경계에 있는 매개변수에 대한 조건부입니다. 예측대가 아니며, 맞춤의 구간은 모델이
   옳다고 가정합니다.
-- `simcase.fit`의 다음 판을 기다리는 것: 각 구간 옆의 매개변수별 "조건부" 표시, 맞춤이 보고하는 식별 가능성 비와
-  그 문턱, 축소 카이제곱과 그 문장. 앞의 둘은 맞춤이 제공하면 페이지가 기록에서 읽습니다.
 
 ## 검사
 
 코드보다 먼저 고정한 문턱과 주입 결함으로 등록한 관문:
 [`tests/simcase/test_studio_fit.py`](../../../../../../tests/simcase/test_studio_fit.py)(기록과 `simcase.fit`의 비트
 단위 일치; 독립 유한차분에 대한 신뢰대 1e-9 이내, 판의 닫힌 해에 대해 1 mm와 0.5 mm에서 2 % 이내, 측정 0.28 %와
-0.13 %; 행에서의 곡선 1e-12 이내; CSV와 spec 거부; 2초 안의 취소; 세션 왕복; 상태; SI의 잔차와 오차 막대),
+0.13 %; 행에서의 곡선 1e-12 이내; CSV와 spec 거부; 2초 안의 취소; 세션 왕복; 상태; SI의 잔차와 오차 막대;
+맞춤이 주는 그대로의 조건부 표시, 맞음의 정도와 문장),
 [`tests/simcase/studio_fit.cjs`](../../../../../../tests/simcase/studio_fit.cjs)(영어와 한국어 문구, 숫자 형식의
 정확한 문자열, 신뢰대 규칙)와 브라우저 검사 `tools/studio_browser/fit_browser.mjs`(1440 × 900과 390 × 844, 거부,
 취소, 콘솔 오류나 CSP 위반 없음, 100 ms 안의 다시 그리기).
