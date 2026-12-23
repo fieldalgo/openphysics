@@ -223,6 +223,18 @@ Lamé thick cylinder in plane strain with roller supports (11,687 unknowns) 0.01
 differing by 5e-17 and 5e-14. PyAMG has wheels for Linux x86_64, macOS and Windows x86_64, not for Linux
 aarch64 or Windows ARM64. macOS and Windows were not run.
 
+### AMG only where the diagonal does not converge (`"diagonal_then_amg"`)
+
+`preconditioner="diagonal_then_amg"` iterates with the diagonal first. Where that iteration does not converge within its
+cap, the right-hand side is solved once more from zero with the AMG preconditioner above, on the same terms and under
+AMG's cap, before the factorization is built. What the diagonal solves keeps its bits, and so does what the
+factorization solves after both; a correction refused with iterations left goes to the factorization as without the option. Later
+right-hand sides of the same operator start with AMG, except in `ThermoelasticOperator3D`, whose every solve starts
+as a new one would. The option needs PyAMG as `"amg"` does. `solver_path` names the preconditioner that solved, with
+the iterations of both.
+
+simcase's mesh-level elastic solve (Studio's first-order CAD structures) uses it where PyAMG loads.
+
 ### Which path a solve took (`solver_path`)
 
 Each `Elasticity3DResult` of `solve_elasticity_3d`, `solve_thermoelasticity_3d` and

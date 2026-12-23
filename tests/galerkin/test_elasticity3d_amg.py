@@ -344,7 +344,7 @@ def test_def_the_keyword_is_validated(value):
                   lambda: solve_thermoelasticity_3d(mesh, temperature=np.full(mesh.num_nodes, 300.0),
                                                     stress_free_temperature=300.0, linear_expansion_coefficient=1e-5,
                                                     preconditioner=value, **keywords)):
-        with pytest.raises(ValueError, match='preconditioner must be "diagonal" or "amg"'):
+        with pytest.raises(ValueError, match='preconditioner must be "diagonal", "amg" or "diagonal_then_amg"'):
             solve()
 
 

@@ -139,6 +139,13 @@ def _by_tet(mesh, value):
     return np.full(len(mesh.tets), float(value))
 
 
+def _preconditioner():
+    """galerkin's ``preconditioner``: the diagonal, and where that does not converge AMG before a factorization, where
+    PyAMG loads. What the diagonal solves keeps its bits either way."""
+    from .structure3d_p2 import amg_available
+    return "diagonal_then_amg" if amg_available() else "diagonal"
+
+
 def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
                            temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None,
                            thermal_strain=None):
@@ -176,7 +183,7 @@ def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisso
     prescribed = {(int(n), int(c)): float(v) for (n, c), v in prescribed_displacement.items()}
     _check_supports(mesh, prescribed)
     common = dict(youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, prescribed_displacement=prescribed,
-                  traction=traction or None)
+                  traction=traction or None, preconditioner=_preconditioner())
     if temperature is None:
         from galerkin.elasticity3d import solve_elasticity_3d
         solution = solve_elasticity_3d(mesh, **common)
@@ -213,7 +220,8 @@ class LinearElastic3D:
             _check_supports(self.mesh, self.prescribed)
             self._operator = ThermoelasticOperator3D(
                 self.mesh, youngs_modulus=self.youngs_modulus, poisson_ratio=self.poisson_ratio,
-                prescribed_displacement=self.prescribed, traction=self.traction or None)
+                prescribed_displacement=self.prescribed, traction=self.traction or None,
+                preconditioner=_preconditioner())
         extra = {} if thermal_strain is None else dict(thermal_strain=np.asarray(thermal_strain, dtype=float))
         solution = self._operator.solve(temperature=np.asarray(temperature, dtype=float),
                                         stress_free_temperature=float(stress_free_temperature),
