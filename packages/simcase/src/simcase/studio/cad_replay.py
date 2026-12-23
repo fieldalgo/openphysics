@@ -670,6 +670,11 @@ def cache_dir():
 CACHE_BUDGET_ENV = "OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S"
 
 
+#: Variables the worker reads for tests alone: the test's own limit on a request's samplings (the worker's
+#: replay.rs). Tests run the worker directly with them; the server never passes them on (``worker_env``).
+WORKER_TEST_ONLY_ENV = ("OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S",)
+
+
 def worker_env(budget):
     """The worker's environment: the server's, with ``OPENPHYSICS_CAD_STEP_CACHE`` set to the import
     cache directory (section 4) or removed when there is none, so the worker never uses a cache the
@@ -678,8 +683,12 @@ def worker_env(budget):
     ``budget`` (s) is the shortest time limit of any request on the same file text, ``time_limit(doc)``: the worker writes what a request read into the cache only when the
     request ended within it. A request the server stops at its limit, or one that only a longer limit let
     finish, so leaves the cache as it was, and a later request on the same text reads as this one did:
-    its result does not depend on what the cache holds."""
-    env = {k: v for k, v in os.environ.items() if k not in ("OPENPHYSICS_CAD_STEP_CACHE", CACHE_BUDGET_ENV)}
+    its result does not depend on what the cache holds.
+
+    A variable that only tests give the worker (``WORKER_TEST_ONLY_ENV``) is never passed on, so a server whose
+    environment happens to hold one answers as any other."""
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("OPENPHYSICS_CAD_STEP_CACHE", CACHE_BUDGET_ENV, *WORKER_TEST_ONLY_ENV)}
     where = cache_dir()
     if where is not None:
         env["OPENPHYSICS_CAD_STEP_CACHE"] = where
