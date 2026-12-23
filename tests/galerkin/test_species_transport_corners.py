@@ -150,7 +150,9 @@ def test_the_inflow_counts_what_enters_and_not_what_leaves_through_the_same_tag(
     lid = np.concatenate([m.boundary_edges["left"], m.boundary_edges["top"]])
     mesh = Mesh(m.nodes, m.triangles, {**m.boundary, "lid": np.unique(lid)}, {**m.boundary_edges, "lid": lid})
     for up in (0.2, 3.0):                                              # with 3.0 more leaves by the top than enters
-        r = solve(mesh, {"lid": 1.0, "right": 0.0}, (1.0, up), mass_transfer={"bottom": OPEN["top"]})
+        # the solver names "left", whose edges the lid also holds: it looks for a value tag by tag
+        with pytest.warns(st.InflowWithoutInletValueWarning, match="'left'"):
+            r = solve(mesh, {"lid": 1.0, "right": 0.0}, (1.0, up), mass_transfer={"bottom": OPEN["top"]})
         assert r.shared_nodes == {"A": {"lid": {"right": 1}}}          # no inflow there: the one given last
         assert r.prescribed_inflow["A"] == {"lid": {"requested": pytest.approx(1.0, rel=1e-12),
                                                     "actual": pytest.approx(1.0, rel=1e-12)}}

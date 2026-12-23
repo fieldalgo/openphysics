@@ -42,6 +42,7 @@ def test_the_warning_follows_the_solved_maximum(stabilization):
         assert [d.path for d in warnings] == ([SPECIES] if beyond else [])      # B is 2 mol/m^3 everywhere
         if beyond:
             assert "0 to 1 mol/m^3" in warnings[0].message
+            assert f"{max(c.max() - 1.0, -c.min()):.3g} mol/m^3 outside" in warnings[0].message
             assert ('stabilization "supg"' in warnings[0].message) == (stabilization == "none")
     assert seen == {True, False}
 
