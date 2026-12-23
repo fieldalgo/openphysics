@@ -28,6 +28,9 @@ state; there is no continuation in the applied potential.
   solved once more from the zero-overpotential start (``first_step_restarted``). The potentials are algebraic, so
   where the step has a single solution the start does not choose it; a restarted first step that reaches a clearly
   negative concentration is refused, and an ordinary step that does warns (take smaller steps).
+  Where the first step was restarted or a species fell below its start by more than half of it, the same interval is
+  also taken as two half steps; a disagreement in an electrode's current refuses a restarted step and warns otherwise
+  (``first_step_halved``; the run keeps the full step's states).
 - The scale of the two current rows is at least the rounding floor of their terms at the absolute level, so that a
   potential far from 0 V converges; the floor's excess over the rows' own scale is reported per row and per porous
   electrode, warned above 1e6, and refused above 1e10 (``ROUNDING_REFUSAL``) at an accepted state of a document
@@ -40,6 +43,7 @@ the electrolyte; boundary currents and species fluxes are positive when they ent
 """
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass, field
 from collections.abc import Mapping
 from types import MappingProxyType
@@ -294,6 +298,9 @@ class TransientCurrentDistributionResult(ResultSurface):
     first_step_restarted: bool = False
     #: why the first attempt of a restarted first step stopped (the engine's words), else ""
     first_attempt: str = ""
+    #: whether the first step was also taken as two half steps to judge it (restarted, or a species fell below its
+    #: start by more than HALVING_FALL of it): the halves only judge, the states are the full steps'
+    first_step_halved: bool = False
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -1599,6 +1606,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
         relative_residual=0.0)]
     u, restarted, first = u0, False, ""
     largest = max(float(np.max(np.abs(c))) for c in c0)
+    halved = False
     for k in range(1, len(times)):
         dt = times[k] - times[k - 1]
         prev, _ = asm.split(u)
@@ -1608,9 +1616,16 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
         else:
             u, it, rel = solver.solve(u, prev, dt)
         _judge_step(asm, u, largest, times[k], restarted and k == 1, first)
-        states.append(_result(asm, solver, u, it, rel, prev, dt, ptags, btags, ctags, stags))
+        state = _result(asm, solver, u, it, rel, prev, dt, ptags, btags, ctags, stags)
+        if k == 1 and (restarted or _fell(asm, solver, c0, u)):
+            halved = True
+            words = _judge_halves(asm, geo, solver, dirichlet, u0, prev, dt, state, restarted, first,
+                                  (ptags, btags, ctags, stags))
+            if words:
+                state = dataclasses.replace(state, warnings=tuple(state.warnings) + (words,))
+        states.append(state)
     return TransientCurrentDistributionResult(time=_ro(times), states=tuple(states), first_step_restarted=restarted,
-                                              first_attempt=first)
+                                              first_attempt=first, first_step_halved=halved)
 
 
 #: an accepted transient step whose smallest concentration is below -NEGATIVE_STEP times the largest initial
@@ -1637,6 +1652,80 @@ def _judge_step(asm, u, largest, t, restarted, first):
     warnings.warn(f"the step to t = {t:.6g} s reached a negative concentration of {name} ({value:.4g} mol/m^3, below "
                   f"-{NEGATIVE_STEP:g} times the largest initial concentration): the step may have several solutions; "
                   "take smaller steps", UserWarning, stacklevel=3)
+
+
+#: a first step is also judged against two half steps where a species fell below its start by more than HALVING_FALL
+#: of its own start (or where it was restarted)
+HALVING_FALL = 0.5
+#: the full step and its halves disagree where an electrode's currents differ in sign, or by more than this share of
+#: the larger (backward Euler's own error over one step is of order dt; the halves differ by about half of it)
+HALVING_TOLERANCE = 0.5
+#: an electrode whose currents are within HALVING_DEAD_BAND of the largest electrode current is not compared
+HALVING_DEAD_BAND = 1e-9
+
+
+def _fell(asm, solver, c0, u):
+    """Whether some species fell below its start by more than HALVING_FALL of its own start at a free node (a node
+    where that concentration is not prescribed; the eliminated species is free where no species is prescribed)."""
+    N = asm.N
+    c1, _ = asm.split(u)
+    fixed = [solver.fixed[i * N:(i + 1) * N] for i in range(asm.unknown_species)]
+    any_fixed = np.logical_or.reduce(fixed) if fixed else np.zeros(N, dtype=bool)
+    for i, (a, b) in enumerate(zip(c0, c1)):
+        start = float(np.max(np.abs(a)))
+        free = ~fixed[i] if i < asm.unknown_species else ~any_fixed
+        if start > 0 and free.any() and float(np.max((a - b)[free])) > HALVING_FALL * start:
+            return True
+    return False
+
+
+def _electrode_currents(asm, state):
+    """Electrode -> current at a state: porous electrodes' faradaic current, kinetic boundary electrodes' inward
+    current."""
+    out = {name: float(v) for name, v in state.faradaic_current_per_depth.items()}
+    out.update({tag: float(state.inward_current_per_depth[tag]) for tag in asm.electrodes
+                if tag in state.inward_current_per_depth})
+    return out
+
+
+def _judge_halves(asm, geo, solver, dirichlet, u0, prev, dt, state, restarted, first, tags):
+    """The first step's interval taken as two half steps from the same initial state (the first half as the first
+    step is solved, with its restart rule). A disagreement in an electrode's current is a stop on a restarted step
+    (``reason = "step-halving"``) and a UserWarning otherwise; returns the warning's words or ""."""
+    import warnings
+    full = _electrode_currents(asm, state)
+    try:
+        (u1, it1, rel1), _r, _f = _first_step(asm, geo, solver, dirichlet, u0, prev, dt / 2)
+        mid, _ = asm.split(u1)
+        mid = [m.copy() for m in mid]
+        u2, it2, rel2 = solver.solve(u1, mid, dt / 2)
+        half = _electrode_currents(asm, _result(asm, solver, u2, it2, rel2, mid, dt / 2, *tags))
+        found = None
+        scale = max([abs(v) for v in (*full.values(), *half.values())], default=0.0)
+        for name, a in full.items():
+            b = half.get(name, 0.0)
+            big = max(abs(a), abs(b))
+            if big <= HALVING_DEAD_BAND * scale:
+                continue
+            if a * b < 0 or abs(a - b) > HALVING_TOLERANCE * big:
+                found = f"disagree at {name!r} ({a:.4g} against {b:.4g} A/m)"
+                break
+    except (ElectrochemistryConvergenceError, RuntimeError) as exc:
+        if not _stopped_step(exc):
+            raise
+        found = "disagree: the half steps did not converge"
+    if found is None:
+        return ""
+    if restarted:
+        exc = ElectrochemistryConvergenceError(
+            f"the restarted first step and the same interval in two half steps {found}: the backward-Euler step may "
+            "have more than one solution, and the restart may have found another one", ())
+        exc.first_step_restarted, exc.first_attempt, exc.reason = True, first, "step-halving"
+        raise exc
+    words = (f"the first step and the same interval in two half steps {found}: the step may have several solutions; "
+             "take smaller steps")
+    warnings.warn(words, UserWarning, stacklevel=3)
+    return words
 
 
 def _stopped_step(exc):

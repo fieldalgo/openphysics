@@ -570,9 +570,14 @@ RESTARTED = ("The first step stopped from the initial state (each porous solid a
 #: the words of a refusal whose restarted first step reached a clearly negative concentration
 RESTARTED_NEGATIVE = ("The first step stopped from the initial state (each porous solid at 0 V{first}); from the "
                       "zero-overpotential start it converged to a clearly negative concentration, which is refused. ")
+#: the words of a refusal whose restarted first step disagreed with the same interval in two half steps
+RESTARTED_HALVES = ("The first step stopped from the initial state (each porous solid at 0 V{first}); from the "
+                    "zero-overpotential start it converged to a state that the same interval in two half steps does "
+                    "not reproduce, which is refused. ")
 #: the next step of each reason the engine gives for a stop
 NEXT_STEPS = {
     "negative-concentration": "Next step: take smaller first steps: put the first study time closer to 0",
+    "step-halving": "Next step: take smaller first steps: put the first study time closer to 0",
     "rounding": ("Next step: measure the potentials from a nearby level (an equilibrium potential and its collector "
                  "lowered together), or ask for a larger current"),
 }
@@ -585,7 +590,7 @@ def _advice(exc, _kwargs=None):
     if not getattr(exc, "first_step_restarted", False):
         return step
     first = getattr(exc, "first_attempt", "")
-    words = RESTARTED_NEGATIVE if reason == "negative-concentration" else RESTARTED
+    words = {"negative-concentration": RESTARTED_NEGATIVE, "step-halving": RESTARTED_HALVES}.get(reason, RESTARTED)
     return words.format(first=f": {first}" if first else "") + step
 
 
@@ -633,6 +638,7 @@ def run(doc, verbose=True):
     result = cls(doc, mesh, region_materials, function, kwargs, solved, timings, [])
     result.flag_negative_concentration()
     result.flag_rounding()
+    result.flag_halves()
     result.flag_restart()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
@@ -872,6 +878,26 @@ class Electrochemistry2DRunResult:
             found = Diagnostic("W-ROUNDING-RESOLUTION", where, text)
             self.doc.diagnostics.append(found)
             self.diagnostics.append(found)
+
+    def flag_halves(self):
+        """W-STEP-HALVES-DISAGREE when the engine's first step and the same interval in two half steps disagree (the
+        step may have several solutions), at the porous electrode named, else at the physics entry."""
+        import re
+        from physmat.units import Diagnostic
+        if not self.transient:
+            return
+        name = common.entry(self.doc)[0]
+        porous = set((common.entry(self.doc)[1].get("porous_electrodes") or {}))
+        for state in self.solved.states[1:2]:
+            for text in getattr(state, "warnings", ()):
+                if not text.startswith("the first step and the same interval in two half steps"):
+                    continue
+                at = re.search(r" disagree at '([^']+)' ", text)
+                where = (f"physics.{name}.porous_electrodes.{at.group(1)}" if at and at.group(1) in porous
+                         else f"physics.{name}")
+                found = Diagnostic("W-STEP-HALVES-DISAGREE", where, text)
+                self.doc.diagnostics.append(found)
+                self.diagnostics.append(found)
 
     def result_lines(self) -> list:
         phi = self.electric_potential
