@@ -246,7 +246,7 @@ const keptMaterials=createKeptMaterials({request:(url,body)=>studioRequest('POST
 const m3View=m3Slots[0].view=createModel3dView({$,ui,kept:keptMaterials,notice:text=>notice(text),render:()=>render(),request:(url,body)=>cadTasks.request(url,body),get:url=>studioRequest('GET',url),
  onDraft:()=>refreshInputIssues(),onHistory:()=>{updateHistory();refreshPersistence();},projectLine:()=>projectLine(),onOpened:()=>{m3Baseline=m3View.contentStamp();},
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
-// Transient magnetics (2D): its own page, like the 3D view's; Save and Open of its sessions are its own.
+// 2D magnetics: its own page, like the 3D view's; Save and Open of its sessions are its own.
 const magView=createMagnetics2dView({$,ui,notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // Plates and shells: its own page too; Save and Open of its sessions and documents are its own.

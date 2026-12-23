@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// Transient magnetics (2D): the documents its setters write, the records it draws, its sessions and words
+// 2D magnetics: the documents its setters write, the records it draws, its sessions and words
 // (workspace-magnetics2d.mjs, workspace-magnetics2d-session.mjs).
 // Pre-registered (fixed before implementation, 2026-12-21; never loosened; amendments A3, A4):
 //  S1  from each example, the value setters set a drive, a material value and the times (or the speed, or the
@@ -101,7 +101,7 @@ test('K2: the tree shows the kind and every value the screen sets',()=>{
  const docs=read(FIXTURES,'magnetics2d-documents.json');
  const rows=name=>M.treeRows(docs[name]).map(r=>`${r[1]}: ${r[2]}`).join('\n');
  const e1=rows('e1');
- for(const w of ['Transient magnetics: Eddy currents in time','Materials: copper: μr 1, σ 5.8e7 S/m','Drives: a: Sine current 1 A, 2 kHz (region a)','Flux walls: left: 0 Wb/m','Times: 201 (0…0.001 s)'])assert.ok(e1.includes(w),w);
+ for(const w of ['2D magnetics: Eddy currents in time','Materials: copper: μr 1, σ 5.8e7 S/m','Drives: a: Sine current 1 A, 2 kHz (region a)','Flux walls: left: 0 Wb/m','Times: 201 (0…0.001 s)'])assert.ok(e1.includes(w),w);
  const m1=rows('m1');
  for(const w of ['Rotating machine in time','Windings: a: current 0 A','Magnets: magnet: radial_sinusoid, B_r 1.2 T','Flux walls: outer: 0 Wb/m','Rotor speed: 9000 deg/s'])assert.ok(m1.includes(w),w);
  assert.ok(rows('m3').includes('Rotor angles: 9 (0…15 deg)'));
@@ -169,7 +169,7 @@ test('the torque note says what the machine\'s cell diagonals and sectors do to 
 
 test('K5: version 2 digests; a Studio without these rows refuses each session in its own words',async()=>{
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-magnetics2d-session.mjs'),'utf8');
- const older=source.replace(/^ \{kind:(EDDY|MACHINE|STATIC),fields:.*$/gm,'').replace(/from '\.\//g,`from '${STATIC}`);
+ const older=source.replace(/^ \{kind:(EDDY|MACHINE|STATIC|HARMONIC|HEATING),fields:.*$/gm,'').replace(/from '\.\//g,`from '${STATIC}`);
  assert.notEqual(older,source);
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'magnetics2d-before-'));
  try{
