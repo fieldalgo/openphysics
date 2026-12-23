@@ -16,7 +16,7 @@ from reference_loader import load_reference
 from galerkin.adaptive_elasticity import solve_elasticity_adaptive
 from galerkin.mesh import Mesh
 
-RECORD = Path(__file__).parent / "reference_values" / "scikit-fem" / "adaptive_elasticity_lshape.json"
+RECORDS = Path(__file__).parent / "reference_values" / "scikit-fem"
 MESHES = 5
 PARTS = ("element", "jump", "roller", "traction")
 
@@ -35,7 +35,7 @@ def mesh_of(ref, i):
 
 
 def test_x_stored_skfem_displacement_and_estimator():
-    ref = load_reference(RECORD)
+    ref = load_reference(RECORDS / "adaptive_elasticity_lshape.json")
     assert ref.record["consumers"] == ["tests/galerkin/test_crosscheck_skfem_adaptive_elasticity.py"]
     stopwatch, worst = crosscheck.Stopwatch(), dict.fromkeys(("displacement", *PARTS), 0.0)
     for i in range(MESHES):
