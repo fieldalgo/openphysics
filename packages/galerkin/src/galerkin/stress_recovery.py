@@ -19,6 +19,9 @@ from .core.checks import one_of
 
 __all__ = ["LinearCellStiffness", "linear_cell_stiffness"]
 
+#: a stress below this part of the largest one, or of E times displacement/size, is rounding
+ROUNDING = 1e-9
+
 
 @dataclass(frozen=True)
 class LinearCellStiffness:
@@ -42,12 +45,14 @@ def _per_cell(mesh, value, name, count):
     return np.array([float(value.get(region, np.nan)) for region in names])[regions]
 
 
-def linear_cell_stiffness(mesh, stress, *, youngs_modulus, poisson_ratio, plane=None):
+def linear_cell_stiffness(mesh, stress, *, youngs_modulus, poisson_ratio, plane=None, displacement=None):
     """The ``LinearCellStiffness`` of every connected body of a linear mesh, the stiffest first.
 
     mesh: a ``Mesh`` (triangles; plane 'stress' or 'strain') or a ``Mesh3D`` (plane None). stress: the solver's, one per cell:
     (T, 3) Pa in the order xx, yy, xy (further columns are ignored), or (T, 3, 3). youngs_modulus (Pa) and poisson_ratio:
-    scalars or {region name: value}, isotropic.
+    scalars or {region name: value}, isotropic. displacement (m, a row per node; further rows are ignored): with it a body that
+    moves without strain gets ratio 1 instead of one from the rounding of its stress. A body whose stress is below 1e-9 of the
+    largest body's gets 1 as well.
 
     The ratio is 1 - e/U, not below 0, with U the elastic energy of the stress and e that of its difference from the averaged
     one. It has no fitted constant. Under prescribed displacements the reactions are 1/ratio times too large,
@@ -101,12 +106,16 @@ def linear_cell_stiffness(mesh, stress, *, youngs_modulus, poisson_ratio, plane=
 
     links = coo_array((np.ones(cells[:, 1:].size), (np.repeat(cells[:, 0], corners - 1), cells[:, 1:].ravel())), shape=(len(x),)*2)
     body = connected_components(links, directed=False)[1][cells[:, 0]]
+    square = np.sum(stress[:, :normal]**2, axis=1) + 2*np.sum(stress[:, normal:]**2, axis=1)
+    parts = [np.flatnonzero(body == number) for number in np.unique(body)]
+    level = [float(np.sqrt(np.average(square[mine], weights=size[mine]))) for mine in parts]
     found = []
-    for number in np.unique(body):
-        mine = np.flatnonzero(body == number)
-        whole = held[mine].sum()
-        square = np.sum(stress[mine, :normal]**2, axis=1) + 2*np.sum(stress[mine, normal:]**2, axis=1)
-        found.append(LinearCellStiffness(
-            float(max(0.0, 1 - error[mine].sum()/whole)) if whole > 0 else 1.0, mine,
-            float(np.sqrt(np.average(square, weights=size[mine]))), float(poisson[mine].max())))
+    for mine, rms in zip(parts, level):
+        whole, least = held[mine].sum(), max(level)
+        if displacement is not None:
+            nodes = np.unique(cells[mine])
+            least = max(least, young[mine].max()*np.linalg.norm(np.asarray(displacement, dtype=float)[nodes], axis=1).max()
+                        / np.linalg.norm(np.ptp(x[nodes], axis=0)))
+        ratio = float(max(0.0, 1 - error[mine].sum()/whole)) if whole > 0 and rms > ROUNDING*least else 1.0
+        found.append(LinearCellStiffness(ratio, mine, rms, float(poisson[mine].max())))
     return sorted(found, key=lambda one: one.deflection_ratio)

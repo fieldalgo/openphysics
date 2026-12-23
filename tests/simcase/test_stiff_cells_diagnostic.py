@@ -92,3 +92,10 @@ def test_thermal_stress():
     assert "element_order 2" in found.message
     strip["physics"]["p"]["element_order"] = 2
     assert not locking(strip)
+
+
+def test_a_bar_that_only_moves_is_not_reported():
+    data = plate([20, 2])
+    del data["physics"]["plate"]["traction"]
+    data["physics"]["plate"]["prescribed_displacement"] = {"left": {"x": "3 mm", "y": "3 mm"}}
+    assert not locking(data)
