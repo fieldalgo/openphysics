@@ -119,6 +119,13 @@ the model. The step therefore comes from a stated relative output noise level ε
 - **The step h,** in the scaled coordinates (a fraction of each parameter's range): forward h = √ε,
   central h = ε^(1/3), clipped to [√eps, 0.1] or [eps^(1/3), 0.1]. With a callable's default this is
   SciPy's own default step of `2-point` and `3-point` on the scaled box. `jacobian.step` sets h directly.
+- **At the optimum the step follows the value, not the bounds.** The Jacobian the covariance is taken from uses,
+  for parameter j, the step h × max(|θ̂_j|, 1e-3 × range_j) in SI (`jacobian.covariance_steps`, scaled). With a
+  wide range the search's step h × range is coarse against a value much smaller than the range: y = exp(b t) with
+  b ∈ [0, 300], σ 0.5 and a stated noise of 1e-6 gave standard errors 0.75 of the true ones and 84 % coverage of
+  the 95 % intervals; with the value step they are 0.998 and 94.5 % (200 draws). The cost: one more Jacobian, n
+  runs (forward) or 2n (central). Several curves scale each curve's central step by the same factor; a secant
+  column of a linear curve is exact and stays.
 - **A large offset.** With the default rounding noise (a callable's machine epsilon or a document's direct solve),
   data whose mean is more than 10 spreads from zero take ε × rms / spread of the data for the step: the rounding is
   relative to the output's size (y = 1e6 + a x), not to its variation. A stated noise or tolerance is kept.
@@ -210,7 +217,8 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
   cost.
 - **Converged means at the optimum.** At the end the Gauss–Newton step (parameters at a bound held) is compared
   with the standard errors; when it is more than 0.1 standard error of a parameter and more than the difference
-  step (h × range, the output-noise level: with exact data every standard error is about 0), the status is
+  step (the step at the optimum above, the output-noise level: with exact data every standard error is about 0),
+  the status is
   `not_converged` ("the search stopped before the optimum: …").
 - **A fit that did not converge** gets no uncertainty and no goodness of fit.
 
@@ -433,7 +441,7 @@ gates were registered with their thresholds before the code.
 | F7 | workers 1 and 2 against a serial run (two at most on the test machine); a stand-in pool that returns each batch in reverse order | bit for bit | identical, 33 runs each; reversed order identical |
 | F14 | the bound case against the F1 model on one draw | the interval warning in the report and the result for the bound case; neither for F1 | shown (and in b's entry; "90 %" at level 0.9); none for F1 |
 | F9 | the F1 model solved by an iteration warm-started and stopped at 1e-6, three data seeds: a 1e-8 step against the step from ε = 1e-6 | naive: error ≥ 0.3 or withheld; chosen ≤ 0.03 | naive: not converged in 300 runs, withheld, each seed; chosen (h = 1e-3): 2.66e-3, 2.65e-3, 2.68e-3 |
-| F10 | m − n = 3, σ unknown: interval half-width / standard error | 3.182 ± 5e-4 (NIST/SEMATECH e-Handbook, 1.3.6.7.2) | 3.18245; σ given 1.95996 (1.960) |
+| F10 | m − n = 3, σ unknown: interval half-width / standard error; the standard errors against the closed form | 3.182 ± 5e-4 (NIST/SEMATECH e-Handbook, 1.3.6.7.2); 1e-9 | 3.18245; σ given 1.95996 (1.960); standard errors **2.02e-8, registered, not met** since the step at the optimum follows the value (round 5): a forward difference at √ε rounds to about 1.5e-8 relative at a value-sized step |
 | F11 | y = a b x with relative output noise ε = 0, 1e-8, 1e-6, 1e-4 (stated) | the direction reported, no interval, each time | reported each time: ratio 8.7e-10, 3.6e-5, 3.6e-4, 3.7e-3 against τ = 1e-6, 1e-4, 1e-3, 1e-2 (margins τ / ratio 1146, 2.78, 2.78, 2.74) |
 | F15 | y = a exp(−b t) on t ∈ [1, 2] (unit-column ratio 0.085) at output noise 1e-4 | both intervals given; standard errors within 10 % of the exact model's | given; τ = 1e-2; standard errors 2.8 % and 5.0 % from the exact ones |
 | F16 | y = a + b x, a ≥ 0 near its bound (truth 0.02), σ = 0.05, 200 draws | b covered in at least 92 %; at the bound exactly when active; the reaches flag where it applies | **91.5 % (183 of 200), registered, not met**: a at its bound in 57 draws, where b covered 47 (the conditional interval is narrow); the bound and flag rules hold in every draw (126 flagged) |
@@ -445,7 +453,10 @@ gates were registered with their thresholds before the code.
 | F21 | y = a exp(−b (x + 0.1)) from b = 500; with eight starts; and y = 300 + a x + 0.1 b x (ε 1e-5) | not_converged with "try other starts"; converged with b within 3 SE of 3.03; not_converged naming a larger step | as required: b = 2.997 ± 0.027 from eight starts (before the fix: the start returned `converged`) |
 | F22 | y = (a + 1e-4 b) x + (b − c) x², the direction (b, c) not determined | a has no interval | as required (before the fix: a = 1.00075, interval [1.00034, 1.00115], truth 1, "conditional on b, c") |
 | R1 | 200 random linear fits, offsets 0, 300, 1e6, random bounds, σ or none (seeds 0–19 by default, 20–199 slow) | each at the brute-force constrained optimum (cost within 1e-6) or not_converged | 200 of 200 (before the fix: 30 failed) |
+| F30 | y = a exp(−b t), σ 1e-6, a ∈ [0, 300], b ∈ [0, 100], forward and central, 100 draws (400 slow); the review's y = exp(b t), σ 0.5, start 1.5, in six configurations of scheme, stated noise and upper bound, 200 draws (central at 1e-6 and upper 100: 100 draws by default) | covering draws 89–100 of 100, 367–393 of 400, 181–199 of 200; the review's median standard error / closed form within [0.9, 1.1] | as required on both kernels: the review's 189–190 of 200 and 0.998–1.000 in all six (before the fix: 168 of 200 and 0.746 forward at upper 300, 154 and 0.588 central at upper 100) |
 | F12 | the F1 model with a's upper bound at 10, 1e3, 1e6 and 1e8 | estimates, intervals and flags agree within 1 % | largest deviation 2.5e-9 (estimates and standard errors), 3.7e-10 (interval ends); no flag in any |
+
+F10, why its standard errors miss 1e-9: at the optimum the step follows the value, and a forward difference at h = √ε rounds to about 1.5e-8 relative there; the range step met 1e-9 only because the range is wider than the value.
 
 F16, why b's coverage stays below 92 %: with a at its bound b's interval is conditional on a = 0 and too narrow: it covered 47 of 57 such draws, the other draws 136 of 143.
 
