@@ -214,8 +214,8 @@ def b7_fine():
 
 
 def b8_flat():
-    """Post hoc: a flat sheet with a self-equilibrated membrane force and no moments (a temperature that varies in the
-    plane, held at one corner). With moments, as in B8, the identity needs the terms of M0 and Q0 that K_sigma omits.
+    """Post hoc: a flat sheet with a self-equilibrated membrane force and no bending (a temperature that varies in the
+    plane, held at one corner). With bending, as in B8, the identity needs the term of Q0 that K_sigma omits.
     The static solution balances N0 together with the drilling penalty, so the penalty's part is varied too."""
     from galerkin import shell
 

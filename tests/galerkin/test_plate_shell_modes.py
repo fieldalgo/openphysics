@@ -216,6 +216,19 @@ def test_a_layer_density_that_is_not_symmetric_couples_and_regions_count():
     assert both[0] / np.sqrt(2) < heavy[0] < both[0]
 
 
+def test_a_plate_with_a_ghost_layer_is_the_plate_alone():
+    """A layer with 1e-7 of the stiffness and mass moves the reference surface to the plate's face: A, B, D and I0, I1,
+    I2 all change and the clamped plate's frequencies do not. A wrong sign of I1 or B moves them by percents."""
+    mesh, h = rectangle_mesh(1, 1, 8, 8), 0.1
+    alone = solve_plate_modes(mesh, thickness=h, supports=CLAMPED, mode_count=4, **ONE)
+    plate = IsotropicPly(thickness=h, youngs_modulus=1.0, poisson_ratio=0.3)
+    ghost = IsotropicPly(thickness=h, youngs_modulus=1e-7, poisson_ratio=0.3)
+    for layers, density in (((plate, ghost), (1.0, 1e-7)), ((ghost, plate), (1e-7, 1.0))):
+        r = solve_laminated_plate_modes(mesh, layers=layers, mass_density=density, supports=CLAMPED, mode_count=4,
+                                        membrane_supports=dict.fromkeys(CLAMPED, "fixed"))
+        assert r.frequency == pytest.approx(alone.frequency, rel=1e-5)
+
+
 def _isotropic_section(h):
     a, d, gh = reference._isotropic(1.0, 0.3, h, 5 / 6)
     return dict(a_mat=a, b_mat=np.zeros((3, 3)), d_mat=d, s_mat=5 / 6 * gh * np.eye(2))
