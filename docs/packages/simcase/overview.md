@@ -1005,6 +1005,7 @@ script / CLI  ->  runs the document      simcase.run
 | Comparing two meshes | [Guide](comparing_two_meshes.md) | [한국어](../../locales/ko/pages/packages/simcase/comparing_two_meshes.md) |
 | Design optimization | [Guide](optimization.md) | [한국어](../../locales/ko/pages/packages/simcase/optimization.md) |
 | Uncertainty and sensitivity analysis | [Guide](uncertainty.md) | [한국어](../../locales/ko/pages/packages/simcase/uncertainty.md) |
+| Fitting parameters to measured data | [Guide](fit.md) | [한국어](../../locales/ko/pages/packages/simcase/fit.md) |
 | Multiphysics documents | [Contract](multiphysics_document.md) | [한국어](../../locales/ko/pages/packages/simcase/multiphysics_document.md) |
 | Layer stack and material values for other programs | [Contract](stack.md) | [한국어](../../locales/ko/pages/packages/simcase/stack.md) |
 | One point of a parametric sweep | [Contract](sweep_point.md) | [한국어](../../locales/ko/pages/packages/simcase/sweep_point.md) |

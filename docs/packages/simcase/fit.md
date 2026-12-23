@@ -1,0 +1,203 @@
+# Parameter fitting
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/fit.md)
+
+[simcase overview](overview.md)
+
+`simcase.fit` fits values of a model document to measured data by weighted least squares, and says how
+well the data determine them. A parameter is a physics value or a material value of the document,
+with bounds. A data row is a value of the run's `summary.json` with its measurement. Each run is an
+ordinary run of an ordinary document: a [sweep point](sweep_point.md) with each parameter's leaf
+replaced, as [`optimize`](optimization.md) runs its points. The document format does not change: the
+fit is described by a separate spec.
+
+```python
+from simcase import fit
+
+result = fit({
+    "model": "slab.json",
+    "parameters": [
+        {"name": "k", "path": "materials.wall.thermal_conductivity",
+         "lower": "0.5 W/(m K)", "upper": "10 W/(m K)", "start": "1 W/(m K)"},
+        {"name": "q", "path": "physics.heat.inward_heat_flux.right",
+         "lower": "0 W/m^2", "upper": "1e5 W/m^2", "start": "5e4 W/m^2"}],
+    "data": [{"name": "T1", "result": "derived.T[0]", "value": 312.31, "unit": "K", "sigma": 0.05},
+             {"name": "T2", "result": "derived.T[1]", "value": 330.95, "unit": "K", "sigma": 0.05}],
+})
+result.status                        # "converged"
+result.parameters[0]["value"]        # k, in W/(m K)
+result.parameters[0]["interval"]     # its 95 % interval
+result.jacobian["step"]              # the finite-difference step used
+print(result.report())
+result.save("out")                   # fit.json and the fitted document as model.json
+```
+
+A model may instead be a Python callable, `fit(spec, model=f)`: `f({name: SI float})` returns
+`{result: number or list}`, the parameters' bounds are numbers in SI and the rows have no unit.
+
+## The spec
+
+| Key | Value |
+|---|---|
+| `model` | the model document: a path (relative to the spec file when the spec is a file), or, from Python, a document dict, a `Document` or a callable passed as `fit(spec, model=...)` |
+| `parameters` | a list of `{"name", "path", "lower", "upper", "start"}` |
+| `data` | a list of rows `{"name", "result", "value", "unit", "sigma"}`, or `{"csv": path, "result": list path}` |
+| `level` | the level of the intervals (default 0.95) |
+| `absolute_sigma` | `true` (the default when every row has `sigma`): the covariance uses the σ as given; `false`: it is scaled by s² estimated from the residuals |
+| `jacobian` | optional: `{"scheme": "forward" or "central", "output_noise": ε, "step": h}`; see [The step](#the-finite-difference-step) |
+| `starts` | optional: `{"count": k, "seed": s}`, k searches as [`optimize` draws them](optimization.md#multi-start) |
+| `max_evaluations` | the most runs of each start (default 100 (n + 1) for n parameters) |
+| `tolerance` | `ftol`, `xtol` and `gtol` of `least_squares` (default 1e-8) |
+| `max_nodes` | the node limit each run of a region model meshes under (default 50,000; `null` for none) |
+
+- **A parameter's `path`** is a physics value or a material value that [`sweep_point`](sweep_point.md)
+  takes: one quantity of a physics entry (`physics.heat.inward_heat_flux.right`) or a scalar property
+  of a local material record (`materials.wall.thermal_conductivity`). A nested leaf the sweep refuses
+  (`physics.heat.convection.top.heat_transfer_coefficient`) is refused in the sweep's words.
+- **A geometry parameter is refused** (`FitError` at `parameters[i].path`, code `E-CONTRACT`).
+  Changing a geometry value remeshes the model, so the residual jumps between neighbouring values and a
+  finite-difference Jacobian is not meaningful.
+- **Bounds and `start`** are quantity texts in one unit of the leaf's quantity, as for `optimize`.
+  `start` defaults to the document's value (the bounds' midpoint for a callable). Each run writes
+  each parameter as the shortest text in the bounds' unit that the reader reads back as the exact value.
+- **A row's `result`** is a dotted path of `summary.json` to one scalar `{"value", "unit"}` (or a bare
+  number), or one entry of a list: `path[i]`, `path[i][j]`. A list may be written as a list or as
+  `{"value": [...], "unit"}`, as a document's `results.derived` probes are (`derived.T[2]`).
+- **A row's `value`** is a number in `unit`, and `sigma`, its standard deviation, is a number in the same
+  unit (a difference: 0.05 degC is 0.05 K). Without `unit`, the value is in the unit the result is
+  recorded in. Give `sigma` on every row or on none: without it every row has weight 1 and the noise
+  scale is estimated.
+- **A CSV file** has the columns `name,value,unit,sigma` (an empty `sigma` for none) and either a `result`
+  column or the spec's `data.result`, a list path whose entries the rows are, in order.
+
+## How it fits
+
+- **Residuals and cost.** r_i = (y_model,i − y_i) / σ_i in SI (σ_i = 1 without σ). The cost is ½ Σ r_i².
+- **The search.** `scipy.optimize.least_squares`, trust-region reflective, with the bounds, on the
+  parameters scaled to [0, 1] between their bounds, exactly in SI, so a model written in GPa and the
+  same model written in Pa fit identically. `x_scale` is 1.
+- **A point runs once.** The fit remembers every point it ran.
+- **Several starts.** Start 0 is the parameters' `start`; the others are the points of a scrambled Latin
+  hypercube drawn from the seed. Each start is a whole search with its own budget. The lowest cost wins
+  (a tie goes to the lower start), and `starts` lists every start's point, status, cost and runs.
+
+### The finite-difference step
+
+Solver tolerances make a run's outputs noisy, and a step far below that noise differences the noise, not
+the model. The step therefore comes from a stated relative output noise level ε:
+
+- **ε, the output noise:** `jacobian.output_noise` when given. Otherwise, for a document, the largest
+  `relative_tolerance` of its physics entries: the value written in the document, else the default of
+  its kind's slot table (1e-6 for a slot that states none). A document whose kinds have no such
+  tolerance (a direct solve on a fixed mesh) takes 1e-12. For a callable, ε is the machine epsilon,
+  2.22e-16.
+- **The step h,** in the scaled coordinates (a fraction of each parameter's range): forward h = √ε,
+  central h = ε^(1/3), clipped to [√eps, 0.1] or [eps^(1/3), 0.1]. With a callable's default this is
+  SciPy's own default step of `2-point` and `3-point` on the scaled box. `jacobian.step` sets h directly.
+- **At a bound** the steps follow SciPy's finite-difference rule: a forward step that would leave the box
+  turns round, and a central difference that does not fit becomes one-sided.
+- **The step is reported:** `result.jacobian` holds the scheme, the step, ε and where ε came from, and
+  `report()` prints a line with them.
+- **All the runs of one Jacobian go together** to the worker pool, so a fit with n parameters and w
+  workers costs about ⌈(n + 1)/w⌉ runs of wall time per Jacobian.
+
+For a solve iterated to a relative tolerance of 1e-6, a step of 1e-8 differences the iteration's noise:
+see F9 under [Validation](#validation). State the noise of such a model, or raise its solver's tolerance.
+
+## The uncertainty at the optimum
+
+With J the Jacobian of r in SI parameters at the optimum, m rows and n parameters:
+
+- **σ given** (`absolute_sigma`): C = (JᵀJ)⁻¹, and each interval is θ ± z √C_ii, z the normal quantile
+  (1.960 at 95 %).
+- **σ not given:** s² = 2 cost / (m − n), C = s² (JᵀJ)⁻¹, and the intervals use the Student t quantile of
+  m − n degrees of freedom (3.182 at 95 % for 3).
+- **Correlations:** ρ_ij = C_ij / √(C_ii C_jj).
+- **What the data cannot determine.** The singular values of J with each column scaled by its parameter's
+  range (the Jacobian in the scaled coordinates) are reported.
+  - A direction whose singular value is below 1e-6 of the largest is reported as not determined. It is
+    given as a combination of parameters (scaled and in SI). The parameters whose weight in it is above
+    1e-3 are flagged `not determined` and get no standard error and no interval. The covariance of the
+    others is the pseudo-inverse on the determined directions.
+  - A parameter whose interval is wider than its bounds is flagged `not determined within the bounds`.
+  - A pair with |ρ| > 0.99 is reported as strongly correlated.
+  - These flags do not change the optimum.
+- **A parameter at a bound** (SciPy's `active_mask`) is flagged `at the lower bound` or `at the upper
+  bound`. It gets no standard error and no interval, because the linearized covariance holds only at an
+  interior optimum. The covariance of the others is that of the free parameters, conditional on the
+  bound values (`conditional_on`), with m − n_free degrees of freedom for s².
+- **A fit that did not converge** gets no uncertainty.
+
+## The result
+
+| Field | Meaning |
+|---|---|
+| `status` | `converged`; `not_converged` (the run budget was spent, or SciPy reported none of its tolerances met); `run_failed` (a run raised; the fit stopped there) |
+| `message` | why: SciPy's message, the budget, or the failed run and its error |
+| `parameters` | for each: `name`, `path`, `unit`, `value` (in `unit`), `value_si`, `text` (as written into the document), `standard_error` and `interval` (in `unit`, and `_si`), `at_bound`, `flags` |
+| `covariance`, `correlation` | n × n, in SI; `None` where a parameter has no standard error |
+| `singular_values`, `not_determined`, `strongly_correlated` | the identifiability block |
+| `residuals` | per row: `name`, `result`, `unit` (SI), `data`, `sigma`, `model`, `residual` |
+| `cost`, `sigma`, `dof`, `scale`, `quantile`, `level`, `conditional_on` | as above (`scale` is s², `None` with σ given) |
+| `jacobian` | `scheme`, `step`, `output_noise`, `noise_source`, `rule` |
+| `starts`, `evaluations`, `history`, `timings` | every start; the run count; every run (scaled point, SI values, cost, status); seconds |
+
+`result.save(out)` writes `fit.json` and, for a document model, the fitted document as `model.json`.
+
+**Failures and refusals.** A run that raises, or returns a result that is not finite, ends the fit with
+`run_failed` and the run's words; no penalty value replaces it. `FitError` (a `DocumentError`) refuses,
+at its path in the spec: a parameter without both bounds, `lower` not below `upper`, `start` outside the
+bounds, bounds in two units or of another quantity, a geometry path, a path the sweep refuses, two
+parameters on one value, a repeated name, an unknown key, `sigma` on some rows only, σ ≤ 0, a `level`
+outside (0, 1), a step or noise level out of range, fewer rows than parameters (or not more, without σ),
+`workers` with a callable. At the first run it refuses a row whose result is not one scalar of
+`summary.json`, or whose unit is not one of that result's quantity.
+
+## Worker processes
+
+`fit(spec, workers=N)` runs every run of a document model in N worker processes, those of
+[`run_points`](sweep_point.md#running-points-run_pointspoints--workersnone-max_nodes50_000-on_resultnone):
+spawned on every OS, one BLAS thread each, and a script needs the `if __name__ == "__main__":` guard. The
+points of one Jacobian run together. Each result is taken by its point's index, not in the order the
+workers finish, so the fit is the same bit for bit with any number of workers and against a serial run
+at one BLAS thread (set `OPENBLAS_NUM_THREADS=1` for that). One pool serves the whole fit. A callable model
+is evaluated in this process and takes no workers.
+
+## Limits
+
+- **Linearized intervals.** The intervals come from the Jacobian at the optimum. They can mislead for a
+  strongly nonlinear model, an optimum on or near a bound, or data that determine a direction poorly.
+  There are no profile-likelihood intervals.
+- **No priors or regularization.**
+- **Data are summary scalars and list entries.** A probe at a point is a document's `results.derived`
+  probe; time histories are not data.
+- **No geometry parameters** in this version (they remesh).
+- **The output noise** is read from `relative_tolerance` slots only; a kind whose iteration stops by
+  another tolerance (`temperature_tolerance`, for one) needs `jacobian.output_noise` stated.
+- **No Studio page**, no command-line command and no MCP tool yet.
+
+## Validation
+
+Tested in [`tests/simcase/test_fit.py`](../../../tests/simcase/test_fit.py) (callables) and
+[`tests/simcase/test_fit_documents.py`](../../../tests/simcase/test_fit_documents.py) (documents). The
+gates were registered with their thresholds before the code.
+
+| Gate | Check | Threshold | Measured |
+|---|---|---|---|
+| F1 | y = a exp(−b t), 20 points t ∈ [0, 2], σ = 0.02, truth (1, 2), 400 seeded draws: coverage of each 95 % interval, σ known and unknown | 91.7 % to 98.3 % | known: a 97.25 %, b 94.75 %; unknown: a 96.0 %, b 94.75 % |
+| F1 | mean of the 400 estimates against the truth | within 3 standard errors of the mean | −0.30 (a) and −0.06 (b) standard errors; no flag in any draw |
+| F1-doc | slab, 300 K on the left, a source of 1e6 W/m³, an inward flux on the right; the material conductivity (2 W/(m K)) and the flux (2e4 W/m²) from five probes with 0.05 K noise | truth in each 95 % interval; within 1 % | k = 1.99744 (−0.13 %), q = 19958 W/m² (−0.21 %); both inside |
+| F2 | y = A θ, A 20 × 3, σ per row: the normal equations and (AᵀWA)⁻¹; σ unknown with s² | 1e-9 (θ), 1e-6 (C) relative | θ 2.4e-15; C 1.1e-9 (σ known), 3.0e-9 (σ unknown) |
+| F3 | y = a b x: one direction not determined, along (a, −b) | ratio < 1e-6; angle ≤ 1e-3 | ratio 8.7e-10; angle 0 |
+| F3 | y = a b x + 0.1 a x²: ρ against the closed form | 1e-6 | ρ = −0.9999558, error 3.5e-12, flagged |
+| F3-doc | both faces at 300 K with a source: fitting the source and k | not determined, or ρ beyond ±0.99 with intervals wider than the bounds | not determined (ratio 7.9e-11) |
+| F3-doc | k alone with the source known | truth inside; within 1 % | k = 1.99944 (−0.03 %), inside |
+| F4 | against `least_squares` called directly (forward and central) | θ 1e-8, cost 1e-12 relative | θ 1.3e-10 / 2.7e-13, cost 6.7e-16 |
+| F5 | a bump at 2 and a lower one at −2: one start from −2.5; eight starts | the local and the global minimum | p = −1.84 and 1.95; eight starts listed |
+| F6 | an optimum on a bound; a modulus in GPa against Pa; a failed run; refusals | flagged, no interval; 1e-12 | flagged `at the lower bound`, no interval; equal; `run_failed` with the words |
+| F7 | workers 1 and 2 against a serial run (two at most on the test machine) | bit for bit | identical, 33 runs each |
+| F9 | the F1 model solved by an iteration warm-started and stopped at 1e-6: a 1e-8 step against the step from ε = 1e-6 | naive: error ≥ 0.3 or withheld; chosen ≤ 0.03 | naive: not converged in 300 runs, withheld; chosen (h = 1e-3): 2.5e-3 |
+| F10 | m − n = 3, σ unknown: interval half-width / standard error | 3.182 ± 5e-4 (NIST/SEMATECH e-Handbook, 1.3.6.7.2) | 3.18245; σ given 1.95996 (1.960) |
+
+The Jacobian's steps equal SciPy's `approx_derivative` bit for bit inside the box and at its bounds, for
+both schemes. The tests run under OpenBLAS's SkylakeX and Haswell kernels at one thread.
