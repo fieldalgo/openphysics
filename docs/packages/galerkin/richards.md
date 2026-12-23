@@ -144,45 +144,46 @@ is not switched automatically. Every other refusal is a plain `ValueError`.
 
 ## Validation
 
-`tests/galerkin/test_richards.py` (default, 43 s on one thread; to be re-measured) and
-`tests/galerkin/test_richards_convergence.py` (`slow`, 157 s; to be re-measured), with the gates of amendment 2 in
-`tests/galerkin/test_richards_amendment2.py` (default; time to be measured). The gates were registered before any engine code, with one amendment (strips one element across
-and `dz` wide; the stopping rule on the mass-balance scale; seepage tolerances; LAY-W, M2 and VG2D), and amendment 2
-after the independent review (below). Every measured value of the table is from the engine before amendment 2 and is
-marked to be re-measured on the changed engine; the bounds do not change. The
-references are in `tests/galerkin/richards_references.py`, checked on their own in
+`tests/galerkin/test_richards.py` (default, 43 s on one thread) and
+`tests/galerkin/test_richards_convergence.py` (`slow`, 160 s: TR3s 107 s, TR4 14 s, SYs 13 s, SP2s 7 to 8 s per
+alpha, DRNs 3.3 s), with the gates of amendment 2 in `tests/galerkin/test_richards_amendment2.py` (default, 2.4 s).
+The gates were registered before any engine code, with one amendment (strips one element across and `dz` wide; the
+stopping rule on the mass-balance scale; seepage tolerances; LAY-W, M2 and VG2D), and amendment 2 after the
+independent review (below). Every gate was run again on the engine after amendment 2 (the stopping floor and the
+flux step mean touch every transient run); the values below are from that run, and the bounds did not change. Where
+a value differs from the first run, the row says so. The references are in `tests/galerkin/richards_references.py`, checked on their own in
 `tests/galerkin/test_richards_references.py`. Strips are columns one element across with no-flow sides; `g_hat =
 (0, −1)`; errors are nodal heads unless stated.
 
 | Gate | Check | Bound | Measured | Verdict |
 |---|---|---|---|---|
-| VG | `theta`, `K`, `C` of the Celia soil at 4 heads and Gardner at 3, against the closed forms; `C` against central differences | 1e-12 relative; `C` 1e-7 | met; theta(−0.75 m) = 0.2003657839 (to be re-measured) | met |
-| FD | free drainage, Gardner, 2 m strip, inflow 0.5 Ks, steady, nz = 10, 40 | `h = ln 0.5` ≤ 1e-10 m; outflow = inflow ≤ 1e-12 | 2.8e-14 m; 2.2e-14 (to be re-measured) | met |
-| FDT | the same from h = −2 m, dt = 0.05 units, to 60 units (nz = 40) | ≤ 1e-6 m; outflow/inflow − 1 ≤ 1e-6 | 2.4e-14 m; 1.7e-14 (to be re-measured) | met |
-| LAY | two Gardner layers, steady, nz = 20, 40, 80 | max ≤ 1e-4 m at 80; order (40 → 80) ≥ 1.9 | 4.72e-5 m; 1.98 (to be re-measured) | met |
-| LAY-W | LAY at nz = 80: stored water against `width × ∫ theta(h_exact) dz` | ≤ 1e-4 relative | 3.7e-5 (to be re-measured) | met |
-| SY | Srivastava–Yeh type column, nz = 25, 50, dt = (25/nz)²/100 units, T = 0.25, 1, 4 | nz = 50: 1.5e-2, 6e-3, 1.5e-3 m; order ≥ 1.8 | 1.07e-2, 4.49e-3, 1.15e-3 m; 2.14, 1.97, 2.00 (to be re-measured) | met |
-| SYs | SY at nz = 100 (slow) | 3.5e-3, 1.5e-3, 4e-4 m; order (50 → 100) ≥ 1.85 | 2.59e-3, 1.12e-3, 2.86e-4 m; 2.05, 2.00, 2.01 (to be re-measured) | met |
-| SYt | nz = 200, dt = 1/40, 1/80, 1/160 units | order ≥ 0.85 per pair and T | 0.91 to 1.01 (to be re-measured) | met |
-| ROT | SY at nz = 25 with the mesh and `g_hat` turned by 30° | ≤ 1e-9 of the head span; rates 1e-9 | 3.3e-15; 2.1e-14 (to be re-measured) | met |
-| TR1 | Tracy (2006) steady, h_r = −2 m, n = 16, 32, 64 | L2 ≤ 2e-4 m at 64; L2 and max orders ≥ 1.9 | 1.40e-4 m; 1.99, 1.98 (to be re-measured) | met |
-| TR2 | Tracy steady, h_r = −10 m | L2(K/Ks) ≤ 4e-3, order ≥ 1.2; L2(h) ≤ 8e-2 m | 3.10e-3, 1.42; 5.8e-2 m (to be re-measured) | met |
-| TR3 | Tracy transient, n = 32, dt = tau/400, at 0.2 tau and tau | L2 ≤ 3.5e-3 and 1.6e-3 m | 2.47e-3, 1.13e-3 m (to be re-measured) | met |
-| TR3s | n = 64, dt = tau/1600 (slow) | ≤ 1.2e-3 and 6e-4 m | 6.40e-4, 2.81e-4 m (to be re-measured) | met |
-| TR4 | n = 32, dt = tau/100, /200, /400; successive differences at tau (slow, moved for the time budget) | order ≥ 0.9 | 0.99 (to be re-measured) | met |
-| C1 | Celia, cumulative inflow over stored-water change at 1 day | ≤ 1e-8 | 1.7e-12 (to be re-measured) | met |
-| C2 | front, infiltration and profile against the stored profile | front ≤ 0.3 cm; infiltration within 1 % of 4.1080 cm; profile ≤ 2 % | 50.335 against 50.382 cm; 4.0940 cm (−0.34 %); 0.25 % (to be re-measured) | met |
-| MON | the Celia run, every node and step | within [−10, −0.75] m to 1e-9 m | min −10 − 7e-15 m (to be re-measured) | met |
-| N1 | the Celia run with Newton, both without substeps | ≤ 1e-6 m | 2.7e-9 m (to be re-measured) | met |
-| M1, M2 | every transient run (16) | ≤ 1e-9 | M1 ≤ 7.5e-12, M2 ≤ 2.5e-12 (to be re-measured) | met |
-| SAT1 | saturated steady box against `solve_darcy` | 1e-10 of the span; rates 1e-10 | 8.9e-16; 1.2e-15 (to be re-measured) | met |
-| SAT2 | saturated transient, consistent mass, against `solve_transient_darcy` (BE) | 1e-10; rates 1e-10 | 1.5e-13; 4.3e-13 (to be re-measured) | met |
-| SP1 | lysimeter with a seepage base, nz = 100, to 80 units | complementarity; outflow/inflow − 1 ≤ 1e-6; h ≤ 4e-4 m from the exact steady state | held (first active at 8.88 units); 8.1e-11; 1.98e-4 m (to be re-measured) | met |
-| SP2 | rectangular dam, 80 × 48, alpha = 5, 10, 20 1/m | complementarity and state; Kirchhoff identity ≤ 5e-4; `Q > Q_D`, excess falling | held; 9.8e-5, 1.05e-4, 1.45e-4; excess 4.9e-7, 3.0e-7, 1.7e-7 m²/s (to be re-measured) | met |
-| SP2s | the identity on 40 × 24, 80 × 48, 160 × 96 (slow) | order ≥ 1 (last pair) | 1.91, 1.85, 1.90 (to be re-measured) | met |
-| G1 | SY nz = 25 and C1, twice in process and in a fresh process | bit-identical | identical (to be re-measured) | met |
-| G2 | the refusals above | named errors | all (to be re-measured) | met |
-| VG2D | 2D Celia-soil box with a flux patch and free drainage, Newton against Picard, both without substeps | ≤ 1e-6 m | Picard needed 4 substeps; 0.095 m (to be re-measured) | **registered, not met** |
+| VG | `theta`, `K`, `C` of the Celia soil at 4 heads and Gardner at 3, against the closed forms; `C` against central differences | 1e-12 relative; `C` 1e-7 | met; theta(−0.75 m) = 0.2003657839 | met |
+| FD | free drainage, Gardner, 2 m strip, inflow 0.5 Ks, steady, nz = 10, 40 | `h = ln 0.5` ≤ 1e-10 m; outflow = inflow ≤ 1e-12 | 2.8e-14 m; 2.2e-14 | met |
+| FDT | the same from h = −2 m, dt = 0.05 units, to 60 units (nz = 40) | ≤ 1e-6 m; outflow/inflow − 1 ≤ 1e-6 | 2.4e-14 m; 1.7e-14 | met |
+| LAY | two Gardner layers, steady, nz = 20, 40, 80 | max ≤ 1e-4 m at 80; order (40 → 80) ≥ 1.9 | 4.72e-5 m; 1.98 | met |
+| LAY-W | LAY at nz = 80: stored water against `width × ∫ theta(h_exact) dz` | ≤ 1e-4 relative | 3.7e-5 | met |
+| SY | Srivastava–Yeh type column, nz = 25, 50, dt = (25/nz)²/100 units, T = 0.25, 1, 4 | nz = 50: 1.5e-2, 6e-3, 1.5e-3 m; order ≥ 1.8 | 1.07e-2, 4.49e-3, 1.15e-3 m; 2.14, 1.97, 2.00 | met |
+| SYs | SY at nz = 100 (slow) | 3.5e-3, 1.5e-3, 4e-4 m; order (50 → 100) ≥ 1.85 | 2.59e-3, 1.12e-3, 2.86e-4 m; 2.05, 2.00, 2.01 | met |
+| SYt | nz = 200, dt = 1/40, 1/80, 1/160 units | order ≥ 0.85 per pair and T | 0.91 to 1.01 | met |
+| ROT | SY at nz = 25 with the mesh and `g_hat` turned by 30° | ≤ 1e-9 of the head span; rates 1e-9 | 3.3e-15; 2.1e-14 | met |
+| TR1 | Tracy (2006) steady, h_r = −2 m, n = 16, 32, 64 | L2 ≤ 2e-4 m at 64; L2 and max orders ≥ 1.9 | 1.40e-4 m; 1.99, 1.98 | met |
+| TR2 | Tracy steady, h_r = −10 m | L2(K/Ks) ≤ 4e-3, order ≥ 1.2; L2(h) ≤ 8e-2 m | 3.10e-3, 1.42; 5.8e-2 m | met |
+| TR3 | Tracy transient, n = 32, dt = tau/400, at 0.2 tau and tau | L2 ≤ 3.5e-3 and 1.6e-3 m | 2.47e-3, 1.13e-3 m | met |
+| TR3s | n = 64, dt = tau/1600 (slow) | ≤ 1.2e-3 and 6e-4 m | 6.40e-4, 2.81e-4 m | met |
+| TR4 | n = 32, dt = tau/100, /200, /400; successive differences at tau (slow, moved for the time budget) | order ≥ 0.9 | 0.99 | met |
+| C1 | Celia, cumulative inflow over stored-water change at 1 day | ≤ 1e-8 | 1.7e-12 | met |
+| C2 | front, infiltration and profile against the stored profile | front ≤ 0.3 cm; infiltration within 1 % of 4.1080 cm; profile ≤ 2 % | 50.335 against 50.382 cm; 4.0940 cm (−0.34 %); 0.25 % | met |
+| MON | the Celia run, every node and step | within [−10, −0.75] m to 1e-9 m | min −10 − 7e-15 m | met |
+| N1 | the Celia run with Newton, both without substeps | ≤ 1e-6 m | 4.7e-9 m (first run 2.7e-9 m) | met |
+| M1, M2 | every transient run (18: the 14 of the default file, SYs, TR3s and the TR4 runs at dt = tau/100 and tau/200) | ≤ 1e-9 | M1 ≤ 2.0e-11 (TR4 at tau/200; TR3s 1.4e-11; ≤ 7.5e-12 on the default runs), M2 ≤ 4.1e-12 (TR4 at tau/100; ≤ 2.5e-12 on the default runs); no step residual above 1e-6. The first run's page gave M1 ≤ 7.5e-12 and M2 ≤ 2.5e-12 over 16 runs: those were the default runs only, and its own record had the TR4 runs at the same 2.0e-11 and 4.1e-12 | met |
+| SAT1 | saturated steady box against `solve_darcy` | 1e-10 of the span; rates 1e-10 | 8.9e-16; 1.2e-15 | met |
+| SAT2 | saturated transient, consistent mass, against `solve_transient_darcy` (BE) | 1e-10; rates 1e-10 | 1.5e-13; 4.3e-13 | met |
+| SP1 | lysimeter with a seepage base, nz = 100, to 80 units | complementarity; outflow/inflow − 1 ≤ 1e-6; h ≤ 4e-4 m from the exact steady state | held (first active at 8.88 units); 8.1e-11; 1.98e-4 m | met |
+| SP2 | rectangular dam, 80 × 48, alpha = 5, 10, 20 1/m | complementarity and state; Kirchhoff identity ≤ 5e-4; `Q > Q_D`, excess falling | held; 9.8e-5, 1.05e-4, 1.45e-4; excess 4.9e-7, 3.0e-7, 1.7e-7 m²/s | met |
+| SP2s | the identity on 40 × 24, 80 × 48, 160 × 96 (slow) | order ≥ 1 (last pair) | 1.91, 1.85, 1.90 | met |
+| G1 | SY nz = 25 and C1, twice in process and in a fresh process | bit-identical | identical | met |
+| G2 | the refusals above | named errors | all | met |
+| VG2D | 2D Celia-soil box with a flux patch and free drainage, Newton against Picard, both without substeps | ≤ 1e-6 m | Picard needed 4 substeps; 0.095 m | **registered, not met** |
 
 The Celia case (1.00 m column, initial and bottom head −10 m, top −0.75 m, one day, nz = 200, dt = 600 s) is
 restated by later sources; its column length and end time are not confirmed against the paper. Its reference,
@@ -196,9 +197,11 @@ VG2D is **registered, not met.** On its first step (dt = 300 s, a flux of 0.1 Ks
 Picard alternates between two states, with the patch nodes near +8 m and near −2 m, and does not converge in any
 number of iterations; the step is halved into 4 substeps, so the two runs no longer solve the same discrete
 equations, and their heads differ by up to 0.095 m. Newton converges in 5 to 8 iterations per step without substeps.
-The test prints the verdict and asserts only Newton's substeps; both runs keep M1 and M2 (≤ 1.8e-14). These numbers
-(4 substeps, 0.095 m, 5 to 8 iterations, 1.8e-14) are to be re-measured on the changed engine; VG2D stays registered, not met. Next action:
-not registered; the Picard default stays, and Newton is the option for strong flux into dry soil.
+The test prints the verdict and asserts only Newton's substeps; both runs keep M1 and M2 (≤ 1.7e-14). Run again on
+the engine after amendment 2, the numbers are those of the first run: Picard's first step alternates with the
+largest patch head at 7.99 m and −2.03 m, and is refused at an iteration limit of 100, 400 and 2000 alike; 4
+substeps; 0.0954 m; Newton 5 to 8 iterations; M1 and M2 ≤ 1.7e-14 (first run 1.8e-14). VG2D stays registered, not
+met. Next action: not registered; the Picard default stays, and Newton is the option for strong flux into dry soil.
 
 ### Amendment 2 (after the independent review)
 
@@ -207,22 +210,42 @@ Picard refusal text. The gates were registered before the code changes; none of 
 
 | Gate | Check | Bound | Measured | Verdict |
 |---|---|---|---|---|
-| REST1 | closed Celia column, nz = 50, `h0 = −1 − z`, 24 steps of 1 h, Picard and Newton | every step with 1 substep; `max |h − h0| ≤ 1e-12` m | to be measured | to be measured |
-| REST2 | the same with bottom head 0 and `h0 = −z` | as REST1 | to be measured | to be measured |
-| RED | closed redistribution, loam, `h0 = −1` m, 240 steps of 1 h | completes; M1, M2 ≤ 1e-9 | to be measured | to be measured |
-| DRN | Celia, bottom head 0, `h0 = −0.01` m, nz = 50, dt = 600 s, 5 days | completes; `max |h + z| ≤ 1e-6` m; M1, M2 ≤ 1e-9 | to be measured | to be measured |
-| DRNs | the loam, dt = 1 h, 100 days (slow) | completes; M1, M2 ≤ 1e-9 | to be measured | to be measured |
-| STR | steady Gardner recharge 1e-8 and 1e-9 m/s; LAY with the upper Ks / 1e6 (inflow 1e-12 m/s, chosen); the n = 1.09 clay under 2e-7 m/s | outflow/inflow − 1 ≤ 1e-6 | to be measured | to be measured |
-| FT1 | a pulse 1e-6 m/s for 0.2 < t < 0.6 day with an exact `integral`, one 1-day step | inflow 0.03456 m ≤ 1e-12 relative; M1 ≤ 1e-9 | to be measured | to be measured |
-| FT2 | a flux polynomial of degree 5 in time, plain callback, SY column nz = 25 | applied water = `∫ q dt` per step ≤ 1e-12 relative | to be measured | to be measured |
-| WP | rain 2 Ks on the Celia column (flat top), nz = 50; an upward flux through the bottom of a column holding a water table | the warning fires and names the tag; silent for the bottom flux and on every other transient gate | to be measured | to be measured |
-| WF | the Celia sand from `h0 = −100` m, top head 0, nz = 10 and 100 | fires at nz = 10; silent at nz = 100 and on every other transient gate (a miss is registered, not met, with `front_resolution`; the threshold 0.5 stays) | to be measured | to be measured |
-| G2 | tags that hold one edge; the Picard refusal text on the review's case, which Newton completes | named errors | to be measured | to be measured |
+| REST1 | closed Celia column, nz = 50, `h0 = −1 − z`, 24 steps of 1 h, Picard and Newton | every step with 1 substep; `max |h − h0| ≤ 1e-12` m | 1 substep everywhere; 3.9e-14 m (Picard), 1.5e-14 m (Newton) | met |
+| REST2 | the same with bottom head 0 and `h0 = −z` | as REST1 | 1 substep everywhere; 4.9e-14 m (Picard), 1.5e-14 m (Newton) | met |
+| RED | closed redistribution, loam, `h0 = −1` m, 240 steps of 1 h | completes; M1, M2 ≤ 1e-9 (post hoc: the stored water to 1e-12 of itself) | completes, 1 substep everywhere; stored water drift 8.1e-15 of itself | met (post hoc measure) |
+| DRN | Celia, bottom head 0, `h0 = −0.01` m, nz = 50, dt = 600 s, 5 days | completes; `max |h + z| ≤ 1e-6` m; M1, M2 ≤ 1e-9 | completes, no step halved; 2.2e-8 m; M1 3.5e-13, M2 1.2e-12 | met |
+| DRNs | the loam, dt = 1 h, 100 days (slow) | completes; M1, M2 ≤ 1e-9 | completes (one of the 2400 steps halved, into 6 substeps); M1 7.7e-13, M2 1.2e-14 | met |
+| STR | steady Gardner recharge 1e-8 and 1e-9 m/s; LAY with the upper Ks / 1e6 (inflow 1e-12 m/s, chosen); the n = 1.09 clay under 2e-7 m/s | outflow/inflow − 1 ≤ 1e-6 | −8.1e-14, −3.7e-13; −3.4e-8; −7.8e-16 | met |
+| FT1 | a pulse 1e-6 m/s for 0.2 < t < 0.6 day with an exact `integral`, one 1-day step | inflow 0.03456 m ≤ 1e-12 relative; M1 ≤ 1e-9 | 0.03456 m, 2.2e-16 relative; M1 2.8e-14 | met |
+| FT2 | a flux polynomial of degree 5 in time, plain callback, SY column nz = 25 | applied water = `∫ q dt` per step ≤ 1e-12 relative | 4.0e-15 | met |
+| WP | rain 2 Ks on the Celia column (flat top), nz = 50; an upward flux through the bottom of a column holding a water table | the warning fires and names the tag; silent for the bottom flux and on every other transient gate | fires once and names `top` (head 0.46 m); silent for the bottom flux (head on the tag 0.34 m) and on every other transient gate run | met |
+| WF | the Celia sand from `h0 = −100` m, top head 0, nz = 10 and 100, 15 steps of 60 s (post hoc case) | fires at nz = 10; silent at nz = 100 | fires: `front_resolution` 0.572 at nz = 10; silent: 0.181 at nz = 100 | met |
+| WF (silence) | the front warning on every other transient gate run | silent (a miss is recorded with `front_resolution`; the threshold 0.5 stays) | silent on the 13 other runs of the default file (largest 0.297, SY and ROT at nz = 25), SYs, the TR4 runs at dt = tau/100 and tau/200 (0.424, 0.493), DRN, DRNs, REST1, REST2, RED and FT1; it fires on the Tracy transient runs TR3 (0.546), TR3s (0.549) and TR4 at dt = tau/400 (the TR3 run) | **registered, not met** |
+| G2 | tags that hold one edge; the Picard refusal text on the review's case, which Newton completes | named errors | the six overlaps (drainage twice, flux twice, flux on drainage, flux on a head, seepage on a head, drainage on seepage) refused with both tags named; the Picard refusal names `nonlinear_solver="newton"` and Newton's does not; the review's case refused under Picard and completed by Newton with 1 substep | met |
+
+Two cases changed after their first run, labelled post hoc in the tests; no bound or threshold changed. **WF:** over
+24 hourly steps with `h = 0` on the top, the 1 m sand column fills within the first hour and leaves no front
+(`front_resolution` 0); the case became 15 minutes in 60 s steps. **RED:** M1 and M2 are not defined for a closed
+run (nothing is exchanged, so M2 is 0/0 and M1 divides a rounding-sized change by a rounding-sized scale, reading
+1.0); the stored water is gated instead, to 1e-12 of itself.
+
+**The front measure under a suction.** Under a given suction (a prescribed top head below 0) the front measure cannot
+exceed `(theta(h_top) − theta_r)/(theta_s − theta_r)`. For the Celia soil under −0.75 m that is about 0.37, so a
+silent front warning there is no proof that the front is resolved.
+
+**WF on the Tracy runs.** The front warning fires on the Tracy transient runs (TR3, TR3s and the TR4 run at
+dt = tau/400): WF's silence clause is **registered, not met**, with `front_resolution` 0.546 (TR3) and 0.549 (TR3s).
+The cause is the first step:
+the initial state holds the top nodes at their boundary head over soil at `h_r`, so the top elements already span
+0.632 of the water-content range at index 0, and 0.546 after the first step of tau/400; from the second step on the
+measure is below 0.5 (0.481, and 0.262 after ten steps). These runs meet TR3 and TR3s. Next action: none
+registered; the threshold 0.5 stays (amendment 2, 14.9).
 
 ### Fault injections
 
-Each fault was applied in a scratch copy and the gate it targets was run. These results are from the engine before
-amendment 2; the injections will be run again on the changed engine and their results will replace these.
+Each fault was applied in a scratch copy of the engine and the gate it targets was run. These results are from the
+engine after amendment 2 and replace the first run's; every factor is the first run's, apart from I6 on SP1, whose
+refusal is now the named one.
 
 | Id | Fault | Gate | Result |
 |---|---|---|---|
@@ -231,10 +254,10 @@ amendment 2; the injections will be run again on the changed engine and their re
 | I3 | gravity sign reversed | SY ≥ 10×; FD; C2 | SY 35×; FD 3.1 m; front 28.61 cm (73×) |
 | I4 | consistent mass in the Celia run | MON ≥ 1e6× | undershoot 0.216 m (2e8×) |
 | I5 | seepage held at h = 0 | SP1 (b) ≥ 1e6×; SP2 (d) | first step takes in 14.2 times the top flux, inflow on 198 steps (5e8×); SP2: 24 active nodes take water in |
-| I6 | seepage face always no flow | SP1 (c); SP2 (d) | SP1: caught, by a refusal; no factor (the solve is refused once the column saturates: no outflow, a singular step); SP2: 6 inactive nodes above 1e-7 m (up to 0.047 m) |
+| I6 | seepage face always no flow | SP1 (c); SP2 (d) | SP1: caught, by a refusal; no factor (once the column saturates the step has no outflow and is singular: `RichardsConvergenceError` at t = 675420.6 s, about 19.9 units, after 8 halvings); SP2: 6 inactive nodes above 1e-7 m (up to 0.047 m) |
 | I7 | one Picard iteration per step | M1 ≥ 1e3× | M1 0.93 (9e8×) |
 | I8 | Gardner `theta` with `e^(alpha h/2)` | TR3 ≥ 10× | 21× |
-| I9 | `gamma_2` without `lambda_k²` as the TR3 reference | TR3 ≥ 10× | that series has no real head at 480 of 1089 nodes at 0.2 tau, so TR3 has no finite value; in K/Ks its L2 gap is 17.6 against 5.5e-4 |
+| I9 | `gamma_2` without `lambda_k²` as the TR3 reference | TR3 ≥ 10× | that series has no real head at 480 of 1089 nodes at 0.2 tau (382 at tau), so TR3 has no finite value; in K/Ks its L2 gap is 17.6 against 5.5e-4 |
 | I10 | element `K` from one corner node | LAY ≥ 10× and order | 3.41e-3 m (34×); order 1.01 |
 | I11 | one soil per interface node | LAY-W ≥ 10× | 4.0e-3 (40×) |
 
