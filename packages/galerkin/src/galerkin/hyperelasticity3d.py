@@ -9,8 +9,9 @@ per unit reference volume is
 
 with mu and lambda the Lame constants of the given Young's modulus and Poisson ratio, so a small
 deformation is the material of ``solve_elasticity_3d``. ``solve_hyperelastic_3d`` also takes a
-compressible Mooney-Rivlin (``MooneyRivlin``) or Ogden (``Ogden``) model with the same small-strain
-limit; its default is this Neo-Hookean law, run by the same code as ``solve_neo_hookean_3d``.
+compressible Mooney-Rivlin (``MooneyRivlin``), Ogden (``Ogden``) or St. Venant-Kirchhoff (``StVenantKirchhoff``)
+model with the same small-strain limit; its default is this Neo-Hookean law, run by the same code as
+``solve_neo_hookean_3d``.
 Linear tetrahedra (``Mesh3D``) take one point per element; straight-sided ten-node tetrahedra
 (``QuadraticMesh3D``) take the positive four-point degree-two rule. Loads are dead: they keep their reference direction and size, and
 they all grow with one load factor from 0 to 1. Each load step is solved by Newton's method with
@@ -34,7 +35,7 @@ from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
 __all__ = ["HyperelasticConvergenceError", "MooneyRivlin", "NeoHookean", "NeoHookean3DResult", "Ogden",
-           "solve_hyperelastic_3d", "solve_neo_hookean_3d"]
+           "StVenantKirchhoff", "solve_hyperelastic_3d", "solve_neo_hookean_3d", "st_venant_kirchhoff_stress"]
 
 # The positive four-point degree-two rule of the quadratic elastic solver: barycentric points, equal weights.
 _GAUSS2 = (1 - 1 / np.sqrt(5)) / 4 + np.eye(4) / np.sqrt(5)
@@ -299,6 +300,50 @@ def ogden_stress(deformation_gradient, shear_modulus, lame_parameter, model, *, 
     return energy, piola, a
 
 
+@dataclass(frozen=True)
+class StVenantKirchhoff:
+    """St. Venant-Kirchhoff: W = lambda/2 (tr E)^2 + mu E:E with the Green-Lagrange strain E, S = lambda tr(E) I +
+    2 mu E and P = F S (``st_venant_kirchhoff_stress``).
+
+    E is formed from the displacement gradient H = F - I as (H + H^T + H^T H)/2, never as (F^T F - I)/2, so a strain
+    far below the rounding of F (1e-11 under a stiff solid, say) keeps its digits. The law is the linear material
+    at every strain in terms of S and E; it loses stability in strong compression (the stress of a uniaxial
+    compression has a maximum near a stretch of 1/sqrt(3) and then falls back to zero at a stretch of zero), so it
+    is meant for large rotations with moderate strains.
+    """
+
+
+def _green_lagrange(h):
+    """E = (H + H^T + H^T H)/2 from the displacement gradient H (..., 3, 3)."""
+    ht = np.swapaxes(h, -1, -2)
+    return (h + ht + ht @ h) / 2
+
+
+def st_venant_kirchhoff_stress(displacement_gradient, shear_modulus, lame_parameter, *, tangent=False):
+    """Energy density W (Pa), first Piola-Kirchhoff stress P (Pa) and optionally dP/dF (Pa) of St. Venant-Kirchhoff.
+
+    displacement_gradient is H = F - I, (..., 3, 3) (not F: the strain is formed from H, see ``StVenantKirchhoff``);
+    the moduli broadcast against its leading shape. The tangent A[..., i, J, k, L] = dP_iJ / dF_kL =
+    delta_ik S_JL + lambda F_iJ F_kL + mu (F_iL F_kJ + (F F^T)_ik delta_JL) has the major symmetry.
+    """
+    h = np.asarray(displacement_gradient, dtype=float)
+    mu = np.asarray(shear_modulus, dtype=float)
+    lam = np.asarray(lame_parameter, dtype=float)
+    e = _green_lagrange(h)
+    trace = np.trace(e, axis1=-2, axis2=-1)
+    energy = lam / 2 * trace ** 2 + mu * np.einsum("...ij,...ij->...", e, e)
+    s = (lam * trace)[..., None, None] * _EYE + 2 * mu[..., None, None] * e
+    f = _EYE + h
+    piola = s + h @ s                                   # F S, without rounding S against the identity
+    if not tangent:
+        return energy, piola
+    a = (np.einsum("ik,...JL->...iJkL", _EYE, s)
+         + lam[..., None, None, None, None] * np.einsum("...iJ,...kL->...iJkL", f, f)
+         + mu[..., None, None, None, None] * (np.einsum("...iL,...kJ->...iJkL", f, f)
+                                               + np.einsum("...ik,JL->...iJkL", f @ np.swapaxes(f, -1, -2), _EYE)))
+    return energy, piola, a
+
+
 def _stress_function(model):
     """The material function of a model; None runs ``neo_hookean_stress`` itself (the default path)."""
     if model is None or type(model) is NeoHookean:
@@ -308,7 +353,9 @@ def _stress_function(model):
         return lambda f, mu, lam, *, tangent=False: mooney_rivlin_stress(f, mu, lam, r, tangent=tangent)
     if isinstance(model, Ogden):
         return lambda f, mu, lam, *, tangent=False: ogden_stress(f, mu, lam, model, tangent=tangent)
-    raise TypeError("model must be None, NeoHookean(), MooneyRivlin(...) or Ogden(...)")
+    if isinstance(model, StVenantKirchhoff):
+        return st_venant_kirchhoff_stress            # takes the displacement gradient H, not F
+    raise TypeError("model must be None, NeoHookean(), MooneyRivlin(...), Ogden(...) or StVenantKirchhoff()")
 
 
 class _Solid:
@@ -327,6 +374,7 @@ class _Solid:
         self.shear = np.broadcast_to(np.asarray(shear, dtype=float), (linear.num_tets,))
         self.lame = np.broadcast_to(np.asarray(lame, dtype=float), (linear.num_tets,))
         self.stress = _stress_function(model)
+        self.takes_displacement_gradient = isinstance(model, StVenantKirchhoff)
         if isinstance(model, MooneyRivlin):
             _mooney_rivlin_moduli(self.shear, self.lame, model.c01_fraction)   # refuses lambda' < 0 before the solve
         self.tets = mesh.tets
@@ -389,10 +437,22 @@ class _Solid:
         np.add.at(load, self.tets, local)
         return load
 
+    def displacement_gradient(self, u, part):
+        """(t, Q, 3, 3) displacement gradients H = F - I of elements ``part``; relative displacements first."""
+        local = u.reshape(-1, 3)[self.tets[part]]
+        return np.einsum("tai,tqaj->tqij", local - local[:, :1], self.grad[part])
+
     def gradient(self, u, part):
         """(t, Q, 3, 3) deformation gradients of elements ``part``; relative displacements first."""
-        local = u.reshape(-1, 3)[self.tets[part]]
-        return _EYE + np.einsum("tai,tqaj->tqij", local - local[:, :1], self.grad[part])
+        return _EYE + self.displacement_gradient(u, part)
+
+    def _material(self, u, part, tangent=False):
+        """F and the material function's (W, P[, A]) of elements ``part``."""
+        h = self.displacement_gradient(u, part)
+        f = _EYE + h
+        mu = np.broadcast_to(self.shear[part, None], f.shape[:2])
+        lam = np.broadcast_to(self.lame[part, None], f.shape[:2])
+        return f, self.stress(h if self.takes_displacement_gradient else f, mu, lam, tangent=tangent)
 
     def jacobians_positive(self, u):
         for part in self._parts():
@@ -413,10 +473,7 @@ class _Solid:
         energy = 0.0
         data = [] if tangent else None
         for part in self._parts():
-            f = self.gradient(u, part)
-            mu = np.broadcast_to(self.shear[part, None], f.shape[:2])
-            lam = np.broadcast_to(self.lame[part, None], f.shape[:2])
-            out = self.stress(f, mu, lam, tangent=tangent)
+            _f, out = self._material(u, part, tangent)
             w = self._weight(part)
             energy += float(np.sum(w * out[0]))
             local = np.einsum("tq,tqiJ,tqaJ->tai", w, out[1], self.grad[part])
@@ -439,10 +496,7 @@ class _Solid:
         """Reference-volume means per element of F, J, P, S, sigma and W."""
         out = {name: [] for name in ("f", "j", "p", "s", "sigma", "w")}
         for part in self._parts():
-            f = self.gradient(u, part)
-            mu = np.broadcast_to(self.shear[part, None], f.shape[:2])
-            lam = np.broadcast_to(self.lame[part, None], f.shape[:2])
-            w_density, p = self.stress(f, mu, lam)
+            f, (w_density, p) = self._material(u, part)
             j = np.linalg.det(f)
             finv = np.linalg.inv(f)
             s = finv @ p
@@ -566,13 +620,36 @@ def solve_neo_hookean_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_disp
                                  relative_tolerance=relative_tolerance, iteration_limit=iteration_limit)
 
 
+def _vertex_load(mesh, force):
+    """The (N, 3) dead load of ``force`` {vertex: (f_x, f_y, f_z)} in N, at vertices of the mesh only."""
+    if not isinstance(force, Mapping):
+        raise ValueError("force must map vertex IDs to Cartesian force vectors in N")
+    vertices = mesh.linear_mesh.num_nodes if isinstance(mesh, QuadraticMesh3D) else mesh.num_nodes
+    load = np.zeros((mesh.num_nodes, 3))
+    for key, value in force.items():
+        if isinstance(key, (bool, np.bool_)) or not isinstance(key, (int, np.integer)):
+            raise ValueError("force keys must be integer vertex IDs")
+        if not 0 <= int(key) < vertices:
+            raise ValueError(f"force vertex {int(key)} is not a vertex of the mesh (0 to {vertices - 1}; edge "
+                             "midpoints of a QuadraticMesh3D take no vertex load)")
+        refuse_text("force", value)
+        refuse_live(value, "force")
+        if isinstance(value, (str, bytes)) or np.ndim(value) != 1 or len(value) != 3:
+            raise ValueError(f"force on vertex {int(key)} must be three components in N")
+        vector = np.asarray(value)
+        if vector.dtype.kind not in "iuf" or not np.all(np.isfinite(vector)):
+            raise ValueError(f"force on vertex {int(key)} must be finite real numbers in N")
+        load[int(key)] += vector.astype(float)
+    return load.ravel()
+
+
 def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, model=None,
                           body_force_density=None, traction=None, load_steps=10, relative_tolerance=1e-10,
-                          iteration_limit=25):
+                          iteration_limit=25, force=None):
     """Static large deformation of a compressible hyperelastic solid, in metres and SI units.
 
-    model is None or NeoHookean() (the default compressible Neo-Hookean law), MooneyRivlin(r) or
-    Ogden(terms); every model linearises at F = I to the linear material of E and nu, and one model
+    model is None or NeoHookean() (the default compressible Neo-Hookean law), MooneyRivlin(r),
+    Ogden(terms) or StVenantKirchhoff(); every model linearises at F = I to the linear material of E and nu, and one model
     applies to the whole mesh. The result is a NeoHookean3DResult whatever the model.
 
     mesh is a Mesh3D (linear tetrahedra) or a straight-sided QuadraticMesh3D. Give E in Pa and the
@@ -582,8 +659,10 @@ def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_dis
     loads on the reference configuration: body_force_density (N/m^3 of reference volume) is a
     Cartesian vector or a callable field(points (Q, 3)) -> (Q, 3) integrated with a 14-point
     degree-5 rule; traction maps exterior face tags to a nominal traction (Pa of reference area),
-    a vector or a callable field(points, outward_normals) as in solve_elasticity_3d. Every load
-    and prescribed displacement is multiplied by the load factor.
+    a vector or a callable field(points, outward_normals) as in solve_elasticity_3d; force maps
+    vertex IDs to point forces (f_x, f_y, f_z) in N (vertices only: the edge midpoints of a
+    QuadraticMesh3D are refused). Every load and prescribed displacement is multiplied by the load
+    factor.
 
     load_steps is a number of equal steps or an increasing sequence of load factors ending at 1.
     A step starts from the previous converged state with the prescribed increment spread through
@@ -609,6 +688,10 @@ def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_dis
         if not callable(value):
             refuse_live(value, name)
     solid = _Solid(mesh, youngs_modulus, poisson_ratio, body_force_density, traction, model)
+    if force is not None:
+        solid.applied = solid.applied + _vertex_load(mesh, force)
+        if not np.isfinite(solid.applied).all():
+            raise ValueError("the mechanical load exceeds floating-point range")
     fixed_map = _elasticity3d.constrained_dofs(mesh, prescribed_displacement)
     fixed = np.array(sorted(fixed_map), dtype=int)
     values = np.array([fixed_map[d] for d in fixed], dtype=float)
