@@ -122,10 +122,12 @@ def validate(doc) -> None:
     if len(frequencies) > MAXIMUM_FREQUENCIES:
         refuse(f"{path}.frequency: {len(frequencies)} frequencies; {TYPE} takes at most {MAXIMUM_FREQUENCIES}",
                f"{path}.frequency", "E-DOMAIN")
+    core.refuse_conducting(doc, h, p, path)
     _check_conductors(doc, h, p, path)
     harmonic.check_walls(p, KEY, path, h)
     _check_return_path(p, path)
     core.validate(doc, h, p, path)
+    core.check_sheets(doc, h, p, path, frequencies)
     if doc.si["study"] != {"type": "single"}:
         refuse(f"study: {TYPE} supports only {{\"type\": \"single\"}}; give several frequencies as a tagged array in the "
                "physics entry", "study.type")
@@ -228,6 +230,7 @@ def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     from .thermal_regions import depth_03
     _name, p, path = common.entry(doc)
     harmonic.check_walls_meshed(p, KEY, path, mesh)
+    core.refuse_thick_sheets(p, path, mesh)
     for name, spec in p["conductors"].items():
         if spec["region"] not in mesh.region_names:
             at = f"{path}.conductors.{name}.region"
