@@ -4,8 +4,8 @@
 the boundary data through galerkin's 2D Stokes setup, and the inflow conformation, which is required on every
 prescribed-velocity tag with inflow and refused on any other tag.
 
-A tag has inflow when the prescribed velocity points into the domain (u . n < 0, n the outward normal of the
-edge) at some vertex of one of its edges, the velocity taken from the prescribed values at the P1 nodes.
+A tag has inflow when one of its edges carries net inflow: int u . n ds < -1e-9 int |u| ds over the edge, n the
+outward normal, from the prescribed values. A wall sliding along itself is therefore no inflow.
 """
 from collections.abc import Mapping
 
@@ -19,6 +19,8 @@ from ._public import refuse_text
 
 #: a conformation is accepted when it is symmetric to this relative tolerance (the stored value is symmetrized)
 SYMMETRY_TOLERANCE = 1e-12
+#: an edge is an inflow edge when its net prescribed flux is below -INFLOW_TOLERANCE times int |u| ds over it
+INFLOW_TOLERANCE = 1e-9
 
 
 def scalar(value, name, *, positive):
@@ -83,25 +85,30 @@ def conformation_values(value, x, y, name):
     return out
 
 
+def _edge_inflow(problem, edges):
+    """(E,) bool: the edges whose prescribed velocity carries net inflow, int u . n ds < -INFLOW_TOLERANCE int |u| ds
+    (n the outward normal), from the vertex values (trapezoidal rule). A wall that slides along itself carries no net
+    flux and is no inflow, whatever the rounding of u . n at its vertices."""
+    p = problem.coords[:problem.n1]
+    d = p[edges[:, 1]] - p[edges[:, 0]]
+    length = np.hypot(d[:, 0], d[:, 1])
+    normal = np.column_stack([d[:, 1], -d[:, 0]]) / length[:, None]     # outward: the domain is on the left of a -> b
+    flux, scale = np.zeros(len(edges)), np.zeros(len(edges))
+    for k in (0, 1):
+        u = np.array([problem.held[n] for n in edges[:, k].tolist()])
+        flux += 0.5 * length * np.sum(u * normal, axis=1)
+        scale += 0.5 * length * np.hypot(u[:, 0], u[:, 1])
+    return flux < -INFLOW_TOLERANCE * scale
+
+
 def inflow_tags(problem, prescribed):
-    """The prescribed-velocity tags with inflow (u . n < 0 at a vertex of one of their edges), in the given order."""
+    """The prescribed-velocity tags with an inflow edge (net inflow through it, _edge_inflow), in the given order."""
     if not prescribed:
         return []
-    p = problem.coords[:problem.n1]
     out = []
     for tag in prescribed:
         edges = problem.tag_edges(tag, "prescribed_velocity")
-        if not len(edges):
-            continue
-        d = p[edges[:, 1]] - p[edges[:, 0]]
-        normal = np.column_stack([d[:, 1], -d[:, 0]])                 # outward: the domain is on the left of a -> b
-        inward = False
-        for k in (0, 1):
-            nodes = edges[:, k]
-            u = np.array([problem.held[n] for n in nodes.tolist()])
-            if np.any(np.sum(u * normal, axis=1) < 0.0):
-                inward = True
-        if inward:
+        if len(edges) and np.any(_edge_inflow(problem, edges)):
             out.append(tag)
     return out
 
@@ -121,7 +128,7 @@ def inflow(problem, prescribed, inflow_conformation):
     extra = [t for t in given if t not in tags]
     if extra:
         raise ValueError(f"inflow_conformation tag {extra[0]!r} is not a prescribed-velocity tag with inflow "
-                         "(u . n < 0 somewhere on it)")
+                         "(no edge of it carries net inflow)")
     p = problem.coords[:problem.n1]
     out = {}
     for tag in tags:
