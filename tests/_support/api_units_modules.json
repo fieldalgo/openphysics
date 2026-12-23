@@ -122,6 +122,7 @@
       "galerkin.mesh3d",
       "galerkin.quadratic_mesh3d",
       "galerkin.curved_mesh3d",
+      "galerkin.slender_solid3d",
       "galerkin.gmsh",
       "galerkin.interop",
       "galerkin.waveguide",

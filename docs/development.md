@@ -537,7 +537,7 @@ workflow does not call `apt-get` itself.
 **The fast tier of pull requests.** On a pull request the source tests run in thirty-six parts, on the
 runners the installed parts leave free, and with `--fast`, which leaves out the tests listed in `tools/shards/slow_tests.json`: those whose mean time over three main
 runs, or whose time in a run of the fast tier itself, was 30 seconds or longer, and the tests that share a
-slow solve with them (432 of about 32,000 tests). Nothing is
+slow solve with them (434 of about 32,000 tests). Nothing is
 skipped for good: the main push run after landing runs every test of the suite, the installed parts on Linux,
 the installed-package checks on Linux, macOS and Windows and the `main-only` jobs. A test that is not in the list runs, so a new test always does. So does every
 test of a test file that the pull request changes (`--changed-files=PATH`); a change to package code alone,

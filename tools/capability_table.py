@@ -476,7 +476,7 @@ INFRASTRUCTURE = {
     "mesh": "2D meshes", "mesh3d": "3D meshes", "mode_coordinates": "mode post-processing",
     "mode_overlap": "mode post-processing", "pml": "perfectly matched layers", "postprocess": "post-processing",
     "property_laws": "temperature laws of material properties (used by buoyant_flow)",
-    "quadratic_mesh3d": "second-order 3D meshes", "section_convergence3d": "3D convergence helpers",
+    "quadratic_mesh3d": "second-order 3D meshes", "section_convergence3d": "3D convergence helpers", "slender_solid3d", "mesh check before a solve",
     "plastic_locking": "locking check of linear cells after a plastic solve",
     "large_deflection": "large-deformation check of a linear solution", "solver": "linear solvers", "state_space_export": "state-space models as files and FMI units",
     "stress_recovery": "stiffness check of linear cells after a mechanics solve",
