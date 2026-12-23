@@ -83,3 +83,20 @@ def test_the_isotropic_ply_that_lacks_it_is_the_one_named():
     Document.from_dict(copy.deepcopy(data)).validate()                                      # no temperature: not needed
     entry["temperature_gradient"] = "100 K/m"
     assert refusal(data)[:2] == ("E-PROPERTY-MISSING", "materials.m2.linear_expansion_coefficient")
+
+
+# ----------------------------------------------------------------------------- mesh keys that do nothing
+
+MESH = {"element_size": "1 mm", "minimum_angle": "20 deg", "element_count_limit": 5000, "subdivision_count": [4, 4],
+        "controls": [], "grading": {"position": ["0 mm", "0 mm"], "near": "0.1 mm", "far": "1 mm", "refinement_distance": "1 mm"}}
+
+
+@pytest.mark.parametrize("key", MESH)
+@pytest.mark.parametrize("name", ["machine_slotless_4pole", "machine_cogging_12s8p"])
+def test_a_machine_takes_no_mesh_key(name, key):
+    data = example(name)
+    data["mesh"] = {key: MESH[key]}
+    code, path, said = refusal(data)
+    assert (code, path) == ("E-KEY-UNKNOWN", f"mesh.{key}") and "angular_divisions" in said
+    data["mesh"] = {}
+    Document.from_dict(data).validate()
