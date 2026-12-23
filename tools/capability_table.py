@@ -212,6 +212,8 @@ ROWS: tuple[Row, ...] = (
         ("mechanics.transient3d",), "3D", "transient", "linear", S + "mechanics_transient3d.md#validation"),
     Row("structures", "Response spectrum analysis", "응답 스펙트럼 해석", ("response_spectrum3d",), (),
         "3D", "modal", "linear", G + "response_spectrum3d.md#validation"),
+    Row("structures", "Assembly modes from reduced parts (Craig–Bampton)", "축소한 부품을 결합한 모드(Craig–Bampton)",
+        ("substructuring3d",), (), "3D", "modal", "linear", G + "substructuring3d.md#validation"),
     Row("structures", "Random base vibration", "랜덤 기초 진동", ("random_vibration3d",), (),
         "3D", "frequency", "linear", G + "random_vibration3d.md#validation"),
     Row("structures", "Linear buckling", "선형 좌굴", ("buckling3d",), ("mechanics.buckling3d",),
