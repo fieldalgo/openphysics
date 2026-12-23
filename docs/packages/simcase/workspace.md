@@ -2776,7 +2776,9 @@ switch being megabytes; the other pages' body routes keep 1 MiB.
 - **Edit.** The tree lists the document, the nodes, sections, members, supports (held components, springs and
   prescribed values), loads (static and buckling), the study values (length unit, subdivision, station count, mode
   count, torsional buckling) and the units. A support takes `clamped` (all six components), `pinned` (ux, uy, uz) or a
-  list of components, and the page says so beside the field. A refusal is shown in the kind's words at the field its path names, or
+  list of components, and the page says so beside the field. Removing a member removes its member loads too; the
+  supports, springs and loads of its nodes stay, and the page names a node that no member holds any more. **Undo** and
+  **Redo** (Ctrl+Z, Ctrl+Y) step through the edits of the open frame, 100 at most. A refusal is shown in the kind's words at the field its path names, or
   at the object it names (a member, a section, a load, the physics entry) when no field holds the path, and its tree
   row is marked. `W-NODE-ON-MEMBER` is shown on its node, and the warnings of a run above its values. A modes or buckling document with a member
   solved in one part shows a line recommending at least 16 parts for it, since that member's own modes are not
