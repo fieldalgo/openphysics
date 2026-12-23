@@ -953,6 +953,12 @@ def _jacobi(kff):
 
 def _mechanism(ks, free_index, model):
     """ValueError naming the free rigid or mechanism motions of a singular scaled stiffness ``K_s``."""
+    raise ValueError(_mechanism_message(ks, free_index, model))
+
+
+def _mechanism_message(ks, free_index, model):
+    """The message of ``_mechanism``: the free rigid or mechanism motions of a singular scaled stiffness ``K_s``
+    (also the words of solve_frame_3d_nonlinear, which applies the same test)."""
     n = ks.shape[0]
     if n <= 3000:
         w, v = np.linalg.eigh(ks.toarray())
@@ -980,8 +986,8 @@ def _mechanism(ks, free_index, model):
         top = np.argsort(-np.abs(v[:, z]))[:3]
         names.append(", ".join(owners[free_index[t]] for t in top))
     count = f"at least {len(zero)}" if len(zero) == bound < n else f"{len(zero)}"
-    raise ValueError(f"the frame is a mechanism or not supported enough: {count} free motion(s), led by "
-                     + "; ".join(f"[{n}]" for n in names))
+    return (f"the frame is a mechanism or not supported enough: {count} free motion(s), led by "
+            + "; ".join(f"[{n}]" for n in names))
 
 
 def _factor(kff, free_index, model):
@@ -1859,7 +1865,8 @@ def solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=No
     1e-12 L_c plus its floor, in at most iteration_limit iterations. critical_points: evaluate the indicators at
     every converged state (and place critical points under arc length). prescribed, springs, member loads and
     temperature loads are refused by name. Raises FrameNonlinearError, carrying the converged path, when a step
-    fails."""
+    fails, and with solve_frame_3d's words when the frame is a mechanism (before the path starts) or a converged
+    state's tangent is singular by the same test."""
     from . import _frame3d_nonlinear as nl
     for name, value in (("force", force), ("moment", moment), ("relative_tolerance", relative_tolerance),
                         ("iteration_limit", iteration_limit), ("load_factors", load_factors)):
@@ -1921,6 +1928,7 @@ def solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=No
         opts = _arc_options(arc_length, n)
     system = nl.System(model, h, _corotational_matrices)
     system.q = nl.load_vector(system, f_nodes, m_nodes)
+    _mechanism_test(system, model)
     free_q = system.q[system.free]
     if not np.any(free_q):
         raise ValueError("the reference load acts only on held components: there is nothing to solve")
@@ -1935,6 +1943,23 @@ def solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=No
         err.path = result
         raise err
     return result
+
+
+def _mechanism_test(system, model):
+    """Give the path following solve_frame_3d's mechanism test: on the undeformed tangent (the linear stiffness,
+    symmetrised against rounding) the factorization ``_factor``, and along the path its pivot threshold and words."""
+    free = system.free
+
+    def initial(kff):
+        try:
+            _factor(sp.csr_matrix(0.5 * (kff + kff.T)), free, model)
+        except ValueError as exc:
+            return str(exc)
+        return None
+
+    system.mechanism_initial = initial
+    system.mechanism_message = lambda ks: _mechanism_message(sp.csr_matrix(ks), free, model)
+    system.singular_pivot = _SINGULAR
 
 
 def _no_check(conv):
