@@ -371,6 +371,9 @@ def validate(doc) -> None:
     times = study_times_03(doc)
     if len(times) > MAXIMUM_TIMES:
         _refuse(f"study.time: {len(times)} times; {TYPE} takes at most {MAXIMUM_TIMES}", "study.time", "E-DOMAIN")
+    if core.KEY in p and em_circuit.BLOCK in p:
+        _refuse(f"{path}.{core.KEY}: the core loss checks its period against the drives of the coils and conductors, and "
+                "with a circuit there are none; it does not read a circuit yet", f"{path}.{core.KEY}")
     core.validate(doc, h, p, path)
     if core.KEY in p:
         core.check_sampling(doc, p, path)
@@ -500,6 +503,8 @@ def run(doc, verbose=True):
 
 def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     start = time.perf_counter()
+    if em_circuit.BLOCK in common.entry(doc)[1]:
+        doc = doc.copy()                             # a warning of this run belongs to its result only
     solved, kwargs = solve(doc, mesh, region_materials)
     _name, p, path = common.entry(doc)
     core_loss = None
