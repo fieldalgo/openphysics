@@ -127,7 +127,14 @@ MATERIAL_READERS.update({
     name: {"read_types": ["mechanics.plasticity3d", "mechanics.finite_strain_plasticity3d"],
            "unread_message": f"{name} is read by mechanics.plasticity3d and mechanics.finite_strain_plasticity3d "
                              "only; give the property the physics reads"}
-    for name in ("yield_stress", "isotropic_hardening_modulus", "kinematic_hardening_modulus")})
+    for name in ("isotropic_hardening_modulus", "kinematic_hardening_modulus")})
+#: yield_stress is also read by the large-displacement frame type, whose material stays elastic: it marks the state
+#: where the largest fibre stress passes it (W-YIELD-EXCEEDED)
+MATERIAL_READERS["yield_stress"] = {
+    "read_types": ["mechanics.plasticity3d", "mechanics.finite_strain_plasticity3d",
+                   "mechanics.frame_large_displacement3d"],
+    "unread_message": "yield_stress is read by mechanics.plasticity3d, mechanics.finite_strain_plasticity3d and "
+                      "mechanics.frame_large_displacement3d only; give the property the physics reads"}
 MATERIAL_READERS.update({
     name: {"read_types": ["piezoelectric.harmonic3d"],
            "unread_message": f"{name} is a material loss read by piezoelectric.harmonic3d only; give the property "
@@ -189,10 +196,14 @@ MATERIAL_READERS.update({
     for name in SEMICONDUCTOR_PROPERTIES})
 #: the physics types of the frame documents (``simcase.mechanics_frame``), the only readers of ``shear_modulus``
 FRAME_TYPES = ["mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"]
+#: the large-displacement frame type (``simcase.mechanics_frame_large``), which reads the same frame block
+FRAME_LARGE_TYPE = "mechanics.frame_large_displacement3d"
+#: every physics type that reads a ``geometry.frame`` block
+FRAME_BLOCK_TYPES = [*FRAME_TYPES, FRAME_LARGE_TYPE]
 MATERIAL_READERS["shear_modulus"] = {
-    "read_types": FRAME_TYPES,
+    "read_types": FRAME_BLOCK_TYPES,
     "unread_message": "shear_modulus is read by the frame types (mechanics.frame3d, .frame_modes3d, "
-                      ".frame_buckling3d) only; give the property the physics reads"}
+                      ".frame_buckling3d, .frame_large_displacement3d) only; give the property the physics reads"}
 #: the S-N constants of ``results.fatigue`` (``simcase.fatigue_life``)
 FATIGUE_TYPES = list(fatigue_life.TYPES)
 MATERIAL_READERS.update({

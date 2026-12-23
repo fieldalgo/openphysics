@@ -82,6 +82,7 @@ def test_the_frozen_table_equals_its_generator():
                                           "mechanics.frame_modes3d"],
                               "structural_dynamics3d": ["mechanics.random_vibration3d", "mechanics.response_spectrum3d"],
                               "thermoelectric3d": ["thermoelectric.steady3d", "thermoelectric.transient3d"],
+                              "frame_large_displacement3d": ["mechanics.frame_large_displacement3d"],
                               "thermal.conjugate2d": ["thermal.conjugate2d"],
                               "thermal.buoyant2d": ["thermal.buoyant2d"],
                               "thermal.conjugate3d": ["thermal.conjugate3d"],

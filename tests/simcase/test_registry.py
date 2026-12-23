@@ -56,6 +56,7 @@ BUILTIN = {
     "species_transport2d": {"species.transport2d"},
     "phase_field_fracture2d": {"mechanics.phase_field_fracture2d"},
     "thin_film2d": {"flow.thin_film2d"},
+    "frame_large_displacement3d": {"mechanics.frame_large_displacement3d"},
     "homogenization": {"mechanics.homogenization2d", "mechanics.homogenization3d",
                        "thermal.homogenization2d", "thermal.homogenization3d"},
     "topology2d": {"mechanics.topology2d"},
@@ -127,6 +128,7 @@ def test_stage_refusals_keep_their_messages():
         "homogenization": "{stage} is an EM 2D stage; use run(document) for homogenization documents",
         "topology2d": "{stage} is an EM 2D stage; use run(document) for mechanics.topology2d",
         "thermoelectric3d": "{stage} is not a stage of the thermoelectric types; use run(document)",
+        "frame_large_displacement3d": "{stage} is an EM 2D stage; use run(document) for the frame types",
         "thermal.conjugate2d": "{stage} is not a conjugate heat stage; use run(document)",
         "thermal.conjugate3d": "{stage} is not a conjugate heat stage; use run(document)",
         "transient_flow": "{stage} is not a flow stage; use run(document) for transient flow",
@@ -153,7 +155,8 @@ def test_stage_refusals_keep_their_messages():
         "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell", "rotating_machine2d",
         "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d", "structural_dynamics3d",
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "thermal_phase_change2d",
-        "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization", "topology2d",
+        "species_transport2d", "phase_field_fracture2d", "thin_film2d", "frame_large_displacement3d",
+        "homogenization", "topology2d",
         "thermoelectric3d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
         "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d"]
 
@@ -233,7 +236,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 79 until acoustics.thermoviscous2d
     # 80 until thermal.buoyant2d
     # 81 until the two fsi types
-    assert len(listed) == 83
+    # 83 until mechanics.frame_large_displacement3d
+    assert len(listed) == 84
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

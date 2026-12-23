@@ -193,6 +193,7 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "ports", "element_order",   # em.driven3d's saved fields: the port names in order and the element order
               "member_connectivity", "member_of_element", "section_point_offsets",   # the frame documents' members
               "response_node_ids",  # the nodes of mechanics.random_vibration3d's response points
+              "critical_point_kind",   # mechanics.frame_large_displacement3d: "limit" or "bifurcation" per point
               # the conjugate heat documents' flow sub-mesh: its connectivity and its nodes' indices in the region mesh
               "flow_triangles", "flow_tetrahedra", "flow_edges", "flow_node_to_node", "flow_node_part",
               "semiconductor_nodes",   # semiconductor.steady2d: the mask of the nodes that carry carriers

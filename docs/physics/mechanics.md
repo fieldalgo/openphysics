@@ -101,6 +101,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one `2d` component, AT1 or AT2, a tension–compression split, the length scale and Gc with no default, straight initial cracks, a load path; damage, reactions and energies per step
 - [3D frames (`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md):
   frames of named nodes and members, written as JSON: statics, natural frequencies and linear buckling
+- [Large-displacement 3D frames (`mechanics.frame_large_displacement3d`)](../packages/simcase/frame_large_displacement3d.md):
+  the static path of the same frames under large displacements and rotations, by load control or arc length; limit points, bifurcations and stopped paths
 
 ## Python contracts and formulations
 
