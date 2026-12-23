@@ -24,7 +24,7 @@ from .quadratic_mesh3d import QuadraticMesh3D
 from .thermal3d import QuadraticSteadyHeat3DResult, SteadyHeat3DResult, solve_steady_heat_3d
 
 __all__ = ["CutHeat3D", "CutTraction3D", "SubmodelCutWarning", "SubmodelElasticity3DResult", "SubmodelSteadyHeat3DResult",
-           "solve_submodel_elasticity_3d", "solve_submodel_steady_heat_3d"]
+           "SubmodelStressChange3D", "compare_submodel_stress_3d", "solve_submodel_elasticity_3d", "solve_submodel_steady_heat_3d"]
 
 #: a cut whose mean local traction (or flux) is below this fraction of the largest in the model carries none
 NO_TRACTION = 1e-12
@@ -33,7 +33,9 @@ NO_TRACTION = 1e-12
 CUT_WARNING = 0.3
 _CENTROID = np.full(4, 0.25)
 _LIMITS = ("It is not an error bound: it mixes a cut too near the detail, a coarse global mesh and a coarse local mesh, and it "
-           "does not show how much of the difference reaches the result of interest.")
+           "does not show how much of the difference reaches the result of interest. A cut that is too near can stay unnoticed: move "
+           "it outward once and compare the peak; if it changes by more than you can accept, the cut was too near. If it does not "
+           "change, the global model can still be wrong: both pieces inherit its error.")
 
 
 class SubmodelCutWarning(RuntimeWarning):
@@ -147,6 +149,17 @@ def _linear(mesh):
     return mesh if isinstance(mesh, Mesh3D) else mesh.linear_mesh
 
 
+def _locate(source, points, limit, what, where, advice):
+    """(tetrahedron, barycentric coordinates, distance outside) of points in a mesh; refused beyond ``limit``."""
+    try:
+        return evaluate_at(source, points, np.zeros(len(points), dtype=int), limit=limit)
+    except TransferRefused as exc:
+        worst = int(np.argmax(exc.distances))
+        place = ", ".join(f"{x:.6g}" for x in np.asarray(points)[exc.nodes[worst]])
+        raise ValueError(f"{len(exc.nodes)} of {len(points)} {what} lie outside {where}, the farthest {exc.distances[worst]:.3g} m "
+                         f"from it at ({place}) m; allowed: {limit:.3g} m. {advice}") from None
+
+
 class _Cut:
     """The cut faces of a local mesh and their place in the global one."""
 
@@ -196,14 +209,9 @@ class _Cut:
 
     def locate(self, points, what):
         """(tetrahedron, barycentric coordinates, distance) in the global mesh."""
-        try:
-            return evaluate_at(self.source, points, np.zeros(len(points), dtype=int), limit=self.limit)
-        except TransferRefused as exc:
-            worst = int(np.argmax(exc.distances))
-            place = ", ".join(f"{x:.6g}" for x in np.asarray(points)[exc.nodes[worst]])
-            raise ValueError(f"{len(exc.nodes)} of {len(points)} {what} lie outside the global mesh, the farthest {exc.distances[worst]:.3g} m "
-                             f"from it at ({place}) m; allowed: {self.limit:.3g} m. Move the cut inside the global mesh, or raise "
-                             "outside_distance_limit where a fine curved surface sticks out of coarse facets") from None
+        return _locate(self.source, points, self.limit, what, "the global mesh",
+                       "Move the cut inside the global mesh, or raise outside_distance_limit where a fine curved surface sticks "
+                       "out of coarse facets")
 
     def boundary_values(self, field, tets):
         """The global finite element field at every cut node, with the number and largest distance of those outside."""
@@ -374,3 +382,45 @@ def solve_submodel_steady_heat_3d(mesh, *, cut_faces, global_mesh, global_result
     cuts = {tag: compare(cut.of_tag == i, cut.nodes[tag]) for i, tag in enumerate(cut.tags)}
     _warn(cuts, "relative_heat_flux_difference", "")
     return SubmodelSteadyHeat3DResult(local, MappingProxyType(cuts), compare(cut.of_tag >= 0, cut.all_nodes), outside, largest)
+
+
+@dataclass(frozen=True, eq=False)
+class SubmodelStressChange3D(ResultSurface):
+    """Von Mises stress of two submodels at the same points (point,), and ``relative_peak_change``: the change of its largest
+    value from the first to the second, relative to the second."""
+
+    first_von_mises_stress: np.ndarray
+    second_von_mises_stress: np.ndarray
+    relative_peak_change: float
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"first_von_mises_stress": "Pa", "second_von_mises_stress": "Pa", "relative_peak_change": "1"})
+
+
+def compare_submodel_stress_3d(first, second, *, position, outside_distance_limit=None):
+    """Compare two submodels of the same detail at ``position`` (P, 3) in m, the second with its cut farther away.
+
+    This is the check for a cut that is too near, which the comparison on the cut does not show. Use elements of the same size in
+    both, so that the change comes from the cut. A small change does not show that the global model is right: both submodels
+    inherit its error. Points must lie in both local meshes, or within ``outside_distance_limit`` (m,
+    default 0) of them, where curved surfaces have different facets.
+    """
+    for name, value in (("position", position), ("outside_distance_limit", outside_distance_limit)):
+        refuse_text(name, value)
+    limit = 0.0 if outside_distance_limit is None else finite_scalar(outside_distance_limit, "outside_distance_limit")
+    if limit < 0:
+        raise ValueError("outside_distance_limit must not be negative")
+    points = np.atleast_2d(real_array(position, "position"))
+    if points.ndim != 2 or points.shape[1] != 3 or not len(points):
+        raise ValueError("position must be Cartesian points (P, 3)")
+    stresses = []
+    for name, result in (("first", first), ("second", second)):
+        if not isinstance(result, SubmodelElasticity3DResult):
+            raise TypeError(f"{name} must be the result of solve_submodel_elasticity_3d")
+        field = result.local.stress_field
+        source = Source(Mesh3D(field.mesh.nodes, field.mesh.tets.copy()))
+        tet, bary, _ = _locate(source, points, limit, "points", f"the local mesh of the {name} submodel",
+                               "Choose points that both submodels contain")
+        stresses.append(_von_mises(field.stress_at(tet, bary)))
+    peaks = [float(s.max()) for s in stresses]
+    return SubmodelStressChange3D(*stresses, abs(peaks[0] - peaks[1]) / peaks[1] if peaks[1] > 0 else float("nan"))
