@@ -85,7 +85,8 @@ thickness/span of about 1e-4 this left residuals above 1e-6, and plates and shel
 Since 2026-12-23 such a structure is solved again, with the stiffness applied through the strains (displacements → strains →
 forces → nodal forces), as the [static solvers](mindlin_plate.md#solving-and-rounding) do. A foil of 100 mm × 100 mm × 10 µm is
 solved, and so is almost everything checked down to a thickness/span of 1e-6. The plain solve's answer is kept, to the last
-digit, when it is accepted and its `rounding_error_estimate` is at most 1e-8, as at ordinary thickness; otherwise the structure is solved again. The [buckling solvers](plate_shell_buckling.md) do the same.
+digit, when it is accepted and its `rounding_error_estimate` is at most 1e-8, as at ordinary thickness; otherwise the structure is solved again.
+On a fine mesh that can happen already at a thickness/span of 1e-3, and the value then changes by about 1e-8. The [buckling solvers](plate_shell_buckling.md) do the same.
 
 - A block of modes starts from random vectors and is improved by Rayleigh–Ritz steps on itself, on S (K x − λ M x) and on its
   last change, with S the inverse of the stored stiffness.
