@@ -80,7 +80,7 @@ import {moisturePage,moistureOf,setMoistureField,setHumidity,setMoistureSupport,
 import {thermoOf,isThermoRecord,isThermoTimed,thermoTimes,thermoRows,setThermoValue,thermoSettings,thermoSurface,thermoCut,thermoProbeText,thermoRunPage,
  completeText as thermoCompleteText,colourWords,holdsTime,say as sayBoth,thermoLine,put} from './workspace-model3d-thermoelectric.mjs';   // thermoelectric devices
 import {isRotating,isRotatingRecord,rotatingOf,settingFields as rotatingFields,setValue as setRotatingValue,setStaticForm,setAxisymmetric,setSupport as setRotatingSupport,removeSupport as removeRotatingSupport,
- openState as rotatingOpenState,attention as rotatingAttention,rotatingSections,rotatingStudy,shapesHere,shapeWords,shapeCsv,hasShapes,restSurface,STRINGS as ROTATING_STRINGS} from './workspace-model3d-rotating.mjs';
+ openState as rotatingOpenState,attention as rotatingAttention,rotatingSections,rotatingStudy,shapesHere,shapeWords,shapeCsv,hasShapes,restSurface,STRINGS as ROTATING_STRINGS,KEPT as ROTATING_KEPT,heldRows} from './workspace-model3d-rotating.mjs';
 import {studyPlanHtml,sequenceText} from './workspace-model3d-study.mjs';
 import {componentsOf} from './workspace-number.mjs';
 import {finishedState,stateText,stateHtml,attentionHtml} from './workspace-run-state.mjs';
@@ -746,13 +746,13 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
  // a spinning component: its values as fields; the static loads as the file has them
  const rotatingState=r=>{if(!heat.rotating.has(r))heat.rotating.set(r,rotatingOpenState(r));return heat.rotating.get(r);};
  function rotatingSettings(refusedLine){
-  const e=rotatingOf(doc),language=chosenLanguage(),T=ROTATING_STRINGS[language],kept=['prestress_supports','traction','gauge_pressure','body_force_density'].filter(k=>e[k]!==undefined);
+  const e=rotatingOf(doc),language=chosenLanguage(),T=ROTATING_STRINGS[language],kept=ROTATING_KEPT.filter(k=>e[k]!==undefined);
   const field=([key,label,value,hint])=>heatField('rk',key,label+(hint?` (${hint})`:''),value);
   if(selection==='wave:material')return `<div translate="no" lang="${language}"><h3>${esc(T.materials)}</h3>${refusedLine}`+Object.entries(doc.materials||{}).map(([n,p])=>heatField('E',n,`${n}, E`,p.youngs_modulus??'')+heatField('nu',n,`${n}, ν`,p.poisson_ratio??'')+heatField('rho',n,`${n}, ρ`,p.mass_density??'')).join('')+`</div>`;
   return `<div translate="no" lang="${language}" id="rk-settings"><h3>${esc(T.kind)}</h3><p class="muted">${esc(T.what)}</p>${refusedLine}`+rotatingFields(e,language).map(field).join('')+
    `<label class="m3-field">${esc(T.static_form)} <select id="rk-static" data-rk-static>${['small','large'].map(v=>`<option value="${v}"${(e.static_deformation??'small')===v?' selected':''}>${esc(T[v])}</option>`).join('')}</select><small>${esc(T.form_hint)}</small></label>`+
    `<label class="m3-field"><span><input type="checkbox" id="rk-axisymmetric" data-rk-axisymmetric${e.axisymmetric_rotor?' checked':''}> ${esc(T.axisymmetric)}</span><small>${esc(T.axisymmetric_hint)}</small></label>`+
-   `<ul class="rk-supports">${Object.entries(e.supports||{}).map(([b,k])=>`<li>${esc(T.support)} <code>${esc(b)}</code>: ${esc(T[k]??k)} <button type="button" data-rk-unsupport="${esc(b)}">${esc(T.remove)} ${esc(b)}</button></li>`).join('')}</ul>`+
+   `<ul class="rk-supports">${Object.entries(e.supports||{}).map(([b,k])=>`<li>${esc(T.support)} <code>${esc(b)}</code>: ${esc(T[k]??k)} <button type="button" data-rk-unsupport="${esc(b)}">${esc(T.remove)} ${esc(b)}</button></li>`).join('')}${heldRows(e.prescribed_displacement).map(([b,c])=>`<li>${esc(T.component_support)} <code>${esc(b)}</code>: ${esc(c)}</li>`).join('')}</ul>`+
    `<form class="m3-heat-add" data-rk-support><label>${esc(T.on)} <input name="name" value="z0" spellcheck="false"></label><label>${esc(T.as)} <select name="kind"><option value="fixed">${esc(T.fixed)}</option><option value="roller">${esc(T.roller)}</option></select></label><button type="submit">${esc(T.add_support)}</button></form>`+
    (kept.length?`<p class="muted" id="rk-kept">${kept.map(k=>`<code>${k}</code>`).join(', ')}: ${esc(T.read_only)}</p>`:'')+`</div>`;
  }
