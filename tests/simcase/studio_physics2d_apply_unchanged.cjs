@@ -25,11 +25,13 @@ function element(tag,attrs){
   addEventListener(type,fn){(listeners[type]??=[]).push(fn);},
   querySelectorAll(sel){return select(this.children,sel);},querySelector(sel){return select(this.children,sel)[0]??null;}};
 }
-/** '[data-x]', '[data-x="v"]', 'tag', 'tag[data-x]' (each part may repeat), comma lists. */
+/** '[data-x]', '[data-x="v"]', 'tag', 'tag[data-x]', then ':not([data-y])' (each part may repeat), comma lists. */
 function matches(el,sel){
- return sel.split(',').some(part=>{const m=/^\s*([a-z]*)((?:\[[^\]]+\])*)\s*$/.exec(part);if(!m)throw new Error(`selector ${part} is not covered`);
+ const has=(a,v)=>a in el.attrs&&(v===undefined||el.attrs[a]===v);
+ return sel.split(',').some(part=>{const m=/^\s*([a-z]*)((?:\[[^\]]+\])*)((?::not\(\[[^\]]+\]\))*)\s*$/.exec(part);if(!m)throw new Error(`selector ${part} is not covered`);
   if(m[1]&&m[1]!==el.tag)return false;
-  for(const a of m[2].matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g)){if(!(a[1] in el.attrs))return false;if(a[2]!==undefined&&el.attrs[a[1]]!==a[2])return false;}
+  for(const a of m[2].matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g))if(!has(a[1],a[2]))return false;
+  for(const a of m[3].matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g))if(has(a[1],a[2]))return false;
   return true;});
 }
 const select=(list,sel)=>list.filter(el=>matches(el,sel));
