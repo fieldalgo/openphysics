@@ -2102,6 +2102,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "currents within 1e-9 plus their rounding scales"
 
+### [semiconductor_small_signal.md](../packages/galerkin/semiconductor_small_signal.md)
+
+- **Item** ([Validation](../packages/galerkin/semiconductor_small_signal.md#validation)): Id: S4a; Case: Long diode, `Re Y(0)` against the DC current's derivative; Gate: within 1e-5; Measured: 0.2 and 0.3 V: 2.5e-6: met. **-1 V: not decidable** (the DC currents' rounding scale is 3.6e-9 of the current, above the amendment's 2e-9); the values agree to 1.2e-6
+  - **Cause:** "the DC current's rounding scale is the limit of the decision, not the agreement"
+  - **Next action:** not documented
+  - **Impact:** 2D semiconductor drift–diffusion: small-signal AC analysis: not established: "Long diode, `Re Y(0)` against the DC current's derivative"
+- **Item** ([Validation](../packages/galerkin/semiconductor_small_signal.md#validation)): Id: S8; Case: MOS low-frequency C–V against the first integral, three levels; Gate: within 1e-3 on the finest level, falling; Measured: met in five cases (1e-6 to 4.4e-4). **Registered, not met:** 3.9 / 0 at -1 V 1.0e-3 and 11.7 / 0 at -1 V 6.6e-3 (strong accumulation), 3.9 / -0.9 at 0 V 2.3e-3, all falling as h^2; 11.7 / -0.9 at 0 V 9.8e-3, not falling
+  - **Cause:** "strong accumulation and the onset of inversion need finer cells at the interface"
+  - **Next action:** "A graded interface mesh is the next step"
+  - **Impact:** 2D semiconductor drift–diffusion: small-signal AC analysis: not established: "within 1e-3 on the finest level, falling"
+- **Item** ([Validation](../packages/galerkin/semiconductor_small_signal.md#validation)): Id: SJ1–SJ9; Case: Injections; Gate: each fails its gate; Measured: met, except that SJ1 (storage without its `psi` columns) fails S2 and S3 but **not S4c, registered, not met**: a gate's quasi-static capacitance does not involve the storage
+  - **Cause:** "a gate's quasi-static capacitance does not involve the storage"
+  - **Next action:** not documented
+  - **Impact:** 2D semiconductor drift–diffusion: small-signal AC analysis: not established: "each fails its gate"
+
 ### [shape_derivative.md](../packages/galerkin/shape_derivative.md)
 
 - **Item** ([3D steady heat](../packages/galerkin/shape_derivative.md#3d-steady-heat)): Check: Order; Criterion: central-difference error orders at steps 1e-3, 5e-4, 2.5e-4 in [1.8, 2.2]; Result: weighted temperature: pass. Total convective rate: 1.996 and 2.301, **registered, not met: 2.301 > 2.2** (not asserted): the last step sits near the rounding of a rate computed as H T − hT∞A/3 (at steps 4e-3 to 5e-4 the orders are 2.000, 1.996, 1.994); its derivative is checked by the Richardson row
