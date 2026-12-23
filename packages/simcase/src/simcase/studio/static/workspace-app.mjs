@@ -248,18 +248,18 @@ const m3View=m3Slots[0].view=createModel3dView({$,ui,onShow:()=>onlyPage(m3View)
  onDraft:()=>refreshInputIssues(),onHistory:()=>{updateHistory();refreshPersistence();},projectLine:()=>projectLine(),onOpened:()=>{m3Baseline=m3View.contentStamp();},
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // 2D magnetics: its own page, like the 3D view's; Save and Open of its sessions are its own.
-const magView=createMagnetics2dView({$,ui,onShow:()=>onlyPage(magView),notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const magView=createMagnetics2dView({$,ui,onShow:()=>onlyPage(magView),notice:(text,kind)=>{if(magView.active())notice(text,kind);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // Plates and shells: its own page too; Save and Open of its sessions and documents are its own.
-const shellView=createShellView({$,ui,onShow:()=>onlyPage(shellView),notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const shellView=createShellView({$,ui,onShow:()=>onlyPage(shellView),notice:(text,kind)=>{if(shellView.active())notice(text,kind);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
-const p2dView=createPhysics2dView({$,ui,onShow:()=>onlyPage(p2dView),notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const p2dView=createPhysics2dView({$,ui,onShow:()=>onlyPage(p2dView),notice:(text,kind)=>{if(p2dView.active())notice(text,kind);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // 3D frames: its own page too; Save and Open of its sessions and documents are its own.
 const frameView=createFrameView({$,ui,onShow:()=>onlyPage(frameView),notice:text=>notice(text),onState:()=>{refreshSaveIndicator();updateHistory();},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // Particles and rays: its own page too; it opens and runs documents and edits none.
-const traceView=createTracingView({$,ui,onShow:()=>onlyPage(traceView),notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const traceView=createTracingView({$,ui,onShow:()=>onlyPage(traceView),notice:(text,kind)=>{if(traceView.active())notice(text,kind);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // The cards of the pages of their own. Their documents are in no project file: a card returns to the one its page holds.
 const OWN_PAGES={'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView,tracing:traceView};
