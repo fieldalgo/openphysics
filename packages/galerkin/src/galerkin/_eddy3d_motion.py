@@ -10,10 +10,13 @@ under the motion:
   rest of the mesh must be parallel to the velocity (|v_hat . n| <= 1e-9); faces on the domain boundary are
   exempt (the body runs through the boundary).
 - ``Rotation(regions, axis_point, axis_direction, angular_velocity)``: v(x) = Omega a_hat x (x - x0) (rad/s),
-  for a body of revolution about that axis. A faceted surface of revolution has |v . n| of the order of the face
-  size times the speed, so a face is accepted when max over its vertices |v . n| <= h_F Omega, h_F the face's
-  longest side; a body that is not of revolution (a rotating box, an eccentric cylinder) has |v . n| of the
-  order of the speed on faces much smaller than the body and is refused.
+  for a body of revolution about that axis. A facet of a surface of revolution has |v_hat . n| up to l_F/(2r) on a
+  regular polygon prism and up to about l_F/(sqrt(3) r) on a triangle inscribed in a sphere (l_F the face's longest
+  side, r the distance from the axis), so a face is accepted when max over its vertices |v . n| <= Omega l_F, i.e.
+  |v_hat . n| <= 2 l_F/(2r). A body that is not of revolution (a cube, an eccentric or tilted axis) has
+  |v_hat . n| of order 1 on faces much smaller than itself and is refused.
+
+A moving body may not share a face with a conductor at rest or with another motion (a sliding contact).
 
 The motional matrix C_ij = int sigma (v x curl W_j) . W_i dV, with v linear on each tetrahedron (exact for both
 kinds), is integrated exactly: curl W_j is constant and int lam_k W_i dV = M_ka grad lam_b - M_kb grad lam_a,
@@ -103,12 +106,24 @@ def _interface(mesh: Mesh3D, mask: np.ndarray):
     return faces
 
 
+def _neighbours(mesh: Mesh3D, mask: np.ndarray) -> np.ndarray:
+    """(T,) bool: tetrahedra outside ``mask`` that share a face with one inside it."""
+    n = mesh.num_nodes
+    f = np.sort(mesh.tets[:, _FACES].reshape(-1, 3), axis=1)
+    key = (f[:, 0].astype(np.int64) * n + f[:, 1]) * n + f[:, 2]
+    owner = np.repeat(np.arange(mesh.num_tets), 4)
+    inner = np.isin(key, np.unique(key[mask[owner]]))
+    out = np.zeros(mesh.num_tets, dtype=bool)
+    out[owner[inner & ~mask[owner]]] = True
+    return out
+
+
 def check_motion(mesh: Mesh3D, motion, sigma: np.ndarray) -> Motion:
     """Validate ``motion`` (a sequence of Translation / Rotation) against the mesh and the conductivity.
 
     Raises TypeError or ValueError, naming the entry, for: an entry of another type; a region with zero
     conductivity in it; regions of two entries that overlap; a non-finite velocity, axis point or angular
-    velocity; an axis of zero length; a shape that changes under the motion (an interface face beyond the
+    velocity; an axis of zero length; a sliding contact with another conductor; a shape that changes under the motion (an interface face beyond the
     tolerances of the module docstring, naming the worst face's centroid and its |v . n| ratio).
     """
     if isinstance(motion, (Translation, Rotation)):
@@ -131,8 +146,14 @@ def check_motion(mesh: Mesh3D, motion, sigma: np.ndarray) -> Motion:
         if np.any(body[mask] >= 0):
             raise ValueError(f"motion[{k}] ({m.regions!r}) overlaps motion[{int(body[mask].max())}]")
         body[mask] = k
-        x = p[mesh.tets[mask]]                                      # (n, 4, 3)
         faces = _interface(mesh, mask)
+        if len(faces):
+            touching = _neighbours(mesh, mask) & (sigma > 0)
+            if touching.any():
+                raise ValueError(f"motion[{k}] ({m.regions!r}) shares faces with conducting tetrahedra outside it "
+                                 "(a sliding contact with a conductor at rest or with another motion is not "
+                                 "supported): put them in the same motion entry or separate them by air")
+        x = p[mesh.tets[mask]]                                      # (n, 4, 3)
         if isinstance(m, Translation):
             v = _vector(m.velocity, f"motion[{k}].velocity")
             vel[mask] = v
