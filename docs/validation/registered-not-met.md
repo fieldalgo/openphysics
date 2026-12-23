@@ -2487,6 +2487,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "since the polish of amendment 4 finishes the search"
   - **Next action:** not documented
   - **Impact:** Parameter fitting: not established: "the early stop `not_converged`"
+- **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: M19; Check: the review's two curves of one truth, σ given: b capped at 0.8, an offset of 0.2 missing, σ understated 3 times; two disagreeing curves; three curves; Threshold: no curve blamed; the model fits none of the curves when each misfits; both named for two; Holm for three; Measured: as required, except the offset case: curve B alone fits (own probability 0.049), so "fits none" is not said: **registered, not met** for that clause
+  - **Cause:** "curve B alone fits within its own noise (own probability 0.049)"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "the model fits none of the curves when each misfits"
 
 ### [flow2d.md](../packages/simcase/flow2d.md)
 
