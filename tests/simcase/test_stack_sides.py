@@ -19,6 +19,7 @@ from simcase.geometry_document import parse
 from test_layer_stack_extent import component, document
 
 HOT = {"type": "thermal.steady3d", "prescribed_temperature": {"bottom": "300 K", "top": "310 K"}}
+AIR = {"heat_transfer_coefficient": "5 W/(m^2 K)", "ambient_temperature": "290 K"}
 PRESSED = {"type": "mechanics.elasticity3d", "supports": {"z0": "fixed"}, "traction": {"top": ["0 Pa", "0 Pa", "-1 MPa"]}}
 SLOTS = json.loads((Path(stack_sides.__file__).parent / "slot_table.json").read_text(encoding="utf-8"))["slots"]
 
@@ -38,18 +39,43 @@ def test_a_plate_whose_sides_are_named_is_reported_at_the_key():
     assert found(plate(PRESSED)) == [("physics.p.traction", None)]
     doc = Document.from_dict(plate(HOT))
     (said,) = [d.message for d in doc.diagnostics if d.code == stack_sides.CODE]
-    assert said == ("'bottom' is the side at y = 0 mm and 'top' is the side at y = 10 mm: the layers are stacked along z, and the lower "
-                    "face of the stack is 'z0' and the upper face of the stack is 'z1'. If the side is meant, accept "
-                    "W-TOP-IS-A-SIDE at geometry.components.c.accept.")
+    assert said == ("'bottom' is the side at y = 0 mm and 'top' is the side at y = 10 mm: the layers are stacked along z; write 'z0' "
+                    "for its lower face and write 'z1' for its upper face. If the side is meant, write "
+                    '"accept": {"W-TOP-IS-A-SIDE": "<reason>"} in geometry.components.c.')
 
 
 @pytest.mark.parametrize("change", [
     {"prescribed_temperature": {"z0": "300 K", "z1": "310 K"}},
-    {"prescribed_temperature": {"z0": "300 K", "top": "310 K"}},
-    {"prescribed_temperature": {"z0": "300 K"}, "convection": {k: {"heat_transfer_coefficient": "5 W/(m^2 K)", "ambient_temperature": "290 K"} for k in ("top", "bottom")}},
+    {"prescribed_temperature": {"z0": "300 K"}, "convection": {k: AIR for k in ("left", "right", "bottom", "top", "z1")}},
+    {"prescribed_temperature": {"z0": "300 K"}, "convection": {k: AIR for k in ("top", "z1")}},
+    {"prescribed_temperature": {"z0": "300 K"}, "convection": {k: AIR for k in ("top", "bottom")}},
     {"prescribed_temperature": {"left": "300 K", "right": "310 K"}}])
 def test_a_stack_whose_ends_are_named_is_not(change):
     assert found(plate({"type": "thermal.steady3d", **change})) == []
+
+
+@pytest.mark.parametrize("names, side", [(("z0", "top"), "top"), (("bottom", "z1"), "bottom"), (("left", "right", "top", "z0"), "top")])
+def test_a_key_in_which_one_of_the_two_names_was_mended_is_still_reported(names, side):
+    """A plate cooled at its two faces, written with one side: 633 K for 550 K in the review's example, and no word."""
+    data = plate({"type": "thermal.steady3d", "convection": {k: AIR for k in names}})
+    assert found(data) == [("physics.p.convection", None)]
+    (said,) = [d.message for d in Document.from_dict(data).diagnostics if d.code == stack_sides.CODE]
+    assert said.startswith(f"{side!r} is the side at y = ") and said.count("is the side") == 1
+    held = {"type": "thermal.steady3d", "prescribed_temperature": {k: "300 K" for k in names}}
+    assert found(plate(held)) == [("physics.p.prescribed_temperature", None)]
+
+
+def test_roller_supports_on_the_symmetry_planes_are_not_reported():
+    assert found(plate({**PRESSED, "supports": {"z0": "roller", "bottom": "roller", "left": "roller"},
+                        "traction": {"z1": ["0 Pa", "0 Pa", "-1 MPa"]}})) == []
+
+
+def test_one_accept_covers_a_key_added_later():
+    """The documented limit of an accept on the component."""
+    data = plate({"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}, "convection": {"top": AIR}})
+    component(data)["accept"] = {stack_sides.CODE: "a fan blows on this side"}
+    data["physics"]["p"]["prescribed_temperature"] = {"bottom": "300 K"}
+    assert [reason for _path, reason in found(data)] == ["a fan blows on this side"] * 2
 
 
 def test_supports_on_one_side_with_the_load_on_an_end_are_not_reported():
