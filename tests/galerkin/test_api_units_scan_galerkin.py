@@ -241,6 +241,11 @@ def _elasticity_3d():
                                      traction={"x1": (1e3, 0., 0.)})
 
 
+def _iteration_time_limit():
+    from galerkin.elasticity3d import iteration_time_limit
+    return iteration_time_limit, dict(duration=60.0)
+
+
 def _linear_buckling_3d():
     import numpy as np
     from galerkin.buckling3d import solve_linear_buckling_3d
@@ -2069,6 +2074,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.structural_transient3d:StructuralTransient3DResult.section_resultant": _transient_section_3d,
                 "galerkin.elasticity3d:Elasticity3DResult.bond_resultant": _bond_resultant_3d,
                 "galerkin.elasticity3d:solve_elasticity_3d": _elasticity_3d,
+                # the time limit of the elastic iteration (2026-12-23)
+                "galerkin.elasticity3d:iteration_time_limit": _iteration_time_limit,
                 "galerkin.buckling3d:solve_linear_buckling_3d": _linear_buckling_3d,
                 # frictionless contact 2D (2026-12-15): the body and rigid-surface records take the quantities
                 "galerkin.contact2d:ElasticBody2D": _contact_body_2d,

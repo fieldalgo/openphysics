@@ -423,3 +423,106 @@ def test_a_real_memory_stop_of_a_factorization_is_solved_again_without_factoring
     assert stop["limit_mb"] == 1000 and stop["mechanism"] in ("rss_watchdog", "rlimit_as"), stop
     assert stop["peak_mb"] is None or stop["peak_mb"] > 900, stop
     assert solver["factorized"] is False and solver["preconditioner"] == "amg" and solver["iterations"] > 0
+
+
+def test_an_iteration_stopped_for_time_has_its_own_words_and_params(monkeypatch):
+    import simcase
+    from simcase.studio import cad_structure_p2
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setattr(simcase, "amg_available", lambda: True)
+    monkeypatch.setattr(cad_limits, "machine_mb", lambda: 16_000.0)
+    exc = ValueError("the elastic system of 260,985 unknowns was not solved: the iteration would not have finished "
+                     "before its deadline (after 400 iterations in 300 s it needed at least 1200 s), and "
+                     "direct_fallback is off, so nothing was factored")
+    exc.iteration_stopped = dict(elapsed_s=300.04, at_least_s=1200.0, iterations=400)
+    check = dict(fits=False, factor_mb=9876.2, method="referee")
+    refused = cad_structure_p2.unsolved_refusal(exc, 263_016, check)
+    assert refused["code"] == "CAD_STRUCTURE" and refused["params"] == dict(
+        reason="unsolved", unknowns=263_016, factor_mb=9877, limit_mb=8192, preconditioner="amg", element_order=2,
+        stopped="time", elapsed_s=300.0, at_least_s=1200.0, iterations=400, factor_check="referee")
+    assert ("its iteration (amg preconditioner) would not finish within the run's time: after 400 iterations in "
+            "300 s it needed at least 1200 s.") in refused["refused"]
+    assert "larger mesh size or element order 1" in refused["refused"]
+    assert refused["refused"].endswith("With a memory limit of at least 9,877 MB (the server's "
+                                       "OPENPHYSICS_CAD_MEMORY_LIMIT_MB) it would be factored instead.")
+    # a bound that is not a number (its check stopped at its own limit, or failed) names no memory limit
+    for method in ("referee_capped", "referee_failed"):
+        capped = cad_structure_p2.unsolved_refusal(exc, 263_016, dict(check, method=method, reason="x"))
+        assert not capped["refused"].endswith("it would be factored instead.")
+        assert capped["params"]["factor_check"] == method and capped["params"]["stopped"] == "time"
+    # nor one the machine does not have, or where the machine's memory is not known: raising the limit cannot help
+    for machine in (9_000.0, None):
+        monkeypatch.setattr(cad_limits, "machine_mb", lambda machine=machine: machine)
+        small = cad_structure_p2.unsolved_refusal(exc, 263_016, check)
+        assert not small["refused"].endswith("it would be factored instead.")
+        assert small["params"] == refused["params"]
+
+
+def test_the_solve_child_takes_its_time_left_from_its_inputs(monkeypatch):
+    import time
+    from simcase.studio import cad_structure_p2
+    inputs = {"kind": "structural", cad_structure_p2.TIME_LEFT_KEY: 100.0}
+    before = time.monotonic()
+    cad_structure_p2.take_time_left(inputs)
+    assert inputs == {"kind": "structural"}                  # removed: nothing after it sees the key
+    left = cad_structure_p2._time_limit_s()
+    reserve = cad_structure_p2.DEADLINE_RESERVE_S
+    assert reserve == 5 and 100.0 - reserve - (time.monotonic() - before) <= left <= 100.0 - reserve
+    cad_structure_p2.take_time_left({cad_structure_p2.TIME_LEFT_KEY: 1.0})
+    assert cad_structure_p2._time_limit_s() == 0.0
+    cad_structure_p2.take_time_left({})
+    assert cad_structure_p2._time_limit_s() is None
+
+
+@pytest.fixture
+def no_factoring(tmp_path, monkeypatch):
+    """The factor guard answers "does not fit" in the solve child (a ``sitecustomize`` on the child's path): its
+    elastic system is iterated alone."""
+    pytest.importorskip("pyamg")
+    hook = tmp_path / "hook"
+    hook.mkdir()
+    (hook / "sitecustomize.py").write_text(
+        "import os\n"
+        "if os.environ.get('OPENPHYSICS_TEST_NO_FACTOR'):\n"
+        "    from simcase.studio import cad_fill\n"
+        "    cad_fill.check = lambda lifted, prescribed: dict(fits=False, factor_mb=1e5, method='referee')\n")
+    monkeypatch.syspath_prepend(str(hook))
+    monkeypatch.setenv("OPENPHYSICS_TEST_NO_FACTOR", "1")
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+
+
+def assert_stopped_for_time(out):
+    assert out.get("code") == "CAD_STRUCTURE", out
+    params = out["params"]
+    assert params["reason"] == "unsolved" and params["stopped"] == "time" and params["preconditioner"] == "amg"
+    assert params["iterations"] >= 10 and params["at_least_s"] >= params["elapsed_s"] >= 0.0, params
+    assert "would not finish within the run's time" in out["refused"]
+
+
+def test_a_run_with_no_time_left_for_its_iteration_stops_it_and_says_why(native, no_factoring, monkeypatch):
+    """The bimetal cantilever at h 2 mm (18,759 unknowns; 436 AMG iterations in about 9 s measured) with the run's
+    time limit at the answer's reserve plus 2 s: the child's iteration has no time and stops at its first check."""
+    from simcase.studio import cad_structure_p2
+    monkeypatch.setattr(cad_study, "TIME_LIMIT_S", cad_structure_p2.DEADLINE_RESERVE_S + 2)
+    assert_stopped_for_time(cad_study.run(bimetal_cantilever(2.0), "study99", 2.0, None, jobs=Jobs()))
+
+
+def test_the_job_route_gives_its_child_the_run_s_time_left(native, no_factoring, monkeypatch):
+    import time
+    from simcase.studio import cad_runs, cad_structure_p2
+    monkeypatch.setattr(cad_runs, "TIME_LIMIT_S", cad_structure_p2.DEADLINE_RESERVE_S + 2)
+
+    class Slots(Jobs):
+        def child_running(self):
+            return False
+    runs = cad_runs.CadRuns(Slots())
+    started = runs.start(bimetal_cantilever(2.0), "study99", 2.0)
+    assert started["ok"], started
+    end = time.monotonic() + 120
+    while time.monotonic() < end:
+        status = runs.status(started["run"])
+        if status["status"] in ("done", "refused", "cancelled"):
+            break
+        time.sleep(0.1)
+    assert status["status"] == "refused", status
+    assert_stopped_for_time(status)

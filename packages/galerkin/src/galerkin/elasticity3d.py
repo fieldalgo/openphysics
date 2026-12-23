@@ -4,9 +4,12 @@
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
+import math
+import time
+
 import numpy as np
 
-from . import _elasticity3d, _solid_elasticity3d
+from . import _elasticity3d, _solid_elasticity3d, _spd_solve
 from ._elasticity3d_live import live_leaves as _live_leaves
 from ._elasticity3d_live import solve_elasticity_3d_live as _solve_live
 from .mesh3d import Mesh3D
@@ -14,7 +17,24 @@ from ._solid_section3d import measure_section
 from ._public import ResultSurface, refuse_text
 from .core.checks import real_array
 
-__all__ = ["BondResultant3D", "SectionResultant3D", "Elasticity3DResult", "solve_elasticity_3d"]
+__all__ = ["BondResultant3D", "SectionResultant3D", "Elasticity3DResult", "solve_elasticity_3d", "iteration_time_limit"]
+
+
+def iteration_time_limit(*, duration=None):
+    """A context manager: within it, the conjugate-gradient iteration of an elastic solve started in this thread
+    (``solve_elasticity_3d`` and ``solve_thermoelasticity_3d``, every right-hand side of the solve) stops once its
+    solve cannot end within ``duration`` (s) of entering it, by a lower bound on the time still needed. The iteration
+    is then not accepted: the factorization follows, or with ``direct_fallback=False`` the ``ValueError`` says so and
+    carries ``iteration_stopped`` ``{elapsed_s, at_least_s, iterations}``. The bound: every conjugate-gradient call
+    after the first takes at least 0.6 of the first one's time, and a solve makes at least four calls (two
+    right-hand sides, each solved and corrected at least once). ``duration`` None: no limit; nothing changes outside
+    it, and a solve that ends in time is the same."""
+    refuse_text("duration", duration)
+    if duration is not None:
+        duration = float(duration)
+        if not math.isfinite(duration) or duration < 0.0:
+            raise ValueError("duration must be finite and at least 0 s")
+    return _spd_solve.deadline(None if duration is None else time.monotonic() + duration)
 
 
 @dataclass(frozen=True, eq=False)
