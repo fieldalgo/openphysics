@@ -290,7 +290,7 @@ def prepare(doc, kept=None) -> Prepared:
     materials = doc.si["materials"]
     prescribed = {INTERFACE: (0.0, 0.0, 0.0)}
     prescribed.update({tag_of[b]: tuple(float(c) for c in v) for b, v in flow["prescribed_velocity"].items()})
-    prescribed, taken = flow3d.corner_rule(quadratic, prescribed)
+    prescribed, taken, _corrected = flow3d.boundary_values(quadratic, prescribed)
     traction = {tag_of[b]: tuple(float(c) for c in v) for b, v in (flow.get("traction") or {}).items()}
     body = flow.get("body_force_density")
     flow_kwargs = {"dynamic_viscosity": {r: float(materials[region_materials[r]]["dynamic_viscosity"])
