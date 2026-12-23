@@ -1040,9 +1040,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # particle velocity in a J2 plasticity run): 129 and 53 until then.
     # W-SECTOR-ODD-CELLS of em.rotating_machine2d and em.rotating_machine_static2d (a sector or gap of an odd number
     # of cells): 201 and 113 until then.
-    assert len(codes) == 204
+    # W-THIN-FILM of flow.thin_film2d (its warnings were in the summary only, without a diagnostic): 182 and 95 until
+    # then.
+    assert len(codes) == 205
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 115
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 116
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

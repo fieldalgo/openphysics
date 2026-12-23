@@ -1130,11 +1130,25 @@ def _build(result: Resolution) -> None:
     result._document = doc
     if errors_before:
         return
+    # the entry's accept covers what the kind finds from here on; the reader's value warnings and the
+    # cross-checks of the geometry are acknowledged beside their own value or block
+    accepts = _entry_accepts(result)
+    result.diagnostics.accepts = accepts
     try:
         result.kind.validate(doc)
     except CodedError as exc:
         result.diagnostics.extend(from_exception(exc))
+    result.diagnostics.accepts = {}
     cross_checks(result, doc)
+    result.diagnostics.accepts = accepts
+
+
+def _entry_accepts(result: Resolution) -> dict:
+    """``{code: reason}`` of ``physics.<name>.accept`` (a document a kind solves has one entry)."""
+    out = {}
+    for name in result.tree.get("physics") or {}:
+        out.update(result.accepts.get(display_path(["physics", name])) or {})
+    return out
 
 
 def _reads_3d(kind, tree) -> bool:

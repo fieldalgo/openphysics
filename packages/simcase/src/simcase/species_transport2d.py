@@ -761,6 +761,7 @@ def run(doc, verbose=True):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", st.InflowWithoutInletValueWarning)
         warnings.simplefilter("always", st.NegativeConcentrationWarning)
+        warnings.simplefilter("always", st.CellPecletWarning)
         try:
             solved = st.solve_species_transport(mesh, **kwargs)
         except st.SpeciesTransportConvergenceError as exc:
@@ -780,15 +781,11 @@ def run(doc, verbose=True):
                 inflow_warning(doc, path, tag, missing)
         elif issubclass(w.category, st.NegativeConcentrationWarning):
             # a warning without a code is lost for ``run --strict``: it is W-NEGATIVE-CONCENTRATION at each species
-            from .diagnostics import acknowledge
-            from physmat.units import Diagnostic
-            reason = (doc.data["physics"][name].get("accept") or {}).get("W-NEGATIVE-CONCENTRATION")
             for nm in _negative_species(str(w.message)):
-                found = Diagnostic("W-NEGATIVE-CONCENTRATION", f"{path}.species.{nm}", str(w.message))
-                if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
-                    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
-    for w in caught:
-        if not issubclass(w.category, (st.InflowWithoutInletValueWarning, st.NegativeConcentrationWarning)):
+                _note(doc, "W-NEGATIVE-CONCENTRATION", f"{path}.species.{nm}", str(w.message))
+        elif issubclass(w.category, st.CellPecletWarning):
+            _note(doc, "W-CELL-PECLET-UNSTABILIZED", f"{path}.stabilization", str(w.message))
+        else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     timings = {"mesh": mesh_seconds, "solve": seconds + (0.0 if flow is None else flow.seconds)}
     if flow is not None:

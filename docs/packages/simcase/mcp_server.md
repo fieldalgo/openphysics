@@ -79,7 +79,7 @@ nothing more:
 | `simcase_example` | `name` (one of the examples) | `simcase example NAME` | nothing; reads no file |
 | `simcase_geometry` | `model`, `component` | `simcase geometry [--component=C] MODEL` | nothing |
 | `simcase_derive` | `result`, `requests`, `json` | `simcase derive [--json] RESULT REQUESTS` | section VTU files, each at its `output` relative to `RESULT` |
-| `simcase_optimize` | `spec`, `out`, `json` | `simcase optimize [--json] [--out=OUT] SPEC` | the output folder, only with `out` |
+| `simcase_optimize` | `spec`, `out`, `strict`, `json` | `simcase optimize [--json] [--strict] [--out=OUT] SPEC` | the output folder, only with `out` |
 
 `model`, `out`, `spec` (a [design optimization](optimization.md) spec), `result` (a saved results
 folder) and `requests` (a JSON list of

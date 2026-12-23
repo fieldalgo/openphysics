@@ -21,12 +21,14 @@ from __future__ import annotations
 import dataclasses
 import json
 import re
+from collections import Counter
 from typing import Iterable
 
 from physmat.units import DIAGNOSTIC_CODES, Diagnostic
 
 __all__ = ["CodedError", "DocumentError", "DiagnosticList", "contract", "acknowledge", "forget",
-           "from_exception", "exit_code", "render_text", "render_json", "error_lines"]
+           "from_exception", "exit_code", "unacknowledged_warnings", "summary_warnings",
+           "count_codes", "render_text", "render_json", "error_lines"]
 
 #: an info diagnostic that ``--strict`` refuses like a warning (answer 3.8)
 STRICT_INFOS = frozenset({"I-DATUM-ASSUMED"})
@@ -118,12 +120,17 @@ def from_exception(exc: BaseException) -> tuple[Diagnostic, ...]:
 
 
 class DiagnosticList:
-    """An append-only list of diagnostics. There is no way to remove or replace an entry."""
+    """An append-only list of diagnostics. There is no way to remove or replace an entry.
 
-    __slots__ = ("_items",)
+    ``accepts`` is ``{code: reason}``, the ``accept`` object of the document's physics entry: a warning
+    or info of such a code appended after it is set is acknowledged with that reason, whichever stage
+    finds it (the kind's checks, the mesh, the solve or the look at its result)."""
+
+    __slots__ = ("_items", "accepts")
 
     def __init__(self, items: Iterable[Diagnostic] = ()):
         self._items: list[Diagnostic] = []
+        self.accepts: dict[str, str] = {}
         self.extend(items)
 
     def append(self, diagnostic: Diagnostic) -> None:
@@ -131,6 +138,9 @@ class DiagnosticList:
             raise TypeError("a diagnostic is a physmat.units.Diagnostic")
         if diagnostic.code not in DIAGNOSTIC_CODES:
             raise ValueError(f"unknown diagnostic code {diagnostic.code!r}")
+        reason = self.accepts.get(diagnostic.code)
+        if reason is not None and diagnostic.acknowledged is None and diagnostic.severity != "error":
+            diagnostic = acknowledge(diagnostic, reason)
         self._items.append(diagnostic)
 
     def extend(self, diagnostics: Iterable[Diagnostic]) -> None:
@@ -150,7 +160,9 @@ class DiagnosticList:
         return f"DiagnosticList({len(self._items)} entries)"
 
     def copy(self) -> "DiagnosticList":
-        return DiagnosticList(self._items)
+        other = DiagnosticList(self._items)
+        other.accepts = dict(self.accepts)
+        return other
 
     def of_severity(self, severity: str) -> list[Diagnostic]:
         return [d for d in self._items if d.severity == severity]
@@ -187,6 +199,29 @@ def exit_code(diagnostics: Iterable[Diagnostic], strict: bool = False) -> int:
                       for d in found):
         return 3
     return 0
+
+
+def unacknowledged_warnings(*lists: Iterable[Diagnostic]) -> list[Diagnostic]:
+    """The warnings nobody has acknowledged, each once, over one or more diagnostic lists (a run can
+    add its warnings to the document it was given, to its result's own copy, or to both)."""
+    found = {}
+    for diagnostics in lists:
+        for d in diagnostics:
+            if d.severity == "warning" and d.acknowledged is None:
+                found.setdefault((d.code, d.path, d.message), d)
+    return list(found.values())
+
+
+def summary_warnings(summary: dict) -> list[str]:
+    """The codes of the unacknowledged warnings in a run's ``summary.json`` data, sorted, each once."""
+    return sorted({d["code"] for d in summary.get("diagnostics") or ()
+                   if d.get("severity") == "warning" and d.get("acknowledged") is None})
+
+
+def count_codes(lists: Iterable[Iterable[str]]) -> dict[str, int]:
+    """``{code: in how many of the lists it is}``, sorted by code."""
+    counts = Counter(code for codes in lists for code in set(codes))
+    return dict(sorted(counts.items()))
 
 
 def render_text(diagnostics: Iterable[Diagnostic]) -> str:

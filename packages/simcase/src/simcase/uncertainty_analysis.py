@@ -56,7 +56,7 @@ from typing import Any, Callable
 
 from physmat import units
 
-from .diagnostics import DocumentError
+from .diagnostics import DocumentError, count_codes, summary_warnings
 
 __all__ = ["uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError", "DISTRIBUTIONS",
            "METHODS", "FORMAT"]
@@ -556,13 +556,13 @@ def _digest(value) -> str:
 
 
 def _evaluate_document(model: _Model, inputs, outputs, values: dict, k: int, bound: dict):
-    """(outputs {name: float}, error None) or (None, words) of design row ``k``."""
+    """(outputs {name: float}, error None, the run's open warning codes) or (None, words, []) of design row ``k``."""
     from .optimization import _run_point
     try:
         summary = _run_point(_document_point(model, inputs, values), model.max_nodes)
     except Exception as exc:                          # noqa: BLE001 - recorded and reported, never hidden
-        return None, f"{type(exc).__name__}: {exc}"
-    return _read_outputs(summary, outputs, bound), None
+        return None, f"{type(exc).__name__}: {exc}", []
+    return _read_outputs(summary, outputs, bound), None, summary_warnings(summary)
 
 
 def _document_point(model: _Model, inputs, values: dict) -> dict:
@@ -730,6 +730,11 @@ class UncertaintyResult:
             self._samples = self._samples_of()
         return self._samples
 
+    @property
+    def warnings(self) -> dict[str, int]:
+        """{code: how many samples raised it}: the runs' warnings nobody acknowledged."""
+        return dict(self._head.get("warnings", {}))
+
     def as_dict(self) -> dict:
         return {**self._head, "samples": self.samples}
 
@@ -762,6 +767,8 @@ class UncertaintyResult:
             for x, v in by_input.items():
                 if isinstance(v, dict):
                     lines.append(f"  {name} / {x}: S {v['first']['value']:.4f}, S_T {v['total']['value']:.4f}")
+        for code, count in self.warnings.items():
+            lines.append(f"  {code} (unacknowledged) in {count} sample(s)")
         for f in self.failures:
             lines.append(f"  sample {f['index']} failed: {f['error']}")
         return "\n".join(lines)
@@ -848,6 +855,7 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
     ok = np.zeros(count, dtype=bool)
     y = {o.name: np.full(count, np.nan) for o in outputs}
     errors: dict[int, str] = {}
+    warned: dict[int, list] = {}                      # the open warning codes of the runs that raised any
     bound: dict = {} if m.function is None else {o.name: "1" for o in outputs}
 
     def where(k: int) -> dict:
@@ -861,6 +869,8 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
         values = {x.name: {"si": float(si[x.name][k]), **({"text": texts[x.name][k]} if texts else {})}
                   for x in inputs}
         out_ = {"index": k, **where(k), "inputs": values}
+        if k in warned:
+            out_["warnings"] = warned[k]
         if ok[k]:
             out_.update(status="ok", outputs={o.name: float(y[o.name][k]) for o in outputs},
                         units={o.name: bound[o.name] for o in outputs})
@@ -879,7 +889,9 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
                     _threshold(analysis.exceedance[o.name], bound[o.name], o.name, o.result or "")
                 checked.add(o.name)
 
-    def record(k: int, got, error) -> None:
+    def record(k: int, got, error, codes=()) -> None:
+        if codes:
+            warned[k] = list(codes)
         if error is None:
             ok[k] = True
             for o in outputs:
@@ -908,7 +920,7 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
             for number, kept in kept_lines[1:]:
                 k = _check_kept(kept, number, log_path, count, done, where, inputs, si, outputs, head, versions)
                 if kept["status"] == "ok":
-                    record(k, kept["outputs"], None)
+                    record(k, kept["outputs"], None, kept.get("warnings", ()))
                     for o in outputs:
                         bound.setdefault(o.name, kept["units"][o.name])
                 else:
@@ -940,7 +952,8 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
             def arrived(entry) -> None:
                 k = rows_of[entry["index"]]
                 if entry["status"] == "ok":
-                    record(k, _read_outputs(entry["summary"], outputs, bound), None)
+                    record(k, _read_outputs(entry["summary"], outputs, bound), None,
+                           summary_warnings(entry["summary"]))
                 else:
                     record(k, None, entry["error"])
                 if log is not None:
@@ -956,8 +969,7 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
                 if k in done:
                     continue
                 values = {x.name: {"text": texts[x.name][k]} for x in inputs}
-                got, error = _evaluate_document(m, inputs, outputs, values, k, bound)
-                record(k, got, error)
+                record(k, *_evaluate_document(m, inputs, outputs, values, k, bound))
                 if log is not None:
                     log.write(json.dumps(sample(k), allow_nan=False) + "\n")
                     log.flush()
@@ -999,6 +1011,8 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
                        "seed": design.seed},
             "failures_mode": failures_mode, "statistics": statistics, "sobol_indices": sobol, "morris": morris,
             "failures": failures, "versions": _versions()}
+    if warned:
+        head["warnings"] = count_codes(warned.values())
     result = UncertaintyResult(status, plan, failures, statistics, sobol, morris, head,
                                lambda: [sample(k) for k in range(count)], count)
     if out is not None:

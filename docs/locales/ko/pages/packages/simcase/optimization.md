@@ -28,6 +28,7 @@ result.save("out")                 # optimization.json과 최적점의 model.jso
 ```bash
 python -m simcase optimize spec.json              # 보고. 종료 코드 0 수렴, 1 미수렴, 2 거부
 python -m simcase optimize spec.json --json -o out
+python -m simcase optimize spec.json --strict     # 모델이나 실행에 인정하지 않은 경고가 있으면 종료 코드 3
 ```
 
 [MCP 서버](mcp_server.md)는 같은 일을 도구 `simcase_optimize`로 제공한다.
@@ -73,7 +74,7 @@ SLSQP가 제약을 받고, SLSQP는 척도화 좌표에서 유한차분(scipy �
 | `status` | `converged`; `not_converged`(실행 예산을 다 썼거나 scipy가 성공을 알리지 않음); `infeasible`(제약을 만족하는 평가점이 없음); `run_failed`(실행이 예외를 냄. 탐색은 거기서 멈춤) |
 | `message` | 이유. scipy 메시지, 예산, 또는 실패한 평가와 그 오류 |
 | `optimum` | 제약을 만족하는 가장 좋은 평가점: `variables`(SI), `texts`(쓴 그대로), `objective`, `constraints`, `document`. 없으면 None |
-| `history` | 모든 실행: `index`, `scaled`, `variables`, `texts`, `objective`, `constraints`, `feasible`, `status`(`ok` 또는 `failed`), `error` |
+| `history` | 모든 실행: `index`, `scaled`, `variables`, `texts`, `objective`, `constraints`, `feasible`, `status`(`ok` 또는 `failed`), `error`, 그리고 실행이 인정하지 않은 경고를 냈으면 그 코드 `warnings` |
 | `scipy` | scipy 호출의 `success`, `status`, `message`, `nit` |
 
 제약 위반이 그 범위 크기의 1e-9 이하(범위가 0이면 1의 1e-9 이하)면 제약을 만족한다. 예외를 낸 실행은
