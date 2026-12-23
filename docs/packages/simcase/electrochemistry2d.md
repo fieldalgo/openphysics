@@ -246,5 +246,5 @@ each is caught by its registered check except G6.
 - **Engine limits:** planar 2D, P1, dilute solutions, one reaction per electrode, the engine's limits.
 - **Constants only:** values are constants. Position callbacks and volume sources are galerkin-only.
 - **No convection** with a given flow.
-- **Studio:** no page.
+- **Studio:** the [2D physics page](workspace.md#electrochemistry-on-the-2d-page) runs both types, with φ, φ₁ and the concentrations, the boundary currents and, in time, a slider and the current history.
 - **Multiphysics:** no coupling.

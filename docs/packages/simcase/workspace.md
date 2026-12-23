@@ -2495,8 +2495,9 @@ type is an adapter that gives its values, fields and boundary rows, and the page
 release has four adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
 flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric); conjugate heat,
 `thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); porous media, `flow.darcy2d`,
-`flow.darcy_transient2d` and `mechanics.poroelasticity2d` ([below](#porous-media-on-the-2d-page)); and
-semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page)). It opens with the channel past a post.
+`flow.darcy_transient2d` and `mechanics.poroelasticity2d` ([below](#porous-media-on-the-2d-page));
+semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page)); and electrochemistry,
+`electrochemistry.secondary2d` and `electrochemistry.tertiary2d` ([below](#electrochemistry-on-the-2d-page)). It opens with the channel past a post.
 
 - **Open.** **Open example** lists the three shipped flow documents (the channel past a post, the axisymmetric pipe
   inlet and the lid-driven cavity at Re 100) and planar Couette flow with end tractions ±μU/H. **Open document**
@@ -2653,6 +2654,50 @@ at the instant; **Over time** draws the largest displacement; the values add the
 
 Checks: `tests/simcase/test_studio_physics2d_porous.py` and `tools/studio_browser/physics2d_porous_browser.mjs` (the
 sheet pile, the drained layer and Terzaghi's column at 1440 and 390 pixels wide).
+
+### Electrochemistry on the 2D page
+
+**Problem types → Electrochemistry (secondary)** and **(tertiary)** run [the two electrochemistry
+types](electrochemistry2d.md) on the kind's own mesh and solve (`simcase.electrochemistry2d_mesh` and
+`simcase.solve_electrochemistry2d`). **Open example** adds the secondary cell, the binary layer and the porous
+electrode in time.
+
+- **Edit.** Each tree row lists its values:
+  - the temperature;
+  - each electrode's kinetics, exchange current density, potential, transfer coefficients, equilibrium potential and, tertiary, its electrons;
+  - each prescribed potential, inward current density or collector potential;
+  - each bulk boundary's concentrations and potential, species fluxes and prescribed concentrations;
+  - each porous electrode's and porous medium's numbers;
+  - each species' charge number and diffusion coefficient;
+  - the initial concentrations; and, in time, even study times; and the element size.
+
+  A value is written as typed, in the reader's units, and refused in named words. The stoichiometry, the orders and the reference concentrations are shown read-only; the transport is changed by opening the other example.
+- **Colour by:**
+  - the electrolyte potential φ (V);
+  - with porous electrodes, the electrode potential φ₁ (V). The engine gives it only inside the porous electrodes, so elsewhere it is drawn grey, with "outside the porous electrodes: no solid phase" under the map, and the probe there reads "no value";
+  - tertiary: each species' concentration (mol/m³).
+
+  The engine gives no current density, so there are no arrows.
+- **Boundaries.** One row per boundary that a key names, every number from the run's summary:
+  - its condition;
+  - the inward current per depth. The column's title says "+ into the electrolyte": an electrode's anodic current is positive;
+  - its total over the depth, when the document gives one;
+  - the largest overpotential |η| of a kinetic electrode;
+  - tertiary, each species' inward rate per depth.
+
+  The other boundaries are insulated (`I-DEFAULT-BOUNDARY`, listed with the other notes and warnings).
+- **Balance.** "inward currents sum to S A/m; relative charge balance R", the relative balance from the summary.
+- **In time.** The slider steps through the run's states. State 0 is the initial state: its rows read — and its values "initial state: nothing solved yet". The history draws each boundary's inward current against time.
+- **A solve that does not converge** is refused with `E-SOLVE-STOPPED` at the physics entry, in the engine's words.
+- **Limits.** The page asks before a run estimated over 30 s ("This run takes about N s … Run it?", with **Run** and **Not now**; Escape is Not now). It refuses, after meshing and before the solve:
+  - more than 100,000 triangles (the secondary cell at 176,048 triangles took 11.8 s on one thread);
+  - a record over 8 MB.
+
+  Each refusal gives the estimate, what to change, and that the document still runs in full from Python and the command line.
+
+Checks: `tests/simcase/test_studio_physics2d_electrochem.py`, `tests/simcase/test_electrochemistry2d_exports.py` and
+`tools/studio_browser/physics2d_electrochem_browser.mjs` (the secondary cell, the porous transient, the confirmation
+and a late answer at 1440 and 390 pixels wide).
 
 ### Semiconductors on the 2D page
 
