@@ -445,6 +445,8 @@ def run(doc, verbose=True):
             engine_warnings.append((f, str(w.message)))
             if issubclass(w.category, engine.ThermoviscousResolutionWarning):   # validate has noted a cold gas itself
                 _note(doc, code, at, f"at {f:.6g} Hz: {w.message}")
+            elif "degrees Celsius" not in str(w.message):
+                _note(doc, "W-ENGINE", path, f"{w.category.__name__}: {w.message}")
     result = ThermoviscousRunResult(doc, mesh, region_materials, kwargs, solved, engine_warnings, split,
                                     {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
     _check_ends(doc, result, path)

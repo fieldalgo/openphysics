@@ -676,11 +676,10 @@ class _Walker:
         physics = self.tree.get("physics") if isinstance(self.tree.get("physics"), dict) else {}
         return {p.get("type") for p in physics.values() if isinstance(p, dict)}
 
-    def leaf_quantity(self, slot, value, path, *, record: bool = True):
+    def leaf_quantity(self, slot, value, path, *, record: bool = True, accept: dict | None = None):
         forms = set(slot.get("forms", ()))
         name = slot["quantity"]
         qo = units.quantity(name)
-        accept = None
         authored = value
         if isinstance(value, dict) and "AV" in forms and "accept" in value:
             extra = sorted(set(value) - {"value", "accept"})
@@ -693,7 +692,7 @@ class _Walker:
             self.leaf_accept(slot, value["accept"], path + ["accept"])
             accept = self.r.accepts.get(display_path(path), {})
             value, path = value["value"], path + ["value"]
-            forms = forms - {"AV", "MODEL", "CO"}
+            forms = forms - {"AV", "MODEL"}
         where = display_path(path)
         if value is None:
             if "NULL" in forms:
@@ -741,7 +740,7 @@ class _Walker:
                 self.error("E-VALUE-FORM", path, f"{name} takes {self._forms_text(forms, qo)} here, not a list")
                 return None
             if slot.get("range"):
-                return self.range(slot, value, path, record)
+                return self.range(slot, value, path, authored, accept, record)
             return self.array(name, value, path, authored, accept, record)
         if isinstance(value, dict):
             if "model" in value and "MODEL" not in forms and slot.get("model_message"):
@@ -793,7 +792,7 @@ class _Walker:
         self.record(path, exact, {"authored": copy.deepcopy(authored), "value": out, "unit": qo.unit}, record)
         return out
 
-    def range(self, slot, value, path, record=True):
+    def range(self, slot, value, path, authored, accept, record=True):
         name = slot["quantity"]
         if len(value) != 2:
             self.error("E-VALUE-FORM", path, f"a range is [lo, hi]: two quantity strings, lo may be null")
@@ -809,7 +808,7 @@ class _Walker:
                 self.error("E-VALUE-FORM", path + [i], f"a range bound is a quantity string such as \"1.2 um\"")
                 return None
             c = units.convert(v, name, path=display_path(path + [i]))
-            self.extend(c.diagnostics, path + [i])
+            self.extend(c.diagnostics, path + [i], accept)
             if not c.ok:
                 return None
             out.append(c.value)
@@ -817,7 +816,7 @@ class _Walker:
         if exact[0] is not None and not exact[0] < exact[1]:
             self.error("E-DOMAIN", path, f"the range [{lo_raw}, {hi_raw}] needs lo < hi")
             return None
-        self.record(path, exact, {"authored": copy.deepcopy(value), "value": out, "unit": units.quantity(name).unit},
+        self.record(path, exact, {"authored": copy.deepcopy(authored), "value": out, "unit": units.quantity(name).unit},
                     record)
         return out
 
@@ -831,7 +830,8 @@ class _Walker:
             if not isinstance(v, str) and not _number(v):
                 self.error("E-VALUE-FORM", path + [k], "a component is a quantity string")
                 continue
-            got = self.leaf_quantity({"quantity": slot["quantity"], "forms": ["QS"]}, v, path + [k], record=record)
+            got = self.leaf_quantity({"quantity": slot["quantity"], "forms": ["QS"]}, v, path + [k], record=record,
+                                     accept=accept)
             if got is not None:
                 out[k] = got
         return out

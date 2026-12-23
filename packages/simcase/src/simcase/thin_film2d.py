@@ -486,7 +486,7 @@ def run(doc, verbose=True):
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     for code, message in found:                       # after the log, whose result lines already name each warning
         where = f"{path}.vented_boundaries" if code == "edge_layer" else path
-        doc.diagnostics.append(Diagnostic("W-THIN-FILM", where, f"{code}: {message.removeprefix(where + ': ')}"))
+        doc.diagnostics.append(Diagnostic("W-THIN-FILM", where, f"{code}: {message}"))
     if verbose:
         print("\n".join(result.log))
     return result
