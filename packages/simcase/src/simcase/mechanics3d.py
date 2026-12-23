@@ -112,7 +112,6 @@ def _slots():
     not_yet = f"{PHYSICS} does not take loads yet; the supports and the thermal strain are its only data"
     from_materials = f"{PHYSICS} takes it from materials.<m>"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PHYSICS], "required": True},
-           {"pattern": f"{p}.accept", "kind": "accept"},
            q("stress_free_temperature", "stress_free_temperature", required=True),
            q("heat_source_density", "heat_source_density", ("QS", "AV", "OBJECT"), default=None,
              default_reason="absent: no volumetric heat source (no value is assumed)"),
@@ -1241,7 +1240,6 @@ def _slots_elastic():
     no_heat = f"{ELASTIC} has no heat; use mechanics.thermoelastic3d"
     from_materials = f"{ELASTIC} takes it from materials.<m>"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [ELASTIC], "required": True},
-           {"pattern": f"{p}.accept", "kind": "accept"},
            obj("supports", required=True),
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            obj("traction"), q("traction.*", "traction", ("SL", "TA")),
@@ -2846,7 +2844,6 @@ def _slots_transient():
     no_heat = f"{TRANSIENT} has no heat; use mechanics.thermoelastic3d"
     at_rest = f"{TRANSIENT} starts at rest (zero displacement and velocity); a given initial state is not taken yet"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TRANSIENT], "required": True},
-           {"pattern": f"{p}.accept", "kind": "accept"},
            obj("supports", required=True),
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            obj("traction"), q("traction.*", "traction", ("SL", "TA")),

@@ -140,7 +140,6 @@ def mechanics_slots():
             return {'pattern': f'{p}.{key}', 'kind': 'refused', 'code': code, 'message': message}
 
         out += [{'pattern': f'{p}.type', 'kind': 'enum', 'values': [kind], 'required': True},
-                {'pattern': f'{p}.accept', 'kind': 'accept'},
                 {'pattern': f'{p}.plane', 'kind': 'enum', 'values': list(PLANES), 'required': True},
                 # a rectangle gives the material on the physics entry; regions take it from materials.<m>
                 q('youngs_modulus', 'youngs_modulus', slot_kind='material_property'),

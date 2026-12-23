@@ -576,7 +576,10 @@ def shared_slots() -> list[dict]:
            _leaf("study.type", "enum", values=["single", "sweep", "transient"]),
            _leaf("study.parameter", "path"), _leaf("study.values", "study_values"),
            _q("study.time", "time", ("TA",)),
-           _leaf("results.save_fields", "bool"), _leaf("results.plots", "bool")]
+           _leaf("results.save_fields", "bool"), _leaf("results.plots", "bool"),
+           _leaf("results.mesh_check", "bool", read_types=["mechanics.plate2d", "mechanics.shell3d"],
+                 unread_message="read by mechanics.plate2d and mechanics.shell3d only (a second solve on another grid); "
+                                "remove it")]
     out += _derived()
     out += fatigue_life.slots()
     out += (_geometry_flat("rect") + _geometry_flat("regions") + _geometry_v1() + _geometry_machine() + _geometry_frame()

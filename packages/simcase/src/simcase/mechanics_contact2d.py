@@ -101,7 +101,6 @@ def _slots():
            {"pattern": f"{p}.sliding", "kind": "enum", "values": list(SLIDINGS), "default": "small",
             "default_reason": "absent: small sliding (the surfaces are paired once, in the reference configuration)"},
            {"pattern": f"{p}.multipliers", "kind": "enum", "values": list(MULTIPLIERS)},
-           {"pattern": f"{p}.accept", "kind": "accept"},
            obj("prescribed_displacement", required=True),
            q("prescribed_displacement.*", "prescribed_displacement", ("CO",), components=list(COMPONENTS)),
            obj("traction"), q("traction.*", "traction", ("SL", "TA")),

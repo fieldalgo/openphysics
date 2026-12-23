@@ -127,8 +127,7 @@ def all_slots():
            {"pattern": f"{p}.flux_walls", "kind": "structural", "forms": ["LIST"]},
            {"pattern": f"{p}.flux_walls[]", "kind": "string"},
            {"pattern": f"{p}.accept_peclet", "kind": "bool", "default": False,
-            "default_reason": "an element magnetic Peclet number above 1 is refused"},
-           {"pattern": f"{p}.accept", "kind": "accept"}]
+            "default_reason": "an element magnetic Peclet number above 1 is refused"}]
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in _REFUSED.items()]
     out += [{"pattern": "materials.*", "kind": "override", "library": "none",

@@ -138,8 +138,7 @@ def _rows(kind, extra, refused_extra):
            obj("supports", required=True),
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(m3.SUPPORT_KINDS)},
            q("mode_count", "mode_count", ("BC",), required=True),
-           q("excitation_direction", "excitation_direction", ("SL",), required=True),
-           {"pattern": f"{p}.accept", "kind": "accept"}]
+           q("excitation_direction", "excitation_direction", ("SL",), required=True)]
     out += extra(p, q, obj, refused)
     base = f"{kind} shakes the supports; it takes no load on the body"
     shared = {key: base for key in ("traction", "gauge_pressure", "body_force_density", "force",

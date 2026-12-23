@@ -121,7 +121,6 @@ def species_slots():
     q = lambda pattern, quantity, forms=("QS", "AV"), **extra: {"pattern": pattern, "kind": "quantity",
                                                                 "quantity": quantity, "forms": list(forms), **extra}
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PHYSICS], "required": True},
-           {"pattern": f"{p}.accept", "kind": "accept"},
            obj(f"{p}.species", required=True), obj(f"{p}.species.*"),
            q(f"{p}.species.*.diffusion_coefficient", "diffusion_coefficient"),
            obj(f"{p}.species.*.diffusion_coefficient_per_region"),
