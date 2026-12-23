@@ -88,6 +88,10 @@ class System:
             self.estimate = self.factors[-1].error(self.defect)
         return self.estimate
 
+    def rounding(self):
+        """What roundings of the usual size do to the solution of that state: [(velocity, pressure)]."""
+        return self.factors[-1].samples(self.terms)
+
     @property
     def at_rest(self):
         """Whether the last solve accepted its answer as a fluid at rest."""
