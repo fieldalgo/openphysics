@@ -129,7 +129,7 @@
 | **음향** | | | | | | | |
 | 음압과 음향 모드 | 3D | 주파수, 모드 | 선형 | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | 예 | [문서](packages/simcase/acoustics3d.md#검증) |
 | 외부 방사와 산란(경계요소) | 3D | 주파수 | 선형 | `acoustics3d_boundary` | Python만 | 아니요 | [문서](packages/galerkin/acoustics3d_boundary.md#검증) |
-| 열점성 음향(벽의 점성·열 손실) | 2D, 축대칭 | 주파수 | 선형 | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/thermoviscous_acoustics.md#검증) |
+| 열점성 음향(벽의 점성·열 손실) | 2D, 축대칭 | 주파수 | 선형 | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | 예 | [문서](packages/galerkin/thermoviscous_acoustics.md#검증) |
 | 다공성 흡음재(등가 유체, 움직이는 골격(Biot)도) | 2D, 축대칭, 3D | 주파수 | 선형 | `porous_acoustics` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/porous_acoustics.md#검증) |
 | 타공판과 미세 타공판 | 2D, 축대칭, 3D | 주파수 | 선형 | `perforated_plates` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/perforated_plates.md#검증) |
 | 층상 흡음재와 벽: 각도, 확산 음장, 유한한 시편(닫힌 식) | layers; strip or rectangle | 주파수 | 선형 | `layered_acoustics` | Python만 | 아니요 | [문서](packages/galerkin/layered_acoustics.md#검증) |
