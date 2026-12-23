@@ -49,6 +49,7 @@ from scipy.sparse.linalg import eigsh, splu
 
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
+from ._pivot_check import pivots_accepted as _pivots_accepted
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
 from .core.eigen import arpack_rng
@@ -548,12 +549,12 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         p.flags.writeable = False
         return AcousticPressure3DResult(acoustic_pressure=p)
     try:
-        lu = splu(system[free][:, free].tocsc())
+        matrix = system[free][:, free].tocsc()
+        lu = splu(matrix)
     except RuntimeError as exc:
         raise ValueError("singular acoustic system: the frequency is a resonance of the cavity") from exc
-    pivots = np.abs(lu.U.diagonal())
     # a pivot at rounding level of the largest marks a singular system: the frequency is a resonance
-    if not pivots.size or pivots.min() <= 1e3 * np.finfo(float).eps * pivots.max():
+    if not _pivots_accepted(matrix, lu):
         raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
     sol = lu.solve(rhs[free])
     if not np.all(np.isfinite(sol)):
