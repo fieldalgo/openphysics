@@ -208,6 +208,11 @@ region that touches the boundary's nodes. Otherwise the document is refused befo
 start at one temperature, the message gives the per-time array to write. When they start apart, it asks for one
 start.
 
+**A wall at a melting temperature.** A wall held, at any study time, at the isothermal melting temperature of a region
+that touches its nodes is refused before the solve, with the region named: a fixed node there has no single enthalpy.
+Regions the wall does not touch are not asked, so a wall on aluminium may sit at the melting temperature of a wax
+inside it.
+
 Refused by name, before the solve: an axisymmetric or 3D component, or more than one component; a boundary name that
 lies on an interface between two regions (*lies on an interface between two regions*: interface data is not taken);
 an unknown boundary name; boundary data on a name without mesh edges, such as `outer` without a void border or an
