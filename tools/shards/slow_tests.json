@@ -268,6 +268,7 @@
   "tests/galerkin/test_rans_spalart_allmaras.py::test_v1a_orders_with_positive_nt": 79.8,
   "tests/galerkin/test_rans_spalart_allmaras_negative.py::test_v1b_orders_across_the_sign_change": 62.9,
   "tests/galerkin/test_richards_convergence.py::test_tr3s_tracy_transient_n64": 107.5,
+  "tests/galerkin/test_richards_convergence.py::test_drns_loam_drainage_to_a_water_table_100_days": 60.0,
   "tests/galerkin/test_semiconductor.py::test_g7_observed_order_of_a_smooth_two_dimensional_diode": 47.2,
   "tests/galerkin/test_shape_derivative_modes.py::test_w3_strip_width_against_modesolverpy[jax]": 33.7,
   "tests/galerkin/test_shape_derivative_modes.py::test_w6_degenerate_modes_get_nan_derivatives[jax]": 36.1,

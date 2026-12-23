@@ -254,6 +254,11 @@ def test_m1_m2_mass_balance(name, record_property):
     m1 = float(np.max(np.abs(r.mass_balance_residual)))
     m2 = rc.m2(r)
     report(record_property, f"m1_m2_{name}", {"m1": m1, "m2": m2, "steps_above_1e-6": rc.large_step_residuals(r)})
+    # amendment 2, WP and WF: the infiltration warning is silent on every registered transient run (asserted); the
+    # front warning's silence is reported (a miss is registered, not met, with front_resolution; the threshold stays)
+    front = "met" if not [w for w in r.warnings if w.startswith("unresolved front")] else "registered, not met"
+    report(record_property, f"wf_silence_{name}", {"front_resolution": float(r.front_resolution), "verdict": front})
+    assert not [w for w in r.warnings if w.startswith("infiltration on ")], r.warnings
     assert m1 <= 1e-9 and m2 <= 1e-9
 
 

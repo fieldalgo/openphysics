@@ -56,3 +56,19 @@ def test_sp2s_kirchhoff_identity_falls_with_refinement(alpha, record_property):
     record_property(f"sp2s_{alpha:g}", {"defects": defects, "order_last_pair": order})
     print("SP2s", alpha, defects, order)
     assert order >= 1
+
+
+def test_drns_loam_drainage_to_a_water_table_100_days(record_property):
+    # amendment 2 (14.1), DRNs: the loam of the review, bottom head 0, h0 = -0.01 m, 1 m strip nz = 50, dt = 1 h to
+    # 100 days; refused at 71 days before the stopping floor of 14.1
+    from galerkin.richards import VanGenuchtenMualem, solve_richards
+    loam = VanGenuchtenMualem(residual_water_content=0.078, saturated_water_content=0.43, van_genuchten_alpha=3.6,
+                              van_genuchten_exponent=1.56, saturated_hydraulic_conductivity=2.889e-6)
+    t = 3600.0 * np.arange(100 * 24 + 1)
+    r = solve_richards(rc.strip(1.0, 50), soil=loam, gravity_direction=rc.DOWN, time=t, initial_pressure_head=-0.01,
+                       prescribed_pressure_head={"bottom": 0.0})
+    m1 = float(np.max(np.abs(r.mass_balance_residual)))
+    m2 = rc.m2(r)
+    record_property("drns", {"m1": m1, "m2": m2})
+    print("DRNs", m1, m2)
+    assert len(r.time) == len(t) and m1 <= 1e-9 and m2 <= 1e-9
