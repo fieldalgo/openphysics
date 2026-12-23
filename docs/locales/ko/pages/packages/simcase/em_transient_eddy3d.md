@@ -97,6 +97,27 @@ rod.voltage[:, 0]                 # 10 A 계단 뒤 솔레노이드 단자 전�
 (원천의 일 − W(T) − ∫P dt) / 실행 중 |원천의 일|의 최대, 원천의 일이 내내 0이면 null)를 줍니다.
 `magnetic_field()`는 B / (μ0 μr)이고, 포화 철심에서는 곡선의 H(|B|)입니다.
 
+## 회로
+
+`physics.<n>.circuit`을 주면 코일과 도체를 집중 소자 회로에 잇고,
+[`galerkin.circuit_eddy_current3d`](../galerkin/circuit_eddy_current_3d.md)가 자기장과 회로를 함께 풉니다. 소자, 부호, 거부, 경고, 회로의
+배열은 [2D 종류](em_transient_eddy2d.md#회로)와 같습니다.
+
+```json
+"coils": {"solenoid": {"type": "solenoid", ..., "turns": 1, "nodes": ["b", "0"]}},
+"circuit": {"elements": {
+  "bank": {"element": "capacitor", "nodes": ["a", "0"], "capacitance": "100 uF", "electric_potential": "10 V"},
+  "wire": {"element": "resistor", "nodes": ["a", "b"], "resistance": "1 mOhm"}}}
+```
+
+- 코일과 도체는 `current`, `voltage`, `resistance` 대신 `nodes`([양, 음])를 적습니다. 양의 전류는 도체의 첫째 단자로 들어가고, 솔레노이드에서는 +z를
+  축으로 돕니다. 포트가 아닌 전도 영역에는 전과 같이 와전류가 흐릅니다.
+- 재료는 선형입니다. `bh_model`은 거부하고, `backward_euler_steps`도 거부합니다(BDF2는 늘 한 걸음 뒤에 시작합니다).
+- 배치는 `em-transient-eddy3d-circuit-p1-tet-v1`입니다. `joule_power`는 전도체의 손실만이고, 권선의 저항은 자기 전력을 가진 소자입니다. 요약에서는
+  `circuit`이 `source_work_at_end`와 `relative_energy_balance`를 대신합니다.
+- 풀이는 희소 분해 둘을 간직합니다. 변 56,058개에 2.6 GB, 109,228개에 11.2 GB입니다([비용](../galerkin/circuit_eddy_current_3d.md#비용)). 시계열의
+  2 GiB 한도는 회로의 배열도 셉니다.
+
 ## 포화 철심
 
 `bh_model`이 있는 재료는 영역마다 엔진의 [포화 철심](../galerkin/transient_eddy_current_3d.md#포화-철심)에
@@ -205,12 +226,25 @@ K2에서 첫 푸리에 계수는 여섯째 주기에서 얻으므로, 정지 상
 
 새 시험은 기본 선택에서 스레드 하나로 26 s 걸립니다. K3의 수렴 열은 slow로 표시했습니다.
 
+**회로가 있을 때**(`tests/simcase/test_em_transient_eddy3d_circuit.py`). 구현 전에 등록하고(2026-12-23) OpenBLAS Haswell과 SkylakeX로
+측정했습니다.
+
+| 검사 | 경우 | 기준 | 측정 |
+|---|---|---|---|
+| D5 | 문서와, 시험이 직접 만든 소자·벽·단자·권선으로 부른 엔진: 코일에 방전, 도선과 코일의 직렬, 환류 다이오드가 있는 차단 | 모든 배열의 SHA-256 같음 | 셋 모두 같음 |
+| D7 | 이 종류와 `em.rotating_machine2d`의 예제, RL 계단을 회로 없이 고치기 전과 후에; 한 번 측정 | 바이트까지 같음 | 같음 |
+| P1 | 공기 중 코일의 RL 계단, L은 `em.magnetostatics3d`에서, τ/200 걸음으로 1, 2, 5 τ | V/R의 1e-4 이하 | 3.8e-6, 2.8e-7, 1.6e-7 |
+| P2 | 구리 막대가 든 코일에서 전원과 저항을 코일 자신의 `voltage`, `resistance`와 | ≤ 1e-10 | 6.8e-15 |
+| P5 | 흡수 전력의 합 | 최댓값의 1e-10 이하 | 5.2e-15 |
+| X3 | 길 없는 차단; 걸음마다 바뀌는 다이오드 | 코드와 경로 | 충족 |
+| R3 | 메싱 전의 거부 여덟 가지 | 코드와 경로 | 모두 |
+
 ## 한계
 
 - 선형 재료, 또는 단일값 등방 B-H 곡선의 포화 철심(히스테리시스·적층 없음). 자석은 없습니다. 최저차 Nédélec 사면체,
   정지 상태에서 시작, 균일한 시간 걸음.
-- z에 평행한 축의 다발 솔레노이드와 자속벽 단자 사이의 고체 도체만. 인가 벽 장, 코일당 저항 하나를 넘는 외부 회로, 운동은
-  없습니다.
+- z에 평행한 축의 다발 솔레노이드와 자속벽 단자 사이의 고체 도체만. 인가 벽 장과 운동은 없습니다. 회로는
+  선형 재료에서만 됩니다.
 - 구멍 있는 도체(고리, 구멍 난 판)는 풀 수 없습니다. 엔진의 게이지가 다중 연결 공기 영역을 거부합니다
   ([엔진 한계](../galerkin/transient_eddy_current_3d.md#한계)).
 - 시각마다의 배열은 모든 사면체를 모든 시각에 담습니다. 그 크기가 2 GiB를 넘는 실행은 거부합니다.

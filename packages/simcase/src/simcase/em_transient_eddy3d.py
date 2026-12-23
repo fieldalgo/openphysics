@@ -18,7 +18,9 @@ Ports, at most 8, conductors first then coils, each in document order:
   (required then).
 
 A drive is as in ``em.transient_eddy2d``: a constant (acting from the first step), a ``sine`` or a ``table`` waveform.
-Every port names exactly one drive. Materials give ``electrical_conductivity`` (default 0 S/m) and a real
+Every port names exactly one drive. With a ``circuit`` (``simcase.em_circuit``) the ports have ``nodes: [positive,
+negative]`` instead, and ``galerkin.circuit_eddy_current3d`` solves the field and the circuit together, with linear
+materials only. Materials give ``electrical_conductivity`` (default 0 S/m) and a real
 ``relative_permeability`` (default 1), or a ``bh_model`` (saturable iron, as ``em.magnetostatics3d`` takes it: the
 engine's ``magnetic_material``; the iron may conduct). Outer faces named in ``flux_walls`` carry n x A = 0; every other outer face is
 natural (n x H = 0). See ``docs/packages/simcase/em_transient_eddy3d.md``.
@@ -31,17 +33,20 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from . import em_circuit
 from . import em_magnetic3d as em3
 from . import thermal3d as t3
 from . import thermal3d_natural
 from .coils3d import MAXIMUM_PORTS, check_coil, coil_current_densities, coil_slots
 from .diagnostics import DocumentError, acknowledge
-from .em_transient_eddy2d import _check_drive, _drive_slots, waveform
+from .em_transient_eddy2d import _check_drive, _drive_slots, _stack, waveform
 from .registry import PhysicsKind, register
 
 TYPE = "em.transient_eddy3d"
 RESULT_FORMAT = "em.transient_eddy3d-result-v1"
 FIELD_LAYOUT = "em-transient-eddy3d-p1-tet-v1"
+#: the layout of a run with a circuit: the circuit's arrays as well
+CIRCUIT_LAYOUT = "em-transient-eddy3d-circuit-p1-tet-v1"
 SCHEMES = ("bdf2", "backward_euler")
 DRIVES = ("current", "voltage")
 #: the most instants a document asks (as em.transient_eddy2d)
@@ -111,6 +116,8 @@ def all_slots():
     for prefix in (c, k):
         out += _drive_slots(prefix, "current", "current")
         out += _drive_slots(prefix, "voltage", "electric_potential")
+        out += em_circuit.nodes_slots(prefix)
+    out += em_circuit.circuit_slots(p, _drive_slots)
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in _REFUSED.items()]
     out += [{"pattern": "materials.*", "kind": "override", "library": "none",
@@ -139,8 +146,16 @@ def _refuse_03(tree):
 
 # ----------------------------------------------------------------------------- validation
 
-def _drive(spec, where, port):
-    """The (key, drive) of a port, checked: exactly one of current and voltage."""
+def _drive(spec, where, port, circuit):
+    """The key of a port's drive, checked: exactly one of current and voltage, or none beside a circuit."""
+    if circuit:
+        for key in (*DRIVES, "resistance"):
+            if key in spec:
+                _refuse(f"{where}.{key}: with a circuit the {port} is driven through its nodes; put a source or a "
+                        "resistor in the circuit", f"{where}.{key}")
+        return None
+    if "nodes" in spec:
+        _refuse(f"{where}.nodes: nodes belong to a circuit; this document has none", f"{where}.nodes")
     given = [d for d in DRIVES if d in spec]
     if len(given) > 1:
         _refuse(f"{where}: give current or voltage, not both", f"{where}.voltage")
@@ -148,7 +163,12 @@ def _drive(spec, where, port):
         _refuse(f"{where}: a {port} names its drive, \"current\" (A) or \"voltage\" (V)", f"{where}.current",
                 "E-KEY-MISSING")
     _check_drive(spec[given[0]], f"{where}.{given[0]}")
-    return given[0], spec[given[0]]
+    return given[0]
+
+
+def _branches(p, path) -> dict:
+    """``{port: document path}``, conductors then coils, in document order."""
+    return {name: f"{path}.{group}.{name}" for group in ("conductors", "coils") for name in p.get(group) or {}}
 
 
 def validate(doc) -> None:
@@ -164,6 +184,10 @@ def validate(doc) -> None:
     if extra:
         _refuse(f"{TYPE} does not take {extra[0]}; it takes {t3.plain(sorted(ENTRY_KEYS - {'type'}))}",
                 f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
+    circuit = em_circuit.BLOCK in p
+    if circuit and "backward_euler_steps" in doc.data["physics"][name]:
+        _refuse("with a circuit BDF2 always starts after one backward Euler step; remove backward_euler_steps",
+                f"{path}.backward_euler_steps")
     if "element_size" not in (doc.si.get("mesh") or {}):
         _refuse(f'required by {TYPE} (for example "0.5 mm")', "mesh.element_size", "E-KEY-MISSING")
     for key in ("subdivision_count", "minimum_angle", "grading"):
@@ -182,6 +206,9 @@ def validate(doc) -> None:
             _refuse(f"{TYPE} does not take permanent magnets: {_REFUSED['remanent_flux_density']}",
                     f"{where}.remanent_flux_density")
         if "bh_model" in m:
+            if circuit:
+                _refuse("a circuit is solved with linear materials only; give relative_permeability",
+                        f"{where}.bh_model")
             if "relative_permeability" in m:
                 _refuse("a material with a bh_model takes its permeability from the curve; remove "
                         "relative_permeability", f"{where}.relative_permeability")
@@ -207,7 +234,7 @@ def validate(doc) -> None:
     for coil, spec in coils:
         where = f"{path}.coils.{coil}"
         check_coil(where, {**spec, "current": 1.0})
-        key, _value = _drive(spec, where, "coil")
+        key = _drive(spec, where, "coil", circuit)
         if "resistance" in spec and not float(spec["resistance"]) > 0:
             _refuse("a winding resistance is above 0 Ohm", f"{where}.resistance", "E-DOMAIN")
         if key == "voltage" and "resistance" not in spec:
@@ -232,7 +259,7 @@ def validate(doc) -> None:
         if "resistance" in spec:
             _refuse("a solid conductor's resistance comes from its conductivity; resistance is a coil key",
                     f"{where}.resistance", "E-KEY-UNKNOWN")
-        _drive(spec, where, "conductor")
+        _drive(spec, where, "conductor", circuit)
     if doc.si["study"].get("type") != "transient":
         _refuse(f'study: {TYPE} takes {{"type": "transient", "time": ...}} with uniformly spaced times',
                 "study.type")
@@ -250,6 +277,9 @@ def validate(doc) -> None:
                 f"{path}.backward_euler_steps", "E-DOMAIN")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
+    if circuit:
+        em_circuit.check(p, path, _branches(p, path), _check_drive, [float(t) for t in times])
+        return
     _current_steps(doc, path, p, conductors, coils, float(times[0]), int(start))
 
 
@@ -342,6 +372,8 @@ def solver_inputs(doc, mesh, built) -> SimpleNamespace:
             pair.append(np.asarray(faces))
         entries.append(Conductor(spec["region"], tuple(pair)))
         port_names.append(cname)
+        if em_circuit.BLOCK in p:
+            continue
         key = "current" if "current" in spec else "voltage"
         drives[f"conductor_{key}"][j] = waveform(spec[key])
     em3.check_conductors_once(path, conductors, {c: e.terminals for (c, _spec), e in zip(conductors, entries)})
@@ -349,15 +381,18 @@ def solver_inputs(doc, mesh, built) -> SimpleNamespace:
     for j, (coil, spec) in enumerate(coils):
         stranded.append(StrandedCoil(densities[coil], float(spec.get("resistance", 0.0))))
         port_names.append(coil)
+        if em_circuit.BLOCK in p:
+            continue
         key = "current" if "current" in spec else "voltage"
         drives[f"coil_{key}"][j] = waveform(spec[key])
+    circuit = em_circuit.build(p, _branches(p, path), path, waveform) if em_circuit.BLOCK in p else None
     return SimpleNamespace(mesh=smesh, flux_walls=list(walls), relative_permeability=mur,
                            electrical_conductivity=sigma, conductors=entries, stranded_coils=stranded,
                            port_names=port_names, drives=drives, space=space if smesh is mesh else None,
                            time=np.asarray(doc.si["study"]["time"], dtype=float),
                            time_integration=p.get("time_integration", "bdf2"),
                            backward_euler_steps=int(p.get("backward_euler_steps", 1)),
-                           curves=curves, iron=iron)
+                           curves=curves, iron=iron, circuit=circuit)
 
 
 def _size_guard(doc, inputs):
@@ -368,6 +403,8 @@ def _size_guard(doc, inputs):
                           axis=0))
     steps = len(inputs.time)
     need = 8 * steps * (3 * edges + 6 * mesh.num_tets)
+    if inputs.circuit is not None:                         # current, voltage and power per element, and the nodes
+        need += 8 * steps * (3 * len(inputs.circuit.elements) + len(inputs.circuit.nodes))
     if need > MAXIMUM_BYTES:
         _refuse(f"physics.{name}: the time series would hold {need / 1024 ** 3:.2f} GiB ({steps} instants, {edges} "
                 f"edges, {mesh.num_tets} tetrahedra); {TYPE} holds at most {MAXIMUM_BYTES / 1024 ** 3:.0f} GiB. Take "
@@ -376,6 +413,16 @@ def _size_guard(doc, inputs):
 
 def solve_engine(inputs):
     """galerkin's transient result for ``solver_inputs``."""
+    if inputs.circuit is not None:
+        from galerkin.circuit_eddy_current3d import solve_circuit_eddy_current_3d
+        split = len(inputs.conductors)
+        return solve_circuit_eddy_current_3d(
+            inputs.mesh, time=inputs.time, circuit=inputs.circuit,
+            conductors=dict(zip(inputs.port_names[:split], inputs.conductors)) or None,
+            coils=dict(zip(inputs.port_names[split:], inputs.stranded_coils)) or None,
+            electrical_conductivity=inputs.electrical_conductivity,
+            relative_permeability=inputs.relative_permeability, flux_walls=inputs.flux_walls,
+            time_integration=inputs.time_integration, space=inputs.space)
     from galerkin.transient_eddy_current3d import solve_transient_eddy_current_3d
     d = inputs.drives
     return solve_transient_eddy_current_3d(
@@ -439,7 +486,7 @@ def _stopped(message):
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
-    name, _p = next(iter(doc.si["physics"].items()))
+    name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
@@ -448,7 +495,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        solved = solve_engine(inputs)
+        solved = (solve_engine(inputs) if inputs.circuit is None else
+                  em_circuit.solve(lambda: solve_engine(inputs), doc, p, path, _branches(p, path)))
+    except DocumentError:
+        raise
     except ValueError as exc:
         if inputs.curves and _stopped(str(exc)):
             raise DocumentError(
@@ -458,8 +508,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                 code="E-SOLVE-STOPPED") from exc
         raise DocumentError(f"{path}: the {TYPE} solve refused the document: {exc}", path=path,
                             code="E-CONTRACT") from exc
-    result = TransientEddy3DRunResult(doc, mesh, inputs, solved, route,
-                                      {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built)
+    kind = TransientEddy3DRunResult if inputs.circuit is None else CircuitTransientEddy3DRunResult
+    result = kind(doc, mesh, inputs, solved, route, {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built)
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
@@ -611,8 +661,8 @@ class TransientEddy3DRunResult:
         fields = {k: {"quantity": spec[k][0], "location": spec[k][1], "shape": list(a.shape),
                       "components": spec[k][2],
                       "time_axis": "time" if spec[k][1].startswith("times") and k != "time" else None}
-                  for k, a in arrays.items()}
-        maps = results_common.field_maps(fields)
+                  for k, a in arrays.items() if k in spec}
+        maps = results_common.field_maps({**fields, **self._circuit_fields()})
         table = t3._region_materials(doc, self.mesh)
         vol = self.mesh.volumes()
         conductors, coils = em3._ports(p)
@@ -623,7 +673,7 @@ class TransientEddy3DRunResult:
                    {"kind": "coil", "type": spec["type"], "turns": int(spec["turns"])})
             if "resistance" in spec:
                 row["resistance"] = vo(float(spec["resistance"]), "resistance")
-            row.update({"drive": "current" if "current" in spec else "voltage",
+            row.update({"drive": next((d for d in DRIVES if d in spec), "circuit"),
                         "current_at_end": vo(float(self.current[-1, j]), "current"),
                         "largest_current": vo(float(np.abs(self.current[:, j]).max()), "current"),
                         "voltage_at_end": vo(float(self.voltage[-1, j]), "electric_potential"),
@@ -650,12 +700,7 @@ class TransientEddy3DRunResult:
                "largest_joule_power": vo(float(self.joule_power.max()), "joule_power"),
                "magnetic_energy_at_end": vo(float(self.magnetic_energy[-1]), "magnetic_energy"),
                "save_fields": doc.si["results"]["save_fields"]}
-        work = float(self.solved.source_work[-1])
-        scale = float(np.max(np.abs(self.solved.source_work)))        # the largest |work| of the run
-        balance = None if scale == 0 else float(
-            (work - self.magnetic_energy[-1] - np.trapezoid(self.joule_power, self.time)) / scale)
-        out["source_work_at_end"] = vo(work, "source_work")
-        out["relative_energy_balance"] = vo(balance, "relative_energy_balance")
+        self._add_energies(out)
         if self.inputs.backward_euler_steps != 1:
             out["backward_euler_steps"] = self.inputs.backward_euler_steps
         if self.nonlinear:
@@ -667,6 +712,18 @@ class TransientEddy3DRunResult:
         results_common.dumps_summary(out)
         return out
 
+    def _circuit_fields(self) -> dict:
+        return {}
+
+    def _add_energies(self, out):
+        from .results_common import value_object as vo
+        work = float(self.solved.source_work[-1])
+        scale = float(np.max(np.abs(self.solved.source_work)))        # the largest |work| of the run
+        balance = None if scale == 0 else float(
+            (work - self.magnetic_energy[-1] - np.trapezoid(self.joule_power, self.time)) / scale)
+        out["source_work_at_end"] = vo(work, "source_work")
+        out["relative_energy_balance"] = vo(balance, "relative_energy_balance")
+
     def save(self, outdir):
         """``summary.json``, ``fields.npz``, ``model.json`` and ``log.txt``, written as ``em.eddy_current3d`` writes
         them."""
@@ -674,6 +731,37 @@ class TransientEddy3DRunResult:
 
     def _array_items(self):
         yield from self.arrays().items()
+
+
+class CircuitTransientEddy3DRunResult(TransientEddy3DRunResult):
+    """An em.transient_eddy3d result with a circuit: ``solved`` is galerkin's ``CircuitEddyCurrent3DResult``;
+    ``circuit_columns`` names the columns of the circuit's arrays."""
+
+    field_layout = CIRCUIT_LAYOUT
+
+    @property
+    def current(self) -> np.ndarray:
+        """(K + 1, ports) A, conductors then coils."""
+        return _stack(self.solved.current, self.port_names, len(self.time))
+
+    @property
+    def voltage(self) -> np.ndarray:
+        """(K + 1, ports) V, conductors then coils."""
+        return _stack(self.solved.electric_potential, self.port_names, len(self.time))
+
+    @property
+    def circuit_columns(self) -> dict:
+        return em_circuit.columns(self.solved)
+
+    def arrays(self) -> dict:
+        return {**super().arrays(), **em_circuit.arrays(self.solved, _stack)}
+
+    def _circuit_fields(self) -> dict:
+        return {k: {**v, "time_axis": "time"} for k, v in em_circuit.field_specs(self.solved).items()}
+
+    def _add_energies(self, out):
+        from .results_common import value_object
+        out["circuit"] = em_circuit.summary(self.solved, self.inputs.circuit.ground, value_object)
 
 
 def summary_text(doc) -> str:
@@ -687,6 +775,8 @@ def summary_text(doc) -> str:
     times = doc.si["study"]["time"]
 
     def drive(kind, pname, spec):
+        if "nodes" in spec:
+            return f"nodes {spec['nodes'][0]} to {spec['nodes'][1]}"
         key = "current" if "current" in spec else "voltage"
         value = spec[key]
         text = (_authored(doc, f"{where}.{kind}.{pname}.{key}") if not isinstance(value, dict)
@@ -704,17 +794,20 @@ def summary_text(doc) -> str:
     ports = [f"conductor {c}: {s['region']}, {drive('conductors', c, s)}" for c, s in conductors]
     ports += [f"coil {c}: {int(s['turns'])} turn(s), {drive('coils', c, s)}" for c, s in coils]
     out.append("  ports " + "; ".join(ports))
+    if em_circuit.BLOCK in p:
+        out.append("  circuit " + ", ".join(f"{n} ({e['element']})" for n, e in p["circuit"]["elements"].items()))
     if p.get("flux_walls"):
         out.append(f"  flux_walls {t3.plain(p['flux_walls'])}; other outer faces natural (n x H = 0)")
     else:
         out.append("  outer faces natural (n x H = 0)")
-    out.append(f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT}")
+    out.append(f"  result: {RESULT_FORMAT}; layout: {CIRCUIT_LAYOUT if em_circuit.BLOCK in p else FIELD_LAYOUT}")
     return "\n".join(out)
 
 
 KIND = register(PhysicsKind(
     name=TYPE, types=frozenset({TYPE}), precedence=62,
-    validate=validate, run=run, summary=summary_text, result_types=(TransientEddy3DRunResult,), fresh_output=True,
+    validate=validate, run=run, summary=summary_text, fresh_output=True,
+    result_types=(TransientEddy3DRunResult, CircuitTransientEddy3DRunResult),
     stage_refusal="{stage} is not a stage of em.transient_eddy3d; use run(document)",
     slots=all_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
 KINDS = (KIND,)
