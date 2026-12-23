@@ -2085,6 +2085,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The window ended 1 H from the outlet, whose stress-free end turns the flow."
   - **Next action:** not documented
   - **Impact:** Steady 2D flow documents (`flow.stokes2d`, `flow.navier_stokes2d`): not established: "gradient at v A within 1e-4, three element sizes"
+- **Item** ([Validation (2026-12-15)](../packages/simcase/flow2d.md#validation-2026-12-15)): Check: Q3: a downstream gradient of a developing Navier–Stokes channel changes by half or less at each halving of the element, the last change under 1 %; Result: **registered, not met** at the first halving since the mesher keeps its triangles Delaunay while it smooths: 21.452, 21.327, 21.140, 21.081 Pa/m at 1, 0.5, 0.25, 0.125 mm, changes 0.125, 0.187, 0.059. The 1 mm mesh is now nearer the limit, so its change is small; from 0.5 mm on the criterion holds. On the earlier meshes it was met: 21.804, 21.329, 21.139, 21.080 Pa/m
+  - **Cause:** "The 1 mm mesh is now nearer the limit, so its change is small"
+  - **Next action:** not documented
+  - **Impact:** Steady 2D flow documents (`flow.stokes2d`, `flow.navier_stokes2d`): not established: "a downstream gradient of a developing Navier–Stokes channel changes by half or less at each halving of the element"
 
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
