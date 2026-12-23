@@ -308,7 +308,8 @@ def boundary_values(mesh, prescribed, axisymmetric=False):
             for k, points in enumerate((ends[0], middle, ends[1])):
                 asked[k, rows] = _normal_part(_values(prescribed[owner], points[rows]), normal[rows])
         length = np.hypot(*(ends[1] - ends[0]).T)
-        requested = float(np.sum(length * np.sum(weight * asked, axis=0)) / 6.0)
+        parts = length * np.sum(weight * asked, axis=0) / 6.0
+        requested = float(np.sum(parts))
         given = [_normal_part(np.array([held[tuple(p)][1] for p in points.tolist()]), normal) for points in ends]
         short = weight[0] * (asked[0] - given[0]) + weight[2] * (asked[2] - given[1])
         uses = Counter(edges.ravel().tolist())
@@ -323,7 +324,7 @@ def boundary_values(mesh, prescribed, axisymmetric=False):
                 continue
             override[tag][tuple(middle[i].tolist())] = _values(value, middle[i])[0] + change * normal[i]
             corrected += 1
-        if requested != 0.0:
+        if abs(requested) > 1e-12 * float(np.sum(np.abs(parts))):       # not the round-off of a body that moves whole
             flow[tag] = {"requested": requested, "corrected_points": corrected, "uncorrected_points": uncorrected}
     velocities = {tag: _callback(value, override[tag]) if override[tag] else value for tag, value in prescribed.items()}
     return velocities, taken, flow
