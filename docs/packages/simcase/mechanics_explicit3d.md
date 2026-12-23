@@ -367,13 +367,31 @@ a table-hardening block pressed by a rigid sphere (384 tetrahedra).
 | XP5 | every refusal by code and path, with no engine call; the regions that differ inside the body and one outside it; a start beyond yield and one at 0.9 σ_y | all | all 16, and since amendment 2 a 17th (a yield stress above E), both region cases, both starts (0.9 σ_y runs; 1.2 times that displacement is refused) |
 | XP6 | every existing document of the kind (29: the examples, the kind's and Studio's test documents), on the base and on the change | SHA-256 of the results and of the written outputs equal, per kernel | equal, all 29 under both kernels; the committed test compares the shipped bar with a direct engine call and checks that an elastic run writes no plasticity output |
 | XP7 | the summary's largest equivalent plastic strain, its time, tetrahedron and region, and the final plastic work | equal to the arrays' maximum and the last history entry | equal, all three |
-| XP8 | time | at most 30 s added to the default pytest; the Taylor example under 10 s | 17.1 s / 17.7 s for the two plasticity files alone, none marked slow; the example 4.5 s / 4.4 s |
-| XP9 | `W-EXPLICIT-PLASTIC-SHOCK` | fires on the review's 400 and 150 m/s steps, not on the same case ramped over ≥ 3 h_min/c_L or on a step at 0.9 v_HEL; the Taylor example warns | the Taylor example warns (227 m/s against v_HEL 21.16 m/s); the aluminium cases **registered, not met**: not run (below) |
+| XP8 | time | at most 30 s added to the default pytest; the Taylor example under 10 s | 23.4 s / 23.0 s for the two plasticity files alone, none marked slow (the aluminium case added 4 s); the example 4.5 s / 4.4 s |
+| XP9 | `W-EXPLICIT-PLASTIC-SHOCK` | fires on the review's 400 and 150 m/s steps, not on the same case ramped over ≥ 3 h_min/c_L or on a step at 0.9 v_HEL; the Taylor example warns | the Taylor example warns (227 m/s against v_HEL 21.16 m/s). The aluminium cases, as amendment 3 registered them (below): met |
 
-**XP9's aluminium cases, registered, not met.** The amendment fixed the cases on the engine's review: aluminium in
-uniaxial strain, stepped at 400 and 150 m/s and ramped. The aluminium's yield stress, moduli and density are not in
-the engine's tests or page (only the measured plastic strains are), so the cases were not built rather than built
-on guessed values. Post hoc, on the example's copper (v_HEL 21.16 m/s, c_L 4,586 m/s): v_HEL equals the closed form
+**XP9's aluminium case (amendment 3).** The engine review's aluminium inputs are not available, so the study
+registered its own case before running it:
+- aluminium E = 70 GPa, ν = 0.33, ρ = 2700 kg/m³, σ_y = 300 MPa, linear hardening H = 700 MPa, nodal volume on
+  (σ_HEL 591.18 MPa, c_L 6,197.8 m/s, v_HEL 35.33 m/s);
+- a 3 × 3 × 60 mm bar on rollers (uniaxial strain), z0 driven along +z by a prescribed velocity, meshes 1.5 and
+  0.75 mm, judged at 8 µs: the mean equivalent plastic strain over 8–16 mm against the exact two-shock solution of
+  the same Hencky law (0.046653 at 400 m/s, 0.014843 at 150 m/s);
+- the gates: the 400 and 150 m/s steps warn; the same speeds ramped over 1.02 × 18 h_min/c_L do not warn and stay
+  within 10 %; a step at 0.9 v_HEL (31.79 m/s) does not warn.
+
+| Case | 1.5 mm (1,920 tetrahedra) | 0.75 mm (15,360 tetrahedra) | Gate |
+|---|---|---|---|
+| XP9-a 400 m/s step | warns; +46.6 % | warns; +33.4 % | met |
+| XP9-b 150 m/s step | warns; +20.8 % | warns; +14.6 % | met |
+| XP9-c 400 m/s, ramped | silent; +3.1 % | silent; +5.8 % | met |
+| XP9-c 150 m/s, ramped | silent; +5.2 % | silent; +6.2 % | met |
+| XP9-d 31.79 m/s step | silent; largest ep 9.3e-4 | silent; largest ep 9.2e-4 | met |
+
+The 1.5 mm cases are tests; the 0.75 mm runs are the study's. At 0.9 v_HEL the step still leaves a small plastic
+strain (largest 9.3e-4): the scheme's overshoot of the elastic step passes the yield stress locally.
+
+Post hoc, on the example's copper (v_HEL 21.16 m/s, c_L 4,586 m/s): v_HEL equals the closed form
 to 1e-12; a prescribed velocity step at 1.1 v_HEL warns and one at 0.9 v_HEL does not; a 227 m/s ramp over
 1.01 × 3 h_min/c_L does not warn and one over half of it does (post hoc after the review, with the window at
 18 h_min/c_L: a 200 m/s ramp over 12 h_min/c_L warns and one over 18.5 does not); an impact at 0.9 v_HEL does not warn and one at
@@ -407,8 +425,8 @@ Injected faults, each applied to the kind's module and run against the file:
 | L7 the plastic history column from the wrong array | XP7 | XP7 (all three) |
 | L8 the plasticity fields written for an elastic run | XP6 | XP6 (no plasticity output on an elastic run) |
 | L9 the yielding-start check skipped | XP5 | XP5 (the start beyond yield) |
-| L10 v_HEL from the bar speed √(E/ρ) and σ_y | XP9 | XP9 (the Taylor words; post hoc: the closed form, the 0.9 v_HEL step and impact, the ramp) |
-| L11 the transit-time window ignored | XP9 | XP9 post hoc (the ramp over 1.01 × 3 h_min/c_L) |
+| L10 v_HEL from the bar speed √(E/ρ) and σ_y | XP9 | XP9 (the Taylor words; the aluminium 0.9 v_HEL step and ramps; post hoc: the closed form, the copper 0.9 v_HEL step and impact, the ramp) |
+| L11 the transit-time window ignored | XP9 | XP9 (the aluminium ramps; post hoc: the copper ramps and the window test) |
 | L12 regions compared outside the body | XP5 | XP5 (a region outside the body) |
 
 ## Limitations
@@ -425,10 +443,11 @@ Injected faults, each applied to the kind's module and run against the file:
   face edges can pass between the face nodes (`W-CONTACT-SPHERE-SIZE`).
 - **No study loops** over these documents.
 - **No artificial viscosity (J2 plasticity).** Behind a strong shock the ringing of the central difference is locked
-  into `equivalent_plastic_strain`, and the energy balance does not show it. In the engine's review, aluminium in
-  uniaxial strain under a 400 m/s velocity step gave 0.0604, 0.0555 and 0.0526 on 100, 200 and 400 cells against
-  0.04665 of the two-shock solution, and at 150 m/s +14 % and +8.5 %; with the velocity ramped instead the error
-  was +0.5 % (that review's ramp length is not known here). On the kind's own ladder (above) a ramp over
+  into `equivalent_plastic_strain`, and the energy balance does not show it. The engine review's numbers (its
+  inputs are not given): aluminium in uniaxial strain under a 400 m/s velocity step gave 0.0604, 0.0555 and 0.0526
+  on 100, 200 and 400 cells against 0.04665 of the two-shock solution, at 150 m/s +14 % and +8.5 %, and ramped
+  +0.5 %. This kind's aluminium case (above): a 400 m/s step +46.6 / +33.4 % at 1.5 / 0.75 mm, ramped over
+  18 h_min/c_L +3.1 / +5.8 %. On the kind's own ladder (above) a ramp over
   3 h_min/c_L still left +14 to +39 %, over 18 h_min/c_L +3 to +7 %. Ramp strong impacts over at least
   18 h_min/c_L, as `W-EXPLICIT-PLASTIC-SHOCK` advises, or read the plastic strain behind a shock as an upper bound. The warning does
   not see a rigid surface that moves onto a body at rest.
