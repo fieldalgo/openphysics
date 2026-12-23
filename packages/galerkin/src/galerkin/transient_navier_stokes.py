@@ -35,7 +35,7 @@ import numpy as np
 
 from . import _navier_stokes_common as _ns_common
 from . import _stokes_common as _stokes
-from .core.checks import readonly_copy
+from .core.checks import readonly_copy, uniform_step
 from .mesh import Mesh
 from ._public import ResultSurface
 
@@ -43,7 +43,6 @@ __all__ = ["TransientNavierStokesConvergenceError", "TransientNavierStokesResult
 
 _NEWTON_STEPS = 10              # Newton solves per time step, at most (at least one is always taken)
 _TOLERANCE = 1e-10              # normalized residual
-_UNIFORM = 1e-12                # relative tolerance on equal time steps
 
 
 class TransientNavierStokesConvergenceError(RuntimeError):
@@ -149,12 +148,9 @@ def _times(time):
     t = np.asarray(time, dtype=float) if not isinstance(time, str) else None
     if t is None or t.ndim != 1 or len(t) < 2 or not np.all(np.isfinite(t)):
         raise ValueError("time must be a finite 1D array of at least two instants (s)")
-    dt = np.diff(t)
-    if np.any(dt <= 0):
+    if np.any(np.diff(t) <= 0):
         raise ValueError("time must be strictly increasing")
-    if np.max(np.abs(dt - dt[0])) > _UNIFORM * dt[0]:
-        raise ValueError("time must be uniformly spaced (to 1e-12 relative): BDF2 here has a fixed step")
-    return t, float(dt[0])
+    return t, uniform_step(t, ": BDF2 here has a fixed step")
 
 
 def _moved(mesh, nodes):
@@ -327,7 +323,7 @@ def solve_transient_navier_stokes(mesh, *, mass_density, dynamic_viscosity, time
     TransientNavierStokesResult.
 
     mass_density: rho in kg/m^3, a real scalar >= 0 or an exact region table; dynamic_viscosity: mu in Pa s.
-    time: (S+1,) instants in s, strictly increasing and uniformly spaced (1e-12 relative), S >= 1.
+    time: (S+1,) instants in s, strictly increasing and uniformly spaced (to rounding), S >= 1.
     initial_velocity: a (N+E, 2) array at the P2 degrees of freedom (as the result's velocity[0]) or a callback
         (x, y) -> (..., 2) interpolated there; used as given (not projected).
     prescribed_velocity, traction, body_force_density: as in galerkin.stokes.solve_stokes, where every callback

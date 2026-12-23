@@ -128,6 +128,20 @@ def sample_indices(value, count):
     return indices
 
 
+def uniform_step(t, reason=""):
+    """The step of the increasing instants ``t`` (S+1,), S >= 1: t[1] - t[0]; refuses a grid that is not uniform.
+
+    Steps equal to 1e-12 of the first pass. Beyond that only the rounding of the instants passes: every step within
+    4 eps max|t| of the mean step, and within 1e-9 of a step. ``reason`` ends the message."""
+    dt = np.diff(t)
+    if np.max(np.abs(dt - dt[0])) > 1e-12*dt[0]:
+        mean = (t[-1] - t[0])/len(dt)
+        if not np.max(np.abs(dt - mean)) <= min(4*np.finfo(float).eps*np.max(np.abs(t)), 1e-9*mean):
+            raise ValueError("time must be uniformly spaced (to the rounding of its instants and 1e-9 of a step)"
+                             + reason)
+    return float(dt[0])
+
+
 def readonly_copy(value):
     """A read-only copy, for values handed to user callbacks."""
     out = np.array(value, copy=True)
