@@ -1846,24 +1846,28 @@ workflow and fails when this page and the documentation disagree in either direc
 
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35
   - **Cause:** "The meshloom route does not halve its tetrahedra between the sizes (1,646 to 10,872 dofs at P2 for L1 over the five), so its slopes rest on an irregular ladder"
-  - **Next action:** not documented
+  - **Next action:** "TQ9 to TQ11 repeat the checks without that mismatch and do not replace the rows above."
   - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "slope e_σ ≥ 1.7"
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: e_u(0.25 mm) ≤ 1e-3; Measured: L1 1.4e-5, 2.2e-5; **L3 1.49e-3, 2.05e-3 (not met)**
   - **Cause:** "In L3 the stiff copper and silicon sit on a soft middle layer"
-  - **Next action:** not documented
+  - **Next action:** "TQ9 to TQ11 repeat the checks without that mismatch and do not replace the rows above."
   - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "e_u(0.25 mm) ≤ 1e-3"
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_u ≥ 2.5; Measured: L1 2.91, **2.26 (meshloom, not met)**; L3 2.94, 2.76
   - **Cause:** "The meshloom route does not halve its tetrahedra between the sizes (1,646 to 10,872 dofs at P2 for L1 over the five), so its slopes rest on an irregular ladder"
-  - **Next action:** not documented
+  - **Next action:** "TQ9 to TQ11 repeat the checks without that mismatch and do not replace the rows above."
   - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "slope e_u ≥ 2.5"
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: TQ2 and TQ3, P1; Gate: slope e_σ ≥ 0.8; Measured: L1 0.97, **0.72 (meshloom, not met)**; L3 **0.75 (extrude, not met)**, 0.98
-  - **Cause:** not documented
-  - **Next action:** not documented
+  - **Cause:** "a 1 mm layer has two elements at both 0.7 and 0.5 mm, so e_σ rises between those levels"
+  - **Next action:** "TQ9 to TQ11 repeat the checks without that mismatch and do not replace the rows above."
   - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "slope e_σ ≥ 0.8"
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_u ≥ 1.7; Measured: L1 2.02, **1.62 (meshloom, not met)**; L3 1.78, 1.84
   - **Cause:** "The meshloom route does not halve its tetrahedra between the sizes (1,646 to 10,872 dofs at P2 for L1 over the five), so its slopes rest on an irregular ladder"
-  - **Next action:** not documented
+  - **Next action:** "TQ9 to TQ11 repeat the checks without that mismatch and do not replace the rows above."
   - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "slope e_u ≥ 1.7"
+- **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: TQ9, registered 2026-12-23 before its runs: L1 on meshloom at 0.85, 0.6, 0.42, 0.3 and 0.21 mm, slopes against the mean tetrahedron size (cube root of the mean volume); Gate: P1 e_σ ≥ 0.8, e_u ≥ 1.7; P2 e_σ ≥ 1.7, e_u ≥ 2.5; Measured: P1 0.95, **1.65 (e_u, not met)**; P2 1.82, 2.56
+  - **Cause:** "it is the largest nodal error on irregular meshes, and why it falls short was not isolated"
+  - **Next action:** not documented
+  - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "P1 e_σ ≥ 0.8, e_u ≥ 1.7"
 
 ### [mechanics_transient_thermoelastic3d.md](../packages/simcase/mechanics_transient_thermoelastic3d.md)
 
