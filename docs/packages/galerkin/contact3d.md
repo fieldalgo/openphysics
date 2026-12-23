@@ -10,6 +10,10 @@ displacement, strain and stress of each body, the contact pressure on each conta
 surface, the contact area, the contact force, the support reactions and the history
 of the active set.
 
+Contact whose bodies slide over many elements is solved by
+`solve_large_sliding_contact_3d` and `solve_large_sliding_frictional_contact_3d`
+([Large sliding](#large-sliding)).
+
 ```python
 from galerkin.contact3d import (ContactPair3D, ElasticBody3D, RigidSurface3D,
                                 solve_frictionless_contact_3d)
@@ -115,7 +119,8 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
   twice. Graph-like masters (a convex punch, a plane, a nonmatching flat or curved
   face) never overlap.
 - Not supported: friction in this function (see [Coulomb friction](#coulomb-friction)),
-  large deformation or large sliding (the pairing is not updated), self contact,
+  large deformation, large sliding (the pairing is not updated here; see
+  [Large sliding](#large-sliding)), self contact,
   dynamics, P2 elements (`QuadraticMesh3D`), bonded or spring interfaces, and JAX or
   PyTorch values.
 - The weighted gaps are enforced at the multiplier nodes, so between nodes the
@@ -453,3 +458,287 @@ A stored-value comparison with an independent tool was not done for friction.
 - Coulomb admissibility and dissipation on a rigid cap sheared along a path;
 - the AMG path;
 - the refusals and the convergence error.
+
+## Large sliding
+
+`solve_large_sliding_contact_3d(steps)` (frictionless) and
+`solve_large_sliding_frictional_contact_3d(steps, *, friction_coefficient)` (Coulomb)
+solve contact in which the bodies slide over many elements. Both handle a deformable
+slave against a rigid triangulated master (a plane, a sphere or a cap) or against
+another deformable body. Pairing, normals, gaps, mortar integrals and slip are
+evaluated in the current configuration x = X + u and linearised completely, so each
+load step is one semismooth Newton iteration on the displacement and the multipliers.
+The bulk stays small-strain linear elasticity on the reference mesh. That is exact for
+large rigid translations: a rigid master translated along a path, or an elastic body
+whose prescribed displacement includes a large translation.
+
+```python
+from galerkin.contact3d import (ContactLoadStep3D, ContactPair3D, RigidSurface3D,
+                                solve_large_sliding_frictional_contact_3d)
+
+steps = [ContactLoadStep3D([block], [ContactPair3D(
+             (0, "z1"), RigidSurface3D(cap_nodes, cap_triangles,
+                                       prescribed_displacement=(s, 0.0, -depth)))])
+         for s in path]                                    # the cap slides over the block
+result = solve_large_sliding_frictional_contact_3d(steps, friction_coefficient=0.3)
+last = result.steps[-1]
+last.contact[0].tangential_traction                      # Pa, on the slave nodes
+last.residual_history                                    # the scaled residual of each Newton iterate
+```
+
+### Inputs and results
+
+- `steps`: `ContactLoadStep3D` load steps, as for `solve_frictional_contact_3d`. Every
+  step has the same meshes, materials, prescribed DOFs, pair structure and rigid
+  nodes and triangles. Prescribed displacements, loads and rigid translations
+  change. Otherwise a ValueError names the step.
+- `friction_coefficient`: a scalar ≥ 0 or one value per pair (frictional function).
+- `linear_solver`: `"direct"` only; `"amg"` is refused with a ValueError.
+- Returns `LargeSlidingContact3DResult(steps, linear_solver)` or
+  `LargeSlidingFrictionalContact3DResult(steps, friction_coefficient, linear_solver)`.
+  Each step has the fields of `FrictionlessContact3DResult` (frictionless) or of
+  `FrictionalContactStep3DResult` (frictional), at the final current geometry. The
+  contact `coordinates` are the slave nodes' reference positions; add the
+  displacement for the current ones. Only nodes whose mortar weight ∫φ_j dA exceeds
+  1e-12 of the largest are listed (`WEIGHT_FLOOR`).
+- The Newton history of each step: `residual_history` (the scaled residual of each
+  iterate, starting at the predictor), `step_lengths` (the line-search step of each
+  iteration), `topology_changes` (whether the clip topology changed in each
+  iteration), `residual_floor` (the round-off floor of the final residual),
+  `stopped_at_floor` and `frozen_topology_steps` (see the method).
+- The frictional slip increment is the objective mortar slip of the step:
+  ĝ_T,j = τ_jᵀ [Σ_k D_jk Δx_k − Σ_l M_jl Δy_l], with the current mortar matrices D and
+  M, the current nodal tangents τ_j and the displacement increments Δ since the
+  previous step's converged state (since the reference configuration for the first
+  step). A common translation of both bodies gives no slip.
+
+### Method
+
+- **Geometry in the current configuration.** Each slave triangle (current normal
+  n_f) is paired with the master triangles that face it. Each is projected along n_f
+  and clipped against the slave triangle, as in the small-sliding solver. Every vertex
+  of the clipped polygon is labelled as a slave corner, a projected master corner or
+  the intersection of a slave edge with a master edge. With these labels fixed, the
+  weighted gaps g̃_j = ∫ φ_j g dA, the mortar matrices D and M, the nodal weights and
+  the slip are smooth functions of the corner positions. They are continuous across
+  changes of the labels; only their derivatives change there.
+- **Exact derivatives.** These functions are evaluated on value, gradient and Hessian
+  "jets" over the local degrees of freedom of each face pair (9 slave, plus 9 master
+  for an elastic master). That is the chain rule carried out exactly; no finite
+  differences are used in the solver. Nodal normals are area-weighted averages of
+  the face normals. Each node's tangent axes come from the coordinate axis least
+  aligned with its normal at the start of the step, held fixed within the step.
+- **Newton step.** The residual is R_u = K u − f − B_Nᵀ λ_N − B_T^fᵀ λ_T, with
+  B_N = ∂g̃/∂u. The friction force is B_T^f λ_T = λ_T τ·(D δx − M δy): the traction
+  does work on the material points. The complementarity functions are those of
+  `solve_frictional_contact_3d`. The tangent contains the geometric stiffness
+  Σ λ_N ∇²g̃, the derivative of the friction force through D, M and τ, and the full
+  derivative of the slip in the Coulomb rows. The system is not symmetric.
+- **Linear algebra.** K_ff is factored once (SuperLU). Each Newton step is solved from
+  a dense system on the contact degrees of freedom and the multipliers, with cached
+  columns of K_ff⁻¹ restricted to the contact surfaces. Two passes of iterative
+  refinement against the sparse system follow. This is the same step as factoring
+  the whole bordered system (to round-off), at a fraction of the cost and memory.
+- **Line search and stop rule.** Backtracking on the residual norm, as in the
+  small-sliding solver. Near the floor, a failed search is repeated with the clip
+  topology of the iterate held fixed, before the full-step fallback. A step stops
+  when its sets repeat and the scaled residual is at most 1e-12 (`NEWTON_TOLERANCE`).
+  It may also stop at the round-off floor of the iterate (`residual_floor`), when the
+  floor is at most 1e-9 and the last update is at most 1e-9 of the deformation and
+  multiplier scales (`FLOOR_LIMIT`). A step with no contact stops once its (empty)
+  sets repeat: the contact-free predictor solves it. After 50 iterations a
+  `ContactConvergenceError` is raised.
+- **Translation-exact data.** The iterate of a step is held as a predictor plus an
+  increment. The predictor is the previous state plus the change of the
+  contact-free solution, with each body's mean translation carried exactly. K u and
+  the contact positions are formed relative to each body's mean, and the slip from
+  displacement increments. A body moved far therefore keeps the precision of its
+  deformation.
+- **Tie rule.** As in the 2D large-sliding solver, an active node whose trial
+  tangential value lies within `LARGE_TIE_TOLERANCE` = 1e-9 of the Coulomb bound keeps
+  its stick or slip state.
+
+### Limits of large sliding
+
+- **Small strain, no large rotations.** The bulk is linear elasticity on the reference
+  mesh, which is not invariant under rotation. A rigid surface only translates, so
+  rolling is not modelled. Use the functions for bodies that translate far but strain
+  and rotate little. The traction error of up to |ε_t,master − ε_t,slave| of the 2D
+  large-sliding solver applies here too.
+- **Faceted surfaces.** The contact surfaces are the triangulations themselves, with
+  no smoothing. A rigid sphere is as accurate as its facets: facets of h/4 give a gap
+  error of about (h/4)²/(8R).
+- **Cost.** The clipping and the jets run in Python. On the machine of the validation,
+  on one thread, the k = 1 Hertz path below (32,175 DOFs, 41 steps) took 32 minutes,
+  92 % of it in the geometry, and the k = 2 path (157,194 DOFs) 3.1 hours, 82 % in the
+  geometry, 15 % in the linear algebra; its factorization of K_ff held 3.0e8 entries
+  (3.6 GB) and the run peaked at 10.6 GB. The two-body paths at k = 2 (157,422 free
+  DOFs) took about an hour each and peaked at 10.4 GB. Not supported: self contact,
+  dynamics, AMG, dual multipliers, P2 elements, and JAX or PyTorch values.
+- **Solutions on a topology boundary converge linearly.** When the solution lies
+  exactly on a change of the clip topology, for example a slave boundary edge exactly
+  on a master edge, Newton converges linearly and the topology can alternate between
+  zero-area pieces. The step then stops on the residual (above).
+
+### Validation of large sliding
+
+Every criterion below was fixed before any engine value for it existed. The numbers
+are from Linux, Python 3.12, NumPy 2.5.4 and SciPy 1.18.1, with
+OPENBLAS_NUM_THREADS=1. h is the slave element size.
+
+Changes to the registered method were made after development runs of the patch
+tests and before any criterion was judged. No threshold was changed:
+
+- the friction force is the work of the traction on the material points,
+  τ·(D δx − M δy), not the derivative of the slip increment, which gave spurious
+  normal forces after a long slide (1.31e6 Pa against the exact 2.69e5 Pa);
+- a step may stop at the round-off floor of its residual (above), and the clip
+  topology need not repeat, because a solution on a topology boundary can alternate
+  between zero-area pieces;
+- near the floor a failed line search is repeated with the clip topology held fixed;
+- one factorization of K_ff and the Schur solve replace a factorization of the
+  bordered system per iteration, which would not fit the memory of the validation
+  machine at k = 2. A test compares the two solves on a frictional elastic-elastic
+  step and a rigid-cap path;
+- a step without contact stops once its sets repeat;
+- the tie rule and the translation-exact predictor and slip, found on the
+  objectivity case O before it was judged.
+
+**Cases.**
+
+- **P_r (rigid plane).** A block 1 × 1 × 0.5 (6 × 5 × 3 Kuhn cells, E 1 GPa, ν 0.3)
+  on a rigid plane of 9 × 7 triangles rotated by 17° about z, so that triangle edges
+  cross the block at every step. The block's top carries the exact uniform field
+  and its sides the uniform state's tractions. The top is translated by |T| = 0 …
+  3.29 along 30° in 13 steps; frictionless, and with μ = 0.3 (pressed, sheared beyond
+  the slip threshold, then translated in full slip).
+- **P_d (two elastic blocks).** A slave block 1 × 1 × 0.5 (5 × 7 × 3 cells,
+  E 3 GPa, ν 0.2) slides over a master block [0, 4] × [0, 3] × [−0.5, 0] (16 × 12 × 2
+  cells, E 1 GPa, ν 0.3) in a confined uniform state, along a 13-step path through
+  four translations aligned with the master's cells and nine between them. The
+  uncovered master cells carry the uniform traction at the aligned translations.
+- **G (pairing changes).** A rigid 3 × 3 triangle grid, rotated by 17° and tilted by
+  5°, translated over a 4 × 4 slave patch along a line through a slave corner and
+  along a slave edge, sampled at N = 500 … 4000 points.
+- **H (rigid sphere).** A rigid triangulated sphere (R 50 mm, a = 1 mm, facets
+  ≤ h/4) slides from s = −2a to 2a along 30° in 41 steps over a block
+  [−6a, 6a] × [−5a, 5a] × [−5a, 0] (E 1 GPa, ν 0.3), uniform h = a/2, a/4, a/8
+  (k = 0, 1, 2) near the contact and graded outward. The exact Hertz half-space
+  field, by Gauss quadrature of the Boussinesq and Cerruti solutions, is prescribed
+  on the sides and bottom at each s.
+- **S (elastic sphere, full slip).** An elastic body with a spherical bottom slides
+  over the H block, both E 1 GPa, ν 0.3, μ = 0.3. With identical materials the
+  normal and tangential problems decouple exactly (Johnson, *Contact Mechanics*,
+  §7.1–7.2): q = μp with the Hertz p. The half-space fields of p and q are
+  prescribed on both bodies.
+- **T (Mindlin partial slip).** The S bodies, translated apart by 2.3a without
+  contact, pressed to the Hertz load and then sheared to Q/μP = 0.25, 0.5 and 0.75;
+  the Cattaneo–Mindlin stick radius and traction are the reference. T0 is the same
+  without the translation.
+- **Z (constant cross section).** The 2D large-sliding cases as 3D bodies one cell
+  thick, against `solve_large_sliding_contact_2d` and
+  `solve_large_sliding_frictional_contact_2d` on the same section.
+- **L (small-sliding limit).** The rigid sphere of the small-sliding tests and a
+  sheared cap path, against `solve_frictionless_contact_3d` and
+  `solve_frictional_contact_3d`, with the problem scaled by σ = 1, 0.1, 0.01.
+- **O (objectivity).** One extra step translating both bodies by three block widths,
+  from a partly stuck state and from a state in full slip.
+
+Before any engine value, the half-space references were checked: Navier's
+equations, the free surface, the force resultants, the quadrature against adaptive
+integration, the Hertz surface displacement and the Mindlin tangential displacement,
+all within their registered bounds (the largest error about 1e-14).
+
+| Criterion | Registered | Result |
+|---|---|---|
+| B0 the existing contact3d solves (510 hashed fields) | bit-identical to the base, each OpenBLAS kernel | met: default, Haswell and SkylakeX |
+| Q0 jets of g̃, D, M, w and the slip (200 random face pairs, half near a topology change) | smallest relative error ≤ 1e-8 (gradient), ≤ 1e-6 (Hessian); slope ≥ 1.8 | met: ≤ 3.1e-9 and ≤ 1.3e-9; slope ≥ 1.91 |
+| Q0 jets of the nodal normals and tangents (a curved patch) | as above | met: 8.9e-11 and 6.1e-11; slope 2.00 |
+| Q1 Newton matrix against central differences of the residual (sets frozen), 5 directions | ≤ 1e-7 at the best ε; slope ≥ 1.8 where the error is above 1e3 × its floor | met at 9 states: 2.6e-11 to 6.6e-9; slope 2.00 to 2.03 (T and S), not measurable elsewhere |
+| Q2 after the last set or topology change, with full steps | at the tolerance in ≤ 5 iterations; observed order ≥ 1.8 | **registered, not met**: 1.14 (S, k = 0) and 1.78 (S, k = 1), both in the approach step, and 1.60 (P_r rotated, frictional, the step into slip), each the first triple after the last change from a residual of 3e-4 to 0.4; all other measured orders 2.1 to 5.4; at most 4 iterations after the last change |
+| G1 consecutive samples of g̃, D, M, w | the largest difference falls ≥ 1.9× per doubling of N; ≤ 10 × (largest derivative) × step | met: 2.00, 2.00, 2.00; 0.10 of the bound |
+| G2 derivatives away from the topology changes | consecutive derivatives within 1e-6 | **registered, not met**: 2.4e-2 at N = 500 to 3.1e-3 at N = 4000, falling as 1/N, the same at the changes |
+| G2 topology changes found | equal to those predicted from the geometry | **registered, not met**: every predicted change found (71 at N = 500, 80 at N ≥ 1000), with 221, 409, 915 and 1365 more at N = 500 to 4000 |
+| P_r1 displacement, pressure, traction and slip | 1e-9 at every step, path and single step | met: ≤ 8.5e-12 |
+| P_r2 rotated by (30°, 20°, 40°) | 1e-9 | met: ≤ 1.7e-11 |
+| P_r3 dissipation over forward and back slip | μN × slip length to 1e-9 | met: 5.4e-14 |
+| P_d1 frictionless path, at the aligned translations | 1e-9 | met: 3.5e-11 |
+| P_d1 full slip, single step to each aligned translation | 1e-9 | met: 3.2e-11 |
+| P_d1 full slip along the 13-step path | 1e-9 | **registered, not met**: 1.94e-5 |
+| P_d2 every slave node active; contact forces equal and opposite | 1e-12 | met: 1.9e-16 |
+| P_d3 rotated by (30°, 20°, 40°) | as P_d1, P_d2 | met: path 2.4e-10, single steps 1.1e-10 |
+| H1 force at k = 2 | \|P_h/P − 1\| ≤ 3 % at every step; falling from k = 0 to 2 | met: ≤ 2.59 %; falling at the four registered positions |
+| H2 tangential force at k = 2 | \|F_t\| ≤ 2e-3 P | met: ≤ 8.7e-5 P |
+| H3 pressure centroid, k ≥ 1 | \|c_h − s\| ≤ 0.25 h | met: ≤ 0.034 h |
+| H4 pressure L2 order, k = 0..2 | ≥ 0.8 at every step | met: ≥ 0.832 |
+| H5 translation invariance at k = 2 | ≤ 1 % | met: 0.58 % |
+| H6 path against single step, k = 0, 1 | 1e-8 | met: ≤ 5.3e-13, same nodes |
+| S1 force at k = 2 | \|P_h/P − 1\| ≤ 3 %; falling with k | met: ≤ 1.95 %; falling |
+| S2 force ratio | \|Q_h/P_h − μ\| ≤ 1e-9 at every judged step | **registered, not met**: 4.3e-4 at k = 0, 1, 2. The total forces along fixed axes mix in the tangential component of the pressure on the deformed surface (as in 2D). For reference only, the ratio of the friction traction alone is within 2.9e-6, and every slipping node is on the Coulomb bound to 5.7e-14 |
+| S3 pressure centroid, k ≥ 1 | ≤ 0.25 h | met: ≤ 0.034 h |
+| S4 every active node slips; traction against the relative velocity | within 1e-9 rad | **registered, not met** at k = 1 only: 4.0e-9 rad at one step (all others ≤ 5e-11); met at k = 0 (1.2e-12) and k = 2 (3.7e-11) |
+| S5 translation invariance at k = 2 | ≤ 1 % | met: 0.38 % |
+| S6 pressure L2 order | ≥ 0.8 | **registered, not met**: 0.761 (0.754 without friction) |
+| T1 stick radius √(A_stick/π) | \|c_h − c\| ≤ 0.5 h at k = 1, 2 | **registered, not met**: 0.53–0.81 h (k = 1), 0.58–1.05 h (k = 2), the computed stick zone smaller than in theory; post hoc, the radius between the outermost stuck and the innermost slipping node is within 0.01–0.46 h (k = 1) and 0.02–0.21 h (k = 2) of c: the area of the stuck nodes' weights undercounts the stick zone (see below) |
+| T2 tangential force at k = 2 | \|Q_h/μP_h − Q/μP\| ≤ 0.03 | met: ≤ 0.0103 |
+| T3 tangential traction L2 order | ≥ 0.8 | **registered, not met**: 0.365–0.794 |
+| T4 both placements | both meet T1–T3; c_h within 0.5 h | **registered, not met** (T1, T3); c_h within 0.13 h (k = 2) and 0.22 h (k = 1): met |
+| Z1 force per depth against 2D at k = 3 | ≤ 0.5 % | met: 0.01 % |
+| Z1 centroid against 2D | ≤ 0.25 h | met: ≤ 0.002 h (k = 3) |
+| Z1 order of the 3D–2D difference, k = 0..3 | ≥ 0.85 | met: 2.18 |
+| Z1 force against plane-strain Hertz at k = 3 | ≤ 1 % | met: 0.46 % |
+| Z2 force ratio | Q/P = μ to 1e-9 | **registered, not met**: 7.7e-4, the same in the 2D solver (7.7e-4): the contact surface is tilted in the current configuration |
+| Z2 pressure centroid | within 0.25 h of −(8/3)γa at k ≥ 1; negative at k = 3 | met: ≤ 0.152 h; −0.082 a |
+| Z2 force against 2D at k = 3 | ≤ 0.5 % | met: 0.01 % |
+| M1 contact forces of the two bodies | sum ≤ 1e-12 of Σ\|f\| | met: ≤ 7.1e-16 |
+| M2 contact moment, frictionless | ≤ 1e-12 of \|F\| L | met: ≤ 1.6e-16 |
+| M with friction (reported) | — | 8.3e-9, 1.2e-9, 2.4e-10 at k = 0, 1, 2: it equals the couple Σ_j G_j × t_j of the friction traction over the vector weighted gap G_j = ∫ φ_j (x − y) dA to 1.3e-16 (k = 0, 1) |
+| M3 each body balances | 1e-9 | met (C) |
+| X1 iterations on the H and S paths, k = 1, 2 | ≤ 25 | met: at most 13 |
+| X2 force change between consecutive steps | ≤ 1 % (k = 1), 0.5 % (k = 2) | met: 0.68 %, 0.20 % |
+| X3 active set | one edge-connected patch of slave faces | met: one patch at every step (H, S and SF at k = 1, 2; the faces with an active node) |
+| C every step of every run | as registered | met, except one step: **registered, not met**: dissipation −1.04e-15 against ≥ −1e-15 relative (S, k = 2, the approach step) |
+| L0 sets at σ = 1, 0.1, 0.01, both solvers | the same | met |
+| L1 difference to the small-sliding solve | ≤ 10 · max\|u\|/h | met: 1.4e-2, 1.4e-3, 1.4e-4 (bounds 0.98, 0.098, 0.0098) frictionless; 8.1e-2, 8.3e-3, 8.6e-4 (bounds 0.97, 0.097, 0.0097) frictional |
+| L2 fall per decade of σ | ≥ 5× | met: 9.7 and 10.0; 9.7 and 9.7 |
+| O slip after a common translation | ≤ 1e-12 · max\|u\| · max w | met: ≤ 1.7e-16 |
+| O stick set and iterations | unchanged; ≤ 2 Newton iterations | met: 1 (end of T, partly stuck), 2 (P_d, full slip) |
+| O tractions | unchanged to 1e-10 | **registered, not met**: P_d tangential 1.29e-10 (pressure 3.1e-11); end of T 6.8e-13 |
+| K new tests, B0, H and S at k = 0, 1 under Haswell and SkylakeX | same verdicts; within 1e-9, same sets | met: the same verdicts (all tests pass under both); H and S at k = 0, 1 within 3.3e-11 (Haswell) and identical (SkylakeX), the same sets |
+| E1–E9 injected errors | each fails ≥ 1 test | met: all nine |
+| X0 a published 3D large-sliding benchmark | not planned (finite strain) | not done |
+
+**The cause of the P_d path result.** At the nine translations between the aligned
+ones the uncovered master cells carry the uniform traction only where a cell is
+uncovered as a whole, so those states are not uniform. Each later step starts from
+that history, and its slip direction, hence its traction direction, keeps it. The
+frictionless path, the single steps and a path through the aligned translations
+only (post hoc, not registered) are exact to 3.1e-11. Post hoc, with the traction of
+the partly covered cells applied pointwise, the error falls with the master mesh:
+3.4e-6 (16 × 12 cells), 2.2e-6 (32 × 24) and 5.5e-7 (64 × 48).
+
+**The cause of G2.** The registered path runs a master vertex exactly along a slave
+edge line. Round-off then decides whether zero-area pieces exist, so the code finds
+many more topology intervals than the geometry predicts. The values and their
+derivatives are continuous there: the derivative differences scale with the step,
+and at the changes they differ no more than elsewhere. Post hoc, with the path moved
+1e-3 off that line, the changes found are exactly the predicted ones.
+
+**The cause of the O tractions.** The P_d step before the translation stopped at its
+round-off floor (2.3e-11): its positions are held to the last bit of a 0.9 m slide.
+The translated step converges slightly further.
+
+**The cause of S4 at k = 1** (post hoc, a re-solve with output per node). The node at
+4.0e-9 rad has just entered contact: its λ_N is 1.13e-4 of the largest. The stop rule
+is relative to the largest multiplier, so the converged residual (3.0e-13) becomes a
+direction error of about 3.0e-13 / 1.13e-4 = 2.7e-9 rad at that node. Nodes with a
+large multiplier are within 1.4e-12 rad.
+
+**The cause of T1** (post hoc, re-solves with output per node). The registered measure
+√(A_stick/π) adds the weights ∫ φ_j dA of the stuck nodes, so the ring of nodes on the
+stick–slip boundary, which slip, takes away about half an element from the radius.
+Measured instead as the midpoint between the outermost stuck node and the innermost
+slipping node, the stick radius is within 0.45–0.76 h of c at k = 0, 0.01–0.46 h at
+k = 1 and 0.02–0.21 h at k = 2, in both placements. The computed stick zone itself
+agrees with Cattaneo–Mindlin to within the mesh; the registered measure does not
+show it.

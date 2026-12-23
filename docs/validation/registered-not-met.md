@@ -564,6 +564,58 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "In step 1, where the exact traction is zero, the stuck nodes already carry a friction traction of up to 0.6 μp0 at N = 18, and its L2 error falls only at order 0.62."
   - **Next action:** not documented
   - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "CM3 L2 orders (least squares, N = 6–18); Registered: pressure ≥ 0.85 (steps 1, 3); tangential traction ≥ 0.7 (steps 2–5)"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: Q2 after the last set or topology change, with full steps; Registered: at the tolerance in ≤ 5 iterations; observed order ≥ 1.8; Result: **registered, not met**: 1.14 (S, k = 0) and 1.78 (S, k = 1), both in the approach step, and 1.60 (P_r rotated, frictional, the step into slip), each the first triple after the last change from a residual of 3e-4 to 0.4; all other measured orders 2.1 to 5.4; at most 4 iterations after the last change
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "Q2 after the last set or topology change, with full steps; Registered: at the tolerance in ≤ 5 iterations; observed order ≥ 1.8"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: G2 derivatives away from the topology changes; Registered: consecutive derivatives within 1e-6; Result: **registered, not met**: 2.4e-2 at N = 500 to 3.1e-3 at N = 4000, falling as 1/N, the same at the changes
+  - **Cause:** "The values and their derivatives are continuous there: the derivative differences scale with the step, and at the changes they differ no more than elsewhere."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "G2 derivatives away from the topology changes; Registered: consecutive derivatives within 1e-6"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: G2 topology changes found; Registered: equal to those predicted from the geometry; Result: **registered, not met**: every predicted change found (71 at N = 500, 80 at N ≥ 1000), with 221, 409, 915 and 1365 more at N = 500 to 4000
+  - **Cause:** "Round-off then decides whether zero-area pieces exist, so the code finds many more topology intervals than the geometry predicts."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "G2 topology changes found; Registered: equal to those predicted from the geometry"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: P_d1 full slip along the 13-step path; Registered: 1e-9; Result: **registered, not met**: 1.94e-5
+  - **Cause:** "Each later step starts from that history, and its slip direction, hence its traction direction, keeps it."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "P_d1 full slip along the 13-step path; Registered: 1e-9"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: S2 force ratio; Registered: \|Q_h/P_h − μ\| ≤ 1e-9 at every judged step; Result: **registered, not met**: 4.3e-4 at k = 0, 1, 2. The total forces along fixed axes mix in the tangential component of the pressure on the deformed surface (as in 2D). For reference only, the ratio of the friction traction alone is within 2.9e-6, and every slipping node is on the Coulomb bound to 5.7e-14
+  - **Cause:** "The total forces along fixed axes mix in the tangential component of the pressure on the deformed surface (as in 2D)."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "S2 force ratio; Registered: \|Q_h/P_h − μ\| ≤ 1e-9 at every judged step"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: S4 every active node slips; traction against the relative velocity; Registered: within 1e-9 rad; Result: **registered, not met** at k = 1 only: 4.0e-9 rad at one step (all others ≤ 5e-11); met at k = 0 (1.2e-12) and k = 2 (3.7e-11)
+  - **Cause:** "The stop rule is relative to the largest multiplier, so the converged residual (3.0e-13) becomes a direction error of about 3.0e-13 / 1.13e-4 = 2.7e-9 rad at that node."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "S4 every active node slips; traction against the relative velocity; Registered: within 1e-9 rad"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: S6 pressure L2 order; Registered: ≥ 0.8; Result: **registered, not met**: 0.761 (0.754 without friction)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "S6 pressure L2 order; Registered: ≥ 0.8"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: T1 stick radius √(A_stick/π); Registered: \|c_h − c\| ≤ 0.5 h at k = 1, 2; Result: **registered, not met**: 0.53–0.81 h (k = 1), 0.58–1.05 h (k = 2), the computed stick zone smaller than in theory; post hoc, the radius between the outermost stuck and the innermost slipping node is within 0.01–0.46 h (k = 1) and 0.02–0.21 h (k = 2) of c: the area of the stuck nodes' weights undercounts the stick zone (see below)
+  - **Cause:** "The registered measure √(A_stick/π) adds the weights ∫ φ_j dA of the stuck nodes, so the ring of nodes on the stick–slip boundary, which slip, takes away about half an element from the radius."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "T1 stick radius √(A_stick/π); Registered: \|c_h − c\| ≤ 0.5 h at k = 1, 2"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: T3 tangential traction L2 order; Registered: ≥ 0.8; Result: **registered, not met**: 0.365–0.794
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "T3 tangential traction L2 order; Registered: ≥ 0.8"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: T4 both placements; Registered: both meet T1–T3; c_h within 0.5 h; Result: **registered, not met** (T1, T3); c_h within 0.13 h (k = 2) and 0.22 h (k = 1): met
+  - **Cause:** "The registered measure √(A_stick/π) adds the weights ∫ φ_j dA of the stuck nodes, so the ring of nodes on the stick–slip boundary, which slip, takes away about half an element from the radius."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "T4 both placements; Registered: both meet T1–T3; c_h within 0.5 h"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: Z2 force ratio; Registered: Q/P = μ to 1e-9; Result: **registered, not met**: 7.7e-4, the same in the 2D solver (7.7e-4): the contact surface is tilted in the current configuration
+  - **Cause:** "the contact surface is tilted in the current configuration"
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "Z2 force ratio; Registered: Q/P = μ to 1e-9"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: C every step of every run; Registered: as registered; Result: met, except one step: **registered, not met**: dissipation −1.04e-15 against ≥ −1e-15 relative (S, k = 2, the approach step)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "C every step of every run; Registered: as registered"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: O tractions; Registered: unchanged to 1e-10; Result: **registered, not met**: P_d tangential 1.29e-10 (pressure 3.1e-11); end of T 6.8e-13
+  - **Cause:** "The P_d step before the translation stopped at its round-off floor (2.3e-11): its positions are held to the last bit of a 0.9 m slide."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "O tractions; Registered: unchanged to 1e-10"
 
 ### [core_loss.md](../packages/galerkin/core_loss.md)
 
