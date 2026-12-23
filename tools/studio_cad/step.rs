@@ -1068,13 +1068,20 @@ const GAP_TESTS: [u32; 4] = [0, 1, 2, 3];
 /// the tests SMLib's check fails on `body`, in its order, and the largest gap the kernel finds, in mm,
 /// when every failing test is a gap test or a tolerance test of section 5.1's Q14 (SmBrep's #0 to #3, #5,
 /// #6, #59 and #82, by class, number and name), the record itself is valid, and the kernel's gap repair, asked
-/// up to a repair's largest `gap_mm`, certifies a gap: the largest it covers. Else `None`.
+/// up to a repair's largest `gap_mm`, certifies a gap: the largest it covers. A solid whose failures are only its
+/// cones' apex rows ([`crate::repair::answered_by_apex`]) is handed over with the largest move the apex repair makes
+/// instead. Else `None`.
 fn hand_over_tests(body: &kernel::Body) -> Option<(Vec<String>, f64)> {
     if kernel::validity(body).record.is_err() {
         return None;
     }
     let failure = kernel::failing_check(body).ok()??;
     let names: Vec<String> = failure.tests.iter().map(|t| t.name.clone()).collect();
+    // a solid refused for its cones' apex rows alone: handed over with the largest move a repair needs (section 5.1,
+    // method `apex`)
+    if crate::repair::answered_by_apex(&failure.tests) {
+        return crate::repair::apex_hand_over(body).map(|largest| (names, largest));
+    }
     let counted = |t: &kernel::FailedTest| {
         crate::repair::brep_number(&t.name, t.number, "Bad Gap").is_some_and(|n| GAP_TESTS.contains(&n))
             || crate::repair::brep_number(&t.name, t.number, "Tolerance").is_some_and(|n| crate::repair::TOLERANCE_TESTS.contains(&n))
