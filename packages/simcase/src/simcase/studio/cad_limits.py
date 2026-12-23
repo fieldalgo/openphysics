@@ -79,6 +79,16 @@ def limit_mb():
     return int(value)
 
 
+def machine_mb():
+    """The machine's physical memory in MB where the platform reports it (``os.sysconf``: Linux, macOS), else None."""
+    import os
+    try:
+        pages, size = os.sysconf("SC_PHYS_PAGES"), os.sysconf("SC_PAGE_SIZE")
+    except (AttributeError, ValueError, OSError):
+        return None
+    return pages * size / 2 ** 20 if pages > 0 and size > 0 else None
+
+
 def solve_kinds(study, heat=None):
     """The kinds of solve a run does (keys of ``SLOPES``): ``study`` None for the steady heat run; ``heat``
     the study a thermo_structural study names (None: its steady heat)."""
