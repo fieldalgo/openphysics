@@ -1559,6 +1559,7 @@ def solve_secondary_current_distribution(mesh, *, electrical_conductivity, tempe
     solver.driven = _drives(asm, dirichlet)
     u0 = np.zeros(asm.fields * asm.N)
     _solid_start(asm, geo, u0, dirichlet)
+    solver.refuse_undetermined_parts(u0)
     u, it, rel = solver.solve(u0)
     return _result(asm, solver, u, it, rel, potential_tags=tuple(potential), solid_tags=tuple(solid_potential))
 
