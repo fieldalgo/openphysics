@@ -78,6 +78,8 @@
 - `W-POROUS-RANGE`: `delany_bazley_miki`의 frequency / airflow_resistivity가 0.01 m³/kg보다 낮거나 1보다 높음, 점성 길이가 열 길이보다 김, 또는 단위가 잘못된 듯한 매개변수([기준](../galerkin/porous_acoustics.md#모델이-다루지-않는-것)). 0.0065 m³/kg보다 낮으면 모델의 밀도가 물리적이지 않으므로 거절합니다(`E-DOMAIN`). 메시를 만들기 전에 문서의
   모든 주파수를 검사합니다.
 - `W-POROUS-MESH`: 가장 높은 주파수에서 다공성 영역의 가장 긴 변이 **재료 안의** 파동에 비해 너무 김. 메시지가 쓸 크기를 알려 줍니다.
+- 확인하기: 다공성 영역은 제 `W-POROUS-RANGE`와 `W-POROUS-MESH`에 대해 `"accept": {코드: 까닭}`을 받고, `absorption`은
+  `W-ABSORPTION-PLANE-WAVE`에 대해 받습니다. 양의 `accept`와 같은 뜻입니다. 확인한 경고는 까닭과 함께 나열되고 `--strict`를 통과합니다.
 - 메시를 만들기 전에 거절: 없는 영역, `narrow_ducts`에도 있는 영역, 항목 없이 다공성 재료를 둔 영역, 빠졌거나 있을 수 없는 매개변수, 기체가 아닌 `gas`, `"wall_model": "resolved"`, `acoustics.modes3d`, 구동이 없는 흡음 경계, 유일한 음원이 아닌 흡음 경계(다른 경계에 0이 아닌
   `outward_normal_velocity`나 `prescribed_acoustic_pressure`가 있음: 되돌아오는 파동에 그 소리도 섞여 값이 말없이 틀립니다). 다른 곳의 0 Pa
   `prescribed_acoustic_pressure`는 음원이 아니라 경계입니다.
