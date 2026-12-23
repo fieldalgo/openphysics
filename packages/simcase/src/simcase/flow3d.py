@@ -329,6 +329,26 @@ def _callback(value, override):
     return velocity
 
 
+def dry_inlets(quadratic, authored, prescribed, tag_of):
+    """The boundary names whose authored velocity (``{name: vector}``) passes their faces but whose every node
+    ``corner_rule`` gave to an earlier name, so that the values solved with (``prescribed``, by tag) pass none of them."""
+    out = []
+    for boundary, vector in authored.items():
+        value = prescribed[tag_of[boundary]]
+        if not callable(value):
+            continue
+        faces = np.asarray(quadratic.tagged_faces[tag_of[boundary]])
+        corner, middle = quadratic.nodes[faces[:, :3]], quadratic.nodes[faces[:, 3:]]
+        normal = np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0])
+        normal /= np.linalg.norm(normal, axis=1)[:, None]
+        least = 1e-9 * np.linalg.norm(vector)
+        kept = value(middle.reshape(-1, 3)).reshape(middle.shape)       # a P2 flux is the sum over the edge midpoints
+        if np.any(np.abs(normal @ np.asarray(vector, dtype=float)) > least) and not np.any(
+                np.abs(np.einsum("fmi,fi->fm", kept, normal)) > least):
+            out.append(boundary)
+    return out
+
+
 def solver_arguments(doc, quadratic, region_materials, tag_of):
     """``(keyword arguments of the galerkin solve, corner points taken)`` of a validated document on the
     ``galerkin.QuadraticMesh3D`` the solve runs on."""
@@ -369,10 +389,10 @@ def requested_flow(mesh, prescribed) -> dict:
 
 
 @contextmanager
-def cells_across_noted(doc):
+def cells_across_noted(doc, dry=()):
     """Around a 3D flow solve: galerkin's ``CellsAcrossWarning`` becomes ``W-CELLS-ACROSS`` at ``mesh.element_size`` in
     ``doc``'s diagnostics, in place of one an earlier solve of the same document left; any other warning goes on as it
-    was."""
+    was. ``dry`` names the boundaries of ``dry_inlets``, reported under the same code instead of the engine's text."""
     from galerkin.stokes3d import CellsAcrossWarning
     from physmat.units import Diagnostic
     from .diagnostics import DiagnosticList
@@ -385,10 +405,16 @@ def cells_across_noted(doc):
     finally:
         for w in caught:
             if issubclass(w.category, CellsAcrossWarning):
-                doc.diagnostics.append(Diagnostic("W-CELLS-ACROSS", "mesh.element_size",
-                                                  f"{w.message} (a smaller mesh.element_size)"))
+                if not dry:
+                    doc.diagnostics.append(Diagnostic("W-CELLS-ACROSS", "mesh.element_size",
+                                                      f"{w.message} (a smaller mesh.element_size)"))
             else:
                 warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+        if dry:
+            doc.diagnostics.append(Diagnostic("W-CELLS-ACROSS", "mesh.element_size", (
+                f"no fluid enters or leaves through {', '.join(map(repr, dry))}: every velocity node there also lies on a "
+                "boundary named earlier in prescribed_velocity and keeps that one's value; use a smaller "
+                "mesh.element_size, at least 2 cells across, better 3")))
 
 
 def solve(doc, quadratic, kwargs):
@@ -480,7 +506,8 @@ def _finish(doc, mesh, route, built, t0, verbose):
     start = time.perf_counter()
     from galerkin.navier_stokes import NavierStokesConvergenceError
     try:
-        with cells_across_noted(doc):
+        authored = {b: tuple(float(c) for c in v) for b, v in p["prescribed_velocity"].items()}
+        with cells_across_noted(doc, dry_inlets(quadratic, authored, kwargs["prescribed_velocity"], tag_of)):
             solved = solve(doc, quadratic, kwargs)
     except NavierStokesConvergenceError as exc:
         history = getattr(exc, "history", ())
