@@ -23,10 +23,11 @@ import re
 import numpy as np
 import pytest
 
+import simcase
 from galerkin import QuadraticMesh3D
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.prestressed_modes3d import solve_prestressed_modes_3d
-from simcase import Document, mesh3d_locking, run
+from simcase import Document, mechanics3d, mesh3d_locking, run, thermal3d
 from simcase.cli import main
 
 CODE = "W-P1-LOCKING"
@@ -68,6 +69,17 @@ def warnings_of(result):
     return [d for d in result.doc.diagnostics if d.code == CODE]
 
 
+def verdict(data):
+    """The warnings of the mesh and supports ``run`` would solve on, without the solve."""
+    doc = Document.from_dict(copy.deepcopy(data))
+    doc.validate()
+    mesh, _route, built = thermal3d.build(doc)
+    fixed, _by_key, _axes = mechanics3d.support_inputs(doc, mesh, built)
+    before = len(doc.diagnostics)
+    mesh3d_locking.warn(doc, mesh, fixed)
+    return list(doc.diagnostics)[before:]
+
+
 def need_meshloom():
     if not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("meshloom's compiled kernel is not built in this environment")
@@ -96,9 +108,7 @@ def test_the_warning_changes_no_number(kind, monkeypatch):
 @pytest.mark.parametrize("length", [3, 5, 10])
 def test_cantilevers_warn_below_six_elements(kind, length):
     for across in (1, 2, 4, 6, 8):
-        if across == 8 and length == 10 and kind == MODES:
-            continue                                    # the same mesh and check as the static one
-        found = warnings_of(solve(document(kind, 1 / across, (length, 1, 1))))
+        found = verdict(document(kind, 1 / across, (length, 1, 1)))
         assert len(found) == (across < 6), across
         if found:
             assert found[0].path == "mesh.element_size" and found[0].severity == "warning"
@@ -109,17 +119,17 @@ def test_cantilevers_warn_below_six_elements(kind, length):
 def test_the_advised_size_is_enough_on_both_routes(kind):
     need_meshloom()
     for box in (False, True):
-        coarse = warnings_of(solve(document(kind, 0.5, (5, 1, 1), box=box)))
+        coarse = verdict(document(kind, 0.5, (5, 1, 1), box=box))
         assert len(coarse) == 1
         size = float(re.search(r"element_size of at most ([0-9.]+) mm", coarse[0].message).group(1))
-        fine = solve(document(kind, size, (5, 1, 1), box=box))
-        assert fine.route == ("meshloom" if box else "extrude") and not warnings_of(fine)
+        fine = document(kind, size, (5, 1, 1), box=box)
+        assert simcase.thermal3d_mesh_route(fine) == ("meshloom" if box else "extrude") and not verdict(fine)
 
 
 @pytest.mark.parametrize("unit", ["um", "m"])
 def test_the_verdict_does_not_depend_on_the_unit(unit):
     for across, expected in ((4, 1), (6, 0)):
-        assert len(warnings_of(solve(document(STATIC, 1 / across, (3, 1, 1), unit=unit)))) == expected
+        assert len(verdict(document(STATIC, 1 / across, (3, 1, 1), unit=unit))) == expected
 
 
 # ----------------------------------------------------------------------------- L3
@@ -136,8 +146,7 @@ THICK = {"cube": ((1, 1, 1), 0.5, {"z0": "fixed"}),
 @pytest.mark.parametrize("name", THICK)
 def test_bodies_that_do_not_bend_do_not_warn(kind, name):
     dims, size, supports = THICK[name]
-    result = solve(document(kind, size, dims, supports=supports, load={"traction": {"z1": ["0 Pa", "0 Pa", "-1 MPa"]}}))
-    assert warnings_of(result) == []
+    assert verdict(document(kind, size, dims, supports=supports, load={"traction": {"z1": ["0 Pa", "0 Pa", "-1 MPa"]}})) == []
 
 
 # ----------------------------------------------------------------------------- L4
@@ -198,7 +207,7 @@ def test_of_two_bodies_the_slender_one_is_named():
     block = {"name": "block", "type": "box", "xmin": 0, "xmax": 4, "ymin": 0, "ymax": 4, "zmin": 0, "zmax": 4,
              "material": "steel"}
     strip = {**block, "name": "strip", "xmax": 8, "ymin": 5, "ymax": 6, "zmax": 0.5}
-    found = warnings_of(solve(document(MODES, 1.0, features=[block, strip], supports={"x0": "fixed"})))
+    found = verdict(document(MODES, 1.0, features=[block, strip], supports={"x0": "fixed"}))
     assert len(found) == 1
     assert "0.5 mm thick along z and reaches 8 mm" in found[0].message and "separate bodies" not in found[0].message
 
