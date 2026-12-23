@@ -379,9 +379,10 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
     it and reused, so every solve gives the numbers of a fresh call. The caller
     must not change ``K`` while the dict is in use.
 
-    ``spd=True`` (without ``factor``): the caller knows the free block to be symmetric positive definite;
-    it is factored with :func:`spd_splu` (a symmetric ordering, no pivoting), and an exactly singular block
-    raises ValueError. Used by the 3D steady heat direct solves.
+    ``spd=True``: the caller knows the free block to be symmetric positive definite; it is factored with
+    :func:`spd_splu` (a symmetric ordering, no pivoting), and an exactly singular block raises ValueError.
+    Used by the 3D steady heat direct solves and, with ``factor`` and ``cache``, by the 3D electrostatic
+    solve of a real permittivity. A ``cache`` belongs to callers that give the same ``spd``.
 
     A SciPy sparse matrix (``csr_matrix`` and the other ``*_matrix`` classes) is
     viewed as the sparse array of the same format, sharing its data, before the
@@ -416,7 +417,7 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
         # _superlu_solve, with the factor of each dtype made once.
         lu_dtype = np.promote_types(K_FF.dtype, rhs.dtype)
         if lu_dtype.str not in factors:
-            factors[lu_dtype.str] = _superlu_factor(K_FF, lu_dtype)
+            factors[lu_dtype.str] = _superlu_factor(K_FF, lu_dtype, spd=spd)
         V[free] = factors[lu_dtype.str].solve(np.asarray(rhs, dtype=lu_dtype))
         return V
 
@@ -425,7 +426,7 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
     rhs = f[free] - K_FD @ V[fixed]
 
     if factor:
-        V[free] = _superlu_solve(K_FF, rhs)
+        V[free] = _superlu_solve(K_FF, rhs, spd=spd)
     elif spd:
         dtype = np.promote_types(K_FF.dtype, rhs.dtype)
         try:
@@ -469,18 +470,19 @@ def _as_sparse_array(K):
     return K
 
 
-def _superlu_factor(A, dtype):
-    """SuperLU's factor of ``A`` in ``dtype``; ValueError for an exactly singular ``A``."""
+def _superlu_factor(A, dtype, spd=False):
+    """SuperLU's factor of ``A`` in ``dtype``, with :func:`spd_splu` if the caller knows ``A`` to be symmetric
+    positive definite (``spd``); ValueError for an exactly singular ``A``."""
     try:
-        return _note(splu(A.astype(dtype).tocsc()))
+        return _note((spd_splu if spd else splu)(A.astype(dtype).tocsc()))
     except RuntimeError as exc:
         raise ValueError(f"singular sparse matrix: {exc}") from exc
 
 
-def _superlu_solve(A, rhs):
+def _superlu_solve(A, rhs, spd=False):
     """``spsolve(A, rhs)`` with SuperLU, raising ValueError for an exactly singular ``A``.
 
-    The dtype promotion is spsolve's, so the numbers are the same.
+    The dtype promotion is spsolve's, so the numbers are the same (``spd``: up to the rounding of another ordering).
     """
     dtype = np.promote_types(A.dtype, rhs.dtype)
-    return _superlu_factor(A, dtype).solve(np.asarray(rhs, dtype=dtype))
+    return _superlu_factor(A, dtype, spd=spd).solve(np.asarray(rhs, dtype=dtype))
