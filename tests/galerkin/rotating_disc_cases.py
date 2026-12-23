@@ -129,6 +129,7 @@ def disc_mesh(n_pole=256, rings=24, r=R, a=A, c=C, h_far=None):
     X, Y = np.meshgrid(g, g)
     P = np.c_[X.ravel(), Y.ravel()]
     rho = np.hypot(P[:, 0], P[:, 1])
+    sp = np.hypot(P[:, 0] - c, P[:, 1])
     keep = (rho < r - 0.7 * h_far) & (np.abs(sp - a) > ds * rings + 0.7 * h_far)
     keep &= ~(sp < a)                                 # the pole is filled by its rings
     pts.append(P[keep])
