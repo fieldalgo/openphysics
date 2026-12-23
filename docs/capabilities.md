@@ -75,6 +75,8 @@ Studio runs those documents. The last column links the page that holds its valid
 | Random base vibration | 3D | frequency | linear | `random_vibration3d` | Python only | no | [page](packages/galerkin/random_vibration3d.md#validation) |
 | Linear buckling | 3D | modal | linear | `buckling3d` | `mechanics.buckling3d` | no | [page](packages/simcase/mechanics_buckling3d.md#validation) |
 | Plasticity | 3D | steady (load steps) | nonlinear | `plasticity3d` | `mechanics.plasticity3d` | yes | [page](packages/simcase/mechanics_plasticity3d.md#validation) |
+| Cyclic plasticity of metals (Chaboche) | 3D | steady (load steps) | nonlinear | `chaboche_plasticity3d` | Python only | no | [page](packages/galerkin/chaboche_plasticity3d.md#validation) |
+| Soil, rock and concrete plasticity (Drucker–Prager) | 3D | steady (load steps) | nonlinear | `drucker_prager3d` | Python only | no | [page](packages/galerkin/drucker_prager3d.md#validation) |
 | Finite-strain plasticity (J2) | 3D | steady (load steps) | nonlinear | `finite_strain_plasticity3d` | `mechanics.finite_strain_plasticity3d` | no | [page](packages/simcase/mechanics_finite_plasticity3d.md#validation) |
 | Hyperelasticity, large deformation | 3D | steady (load steps) | nonlinear | `hyperelasticity3d` | `mechanics.hyperelasticity3d` | yes | [page](packages/simcase/mechanics_hyperelasticity3d.md#validation) |
 | Contact, frictionless or with friction | 3D | steady (load steps) | nonlinear | `contact3d` | `mechanics.contact3d` | yes | [page](packages/simcase/mechanics_contact3d.md#validation) |

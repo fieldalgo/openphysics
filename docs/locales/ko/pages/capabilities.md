@@ -75,6 +75,8 @@
 | 랜덤 기초 진동 | 3D | 주파수 | 선형 | `random_vibration3d` | Python만 | 아니요 | [문서](packages/galerkin/random_vibration3d.md#검증) |
 | 선형 좌굴 | 3D | 모드 | 선형 | `buckling3d` | `mechanics.buckling3d` | 아니요 | [문서](packages/simcase/mechanics_buckling3d.md#검증) |
 | 소성 | 3D | 정상(하중 단계) | 비선형 | `plasticity3d` | `mechanics.plasticity3d` | 예 | [문서](packages/simcase/mechanics_plasticity3d.md#검증) |
+| 금속의 반복 소성(Chaboche) | 3D | 정상(하중 단계) | 비선형 | `chaboche_plasticity3d` | Python만 | 아니요 | [문서](packages/galerkin/chaboche_plasticity3d.md#검증) |
+| 흙·암석·콘크리트 소성(Drucker–Prager) | 3D | 정상(하중 단계) | 비선형 | `drucker_prager3d` | Python만 | 아니요 | [문서](packages/galerkin/drucker_prager3d.md#검증) |
 | 유한 변형 소성(J2) | 3D | 정상(하중 단계) | 비선형 | `finite_strain_plasticity3d` | `mechanics.finite_strain_plasticity3d` | 아니요 | [문서](packages/simcase/mechanics_finite_plasticity3d.md#검증) |
 | 초탄성, 대변형 | 3D | 정상(하중 단계) | 비선형 | `hyperelasticity3d` | `mechanics.hyperelasticity3d` | 예 | [문서](packages/simcase/mechanics_hyperelasticity3d.md#검증) |
 | 접촉(마찰 없음 또는 마찰) | 3D | 정상(하중 단계) | 비선형 | `contact3d` | `mechanics.contact3d` | 예 | [문서](packages/simcase/mechanics_contact3d.md#검증) |
