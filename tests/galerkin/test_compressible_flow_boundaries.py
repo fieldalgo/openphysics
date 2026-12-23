@@ -205,4 +205,6 @@ def test_a_shock_that_moves_or_a_supersonic_exit_is_not_warned():
     for mach, factor, nx, ny, end in ((2.0, 1.1, 40, 2, 3.0), (2.0, 1.1, 40, 4, 3.0), (2.0, 1.05, 80, 4, 3.0),
                                       (2.0, 0.9, 40, 2, 1.0)):
         assert _stuck_tube(mach, factor, nx, ny, end) == [], (mach, factor, nx, ny)
+    # a supersonic exit just below the shock pressure (the pressure has no effect; only that is warned)
+    assert _stuck_tube(2.0, 0.98, 40, 2, 1.0, width=0.05, density=1.0) == []
 
