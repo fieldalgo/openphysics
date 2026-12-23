@@ -1,0 +1,78 @@
+{
+  "openphysics": "0.3",
+  "name": "Fully developed channel flow heated through one wall: Nu = 5.385",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "channel": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": null,
+        "domain": {
+          "xmin": 0,
+          "xmax": 60,
+          "ymin": -1,
+          "ymax": 2
+        },
+        "background": {
+          "material": "water"
+        },
+        "features": [
+          {
+            "name": "wall",
+            "type": "rect",
+            "x": 0,
+            "y": -1,
+            "w": 60,
+            "h": 1,
+            "material": "steel"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "water": {
+      "dynamic_viscosity": "1e-3 Pa s",
+      "mass_density": "1000 kg/m^3",
+      "thermal_conductivity": "0.6 W/(m K)",
+      "volumetric_heat_capacity": "4.18e6 J/(m^3 K)"
+    },
+    "steel": {
+      "thermal_conductivity": "15 W/(m K)"
+    }
+  },
+  "physics": {
+    "channel": {
+      "type": "thermal.conjugate2d",
+      "flow": {
+        "model": "flow.navier_stokes2d",
+        "prescribed_velocity": {
+          "top": [
+            "0 m/s",
+            "0 m/s"
+          ],
+          "left": [
+            "3.58852 mm/s",
+            "0 m/s"
+          ]
+        },
+        "traction": {
+          "right": [
+            "0 Pa",
+            "0 Pa"
+          ]
+        }
+      },
+      "prescribed_temperature": {
+        "left": "300 K"
+      },
+      "inward_heat_flux": {
+        "bottom": "1000 W/m^2"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.5 mm"
+  }
+}
