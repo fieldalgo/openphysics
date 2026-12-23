@@ -274,11 +274,8 @@ def validate(doc) -> None:
                 "study.type")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {kind} is headless; set results.plots to false", "results.plots")
-    named = set(p.get("prescribed_velocity") or {}) | set(p.get("prescribed_displacement") or {})
-    voids = any(r["material"] is None for r in h.regions())
-    tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
-    flow2d._default_stress_free(doc, name, {"prescribed_velocity": {t: 0 for t in named}},
-                                [s for s in exterior_sides(h)[1] if s != axis] + tags)
+    # the stress-free notes are decided after meshing, from the fluid edges no prescribed velocity covers
+    # (open_fluid_notes): a name in prescribed_displacement holds only its solid edges
 
 
 # ----------------------------------------------------------------------------- the mesh
@@ -409,6 +406,7 @@ def build(doc):
                         f"{key} acts on the {'fluid' if side == 0 else 'solid'} edges of a name only)", at,
                         "E-SELECTION-UNKNOWN")
             used[key][bname] = len(found)
+    open_fluid_notes(doc, mesh, interface)
     held = set()
     for bname in p["prescribed_displacement"]:
         for a, b in _side_edges(mesh, bname, 1):
@@ -441,6 +439,43 @@ def build(doc):
             thin.append(sname)
     mesh, split = split_fluid_corners(mesh, list(p["prescribed_velocity"]))
     return Meshed(mesh, region_mesh, region_materials, solids, split, len(interface), used, thin, seconds)
+
+
+def candidate_names(doc):
+    """The boundary names a stress-free note may name: the domain sides (not an axis) and the exterior tags (``outer``
+    only where a void feature makes it), as the steady flow kinds list them."""
+    from .thermal_regions import boundary_names, exterior_sides, handoff_03
+    h = handoff_03(doc)
+    _allowed, axis = common.boundary_choices(h)
+    voids = any(r["material"] is None for r in h.regions())
+    tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
+    return [s for s in exterior_sides(h)[1] if s != axis] + tags
+
+
+def open_fluid_notes(doc, mesh, interface):
+    """``I-DEFAULT-BOUNDARY`` for each candidate name with exterior fluid edges that no prescribed velocity covers:
+    those edges are stress-free. Decided on the relabelled mesh, so a name in prescribed_displacement (which holds
+    solid edges only) or a selection that covers a side are counted by their edges, not by their names."""
+    from physmat.units import Diagnostic
+    name, p, _path, _kind = _entry(doc)
+    covered = set()
+    for bname in p.get("prescribed_velocity") or {}:
+        covered.update(_side_edges(mesh, bname, 0))
+    for tag in candidate_names(doc):
+        if tag not in mesh.boundary_edges:
+            continue
+        fluid = [e for e in _side_edges(mesh, tag, 0) if e not in interface]
+        free = [e for e in fluid if e not in covered]
+        if not free:
+            continue
+        where = f"physics.{name}.traction.{tag}"
+        text = (f"boundary {tag!r} has no condition on its fluid edges: they are stress-free (traction 0 Pa), so "
+                "fluid may cross them; give a wall prescribed_velocity [0, 0] m/s") if len(free) == len(fluid) else (
+                f"boundary {tag!r} is partly stress-free: {len(free)} of its {len(fluid)} fluid edges have no "
+                "prescribed velocity")
+        found = Diagnostic("I-DEFAULT-BOUNDARY", where, text)
+        if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+            doc.diagnostics.append(found)
 
 
 def _thin_diagnostics(doc, meshed):
