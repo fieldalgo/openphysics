@@ -13,7 +13,7 @@ from scipy.sparse.linalg import splu as _scipy_splu
 from .core.factor_notes import note as _note
 from scipy.spatial import cKDTree
 
-from . import _spd_solve
+from . import _anisotropic3d, _spd_solve
 from ._bond_resultant3d import bond_sides
 from ._elastic_interface3d import ElasticInterface, interface_geometry
 from ._elastic_patch3d import ElasticPatches
@@ -494,14 +494,19 @@ def applied_load(mesh, volumes, body_force_density, traction, *, complex_amplitu
     return force
 
 
-def stiffness_matrix(mesh, gradients, volumes, shear, lame):
+def stiffness_matrix(mesh, gradients, volumes, shear, lame, tensor=None):
     """Assemble C acting on the symmetric gradients of the 12 local vector bases.
 
     Above ``p1csr.COO_UP_TO`` tetrahedra the element blocks are added straight into the CSR data, a
     chunk of tetrahedra at a time (``core.p1csr``), so the peak memory is the matrix plus one chunk;
-    up to it through one COO list, as before.
+    up to it through one COO list, as before. ``tensor`` (T, 6, 6), when given, replaces the two moduli.
     """
     count = len(mesh.tets)
+    if tensor is not None:
+        def anisotropic(start, stop):
+            blocks = _anisotropic3d.element_blocks(tensor[start:stop], gradients[start:stop])
+            return blocks.swapaxes(2, 3) * volumes[start:stop, None, None, None, None]
+        return _assembled(mesh, anisotropic)
     shear = np.broadcast_to(shear, (count,))
     lame = np.broadcast_to(lame, (count,))
     identity = np.eye(3)
@@ -530,6 +535,20 @@ def stiffness_matrix(mesh, gradients, volumes, shear, lame):
     data, indices, indptr = p1csr.vector_csr(pattern, mesh.tets, element, 144 * count)
     del pattern
     return sparse.csr_matrix((data, indices, indptr), shape=(3 * mesh.num_nodes, 3 * mesh.num_nodes))
+
+
+def _assembled(mesh, element):
+    """The (3N, 3N) CSR matrix of ``element(start, stop)`` blocks (t, a, i, b, j), by the two routes above."""
+    count, size = len(mesh.tets), 3 * mesh.num_nodes
+    if count <= p1csr.COO_UP_TO:
+        indices = (3 * mesh.tets[:, :, None] + np.arange(3)).reshape(-1, 12)
+        return sparse.coo_matrix((element(0, count).ravel(), (np.repeat(indices, 12, axis=1).ravel(),
+                                                              np.tile(indices, (1, 12)).ravel())),
+                                 shape=(size, size)).tocsr()
+    pattern = p1csr.NodePattern(mesh.tets, mesh.num_nodes)
+    data, indices, indptr = p1csr.vector_csr(pattern, mesh.tets, element, 144 * count)
+    del pattern
+    return sparse.csr_matrix((data, indices, indptr), shape=(size, size))
 
 
 def mass_matrix(mesh, density):
@@ -563,11 +582,17 @@ def elastic_moduli(mesh, youngs_modulus, poisson_ratio):
     return young, poisson, shear, lame
 
 
-def strain_stress(mesh, displacement, gradients, shear, lame, thermal_strain=None):
+def strain_stress(mesh, displacement, gradients, shear, lame, thermal_strain=None, tensor=None):
     # The P1 basis gradients sum to zero. Form relative displacements first
     # to remove even a large rigid translation before taking the gradient.
     differences = displacement[mesh.tets[:, 1:]] - displacement[mesh.tets[:, :1]]
     gradient = np.einsum("tai,taj->tij", differences, gradients[:, 1:])
+    if tensor is not None:
+        strain = (gradient + gradient.transpose(0, 2, 1)) / 2
+        elastic = _anisotropic3d.components(strain)
+        if thermal_strain is not None:
+            elastic = elastic - thermal_strain
+        return strain, _anisotropic3d.stress_tensor(tensor, elastic)
     return _strain_stress_from_gradient(gradient, shear, lame, thermal_strain)
 
 
@@ -591,22 +616,29 @@ def refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacemen
 class ElasticEquilibrium:
     """One elastic operator, factored on the supported independent displacements."""
 
-    def __init__(self, mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
-                 body_force_density=None, traction=None, bonded_interfaces=None,
+    tensor = None       # (T, 6, 6) stiffness of an anisotropic solid; None: isotropic, shear and lame
+
+    def __init__(self, mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
+                 prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None,
                  interface_normal_stiffness=None, interface_tangential_stiffness=None, preconditioner="diagonal",
                  direct_fallback=True):
         refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
         self.preconditioner = preconditioner_option(preconditioner)
         self.mesh = mesh
         self.direct_fallback = direct_fallback_option(direct_fallback)
+        _anisotropic3d.require_one_material(youngs_modulus, poisson_ratio, elasticity_tensor)
         self.gradients, self.volumes = element_geometry(mesh)
-        young, poisson, self.shear, self.lame = elastic_moduli(mesh, youngs_modulus, poisson_ratio)
-        self.pressure_per_strain = young / (1 - 2 * poisson)
-        self.section_space = SectionSpace(mesh, self.gradients, self.shear, self.lame)
+        if elasticity_tensor is None:
+            young, poisson, self.shear, self.lame = elastic_moduli(mesh, youngs_modulus, poisson_ratio)
+            self.pressure_per_strain = young / (1 - 2 * poisson)
+        else:
+            self.tensor = _anisotropic3d.tensor_table(mesh, elasticity_tensor)
+            self.shear = self.lame = None
+        self.section_space = SectionSpace(mesh, self.gradients, self.shear, self.lame, tensor=self.tensor)
         self.applied = applied_load(mesh, self.volumes, body_force_density, traction)
         geometry = interface_geometry(mesh, bonded_interfaces, interface_normal_stiffness,
                                       interface_tangential_stiffness, traction)
-        self.stiffness = stiffness_matrix(mesh, self.gradients, self.volumes, self.shear, self.lame)
+        self.stiffness = stiffness_matrix(mesh, self.gradients, self.volumes, self.shear, self.lame, self.tensor)
         self._prepare(mesh, prescribed_displacement, geometry)
 
     def _prepare(self, mesh, prescribed_displacement, geometry, *, refine_unbonded=False):
@@ -721,7 +753,7 @@ class ElasticEquilibrium:
         displacement = independent[self.dofs].reshape(-1, 3)
         tets = self.mesh.tets
         strain, stress = strain_stress(self.mesh, displacement, self.gradients,
-                                       self.shear, self.lame, thermal_strain)
+                                       self.shear, self.lame, thermal_strain, self.tensor)
         element_force = np.einsum("tij,taj,t->tai", stress, self.gradients, self.volumes)
         residual = -self.applied
         np.add.at(residual, tets, element_force)
@@ -729,7 +761,10 @@ class ElasticEquilibrium:
 
     def _load(self, thermal_strain):
         rhs = self.applied.copy()
-        if thermal_strain is not None:
+        if thermal_strain is not None and self.tensor is not None:
+            stress = _anisotropic3d.stress_tensor(self.tensor, thermal_strain)
+            np.add.at(rhs, self.mesh.tets, np.einsum("t,tij,taj->tai", self.volumes, stress, self.gradients))
+        elif thermal_strain is not None:
             pressure = self.pressure_per_strain * thermal_strain
             np.add.at(rhs, self.mesh.tets, (pressure * self.volumes)[:, None, None] * self.gradients)
         return rhs
@@ -782,7 +817,8 @@ class ElasticEquilibrium:
         spring_force = None
         if self.bond_sides is None and not self.refine_unbonded:
             displacement = independent[self.dofs].reshape(-1, 3)
-            strain, stress = strain_stress(mesh, displacement, self.gradients, self.shear, self.lame, thermal_strain)
+            strain, stress = strain_stress(mesh, displacement, self.gradients, self.shear, self.lame, thermal_strain,
+                                           self.tensor)
             residual = (self.stiffness @ displacement.ravel() - rhs.ravel()).reshape(-1, 3)
         else:
             displacement, strain, stress, residual, element_force = self._bonded_fields(independent, thermal_strain)

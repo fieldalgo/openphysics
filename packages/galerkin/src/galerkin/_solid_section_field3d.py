@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from . import _anisotropic3d
 from .core.checks import readonly_copy
 from .quadratic_mesh3d import QuadraticMesh3D
 
@@ -28,7 +29,7 @@ def snapshot_geometry(mesh):
 class SectionSpace:
     """Geometry and constitutive data shared across a static or thermal history."""
 
-    def __init__(self, mesh, gradients, shear, lame, basis=None):
+    def __init__(self, mesh, gradients, shear, lame, basis=None, *, tensor=None):
         self.mesh = snapshot_geometry(mesh)
         self.basis = basis
         self.tets = self.mesh.tets if basis is None else readonly_copy(mesh.tets)
@@ -36,6 +37,7 @@ class SectionSpace:
         self.gradients = gradients
         self.shear = shear
         self.lame = lame
+        self.tensor = tensor
 
 
 @dataclass(frozen=True, eq=False)
@@ -61,6 +63,8 @@ class SectionField:
         u = self.displacement[nodes]
         grad_u = np.einsum("nai,naj->nij", u - u[:, :1], gradients)
         elastic = (grad_u + grad_u.swapaxes(1, 2)) / 2
+        if space.tensor is not None:
+            return self._anisotropic_stress(element_ids, elastic, nodes, shape, barycentric)
         if self.temperature_delta is not None:
             if len(self.temperature_delta) == len(space.mesh.nodes):
                 nodes, shape = nodes[:, :4], barycentric
@@ -69,3 +73,18 @@ class SectionField:
             elastic -= theta[:, None, None] * np.eye(3)
         return (2 * space.shear[element_ids, None, None] * elastic
                 + (space.lame[element_ids] * np.trace(elastic, axis1=1, axis2=2))[:, None, None] * np.eye(3))
+
+    def _anisotropic_stress(self, element_ids, strain, nodes, shape, barycentric):
+        """The stress of an anisotropic solid; ``expansion`` is (T, 6), and without ``temperature_delta`` it is
+        the thermal strain itself (one given per tetrahedron)."""
+        elastic = _anisotropic3d.components(strain)
+        if self.expansion is not None:
+            theta = 1.0
+            if self.temperature_delta is not None:
+                if len(self.temperature_delta) == len(self.space.mesh.nodes):
+                    nodes, shape = nodes[:, :4], barycentric
+                local = self.temperature_delta[nodes]
+                theta = local[:, 0] + np.einsum("na,na->n", shape[:, 1:], local[:, 1:] - local[:, :1])
+                theta = theta[:, None]
+            elastic = elastic - theta * self.expansion[element_ids]
+        return _anisotropic3d.stress_tensor(self.space.tensor[element_ids], elastic)
