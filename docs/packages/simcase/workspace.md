@@ -2574,15 +2574,18 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
   VTU has VTK quadratic triangles where the result has a P2 field, one line per boundary edge with cell data
   `boundary` and `region`, and the arrays' units in its `units` field data; the CSV table is the **nodes**, the
   **triangles** or the **values per instant**, headers `name [unit]`, numbers as Python's `repr`. The server keeps a
-  run's arrays while the page keeps the run (up to 256 MB a run); a session file holds no such arrays, so a reopened
-  session exports after **Run**, and Run then says whether its result is the opened run's (every array's SHA-256).
+  run's arrays while the page keeps the run (up to 256 MB a run); a session file holds no such arrays, so a session
+  opened in another tab (or after the server restarted) exports after **Run**, and Run then says whether its result
+  is the opened run's (every array's SHA-256).
   The export covers flow (steady and in time), conjugate heat, porous media, semiconductors, species transport,
   phase-field fracture and phase change; the other types answer that they are not covered yet. Under each graph,
   **CSV of this graph** writes its plotted numbers exactly. Routes: `GET /api/physics2d/runs/{id}/export/vtu` and
   `/export/csv?table=nodes|triangles|domain`, both with `time_index`; a refusal is `{detail, code: "E-EXPORT",
   reason, path}`. Checks: `tests/simcase/test_studio_physics2d_export.py` (every instant of an example of each
   covered type, bit for bit through two VTU readers and the CSV), `test_studio_physics2d_export_routes.py`,
-  `studio_physics2d_export_page.cjs` and `studio_physics2d_plot_tables.cjs`.
+  `studio_physics2d_export_page.cjs`, `studio_physics2d_plot_tables.cjs` and
+  `tools/studio_browser/physics2d_export_browser.mjs` (a steady run, a run in time, a bias sweep, a graph's CSV and a
+  session opened in a new tab, at 1440 and 390 pixels wide).
 - **Keyboard.** Every control is reached with Tab, and focus stays on the control that had it when the page redraws
   (after a change, after Apply, when a run ends); while a run starts focus moves from **Run** to **Cancel**, and back
   when it ends. The tree is one tab stop: arrows, Home and End move within it, Enter or Space opens a row. The
