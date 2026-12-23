@@ -7,9 +7,10 @@ failed there with ``ModuleNotFoundError``; where the import sat in a spawned chi
 the child's ``try``, the child died without a reply and the parent waited for its two-hour
 ``poll``, because it still held the child's end of the pipe open.
 
-- ``peak_rss_bytes``: the process's peak resident memory in bytes. Linux reports
-  ``ru_maxrss`` in KiB and macOS in bytes; on Windows it is the peak working set
-  (``GetProcessMemoryInfo``).
+- ``peak_rss_bytes``: the process's peak resident memory in bytes. On Linux it is ``VmHWM`` of
+  ``/proc/self/status``: ``ru_maxrss`` of a started child begins at its parent's peak, so a child
+  of a pytest process that once held 9 GB reported 9 GB. macOS reports ``ru_maxrss`` in bytes; on
+  Windows it is the peak working set (``GetProcessMemoryInfo``).
 - ``limit_address_space``: ``RLIMIT_AS`` where ``resource`` exists; elsewhere it raises
   ``OSError``, so a run that asked for a limit is reported as not run rather than run without it.
 - ``child_env``: ``os.environ`` with this module's folder first on ``PYTHONPATH``, for a
@@ -48,6 +49,11 @@ def peak_rss_bytes() -> int:
         if not kernel32.K32GetProcessMemoryInfo(kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
             raise ctypes.WinError(ctypes.get_last_error())
         return int(counters.PeakWorkingSetSize)
+    if sys.platform.startswith("linux"):
+        with open("/proc/self/status", encoding="ascii", errors="replace") as status:
+            for line in status:
+                if line.startswith("VmHWM:"):
+                    return int(line.split()[1]) * 1024
     import resource
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return int(peak) if sys.platform == "darwin" else int(peak) * 1024

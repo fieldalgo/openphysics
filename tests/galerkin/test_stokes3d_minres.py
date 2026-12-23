@@ -313,9 +313,10 @@ def test_refusals():
 # first smoke result, so a pass here is a post-hoc pass and does not count as meeting the registered gates.
 
 _CHILD = r"""
-import json, resource, sys, time
+import json, sys, time
 import numpy as np
 import test_stokes3d as cases, test_stokes3d_minres as m
+from process_memory import peak_rss_bytes
 from galerkin import _stokes3d_iterative as iterative
 from galerkin.stokes3d import solve_stokes_3d
 task = sys.argv[1]
@@ -334,7 +335,7 @@ elif task.startswith("D1_b1_n"):
            "iterations": iterative.LAST["iterations"], "residual_2": iterative.LAST["residual"],
            "unknowns": 3*result.mesh.num_nodes + result.mesh.linear_mesh.num_nodes}
 out["seconds"] = time.perf_counter() - start
-out["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024
+out["peak_rss_mb"] = peak_rss_bytes()/2**20
 print(json.dumps(out))
 """
 
@@ -350,7 +351,10 @@ def run_child(task):
     import subprocess
     import sys
     from pathlib import Path
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(Path(__file__).parent), os.environ.get("PYTHONPATH", "")]))
+
+    from process_memory import child_env
+    env = child_env()
+    env["PYTHONPATH"] = os.pathsep.join([str(Path(__file__).parent), env["PYTHONPATH"]])
     done = subprocess.run([sys.executable, "-c", _CHILD, task], capture_output=True, text=True, env=env, check=True)
     return json.loads(done.stdout.strip().splitlines()[-1])
 
