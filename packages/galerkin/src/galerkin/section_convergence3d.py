@@ -103,7 +103,8 @@ def check_section_mesh_convergence_3d(results, *, position, outward_normal, mome
     Each tolerance checks |fine - coarse| <= absolute + relative * |fine| separately
     for each scalar component. Absolute tolerances are in N and N m, respectively.
     Inspect area_changes (m²) and centroid_shifts (m) for changes to the physical cut.
-    Agreement measures changes between samples. Shared discretization errors can persist.
+    Agreement measures changes between samples. Shared discretization errors can persist. Equilibrium fixes many section loads:
+    their agreement says nothing about stresses or displacements.
     """
     for name, value in (("position", position), ("outward_normal", outward_normal), ("moment_origin", moment_origin),
                         ("relative_tolerance", relative_tolerance), ("force_tolerance", force_tolerance),
