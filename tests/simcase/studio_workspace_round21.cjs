@@ -142,5 +142,5 @@ test('W5: the drop line is hidden beside "No need to run" and returns when the i
  // during a run the while-line shows whatever the inputs
  assert.ok(app.includes("const text=running?dropWhileRunningText(list):"));
  // the heated model: a kept run of the current model
- assert.ok(view.includes("const matched=!running&&runs.some(x=>runFreshness(x,doc)==='current'),r=active&&!matched?list[0]||null:null;"));
+ assert.ok(view.includes("const matched=!running&&runs.some(x=>runFreshness(x,written())==='current'),r=active&&!matched?list[0]||null:null;"));
 });
