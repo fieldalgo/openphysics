@@ -44,7 +44,7 @@ import warnings
 import numpy as np
 from scipy.constants import speed_of_light
 
-from ._mesh_walk import LOST, WALL, MeshWalk, dot
+from ._mesh_walk import LOST, WALL, WALLS, MeshWalk, dot, wall_table
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, one_of, positive_integer, positive_real, readonly_copy, real_array
 from .mesh3d import Mesh3D
@@ -54,7 +54,6 @@ __all__ = ["ParticleField", "ParticleTrajectories3DResult", "trace_charged_parti
            "trace_drag_particles_3d"]
 
 LOCATIONS = ("element", "vertex", "p2_node")
-WALLS = ("escape", "stop", "reflect")
 DRAG_LAWS = ("stokes", "schiller_naumann")
 #: reflections of one particle within one step before it is given up
 REFLECTION_LIMIT = 100
@@ -249,29 +248,7 @@ class _Cloud:
         self.end_time = np.full(count, self.time[-1])
         self.wall_tag = np.full(count, "", dtype=object)
         self.reflections = np.zeros(count, dtype=np.int64)
-        self._walls(linear, wall_actions, default_wall_action)
-
-    def _walls(self, mesh, walls, default_wall_action):
-        one_of(default_wall_action, WALLS, "default_wall_action")
-        walls = {} if walls is None else walls
-        if not isinstance(walls, dict):
-            raise TypeError("wall_actions must map boundary tags to 'escape', 'stop' or 'reflect'")
-        unknown = [tag for tag in walls if tag not in mesh.tagged_faces]
-        if unknown:
-            raise ValueError(f"wall_actions names unknown face tag(s) {unknown}; this mesh has {sorted(mesh.tagged_faces)}")
-
-        def key(faces):
-            return [tuple(row) for row in np.sort(np.asarray(faces, dtype=np.int64), axis=1).tolist()]
-        place = {k: i for i, k in enumerate(key(self.walk.wall_faces))}
-        self.face_tag = np.full(len(place), "", dtype=object)
-        self.face_action = np.full(len(place), WALLS.index(default_wall_action))
-        for tag, faces in mesh.tagged_faces.items():
-            action = one_of(walls.get(tag, default_wall_action), WALLS, f"wall_actions[{tag!r}]")
-            for k in key(faces):
-                if k not in place:
-                    raise ValueError(f"face {k} of tag {tag!r} is not an exterior face of the mesh")
-                self.face_tag[place[k]] = tag
-                self.face_action[place[k]] = WALLS.index(action)
+        self.face_tag, self.face_action = wall_table(self.walk, wall_actions, default_wall_action)
 
     def active(self):
         return np.flatnonzero(self.status == _ACTIVE)

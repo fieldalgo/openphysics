@@ -379,6 +379,7 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `fatigue_ductility_coefficient`, `fatigue_ductility_exponent`(Coffin–Manson ε_f′ > 0, c < 0) | 1 | `1` |
 | `ultimate_tensile_strength`(Goodman·Gerber 보정의 S_u > 0) | Pa | `Pa kPa MPa GPa psi ksi` |
 | `particle_charge` (부호 포함), `particle_mass`, `particle_diameter`, `particle_density` ([입자 추적](../galerkin/particle_tracing.md)의 입자. 뒤의 셋은 > 0) | C, kg, m, kg/m^3 | `C`, `kg`, `pm nm Angstrom um mm cm m km in mil`, `kg/m^3 g/cm^3` |
+| `ray_direction` (길이는 자유인 벡터), `step_length`, `path_length` (+ `maximum_`), `optical_path_length` ([광선 추적](../galerkin/ray_tracing.md). 마지막은 출력) | 1, m | `1`, `pm nm Angstrom um mm cm m km in mil`, `m` |
 | `turn_count`(다발 코일의 감은 수, 0보다 큰 개수) | 1 | 맨 정수 |
 | `outside_distance_limit`([필드 전달](../galerkin/coupling.md#사면체-메시-사이-전달)에서 점이 자기 바디의 원본 메시 밖에 놓일 수 있는 거리, 0 이상) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `volumetric_latent_heat`([상변화](../galerkin/phase_change.md)의 단위 부피당 융해 잠열 ρL, 0 이상) | J/m^3 | `J/m^3 MJ/m^3` |
