@@ -1036,8 +1036,10 @@ to the bit:
   the memory refusal that first attempt gave (`limit_mb` the study's memory limit, `peak_mb` the stopped solve's
   resident peak or `null`, `mechanism` `"rss_watchdog"`, `"footprint_watchdog"`, `"working_set_watchdog"`,
   `"rlimit_as"`, `"job_object"` or `null`); `factorized` is then `false` and `preconditioner` the second solve's.
-  The second solve reuses the import and the mesh and runs within the run's remaining time; with too little time
-  left there is none, and the first refusal is the answer, with a sentence saying why; a refusal of the second
+  The second solve reuses the import and the mesh and has the run's remaining time as its own limit. It runs only
+  when at least 120 s of the run's time limit remain as the first refusal arrives; otherwise the first refusal is
+  the answer, its params unchanged, its message followed by " It was not solved again with the iteration alone:
+  only {N} s of the run's time remained." (N the whole seconds left, at least 0); a refusal of the second
   solve (such as `unsolved`) is the run's answer. Without the key every record is as before. An order 1 record
   has no `solver`;
 - `values` are defined as at order 1, over every node of the ten-node mesh:
