@@ -15,13 +15,13 @@ const text=doc=>JSON.stringify(doc);
 
 test('an assembly is read as written, and a part document may write its kind',()=>{
  const doc=fixture();
- assert.equal(text(doc),text({...raw(),version:15}),'version 13 upgrades to 15 by its version only');
+ assert.equal(text(doc),text({...raw(),version:16}),'version 13 upgrades to 16 by its version only');
  assert.equal(text(S.readCadDocument(doc)),text(doc));
- assert.equal(S.CAD_DOCUMENT_VERSION,15);
+ assert.equal(S.CAD_DOCUMENT_VERSION,16);
  const part=S.cadPartDocument(doc,doc.parts[0]);
  assert.deepEqual(Object.keys(part),['format','version','name','unit','next_id','files','workplanes','commands','materials','bodies','interfaces','conditions','studies']);
  assert.equal(part.unit,doc.unit);
- const kinded={format:part.format,version:15,kind:'part',...Object.fromEntries(Object.entries(part).filter(([k])=>!['format','version'].includes(k)))};
+ const kinded={format:part.format,version:16,kind:'part',...Object.fromEntries(Object.entries(part).filter(([k])=>!['format','version'].includes(k)))};
  assert.equal(text(S.readCadDocument(kinded)),text(kinded));
 });
 

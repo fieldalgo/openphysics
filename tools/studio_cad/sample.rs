@@ -52,6 +52,26 @@ fn len(a: Vec3) -> f64 {
 /// A wall thinner than the size over this is thin (version 9 section 7; cad_mesh.THIN_SIZE: the
 /// mesher's cells in such a wall are about this many times its thickness).
 const THIN_SIZE: f64 = 1.26;
+/// A wall is thin only when it is also thinner than this fraction of the spacing of its faces'
+/// boundary samples (the median segment of their outlines): a face whose outline is already
+/// sampled about as finely as twice its wall's thickness (curved edges at the curve tolerance on a
+/// part much larger than the wall) is meshed by the mesher as it is, since locked triangles at the
+/// size would meet those samples at angles of a few degrees.
+const THIN_SPACING: f64 = 0.5;
+
+/// The median length of the segments of `rings` (closed loops of points), infinite without one.
+fn median_segment(rings: &[Vec<Vec3>]) -> f64 {
+    let mut lengths: Vec<f64> = rings
+        .iter()
+        .flat_map(|r| (0..r.len()).map(move |i| len(r[(i + 1) % r.len()] - r[i])))
+        .filter(|l| *l > 0.)
+        .collect();
+    if lengths.is_empty() {
+        return f64::INFINITY;
+    }
+    lengths.sort_by(f64::total_cmp);
+    lengths[lengths.len() / 2]
+}
 
 fn unit(a: Vec3) -> Option<Vec3> {
     let l = len(a);
@@ -119,12 +139,22 @@ impl Surf {
                 let n = unit(p - ring)?;
                 Some((ring + n * minor, n))
             }
+            // The kernel's closest point and outward normal, each query copying the whole body for
+            // its rollback (13.6 ms a call on a 663-face part): asked once per point and face in a
+            // sampling, then read from `PROJECTED` (three in four calls on NIST CTC-02 repeat one).
             Surf::Other { body, face } => {
-                let cut = &cuts[body];
-                let c = cut.closest_to_point(&[face], &[], [p.x, p.y, p.z]).ok()??;
-                let q = Vec3::new(c.to[0], c.to[1], c.to[2]);
-                let n = cut.face_normal_at(face, q).ok()??;
-                Some((q, n))
+                let key = (body, face, [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]);
+                if let Some(known) = PROJECTED.with(|m| m.borrow().get(&key).copied()) {
+                    return known;
+                }
+                let found = (|| {
+                    let cut = &cuts[body];
+                    let c = cut.closest_to_point(&[face], &[], [p.x, p.y, p.z]).ok()??;
+                    let q = Vec3::new(c.to[0], c.to[1], c.to[2]);
+                    Some((q, normal_at(cut, face, q)?))
+                })();
+                PROJECTED.with(|m| m.borrow_mut().insert(key, found));
+                found
             }
             Surf::Plane { point, normal } => Some((p - normal * dot(p - point, normal), normal)),
         }
@@ -237,7 +267,11 @@ fn level(cut: &kernel::Body, face: usize) -> Option<(usize, f64)> {
     let (n, p) = (normal.vec(), point);
     let (n, p) = ([n.x, n.y, n.z], [p.x, p.y, p.z]);
     let axis = (0..3).find(|&k| n[k].abs() > 1. - 1e-12)?;
-    (0..3).all(|k| k == axis || n[k].abs() < 1e-12).then_some((axis, p[axis]))
+    // A plane through the origin can carry a rounding residue as its point (-4.2e-47 on a public STEP
+    // part), which would put every point of the face out of the mesher's range (0, or 2^-120 to 2^120
+    // in magnitude): below 1e-30 the coordinate is 0.
+    let at = if p[axis].abs() < 1e-30 { 0. } else { p[axis] };
+    (0..3).all(|k| k == axis || n[k].abs() < 1e-12).then_some((axis, at))
 }
 
 /// What stops a PLC from being built: the face (body position, face of the original body) the
@@ -526,7 +560,7 @@ impl Chart {
                 let e = (r[d][1] - r[d][0]) * 1e-9;
                 (r[d][0] - e..=r[d][1] + e).contains(&uv[d])
             }),
-            None => matches!(cut.face_normal_at(face, q), Ok(Some(_))),
+            None => normal_at(cut, face, q).is_some(),
         }
     }
 }
@@ -982,6 +1016,15 @@ impl Sampler {
             let Some(d) = self.tris[t2].into_iter().find(|&v| v != p && v != q) else { continue };
             let centre = (self.p(p) + self.p(q) + self.p(b) + self.p(d)) * 0.25;
             let at = surf.project(&self.cuts, centre).ok_or_else(|| self.unsampled(a, c))?.0;
+            // A centre that stays in the quad's plane leaves four flat quads where there was one, and the rounds
+            // multiply them without end: a face the kernel holds as a spline (or any surface) that is flat
+            // here, as a planar end written as a line revolved about the axis. As on a planar face above, the
+            // flips make its triangles Delaunay instead.
+            let (pp, pq, pb, pd) = (self.p(p), self.p(q), self.p(b), self.p(d));
+            let longest = [pq - pp, pb - pp, pd - pp, pb - pq, pd - pq, pd - pb].into_iter().map(len).fold(0., f64::max);
+            if dot(at - pp, cross(pq - pp, pb - pp)).abs() <= 1e-9 * longest.powi(3) {
+                continue;
+            }
             // On a contact area only a quad whose fan is well shaped: the mesher could not
             // recover thin fans there (near a sphere's pole, centres 0.05 mm from the shared
             // meridian edges, fan triangles of quality 0.25 to 0.46).
@@ -1384,6 +1427,29 @@ impl Sampler {
     }
 }
 
+thread_local! {
+    /// The projections of points onto free-form faces in the current sampling (`Surf::project`), by
+    /// cut body, face and the point's bits: a pure function of them for the sampling's cut bodies,
+    /// emptied when a sampling starts.
+    static PROJECTED: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), Option<(Vec3, Vec3)>>> = std::cell::RefCell::new(HashMap::new());
+    /// The kernel's outward normals of faces at points in the current sampling (`normal_at`), by the
+    /// cut body's address, face and the point's bits; emptied when a sampling starts.
+    static NORMALS: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), Option<Vec3>>> = std::cell::RefCell::new(HashMap::new());
+}
+
+/// The kernel's outward normal of face `face` of `cut` at `q` (`None` off the face or where it has
+/// none), asked once per point and face in a sampling: each query copies the whole body for its
+/// rollback.
+fn normal_at(cut: &kernel::Body, face: usize, q: Vec3) -> Option<Vec3> {
+    let key = (cut as *const kernel::Body as usize, face, [q.x.to_bits(), q.y.to_bits(), q.z.to_bits()]);
+    if let Some(known) = NORMALS.with(|m| m.borrow().get(&key).copied()) {
+        return known;
+    }
+    let found = cut.face_normal_at(face, q).ok().flatten();
+    NORMALS.with(|m| m.borrow_mut().insert(key, found));
+    found
+}
+
 /// The PLC version 2 of the model's bodies (`ids[i]`, `bodies[i]`, each with its face names
 /// `name(body, kernel face)`), with the contact areas of `meeting` imprinted and shared.
 pub fn build(
@@ -1393,6 +1459,8 @@ pub fn build(
     name: &dyn Fn(usize, usize) -> String,
     sizing: Sizing,
 ) -> Result<Result<Value, Unsampled>, Error> {
+    PROJECTED.with(|m| m.borrow_mut().clear());
+    NORMALS.with(|m| m.borrow_mut().clear());
     let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
     let mut s = Sampler {
         centroids_from: 0,
@@ -1440,9 +1508,16 @@ pub fn build(
             .filter_map(|c| if c.a == i { Some(c.b) } else if c.b == i { Some(c.a) } else { None })
             .collect();
         // The body imprinted with each body it touches, in turn: its faces cut at every contact
-        // outline.
+        // outline. A contact made of whole faces (version 16 section 6.3: a region and a body it was cut
+        // from, `Contact::whole`) has no outline inside a face, so imprinting would cut nothing there.
+        let whole: Vec<usize> = meeting
+            .contacts
+            .iter()
+            .filter(|c| c.whole && (c.a == i || c.b == i))
+            .map(|c| if c.a == i { c.b } else { c.a })
+            .collect();
         let mut cut = (*body).clone();
-        for &j in &neighbours {
+        for &j in neighbours.iter().filter(|j| !whole.contains(j)) {
             let tool = bodies[j].smlib().map_err(|e| e.to_string())?;
             let next = cut.smlib().map_err(|e| e.to_string())?.imprint(&tool).map_err(|e| e.to_string())?;
             if let Some(next) = next {
@@ -1571,7 +1646,7 @@ pub fn build(
         // without such a partner is sampled as before.
         let thin: std::collections::HashSet<usize> = {
             use kernel::{FaceSurface as S, FaceSurfaceKind as K};
-            let mut faces: Vec<(usize, Vec3, Vec3, Vec<Vec3>)> = Vec::new();
+            let mut faces: Vec<(usize, Vec3, Vec3, Vec<Vec3>, f64)> = Vec::new();
             for (f, &piece) in pieces.iter().enumerate() {
                 if s.pieces[piece].surf.is_some() {
                     continue;
@@ -1582,20 +1657,22 @@ pub fn build(
                 let Some(outward) = cut.face_normal_at(f, inner).ok().flatten() else { continue };
                 let Some(n) = unit(normal.vec()) else { continue };
                 let n = if dot(n, outward) < 0. { n * -1. } else { n };
-                faces.push((f, n, point, rings.iter().flatten().map(|&v| s.p(v)).collect()));
+                let loops: Vec<Vec<Vec3>> = rings.iter().map(|r| r.iter().map(|&v| s.p(v)).collect()).collect();
+                let spacing = median_segment(&loops);
+                faces.push((f, n, point, loops.into_iter().flatten().collect(), spacing));
             }
             let reach = s.sizing.h / THIN_SIZE;
             let mut out = std::collections::HashSet::new();
             for a in 0..faces.len() {
                 for b in a + 1..faces.len() {
-                    let (fa, na, pa, ra) = &faces[a];
-                    let (fb, nb, pb, rb) = &faces[b];
+                    let (fa, na, pa, ra, sa) = &faces[a];
+                    let (fb, nb, pb, rb, sb) = &faces[b];
                     if dot(*na, *nb) > -0.99 {
                         continue;
                     }
                     // b lies behind a (inside the body), less than `reach` from it
                     let gap = dot(*pa - *pb, *na);
-                    if !(gap > 1e-9 * reach && gap < reach) {
+                    if !(gap > 1e-9 * reach && gap < reach && gap < THIN_SPACING * sa.min(*sb)) {
                         continue;
                     }
                     let seed = if na.x.abs() < 0.9 { Vec3::new(1., 0., 0.) } else { Vec3::new(0., 1., 0.) };
@@ -1718,15 +1795,26 @@ pub fn build(
                         _ => false,
                     })
                 };
-                let Some(rev) = axes
+                // the side of the axis's one pole that lies on the face (the kernel gives the face a
+                // normal there), if only one does: a cap whose boundary circle is not about the
+                // sphere's own axis has no seam to its pole, which then is inside the face
+                let inner = |rev: &lattice::Revolution| {
+                    let on: Vec<f64> = [1., -1.]
+                        .into_iter()
+                        .filter(|&side| matches!(cut.face_normal_at(f, center + rev.axis() * (side * radius)), Ok(Some(_))))
+                        .collect();
+                    (on.len() == 1).then(|| on[0])
+                };
+                let Some((rev, inner)) = axes
                     .iter()
                     .filter_map(|&a| lattice::Revolution::sphere(center, a, radius))
-                    .find(|rev| revolved(rev) && lattice::sphere_eligible(rev, &loops, size, area).is_ok())
+                    .map(|rev| (rev, inner(&rev)))
+                    .find(|(rev, inner)| revolved(rev) && lattice::sphere_eligible(rev, &loops, size, area, *inner).is_ok())
                 else {
                     continue;
                 };
                 if s.pieces[piece].kept {
-                    s.pieces[piece].lattice = Some(lattice::Domain::Sphere(rev, area));
+                    s.pieces[piece].lattice = Some(lattice::Domain::Sphere(rev, area, inner));
                 }
                 let step = lattice::sphere_step(radius, s.sizing.h, s.sizing.tolerance);
                 for &e in &edges {
@@ -2294,7 +2382,7 @@ fn solid_angle(a: Vec3, b: Vec3, c: Vec3) -> f64 {
 /// and was named 4448, so the PLC listed no face 4480. Faces within `tol` are therefore ranked by
 /// the distance from their exact analytic surface (`surface_distance`), then by the kernel's
 /// distance, then by order; a free-form face keeps the kernel's distance.
-fn faces_at(body: &kernel::Body, points: &[Option<Vec3>], tol: f64) -> Vec<Option<usize>> {
+pub(super) fn faces_at(body: &kernel::Body, points: &[Option<Vec3>], tol: f64) -> Vec<Option<usize>> {
     let one = |p: Option<Vec3>| p.and_then(|p| body.face_at(p, tol));
     let at: Vec<(usize, Vec3)> = points.iter().enumerate().filter_map(|(k, p)| p.filter(|p| p.is_finite()).map(|p| (k, p))).collect();
     let batch = body.ops_body().and_then(|form| {
@@ -2603,7 +2691,12 @@ fn edge_faces(topo: kernel::topology::BodyTopology<'_>) -> Vec<Option<usize>> {
 /// (the first triangle it added that is alive), not merely the first face of the body.
 fn settle(s: &mut Sampler) -> Result<(), Unsampled> {
     let mut from = 0;
-    for _ in 0..8 {
+    // 8 rounds; 16 where a contact area lies on a free-form surface (version 16 section 6.3; coordinator
+    // decision of 2026-12-22): its flat quads are fanned again as the rows of the surface's samples meet,
+    // fewer each round (an imported half cylinder in a box at h 0.5: 12 rounds). No mesh made before has
+    // such a piece (they were refused), so every other mesh keeps the 8 rounds and is unchanged.
+    let rounds = if s.pieces.iter().any(|p| p.tag.starts_with('~') && matches!(p.surf, Some(Surf::Other { .. }))) { 16 } else { 8 };
+    for _ in 0..rounds {
         from = s.tris.len();
         s.refine()?;
         let shared = s.share();

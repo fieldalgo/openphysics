@@ -323,11 +323,18 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
             rows.push(row);
             index.push((f.index, r, f.area_mm2));
         }
-        let measure = kernel::measure(&p.solid.body).map_err(|e| Error::coded("CAD_EXTRUDE", e.to_string()))?;
-        document::check(measure.measured_by == "smlib" && measure.volume > 0., "CAD_EXTRUDE", "SolidCore mass properties unavailable")?;
+        let own = replayed[p.part].part.bodies[p.body].0.as_str();
+        let measure = features::measured(&p.solid.body, replayed[p.part].part.imports.contains_key(own).then_some(own))?;
         let mut entry = json!({"id": p.id, "instance": p.instance, "part": replayed[p.part].id, "measure": measure, "face_table": rows});
         if let Some(import) = replayed[p.part].part.imports.get(&replayed[p.part].part.bodies[p.body].0) {
             entry["import"] = import.clone();
+        }
+        if let Some(repairs) = replayed[p.part].part.repairs.get(&replayed[p.part].part.bodies[p.body].0) {
+            entry["repairs"] = json!(repairs);
+        }
+        entry["voids"] = json!(crate::region::void_count(&p.solid.body));
+        if let Some(done) = replayed[p.part].part.defeatures.get(&replayed[p.part].part.bodies[p.body].0) {
+            entry["defeatures"] = json!(done);
         }
         out.push(entry);
         tables.push(index);
@@ -416,7 +423,9 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
         }
     }
     // Contacts and overlaps among every placed body (sections 7 and 9).
-    let meeting = plc::meeting(&kernels)?;
+    // An assembly's bodies take no region route yet: regions of an assembly are planned (version 16
+    // section 6.1), and a part definition's region is placed as its instance's other bodies are.
+    let meeting = plc::meeting(&kernels, &vec![Vec::new(); kernels.len()])?;
     let mut reply = json!({"ok": true, "protocol": PROTOCOL, "kernel_commit": env!("SOLIDCRAFT_REVISION"), "kind": "assembly"});
     reply["parts"] = json!(replayed.iter().map(|r| json!({"id": r.id, "sketches": r.sketches, "points_mm": r.points_mm,
         "unresolved_sources": r.part.unresolved_sources})).collect::<Vec<_>>());

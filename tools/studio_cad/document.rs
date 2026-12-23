@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 #[path = "assembly_constraints.rs"]
 pub mod constraints;
 
-pub const VERSION: u64 = 15;
+pub const VERSION: u64 = 16;
 const MAX_SAFE: u64 = (1 << 53) - 1;
 
 #[derive(Debug)]
@@ -244,6 +244,9 @@ pub struct Study {
     pub study: Option<String>,
     pub parameter: Option<Value>,
     pub values: Option<Vec<f64>>,
+    /// A structural or thermo_structural study's element order, 1 or 2 (version 16 section 15.1); a whole
+    /// number that JSON may write with a fraction of zero.
+    pub element_order: Option<f64>,
     /// The study's mesh settings, a joule study's electric part's and a thermo_structural study's own
     /// heat part's (version 15 section 5).
     pub mesh: Option<MeshSettings>,
@@ -431,6 +434,13 @@ pub struct Unresolved {
     #[allow(dead_code)]
     pub part: Option<String>,
 }
+/// An import's appearance (version 16 section 4.1): `{"color": [r, g, b]}`, each in [0, 1].
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct Appearance {
+    pub color: [f64; 3],
+}
 #[derive(Deserialize, Clone)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 #[allow(dead_code)]
@@ -486,6 +496,12 @@ pub enum Command {
         body: String,
         item: u64,
         occurrence: Vec<u64>,
+        /// Version 16 section 4.1: the solid's display name; display only, the replay ignores it.
+        #[serde(default)]
+        name: Option<String>,
+        /// Version 16 section 4.1: the solid's display colour; display only, the replay ignores it.
+        #[serde(default)]
+        appearance: Option<Appearance>,
     },
     /// Version 7 section 7: the edits of an existing body.
     Fillet {
@@ -562,6 +578,110 @@ pub enum Command {
         flip: bool,
         faces: Vec<String>,
     },
+    /// Version 16 section 5.1: gaps sewn, and short edges and slivers healed, on one body in place.
+    Repair {
+        id: String,
+        body: String,
+        gap_mm: f64,
+        #[serde(default)]
+        short_edge_mm: Option<f64>,
+        #[serde(default)]
+        sliver_mm: Option<f64>,
+        #[serde(default)]
+        patch_holes: bool,
+    },
+    /// Version 16 section 5.2: small holes, fillets and chamfers removed by size from one body in place.
+    Defeature {
+        id: String,
+        body: String,
+        #[serde(default)]
+        holes_mm: Option<f64>,
+        #[serde(default)]
+        fillets_mm: Option<f64>,
+        #[serde(default)]
+        chamfers_mm: Option<f64>,
+        /// Face references never removed; absent is none.
+        #[serde(default)]
+        keep: Vec<String>,
+    },
+    /// Version 16 section 6.1: a new body, a box, cylinder or sphere around other bodies.
+    Enclosure {
+        id: String,
+        body: String,
+        shape: EnclosureShape,
+        around: Around,
+        margin: Margin,
+        #[serde(default)]
+        axis: Axis,
+        #[serde(default = "default_subtract")]
+        subtract: bool,
+    },
+    /// Version 16 section 6.2: a new body, the void inside the body `from` (the first by the kernel's
+    /// shell order when `void` is absent).
+    Cavity {
+        id: String,
+        body: String,
+        from: String,
+        #[serde(default)]
+        void: Option<u64>,
+    },
+}
+/// An enclosure subtracts the bodies it is built around unless it says otherwise (version 16 section 6.1).
+fn default_subtract() -> bool {
+    true
+}
+/// The shape of an enclosure (version 16 section 6.1).
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub enum EnclosureShape {
+    Box,
+    Cylinder,
+    Sphere,
+}
+/// A cylinder enclosure's axis (version 16 section 6.1), z when absent.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub enum Axis {
+    X,
+    Y,
+    #[default]
+    Z,
+}
+/// The bodies an enclosure is built around (version 16 section 6.1): IDs, or every body (`"all"`).
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(try_from = "AroundIn")]
+#[allow(dead_code)]
+pub enum Around {
+    All,
+    Bodies(Vec<String>),
+}
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum AroundIn {
+    Bodies(Vec<String>),
+    Word(String),
+}
+impl TryFrom<AroundIn> for Around {
+    type Error = String;
+    fn try_from(v: AroundIn) -> std::result::Result<Self, String> {
+        match v {
+            AroundIn::Bodies(ids) => Ok(Around::Bodies(ids)),
+            AroundIn::Word(w) if w == "all" => Ok(Around::All),
+            AroundIn::Word(w) => Err(format!("an enclosure is built around body IDs or \"all\", not {w:?}")),
+        }
+    }
+}
+/// An enclosure's margin in the document unit (version 16 section 6.1): one length (a box or a
+/// sphere), `[low, high]` per axis (a box), or radial and axial (a cylinder).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(untagged, deny_unknown_fields)]
+#[allow(dead_code)]
+pub enum Margin {
+    Length(f64),
+    Box { x: [f64; 2], y: [f64; 2], z: [f64; 2] },
+    Cylinder { radial: f64, axial: [f64; 2] },
 }
 /// The path of a sweep (version 9 sections 3 and 4): a path sketch, or a helix about an axis.
 #[derive(Deserialize, Clone, Debug)]
@@ -832,10 +952,92 @@ fn pattern_keys(kind: &str) -> Option<&'static [&'static str]> {
         _ => return None,
     })
 }
+/// The display keys an import may carry from version 16 on, in the writers' order after the version 7
+/// keys (version 16 section 4.1). Display only: no mesh key or record reads them.
+const IMPORT_DISPLAY_KEYS: [&str; 2] = ["name", "appearance"];
+/// An import's appearance at `path` (version 16 section 4.1): exactly {color}, CAD_SCHEMA at the object
+/// (or at the unknown or missing key); `color` an array of 3 finite numbers, CAD_SCHEMA at `path`/color
+/// (or at `path`/color/i); then each component in [0, 1], CAD_RANGE at `path`/color/i.
+fn check_appearance(v: &Value, path: &str) -> Result<()> {
+    let map = object(v, path, &["color"], &[])?;
+    let color = vector(&map["color"], &format!("{path}/color"), 3)?;
+    for (i, x) in color.iter().enumerate() {
+        if !(*x >= 0. && *x <= 1.) {
+            return Err(range(format!("{path}/color/{i}"), "A colour component is a number from 0 to 1."));
+        }
+    }
+    Ok(())
+}
+/// The limits of version 16 section 7: face references in a defeature's `keep`, bodies an enclosure is
+/// built around, the largest repair gap (mm) and the largest enclosure margin (mm).
+const KEEP_LIMIT: usize = 128;
+const AROUND_LIMIT: usize = 64;
+const GAP_LIMIT_MM: f64 = 1.;
+const MARGIN_LIMIT_MM: f64 = 1e6;
+/// The sizes of a defeature, at least one of which is given (version 16 section 5.2).
+const DEFEATURE_SIZES: [&str; 3] = ["holes_mm", "fillets_mm", "chamfers_mm"];
+/// The lengths of an enclosure's margin with their pointers under `q`, in the writers' order (version 16
+/// section 6.1): one length; radial, axial low and high; or the low and high of x, y and z. The form is
+/// checked first (check_margin).
+fn margin_lengths(m: &Value, q: &str) -> Vec<(f64, String)> {
+    let at = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
+    if m.is_number() {
+        return vec![(at(m), q.to_string())];
+    }
+    if m.get("radial").is_some() {
+        return vec![
+            (at(&m["radial"]), format!("{q}/radial")),
+            (at(&m["axial"][0]), format!("{q}/axial/0")),
+            (at(&m["axial"][1]), format!("{q}/axial/1")),
+        ];
+    }
+    ["x", "y", "z"]
+        .iter()
+        .flat_map(|k| [(at(&m[*k][0]), format!("{q}/{k}/0")), (at(&m[*k][1]), format!("{q}/{k}/1"))])
+        .collect()
+}
+/// The optional keys of the commands of version 16 sections 5 and 6, in the writers' order after
+/// their required keys (op_keys); none for any other command.
+fn op_optional(op: &str) -> &'static [&'static str] {
+    match op {
+        "repair" => &["short_edge_mm", "sliver_mm", "patch_holes"],
+        "defeature" => &["holes_mm", "fillets_mm", "chamfers_mm", "keep"],
+        "enclosure" => &["axis", "subtract"],
+        "cavity" => &["void"],
+        _ => &[],
+    }
+}
+/// An enclosure's margin at `path` for its shape (version 16 section 6.1): the form only; the
+/// ranges are checked with the references.
+fn check_margin(v: &Value, shape: &str, path: &str) -> Result<()> {
+    match (shape, v) {
+        ("box" | "sphere", Value::Number(_)) => Ok(()),
+        ("box", Value::Object(_)) => {
+            let m = object(v, path, &["x", "y", "z"], &[])?;
+            for k in ["x", "y", "z"] {
+                vector(&m[k], &format!("{path}/{k}"), 2)?;
+            }
+            Ok(())
+        }
+        ("cylinder", _) => {
+            let m = object(v, path, &["radial", "axial"], &[])?;
+            number(&m["radial"], &format!("{path}/radial"))?;
+            vector(&m["axial"], &format!("{path}/axial"), 2)?;
+            Ok(())
+        }
+        _ => Err(schema(path)),
+    }
+}
 fn op_keys(op: &str, grammar: u64) -> Option<&'static [&'static str]> {
     Some(match (op, grammar) {
         ("sweep", 9) => &["op", "id", "sketch", "body", "operation", "path"],
         ("loft", 9) => &["op", "id", "body", "operation", "sections"],
+        // version 16 sections 5 and 6: the required keys; op_optional has the others
+        ("repair", 16) => &["op", "id", "body", "gap_mm"],
+        ("defeature", 16) => &["op", "id", "body"],
+        ("enclosure", 16) => &["op", "id", "body", "shape", "around", "margin"],
+        ("cavity", 16) => &["op", "id", "body", "from"],
+        (_, 16) => return op_keys(op, 15),
         (_, 15) => return op_keys(op, 14),
         (_, 14) => return op_keys(op, 13),
         (_, 13) => return op_keys(op, 12),
@@ -922,7 +1124,16 @@ fn direction(v: &Value, path: &str) -> Result<()> {
 /// keeps the commands of version 5; version 7 adds the import and the edits of any body; version 8
 /// shells, patterns and drafts.
 fn check_commands(v: &Value, grammar: u64) -> Result<()> {
-    let ops = if grammar >= 7 { grammar.min(9) } else { grammar.min(5) };
+    // version 16 adds the commands of sections 5 and 6; before it they are unknown commands
+    let ops = if grammar >= 16 {
+        16
+    } else if grammar >= 7 {
+        grammar.min(9)
+    } else {
+        grammar.min(5)
+    };
+    // version 16 section 4.1: an import's display keys (unknown keys before grammar 16)
+    let display: &[&str] = if grammar >= 16 { &IMPORT_DISPLAY_KEYS } else { &[] };
     let grammar = grammar.min(5);
     for (i, c) in list(v, "/commands", 128)?.iter().enumerate() {
         let path = format!("/commands/{i}");
@@ -946,7 +1157,8 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
         } else {
             keys
         };
-        let map = object(c, &path, keys, &[])?;
+        let optional = if op == "import" { display } else { op_optional(op) };
+        let map = object(c, &path, keys, optional)?;
         // a pattern's axis is an object (version 8 section 3); every other of these keys is text
         for k in ["id", "plane", "sketch", "body", "line", "target", "axis", "neutral"] {
             if let Some(x) = map.get(k).filter(|_| !(op == "pattern" && k == "axis")) {
@@ -1081,6 +1293,17 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
                         return Err(schema(&format!("{path}/occurrence/{k}")));
                     }
                 }
+                // version 16 section 4.1: the display name and appearance
+                if map.get("name").is_some_and(|n| !material_name(n)) {
+                    return Err(Error::new(
+                        "CAD_SCHEMA",
+                        format!("{path}/name"),
+                        "An import name is 1 to 80 characters, not only spaces.",
+                    ));
+                }
+                if let Some(a) = map.get("appearance") {
+                    check_appearance(a, &format!("{path}/appearance"))?;
+                }
             }
             "fillet" | "chamfer" => {
                 let size = if op == "fillet" { "radius" } else { "distance" };
@@ -1204,6 +1427,74 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
                     number(&map["count"], &format!("{path}/count"))?;
                 }
             }
+            // version 16 sections 5 and 6: keys and types; ranges and references come later
+            "repair" => {
+                number(&map["gap_mm"], &format!("{path}/gap_mm"))?;
+                for k in ["short_edge_mm", "sliver_mm"] {
+                    if let Some(x) = map.get(k) {
+                        number(x, &format!("{path}/{k}"))?;
+                    }
+                }
+                if map.get("patch_holes").is_some_and(|x| !x.is_boolean()) {
+                    return Err(schema(&format!("{path}/patch_holes")));
+                }
+            }
+            "defeature" => {
+                let mut sizes = 0;
+                for k in DEFEATURE_SIZES {
+                    if let Some(x) = map.get(k) {
+                        number(x, &format!("{path}/{k}"))?;
+                        sizes += 1;
+                    }
+                }
+                if sizes == 0 {
+                    return Err(Error::new(
+                        "CAD_SCHEMA",
+                        path,
+                        "A defeature gives at least one of holes_mm, fillets_mm and chamfers_mm.",
+                    ));
+                }
+                if let Some(keep) = map.get("keep") {
+                    for (k, f) in list(keep, &format!("{path}/keep"), KEEP_LIMIT)?.iter().enumerate() {
+                        reference(f, &format!("{path}/keep/{k}"))?;
+                    }
+                }
+            }
+            "enclosure" => {
+                let shape = map["shape"].as_str().unwrap_or("");
+                if !matches!(shape, "box" | "cylinder" | "sphere") {
+                    return Err(schema(&format!("{path}/shape")));
+                }
+                let around = &map["around"];
+                if *around != "all" {
+                    let around = list(around, &format!("{path}/around"), AROUND_LIMIT)?;
+                    let mut unique = HashSet::new();
+                    for (k, x) in around.iter().enumerate() {
+                        unique.insert(text(x, &format!("{path}/around/{k}"))?);
+                    }
+                    if unique.len() != around.len() {
+                        return Err(Error::new(
+                            "CAD_SCHEMA",
+                            format!("{path}/around"),
+                            "An enclosure names each body once.",
+                        ));
+                    }
+                }
+                check_margin(&map["margin"], shape, &format!("{path}/margin"))?;
+                // version 16 section 6.1: only a cylinder has an axis; a box's or sphere's would have no effect
+                if map.get("axis").is_some_and(|a| shape != "cylinder" || !matches!(a.as_str(), Some("x" | "y" | "z"))) {
+                    return Err(schema(&format!("{path}/axis")));
+                }
+                if map.get("subtract").is_some_and(|x| !x.is_boolean()) {
+                    return Err(schema(&format!("{path}/subtract")));
+                }
+            }
+            "cavity" => {
+                text(&map["from"], &format!("{path}/from"))?;
+                if map.get("void").is_some_and(|x| safe_integer(x).is_none()) {
+                    return Err(schema(&format!("{path}/void")));
+                }
+            }
             "offset_faces" | "delete_faces" => {
                 if op == "offset_faces" {
                     number(&map["distance"], &format!("{path}/distance"))?;
@@ -1238,7 +1529,8 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
 /// Whether a feature creates the body it names: every extrusion before version 5, an extrusion,
 /// revolve, sweep or loft with operation new, and an import (versions 5, 7 and 9).
 fn creates_body(c: &Value) -> bool {
-    c["op"] == "import"
+    // version 16 section 6: an enclosure and a cavity are new bodies
+    matches!(c["op"].as_str(), Some("import" | "enclosure" | "cavity"))
         || matches!(c["op"].as_str(), Some("extrude" | "revolve" | "sweep" | "loft"))
             && matches!(c.get("operation").and_then(Value::as_str), None | Some("new"))
 }
@@ -1788,6 +2080,13 @@ fn upgrade_v14(doc: &Value) -> Value {
     out["version"] = json!(15);
     out
 }
+/// Version 15 to version 16 (version 16 section 11): `version` becomes 16; a part document or an
+/// assembly keeps its kind. Nothing else changes.
+fn upgrade_v15(doc: &Value) -> Value {
+    let mut out = doc.clone();
+    out["version"] = json!(16);
+    out
+}
 /// Version 7 to version 8 (version 8 section 9): `version` becomes 8. Nothing else changes.
 fn upgrade_v7(doc: &Value) -> Value {
     let mut out = doc.clone();
@@ -1939,9 +2238,13 @@ thread_local! {
     /// not keep it. Empty when no document is being read (a check of a built value).
     static KEY_ORDERS: RefCell<HashMap<String, Vec<String>>> = RefCell::new(HashMap::new());
 }
-/// Whether the key order of the object at `path` is part of the grammar.
+/// Whether the key order of the object at `path` is part of the grammar: a study's, for its
+/// `element_order` (version 16 section 15.1), and those below.
 fn ordered_path(path: &str) -> bool {
     let p: Vec<&str> = path.split('/').collect();
+    if p.len() == 3 && p[1] == "studies" && p[2].parse::<usize>().is_ok() {
+        return true;
+    }
     p.len() == 4
         && p[2].parse::<usize>().is_ok()
         && ((p[1] == "materials" && TABLE_PROPERTIES.contains(&p[3]))
@@ -2111,6 +2414,41 @@ fn study_mesh_keys(kind: &str) -> &'static [&'static str] {
         _ => &["mesh"],
     }
 }
+/// The study kinds that take `element_order` from version 16 on (version 16 section 15.1).
+const ELEMENT_ORDER_KINDS: [&str; 2] = ["structural", "thermo_structural"];
+/// The first document version whose studies take `element_order` (version 16 section 15.1). It is one
+/// constant so that moving the key to a later version, should version 16 be released without it, is one
+/// change (version 16 section 11).
+const ELEMENT_ORDER_SINCE: u64 = 16;
+/// The keys that follow a study's `element_order`: its mesh settings, then its coupling (version 15
+/// section 5, version 16 section 15.1).
+const AFTER_ELEMENT_ORDER: [&str; 4] = ["mesh", "electric_mesh", "heat_mesh", "coupling"];
+/// A structural or thermo_structural study's `element_order` at `q/element_order` (version 16 section
+/// 15.1): after the study's other keys and before its mesh settings and coupling, a whole number
+/// (CAD_SCHEMA), 1 or 2 (CAD_RANGE). A whole number is judged as a coupling's iterations are. The key
+/// order is checked when the document being read gives it.
+fn check_element_order(map: &Map<String, Value>, q: &str) -> Result<()> {
+    let path = format!("{q}/element_order");
+    if let Some(keys) = written_order(q) {
+        let at = keys.iter().position(|k| k == "element_order").unwrap_or(0);
+        let after = |k: &String| AFTER_ELEMENT_ORDER.contains(&k.as_str());
+        if keys[..at].iter().any(after) || !keys[at + 1..].iter().all(after) {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                path,
+                "A study's element_order follows its other keys and comes before its mesh settings and coupling.",
+            ));
+        }
+    }
+    let safe = |x: f64| x.fract() == 0. && x.abs() <= MAX_SAFE as f64;
+    let Some(x) = map["element_order"].as_f64().filter(|x| safe(*x)) else {
+        return Err(Error::new("CAD_SCHEMA", path, "A study's element_order is a whole number."));
+    };
+    if x != 1. && x != 2. {
+        return Err(range(path, "A study's element_order is 1 or 2."));
+    }
+    Ok(())
+}
 /// The keys of a study's mesh settings, in the writers' order (version 15 section 5).
 const MESH_SETTING_KEYS: [&str; 2] = ["h_mm", "curve_tolerance_mm"];
 /// A study's mesh settings at `path` (version 15 section 5): an object of `h_mm` and
@@ -2220,13 +2558,20 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     })?;
     let allowed = if grammar >= 14 { coupling_keys(kind) } else { None };
     let meshes: &[&str] = if grammar >= 15 { study_mesh_keys(kind) } else { &[] };
+    let ordered = grammar >= ELEMENT_ORDER_SINCE && ELEMENT_ORDER_KINDS.contains(&kind);
     let mut optional = study_optional(kind).to_vec();
+    if ordered {
+        optional.push("element_order");
+    }
     optional.extend_from_slice(meshes);
     if allowed.is_some() {
         optional.push("coupling");
     }
     let map = object(x, q, keys, &optional)?;
     text(&map["id"], &format!("{q}/id"))?;
+    if map.contains_key("element_order") {
+        check_element_order(map, q)?;
+    }
     for k in meshes {
         if let Some(m) = map.get(*k) {
             if *k == "heat_mesh" && map.contains_key("heat") {
@@ -3894,6 +4239,68 @@ fn check_features(
                     .with_params(json!({"reason": "limit", "applications": applications, "limit": PATTERN_LIMIT})));
                 }
             }
+            // version 16 section 5: an edit of an earlier body in place
+            op @ ("repair" | "defeature") => {
+                earlier(&defs.bodies, s("body"), i, &path, "/body")?;
+                alive(&consumed, s("body"), i, &path)?;
+                if op == "repair" {
+                    let gap = c["gap_mm"].as_f64().unwrap_or(f64::NAN);
+                    if !(gap > 0. && gap <= GAP_LIMIT_MM) {
+                        return Err(range(format!("{path}/gap_mm"), "A repair gap must be above 0 and at most 1 mm."));
+                    }
+                    for k in ["short_edge_mm", "sliver_mm"] {
+                        if c.get(k).is_some_and(|v| !(v.as_f64().unwrap_or(f64::NAN) >= 0.)) {
+                            return Err(range(format!("{path}/{k}"), &format!("A repair's {k} must be at least 0 mm.")));
+                        }
+                    }
+                } else {
+                    for k in DEFEATURE_SIZES {
+                        if c.get(k).is_some_and(|v| !(v.as_f64().unwrap_or(f64::NAN) > 0.)) {
+                            return Err(range(format!("{path}/{k}"), &format!("A defeature's {k} must be above 0 mm.")));
+                        }
+                    }
+                    for r in c.get("keep").and_then(Value::as_array).into_iter().flatten() {
+                        face_order(r.as_str().unwrap_or_default(), i, &path)?;
+                    }
+                }
+            }
+            // version 16 section 6.1: the bodies before it that it is built around, and its margin's lengths
+            "enclosure" => {
+                if c["around"] == "all" {
+                    if !defs.bodies.iter().any(|(b, at)| *at < i && !consumed.contains_key(b)) {
+                        return Err(Error::new(
+                            "CAD_ENCLOSURE",
+                            path,
+                            "There is no body before the enclosure to build it around.",
+                        )
+                        .with_params(json!({"reason": "empty"})));
+                    }
+                } else {
+                    let around = c["around"].as_array().unwrap();
+                    for (k, b) in around.iter().enumerate() {
+                        let b = b.as_str().unwrap_or_default();
+                        earlier(&defs.bodies, b, i, &path, &format!("/around/{k}"))?;
+                        alive(&consumed, b, i, &path)?;
+                    }
+                    if around.is_empty() {
+                        return Err(Error::new("CAD_ENCLOSURE", path, "An enclosure is built around at least one body.")
+                            .with_params(json!({"reason": "empty"})));
+                    }
+                }
+                for (value, q) in margin_lengths(&c["margin"], &format!("{path}/margin")) {
+                    let mm = value * scale;
+                    if !(value >= 0. && mm <= MARGIN_LIMIT_MM) {
+                        return Err(range(q, "An enclosure margin must be between 0 and 1000000 mm.").with_params(
+                            json!({"value": value, "value_mm": mm, "limit_mm": if value < 0. { 0. } else { MARGIN_LIMIT_MM }}),
+                        ));
+                    }
+                }
+            }
+            // version 16 section 6.2: the void of an earlier body
+            "cavity" => {
+                earlier(&defs.bodies, s("from"), i, &path, "/from")?;
+                alive(&consumed, s("from"), i, &path)?;
+            }
             _ => {}
         }
     }
@@ -4046,50 +4453,54 @@ fn upgrade_value(raw: &[u8]) -> Result<Value> {
                 ),
             ));
         }
-        Some(1..=3) => upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?))))))))))),
+        Some(1..=3) => upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?)))))))))))),
         Some(4) => {
             validate(&value, 4)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&value)))))))))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&value))))))))))))
         }
         Some(5) => {
             validate(&value, 5)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&value))))))))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&value)))))))))))
         }
         Some(6) => {
             validate(&value, 6)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&value)))))))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&value))))))))))
         }
         Some(7) => {
             validate(&value, 7)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&value))))))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&value)))))))))
         }
         Some(8) => {
             validate(&value, 8)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&value)))))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&value))))))))
         }
         Some(9) => {
             validate(&value, 9)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&value))))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&value)))))))
         }
         Some(10) => {
             validate(&value, 10)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&value)))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&value))))))
         }
         Some(11) => {
             validate(&value, 11)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&value))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&value)))))
         }
         Some(12) => {
             validate(&value, 12)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&value)))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&value))))
         }
         Some(13) => {
             validate(&value, 13)?;
-            upgrade_v14(&upgrade_v13(&value))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&value)))
         }
         Some(14) => {
             validate(&value, 14)?;
-            upgrade_v14(&value)
+            upgrade_v15(&upgrade_v14(&value))
+        }
+        Some(15) => {
+            validate(&value, 15)?;
+            upgrade_v15(&value)
         }
         Some(VERSION) => value,
         _ => {
@@ -4113,6 +4524,7 @@ enum Place {
     Direction,
     Path,
     Section,
+    Margin,
     Workplane,
     Command,
     Point,
@@ -4162,7 +4574,20 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
         Place::Path if map.contains_key("sketch") => vec!["sketch"],
         Place::Path => vec!["axis", "pitch", "turns", "hand"],
         Place::Section => vec!["sketch"],
-        Place::Command => op_keys(s("op"), VERSION).unwrap_or(&[]).to_vec(),
+        // version 16 section 6.1: a cylinder's margin, or a box's per axis
+        Place::Margin if map.contains_key("radial") => vec!["radial", "axial"],
+        Place::Margin => vec!["x", "y", "z"],
+        // version 16 section 4.1: an import's display keys follow its version 7 keys
+        Place::Command if s("op") == "import" => {
+            let mut keys = op_keys("import", VERSION).unwrap_or(&[]).to_vec();
+            keys.extend_from_slice(&IMPORT_DISPLAY_KEYS);
+            keys
+        }
+        Place::Command => {
+            let mut keys = op_keys(s("op"), VERSION).unwrap_or(&[]).to_vec();
+            keys.extend_from_slice(op_optional(s("op")));
+            keys
+        }
         Place::Direction if map.contains_key("face") => vec!["face", "flip"],
         Place::Direction => vec!["plane", "axis", "flip"],
         Place::Point => vec!["id", "xy"],
@@ -4185,7 +4610,7 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
             keys
         }
         Place::Unresolved => vec!["face", "reason", "candidates", "part"],
-        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values", "mesh", "electric_mesh", "heat_mesh", "coupling"],
+        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values", "element_order", "mesh", "electric_mesh", "heat_mesh", "coupling"],
         // version 14 section 5
         Place::Coupling => vec!["thermoelastic", "tolerance_k", "iterations", "relaxation"],
         // version 15 section 5
@@ -4202,6 +4627,7 @@ fn child(place: Place, key: &str) -> Place {
         (Place::Command, "edges") => Place::Edge,
         (Place::Command, "direction" | "axis") => Place::Direction,
         (Place::Command, "path") => Place::Path,
+        (Place::Command, "margin") => Place::Margin,
         (Place::Path, "axis") => Place::Direction,
         (Place::Command, "sections") => Place::Section,
         (Place::Top, "workplanes") => Place::Workplane,

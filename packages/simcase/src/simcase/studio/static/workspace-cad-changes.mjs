@@ -311,6 +311,8 @@ function sourceFeature(doc,source){
  if((op==='pattern'&&/^[1-9]\d*$/.test(kind))||(op==='shell'&&kind==='inner'))return sourceFeature(doc,source.split('/').slice(2).join('/'));
  // a sweep's or loft's source <feature>/<sketch>/<kind>/<curve> (version 9 section 5)
  if(op==='sweep'||op==='loft'||kind==='cap'||kind==='wall'||kind==='floor')return first;
+ // version 16: a repair's patch, an enclosure's outer face and a cavity's wall belong to the feature
+ if(op==='repair'||op==='enclosure'||op==='cavity')return first;
  return commandsOf(doc).find(c=>FEATURES.has(c.op)&&c.sketch===first)?.id;
 }
 
@@ -394,7 +396,10 @@ export function transferRecorded(before,beforeReply,after,afterReply){
  * path, params}: the edit is refused and nothing else changes.
  */
 export async function transferThroughEdit(before,beforeReply,after,request){
- const afterReply=await request({...after,conditions:[]});
+ // a request that throws (a stopped wait, CAD_CANCELLED, or a failed connection) is a refusal: nothing changes
+ let afterReply;
+ try{afterReply=await request({...after,conditions:[]});}
+ catch(e){return {ok:false,refused:e?.message??String(e),code:e?.code??null,path:null,params:e?.params??null};}
  if(!afterReply?.ok){
   const {refused=null,code=null,path=null,params=null}=afterReply||{};
   return {ok:false,refused,code,path,params};

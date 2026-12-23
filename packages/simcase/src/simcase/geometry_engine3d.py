@@ -124,7 +124,7 @@ def need_meshloom(comp: Component):
         if exc.name != "meshloom":
             raise
         raise GeometryError(f"component {comp.name!r}: meshing it needs meshloom, which is not installed "
-                            "(pip install meshloom)", path=f"geometry.components.{comp.name}",
+                            "(build it from source: packages/meshloom of github.com/fieldalgo/openphysics)", path=f"geometry.components.{comp.name}",
                             code="E-CONTRACT") from None
     return meshloom
 

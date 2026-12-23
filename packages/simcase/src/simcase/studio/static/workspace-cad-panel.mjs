@@ -19,6 +19,8 @@ import {mountPhysicsPanels,pairRows} from './workspace-cad-materials.mjs';
 import {mountEdgeEditor} from './workspace-cad-edges.mjs';
 import {mountStudiesPanel} from './workspace-cad-studies.mjs';
 import {changedShape,mountShapeEditor,previewCandidate,previewFaces} from './workspace-cad-shapes.mjs';
+import {changedPrep,failedGroupsDetails,mountPrepEditor,prepPreviewDetails} from './workspace-cad-prep.mjs';
+const changedPrepCommand=p=>changedPrep(p?.base,p?.doc);
 import {mountSweepEditor} from './workspace-cad-sweeps.mjs';
 import {mountAssemblyPanels} from './workspace-cad-assembly-panel.mjs';
 import {mountContactRows} from './workspace-cad-contacts.mjs';
@@ -36,6 +38,8 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
  let facePick=null,pickNote=null,knownSketches=null;
  const controls={onPick:i=>facePick?facePick.pick(i):editor?.pick(i),onCamera:kind=>editor?.camera(kind)};
  const selection={face:null,faces:[],camera:'iso'};
+ // stage 8: a refusal's faces (the gap refusal) selected in the face list and marked in the view
+ const selectFaces=ctx=>faces=>{selection.faces=faces;ctx.render();};
  // version 6: the bodies selected for settings, and the notice of the last physics edit with its document
  const physicsState={bodies:new Set()};let physicsNotice=null;
  // version 7: the edge editor's state (kind, picking, picked pairs), kept across renders
@@ -46,9 +50,11 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
  const shapeState={};
  // version 9: the sweep and loft editor's state (its previews share shapeState.preview)
  const sweepState={};
+ // version 16: the clean-up and region editor's state (its previews share shapeState.preview)
+ const prepState={};
  // version 13: the assembly panels' state (the selected instance)
  const assemblyState={};
- function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm,latest?.settings?.curve_tolerance_mm);physicsState.bodies.clear();physicsNotice=null;for(const k of Object.keys(edgeState))delete edgeState[k];for(const k of Object.keys(studyState))delete studyState[k];for(const k of Object.keys(shapeState))delete shapeState[k];for(const k of Object.keys(sweepState))delete sweepState[k];for(const k of Object.keys(assemblyState))delete assemblyState[k];heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
+ function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm,latest?.settings?.curve_tolerance_mm);physicsState.bodies.clear();physicsNotice=null;for(const k of Object.keys(edgeState))delete edgeState[k];for(const k of Object.keys(studyState))delete studyState[k];for(const k of Object.keys(shapeState))delete shapeState[k];for(const k of Object.keys(sweepState))delete sweepState[k];for(const k of Object.keys(assemblyState))delete assemblyState[k];for(const k of Object.keys(prepState))delete prepState[k];heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
   Object.assign(sketching,{open:null,tool:'select',pending:[],selected:null});facePick=null;knownSketches=null;}
  function render(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal=null){
   // the version 5 editor takes over once the feature list's operations are passed in; until then a
@@ -125,7 +131,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
    const m={faces:reply.bodies.reduce((n,b)=>n+b.measure.faces,0),volume:reply.bodies.reduce((v,b)=>v+b.measure.volume,0)};
    metrics.textContent=word('Faces','면')+' '+m.faces+' · '+word('Volume','부피')+' '+m.volume.toLocaleString(ko?'ko-KR':'en-US',{maximumSignificantDigits:12})+' mm³';
    host.append(metrics);
-   const surface=mesh.render(inspector,ctx,doc,drafts,word);
+   const surface=mesh.render(inspector,ctx,doc,drafts,word,selectFaces(ctx));
    const display=surface||reply.display;
    if(surface)meshViewer??=new MeshView3D(document.createElement('canvas'),controls);
    else if(!viewer){
@@ -177,7 +183,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   // the unit of every part, placement and offset at once (track A's changeCadUnit takes an assembly)
   if(reply)unitSelect(inspector,doc,drafts,apply,word);
   if(reply?.display){
-   const surface=mesh.render(inspector,ctx,doc,drafts,word),display=surface||reply.display;
+   const surface=mesh.render(inspector,ctx,doc,drafts,word,selectFaces(ctx)),display=surface||reply.display;
    if(surface)meshViewer??=new MeshView3D(document.createElement('canvas'),controls);
    else viewer??=new View3D(document.createElement('canvas'),controls);
    const target=surface?meshViewer:viewer,canvas=target.canvas;
@@ -197,9 +203,9 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     runPoint:(pointDoc,study)=>{if(heat.runPoint(ctx,pointDoc,study,records,mesh.settings()))ctx.render();},
     runFresh:study=>{if(heat.runFresh(ctx,doc,study,records,mesh.settings()))ctx.render();},running:heat.running});
    const separated=pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='separated').map(r=>r.bodies);
-   mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,run:mesh.settings(),onSelect:()=>ctx.render()});
+   mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,run:mesh.settings(),onSelect:()=>ctx.render(),meshStats:mesh.stats(),reply});
   }
-  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState);
+  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx));
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   const text=refusal?.code?cadRefusal(refusal,refusal.doc??doc):null;
@@ -263,7 +269,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   if(reply)unitSelect(inspector,doc,drafts,apply,word);
   if(sketching.open)mountSketcher(host,doc,reply,sketching.open,{word,apply,state:sketching});
   else if(reply?.display){
-   const surface=mesh.render(inspector,ctx,doc,drafts,word),display=surface||(preview?.reply?.display??reply.display);
+   const surface=mesh.render(inspector,ctx,doc,drafts,word,selectFaces(ctx)),display=surface||(preview?.reply?.display??reply.display);
    if(surface)meshViewer??=new MeshView3D(document.createElement('canvas'),controls);
    else if(!viewer){
     viewer=new View3D(document.createElement('canvas'),controls);
@@ -304,9 +310,22 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     if(preview.refusal){const t=cadRefusal(preview.refusal,preview.doc);if(t)cadText(text,t);else text.textContent=preview.refusal.refused??'';bar.dataset.state='refused';}
     else if(preview.reply){const l=preview.label;cadText(text,{en:`Preview of ${l.en}: not recorded until Apply.`,ko:`${l.ko} 미리보기: 적용하기 전에는 기록하지 않습니다.`});bar.dataset.state='shown';}
     else{text.textContent=word('Previewing…','미리보는 중…');bar.dataset.state='pending';}
-    const ok=document.createElement('button');ok.type='button';ok.id='cad-preview-apply';ok.textContent=word('Apply','적용');ok.disabled=!preview.reply;ok.onclick=applyPreview;
+    // version 16 sections 5 and 6: a clean-up or region feature shows its measures, groups or report, and a large change
+    // waits for the user's confirmation before Apply
+    // the defeature this preview adds or changes, previewed again with another keep list (as an add or as an edit)
+    const keepFailed=keep=>{const c=changedPrepCommand(preview);if(!c||!ops)return;let next;
+     try{next=preview.base.commands.some(y=>y.id===c.id)?ops.editFeature(preview.base,c.id,{keep}):ops.addFeature(preview.base,{...c,keep});}catch(e){return;}
+     showPreview(next,preview.label);};
+    const prep=prepPreviewDetails(preview,reply,word,{
+     onKeep:keepFailed,
+     onConfirm:checked=>{preview.confirmed=checked;ctx.render();}});
+    const ok=document.createElement('button');ok.type='button';ok.id='cad-preview-apply';ok.textContent=word('Apply','적용');ok.disabled=!preview.reply||(prep.needsConfirm&&!preview.confirmed);ok.onclick=applyPreview;
     const no=document.createElement('button');no.type='button';no.id='cad-preview-cancel';no.textContent=word('Cancel','취소');no.onclick=()=>{shapeState.preview=null;ctx.render();};
     bar.append(text,' ',ok,' ',no);host.insertBefore(bar,canvas);
+    if(prep.node)host.insertBefore(prep.node,canvas);
+    // version 16 section 5.2: a defeature the kernel refused for some groups offers to keep them and preview again
+    const failed=failedGroupsDetails(preview,word,{onKeep:keepFailed});
+    if(failed)host.insertBefore(failed,canvas);
    }
    // version 8: while a preview is shown, the measures are the preview's
    const measured=(preview?.reply&&!surface)?preview.reply:reply;
@@ -328,6 +347,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
    }else target.edgePick=null;
    if(doc.version>=8&&!surface){
     mountShapeEditor(inspector,doc,shapeState,{word,ops,selection,label:treeLabels.addFeature,preview:showPreview,apply:(next,label)=>{shapeState.preview=null;treeApply(next,label);}});
+    if(doc.version>=16)mountPrepEditor(inspector,doc,prepState,{word,ops,label:treeLabels.addFeature,preview:showPreview,meshSize:mesh.sizeMm,reply});
     if(doc.version>=9)mountSweepEditor(inspector,doc,sweepState,{word,ops,selection,label:treeLabels.addFeature,preview:showPreview,apply:(next,label)=>{shapeState.preview=null;treeApply(next,label);}});
     // the faces of a previewed pattern's copies, shell's inner walls, or sweep or loft are lit
     const made=preview?.reply&&changedShape(preview.base,preview.doc);
@@ -349,8 +369,8 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   // version 10 (cad_document_v10.md section 5): the studies, edited as the model is; a run names one
   // version 11: the touching pairs set as separated, which a structural study warns about
   const separated=doc.version>=11?pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='separated').map(r=>r.bodies):[];
-  if(doc.version>=10&&reply)mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,run:mesh.settings(),onSelect:()=>ctx.render()});
-  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState);
+  if(doc.version>=10&&reply)mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,run:mesh.settings(),onSelect:()=>ctx.render(),meshStats:mesh.stats(),reply});
+  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx));
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   const text=refusal?.code?cadRefusal(refusal,refusal.doc??doc):null;

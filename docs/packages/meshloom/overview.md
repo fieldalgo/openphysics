@@ -581,8 +581,10 @@ names may change before the mesher's public API.
   halving the step when none improves, down to 1/1000 of it (at most 200 rounds), and
   maximizes min(worst q / 0.30, smallest dihedral / 15°) over the vertex's star. A position
   is kept only when every tetrahedron of the star stays positive (exact orient3d), the
-  score rises, no floor that held in the star is broken, and V7's bound holds. `stats`
-  counts the moves (`floor_moves`). A mesh with no tetrahedron below the floors is the
+  score rises, no floor that held in the star is broken, and V7's bound holds. The search
+  depends on the star alone, so a vertex whose search moved nothing is not searched again
+  until a vertex of its star moves. `stats` counts the moves (`floor_moves`) and the
+  searches (`floor_searches`). A mesh with no tetrahedron below the floors is the
   same, bit for bit, as without this step: C1, C4, C5 and C11 at h = 0.1 are unchanged.
   `torus(0.2)` changes, from a smallest dihedral angle of 13.7° to 15.0°.
 
@@ -613,7 +615,9 @@ macOS 11 x86_64 and arm64, and Windows x64. Elsewhere `pip` builds the sdist,
 which needs a Rust toolchain and maturin; without a kernel, `kernel_available()`
 is `False` and `generate3d` raises `KernelUnavailable`.
 
-From a checkout (repository root):
+OpenPhysics 0.0.2 does not upload meshloom to PyPI, where the name holds only the empty
+`0.0.1` reservation: `pip install meshloom` gives no mesher. Install it from a checkout
+(repository root):
 
 ```bash
 rustup toolchain install 1.97.0 --profile minimal --component rust-src

@@ -999,9 +999,11 @@ Windows에서는 `pywin32`와 `pywin32-ctypes`도 있습니다(`sys_platform == 
 사전 검사 묶음, 배포물 빌드, Studio Node 검사는 이 워크플로에서 돌지 않습니다.
 
 `meshloom wheels` 워크플로(`.github/workflows/meshloom-wheels.yml`)는 [3D 계획](packages/meshine/validation3d.md)의
-V30을 판정합니다. 수동 실행으로만 돕니다. `release.yml`의 `build`, `kernel`, `assemble` job을 바꾸지 않고 그대로 옮겨
-릴리스 파일을 만듭니다(`build`는 gate job을 기다리지 않습니다). 옮긴 job이 `release.yml`과 달라지거나 워크플로에 배포 수단이
-생기면 `tools/tests/test_meshloom_wheels_workflow.py`가 실패합니다. 그다음 `tools/check_meshloom_wheels.py`가 meshloom
+V30을 판정합니다. 수동 실행으로만 돕니다. `release.yml`의 `build` job을 그대로 옮긴 것(gate job만 기다리지 않음)과
+이 워크플로에만 있는 `kernel`, `assemble` job으로 파일을 만듭니다. 두 job은 meshloom의 wheel을 그 sdist에서 플랫폼마다(manylinux
+2.17 x86_64·aarch64, macOS 11 x86_64·arm64, Windows x64) 빌드하고, `check_distributions.py --assemble`이 로컬 wheel을 이것들로
+바꾼 뒤 `SHA256SUMS`를 다시 씁니다. 릴리스는 아직 meshloom을 올리지 않으므로 `release.yml`에는 두 job이 없습니다. `build`가
+`release.yml`과 달라지거나 워크플로에 배포 수단이 생기면 `tools/tests/test_meshloom_wheels_workflow.py`가 실패합니다. 그다음 `tools/check_meshloom_wheels.py`가 meshloom
 파일을 그것이 빌드된 플랫폼에서 확인합니다.
 - 플랫폼 휠 다섯 개를 각자 플랫폼의 러너(`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15-intel`, `macos-15`,
   `windows-2022`)에서 Python 3.12와 3.15로;
@@ -1149,17 +1151,20 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
 `CAD on macOS and Windows` 워크플로(`.github/workflows/cad-platforms.yml`)는
 `macos-15`(arm64)와 `windows-2022`에서 고정된 SolidCraft 커밋으로
 `tools/studio_cad/build.py`를 실행해 선택 기능인 Studio CAD 작업기를 빌드하고, 그 OS에서 CAD
-수용 시험 서른일곱 개를 돌립니다. 정상 열 실행과 저장 후 다시 열기(4단계 `H2`·`B4`), 정상 줄 열
+시험 일흔다섯 개를 돌립니다. 정상 열 실행과 저장 후 다시 열기(4단계 `H2`·`B4`), 정상 줄 열
 실행(6a단계 `EJ2`), 탄성·열탄성 실행(6b단계 `EL1`·`TE2`), STEP 왕복과 문서 저장(5a단계
 `R2`·`V2`), 전기 훑기와 MSH 내보내기(6c단계 `SW8`·`EX1`), replay 시간 사례 `X3t`(NIST CTC-05를 h 8 mm로 메시용 replay해 절대 16.75 s 안,
 7c단계)와 `LM5`(F = 400 모델), 7c단계 접촉 사례
-`test_cad_stage7c_contacts.py`(RC1–RC13b, 시험 21개), 7d단계 전달 사례 `test_cad_transfer_runner.py`의
+`test_cad_stage7c_contacts.py`(RC1–RC13b, 시험 21개), 납작한 사면체 제거 `test_studio_cad_flat.py`(시험 14개, 하나는 비트 단위 비교), 7d단계 전달 사례 `test_cad_transfer_runner.py`의
 `TR1`·`TR3a`·`TR6`·`TR7`·`TR8`(보간, 보존 투영, 한도 안에서 원천 메시 밖에 있는 절점, `CAD_TRANSFER` 거부, 버전 14
-기록과 비트 단위로 같음), 그리고 `studio_cad_worker_v8.cjs`입니다. 사례가 건너뛰어지거나 없으면 작업이
+기록과 비트 단위로 같음), `test_studio_cad_broken_files.py`의 깨진 STEP·IGES 파일 172개(시험 4개, Linux에서
+기록한 답과 비교), 가져오기의 단위와 크기 시험(`test_studio_cad_step_units.py` 18개,
+`test_studio_cad_import_extent.py` 5개), 그리고 `studio_cad_worker_v8.cjs`입니다. 사례가 건너뛰어지거나 없으면 작업이
 실패합니다. 수동 실행과, 작업기·Studio 서버·meshloom·CAD 사례를 바꾸는 `main` 푸시에서
 돕니다. 카나리처럼 필수 `tests` 검사에 들어가지 **않고** 동시성 그룹도 없어 main 검증
 대기열은 그대로입니다. `validate.yml`은 여전히 Ubuntu에서만 작업기를 빌드하고 CAD 사례를
-돌립니다.
+돌립니다. 두 워크플로 모두 작업기 바로 뒤에 작업기의 Rust 단위 시험(`build.py --test`)을 빌드해
+돌립니다. `validate.yml`에서는 캐시 키가 같은 소스를 덮으므로 작업기를 다시 빌드할 때만 돌립니다.
 
 ## 결과 읽기
 
@@ -1217,7 +1222,7 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
 ## 배포(PyPI)
 
 `Release` 워크플로(`.github/workflows/release.yml`)는 GitHub 릴리스가 게시되면 배포판
-아홉 개를 PyPI에 올립니다. 태그만 push해서는 아무것도 올라가지 않고, 검증 워크플로가 이
+아홉 개 가운데 `meshloom`을 뺀 여덟 개를 PyPI에 올립니다. 태그만 push해서는 아무것도 올라가지 않고, 검증 워크플로가 이
 워크플로를 시작하지도 않습니다. 작업은 순서대로 돕니다.
 
 1. **gate**: 릴리스 커밋에서 `validate.yml`이 이미 성공했는지 봅니다. 시험을 다시 돌리지는
@@ -1225,13 +1230,13 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
    성공한 뒤 워크플로를 다시 실행하세요.
 2. **build**: `tools/check_release_version.py --tag <tag>`, 이어서
    `OPENPHYSICS_DOCS_REF`를 그 태그로 두고 `tools/check_distributions.py --build-only`.
-   **kernel**과 **assemble**: meshloom의 wheel을 그 sdist에서 릴리스 플랫폼마다(manylinux 2.17
-   x86_64·aarch64, macOS 11 x86_64·arm64, Windows x64) 고정한 도구 모음과 maturin으로 빌드하고,
-   `check_distributions.py --assemble`이 로컬 meshloom wheel을 이것들로 바꾼 뒤 하나씩 확인하고
-   `SHA256SUMS`를 씁니다.
+   **select**: `check_distributions.py --select-release`가 `meshloom`(그 스크립트의 `NOT_RELEASED`)의
+   파일을 빼고 남은 파일 16개로 `SHA256SUMS`를 다시 씁니다. meshloom은 다른 배포판과 함께 빌드하고
+   검사하지만 아직 올리지 않습니다.
 3. **install**: Linux·macOS·Windows에서 Python 3.12와 3.15로
    `tools/check_release_install.py --wheels`를 실행하며, 제3자 의존성은 PyPI에서 해석합니다.
-   설치된 패키지의 smoke 검사이며 시험 전체가 아닙니다.
+   설치된 패키지의 smoke 검사이며 시험 전체가 아닙니다. `meshloom`이 설치되지 않았고, 그것이 필요한
+   메시에서 simcase가 그 이름을 밝히며 거부하는지도 확인합니다.
 4. **publish**: `v*` 태그만 받는 GitHub 환경 `pypi`에서 PyPI trusted publishing(OIDC, 저장한
    토큰 없음)으로 올립니다. 의존 대상을 먼저, `openphysics`를 마지막에 올립니다. 각 PyPI
    프로젝트에는 owner `fieldalgo`, repository `openphysics`, workflow `release.yml`,
@@ -1253,7 +1258,7 @@ python -m build --no-isolation --outdir .validation/simcase packages/simcase
 python -m twine check --strict .validation/simcase/*
 ```
 
-배포판 아홉 개는 하나의 버전으로 함께 릴리스합니다. 버전을 바꿀 때는 모든
+배포판 아홉 개는 버전 하나를 함께 씁니다. 버전을 바꿀 때는 모든
 `packages/<name>/pyproject.toml`과 각 import 패키지의 `__version__`, meshloom의 `Cargo.toml`을 바꾸고, 우리 배포판
 사이의 의존성은 그 마이너 계열 안(0.0.2라면 `>=0.0.2,<0.1`, 0.1.x라면 `>=0.1.0,<0.2`)으로 두되 `simcase`는 내부
 `physmat.kernels`와 `galerkin.kernels`를 부르므로 `physmat`과 `galerkin`을, `sipi`는 내부 `galerkin.kernels`를

@@ -37,7 +37,7 @@ function runReads(d,run){
  * The part of a document that a run of `study` (an ID, or null for the steady heat route) reads, for
  * deciding whether a saved run is current (cad_document_v10.md section 10, cad_document_v11.md
  * section 10): the document without the model `name`, every material and study `name`, `next_id`,
- * every study the run does not read, the conditions of categories the run does not read, and the
+ * every import's display `name` and `appearance` (version 16 section 4.1), every study the run does not read, the conditions of categories the run does not read, and the
  * optional material properties it does not use. A record is current when this view of its document
  * equals this view of the current document (and its settings equal the run settings shown). A document
  * of an older version is read as the current version first (an upgrade adds nothing a run reads), so a
@@ -47,6 +47,9 @@ export function cadRecordView(doc,study=null){
  let d;
  try{d=doc?.version<CAD_DOCUMENT_VERSION?readCadDocument(doc):structuredClone(doc);}catch{d=structuredClone(doc);}
  delete d.name;delete d.next_id;
+ // version 16 section 4.1: an import's name and appearance are display only (no mesh key, no record)
+ for(const commands of [d.commands,...(d.parts??[]).map(p=>p?.commands)])
+  if(Array.isArray(commands))for(const c of commands)if(c?.op==='import'){delete c.name;delete c.appearance;}
  const run=study===null?null:(d.studies??[]).find(x=>x.id===study)??null;
  const found=study===null?{reads:READS.steady_heat,studies:[]}:runReads(d,run);
  const reads=found.reads??{categories:['thermal','electric','structural','mesh_size'],unused:[]};
@@ -150,8 +153,9 @@ export const isCadHeatType=type=>type==='cad-steady-heat-v1'||type==='cad-steady
 const positive=x=>Number.isFinite(x)&&x>0;
 const count=x=>Number.isSafeInteger(x)&&x>0;
 const triple=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite);
-/** A face reference: four or more IDs joined by '/' (version 4 section 5, version 5 section 7). */
-const FACE_REFERENCE=/^[A-Za-z0-9_.-]{1,64}(\/[A-Za-z0-9_.-]{1,64}){3,}$/;
+// a face reference: its body, its feature, then at least one part more; an enclosure's faces (version 16 section 6.1)
+// have exactly one, <body>/<enclosure>/<side>, the others two or more (<body>/<feature>/<sketch>/<role>, …)
+const FACE_REFERENCE=/^[A-Za-z0-9_.-]{1,64}(\/[A-Za-z0-9_.-]{1,64}){2,}$/;
 function packed(s,bytes){
  if(typeof s!=='string'||s.length!==4*Math.ceil(bytes/3)||!/^[A-Za-z0-9+/]*={0,2}$/.test(s))return false;
  const padding=s.endsWith('==')?2:s.endsWith('=')?1:0;
@@ -243,7 +247,7 @@ const SURFACE_V3=['origin_m','unit','faces','regions','counts','positions','indi
 function isV3(r){
  if(!exactly(r,r.maps==='not kept'?TOP_V3:[...TOP_V3,'field','surface']))return false;
  const d=r.document;
- if(!isCadDocument(d)||![6,7,8,9,10,11,12,13,14,15].includes(d.version))return false;
+ if(!isCadDocument(d)||![6,7,8,9,10,11,12,13,14,15,16].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
  const bodies=liveBodies(d),material=new Map(d.bodies.map(b=>[b.body,b]));
  if(!bodies.length||d.conditions.some(c=>c.unresolved.length)||!bodies.every(b=>material.get(b)?.material!==undefined))return false;
@@ -587,7 +591,7 @@ export function isCadStudyRecord(r){
  if(!exactly(r,[...TOP_STUDY,...V15_TOP.filter(k=>Object.hasOwn(r,k)),...(r.maps==='not kept'?[]:['field','surface'])])
     ||typeof r.run!=='string'||!r.run)return false;
  const d=r.document;
- if(!isCadDocument(d)||![10,11,12,13,14,15].includes(d.version))return false;
+ if(!isCadDocument(d)||![10,11,12,13,14,15,16].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
  const study=d.studies.find(x=>x.id===r.study);
  if(!study||d.conditions.some(c=>c.unresolved.length))return false;
@@ -754,7 +758,7 @@ export function isCadStructuralRecord(r){
  if(!exactly(r,[...TOP_STUDY,...V15_TOP.filter(k=>Object.hasOwn(r,k)),...(r.maps==='not kept'?[]:['field','surface'])])
     ||typeof r.run!=='string'||!r.run)return false;
  const d=r.document;
- if(!isCadDocument(d)||![11,12,13,14,15].includes(d.version))return false;
+ if(!isCadDocument(d)||![11,12,13,14,15,16].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
  const study=d.studies.find(x=>x.id===r.study);
  if(!study||!['structural','thermo_structural'].includes(study.kind)||d.conditions.some(c=>c.unresolved.length))return false;

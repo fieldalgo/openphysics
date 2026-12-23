@@ -6,7 +6,8 @@
 // changes and deletes studies. A kind change keeps the study's ID and name and drops the fields the new
 // kind does not take; the panel keeps the dropped values for the session (section 7), not the document.
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
-import {CAD_STUDY_LIMIT,CAD_STEP_LIMIT,CAD_SAVED_LIMIT,cadSavedTimes,CAD_STUDY_MESH_KEYS} from './workspace-cad-schema.mjs';
+import {CAD_STUDY_LIMIT,CAD_STEP_LIMIT,CAD_SAVED_LIMIT,cadSavedTimes,CAD_STUDY_MESH_KEYS,CAD_ELEMENT_ORDER_KINDS} from './workspace-cad-schema.mjs';
+import {ORDER_WORDS,orderNotes} from './workspace-cad-element-order.mjs';
 import {cadResolvedMeshSettings} from './workspace-cad-physics.mjs';
 import {mountSweepEditor,newSweepFields,sweepText} from './workspace-cad-parameter-sweeps.mjs';
 
@@ -250,9 +251,11 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
  * kind change dropped. options: word, ops (track A's study operations: addStudy(doc, {name, kind}),
  * editStudy(doc, id, set), deleteStudy(doc, id); null: read-only), apply(next, label), nodes (the
  * node count of the model's mesh when one is shown, for the size preview), run (the run's mesh settings
- * {h_mm, curve_tolerance_mm?}, version 15: what an empty mesh field takes), onSelect(id).
+ * {h_mm, curve_tolerance_mm?}, version 15: what an empty mesh field takes), onSelect(id); version 16 section 15:
+ * meshStats ({nodes, tetrahedra} of the mesh shown, or null) and reply (the model reply, its faces' surfaces),
+ * for what a study at second order costs and its curved faces that carry conditions.
  */
-export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,separated=[],run:runMesh=null,onSelect=()=>{}}){
+export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,separated=[],run:runMesh=null,onSelect=()=>{},meshStats=null,reply=null}){
  state.kept??={};
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const studies=doc.studies??[];
@@ -354,6 +357,12 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
     L(word('Element size (mm)','요소 크기 (mm)'),h),' ',L(word('Curve tolerance (mm)','곡선 허용 오차 (mm)'),t));
   }
   const meshHelp=el('p',{className:'cad-mesh-help'},word('Empty fields take the run\'s mesh settings.','빈 칸은 실행의 메시 설정을 씁니다.'));
+  // version 16 section 15: a structural study's element order (1, the default, is not written)
+  const order=el('select',{id:'cad-study-order'});
+  for(const [v,[en,ko]] of Object.entries(ORDER_WORDS))order.add(new Option(word(en,ko),v));
+  order.value=String(s.element_order??kept.element_order??1);
+  const orderNote=el('div',{id:'cad-study-order-notes'});
+  const orderBox=el('fieldset',{className:'cad-study-order',id:'cad-study-element-order'},el('legend',{},word('Elements','요소')),L(word('Element order','요소 차수'),order),orderNote);
   const meshLine=el('p',{id:'cad-study-meshes'});
   const meshFields=key=>{const {h,t}=meshInputs[key];return meshOf({h_mm:h.value===''?undefined:h.valueAsNumber,curve_tolerance_mm:t.value===''?undefined:t.valueAsNumber});};
   const size=el('p',{id:'cad-study-size'});
@@ -364,6 +373,7 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    if(k==='thermo_structural'){d.reference_kelvin=reference.valueAsNumber;if(heat.value)d.heat=heat.value;}
    for(const key of meshKeysOf(k,{version:doc.version,heat:d.heat})){const m=meshFields(key);if(m)d[key]=m;}
    if(doc.version>=14){const cp=couplingOf(k,couplingFields());if(cp)d.coupling=cp;}
+   if(doc.version>=16&&CAD_ELEMENT_ORDER_KINDS.includes(k)&&order.value==='2')d.element_order=2;
    return d;
   };
   const sync=()=>{
@@ -372,6 +382,9 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    overlap.hidden=!separated.length||!['structural','thermo_structural'].includes(k);
    couplingBox.hidden=doc.version<14||!COUPLING_KINDS[k];thermoLabel.hidden=k!=='thermo_structural';
    couplingNote.replaceChildren();for(const t of couplingNotices(doc,d)){const p=el('p',{});cadText(p,t);couplingNote.append(p);}
+   orderBox.hidden=doc.version<16||!CAD_ELEMENT_ORDER_KINDS.includes(k);
+   orderNote.replaceChildren();
+   if(!orderBox.hidden)for(const t of orderNotes(doc,d,reply,meshStats)){const p=el('p',{dataset:{note:t.key}});cadText(p,t);orderNote.append(p);}
    const takes=meshKeysOf(k,{version:doc.version,heat:d.heat});
    for(const [key,b] of Object.entries(meshBoxes))b.hidden=!takes.includes(key);
    meshHelp.hidden=!takes.length;
@@ -383,7 +396,7 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    else size.textContent='';
   };
   for(const input of [name,kindSel,timed,initial,end,steps,every,reference,heat,tolerance,iterations,relaxation,...Object.values(meshInputs).flatMap(x=>[x.h,x.t])])input.addEventListener('input',sync);
-  thermoelastic.addEventListener('change',sync);heat.addEventListener('change',sync);
+  thermoelastic.addEventListener('change',sync);heat.addEventListener('change',sync);order.addEventListener('change',sync);
   kindSel.addEventListener('change',sync);timed.addEventListener('change',sync);
   const go=el('button',{type:'submit'},word('Apply','적용'));
   form.onsubmit=e=>{e.preventDefault();
@@ -413,12 +426,15 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    }
    // version 14: the coupling as written; null clears it (a kind that takes none, or every field at its default)
    if(doc.version>=14&&JSON.stringify(d.coupling??null)!==JSON.stringify(s.coupling??null)){set.coupling=d.coupling??null;keys.push('coupling');}
+   // version 16 section 15.1: 1 removes the key (track A's editStudy); a kind change keeps it only on the structural kinds
+   if(doc.version>=16&&CAD_ELEMENT_ORDER_KINDS.includes(d.kind)&&(d.element_order??1)!==((Object.hasOwn(set,'element_order')?set.element_order:s.element_order)??1)){
+    set.element_order=d.element_order??1;keys.push('element order');}
    if(!keys.length)return;
    run(()=>ops.editStudy(doc,s.id,set),label(`Edit study ${s.name}`,`스터디 ${s.name} 변경`));
   };
   const del=el('button',{type:'button',id:'cad-study-delete'},word('Delete study','스터디 삭제'));
   del.onclick=()=>run(()=>ops.deleteStudy(doc,s.id),label(`Delete study ${s.name}`,`스터디 ${s.name} 삭제`));
-  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,meshBoxes.mesh,meshBoxes.electric_mesh,meshBoxes.heat_mesh,meshHelp,meshLine,couplingBox,overlap,size,el('p',{},go,' ',del));
+  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,meshBoxes.mesh,meshBoxes.electric_mesh,meshBoxes.heat_mesh,meshHelp,meshLine,orderBox,couplingBox,overlap,size,el('p',{},go,' ',del));
   box.append(form);sync();
  }
  box.append(note);

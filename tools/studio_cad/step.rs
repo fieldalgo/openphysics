@@ -7,6 +7,8 @@
 //! the settings the contract fixes: tolerance healing on, the default validation mode and rigor.
 use crate::document::Error;
 use crate::snap;
+use crate::units;
+use std::collections::HashMap;
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 
@@ -28,6 +30,86 @@ fn refused(reason: &str, message: impl Into<String>, params: Value) -> Error {
     let mut params = params;
     params["reason"] = json!(reason);
     Error::coded("CAD_IMPORT", message).with_params(params)
+}
+
+/// The most faces a `nonmanifold` refusal names (v16 section 4.4).
+pub const MAX_NONMANIFOLD_FACES: usize = 20;
+
+/// The refusal of a file from which the reader made no solid (v16 section 4.4): `nonmanifold` when
+/// edges are each used by three or more faces (a solid and a face beside it that shares its edges came
+/// in as one face set), with their count and the faces using them (at most 20, increasing); else
+/// version 7's `empty`.
+pub fn no_solid(text: &str) -> Error {
+    match edges_over_two(text) {
+        Some((n, mut faces)) => {
+            faces.truncate(MAX_NONMANIFOLD_FACES);
+            nonmanifold(n, &faces)
+        }
+        None => refused("empty", "The STEP file has no solid", json!({})),
+    }
+}
+
+/// The `nonmanifold` refusal for `n` edges used by three or more faces, naming `faces`.
+pub fn nonmanifold(n: usize, faces: &[u64]) -> Error {
+    let message = format!(
+        "The file has no solid: {n} edge{} used by three or more faces, so a solid and a face sharing its edges could not be told apart",
+        if n == 1 { " is" } else { "s are" }
+    );
+    refused("nonmanifold", message, json!({"edges_over_two": n, "faces": faces}))
+}
+
+/// The edges of a STEP text each used by three or more faces: their number and the faces (face
+/// entity numbers, `ADVANCED_FACE` or `FACE_SURFACE`) that use them, increasing; `None` when no
+/// edge is.
+pub fn edges_over_two(text: &str) -> Option<(usize, Vec<u64>)> {
+    let entities: HashMap<u64, &str> = text
+        .lines()
+        .filter_map(|l| {
+            let l = l.trim().strip_prefix('#')?;
+            let (n, rest) = l.split_once('=')?;
+            Some((n.trim().parse().ok()?, rest.trim()))
+        })
+        .collect();
+    let refs = |t: &str| -> Vec<u64> {
+        let b = t.as_bytes();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < b.len() {
+            if b[i] == b'#' {
+                let j = (i + 1..b.len()).find(|&j| !b[j].is_ascii_digit()).unwrap_or(b.len());
+                if let Ok(n) = t[i + 1..j].parse() {
+                    out.push(n);
+                }
+                i = j;
+            } else {
+                i += 1;
+            }
+        }
+        out
+    };
+    let is = |id: u64, kind: &str| entities.get(&id).is_some_and(|t| t.starts_with(kind) && t[kind.len()..].trim_start().starts_with('('));
+    let mut uses: HashMap<u64, Vec<u64>> = HashMap::new();
+    for (&face, t) in &entities {
+        if !(t.starts_with("ADVANCED_FACE") || t.starts_with("FACE_SURFACE")) || !(is(face, "ADVANCED_FACE") || is(face, "FACE_SURFACE")) {
+            continue;
+        }
+        for bound in refs(t).into_iter().filter(|&b| is(b, "FACE_BOUND") || is(b, "FACE_OUTER_BOUND")) {
+            let Some(loop_) = entities.get(&bound).and_then(|b| refs(b).into_iter().find(|&l| is(l, "EDGE_LOOP"))) else { continue };
+            for oe in entities.get(&loop_).map(|l| refs(l)).unwrap_or_default().into_iter().filter(|&o| is(o, "ORIENTED_EDGE")) {
+                if let Some(edge) = entities.get(&oe).and_then(|o| refs(o).into_iter().find(|&e| is(e, "EDGE_CURVE"))) {
+                    uses.entry(edge).or_default().push(face);
+                }
+            }
+        }
+    }
+    let over: Vec<&Vec<u64>> = uses.values().filter(|f| f.len() >= 3).collect();
+    if over.is_empty() {
+        return None;
+    }
+    let mut faces: Vec<u64> = over.iter().flat_map(|f| f.iter().copied()).collect();
+    faces.sort_unstable();
+    faces.dedup();
+    Some((over.len(), faces))
 }
 
 /// The placement path of every body the reader made: (occurrence, product names), by body
@@ -74,7 +156,12 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
     }
     let text = object.get("text").and_then(Value::as_str).ok_or_else(|| Error::new("CAD_SCHEMA", "/text", "A STEP list request needs its text"))?;
     let imp = read_for_list(text)?;
-    Ok(list_reply(&imp, PROTOCOL, text))
+    let mut reply = list_reply(&imp, PROTOCOL, text);
+    // the length unit the file states for each solid (v16 section 4.6), which the kernel does not keep
+    if let Some(file) = units::Units::read(text) {
+        units::into_listing(&mut reply, &file)?;
+    }
+    Ok(reply)
 }
 
 /// The reader's import of `text` for a listing: refused when the reader cannot read it (`read`),
@@ -82,28 +169,53 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
 /// in the import cache, for the replays that import one of them (section 4).
 pub fn read_for_list(text: &str) -> Result<kernel::StepImport, Error> {
     pin_reader();
-    let imp = kernel::step_import(text).map_err(|e| {
+    let dir = cache();
+    let sha = sha256_hex(text.as_bytes());
+    // With a cache the listing reads as a replay does, through the kernel's import store, so that the
+    // replay of a solid the user picks next finds the read and its check done.
+    let read = match dir.as_deref() {
+        Some(d) => read_whole(text, &sha, Some(d)).and_then(|imp| checked(&imp)),
+        None => kernel::step_import(text),
+    };
+    let imp = read.map_err(|e| {
         let message = e.to_string();
         // The pinned reader refuses a file that holds no body with this sentence rather than
         // returning an empty list (cad_document_v7.md section 13): that is `empty`, not `read`.
         if message.contains("STEP import: no bodies") {
-            refused("empty", "The STEP file has no solid", json!({}))
+            no_solid(text)
         } else {
             refused("read", message.clone(), json!({"message": message}))
         }
     })?;
     if imp.bodies.is_empty() {
-        return Err(refused("empty", "The STEP file has no solid", json!({})));
+        return Err(no_solid(text));
     }
     if imp.bodies.len() > MAX_SOLIDS {
         let message = format!("The STEP file has {} solids, more than the {MAX_SOLIDS} that can be listed", imp.bodies.len());
         return Err(refused("read", message.clone(), json!({"message": message})));
     }
     // The slot of each solid, for the replays that import one of them (section 4's cache).
-    if let Some(dir) = cache() {
-        keep_slots(&dir, &sha256_hex(text.as_bytes()), &imp);
+    if let Some(dir) = dir {
+        keep_slots(&dir, &sha, &imp);
     }
     Ok(imp)
+}
+
+/// The import `kernel::step_import` returns, from a shared one: once the reader's check of the parts has
+/// ended, with the parts it healed in place of those read and what it found after the read's own warnings
+/// and issues.
+fn checked(imp: &kernel::StepImport) -> Result<kernel::StepImport, kernel::KernelError> {
+    let report = imp.report.settled().ok_or_else(|| kernel::KernelError::Failed("STEP import cancelled".into()))?;
+    let mut out = imp.clone();
+    for healed in imp.report.checks.wait_heals().iter().flat_map(|h| h.bodies()) {
+        if let Some(b) = out.bodies.get_mut(healed.index) {
+            b.body = healed.body.clone();
+            b.face_origin.clone_from(&healed.face_origin);
+        }
+    }
+    out.warnings.extend(report.issues.iter().skip(imp.report.issues.len()).map(|i| i.detail.clone()));
+    out.report = report;
+    Ok(out)
 }
 
 /// The `--step-list` reply for a file the reader read: its schema, originating system, warnings and
@@ -261,16 +373,58 @@ fn pending_write(path: std::path::PathBuf, bytes: Vec<u8>) {
 /// Write what this request read into the cache, if it took no longer than the budget (`BUDGET_ENV`);
 /// otherwise drop it. Each entry is written whole or not at all: another worker may read it meanwhile.
 pub fn commit_cache(elapsed: std::time::Duration) {
+    // The kernel hands its entries over on threads of its own, after its check of the parts.
+    kernel::wait_for_kept_imports();
     let Ok(mut pending) = PENDING.lock() else { return };
     let entries = std::mem::take(&mut *pending);
     let budget = std::env::var(BUDGET_ENV).ok().and_then(|s| s.parse::<f64>().ok());
     if budget.is_some_and(|b| !(elapsed.as_secs_f64() <= b)) {
         return;
     }
+    let mut dirs = std::collections::BTreeSet::new();
     for (path, bytes) in entries {
         let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
-        if std::fs::write(&tmp, &bytes).is_ok() {
-            let _ = std::fs::rename(&tmp, &path);
+        // A directory that cannot be written, or a full disk: nothing is kept, and nothing is left behind.
+        if std::fs::write(&tmp, &bytes).and_then(|()| std::fs::rename(&tmp, &path)).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        if let Some(dir) = path.parent() {
+            dirs.insert(dir.to_path_buf());
+        }
+    }
+    for dir in dirs {
+        trim(&dir, CACHE_BYTES);
+    }
+}
+
+/// The most the cache directory holds, in bytes; a NIST file's whole read takes 0.7 to 2.5 MB.
+const CACHE_BYTES: u64 = 1 << 30;
+
+/// Remove the cache's files written longest ago until `dir` holds at most `limit` bytes. Only files named as
+/// the cache names them (64 hexadecimal digits, then nothing or a dot) are counted or removed. A file
+/// removed while another worker looks for it is a read again there.
+fn trim(dir: &std::path::Path, limit: u64) {
+    let Ok(list) = std::fs::read_dir(dir) else { return };
+    let mut files: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = list
+        .flatten()
+        .filter(|f| {
+            let name = f.file_name();
+            let name = name.to_string_lossy().into_owned().into_bytes();
+            name.len() >= 64 && name[..64].iter().all(u8::is_ascii_hexdigit) && name.get(64).is_none_or(|&c| c == b'.')
+        })
+        .filter_map(|f| {
+            let about = f.metadata().ok()?;
+            about.is_file().then(|| Some((about.modified().ok()?, about.len(), f.path())))?
+        })
+        .collect();
+    let mut total: u64 = files.iter().map(|&(_, bytes, _)| bytes).sum();
+    files.sort();
+    for (_, bytes, path) in files {
+        if total <= limit {
+            return;
+        }
+        if std::fs::remove_file(path).is_ok() {
+            total -= bytes;
         }
     }
 }
@@ -281,30 +435,100 @@ pub fn commit_cache(elapsed: std::time::Duration) {
 struct DirStore {
     dir: std::path::PathBuf,
     identity: String,
+    /// The text's SHA-256 while the whole file is being read (`read_whole`): the entry written then is
+    /// named in the text's whole-read marker (`whole_name`).
+    whole: Option<String>,
 }
 impl kernel::ImportStore for DirStore {
     fn identity(&self) -> &str {
         &self.identity
     }
     fn read(&self, key: &str) -> Option<Vec<u8>> {
-        let path = self.dir.join(key);
-        pending_read(&path).or_else(|| std::fs::read(path).ok())
+        cache_get(&self.dir, key)
     }
     fn write(&self, key: &str, bytes: &[u8]) {
-        // Kept until the request ends (commit_cache).
-        pending_write(self.dir.join(key), bytes.to_vec());
+        // Kept until the request ends (commit_cache); the entry before the marker that names it.
+        cache_put(&self.dir, key, bytes.to_vec());
+        if let Some(sha) = &self.whole {
+            cache_put(&self.dir, &whole_name(sha), json!(key).to_string().into_bytes());
+        }
     }
 }
 
+/// The cache's file `name`: what this request put there, else what the directory holds.
+pub fn cache_get(dir: &std::path::Path, name: &str) -> Option<Vec<u8>> {
+    let path = dir.join(name);
+    pending_read(&path).or_else(|| std::fs::read(path).ok())
+}
+
+/// Keep `bytes` as the cache's file `name`: written only by `commit_cache` at the end of the request.
+pub fn cache_put(dir: &std::path::Path, name: &str, bytes: Vec<u8>) {
+    pending_write(dir.join(name), bytes);
+}
+
 /// The cache directory, with the kernel's store installed in it; `None` without one.
-fn cache() -> Option<std::path::PathBuf> {
+pub fn cache() -> Option<std::path::PathBuf> {
     let dir = std::path::PathBuf::from(std::env::var_os(CACHE_ENV)?);
     if !dir.is_dir() {
         return None;
     }
-    let identity = format!("openphysics-cad-worker {} protocol {PROTOCOL}", env!("SOLIDCRAFT_REVISION"));
-    kernel::set_import_store(Some(std::sync::Arc::new(DirStore { dir: dir.clone(), identity })));
+    install_store(&dir, None);
     Some(dir)
+}
+
+/// Install the kernel's store in `dir`; `whole` is the SHA-256 of a text about to be read whole.
+fn install_store(dir: &std::path::Path, whole: Option<&str>) {
+    let identity = format!("openphysics-cad-worker {} protocol {PROTOCOL}", env!("SOLIDCRAFT_REVISION"));
+    let store = DirStore { dir: dir.to_path_buf(), identity, whole: whole.map(str::to_string) };
+    kernel::set_import_store(Some(std::sync::Arc::new(store)));
+}
+
+/// The whole-read marker's file name, under this worker's kernel and protocol as `slots_name` is.
+fn whole_name(sha: &str) -> String {
+    format!("{sha}.{}.p{PROTOCOL}.whole.json", &env!("SOLIDCRAFT_REVISION")[..12])
+}
+
+/// Whether the cache holds the whole read of the text: its marker names an entry that is there. Only a
+/// hint of which read is the shorter one: an entry the kernel then cannot use is read from the text.
+fn whole_kept(dir: &std::path::Path, sha: &str) -> bool {
+    let Some(bytes) = cache_get(dir, &whole_name(sha)) else { return false };
+    // the kernel's key: 64 hexadecimal digits, so never a path out of the cache
+    let Ok(key) = serde_json::from_slice::<String>(&bytes) else { return false };
+    key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()) && {
+        let entry = dir.join(key);
+        pending_read(&entry).is_some() || entry.is_file()
+    }
+}
+
+/// The whole file read through the kernel's import store: from the cache when it holds this read, with
+/// the result of the reader's check and the parts it healed; else from the text, and then kept with its
+/// marker. The bodies are as read: `settled` gives each with its heal.
+///
+/// The read stays in memory until the request ends, so that another solid of the file is taken from it with
+/// or without a cache (the kernel itself keeps only reads of up to 1 MiB of text).
+pub fn read_whole(text: &str, sha: &str, dir: Option<&std::path::Path>) -> Result<std::sync::Arc<kernel::StepImport>, kernel::KernelError> {
+    if let Some(imp) = held(sha) {
+        return Ok(imp);
+    }
+    if let Some(dir) = dir {
+        install_store(dir, Some(sha));
+    }
+    let read = kernel::step_import_selection_shared(text, None);
+    if let Some(dir) = dir {
+        install_store(dir, None);
+    }
+    if let (Ok(imp), Ok(mut all)) = (&read, HELD.lock()) {
+        all.push((sha.to_string(), imp.clone()));
+    }
+    read
+}
+
+/// The whole reads of this request, by the text's SHA-256 (`read_whole`).
+static HELD: std::sync::Mutex<Vec<(String, std::sync::Arc<kernel::StepImport>)>> = std::sync::Mutex::new(Vec::new());
+
+/// This request's whole read of the text, if it made one.
+fn held(sha: &str) -> Option<std::sync::Arc<kernel::StepImport>> {
+    HELD.lock().ok()?.iter().find(|(s, _)| s == sha).map(|(_, imp)| imp.clone())
 }
 
 /// The reader's body slot of each solid, in its walk order: every solid of every product, read or
@@ -348,13 +572,12 @@ fn slots_name(sha: &str) -> String {
 fn keep_slots(dir: &std::path::Path, sha: &str, imp: &kernel::StepImport) {
     let rows: Vec<Value> = slots(imp).into_iter().map(|(item, occurrence, slot)| json!([item, occurrence, slot])).collect();
     // Kept until the request ends (commit_cache), as the kernel's entries are.
-    pending_write(dir.join(slots_name(sha)), Value::from(rows).to_string().into_bytes());
+    cache_put(dir, &slots_name(sha), Value::from(rows).to_string().into_bytes());
 }
 
 /// The slot of `(item, occurrence)` from the cache's slot index, if it holds the file.
 fn cached_slot(dir: &std::path::Path, sha: &str, item: u64, occurrence: &[usize]) -> Option<usize> {
-    let path = dir.join(slots_name(sha));
-    let rows: Value = serde_json::from_slice(&pending_read(&path).or_else(|| std::fs::read(&path).ok())?).ok()?;
+    let rows: Value = serde_json::from_slice(&cache_get(dir, &slots_name(sha))?).ok()?;
     rows.as_array()?.iter().find_map(|row| {
         let same = row.get(0)?.as_u64()? == item
             && row.get(1)?.as_array()?.iter().map(Value::as_u64).collect::<Option<Vec<u64>>>()?
@@ -373,31 +596,73 @@ fn settled(imp: &kernel::StepImport, index: usize) -> (kernel::Body, Vec<u64>) {
     }
 }
 
+/// The solids one replay has imported, by file, item, occurrence and whether an open solid was allowed: a
+/// document that imports one of them again (a package places one bump many times) takes the first result,
+/// which the same text gives every time, instead of reading, checking and repairing it again.
+#[derive(Default)]
+pub struct Reads(HashMap<(String, u64, Vec<usize>, bool), Imported>);
+
+impl Reads {
+    /// The solid imported before, else what `read` gives, kept unless it is a refusal (which ends the
+    /// replay). `file` is the document's file ID, so it names one text.
+    pub fn import(
+        &mut self,
+        file: &str,
+        item: u64,
+        occurrence: &[usize],
+        open_ok: bool,
+        read: impl FnOnce() -> Result<Imported, Error>,
+    ) -> Result<Imported, Error> {
+        use std::collections::hash_map::Entry;
+        Ok(match self.0.entry((file.to_string(), item, occurrence.to_vec(), open_ok)) {
+            Entry::Occupied(done) => done.get().clone(),
+            Entry::Vacant(empty) => empty.insert(read()?).clone(),
+        })
+    }
+}
+
 /// One imported solid: the placed body, the STEP face of each of its faces, and what repair did.
+#[derive(Clone)]
 pub struct Imported {
     pub body: kernel::Body,
     pub face_origin: Vec<u64>,
     pub repaired: Value,
 }
 
-/// The solid `item` at `occurrence` of `text` (section 4): read alone when the cache's slot index
-/// knows its slot (checked against the item and the product names), else from a whole read; then
+/// [`import_with`] of a STEP file as the user gave it: refused when the length unit the file states for the
+/// solid cannot be read (`units`, v16 section 4.6), after the refusals of `import_with` itself.
+pub fn import_file(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -> Result<Imported, Error> {
+    let imported = import_with(text, item, occurrence, open_ok)?;
+    match units::Units::read(text).map(|f| f.of(item)) {
+        Some(units::Unit::Unreadable(why)) => Err(units::refusal(item, &why)),
+        _ => Ok(imported),
+    }
+}
+
+/// The solid `item` at `occurrence` of `text` (section 4): from the whole read when the cache holds
+/// it, else read alone when the cache's slot index knows its slot (checked against the item and the
+/// product names), else from a whole read; then
 /// closed, valid, or repaired once with the fixed options. Refusals are `CAD_IMPORT` with the
-/// section 4 reasons, without a path (the caller adds `/commands/<i>`).
-pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<Imported, Error> {
+/// section 4 reasons, without a path (the caller adds `/commands/<i>`). With `open_ok` (a `repair` of
+/// its body follows, version 16 sections 4.4 and 5.1), a solid that is not closed is kept as read
+/// rather than refused `open`; the repair answers for it.
+pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -> Result<Imported, Error> {
     pin_reader();
     let sha = sha256_hex(text.as_bytes());
     let dir = cache();
     let read_error = |e: kernel::KernelError| {
         let message = e.to_string();
         if message.contains("STEP import: no bodies") {
-            refused("empty", "The STEP file has no solid", json!({}))
+            no_solid(text)
         } else {
             refused("read", message.clone(), json!({"message": message}))
         }
     };
     let mut chosen: Option<(std::sync::Arc<kernel::StepImport>, usize)> = None;
-    if let Some(slot) = dir.as_deref().and_then(|d| cached_slot(d, &sha, item, occurrence)) {
+    // A whole read already in the cache is used as it is; the selected read below would read the text and
+    // run the reader's check again.
+    let whole = held(&sha).is_some() || dir.as_deref().is_some_and(|d| whole_kept(d, &sha));
+    if let Some(slot) = dir.as_deref().filter(|_| !whole).and_then(|d| cached_slot(d, &sha, item, occurrence)) {
         if let Ok(one) = kernel::step_import_selection_shared(text, Some(slot)) {
             let names = placements(&one).into_iter().next().map(|(_, names)| names);
             if one.bodies.len() == 1 && one.bodies[0].source_item == item && names.is_some() {
@@ -408,7 +673,7 @@ pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<Imported, E
     let (imp, index) = match chosen {
         Some(found) => found,
         None => {
-            let whole = kernel::step_import_selection_shared(text, None).map_err(read_error)?;
+            let whole = read_whole(text, &sha, dir.as_deref()).map_err(read_error)?;
             if whole.bodies.is_empty() {
                 return Err(refused("empty", "The STEP file has no solid", json!({})));
             }
@@ -425,6 +690,10 @@ pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<Imported, E
     };
     let read = &imp.bodies[index];
     let (body, face_origin) = settled(&imp, index);
+    // Handed to a repair (v16 section 4.4) only for an open solid: a surface model stays refused.
+    if !read.closed && open_ok && open_kind(text, item) == "open_solid" {
+        return Ok(Imported { body, face_origin, repaired: Value::Null });
+    }
     if !read.closed {
         let message = read.refused.clone().unwrap_or_else(|| "The solid read is not closed".into());
         let mut params = json!({"faces": body.face_count(), "file_faces": read.file_faces, "message": message});
@@ -533,7 +802,16 @@ fn open_kind(text: &str, item: u64) -> &'static str {
     }
 }
 
-type P3 = [f64; 3];
+/// A gap estimate rounded up to the next multiple of 1e-6 mm, never below the estimate (section 4.4).
+pub fn round_up_gap(gap: f64) -> f64 {
+    // in micrometres, divided back by the exact 1e6 so that 10000 um reads 0.01 mm to the bit
+    let n = (gap * 1e6).ceil();
+    let up = n / 1e6;
+    // never below the estimate itself, whatever the rounding of the division
+    if up < gap { (n + 1.0) / 1e6 } else { up }
+}
+
+pub type P3 = [f64; 3];
 
 fn dist_point_segment(p: P3, a: P3, b: P3) -> f64 {
     let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -573,26 +851,33 @@ fn length(line: &[P3]) -> f64 {
 
 /// Whether the points lie in one plane: the plane through their centroid normal to the loop's Newell
 /// normal, within 1e-6 of the loop's size.
-fn planar(points: &[P3]) -> bool {
+pub fn planar(points: &[P3]) -> bool {
     let n = points.len();
     if n < 4 {
         return true;
     }
-    let mut normal = [0.0f64; 3];
-    for i in 0..n {
-        let (p, q) = (points[i], points[(i + 1) % n]);
-        normal[0] += (p[1] - q[1]) * (p[2] + q[2]);
-        normal[1] += (p[2] - q[2]) * (p[0] + q[0]);
-        normal[2] += (p[0] - q[0]) * (p[1] + q[1]);
-    }
-    let norm = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
     let c = points.iter().fold([0.0; 3], |s, p| [s[0] + p[0], s[1] + p[1], s[2] + p[2]]).map(|v| v / n as f64);
-    let size = points.iter().map(|p| dist_point_segment(*p, c, c)).fold(0.0, f64::max);
+    let sub = |a: P3, b: P3| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let dot = |a: P3, b: P3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let cross = |a: P3, b: P3| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    // A normal that does not depend on the points' order (a loop's points may come in any order): the
+    // point farthest from the centroid, then the point farthest from the line through it and the centroid.
+    let far = *points.iter().max_by(|a, b| dot(sub(**a, c), sub(**a, c)).total_cmp(&dot(sub(**b, c), sub(**b, c)))).unwrap_or(&c);
+    let size = dot(sub(far, c), sub(far, c)).sqrt();
+    let axis = sub(far, c);
+    let off = |p: P3| {
+        let k = cross(axis, sub(p, c));
+        dot(k, k)
+    };
+    let side = *points.iter().max_by(|a, b| off(**a).total_cmp(&off(**b))).unwrap_or(&c);
+    let normal = cross(axis, sub(side, c));
+    let norm = dot(normal, normal).sqrt();
     if norm <= 1e-12 * size.max(1.0) * size.max(1.0) {
         return size <= 1e-9; // collinear points: a plane holds them, but no loop of edges is that
     }
     let u = normal.map(|v| v / norm);
-    points.iter().all(|p| ((p[0] - c[0]) * u[0] + (p[1] - c[1]) * u[1] + (p[2] - c[2]) * u[2]).abs() <= 1e-6 * size.max(1.0))
+    // within 1e-6 of the loop's size (v16 sections 4.4 and 5.1), however small the loop
+    points.iter().all(|p| dot(sub(*p, c), u).abs() <= 1e-6 * size)
 }
 
 /// The section 4.4 keys of a listed solid: all `null` for a closed solid; for one that is not closed its
@@ -612,9 +897,18 @@ pub fn open_report(text: &str, item: u64, closed: bool, body: &kernel::Body) -> 
     if kind == "surface_model" {
         return json!({"open_kind": kind, "free_edges": null, "largest_gap_mm": null, "loops": null, "repairable_at_mm": null});
     }
+    let mut out = open_measures(body);
+    out["open_kind"] = json!(kind);
+    out
+}
+
+/// The section 4.4 measures of a body that is not closed, from the body alone: `free_edges`,
+/// `largest_gap_mm`, `loops` and `repairable_at_mm` (the `open` refusal of the import and of a
+/// `repair`, section 5.1).
+pub fn open_measures(body: &kernel::Body) -> Value {
     let free_edges = body.open_edge_count().ok();
     let Ok(mesh) = body.mesh(&kernel::MeshTolerance::chord(0.01)) else {
-        return json!({"open_kind": kind, "free_edges": free_edges, "largest_gap_mm": null, "loops": null, "repairable_at_mm": null});
+        return json!({"free_edges": free_edges, "largest_gap_mm": null, "loops": null, "repairable_at_mm": null});
     };
     let topo = body.topology();
     let free: Vec<usize> = (0..mesh.edges.len()).filter(|&e| mesh.edge_faces.get(e).is_some_and(|f| f.len() == 1)).collect();
@@ -664,7 +958,121 @@ pub fn open_report(text: &str, item: u64, closed: bool, body: &kernel::Body) -> 
         let (j, d) = near[i];
         j != usize::MAX && near[j].0 == i && d.max(near[j].1) <= 0.5 * length(&lines[i]).min(length(&lines[j]))
     });
-    let repairable = paired.then(|| (0..k).map(|i| near[i].1.max(near[near[i].0].1)).fold(0.0, f64::max));
-    json!({"open_kind": kind, "free_edges": free_edges, "largest_gap_mm": largest, "loops": loops,
-           "repairable_at_mm": repairable})
+    // Rounded up (v16 section 4.4) to the next multiple of 1e-6 mm, so that the value read and typed in
+    // pairs every edge the estimate pairs, the kernel measuring the same gap a few ulps wider (a lid lifted
+    // 0.01 mm: estimate 0.009999999999999787, not sewn at it; sewn at 0.01).
+    let repairable = paired.then(|| round_up_gap((0..k).map(|i| near[i].1.max(near[near[i].0].1)).fold(0.0, f64::max)));
+    json!({"free_edges": free_edges, "largest_gap_mm": largest, "loops": loops, "repairable_at_mm": repairable})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::planar;
+
+    /// A 20 x 10 rectangle's outline at z = 5, sampled along its sides, in order.
+    fn rectangle(scale: f64) -> Vec<[f64; 3]> {
+        let mut p = Vec::new();
+        for k in 0..10 {
+            let t = k as f64 / 10.0;
+            p.push([20.0 * t, 0.0, 5.0]);
+            p.push([20.0, 10.0 * t, 5.0]);
+            p.push([20.0 * (1.0 - t), 10.0, 5.0]);
+            p.push([0.0, 10.0 * (1.0 - t), 5.0]);
+        }
+        p.into_iter().map(|q| q.map(|v| v * scale)).collect()
+    }
+
+    #[test]
+    fn a_planar_loop_is_planar_in_any_order() {
+        let mut p = rectangle(1.0);
+        assert!(planar(&p));
+        // the sides' samples interleaved, as a search over unoriented edges may give them
+        p.sort_by(|a, b| (a[0] + 7.0 * a[1]).total_cmp(&(b[0] + 7.0 * b[1])));
+        assert!(planar(&p));
+        p.reverse();
+        assert!(planar(&p));
+    }
+
+    #[test]
+    fn a_point_off_the_plane_by_more_than_1e_6_of_the_size_is_not_planar() {
+        // size: the farthest point from the centroid, sqrt(10^2 + 5^2) = 11.18 mm
+        let mut p = rectangle(1.0);
+        p[7][2] += 2e-5;
+        assert!(!planar(&p));
+        let mut p = rectangle(1.0);
+        p[7][2] += 5e-6;
+        assert!(planar(&p));
+    }
+
+    #[test]
+    fn a_solid_imported_again_is_read_once() {
+        let text = include_str!("../../tests/simcase/data/cad_step/nist/nist_ftc_11_asme1_rb.stp");
+        let mut reads = super::Reads::default();
+        let mut count = 0;
+        for (file, open_ok) in [("file1", false), ("file1", false), ("file2", false), ("file1", true), ("file1", false)] {
+            let solid = reads.import(file, 189, &[0], open_ok, || {
+                count += 1;
+                super::import_file(text, 189, &[0], open_ok)
+            });
+            assert_eq!(solid.map(|s| s.face_origin.len()).ok(), Some(6));
+        }
+        assert_eq!(count, 3); // one for each file and option
+    }
+
+    #[test]
+    fn a_whole_read_is_held_for_the_request_without_a_cache() {
+        // over 1 MiB of text, which the kernel does not keep by itself
+        let text = include_str!("../../tests/simcase/data/cad_step/nist/nist_ftc_11_asme1_rb.stp");
+        let text = text.replacen("DATA;", &format!("DATA;\n/* {} */", "x".repeat(1 << 20)), 1);
+        let sha = super::sha256_hex(text.as_bytes());
+        assert!(super::held(&sha).is_none());
+        let first = super::read_whole(&text, &sha, None).ok().unwrap();
+        let second = super::read_whole(&text, &sha, None).ok().unwrap();
+        assert!(std::sync::Arc::ptr_eq(&first, &second) && super::held(&sha).is_some());
+    }
+
+    #[test]
+    fn the_cache_directory_is_trimmed_to_its_limit_oldest_first() {
+        let dir = std::env::temp_dir().join(format!("openphysics-trim-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let name = |k: usize| format!("{k:064x}");
+        let mut all = vec![name(1), format!("{}.slots.json", name(2)), name(3), "notes.txt".to_string()];
+        for (k, file) in all.iter().enumerate() {
+            std::fs::write(dir.join(file), [0u8; 100]).unwrap();
+            let when = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1000 + k as u64);
+            std::fs::File::options().write(true).open(dir.join(file)).unwrap().set_modified(when).unwrap();
+        }
+        let left = || {
+            let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
+            names.sort();
+            names
+        };
+        super::trim(&dir, 300);
+        all.sort();
+        assert_eq!(left(), all); // at the limit: nothing removed, and a file of another name is not counted
+        super::trim(&dir, 150);
+        assert_eq!(left(), [name(3), "notes.txt".to_string()]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_gap_estimate_rounds_up_to_a_micrometre() {
+        use super::round_up_gap;
+        assert_eq!(round_up_gap(0.009999999999999787), 0.01);
+        assert_eq!(round_up_gap(0.5), 0.5);
+        assert!((round_up_gap(0.05000000000000071) - 0.050001).abs() < 1e-15);
+        for g in [1e-7, 0.0123456789, 0.25, 0.999999, 1.0] {
+            let r = round_up_gap(g);
+            assert!(r >= g && r - g <= 1e-6 + 1e-15, "{g} -> {r}");
+        }
+    }
+
+    #[test]
+    fn a_small_loop_is_held_to_1e_6_of_its_own_size() {
+        // a 0.02 x 0.01 mm loop: 1e-6 of its size is about 1.1e-8 mm, not 1e-6 mm
+        let mut p = rectangle(0.001);
+        assert!(planar(&p));
+        p[7][2] += 1e-7;
+        assert!(!planar(&p));
+    }
 }

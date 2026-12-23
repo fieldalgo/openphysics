@@ -1,0 +1,84 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// Second-order elements in structural studies (cad_document_v16.md section 15, draft): what the study editor says
+// about a study at element_order 2 before it runs (its cost on the current mesh, its curved faces that carry
+// conditions), what the structural results say of the stresses they list (element means, at either order) and of
+// the mesh a run solved on (ten-node tetrahedra).
+
+/** The two orders the study editor offers, {value: [en, ko]}. */
+export const ORDER_WORDS=Object.freeze({1:['First order (4-node tetrahedra)','1차 (4절점 사면체)'],2:['Second order (10-node tetrahedra)','2차 (10절점 사면체)']});
+
+/** The engine's factored bound at order 2 (section 15.4): a direct factorization up to this many unknowns, the
+ * iteration alone above it. */
+export const DIRECT_LIMIT=76000;
+/** A measured second-order solve (track H, a box, the direct factorization): its unknowns, seconds and memory. */
+export const MEASURED={unknowns:70000,seconds:283,gib:4.8};
+
+/**
+ * The unknowns of a study's solves on a mesh of `stats` {nodes, tetrahedra, triangles?}, at first and second
+ * order: a displacement has three per node, a temperature one. At order 2 every edge gains a node. A tetrahedral
+ * mesh of one solid with V vertices, T tetrahedra and B boundary triangles has V + T + B/2 − 1 edges (Euler's
+ * relation, each inner face shared by two tetrahedra): exact for one body, an estimate for several (their
+ * interfaces), so `about` is true. Without B, V + T edges. null without a mesh.
+ */
+export function orderUnknowns(stats,kind){
+ const v=stats?.nodes,t=stats?.tetrahedra,b=stats?.triangles;
+ if(!Number.isSafeInteger(v)||v<=0||!Number.isSafeInteger(t)||t<=0)return null;
+ const edges=v+t+(Number.isSafeInteger(b)&&b>0?b/2-1:0);
+ const quadratic=v+edges;
+ return {first:3*v,second:3*quadratic,heat:kind==='thermo_structural'?{first:v,second:quadratic}:null,about:true};
+}
+
+const n=(x,lang)=>Math.round(x).toLocaleString(lang==='ko'?'ko-KR':'en-US');
+const CURVED_SHOWN=5;
+
+/** The faces that carry a condition (any kind) and lie on a curved surface in the model reply, in document order. */
+export function curvedConditionFaces(doc,reply){
+ const surface=new Map();
+ for(const b of reply?.bodies??[])for(const f of b.face_table??[])if(typeof f.reference==='string')surface.set(f.reference,f.surface);
+ const out=[];
+ for(const c of doc?.conditions??[])for(const f of c.faces??[]){
+  const s=surface.get(f);
+  if(s&&s!=='plane'&&!out.includes(f))out.push(f);
+ }
+ return out;
+}
+
+/**
+ * What the editor says of a study at element_order 2, [{en, ko}]: its cost on the current mesh (or that the mesh
+ * gives it), and its curved faces that carry conditions. Nothing at order 1.
+ */
+export function orderNotes(doc,study,reply,stats){
+ if(study?.element_order!==2)return [];
+ const out=[];
+ const u=orderUnknowns(stats,study.kind);
+ const measured={en:` The direct solver's time and memory grow much faster than the count: a solve of about ${n(MEASURED.unknowns,'en')} second-order unknowns took ${MEASURED.seconds} s and ${MEASURED.gib} GB. Above ${n(DIRECT_LIMIT,'en')} unknowns only the iterative solver runs, and it can fail to converge.`,
+  ko:` 직접 솔버의 시간과 메모리는 개수보다 훨씬 빨리 늘어납니다. 2차 미지수 약 ${n(MEASURED.unknowns,'ko')}개의 풀이에 ${MEASURED.seconds} s, ${MEASURED.gib} GB가 들었습니다. 미지수가 ${n(DIRECT_LIMIT,'ko')}개를 넘으면 반복 솔버만 쓰며, 수렴하지 못할 수 있습니다.`};
+ if(u){
+  const over=u.second>DIRECT_LIMIT;
+  const heat=u.heat?{en:`, and the heat solve about ${n(u.heat.second,'en')} instead of ${n(u.heat.first,'en')}`,ko:`, 열해석은 ${n(u.heat.first,'ko')}개 대신 약 ${n(u.heat.second,'ko')}개`}:{en:'',ko:''};
+  out.push({key:over?'cost-over':'cost',en:`At second order each tetrahedron gains a node at the middle of each edge: on the current mesh about ${n(u.second,'en')} unknowns instead of ${n(u.first,'en')}${heat.en}.${measured.en}`,
+   ko:`2차에서는 사면체의 모든 모서리 가운데에 절점이 더해집니다. 지금 메시에서 미지수는 ${n(u.first,'ko')}개 대신 약 ${n(u.second,'ko')}개입니다${heat.ko}.${measured.ko}`});
+ }else out.push({key:'cost-mesh',en:`At second order each tetrahedron gains a node at the middle of each edge, about seven to eight times the unknowns of first order on the same mesh. Generate the mesh to see the count.${measured.en}`,
+  ko:`2차에서는 사면체의 모든 모서리 가운데에 절점이 더해져, 같은 메시에서 1차의 약 7~8배의 미지수가 됩니다. 메시를 만들면 개수를 보입니다.${measured.ko}`});
+ const curved=curvedConditionFaces(doc,reply);
+ if(curved.length){
+  const listed=curved.slice(0,CURVED_SHOWN).join(', ')+(curved.length>CURVED_SHOWN?` (+${curved.length-CURVED_SHOWN})`:'');
+  out.push({key:'curved',faces:curved,en:`Curved faces carry conditions (${listed}). At second order the elements' faces stay flat, as at first order, so near these faces the stress converges no faster than the mesh follows the surface: refine the mesh there rather than rely on the order.`,
+   ko:`곡면에 조건이 있습니다(${listed}). 2차에서도 요소의 면은 1차처럼 평평하므로, 이 면 가까이의 응력은 메시가 곡면을 따르는 것보다 빨리 수렴하지 않습니다. 차수에 기대기보다 그곳의 메시를 촘촘하게 하세요.`});
+ }
+ return out;
+}
+
+/** What the structural results say of the stresses they list (section 15.5, at either order). */
+export const ELEMENT_MEANS={en:'Stresses are each tetrahedron\'s mean, and the largest listed is the largest mean: not a peak at a point or a node. At a stress concentration a tool that extrapolates the stress to the nodes reports more.',
+ ko:'응력은 사면체마다의 평균이며, 표의 최댓값은 가장 큰 평균입니다. 한 점이나 절점의 최댓값이 아닙니다. 응력 집중부에서는 응력을 절점으로 외삽하는 도구가 더 큰 값을 보입니다.'};
+
+/** The order a run solved at, {en, ko}, or null for a first-order record (which has no element_order). */
+export function recordOrderText(record){
+ const m=record?.mesh;
+ if(m?.element_order!==2)return null;
+ const q=Number.isSafeInteger(m.quadratic_nodes)?m.quadratic_nodes:null;
+ return {en:`Solved at second order: ten-node tetrahedra${q===null?'':`, ${n(q,'en')} edge nodes added to the mesh's ${n(m.nodes,'en')}`}.`,
+  ko:`2차로 풀었습니다: 10절점 사면체${q===null?'':`, 메시의 절점 ${n(m.nodes,'ko')}개에 모서리 절점 ${n(q,'ko')}개를 더함`}.`};
+}

@@ -1,7 +1,11 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""Consumer checks executed by check_distributions.py outside the checkout."""
+"""Consumer checks executed by check_distributions.py outside the checkout.
+
+``--without-meshloom`` (tools/check_release_install.py) checks what a release installs: every
+distribution but meshloom, which PyPI does not carry yet, and simcase refusing by name to mesh without it.
+"""
 
 import importlib
 from importlib import metadata
@@ -12,13 +16,16 @@ import subprocess
 import sys
 
 
-for name in ("galerkin", "refsol", "meshine", "meshloom", "gmshio", "physmat", "simcase", "sipi"):
+assert sys.argv[1:] in ([], ["--without-meshloom"]), sys.argv
+MESHLOOM = () if sys.argv[1:] else ("meshloom",)
+
+for name in ("galerkin", "refsol", "meshine", *MESHLOOM, "gmshio", "physmat", "simcase", "sipi"):
     module = importlib.import_module(name)
     path = Path(module.__file__).resolve()
     assert path.is_relative_to(Path(sys.prefix).resolve()), (name, path, sys.prefix)
     print(f"Installed import: {name} -> {path}", flush=True)
 
-for name in ("galerkin", "galerkin-refsol", "meshine", "meshloom", "gmshio", "physmat", "simcase", "sipi",
+for name in ("galerkin", "galerkin-refsol", "meshine", *MESHLOOM, "gmshio", "physmat", "simcase", "sipi",
              "openphysics"):
     dist = metadata.distribution(name)
     direct = json.loads(dist.read_text("direct_url.json") or "{}")
@@ -53,6 +60,19 @@ for command in ("simcase", "simcase-run", "simcase-studio", "openphysics"):
     subprocess.run([executable, "--help"], check=True)
 subprocess.run([sys.executable, "-I", "-m", "simcase", "--help"], check=True)
 subprocess.run([sys.executable, "-I", "-m", "simcase.studio", "--help"], check=True)
+
+if not MESHLOOM:
+    from types import SimpleNamespace
+
+    from simcase.geometry_engine3d import need_meshloom
+    from simcase.geometry_document import GeometryError
+    assert importlib.util.find_spec("meshloom") is None
+    try:
+        need_meshloom(SimpleNamespace(name="c"))
+    except GeometryError as error:
+        assert "needs meshloom, which is not installed" in str(error), error
+    else:
+        raise AssertionError("need_meshloom did not refuse without meshloom")
 
 cli = shutil.which("simcase")
 document = subprocess.check_output([cli, "example", "slab_te_check"], text=True)

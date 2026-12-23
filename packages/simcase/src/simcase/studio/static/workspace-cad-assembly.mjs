@@ -206,12 +206,14 @@ export function replaceCadPartFile(doc,part,file,entry){
  let inner=null;
  const next=editCadPart(doc,part,d=>(inner=replaceCadFile(d,file,entry)));
  const remapped=cadOperationNotice(inner)?.remapped??[];
- if(!remapped.length)return next;
+ // version 16 section 4.3: the names and colours the part's replacement kept or filled, beside the part edit's own keys
+ const shown=Object.fromEntries(['appearance','filled'].filter(k=>cadOperationNotice(inner)?.[k]).map(k=>[k,cadOperationNotice(inner)[k]]));
+ if(!remapped.length)return Object.keys(shown).length?markCadOperationNotice(next,{...(cadOperationNotice(next)??{}),...shown}):next;
  const ids=new Set(remapped.map(r=>r.import));
  const commands=partOf(doc,part).commands.filter(c=>ids.has(c.id)).map(c=>({id:c.id,body:c.body}));
  const owners=doc.instances.filter(x=>x.part===part).map(x=>x.id);
  const out=validateCadDocument(cadRemapEffects(next,commands,{owners}));
- return markCadOperationNotice(out,{...(cadOperationNotice(next)??{}),remapped});
+ return markCadOperationNotice(out,{...(cadOperationNotice(next)??{}),...shown,remapped});
 }
 
 // ---- constraints that need no solve --------------------------------------------------------------------

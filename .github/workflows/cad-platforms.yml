@@ -7,9 +7,14 @@ name: CAD on macOS and Windows
 # (stage 6a), an elastic and a thermoelastic run (stage 6b), a STEP round trip and a document save
 # (stage 5a), an electric sweep and an MSH export (stage 6c), and the replay-time cases X3t (NIST CTC-05 at h 8
 # within an absolute 16.75 s, stage 7c section 3.4) and LM5 (the F = 400 model), the stage 7c contact cases
-# (test_cad_stage7c_contacts.py: RC1 to RC13b, 21 tests), the stage 7d transfer cases TR1, TR3a, TR6, TR7 and
+# (test_cad_stage7c_contacts.py: RC1 to RC13b, 21 tests), the removal of flat tetrahedra
+# (test_studio_cad_flat.py, 14 tests, one of them to the last bit), the stage 7d transfer cases TR1, TR3a, TR6, TR7 and
 # TR8 (test_cad_transfer_runner.py: an interpolation, a conservative projection, nodes outside the source mesh
-# within the limit, its CAD_TRANSFER refusal, version 14 records to the bit), plus the worker's own Node
+# within the limit, its CAD_TRANSFER refusal, version 14 records to the bit), the broken STEP and IGES files
+# (test_studio_cad_broken_files.py, 172 files in 4 tests, with the answers recorded on Linux), the import's
+# unit and size tests (18 and 5) and the stop of a CAD request (test_studio_cad_cancel.py, 7 tests: the
+# system's way to end a process with the ones it started, a process group on macOS and a process tree on
+# Windows, that a stopped request's child process ends too, and a request past its limit), plus the worker's own Node
 # checks. It runs on manual dispatch and on main pushes that
 # change the worker, the Studio server or the CAD cases. It is not a pull request check and is not in
 # the required tests gate; it has no concurrency group, so the main validation queue is unchanged.
@@ -81,6 +86,11 @@ jobs:
           test -f "$worker"
           ls -l "$worker"
           echo "OPENPHYSICS_CAD_WORKER=$worker" >> "$GITHUB_ENV"
+      - name: Run the worker's unit tests
+        run: |
+          tests="$RUNNER_TEMP/cad-worker-tests${{ runner.os == 'Windows' && '.exe' || '' }}"
+          python tools/studio_cad/build.py "$RUNNER_TEMP/solidcraft" "$tests" --test
+          "$tests"
       - name: Install the packages
         run: |
           python -m pip install -r tools/requirements-py312-windows-thermal.txt -r tools/requirements-py312-studio.txt \
@@ -105,11 +115,16 @@ jobs:
             "tests/simcase/test_cad_part_runner.py::test_case[X3t]" \
             "tests/simcase/test_cad_sweep_runner.py::test_case[LM5]" \
             tests/simcase/test_cad_stage7c_contacts.py \
+            tests/simcase/test_studio_cad_flat.py \
             "tests/simcase/test_cad_transfer_runner.py::test_case[TR1]" \
             "tests/simcase/test_cad_transfer_runner.py::test_case[TR3a]" \
             "tests/simcase/test_cad_transfer_runner.py::test_case[TR6]" \
             "tests/simcase/test_cad_transfer_runner.py::test_case[TR7]" \
-            "tests/simcase/test_cad_transfer_runner.py::test_case[TR8]"
+            "tests/simcase/test_cad_transfer_runner.py::test_case[TR8]" \
+            tests/simcase/test_studio_cad_broken_files.py \
+            tests/simcase/test_studio_cad_step_units.py \
+            tests/simcase/test_studio_cad_import_extent.py \
+            tests/simcase/test_studio_cad_cancel.py
           python - "$RUNNER_TEMP/cad-platforms.xml" <<'PY'
           import sys
           import xml.etree.ElementTree as ET
@@ -117,7 +132,7 @@ jobs:
           suite = suite if suite.tag == "testsuite" else suite.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          assert counts == {"tests": 37, "failures": 0, "errors": 0, "skipped": 0}, "every CAD case must run and pass"
+          assert counts == {"tests": 85, "failures": 0, "errors": 0, "skipped": 0}, "every CAD case must run and pass"
           PY
       - name: Run the worker's Node checks
         run: node --test tests/simcase/studio_cad_worker_v8.cjs

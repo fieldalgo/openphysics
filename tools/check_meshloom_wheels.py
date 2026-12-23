@@ -84,7 +84,8 @@ def check_sha256(path, sums):
 def requirements(dist, mode, supported=None):
     """(version, pip requirements, the meshloom file installed) for this interpreter."""
     release = _load("check_release_install")
-    version, reqs = release.local_requirements(dist, supported)
+    version, reqs = release.local_requirements(
+        dist, supported, distributions=(*release.DISTRIBUTIONS, "meshloom"))
     meshloom = next(r for r in reqs if r.startswith("meshloom @ "))
     if mode == "wheel":
         return version, reqs, Path(url2pathname(urlparse(meshloom.split(" @ ", 1)[1]).path))

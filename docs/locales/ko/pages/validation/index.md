@@ -36,6 +36,8 @@
 - [CAD 매개변수 훑기, 비교, 내보내기 수용 기준(사전 등록)](../packages/simcase/cad_sweep_acceptance.md)
 - [CAD 조립체 수용 기준(사전 등록)](../packages/simcase/cad_assembly_acceptance.md)
 - [CAD 스터디별 메시와 장 전달 수용 기준(사전 등록)](../packages/simcase/cad_transfer_acceptance.md)
+- [CAD 정리와 영역 수용 기준(사전 등록)](../packages/simcase/cad_cleanup_acceptance.md)
+- [CAD 2차 요소 수용 기준(사전 등록)](../packages/simcase/cad_order2_acceptance.md)
 - [CAD 큰 모델 부분 재계산 수용 기준(사전 등록)](../packages/simcase/cad_partial_acceptance.md)
 - [정상 열전도 경계 headless 독립 수용](../packages/simcase/steady_boundary_independent_validation.md)
 - [정상열 Studio 독립 검증](../packages/simcase/studio_thermal_independent_validation.md)

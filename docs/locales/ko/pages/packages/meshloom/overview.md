@@ -442,7 +442,9 @@ tris, axis = meshloom.triangulate_facet(points, [[0, 1, 2, 3], [4, 5, 6, 7]])
   다른 꼭짓점까지 평균 거리의 1/5에서 시작해 ±x, ±y, ±z로 걸음을 옮기고, 나아지는 걸음이 없으면 걸음을
   반으로 줄여 그 1/1000까지 갑니다(최대 200회). 꼭짓점의 별에서 min(최악 q / 0.30, 최소 이면각 / 15°)를
   최대로 합니다. 별의 사면체가 모두 양수(정확한 orient3d)이고, 점수가 오르고, 별에서 지켜지던 하한을 깨지
-  않고, V7의 한도를 지킬 때만 그 위치를 받아들입니다. `stats`가 이동을 셉니다(`floor_moves`). 하한 아래
+  않고, V7의 한도를 지킬 때만 그 위치를 받아들입니다. 탐색 결과는 별에만 달려 있으므로, 아무것도 옮기지
+  못한 꼭짓점은 그 별의 꼭짓점이 움직일 때까지 다시 탐색하지 않습니다. `stats`가 이동(`floor_moves`)과
+  탐색(`floor_searches`)을 셉니다. 하한 아래
   사면체가 없는 메시는 이 단계가 없을 때와 비트까지 같습니다. h = 0.1의 C1, C4, C5, C11은 그대로입니다.
   `torus(0.2)`는 바뀌어 최소 이면각이 13.7°에서 15.0°가 됩니다.
 
@@ -469,7 +471,8 @@ macOS 11 x86_64·arm64, Windows x64용으로 만듭니다. 그 밖의 환경에�
 Rust 도구 모음과 maturin이 필요합니다. 커널이 없으면 `kernel_available()`은 `False`이고
 `generate3d`는 `KernelUnavailable`을 냅니다.
 
-checkout에서(저장소 루트):
+OpenPhysics 0.0.2는 meshloom을 PyPI에 올리지 않습니다. PyPI의 이 이름에는 빈 `0.0.1` 예약만
+있으므로 `pip install meshloom`으로는 메셔가 설치되지 않습니다. checkout에서 설치하세요(저장소 루트):
 
 ```bash
 rustup toolchain install 1.97.0 --profile minimal --component rust-src

@@ -14,8 +14,10 @@ cache, and that a replay gives the same reply with and without it. They need the
 without it they are skipped, not passed.
 """
 import copy
+import hashlib
 import json
 import os
+import signal
 import subprocess
 from pathlib import Path
 
@@ -54,6 +56,17 @@ def document():
     doc["commands"] = [{"op": "import", "id": "import2", "file": entry["id"], "body": "body3", "item": ITEM,
                         "occurrence": [0]}]
     doc["next_id"] = 4
+    return doc
+
+
+def small_document():
+    """An import of NIST FTC-11, which reads in a fraction of a second, for the tests that replay it often."""
+    text = (ROOT / "tests/simcase/data/cad_step/nist/nist_ftc_11_asme1_rb.stp").read_bytes().decode()
+    doc = document()
+    entry = doc["files"][0]
+    entry["name"], entry["text"] = "nist_ftc_11_asme1_rb.stp", text
+    entry["sha256"], entry["bytes"] = cad_replay.text_digest(text)
+    doc["commands"][0]["item"] = 189
     return doc
 
 
@@ -109,6 +122,177 @@ def test_a_replay_gives_the_same_reply_with_and_without_the_cache(worker, cache)
     assert held(cache)                              # it ended within its limit: the read is kept
     warm = cad_replay.replay(copy.deepcopy(doc))
     assert warm == cold
+
+
+def entries(cache):
+    """The kernel's own entries in the cache: files named by a key of 64 hexadecimal digits."""
+    return [name for name in held(cache) if len(name) == 64]
+
+
+def test_a_second_replay_uses_the_whole_read_the_first_one_kept(worker, cache):
+    doc = small_document()
+    first = run_worker(worker, doc, cache, budget=600)
+    kept = held(cache)
+    assert len(entries(cache)) == 1 and any(name.endswith(".whole.json") for name in kept), kept
+    # read from that entry: a second read of the text would have kept an entry of its own
+    assert run_worker(worker, doc, cache, budget=600) == first
+    assert held(cache) == kept
+
+
+@pytest.mark.parametrize("damage", ["entry gone", "entry cut short", "marker of another entry", "marker not JSON",
+                                    "marker naming a path"])
+def test_a_damaged_whole_read_is_read_again_with_the_same_reply(worker, cache, damage):
+    doc = small_document()
+    first = run_worker(worker, doc, cache, budget=600)
+    [entry] = [cache / name for name in entries(cache)]
+    [marker] = cache.glob("*.whole.json")
+    if damage == "entry gone":
+        entry.unlink()
+    elif damage == "entry cut short":
+        entry.write_bytes(entry.read_bytes()[:1000])
+    elif damage == "marker of another entry":
+        (cache / ("0" * 64)).write_bytes(b"not an import")
+        marker.write_text(json.dumps("0" * 64))
+        entry.unlink()
+    elif damage == "marker not JSON":
+        marker.write_bytes(b"{")
+    else:
+        marker.write_text(json.dumps("../" + entry.name))
+    assert run_worker(worker, doc, cache, budget=600) == first
+
+
+def kernel_key(sha256, **changed):
+    """The kernel's name of an import in the cache, as the pinned kernel makes it (step_in/store.rs): the
+    SHA-256 of everything the read depends on. ``changed`` replaces some of it."""
+    part = dict(format="SCSTEPI2", revision=cad_replay.REVISION, protocol=cad_replay.STEP_PROTOCOL, sha256=sha256,
+                selection=None, heal=True, mode="none", rigor="Certified") | changed
+    identity = f"openphysics-cad-worker {part['revision']} protocol {part['protocol']}"
+    return hashlib.sha256(json.dumps([list(part["format"].encode()), identity, part["sha256"], part["selection"],
+                                      part["heal"], part["mode"], part["rigor"]],
+                                     separators=(",", ":")).encode()).hexdigest()
+
+
+@pytest.mark.parametrize("changed", [dict(sha256="0" * 64), dict(revision="0" * 40), dict(protocol=7),
+                                     dict(selection=0), dict(heal=False), dict(mode="off"), dict(rigor="Fast"),
+                                     dict(format="SCSTEPI1")], ids=lambda c: next(iter(c)))
+def test_a_read_made_under_anything_else_is_not_used(worker, cache, changed):
+    """The entry's name covers the file's text, the kernel revision, the protocol, the selection, the heal
+    preference, the check mode, the rigor and the entry's format. An entry of a read that differs in one of
+    them, in the place such a read would leave it, is not used: the file is read again."""
+    doc = small_document()
+    sha256 = doc["files"][0]["sha256"]
+    first = run_worker(worker, doc, cache, budget=600)
+    assert entries(cache) == [kernel_key(sha256)]
+    other = kernel_key(**(dict(sha256=sha256) | changed))
+    assert other != kernel_key(sha256)
+    (cache / entries(cache)[0]).rename(cache / other)
+    for name in cache.glob("*.json"):              # and no marker or slot index to point the way
+        name.unlink()
+    assert run_worker(worker, doc, cache, budget=600) == first
+    assert sorted(entries(cache)) == sorted([other, kernel_key(sha256)])   # read again, and kept under its own name
+
+
+def test_a_changed_file_does_not_use_the_whole_read_of_the_old_one(worker, cache):
+    doc = small_document()
+    run_worker(worker, doc, cache, budget=600)
+    before = entries(cache)
+    changed = copy.deepcopy(doc)
+    entry = changed["files"][0]
+    # the same model with a comment more: another text, so another SHA-256
+    entry["text"] = entry["text"].replace("DATA;", "DATA;\n/* changed */", 1)
+    entry["sha256"], entry["bytes"] = cad_replay.text_digest(entry["text"])
+    run_worker(worker, changed, cache, budget=600)
+    assert len(entries(cache)) == len(before) + 1
+    assert len(list(cache.glob("*.whole.json"))) == 2
+
+
+def list_solids(worker, text, cache=None):
+    env = {k: v for k, v in os.environ.items() if k not in ("OPENPHYSICS_CAD_STEP_CACHE", cad_replay.CACHE_BUDGET_ENV)}
+    if cache is not None:
+        env.update({"OPENPHYSICS_CAD_STEP_CACHE": str(cache), cad_replay.CACHE_BUDGET_ENV: "600"})
+    return subprocess.run([worker, "--step-list"], input=json.dumps(dict(protocol=8, text=text)).encode(),
+                          capture_output=True, check=True, env=env, timeout=120).stdout
+
+
+@pytest.mark.parametrize("make", [small_document, document], ids=["ftc_11", "ctc_05"])
+def test_the_first_replay_after_a_listing_uses_the_listings_read(worker, cache, make):
+    """CTC-05 also holds a surface model beside its solid, so its listing has warnings and an open item."""
+    doc = make()
+    text = doc["files"][0]["text"]
+    listed = list_solids(worker, text)
+    assert json.loads(listed)["ok"] is True
+    assert list_solids(worker, text, cache) == listed          # read from the text, and kept
+    kept = held(cache)
+    assert len(entries(cache)) == 1 and any(name.endswith(".whole.json") for name in kept), kept
+    assert list_solids(worker, text, cache) == listed          # taken from the cache
+    after = run_worker(worker, doc, cache, budget=600)
+    assert held(cache) == kept                                 # the replay read nothing of its own
+    empty = cache / "empty"
+    empty.mkdir()
+    assert run_worker(worker, doc, empty, budget=600) == after
+
+
+def test_two_workers_listing_one_file_at_once_leave_whole_entries(worker, cache):
+    """Each worker writes an entry under a name of its own and then renames it, so whatever is seen under an
+    entry's name, also while both run, is a whole entry: byte for byte the one a worker alone leaves."""
+    text = small_document()["files"][0]["text"]
+    alone = cache / "alone"
+    alone.mkdir()
+    listed = list_solids(worker, text, alone)
+    whole = {name: (alone / name).read_bytes() for name in held(alone)}
+    assert len(whole) == 3, sorted(whole)              # the read, its marker and the slot index
+    raw = json.dumps(dict(protocol=8, text=text)).encode()
+    seen = 0
+    for turn in range(5):
+        both = cache / f"both{turn}"
+        both.mkdir()
+        env = {**os.environ, "OPENPHYSICS_CAD_STEP_CACHE": str(both), cad_replay.CACHE_BUDGET_ENV: "600"}
+        jobs = [subprocess.Popen([worker, "--step-list"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+                for _ in range(2)]
+        for job in jobs:
+            job.stdin.write(raw)
+        for job in jobs:                               # both start reading only now
+            job.stdin.close()
+        replies = [None, None]
+        while None in replies:
+            for name in held(both):
+                if name in whole:
+                    assert (both / name).read_bytes() == whole[name], name
+                    seen += 1
+            for k, job in enumerate(jobs):
+                if replies[k] is None and job.poll() is not None:
+                    replies[k] = job.stdout.read()
+        assert [job.returncode for job in jobs] == [0, 0] and replies == [listed, listed]
+        assert {name: (both / name).read_bytes() for name in held(both)} == whole
+    assert seen
+
+
+def test_a_cache_directory_nobody_can_write_changes_only_the_time(worker, cache):
+    """/proc is a directory in which no user, root included, can make a file."""
+    if not Path("/proc/self").is_dir():
+        pytest.skip("Needs a directory that root cannot write either (/proc)")
+    doc = small_document()
+    text = doc["files"][0]["text"]
+    assert list_solids(worker, text, "/proc") == list_solids(worker, text)
+    assert run_worker(worker, doc, "/proc", budget=600) == run_worker(worker, doc, cache, budget=600)
+
+
+def test_a_full_disk_changes_only_the_time_and_leaves_nothing_behind(worker, cache):
+    """A full disk is a write that fails part way: here at a file size limit of 4 KiB, less than the entry."""
+    resource = pytest.importorskip("resource")
+    doc = small_document()
+    raw, _ = cad_replay._encoded(doc)
+    env = {**os.environ, "OPENPHYSICS_CAD_STEP_CACHE": str(cache), cad_replay.CACHE_BUDGET_ENV: "600"}
+
+    def full():
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (4096, 4096))
+
+    out = subprocess.run([worker], input=raw, capture_output=True, check=True, env=env, timeout=120, preexec_fn=full).stdout
+    assert entries(cache) == [] and not any(name.endswith(".tmp") for name in held(cache)), held(cache)
+    # what little was written (a marker without its entry) does not mislead the next request
+    assert run_worker(worker, doc, cache, budget=600) == json.loads(out)
+    assert len(entries(cache)) == 1
 
 
 def test_an_iges_listing_keeps_its_read_only_within_its_budget(worker, cache):

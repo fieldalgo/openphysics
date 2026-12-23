@@ -17,6 +17,13 @@ use solidcraft_kernel as kernel;
 use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
 use std::f64::consts::PI;
 
+/// A plane coordinate the triangulation takes: a value it refuses for being too small (not 0 and below
+/// `spade::MIN_ALLOWED_VALUE`, 2^-142, in magnitude; a rounding residue at 0, -4.2e-47 on public STEP
+/// parts) is 0. Every value it takes is passed on unchanged.
+fn level(v: f64) -> f64 {
+    if v != 0.0 && v.abs() < spade::MIN_ALLOWED_VALUE { 0.0 } else { v }
+}
+
 fn dot(a: Vec3, b: Vec3) -> f64 {
     a.x * b.x + a.y * b.y + a.z * b.z
 }
@@ -491,7 +498,7 @@ pub fn fill(
     let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
     let mut vertex_of: Vec<u32> = Vec::new();
     let put = |cdt: &mut ConstrainedDelaunayTriangulation<Point2<f64>>, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
-        let handle = cdt.insert(Point2::new(x, y)).map_err(|_| NotLattice::Boundary)?;
+        let handle = cdt.insert(Point2::new(level(x), level(y))).map_err(|_| NotLattice::Boundary)?;
         if handle.index() >= vertex_of.len() {
             vertex_of.resize(handle.index() + 1, v);
         }
@@ -855,7 +862,7 @@ fn fill_torus(
     let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
     let mut vertex_of: Vec<u32> = Vec::new();
     let put = |cdt: &mut ConstrainedDelaunayTriangulation<Point2<f64>>, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
-        let handle = cdt.insert(Point2::new(x, y)).map_err(|_| NotLattice::Boundary)?;
+        let handle = cdt.insert(Point2::new(level(x), level(y))).map_err(|_| NotLattice::Boundary)?;
         if handle.index() >= vertex_of.len() {
             vertex_of.resize(handle.index() + 1, v);
         }
@@ -1003,8 +1010,18 @@ impl Stereo {
 
 /// The plane of a sphere's face and its boundary there: `None` when the face reaches both poles or
 /// its loops do not enclose the face's area (within 5 %). A boundary point at a pole takes the
-/// angle of the point before it, so a seam that runs into the pole ends at the origin.
-fn sphere_plane(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f64) -> Result<(Stereo, Vec<Vec<(u32, f64, f64)>>), NotLattice> {
+/// angle of the point before it, so a seam that runs into the pole ends at the origin. `inner` is
+/// the side (along the axis) of a pole that the caller found inside the face, if one is: with no
+/// pole on the boundary, the plane is about that pole, and the third value says it lies inside the
+/// face (a cap bounded by a circle about the axis and no seam: an imported sphere whose own axis
+/// is not the circle's, NIST FTC-06).
+fn sphere_plane(
+    rev: &Revolution,
+    loops: &[Vec<(u32, Vec3)>],
+    size: f64,
+    area: f64,
+    inner: Option<f64>,
+) -> Result<(Stereo, Vec<Vec<(u32, f64, f64)>>, bool), NotLattice> {
     let Shape::Sphere { radius } = rev.shape else { return Err(NotLattice::Area) };
     let tol = 1e-9 * size.max(radius);
     let along = |p: Vec3| dot(p - rev.o, rev.a);
@@ -1014,11 +1031,14 @@ fn sphere_plane(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f
     if north && south {
         return Err(NotLattice::Pole);
     }
-    // the pole on the boundary, else the one the face is nearer to (its mean height)
+    // the pole on the boundary, else the one inside the face, else the one the face is nearer to
+    // (its mean height)
     let sign = if north {
         1.
     } else if south {
         -1.
+    } else if let Some(side) = inner {
+        side.signum()
     } else {
         let n = loops.iter().map(|l| l.len()).sum::<usize>().max(1) as f64;
         if loops.iter().flatten().map(|&(_, p)| along(p)).sum::<f64>() / n >= 0. { 1. } else { -1. }
@@ -1068,15 +1088,16 @@ fn sphere_plane(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f
     if (total - area).abs() > 0.05 * area {
         return Err(NotLattice::Area);
     }
-    Ok((st, out))
+    let pole_inside = !north && !south && inner.is_some_and(|side| side.signum() == sign);
+    Ok((st, out, pole_inside))
 }
 
 /// Whether a sphere's face can be sampled on its lattice (`fill_sphere`).
-pub fn sphere_eligible(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f64) -> Result<(), NotLattice> {
+pub fn sphere_eligible(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f64, inner: Option<f64>) -> Result<(), NotLattice> {
     if whole_sphere(rev, loops, size, area)? {
         return Ok(());
     }
-    sphere_plane(rev, loops, size, area).map(|_| ())
+    sphere_plane(rev, loops, size, area, inner).map(|_| ())
 }
 
 /// Whether a sphere's face is the whole sphere cut only along one meridian seam from pole to pole
@@ -1127,8 +1148,10 @@ pub fn sphere_step(radius: f64, h: f64, tolerance: Option<f64>) -> f64 {
 /// and the row next to the pole four or eight), each row's phase chosen as a cone's so that it
 /// shares no plane of symmetry through the axis with the row before it (`mirror_margin`): two rows
 /// that do make isosceles trapezoids, four points on one circle, which the mesher fills with a flat
-/// tetrahedron (the ball in its cup). A pole on the face's boundary is one of its samples; the
-/// triangulation is the constrained Delaunay one in the stereographic plane about that pole.
+/// tetrahedron (the ball in its cup). A pole on the face's boundary is one of its samples, and so is
+/// a pole that `inner` (its side along the axis) says the caller found inside the face, the rows
+/// then running in to it; the triangulation is the constrained Delaunay one in the stereographic
+/// plane about that pole.
 pub fn fill_sphere(
     rev: &Revolution,
     loops: &[Vec<(u32, Vec3)>],
@@ -1136,6 +1159,7 @@ pub fn fill_sphere(
     tolerance: Option<f64>,
     size: f64,
     area: f64,
+    inner: Option<f64>,
     add: &mut dyn FnMut(Vec3) -> u32,
 ) -> Result<Vec<[u32; 3]>, NotLattice> {
     let step = match rev.shape {
@@ -1145,8 +1169,8 @@ pub fn fill_sphere(
     if whole_sphere(rev, loops, size, area)? {
         return fill_whole_sphere(rev, loops, step, size, add);
     }
-    let (st, ploops) = sphere_plane(rev, loops, size, area)?;
-    fill_cap(&st, &ploops, step, add)
+    let (st, ploops, pole) = sphere_plane(rev, loops, size, area, inner)?;
+    fill_cap(&st, &ploops, step, pole, add)
 }
 
 /// A whole sphere cut along one seam from pole to pole (`whole_sphere`): split along the circle of
@@ -1215,44 +1239,85 @@ fn fill_whole_sphere(
         let close = ts + 2. * PI;
         lp.push((middle.0, st.sigma(middle.1), close));
         lp.extend(side.iter().rev().map(|&(v, p, _)| (v, st.sigma(p), close)));
-        tris.extend(fill_cap(st, &[lp], step, add)?);
+        tris.extend(fill_cap(st, &[lp], step, false, add)?);
     }
     Ok(tris)
 }
 
 /// The rows and triangles of a sphere's face in the stereographic plane `st`, its boundary `ploops`
 /// there (the outer loop first, as `sphere_plane` gives them).
-fn fill_cap(st: &Stereo, ploops: &[Vec<(u32, f64, f64)>], step: f64, add: &mut dyn FnMut(Vec3) -> u32) -> Result<Vec<[u32; 3]>, NotLattice> {
+/// The loops of a cap in the plane, each vertex at the position it first has (see [`fill_cap`]).
+fn cap_polys(st: &Stereo, ploops: &[Vec<(u32, f64, f64)>]) -> Vec<Vec<(f64, f64)>> {
+    let mut first: std::collections::HashMap<u32, (f64, f64)> = std::collections::HashMap::new();
+    ploops.iter().map(|l| l.iter().map(|&(v, sg, t)| *first.entry(v).or_insert_with(|| st.plane(sg, t))).collect()).collect()
+}
+
+fn fill_cap(
+    st: &Stereo,
+    ploops: &[Vec<(u32, f64, f64)>],
+    step: f64,
+    pole: bool,
+    add: &mut dyn FnMut(Vec3) -> u32,
+) -> Result<Vec<[u32; 3]>, NotLattice> {
     let radius = st.radius;
-    let polys: Vec<Vec<(f64, f64)>> = ploops.iter().map(|l| l.iter().map(|&(_, sg, t)| st.plane(sg, t)).collect()).collect();
-    let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
-    let mut vertex_of: Vec<u32> = Vec::new();
-    let put = |cdt: &mut ConstrainedDelaunayTriangulation<Point2<f64>>, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
-        let handle = cdt.insert(Point2::new(x, y)).map_err(|_| NotLattice::Boundary)?;
+    type Cdt = ConstrainedDelaunayTriangulation<Point2<f64>>;
+    // The loops entered and joined (no sample is added before this). Each vertex at its computed position;
+    // where that cannot be joined, each vertex at the position it first has instead: a seam running to the
+    // pole comes back at an angle 2 pi on, whose position differs in the last bits, and the same vertex
+    // entered twice at two positions can leave constraints that cross (a public STEP sphere cap, NIST
+    // FTC-06). A cap joined as computed is unchanged (a spherical shell's caps repeat vertices at other
+    // positions and join as they are).
+    let boundary = |polys: &[Vec<(f64, f64)>]| -> Result<(Cdt, Vec<u32>), NotLattice> {
+        let mut cdt: Cdt = ConstrainedDelaunayTriangulation::new();
+        let mut vertex_of: Vec<u32> = Vec::new();
+        let put = |cdt: &mut Cdt, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
+            let handle = cdt.insert(Point2::new(level(x), level(y))).map_err(|_| NotLattice::Boundary)?;
+            if handle.index() >= vertex_of.len() {
+                vertex_of.resize(handle.index() + 1, v);
+            }
+            Ok::<_, NotLattice>(handle)
+        };
+        for (l, poly) in ploops.iter().zip(polys) {
+            let handles: Vec<_> = l.iter().zip(poly).map(|(&(v, _, _), &(x, y))| put(&mut cdt, &mut vertex_of, x, y, v)).collect::<Result<_, _>>()?;
+            for k in 0..handles.len() {
+                let (a, b) = (handles[k], handles[(k + 1) % handles.len()]);
+                // a seam runs in and back out along the same segments: each once
+                if a == b || cdt.exists_constraint(a, b) {
+                    continue;
+                }
+                if !cdt.can_add_constraint(a, b) {
+                    return Err(NotLattice::Boundary);
+                }
+                cdt.add_constraint(a, b);
+            }
+        }
+        Ok((cdt, vertex_of))
+    };
+    let computed: Vec<Vec<(f64, f64)>> = ploops.iter().map(|l| l.iter().map(|&(_, sg, t)| st.plane(sg, t)).collect()).collect();
+    let (polys, (mut cdt, mut vertex_of)) = match boundary(&computed) {
+        Ok(joined) => (computed, joined),
+        Err(e) => {
+            let first = cap_polys(st, ploops);
+            if first == computed {
+                return Err(e);
+            }
+            let joined = boundary(&first)?;
+            (first, joined)
+        }
+    };
+    let put = |cdt: &mut Cdt, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
+        let handle = cdt.insert(Point2::new(level(x), level(y))).map_err(|_| NotLattice::Boundary)?;
         if handle.index() >= vertex_of.len() {
             vertex_of.resize(handle.index() + 1, v);
         }
         Ok::<_, NotLattice>(handle)
     };
-    for (l, poly) in ploops.iter().zip(&polys) {
-        let handles: Vec<_> = l.iter().zip(poly).map(|(&(v, _, _), &(x, y))| put(&mut cdt, &mut vertex_of, x, y, v)).collect::<Result<_, _>>()?;
-        for k in 0..handles.len() {
-            let (a, b) = (handles[k], handles[(k + 1) % handles.len()]);
-            // a seam runs in and back out along the same segments: each once
-            if a == b || cdt.exists_constraint(a, b) {
-                continue;
-            }
-            if !cdt.can_add_constraint(a, b) {
-                return Err(NotLattice::Boundary);
-            }
-            cdt.add_constraint(a, b);
-        }
-    }
     let boundary_count = cdt.num_vertices();
     let segments: Vec<((f64, f64), (f64, f64))> = polys.iter().flat_map(|p| (0..p.len()).map(move |i| (p[i], p[(i + 1) % p.len()]))).collect();
     // the polar range of the outer loop: rows from its far edge in to its near edge (the pole when
-    // it is on the boundary)
-    let s_lo = ploops[0].iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+    // it is on the boundary, or inside the face: `pole`, where the loop's polar distance is all one
+    // value for a circle about the axis and no row would be laid)
+    let s_lo = if pole { 0. } else { ploops[0].iter().map(|p| p.1).fold(f64::INFINITY, f64::min) };
     let s_hi = ploops[0].iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
     let gap = step * 3f64.sqrt() / 2.;
     let n = (((s_hi - s_lo) / gap).ceil() as usize).max(1);
@@ -1309,6 +1374,11 @@ fn fill_cap(st: &Stereo, ploops: &[Vec<(u32, f64, f64)>], step: f64, add: &mut d
             put(&mut cdt, &mut vertex_of, x, y, v)?;
         }
     }
+    // a pole inside the face: the centre of the innermost row
+    if pole && inside(&polys, 0., 0.) && segments.iter().all(|&(a, b)| to_segment(0., 0., a, b) >= 0.4 * step) {
+        let v = add(st.eval(0., 0.));
+        put(&mut cdt, &mut vertex_of, 0., 0., v)?;
+    }
     finish(&cdt, &polys, &vertex_of, boundary_count)
 }
 
@@ -1334,8 +1404,9 @@ impl Plane {
 pub enum Domain {
     Revolution(Revolution),
     Plane(Plane),
-    /// A sphere's face about its axis, with the face's area (for `fill_sphere`).
-    Sphere(Revolution, f64),
+    /// A sphere's face about its axis, with the face's area and the side of a pole inside it (for
+    /// `fill_sphere`).
+    Sphere(Revolution, f64, Option<f64>),
 }
 
 impl Domain {
@@ -1351,7 +1422,7 @@ impl Domain {
         match self {
             Domain::Revolution(rev) => fill(rev, loops, h, tolerance, size, add),
             Domain::Plane(plane) => fill_plane(plane, loops, h, add),
-            Domain::Sphere(rev, area) => fill_sphere(rev, loops, h, tolerance, size, *area, add),
+            Domain::Sphere(rev, area, inner) => fill_sphere(rev, loops, h, tolerance, size, *area, *inner, add),
         }
     }
 }
@@ -1359,7 +1430,9 @@ impl Domain {
 /// The triangles of a planar face whose boundary is `loops`: the plane's coordinates, rows every
 /// step √3/2 along `e2` and points every step along `e1`, every second row half a step on, kept
 /// inside the face and at least 0.4 of a step from its boundary, joined to the boundary by a
-/// constrained Delaunay triangulation. A plane has no curvature, so the step is the size.
+/// constrained Delaunay triangulation. A plane has no curvature, so the step follows its boundary:
+/// twice the median segment of its outline, at least half the size and at most the size (a lattice
+/// at the size beside an outline sampled much finer makes triangles of a few degrees).
 pub fn fill_plane(
     plane: &Plane,
     loops: &[Vec<(u32, Vec3)>],
@@ -1376,11 +1449,18 @@ pub fn fill_plane(
     let all = || coords.iter().flatten();
     let (x0, x1) = all().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.1), hi.max(p.1)));
     let (y0, y1) = all().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.2), hi.max(p.2)));
-    let step = h;
+    let mut lengths: Vec<f64> = loops
+        .iter()
+        .flat_map(|l| (0..l.len()).map(move |i| len(l[(i + 1) % l.len()].1 - l[i].1)))
+        .filter(|d| *d > 0.)
+        .collect();
+    lengths.sort_by(f64::total_cmp);
+    let spacing = lengths.get(lengths.len() / 2).copied().unwrap_or(h);
+    let step = (2. * spacing).clamp(h / 2., h);
     let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
     let mut vertex_of: Vec<u32> = Vec::new();
     let put = |cdt: &mut ConstrainedDelaunayTriangulation<Point2<f64>>, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
-        let handle = cdt.insert(Point2::new(x, y)).map_err(|_| NotLattice::Boundary)?;
+        let handle = cdt.insert(Point2::new(level(x), level(y))).map_err(|_| NotLattice::Boundary)?;
         if handle.index() >= vertex_of.len() {
             vertex_of.resize(handle.index() + 1, v);
         }
@@ -1423,4 +1503,98 @@ pub fn fill_plane(
         }
     }
     finish(&cdt, &polys, &vertex_of, boundary_count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::level;
+    use solidcraft_kernel as kernel;
+    use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
+
+    #[test]
+    fn a_cap_vertex_entered_twice_keeps_its_first_position() {
+        use super::{Revolution, Shape, Stereo, cap_polys};
+        use kernel::api::record::Vec3;
+        let rev = Revolution::frame(Vec3::new(0., 0., 0.), Vec3::new(0., 0., 1.), Shape::Sphere { radius: 5. }).expect("a frame");
+        let st = Stereo { rev, radius: 5., sign: 1. };
+        // a seam from the rim (sigma 3) to the pole and back: vertex 7 at angle 0.3, then again at 0.3 + 2 pi
+        let t = 0.3;
+        let back = t + 2. * std::f64::consts::PI;
+        assert_ne!(st.plane(3., t), st.plane(3., back), "the two angles give different bits");
+        let loops = vec![vec![(7, 3., t), (8, 0., t), (7, 3., back), (9, 3., 1.5)]];
+        let polys = cap_polys(&st, &loops);
+        assert_eq!(polys[0][0], polys[0][2]);
+        assert_eq!(polys[0][0], st.plane(3., t));
+        // without repeats every position is as computed, to the bit
+        let loops = vec![vec![(1, 3., 0.1), (2, 3., 1.2), (3, 2., 2.3)]];
+        let polys = cap_polys(&st, &loops);
+        for (p, &(_, sg, t)) in polys[0].iter().zip(&loops[0]) {
+            assert_eq!(*p, st.plane(sg, t));
+        }
+    }
+
+    /// The triangles' area on the sphere, their smallest angle (degrees) and whether every vertex is on it.
+    fn cap_measure(points: &[kernel::api::record::Vec3], tris: &[[u32; 3]], center: kernel::api::record::Vec3, r: f64) -> (f64, f64, bool) {
+        use super::{cross, dot, len};
+        let mut area = 0.;
+        let mut least = 180f64;
+        for t in tris {
+            let [a, b, c] = t.map(|v| points[v as usize]);
+            area += len(cross(b - a, c - a)) / 2.;
+            for (p, q, w) in [(a, b, c), (b, c, a), (c, a, b)] {
+                let (u, v) = (q - p, w - p);
+                least = least.min((dot(u, v) / (len(u) * len(v))).clamp(-1., 1.).acos().to_degrees());
+            }
+        }
+        (area, least, points.iter().all(|&p| (len(p - center) - r).abs() < 1e-9 * r))
+    }
+
+    #[test]
+    fn a_cap_bounded_by_one_circle_is_filled_in_to_its_inner_pole() {
+        use super::{fill_sphere, sphere_eligible, Revolution};
+        use kernel::api::record::Vec3;
+        use std::f64::consts::PI;
+        // a sphere of radius 12.7 away from the origin, cut by circles about +y: a great circle (a hemisphere)
+        // and one 4 from the centre (a cap of height 8.7); the boundary sampled every 0.25 turn / 64
+        let (center, r) = (Vec3::new(0., 97.79, -15.875), 12.7);
+        for d in [0.0, 4.0] {
+            let rev = Revolution::sphere(center, Vec3::new(0., 1., 0.), r).expect("a frame");
+            let rr = (r * r - d * d).sqrt();
+            let mut points: Vec<Vec3> = (0..64)
+                .map(|k| {
+                    let t = 2. * PI * k as f64 / 64.;
+                    center + Vec3::new(rr * t.sin(), d, -rr * t.cos())
+                })
+                .collect();
+            let loops = vec![points.iter().enumerate().map(|(i, &p)| (i as u32, p)).collect::<Vec<_>>()];
+            let area = 2. * PI * r * (r - d);
+            sphere_eligible(&rev, &loops, 30., area, Some(1.)).expect("eligible about the inner pole");
+            let tris = fill_sphere(&rev, &loops, 2., None, 30., area, Some(1.), &mut |q| {
+                points.push(q);
+                points.len() as u32 - 1
+            })
+            .expect("filled");
+            let (got, least, on) = cap_measure(&points, &tris, center, r);
+            assert!(on, "every sample on the sphere");
+            // the pole is a sample, and the rows reach it: far more than the boundary's 62 triangles
+            assert!(points.iter().any(|&p| super::len(p - (center + Vec3::new(0., r, 0.))) < 1e-9), "the pole is a sample");
+            assert!(tris.len() > 300, "{d}: {} triangles", tris.len());
+            // flat triangles under the sphere: their area within 1 % of the cap's, and none thinner than 20 degrees
+            assert!(got < area && got > 0.99 * area, "{d}: {got} of {area}");
+            assert!(least > 20., "{d}: smallest angle {least}");
+        }
+    }
+
+    #[test]
+    fn a_residue_below_the_triangulations_minimum_is_zero() {
+        assert_eq!(level(-4.2e-47), 0.0);
+        assert_eq!(level(1.0e-43), 0.0);
+        // values the triangulation takes are unchanged, to the bit
+        for v in [0.0, -0.0, spade::MIN_ALLOWED_VALUE, -spade::MIN_ALLOWED_VALUE, 1e-40, 1e-30, -3.5, 12.25] {
+            assert_eq!(level(v).to_bits(), v.to_bits(), "{v}");
+        }
+        let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
+        assert!(cdt.insert(Point2::new(-4.2e-47, 1.0)).is_err());
+        assert!(cdt.insert(Point2::new(level(-4.2e-47), 1.0)).is_ok());
+    }
 }

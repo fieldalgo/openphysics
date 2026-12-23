@@ -109,6 +109,14 @@ function convertGeometry(holder,convert){
   else if(c.op==='shell')c.thickness=convert(c.thickness);
   else if(c.op==='pattern'&&typeof c.spacing==='number')c.spacing=convert(c.spacing);
   else if(c.op==='sweep'&&typeof c.path?.pitch==='number')c.path.pitch=convert(c.path.pitch);
+  // version 16 section 6.1: an enclosure's margin is in the document unit; the *_mm sizes of a repair or
+  // defeature are absolute and do not change
+  else if(c.op==='enclosure'){
+   const m=c.margin;
+   if(typeof m==='number')c.margin=convert(m);
+   else if(Object.hasOwn(m,'radial')){m.radial=convert(m.radial);m.axial=m.axial.map(convert);}
+   else for(const k of ['x','y','z'])m[k]=m[k].map(convert);
+  }
  }
 }
 
@@ -119,7 +127,8 @@ function convertGeometry(holder,convert){
  * extrusion depths, hole diameters and depths, workplane origins and offsets, body mesh sizes and
  * the size of mesh size conditions (version 6 section 3), fillet radii and chamfer and offset
  * distances (version 7 section 7; the sign of an offset is kept), shell thicknesses and pattern
- * spacings (version 8 section 4), helix pitches (version 9 section 4), the components of prescribed
+ * spacings (version 8 section 4), helix pitches (version 9 section 4), enclosure margins (version 16
+ * section 6.1; a repair's or defeature's sizes in mm do not change), the components of prescribed
  * displacements (version 11 section 3) and the values of a sweep whose parameter is a length (version 12
  * section 3). In an assembly (version 13 section 3) the same lengths of every part definition change,
  * and so do the instances' translations and the offsets of `mate` constraints. STEP files carry their own unit. Angles (angle constraints,

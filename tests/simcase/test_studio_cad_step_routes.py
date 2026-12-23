@@ -263,3 +263,19 @@ def test_a_file_that_is_not_iges_by_its_first_line_goes_to_the_step_request(work
     reply = TestClient(app).post(LIST, json={"name": "box.igs", "text": first + "\nrest\n"}).json()
     assert worker.args() == ["--step-list"]
     assert "format" not in reply
+
+
+@pytest.mark.parametrize("request_", ["list", "export", "replay", "mesh", "upgrade"])
+@pytest.mark.parametrize("code", [101, 3])
+def test_a_worker_that_stops_without_an_answer_is_named(worker, tmp_path, caplog, request_, code):
+    """A panic (exit 101) or a kill ends the worker with no reply: every request says so, with the exit code,
+    rather than that the file or the model gave an invalid body."""
+    script = tmp_path / "worker.py"
+    script.write_text(f"import sys\nsys.stdin.buffer.read()\nsys.stdout.write('{{')\nsys.stderr.write('panicked at x')\nsys.exit({code})\n")
+    doc = {"version": 7}
+    reply = {"list": lambda: cad_replay.step_list("a.step", TEXT), "export": lambda: cad_replay.step_export(doc),
+             "replay": lambda: cad_replay.replay(doc), "mesh": lambda: cad_replay.replay(doc, for_mesh=True),
+             "upgrade": lambda: cad_replay.upgrade(doc)}[request_]()
+    assert reply == dict(ok=False, code="CAD_WORKER", params=dict(reason="stopped", exit=code),
+                         refused="The CAD worker stopped unexpectedly before it could answer.")
+    assert f"exit code {code}: panicked at x" in caplog.text

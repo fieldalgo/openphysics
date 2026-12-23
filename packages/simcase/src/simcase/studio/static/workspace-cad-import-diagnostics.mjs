@@ -73,6 +73,16 @@ const CODED={
  repaired:()=>({kind:'repaired',severity:'info',
   en:'The reader repaired something on the way (edges split at a pole, faces turned or gaps covered); its text is given with it.',
   ko:'읽는 도중 무언가를 고쳤습니다(극점에서 모서리를 나눔, 면을 뒤집음, 틈을 덮음). 읽기 원문을 함께 보입니다.'}),
+ // the worker's own codes, from what the STEP file states of its units and products
+ unit_missing:()=>({kind:'unit_missing',severity:'check',
+  en:'The file states no length unit for this solid, so its lengths are read as millimetres. Check its size.',
+  ko:'파일에 이 솔리드의 길이 단위가 없어 길이를 밀리미터로 읽었습니다. 크기를 확인하세요.'}),
+ unit_unreadable:()=>({kind:'unit_unreadable',severity:'blocks',
+  en:'The length unit the file states for this solid cannot be read, so its size is not known and it cannot be imported.',
+  ko:'파일에 적힌 이 솔리드의 길이 단위를 읽을 수 없어 크기를 알 수 없으므로 가져올 수 없습니다.'}),
+ outside_products:()=>({kind:'outside_products',severity:'check',
+  en:"This solid belongs to none of the file's products, so its places in the assembly are not known. It is read once, where it is drawn; check its position and how many there should be.",
+  ko:'이 솔리드는 파일의 어느 제품에도 속하지 않아 조립체에서 놓이는 자리를 알 수 없습니다. 그려진 자리에 한 번만 읽었으니 위치와 개수를 확인하세요.'}),
  file:()=>({kind:'file',severity:'check',
   en:"A note about the file as a whole (its assembly structure, its limits or its entity ids); the reader's text is given with it.",
   ko:'파일 전체에 대한 알림입니다(조립 구조, 한도, 항목 번호). 읽기 원문을 함께 보입니다.'}),
@@ -121,7 +131,7 @@ const worst=notes=>SEVERITIES.find(s=>notes.some(n=>n.severity===s))??null;
  * {shells, edges, vertices, surfaces ({kind: count}), mergeable (faces that share a surface with
  * another face: faces − merged faces), sheet (an open solid of one face), status ('ok' | 'repair' |
  * 'uncertain' (needs repair: the measure stays unreliable; never counted as repaired) | 'open' |
- * 'unmeasured'), severity, notes}, plus {file: notes about no solid, parts: {name: notes}}.
+ * 'blocked' (closed, with a note that blocks its import; it cannot be ticked) | 'unmeasured'), severity, notes}, plus {file: notes about no solid, parts: {name: notes}}.
  * An open solid's volume is null (it has no inside), not 0.
  */
 export function diagnoseReply(reply){
@@ -197,7 +207,10 @@ export function diagnoseReply(reply){
   r.notes.sort((a,b)=>SEVERITIES.indexOf(a.severity)-SEVERITIES.indexOf(b.severity));
   // a solid that needs repair (an unreliable measure) is never counted as repaired on import; "repaired"
   // names section 4.5's `repaired` issue (edges split at a pole, faces turned, gaps covered)
-  r.status=!r.closed?'open':!r.measured?'unmeasured':!r.reliable?'uncertain':r.notes.some(n=>n.code==='repaired')?'repair':'ok';
+  // a closed solid with a note that blocks its import (a length unit the file states and the worker cannot read) is
+  // listed but cannot be ticked: the worker refuses its import whatever the dialog sends
+  if(r.closed&&r.notes.some(n=>n.severity==='blocks'))r.pickable=false;
+  r.status=!r.closed?'open':!r.pickable?'blocked':!r.measured?'unmeasured':!r.reliable?'uncertain':r.notes.some(n=>n.code==='repaired')?'repair':'ok';
   r.severity=worst(r.notes);
  }
  return {rows,file,parts};
@@ -232,7 +245,7 @@ export function summaryWords(s){
  * shown beside its word, never alone. */
 export const STATUS_WORDS=Object.freeze({ok:['✓','Ready','가져올 수 있음'],repair:['⟳','Repaired on import','가져올 때 복구'],
  uncertain:['⚠','Needs repair (measure uncertain)','수리 필요(측정 불확실)'],
- open:['✕','Open shell','열린 셸'],unmeasured:['?','Not measured','측정 안 됨']});
+ open:['✕','Open shell','열린 셸'],blocked:['✕','Cannot be imported','가져올 수 없음'],unmeasured:['?','Not measured','측정 안 됨']});
 export const SEVERITY_WORDS=Object.freeze({blocks:['Blocks','막음'],repair:['Repair','복구'],check:['Check','확인'],info:['Note','참고']});
 const SURFACE_WORDS={plane:['plane','planes','평면'],cylinder:['cylinder','cylinders','원기둥'],cone:['cone','cones','원뿔'],
  sphere:['sphere','spheres','구'],torus:['torus','tori','토러스'],bspline:['B-spline','B-splines','B-스플라인'],other:['other','other','기타']};

@@ -41,7 +41,7 @@ test('the solid list: one row per placed solid, measures in mm, only closed ones
  assert.deepEqual(rows[0].size_mm,[40,20,10.5]);assert.equal(rows[0].volume_mm3,12345.7);assert.equal(rows[0].area_mm2,4321.5);
  assert.deepEqual(rows[0].path,['Assembly','Bracket']);assert.deepEqual([rows[2].faces,rows[2].file_faces,rows[2].volume_mm3],[8,9,null]);
  assert.deepEqual(I.listHeader(list),{schema:'AP242',system:'Writer 3',warnings:['solid 187: the file states a volume 0.4 % from the measured one']});
- assert.deepEqual(I.pickedSelections(rows,new Set(['187@0.2','402@','187@0.1'])),[{item:187,occurrence:[0,1]},{item:187,occurrence:[0,2]}],
+ assert.deepEqual(I.pickedSelections(rows,new Set(['187@0.2','402@','187@0.1'])),[{item:187,occurrence:[0,1],name:'Bracket'},{item:187,occurrence:[0,2],name:'Bracket'}],
   'in the order listed; an open solid is never picked');
 });
 

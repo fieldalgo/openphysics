@@ -28,6 +28,7 @@ runs: every run, and every point of a sweep, replays its whole document.
 | Fillet and chamfer on edges, face offset and delete | v7 | edges named by their two faces |
 | Shell, linear, circular and mirror patterns, draft | v8 | |
 | Sweep along a tangent path of lines and arcs, or a helix; loft through closed sections | v9 | |
+| Repair of an imported body; an enclosure or a cavity as a region beside the solid | v16 | one body per command ([below](#clean-up-and-regions)) |
 
 ### Size limits of a document
 
@@ -59,6 +60,16 @@ runs: every run, and every point of a sweep, replays its whole document.
 - A file is read once per run; the worker keeps an index of a file's solids in its cache
   (`OPENPHYSICS_CAD_STEP_CACHE`, chosen by the server), keyed by the file's SHA-256, so that a file
   with many solids reads only the chosen one again. At most 10,000 solids are listed per file.
+- **Damaged files.** The listing says when the file refers to entities it does not hold, and which of its solids are
+  not listed. Two losses it cannot tell: a file cut short that is complete in itself, and a misspelt keyword of an
+  assembly's occurrence, whose placement is then missing. Compare the listed solids with the part.
+- **Size.** A solid the kernel cannot measure, far outside about 0.0001 mm to 1 km, is `CAD_IMPORT` `unmeasured`;
+  its unit is then usually wrong.
+- **Length unit.** Lengths are converted to millimetres from the unit the file states for each solid, which the
+  listing names. A unit that is stated and cannot be read (an SI prefix or a unit name that does not exist, a
+  conversion factor that is missing or not positive, two different length units) is `CAD_IMPORT` `units`; the
+  worker does not guess it. A solid for which the file states no length unit is read in millimetres, and a solid
+  that belongs to none of an assembly's products is read once, where it is drawn; the listing says so for both.
 - **Repair.** A closed solid that fails the validity check is repaired before it is refused: first
   each vertex that lies off its edges' curves by at most 0.001 mm is moved to the point those curves
   share, then the kernel's repair runs once with a gap of 0.001 mm (version 7 section 4). A solid still
@@ -73,12 +84,18 @@ runs: every run, and every point of a sweep, replays its whole document.
   or bounded surfaces (144, 143) as a STEP exchange; the STEP path above then reads that exchange,
   repair included. In Studio, File › Import CAD file… reads them as it reads STEP files
   ([workspace](workspace.md)).
+- **Damaged files.** A Global section whose cards are not numbered 1, 2, 3 and so on is refused with `CAD_IMPORT`
+  `read` (`params` `section` `G`): it states the unit, and with a card missing or out of place another field is
+  read as the unit. A model space scale that is not a number is `CAD_IMPORT` `units`. A Directory section whose cards
+  are not pairs numbered that way is refused as well (`section` `D`): every pointer in the file is a place in it.
 - **Tolerance.** An IGES file states one resolution for the whole model (Global parameter 19), and the
   reader cuts it to 0.05 mm, while a STEP file states the tolerances its own system kept. So a part that
   closes only in a narrow window near its original tolerance can replay from STEP and read as needing
   repair from IGES; in this version such a part is refused as a wide gap is, with `CAD_IMPORT` `invalid`
-  (version 16 draft, section 4.6, question Q13). NIST CTC-05, written to IGES by cadmpeg from the STEP
+  (version 16 section 4.6, question Q13). NIST CTC-05, written to IGES by cadmpeg from the STEP
   file in the test data, is such a part; the worker does not choose a tolerance the file does not state.
+  The refusal ends by saying that the same part saved as STEP, whose tolerances are its system's own, may
+  read where the IGES file does not.
 - **Loop directions.** IGES leaves the direction of a trimmed surface's loops to the file, and the
   kernel turns whole faces only to make shared edges agree. Each loop is read the way the file writes it;
   a loop of two pieces sharing both ends in model space alone (a hole of two arcs, a D of an arc and its
@@ -86,10 +103,32 @@ runs: every run, and every point of a sweep, replays its whole document.
   write their holes on different sides of their outer loops, one with and one against, is read as needing
   repair (SMLib Test #98) and refused on import as `CAD_IMPORT` `invalid`.
 
+### Clean-up and regions
+
+- **Repair (stage 8c).** `repair` heals tolerance-scale defects and sews free edges paired within `gap_mm`
+  (at most 1 mm) on one body; with `patch_holes`, a planar loop gets a plane patch and a non-planar loop a
+  tangent patch when the kernel can make one (refused `kernel` otherwise). Gaps between planes or cylinders
+  are first closed exactly by extending the faces beside them (`method` `"extend"`): a lid lifted off its
+  walls or inset within its plane closes with no tolerance growth. Where the kernel sews instead, a sewn edge
+  carries the gap as tolerance; the kernel's tolerance tests are excused when it is at most 4.1 times the gap
+  closed there (Q14), and the body is refused `invalid` beyond it. Where a gap lies off both sides at once (a
+  lid smaller than its walls and lifted off them), the exact path does not apply and the kernel sews within a
+  tolerance as wide as the gap; the shape is then uncertain by that much (its volume and area can follow
+  different sides). An `open` refusal reports the measures of the body it could measure (`measured_on`).
+- **Defeature (stage 8c).** `defeature` removes holes, fillets and chamfers at or under the given sizes,
+  each a group kept whole; groups the kernel cannot remove are named in the refusal for `keep`.
+- **Enclosure (stage 8d).** `enclosure` makes a box, a cylinder about x, y or z, or a sphere on the exact
+  bounding box of bodies of one part, subtracted by default; inner faces carry no reference (select the
+  shared face through the solid's reference or the contact). Assemblies are planned.
+- **Cavity (stage 8d).** `cavity` makes one void per command, from a body with an inner shell
+  (`BREP_WITH_VOIDS` or a Boolean); a region closed by several bodies together is not supported.
+
 ### Known not to work
 
 | Case | What happens |
 |---|---|
+| A `repair` of a gap off both sides at once (a lid smaller than its walls and lifted off them), a gap whose partner is a spline, or a gap above `gap_mm` (version 16 section 5.1) | not closed exactly: the kernel sews within a tolerance as wide as the gap, so the shape is uncertain by that much, or the body stays open (`CAD_REPAIR` `open`) |
+| A STEP or IGES file whose faces share edges three ways, so that the reader makes no solid (a fill or construction face sharing a solid's edges, as trimmed surfaces in one face set) | `CAD_IMPORT` `nonmanifold`, with the number of such edges and the faces using them (STEP face entity numbers; IGES 144 or 143 entry numbers); the worker does not guess which face to leave out, so the extra face is removed in the CAD system that wrote the file. A face that shares none of the solid's edges is listed beside it as a surface model |
 | A sweep or sweep point whose value breaks a sketch (a constraint that cannot be met) | `CAD_SKETCH_CONSTRAINTS` for that document or point |
 | A loft that the pinned kernel cannot skin (acceptance case T-156) | `CAD_LOFT` `kernel` |
 | Loft sections whose centres turn back along the loft | `CAD_LOFT` `order` |
@@ -130,8 +169,9 @@ bonded contact at an edge or a corner.
 | Time: F, the analytic curved faces of hole tools and pattern copies, counted in the worker's replay for meshing | at most 400 | `CAD_MESH_LIMIT` `reason` `time`, `params` `{estimate: F, limit: 400}` |
 | Elements: the expected tetrahedra (version 6 section 8) | at most 600,000 | `CAD_MESH_LIMIT` `reason` `elements` |
 | Memory: the solve's calibrated peak memory before meshing | at most the memory limit | `CAD_MESH_LIMIT` `reason` `memory` |
-| Mesh quality: positive volumes, every body and face present, face areas within 10⁻⁶ and body volumes within 10⁻⁶ plus the curved faces' deviation, no sliver (`V / h³` at least 10⁻¹²), a cone face sampled on its lattice with no angle below 15 degrees | as versions 6 and 9 state | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
+| Mesh quality: positive volumes, every body and face present, face areas within 10⁻⁶ and body volumes within 10⁻⁶ plus the curved faces' deviation, no sliver (`V / h³` at least 10⁻¹²; flat tetrahedra are first removed where possible, version 9 section 7), a cone face sampled on its lattice with no angle below 15 degrees | as versions 6 and 9 state | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
 | A worker replay longer than its limit | 20 s | `CAD_WORKER` `timeout` |
+| A worker that ends without an answer (a fault of the program), in any request | — | `CAD_WORKER` `stopped`, `params` `{exit}`; its output is in the server's log |
 
 The checks before meshing come in the order time (in the worker, during the replay), elements,
 memory. A mesh is kept by its key (the document's geometry and mesh settings, the versions and the

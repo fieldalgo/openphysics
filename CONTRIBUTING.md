@@ -108,7 +108,7 @@ record or the behavior on `main` before reporting it missing.
 
 ## Releases
 
-All nine distributions share one version. The version change sets it in every
+All nine distributions share one version; a release uploads all of them but `meshloom`. The version change sets it in every
 package, keeps the requirements between them inside that minor series, assembles
 the changelog fragments (`python tools/changelog.py --assemble`) and dates
 the [changelog](CHANGELOG.md)'s `[Unreleased]` section; `tools/check_release_version.py`

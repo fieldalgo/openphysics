@@ -79,7 +79,8 @@ export function describeCadEdit(before,after){
 export async function replayAt(request,doc,revision){
  let reply;
  try{reply=await request(CAD_REPLAY,{doc});}
- catch(e){return {revision,ok:false,refused:e.message,code:null,path:null};}
+ // a stopped wait (CAD_CANCELLED, workspace-cad-task.mjs) keeps its code and params, so that it is worded as one
+ catch(e){return {revision,ok:false,refused:e.message,code:e?.code??null,path:null,params:e?.params??null};}
  if(!reply?.ok)return {revision,ok:false,refused:reply?.refused||'CAD replay failed.',code:reply?.code??null,path:reply?.path??null,params:reply?.params??null};
  return {revision,ok:true,reply};
 }

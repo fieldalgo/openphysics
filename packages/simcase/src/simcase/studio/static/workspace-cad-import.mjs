@@ -71,8 +71,23 @@ export function solidRows(reply){
 /** The reply's header lines: schema, originating system and the reader's warnings. */
 export const listHeader=reply=>({schema:reply?.schema??null,system:reply?.system??null,warnings:[...(reply?.warnings??[])]});
 
-/** The picked rows as import selections, in the order listed (one import each, section 4). */
-export const pickedSelections=(rows,picked)=>rows.filter(r=>r.pickable&&picked.has(r.key)).map(r=>({item:r.item,occurrence:[...r.occurrence]}));
+/** The picked rows as import selections, in the order listed (one import each, section 4). Contract version 16
+ * section 4.1: each also gives the name the import is filled with (the solid's label, else its part's name, cut to
+ * 80 characters at a character boundary; none when that is empty or only spaces) and, when the file colours the
+ * solid, its appearance; the operation writes them into a version 16 document only. */
+export const pickedSelections=(rows,picked)=>rows.filter(r=>(r.pickable||r.repairWith)&&picked.has(r.key)).map(r=>{
+ const name=importName(r),color=Array.isArray(r.color)?[...r.color]:null;
+ // version 16 section 4.4: an open solid the user chose to import with a repair at the listing's estimate
+ return {item:r.item,occurrence:[...r.occurrence],...(name?{name}:{}),...(color?{appearance:{color}}:{}),...(r.repairWith?{repair:{...r.repairWith}}:{})};
+});
+/** The display name an import of a listed solid starts with (version 16 section 4.1), or null. */
+export function importName(r){
+ for(const s of [r.name,(r.path??[]).at(-1)]){
+  const cut=[...String(s??'')].slice(0,80).join('');
+  if(cut.trim())return cut;
+ }
+ return null;
+}
 
 /** The name of a new model made from a file: the file name without its extension (section 4). */
 export function modelNameOf(fileName){
@@ -173,7 +188,22 @@ function noteList(notes,word,className){
  * Show the solid list of a --step-list reply in a modal dialog; resolves with the picked selections
  * (in listed order) or null on Cancel. A single closed solid starts picked.
  */
-export function chooseSolids(reply,fileName,word){
+/** The gap Studio's offer to cover missing faces sews at: only the patch matters, so a small gap (as track F's tests use). */
+export const PATCH_OFFER_GAP_MM=0.01;
+/** The repair Studio offers to import an open solid with (version 16 section 4.4), {gap_mm, patch_holes, holes?}, or
+ * null: sewing at the listing's estimate repairable_at_mm (3 significant digits) when it is within the repair's 1 mm;
+ * else, when every loop of free edges is planar, covering those holes with new faces. A surface model is never offered
+ * a repair (the import refuses it whatever follows). */
+export function repairOffer(row){
+ if(row?.open_kind!=='open_solid')return null;
+ const r=row.repairable_at_mm;
+ if(Number.isFinite(r)&&r>0&&r<=1)return {gap_mm:Number(r.toPrecision(3)),patch_holes:false};
+ const loops=Array.isArray(row.loops)?row.loops:[];
+ if(loops.length&&loops.every(l=>l?.planar===true))return {gap_mm:PATCH_OFFER_GAP_MM,patch_holes:true,holes:loops.length};
+ return null;
+}
+
+export function chooseSolids(reply,fileName,word,{repair=false}={}){
  // stage 8: each row carries its status and the reader's warnings about it (workspace-cad-import-diagnostics.mjs)
  const diagnosis=diagnoseReply(reply),rows=diagnosis.rows,head=listHeader(reply),picked=new Set();
  // stage 8b: an IGES file (the server chose --iges-list from its first line) is listed as STEP's, read
@@ -201,6 +231,19 @@ export function chooseSolids(reply,fileName,word){
    ...(r.color?[el('span',{className:'cad-step-swatch',style:`background:${hexColor(r.color)}`,'aria-hidden':'true'}),' ']:[]),word(shown.en,shown.ko)));
   const open=openShellLine(r);
   if(open)nameCell.append(el('br'),el('span',{className:'muted cad-step-open'},word(open.en,open.ko)));
+  // version 16 section 4.4: an open solid the listing estimates sewing closes may be imported with a repair at that gap,
+  // as one history entry; the user ticks it, and the replay decides (an estimate, never applied silently)
+  const offer=repair?repairOffer(r):null;
+  if(offer){
+   const box=el('input',{type:'checkbox',className:'cad-step-repair'});box.dataset.solid=r.key;
+   box.onchange=()=>{r.repairWith=box.checked?{gap_mm:offer.gap_mm,...(offer.patch_holes?{patch_holes:true}:{})}:null;pick.disabled=!box.checked;pick.checked=box.checked;if(box.checked)picked.add(r.key);else picked.delete(r.key);update();};
+   const n=offer.holes;
+   nameCell.append(el('br'),el('label',{className:'cad-step-repair-offer'},box,' ',offer.patch_holes
+    ?word(`Import with a repair that covers its ${n===1?'missing face':`${n} holes`} with ${n===1?'a new flat face':'new flat faces'} (if the shell does not close, the import is refused)`,
+     `빠진 면 ${n}곳을 새 평면으로 덮는 수리와 함께 가져오기(셸이 닫히지 않으면 가져오기가 거부됩니다)`)
+    :word(`Import with a repair at a sewing gap of about ${offer.gap_mm} mm (an estimate; if the shell does not close, the import is refused)`,
+     `틈 약 ${offer.gap_mm} mm로 꿰매는 수리와 함께 가져오기(추정값이며, 셸이 닫히지 않으면 가져오기가 거부됩니다)`)));
+  }
   // the row's own notes (a part's are listed once below the table); the open shell's is the line above
   const notes=r.notes.filter(n=>n.kind!=='open_shell');
   if(notes.length)nameCell.append(noteList(notes,word,'cad-step-notes'));
@@ -250,13 +293,21 @@ export async function importStepFile(file,{into,ops,request,word,apply,openNew,s
  catch(e){return say(refusal(e,into));}
  let reply;
  try{reply=await request('/api/model3d/cad/step-list',{name:file.name,text});}
- catch(e){return say({en:e.message,ko:e.message});}
+ // a stopped wait (CAD_CANCELLED) is worded as a refusal; any other failure keeps its message
+ catch(e){return say(e?.code?refusal(e,into):{en:e.message,ko:e.message});}
  if(!reply?.ok)return say(refusal({code:reply?.code,params:reply?.params,path:reply?.path,message:reply?.refused},into));
- const solids=await chooseSolids(reply,file.name,word);
+ const base0=into??null;
+ // version 16: an open solid may be imported with a repair, offered only where the model can hold one
+ const canRepair=typeof ops.addFeature==='function'&&(base0?base0.version>=16:true);
+ const solids=await chooseSolids(reply,file.name,word,{repair:canRepair});
  if(!solids?.length)return;
  const base=into??ops.blankCadDocument(modelNameOf(file.name),'mm');
  let next;
- try{next=ops.addImport(base,{name:file.name,text,solids}).doc;}
+ try{
+  const made=ops.addImport(base,{name:file.name,text,solids});next=made.doc;
+  // each import with a repair is followed by that repair, in the same history entry
+  solids.forEach((s,i)=>{if(s.repair&&made.bodies?.[i])next=ops.addFeature(next,{op:'repair',body:made.bodies[i],...s.repair}).doc;});
+ }
  catch(e){return say(refusal(e,base));}
  // the notice once the model replays: a refused replay (a worker timeout, an invalid solid) shows its own
  // refusal, and Messages must not say the import was made. A host that answers nothing (undefined) is
@@ -274,7 +325,7 @@ export async function exportStepFile(doc,{request,save,say,refusal}){
  if(doc?.kind==='assembly')return say(refusal({code:'CAD_EXPORT',params:{reason:'assembly'},path:'/kind'},doc));
  let reply;
  try{reply=await request('/api/model3d/cad/step-export',{doc});}
- catch(e){return say({en:e.message,ko:e.message});}
+ catch(e){return say(e?.code?refusal(e,doc):{en:e.message,ko:e.message});}
  if(!reply?.ok)return say(refusal({code:reply?.code,params:reply?.params,path:reply?.path,message:reply?.refused},doc));
  save(exportFileName(doc),reply.text);
 }
@@ -333,6 +384,25 @@ export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal,request
     `${r.import}은(는) 여전히 솔리드 #${r.to}을(를) 읽지만 면 개수가 바뀌었습니다. 면 번호가 새로 매겨졌으니 면을 다시 고르세요.`)
    :word(`${r.import} now reads solid #${r.to} of the new file (was #${r.from}): its faces were numbered anew, so pick them again.`,
     `${r.import}은(는) 이제 새 파일의 솔리드 #${r.to}을(를) 읽습니다(이전 #${r.from}). 면 번호가 새로 매겨졌으니 면을 다시 고르세요.`);
+  box.append(p);
+ }
+ // version 16 section 4.3: names and colours the replacement kept although the new file differs, and those it filled
+ const hex=c=>'#'+c.map(x=>Math.round(x*255).toString(16).padStart(2,'0')).join('');
+ for(const d of notice?.appearance??[]){
+  const p=el('p',{className:'cad-step-files-kept',dataset:{import:d.import}});
+  const en=[],ko=[];
+  if(d.name){en.push(`the name “${d.name.file}”`);ko.push(`이름 “${d.name.file}”`);}
+  if(d.color){en.push(`the colour ${hex(d.color.file)}`);ko.push(`색 ${hex(d.color.file)}`);}
+  const kept=[d.name?`“${d.name.kept}”`:'',d.color?hex(d.color.kept):''].filter(Boolean).join(', ');
+  p.textContent=word(`The new file gives ${d.import} ${en.join(' and ')}; the model keeps its own (${kept}). Rename or recolour it to take the file's.`,
+   `새 파일은 ${d.import}에 ${ko.join('과(와) ')}을(를) 줍니다. 모델은 자기 값(${kept})을 지킵니다. 파일 값을 쓰려면 이름이나 색을 바꾸세요.`);
+  box.append(p);
+ }
+ for(const d of notice?.filled??[]){
+  const p=el('p',{className:'cad-step-files-filled',dataset:{import:d.import}});
+  const keys=d.keys.map(k=>k==='name'?['name','이름']:['colour','색']);
+  p.textContent=word(`${d.import} had no ${keys.map(k=>k[0]).join(' or ')}; it now has the new file's.`,
+   `${d.import}에 ${keys.map(k=>k[1]).join('과(와) ')}이(가) 없어 새 파일의 값을 넣었습니다.`);
   box.append(p);
  }
  const note=el('p',{role:'status',className:'cad-step-files-note'});

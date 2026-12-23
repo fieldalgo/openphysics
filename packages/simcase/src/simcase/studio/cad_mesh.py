@@ -380,6 +380,96 @@ def thin_wall_excess(plc, body, size):
     return excess, int(thin.sum())
 
 
+#: stage 8 (prototype): two bodies whose facing faces are closer than this fraction of the smaller body size,
+#: with no contact between them, are refused (``gap``). Measured on a cube in an air box 0.1 mm larger on
+#: each side at h 2 mm: the gap is meshed as an empty cavity (368,119 tetrahedra in 113 s at 0.1 mm,
+#: 92,275 in 26 s at 0.2 mm, the point cap at 0.05 mm), and heat does not cross it.
+GAP_FRACTION = 0.1
+#: the most surface samples near_contact_gap takes for one pair of bodies (both sides together); about
+#: 50 bytes each in the neighbour query.
+GAP_SAMPLES = 200_000
+
+
+
+def _triangle_areas(tri):
+    return 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+
+
+def near_contact_gap(plc, sizes):
+    """The first pair of bodies whose outer faces face each other (outward normals within about 26 degrees
+    of opposite) less than GAP_FRACTION times the smaller body size apart without touching, as ``(bodies,
+    gap_mm, limit_mm, area_mm2, faces)``, or None. Each body's boundary outside its contacts is sampled
+    about the limit apart, or wider when that would take more than GAP_SAMPLES points for the pair (a small
+    size: h 0.01 mm on a 20 mm part); a sample of one body pairs with a sample of the other that lies ahead
+    along its outward normal by more than 1e-9 of the size and at most the limit (exact at any spacing),
+    within the spacing across. ``area_mm2`` sums the weights of the first body's samples that pair."""
+    from scipy.spatial import cKDTree
+
+    bodies = list(plc.bodies)
+    if len(bodies) < 2:
+        return None
+    surf = {}
+    for b in bodies:
+        tri, inward, names, owner = _inward_surface(plc, b)
+        keep = np.array([not names[k].startswith("~") for k in owner], dtype=bool) if len(owner) else np.zeros(0, bool)
+        surf[b] = (tri[keep], -inward[keep], [names[k] for k in owner[keep]])
+    for i, a in enumerate(bodies):
+        for b in bodies[i + 1:]:
+            limit = GAP_FRACTION * min(sizes.body_size(a), sizes.body_size(b))
+            ta, na, ga = surf[a]
+            tb, nb, gb = surf[b]
+            if not len(ta) or not len(tb):
+                continue
+            lo_b, hi_b = tb.reshape(-1, 3).min(0) - limit, tb.reshape(-1, 3).max(0) + limit
+            near_a = np.all((ta.max(1) >= lo_b) & (ta.min(1) <= hi_b), axis=1)
+            lo_a, hi_a = ta.reshape(-1, 3).min(0) - limit, ta.reshape(-1, 3).max(0) + limit
+            near_b = np.all((tb.max(1) >= lo_a) & (tb.min(1) <= hi_a), axis=1)
+            if not near_a.any() or not near_b.any():
+                continue
+            ia, ib = np.flatnonzero(near_a), np.flatnonzero(near_b)
+            spacing = max(limit, math.sqrt((_triangle_areas(ta[ia]).sum() + _triangle_areas(tb[ib]).sum())
+                                           / GAP_SAMPLES))
+            pa, wa, oa = _surface_samples(ta[ia], spacing)
+            pb, _, ob = _surface_samples(tb[ib], spacing)
+            oa, ob = ia[oa], ib[ob]
+            hits = cKDTree(pb).query_ball_point(pa, limit + spacing)
+            best, area, faces = math.inf, 0.0, None
+            tiny = 1e-9 * sizes.h
+            for k, js in enumerate(hits):
+                if not js:
+                    continue
+                js = np.asarray(js)
+                n = na[oa[k]]
+                facing = nb[ob[js]] @ n < -0.9
+                d = pb[js] - pa[k]
+                ahead = d @ n
+                across = np.linalg.norm(d - ahead[:, None] * n, axis=1)
+                ok = facing & (ahead > tiny) & (ahead <= limit) & (across <= spacing)
+                if ok.any():
+                    area += wa[k]
+                    m = int(np.argmin(np.where(ok, ahead, np.inf)))
+                    if ahead[m] < best:
+                        best, faces = float(ahead[m]), [ga[oa[k]], gb[ob[js[m]]]]
+            if faces is not None:
+                return [a, b], best, limit, float(area), faces
+    return None
+
+
+def gap_refusal(doc, solid):
+    """CAD_MESH_UNSUPPORTED ``gap`` (stage 8 prototype): see near_contact_gap."""
+    plc = Plc(solid)
+    if len(plc.bodies) < 2:
+        return None
+    found = near_contact_gap(plc, SizeField(doc, plc, solid.get("h_mm") or 0))
+    if found is None:
+        return None
+    pair, gap, limit, area, faces = found
+    return _refused("CAD_MESH_UNSUPPORTED", f"Bodies {pair[0]} and {pair[1]} face each other {gap:.3g} mm apart without "
+                    "touching, closer than the mesh can resolve: close the gap so that the bodies touch, or set a mesh "
+                    "size that fits the gap.",
+                    reason="gap", bodies=pair, gap_mm=gap, limit_mm=limit, area_mm2=area, faces=faces)
+
+
 #: cad_stage7c.md section 3.1: tetrahedra per unit of the surface grading G (surface_grading). A face
 #: sampled finer than the size (a curved face at the curve tolerance) keeps its boundary triangles, and
 #: the mesher grades the volume from them up to the size. Measured on X3 (NIST CTC-05) at h 8 to 20 mm:
@@ -592,6 +682,61 @@ def build(solid, doc, settings):
         # a valid PLC the mesher could not mesh: named by stage, and by body when there is one body
         raise Quality("mesher", plc.bodies[0] if len(plc.bodies) == 1 else None, stage=stage,
                       log=f"{kind}: {exc}") from None
+    try:
+        return _checked(solid, plc, sizes, raw)
+    except Quality as exc:
+        # version 9 section 7: only a mesh refused for flat tetrahedra has them removed, and it is then
+        # checked again from the start; one that cannot be cleaned, or fails a check, is refused as it was
+        cleaned = _without_flat(plc, sizes, raw) if exc.params["reason"] == "sliver" else None
+        if cleaned is None:
+            raise
+        try:
+            return dict(_checked(solid, plc, sizes, cleaned[0]), flat_removed=cleaned[1])
+        except Quality:
+            raise exc from None
+
+
+def _without_flat(plc, sizes, raw):
+    """``(raw, counts)``: the mesher's answer with the tetrahedra below SLIVER_RATIO removed (cad_flat), or None."""
+    from . import cad_flat
+
+    names = list(raw["region_names"])
+
+    def flat(points, region):
+        volume = cad_flat.volume6(*points) / 6
+        if volume / sizes.body_size(names[region]) ** 3 >= SLIVER_RATIO:       # the size is at most the body's
+            return False
+        centre = [[sum(p[i] for p in points) / 4 for i in range(3)]]
+        size = float(sizes.at(centre, names[region])[0])
+        return not volume / size ** 3 >= SLIVER_RATIO
+
+    facets = [f for faces in raw["facet_faces"] for f in np.asarray(faces, dtype=np.int64).reshape(-1, 3).tolist()]
+    found = cad_flat.remove(np.asarray(raw["nodes"], dtype=float).tolist(), np.asarray(raw["tetrahedra"]).tolist(),
+                            np.asarray(raw["regions"]).tolist(), facets, flat)
+    if found is None:
+        return None
+    nodes, cells, regions, counts = found
+    cells = np.asarray(cells, dtype=np.int64)
+    if not _same_boundary(np.asarray(raw["tetrahedra"], dtype=np.int64), cells, facets):
+        return None
+    return dict(raw, nodes=np.asarray(nodes, dtype=float), tetrahedra=cells, regions=np.asarray(regions)), counts
+
+
+def _same_boundary(before, after, facets):
+    """Whether every triangle of ``after`` lies in one or two tetrahedra, those in one are the same as in
+    ``before``, and every facet triangle is still a triangle of the mesh."""
+    def triangles(cells):
+        f = np.sort(cells[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
+        return np.unique(f, axis=0, return_counts=True)
+    (was, old), (faces, new) = triangles(before), triangles(after)
+    outer = was[old == 1]
+    known = set(map(tuple, faces.tolist()))
+    return bool(new.max() <= 2 and np.array_equal(outer, faces[new == 1])
+                and all(tuple(sorted(f)) in known for f in facets))
+
+
+def _checked(solid, plc, sizes, raw):
+    """The mesh of ``build`` from the mesher's answer, after the checks of version 6 section 8."""
     nodes_mm, cells = np.asarray(raw["nodes"], dtype=float), np.asarray(raw["tetrahedra"], dtype=np.int64)
     nodes = nodes_mm * 1e-3
     regions, names = np.asarray(raw["regions"]), list(raw["region_names"])
@@ -879,6 +1024,9 @@ def prepare(doc, h_mm=None, curve_tolerance_mm=None, model=None):
     refusal = interface_refusal(model, solid)
     if refusal:
         return None, refusal
+    refusal = gap_refusal(model, dict(solid, h_mm=settings["h_mm"]))
+    if refusal:
+        return None, refusal
     settings.update(quality="practical", alpha=meshloom.ALPHA)
     return dict(doc=model, solid=solid, settings=settings), None
 
@@ -930,6 +1078,8 @@ def _pack_mesh(mesh, solid, key):
                  bodies={b: dict(tetrahedra=int(np.count_nonzero(mesh["regions"] == i)),
                                  volume_mm3=mesh["volumes_mm3"][b], cad_volume_mm3=cad[b])
                          for i, b in enumerate(bodies)})
+    if "flat_removed" in mesh:               # only a mesh that would have been refused has them (version 9 section 7)
+        stats["flat_removed"] = dict(mesh["flat_removed"])
     display = mesh3d_jobs.pack_surface_view(view, arrays, dict(region_names=bodies, stats=stats,
                                                               diagnostics=[], estimate=None), key)
     exact = {t: _exact_area(solid, t) for t in mesh["faces"]}
@@ -950,6 +1100,14 @@ def unpack_mesh(volume_mesh):
                 regions=arr(volume_mesh["regions"], "<u4").astype(np.int64), bodies=list(volume_mesh["region_names"]),
                 faces={t: arr(f, "<u4").astype(np.int64).reshape(-1, 3) for t, f in volume_mesh["boundary_faces"].items()},
                 volumes_mm3=volume_mesh["volumes_mm3"])
+
+
+def edge_count(tetrahedra):
+    """The distinct edges of the tetrahedra (T, 4): the edge nodes of their ten-node lift (cad_document_v16.md
+    section 15.2)."""
+    tets = np.asarray(tetrahedra, dtype=np.int64)
+    pairs = np.sort(tets[:, [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]]].reshape(-1, 2), axis=1)
+    return int(len(np.unique(pairs[:, 0] * (int(tets.max(initial=0)) + 1) + pairs[:, 1])))
 
 
 def limits_before_meshing(prepared, solve=None):
@@ -995,9 +1153,10 @@ def mesh(prepared, *, jobs, solve=None, fresh=False):
     try:
         started = time.perf_counter()
         # Spawn with the same package search path even when running Studio directly from a checkout.
-        job = subprocess.run([sys.executable, "-m", __spec__.name], capture_output=True, timeout=180,
-                             check=True, input=json.dumps([solid, _size_inputs(doc), settings, key]).encode(),
-                             env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+        # registered under the request's task (cad_replay.run_process), so that Stop ends meshing too
+        job = cad_replay.run_process([sys.executable, "-m", __spec__.name], timeout=180,
+                                     input=json.dumps([solid, _size_inputs(doc), settings, key]).encode(),
+                                     env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
         result = json.loads(job.stdout)
         if not result["ok"]:
             log = result.pop("log", None)
@@ -1015,6 +1174,8 @@ def mesh(prepared, *, jobs, solve=None, fresh=False):
         return dict(**result, reused=False, **metadata)
     except subprocess.TimeoutExpired:
         return _refused("CAD_MESH_TIMEOUT", "CAD volume meshing timed out.")
+    except cad_replay.Cancelled:
+        return cad_replay.cancelled()
     except (ValueError, OSError, subprocess.CalledProcessError):
         return _refused("CAD_MESH", "The volume mesh worker did not finish.")
     finally:

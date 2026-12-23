@@ -44,3 +44,60 @@ test('the mesh refusals of the corpus keep their advice: a size or a tolerance t
   assert.match(t.en,advice,code);assert.match(t.ko,/[가-힣]/,code);assert.notEqual(t.en,t.ko,code);
  }
 });
+
+test('an imported solid too large or small to measure points at its unit, not at an extrusion',()=>{
+ const t=R('CAD_IMPORT',{reason:'unmeasured',body:'body3',message:'SMLib mass properties: nonpositive mass or volume'});
+ assert.match(t.en,/cannot be measured.*\(about 0\.0001 mm to 1 km\)\. Its unit is probably wrong/);
+ assert.match(t.ko,/단위가 잘못되었을 가능성이 큽니다/);
+ for(const words of [t.en,t.ko])assert.doesNotMatch(words,/SMLib|extrusion|돌출/);
+});
+
+test('a worker that stopped is told apart from a model it could not build, and asks for a report',()=>{
+ for(const opts of [undefined,{during:'mesh'}]){
+  const t=R('CAD_WORKER',{reason:'stopped',exit:101},opts);
+  assert.match(t.en,/^The CAD worker stopped unexpectedly before it could answer\. This is a fault in the program/);
+  assert.match(t.en,/Please report it.*The model is unchanged\.$/);
+  assert.match(t.ko,/예기치 않게 멈췄습니다\. 이 모델이나 파일 때문에 드러난 프로그램의 결함입니다/);
+ }
+ assert.match(R('CAD_WORKER',{}).en,/^The CAD worker could not build the model\./);
+});
+
+test('a STEP unit that cannot be read is not worded as an IGES scale, and the entity stays in the details',()=>{
+ const t=R('CAD_IMPORT',{reason:'units',format:'step',item:24,message:'#3 has an SI prefix that does not exist'});
+ assert.match(t.en,/states a length unit that cannot be read, so the size of the part is not known\. Export it again/);
+ assert.match(t.ko,/길이 단위를 읽을 수 없어 부품의 크기를 알 수 없습니다/);
+ for(const words of [t.en,t.ko])assert.ok(!words.includes('IGES')&&!words.includes('#3'),words);
+ assert.match(R('CAD_IMPORT',{reason:'units',scale:2}).en,/IGES file's model space scale is 2/);
+});
+
+test('the listing words a missing or unreadable STEP unit and a solid outside the products',async()=>{
+ const D=await import(base+'workspace-cad-import-diagnostics.mjs');
+ for(const [code,severity,en,ko] of [['unit_missing','check',/read as millimetres/,/밀리미터로 읽었습니다/],
+  ['unit_unreadable','blocks',/cannot be imported/,/가져올 수 없습니다/],['outside_products','check',/none of the file's products/,/어느 제품에도 속하지 않아/]]){
+  const {solid,note}=D.warningNote({code,item:24,part:null,paths:[],values:{times:1},message:'the text'});
+  assert.deepEqual(solid,{item:24});assert.equal(note.kind,code);assert.equal(note.severity,severity);
+  assert.match(note.en,en);assert.match(note.ko,ko);assert.equal(note.text,'the text');
+ }
+});
+
+test('a damaged IGES Global or Directory section is worded as a damaged file',()=>{
+ const t=R('CAD_IMPORT',{reason:'read',section:'G',message:'The IGES file is damaged: ...'});
+ assert.match(t.en,/the IGES file is damaged: a line of its Global section, which states its unit, is missing/);
+ assert.match(t.ko,/IGES 파일이 손상되었습니다/);
+ const d=R('CAD_IMPORT',{reason:'read',section:'D'});
+ assert.match(d.en,/a line of its Directory section, which lists everything in the file, is missing/);assert.match(d.ko,/디렉터리 구역의 줄이 빠졌거나/);
+ assert.match(R('CAD_IMPORT',{reason:'read'}).en,/the STEP reader cannot read the file/);
+});
+
+test('a closed solid whose stated unit cannot be read is listed and cannot be ticked',async()=>{
+ const D=await import(base+'workspace-cad-import-diagnostics.mjs');
+ const box={min:[0,0,0],max:[10,10,10]};
+ const solid=(item,extra={})=>({item,occurrence:[0],name:`s${item}`,names:['part'],closed:true,faces:6,file_faces:6,
+  measure:{volume:1000,area:600,bbox:box,faces:6},...extra});
+ const reply={solids:[solid(24),solid(30)],issues:[{code:'unit_unreadable',item:24,message:'#3 has an SI prefix that does not exist'},
+  {code:'unit_missing',item:30,message:'no unit'}]};
+ const {rows}=D.diagnoseReply(reply);
+ assert.deepEqual(rows.map(r=>[r.item,r.pickable,r.status,r.severity]),[[24,false,'blocked','blocks'],[30,true,'ok','check']]);
+ assert.deepEqual(D.STATUS_WORDS.blocked,['✕','Cannot be imported','가져올 수 없음']);
+ assert.equal(D.diagnosisSummary({rows}).importable,1);
+});

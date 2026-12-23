@@ -7,7 +7,7 @@
 //! The model is built while the command loop runs, so that a later sketch can lie on a face of
 //! it. Each body keeps the document sources of its faces from the kernel's exact history
 //! (faces.rs); references are derived from those sources only.
-use super::{Error, FixedTemperature, PROTOCOL, blend, faces, length, plc, register, require, step, sweeps};
+use super::{Error, FixedTemperature, PROTOCOL, blend, defeature, faces, length, plc, register, require, step, sweeps};
 use crate::document::{BooleanOperation, Command, Edge, FileEntry, HoleDepth, Operation, Unresolved, check};
 use crate::planes::{self, FaceLookup, FaceRole, FeatureFrame, Frames};
 use crate::sketch::{self, Curve, Entry, Sketches};
@@ -20,6 +20,22 @@ use kernel::api::{
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 use std::collections::{BTreeSet, HashMap, HashSet};
+
+/// The kernel's measure of a body, by which it is shown and meshed. `import` is the body's ID when an
+/// import made it: one the kernel cannot measure is then refused as the import (`unmeasured`), since its
+/// size is the file's; a part measured in kilometres or in nanometres usually has a wrong unit.
+pub fn measured(body: &kernel::Body, import: Option<&str>) -> Result<kernel::BodyMeasure, Error> {
+    let why = match kernel::measure(body) {
+        Ok(m) if m.measured_by == "smlib" && m.volume > 0. => return Ok(m),
+        Ok(_) => "SolidCore mass properties unavailable".to_string(),
+        Err(e) => e.to_string(),
+    };
+    Err(match import {
+        Some(id) => Error::coded("CAD_IMPORT", format!("The imported solid cannot be measured, so its size may be out of range: {why}"))
+            .with_params(json!({"reason": "unmeasured", "body": id, "message": why})),
+        None => Error::coded("CAD_EXTRUDE", why),
+    })
+}
 
 /// The model the command loop builds.
 #[derive(Default)]
@@ -38,6 +54,19 @@ pub struct Features {
     splits: HashMap<String, [String; 2]>,
     /// The body each import made, with what the model reply says of it (version 7 section 10).
     imports: HashMap<String, Value>,
+    /// The solids imported so far, for a document that imports one of them again.
+    imported: step::Reads,
+    /// What each `repair` on a body did, in command order (version 16 section 5.1), for its reply entry.
+    repairs: HashMap<String, Vec<Value>>,
+    /// What each `defeature` on a body found and removed, in command order (version 16 section 5.2).
+    defeatures: HashMap<String, Vec<Value>>,
+    /// Each region body (version 16 section 6) with the bodies it was cut from: an enclosure's `around`
+    /// when it subtracts them, a cavity's `from`. Their shared faces come from one kernel operation.
+    regions: HashMap<String, Vec<String>>,
+    /// Per region body, the region and the bodies of its `regions` entry as they were made: the
+    /// contacts between them come from the construction while none has changed since (the same
+    /// kernel record; `plc::meeting`).
+    region_records: HashMap<String, (kernel::Body, Vec<kernel::Body>)>,
     /// What a pattern repeats of each extrusion, revolve or hole, with its body (version 8
     /// section 4).
     repeats: HashMap<String, (String, Repeat)>,
@@ -63,6 +92,8 @@ pub struct Part {
     pub tables: Vec<Vec<faces::ModelFace>>,
     pub unresolved_sources: Vec<String>,
     pub imports: HashMap<String, Value>,
+    pub repairs: HashMap<String, Vec<Value>>,
+    pub defeatures: HashMap<String, Vec<Value>>,
 }
 
 /// The time estimate's limit on F before meshing (version 9 section 7, "Time before meshing").
@@ -299,7 +330,7 @@ impl Features {
     pub fn part(self) -> Result<Part, Error> {
         let bodies: Vec<(&str, &Solid)> = self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
         let (tables, unresolved_sources) = faces::model_faces(&bodies, &self.created, &self.owners, &[])?;
-        Ok(Part { bodies: self.bodies, tables, unresolved_sources, imports: self.imports })
+        Ok(Part { bodies: self.bodies, tables, unresolved_sources, imports: self.imports, repairs: self.repairs, defeatures: self.defeatures })
     }
 
     /// Whether any feature has made a body.
@@ -313,6 +344,79 @@ impl Features {
         let bodies: Vec<(&str, &Solid)> = self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
         let refs = faces::references(&bodies, &self.owners);
         bodies.iter().zip(refs).map(|((id, solid), r)| (*id, &solid.body, r)).collect()
+    }
+
+    /// The solid of body `id`, for the features of other modules (repair.rs, region.rs).
+    pub fn solid(&self, id: &str) -> Option<&Solid> {
+        self.body(id)
+    }
+
+    /// Body `id` replaced by `solid`, in its place (a feature that changes a body in place).
+    pub fn replace_solid(&mut self, id: &str, solid: Solid) {
+        if let Some(slot) = self.bodies.iter_mut().find(|(b, _)| b == id) {
+            slot.1 = solid;
+        }
+    }
+
+    /// A `repair` command `id` done on `body` (version 16 section 5.1): its kind for references, the
+    /// sources it made (its patches), and what its reply entry says.
+    pub fn record_repair(&mut self, id: String, body: &str, made: impl IntoIterator<Item = String>, reply: Value) {
+        self.created.extend(made);
+        self.owners.ops.insert(id.clone(), "repair");
+        self.kinds.insert(id, "repair");
+        self.repairs.entry(body.to_string()).or_default().push(reply);
+    }
+
+    /// The bodies made so far and not consumed, in the order they were made.
+    pub fn body_ids(&self) -> Vec<String> {
+        self.bodies.iter().map(|(b, _)| b.clone()).collect()
+    }
+
+    /// A region body `body` made by command `id` of kind `op` (version 16 section 6: `enclosure` or
+    /// `cavity`), with its own sources, a source given to several faces counted as a group.
+    pub fn add_region(&mut self, op: &'static str, id: String, body: String, solid: Solid, from: Vec<String>) {
+        let then: Vec<kernel::Body> = from.iter().filter_map(|b| self.body(b).map(|s| s.body.clone())).collect();
+        if then.len() == from.len() {
+            self.region_records.insert(body.clone(), (solid.body.clone(), then));
+        }
+        self.regions.insert(body.clone(), from);
+        let mut count: HashMap<String, usize> = HashMap::new();
+        for s in solid.sources.iter().flatten() {
+            *count.entry(s.clone()).or_default() += 1;
+        }
+        for (s, k) in count {
+            if k > 1 {
+                self.owners.groups.insert(s, k);
+            }
+        }
+        self.created.extend(solid.sources.iter().flatten().cloned());
+        self.owners.ops.insert(id.clone(), op);
+        self.kinds.insert(id, op);
+        self.bodies.push((body, solid));
+    }
+
+    /// Per body of `bodies`, the positions of the bodies it was made from as a region (`regions`),
+    /// while the region and every one of them is the body it was then (the same kernel record: a later
+    /// feature on any of them makes a new one); else empty.
+    fn made_from_positions(&self, bodies: &[(&str, &Solid)]) -> Vec<Vec<usize>> {
+        let same = |a: &kernel::Body, b: &kernel::Body| std::ptr::eq(a.record(), b.record());
+        bodies
+            .iter()
+            .map(|(id, solid)| {
+                let (Some(from), Some((made, then))) = (self.regions.get(*id), self.region_records.get(*id)) else {
+                    return Vec::new();
+                };
+                if !same(made, &solid.body) {
+                    return Vec::new();
+                }
+                let at: Option<Vec<usize>> = from
+                    .iter()
+                    .zip(then)
+                    .map(|(b, then)| bodies.iter().position(|(x, s)| x == b && same(then, &s.body)))
+                    .collect();
+                at.unwrap_or_default()
+            })
+            .collect()
     }
 
     fn body(&self, id: &str) -> Option<&Solid> {
@@ -976,6 +1080,7 @@ impl Features {
         body: String,
         item: u64,
         occurrence: Vec<u64>,
+        open_ok: bool,
     ) -> Result<(), Error> {
         let path = format!("/commands/{index}");
         register(ids, &id)?;
@@ -987,12 +1092,16 @@ impl Features {
         let positions: Vec<usize> = occurrence.iter().map(|&p| p as usize).collect();
         // Stage 8b: an IGES file (its first line, as v16 section 3 decides) is read through its
         // STEP translation, its faces named by their IGES directory entries (iges.rs).
-        let imported = if crate::iges::is_iges(&entry.text) {
-            crate::iges::import(&entry.text, item, &positions)
-        } else {
-            step::import(&entry.text, item, &positions)
-        }
-        .map_err(|e| at(&path, e))?;
+        let imported = self
+            .imported
+            .import(&file, item, &positions, open_ok, || {
+                if crate::iges::is_iges(&entry.text) {
+                    crate::iges::import_with(&entry.text, item, &positions, open_ok)
+                } else {
+                    step::import_file(&entry.text, item, &positions, open_ok)
+                }
+            })
+            .map_err(|e| at(&path, e))?;
         let sources: Vec<Vec<String>> = imported.face_origin.iter().map(|n| vec![format!("{id}/face/{n}")]).collect();
         let mut count: HashMap<&str, usize> = HashMap::new();
         for s in sources.iter().flatten() {
@@ -1426,6 +1535,47 @@ impl Features {
         faces::references(&bodies, &self.owners).swap_remove(at).get(face).cloned().flatten()
     }
 
+    /// A `defeature` command (version 16 section 5.2): the small holes, fillets and chamfers of
+    /// `body` that `sizes` reach found (defeature.rs), and each group that no face of `keep` holds
+    /// removed by the kernel's face deletion. Each size is above 0 and at most the body's box diagonal.
+    pub fn defeature(&mut self, ids: &mut HashSet<String>, index: usize, id: String, body: String, sizes: defeature::Sizes, keep: Vec<String>) -> Result<(), Error> {
+        let path = format!("/commands/{index}");
+        register(ids, &id)?;
+        let target = self
+            .body(&body)
+            .ok_or_else(|| Error::new("CAD_REF_UNRESOLVED", format!("{path}/body"), "Unknown body"))?
+            .clone();
+        let measured = kernel::measure(&target.body).map_err(|e| Error::coded("CAD_WORKER", e.to_string()))?;
+        let (lo, hi) = (measured.bbox.min, measured.bbox.max);
+        let diagonal = ((hi.x - lo.x).powi(2) + (hi.y - lo.y).powi(2) + (hi.z - lo.z).powi(2)).sqrt();
+        for (key, size) in [("holes_mm", sizes.holes), ("fillets_mm", sizes.fillets), ("chamfers_mm", sizes.chamfers)] {
+            if let Some(size) = size
+                && !(size > 0. && size <= diagonal)
+            {
+                return Err(Error::new("CAD_RANGE", format!("{path}/{key}"), "A defeature size is above 0 and at most the body's box diagonal.")
+                    .with_params(json!({"key": key, "value": size, "max": diagonal})));
+            }
+        }
+        let kept = self.named_faces(&path, "keep", &body, &keep, "CAD_DEFEATURE")?;
+        let groups = defeature::find(&target.body, &sizes).map_err(|e| at(&path, Error::coded("CAD_WORKER", e)))?;
+        // each face by its reference, or by its tag in the body before the defeature
+        let refs = {
+            let bodies: Vec<(&str, &Solid)> = self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
+            let at = bodies.iter().position(|(b, _)| *b == body).expect("the target is a body");
+            faces::references(&bodies, &self.owners).swap_remove(at)
+        };
+        let names: Vec<Value> = (0..target.body.face_count())
+            .map(|f| json!(refs.get(f).cloned().flatten().unwrap_or_else(|| format!("?{body}/{f}"))))
+            .collect();
+        let (solid, mut reply) = defeature::remove(&target, &groups, &|f| kept.contains(&f), &|f| names[f].clone()).map_err(|e| at(&path, e))?;
+        reply["id"] = json!(id);
+        self.defeatures.entry(body.clone()).or_default().push(reply);
+        self.kinds.insert(id, "defeature");
+        let slot = self.bodies.iter().position(|(b, _)| *b == body).expect("the target is a body");
+        self.bodies[slot].1 = solid;
+        Ok(())
+    }
+
     /// A `shell` command (version 8 sections 4 and 5): `body` hollowed inward to `thickness`
     /// (millimetres), open through the faces of `open`.
     #[allow(dead_code)]
@@ -1715,13 +1865,7 @@ impl Features {
             "sketches":sketches.diagnostics(),"points_mm":sketches.points_mm()});
         let mut out = Vec::with_capacity(bodies.len());
         for ((id, solid), table) in bodies.iter().zip(&tables) {
-            let measure = kernel::measure(&solid.body)
-                .map_err(|e| Error::coded("CAD_EXTRUDE", e.to_string()))?;
-            check(
-                measure.measured_by == "smlib" && measure.volume > 0.,
-                "CAD_EXTRUDE",
-                "SolidCore mass properties unavailable",
-            )?;
+            let measure = measured(&solid.body, self.imports.contains_key(*id).then_some(*id))?;
             let mut entry = json!({"id":id,"measure":measure,"face_table":table});
             // a helix's box in closed form where the kernel's bounds the wall's net (version 9)
             if let Some([lo, hi]) = faces::screw_box(&solid.body) {
@@ -1730,13 +1874,20 @@ impl Features {
             if let Some(import) = self.imports.get(*id) {
                 entry["import"] = import.clone();
             }
+            if let Some(repairs) = self.repairs.get(*id) {
+                entry["repairs"] = json!(repairs);
+            }
+            entry["voids"] = json!(crate::region::void_count(&solid.body));
+            if let Some(done) = self.defeatures.get(*id) {
+                entry["defeatures"] = json!(done);
+            }
             out.push(entry);
         }
         // Protocol 5: the touching pairs and the exposed part of each face (contract version 6,
         // section 5). A face's `?<body>/<n>` tag is its position in its body's face table.
         let kernels: Vec<&kernel::Body> = bodies.iter().map(|(_, s)| &s.body).collect();
         let ids: Vec<&str> = bodies.iter().map(|(b, _)| *b).collect();
-        let meeting = plc::meeting(&kernels)?;
+        let meeting = plc::meeting(&kernels, &self.made_from_positions(&bodies))?;
         let name = |body: usize, face: usize| -> String {
             let n = tables[body].iter().position(|f| f.index == face);
             match n.and_then(|n| tables[body][n].reference.clone()) {
@@ -1762,9 +1913,17 @@ impl Features {
                 return Err(Error::coded("CAD_MESH_UNSUPPORTED", "Two bodies overlap; join, cut or move them before meshing.")
                     .with_params(json!({"reason":"overlap","bodies":[ids[i], ids[j]]})));
             }
+            // A contact on a free-form surface is meshed only between a region body and a body it was cut
+            // from (version 16 section 6.3; coordinator decision of 2026-12-22, option (a)): the two faces are
+            // one surface, made by one kernel operation. Two independent free-form faces stay refused.
+            let one_operation = |c: &plc::Contact| {
+                let made = |r: &str, o: &str| self.regions.get(r).is_some_and(|from| from.iter().any(|b| b == o));
+                made(ids[c.a], ids[c.b]) || made(ids[c.b], ids[c.a])
+            };
             let other = |c: &plc::Contact| {
-                c.pieces_a.iter().any(|p| faces::freeform(kernels[c.a], p.face))
-                    || c.pieces_b.iter().any(|p| faces::freeform(kernels[c.b], p.face))
+                (c.pieces_a.iter().any(|p| faces::freeform(kernels[c.a], p.face))
+                    || c.pieces_b.iter().any(|p| faces::freeform(kernels[c.b], p.face)))
+                    && !one_operation(c)
             };
             if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none() || other(c)) {
                 return Err(Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")
@@ -1789,11 +1948,11 @@ impl Features {
                 Err(plc::Unsampled(k, face, cause)) => Err(refuse(name(k, face), cause)),
             };
         }
-        for (k, ((_, solid), b)) in bodies.iter().zip(out.iter_mut()).enumerate() {
-            let mesh = solid
-                .body
-                .mesh(&kernel::MeshTolerance::chord(0.01))
-                .map_err(|e| e.to_string())?;
+        // The display meshes, one per body, made at once on up to as many threads as the machine has
+        // cores, and read in body order as before (the first failure in that order is the answer).
+        let meshes = plc::each_at_once(bodies.len(), |k| bodies[k].1.body.mesh(&kernel::MeshTolerance::chord(0.01)));
+        for (k, ((_, _solid), b)) in bodies.iter().zip(out.iter_mut()).enumerate() {
+            let mesh = meshes[k].clone().map_err(|e| e.to_string())?;
             if let Some(face) = undrawn(mesh.tri_face.iter().map(|&f| f as usize), tables[k].iter().map(|f| f.index)) {
                 return Err(undrawn_error(name(k, face)));
             }

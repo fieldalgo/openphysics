@@ -296,6 +296,8 @@ const labels = new Map(Object.entries({
   'The CAD document exceeds 128 KiB.': 'CAD 문서가 128 KiB를 넘습니다.',
   'The CAD document, without its files\' text, exceeds 128 KiB.': 'CAD 문서가 파일 텍스트를 빼고도 128 KiB를 넘습니다.',
   'The CAD worker exceeded its time limit.': 'CAD 작업기가 제한 시간을 넘었습니다.',
+  'The CAD worker stopped unexpectedly before it could answer.': 'CAD 작업기가 답하기 전에 예기치 않게 멈췄습니다.',
+  'The CAD request was stopped.': 'CAD 요청을 멈췄습니다.',
   'The SolidCore worker could not return a valid reply.': 'SolidCore 작업기가 올바른 응답을 돌려주지 못했습니다.',
   'The STEP file is not valid UTF-8 text.': 'STEP 파일이 올바른 UTF-8 텍스트가 아닙니다.',
   'The STEP file holds a control character (U+0000 to U+001F) other than CR, LF and TAB.': 'STEP 파일에 CR, LF, TAB 밖의 제어 문자(U+0000–U+001F)가 들어 있습니다.',
@@ -769,7 +771,38 @@ const V6_MESH_REASONS = {
         `${ko} 나눌 수 없습니다: CAD 커널이 그 면을 전혀 그리지 못합니다. 이 곡면 모양은 지원하지 않습니다. 자기 축에 닿는 곡면(관이 축에 닿는 토러스 등)이 이렇습니다. 모양을 바꾸세요. 예를 들어 프로파일을 축에서 떼어 놓으세요`];
     return [`${en} cannot be sampled within the element limit. Try a larger size or curve tolerance`, `${ko} 요소 한도 안에서 나눌 수 없습니다. 크기나 곡선 허용오차를 키워 보세요`];
   },
+  // stage 8 (track C's prototype, cad_mesh.near_contact_gap): two bodies whose outer faces face each other
+  // closer than a fraction of the smaller body size without touching. The limit scales with the mesh size
+  // used for the pair (the target size, or a body's smaller mesh_size), so a target size below that size
+  // times gap_mm / limit_mm resolves the gap; without the size the run used, no number is given.
+  gap: (p, {doc = null, h_mm = null} = {}) => {
+    const bodies = (p.bodies ?? []).map(String), b = bodies.length === 2 ? `${bodies[0]} and ${bodies[1]}` : list(bodies);
+    const bk = bodies.length === 2 ? `${bodies[0]}와(과) ${bodies[1]}` : list(bodies);
+    const g = Number.isFinite(p.gap_mm) ? sig3(p.gap_mm) : null, lim = Number.isFinite(p.limit_mm) ? sig3(p.limit_mm) : null;
+    const faces = (p.faces ?? []).map(String), area = Number.isFinite(p.area_mm2) && p.area_mm2 > 0 ? String(Number(p.area_mm2.toPrecision(2))) : null;
+    // a face without a fixed reference comes as "?<body>/<n>" (track C): named by its body, not by the tag
+    const faceEn = f => f.startsWith('?') ? `a face without a name on ${f.slice(1).split('/')[0]}` : f;
+    const faceKo = f => f.startsWith('?') ? `${f.slice(1).split('/')[0]}의 이름 없는 면` : f;
+    const where = faces.length ? [` (${faces.every(f => f.startsWith('?')) ? '' : 'faces '}${faces.map(faceEn).join(', ')}${area ? `, about ${area} mm²` : ''})`,
+      `(${faces.every(f => f.startsWith('?')) ? '' : '면 '}${faces.map(faceKo).join(', ')}${area ? `, 약 ${area} mm²` : ''})`] : ['', ''];
+    const below = lim ? [`, closer than the ${lim} mm this mesh size can resolve`, ` 이 메시 크기가 나눌 수 있는 ${lim} mm보다 가깝습니다.`] : ['', ''];
+    const used = gapSizeUsed(doc, h_mm, bodies);
+    const size = used && Number.isFinite(p.gap_mm) && p.limit_mm > 0 ? sig3(used * p.gap_mm / p.limit_mm) : null;
+    const fix = size ? [`a target size below ${size} mm`, `목표 요소 크기를 ${size} mm보다 작게`] : ['a smaller target size', '목표 요소 크기를 더 작게'];
+    return [`bodies ${b} face each other ${g ?? 'closely'}${g ? ' mm apart' : ''} without touching${where[0]}${below[0]}. Close the gap so that the faces touch, or use ${fix[0]} so that the mesh resolves it`,
+      `바디 ${bk}이(가) 닿지 않은 채 ${g ? g + ' mm 떨어져 ' : '가깝게 '}마주 봅니다${where[1]}.${below[1]} 면이 닿도록 틈을 없애거나, 메시가 틈을 나눌 수 있게 ${fix[1]} 하세요`];
+  },
 };
+// the mesh size used for a pair of bodies, in mm, as the server's SizeField.body_size: the smaller of the
+// target size and each body's mesh_size (in the document unit); null without a target size
+const UNIT_MM = {mm: 1, cm: 10, m: 1000, in: 25.4};
+function gapSizeUsed(doc, h_mm, bodies) {
+  if (!(Number(h_mm) > 0)) return null;
+  const scale = UNIT_MM[doc?.unit ?? 'mm'] ?? 1;
+  const caps = (doc?.bodies ?? []).filter(e => bodies.includes(String(e.body)) && Number(e.mesh_size) > 0).map(e => Number(e.mesh_size) * scale);
+  return Math.min(Number(h_mm), ...caps);
+}
+const sig3 = x => String(Number(Number(x).toPrecision(3)));
 const QUALITY_REASONS = {
   orientation: ['a tetrahedron has no positive volume', '부피가 양수가 아닌 사면체가 있습니다'],
   missing: ['a body or a face is missing from the mesh', '메시에 빠진 바디나 면이 있습니다'],
@@ -835,7 +868,10 @@ const IMPORT_REASONS = {
       `이 파일은 ${IGES_FORMS[p.form]?.[1] ?? String(p.form ?? '알 수 없는')} 형식의 IGES로, 이 버전은 읽지 못합니다. 원래 CAD 프로그램에서 고정 ASCII 형식(보통 형식)의 IGES나 STEP으로 저장하세요`]
     : [`the file is neither STEP (its first line is not ISO-10303-21;) nor IGES (its first line has no S in column 73 and 1 in column 80)${p.found ? `; its first line begins "${String(p.found)}"` : ''}`,
       `이 파일은 STEP(첫 줄이 ISO-10303-21;)도 IGES(첫 줄 73열에 S, 80열에 1)도 아닙니다${p.found ? `. 첫 줄의 시작: "${String(p.found)}"` : ''}`],
-  units: p => [`the IGES file's model space scale is ${Number.isFinite(Number(p.scale)) ? fmt(p.scale) : 'not 1'}, so its lengths are not in the unit it states. Export it again with a model space scale of 1`,
+  // cad_document_v16.md section 4.6: a STEP file's length unit that is stated and cannot be read (params.message
+  // names the entity, for the details view), or an IGES file's model space scale
+  units: p => p.format === 'step' ? ['the file states a length unit that cannot be read, so the size of the part is not known. Export it again from its CAD program with its unit set, for example millimetres',
+    '파일에 적힌 길이 단위를 읽을 수 없어 부품의 크기를 알 수 없습니다. 원래 CAD 프로그램에서 단위(예: 밀리미터)를 정해 다시 내보내세요'] : [`the IGES file's model space scale is ${Number.isFinite(Number(p.scale)) ? fmt(p.scale) : 'not 1'}, so its lengths are not in the unit it states. Export it again with a model space scale of 1`,
     `IGES 파일의 모델 공간 축척${Number.isFinite(Number(p.scale)) ? `(${fmt(p.scale)})` : ''}이 1이 아니어서, 길이가 파일이 밝힌 단위로 되어 있지 않습니다. 모델 공간 축척 1로 다시 내보내세요`],
   placement: p => placementWords(p),
   // cad_document_v16.md sections 4.2 and 9: version 13's limits on an assembly made from a file
@@ -848,11 +884,29 @@ const IMPORT_REASONS = {
     `모델의 파일은 모두 합쳐 ${mib(p.limit ?? 10485760)}까지인데, 이 파일을 더하면 ${mib(p.bytes ?? 0)}가 됩니다`],
   hash: p => [`the text of ${p.field === 'bytes' ? 'a file does not have its recorded length' : 'a file does not match its recorded SHA-256'}, so it was edited outside Studio. Open the original file again`,
     `${p.field === 'bytes' ? '파일 텍스트의 길이가 기록과 다릅니다' : '파일 텍스트가 기록된 SHA-256과 맞지 않습니다'}. Studio 밖에서 고쳐진 것이므로 원래 파일을 다시 여세요`],
-  read: () => ['the STEP reader cannot read the file (its syntax, a construct this version does not support, or a limit of the reader)',
+  // an IGES file whose Global section, which states its unit, has a card missing, doubled or out of place
+  read: p => p.section === 'G' ? ['the IGES file is damaged: a line of its Global section, which states its unit, is missing, doubled or out of place. Get the file again, or export it again from its CAD program',
+    'IGES 파일이 손상되었습니다. 단위를 밝히는 Global 구역의 줄이 빠졌거나 겹쳤거나 자리를 벗어났습니다. 파일을 다시 받거나 원래 CAD 프로그램에서 다시 내보내세요']
+    // its Directory section, whose places every pointer in the file names
+    : p.section === 'D' ? ['the IGES file is damaged: a line of its Directory section, which lists everything in the file, is missing, doubled or out of place. Get the file again, or export it again from its CAD program',
+      'IGES 파일이 손상되었습니다. 파일의 모든 내용을 나열하는 디렉터리 구역의 줄이 빠졌거나 겹쳤거나 자리를 벗어났습니다. 파일을 다시 받거나 원래 CAD 프로그램에서 다시 내보내세요']
+    : ['the STEP reader cannot read the file (its syntax, a construct this version does not support, or a limit of the reader)',
     'STEP 읽기가 이 파일을 읽지 못합니다(문법, 이 버전이 지원하지 않는 구성, 읽기 한도)'],
   // the reader found no B-rep solid; a file of surfaces, wires, triangles (tessellated AP242) or annotations only
   empty: () => ['the file holds no solid. It may hold only surfaces, wires, triangle meshes or annotations; export the part from its CAD program as a solid (a B-rep solid model)',
     '파일에 솔리드가 없습니다. 곡면, 선, 삼각형 메시나 주석만 담고 있을 수 있습니다. 원래 CAD 프로그램에서 부품을 솔리드(B-rep 솔리드 모델)로 내보내세요'],
+  // version 16 sections 4.4 and 9: faces of the file share edges three or more times (a fill or construction face
+  // on a solid's edges), so no solid could be made; params {edges_over_two, faces (the format's face numbers, at most 20)}
+  nonmanifold: p => {
+    const n = Number.isInteger(p.edges_over_two) && p.edges_over_two > 0 ? p.edges_over_two : null;
+    const faces = Array.isArray(p.faces) ? p.faces.filter(f => Number.isInteger(f) || typeof f === 'string') : [];
+    const shown = faces.slice(0, 5).map(f => '#' + f).join(', '), more = faces.length > 5 ? faces.length - 5 : 0;
+    const fe = faces.length ? `; faces ${shown}${more ? ` and ${more} more` : ''}` : '', fk = faces.length ? `, 면 ${shown}${more ? ` 외 ${more}개` : ''}` : '';
+    const ee = n ? ` (${n} edge${n === 1 ? '' : 's'} used by three or more faces${fe})` : faces.length ? ` (${fe.slice(2)})` : '';
+    const ek = n ? `(세 면 이상이 쓰는 모서리 ${n}개${fk})` : faces.length ? `(${fk.slice(2)})` : '';
+    return [`the file has a face that shares edges with the solid${ee}, so no solid could be made. Remove the extra face, often a fill or construction face, in the CAD program that wrote the file`,
+      `파일에 솔리드와 모서리를 나눠 쓰는 면이 있어${ek} 솔리드를 만들 수 없습니다. 파일을 쓴 CAD 프로그램에서 덧붙은 면(흔히 채움면이나 작도면)을 지우세요`];
+  },
   item: p => p.import
     // stage 7c section 1.4: a replaced file that numbers its solids differently
     ? [`the new file has no solid ${p.item} at the placement ${p.import} reads: it numbers its solids differently. ${replaceCandidates(p)[0]}`,
@@ -869,6 +923,9 @@ const IMPORT_REASONS = {
     return [`the solid is not closed${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? ` (${p.faces} of its ${p.file_faces} faces were read)` : ''}. A surface model or a shell with gaps cannot become a body`,
       `솔리드가 닫혀 있지 않습니다${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? `(면 ${p.file_faces}개 중 ${p.faces}개를 읽음)` : ''}. 곡면 모델이나 틈이 있는 셸은 바디가 될 수 없습니다`];
   },
+  // boxes from 0.0001 mm to 1 km are measured; one of 0.00001 mm and one of 2 km are not: nearly always a wrong unit
+  unmeasured: () => ['the solid cannot be measured: it is far larger or smaller than the CAD kernel handles (about 0.0001 mm to 1 km). Its unit is probably wrong; check the unit in its CAD program and export it again',
+    '솔리드를 잴 수 없습니다. CAD 커널이 다루는 크기(약 0.0001 mm에서 1 km)보다 훨씬 크거나 작습니다. 단위가 잘못되었을 가능성이 큽니다. 원래 CAD 프로그램에서 단위를 확인하고 다시 내보내세요'],
   // the import's repair closes gaps up to 0.001 mm (version 7 section 4); the user's way out is the source file
   invalid: p => [`the solid fails the validity check${p.checks?.length ? ' (' + list(p.checks) + ')' : ''}, and the import's repair (gaps up to 0.001 mm) does not make it valid. Export it again from its CAD program, for example with a tighter tolerance or as a single solid`,
     `솔리드가 유효성 검사${p.checks?.length ? '(' + list(p.checks) + ')' : ''}를 통과하지 못하고, 가져오기 복구(0.001 mm까지의 틈)로도 유효해지지 않습니다. 원래 CAD 프로그램에서 더 엄격한 허용오차나 솔리드 하나로 다시 내보내 보세요`],
@@ -951,7 +1008,7 @@ const materialName = (doc, id) => { const m = (doc?.materials ?? []).find(x => x
  * "The last valid model is kept."; options.kept false leaves that sentence out, for a caller whose own
  * sentence says what is kept (a session, project or recovery that was not opened).
  */
-export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null} = {}) {
+export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null} = {}) {
   const p = params ?? {}, at = cadPathSubject(doc, path);
   const where = at ? [` (${at.en})`, ` (${at.ko})`] : ['', ''];
   const reason = (table, key) => table[key] ?? [String(key ?? 'unknown reason'), String(key ?? '알 수 없는 이유')];
@@ -1180,6 +1237,80 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       return pair(`${subject[0]} is refused: the CAD kernel cannot apply ${ce}. Change the spacing, angle or count.`,
         `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 ${ck}을(를) 적용하지 못합니다. 간격·각도·개수를 바꾸세요.`);
     }
+    // version 16 sections 5 and 6 (stage 8c, 8d): clean-up and region features, at /commands/<i> with params.reason
+    case 'CAD_REPAIR': {
+      const subject = at ? [capital(at.en), at.ko] : ['The repair', '수리'];
+      if (p.reason === 'unsupported') {
+        const key = {short_edge_mm: ['the short-edge length', '짧은 모서리 길이'], sliver_mm: ['the sliver width', '얇은 면 너비']}[p.key] ?? [String(p.key ?? 'a size'), String(p.key ?? '크기')];
+        const tol = Number.isFinite(p.tolerance_mm) ? [` of ${fmt(p.tolerance_mm)} mm`, `(${fmt(p.tolerance_mm)} mm)`] : ['', ''];
+        return pair(`${subject[0]} is refused: ${key[0]}${Number.isFinite(p.value) ? ` ${fmt(p.value)} mm` : ''} is more than the body's tolerance${tol[0]}. In this version short edges and slivers are healed only at the body's own tolerance; use at most that, or leave it empty.`,
+          `${subject[1]}을(를) 할 수 없습니다: ${key[1]}${Number.isFinite(p.value) ? ` ${fmt(p.value)} mm` : ''}이(가) 바디의 허용오차${tol[1]}보다 큽니다. 이 버전에서는 짧은 모서리와 얇은 면을 바디의 허용오차 안에서만 고칩니다. 그 이하로 하거나 비워 두세요.`);
+      }
+      if (p.reason === 'open') {
+        // measured_on "import": the kernel could not measure the repaired body, so the figures are the imported body's
+        const before = p.measured_on === 'import' ? ['; measured before the repair', ', 수리 전에 잰 값'] : ['', ''];
+        const edges = Number.isInteger(p.free_edges) ? [` (${p.free_edges} free edge${p.free_edges === 1 ? '' : 's'}${Number.isFinite(p.largest_gap_mm) ? `, the largest gap ${fmt(p.largest_gap_mm)} mm` : ''}${before[0]})`, `(자유 모서리 ${p.free_edges}개${Number.isFinite(p.largest_gap_mm) ? `, 가장 큰 틈 ${fmt(p.largest_gap_mm)} mm` : ''}${before[1]})`] : ['', ''];
+        const est = Number.isFinite(p.repairable_at_mm) ? [` Sewing at a gap of about ${fmt(p.repairable_at_mm)} mm may close it (an estimate).`, ` 틈 약 ${fmt(p.repairable_at_mm)} mm로 꿰매면 닫힐 수 있습니다(추정).`]
+          : [' Its free edges do not pair up; turn on "Cover missing faces" to close a hole with a new face.', ' 자유 모서리가 짝을 이루지 않습니다. 구멍을 새 면으로 닫으려면 "빠진 면 덮기"를 켜세요.'];
+        return pair(`${subject[0]} leaves the body open${edges[0]}.${est[0]}`, `${subject[1]} 뒤에도 바디가 열려 있습니다${edges[1]}.${est[1]}`);
+      }
+      // section 5.1: "volume" when the result is closed and valid but encloses no volume
+      if (p.reason === 'invalid' && (p.checks ?? []).includes('volume'))
+        return pair(`${subject[0]} closes the body but it encloses no volume${Number.isFinite(p.volume_mm3) ? ` (${fmt(p.volume_mm3)} mm³)` : ''}, so it is not a solid. The faces may not form one closed region; fix the part in the CAD program that wrote it.`,
+          `${subject[1]}로 바디는 닫히지만 감싼 부피가 없어${Number.isFinite(p.volume_mm3) ? `(${fmt(p.volume_mm3)} mm³)` : ''} 솔리드가 아닙니다. 면들이 닫힌 영역 하나를 이루지 않을 수 있습니다. 부품을 쓴 CAD 프로그램에서 고치세요.`);
+      // the sewn body fails the kernel's check (checks, e.g. "smlib", with the kernel's message); a sewn gap's tolerance is
+      // excused only up to a bound (Q14), so a wide gap can still fail
+      if (p.reason === 'invalid')
+        return pair(`${subject[0]} gives a body that fails the kernel's validity check${p.checks?.length ? ' (' + list(p.checks) + ')' : ''}. A gap sewn this wide leaves edges the check does not accept; try a smaller gap or Cover missing faces, or fix the part in the CAD program that wrote it.`,
+          `${subject[1]}의 결과 바디가 커널의 유효성 검사${p.checks?.length ? '(' + list(p.checks) + ')' : ''}를 통과하지 못합니다. 이렇게 넓은 틈을 꿰매면 검사가 받지 않는 모서리가 남습니다. 틈을 줄이거나 빠진 면 덮기를 쓰거나, 부품을 쓴 CAD 프로그램에서 고치세요.`);
+      // the kernel's own refusal (its stitch leaves the body worse, a hole it cannot meet tangent): what the user can try
+      return pair(`${subject[0]} is refused: the CAD kernel cannot repair the body${p.faces?.length ? ' (at ' + list(p.faces) + ')' : ''}. Try a smaller gap or Cover missing faces, or fix the part in the CAD program that wrote it.`,
+        `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 바디를 고치지 못합니다${p.faces?.length ? '(' + list(p.faces) + ')' : ''}. 틈을 줄이거나 빠진 면 덮기를 쓰거나, 부품을 쓴 CAD 프로그램에서 고치세요.`);
+    }
+    case 'CAD_DEFEATURE': {
+      const subject = at ? [capital(at.en), at.ko] : ['Removing small features', '작은 형상 지우기'];
+      if (p.reason === 'too_many')
+        return pair(`${subject[0]} would remove ${p.count ?? 'more'} faces, more than the ${p.limit ?? ''} one removal may take. Use smaller sizes, or keep some of the groups found.`.replace(/ {2,}/g, ' '),
+          `${subject[1]}을(를) 하면 면 ${p.count ?? '많은 수'}개를 지우게 되어, 한 번에 지울 수 있는 ${p.limit ?? ''}개를 넘습니다. 크기를 줄이거나 찾은 묶음 일부를 남기세요.`.replace(/ {2,}/g, ' '));
+      // section 5.2: every group the kernel cannot remove, in `failed` (complete false: the search stopped at its time
+      // limit); the user keeps them and applies again
+      if (p.reason === 'kernel' && Array.isArray(p.failed) && p.failed.length) {
+        const n = p.failed.length, names = p.failed.slice(0, 5).map(g => `${({hole: ['hole', '구멍'], fillet: ['fillet', '필렛'], chamfer: ['chamfer', '모따기']}[g.kind] ?? [String(g.kind), String(g.kind)])[0]} ${Number.isInteger(g.group) ? g.group + 1 : ''}`.trim());
+        const namesKo = p.failed.slice(0, 5).map(g => `${({hole: '구멍', fillet: '필렛', chamfer: '모따기'})[g.kind] ?? String(g.kind)} ${Number.isInteger(g.group) ? g.group + 1 : ''}`.trim());
+        const more = n > 5 ? [` and ${n - 5} more`, ` 외 ${n - 5}개`] : ['', ''];
+        const partial = p.complete === false ? [' The search stopped at its time limit, so more groups may fail.', ' 검색이 시간 한도에서 멈춰 더 많은 묶음이 실패할 수 있습니다.'] : ['', ''];
+        return pair(`${subject[0]} is refused: the CAD kernel cannot remove ${n} group${n === 1 ? '' : 's'} (${names.join(', ')}${more[0]}).${partial[0]} Keep ${n === 1 ? 'it' : 'these groups'} and apply again, or use smaller sizes.`,
+          `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 묶음 ${n}개(${namesKo.join(', ')}${more[1]})를 지우지 못합니다.${partial[1]} 이 묶음을 남기고 다시 적용하거나 크기를 줄이세요.`);
+      }
+      if (p.reason === 'kernel') {
+        const g = Number.isInteger(p.group) ? [` group ${p.group + 1}`, ` 묶음 ${p.group + 1}`] : [' a group', ' 묶음 하나'];
+        return pair(`${subject[0]} is refused: the CAD kernel cannot close the gap left by${g[0]}${p.faces?.length ? ' (' + list(p.faces) + ')' : ''}. Keep that group, or use a smaller size.`,
+          `${subject[1]}을(를) 할 수 없습니다: CAD 커널이${g[1]}${p.faces?.length ? '(' + list(p.faces) + ')' : ''}을(를) 지운 자리를 메우지 못합니다. 그 묶음을 남기거나 크기를 줄이세요.`);
+      }
+      if (p.reason === 'disconnected')
+        return pair(`${subject[0]} would leave the body in ${p.pieces ?? 'several'} pieces. Keep the group that joins them, or use a smaller size.`,
+          `${subject[1]}을(를) 하면 바디가 ${p.pieces ?? '여러'} 조각으로 나뉩니다. 조각을 잇는 묶음을 남기거나 크기를 줄이세요.`);
+      return pair(`${subject[0]} gives a body that fails the validity check. Keep some of the groups found, or use smaller sizes.`,
+        `${subject[1]}의 결과 바디가 유효성 검사를 통과하지 못합니다. 찾은 묶음 일부를 남기거나 크기를 줄이세요.`);
+    }
+    case 'CAD_ENCLOSURE': {
+      const subject = at ? [capital(at.en), at.ko] : ['The enclosure', '둘러싼 영역'];
+      // section 6.1: "all" means the bodies before the enclosure, so an enclosure first in the part has none
+      if (p.reason === 'empty') return pair(`${subject[0]} has no body to be built around: choose an earlier body, or put the enclosure after one.`,
+        `${subject[1]}에는 둘러쌀 바디가 없습니다: 앞선 바디를 고르거나 둘러싼 영역을 바디 뒤에 두세요.`);
+      if (p.reason === 'invalid') return pair(`${subject[0]} gives a body that fails the validity check. Change its margin or shape.`, `${subject[1]}의 결과 바디가 유효성 검사를 통과하지 못합니다. 여백이나 모양을 바꾸세요.`);
+      return pair(`${subject[0]} is refused: the CAD kernel cannot build it${p.bodies?.length ? ' around ' + list(p.bodies) : ''}. Change its margin or shape, or the bodies it encloses.`,
+        `${subject[1]}을(를) 만들 수 없습니다: CAD 커널이 ${p.bodies?.length ? list(p.bodies) + ' 둘레에 ' : ''}이를 만들지 못합니다. 여백이나 모양, 둘러쌀 바디를 바꾸세요.`);
+    }
+    case 'CAD_CAVITY': {
+      const subject = at ? [capital(at.en), at.ko] : ['The cavity', '빈 공간'];
+      if (p.reason === 'none') return pair(`${subject[0]} is refused: ${p.from ?? 'the body'} has no inner void. A cavity is the space inside a hollow body.`,
+        `${subject[1]}을(를) 만들 수 없습니다: ${p.from ?? '바디'}에 안쪽 빈 공간이 없습니다. 빈 공간은 속이 빈 바디의 안쪽입니다.`);
+      if (p.reason === 'void') return pair(`${subject[0]} is refused: there is no void ${Number.isInteger(p.void) ? p.void + 1 : ''}; the body has ${p.count ?? 'fewer'} void${p.count === 1 ? '' : 's'}.`.replace(/ {2,}/g, ' '),
+        `${subject[1]}을(를) 만들 수 없습니다: 빈 공간 ${Number.isInteger(p.void) ? p.void + 1 : ''}번이 없습니다. 바디의 빈 공간은 ${p.count ?? '그보다 적은'}개입니다.`.replace(/ {2,}/g, ' '));
+      return pair(`${subject[0]} is refused: the CAD kernel cannot make a body of the void${p.faces?.length ? ' (at ' + list(p.faces) + ')' : ''}.`,
+        `${subject[1]}을(를) 만들 수 없습니다: CAD 커널이 빈 공간으로 바디를 만들지 못합니다${p.faces?.length ? '(' + list(p.faces) + ')' : ''}.`);
+    }
     case 'CAD_DRAFT': {
       const subject = at ? [capital(at.en), at.ko] : ['The draft', '구배'];
       const face = p.face ? [` ${p.face}`, ` ${p.face}`] : ['', ''];
@@ -1215,6 +1346,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       return pair(`The model cannot be exported to STEP: the STEP writer cannot write ${p.body ?? 'a body'}. The model is unchanged.`,
         `모델을 STEP으로 내보낼 수 없습니다: STEP 작성기가 ${p.body ?? '바디'}을(를) 쓰지 못합니다. 모델은 바뀌지 않았습니다.`, false);
     case 'CAD_WORKER':
+      // version 16 sections 5 and 6: a feature the worker reads and does not build yet
+      if (p.reason === 'not_implemented')
+        return pair(`This CAD worker does not build ${p.op} features yet${where[0]}. Delete the ${p.op} feature to replay the rest of the model; the document keeps it otherwise.`,
+          `이 CAD 작업기는 아직 ${p.op} 형상을 만들지 않습니다${where[1]}. 나머지 모델을 재생하려면 ${p.op} 형상을 지우세요. 지우지 않으면 문서에 그대로 남습니다.`);
       if (p.reason === 'history') return pair(`The feature is refused${where[0]}: ${REASONS.history[0]}.`, `형상을 만들 수 없습니다${where[1]}: ${REASONS.history[1]}.`);
       // a face the kernel's display mesh leaves undrawn (cad_document_v9.md section 8, display; a horn torus)
       if (p.reason === 'display') {
@@ -1226,12 +1361,41 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (p.reason === 'timeout' && during === 'mesh')
         return pair('The CAD worker did not answer in time while preparing the faces for meshing (it may take 30 s plus 3 s per MiB of file text), so meshing was stopped. The model has too many or too complex faces to prepare in that time; a larger mesh size does not always help. Export a simpler version of the part from its CAD program (fewer faces). The model is unchanged.',
           'CAD 작업기가 메시를 위해 면을 준비하는 동안 제때 답하지 않아(30 s에 파일 텍스트 MiB당 3 s까지) 메시 생성을 멈췄습니다. 그 시간 안에 준비하기에는 면이 너무 많거나 복잡합니다. 메시 크기를 키워도 늘 도움이 되지는 않습니다. 원래 CAD 프로그램에서 면이 더 적은 단순한 부품으로 내보내세요. 모델은 바뀌지 않았습니다.', false);
+      // stage 8 (workspace-cad-task.mjs): the limit the request reached and what it was doing, when the page knows them
+      if (p.reason === 'timeout' && Number.isFinite(p.limit_s)) {
+        const s = p.limit_s;
+        if (p.kind === 'list') return pair(`Reading the file took longer than the CAD worker's limit for it (${s} s: 20 s plus 3 s per MiB of file text), so it was stopped. Export a simpler version of the part from its CAD program (fewer faces), or export its solids to separate files and import them one at a time. Nothing was imported.`,
+          `파일 읽기가 CAD 작업기의 한도(${s} s: 20 s에 파일 텍스트 MiB당 3 s)를 넘어 멈췄습니다. 원래 CAD 프로그램에서 면이 더 적은 단순한 부품으로 내보내거나, 솔리드를 파일 여러 개로 나눠 내보낸 뒤 하나씩 가져오세요. 아무것도 가져오지 않았습니다.`, false);
+        if (p.kind === 'export') return pair(`Writing the STEP file took longer than the CAD worker's limit for this model (${s} s: 20 s plus 3 s per MiB of file text), so it was stopped. No file was written; the model is unchanged.`,
+          `STEP 파일 쓰기가 이 모델에 대한 CAD 작업기의 한도(${s} s: 20 s에 파일 텍스트 MiB당 3 s)를 넘어 멈췄습니다. 파일을 쓰지 않았고 모델은 바뀌지 않았습니다.`, false);
+        if (p.kind === 'replay') return pair(`The CAD worker did not finish rebuilding the model within its limit for this model (${s} s: 20 s plus 3 s per MiB of file text), so the request was stopped. A large imported file or a dense solid takes long: import a simpler version of the part (fewer faces), or its solids from separate files. The model is unchanged.`,
+          `CAD 작업기가 이 모델에 대한 한도(${s} s: 20 s에 파일 텍스트 MiB당 3 s) 안에 모델을 다시 만들지 못해 요청을 멈췄습니다. 큰 가져온 파일이나 촘촘한 솔리드는 오래 걸립니다. 면이 더 적은 단순한 부품을 가져오거나, 솔리드를 파일 여러 개로 나눠 가져오세요. 모델은 바뀌지 않았습니다.`, false);
+      }
+      // stage 8: the request's worker ended by its Stop (cad_replay.cancel); the page words its own CAD_CANCELLED
+      if (p.reason === 'cancelled') return pair('The CAD request was stopped, and the CAD worker serving it was ended. The model is unchanged.',
+        'CAD 요청을 멈추고 그 요청의 CAD 작업기를 끝냈습니다. 모델은 바뀌지 않았습니다.', false);
       if (p.reason === 'timeout') return pair('The CAD worker did not answer in time (it may take 20 s plus 3 s per MiB of file text), so the request was stopped. A large STEP file or a dense solid can take long; try a smaller file or fewer solids. The model is unchanged.',
         'CAD 작업기가 제때 답하지 않아(20 s에 파일 텍스트 MiB당 3 s까지) 요청을 멈췄습니다. 큰 STEP 파일이나 촘촘한 솔리드는 오래 걸릴 수 있습니다. 더 작은 파일이나 더 적은 솔리드로 해 보세요. 모델은 바뀌지 않았습니다.', false);
+      // the worker ended without an answer: a fault of the program, whatever the file holds
+      if (p.reason === 'stopped') return pair('The CAD worker stopped unexpectedly before it could answer. This is a fault in the program, which this model or file brought out. Please report it, with the file if you can share it. The model is unchanged.',
+        'CAD 작업기가 답하기 전에 예기치 않게 멈췄습니다. 이 모델이나 파일 때문에 드러난 프로그램의 결함입니다. 이 문제를 알려 주시고, 보낼 수 있으면 파일도 함께 보내 주세요. 모델은 바뀌지 않았습니다.', false);
       return pair('The CAD worker could not build the model.', 'CAD 작업기가 모델을 만들지 못했습니다.');
+    // stage 8 (workspace-cad-task.mjs): the user stopped the request. The page changed nothing. params.stopped: the
+    // server ended the worker; otherwise it may still be busy with the request until it ends or reaches its limit
+    case 'CAD_CANCELLED': {
+      const after = Number.isFinite(p.elapsed_s) ? [` after ${p.elapsed_s} s`, `(${p.elapsed_s} s 뒤)`] : ['', ''];
+      const done = p.kind === 'list' ? ['Nothing was imported.', '아무것도 가져오지 않았습니다.'] : p.kind === 'export' ? ['No file was written; the model is unchanged.', '파일을 쓰지 않았고 모델은 바뀌지 않았습니다.'] : ['The model is unchanged.', '모델은 바뀌지 않았습니다.'];
+      const busy = Number.isFinite(p.limit_s) ? [` The CAD worker may still finish this work in the background, for at most ${p.limit_s} s from when it started; until then a new CAD request may be refused as busy.`,
+        ` CAD 작업기는 이 일을 뒤에서 마저 할 수 있으며, 시작부터 최대 ${p.limit_s} s까지입니다. 그동안 새 CAD 요청은 작업기가 사용 중이라며 거부될 수 있습니다.`] : ['', ''];
+      if (p.stopped === true) return pair(`Stopped the CAD worker${after[0]}. ${done[0]}`, `CAD 작업기를 멈췄습니다${after[1]}. ${done[1]}`, false);
+      return pair(`Stopped waiting for the CAD worker${after[0]}. ${done[0]}${busy[0]}`, `CAD 작업기 기다리기를 멈췄습니다${after[1]}. ${done[1]}${busy[1]}`, false);
+    }
+    case 'CAD_BUSY':
+      return pair('The CAD worker is busy with other requests; a request stopped on this page may still be finishing in the background. Try again in a moment. The model is unchanged.',
+        'CAD 작업기가 다른 요청을 처리하고 있습니다. 이 페이지에서 멈춘 요청이 뒤에서 아직 끝나는 중일 수 있습니다. 잠시 뒤 다시 시도하세요. 모델은 바뀌지 않았습니다.', false);
     case 'CAD_MESH_UNSUPPORTED': {
       if (V6_MESH_REASONS[p.reason]) {
-        const [en, ko] = V6_MESH_REASONS[p.reason](p);
+        const [en, ko] = V6_MESH_REASONS[p.reason](p, {doc, h_mm});
         return pair(`This model cannot be meshed: ${en}. The model itself is valid; you can keep editing and saving it.`,
           `이 모델의 메시를 만들 수 없습니다: ${ko}. 모델 자체는 유효하므로 계속 편집하고 저장할 수 있습니다.`, false);
       }
@@ -1333,6 +1497,33 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       const body = p.body ? ` of ${p.body}` : '', bodyk = p.body ? `${p.body}의 ` : '';
       return pair(`Moving the ${we} from the ${fe} mesh to the ${te} mesh failed: a node${body}${at} lies${dist} outside the ${fe} mesh, beyond the limit${lim}. Give both parts the same mesh settings, or a finer curve tolerance on the coarser one. Nothing was saved.`,
         `${fk} 메시에서 ${tk} 메시로 ${wk}${wk.endsWith('도') ? '를' : '을'} 옮기지 못했습니다. ${bodyk}절점${atk}이 ${fk} 메시 밖으로${dist} 떨어져 한도${limk}를 넘습니다. 두 부분에 같은 메시 설정을 주거나, 더 성긴 쪽의 곡선 허용 오차를 줄이세요. 아무것도 저장하지 않았습니다.`, false);
+    }
+    // version 16 section 15.3: a study at element_order 2 that this version solves at first order only; one reason,
+    // the first that applies (heat_study, tables, meshes)
+    case 'CAD_ELEMENT_ORDER': {
+      const sid = (path ?? '').match(/^\/studies\/(\d+)/)?.[1], st = sid === undefined ? null : doc?.studies?.[Number(sid)];
+      const who = st ? [`Study ${st.id}${st.name ? ` (${st.name})` : ''}`, `스터디 ${st.id}${st.name ? `(${st.name})` : ''}`] : ['The study', '스터디'];
+      const first = ['Set its element order to first order, or ', '요소 차수를 1차로 바꾸거나 '];
+      if (p.reason === 'heat_study') {
+        if (p.study) {
+          const h = (doc?.studies ?? []).find(x => x.id === p.study), hn = h?.name ? [` (${h.name})`, `(${h.name})`] : ['', ''];
+          return pair(`${who[0]} cannot be solved at second order: its temperature comes from study ${p.study}${hn[0]}, which is solved at first order, and the transient thermo-elasticity takes first order only. ${first[0]}take the temperature from the study's own steady heat (Temperature from: Steady heat of the thermal conditions).`,
+            `${who[1]}: 2차로 풀 수 없습니다. 온도를 스터디 ${p.study}${hn[1]}에서 받는데, 그 스터디는 1차로 풀며 과도 열탄성은 1차만 받습니다. ${first[1]}온도 출처를 이 스터디의 정상 열(열 조건의 정상 열)로 바꾸세요.`, false);
+        }
+        return pair(`${who[0]} cannot be solved at second order: its thermoelastic heat needs a transient heat study, which is solved at first order. ${first[0]}clear Thermoelastic heat.`,
+          `${who[1]}: 2차로 풀 수 없습니다. 열탄성 발열에는 과도 열 스터디가 필요한데, 그 스터디는 1차로 풉니다. ${first[1]}열탄성 발열을 끄세요.`, false);
+      }
+      if (p.reason === 'tables') {
+        const props = Array.isArray(p.properties) && p.properties.length ? p.properties : [];
+        const pe = props.map(k => (PROPERTIES[k] ?? [k, k])[0]).join(', '), pk = props.map(k => (PROPERTIES[k] ?? [k, k])[1]).join(', ');
+        const bodies = Array.isArray(p.bodies) && p.bodies.length ? p.bodies.join(', ') : null;
+        return pair(`${who[0]} cannot be solved at second order yet: ${bodies ? `${p.bodies.length === 1 ? 'body' : 'bodies'} ${bodies} ${p.bodies.length === 1 ? 'has' : 'have'}` : 'a body has'} a material whose ${pe || 'properties'} ${props.length === 1 ? 'is a table' : 'are tables'} against temperature, which this version takes at first order only. ${first[0]}give ${props.length === 1 ? 'this property' : 'these properties'} a single value.`,
+          `${who[1]}: 아직 2차로 풀 수 없습니다. ${bodies ? `바디 ${bodies}의` : '어느 바디의'} 재료에서 ${pk || '속성'}이 온도에 대한 표인데, 이 버전은 표를 1차로만 받습니다. ${first[1]}이 속성을 값 하나로 주세요.`, false);
+      }
+      if (p.reason === 'meshes')
+        return pair(`${who[0]} cannot be solved at second order: its heat and its structure are on different meshes, and the transfer between them is first order only. ${first[0]}give the heat and the structure the same mesh settings.`,
+          `${who[1]}: 2차로 풀 수 없습니다. 열과 구조가 서로 다른 메시에 있는데, 두 메시 사이의 전달은 1차뿐입니다. ${first[1]}열과 구조의 메시 설정을 같게 하세요.`, false);
+      return pair(`${who[0]} cannot be solved at second order in this version. Set its element order to first order.`, `${who[1]}: 이 버전에서 2차로 풀 수 없습니다. 요소 차수를 1차로 바꾸세요.`, false);
     }
     case 'CAD_COUPLING': {
       const n = Number.isInteger(p.iterations) ? p.iterations : null;
@@ -1490,6 +1681,18 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
     case 'CAD_PLANE_INVALID':
       return pair(`The workplane needs nonzero, perpendicular x and normal axes${where[0]}.`, `작업 평면의 x축과 법선은 0이 아니고 서로 수직이어야 합니다${where[1]}.`);
     case 'CAD_RANGE': {
+      // version 16 sections 5 and 6: a repair's gap, a defeature's sizes, an enclosure's margin
+      const v16 = /^\/commands\/(\d+)\/(gap_mm|holes_mm|fillets_mm|chamfers_mm|margin)(\/|$)/.exec(path ?? '');
+      if (v16) {
+        const c = doc?.commands?.[Number(v16[1])], of = c?.id ? [` of ${c.id}`, `${c.id}의 `] : ['', ''];
+        if (v16[2] === 'gap_mm') return pair(`The sewing gap${of[0]} must be more than 0 and at most 1 mm.`, `${of[1]}꿰매기 틈은 0보다 크고 1 mm 이하여야 합니다.`);
+        if (v16[2] === 'margin') return pair(`The margin${of[0]} must be from 0 to 1,000,000 mm${Number.isFinite(p.value_mm) ? ` (it is ${fmt(p.value_mm)} mm)` : ''}.`, `${of[1]}여백은 0~1,000,000 mm여야 합니다${Number.isFinite(p.value_mm) ? `(지금 ${fmt(p.value_mm)} mm)` : ''}.`);
+        const k = {holes_mm: ['hole diameter', '구멍 지름은'], fillets_mm: ['fillet radius', '필렛 반지름은'], chamfers_mm: ['chamfer width', '모따기 너비는']}[v16[2]];
+        return pair(`The largest ${k[0]}${of[0]} must be more than 0 and at most the body's diagonal.`, `${of[1]}가장 큰 ${k[1]} 0보다 크고 바디의 대각선 길이 이하여야 합니다.`);
+      }
+      // version 16 section 4.1: an import's colour value
+      if (/\/commands\/\d+\/appearance\/color\/\d+$/.test(path ?? ''))
+        return pair(`Each value of the import's colour must be from 0 to 1${where[0]}.`, `가져오기 색의 각 값은 0~1이어야 합니다${where[1]}.`);
       // version 14: a table's temperature or value, a coupling field (cad_document_v14.md sections 3 to 5)
       const tr = /^\/materials\/\d+\/(\w+)\/(kelvin|values)\/\d+$/.exec(path ?? '');
       if (tr && TABLE_PROPERTIES.includes(tr[1])) {
@@ -1539,6 +1742,11 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       return pair(`Two entities have the same ID${where[0]}.`, `두 항목의 ID가 같습니다${where[1]}.`);
     case 'CAD_SCHEMA':
     {
+      // version 16 section 4.1: an import's display name and colour
+      if (/\/commands\/\d+\/name$/.test(path ?? ''))
+        return pair(`The import's name must be 1 to 80 characters, not only spaces${where[0]}.`, `가져오기 이름은 공백만이 아닌 1~80자여야 합니다${where[1]}.`);
+      if (/\/commands\/\d+\/appearance(\/.*)?$/.test(path ?? ''))
+        return pair(`The import's appearance must be {"color": [r, g, b]}, three numbers from 0 to 1${where[0]}.`, `가져오기의 표시 설정(appearance)은 0~1의 수 세 개로 된 {"color": [r, g, b]}여야 합니다${where[1]}.`);
       // version 14: a temperature table (section 4) and a study's coupling (section 5)
       const tp = /^\/materials\/\d+\/(\w+)(?:\/(kelvin|values)\/\d+)?$/.exec(path ?? '');
       if (tp && TABLE_PROPERTIES.includes(tp[1]) && at) {

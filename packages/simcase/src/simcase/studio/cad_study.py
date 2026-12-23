@@ -309,7 +309,8 @@ def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
                         curve_tolerance_mm=primary["settings"].get("curve_tolerance_mm"))
     if study["kind"] in STRUCTURAL_KINDS:
         from . import cad_structure
-        checked = cad_structure.check(doc, study, settings["h_mm"], settings["curve_tolerance_mm"])
+        checked = cad_structure.check(doc, study, settings["h_mm"], settings["curve_tolerance_mm"],
+                                      several_meshes=meshes is not None and len(meshes) > 1)
     else:
         checked = check_study(doc, study, settings["h_mm"], settings["curve_tolerance_mm"])
     if "refusal" in checked or meshes is None:
@@ -389,11 +390,13 @@ def solve_profile(checked):
     return cad_limits.solve_kinds(study, heat), cad_limits.steps_of(study, heat)
 
 
-def memory_refusal(checked, built, nodes):
-    """CAD_RESULT_LIMIT ``memory`` from the mesh (cad_document_v12.md section 8), or None."""
+def memory_refusal(checked, built, nodes, split=None):
+    """CAD_RESULT_LIMIT ``memory`` from the mesh (cad_document_v12.md section 8), or None; at element_order 2
+    ``unknowns`` first, from the edges of ``split`` (the split mesh, cad_document_v16.md section 15.6)."""
     from . import cad_limits
     kinds, steps = solve_profile(checked)
-    return cad_limits.after_meshing_refusal(kinds, built["stats"]["tetrahedra"], nodes, steps)
+    edges = cad_mesh.edge_count(split["tetrahedra"]) if split is not None and cad_limits.second_order(kinds) else None
+    return cad_limits.after_meshing_refusal(kinds, built["stats"]["tetrahedra"], nodes, steps, edges)
 
 
 def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None):
@@ -506,6 +509,12 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
         out["time_s"] = _tenths(_coupled_time(once, typical, intervals, tetrahedra, nodes))
         out["coupling"] = dict(iterations=typical, iterations_worst=worst,
                                time_worst_s=_tenths(_coupled_time(once, worst, intervals, tetrahedra, nodes)))
+    if cad_limits.second_order(kinds):
+        # cad_document_v16.md section 15.6: the order 2 counts, and the unknowns' limit beside the others
+        out.update(element_order=2, quadratic_nodes=math.ceil(nodes + tetrahedra),
+                   unknowns=math.ceil(cad_limits.unknowns_before_meshing(tetrahedra, nodes)))
+        out["limits"] = dict(_limits(), unknowns=cad_limits.MAXIMUM_UNKNOWNS_P2)
+        return out
     out["limits"] = _limits()
     return out
 
@@ -1405,7 +1414,8 @@ def record(run_id, model, study, built, solved, solid, meshes=None):
     versions = dict(**built["versions"], galerkin=solved["solver_version"], analysis_adapter=adapter)
     from . import cad_assembly
     out = dict(result=solved.get("result", RESULTS[study["kind"]]), run=run_id, document=model, study=study["id"],
-               settings=settings, mesh_key=built["key"], mesh=built["stats"])
+               settings=settings, mesh_key=built["key"],
+               mesh=dict(built["stats"], **solved["mesh"]) if "mesh" in solved else built["stats"])
     if meshes:
         maps = solved.get("meshes", {})
         entries = []
@@ -1451,8 +1461,9 @@ def mesh_run(checked, jobs, fresh=False):
         built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=solve_profile(checked), fresh=fresh)
         if not built["ok"]:
             return built
-        nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
-        refusal = limit_refusal(timed(checked), nodes) or memory_refusal(checked, built, nodes)
+        split = cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))
+        nodes = len(split["nodes_m"])
+        refusal = limit_refusal(timed(checked), nodes) or memory_refusal(checked, built, nodes, split)
         if refusal:
             return refusal
         return dict(built=built, meshes=None, volume=built["volume_mesh"], inputs=inputs_of(checked))

@@ -1,0 +1,446 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Second-order (ten-node) structural solves of a CAD study (cad_document_v16.md section 15).
+
+A study with ``element_order`` 2 lifts its kept mesh once to straight-sided ten-node tetrahedra
+(``simcase.quadratic_mesh3d``: the vertices, then the midpoint of each edge) and solves on it with
+``simcase.solve_linear_elastic3d_p2``. Every vertex and edge node of a support's
+exposed faces is held (section 15.4); the rigid-motion check is that of order 1, on the vertices of the same
+faces. The values of section 15.5 integrate with the five-point degree-3 rule of galerkin's ten-node fields,
+so that the stress work is the work of the internal forces. Order 1 never enters this module.
+"""
+import math
+
+import numpy as np
+
+#: section 15.6 and mechanics.thermoelastic3d (Limitations): the engine's displacement unknowns at order 2,
+#: and the largest count it factors; above it the solve iterates alone
+MAXIMUM_UNKNOWNS = 820_000
+MAXIMUM_FACTORED_UNKNOWNS = 76_000
+#: cad_document_v11.md section 10, unchanged at order 2 (section 15.5)
+BALANCE_BOUND = 1e-9
+
+# the five-point degree-3 rule on the reference tetrahedron (barycentric points, weights summing to 1): exact
+# for the cubic σ : ε of a quadratic temperature and for σ ∇N_a, as galerkin's ten-node fields integrate
+_POINTS = np.vstack((np.full(4, 1 / 4), (1 + 2 * np.eye(4)) / 6))
+_WEIGHTS = np.array([-4 / 5, 9 / 20, 9 / 20, 9 / 20, 9 / 20])
+_EDGES = np.array([(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)])
+_CHUNK = 4096
+
+
+def element_order(study):
+    """A study's ``element_order`` (section 15.1): 1 when absent."""
+    return int(study.get("element_order", 1))
+
+
+def _basis(bary):
+    """Ten-node shape values (Q, 10) and their derivatives along the four barycentric coordinates (Q, 10, 4)."""
+    start, end = _EDGES.T
+    values = np.column_stack((bary * (2 * bary - 1), 4 * bary[:, start] * bary[:, end]))
+    deriv = np.zeros((len(bary), 10, 4))
+    deriv[:, np.arange(4), np.arange(4)] = 4 * bary - 1
+    deriv[:, np.arange(4, 10), start] = 4 * bary[:, end]
+    deriv[:, np.arange(4, 10), end] = 4 * bary[:, start]
+    return values, deriv
+
+
+_N, _D = _basis(_POINTS)
+
+
+def _geometry(nodes, tets):
+    """Barycentric gradients (T, 4, 3) and volumes (T,) of the straight tetrahedra ``tets[:, :4]``."""
+    p = nodes[tets[:, :4]]
+    edges = p[:, 1:] - p[:, :1]
+    inverse = np.linalg.inv(edges)                     # columns: gradients of barycentric coordinates 1..3
+    grads = np.concatenate([-inverse.sum(axis=2, keepdims=True), inverse], axis=2).transpose(0, 2, 1)
+    return grads, np.abs(np.linalg.det(edges)) / 6.0
+
+
+class Lifted:
+    """The ten-node mesh of a study's kept mesh (``cad_study.Mesh``) and what the record reads of it."""
+
+    def __init__(self, mesh):
+        from simcase import quadratic_mesh3d
+        self.mesh = mesh
+        self.q = quadratic_mesh3d(mesh.galerkin)
+        if not np.array_equal(self.q.tets[:, :4], mesh.cells):
+            raise RuntimeError("the ten-node mesh's corners differ from the kept mesh's tetrahedra")
+        self.nodes, self.tets = np.asarray(self.q.nodes), np.asarray(self.q.tets)
+        self.grads, self.vol = _geometry(self.nodes, self.tets)
+        self.edges = np.asarray(self.q.edges)
+
+    @property
+    def quadratic_nodes(self):
+        return len(self.edges)
+
+    @property
+    def unknowns(self):
+        return 3 * len(self.nodes)
+
+    def face_nodes(self, triangles):
+        """Every vertex and edge node of the outward-wound ``triangles`` (F, 3), ascending."""
+        return np.unique(self.q.lift_faces(np.asarray(triangles, dtype=np.intp)))
+
+    def lift(self, triangles):
+        return self.q.lift_faces(np.asarray(triangles, dtype=np.intp))
+
+
+def supports(lifted, s):
+    """``(prescribed, owner)`` over every node of the ten-node mesh: each support's components at every vertex
+    and edge node of its exposed faces, each (node, component) for the first support in document order that
+    holds it, as at order 1."""
+    mesh = lifted.mesh
+    prescribed, owner = {}, {}
+    for sup in s["supports"]:
+        for face, components in sup["faces"].items():
+            if face not in mesh.exposed:
+                continue
+            for node in lifted.face_nodes(mesh.exposed[face]):
+                for comp, value in components.items():
+                    key = (int(node), int(comp))
+                    if key not in prescribed:
+                        prescribed[key], owner[key] = float(value), sup["id"]
+    return prescribed, owner
+
+
+def thermal_strain(lifted, temperature, tref, alpha):
+    """The isotropic thermal strain at the ten nodes of each tetrahedron (T, 10): ``alpha_e (T_i - T_ref)``,
+    the temperature of every node (section 15.4)."""
+    return np.asarray(alpha, dtype=float)[:, None] * (np.asarray(temperature, dtype=float)[lifted.tets] - tref)
+
+
+def integrals(lifted, u, shear, lame, theta=None):
+    """Per tetrahedron, with the degree-3 rule: ``∫ σ : ε dV`` (T,) and, with ``theta`` (the thermal strain at
+    the ten nodes), ``Σ_a |∫ 3K θ ∇N_a dV|`` and ``|∫ 3K θ tr ε dV|`` (T,) each, 3K = 3 lame + 2 shear."""
+    T = len(lifted.tets)
+    work = np.empty(T)
+    force = np.zeros(T) if theta is not None else None
+    twork = np.zeros(T) if theta is not None else None
+    eye = np.eye(3)
+    for first in range(0, T, _CHUNK):
+        s = slice(first, first + _CHUNK)
+        tets, vol = lifted.tets[s], lifted.vol[s]
+        grad = _D @ lifted.grads[s, None]                              # (t, q, 10, 3)
+        ue = u[tets]
+        grad_u = np.einsum("tai,tqaj->tqij", ue - ue[:, :1], grad)
+        strain = (grad_u + grad_u.swapaxes(-1, -2)) / 2
+        elastic = strain
+        if theta is not None:
+            th = theta[s]
+            point = th[:, :1] + (th - th[:, :1]) @ _N.T                # (t, q)
+            elastic = strain - point[:, :, None, None] * eye
+        trace = np.trace(elastic, axis1=-2, axis2=-1)
+        stress = 2 * shear[s, None, None, None] * elastic + lame[s, None, None, None] * trace[:, :, None, None] * eye
+        work[s] = vol * np.einsum("q,tqij,tqij->t", _WEIGHTS, stress, strain)
+        if theta is not None:
+            bulk3 = 3 * lame[s] + 2 * shear[s]
+            sigma = bulk3[:, None] * point                             # (t, q): the thermal stress σ_th = 3K θ I
+            per_node = np.einsum("q,tq,tqaj->taj", _WEIGHTS, sigma, grad) * vol[:, None, None]
+            force[s] = np.linalg.norm(per_node, axis=2).sum(axis=1)
+            twork[s] = np.abs(vol * np.einsum("q,tq,tq->t", _WEIGHTS, sigma, np.trace(strain, axis1=-2, axis2=-1)))
+    return work, force, twork
+
+
+def moduli(mesh, s):
+    """(E, nu, alpha, shear, lame) per tetrahedron from the bodies' numbers (order 2 takes no table)."""
+    bodies = mesh.bodies
+    pick = lambda key: np.array([float(s["bodies"][bodies[r]][key]) for r in mesh.regions])
+    E, nu, alpha = pick("E"), pick("nu"), pick("alpha")
+    shear = E / (2 * (1 + nu))
+    lame = E * nu / ((1 + nu) * (1 - 2 * nu))
+    return E, nu, alpha, shear, lame
+
+
+def check(solution, work, thermal_force, thermal_work):
+    """Section 10's force balance and work at order 2 (section 15.5): ``ValueError`` with ``balance_error`` when
+    either is off by more than ``BALANCE_BOUND`` of its scale; returns the two ratios."""
+    u = np.asarray(solution.displacement, dtype=float)
+    applied = np.asarray(solution.applied_force, dtype=float)
+    reaction = np.asarray(solution.reaction_force, dtype=float)
+    load_work = math.fsum(((applied + reaction) * u).ravel())
+    stress_work = math.fsum(work)
+    force_sum = (applied + reaction).sum(axis=0)
+    force_scale = float(np.abs(applied).sum() + np.abs(reaction).sum()) + thermal_force
+    work_scale = max(abs(load_work), abs(stress_work), thermal_work)
+    force_error = float(np.abs(force_sum).max()) / force_scale if force_scale > 0 else 0.0
+    work_error = abs(load_work - stress_work) / work_scale if work_scale > 0 else 0.0
+    worst = max(force_error, work_error)
+    if not math.isfinite(worst) or worst > BALANCE_BOUND:
+        which = "force balance" if force_error >= work_error else "work"
+        exc = ValueError(f"the {which} of the elastic solution is off by {worst:.3g} of its scale, "
+                         f"over {BALANCE_BOUND:g}")
+        exc.balance_error = worst if math.isfinite(worst) else None
+        raise exc
+    return force_error, work_error
+
+
+def solve(lifted, el, temperature=None):
+    """``(solution, version, prescribed, owner, work, thermal_force, thermal_work)`` of the elastic problem
+    ``el`` (cad_structure._Elastic: its moduli, its vertex supports for the rigid-motion check and its
+    tractions) on the ten-node mesh, at the temperature of every node or without one."""
+    from simcase import solve_linear_elastic3d_p2
+    mesh, s = lifted.mesh, el.s
+    prescribed, owner = supports(lifted, s)
+    E = {b: float(s["bodies"][b]["E"]) for b in mesh.bodies}
+    _, _, alpha, shear, lame = moduli(mesh, s)
+    thermal, theta = {}, None
+    if temperature is not None:
+        temperature = np.asarray(temperature, dtype=float)
+        thermal = dict(temperature=temperature, stress_free_temperature=float(el.tref),
+                       linear_expansion_coefficient={b: float(s["bodies"][b]["alpha"]) for b in mesh.bodies})
+        theta = thermal_strain(lifted, temperature, float(el.tref), alpha)
+    # the rigid-motion check is order 1's, on the vertices
+    solution, version = solve_linear_elastic3d_p2(
+        lifted.q, mesh.galerkin, el.prescribed, prescribed, youngs_modulus=E, poisson_ratio=dict(el.nu),
+        traction=el.traction, direct_fallback=lifted.unknowns <= MAXIMUM_FACTORED_UNKNOWNS, **thermal)
+    u = np.asarray(solution.displacement, dtype=float)
+    work, force, twork = integrals(lifted, u, shear, lame, theta)
+    thermal_force = math.fsum(force) if force is not None else 0.0
+    thermal_work = math.fsum(twork) if twork is not None else 0.0
+    check(solution, work, thermal_force, thermal_work)
+    return solution, version, prescribed, owner, work, thermal_force, thermal_work
+
+
+def overlaps(lifted, u, contacts):
+    """Section 10's largest overlap of each separated pair after the solve, in mm, over every node of its two
+    sides, vertex and edge (section 15.3: each side's nodes are its own)."""
+    mesh, nodes = lifted.mesh, lifted.nodes
+    out = {}
+    for c in contacts:
+        if c["state"] != "separated":
+            continue
+        tag, (a, b) = c["tag"], c["bodies"]
+        ta, tb = mesh.sides.get(a, {}).get(tag), mesh.sides.get(b, {}).get(tag)
+        if ta is None or tb is None or not len(ta) or not len(tb):
+            out[tag] = dict(max_overlap_mm=0.0)
+            continue
+        la, lb = lifted.lift(ta), lifted.lift(tb)
+        p = nodes[la[:, :3]]
+        area_normal = 0.5 * np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+        normal = np.zeros((len(nodes), 3))
+        np.add.at(normal, la, np.repeat(area_normal[:, None], 6, axis=1))
+        position = {tuple(np.round(nodes[n] * 1e12).astype(np.int64)): n for n in np.unique(lb)}
+        worst = 0.0
+        for n in np.unique(la):
+            m = position.get(tuple(np.round(nodes[n] * 1e12).astype(np.int64)))
+            if m is None:
+                continue
+            unit = normal[n] / np.linalg.norm(normal[n])
+            worst = max(worst, float(-(u[m] - u[n]) @ unit))
+        out[tag] = dict(max_overlap_mm=max(0.0, worst) * 1e3)
+    return out
+
+
+def structure_values(lifted, inputs, el, solved, load_time):
+    """Section 15.5's structure values of an order 2 solution (``solve``'s answer), and its displacement at
+    every node, von Mises stress and principal stresses of the volume-mean stress per tetrahedron."""
+    from .cad_structure import _von_mises
+    solution, _, _, owner, work, thermal_force, thermal_work = solved
+    mesh, s = lifted.mesh, inputs["structure"]
+    u = np.asarray(solution.displacement, dtype=float)
+    stress = np.asarray(solution.stress, dtype=float)
+    reaction = np.asarray(solution.reaction_force, dtype=float)
+    applied = np.asarray(solution.applied_force, dtype=float)
+    reactions = {sup["id"]: np.zeros(3) for sup in s["supports"]}
+    for (node, comp), sid in owner.items():
+        reactions[sid][comp] += reaction[node, comp]
+    vm = _von_mises(stress)
+    principal = np.linalg.eigvalsh(stress)[:, ::-1]
+    per_body = {}
+    for i, b in enumerate(mesh.bodies):
+        mine = mesh.regions == i
+        nodes = np.unique(lifted.tets[mine])
+        entry = dict(volume_mm3=float(mesh.vol[mine].sum()) * 1e9,
+                     max_displacement_mm=float(np.linalg.norm(u[nodes], axis=1).max()) * 1e3,
+                     max_von_mises_pa=float(vm[mine].max()), min_principal_pa=float(principal[mine, 2].min()),
+                     max_principal_pa=float(principal[mine, 0].max()))
+        if inputs["kind"] == "structural":
+            entry["strain_energy_j"] = math.fsum(0.5 * work[mine])
+        per_body[b] = entry
+    structure = dict(reactions_n={k: [float(x) for x in v] for k, v in reactions.items()}, loads_n=el.loads_n,
+                     force_balance_n=[math.fsum([*(r[i] for r in reactions.values()),
+                                                 *(l[i] for l in el.loads_n.values())]) for i in range(3)])
+    if inputs["kind"] == "thermo_structural":
+        structure.update(load_time_s=load_time, thermal_force_n=thermal_force, thermal_work_j=thermal_work)
+    structure.update(overlaps=overlaps(lifted, u, inputs["heat"]["contacts"]), bodies=per_body,
+                     load_work_j=math.fsum(((applied + reaction) * u).ravel()), stress_work_j=math.fsum(work))
+    return structure, u, vm, principal
+
+
+def run(mesh, inputs, el, report, kept):
+    """``cad_structure.solve`` at order 2: ``{solver_version, values, field, surface, mesh}`` or a refusal. A
+    thermo_structural study solves its own steady heat on the same ten-node mesh first (section 15.1)."""
+    from . import cad_replay
+    from . import cad_study as study_runs
+    from .cad_structure import _elastic_refusal, _maps
+    lifted = Lifted(mesh)
+    values, temperature = {}, None
+    if inputs["kind"] == "thermo_structural":
+        report("heat")
+        heat_inputs = dict(inputs, study=inputs["heat_study"], kind=inputs["heat_study"]["kind"])
+        try:
+            temperature, values["heat"] = _kept_heat(lifted, heat_inputs, kept)
+        except ValueError as exc:
+            return study_runs.heat_refusal(exc)
+    report("structure")
+    try:
+        solved = solve(lifted, el, temperature)
+    except ValueError as exc:
+        return unsolved_refusal(exc, lifted.unknowns) or _elastic_refusal(exc)
+    structure, u, vm, principal = structure_values(lifted, inputs, el, solved, None)
+    values = structure if inputs["kind"] == "structural" else dict(**values, structure=structure)
+    out = study_runs._field_and_surface(mesh, inputs, None, None if temperature is None else [temperature], None)
+    _maps(mesh, inputs, out, [(u, vm, principal)])
+    out["field"]["quadratic_edges"] = cad_replay._packed(lifted.edges, "<u4")
+    return dict(solver_version=solved[1], values=values, field=out["field"], surface=out["surface"],
+                mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes))
+
+
+def unsolved_refusal(exc, unknowns):
+    """CAD_STRUCTURE ``unsolved``: above ``MAXIMUM_FACTORED_UNKNOWNS`` the order 2 solve iterates alone
+    (section 15.4), and an iteration galerkin does not accept leaves the system unsolved; ``params``
+    ``{reason, unknowns, factored_limit, element_order}``. None for another failure."""
+    if "direct_fallback is off" not in str(exc):
+        return None
+    return dict(ok=False, code="CAD_STRUCTURE", refused=f"The elastic system of {unknowns:,} second-order unknowns "
+                f"was not solved: above {MAXIMUM_FACTORED_UNKNOWNS:,} unknowns the solver only iterates, and its "
+                "iteration was not accepted. Use a larger mesh size or element order 1.",
+                params=dict(reason="unsolved", unknowns=int(unknowns), factored_limit=MAXIMUM_FACTORED_UNKNOWNS,
+                            element_order=2))
+
+
+def _kept_heat(lifted, heat_inputs, kept):
+    """The steady heat unit at order 2, kept as at order 1 (its key holds the element order, cad_reuse):
+    ``(temperature at every node, heat values)``."""
+    from . import cad_reuse
+    got = kept.take("heat", lambda a, d: len(a["temperature"]) == len(lifted.nodes)
+                    and isinstance(d.get("values"), dict))
+    if got is not None:
+        return np.asarray(got["arrays"]["temperature"], dtype=float), got["data"]["values"]
+    timer = cad_reuse.Timer()
+    temperature, values = steady_heat(lifted, heat_inputs)
+    kept.keep("heat", dict(temperature=temperature), dict(values=values), timer.seconds())
+    return temperature, values
+
+
+# ---- the study's own steady heat at order 2 (section 15.1) --------------------------------------------------
+
+def _areas(nodes, faces):
+    p = nodes[faces[:, :3]]
+    return 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+
+
+def _natural(lifted, sides, b, heat, T, residual):
+    """Subtract the flux and convection loads of body b's six-node faces at temperature T from ``residual``."""
+    from simcase import FACE_LOAD_P2, FACE_MASS_P2
+    for tag, faces in sides.get(b, {}).items():
+        if tag in heat["flux"]:
+            area = _areas(lifted.nodes, faces)
+            np.add.at(residual, faces, -heat["flux"][tag] * area[:, None] * FACE_LOAD_P2)
+        elif tag in heat["convection"]:
+            h, ambient = heat["convection"][tag]
+            area = _areas(lifted.nodes, faces)
+            load = h * area[:, None] * (ambient * FACE_LOAD_P2 - T[faces] @ FACE_MASS_P2.T)
+            np.add.at(residual, faces, -load)
+
+
+def held_rates(nodes, sides, bodies, residuals, held, bonded):
+    """``cad_heat.held_rates`` on six-node faces (``sides``: each body's (F, 6) faces by tag) over every node,
+    with ``heat_rates_by_name_p2``: the rate into the solid through each held face and out of body a through
+    each bonded contact, by the same shares."""
+    from simcase import heat_rates_by_name_p2
+    from . import cad_mesh
+    R = np.zeros(len(nodes))
+    for b in bodies:
+        if b in residuals:
+            R = R + residuals[b]
+    reach = {b: np.zeros(len(nodes), dtype=bool) for b in bodies}
+    for b in bodies:
+        for t, faces in sides.get(b, {}).items():
+            if t in held:
+                reach[b][np.unique(faces)] = True
+    count = sum(m.astype(int) for m in reach.values()) if reach else np.zeros(len(nodes), dtype=int)
+    into, contacts = {}, {}
+    for b in bodies:
+        if b not in residuals:
+            continue
+        share = np.where(reach[b], np.where(count > 1, residuals[b], R), 0.0)
+        faces = {t: f for t, f in sides.get(b, {}).items() if t in held}
+        if faces:
+            into.update(heat_rates_by_name_p2(nodes, faces, share))
+        keys = {t: f for t, f in sides.get(b, {}).items() if t in bonded and cad_mesh.tag_bodies(t)[0] == b}
+        if keys:
+            rates = heat_rates_by_name_p2(nodes, keys, residuals[b] - share)
+            contacts.update((t, -float(x)) for t, x in rates.items())
+    return into, contacts
+
+
+def steady_heat(lifted, inputs):
+    """The steady heat at order 2 on the ten-node mesh: ``(temperature at every node, values)``, the values
+    those of an order 1 steady heat record (``cad_study._steady_values``) from each body's ten-node residual,
+    six-node face loads and the consistent rates of held faces. ``ValueError`` as the order 1 solve raises."""
+    from simcase import solve_steady_heat3d_p2
+    from . import cad_study as study_runs
+    mesh, heat = lifted.mesh, inputs["heat"]
+    k = {b: heat["bodies"][b]["k"] for b in mesh.bodies}
+    q = study_runs._sources(mesh, inputs, None)
+    prescribed = {}
+    for tag, kelvin in heat["fixed"].items():
+        for node in lifted.face_nodes(mesh.exposed[tag]):
+            prescribed[int(node)] = kelvin
+    solution, _ = solve_steady_heat3d_p2(mesh.galerkin, dict(sorted(prescribed.items())), k,
+                                         heat_source_density=q if q.any() else None,
+                                         inward_heat_flux=dict(heat["flux"]) or None,
+                                         convection={t: tuple(v) for t, v in heat["convection"].items()} or None)
+    if not np.array_equal(np.asarray(solution.quadratic_mesh.nodes), lifted.nodes):
+        raise RuntimeError("the heat solve's ten-node mesh differs from the structure's")
+    T = np.asarray(solution.full_temperature, dtype=float)
+    return T, steady_values(lifted, inputs, T, q)
+
+
+def steady_values(lifted, inputs, T, q):
+    """``cad_study._steady_values`` at order 2."""
+    mesh, heat, nodes = lifted.mesh, inputs["heat"], lifted.nodes
+    sides = {b: {t: lifted.lift(tri) for t, tri in mesh.sides.get(b, {}).items()} for b in mesh.bodies}
+    outward, interfaces, per_body, generated, residuals = {}, {}, {}, {}, {}
+    weights = np.repeat([-1 / 20, 1 / 5], [4, 6])          # ∫ N_a dV / V of the ten shape functions
+    for i, b in enumerate(mesh.bodies):
+        mine = np.flatnonzero(mesh.regions == i)
+        residual = np.zeros(len(nodes))
+        conductivity = float(heat["bodies"][b]["k"])
+        for first in range(0, len(mine), _CHUNK):
+            s = mine[first:first + _CHUNK]
+            tets, vol = lifted.tets[s], lifted.vol[s]
+            grad = _D @ lifted.grads[s, None]                                   # (t, q, 10, 3)
+            gradient = np.einsum("ta,tqaj->tqj", T[tets], grad)
+            local = conductivity * vol[:, None] * np.einsum("q,tqaj,tqj->ta", _WEIGHTS, grad, gradient)
+            np.add.at(residual, tets, local - (q[s] * vol)[:, None] * weights)
+        _natural(lifted, sides, b, heat, T, residual)
+        residuals[b] = residual
+        generated[b] = float((q[mine] * mesh.vol[mine]).sum())
+        body_nodes = np.unique(lifted.tets[mine])
+        per_body[b] = dict(generated_w=generated[b], volume_mm3=float(mesh.vol[mine].sum()) * 1e9,
+                           minimum_k=float(T[body_nodes].min()), maximum_k=float(T[body_nodes].max()))
+    into, contact_out = held_rates(nodes, sides, mesh.bodies, residuals, set(heat["fixed"]), set(heat["bonded"]))
+    for b in mesh.bodies:
+        for tag, faces in sides[b].items():
+            if tag in mesh.contact_tags:
+                if tag.startswith(f"~{b}|"):
+                    interfaces[tag] = float(contact_out[tag]) if tag in contact_out else 0.0
+                continue
+            if tag in into:
+                rate = -float(into[tag])
+            elif tag in heat["flux"]:
+                rate = -heat["flux"][tag] * float(_areas(nodes, faces).sum())
+            elif tag in heat["convection"]:
+                h, ambient = heat["convection"][tag]
+                # ∫ T dA / A of a six-node face: the mean of its edge nodes (the corner functions integrate to 0)
+                rate = h * float((_areas(nodes, faces) * (T[faces[:, 3:]].mean(axis=1) - ambient)).sum())
+            else:
+                rate = 0.0
+            outward[tag] = outward.get(tag, 0.0) + rate
+    return dict(outward_w={r: outward.get(r, 0.0) for r in heat["references"]},
+                conditions_w={c: math.fsum(outward.get(f, 0.0) for f in faces) for c, faces in heat["conditions"].items()},
+                interfaces={c["tag"]: dict(w=interfaces.get(c["tag"], 0.0) if c["state"] == "bonded" else 0.0,
+                                           area_mm2=c["area_mm2"], state=c["state"]) for c in heat["contacts"]},
+                bodies=per_body, balance_w=math.fsum(outward.values()) - math.fsum(generated.values()))

@@ -7,16 +7,20 @@
 //! name faces through faces.rs.
 mod placement;
 mod blend;
+mod defeature;
 mod document;
 mod faces;
 mod features;
 mod planes;
 mod plc;
+mod region;
+mod repair;
 mod sketch;
 mod iges;
 mod snap;
 mod step;
 mod sweeps;
+mod units;
 use document::{Command, Direction, Document, Error, Hand, PatternKind, PlaneAxis, SweepPath};
 use solidcraft_kernel::api::record::{Plane, Vec3};
 use serde_json::{Value, json};
@@ -126,6 +130,20 @@ pub fn replay_commands(
     sketches: &mut sketch::Sketches,
 ) -> Result<(), Error> {
     let mut ids = HashSet::new();
+    // Version 16 section 4.4: an import whose solid is not closed is refused `open`, unless the first
+    // command after it that names its body is a `repair`, which then answers for it (section 5.1).
+    let handed: HashSet<usize> = commands
+        .iter()
+        .enumerate()
+        .filter_map(|(i, c)| match c {
+            Command::Import { body, .. } => commands[i + 1..]
+                .iter()
+                .find(|n| names_body(n, body))
+                .is_some_and(|n| matches!(n, Command::Repair { .. }))
+                .then_some(i),
+            _ => None,
+        })
+        .collect();
     for (index, cmd) in commands.into_iter().enumerate() {
         match cmd {
             Command::Sketch {
@@ -222,7 +240,11 @@ pub fn replay_commands(
                 body,
                 item,
                 occurrence,
-            } => model.import(&mut ids, files, index, id, file, body, item, occurrence)?,
+                .. // version 16's name and appearance are display only
+            } => {
+                let open_ok = handed.contains(&index);
+                model.import(&mut ids, files, index, id, file, body, item, occurrence, open_ok)?
+            }
             Command::Fillet { id, body, radius, edges } => {
                 model.blend(&mut ids, index, features::Blend::Fillet, id, body, radius, edges, scale)?
             }
@@ -265,6 +287,17 @@ pub fn replay_commands(
                 let neutral = named_plane(&workplanes, &model, &neutral, scale, format!("/commands/{index}/neutral"))?;
                 model.draft(&mut ids, index, id, body, angle, neutral, flip, faces)?
             }
+            // Version 16 sections 5 and 6 (defeature.rs, repair.rs, region.rs).
+            Command::Repair { id, body, gap_mm, short_edge_mm, sliver_mm, patch_holes } => {
+                repair::repair(model, &mut ids, index, id, body, gap_mm, short_edge_mm, sliver_mm, patch_holes, scale)?
+            }
+            Command::Defeature { id, body, holes_mm, fillets_mm, chamfers_mm, keep } => {
+                defeature::defeature(model, &mut ids, index, id, body, holes_mm, fillets_mm, chamfers_mm, keep, scale)?
+            }
+            Command::Enclosure { id, body, shape, around, margin, axis, subtract } => {
+                region::enclosure(model, &mut ids, index, id, body, shape, around, margin, axis, subtract, scale)?
+            }
+            Command::Cavity { id, body, from, void } => region::cavity(model, &mut ids, index, id, body, from, void, scale)?,
             Command::Pattern { id, body, features, kind, direction, spacing, axis, angle, count, plane } => {
                 let path = format!("/commands/{index}");
                 let missing = || Error::new("CAD_SCHEMA", path.clone(), "A pattern lacks a field of its kind");
@@ -355,7 +388,7 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
         require(
             doc.commands
                 .iter()
-                .any(|c| matches!(c, Command::Extrude { .. } | Command::Revolve { .. } | Command::Import { .. } | Command::Sweep { .. } | Command::Loft { .. })),
+                .any(|c| matches!(c, Command::Extrude { .. } | Command::Revolve { .. } | Command::Import { .. } | Command::Sweep { .. } | Command::Loft { .. } | Command::Enclosure { .. } | Command::Cavity { .. })),
             "A CAD boundary condition requires a solid",
         )?;
     }
@@ -525,7 +558,13 @@ fn main() {
         return;
     }
     let result = plc::Request::parse(std::env::args().skip(1)).and_then(|request| {
-        read_input(&mut raw).and_then(|()| document::read(&raw)).and_then(|doc| match doc.kind {
+        read_input(&mut raw).and_then(|()| document::read(&raw)).and_then(|doc| {
+            // the server's limit on this request, which bounds the defeature's search (defeature.rs)
+            let base = if request.is_some() { 30.0 } else { 20.0 };
+            let text: usize = doc.files.iter().map(|f| f.text.len()).sum();
+            defeature::set_time_limit(started, base + 3.0 * text as f64 / (1024.0 * 1024.0));
+            Ok(doc)
+        }).and_then(|doc| match doc.kind {
             // Version 13: an assembly document goes to protocol 9 (assembly.rs).
             document::Kind::Assembly => placement::replay(doc, request),
             document::Kind::Part => replay(doc, request, false),
@@ -536,4 +575,32 @@ fn main() {
         "{}",
         result.unwrap_or_else(|e| e.reply())
     );
+}
+
+/// Whether command `c` names body `b` (as its own body, a Boolean tool, an enclosure's `around`, `"all"`
+/// included, or a cavity's `from`): the commands that would see an open import's body.
+fn names_body(c: &Command, b: &str) -> bool {
+    match c {
+        Command::Sketch { .. } | Command::SplitSide { .. } => false,
+        Command::Boolean { body, tools, .. } => body == b || tools.iter().any(|t| t == b),
+        Command::Enclosure { body, around, .. } => {
+            body == b || matches!(around, document::Around::All) || matches!(around, document::Around::Bodies(v) if v.iter().any(|t| t == b))
+        }
+        Command::Cavity { body, from, .. } => body == b || from == b,
+        Command::Extrude { body, .. }
+        | Command::Revolve { body, .. }
+        | Command::Hole { body, .. }
+        | Command::Import { body, .. }
+        | Command::Fillet { body, .. }
+        | Command::Chamfer { body, .. }
+        | Command::OffsetFaces { body, .. }
+        | Command::DeleteFaces { body, .. }
+        | Command::Sweep { body, .. }
+        | Command::Loft { body, .. }
+        | Command::Shell { body, .. }
+        | Command::Pattern { body, .. }
+        | Command::Draft { body, .. }
+        | Command::Repair { body, .. }
+        | Command::Defeature { body, .. } => body == b,
+    }
 }

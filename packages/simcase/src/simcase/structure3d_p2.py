@@ -1,0 +1,58 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Second-order (ten-node) solves on a mesh-level ``Mesh3D``, for Studio's CAD studies.
+
+The straight-sided ten-node mesh of a four-node one (``quadratic_mesh3d``), and the ten-node counterparts of
+``solve_linear_elastic3d`` and ``solve_steady_heat3d`` through galerkin's public solvers. Units are SI.
+"""
+import numpy as np
+
+from .structure3d import _check_supports
+
+
+def quadratic_mesh3d(mesh):
+    """galerkin's ``QuadraticMesh3D`` of ``mesh``: its vertices, then the midpoint of each edge."""
+    from galerkin import QuadraticMesh3D
+    return QuadraticMesh3D.from_mesh(mesh)
+
+
+def solve_linear_elastic3d_p2(quadratic, mesh, vertex_supports, prescribed_displacement, youngs_modulus, poisson_ratio,
+                              traction=None, temperature=None, stress_free_temperature=None,
+                              linear_expansion_coefficient=None, direct_fallback=True):
+    """Small-strain elasticity on ``quadratic`` (``quadratic_mesh3d(mesh)``), thermo-elastic with a ``temperature``
+    in K at every one of its nodes. Moduli in Pa, displacements in m and tractions in Pa as
+    ``solve_linear_elastic3d`` takes them, but ``prescribed_displacement`` is per (ten-node mesh node, component).
+
+    ``vertex_supports``, the same supports on the vertices of ``mesh``, is what the rigid-motion check reads: the
+    rule and the ``ValueError`` of ``solve_linear_elastic3d``. ``direct_fallback`` False ends a solve whose
+    iteration is not accepted instead of factoring. The force and work balances are the caller's to check.
+
+    Returns ``(solution, solver_version)``: galerkin's ten-node result and galerkin's version."""
+    from galerkin import __version__ as solver_version
+    _check_supports(mesh, vertex_supports)
+    common = dict(youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                  prescribed_displacement=prescribed_displacement, traction=traction or None,
+                  direct_fallback=direct_fallback)
+    if temperature is None:
+        from galerkin.elasticity3d import solve_elasticity_3d
+        solution = solve_elasticity_3d(quadratic, **common)
+    else:
+        from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+        solution = solve_thermoelasticity_3d(quadratic, temperature=np.asarray(temperature, dtype=float),
+                                             stress_free_temperature=float(stress_free_temperature),
+                                             linear_expansion_coefficient=linear_expansion_coefficient, **common)
+    return solution, solver_version
+
+
+def solve_steady_heat3d_p2(mesh, prescribed_temperature, thermal_conductivity, heat_source_density=None,
+                           inward_heat_flux=None, convection=None):
+    """``solve_steady_heat3d`` with ten-node elements: the same arguments on the four-node ``mesh``, with a fixed
+    temperature per node of ``quadratic_mesh3d(mesh)``. Returns ``(solution, solver_version)``; the solution has
+    ``quadratic_mesh`` and ``full_temperature``, the temperature at each of its nodes."""
+    from galerkin import __version__ as solver_version
+    from galerkin.thermal3d import solve_steady_heat_3d
+    solution = solve_steady_heat_3d(mesh, thermal_conductivity=thermal_conductivity,
+                                    prescribed_temperature=prescribed_temperature,
+                                    heat_source_density=heat_source_density, inward_heat_flux=inward_heat_flux,
+                                    convection=convection, element_order=2)
+    return solution, solver_version

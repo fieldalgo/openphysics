@@ -60,6 +60,13 @@ jobs:
       - name: Build the worker
         if: steps.cache.outputs.cache-hit != 'true'
         run: python3 tools/studio_cad/build.py "$RUNNER_TEMP/solidcraft" "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
+      # The worker's Rust unit tests (#[cfg(test)]), built from the same SolidCraft target as the worker:
+      # they change only with tools/studio_cad/, as the cache key does, so a cache hit has nothing new to run.
+      - name: Run the worker's unit tests
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          python3 tools/studio_cad/build.py "$RUNNER_TEMP/solidcraft" "$RUNNER_TEMP/cad-worker-tests" --test
+          "$RUNNER_TEMP/cad-worker-tests"
       - name: Check the worker's third-party notices against the pinned SolidCraft
         if: steps.cache.outputs.cache-hit != 'true'
         run: python3 tools/studio_cad/build_worker_notices.py "$RUNNER_TEMP/solidcraft" --check

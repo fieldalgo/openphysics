@@ -116,6 +116,26 @@
 //    its free edges, loops, largest gap and the worker's estimate of the sewing gap, worded as an estimate;
 //    nist_ctc_01_asme1_rd.stp is repaired on import (seam edges), with its colour and layer under its name and the
 //    reader's text behind "Reader text"; in English and Korean.
+// SA version 16 sections 4.1 and 4.3 (CAD stage 8): importing nist_ctc_01_asme1_rd.stp writes its name and colour into
+//    the import, which the tree shows (name and swatch) and a saved session reopens with; Replace… by the same file
+//    with the solid's colour made red keeps the import's colour and names the file's, in English and Korean.
+// SP version 16 sections 4.4, 5 and 6 (CAD stage 8c, 8d), before the worker has the features: box_mm.step with its top
+//    lifted 0.05 mm offers "Import with a repair at a sewing gap of about 0.05 mm", which makes the open solid pickable; a
+//    version 16 model's "Clean-up and regions" proposes 0.05 x the mesh size for each defeature size, switches its
+//    fields by kind, refuses a sewing gap above 1 mm in words, and previews a valid repair: refused by name with Apply
+//    off by a worker that reads repair and does not build it, or "Nothing to repair" with Apply on by one that builds it;
+//    in English and Korean.
+// SQ version 16 section 5.1 (CAD stage 8c) on a worker that builds repair: a surface model is offered no repair;
+//    box_missing_face.step is imported with a repair that covers its missing face, in one history entry (a closed
+//    box of 1,000 mm³); the repair's gap edited in the tree is previewed, applied and undone; a second repair that
+//    needs nothing says so and needs no confirmation; the lifted box repaired at its estimate is closed exactly by
+//    extending its walls (1,010 mm³), which the tree says, in English and Korean.
+// SX version 16 sections 5.1, 5.2, 6.1 and 6.2 on a worker that builds all four: a plate's holes, fillets and chamfer
+//    found as groups, one kept and the rest applied after the confirmation; a hole the kernel cannot remove named in
+//    the refusal and kept by the button below it; a box enclosure around a cube; the cavity of a hollow box's one void
+//    ("of 1"); a repair that closed an inset top exactly by extending it, said in the tree and in a preview, also when
+//    imported through the dialog's offer at the listing's estimate; a lid both inset and lifted, sewn by the kernel with
+//    its grown tolerance said in the tree; in English and Korean.
 // SR refusals of the public STEP corpus (CAD stage 8): a file with no solid (no_solid.step) says what the file may
 //    hold and to export a solid; a worker timeout while meshing (answered by the mesh route) says it was the
 //    preparation for meshing, its limit, and to export a simpler part; in English and Korean.
@@ -127,6 +147,21 @@
 //    and Korean. A file numbered with zeros (S0000001) lists as IGES, and an assembly of 308/408/402 lists its
 //    solids under the file's products (Fixture › Plate, Fixture › Peg twice) and one outside them. A box with a
 //    vertex 0.01 mm off its edges, which the kernel's check fails, shows its volume and area as uncertain.
+// LT long CAD requests (CAD stage 8): a file's solid list, a mesh and an import's replay, each held back by the page's
+//    route so that it waits: the bar shows what runs, its seconds and the limit for this file or model, and Stop ends
+//    the wait with nothing imported and the model unchanged (the same tree and Undo), said in words; a request that
+//    answers at once shows no bar; in English and Korean.
+// CP the customer's path with an imported part (CAD stage 8): a plate with holes, fillets and a chamfer, written to STEP by
+//    the worker, is imported with File › Import CAD file…; Clean-up and regions removes its holes to 4 mm, fillets and
+//    chamfers to 1.5 mm (5 groups, confirmed before Apply) and adds a box enclosure of air 5 mm around it; Materials
+//    adds aluminium and air, the bodies take them and the plate 1 MW/m³; the enclosure's six outer faces are held at
+//    300 K; the volume mesh is made at 3 mm; Run steady heat answers a run from 300 K up; in English and Korean.
+// EO second-order elements in structural studies (cad_document_v16.md section 15, draft), on a server that solves them:
+//    the shared fixture's plate with a structural study at element_order 2 shows Element order 2 and what it costs
+//    (the ratio before a mesh, then the unknowns the run's mesh gives exactly); the run says it solved at second order
+//    with its edge nodes, and that the stresses are element means; Element order set to first order and applied runs a
+//    first-order study (no order line, the means line still); a study refused with CAD_ELEMENT_ORDER (a Young's modulus
+//    table) is worded by its reason; in English and Korean.
 // WG WebGL contexts of the results maps: with a structural and a thermo-structural run whose maps are shown, 24
 //    face clicks and 12 language changes (each a full render) create at most 8 WebGL contexts in all, and the
 //    main 3D view (cad-canvas) keeps its context and still draws; each render used to make new map viewers
@@ -501,7 +536,7 @@ try {
     check('V version 7: STEP export and import, edge picking and a 1 mm fillet',
       exported.name === 'Two boxes.step' && exported.solids === 2 && !control.dialog && control.words
       && JSON.stringify(listed) === JSON.stringify(['20 × 10 × 5', '10 × 10 × 5']) && imported.name === 'Two boxes'
-      && /Faces 12 · Volume 1,500 mm³/.test(imported.measure) && imported.tree.length === 2 && /^import\d+ · body\d+ from Two boxes\.step/.test(imported.tree[0])
+      && /Faces 12 · Volume 1,500 mm³/.test(imported.measure) && imported.tree.length === 2 && /^import\d+ · body\d+ “body3” from Two boxes\.step/.test(imported.tree[0])
       && !!pair && /^body\d+\/import\d+\/face\/\d+\|body\d+\/import\d+\/face\/\d+$/.test(pair) && length !== undefined
       && /^fillet\d+ · round body\d+ · r 1 mm · 1 edge$/.test(filleted.tree.at(-1)) && filleted.undo === 'Undo: Add fillet',
       {exported, control, listed, imported, pair, filleted, removed, length});
@@ -1639,7 +1674,7 @@ try {
           body: JSON.stringify({ok: false, code: 'CAD_WORKER', refused: 'The CAD worker took longer than 20 s', params: {reason: 'timeout'}})}));
         await importInto(fresh, 'box_mm.step');
         result.refused_en = {messages: await fresh.evaluate(() => document.getElementById('file-status').textContent), before,
-          shown: await fresh.evaluate(() => document.body.innerText.includes('The CAD worker did not answer in time'))};
+          shown: await fresh.evaluate(() => document.body.innerText.includes('The CAD worker did not finish rebuilding the model within its limit for this model (20 s: 20 s plus 3 s per MiB of file text)'))};
         await fresh.close();
       }
       // an open shell in the solid list: no volume, and why it cannot be imported
@@ -1900,6 +1935,706 @@ try {
       && JSON.stringify(en.nist01.notes) === JSON.stringify(['seams_added:info']) && JSON.stringify(en.nist01.reader) === JSON.stringify(['Reader text'])
       && en.nist01.readerHidden === true && en.opened === true
       && ko.nist01?.status === '⟳ 가져올 때 복구' && ko.nist01.shown === '색 #98aaaf · 레이어 1' && JSON.stringify(ko.nist01.reader) === JSON.stringify(['읽기 원문(영어)']),
+      result);
+  }
+
+  // ---- SA: version 16 sections 4.1 and 4.3, an import's name and colour from the file, kept on Replace… ----
+  {
+    const nist = new URL('../../tests/simcase/data/cad_step/nist/nist_ctc_01_asme1_rd.stp', import.meta.url).pathname;
+    // the same file with the solid's colour (Medium Steel) made red
+    const red = join(out, 'sa-red.stp');
+    await writeFile(red, (await readFile(nist, 'utf8')).replace("COLOUR_RGB('Medium Steel',0.596063172350652,0.666666666666667,0.686259250782025)", "COLOUR_RGB('Medium Steel',1.,0.,0.)"));
+    const download = async (tab, trigger) => {
+      const done = tab.waitForEvent('download', {timeout: 60000});
+      await trigger();
+      const asked = await tab.waitForSelector('#save-name-dialog[open], #download-again[open]', {timeout: 3000}).then(h => h.evaluate(d => d.id), () => null);
+      if (asked) await tab.click(asked === 'save-name-dialog' ? '#save-name-download' : '#download-again-confirm');
+      return readFile(await (await done).path(), 'utf8');
+    };
+    const importRow = tab => tab.evaluate(() => { const li = document.querySelector('li[data-kind="import"]'); if (!li) return null;
+      const sw = li.querySelector('.cad-step-swatch');
+      return {title: li.querySelector('span[translate="no"]')?.textContent ?? null, swatch: sw ? getComputedStyle(sw).backgroundColor : null}; });
+    const replaceWith = async (tab, path) => {
+      await tab.setInputFiles('#cad-step-files input[data-replace-file]', path);
+      await tab.waitForSelector('#cad-step-files .cad-step-files-kept', {timeout: 180000}).catch(() => {});
+      return tab.evaluate(() => [...document.querySelectorAll('#cad-step-files .cad-step-files-kept, #cad-step-files .cad-step-files-filled')].map(p => p.textContent));
+    };
+    const result = {};
+    const page2 = async lang => { const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800); return tab; };
+    let tab = await page2('en');
+    await tab.setInputFiles('#step-file', nist);
+    await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+    await tab.click('#cad-step-import').catch(() => {});
+    await tab.waitForSelector('li[data-kind="import"]', {timeout: 180000}).catch(() => {});
+    result.imported = await importRow(tab);
+    const session = await download(tab, async () => { await tab.click('#file-menu-button'); await tab.click('#menu-export'); await tab.click('#menu-export-session'); }).catch(() => null);
+    const doc = session ? JSON.parse(session).document : null;
+    result.saved = doc ? {version: doc.version, import: doc.commands.find(c => c.op === 'import')} : null;
+    result.kept_en = await replaceWith(tab, red);
+    await tab.screenshot({path: join(out, 'sa-replaced-en.png')});
+    await tab.close();
+    // reopened from the saved session, in Korean, and replaced there too
+    tab = await page2('ko');
+    if (session) {
+      await tab.setInputFiles('#session-file', {name: 'sa.json', mimeType: 'application/json', buffer: Buffer.from(session)});
+      await tab.waitForSelector('li[data-kind="import"]', {timeout: 180000}).catch(() => {});
+      result.reopened = await importRow(tab);
+      result.kept_ko = await replaceWith(tab, red);
+    }
+    await tab.close();
+    const color = result.saved?.import?.appearance?.color;
+    check('SA an import takes the file\'s name and colour, shows them in the tree, keeps them on reopening, and on Replace… keeps its own and names the file\'s, in English and Korean',
+      result.saved?.version === 16 && result.saved.import?.name === 'nist_ctc_01_asme1_rd'
+      && Array.isArray(color) && Math.abs(color[0] - 0.5960632) < 1e-6 && Math.abs(color[2] - 0.68625927) < 1e-6
+      && /^import\d+ · body\d+ “nist_ctc_01_asme1_rd” from nist_ctc_01_asme1_rd\.stp · #101/.test(result.imported?.title ?? '') && result.imported.swatch === 'rgb(152, 170, 175)'
+      && result.reopened?.title === result.imported.title && result.reopened.swatch === 'rgb(152, 170, 175)'
+      && result.kept_en?.length === 1 && new RegExp(`^The new file gives ${result.saved.import.id} the colour #ff0000; the model keeps its own \\(#98aaaf\\)\\. Rename or recolour it to take the file's\\.$`).test(result.kept_en[0])
+      && result.kept_ko?.length === 1 && new RegExp(`^새 파일은 ${result.saved.import.id}에 색 #ff0000을\\(를\\) 줍니다\\. 모델은 자기 값\\(#98aaaf\\)을 지킵니다\\.`).test(result.kept_ko[0]),
+      result);
+  }
+
+  // ---- GP: stage 8, two bodies 0.1 mm apart refused before meshing (track C's gap guard) ----
+  {
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const box = (id, x, w, p) => { const n = ['a', 'b', 'c', 'd'].map(s => p + s), xy = [[x, 0], [x + w, 0], [x + w, 10], [x, 10]];
+      const l = [[p + '1', n[0], n[1]], [p + '2', n[1], n[2]], [p + '3', n[2], n[3]], [p + '4', n[3], n[0]]];
+      return {op: 'sketch', id, plane: 'XY', points: n.map((id, i) => ({id, xy: xy[i]})), lines: l.map(([id, start, end]) => ({id, start, end})), arcs: [], circles: [],
+        constraints: n.flatMap((q, i) => [k(q + 'x', 'coordinate', {point: q, axis: 'x', value: xy[i][0]}), k(q + 'y', 'coordinate', {point: q, axis: 'y', value: xy[i][1]})])}; };
+    const extrude = (id, sketch, body) => ({op: 'extrude', id, sketch, body, operation: 'new', depth: 5, flip: false});
+    // body3 ends at x = 20 and body6 starts at x = 20.1: at h 2 mm the limit is 0.2 mm
+    const gapDoc = {format: 'openphysics-cad', version: 6, name: 'Gap', unit: 'mm', next_id: 100, workplanes: [],
+      commands: [box('sketch1', 0, 20, 'a'), extrude('extrude2', 'sketch1', 'body3'), box('sketch4', 20.1, 10, 'b'), extrude('extrude5', 'sketch4', 'body6')],
+      materials: [{id: 'mat8', name: 'Steel', thermal_conductivity: 10}], bodies: [{body: 'body3', material: 'mat8'}, {body: 'body6', material: 'mat8'}], interfaces: [],
+      conditions: [{id: 'bc9', kind: 'fixed_temperature', kelvin: 300, faces: ['body3/extrude2/sketch1/side/a4'], unresolved: []},
+        {id: 'bc10', kind: 'fixed_temperature', kelvin: 320, faces: ['body6/extrude5/sketch4/side/b2'], unresolved: []}]};
+    const result = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'gap.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: gapDoc}))});
+      await tab.waitForSelector('#cad-mesh-generate', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+      await tab.click('#cad-mesh-generate').catch(() => {});
+      await tab.waitForFunction(() => (document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? '') !== '', null, {timeout: 240000}).catch(() => {});
+      const pressed = () => tab.evaluate(() => [...document.querySelectorAll('#cad-face-list button[aria-pressed=true]')].map(b => b.dataset.face));
+      const r = {status: await tab.evaluate(() => document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? ''),
+        button: await tab.evaluate(() => document.getElementById('cad-mesh-refusal-faces')?.textContent ?? null), before: await pressed()};
+      await tab.click('#cad-mesh-refusal-faces').catch(() => {}); await tab.waitForTimeout(500);
+      r.after = await pressed();
+      r.marked = await tab.evaluate(() => document.querySelector('#cad-boundaries p[role=status]')?.textContent ?? '');
+      await tab.screenshot({path: join(out, `gp-${lang}.png`)});
+      // the steady heat run meets the same refusal, with the same button beside it
+      await tab.click('#cad-heat-run').catch(() => {});
+      await tab.waitForSelector('#cad-heat-refusal-faces', {timeout: 240000}).catch(() => {});
+      r.heat = await tab.evaluate(() => document.querySelector('#cad-heat > p[role=status]')?.textContent ?? '');
+      r.heatButton = await tab.evaluate(() => document.getElementById('cad-heat-refusal-faces')?.textContent ?? null);
+      result[lang] = r;
+      await tab.close();
+    }
+    const faces = ['body3/extrude2/sketch1/side/a2', 'body6/extrude5/sketch4/side/b4'];
+    const en = 'This model cannot be meshed: bodies body3 and body6 face each other 0.1 mm apart without touching (faces body3/extrude2/sketch1/side/a2, body6/extrude5/sketch4/side/b4, about 50 mm²), closer than the 0.2 mm this mesh size can resolve. Close the gap so that the faces touch, or use a target size below 1 mm so that the mesh resolves it. The model itself is valid; you can keep editing and saving it.';
+    const ko = '이 모델의 메시를 만들 수 없습니다: 바디 body3와(과) body6이(가) 닿지 않은 채 0.1 mm 떨어져 마주 봅니다(면 body3/extrude2/sketch1/side/a2, body6/extrude5/sketch4/side/b4, 약 50 mm²). 이 메시 크기가 나눌 수 있는 0.2 mm보다 가깝습니다. 면이 닿도록 틈을 없애거나, 메시가 틈을 나눌 수 있게 목표 요소 크기를 1 mm보다 작게 하세요. 모델 자체는 유효하므로 계속 편집하고 저장할 수 있습니다.';
+    check('GP two bodies 0.1 mm apart: the mesh and heat refusals name the bodies, gap, faces and the two fixes, and select the two faces, in English and Korean',
+      result.en?.status === en && result.en.button === 'Select the two faces' && result.en.before.length === 0
+      && JSON.stringify(result.en.after) === JSON.stringify(faces) && /^2 faces · /.test(result.en.marked)
+      && result.en.heat === en && result.en.heatButton === 'Select the two faces'
+      && result.ko?.status === ko && result.ko.button === '두 면 선택' && JSON.stringify(result.ko.after) === JSON.stringify(faces)
+      && result.ko.heat === ko && result.ko.heatButton === '두 면 선택',
+      result);
+  }
+
+  // ---- SP: version 16 sections 4.4, 5 and 6, the clean-up and region forms before the worker has the features ----
+  {
+    let lifted = null;
+    try {
+      lifted = execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import sys', 'from test_studio_cad_open_shells import lifted_top',
+        'sys.stdout.write(lifted_top(open("data/cad_step/box_mm.step").read(), 0.05))'].join('\n')],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8'});
+    } catch (e) { lifted = null; }
+    const result = {made: !!lifted};
+    const two = {format: 'openphysics-cad', version: 16, name: 'Prep', unit: 'mm', next_id: 20, workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'p1', xy: [0, 0]}, {id: 'p2', xy: [10, 0]}, {id: 'p3', xy: [10, 10]}, {id: 'p4', xy: [0, 10]}],
+        lines: [{id: 'l1', start: 'p1', end: 'p2'}, {id: 'l2', start: 'p2', end: 'p3'}, {id: 'l3', start: 'p3', end: 'p4'}, {id: 'l4', start: 'p4', end: 'p1'}], arcs: [], circles: [],
+        constraints: ['p1', 'p2', 'p3', 'p4'].flatMap((p, i) => [{id: `c${i}x`, kind: 'coordinate', point: p, axis: 'x', value: [0, 10, 10, 0][i]}, {id: `c${i}y`, kind: 'coordinate', point: p, axis: 'y', value: [0, 0, 10, 10][i]}])},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      files: [], materials: [], bodies: [], interfaces: [], conditions: [], studies: []};
+    for (const lang of lifted ? ['en', 'ko'] : []) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      // the import dialog's offer for an open solid the listing estimates sewing closes
+      const file = join(out, 'sp-lifted.step'); await writeFile(file, lifted);
+      await tab.setInputFiles('#step-file', file);
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+      r.offer = await tab.evaluate(() => { const b = document.querySelector('.cad-step-repair'); const pick = document.querySelector('#cad-step-solids tr[data-solid] input[type=checkbox]:not(.cad-step-repair)');
+        return {text: b?.closest('label')?.textContent ?? null, pickDisabled: pick?.disabled ?? null, importDisabled: document.getElementById('cad-step-import')?.disabled ?? null}; });
+      await tab.click('.cad-step-repair').catch(() => {});
+      r.ticked = await tab.evaluate(() => { const pick = document.querySelector('#cad-step-solids tr[data-solid] input[type=checkbox]:not(.cad-step-repair)');
+        return {pickChecked: pick?.checked ?? null, importDisabled: document.getElementById('cad-step-import')?.disabled ?? null}; });
+      await tab.click('#cad-step-cancel').catch(() => {});
+      // the editor of a version 16 model: the sizes proposed from the mesh size (2 mm), and each kind's fields
+      await tab.setInputFiles('#session-file', {name: 'prep.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: two}))});
+      await tab.waitForSelector('#cad-prep-editor', {timeout: 120000}).catch(() => {});
+      r.editor = await tab.evaluate(() => ({sizes: ['holes', 'fillets', 'chamfers'].map(k => document.getElementById(`cad-defeature-${k}`)?.value ?? null),
+        hint: document.getElementById('cad-defeature-hint')?.textContent ?? null, kinds: [...(document.getElementById('cad-prep-kind')?.options ?? [])].map(o => o.textContent)}));
+      await tab.selectOption('#cad-prep-kind', 'enclosure').catch(() => {});
+      r.enclosure = await tab.evaluate(() => ({shown: !document.querySelector('#cad-prep-editor [data-kind=enclosure]')?.hidden, bodyRow: !document.getElementById('cad-prep-body')?.closest('p')?.hidden}));
+      // a form that cannot make a command is refused in words before anything is built
+      await tab.selectOption('#cad-prep-kind', 'repair').catch(() => {});
+      await tab.fill('#cad-repair-gap', '2').catch(() => {}); await tab.dispatchEvent('#cad-repair-gap', 'change').catch(() => {});
+      await tab.click('#cad-prep-preview').catch(() => {});
+      r.gapNote = await tab.evaluate(() => document.getElementById('cad-prep-note')?.textContent ?? null);
+      // a valid repair is previewed by its replay: this worker reads the command and does not build it yet, so the
+      // bar shows that refusal and Apply stays off
+      await tab.fill('#cad-repair-gap', '0.05').catch(() => {}); await tab.dispatchEvent('#cad-repair-gap', 'change').catch(() => {});
+      await tab.click('#cad-prep-preview').catch(() => {});
+      await tab.waitForSelector('#cad-preview-bar[data-state=refused], #cad-preview-bar[data-state=shown]', {timeout: 120000}).catch(() => {});
+      r.preview = await tab.evaluate(() => ({state: document.getElementById('cad-preview-bar')?.dataset.state ?? null,
+        text: document.getElementById('cad-preview-text')?.textContent ?? null, apply: document.getElementById('cad-preview-apply')?.disabled ?? null,
+        report: [...document.querySelectorAll('#cad-prep-repair li')].map(li => li.textContent)}));
+      await tab.click('#cad-preview-cancel').catch(() => {});
+      await tab.locator('#cad-prep-editor').screenshot({path: join(out, `sp-editor-${lang}.png`)}).catch(() => {});
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    check('SP an open solid offers an import with a repair at the estimated gap; the clean-up editor proposes 0.05 h, refuses a gap above 1 mm in words and previews a repair the worker does not build yet (Apply off), in English and Korean',
+      result.made && en.offer?.text === ' Import with a repair at a sewing gap of about 0.05 mm (an estimate; if the shell does not close, the import is refused)'
+      && en.offer.pickDisabled === true && en.offer.importDisabled === true && en.ticked?.pickChecked === true && en.ticked.importDisabled === false
+      && ko.offer?.text === ' 틈 약 0.05 mm로 꿰매는 수리와 함께 가져오기(추정값이며, 셸이 닫히지 않으면 가져오기가 거부됩니다)'
+      && JSON.stringify(en.editor?.sizes) === JSON.stringify(['0.1', '0.1', '0.1']) && /^Proposed: 0\.05 × the mesh size 2 mm\./.test(en.editor.hint ?? '')
+      && JSON.stringify(en.editor.kinds) === JSON.stringify(['Remove small features', 'Repair', 'Enclosure', 'Cavity'])
+      && JSON.stringify(ko.editor?.kinds) === JSON.stringify(['작은 형상 지우기', '수리', '둘러싼 영역', '빈 공간'])
+      && en.enclosure?.shown === true && en.enclosure.bodyRow === false
+      && en.gapNote === 'The sewing gap must be more than 0 and at most 1 mm.' && ko.gapNote === '꿰매기 틈은 0보다 크고 1 mm 이하여야 합니다.'
+      // a worker that reads repair and does not build it refuses it by name (Apply off); one that builds it repairs the
+      // closed box with nothing to do (Apply on, no confirmation needed)
+      && (en.preview?.state === 'refused'
+        ? en.preview.apply === true && /^This CAD worker does not build repair features yet/.test(en.preview.text ?? '')
+          && ko.preview?.state === 'refused' && /^이 CAD 작업기는 아직 repair 형상을 만들지 않습니다/.test(ko.preview.text ?? '')
+        : en.preview?.state === 'shown' && en.preview.apply === false && /^Nothing to repair: the body was closed and valid\./.test(en.preview.report?.[0] ?? '')
+          && ko.preview?.state === 'shown' && /^고칠 것이 없습니다\./.test(ko.preview.report?.[0] ?? '')),
+
+      result);
+  }
+
+  // ---- SQ: version 16 section 5.1 with a worker that builds repair: import with repair, edit, preview, apply, undo ----
+  {
+    const stepFile = name => new URL(`../../tests/simcase/data/cad_step/${name}`, import.meta.url).pathname;
+    const result = {};
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    const tree = () => tab.evaluate(() => [...document.querySelectorAll('li[data-kind="import"] > span[translate="no"], li[data-kind="repair"] > span[translate="no"]')].map(s => s.textContent));
+    const measure = () => tab.evaluate(() => document.getElementById('cad-measure')?.textContent ?? null);
+    const settle = async () => { await tab.waitForTimeout(400); await tab.waitForFunction(() => !document.querySelector('#cad-preview-bar[data-state=pending]'), null, {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(600); };
+    // a surface model is offered no repair
+    await tab.setInputFiles('#step-file', stepFile('nist/nist_ctc_05_asme1_rd.stp'));
+    await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+    result.surfaceOffers = await tab.evaluate(() => document.querySelectorAll('tr[data-solid="6535@0"] .cad-step-repair').length);
+    await tab.click('#cad-step-cancel').catch(() => {});
+    // the box without its top, imported into an open version 16 model: covered by a new flat face as it is imported,
+    // in one history entry
+    const held = {format: 'openphysics-cad', version: 16, name: 'Held', unit: 'mm', next_id: 10, workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'p1', xy: [30, 0]}, {id: 'p2', xy: [40, 0]}, {id: 'p3', xy: [40, 10]}, {id: 'p4', xy: [30, 10]}],
+        lines: [{id: 'l1', start: 'p1', end: 'p2'}, {id: 'l2', start: 'p2', end: 'p3'}, {id: 'l3', start: 'p3', end: 'p4'}, {id: 'l4', start: 'p4', end: 'p1'}], arcs: [], circles: [],
+        constraints: ['p1', 'p2', 'p3', 'p4'].flatMap((p, i) => [{id: `c${i}x`, kind: 'coordinate', point: p, axis: 'x', value: [30, 40, 40, 30][i]}, {id: `c${i}y`, kind: 'coordinate', point: p, axis: 'y', value: [0, 0, 10, 10][i]}])},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      files: [], materials: [], bodies: [], interfaces: [], conditions: [], studies: []};
+    await tab.setInputFiles('#session-file', {name: 'held.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: held}))});
+    await tab.waitForSelector('#cad-prep-editor', {timeout: 120000}).catch(() => {});
+    await tab.setInputFiles('#step-file', stepFile('box_missing_face.step'));
+    await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+    result.offer = await tab.evaluate(() => document.querySelector('.cad-step-repair')?.closest('label')?.textContent ?? null);
+    await tab.click('.cad-step-repair').catch(() => {});
+    await tab.click('#cad-step-import').catch(() => {});
+    await tab.waitForSelector('li[data-kind="repair"]', {timeout: 180000}).catch(() => {});
+    await settle();
+    result.imported = {tree: await tree(), measure: await measure(), undo: await tab.getAttribute('#undo-edit', 'title').catch(() => null)};
+    // the repair's gap edited in the tree: Preview, then the bar's Apply
+    const form = 'li[data-kind="repair"] form.cad-feature-params';
+    result.form = await tab.evaluate(f => { const x = document.querySelector(f); return x ? {previewOnly: x.dataset.previewOnly, buttons: [...x.querySelectorAll('button')].map(b => b.textContent)} : null; }, form);
+    await tab.fill(`${form} input[type=number]`, '0.02').catch(() => {});
+    await tab.click(`${form} .cad-feature-preview`).catch(() => {});
+    await tab.waitForSelector('#cad-preview-bar[data-state=shown]', {timeout: 180000}).catch(() => {});
+    result.editPreview = await tab.evaluate(() => ({bar: document.getElementById('cad-preview-bar')?.dataset.state ?? null, apply: document.getElementById('cad-preview-apply')?.disabled ?? null,
+      measures: document.getElementById('cad-prep-measures')?.textContent ?? null, report: [...document.querySelectorAll('#cad-prep-repair li')].map(li => li.textContent)}));
+    await tab.click('#cad-preview-apply').catch(() => {}); await settle();
+    result.edited = await tree();
+    await tab.click('#undo-edit').catch(() => {}); await settle();
+    result.undone = await tree();
+    // a second repair from the editor: the body needs nothing, which the bar says; Apply needs no confirmation
+    await tab.selectOption('#cad-prep-kind', 'repair').catch(() => {});
+    await tab.fill('#cad-repair-gap', '0.01').catch(() => {}); await tab.dispatchEvent('#cad-repair-gap', 'change').catch(() => {});
+    await tab.click('#cad-prep-preview').catch(() => {});
+    await tab.waitForSelector('#cad-preview-bar[data-state=shown]', {timeout: 180000}).catch(() => {});
+    result.nothing = await tab.evaluate(() => ({report: [...document.querySelectorAll('#cad-prep-repair li')].map(li => li.textContent), confirm: !!document.getElementById('cad-prep-confirm'),
+      apply: document.getElementById('cad-preview-apply')?.disabled ?? null}));
+    await tab.click('#cad-preview-apply').catch(() => {}); await settle();
+    result.added = await tree();
+    await tab.click('#undo-edit').catch(() => {}); await settle();
+    result.addUndone = await tree();
+    // one Undo more removes the import with its repair
+    await tab.click('#undo-edit').catch(() => {}); await settle();
+    result.importUndone = await tree();
+    await tab.screenshot({path: join(out, 'sq-repair.png')});
+    await tab.close();
+    // the box with its top lifted 0.05 mm, repaired at the listing's estimate: the walls are extended up to the lid, so
+    // the box is imported closed exactly (10 x 20 x 5.05 mm) and the tree says the tolerance did not grow
+    let lifted = null;
+    try {
+      lifted = execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import sys', 'from test_studio_cad_open_shells import lifted_top',
+        'sys.stdout.write(lifted_top(open("data/cad_step/box_mm.step").read(), 0.05))'].join('\n')],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8'});
+    } catch (e) { lifted = null; }
+    if (lifted) for (const lang of ['en', 'ko']) {
+      const t2 = await browser.newPage({viewport: {width: 1440, height: 900}});
+      t2.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      t2.on('pageerror', e => errors.push(String(e)));
+      await t2.goto(base + `/workspace?fresh=1&lang=${lang}`); await t2.waitForTimeout(800);
+      const file = join(out, 'sq-lifted.step'); await writeFile(file, lifted);
+      const initial = await t2.evaluate(() => document.getElementById('file-status').textContent);
+      await t2.setInputFiles('#step-file', file);
+      await t2.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+      await t2.click('.cad-step-repair').catch(() => {});
+      await t2.click('#cad-step-import').catch(() => {});
+      await t2.waitForFunction(s0 => document.getElementById('file-status').textContent !== s0, initial, {timeout: 180000}).catch(() => {});
+      await t2.waitForTimeout(1500);
+      await t2.waitForSelector('li[data-kind="repair"] ul.cad-repair-report', {timeout: 60000}).catch(() => {});
+      result[`sewn_${lang}`] = await t2.evaluate(() => ({tree: [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent),
+        report: [...document.querySelectorAll('li[data-kind="repair"] ul.cad-repair-report li')].map(li => li.textContent),
+        measure: document.getElementById('cad-measure')?.textContent ?? null}));
+      await t2.close();
+    }
+    check('SQ repair on the worker: no offer for a surface model; a missing face covered as imported, in one entry; an edit previewed, applied and undone; a repair that needs nothing says so; the lifted box repaired at its estimate is closed exactly, which the tree says',
+      result.surfaceOffers === 0
+      && result.offer === ' Import with a repair that covers its missing face with a new flat face (if the shell does not close, the import is refused)'
+      && result.imported.tree.length === 2 && /^import\d+ · body\d+ “box” from box_missing_face\.step/.test(result.imported.tree[0]) && /^Undo: Import a solid from box_missing_face\.step/.test(result.imported.undo ?? '')
+      && /^repair\d+ · repair body\d+ · gaps up to 0\.01 mm · holes patched$/.test(result.imported.tree[1]) && /Faces 12 · Volume 1,500 mm³/.test(result.imported.measure ?? '')
+      && result.form?.previewOnly === 'true' && !result.form.buttons.includes('Apply') && result.form.buttons.includes('Preview')
+      && result.editPreview?.bar === 'shown' && result.editPreview.apply === false
+      && /^repair\d+ · repair body\d+ · gaps up to 0\.02 mm · holes patched$/.test(result.edited?.[1] ?? '')
+      && /gaps up to 0\.01 mm/.test(result.undone?.[1] ?? '')
+      && result.nothing?.report?.[0]?.startsWith('Nothing to repair: the body was closed and valid.') && result.nothing.confirm === false && result.nothing.apply === false
+      && result.added?.length === 3 && result.addUndone?.length === 2 && result.importUndone?.length === 0
+      && result.sewn_en?.tree?.length === 2 && /^repair\d+ · repair body3 · gaps up to 0\.05 mm$/.test(result.sewn_en.tree[1])
+      && result.sewn_en.report[0] === 'Closed exactly: the faces beside each gap were extended on their own surfaces until they met, and the tolerance did not grow.' && !result.sewn_en.report.some(l => /tolerance where it was sewn/.test(l))
+      && /Volume 1,010 mm³/.test(result.sewn_en.measure ?? '')
+      && result.sewn_ko?.report?.[0] === '정확히 닫았습니다. 틈 옆의 면을 제 곡면 위로 늘려 서로 만나게 했고, 공차는 커지지 않았습니다.',
+      result);
+  }
+
+  // ---- SX: version 16 sections 5.1, 5.2, 6.1 and 6.2 on a worker that builds all four: defeature groups with Keep and
+  // a confirmation, the groups the kernel cannot remove kept by one button, an enclosure, a cavity of a counted void and
+  // a repair whose sewn tolerance grew ----
+  {
+    const made = {};
+    try {
+      execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import json, sys, copy', 'sys.path[:0] = [".", "../_support"]',
+        'import test_studio_cad_defeature as D, cad_enclosure_docs as E', 'from simcase.studio import cad_replay',
+        'from test_studio_cad_v16_repair import inset_top, inset_lifted_top',
+        'out = {}', 'out["plate"] = D.plate()[0]',
+        'd, n = D.plate(holes=[(10, 10, 2, "through"), (20, 20, 4, "through")], fillets=[], chamfers=[], extra=[{"op": "chamfer", "id": "chamfer40", "body": "body3", "distance": 0.5, "edges": [{"id": "e41", "faces": ["body3/hole13/sketch12/wall/p12", "body3/extrude2/sketch1/end"]}]}])',
+        'd["next_id"] = 60', 'out["failed"] = d',
+        'out["cube"] = cad_replay.upgrade(E.doc([E.rect("s1", "XY", 0, 0, 10, 10, "A"), E.ext("e2", "s1", "body3", "new", 10)]))["document"]',
+        'out["hollow"] = cad_replay.upgrade(E.box_in_box_boolean())["document"]',
+        'import cad_worker', 'from test_studio_cad_v16_repair import listed',
+        'text = inset_top(open("data/cad_step/box_mm.step").read(), 0.05)', 'solid = listed(cad_worker.worker_path(), text)',
+        'sha, size = cad_replay.text_digest(text)',
+        'inset = cad_replay.upgrade({"format": "openphysics-cad", "version": 9, "name": "Inset", "unit": "mm", "next_id": 5, "files": [{"id": "file1", "name": "inset.step", "sha256": sha, "bytes": size, "text": text}], "workplanes": [], "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3", "item": solid["item"], "occurrence": solid["occurrence"]}], "materials": [], "bodies": [], "interfaces": [], "conditions": []})["document"]',
+        'inset["commands"].append({"op": "repair", "id": "repair4", "body": "body3", "gap_mm": 0.11})', 'inset["next_id"] = 5',
+        'out["inset"] = inset', 'out["insetText"] = text',
+        'both = copy.deepcopy(inset)', 'bt = inset_lifted_top(open("data/cad_step/box_mm.step").read(), 0.05, 0.02)', 'bs = listed(cad_worker.worker_path(), bt)',
+        'sha2, size2 = cad_replay.text_digest(bt)',
+        'both["files"] = [{"id": "file1", "name": "inset_lifted.step", "sha256": sha2, "bytes": size2, "text": bt}]',
+        'both["commands"][0].update(item=bs["item"], occurrence=bs["occurrence"])', 'both["commands"][1]["gap_mm"] = 0.12',
+        'out["both"] = both',
+        'json.dump(out, sys.stdout)'].join('\n')],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8', env: {...process.env, PYTHONPATH: process.env.PYTHONPATH ?? ''}})
+        .split('\n').filter(Boolean).slice(-1).forEach(line => Object.assign(made, JSON.parse(line)));
+    } catch (e) { made.error = String(e).slice(0, 400); }
+    const result = {made: Object.keys(made).filter(k => k !== 'error'), error: made.error ?? null};
+    const open = async (tab, name, document) => {
+      await tab.setInputFiles('#session-file', {name: `${name}.json`, mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document}))});
+      await tab.waitForSelector('#cad-prep-editor', {timeout: 120000}).catch(() => {});
+      await tab.waitForTimeout(1500);
+    };
+    const set = async (tab, sel, v) => { await tab.fill(sel, v).catch(() => {}); await tab.dispatchEvent(sel, 'change').catch(() => {}); };
+    const preview = async (tab, click = '#cad-prep-preview') => {
+      await tab.evaluate(() => { const b = document.getElementById('cad-preview-bar'); if (b) b.dataset.state = 'pending'; });
+      await tab.click(click).catch(() => {});
+      await tab.waitForSelector('#cad-preview-bar[data-state=refused], #cad-preview-bar[data-state=shown]', {timeout: 90000}).catch(() => {});
+      await tab.waitForTimeout(500);
+      return tab.evaluate(() => ({state: document.getElementById('cad-preview-bar')?.dataset.state ?? null,
+        text: document.getElementById('cad-preview-text')?.textContent ?? null, apply: document.getElementById('cad-preview-apply')?.disabled ?? null,
+        measures: document.getElementById('cad-prep-measures')?.textContent ?? null, summary: document.getElementById('cad-prep-groups-summary')?.textContent ?? null,
+        groups: [...document.querySelectorAll('#cad-prep-groups li')].map(li => li.textContent), confirm: !!document.getElementById('cad-prep-confirm'),
+        failed: [...document.querySelectorAll('#cad-prep-failed li, #cad-prep-failed p')].map(li => li.textContent),
+        keepFailed: document.getElementById('cad-prep-keep-failed')?.textContent ?? null,
+        report: [...document.querySelectorAll('#cad-prep-repair li')].map(li => li.textContent)}));
+    };
+    const rows = tab => tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent));
+    const settle = async tab => { await tab.waitForTimeout(400); await tab.waitForFunction(() => !document.querySelector('#cad-preview-bar[data-state=pending]'), null, {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(800); };
+    for (const lang of made.plate ? ['en', 'ko'] : []) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      // defeature of the plate: holes to 4 mm, fillets and chamfers to 1.5 mm
+      await open(tab, 'plate', made.plate);
+      await tab.selectOption('#cad-prep-kind', 'defeature').catch(() => {});
+      await set(tab, '#cad-defeature-holes', '4'); await set(tab, '#cad-defeature-fillets', '1.5'); await set(tab, '#cad-defeature-chamfers', '1.5');
+      r.defeature = await preview(tab);
+      // Keep the first group and preview again
+      await tab.evaluate(() => { const b = document.getElementById('cad-preview-bar'); if (b) b.dataset.state = 'pending'; });
+      await tab.click('#cad-prep-groups li:first-child input[type=checkbox]').catch(() => {});
+      await tab.waitForSelector('#cad-preview-bar[data-state=refused], #cad-preview-bar[data-state=shown]', {timeout: 180000}).catch(() => {});
+      await tab.waitForTimeout(500);
+      r.kept = await tab.evaluate(() => ({summary: document.getElementById('cad-prep-groups-summary')?.textContent ?? null,
+        kept: [...document.querySelectorAll('#cad-prep-groups li')].map(li => li.dataset.kept), apply: document.getElementById('cad-preview-apply')?.disabled ?? null}));
+      await tab.click('#cad-prep-confirm').catch(() => {});
+      r.confirmed = await tab.evaluate(() => document.getElementById('cad-preview-apply')?.disabled ?? null);
+      await tab.click('#cad-preview-apply').catch(() => {}); await settle(tab);
+      r.applied = await rows(tab);
+      await tab.screenshot({path: join(out, `sx-defeature-${lang}.png`)});
+      // a hole whose wall the kernel cannot remove alone: named, and kept by the button
+      await open(tab, 'failed', made.failed);
+      await tab.selectOption('#cad-prep-kind', 'defeature').catch(() => {});
+      await set(tab, '#cad-defeature-holes', '5'); await set(tab, '#cad-defeature-fillets', ''); await set(tab, '#cad-defeature-chamfers', '');
+      r.failed = await preview(tab);
+      await tab.locator('#cad-preview-bar').screenshot({path: join(out, `sx-failed-${lang}.png`)}).catch(() => {});
+      r.keptFailed = await preview(tab, '#cad-prep-keep-failed');
+      await tab.click('#cad-prep-confirm').catch(() => {});
+      await tab.click('#cad-preview-apply').catch(() => {}); await settle(tab);
+      r.failedApplied = await rows(tab);
+      // a box enclosure 5 mm around the cube
+      await open(tab, 'cube', made.cube);
+      await tab.selectOption('#cad-prep-kind', 'enclosure').catch(() => {});
+      await tab.selectOption('#cad-enclosure-shape', 'box').catch(() => {});
+      await set(tab, '#cad-enclosure-margin', '5');
+      r.enclosure = await preview(tab);
+      await tab.click('#cad-prep-confirm').catch(() => {});
+      await tab.click('#cad-preview-apply').catch(() => {}); await settle(tab);
+      r.enclosureApplied = await rows(tab);
+      // the cavity of the box with a cube-shaped void
+      await open(tab, 'hollow', made.hollow);
+      await tab.selectOption('#cad-prep-kind', 'cavity').catch(() => {});
+      await tab.selectOption('#cad-cavity-from', 'body3').catch(() => {});
+      await tab.dispatchEvent('#cad-cavity-from', 'change').catch(() => {});
+      r.voids = await tab.evaluate(() => document.getElementById('cad-cavity-voids')?.textContent ?? null);
+      r.cavity = await preview(tab);
+      await tab.click('#cad-prep-confirm').catch(() => {});
+      await tab.click('#cad-preview-apply').catch(() => {}); await settle(tab);
+      r.cavityApplied = await rows(tab);
+      await tab.close();
+    }
+    // the box whose top is inset 0.05 mm, imported and repaired at 0.11 mm: closed exactly by extending the top, which
+    // the tree says, and so does a preview of the gap edited to 0.12 mm; the same file imported through the dialog's
+    // offer, at the listing's estimate, imports; the lid both inset and lifted, repaired at 0.12 mm, is sewn by the
+    // kernel with the tolerance excused (Q14), which the tree says
+    if (made.inset) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+      const report = () => tab.evaluate(() => [...document.querySelectorAll('li[data-kind="repair"] ul.cad-repair-report li')].map(li => li.textContent));
+      await open(tab, 'inset', made.inset);
+      await tab.waitForSelector('li[data-kind="repair"] ul.cad-repair-report', {timeout: 120000}).catch(() => {});
+      result.insetTree = await report();
+      const form = 'li[data-kind="repair"] form.cad-feature-params';
+      await tab.fill(`${form} input[type=number]`, '0.12').catch(() => {});
+      result.insetPreview = await preview(tab, `${form} .cad-feature-preview`);
+      await tab.screenshot({path: join(out, 'sx-inset.png')});
+      await tab.click('#cad-preview-cancel').catch(() => {});
+      await open(tab, 'both', made.both);
+      await tab.waitForSelector('li[data-kind="repair"] ul.cad-repair-report', {timeout: 120000}).catch(() => {});
+      result.bothTree = await report();
+      await tab.close();
+      const t2 = await browser.newPage({viewport: {width: 1440, height: 900}});
+      t2.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      t2.on('pageerror', e => errors.push(String(e)));
+      await t2.goto(base + '/workspace?fresh=1&lang=ko'); await t2.waitForTimeout(800);
+      const file = join(out, 'sx-inset.step'); await writeFile(file, made.insetText);
+      await t2.setInputFiles('#step-file', file);
+      await t2.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+      result.offer = await t2.evaluate(() => document.querySelector('.cad-step-repair')?.closest('label')?.textContent ?? null);
+      await t2.click('.cad-step-repair').catch(() => {});
+      await t2.click('#cad-step-import').catch(() => {});
+      await t2.waitForSelector('li[data-kind="repair"] ul.cad-repair-report', {timeout: 180000}).catch(() => {});
+      result.offerTree = await t2.evaluate(() => ({rows: [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent),
+        report: [...document.querySelectorAll('li[data-kind="repair"] ul.cad-repair-report li')].map(li => li.textContent)}));
+      await t2.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    check('SX on the worker with all four: defeature groups with Keep and a confirmation, the groups the kernel cannot remove kept by one button, an enclosure, a cavity of a counted void, a repair closed exactly by extending a face (also from the import offer at the listing\'s estimate), and one sewn with its tolerance excused',
+      en.defeature?.state === 'shown' && /^5 groups found · 5 removed · 0 kept$/.test(en.defeature.summary ?? '') && en.defeature.confirm === true && en.defeature.apply === true
+      && /^body3 · Volume [\d,.]+ → [\d,.]+ mm³/.test(en.defeature.measures ?? '')
+      && /^5 groups found · 4 removed · 1 kept$/.test(en.kept?.summary ?? '') && en.confirmed === false
+      && en.applied?.some(t => /^defeature\d+/.test(t))
+      && en.failed?.state === 'refused' && /cannot remove 1 group \(hole \d+\)\. Keep it and apply again, or use smaller sizes\./.test(en.failed.text ?? '')
+      && en.failed.keepFailed === 'Keep the 1 group that cannot be removed, and preview again'
+      && ko.failed?.keepFailed === '지울 수 없는 묶음 1개를 남기고 다시 미리보기' && /CAD 커널이 묶음 1개\(구멍 \d+\)를 지우지 못합니다/.test(ko.failed.text ?? '')
+      && en.keptFailed?.state === 'shown' && /^2 groups found · 1 removed · 1 kept$/.test(en.keptFailed.summary ?? '') && en.failedApplied?.some(t => /^defeature\d+/.test(t))
+      && en.enclosure?.state === 'shown' && /Volume 7000 mm³/.test(en.enclosure.measures ?? '') && en.enclosureApplied?.some(t => /^enclosure\d+/.test(t))
+      && en.voids === 'of 1' && ko.voids === '(1개 중)'
+      && en.cavity?.state === 'shown' && /Volume 1000 mm³/.test(en.cavity.measures ?? '') && en.cavityApplied?.some(t => /^cavity\d+/.test(t))
+      && result.insetTree?.[0] === 'Closed exactly: the faces beside each gap were extended on their own surfaces until they met, and the tolerance did not grow.' && !result.insetTree.some(l => /tolerance where it was sewn/.test(l))
+      && result.insetPreview?.state === 'shown' && result.insetPreview.report[0] === 'Closed exactly: the faces beside each gap were extended on their own surfaces until they met, and the tolerance did not grow.'
+      && result.bothTree?.some(l => /^The tolerance where it was sewn grew to 0\.14\d* mm\.$/.test(l)) && !result.bothTree.some(l => /^Closed exactly/.test(l))
+      && /0\.0707\d* mm/.test(result.offer ?? '') && result.offerTree?.rows?.length === 2 && result.offerTree.report[0] === '정확히 닫았습니다. 틈 옆의 면을 제 곡면 위로 늘려 서로 만나게 했고, 공차는 커지지 않았습니다.',
+      result);
+  }
+
+  // ---- LT: long CAD requests, shown with their seconds and limit, and stopped with the model unchanged ----
+  {
+    const box = new URL('../../tests/simcase/data/cad_step/box_mm.step', import.meta.url).pathname;
+    const result = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      const hold = async route => { await tab.route(`**${route}`, async x => { await new Promise(w => setTimeout(w, 6000)); await x.continue().catch(() => {}); }); };
+      const bar = async () => { await tab.waitForSelector('#cad-task:not([hidden])', {timeout: 5000}).catch(() => {}); await tab.waitForTimeout(1300);
+        return tab.evaluate(() => document.getElementById('cad-task')?.hidden === false ? document.getElementById('cad-task-text').textContent : null); };
+      const stop = async () => { await tab.click('#cad-task-stop').catch(() => {}); await tab.waitForTimeout(800); };
+      const tree = () => tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent));
+      // the solid list waits; Stop: nothing imported
+      await hold('/api/model3d/cad/step-list');
+      await tab.setInputFiles('#step-file', box);
+      r.listBar = await bar();
+      if (lang === 'en') await tab.screenshot({path: join(out, 'lt-bar.png')});
+      await stop();
+      r.list = await tab.evaluate(() => ({hidden: document.getElementById('cad-task')?.hidden ?? null, dialog: !!document.querySelector('#cad-step-dialog[open]'),
+        status: document.getElementById('file-status').textContent}));
+      await tab.unroute('**/api/model3d/cad/step-list');
+      // at once: no bar
+      await tab.setInputFiles('#step-file', box);
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 60000}).catch(() => {});
+      r.fastHidden = await tab.evaluate(() => document.getElementById('cad-task')?.hidden ?? true);
+      await tab.click('#cad-step-import').catch(() => {});
+      await tab.waitForSelector('#cad-mesh-generate', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1500);
+      const before = {tree: await tree(), undo: await tab.getAttribute('#undo-edit', 'title').catch(() => null)};
+      // the mesh waits; Stop: the form says so and can mesh again
+      await hold('/api/model3d/cad/mesh');
+      await tab.click('#cad-mesh-generate').catch(() => {});
+      r.meshBar = await bar();
+      await stop();
+      r.mesh = await tab.evaluate(() => ({status: document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? '', again: !document.getElementById('cad-mesh-generate')?.disabled}));
+      await tab.unroute('**/api/model3d/cad/mesh');
+      // a second import into the model: its replay waits; Stop: the same tree and Undo
+      await hold('/api/model3d/cad/replay');
+      await tab.setInputFiles('#step-file', box);
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 60000}).catch(() => {});
+      await tab.click('#cad-step-import').catch(() => {});
+      r.replayBar = await bar();
+      await stop();
+      await tab.unroute('**/api/model3d/cad/replay');
+      r.after = {tree: await tree(), undo: await tab.getAttribute('#undo-edit', 'title').catch(() => null),
+        said: await tab.evaluate(() => document.body.innerText.split('\n').filter(l => /Stopped waiting|기다리기를 멈췄/.test(l)))};
+      r.before = before;
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    const stopped = (t, done, limit) => new RegExp(`^Stopped waiting for the CAD worker after \\d+ s\\. ${done} The CAD worker may still finish this work in the background, for at most ${limit} s from when it started; until then a new CAD request may be refused as busy\\.$`).test(t ?? '');
+    check('LT long CAD requests: the solid list, a mesh and a replay shown with their seconds and limit; Stop leaves nothing imported and the model unchanged, in words; an answer at once shows no bar; in English and Korean',
+      /^Reading box_mm\.step… \d+ s \(the CAD worker may take up to 20 s for this file\)\.$/.test(en.listBar ?? '')
+      && /^box_mm\.step 읽는 중… \d+ s \(CAD 작업기는 이 파일에 20 s까지 걸릴 수 있습니다\)\.$/.test(ko.listBar ?? '')
+      && en.list?.hidden === true && en.list.dialog === false && stopped(en.list.status, 'Nothing was imported\\.', 20)
+      && /^CAD 작업기 기다리기를 멈췄습니다\(\d+ s 뒤\)\. 아무것도 가져오지 않았습니다\./.test(ko.list?.status ?? '')
+      && en.fastHidden === true && ko.fastHidden === true
+      && /^Preparing the faces and meshing… \d+ s \(the CAD worker may take up to 210 s for this model\)\.$/.test(en.meshBar ?? '')
+      && stopped(en.mesh?.status, 'The model is unchanged\\.', 210) && en.mesh.again === true
+      && /^면을 준비하고 메시를 만드는 중… /.test(ko.meshBar ?? '') && /^CAD 작업기 기다리기를 멈췄습니다/.test(ko.mesh?.status ?? '')
+      && /^Rebuilding the model… \d+ s \(the CAD worker may take up to 20 s for this model\)\.$/.test(en.replayBar ?? '')
+      && /^모델을 다시 만드는 중… /.test(ko.replayBar ?? '')
+      && en.before?.tree?.length === 1 && JSON.stringify(en.after?.tree) === JSON.stringify(en.before.tree) && en.after.undo === en.before.undo
+      && JSON.stringify(ko.after?.tree) === JSON.stringify(ko.before?.tree) && ko.after.undo === ko.before.undo
+      && en.after.said.some(t => stopped(t, 'The model is unchanged\\.', 20)),
+      result);
+  }
+
+  // ---- CP: the customer's path with an imported part: import, clean-up, air region, materials, conditions, mesh, run ----
+  {
+    let stepText = null;
+    try {
+      stepText = execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import sys', 'sys.path[:0] = [".", "../_support"]',
+        'import test_studio_cad_defeature as D', 'from simcase.studio import cad_replay',
+        'r = cad_replay.step_export(D.plate()[0])', 'sys.stdout.write(r["text"] if r.get("ok") else "")'].join('\n')],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8'});
+    } catch (e) { stepText = null; }
+    const result = {made: !!stepText};
+    for (const lang of stepText ? ['en', 'ko'] : []) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      const tree = () => tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent));
+      const set = async (sel, v) => { await tab.fill(sel, v).catch(() => {}); await tab.dispatchEvent(sel, 'change').catch(() => {}); };
+      const previewed = async () => { await tab.click('#cad-prep-preview').catch(() => {}); await tab.waitForTimeout(300);
+        await tab.waitForSelector('#cad-preview-bar[data-state=refused], #cad-preview-bar[data-state=shown]', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(500);
+        return tab.evaluate(() => ({state: document.getElementById('cad-preview-bar')?.dataset.state ?? null, measures: document.getElementById('cad-prep-measures')?.textContent ?? null,
+          summary: document.getElementById('cad-prep-groups-summary')?.textContent ?? null, confirm: !!document.getElementById('cad-prep-confirm')})); };
+      const apply = async () => { await tab.click('#cad-prep-confirm').catch(() => {}); await tab.click('#cad-preview-apply').catch(() => {});
+        await tab.waitForFunction(() => !document.getElementById('cad-preview-bar') || document.getElementById('cad-preview-bar').hidden || !['shown', 'pending'].includes(document.getElementById('cad-preview-bar').dataset.state), null, {timeout: 120000}).catch(() => {});
+        await tab.waitForTimeout(2500); };
+      // File › Import CAD file…
+      const file = join(out, 'cp-plate.step'); await writeFile(file, stepText);
+      await tab.setInputFiles('#step-file', file);
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+      await tab.click('#cad-step-import').catch(() => {});
+      await tab.waitForSelector('#cad-prep-editor', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(1500);
+      r.imported = {tree: await tree(), message: await tab.evaluate(() => document.getElementById('file-status').textContent)};
+      // Clean-up and regions: remove small features
+      await tab.selectOption('#cad-prep-kind', 'defeature').catch(() => {});
+      await set('#cad-defeature-holes', '4'); await set('#cad-defeature-fillets', '1.5'); await set('#cad-defeature-chamfers', '1.5');
+      r.defeature = await previewed();
+      await apply();
+      r.cleaned = await tree();
+      // an air region: a box enclosure 5 mm around the part
+      await tab.selectOption('#cad-prep-kind', 'enclosure').catch(() => {});
+      await tab.selectOption('#cad-enclosure-shape', 'box').catch(() => {}); await set('#cad-enclosure-margin', '5');
+      r.enclosure = await previewed();
+      await apply();
+      r.enclosed = await tree();
+      // Materials, then each body's material and the plate's heat source
+      for (const [name, k] of [['Aluminium', 200], ['Air', 0.026]]) {
+        await tab.fill('#cad-material-add input[type=text]', name).catch(() => {}); await tab.fill('#cad-material-add input[type=number]', String(k)).catch(() => {});
+        await tab.click('#cad-material-add button').catch(() => {}); await tab.waitForTimeout(2500);
+      }
+      const materials = await tab.evaluate(() => [...document.querySelectorAll('#cad-materials li[data-material]')].map(l => [l.querySelector('input[type=text]')?.value ?? '', l.dataset.material]));
+      const enclosureBody = (r.enclosed.at(-1) ?? '').match(/new (body\d+)/)?.[1] ?? 'body6';
+      for (const [body, name, source] of [['body3', 'Aluminium', 1e6], [enclosureBody, 'Air', null]]) {
+        for (const c of await tab.$$('#cad-bodies li input[type=checkbox]')) if (await c.isChecked()) await c.uncheck();
+        await tab.check(`#cad-bodies li[data-body="${body}"] input[type=checkbox]`).catch(() => {});
+        await tab.selectOption('#cad-body-settings select', materials.find(([n]) => n === name)?.[1] ?? '').catch(() => {});
+        if (source !== null) await tab.fill('#cad-body-settings input[type=number] >> nth=0', String(source)).catch(() => {});
+        await tab.click('#cad-body-settings button').catch(() => {}); await tab.waitForTimeout(2500);
+      }
+      r.bodies = await tab.evaluate(() => [...document.querySelectorAll('#cad-bodies li')].map(l => l.textContent.trim()));
+      // 300 K on the enclosure's six outer faces
+      const outer = ['x_low', 'x_high', 'y_low', 'y_high', 'z_low', 'z_high'].map(s => (r.enclosed.at(-1) ?? '').split(' · ')[0] ? `${enclosureBody}/${(r.enclosed.at(-1) ?? '').split(' · ')[0]}/${s}` : s);
+      await tab.click(`#cad-face-list button[data-face="${outer[0]}"]`).catch(() => {});
+      for (const f of outer.slice(1)) await tab.click(`#cad-face-list button[data-face="${f}"]`, {modifiers: ['Shift']}).catch(() => {});
+      r.picked = await tab.evaluate(() => [...document.querySelectorAll('#cad-face-list button[aria-pressed="true"]')].map(b => b.dataset.face));
+      await tab.selectOption('#cad-condition-form select', 'fixed_temperature').catch(() => {});
+      await tab.fill('#cad-condition-fields input[data-field=kelvin]', '300').catch(() => {});
+      await tab.click('#cad-condition-form button >> nth=-1').catch(() => {}); await tab.waitForTimeout(2500);
+      // the volume mesh at 3 mm, then Run steady heat
+      await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '3').catch(() => {});
+      await tab.click('#cad-mesh-generate').catch(() => {});
+      await tab.waitForTimeout(500);
+      await tab.waitForFunction(() => !document.getElementById('cad-mesh-generate')?.disabled, null, {timeout: 300000}).catch(() => {});
+      await tab.waitForTimeout(800);
+      r.mesh = await tab.evaluate(() => (document.querySelector('#cad-mesh-form')?.innerText.match(/(Nodes|절점)[^\n]*/) ?? [null])[0]);
+      await tab.click('#cad-heat-run').catch(() => {});
+      await tab.waitForSelector('article[data-cad-heat-result]', {timeout: 300000}).catch(() => {});
+      await tab.waitForTimeout(1000);
+      r.run = await tab.evaluate(() => ({result: document.querySelector('article[data-cad-heat-result]')?.innerText ?? null,
+        error: document.getElementById('cad-heat')?.innerText.match(/Invalid heat result\.|열해석 결과를 확인할 수 없습니다\./)?.[0] ?? null}));
+      await tab.screenshot({path: join(out, `cp-path-${lang}.png`)});
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    const range = t => { const m = (t ?? '').match(/(\d[\d.]*)–(\d[\d.]*) K/); return m ? [Number(m[1]), Number(m[2])] : null; };
+    check('CP the customer\'s path: an imported plate cleaned up, in an air region, with materials, 300 K outside, meshed and run, in English and Korean',
+      result.made && /^Imported 1 solid from cp-plate\.step into the new model cp-plate: body3\./.test(en.imported?.message ?? '')
+      && en.defeature?.state === 'shown' && en.defeature.summary === '5 groups found · 5 removed · 0 kept' && en.defeature.confirm === true
+      && /^defeature\d+ · defeature body3 · holes ⌀ ≤ 4 mm/.test(en.cleaned?.at(-1) ?? '')
+      && en.enclosure?.state === 'shown' && /Volume 40650 mm³/.test(en.enclosure.measures ?? '') && /^enclosure\d+ · new body\d+ · box around all bodies$/.test(en.enclosed?.at(-1) ?? '')
+      && en.bodies?.length === 2 && /Aluminium \(mat\d+\) · 1000000 W\/m³/.test(en.bodies[0]) && /Air \(mat\d+\)/.test(en.bodies[1])
+      && en.picked?.length === 6 && /^(Nodes|절점) \d+/.test(en.mesh ?? '')
+      && en.run?.error === null && range(en.run.result)?.[0] === 300 && range(en.run.result)[1] > 300
+      && ko.defeature?.summary === '찾은 묶음 5개 · 지움 5개 · 남김 0개' && ko.picked?.length === 6
+      && ko.run?.error === null && range(ko.run.result)?.[0] === 300 && Math.abs(range(ko.run.result)[1] - range(en.run.result)[1]) < 1e-6,
+      result);
+  }
+
+  // ---- EO: second-order elements in structural studies ----
+  {
+    const fixture = JSON.parse(await readFile(new URL('../../tests/simcase/cad_v16_element_order.json', import.meta.url), 'utf8'));
+    const docOf = c => ({...fixture.base, ...(c.materials ? {materials: c.materials} : {}), studies: c.studies});
+    const result = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      const open = async doc => { await tab.setInputFiles('#session-file', {name: 'eo.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+        await tab.waitForSelector('#cad-study-list', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1500); };
+      const pick = async id => { await tab.click(`#cad-study-list button[data-study="${id}"]`).catch(() => {}); await tab.waitForTimeout(800); };
+      const panel = () => tab.evaluate(() => ({order: document.getElementById('cad-study-order')?.value ?? null, shown: document.getElementById('cad-study-element-order')?.hidden === false,
+        notes: [...document.querySelectorAll('#cad-study-order-notes p')].map(p => ({key: p.dataset.note, text: p.textContent}))}));
+      const runs = () => tab.evaluate(() => document.querySelectorAll('#cad-results details[data-run]').length);
+      const runOnce = async count => {
+        await tab.click('#cad-study-run-button').catch(() => {});
+        for (let i = 0; i < 480 && (await runs()) < count; i++) {
+          await tab.waitForTimeout(250);
+          if (/second order|2차로 풀 수/.test(await tab.evaluate(() => document.getElementById('cad-study-run-status')?.textContent ?? ''))) break;
+        }
+        await tab.waitForTimeout(800);
+        return tab.evaluate(() => { const d = [...document.querySelectorAll('#cad-results details[data-run]')].at(-1); if (!d) return null; d.open = true;
+          return {count: document.querySelectorAll('#cad-results details[data-run]').length, order: d.querySelector('.cad-structure-order')?.textContent ?? null,
+            means: d.querySelector('.cad-structure-means')?.textContent ?? null}; });
+      };
+      // the structural study at 2: the ratio before a mesh, the count after it, a run at second order
+      await open(docOf(fixture.run[0])); await pick('study15');
+      r.before = await panel();
+      await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '3').catch(() => {}); await tab.click('#cad-mesh-generate').catch(() => {});
+      await tab.waitForTimeout(500); await tab.waitForFunction(() => !document.getElementById('cad-mesh-generate')?.disabled, null, {timeout: 300000}).catch(() => {});
+      await pick('study15');
+      r.after = await panel();
+      r.second = await runOnce(1);
+      // first order: Apply removes the key; the next run has no order line
+      await pick('study15');
+      await tab.selectOption('#cad-study-order', '1').catch(() => {});
+      await tab.click('#cad-study-form button[type=submit]').catch(() => {}); await tab.waitForTimeout(2500);
+      await pick('study15');
+      r.first = {panel: await panel(), run: await runOnce(2)};
+      if (lang === 'en') await tab.screenshot({path: join(out, 'eo-results.png')});
+      await tab.close();
+      // a table of Young's modulus, in a tab of its own: refused by its reason
+      const t2 = await browser.newPage({viewport: {width: 1440, height: 900}});
+      t2.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      t2.on('pageerror', e => errors.push(String(e)));
+      await t2.goto(base + `/workspace?fresh=1&lang=${lang}`); await t2.waitForTimeout(800);
+      await t2.setInputFiles('#session-file', {name: 'eo-table.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: docOf(fixture.run[3])}))});
+      await t2.waitForSelector('#cad-study-list button[data-study="study15"]', {timeout: 60000}).catch(() => {}); await t2.waitForTimeout(1500);
+      await t2.click('#cad-study-list button[data-study="study15"]').catch(() => {}); await t2.waitForTimeout(800);
+      await t2.click('#cad-study-run-button').catch(() => {});
+      await t2.waitForFunction(() => /second order|2차로 풀 수/.test(document.getElementById('cad-study-run-status')?.textContent ?? ''), null, {timeout: 120000}).catch(() => {});
+      r.tables = await t2.evaluate(() => document.getElementById('cad-study-run-status')?.textContent ?? null);
+      await t2.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    const unknowns = t => Number((t?.match(/about ([\d,]+) unknowns|약 ([\d,]+)개입니다/) ?? []).slice(1).find(Boolean)?.replace(/,/g, '') ?? NaN);
+    const edgeNodes = t => Number((t?.match(/([\d,]+) edge nodes|모서리 절점 ([\d,]+)개/) ?? []).slice(1).find(Boolean)?.replace(/,/g, '') ?? NaN);
+    check('EO second-order elements: the order and its cost (exact for one body), a run at second order with element means, back to first order, and a table refused by its reason, in English and Korean',
+      en.before?.order === '2' && en.before.shown && en.before.notes[0]?.key === 'cost-mesh' && /about seven to eight times/.test(en.before.notes[0].text)
+      && en.after?.notes[0]?.key === 'cost' && /instead of 366\./.test(en.after.notes[0].text)
+      && /^Solved at second order: ten-node tetrahedra, [\d,]+ edge nodes added to the mesh's 122\.$/.test(en.second?.order ?? '')
+      && unknowns(en.after.notes[0].text) === 3 * (122 + edgeNodes(en.second.order))
+      && /^Stresses are each tetrahedron's mean/.test(en.second.means ?? '')
+      && en.first?.panel?.order === '1' && en.first.panel.notes.length === 0 && en.first.run?.count === 2 && en.first.run.order === null && /^Stresses are each/.test(en.first.run.means ?? '')
+      && /^Study study15 \(Plate\) cannot be solved at second order yet: body body3 has a material whose Young's modulus is a table against temperature/.test(en.tables ?? '')
+      && /^2차로 풀었습니다: 10절점 사면체/.test(ko.second?.order ?? '') && unknowns(ko.after?.notes?.[0]?.text) === unknowns(en.after.notes[0].text)
+      && ko.first?.run?.order === null && /^스터디 study15\(Plate\): 아직 2차로 풀 수 없습니다/.test(ko.tables ?? ''),
       result);
   }
 

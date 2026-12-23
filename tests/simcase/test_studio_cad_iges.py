@@ -25,6 +25,10 @@ from cad_iges_cards import MIRROR_FORMS, assembly, box, d_plate, half_cylinder, 
 
 from simcase.studio import cad_replay  # noqa: E402
 
+# v16 section 4.6 (Q13): the sentence an IGES import refused for a part that does not close ends with
+STEP_HINT = ("The IGES file is read at the resolution it states; the same part saved as a STEP file, which keeps "
+             "its system's own tolerances, may read where this file does not.")
+
 
 def worker_path():
     return os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
@@ -566,6 +570,7 @@ def test_plates_whose_holes_take_opposite_sides_of_their_outer_loops_need_repair
     assert any("SmBrep::Test #98" in w for w in reply["warnings"]), reply["warnings"]
     result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="plate.igs"))
     assert (result["ok"], result["code"], result["params"]["reason"]) == (False, "CAD_IMPORT", "invalid"), result
+    assert result["refused"].endswith(STEP_HINT), result["refused"]
 
 
 @pytest.mark.parametrize("noisy", [None, "bottom", "top"])
@@ -590,3 +595,131 @@ def test_a_loop_of_an_arc_and_its_chord_is_read_the_way_the_file_writes_it(worke
         note = f"IGES DE {made[plate]['outer']}: the loop of {kinds} DE {a} and {b} read as written"
         assert sum(w.startswith(note) for w in reply["warnings"]) == 1, reply["warnings"]
     assert not any("SmBrep" in w for w in reply["warnings"]), reply["warnings"]
+
+
+def test_an_extra_face_with_edges_of_its_own_is_listed_apart_from_the_solid(worker):
+    """Some files carry a face that is no part of the solid (a fill or a construction face; NIST CTC-02, 04 and 05
+    written by OCCT each have one, which their STEP files hold in an open shell of its own). As trimmed surfaces
+    with no shell, IGES leaves it to the reader to sew: an extra ring on the holed plate's bottom plane whose
+    edges are its own is listed as a surface model of its own, and the plate stays closed with its volume."""
+    text, made = holed_plate(extra_ring="apart")
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    solid, extra = sorted(reply["solids"], key=lambda s: -s["faces"])
+    assert (solid["closed"], solid["faces"], solid["measure_reliable"]) == (True, 7, True), reply["warnings"]
+    assert solid["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+    assert (extra["closed"], extra["faces"], extra["open_kind"]) == (False, 1, "surface_model")
+
+
+def test_an_extra_face_sharing_the_solids_edges_is_refused_as_nonmanifold(worker):
+    """The extra ring sharing the hole's two edges with the plate (each edge then used by three faces). The kernel
+    sews every face into one shell that does not close and makes no solid; the listing is refused as
+    nonmanifold (cad_document_v16.md section 4.4), with the two edges and the faces using them by their IGES
+    numbers, increasing: the hole wall, the bottom plate and the ring. The worker does not guess which to leave
+    out."""
+    text, made = holed_plate(extra_ring="shared")
+    reply = iges_list(worker, text)
+    assert (reply["ok"], reply["code"], reply["params"]["reason"]) == (False, "CAD_IMPORT", "nonmanifold"), reply
+    assert reply["params"]["edges_over_two"] == 2
+    assert reply["params"]["faces"] == sorted([made["wall"], made["bottom"], made["ring"]])
+
+
+def test_a_step_face_set_sharing_edges_three_ways_is_refused_as_nonmanifold(worker):
+    """The same holed plate with its extra ring sharing the hole's edges, as the kernel's STEP restatement of the
+    file (data/cad_step/holed_plate_shared_ring.step: cad_iges_cards.holed_plate(extra_ring="shared") restated
+    by the pinned kernel's IGES reader, a surface model of its eight faces). Read as STEP, the reader makes no
+    solid and two edges are each used by three faces: refused as nonmanifold (cad_document_v16.md section 4.4),
+    the faces named by their STEP face entity numbers, increasing."""
+    text = (Path(__file__).parent / "data" / "cad_step" / "holed_plate_shared_ring.step").read_text(encoding="utf-8")
+    done = subprocess.run([worker, "--step-list"], input=json.dumps({"protocol": 8, "text": text}).encode(),
+                          capture_output=True, timeout=600, check=True)
+    reply = json.loads(done.stdout)
+    assert (reply["ok"], reply["code"], reply["params"]["reason"]) == (False, "CAD_IMPORT", "nonmanifold"), reply
+    assert reply["params"]["edges_over_two"] == 2
+    assert reply["params"]["faces"] == [227, 294, 319]
+    for face in reply["params"]["faces"]:
+        assert f"#{face}=ADVANCED_FACE(" in text
+
+
+def test_an_iges_part_that_does_not_close_is_refused_with_the_step_hint(worker):
+    """v16 section 4.6 (Q13): the worker reads an IGES file at the resolution the file states and refuses a part
+    that does not close there; the refusal says that the same part saved as STEP may read. The box of six
+    trimmed planes with its top left out is listed as a surface model, and importing it is refused as open,
+    the message ending with that sentence after the reader's own."""
+    text, _ = sewn_box(leave_out=5)
+    reply = iges_list(worker, text)
+    [solid] = reply["solids"]
+    assert (solid["closed"], solid["open_kind"]) == (False, "surface_model")
+    result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="box.igs"))
+    assert (result["ok"], result["code"], result["params"]["reason"]) == (False, "CAD_IMPORT", "open"), result
+    assert result["refused"] == "The solid read is not closed. " + STEP_HINT, result["refused"]
+
+
+def _global(text, change):
+    """``text`` with its Global section's data rewritten by ``change`` and cut into cards again."""
+    lines = text.split("\n")
+    data = change("".join(line[:72] for line in lines if line[72:73] == "G").rstrip())
+    cards = [f"{data[i:i + 72]:<72}G{k + 1:>7}" for k, i in enumerate(range(0, len(data), 72))]
+    first = next(k for k, line in enumerate(lines) if line[72:73] == "G")
+    rest = [line for line in lines if line[72:73] != "G"]
+    return "\n".join(rest[:first] + cards + rest[first:])
+
+
+@pytest.mark.parametrize("length", [2**64 - 1, 2**64 - 14, 2**63, 10**30])
+def test_a_string_of_any_declared_length_is_read_or_refused(worker, length):
+    """A Global string whose declared length is near the largest integer stopped the worker (an overflow)."""
+    text = _global(box()[0], lambda g: g.replace("11HOpenPhysics", f"{length}HOpenPhysics", 1))
+    assert str(length) in text.replace("\n", "")
+    reply = iges_list(worker, text)
+    assert reply["ok"] is True, reply
+    assert reply["solids"][0]["measure"]["volume"] == pytest.approx(1000, rel=1e-9)
+
+
+@pytest.mark.parametrize("scale", ["1.X", "NAN", "INF"])
+def test_a_model_space_scale_that_is_no_number_is_refused(worker, scale):
+    reply = iges_list(worker, _global(box()[0], lambda g: g.replace("7Hbox.igs,1.0,", f"7Hbox.igs,{scale},", 1)))
+    assert (reply["ok"], reply["code"], reply["params"]) == (False, "CAD_IMPORT", {"reason": "units", "scale": None})
+
+
+def _section(text, letter):
+    lines = text.split("\n")
+    return lines, [k for k, line in enumerate(lines) if line[72:73] == letter]
+
+
+def _damage(text, letter, how, at):
+    lines, cards = _section(text, letter)
+    k = cards[at]
+    if how == "missing":
+        del lines[k]
+    elif how == "doubled":
+        lines.insert(k, lines[k])
+    else:
+        lines[k], lines[k + 1] = lines[k + 1], lines[k]
+    return "\n".join(lines)
+
+
+@pytest.mark.parametrize("how", ["missing", "doubled", "swapped"])
+def test_a_damaged_global_section_is_refused_since_it_states_the_unit(worker, how):
+    """With its cards swapped, this box was read in micro-inches: 1.6e-11 mm^3 for 1000."""
+    reply = iges_list(worker, _damage(box()[0], "G", how, 0))
+    assert (reply["ok"], reply["code"], reply["params"]["reason"], reply["params"]["section"]) == (
+        False, "CAD_IMPORT", "read", "G"), reply
+
+
+@pytest.mark.parametrize("how, at", [("missing", -1), ("missing", 0), ("doubled", -3), ("swapped", 4)])
+def test_a_damaged_directory_section_is_refused_since_every_pointer_is_a_place_in_it(worker, how, at):
+    """With the last solid's entry short of a card, that solid was left out of the listing without a word."""
+    reply = iges_list(worker, _damage(assembly()[0], "D", how, at))
+    assert (reply["ok"], reply["code"], reply["params"]["reason"], reply["params"]["section"]) == (
+        False, "CAD_IMPORT", "read", "D"), reply
+
+
+def test_blank_sequence_numbers_are_not_judged(worker):
+    text = box()[0]
+    for letter in "GD":
+        lines, cards = _section(text, letter)
+        for k in cards:
+            lines[k] = lines[k][:73] + " " * 7
+        text = "\n".join(lines)
+    reply = iges_list(worker, text)
+    assert reply["ok"] is True and reply["solids"][0]["measure"]["volume"] == pytest.approx(1000, rel=1e-9)

@@ -60,6 +60,7 @@ After running, follow [results, export and trust](../results/index.md).
 - [Steady heat in Studio](../packages/simcase/thermal_studio.md)
 - [Transient heat in Studio](../packages/simcase/thermal_transient_studio.md)
 - [Tutorial: your first 3D heat model in Studio](../packages/simcase/studio_3d_tutorial.md)
+- [Guide: from a STEP file to a checked heat and stress result](../packages/simcase/cad_imported_part_guide.md)
 
 ## Python mechanics and coupled workflows
 

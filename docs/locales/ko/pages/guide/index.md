@@ -60,6 +60,7 @@ Python에서 제공하는 기능이 JSON/CLI나 Studio에도 자동으로 제공
 - [Studio 정상 열전도](../packages/simcase/thermal_studio.md)
 - [Studio 과도 열전도](../packages/simcase/thermal_transient_studio.md)
 - [튜토리얼: Studio에서 처음 만드는 3D 열 모델](../packages/simcase/studio_3d_tutorial.md)
+- [안내: STEP 파일에서 검증한 열·응력 결과까지](../packages/simcase/cad_imported_part_guide.md)
 
 ## Python 역학·연계 해석
 

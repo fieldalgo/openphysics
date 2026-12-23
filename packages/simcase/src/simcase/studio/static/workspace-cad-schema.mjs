@@ -5,7 +5,7 @@
 // conditions.
 // tools/studio_cad/document.rs applies the same checks with the same codes and pointers.
 import {textDigest} from './workspace-cad-sha256.mjs';
-export const CAD_DOCUMENT_VERSION=15;
+export const CAD_DOCUMENT_VERSION=16;
 /** Exact millimetres per document unit. */
 export const CAD_UNITS=Object.freeze({mm:1,cm:10,m:1000,in:25.4});
 /** Right-handed built-in planes: sketch x, sketch y and normal in model coordinates. */
@@ -33,6 +33,7 @@ const MESSAGES={
  CAD_PATTERN:'A CAD pattern cannot repeat this feature, or the patterns make too many copies.',
  CAD_SWEEP:'A CAD sweep has a path that is not one open chain of lines and arcs.',
  CAD_LOFT:'A CAD loft has a section that is not one closed loop.',
+ CAD_ENCLOSURE:'A CAD enclosure cannot be built around these bodies.',
 };
 /**
  * A document error: a stable code, a JSON pointer into the document, an English sentence and, for
@@ -89,6 +90,13 @@ const RULES5={...RULES4,coincident:['id','kind','points'],point_on:['id','kind',
 const OPS7={...OPS5,import:['op','id','file','body','item','occurrence'],
  fillet:['op','id','body','radius','edges'],chamfer:['op','id','body','distance','edges'],
  offset_faces:['op','id','body','distance','faces'],delete_faces:['op','id','body','faces']};
+/**
+ * The display keys an import may carry from version 16 on, in the writers' order after the version 7 keys
+ * (version 16 section 4.1): `name` and `appearance`. Display only: no mesh key or record reads them.
+ */
+export const CAD_IMPORT_DISPLAY_KEYS=Object.freeze(['name','appearance']);
+/** The keys of an import's appearance (version 16 section 4.1). */
+export const CAD_APPEARANCE_KEYS=Object.freeze(['color']);
 /** The keys of a pattern by kind (version 8 section 4). */
 export const CAD_PATTERN_KEYS=Object.freeze({
  linear:Object.freeze(['op','id','body','features','kind','direction','spacing','count']),
@@ -102,8 +110,31 @@ const OPS8={...OPS7,shell:['op','id','body','thickness','open'],pattern:CAD_PATT
 const OPS9={...OPS8,sweep:['op','id','sketch','body','operation','path'],loft:['op','id','body','operation','sections']};
 /** The keys of a sweep's path: a path sketch or a helix (version 9 section 4). */
 export const CAD_SWEEP_PATH_KEYS=Object.freeze({sketch:Object.freeze(['sketch']),helix:Object.freeze(['axis','pitch','turns','hand'])});
+/**
+ * Version 16 adds the clean-up features `repair` and `defeature` and the region features `enclosure` and
+ * `cavity` (version 16 sections 5.1, 5.2, 6.1 and 6.2): their required keys here, their optional keys in
+ * CAD_OPTIONAL_KEYS.
+ */
+const OPS16={...OPS9,repair:['op','id','body','gap_mm'],defeature:['op','id','body'],
+ enclosure:['op','id','body','shape','around','margin'],cavity:['op','id','body','from']};
+/** The optional keys of the version 16 features, in the writers' order after their required keys. */
+export const CAD_OPTIONAL_KEYS=Object.freeze({repair:Object.freeze(['short_edge_mm','sliver_mm','patch_holes']),
+ defeature:Object.freeze(['holes_mm','fillets_mm','chamfers_mm','keep']),enclosure:Object.freeze(['axis','subtract']),cavity:Object.freeze(['void'])});
+/** The sizes of a defeature, at least one of which is given (version 16 section 5.2). */
+export const CAD_DEFEATURE_SIZES=Object.freeze(['holes_mm','fillets_mm','chamfers_mm']);
+/** The shapes of an enclosure and the axes of a cylinder enclosure (version 16 section 6.1). */
+export const CAD_ENCLOSURE_SHAPES=Object.freeze(['box','cylinder','sphere']);
+export const CAD_ENCLOSURE_AXES=Object.freeze(['x','y','z']);
+/** The keys of an enclosure's margin object by shape, in the writers' order (version 16 section 6.1). */
+export const CAD_MARGIN_KEYS=Object.freeze({box:Object.freeze(['x','y','z']),cylinder:Object.freeze(['radial','axial'])});
+/** The limits of version 16 section 7: face references in a `keep`, bodies an enclosure is built around,
+ * the largest repair gap (mm) and the largest enclosure margin (mm). */
+export const CAD_V16_LIMITS=Object.freeze({keep:128,around:64,gap_mm:1,margin_mm:1e6});
+/** The outer faces of an enclosure by shape (version 16 section 6.1): the source after `<enclosure>/`. */
+export const CAD_ENCLOSURE_FACES=Object.freeze({box:Object.freeze(['x_low','x_high','y_low','y_high','z_low','z_high']),
+ cylinder:Object.freeze(['side','low','high']),sphere:Object.freeze(['surface'])});
 const GRAMMARS={3:{ops:OPS3,rules:RULES4},4:{ops:OPS4,rules:RULES4},5:{ops:OPS5,rules:RULES5},6:{ops:OPS5,rules:RULES5},
- 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5},9:{ops:OPS9,rules:RULES5},10:{ops:OPS9,rules:RULES5},11:{ops:OPS9,rules:RULES5},12:{ops:OPS9,rules:RULES5},13:{ops:OPS9,rules:RULES5},14:{ops:OPS9,rules:RULES5},15:{ops:OPS9,rules:RULES5}};
+ 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5},9:{ops:OPS9,rules:RULES5},10:{ops:OPS9,rules:RULES5},11:{ops:OPS9,rules:RULES5},12:{ops:OPS9,rules:RULES5},13:{ops:OPS9,rules:RULES5},14:{ops:OPS9,rules:RULES5},15:{ops:OPS9,rules:RULES5},16:{ops:OPS16,rules:RULES5}};
 /** The features a pattern can repeat (version 8 section 4). */
 const PATTERNABLE=['extrude','revolve','hole'];
 /** The feature applications that the patterns of one document may make together (version 8 section 4). */
@@ -188,6 +219,17 @@ export const CAD_COUPLING_DEFAULTS=Object.freeze({thermoelastic:false,tolerance_
 export const CAD_STUDY_MESH_KEYS=Object.freeze({transient_heat:Object.freeze(['mesh']),electric:Object.freeze(['mesh']),
  joule:Object.freeze(['mesh','electric_mesh']),structural:Object.freeze(['mesh']),thermo_structural:Object.freeze(['mesh','heat_mesh']),
  sweep:Object.freeze([])});
+/** The study kinds that take `element_order` from version 16 on, and the orders it takes (version 16 section
+ * 15.1): absent, a study is first order. */
+export const CAD_ELEMENT_ORDER_KINDS=Object.freeze(['structural','thermo_structural']);
+export const CAD_ELEMENT_ORDERS=Object.freeze([1,2]);
+/** The first document version whose studies take `element_order` (version 16 section 15.1). It is one
+ * constant so that moving the key to a later version, should version 16 be released without it, is one
+ * change (version 16 section 11). */
+export const CAD_ELEMENT_ORDER_SINCE=16;
+/** The keys that follow a study's `element_order` (version 15 section 5, version 16 section 15.1): its mesh
+ * settings, then its coupling. */
+const AFTER_ELEMENT_ORDER=Object.freeze(['mesh','electric_mesh','heat_mesh','coupling']);
 /** The keys of a study's mesh settings, in the writers' order (version 15 section 5). */
 export const CAD_MESH_SETTING_KEYS=Object.freeze(['h_mm','curve_tolerance_mm']);
 /** A material property value of grammar `grammar` that is a temperature table (version 14 section 4). */
@@ -237,6 +279,32 @@ function direction(value,path){
  if(typeof value.flip!=='boolean')fail('CAD_SCHEMA',path+'/flip');
 }
 function pair(value,path){list(value,path,2);if(value.length!==2)fail('CAD_SCHEMA',path);value.forEach((x,k)=>text(x,`${path}/${k}`));}
+/**
+ * An import's appearance at path q (version 16 section 4.1): exactly {color}, CAD_SCHEMA at q (or at the
+ * unknown or missing key); `color` an array of 3 finite numbers, CAD_SCHEMA at q/color (or at q/color/i);
+ * then each component in [0, 1], CAD_RANGE at q/color/i.
+ */
+function appearance(a,q){
+ shape(a,q,CAD_APPEARANCE_KEYS);
+ vector(a.color,q+'/color',3);
+ a.color.forEach((x,i)=>{if(!(x>=0&&x<=1))fail('CAD_RANGE',`${q}/color/${i}`,'A colour component is a number from 0 to 1.');});
+}
+/**
+ * An enclosure's margin at path q for its shape (version 16 section 6.1), the form only: a number for a box
+ * or a sphere; {x, y, z} of [low, high] for a box; {radial, axial: [low, high]} for a cylinder.
+ */
+function margin(m,shapeName,q){
+ if((shapeName==='box'||shapeName==='sphere')&&typeof m==='number'){number(m,q);return;}
+ if(shapeName==='box'&&isObject(m)){shape(m,q,CAD_MARGIN_KEYS.box);for(const k of CAD_MARGIN_KEYS.box)vector(m[k],`${q}/${k}`,2);return;}
+ if(shapeName==='cylinder'){shape(m,q,CAD_MARGIN_KEYS.cylinder);number(m.radial,q+'/radial');vector(m.axial,q+'/axial',2);return;}
+ fail('CAD_SCHEMA',q);
+}
+/** The lengths of an enclosure's margin with their pointers, in the writers' order (version 16 section 6.1). */
+export function cadMarginLengths(m,q=''){
+ if(typeof m==='number')return [[m,q]];
+ if(Object.hasOwn(m,'radial'))return [[m.radial,q+'/radial'],[m.axial[0],q+'/axial/0'],[m.axial[1],q+'/axial/1']];
+ return CAD_MARGIN_KEYS.box.flatMap(k=>[[m[k][0],`${q}/${k}/0`],[m[k][1],`${q}/${k}/1`]]);
+}
 function construction(curve,q){if(Object.hasOwn(curve,'construction')&&typeof curve.construction!=='boolean')fail('CAD_SCHEMA',q+'/construction');}
 
 /** Keys and types of the commands of one grammar; pointers into the file as written. */
@@ -246,7 +314,7 @@ function checkCommands(commands,grammar){
   const path='/commands/'+i;
   if(!isObject(c)||!Object.hasOwn(ops,c.op))fail('CAD_SCHEMA',path+'/op',`Unknown CAD command ${JSON.stringify(c?.op)}.`);
   if(c.op==='pattern'&&!Object.hasOwn(CAD_PATTERN_KEYS,c.kind))fail('CAD_SCHEMA',path+'/kind',`Unknown CAD pattern kind ${JSON.stringify(c.kind)}.`);
-  shape(c,path,c.op==='pattern'?CAD_PATTERN_KEYS[c.kind]:ops[c.op]);
+  shape(c,path,c.op==='pattern'?CAD_PATTERN_KEYS[c.kind]:ops[c.op],c.op==='import'&&grammar>=16?CAD_IMPORT_DISPLAY_KEYS:CAD_OPTIONAL_KEYS[c.op]??[]);
   // a pattern's axis is an object (version 8 section 3); every other of these keys is text
   for(const key of ['id','plane','sketch','body','line','target','axis','neutral'])
    if(Object.hasOwn(c,key)&&!(c.op==='pattern'&&key==='axis'))text(c[key],pointer(path,key));
@@ -286,6 +354,9 @@ function checkCommands(commands,grammar){
    text(c.file,path+'/file');
    if(!Number.isSafeInteger(c.item)||c.item<1)fail('CAD_SCHEMA',path+'/item','A STEP item is a positive entity number.');
    list(c.occurrence,path+'/occurrence',64).forEach((x,k)=>{if(!Number.isSafeInteger(x)||x<0)fail('CAD_SCHEMA',`${path}/occurrence/${k}`);});
+   // version 16 section 4.1: the display name and appearance (the keys are unknown before grammar 16)
+   if(Object.hasOwn(c,'name')&&!materialName(c.name))fail('CAD_SCHEMA',path+'/name','An import name is 1 to 80 characters, not only spaces.');
+   if(Object.hasOwn(c,'appearance'))appearance(c.appearance,path+'/appearance');
   }
   if(c.op==='fillet'||c.op==='chamfer'){
    number(c.op==='fillet'?c.radius:c.distance,path+(c.op==='fillet'?'/radius':'/distance'));
@@ -337,6 +408,34 @@ function checkCommands(commands,grammar){
    if(sections.length<2||new Set(sections.map(x=>x.sketch)).size!==sections.length)
     fail('CAD_SCHEMA',path+'/sections','A loft names 2 to 16 sections, each sketch once.');
   }
+  // version 16 sections 5 and 6: keys and types (ranges and references in checkFeatures)
+  if(c.op==='repair'){
+   number(c.gap_mm,path+'/gap_mm');
+   for(const k of ['short_edge_mm','sliver_mm'])if(Object.hasOwn(c,k))number(c[k],pointer(path,k));
+   if(Object.hasOwn(c,'patch_holes')&&typeof c.patch_holes!=='boolean')fail('CAD_SCHEMA',path+'/patch_holes');
+  }
+  if(c.op==='defeature'){
+   const sizes=CAD_DEFEATURE_SIZES.filter(k=>Object.hasOwn(c,k));
+   for(const k of sizes)number(c[k],pointer(path,k));
+   if(!sizes.length)fail('CAD_SCHEMA',path,'A defeature gives at least one of holes_mm, fillets_mm and chamfers_mm.');
+   if(Object.hasOwn(c,'keep'))list(c.keep,path+'/keep',CAD_V16_LIMITS.keep).forEach((f,k)=>reference(f,`${path}/keep/${k}`));
+  }
+  if(c.op==='enclosure'){
+   if(!CAD_ENCLOSURE_SHAPES.includes(c.shape))fail('CAD_SCHEMA',path+'/shape');
+   if(c.around!=='all'){
+    const around=list(c.around,path+'/around',CAD_V16_LIMITS.around);
+    around.forEach((x,k)=>text(x,`${path}/around/${k}`));
+    if(new Set(around).size!==around.length)fail('CAD_SCHEMA',path+'/around','An enclosure names each body once.');
+   }
+   margin(c.margin,c.shape,path+'/margin');
+   // version 16 section 6.1: only a cylinder has an axis; a box's or sphere's would have no effect
+   if(Object.hasOwn(c,'axis')&&(c.shape!=='cylinder'||!CAD_ENCLOSURE_AXES.includes(c.axis)))fail('CAD_SCHEMA',path+'/axis');
+   if(Object.hasOwn(c,'subtract')&&typeof c.subtract!=='boolean')fail('CAD_SCHEMA',path+'/subtract');
+  }
+  if(c.op==='cavity'){
+   text(c.from,path+'/from');
+   if(Object.hasOwn(c,'void')&&!(Number.isSafeInteger(c.void)&&c.void>=0))fail('CAD_SCHEMA',path+'/void');
+  }
   if(c.op==='set_dimension')number(c.value,path+'/value');
   if(c.op==='split_side'){list(c.children,path+'/children',2);if(c.children.length!==2)fail('CAD_SCHEMA',path+'/children');c.children.forEach((x,j)=>text(x,`${path}/children/${j}`));}
  });
@@ -361,9 +460,10 @@ function checkLegacy(doc){
 
 /** Whether a feature creates the body it names: every extrusion before version 5, operation new, and an import. */
 /** Whether a feature creates the body it names: every extrusion before version 5, and an extrusion,
- * revolve, sweep or loft with operation new, and an import (versions 5, 7 and 9). The one rule for
+ * revolve, sweep or loft with operation new, an import, an enclosure and a cavity (versions 5, 7, 9 and
+ * 16). The one rule for
  * Studio's modules. */
-export const cadCreatesBody=c=>c?.op==='import'||['extrude','revolve','sweep','loft'].includes(c?.op)&&(c.operation===undefined||c.operation==='new');
+export const cadCreatesBody=c=>c?.op==='import'||c?.op==='enclosure'||c?.op==='cavity'||['extrude','revolve','sweep','loft'].includes(c?.op)&&(c.operation===undefined||c.operation==='new');
 const createsBody=cadCreatesBody;
 
 /** Every entity ID in a document of any version, with its JSON pointer, in document order. Of an
@@ -523,10 +623,19 @@ function upgradeV14(doc){
  return {...structuredClone(doc),version:15};
 }
 
-/** A document of version 1-14 as a version 15 copy: checked against its own grammar, then upgraded. */
+/**
+ * Version 15 to version 16 (version 16 section 11): `version` becomes 16; a part document or an assembly
+ * keeps its kind. Nothing else changes.
+ */
+function upgradeV15(doc){
+ return {...structuredClone(doc),version:16};
+}
+
+/** A document of version 1-15 as a version 16 copy: checked against its own grammar, then upgraded. */
 export function upgradeCadDocument(doc){
- if(doc?.version===14)return upgradeV14(validateCadDocument(doc,14));
- return upgradeV14(doc?.version===13?upgradeV13(validateCadDocument(doc,13)):upgradeV13(upgradeToV13(doc)));
+ if(doc?.version===15)return upgradeV15(validateCadDocument(doc,15));
+ if(doc?.version===14)return upgradeV15(upgradeV14(validateCadDocument(doc,14)));
+ return upgradeV15(upgradeV14(doc?.version===13?upgradeV13(validateCadDocument(doc,13)):upgradeV13(upgradeToV13(doc))));
 }
 /** A document of version 1-12 as a version 13 copy. */
 function upgradeToV13(doc){
@@ -616,7 +725,9 @@ function checkStudy(x,q,grammar,assembly=false){
  if(!isObject(x))fail('CAD_SCHEMA',q);
  if(!Object.hasOwn(CAD_STUDY_KEYS,x.kind)||grammar<studySince(x.kind))fail('CAD_SCHEMA',q+'/kind',`Unknown CAD study ${JSON.stringify(x.kind)}.`);
  const coupled=grammar>=14&&Object.hasOwn(CAD_COUPLING_KEYS,x.kind),meshes=grammar>=15?CAD_STUDY_MESH_KEYS[x.kind]:[];
- shape(x,q,CAD_STUDY_KEYS[x.kind],[...(CAD_STUDY_OPTIONAL[x.kind]??[]),...meshes,...(coupled?['coupling']:[])]);text(x.id,q+'/id');
+ const ordered=grammar>=CAD_ELEMENT_ORDER_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind);
+ shape(x,q,CAD_STUDY_KEYS[x.kind],[...(CAD_STUDY_OPTIONAL[x.kind]??[]),...(ordered?['element_order']:[]),...meshes,...(coupled?['coupling']:[])]);text(x.id,q+'/id');
+ if(Object.hasOwn(x,'element_order'))checkElementOrder(x,q);
  for(const key of meshes)if(Object.hasOwn(x,key)){
   if(key==='heat_mesh'&&Object.hasOwn(x,'heat'))
    fail('CAD_SCHEMA',q+'/heat_mesh','A thermo-structural study with a heat study meshes its heat with that study\'s mesh.');
@@ -647,6 +758,19 @@ function checkStudy(x,q,grammar,assembly=false){
   for(const key of ['steps','save_every'])if(Object.hasOwn(t,key)&&!Number.isInteger(number(t[key],`${p}/${key}`)))
    fail('CAD_SCHEMA',`${p}/${key}`,`A study's ${key} is a whole number.`);
  }
+}
+
+/**
+ * A structural or thermo-structural study's `element_order` (version 16 section 15.1), at S/element_order:
+ * after the study's other keys and before its mesh settings and coupling, a whole number (CAD_SCHEMA), 1
+ * or 2 (CAD_RANGE). A whole number is judged as a coupling's iterations are.
+ */
+function checkElementOrder(x,q){
+ const keys=Object.keys(x),at=keys.indexOf('element_order');
+ if(keys.slice(0,at).some(k=>AFTER_ELEMENT_ORDER.includes(k))||keys.slice(at+1).some(k=>!AFTER_ELEMENT_ORDER.includes(k)))
+  fail('CAD_SCHEMA',q+'/element_order','A study\'s element_order follows its other keys and comes before its mesh settings and coupling.');
+ if(!Number.isSafeInteger(x.element_order))fail('CAD_SCHEMA',q+'/element_order','A study\'s element_order is a whole number.');
+ if(!CAD_ELEMENT_ORDERS.includes(x.element_order))fail('CAD_RANGE',q+'/element_order','A study\'s element_order is 1 or 2.');
 }
 
 /**
@@ -1376,6 +1500,32 @@ function checkFeatures(doc,scale,grammar){
    applications+=((c.kind==='mirror'?2:c.count)-1)*c.features.length;
    if(applications>CAD_PATTERN_LIMIT)fail('CAD_PATTERN',path,
     `The patterns make ${applications} feature applications, more than ${CAD_PATTERN_LIMIT}.`,{reason:'limit',applications,limit:CAD_PATTERN_LIMIT});
+  }else if(c.op==='repair'||c.op==='defeature'){
+   // version 16 section 5: an edit of an earlier body in place
+   earlier(defs.bodies,c.body,i,path,'/body');alive(c.body,i,path);
+   if(c.op==='repair'){
+    if(!(c.gap_mm>0&&c.gap_mm<=CAD_V16_LIMITS.gap_mm))fail('CAD_RANGE',path+'/gap_mm','A repair gap must be above 0 and at most 1 mm.');
+    for(const k of ['short_edge_mm','sliver_mm'])if(Object.hasOwn(c,k)&&!(c[k]>=0))fail('CAD_RANGE',`${path}/${k}`,`A repair's ${k} must be at least 0 mm.`);
+   }else{
+    for(const k of CAD_DEFEATURE_SIZES)if(Object.hasOwn(c,k)&&!(c[k]>0))fail('CAD_RANGE',`${path}/${k}`,`A defeature's ${k} must be above 0 mm.`);
+    for(const ref of c.keep??[])faceOrder(ref,i,path);
+   }
+  }else if(c.op==='enclosure'){
+   // version 16 section 6.1: the bodies before it that it is built around, and its margin's lengths
+   if(c.around==='all'){
+    if(![...defs.bodies].some(([b,at])=>at<i&&!consumed.has(b)))fail('CAD_ENCLOSURE',path,'There is no body before the enclosure to build it around.',{reason:'empty'});
+   }else{
+    c.around.forEach((b,k)=>{earlier(defs.bodies,b,i,path,`/around/${k}`);alive(b,i,path);});
+    if(!c.around.length)fail('CAD_ENCLOSURE',path,'An enclosure is built around at least one body.',{reason:'empty'});
+   }
+   for(const [value,q] of cadMarginLengths(c.margin,path+'/margin')){
+    const mm=value*scale;
+    if(!(value>=0&&mm<=CAD_V16_LIMITS.margin_mm))fail('CAD_RANGE',q,'An enclosure margin must be between 0 and 1000000 mm.',
+     {value,value_mm:mm,limit_mm:value<0?0:CAD_V16_LIMITS.margin_mm});
+   }
+  }else if(c.op==='cavity'){
+   // version 16 section 6.2: the void of an earlier body
+   earlier(defs.bodies,c.from,i,path,'/from');alive(c.from,i,path);
   }
  });
  return consumed;
@@ -1459,7 +1609,7 @@ export function readCadDocument(doc){
  if(!isObject(doc)||doc.format!=='openphysics-cad')fail('CAD_SCHEMA','/format');
  if(Number.isInteger(doc.version)&&doc.version>CAD_DOCUMENT_VERSION)fail('CAD_VERSION_NEWER','/version',
   `This CAD document is version ${doc.version}, newer than this Studio reads (version ${CAD_DOCUMENT_VERSION}). Open it in a newer Studio.`);
- if([1,2,3,4,5,6,7,8,9,10,11,12,13,14].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
+ if([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
  if(doc.version!==CAD_DOCUMENT_VERSION)fail('CAD_VERSION','/version');
  return validateCadDocument(structuredClone(doc));
 }

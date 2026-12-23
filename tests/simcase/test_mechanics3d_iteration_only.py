@@ -22,6 +22,8 @@ I4 a bar the iteration does not solve (Poisson's ratio 0.499) is refused in the 
    factorization (both kinds);
 I5 above the size bound the refusal is the size bound's, before any solve; I6 the modes kind refuses
    above the factored bound and is not given the argument.
+I7 the iteration gives a first solve three fifths of its cap only up to the factored bound of its element
+   order, where a factorization can follow; above that bound it keeps the whole cap (element_order 1 and 2).
 """
 import copy
 
@@ -29,6 +31,7 @@ import numpy as np
 import pytest
 
 import galerkin._elasticity3d as e3
+import galerkin._spd_solve as spd
 import galerkin.elasticity3d
 import galerkin.thermoelasticity3d
 import simcase.mechanics3d as m3
@@ -153,3 +156,35 @@ def test_i6_the_modes_kind_keeps_the_factored_bound(monkeypatch, sizes):
     assert f"{UNKNOWNS:,} displacement unknowns; the limit is {UNKNOWNS - 1:,}." in str(err.value)
     monkeypatch.setattr(m3, "MAXIMUM_FACTORED_UNKNOWNS", UNKNOWNS)
     solved("mechanics.modes3d")                                     # at the bound: taken
+
+
+@pytest.mark.parametrize("order,bound,size", [(1, "MAXIMUM_FACTORED_UNKNOWNS", "1 mm"),
+                                              (2, "MAXIMUM_FACTORED_UNKNOWNS_P2", "2 mm")])
+def test_i7_the_early_stop_ends_at_the_factored_bound(monkeypatch, order, bound, size):
+    doc = bar(STATIC[0])
+    doc["geometry"]["components"]["bar"]["domain"]["xmax"] = 24         # reach 2.4: iterated by default
+    doc["physics"]["s"]["element_order"] = order
+    doc["mesh"]["element_size"] = size
+    made, first, original, pcg = [], [], spd.RepeatedSolve.__init__, spd.pcg
+
+    def record(self, *args, **options):
+        original(self, *args, **options)
+        made.append(self)
+
+    def recorded(A, diagonal, b, maxiter, *rest):
+        first.append((A.shape[0], maxiter))
+        return pcg(A, diagonal, b, maxiter, *rest)
+    monkeypatch.setattr(spd.RepeatedSolve, "__init__", record)
+    monkeypatch.setattr(spd, "pcg", recorded)
+
+    def limit_of_the_first_elastic_solve():
+        made.clear(), first.clear()
+        run(Document.from_dict(doc), verbose=False)
+        n = made[0].unknowns
+        assert n > spd.ITERATIVE_ABOVE and made[0].factorizations == 0
+        return next(limit for size, limit in first if size == n), spd.iteration_cap(n)
+    limit, cap = limit_of_the_first_elastic_solve()
+    assert limit == spd.first_solve_limit(cap) == 3 * cap // 5
+    monkeypatch.setattr(m3, bound, 9_999)
+    limit, cap = limit_of_the_first_elastic_solve()
+    assert limit == cap

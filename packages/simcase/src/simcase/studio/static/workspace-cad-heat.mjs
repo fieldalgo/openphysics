@@ -6,7 +6,7 @@ import {MAX_RUNS} from './workspace-model3d-session.mjs';
 import {CAD_UNITS} from './workspace-cad-schema.mjs';
 import {fixedFaces,hasFixedTemperature,meshBlock} from './workspace-cad-selection.mjs';
 import {refusalText} from './workspace-cad-boundaries.mjs';
-import {refusalError} from './workspace-cad-mesh.mjs';
+import {refusalError,refusalFacesButton} from './workspace-cad-mesh.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {bodyRows,runStatus} from './workspace-cad-materials.mjs';
 import {startCadRun,isStudyRecord,estimateCadRun} from './workspace-cad-run.mjs';
@@ -23,18 +23,18 @@ function range(v){
  const b=Object.values(v.bodies??{});return [Math.min(...b.map(x=>x.minimum_k)),Math.max(...b.map(x=>x.maximum_k))];
 }
 export function createCadHeatControls(){
- let active=null,generation=0,busy=false,error='',conductivity='10',source='0',shown=null,viewer=null,loaded=null;
+ let active=null,generation=0,busy=false,error='',errorFaces=null,conductivity='10',source='0',shown=null,viewer=null,loaded=null;
  // version 10: the study run going (a job), its last state, and the notice of the last one that ended without a record
  let job=null,jobState=null,jobNotice=null;
  // version 12: the last estimate asked for, by the run it is for (document, study and settings)
  let estimate=null;
  function reset(record){
-  active=null;generation++;busy=false;error='';shown=null;loaded=null;job?.cancel();job=null;jobState=null;jobNotice=null;
+  active=null;generation++;busy=false;error='';errorFaces=null;shown=null;loaded=null;job?.cancel();job=null;jobState=null;jobNotice=null;
   conductivity=String(record?.settings?.conductivity??10);
   source=String(record?.settings?.heat_source_density??0);
  }
  function documentChanged(doc){
-  if(active!==doc){active=doc;generation++;busy=false;error='';shown=null;}
+  if(active!==doc){active=doc;generation++;busy=false;error='';errorFaces=null;shown=null;}
  }
  // version 10 (cad_document_v10.md section 10): run the selected study as a job, follow it and cancel it
  // start one study run as a job on `ran` (the model, or a sweep point's document, version 12 section 9)
@@ -108,7 +108,7 @@ export function createCadHeatControls(){
  }
  // runSettings: the run settings shown (the mesh controls' settings()); a version 6 run takes its
  // materials, sources and conditions from the document (cad_document_v6.md section 9)
- function render(inspector,host,ctx,doc,records,canRun,drafts,meshSize,word,isChecking,runSettings=()=>({h_mm:meshSize()}),studyState=null){
+ function render(inspector,host,ctx,doc,records,canRun,drafts,meshSize,word,isChecking,runSettings=()=>({h_mm:meshSize()}),studyState=null,select=null){
   const v6=doc.version>=6;
   const section=document.createElement('section');section.id='cad-heat';inspector.append(section);
   section.append(element('h3',word('Steady heat','정상 열해석')));
@@ -123,18 +123,18 @@ export function createCadHeatControls(){
    // A new run uses the current model; a saved run's recompute uses its own embedded document.
    if(!old&&meshBlock(doc))return;
    const settings=old?.settings??(v6?runSettings():{conductivity:Number(conductivity),h_mm:meshSize(),heat_source_density:Number(source)});
-   const ticket=++generation;busy=true;error='';ctx.render();
+   const ticket=++generation;busy=true;error='';errorFaces=null;ctx.render();
    try{
     // stage 7c section 1.6: a new run sends the unconfirmed contact pairs, which its record keeps
     const unconfirmed=old?[]:cadContacts.flags();
     const reply=await ctx.request('/api/model3d/cad/heat',{doc:old?.document??doc,...settings,...(unconfirmed.length?{unconfirmed_contacts:unconfirmed}:{})});
     if(ticket!==generation)return;
-    if(!reply.ok)throw refusalError(reply,old?.document??doc,word('Invalid heat result.','열해석 결과를 확인할 수 없습니다.'),word);
+    if(!reply.ok)throw refusalError(reply,old?.document??doc,word('Invalid heat result.','열해석 결과를 확인할 수 없습니다.'),word,settings.h_mm);
     if(!isCadHeatRecord(reply.record))throw new Error(word('Invalid heat result.','열해석 결과를 확인할 수 없습니다.'));
     if(old){records[replace]=reply.record;shown=replace;}
     else{records.push(reply.record);shown=records.length-1;}
     ctx.onHistory();
-   }catch(e){if(ticket===generation)error=e.message;}
+   }catch(e){if(ticket===generation){error=e.message;errorFaces=e.faces?{text:e.message,faces:e.faces}:null;}}
    finally{if(ticket===generation){busy=false;ctx.render();}}
   }
   if(canRun&&v6){
@@ -172,6 +172,8 @@ export function createCadHeatControls(){
   }
   if(canRun&&doc.version>=10&&(doc.studies??[]).length)section.append(studyRun(ctx,doc,records,drafts,word,isChecking,runSettings,studyState));
   const status=element('p',error);status.setAttribute('role','status');section.append(status);
+  // only beside the refusal that named the faces, not a later message in the same line
+  const show=error&&select&&errorFaces?.text===error?refusalFacesButton(errorFaces.faces,select,word):null;if(show){show.id='cad-heat-refusal-faces';section.append(show);}
   for(const [i,r] of records.entries()){
    const article=document.createElement('article');article.dataset.cadHeatResult=String(i);
    // a -v3 run may hold several bodies: its title gives no single depth

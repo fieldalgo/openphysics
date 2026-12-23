@@ -201,15 +201,18 @@ def assembly(instance_transform=None, plate_vertex_shift=None, **text_options):
     return w.text(**text_options), dict(plate=plate, peg=peg, loose=loose, fixture=fixture, boxes=boxes)
 
 
-def sewn_box(size=(20.0, 10.0, 5.0), **text_options):
+def sewn_box(size=(20.0, 10.0, 5.0), leave_out=None, **text_options):
     """``(text, surfaces)``: the same box as six trimmed planes (144) and no B-rep: each a plane (190)
     bounded by a curve on the surface (142) whose model-space curve is a composite (102) of four lines
     (110), the sides meeting at shared corners so that the kernel sews them into a closed shell.
+    ``leave_out``: the index of a side (0 to 5) not written, so that the shell does not close.
     ``surfaces`` lists the 144 DE numbers."""
     w = Writer()
     sides = [(0, 0, -1.0), (0, size[0], 1.0), (1, 0, -1.0), (1, size[1], 1.0), (2, 0, -1.0), (2, size[2], 1.0)]
     surfaces = []
-    for axis, at, sign in sides:
+    for k_side, (axis, at, sign) in enumerate(sides):
+        if k_side == leave_out:
+            continue
         normal = [0.0, 0.0, 0.0]
         normal[axis] = sign
         u, v = [(axis + 1) % 3, (axis + 2) % 3] if sign > 0 else [(axis + 2) % 3, (axis + 1) % 3]
@@ -304,7 +307,8 @@ def revolved_cone(radius=5.0, height=10.0, apex_first=False, frame=None, mirror_
                                         area=math.pi * r * slant + math.pi * r * r)
 
 
-def half_cylinder(radius=5.0, height=10.0, mirrored=False, mirror_form="kept", arc_frame=False, **text_options):
+def half_cylinder(radius=5.0, height=10.0, mirrored=False, mirror_form="kept", arc_frame=False, leave_out=(),
+                  **text_options):
     """``(text, made)``: a half cylinder (y >= 0, axis z, from z = 0 to ``height``) as a 186: its side a surface
     of revolution (120) of a line turned from 0 to pi, its ends half discs, its flat side the plane y = 0.
 
@@ -313,7 +317,9 @@ def half_cylinder(radius=5.0, height=10.0, mirrored=False, mirror_form="kept", a
     every loop the other way; the 120's side face is written as ``mirror_form`` says (see ``MIRROR_FORMS``).
     ``arc_frame``: the two half circles (100) are written under a frame (124) that mirrors in y, their own
     coordinates mirrored so that they are the same arcs, run the same way (as OCCT writes arcs).
-    ``made`` gives the solid's and the 120's DE and the volume and area."""
+    ``leave_out``: faces (``"side"``, ``"bottom"``, ``"top"``, ``"flat"``) written but not listed in the shell, so
+    that the solid is open there. ``made`` gives the solid's and the 120's DE and the volume and area of the whole
+    half cylinder."""
     s = -1.0 if mirrored else 1.0
     r, h = radius, height
 
@@ -363,7 +369,8 @@ def half_cylinder(radius=5.0, height=10.0, mirrored=False, mirror_form="kept", a
                 loop = [(e, 1 - a) for e, a in reversed(loop)]
         lp = w.add(508, [len(loop)] + [x for e, a in loop for x in (0, el, e, a, 0)], form=1)
         flipped = mirrored and name == "side" and mirror_form == "flipped"
-        faces.append((w.add(510, [surface, 1, 1, lp], form=1), 0 if flipped else 1))
+        if name not in leave_out:
+            faces.append((w.add(510, [surface, 1, 1, lp], form=1), 0 if flipped else 1))
     shell = w.add(514, [len(faces)] + [x for f, o in faces for x in (f, o)], form=1)
     solid = w.add(186, [shell, 1, 0])
     return w.text(**text_options), dict(solid=solid, side=side, volume=math.pi * r * r * h / 2,
@@ -409,7 +416,7 @@ def sewn_cylinder(radius=5.0, height=10.0, bottom_with_loop=False, **text_option
 
 
 def holed_plate(top_outer="ccw", top_hole="circle", bottom_outer="ccw", bottom_hole="arcs", radius=3.0, height=5.0,
-                half=10.0, **text_options):
+                half=10.0, extra_ring=None, **text_options):
     """``(text, made)``: a square plate (``2 half`` square, ``height`` thick, z from 0) with a round hole of
     ``radius`` through it on the z axis, as nine trimmed surfaces (144) and no B-rep, as OCCT writes them: four
     side planes; the hole wall a surface of revolution (120) of a line, bounded by a curve on the surface (142)
@@ -424,17 +431,25 @@ def holed_plate(top_outer="ccw", top_hole="circle", bottom_outer="ccw", bottom_h
     (``"arcs_cw"``), or counter-clockwise arcs of their own whose second starts 1e-9 past where the first ends
     (``"arcs_noisy"``: two shared ends at rounding distances, the farther at the second arc's start).
 
+    ``extra_ring``: one more trimmed surface, not part of the solid, as some files carry (a fill or a construction
+    face): a flat ring on the bottom plate's plane, from the hole's circle out to twice its radius, each circle two
+    arcs in model space alone. ``"shared"``: its inner arcs meet where the wall's do, so it shares the hole's two
+    edges with the solid (each then used by three faces); ``"apart"``: its inner arcs meet a quarter turn on, so
+    its edges are its own. ``made["ring"]`` gives its 144, ``made["wall"]`` and ``made["bottom"]`` the hole wall's
+    and the bottom plate's.
+
     ``made`` gives the bottom plate's hole 142 and its two arcs, the volume and the area."""
     w = Writer()
     r, h, a = radius, height, half
     tau = 2 * math.pi
     turned = w.add(124, [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0])
 
-    def arc(z, s, e, cw=False):
+    def arc(z, s, e, cw=False, rad=None):
+        q = r if rad is None else rad
         if cw:
-            return w.add(100, [-z, 0.0, 0.0, r * math.cos(s), -r * math.sin(s), r * math.cos(e), -r * math.sin(e)],
+            return w.add(100, [-z, 0.0, 0.0, q * math.cos(s), -q * math.sin(s), q * math.cos(e), -q * math.sin(e)],
                          xform=turned)
-        return w.add(100, [z, 0.0, 0.0, r * math.cos(s), r * math.sin(s), r * math.cos(e), r * math.sin(e)])
+        return w.add(100, [z, 0.0, 0.0, q * math.cos(s), q * math.sin(s), q * math.cos(e), q * math.sin(e)])
 
     axis = w.add(110, [0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
     wall = w.add(120, [axis, w.add(110, [r, 0.0, 0.0, r, 0.0, h]), 0.0, tau])
@@ -444,7 +459,7 @@ def holed_plate(top_outer="ccw", top_hole="circle", bottom_outer="ccw", bottom_h
     up, down = arc(0.0, 0.0, math.pi), arc(0.0, math.pi, tau)
     c = w.add(102, [5, up, w.add(110, [r, 0.0, 0.0, r, 0.0, h]), arc(h, 0.0, 0.0), w.add(110, [r, 0.0, h, r, 0.0, 0.0]),
                     down])
-    w.add(144, [wall, 1, 0, w.add(142, [0, wall, b, c, 3])])
+    made = {"wall": w.add(144, [wall, 1, 0, w.add(142, [0, wall, b, c, 3])])}
     corners = [(-a, -a), (a, -a), (a, a), (-a, a)]
     for (x0, y0), (x1, y1) in zip(corners, corners[1:] + corners[:1]):
         nx, ny = (y1 - y0) / (2 * a), -(x1 - x0) / (2 * a)
@@ -456,8 +471,6 @@ def holed_plate(top_outer="ccw", top_hole="circle", bottom_outer="ccw", bottom_h
     def square(z, way):
         pts = corners if way == "ccw" else corners[::-1]
         return w.add(102, [4] + [w.add(110, [*pts[i], z, *pts[(i + 1) % 4], z]) for i in range(4)])
-
-    made = {}
 
     def hole(z, how):
         if how in ("circle", "circle_cw"):
@@ -475,9 +488,15 @@ def holed_plate(top_outer="ccw", top_hole="circle", bottom_outer="ccw", bottom_h
         plane = w.add(108, [0.0, 0.0, n, n * z, 0, 0.0, 0.0, 0.0, 0.0])
         outer = w.add(142, [0, plane, 0, square(z, way), 2])
         inner = w.add(142, [0, plane, 0, hole(z, how), 2])
+        plate = w.add(144, [plane, 1, 1, outer, inner])
         if z == 0.0:
-            made["hole"] = inner
-        w.add(144, [plane, 1, 1, outer, inner])
+            made["hole"], made["bottom"] = inner, plate
+    if extra_ring:
+        turn = 0.0 if extra_ring == "shared" else math.pi / 2
+        ring = w.add(108, [0.0, 0.0, -1.0, 0.0, 0, 0.0, 0.0, 0.0, 0.0])
+        outer = w.add(102, [2, arc(0.0, 0.0, math.pi, rad=2 * r), arc(0.0, math.pi, tau, rad=2 * r)])
+        inner = w.add(102, [2, arc(0.0, turn, turn + math.pi), arc(0.0, turn + math.pi, turn + tau)])
+        made["ring"] = w.add(144, [ring, 1, 1, w.add(142, [0, ring, 0, outer, 2]), w.add(142, [0, ring, 0, inner, 2])])
     made["volume"] = (2 * a) ** 2 * h - math.pi * r * r * h
     made["area"] = 2 * ((2 * a) ** 2 - math.pi * r * r) + 4 * (2 * a) * h + 2 * math.pi * r * h
     return w.text(**text_options), made
