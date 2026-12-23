@@ -178,7 +178,9 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
 
     The result is a conforming Delaunay triangulation, with or without smoothing: every interior edge's two
     opposite angles sum to at most 180 degrees, and every boundary or region-interface edge faces an angle of at
-    most 90 degrees (both up to a relative ``1e-12`` of the cotangents, rounding).
+    most 90 degrees (both up to a relative ``1e-12`` of the cotangents, rounding), within the rounding of Qhull's
+    triangulation: with nearly cocircular points or features below ``QHULL_SAFE_FRACTION`` the unsmoothed
+    triangulation can already break it, and the smoothing then makes no such edge worse.
     candidate_order : "stable" (the default) retains input order for equal circumradii, so the
                       mesh does not depend on the CPU's SIMD level;
                       "legacy" (the default before) orders them with NumPy's quicksort, whose
