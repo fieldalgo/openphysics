@@ -36,13 +36,16 @@ int (1/rho) grad p . Lambda grad q - omega^2 s_x s_y s_z / (rho c^2) p q dV with
 Lambda = diag(s_y s_z / s_x, s_x s_z / s_y, s_x s_y / s_z). Tetrahedra with every vertex in the inner box keep
 the exact matrices; the others are integrated with the Grundmann-Moeller degree-5 rule. A layer of
 continuous reflection exp(-2 sigma_max d / (3 c)) at normal incidence is the target of ``sigma_max``.
+
+Thin layers inside the gas (``interior_impedances``), such as a perforated plate, on named faces inside the mesh: with
+Z = (p1 - p2) / v_n, v_n from side 1 to side 2, both sides together add -(i omega / Z) int (p1 - p2)(q1 - q2) dS to the weak
+form. The nodes of those faces are doubled where the layer parts the gas (galerkin._interior_interfaces3d).
 """
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import product
 from math import factorial
 from types import MappingProxyType
-
 import warnings
 
 import numpy as np
@@ -51,12 +54,15 @@ from scipy.sparse.linalg import eigsh, splu
 
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
+from ._interior_interfaces3d import Jumps as _Jumps, cut as _cut
 from ._pivot_check import pivots_accepted as _pivots_accepted
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
 from .core.eigen import arpack_rng
-from .porous_acoustics import (PorousMaterialWarning, lies_on as _lies_on, moving_wall_text as _moving_wall_text,
-                               region_fluids as _region_fluids)
+from .perforated_plates import PerforatedPlate, PerforatedPlateWarning
+from .perforated_plates import absorber_contact as _absorber_contact, layer_impedance as _layer_impedance
+from .porous_acoustics import (SHEET_RATIO, PorousMaterialWarning, lies_on as _lies_on, moving_wall_text as _moving_wall_text,
+                               region_fluids as _region_fluids, sheet_text as _sheet_text)
 from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
 from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
@@ -70,13 +76,25 @@ __all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransie
 @dataclass(frozen=True, eq=False)
 class AcousticPressure3DResult(ResultSurface):
     """Complex pressure amplitude (exp(-i omega t)) at every node of the mesh's space, (N,) Pa, and the time-averaged
-    power lost in ``porous_regions`` (W)."""
+    power lost in ``porous_regions`` (W).
+
+    With ``interior_impedances``, else empty or None: interior_impedance_dissipation {tag: W}, the time-averaged power lost in
+    each; interior_transfer_impedance {tag: the complex Z that was solved with}; and, since the nodes on them are doubled,
+    acoustic_pressure has the N values of the mesh's nodes, one side's on a layer, then those of the copies. node_origin (N',)
+    is the mesh's node behind each value, cells (T, 4) or (T, 10) the tetrahedra in this numbering, and
+    interior_impedance_faces {tag: (side 1, side 2)}, (F, 3) or (F, 6) each, the faces with their nodes in the same order."""
 
     acoustic_pressure: np.ndarray
     porous_dissipation: float = 0.0
+    interior_impedance_dissipation: dict = field(default_factory=dict)
+    interior_transfer_impedance: dict = field(default_factory=dict)
+    interior_impedance_faces: dict = None
+    cells: np.ndarray = None
+    node_origin: np.ndarray = None
 
     BASIS = "3d"
-    UNITS = MappingProxyType({"acoustic_pressure": "Pa", "porous_dissipation": "W"})
+    UNITS = MappingProxyType({"acoustic_pressure": "Pa", "porous_dissipation": "W", "interior_impedance_dissipation": "W",
+                              "interior_transfer_impedance": "Pa s/m"})
 
 
 @dataclass(frozen=True, eq=False)
@@ -488,10 +506,93 @@ def _p2_prolongation(linear, quad, free):
     return R[free][:, vertices].tocsr()
 
 
+#: share of a tag's area on linear elements without a jump above which a solve warns
+LARGEST_OPEN_SHARE = 0.05
+
+
+def _interior_layers(linear, quad, given, omega, rho, c, taken, narrow_regions, setup):
+    """``(the cut mesh, {tag: Z})`` of ``interior_impedances``, checked; Z without what an absorber beside a plate adds."""
+    name = "interior_impedances"
+    for tag in given:
+        if tag in taken:
+            raise ValueError(f"tag {tag!r} is given more than one condition: in {name} and in {taken[tag]}")
+    cut = _cut(linear, quad, given, name)
+    narrow = np.zeros(len(linear.tets), dtype=bool)
+    if isinstance(narrow_regions, Mapping) and linear.region_names is not None:
+        narrow = np.isin(linear.regions, [i for i, n in enumerate(linear.region_names) if n in narrow_regions])
+    impedance = {}
+    for tag, value in given.items():
+        where, beside = f"{name}[{tag!r}]", cut.beside[tag]
+        if setup is not None and np.any(_outside(cut.linear.nodes[cut.faces[tag][0][:, :3]], setup)):
+            raise ValueError(f"{where}: an interior impedance inside the PML layer is not modelled")
+        density, speed = float(rho[beside[0, 0]]), float(c[beside[0, 0]])
+        if isinstance(value, PerforatedPlate):
+            if np.any(narrow[beside]):
+                raise ValueError(f"{where}: the plate lies on a narrow region, and the end of a hole inside a narrow duct is not "
+                                 "modelled: give the impedance as a number")
+            if np.any(rho[beside] != density) or np.any(c[beside] != speed):
+                raise ValueError(f"{where}: mass_density or speed_of_sound is not the same all around the plate, and its holes hold one "
+                                 "gas: give the impedance as a number")
+        impedance[tag] = _layer_impedance(where, value, omega, density, speed, 3)
+        if cut.open_share[tag] > LARGEST_OPEN_SHARE:
+            warnings.warn(f"{where}: {cut.open_share[tag]:.0%} of its area lies in triangles with every node on the rim, where linear "
+                          "elements have no jump, so the layer is open there: use a finer mesh or a QuadraticMesh3D",
+                          PerforatedPlateWarning, stacklevel=3)
+    return cut, impedance
+
+
+def _touch_absorbers(given, impedance, cut, fluids, rho, omega):
+    """Add to ``impedance`` what the absorbers that touch a PerforatedPlate do to it, by its ``porous_contact``."""
+    density = rho.astype(complex)
+    for cells, own, _bulk in fluids.values():
+        density[cells] = own
+    for tag, plate in given.items():
+        if isinstance(plate, PerforatedPlate):
+            beside = cut.beside[tag]
+            impedance[tag] += _absorber_contact(f"interior_impedances[{tag!r}]", plate, omega, float(rho[beside[0, 0]]),
+                                                density[beside] - rho[beside])
+
+
+def _solve_direct(matrix, rhs):
+    """The solution of the sparse system, or the refusal of a resonance."""
+    try:
+        lu = splu(matrix)
+    except RuntimeError as exc:
+        raise ValueError("singular acoustic system: the frequency is a resonance of the cavity") from exc
+    # a pivot at rounding level of the largest marks a singular system: the frequency is a resonance
+    if not _pivots_accepted(matrix, lu):
+        raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
+    sol = lu.solve(rhs)
+    if not np.all(np.isfinite(sol)):
+        raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
+    return sol
+
+
+def _solve_with_jumps(system, rhs, pressure, fixed, cut, impedance, omega):
+    """(p, {tag: W}) of the cut mesh: ``system`` and ``rhs`` without the layers, ``pressure`` the values at ``fixed`` nodes."""
+    jumps = _Jumps(cut, fixed)
+    matrix = jumps.T.T @ sp.csr_matrix(system) @ jumps.T
+    layers = {}
+    for tag, z in impedance.items():
+        layers[tag] = jump, mass = jumps.jump(tag)
+        matrix = matrix - 1j * omega / z * (jump.T @ mass @ jump)
+    matrix = sp.csr_matrix(matrix)
+    y, free = jumps.unknowns(pressure), np.flatnonzero(~fixed)
+    scale = jumps.scale(matrix, ~fixed)
+    rhs = scale * (jumps.T.T @ rhs - matrix @ y)
+    matrix = sp.diags(scale) @ matrix @ sp.diags(scale)
+    y[free] = scale[free] * _solve_direct(matrix.tocsr()[free][:, free].tocsc(), rhs[free])
+    lost = {}
+    for tag, (jump, mass) in layers.items():
+        step = jump @ y                                              # p1 - p2 itself, not a difference of two pressures
+        lost[tag] = float(0.5 * (1 / impedance[tag]).real * sum(x @ (mass @ x) for x in (step.real, step.imag)))
+    return jumps.T @ y, lost
+
+
 def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound, prescribed_acoustic_pressure=None,
                                outward_normal_velocity=None, specific_acoustic_impedance=None, pml=None,
                                solver="direct", relative_tolerance=1e-10, narrow_regions=None,
-                               porous_regions=None):
+                               porous_regions=None, interior_impedances=None):
     """Complex pressure amplitude of a driven acoustic field (exp(-i omega t)).
 
     frequency (Hz, > 0); mass_density (kg/m^3) and speed_of_sound (m/s): positive real scalars or
@@ -509,6 +610,10 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     speed_of_sound); refused with pml and with solver="gmres". None (the default) leaves the solve unchanged.
     porous_regions: {region name: material of galerkin.porous_acoustics}, regions of sound absorbers in air of the region's
     mass_density and speed_of_sound; refused as narrow_regions is. The result then has porous_dissipation (W).
+    interior_impedances: {tag: a PerforatedPlate, or a complex Z = (p1 - p2) / v_n in Pa s/m, v_n from side 1 to side 2,
+    Re Z >= 0}, thin layers on faces inside the mesh across which the pressure jumps; a tag is a name of mesh.interior_faces
+    or of mesh.interface_names. The nodes on them are doubled in the result. A PerforatedPlate beside one of
+    ``porous_regions`` needs its ``porous_contact``. Needs solver="direct"; with pml, layers inside the inner box only.
     """
     if not isinstance(solver, str) or solver not in ("direct", "gmres"):
         raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
@@ -520,6 +625,20 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     f = _positive(frequency, "frequency")
     omega = 2.0 * np.pi * f
     rho, c = _material(linear, mass_density, speed_of_sound)
+    cut = None
+    if interior_impedances is not None:
+        refuse_tagged_text("interior_impedances", interior_impedances)
+        if not isinstance(interior_impedances, Mapping):
+            raise ValueError("interior_impedances must map tags of faces inside the mesh to a PerforatedPlate or a number")
+    if interior_impedances:
+        if solver != "direct":
+            raise ValueError('interior_impedances needs solver="direct"')
+        taken = {tag: name for name, tags in (("prescribed_acoustic_pressure", prescribed_acoustic_pressure),
+                                              ("outward_normal_velocity", outward_normal_velocity),
+                                              ("specific_acoustic_impedance", specific_acoustic_impedance)) for tag in tags or ()}
+        cut, layers = _interior_layers(linear, quad, interior_impedances, omega, rho, c, taken, narrow_regions,
+                                       None if pml is None else _pml_setup(pml, linear))
+        linear, quad = cut.linear, cut.space
     space_nodes = quad.num_nodes if quad is not None else linear.num_nodes
     fluids = None
     if porous_regions is not None:
@@ -543,6 +662,13 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     else:
         setup = _pml_setup(pml, linear)
         k_mat, m_mat = _pml_matrices(linear, quad, rho, c, setup, omega)
+    if cut is not None:
+        _touch_absorbers(interior_impedances, layers, cut, fluids or {}, rho, omega)
+        for tag, value in interior_impedances.items():
+            for name, (cells, *_fluid) in (fluids or {}).items():
+                if not isinstance(value, PerforatedPlate) and complex(value).imag < -SHEET_RATIO * complex(value).real and np.isin(
+                        cut.beside[tag], cells).any():
+                    warnings.warn(f"interior_impedances[{tag!r}]: {_sheet_text(name)}", PorousMaterialWarning, stacklevel=2)
     seen = set()
     pressure = _tag_faces(linear, quad, prescribed_acoustic_pressure or {}, "prescribed_acoustic_pressure")
     velocity = _tag_faces(linear, quad, outward_normal_velocity or {}, "outward_normal_velocity")
@@ -588,6 +714,14 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         nodes = np.unique(faces)
         p[nodes] = _complex_value(value, f"prescribed_acoustic_pressure[{tag!r}]")
         fixed[nodes] = True
+    if cut is not None:
+        p, lost = _solve_with_jumps(system, rhs, p, fixed, cut, layers, omega)
+        for array in (p, cut.cells, cut.origin, *(side for sides in cut.faces.values() for side in sides)):
+            array.flags.writeable = False
+        return AcousticPressure3DResult(
+            acoustic_pressure=p, porous_dissipation=0.0 if fluids is None else _porous_dissipation(linear, quad, fluids, p, omega),
+            interior_impedance_dissipation=lost, interior_transfer_impedance=layers, interior_impedance_faces=cut.faces,
+            cells=cut.cells, node_origin=cut.origin)
     free = np.flatnonzero(~fixed)
     rhs = rhs - system @ p
     if solver == "gmres":
@@ -604,18 +738,7 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         p[free] = sol
         p.flags.writeable = False
         return AcousticPressure3DResult(acoustic_pressure=p)
-    try:
-        matrix = system[free][:, free].tocsc()
-        lu = splu(matrix)
-    except RuntimeError as exc:
-        raise ValueError("singular acoustic system: the frequency is a resonance of the cavity") from exc
-    # a pivot at rounding level of the largest marks a singular system: the frequency is a resonance
-    if not _pivots_accepted(matrix, lu):
-        raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
-    sol = lu.solve(rhs[free])
-    if not np.all(np.isfinite(sol)):
-        raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
-    p[free] = sol
+    p[free] = _solve_direct(system[free][:, free].tocsc(), rhs[free])
     p.flags.writeable = False
     return AcousticPressure3DResult(acoustic_pressure=p, porous_dissipation=0.0 if fluids is None else
                                     _porous_dissipation(linear, quad, fluids, p, omega))
