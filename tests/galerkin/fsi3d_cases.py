@@ -439,3 +439,257 @@ def run_compliant_layer(*, mean=0.01, youngs=1e4, nu=0.3, **kw):
           "iterations": len(r3.coupling_history)}
     diff = {k: abs(q3[k] / q2[k] - 1) for k in ("uy_mid", "uy_max", "inflow_pressure")}
     return {"3d": q3, "2d": q2, "relative_difference": diff}
+
+
+# ----------------------------------------------------------------------------- interface edge nodes (A, B, Q)
+
+def plug_3d(n=2, scale=1.0):
+    """Gate A: a fluid box (0, 3) x (0, 1) x (0, 3) (y up) over a solid plug (1, 2) x (-1, 0) x (1, 2) in its floor, the
+    plug's top flush with the floor; n Kuhn cells per metre, every length times ``scale``. Tags: top (fluid, y = 1),
+    floor (fluid, y = 0), side (fluid), plug_x and plug_z (the plug's sides normal to x and z), base (y = -1). The
+    interface is the plug's top, and its boundary edges are shared with the fluid floor."""
+    xs = np.linspace(0.0, 3.0, 3 * n + 1)
+    ys = np.linspace(-1.0, 1.0, 2 * n + 1)
+    nodes, tets = kuhn_grid(xs, ys, xs)
+    c = nodes[tets].mean(axis=1)
+    fluid = c[:, 1] > 0
+    plug = (c[:, 1] < 0) & (c[:, 0] > 1) & (c[:, 0] < 2) & (c[:, 2] > 1) & (c[:, 2] < 2)
+    keep = fluid | plug
+    tets, regions = tets[keep], (~fluid[keep]).astype(np.int64)
+    used = np.unique(tets)
+    new = -np.ones(len(nodes), dtype=np.int64)
+    new[used] = np.arange(len(used))
+    nodes, tets = nodes[used], new[tets]
+    tets = _orient(nodes, tets)
+    locked = np.zeros(len(nodes), dtype=bool)
+    locked[np.unique(tets[regions == 1])] = True                       # interface (and plug) vertices
+    locked |= (np.abs(nodes[:, 1]) < 1e-12) | (np.abs(nodes[:, 0]) < 1e-12) | (np.abs(nodes[:, 0] - 3) < 1e-12) \
+        | (np.abs(nodes[:, 2]) < 1e-12) | (np.abs(nodes[:, 2] - 3) < 1e-12)
+    nodes, tets, regions = _split_locked(nodes, tets, regions, 0, locked)
+    tets = _orient(nodes, tets)
+    faces = Mesh3D(nodes, tets).outward_boundary_faces()
+    p = nodes[faces]
+    tag = np.empty(len(faces), dtype=object)
+    on = lambda axis, value: np.all(np.abs(p[:, :, axis] - value) <= 1e-12, axis=1)   # noqa: E731
+    below = np.all(p[:, :, 1] <= 1e-12, axis=1)
+    tag[on(1, 1.0)] = "top"
+    tag[on(1, 0.0)] = "floor"
+    tag[on(1, -1.0)] = "base"
+    tag[~below & (on(0, 0.0) | on(0, 3.0) | on(2, 0.0) | on(2, 3.0))] = "side"
+    tag[below & ~on(1, 0.0) & ~on(1, -1.0) & (on(0, 1.0) | on(0, 2.0))] = "plug_x"
+    tag[below & ~on(1, 0.0) & ~on(1, -1.0) & (on(2, 1.0) | on(2, 2.0))] = "plug_z"
+    if any(t is None for t in tag):
+        raise RuntimeError("an untagged exterior face")
+    tagged = {t: faces[tag == t] for t in ("top", "floor", "side", "base", "plug_x", "plug_z")}
+    return Mesh3D(nodes * scale, tets, regions=regions, region_names=["fluid", "solid"], tagged_faces=tagged)
+
+
+PLUG_FLOW = {"floor": (0.0, 0.0, 0.0), "side": (0.0, 0.0, 0.0)}
+PLUG_SUPPORTS = {"plug_x": (0.0, None, None), "plug_z": (None, None, 0.0), "base": (None, 0.0, None)}
+
+
+def run_plug_3d(n=2, *, p=10.0, youngs=1e6, nu=0.3, scale=1.0, **kw):
+    """Gate A: the load ratio -sum F_y / (p A), the interface vertices' u_y over the closed form (mean, edge max) and
+    their worst relative error."""
+    from galerkin import fsi3d
+    mesh = plug_3d(n, scale)
+    result = fsi3d.solve_fsi_steady_3d(mesh, mass_density=1.0, dynamic_viscosity=1.0, prescribed_velocity=PLUG_FLOW,
+                                       traction={"top": (0.0, -p, 0.0)}, youngs_modulus=youngs, poisson_ratio=nu,
+                                       prescribed_displacement=PLUG_SUPPORTS, **kw)
+    exact = pressure_cube_closed_form(youngs, nu, p) * scale
+    solid_q = result.solid_mesh
+    nv = solid_q.linear_mesh.num_nodes
+    top = np.asarray(result.interface_nodes)
+    top = top[top < nv]
+    x = np.asarray(solid_q.nodes)[top] / scale
+    edge = (np.abs(x[:, 0] - 1) < 1e-9) | (np.abs(x[:, 0] - 2) < 1e-9) | (np.abs(x[:, 2] - 1) < 1e-9) \
+        | (np.abs(x[:, 2] - 2) < 1e-9)
+    ratio = np.asarray(result.solid.displacement)[top, 1] / exact
+    load = -float(np.asarray(result.interface_force)[:, 1].sum()) / (p * scale ** 2)
+    return {"load_ratio": load, "mean_uy_ratio": float(ratio.mean()), "edge_max_uy_ratio": float(ratio[edge].max()),
+            "worst_uy_error": float(np.max(np.abs(ratio - 1))), "iterations": len(result.coupling_history)}, result
+
+
+def lubrication_layer(nx_points=2001, *, mean=0.01, mu=1.0, height=0.1, thickness=0.1, length=1.0, youngs=1e4,
+                      nu=0.3):
+    """1D lubrication over a layer in confined compression: dp/dx = -12 mu q / h^3, h = H + p t / M, p(L) = 0,
+    M = lambda + 2 mu_s; returns (x, u_y = -p t / M)."""
+    from scipy.integrate import solve_ivp
+    lam, mus = youngs * nu / ((1 + nu) * (1 - 2 * nu)), youngs / (2 * (1 + nu))
+    m = lam + 2 * mus
+    q = mean * height
+    x = np.linspace(length, 0.0, nx_points)
+    sol = solve_ivp(lambda _x, p: -12 * mu * q / (height + p * thickness / m) ** 3, (length, 0.0), [0.0], t_eval=x,
+                    rtol=1e-12, atol=1e-14)
+    return x[::-1], -sol.y[0][::-1] * thickness / m
+
+
+def run_roller_layer_3d(nx=28, *, ends=(0.0, None, None), outflow=None, youngs=1e4, **kw):
+    """Gate B: gate C's slab with the layer's ends on rollers; max |u_y| of the interface vertices over the
+    lubrication value at x = 0, u_y at x = 0.5 over lubrication, and the result."""
+    from galerkin import fsi3d
+    m2 = compliant_layer_2d(nx=nx)
+    base = _channel_profile(0.01, 0.1)
+    prof = lambda y: np.maximum(base(y), 0.0)          # noqa: E731  (zero below the floor, where the edge moves)
+    bc = {"inflow": lambda pts: np.column_stack([prof(pts[:, 1]), 0 * pts[:, 1], 0 * pts[:, 1]]),
+          "wall": (0.0, 0.0, 0.0), "z0": (None, None, 0.0), "z1": (None, None, 0.0)}
+    if outflow is not None:
+        bc["outflow"] = outflow
+    supports = {"base": (0.0, 0.0, 0.0), "z0": (None, None, 0.0), "z1": (None, None, 0.0)}
+    if ends is not None:
+        supports["ends"] = ends
+    result = fsi3d.solve_fsi_steady_3d(slab(m2), mass_density=1.0, dynamic_viscosity=1.0, prescribed_velocity=bc,
+                                       youngs_modulus=youngs, poisson_ratio=0.3, prescribed_displacement=supports, **kw)
+    xl, ul = lubrication_layer(youngs=youngs)
+    s3 = result.solid_mesh
+    x3 = np.asarray(s3.nodes)[:s3.linear_mesh.num_nodes]
+    on = np.flatnonzero(np.abs(x3[:, 1]) < 1e-12)
+    u = np.asarray(result.solid.displacement)[on]
+    mid = float(np.mean(u[np.abs(x3[on, 0] - 0.5) < 1e-12, 1]))
+    return {"max_uy_ratio": float(np.max(np.abs(u[:, 1])) / abs(ul[0])),
+            "mid_uy_ratio": mid / float(np.interp(0.5, xl, ul)),
+            "inflow_pressure": float(np.mean(np.asarray(result.flow.pressure)[
+                np.abs(np.asarray(result.flow.mesh.linear_mesh.nodes)[:, 0]) < 1e-12])),
+            "iterations": len(result.coupling_history)}, result
+
+
+def couette_poiseuille_channel(n=4):
+    """Gate Q: a duct (0, 1) x (0, 0.25) x (0, 0.25) over a solid floor (0, 1) x (-0.25, 0) x (0, 0.25); tags inflow,
+    outflow, lid (y = 0.25), z0, z1 (both regions), ends (the solid's x faces), base."""
+    xs = np.linspace(0.0, 1.0, 4 * n + 1)
+    ys = np.linspace(-0.25, 0.25, 2 * n + 1)
+    zs = np.linspace(0.0, 0.25, n + 1)
+    nodes, tets = kuhn_grid(xs, ys, zs)
+    regions = (nodes[tets].mean(axis=1)[:, 1] < 0).astype(np.int64)
+    tets = _orient(nodes, tets)
+    locked = (np.abs(nodes[:, 1]) < 1e-12) | (np.abs(nodes[:, 1] - 0.25) < 1e-12) | (np.abs(nodes[:, 0]) < 1e-12)
+    nodes, tets, regions = _split_locked(nodes, tets, regions, 0, locked)
+    tets = _orient(nodes, tets)
+    faces = Mesh3D(nodes, tets).outward_boundary_faces()
+    p = nodes[faces]
+    on = lambda axis, value: np.all(np.abs(p[:, :, axis] - value) <= 1e-12, axis=1)   # noqa: E731
+    up = np.all(p[:, :, 1] >= -1e-12, axis=1)
+    tagged = {"inflow": faces[on(0, 0.0) & up], "outflow": faces[on(0, 1.0) & up], "lid": faces[on(1, 0.25)],
+              "z0": faces[on(2, 0.0)], "z1": faces[on(2, 0.25)], "ends": faces[(on(0, 0.0) | on(0, 1.0)) & ~up],
+              "base": faces[on(1, -0.25)]}
+    return Mesh3D(nodes, tets, regions=regions, region_names=["fluid", "solid"], tagged_faces=tagged)
+
+
+#: gate Q: the duct's lid speed (m/s), the Poiseuille amplitude G (1/(m s)) and the fluid
+Q_LID, Q_G, Q_RHO, Q_MU, Q_H = 0.1, 2.0, 1000.0, 0.01, 0.25
+
+
+def q_velocity(points):
+    y = points[:, 1]
+    return np.column_stack([Q_LID * y / Q_H + Q_G * y * (Q_H - y), 0 * y, 0 * y])
+
+
+def q_pressure(x):
+    return 2 * Q_MU * Q_G * (1.0 - x)
+
+
+def couette_poiseuille_load(n=2):
+    """Gate Q: the fluid's interface P2 forces of the coupling for the exact Couette + Poiseuille flow of the duct
+    against the consistent load of its exact traction on the interface (mu u'(0), -p(x), 0); (worst error over the
+    largest exact nodal load at all interface nodes, the same at the nodes on no other face)."""
+    from galerkin import fsi3d
+    from galerkin.navier_stokes3d import solve_navier_stokes_3d
+    mesh = couette_poiseuille_channel(n)
+
+    def outflow(points):
+        y = points[:, 1]
+        return np.column_stack([0 * y, Q_MU * (Q_LID / Q_H + Q_G * (Q_H - 2 * y)), 0 * y])
+    bc = {"inflow": q_velocity, "lid": (Q_LID, 0.0, 0.0), "z0": (None, None, 0.0), "z1": (None, None, 0.0)}
+    traction = {"outflow": outflow}
+    problem, _rest = fsi3d._prepare(mesh, mass_density=Q_RHO, dynamic_viscosity=Q_MU, prescribed_velocity=bc,
+                                    traction=traction, youngs_modulus=1e6, poisson_ratio=0.3,
+                                    prescribed_displacement={"base": (0.0, 0.0, 0.0)})
+    flow = solve_navier_stokes_3d(problem.fluid, mass_density=Q_RHO,
+                                  dynamic_viscosity=Q_MU, prescribed_velocity=problem.velocity_bc, traction=traction)
+    force = problem.fluid_force(flow, traction)
+    fluid_q = QuadraticMesh3D(problem.fluid)
+    wet = {"interface": lambda pts: np.column_stack([np.full(len(pts), Q_MU * (Q_LID / Q_H + Q_G * Q_H)),
+                                                     -q_pressure(pts[:, 0]), 0 * pts[:, 0]])}
+    exact = fsi3d._traction_load(fluid_q, wet)[problem.interface.nodes]
+    scale = float(np.max(np.abs(exact)))
+    err = np.max(np.abs(force - exact), axis=1) / scale
+    nodes = problem.interface.nodes
+    others = np.zeros(fluid_q.num_nodes, dtype=bool)
+    for tag, faces in fluid_q.tagged_faces.items():
+        if tag != "interface":
+            others[np.asarray(faces).ravel()] = True
+    inner = ~others[nodes]
+    flow_error = float(np.max(np.abs(np.asarray(flow.velocity) - q_velocity(np.asarray(fluid_q.nodes)))))
+    return {"worst_error": float(err.max()), "inner_error": float(err[inner].max()),
+            "edge_error": float(err[~inner].max()), "flow_error": flow_error, "edge_nodes": int((~inner).sum())}
+
+
+# ----------------------------------------------------------------------------- thin solids (locking)
+
+def cell_length_over_thickness(nodes, tets):
+    """Per tetrahedron: the square root of the ratio of the middle to the smallest eigenvalue of the second moment of
+    its vertices about their centroid (fsi3d's measure of a thin cell; about h/t for the Kuhn cells of h x h x t)."""
+    p = np.asarray(nodes, dtype=float)[np.asarray(tets)]
+    c = p - p.mean(axis=1, keepdims=True)
+    lam = np.linalg.eigvalsh(np.einsum("tki,tkj->tij", c, c))
+    return np.sqrt(lam[:, 1] / lam[:, 0])
+
+
+def clamped_plate(thickness, n, *, youngs=1e9, nu=0.3):
+    """A clamped square plate L = 1 m of one layer of P2 tetrahedra (n x n x 1 Kuhn cells) under a uniform pressure
+    q on its top (Kirchhoff centre deflection 1e-3 t): the centre deflection (mean of the top and bottom vertices) over
+    Kirchhoff's 0.00126 q L^4 / D, h/t and the largest cell length over thickness of fsi3d's warning."""
+    from galerkin.hyperelasticity3d import StVenantKirchhoff, solve_hyperelastic_3d
+    xs = np.linspace(0.0, 1.0, n + 1)
+    nodes, tets = kuhn_grid(xs, xs, [0.0, thickness])
+    tets = _orient(nodes, tets)
+    faces = Mesh3D(nodes, tets).outward_boundary_faces()
+    p = nodes[faces]
+    top = np.all(np.abs(p[:, :, 2] - thickness) < 1e-12, axis=1)
+    side = np.all(np.abs(p[:, :, 0]) < 1e-12, axis=1) | np.all(np.abs(p[:, :, 0] - 1) < 1e-12, axis=1) \
+        | np.all(np.abs(p[:, :, 1]) < 1e-12, axis=1) | np.all(np.abs(p[:, :, 1] - 1) < 1e-12, axis=1)
+    mesh = Mesh3D(nodes, tets, tagged_faces={"top": faces[top], "side": faces[side], "bottom": faces[~top & ~side]})
+    qmesh = QuadraticMesh3D(mesh)
+    d = youngs * thickness ** 3 / (12 * (1 - nu ** 2))
+    kirchhoff = 1e-3 * thickness
+    q = kirchhoff * d / 0.00126
+    held = {(int(k), c): 0.0 for k in np.unique(qmesh.tagged_faces["side"]) for c in range(3)}
+    r = solve_hyperelastic_3d(qmesh, youngs_modulus=youngs, poisson_ratio=nu, prescribed_displacement=held,
+                              model=StVenantKirchhoff(), traction={"top": (0.0, 0.0, -q)}, load_steps=1)
+    centre = [vertex_at(qmesh, (0.5, 0.5, 0.0)), vertex_at(qmesh, (0.5, 0.5, thickness))]
+    w = -float(np.mean(np.asarray(r.displacement)[centre, 2]))
+    return {"thickness": thickness, "n": n, "h_over_t": 1.0 / n / thickness, "ratio": w / kirchhoff,
+            "cell_ratio": float(np.max(cell_length_over_thickness(nodes, tets)))}
+
+
+def thin_solid_channel():
+    """The small duct with a solid 0.1 x 0.01 x 0.1 on its floor, cells 0.1 x 0.01 x 0.05 (cell length over thickness
+    about 5 to 10)."""
+    xs = np.linspace(0.0, 0.6, 7)
+    ys = np.array([0.0, 0.01, 0.1, 0.2, 0.3])
+    zs = np.linspace(0.0, 0.1, 3)
+    tags = {(0, 0.0): "inflow", (0, 0.6): "outflow", (1, 0.0): "wall", (1, 0.3): "wall", (2, 0.0): "side",
+            (2, 0.1): "side"}
+    return tagged_box_mesh(xs, ys, zs, ((0.2, 0.3), (0.0, 0.01), (0.0, 0.1)), tags, ("inflow", "wall"))
+
+
+def unpaired_channel():
+    """The small duct with the nodes of the block's downstream face (x = 0.3) doubled for the solid: that face and the
+    faces of the block's top next to it are not shared; both sides of them carry the tag "wet"."""
+    mesh = small_channel()
+    nodes, tets, regions = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets), np.asarray(mesh.regions)
+    on = np.flatnonzero((np.abs(nodes[:, 0] - 0.3) < 1e-12) & (nodes[:, 1] <= 0.1 + 1e-12))
+    new = len(nodes) + np.arange(len(on))
+    remap = np.arange(len(nodes))
+    remap[on] = new
+    tets = tets.copy()
+    tets[regions == 1] = remap[tets[regions == 1]]
+    nodes = np.vstack([nodes, nodes[on]])
+    faces = Mesh3D(nodes, tets).outward_boundary_faces()
+    p = nodes[faces]
+    tag = np.full(len(faces), "wet", dtype=object)
+    for (axis, value), name in {(0, 0.0): "inflow", (0, 0.6): "outflow", (1, 0.0): "wall", (1, 0.3): "wall",
+                                (2, 0.0): "side", (2, 0.1): "side"}.items():
+        tag[np.all(np.abs(p[:, :, axis] - value) <= 1e-12, axis=1)] = name
+    tagged = {t: faces[tag == t] for t in set(tag.tolist())}
+    return Mesh3D(nodes, tets, regions=regions, region_names=["fluid", "solid"], tagged_faces=tagged)

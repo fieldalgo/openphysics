@@ -149,6 +149,59 @@ def _momentum_residual(qmesh, velocity, pressure, rho, mu):
     return out, convective
 
 
+def _owning_tets(qmesh, faces):
+    """(tet, position (F, 3) of the face's three corners among the tet's four vertices) of exterior faces (F, >= 3)."""
+    linear = qmesh.linear_mesh
+    n = linear.num_nodes
+    tet_faces = linear.tets[:, OUTWARD_FACES].reshape(-1, 3)
+    keys = _face_keys(tet_faces, n)
+    order = np.argsort(keys)
+    want = _face_keys(np.asarray(faces)[:, :3], n)
+    at = order[np.searchsorted(keys[order], want)]
+    if not np.array_equal(keys[at], want):
+        raise RuntimeError("a boundary face is not a face of the mesh")
+    tet = at // 4
+    corners = np.asarray(faces)[:, :3]
+    position = np.argmax(linear.tets[tet][:, None, :] == corners[:, :, None], axis=2)
+    return tet, position
+
+
+def _wall_share(qmesh, velocity, pressure, mu, faces, held):
+    """int (sigma_h n)_i phi_a dS over exterior P2 faces (F, 6) of ``qmesh``, in the components ``held`` (F, 3) only:
+    (n2, 3). sigma_h = -p_h I + mu (grad u_h + grad u_h^T) of the tetrahedron that owns the face, n its outward normal
+    (the discrete traction of that face on the fluid), by the degree-6 face rule."""
+    out = np.zeros((qmesh.num_nodes, 3))
+    if not len(faces):
+        return out
+    linear = qmesh.linear_mesh
+    gradients, _volumes = _adapter.geometry(linear)
+    tet, position = _owning_tets(qmesh, faces)
+    nq = len(_common.FACE_POINTS)
+    bary = np.zeros((len(faces), nq, 4))
+    rows = np.arange(len(faces))[:, None]
+    for k in range(3):
+        bary[rows, :, position[:, k:k + 1]] = _common.FACE_POINTS[None, :, k:k + 1].transpose(0, 2, 1)
+    values, deriv = _adapter.tet10_basis(bary.reshape(-1, 4))
+    values = values.reshape(len(faces), nq, 10)
+    deriv = deriv.reshape(len(faces), nq, 10, 4)
+    grad = np.einsum("fqnk,fki->fqni", deriv, gradients[tet])                   # (F, Q, 10, 3)
+    local = np.asarray(velocity, dtype=float)[qmesh.tets[tet]]                  # (F, 10, 3)
+    gu = np.einsum("fqnj,fnc->fqcj", grad, local)
+    p = np.einsum("fqk,fk->fq", bary, np.asarray(pressure, dtype=float)[linear.tets[tet]])
+    sigma = mu * (gu + np.swapaxes(gu, -1, -2)) - p[..., None, None] * np.eye(3)
+    nodes = np.asarray(linear.nodes)
+    corners = nodes[np.asarray(faces)[:, :3]]
+    cross = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    area2 = np.linalg.norm(cross, axis=1)
+    normal = cross / area2[:, None]
+    inward = nodes[linear.tets[tet]].mean(axis=1) - corners.mean(axis=1)
+    normal[np.einsum("fi,fi->f", normal, inward) > 0] *= -1.0                   # out of the fluid
+    t = np.einsum("fqij,fj->fqi", sigma, normal) * np.asarray(held, dtype=float)[:, None, :]
+    w = area2[:, None] * _common.FACE_WEIGHTS[None, :]
+    np.add.at(out, qmesh.tets[tet], np.einsum("fq,fqn,fqi->fni", w, values, t))
+    return out
+
+
 def _tag_nodes(qmesh, tags):
     if isinstance(tags, str):
         tags = (tags,)
@@ -494,6 +547,36 @@ class _Problem:
         self.velocity_bc["interface"] = (0.0, 0.0, 0.0)
         self.traction = None if traction is None else dict(traction)
         self.positions = self.X0
+        # the faces with a prescribed velocity that touch an interface node, with the components they hold
+        lifted = QuadraticMesh3D(fluid).tagged_faces
+        on_interface = np.zeros(QuadraticMesh3D(fluid).num_nodes, dtype=bool)
+        on_interface[interface.nodes] = True
+        faces, held = [np.zeros((0, 6), dtype=np.int64)], [np.zeros((0, 3), dtype=bool)]
+        self.share_tags = []
+        for tag, value in prescribed_velocity.items():
+            f = np.asarray(lifted[tag], dtype=np.int64)
+            f = f[on_interface[f].any(axis=1)]
+            if len(f):
+                mask = np.zeros(3, dtype=bool)
+                mask[list(_held_components(value))] = True
+                faces.append(f)
+                held.append(np.broadcast_to(mask, (len(f), 3)))
+                self.share_tags.append(tag)
+        self.share_faces, self.share_held = np.concatenate(faces), np.concatenate(held)
+
+
+    def fluid_force(self, flow, traction):
+        """The force (M, 3) of the fluid on the solid at the fluid's interface P2 nodes."""
+        residual, _conv = _momentum_residual(flow.mesh, flow.velocity, flow.pressure, self.rho, self.mu)
+        # an interface node on another face: the residual there is the reaction of the boundary around it, the
+        # interface's share and the other face's. A traction face's share is its traction load (a face without data:
+        # zero); a face with a prescribed velocity takes, in the components it holds, the integral of its discrete
+        # traction (and zero, its natural traction, in a free one)
+        if traction is not None:
+            residual = residual - _traction_load(flow.mesh, traction)
+        residual = residual - _wall_share(flow.mesh, flow.velocity, flow.pressure, self.mu, self.share_faces,
+                                          self.share_held)
+        return -residual[self.interface.nodes]
 
     def volume_ratio(self):
         """The smallest volume of a tetrahedron of the last moved fluid mesh over its reference volume."""
@@ -527,10 +610,7 @@ class _Problem:
                                       history) from error
         if not np.array_equal(flow.edges, self.fluid_q_edges):
             raise RuntimeError("the moved fluid mesh changed its P2 numbering")
-        residual, _conv = _momentum_residual(flow.mesh, flow.velocity, flow.pressure, self.rho, self.mu)
-        if traction is not None:                     # a traction face sharing interface nodes: its load is not the body's
-            residual = residual - _traction_load(flow.mesh, traction)
-        fluid_force = -residual[interface.nodes]
+        fluid_force = self.fluid_force(flow, traction)
         nodes, load = interface.transfer(fluid_force)
         force = {}
         for n, f in zip(np.asarray(nodes).tolist(), load):

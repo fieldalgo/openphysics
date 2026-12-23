@@ -182,9 +182,23 @@ def test_coupled_state_balances_and_transfers_exactly(coupled, record_property):
     f1 = float(np.max(np.abs(r.interface_force.sum(axis=0) - total)) / np.linalg.norm(total))
     record_property("f1", f1)
     assert f1 <= 1e-13, f1
-    # the fluid's interface force is minus its residual on the interface nodes of the returned flow
-    force = fsi3d.fluid_boundary_force_3d(r.flow, "interface", mass_density=RHO, dynamic_viscosity=MU)
-    assert np.allclose(force, total, rtol=1e-12, atol=0)
+    # the fluid's interface force is minus its residual on the interface nodes of the returned flow, less, at the
+    # interface nodes on another face (the floor's wall, the slip sides), that face's discrete traction share
+    problem, _rest = _prepare(c3.small_channel())
+    residual, _c = fsi3d._momentum_residual(r.flow.mesh, r.flow.velocity, r.flow.pressure, RHO, MU)
+    nodes = np.asarray(r.fluid_interface_nodes)
+    fluid_q = r.flow.mesh
+    elsewhere = np.zeros(fluid_q.num_nodes, dtype=bool)
+    for tag, faces in fluid_q.tagged_faces.items():
+        if tag != "interface":
+            elsewhere[np.asarray(faces).ravel()] = True
+    inner = ~elsewhere[nodes]
+    assert inner.any() and (~inner).any()
+    assert np.allclose(r.fluid_interface_force[inner], -residual[nodes[inner]], rtol=1e-12, atol=0)
+    share = fsi3d._wall_share(fluid_q, r.flow.velocity, r.flow.pressure, MU, problem.share_faces, problem.share_held)
+    scale = np.max(np.abs(r.fluid_interface_force))
+    assert np.max(np.abs(r.fluid_interface_force + residual[nodes] - share[nodes])) <= 1e-12 * scale
+    assert np.max(np.abs(share[nodes[~inner]])) > 1e-6 * scale             # the shares are not nothing
     # solid equilibrium: the reactions balance the applied loads
     load_norm = np.linalg.norm(r.solid.applied_force)
     assert np.linalg.norm(r.solid.reaction_force.sum(axis=0) + r.solid.applied_force.sum(axis=0)) <= 1e-9 * load_norm
