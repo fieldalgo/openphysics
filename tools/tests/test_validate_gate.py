@@ -253,6 +253,26 @@ def action(name):
     return load(ROOT / ".github" / "actions" / name / "action.yml")["runs"]["steps"]
 
 
+def test_every_job_takes_gmshs_libraries_from_the_one_action():
+    # A run has more than thirty of these jobs; each fetched 15 MB of package lists for two files of 185 kB, and
+    # one slow mirror failed the run.
+    folder = ROOT / ".github" / "actions" / "gmsh-libraries"
+    jobs = load()["jobs"]
+    users = {name for name, job in jobs.items() for step in job.get("steps", [])
+             if step.get("uses") == "./.github/actions/gmsh-libraries"}
+    assert users == {"linux-py312", "installed-tests", "studio-3d-faces-browser"}
+    assert "./.github/actions/gmsh-libraries" in [step.get("uses") for step in action("source-tests")]
+    for file in (VALIDATE, folder.parent / "source-tests" / "action.yml"):
+        assert "apt-get" not in file.read_text(encoding="utf-8"), file
+    cache = next(step for step in action("gmsh-libraries") if "actions/cache" in step.get("uses", ""))["with"]
+    assert "steps.machine.outputs.image" in cache["key"] and "install.sh" in cache["key"]
+    # what was downloaded is tried first, every apt call is bounded, and the end without the libraries is an error
+    script = (folder / "install.sh").read_text(encoding="utf-8")
+    assert script.count("apt-get -o") == 1 and 'sudo timeout -k 5 "$limit" apt-get' in script
+    assert script.index("\ninstall_files && exit 0") < script.index("\ndownload && exit 0")
+    assert script.rstrip().endswith("exit 1") and "::error::" in script
+
+
 def test_the_solidcraft_cache_follows_the_pinned_build():
     # The checkout with its build is reused only for the same build.py (revision, flags) and toolchain, and
     # only when the worker itself has to be rebuilt.
