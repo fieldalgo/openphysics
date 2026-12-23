@@ -60,14 +60,16 @@ derivative, advection, reaction and source (the P1 element diffusion term is zer
 
 with `u_K` the centroid velocity, `h_K = 2|u_K| / Σ_a |u_K·∇λ_a|` the streamline length, `D_u = u_Kᵀ D u_K/|u_K|²`
 and `σ_K = |∂R_i/∂c_i|` at the centroid. τ is held fixed within a Newton iteration, so the Jacobian is exact for it. In
-a transient run τ is held for a whole step at the state at the start of the step; that choice was made after the
-registration and is reported as post hoc. The weighting velocity u_K of the SUPG test function is held with it,
-at the step's start time, for both stages and the mass matrix. Before 2026-12-23 it followed each stage's time, so
+a transient run τ is held for a whole step, from the state at the start of the step; that choice was made after the
+registration and is reported as post hoc. The weighting velocity u_K of the SUPG test function is held with it for
+both stages and the mass matrix, and both take the velocity at the middle of the step. Before 2026-12-23 it followed each stage's time, so
 with a velocity that varies in time TR-BDF2 with SUPG was first order and the step balance closed only to about 1e-5
-to 7e-4 (independent review). With the weight held at the step's start the balance closes to round-off, and a
-velocity that varies slowly gives order 2. A velocity that varies strongly in time does not: u = (0.6 + 0.5 sin 6t,
-0.2 cos 5t) gives orders 1.33 to 1.48 with SUPG (the second review; 0.73 to 1.6 on a 16 × 16 unit square here),
-against 2.00 without SUPG and 2.02 with a steady velocity. In that case TR-BDF2 with SUPG is first order. Nothing is clipped: each result reports each species' minimum and the count
+to 7e-4 (independent review). Holding the weight closes the balance to round-off. Held at the step's start
+it gave order 2 only for a velocity that varies slowly: u = (0.6 + 0.5 sin 6t, 0.2 cos 5t) gave orders 1.33 to 1.48
+with SUPG (the second review; 0.73 to 1.6 on a 16 × 16 unit square here), against 2.00 without SUPG. Taken at the
+middle of the step, the same case gives 1.97 to 2.04 at D = 1e-4 to 1e-2 (1.90 and 2.06 in the test on a 12 × 12
+square), and the balance still closes to about 1e-14. The middle-of-step choice was made after the review (post
+hoc). Nothing is clipped: each result reports each species' minimum and the count
 of nodes below zero.
 
 ### Solution
