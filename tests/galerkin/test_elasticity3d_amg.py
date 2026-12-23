@@ -318,7 +318,7 @@ def test_def_a_body_reaching_far_from_its_supports_is_factored_with_the_same_byt
     mesh = box_mesh(0.036, 0.01, 0.01, 36, 12, 10)
     face = np.flatnonzero(mesh.nodes[:, 0] <= 1e-12)
     support = {(int(i), c): 0.0 for i in face for c in range(3)}
-    assert e3.support_reach(mesh.nodes, [3 * i + c for i, c in support]) > e3._REACH_LIMIT
+    assert e3.support_reach(mesh.nodes, [3 * i + c for i, c in support]) > e3.REACH_LIMIT
     plain = e3.ElasticEquilibrium(mesh, prescribed_displacement=support, body_force_density=(0, 0, -7.8e4), **STEEL)
     with_amg = e3.ElasticEquilibrium(mesh, prescribed_displacement=support, body_force_density=(0, 0, -7.8e4),
                                      **STEEL, **AMG)

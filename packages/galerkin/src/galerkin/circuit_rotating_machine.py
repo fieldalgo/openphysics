@@ -140,7 +140,7 @@ class _TurningField:
         if c not in self.factors:
             rows = []
             for m, side in enumerate(self.sides):
-                step = _machine._SideStep(side, c, [], [], self.depth)
+                step = _machine.SideStep(side, c, [], [], self.depth)
                 inner = self.part(m, self.load)[step.inner]
                 y = step.lu.solve(np.ascontiguousarray(inner))
                 rows.append(SimpleNamespace(step=step, load=inner, y=y, g=-(step.bx @ y)))
@@ -281,21 +281,22 @@ def solve_circuit_rotating_machine(rotor_mesh, stator_mesh, *, time, rotor_angle
         No run takes over the currents of another.
     time_integration: "bdf2" (one backward-Euler step, then BDF2; the default) or "backward_euler".
     """
-    _machine._check_text(time=time, relative_permeability=relative_permeability, length=length,
+    _machine.refuse_text_values(time=time, relative_permeability=relative_permeability, length=length,
                          electrical_conductivity=electrical_conductivity,
                          prescribed_magnetic_vector_potential=prescribed_magnetic_vector_potential)
-    _machine._refuse_live(relative_permeability=relative_permeability, length=length,
+    _machine.refuse_live_values(relative_permeability=relative_permeability, length=length,
                           electrical_conductivity=electrical_conductivity)
-    length = _machine._length(length)
-    t, dt = _circuit._times(time)
-    scheme = _transient._scheme(time_integration)
-    if not isinstance(initial_state, str) or initial_state not in _machine._STARTS:
-        raise ValueError(f"initial_state must be one of {_machine._STARTS}, not {initial_state!r}")
-    angles = _machine._angles(rotor_angle, t, "rotor_angle")
+    length = _machine.checked_length(length)
+    t, dt = _circuit.checked_times(time)
+    scheme = _transient.scheme_name(time_integration)
+    if not isinstance(initial_state, str) or initial_state not in _machine.STARTS:
+        raise ValueError(f"initial_state must be one of {_machine.STARTS}, not {initial_state!r}")
+    angles = _machine.rotor_angles(rotor_angle, t, "rotor_angle")
     walls = prescribed_magnetic_vector_potential
-    rotor, stator, order, band = _machine._setup(rotor_mesh, stator_mesh, relative_permeability, permanent_magnet,
-                                                 electrical_conductivity, windings, walls, integration_annulus_radii)
-    shifts = np.array(_machine._shift(angles, len(stator.circle)))
+    rotor, stator, order, band = _machine.machine_setup(
+        rotor_mesh, stator_mesh, relative_permeability, permanent_magnet, electrical_conductivity, windings, walls,
+        integration_annulus_radii)
+    shifts = np.array(_machine.band_shift(angles, len(stator.circle)))
     _check_rotor_steps(shifts, 2*np.pi/len(stator.circle))
     split, size = len(stator.mesh.nodes), len(stator.mesh.nodes) + len(rotor.mesh.nodes)
     flux = length if INJECT["linkage_length"] else 1.0
@@ -306,10 +307,10 @@ def solve_circuit_rotating_machine(rotor_mesh, stator_mesh, *, time, rotor_angle
             load[offset:offset + len(values)] = values
             return load
         for w, name in enumerate(side.windings):
-            branches[name] = _circuit._Branch(column(side.winding_load[:, w]), flux)
+            branches[name] = _circuit.Branch(column(side.winding_load[:, w]), flux)
         for m, name in enumerate(side.conductors):
             cells = side.conductor_of == m
-            conductors[name] = _circuit._Branch(column(side.conductor_load[:, m]/length), length,
+            conductors[name] = _circuit.Branch(column(side.conductor_load[:, m]/length), length,
                                                 float(np.sum(side.sigma[cells]*side.area[cells]))/length)
     both = sorted(set(branches) & set(conductors))
     if both:
@@ -317,20 +318,20 @@ def solve_circuit_rotating_machine(rotor_mesh, stator_mesh, *, time, rotor_angle
     named = [e.name for e in circuit.elements if isinstance(e, _circuit.FieldBranch)] \
         if isinstance(circuit, _circuit.Circuit) else []
     branches |= {name: conductors[name] for name in named if name in conductors}
-    _circuit._check_branches(circuit, order + [n for n in conductors if n in named])
+    _circuit.check_branches(circuit, order + [n for n in conductors if n in named])
     constant = not isinstance(walls, Mapping) or not any(callable(v) for v in walls.values())
-    kept = _machine._wall_values(stator, walls, t[0]) if constant else None
+    kept = _machine.wall_values_at(stator, walls, t[0]) if constant else None
 
     def held(at):
-        return kept if constant else _machine._wall_values(stator, walls, t[0] if at is None else at)
-    system = _circuit._System(circuit, branches, lambda load, scale: _TurningField(
+        return kept if constant else _machine.wall_values_at(stator, walls, t[0] if at is None else at)
+    system = _circuit.CircuitSystem(circuit, branches, lambda load, scale: _TurningField(
         rotor, stator, shifts, length, load, scale, held, initial_state == "magnetostatic"))
-    a, rate, x, volts, amps, record = _circuit._march(system, t, dt, scheme)
+    a, rate, x, volts, amps, record = _circuit.march_circuit(system, t, dt, scheme)
     work, _ = _coupling_work(system.model, a, rate, shifts, dt)
     values = {"stator": a[:, :split], "rotor": a[:, split:]}
     rates = {"stator": rate[:, :split], "rotor": rate[:, split:]}
     density = {side.label: side.flux_density(values[side.label]) for side in (rotor, stator)}
-    torque = _machine._torque((rotor, stator), (values["rotor"], values["stator"]), band, length)
+    torque = _machine.machine_torque((rotor, stator), (values["rotor"], values["stator"]), band, length)
     loss = np.zeros(len(t))
     for side in (rotor, stator):
         if side.conductors:
@@ -339,7 +340,7 @@ def solve_circuit_rotating_machine(rotor_mesh, stator_mesh, *, time, rotor_angle
             local = drive[:, side.conductor_of[cells], None] - rates[side.label][:, side.mesh.triangles[cells]]
             loss += length*np.sum(side.sigma[cells]*side.area[cells]/12
                                   * (np.sum(local**2, axis=2) + local.sum(axis=2)**2), axis=1)
-    energy = sum(_machine._energy(side, density[side.label], length) for side in (rotor, stator))
+    energy = sum(_machine.side_energy(side, density[side.label], length) for side in (rotor, stator))
     turned = np.concatenate([[0.0], torque[1:]*np.diff(angles)])
     return CircuitRotatingMachineResult(
         time=readonly_copy(t), rotor_angle=readonly_copy(angles),
@@ -348,4 +349,4 @@ def solve_circuit_rotating_machine(rotor_mesh, stator_mesh, *, time, rotor_angle
         rotor_magnetic_flux_density=readonly_copy(density["rotor"]),
         stator_magnetic_flux_density=readonly_copy(density["stator"]), torque=readonly_copy(torque),
         coupling_work=readonly_copy(work), joule_power=readonly_copy(loss), magnetic_energy=readonly_copy(energy),
-        **_circuit._circuit_fields(system, t, a, x, volts, amps, record, loss, energy, turned))
+        **_circuit.circuit_fields(system, t, a, x, volts, amps, record, loss, energy, turned))

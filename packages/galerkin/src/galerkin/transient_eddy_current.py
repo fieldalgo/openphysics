@@ -108,7 +108,7 @@ class TransientAxisymmetricEddyCurrentResult(ResultSurface):
 
 # -- inputs ------------------------------------------------------------------------------------------------------
 
-def _times(time):
+def checked_times(time):
     t = np.array(time, dtype=float) if not isinstance(time, (str, bytes)) and not is_live(time) else None
     if t is None or t.ndim != 1 or len(t) < 2 or not np.all(np.isfinite(t)):
         raise ValueError("time must be a finite 1D array of at least two instants (s)")
@@ -117,13 +117,13 @@ def _times(time):
     return t, uniform_step(t)
 
 
-def _scheme(value):
+def scheme_name(value):
     if not isinstance(value, str) or value not in _SCHEMES:
         raise ValueError(f"time_integration must be one of {_SCHEMES}, not {value!r}")
     return value
 
 
-def _signal(value, name):
+def signal_function(value, name):
     """A source of time: a finite real number (constant) or a callback t -> number."""
     if callable(value):
         def at(t):
@@ -157,15 +157,15 @@ def _sources(names, current, other, other_name):
     for name in names:
         if other is not None and name in other:
             kinds.append(other_name)
-            signals.append(_signal(other[name], f"{other_name}[{name!r}]"))
+            signals.append(signal_function(other[name], f"{other_name}[{name!r}]"))
         else:
             kinds.append("current")
             value = (current or {}).get(name, 0.0)
-            signals.append(_signal(value, f"current[{name!r}]"))
+            signals.append(signal_function(value, f"current[{name!r}]"))
     return kinds, signals
 
 
-def _walls(data):
+def wall_entries(data):
     """The wall data as zero-valued tags (for the setup) and a function t -> {tag: value or (x, y) callback}."""
     if data is None:
         return None, None
@@ -181,7 +181,7 @@ def _walls(data):
     return zero, at
 
 
-def _held(mesh, walls_at, t, axisymmetric, dofs):
+def held_values(mesh, walls_at, t, axisymmetric, dofs):
     """Prescribed values at instant t on the wall dofs (in the order of dofs)."""
     if walls_at is None:
         return np.zeros(len(dofs))
@@ -189,14 +189,14 @@ def _held(mesh, walls_at, t, axisymmetric, dofs):
     return np.array([held.get(int(i), 0.0) for i in dofs])
 
 
-def _refuse_live(**values):
+def refuse_live_values(**values):
     for name, value in values.items():
         items = value.values() if isinstance(value, Mapping) else (value,)
         if any(is_live(v) for v in items):
             raise TypeError(f"{name}: galerkin.transient_eddy_current takes NumPy values only")
 
 
-def _check_text(**values):
+def refuse_text_values(**values):
     for name, value in values.items():
         if value is not None and not callable(value) and not isinstance(value, Mapping):
             refuse_text(name, value)
@@ -225,7 +225,7 @@ class _Stepper:
         self.lu = splu(system)
 
 
-def _steps(t, dt, scheme):
+def time_steps(t, dt, scheme):
     """Per step: (coefficient c, history weights on A^n, A^{n-1}) so that dA/dt ~ c A^{n+1} - h."""
     out = []
     for k in range(1, len(t)):
@@ -257,13 +257,13 @@ def solve_transient_eddy_current(mesh, *, time, electrical_conductivity, conduct
     The state at time[0] is rest (A = 0); every source and wall value acts from the first step. Refuses a
     non-uniform time grid, a missing return path and what solve_eddy_current refuses.
     """
-    _check_text(time=time, electrical_conductivity=electrical_conductivity, relative_permeability=relative_permeability,
-                current=current, electric_field=electric_field,
-                prescribed_magnetic_vector_potential=prescribed_magnetic_vector_potential)
-    _refuse_live(electrical_conductivity=electrical_conductivity, relative_permeability=relative_permeability)
-    t, dt = _times(time)
-    scheme = _scheme(time_integration)
-    zero, walls_at = _walls(prescribed_magnetic_vector_potential)
+    refuse_text_values(time=time, electrical_conductivity=electrical_conductivity,
+                       relative_permeability=relative_permeability, current=current, electric_field=electric_field,
+                       prescribed_magnetic_vector_potential=prescribed_magnetic_vector_potential)
+    refuse_live_values(electrical_conductivity=electrical_conductivity, relative_permeability=relative_permeability)
+    t, dt = checked_times(time)
+    scheme = scheme_name(time_integration)
+    zero, walls_at = wall_entries(prescribed_magnetic_vector_potential)
     if zero is None:
         raise ValueError("a return path is required: flux walls (prescribed_magnetic_vector_potential); the return "
                          "conductor (ground) is not offered by the transient solver")
@@ -280,13 +280,13 @@ def solve_transient_eddy_current(mesh, *, time, electrical_conductivity, conduct
     E = np.zeros((len(t), len(names)))
     I = np.zeros((len(t), len(names)))
     rate = np.zeros((len(t), n))                            # the scheme's dA/dt at each instant
-    for step, (c, (w1, w2)) in enumerate(_steps(t, dt, scheme), start=1):
+    for step, (c, (w1, w2)) in enumerate(time_steps(t, dt, scheme), start=1):
         if c not in steppers:
             steppers[c] = _Stepper(K, M, free, Q[:, driven], G[driven], c)
         stepper = steppers[c]
         history = w1*A[step - 1] + (w2*A[step - 2] if step >= 2 else 0.0)
         a = np.zeros(n)
-        a[fixed] = _held(mesh, walls_at, t[step], False, fixed)
+        a[fixed] = held_values(mesh, walls_at, t[step], False, fixed)
         e = np.zeros(len(names))
         for k in fixed_field:
             e[k] = signals[k](t[step])
@@ -305,10 +305,10 @@ def solve_transient_eddy_current(mesh, *, time, electrical_conductivity, conduct
         A[step], E[step] = a, e
         rate[step] = c*a - history
         I[step] = G*e - Q.T @ rate[step]
-    return _planar_result(problem, t, A, E, I, rate)
+    return planar_result(problem, t, A, E, I, rate)
 
 
-def _planar_result(problem, t, A, E, I, rate):
+def planar_result(problem, t, A, E, I, rate):
     mesh, tri = problem.mesh, problem.t
     p = mesh.nodes
     x, y = p[tri, 0], p[tri, 1]
@@ -354,12 +354,13 @@ def solve_transient_axisymmetric_eddy_current(mesh, *, time, electrical_conducti
 
     The state at time[0] is rest (A = 0); every source and wall value acts from the first step.
     """
-    _check_text(time=time, electrical_conductivity=electrical_conductivity, relative_permeability=relative_permeability,
-                current=current, electric_potential=electric_potential, resistance=resistance,
-                prescribed_magnetic_vector_potential=prescribed_magnetic_vector_potential)
-    t, dt = _times(time)
-    scheme = _scheme(time_integration)
-    zero, walls_at = _walls(prescribed_magnetic_vector_potential)
+    refuse_text_values(time=time, electrical_conductivity=electrical_conductivity,
+                       relative_permeability=relative_permeability, current=current,
+                       electric_potential=electric_potential, resistance=resistance,
+                       prescribed_magnetic_vector_potential=prescribed_magnetic_vector_potential)
+    t, dt = checked_times(time)
+    scheme = scheme_name(time_integration)
+    zero, walls_at = wall_entries(prescribed_magnetic_vector_potential)
     problem = _axisymmetric.Problem(mesh, electrical_conductivity, relative_permeability, coils, zero)
     names = problem.names
     kinds, signals = _sources(names, current, electric_potential, "electric_potential")
@@ -391,13 +392,13 @@ def solve_transient_axisymmetric_eddy_current(mesh, *, time, electrical_conducti
     I = np.zeros((len(t), len(names)))
     V = np.zeros((len(t), len(names)))  # terminal voltages
     rate = np.zeros((len(t), n))
-    for step, (c, (w1, w2)) in enumerate(_steps(t, dt, scheme), start=1):
+    for step, (c, (w1, w2)) in enumerate(time_steps(t, dt, scheme), start=1):
         if c not in steppers:
             steppers[c] = _Stepper(K, M, free, L[:, driven], -R[driven], c)
         stepper = steppers[c]
         history = w1*A[step - 1] + (w2*A[step - 2] if step >= 2 else 0.0)
         a = np.zeros(n)
-        values = _held(mesh, walls_at, t[step], True, walls)
+        values = held_values(mesh, walls_at, t[step], True, walls)
         a[walls] = np.where(on_axis, 0.0, values)
         cur = np.zeros(len(names))
         for k in given:
@@ -417,10 +418,10 @@ def solve_transient_axisymmetric_eddy_current(mesh, *, time, electrical_conducti
         A[step], I[step] = a, cur
         rate[step] = c*a - history
         V[step] = R*cur + L.T @ rate[step]
-    return _axisymmetric_result(problem, t, A, I, V, rate)
+    return axisymmetric_result(problem, t, A, I, V, rate)
 
 
-def _axisymmetric_result(problem, t, A, I, V, rate):
+def axisymmetric_result(problem, t, A, I, V, rate):
     system, tri = problem.system, problem.system.triangles
     b = np.stack([system.fields(a, problem.mu_r)[0] for a in A])
     j = I @ problem.coil_density.T - problem.sigma*rate[:, tri].mean(axis=2)

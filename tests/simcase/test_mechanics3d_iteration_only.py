@@ -74,8 +74,8 @@ def sizes():
 
 @pytest.fixture
 def factored(monkeypatch):
-    built, factor = [], e3._factor
-    monkeypatch.setattr(e3, "_factor", lambda operator: built.append(operator.shape[0]) or factor(operator))
+    built, factor = [], e3.factor_operator
+    monkeypatch.setattr(e3, "factor_operator", lambda operator: built.append(operator.shape[0]) or factor(operator))
     return built
 
 
