@@ -162,7 +162,7 @@ def test_a_flat_triangle_that_folds_under_its_arc_is_cut_anew(sides):
     cells, regions = piece(sides)
     middles = {(0, 1): (0.5, 0.0625, 0.0)}
     assert least_area(FLAT, PIECE, middles) < 0
-    x, after, got, (faces,), counts = cad_round.unfold(FLAT[:4 + len(sides)], cells, regions, [PIECE], [True], middles, never)
+    x, after, got, (faces,), counts = cad_round.unfold(FLAT[:4 + len(sides)], cells, regions, [PIECE], [True], middles, 0.0)
     assert counts["left"] == 0 and counts["flips"] + counts["nodes"] > 0 and len(x) == 4 + len(sides) + counts["nodes"]
     assert np.array_equal(x[:4 + len(sides)], FLAT[:4 + len(sides)]) and least_area(x, faces, middles) > 0
     # the face is the same piece of the plane, turned the same way, and the arc is still an edge of it
@@ -180,10 +180,10 @@ def test_a_flat_triangle_that_needs_nothing_or_may_not_change_stays():
     cells, regions = piece((4,))
     given = FLAT[:5], cells, regions, [PIECE]
     middles = {(0, 1): (0.5, 0.0625, 0.0)}
-    assert cad_round.unfold(*given, [True], {}, never) is None
-    assert cad_round.unfold(*given, [True], {(0, 1): (0.5, -0.0625, 0.0)}, never) is None        # the arc bulges away
-    assert cad_round.unfold(*given, [False], middles, never) is None                             # the CAD worker's triangles
-    x, after, got, (faces,), counts = cad_round.unfold(*given, [True], middles, lambda points, region: True)
+    assert cad_round.unfold(*given, [True], {}, 0.0) is None
+    assert cad_round.unfold(*given, [True], {(0, 1): (0.5, -0.0625, 0.0)}, 0.0) is None        # the arc bulges away
+    assert cad_round.unfold(*given, [False], middles, 0.0) is None                             # the CAD worker's triangles
+    x, after, got, (faces,), counts = cad_round.unfold(*given, [True], middles, math.inf)
     assert counts == {"flips": 0, "nodes": 0, "left": 1} and np.array_equal(after, cells) and sorted(map(tuple, faces.tolist())) == sorted(PIECE)
     assert np.array_equal(x, FLAT[:5]) and got.tolist() == regions
 
@@ -192,7 +192,7 @@ def test_a_flat_triangle_too_narrow_at_both_ends_of_its_arc_is_counted():
     """Only cutting a triangle further away as well would help here; the mesh must stay whole."""
     points = [(0.5, 0.125, 0.0) if i == 2 else p for i, p in enumerate(FLAT[:5])]
     cells, regions = piece((4,))
-    x, after, _, (faces,), counts = cad_round.unfold(points, cells, regions, [PIECE], [True], {(0, 1): (0.5, 0.0625, 0.0)}, never)
+    x, after, _, (faces,), counts = cad_round.unfold(points, cells, regions, [PIECE], [True], {(0, 1): (0.5, 0.0625, 0.0)}, 0.0)
     six = [cad_round.volume6(*(x[v].tolist() for v in c)) for c in after]
     assert counts["left"] == 1 and min(six) > 0 and math.fsum(six) == pytest.approx(1.0, rel=1e-12)
     assert sum(np.cross(x[b] - x[a], x[c] - x[a])[2] for a, b, c in faces) == pytest.approx(1.0, rel=1e-12)
@@ -200,7 +200,7 @@ def test_a_flat_triangle_too_narrow_at_both_ends_of_its_arc_is_counted():
 
 def test_a_flat_triangle_is_cut_the_same_to_the_last_bit_on_every_platform():
     cells, regions = piece((4, 5))
-    x, after, got, (faces,), counts = cad_round.unfold(FLAT, cells, regions, [PIECE], [True], {(0, 1): (0.5, 0.0625, 0.0)}, never)
+    x, after, got, (faces,), counts = cad_round.unfold(FLAT, cells, regions, [PIECE], [True], {(0, 1): (0.5, 0.0625, 0.0)}, 0.0)
     text = json.dumps([[[float(v).hex() for v in p] for p in x], after.tolist(), got.tolist(), faces.tolist(), counts])
     assert hashlib.sha256(text.encode()).hexdigest() == UNFOLDED
 
