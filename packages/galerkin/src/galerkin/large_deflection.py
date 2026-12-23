@@ -24,7 +24,7 @@ __all__ = ["LargeDeflection", "estimate_large_deflection", "estimate_plate_large
 
 #: while linear theory cannot be further off than about this, no second solve is made
 NEGLIGIBLE = 0.1
-#: nor below this part of the mean thickness 2 volume/surface
+#: below this part of the mean thickness 2 volume/surface only the cubic term counts: a thrust or a pull acts at any deflection
 LEAST_DEFLECTION = 1/3
 #: with more displacement unknowns than this the second solve is not made
 UNKNOWNS = 300_000
@@ -129,7 +129,8 @@ def _relaxed(mesh, cells, gradients, size, stiffness, extra, held, direct_fallba
 def estimate_large_deflection(mesh, displacement, *, youngs_modulus, poisson_ratio, prescribed_displacement, plane=None,
                               direct_fallback=True):
     """The ``LargeDeflection`` of a linear solution. The ratio is 1.0, without a second solve, while the two theories cannot
-    differ by more than about 5 % or the largest deflection is below a third of the mean thickness 2 volume/surface.
+    differ by more than about 5 %; the stretching counts from a largest deflection of a third of the mean thickness
+    2 volume/surface on. It does not detect buckling: a column that hardly deflects gets 1.0 at any load.
 
     mesh: a ``Mesh`` (triangles; plane 'stress' or 'strain') or ``Mesh3D`` (plane None), linear cells. displacement: the
     solution's, (N, d) m, under loads that keep their directions and supports that do not move. youngs_modulus (Pa) and
@@ -165,8 +166,8 @@ def estimate_large_deflection(mesh, displacement, *, youngs_modulus, poisson_rat
     if not whole > 0:
         return LargeDeflection(1.0, False)
     cubic = energy(strain, extra)/whole
-    if 3*abs(cubic) + 2*(energy(extra, extra)/whole + cubic**2) < NEGLIGIBLE \
-            or np.linalg.norm(u, axis=1).max() < LEAST_DEFLECTION*_thickness(x, cells):
+    if 3*abs(cubic) < NEGLIGIBLE and (3*abs(cubic) + 2*(energy(extra, extra)/whole + cubic**2) < NEGLIGIBLE
+                                      or np.linalg.norm(u, axis=1).max() < LEAST_DEFLECTION*_thickness(x, cells)):
         return LargeDeflection(1.0, False)
     if u.size > UNKNOWNS:
         return LargeDeflection(None, False)

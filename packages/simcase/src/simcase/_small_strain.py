@@ -90,7 +90,7 @@ def _amount(ratio):
         return f"about {ratio:.2g} times this one: the body stiffens as it stretches"
     if ratio < 2:
         return f"about {ratio:.2g} times this one: the thrust of the load softens the body"
-    return "many times this one, or the body buckles or snaps through under this load"
+    return "larger than this one, but the estimate is not reliable here and gives no number: a thrust may soften the body a lot"
 
 
 def note_ratio(doc, ratio, follow, assumed="") -> None:

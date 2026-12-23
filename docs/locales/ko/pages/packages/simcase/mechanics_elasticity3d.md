@@ -171,6 +171,10 @@ V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 
 말없이 풀렸습니다. `"accept": {"W-SMALL-STRAIN": "이유"}`가 이를 인정합니다.
 [`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md)는 큰 변형을 따라갑니다.
 
+**경고가 없다고 좌굴하지 않는다는 뜻은 아닙니다.** 좌굴 하중을 넘은 기둥은 옆 하중이 충분히 굽힐 때만 알리고, `mechanics.frame3d`에서는
+0.3 rad보다 크게 돌 때만 알립니다. [`mechanics.buckling3d`](mechanics_buckling3d.md)나
+[`mechanics.frame_buckling3d`](frame3d.md)를 쓰십시오.
+
 **끝이 안으로 움직일 수 없는 얇은 물체**는 회전이 기준보다 훨씬 작을 때도 굽으면서 늘어납니다. 길이가 두께의 20배이고 양 끝을 고정한
 띠는 선형 처짐이 두께의 0.93배일 때 선형 이론이 처짐을 32 % 크게 줍니다. 탄성 형식 둘은 이것도 판단하며, 가는 물체의 처짐이
 영향을 줄 만큼 크면 선형 풀이를 한 번 더 합니다. 메시지에 비율이 있습니다: [무엇이고 무엇을 놓치는지](../galerkin/large_deflection.md).
