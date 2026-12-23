@@ -82,6 +82,7 @@ DOCUMENTS = {
     "em_magnetic3d": lambda: examples.EXAMPLES["magnetostatics_iron_rod_in_solenoid"],
     "mechanics_shell": lambda: examples.EXAMPLES["plate_mindlin_square"],
     "topology2d": lambda: examples.EXAMPLES["topology_cantilever2d"],
+    "em.electrostatic_actuation2d": lambda: examples.EXAMPLES["em_rippling_layer"],
     "homogenization": lambda: examples.EXAMPLES["homogenization_layer_stack"],
     "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
     "topology3d": lambda: __import__("json").loads(

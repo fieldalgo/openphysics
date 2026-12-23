@@ -80,6 +80,7 @@
 - [2D 과도 와전류(`em.transient_eddy2d`)](../packages/simcase/em_transient_eddy2d.md)
 - [2D 회전기(`em.rotating_machine2d`, `em.rotating_machine_static2d`)](../packages/simcase/em_rotating_machine2d.md)
 - [3D 정전기 문서(`em.electrostatics3d`)](../packages/simcase/em_electrostatics3d.md)
+- [정전 구동 문서(`em.electrostatic_actuation2d`)](../packages/simcase/em_electrostatic_actuation2d.md)
 - [3D 정자기·와전류 문서(`em.magnetostatics3d`, `em.eddy_current3d`)](../packages/simcase/em_magnetic3d.md)
 - [3D 과도 와전류(`em.transient_eddy3d`)](../packages/simcase/em_transient_eddy3d.md)
 - [지지된 3D 구성 요소의 고유진동수(`mechanics.modes3d`)](../packages/simcase/mechanics_modes3d.md)
