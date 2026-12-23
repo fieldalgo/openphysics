@@ -1260,8 +1260,9 @@ Cancel, refusals, warnings, editing, the Korean page). They check what reaches t
 
 The 3D run also takes `mechanics.rotating_modes3d` ([vibration of a spinning component](mechanics_rotating_modes3d.md)).
 Open a document with **File › Open**. The page then edits the speeds, the axis and a point on it, the counts, the speed of the
-mode shapes, the form of the static deformation, `axisymmetric_rotor`, the supports and the materials. Static loads and
-`prestress_supports` are shown as the file has them and edited there.
+mode shapes, the form of the static deformation, `axisymmetric_rotor`, the supports and the materials. Static loads,
+`prestress_supports` and supports by component (`prescribed_displacement`, `prestress_displacement`) are shown as the file
+has them and edited there.
 
 - **Two frames.** Every frequency is first shown in the frame that turns with the body. The **Stationary frame** is offered
   only when the document declares `axisymmetric_rotor`. It shows a value only for the modes that have one there, and says
