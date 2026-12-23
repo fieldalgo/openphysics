@@ -655,6 +655,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 3D eddy currents and impedance: not established: "The same, layer thickness t against 2t"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: A disc brake: copper disc (R 0.1 m, d 2 mm) rotating under a circular pole (a 20 mm, centre c 60 mm) between flux walls 1 mm off each face, Rm 1e-3, steady, n_θ 96, 136, 192 (registered before its runs): torque against a 2D thin-sheet solve (scikit-fem P2) on the 3D solve's own mid-plane field; Criterion: finest ≤ 1e-2, decreasing; Measured: +3.83, +2.33, +1.22 %; Verdict: decreasing; **finest not met**
+  - **Cause:** "the pole's edge on the walls is"
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "A disc brake: copper disc"
 - **Item** ([Boundary faces that share no nodes](../packages/galerkin/eddy_current_3d.md#boundary-faces-that-share-no-nodes)): - The check costs about 66 ms per 140,000–150,000 tetrahedra, one thread, against a registered 5 % of building the mesh. On the rotating sphere of 136,325 tetrahedra built through simcase in 18 s it is 0.37 % (met). On the structured TEAM 30a mesh of 152,928 tetrahedra built in 0.18 s it is 36 %: **registered, not met**, because that builder is far cheaper than the check. A direct solve of an 18,000-tetrahedron mesh takes about 1 s, against 3–4 ms for the check.
   - **Cause:** "builder is far cheaper than the check"
   - **Next action:** not documented

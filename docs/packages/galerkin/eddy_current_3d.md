@@ -324,7 +324,16 @@ sheet). One thread, Haswell kernel; the finest mesh of each series the largest u
 | The same: steel / rotor loss, torque / rotor loss, V(Ω)/V(0) against Table I (ratios free of the unstated peak or rms reading) | finest ≤ 3e-2 at each speed | ≤ 0.65 % at 0, 200, 600 … 1200 rad/s; at 400 rad/s +0.56 %, −4.94 %, −3.66 % | six speeds met; **400 rad/s not met** (torque, voltage) |
 | The same, Table II′ at 200 rad/s: Br(x)/Br(r3), Hθ μ0/\|Br(r3)\| | finest ≤ 3e-2 | 3.2 %, 3.1 % (5.7, 4.0 % and 4.1, 4.0 % on the coarser meshes) | **not met** |
 | The same, layer thickness t against 2t (the 2D assumption) | ≤ 1e-3 | 5.8e-4 at Ω = 0; steel loss 2.0e-3 at 200 rad/s | Ω = 0 met; **200 rad/s not met** |
+| A disc brake: copper disc (R 0.1 m, d 2 mm) rotating under a circular pole (a 20 mm, centre c 60 mm) between flux walls 1 mm off each face, Rm 1e-3, steady, n_θ 96, 136, 192 (registered before its runs): torque against a 2D thin-sheet solve (scikit-fem P2) on the 3D solve's own mid-plane field | finest ≤ 1e-2, decreasing | +3.83, +2.33, +1.22 % | decreasing; **finest not met** |
+| The same, the pole near the rim (c 75 mm) | finest ≤ 2e-2 | +4.45, +2.50, +1.53 % | met |
+| The same: disc loss against −TΩ; T(2Ω)/T(Ω) − 2 | ≤ 1e-10; ≤ 1e-3 | ≤ 5.1e-14; ≤ 6.5e-8 | met |
+| The same, the thin-sheet reference with a sharp pole against the closed form T = −(σdΩB₀²πa²c²/2)[1 − a²R²/(R² − c²)²] (derived here by the image method; the problem Smythe treated in 1942, the formula itself not checked against that paper) | ≤ 1e-3 | −4.6e-5 (c 60 mm), −5.9e-5 (75 mm) | met |
 
+- **The disc brake's torque converges from above** (+3.83, +2.33, +1.22 % as h falls by 1/√2 each time; observed
+  orders 1.4 and 1.9) but misses 1e-2 on the finest mesh that fits the direct solve: the pole's edge on the walls is
+  sampled at the wall edges of a polar mesh that does not follow it. Against the sharp-pole closed form the 3D torque
+  is 10 % lower at g/a 0.2 and 23 % lower at g/a 0.4 (reported): the field fringes between the walls, which the
+  closed form leaves out. At Rm 0.1 and 1 the torque stays linear in Ω within 7e-5 for this thin disc (reported).
 - **The plate at speed misses by far.** Moving the outer walls from 4h to 6h changed the drag at 1.9 w by −12 % and
   lift/drag by +17 % (at 0.03 w: +1.2 % and +5.4 %); at 6h the drag is still 21 % above the exact slab. Both the
   truncation and the mesh at Pe near 1 contribute. After the judged runs (not judged): the judged runs had flux walls
