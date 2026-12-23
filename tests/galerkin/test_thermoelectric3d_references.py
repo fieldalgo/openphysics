@@ -3,9 +3,10 @@
 """3D thermoelectric conduction against independent solutions, on refined meshes (registered before the solver ran).
 
 Orders come from the last two meshes, gate 1.8; when both errors are at most 1e-9 (relative) there is no order
-to judge. Registered and not met, so printed and not asserted (docs/packages/galerkin/thermoelectric3d.md): the
-order of the largest nodal temperature error in B, D, E and M, and the 0.1 K gate of the peak at delta = 0.8. The
-order of the L2 error asserted beside them was added after the results were known. Run with -s to print the measured values.
+to judge. Registered and not met, so held to regression guards below the gates
+(docs/packages/galerkin/thermoelectric3d.md): the order of the largest nodal temperature error in B, D, E and M, the
+0.1 K gate of the peak at delta = 0.8, and the block with cooled sides. The order of the L2 error asserted beside
+them was added after the results were known. Run with -s to print the measured values.
 """
 import numpy as np
 import pytest
@@ -20,6 +21,13 @@ from galerkin.thermoelectric3d import SeebeckModel, solve_steady_thermoelectric_
 
 CELLS = (8, 16, 32)
 
+# Regression guards, not registered gates: loose bounds on what was measured for the criteria that are registered and
+# not met, so that a later change that makes them worse fails. Meeting a guard does not meet the criterion.
+GUARD_ORDER = 1.55                              # largest nodal error, measured 1.61 to 1.66 (gate 1.8)
+GUARD_PEAK = .12                                # K at delta = 0.8, measured 0.113 (gate 0.1)
+GUARD_BLOCK_KELVIN, GUARD_BLOCK_COLD = 1.4, .018        # K and relative, measured 1.29 and 0.0157 (gates 0.3, 0.01)
+GUARD_BLOCK_ORDERS = 1.35, 1.4                  # temperature and potential, measured 1.45 and 1.50 (gate 1.8)
+
 
 def l2(mesh, error):
     """Root mean square over the volume of a P1 nodal error."""
@@ -29,15 +37,15 @@ def l2(mesh, error):
 
 def judge(name, errors, gate, scale, unmet=()):
     """Print and assert the finest error and, unless both of the last two are rounding, the order; what ``unmet``
-    names ("gate", "order") is registered and not met: printed only."""
+    names ("gate", "order") is registered and not met: held to its regression guard instead."""
     errors = [float(e) for e in errors]
     rounding = max(errors[-2:]) <= 1e-9*scale
     rate = None if rounding else order(errors[-2], errors[-1])
     print(f"{name}: errors {errors}, gate {gate:.3g}, order {'not judged (rounding)' if rounding else rate}"
           + "".join(f"; registered {u} not met" for u in unmet))
-    assert "gate" in unmet or errors[-1] <= gate
-    if not rounding and "order" not in unmet:
-        assert rate >= 1.8
+    assert errors[-1] <= (GUARD_PEAK if "gate" in unmet else gate)
+    if not rounding:
+        assert rate >= (GUARD_ORDER if "order" in unmet else 1.8)
 
 
 @pytest.mark.parametrize("current", [0., .5, 1.])
@@ -313,7 +321,8 @@ def test_the_cooled_block_has_the_discrete_solution_of_scikit_fem():
 
 @pytest.mark.slow
 def test_current_and_temperature_gradient_that_are_not_parallel():
-    """The same block against a finer P2 solution. Registered and not met, so printed only: the largest nodal
+    """The same block against a finer P2 solution. Registered and not met, so held to
+    regression guards: the largest nodal
     temperature difference (0.3 K), the cold heat rate (1e-2), the order of the temperature and the reference's own
     change (docs/packages/galerkin/thermoelectric3d.md)."""
     sk = require_tool("scikit-fem")
@@ -347,6 +356,9 @@ def test_current_and_temperature_gradient_that_are_not_parallel():
           f"(order {order(*kelvin[-2:])}), {volt} V (order {order(*volt[-2:])})")
     assert np.max(np.abs(dv))/.03 <= 1e-2 and errors[0] <= 1e-2 and errors[2] <= 1e-2
     assert kelvin[2] < kelvin[1] < kelvin[0]
+    # regression guards, not the registered gates
+    assert np.max(np.abs(dt)) <= GUARD_BLOCK_KELVIN and errors[1] <= GUARD_BLOCK_COLD
+    assert order(*kelvin[-2:]) >= GUARD_BLOCK_ORDERS[0] and order(*volt[-2:]) >= GUARD_BLOCK_ORDERS[1]
 
 
 def test_against_scikit_fem():
@@ -384,7 +396,8 @@ def test_against_scikit_fem():
         for _ in range(200):
             mean = t[mesh.tets].mean(axis=1)
             sigma, k, s = (law.evaluate(mean)[:, None]*points for law in (SIGMA_T, K_T, SEEBECK_T))
-            v = sk.solve(*sk.condense(sk.asm(diffusion, basis, c=sigma), -sk.asm(diffusion, basis, c=sigma*s)@t, x=v, D=ends))
+            thermal = sk.asm(diffusion, basis, c=sigma*s)@t
+            v = sk.solve(*sk.condense(sk.asm(diffusion, basis, c=sigma), -thermal, x=v, D=ends))
             grad_v, grad_t = basis.interpolate(v).grad, basis.interpolate(t).grad
             current = -sigma*(grad_v + s*grad_t)
             new = sk.solve(*sk.condense(sk.asm(diffusion, basis, c=k) + sk.asm(carried, basis, s=s, j=current),
