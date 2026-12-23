@@ -31,6 +31,7 @@ from types import MappingProxyType, SimpleNamespace
 
 import numpy as np
 from scipy.constants import mu_0
+from scipy.linalg import eig
 from scipy.sparse.linalg import splu
 
 from . import _magnetostatics_common as _common
@@ -45,14 +46,21 @@ from .core.triangles import triangle_geometry
 from .mesh import Mesh
 
 __all__ = ["Capacitor", "Circuit", "CircuitAxisymmetricEddyCurrentResult", "CircuitChatterWarning",
-           "CircuitEddyCurrentResult", "CircuitInterruptionError", "CircuitStateError", "CurrentSource", "Diode",
-           "FieldBranch", "Inductor", "Resistor", "Switch", "VoltageSource", "solve_circuit_axisymmetric_eddy_current",
+           "CircuitEddyCurrentResult", "CircuitInterruptionError", "CircuitStateError", "CircuitStepWarning",
+           "CurrentSource", "Diode", "FieldBranch", "Inductor", "Resistor", "Switch", "VoltageSource",
+           "solve_circuit_axisymmetric_eddy_current",
            "solve_circuit_eddy_current"]
 
 #: the equilibrated circuit matrix is singular when its smallest singular value is at most this part of the largest
 _SINGULAR = 64*2.0**-52
 #: the largest accepted residual of an equilibrated circuit solve, relative to its largest term
 _RESIDUAL = 1e-9
+#: BDF2 misses the first peak of an undamped ringing by 5 % at this many steps per period, by 17 % at half as many
+STEPS_PER_RINGING = 25
+#: a capacitor whose energy stays below this part of the largest stored energy does not shape the currents
+_RINGING_ENERGY = 0.01
+#: faster eigenvalues, in 1/step, are rounding of the infinite ones of the algebraic equations
+_FASTEST = 1e4
 #: a switch instant lies on the time grid when it is this close to a grid point, in steps
 _ON_GRID = 1e-9
 #: opening a switch may take at most this part of an inductive group's energy (a convention, not a law) ...
@@ -80,6 +88,10 @@ class CircuitInterruptionError(ValueError):
 
 class CircuitChatterWarning(UserWarning):
     """A diode changes state in every step, so its state follows the time step and not the circuit."""
+
+
+class CircuitStepWarning(UserWarning):
+    """The time step does not resolve the ringing of a capacitor with the windings and inductors."""
 
 
 # -- elements ------------------------------------------------------------------------------------------------------
@@ -508,6 +520,18 @@ class FixedField:
         return self.energy(change), self.energy(before), largest
 
 
+def _equilibrate(s):
+    """The row and column scalings that bring the largest entries of a square matrix near 1."""
+    rows, cols = np.ones(len(s)), np.ones(len(s))
+    m = s
+    for _ in range(8):
+        r, k = np.max(np.abs(m), axis=1), np.max(np.abs(m), axis=0)
+        rows /= np.sqrt(np.where(r > 0, r, 1.0))
+        cols /= np.sqrt(np.where(k > 0, k, 1.0))
+        m = rows[:, None]*s*cols
+    return rows, cols
+
+
 class CircuitSystem:
     """The unknowns of the circuit (node potentials, then the currents of field branches, voltage sources and
     inductors) and, per step coefficient and position of the field, the small dense matrix."""
@@ -582,7 +606,7 @@ class CircuitSystem:
             else:                                                              # i - G v + d(q^T A)/dt = 0
                 s[j, j] += 1.0
                 s[j] += INJECT["solid_induced_current"]*(rate[k] @ self.drive) - b.conductance*self.incidence[e.name]
-        return SimpleNamespace(matrix=s, circuits={})
+        return SimpleNamespace(matrix=s, rate=rate, circuits={})
 
     def circuit(self, step, closed):
         """The equilibrated circuit system of a step coefficient for the states ``closed`` of the switches, with the
@@ -599,17 +623,35 @@ class CircuitSystem:
             step.circuits[closed] = small
         return step.circuits[closed]
 
+    def ringing(self, c, k, conducting, closed, dt):
+        """[(steps per period, name of its capacitor)] of the oscillations of the circuit and the windings, with the
+        given states and the field's response to the step coefficient c at the position of step k.
+
+        The step matrix is S0 + c S1; x exp(s t) solves the circuit without sources when (S0 + s S1) x = 0."""
+        fixed = self._matrix(0.0, 0.0*self.step(c, k).rate).matrix
+        moving = (self._matrix(1.0, self.step(c, k).rate/c).matrix - fixed)/dt
+        for d, on, extra in zip(self.ports, conducting, self.extra):
+            if on:
+                fixed = fixed + np.outer(d, d)/extra
+        for e, shut in zip(self.switches, closed):
+            d = self.incidence[e.name]
+            fixed = fixed + np.outer(d, d)/(e.resistance if shut else e.blocking_resistance)
+        rows, cols = _equilibrate(np.abs(fixed) + np.abs(moving))
+        (above, below), modes = eig(-rows[:, None]*fixed*cols, rows[:, None]*moving*cols, homogeneous_eigvals=True)
+        found = []
+        for a, b, x in zip(above, below, (cols[:, None]*modes).T):
+            if not abs(a) < _FASTEST*abs(b) or not (a/b).imag > _RESIDUAL*abs(a/b):
+                continue
+            energy = [e.capacitance*abs(self.incidence[e.name] @ x)**2 for e in self.capacitors]
+            found.append((2*np.pi/(a/b).imag, self.capacitors[int(np.argmax(energy))].name))
+        return found
+
     def _small(self, s):
         """The equilibrated circuit matrix, its scalings and inverse; refused when it is singular."""
         if not np.all(np.isfinite(s)):
             raise ValueError("the circuit matrix exceeds floating-point range")
-        rows, cols = np.ones(self.size), np.ones(self.size)
-        m = s
-        for _ in range(8):
-            r, k = np.max(np.abs(m), axis=1), np.max(np.abs(m), axis=0)
-            rows /= np.sqrt(np.where(r > 0, r, 1.0))
-            cols /= np.sqrt(np.where(k > 0, k, 1.0))
-            m = rows[:, None]*s*cols
+        rows, cols = _equilibrate(s)
+        m = rows[:, None]*s*cols
         u, w, vt = np.linalg.svd(m)
         if not np.all(np.isfinite(w)) or w[-1] <= _SINGULAR*w[0]:
             involved = [self.labels[i] for i in np.flatnonzero(np.abs(vt[-1]) > 1e-3*np.max(np.abs(vt[-1])))]
@@ -713,6 +755,7 @@ def march_circuit(system, t, dt, scheme):
     plan = _transient.time_steps(t, dt, scheme)
     closed = _switch_states(system.switches, t, dt)
     states = np.zeros((steps, len(system.diodes)), dtype=bool)
+    coefficients = np.zeros(steps)
     euler = np.zeros(steps, dtype=bool)
     wait = 0                                                       # backward-Euler steps still due after an event
     largest = max([0.0] + [0.5*e.capacitance*volts[e.name][0]**2 for e in system.capacitors])
@@ -771,6 +814,7 @@ def march_circuit(system, t, dt, scheme):
                 taken = advance(k, plan[0], source)
             wait = 1
         c, a[k], rate[k], x[k], ideal, states[k], past = taken
+        coefficients[k] = c
         for e in system.elements:
             v = volts[e.name][k] = system.incidence[e.name] @ x[k]
             if isinstance(e, Resistor):
@@ -795,6 +839,7 @@ def march_circuit(system, t, dt, scheme):
     if system.switches:
         closed[0] = [e.closed for e in system.switches]
     _warn_alternating(system.diodes, states, t)
+    _warn_ringing(system, coefficients, states, closed, x, volts, amps, dt)
     record = SimpleNamespace(
         conducting={e.name: states[:, m] for m, e in enumerate(system.diodes)}
         | {e.name: closed[:, m] for m, e in enumerate(system.switches)}, euler=euler)
@@ -850,6 +895,29 @@ def _warn_alternating(diodes, states, t):
                           f"{_ALTERNATING} steps or more: its state follows the time step, not the circuit; reduce the "
                           "step or add a snubber",
                           CircuitChatterWarning, stacklevel=4)
+
+
+def _warn_ringing(system, coefficients, states, closed, x, volts, amps, dt):
+    """Compare the ringing periods of every set of diode and switch states that occurred with the step."""
+    stored = {e.name: 0.5*e.capacitance*volts[e.name]**2 for e in system.capacitors}
+    if not any(np.any(energy) for energy in stored.values()):
+        return
+    winding = np.where([b.conductance is None for b in system.branches], 1.0, 0.0)*(x @ system.drive.T)
+    inductance = system.step(coefficients[1], 1).rate/coefficients[1]
+    total = (sum(stored.values()) + 0.5*np.einsum("ki,ij,kj->k", winding, inductance, winding)
+             + sum(0.5*e.inductance*amps[e.name]**2 for e in system.inductors))
+    shaping = {name for name, energy in stored.items() if np.max(energy) >= _RINGING_ENERGY*np.max(total)}
+    seen = {}
+    for k in range(1, len(x)) if system.diodes or system.switches else (1,):
+        seen.setdefault((tuple(states[k]), tuple(closed[k])), k)
+    found = [mode for (on, shut), k in seen.items() for mode in system.ringing(coefficients[k], k, on, shut, dt)]
+    found = [mode for mode in found if mode[1] in shaping and mode[0] < STEPS_PER_RINGING]
+    if found:
+        count, name = min(found)
+        warnings.warn(f"the capacitor {name!r} rings with the windings and inductors at a period of {count*dt:.3g} s, "
+                      f"{count:.3g} time steps: the step does not resolve it, and peak currents can be wrong by 10 % and "
+                      f"more. Use steps of {count*dt/STEPS_PER_RINGING:.2g} s or less ({STEPS_PER_RINGING} per period: "
+                      "about 9 % error remains; twice as many: about 2 %)", CircuitStepWarning, stacklevel=4)
 
 
 def circuit_fields(system, t, a, x, volts, amps, record, joule_power, magnetic_energy, work=None):
