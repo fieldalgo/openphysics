@@ -21,8 +21,8 @@ for solid in slender_solids(mesh, prescribed_displacement=clamp):
 부른 자리에서 한 번 냅니다: `solve_elasticity_3d`, `solve_thermoelasticity_3d`, `solve_thermoelasticity_history_3d`,
 `solve_structural_modes_3d`, `solve_structural_harmonic_3d`, `solve_structural_transient_3d`, `solve_random_vibration_3d`,
 `solve_response_spectrum_3d`. `ThermoelasticOperator3D`는 만들 때 한 번, `solve_elasticity_adaptive_3d`는 마지막 메시에 대해 냅니다. `solve_linear_buckling_3d`,
-`solve_prestressed_modes_3d`, `solve_rotating_modes_3d`, `campbell_diagram_3d`, `critical_speeds_3d`는 예응력용으로 따로 준 받침이
-아니라 모드의 받침을 보고 냅니다. `solve_connected_elasticity_3d`와 `solve_connected_modes_3d`도 경고하며
+`solve_prestressed_modes_3d`, `solve_prestressed_harmonic_3d`, `solve_rotating_modes_3d`, `campbell_diagram_3d`, `critical_speeds_3d`는 예응력용으로 따로 준 받침이
+아니라 진동의 받침을 보고 냅니다. `solve_connected_elasticity_3d`와 `solve_connected_modes_3d`도 경고하며
 [연결이 붙드는 곳](#연결이-붙드는-고체)도 받침으로 셉니다. 4절점 사면체에서 `solve_structural_modes_3d`와
 `solve_prestressed_modes_3d`는 이것 대신 제 결과로 판단합니다(`LockingWarning`). 경고는 결과를 바꾸지 않습니다. 확인한 풀이의 경고는 `warnings.filterwarnings("ignore", category=LinearTetrahedraLockingWarning)`로 끄고, `slender_solids`를
 직접 알리는 코드는 풀이를 `with slender_solids_reported():`로 감쌉니다. `with slender_solids_reported(found):`처럼 목록을 주면

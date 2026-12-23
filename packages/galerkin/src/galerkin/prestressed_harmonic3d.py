@@ -26,6 +26,7 @@ from ._public import ResultSurface, refuse_text
 from .core.checks import optional_nonnegative_scalar, real_array
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
+from .slender_solid3d import warn_slender_solids
 
 __all__ = ["PrestressedHarmonic3DResult", "solve_prestressed_harmonic_3d"]
 
@@ -166,6 +167,7 @@ def solve_prestressed_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_d
     loads = _static_arguments(static_load)
 
     fixed, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    warn_slender_solids(mesh, prescribed_displacement)
     mass_all = _pencil3d.vector_mass(_pencil3d.scalar_mass(mesh, mass_density))
     if isinstance(mesh, Mesh3D):
         bulk, (gradients, volumes) = None, _elasticity3d.element_geometry(mesh)

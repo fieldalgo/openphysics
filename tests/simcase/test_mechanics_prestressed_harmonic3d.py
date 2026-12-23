@@ -357,7 +357,7 @@ def test_ph10_a_static_state_that_has_buckled_is_reported(tmp_path, capsys):
     model = tmp_path / "m.json"
     for reason, status in ((None, 3), ("a jig holds the bar while it is pressed", 0)):
         if reason:
-            above["physics"]["bar"]["accept"] = {"W-PRESTRESS-UNSTABLE": reason}
+            above["physics"]["bar"]["accept"] = {"W-PRESTRESS-UNSTABLE": reason, "W-P1-LOCKING": "this test's coarse mesh"}
         model.write_text(json.dumps(above), encoding="utf-8")
         assert main(["run", str(model), "-q", "--strict", "-o", str(tmp_path / f"o{status}")]) == status
     assert "W-PRESTRESS-UNSTABLE" in capsys.readouterr().err
@@ -525,3 +525,46 @@ def test_the_command_line_runs_the_example(tmp_path, capsys):
     said = capsys.readouterr().out
     assert "static loads: traction" in said and "harmonic loads: body_force_density" in said and "1300 Hz: max |u|" in said
     assert (tmp_path / "out" / "fields.npz").exists()
+
+
+# ----------------------------------------------------------------------------- too few elements in bending
+
+def locking(result):
+    return [(d.code, d.path, d.acknowledged) for d in result.doc.diagnostics if d.code in ("W-P1-LOCKING", "W-P2-THIN-PLATE")]
+
+
+def test_a_slender_body_on_linear_tetrahedra_is_reported(tmp_path, monkeypatch):
+    """Until 2026-12-23 the example at element_order 1 gave a twentieth of the response at 1300 Hz without a word."""
+    from simcase import mesh3d_locking
+    data = example()
+    fine = solved(data)
+    data["physics"]["bar"]["element_order"] = 1
+    coarse = solved(data)
+    at = list(coarse.arrays()["frequency"]).index(1300.0)
+    assert coarse.maximum_displacement_amplitude[at] < 0.1 * fine.maximum_displacement_amplitude[at]
+    assert locking(coarse) == [("W-P1-LOCKING", "mesh.element_size", None)] and locking(fine) == []
+    (said,) = [d.message for d in coarse.doc.diagnostics if d.code == "W-P1-LOCKING"]
+    assert "use element_order 2" in said and "reaches 100 mm from its supports" in said
+    path = tmp_path / "bar.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["run", str(path), "--out", str(tmp_path / "out"), "--strict"]) == 3
+    data["physics"]["bar"]["accept"] = {"W-P1-LOCKING": "a comparison of the orders"}
+    assert locking(solved(data))[0][2] == "a comparison of the orders"
+    monkeypatch.setattr(mesh3d_locking, "warn", lambda *args, **more: None)
+    plain = solved(data).arrays()
+    assert all(np.array_equal(v, plain[k], equal_nan=v.dtype.kind in "fc") for k, v in coarse.arrays().items())
+
+
+def test_a_thin_plate_on_long_ten_node_tetrahedra_is_reported():
+    data = example()
+    (comp,) = data["geometry"]["components"].values()
+    comp["domain"] = {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 100, "zmin": 0, "zmax": 1}
+    comp["features"] = [{"name": "plate", "type": "layers", "z0": 0,
+                         "layers": [{"name": "sheet", "thickness": 1, "material": next(iter(data["materials"]))}]}]
+    assert comp["length_unit"] == "mm"
+    data["mesh"]["element_size"] = "20 mm"
+    data["physics"]["bar"] = {"type": "mechanics.prestressed_harmonic3d", "supports": {"left": "fixed", "right": "fixed", "top": "fixed", "bottom": "fixed"},
+                              "static_load": {"body_force_density": ["0 N/m^3", "0 N/m^3", "-1 N/m^3"]},
+                              "harmonic_load": {"body_force_density": ["0 N/m^3", "0 N/m^3", "1 N/m^3"]},
+                              "frequency": {"unit": "Hz", "values": [0]}, "element_order": 2}
+    assert locking(solved(data)) == [("W-P2-THIN-PLATE", "mesh.element_size", None)]
