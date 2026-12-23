@@ -127,7 +127,7 @@
 | 탄성의 전역 Cartesian 경계 표면하중 | `galerkin.elasticity.solve_elasticity` | [계약](elasticity_traction.md), [검증](elasticity_traction_independent_validation.md) | [elasticity_traction.py](../../../../../../examples/galerkin/elasticity_traction.py) |
 | 2D 위상 최적화: SIMP, 물리 반지름 밀도 필터, 최적성 기준 갱신으로 평면 고체의 최소 순응도 | `galerkin.topology_optimization.optimize_compliance`, `evaluate_compliance` | [계약, 검증, 한계](topology_optimization.md) | — |
 | 3D 위상 최적화: SIMP, 물리 반지름 밀도 필터, 최적성 기준 갱신으로 P1 사면체 고체의 최소 순응도 | `galerkin.topology_optimization3d.optimize_compliance_3d`, `evaluate_compliance_3d` | [계약, 검증, 한계](topology_optimization3d.md) | — |
-| 2D·3D 주기 단위 셀: 맞은편 변·면을 묶어 얻는 유효 전도도 텐서와 강성(균질화), 4분의 1·8분의 1 셀 반사 도우미 | `galerkin.homogenization.homogenize_conductivity`, `homogenize_elasticity` | [계약, 검증, 한계](homogenization.md) | — |
+| 2D·3D 주기 단위 셀: 맞은편 변·면을 묶어 얻는 유효 전도도 텐서와 강성, 3D에서는 열팽창까지(균질화), 4분의 1·8분의 1 셀 반사 도우미 | `galerkin.homogenization.homogenize_conductivity`, `homogenize_elasticity`, `homogenize_thermal_expansion` | [계약, 검증, 한계](homogenization.md) | — |
 | 같은 메시의 처방 절점 Kelvin 장 아래 기계해석 | `galerkin.thermoelasticity.solve_thermoelasticity` | [계약](prescribed_temperature_thermoelasticity.md), [검증](prescribed_temperature_thermoelasticity_independent_validation.md) | [prescribed_temperature_thermoelasticity.py](../../../../../../examples/galerkin/prescribed_temperature_thermoelasticity.py) |
 | 같은 메시의 절점 온도를 사용하는 3D 열탄성 | `galerkin.thermoelasticity3d.solve_thermoelasticity_3d` | [계약과 검증](thermoelasticity3d.md) | — |
 | 직교 이방·일반 이방 고체의 3D 탄성과 열탄성(영역별·사면체별 강성과 팽창, 재료 축 회전) | 위 3D 풀이의 `elasticity_tensor`, `galerkin.anisotropic_material` | [규약, 거부, 검증과 한계](anisotropic_elasticity3d.md) | — |
