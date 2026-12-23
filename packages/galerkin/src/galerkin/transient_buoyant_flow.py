@@ -38,7 +38,7 @@ from . import _transient_flow as _flow
 from ._buoyant_flow_common import CoupledSystem, flow_warnings, refuse_two_conditions, vector2
 from ._conjugate_heat_common import exterior_mask, local_edges, source_values, tag_edges
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._rounding_floor import STOP_NOISE, STOP_ROUNDING, rounding_stop
+from ._rounding_floor import STALL_RATIO, STOP_NOISE, STOP_ROUNDING, rounding_stop
 from .buoyant_flow import BuoyantFlowResult
 from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy
@@ -49,6 +49,10 @@ __all__ = ["TransientBuoyantFlowConvergenceError", "TransientBuoyantFlowResult",
 
 TOLERANCE = 1e-10                 # normalized residual, as galerkin.buoyant_flow and galerkin.transient_navier_stokes
 NEWTON_STEPS = _flow.NEWTON_STEPS   # Newton solves per time step, at most (at least one is always taken)
+#: past NEWTON_STEPS, up to this many more solves while the floored residual is at the tolerance and the own-scale
+#: one still falls clearly (by more than STALL_RATIO per solve): the floor does not end a falling step for want of
+#: solves. A step still falling then is not at rounding and is refused as unconverged
+ROUNDING_EXTRA_STEPS = 5
 MATCH = 1e-12                     # equal temperatures of a dof named by two tags, relative
 CONTINUE = 1e-12                  # a continued run's first instant and step against the earlier run's, relative to dt
 HEAT_DEFECT = 1e-3                # relative_heat_defect above this at some step: warned
@@ -103,7 +107,7 @@ class TransientBuoyantFlowResult(ResultSurface):
     pressure NaN at a probe outside the fluid). newton_residuals: per step, the normalized residual at its start and
     after each Newton solve; newton_solves (S,); stopped_at_rounding (S,): whether the step stopped at the rounding
     level of its terms (its residual in the rows' own scale above newton_tolerance, the floored one at or below it,
-    and stalled or out of solves) rather than at the tolerance itself. rayleigh_number and warnings as BuoyantFlowResult: the Rayleigh
+    at the rounding of its terms and stalled) rather than at the tolerance itself. rayleigh_number and warnings as BuoyantFlowResult: the Rayleigh
     estimates and the temperature warnings (non-Boussinesq, turbulence likely) at the step where each is largest,
     the rest at the last level; then the warnings of this engine (jumps, the heat balance, Newton's residual).
     """
@@ -968,7 +972,8 @@ def _scheme(levels_u, levels_t, dt):
 
 
 def _newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
-    """One step's Newton iteration: at least one solve, at most NEWTON_STEPS; the factorization of
+    """One step's Newton iteration: at least one solve, at most NEWTON_STEPS (and up to ROUNDING_EXTRA_STEPS more
+    while the floored residual is at the tolerance and the own-scale one still falls clearly); the factorization of
     galerkin.buoyant_flow (splu with COLAMD, one refinement step). ``expected``, the solves the previous step took,
     only decides whether the residual after a solve is evaluated with its Jacobian (when another solve is likely)
     or without it first; the iterates are the same either way."""
@@ -980,12 +985,19 @@ def _newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
         floor's test, and the residual within STOP_NOISE eps of its terms), never a falling one."""
         own.append(system.own_norm)
         at_rounding = norm <= tolerance and system.rounding_multiple <= STOP_NOISE
-        done = rounding_stop(own, tolerance, at_rounding, last=len(history) - 1 >= NEWTON_STEPS)
+        done = rounding_stop(own, tolerance, at_rounding)
         if done == STOP_ROUNDING:                 # the largest over the steps, for the resolution warning
             system.stop_rounding_multiple = max(getattr(system, "stop_rounding_multiple", 0.0),
                                                 system.rounding_multiple)
         return done
-    for _ in range(NEWTON_STEPS):
+
+    def more():
+        """Whether another solve is taken: up to NEWTON_STEPS, then up to ROUNDING_EXTRA_STEPS more while the floored
+        residual is at the tolerance and the own-scale one still falls clearly (no solve left is no rounding stop)."""
+        solves = len(history) - 1
+        return solves < NEWTON_STEPS or (solves < NEWTON_STEPS + ROUNDING_EXTRA_STEPS and norm <= tolerance
+                                         and own[-1] <= STALL_RATIO * own[-2])
+    while more():
         if not (np.isfinite(norm) and np.all(np.isfinite(J.data))):
             break
         try:
@@ -1011,7 +1023,10 @@ def _newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
     raise TransientBuoyantFlowConvergenceError(
         f"time step {step} (t = {tn:.6g} s): Newton did not reach the normalized residual {tolerance:g} in "
         f"{len(history) - 1} solve(s) (residuals {', '.join(f'{r:.3e}' for r in history)}); "
-        + ("the residual is at the rounding level of its terms (eps |A| |x|), which no iteration lowers"
+        + (f"the floored residual is at the tolerance but the residual in the rows' own scale ({own[-1]:.3e}) was "
+           "still falling, so the step is not at the rounding of its terms; a smaller time step may help"
+           if len(history) - 1 > NEWTON_STEPS else
+           "the residual is at the rounding level of its terms (eps |A| |x|), which no iteration lowers"
            if getattr(system, "at_rounding", False) else "a smaller time step may help"),
         step, time=tn, history=history)
 
