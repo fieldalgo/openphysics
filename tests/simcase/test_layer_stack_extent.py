@@ -139,7 +139,7 @@ def test_a_layer_may_not_take_the_name_of_the_background_that_fills_the_rest(nam
     data["materials"]["background"] = data["materials"]["a"]
     component(data)["features"][0]["layers"][0].update(name)
     data["physics"]["p"].update(prescribed_temperature={"z0": "300 K"}, heat_source_density={"s": "1e6 W/m^3"})
-    with pytest.raises((GeometryError, DocumentError), match="give the layer another region"):
+    with pytest.raises((GeometryError, DocumentError), match="feature 's', layer 'l0': its cell is named 'background'.*give the layer another region"):
         solve(data)
     component(data)["domain"]["zmax"] = 10                                        # nothing to fill: the name is the layer's own
     assert solve(data).summary()["generated_heat_rate"]["value"] == pytest.approx(1e6 * 2e-6, rel=1e-12)
@@ -164,6 +164,19 @@ def test_a_layer_that_the_domain_cuts_or_leaves_out_is_named():
         ("layers[0]", "info", "layer 'l0' (z = 0 to 5 mm) is cut to 3 mm: the domain is z = 0 to 3 mm."),
         ("layers[1]", "info", "layer 'l1' (z = 5 to 10 mm) is left out: the domain is z = 0 to 3 mm.")]
     assert notes(document((0, 10), [(5, "a"), (5, "b")])) == notes(document((-2, 12), [(5, "a"), (5, "b")], "c")) == []
+    assert notes(document((6, 10), [(5, "a"), (5, "b")])) == [                    # a domain that starts above a layer
+        ("layers[0]", "info", "layer 'l0' (z = 0 to 5 mm) is left out: the domain is z = 6 to 10 mm."),
+        ("layers[1]", "info", "layer 'l1' (z = 5 to 10 mm) is cut to 4 mm: the domain is z = 6 to 10 mm.")]
+    assert notes(document((0, 4.999997), [(5, "a")])) == [                        # 3 nm less, said as it is
+        ("layers[0]", "info", "layer 'l0' (z = 0 to 5 mm) is cut to 4.999997 mm: the domain is z = 0 to 4.999997 mm.")]
+
+
+def test_a_name_given_to_two_materials_names_the_second_layer():
+    data = document((0, 10), [(5, "a"), (5, "b")])
+    for lay in component(data)["features"][0]["layers"]:
+        lay["region"] = "x"
+    with pytest.raises((GeometryError, DocumentError), match="feature 's', layer 'l1': its cell name 'x' already has material 'a', not 'b'"):
+        solve(data)
 
 
 def test_a_message_names_the_layers_that_are_meshed():
