@@ -3,8 +3,12 @@
 """galerkin.fsi3d: the pieces of the steady 3D fluid–structure coupling on small meshes (default run).
 
 Gates registered before the coupled solver was written (2026-12-23):
-- T (identity): for random fluid interface forces F and solid interface vertex fields v,
-  sum F . (T v) = sum (T^T F) . v within 1e-12 relative;
+- (amendment 3) the transfer hands each fluid interface P2 force to the solid node at the same place (the T^T
+  identity gate is withdrawn with the T^T transfer); P: a solid cube on rollers under a fluid at rest with a
+  pressure on its top, every interface vertex's u_z within 1e-6 of the closed form at nu 0.3 and 0.49; C: a
+  compliant layer under a channel, slab against solve_fsi_steady_2d on the same section, interface u_y at
+  x = 0.5 m and its largest |u_y| within 2 %, the mean inflow pressure within 1 %; outflow (None, 0, 0) accepted;
+  load_steps 1 and 3 reach the same state within 1e-6; a squeezed cell warns;
 - the 3D mesh extension reproduces an affine motion within 1e-12 (uniform stiffness on any mesh; the 1/volume
   stiffness on a mesh of equal volumes, where it is the same operator);
 - F1 on a coupled state: the loads handed to the solid sum to the fluid's interface force within 1e-13 per
@@ -46,27 +50,24 @@ def coupled():
 def _interface():
     mesh = c3.small_channel()
     fluid, fmap = fsi3d.region_submesh_3d(mesh, "fluid")
-    _solid, smap = fsi3d.region_submesh_3d(mesh, "solid")
-    return fsi3d._Interface(QuadraticMesh3D(fluid), fmap, smap)
+    solid, smap = fsi3d.region_submesh_3d(mesh, "solid")
+    return fsi3d._Interface(QuadraticMesh3D(fluid), fmap, smap, QuadraticMesh3D(solid)), QuadraticMesh3D(fluid), \
+        QuadraticMesh3D(solid)
 
 
-def test_t_transfer_is_the_transpose_of_the_interpolation(record_property):
-    iface = _interface()
-    rng = np.random.default_rng(20261223)
-    worst = 0.0
-    for _ in range(5):
-        F = rng.standard_normal((len(iface.nodes), 3))
-        v = rng.standard_normal((len(iface.vertices), 3))
-        left = float(np.sum(F * iface.interpolate(v)))
-        right = float(np.sum(iface.transpose(F) * v))
-        worst = max(worst, abs(left - right) / max(abs(left), np.sum(np.abs(F * iface.interpolate(v)))))
-    record_property("relative_error", worst)
-    assert worst <= 1e-12, worst
+def test_the_transfer_loads_the_solid_node_at_the_same_place():
+    iface, fluid_q, solid_q = _interface()
+    assert len(iface.midpoints) > 0 and len(iface.solid_nodes) == len(iface.nodes)
+    gap = np.asarray(fluid_q.nodes)[iface.nodes] - np.asarray(solid_q.nodes)[iface.solid_nodes]
+    assert np.max(np.abs(gap)) == 0.0
+    assert np.all(iface.solid_midpoints >= solid_q.linear_mesh.num_nodes)
+    F = np.random.default_rng(1).standard_normal((len(iface.nodes), 3))
+    nodes, load = iface.transfer(F)
+    assert np.array_equal(nodes, iface.solid_nodes) and np.array_equal(load, F)
 
 
-def test_t_midpoints_take_the_mean_and_send_half_to_each_end():
-    iface = _interface()
-    assert len(iface.midpoints) > 0
+def test_t_midpoints_take_the_mean_of_their_ends():
+    iface, _f, _s = _interface()
     v = np.zeros((len(iface.vertices), 3))
     v[0] = (1.0, 2.0, 3.0)
     T = iface.interpolate(v)
@@ -74,12 +75,21 @@ def test_t_midpoints_take_the_mean_and_send_half_to_each_end():
     touching = np.any(iface.ends == 0, axis=1)
     assert np.allclose(T[k:][touching], 0.5 * v[0], rtol=0, atol=0)
     assert np.allclose(T[k:][~touching], 0.0, rtol=0, atol=0)
-    F = np.zeros((len(iface.nodes), 3))
-    F[k] = (2.0, 4.0, 6.0)
-    load = iface.transpose(F)
-    a, b = iface.ends[0]
-    assert np.array_equal(load[a], [1.0, 2.0, 3.0]) and np.array_equal(load[b], [1.0, 2.0, 3.0])
-    assert np.count_nonzero(np.any(load != 0, axis=1)) == 2
+
+
+@pytest.mark.parametrize("nu", [0.3, 0.49])
+def test_p_a_pressure_on_a_cube_has_the_closed_form(nu, record_property):
+    error, result = c3.run_pressure_cube(nu)
+    record_property("relative_error", error)
+    assert error <= 1e-6, error
+    assert len(result.coupling_history) <= 5
+
+
+def test_c_a_compliant_layer_matches_the_2d_section(record_property):
+    out = c3.run_compliant_layer()
+    for key, bound in (("uy_mid", 2e-2), ("uy_max", 2e-2), ("inflow_pressure", 1e-2)):
+        record_property(key, out["relative_difference"][key])
+        assert out["relative_difference"][key] <= bound, (key, out)
 
 
 def _affine(points):
@@ -179,7 +189,7 @@ def test_coupled_state_balances_and_transfers_exactly(coupled, record_property):
     load_norm = np.linalg.norm(r.solid.applied_force)
     assert np.linalg.norm(r.solid.reaction_force.sum(axis=0) + r.solid.applied_force.sum(axis=0)) <= 1e-9 * load_norm
     applied = np.zeros((r.solid_mesh.num_nodes, 3))
-    applied[r.interface_vertices] = r.interface_force
+    applied[r.interface_nodes] = r.interface_force
     assert np.array_equal(np.asarray(r.solid.applied_force), applied)
     assert r.units["interface_force"] == "N"
 
@@ -330,3 +340,31 @@ def test_gmres_on_stretched_cells_warns_before_the_first_solve():
         _prepare(c3.small_channel(), solver="gmres")                       # edge ratio within 4
         _prepare(c3.small_channel(nz=10))                                  # "direct": no warning
     assert not [w for w in caught if "stretched" in str(w.message)]
+
+
+def test_a_free_normal_outflow_is_not_enclosed():
+    """outflow (None, 0, 0) on a face normal to x leaves the normal velocity free: the fluid is open."""
+    bc = dict(c3.small_channel_conditions(0.05), outflow=(None, 0.0, 0.0))
+    _prepare(c3.small_channel(), prescribed_velocity=bc)
+    with pytest.raises(ValueError, match="enclosed"):
+        _prepare(c3.small_channel(), prescribed_velocity=dict(bc, outflow=(0.0, None, None)))
+
+
+def test_load_steps_reach_the_same_state(record_property):
+    _e1, one = c3.run_pressure_cube(0.3, p=2e4)
+    _e3, three = c3.run_pressure_cube(0.3, p=2e4, load_steps=3)
+    a, b = np.asarray(one.solid.displacement), np.asarray(three.solid.displacement)
+    error = float(np.max(np.abs(a - b)) / np.max(np.abs(a)))
+    record_property("relative_difference", error)
+    assert error <= 1e-6, error
+    assert len(three.load_step_histories) == 3 and three.coupling_history == three.load_step_histories[-1]
+    with pytest.raises(ValueError, match="load_steps"):
+        c3.run_pressure_cube(0.3, load_steps=0)
+
+
+def test_a_squeezed_cell_warns(monkeypatch):
+    _e, plain = c3.run_pressure_cube(0.3)
+    assert 0.3 < plain.smallest_volume_ratio < 1.5
+    monkeypatch.setattr(fsi3d, "SQUEEZE_WARNING", 2.0)
+    with pytest.warns(UserWarning, match="squeezes a tetrahedron"):
+        c3.run_pressure_cube(0.3)
