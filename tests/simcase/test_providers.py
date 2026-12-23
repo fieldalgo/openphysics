@@ -198,6 +198,7 @@ def test_a_fake_provider_adds_a_kind_a_document_runs_on(fresh):
                                                   "thermal_phase_change2d", "species_transport2d",
                                                   "phase_field_fracture2d", "thin_film2d",
                                                   "participating_radiation2d",
+                                                  "acoustics_thermoviscous2d",
                                                   "em.modes2d"]
     doc = Document.from_dict(_echo_document())
     assert doc.summary() == "echo count 2"

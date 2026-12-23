@@ -148,7 +148,7 @@ def test_g9_pulsating_and_translating_sphere(order):
     exact, found = SphereField(order, a, AIR), []
     gas = tv._gas(**AIR.arguments(), isobaric_expansion_coefficient=None)
     for n in (6, 12):
-        b, _resolution, (u, _p, warm, _powers) = tv._solve(
+        b, _resolution, (u, _p, warm, _powers, _flow) = tv._solve(
             polar_mesh(a, 3 * a, n), gas, {"inner": exact.velocity, "outer": exact.velocity},
             coordinate_system="axisymmetric", boundary_temperature_change=exact.temperature_change)
         mass, _stiff = kernel._scalar_matrices(b, kernel._volume(b))
@@ -217,6 +217,23 @@ def test_d13_duct_end_check():
     print(ratio, coarse / exact - 1)
     assert 8 <= ratio <= 12 and abs(coarse / exact - 1) >= 1e-2
     assert len(messages) == 1 and "meets a driven or open end" in messages[0]
+
+
+@pytest.mark.parametrize("coordinates", ["cartesian", "axisymmetric"])
+@pytest.mark.filterwarnings("ignore::galerkin.thermoviscous_acoustics.ThermoviscousResolutionWarning")
+def test_volume_velocity_carries_the_input_power(coordinates):
+    """A uniform pressure p drives 1/2 Re(p* U) into the gas, U the inward flow; the end absorbs what leaves there."""
+    mesh = grid_mesh(np.linspace(0, 1e-3, 13), np.linspace(0, 2e-3, 17))
+    common = dict(coordinate_system=coordinates, prescribed_acoustic_pressure={"bottom": 1 + 2j},
+                  specific_acoustic_impedance={"top": 300 + 90j},
+                  slip_walls=("left",) if coordinates == "cartesian" else ())
+    end = "_per_depth" if coordinates == "cartesian" else ""
+    for solve, layer in ((tv.solve_thermoviscous_acoustics, False), (tv.solve_boundary_layer_acoustics, True)):
+        result = solve(mesh, **AIR.arguments(layer), **common)
+        flow = getattr(result, "acoustic_volume_velocity" + end)
+        assert set(flow) == {"bottom", "top"}
+        power = -0.5 * ((1 - 2j) * flow["bottom"]).real
+        assert power == pytest.approx(getattr(result, "acoustic_input_power" + end), rel=1e-10)
 
 
 def test_overlapping_tags_are_named():

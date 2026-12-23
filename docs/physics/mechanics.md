@@ -47,6 +47,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one `3d` component, per-material E, ν and density, fixed and roller supports, in-phase loads at given frequencies, Rayleigh damping
 - [Vibro-acoustic response of a 3D component (`mechanics.vibroacoustic3d`)](../packages/simcase/mechanics_vibroacoustic3d.md):
   one `3d` component of solid and fluid regions, supports and loads on the solid, acoustic conditions on the fluid, in-phase drives at given frequencies
+- [Sound with viscous and thermal wall losses (`acoustics.thermoviscous2d`)](../packages/simcase/acoustics_thermoviscous2d.md):
+  one gas in a `2d` or `axisymmetric` component, drives and impedances at given frequencies, losses and transmission
 - [Acoustic pressure and modes of a 3D fluid (`acoustics.pressure3d`, `acoustics.modes3d`)](../packages/simcase/acoustics3d.md):
   one `3d` component of fluid regions, pressure, normal velocity and impedance per boundary, driven response at given frequencies or cavity modes
 - [Transient response of a supported 3D component (`mechanics.transient3d`)](../packages/simcase/mechanics_transient3d.md):

@@ -107,6 +107,7 @@ MATERIAL_PROPERTIES = {
     "electron_lifetime": LENGTH, "hole_lifetime": LENGTH, "electron_auger_coefficient": LENGTH,
     "hole_auger_coefficient": LENGTH, "critical_energy_release_rate": LENGTH,
     "absorption_coefficient": LENGTH, "scattering_coefficient": LENGTH,
+    "bulk_viscosity": LENGTH, "isobaric_expansion_coefficient": LENGTH,
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -136,9 +137,13 @@ MATERIAL_READERS.update({
                              "thermal.participating_radiation2d only; give the property the physics reads"}
     for name in ("absorption_coefficient", "scattering_coefficient")})
 MATERIAL_READERS["specific_heat_capacity"] = {
-    "read_types": ["acoustics.pressure3d"],
-    "unread_message": "specific_heat_capacity is read by acoustics.pressure3d only (the gas of a narrow duct); give "
-                      "the property the physics reads"}
+    "read_types": ["acoustics.pressure3d", "acoustics.thermoviscous2d"],
+    "unread_message": "specific_heat_capacity is read by acoustics.pressure3d (the gas of a narrow duct) and "
+                      "acoustics.thermoviscous2d only; give the property the physics reads"}
+MATERIAL_READERS.update({
+    name: {"read_types": ["acoustics.thermoviscous2d"],
+           "unread_message": f"{name} is read by acoustics.thermoviscous2d only; give the property the physics reads"}
+    for name in ("bulk_viscosity", "isobaric_expansion_coefficient")})
 #: the porous-media types (``simcase.porous2d``) and the properties each reads
 POROUS_TYPES = {"permeability": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
                 "fluid_mass_density": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],

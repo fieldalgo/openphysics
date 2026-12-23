@@ -8,7 +8,7 @@ from galerkin import _thermoviscous2d as kernel
 from galerkin.mesh import Mesh
 from galerkin.thermoviscous_acoustics import solve_boundary_layer_acoustics, solve_thermoviscous_acoustics
 from thermoviscous_meshes import graded, grid_mesh
-from thermoviscous_reference import low_reduced_frequency
+from thermoviscous_reference import errors_of, low_reduced_frequency
 
 _G, _W = np.polynomial.legendre.leggauss(4)
 _G, _W = (_G + 1) / 2, _W / 2
@@ -110,9 +110,7 @@ class Duct:
                 0.5 * air.kappa / air.t0 * kernel._energy(r.temperature_change[dofs], stiff))
 
 
-def errors(got, reference):
-    """(|dK| / |K|, |d Im K| / Im K)."""
-    return abs(got / reference - 1), abs(got.imag / reference.imag - 1)
+errors = errors_of
 
 
 def polar_mesh(inner, outer, n):
@@ -179,3 +177,50 @@ def slit_wall_loss(end_cell, air, cells=24):
                                           specific_acoustic_impedance={"right": air.rho * air.c})
     return (r.viscous_dissipation_per_depth + r.thermal_dissipation_per_depth,
             max(r.boundary_layer_end_resolution.values()), [str(w.message) for w in caught])
+
+
+def resonator_document(model, wall_layers, points=5, distance="3 mm"):
+    """(frequencies, back-wall pressure) of the shipped resonator document about its peak, with ``wall_model`` ``model``;
+    the resolved model's wall elements are ``wall_layers`` thinner layers high at 1.6 kHz."""
+    import copy
+    from simcase import Document, examples, run
+    tree = copy.deepcopy(examples.EXAMPLES["thermoviscous_resonator"])
+    frequency = np.linspace(1472.1, 1594.0, points)
+    tree["physics"]["sound"].update(wall_model=model, frequency={"unit": "Hz", "values": frequency.tolist()})
+    if model == "resolved":
+        near = f"{wall_layers * 54.0:.4g} um"
+        tree["mesh"] = {"element_size": "1 mm", "controls": [
+            {"select": side, "near": near, "far": "1 mm", "refinement_distance": distance}
+            for side in ("right", "bottom", "outer")]}
+    result = run(Document.from_dict(tree), verbose=False)
+    n = len(result.mesh.nodes)
+    print(model, len(result.mesh.triangles), "triangles", result.engine_warnings[:1], result.timings)
+    return frequency, [back_wall_pressure(result.mesh, p[:n]) for p in result.acoustic_pressure]
+
+
+def slit_wavenumbers(kilohertz, known=None):
+    """[(Hz, K, the determinants of the two transfer matrices)] of the shipped slit document from lengths of 5 and 3 mm,
+    each closed by two impedances (``known``: the boundary means of the 5 mm slit closed by the first, if solved): T(L1) T(L2)^-1 = E T(L1 - L2) E^-1 has the eigenvalues exp(+-i K (L1 - L2))."""
+    import copy
+    from simcase import Document, examples, run
+
+    def matrix(length):
+        ends = []
+        for impedance in ("413.32 Pa s/m", "1239.96 Pa s/m"):
+            if known is not None and length == 5 and not ends:
+                ends.append(known)
+                continue
+            tree = copy.deepcopy(examples.EXAMPLES["thermoviscous_slit"])
+            tree["geometry"]["components"]["slit"]["domain"]["xmax"] = length
+            tree["physics"]["sound"].update(specific_acoustic_impedance={"right": impedance},
+                                            frequency={"unit": "kHz", "values": list(kilohertz)})
+            ends.append(run(Document.from_dict(tree), verbose=False).boundary_means())
+        first = np.array([[m["left"][0], -m["left"][1]] for m in ends]).transpose(2, 1, 0)
+        last = np.array([[m["right"][0], m["right"][1]] for m in ends]).transpose(2, 1, 0)
+        return first @ np.linalg.inv(last)
+
+    long, short, out = matrix(5), matrix(3), []
+    for j, f in enumerate(kilohertz):
+        wave = 1j * np.log(np.linalg.eigvals(long[j] @ np.linalg.inv(short[j]))) / 2e-3
+        out.append((1e3 * f, wave[np.argmax(wave.real)], np.array([np.linalg.det(long[j]), np.linalg.det(short[j])])))
+    return out

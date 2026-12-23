@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The registered runs of galerkin.thermoviscous_acoustics that are too long for the test suite.
 
-    python studies/thermoviscous_acoustics_judgement.py
+    python studies/thermoviscous_acoustics_judgement.py [refinement spheres resonator document_slit document_resonator]
 
+The last two are D2b and D5 of the document kind acoustics.thermoviscous2d, on the registered frequencies.
 G3 to the third refinement, G9 to 24 elements across, and G12 with its scan and fifteen frequencies
 (docs/packages/galerkin/thermoviscous_acoustics.md, Validation). About four minutes on one thread.
 """
@@ -13,9 +14,10 @@ import sys
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "tests" / "_support"), str(ROOT / "packages" / "galerkin" / "src")]
+sys.path[:0] = [str(ROOT / "tests" / "_support"), *(str(p / "src") for p in (ROOT / "packages").iterdir())]
 
-from thermoviscous_cases import Duct, back_wall_pressure, errors, kernel, polar_mesh, resonance, resonator_mesh  # noqa: E402
+from thermoviscous_cases import (Duct, back_wall_pressure, errors, kernel, polar_mesh, resonance,  # noqa: E402
+                                 resonator_document, resonator_mesh, slit_wavenumbers)
 from thermoviscous_reference import SHAPES, Air, DuctMode, SphereField  # noqa: E402
 from galerkin import thermoviscous_acoustics as tv  # noqa: E402
 
@@ -35,7 +37,7 @@ def spheres():
     for order in (0, 1):
         exact, found = SphereField(order, a, AIR), []
         for n in (6, 12, 24):
-            b, _resolution, (u, _p, warm, _powers) = tv._solve(
+            b, _resolution, (u, _p, warm, _powers, _flow) = tv._solve(
                 polar_mesh(a, 3 * a, n), gas, {"inner": exact.velocity, "outer": exact.velocity},
                 coordinate_system="axisymmetric", boundary_temperature_change=exact.temperature_change)
             mass, _stiff = kernel._scalar_matrices(b, kernel._volume(b))
@@ -64,7 +66,20 @@ def resonator():
           f"differences {f2 / f1 - 1:.2e}, {q2 / q1 - 1:.2e}")
 
 
+def document_slit():
+    for f, wave, determinants in slit_wavenumbers((1.0, 3.0, 10.0)):
+        off = errors(wave, DuctMode("slit", 1e-4, AIR.at(frequency=f)).K)
+        print(f"D2b {f:g} Hz: K {off[0]:.2e}, Im K {off[1]:.2e}, determinants off by {np.abs(determinants - 1)}")
+
+
+def document_resonator():
+    (f1, q1), (f2, q2) = (resonance(*resonator_document(model, 0.5)) for model in ("resolved", "boundary_layer"))
+    print(f"D5: resolved {f1:.2f} Hz, Q {q1:.3f}; boundary_layer {f2:.2f} Hz, Q {q2:.3f}; "
+          f"differences {f2 / f1 - 1:.2e}, {q2 / q1 - 1:.2e}")
+
+
+RUNS = {f.__name__: f for f in (refinement, spheres, resonator, document_slit, document_resonator)}
+
 if __name__ == "__main__":
-    refinement()
-    spheres()
-    resonator()
+    for name in sys.argv[1:] or RUNS:
+        RUNS[name]()

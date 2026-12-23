@@ -1,0 +1,84 @@
+{
+  "openphysics": "0.3",
+  "name": "Helmholtz resonator with boundary-layer losses",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "resonator": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": null,
+        "domain": {
+          "xmin": 0,
+          "xmax": 10,
+          "ymin": 0,
+          "ymax": 25
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "name": "block",
+            "type": "rect",
+            "x": 1.15,
+            "y": 20,
+            "w": 8.85,
+            "h": 5,
+            "material": null
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "source": "document value: dry air near 20 degC, 1 atm",
+      "mass_density": "1.2043 kg/m^3",
+      "speed_of_sound": "343.2 m/s",
+      "dynamic_viscosity": "1.814e-5 Pa s",
+      "thermal_conductivity": "0.02587 W/(m K)",
+      "specific_heat_capacity": "1006 J/(kg K)"
+    }
+  },
+  "physics": {
+    "sound": {
+      "type": "acoustics.thermoviscous2d",
+      "ambient_temperature": "293.15 K",
+      "prescribed_acoustic_pressure": {
+        "top": "1 Pa"
+      },
+      "slip_walls": [
+        "left"
+      ],
+      "wall_model": "boundary_layer",
+      "frequency": {
+        "unit": "Hz",
+        "values": [
+          1000,
+          1200,
+          1400,
+          1450,
+          1500,
+          1520,
+          1540,
+          1560,
+          1600,
+          1700,
+          1800,
+          2000
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.5 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
