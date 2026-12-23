@@ -291,13 +291,20 @@ class Jobs:
 # -- results ------------------------------------------------------------------------------------
 
 def _mesh(res) -> dict:
+    regions, names = _regions(res)
     return {"node_coordinates": np.asarray(res.node_coordinates).tolist(), "field_units": {"node_coordinates": "m"},
-            "triangles": np.asarray(res.triangles).tolist(), "regions": np.asarray(_regions(res)).tolist(),
-            "region_names": list(res.region_names)}
+            "triangles": np.asarray(res.triangles).tolist(), "regions": np.asarray(regions).tolist(),
+            "region_names": list(names)}
 
 
 def _regions(res):
-    return res.regions if hasattr(res, "regions") else res.triangle_regions
+    """The region of each triangle and the names. A heat document on one rectangle has no named regions: it is one,
+    under the name of its ``geometry.domain``."""
+    for name in ("regions", "triangle_regions"):             # optical modes; heat on named regions
+        regions = getattr(res, name, None)
+        if regions is not None:
+            return regions, res.region_names
+    return np.zeros(len(res.triangles), dtype=int), ["domain"]
 
 
 def _index_change(doc, res, temperature) -> list | None:
