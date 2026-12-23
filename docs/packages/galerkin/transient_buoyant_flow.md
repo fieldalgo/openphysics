@@ -122,12 +122,22 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   `generated_heat_rate_per_depth`, `prescribed_heat_rate_per_depth` (the consistent reactions over every
   prescribed-temperature dof, mass term included), `reaction_heat_rate_per_depth` {tag: (S,)} (the same per tag; a
   dof on two tags counts in both), `outward_prescribed_heat_rate_per_depth`, `outward_convective_heat_rate_per_depth`,
-  `advective_heat_rate_per_depth` (int rho_c u . grad T: Taylor–Hood's divergence defect, reported, not zero),
+  `advective_heat_rate_per_depth` (int rho_c u . grad T), which is `enthalpy_outflow_per_depth` (int rho_c T u . n
+  over the boundary, outward) plus `divergence_heat_defect_per_depth` (−int rho_c T div u: Taylor–Hood's velocity is
+  divergence-free only against P1, so this false heat source is not zero),
   `residual_heat_rate_per_depth` (the sum of the free temperature rows' residual, what Newton left),
   `heat_rate_imbalance_per_depth` and `relative_energy_balance` (storage minus the other terms, over the largest
   term or the gross reaction, storage or convective heat, so a symmetric case whose net terms vanish is not
-  measured against their rounding). The identity holds to rounding whatever Newton's stopping point, because the free-row residual is one
-  of its terms.
+  measured against their rounding). The identity holds to rounding whatever Newton's stopping point and whatever
+  the divergence defect, because both are among its terms, so it cannot show either. `relative_heat_defect` does:
+  the stored heat against the heat that crosses the boundary (generated, reactions, fluxes, convection, enthalpy
+  outflow), that is the defect and the free-row residual together, over the largest term. A step above 1e-3 gives
+  a "heat balance" warning naming both, and a step whose free rows leave a gross residual (half the sum of
+  |residual|) above 1e-3 of the largest term a "Newton's residual" warning (a symmetric cavity cancels the net
+  sum). The closed cavity at Ra 1e6, 8 × 8, without SUPG, from T = 0 has a defect of 8.5 % of the stored heat
+  (relative_heat_defect 0.17, relative_energy_balance 7.7e-15); with `newton_tolerance=0.5` and dt 0.01 the
+  velocity is 478 % off after 5 steps of one solve each, at a balance of 1.5e-14. Both are warned; T1a, T3b(i) and
+  the page's example are not (1e-14). The level 1e-3 was chosen after these measurements.
 - `probe_points`, `probe_velocity` (S+1, 2), `probe_temperature` (S+1,), `probe_pressure` (S,) (at time[1:]),
   evaluated in the P2/P1 fields (velocity 0 and pressure NaN at a probe outside the fluid).
   `fields_at(points, level)` evaluates a stored level the same way (used to pass a state to another mesh).
