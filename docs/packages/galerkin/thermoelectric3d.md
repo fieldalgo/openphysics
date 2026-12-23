@@ -1,4 +1,4 @@
-# Steady 3D thermoelectric cooling and generation
+# 3D thermoelectric cooling and generation
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/thermoelectric3d.md)
 
@@ -101,9 +101,35 @@ tetrahedron, terminal potentials and currents, `reaction_heat_rate` (heat enteri
 `inward_electric_power` (negative for a generator), `resistor_power`, the energy imbalance and the Newton records.
 `.units` gives the unit of each field.
 
+## Transients
+
+`galerkin.transient_thermoelectric3d.solve_transient_thermoelectric_3d` takes the inputs above and adds
+`volumetric_heat_capacity` c (J/(m³ K), a positive constant or `{region name: constant}`) and `time` (s, at least two
+increasing values). `initial_temperature` is the state at `time[0]` and must equal the prescribed temperatures on their
+nodes. It solves
+
+    c ∂T/∂t + ∇·q = −J·∇V,   ∇·J = 0
+
+by backward Euler, one Newton solve per interval, accepted by the steady criteria with the stored heat in the energy
+balance. A potential or a current may be a callback of the time, sampled once per interval at its middle: put every
+switching time in `time`. A body needs no temperature reference, because it stores heat.
+`TransientThermoelectric3DResult` holds temperatures at every time and potentials, currents and rates at the end of every
+interval. An interval without a solution raises `ThermoelectricStepError` with `time_index`, `time` and
+`completed_temperature`, the temperatures of the earlier times; there is no result.
+
+**Step size.** The method is first order in the step, and a long step hides part of a supercooling pulse. For the pulse
+of U2 below, whose lowest temperature is 15.5 K under the steady one and comes after 0.02 τ (τ = c L²/k), the lowest
+temperature was too high by 0.33 K with 10 steps up to it, 0.17 K with 20 and 0.083 K with 40. Take at least 20 steps up
+to the event of interest, and halve the step to see what is left.
+
+**Quasi-static potential.** The potential follows the currents at once. Charge relaxation (about ε/σ) and induction (about
+μ₀ σ a² across a conductor of width a) are left out. With ε = 100 ε₀ and σ = 1e5 S/m the first is 9e-15 s; the second is
+3e-7 s over 1.6 mm of the leg and 1e-5 s over 0.4 mm of copper. Use steps well above these times, 1e-4 s or more here.
+
 ## Limits
 
-Steady and isotropic, P1 tetrahedra, NumPy only. Not covered: transients, contacts that depend on temperature or
+Isotropic, P1 tetrahedra, NumPy only. Not covered: temperature-dependent heat capacity, automatic step size and
+higher-order time integration, contacts that depend on temperature or
 pressure or have a Seebeck coefficient of their own, contacts between meshes that do not match, radiation, magnetic fields (Nernst, Hall), circuits beyond one resistor, 2D and axisymmetric models, simcase documents
 and Studio.
 
@@ -164,18 +190,48 @@ largest nodal error at the contact is 1.63, reported without a gate. The results
 from 1e-9 to 1e3 m and of voltage 1e-6 and 1e6 times. With no current, the solver reproduces the heat solve's contact to
 1e-9, which is no evidence of accuracy.
 
+### Transients
+
+Gates registered before these cases ran. The leg of A with c = 1.2e6 J/(m³ K), so τ = 2.048 s.
+
+| Id | Case and independent reference | Gate | Measured |
+|---|---|---|---|
+| U1 | 0.45934 A switched on, insulated cold end: eigenfunction series at 0.02, 0.1, 0.5 and 2 τ; 32 cells, 100 steps to each time from the one before | largest nodal error 0.3 K | 0.16, 0.10, 0.095, 0.031 K |
+| U1 | L2 order in space at 0.5 τ against the same steps in one dimension; 8, 16 and 32 cells | 1.8 | 1.96 |
+| U2 | 2.5 times that current for 0.2 τ from the steady state: one-dimensional finite volumes, lowest 214.212 K at 0.0198 τ; 32 cells, 400 steps | 0.5 K, 0.002 τ | 0.10 K, 0.0002 τ |
+| U3 | The same pulse with σ(T), k(T) and S(T) of D: lowest 213.117 K at 0.0319 τ | 0.5 K, 0.003 τ | 0.076 K, 0.0001 τ |
+| U7 | One interval of the cooled block, current and temperature gradient not parallel: the same discrete equations assembled by scikit-fem | 1e-8 | 1.6e-12 |
+| U8 | Length 1e-9 to 1e3 m with time as its square; 1e3 times the capacity and the time | 1e-9 | met |
+| U9 | Thermal runaway in time | an error naming the interval | an error |
+
+Which error remains, in K. Each column of the pulse is the excess of its lowest temperature; the error in time is that of
+a one-dimensional solve with the same steps.
+
+| Cells, steps | U1 cold end at 0.02 τ: total | of it in space | Pulse: total | in time | in space |
+|---|---|---|---|---|---|
+| 8, 100 | 0.380 | 0.344 | 0.635 | 0.330 | 0.305 |
+| 16, 100 | 0.124 | 0.088 | 0.413 | 0.330 | 0.083 |
+| 16, 200 | – | – | 0.246 | 0.166 | 0.080 |
+| 16, 400 | – | – | 0.162 | 0.083 | 0.079 |
+| 32, 100 | 0.058 | 0.022 | – | – | – |
+| 32, 400 | – | – | 0.103 | 0.083 | 0.020 |
+
+On 32 cells the time step dominates. Three more checks are no evidence of accuracy: the balance of every interval (1e-10),
+the steady state after 20 τ (1e-6 K) and the Joule heating solve at S = 0 (1e-9).
+
 ### Registered and not met
 
 - **Order of the largest nodal temperature error (B, D, E, M), gate 1.8: registered, not met.** 1.66 (B), 1.61 to 1.64 (D), 1.64 (E) and 1.61 (M). The main-branch heat solver shows the same 1.66 on the same meshes with a uniform source, so the cause is the P1 element at insulated ends, junctions and edges, not the coupling. The norm was missing from the registration; the L2 order was added knowing these results. The L2 errors fall at 1.95 (B), 1.93 to 1.94 (D), 1.96 (E) and 1.93 (M), and one mesh finer the largest errors of B and E fall at 1.72 and 1.71.
 - **Peak temperature at δ = 0.8 (N2), gate 0.1 K on 32 cells: registered, not met.** 0.113 K, order 1.96. Post hoc: 0.028 K on 64 cells.
 
 - **Block with cooled sides (T2), 16 × 8 × 8 cells: registered, not met.** Largest nodal temperature difference 1.29 K (gate 0.3 K), cold heat rate 1.6e-2 (gate 1e-2), rms orders 1.45 for the temperature and 1.50 for the potential (gate 1.8); the reference's own change from 8 to 16 cells, 0.024 K, exceeds a fifth of the finest error, 0.083 K. The difference sits on the edge where the two cooled sides approach the hot electrode, where the heat flux varies sharply. Post hoc: against P2 on 24 cells, which moves the 16-cell reference by 0.0016 K rms, the orders on common nodes are 1.73 and 1.84; on 32 × 16 × 16 cells the largest difference is 0.44 K and the cold heat rate 4e-3.
+- **Order in time against the series (U1), 32 cells, gate 0.9: registered, not met** at 0.02 and 0.1 τ: 0.69 and 0.87, against 0.99 and 1.07 at 0.5 and 2 τ. The comparison holds the error in space, 0.022 and 0.009 K there, which does not fall with the step. Post hoc: the differences between the runs on one mesh fall at 1.00, 0.99, 0.98 and 1.16.
 
 With two cells across on every mesh, B is 0.072 K, above its gate, and the orders of B, E and M are 1.0: refine across a
 leg as well as along it.
 
-The tests hold these three items to loose regression guards near the measured values. The guards do not replace the
+The tests hold these items to loose regression guards near the measured values. The guards do not replace the
 registered gates; they only fail when a later change makes the results worse.
 
-Tests: `tests/galerkin/test_thermoelectric3d.py`, `tests/galerkin/test_thermoelectric3d_references.py` and
-`tests/galerkin/test_thermoelectric3d_contact.py`.
+Tests: `tests/galerkin/test_thermoelectric3d.py`, `tests/galerkin/test_thermoelectric3d_references.py`,
+`tests/galerkin/test_thermoelectric3d_contact.py` and `tests/galerkin/test_transient_thermoelectric3d.py`.

@@ -285,6 +285,11 @@
   "tests/galerkin/test_transient_navier_stokes3d_gmres_n8.py::test_t1_agreement_with_the_direct_solve_tb_n8": 69.8,
   "tests/galerkin/test_transient_navier_stokes3d_time.py::test_w2_time_orders_by_differences_of_halvings": 131.7,
   "tests/galerkin/test_transient_navier_stokes_solver.py::test_time_orders_by_richardson_differences": 275.0,
+  "tests/galerkin/test_transient_thermoelectric3d.py::test_a_switched_current_against_the_series[32-100]": 41.0,
+  "tests/galerkin/test_transient_thermoelectric3d.py::test_pulsed_supercooling[32-400-constant]": 69.2,
+  "tests/galerkin/test_transient_thermoelectric3d.py::test_pulsed_supercooling[32-400-laws]": 76.9,
+  "tests/galerkin/test_transient_thermoelectric3d.py::test_the_order_in_space": 41.3,
+  "tests/galerkin/test_transient_thermoelectric3d.py::test_the_order_in_time[32]": 76.1,
   "tests/galerkin/test_unmet_causes_flow_magnetostatics3d.py::test_first_incomplete_factor_degrades_through_its_fill_cap_at_n16": 41.2,
   "tests/galerkin/test_viscoelastic3d_warpage.py::test_w2t_reduced_time_step_halving_is_second_order": 40.0,
   "tests/galerkin/two_ground/test_two_ground_edges_reference.py::test_registered_edge_finite_outer_changes[pair-asymmetric]": 31.4,
@@ -741,6 +746,7 @@
   "tests/sipi/test_design_documents.py": 5.6,
   "tools/tests/test_check_licenses.py": 97.2,
   "tools/tests/test_examples_smoke.py": 358.8,
-  "tests/galerkin/test_thermoelectric3d_references.py": 28.5
+  "tests/galerkin/test_thermoelectric3d_references.py": 28.5,
+  "tests/galerkin/test_transient_thermoelectric3d.py": 61.2
  }
 }
