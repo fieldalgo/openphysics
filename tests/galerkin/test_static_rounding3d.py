@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from galerkin import _elasticity3d
+from galerkin.curved_mesh3d import CurvedMesh3D
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.hexahedra import QuadraticHexMesh3D, box_hex_mesh, solve_elasticity_hex_3d
 from galerkin.mesh3d import Mesh3D
@@ -147,6 +148,17 @@ def test_the_estimate_covers_the_corrections_still_to_come(rate):
 
     left = _elasticity3d.refine(*correction(), apply, correction)[0]
     assert np.abs(error).max() * (1 - 1e-6) <= left <= 20 * np.abs(error).max()
+
+
+def test_a_curved_mesh_is_corrected_as_the_straight_one():
+    straight = bar(3000, "tet10")
+    edge = np.arange(straight.linear_mesh.num_nodes, straight.num_nodes)
+    curved = CurvedMesh3D(straight, straight.nodes[edge])
+    inputs = dict(youngs_modulus=1.0, poisson_ratio=0.3, prescribed_displacement=clamped(straight), body_force_density=[0, 0, 1.0])
+    expected = solve_elasticity_3d(straight, **inputs).displacement
+    result = solve_elasticity_3d(curved, **inputs)
+    assert np.abs(result.displacement - expected).max() <= 1e-9 * np.abs(expected).max()
+    assert result.relative_rounding_estimate <= 1e-8
 
 
 def test_heat_without_displacement_is_not_called_rounding():
