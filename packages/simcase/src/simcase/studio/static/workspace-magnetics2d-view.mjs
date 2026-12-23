@@ -20,7 +20,7 @@ export function createMagnetics2dView(ctx){
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last 4)
  let numbers=[],runCount=0;
  let shown=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,instant=null,running=null,message='',refusal=null,
-  selection='kind',probe='',opened={};
+  selection='kind',probe='',failed=false,opened={};
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  async function loadExamples(){
   if(examples)return examples;
