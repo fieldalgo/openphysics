@@ -1606,7 +1606,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A parabola, chosen after we had seen the result, follows it."
   - **Impact:** Verification collection: published problems to run yourself: not established: "N2-a: the seven values within 2 %"
 - **Item** ([Plastic flow on a bent path of tension and shear](../packages/galerkin/verification_collection.md#plastic-flow-on-a-bent-path-of-tension-and-shear)): Criterion, fixed before the run: P1-b: kinematic hardening within 0.5 %; Measured at 100 steps: 1.86 % at most; Verdict: **registered, not met**
-  - **Cause:** "the published values may themselves contain the error of finite steps"
+  - **Cause:** "the published strains carry the error of their steps"
   - **Next action:** "After a bend in the path, refine the load steps"
   - **Impact:** Verification collection: published problems to run yourself: not established: "P1-b: kinematic hardening within 0.5 %"
 - **Item** ([NAFEMS FV2: a pin-ended double cross](../packages/galerkin/verification_collection.md#nafems-fv2-a-pin-ended-double-cross)): Criterion, fixed before the run: V2-a: all 16 frequencies within 1 %; Measured with 8 members an arm: 1.15 % at most; Verdict: **registered, not met**
