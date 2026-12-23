@@ -13,6 +13,8 @@
 //     on its summary, a header row and one row per instant.
 //  K4 the page's notes (the probe line, the colour range note, the view help, the history titles) have a text contrast
 //     of at least 4.5:1 against their background.
+//  K5 the slider is announced once per step: its own aria-valuetext (the instant's words) changes with the arrow keys,
+//     and the visible words beside it are not a second live region.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -105,6 +107,13 @@ async function check(browser, v) {
     return [...document.querySelectorAll('#canvas .note, #inspector .note')].filter(e => e.textContent.trim() && e.getClientRects().length)
       .map(e => { const a = lum(getComputedStyle(e).color), b = lum(bg(e)); return +((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(2); });
   });
+  const sl = {};
+  await page.focus('[data-p2d-time]'); await page.keyboard.press('ArrowLeft'); await settle(page, 400);
+  sl.focused = await focused(page);
+  sl.valuetext = await page.getAttribute('[data-p2d-time]', 'aria-valuetext');
+  sl.label = await page.textContent('[data-p2d-time-label]');
+  sl.live = await page.$$eval('[data-p2d-time-label]', s => s.map(x => x.getAttribute('aria-live')).filter(Boolean));
+  record(`K5 slider once ${v.name}`, sl.focused === 'input data-p2d-time' && sl.valuetext === sl.label && /instant 99 of 100/.test(sl.valuetext ?? '') && !sl.live.length, sl);
   record(`K4 note contrast ${v.name}`, ratios.length > 3 && ratios.every(r => r >= 4.5), {lowest: Math.min(...ratios), notes: ratios.length});
   await page.close();
 }
