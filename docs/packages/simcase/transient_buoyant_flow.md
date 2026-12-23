@@ -119,6 +119,7 @@ steps (as the glazing warm-up example does) or to take a shorter step: the glazi
 | `W-HEAT-DEFECT` | the engine's `heat balance` warning: at some step the heat crossing the boundary and stored misses more than 1e-3 of the largest heat term (the divergence heat defect −∫ρc T div u and Newton's residual) | `study.time` |
 | `W-NEWTON-RESIDUAL` | the engine's `Newton's residual` warning: the free temperature rows leave more than 1e-3 of the largest heat term | `study.time` |
 | `W-BUOYANT-ENGINE` | another warning of the engine, whose first words have no code here; its text is in the message and the run succeeds | `physics.<n>` |
+| `W-PRESCRIBED-FLOW` | at the last output instant after the first: the solved flow rate through an inlet is more than 1 % off that of its `prescribed_velocity`, because it has too few elements beside a wall or a solid ([as in the steady kind](buoyant_flow.md#diagnostics-and-errors)) | `physics.<n>.flow.prescribed_velocity.<name>` |
 | `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature, judged at every output instant (the message lists them) | `physics.<n>.flow` |
 | `I-LIBRARY-TEMPERATURE` | as the steady kind (also for a library solid's density and specific heat) | `materials.<m>` |
 | `I-UNUSED-PROPERTY` | a solid's material gives keys its heat capacity is not taken from (`mass_density` beside `volumetric_heat_capacity`, or `mass_density` on a solid in `quasi_static_solids`) | `materials.<m>` |
@@ -150,7 +151,8 @@ The summary holds:
 - `last_instant`: the steady kind's summary at the last saved instant: the time, `maximum_speed`,
   `temperature_by_region`, `inward_heat_rate_per_depth`, `nusselt_number_by_part` with its layout rules and
   `nusselt_number_note` (while the run is not stationary the hot wall's intake and the cold wall's release differ,
-  and the number is left out), `outward_enthalpy_flow_per_depth` and `volumetric_flow_rate_per_depth`;
+  and the number is left out), `outward_enthalpy_flow_per_depth`, `volumetric_flow_rate_per_depth` and,
+  after the first instant, `prescribed_flow` (the `requested` and the `actual` flow rate of each inlet);
 - `rayleigh_number` per fluid region, the largest over the steps; `fluid_parts`, `material_values`,
   `pressure_note`;
 - `time_step`, `step_count`, `steps_computed`, `saved_times`, `largest_relative_heat_defect` (its value, step and

@@ -509,6 +509,21 @@ def _finish(doc, region_mesh, region_materials, mesh_seconds, verbose):
 
 # ----------------------------------------------------------------------------- results
 
+def flow_rate_messages(prescribed_flow, unit="m^2/s"):
+    """``{name: message}`` of ``W-PRESCRIBED-FLOW``: the names whose solved flow rate is off the prescribed one by more
+    than ``FLOW_RATE_LIMIT``, from ``{name: {"requested", "actual", ...}}``."""
+    out = {}
+    for tag, flow in prescribed_flow.items():
+        off = flow["actual"] / flow["requested"] - 1.0
+        if abs(off) > FLOW_RATE_LIMIT:
+            out[tag] = (f"the solved flow rate through {tag!r} is {flow['actual']:.6g} {unit}, {100 * abs(off):.3g} % "
+                        f"{'below' if off < 0 else 'above'} the {flow['requested']:.6g} {unit} of its prescribed "
+                        "velocity: a corner point keeps another name's velocity and the boundary has too few elements "
+                        "to make up for it; use a smaller element_size")
+    return out
+
+
+
 @dataclass
 class FlowRunResult:
     """A 2D flow result in SI: ``solved`` is galerkin's Stokes (or Navier–Stokes) result. Planar values are
@@ -578,14 +593,8 @@ class FlowRunResult:
         ``FLOW_RATE_LIMIT``; nothing is refused."""
         path = common.entry(self.doc)[2]
         unit = "m^3/s" if self.axisymmetric else "m^2/s"
-        for tag, flow in self.prescribed_flow().items():
-            off = flow["actual"] / flow["requested"] - 1.0
-            if abs(off) > FLOW_RATE_LIMIT:
-                self._warn("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{tag}",
-                           f"the solved flow rate through {tag!r} is {flow['actual']:.6g} {unit}, {100 * abs(off):.3g} % "
-                           f"{'below' if off < 0 else 'above'} the {flow['requested']:.6g} {unit} of its prescribed "
-                           "velocity: a corner point keeps another name's velocity and the boundary has too few elements "
-                           "to make up for it; use a smaller element_size")
+        for tag, message in flow_rate_messages(self.prescribed_flow(), unit).items():
+            self._warn("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{tag}", message)
 
     def _warn(self, code, path, message):
         from physmat.units import Diagnostic

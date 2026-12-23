@@ -99,6 +99,7 @@ edge; two fluxes or two convections. A flux and a convection on one edge add, as
 | `W-REST-ABOVE-ONSET` | a fluid region heated from below is at rest although its Rayleigh estimate is above onset (1708): Newton found the usually unstable rest state. A document has no initial state, so no document key reaches the convective state (a 1% tilt of gravity stays at rest); the message names the Python route: `galerkin.buoyant_flow.solve_buoyant_flow` with a body force of one roll, then `initial=` |
 | `W-ROUNDING-RESOLUTION` | the temperature differences are below the rounding of temperatures at their absolute level (from about 1e-7 K between walls at 300 K): the velocity can be wrong by at least about eps T0 / dT, with or without convection (measured on a side-heated air square; more with a wall heat flux or a volume source); at `prescribed_temperature` |
 | `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature: it brings what the natural condition gives, not `reference_temperature` |
+| `W-PRESCRIBED-FLOW` | the solved flow rate through an inlet is more than 1 % off that of its `prescribed_velocity`: its end points keep the velocity of a wall or a solid, and it has too few elements to make up for it (one element across a duct between two solids loses a third); use a smaller `mesh.element_size`. At `physics.<n>.flow.prescribed_velocity.<name>` |
 | `W-ENERGY-BALANCE` | the relative energy balance exceeds 1e-2: a mesh far too coarse |
 | `I-LIBRARY-TEMPERATURE` | a constant physmat value holds more than 1 K from the reference temperature |
 | `W-BUOYANT-ENGINE` | another warning of the engine, whose first words have no code here: its text is in the message, at `physics.<n>`; the run succeeds |
@@ -117,7 +118,9 @@ The summary holds:
 - the heat entering through each boundary (`inward_heat_rate_per_depth`), `relative_energy_balance` and
   `temperature_agreement`;
 - the heat carried by the fluid across each of its borders (`outward_enthalpy_flow_per_depth`, the integral of
-  rho c_p T u·n, as in `thermal.conjugate2d`), `volumetric_flow_rate_per_depth`, and `energy_balance` (source,
+  rho c_p T u·n, as in `thermal.conjugate2d`), `volumetric_flow_rate_per_depth`, `prescribed_flow` (the `requested` and
+  the `actual` outward flow rate of each name whose prescribed velocity has a net flow, as in
+  [`flow.stokes2d`](flow2d.md)), and `energy_balance` (source,
   conductive heat in, enthalpy out). With an open side, the inward heat rates do not sum to zero: the
   difference leaves with the fluid. On the cavity with an open top, in minus out is 7e-2, 7e-3 and 1.4e-4 of
   the heat in at 12.5, 6.25 and 3.125 mm;
