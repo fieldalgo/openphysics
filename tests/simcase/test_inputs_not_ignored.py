@@ -100,3 +100,19 @@ def test_a_machine_takes_no_mesh_key(name, key):
     assert (code, path) == ("E-KEY-UNKNOWN", f"mesh.{key}") and "angular_divisions" in said
     data["mesh"] = {}
     Document.from_dict(data).validate()
+
+
+def meshed_cavity():
+    data = example("em_driven3d_dielectric_slab")
+    data["physics"] = {"modes": {"type": "em.cavity3d", "boundary": "pec", "mode_count": 1, "search": "near_target", "target_frequency": "10 GHz"}}
+    data.pop("results", None)
+    return data
+
+
+@pytest.mark.parametrize("key", ["minimum_angle", "grading"])
+@pytest.mark.parametrize("make", [lambda: example("em_driven3d_dielectric_slab"), meshed_cavity], ids=["driven3d", "cavity3d"])
+def test_a_box_meshed_by_element_size_takes_no_grading_and_no_minimum_angle(make, key):
+    data = make()
+    Document.from_dict(copy.deepcopy(data)).validate()
+    data["mesh"][key] = MESH[key]
+    assert refusal(data)[:2] == ("E-KEY-UNKNOWN", f"mesh.{key}")
