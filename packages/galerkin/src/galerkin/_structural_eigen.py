@@ -2,18 +2,30 @@
 # SPDX-License-Identifier: Apache-2.0
 """Internal module, consistent units: lowest generalized eigenpairs of a supported structural pencil.
 
-Shared by structural_modes3d and random_vibration3d. Columns are M-orthonormal.
+Shared by structural_modes3d, prestressed_modes3d and random_vibration3d. Columns are M-orthonormal.
+
+A slender body's restoring forces are small differences of the large nodal forces |K| |v|. Rounding in those moves an
+eigenvalue by up to eps |v|^T |K| |v| whatever the solver does; ``rounding`` turns that into a bound for each frequency.
 """
+import warnings
+
 import numpy as np
 from scipy import linalg, sparse
-from scipy.sparse.linalg import eigsh
+from scipy.sparse.linalg import LinearOperator, eigsh
 
+from . import _pencil3d
 from .core.eigen import arpack_rng
 
 #: the refusal of an eigenpair whose residual fails: rounding alone fails it on a slender solid that is well supported
 #: (measured: solved up to 100 to 130 thicknesses long, refused from 160 to 300)
 RESIDUAL_REFUSAL = ("structural eigenpair residual exceeds 1e-6; check supports and mesh conditioning; the solid may also be "
                     "too slender or thin: rounding alone can cause this from a length of about 150 times the thickness")
+#: largest accepted bound on the relative change of a frequency by rounding, and the bound above which a result warns
+ROUNDING_LIMIT, ROUNDING_NOTICE = 0.1, 0.01
+#: a first search is kept with this residual relative to the elastic and inertial forces ...
+FIRST_RESIDUAL = 1e-6
+#: ... a repaired one needs this residual relative to |K| |v|
+RESIDUAL = 1e-10
 
 
 def solve_block(stiffness, mass, count):
@@ -52,3 +64,128 @@ def lowest_modes(stiffness, mass, count):
     for column, (_, block, mode) in enumerate(lowest):
         vectors[groups[block], column] = solutions[block][:, mode]
     return np.array([value for value, _, _ in lowest]), vectors
+
+
+class FrequencyRoundingWarning(RuntimeWarning):
+    """Rounding may move a returned frequency of a slender body by more than 1 %."""
+
+
+class Inseparable(ValueError):
+    """Rounding decides the lowest eigenvalue, or a part of the body moves without strain."""
+
+
+def rounding(terms, mass, values, vectors):
+    """(residual relative to |K| |v|, bound on the relative change of each frequency by rounding).
+
+    ``terms`` are the matrices whose sum is the stiffness. The bound is |v|^T (eps |K| |v| + |r|) / (2 lambda), the relative
+    error of the frequency and not of its square; it is infinite for an eigenvalue that is not positive.
+    """
+    size = np.abs(vectors)
+    forces = sum(abs(term) @ size for term in terms)
+    unbalanced = np.abs(sum(term @ vectors for term in terms) - (mass @ vectors) * values)
+    moved = np.sum(size * (np.finfo(float).eps * forces + unbalanced), axis=0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        bound = np.where(values > 0, moved / (2 * values), np.inf)
+        residual = np.linalg.norm(unbalanced, axis=0) / np.linalg.norm(forces, axis=0)
+    return residual, bound
+
+
+def warn_rounding(bound, stacklevel=3):
+    """Warn when the largest bound is above the notice level."""
+    largest = float(np.max(bound, initial=0.0))
+    if largest > ROUNDING_NOTICE:
+        warnings.warn(f"rounding may move a frequency of this slender body by up to {largest:.1%} (relative_rounding_bound); in "
+                      "measurements on slender bars the true error was about a tenth of this bound", FrequencyRoundingWarning,
+                      stacklevel=stacklevel + 1)
+
+
+def resolved_modes(terms, mass, count):
+    """The ``count`` lowest eigenpairs of an ill-conditioned positive definite pencil, for bodies on which a plain search fails.
+
+    Solves are refined and one Rayleigh-Ritz step follows each search. The count of missed modes is taken as far below the highest
+    one as rounding requires. Raises ``_pencil3d.Singular`` or ``_pencil3d.Unresolved``.
+    """
+    scale, scaled = _pencil3d.scaled(terms[0], (*terms, mass))
+    k, m = sum(scaled[:-1]).tocsr(), scaled[-1]
+    unit = float(np.max(m.diagonal()))
+    m = m / unit
+    size = k.shape[0]
+
+    def finish(values, vectors):
+        return values[:count] / unit, scale[:, None] * vectors[:, :count] / np.sqrt(unit)
+
+    if size <= _pencil3d.DENSE or count + 2 >= size - 1:
+        a, b = k.toarray(), m.toarray()
+        return finish(*linalg.eigh((a + a.T) / 2, (b + b.T) / 2, subset_by_index=(0, count - 1)))
+    inverse, negative = _pencil3d.factorize(k)
+    if negative:
+        raise _pencil3d.Singular(f"{negative} negative eigenvalue(s)")
+    found, search, before = np.empty((size, 0)), count + 2, None
+    rng = np.random.default_rng(0)
+    while True:
+        def solve(x, basis=found, weighted=m @ found):
+            x = np.ravel(x)
+            y = inverse(x)
+            for _ in range(3):
+                y += inverse(x - k @ y)
+            return y - basis @ (weighted.T @ y)
+        _, vectors = eigsh(k, k=min(search, size - 1), M=m, sigma=0.0, which="LM",
+                           OPinv=LinearOperator(k.shape, matvec=solve, dtype=float), v0=solve(rng.standard_normal(size)),
+                           **arpack_rng("eigsh"))
+        found = np.column_stack([found, vectors])
+        for _ in range(2):
+            gram = found.T @ (m @ found)
+            found = linalg.solve_triangular(np.linalg.cholesky((gram + gram.T) / 2), found.T, lower=True).T
+        projected = found.T @ (k @ found)
+        values, turn = linalg.eigh((projected + projected.T) / 2)
+        found = found @ turn
+        top = values[count - 1]
+        # The count is blind within rounding of its cut, so it is taken at two of them.
+        margin = max(_pencil3d.COUNT_MARGIN, 8 * float(rounding(scaled[:-1], m, top, found[:, [count - 1]])[1][0]))
+        if margin >= 0.25:
+            return finish(values, found)
+        missing = min(_pencil3d.factorize(k - cut * m)[1] - int(np.sum(values < cut))
+                      for cut in (top * (1 - margin), top * (1 - 3 * margin)))
+        if missing <= 0:
+            return finish(values, found)
+        if (before is not None and missing >= before) or found.shape[1] + missing >= size - 1:
+            raise _pencil3d.Unresolved(f"{missing} mode(s) below the highest returned frequency were not found")
+        before, search = missing, missing
+
+
+def judged_modes(terms, mass, count, first, dilatation):
+    """(values, vectors, residual, bound) of the lowest modes, or ``Inseparable`` with both ratios.
+
+    ``first()`` is the plain search. Its result is returned as it is when it passes; otherwise ``resolved_modes`` decides.
+    ``dilatation`` is a uniform dilatation on the same components, whose Rayleigh quotient sets the scale of the message.
+    """
+    try:
+        values, vectors = first()
+    except (RuntimeError, _pencil3d.Singular, _pencil3d.Unresolved):
+        values = None
+    if values is not None and np.all(np.isfinite(values) & (values > 0)):
+        inertial = (mass @ vectors) * values
+        parts = [term @ vectors for term in terms]
+        relative = np.linalg.norm(sum(parts) - inertial, axis=0) / (
+            sum(np.linalg.norm(part, axis=0) for part in parts) + np.linalg.norm(inertial, axis=0))
+        residual, bound = rounding(terms, mass, values, vectors)
+        if np.all(np.isfinite(relative) & (relative <= FIRST_RESIDUAL)) and np.all(bound <= ROUNDING_LIMIT):
+            return values, vectors, residual, bound
+    try:
+        values, vectors = resolved_modes(terms, mass, count)
+    except (RuntimeError, np.linalg.LinAlgError, _pencil3d.Singular, _pencil3d.Unresolved) as exc:
+        raise Inseparable(f"the stiffness cannot be told from a singular one ({exc})") from None
+    residual, bound = rounding(terms, mass, values, vectors)
+    worst = int(np.argmax(bound))
+    if not bound[worst] <= ROUNDING_LIMIT:
+        quotient = float(dilatation @ (terms[0] @ dilatation)) / float(dilatation @ (mass @ dilatation))
+        moved = float(np.abs(vectors[:, worst]) @ sum(abs(term) @ np.abs(vectors[:, worst]) for term in terms)) * np.finfo(float).eps
+        raise Inseparable(f"an eigenvalue is {values[worst] / quotient:.1e} of that of a uniform dilatation, where rounding alone gives "
+                          f"up to {moved / quotient:.1e}")
+    if not np.all(residual <= RESIDUAL):
+        raise ValueError(f"structural eigenpair residual exceeds {RESIDUAL:g}; check supports and mesh conditioning")
+    return values, vectors, residual, bound
+
+
+CAUSES = ("a mechanism, such as two parts that share only a line of nodes, or a body so slender that its lowest frequency cannot be "
+          "separated from zero")

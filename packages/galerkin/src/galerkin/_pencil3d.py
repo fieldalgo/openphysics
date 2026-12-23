@@ -61,6 +61,10 @@ class Singular(ValueError):
     """The matrix has no factorization with diagonal pivots."""
 
 
+class Unresolved(ValueError):
+    """Repeated searches do not bring the modes that the count finds missing: rounding decides the count."""
+
+
 def factorize(matrix):
     """(solve, number of negative eigenvalues) of a sparse Hermitian matrix.
 
@@ -112,7 +116,7 @@ def lowest_modes(stiffness, mass, count):
         raise Singular(f"{negative} negative eigenvalue(s)")
     found_values, found = np.empty(0), np.empty((size, 0))
     rng = np.random.default_rng(0)
-    wanted = count
+    wanted, before = count, None
     while True:
         def solve(x, basis=found, weighted=mass @ found):
             y = inverse(np.ravel(x))
@@ -129,6 +133,9 @@ def lowest_modes(stiffness, mass, count):
         missing = below - int(np.sum(found_values < cut))
         if missing <= 0:
             return found_values[:count], found[:, :count]
+        if before is not None and missing >= before:
+            raise Unresolved(f"{missing} mode(s) below the highest returned frequency were not found")
+        before = missing
         if found.shape[1] + missing >= size - 1:
             raise ValueError(f"{missing} mode(s) below the highest returned frequency were not found")
         wanted = missing
