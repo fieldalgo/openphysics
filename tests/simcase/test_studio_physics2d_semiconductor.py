@@ -510,7 +510,12 @@ def test_r_an_ohmic_contact_on_the_oxide_is_refused_by_the_kind(client):
     assert reply["ok"] is False and reply["code"] == "E-CONTACT-MATERIAL", reply
 
 
-def test_r_a_sweep_that_stops_names_the_failed_and_the_last_converged_points(client):
+def test_r_a_sweep_that_stops_names_the_failed_and_the_last_converged_points(client, monkeypatch):
+    """The gate at 2 V stopped the engine until its Newton solve took the symmetric elimination order, and the
+    document now converges (to 50 V and -20 V too). The trigger is a stand-in adapter that limits the engine to one
+    Newton iteration on the ramp to point 2 (as simcase's H3); Studio's spawn child imports it by name."""
+    monkeypatch.setattr(physics2d_runs, "ADAPTERS",
+                        {"stopping": "studio_semiconductor_stopping_adapter", **physics2d_runs.ADAPTERS})
     doc = mos()
     doc["mesh"]["element_size"] = "0.02 um"
     entry(doc)["contacts"]["gate"]["voltage"] = {"unit": "V", "values": [0.3, 2]}
