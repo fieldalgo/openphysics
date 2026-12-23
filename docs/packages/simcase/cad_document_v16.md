@@ -884,6 +884,21 @@ the cache as it was, and the next request on the text reads as it did. An IGES f
 keyed by the restated STEP exchange the worker hands the reader (its SHA-256) rather than by the IGES text;
 the worker's preprocessing and the kernel's restatement give the same exchange for the same file.
 
+**The meshing input in the cache.** The reply of a `--plc` replay is kept in the same cache, under the same budget
+and limit of size, and given again to the next `--plc` request with the same options on a document of the same
+geometry, so a run with another material, load or study does not replay the commands again. The key is a hash of
+the upgraded document, the request's options (`--h-mm`, `--curve-tolerance-mm`, `--edge-points`,
+`--face-geometry`), the kernel, the reply protocol, the worker's sources and the kind of machine it was built for.
+Left out of the document are its `name`, `next_id`, `materials`, `bodies`, `interfaces`, `conditions` and
+`studies`, a file's `name` and `text` (its SHA-256 and size count), an import's `name` and `appearance`, and in an
+assembly the names of the part definitions (with their `next_id`) and of the instances; every other key counts,
+one that a later version adds included. The worker still reads and checks the whole document, and writes the
+document's own fixed temperatures into the kept reply; a condition on a face the model does not have goes to the
+replay, which refuses it. A reply is kept only when giving it back gives the same bytes, so no reply, mesh key or
+record depends on it; refusals are not kept, and an entry whose checksum fails is made again. A run asked to reuse nothing
+([stage 7d2 section 6](cad_stage7d2.md)) makes its mesh and its solves again, and reads the cache as any
+request does. A server without a cache (`OPENPHYSICS_CAD_CACHE` empty) replays every time.
+
 **Changed in protocol 11: `surface_model` → `open_kind`.** The boolean `surface_model` of earlier drafts of
 section 4.4 is replaced by `open_kind` (`"surface_model"` or `"open_solid"`), and the free-edge keys are
 `null` for a surface model. A reader of the earlier key breaks, so the worker's listing and Studio's reading
