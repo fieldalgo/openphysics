@@ -99,7 +99,9 @@ Refused before any solve, each with one error diagnostic:
   section; a ply whose material is unknown, gives neither isotropic properties nor `orthotropic`, or gives both; an
   orthotropic record with the wrong counts, or one galerkin's `OrthotropicPly` refuses (its message, for example
   ν12² E2/E1 ≥ 1);
-- in the loads and supports: temperatures or `membrane_supports` without layers; an unknown side or component;
+- in the loads and supports: temperatures or `membrane_supports` without layers; a
+  temperature on a ply whose material gives no `linear_expansion_coefficient` (`E-PROPERTY-MISSING`; write 0 for a ply that
+  does not expand); an unknown side or component;
   `held` entries that repeat a component or mix `"clamped"` with components, an empty object, or two
   sides that give a component different values at their common corner; a point force not at a mesh vertex
   (within 1e-9 of the domain's size), or two at one vertex; a surface without its radius, a plane with one, or a
