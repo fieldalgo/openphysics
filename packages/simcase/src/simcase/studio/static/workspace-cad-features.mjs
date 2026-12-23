@@ -12,7 +12,7 @@
 // sections 3 and 4) adds shells, patterns and drafts, the features, faces and workplanes they name
 // as dependencies, and the deletion of a workplane that nothing names. The replay, the change record
 // and the history are composed by the caller, as for dimension edits.
-import {allocateIds,cadSweepsNaming,reserveIds,validateCadDocument,referenceFeature,fileDigest,isFileText,CadDocumentError,CAD_DOCUMENT_VERSION,CAD_FILE_LIMIT,CAD_SURFACES_VERSION,cadCreatesBody,
+import {allocateIds,cadSweepsNaming,reserveIds,validateCadDocument,referenceFeature,fileDigest,isFileText,CadDocumentError,CAD_DOCUMENT_VERSION,CAD_FILE_LIMIT,CAD_SURFACES_VERSION,CAD_ACCEPT_VERSION,cadCreatesBody,
  CAD_PATTERN_KEYS,CAD_OPTIONAL_KEYS,CAD_MARGIN_KEYS}
  from './workspace-cad-schema.mjs';
 import {keepBodiesConsistent,noteRemovals,cadOperationNotice,markCadOperationNotice} from './workspace-cad-physics.mjs';
@@ -456,8 +456,8 @@ export function addImport(doc,{name,text,solids}){
   // version 16 section 4.1: a new import reads revolved lines as the surfaces they are
   const surfaces=doc.version>=CAD_SURFACES_VERSION?{surfaces:'analytic'}:{};
   // version 16 section 4.9: a solid the user accepted although it fails the kernel's strict check, after `surfaces`
-  // and before `name`; only in a version 16 document
-  const accepted=accept==='kernel_check'&&doc.version>=16?{accept:'kernel_check'}:{};
+  // and before `name`; only from CAD_ACCEPT_VERSION
+  const accepted=accept==='kernel_check'&&doc.version>=CAD_ACCEPT_VERSION?{accept:'kernel_check'}:{};
   commands.push({op:'import',id,file,body,item,occurrence:structuredClone(occurrence),...surfaces,...accepted,...shown});
  }
  return {doc:checked(doc,{...next,commands:[...next.commands,...commands]}),file,ids,bodies};
