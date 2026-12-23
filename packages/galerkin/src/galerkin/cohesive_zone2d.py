@@ -49,8 +49,9 @@ control value again. Supports are homogeneous ``prescribed_displacement``.
 Energies per metre of depth: ``external_work_per_depth`` is the trapezoidal integral of P d(f . u)
 over the substeps; ``strain_energy_per_depth`` the bulk energy plus the elastic interface energy;
 ``dissipated_energy_per_depth`` integrates (K lam^2 / 2) dd exactly along each point's loading
-branch at its end-of-substep mode mixity, so it equals G_c(B) times the length once a point is fully
-damaged.
+branch at a fixed mode mixity, taken as the mean of the integrals at the mixity where the point's damage
+last grew and at the end of the substep (second order where the mixity changes; the end alone is first
+order). At a constant mixity B it equals G_c(B) times the length once a point is fully damaged.
 
 First-stage limits: plane strain or plane stress, isotropic linear elastic regions, straight
 interface edges, small displacements and rotations (the local frame is the reference one), no
@@ -224,7 +225,7 @@ def _law(params, delta, hist, surface_softens=True):
     return traction, d, tangent, b, d0, df
 
 
-def _dissipated(params, b, d0, df, d_old, d_new):
+def _dissipated(params, d0, df, d_old, d_new):
     """Exact integral of (K lam^2 / 2) dd from d_old to d_new on the loading branch at fixed B (J/m^2)."""
     k = params[0]
     span = df - d0
@@ -657,26 +658,32 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
                            "iters", "subs", "arcs")}
     last_state = interface_state(u, d_hist)
     # dissipation increments of the arc-length fallback: from a tenth of one point's pure-mode toughness
+    # onset and final separations at the mixity where each point's damage last grew (nan: it never has)
+    surface = np.full((len(weight), 2), np.nan)
     point_energy = min(cohesive_law.mode_i_fracture_energy, cohesive_law.mode_ii_fracture_energy) * weight.min()
     tau_min, tau_max = 1e-6 * point_energy, 10.0 * point_energy
     zero_row = np.zeros(n_dof)
 
     def accept(solved):
-        nonlocal u, lam, d_hist, work, dissipated, last_state
+        nonlocal u, lam, d_hist, work, dissipated, last_state, surface
         new_u, new_lam, state, _ = solved
         grew = state[2] > d_hist
         if np.any(grew):
-            dissipated += float(np.sum(weight[grew] * _dissipated(
-                params, state[5][grew], state[6][grew], state[7][grew], d_hist[grew], state[2][grew])))
+            end = np.column_stack([state[6][grew], state[7][grew]])
+            start = np.where(np.isnan(surface[grew]), end, surface[grew])
+            dissipated += float(np.sum(weight[grew] * 0.5 * sum(
+                _dissipated(params, *mix.T, d_hist[grew], state[2][grew]) for mix in (start, end))))
+            surface = surface.copy()
+            surface[grew] = end
         work += 0.5 * (new_lam + lam) * (f_pat @ new_u - f_pat @ u)
         u, lam, d_hist, last_state = new_u, new_lam, state[2], state
 
     def snapshot():
-        return u.copy(), lam, d_hist.copy(), work, dissipated, last_state
+        return u.copy(), lam, d_hist.copy(), work, dissipated, last_state, surface
 
     def restore(saved):
-        nonlocal u, lam, d_hist, work, dissipated, last_state
-        u, lam, d_hist, work, dissipated, last_state = saved
+        nonlocal u, lam, d_hist, work, dissipated, last_state, surface
+        u, lam, d_hist, work, dissipated, last_state, surface = saved
         u, d_hist = u.copy(), d_hist.copy()
 
     for index, target in enumerate(steps):
