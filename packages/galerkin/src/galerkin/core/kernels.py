@@ -86,7 +86,8 @@ def _real_coefficient(xp, coeff):
 
 # -- P1 triangles (galerkin.assembly) ------------------------------------------
 
-def _triangle_bc(mesh):
+def triangle_bc(mesh):
+    """The differences b, c (T, 3) of the P1 gradients (b, c)/(2 area), and the areas (T,) the stiffness divides by."""
     p = mesh.nodes[mesh.triangles]
     x, y = p[:, :, 0], p[:, :, 1]
     b = np.stack([y[:, 1] - y[:, 2], y[:, 2] - y[:, 0], y[:, 0] - y[:, 1]], axis=1)
@@ -98,7 +99,7 @@ def _triangle_bc(mesh):
 def p1_stiffness(mesh, eps=1.0):
     """``int eps grad phi_j . grad phi_i``; eps scalar, (T,) or (T, 2, 2). Used by assemble_stiffness."""
     xp, eps = coefficient(eps)
-    b, c, area = _triangle_bc(mesh)
+    b, c, area = triangle_bc(mesh)
     if eps.ndim == 3:
         g = _lift(xp, np.stack([b, c], axis=2))
         return _einsum(xp, "tie,tef,tjf->tij", g, eps, g) / _lift(xp, 4.0 * area)[:, None, None]
@@ -219,7 +220,7 @@ def tet_mass(mesh, coeff=1.0):
 
 def triangle_gradients(mesh):
     """Barycentric gradients grad lambda (T, 3, 2) and triangle areas (T,), NumPy."""
-    b, c, area = _triangle_bc(mesh)
+    b, c, area = triangle_bc(mesh)
     return np.stack([b, c], axis=2) / (2.0 * area)[:, None, None], area
 
 
