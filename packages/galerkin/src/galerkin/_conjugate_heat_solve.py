@@ -6,6 +6,7 @@ galerkin.conjugate_heat and galerkin.turbulent_heat.
 Package-private: both modules import these names so that neither reads the other's private helpers. Moved unchanged
 from galerkin.conjugate_heat (only the names lost their leading underscore).
 """
+import warnings
 from collections.abc import Mapping
 from types import MappingProxyType
 
@@ -27,6 +28,10 @@ from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS a
 _RESIDUAL_TOLERANCE = 1e-10       # normalized free residual, as galerkin.thermal
 _MATCH = 1e-12                    # coordinate match of a sub-mesh, relative to the mesh extent
 _NO_SLIP = 1e-12                  # interface speed, relative to the largest speed of the sub-mesh result
+class TemperatureBoundsWarning(UserWarning):
+    """The steady temperature leaves the range of its prescribed values with nothing to explain it."""
+
+
 GRAD_K_TERM = True                # the grad k . grad T term of the SUPG residual (a test switches it off)
 
 
@@ -81,14 +86,19 @@ def map_flow_fields(mesh, result, fields, p, t, space, name="the prescribed_velo
 
 
 def solve(mesh, k, rho_c, u_local, order, stabilization, prescribed_temperature, heat_source_density,
-           inward_heat_flux, convection, added_conductivity=None, wall_corners=False, inflow_needs_temperature=False):
+           inward_heat_flux, convection, added_conductivity=None, wall_corners=False, inflow_needs_temperature=False,
+           metric_tau=True):
     """The conjugate heat solve on checked inputs: k and rho_c (T,), u_local (T, 6, 2). added_conductivity
     (T, 6) is an optional conductivity field (W/(m K)) at every triangle's P2 points added to k (galerkin.turbulent_heat:
     c_p mu_t / Pr_t); the diffusion, the SUPG residual (with its grad k . grad T term) and the heat flux then use
     k + added. Without it the solve is the conjugate heat solve of solve_conjugate_heat. With wall_corners a dof that
     two tags give different temperatures takes the wall's value (prescribed_temperatures_with_walls, the walls being
     where the velocity is zero) and the solve returns (result, those dofs); with inflow_needs_temperature an exterior
-    edge through which the velocity enters without a prescribed temperature at all its dofs is refused."""
+    edge through which the velocity enters without a prescribed temperature at all its dofs is refused. With
+    metric_tau the P2 SUPG parameter is the metric form [2 u.G u + 2 alpha^2 G:G]^(-1/2) (P1 keeps the 1D form: the
+    metric form lowers P1's manufactured order to 1.7).
+    Warns TemperatureBoundsWarning when, with no heat source, heat flux or convection, the temperature leaves the range of
+    the prescribed values by more than 1 % of that range."""
     from .conjugate_heat import ConjugateHeatResult   # here, not at the top: conjugate_heat imports this module
     p, t, _area, _boundary, components, labels = triangle_geometry(mesh)
     space = _p2.space(mesh)
@@ -137,7 +147,16 @@ def solve(mesh, k, rho_c, u_local, order, stabilization, prescribed_temperature,
     h_stream = np.where(projected > 0, 2 * speed / np.where(projected > 0, projected, 1.0), 0.0)
     peclet = np.where(k_mean > 0, rho_c * speed * h_stream / (2 * k_mean), 0.0)
     if stabilization == "supg":
-        tau = _tau(speed, h_stream, rho_c, k_mean, order)
+        if metric_tau and order == 2:
+            # tau = [2 u.G u + 2 alpha^2 G:G]^(-1/2), G = p^2 sum_a grad lambda_a grad lambda_a^T (as galerkin.rans):
+            # its diffusive limit takes the cell's shortest length, where the streamwise length of the 1D formula
+            # made tau far too large in flat wall cells (a heated channel's inlet corner rose 6.4 K above the walls)
+            G = order ** 2 * np.einsum("tad,tae->tde", grad, grad)
+            alpha = np.where(rho_c > 0, k_mean / np.where(rho_c > 0, rho_c, 1.0), 0.0)
+            total = 2 * np.einsum("tc,tcd,td->t", u_c, G, u_c) + 2 * alpha ** 2 * np.einsum("tde,tde->t", G, G)
+            tau = np.where((total > 0) & (rho_c > 0) & (speed > 0), 1.0 / np.sqrt(np.where(total > 0, total, 1.0)), 0.0)
+        else:
+            tau = _tau(speed, h_stream, rho_c, k_mean, order)
         operator = rho_c[:, None, None] * stream - (k[:, None] * lap)[:, None, :]  # (T, Q, nb)
         if added_conductivity is not None:
             # the strong form of -div((k + k_added) grad T): the added field's Laplacian part and grad k . grad T
@@ -315,6 +334,20 @@ def solve(mesh, k, rho_c, u_local, order, stabilization, prescribed_temperature,
     def ro(a):
         return None if a is None else readonly_copy(a)
 
+    if heat_source_density is None and not inward_heat_flux and not convection and fixed_values:
+        held_values = np.array(list(fixed_values.values()), dtype=float)
+        low, high = float(held_values.min()), float(held_values.max())
+        spread = high - low
+        if spread > 0:
+            excess = max(low - float(np.min(temperature)), float(np.max(temperature)) - high)
+            if excess > 0.01 * spread:
+                where = int(np.argmax(np.maximum(low - temperature, temperature - high)))
+                coords = np.asarray(mesh.nodes, dtype=float) if order == 1 else np.concatenate(
+                    [p, 0.5 * (p[space.edges[:, 0]] + p[space.edges[:, 1]])])
+                warnings.warn(f"the temperature leaves the range {low:g} to {high:g} K of the prescribed values by "
+                              f"{excess:.3g} K ({100 * excess / spread:.2g} % of that range) at {coords[where].tolist()} "
+                              "with no heat source, heat flux or convection to explain it: the discretization "
+                              "overshoots; refine or grade the mesh there", TemperatureBoundsWarning, stacklevel=3)
     result = ConjugateHeatResult(
         temperature=ro(temperature), edges=ro(space.edges) if order == 2 else None, element_order=order,
         stabilization=stabilization, heat_flux=ro(heat_flux), generated_heat_rate_per_depth=ro(F),
@@ -328,9 +361,13 @@ def solve(mesh, k, rho_c, u_local, order, stabilization, prescribed_temperature,
 
 
 def _refuse_open_inflow(mesh, p, t, u_local, order, cells, tri_index, local_index, fixed_values):
-    """Refuse exterior edges through which the velocity enters (int u . n ds below -1e-9 of the exterior's
-    int |u . n| ds, 5-point Gauss) while some of their temperature dofs are not prescribed: the inflowing temperature
-    is then undetermined (a reversed flow gave 1.5e12 K, an outlet cutting a recirculation 324 K for 304 K)."""
+    """Exterior edges through which the velocity enters (int u . n ds below -1e-9 of the exterior's int |u . n| ds,
+    5-point Gauss) without a prescribed temperature at all their dofs leave the inflowing temperature undetermined
+    (a reversed flow gave 2.7e12 K, an outlet cutting a recirculation 625 K with P1 for 305 K). A tag whose edges all
+    let the flow in (an inlet without a temperature) is refused; a tag through which part of the flow enters warns
+    with InflowWithoutInletValueWarning (the rule of galerkin.species_transport), naming the tag and its share of the
+    inflow."""
+    from .species_transport import InflowWithoutInletValueWarning
     s = _EDGE_POINTS
     vertex_bary = np.eye(3)
     flux = np.zeros(len(tri_index))
@@ -345,21 +382,35 @@ def _refuse_open_inflow(mesh, p, t, u_local, order, cells, tri_index, local_inde
     if scale == 0.0:
         return
     held = set(fixed_values)
-    open_edges = []
-    for n_, (k_, e) in enumerate(zip(tri_index.tolist(), local_index.tolist())):
-        if flux[n_] >= -1e-9 * scale:
-            continue
-        i, j = _p2.LOCAL_EDGES[e]
-        dofs = [int(t[k_, i]), int(t[k_, j])] + ([int(cells[k_, 3 + e])] if order == 2 else [])
-        if not set(dofs) <= held:
-            open_edges.append((int(t[k_, i]), int(t[k_, j])))
-    if not open_edges:
-        return
     edge_tags = {}
     for tag, edges in mesh.boundary_edges.items():
         for a, b in np.asarray(edges, dtype=int).reshape(-1, 2).tolist():
             edge_tags.setdefault((min(a, b), max(a, b)), []).append(tag)
-    tags = sorted({tag for a, b in open_edges for tag in edge_tags.get((min(a, b), max(a, b)), ["(untagged)"])})
-    raise ValueError(f"the velocity enters through {len(open_edges)} exterior edge(s) of {', '.join(map(repr, tags))} "
-                     "without a prescribed temperature there: the temperature of the inflow is undetermined; "
-                     "prescribe it on those edges (an outlet must not cut a recirculation)")
+    total_in = float(-np.sum(flux[flux < -1e-9 * scale]))
+    per_tag = {}                                    # tag: [inflow without a temperature, outflow, edges in, edges]
+    for n_, (k_, e) in enumerate(zip(tri_index.tolist(), local_index.tolist())):
+        i, j = _p2.LOCAL_EDGES[e]
+        a_, b_ = int(t[k_, i]), int(t[k_, j])
+        dofs = [a_, b_] + ([int(cells[k_, 3 + e])] if order == 2 else [])
+        entering = flux[n_] < -1e-9 * scale
+        for tag in edge_tags.get((min(a_, b_), max(a_, b_)), ["(untagged)"]):
+            rec = per_tag.setdefault(tag, [0.0, 0.0, 0, 0])
+            rec[3] += 1
+            if entering and not set(dofs) <= held:
+                rec[0] -= flux[n_]
+                rec[2] += 1
+            elif flux[n_] > 1e-9 * scale:
+                rec[1] += flux[n_]
+    open_tags = {tag: rec for tag, rec in per_tag.items() if rec[0] > 0}
+    if not open_tags:
+        return
+    whole = sorted(tag for tag, rec in open_tags.items() if rec[1] == 0.0 and tag != "(untagged)")
+    if whole:
+        raise ValueError(f"the flow enters through {', '.join(map(repr, whole))} without a prescribed temperature: "
+                         "the temperature of the inflow is undetermined; prescribe it on that inlet")
+    warnings.warn("the velocity enters through "
+                  + "; ".join(f"{tag!r} ({100 * rec[0] / total_in:.3g} % of the inflow, on {rec[2]} of its {rec[3]} "
+                              "edges, without a prescribed temperature)" for tag, rec in sorted(open_tags.items()))
+                  + ": an inflow boundary needs its inlet value in the advective form, and the temperature entering "
+                    "there is undetermined; prescribe it, or move the outlet past any recirculation",
+                  InflowWithoutInletValueWarning, stacklevel=4)

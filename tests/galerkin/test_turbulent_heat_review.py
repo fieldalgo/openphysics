@@ -72,9 +72,9 @@ def test_2_the_wall_heat_flux_is_in_the_result_and_its_open_end_is_marked(channe
     r = _heat(channel, order)
     q, points, near = r.wall_heat_flux["bottom"], r.wall_heat_flux_points["bottom"], r.wall_heat_flux_near_an_end["bottom"]
     assert q.shape == near.shape == points.shape[:1]
-    # the bottom wall meets the held inlet "left" at x = 0 (not an open end) and the natural "right" at x = 4 (open)
+    # the bottom wall meets the inlet "left" at x = 0 and the natural "right" at x = 4: both ends are marked
     cell = 4.0 / 16
-    assert np.all(near == (points[:, 0] >= 4.0 - END_CELLS * cell - 1e-9))
+    assert np.all(near == ((points[:, 0] <= END_CELLS * cell + 1e-9) | (points[:, 0] >= 4.0 - END_CELLS * cell - 1e-9)))
     # the flux balances the reactions: int q ds over the wall equals their sum
     reaction = np.asarray(r.reaction_heat_rate_per_depth)
     total = float(np.sum(reaction[np.unique(_wall_dofs(channel[0], order))]))
@@ -167,7 +167,7 @@ def test_6_the_flow_density_is_recovered(turbulent_plate):
 
 def test_7_an_inflow_without_a_temperature_is_refused(channel):
     mesh, flow = channel
-    with pytest.raises(ValueError, match="enters through .* of 'left' without a prescribed temperature"):
+    with pytest.raises(ValueError, match="enters through 'left' without a prescribed temperature"):
         solve_turbulent_heat_2d(mesh, flow=flow, thermal_conductivity=K, volumetric_heat_capacity=RHO * CP,
                                 specific_heat_capacity=CP, dynamic_viscosity=MU,
                                 prescribed_temperature={"top": 0.0, "bottom": 1.0}, element_order=2)
@@ -223,3 +223,72 @@ def test_10_the_default_order_is_2():
                                 volumetric_heat_capacity=RHO * CP, specific_heat_capacity=CP, dynamic_viscosity=MU,
                                 prescribed_temperature={"left": 300.0})
     assert r.element_order == 2
+
+
+# ----------------------------------------------------------------------------- the third review (2026-12-23): the most
+# ordinary heated channel (inlet 300 K, walls 310 K, the developed Re_tau 395 profile, flat wall cells) rose to
+# 316.4 K at the walls of the first column with P2 and SUPG: the 1D SUPG parameter took the streamwise length, also
+# in its diffusive limit. P2 now uses the metric form; P1 and P2 stay within the prescribed values
+
+@pytest.fixture(scope="module")
+def heated_channel():
+    """The developed Re_tau 395 channel (half height 1, 30 columns of length 1, every fourth profile line)."""
+    import test_turbulent_heat_channel as tc
+    xs, ys = tc._lines(every=4)
+    mesh = tc._mesh(xs, ys, 0.0)
+    space = p2.space(mesh)
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    c = np.concatenate([nodes, 0.5 * (nodes[space.edges[:, 0]] + nodes[space.edges[:, 1]])])
+    flow = SimpleNamespace(mesh=mesh, edges=space.edges, velocity=np.stack([tc.u_of(c[:, 1]), 0 * c[:, 1]], 1),
+                           eddy_viscosity=tc.nut_of(c[:, 1]))
+    kw = dict(flow=flow, thermal_conductivity=tc.K, volumetric_heat_capacity=1.0, specific_heat_capacity=1.0,
+              dynamic_viscosity=tc.NU, turbulent_prandtl_number=tc.PR_T,
+              prescribed_temperature={"inlet": 300.0, "bottom": 310.0, "top": 310.0})
+    return mesh, kw
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_11_a_heated_channel_stays_within_its_prescribed_temperatures(heated_channel, order):
+    mesh, kw = heated_channel
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_turbulent_heat_2d(mesh, element_order=order, **kw)
+    T = np.asarray(r.temperature)
+    assert 300.0 - 0.01 <= T.min() and T.max() <= 310.0 + 0.01              # before: 316.36 K with P2
+    assert not [w for w in caught if w.category.__name__ == "TemperatureBoundsWarning"]
+    near = r.wall_heat_flux_near_an_end["bottom"]
+    points = r.wall_heat_flux_points["bottom"]
+    assert near[np.argmin(points[:, 0])] and near[np.argmax(points[:, 0])]   # the inlet end too
+
+
+def test_11_an_overshoot_warns(heated_channel):
+    from galerkin._conjugate_heat_solve import TemperatureBoundsWarning
+    import galerkin._conjugate_heat_solve as chs
+    mesh, kw = heated_channel
+    original = chs.solve
+    chs.solve = lambda *a, **k: original(*a, **{**k, "metric_tau": False})     # the 1D tau of before
+    try:
+        with pytest.warns(TemperatureBoundsWarning, match="leaves the range 300 to 310 K"):
+            solve_turbulent_heat_2d(mesh, element_order=2, **kw)
+    finally:
+        chs.solve = original
+
+
+def test_7_an_outlet_with_some_backflow_warns(channel):
+    from galerkin.species_transport import InflowWithoutInletValueWarning
+    mesh, _flow = channel
+    space = p2.space(mesh)
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    c = np.concatenate([nodes, 0.5 * (nodes[space.edges[:, 0]] + nodes[space.edges[:, 1]])])
+    y = c[:, 1]
+    u = np.where(y < 0.5, 4 * y * (0.5 - y), -0.5 * (y - 0.5) * (1 - y)) * 0.01   # a recirculation at the top
+    flow = SimpleNamespace(mesh=mesh, edges=space.edges, velocity=np.stack([u, 0 * u], 1), eddy_viscosity=0 * u)
+    with pytest.warns(InflowWithoutInletValueWarning, match="'right' .* % of the inflow"):
+        r = solve_turbulent_heat_2d(mesh, flow=flow, thermal_conductivity=K, volumetric_heat_capacity=RHO * CP,
+                                    specific_heat_capacity=CP, dynamic_viscosity=MU,
+                                    prescribed_temperature={"left": 0.0, "bottom": 1.0, "top": 1.0})
+    assert not r.flow_density_checked                         # mu_t = 0: the density cannot be recovered
+
+
+def test_6_a_turbulent_flow_has_its_density_checked(turbulent_plate):
+    assert _plate_heat(turbulent_plate).flow_density_checked

@@ -73,11 +73,13 @@ class TurbulentHeatResult(ConjugateHeatResult):
     wall_heat_flux {tag: (D,) W/m^2} is the heat flux into the domain at the temperature dofs of every tag of
     prescribed_temperature, recovered consistently from the reactions (the tag's boundary mass matrix solved against
     them), at wall_heat_flux_points {tag: (D, 2) m}. wall_heat_flux_near_an_end {tag: (D,) bool} marks the values
-    within END_CELLS edges of an end where the tag meets a boundary of no prescribed temperature: there the
-    recovered flux oscillates (on the validation plate's finest mesh P1 is 0.03 to 2.5 and P2 0.81 to 1.12 of a
+    within END_CELLS edges of either end of the tag, where it meets another boundary: there the recovered flux
+    oscillates (at a heated channel's inlet corner it changes sign with P1) (on the validation plate's finest mesh P1 is 0.03 to 2.5 and P2 0.81 to 1.12 of a
     power-law fit within three cells of the end), so do not read it there. wall_corner_dofs (C,) are the temperature
     dofs that two tags of prescribed_temperature gave different values and that took the value of the tag that is a
-    wall (zero velocity at all its dofs), such as the corner of a channel's inlet and its heated wall."""
+    wall (zero velocity at all its dofs), such as the corner of a channel's inlet and its heated wall.
+    flow_density_checked is False when the flow's density could not be recovered (a laminar flow: mu_t = 0, or a flow
+    without the Spalart-Allmaras working variable): rho_c / c_p was then not compared with the flow's density."""
     turbulent_prandtl_number: float
     turbulent_conductivity: np.ndarray
     fluid_prandtl_number: float
@@ -86,11 +88,13 @@ class TurbulentHeatResult(ConjugateHeatResult):
     wall_heat_flux_points: dict
     wall_heat_flux_near_an_end: dict
     wall_corner_dofs: np.ndarray
+    flow_density_checked: bool
 
     UNITS = MappingProxyType({**ConjugateHeatResult.UNITS, "turbulent_prandtl_number": "1",
                               "turbulent_conductivity": "W/(m K)", "fluid_prandtl_number": "1",
                               "largest_wall_y_plus": "1", "wall_heat_flux": "W/m^2", "wall_heat_flux_points": "m",
-                              "wall_heat_flux_near_an_end": "1", "wall_corner_dofs": "1"})
+                              "wall_heat_flux_near_an_end": "1", "wall_corner_dofs": "1",
+                              "flow_density_checked": "1"})
 
 
 def _wall_y_plus(flow, density, viscosity):
@@ -122,10 +126,6 @@ def _wall_heat_flux(mesh, heat, prescribed_temperature, order):
     space = _p2.space(mesh)
     coords = np.concatenate([nodes, 0.5 * (nodes[space.edges[:, 0]] + nodes[space.edges[:, 1]])])
     held = [tag for tag in prescribed_temperature if isinstance(tag, str)]
-    vertex_tags = {}
-    for tag, edges in mesh.boundary_edges.items():
-        for v in np.asarray(edges, dtype=int).ravel().tolist():
-            vertex_tags.setdefault(v, set()).add(tag)
     reaction = np.asarray(heat.reaction_heat_rate_per_depth, dtype=float)
     fluxes, points, ends = {}, {}, {}
     for tag in held:
@@ -145,10 +145,10 @@ def _wall_heat_flux(mesh, heat, prescribed_temperature, order):
         vals = (length[:, None, None] * local[None]).ravel()
         mass = sp.csc_matrix((vals, (rows, cols)), shape=(len(used), len(used)))
         q = spsolve(mass, reaction[used])
-        # the open ends: vertices of one edge of the tag whose other boundary edges carry no prescribed temperature
+        # the ends: vertices of one edge of the tag, where it meets another boundary (an inlet, an outlet, an
+        # insulated or another wall); the recovered flux oscillates at both kinds of end
         count = np.bincount(edges.ravel(), minlength=len(nodes))
-        open_ends = [v for v in np.flatnonzero(count == 1).tolist()
-                     if not (vertex_tags.get(v, set()) - {tag}) & set(held)]
+        open_ends = np.flatnonzero(count == 1).tolist()
         near = np.zeros(len(used), dtype=bool)
         for start in open_ends:
             frontier, seen = {start}, set()
@@ -329,7 +329,7 @@ def solve_turbulent_heat_2d(mesh, *, flow, thermal_conductivity, volumetric_heat
 
     heat, corners = _chs.solve(mesh, k, rho_c, u_local, int(element_order), stabilization, prescribed_temperature,
                                heat_source_density, inward_heat_flux, convection, added_conductivity=added,
-                               wall_corners=True, inflow_needs_temperature=True)
+                               wall_corners=True, inflow_needs_temperature=True, metric_tau=True)
     added.setflags(write=False)
     q, q_points, q_ends = _wall_heat_flux(mesh, heat, prescribed_temperature, int(element_order))
     frozen = lambda d: MappingProxyType({k: readonly_copy(v) for k, v in d.items()})          # noqa: E731
@@ -338,4 +338,5 @@ def solve_turbulent_heat_2d(mesh, *, flow, thermal_conductivity, volumetric_heat
                                fluid_prandtl_number=fluid_prandtl, largest_wall_y_plus=y_plus,
                                wall_heat_flux=frozen(q), wall_heat_flux_points=frozen(q_points),
                                wall_heat_flux_near_an_end=frozen(q_ends),
-                               wall_corner_dofs=readonly_copy(np.asarray(corners, dtype=int)))
+                               wall_corner_dofs=readonly_copy(np.asarray(corners, dtype=int)),
+                               flow_density_checked=bool(np.isfinite(rho_flow)))
