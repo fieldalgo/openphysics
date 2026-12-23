@@ -620,6 +620,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "None planned: the gate stays exact"
   - **Impact:** 2D electrochemical current distributions: not established: "0 ≤ c_h ≤ c_b at every node"
 
+### [electroquasistatic.md](../packages/galerkin/electroquasistatic.md)
+
+- **Item** ([Spheres under refinement (C4a)](../packages/galerkin/electroquasistatic.md#spheres-under-refinement-c4a)): - C4a, axisymmetric finest error at h = 0.035 m: 1.091e-3 at `omega tau = 10` against the bound 1e-3: **registered, not met**. The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh. A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there.
+  - **Cause:** "The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh."
+  - **Next action:** "A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there."
+  - **Impact:** Electroquasistatics: charge relaxation and lossy dielectrics: not established: "axisymmetric finest error at h = 0.035 m"
+
 ### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
 
 - **Item** ([The ripple limit](../packages/galerkin/electrostatic_actuation.md#the-ripple-limit)): Check: R8, added time of a run, clamped beam and g = H layer; Registered: ≤ 10 %; Measured: beams 3 to 11 %, layer 8 to 20 %, by run; Verdict: **registered, not met**
@@ -630,13 +637,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The tests that hold each fault in the fast part were kept"
   - **Next action:** "no change is planned"
   - **Impact:** Electrostatic actuation and pull-in (2D): not established: "Time of the new fast tests"
-
-### [electroquasistatic.md](../packages/galerkin/electroquasistatic.md)
-
-- **Item** ([Spheres under refinement (C4a)](../packages/galerkin/electroquasistatic.md#spheres-under-refinement-c4a)): - C4a, axisymmetric finest error at h = 0.035 m: 1.091e-3 at `omega tau = 10` against the bound 1e-3: **registered, not met**. The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh. A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there.
-  - **Cause:** "The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh."
-  - **Next action:** "A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there."
-  - **Impact:** Electroquasistatics: charge relaxation and lossy dielectrics: not established: "axisymmetric finest error at h = 0.035 m"
 
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 
@@ -1412,6 +1412,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The element stiffness itself changes by 3.3e-16, which thin shells amplify."
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "1e-12 is exceeded in 18 of the 50 solves"
+- **Item** ([Validation](../packages/galerkin/shell.md#validation)): Case: Rounding of very thin plates and shells (2026-12-23): six shapes, n = 8, 16, 32, 1 nm to 1 km, span/thickness 1e2 to 1e8, 504 solves; Reference: the same equations with 80-bit residuals; displacement and rotation within 1e-6 down to h/L = 1e-5 and 1e-4 at 1e-6; Verdict and first-run result: met in 359 of the 360 solves of that range, none refused; **registered, not met: 1.7e-6 (bound 1e-6)** for the rotation of one tilted flat shell pulled in its plane at h/L = 1e-5. Post hoc: moving its nodes by one unit in the last place changes the rotation by 1.3e-6, so the nodes do not define the answer better; Post hoc (alternating diagonals): not applicable
+  - **Cause:** "moving its nodes by one unit in the last place changes the rotation by 1.3e-6, so the nodes do not define the answer better"
+  - **Next action:** not documented
+  - **Impact:** Shells in space: not established: "1.7e-6 (bound 1e-6)"
 - **Item** ([Validation of laminated shells](../packages/galerkin/shell.md#validation-of-laminated-shells)): Case: [0/90] simply supported (w, β·τ, u·τ held) under sine pressure, z = 0; Reference: same; Verdict and first-run result: **registered, not met: w 1.6e-5, β 1.7e-4, u 8.8e-4 (bound 1e-9)**. The plate has no drilling term; the shell's θ·n is continuous while the facets' in-plane rotation is not, so the penalty adds membrane stiffness once B couples bending to stretching. Post hoc: the difference scales with the drilling modulus (5e-11 at ×1e-6) and falls at order 3 with the mesh (8.1e-3, 1.4e-3, 2.2e-4 for u at n = 8, 16, 32)
   - **Cause:** "The plate has no drilling term; the shell's θ·n is continuous while the facets' in-plane rotation is not, so the penalty adds membrane stiffness once B couples bending to stretching."
   - **Next action:** not documented

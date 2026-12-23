@@ -671,7 +671,8 @@ class ShellRunResult:
         s = self.solved
         return {"strain_energy": vo(float(s.strain_energy), "strain_energy"),
                 "maximum_displacement": vo(self.peak(), "maximum_displacement"),
-                "reaction_force_total": [float(v) for v in np.atleast_1d(np.sum(np.asarray(s.reaction_force), axis=0))]}
+                "reaction_force_total": [float(v) for v in np.atleast_1d(np.sum(np.asarray(s.reaction_force), axis=0))],
+                "rounding_error_estimate": float(s.rounding_error_estimate)}
 
     def summary(self) -> dict:
         from . import results_common

@@ -36,8 +36,8 @@ from . import _laminate_common
 from ._public import ResultSurface, refuse_text
 from .laminated_plate import IsotropicPly, OrthotropicPly
 from .mesh import ShellMesh
-from ._plate_common import (MID_RULE, SEVEN_RULE, SOUND, PlateGeometry, bending_operator, refine, shear_operator,
-                            solve_pivoted, symmetric_factor)
+from ._plate_common import (MID_RULE, SEVEN_RULE, SOUND, PlateGeometry, bending_operator, element_unknowns, pivoted_solver,
+                            settle, shear_operator, strain_forces, symmetric_factor)
 
 __all__ = ["COMPONENTS", "planar_shell_mesh", "ShellResult", "solve_shell", "solve_laminated_shell"]
 
@@ -118,10 +118,12 @@ class ShellResult(ResultSurface):
     """Displacement and rotation (N + E, 3) in global axes: vertices, then the midpoints of ``edges``;
     per triangle at the centroid in its local frame (``frame`` rows e1, e2, n): membrane_force_per_width
     [N_11, N_22, N_12] (N/m), moment_per_width [M_11, M_22, M_12] (N m/m), shear_force_per_width
-    [Q_1, Q_2] (N/m); applied_force and reaction_force (N, 3) at the vertices (N); strain_energy (J)."""
+    [Q_1, Q_2] (N/m); applied_force and reaction_force (N, 3) at the vertices (N); strain_energy (J);
+    rounding_error_estimate, the last correction of the refinement as a part of the answer: about what rounding, not the
+    mesh, still leaves in the displacement and rotation."""
     UNITS = MappingProxyType({"displacement": "m", "rotation": "rad", "membrane_force_per_width": "N/m",
                               "moment_per_width": "N", "shear_force_per_width": "N/m", "applied_force": "N",
-                              "reaction_force": "N", "strain_energy": "J"})
+                              "reaction_force": "N", "strain_energy": "J", "rounding_error_estimate": "1"})
     BASIS = "3d"
     PER_DEPTH_KIND = "forces"
 
@@ -135,6 +137,7 @@ class ShellResult(ResultSurface):
     applied_force: np.ndarray
     reaction_force: np.ndarray
     strain_energy: float
+    rounding_error_estimate: float
 
 
 def _positive(value, name):
@@ -401,18 +404,23 @@ def _tied_solver(stiffness, ties):
     return solve
 
 
-def _solve_whole(matrix, rhs, size):
-    """The solution of [[K, T^T], [T, 0]] from the factors of the whole matrix with pivoting; ``size`` unknowns, then the
-    multipliers. Its rows and columns are scaled first (``solve_pivoted``)."""
+#: the displacement components among the 36 global unknowns of an element
+_TRANSLATIONS = tuple(slice(c, 36, 6) for c in range(3))
+
+
+def _whole_solver(matrix, size):
+    """``solve(rhs)`` for [[K, T^T], [T, 0]] from the factors of the whole matrix with pivoting; ``size`` unknowns, then the
+    multipliers. Its rows and columns are scaled first (``pivoted_solver``)."""
     diagonal = matrix.diagonal()[:size]
     unknowns = 1.0 / np.sqrt(np.where(diagonal > 0.0, diagonal, 1.0))
     ties = abs(matrix[size:, :size] @ sp.diags(unknowns)).max(axis=1).toarray().ravel()
-    return solve_pivoted(matrix, rhs, np.concatenate([unknowns, 1.0 / np.where(ties > 0.0, ties, 1.0)]), size, "shell")
+    return pivoted_solver(matrix, np.concatenate([unknowns, 1.0 / np.where(ties > 0.0, ties, 1.0)]))
 
 
-def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, held, prescribed, held_vertices):
-    """Assemble ke (T, 36, 36), the loads and the constraints, and solve: x (6 (N + E),), the stiffness, the
-    vertex forces (N, 3), the reactions (N, 3) and the element dof map."""
+def solve_loaded(mesh, geo, ke, tmap, element, extra_load, gauge_pressure, traction, force, held, prescribed, held_vertices):
+    """Assemble ke (T, 36, 36), the loads and the constraints, and solve: x (6 (N + E),), the elements' own unknowns (T, 33), the
+    strain energy, the vertex forces (N, 3), the reactions (N, 3) and the estimate of the rounding error (``settle``).
+    ``element`` gives the forces of the local unknowns (``strain_forces``), which ``tmap`` takes from the global ones."""
     if gauge_pressure is not None:
         _orientation_check(geo)
     nn, ntri, npts = len(geo.nodes3), len(geo.tri), geo.n_p2
@@ -446,34 +454,69 @@ def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, hel
     xh = np.zeros(ndof)
     xh[held_dofs] = held_vals
     # midpoint ties on the free unknowns; a tie whose free part vanishes is implied by the holds
-    t_rows, t_cols, t_vals, t_rhs = [], [], [], []
-    for dofs, coef, _ in ties:
+    t_rows, t_cols, t_vals, t_rhs, tied = [], [], [], [], []
+    for edge, (dofs, coef, _) in enumerate(ties):
         dofs, coef = np.asarray(dofs), np.asarray(coef)
         on_free = ~is_held[dofs]
         if not np.any(np.abs(coef[on_free]) > 1e-12):
             continue
         i = len(t_rhs)
+        tied.append(edge)
         t_rows += [i] * int(on_free.sum())
         t_cols += list(position[dofs[on_free]])
         t_vals += list(coef[on_free])
         t_rhs.append(-float(coef[~on_free] @ xh[dofs[~on_free]]))
     kff = stiffness[free][:, free]
     rhs_f = load[free] - stiffness[free][:, held_dofs] @ held_vals
+    t_rhs, tied = np.asarray(t_rhs, dtype=float), np.asarray(tied, dtype=int)
     tmat = sp.csr_matrix((t_vals, (t_rows, t_cols)), shape=(len(t_rhs), len(free)))
-    big = sp.bmat([[kff, tmat.T], [tmat, None]], format="csc")
-    rhs = np.concatenate([rhs_f, np.asarray(t_rhs)])
+    size, ties_of = len(free), tmat.T.tocsr()
+
+    def unknowns(y, low):
+        """All displacements and rotations of the free ones, and what does not fit into their digits."""
+        v, fine = xh.copy(), np.zeros(ndof)
+        v[free], fine[free] = y[:size], low[:size]
+        return v, fine
+
+    def local(v, fine):
+        """(T, 33) unknowns of the elements in their own axes."""
+        return np.einsum("tai,ti->ta", tmap, element_unknowns(gd, v, fine, _TRANSLATIONS))
+
+    def forces(own):
+        out = np.zeros(ndof)
+        np.add.at(out, gd, np.einsum("tai,ta->ti", tmap, element(own)))
+        return out
+
+    def gaps(v, fine):
+        """How far each tied midpoint is from the mean of its edge's ends along the normal."""
+        u, f = v.reshape(npts, 6)[:, :3], fine.reshape(npts, 6)[:, :3]
+        m, a, b = nn + tied, geo.edges[tied, 0], geo.edges[tied, 1]
+        return np.einsum("ec,ec->e", geo.edge_normal[tied],
+                         ((u[m] - u[a]) - 0.5 * (u[b] - u[a])) + ((f[m] - f[a]) - 0.5 * (f[b] - f[a])))
+
+    def residual(y, low):
+        v, fine = unknowns(y, low)
+        pull = ties_of @ y[size:] + ties_of @ low[size:]
+        return np.concatenate([(load - forces(local(v, fine)))[free] - pull, -gaps(v, fine)])
+
+    # the multipliers are forces: they follow from the unknowns and are not judged
+    weight = np.zeros(size + len(t_rhs))
+    weight[:size] = np.where(free % 6 < 3, 1.0, np.ptp(geo.nodes3, axis=0).max())
     solve = _tied_solver(kff, tmat)
-    sol = _solve_whole(big, rhs, len(free)) if solve is None else refine(solve, big, rhs)
-    x = xh.copy()
-    x[free] = sol[:len(free)]
+    if solve is None:
+        solve = _whole_solver(sp.bmat([[kff, tmat.T], [tmat, None]], format="csc"), size)
+    sol, low, estimate = settle(solve, np.concatenate([rhs_f, t_rhs]), residual, weight, "shell")
+    x, fine = unknowns(sol, low)
+    own = local(x, fine)
     if not np.all(np.isfinite(x)):
         raise ValueError("the shell solve produced non-finite values")
-    residual = stiffness @ x - load
+    internal = forces(own)
     reaction = np.zeros((nn, 3))
     for c in range(3):
         dofs = 6 * np.arange(nn) + c
-        reaction[is_held[dofs], c] = residual[dofs[is_held[dofs]]]
-    return x, stiffness, fv, reaction, gd
+        held_here = dofs[is_held[dofs]]
+        reaction[is_held[dofs], c] = internal[held_here] - load[held_here]
+    return x, own, 0.5 * float(x @ internal), fv, reaction, estimate
 
 
 def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correction_factor=5.0 / 6.0,
@@ -502,21 +545,20 @@ def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correct
     k = _positive(shear_correction_factor, "shear_correction_factor")
     geo = ShellGeometry(mesh)
     ke, tmap, bs, a_mat, d_mat, s_mat = element_stiffness(geo, e, nu, h, k)
-    x, stiffness, fv, reaction, gd = solve_loaded(mesh, geo, ke, None, gauge_pressure, traction, force, held, prescribed,
-                                            held_vertices)
+    element = strain_forces(geo, d_mat[None], s_mat[None], membrane=a_mat[None],
+                            drilling=np.full(len(geo.tri), a_mat[2, 2]))
+    x, loc, energy, fv, reaction, estimate = solve_loaded(mesh, geo, ke, tmap, element, None, gauge_pressure, traction,
+                                                         force, held, prescribed, held_vertices)
     npts = geo.n_p2
     u = x.reshape(npts, 6)
-    xe = x[gd]                                                       # (T, 36)
-    loc = np.einsum("tai,ti->ta", tmap, xe)                          # (T, 33)
     centroid = np.full((1, 3), 1.0 / 3.0)
     bc = bending_operator(geo.p2_gradients(centroid))[:, 0]          # (T, 3, 12)
     kv = np.einsum("tai,ti->ta", bc, loc[:, 3:15])
     ev = np.einsum("tai,ti->ta", bc, loc[:, 15:27])
     m_edge = np.einsum("tai,ti->ta", bs, loc[:, :15])
     gamma = -np.einsum("ta,tac->tc", m_edge, geo.whitney(centroid)[:, 0])
-    energy = 0.5 * float(x @ (stiffness @ x))
     return ShellResult(u[:, :3].copy(), u[:, 3:].copy(), geo.edges.copy(), geo.frame.copy(), ev @ a_mat.T,
-                       -kv @ d_mat.T, gamma @ s_mat.T, fv, reaction, energy)
+                       -kv @ d_mat.T, gamma @ s_mat.T, fv, reaction, energy, estimate)
 
 
 def material_rotation(geo, material_axis):
@@ -680,10 +722,10 @@ def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_facto
     extra, nt_c, mt_c = None, np.zeros((ntri, 3)), np.zeros((ntri, 3))
     if temperature_change is not None or temperature_gradient is not None:
         extra, nt_c, mt_c = _thermal(geo, tmap, gd, 6 * npts, thermal_t, temperature_change, temperature_gradient)
-    x, stiffness, fv, reaction, gd = solve_loaded(mesh, geo, ke, extra, gauge_pressure, traction, force, held, prescribed,
-                                            held_vertices)
+    element = strain_forces(geo, d_t, s_t, membrane=a_t, coupling=b_t, drilling=a_t[:, 2, 2])
+    x, loc, energy, fv, reaction, estimate = solve_loaded(mesh, geo, ke, tmap, element, extra, gauge_pressure, traction,
+                                                         force, held, prescribed, held_vertices)
     u = x.reshape(npts, 6)
-    loc = np.einsum("tai,ti->ta", tmap, x[gd])
     centroid = np.full((1, 3), 1.0 / 3.0)
     bc = bending_operator(geo.p2_gradients(centroid))[:, 0]
     kv = np.einsum("tai,ti->ta", bc, loc[:, 3:15])
@@ -691,10 +733,9 @@ def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_facto
     m_edge = np.einsum("tai,ti->ta", bs, loc[:, :15])
     gamma = -np.einsum("ta,tac->tc", m_edge, geo.whitney(centroid)[:, 0])
     mv = lambda k, v: np.einsum("tab,tb->ta", k, v)             # noqa: E731
-    energy = 0.5 * float(x @ (stiffness @ x))
     return ShellResult(u[:, :3].copy(), u[:, 3:].copy(), geo.edges.copy(), geo.frame.copy(),
                        mv(a_t, ev) - mv(b_t, kv) - nt_c, mv(b_t, ev) - mv(d_t, kv) - mt_c, mv(s_t, gamma), fv,
-                       reaction, energy)
+                       reaction, energy, estimate)
 
 
 def tied_basis(geo):
