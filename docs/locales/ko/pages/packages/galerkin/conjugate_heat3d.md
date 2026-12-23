@@ -26,7 +26,7 @@ from galerkin.conjugate_heat3d import region_submesh_3d, solve_conjugate_heat_3d
 | `prescribed_velocity` | 모든 곳의 유동 장, m/s(`galerkin.stokes3d`에서처럼 경계값이 아님). 다음 중 하나: 메시 또는 그 부분 메시에서 푼 `Stokes3DResult`·`NavierStokes3DResult`; `QuadraticMesh3D(mesh)` 절점의 `(N + E, 3)` 배열; `(n, 3)` 점을 받아 `(n, 3)`을 돌려주는 호출 가능 객체; 상수 3-벡터. |
 | `prescribed_temperature` | `{면 태그: K}`는 태그 면의 온도 자유도를 모두(P2 중점 포함) 고정합니다. `{자유도 번호: K}`는 꼭짓점 하나를, `element_order=2`이면 `QuadraticMesh3D(mesh)`의 절점도 고정합니다. `element_order=2`에서 외부 변의 두 끝을 번호로 주고 중점을 주지 않으면 거부합니다. |
 | `heat_source_density` | `Q`, W/m³: 스칼라, 영역 표 또는 `(n, 3)` 점을 받아 `(n,)`을 돌려주는 호출 가능 객체; `None`은 0. |
-| `inward_heat_flux` | `{면 태그: q}`, W/m², 물체로 들어가면 양수. 스칼라. |
+| `inward_heat_flux` | `{면 태그: q}`, W/m², 물체로 들어가면 양수. 스칼라. 온도를 지정한 면에는 열유속도 대류도 줄 수 없습니다. |
 | `convection` | `{면 태그: (h, ambient_temperature)}`, `h >= 0`, W/(m² K). 스칼라. |
 | `element_order` | `1`(P1, 기본값) 또는 `2`(P2). |
 | `stabilization` | `"supg"`(기본값) 또는 `"none"`. |
