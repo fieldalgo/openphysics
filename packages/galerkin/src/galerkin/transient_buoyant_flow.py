@@ -35,9 +35,10 @@ from scipy.spatial import cKDTree
 
 from . import _electrostatics_p2 as _p2
 from . import _transient_flow as _flow
+from ._buoyant_flow_common import CoupledSystem, flow_warnings, refuse_two_conditions, vector2
 from ._conjugate_heat_common import exterior_mask, local_edges, source_values, tag_edges
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from .buoyant_flow import BuoyantFlowResult, CoupledSystem, flow_warnings, refuse_two_conditions, vector2
+from .buoyant_flow import BuoyantFlowResult
 from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy
 from .core.triangles import triangle_geometry
