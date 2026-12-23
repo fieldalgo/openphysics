@@ -74,7 +74,7 @@ by 5 and 9 %.
   code: only 2.5·10⁵ A/m² at 50 kHz gives 18.9 W, and the document uses it. The tutorial states no temperature, so only the heat is compared.
 - **`peltier_pulse`:** one leg, with half of the copper foil as a layer of the same volume.
 - **`settling_spheres`:** the difference is that of the drag law of Schiller and Naumann, not of the time steps. We knew it when we set the bounds. We did not read the paper of
-  the measurement.
+  the measurement. The run warns that the added mass is not modelled, which leaves the steady speed as it is.
 - **`ball_lens`:** the normals are interpolated from the mesh. The focal distance of such a ball was [measured before](tracing3d.md#validation) at 0.4 to 0.6 % on a
   slightly coarser mesh, and we knew that too. A round tube lens and a plano-convex lens cannot be written: the [curved shapes](geometry_engine3d.md#cylinders-and-spheres-in-builder-shapes-slice-3) of a
   document do not include them.
