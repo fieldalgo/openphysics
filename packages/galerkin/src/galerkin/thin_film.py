@@ -615,8 +615,12 @@ def _warn(message):
     warnings.warn(message, ThinFilmWarning, stacklevel=4)
 
 
-def _validity(film, corner, mu, walls, density, *, frequency=None, knudsen=None, slip_model="none", extra=None):
-    slope = float(np.max(np.linalg.norm(np.einsum("tad,ta->td", film.gradient, corner), axis=1)))
+def _gap_slope(film, corner):
+    return float(np.max(np.linalg.norm(np.einsum("tad,ta->td", film.gradient, corner), axis=1)))
+
+
+def _validity(film, corner, mu, walls, density, *, slope=None, frequency=None, knudsen=None, slip_model="none", extra=None):
+    slope = _gap_slope(film, corner) if slope is None else slope
     length = 2.0 * float(np.sum(film.area)) / film.open_length
     aspect = float(np.max(corner)) / length
     speed = max(float(np.linalg.norm(w)) for w in walls)
@@ -778,7 +782,7 @@ def solve_transient_liquid_film(mesh, *, gap, dynamic_viscosity, time, prescribe
         change = volumes[-1] - volumes[-2]
         sums.append(change + dt * float(np.sum(flow))), sizes.append(abs(change) + dt * float(np.sum(np.abs(flow))) + volumes[-1])
     history = np.array(flows)
-    validity = _validity(film, np.maximum.reduce(gaps), mu, walls, mass_density)
+    validity = _validity(film, np.maximum.reduce(gaps), mu, walls, mass_density, slope=max(_gap_slope(film, h) for h in gaps))
     return TransientLiquidFilmResult(
         time=readonly_copy(times), pressure=readonly_copy(np.array(pressures)[:, film.node]),
         film_fraction=readonly_copy(np.array(fractions)[:, film.node]), cavitated=readonly_copy(np.array(sets)[:, film.node]),
