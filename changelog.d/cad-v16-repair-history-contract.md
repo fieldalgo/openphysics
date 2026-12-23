@@ -2,7 +2,7 @@
 
 ## English
 
-- `simcase`: **the CAD document version 16 contract describes the closed-solid hand-over as built, and a repair's face history after a gap repair.** Section 4.4 states which closed solids an import hands to the `repair` that follows (only SmBrep's gap and tolerance tests failing, the largest gap certified up to 1 mm), the listing's `hand_over`, `checks` and `hand_over_gap_mm`, and the FTC-11 results. Section 5.1 gives the face history of a `repair` whose kernel repair only closed gaps, and its new refusal `CAD_REPAIR` `history`, which replaces `CAD_WORKER` `history` there. [CAD document version 16](docs/packages/simcase/cad_document_v16.md).
+- `simcase`: **the CAD document version 16 contract describes the closed-solid hand-over as built, and a `repair`'s face history after a gap repair.** Section 4.4 states which closed solids an import hands to the `repair` that follows (only SmBrep's gap and tolerance tests failing, the largest gap certified up to 1 mm), the listing's `hand_over`, `checks` and `hand_over_gap_mm`, and the FTC-11 results. Section 5.1 gives the face history of a `repair` whose kernel repair only closed gaps, and its new refusal `CAD_REPAIR` `history`, which replaces `CAD_WORKER` `history` there. [CAD document version 16](docs/packages/simcase/cad_document_v16.md).
 
 ## 한국어
 
