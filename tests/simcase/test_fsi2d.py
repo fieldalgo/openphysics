@@ -732,3 +732,21 @@ def test_review_3_two_names_on_the_same_edges_must_agree(key, same, other):
         fsi2d.build(doc)
     assert (info.value.code, info.value.path) == ("E-CONTRACT", f"physics.fsi.{key}.floor")
     assert "'floor' and 'bottom' share" in str(info.value)
+
+
+@pytest.mark.parametrize("kind", ["fsi.steady2d", "fsi.transient2d"])
+@pytest.mark.parametrize("form", ["selection", "tag"])
+def test_review_4_a_user_name_interface_is_refused(kind, form):
+    """'interface' is the kind's own tag for the fluid–solid edges: a selection or a boundary tag of that name is
+    refused at its geometry path before the mesh, not merged with or replaced by the kind's tag."""
+    data = flap() if kind == "fsi.steady2d" else transient()
+    comp = data["geometry"]["components"]["channel"]
+    if form == "selection":
+        comp["selections"] = {"interface": {"boundary": "top"}}
+        path = "geometry.components.channel.selections.interface"
+    else:
+        comp["boundary_tags"] = [{"tag": "interface", "select": {"boundary": "top"}}]
+        path = "geometry.components.channel.boundary_tags[0].tag"
+    with pytest.raises(DocumentError) as info:
+        Document.from_dict(data).validate()
+    assert ("E-CONTRACT", path) in [(d.code, d.path) for d in info.value.diagnostics]

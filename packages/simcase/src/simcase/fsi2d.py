@@ -216,6 +216,12 @@ def validate(doc) -> None:
         _refuse(f"{kind} takes a version 1 geometry block with one 2d component", "geometry")
     comp = doc.component
     where = f"geometry.components.{comp.name}"
+    reserved = "the boundary name 'interface' is the fluid–solid interface, which the kind tags itself; rename it"
+    if "interface" in (comp.selections or {}):
+        _refuse(f"{where}.selections.interface: {reserved}", f"{where}.selections.interface")
+    for k, entry in enumerate(comp.boundary_tags or []):
+        if entry.get("tag") == "interface":
+            _refuse(f"{where}.boundary_tags[{k}].tag: {reserved}", f"{where}.boundary_tags[{k}].tag")
     region_mesh_settings_03(doc, f"a {kind} document")
     h = handoff_03(doc)
     dropped = dropped_features(h)
