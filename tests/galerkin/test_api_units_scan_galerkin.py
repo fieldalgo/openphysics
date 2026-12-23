@@ -1324,6 +1324,20 @@ def _elasticity_hex_3d():
                                          body_force_density=(0.0, 0.0, 1.0), traction={"z1": (1.0, 0.0, 0.0)})
 
 
+def _thermoelasticity_hex_3d():
+    from galerkin.hexahedra import solve_thermoelasticity_hex_3d
+    _, data = _elasticity_hex_3d()
+    return solve_thermoelasticity_hex_3d, dict(temperature=[300.0] * 8, stress_free_temperature=290.0,
+                                               linear_expansion_coefficient=1e-5, **data)
+
+
+def _structural_modes_hex_3d():
+    from galerkin.hexahedra import solve_structural_modes_hex_3d
+    _, data = _elasticity_hex_3d()
+    return solve_structural_modes_hex_3d, dict(mass_density=1.0, mode_count=2, **{
+        k: data[k] for k in ("mesh", "youngs_modulus", "poisson_ratio", "prescribed_displacement")})
+
+
 def _laminated_shell():
     import numpy as np
     from galerkin.laminated_plate import OrthotropicPly
@@ -2488,6 +2502,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # hexahedra (2026-12-23)
                 "galerkin.hexahedra:solve_steady_heat_hex_3d": _steady_heat_hex_3d,
                 "galerkin.hexahedra:solve_elasticity_hex_3d": _elasticity_hex_3d,
+                "galerkin.hexahedra:solve_thermoelasticity_hex_3d": _thermoelasticity_hex_3d,
+                "galerkin.hexahedra:solve_structural_modes_hex_3d": _structural_modes_hex_3d,
                 "galerkin.shell:solve_shell": _shell,
                 "galerkin.shell:planar_shell_mesh": _planar_shell_mesh,
                 "galerkin.shell:solve_laminated_shell": _laminated_shell,

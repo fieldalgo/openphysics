@@ -5,10 +5,12 @@ import warnings
 
 import numpy as np
 from scipy.linalg import expm
+from scipy.optimize import brentq
 
 from galerkin import _hex_elements as cells
 from galerkin.hexahedra import (HexDistortionWarning, HexMesh3D, QuadraticHexMesh3D, box_hex_mesh,
-                                solve_elasticity_hex_3d, solve_steady_heat_hex_3d)
+                                solve_elasticity_hex_3d, solve_steady_heat_hex_3d, solve_structural_modes_hex_3d,
+                                solve_thermoelasticity_hex_3d)
 
 
 def moduli(youngs_modulus, poisson_ratio):
@@ -26,7 +28,7 @@ class LayeredPlate:
 
     def __init__(self, length, z, youngs_modulus, poisson_ratio):
         self.wave, self.z = np.pi / length, np.asarray(z, float)
-        self.lame, self.shear = moduli(youngs_modulus, poisson_ratio)
+        self.lame, self.shear = map(np.atleast_1d, moduli(youngs_modulus, poisson_ratio))
         k = self.k = np.sqrt(2) * self.wave
         self.matrices = []
         for lam, mu in zip(np.atleast_1d(self.lame), np.atleast_1d(self.shear)):
@@ -42,7 +44,9 @@ class LayeredPlate:
 
     def __call__(self, points, layer):
         """Displacement (P, 3) and its gradient (P, 3, 3), [i, j] = d u_i / d x_j."""
-        state, slope = _profiles(self, points, layer, 4)
+        return self._fields(points, *_profiles(self, points, layer, 4))
+
+    def _fields(self, points, state, slope):
         a, k = self.wave, self.k
         sx, cx, sy, cy = _waves(a, points)
         s, w = state[:, 0] * a / k, state[:, 1]
@@ -52,6 +56,66 @@ class LayeredPlate:
                              np.stack([a * s * cx * cy, -a * s * sx * sy, ds * sx * cy], axis=1),
                              np.stack([a * w * cx * sy, a * w * sx * cy, dw * sx * sy], axis=1)], axis=1)
         return u, gradient
+
+
+class ThermalPlate(LayeredPlate):
+    """Exact thermal stress of ``LayeredPlate``'s laminate with free faces: conduction and elasticity in one state.
+
+    The temperature, over the stress-free one, is zero at the bottom and the sides; a flux sin sin enters the top. The
+    state gains the temperature amplitude and the conductive flux k dT/dz."""
+
+    def __init__(self, length, z, youngs_modulus, poisson_ratio, expansion, conductivity):
+        super().__init__(length, z, youngs_modulus, poisson_ratio)
+        k, elastic, self.expansion, self.matrices = self.k, self.matrices, np.asarray(expansion, float), []
+        for a, lam, mu, alpha, heat in zip(elastic, self.lame, self.shear, self.expansion, conductivity):
+            beta, m = (3 * lam + 2 * mu) * alpha, np.zeros((6, 6))
+            m[:4, :4] = a
+            m[1, 4] = beta / (lam + 2 * mu)                       # W' = (sigma + lambda k S + beta T) / (lambda + 2 mu)
+            m[2, 4] = k * (beta - lam * m[1, 4])
+            m[4, 5], m[5, 4] = 1 / heat, heat * k ** 2
+            self.matrices.append(m)
+        transfer = [np.eye(6)]
+        for matrix, h in zip(self.matrices, np.diff(self.z)):
+            transfer.append(expm(matrix * h) @ transfer[-1])
+        top = transfer[-1]
+        start = np.zeros(6)
+        start[5] = 1 / top[5, 5]
+        start[:2] = np.linalg.solve(top[2:4, :2], -top[2:4, 5] * start[5])
+        self.states = [t @ start for t in transfer]
+
+    def temperature(self, points, layer):
+        state = _profiles(self, points, layer, 6)[0]
+        sx, _, sy, _ = _waves(self.wave, points)
+        return state[:, 4] * sx * sy
+
+    def __call__(self, points, layer):
+        state, slope = _profiles(self, points, layer, 6)
+        return self._fields(points, state, slope)
+
+
+def plate_frequencies(length, z, youngs_modulus, poisson_ratio, density, m, n, count=1):
+    """The lowest exact frequencies (Hz) of the (m, n) family, bending and stretching, of a simply supported laminate
+    with free faces: the roots of the traction determinant of ``LayeredPlate``'s state with inertia."""
+    exact = LayeredPlate(length, z, youngs_modulus, poisson_ratio)
+    k = exact.wave * np.hypot(m, n)
+    layers = [(lam, mu, rho, h) for lam, mu, rho, h in zip(exact.lame, exact.shear, density, np.diff(z))]
+
+    def determinant(omega):
+        transfer = np.eye(4)
+        for lam, mu, rho, h in layers:
+            c, inertia = lam + 2 * mu, rho * omega ** 2
+            deflection = np.array([lam * k / c, 0, 0, 1 / c])
+            transfer = expm(h * np.array([[0, -k, 1 / mu, 0], deflection,
+                                          k * (np.array([c * k, 0, 0, 0]) - lam * deflection) - [inertia, 0, 0, 0],
+                                          [0, -inertia, k, 0]])) @ transfer
+        return np.linalg.det(transfer[2:, :2])
+    top = 2 * k * np.sqrt(max((lam + 2 * mu) / rho for lam, mu, rho, _ in layers))
+    omega = np.linspace(1e-4 * top, top, 2000)
+    values, roots = [determinant(w) for w in omega], []
+    for a, b, x, y in zip(omega, omega[1:], values, values[1:]):
+        if x * y < 0 and len(roots) < count:
+            roots.append(brentq(determinant, a, b, xtol=1e-14 * top, rtol=1e-14) / (2 * np.pi))
+    return roots
 
 
 class LayeredSlab:
@@ -126,11 +190,8 @@ def _quarter(length, n, z, per_layer, warp, seed):
                 names=[f"layer{i}" for i in range(layers)])
 
 
-def plate_errors(order, length, n, per_layer, *, z, youngs_modulus, poisson_ratio, warp=0.0, seed=1):
-    """Relative errors (displacement L2, stress in the complementary energy norm) on a quarter of ``LayeredPlate``."""
-    z = np.asarray(z, float)
-    mesh = by_order(_quarter(length, n, z, per_layer, warp, seed), order)
-    exact = LayeredPlate(length, z, youngs_modulus, poisson_ratio)
+def simple_supports(mesh):
+    """Hard simple support on x0 and y0, symmetry on x1 and y1."""
     held = {}
     for node in mesh.boundary["x0"]:
         held[int(node), 1] = held[int(node), 2] = 0.0
@@ -138,6 +199,57 @@ def plate_errors(order, length, n, per_layer, *, z, youngs_modulus, poisson_rati
         held[int(node), 0] = held[int(node), 2] = 0.0
     for side, axis in (("x1", 0), ("y1", 1)):
         held.update({(int(node), axis): 0.0 for node in mesh.boundary[side]})
+    return held
+
+
+def _layers_at(z, heights):
+    return np.clip(np.searchsorted(z, heights, side="right") - 1, 0, len(z) - 2)
+
+
+def thermal_plate_errors(order, length, n, per_layer, *, z, youngs_modulus, poisson_ratio, expansion, conductivity,
+                         warp=0.0, seed=1, solved=False):
+    """Relative errors (displacement L2, stress in the complementary energy norm) on a quarter of ``ThermalPlate``.
+
+    The nodes take the exact temperature or, with ``solved``, that of the hexahedral heat solve."""
+    z, reference = np.asarray(z, float), 300.0
+    mesh = by_order(_quarter(length, n, z, per_layer, warp, seed), order)
+    exact = ThermalPlate(length, z, youngs_modulus, poisson_ratio, expansion, conductivity)
+    names = [f"layer{i}" for i in range(len(z) - 1)]
+    table = lambda values: dict(zip(names, values))
+    temperature = reference + exact.temperature(mesh.nodes, _layers_at(z, mesh.nodes[:, 2]))
+    if solved:
+        fixed = np.unique(np.concatenate([mesh.boundary[side] for side in ("x0", "y0", "z0", "z1")]))
+        temperature = solve_steady_heat_hex_3d(
+            mesh, thermal_conductivity=table(conductivity),
+            prescribed_temperature=dict(zip(fixed.tolist(), temperature[fixed].tolist()))).temperature
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", HexDistortionWarning)
+        result = solve_thermoelasticity_hex_3d(
+            mesh, temperature=temperature, stress_free_temperature=reference,
+            linear_expansion_coefficient=table(expansion), youngs_modulus=table(youngs_modulus),
+            poisson_ratio=table(poisson_ratio), prescribed_displacement=simple_supports(mesh))
+    return elastic_errors(mesh, result.displacement, exact, exact.lame, exact.shear, temperature - reference), result
+
+
+def plate_frequency_error(order, length, n, per_layer, *, z, youngs_modulus, poisson_ratio, density, warp=0.0, seed=1):
+    """Relative error of the first (1, 1) frequency on a quarter of the plate."""
+    mesh = by_order(_quarter(length, n, np.asarray(z, float), per_layer, warp, seed), order)
+    names = [f"layer{i}" for i in range(len(z) - 1)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", HexDistortionWarning)
+        found = solve_structural_modes_hex_3d(mesh, youngs_modulus=dict(zip(names, youngs_modulus)),
+                                              poisson_ratio=dict(zip(names, poisson_ratio)),
+                                              mass_density=dict(zip(names, density)),
+                                              prescribed_displacement=simple_supports(mesh))
+    return found.frequency[0] / plate_frequencies(length, z, youngs_modulus, poisson_ratio, density, 1, 1)[0] - 1
+
+
+def plate_errors(order, length, n, per_layer, *, z, youngs_modulus, poisson_ratio, warp=0.0, seed=1):
+    """Relative errors (displacement L2, stress in the complementary energy norm) on a quarter of ``LayeredPlate``."""
+    z = np.asarray(z, float)
+    mesh = by_order(_quarter(length, n, z, per_layer, warp, seed), order)
+    exact = LayeredPlate(length, z, youngs_modulus, poisson_ratio)
+    held = simple_supports(mesh)
     a = np.pi / length
 
     def pressure(points, normals):
@@ -152,8 +264,9 @@ def plate_errors(order, length, n, per_layer, *, z, youngs_modulus, poisson_rati
     return elastic_errors(mesh, result.displacement, exact, exact.lame, exact.shear), result, mesh
 
 
-def elastic_errors(mesh, displacement, exact, lame, shear):
-    """The two relative errors; stress is the element's own, sampled at its Gauss points."""
+def elastic_errors(mesh, displacement, exact, lame, shear, rise=None):
+    """The two relative errors; stress is the element's own, sampled at its Gauss points. ``rise``: the nodal
+    temperature over the stress-free one, for a ``ThermalPlate``."""
     linear = getattr(mesh, "linear_mesh", mesh)
     order = 1 if linear is mesh else 2
     rule, fine = cells.Rule(order), cells.gauss(order + 2, 3)
@@ -170,11 +283,16 @@ def elastic_errors(mesh, displacement, exact, lame, shear):
         total[1] += (weight * (u ** 2).sum(axis=2)).sum()
         lam, mu = lame[region], shear[region]
         chunk = cells.ElasticCells(rule, corners, mu, lam)
-        stress = chunk.strain_stress(local)[1]
+        thermal = None if rise is None else chunk.thermal(exact.expansion[region][:, None] * rise[mesh.hexes[part]])
+        stress = chunk.strain_stress(local, thermal)[1]
         points = np.einsum("qa,eac->eqc", own_shape, corners).reshape(-1, 3)
         gradient = exact(points, np.repeat(region, len(rule.points)))[1].reshape(stress.shape)
         true = (mu[:, None, None, None] * (gradient + gradient.transpose(0, 1, 3, 2))
                 + (lam[:, None] * np.trace(gradient, axis1=2, axis2=3))[..., None, None] * np.eye(3))
+        if rise is not None:
+            free = exact.expansion[region][:, None] * exact.temperature(
+                points, np.repeat(region, len(rule.points))).reshape(stress.shape[:2])
+            true = true - ((3 * lam + 2 * mu)[:, None] * free)[..., None, None] * np.eye(3)
         for k, field in ((2, stress - true), (3, true)):
             energy = ((field ** 2).sum(axis=(2, 3)) - (lam / (3 * lam + 2 * mu))[:, None]
                       * np.trace(field, axis1=2, axis2=3) ** 2) / (2 * mu[:, None])

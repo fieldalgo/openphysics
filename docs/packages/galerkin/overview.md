@@ -103,7 +103,7 @@ references and fixed thresholds.
 | Exterior 3D acoustics in unbounded space from a closed surface mesh alone: radiation and plane-wave scattering, surface and field pressure, far-field amplitude, radiated power (P1 Galerkin boundary elements, dense) | `galerkin.acoustics3d_boundary.solve_acoustic_exterior_3d` (`ClosedSurface3D`, `PlaneWave`) | [Contract and validation](acoustics3d_boundary.md) | |
 | Time-harmonic 3D vibro-acoustics: an elastic solid and an acoustic fluid coupled on one conforming mesh (displacement and pressure, interface coupling, Rayleigh damping, structural and acoustic face conditions) and coupled modes, P1 or P2 tetrahedra | `galerkin.vibroacoustics3d.solve_vibroacoustic_3d`, `solve_vibroacoustic_modes_3d` | [Contract and validation](vibroacoustics3d.md) | |
 | Linear elastic interface between 3D solids | `interface_normal_stiffness`, `interface_tangential_stiffness` | [Stiffness and loads](elastic_interface3d.md) | [Heater with an elastic bond](../../../examples/galerkin/elastic_interface_heater_3d.py) |
-| Hexahedral meshes, 8 or 27 nodes a cell: steady heat and isotropic linear elasticity, bending and nearly incompressible materials included | `galerkin.hexahedra.solve_elasticity_hex_3d`, `solve_steady_heat_hex_3d` | [Mesh format, elements and validation](hexahedra.md) | — |
+| Hexahedral meshes, 8 or 27 nodes a cell: steady heat, isotropic linear elasticity, thermal stress and natural frequencies, bending and nearly incompressible materials included | `galerkin.hexahedra.solve_elasticity_hex_3d`, `solve_steady_heat_hex_3d`, `solve_thermoelasticity_hex_3d`, `solve_structural_modes_hex_3d` | [Mesh format, elements and validation](hexahedra.md) | — |
 | Ten-node tetrahedral solids | `QuadraticMesh3D.from_mesh` | [Displacements and joint moments](quadratic_elasticity3d.md) | [Heater switch-off](../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | Internal planar cuts through 3D solids | `section_resultant` | [Axial force, shear, bending and torsion](solid_section3d.md) | [Heater free-body loads](../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D structural modes | `galerkin.structural_modes3d.solve_structural_modes_3d` | [Contract and cantilever verification](structural_modes3d.md) | |
@@ -222,7 +222,7 @@ src/galerkin/
   _cavity_common.py  # Box mesh, mesh normalization, gradient kernel count, impedance-wall mass and limits the cavity solvers share (package-private)
   mode_coordinates.py # Cartesian modal PML and constant-radius bend coordinates
   thermal.py      # Steady heat: Dirichlet, insulation, prescribed flux, Robin
-  hexahedra.py    # Hexahedral meshes, 8 and 27 nodes, with steady heat and linear elasticity
+  hexahedra.py    # Hexahedral meshes, 8 and 27 nodes, with steady heat, linear elasticity, thermal stress and natural frequencies
   thermal3d.py    # Steady heat on tetrahedral meshes: P1, Dirichlet faces, insulation
   electric.py     # Steady electric conduction
   electrostatics.py # Electrostatics with node-set conductors and the capacitance matrix
