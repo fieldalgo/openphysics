@@ -168,7 +168,7 @@ Criteria E1–E9, fixed before the first result and judged once; tests in
 relative error of the expansion three times the relative error of the bulk modulus (+4.99e-3 at n = 16, as in T4). The
 bound was taken from T4 without that factor. Run after the verdict, n = 24 gives
 +7.80e-3; three times T4's +1.59e-3 at n = 32 would be +4.8e-3 (not run). The criterion is not changed; the test
-asserts the decrease and the isotropy.
+asserts the decrease and the isotropy. Next action: compare two meshes on your own cell before you use the expansion.
 
 **H3 exponent.** At a checkerboard corner the solution behaves as r^λ. Carrying (φ, k∂θφ)
 through the four quadrants with the transfer matrix [[c, s/(kλ)], [−kλs, c]]
