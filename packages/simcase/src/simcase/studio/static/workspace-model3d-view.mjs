@@ -11,7 +11,8 @@
 // (/api/model3d/run, /api/model3d/runs/…), and each finished run is kept as its record (up to 10, saved
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
 import {pendingForms,formLabel,pendingWords,keepTyped} from './workspace-pending-edits.mjs';
-import {acceptanceKeeper} from './workspace-accepted.mjs';
+import {acceptanceKeeper,REASON_DROPPED} from './workspace-accepted.mjs';
+import {ask,SILENT} from './workspace-patience.mjs';
 import {warningsHtml,warningLines,chosenLanguage} from './workspace-warnings.mjs';
 import {isCadDocument,cadSessionFile} from './workspace-cad-document.mjs';
 import {OPEN_LABEL,checkCadAt} from './workspace-cad-history.mjs';
@@ -221,7 +222,8 @@ export function createModel3dView(ctx){
  // doc has every accepted value written plainly (workspace-accepted.mjs); written() is the document as it leaves here
  const keeper=acceptanceKeeper(),written=(d=doc)=>keeper.written(d);
  const plainly=document=>isCadDocument(document)?document:keeper.plainly(document);
- const taken=document=>isCadDocument(document)?document:keeper.taken(document);
+ const taken=(document,before=null)=>isCadDocument(document)?document:keeper.taken(document,before);
+ let reasonDropped=false;      // the last edit left it untold which item an accepted value's reason belongs to
  async function runCheck(){
   if(isCadDocument(doc)){cadDrafts.clear();cadResult=null;return checkCad(doc);}
   cadContacts.clear();contactsHistory=null;      // stage 7c: the contact flags belong to a CAD document
@@ -241,7 +243,7 @@ export function createModel3dView(ctx){
  }
  function commit(next,{record=true}={}){
   heat.fresh=null;                 // an edit: the run just finished is no longer "up to date" news
-  doc=taken(next);if(record&&history.record(doc))ctx.onHistory();
+  doc=taken(next,doc&&!isCadDocument(doc)?doc:null);reasonDropped=!!keeper.dropped();if(record&&history.record(doc))ctx.onHistory();
   drafts.clear();runCheck();if(shown)ctx.render();
  }
  function open(document,{asTitle=CARD3D.title,runs=[],card:from,cadReplay=null}={}){
@@ -1762,17 +1764,11 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   ctx.render();
  }
  // ---- the run: start, poll, cancel, keep the record ----
- // A server that does not answer is asked again; after SILENT questions in a row without an answer the page says so and
- // may be left. A refusal or a broken connection is an answer.
- const SILENT=3,ANSWER_MS=5000;let unanswered=0;
- async function answer(reply){
-  let timer;
-  try{const got=await Promise.race([reply,new Promise((_,no)=>{timer=setTimeout(()=>no(Object.assign(new Error('The Studio server has not answered.'),{silent:true})),ANSWER_MS);})]);
-   const back=unanswered>=SILENT;unanswered=0;if(back){lastNotice=null;ctx.render();}return got;}
-  catch(e){if(!e.silent){unanswered=0;throw e;}
-   if(++unanswered>=SILENT){lastNotice={text:SILENT_TEXT,undo:false};ctx.render();}throw e;}
-  finally{clearTimeout(timer);}
- }
+ // A run or mesh is followed however slowly the server answers; after 15 s without an answer the page says so and may be left
+ // (workspace-patience.mjs). A refusal or a broken connection is an answer.
+ const patience={unanswered:0};
+ const silence=()=>{lastNotice={text:SILENT_TEXT,undo:false};ctx.render();};
+ const patiently=(question,here,options={})=>ask(question,patience,{here,silent:silence,heard:()=>{if(lastNotice?.text===SILENT_TEXT)lastNotice=null;ctx.render();},...options});
  const RUN_STEPS=[['mesh','Meshing'],['solve','Solving'],['done','Done']];
  function runJob(){
   const s=heat.status;if(!s)return '';
@@ -1797,7 +1793,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   return new Promise((ok,no)=>{reply.then(a=>{if(here())ok(a);},e=>{if(here())no(e);});});};
  /** Another document is opened, or the page is left: what a run that is still being answered brings belongs to neither. */
  function stopRun(){
-  heat.epoch=(heat.epoch||0)+1;heat.starting=false;unanswered=0;clearTimeout(heat.timer);heat.timer=null;
+  heat.epoch=(heat.epoch||0)+1;heat.starting=false;patience.unanswered=0;clearTimeout(heat.timer);heat.timer=null;
   const run=heat.run;heat.run=null;
   if(run)ctx.request(`/api/model3d/runs/${encodeURIComponent(run.id)}/cancel`,{}).catch(()=>{});
  }
@@ -1813,13 +1809,6 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   if(heat.shown===i)heat.probe=null;
   lastNotice={text:runGoneText(i+1),undo:false};return true;
  }
- /** The same for one question whose answer may take long (a start, a record): it is waited for, and the page may be left
-  * after as long a silence. `here` says whether the answer is still wanted. */
- async function patiently(reply,here){
-  let silent=false;
-  const timer=setTimeout(()=>{if(here()){silent=true;unanswered=SILENT;lastNotice={text:SILENT_TEXT,undo:false};ctx.render();}},SILENT*ANSWER_MS);
-  try{return await reply;}finally{clearTimeout(timer);if(silent&&here()){unanswered=0;lastNotice=null;}}
- }
  async function startRun(document=null,replace=null,confirmed=false){
   const target=document||written();
   if(heat.run||heat.starting)return;
@@ -1834,7 +1823,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    if(runReason({drafts:drafts.size,refused,check,running:!!mesh.job,doc,failure:heat.failure},WORDS))return;
   }
   let body;const epoch=heat.epoch;heat.starting=true;      // a second press before the server names the run starts none
-  try{body=await patiently(ctx.request('/api/model3d/run',{doc:target,component:componentName(target),...(confirmed?{confirmed:true}:{})}),()=>heat.epoch===epoch);}
+  try{body=await patiently(()=>ctx.request('/api/model3d/run',{doc:target,component:componentName(target),...(confirmed?{confirmed:true}:{})}),()=>heat.epoch===epoch);}
   catch(e){if(heat.epoch!==epoch)return;heat.starting=false;heat.failure={document:plainly(JSON.parse(JSON.stringify(target))),message:e.message};lastNotice={text:'Run not started: '+e.message,undo:false};ctx.render();return;}
   if(heat.epoch!==epoch){ctx.request(`/api/model3d/runs/${encodeURIComponent(body.run)}/cancel`,{}).catch(()=>{});return;}   // it was not named yet when stopRun ran
   heat.starting=false;heat.run={id:body.run,document:JSON.parse(JSON.stringify(target)),replace};heat.failure=null;
@@ -1846,8 +1835,8 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   heat.timer=setTimeout(async()=>{
    if(heat.run?.id!==id)return;
    let s;
-   try{s=await answer(ctx.get(`/api/model3d/runs/${encodeURIComponent(id)}`));}
-   catch(e){if(heat.run?.id===id){if(e.silent){pollRun(id);return;}heat.run=null;lastNotice={text:'Lost the run: '+e.message,undo:false};ctx.render();}return;}
+   try{s=await patiently(()=>ctx.get(`/api/model3d/runs/${encodeURIComponent(id)}`),()=>heat.run?.id===id,{again:true});}
+   catch(e){if(heat.run?.id===id){heat.run=null;lastNotice={text:'Lost the run: '+e.message,undo:false};ctx.render();}return;}
    if(heat.run?.id!==id)return;
    heat.status=s;
    const row=runStatus(s.status);      // the page's column of RUN_STATUSES (ST): an unknown status is an error
@@ -1863,7 +1852,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
  }
  async function runDone(id){
   let record;const epoch=heat.epoch;
-  try{record=await patiently(ctx.get(`/api/model3d/runs/${encodeURIComponent(id)}/record?maps=kept`),()=>heat.epoch===epoch);}
+  try{record=await patiently(()=>ctx.get(`/api/model3d/runs/${encodeURIComponent(id)}/record?maps=kept`),()=>heat.epoch===epoch);}
   catch(e){if(heat.run?.id!==id)return;heat.run=null;lastNotice={text:'The run could not be read: '+e.message,undo:false};ctx.render();return;}
   if(heat.run?.id!==id)return;
   const run=heat.run;heat.run=null;
@@ -1887,8 +1876,8 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   const run=heat.run;if(!run)return;
   clearTimeout(heat.timer);
   let body;
-  try{body=await answer(ctx.request(`/api/model3d/runs/${encodeURIComponent(run.id)}/cancel`,{}));}
-  catch(e){if(heat.run?.id!==run.id)return;if(e.silent)unanswered=SILENT;lastNotice={text:e.silent?SILENT_TEXT:'Cancel was refused: '+e.message,undo:false};ctx.render();pollRun(run.id);return;}
+  try{body=await patiently(()=>ctx.request(`/api/model3d/runs/${encodeURIComponent(run.id)}/cancel`,{}),()=>heat.run?.id===run.id,{after:1,silent:()=>{silence();pollRun(run.id);}});}
+  catch(e){if(heat.run?.id!==run.id)return;lastNotice={text:'Cancel was refused: '+e.message,undo:false};ctx.render();pollRun(run.id);return;}
   if(heat.run?.id!==run.id)return;
   if(body.cancelled===false&&runStatus(body.status).record){await runDone(run.id);return;}   // done or stopped meanwhile
   if(body.cancelled===false){pollRun(run.id);return;}
@@ -1988,7 +1977,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
  async function startMesh(){
   if(mesh.job||mesh.starting||meshReason({drafts:drafts.size,refused,check},WORDS))return;
   let body;const epoch=mesh.epoch;mesh.starting=true;
-  try{body=await patiently(ctx.request('/api/model3d/mesh',{doc:written(),component:componentName(doc)}),()=>mesh.epoch===epoch);}
+  try{body=await patiently(()=>ctx.request('/api/model3d/mesh',{doc:written(),component:componentName(doc)}),()=>mesh.epoch===epoch);}
   catch(e){if(mesh.epoch!==epoch)return;mesh.starting=false;lastNotice={text:'Mesh not started: '+e.message,undo:false};ctx.render();return;}
   if(mesh.epoch!==epoch){ctx.request(`/api/model3d/jobs/${encodeURIComponent(body.job)}/cancel`,{}).catch(()=>{});return;}   // another document was opened first, as in startRun
   mesh.starting=false;mesh.job=body.job;
@@ -2002,8 +1991,8 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   mesh.timer=setTimeout(async()=>{
    if(mesh.job!==job)return;
    let s;
-   try{s=await answer(ctx.get(`/api/model3d/jobs/${encodeURIComponent(job)}`));}
-   catch(e){if(mesh.job===job){if(e.silent){poll(job);return;}mesh.job=null;lastNotice={text:'Lost the mesh job: '+e.message,undo:false};ctx.render();}return;}
+   try{s=await patiently(()=>ctx.get(`/api/model3d/jobs/${encodeURIComponent(job)}`),()=>mesh.job===job,{again:true});}
+   catch(e){if(mesh.job===job){mesh.job=null;lastNotice={text:'Lost the mesh job: '+e.message,undo:false};ctx.render();}return;}
    if(mesh.job!==job)return;
    mesh.status=s;
    if(s.status==='running'){updateJob();poll(job);return;}
@@ -2019,7 +2008,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
  }
  async function meshDone(job,s){
   let view;const epoch=mesh.epoch;
-  try{view=await patiently(ctx.get(`/api/model3d/jobs/${encodeURIComponent(job)}/result`),()=>mesh.epoch===epoch);}
+  try{view=await patiently(()=>ctx.get(`/api/model3d/jobs/${encodeURIComponent(job)}/result`),()=>mesh.epoch===epoch);}
   catch(e){if(mesh.job!==job)return;mesh.job=null;lastNotice={text:'The mesh could not be read: '+e.message,undo:false};ctx.render();return;}
   if(mesh.job!==job)return;
   mesh.job=null;mesh.status=s;mesh.view=view;mesh.pane='mesh';
@@ -2032,8 +2021,8 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   const job=mesh.job;if(!job)return;
   clearTimeout(mesh.timer);
   let body;
-  try{body=await answer(ctx.request(`/api/model3d/jobs/${encodeURIComponent(job)}/cancel`,{}));}
-  catch(e){if(mesh.job!==job)return;if(e.silent)unanswered=SILENT;lastNotice={text:e.silent?SILENT_TEXT:'Cancel was refused: '+e.message,undo:false};ctx.render();poll(job);return;}
+  try{body=await patiently(()=>ctx.request(`/api/model3d/jobs/${encodeURIComponent(job)}/cancel`,{}),()=>mesh.job===job,{after:1,silent:()=>{silence();poll(job);}});}
+  catch(e){if(mesh.job!==job)return;lastNotice={text:'Cancel was refused: '+e.message,undo:false};ctx.render();poll(job);return;}
   if(mesh.job!==job)return;
   if(body.cancelled===false&&body.status==='done'){await meshDone(job,{status:'done',step:'ready',expected_s:0,elapsed_s:0});return;}
   if(body.cancelled===false){poll(job);return;}
@@ -2230,6 +2219,10 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    parts.push(`<div class="mp-message error" data-m3-run-failure><p>${esc(heat.failure.message)}</p><div class="mp-message-actions"><button type="button" data-m3-show="${esc(showNode)}">Show</button></div></div>`);
   if(lastNotice)parts.push(`<div class="mp-message ${lastNotice.error?'error" data-m3-use-refusal':'info"'}><p${lastNotice.ko?` data-cad-ko="${esc(lastNotice.ko)}"`:''}>${esc(noticeText(lastNotice))}</p><div class="mp-message-actions">${lastNotice.undo?'<button type="button" data-m3-undo>Undo</button>':''}</div>${lastNotice.details?`<details><summary>Details</summary><code>${esc(lastNotice.details)}</code></details>`:''}</div>`);
   for(const t of facesInTwo(doc,routeNow(),lastGood,check))parts.push(`<div class="mp-message warning" data-m3-face-twice><p>${esc(t)}</p></div>`);      // a face held twice, said as the model opens
+  if(reasonDropped)parts.push(`<div class="mp-message warning" data-m3-reason-dropped><p data-cad-ko="${esc(REASON_DROPPED.ko)}">${esc(REASON_DROPPED.en)}</p></div>`);
+  // what the reader warns of, unless the document accepts it
+  const warned=(check?.run?.warnings??[]).filter(w=>w.acknowledged===null);
+  if(!refused&&!checking&&warned.length)parts.push(`<div class="mp-message warning" data-m3-check-warnings>${warningLines(warned).map(t=>`<p>${esc(t)}</p>`).join('')}</div>`);
   if(drafts.size)parts.push(`<div class="mp-message warning"><p>${esc(blockReason({drafts:drafts.size}))}</p></div>`);
   box.innerHTML=parts.join('')||(checking?'<p class="muted">Checking the geometry…</p>':'<p class="muted">No problems: the geometry passes the check.</p>');
   box.querySelectorAll('.mp-message > p').forEach(p=>p.tabIndex=0);     // each message is reached by Tab
@@ -2393,7 +2386,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   show(){if(!inProject)return;shown=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){cancelPull?.();stopJob();stopRun();shown=false;if($('run-model3d'))$('run-model3d').hidden=true;const box=$('mp-messages');if(box){box.hidden=true;box.replaceChildren();delete box.dataset.m3State;}},
   /** The words that ask to wait while leaving the page would end its run or mesh, or null. */
-  holds:()=>!shown||unanswered>=SILENT?null:heat.run||heat.starting?'Wait for the 3D run to finish, or cancel it.':mesh.job||mesh.starting?'Wait for the 3D mesh to finish, or cancel it.':null,
+  holds:()=>!shown||patience.unanswered>=SILENT?null:heat.run||heat.starting?'Wait for the 3D run to finish, or cancel it.':mesh.job||mesh.starting?'Wait for the 3D mesh to finish, or cancel it.':null,
   close(){++request;cadPanel.reset();cadDrafts.clear();cadResult=null;cadMessage='';cadCode=null;cadRefused=null;checking=false;cancelPull?.();sketch=null;pullMode=false;stopJob();stopRun();card=null;heat.records=[];heat.live=[];heat.liveValues=new Map();mesh.view=null;mesh.status=null;shown=false;inProject=false;doc=null;history=null;check=null;refused=null;lastGood=null;},
   renderPage,
   canUndo:()=>!!history?.canUndo,canRedo:()=>!!history?.canRedo,

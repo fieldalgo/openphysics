@@ -38,6 +38,38 @@ test('of two reasons for one value the first of the list holds',()=>{
  assert.equal(A.withAcceptances(doc,[newer,...accepted]).physics.te.inward_current.z0.accept['W-MAGNITUDE'],'newer');
 });
 
+test('a reason goes with its item when a list is rearranged',async()=>{
+ const S=await load('workspace-shell.mjs'),ply=(material,thickness,rotation='0 deg')=>({material,thickness,rotation});
+ const stack=layers=>{const d=JSON.parse(fs.readFileSync(path.join(__dirname,'..','..','examples','simcase','plate_angle_ply_clamped.json'),'utf8')),e=Object.values(d.physics)[0];
+  const m=e.layers[0].material;e.layers=layers.map(l=>({...l,material:m}));return {d,m};};
+ const layersOf=d=>Object.values(d.physics)[0].layers;
+ const opened=layers=>{const k=A.acceptanceKeeper(),{d}=stack(layers);return {k,doc:k.open(d),written:x=>layersOf(k.written(x)).map(l=>[l.thickness?.accept?'why':l.thickness,l.rotation?.accept?'why':l.rotation])};};
+ // two equal plies, the first with a reason: moved up or down, and either one removed
+ const two=()=>opened([ply('m',as('0.25 mm')),ply('m','0.25 mm')]);
+ let t=two();assert.deepEqual(t.written(t.k.edited(x=>S.moveLayer(x,0,1),t.doc)),[['0.25 mm','0 deg'],['why','0 deg']]);
+ t=two();assert.deepEqual(t.written(t.k.edited(x=>S.removeLayer(x,0),t.doc)),[['0.25 mm','0 deg']]);
+ t=two();assert.deepEqual(t.written(t.k.edited(x=>S.removeLayer(x,1),t.doc)),[['why','0 deg']]);
+ // the reason of the angle goes too, and later edits and the way back keep to the items
+ t=opened([ply('m','0.25 mm',as('45 deg')),ply('m','0.25 mm','-45 deg'),ply('m',as('0.3 mm'),'90 deg')]);
+ const moved=t.k.edited(x=>S.moveLayer(x,0,2),t.doc);
+ assert.deepEqual(t.written(moved),[['0.25 mm','-45 deg'],['why','90 deg'],['0.25 mm','why']]);
+ assert.deepEqual(t.written(t.k.edited(x=>S.setLayer(x,2,{thickness:'0.4 mm',rotation:'45 deg'}),moved)),[['0.25 mm','-45 deg'],['why','90 deg'],['0.4 mm','why']]);
+ assert.deepEqual(t.written(t.doc),[['0.25 mm','why'],['0.25 mm','-45 deg'],['why','90 deg']]);      // Undo
+ assert.equal(t.k.dropped('en'),'');
+});
+
+test('without the edit itself the items are told apart by what they hold; a reason whose item cannot be told is dropped and said',()=>{
+ const open=list=>{const k=A.acceptanceKeeper();return {k,doc:k.open({list})};},of=(k,d)=>k.written(d).list.map(v=>v.w?.accept?`${v.n}!`:v.n);
+ const a=()=>({n:'a',w:as('1 mm')}),b={n:'b',w:'1 mm'},c={n:'c',w:'1 mm'},plain=n=>({n,w:'1 mm'});
+ for(const [next,want] of [[['b','a','c'],['b','a!','c']],[['b','c'],['b','c']],[['a','a','b','c'],['a!','a','b','c']],[['x','a','b','c'],['x','a!','b','c']],[['c','b','a'],['c','b','a!']]]){
+  const {k,doc}=open([a(),b,c]);assert.deepEqual(of(k,k.taken({list:next.map(plain)},doc)),want);assert.equal(k.dropped('en'),'');}
+ // an edit at its place is no rearrangement: the value keeps its reason, and gets it back with the old value
+ {const {k,doc}=open([a(),b]),other=k.taken({list:[{n:'a',w:'2 mm'},b]},doc);assert.deepEqual(of(k,other),['a','b']);assert.deepEqual(of(k,k.taken({list:[plain('a'),b]},other)),['a!','b']);}
+ // of two equal items one is gone: which one?
+ {const {k,doc}=open([a(),plain('a'),b]);assert.deepEqual(of(k,k.taken({list:[plain('a'),b]},doc)),['a','b']);assert.equal(k.dropped('en'),A.REASON_DROPPED.en);assert.equal(k.dropped('en'),'');}
+ {const {k,doc}=open([a(),plain('a'),b]);k.taken({list:[plain('a'),b]},doc);assert.match(k.dropped('ko'),/이유를 뗐습니다/);}
+});
+
 // every 3D document of the shipped examples and of the stored run records, each unit text annotated
 const documents=()=>{
  const from=(dir,pick)=>fs.readdirSync(dir).filter(f=>f.endsWith('.json')).map(f=>[f,pick(JSON.parse(fs.readFileSync(path.join(dir,f),'utf8')))]);

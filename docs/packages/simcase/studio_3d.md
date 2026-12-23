@@ -164,7 +164,8 @@ the server.
   runs (the mesh job's words), and no mesh job starts while it solves.
 - **A run or a mesh that is going holds the page.** A file, a card or another 3D document does not open before it has
   ended: the page asks to wait or to cancel it. When the server has not answered for about 15 s, or does not answer a
-  Cancel within 5 s, the page says so and another model can be opened; what was going may be lost.
+  Cancel within 5 s, the page says so and another model can be opened; what was going may be lost. An answer that comes
+  late is still taken. On the Library the words have a way back to the page with Cancel, and a reload asks first.
 - **Answers belong to the document they were asked for.** When another document is opened during such a silence, the start of a mesh or
   a run is cancelled as soon as the server names it, and a late section, cut, probe or field is dropped. A second press of
   **Mesh** or **Run** before that starts nothing.
@@ -173,7 +174,8 @@ the server.
   nothing was changed is no edit.
 - **Accepted values.** A value written `{"value": …, "accept": {…}}` is shown and edited as the value alone. The model
   that is sent and saved keeps the reason while the value is the accepted one: another value loses it, and Undo brings
-  both back.
+  both back. In a list the reason goes with its item when items are moved or removed. When equal items make it impossible to
+  tell which one, it is dropped and the messages say so.
 - **Cancel** in the mesh step ends the child as **Cancel meshing** does. A steady run's solve cannot
   be interrupted: Cancel in the solve step marks the run cancelled ("Run cancelled; nothing kept.")
   and its result is discarded when the solve returns.

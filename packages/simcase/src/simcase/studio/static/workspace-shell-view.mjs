@@ -137,13 +137,13 @@ export function createShellView(ctx){
   field=null;component=null;scale=null;picked=null;visible=true;ctx.onShow?.();selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
-  try{doc=keeper.taken(fn(doc));message=announce;undo=null;check();}
   catch(e){editFailures++;say(e.message,'error');keepAllTyped(render);}
+  try{doc=keeper.edited(fn,doc);message=[announce,keeper.dropped()].filter(Boolean).join(' ');undo=null;check();}
  }
  /** A static shell's document becomes one with large deflection, in one step that Undo takes back whole. */
  function follow(){
   const before=doc;
-  try{const {doc:next,changes}=toPath(doc);doc=next;undo=before;message=words('to_path_done',{changes:changes.join(', ')});selection='path';check();render();$('inspector').querySelector('[data-shell-undo]')?.focus?.();}
+  try{let changes=[];doc=keeper.edited(d=>{const next=toPath(d);changes=next.changes;return next.doc;},doc);undo=before;message=words('to_path_done',{changes:changes.join(', ')});selection='path';check();render();$('inspector').querySelector('[data-shell-undo]')?.focus?.();}
   catch(e){say(e.message,'error');}
  }
  function takeBack(){if(!undo)return;doc=undo;undo=null;selection='kind';message=W.undone;check();render();$('inspector').querySelector('[data-shell-follow]')?.focus?.();}
