@@ -243,6 +243,16 @@ within 15%: 33,442, 42,413 and 68,563 tetrahedra on S, Y and R) Gmsh's mean q is
 angle 12.1° to 12.9°, against meshloom's 0.818 to 0.838 and 17.1° to 22.8°. Gmsh meshes in 0.08 to 7.4 s, meshloom
 in 1.1 to 22.4 s (the table) plus its builder.
 
+## Flat faces beside curved edges
+
+`meshloom.unfold(nodes, tetrahedra, regions, facet_faces, free, curved_edges, middles, least_volume=0.0)` prepares a
+finished mesh for ten-node tetrahedra whose edges follow curved faces. It cuts anew the triangles of flat faces that
+would turn over by themselves beside an arc: a corner there must be wider than about half the arc's angle. An edge
+inside the face is flipped, or gets a node moved aside in the plane, and the tetrahedra on both sides follow. `free`
+tells for each facet whether its triangles may change; `middles` are the points of the curved edges' middle nodes. The
+given nodes come first and unchanged, and the result is the same on every platform. It returns `None` when no triangle
+folds, and its counts say how many are `left` when some cannot be cured. `generate3d` does not call it.
+
 ## Facet triangulation
 
 `meshloom.triangulate_facet(points, loops)` triangulates one planar facet with holes, the
