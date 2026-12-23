@@ -261,7 +261,7 @@
   "W-NON-BOUSSINESQ": {"severity": "warning", "en": "beta times the largest |T - T_ref| in the fluid exceeds 0.1: the density changes too much for the Boussinesq model.", "ko": "유체에서 beta와 가장 큰 |T - T_ref|의 곱이 0.1을 넘음: 밀도 변화가 Boussinesq 모델에 비해 너무 큼.", "raised_by": ["simcase.buoyant2d"]},
   "W-TURBULENCE-LIKELY": {"severity": "warning", "en": "A fluid region's Rayleigh estimate exceeds 1e8: the steady laminar model may not hold there.", "ko": "유체 영역의 Rayleigh 추정이 1e8을 넘음: 정상 층류 모델이 맞지 않을 수 있음.", "raised_by": ["simcase.buoyant2d"]},
   "W-REST-ABOVE-ONSET": {"severity": "warning", "en": "A fluid region heated from below is at rest although its Rayleigh estimate is above onset (1708): Newton found the usually unstable rest state.", "ko": "아래에서 데운 유체 영역의 Rayleigh 추정이 임계값(1708) 위인데도 정지해 있음: Newton이 보통 불안정한 정지 상태를 찾음.", "raised_by": ["simcase.buoyant2d"]},
-  "W-ROUNDING-RESOLUTION": {"severity": "warning", "en": "The temperature differences are below the rounding of temperatures at their absolute level: they are resolved to about eps T0 / dT without convection and up to about 1000 times worse with it.", "ko": "온도 차이가 절대 수준 온도의 반올림보다 작음: 대류가 없으면 대략 eps T0 / dT까지, 대류가 있으면 그보다 최대 약 1000배 나쁘게 풀림.", "raised_by": ["simcase.buoyant2d"]},
+  "W-ROUNDING-RESOLUTION": {"severity": "warning", "en": "The differences of a field are below the rounding of that field at its absolute level (temperatures in buoyant flow: resolved to about eps T0 / dT without convection and up to about 1000 times worse with it; potentials in electrochemistry: resolved to about eps |phi| / dphi).", "ko": "어떤 장의 차이가 절대 수준에서 그 장의 반올림보다 작음(부력 유동의 온도: 대류가 없으면 대략 eps T0 / dT까지, 대류가 있으면 그보다 최대 약 1000배 나쁘게 풀림; 전기화학의 전위: 대략 eps |phi| / dphi까지 풀림).", "raised_by": ["simcase.buoyant2d", "simcase.electrochemistry2d"]},
   "W-BACKFLOW-TEMPERATURE": {"severity": "warning", "en": "Fluid enters through a boundary without a prescribed temperature.", "ko": "지정 온도가 없는 경계로 유체가 들어옴.", "raised_by": ["simcase.conjugate_heat2d", "simcase.conjugate_heat3d", "simcase.buoyant2d"]},
   "W-MAGNITUDE": {"severity": "warning", "en": "The value is outside the quantity's plausibility band.", "ko": "값이 물리량의 타당 범위를 벗어남.", "raised_by": ["physmat.units"]},
   "W-GEOMETRY-SCALE": {"severity": "warning", "en": "The geometry scale looks wrong.", "ko": "형상 축척이 이상해 보임."},
@@ -6046,6 +6046,17 @@
    "band": null,
    "places": ["result"],
    "description": {"en": "Relative residual (output).", "ko": "상대 잔차(출력)."}
+  },
+  "rounding_floor_excess": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "A Newton row group's rounding floor over its own residual scale at the solution (output): above 1 the floor of the terms at their absolute level set the scale.", "ko": "해에서 Newton 행 묶음의 반올림 바닥을 그 행들 자신의 잔차 크기로 나눈 값(출력). 1보다 크면 절대 수준 항의 바닥이 크기를 정했습니다."}
   },
   "relative_conservation_residual": {
    "dimension": {},

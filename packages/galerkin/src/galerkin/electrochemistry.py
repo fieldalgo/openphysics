@@ -251,6 +251,11 @@ class CurrentDistributionResult(ResultSurface):
     volumetric_flow_rate_per_depth: float | None
     iteration_count: int
     relative_residual: float
+    #: row -> the rounding floor of the current rows over their own scale at the solution ("electric_potential", the
+    #: electrolyte's rows; "electrode_potential", the porous solids'): above 1 the floor set the row's scale
+    rounding_floor_excess: Mapping = MappingProxyType({})
+    #: the engine's warnings (a floor above _rounding_floor.WARN_EXCESS: "rounding limits the resolution: ...")
+    warnings: tuple = ()
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -259,7 +264,7 @@ class CurrentDistributionResult(ResultSurface):
                               "inward_current_per_depth": "A/m", "inward_species_rate_per_depth": "mol/(m s)",
                               "inward_current_density": "A/m^2", "faradaic_current_per_depth": "A/m",
                               "maximum_cell_peclet_number": "1", "volumetric_flow_rate_per_depth": "m^2/s",
-                              "iteration_count": "1", "relative_residual": "1"})
+                              "iteration_count": "1", "relative_residual": "1", "rounding_floor_excess": "1"})
 
 
 @dataclass(frozen=True, eq=False)
@@ -782,7 +787,8 @@ class _Solver:
         from scipy.sparse import csr_matrix
         from . import _rounding_floor as rounding
         N, J = self.asm.N, csr_matrix(J)
-        for b in (self.asm.phi, self.asm.solid):
+        self.floor_excess = {}
+        for name, b in (("electric_potential", self.asm.phi), ("electrode_potential", self.asm.solid)):
             if b is None or out[b] <= 0.0:
                 continue
             rows = slice(b * N, (b + 1) * N)
@@ -790,7 +796,9 @@ class _Solver:
             if not free.any():
                 continue
             absolute = (abs(J[rows, rows]) @ np.abs(u[rows]))[free]
-            out[b] *= max(1.0, rounding.floor_excess([out[b]], absolute, NEWTON_TOLERANCE))
+            excess = rounding.floor_excess([out[b]], absolute, NEWTON_TOLERANCE)
+            self.floor_excess[name] = excess
+            out[b] *= max(1.0, excess)
 
     def measure(self, R, sc):
         N = self.asm.N
@@ -1017,6 +1025,8 @@ def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk
         solid = np.full(N, np.nan)
         solid[asm.solid_nodes] = asm.solid_potential(u)[asm.solid_nodes]
         solid = _ro(solid)
+    solver.scales(A, J, u)                     # the floor of the current rows at the solution (solver.floor_excess)
+    excess = dict(getattr(solver, "floor_excess", {}))
     return CurrentDistributionResult(electric_potential=_ro(phi), electrode_potential=solid,
                                      concentration=MappingProxyType(conc),
                                      inward_current_per_depth=MappingProxyType(current),
@@ -1024,7 +1034,43 @@ def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk
                                      inward_current_density=MappingProxyType(density),
                                      faradaic_current_per_depth=MappingProxyType(faradaic),
                                      maximum_cell_peclet_number=peclet, volumetric_flow_rate_per_depth=divergence,
-                                     iteration_count=int(it), relative_residual=float(rel))
+                                     iteration_count=int(it), relative_residual=float(rel),
+                                     rounding_floor_excess=MappingProxyType(excess),
+                                     warnings=tuple(_rounding_warnings(asm, excess, phi, solid)))
+
+
+#: the potential each current row resolves, in the words of a warning
+_ROW_WORDS = {"electric_potential": "electrolyte potential", "electrode_potential": "solid (electrode) potential"}
+
+
+def _rounding_warnings(asm, excess, phi, solid):
+    """A warning for each current row whose rounding floor is above _rounding_floor.WARN_EXCESS times its own scale:
+    a potential difference there is resolved only to about eps |phi| / dphi (the buoyant engines' rule and words).
+    For the solid rows the difference is taken within each porous electrode (the solids are not one conductor), and
+    the electrode with the smallest one is named."""
+    from ._rounding_floor import WARN_EXCESS
+    out = []
+    for name, value in excess.items():
+        if not value > WARN_EXCESS:
+            continue
+        if name == "electric_potential":
+            parts = [("", np.asarray(phi, dtype=float))]
+        else:
+            parts = [(f" in {region!r}", np.asarray(solid, dtype=float)[np.unique(asm.geo.tris[tris])])
+                     for region, tris, _pe in asm.porous]
+        worst = None
+        for where, field in parts:
+            level, spread = float(np.max(np.abs(field))), float(np.ptp(field))
+            resolved = np.finfo(float).eps * level / spread if spread > 0 else np.inf
+            if worst is None or resolved > worst[3]:
+                worst = (where, level, spread, resolved)
+        where, level, spread, resolved = worst
+        out.append(f"rounding limits the resolution: {_ROW_WORDS[name]} differences of {spread:.2g} V{where} at a level "
+                   f"of {level:.6g} V are below the rounding of its current rows (their floor is {value:.2g} times their "
+                   f"own scale). A difference is resolved to about eps |phi| / dphi = {resolved:.1e}; solve with "
+                   "potentials measured from a nearby level where the inputs allow it (an equilibrium potential and "
+                   "its collector lowered together)")
+    return out
 
 
 def _at(value, points, name):

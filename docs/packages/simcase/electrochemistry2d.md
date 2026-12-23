@@ -138,7 +138,11 @@ time axis (state 0 is the initial state).
 - **Concentrations.** The minimum and maximum of each species. `W-NEGATIVE-CONCENTRATION` is added when one falls
   below zero: P1 transport without upwinding can undershoot.
 - **The distribution:** primary, secondary or tertiary with its transport.
-- **The solve:** Newton iterations and the final relative residual.
+- **The solve:** Newton iterations and the final relative residual, and `rounding_floor_excess` per current row group
+  (the engine's: above 1 the rounding floor of the terms at their absolute level set the row's scale; the run log
+  prints it then). `W-ROUNDING-RESOLUTION` (at `porous_electrodes`, or at the entry for the electrolyte) when that floor
+  is above 1e6 times the rows' own scale: a potential difference there is resolved only to about eps |φ| / Δφ, and the
+  message gives that number; measure potentials from a nearby level where the inputs allow it.
 
 **A solve that does not converge.** When the engine's Newton iteration does not reach its tolerance, or its line
 search finds no decrease, the run is refused with `E-SOLVE-STOPPED` at `physics.<entry>`, keeping the engine's words
