@@ -478,6 +478,10 @@
   "piezoelectric_strain_coefficient": {"dimension": {"M": -1, "L": -1, "T": 3, "I": 1}, "unit": "C/N", "menu": ["C/N"], "kind": "ordinary", "rank": ["tensor"], "domain": null, "band": null, "places": ["material", "api"], "description": {"en": "Piezoelectric strain coefficients d (3 x 6, Voigt; C/N = m/V): S = s^E sigma + d^T E, D = d sigma + epsilon^T E.", "ko": "압전 변형률 계수 d(3 x 6, Voigt; C/N = m/V): S = s^E sigma + d^T E, D = d sigma + epsilon^T E."}},
   "elastic_compliance": {"dimension": {"M": -1, "L": 1, "T": 2}, "unit": "m^2/N", "menu": ["m^2/N"], "kind": "ordinary", "rank": ["tensor"], "domain": null, "band": null, "places": ["material", "api"], "description": {"en": "Elastic compliance s (6 x 6, Voigt, engineering shear strain), the inverse of the elasticity tensor.", "ko": "탄성 컴플라이언스 s(6 x 6, Voigt, 공학 전단 변형률), 탄성 텐서의 역."}},
   "surface_charge_density": {"dimension": {"T": 1, "I": 1, "L": -2}, "unit": "C/m^2", "menu": ["C/m^2"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "description": {"en": "Free charge per area on an electrode or boundary, -D . n with n the outward normal of the dielectric: positive when the electrode carries positive charge (an output, or a prescribed boundary charge on a non-electrode boundary).", "ko": "전극이나 경계의 단위 면적당 자유 전하, -D . n(n은 유전체의 바깥 법선): 전극이 양전하면 양수(출력, 또는 전극이 아닌 경계에 주는 경계 전하)."}},
+  "element_current": {"dimension": {"I": 1}, "unit": "A", "menu": ["A"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Current through an element of a circuit, positive from its positive to its negative node (output).", "ko": "회로 소자를 지나는 전류. 양의 절점에서 음의 절점으로 흐를 때 양수(출력)."}},
+  "element_electric_potential": {"dimension": {"M": 1, "L": 2, "T": -3, "I": -1}, "unit": "V", "menu": ["V"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Voltage of an element of a circuit, positive node minus negative node (output).", "ko": "회로 소자의 전압. 양의 절점 전위에서 음의 절점 전위를 뺀 값(출력)."}},
+  "element_electric_power": {"dimension": {"M": 1, "L": 2, "T": -3}, "unit": "W", "menu": ["W"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Power an element of a circuit absorbs; negative for a source that supplies (output).", "ko": "회로 소자가 흡수하는 전력. 공급하는 전원은 음수(출력)."}},
+  "node_electric_potential": {"dimension": {"M": 1, "L": 2, "T": -3, "I": -1}, "unit": "V", "menu": ["V"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Potential of a node of a circuit against its ground (output).", "ko": "접지에 대한 회로 절점의 전위(출력)."}},
   "electrode_potential": {"dimension": {"M": 1, "L": 2, "T": -3, "I": -1}, "unit": "V", "menu": ["mV", "V"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "qualifiers": {"role": ["prescribed"]}, "description": {"en": "Potential of an electrode: of an equipotential conductor set, the prescribed voltage or, for a floating electrode, the solved one (output); of an electrochemical electrode, the applied potential V_e (input).", "ko": "전극의 전위: 등전위 도체 집합이면 지정 전압 또는 부유 전극의 푼 전위(출력), 전기화학 전극이면 가한 전위 V_e(입력)."}},
   "concentration": {"dimension": {"N": 1, "L": -3}, "unit": "mol/m^3", "menu": ["mol/m^3", "mmol/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "qualifiers": {"role": ["initial", "prescribed", "reference", "bulk"], "statistic": ["minimum", "maximum"]}, "description": {"en": "Amount-of-substance concentration of a dissolved species.", "ko": "용존 화학종의 물질량 농도."}},
   "diffusion_coefficient": {"dimension": {"L": 2, "T": -1}, "unit": "m^2/s", "menu": ["cm^2/s", "m^2/s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "material", "api"], "description": {"en": "Diffusion coefficient D of a dissolved species or of moisture in a solid (Fick's law; an ion's Nernst-Einstein mobility is D/(R T)).", "ko": "용존 화학종 또는 고체 속 수분의 확산 계수 D(Fick 법칙. 이온의 Nernst-Einstein 이동도는 D/(R T))."}},
@@ -2526,12 +2530,12 @@
   "capacitance": {
    "dimension": {"M": -1, "L": -2, "T": 4, "I": 2},
    "unit": "F",
-   "menu": ["F"],
+   "menu": ["pF", "nF", "uF", "F"],
    "kind": "ordinary",
    "rank": ["scalar", "matrix"],
    "domain": null,
    "band": null,
-   "places": ["api", "result"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Capacitance: of a lumped capacitor (input), or the matrix between conductors (output).", "ko": "정전용량: 집중 소자 콘덴서의 값(입력) 또는 도체 사이 행렬(출력)."}
   },
   "capacitance_per_depth": {
@@ -2745,7 +2749,7 @@
    "rank": ["scalar", "matrix"],
    "domain": null,
    "band": null,
-   "places": ["api", "result"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Inductance: of a lumped inductor (input), or of a solve over a full body of revolution: the matrix between conductors of an axisymmetric magnetostatic solve, or the self-inductance of an axisymmetric loop current (output).", "ko": "인덕턴스: 집중 소자 인덕터의 값(입력) 또는 회전체 전체에 대한 풀이의 값. 축대칭 정자기 풀이의 도체 사이 행렬 또는 축대칭 고리 전류의 자기 인덕턴스(출력)."}
   },
   "inductance_per_depth": {

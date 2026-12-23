@@ -1423,7 +1423,7 @@ OUTPUT_ONLY = {"mass_normalized_displacement": "1/kg^(1/2)", "node_coordinates":
                "radiative_heat_rate_per_depth": "W/m", "thermal_energy_functional": "J K",
                "thermal_energy_functional_per_depth": "J K/m", "thermal_diffusivity": "m^2/s",
                "conductance_per_depth": "S/m", "permittivity": "F/m", "charge": "C", "charge_per_depth": "C/m",
-               "capacitance": "F", "capacitance_per_depth": "F/m", "stored_energy": "J", "stored_energy_per_depth": "J/m",
+               "capacitance_per_depth": "F/m", "stored_energy": "J", "stored_energy_per_depth": "J/m",
                "scattering_parameter": "1", "skin_depth": "m", "phase_shift_per_depth": "rad/m",
                "pi_phase_shift_power": "W", "mode_power": "W", "effective_area": "m^2", "magnetic_field": "A/m",
                "resonant_frequency": "Hz", "quality_factor": "1", "wavenumber_squared": "1/m^2",
@@ -1484,7 +1484,6 @@ OUTPUT_AND_API = ("membrane_force_per_width", "moment_per_width",   # also the s
                   "plastic_strain",                             # also the history of galerkin.fatigue.coffin_manson_damage
                   "load_factor",                                # also the load history of galerkin.crack_growth
                   "electrode_potential",                        # also the applied potential of galerkin.electrochemistry
-                  "capacitance",                                # also a lumped capacitor of a circuit
                   "pressure",                                   # also the boundary and initial pressures of galerkin.compressible_flow
                   "extensional_stiffness", "deflection",        # also the plate solution of galerkin.large_deflection
                   "strain_energy",                              # likewise
@@ -1511,6 +1510,10 @@ MAGNETOSTATICS_OUTPUT_ONLY = {"magnetic_energy": "J", "magnetic_energy_per_depth
 # The registry addition of 2D eddy currents: the complex series impedance per unit length Z' = R' - i omega L'.
 EDDY_CURRENT_MENUS = {"impedance_per_length": ("Ohm/m", "mOhm/mm", "Ohm/mm")}
 APPLIED_FIELD_MENUS = {"applied_magnetic_flux_density": ("mT", "T")}
+# The capacitor of a document's circuit (em.transient_eddy2d): an input with its menu, also an output matrix.
+CIRCUIT_MENUS = {"capacitance": ("pF", "nF", "uF", "F")}
+CIRCUIT_OUTPUT_ONLY = {"element_current": "A", "element_electric_potential": "V", "element_electric_power": "W",
+                       "node_electric_potential": "V"}
 # galerkin.core_loss: the loss densities (reference_ role for the three given ones), the exponents and the output gap.
 CORE_LOSS_MENUS = {"core_loss_density": ("W/m^3", "W/cm^3"), "hysteresis_loss_density": ("W/m^3", "W/cm^3"),
                    "excess_loss_density": ("W/m^3", "W/cm^3"), "frequency_exponent": ("1",),
@@ -2072,7 +2075,7 @@ def test_r11_every_menu_equals_the_design_table():
               PARTICLE_MENUS,
               RAY_MENUS,
               RAY_OUTPUT_ONLY,
-              APPLIED_FIELD_MENUS,
+              APPLIED_FIELD_MENUS, CIRCUIT_MENUS, CIRCUIT_OUTPUT_ONLY,
               CORE_LOSS_MENUS,
               CORE_LOSS_OUTPUT_ONLY,
               PLASTIC_MODELS_MENUS,
@@ -2159,7 +2162,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
-                       **APPLIED_FIELD_MENUS,
+                       **APPLIED_FIELD_MENUS, **CIRCUIT_MENUS,
                        **CORE_LOSS_MENUS,
                        **PLASTIC_MODELS_MENUS,
                        **THERMOELECTRIC_MENUS,
@@ -3123,7 +3126,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # loss-law coefficients: 656 and 906 until then.
     for name in ("reference_core_loss_density", "frequency_exponent", "flux_density_exponent"):
         assert "document" in units.quantity(name).places, name
-    assert len(units._ENTRIES) == 871 and len(names) == 1161
+    # The circuit of em.transient_eddy2d adds the 4 bases of CIRCUIT_OUTPUT_ONLY: 777 and 1036 until then.
+    assert len(units._ENTRIES) == 875 and len(names) == 1165
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

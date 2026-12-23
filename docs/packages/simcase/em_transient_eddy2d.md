@@ -27,6 +27,8 @@ coil.drive                        # (K + 1, coils) V, the terminal voltage of ea
 copper bars in a 40 mm flux-wall box carrying ±1 A at 2 kHz (sines with phases ±90°), two periods at 100 steps.
 [`transient_eddy_coil_over_plate.json`](../../../examples/simcase/transient_eddy_coil_over_plate.json) is a 20-turn
 coil over a copper plate (axisymmetric), 1 A at 1 kHz.
+[`transient_eddy_capacitor_discharge.json`](../../../examples/simcase/transient_eddy_capacitor_discharge.json)
+discharges a 10 µF capacitor, charged to 100 V, into that coil through 0.1 Ω: [a circuit](#circuit).
 
 In 3D: [3D transient eddy currents (`em.transient_eddy3d`)](em_transient_eddy3d.md).
 
@@ -49,6 +51,41 @@ conductor or coil without a drive carries 0 A. Materials give `electrical_conduc
 `element_order` and `initial_magnetic_vector_potential` are refused by name; the engine's own refusals (a time grid
 that is not uniform) come after meshing as `E-CONTRACT` at the physics entry, in its words.
 
+## Circuit
+
+With `physics.<n>.circuit` the coils, or the conductors and windings of a planar component, are joined to a circuit of
+lumped elements and
+[`galerkin.circuit_eddy_current`](../galerkin/circuit_eddy_current.md) solves the field and the circuit together.
+
+```json
+"coils": {"coil": {"region": "winding", "turn_count": 20, "nodes": ["b", "0"]}},
+"circuit": {"ground": "0", "elements": {
+  "bank": {"element": "capacitor", "nodes": ["a", "0"], "capacitance": "10 uF", "electric_potential": "100 V"},
+  "wire": {"element": "resistor", "nodes": ["a", "b"], "resistance": "0.1 Ohm"}}}
+```
+
+| `element` | Values |
+|---|---|
+| `resistor` | `resistance`, above 0 |
+| `inductor` | `inductance`, above 0; its current starts at 0 |
+| `capacitor` | `capacitance`, above 0; optional `electric_potential`, its voltage at the first time (0 V when absent) |
+| `voltage_source` | `electric_potential`, a drive as above |
+| `current_source` | `current`, a drive as above |
+
+- `nodes` is [positive, negative]. A voltage is v(positive) − v(negative), and a current is positive when it flows through
+  the element from the positive to the negative node. A source that supplies power therefore has a negative absorbed power.
+- Every coil, conductor and winding gives its own `nodes`, and no `current`, `electric_potential`, `electric_field` or
+  `resistance`: put the winding's resistance in the circuit. A node that nothing else uses leaves it open; the same node
+  twice shorts it.
+- `ground` is the node at 0 V (`"0"` when absent). Every node needs a path to it.
+- A planar component gives its `depth`, the length along z that the circuit's currents and voltages are over.
+- `windings` are stranded windings of a planar component, and need a circuit:
+  `{name: {"sides": {region: {"turn_count": N, "direction": "+z" | "-z"}}, "nodes": [p, n]}}`. Windings may share a region.
+- Names of elements, coils, conductors and windings are all different.
+
+A node without a path to ground, a loop of voltage sources, a cut set of current sources and every wrong key are refused
+before meshing.
+
 ## Results
 
 `fields.npz` holds the mesh, `time`, `magnetic_vector_potential` (K + 1, N), `magnetic_flux_density` and
@@ -56,6 +93,20 @@ that is not uniform) come after meshing as `E-CONTRACT` at the physics entry, in
 (axisymmetric) per conductor or coil and instant, and the Joule power and magnetic energy per instant (per metre of
 depth on a planar component). `summary.json` gives per conductor or coil the current and the drive at the last
 instant and their largest magnitudes, the loss and energy at the last instant and the largest loss.
+
+With a circuit the layouts are `em-transient-eddy2d-circuit-p1-v1` and `em-transient-eddy-axisymmetric-circuit-p1-v1`.
+Powers and energies are then totals over the component's depth (`joule_power` in W, `magnetic_energy` in J), and the
+drive of every source is its voltage, `electric_potential`. More arrays, one column per name:
+
+| Array | Columns |
+|---|---|
+| `element_current`, `element_electric_potential`, `element_electric_power` (absorbed) | every element, then every coil, conductor and winding |
+| `node_electric_potential` | every node |
+| `flux_linkage` | every coil and winding |
+| `stored_energy` | every inductor and capacitor |
+
+`field_components` in `summary.json` names the columns. Its `circuit` block gives each element's values at the last
+instant and their largest magnitudes. Index 0 is the state before the sources act: only the capacitors have a voltage.
 
 ## Core loss
 
@@ -110,6 +161,22 @@ A document without the block gives the same bytes as before.
 | E5 | sine and table drives against the test's own formula at every instant; a table holds its last value | bit for bit | equal |
 | E6 | refusals: non-uniform times, no flux walls (planar), both drives, a voltage coil without resistance, a conducting coil material, an unknown waveform, a single study, coils on a planar component | code and path | all eight |
 
+**With a circuit** (`tests/simcase/test_em_transient_eddy2d_circuit.py`), registered before implementation (2026-12-23) and
+measured on Linux under OpenBLAS Haswell and SkylakeX; C2 and C3 use the mesh, steps and thresholds of the engine's
+own tests, whose results were known:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| D1 | the document against the engine called with the test's own elements: a coil, two bars, a planar winding | SHA-256 of every array identical | identical, all three |
+| D2 | six documents without a circuit, before and after the change: arrays, summary (without its timing) and log; measured once | identical bytes | identical |
+| C1 | the RL step of E4 through a source and a resistor | ≤ 1e-4 of V/R | 3.84e-6, 2.82e-7, 1.55e-7 |
+| C2 | series RLC, damping ratio 0.1, 1, 3: current; capacitor voltage of a 1 V step | 2e-4, 5e-4, 3e-3 of the largest; 2e-4 V | 8.8e-5, 2.3e-4, 1.45e-3; ≤ 7.6e-5 V |
+| C3 | the discharge of a capacitor, damping ratio 0.1 | 2e-4 | 8.8e-5; 7.6e-5 V |
+| C4 | a source and a resistor against the coil's own `electric_potential` and `resistance` | ≤ 1e-10 | 7.7e-15 |
+| C5 | the same document in F, kV, kOhm, nH and ms | ≤ 1e-12 | 0 |
+| C6 | sum of the absorbed powers | ≤ 1e-10 of the largest | 2.2e-14 |
+| R1 | 25 refusals, before meshing | code and path | all |
+
 The registration also named a second form of the study times, `{"start", "stop", "steps"}`: registered, not met.
 It is not implemented, because the shared study schema of every transient kind takes a tagged time array only; a
 document lists its times (the examples write them out).
@@ -118,6 +185,8 @@ document lists its times (the examples write them out).
 
 - On an axisymmetric component `W-AXISYMMETRIC-FLUX` says that the mesh loses flux beside a large permeability: voltages and energy are too low, roughly by the share it
   names ([why, and how large](../galerkin/magnetostatics.md#flux-beside-a-large-permeability)).
+- A circuit has no diodes and switches in a document yet; the engine has them. It reads no netlist. Studio does not run
+  a document with a circuit.
 - Linear materials only (no B-H curve), P1 triangles, from rest; the time step is uniform.
 - Studio runs a document with a `core_loss` block but does not show the core loss.
 - Studio edits values, not shapes; it keeps field maps at its kept instants (every instant in the series).
