@@ -339,35 +339,11 @@ def _orientation(nodes, tets):
     return np.einsum("ij,ij->i", np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), p[:, 3] - p[:, 0])
 
 
-def solve_fsi_steady_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youngs_modulus, poisson_ratio,
+def _prepare(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youngs_modulus, poisson_ratio,
                         prescribed_displacement, model=None, fluid_region="fluid", solid_region="solid",
                         coupling="iqn-ils", relative_tolerance=1e-8, iteration_limit=50, mesh_stiffness="volume",
                         solver="direct", schur_complement=None):
-    """Steady 3D fluid–structure interaction on one conforming ``Mesh3D`` with a fluid and a solid region; returns a
-    :class:`SteadyFsi3DResult`.
-
-    mesh: a galerkin ``Mesh3D`` (for example ``galerkin.from_mesher`` of ``meshine.extrude``) with exactly the two
-    regions ``fluid_region`` and ``solid_region``, sharing the nodes of their interface faces; every exterior face
-    tagged, and no tag named "interface" (the coupling names the shared faces so).
-    mass_density (kg/m^3) and dynamic_viscosity (Pa s): the fluid's constants. prescribed_velocity {tag: value}: the
-    fluid's exterior face tags as in ``solve_navier_stokes_3d`` (a constant 3-vector, with None for a free component,
-    or a callable of the points); the interface is no-slip; a fluid face without data is traction free
-    (do-nothing). At least one fluid tag must be left without data: a fluid enclosed by prescribed velocities and a
-    deforming solid is refused.
-    youngs_modulus (Pa), poisson_ratio and model: the solid's material in ``solve_hyperelastic_3d`` (model None is
-    ``StVenantKirchhoff()``, the law of the benchmarks; any of its models is accepted). prescribed_displacement
-    {tag: (u_x, u_y, u_z)} in m on the solid's exterior face tags, None for a free component (for example
-    ``(None, None, 0.0)`` on a plane-strain side); it holds every P2 node of those faces. The solid's Newton
-    iteration runs to ``SOLID_TOLERANCE`` (1e-10) in one load step (halved by the solver when it fails).
-    coupling: "iqn-ils" (default) or "aitken"; both start with the relaxation 0.5. relative_tolerance: the coupling
-    stops when the change of the interface displacement is at most this fraction of its size (1e-8); after
-    ``iteration_limit`` (50) updates FsiConvergenceError is raised with the change history, and no result.
-    mesh_stiffness: "volume" (the extension's element stiffness 1/volume, default) or "uniform".
-    solver and schur_complement: the flow's linear solver, as in ``solve_navier_stokes_3d``; a "direct" request
-    above 150,000 unknowns warns (ResourceWarning) with the memory it is estimated to need.
-    A moved fluid mesh that inverts a tetrahedron raises FsiConvergenceError naming it; a flow or solid solve that
-    fails raises FsiConvergenceError with that error chained. Regions that share no
-    interface, a third region, a tag "interface" and an enclosed fluid are refused (ValueError)."""
+    """The checks and set-up of ``solve_fsi_steady_3d``: (_Problem, (tolerance, limit, coupling))."""
     for name, value in (("prescribed_velocity", prescribed_velocity), ("prescribed_displacement", prescribed_displacement),
                         ("fluid_region", fluid_region), ("solid_region", solid_region)):
         if not isinstance(value, str):
@@ -424,7 +400,7 @@ def solve_fsi_steady_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
     if solver == "direct" and unknowns > DIRECT_WARNING_UNKNOWNS:
         warnings.warn(f"the flow has {unknowns} unknowns and solver='direct'; its sparse LU is estimated to need about "
                       f"{estimated_direct_memory_gib(unknowns):.0f} GiB (scaled from 9.2 GiB measured at 115,700 "
-                      "unknowns); solver='gmres' needs far less", ResourceWarning, stacklevel=2)
+                      "unknowns); solver='gmres' needs far less", ResourceWarning, stacklevel=3)
     # the mesh motion: held at the interface and on the other fluid faces, except components left free by a slip
     held = np.zeros((fluid.num_nodes, 3), dtype=bool)
     for tag in exterior:
@@ -434,47 +410,104 @@ def solve_fsi_steady_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
             held[nodes, c] = True
     held[interface.vertices] = True
     extension = _Extension(fluid, held, mesh_stiffness)
-    X0 = np.asarray(fluid.nodes, dtype=float)
-    sign = np.sign(_orientation(X0, fluid.tets))
-    extent = float(np.max(np.ptp(X0, axis=0)))
-    velocity_bc = dict(prescribed_velocity)
-    velocity_bc["interface"] = (0.0, 0.0, 0.0)
-    n_iface = len(interface.vertices)
-    d = np.zeros((n_iface, 3))
-    history, res_hist, out_hist = [], [], []
-    prev_r, omega = None, _FIRST_RELAXATION
-    flow = None
-    for k in range(limit + 1):
+    return _Problem(fluid, fmap, solid_q, smap, interface, extension, held_solid, prescribed_velocity, rho, mu,
+                    youngs_modulus, poisson_ratio, model, solver, schur_complement), (tolerance, limit, coupling)
+
+
+class _Problem:
+    """One coupled problem after its checks: ``evaluate(d, flow)`` is one Dirichlet–Neumann pass from the interface
+    displacement d (moved mesh, flow, transfer, solid)."""
+
+    def __init__(self, fluid, fmap, solid_q, smap, interface, extension, held_solid, prescribed_velocity, rho, mu,
+                 youngs_modulus, poisson_ratio, model, solver, schur_complement):
+        self.fluid, self.fmap, self.solid_q, self.smap = fluid, fmap, solid_q, smap
+        self.interface, self.extension, self.held_solid = interface, extension, held_solid
+        self.rho, self.mu, self.youngs_modulus, self.poisson_ratio, self.model = rho, mu, youngs_modulus, poisson_ratio, model
+        self.solver, self.schur_complement = solver, schur_complement
+        self.fluid_q_edges = QuadraticMesh3D(fluid).edges
+        self.X0 = np.asarray(fluid.nodes, dtype=float)
+        self.sign = np.sign(_orientation(self.X0, fluid.tets))
+        self.extent = float(np.max(np.ptp(self.X0, axis=0)))
+        self.velocity_bc = dict(prescribed_velocity)
+        self.velocity_bc["interface"] = (0.0, 0.0, 0.0)
+
+    def evaluate(self, d, flow, k, history):
+        """(flow, fluid interface force, solid loads, solid result, new interface displacement) from d."""
+        fluid, interface = self.fluid, self.interface
         values = np.zeros((fluid.num_nodes, 3))
         values[interface.vertices] = d
-        x = X0 + extension.motion(values)
-        bad = np.flatnonzero(_orientation(x, fluid.tets) * sign <= 0)
+        x = self.X0 + self.extension.motion(values)
+        bad = np.flatnonzero(_orientation(x, fluid.tets) * self.sign <= 0)
         if len(bad):
             raise FsiConvergenceError(f"the moved fluid mesh inverts or collapses tetrahedron {int(bad[0])} of the "
                                       f"fluid region ({len(bad)} such) in coupling iteration {k}", history)
         moved = Mesh3D(x, fluid.tets, tagged_faces=fluid.tagged_faces)
         try:
-            flow = solve_navier_stokes_3d(moved, mass_density=rho, dynamic_viscosity=mu,
-                                          prescribed_velocity=velocity_bc,
+            flow = solve_navier_stokes_3d(moved, mass_density=self.rho, dynamic_viscosity=self.mu,
+                                          prescribed_velocity=self.velocity_bc,
                                           initial_velocity=None if flow is None else np.asarray(flow.velocity),
-                                          solver=solver, schur_complement=schur_complement)
+                                          solver=self.solver, schur_complement=self.schur_complement)
         except NavierStokesConvergenceError as error:
             raise FsiConvergenceError(f"the flow solve failed in coupling iteration {k}: {error}", history) from error
-        if not np.array_equal(flow.edges, fluid_q.edges):
+        if not np.array_equal(flow.edges, self.fluid_q_edges):
             raise RuntimeError("the moved fluid mesh changed its P2 numbering")
-        residual, _conv = _momentum_residual(flow.mesh, flow.velocity, flow.pressure, rho, mu)
+        residual, _conv = _momentum_residual(flow.mesh, flow.velocity, flow.pressure, self.rho, self.mu)
         fluid_force = -residual[interface.nodes]
         load = interface.transpose(fluid_force)
         force = {int(v): tuple(f) for v, f in zip(interface.solid_vertices.tolist(), load)}
         try:
-            sres = solve_hyperelastic_3d(solid_q, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
-                                         prescribed_displacement=held_solid, model=model, force=force, load_steps=1,
-                                         relative_tolerance=SOLID_TOLERANCE)
+            sres = solve_hyperelastic_3d(self.solid_q, youngs_modulus=self.youngs_modulus,
+                                         poisson_ratio=self.poisson_ratio, prescribed_displacement=self.held_solid,
+                                         model=self.model, force=force, load_steps=1, relative_tolerance=SOLID_TOLERANCE)
         except HyperelasticConvergenceError as error:
             raise FsiConvergenceError(f"the solid solve failed in coupling iteration {k}: {error}", history) from error
-        out = np.asarray(sres.displacement)[interface.solid_vertices]
+        return flow, fluid_force, load, sres, np.asarray(sres.displacement)[interface.solid_vertices]
+
+
+def solve_fsi_steady_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youngs_modulus, poisson_ratio,
+                        prescribed_displacement, model=None, fluid_region="fluid", solid_region="solid",
+                        coupling="iqn-ils", relative_tolerance=1e-8, iteration_limit=50, mesh_stiffness="volume",
+                        solver="direct", schur_complement=None):
+    """Steady 3D fluid–structure interaction on one conforming ``Mesh3D`` with a fluid and a solid region; returns a
+    :class:`SteadyFsi3DResult`.
+
+    mesh: a galerkin ``Mesh3D`` (for example ``galerkin.from_mesher`` of ``meshine.extrude``) with exactly the two
+    regions ``fluid_region`` and ``solid_region``, sharing the nodes of their interface faces; every exterior face
+    tagged, and no tag named "interface" (the coupling names the shared faces so).
+    mass_density (kg/m^3) and dynamic_viscosity (Pa s): the fluid's constants. prescribed_velocity {tag: value}: the
+    fluid's exterior face tags as in ``solve_navier_stokes_3d`` (a constant 3-vector, with None for a free component,
+    or a callable of the points); the interface is no-slip; a fluid face without data is traction free
+    (do-nothing). At least one fluid tag must be left without data: a fluid enclosed by prescribed velocities and a
+    deforming solid is refused.
+    youngs_modulus (Pa), poisson_ratio and model: the solid's material in ``solve_hyperelastic_3d`` (model None is
+    ``StVenantKirchhoff()``, the law of the benchmarks; any of its models is accepted). prescribed_displacement
+    {tag: (u_x, u_y, u_z)} in m on the solid's exterior face tags, None for a free component (for example
+    ``(None, None, 0.0)`` on a plane-strain side); it holds every P2 node of those faces. The solid's Newton
+    iteration runs to ``SOLID_TOLERANCE`` (1e-10) in one load step (halved by the solver when it fails).
+    coupling: "iqn-ils" (default) or "aitken"; both start with the relaxation 0.5. relative_tolerance: the coupling
+    stops when the change of the interface displacement is at most this fraction of its size (1e-8); after
+    ``iteration_limit`` (50) updates FsiConvergenceError is raised with the change history, and no result.
+    mesh_stiffness: "volume" (the extension's element stiffness 1/volume, default) or "uniform".
+    solver and schur_complement: the flow's linear solver, as in ``solve_navier_stokes_3d``; a "direct" request
+    above 150,000 unknowns warns (ResourceWarning) with the memory it is estimated to need.
+    A moved fluid mesh that inverts a tetrahedron raises FsiConvergenceError naming it; a flow or solid solve that
+    fails raises FsiConvergenceError with that error chained. Regions that share no
+    interface, a third region, a tag "interface" and an enclosed fluid are refused (ValueError)."""
+    problem, (tolerance, limit, coupling) = _prepare(
+        mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity, prescribed_velocity=prescribed_velocity,
+        youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, prescribed_displacement=prescribed_displacement,
+        model=model, fluid_region=fluid_region, solid_region=solid_region, coupling=coupling,
+        relative_tolerance=relative_tolerance, iteration_limit=iteration_limit, mesh_stiffness=mesh_stiffness,
+        solver=solver, schur_complement=schur_complement)
+    interface = problem.interface
+    d = np.zeros((len(interface.vertices), 3))
+    history, res_hist, out_hist = [], [], []
+    prev_r, omega = None, _FIRST_RELAXATION
+    flow = None
+    for k in range(limit + 1):
+        flow, fluid_force, load, sres, out = problem.evaluate(d, flow, k, history)
         r = (out - d).ravel()
-        size = max(float(np.linalg.norm(out)), 1e-14 * extent)
+        size = max(float(np.linalg.norm(out)), 1e-14 * problem.extent)
         change = float(np.linalg.norm(r)) / size
         history.append(change)
         if change <= tolerance:
@@ -506,8 +539,8 @@ def solve_fsi_steady_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
             d = (out.ravel() + np.stack(W, axis=1) @ np.linalg.solve(Rm, -(Q.T @ r))).reshape(d.shape)
         else:
             d = d + _FIRST_RELAXATION * (out - d)
-    return SteadyFsi3DResult(flow=flow, solid=sres, solid_mesh=solid_q, fluid_mesh=fluid,
-                             fluid_node_map=readonly_copy(fmap), solid_node_map=readonly_copy(smap),
+    return SteadyFsi3DResult(flow=flow, solid=sres, solid_mesh=problem.solid_q, fluid_mesh=problem.fluid,
+                             fluid_node_map=readonly_copy(problem.fmap), solid_node_map=readonly_copy(problem.smap),
                              interface_vertices=readonly_copy(interface.solid_vertices),
                              interface_force=readonly_copy(load),
                              fluid_interface_nodes=readonly_copy(interface.nodes),
