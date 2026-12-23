@@ -1,0 +1,101 @@
+{
+ "format": "openphysics-cad-warning-joint-acceptance",
+ "version": 1,
+ "registered": "2026-12-23",
+ "registered_against": "the user's decisions of 2026-12-23 (interface stress per body; files failing only the kernel's strict check open with a warning), before the contract text and before implementation",
+ "page": "docs/packages/simcase/cad_warning_joint_acceptance.md",
+ "about": "Two changes of stage 8's sixth batch. WR: a solid that fails only the kernel tests the contract lists opens with a warning when the document records acceptance; every other case stays refused. JS: the surface stress of bonded bodies is per body, checked on two bonded tubes whose joint stress is exact (plane-strain Lame), with one-body records unchanged. Command syntax follows the contract once written; the cases fix behaviour and numbers only.",
+ "exact": {
+  "two_tubes": {
+   "radii_mm": [10.0, 12.5, 15.0],
+   "young_modulus_pa": [2e11, 7e10],
+   "poisson_ratio": 0.3,
+   "inner_pressure_pa": 1e8,
+   "state": "plane strain (z held at both ends of a 4 mm slice)",
+   "von_mises_mpa": {"bore": 403.840184, "joint_inner": 261.583570, "joint_outer": 96.304379},
+   "how": "u = A r + B / r in each tube; sigma_r(10) = -p, sigma_r(15) = 0, u and sigma_r continuous at 12.5; sigma_z = 2 lambda A"
+  }
+ },
+ "cases": [
+  {
+   "id": "WR1",
+   "title": "A box failing only a listed kernel test opens with a warning when acceptance is recorded",
+   "fixture": "s8_box_vertex_gap.step: a 10 mm cube whose one vertex point lies 0.0025 mm off the ends of its edges (a gap test of the kind the NIST FTC-11 AP242 file fails)",
+   "expect": {
+    "opens": true,
+    "warning": "names every failed kernel test, in the import reply and in the record of every run of the document",
+    "volume_mm3": {"value": 1000.0, "rel": 1e-06},
+    "closed": true
+   },
+   "why": "The user's decision: such a file opens, with the tests named; the coordinator: the warning goes with the results.",
+   "status": "registered"
+  },
+  {
+   "id": "WR2",
+   "title": "The same box, the document not recording acceptance: refused as today",
+   "fixture": "s8_box_vertex_gap.step",
+   "expect": {"opens": false, "refusal": "CAD_IMPORT invalid, naming the failed tests"},
+   "why": "Opening with a warning is the user's choice written in the document, not a default.",
+   "status": "registered"
+  },
+  {
+   "id": "WR3",
+   "title": "A closed solid failing a kernel test the contract does not list stays refused",
+   "fixture": "a 10 mm cube failing a kernel test outside the contract's list and passing the product's own checks; made and probed on the diagnostic worker before the implementation lands",
+   "expect": {"opens": false, "refusal": "CAD_IMPORT invalid, naming the failed tests", "with_acceptance_recorded": "still refused"},
+   "why": "Only the tests seen in the six files are let through; any other stays refused.",
+   "status": "registered"
+  },
+  {
+   "id": "WR4",
+   "title": "A closed solid whose kernel volume disagrees with an independent volume stays refused",
+   "fixture": "s8_box_face_off.step: a 10 mm cube whose top plane lies 0.5 mm above its edges (edges at z 10, plane z 10.5): a face-to-edge gap, a listed test, with the kernel's volume about 5 % from the volume the edges bound",
+   "expect": {"opens": false, "refusal": "CAD_IMPORT invalid", "with_acceptance_recorded": "still refused"},
+   "why": "The coordinator's condition: the kernel's volume must agree with an independent one.",
+   "status": "registered"
+  },
+  {
+   "id": "JS1",
+   "title": "Two bonded tubes at order 1: each body's surface stress at the joint, and no averaging across it",
+   "setup": {"model": "two_tubes, a quarter, z 0 to 4 mm, symmetry on x 0, y 0, z 0 and z 4", "element_order": 1, "h_mm": 1.079352, "h_rule": "diagonal / 20", "curve_tolerance_mm": 0.202404, "tolerance_rule": "1.05 (2 pi 10 / 16)^2 / (8 x 10), 16 pieces on the bore", "route": "Studio (the screen's record)"},
+   "expect": {
+    "per_body": "the surface record holds a value per body at every joint vertex (radius 12.5 mm)",
+    "inner_mean_mpa": [222.346, 358.164],
+    "outer_mean_mpa": [69.704, 110.750],
+    "separated": "at every joint vertex the inner body's value exceeds the outer body's",
+    "max_von_mises_per_body": "unchanged from main 35c223929 for the same document and mesh"
+   },
+   "why": "Bounds: 0.85 x the exact joint value to 1.15 x the exact value at one h from the joint inside the body (a linear element's mean stands for a point within h; 15 % is the order 1 bound for the joint registered beforehand in the stress-reading study). Averaging across the joint gives about 180 MPa on both sides, outside both.",
+   "status": "registered"
+  },
+  {
+   "id": "JS2",
+   "title": "The same tubes at order 2",
+   "setup": {"as": "JS1", "element_order": 2},
+   "expect": {
+    "per_body": "as JS1",
+    "inner_mean_mpa": [248.504, 327.019],
+    "outer_mean_mpa": [77.904, 101.120],
+    "separated": "as JS1"
+   },
+   "why": "As JS1 with the order 2 bound of the same registered check, 5 %.",
+   "status": "registered"
+  },
+  {
+   "id": "JS3",
+   "title": "One body: the record is the same to the bit as before the change",
+   "setup": {"model": "the inner tube alone, as JS1", "element_order": 1},
+   "expect": {"record": "fields, values, surface and mesh equal to the bit to main 35c223929's record of the same document", "analysis_adapter": "as on main 35c223929"},
+   "why": "The user's decision changes only results with bonded bodies; one-body results stay.",
+   "status": "registered"
+  },
+  {
+   "id": "JS4",
+   "title": "Only the changed records carry analysis_adapter 3",
+   "setup": {"documents": "JS1 (bonded) and JS3 (one body)"},
+   "expect": {"JS1": "analysis_adapter 3", "JS3": "analysis_adapter unchanged"},
+   "why": "The decision's written exception to version 16's bit-for-bit promise applies only to the records whose surface is split by body.",
+   "status": "registered"
+  }
+ ]
+}

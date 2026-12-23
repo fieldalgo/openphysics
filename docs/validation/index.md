@@ -38,6 +38,7 @@ the package pages in one place, with links to their sections.
 - [CAD studies on different meshes and field transfer acceptance (pre-registration)](../packages/simcase/cad_transfer_acceptance.md)
 - [CAD clean-up and region acceptance (pre-registration)](../packages/simcase/cad_cleanup_acceptance.md)
 - [CAD second-order element acceptance (pre-registration)](../packages/simcase/cad_order2_acceptance.md)
+- [CAD warned import and joint stress acceptance (pre-registration)](../packages/simcase/cad_warning_joint_acceptance.md)
 - [CAD partial recompute of large models acceptance (pre-registration)](../packages/simcase/cad_partial_acceptance.md)
 - [Independent steady boundary headless acceptance](../packages/simcase/steady_boundary_independent_validation.md)
 - [Independent steady thermal Studio validation](../packages/simcase/studio_thermal_independent_validation.md)
