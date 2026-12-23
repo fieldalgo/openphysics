@@ -54,7 +54,7 @@ Statuses:
 | V5 | yes | `met` | C1, C4, C5, C11: at most 2.5e-16 (`test_builder.py`) |
 | V6 | yes | `met` | slope 1.87, e(0.05) = 1.15e-3 (`test_quality_sphere.py`) |
 | V7 | yes | `met` | C2, C3, C9 in guaranteed mode (`test_refine.py`) |
-| V8 | yes | `met` | C1, C2, C3 with the die at h/2; graded C2: 97.1 % of edges in the band (`test_quality_v8.py`) |
+| V8 | yes | `met` | C1, C2, C3 with the die at h/2; graded C2: 97.1 % of edges in the band (`test_quality_sphere.py`, `test_quality_v10.py`, `test_quality_v8.py`) |
 | V9 | yes | `met` | C1 at 0.2 / 0.1 / 0.05: smallest angle 25.2 / 21.1 / 19.0°, smallest q 0.501 / 0.440 / 0.434 (`test_quality_sphere.py`) |
 | V10 | yes | `met` | 15 of 15 pairs (`test_quality_v10.py`) |
 | V11 | report | `reported` | C1–C6 at the plan's sizes: tetrahedra with no boundary or interface vertex have smallest dihedral angles 16.9–37.8° and largest 118.2–148.4°, inside the target (≥ 15°, ≤ 150°) on all 18 meshes |

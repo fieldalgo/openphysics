@@ -49,7 +49,7 @@ V31의 값은 `0250f06ee`에서 쟀고, 메시가 같아서 `42233693`에서도 
 | V5 | yes | `met` | C1, C4, C5, C11: 2.5e-16 이하(`test_builder.py`) |
 | V6 | yes | `met` | 기울기 1.87, e(0.05) = 1.15e-3(`test_quality_sphere.py`) |
 | V7 | yes | `met` | 보장 모드의 C2, C3, C9(`test_refine.py`) |
-| V8 | yes | `met` | C1, C2, 다이를 h/2로 한 C3; 등급 C2: 변의 97.1 %가 띠 안(`test_quality_v8.py`) |
+| V8 | yes | `met` | C1, C2, 다이를 h/2로 한 C3; 등급 C2: 변의 97.1 %가 띠 안(`test_quality_sphere.py`, `test_quality_v10.py`, `test_quality_v8.py`) |
 | V9 | yes | `met` | C1의 0.2 / 0.1 / 0.05: 최소 각 25.2 / 21.1 / 19.0°, 최소 q 0.501 / 0.440 / 0.434(`test_quality_sphere.py`) |
 | V10 | yes | `met` | 15쌍 중 15쌍(`test_quality_v10.py`) |
 | V11 | report | `reported` | 계획 크기의 C1–C6: 경계·경계면 꼭짓점이 없는 사면체의 최소 이면각 16.9–37.8°, 최대 118.2–148.4°로 18개 메시 모두 목표(≥ 15°, ≤ 150°) 안 |
