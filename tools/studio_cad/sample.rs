@@ -1759,22 +1759,32 @@ pub fn build(
     // The faces sampled as before. Where that refuses a sphere face (`surface`, its kernel triangles folded
     // across an edge: NIST CTC-04 face 14302, a concave corner of three fillets whose kernel points lie in a
     // cluster up to 0.16 mm outside the face), the model is sampled again with that face seeded from its edge
-    // samples and the kernel's points on it alone (`Relay::seed`), as long as each sampling refuses another
-    // such face. Then, only where a cone or sphere face has a triangle under the lattice's smallest angle
-    // (which cad_mesh refuses: version 9 section 7), the model is sampled again, those faces laid at their
-    // boundary's spacing; where one still has such a triangle, again with their rims sampled alike. The first
-    // sampling that leaves no such face is the answer; failing that, the one before, so a model is answered as
-    // before unless a face it refused is now sampled.
+    // samples and the kernel's points on it alone (`Relay::seed`), together with every other sphere face that
+    // sampling found with a turned triangle (`Relay::folded`: NIST CTC-02, ten like corners), as long as each
+    // sampling refuses another such face. Then, only where a cone or sphere face has a triangle under the
+    // lattice's smallest angle (which cad_mesh refuses: version 9 section 7), the model is sampled again, those
+    // faces laid at their boundary's spacing; where one still has such a triangle, again with their rims sampled
+    // alike. The first sampling that leaves no such face is the answer; failing that, the one before, so a model
+    // is answered as before unless a face it refused is now sampled.
     let mut seed: HashSet<String> = HashSet::new();
-    let plain = build_with(ids, bodies, meeting, name, sizing, &Relay::default())?;
+    let first_relay = Relay::default();
+    let plain = build_with(ids, bodies, meeting, name, sizing, &first_relay)?;
+    // the sphere faces with a turned triangle in the last sampling, seeded together with the face it refused
+    // (NIST CTC-02: ten like sphere corners, each with one turned kernel triangle)
+    let mut folded = first_relay.folded.take();
     let mut seeded: Option<Result<Value, Unsampled>> = None;
+    let mut tries = 0;
     loop {
         let Err(Unsampled(k, f, None, ..)) = seeded.as_ref().unwrap_or(&plain) else { break };
         let (k, f) = (*k, *f);
-        if seed.len() >= SEED_TRIES || !seed.insert(name(k, f)) {
+        if tries >= SEED_TRIES || !seed.insert(name(k, f)) {
             break;
         }
-        let again = build_with(ids, bodies, meeting, name, sizing, &Relay { seed: seed.clone(), ..Relay::default() })?;
+        seed.extend(std::mem::take(&mut folded));
+        tries += 1;
+        let relay = Relay { seed: seed.clone(), ..Relay::default() };
+        let again = build_with(ids, bodies, meeting, name, sizing, &relay)?;
+        folded = relay.folded.take();
         let next = match &again {
             Ok(_) => true,
             Err(Unsampled(k2, f2, None, ..)) => (*k2, *f2) != (k, f),
@@ -1798,7 +1808,7 @@ pub fn build(
     if flat.is_empty() {
         return Ok(first);
     }
-    let mut relay = Relay { faces: flat.clone(), rims: HashSet::new(), seed: seed.clone() };
+    let mut relay = Relay { faces: flat.clone(), rims: HashSet::new(), seed: seed.clone(), ..Relay::default() };
     let second = build_with(ids, bodies, meeting, name, sizing, &relay)?;
     let still = match &second {
         Ok(plc) => flat_lattice(plc),
@@ -1816,7 +1826,8 @@ pub fn build(
     Ok(first)
 }
 
-/// The most faces seeded again ([`build`]) before the first sampling's answer stands.
+/// The most samplings again with faces seeded ([`build`]) before the first sampling's answer stands. Each seeds
+/// the face the sampling before refused, with the sphere faces it found turned (`Relay::folded`).
 const SEED_TRIES: usize = 8;
 
 /// cad_mesh's LATTICE_MIN_ANGLE_DEG and ANGLE_SURFACES: a cone or sphere face laid on its lattice with a smaller
@@ -1845,6 +1856,8 @@ struct Relay {
     /// Sphere faces seeded from their edge samples and the kernel's points on them alone, not from the kernel's
     /// triangles (`lattice::sphere_patch`).
     seed: HashSet<String>,
+    /// Filled by a sampling that refuses a face for a turned triangle: the sphere faces with a turned triangle.
+    folded: std::cell::RefCell<HashSet<String>>,
 }
 
 fn build_with(
@@ -2655,21 +2668,34 @@ fn build_with(
             s.uv.borrow_mut().insert((body, face, v), uv);
         }
     }
-    // Folds: every triangle turns about the outward normal of its surface at its centroid.
+    // Folds: every triangle turns about the outward normal of its surface at its centroid. The first triangle
+    // that does not is the refusal. Once there is one, the rest are still looked at, only to note every sphere
+    // face with a turned triangle (`Relay::folded`), so that the next sampling seeds them all at once.
+    let mut refused: Option<Unsampled> = None;
     for (t, tri) in s.tris.iter().enumerate() {
         if !s.alive[t] {
             continue;
         }
         let piece = &s.pieces[s.tri_piece[t]];
+        if refused.is_some() && !matches!(piece.surf, Some(Surf::Sphere { .. })) {
+            continue;
+        }
         let (a, b, c) = (s.p(tri[0]), s.p(tri[1]), s.p(tri[2]));
         let n = cross(b - a, c - a);
         let centroid = (a + b + c) / 3.;
         let Some((_, normal)) = piece.surf.and_then(|sf| s.chart_centroid(sf, *tri).or_else(|| sf.project(&s.cuts, centroid))) else {
-            return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None)));
+            refused.get_or_insert(Unsampled(piece.face.0, piece.face.1, None, None));
+            continue;
         };
         if dot(n, normal * piece.sense) <= 0. {
-            return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None)));
+            refused.get_or_insert(Unsampled(piece.face.0, piece.face.1, None, None));
+            if matches!(piece.surf, Some(Surf::Sphere { .. })) {
+                relay.folded.borrow_mut().insert(piece.tag.clone());
+            }
         }
+    }
+    if let Some(u) = refused {
+        return Ok(Err(u));
     }
     // The facets: a planar piece is one facet with all its loops; a curved piece its triangles.
     let mut facets: Vec<Vec<Vec<u32>>> = Vec::new();
