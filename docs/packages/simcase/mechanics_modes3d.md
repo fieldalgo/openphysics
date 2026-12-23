@@ -59,6 +59,7 @@ result.summary()["modes"]               # [{"index": 1, "frequency": {"value": .
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the [warning](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) |
 | `physics.<name>.mode_count` | required: how many of the lowest modes, a whole number from 1 to 100 |
 | `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
+| `physics.<name>.connections` | [links, springs and point masses](mechanics_connections3d.md) |
 | `mesh.element_size` | required |
 | `mesh.element_type`, `physics.<name>.element_order` | `"hexahedron"` with 1 or 2: a grid of [hexahedra](mechanics_elasticity3d.md#hexahedra), far better for anything that bends. Tetrahedra take order 1 only |
 
