@@ -337,3 +337,5 @@ from .acoustics_thermoviscous2d_examples import (THERMOVISCOUS_MICROPHONE_GAP, T
                                                  THERMOVISCOUS_SLIT)
 EXAMPLES.update(thermoviscous_slit=THERMOVISCOUS_SLIT, thermoviscous_resonator=THERMOVISCOUS_RESONATOR,
                 thermoviscous_microphone_gap=THERMOVISCOUS_MICROPHONE_GAP)
+from .mechanics_cohesive2d_examples import COHESIVE_DOUBLE_CANTILEVER_BEAM
+EXAMPLES.update(cohesive_double_cantilever_beam=COHESIVE_DOUBLE_CANTILEVER_BEAM)

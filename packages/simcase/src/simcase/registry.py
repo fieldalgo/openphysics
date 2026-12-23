@@ -49,6 +49,7 @@ BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal"
                    "acoustics_thermoviscous2d",
                    "buoyant2d",
 "moisture3d",
+"mechanics_cohesive2d",
                    "runner")
 
 
