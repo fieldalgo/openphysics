@@ -41,10 +41,31 @@ then Newton steps to a normalized residual of 1e-10. The summary adds `newton_re
 Picard first) and `iteration_count`. An iteration that does not converge is refused, `E-DOMAIN` at
 `physics.<n>`, with the number of steps and the last residual; lower the Reynolds number. There is
 no continuation from a lower Reynolds number in a document. A converged result is a steady laminar solution: there is
-no turbulence model and no warning at a Reynolds number where the real flow would be unsteady or turbulent (water at
-5 m/s in a 1 mm channel, Re about 5000, still converges), so check Re = ρUL/μ yourself. `examples/simcase/flow_lid_cavity.json`
+no turbulence model, and the solve can converge where the real flow is unsteady or turbulent. In a pipe or a channel
+[the result gives the Reynolds number and warns](#reynolds-number-of-a-pipe-or-channel); in any other shape check
+Re = ρUL/μ yourself. `examples/simcase/flow_lid_cavity.json`
 is the lid-driven cavity at Re = ρUL/μ = 100 (element L/32; 6 steps, last residual 7.7e-15). A
 `flow.stokes2d` document reports a `mass_density` as unused (`I-UNUSED-PROPERTY`).
+
+## Reynolds number of a pipe or channel
+
+A `flow.navier_stokes2d` result of one fluid in a straight duct gives `duct_flow` in the summary, and a line in the log:
+
+| `shape` | Domain | Hydraulic diameter D_h |
+|---|---|---|
+| `pipe` | axisymmetric from r = 0, `right` a wall | 2 R |
+| `annulus` | axisymmetric, `left` and `right` walls | 2 (R_o − R_i) |
+| `plane channel` | `2d`, two opposite sides walls | 2 H |
+
+A wall is a side held at [0, 0] over its whole length. `mean_speed` is the solved flow rate over the flow area, and
+`reynolds_number` is ρ v D_h / μ. **Above `laminar_limit`, 2300, the run adds the warning `W-LAMINAR-LIMIT`**: the laminar
+solution may not be the real pressure loss. Nothing is refused, and the solution is the same with or without the warning.
+2300 is the usual engineering value for the start of transition, not a sharp bound: a disturbed inlet can become turbulent
+near 2000, a very smooth one can stay laminar far above it.
+
+No number is given, and no warning, for any other domain (a void feature, a driven or moving wall, a side without a
+wall, two different fluids), for flow between the plates of an axisymmetric component, for `flow.stokes2d`, which reads
+no density, or for the [3D flow documents](flow3d.md).
 
 ## Shared corners: the order of `prescribed_velocity` decides
 
@@ -134,9 +155,10 @@ flow over the inlet's v A 0.9583333333333329
   the inlet's last element. The missing part shrinks with the element: 4.2, 2.1 and 1.0 % at 0.8, 0.4 and 0.2 mm. Use the
   flow rate of the summary, not v A, in any comparison.
 - **The whole pressure drop is larger** than the slope times the length by the entrance loss, where the profile develops.
-- **Laminar only.** Compute Re = ρ v D / μ first (here 498). Above about 2300 a real pipe flow is turbulent, but the solve
-  still converges to a laminar one without a warning: at 1 m/s (Re 9960) this pipe, 1 m long, gives 720 Pa where the Blasius
-  friction factor gives 1580 Pa. Use a friction-factor formula there; the
+- **Laminar only.** The summary gives Re = ρ v D / μ of the solved flow (`duct_flow`, here 477; 498 for v A). Above
+  about 2300 a real pipe flow is turbulent, but the solve still converges to a laminar one, with the warning
+  `W-LAMINAR-LIMIT`: at 1 m/s (Re 9545) this pipe, 1 m long, gives 720 Pa where the Blasius
+  friction factor gives 1470 Pa. Use a friction-factor formula there; the
   [Spalart–Allmaras solver](../galerkin/rans.md) is experimental and planar.
 
 ## Corner triangles are split
@@ -185,7 +207,8 @@ The summary adds `pressure_gauge`, `corner_points_taken_from`, `split_corner_tri
 minimum and maximum pressure, the outward volumetric flow rate through every boundary tag
 (`volumetric_flow_rate_per_depth` in m²/s with `volumetric_flow_rate` for the depth; m³/s over the
 revolution on an axisymmetric component), the minimum and maximum wall shear stress along each
-prescribed-velocity name (`wall_shear_stress_range`, Pa), the viscous dissipation, and on an
+prescribed-velocity name (`wall_shear_stress_range`, Pa), the viscous dissipation, `duct_flow` of a
+[pipe or channel](#reynolds-number-of-a-pipe-or-channel), and on an
 axisymmetric component the axial `reaction_force` per prescribed name. Studio runs these documents on
 its [2D physics](workspace.md#2d-physics) page (edit, run, Cancel, field maps, arrows, streamlines, boundary flow
 rates and forces), and `export_fields` refuses the layout by name.

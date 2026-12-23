@@ -917,9 +917,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-MODES-INCOMPLETE of simcase's mechanics.response_spectrum3d and
     # mechanics.random_vibration3d (the modes leave out mass or the end of the band): 80 until then.
     # W-FATIGUE-UNBOUNDED of results.fatigue (an infinite Miner sum): 81 until then.
-    assert len(codes) == 82
+    # W-LAMINAR-LIMIT of flow.navier_stokes2d (a pipe or channel above the laminar range): 82 until then.
+    assert len(codes) == 83
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 23
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 24
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1375,6 +1376,8 @@ ELECTROCHEMISTRY_OUTPUT_ONLY = {"species_rate_per_depth": "mol/(m s)", "faradaic
 ELECTROCHEMISTRY_DOCUMENT_MENUS = {"stoichiometric_number": ("1",), "reaction_order": ("1",),
                                    "electron_number": ("1",), "overpotential": ("mV", "V"),
                                    "electrode_potential": ("mV", "V")}
+# The registry additions of simcase's flow.navier_stokes2d: the Reynolds number of a pipe or channel (results).
+DUCT_FLOW_MENUS = {"hydraulic_diameter": ("um", "mm", "cm", "m", "in"), "reynolds_number": ("1",)}
 ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY = {"relative_charge_balance": "1", "relative_species_balance": "1"}
 # The registry addition of refsol.reacting_species (api input of its first-order closed forms).
 REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s",)}
@@ -1623,7 +1626,8 @@ def test_r11_every_menu_equals_the_design_table():
               THERMOELECTRIC_MENUS,
               MOISTURE_MENUS,
               MOISTURE_OUTPUT_ONLY,
-              STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY)
+              STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY,
+              DUCT_FLOW_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2237,7 +2241,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
                        ("missing_mass_stress", "Pa"), ("modal_base_shear", "N"),
                        ("cumulative_effective_mass_ratio", "1"), ("rms_acceleration", "m/s^2")):
         assert units.quantity(name).unit == unit and not units.quantity(name).complex, name
-    assert len(units._ENTRIES) == 623 and len(names) == 866
+    # flow.navier_stokes2d reports the Reynolds number of a pipe or channel: 606 and 792 until then.
+    for name in ("hydraulic_diameter", "reynolds_number"):
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 625 and len(names) == 868
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
