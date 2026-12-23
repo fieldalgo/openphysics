@@ -77,6 +77,8 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 알립니다. 초음속 출구에는 `SupersonicOutflow`를 쓰세요. 노즐은 배압이 결정하는 상태에서 시작하고 경고를 확인하세요. 예전에는
 내부에 충격파가 서야 할 배압에서도 초음속으로 시작한 노즐이 초음속 출구를 유지했습니다.
 
+**`flow_direction`이 어느 모서리에서든 영역 안을 향하지 않는 `SubsonicInflow`**는 첫 걸음 전에 태그 이름과 함께 거부합니다.
+
 **이 조건들은 반사합니다.** 무반사 조건이 아닙니다. `SubsonicOutflow`에 닿은 음파는 압력 진폭이 뒤집혀 돌아오고
 (반사 계수 −1, 압력 고정), `SubsonicInflow`에 닿은 음파는 `−(1 − M)/(1 + M)`(M = 0.3에서 −0.54, `p0`와 `T0` 고정)으로
 돌아옵니다. 아래 B1이 둘 다 잽니다. 반사파가 빠져나가도록 경계를 충분히 멀리 두거나 충분히 오래 계산하세요.
