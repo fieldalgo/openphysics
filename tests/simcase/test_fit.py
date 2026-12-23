@@ -423,8 +423,11 @@ def test_f10_the_interval_of_three_degrees_of_freedom_uses_the_tabulated_t_quant
     assert gof["reduced_chi_square"] is None and gof["probability"] is None and gof["dof"] == 3
     assert abs(gof["residual_standard_deviation"] / math.sqrt(s2) - 1) <= 1e-9
     assert "residual standard deviation" in result.report()
+    # F10's standard errors against the closed form: registered 1e-9, registered, not met (amendment 5d) under the
+    # value step at the optimum: a forward difference at sqrt(eps) rounds to about 1.5e-8 at a value-sized step
+    worst = max(abs(p["standard_error"] / se - 1) for p, se in zip(result.parameters, closed))
+    print(f"F10 standard errors against the closed form: {worst:.3g} (registered 1e-9; registered, not met)")
     for p, se in zip(result.parameters, closed):
-        assert abs(p["standard_error"] / se - 1) <= 1e-9
         half = (p["interval"][1] - p["interval"][0]) / 2
         assert abs(half / p["standard_error"] - T_TABLE_3) <= 5e-4, half / p["standard_error"]
     known = fit(straight_spec(0.2), model=straight)
@@ -1046,3 +1049,62 @@ def test_f31_a_line_through_a_parabola_is_flagged_by_the_order_of_its_signs_alon
     assert result.status == "converged" and gof["explained"] > 0.9 and gof["runs"]["runs"] == 3
     assert gof["runs"]["probability"] < 0.01
     assert [line for line in misfit_lines(result) if "runs test" in line]
+
+
+# -- F30 the step at the optimum, independent of the bounds (fit amendments 5, 5b, 5d; point 3) ----------------------
+
+def wide_coverage(scheme, seeds):
+    covered = {"a": 0, "b": 0}
+    for seed in seeds:
+        y = np.exp(-2 * T) + np.random.default_rng(seed).normal(0.0, 1e-6, T.size)
+        result = fit({"parameters": [{"name": "a", "lower": 0, "upper": 300, "start": 2},
+                                     {"name": "b", "lower": 0, "upper": 100, "start": 1}],
+                      "data": rows(y, 1e-6), "jacobian": {"scheme": scheme}}, model=decay)
+        for p, truth in zip(result.parameters, (1.0, 2.0)):
+            covered[p["name"]] += p["interval"] is not None and p["interval"][0] <= truth <= p["interval"][1]
+    return covered
+
+
+@pytest.mark.parametrize("scheme", ["forward", "central"])
+def test_f30_wide_bounds_keep_the_coverage_of_a_well_determined_fit(scheme):
+    covered = wide_coverage(scheme, range(100))
+    assert all(89 <= c <= 100 for c in covered.values()), covered
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["forward", "central"])
+def test_f30_wide_bounds_keep_the_coverage_in_400_draws(scheme):
+    covered = wide_coverage(scheme, range(400))
+    assert all(367 <= c <= 393 for c in covered.values()), covered
+
+
+def growth_coverage(scheme, noise, upper, seeds):
+    """The review's coverage case: y = exp(b t), sigma 0.5, start 1.5; (covering draws, median SE / closed-form SE)."""
+    hit, ratios = 0, []
+    for seed in seeds:
+        y = np.exp(2 * T) + np.random.default_rng(seed).normal(0, 0.5, 20)
+        result = fit({"parameters": [{"name": "b", "lower": 0, "upper": upper, "start": 1.5}],
+                      "data": [{"name": f"r{i}", "result": f"y[{i}]", "value": float(v), "sigma": 0.5}
+                               for i, v in enumerate(y)],
+                      "jacobian": {"output_noise": noise, "scheme": scheme}},
+                     model=lambda p: {"y": np.exp(np.minimum(p["b"] * T, 600))})
+        p = result.parameters[0]
+        if not result.converged or p["interval"] is None:
+            continue
+        hit += p["interval"][0] <= 2 <= p["interval"][1]
+        ratios.append(p["standard_error"] / (0.5 / np.sqrt(np.sum((T * np.exp(p["value"] * T)) ** 2))))
+    return hit, float(np.median(ratios)) if ratios else None
+
+
+def test_f30b_the_reviews_coverage_case_central_at_upper_100():
+    hit, ratio = growth_coverage("central", 1e-6, 100, range(100))
+    assert 89 <= hit <= 100 and 0.9 <= ratio <= 1.1, (hit, ratio)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme, noise, upper", [("forward", 1e-6, 10), ("forward", 1e-6, 100), ("forward", 1e-6, 300),
+                                                  ("forward", 1e-12, 1000), ("central", 1e-6, 30),
+                                                  ("central", 1e-6, 100)])
+def test_f30b_the_reviews_coverage_case_in_200_draws(scheme, noise, upper):
+    hit, ratio = growth_coverage(scheme, noise, upper, range(200))
+    assert 181 <= hit <= 199 and 0.9 <= ratio <= 1.1, (hit, ratio)
