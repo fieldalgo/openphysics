@@ -247,7 +247,14 @@ iteration, and solves with JAX or PyTorch values. The strain's is there because 
 error of a small part: with a whisker 1e-4 of the size of the soft block under it, the uncorrected strain of the
 whisker was 6 % wrong with a displacement estimate of 5e-8.
 
-Bars of 40 cells under their own weight, against the same mesh solved in 50-digit arithmetic, largest error of the
+Where the correction settles depends on the factor, hence on the unit and the processor. Cantilevers of ten-node
+tetrahedra were solved up to a length/thickness of 3000 with four OpenBLAS kernels, in metres and in millimetres. From
+4000 on some were refused: 4000 in metres on every kernel at a Poisson ratio of 0.3, 5000 on some. The criterion that
+metres and millimetres are decided alike is therefore **registered, not met** beyond 3000. No accepted answer that could
+be checked was more than 2e-7 off; at 7000 and 10,000 five were accepted whose 50-digit reference did not converge,
+with estimates up to 4.3e-5.
+
+Bars of 40 cells under their own weight, where solved, against the same mesh solved in 50-digit arithmetic, largest error of the
 displacement over cantilevers and bars held at both ends, in metres and in millimetres:
 
 | Length / thickness | Linear tetrahedra, before | after | Ten-node tetrahedra, before | after |

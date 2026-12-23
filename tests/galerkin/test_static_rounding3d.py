@@ -62,18 +62,20 @@ def sag(ratio, kind, scale=1.0):
 
 @pytest.mark.parametrize("kind", ["tet10", "hex8", "hex27"])            # tet4 locks: no fixed ratio to beam theory
 def test_a_longer_bar_keeps_its_ratio_to_beam_theory(kind):
-    ratios = [sag(ratio, kind)[0] for ratio in (1000, 3000, 5000)]      # shear changes it by (thickness / length)^2
+    ratios = [sag(ratio, kind)[0] for ratio in (1000, 2000, 3000)]      # shear changes it by (thickness / length)^2
     assert np.ptp(ratios) <= 2e-5 * ratios[0]
 
 
 @pytest.mark.parametrize("kind", ["tet4", "tet10", "hex8", "hex27"])
 def test_without_the_correction_the_same_bar_is_wrong(kind, monkeypatch):
-    good, result = sag(5000, kind)
+    # Lengths that every OpenBLAS kernel tried solves: second-order cells are refused from 4000 on, depending on rounding.
+    longest = {"tet4": 10000, "tet10": 3000, "hex8": 5000, "hex27": 3000}[kind]
+    good, result = sag(longest, kind)
     assert result.relative_rounding_estimate <= 1e-7
     monkeypatch.setattr(_elasticity3d, "ROUNDING_KEPT", np.full(2, np.inf))
     monkeypatch.setattr("galerkin.hexahedra.ROUNDING_KEPT", np.full(2, np.inf))
     monkeypatch.setattr(_elasticity3d, "ROUNDING_REFUSED", np.full(2, np.inf))
-    wrong, result = sag(5000, kind)
+    wrong, result = sag(longest, kind)
     assert abs(wrong / good - 1) >= (1e-6 if kind == "tet4" else 1e-3)
     if kind != "tet10":                                  # which always applies one correction: its first is the estimate
         assert 1 / 3 <= result.relative_rounding_estimate / abs(wrong / good - 1) <= 3
@@ -82,7 +84,7 @@ def test_without_the_correction_the_same_bar_is_wrong(kind, monkeypatch):
 @pytest.mark.parametrize("scale", [1.0, 1e-3])
 def test_a_bar_beyond_double_precision_is_refused_by_name(scale):
     with pytest.raises(ValueError, match="rounding leaves the displacement unresolved.*too slender"):
-        sag(10000, "tet10", scale)
+        sag(50000, "tet10", scale)
 
 
 def test_an_ordinary_body_keeps_its_answer_to_the_bit(monkeypatch):

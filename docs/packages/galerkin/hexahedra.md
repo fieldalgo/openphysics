@@ -324,10 +324,12 @@ time. This is a record, not an acceptance criterion.
 - 8-node frequencies of flat warped cells are too high: 7.9 % for a plate 20 times as long as thick with 16 × 16 × 8 cells on a
   quarter, against 0.02 % for 27-node cells with the same unknowns.
 - The rounding of static solves is corrected, reported and refused as for tetrahedra ([rounding in slender
-  bodies](elasticity3d.md#rounding-in-slender-bodies)): bars 5000 times as long as thick keep the ratio to beam theory
-  they have at 1000 within 5e-5. At 10,000 double precision ends: the cantilever of 8-node cells was solved in metres,
-  2e-5 off, and refused in millimetres, against the criterion that metres and millimetres are decided alike
-  (**registered, not met**); that of 27-node cells was refused in both.
+  bodies](elasticity3d.md#rounding-in-slender-bodies)): bars 3000 times as long as thick keep the ratio to beam theory
+  they have at 1000 within 5e-5. Beyond, double precision ends at a length that depends on the cells, the supports, the
+  unit and the processor. Cantilevers of 27-node cells were solved up to 3500 and refused at some lengths from 4000 on;
+  those of 8-node cells were solved up to 6000, and at 10,000 solved in metres, 2e-5 off, and refused in millimetres.
+  The criterion that metres and millimetres are decided alike is **registered, not met** there. Bars held at both ends
+  were solved up to 6000.
 - **Frequencies of very slender or thin bodies are refused**, however well they are supported: "structural eigenpair residual
   exceeds 1e-6". Bars 100 times as long as thick were solved and bars of 200 refused; plates of 100 were solved and plates of 300
   refused. The residual is measured against forces that are much smaller than the stiffness there, so rounding alone fails it.

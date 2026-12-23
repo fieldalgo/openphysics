@@ -597,6 +597,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Three-dimensional small-strain elasticity: not established: "the preregistered weak-scaling criterion, at most 1.6 from 16^3 to 48^3, is **not met**"
+- **Item** ([Rounding in slender bodies](../packages/galerkin/elasticity3d.md#rounding-in-slender-bodies)): Where the correction settles depends on the factor, hence on the unit and the processor. Cantilevers of ten-node tetrahedra were solved up to a length/thickness of 3000 with four OpenBLAS kernels, in metres and in millimetres. From 4000 on some were refused: 4000 in metres on every kernel at a Poisson ratio of 0.3, 5000 on some. The criterion that metres and millimetres are decided alike is therefore **registered, not met** beyond 3000. No accepted answer that could be checked was more than 2e-7 off; at 7000 and 10,000 five were accepted whose 50-digit reference did not converge, with estimates up to 4.3e-5.
+  - **Cause:** "Where the correction settles depends on the factor, hence on the unit and the processor."
+  - **Next action:** not documented
+  - **Impact:** Three-dimensional small-strain elasticity: not established: "metres and millimetres are decided alike"
 
 ### [elasticity_p2.md](../packages/galerkin/elasticity_p2.md)
 
@@ -809,8 +813,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "so the fine mesh is more distorted"
   - **Next action:** not documented
   - **Impact:** Hexahedral meshes: heat, elasticity, thermal stress and frequencies: not established: "1.86, 0.86 (**the stress order is registered, not met**)"
-- **Item** ([Limits](../packages/galerkin/hexahedra.md#limits)): - The rounding of static solves is corrected, reported and refused as for tetrahedra ([rounding in slender bodies](../packages/galerkin/elasticity3d.md#rounding-in-slender-bodies)): bars 5000 times as long as thick keep the ratio to beam theory they have at 1000 within 5e-5. At 10,000 double precision ends: the cantilever of 8-node cells was solved in metres, 2e-5 off, and refused in millimetres, against the criterion that metres and millimetres are decided alike (**registered, not met**); that of 27-node cells was refused in both.
-  - **Cause:** "At 10,000 double precision ends"
+- **Item** ([Limits](../packages/galerkin/hexahedra.md#limits)): - The rounding of static solves is corrected, reported and refused as for tetrahedra ([rounding in slender bodies](../packages/galerkin/elasticity3d.md#rounding-in-slender-bodies)): bars 3000 times as long as thick keep the ratio to beam theory they have at 1000 within 5e-5. Beyond, double precision ends at a length that depends on the cells, the supports, the unit and the processor. Cantilevers of 27-node cells were solved up to 3500 and refused at some lengths from 4000 on; those of 8-node cells were solved up to 6000, and at 10,000 solved in metres, 2e-5 off, and refused in millimetres. The criterion that metres and millimetres are decided alike is **registered, not met** there. Bars held at both ends were solved up to 6000.
+  - **Cause:** "Beyond, double precision ends at a length that depends on the cells, the supports, the unit and the processor."
   - **Next action:** not documented
   - **Impact:** Hexahedral meshes: heat, elasticity, thermal stress and frequencies: not established: "metres and millimetres are decided alike"
 

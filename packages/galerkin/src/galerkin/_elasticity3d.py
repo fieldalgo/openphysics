@@ -50,6 +50,7 @@ ROUNDING_KEPT = np.array([1e-8, 1e-6])
 ROUNDING_SETTLED = np.array([1e-12, 1e-9])
 ROUNDING_REFUSED = np.array([1e-4, 1e-2])
 ROUNDING_STEPS = 30
+ROUNDING_PATIENCE = 3
 # Strains below this many ulps of displacement per element size are noise around zero, not a part's own strain.
 ROUNDING_STRAIN_FLOOR = 1e3 * np.finfo(float).eps
 REACH_LIMIT = 3.5
@@ -672,13 +673,19 @@ def refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacemen
 def refine(step, sizes, apply, correction):
     """Apply ``step`` and further corrections until they are settled or stop shrinking; the sizes of the last one.
 
-    apply(step) changes the solution; correction() returns the next (step, sizes) of the changed solution."""
+    apply(step) changes the solution; correction() returns the next (step, sizes) of the changed solution. The
+    largest component need not shrink at every step of a converging refinement: it has stopped only when
+    ``ROUNDING_PATIENCE`` steps in a row bring no new smallest correction."""
+    smallest, waited = np.max(sizes / ROUNDING_REFUSED), 0
     for count in range(1, ROUNDING_STEPS + 1):
         apply(step)
         if np.all(sizes <= (ROUNDING_KEPT if count == 1 else ROUNDING_SETTLED)) or count == ROUNDING_STEPS:
             break
         step, following = correction()
-        if not np.max(following / ROUNDING_REFUSED) < np.max(sizes / ROUNDING_REFUSED):
+        size = np.max(following / ROUNDING_REFUSED)
+        waited = 0 if size < smallest else waited + 1
+        smallest = min(size, smallest)
+        if waited == ROUNDING_PATIENCE or not np.isfinite(size):
             break
         sizes = following
     return sizes
