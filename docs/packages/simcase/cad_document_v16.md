@@ -1622,14 +1622,21 @@ Refusals, in the reader, with S the path `/studies/<i>`:
   tell which covered triangles belong to which face. The worker therefore gives, on request, each contact facet its
   pair of faces and each pair of faces its area (section 18.2.1). Every check that
   reads a face's exposed area (the interface refusal, the anchor groups, the symmetry check and the area a total
-  force is spread over) then reads, for the study, the area exposed or covered only by unlisted bodies.
+  force is spread over) then reads, for the study, the area exposed or covered only by unlisted bodies. Whether a
+  face is wholly covered for the study is decided by the pairs it lies in, never by comparing a pair's area with
+  the face's area, which can differ by a few per cent on a file whose boundaries do not close (3 % on small faces
+  of NIST FTC-11): a face with no exposed part is covered for the study when every pair it lies in is with a listed
+  body.
 - **18.2.1 The worker's contact pairs.** A `--plc` replay with the new option `--contact-pairs` (protocol 11,
   as `--edge-points`) gives two keys more; without the option neither is written and the reply is byte for byte
   today's. Each `contacts` entry (version 6 section 8) gains `pair_areas_mm2` right after `faces`: a list as long as
-  `faces`, the area in mm² of the contact between each pair of faces, integrated as `area_mm2` is, the list
-  summing to `area_mm2` within its precision (`null` entries where `area_mm2` is `null`). The PLC gains
-  `facet_pairs` right after `tags`: a list as long as `facets`, `null` for a facet in no contact, else the index in
-  its contact's `faces` of the pair it lies on; every contact facet lies on one pair. The server asks for the option
+  `faces`, the area in mm² of the contact between each pair of faces, integrated as `area_mm2` is, the sum of
+  the areas of the pieces on that pair, the list summing to `area_mm2` within its precision; where `faces` is empty
+  (`area_mm2` `null`) it is empty too. The PLC gains `facet_pairs` right after `tags`: a list as long as `facets`,
+  `null` for a facet in no contact, else the index in its contact's `faces` of the pair it lies on. Every contact
+  facet lies on one pair, found by the same answer that gives `faces`; a contact facet whose pair is not among them
+  is refused as a pair whose contact cannot be computed (`CAD_MESH_UNSUPPORTED` `contact`, version 6 section 8),
+  never written `null` or guessed. The server asks for the option
   for a study with `bodies` only. The keys do not change the mesh and do not enter the mesh key: the server keeps
   them beside the mesh, and carries each contact triangle's pair from its facet.
 - **Contacts with left-out bodies.** A contact between a listed and an unlisted body is a free surface for the
