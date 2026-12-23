@@ -79,7 +79,7 @@ __all__ = ["ElasticBody2D", "RigidSurface2D", "ContactPair2D", "ContactSurface2D
            "LargeSlidingFrictionalContactStep2DResult", "LargeSlidingFrictionalContact2DResult",
            "solve_large_sliding_frictional_contact_2d", "NeoHookean2D", "FiniteStrainContactStep2DResult",
            "FiniteStrainContact2DResult", "FiniteStrainFrictionalContact2DResult", "solve_finite_strain_contact_2d",
-           "solve_finite_strain_frictional_contact_2d"]
+           "solve_finite_strain_frictional_contact_2d", "ContactStepHalvingWarning"]
 
 #: active-set iterations before ContactConvergenceError
 MAX_ITERATIONS = 50
@@ -1644,19 +1644,21 @@ class FiniteStrainContactStep2DResult(ResultSurface):
 
 @dataclass(frozen=True)
 class FiniteStrainContact2DResult(ResultSurface):
-    """The load steps of a frictionless finite-strain solve (``steps``), the plane and the material."""
+    """The load steps of a frictionless finite-strain solve (``steps``), the plane and the material;
+    ``halved_steps`` the indices of the steps that were halved (see ContactStepHalvingWarning)."""
     UNITS = MappingProxyType({})
     BASIS = "planar"
 
     steps: tuple
     plane: str
     material: NeoHookean2D
+    halved_steps: tuple = ()
 
 
 @dataclass(frozen=True)
 class FiniteStrainFrictionalContact2DResult(ResultSurface):
     """The load steps of a frictional finite-strain solve (``steps``), the friction coefficient of each pair, the
-    plane and the material."""
+    plane and the material; ``halved_steps`` the indices of the steps that were halved."""
     UNITS = MappingProxyType({"friction_coefficient": "1"})
     BASIS = "planar"
 
@@ -1664,6 +1666,7 @@ class FiniteStrainFrictionalContact2DResult(ResultSurface):
     friction_coefficient: tuple
     plane: str
     material: NeoHookean2D
+    halved_steps: tuple = ()
 
 
 #: smallest |U_ii| / max |U_ii| of the equilibrated Newton system's SuperLU factor below which it is singular
@@ -1690,6 +1693,12 @@ def _equilibrated_solve(A, b):
     for _ in range(REFINEMENTS):
         x = x + dc * lu.solve(dr * (b - A @ x))
     return x, ratio
+
+
+class ContactStepHalvingWarning(UserWarning):
+    """A load step of a finite-strain contact solve was halved before it converged. A large step can reach another
+    equilibrium of the nonlinear problem (a compressed pair with a frictionless interface can also tilt): run the
+    path again with more load steps and compare."""
 
 
 class _Failed(Exception):
@@ -2340,9 +2349,16 @@ def _finite_strain_solve(steps, plane, material, mu_value):
         slip_total = slip_total + slip_inc
         results.append(_finite_strain_step_result(eng, d, state, record, halvings, wslip, slip_inc, slip_total,
                                                   history_of))
+    halved = tuple(k for k, st in enumerate(results) if st.halvings)
+    if halved:
+        warnings.warn(f"finite-strain contact: load step(s) {list(halved)} were halved before they converged "
+                      f"({[results[k].halvings for k in halved]} halvings); a large step can reach another "
+                      "equilibrium: run the path again with more load steps and compare", ContactStepHalvingWarning,
+                      stacklevel=3)
     if eng.frictional:
-        return FiniteStrainFrictionalContact2DResult(tuple(results), tuple(float(v) for v in mu_pair), plane, material)
-    return FiniteStrainContact2DResult(tuple(results), plane, material)
+        return FiniteStrainFrictionalContact2DResult(tuple(results), tuple(float(v) for v in mu_pair), plane, material,
+                                                     halved)
+    return FiniteStrainContact2DResult(tuple(results), plane, material, halved)
 
 
 def _finite_strain_step_result(eng, d, state, record, halvings, wslip, slip_inc, slip_total, history_of):
@@ -2424,7 +2440,9 @@ def solve_finite_strain_contact_2d(steps, *, plane="strain", material=NeoHookean
     on the scaled residual; it stops when the active set repeats and the scaled residual is at NEWTON_TOLERANCE or
     at its round-off floor (FLOOR_LIMIT). A step whose Newton iteration fails (no settled sets within 50
     iterations, a singular system, or no step that keeps J > 0 in every element) is halved, at most 4 times
-    (MAX_HALVINGS); then ContactConvergenceError is raised.
+    (MAX_HALVINGS); then ContactConvergenceError is raised. A halved step raises ContactStepHalvingWarning, and the
+    result lists it in ``halved_steps``: a large step can reach another equilibrium of the nonlinear problem, so run
+    the path again with more steps and compare.
 
     steps: a sequence of ContactLoadStep2D (same meshes, materials, prescribed DOFs and pairs in every step);
     plane must be 'strain'; material NeoHookean2D. Returns a FiniteStrainContact2DResult. Rigid masters only
