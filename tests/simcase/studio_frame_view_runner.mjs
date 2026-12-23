@@ -47,7 +47,7 @@ const out = {};
     refusal: view.refusal()};
 }
 // A3: document A's run ends while document B is open
-for (const ending of ['done', 'refused']) {
+for (const ending of ['done', 'refused', 'stopped']) {
   const {pending, ctx} = fakeContext(), view = createFrameView(ctx);
   const a = JSON.parse(JSON.stringify(request.doc)), b = JSON.parse(JSON.stringify(request.doc));
   a.name = 'document_a'; b.name = 'document_b'; a.geometry.frame.subdivision_count = 2; b.geometry.frame.subdivision_count = 3;
@@ -62,10 +62,34 @@ for (const ending of ['done', 'refused']) {
     await answer(pending, p => p.path === '/api/frame/runs/frame-a', {status: 'done', seconds: 0.5});
     // a page that keeps the run with its own document need not ask for the record at all
     await answer(pending, p => p.path === '/api/frame/runs/frame-a/record', {result: 'studio-frame-run-v1', kind: 'mechanics.frame3d', model: {galerkin_members: 6}, document: a}, true);
+  } else if (ending === 'stopped') {
+    // a load path that stopped keeps its states: the page asks for its record, which belongs to A alone
+    const err = {detail: 'physics.frame.path.load_factors: the path stopped', path: 'physics.frame.path.load_factors', code: 'E-PATH-STOPPED'};
+    await answer(pending, p => p.path === '/api/frame/runs/frame-a', {status: 'stopped', seconds: 0.5, error: err});
+    await answer(pending, p => p.path === '/api/frame/runs/frame-a/record', {...request.path, document: a, status: 'stopped', error: err}, true);
   } else {
     await answer(pending, p => p.path === '/api/frame/runs/frame-a', {status: 'failed', error: {detail: 'A is a mechanism', path: 'physics.frame.held', code: 'E-CONTRACT'}});
   }
   await running;
   out[`run_${ending}`] = {document: view.document().name, records: view.records().length, refusal: view.refusal()};
+}
+// P9: a state chosen on a load path whose redraw is still pending when another document opens: the redraw is dropped
+{
+  const {pending, ctx} = fakeContext(), view = createFrameView(ctx);
+  const rec = request.path, other = JSON.parse(JSON.stringify(request.path));
+  other.run = 'frame-other';
+  view.open(rec.document, {asTitle: 'A', runs: [rec]});
+  view.chooseState(2);
+  await settle(); await settle();
+  out.state_drawn = view.shownState();                     // the control: the redraw happens when nothing intervenes
+  view.chooseState(1);
+  view.open(other.document, {asTitle: 'B', runs: [other]});  // B opens before A's redraw runs
+  await settle(); await settle();
+  out.state_late = view.shownState();
+  view.chooseState(3);
+  view.chooseState(4);                                     // two choices: only the last one is drawn
+  await settle(); await settle();
+  out.state_last = view.shownState();
+  void pending;
 }
 console.log(JSON.stringify(out));

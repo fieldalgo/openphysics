@@ -16,6 +16,13 @@
 //   info    {check, language}               -> the information lines of a check (I-NODE-ON-MEMBER, one-part members)
 //   glyphs  {check, doc, language}          -> releases, springs, line-load glyphs, point arrows, the arrow legend and
 //                                             the text rows, as the page draws them before a run (G4)
+//   path    {record, views, states, scales, keys, clicks, language}
+//                                          -> a load path as the page shows it: the defaults; per view (node,
+//                                             component) the chart (numbers and SVG), the facts of each state and
+//                                             the tables; the shape at each state and scale; the stop's banner lines;
+//                                             the warnings' places and tree counts; key moves; clicked states (P2-P7)
+//   words   {}                              -> every word key of each language (P12)
+//   path_edit {doc, ops}                    -> {text}: a path control switch and other edits (the document saved)
 import {readFileSync} from 'node:fs';
 
 const [root]=process.argv.slice(2);  // the installed package's studio/static folder, as a file URL ending in /
@@ -73,5 +80,25 @@ if(request.action==='edit'){
  answer={text_bytes:text.length,records:back.runs,document:back.document};
 }else if(request.action==='info'){
  answer={lines:M.informationLines(request.check)};
+}else if(request.action==='path'){
+ const r=request.record,S=r.path.state_count,d=M.pathDefaults(r),out={defaults:d,views:[]};
+ // the default view first, with the facts of every state; then the views asked for (chart and tables only)
+ for(const [v,facts] of [[d,true],...(request.views??[]).map(x=>[x,false])]){
+  const chart=M.pathChart(r,{...v,state:null}),one={view:v,chart,svg:M.pathSvg(chart),facts:[],tables:M.pathTables(r,v)};
+  if(facts)for(let k=0;k<S;k++){const f=M.stateFacts(r,k,v),c=M.pathChart(r,{...v,state:k});one.facts.push({...f,marker:c.marker});}
+  out.views.push(one);
+ }
+ // a scale of null is the page's default (defaultShapeScale)
+ out.shapes=[];for(const asked of request.scales??[null])for(const k of request.states??[...Array(S).keys()]){const s=asked??M.defaultShapeScale(r);
+  out.shapes.push({state:k,scale:s,asked,shape:list(M.pathShape(r,k,s)),segments:list(M.shapeSegments(r,M.pathShape(r,k,s))),words:M.shapeScaleWords(s)});}
+ out.stopped=M.stoppedLines(r);out.places=M.warningPlaces(r);out.counts=M.warningCounts(r);
+ out.keys=(request.keys??[]).map(([k,key])=>M.stepKey(k,key,S));
+ const c0=M.pathChart(r,d);out.clicks=(request.clicks??[]).map(([x,y])=>M.nearestState(c0,x,y));
+ out.groups=M.groupsOf(r.document);out.shown=M.shownPaths(r.document);
+ answer=out;
+}else if(request.action==='words'){
+ answer={keys:Object.fromEntries(Object.entries(M.STRINGS).map(([l,w])=>[l,Object.keys(w)])),strings:M.STRINGS};
+}else if(request.action==='path_edit'){
+ answer={text:M.documentText(M.applyEdits(request.doc,request.ops))};
 }else throw new Error(`unknown action ${request.action}`);
 process.stdout.write(JSON.stringify(answer));
