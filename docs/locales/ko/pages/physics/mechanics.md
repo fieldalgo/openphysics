@@ -40,6 +40,8 @@
   밑면이 흔들리는 `3d` 구성 요소 하나, 가장 낮은 모드들을 SRSS나 CQC로 합침
 - [랜덤 기저 진동에 대한 3D 구성 요소의 RMS 응답(`mechanics.random_vibration3d`)](../packages/simcase/mechanics_random_vibration3d.md):
   밑면이 흔들리는 `3d` 구성 요소 하나, 단측 가속도 밀도, 이름을 준 절점의 응답 밀도
+- [정적 하중을 받는 3D 구성 요소의 고유진동수(`mechanics.prestressed_modes3d`)](../packages/simcase/mechanics_prestressed_modes3d.md):
+  견인력, 압력, 체적력이나 열응력, 4절점·10절점 사면체
 - [지지된 3D 구성 요소의 선형 좌굴(`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν, fixed·roller 지지, 하중의 가장 낮은 양의 하중 배수
 - [3D 구성 요소의 위상 최적화(`mechanics.topology3d`)](../packages/simcase/mechanics_topology3d.md):
