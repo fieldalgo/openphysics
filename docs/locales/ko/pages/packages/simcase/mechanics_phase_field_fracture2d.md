@@ -64,7 +64,7 @@ result.save("out/")                                         # summary.json, fiel
 | `physics.<name>.load_factors` | 필수: 유한한 수 1~500개; 모든 지정 변위와 견인력에 차례로 곱함(줄어들 수 있음: 제하) |
 | `physics.<name>.initial_cracks` | 곧은 선분 0~20개 `{"from": [x, y], "to": [x, y]}`(단위 붙은 길이) |
 | `physics.<name>.residual_stiffness` | [0, 0.01]의 k, 없으면 1e-6: 부서진 요소가 강성의 k배를 남김 |
-| `physics.<name>.damage_tolerance`, `energy_tolerance` | 엇갈림 반복의 정지 규칙, 없으면 1e-4와 1e-8 |
+| `physics.<name>.damage_tolerance`, `energy_tolerance` | 엇갈림 반복의 정지 규칙, 없으면 1e-5와 1e-8(엔진의 기본인 과완화 방식) |
 | `physics.<name>.staggered_iteration_limit` | 1 이상, 없으면 2000: 한 하중 단계의 반복 수 |
 | `mesh.element_size`, `mesh.controls`, `mesh.minimum_angle` | 영역 경로; 균열이 달릴 수 있는 곳을 세분(경로 위 `segment` 특징과 거리 등급, 또는 자기 `element_size`를 가진 영역) |
 

@@ -142,7 +142,7 @@ def scale(args):
                     length_scale=ell, prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0,
                                                                ("top", 1): args.displacement},
                     load_factors=[1.0], model=args.model, split=args.split, prescribed_damage=held,
-                    staggered_iteration_limit=args.limit)
+                    staggered_iteration_limit=args.limit, **cases.GATE_SCHEME)
                 iterations = int(r.staggered_iterations[-1])
             except PhaseFieldConvergenceError:
                 stopped, iterations = True, args.limit
