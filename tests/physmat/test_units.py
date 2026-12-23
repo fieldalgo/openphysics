@@ -977,9 +977,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-PATH-END-UNSTABLE and W-PATH-BRANCH-UNSURE of the same kind (an arc-length path that ends on an unstable
     # state; an arc-length step at the minimum arc length that fails the branch-continuity test): 145 and 69 until
     # then.
-    assert len(codes) == 147
+    # W-PATH-DOUBLED-BACK of the same kind (an arc-length state that came back to an earlier state after leaving it):
+    # 147 and 71 until then.
+    assert len(codes) == 148
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 71
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 72
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
