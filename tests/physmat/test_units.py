@@ -1540,6 +1540,7 @@ TRANSIENT_EDDY3D_OUTPUT_ONLY = {"source_work": "J", "relative_energy_balance": "
 # refsol.stokes, which this solver also takes.
 MHD_DUCT_MENUS = {"wall_sheet_conductance": ("S",), "hartmann_number": ("1",), "volumetric_flow_rate": ("m^3/s",)}
 MHD_FLOW_MENUS = {"spanwise_electric_field": ("V/m",)}            # galerkin.mhd (api, result)
+MHD_FLOW_OUTPUT_ONLY = {"wall_joule_power": "W"}                    # galerkin.mhd3d
 MHD_DUCT_OUTPUT_ONLY = {"axial_velocity": "m/s", "wall_sheet_current_density": "A/m",
                         "wall_joule_power_per_depth": "W/m"}
 #: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
@@ -1790,7 +1791,7 @@ def test_r11_every_menu_equals_the_design_table():
               SHELL_SUPPORT_OUTPUT_ONLY,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
               EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
-              MHD_FLOW_MENUS)
+              MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1821,7 +1822,7 @@ def test_r11_every_menu_equals_the_design_table():
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
         assert units.quantity(base).unit == unit and unit not in DESIGN_MENUS[base], base
-    for base, unit in {**OUTPUT_ONLY, **RAY_OUTPUT_ONLY, **PARTICIPATING_RADIATION_OUTPUT_ONLY, **MHD_DUCT_OUTPUT_ONLY, **PHASE2_OUTPUT_ONLY, **PHASE3_OUTPUT_ONLY, **PHASE3_L3_OUTPUT_ONLY,
+    for base, unit in {**OUTPUT_ONLY, **RAY_OUTPUT_ONLY, **PARTICIPATING_RADIATION_OUTPUT_ONLY, **MHD_DUCT_OUTPUT_ONLY, **MHD_FLOW_OUTPUT_ONLY, **PHASE2_OUTPUT_ONLY, **PHASE3_OUTPUT_ONLY, **PHASE3_L3_OUTPUT_ONLY,
                        **AXISYMMETRIC_CHARGE_OUTPUT_ONLY, **MAGNETOSTATICS_OUTPUT_ONLY,
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
@@ -2537,7 +2538,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         "api", "result")
     # galerkin.mhd adds spanwise_electric_field (api, result): 750 and 1003 until then.
     assert units.quantity("spanwise_electric_field").places == ("api", "result")
-    assert len(units._ENTRIES) == 751 and len(names) == 1004
+    # the thin walls of galerkin.mhd3d add wall_joule_power (result): 751 and 1004 until then.
+    assert len(units._ENTRIES) == 752 and len(names) == 1005
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

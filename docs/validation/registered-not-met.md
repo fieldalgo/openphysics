@@ -1121,6 +1121,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the registered mesh has cells of half a Hartmann layer at the wall"
   - **Next action:** "Refine the mesh once where local velocities matter."
   - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "**1.2e-3 to 1.6e-3, NOT MET**"
+- **Item** ([Thin conducting walls](../packages/galerkin/mhd.md#thin-conducting-walls)): Gate: W5; Case: c = 1e-8 against no wall, 3D; Measured: **2.7e-4, NOT MET** (two opposite walls 1.0e-4); Limit: 1e-6
+  - **Cause:** "a very poor wall is not the same discretisation as no wall"
+  - **Next action:** "Leave out a wall that insulates, or give it 0."
+  - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "**2.7e-4, NOT MET**"
 
 ### [mindlin_plate.md](../packages/galerkin/mindlin_plate.md)
 

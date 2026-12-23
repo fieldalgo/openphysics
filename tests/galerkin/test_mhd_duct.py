@@ -317,6 +317,10 @@ def test_a_quarter_duct_with_symmetry_planes_equals_the_whole():
     # the two triangulations split the cells of three quarters along the other diagonal
     assert 4*quarter.volumetric_flow_rate == pytest.approx(whole.volumetric_flow_rate, rel=1e-3)
     assert quarter.hydraulic_diameter == pytest.approx(whole.hydraulic_diameter)
+    for section in (whole, quarter):
+        assert section.hartmann_number == pytest.approx(ha, rel=1e-12)
+    assert quarter.friction_factor() == pytest.approx(whole.friction_factor(), rel=1e-3)
+    assert quarter.reynolds_number() == pytest.approx(whole.reynolds_number(), rel=1e-3)
 
 
 def test_an_electromagnetic_pump_balances_its_supplied_power():
