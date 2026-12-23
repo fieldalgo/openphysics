@@ -901,3 +901,13 @@ def test_f22_a_small_weight_in_an_undetermined_direction_withholds_the_interval(
     assert result.not_determined and {"b", "c"} <= set(result.not_determined[0]["parameters"]), result.not_determined
     a = result.parameters[0]
     assert a["interval"] is None and "not determined" in a["flags"], a
+
+
+
+def test_a_csv_number_with_an_underscore_is_refused(tmp_path):
+    text = "name,value,unit,sigma\ny0,0.9,,0.2\ny1,3_339,,0.2\ny2,4.8,,0.2\ny3,7.1,,0.2\ny4,9.2,,0.2\n"
+    (tmp_path / "data.csv").write_text(text, encoding="utf-8")
+    spec = {**straight_spec(0.2), "data": {"csv": str(tmp_path / "data.csv"), "result": "y"}}
+    with pytest.raises(FitError) as caught:
+        fit(spec, model=straight)
+    assert (caught.value.spec_path, caught.value.line) == ("data.csv[1]", 3) and "3_339" in str(caught.value)
