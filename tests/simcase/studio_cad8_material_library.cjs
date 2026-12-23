@@ -43,3 +43,13 @@ test('the properties physmat lacks are named in panel order',()=>{
  assert.deepEqual(L.missingKeys(al),['specific_heat','young_modulus','poisson_ratio','thermal_expansion']);
  assert.deepEqual(L.missingKeys(sio2),['specific_heat','electrical_conductivity']);
 });
+
+test('the values physmat lacks are named with where to type them, and a structural study\'s two when either is missing',()=>{
+ assert.deepEqual(L.missingText(al),{
+  en:"Not in physmat, left unset: specific heat, Young's modulus, Poisson's ratio, thermal expansion coefficient. Type them in this material's row under Materials after Add material; a structural study needs Young's modulus and Poisson's ratio.",
+  ko:'physmat에 없어 비워 둠: 비열, 영률, 푸아송 비, 열팽창 계수. 재료 추가 뒤 재료 목록의 이 재료 줄에 넣으세요. 구조 스터디에는 영률과 푸아송 비가 필요합니다.'});
+ assert.deepEqual(L.missingText(sio2),{
+  en:"Not in physmat, left unset: specific heat, electrical conductivity. Type them in this material's row under Materials after Add material.",
+  ko:'physmat에 없어 비워 둠: 비열, 전기 전도율. 재료 추가 뒤 재료 목록의 이 재료 줄에 넣으세요.'});
+ assert.equal(L.missingText({...sio2,missing:{}}),null);
+});
