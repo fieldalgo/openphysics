@@ -180,6 +180,8 @@ displacement. M is the consistent mass. The frequency reaches zero where stabili
   twice the working precision, but the stiffness itself is rounded: with 60 elements along a cantilever that moved its lowest
   frequency by 6e-9, 1e-6, 2e-5 and 6e-4 at lengths of 50, 200, 400 and 700 thicknesses. Near 700 under voltage, and near 1000
   without, the solve can fail; the error then names slenderness.
+- **Time.** Three modes at one voltage take 0.06, 0.28 and 0.73 s on beams of 119, 372 and 799 nodes. That is three to four times a
+  plain solve, the price of the refinement for slender solids. Following the curve to the voltage usually takes longer.
 - No damping, forced response, large vibration or dynamic pull-in: a voltage applied at once pulls the solid in below the static
   pull-in voltage.
 
