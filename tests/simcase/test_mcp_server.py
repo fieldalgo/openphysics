@@ -66,12 +66,26 @@ def _saved_result(directory: Path) -> None:
     (directory / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
 
 
+def _saved_cell(directory: Path) -> None:
+    """A saved homogenization result reduced to what simcase_material reads."""
+    import numpy as np
+    tensor = np.diag([3.0, 2.0, 1.0, 0.4, 0.5, 0.6]) * 1e9
+    directory.mkdir()
+    np.savez_compressed(directory / "fields.npz", elasticity_tensor=tensor)
+    summary = {"name": "cell", "physics_type": "mechanics.homogenization3d",
+               "component_order": ["xx", "yy", "zz", "yz", "xz", "xy"],
+               "cell_size": {"unit": "m", "values": [1e-3, 1e-3, 1e-3]},
+               "elasticity_tensor": [{"unit": "Pa", "values": row} for row in tensor.tolist()]}
+    (directory / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+
+
 def _populate(root: Path) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     for name, source in FILES.items():
         shutil.copyfile(EXAMPLES / source, root / name)
     (root / "broken.json").write_text(BROKEN, encoding="utf-8")
     _saved_result(root / "result")
+    _saved_cell(root / "cell")
     for name, requests in DERIVE.items():
         (root / name).write_text(json.dumps(requests), encoding="utf-8")
     (root / "optimize_spec.json").write_text(OPTIMIZE_SPEC, encoding="utf-8")       # for simcase_optimize
@@ -126,6 +140,11 @@ CASES = [
      ["derive", "--json", "result", "requests.json"]),
     ("simcase_derive", {"result": "result", "requests": "section.json"}, ["derive", "result", "section.json"]),
     ("simcase_derive", {"result": "result", "requests": "unknown.json"}, ["derive", "result", "unknown.json"]),
+    ("simcase_material", {"result": "cell"}, ["material", "cell"]),
+    ("simcase_material", {"result": "cell", "into": "thermal_slab.json", "name": "board", "out": "board.json"},
+     ["material", "--into=thermal_slab.json", "--name=board", "--out=board.json", "cell"]),
+    ("simcase_material", {"result": "cell", "name": "board"}, ["material", "--name=board", "cell"]),
+    ("simcase_material", {"result": "result"}, ["material", "result"]),
     ("simcase_optimize", {"spec": "optimize_spec.json"}, ["optimize", "optimize_spec.json"]),
 ]
 
@@ -285,6 +304,21 @@ def test_a_default_out_through_a_symlink_is_refused(jail):
     assert tree(outside) == before
 
 
+def test_the_paths_of_simcase_material_stay_inside(jail):
+    root, outside = jail
+    server = Workspace(root)
+    (root / "links").mkdir()
+    (root / "links" / "summary.json").symlink_to(outside / "x.json")
+    good = {"result": "cell", "into": "thermal_slab.json", "name": "board", "out": "board.json"}
+    before = tree(outside)
+    for change in ({"result": "../outside"}, {"result": str(root / "cell")}, {"result": "links"}, {"into": "../x.json"},
+                   {"out": "../outside/new.json"}):
+        _assert_refused(server.call("simcase_material", {**good, **change}), str(root))
+    _assert_refused(server.call("simcase_material", {**good, "result": "thermal_slab.json"}), "is not a folder")
+    _assert_refused(server.call("simcase_material", {**good, "name": "a\x00b"}), "NUL")
+    assert tree(outside) == before and not (root / "board.json").exists()
+
+
 def test_other_refusals(jail):
     root, _ = jail
     server = Workspace(root, max_model_bytes=1000)
@@ -361,7 +395,7 @@ def _script(name: str) -> str:
 def test_simcase_imports_without_the_sdk(tmp_path):
     code = ("import sys, simcase, simcase.cli, simcase.mcp_server\n"
             "from simcase.mcp_server import Workspace, tool_specs\n"
-            "assert len(tool_specs()) == 8\n"
+            "assert len(tool_specs()) == 9\n"
             "assert not [m for m in sys.modules if m == 'mcp' or m.startswith('mcp.')], sorted(sys.modules)\n"
             "print('ok')\n")
     done = subprocess.run([sys.executable, "-c", code], env=_blocked_mcp(tmp_path), cwd=tmp_path,
@@ -401,6 +435,7 @@ EXPECTED_TOOLS = {
     "simcase_example": ({"name"}, ["name"], True),
     "simcase_geometry": ({"model", "component"}, ["model"], True),
     "simcase_derive": ({"result", "requests", "json"}, ["result", "requests"], False),
+    "simcase_material": ({"result", "into", "name", "out"}, ["result"], False),
     "simcase_optimize": ({"spec", "out", "json"}, ["spec"], False),
 }
 
@@ -431,7 +466,7 @@ def test_tool_listing_and_calls_over_stdio(roots):
              ("simcase_validate", {"model": "../x.json"})]
     listed, results = _session(roots[0], calls)
     tools = {tool.name: tool for tool in listed.tools}
-    assert set(tools) == set(EXPECTED_TOOLS) and len(listed.tools) == 8
+    assert set(tools) == set(EXPECTED_TOOLS) and len(listed.tools) == 9
     for name, (properties, required, read_only) in EXPECTED_TOOLS.items():
         schema = tools[name].input_schema
         assert set(schema["properties"]) == properties, name
