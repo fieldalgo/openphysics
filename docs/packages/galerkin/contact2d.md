@@ -113,6 +113,11 @@ It also has `contact`, one `ContactSurface2DResult` per pair, and:
 - The weighted gaps are enforced at the multiplier nodes, so between nodes the
   pointwise gap can be slightly negative. A coarse mesh can also average away a
   shallow indentation smaller than the variation of the gap over one slave edge.
+- **All four solvers of this page check the patch after the solve**, by the rules of
+  [3D contact](contact3d.md#limits). `MissedContactError` when a pair carries no force at any step although the load presses its surfaces
+  into each other between the nodes, `MissedContactWarning` for other overlaps without a force, `CoarseContactWarning` when the patch is fewer
+  than 3 slave nodes across. A rigid cylinder of R = 50 mm pressed 5 µm into a 4 mm block midway between two nodes gave 0 N/m at an element size of 2 mm (now refused), 1005 at
+  1 mm and 3302 at 0.5 mm (2 nodes each, now reported), 2907 at 0.1 mm and 2884 at 0.05 mm.
 - A slave node at the end of the paired region is a multiplier node only if its
   support overlaps a master projection.
 

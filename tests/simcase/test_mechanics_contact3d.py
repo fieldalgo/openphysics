@@ -397,6 +397,38 @@ def test_the_engine_refusals_are_mapped(monkeypatch):
     assert (err.code, err.path) == ("E-CONTRACT", "physics.indent.contact") and "overlap" in str(err)
 
 
+def _off_the_nodes(size, friction=None, factors=(1.0,)):
+    """The example's sphere 5 um into a full 8 x 8 x 4 mm block, off a node; Hertz gives 3.66 N."""
+    d = block()
+    d["geometry"]["components"]["block"]["domain"].update(xmax=8, ymax=8)
+    d["mesh"]["element_size"] = size
+    entry = d["physics"]["indent"]
+    entry["supports"] = {"z0": "fixed"}
+    entry["contact"]["ball"]["rigid_sphere"].update(center=["4.3 mm", "4.2 mm", "54 mm"],
+                                                    displacement=["0 mm", "0 mm", "-0.005 mm"])
+    if friction is not None:
+        entry.update(friction_coefficient=friction, load_factors={"values": list(factors)})
+    return Document.from_dict(d)
+
+
+@pytest.mark.parametrize("friction", [None, .3])
+def test_a_contact_the_mesh_misses_is_refused_at_its_pair(friction):
+    err = _refusal(lambda: run(_off_the_nodes("2 mm", friction), verbose=False))
+    assert (err.code, err.path) == ("E-DOMAIN", "physics.indent.contact.ball")
+    assert "contact force is 0 N" in str(err) 
+    # the deepest point is the lowest node of the faceted sphere, which lies above the apex of the exact one
+    top = np.array([[0.0, 0.0, 4e-3], [8e-3, 8e-3, 4e-3]])
+    overlap = 5e-6 - (cap(top, 2e-3, (4.3e-3, 4.2e-3, 54e-3), R)[0][:, 2].min() - 4e-3)
+    assert f"overlap by {overlap:.3g} m" in str(err) and 3e-6 < overlap <= 5e-6
+
+
+def test_a_load_factor_without_contact_gives_the_warning():
+    r = run(_off_the_nodes("1 mm", .3, (.2, 1.)), verbose=False)
+    found = [d for d in r.doc.diagnostics if d.code == "W-CONTACT-MISSED"]
+    assert [d.path for d in found] == ["physics.indent.contact.ball"] and "step 0" in found[0].message
+    assert "W-CONTACT-MISSED" in [d["code"] for d in r.summary()["diagnostics"]]
+
+
 # ----------------------------------------------------------------------------- saved files, helpers
 
 def test_the_saved_files(example, tmp_path):
