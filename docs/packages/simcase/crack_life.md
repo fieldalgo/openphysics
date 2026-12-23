@@ -123,7 +123,7 @@ Registered on 2026-12-23, before the implementation. Tests: `tests/simcase/test_
 | L7 | lengths from 1e-9 to 1e3 m; constants in MPa·√m, N/mm^1.5, psi·√in and ksi·√in | 1e-9 | holds |
 | L8 | [−1, 1] and [−3, 1] against [0, 1]; loads that close the crack | identical; refused | holds |
 
-**The rule for the element size was changed after a first run.** The registered rule let the size grow with the crack's length alone. On a first coarse strip (h = a/5) the error of K rose from −2.5 % at a/b = 0.3 to −7.5 % at 0.6, because the elements grew while the uncracked part shrank. The rule above was written down before L3 was judged.
+**The rule for the element size was changed after a first run.** The registered rule let the size grow with the crack's length alone. On a first coarse strip (h = a/5) the error of K rose from −2.5 % at a/b = 0.3 to −7.5 % at 0.6, because the elements grew while the uncracked part shrank. The rule above was written down before L3 was judged. It changes the life little: from 9.7 to 9.4 % at h = a/5, from 4.3 to 4.1 % at a/10 and from 1.62 to 1.56 % at a/20, because most of the life is spent while the crack is short (measured by the independent review).
 
 **The mesh decides the accuracy.** An error of x % in K gives about 3x % in the life. For the strip of L3 the life is 9.4 % too long at h = a/5, 4.1 % at a/10 and 1.6 % at a/20.
 
