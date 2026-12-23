@@ -76,18 +76,28 @@ def _split(graph, position, part):
     return part[separator], (part[side & ~separator], part[~side])
 
 
-def counts_across(points):
-    """(thickness, section): how many of ``points`` lie across the shortest side of their bounding box, and in a
-    section across the longest, as if they filled it evenly; zeros for a flat or empty set. What a dissection gains
-    grows with both, while making the order costs a time per unknown, so callers keep small, thin and slender
-    meshes on SuperLU's own ordering by limits measured for their matrices."""
-    if not len(points):
+def cross_section(matrix, points):
+    """(layers, couplings) of a mesh through its unknowns' ``points`` and the CSC ``matrix`` that couples them.
+
+    Along each axis the layers are the extent over the mean distance of coupled unknowns, so flat and long cells
+    count as they are. layers: the fewest of the three axes; couplings: the layers of the two shorter axes and the
+    entries per unknown multiplied, a measure of the matrix entries that cross a section. What a dissection gains
+    grows with both, while making the order costs a time per unknown, so callers keep small, thin and slender meshes
+    on SuperLU's own ordering by limits measured for their matrices. The distances are those of up to 500 columns."""
+    size = matrix.shape[0]
+    if not size:
         return 0.0, 0.0
-    small, middle, long = np.sort(np.ptp(points, axis=0))
-    if not small > 0:
+    columns = np.unique(np.linspace(0, size - 1, 500).astype(int))
+    starts, counts = matrix.indptr[columns], np.diff(matrix.indptr)[columns]
+    column = np.repeat(columns, counts)
+    entry = np.arange(counts.sum()) + np.repeat(starts - np.cumsum(counts) + counts, counts)
+    row = matrix.indices[entry]
+    apart = row != column
+    if not apart.any():
         return 0.0, 0.0
-    line = (len(points) / (small / long * (middle / long))) ** (1 / 3)          # points along the longest side
-    return float(small / long * line), float((len(points) / long) ** (2 / 3) * (small * middle) ** (1 / 3))
+    distance = np.abs(points[row[apart]] - points[column[apart]]).mean(axis=0)
+    layers = np.sort(np.ptp(points, axis=0) / np.where(distance > 0, distance, 1.0))
+    return float(layers[0]), float(layers[0] * layers[1] * matrix.nnz / size)
 
 
 class OrderedFactor:

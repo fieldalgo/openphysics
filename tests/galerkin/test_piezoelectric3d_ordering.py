@@ -68,7 +68,7 @@ def _watch(monkeypatch, fail=None):
 
 def _former(monkeypatch, solve, *args, **options):
     with monkeypatch.context() as patch:
-        patch.setattr(pz, "_dissects", lambda points: False)
+        patch.setattr(pz, "_dissects", lambda matrix, points: False)
         return solve(*args, **options)
 
 

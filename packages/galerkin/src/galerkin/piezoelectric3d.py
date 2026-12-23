@@ -31,7 +31,7 @@ from scipy.sparse.linalg import LinearOperator, eigsh, splu
 
 from .core.backend import is_live
 from .core.checks import positive_integer, readonly_copy, real_array
-from .core.dissection import counts_across, dissected_factor, nested_dissection
+from .core.dissection import cross_section, dissected_factor, nested_dissection
 from .core.materials import is_per_region
 from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
@@ -44,11 +44,11 @@ __all__ = ["Piezoelectric3DResult", "PiezoelectricModes3DResult", "Piezoelectric
            "solve_piezoelectric_3d", "solve_piezoelectric_modes_3d", "solve_piezoelectric_harmonic_3d"]
 
 _ORDERING = "MMD_AT_PLUS_A"     # SuperLU column ordering (symmetric structure)
-#: The symmetric matrices are factored in a nested-dissection order when a section across the longest side of the mesh
-#: holds at least this many unknowns (``core.dissection.counts_across``). Below, making the order takes longer than it
-#: saves. On 30 boxes, plates, strips and bars no mesh above lost more than 0.08 s; below, one bar (109) would have
-#: gained 0.3 s.
-DISSECTION_SECTION = 120
+#: The symmetric matrices are factored in a nested-dissection order when a section of the mesh has at least this many
+#: couplings (``core.dissection.cross_section``). Below, making the order takes longer than it saves. Set on 32 P1 and
+#: P2 meshes and judged on 28 others, flat, long and graded cells among them: none above lost more than 0.05 s, and
+#: none below would have gained as much.
+DISSECTION_COUPLINGS = 6000
 _REFINEMENT_STEPS = 2           # iterative-refinement steps after the LU solve
 _TRI_EDGES = TET10_EDGES[:3]    # face midpoint order 01, 12, 20 (QuadraticMesh3D.lift_faces)
 
@@ -624,8 +624,8 @@ class _Piezo3D:
         return 0.5 * float(u @ (self.K @ u) + phi @ (self.M @ phi))
 
 
-def _dissects(points):
-    return counts_across(points)[1] >= DISSECTION_SECTION
+def _dissects(matrix, points):
+    return cross_section(matrix, points)[1] >= DISSECTION_COUPLINGS
 
 
 class _Placed:
@@ -643,7 +643,7 @@ class _Placed:
     def factor(self, matrix, unknowns=slice(None)):
         """The factor of ``matrix``, whose rows are the ``unknowns`` of the reduction."""
         points = self.points[unknowns]
-        if _dissects(points):
+        if _dissects(matrix, points):
             size = matrix.shape[0]
             if size not in self.orders:
                 self.orders[size] = nested_dissection(matrix, points, self.nodes[unknowns])
