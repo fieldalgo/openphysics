@@ -363,6 +363,31 @@ def test_the_uniform_strength_is_reported_and_a_load_near_it_warns():
                                       traction={"x1": (0.85 * strength, 0.0, 0.0)}, load_factors=[1.0])
 
 
+
+@pytest.mark.parametrize("model", ["AT1", "AT2"])
+def test_a_uniform_bar_loaded_past_its_peak_warns_in_both_models(model):
+    """AT2 damages from zero load: an element below d = 0.01 carries at most 0.30 of the strength, so the warning
+    judges the tetrahedra below the damage at the peak (STRENGTH_DAMAGE, 1/4 for AT2)."""
+    length = ELL / 2
+    mesh = bar(length, length / 2, 4, 2)
+    ec = _critical_strain(model)
+    with pytest.warns(PhaseFieldStrengthWarning, match="strength may govern"):
+        solve_phase_field_fracture_3d(mesh, youngs_modulus=E, poisson_ratio=0.0, critical_energy_release_rate=GC,
+                                      length_scale=ELL, model=model, residual_stiffness=0.0,
+                                      prescribed_displacement=rollers(mesh, length),
+                                      load_factors=list(np.linspace(0, 1.5 * ec, 16)[1:]))
+
+
+def test_a_poisson_ratio_near_one_half_warns_of_locking():
+    mesh = bar(2 * ELL, ELL, 8, 4)
+    held = rollers(mesh, 1e-7)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        _solve(mesh, poisson_ratio=0.49, prescribed_displacement=held, load_factors=[1.0])
+    with pytest.warns(UserWarning, match="lock as nu approaches 1/2"):
+        _solve(mesh, poisson_ratio=0.495, prescribed_displacement=held, load_factors=[1.0])
+
+
 # ------------------------------------------------------------------ the planar re-review: hysteresis and separation
 @pytest.mark.parametrize("model", ["AT1", "AT2"])
 @pytest.mark.parametrize("damage_tolerance", [1e-8, 1e-10])

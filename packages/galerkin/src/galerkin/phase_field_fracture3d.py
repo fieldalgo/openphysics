@@ -52,7 +52,8 @@ _EPS = np.finfo(float).eps
 
 __all__ = ["MODELS", "SPLITS", "LINEAR_SOLVERS", "RESOLUTION_LIMIT", "KKT_TOLERANCE", "ACTIVE_SET_BAND",
            "DIRECT_LIMIT", "DIRECT_FORCED_LIMIT", "MAX_TETS", "MAX_FREE_DOFS", "HISTORY_LIMIT_BYTES",
-           "ACCEPT_TOLERANCE", "STRENGTH_WARNING", "PhaseFieldFracture3DResult", "PhaseFieldConvergenceError",
+           "ACCEPT_TOLERANCE", "STRENGTH_WARNING", "STRENGTH_DAMAGE", "POISSON_LOCKING_WARNING",
+           "PhaseFieldFracture3DResult", "PhaseFieldConvergenceError",
            "PhaseFieldResolutionWarning", "PhaseFieldStrengthWarning", "solve_phase_field_fracture_3d"]
 
 LINEAR_SOLVERS = ("auto", "direct", "amg-cg")
@@ -71,8 +72,15 @@ HISTORY_LIMIT_BYTES = 2 * 1024 ** 3
 ACCEPT_TOLERANCE = 1e-12
 #: conjugate-gradient iterations of one solve and corrections of an unaccepted one
 CG_LIMIT, CG_CORRECTIONS = 5000, 3
-#: the mean largest principal stress of the intact tetrahedra above this fraction of uniform_strength warns
+#: the mean largest principal stress of the tetrahedra before their peak above this fraction of uniform_strength
+#: warns
 STRENGTH_WARNING = 0.8
+#: a tetrahedron is before its peak while every node's damage is below the damage of a homogeneous bar at its peak
+#: stress: 0 for AT1 (an elastic stage; 0.01 allows rounding), 1/4 for AT2, which damages from zero load (at 0.8 of
+#: the strength d is about 0.09, while an AT2 element below d = 0.01 carries at most 0.30 of it)
+STRENGTH_DAMAGE = {"AT1": 0.01, "AT2": 0.25}
+#: a Poisson ratio above this warns: P1 tetrahedra lock as nu approaches 1/2
+POISSON_LOCKING_WARNING = 0.49
 
 _VOL = np.zeros((6, 6))
 _VOL[:3, :3] = 1.0
@@ -85,8 +93,9 @@ _PAIRS = ((0, 0), (1, 1), (2, 2), (1, 2), (0, 2), (0, 1))
 
 
 class PhaseFieldStrengthWarning(UserWarning):
-    """The mean largest principal stress of the intact tetrahedra exceeds STRENGTH_WARNING of the uniform
-    strength of the given length scale: the load may be governed by strength, not by a crack's toughness."""
+    """The mean largest principal stress of the tetrahedra before their peak (every node's damage below
+    STRENGTH_DAMAGE of the model) exceeds STRENGTH_WARNING of the uniform strength of the given length scale: the
+    load may be governed by strength, not by a crack's toughness."""
 
 
 @dataclass(frozen=True)
@@ -604,6 +613,10 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
             or not -1 < float(poisson_ratio) < 0.5:
         raise ValueError("poisson_ratio: a real scalar with -1 < nu < 0.5")
     nu = float(poisson_ratio)
+    if nu > POISSON_LOCKING_WARNING:
+        warnings.warn(f"poisson_ratio {nu:g} is above {POISSON_LOCKING_WARNING:g}: P1 tetrahedra lock as nu "
+                      "approaches 1/2, so the displacements and the energy release rate come out too small; refine "
+                      "the mesh and compare, or use a smaller nu", UserWarning, stacklevel=2)
     one_of(model, MODELS, "model")
     one_of(split, SPLITS, "split")
     one_of(linear_solver, LINEAR_SOLVERS, "linear_solver")
@@ -731,14 +744,14 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
             warnings.warn(f"load factor {s:g}: {coarse} damaged tetrahedra longer than {RESOLUTION_LIMIT:g} "
                           f"length_scale (largest {resolution:.3g} l); refine the mesh where the crack runs",
                           PhaseFieldResolutionWarning, stacklevel=2)
-        intact = (d[body.t] < 0.01).all(axis=1)
+        intact = (d[body.t] < STRENGTH_DAMAGE[model]).all(axis=1)
         if not strength_warned and intact.any():
             principal = np.linalg.eigvalsh(_stress_tensor(state["stress"][intact]))[:, 2]
             mean = float(body.area[intact] @ principal / body.area[intact].sum())
             if mean > STRENGTH_WARNING * strength:
                 strength_warned = True
-                warnings.warn(f"load factor {s:g}: the mean largest principal stress of the intact tetrahedra "
-                              f"({mean:.4g} Pa) is {mean / strength:.3g} of the uniform strength {strength:.4g} Pa "
+                warnings.warn(f"load factor {s:g}: the mean largest principal stress of the tetrahedra before their "
+                              f"peak ({mean:.4g} Pa) is {mean / strength:.3g} of the uniform strength {strength:.4g} Pa "
                               f"of {model} at l = {ell:g} m: strength may govern, not the crack's toughness",
                               PhaseFieldStrengthWarning, stacklevel=2)
         hist["s"].append(float(s))
