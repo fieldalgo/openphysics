@@ -471,14 +471,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "C3 stays registered, not met"
 
-### [eddy_current.md](../packages/galerkin/eddy_current.md)
-
-- **Item** ([Applied field](../packages/galerkin/eddy_current.md#applied-field)): F17 on P2 triangles: registered, not met. The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12, the rounding of the direct solve. P1 (`1.9e-13`) and the axisymmetric solver (`4.4e-15`) meet it.
-  - **Cause:** "the rounding of the direct solve"
-  - **Next action:** not documented
-  - **Impact:** 2D eddy currents and series impedance: not established: "The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12"
-
 ### [drucker_prager3d.md](../packages/galerkin/drucker_prager3d.md)
+
 - **Item** ([Validation](../packages/galerkin/drucker_prager3d.md#validation)): P5; Check: both angles 1e-6 rad against von Mises perfect plasticity; Criterion: ≤ 1e-5; Measured: uniaxial stress 2.8e-6; simple shear with every node held: stress 2.2e-5, other fields ≤ 2.3e-6; **registered, not met** (shear stress)
   - **Cause:** "The registered angle was too large for the registered threshold"
   - **Next action:** "Both are kept"
@@ -487,6 +481,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the set of yielding points still changes"
   - **Next action:** "The threshold is kept"
   - **Impact:** 3D Drucker–Prager plasticity: not established: "≥ 90 % with order ≥ 1.8"
+
+### [eddy_current.md](../packages/galerkin/eddy_current.md)
+
+- **Item** ([Applied field](../packages/galerkin/eddy_current.md#applied-field)): F17 on P2 triangles: registered, not met. The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12, the rounding of the direct solve. P1 (`1.9e-13`) and the axisymmetric solver (`4.4e-15`) meet it.
+  - **Cause:** "the rounding of the direct solve"
+  - **Next action:** not documented
+  - **Impact:** 2D eddy currents and series impedance: not established: "The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12"
+
 ### [eddy_current_3d.md](../packages/galerkin/eddy_current_3d.md)
 
 - **Item** ([Validation](../packages/galerkin/eddy_current_3d.md#validation)): Case: E2, a/delta = 3; Reference: as above; Meshes: s = 1 → 0.18; Finest error: R' 3.2e-4; L' -2.5e-4; Observed orders: R 2.13, 2.37, 1.52, **0.40**; X **1.35, 1.30, 1.20, 1.36**; Extrapolated: R 3.1e-4; X 1.5e-4; Criterion: ≤ 1e-2, order ≥ 1.5, ≤ 2e-3; Verdict: final and extrapolation met; **order not met** (R levels off near 3e-4; the 2D solver on the same cross-section levels off at 2.7e-4, so the floor is the polygonal circle, not the 3D formulation)
@@ -1136,17 +1138,25 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [rotating_modes3d.md](../packages/galerkin/rotating_modes3d.md)
 
 - **Item** ([Against CalculiX](../packages/galerkin/rotating_modes3d.md#against-calculix)): Axis: oblique to the block, off its centre (the registered case); Speed: 1000 rad/s; Largest frequency difference: 0.110 %; first shift 8.8 %; Criterion: **registered, not met: 0.110 % > 0.1 %, 8.8 % > 1 %**
-  - **Cause:** "The likely cause, not yet confirmed, is the static bending"
+  - **Cause:** "The likely cause is the static bending, 1.9 mm and 7.7 mm at the tip"
   - **Next action:** not documented
   - **Impact:** Natural frequencies and critical speeds of a spinning 3D solid: not established: "0.110 % > 0.1 %, 8.8 % > 1 %"
 - **Item** ([Against CalculiX](../packages/galerkin/rotating_modes3d.md#against-calculix)): Axis: the same; Speed: 2000 rad/s; Largest frequency difference: 1.37 %; first shift 26 %; Criterion: **registered, not met: 1.37 % > 0.1 %, 26 % > 1 %**
-  - **Cause:** "The likely cause, not yet confirmed, is the static bending"
+  - **Cause:** "The likely cause is the static bending, 1.9 mm and 7.7 mm at the tip"
   - **Next action:** not documented
   - **Impact:** Natural frequencies and critical speeds of a spinning 3D solid: not established: "1.37 % > 0.1 %, 26 % > 1 %"
 - **Item** ([Against CalculiX](../packages/galerkin/rotating_modes3d.md#against-calculix)): Axis: across, off its centre (added afterwards); Speed: 1000, 2000 rad/s; Largest frequency difference: 0.041 %, 0.16 % (the axial mode; the other five 0.066 %); Criterion: met; **not met** for the axial mode at 2000 rad/s
-  - **Cause:** "probably because they feel the static strain"
+  - **Cause:** "The likely cause is the static bending, 1.9 mm and 7.7 mm at the tip"
   - **Next action:** not documented
   - **Impact:** Natural frequencies and critical speeds of a spinning 3D solid: not established: "for the axial mode at 2000 rad/s"
+- **Item** ([Bent by the spin](../packages/galerkin/rotating_modes3d.md#bent-by-the-spin)): Check: the same: shifts from rest; Measured: bending and axial modes ≤ 0.96 %; torsion for the oblique axis at 2000 rad/s −2.62 Hz against −1.45 Hz; Criterion: **registered, not met: 81 % > 1 %**
+  - **Cause:** "the torsional difference of 1.2 Hz (0.02 % of the frequency) is unexplained"
+  - **Next action:** not documented
+  - **Impact:** Natural frequencies and critical speeds of a spinning 3D solid: not established: "81 % > 1 %"
+- **Item** ([Bent by the spin](../packages/galerkin/rotating_modes3d.md#bent-by-the-spin)): Check: Stored CalculiX values after a linear static step, reproduced by K_T at the linear displacement; Measured: 12.8 % and 92 % for the oblique axis at the two speeds; Criterion: **registered, not met: 92 % > 0.1 %**
+  - **Cause:** "a linear displacement stretches a part that turns by θ by θ²/2, 0.29 % here, more than the true centrifugal strain"
+  - **Next action:** not documented
+  - **Impact:** Natural frequencies and critical speeds of a spinning 3D solid: not established: "92 % > 0.1 %"
 
 ### [semiconductor.md](../packages/galerkin/semiconductor.md)
 
