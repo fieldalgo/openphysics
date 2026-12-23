@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 import numpy as np
+from scipy.constants import e as _ELEMENTARY_CHARGE, epsilon_0 as _EPSILON_0
 from . import _drift_diffusion as _dd
 from . import _small_signal as _ss
 from ._drift_diffusion import DriftDiffusionConvergenceError
@@ -453,6 +454,7 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         mu_p=np.nan_to_num(mu_p), tau_n=tau_n, tau_p=tau_p, c_n=c_n, c_p=c_p, doping_pieces=doping,
         ni_elements=ni, temperature=temperature, contacts=contacts)
     problem = _dd.Problem(device)
+    problem.debye_geometry = _debye_geometry(mesh, semi, eps_r, problem)
     zero = {tag: 0.0 for tag in biases}
     state = problem.neutral_guess(zero)
     problem.fallbacks = 0
@@ -484,7 +486,85 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         results = sweep(True)
     except DriftDiffusionConvergenceError:
         results = sweep(False)
+    _warn_debye(equilibrium, results, mesh)
     return DriftDiffusionSweep(equilibrium, results)
+
+
+#: amendment 2 of the solved-density mesh check (post hoc, from the G10 table): a layer node is coarse when its cell
+#: width along the potential gradient exceeds this fraction of the local Debye length
+DEBYE_CELL_LIMIT = 0.25
+
+
+def _debye_geometry(mesh, semi, eps_r, problem):
+    """The fixed parts of the resolution check: the semiconductor elements (their nodes, edge vectors and P1 shape
+    gradients), the largest eps_r of those elements at each node, and whether a node is a semiconductor node off the
+    ohmic contacts (where the densities are free)."""
+    nodes, tri = mesh.nodes, mesh.triangles[semi]
+    n = len(nodes)
+    p = nodes[tri]                                                   # (E, 3, 2)
+    edges = np.stack([p[:, 1] - p[:, 0], p[:, 2] - p[:, 1], p[:, 0] - p[:, 2]], axis=1)
+    area2 = (p[:, 1, 0] - p[:, 0, 0]) * (p[:, 2, 1] - p[:, 0, 1]) - (p[:, 2, 0] - p[:, 0, 0]) * (p[:, 1, 1] - p[:, 0, 1])
+    # grad of the P1 shape function of vertex k: the opposite edge turned by 90 degrees, over twice the area
+    opposite = np.stack([p[:, 2] - p[:, 1], p[:, 0] - p[:, 2], p[:, 1] - p[:, 0]], axis=1)
+    shape = np.stack([opposite[..., 1], -opposite[..., 0]], axis=-1) / area2[:, None, None]
+    eps = np.zeros(n)
+    for k in range(3):
+        np.maximum.at(eps, tri[:, k], np.asarray(eps_r)[semi])
+    free = eps > 0
+    free[problem.carrier_fixed] = False
+    net = problem.d.net_doping
+    doping = np.abs(net() if callable(net) else net)
+    return tri, edges, shape, eps, free, doping
+
+
+def _debye_info(problem, psi, n, p):
+    """The local Debye length L_i = sqrt(eps_i k T / (q^2 (n_i + p_i))) from the solved densities against the cell
+    size h_i at the free semiconductor nodes where the bias has made a layer, n + p > 2 |N_D - N_A| (the doping's own
+    Debye length is simcase's W-DEBYE-MESH): (max h_i / L_i, its node, the smallest L_i where the ratio exceeds
+    DEBYE_CELL_LIMIT, or None).
+
+    h_i is the largest width, along the potential gradient, of the semiconductor elements at the node (an element
+    with no gradient takes its longest edge): a layer is resolved by the cells across it, not along it
+    (amendment 1, post hoc)."""
+    tri, edges, shape, eps, free, doping = problem.debye_geometry
+    layer = free & (n + p > 2.0 * doping)
+    if not np.any(layer):
+        return 0.0, None, None
+    grad = np.einsum("ek,ekd->ed", psi[tri], shape)
+    size = np.linalg.norm(grad, axis=1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        direction = grad / size[:, None]
+    along = np.abs(np.einsum("ekd,ed->ek", edges, np.nan_to_num(direction))).max(axis=1)
+    width = np.where(size > 0, along, np.linalg.norm(edges, axis=2).max(axis=1))
+    h = np.zeros(len(eps))
+    for k in range(3):
+        np.maximum.at(h, tri[:, k], width)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        length = np.sqrt(_EPSILON_0 * eps * problem.vt / (_ELEMENTARY_CHARGE * (n + p)))
+        ratio = np.where(layer, h / length, 0.0)
+    k = int(np.argmax(ratio))
+    coarse = layer & (ratio > DEBYE_CELL_LIMIT)
+    return float(ratio[k]), k, (float(np.min(length[coarse])) if np.any(coarse) else None)
+
+
+def _warn_debye(equilibrium, results, mesh):
+    """One RuntimeWarning per sweep when a point's cells are coarser than the local Debye length of the solved
+    carrier densities (an inversion or accumulation layer that the doping does not show)."""
+    points = [("the equilibrium", equilibrium)] + [(f"bias point {k + 1} of {len(results)}", r)
+                                                   for k, r in enumerate(results)]
+    warned = [(name, r) for name, r in points if r.solver["debye_cell_ratio"] > DEBYE_CELL_LIMIT]
+    if not warned:
+        return
+    name, first = warned[0]
+    node = first.solver["debye_cell_node"]
+    smallest = min(r.solver["debye_length_min"] for _, r in warned)
+    x, y = mesh.nodes[node]
+    warnings.warn(
+        f"the cells across an inversion or accumulation layer are wider than {DEBYE_CELL_LIMIT:g} of the local Debye "
+        f"length of the solved carrier density at {len(warned)} of {len(points)} points, first at {name} "
+        f"({first.solver['debye_cell_ratio']:.3g} of it at the node at ({x:.4g}, {y:.4g}) m), so the layer is not "
+        f"resolved there. Cells of at most {DEBYE_CELL_LIMIT * smallest:.3g} m across it would do",
+        RuntimeWarning, stacklevel=3)
 
 
 def _fmt(norms):
@@ -599,6 +679,8 @@ def _result(problem, state, volts, iterations, norms):
     with np.errstate(invalid="ignore", divide="ignore"):
         rate = np.where(semi, rv / d.volume, np.nan)
     currents, recombination, recombination_magnitude = problem.contact_currents(state)
+    debye = (_debye_info(problem, psi, n_hat * c0, p_hat * c0) if hasattr(problem, "debye_geometry")
+             else (0.0, None, None))
     eps = np.finfo(float).eps
     electron = {k: v[0] for k, v in currents.items()}
     hole = {k: v[1] for k, v in currents.items()}
@@ -607,6 +689,7 @@ def _result(problem, state, volts, iterations, norms):
     solver = MappingProxyType({
         "iterations": int(iterations), "update_norms": tuple(float(v) for v in norms),
         "elimination_fallbacks": int(getattr(problem, "fallbacks", 0)),
+        "debye_cell_ratio": debye[0], "debye_cell_node": debye[1], "debye_length_min": debye[2],
         "rounding_floor": bool(info.get("rounding_floor", False)),
         "residual_ratio": float(info.get("residual_ratio", np.nan)),
         "residual_equation": info.get("residual_equation"), "residual_node": info.get("residual_node"),
