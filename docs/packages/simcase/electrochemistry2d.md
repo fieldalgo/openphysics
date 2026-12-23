@@ -179,7 +179,9 @@ and a current of the wrong sign. A restarted first step that reaches a clearly n
 any other step that does gets the `W-NEGATIVE-CONCENTRATION` advice to take smaller steps. The rule does not catch a
 second solution whose concentration is only slightly negative.
 
-The summary gives `first_step_restarted` and the info note `I-FIRST-STEP-RESTARTED` at `physics.<entry>`. The note
+The summary gives `first_step_restarted`, `first_attempt` (why the first attempt stopped, in the engine's words; empty
+when the step was not restarted), `first_step_halved` (whether the first step was also taken as two half steps to
+judge it) and the info note `I-FIRST-STEP-RESTARTED` at `physics.<entry>`. The note
 states why the first attempt stopped, for example the Butler-Volmer exponent overflowing at an overpotential the Newton
 step reached. A first step
 that stops from both starts is refused with `E-SOLVE-STOPPED`, saying it stopped from both. A singular factorisation, which the engine raises as a bare `RuntimeError`, is refused the same way. Shifting an

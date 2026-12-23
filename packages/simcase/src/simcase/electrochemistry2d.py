@@ -1086,6 +1086,10 @@ class Electrochemistry2DTransientRunResult(Electrochemistry2DRunResult):
                         for k in range(1, len(states))]
         out.update(self._state_summary(states[-1], states[-2], float(times[-1] - times[-2])))
         out["first_step_restarted"] = bool(getattr(self.solved, "first_step_restarted", False))
+        # why the first attempt of a restarted first step stopped (the engine's words; "" when it was not restarted),
+        # and whether the first step was also taken as two half steps to judge it
+        out["first_attempt"] = str(getattr(self.solved, "first_attempt", "") or "")
+        out["first_step_halved"] = bool(getattr(self.solved, "first_step_halved", False))
         out["save_fields"] = self.doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out
