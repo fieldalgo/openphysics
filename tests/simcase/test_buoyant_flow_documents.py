@@ -613,3 +613,13 @@ def test_kind_recheck_the_heat_carried_by_a_through_flow():
     assert balance["enthalpy_outflow_per_depth"] == pytest.approx(sum(out.values()), rel=1e-9)
     assert abs(balance["enthalpy_outflow_per_depth"] - balance["conductive_in_per_depth"]) \
         <= 2e-3 * balance["conductive_in_per_depth"]
+
+
+def test_kind_review_a_document_with_a_small_difference_at_a_kelvin_level_runs():
+    # 1e-4 K between the walls at 293.15 K raised E-PATH-STOPPED (the engine's rounding at the Kelvin level)
+    tree = with_(CAVITY, "physics.convection.prescribed_temperature", {"left": "293.1501 K", "right": "293.15 K"})
+    result = run(with_(tree, "mesh.element_size", "12.5 mm"))
+    assert result.engine.continuation[-1][3]
+    hot, cold = (result.heat_by_tag()[t] for t in ("left", "right"))
+    # conduction: k dT H / W = 0.0257 * 1e-4 = 2.57e-6 W/m (Ra far below onset)
+    assert hot == pytest.approx(0.0257e-4, rel=1e-3) and cold == pytest.approx(-hot, rel=1e-6)
