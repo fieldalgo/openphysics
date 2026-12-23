@@ -88,8 +88,13 @@ node (h_e the longest edge).
   element row (d = 1 on both of its node lines), not a single node line, which the first steps would still have
   to break. `initial_damage` (N,) starts the damage, which then only grows.
 - ValueError: l ≤ 0, Gc ≤ 0, k outside [0, 1e-2], an unknown model or split, a split in plane stress, damage
-  values outside [0, 1], a node given two damage values, non-positive tolerances, an iteration limit below 1, and
-  **a mesh too coarse for l**: no triangle with a longest edge of at most l/2 (`RESOLUTION_LIMIT`).
+  values outside [0, 1], a node given two damage values, a `prescribed_damage` below the node's `initial_damage`
+  (the damage cannot decrease), non-positive tolerances, a `damage_tolerance` above 1, an iteration limit below 1,
+  a node in no triangle, a part of the body free to move rigidly (a translation or the rotation not held by
+  `prescribed_displacement`), and **a mesh too coarse for l**: no triangle with a longest edge of at most l/2
+  (`RESOLUTION_LIMIT`).
+- `UserWarning` when l is more than 10 times the body's size (`LENGTH_SCALE_WARNING`): a unit slip such as mm for
+  m; a homogeneous bar of half a length scale is a valid body.
 - `PhaseFieldResolutionWarning` after a step in which a triangle with d ≥ 0.5 at a node is longer than l/2: the
   band is not resolved there.
 - `PhaseFieldConvergenceError` when a converged step has separated: its largest displacement exceeds the body's

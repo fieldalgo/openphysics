@@ -12,6 +12,8 @@ crack (G2b), surfing, Griffith and shear cases are in test_phase_field_fracture2
 docs/packages/galerkin/phase_field_fracture2d.md records every measured value.
 """
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -365,3 +367,50 @@ def test_a_traction_past_the_peak_stops_with_the_separation_named(model):
     with pytest.raises(PhaseFieldConvergenceError, match="separated under the traction") as err:
         solve_phase_field_fracture_2d(mesh, traction={"right": (1e9, 0.0)}, load_factors=[0.1, 1.0], **base)
     assert err.value.step_index == 1 and err.value.load_factor == 0.1
+
+
+# ------------------------------------------------------------------ small refusals and a warning
+def _small_bar():
+    ell = 1e-3
+    mesh = rectangle_mesh(4 * ell, 2 * ell, 20, 10)
+    base = dict(youngs_modulus=E, poisson_ratio=NU, plane="strain", critical_energy_release_rate=GC,
+                length_scale=ell, load_factors=[1.0],
+                prescribed_displacement={("left", 0): 0.0, ("left", 1): 0.0, ("right", 0): 1e-6})
+    return mesh, base
+
+
+def test_a_body_free_to_move_rigidly_or_a_node_in_no_triangle_is_refused_by_name():
+    mesh, base = _small_bar()
+    one = dict(base, prescribed_displacement={(0, 0): 0.0, (0, 1): 0.0}, traction={"right": (1e6, 0.0)})
+    with pytest.raises(ValueError, match="free to move rigidly"):
+        solve_phase_field_fracture_2d(mesh, **one)
+    lonely = Mesh(np.vstack([mesh.nodes, [[1.0, 1.0]]]), mesh.triangles, mesh.boundary,
+                  boundary_edges=mesh.boundary_edges)
+    with pytest.raises(ValueError, match="belong to no triangle"):
+        solve_phase_field_fracture_2d(lonely, **base)
+
+
+def test_tolerances_bounds_and_plain_numbers_in_the_messages():
+    mesh, base = _small_bar()
+    with pytest.raises(ValueError, match="damage_tolerance: a finite number > 0 and at most 1, got 10.0$"):
+        solve_phase_field_fracture_2d(mesh, **dict(base, damage_tolerance=10))
+    with pytest.raises(ValueError) as err:
+        solve_phase_field_fracture_2d(mesh, **dict(base, critical_energy_release_rate=np.float64(-1.0)))
+    assert "np.float64" not in str(err.value) and str(err.value).endswith("got -1.0")
+
+
+def test_prescribed_damage_below_the_initial_damage_is_refused():
+    mesh, base = _small_bar()
+    start = np.zeros(len(mesh.nodes))
+    start[0] = 0.9
+    with pytest.raises(ValueError, match="below its initial_damage 0.9; the damage cannot decrease"):
+        solve_phase_field_fracture_2d(mesh, initial_damage=start, prescribed_damage={0: 0.2}, **base)
+
+
+def test_a_length_scale_far_larger_than_the_body_warns():
+    mesh, base = _small_bar()
+    with pytest.warns(UserWarning, match="250 times the body"):
+        solve_phase_field_fracture_2d(mesh, **dict(base, length_scale=1.0))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        solve_phase_field_fracture_2d(mesh, **dict(base, length_scale=8e-3))   # twice the bar: no warning
