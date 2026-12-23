@@ -100,6 +100,7 @@ wedge.summary()["step_ratio"]             # 잰 걸음 수 / 예측 걸음 수
 | `W-EXTRAPOLATED-INFLOW` | 검증: 초기 상태가 `supersonic_outflow` 면으로 1e-3 c에서 c 사이로 들어옴. 실행: `extrapolated_inflow_edge_stages` > 0 | 같음 |
 | `W-OUTFLOW-PRESSURE-IGNORED` | 검증: 초기 상태가 `subsonic_outflow` 면을 초음속으로 떠나고 압력이 수직 충격파 압력보다 높지 않음, 또는 카벙클 처방을 켠 채 그 1.03배 안(아래의 붙잡히는 구간). 실행: `ignored_outflow_pressure_edge_stages` > 0 | `physics.<n>.subsonic_outflow.<b>.pressure` |
 | `W-OUTFLOW-BACKFLOW` | 검증: 초기 상태가 `subsonic_outflow` 면으로 들어옴. 실행: `outflow_backflow_edge_stages` > 0 | `physics.<n>.subsonic_outflow.<b>` |
+| `W-OUTFLOW-SHOCK-HELD` | 실행: 유출 압력이 미는 충격파가 메시에 붙잡혔을 수 있다고 엔진이 끝에 경고함(두 셀 안의 기체가 아직 그쪽으로 초음속이고, 압력이 그 기체의 수직 충격파 압력의 0.95배보다 큼); 출구 두 셀 안에 아직 있는 밀린 충격파도 경고함 | `physics.<n>.subsonic_outflow.<b>.pressure` |
 | `W-INFLOW-CLIPPED` | 실행: `clipped_inflow_edge_stages` > 0 | `physics.<n>.subsonic_inflow.<b>` |
 | `W-LOW-MACH` | 가장 큰 유입 마하수가 0.2 미만(`supersonic_inflow`의 \|u\|/c, `subsonic_inflow`는 전압과 가장 낮은 `subsonic_outflow` 압력에서 구한 등엔트로피 M). 실행에서는 엔진 자신의 저마하 경고(끝에서 셀의 절반 넘게 마하 1e-8–0.2). 이 기법의 압력 오차는 마하수가 낮을수록 커짐. 유입이 없으면 내지 않음 | `physics.<n>` |
 | `W-SHORT-END-TIME` | 단일 연구의 `end_time`이 영역의 긴 변을 유입 속도로(유입이 없으면 가장 큰 초기 \|u\| + c로) 한 번 지나는 시간보다 짧음 | `physics.<n>.end_time` |

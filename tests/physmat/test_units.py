@@ -968,9 +968,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-OUTFLOW-PRESSURE-IGNORED, W-OUTFLOW-BACKFLOW, W-INFLOW-CLIPPED, W-LOW-MACH, W-SHORT-END-TIME and
     # W-WEAK-SHOCK-LIMITER of flow.compressible2d (misuse of the in- and outflow conditions, low Mach number, a short
     # steady run, a weak jump under the default limiter): 137, 52 and 61 until then.
-    assert len(codes) == 148
+    # W-OUTFLOW-SHOCK-HELD of flow.compressible2d (the engine's warning that a driven shock may be held at the exit):
+    # 148 and 69 until then.
+    assert len(codes) == 149
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 55
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 69
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 70
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
