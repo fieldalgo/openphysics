@@ -1,0 +1,102 @@
+# A solid vibrating in an unbounded fluid
+
+[한국어](../../locales/ko/pages/packages/galerkin/vibroacoustics3d_exterior.md)
+
+`galerkin.vibroacoustics3d_exterior` computes the forced vibration of an elastic solid in air or water, and the sound it
+radiates or scatters, both ways coupled. It needs a tetrahedral mesh of the **solid only**. For a fluid inside a closed
+region, use [`galerkin.vibroacoustics3d`](vibroacoustics3d.md), which meshes the fluid.
+
+## Example
+
+A free polymer block in water, pushed on one face at 300 Hz. The test suite runs this code.
+
+```python
+from galerkin.mesh3d import box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
+from galerkin.vibroacoustics3d_exterior import solve_vibroacoustic_exterior_3d
+
+mesh = QuadraticMesh3D.from_mesh(box_mesh(1.0, 0.8, 0.3, 4, 3, 1))
+result = solve_vibroacoustic_exterior_3d(
+    mesh, frequency=300.0, mass_density=1200.0, youngs_modulus=3e9, poisson_ratio=0.35,
+    fluid_mass_density=1000.0, speed_of_sound=1500.0, traction={"z0": (0.0, 0.0, 100.0)})
+
+result.displacement[0]                                      # (N, 3) m, complex
+result.acoustic_pressure[0]                                 # Pa at result.surface.nodes
+result.exterior[0].acoustic_pressure_at([[0.5, 0.4, 3.0]])  # Pa in the fluid
+result.radiated_power[0], result.input_power[0]             # W
+```
+
+## Contract
+
+- **Solid.** `Mesh3D` (P1) or `QuadraticMesh3D` (P2, straight-sided), isotropic and linear, with material values as
+  scalars or `{region: value}`, constant tractions on face tags, a constant body force, zero displacements where held,
+  and the Rayleigh damping of [`structural_harmonic3d`](structural_harmonic3d.md). No support is needed. Use P2 where the
+  solid bends: P1 is far too stiff there (see [Validation](#validation)).
+- **Wet surface.** Every closed boundary that faces the outside. The walls of inner cavities face a vacuum. The surface
+  must pass the checks of [`ClosedSurface3D`](acoustics3d_boundary.md#contract).
+- **Fluid.** `fluid_mass_density` and `speed_of_sound`, unbounded, lossless, and optionally an incident `PlaneWave`.
+- **`fluid_loading=False`** leaves out the force of the radiated sound on the solid: the solid moves as in a vacuum and
+  then radiates (one-way coupling). That is a good approximation for heavy solids in air and a poor one in water.
+- **Result.** Displacement, wet pressure, one `AcousticExterior3DResult` per frequency, and the powers: fed by the loads,
+  lost to the solid's damping, and given to the fluid (negative where an incident wave drives the solid).
+- **Diagnostics.** `power_balance` compares the three powers. `dissipation_correction` is the share of the fluid's force
+  that the step below changed; it is a discretization error and falls as the surface is refined.
+- **Memory.** The estimate of the fluid's dense matrices, about 48 bytes per pair of wet nodes, is compared with
+  `memory_limit` (default 4 GiB) before they are allocated. The solid's sparse factor is **not** in it, and for P2 solids
+  it is usually the larger part.
+- **Warnings.** Those of [the exterior acoustics](acoustics3d_boundary.md#contract), `dissipation_correction` over 0.1,
+  and more than 100 iterations.
+
+Not in this version: a fluid inside cavities, coupled modes, shell elements, non-matching meshes and matrix compression.
+
+## Method
+
+The solid's dynamic stiffness is factored by a sparse LU and the fluid's boundary-element matrix by a dense one. With
+q = ρω² u·n constant per triangle, the fluid pushes on each wet triangle with its area times the mean pressure, Z q. The
+coupling is iterated by GMRES on the normal displacement and its residual recomputed.
+
+- **The fluid must not give energy.** Exactly, the fluid only takes energy, the power that radiates. At low frequency
+  that part of Z is far smaller than its discretization error, so the plain Z can feed the solid. Where radiation is the
+  only damping, that error then decides the answer: at an undamped resonance of a soft shell (ka = 0.11) the plain
+  coupling gave a **negative** power fed by the load. The solver keeps the reactive part (Z + Zᴴ)/2 and takes the
+  dissipative part from the far field, k ΦᴴWΦ, with Φ the map from the motion to the far-field amplitude and W the weights
+  of all directions. That form can only take energy, and it makes the fed power, less the solid's loss, equal to the
+  radiated power up to the accuracy of the solve.
+- **Resonances of the solid in a vacuum.** There its matrix is singular although the coupled problem is not. Each wet
+  triangle's force in a spherical wave is therefore factored with the solid, and the iteration carries the rest.
+
+## Validation
+
+The criteria were registered before the code. The reference is the series of an elastic sphere or spherical shell in a
+fluid, in 3D elasticity (no thin-shell theory). The shell has radii 0.8 and 1 m; steel is 210 GPa, 0.3, 7,800 kg/m³, the
+polymer 3 GPa, 0.35, 1,200 kg/m³, water 1,000 kg/m³ and 1,500 m/s. Errors are relative L2 norms on the wet surface, orders
+those of the last halving. "Finest" is 1,442 wet nodes.
+
+| Criterion | Threshold | Measured |
+|---|---|---|
+| P1 steel shell in water, plane wave, ka = 1 | order ≥ 1.7 | pressure 7.1e-4, order 1.99; displacement 4.0e-3, 1.76 |
+| the same at ka = 2 and 3 | recorded only | pressure 1.2e-2 and 1.1e-1; displacement 7.1e-2 and 1.8e-1 |
+| fed less dissipated power equals the radiated one | ≤ 1e-8 of their sum | in water at most 1.3e-9. **Not met** for the free steel shell in air at ka ≤ 0.36 (6 of 61 frequencies, at most 4.0e-6), nor without damping in a fluid of 1e-9 kg/m³ (0.33): see [limitations](#limitations) |
+| GMRES, steel shell in water and in air, 61 frequencies, ka = 0.1 to 4 | ≤ 200 iterations, recomputed residual ≤ 1e-9 | at most 16; 2.2e-13 |
+| undamped shell, E = 1e8 Pa, 21 frequencies about its resonance of degree 2: fed power | positive | positive at all; the plain coupling is negative at all |
+| polymer shell in water, resonance of degree 2, 642 nodes, against the exact complex pole | ka ≤ 1.5e-2, damping ≤ 10 %, order ≥ 1.7 | 5.6e-3, order 2.09; 1.4 %, order 2.36 |
+| at a resonance the solid has in a vacuum: error over the mean of those at 0.97 and 1.03 times the frequency | ≤ 1.1 | pressure 0.88, displacement 0.94 |
+| fluid of density 1e-9 kg/m³ against `solve_structural_harmonic_3d` | ≤ 1e-6 | 4.3e-14 |
+| very stiff and heavy solid against the rigid body of `acoustics3d_boundary` | ≤ 1e-5 | 1.5e-7 |
+| change that fluid loading makes, steel in water, ka = 0.3, 1, 3, against the series | ≤ 10 % of the change | 0.04, 0.3, 1.5 %; the loading changes the displacement by 14, 16, 6.6 % (in air by 0.01 to 0.02 %) |
+| L-shaped solid in water against scikit-fem 12.0.2 with Bempp-cl 0.4.2 on the same mesh | finer quadrature ≤ 1e-4; default ≤ 1e-2 | displacement 8.8e-6, pressure 1.3e-5; default 9.4e-5, 1.9e-4 |
+| reciprocity of two solids in water | ≤ 1e-2 | 9.99e-3 (3.2e-2 one mesh coarser) |
+
+The long runs are in `studies/vibroacoustics3d_exterior_judgement.py`.
+
+## Limitations
+
+- **Very small powers are lost in rounding.** For a free solid in a light fluid at low frequency the powers are 1e-7 of
+  the load times the speed. The balance is then only as good as the rounding of that product (2e-12 of it at ka = 0.1).
+  `power_balance` shows it.
+- **Resonances shift with the mesh.** The damping by radiation grows with a high power of frequency, so an error in a
+  resonance's frequency is multiplied in its damping (see the table).
+- P1 tetrahedra bend too stiffly; check a second mesh.
+- Thin shells (thickness under 0.05 of the radius) were not tested.
+- Bodies far apart need many directions for the far field; their matrices are in the memory estimate.
+- Every frequency is assembled and factored again. macOS and Windows are not measured here.
