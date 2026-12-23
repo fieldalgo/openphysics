@@ -114,7 +114,7 @@ test('K3: the setters refuse values outside their form in named words before the
 
 test('K5: version 2 digests; a Studio before this change refuses a flow session in its own words',async()=>{
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-session.mjs'),'utf8');
- const old=source.split('\n').filter(l=>!/^ \{kind:(STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOISTURE|HYGROTHERMAL|MOVING)_KIND,/.test(l)&&!/^ \/\/ (3D flow|X1|moving conductors): |every kept stored time's fields)/.test(l)).join('\n')
+ const old=source.split('\n').filter(l=>!/^ \{kind:(STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOISTURE|HYGROTHERMAL|MOVING)_KIND,/.test(l)&&!/^ \/\/ (3D flow: |X1: |moving conductors: |every kept stored time's fields)/.test(l)).join('\n')
   .replace(/^( \{kind:CONJUGATE_KIND,.*\}),$/m,'$1]);')
   .replace(/from '\.\//g,`from '${pathToFileURL(STATIC_DIR).href}/`);
  assert.notEqual(old,source);
