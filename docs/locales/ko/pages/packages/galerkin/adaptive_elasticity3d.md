@@ -12,7 +12,7 @@ from galerkin.mesh3d import box_mesh
 
 result = solve_elasticity_adaptive_3d(box_mesh(0.2, 0.05, 0.05, 8, 2, 2), youngs_modulus=2.1e11, poisson_ratio=0.3,
                                       prescribed_displacement={("x0", c): 0.0 for c in range(3)},
-                                      traction={"x1": (0.0, 0.0, -1e6)}, relative_tolerance=0.3)
+                                      traction={"x1": (0.0, 0.0, -1e6)}, relative_tolerance=0.45)
 result.displacement               # result.mesh.nodes에서의 (N, 3) m
 result.stress                     # 사면체마다 (T, 3, 3) Pa
 result.relative_error_estimate    # 마지막 풀이의 eta / 에너지 노름
