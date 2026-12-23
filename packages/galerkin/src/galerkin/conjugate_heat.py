@@ -43,6 +43,7 @@ __all__ = ["ConjugateHeatResult", "region_submesh", "solve_conjugate_heat"]
 _RESIDUAL_TOLERANCE = 1e-10       # normalized free residual, as galerkin.thermal
 _MATCH = 1e-12                    # coordinate match of a sub-mesh, relative to the mesh extent
 _NO_SLIP = 1e-12                  # interface speed, relative to the largest speed of the sub-mesh result
+_GRAD_K_TERM = True                # the grad k . grad T term of the SUPG residual (a test switches it off)
 
 
 @dataclass(frozen=True)
@@ -191,6 +192,13 @@ def _from_flow_result(mesh, result, p, t, space):
     """Map a planar flow result on ``mesh`` or on a sub-mesh of it to (T, 6, 2); zero outside it."""
     if getattr(result, "coordinate_system", "cartesian") != "cartesian":
         raise ValueError("prescribed_velocity must be a planar (cartesian) flow result")
+    return _map_flow_fields(mesh, result, (result.velocity,), p, t, space)[0][0]
+
+
+def _map_flow_fields(mesh, result, fields, p, t, space):
+    """Map P2-dof fields of a flow result on ``mesh`` or on a sub-mesh of it to per-triangle values (T, 6, ...)
+    (zero outside it); fields[0] is the velocity, checked for no slip on the interface. Returns the mapped fields
+    and the (T,) mask of the triangles inside the result's mesh."""
     sub = result.mesh
     extent = max(float(np.ptp(p, axis=0).max()), np.finfo(float).tiny)
     distance, parent = cKDTree(p).query(np.asarray(sub.nodes, dtype=float))
@@ -207,16 +215,17 @@ def _from_flow_result(mesh, result, p, t, space):
                              "it is not a "
                              "triangle of this mesh")
         matched[k] = True
-    values = np.zeros((space.size, 2))
-    held = np.zeros(space.size, dtype=bool)
-    sub_u = np.asarray(result.velocity, dtype=float)
     n_sub = len(sub.nodes)
-    values[parent] = sub_u[:n_sub]
-    held[parent] = True
-    for k, (a, b) in enumerate(np.asarray(result.edges, dtype=int).tolist()):
-        dof = space.edge_dof[tuple(sorted((int(parent[a]), int(parent[b]))))]
-        values[dof] = sub_u[n_sub + k]
-        held[dof] = True
+    edge_dofs = np.array([space.edge_dof[tuple(sorted((int(parent[a]), int(parent[b]))))]
+                          for a, b in np.asarray(result.edges, dtype=int).tolist()], dtype=int)
+    mapped = []
+    for field in fields:
+        field = np.asarray(field, dtype=float)
+        full = np.zeros((space.size,) + field.shape[1:])
+        full[parent] = field[:n_sub]
+        full[edge_dofs] = field[n_sub:n_sub + len(edge_dofs)]
+        mapped.append(full)
+    values = mapped[0]
     inside = np.zeros(space.size, dtype=bool)
     inside[space.cells[matched].ravel()] = True
     outside = np.zeros(space.size, dtype=bool)
@@ -228,9 +237,12 @@ def _from_flow_result(mesh, result, p, t, space):
         raise ValueError("the velocity is not zero on the interface between the flow result's mesh and the rest of "
                          f"this mesh (largest interface speed {float(speed[shared].max()):.3e} m/s): the "
                          "fluid–solid interface must be a no-slip wall")
-    local = values[space.cells]
-    local[~matched] = 0.0
-    return local
+    out = []
+    for full in mapped:
+        local = full[space.cells]
+        local[~matched] = 0.0
+        out.append(local)
+    return out, matched
 
 
 # -- boundary data ---------------------------------------------------------------------------
@@ -289,10 +301,22 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     space = _p2.space(mesh)
     k = _per_triangle(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
     rho_c = _per_triangle(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=False)
+    u_local = _velocity(mesh, prescribed_velocity, p, t, space)                               # (T, 6, 2)
+    return _solve(mesh, k, rho_c, u_local, order, stabilization, prescribed_temperature, heat_source_density,
+                  inward_heat_flux, convection)
+
+
+def _solve(mesh, k, rho_c, u_local, order, stabilization, prescribed_temperature, heat_source_density,
+           inward_heat_flux, convection, added_conductivity=None):
+    """The conjugate heat solve on checked inputs: k and rho_c (T,), u_local (T, 6, 2). added_conductivity
+    (T, 6) is an optional conductivity field (W/(m K)) at every triangle's P2 points added to k (galerkin.turbulent_heat:
+    c_p mu_t / Pr_t); the diffusion, the SUPG residual (with its grad k . grad T term) and the heat flux then use
+    k + added. Without it the solve is the conjugate heat solve of solve_conjugate_heat."""
+    p, t, _area, _boundary, components, labels = triangle_geometry(mesh)
+    space = _p2.space(mesh)
     grad, area, bary, weights, points = _p2.affine_geometry(mesh)
     w = area[:, None] * weights[None, :]                                           # (T, Q)
     q_source = _source(mesh, heat_source_density, points)                         # (T, Q)
-    u_local = _velocity(mesh, prescribed_velocity, p, t, space)                               # (T, 6, 2)
 
     p2_values = _p2.basis(bary)                                                    # (Q, 6)
     p2_grads = _p2.basis_gradients(grad, bary)                                     # (T, Q, 6, 2)
@@ -311,6 +335,13 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
 
     # Galerkin terms
     diffusion = np.einsum("t,tq,tqid,tqjd->tij", k, w, dphi, dphi)
+    if added_conductivity is not None:
+        k_added = np.einsum("qi,ti->tq", p2_values, added_conductivity)                # (T, Q)
+        grad_k_added = np.einsum("tqid,ti->tqd", p2_grads, added_conductivity)         # (T, Q, 2)
+        diffusion = diffusion + np.einsum("tq,tq,tqid,tqjd->tij", k_added, w, dphi, dphi)
+        k_mean = k + np.einsum("tq,tq->t", k_added, w) / area                     # for tau, Peclet and the flux
+    else:
+        k_mean = k
     stream = np.einsum("tqc,tqjc->tqj", u_q, dphi)                                 # u . grad phi_j
     advection = np.einsum("t,tq,qi,tqj->tij", rho_c, w, phi, stream)
     load = np.einsum("tq,qi,tq->ti", w, phi, q_source)
@@ -320,10 +351,15 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     speed = np.linalg.norm(u_c, axis=1)
     projected = np.abs(np.einsum("tc,tac->ta", u_c, grad)).sum(axis=1)
     h_stream = np.where(projected > 0, 2 * speed / np.where(projected > 0, projected, 1.0), 0.0)
-    peclet = np.where(k > 0, rho_c * speed * h_stream / (2 * k), 0.0)
+    peclet = np.where(k_mean > 0, rho_c * speed * h_stream / (2 * k_mean), 0.0)
     if stabilization == "supg":
-        tau = _tau(speed, h_stream, rho_c, k, order)
+        tau = _tau(speed, h_stream, rho_c, k_mean, order)
         operator = rho_c[:, None, None] * stream - (k[:, None] * lap)[:, None, :]  # (T, Q, nb)
+        if added_conductivity is not None:
+            # the strong form of -div((k + k_added) grad T): the added field's Laplacian part and grad k . grad T
+            operator = operator - k_added[:, :, None] * lap[:, None, :]
+            if _GRAD_K_TERM:
+                operator = operator - np.einsum("tqd,tqjd->tqj", grad_k_added, dphi)
         supg = np.einsum("t,tq,tqi,tqj->tij", tau, w, stream, operator)
         supg_load = np.einsum("t,tq,tqi,tq->ti", tau, w, stream, q_source)
     else:
@@ -477,7 +513,7 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
         gradient = np.einsum("tad,ta->td", grad, T_local)
     else:
         gradient = np.einsum("tad,ta->td", _p2.basis_gradients(grad, np.full((1, 3), 1 / 3))[:, 0], T_local)
-    heat_flux = -k[:, None] * gradient
+    heat_flux = -k_mean[:, None] * gradient
 
     def ro(a):
         return None if a is None else readonly_copy(a)
