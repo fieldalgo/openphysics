@@ -161,7 +161,10 @@ def test_docs_contact_example_runs():
     namespace = {}
     with contextlib.redirect_stdout(io.StringIO()) as out:
         exec(compile(blocks[0], "explicit_dynamics3d.md", "exec"), namespace)
-    assert "rebound" in out.getvalue()
+    # the printed line is the one both pages state after the block
+    for page in pages:
+        stated = re.search(r"`(contact from [^`]*)`", (root/page).read_text(encoding="utf-8").split(blocks[0], 1)[1])
+        assert stated and stated.group(1) == out.getvalue().strip(), (page, out.getvalue())
     result = namespace["result"]
     assert abs(result.linear_momentum[-1, 0]/(7800.0*0.05**2) - 1.0) <= 0.05
 
