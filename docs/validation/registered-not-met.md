@@ -1626,6 +1626,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Before it converges quadratically, Newton may shrink the estimate slowly or even raise it for some steps"
   - **Next action:** not documented
   - **Impact:** 2D steady Navier–Stokes flow (Taylor–Hood): not established: "after 25 steps it is reported as not converged"
+- **Item** ([Convergence of the velocity](../packages/galerkin/navier_stokes.md#convergence-of-the-velocity)): Check (registered 2026-12-23 before the measurements): CPU time added where no step is added: a 64×64 flow at Re 100, a 32×32 Carreau flow; Criterion: at most 3 %; Measured: registered, not decidable: alternating whole solves, the registered way, differ by 15 % from run to run. Timed inside the solve instead, a way chosen after that was seen: under 0.1 %
+  - **Cause:** "alternating whole solves, the registered way, differ by 15 % from run to run"
+  - **Next action:** "Timed inside the solve instead, a way chosen after that was seen: under 0.1 %"
+  - **Impact:** 2D steady Navier–Stokes flow (Taylor–Hood): not established: "CPU time added where no step is added"
 
 ### [navier_stokes3d.md](../packages/galerkin/navier_stokes3d.md)
 
