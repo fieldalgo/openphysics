@@ -88,8 +88,8 @@ supports, along each axis:
 A link that only carries a load or a mass does not count, so a cantilever with a force on a link at its tip is read over its full
 length. `slender_solids` called on its own sees only the `prescribed_displacement` it is given.
 
-Each solid is read alone, then the solids that bonds and pretension sections join as one, then those that rigid links join too; the
-worst reading counts. A row of short blocks bends like a bar. The warning then says "the joined solids". Measured with a sideways force at the end, four-node against
+Each solid is read alone, then the solids that bonds and pretension sections join as one, then those that rigid
+links over two solids join too, then those of every rigid link; the worst reading counts. A row of short blocks bends like a bar. The warning then says "the joined solids". Measured with a sideways force at the end, four-node against
 ten-node tetrahedra, blocks of 1 × 1 × 1 (criteria registered first):
 
 | Case | Error at 2 / 4 / 6 elements across | Reported |
@@ -97,6 +97,7 @@ ten-node tetrahedra, blocks of 1 × 1 × 1 (criteria registered first):
 | 3, 5 and 10 blocks joined by bonds, sections or rigid links | −46 to −49 % / −20 to −22 % / −11 to −12 % | yes / yes / no |
 | Two blocks 8 apart on one rigid link | −49 % / −22 % / not run | yes / yes |
 | Four legs of 5 bonded blocks under one rigid link, pushed sideways (added after the results) | −43 % / −19 % / not run | yes / yes |
+| The same legs, blocks joined by rigid links instead (added after the results) | −43 % / −20 % / not run | yes / yes |
 | Two blocks joined by a spring of 0.01, 1 and 100 times E × length | −1 %, −32 %, −43 % at 2 | no: **registered, not met** for the last two |
 | A block and half a block, bonded | −39 % at 2 | no: **registered, not met**; shorter than 2 thicknesses |
 
