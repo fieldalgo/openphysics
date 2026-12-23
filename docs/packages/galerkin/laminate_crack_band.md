@@ -65,6 +65,9 @@ refused, naming the ply, the mode, its size and the limit. For IM7/8552 the limi
 |---|---|---|---|---|
 | 5.2 mm | 25 mm | 1.3 mm (0.20 mm with the higher strength of a thin embedded ply) | 0.60 mm | 0.98 mm |
 
+With `"maximum_stress"`, transverse stress and shear can reach their strengths together. Their stored energies then add,
+so the limit for the matrix is lower: 0.39 mm with compression and 0.67 mm with tension.
+
 The method therefore suits coupons, holes and details of some centimetres, not whole panels.
 `oversized_facets="lower_strength"` lowers the strength of a large triangle until it fits, with a warning. Damage then
 starts too early there. `size_ratio` gives the largest size over the limit for every ply and mode.
@@ -81,6 +84,9 @@ starts too early there. `size_ratio` gives the largest size over the limit for e
 - `dissipated_energy` is what the cracks take. `released_energy` is what the shell gives up at the drops. It is larger,
   because a weakened triangle stretches while its neighbours unload, and the difference shrinks with more teeth. A
   large difference asks for more teeth.
+- `load_factor_window` saves solves by letting triangles near failure lose a tooth together. Where the stress is nearly
+  uniform, many rows break at once: a strip pulled across its fibres dissipated 23.8 times one crack's energy with a
+  window of 0.02 and 1.19 times without, at the same ultimate load. Do not read `dissipated_energy` with a window there.
 - The path goes up and down with every tooth. The largest load sits on such a peak: from 5 to 40 teeth it moved by
   2.6 % in the case below. Check it with twice as many teeth.
 
@@ -95,12 +101,14 @@ eq. 43 of Maimí et al., NASA 20060008658. D is the dissipated energy, G the giv
 **Two changes were made after first results.** Taking stress at the triangle's centre let a strip with a crack at
 45° to the mesh lines dissipate 58.7 G, so the mean square replaced it; the drilling stiffness still gave 7.5 G, so
 damaged triangles lose it. No criterion was changed.
+Every run of the crack band below used `"hashin_rotem"`.
 
 ### The method
 
 | Case | Criterion | Result |
 |---|---|---|
 | One square cell, five modes, two sizes, two mesh orientations, 2 to 20 teeth | D = G V/l within 1e-5; peak stress is the strength within 1e-9 | 1e-13; 1e-15 |
+| One cell with `"maximum_stress"`, transverse stress and shear at their strengths together, 0.3, 0.58, 0.9 mm (post hoc) | D is the mix of the two energies | within 1e-5; the two larger ones need lowered strengths. Before the stricter limit the 0.58 mm cell passed unlowered and dissipated 1742 J/m² where 1309 and 788 were given |
 | Every run: work = strain energy + released energy | 1e-6 | 1e-9 or better |
 | Notched strip, (released − dissipated)/work with 5, 10, 20, 40 teeth | not negative, falling | 0.188, 0.099, 0.051, 0.027 |
 | Strip, weak row along the mesh lines, tension on matrix and on fibres, 0.5, 0.25, 0.125 mm | D/(G w t) within 2 % of 1 | 1.000 at all sizes |
@@ -160,7 +168,9 @@ them only after a test was added.
   up to seven times its energy, and with several fibre directions one mesh cannot follow them all.
 - No delamination: plies crack independently and stay bonded.
 - A closed crack does not regain its stiffness. Cracks run along or across the fibres only.
-- The mix of tension and shear energy is fixed when a crack starts.
+- The mix of transverse and shear energy is fixed when a crack starts. If the other stress then takes over, the crack costs
+  the wrong energy. Estimated from the formulas for one cell: a crack that starts in tension and ends in shear costs up to 1281 J/m²
+  where 788 were given (1045 if it starts in pure tension), one that starts in shear and ends in tension 209 where 277 were given.
 - Small displacements; one load factor, with temperatures held.
 - Triangles must be below the size limit above, or their strength is lowered.
 - Cost: every tooth is a step. The 2 mm hole took 1.5 minutes at 0.4 mm and 33 minutes at 0.1 mm, the 10 mm hole
