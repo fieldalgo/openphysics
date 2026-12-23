@@ -215,6 +215,29 @@ AMG로 전처리하고 여전히 분해하지 않습니다(`test_elasticity3d_di
 `direct_fallback=False`일 때만 반복으로 풀며, 검증하지 않았습니다.
 simcase의 정적 3D 종류는 [분해 한도](../simcase/mechanics_thermoelastic3d.md#한계) 위에서 `False`를 넘깁니다.
 
+### 반복의 시간 한도
+
+`galerkin.elasticity3d.iteration_time_limit(duration=...)`은 컨텍스트 관리자입니다. 그 안에서 같은 스레드에
+만든 탄성 풀이(`solve_elasticity_3d`, `solve_thermoelasticity_3d`, 모든 우변)의 켤레기울기 반복은 그 풀이가
+컨텍스트에 들어간 뒤 `duration`초 안에 끝날 수 없게 되면 멈춥니다. 판단은 아직 필요한 시간의 하한으로 합니다.
+첫 켤레기울기 호출 다음의 모든 호출은 첫 호출 시간의 0.6 이상이 걸리고, 풀이 하나는 호출을 적어도 네 번
+합니다(우변 두 개를 각각 풀고 적어도 한 번 보정합니다). 이 하한은 10회 반복마다 확인합니다. 멈춘 반복은
+받아들이지 않으므로 대신 분해합니다. `direct_fallback=False`이면 `ValueError`가 "the iteration would not have
+finished before its deadline (after k iterations in e s it needed at least b s)"라고 말하고
+`iteration_stopped` `{elapsed_s, at_least_s, iterations}`를 지닙니다. `duration=None`은 한도가 없다는 뜻입니다.
+`str`은 `TypeError`이고, 음수이거나 유한하지 않은 값은 `ValueError`입니다. 한도 안에 끝나는 풀이는 컨텍스트
+없는 풀이와 같은 바이트를 냅니다.
+
+두 수는 18,759~514,227 미지수의 받아들여진 2차 CAD AMG 풀이 열한 개에서 왔습니다
+(`tests/galerkin/data/spd_time_budget_p2.json`). 첫 호출 다음의 모든 호출은 첫 호출 반복 수의 0.89 이상이
+걸렸습니다. 한도를 각 풀이의 실제 끝으로 두어도 0.6의 하한은 어느 풀이도 멈추지 않습니다
+(`test_spd_time_budget.py`가 모든 확인 지점을 다시 돌립니다). 모든 확인 지점에서 하한이 예측하는 남은 시간은 실제로
+남은 시간의 0.855 이하이며, 이는 모든 호출에서 그렇습니다. 그래서 멈출 수 있는 어느 자리에서든 여유가 적어도
+14 %입니다. 0.6을 고르는 데 쓰지 않은 다른 모델 다섯(미지수 34,000~127,000개)은 0.763 이하에 머뭅니다. 더 큰 비율은 짧은 풀이 일부를 일찍 멈춥니다
+(0.85는 10 % 넘었습니다). 이 하한은 풀이가 끝날 수 없는 때를 말할 뿐, 끝날 때를 말하지 않습니다. 첫
+호출에서 수렴하거나 나중에 무너지는 풀이는 예측하지 않습니다. 첫 호출 안에서 하한은 지금까지 쓴 시간의
+0.6의 세 배이므로, 반복은 늦어도 받은 시간의 약 36 % 지점에서 멈춥니다.
+
 ### 분해 크기 측정
 
 `galerkin.factorizations.record_factorizations(on_factor=None)`은 풀이의 메모리를 재기 위한 컨텍스트 관리자입니다.
