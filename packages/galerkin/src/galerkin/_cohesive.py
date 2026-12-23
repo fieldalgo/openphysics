@@ -37,6 +37,9 @@ MINIMUM_ZONE_ELEMENTS = 2.0
 RELEASED_FRACTION = 0.1
 #: a point that can still carry less than this fraction of its strength does not hold a part of the body
 HOLDING_FRACTION = 1e-6
+#: a softening point is let go when no substep can be taken and the energy it still has to release is at most this
+#: fraction of the smallest energy of an integration point
+LAST_ENERGY = 1e-4
 #: a point this close to its damage surface, as a fraction of the separation there, is on it
 ON_SURFACE = 1e-12
 #: half-width of the band, as a fraction of the mode I onset separation N/K, over which the closing
@@ -450,16 +453,52 @@ class LoadPath:
             dissipated_density(self.params, *mix.T, self.d_hist[grew], state[2][grew]) for mix in (start, end))))
         return energy, grew, end
 
+    def zone_after(self, state, grew, end):
+        """(onset and final separations where the damage last grew, elements across the softening zone) in ``state``."""
+        surface = self.surface.copy()
+        surface[grew] = end
+        shape = (len(self.area), -1)
+        softened = softened_fraction(state[2], surface, self.params).reshape(shape) @ self.corners.T
+        return surface, elements_across_the_zone(softened, state[2].reshape(shape), self.area,
+                                                 np.any((state[2] >= 1) & (self.d_hist < 1)))
+
+    def passes_over(self, solved, softening=None):
+        """The increment may have passed over a snap-back or an elastic stretch, into another equilibrium: halve it.
+
+        softening: the points that soften at the start of a dissipation-controlled substep. If they have all separated
+        and others grew, the path was perhaps elastic in between. An increment of the control displacement (None) is
+        too large if points separate in it while sound ones begin to soften, on a mesh too coarse for the softening
+        zone: with a finer one the front may cross elements in one increment, and the loads agree."""
+        state = solved[2]
+        if softening is not None:
+            return bool(np.all(state[2][softening] >= 1) and np.any((state[2] > self.d_hist) & ~softening))
+        if not (np.any((self.d_hist < 1) & (state[2] >= 1)) and np.any((self.d_hist <= 0) & (state[2] > 0))):
+            return False
+        return self.zone_after(state, *self.released(state)[1:])[1] < MINIMUM_ZONE_ELEMENTS
+
+    def let_go(self):
+        """The state in which the softening points with next to no energy left have separated, or None.
+
+        The dissipation control approaches the end of a softening point in ever smaller substeps, without reaching it:
+        no state releases more than what is left."""
+        damage, onset, final = self.state[2], self.state[4], self.state[5]
+        last = (damage > 0) & (self.below_surface() <= ON_SURFACE)
+        left = self.weight * dissipated_density(self.params, onset, final, damage, np.ones(len(damage)))
+        if not last.any() or left[last].max() > LAST_ENERGY * self.point_energy:
+            return None
+        before = self.d_hist
+        self.d_hist = np.where(last, 1.0, before)
+        try:
+            return self.newton_at_fixed_damage(self.c @ self.u)
+        finally:
+            self.d_hist = before
+
     def accept(self, solved):
         u, lam, state, _ = solved
         energy, grew, end = self.released(state)
         self.dissipated += energy
-        self.surface = self.surface.copy()
-        self.surface[grew] = end
-        shape = (len(self.area), -1)
-        softened = softened_fraction(state[2], self.surface, self.params).reshape(shape) @ self.corners.T
-        self.across = min(self.across, elements_across_the_zone(
-            softened, state[2].reshape(shape), self.area, np.any((state[2] >= 1) & (self.d_hist < 1))))
+        self.surface, across = self.zone_after(state, grew, end)
+        self.across = min(self.across, across)
         self.work += 0.5 * (lam + self.lam) * (self.f @ u - self.f @ self.u)
         self.u, self.lam, self.d_hist, self.state = u, lam, state[2], state
 
@@ -473,7 +512,7 @@ class LoadPath:
         while at != target:
             trial = target if abs(ds) >= abs(target - at) else at + ds
             solved = self.newton(self.c, 0.0, trial, False)
-            if solved is not None:
+            if solved is not None and not self.passes_over(solved):
                 self.accept(solved)
                 iters, subs, at = iters + solved[3], subs + 1, trial
                 ds *= 2.0
@@ -521,12 +560,17 @@ class LoadPath:
                 raise CohesiveConvergenceError(
                     f"load step {index} (control_displacement {float(target)!r} m) did not reach its control value "
                     f"in {MAX_ARC_LENGTH_SUBSTEPS} dissipation-controlled substeps", index)
-            solved = self.newton(0.5 * self.lam * self.f, -0.5 * (self.f @ self.u), tau, True, self.next_to_soften())
-            if (solved is None or self.released(solved[2])[0] < RELEASED_FRACTION * tau
+            softening = self.next_to_soften()
+            solved = self.newton(0.5 * self.lam * self.f, -0.5 * (self.f @ self.u), tau, True, softening)
+            if (solved is None or softening is not None and self.passes_over(solved, softening) or self.released(solved[2])[0] < RELEASED_FRACTION * tau
                     or direction * (self.c @ solved[0] - target) > 0):
                 tau /= 2.0
                 if tau >= tau_min:
                     continue
+                solved = self.let_go()
+                if solved is not None:
+                    self.accept(solved)
+                    return iters + solved[3], arcs + 1, False
                 # a part came loose here or at the smallest increment of the control displacement, or it was loose, or
                 # rested on the other one, before this step
                 loose = loose or self.loose or self.leaves_a_loose_part(self.state, contact=False)
@@ -551,7 +595,7 @@ class LoadPath:
             s_last = s_now
             if rising:                              # not inside the snap-back: try the target itself
                 direct = self.newton(self.c, 0.0, target, False)
-                if direct is not None:
+                if direct is not None and not self.passes_over(direct):
                     self.accept(direct)
                     return iters + direct[3], arcs, True
             if self.below_surface().min() > ON_SURFACE:

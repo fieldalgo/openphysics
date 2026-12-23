@@ -489,3 +489,20 @@ def test_enf_reload_from_zero_under_crack_mouth_control():
     assert r.control_displacement[-1] > up[-1]
     assert np.all(r.damage[-1] >= r.damage[-2]) and np.max(r.damage[-1] - r.damage[-2]) > 1e-3
     assert r.dissipated_energy_per_depth[-1] > r.dissipated_energy_per_depth[-2]
+
+
+@pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")
+@pytest.mark.parametrize("length, strength, toughness, end, both", [
+    (14e-3, 66.2e6, 96.0, 277e-6, True), (14e-3, 88.6e6, 285.0, 192e-6, False),     # another equilibrium before
+    (10e-3, 75.1e6, 203.0, 159e-6, True), (10e-3, 71.7e6, 229.0, 523e-6, False)])   # stopped before the last separation
+def test_on_a_coarse_interface_the_load_does_not_depend_on_the_steps(length, strength, toughness, end, both):
+    """Elements of 2 mm and a softening zone of about one of them: every increment stays on the path."""
+    mesh, interface = split_mesh_at_interface(two_arms(length, 1), lower_region="lower", upper_region="upper")
+    cohesive = CohesiveLaw2D(cohesive_stiffness=1e15, cohesive_normal_strength=strength, cohesive_shear_strength=strength,
+                             mode_i_fracture_energy=toughness, mode_ii_fracture_energy=2 * toughness)
+    loads = [solve_cohesive_zone_2d(
+        mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface, cohesive_law=cohesive,
+        prescribed_displacement=DCB_SUPPORT, load_pattern=DCB_PATTERN if both else {("top_end", 1): 1.0},
+        control_pattern=DCB_PATTERN, control_displacement=np.linspace(0, end, count + 1)[1:],
+        initial_damage=precrack(mesh, interface, 4e-3)).force_per_depth[-1] for count in (1, 4, 12)]
+    assert loads[1:] == pytest.approx(loads[:1] * 2, rel=1e-7)
