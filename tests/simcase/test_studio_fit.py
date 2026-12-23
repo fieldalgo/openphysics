@@ -80,18 +80,22 @@ def _slab():
 
 
 def _slab_no_sigma():
-    return c.SLAB, c.SLAB_SPEC, c.csv_text(c.slab_rows(0), sigmas=None)
+    """σ not given (t, s²; G2 B1), on the slab with two rows at one place (G2 B3: probes 2 and 3 both at 10 mm)."""
+    doc, spec, _csv = _same_place()
+    values = c.slab_rows(0)
+    values[3] = c.exact_temperature(0.010) + 0.03
+    return doc, spec, c.csv_text(values, sigmas=None)
 
 
 def _slab_bound():
     q = {**c.Q_FLUX, "upper": "1.5e4 W/m^2", "start": "1e4 W/m^2"}
-    return c.SLAB, {"parameters": [c.K, q], "data": {"result": "derived.T"}}, c.SLAB_CSV
+    return c.SLAB, {"parameters": [{**c.K, "start": "2 W/(m K)"}, q], "data": {"result": "derived.T"}}, c.SLAB_CSV
 
 
 def _slab_fine():
     doc = copy.deepcopy(c.SLAB)
     doc["mesh"]["element_size"] = "0.5 mm"
-    return doc, c.SLAB_SPEC, c.SLAB_CSV
+    return doc, c.NEAR_SPEC, c.SLAB_CSV
 
 
 def _held():
@@ -116,7 +120,7 @@ def _no_source():
     """The slab's data (with its source) fitted by the same document without a source."""
     doc = copy.deepcopy(c.SLAB)
     del doc["physics"]["heat"]["heat_source_density"]
-    return doc, c.SLAB_SPEC, c.SLAB_CSV
+    return doc, c.NEAR_SPEC, c.SLAB_CSV
 
 
 def _reaches():
@@ -128,7 +132,7 @@ def _reaches():
 def _off_segment():
     doc = copy.deepcopy(c.SLAB)
     doc["results"]["derived"][0]["points"][2] = ["10 mm", "1.5 mm"]
-    return doc, c.SLAB_SPEC, c.SLAB_CSV
+    return doc, c.NEAR_SPEC, c.SLAB_CSV
 
 
 def _same_place():
@@ -136,21 +140,23 @@ def _same_place():
     doc["results"]["derived"][0]["points"][3] = ["10 mm", "1 mm"]
     values = c.slab_rows(0)
     values[3] = c.exact_temperature(0.010) + 0.03
-    return doc, c.SLAB_SPEC, c.csv_text(values)
+    return doc, c.NEAR_SPEC, c.csv_text(values)
 
 
 def _units():
+    """Rows in K, degC and mK (G14), on the slab with one probe point off the segment (G2 B3: the rows view)."""
+    doc = _off_segment()[0]
     values = c.slab_rows(0)
     texts = [values[0], values[1] - 273.15, values[2] * 1e3, values[3], values[4] - 273.15]
-    return c.SLAB, c.SLAB_SPEC, c.csv_text(texts, units=["K", "degC", "mK", "K", "degC"],
+    return doc, c.NEAR_SPEC, c.csv_text(texts, units=["K", "degC", "mK", "K", "degC"],
                                            sigmas=[0.05, 0.05, 50.0, 0.05, 0.05])
 
 
-CASES = {"slab": _slab, "no_sigma": _slab_no_sigma, "bound": _slab_bound, "fine": _slab_fine, "held": _held,
+CASES = {"slab": _slab, "no_sigma": _slab_no_sigma, "bound": _slab_bound, "fine": _slab_fine,
          "bar": lambda: (c.BAR, c.BAR_SPEC, c.BAR_CSV),
          "not_converged": lambda: (c.SLAB, {**c.SLAB_SPEC, "max_evaluations": 3}, c.SLAB_CSV),
          "run_failed": lambda: (c.SLAB, {**c.SLAB_SPEC, "max_nodes": 10}, c.SLAB_CSV),
-         "withheld": _withheld_and_conditional, "no_source": _no_source, "reaches": _reaches, "off_segment": _off_segment, "same_place": _same_place, "units": _units}
+         "withheld": _withheld_and_conditional, "no_source": _no_source, "reaches": _reaches, "units": _units}
 
 
 # -- G1 ----------------------------------------------------------------------------------------------
@@ -286,10 +292,10 @@ def test_g2_b3_the_curve_at_the_rows_is_the_fit_and_the_segment_cases(client):
     print(f"G2 B3: the curve at the rows against the fit's model: {error:.3e}")
     assert record["curve"]["view"] == "segment" and error <= 1e-12
     assert record["curve"]["rows_x"] == [0.0, 4.0, 8.0, 12.0, 16.0] and len(record["curve"]["x"]["values"]) == 101
-    off = routed(client, "off_segment")[4]
+    off = routed(client, "units")[4]                 # one probe off the segment (and rows in K, degC, mK)
     assert off["curve"]["view"] == "rows" and off["curve"]["at_rows"] is None and off["curve"]["runs"] == 0
     assert off["curve"]["band"] is not None          # the rows view's band from the fit's own runs
-    same = routed(client, "same_place")[4]
+    same = routed(client, "no_sigma")[4]             # probes 2 and 3 at one place (and σ not given)
     assert same["curve"]["view"] == "segment" and same["curve"]["rows_x"][2] == same["curve"]["rows_x"][3] == 8.0
     assert same["curve"]["x"]["values"] == record["curve"]["x"]["values"]
 
@@ -386,7 +392,11 @@ def test_g3_the_geometry_leaves_are_listed_with_the_fit_refusal_and_another_kind
 
 # -- G4 ----------------------------------------------------------------------------------------------
 
-def test_g4_cancel_during_a_jacobian_ends_the_child_and_keeps_nothing(client):
+def test_g4_cancel_during_a_jacobian_ends_the_child_and_keeps_nothing(client, tmp_path, monkeypatch):
+    """Cancel ends the child within 2 s, keeps no record and leaves no temp folder; the next fit runs."""
+    import tempfile
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     doc = copy.deepcopy(c.SLAB)
     doc["mesh"]["element_size"] = "0.1 mm"
     reply = client.post("/api/fit/run", json=c.body(doc, c.SLAB_SPEC, c.SLAB_CSV))
@@ -406,26 +416,14 @@ def test_g4_cancel_during_a_jacobian_ends_the_child_and_keeps_nothing(client):
     assert answer["status"] == "cancelled" and not process.is_alive() and gone <= 2.0
     assert client.get(f"/api/fit/runs/{run_id}").json()["status"] == "cancelled"
     assert client.get(f"/api/fit/runs/{run_id}/record").status_code == 409
-    status, record = c.route(client, c.BAR, c.BAR_SPEC, c.BAR_CSV)
-    assert status["status"] == "done" and record["fit"]["status"] == "converged"
-
-
-def test_g4_cancel_leaves_no_temp_folder(client, tmp_path, monkeypatch):
-    import tempfile
-    monkeypatch.setenv("TMPDIR", str(tmp_path))
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    doc = copy.deepcopy(c.SLAB)
-    doc["mesh"]["element_size"] = "0.1 mm"
-    run_id = client.post("/api/fit/run", json=c.body(doc, c.SLAB_SPEC, c.SLAB_CSV)).json()["run"]
-    start = time.monotonic()
-    while client.get(f"/api/fit/runs/{run_id}").json()["runs"] < 2:
-        assert time.monotonic() - start < 120
-        time.sleep(0.02)
-    assert client.post(f"/api/fit/runs/{run_id}/cancel").json()["status"] == "cancelled"
-    asked = time.monotonic()
     while list(tmp_path.glob("studio-fit-*")) and time.monotonic() - asked < 10:
         time.sleep(0.05)
-    assert list(tmp_path.glob("studio-fit-*")) == []
+    assert list(tmp_path.glob("studio-fit-*")) == []                       # Cancel leaves no temp folder
+    if "units" in _ROUTED:                                                 # the next fit: G14's, shared when unrun
+        status, record = c.route(client, c.BAR, c.BAR_SPEC, c.BAR_CSV)
+    else:
+        status, record = routed(client, "units")[3:]
+    assert status["status"] == "done" and record["fit"]["status"] == "converged"
 
 
 def test_g4_a_server_exiting_mid_fit_ends_the_child_and_deletes_its_folder(tmp_path):
@@ -490,7 +488,7 @@ def test_g7_the_statuses_are_shown_as_such(client):
     q = next(r for r in bound["rows"] if r["name"] == "q")
     assert [f["flag"] for f in q["flags"]] == ["at the upper bound"] and q["interval"] is None
     assert "data-fit-band" in bound["svg"]
-    held = routed(client, "held")[4]
+    held = routed(client, "withheld")[4]                 # Q and k not determined (and TL conditional on them; G8 b)
     shown = c.page({"action": "view", "record": held})
     flags = {r["name"]: [f["flag"] for f in r["flags"]] for r in shown["rows"]}
     print("G7 held pair:", flags, held["fit"]["singular_values"])
