@@ -96,7 +96,7 @@ def test_b2_the_mass_law_against_its_closed_band_mean(mass):
     for steps in (2, 4, 8):
         f = B.sweep(-10, 5, steps)
         rows = simcase.band_average(f, np.abs(through(f, mass)) ** 2, through(f, mass), transmission_loss=True)
-        assert [r["nominal"] for r in rows] == [B.nominal(x) for x in range(-10, 6)] and {r["resolution"] for r in rows} == {"resolved"}
+        assert [r["nominal"] for r in rows] == [B.nominal(x) for x in range(-10, 6)] and {r["resolution"] for r in rows} == {"resolved" if steps > 2 else "not judged"}
         worst[steps] = max(abs(r["value"] - mass_law(mass, r["lower"], r["upper"])) for r in rows)
     assert worst[2] < 0.03 and worst[4] < 0.01
     assert 3.6 < worst[2] / worst[4] < 4.4 and 3.6 < worst[4] / worst[8] < 4.4
@@ -152,7 +152,7 @@ def absorbed_in(row):
 
 
 def test_b4_b6_too_few_frequencies_give_a_wrong_band_value_with_a_warning_whose_advice_cures_it():
-    result = solve(narrow_absorber(bands(250, 400, 3)))
+    result = solve(narrow_absorber(bands(200, 630, 3)))
     rows = result.summary()["bands"]["sound_absorption_coefficient"]
     wrong = [r for r in rows if abs(r["value"]["value"] - absorbed_in(r)) > 0.02]
     assert wrong and [r for r in rows if r["resolution"] == "unresolved"] == wrong
@@ -235,6 +235,95 @@ def test_a_fit_larger_than_the_wave_that_arrives_is_not_a_judge():
     assert all((row["resolution"], row["fitted_value"]) == ("not judged", None) and row["value"] is not None for row in rows if row["impossible"])
     louder = r(f) * 1.01 / np.abs(r(f)).max()                                  # solved values above 1 already: then the rule says nothing
     assert not any(row["impossible"] for row in simcase.band_average(f, 1 - np.abs(louder) ** 2, louder))
+
+
+# ----------------------------------------------------------------------------- a fit that must not be believed (amendments 3 and 4)
+
+def films(masses, gaps):
+    """What limp films (kg/m^2) with air (m) between them let through to a rho c end: transfer matrices."""
+    def out(f):
+        w = 2 * np.pi * np.asarray(f, dtype=float)
+        a, b, c, d = np.ones_like(w) + 0j, np.zeros_like(w) + 0j, np.zeros_like(w) + 0j, np.ones_like(w) + 0j
+        for mass, gap in zip(masses, (*gaps, None)):
+            z = -1j * w * mass / RC
+            b, d = a * z + b, c * z + d
+            if gap is not None:
+                co, si = np.cos(w / C * gap), -1j * np.sin(w / C * gap)
+                a, b, c, d = a * co + b * si, a * si + b * co, c * co + d * si, c * si + d * co
+        return 2 / (a + b + c + d)
+    return out
+
+
+def loss_rows(t, steps):
+    f = np.array(B.sweep(-10, 5, steps))
+    return simcase.band_average(f, np.abs(t(f)) ** 2, t(f), transmission_loss=True), f
+
+
+@pytest.mark.parametrize("masses, gaps, steps, band, wrong, why", [
+    ((2.0, 2.0, 0.5), (0.15, 0.3), 2, 3150, 50, "fewer than 3 frequencies per band"),
+    ((0.5, 0.2, 0.1), (0.15, 0.3), 2, 2500, 15, "fewer than 3 frequencies per band"),
+    ((0.66, 1.44, 0.54), (0.5, 0.2), 4, 3150, 40, "does not predict a frequency it is not shown")])
+def test_a_band_far_off_is_not_called_resolved(masses, gaps, steps, band, wrong, why):
+    """The review's two ducts of three films, 57 and 21 dB off and called resolved, and one with 21 terms for 65 frequencies, 45 dB off."""
+    t = films(masses, gaps)
+    rows, f = loss_rows(t, steps)
+    fit = B.RationalFit(f, t(f))
+    assert fit.settled
+    row = next(r for r in rows if r["nominal"] == band)
+    x = np.linspace(row["lower"], row["upper"], 2000001)
+    true = -10 * math.log10(np.trapezoid(np.abs(t(x)) ** 2, x) / (x[-1] - x[0]))
+    assert row["value"] - true > wrong
+    assert row["resolution"] == "not judged" and row["fitted_value"] is None and why in row["doubt"]
+
+
+def test_a_fit_with_too_many_terms_vouches_for_nothing():
+    t = films((2.0, 2.0, 0.5), (0.15, 0.3))
+    f = np.array(B.sweep(-3, 3, 3))
+    rows = simcase.band_average(f, np.abs(t(f)) ** 2, t(f), transmission_loss=True)
+    fit = B.RationalFit(f, t(f))
+    terms = len(fit.z)
+    assert fit.settled and B.MOST_TERMS * len(f) < terms <= len(f) / 2
+    for row in rows:
+        assert row["resolution"] != "resolved" and row["fitted_value"] is None
+        assert row["impossible"] or f"{terms} terms for {len(f)} frequencies" in row["doubt"]
+
+
+def test_no_miss_in_random_ducts_with_films():
+    """A tenth of the held-out sets (i) and (ii), 4 per band: a band that is wrong is never called resolved, and most right ones are."""
+    draw = np.random.default_rng(77001)
+    wrong = right = kept = 0
+    for low, high, near, far in [(0.1, 5, 0.05, 0.3)] * 6 + [(0.5, 10, 0.1, 0.6)] * 6:
+        t = films(np.exp(draw.uniform(math.log(low), math.log(high), 3)), draw.uniform(near, far, 2))
+        fine = np.concatenate([np.linspace(B.edge(x), B.edge(x + 1), 20001) for x in range(-10, 6)]).reshape(16, -1)
+        for row, x in zip(loss_rows(t, 4)[0], fine):
+            off = abs(row["value"] + 10 * math.log10(np.trapezoid(np.abs(t(x)) ** 2, x) / (x[-1] - x[0]))) > B.DECIBELS
+            assert not (off and row["resolution"] == "resolved")
+            wrong, right, kept = wrong + off, right + (not off), kept + (not off and row["resolution"] == "resolved")
+    assert wrong > 50 and kept > 0.95 * right
+
+
+def test_the_warning_sends_nobody_away_with_a_number_it_cannot_vouch_for():
+    """Three films in a duct as a document: at 2 per band no fitted value anywhere, and every message asks to solve and read again."""
+    d = example("screen_absorber")
+    (tube,), e = d["geometry"]["components"].values(), sound(d)
+    del e["absorption"]
+    e["frequency"] = bands(200, 1250, 2)
+    result = solve({**d, "physics": {"sound": {**e, "absorption": {"at": "left"}}}})
+    rows = result.summary()["bands"]["sound_absorption_coefficient"]
+    notes = [n for n in result.doc.diagnostics if n.code == "W-BAND-RESOLUTION"]
+    assert len(notes) == len(rows) == 9 and all(r["fitted_value"] is None and r["resolution"] != "resolved" for r in rows)
+    for n in notes:
+        assert "Solve again with" in str(n.message) and "fewer than 3 frequencies per band" in str(n.message) and "but about" not in str(n.message)
+
+
+def test_not_judged_ends_a_strict_run_with_3(tmp_path):
+    from simcase.cli import main
+    d = example("perforated_absorber")
+    for steps, code in ((2, 3), (8, 0)):
+        sound(d)["frequency"] = bands(400, 1000, steps)
+        path = tmp_path / f"{steps}.json"
+        path.write_text(json.dumps(d), encoding="utf-8")
+        assert main(["run", str(path), "--strict", "--quiet", "--out", str(tmp_path / f"out{steps}")]) == code
 
 
 def test_the_run_counts_its_bands():
@@ -334,15 +423,15 @@ def test_a_list_of_frequencies_is_averaged_when_asked():
 
 def test_the_3d_kind_gives_the_bands_of_its_absorption():
     d = example("perforated_tube_3d")
-    sound(d)["frequency"] = bands(400, 500, 4)
+    sound(d)["frequency"] = bands(400, 630, 5)
     result = solve(d)
     summary = result.summary()
     own = [r["sound_absorption_coefficient"]["value"] for r in summary["frequencies"]]
     rows = summary["bands"]["sound_absorption_coefficient"]
-    assert [r["nominal_frequency"]["value"] for r in rows] == [400, 500] and {r["resolution"] for r in rows} == {"resolved"}
+    assert [r["nominal_frequency"]["value"] for r in rows] == [400, 500, 630] and {r["resolution"] for r in rows} == {"resolved"}
     f = result.frequency
     for i, r in enumerate(rows):
-        assert r["value"]["value"] == pytest.approx(np.trapezoid(own[4 * i:4 * i + 5], f[4 * i:4 * i + 5]) / (f[4 * i + 4] - f[4 * i]), rel=1e-12)
+        assert r["value"]["value"] == pytest.approx(np.trapezoid(own[5 * i:5 * i + 6], f[5 * i:5 * i + 6]) / (f[5 * i + 5] - f[5 * i]), rel=1e-12)
         assert abs(r["fitted_value"]["value"] - r["value"]["value"]) < 0.02
     assert any("per one-third octave band" in line for line in result.log)
     del sound(d)["absorption"]
