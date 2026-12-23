@@ -149,7 +149,7 @@ def _extrude_estimate(data, model, comp) -> Mesh3DEstimate:
     from . import thermal3d
     thermal3d.refuse_extrude_controls(data)
     limit = _engine._mesh_options(data, comp)["element_count_limit"]
-    found = thermal3d.extrude_count(model, comp, thermal3d._element_size(data, model, comp))
+    found = thermal3d.extrude_count(model, comp, thermal3d._element_size(data, comp))
     n, exact = found["tetrahedra"], found["exact"]
     if n > limit:
         raise thermal3d.extrude_limit_error(comp, n, limit, exact=exact)
