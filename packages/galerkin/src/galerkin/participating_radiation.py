@@ -24,7 +24,8 @@ from scipy.sparse.linalg import splu
 from ._heat_kernels import scalar_boundary_system as _scalar_boundary_system
 from ._heat_newton import HeatNewtonError
 from ._p2_boundary import expand_tags
-from ._participating_inputs import AngularQuadrature, check_method, medium_boundary, medium_coefficients
+from ._participating_inputs import (AngularQuadrature, check_method, medium_boundary, medium_coefficients,
+                                    refuse_on_symmetry)
 from ._participating_transfer import (BLACK, ISOTROPIC, Diffusion, DiffusionPreconditioner, GmresError, Mesh2,
                                       Transport, gmres, isolated_cells)
 from ._public import ResultSurface, outward_from_inward, refuse_text
@@ -330,7 +331,7 @@ def solve_conduction_radiation(mesh, *, thermal_conductivity, absorption_coeffic
     thermal_conductivity (> 0) in W/(m K) is a scalar or per region; prescribed_temperature maps nodes or edge
     tags to K; heat_source_density, inward_heat_flux and convection are those of
     ``galerkin.thermal.solve_steady_heat``, and each connected part needs a prescribed temperature or a positive
-    heat transfer coefficient. wall_radiation maps every exterior edge tag that is no symmetry line to its emissivity:
+    heat transfer coefficient; none of these may lie on a symmetry line. wall_radiation maps every exterior edge tag that is no symmetry line to its emissivity:
     a wall has the temperature of the medium's nodes on it, takes up the radiation it absorbs and passes the
     heat on by conduction, convection or its prescribed temperature. Other arguments as
     ``solve_radiative_transfer``. Newton's method on the exact tangent; HeatNewtonError if it fails.
@@ -350,6 +351,8 @@ def solve_conduction_radiation(mesh, *, thermal_conductivity, absorption_coeffic
         k = finite_scalar(thermal_conductivity, "thermal_conductivity")
         if k <= 0:
             raise ValueError("thermal_conductivity must be a finite scalar > 0")
+    refuse_on_symmetry(mesh, symmetry, prescribed_temperature=prescribed_temperature, inward_heat_flux=inward_heat_flux,
+                       convection=convection)
     prescribed = _prescribed(mesh, prescribed_temperature, grid.n)
     count = int(labels.max())+1
     anchors, constrained = [0.0]*count, np.zeros(count, dtype=bool)
