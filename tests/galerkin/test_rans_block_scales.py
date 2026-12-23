@@ -94,3 +94,71 @@ def test_an_outlet_held_only_tangentially_needs_no_gauge():
     assert problem(parabola).gauge          # enclosed: velocity held on every edge
     assert not problem((None, 0.0)).gauge   # the free u on x = 4 is the normal component: it fixes the pressure
     assert problem((0.0, None)).gauge       # the free v on x = 4 is tangential: it does not
+
+
+# ----------------------------------------------------------------------------- the gauge's net flux and nearly
+# axis-parallel edges (review of 2026-12-23): the gauge's multiplier took up a defect of the held boundary flux and
+# removed mass silently, and an edge turned by 2e-9 counted as an outlet, which left the pressure undetermined
+
+def _full(factor):
+    return lambda x, y: np.stack([factor * 12 * y * (1 - y), 0 * y], axis=-1)        # 2.0 m^2/s on 0 < y < 1
+
+
+def _half(factor):
+    return lambda x, y: np.stack([factor * 1.5 * (1 - y ** 2), 0 * y], axis=-1)      # 1.0 m^2/s, wall at y = 1
+
+
+def _solve_channel(velocity, walls, mesh=None):
+    mesh = rectangle_mesh(8.0, 1.0, 32, 8) if mesh is None else mesh
+    return solve_rans_spalart_allmaras_2d(mesh, mass_density=1.0, dynamic_viscosity=0.1, wall_tags=walls,
+                                          prescribed_velocity=velocity,
+                                          prescribed_spalart_allmaras_working_variable={"left": 0.0},
+                                          initial_velocity=(1.0, 0.0))
+
+
+@pytest.mark.parametrize("velocity,walls", [
+    pytest.param({"left": _full(1.0), "right": (0.0, None)}, ("bottom", "top"), id="outlet-held-shut"),
+    pytest.param({"left": _full(1.0), "right": _full(0.99)}, ("bottom", "top"), id="outlet-1-percent-short"),
+    pytest.param({"left": _half(1.0), "right": _half(0.95), "bottom": (None, 0.0)}, ("top",),
+                 id="half-channel-5-percent-short")])
+def test_held_velocities_that_do_not_balance_are_refused_under_the_gauge(velocity, walls):
+    with pytest.raises(ValueError, match="must carry zero net flux"):
+        _solve_channel(velocity, walls)
+
+
+def test_balanced_held_velocities_run_under_the_gauge():
+    r = _solve_channel({"left": _full(1.0), "right": _full(1.0)}, ("bottom", "top"))
+    shear = float(np.interp(4.0, r.wall_points["bottom"][:, 0], r.wall_shear_stress["bottom"]))
+    assert shear == pytest.approx(0.1 * 12, rel=1e-6)                                # mu du/dy at the wall
+
+
+def _turned_half_channel(theta):
+    base = rectangle_mesh(8.0, 1.0, 32, 8)
+    c, s = np.cos(theta), np.sin(theta)
+    mesh = Mesh(np.asarray(base.nodes) @ np.array([[c, -s], [s, c]]).T, base.triangles, base.boundary,
+                base.boundary_edges)
+
+    def profile(x, y):                                       # along x, over the turned channel's width
+        eta = np.clip(-x * s + y * c, 0.0, 1.0)
+        u = np.where(np.abs(eta - 1) < 1e-9, 0.0, 1.5 * (1 - eta ** 2))
+        return np.stack([u, 0 * u], axis=-1)
+    return solve_rans_spalart_allmaras_2d(mesh, mass_density=1.0, dynamic_viscosity=0.05, wall_tags=("top",),
+                                          prescribed_velocity={"left": profile, "right": profile, "bottom": (None, 0.0)},
+                                          prescribed_spalart_allmaras_working_variable={"left": 0.0},
+                                          initial_velocity=profile)
+
+
+@pytest.mark.parametrize("theta", [pytest.param(1e-12, marks=pytest.mark.slow), 2e-9,
+                                   pytest.param(1e-8, marks=pytest.mark.slow), 1e-6,
+                                   pytest.param(1e-4, marks=pytest.mark.slow), 1e-3])
+def test_a_slightly_turned_symmetry_line_keeps_the_gauge(theta, record_property):
+    r = _turned_half_channel(theta)
+    shear = np.asarray(r.wall_shear_stress["top"])
+    record_property("shear", (float(shear.min()), float(shear.max())))
+    assert np.all(np.abs(shear - 0.15) <= 3e-3 * 0.15)       # Poiseuille 2 mu U_max / H; the data are along x
+    assert float(np.max(np.abs(r.pressure))) < 1.0
+
+
+def test_a_symmetry_line_turned_beyond_the_tangential_bound_is_refused():
+    with pytest.raises(ValueError, match="neither tangential"):
+        _turned_half_channel(1e-2)
