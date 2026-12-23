@@ -2410,7 +2410,8 @@ Checks:
 
 Choose **Library → 2D physics** to run a 2D problem on its own page. The page is a shell over problem types; each
 type is an adapter that gives its values, fields and boundary rows, and the page draws them the same way. This
-release has three adapters: steady flow, [topology optimization and periodic cells](#2d-physics-topology-optimization-and-periodic-cells).
+release has four adapters: steady flow, [topology optimization and periodic cells](#2d-physics-topology-optimization-and-periodic-cells),
+and [electrostatic actuation](#2d-physics-electrostatic-actuation).
 This section describes the page with the flow adapter: the two document types of [2D flow](flow2d.md), `flow.stokes2d` and
 `flow.navier_stokes2d` (planar or axisymmetric), through `/api/physics2d/run`. It opens with the channel past a post.
 
@@ -2515,6 +2516,54 @@ caught. In Chromium at 1440 × 900 and 1280 × 800 the three shipped examples op
 policy violation or horizontal scroll. Not run: other browsers, Windows, macOS.
 
 - `tests/simcase/test_studio_physics2d_solids.py`; `tools/studio_browser/physics2d_solids_browser.mjs` (a local browser check).
+
+### 2D physics: electrostatic actuation
+
+The same page opens, edits and runs [`em.electrostatic_actuation2d`](em_electrostatic_actuation2d.md) documents, from **File ›
+Open**, **Open document**, **Open example** or **Problem types** (which opens the first example of the type chosen): an elastic
+electrode pulled to a grounded one. It answers first up to which voltage the electrode holds.
+
+- **Usable voltage limit** stands above everything else, with its reason. Where another motion, such as surface ripples, gives way
+  before the voltage maximum, the block says that the maximum is not a safe limit and what share of it the usable limit is. Where no
+  limit was found it says so and where the curve ended. A coarse mesh can put the limit too high; the block repeats the
+  document's note on that.
+- **Voltage – travel** draws the curve: solid where the solid is stable, dashed where it is not, with the usable limit, the
+  voltage maximum and the requested voltages marked. A requested voltage without a stable state is marked on the voltage axis. A
+  click or the arrow keys read a point.
+- **Requested voltages**: status, displacement, travel, force, charge and sensitivity; with **Natural frequencies** set, a second
+  table gives them with the voltage held. A number that does not exist is a dash beside a status that says why.
+- **State** chooses a requested voltage and **Colour by** |u|, u_x or u_y of it, or of a mode, drawn on the original shape. Only the
+  solid is painted: what moves in the gap is the mesh. The shapes of modes are scaled by the mass, so their size means nothing.
+- **Edit**: the requested voltages, the largest travel, the number of modes, Young's modulus, Poisson's ratio and density of
+  the solid, the permittivity of the gap and the element size. The shape, supports and ground are edited in the document.
+- **Korean**: this adapter's page also speaks Korean (the language box, or `?lang=ko`); the engine's detailed sentences stay in English.
+
+A mesh above 5,000 triangles is refused before the solve. The time grows faster than the mesh: with one thread of a cloud machine, finding the limit alone
+took 50 s for a stiff beam of 4,644 triangles and 224 s for a soft layer of 5,146.
+Voltages and modes add to that (the beam with three voltages and three modes: 239 s); after 15 minutes the page says that the run still goes on, and **Cancel** ends it. A document whose fields
+would not fit in a record of 8 MB is refused before the solve, and names the voltages or the modes. The page has no editing of shapes, no
+deformed shape, no field in the gap, no progress of a run, no 3D and no axisymmetric component.
+
+Criteria SA1 to SA15 were fixed on 2026-12-23 before the implementation; Linux, Python 3.12:
+
+| Check | Result |
+|---|---|
+| The page's run against `simcase.run`: every array by SHA-256, the limit, tables and curve | equal bit for bit |
+| Shown texts against the record, six digits; missing numbers | equal; a dash and a status each |
+| Painted values against numpy; pixels of the gap | within 1e-6 of the largest; none painted |
+| The curve's points on the drawing; solid and dashed parts | within 0.5 px; as `curve_stable` |
+| Refusals in the kind's words at their value's row | ten of ten |
+| Warnings of the document and the run | all shown |
+| Save, open and save again | byte for byte |
+| Injected faults | seven of seven caught |
+| Chromium at 1440 × 900 and 1280 × 800, three examples | no console error, policy violation or horizontal overflow |
+| The other adapter's tests unchanged | the lists of the page's adapters name one more |
+| New fast tests, at most 20 s | 10 s |
+
+Not run: other browsers, Windows, macOS, installed wheels.
+
+- `tests/simcase/test_studio_physics2d_actuation.py`, `studio_physics2d_actuation.cjs`;
+  `tools/studio_browser/physics2d_actuation_browser.mjs` (a local browser check).
 
 ## Particles and rays
 

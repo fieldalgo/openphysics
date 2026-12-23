@@ -665,8 +665,7 @@ def _headless_thermal_type(doc):
                                     "mechanics.prestressed_modes3d", "mechanics.rotating_modes3d",
                                     "mechanics.homogenization3d", "thermal.homogenization3d",
                                     "mechanics.cohesive2d",
-                                    "thermoelectric.steady3d", "thermoelectric.transient3d",
-                                    "em.electrostatic_actuation2d")), None)
+                                    "thermoelectric.steady3d", "thermoelectric.transient3d")), None)
 
 
 def _require_studio_physics(doc: Document):
