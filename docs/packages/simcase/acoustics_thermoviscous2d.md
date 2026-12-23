@@ -91,7 +91,8 @@ with `particle_velocity` (F, N + E, 2) and `temperature_change` (F, N + E) at th
 - with `transmission`: `pressure_transfer_ratio` = p(to)/p(from); `power_transmission_coefficient`, the power absorbed at `to`
   over that of the plane wave arriving at `from`, taken as (p − ρc v_n)/2 of the means there; and `transmission_loss` in dB. They
   assume plane waves at `from`. The loss is the usual one only when `to` has Z = ρc; otherwise that end reflects and
-  `W-TRANSMISSION-END` says so;
+  `W-TRANSMISSION-END` says so. It also reports a coefficient above 1, which means
+  that another drive feeds `to` or that no plane wave arrives at `from`;
 - the layer thicknesses and, for `resolved`, both resolution ratios per wall.
 
 `engine_warnings` lists every warning of the engine with its frequency. The formats are `acoustics.thermoviscous2d-result-v1` with the layouts

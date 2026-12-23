@@ -556,6 +556,40 @@ def solve_full(b, gas, velocity, pressure, impedance, boundary_temperature_chang
 
 # -- the boundary-layer condition --------------------------------------------------------------
 
+def _split_reactions(b, x, reaction, tags):
+    """{tag: int dp/dn} over touching prescribed-pressure boundaries: the reactions of the dofs of each, those shared by
+    two divided between their edges.
+
+    An edge's part is its own int dp/dn phi of the solution plus a share, by int phi, of what those parts miss of the
+    reaction, so the parts add up to it exactly and a uniform flow divides exactly."""
+    index = {tag: b.groups["prescribed_acoustic_pressure", tag] for tag in tags}
+    dofs = {tag: np.unique(b.dofs[i]) for tag, i in index.items()}
+    out = {tag: reaction[d].sum() for tag, d in dofs.items()}
+    count = np.zeros(b.n2, dtype=int)
+    for d in dofs.values():
+        count[d] += 1
+    shared = np.flatnonzero(count > 1)
+    if not len(shared):
+        return out
+    grad = _p2.affine_geometry(b.mesh)[0]
+    parts = {int(d): [] for d in shared}
+    for tag, edges in index.items():
+        for e in edges[np.isin(b.dofs[edges], shared).any(axis=1)].tolist():
+            t = b.owner[e]
+            bary = 1 / 3 + (b.points[e] - b.p[b.t[t]].mean(axis=0)) @ grad[t].T
+            slope = np.einsum("sid,i,d->s", _p2.basis_gradients(grad[t:t + 1], bary)[0], x[b.space.cells[t]], b.normal[e])
+            for local, d in enumerate(b.dofs[e].tolist()):
+                if d in parts:
+                    size = b.measure[e] * _TRACE[:, local]
+                    parts[d].append((tag, complex(size @ slope), float(size.sum())))
+    for d, rows in parts.items():
+        rest, size = reaction[d] - sum(f for _t, f, _m in rows), sum(m for _t, _f, m in rows)
+        for tag in {tag for tag, _f, _m in rows}:
+            mine = sum(f + rest * m / size for name, f, m in rows if name == tag)
+            out[tag] += complex(mine - reaction[d])
+    return out
+
+
 def solve_layer(b, gas, velocity, pressure, impedance):
     """(p (n2,), powers, {tag: int v_n}) of the Helmholtz equation with, on the walls (n outward),
     dp/dn = -(1 + i)/2 [delta_v lap_t p - (gamma - 1) delta_t k^2 p]."""
@@ -590,14 +624,15 @@ def solve_layer(b, gas, velocity, pressure, impedance):
               "acoustic_input_power": -0.5 * _work(x, source / (1j * w * gas.rho)),
               "impedance_absorbed_power": 0.5 * _energy(x, absorbed)}
     flow = {}
+    reacted = _split_reactions(b, x, matrix @ x - load, pressure)
     for (name, tag), index in b.groups.items():
         ones = b.edge_load(index, np.ones(len(index)))
         if name == "outward_normal_velocity":
             flow[tag] = complex(velocity[tag] * ones.sum())
         elif name == "specific_acoustic_impedance":
             flow[tag] = complex(ones @ x / impedance[tag])
-        elif name == "prescribed_acoustic_pressure":                         # the reacted flux of its own dofs
-            flow[tag] = complex((matrix @ x - load)[np.unique(b.dofs[index])].sum() / (1j * w * gas.rho))
+        elif name == "prescribed_acoustic_pressure":                         # the reacted flux
+            flow[tag] = complex(reacted[tag] / (1j * w * gas.rho))
     return x, powers, flow
 
 
