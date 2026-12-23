@@ -34,6 +34,8 @@
   `3d` 구성 요소 하나, 재료별 E·ν·밀도, fixed·roller 지지, 가장 낮은 모드
 - [설계 스펙트럼에 대한 3D 구성 요소의 최대 응답(`mechanics.response_spectrum3d`)](../packages/simcase/mechanics_response_spectrum3d.md):
   밑면이 흔들리는 `3d` 구성 요소 하나, 가장 낮은 모드들을 SRSS나 CQC로 합침
+- [랜덤 기저 진동에 대한 3D 구성 요소의 RMS 응답(`mechanics.random_vibration3d`)](../packages/simcase/mechanics_random_vibration3d.md):
+  밑면이 흔들리는 `3d` 구성 요소 하나, 단측 가속도 밀도, 이름을 준 절점의 응답 밀도
 - [지지된 3D 구성 요소의 선형 좌굴(`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν, fixed·roller 지지, 하중의 가장 낮은 양의 하중 배수
 - [3D 구성 요소의 위상 최적화(`mechanics.topology3d`)](../packages/simcase/mechanics_topology3d.md):

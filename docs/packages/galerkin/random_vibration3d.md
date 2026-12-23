@@ -89,4 +89,4 @@ The [example](../../../examples/galerkin/cantilever_random_vibration_3d.py) shak
 - Stress PSDs are given per component. A von Mises RMS is not a linear response and is not given. Peak factors, zero-crossing rates and fatigue are not provided.
 - The model is linear, small-strain elasticity about an unstressed configuration. Gaussian statistics are assumed only when you interpret RMS values as standard deviations.
 
-[Natural frequencies and mode shapes](structural_modes3d.md) · [Harmonic response](structural_harmonic3d.md)
+[Natural frequencies and mode shapes](structural_modes3d.md) · [Harmonic response](structural_harmonic3d.md) · [As a simcase document](../simcase/mechanics_random_vibration3d.md)
