@@ -54,7 +54,7 @@ export const STRINGS=Object.freeze({
   absence:'A run without these warnings is not thereby accurate: they check the energy balance and the penetration only.',
   hint:'In a contact run with this warning, lower contact_step_limit to 0.35 or 0.25. The energy is made where face nodes enter and leave contact, and it grows steeply with omega_c dt.',
   steps_taken:'Steps taken',rollbacks:'rollbacks',largest_u:'Largest |u| (every output)',largest_v:'Largest |v| (every output)',
-  final_k:'Kinetic energy at the end',outputs:'Outputs',stopped:'The run stopped',
+  final_k:'Kinetic energy at the end',outputs:'Outputs',stopped:'The run stopped',stopped_earlier:'An earlier version of this model stopped; the model has been edited since',
   K:'K (kinetic)',W:'W (strain)',W_ext:'W_ext (external work)',D:'D (damping)',E_c:'E_c (contact)',D_f:'D_f (friction)',W_s:'W_s (rigid surfaces)',
   fields:'Colour by',u:'|u|',v:'|v|',fc:'Contact force |f| per node',
   probe_time:'Probe at this time',probe_all:'Probe over time',export_history:'History (CSV)',export_surface:'Surface at this time (CSV)',export_probe:'Probe over time (CSV)'}),
@@ -84,7 +84,7 @@ export const STRINGS=Object.freeze({
   absence:'이 경고가 없다고 정확한 실행인 것은 아닙니다. 경고는 에너지 수지와 침투만 확인합니다.',
   hint:'접촉 실행에서 이 경고가 나오면 contact_step_limit를 0.35나 0.25로 낮추세요. 에너지는 면 절점이 접촉에 드나드는 곳에서 생기고, omega_c dt에 따라 가파르게 커집니다.',
   steps_taken:'진행한 단계',rollbacks:'되돌림',largest_u:'최대 |u| (모든 출력)',largest_v:'최대 |v| (모든 출력)',
-  final_k:'끝의 운동 에너지',outputs:'출력',stopped:'실행이 멈췄습니다',
+  final_k:'끝의 운동 에너지',outputs:'출력',stopped:'실행이 멈췄습니다',stopped_earlier:'이 모델의 이전 판이 멈췄고, 그 뒤 모델이 고쳐졌습니다',
   K:'K (운동)',W:'W (변형)',W_ext:'W_ext (외부 일)',D:'D (감쇠)',E_c:'E_c (접촉)',D_f:'D_f (마찰)',W_s:'W_s (강체면)',
   fields:'색 기준',u:'|u|',v:'|v|',fc:'절점별 접촉력 |f|',
   probe_time:'이 시각에서 탐침',probe_all:'시간에 따른 탐침',export_history:'이력 (CSV)',export_surface:'이 시각의 표면 (CSV)',export_probe:'시간에 따른 탐침 (CSV)'})});
@@ -427,6 +427,14 @@ export function warningRows(r){
 }
 /** The Messages line of a run that stopped (E-SOLVE-STOPPED): the kind's words, with the time and the element. */
 export const stoppedBanner=error=>error?.code==='E-SOLVE-STOPPED'?`${W.stopped}: ${error.message}`:null;
+/**
+ * B5: a stopped run's words as the page shows them: `current` while the document is the one that ran, else `earlier`,
+ * which says that the model has been edited since (the stop no longer describes the model shown).
+ */
+export function stopNotice(failure,sameDocument){
+ if(!stoppedBanner(failure))return {current:null,earlier:null};
+ return sameDocument?{current:stoppedBanner(failure),earlier:null}:{current:null,earlier:`${W.stopped_earlier}: ${failure.message}`};
+}
 /** The Study row: the output times (the kind integrates over study.time). */
 export function studyRowOf(doc){
  const t=doc?.study?.time,values=Array.isArray(t?.values)?t.values.map(v=>Number(v)*({ms:1e-3,us:1e-6,'µs':1e-6}[t.unit]??1)):[];

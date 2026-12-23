@@ -75,7 +75,7 @@ import {waveOf,addWave,removeWave,isWaveRecord,STRINGS as WAVE_STRINGS,DRIVEN,IN
 import {legendOf} from './workspace-model3d-legend.mjs';
 import {EXPLICIT,explicitOf,isExplicitRecord,addExplicit,removeExplicit,explicitForm,deleteExplicit,setExplicitValue,setExplicitTimes,
  costText as explicitCostText,outputTimes,shownOutput,keptStep,keptText,timeLabel as explicitTimeLabel,quantitiesOf as exQuantitiesOf,
- fromRecord as exFromRecord,explicitSurface,scaleText as exScaleText,explicitValueRows,historyGraphs,warningRows as exWarningRows,stoppedBanner,
+ fromRecord as exFromRecord,explicitSurface,scaleText as exScaleText,explicitValueRows,historyGraphs,warningRows as exWarningRows,stoppedBanner,stopNotice as exStopNotice,
  driveText,explicitCompareRows,probeText as exProbeText,STRINGS as EX_STRINGS,MAX_POISSON} from './workspace-model3d-explicit.mjs';
 const VW=WAVE_STRINGS.en;
 const XW=EX_STRINGS.en;
@@ -841,8 +841,10 @@ export function createModel3dView(ctx){
  const exFieldOf=r=>{const f=heat.exField;return exQuantitiesOf(r).some(q=>q.field===f)?f:'displacement_magnitude';};
  function explicitSettings(){
   const e=explicitOf(doc),key=Object.keys(doc.physics)[0],refusedLine=check?.run?.ok===false?`<p class="m3-refused" id="m3-ex-refused">${esc(check.run.refused)}</p>`:'';
-  const banner=stoppedBanner(heat.failure)?`<div class="m3-stopped" id="m3-stopped" role="alert"><p><strong>${esc(stoppedBanner(heat.failure))}</strong></p><p class="muted">Nothing is kept.</p></div>`:
-   heat.failure?.message?`<p class="m3-refused">${esc(heat.failure.message)}</p>`:'';
+  const same=!!heat.failure&&canonicalJson(heat.failure.document)===canonicalJson(doc),stop=exStopNotice(heat.failure,same);   // B5: a stop of an earlier document is not this one's
+  const banner=stop.current?`<div class="m3-stopped" id="m3-stopped" role="alert"><p><strong>${esc(stop.current)}</strong></p><p class="muted">Nothing is kept.</p></div>`:
+   stop.earlier?`<p class="muted" id="m3-stopped-earlier">${esc(stop.earlier)}</p>`:
+   same&&heat.failure?.message?`<p class="m3-refused">${esc(heat.failure.message)}</p>`:'';
   const del=k=>`<div class="m3-actions"><button type="button" data-m3-ex-del="${esc(k)}">Delete</button></div>`;
   const vecIn=(name,label,value)=>`<label>${esc(label)} <input name="${name}" value="${esc(value)}" spellcheck="false" aria-label="${esc(label)}"></label>`;
   if(selection==='ex')return `<h3>${esc(XW.kind)}</h3><p class="muted">${esc(XW.what)}</p>`+refusedLine+banner+
