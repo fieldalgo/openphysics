@@ -36,6 +36,7 @@ from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D, TET10_EDGES
+from ._elasticity3d import refuse_free_parts
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._tetra_materials import region_property
 
@@ -339,6 +340,8 @@ class _Piezo3D:
         if len(s) < 6 or s[-1] <= 1e-10 * s[0]:
             raise ValueError("prescribed_displacement leaves a rigid-body mode (translation or rotation) free: hold "
                              "enough displacement components to remove all six")
+        axes, dofs = np.divmod(np.fromiter(self.held, dtype=int, count=len(self.held)), self.n)
+        refuse_free_parts(self.mesh if self.quadratic is None else self.quadratic, (3 * dofs + axes).tolist())
 
     # electrodes -------------------------------------------------------------------------------
     def _hold_faces(self, tag, what):
@@ -700,7 +703,8 @@ def solve_piezoelectric_3d(mesh, *, elasticity_tensor, piezoelectric_stress_coef
         be uniform (no charge is reported for it); it may not share a node with an electrode.
     prescribed_displacement: {face tag or node id: (u_x, u_y, u_z)}, any component None to leave it
         free (a roller), or a callback (x, y, z) -> (..., 3); a node id holds that vertex only. The
-        supports must remove all six rigid-body modes.
+        supports must remove all six rigid-body modes, and those of every part that meets the rest only along a line or
+        at a point.
     traction: {tag: (3,) Pa or callback (x, y, z) -> (..., 3)}; surface_charge_density: {tag: C/m^2
         or callback} on faces that are not an electrode's; body_force_density (3,) N/m^3 or callback;
         free_charge_density C/m^3 or callback. Other boundary is traction free with zero normal D.

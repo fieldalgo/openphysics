@@ -41,6 +41,8 @@ STABLE = 1e-6
 SEARCHES = 4
 #: static rotation (rad) and principal strain above which the small-displacement form warns
 SMALL_ROTATION, SMALL_STRAIN = 0.01, 0.01
+#: a hinged part: work of the centrifugal force, or stiffness by the spin, below this fraction of its terms is zero
+HINGE_WORK = 1e-8
 #: principal Green strain above which the St. Venant-Kirchhoff law of the large form warns
 LAW_STRAIN = 0.05
 
@@ -116,8 +118,14 @@ def _spin_axis(rotation_axis, position):
     return axis / length, point
 
 
-def centrifugal_stress(mesh, load, *, youngs_modulus, poisson_ratio, stiffness, free):
-    """(stress (T, Q, 3, 3) at the points of buckling3d's K_sigma, displacement (N, 3)) of nodal forces ``load``."""
+def centrifugal_stress(mesh, load, *, youngs_modulus, poisson_ratio, stiffness, free, loose=None, mass=None):
+    """(stress (T, Q, 3, 3) at the points of buckling3d's K_sigma, displacement (N, 3)) of nodal forces ``load``.
+
+    loose: (3 N, F) motions without strain energy, on which ``load`` does no work. As many components are held for the
+    solve, without a reaction, and the motions are then taken out of the displacement (in ``mass``)."""
+    if loose is not None and loose.shape[1]:
+        pinned = linalg.qr(loose.T, pivoting=True, mode="r")[1][:loose.shape[1]]
+        free = np.setdiff1d(free, pinned)
     k = stiffness[free][:, free]
     scale, (k,) = _pencil3d.scaled(k, (k,))
     try:
@@ -129,6 +137,9 @@ def centrifugal_stress(mesh, load, *, youngs_modulus, poisson_ratio, stiffness, 
     x += solve(rhs - k @ x)
     u = np.zeros(3 * mesh.num_nodes)
     u[free] = scale * x
+    if loose is not None and loose.shape[1]:
+        weighted = mass @ loose
+        u -= loose @ np.linalg.solve(loose.T @ weighted, weighted.T @ u)
     linear = mesh if isinstance(mesh, Mesh3D) else mesh.linear_mesh
     gradients, _ = _elasticity3d.element_geometry(linear)
     if linear is mesh:
@@ -169,6 +180,10 @@ class SpinningSolid:
         self.free = free
         static = prescribed_displacement if prestress_displacement is None else prestress_displacement
         fixed = _elasticity3d.constrained_dofs(mesh, static)
+        #: motions of parts that hang on a line or at a point: the spin may hold them, the elastic stiffness does not
+        self.static_hinges = _elasticity3d.free_part_motions(mesh, fixed)
+        self.hinges = (self.static_hinges if prestress_displacement is None else _elasticity3d.free_part_motions(
+            mesh, np.setdiff1d(np.arange(3 * mesh.num_nodes), free).tolist()))[free]
         static_free = np.setdiff1d(np.arange(3 * mesh.num_nodes), np.fromiter(fixed, dtype=int))
 
         self.scalar_mass = _pencil3d.scalar_mass(mesh, mass_density)
@@ -196,8 +211,10 @@ class SpinningSolid:
                                dead=_large_static3d.dead_load(mesh, traction, body_force_density, youngs_modulus=youngs_modulus,
                                                               poisson_ratio=poisson_ratio))
             return
+        self._refuse_swing(load)
         sigma, self.unit_displacement = centrifugal_stress(
-            mesh, load, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, stiffness=elastic, free=static_free)
+            mesh, load, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, stiffness=elastic, free=static_free,
+            loose=self.static_hinges, mass=_pencil3d.vector_mass(self.scalar_mass))
         self.unit_stress, self.unit_load = sigma, load
         loaded = _pencil3d.static_geometric_stiffness(
             mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, prestress_displacement=static,
@@ -211,6 +228,27 @@ class SpinningSolid:
             self.static_loaded = elastic if loaded is None else (elastic + loaded[0]).tocsr()
             self.static_stiffening = stiffening.tocsr()
 
+    def _refuse_swing(self, load):
+        """A small static displacement balances the centrifugal force only if that does no work on the free motions."""
+        z = self.static_hinges
+        if np.any(np.abs(z.T @ load.ravel()) > HINGE_WORK * (np.abs(z).T @ np.abs(load.ravel()))):
+            raise ValueError(f"the centrifugal force turns a part that hangs on the rest along a line or at a point "
+                             f"({z.shape[1]} free motion{'s' if z.shape[1] > 1 else ''}): there is no static equilibrium at small "
+                             "displacements. Join the part by a face, support it, or draw it where the spin holds it")
+
+    def _refuse_neutral_hinges(self, speed):
+        """Spin and static stress must stiffen (or drive) every motion that the elastic stiffness leaves free."""
+        z = self.hinges
+        if not z.shape[1]:
+            return
+        geometric = self.stiffness - self.elastic + speed ** 2 * (self.stiffening - self.softening)
+        size = np.sqrt(np.sum(np.abs(z) * (abs(geometric) @ np.abs(z)), axis=0))
+        size[size == 0] = 1.0
+        neutral = int(np.sum(np.abs(np.linalg.eigvalsh(z.T @ (geometric @ z) / np.outer(size, size))) <= HINGE_WORK))
+        if neutral:
+            raise ValueError(f"{neutral} free motion{'s' if neutral > 1 else ''} of parts that meet the rest only along a line or at a "
+                             f"point, which nothing holds at {speed:.6g} rad/s: join them to the rest by a face, or support them")
+
     def unstable_static_modes(self, speed, u):
         """How many modes of the static state ``u`` at ``speed`` are unstable on the supports of the static solve."""
         if self.static_loose is None:
@@ -223,6 +261,7 @@ class SpinningSolid:
         """(K + K_sigma - K_c or K_T - K_c on the free components, static displacement (N, 3)); warns outside the form's
         range, with ``advice``."""
         if self.static_deformation == "small":
+            self._refuse_neutral_hinges(speed)
             u = self.loaded_displacement + speed ** 2 * self.unit_displacement
             du = self.large.displacement_gradient(u)
             strain = np.max(np.abs(np.linalg.eigvalsh((du + du.swapaxes(-1, -2)) / 2)))
@@ -444,6 +483,10 @@ def critical_speeds_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, pre
         linear_expansion_coefficient=linear_expansion_coefficient)
     if count > solid.free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({solid.free.size})")
+    if solid.hinges.shape[1]:
+        raise ValueError(f"{solid.hinges.shape[1]} free motion(s) of parts that meet the rest only along a line or at a point: "
+                         "critical_speeds_3d starts from the solid at rest, where nothing holds them. Join them to the rest by "
+                         "a face, support them, or sweep the speed with campbell_diagram_3d")
     driving = solid.softening - solid.stiffening
     scale, (k, b) = _pencil3d.scaled(solid.elastic, (solid.stiffness, driving))
     unit = float(np.max(np.abs(b.diagonal())))
