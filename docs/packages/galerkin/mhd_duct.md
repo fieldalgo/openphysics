@@ -32,10 +32,14 @@ flow.pressure_drop(length=2.0), flow.friction_factor(), flow.current_density
 | wall_sheet_conductance | `{tag: S}`: wall conductivity times wall thickness. The wall carries current along itself and round a corner into the next thin wall. 0 insulates |
 | floating_electrodes | Groups of tags; each group is one perfect conductor that no net current enters |
 | prescribed_electric_potential | `{tag: V}`: perfect conductors joined to a source, as in an electromagnetic pump |
-| velocity_symmetry | Tags where the velocity has zero normal derivative. The electric condition of the plane is separate: none where the field crosses it, `prescribed_electric_potential` 0 where the field lies along it. Flow rate, currents and powers, given or returned, are those of the modelled section; the Hartmann number is that of the full one, mirrored across these sides, and the hydraulic diameter leaves them out of the wetted perimeter |
+| velocity_symmetry | Tags of straight sides where the section is mirrored: the velocity has zero normal derivative. The electric condition follows from the field. Where the field crosses the side no current does, and a potential given there is refused. Where the field lies along the side, all of it has one potential, 0 if not given; give it, or let it float, where other potentials are prescribed, an electrode touches the side or several sides lie along the field. A field oblique to the side is refused, a thin wall on it too, and where the field is zero on the side a warning says that the condition is yours. Flow rate, currents and powers, given or returned, are those of the modelled section; the Hartmann number is that of the full one, mirrored across these sides, and the hydraulic diameter leaves them out of the wetted perimeter |
 | solid_regions | Names of mesh regions that are solid walls: no velocity, their own `electrical_conductivity`. A `dynamic_viscosity` table may leave them out. The electric conditions then apply to the outside of the solid |
 
 An exterior edge without an entry is an insulating wall without slip.
+
+**Why the solver checks the electric condition of a symmetry side.** Without the check a wrong one gave a plausible result. In a square lithium duct of 10 cm
+at Hartmann number 100 the quarter section without a potential on the side along the field gave a pressure gradient 7 % (insulating walls) and
+25 % (walls of 7,500 S) too low; with a potential on the side that the field crosses instead it was 12 and 3.3 times too high.
 
 **Thin or solid wall?** `wall_sheet_conductance` treats a wall as a sheet, which is exact as its thickness t goes to zero.
 In a square duct at Ha 20 whose Hartmann walls have c = 0.1, the flow rate with solid walls is 1.8 % higher at t = 0.2 of the
