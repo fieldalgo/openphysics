@@ -60,6 +60,8 @@ _DIRECT_MEMORY_RECORD = (115_700, 9.2)
 SOLID_TOLERANCE = 1e-10
 #: a converged moved fluid tetrahedron below this fraction of its reference volume warns
 SQUEEZE_WARNING = 0.3
+#: a solid tetrahedron longer than this many times its thickness warns (bending locking; see _thin_solid)
+THIN_CELL_RATIO = 4.5
 _FIRST_RELAXATION = 0.5             # the first update (IQN-ILS has no columns yet; Aitken's start)
 _IQN_FILTER = 1e-3                  # IQN-ILS: drop columns whose R diagonal is below this fraction of the largest
 _POINTS, _WEIGHTS = _common.duffy(4)  # exact for the convective term (degree 5) on affine tetrahedra
@@ -335,6 +337,13 @@ def _traction_load(qmesh, traction):
     return shim.traction_load(traction).reshape(-1, 3)
 
 
+def _face_normals(mesh, tag):
+    """The unit normals (F, 3) of the faces of ``tag`` (either orientation)."""
+    p = np.asarray(mesh.nodes)[np.asarray(mesh.tagged_faces[tag])[:, :3]]
+    n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    return n / np.linalg.norm(n, axis=1)[:, None]
+
+
 def _holds_normal(mesh, tag, value):
     """Whether a prescribed velocity on ``tag`` holds the normal component on every face of it (no data: False)."""
     if value is None:
@@ -343,10 +352,51 @@ def _holds_normal(mesh, tag, value):
     free = [i for i in range(3) if i not in comps]
     if not free:
         return True
-    p = np.asarray(mesh.nodes)[np.asarray(mesh.tagged_faces[tag])]
-    n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
-    n = n / np.linalg.norm(n, axis=1)[:, None]
-    return bool(np.max(np.abs(n[:, free])) <= 1e-9)
+    return bool(np.max(np.abs(_face_normals(mesh, tag)[:, free])) <= 1e-9)
+
+
+def _thin_solid(solid):
+    """The largest cell length over cell thickness of the solid's tetrahedra: the square root of the ratio of the middle
+    to the smallest eigenvalue of the second moment of each tetrahedron's vertices about their centroid (about h/t
+    for the Kuhn cells of a plate h x h x t, and about 1 for a cell long in one direction only)."""
+    p = np.asarray(solid.nodes, dtype=float)[np.asarray(solid.tets)]
+    c = p - p.mean(axis=1, keepdims=True)
+    lam = np.linalg.eigvalsh(np.einsum("tki,tkj->tij", c, c))
+    return float(np.max(np.sqrt(lam[:, 1] / lam[:, 0])))
+
+
+def _unpaired_faces(fluid, solid, prescribed_velocity, traction):
+    """Warn about fluid faces that lie on the solid's boundary (the same three vertex positions) but share no nodes
+    with it: they are not part of the interface."""
+    xs, xf = np.asarray(solid.nodes, dtype=float), np.asarray(fluid.nodes, dtype=float)
+    size = max(float(np.max(np.ptp(xf, axis=0))), float(np.max(np.ptp(xs, axis=0))))
+    tol = 1e-9 * size
+
+    def keys(x, faces):
+        c = np.sort(np.round(x[np.asarray(faces)[:, :3]] / tol).astype(np.int64), axis=1)
+        return {tuple(row) for row in c.reshape(len(c), -1).tolist()}
+    solid_keys = set()
+    for tag, faces in solid.tagged_faces.items():
+        if tag != "interface":
+            solid_keys |= keys(xs, faces)
+    if not solid_keys:
+        return
+    for tag, faces in fluid.tagged_faces.items():
+        if tag == "interface":
+            continue
+        c = np.sort(np.round(xf[np.asarray(faces)[:, :3]] / tol).astype(np.int64), axis=1)
+        hits = sum(tuple(row) in solid_keys for row in c.reshape(len(c), -1).tolist())
+        if not hits:
+            continue
+        if tag in prescribed_velocity:
+            gets = "its prescribed velocity, and no load reaches the solid there"
+        elif traction is not None and tag in traction:
+            gets = "its traction, and no load reaches the solid there"
+        else:
+            gets = "zero traction (no data: the outflow condition), and the solid's side of them no load"
+        warnings.warn(f"{hits} face(s) of the fluid tag {tag!r} lie on the solid's boundary but share no nodes with "
+                      f"the solid, so they are not part of the coupled interface: the fluid there gets {gets}. Merge "
+                      "the duplicate nodes so that the regions share them", UserWarning, stacklevel=4)
 
 
 def _solid_constraints(solid_q, prescribed):
@@ -499,6 +549,14 @@ def _prepare(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youn
                          "holds its normal velocity, and the deforming solid closes the rest; an incompressible fluid "
                          "there has no solution for a moving interface. Leave the normal component of one boundary "
                          "free (no data, a traction, or None in that component)")
+    _unpaired_faces(fluid, solid, prescribed_velocity, traction)
+    thin = _thin_solid(solid)
+    if thin > THIN_CELL_RATIO:
+        warnings.warn(f"the solid has a tetrahedron {thin:.3g} times as long as it is thick (above "
+                      f"{THIN_CELL_RATIO:g}): P2 tetrahedra that flat lock when the solid bends across them (one layer of "
+                      "them in a clamped plate reached 0.80 of the plate's deflection at 6.3 and 0.03 at 50); refine "
+                      "the solid along its plane or put more cells across its thickness",
+                      UserWarning, stacklevel=3)
     fluid_q = QuadraticMesh3D(fluid)
     solid_q = QuadraticMesh3D(solid)
     held_solid = _solid_constraints(solid_q, prescribed_displacement)
@@ -516,9 +574,13 @@ def _prepare(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youn
                       f"{estimated_direct_memory_gib(unknowns):.0f} GiB (scaled from 9.2 GiB measured at 115,700 "
                       "unknowns); solver='gmres' needs far less", ResourceWarning, stacklevel=3)
     # the mesh motion: held at the interface and on the other fluid faces, except components left free by a slip
+    # (a free component slides only where it is tangent to the face: an outflow (None, 0, 0) on a face normal to x
+    # keeps its mesh in place in x)
     held = np.zeros((fluid.num_nodes, 3), dtype=bool)
     for tag in exterior:
         comps = _held_components(prescribed_velocity[tag]) if tag in prescribed_velocity else (0, 1, 2)
+        normal = np.max(np.abs(_face_normals(fluid, tag)), axis=0)
+        comps = sorted(set(comps) | {c for c in range(3) if normal[c] > 1e-9})
         nodes = np.unique(fluid.tagged_faces[tag])
         for c in comps:
             held[nodes, c] = True
@@ -564,7 +626,6 @@ class _Problem:
                 self.share_tags.append(tag)
         self.share_faces, self.share_held = np.concatenate(faces), np.concatenate(held)
 
-
     def fluid_force(self, flow, traction):
         """The force (M, 3) of the fluid on the solid at the fluid's interface P2 nodes."""
         residual, _conv = _momentum_residual(flow.mesh, flow.velocity, flow.pressure, self.rho, self.mu)
@@ -602,6 +663,17 @@ class _Problem:
                                           prescribed_velocity=velocity_bc, traction=traction,
                                           initial_velocity=None if flow is None else np.asarray(flow.velocity),
                                           solver=self.solver, schur_complement=self.schur_complement)
+        except ValueError as error:
+            if "two values" not in str(error):
+                raise
+            moved_by = float(np.max(np.linalg.norm(d, axis=1))) if len(d) else 0.0
+            raise ValueError(f"coupling iteration {k}{where}: {error}. The node is an interface node that also lies on "
+                             f"a fluid face with a prescribed velocity ({', '.join(map(repr, self.share_tags))}); the "
+                             "interface is no-slip (its velocity is zero), and the velocity prescribed on that face, "
+                             "evaluated where the solid has moved the node (the interface moves by up to "
+                             f"{moved_by:.3g} m now), is not zero. Hold the solid's interface edge on that face "
+                             "(prescribed_displacement), or prescribe a velocity there that is zero wherever the moving "
+                             "interface can meet the face") from error
         except NavierStokesConvergenceError as error:
             text = (str(error).replace("a Reynolds-number continuation through initial_velocity may help",
                                        "a ramp of the inflow through load_steps may help")
