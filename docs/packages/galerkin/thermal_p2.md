@@ -52,8 +52,7 @@ print(result.reaction_heat_rate_per_depth.sum())             # W/m into the body
     tag's edges is held at the value at its point (the midpoint on the circle when curved).
     This is the form that keeps the order on curved boundaries.
 
-  One unknown given two different values is refused. Two values count as equal within `1e-12` of the
-  larger one, or, near 0, of the largest given value (or of 1 K when that value exceeds 1 K). Tag keys are
+  One unknown given two different values (beyond `1e-12` relative) is refused. Tag keys are
   also accepted with `element_order=1`, where they become node keys (the value at each node of
   the tag's edges, after the node keys); they are refused with `motion`.
 
