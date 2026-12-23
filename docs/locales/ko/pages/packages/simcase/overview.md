@@ -136,6 +136,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.cyclic_elasticity3d` | 똑같은 조각 N개로 된 바퀴의 정적 변위와 응력을 조각 하나의 메시로: 원심력, 모든 조각에 똑같은 하중, 날개 하나에 준 힘이나 축에 수직인 무게처럼 조각마다 다른 하중. P1·P2 사면체 | `cyclic_fan_blade_force` | [한 조각으로 푸는 바퀴](mechanics_cyclic3d.md#static-loads) |
 | `mechanics.harmonic3d` | 지지된 `3d` 구성 요소 하나가 주파수 1–100개에서 같은 위상의 하중에 내는 정상 조화 응답: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, Rayleigh 감쇠, 복소 변위·응력·반력, P1 사면체 | — | [3D 조화 응답](mechanics_harmonic3d.md) |
 | `mechanics.vibroacoustic3d` | 영역이 탄성 고체와 음향 유체인 `3d` 구성 요소 하나의 주파수 1–100개 연성 조화 응답: 재료로 고체·유체 구분, 고체에 지지·하중, 유체에 압력·법선 속도·임피던스, Rayleigh 감쇠, 복소 변위·압력, P1 사면체 | — | [3D 음향–구조 연성 응답](mechanics_vibroacoustic3d.md) |
+| `mechanics.vibroacoustic_exterior3d` | 무한 유체 속 고체 `3d` 구성 요소 하나의 진동과 방사·산란음, 주파수 1–100개: 고체만 메시로 나눔, 하중과 입사 평면파, 지지는 선택, 표면과 바깥 점의 음압, 방사 파워와 음향 파워 레벨, P1·P2 사면체 | `vibrating_block_in_water` | [무한 유체 속의 고체](mechanics_vibroacoustic_exterior3d.md) |
 | `acoustics.pressure3d` | 영역이 모두 유체(재료별 밀도·음속)인 `3d` 구성 요소 하나의 주파수 1–100개 정상 음압: 경계별 지정 압력·바깥 법선 속도·비음향 임피던스, 나머지 면 강체, 이름 붙은 영역의 점성·열 손실이 있는 좁은 관과 틈, 복소 압력, P1 사면체 | — | [3D 음향](acoustics3d.md) |
 | `acoustics.modes3d` | 같은 유체 공동의 가장 낮은 고유 주파수와 압력 모드, 강체 또는 압력 해제 면, 모드 1–100개, 각 모드는 가장 큰 \|p\|가 1 Pa이 되게 비례 조정 | — | [3D 음향](acoustics3d.md) |
 | `mechanics.transient3d` | 지지된 `3d` 구성 요소 하나가 정지에서 계단 하중을 받을 때의 과도 응답, 연구 시각 2–2001개에서 평균 가속도 Newmark: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, Rayleigh 감쇠, 시각마다 변위·속도·가속도·응력·반력·에너지, P1 사면체 | — | [3D 과도 응답](mechanics_transient3d.md) |

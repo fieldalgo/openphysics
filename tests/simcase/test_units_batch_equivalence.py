@@ -938,7 +938,8 @@ if (HARNESS / "compare.py").is_file():
     #: 293 until the first documents of joule.steady3d, joule.transient3d, moisture.transient3d,
     #: mechanics.hygrothermal3d and thermal.homogenization3d
     #: 298 until ten more for fields, soils and impact
-    PHASE3_CORPUS_SIZE = 317
+    #: 308 until the block vibrating in water
+    PHASE3_CORPUS_SIZE = 318
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

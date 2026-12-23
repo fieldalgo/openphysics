@@ -35,7 +35,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "CapacityError", "check_moisture3d", "solve_moisture3d", "solve_cohesive3d", "solve_transient_thermoelastic3d_coupled", "solve_thermoelastic3d", "thermoelastic3d_supports",
            "check_thermoelastic3d_supports", "solve_elasticity3d", "elasticity3d_supports", "check_elasticity3d",
            "solve_modes3d", "modes3d_supports", "check_modes3d", "solve_response_spectrum3d",
-           "check_response_spectrum3d", "solve_random_vibration3d", "check_random_vibration3d",
+           "check_response_spectrum3d", "solve_random_vibration3d", "solve_vibroacoustic_exterior3d", "check_vibroacoustic_exterior3d", "check_random_vibration3d",
            "solve_prestressed_modes3d", "check_prestressed_harmonic3d", "solve_prestressed_harmonic3d", "check_prestressed_modes3d", "solve_rotating_modes3d",
            "check_rotating_modes3d", "build_cyclic_sector", "solve_cyclic_modes3d", "solve_cyclic_elasticity3d",
            "solve_buckling3d", "buckling3d_supports", "check_buckling3d", "solve_harmonic3d", "harmonic3d_supports",
@@ -177,6 +177,7 @@ def _import_runner() -> None:
     from .mechanics_cyclic3d import build_cyclic_sector, solve_cyclic_modes3d
     from .mechanics_cyclic_static3d import solve_cyclic_elasticity3d
     from .mechanics_dynamics3d import check_random_vibration3d, solve_random_vibration3d
+    from .vibroacoustic_exterior3d import check_vibroacoustic_exterior3d, solve_vibroacoustic_exterior3d
     from .mechanics_dynamics3d import check_response_spectrum3d, solve_response_spectrum3d
     from .mechanics3d import buckling3d_supports, check_buckling3d, solve_buckling3d
     from .mechanics3d import check_harmonic3d, harmonic3d_supports, solve_harmonic3d

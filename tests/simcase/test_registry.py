@@ -102,6 +102,7 @@ BUILTIN = {
     "shell_large_displacement3d": {"mechanics.shell_large_displacement3d"},
     "mhd_duct_heat2d": {"thermal.mhd_duct2d"},
     "thermal.low_mach_buoyant2d": {"thermal.low_mach_buoyant2d"},
+    "vibroacoustic_exterior3d": {"mechanics.vibroacoustic_exterior3d"},
 }
 
 
@@ -202,6 +203,7 @@ def test_stage_refusals_keep_their_messages():
         "acoustics_thermoviscous2d": "{stage} is not a thermoviscous acoustics stage; use run(document) for "
                                      "acoustics.thermoviscous2d",
         "thermal.buoyant2d": "{stage} is not a buoyant flow stage; use run(document)",
+        "vibroacoustic_exterior3d": "{stage} is an EM 2D stage; use run(document) for mechanics.vibroacoustic_exterior3d",
         "richards2d": "{stage} is not a stage of flow.richards2d; use run(document)",
         "thermal.low_mach_buoyant2d": "{stage} is not a low-Mach buoyant flow stage; use run(document)",
         "thermal.transient_buoyant2d": "{stage} is not a transient buoyant flow stage; use run(document)",
@@ -242,7 +244,8 @@ def test_stage_refusals_keep_their_messages():
         "compressible_flow2d", "frame_large_displacement3d",
         "em.transient_electroquasistatic2d", "em.electroquasistatic2d", "em.transient_electroquasistatic3d",
         "em.electroquasistatic3d", "thermal_phase_change3d", "cyclic_wheel3d",
-        "cyclic_wheel_static3d", "mechanics_shell_modes", "shell_large_displacement3d", "mhd_duct_heat2d", "thermal.low_mach_buoyant2d"]
+        "cyclic_wheel_static3d", "mechanics_shell_modes", "shell_large_displacement3d", "mhd_duct_heat2d", "thermal.low_mach_buoyant2d",
+        "vibroacoustic_exterior3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -342,7 +345,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 118 until thermal.low_mach_buoyant2d
     # 119 until thermal.mhd_duct2d
     # 120 until the modes and buckling of plates and shells
-    assert len(listed) == 124
+    # 124 until mechanics.vibroacoustic_exterior3d
+    assert len(listed) == 125
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
