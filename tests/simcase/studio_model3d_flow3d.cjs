@@ -114,7 +114,7 @@ test('K3: the setters refuse values outside their form in named words before the
 
 test('K5: version 2 digests; a Studio before this change refuses a flow session in its own words',async()=>{
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-session.mjs'),'utf8');
- const old=source.split('\n').filter(l=>!/^ \{kind:(STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOISTURE|HYGROTHERMAL|CELL_STIFFNESS|CELL_CONDUCTIVITY|THERMO_STEADY|THERMO_TRANSIENT)_KIND,/.test(l)&&!/^ \/\/ (3D flow: |X1: |thermoelectric: |every kept stored time's fields)/.test(l)).join('\n')
+ const old=source.split('\n').filter(l=>!/^ \{kind:(STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOISTURE|HYGROTHERMAL|CELL_STIFFNESS|CELL_CONDUCTIVITY|THERMO_STEADY|THERMO_TRANSIENT|ROTATING)_KIND,/.test(l)&&!/^ \/\/ (3D flow: |X1: |thermoelectric: |every kept stored time's fields)/.test(l)).join('\n')
   .replace(/^( \{kind:CONJUGATE_KIND,.*\}),$/m,'$1]);')
   .replace(/from '\.\//g,`from '${pathToFileURL(STATIC_DIR).href}/`);
  assert.notEqual(old,source);
@@ -122,7 +122,7 @@ test('K5: version 2 digests; a Studio before this change refuses a flow session 
  try{
   const file=path.join(dir,'session-before.mjs');fs.writeFileSync(file,old);
   const Old=await import(pathToFileURL(file).href);
-  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-9);   // the two flow kinds, since X1 explicit dynamics, two moisture, two cell and two thermoelectric kinds
+  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-10);   // the two flow kinds, since X1 explicit dynamics, two moisture, two cell, two thermoelectric kinds and spinning components
 // the two flow kinds and the two moisture kinds
   const r=read(FIXTURES,RECORD),t=S.writeModel3dSession(r.document,null,[r]),back=S.readModel3dSession(JSON.parse(t));
   const again=S.writeModel3dSession(back.document,back.view,back.runs);

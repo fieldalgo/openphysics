@@ -701,7 +701,7 @@ export function createModel3dView(ctx){
  }
  // Large-strain plasticity: the element order, the mean dilatation, curved cavity faces and the acknowledgement
  function finiteFields(e){
-  const kept=heat.records[keptRunFor(doc,heat.records)],w=(kept?.values?.warnings||[]).find(x=>x.code==='W-P1-LOCKING');
+  const kept=heat.records[keptRunFor(written(),heat.records)],w=(kept?.values?.warnings||[]).find(x=>x.code==='W-P1-LOCKING');
   return heatField('nlo','order',`${NW.element_order} (1 or 2; empty: ${NW.order_default})`,e.element_order??'')+
    heatField('nlmd','md',`${NW.mean_dilatation} (true or false; empty: true)`,e.mean_dilatation??'')+
    (hasCavity(doc)||e.curved_faces!==undefined?heatField('nlcf','curved',`${NW.curved_faces} (true or false; empty: ${NW.curved_default})`,e.curved_faces??''):'')+
@@ -974,10 +974,10 @@ export function createModel3dView(ctx){
   if(selection==='ex:step')return `<h3>${esc(XW.kappa)}, ${esc(XW.step)}, ${esc(XW.safety)}</h3>`+refusedLine+
    heatField('ex','kappa',`${XW.kappa} (empty: 1)`,e.contact_penalty_factor??'')+heatField('ex','time_step',`${XW.step} (empty: ${XW.automatic})`,e.time_step??'')+
    heatField('ex','safety_factor',`${XW.safety} (empty: 0.9)`,e.safety_factor??'')+heatField('ex','contact_step_limit',`${XW.cap} (empty: 0.5; null: ${XW.no_cap})`,e.contact_step_limit===null?'null':e.contact_step_limit??'')+heatField('ex','maximum_element_steps',`${XW.limit} (empty: 1e10)`,e.maximum_element_steps??'');
-  if(selection==='ex:study-warning'){const kept=heat.records[keptRunFor(doc,heat.records)];
+  if(selection==='ex:study-warning'){const kept=heat.records[keptRunFor(written(),heat.records)];
    return `<h3>W-EXPLICIT-ENERGY-BALANCE</h3>`+(kept?exWarningRows({values:{warnings:(kept.values.warnings||[]).filter(w=>w.code==='W-EXPLICIT-ENERGY-BALANCE')}}):'')+
     heatField('ex','accept:W-EXPLICIT-ENERGY-BALANCE','Acknowledge (a reason; empty: not acknowledged)',e.accept?.['W-EXPLICIT-ENERGY-BALANCE']??'');}
-  if(selection==='study'){const t=timesOf(doc),i=keptRunFor(doc,heat.records),est=check?.run?.solve_estimate;
+  if(selection==='study'){const t=timesOf(doc),i=keptRunFor(written(),heat.records),est=check?.run?.solve_estimate;
    return `<h3>${esc(XW.study)}</h3>`+refusedLine+banner+
     `<form class="m3-heat-add" data-m3-ex-times><fieldset><legend>${esc(XW.study)}</legend><label>from <input name="start" value="${esc(t.length?showTime(t[0],t):'0 s')}" spellcheck="false"></label>`+
     `<label>to <input name="stop" value="${esc(t.length?showTime(t[t.length-1],t):'1 ms')}" spellcheck="false"></label><label>in <input name="steps" value="${t.length?t.length-1:20}" inputmode="numeric"> intervals</label>`+
@@ -993,13 +993,13 @@ export function createModel3dView(ctx){
    if(src===undefined)return refusedLine;
    const label={support:XW.supports,pd:XW.prescribed_displacement,pv:XW.prescribed_velocity,id:XW.initial_displacement,iv:XW.initial_velocity,tr:XW.traction,contact:XW.contact,bf:XW.body_force}[k];
    const words=k==='pd'||k==='pv'?Object.entries(src).map(([a,d])=>`${a}: ${driveText(d)}`).join('; '):k==='contact'?JSON.stringify(src):Array.isArray(src)?src.join(', '):src&&typeof src==='object'?`${src.value.join(', ')} × ${driveText(src.factor)}`:String(src);
-   const pen=k==='contact'?(heat.records[keptRunFor(doc,heat.records)]?.values?.warnings||[]).find(w=>w.code==='W-PENETRATION'):null;
+   const pen=k==='contact'?(heat.records[keptRunFor(written(),heat.records)]?.values?.warnings||[]).find(w=>w.code==='W-PENETRATION'):null;
    return `<h3>${esc(label)}${name?` · ${esc(name)}`:''}</h3>`+refusedLine+`<p><code>${esc(words)}</code></p>`+
     (pen?exWarningRows({values:{warnings:[pen]}})+heatField('ex','accept:W-PENETRATION','Acknowledge (a reason; empty: not acknowledged)',e.accept?.['W-PENETRATION']??''):'')+del(selection);}
   return refusedLine+banner;
  }
  function explicitRunPage(i,rec){
-  const r=rec,unit=runLengthUnit(rec),live=heat.live[i],u=shownUnit(unit),same=keptRunFor(doc,heat.records)===i,t=outputTimes(r),k=exShownTime(i),field=exFieldOf(r);
+  const r=rec,unit=runLengthUnit(rec),live=heat.live[i],u=shownUnit(unit),same=keptRunFor(written(),heat.records)===i,t=outputTimes(r),k=exShownTime(i),field=exFieldOf(r);
   const missing=!exFromRecord(r,field,k)&&!(live&&heat.fields.get(`${live}:ex:${field}:${k}`));
   return `<h3>Run ${i+1} · ${esc(XW.run)}</h3>`+
    `<div class="m3-time" id="m3-time"><label for="m3-ex-slider">${esc(XW.time)}</label><input type="range" id="m3-ex-slider" data-m3-ex-time min="0" max="${t.length-1}" step="1" value="${k}" aria-valuetext="${esc(explicitTimeLabel(r,k))}">`+
