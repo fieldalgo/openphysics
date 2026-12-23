@@ -96,5 +96,5 @@ JAX 0.12.0.1(2026-12-16).
   `compliance_per_depth`로도 판단하십시오.
 - 갱신마다 강성을 새로 분해합니다: 120 × 40 보(삼각형 9600개)에서 갱신 한 번에 약 0.1초.
 - p > 1이면 비볼록 문제의 국소 최적해이며 필터 반지름, 이동 한계, 시작점에 따라 달라집니다.
-- NumPy만: JAX나 PyTorch 입력 없음. simcase 문서 종류는 아직 없음.
+- NumPy만: JAX나 PyTorch 입력 없음. JSON 문서: [`mechanics.topology2d`](../simcase/mechanics_topology2d.md)(`optimize_compliance`만).
 - macOS와 Windows에서 확인하지 않았습니다.
