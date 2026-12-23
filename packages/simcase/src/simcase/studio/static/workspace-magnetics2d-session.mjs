@@ -4,7 +4,7 @@
 // document, runs: [studio-magnetics2d-run-v1 record]} (K5). Each record is checked against its kind's row of
 // KIND_TABLE; a session holding a kind this Studio does not run is refused in its own words.
 import {sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
-import {RECORD,EDDY,MACHINE,STATIC,isRecord,W} from './workspace-magnetics2d.mjs';
+import {RECORD,EDDY,MACHINE,STATIC,isRecord,isWarnings,W} from './workspace-magnetics2d.mjs';
 
 export const MAGNETICS2D_APPLICATION='magnetics2d';
 export const MAGNETICS2D_SESSION_VERSION=2;
@@ -35,6 +35,7 @@ function checkRecord(r,i){
  if(!isRecord(r))fail(`Run ${i+1} of the magnetics2d session is not a ${RECORD} record.`);
  const row=checkKind(r.kind);
  for(const f of row.fields)if(!Array.isArray(r.frames[f])||r.frames[f].length!==r.kept.length)fail(`Run ${i+1} lacks the ${f} maps of its kept instants.`);
+ if('warnings' in r&&!isWarnings(r.warnings))fail(`Run ${i+1} has warnings that are not a list of them.`);
  if(row.rotor&&!Number.isInteger(r.mesh.rotor_nodes))fail(`Run ${i+1} lacks its rotor node count.`);
 }
 export function writeMagnetics2dSession(document,runs=[]){

@@ -163,6 +163,46 @@ def test_s4_the_fields_at_the_kept_instants_are_numpy_s(client, name):
     assert all(v <= 1e-6 for v in worst.values())
 
 
+@pytest.mark.parametrize("name, material", [("e1", "copper"), ("m3", "iron")])
+def test_the_record_holds_the_warnings_of_the_run(client, name, material):
+    """Until 2026-12-23 the page ran such a document and said nothing. A record without a warning keeps its keys."""
+    doc = copy.deepcopy(DOCUMENTS[name])
+    if name == "e1":                                            # a short run
+        doc["study"]["time"]["values"] = doc["study"]["time"]["values"][:5]
+        doc["mesh"]["element_size"] = "2 mm"
+    else:
+        doc["physics"]["machine"]["rotor_angles"]["values"] = doc["physics"]["machine"]["rotor_angles"]["values"][:2]
+
+    def record(sigma):
+        doc["materials"][material]["electrical_conductivity"] = sigma
+        run_id, _ = done(client, doc)
+        return client.get(f"/api/magnetics2d/runs/{run_id}/record").json()
+    assert "warnings" not in record("5.8e7 S/m")
+    path = f"materials.{material}.electrical_conductivity"
+    (found,) = record("1e12 S/m")["warnings"]
+    said = [d for d in Document.from_dict(copy.deepcopy(doc)).diagnostics if d.severity == "warning"]
+    assert found == {"code": "W-MAGNITUDE", "path": path, "message": said[0].message, "acknowledged": None}
+    (found,) = record({"value": "1e12 S/m", "accept": {"W-MAGNITUDE": "a test"}})["warnings"]
+    assert found["acknowledged"] == "a test"
+
+
+def test_the_record_holds_a_warning_the_solve_raises(client, monkeypatch):
+    from physmat.units import Diagnostic
+    solve = m.solve
+
+    def late(doc, meshed):
+        result = solve(doc, meshed)
+        result.doc.diagnostics.append(Diagnostic("W-MAGNITUDE", "study.time", "found after the solve"))
+        return result
+    monkeypatch.setattr(m, "solve", late)
+    doc = copy.deepcopy(DOCUMENTS["e1"])
+    doc["study"]["time"]["values"] = doc["study"]["time"]["values"][:5]
+    doc["mesh"]["element_size"] = "2 mm"
+    run_id, _ = done(client, doc)
+    found = client.get(f"/api/magnetics2d/runs/{run_id}/record").json()["warnings"]
+    assert [w["message"] for w in found] == ["found after the solve"]
+
+
 def test_p_the_route_refuses_in_its_own_words_before_solving(client):
     d = copy.deepcopy(DOCUMENTS["m3"])
     d["physics"]["machine"]["rotor_angles"] = {"unit": "deg", "values": [1.875 * k for k in range(402)]}
