@@ -74,6 +74,10 @@ of the interface carry no interface traction of their own; the bodies hold them.
   pass the step's target, so the solution cannot unload to near the origin or come back from a more damaged state. If no
   such substep is found the step ends in `CohesiveConvergenceError`, which names it; its `partial` is the result of
   the steps before it.
+- A state in which a part of the body is held by nothing is no solution: its position is undetermined, and any position balances with forces
+  of rounding errors. The supports, the points with damage below 1 and the faces in contact are what holds a part. Newton can
+  reach such a state from far below the separation, by turning the part away; the step is then halved, as after a divergence. When the
+  separation itself is reached, the step ends in `CohesiveConvergenceError` with `separated` true. Support both parts to go on past it.
 - The residual may also be accepted at four rounding units of the summed force magnitudes: after a complete separation the remaining
   force can be too small for a relative tolerance.
 - The dissipated energy of a substep is the mean of the integrals of (K λ²/2) dd at the mode mixity where the point's damage last grew

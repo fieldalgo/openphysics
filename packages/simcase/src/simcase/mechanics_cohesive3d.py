@@ -21,6 +21,7 @@ See docs/packages/simcase/mechanics_cohesive3d.md.
 
 from __future__ import annotations
 
+import json
 import time
 import warnings
 
@@ -243,7 +244,8 @@ def _tagged_by_name(doc, mesh, built, names):
     """``(mesh whose face tags are the sets of names on each face, {name: its tags})``.
 
     A mesh tag holds a face once, and two names of the document may share faces (an arm's end and the domain side it
-    lies on), so the faces under the same names make one tag, the names joined by ``+``."""
+    lies on), so the faces under the same names make one tag: the JSON list of the names, ``[]`` for no name. A
+    document may use any text as a name, so nothing is read back from a tag's text."""
     from galerkin.mesh3d import Mesh3D
     exterior = np.asarray(mesh.outward_boundary_faces())
     keys = np.sort(exterior, axis=1).tolist()
@@ -256,11 +258,12 @@ def _tagged_by_name(doc, mesh, built, names):
             if tuple(face) not in under:
                 _refuse(f"{where}: {name!r} selects a face inside the body; a boundary is an outer face", where)
             under[tuple(face)].append(name)
-    label = ["+".join(under[tuple(k)]) or "unnamed" for k in keys]
-    tags = {tag: exterior[[i for i, x in enumerate(label) if x == tag]] for tag in dict.fromkeys(label)}
+    label = [tuple(under[tuple(k)]) for k in keys]
+    tag_of = {group: json.dumps(group, ensure_ascii=False) for group in dict.fromkeys(label)}
+    tags = {tag: exterior[[i for i, x in enumerate(label) if x == group]] for group, tag in tag_of.items()}
     tagged = Mesh3D(np.array(mesh.nodes, dtype=float), np.array(mesh.tets, dtype=int), regions=mesh.regions,
                     region_names=mesh.region_names, tagged_faces=tags)
-    return tagged, {name: [t for t in tags if name in t.split("+")] for name in names}
+    return tagged, {name: [tag for group, tag in tag_of.items() if name in group] for name in names}
 
 
 def _areas(nodes, faces):
@@ -395,6 +398,12 @@ def solver_arguments(doc, plain, route, built) -> tuple:
 
 # ----------------------------------------------------------------------------- the run
 
+def _advice(exc) -> str:
+    if exc.separated:
+        return "End the path before the parts separate, or give the loose part a support"
+    return "Refine the interface or give smaller steps"
+
+
 def _engine_solve(mesh, kwargs) -> tuple:
     """``(result, the engine's RuntimeWarning texts, None or its CohesiveConvergenceError)``; a path that stopped
     gives the result of its converged steps. The warnings go to the log and the summary, and are given on."""
@@ -442,11 +451,11 @@ def _solve(doc, plain, route, built, mesh_seconds, verbose):
     if exc is not None:
         if solution is None:
             _refuse(f"{where}: the path stopped before its first step ({exc}); nothing converged, so nothing is kept. "
-                    "Refine the interface or give smaller steps", where, "E-PATH-STOPPED")
+                    f"{_advice(exc)}", where, "E-PATH-STOPPED")
         k, steps = int(exc.step_index), kwargs["control_displacement"]
-        stopped = (steps[k - 1], steps[k], str(exc))
+        stopped = (steps[k - 1], steps[k], str(exc), _advice(exc))
     result = Cohesive3DRunResult(doc, mesh, solution, kwargs, strips, t3._region_materials(doc, plain), route,
-                                 {"mesh": mesh_seconds, "solve": time.perf_counter() - t0}, stopped, notes)
+                                 {"mesh": mesh_seconds, "solve": time.perf_counter() - t0}, stopped and stopped[:3], notes)
     # softening_zone_element_count is infinite while nothing softens
     if not all(np.isfinite(a).all() for k, a in result.arrays().items() if k != "softening_zone_element_count"):
         _refuse(f"{path}: the solution is not finite; check the constants and the patterns", path, "E-DOMAIN")
@@ -459,8 +468,8 @@ def _solve(doc, plain, route, built, mesh_seconds, verbose):
     if stopped is not None:
         error = nl.PathStoppedError(
             f"{where}: the path stopped at {stopped[0]:.12g} m on its way to {stopped[1]:.12g} m ({stopped[2]}); the "
-            "converged part is kept with this error (error.partial; simcase run saves it). Refine the interface or "
-            "give smaller steps", path=where, code="E-PATH-STOPPED")
+            f"converged part is kept with this error (error.partial; simcase run saves it). {stopped[3]}", path=where,
+            code="E-PATH-STOPPED")
         error.partial = result
         raise error
     return result
@@ -577,7 +586,8 @@ class Cohesive3DRunResult:
                            for i, r in enumerate(linear.region_names)},
                "materials": results_common.material_summary(doc.si["materials"]),
                "mesh": {"nodes": self.mesh.num_nodes, "tetrahedra": self.mesh.num_tets,
-                        "interface_faces": len(lower), "boundary_tags": sorted(self.mesh.tagged_faces)},
+                        "interface_faces": len(lower), "boundary_tags": sorted({name for key in ("supports", "prescribed_displacement", *_PATTERNS)
+                                                  for name in p.get(key) or {}})},
                "study": {"type": "single"},
                "interface": {**{side: list(p["interface"][side]) for side in _SIDES},
                              **{k: vo(getattr(law, k), k) for k in LAW_KEYS},
