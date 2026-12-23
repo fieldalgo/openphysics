@@ -15,7 +15,7 @@ one. Each name is one conductor: the nodes of the exterior faces it selects (a d
 id or a part name on the meshloom routes). A void feature is a hole; its wall, named by the feature id, is a
 solid conductor. Every exterior face no name holds is insulated (zero normal D), reported per mesh tag as
 ``I-DEFAULT-BOUNDARY``. A node two names hold takes the potential of the name written first; the later
-conductor leaves it out (``corner_nodes_taken_from``).
+conductor leaves it out (``corner_nodes_taken_from``), and ``W-POTENTIAL-JUMP`` warns where the two potentials differ.
 
 ``capacitance_matrix: {"ground": [name, ...]}`` asks for ``galerkin.electrostatics3d.capacitance_matrix_3d``
 on the same node sets: the ground names are names of ``prescribed_electric_potential`` and form the 0 V
@@ -239,6 +239,36 @@ def solver_arguments(doc, mesh, built):
     return kwargs, matrix, taken, faces
 
 
+def _flag_potential_jump(doc, faces_by):
+    """``W-POTENTIAL-JUMP`` where the faces of two names at different potentials share a mesh edge (a common vertex
+    alone leaves the charge finite), and, for the capacitance matrix, where two of its conductors do, or one and the
+    ground: a column holds them 1 V apart whatever potentials are written."""
+    _name, p, path = common.entry(doc)
+    volts = {tag: float(v) for tag, v in p[KEY].items()}
+    edges = {}
+    for tag, faces in faces_by.items():
+        f = np.sort(np.asarray(faces, dtype=np.int64).reshape(-1, 3), axis=1)
+        edges[tag] = set(map(tuple, np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [0, 2]]]).tolist()))
+    common.warn_potential_jump(doc, f"{path}.{KEY}",
+                               common.meeting_potentials({t: (edges[t], v) for t, v in volts.items()}), volts, "charge",
+                               "their charges, the stored energy and the largest field")
+    if p.get(MATRIX) is None:
+        return
+    from physmat.units import Diagnostic
+    names, ground = matrix_names(p)
+    apart = {**{g: (edges[g], 0.0) for g in ground}, **{n: (edges[n], 1.0 + k) for k, n in enumerate(names)}}
+    pairs = common.meeting_potentials(apart)
+    if pairs:
+        found = Diagnostic(
+            "W-POTENTIAL-JUMP", f"{path}.{MATRIX}",
+            "these conductors meet with no gap between them: " + ", ".join(f"{a!r} and {b!r}" for a, b in pairs)
+            + ". The matrix holds them 1 V apart, and the charge near their common edge grows without bound as the "
+              "elements shrink, so their capacitances are values of this mesh, not of the problem. Leave a gap "
+              "between them, or put both in one conductor or in the ground")
+        if found not in list(doc.diagnostics):
+            doc.diagnostics.append(found)
+
+
 def _insulated(doc, mesh, faces_by):
     """``I-DEFAULT-BOUNDARY`` for each mesh tag with an exterior face no conductor holds."""
     from physmat.units import Diagnostic
@@ -298,6 +328,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         matrix = None if matrix_kwargs is None else np.asarray(capacitance_matrix_3d(mesh, **matrix_kwargs))
     except ValueError as exc:
         common.solver_refusal(exc, path)
+    _flag_potential_jump(doc, faces)
     result = Electrostatics3DRunResult(doc, mesh, route, built, kwargs, taken, solved, matrix,
                                        {"mesh": t_mesh, "solve": time.perf_counter() - t0}, faces)
     from .thermal import log_lines_03
