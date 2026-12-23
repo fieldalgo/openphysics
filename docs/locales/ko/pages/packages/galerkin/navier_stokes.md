@@ -29,10 +29,11 @@ from galerkin.navier_stokes import solve_navier_stokes
 ## 결과
 
 `NavierStokesResult`는 `StokesResult`의 필드(`velocity`, `edges`, `pressure`, `volumetric_flow_rate_per_depth`,
-`wall_shear_stress`, `viscous_dissipation_per_depth`)에 두 필드를 더 갖습니다.
+`wall_shear_stress`, `viscous_dissipation_per_depth`)에 세 필드를 더 갖습니다.
 
 - `newton_residuals`: 비선형 단계마다의 정규화 잔차. Picard 단계가 먼저, 그다음 Newton.
 - `iteration_count`: 그 단계 수.
+- `rounding_level`: 받아들인 반복값에서 절대 압력 수준의 반올림이 멈춤을 제한한 배수(무차원, [압력 기준](#압력-기준-2026-12-23)).
 
 ## 풀이
 
@@ -108,6 +109,117 @@ from galerkin.navier_stokes import solve_navier_stokes
 | GMRES 행 가중, R3: S1 다섯 축척의 정상 3D gmres, 선형 풀이마다 GMRES 반복 수가 기준과 1 안 | 충족: 같음 |
 | GMRES 행 가중, 자기 정상 해에서 시작한 과도 3D Couette | **registered, not met**: 전후 모두, mu = 1을 포함한 모든 mu에서 거부됨(GMRES가 상대 잔차 0.2에서 1,000회에 닿음, 목표 1e-12). 그 단계의 우변이 반올림 수준이고 forcing 하한 1e-12가 그 우변에 대한 상대값이기 때문 |
 | GMRES 행 가중을 뺌(c = 1) | 잡힘: R1과 질량 단위 1e-7배가 실패(6개 실패) |
+
+## 압력 기준 (2026-12-23)
+
+**멈춤 규칙.** 정규화 잔차의 운동량 부분은 기준에서 잰 압력으로 측정합니다. p_ref는 연결된 유체 영역마다 그 압력
+절점에서 압력 반복값의 중앙값이고, l' = load - B^T (p_ref 1)은 옮긴 하중입니다. 잔차 자체는 그대로입니다. 동적
+척도 S_dyn은 자유 속도 행에서 |A| |u| + |C| |u| (+ 과도 유동이면 c |M| |u| + |history|) + |B^T| |p - p_ref| + |l'|의
+최댓값이고, S_abs는 절대 수준에서 잰 같은 척도입니다(마지막 두 항 자리에 |B^T| |p| + |load|). 운동량 부분은
+max|r| <= max(1e-10 S_dyn, F)에서 멈춥니다. F = 100 eps S_abs는 행 자체의 반올림입니다(`galerkin._rounding_floor`).
+연속 방정식과 게이지는 전과 같습니다. 이번 변경 전에는 척도가 S_abs였습니다. 견인력 -p0 n으로 준 일정한 압력 p0은
+잔차에서는 상쇄되지만 척도를 채우므로, 멈춤이 풀리지 않은 속도를 아무 말 없이 받아들였습니다. 4 x 1 m 채널(32 x 8
+칸, rho = 1 kg/m^3, mu = 0.01 Pa s, 미끄럼 없는 벽, 입구 견인력 p0 + 0.48 Pa, 출구 p0)에서 속도는 p0 = 1e3과 1e5 Pa에서
+1.4e-6, 1e7 Pa에서 1.8e-2, 1e9와 1e11 Pa에서 0.75 차이 났고, 1e9 Pa 이상에서는 Stokes 시작값이 그대로 통과했습니다(Newton
+0단계).
+
+**구간.** 받아들인 반복값에서 L = F / (1e-10 S_dyn)은 반올림이 멈춤을 제한하는 배수입니다. 결과의 `rounding_level`이
+이 값입니다(무차원, 과도 유동이면 단계 중 최댓값, S_abs = 0이면 0.0).
+
+- L <= 1: 멈춤이 제한되지 않습니다.
+- 1 < L <= 100: 결과를 조용히 돌려줍니다. 속도는 동적 항의 약 1e-10 L <= 1e-8까지 풀려 격자 오차보다 작습니다(채널에서
+  대략 대기압인 p0 = 1e5 Pa일 때 L = 11).
+- 100 < L <= 1e4: 결과를 `FlowRoundingWarning`(`UserWarning`, 풀이마다 한 번)과 함께 돌려줍니다. 경고는 압력 수준,
+  S_dyn, 도달한 상대 수준 1e-10 L, 해결책을 알립니다.
+- L > 1e4: 같은 문장의 `ValueError`로 풀이를 거부합니다.
+- 정지: 구동 max(|l'| + |B^T| |p - p_ref|)가 F 이하이면(모든 견인력이 -p0 n이고 체적력과 움직이는 벽이 없으면) L과 관계없이
+  경고 없이 받아들입니다. 이때 속도는 반올림 크기입니다.
+
+상수는 `galerkin._rounding_floor`의 `FLOW_WARN_EXCESS = 100`과 `FLOW_REFUSE_EXCESS = 1e4`입니다. `FlowRoundingWarning`은
+한 클래스이며 `galerkin.navier_stokes`, `galerkin.non_newtonian`, `galerkin.navier_stokes3d`,
+`galerkin.transient_navier_stokes`, `galerkin.transient_navier_stokes3d`, `galerkin.level_set`이 내보냅니다. 3D direct
+선형 풀이도 운동량 행을 같은 한도로 점검합니다(전에는 모든 행에 한도 하나).
+
+**해결책.** 게이지 압력으로 푸십시오. 견인력에서 기준 압력을 빼고(견인력 -p n은 -(p - p_ref) n이 됨) 결과 압력에
+p_ref를 더하십시오.
+
+**정수압(한계).** 기준은 일정한 압력을 빼지만, 중력과 균형을 이루는 선형 정수압은 빼지 않습니다. H5(보고, 관문 없음):
+1 m 깊이 방향으로 중력을 주고 rho = 1e3 kg/m^3인 채널(mu = 10 Pa s와 480 Pa 압력 차로 Reynolds 수와 속도를 유지), 견인력에
+rho g (1 - y)를 넣은 경우 L = 4.4e-4로 보통이고, 중력이 없는 같은 흐름과 속도가 e_u = 4.4e-14까지 같습니다. 더 깊은
+기둥이나 더 큰 정수압은 L을 S_abs / S_dyn에 비례해 키웁니다.
+
+**측정(H4, Haswell, 스레드 하나; SkylakeX에서도 L, 단계, 결과가 같고 e_u와 e_p는 같은 크기).** p0은 모든 견인력 태그에 -p0 n으로 더했고, e_u와 e_p는 p0 = 0 해와 비교한 값입니다.
+
+| 해석기 | 사례(시험에서 가장 작은 견인력 사례) | p0 (Pa) | L | 단계 | e_u | e_p | 결과 |
+|---|---|---|---|---|---|---|---|
+| `navier_stokes` | 위의 채널(등록, 1절) | 0 | 2.2e-4 | 7 | 0 | 0 | 보통 |
+| | | 1e3 | 0.11 | 7 | 7.8e-12 | 3.3e-12 | 보통 |
+| | | 1e5 | 11 | 7 | 6.1e-10 | 2.7e-10 | 조용함 |
+| | | 1e7 | 1.1e3 | 6 | 1.4e-6 | 6.8e-7 | 경고 |
+| | | 1e9 | 1.1e5 | - | - | - | 거부 |
+| | | 1e11 | 1.1e7 | - | - | - | 거부 |
+| `navier_stokes`, 축대칭 | 제조해 A3, rho 1, 8 x 8, z = 1에 견인력 | 0 | 2.3e-4 | 6 | 0 | 0 | 보통 |
+| | | 1e3 | 0.047 | 6 | 1.7e-13 | 7.2e-13 | 보통 |
+| | | 1e5 | 4.6 | 5 | 2.2e-8 | 3.1e-8 | 조용함 |
+| | | 1e7 | 4.6e2 | 5 | 2.1e-8 | 3.3e-8 | 경고 |
+| | | 1e9 | 4.6e4 | - | - | - | 거부 |
+| | | 1e11 | 4.6e6 | - | - | - | 거부 |
+| `non_newtonian` | 결과 표면 시험의 Bingham 채널(가로 8칸, 기어가는 흐름) | 0 | 2.2e-4 | 7 | 0 | 0 | 보통 |
+| | | 1e3 | 2.6e-4 | 7 | 3.7e-13 | 4.4e-13 | 보통 |
+| | | 1e5 | 7.4e-3 | 7 | 2.1e-11 | 3.2e-11 | 보통 |
+| | | 1e7 | 0.73 | 7 | 1.5e-9 | 3.0e-9 | 보통 |
+| | | 1e9 | 73 | 6 | 2.3e-7 | 3.3e-7 | 조용함 |
+| | | 1e11 | 7.3e3 | 5 | 9.7e-6 | 5.6e-5 | 경고 |
+| `navier_stokes3d`, direct | V2의 평면 Poiseuille P, 4 x 2 x 1칸, rho 0 | 0 | 2.5e-4 | 0 | 0 | 0 | 보통 |
+| | | 1e3 | 0.051 | 0 | 6.5e-13 | 3.4e-13 | 보통 |
+| | | 1e5 | 5.0 | 0 | 5.3e-11 | 4.4e-11 | 조용함 |
+| | | 1e7 | 5.0e2 | 0 | 6.6e-9 | 4.7e-9 | 경고 |
+| | | 1e9 | 5.0e4 | - | - | - | 거부 |
+| | | 1e11 | 5.0e6 | - | - | - | 거부 |
+| `navier_stokes3d`, gmres | Krylov 시험의 평면 Poiseuille, 8 x 8 x 8칸, rho 1 | 0 | 2.2e-4 | 1 | 0 | 0 | 보통 |
+| | | 1e3 | 6.1e-3 | 5 | 2.0e-8 | 6.5e-9 | 보통; **등록했으나 미충족**: H1은 1e-8을 요구(gmres는 direct 풀이와 1e-7을 약속) |
+| | | 1e5에서 1e11 | - | - | - | - | **등록했으나 미충족**: GMRES 선형 풀이가 멈춤(1,000회 반복에서 상대 잔차 0.99에서 9e4), 이번 변경 전후 모두; 결과도 거부도 없음 |
+| `transient_navier_stokes3d` | Beltrami TB, n = 2, 4단계, z1에 견인력 | 0 | 2.3e-4 | 3 | 0 | 0 | 보통 |
+| | | 1e3 | 1.6e-3 | 3 | 3.0e-14 | 2.1e-14 | 보통 |
+| | | 1e5 | 0.15 | 3 | 3.1e-12 | 1.6e-12 | 보통 |
+| | | 1e7 | 15 | 2 | 6.8e-9 | 1.0e-8 | 조용함 |
+| | | 1e9 | 1.5e3 | 2 | 1.8e-7 | 2.6e-7 | 경고 |
+| | | 1e11 | 1.3e5 | - | - | - | 거부 |
+| `transient_navier_stokes` (고정 격자와 움직이는 격자) | 없음: 시험에 견인력 사례가 없음 | - | - | - | - | - | - |
+| `level_set` (2상) | 없음: `solve_two_phase_flow`는 견인력을 받지 않음 | - | - | - | - | - | - |
+| `fsi` (정상과 비정상) | 없음: 연성 해석기는 견인력을 받지 않음 | - | - | - | - | - | - |
+| `buoyant_flow` (운동량 부분) | 여기서 바꾸지 않음 | - | - | - | - | - | - |
+
+**관문.** 변경 전에 등록했습니다. 시험은 `tests/galerkin/test_flow_pressure_reference.py`(기본 실행의 채널과 3D direct 사례)와
+`test_flow_pressure_reference_table.py`(느린 시험, 나머지 행과 H5)입니다. L <= 1인 행에서는 속도와 p0을 뺀 압력이 p0 = 0
+해와 1e-8까지 같고(H1), 1 < L <= 100이면 경고가 없고 `rounding_level`이 해석기 배열로 계산한 L과 같으며
+max(1e-8, 1e-8 L)까지 같고(H1'), 100 < L <= 1e4이면 L을 적은 `FlowRoundingWarning`이 한 번 나고 같은 한도 안이며(H2),
+1e4를 넘으면 `ValueError`입니다(H3). 정지 상태(H8: 두 견인력이 모두 -p0 n인 채널의 모든 p0, 3D direct 사례의 0, 1e5,
+1e11 Pa)에서는 오류도 경고도 없고, 자유 행에서 max|u| <= 10 F / min diag(A)입니다.
+
+| 점검 | 결과 |
+|---|---|
+| 위 표에서 견인력 사례가 있는 모든 행의 H1, H1', H2, H3 | 충족. 단 gmres의 `navier_stokes3d`는 제외(그 행에 이유) |
+| H8, 정지한 채널, p0 0에서 1e11 Pa | 충족: max\|u\|가 1e3 Pa에서 6.7e-12, 1e11 Pa에서 7.1e-4이고, 각각 10 u_F(1.2e-9에서 0.12) 안 |
+| H8, 0, 1e5, 1e11 Pa에서 정지한 3D direct 사례 | 충족 |
+| H5, 정수압(보고) | L 4.4e-4, 보통, e_u 4.4e-14(위 참조) |
+| j1: p_ref = 0(옛 척도) | 잡음: 채널에서 1e3 Pa부터 H1 실패(e_u 1.4e-6; 1e7에서 1.8e-2, 1e9와 1e11에서 0.75), 3D에서 1e11(7.5e-5) |
+| j2: 바닥값 제거(F = 0) | 잡음: H3이 거부를 요구하는 곳에서 Newton이 정체(채널 정규화 잔차 1.0e-9, 3D 1.3e-6); H8 실패 |
+| j3: 경고를 내지 않음 | 잡음: H2, L = 1.1e3에서 경고 없음 |
+| j4: S_dyn에서 \|l'\| 대신 \|load\| | 잡음: 채널에서 1e5 Pa부터 H1 실패(1e7에서 6.1e-3, 1e11에서 0.75), 3D에서 1e11 |
+| j5: 정지 규칙 제거 | 잡음: H8, 정지한 채널이 1e3 Pa부터 거부(rounding_level 3e10), 3D 사례는 1e5와 1e11에서 |
+
+**기존 사례(H6).** 이 해석기들의 시험 파일 73개(느린 시험 포함 537개, 풀이 1,236번)의 모든 유동 풀이를 이번 변경 전후로
+기록했습니다(Haswell, 스레드 하나). 풀이마다(시간 단계마다) Newton 단계 수, 잔차 계산 수, 속도입니다. 1,227번은 그대로이고,
+아래 9번이 바뀌었습니다(허용 오차는 그대로).
+
+| 시험 | 전 | 후 |
+|---|---|---|
+| `test_fsi_turek_hron_transient.py::test_cfd3_start_regression_values`(과도 유동, 300단계) | 94, 95, 132, 133, 134단계에서 Newton 풀이 1번; 잔차 계산 557번; 항력 365.690697296 N/m | 각각 2번; 562번; 속도가 1.9e-9 움직이고 항력 365.690697294 N/m(시험의 관문, 365.690697296에 대한 상대 1e-6은 지켜짐) |
+| `test_non_newtonian_newton.py::test_two_starts_reach_the_same_solution`과 `test_non_newtonian_newtonian_identity.py::test_g1_stokes_bit_for_bit`(법칙 하나, 영역 표) | 기어가는 Newtonian 경로는 잔차를 계산하지 않음 | `rounding_level`을 위해 한 번; 답은 비트까지 같음 |
+| `test_flow_residual_scales_transient3d_gmres.py::test_s1_transient3d_gmres_does_not_depend_on_the_mass_unit`(1e-4, 풀이 두 번; 1e-7), `test_transient_navier_stokes3d_gmres.py::test_t1_agreement_with_the_direct_solve`(K), `test_navier_stokes3d_krylov.py::test_k1_gmres_matches_direct` | 같은 단계 수 | 같은 단계 수; 속도가 1.8e-11에서 2.2e-11(과도), 3.9e-12(정상) 움직임: GMRES forcing이 정규화 잔차를 따름 |
+
+시험 하나는 이 기계에서 이번 변경과 무관한 이유로 전후 모두 실패합니다. 단위 점검은 JAX가 필요합니다.
 
 ## 축대칭 형식
 

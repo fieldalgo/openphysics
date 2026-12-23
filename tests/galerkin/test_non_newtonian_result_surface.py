@@ -15,7 +15,7 @@ import api_scan
 import non_newtonian_cases as nc
 from galerkin.non_newtonian import Bingham, NonNewtonianFlowResult, solve_non_newtonian_flow
 
-STRUCTURAL = {"mesh", "edges", "quadrature_points", "yielded", "newton_residuals", "continuation"}
+STRUCTURAL = {"mesh", "edges", "quadrature_points", "yielded", "newton_residuals", "continuation", "rounding_level"}
 
 
 @pytest.fixture(scope="module")

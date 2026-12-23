@@ -12,8 +12,10 @@ gauge and refusals of galerkin.stokes3d) and the time discretization of galerkin
 ``rho (3 u^{n+1} - 4 u^n + u^{n-1}) / (2 dt)``, on a uniform grid after one backward Euler start step. Every step
 is solved by Newton's method with the exact Jacobian (mass term included), starting from the extrapolation
 ``2 u^n - u^{n-1}`` (``u^0`` for the first step); every step takes at least one Newton solve and stops at a
-normalized residual of at most 1e-10 (at most 10 solves), else TransientNavierStokes3DConvergenceError names the
-step. The initial velocity is used as given (not projected onto discretely divergence-free fields). Every linear
+normalized residual of at most 1e-10 (at most 10 solves; its momentum part against the pressure measured from its
+reference, with the rows' rounding floor, galerkin._flow_residual), else TransientNavierStokes3DConvergenceError
+names the step; rounding at the absolute pressure level that limits a step's stop by more than 100 is warned once
+(FlowRoundingWarning), above 1e4 refused. The initial velocity is used as given (not projected onto discretely divergence-free fields). Every linear
 system is solved by sparse LU, refused above 300,000 unknowns, or with solver="gmres" by the block-preconditioned GMRES
 of galerkin.navier_stokes3d (galerkin._navier_stokes3d_krylov) with the mass term in the velocity block. Each Newton
 solve is for the correction from the current iterate (velocity and pressure; for a step's first solve the start
@@ -37,8 +39,10 @@ from .core.checks import uniform_step
 from .navier_stokes3d import MAX_UNKNOWNS
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["TransientNavierStokes3DConvergenceError", "TransientNavierStokes3DResult",
+__all__ = ["FlowRoundingWarning", "TransientNavierStokes3DConvergenceError", "TransientNavierStokes3DResult",
            "solve_transient_navier_stokes_3d"]
+
+FlowRoundingWarning = _flow_residual.FlowRoundingWarning
 
 _NEWTON_STEPS = 10              # Newton solves per time step, at most (at least one is always taken)
 _TOLERANCE = 1e-10              # normalized residual
@@ -79,7 +83,9 @@ class TransientNavierStokes3DResult(ResultSurface):
     of the boundary at time[k+1], from the consistent reactions of its prescribed velocity components (a node
     shared by two tags counts in both); newton_residuals (S,) the final normalized residual of every step;
     iteration_count the number of Newton solves over all steps; volumetric_flow_rate {tag: (S+1,) m^3/s} for every
-    nonempty face tag, int u . n dS with n outward (positive leaving the domain), at every instant. Arrays are
+    nonempty face tag, int u . n dS with n outward (positive leaving the domain), at every instant; rounding_level
+    (dimensionless), the largest factor over the steps by which rounding at the absolute pressure level limited a
+    step's stop (F / (1e-10 S_dyn), galerkin._flow_residual; 0.0 when there is nothing to round). Arrays are
     read-only.
     """
 
@@ -92,6 +98,7 @@ class TransientNavierStokes3DResult(ResultSurface):
     newton_residuals: tuple
     iteration_count: int
     volumetric_flow_rate: Mapping = MappingProxyType({})
+    rounding_level: float = 0.0
 
     coordinate_system = "cartesian"
     BASIS = "3d"
@@ -177,16 +184,22 @@ class _Transient:
 
     def residual(self, u, pressure, multiplier, coefficient, history):
         """The normalized residual of one time step's nonlinear system: momentum at the free velocity components,
-        continuity and (enclosed) the gauge, each relative to the largest magnitude of the terms that make it up."""
-        problem, setup = self.system.problem, self.setup
-        momentum, scale = self.momentum(u, pressure, coefficient, history)
+        continuity and (enclosed) the gauge, each relative to the largest magnitude of the terms that make it up; the
+        momentum against the pressure measured from its reference, with the rounding floor (galerkin._flow_residual).
+        Sets system.rounding, the state of this iterate."""
+        problem, setup, M = self.system.problem, self.setup, self.M
+        C = self.system.oseen(u)
+        momentum = sum([coefficient*(M @ u), problem.A @ u, C @ u, problem.B.T @ pressure, -setup.load, -history])
+        terms = (coefficient*(abs(M) @ np.abs(u)) + abs(problem.A) @ np.abs(u) + abs(C) @ np.abs(u)
+                 + np.abs(history))
+        part = self.system.momentum_part(momentum, terms, pressure, setup.load)
         free, gauge = setup.free, setup.enclosed
-        parts = [momentum[free], problem.B @ u + (multiplier*problem.mean if gauge else 0.0)]
-        scales = [scale[free], abs(problem.B) @ np.abs(u) + (abs(multiplier)*problem.mean if gauge else 0.0)]
+        parts = [problem.B @ u + (multiplier*problem.mean if gauge else 0.0)]
+        scales = [abs(problem.B) @ np.abs(u) + (abs(multiplier)*problem.mean if gauge else 0.0)]
         if gauge:
             parts.append(np.array([problem.mean @ pressure]))
             scales.append(np.array([problem.mean @ np.abs(pressure)]))
-        return _flow_residual.normalized(parts, scales)
+        return max(_flow_residual.ratio(part, _TOLERANCE), _flow_residual.normalized(parts, scales))
 
     def forces(self, u, pressure, coefficient, history):
         """{tag: (3,) N}: minus the sum of the consistent reactions at each tag's prescribed components."""
@@ -212,7 +225,8 @@ def _start(mesh, initial_velocity, n2):
 
 def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, prescribed_velocity=None, traction=None,
            body_force_density=None, element_order=2, solver="direct", schur_complement=None):
-    """The problem, time, velocities (S+1, 3 n2), pressures (S, N), forces, final residuals and Newton counts."""
+    """The problem, time, velocities (S+1, 3 n2), pressures (S, N), forces, final residuals and Newton counts; the
+    largest rounding level over the steps is problem.rounding_level."""
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity), ("time", time),
                         ("prescribed_velocity", prescribed_velocity), ("traction", traction),
                         ("body_force_density", body_force_density), ("initial_velocity", initial_velocity)):
@@ -243,6 +257,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
     LAST["gmres_iterations"] = []
     velocities = [_start(mesh, initial_velocity, system.n2)]
     pressures, forces, finals, counts = [], {tag: [] for tag in problem.tag_keys}, [], []
+    roundings = []
     A = system.problem.A
     for step in range(1, len(t)):
         problem.at_time(t[step])
@@ -282,12 +297,16 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
                 f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves "
                 f"(normalized residual {residuals[-1]:.3e} > {_TOLERANCE:g}); a smaller time step may help",
                 step, residuals)
+        _flow_residual.check(system.rounding, _TOLERANCE, "N", warn=False)       # refused above the band
+        roundings.append(system.rounding)
         for tag, force in problem.forces(u, pressure, coefficient, history).items():
             forces[tag].append(force)
         velocities.append(u)
         pressures.append(np.array(pressure))
         finals.append(residuals[-1])
         counts.append(len(residuals))
+    _flow_residual.check(_flow_residual.worst(roundings), _TOLERANCE, "N")       # warned once
+    problem.rounding_level = max((float(s.level) for s in roundings), default=0.0)
     return mesh, problem, t, np.array(velocities), np.array(pressures), forces, finals, counts
 
 
@@ -312,7 +331,9 @@ def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, t
 
     The result's pressure[k] and wall_force[tag][k] belong to time[k+1]. Raises
     TransientNavierStokes3DConvergenceError when a step's Newton iteration does not reach a normalized residual
-    of 1e-10 in 10 solves, or (solver="gmres") when a linear solve does not converge. Refuses what
+    of 1e-10 in 10 solves, or (solver="gmres") when a linear solve does not converge. Warns once
+    (FlowRoundingWarning) when rounding at the absolute pressure level limits a step's stop by more than 100
+    (rounding_level) and raises ValueError above 1e4 in a step not at rest, as galerkin.navier_stokes. Refuses what
     solve_navier_stokes_3d refuses, and a time grid that is not uniform.
     """
     mesh, problem, t, velocities, pressures, forces, finals, counts = _solve(
@@ -327,4 +348,5 @@ def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, t
     for array in (t, velocity, pressures, *wall.values(), *flow.values()):
         array.setflags(write=False)
     return TransientNavierStokes3DResult(mesh, t, velocity, mesh.edges, pressures, MappingProxyType(wall),
-                                         tuple(float(r) for r in finals), int(sum(counts)), MappingProxyType(flow))
+                                         tuple(float(r) for r in finals), int(sum(counts)), MappingProxyType(flow),
+                                         float(problem.rounding_level))

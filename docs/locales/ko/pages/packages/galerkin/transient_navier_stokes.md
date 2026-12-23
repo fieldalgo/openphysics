@@ -48,6 +48,7 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
   구합니다.
 - `newton_residuals` `(S,)`: 단계마다의 최종 정규화 잔차.
 - `iteration_count`: 모든 단계의 Newton 풀이 수.
+- `rounding_level`: 받아들인 반복값에서 절대 압력 수준의 반올림이 멈춤을 제한한 배수(무차원, [압력 기준](navier_stokes.md#압력-기준-2026-12-23)). 단계 중 최댓값.
 
 ## 풀이
 
@@ -93,6 +94,51 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 `OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1`일 때만 정의되며, main 전용 job `galerkin-order-gates`가 main push마다와
 수동 dispatch에서 필수 검사 `tests` 안에서 실행합니다([개발 안내](../../development.md)).
 pull request CI는 이 시험을 돌리지 않고, 파일의 다른 시험을 돌립니다.
+
+## 압력 기준 (2026-12-23)
+
+**멈춤 규칙.** 정규화 잔차의 운동량 부분은 기준에서 잰 압력으로 측정합니다. p_ref는 연결된 유체 영역마다 그 압력
+절점에서 압력 반복값의 중앙값이고, l' = load - B^T (p_ref 1)은 옮긴 하중입니다. 잔차 자체는 그대로입니다. 동적
+척도 S_dyn은 자유 속도 행에서 |A| |u| + |C| |u| (+ 과도 유동이면 c |M| |u| + |history|) + |B^T| |p - p_ref| + |l'|의
+최댓값이고, S_abs는 절대 수준에서 잰 같은 척도입니다(마지막 두 항 자리에 |B^T| |p| + |load|). 운동량 부분은
+max|r| <= max(1e-10 S_dyn, F)에서 멈춥니다. F = 100 eps S_abs는 행 자체의 반올림입니다(`galerkin._rounding_floor`).
+연속 방정식과 게이지는 전과 같습니다. 이번 변경 전에는 척도가 S_abs였습니다. 견인력 -p0 n으로 준 일정한 압력 p0은
+잔차에서는 상쇄되지만 척도를 채우므로, 멈춤이 풀리지 않은 속도를 아무 말 없이 받아들였습니다. 4 x 1 m 채널(32 x 8
+칸, rho = 1 kg/m^3, mu = 0.01 Pa s, 미끄럼 없는 벽, 입구 견인력 p0 + 0.48 Pa, 출구 p0)에서 속도는 p0 = 1e3과 1e5 Pa에서
+1.4e-6, 1e7 Pa에서 1.8e-2, 1e9와 1e11 Pa에서 0.75 차이 났고, 1e9 Pa 이상에서는 Stokes 시작값이 그대로 통과했습니다(Newton
+0단계).
+
+**구간.** 받아들인 반복값에서 L = F / (1e-10 S_dyn)은 반올림이 멈춤을 제한하는 배수입니다. 결과의 `rounding_level`이
+이 값입니다(무차원, 과도 유동이면 단계 중 최댓값, S_abs = 0이면 0.0).
+
+- L <= 1: 멈춤이 제한되지 않습니다.
+- 1 < L <= 100: 결과를 조용히 돌려줍니다. 속도는 동적 항의 약 1e-10 L <= 1e-8까지 풀려 격자 오차보다 작습니다(채널에서
+  대략 대기압인 p0 = 1e5 Pa일 때 L = 11).
+- 100 < L <= 1e4: 결과를 `FlowRoundingWarning`(`UserWarning`, 풀이마다 한 번)과 함께 돌려줍니다. 경고는 압력 수준,
+  S_dyn, 도달한 상대 수준 1e-10 L, 해결책을 알립니다.
+- L > 1e4: 같은 문장의 `ValueError`로 풀이를 거부합니다.
+- 정지: 구동 max(|l'| + |B^T| |p - p_ref|)가 F 이하이면(모든 견인력이 -p0 n이고 체적력과 움직이는 벽이 없으면) L과 관계없이
+  경고 없이 받아들입니다. 이때 속도는 반올림 크기입니다.
+
+상수는 `galerkin._rounding_floor`의 `FLOW_WARN_EXCESS = 100`과 `FLOW_REFUSE_EXCESS = 1e4`입니다. `FlowRoundingWarning`은
+한 클래스이며 `galerkin.navier_stokes`, `galerkin.non_newtonian`, `galerkin.navier_stokes3d`,
+`galerkin.transient_navier_stokes`, `galerkin.transient_navier_stokes3d`, `galerkin.level_set`이 내보냅니다. 3D direct
+선형 풀이도 운동량 행을 같은 한도로 점검합니다(전에는 모든 행에 한도 하나).
+
+**해결책.** 게이지 압력으로 푸십시오. 견인력에서 기준 압력을 빼고(견인력 -p n은 -(p - p_ref) n이 됨) 결과 압력에
+p_ref를 더하십시오.
+
+**정수압(한계).** 기준은 일정한 압력을 빼지만, 중력과 균형을 이루는 선형 정수압은 빼지 않습니다. H5(보고, 관문 없음):
+1 m 깊이 방향으로 중력을 주고 rho = 1e3 kg/m^3인 채널(mu = 10 Pa s와 480 Pa 압력 차로 Reynolds 수와 속도를 유지), 견인력에
+rho g (1 - y)를 넣은 경우 L = 4.4e-4로 보통이고, 중력이 없는 같은 흐름과 속도가 e_u = 4.4e-14까지 같습니다. 더 깊은
+기둥이나 더 큰 정수압은 L을 S_abs / S_dyn에 비례해 키웁니다.
+
+**측정(H4, Haswell, 스레드 하나; SkylakeX에서도 L, 단계, 결과가 같고 e_u와 e_p는 같은 크기).** p0은 모든 견인력 태그에 -p0 n으로 더했고, e_u와 e_p는 p0 = 0 해와 비교한 값입니다.
+
+| 해석기 | 사례(시험에서 가장 작은 견인력 사례) | p0 (Pa) | L | 단계 | e_u | e_p | 결과 |
+|---|---|---|---|---|---|---|---|
+
+관문, 주입 시험, 기존 사례 비교는 [전체 절](navier_stokes.md#압력-기준-2026-12-23)에 있습니다.
 
 ## 한계
 

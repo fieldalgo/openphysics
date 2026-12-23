@@ -11,7 +11,8 @@ is at least FACTOR eps / tolerance times ``absolute``, the size of the same term
 (|A| |x| + |b|), so rounding alone reads at most tolerance / FACTOR: the rows' own rounding, with no new number
 for the user.
 
-Package-private: the 2D and 3D buoyant flow engines import it so that neither reads the other's private names.
+Package-private: the 2D and 3D buoyant flow engines and the flow solvers' shared residual (galerkin._flow_residual)
+import it so that none reads another's private names.
 """
 import numpy as np
 
@@ -23,6 +24,12 @@ AT_ROUNDING = 1e3
 #: eps T0 / dT without convection, and with strong convection the velocity can be wrong by percent (measured:
 #: 2e-4 at 1e-7 K, 2e-3 at 1e-8 K, 1-8 % at 1e-9 K at 300 K and Ra 1e5-1e6)
 WARN_EXCESS = 1e6
+#: the flow solvers' momentum rows (galerkin._flow_residual): a floor above FLOW_WARN_EXCESS times the rows' own
+#: (dynamic) scale is warned, above FLOW_REFUSE_EXCESS refused. A velocity is then resolved to about 1e-10 times the
+#: level relative to the dynamic terms: 1e-8 and 1e-6. The heat rows' band is wider because a temperature difference
+#: is one the user chose; a velocity error is not bounded by such a difference
+FLOW_WARN_EXCESS = 100.0
+FLOW_REFUSE_EXCESS = 1e4
 
 
 def floored_ratio(residual, scale, absolute, tolerance):

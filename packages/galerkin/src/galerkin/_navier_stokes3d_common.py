@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The 3D Taylor-Hood Navier-Stokes system behind galerkin.navier_stokes3d and galerkin.transient_navier_stokes3d:
 the convection operator C(w) and its Newton part on a galerkin._stokes3d_common.Setup, the linear solves, the
-normalized residual and the mass-density input.
+normalized residual (its momentum part against the pressure measured from its reference, galerkin._flow_residual)
+and the mass-density input.
 
 Package-private: both solvers import it so that neither reads the other's private names. Moved unchanged from
 galerkin.navier_stokes3d.
@@ -40,6 +41,8 @@ class System:
         self.weights = _WEIGHTS[None, :]*(6*problem.volumes*density)[:, None]   # (T, Q)
         self.density = density
         self.pairs = None
+        self.pressure_groups = _flow_residual.pressure_groups(mesh.linear_mesh.tets, problem.nv)
+        self.rounding = _flow_residual.NONE
 
     def _blocks(self, u, newton):
         """COO triples of C(u) (newton False) or N(u) (newton True), assembled per block of tetrahedra."""
@@ -97,29 +100,46 @@ class System:
             x += lu.solve(b - system @ x)
         residual = system @ x - b
         scale = max(np.max(abs(system) @ np.abs(x) + np.abs(b)), np.finfo(float).tiny)
-        if not np.all(np.isfinite(x)) or np.max(np.abs(residual)) > 1e-10*scale:
-            raise ValueError("Navier-Stokes linear solve failed the normalized residual tolerance (singular or "
-                             "ill-conditioned)")
         u[free] = x[:len(free)]
         pressure = x[len(free):len(free) + self.nv]
+        # the momentum rows against the pressure measured from its reference, with the rounding floor (as the
+        # nonlinear stop): a large constant pressure fills |B^T| |p| + |rhs| but not the solve's information
+        rows = np.zeros(len(u))
+        rows[free] = residual[:len(free)]
+        part = _flow_residual.momentum(rows, abs(matrix) @ np.abs(u), B.T, pressure, self.pressure_groups, rhs,
+                                       free) if np.all(np.isfinite(x)) else None
+        if (part is None or _flow_residual.ratio(part, _flow_residual.TOLERANCE) > 1.0
+                or np.max(np.abs(residual[len(free):]), initial=0.0) > 1e-10*scale):
+            raise ValueError("Navier-Stokes linear solve failed the normalized residual tolerance (singular or "
+                             "ill-conditioned)")
         multiplier = float(x[-1]) if setup.enclosed else 0.0
         return u, pressure, multiplier
 
     def residual(self, u, pressure, multiplier):
         """The normalized residual of the nonlinear system: momentum at the free velocity components, continuity
-        and (enclosed) the gauge, each relative to the largest magnitude of the terms that make it up."""
+        and (enclosed) the gauge, each relative to the largest magnitude of the terms that make it up; the momentum
+        against the pressure measured from its reference, with the rounding floor (galerkin._flow_residual). Sets
+        ``rounding``, the state of this iterate."""
         setup, problem = self.setup, self.problem
         A, B, load, free = problem.A, problem.B, setup.load, setup.free
         C = self.oseen(u)
         momentum = A @ u + C @ u + B.T @ pressure - load
-        scale = abs(A) @ np.abs(u) + abs(C) @ np.abs(u) + abs(B.T) @ np.abs(pressure) + np.abs(load)
+        part = self.momentum_part(momentum, abs(A) @ np.abs(u) + abs(C) @ np.abs(u), pressure, load)
         gauge = setup.enclosed
-        parts = [momentum[free], B @ u + (multiplier*problem.mean if gauge else 0.0)]
-        scales = [scale[free], abs(B) @ np.abs(u) + (abs(multiplier)*problem.mean if gauge else 0.0)]
+        parts = [B @ u + (multiplier*problem.mean if gauge else 0.0)]
+        scales = [abs(B) @ np.abs(u) + (abs(multiplier)*problem.mean if gauge else 0.0)]
         if gauge:
             parts.append(np.array([problem.mean @ pressure]))
             scales.append(np.array([problem.mean @ np.abs(pressure)]))
-        return _flow_residual.normalized(parts, scales)
+        return max(_flow_residual.ratio(part, _flow_residual.TOLERANCE), _flow_residual.normalized(parts, scales))
+
+    def momentum_part(self, momentum, terms, pressure, load):
+        """The momentum part at the free components against the pressure measured from its reference; sets
+        ``rounding`` (galerkin._flow_residual)."""
+        part = _flow_residual.momentum(momentum, terms, self.problem.B.T, pressure, self.pressure_groups, load,
+                                       self.setup.free)
+        self.rounding = _flow_residual.rounding(part, _flow_residual.TOLERANCE)
+        return part
 
 
 def density(mesh, value):

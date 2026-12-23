@@ -14,7 +14,9 @@ P2 triangle (its vertices and edge midpoints), integrated exactly.
   phi's sign kept, so the contour moves only by that linearization. An optional area correction then adds the
   constant that restores the initial inside area.
 - Two-phase flow: incompressible Navier–Stokes on Taylor–Hood (P2/P1) with BDF2 after one backward-Euler step and
-  Newton per step (normalized residual <= 1e-10, at most 10 solves), as galerkin.transient_navier_stokes. Density
+  Newton per step (normalized residual <= 1e-10, at most 10 solves; its momentum part against the pressure measured
+  from its reference, with the rows' rounding floor, galerkin._flow_residual), as galerkin.transient_navier_stokes,
+  with its rounding warning (FlowRoundingWarning) and refusal. Density
   and viscosity follow ``rho = rho_out + (rho_in - rho_out)(1 - H_eps(phi))`` at the quadrature points with the
   smoothed Heaviside ``H_eps = 1/2 (1 + phi/eps + sin(pi phi/eps)/pi)`` on |phi| <= eps, eps = 1.5 h (h the longest
   mesh edge). Surface tension is the smoothed-delta Laplace–Beltrami form ``-sigma int (I - n n) : grad v
@@ -41,8 +43,10 @@ from .core.checks import readonly_copy, uniform_step
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_text
 
-__all__ = ["LevelSetAdvectionResult", "TwoPhaseFlowResult", "TwoPhaseFlowConvergenceError", "advect_level_set",
-           "redistance_level_set", "solve_two_phase_flow"]
+__all__ = ["FlowRoundingWarning", "LevelSetAdvectionResult", "TwoPhaseFlowResult", "TwoPhaseFlowConvergenceError",
+           "advect_level_set", "redistance_level_set", "solve_two_phase_flow"]
+
+FlowRoundingWarning = _flow_residual.FlowRoundingWarning
 
 _NEWTON_STEPS = 10
 _TOLERANCE = 1e-10
@@ -87,8 +91,9 @@ class TwoPhaseFlowResult(ResultSurface):
     time (S+1,) s; velocity (S+1, N+E, 2) m/s at the P2 dofs; pressure (S, N) Pa at the nodes, where pressure[k]
     belongs to time[k+1]; level_set (S+1, N+E) m; edges (E, 2); for the inside phase (phi < 0): area (S+1,) m^2,
     centroid (S+1, 2) m, mean_velocity (S+1, 2) m/s (``int_inside u / area``) and circularity (S+1,) (the
-    perimeter of the circle of equal area over the length of the zero contour); newton_residuals (S,).
-    Arrays are read-only.
+    perimeter of the circle of equal area over the length of the zero contour); newton_residuals (S,); rounding_level
+    (dimensionless), the largest factor over the steps by which rounding at the absolute pressure level limited a
+    step's stop (galerkin._flow_residual; 0.0 when there is nothing to round). Arrays are read-only.
     """
 
     time: np.ndarray
@@ -101,6 +106,7 @@ class TwoPhaseFlowResult(ResultSurface):
     mean_velocity: np.ndarray
     circularity: np.ndarray
     newton_residuals: tuple
+    rounding_level: float = 0.0
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -614,17 +620,19 @@ class _TwoPhase(_ns_common.NavierStokes):
 
     def residual(self, u, pressure, multiplier, free, coefficient, load, history):
         """The normalized residual of one time step: momentum at the free velocity dofs, continuity and (closed)
-        the gauge, each relative to its own scale (galerkin._flow_residual)."""
+        the gauge, each relative to its own scale; the momentum against the pressure measured from its reference,
+        with the rounding floor (galerkin._flow_residual). Sets ``rounding``, the state of this iterate."""
         C = self.oseen(u)
         momentum = coefficient*(self.M @ u) + self.A @ u + C @ u + self.B.T @ pressure - load - history
-        scale = (coefficient*(abs(self.M) @ np.abs(u)) + abs(self.A) @ np.abs(u) + abs(C) @ np.abs(u)
-                 + abs(self.B.T) @ np.abs(pressure) + np.abs(load) + np.abs(history))
-        parts = [momentum[free], self.B @ u + (multiplier*self.mean if self.closed else 0.0)]
-        scales = [scale[free], abs(self.B) @ np.abs(u) + (abs(multiplier)*self.mean if self.closed else 0.0)]
+        terms = (coefficient*(abs(self.M) @ np.abs(u)) + abs(self.A) @ np.abs(u) + abs(C) @ np.abs(u)
+                 + np.abs(history))
+        part = self.momentum_part(momentum, terms, pressure, load, free)
+        parts = [self.B @ u + (multiplier*self.mean if self.closed else 0.0)]
+        scales = [abs(self.B) @ np.abs(u) + (abs(multiplier)*self.mean if self.closed else 0.0)]
         if self.closed:
             parts.append(np.array([self.mean @ pressure]))
             scales.append(np.array([self.mean @ np.abs(pressure)]))
-        return _flow_residual.normalized(parts, scales)
+        return max(_flow_residual.ratio(part, _TOLERANCE), _flow_residual.normalized(parts, scales))
 
 
 def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic_viscosity, surface_tension,
@@ -695,7 +703,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         raise ValueError(f"initial_velocity must be finite ({n2}, 2) values at the P2 dofs or a callback")
     target = space.measures(phi)[0]
     velocities = [np.concatenate([u0[:, 0], u0[:, 1]])]
-    levels, pressures, finals = [phi], [], []
+    levels, pressures, finals, roundings = [phi], [], [], []
 
     def measure(phi_, u_):
         area, centroid, mean_u, length = space.measures(phi_, np.stack([u_[:n2], u_[n2:]], axis=1))
@@ -768,6 +776,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
             raise TwoPhaseFlowConvergenceError(
                 f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves (normalized "
                 f"residual {residuals[-1]:.3e}); a smaller time step may help", step, residuals)
+        _flow_residual.check(flow.rounding, _TOLERANCE, "N/m", warn=False)       # refused above the band
+        roundings.append(flow.rounding)
         velocities.append(u)
         pressures.append(pressure)
         levels.append(phi)
@@ -779,6 +789,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     mean_u = np.array([s[2] for s in stats])
     circ = np.array([s[3] for s in stats])
     frozen = readonly_copy
+    _flow_residual.check(_flow_residual.worst(roundings), _TOLERANCE, "N/m")      # warned once
+    level = max((float(s.level) for s in roundings), default=0.0)
     return TwoPhaseFlowResult(frozen(t), frozen(np.stack([vel[:, :n2], vel[:, n2:]], axis=-1)),
                               frozen(np.array(pressures)), frozen(np.array(levels)), frozen(space.space.edges),
-                              frozen(area), frozen(centroid), frozen(mean_u), frozen(circ), tuple(finals))
+                              frozen(area), frozen(centroid), frozen(mean_u), frozen(circ), tuple(finals), level)

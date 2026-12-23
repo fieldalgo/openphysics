@@ -23,8 +23,11 @@ Otherwise the coupled system is solved by Newton's method with the exact derivat
 and the convection's Newton part, with a backtracking line search on the normalized residual; if Newton does not
 converge, by continuation in the flow behaviour index n (from 1) and the Papanastasiou regularization time (from
 1 / gamma_scale, gamma_scale the largest shear rate of the start solution). The tolerance is a normalized residual
-of 1e-10; otherwise NonNewtonianConvergenceError carries the history. NumPy and SciPy only. Planar only: the
-axisymmetric form is refused. See docs/packages/galerkin/non_newtonian.md.
+of 1e-10 (its momentum part against the pressure measured from its reference, with the rows' rounding floor,
+galerkin._flow_residual); otherwise NonNewtonianConvergenceError carries the history. Where rounding at the absolute
+pressure level limits the stop by more than 100 (rounding_level) a FlowRoundingWarning is raised, above 1e4
+ValueError. NumPy and SciPy only. Planar only: the axisymmetric form is refused. See
+docs/packages/galerkin/non_newtonian.md.
 """
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -33,6 +36,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 
+from . import _flow_residual
 from . import _navier_stokes_common as _ns_common
 from . import _stokes_common as _stokes
 from . import navier_stokes as _navier_stokes
@@ -43,8 +47,10 @@ from .core.materials import region_index
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_text
 
-__all__ = ["ArrheniusShift", "Bingham", "Carreau", "CarreauYasuda", "Cross", "HerschelBulkley", "Newtonian",
-           "NonNewtonianConvergenceError", "NonNewtonianFlowResult", "PowerLaw", "solve_non_newtonian_flow"]
+__all__ = ["ArrheniusShift", "Bingham", "Carreau", "CarreauYasuda", "Cross", "FlowRoundingWarning", "HerschelBulkley",
+           "Newtonian", "NonNewtonianConvergenceError", "NonNewtonianFlowResult", "PowerLaw", "solve_non_newtonian_flow"]
+
+FlowRoundingWarning = _flow_residual.FlowRoundingWarning
 
 _TOLERANCE = 1e-10              # normalized residual
 _NEWTON_STEPS = 30              # at most, per continuation stage
@@ -384,7 +390,9 @@ class NonNewtonianFlowResult(ResultSurface):
     galerkin.stokes.StokesResult (the wall viscosity taken at the edge midpoint from the owning triangle);
     viscous_dissipation_per_depth W/m, int mu gamma^2; newton_residuals, the normalized residual after every
     Newton step of every stage (empty when the Newtonian path ran); iteration_count, their number; continuation,
-    the labels of the stages solved. Arrays are read-only.
+    the labels of the stages solved; rounding_level (dimensionless), the factor by which rounding at the absolute
+    pressure level limited the stop at the accepted state (galerkin.navier_stokes.NavierStokesResult; on the
+    Newtonian path that solver's, or for creeping flow that of the Stokes solution). Arrays are read-only.
     """
     mesh: Mesh
     velocity: np.ndarray
@@ -401,6 +409,7 @@ class NonNewtonianFlowResult(ResultSurface):
     newton_residuals: tuple
     iteration_count: int
     continuation: tuple
+    rounding_level: float = 0.0
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -554,17 +563,18 @@ def _temperature_points(temperature, points, laws):
 
 def _residual(problem, mu_A, u, pressure, multiplier, gauge, free):
     """The normalized residual: each part (momentum at the free velocity dofs, continuity, gauge) divided by its own
-    scale, the largest ratio. One common bound would mix N/m with m^2/s and make the stop depend on the unit scale."""
+    scale, the largest ratio. One common bound would mix N/m with m^2/s and make the stop depend on the unit scale.
+    The momentum part is measured against the pressure from its reference, with the rounding floor
+    (galerkin._flow_residual); sets problem.rounding, the state of this iterate."""
     C = problem.oseen(u)
     momentum = mu_A @ u + C @ u + problem.B.T @ pressure - problem.load
-    scale = abs(mu_A) @ np.abs(u) + abs(C) @ np.abs(u) + abs(problem.B.T) @ np.abs(pressure) + np.abs(problem.load)
-    parts = [momentum[free], problem.B @ u + (multiplier * problem.mean if gauge else 0.0)]
-    scales = [scale[free], abs(problem.B) @ np.abs(u) + (abs(multiplier) * problem.mean if gauge else 0.0)]
+    part = problem.momentum_part(momentum, abs(mu_A) @ np.abs(u) + abs(C) @ np.abs(u), pressure, problem.load, free)
+    parts = [problem.B @ u + (multiplier * problem.mean if gauge else 0.0)]
+    scales = [abs(problem.B) @ np.abs(u) + (abs(multiplier) * problem.mean if gauge else 0.0)]
     if gauge:
         parts.append(np.array([problem.mean @ pressure]))
         scales.append(np.array([problem.mean @ np.abs(pressure)]))
-    return max((float(np.max(np.abs(r))) / max(float(np.max(s)), np.finfo(float).tiny) if len(r) else 0.0)
-               for r, s in zip(parts, scales))
+    return max(_flow_residual.ratio(part, _TOLERANCE), _flow_residual.normalized(parts, scales))
 
 
 def _newton(problem, laws, state, gauge, free, history):
@@ -579,6 +589,7 @@ def _newton(problem, laws, state, gauge, free, history):
 
     r = evaluate(u, pressure, multiplier)
     if r <= _TOLERANCE:
+        problem.accepted = problem.rounding
         return u, pressure, multiplier
     slow = 0
     for _ in range(_NEWTON_STEPS):
@@ -612,6 +623,7 @@ def _newton(problem, laws, state, gauge, free, history):
         slow = slow + 1 if r_t > _STAGNATION[1] * r else 0
         r = r_t
         if r <= _TOLERANCE:
+            problem.accepted = problem.rounding
             return u, pressure, multiplier
         if slow >= _STAGNATION[0]:
             return None
@@ -709,6 +721,7 @@ def _solve(mesh, *, viscosity_model, mass_density, prescribed_velocity=None, tra
             f"no convergence to the normalized residual {_TOLERANCE:g} (last {last:.3e}) by Newton with line search "
             f"and continuation; stages tried: {tried}", history, tried)
     u, pressure, multiplier = result
+    problem.rounding_level = _flow_residual.check(problem.accepted, _TOLERANCE, "N/m")
     _eps, gamma = problem.strain(u)
     mu, _d = problem.viscosity(gamma)
     problem.A = problem.viscous_matrix(mu)
@@ -724,15 +737,24 @@ def _newtonian(mesh, mu, laws, law_index, mass_density, prescribed, traction, fo
         result = _stokes_solver.solve_stokes(mesh, dynamic_viscosity=mu, prescribed_velocity=prescribed,
                                              traction=traction, body_force_density=force)
         history = []
+        level = None
     else:
         result = _navier_stokes.solve_navier_stokes(
             mesh, mass_density=mass_density, dynamic_viscosity=mu, prescribed_velocity=prescribed, traction=traction,
             body_force_density=force, initial_velocity=initial_velocity)
         history = list(result.newton_residuals)
+        level = result.rounding_level
     problem = _Problem(mesh, mass_density, laws, law_index, None, prescribed, traction, force)
     problem.newtonian_result = result
     u = np.concatenate([result.velocity[:, 0], result.velocity[:, 1]])
-    return problem, u, np.array(result.pressure), 0.0, history, (), True
+    pressure = np.array(result.pressure)
+    if level is None:       # creeping flow: the Stokes solution's state, banded as a stop would be (post hoc)
+        free = np.setdiff1d(np.arange(2 * problem.n2), np.concatenate([problem.fixed, problem.fixed + problem.n2]))
+        A = problem.viscous_matrix(np.broadcast_to(problem.mu[:, None], problem.weights.shape))
+        _residual(problem, A, u, pressure, 0.0, False, free)
+        level = _flow_residual.check(problem.rounding, _TOLERANCE, "N/m")
+    problem.rounding_level = level
+    return problem, u, pressure, 0.0, history, (), True
 
 
 def solve_non_newtonian_flow(mesh, *, viscosity_model, mass_density, prescribed_velocity=None, traction=None,
@@ -752,7 +774,9 @@ def solve_non_newtonian_flow(mesh, *, viscosity_model, mass_density, prescribed_
     coordinate_system: "cartesian" (planar, per metre of depth) only; "axisymmetric" is refused in this version.
 
     Raises NonNewtonianConvergenceError when Newton, line search and continuation do not reach a normalized
-    residual of 1e-10.
+    residual of 1e-10. Warns (FlowRoundingWarning) when rounding at the absolute pressure level limits the stop by
+    more than 100 (rounding_level) and raises ValueError above 1e4 unless the flow is at rest, as
+    galerkin.navier_stokes.
     """
     problem, u, pressure, _multiplier, history, stages, newtonian = _solve(
         mesh, viscosity_model=viscosity_model, mass_density=mass_density, prescribed_velocity=prescribed_velocity,
@@ -791,4 +815,5 @@ def solve_non_newtonian_flow(mesh, *, viscosity_model, mass_density, prescribed_
     return NonNewtonianFlowResult(
         snapshot, readonly_copy(np.stack([u[:n2], u[n2:]], axis=1)), readonly_copy(problem.space.edges),
         readonly_copy(pressure), readonly_copy(problem.points), readonly_copy(gamma), readonly_copy(mu),
-        readonly_copy(stress), yielded, flow, shear, dissipation, tuple(history), len(history), stages)
+        readonly_copy(stress), yielded, flow, shear, dissipation, tuple(history), len(history), stages,
+        float(problem.rounding_level))

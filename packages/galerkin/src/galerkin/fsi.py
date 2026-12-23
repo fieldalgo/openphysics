@@ -1453,6 +1453,7 @@ class _Coupling:
                 d = _update_hook(step, attempt, k, d)
 
     def result(self):
+        from . import _transient_flow as _flow
         from .transient_navier_stokes import TransientNavierStokesResult
         fluid, n2f, n2s = self.fluid, self.n2f, self.n2s
         steps = len(self.velocities)
@@ -1463,7 +1464,8 @@ class _Coupling:
                  {k: v.copy() for k, v in fluid.boundary_edges.items()}),
             readonly_copy(t), readonly_copy(np.stack([Vf[:, :n2f], Vf[:, n2f:]], axis=-1)), readonly_copy(self.edges),
             readonly_copy(np.array(self.pressures)), tuple(self.finals), int(sum(self.counts)),
-            readonly_copy(np.array(self.coordinates)), readonly_copy(np.array(self.mesh_vel)))
+            readonly_copy(np.array(self.coordinates)), readonly_copy(np.array(self.mesh_vel)),
+            rounding_level=_flow.rounding_level(self.fstep.roundings))       # warned once here, refused per step
         D, Vs = np.array(self.displacements), np.array(self.svel)
         solid_out = StVenantKirchhoffDynamic2DResult(
             mesh=self.solid, edges=readonly_copy(self.sstep.solid.space.edges), time=readonly_copy(t),

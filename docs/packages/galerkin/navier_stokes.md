@@ -31,10 +31,11 @@ backflow stabilization, so an outlet with inflow through it may not converge.
 ## Results
 
 `NavierStokesResult` has the fields of `StokesResult` (`velocity`, `edges`, `pressure`,
-`volumetric_flow_rate_per_depth`, `wall_shear_stress`, `viscous_dissipation_per_depth`) and two more:
+`volumetric_flow_rate_per_depth`, `wall_shear_stress`, `viscous_dissipation_per_depth`) and three more:
 
 - `newton_residuals`: the normalized residuals after every nonlinear step, Picard steps first, then Newton.
 - `iteration_count`: the number of those steps.
+- `rounding_level`: the factor by which rounding at the absolute pressure level limited the stop at the accepted iterate (dimensionless, [pressure reference](#pressure-reference-2026-12-23)).
 
 ## Solver
 
@@ -120,6 +121,122 @@ change.
 | GMRES row weight, R3: steady 3D gmres at the five S1 scalings, the GMRES iterations of every linear solve within one of the reference's | met: equal |
 | GMRES row weight, the transient 3D Couette started from its own steady solution | **registered, not met**: refused before and after, at every mu including 1 (GMRES reaches 1,000 iterations at a relative residual of 0.2, target 1e-12): the step's right-hand side is at rounding level, and the forcing floor 1e-12 is relative to it |
 | GMRES row weight removed (c = 1) | caught: R1 and the mass unit times 1e-7 fail (6 failures) |
+
+## Pressure reference (2026-12-23)
+
+**Stop rule.** The momentum part of the normalized residual is measured against the pressure from its reference.
+p_ref is the median of the pressure iterate over the pressure nodes of each connected fluid region, and l' = load -
+B^T (p_ref 1) the shifted load; the residual itself is unchanged. The dynamic scale S_dyn is the largest over the
+free velocity rows of |A| |u| + |C| |u| (+ c |M| |u| + |history| in a transient) + |B^T| |p - p_ref| + |l'|, and
+S_abs the same scale at the absolute level (|B^T| |p| + |load| in place of the last two terms). The momentum part
+stops at max|r| <= max(1e-10 S_dyn, F), where F = 100 eps S_abs is the rows' own rounding
+(`galerkin._rounding_floor`); continuity and the gauge are as before. Until this change the scale was S_abs: a
+constant pressure p0, given as the traction -p0 n, cancels in the residual but fills the scale, and the stop accepted
+an unresolved velocity with no word. On a 4 x 1 m channel (32 x 8 cells, rho = 1 kg/m^3, mu = 0.01 Pa s, no-slip
+walls, tractions p0 + 0.48 Pa at the inlet and p0 at the outlet) the velocity was off by 1.4e-6 at p0 = 1e3 and 1e5 Pa,
+1.8e-2 at 1e7 Pa and 0.75 at 1e9 and 1e11 Pa, where the Stokes start passed (0 Newton steps).
+
+**Bands.** L = F / (1e-10 S_dyn) at the accepted iterate is the factor by which rounding limits the stop. It is the
+result's `rounding_level` (dimensionless; the largest over the steps of a transient flow; 0.0 when S_abs = 0).
+
+- L <= 1: the stop is not limited.
+- 1 < L <= 100: the result is returned silently. The velocity is resolved to about 1e-10 L <= 1e-8 of the dynamic
+  terms, below the mesh error (L = 11 on the channel at p0 = 1e5 Pa, about atmospheric).
+- 100 < L <= 1e4: the result is returned with a `FlowRoundingWarning` (a `UserWarning`, raised once per solve). It
+  names the pressure level, S_dyn, the achieved relative level 1e-10 L and the remedy.
+- L > 1e4: the solve is refused with `ValueError` and the same text.
+- At rest: when the driving max(|l'| + |B^T| |p - p_ref|) is at most F (every traction -p0 n, no body force and no
+  moving wall), the flow is accepted at any L, with no warning; its velocity is then rounding-sized.
+
+The constants are `FLOW_WARN_EXCESS = 100` and `FLOW_REFUSE_EXCESS = 1e4` in `galerkin._rounding_floor`.
+`FlowRoundingWarning` is one class, exported by `galerkin.navier_stokes`, `galerkin.non_newtonian`,
+`galerkin.navier_stokes3d`, `galerkin.transient_navier_stokes`, `galerkin.transient_navier_stokes3d` and
+`galerkin.level_set`. The direct 3D linear solves check their momentum rows against the same bound (before, one
+bound over all rows).
+
+**Remedy.** Solve in gauge pressure: subtract a reference pressure from the tractions (a traction -p n becomes
+-(p - p_ref) n) and add p_ref to the result's pressure.
+
+**Hydrostatic pressure (a limitation).** The reference removes a constant pressure, not the linear hydrostatic
+pressure that gravity balances. H5 (report, no gate): the channel with gravity across its 1 m depth and rho = 1e3
+kg/m^3 (mu = 10 Pa s and a 480 Pa drop keep its Reynolds number and velocity), tractions carrying rho g (1 - y):
+L = 4.4e-4, normal, and the velocity agrees with the same flow without gravity to e_u = 4.4e-14. A deeper column or a
+higher hydrostatic pressure raises L in proportion to S_abs / S_dyn.
+
+**Measured (H4, Haswell, one thread; SkylakeX gives the same L, steps and outcomes, and e_u and e_p of the same size).** p0 is added as -p0 n on every traction tag; e_u and e_p are against the p0 = 0 solution.
+
+| Solver | Case (the smallest traction case of its tests) | p0 (Pa) | L | Steps | e_u | e_p | Outcome |
+|---|---|---|---|---|---|---|---|
+| `navier_stokes` | the channel above (registration, section 1) | 0 | 2.2e-4 | 7 | 0 | 0 | normal |
+| | | 1e3 | 0.11 | 7 | 7.8e-12 | 3.3e-12 | normal |
+| | | 1e5 | 11 | 7 | 6.1e-10 | 2.7e-10 | silent |
+| | | 1e7 | 1.1e3 | 6 | 1.4e-6 | 6.8e-7 | warned |
+| | | 1e9 | 1.1e5 | - | - | - | refused |
+| | | 1e11 | 1.1e7 | - | - | - | refused |
+| `navier_stokes`, axisymmetric | manufactured A3, rho 1, 8 x 8, traction on z = 1 | 0 | 2.3e-4 | 6 | 0 | 0 | normal |
+| | | 1e3 | 0.047 | 6 | 1.7e-13 | 7.2e-13 | normal |
+| | | 1e5 | 4.6 | 5 | 2.2e-8 | 3.1e-8 | silent |
+| | | 1e7 | 4.6e2 | 5 | 2.1e-8 | 3.3e-8 | warned |
+| | | 1e9 | 4.6e4 | - | - | - | refused |
+| | | 1e11 | 4.6e6 | - | - | - | refused |
+| `non_newtonian` | the Bingham channel of the result-surface test (8 cells across, creeping) | 0 | 2.2e-4 | 7 | 0 | 0 | normal |
+| | | 1e3 | 2.6e-4 | 7 | 3.7e-13 | 4.4e-13 | normal |
+| | | 1e5 | 7.4e-3 | 7 | 2.1e-11 | 3.2e-11 | normal |
+| | | 1e7 | 0.73 | 7 | 1.5e-9 | 3.0e-9 | normal |
+| | | 1e9 | 73 | 6 | 2.3e-7 | 3.3e-7 | silent |
+| | | 1e11 | 7.3e3 | 5 | 9.7e-6 | 5.6e-5 | warned |
+| `navier_stokes3d`, direct | plane Poiseuille P of V2, 4 x 2 x 1 cells, rho 0 | 0 | 2.5e-4 | 0 | 0 | 0 | normal |
+| | | 1e3 | 0.051 | 0 | 6.5e-13 | 3.4e-13 | normal |
+| | | 1e5 | 5.0 | 0 | 5.3e-11 | 4.4e-11 | silent |
+| | | 1e7 | 5.0e2 | 0 | 6.6e-9 | 4.7e-9 | warned |
+| | | 1e9 | 5.0e4 | - | - | - | refused |
+| | | 1e11 | 5.0e6 | - | - | - | refused |
+| `navier_stokes3d`, gmres | plane Poiseuille of the Krylov tests, 8 x 8 x 8 cells, rho 1 | 0 | 2.2e-4 | 1 | 0 | 0 | normal |
+| | | 1e3 | 6.1e-3 | 5 | 2.0e-8 | 6.5e-9 | normal; **registered, not met**: H1 asks 1e-8 (gmres promises 1e-7 against the direct solve) |
+| | | 1e5 to 1e11 | - | - | - | - | **registered, not met**: the GMRES linear solve stalls (1,000 iterations at a relative residual of 0.99 to 9e4), before and after this change; no result and no refusal |
+| `transient_navier_stokes3d` | Beltrami TB, n = 2, 4 steps, traction on z1 | 0 | 2.3e-4 | 3 | 0 | 0 | normal |
+| | | 1e3 | 1.6e-3 | 3 | 3.0e-14 | 2.1e-14 | normal |
+| | | 1e5 | 0.15 | 3 | 3.1e-12 | 1.6e-12 | normal |
+| | | 1e7 | 15 | 2 | 6.8e-9 | 1.0e-8 | silent |
+| | | 1e9 | 1.5e3 | 2 | 1.8e-7 | 2.6e-7 | warned |
+| | | 1e11 | 1.3e5 | - | - | - | refused |
+| `transient_navier_stokes` (fixed and moving mesh) | none: its tests hold no traction case | - | - | - | - | - | - |
+| `level_set` (two-phase) | none: `solve_two_phase_flow` takes no traction | - | - | - | - | - | - |
+| `fsi` (steady and transient) | none: the coupled solvers take no traction | - | - | - | - | - | - |
+| `buoyant_flow` (momentum parts) | not changed here | - | - | - | - | - | - |
+
+**Gates.** Registered before the change; the tests are `tests/galerkin/test_flow_pressure_reference.py`, the channel and the 3D
+direct case in the default run; `test_flow_pressure_reference_table.py`, slow, the other rows and H5. For a row with
+L <= 1 the velocity and the pressure less p0 agree with the p0 = 0 solution to 1e-8 (H1); with 1 < L <= 100 there is
+no warning and `rounding_level` equals L computed from the solver's own arrays, within max(1e-8, 1e-8 L) (H1'); with
+100 < L <= 1e4 one `FlowRoundingWarning` states L, within the same bound (H2); above 1e4 a `ValueError` (H3). At rest
+(H8: the channel with both tractions -p0 n at every p0, the 3D direct case at 0, 1e5 and 1e11 Pa) there is no error
+and no warning, and max|u| <= 10 F / min diag(A) over the free rows.
+
+| Check | Result |
+|---|---|
+| H1, H1', H2, H3 on every row of the table above with a traction case | met, but for `navier_stokes3d` with gmres (the row says why) |
+| H8, the channel at rest, p0 from 0 to 1e11 Pa | met: max\|u\| 6.7e-12 at 1e3 Pa to 7.1e-4 at 1e11 Pa, each within 10 u_F (1.2e-9 to 0.12) |
+| H8, the 3D direct case at rest at 0, 1e5 and 1e11 Pa | met |
+| H5, hydrostatic pressure (report) | L 4.4e-4, normal, e_u 4.4e-14 (see above) |
+| j1: p_ref = 0 (the old scale) | caught: H1 fails on the channel from 1e3 Pa (e_u 1.4e-6; 1.8e-2 at 1e7, 0.75 at 1e9 and 1e11) and in 3D at 1e11 (7.5e-5) |
+| j2: the floor removed (F = 0) | caught: Newton stagnates (normalized residual 1.0e-9 on the channel, 1.3e-6 in 3D) where H3 wants a refusal; H8 fails |
+| j3: the warning not raised | caught: H2, no warning at L = 1.1e3 |
+| j4: \|load\| in place of \|l'\| in S_dyn | caught: H1 fails on the channel from 1e5 Pa (6.1e-3 at 1e7, 0.75 at 1e11) and in 3D at 1e11 |
+| j5: the rest rule removed | caught: H8, the channel at rest is refused from 1e3 Pa (rounding_level 3e10), the 3D case at 1e5 and 1e11 |
+
+**Existing cases (H6).** Every flow solve of the 73 test files of these solvers (537 tests, slow ones included;
+1,236 solves) was recorded before and after this change (Haswell, one thread): the Newton steps of every solve (of
+every time step), the residual evaluations and the velocity. 1,227 are unchanged; these 9 changed (tolerances
+unchanged):
+
+| Test | Before | After |
+|---|---|---|
+| `test_fsi_turek_hron_transient.py::test_cfd3_start_regression_values` (transient flow, 300 steps) | 1 Newton solve in steps 94, 95, 132, 133 and 134; 557 residual evaluations; drag 365.690697296 N/m | 2 in each; 562; the velocity moves by 1.9e-9, drag 365.690697294 N/m (the test's gate, 1e-6 relative to 365.690697296, holds) |
+| `test_non_newtonian_newton.py::test_two_starts_reach_the_same_solution` and `test_non_newtonian_newtonian_identity.py::test_g1_stokes_bit_for_bit` (one law, region table) | the creeping Newtonian path evaluates no residual | one, for its `rounding_level`; the answer is the same bits |
+| `test_flow_residual_scales_transient3d_gmres.py::test_s1_transient3d_gmres_does_not_depend_on_the_mass_unit` (1e-4, two solves; 1e-7), `test_transient_navier_stokes3d_gmres.py::test_t1_agreement_with_the_direct_solve` (K) and `test_navier_stokes3d_krylov.py::test_k1_gmres_matches_direct` | the same steps | the same steps; the velocity moves by 1.8e-11 to 2.2e-11 (transient) and 3.9e-12 (steady): the GMRES forcing follows the normalized residual |
+
+One test fails before and after, on this machine, for a reason outside this change: the units scan needs JAX.
 
 ## Axisymmetric form
 

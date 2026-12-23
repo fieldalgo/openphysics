@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The 2D Taylor–Hood Navier–Stokes system behind galerkin.navier_stokes and galerkin.transient_navier_stokes:
 the Stokes system of galerkin._stokes_common with the mass density, the convection operator C(w), its Newton
-part and the normalized residual.
+part and the normalized residual (its momentum part against the pressure measured from its reference,
+galerkin._flow_residual).
 
 Package-private: both solvers import it so that neither reads the other's private names. Moved unchanged
 from galerkin.navier_stokes.
@@ -64,15 +65,30 @@ class NavierStokes(_stokes.Stokes):
                 blocks[c, d] = np.matmul(np.swapaxes(scaled, 1, 2), self.p2_values)
         return self._matrix(blocks)
 
+    @property
+    def pressure_groups(self):
+        """The pressure nodes of each connected fluid region (galerkin._flow_residual.pressure_groups)."""
+        if getattr(self, "_pressure_groups", None) is None:
+            self._pressure_groups = _flow_residual.pressure_groups(self.t, self.n1)
+        return self._pressure_groups
+
+    def momentum_part(self, momentum, terms, pressure, load, free):
+        """The momentum part at the free dofs against the pressure measured from its reference; sets ``rounding``
+        (galerkin._flow_residual)."""
+        part = _flow_residual.momentum(momentum, terms, self.B.T, pressure, self.pressure_groups, load, free)
+        self.rounding = _flow_residual.rounding(part, _flow_residual.TOLERANCE)
+        return part
+
     def residual(self, u, pressure, multiplier, gauge, free):
         """The normalized residual of the nonlinear system: momentum at the free velocity dofs, continuity and the
-        gauge, each relative to its own scale (galerkin._flow_residual)."""
+        gauge, each relative to its own scale; the momentum against the pressure measured from its reference, with
+        the rounding floor (galerkin._flow_residual). Sets ``rounding``, the state of this iterate."""
         C = self.oseen(u)
         momentum = self.A @ u + C @ u + self.B.T @ pressure - self.load
-        scale = (abs(self.A) @ np.abs(u) + abs(C) @ np.abs(u) + abs(self.B.T) @ np.abs(pressure) + np.abs(self.load))
-        parts = [momentum[free], self.B @ u + (multiplier * self.mean if gauge else 0.0)]
-        scales = [scale[free], abs(self.B) @ np.abs(u) + (abs(multiplier) * self.mean if gauge else 0.0)]
+        part = self.momentum_part(momentum, abs(self.A) @ np.abs(u) + abs(C) @ np.abs(u), pressure, self.load, free)
+        parts = [self.B @ u + (multiplier * self.mean if gauge else 0.0)]
+        scales = [abs(self.B) @ np.abs(u) + (abs(multiplier) * self.mean if gauge else 0.0)]
         if gauge:
             parts.append(np.array([self.mean @ pressure]))
             scales.append(np.array([self.mean @ np.abs(pressure)]))
-        return _flow_residual.normalized(parts, scales)
+        return max(_flow_residual.ratio(part, _flow_residual.TOLERANCE), _flow_residual.normalized(parts, scales))

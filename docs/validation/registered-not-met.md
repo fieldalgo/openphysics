@@ -1119,6 +1119,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the step's right-hand side is at rounding level, and the forcing floor 1e-12 is relative to it"
   - **Next action:** not documented
   - **Impact:** 2D steady Navier–Stokes flow (Taylor–Hood): not established: "the transient 3D Couette started from its own steady solution"
+- **Item** ([Pressure reference (2026-12-23)](../packages/galerkin/navier_stokes.md#pressure-reference-2026-12-23)): Solver: ; Case (the smallest traction case of its tests): ; p0 (Pa): 1e3; L: 6.1e-3; Steps: 5; e_u: 2.0e-8; e_p: 6.5e-9; Outcome: normal; **registered, not met**: H1 asks 1e-8 (gmres promises 1e-7 against the direct solve)
+  - **Cause:** "gmres promises 1e-7 against the direct solve"
+  - **Next action:** not documented
+  - **Impact:** 2D steady Navier–Stokes flow (Taylor–Hood): not established: "p0 (Pa): 1e3; L: 6.1e-3; Steps: 5; e_u: 2.0e-8"
+- **Item** ([Pressure reference (2026-12-23)](../packages/galerkin/navier_stokes.md#pressure-reference-2026-12-23)): Solver: ; Case (the smallest traction case of its tests): ; p0 (Pa): 1e5 to 1e11; L: -; Steps: -; e_u: -; e_p: -; Outcome: **registered, not met**: the GMRES linear solve stalls (1,000 iterations at a relative residual of 0.99 to 9e4), before and after this change; no result and no refusal
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D steady Navier–Stokes flow (Taylor–Hood): not established: "p0 (Pa): 1e5 to 1e11"
 
 ### [navier_stokes3d.md](../packages/galerkin/navier_stokes3d.md)
 
@@ -1146,6 +1154,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The G2 growth to n = 16 has the same two sources"
   - **Next action:** not documented
   - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "G2 to n = 16, `"gmres"`; Gate: `it(16)/it(8) <= 1.3`"
+- **Item** ([Pressure reference (2026-12-23)](../packages/galerkin/navier_stokes3d.md#pressure-reference-2026-12-23)): Solver: ; Case (the smallest traction case of its tests): ; p0 (Pa): 1e3; L: 6.1e-3; Steps: 5; e_u: 2.0e-8; e_p: 6.5e-9; Outcome: normal; **registered, not met**: H1 asks 1e-8 (gmres promises 1e-7 against the direct solve)
+  - **Cause:** "gmres promises 1e-7 against the direct solve"
+  - **Next action:** not documented
+  - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "p0 (Pa): 1e3; L: 6.1e-3; Steps: 5; e_u: 2.0e-8"
+- **Item** ([Pressure reference (2026-12-23)](../packages/galerkin/navier_stokes3d.md#pressure-reference-2026-12-23)): Solver: ; Case (the smallest traction case of its tests): ; p0 (Pa): 1e5 to 1e11; L: -; Steps: -; e_u: -; e_p: -; Outcome: **registered, not met**: the GMRES linear solve stalls (1,000 iterations at a relative residual of 0.99 to 9e4), before and after this change; no result and no refusal
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "p0 (Pa): 1e5 to 1e11"
 - **Item** ([Limits](../packages/galerkin/navier_stokes3d.md#limits)): - `"direct"`: memory grows quickly with the mesh; above 300,000 unknowns the solver refuses. `"gmres"`: the iteration count grows with the mesh (the registered mesh-independence gate is not met), it is validated up to Re = 100, and it refuses above 1,000,000 unknowns. The growth comes from both the velocity V-cycle and LSC itself, each about 1.2 to 1.75 per halving of h (post hoc measurement, "Causes behind the missed K2', G2 and K4' gates").
   - **Cause:** "The growth comes from both the velocity V-cycle and LSC itself, each about 1.2 to 1.75 per halving of h"
   - **Next action:** not documented

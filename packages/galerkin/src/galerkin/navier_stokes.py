@@ -12,9 +12,11 @@ taken in the convective form ``c(w; u, v) = int rho (w . grad) u . v``; the natu
 the traction ``sigma n`` (do-nothing), without backflow stabilization. The nonlinear system is solved
 from the Stokes solution (or ``initial_velocity``) by Picard (Oseen) steps, until the update is below
 1e-2 of the velocity or for at most 5 steps, then by Newton's method with the exact Jacobian until the
-normalized residual is at most 1e-10 (at most 25 steps). No convergence raises
-NavierStokesConvergenceError with the residual history. NumPy only. See
-docs/packages/galerkin/navier_stokes.md.
+normalized residual is at most 1e-10 (at most 25 steps); the momentum part is measured against the pressure
+from its reference (the median), with the rows' rounding floor (galerkin._flow_residual), so a large constant
+pressure does not end the iteration early. No convergence raises NavierStokesConvergenceError with the residual
+history. Where rounding at the absolute pressure level limits the stop by more than 100 (rounding_level) a
+FlowRoundingWarning is raised, above 1e4 ValueError. NumPy only. See docs/packages/galerkin/navier_stokes.md.
 """
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -22,14 +24,17 @@ from types import MappingProxyType
 import numpy as np
 
 from . import _flow_coordinates
+from . import _flow_residual
 from . import _navier_stokes_common as _ns_common
 from . import _stokes_common as _stokes
 from .core.checks import readonly_copy
 from .mesh import Mesh
 from ._public import ResultSurface
 
-__all__ = ["AxisymmetricNavierStokesResult", "NavierStokesConvergenceError", "NavierStokesResult",
-           "solve_navier_stokes"]
+__all__ = ["AxisymmetricNavierStokesResult", "FlowRoundingWarning", "NavierStokesConvergenceError",
+           "NavierStokesResult", "solve_navier_stokes"]
+
+FlowRoundingWarning = _flow_residual.FlowRoundingWarning
 
 _PICARD_STEPS = 5               # at most; Picard stops earlier once the update is below _PICARD_UPDATE
 _PICARD_UPDATE = 1e-2           # relative (max norm) velocity update that ends the Picard phase
@@ -54,8 +59,10 @@ class NavierStokesResult(ResultSurface):
     The fields of galerkin.stokes.StokesResult: velocity (N + E, 2) m/s at the P2 degrees of freedom (the
     nodes, then the midpoints of ``edges``), pressure (N,) Pa, volumetric_flow_rate_per_depth {tag: m^2/s},
     wall_shear_stress {tag: (E_tag,) Pa} and viscous_dissipation_per_depth (W/m, ``int 2 mu eps:eps``);
-    plus newton_residuals, the normalized residuals after every nonlinear step (Picard, then Newton), and
-    iteration_count, the number of those steps. Arrays are read-only.
+    plus newton_residuals, the normalized residuals after every nonlinear step (Picard, then Newton),
+    iteration_count, the number of those steps, and rounding_level (dimensionless), the factor by which rounding
+    at the absolute pressure level limited the stop at the accepted iterate (F / (1e-10 S_dyn), galerkin._flow_residual;
+    0.0 when there is nothing to round). Arrays are read-only.
     """
     mesh: Mesh
     velocity: np.ndarray
@@ -66,6 +73,7 @@ class NavierStokesResult(ResultSurface):
     viscous_dissipation_per_depth: float
     newton_residuals: tuple
     iteration_count: int
+    rounding_level: float = 0.0
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -79,8 +87,8 @@ class NavierStokesResult(ResultSurface):
 class AxisymmetricNavierStokesResult(ResultSurface):
     """An axisymmetric steady Navier–Stokes flow over the full revolution, in (r, z) coordinates: the fields of
     galerkin.stokes.AxisymmetricStokesResult (velocity (u_r, u_z), edges, pressure, volumetric_flow_rate in m^3/s,
-    wall_shear_stress, viscous_dissipation in W, reaction_force in N), plus newton_residuals and
-    iteration_count. Arrays are read-only."""
+    wall_shear_stress, viscous_dissipation in W, reaction_force in N), plus newton_residuals, iteration_count and
+    rounding_level, as NavierStokesResult. Arrays are read-only."""
     mesh: Mesh
     velocity: np.ndarray
     edges: np.ndarray
@@ -91,6 +99,7 @@ class AxisymmetricNavierStokesResult(ResultSurface):
     reaction_force: dict
     newton_residuals: tuple
     iteration_count: int
+    rounding_level: float = 0.0
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
@@ -102,7 +111,8 @@ class AxisymmetricNavierStokesResult(ResultSurface):
 
 def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, traction=None, body_force_density=None,
            initial_velocity=None, element_order=2, coordinate_system="cartesian"):
-    """The problem, velocity, pressure, multiplier, reactions and the residual history, for the tests."""
+    """The problem, velocity, pressure, multiplier, reactions and the residual history, for the tests; the
+    accepted iterate's rounding level is problem.rounding_level (refused above 1e4, warned above 1e2)."""
     _stokes.refuse(mass_density=mass_density, dynamic_viscosity=dynamic_viscosity,
                     prescribed_velocity=prescribed_velocity, traction=traction, body_force_density=body_force_density,
                     initial_velocity=initial_velocity)
@@ -132,6 +142,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, t
     history = []
     r = problem.residual(u, pressure, multiplier, gauge, free)
     if initial_velocity is None and r <= _TOLERANCE:
+        problem.rounding_level = _flow_residual.check(problem.rounding, _TOLERANCE, _unit(problem))
         reaction = problem.A @ u + problem.oseen(u) @ u + problem.B.T @ pressure - problem.load
         return problem, u, pressure, multiplier, reaction, history
     for _ in range(_PICARD_STEPS):
@@ -162,8 +173,14 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, t
         raise NavierStokesConvergenceError(
             f"no convergence in {_PICARD_STEPS} Picard and {_NEWTON_STEPS} Newton steps (normalized residual "
             f"{r:.3e} > {_TOLERANCE:g}); a Reynolds-number continuation through initial_velocity may help", history)
+    problem.rounding_level = _flow_residual.check(problem.rounding, _TOLERANCE, _unit(problem))
     reaction = problem.A @ u + problem.oseen(u) @ u + problem.B.T @ pressure - problem.load
     return problem, u, pressure, multiplier, reaction, history
+
+
+def _unit(problem):
+    """The unit of the momentum rows: N/m per metre of depth, N over the full revolution."""
+    return "N" if problem.axisymmetric else "N/m"
 
 
 def solve_navier_stokes(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, traction=None,
@@ -179,7 +196,9 @@ def solve_navier_stokes(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
     coordinate_system: "cartesian" (a NavierStokesResult per metre of depth) or "axisymmetric" ((r, z), no
         swirl, as galerkin.stokes.solve_stokes; an AxisymmetricNavierStokesResult over the full revolution).
 
-    Raises NavierStokesConvergenceError when Picard then Newton do not reach a normalized residual of 1e-10.
+    Raises NavierStokesConvergenceError when Picard then Newton do not reach a normalized residual of 1e-10. Warns
+    (FlowRoundingWarning) when rounding at the absolute pressure level limits the stop by more than 100
+    (rounding_level), and raises ValueError above 1e4 unless the flow is at rest; solve in gauge pressure then.
     """
     problem, u, pressure, _multiplier, _reaction, history = _solve(
         mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity, prescribed_velocity=prescribed_velocity,
@@ -194,7 +213,7 @@ def solve_navier_stokes(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
         return AxisymmetricNavierStokesResult(
             snapshot, readonly_copy(np.stack([u[:n2], u[n2:]], axis=1)), readonly_copy(problem.space.edges),
             readonly_copy(pressure), flow, shear, problem.dissipation(u),
-            problem.axial_reactions(_reaction), tuple(history), len(history))
+            problem.axial_reactions(_reaction), tuple(history), len(history), problem.rounding_level)
     return NavierStokesResult(snapshot, readonly_copy(np.stack([u[:n2], u[n2:]], axis=1)),
                               readonly_copy(problem.space.edges), readonly_copy(pressure), flow, shear,
-                              problem.dissipation(u), tuple(history), len(history))
+                              problem.dissipation(u), tuple(history), len(history), problem.rounding_level)

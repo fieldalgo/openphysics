@@ -40,7 +40,7 @@ def test_fields_are_registry_or_structural_names_and_units_are_canonical(rules):
         if structural is None:
             assert "result" in quantity[0], f"{name} has no result place"
             registry.append(name)
-    assert {n for n in names if n not in registry} == {"mesh", "edges", "newton_residuals"}
+    assert {n for n in names if n not in registry} == {"mesh", "edges", "newton_residuals", "rounding_level"}
     assert set(NavierStokesResult.UNITS) == set(registry)
     for name, unit in NavierStokesResult.UNITS.items():
         assert unit == rules.registry[name][1], (name, unit)

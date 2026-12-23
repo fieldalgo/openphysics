@@ -17,7 +17,8 @@ import axisymmetric_stokes_cases as ac
 from galerkin.navier_stokes import AxisymmetricNavierStokesResult, solve_navier_stokes
 from galerkin.stokes import AxisymmetricStokesResult, solve_stokes
 
-CLASSES = {AxisymmetricStokesResult: {"mesh", "edges"}, AxisymmetricNavierStokesResult: {"mesh", "edges", "newton_residuals"}}
+CLASSES = {AxisymmetricStokesResult: {"mesh", "edges"}, AxisymmetricNavierStokesResult: {"mesh", "edges", "newton_residuals",
+                                                                                         "rounding_level"}}
 
 
 @pytest.fixture(scope="module")

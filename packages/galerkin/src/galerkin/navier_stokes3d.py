@@ -13,8 +13,10 @@ in the convective form ``c(w; u, v) = int rho (w . grad) u . v``, integrated exa
 stabilization. The nonlinear system is solved as galerkin.navier_stokes does in 2D: from the Stokes solution
 (or ``initial_velocity``) by Picard (Oseen) steps, until the update is below 1e-2 of the velocity or for at most
 5 steps, then by Newton's method with the exact Jacobian until the normalized residual is at most 1e-10 (at most
-25 steps). No convergence raises galerkin.navier_stokes.NavierStokesConvergenceError with the residual history.
-Every linear system (non-symmetric) is solved by sparse LU, refused above 300,000 unknowns. See
+25 steps); the momentum part is measured against the pressure from its reference, with the rows' rounding floor
+(galerkin._flow_residual), and so is the direct linear solves' check. No convergence raises
+galerkin.navier_stokes.NavierStokesConvergenceError with the residual history; rounding at the absolute pressure
+level that limits the stop by more than 100 is warned (FlowRoundingWarning), above 1e4 refused. Every linear system (non-symmetric) is solved by sparse LU, refused above 300,000 unknowns. See
 docs/packages/galerkin/navier_stokes3d.md.
 """
 from dataclasses import dataclass
@@ -22,6 +24,7 @@ from types import MappingProxyType
 
 import numpy as np
 
+from . import _flow_residual
 from . import _navier_stokes3d_common as ns_common
 from . import _navier_stokes3d_krylov as _krylov
 from . import _stokes3d_common as common
@@ -29,7 +32,9 @@ from ._public import ResultSurface, refuse_text
 from .navier_stokes import NavierStokesConvergenceError
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["NavierStokes3DResult", "solve_navier_stokes_3d"]
+__all__ = ["FlowRoundingWarning", "NavierStokes3DResult", "solve_navier_stokes_3d"]
+
+FlowRoundingWarning = _flow_residual.FlowRoundingWarning
 
 MAX_UNKNOWNS = 300_000
 MAX_ITERATIVE_UNKNOWNS = 1_000_000
@@ -57,7 +62,9 @@ class NavierStokes3DResult(ResultSurface):
     (vertices, then edge midpoints in the order of ``edges``), edges (E, 2), pressure (N,) Pa at the vertices,
     volumetric_flow_rate {tag: m^3/s} (outward flux), wall_shear_stress {tag: (F_tag, 3) Pa} and
     viscous_dissipation (W, ``int 2 mu eps:eps``); plus newton_residuals, the normalized residuals after every
-    nonlinear step (Picard, then Newton), and iteration_count, the number of those steps. Arrays are read-only.
+    nonlinear step (Picard, then Newton), iteration_count, the number of those steps, and rounding_level
+    (dimensionless), the factor by which rounding at the absolute pressure level limited the stop at the accepted
+    iterate (F / (1e-10 S_dyn), galerkin._flow_residual; 0.0 when there is nothing to round). Arrays are read-only.
     """
 
     mesh: QuadraticMesh3D
@@ -69,6 +76,7 @@ class NavierStokes3DResult(ResultSurface):
     viscous_dissipation: float
     newton_residuals: tuple
     iteration_count: int
+    rounding_level: float = 0.0
 
     coordinate_system = "cartesian"
     BASIS = "3d"
@@ -118,6 +126,7 @@ def _iterate(system, initial_velocity, krylov=None):
     r = system.residual(u, pressure, multiplier)
     if initial_velocity is None and r <= _TOLERANCE:
         LAST["picard_steps"] = 0
+        system.rounding_level = _flow_residual.check(system.rounding, _TOLERANCE, "N")
         return u, pressure, history
     for _ in range(_PICARD_STEPS):
         u_next, pressure, multiplier = solve(A + system.oseen(u), load, _forcing(r))
@@ -148,6 +157,7 @@ def _iterate(system, initial_velocity, krylov=None):
         raise NavierStokesConvergenceError(
             f"no convergence in {_PICARD_STEPS} Picard and {_NEWTON_STEPS} Newton steps (normalized residual "
             f"{r:.3e} > {_TOLERANCE:g}); a Reynolds-number continuation through initial_velocity may help", history)
+    system.rounding_level = _flow_residual.check(system.rounding, _TOLERANCE, "N")
     return u, pressure, history
 
 
@@ -172,7 +182,9 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
 
     Returns a NavierStokes3DResult. Raises galerkin.navier_stokes.NavierStokesConvergenceError when Picard then
     Newton do not reach a normalized residual of 1e-10, or when a "gmres" linear solve does not reach its tolerance
-    in 1,000 iterations (validated for Reynolds numbers up to about 100). Refuses what solve_stokes_3d refuses (direct
+    in 1,000 iterations (validated for Reynolds numbers up to about 100). Warns (FlowRoundingWarning) when rounding at
+    the absolute pressure level limits the stop by more than 100 (rounding_level) and raises ValueError above 1e4
+    unless the flow is at rest, as galerkin.navier_stokes. Refuses what solve_stokes_3d refuses (direct
     solve), a negative mass density, an initial_velocity of the wrong shape, an unknown solver or Schur complement,
     and more unknowns than the solver's limit; raises galerkin's AMGUnavailableError for "gmres" without PyAMG.
     """
@@ -208,4 +220,5 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     for array in (velocity, pressure, *shear.values()):
         array.setflags(write=False)
     return NavierStokes3DResult(mesh, velocity, mesh.edges, pressure, MappingProxyType(flow),
-                                MappingProxyType(shear), dissipation, tuple(float(r) for r in history), len(history))
+                                MappingProxyType(shear), dissipation, tuple(float(r) for r in history), len(history),
+                                system.rounding_level)

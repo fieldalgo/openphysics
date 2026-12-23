@@ -66,6 +66,7 @@ As a document: [transient flow documents (`flow.transient_navier_stokes3d`)](../
   velocity linear in `x`, `u = (a + b x, -b y/2, -b z/2)`.
 - `newton_residuals` `(S,)`: the final normalized residual of every step.
 - `iteration_count`: the number of Newton solves over all steps.
+- `rounding_level`: the factor by which rounding at the absolute pressure level limited the stop at the accepted iterate (dimensionless, [pressure reference](navier_stokes.md#pressure-reference-2026-12-23)); the largest over the steps.
 
 Arrays are read-only.
 
@@ -159,6 +160,60 @@ Poiseuille tractions of G = 1 from rest, steps of 0.05).
   direct path's own difference on both. The test now asserts the registered `1e-8`.
 - The tests are in `tests/galerkin/test_transient_navier_stokes3d_gmres.py` and `test_transient_navier_stokes3d_gmres_n8.py` (T1, T5, the Schur option and the
   refusals); T2–T4 are study runs.
+
+## Pressure reference (2026-12-23)
+
+**Stop rule.** The momentum part of the normalized residual is measured against the pressure from its reference.
+p_ref is the median of the pressure iterate over the pressure nodes of each connected fluid region, and l' = load -
+B^T (p_ref 1) the shifted load; the residual itself is unchanged. The dynamic scale S_dyn is the largest over the
+free velocity rows of |A| |u| + |C| |u| (+ c |M| |u| + |history| in a transient) + |B^T| |p - p_ref| + |l'|, and
+S_abs the same scale at the absolute level (|B^T| |p| + |load| in place of the last two terms). The momentum part
+stops at max|r| <= max(1e-10 S_dyn, F), where F = 100 eps S_abs is the rows' own rounding
+(`galerkin._rounding_floor`); continuity and the gauge are as before. Until this change the scale was S_abs: a
+constant pressure p0, given as the traction -p0 n, cancels in the residual but fills the scale, and the stop accepted
+an unresolved velocity with no word. On a 4 x 1 m channel (32 x 8 cells, rho = 1 kg/m^3, mu = 0.01 Pa s, no-slip
+walls, tractions p0 + 0.48 Pa at the inlet and p0 at the outlet) the velocity was off by 1.4e-6 at p0 = 1e3 and 1e5 Pa,
+1.8e-2 at 1e7 Pa and 0.75 at 1e9 and 1e11 Pa, where the Stokes start passed (0 Newton steps).
+
+**Bands.** L = F / (1e-10 S_dyn) at the accepted iterate is the factor by which rounding limits the stop. It is the
+result's `rounding_level` (dimensionless; the largest over the steps of a transient flow; 0.0 when S_abs = 0).
+
+- L <= 1: the stop is not limited.
+- 1 < L <= 100: the result is returned silently. The velocity is resolved to about 1e-10 L <= 1e-8 of the dynamic
+  terms, below the mesh error (L = 11 on the channel at p0 = 1e5 Pa, about atmospheric).
+- 100 < L <= 1e4: the result is returned with a `FlowRoundingWarning` (a `UserWarning`, raised once per solve). It
+  names the pressure level, S_dyn, the achieved relative level 1e-10 L and the remedy.
+- L > 1e4: the solve is refused with `ValueError` and the same text.
+- At rest: when the driving max(|l'| + |B^T| |p - p_ref|) is at most F (every traction -p0 n, no body force and no
+  moving wall), the flow is accepted at any L, with no warning; its velocity is then rounding-sized.
+
+The constants are `FLOW_WARN_EXCESS = 100` and `FLOW_REFUSE_EXCESS = 1e4` in `galerkin._rounding_floor`.
+`FlowRoundingWarning` is one class, exported by `galerkin.navier_stokes`, `galerkin.non_newtonian`,
+`galerkin.navier_stokes3d`, `galerkin.transient_navier_stokes`, `galerkin.transient_navier_stokes3d` and
+`galerkin.level_set`. The direct 3D linear solves check their momentum rows against the same bound (before, one
+bound over all rows).
+
+**Remedy.** Solve in gauge pressure: subtract a reference pressure from the tractions (a traction -p n becomes
+-(p - p_ref) n) and add p_ref to the result's pressure.
+
+**Hydrostatic pressure (a limitation).** The reference removes a constant pressure, not the linear hydrostatic
+pressure that gravity balances. H5 (report, no gate): the channel with gravity across its 1 m depth and rho = 1e3
+kg/m^3 (mu = 10 Pa s and a 480 Pa drop keep its Reynolds number and velocity), tractions carrying rho g (1 - y):
+L = 4.4e-4, normal, and the velocity agrees with the same flow without gravity to e_u = 4.4e-14. A deeper column or a
+higher hydrostatic pressure raises L in proportion to S_abs / S_dyn.
+
+**Measured (H4, Haswell, one thread; SkylakeX gives the same L, steps and outcomes, and e_u and e_p of the same size).** p0 is added as -p0 n on every traction tag; e_u and e_p are against the p0 = 0 solution.
+
+| Solver | Case (the smallest traction case of its tests) | p0 (Pa) | L | Steps | e_u | e_p | Outcome |
+|---|---|---|---|---|---|---|---|
+| `transient_navier_stokes3d` | Beltrami TB, n = 2, 4 steps, traction on z1 | 0 | 2.3e-4 | 3 | 0 | 0 | normal |
+| | | 1e3 | 1.6e-3 | 3 | 3.0e-14 | 2.1e-14 | normal |
+| | | 1e5 | 0.15 | 3 | 3.1e-12 | 1.6e-12 | normal |
+| | | 1e7 | 15 | 2 | 6.8e-9 | 1.0e-8 | silent |
+| | | 1e9 | 1.5e3 | 2 | 1.8e-7 | 2.6e-7 | warned |
+| | | 1e11 | 1.3e5 | - | - | - | refused |
+
+The gates, the injections and the comparison of the existing cases are in [the full section](navier_stokes.md#pressure-reference-2026-12-23).
 
 ## Limits
 

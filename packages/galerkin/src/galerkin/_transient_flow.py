@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Package-private time stepping of the 2D transient Navier–Stokes flow (galerkin.transient_navier_stokes): the
 per-step problem on a fixed or moved mesh, the uniform time grid, and the moving-mesh stepper that keeps its BDF2
-history between steps (also used by galerkin.fsi's transient coupling)."""
+history between steps (also used by galerkin.fsi's transient coupling). The steps' rounding states and the
+once-per-solve warning are in ``rounding_level``."""
 from collections.abc import Mapping
 
 import numpy as np
@@ -95,19 +96,28 @@ class Transient(_ns_common.NavierStokes):
     def step_residual(self, u, pressure, multiplier, gauge, free, mass_coefficient, history_load, advecting=None):
         """The normalized residual of one time step's nonlinear system:
         mass_coefficient M u + A u + C(a) u + B^T p - load - history_load at the free dofs, continuity, gauge, with
-        the advecting velocity a = u (a = u - w on a moving mesh), each relative to its own scale
-        (galerkin._flow_residual)."""
+        the advecting velocity a = u (a = u - w on a moving mesh), each relative to its own scale; the momentum
+        against the pressure measured from its reference, with the rounding floor (galerkin._flow_residual). Sets
+        ``rounding``, the state of this iterate."""
         C = self.oseen(u if advecting is None else advecting)
         mu_ = mass_coefficient * (self.M @ u)
         momentum = mu_ + self.A @ u + C @ u + self.B.T @ pressure - self.load - history_load
-        scale = (mass_coefficient * (abs(self.M) @ np.abs(u)) + abs(self.A) @ np.abs(u) + abs(C) @ np.abs(u)
-                 + abs(self.B.T) @ np.abs(pressure) + np.abs(self.load) + np.abs(history_load))
-        parts = [momentum[free], self.B @ u + (multiplier * self.mean if gauge else 0.0)]
-        scales = [scale[free], abs(self.B) @ np.abs(u) + (abs(multiplier) * self.mean if gauge else 0.0)]
+        terms = (mass_coefficient * (abs(self.M) @ np.abs(u)) + abs(self.A) @ np.abs(u) + abs(C) @ np.abs(u)
+                 + np.abs(history_load))
+        part = self.momentum_part(momentum, terms, pressure, self.load, free)
+        parts = [self.B @ u + (multiplier * self.mean if gauge else 0.0)]
+        scales = [abs(self.B) @ np.abs(u) + (abs(multiplier) * self.mean if gauge else 0.0)]
         if gauge:
             parts.append(np.array([self.mean @ pressure]))
             scales.append(np.array([self.mean @ np.abs(pressure)]))
-        return _flow_residual.normalized(parts, scales)
+        return max(_flow_residual.ratio(part, _flow_residual.TOLERANCE), _flow_residual.normalized(parts, scales))
+
+
+def rounding_level(states, unit="N/m"):
+    """The largest rounding level over the accepted steps (0.0 for none), after a FlowRoundingWarning once if a step
+    not at rest is in the warning band (galerkin._flow_residual; each step was refused above it already)."""
+    _flow_residual.check(_flow_residual.worst(states), TOLERANCE, unit)
+    return max((float(s.level) for s in states), default=0.0)
 
 
 def times(time):
@@ -145,6 +155,7 @@ class AleStepper:
         self.prescribed, self.traction, self.force = prescribed, traction, force
         self.dt = dt
         self.xs, self.us, self.t = [np.asarray(x0, dtype=float)], [np.asarray(u0, dtype=float)], t0
+        self.roundings = []                       # the accepted steps' rounding states (galerkin._flow_residual)
 
     def trial(self, t_new, x_new, step, prescribed=None):
         dt = self.dt
@@ -184,7 +195,8 @@ class AleStepper:
                 f"(normalized residual {residuals[-1]:.3e} > {self.tolerance:g}); a smaller time step may help",
                 step, residuals)
         return {"problem": problem, "u": u, "pressure": pressure, "w_nodes": w_nodes, "w": w, "x": x_new,
-                "t": t_new, "residuals": residuals, "rate": rate, "coefficient": coefficient, "history": history}
+                "t": t_new, "residuals": residuals, "rate": rate, "coefficient": coefficient, "history": history,
+                "rounding": problem.rounding}
 
     def mesh_velocity(self, x_new):
         """The scheme's mesh velocity (N, 2) for new node positions (backward Euler of the positions in the first
@@ -197,6 +209,10 @@ class AleStepper:
         return (3.0 * step - (self.xs[-1] - self.xs[-2])) / (2.0 * self.dt)
 
     def accept(self, state):
+        """Commit a trial; a step whose rounding level is above the refusal band (and not at rest) raises
+        ValueError (galerkin._flow_residual.check; the warning is the caller's, once per solve)."""
+        _flow_residual.check(state["rounding"], TOLERANCE, "N/m", warn=False)
+        self.roundings.append(state["rounding"])
         self.xs = (self.xs + [state["x"]])[-2:]
         self.us = (self.us + [state["u"]])[-2:]
         self.t = state["t"]
