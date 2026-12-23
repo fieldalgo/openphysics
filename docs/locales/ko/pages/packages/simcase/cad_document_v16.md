@@ -796,7 +796,7 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 | `CAD_ENCLOSURE`(새) | `empty`, `pieces`, `kernel`, `invalid` |
 | `CAD_CAVITY`(새) | `none`, `void`, `kernel` |
 | `CAD_WORKER` | `stopped`를 얻음(4.7절) |
-| `CAD_MESH_UNSUPPORTED` | `gap`을 얻음(아래) |
+| `CAD_MESH_UNSUPPORTED` | `gap`(아래)과 `no_triangle`(11절)을 얻음 |
 | `CAD_ELEMENT_ORDER`(새 코드) | `heat_study`, `tables`, `meshes`(15.3절) |
 | `CAD_MESH_LIMIT`, `CAD_RESULT_LIMIT` | `unknowns`를 얻음(15.6절) |
 | `CAD_STRUCTURE` | `unsolved`를 얻음(15.6절) |
@@ -897,8 +897,12 @@ MiB당 3초)이고 단위는 초입니다. 작업기는 요청이 읽은 것을 
   면도 0 W로 적지만, 메시의 면을 담는 `field.boundary_faces`와 `surface`에는 그 면이 없습니다. `field.boundary_faces`가
   `outward_w`와 정확히 같은 키를 가진다는 버전 6 13절의 규칙은 이런 면에 대해서만 풀립니다: 읽기는
   `field.boundary_faces`에 없는 `outward_w`의 키를 그 값이 정확히 0일 때(여러 시각의 기록에서는 모든 시각에) 받아들이고,
-  아니면 기록을 거부합니다. 서버의 기록은 바뀌지 않습니다. 그런 면의 열 조건은 사라지지 않습니다. 풀이가 그 조건을
-  놓을 삼각형이 없어 실행을 거부하며, 지금은 면을 말하지 않는 `CAD_HEAT`로 거부합니다.
+  아니면 기록을 거부합니다. 서버의 기록은 바뀌지 않습니다. 그런 면의 조건은 아무것에도 작용하지 않을 것이므로,
+  실행은 메시 뒤 풀이 전에 `CAD_MESH_UNSUPPORTED` `no_triangle`,
+  `params` `{"reason", "face", "condition"}`으로 거부됩니다: 실행이 쓰는 조건 가운데 문서 순서로 삼각형이 없는 면을 가진 첫 조건과 그 면입니다.
+  검사하는 조건은 실행이 푸는 부분의 것(전기: `potential`, `current`, 열: `fixed_temperature`, `heat_flux`, `convection`,
+  구조: `fixed`, `displacement`, `symmetry`, `pressure`, `force`)이며, 정상 열 경로와 모든 연구 실행에서 요소 차수 1과 2
+  모두 그렇습니다. 메시지는 할 일을 말합니다: 그 면을 조건에서 빼거나, 더 작은 크기로 메시를 만드세요.
 - **옛 Studio 빌드**는 버전 15까지 읽고 버전 16을 `CAD_VERSION_NEWER`로 거부합니다.
 - **고정.** 문서 판은 그 판을 쓰는 Studio가 든 첫 릴리스가 게시될 때 고정됩니다. 그 뒤 main에 들어오는 키나
   명령은 다음 판에 속합니다.
