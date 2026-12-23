@@ -1187,8 +1187,9 @@ same as today. With it, the reply's `plc` (still version 2) gains one key, `edge
 ```
 
 - **Which edges.** Every edge of a locked facet (the triangles of a face that is not planar, and of a contact area on
-  a curved surface; [version 6 section 8](cad_document_v6.md)), each once, as `[a, b, point]` with `a < b` its two PLC vertex indices,
-  the list sorted by `a`, then `b`. The PLC shares a vertex between the faces and bodies that touch at it, so an edge
+  a curved surface; [version 6 section 8](cad_document_v6.md)), and every segment of a curved model edge's samples
+  that only planar facets use (a circle that bounds or splits a planar face), each once, as `[a, b, point]` with
+  `a < b` its two PLC vertex indices, the list sorted by `a`, then `b`. The PLC shares a vertex between the faces and bodies that touch at it, so an edge
   of a contact area, bonded or separated, has one entry, and both sides of it get the same point.
 - **Which point.** The point of the exact geometry nearest the edge's chord midpoint: when the edge is a segment
   of a model edge's samples, on that edge's curve (the kernel's curve projection); else on the surface of the face
@@ -1204,20 +1205,38 @@ same as today. With it, the reply's `plc` (still version 2) gains one key, `edge
   face's reference, `?<body>/<n>`, or a contact tag `~<a>|<b>`). Locked facets are single triangles, so a mesh
   triangle on a curved face is one locked facet, and its edges are found in `edge_points` by their vertex pair.
 
-### 17.3 Faces kept straight, in the record
+### 17.3 Placing the nodes, and the faces left straight
 
-The server places each edge node at its edge point and proves every element valid after placing (its Jacobian
-positive throughout); an element that cannot be made valid returns its whole face, with its rim, to straight edges,
-never a single edge. The record of a run with the key lists the curved faces that did not end fully curved:
+The server places each edge node on the curved geometry and moves the inner vertices near the round faces with
+them (a vertex of the skin never moves), then proves every element valid (its Jacobian positive throughout). An
+element that cannot be made valid returns its whole face, with its rim, to straight edges, never a single edge;
+a face that shares that rim, planar or not, then has straight edges along it. The mesh key names the mesher's mesh;
+the record's nodes are the nodes after moving.
+
+The record of a run with the key lists every face that has an edge whose middle node is not at its exact point:
 
 ```json
-"straight_faces": [{"face": "body3/hole4/sketch3/wall", "kept": "straight", "reason": "fold", "elements": 12}]
+"straight_faces": [{"face": "body3/hole4/sketch3/wall", "kept": "straight", "reason": "fold", "triangles": 12}]
 ```
 
-- `face` the face's tag as in the PLC; `kept` `"straight"` (the whole face) or `"partly"` (edge nodes moved only
-  part of the way, allowed only on a face that carries no condition); `reason` `"fold"` (an element would fold),
-  `"no_point"` (an edge of the face has `null` in `edge_points`) or `"eased"` (with `"partly"`); `elements` the
-  number of elements of the face that decided it. The list is in PLC tag order, and empty when every curved face is
-  curved. A record of a study without the key has no `straight_faces`.
-- A face in the list that carries a condition is refused rather than solved: the refusal, its message and the
-  rest of the record (the nodes, the warnings at a number, the mesh key) follow in a later revision of this section.
+- `face` the face's tag as in the PLC; `kept` `"straight"` (the whole face) or `"partly"`; `reason` `"fold"` (an
+  element would fold), `"no_point"` (an edge of the face has `null` in `edge_points`), `"eased"` (edge nodes moved
+  only part of the way, with `"partly"`, allowed only on a face that carries no condition) or `"rim"` (a
+  neighbour's rim went straight, with `"partly"`, also on a planar face); `triangles` the number of the face's skin
+  triangles that have such an edge (with `"straight"`, all of them). The list is in PLC tag order and empty when every
+  middle node is at its exact point. A record of a study without the key has no `straight_faces`.
+- A face in the list that carries a condition is refused rather than solved, with `CAD_ELEMENT_SHAPE` (provisional
+  name), `params` `{"faces"}` holding its entries of the list, and a suggested mesh size or curve tolerance where
+  one can be computed; the message and the warnings at a number follow in a later revision.
+
+### 17.4 The record's nodes
+
+A record of a run with the key gives, besides the fields of section 15.5:
+
+- `nodes_m` (N, 3): the vertices after moving; the skin's are byte for byte the mesher's.
+- `quadratic_edges` (E, 2): as in section 15.5, in the same order.
+- `edge_nodes_m` (E, 3): the middle node of every edge, in the order of `quadratic_edges`, inner edges included
+  (they move too), so that no reader takes an edge's middle as its midpoint. Only in records of a run with the key.
+- `mesh.moved` `{"rings", "vertices", "edge_nodes", "least_jacobian"}`: the layers of elements around the round
+  faces in which nodes moved (0 to 3), the inner vertices and edge nodes moved, and the least Jacobian left, as a
+  ratio to the straight element's.
