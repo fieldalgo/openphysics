@@ -15,9 +15,11 @@ radiation to the surroundings is [surface radiation](thermal_radiation.md).
 ## API and units
 
 ```python
+from galerkin.mesh import rectangle_mesh
 from galerkin.participating_radiation import (AngularQuadrature, solve_conduction_radiation,
                                               solve_radiative_transfer)
 
+mesh = rectangle_mesh(1.0, 0.2, 20, 4)      # 1 m between the hot and the cold wall
 field = solve_radiative_transfer(
     mesh, absorption_coefficient=1.0, scattering_coefficient=0.5,    # 1/m
     radiative_heat_source_density=0.0,                                # radiative equilibrium

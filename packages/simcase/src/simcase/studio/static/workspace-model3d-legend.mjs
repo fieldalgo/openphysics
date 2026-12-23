@@ -34,13 +34,13 @@ export function quantitiesFor(rec){
 export function legendQuantity(rec,field){
  return quantitiesFor(rec).find(q=>q.field===(field||'temperature'))??null;
 }
-/** The colour bar's {title, unit, quantity} (N1: a dimensionless quantity is named so). */
+/** The colour bar's {title, unit, quantity} (a dimensionless quantity is named so). */
 export function legendOf(rec,field){
  const q=legendQuantity(rec,field);
  if(!q)return {title:field?`${UNKNOWN_TITLE} (${field})`:UNKNOWN_TITLE,unit:NO_UNIT,quantity:null};
  // a moving conductor's Peclet number: each end of the bar reads "0.2 (dimensionless)", not "0.2 1"
  if(rec?.result===MOVING_RECORD&&q.unit==='1')return {title:q.title,unit:nlUnitWords(q).slice(2),quantity:q};
- return {title:q.title,unit:isNonlinearRecord(rec)?nlUnitWords(q):q.unit,quantity:q};
+ return {title:q.title,unit:isNonlinearRecord(rec)||!q.unit?nlUnitWords({unit:q.unit||'1'}):q.unit,quantity:q};
 }
 /** A cut answer with the unit of its range: the server's, else its field's, else "no unit known" (never K by default). */
 export function withCutUnit(cut,rec){
