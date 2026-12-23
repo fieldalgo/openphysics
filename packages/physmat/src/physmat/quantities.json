@@ -6172,6 +6172,28 @@
    "places": ["result"],
    "description": {"en": "Number of iterations done (output).", "ko": "수행한 반복 횟수(출력)."}
   },
+  "linear_iterations": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "count",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Iterations of an iterative linear solve, or one count per solve (output).", "ko": "반복 선형 풀이의 반복 수, 또는 풀이마다 하나씩(출력)."}
+  },
+  "linear_relative_residual": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "True relative residual of an iterative linear solve, ||b - K x|| / ||b|| (output).", "ko": "반복 선형 풀이의 실제 상대 잔차, ||b - K x|| / ||b|| (출력)."}
+  },
   "element_count_limit": {
    "dimension": {},
    "unit": "1",
