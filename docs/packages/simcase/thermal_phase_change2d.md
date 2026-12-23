@@ -126,19 +126,20 @@ Registered before the implementation (registration and amendments 1 and 2), with
 | D8 flux-heated strip from 10 K below to 10 K above the melting range, 200 steps (isothermal) | heat kept ≤ 1e-12; latent = L × area; no W-PHASE-STEP | met | met |
 | D8 the same in ONE step (isothermal and mushy) | latent = L × area; W-PHASE-STEP | met (latent 1.2e-15) | met |
 | D8 one-step heat kept | ≤ 1e-12 | 1.45e-11 (isothermal) and 1.77e-11 (mushy) on the engine it was registered on; 6.6e-14 with the engine's edge-form conduction (post hoc) | **registered, not met** on the registered engine; met post hoc |
-| D8 mushy strip in 200 steps | runs | does not converge: the step ending at 1980 s reaches 50 Newton iterations | **registered, not met** |
+| D8 mushy strip in 200 steps | runs | with galerkin's cap of 50 iterations the step ending at 1980 s stopped; with the cap raised (post hoc) it converges (at most 173 iterations in a step) and keeps its heat to 2.3e-13 | **registered, not met** with the registered engine; met post hoc |
 
 The one-step energy error was the rounding of the engine's conduction term K1 u, with u of about 2000 W/m here, not
 its Newton stopping test. galerkin now evaluates that term edge by edge, which keeps the one-step runs to 6.6e-14 on
 both OpenBLAS kernels. The engine adopted it post hoc, after the registered remedies failed (see
 [the engine page](../galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)).
 
-The mushy 200-step strip shows a weakness of the engine: a nearly uniform strip that crosses the melting range all at
-once. A scan of strip widths and conductivities (post hoc) found no setting in which all four D8 runs converge, and
-the document refuses the failing step by name. The engine's study traced it to the full Newton step overshooting the
-solidus kink at almost every node. None of the candidate cures passed its gates, including a second registration of
-the clipped step with a stop on the step's heat balance. The engine page lists the strip runs that fail and how
-often each change helped.
+The mushy 200-step strip stopped at galerkin's cap of 50 Newton iterations while the step was still converging. Near
+the front the line search took short steps, and the residual fell about 1 % per iteration. An independent review
+found the same cap stopping an ordinary ice block. galerkin now allows 1000 iterations plus 8 per free node (post hoc,
+after this check had been recorded as unmet). The strip converges and keeps its heat to 2.3e-13. The earlier
+explanation, that nearly every node crosses the melting range in one step, was wrong for the converged steps. It
+holds only for the trial Newton steps inside an iteration
+([the engine page](../galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)).
 
 Amendment 3 records two post hoc changes, made after a first run:
 - D3 uses MJ instead of kJ, which the registry does not accept for these quantities.

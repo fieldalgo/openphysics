@@ -476,12 +476,13 @@ def test_d8_one_step_over_the_whole_range_keeps_the_latent_heat_and_warns(mushy,
     assert "in the step ending at 36000 s, 100 % of the nodes went from solid to liquid" in warned[0].message
 
 
-def test_d8_registered_not_met_the_mushy_strip_in_200_steps_does_not_converge():
-    """Registered, not met: the mushy D8 strip in 200 steps stops at the step ending at 1980 s, where galerkin's
-    semismooth Newton reaches its 50 iterations. The document refuses it by name, with the step's time; nothing is
-    extrapolated or skipped. (The strip's values were fixed after a first run: amendment 3, post hoc.)"""
-    doc, _heat, _latent = d8_doc(200, True)
-    with pytest.raises(DocumentError) as err:
-        run(Document.from_dict(doc), verbose=False)
-    assert err.value.code == "E-DOMAIN" and err.value.path == "physics.pc"
-    assert "the phase-change step ending at 1980 s (time index 11) did not converge" in str(err.value)
+def test_d8_the_mushy_strip_in_200_steps_converges_and_keeps_its_heat(record_property):
+    """Registered, not met with the registered engine: with galerkin's cap of 50 Newton iterations the mushy D8 strip
+    in 200 steps stopped at the step ending at 1980 s. With the cap raised (1000 plus 8 per free node; post hoc, after
+    an independent review) it converges, at most 173 iterations in a step, and keeps its heat to 1e-12 (2.3e-13
+    measured). (The strip's values were fixed after a first run: amendment 3, post hoc.)"""
+    r, a, energy, latent, warned = _d8(200, True)
+    record_property("d8_energy_relative", energy)
+    assert energy <= 1e-12 and latent <= 1e-12
+    assert float(np.min(a["liquid_fraction"][-1])) == 1.0
+    assert not warned, warned
