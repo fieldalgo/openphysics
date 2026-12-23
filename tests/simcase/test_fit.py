@@ -21,6 +21,7 @@ The cases and their references:
 
 from __future__ import annotations
 
+import functools
 import math
 from fractions import Fraction
 
@@ -1172,3 +1173,68 @@ def test_f27b_the_reviews_product_case_central_at_upper_100():
                          + [(u, n, "central") for n in (1e-6, 1e-12) for u in (30, 100)])
 def test_f27b_the_reviews_product_case_in_every_configuration(upper, noise, scheme):
     assert review_product(upper, noise, scheme) == []
+
+
+# -- F36, F37 an interval beside undetermined parameters (fit amendment 5e, post hoc) --------------------------------
+
+B1_T = np.linspace(0, 2, 20)
+
+
+def _b1_rows(t, y, sigma, prefix="y"):
+    return [{"name": f"{prefix}{i}", "result": f"y[{i}]", "value": float(v), "sigma": sigma} for i, v in enumerate(y)]
+
+
+@functools.lru_cache(maxsize=None)
+def b1_draw(case, seed):
+    """(interval of the determined parameter covers its truth, the members have no interval) of one draw."""
+    rng = np.random.default_rng(seed)
+    if case in (1, 2):
+        y = np.exp(-B1_T) + 0.1 + rng.normal(0, 1e-3, B1_T.size)
+        names = ["a", "b"] + (["c"] if case == 2 else [])
+        params = [{"name": n, "lower": 0.1, "upper": 10, "start": s} for n, s in zip(names, (2, 0.5, 1))]
+        params.append({"name": "d", "lower": -1, "upper": 1, "start": 0})
+
+        def model(p):
+            k = p["a"] * p["b"] * (p["c"] if case == 2 else 1.0)
+            return {"y": np.exp(-k * B1_T) + p["d"]}
+        result = fit({"parameters": params, "data": _b1_rows(B1_T, y, 1e-3)}, model=model)
+        target, truth = "d", 0.1
+    elif case == 3:
+        y = 1.0 + 2.0 * B1_T + rng.normal(0, 0.1, B1_T.size)
+        names = ["a1", "a2"]
+        result = fit({"parameters": [{"name": "a1", "lower": -5, "upper": 5, "start": 0},
+                                     {"name": "a2", "lower": -5, "upper": 5, "start": 0},
+                                     {"name": "b", "lower": -10, "upper": 10, "start": 0}],
+                      "data": _b1_rows(B1_T, y, 0.1)}, model=lambda p: {"y": p["a1"] + p["a2"] + p["b"] * B1_T})
+        target, truth = "b", 2.0
+    else:                                             # F37: case 1 as two curves of ten points
+        y = np.exp(-B1_T) + 0.1 + rng.normal(0, 1e-3, B1_T.size)
+        names = ["a", "b"]
+        curves = []
+        for label, rows_at in (("A", slice(0, 10)), ("B", slice(10, 20))):
+            tt = B1_T[rows_at]
+            curves.append({"name": label, "model": (lambda p, tt=tt: {"y": np.exp(-p["a"] * p["b"] * tt) + p["d"]}),
+                           "data": _b1_rows(tt, y[rows_at], 1e-3, label)})
+        result = fit({"parameters": [{"name": "a", "lower": 0.1, "upper": 10, "start": 2},
+                                     {"name": "b", "lower": 0.1, "upper": 10, "start": 0.5},
+                                     {"name": "d", "lower": -1, "upper": 1, "start": 0}], "curves": curves})
+        target, truth = "d", 0.1
+    by = {p["name"]: p for p in result.parameters}
+    iv = by[target]["interval"]
+    return (bool(result.converged and iv is not None and iv[0] <= truth <= iv[1]),
+            all(by[n]["interval"] is None for n in names))
+
+
+@pytest.mark.parametrize("case", [1, 2, 3, 4], ids=["exp_ab_d", "exp_abc_d", "a1_a2_bt", "two_curves"])
+def test_f36_f37_a_determined_parameter_beside_undetermined_ones_keeps_its_coverage(case):
+    draws = [b1_draw(case, seed) for seed in range(60)]
+    assert all(members for _, members in draws)
+    assert 52 <= sum(hit for hit, _ in draws) <= 60, sum(hit for hit, _ in draws)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("case", [1, 2, 3, 4], ids=["exp_ab_d", "exp_abc_d", "a1_a2_bt", "two_curves"])
+def test_f36_f37_the_coverage_in_200_draws(case):
+    draws = [b1_draw(case, seed) for seed in range(200)]
+    assert all(members for _, members in draws)
+    assert 184 <= sum(hit for hit, _ in draws) <= 197, sum(hit for hit, _ in draws)
