@@ -721,7 +721,9 @@ class _Problem:
 
     def _refuse_doubled_edges(self):
         """Two tags that share mesh edges may not both carry a condition for the same species, nor both a surface
-        reaction: the condition would act twice on those edges."""
+        reaction: the condition would act twice on those edges. A prescribed concentration holds its nodes, so a
+        flux, a mass transfer or a surface reaction that changes the same species on its edges (the same tag
+        included) would be ignored there: it is refused (independent review, 2026-12-23)."""
         def keys(tag):
             return {tuple(sorted(e)) for e in self._edges(tag, "boundary").reshape(-1, 2).tolist()}
         labels = {"dirichlet": "prescribed_concentration", "flux": "inward_species_flux", "transfer": "mass_transfer"}
@@ -730,9 +732,22 @@ class _Problem:
                     if j == i]
             for x, (ka, ta) in enumerate(held):
                 for kb, tb in held[x + 1:]:
+                    if ka == labels["dirichlet"] != kb and keys(ta) & keys(tb):
+                        raise ValueError(f"{ka}[{ta!r}] and {kb}[{tb!r}] give species {name!r} a condition on the "
+                                         f"same mesh edges: the prescribed concentration holds those nodes, so the "
+                                         f"{kb} would be ignored; give that boundary one condition")
                     if ta != tb and keys(ta) & keys(tb):
                         raise ValueError(f"{ka}[{ta!r}] and {kb}[{tb!r}] give species {name!r} a condition on the "
                                          "same mesh edges; give that boundary one condition")
+            for (j, ta) in self.dirichlet:
+                if j != i:
+                    continue
+                for tb, rxs in self.surface.items():
+                    if any(rx.nu[i] for rx in rxs) and keys(ta) & keys(tb):
+                        raise ValueError(f"prescribed_concentration[{ta!r}] and surface_reactions[{tb!r}] act on "
+                                         f"species {name!r} on the same mesh edges: the prescribed concentration "
+                                         "holds those nodes, so the surface reaction's change of it would be "
+                                         "ignored; prescribe it elsewhere or leave the reaction out")
         tags = sorted(self.surface)
         for x, ta in enumerate(tags):
             for tb in tags[x + 1:]:
