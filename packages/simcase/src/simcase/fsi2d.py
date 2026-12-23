@@ -812,7 +812,7 @@ def run(doc, verbose=True):
     start = time.perf_counter()
     try:
         if kind == STEADY:
-            solved = solve_fsi_steady_2d(meshed.mesh, **kwargs)
+            solved = flow2d.solve_noting_pressure(doc, path, functools.partial(solve_fsi_steady_2d, meshed.mesh, **kwargs))
         else:
             solved = solve_transient_fsi_2d(meshed.mesh, **kwargs)
     except (FsiConvergenceError, SolidConvergenceError) as exc:
