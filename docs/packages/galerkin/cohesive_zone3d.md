@@ -90,6 +90,14 @@ of the interface carry no interface traction of their own; the bodies hold them.
   therefore lets the points nearest to their damage surface soften. When every softening point has separated, the response is elastic again and
   displacement control takes over until the next onset. Before 2026-12-23 both cases were left to a singular system of equations whose solution was rounding
   error: on coarse meshes whether the step converged, and to which state, depended on the processor and on the step size.
+- An increment that may have passed over a snap-back or an elastic stretch, into another equilibrium, is halved: a dissipation-controlled one in which
+  all the softening points separate while others grow, and one of the control displacement in which points separate while sound ones begin to
+  soften, with fewer than 2 elements across the softening zone. When a softening point has less than 1e-4 of an integration point's fracture energy left and no smaller substep
+  converges, it is let go at the same displacement. A DCB 19 mm long with 2 mm arms, elements of 2.5 mm and G_c = 300 N/m gave 36.7 N at an
+  opening of 0.3 mm before; it gives 53.9 N in 1, 3 and 8 load steps. The loads of such coarse meshes follow the path of the coarse model; they still saw, and the
+  warning about the number of elements stays. Two load steps recorded below on mesh C had passed over a snap-back, and were corrected on 2026-12-23: 1.6 % in the
+  DCB at 1.1 mm and 7.0 % with one arm loaded at 1.55 mm. The solver without these rules gives the corrected loads in steps of 0.01 and 0.001 mm. The largest
+  error of mesh C against fracture mechanics is 7.6 % with them, not 6.7 %.
 - The residual may also be accepted at four rounding units of the summed force magnitudes: after a complete separation the remaining
   force can be too small for a relative tolerance.
 - `on_step(done, count)`, when given, is called after each converged step, to show progress or to cancel. It changes no result. What it raises ends
@@ -105,8 +113,8 @@ of the interface carry no interface traction of their own; the bodies hold them.
   spans; before the crack grows it is larger. It is taken after every substep, the fewest of a step is `softening_zone_element_count`, and it is 0
   if points separate while no element holds part of the fall, that is when the zone is shorter than an element. At the load steps it was 4.5 to 4.7 on mesh B of the DCB below, 2.4 to 2.6 on A and 1.2 to 1.6 on C, whose force
   saws. The bound was set after those runs, between A and C; mesh C would get the warning. A mesh between them, run afterwards with elements of
-  4/3 mm, has 1.8 to 2.1 and gets it too: its load is within 2.5 % of fracture mechanics (A 1.02 %, C 6.7 %) and is the same in steps of 0.05 and
-  0.2 mm to 1.2e-11, with 9 dissipation-controlled substeps.
+  4/3 mm, has 1.8 to 2.1 and gets it too: its load is within 2.5 % of fracture mechanics (A 1.02 %, C 7.6 %) and is the same in steps of 0.05 and
+  0.2 mm to 1.2e-11, with 28 dissipation-controlled substeps.
 - The work balance does not show a move to another equilibrium branch: it can hold on both. Where the path matters, for example
   after a snap-back or a drop of the force, compare the force and the damage with a run in smaller steps.
 
@@ -186,7 +194,7 @@ References, computed before the implementation:
 | D4 ν = 0 against the 2D engine, meshes A, B | ≤ 4 %, 2 % | 2.83 %, 0.78 % | met |
 | D5 bow of the front between mid-width and 0.8 of the half width, mesh B, ν = 0.3, at three crack lengths, over the reference's 0.53–0.58 mm | [0.7, 1.3] | 1.35 at each | registered, not met |
 | D5 the same for ν = 0, mesh A, where the front is straight | ≤ 0.05 mm | 0.005 mm | met |
-| D6 the error of D3 falls with the mesh | B ≤ A | 6.70, 1.02, 0.37 % on C, A, B | met |
+| D6 the error of D3 falls with the mesh | B ≤ A | 7.65, 1.02, 0.37 % on C, A, B | met |
 | D7 steps of 0.025 mm against 0.05 mm: load, delaminated area | ≤ 0.5 %, one row | below 0.001 %, equal | met |
 | N1 ENF first-step compliance, meshes A, C | ≤ 1.5 %, 3 % if undamaged | the first step already damages 20 and 6 elements | registered, not decidable |
 | N2 ENF peak load over the critical load, mesh A | [0.88, 1.03] | 0.907 | met |
@@ -229,7 +237,7 @@ Linux, one BLAS thread each, several runs at once on four cores, so the times ar
 
 | Run | Unknowns | Load steps | Newton iterations, factorizations | Time | Memory |
 |---|---|---|---|---|---|
-| DCB, mesh C | 4,410 | 24 (32) | 202, 2,186 | 157 s | 0.1 GB |
+| DCB, mesh C | 4,410 | 24 (38) | 230, 2,411 | 248 s | 0.1 GB |
 | DCB, mesh A | 11,286 | 24 (0) | 128, 128 | 67 s | 0.2 GB |
 | DCB, mesh A, steps of 0.2 mm | 11,286 | 8 (0) | 62, 62 | 45 s | 0.2 GB |
 | DCB, mesh A, ν = 0 | 11,286 | 24 (36) | 211, 2,190 | 19 min | 0.2 GB |
