@@ -2431,7 +2431,10 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
   smallest extent), the estimated number of triangles (4 A / h²) and an estimated solve time, each labelled as an
   estimate; nothing is refused for them. A run belongs to the document it ran: when another document or session is
   opened before it ends, its result (or its refusal) is not kept, and the status line says "A run of an earlier
-  document finished; its result was not kept"; a late check answer of an earlier document is dropped the same way. The
+  document finished; its result was not kept"; a late check answer of an earlier document is dropped the same way.
+  Opening the other document also cancels that run, so **Run** runs the new document at once. A run of a document
+  edited since it started keeps its result (labelled out of date), but its refusal marks no row of the edited
+  document and does not hold back the next Run: the status line gives the refusal as the earlier text's. The
   run meshes and solves in a child process: **Cancel** ends it, and no
   result is kept. After meshing, a mesh above 40,000 triangles is refused before the solve, with its count. A
   Navier–Stokes iteration that does not converge is refused in the engine's words (its steps and last residual);
