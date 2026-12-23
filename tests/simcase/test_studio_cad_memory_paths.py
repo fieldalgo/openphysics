@@ -162,3 +162,49 @@ def test_a_large_order_2_structure_has_two_paths_the_factor_s_at_most_the_limit(
     assert cad_limits.factor_mb_p2(3 * (n + 1.22 * (n + t))) > cad_limits.limit_mb()
     iterative, direct = cad_limits.advice_paths_mb(["structural_p2"], t, n)
     assert iterative == cad_limits.BASE_MB_P2 + cad_limits.SLOPES_P2["structural_p2"] * t / 1000.0 < direct == 8192.0
+
+
+AMG_RUNS = json.loads((DATA / "cad_memory_amg_p2.json").read_text())["runs"]
+
+
+@pytest.fixture
+def amg(monkeypatch):
+    """PyAMG loading, or not: simcase's lazy names come from structure3d_p2."""
+    from simcase import structure3d_p2
+
+    def set_to(value):
+        monkeypatch.setattr(structure3d_p2, "amg_available", lambda: value)
+        import simcase
+        monkeypatch.setattr(simcase, "amg_available", lambda: value, raising=False)
+    return set_to
+
+
+def test_every_accepted_amg_run_is_under_090_of_the_amg_line_and_the_closest_is_pinned(amg):
+    amg(True)
+    assert len(AMG_RUNS) >= 25 and {r["shape"] for r in AMG_RUNS} == {"straight", "curved"}
+    ratios = {(r["model"], r["shape"]): r["peak_mb"] / cad_limits.amg_line_mb(["structural_p2"], r["tetrahedra"])
+              for r in AMG_RUNS}
+    top = max(ratios, key=ratios.get)
+    assert max(ratios.values()) <= 0.90 and top == ("package h 0.2, 8 pieces", "straight") and ratios[top] > 0.85
+
+
+def test_the_amg_line_enters_the_advice_only(monkeypatch, amg):
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    t, n = 60_000.0, 15_000.0
+    amg(False)
+    assert cad_limits.amg_line_mb(["structural_p2"], t) is None
+    without = cad_limits.advice_paths_mb(["structural_p2"], t, n)
+    refusing = cad_limits.memory_mb(["structural_p2"], t, n)
+    amg(True)
+    line = cad_limits.BASE_MB_P2 + cad_limits.AMG_SLOPE_P2 * t / 1000.0
+    assert cad_limits.amg_line_mb(["structural_p2"], t) == line
+    iterative, direct = cad_limits.advice_paths_mb(["structural_p2"], t, n)
+    assert iterative == line > without[0] and direct == max(without[1], line)
+    assert cad_limits.memory_mb(["structural_p2"], t, n) == refusing          # the refusal's line is unchanged
+    assert cad_limits.amg_line_mb(["structural"], t) is None and cad_limits.amg_line_mb(["steady_heat_p2"], t) is None
+    # the bands where the refusal's line lies under an AMG run of the advice's slope: no refusal comes from the advice
+    for limit in (2048, 4096, 8192):
+        monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(limit))
+        for r in AMG_RUNS:
+            if r["peak_mb"] <= limit:
+                assert cad_limits.after_meshing_refusal(["structural_p2"], r["tetrahedra"], 0) is None, (limit, r)
