@@ -90,3 +90,17 @@ def test_an_unused_tag_on_the_same_edges_counts_no_edge_twice():
     b = st.solve_species_transport(plain, **kwargs).balance["A"]
     assert "rim" not in a["advective_inflow"]
     assert sum(a["advective_inflow"].values()) == sum(b["advective_inflow"].values())
+
+
+# ---- independent review, 2026-12-23, item 3: a NaN on one species is not convergence -----------------------------
+
+@pytest.mark.parametrize("transient", [False, True])
+def test_a_nan_source_on_the_second_species_is_refused(transient):
+    """Python's max((x, nan)) is x: before the fix, a NaN source on B left the stopping measure at A's value and the
+    solve reported convergence with B = NaN."""
+    nan_source = {"B": lambda points, time: np.full(points.shape[:-1], np.nan)}
+    extra = dict(time=[0.0, 1.0], initial_concentration={"A": 0.0, "B": 0.0}) if transient else {}
+    with pytest.raises(st.SpeciesTransportConvergenceError, match="not finite"):
+        st.solve_species_transport(strip(0.01, 0.002, 10, 2), species=species("A", "B"),
+                                   prescribed_concentration={"left": {"A": 1.0, "B": 0.0}},
+                                   species_source_density=nan_source, **extra)
