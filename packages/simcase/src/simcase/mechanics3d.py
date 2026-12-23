@@ -27,10 +27,11 @@ from __future__ import annotations
 import copy
 import math
 import time
+import warnings
 
 import numpy as np
 
-from . import _stiff_cells, fatigue_life, thermal3d as t3, thermal3d_natural
+from . import _small_strain, _stiff_cells, fatigue_life, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -767,6 +768,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     _check_solved(name, solid, fixed, load_scale(mesh, heat.temperature, mech_kwargs))
     _stiff_cells.note(doc, mesh, solid.stress, mech_kwargs, "mesh.element_size", "element_order 2",
                       scale=_stiff_cells.thermal_stress(mech_kwargs, heat.temperature))
+    _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
     result = Mechanics3DRunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
                                   {"mesh": t_mesh, "solve": t_solve}, built, axes)
     i = result.maximum_displacement_node
@@ -843,6 +845,7 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
     _check_solved(name, solid, fixed, load_scale(mesh, heat.temperature, mech_kwargs))
+    _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
     result = Mechanics3DP2RunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
                                     {"mesh": t_mesh, "solve": t_solve}, built, axes, quadratic)
     i = result.maximum_displacement_node
@@ -1553,6 +1556,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
     _check_solved(name, solid, fixed, _load_scale(mesh, solid))
     _stiff_cells.note(doc, mesh, solid.stress, kwargs, "mesh.element_size",
                       "mechanics.plasticity3d with element_order 2 and a yield_stress that is not reached")
+    _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
     result = Elasticity3DRunResult(doc, mesh, solid, route, supports, {"mesh": t_mesh, "solve": t_solve}, built, axes)
     i = result.maximum_displacement_node
     printed = [doc.summary(),
@@ -2840,6 +2844,7 @@ def _slots_transient():
     no_heat = f"{TRANSIENT} has no heat; use mechanics.thermoelastic3d"
     at_rest = f"{TRANSIENT} starts at rest (zero displacement and velocity); a given initial state is not taken yet"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TRANSIENT], "required": True},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            obj("supports", required=True),
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            obj("traction"), q("traction.*", "traction", ("SL", "TA")),
@@ -2993,7 +2998,7 @@ def check_transient3d(document, mesh) -> None:
 
 
 def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
-    from galerkin.structural_transient3d import solve_structural_transient_3d
+    from galerkin.structural_transient3d import FewStepsWarning, solve_structural_transient_3d
     name, _p = doc.sole_physics()
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
@@ -3007,7 +3012,9 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        history = solve_structural_transient_3d(load_mesh, traction=traction or None, **kwargs)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            history = solve_structural_transient_3d(load_mesh, traction=traction or None, **kwargs)
     except ValueError as exc:
         text = str(exc)
         if "floating-point range" in text or "nonfinite" in text or "not finite" in text:
@@ -3017,6 +3024,13 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
             _refuse(f"study.time: {text}", "study.time", "E-DOMAIN")
         raise DocumentError(f"{path}: the transient solve failed: {text}", path=path, code="E-CONTRACT") from exc
     t_solve = time.perf_counter() - t0
+    for w in caught:
+        if issubclass(w.category, FewStepsWarning):
+            _small_strain.add(doc, "W-FEW-TIME-STEPS", "study.time", str(w.message))
+        else:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    largest = int(np.argmax(np.sum(np.asarray(history.displacement)**2, axis=2).max(axis=1)))
+    _small_strain.note_cells(doc, mesh.nodes, mesh.tets, history.displacement[largest])
     result = Transient3DRunResult(doc, mesh, history, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
                                   axes)
     result.fatigue = fatigue_life.fatigue_life(doc, mesh, t3._region_materials(doc, mesh), history.stress)
