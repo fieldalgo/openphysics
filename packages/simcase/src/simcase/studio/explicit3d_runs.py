@@ -111,26 +111,10 @@ def read(doc: dict, refused) -> None:
 
 # ----------------------------------------------------------------------------- the cost
 
-def _kind():
-    from simcase import mechanics_explicit3d
-    return mechanics_explicit3d
-
-
 def cost_on_mesh(doc: dict, mesh) -> dict:
-    """The kind's estimate on ``mesh`` (``explicit_dynamics3d_cost``, its words included), after the checks the
-    kind makes before its solve, in its order and words: the mesh size, the inputs (a component prescribed twice,
-    nothing that moves), a fixed step above the estimate, ``maximum_element_steps``, the stored outputs and a
-    contact node that starts inside its surface. Nothing is solved."""
-    k = _kind()
-    from simcase import mechanics3d as m3
-    out = k.explicit_dynamics3d_cost(Document.from_dict(copy.deepcopy(doc)), mesh)
-    trial, accepted, _route, built = m3._accepted(Document.from_dict(copy.deepcopy(doc)), mesh, "studio",
-                                                  k.PHYSICS)
-    m3.check_size(accepted)
-    _run_mesh, kwargs, *_rest = k.explicit_inputs(trial, accepted, built)
-    k.check_cost(trial, out)
-    k._initial_contact(trial, accepted, built, kwargs)
-    return out
+    """The kind's estimate on ``mesh`` with its words, after the checks it makes before its solve
+    (``simcase.check_explicit_dynamics3d``). Nothing is solved."""
+    return simcase.check_explicit_dynamics3d(Document.from_dict(copy.deepcopy(doc)), mesh)
 
 
 def _fit(cost) -> str:
@@ -145,7 +129,7 @@ def studio_refusal(cost) -> str | None:
     if cost["element_steps"] <= MAX_ELEMENT_STEPS:
         return None
     return STUDIO_BOUND.format(work=cost["element_steps"], steps=cost["steps"], tets=cost["tetrahedra"],
-                               bound=MAX_ELEMENT_STEPS, minutes=MAX_ELEMENT_STEPS * _kind().SECONDS_PER_ELEMENT_STEP / 60,
+                               bound=MAX_ELEMENT_STEPS, minutes=MAX_ELEMENT_STEPS * cost["seconds"] / cost["element_steps"] / 60,
                                fit=_fit(cost))
 
 
@@ -200,7 +184,7 @@ def child(doc: dict, component: str, workdir: str, conn) -> None:
             arrays = {k: f[k] for k in f.files}
         mesh = simcase.mesh3d_from_arrays(arrays, doc, component)
         conn.send(("step", "solving"))
-        result = _kind().solve_explicit_dynamics3d(Document.from_dict(copy.deepcopy(doc)), mesh, verbose=False)
+        result = simcase.solve_explicit_dynamics3d(Document.from_dict(copy.deepcopy(doc)), mesh, verbose=False)
         conn.send(("step", "writing"))
         s = result.solved
         saved = {"time": np.asarray(s.time, dtype=np.float64), "interpolated": np.asarray(s.interpolated, dtype=bool),

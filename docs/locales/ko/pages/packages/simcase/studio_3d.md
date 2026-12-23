@@ -808,7 +808,7 @@ Fröhlich 막대, 표피 깊이 하나인 솔레노이드 속 막대, 두께 모
 ### 양해법 동역학
 
 3D 실행은 `mechanics.explicit_dynamics3d`도 받습니다. `thermal.steady3d`처럼 메싱하고(메시 1을 같이 쓰고 다시
-씁니다), 남긴 메시에서 `simcase.mechanics_explicit3d.solve_explicit_dynamics3d`로 푸는 일은 **Cancel**로 끝낼 수
+씁니다), 남긴 메시에서 `simcase.solve_explicit_dynamics3d`로 푸는 일은 **Cancel**로 끝낼 수
 있는 자식 프로세스에서 합니다. 키, 엔진의 검사와 한계는 [3D 양해법 동역학](mechanics_explicit3d.md)의 것입니다.
 
 - **실행 전 비용.** 비용은 이 종류 자신의 추정 `explicit_dynamics3d_cost`입니다: 안정 시간 간격, 시간 간격(엔진의
