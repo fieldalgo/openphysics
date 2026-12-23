@@ -48,7 +48,7 @@ export const STRINGS=Object.freeze({
   range_all_steps:'over all {n} steps',range_step:'at this step',range_note_all_steps:'Colour range over all {n} steps: {min} to {max} {unit}',range_note_step:'Colour range at this step: {min} to {max} {unit}',
   p2_note:'A quadratic (P2) field: exact at the vertices and edge midpoints, drawn linear on each triangle\'s four sub-triangles; the probe reads the same sub-triangle.',
   balance_power:'input {input} {unit} = viscous {viscous} + thermal {thermal} + absorbed at the impedances {absorbed}{porous}{plates}{screens} {unit}; closure {ratio}',balance_power_porous:' + porous {porous}',balance_power_plates:' + perforated plates {plates}',balance_power_screens:' + screens {screens}',balance_power_ok:': balances (at most {bound})',balance_power_off:', above {bound}: it does not balance',
-  over_frequency:'Over frequency',spectrum_axis:'{label} ({unit}), {lo} to {hi}{log}',spectrum_log:'; log scale',spectrum_gap:'no value at {x} {unit}',
+  bands_title:'{name} per one-third octave band',band:'Band (Hz)',band_note:'Remark',over_frequency:'Over frequency',spectrum_axis:'{label} ({unit}), {lo} to {hi}{log}',spectrum_log:'; log scale',spectrum_gap:'no value at {x} {unit}',
   frequency:'Frequency',frequency_label:'f = {f} {unit} (frequency {k} of {n})',kept_frequencies:'fields kept at {n} of {m} frequencies (evenly spaced); the rows and the graph have every frequency',range_all_frequencies:'over all {n} frequencies',range_frequency:'at this frequency',range_note_all_frequencies:'Colour range over all {n} frequencies: {min} to {max} {unit}',range_note_frequency:'Colour range at this frequency: {min} to {max} {unit}',
   older_session:'This 2D physics session holds a {kind} record, which this Studio does not run; it runs {kinds}.',
   seed_stopped:'Streamline from ({x}, {y}): {steps} steps, stopped {why}.',
@@ -86,7 +86,7 @@ export const STRINGS=Object.freeze({
   range_all_steps:'{n}걸음 전체',range_step:'이 걸음',range_note_all_steps:'{n}걸음 전체의 색 범위: {min}–{max} {unit}',range_note_step:'이 걸음의 색 범위: {min}–{max} {unit}',
   p2_note:'2차(P2) 장: 꼭짓점과 변 중점에서 정확하며, 삼각형마다 네 작은 삼각형 위에서 선형으로 그립니다. 탐침도 같은 작은 삼각형을 읽습니다.',
   balance_power:'입력 {input} {unit} = 점성 {viscous} + 열 {thermal} + 임피던스에서 흡수 {absorbed}{porous}{plates}{screens} {unit}; 닫힘 {ratio}',balance_power_porous:' + 다공성 {porous}',balance_power_plates:' + 타공판 {plates}',balance_power_screens:' + 스크린 {screens}',balance_power_ok:': 맞음({bound} 이하)',balance_power_off:', {bound}보다 큼: 맞지 않음',
-  over_frequency:'주파수에 따라',spectrum_axis:'{label}({unit}), {lo}부터 {hi}까지{log}',spectrum_log:'; 로그 눈금',spectrum_gap:'{x} {unit}에서 값 없음',
+  bands_title:'1/3 옥타브 대역의 {name}',band:'대역(Hz)',band_note:'비고',over_frequency:'주파수에 따라',spectrum_axis:'{label}({unit}), {lo}부터 {hi}까지{log}',spectrum_log:'; 로그 눈금',spectrum_gap:'{x} {unit}에서 값 없음',
   frequency:'주파수',frequency_label:'f = {f} {unit} ({n}개 중 {k}번째 주파수)',kept_frequencies:'장은 {m}개 주파수 중 {n}개만 남김(고르게); 행과 그래프는 모든 주파수',range_all_frequencies:'{n}개 주파수 전체',range_frequency:'이 주파수',range_note_all_frequencies:'{n}개 주파수 전체의 색 범위: {min}–{max} {unit}',range_note_frequency:'이 주파수의 색 범위: {min}–{max} {unit}',
   older_session:'이 2D 물리 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.',
   seed_stopped:'({x}, {y})에서 시작한 유선: {steps}단계, {why} 멈춤.',
@@ -178,7 +178,9 @@ export function checkRecord(r,what='The record'){
  // S18: a spectrum history gives one value or null per frequency in each series
  if(r.history?.form==='spectrum'){const h=r.history,n=Array.isArray(h.x?.values)?h.x.values.length:-1;
   if(n<1||!h.x.values.every(v=>Number.isFinite(v)&&v>0)||!Array.isArray(h.series)||!h.series.every(s=>typeof s.name==='string'&&Array.isArray(s.values)&&s.values.length===n&&s.values.every(v=>v===null||Number.isFinite(v))))
-   fail(`${what}'s spectrum gives its frequencies (above 0) and, per series, a name and one number or null per frequency.`);}
+   fail(`${what}'s spectrum gives its frequencies (above 0) and, per series, a name and one number or null per frequency.`);
+  if(h.series.some(s=>s.bands!==undefined&&!(Array.isArray(s.bands)&&s.bands.every(b=>isObject(b)&&[b.nominal,b.lower,b.upper].every(v=>Number.isFinite(v)&&v>0)&&(b.value===null||Number.isFinite(b.value))&&typeof b.note==='string'))))
+   fail(`${what}'s bands each give a nominal frequency, two edges, a value or null, and a note.`);}
  // S16: a field's NaN values are no value there (per step: an acoustic phase where |p| is too small to have one)
  for(const f of r.fields)if(f.no_value_note!==undefined&&typeof f.no_value_note!=='string')fail(`${what}'s field ${f.name} gives the words of its no-value places as text.`);
  const given=k=>r[k]!==undefined&&r[k]!==null;
@@ -745,7 +747,7 @@ export function historyOf(record){
 export function spectrumOf(h){
  const x=h.x.values,lo=Math.min(...x),hi=Math.max(...x);
  return {form:'spectrum',title:h.title,x:{values:x,unit:h.x.unit,label:h.x.label??W.frequency,log:lo>0&&hi/lo>10},
-  series:h.series.map(s=>({name:s.name,unit:s.unit??'',points:s.values.map((v,i)=>[x[i],v===null||v===undefined?null:v])}))};
+  series:h.series.map(s=>({name:s.name,unit:s.unit??'',...(Array.isArray(s.bands)?{bands:s.bands}:{}),points:s.values.map((v,i)=>[x[i],v===null||v===undefined?null:v])}))};
 }
 
 /** Where a history marks the shown instant k: its own x of each kept instant (`x.at`: a load–displacement curve's

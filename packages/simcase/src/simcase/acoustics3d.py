@@ -40,6 +40,7 @@ import warnings
 
 import numpy as np
 
+from . import _acoustic_bands as bands
 from . import _acoustic_screens as screens
 from . import _perforated_plates as plates
 from . import _porous_absorbers as porous
@@ -108,7 +109,8 @@ def _slots(kind):
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [kind], "required": True},
            obj("prescribed_acoustic_pressure"), q("prescribed_acoustic_pressure.*", "prescribed_acoustic_pressure")]
     if kind == PRESSURE:
-        out += [q("frequency", "frequency", ("QS", "AV", "TA"), required=True),
+        out += [*bands.frequency_slots(p, q("frequency", "frequency", ("QS", "AV", "TA"), required=True)),
+                {"pattern": f"{p}.absorption.bands", "kind": "bool"},
                 obj("outward_normal_velocity"), q("outward_normal_velocity.*", "outward_normal_velocity"),
                 obj("specific_acoustic_impedance"), q("specific_acoustic_impedance.*", "specific_acoustic_impedance"),
                 refused("mode_count", f"{PRESSURE} answers at the given frequencies; mode_count belongs to {MODES}"),
@@ -248,7 +250,7 @@ def narrow_regions(doc) -> dict:
 
 def frequencies(p) -> list:
     """The ``acoustics.pressure3d`` entry's frequencies in Hz, in document order."""
-    return m3.harmonic_frequencies(p)
+    return bands.frequencies(p) if bands.spec(p) is not None else m3.harmonic_frequencies(p)
 
 
 def _validate(doc, kind):
@@ -297,6 +299,7 @@ def _validate(doc, kind):
             _refuse(f"{path}: an acoustic response needs a drive: a nonzero outward_normal_velocity or "
                     "prescribed_acoustic_pressure on a boundary", path, "E-KEY-MISSING")
         where = f"{path}.frequency"
+        bands.validate(p, path, MAXIMUM_FREQUENCIES, ("absorption",))
         f = frequencies(p)
         if not 1 <= len(f) <= MAXIMUM_FREQUENCIES:
             _refuse(f"{where}: give 1 to {MAXIMUM_FREQUENCIES} frequencies (found {len(f)})", where, "E-DOMAIN")
@@ -487,12 +490,16 @@ def _absorption_face(doc, mesh, p, path):
     return faces, cut_on, float(gas["mass_density"]) * speed
 
 
+def _absorption_means(mesh, p, face, pressure):
+    """(mean pressure, velocity into the gas), (F,) each, on the boundary of ``absorption``."""
+    at, q = p["absorption"]["at"], mesh.nodes[face[0]]
+    area = np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1)
+    return pressure[:, face[0]].mean(axis=2) @ area / area.sum(), np.full(len(pressure), -float(np.real(p["outward_normal_velocity"][at])))
+
+
 def _absorption(doc, mesh, p, path, face, f, pressure):
     faces, cut_on, impedance = face
-    at, q = p["absorption"]["at"], mesh.nodes[faces]
-    area = np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1)
-    mean = pressure[:, faces].mean(axis=2) @ area / area.sum()
-    into = np.full(len(f), -float(np.real(p["outward_normal_velocity"][at])))
+    at, (mean, into) = p["absorption"]["at"], _absorption_means(mesh, p, face, pressure)
     return porous.absorption(doc, path, at, f, pressure[:, np.unique(faces)], mean, into, impedance, cut_on)
 
 
@@ -565,6 +572,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         f.flags.writeable = False
         if face is not None:
             extra["absorption"] = (_absorption(doc, opened, p, path, face, f, pressure), face[1])
+            if bands.wanted(p, "absorption"):
+                mean, into = _absorption_means(opened, p, face, pressure)
+                extra["bands"] = {"absorption": bands.rows(doc, p, path, "absorption", f, extra["absorption"][0],
+                                                           (mean - face[2] * into) / (mean + face[2] * into))}
         if holes:
             held = t3._region_materials(doc, mesh)
             extra["hole_velocity"] = {name: plates.level(entry, plates.gas3d(doc, p, held, entry), f, *cut.faces[plates.TAG + name], pressure,
@@ -604,6 +615,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             return out
         printed = [doc.summary()] + [line(j, fj, a) for j, (fj, a) in
                                      enumerate(zip(result.frequency, result.maximum_pressure_amplitude))]
+        printed += bands.lines(response.get("bands") or {})
     else:
         printed = [doc.summary()] + [f"mode {j + 1}: {fj:.12g} Hz" for j, fj in enumerate(result.frequency)]
     from .thermal import log_lines_03
@@ -746,7 +758,8 @@ class AcousticPressure3DRunResult(_AcousticResult):
         taken, lost = self.response.get("absorption"), self.response.get("porous_dissipation")
         if taken is not None:
             extra["absorption"] = {"at": p["absorption"]["at"], "cut_on_frequency": vo(taken[1], "frequency")}
-
+        if self.response.get("bands"):
+            extra["bands"] = bands.summary(p, self.response["bands"])
         holes = self.response.get("hole_velocity") or {}
         if holes:
             extra["perforated_plates"] = {name: {"between": list(p["perforated_plates"][name]["between"]), **row}

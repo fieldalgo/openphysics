@@ -22,7 +22,11 @@ export const MODELS=Object.freeze(['delany_bazley_miki','johnson_champoux_allard
 export const STRINGS=Object.freeze({
  en:Object.freeze({title:'Acoustics with boundary-layer losses',kind:'Acoustics (boundary-layer losses)',
   wall_model:'Wall model',boundary_layer:'boundary layers as a wall condition',resolved_read_only:'This document resolves the boundary layers (wall_model "resolved"): the page shows it read-only; it runs from Python and the command line.',
-  gas:'Gas',temperature:'Ambient temperature',frequency:'Frequencies',frequency_values:'Frequencies (a comma-separated list)',unit:'Unit',
+  gas:'Gas',temperature:'Ambient temperature',frequency:'Frequencies',frequency_values:'Frequencies (a comma-separated list)',by:'Given as',by_list:'single frequencies',by_bands:'one-third octave bands',
+  band_from:'From the band (Hz)',band_to:'To the band (Hz)',frequencies_per_band:'Frequencies per band',band_text:'{from} to {to} Hz in one-third octave bands, {n} frequencies each',
+  bands_help:'A smooth curve needs about 4 per band; a resonance needs a step no wider than itself. At most 100 frequencies in all: 16 bands with 6 each.',
+  bands_note:'A band value is the mean of the transmitted or absorbed power over the band, with the same power in every hertz. With the same power in every octave a wall that follows the mass law comes out 0.04 dB lower. The page warns where a resonance may lie between the frequencies.',
+  no_rw:'No single number such as Rw is given: it is defined for sound that arrives from all directions at a wall of building size, and here the sound arrives straight on in a duct.',unit:'Unit',
   boundary:'Boundary',condition:'Condition',value:'Value',add_boundary:'A condition on a boundary',boundary_name:'Boundary name',
   prescribed_acoustic_pressure:'Prescribed pressure',outward_normal_velocity:'Outward normal velocity',specific_acoustic_impedance:'Specific impedance',
   walls:'Slip walls',walls_list:'Slip walls (comma-separated names; every other wall is no-slip)',
@@ -57,7 +61,11 @@ export const STRINGS=Object.freeze({
   above:'above {v}',at_least:'at least {v}',at_most:'at most {v}',below:'below {v}',usual:'usually {a} to {b}{unit}'}),
  ko:Object.freeze({title:'경계층 손실이 있는 음향',kind:'음향(경계층 손실)',
   wall_model:'벽 모델',boundary_layer:'경계층을 벽 조건으로',resolved_read_only:'이 문서는 경계층을 풀어 냅니다(wall_model "resolved"). 화면은 읽기 전용으로 보이며, Python과 명령줄에서 실행합니다.',
-  gas:'기체',temperature:'주변 온도',frequency:'주파수',frequency_values:'주파수(쉼표로 나눈 목록)',unit:'단위',
+  gas:'기체',temperature:'주변 온도',frequency:'주파수',frequency_values:'주파수(쉼표로 나눈 목록)',by:'주는 방식',by_list:'낱낱의 주파수',by_bands:'1/3 옥타브 대역',
+  band_from:'첫 대역(Hz)',band_to:'마지막 대역(Hz)',frequencies_per_band:'대역마다 주파수 개수',band_text:'{from}–{to} Hz, 1/3 옥타브 대역마다 주파수 {n}개',
+  bands_help:'매끄러운 곡선은 대역마다 4개쯤, 공진은 그 폭보다 넓지 않은 간격이 필요합니다. 모두 100개까지이며, 16개 대역이면 6개씩입니다.',
+  bands_note:'대역 값은 투과하거나 흡수한 파워를 대역에서 평균한 것이며, 헤르츠마다 파워가 같다고 봅니다. 옥타브마다 같다고 보면 질량 법칙을 따르는 벽은 0.04 dB 낮게 나옵니다. 주파수 사이에 공진이 있을 수 있으면 화면이 경고합니다.',
+  no_rw:'Rw 같은 단일 수치는 주지 않습니다. Rw는 건물 크기의 벽에 모든 방향에서 오는 소리에 대해 정의되는데, 여기서는 소리가 덕트에서 똑바로 도달합니다.',unit:'단위',
   boundary:'경계',condition:'조건',value:'값',add_boundary:'경계의 조건',boundary_name:'경계 이름',
   prescribed_acoustic_pressure:'지정 압력',outward_normal_velocity:'바깥 법선 속도',specific_acoustic_impedance:'비 임피던스',
   walls:'미끄럼 벽',walls_list:'미끄럼 벽(쉼표로 나눈 이름; 다른 벽은 모두 미끄럼 없음)',
@@ -150,7 +158,7 @@ export function rows(doc){
  if(gas)add('gas',`${W.gas}: ${gas}`,`ρ ${shown(doc.materials?.[gas]?.mass_density)}, c ${shown(doc.materials?.[gas]?.speed_of_sound)}`,
   [...GAS.map(k=>({path:[k],root:['materials',gas],label:W[k],quantity:k})),...GAS_OPTIONAL.map(k=>({path:[k],root:['materials',gas],label:W[k],quantity:k,optional:true}))]);
  add('temperature',W.temperature,shown(e.ambient_temperature),[{path:['ambient_temperature'],label:W.temperature,quantity:'ambient_temperature'}]);
- add('frequency',W.frequency,shown(e.frequency),[]);
+ add('frequency',W.frequency,bandsOf(e)?words('band_text',{from:hertz(bandsOf(e).from),to:hertz(bandsOf(e).to),n:bandsOf(e).frequencies_per_band}):shown(e.frequency),[]);
  for(const tag of boundariesOf(e)){const k=conditionOf(e,tag);
   add(`boundary.${tag}`,`${W.boundary}: ${tag}`,`${W[k]} ${shown(e[k][tag])}`,[{path:[k,tag],label:W.value,quantity:k}]);}
  add('add_boundary',W.add_boundary,'',[]);
@@ -195,9 +203,25 @@ export function setRow(doc,key,values){
  }
  return out;
 }
+/** The bands of a document that gives its frequencies as one-third octave bands, or null. */
+export const bandsOf=e=>isObject(e.frequency)&&isObject(e.frequency.bands)?e.frequency.bands:null;
+/** A band's frequency text in Hz ("0.25 kHz" is 250), NaN for another unit. */
+const hertz=t=>{const m=QNUM.exec(String(t??'')),k={Hz:1,kHz:1e3,MHz:1e6}[(m?.[2]??'').trim()];return m&&k?Number((Number(m[1])*k).toPrecision(12)):NaN;};
+/** Nominal midband frequencies in Hz, 10 Hz to 20 kHz. */
+export const NOMINAL_BANDS=Object.freeze([1,2,3,4].flatMap(k=>[1,1.25,1.6,2,2.5,3.15,4,5,6.3,8].map(v=>Number((v*10**k).toPrecision(6)))).filter(v=>v<=20000));
+/** The frequency row's form: a list, or bands with the number of frequencies in each. */
+export function setFrequency(doc,v){
+ if((v.by??'list')==='list'){if(bandsOf(entryOf(doc).e)&&!String(v.list??'').trim())fail('Enter the frequencies as numbers separated by commas.');return setFrequencies(doc,v.list,v.unit);}
+ const out=copy(doc),{e}=entryOf(out),now=bandsOf(e),b=now??{};
+ for(const [k,what] of [['from','the first band'],['to','the last band']]){if(!v[k])fail(`Choose ${what}.`);
+  if(!now||hertz(b[k])!==Number(v[k]))b[k]=`${v[k]} Hz`;}
+ const n=number(v.frequencies_per_band,'the frequencies per band');if(!Number.isInteger(n)||n<2)fail('The frequencies per band are a whole number, 2 or more.');
+ b.frequencies_per_band=n;if(!now)e.frequency={bands:b};return out;
+}
 /** The frequencies as the form shows them: {list, unit} of a {unit, values} list, a "<number> <unit>" text, or a
  * {value, accept} quantity. */
 export function frequencyForm(e){
+ if(bandsOf(e))return {list:'',unit:'Hz'};
  const f=textOf(e.frequency);
  if(isObject(f)&&Array.isArray(f.values))return {list:f.values.join(', '),unit:f.unit};
  const m=QNUM.exec(String(f??''));return m?{list:m[1],unit:(m[2]??'').trim()}:{list:String(f??''),unit:''};
@@ -400,8 +424,13 @@ export function settingsOf(doc,selection,h){
  if(selection==='type')return e.wall_model==='boundary_layer'?`<p class="note">${h.esc(W.wall_model)}: ${h.esc(W.boundary_layer)}</p>`:`<p class="note" data-ac-resolved>${h.esc(W.resolved_read_only)}</p>`;
  if(selection==='frequency'){const now=frequencyForm(e),menu=menuOf('frequency')??[];
   const units=menu.includes(now.unit)||!now.unit?menu:[now.unit,...menu];   // the document's own spelling is offered as written
-  return h.form('data-ac-frequency',W.frequency,h.input('list',W.frequency_values,now.list)+
-   h.select('unit',W.unit,(units.length?units:[now.unit]).map(u=>[u,u]),now.unit))+h.refusedAt('frequency');}
+  const b=bandsOf(e),by={by:b?'bands':'list'},own=k=>{const v=b?hertz(b[k]):NaN;return Number.isFinite(v)?String(v):'';};
+  const bandsFor=k=>[['',`— ${W.choose} —`],...[...new Set([...(own(k)?[Number(own(k))]:[]),...NOMINAL_BANDS])].sort((x,y)=>x-y).map(v=>[String(v),String(v)])];
+  return h.form('data-ac-frequency',W.frequency,h.select('by',W.by,[['list',W.by_list],['bands',W.by_bands]],by.by)+
+   h.when({by:['list']},by,()=>h.input('list',W.frequency_values,now.list)+h.select('unit',W.unit,(units.length?units:[now.unit]).map(u=>[u,u]),now.unit))+
+   h.when({by:['bands']},by,()=>h.select('from',W.band_from,bandsFor('from'),own('from'))+h.select('to',W.band_to,bandsFor('to'),own('to'))+
+    h.input('frequencies_per_band',W.frequencies_per_band,b?.frequencies_per_band??'')+`<p class="note">${h.esc(W.bands_help)}</p>`))+
+   (b?`<p class="note">${h.esc(W.bands_note)}</p><p class="note">${h.esc(W.no_rw)}</p>`+acceptedNote(b,h):'')+h.refusedAt('frequency');}
  if(selection==='add_boundary')return h.form('data-ac-add-boundary',W.add_boundary,h.input('tag',W.boundary_name,'')+
   h.select('condition',W.condition,CONDITIONS.map(k=>[k,W[k]]),CONDITIONS[1])+h.input('value',W.value,''))+h.refusedAt('add_boundary');
  if(selection.startsWith('boundary.')){const tag=selection.slice(9),k=conditionOf(e,tag);
@@ -481,7 +510,7 @@ const acceptedNote=(o,h)=>o?.accept&&Object.keys(o.accept).length?`<p class="not
 export function bindSettingsOf(host,edit){
  const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const d=new FormData(f);edit(x=>fn(x,f,d));});
  on('[data-ac-row]',(x,f,d)=>setRow(x,f.dataset.acRow,Object.fromEntries([...d.entries()])));
- on('[data-ac-frequency]',(x,f,d)=>setFrequencies(x,d.get('list'),d.get('unit')));
+ on('[data-ac-frequency]',(x,f,d)=>setFrequency(x,Object.fromEntries([...d.entries()])));
  on('[data-ac-add-boundary]',(x,f,d)=>addBoundary(x,d.get('tag'),d.get('condition'),d.get('value')));
  on('[data-ac-boundary]',(x,f,d)=>setBoundary(x,f.dataset.acBoundary,d.get('condition'),d.get('value')));
  on('[data-ac-walls]',(x,f,d)=>setSlipWalls(x,d.get('walls')));

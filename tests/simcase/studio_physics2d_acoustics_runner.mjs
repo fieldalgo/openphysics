@@ -25,6 +25,7 @@
 //   session  {doc, runs}                 -> {text} or {error}; read {text} -> {document, runs}
 //   probe    {record, instant?, field, points} -> the probe texts
 //   values   {record, instant?, field, points} -> the field's value at each point (NaN as 'nan')
+//   bands    {record}                    -> the graphs over frequency and the tables of the one-third octave bands
 //   spectrum {record}                    -> the history over frequency as the view draws it (its SVG)
 //   paint    {record, instant?, field, range?, width, height} -> per pixel the value painted (NaN: masked) and the
 //                                         colour of a few pixels, on a transform fitted to the mesh
@@ -105,7 +106,7 @@ if(a==='tables'){
   for(const {attr,values} of forms){const key=(/="([^"]*)"/.exec(attr)??[])[1];let d=request.doc;
    try{
     if(attr.startsWith('data-ac-row'))d=C.setRow(d,key,values);
-    else if(attr.startsWith('data-ac-frequency'))d=C.setFrequencies(d,values.list,values.unit);
+    else if(attr.startsWith('data-ac-frequency'))d=C.setFrequency(d,values);
     else if(attr.startsWith('data-ac-boundary'))d=C.setBoundary(d,key,values.condition,values.value);
     else if(attr.startsWith('data-ac-walls'))d=C.setSlipWalls(d,values.walls);
     else if(attr.startsWith('data-ac-transmission'))d=C.setTransmission(d,values.from,values.to);
@@ -167,6 +168,8 @@ if(a==='tables'){
  const r=at();answer=request.points.map(p=>{const v=P.fieldAt(r,request.field,p);return v===null?null:Number.isNaN(v)?'nan':v;});
 }else if(a==='spectrum'){
  const r=at(),h=P.historyOf(r);answer={history:h,svg:V.spectrumSvg(h,{at:request.at??null})};
+}else if(a==='bands'){
+ const h=P.historyOf(at());answer={svg:V.spectrumSvg(h,{}),table:V.bandTables(h)};
 }else if(a==='check_record'){
  try{P.checkRecord(request.record);answer={ok:true};}catch(e){answer={ok:false,error:e.message};}
 }else if(a==='dropped'){

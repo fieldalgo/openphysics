@@ -57,6 +57,15 @@ def sweep(first, last, steps):
     return out
 
 
+def band_frequencies(first, last, frequencies_per_band):
+    """The frequencies in Hz that solve the one-third octave bands from ``first`` to ``last`` (nominal midband frequencies in Hz)
+    with ``frequencies_per_band`` equal steps in each; neighbouring bands share their edge."""
+    ends = index(float(first)), index(float(last))
+    if None in ends or ends[1] < ends[0] or frequencies_per_band != int(frequencies_per_band) or frequencies_per_band < 1:
+        raise ValueError("band_frequencies: two nominal midband frequencies such as 100 and 3150, the lower one first, and a whole number of steps")
+    return sweep(*ends, int(frequencies_per_band))
+
+
 # ----------------------------------------------------------------------------- the fit
 
 class RationalFit:
@@ -215,10 +224,12 @@ def band_average(frequency, coefficient, amplitude=None, *, transmission_loss=Fa
         if poles is None:
             row["resolution"] = "not judged"
             continue
-        size = _fitted_mean(fit, low, high, poles)
-        fitted = size if transmission_loss else 1 - size
-        row["fitted_value"] = _value(fitted, transmission_loss)
-        row["resolution"] = "unresolved" if _far(mean, fitted, transmission_loss) > 1 else "resolved"
+        # like with like: the amplitude's own band mean from the same frequencies, against that of its fit
+        power = np.interp(held, f[good], np.abs(a[good]) ** 2)
+        own, size = _trapezoid(held, power), _fitted_mean(fit, low, high, poles)
+        own, fitted = (own, size) if transmission_loss else (1 - own, 1 - size)
+        row["fitted_value"] = _value(mean * fitted / own if own > 0 else fitted, True) if transmission_loss else mean + fitted - own
+        row["resolution"] = "unresolved" if _far(own, fitted, transmission_loss) > 1 else "resolved"
         if row["resolution"] == "unresolved":
             row["advised_steps"] = _advice(fit, low, high, poles, fitted, transmission_loss, not transmission_loss)
             step = float(np.diff(held).max())
@@ -230,3 +241,129 @@ def _value(mean, loss):
     if not loss:
         return mean
     return -10 * math.log10(mean) if mean > 0 else math.inf
+
+
+# ----------------------------------------------------------------------------- in a document
+
+DEFINITION = ("means over frequency (the same power in every hertz) between the edges of base-ten one-third octave bands, IS 6964:2001 = IEC 61260:1995")
+
+
+def _refuse(message, path, code="E-CONTRACT"):
+    raise DocumentError(f"{path}: {message}", path=path, code=code)
+
+
+def frequency_slots(p, slot):
+    """The ``frequency`` slot ``slot`` with the form ``{"bands": {...}}`` beside its own, and the slots inside."""
+    f, b = f"{p}.frequency", f"{p}.frequency.bands"
+    edges = {"kind": "quantity", "quantity": "frequency", "forms": ["QS"], "required": True}
+    return [{**slot, "forms": [*slot["forms"], "OBJECT"]}, {"pattern": b, "kind": "structural", "forms": ["OBJECT"], "required": True},
+            {"pattern": f"{b}.from", **edges}, {"pattern": f"{b}.to", **edges},
+            {"pattern": f"{b}.frequencies_per_band", "kind": "quantity", "quantity": "frequencies_per_band", "forms": ["BC"], "required": True},
+            {"pattern": f"{b}.accept", "kind": "accept"}]
+
+
+def spec(p):
+    """The ``bands`` of the entry's ``frequency``, or None."""
+    f = p.get("frequency")
+    return f.get("bands") if isinstance(f, dict) else None
+
+
+def frequencies(p):
+    """The frequencies of the entry's ``bands``, in Hz."""
+    b = spec(p)
+    return band_frequencies(b["from"], b["to"], b["frequencies_per_band"])
+
+
+def _steps_that_fit(count, most):
+    return (most - 1) // count
+
+
+def validate(p, path, most, averaged=("transmission", "absorption")):
+    """Every check of the bands. ``averaged``: the keys whose results can be averaged."""
+    b, asked = spec(p), [key for key in averaged if (p.get(key) or {}).get("bands")]
+    if b is None:
+        return
+    at = f"{path}.frequency.bands"
+    if not any(p.get(key) for key in averaged):
+        _refuse(f"there is nothing to average: bands need {' or '.join(averaged)}", at)
+    if asked:
+        _refuse("frequency gives the bands already; leave this out", f"{path}.{asked[0]}.bands")
+    ends = {}
+    for key in ("from", "to"):
+        ends[key] = index(b[key])
+        if ends[key] is None:
+            near = round(10 * math.log10(b[key] / 1000.0)) if b[key] > 0 and math.isfinite(b[key]) else 0
+            _refuse(f"{b[key]:.6g} Hz is no nominal midband frequency of a one-third octave band; near it are "
+                    f"{', '.join(f'{nominal(x):g}' for x in (near - 1, near, near + 1))} Hz", f"{at}.{key}", "E-DOMAIN")
+    if ends["to"] < ends["from"]:
+        _refuse(f"{b['to']:g} Hz lies below from, {b['from']:g} Hz", f"{at}.to", "E-DOMAIN")
+    steps, count = b["frequencies_per_band"], ends["to"] - ends["from"] + 1
+    if steps < 2:
+        _refuse("at least 2: a smooth curve needs about 4, a resonance a step no wider than itself", f"{at}.frequencies_per_band", "E-DOMAIN")
+    if steps * count + 1 > most:
+        fits = _steps_that_fit(count, most)
+        _refuse(f"{count} bands of {steps} steps are {steps * count + 1} frequencies, above {most}; " + (f"these bands fit with {fits}, or " if fits >= 2 else "")
+                + "solve the bands in several runs", f"{at}.frequencies_per_band", "E-DOMAIN")
+
+
+def wanted(p, key):
+    """Whether the result of ``key`` is averaged."""
+    return bool(p.get(key)) and (spec(p) is not None or bool(p[key].get("bands")))
+
+
+NAMES = {"transmission": "transmission_loss", "absorption": "sound_absorption_coefficient"}
+
+
+def rows(doc, p, path, key, frequency, coefficient, amplitude):
+    """The band rows of ``key``, with ``W-BAND-RESOLUTION`` noted for each band that is unresolved or not judged."""
+    from ._porous_absorbers import accepted, note
+    loss = key == "transmission"
+    found = band_average(frequency, coefficient, amplitude, transmission_loss=loss)
+    b = spec(p)
+    if b is not None:                                                         # one row per band asked for
+        found = [r for r in found if index(b["from"]) <= index(r["nominal"]) <= index(b["to"])]
+    unit = " dB" if loss else ""
+    for r in found:
+        if r["value"] is None or r["resolution"] == "resolved":
+            continue
+        where, what = f"{path}.frequency", f"{NAMES[key]} in the {r['nominal']:g} Hz band"
+        if r["resolution"] == "not judged":
+            message = (f"{what} is {r['value']:.4g}{unit}, not judged: " + (f"fewer than {LEAST_POINTS} frequencies" if len(frequency) < LEAST_POINTS else
+                       "no fit through the frequencies settles") + ", so a resonance between two of them would go unseen")
+        else:
+            message = f"{what} is {r['value']:.4g}{unit} from the frequencies solved, but about {r['fitted_value']:.4g}{unit} with what lies between them"
+            if r["resonances"]:
+                f0, width = min(r["resonances"], key=lambda v: v[1])
+                message += f": a resonance near {f0:.5g} Hz is about {width:.2g} Hz wide"
+            if r["advised_steps"]:
+                message += f". About {r['advised_steps']} frequencies per band would resolve it"
+        note(doc, "W-BAND-RESOLUTION", where, message, accepted(doc, path, "frequency", "bands"))
+    return found
+
+
+def summary(p, held):
+    """``held`` {key: rows} as the summary gives them."""
+    from .results_common import value_object as vo
+    out = {"definition": DEFINITION}
+    if spec(p) is not None:
+        out["frequencies_per_band"] = int(spec(p)["frequencies_per_band"])
+    for key, found in held.items():
+        name = NAMES[key]
+        value = lambda v: None if v is None or not math.isfinite(v) else vo(float(v), name)
+        out[name] = [{"nominal_frequency": vo(r["nominal"], "frequency"), "midband_frequency": vo(r["midband"], "frequency"),
+                      "lower_edge": vo(r["lower"], "frequency"), "upper_edge": vo(r["upper"], "frequency"), "value": value(r["value"]),
+                      **({"reason": r["reason"]} if r["reason"] else {"resolution": r["resolution"], "fitted_value": value(r["fitted_value"])}),
+                      **({"resonances": [{"frequency": vo(f, "frequency"), "width": vo(w, "frequency")} for f, w in r["resonances"]],
+                          "advised_frequencies_per_band": r["advised_steps"]} if r["resolution"] == "unresolved" else {})} for r in found]
+    return out
+
+
+def lines(held):
+    """The band values as the run prints them."""
+    out = []
+    for key, found in held.items():
+        unit = " dB" if key == "transmission" else ""
+        out.append(f"{NAMES[key].replace('_', ' ')} per one-third octave band:")
+        out += [f"  {r['nominal']:g} Hz: " + (f"no value ({r['reason']})" if r["value"] is None else f"{r['value']:.4g}{unit}"
+                                              + ("" if r["resolution"] == "resolved" else f" ({r['resolution']}, see W-BAND-RESOLUTION)")) for r in found]
+    return out

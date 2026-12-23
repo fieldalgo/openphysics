@@ -960,9 +960,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-PERFORATED-PLATE-RANGE and W-PERFORATED-PLATE-LEVEL of perforated plates in acoustic documents: 132 and 56 until then.
     # W-POROUS-FRAME of the same documents: 131 and 56 until then.
     # W-PERFORATED-PLATE-RIM of perforated plates in 3D acoustic documents: 135 and 59 until then.
-    assert len(codes) == 136
+    # W-BAND-RESOLUTION of one-third octave bands in acoustic documents: 136 and 60 until then.
+    assert len(codes) == 137
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 60
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 61
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1374,6 +1375,8 @@ POROUS_OUTPUT_ONLY = {"porous_dissipation": "W", "porous_dissipation_per_depth":
                       "sound_absorption_coefficient": "1"}
 # The registry addition of the moving frame of galerkin.porous_acoustics.
 MOVING_FRAME_MENUS = {"frame_youngs_modulus": ("Pa", "kPa", "MPa"), "surface_mass_density": ("kg/m^2", "g/m^2")}
+# The registry addition of one-third octave bands in simcase's acoustic documents.
+ACOUSTIC_BAND_MENUS = {"frequencies_per_band": BARE}
 MOVING_FRAME_OUTPUT_ONLY = {"frame_displacement": "m", "frame_dissipation": "W", "frame_dissipation_per_depth": "W/m"}
 # The registry addition of galerkin.perforated_plates and interior impedances.
 PLATE_HOLE_MENUS = {"hole_diameter": ("um", "mm", "m"), "plate_thickness": ("um", "mm", "m"), "open_area_ratio": BARE,
@@ -1773,7 +1776,7 @@ def test_r11_every_menu_equals_the_design_table():
               LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
               EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, POROUS_MENUS, POROUS_OUTPUT_ONLY,
-              PLATE_HOLE_MENUS, PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_MENUS,
+              PLATE_HOLE_MENUS, PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS,
               MOVING_FRAME_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
@@ -1799,7 +1802,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DOCUMENT_MENUS, **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS,
                        **PHASE_FIELD_MENUS, **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS,
                        **FRACTURE_ANGLE_MENUS, **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
-                       **EXPLICIT_PLASTICITY_MENUS, **POROUS_MENUS, **PLATE_HOLE_MENUS, **MOVING_FRAME_MENUS}.items():
+                       **EXPLICIT_PLASTICITY_MENUS, **POROUS_MENUS, **PLATE_HOLE_MENUS, **MOVING_FRAME_MENUS,
+                       **ACOUSTIC_BAND_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2499,7 +2503,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # the moving frame of a porous absorber adds three results, the mass per area of a sheet and its own Young's modulus: 743 and 938 until then.
     assert units.quantity("surface_mass_density").places == ("document", "api", "result")
     assert units.quantity("frame_youngs_modulus").places == ("material", "api", "result")
-    assert len(units._ENTRIES) == 748 and len(names) == 943
+    # one-third octave bands add the number of frequencies in each: 748 and 943 until then.
+    assert (units.quantity("frequencies_per_band").kind, units.quantity("frequencies_per_band").places) == ("count", ("document", "result"))
+    assert len(units._ENTRIES) == 749 and len(names) == 944
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

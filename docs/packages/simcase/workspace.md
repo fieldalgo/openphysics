@@ -2833,6 +2833,10 @@ foam layer on a rigid wall (its absorption coefficient).
   asked only beside one). Nothing is chosen for you, and beside each field stand the values it can have. **Remove…**
   opens a line that says what goes, with the button that does it: the boundary keeps its name, and an absorber's
   region holds the gas again while its material stays. There is no undo.
+- **Frequencies as bands.** The frequency row takes single frequencies or [one-third octave bands](acoustic_bands.md): the first and the last band and
+  the number of frequencies in each. The bands' transmission loss and absorption are steps in the graphs over frequency
+  (dashed where a value is unresolved or not judged) and a table with the reason beside it. The row says how the mean is
+  formed and why there is no Rw.
 - **The frequencies.** The slider steps through them ("f = 500 Hz (frequency 2 of 4)"); the colour range is over all
   frequencies by default, or at this one. When the fields of every frequency do not fit in the record, they are kept at
   evenly spaced frequencies ("fields kept at n of m frequencies"); the slider still steps through every frequency, and
@@ -2876,7 +2880,7 @@ foam layer on a rigid wall (its absorption coefficient).
 Checks: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_studio_acoustic_layers.py`,
 `tests/simcase/test_acoustics_thermoviscous2d_exports.py`,
 the shell's node tests and `tools/studio_browser/physics2d_acoustics_browser.mjs` (the lined duct, the absorption graph,
-a second drive refused at its row, a late answer and a moving foam with a film built by clicks, at 1440 and 390 pixels
+a second drive refused at its row, a late answer and a moving foam with a film built by clicks, a run in one-third octave bands, at 1440 and 390 pixels
 wide).
 
 ### Species transport on the 2D page
