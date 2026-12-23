@@ -6,11 +6,11 @@
  "length_units": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"],
  "qualifier_words": {
   "direction": ["inward", "outward"],
-  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "cumulative", "rms", "bulk"],
+  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "cumulative", "rms", "bulk", "curve", "unbiased"],
   "statistic": ["maximum", "minimum", "mean"],
   "component": ["x", "y", "z", "r", "xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]
  },
- "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative"],
+ "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative", "curve", "unbiased"],
  "symbols": {
   "pm": {"name": "picometre", "dimension": {"L": 1}, "factor": "1/1000000000000"},
   "nm": {"name": "nanometre", "dimension": {"L": 1}, "factor": "1/1000000000"},
@@ -476,7 +476,8 @@
   "slip": {"dimension": {"L": 1}, "unit": "m", "menu": ["m"], "kind": "ordinary", "rank": ["scalar", "vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Slip: the accumulated tangential motion of a contact surface relative to the surface it touches, signed along the surface tangent (output).", "ko": "미끄럼: 접촉면이 맞닿은 면에 대해 누적한 접선 방향 상대 이동, 면 접선 방향으로 부호(출력)."}},
   "slip_increment": {"dimension": {"L": 1}, "unit": "m", "menu": ["m"], "kind": "ordinary", "rank": ["scalar", "vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Slip increment: the tangential motion of a contact surface relative to the surface it touches within one load step (output).", "ko": "미끄럼 증분: 하중 단계 하나 동안 접촉면이 맞닿은 면에 대해 움직인 접선 방향 상대 이동(출력)."}},
   "tangential_traction": {"dimension": {"M": 1, "L": -1, "T": -2}, "unit": "Pa", "menu": ["Pa"], "kind": "ordinary", "rank": ["scalar", "vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Tangential traction: the friction traction a contact surface receives, signed along the surface tangent (output).", "ko": "접선 견인력: 접촉면이 받는 마찰 견인력, 면 접선 방향으로 부호(출력)."}},
-"travel": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["document", "result"], "qualifiers": {"statistic": ["maximum"]}, "description": {"en": "Travel of an actuated electrode: the largest displacement of its surface over the initial gap.", "ko": "구동 전극의 이동비: 표면의 가장 큰 변위를 처음 간극으로 나눈 값."}},
+"electric_force_per_depth": {"dimension": {"M": 1, "T": -2}, "unit": "N/m", "menu": ["N/m", "N/mm", "kN/m"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["result"], "qualifiers": {"role": ["curve"]}, "description": {"en": "Total electric force on an electrode per metre of depth (output).", "ko": "깊이 1 m당 전극에 작용하는 전기력의 합(출력)."}},
+  "travel": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["document", "result"], "qualifiers": {"role": ["curve"], "statistic": ["maximum"]}, "description": {"en": "Travel of an actuated electrode: the largest displacement of its surface over the initial gap.", "ko": "구동 전극의 이동비: 표면의 가장 큰 변위를 처음 간극으로 나눈 값."}},
   "separation": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Separation: the distance between two parallel planes, or from an axis to a plane.", "ko": "떨어진 거리: 평행한 두 평면 사이, 또는 축에서 평면까지의 거리."}},
   "offset": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Offset: a signed lateral shift or position along a line, or the distance between two centres.", "ko": "어긋남: 선을 따른 부호 있는 옆 이동이나 위치, 또는 두 중심 사이 거리."}},
   "arc_angle": {"dimension": {}, "unit": "rad", "menu": ["deg", "rad"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0", "max": "360 deg"}, "band": null, "places": ["document", "api"], "description": {"en": "Arc angle: the angle an arc subtends at its centre, or an angular position on a circle.", "ko": "호의 각: 호가 중심에서 이루는 각, 또는 원 위의 각 위치."}},
@@ -1907,7 +1908,7 @@
    "domain": null,
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"role": ["reference", "prescribed"]},
+   "qualifiers": {"role": ["reference", "prescribed", "modal", "curve"]},
    "symbols": ["phi", "voltage"],
    "hint": true,
    "description": {"en": "Electric potential.", "ko": "전위."}
@@ -2358,6 +2359,7 @@
    "domain": null,
    "band": null,
    "places": ["result"],
+   "qualifiers": {"role": ["curve"]},
    "description": {"en": "Charge on a conductor per metre of depth (output).", "ko": "깊이 1 m당 도체 전하(출력)."}
   },
   "applied_charge_per_depth": {
@@ -2940,7 +2942,7 @@
    "domain": {"min": "0"},
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"role": ["modal"]},
+   "qualifiers": {"role": ["modal", "unbiased"]},
    "symbols": ["f", "freq"],
    "hint": true,
    "family": "spectral",
