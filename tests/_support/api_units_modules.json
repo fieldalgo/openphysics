@@ -51,6 +51,7 @@
       "galerkin.fracture",
       "galerkin.adaptive",
       "galerkin.adaptive3d",
+      "galerkin.adaptive_elasticity",
       "galerkin.semiconductor",
       "galerkin.elasticity3d",
       "galerkin.section_convergence3d",

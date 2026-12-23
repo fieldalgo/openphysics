@@ -1788,6 +1788,17 @@ def _steady_heat_adaptive():
                                             iteration_limit=1, marking_fraction=0.5)
 
 
+def _elasticity_adaptive():
+    from galerkin.adaptive_elasticity import solve_elasticity_adaptive
+    from galerkin.mesh import rectangle_mesh
+    return solve_elasticity_adaptive, dict(mesher=lambda size_fn: rectangle_mesh(1.0, 1.0, 2, 2), youngs_modulus=2e11,
+                                           poisson_ratio=0.3, plane="strain",
+                                           prescribed_displacement={("left", 0): 0.0, ("left", 1): 0.0},
+                                           traction={"right": (1e6, 0.0)}, body_force_density=(0.0, -7e4),
+                                           relative_tolerance=0.1, node_count_limit=100, iteration_limit=1,
+                                           marking_fraction=0.5)
+
+
 def _steady_heat_adaptive_3d():
     from galerkin.adaptive3d import solve_steady_heat_adaptive_3d
     from galerkin.mesh3d import box_mesh
@@ -2011,6 +2022,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.fracture:crack_tip_integrals": _crack_tip_integrals,
                 # adaptive 2D heat (2026-12-15)
                 "galerkin.adaptive:solve_steady_heat_adaptive": _steady_heat_adaptive,
+                # adaptive 2D elasticity (2026-12-23)
+                "galerkin.adaptive_elasticity:solve_elasticity_adaptive": _elasticity_adaptive,
                 # adaptive 3D heat (2026-12-15)
                 "galerkin.adaptive3d:solve_steady_heat_adaptive_3d": _steady_heat_adaptive_3d,
                 "galerkin.adaptive3d:kuhn_mesh": _kuhn_mesh,
