@@ -71,6 +71,8 @@ MAXIMUM_OUTPUT_VALUES = 50_000_000
 ENERGY_LEVEL = 1e-3
 #: W-PENETRATION: the largest penetration above this fraction of the smallest edge of the contact faces
 PENETRATION_FRACTION = 0.05
+#: W-CONTACT-SPHERE-SIZE: a rigid sphere's radius below this multiple of the median edge of its contact faces
+SPHERE_EDGE_FACTOR = 2.0
 HISTORY_FILE = "history.csv"
 _ELEMENT_CHUNK = 20_000
 
@@ -670,6 +672,33 @@ def _initial_contact(doc, mesh, built, kwargs):
                     f"deepest by {float(-gap.min()):.6g} m); start every contact node on or outside it", where)
 
 
+def sphere_sizes(doc, mesh, built):
+    """W-CONTACT-SPHERE-SIZE, before the solve: a rigid sphere whose radius is below SPHERE_EDGE_FACTOR times the
+    median edge of its boundary's faces. Node-to-surface contact checks the nodes only, so such a sphere can sit
+    between face nodes and press through the faces with little or no force."""
+    from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    name, p, path = _entry(doc)
+    accepted = ((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}
+    for cname, entry in (p.get("contact") or {}).items():
+        if entry.get("rigid_sphere") is None:
+            continue
+        radius = float(entry["rigid_sphere"]["radius"])
+        faces = np.asarray(thermal3d_natural.selection_faces(doc, mesh, built, entry["boundary"]))
+        x = np.asarray(mesh.nodes, dtype=float)[faces]
+        edge = float(np.median(np.linalg.norm(x - np.roll(x, 1, axis=1), axis=2)))
+        if radius < SPHERE_EDGE_FACTOR * edge:
+            where = f"{path}.contact.{cname}.rigid_sphere.radius"
+            found = Diagnostic("W-CONTACT-SPHERE-SIZE", where,
+                               f"the rigid sphere's radius {radius:.6g} m is below {SPHERE_EDGE_FACTOR:g} times the "
+                               f"median edge {edge:.6g} m of the faces of {entry['boundary']!r}; node-to-surface "
+                               "contact checks the face nodes only, so the sphere can sit between them and press "
+                               "through the faces with little or no force. Give that boundary an element size below "
+                               f"{radius / SPHERE_EDGE_FACTOR:.3g} m")
+            reason = accepted.get("W-CONTACT-SPHERE-SIZE")
+            doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+
+
 def contact_edge(doc, mesh, built):
     """The smallest edge of the contact boundaries' faces (m), or None without contact."""
     name, p, path = _entry(doc)
@@ -737,6 +766,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     cost = estimate(doc, mesh, built, kwargs)
     check_cost(doc, cost)
     _initial_contact(doc, mesh, built, kwargs)
+    sphere_sizes(doc, mesh, built)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
