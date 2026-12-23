@@ -58,7 +58,7 @@ from .core.checks import contains_live, one_of, real_array
 from .core.constraints import vector_dirichlet
 from .core.triangles import triangle_geometry, vector_strain
 from .mesh import Mesh
-from ._contact_patch import CoarseContactWarning, MissedContactError, MissedContactWarning, PatchCheck, pair_force
+from ._contact_patch import CoarseContactWarning, MissedContactError, MissedContactWarning, PatchCheck, facet_error, pair_force
 from ._mechanics_kernels import (PLANES, body_load as _body_load, constitutive as _constitutive,
                                  element_materials as _element_materials, stress_of as _stress_of,
                                  vector_stiffness as _vector_stiffness)
@@ -279,7 +279,8 @@ def _mortar(xs, slave_edges, normals, master_points, master_normals):
 
 def _least_gap(pr, systems, offsets, u, free, rigid, current):
     """The least pointwise gap (m) of one pair in the solution ``u``, the approach that the displacements made there,
-    its position and the largest overlap of the pair in the contact-free solution ``free``. The gap is affine on every piece, so it is least at an end. current: the pieces are those of the
+    its position and the facet error there; the largest overlap of the pair in the contact-free solution ``free`` and the
+    facet error there. The gap is affine on every piece, so it is least at an end. current: the pieces are those of the
     current configuration and hold the gap already (large sliding)."""
     si, mi = pr["si"], pr["mi"]
     piece = np.asarray(pr["pieces"], dtype=float).repeat(2, axis=0)
@@ -299,7 +300,15 @@ def _least_gap(pr, systems, offsets, u, free, rigid, current):
     closing = approach(u)
     gap = piece[:, 6] + r*(piece[:, 7] - piece[:, 6]) - (0.0 if current else closing)
     k = int(np.argmin(gap))
-    return float(gap[k]), float(closing[k]), at(xs, nodes, t)[k], float(np.max(approach(free) - closing - gap))
+    points, surface = ((systems[mi]["p"], np.asarray(pr["medges"])) if rigid is None else
+                       (rigid.nodes, np.c_[np.arange(len(rigid.nodes) - 1), np.arange(1, len(rigid.nodes))]))
+
+    def facets(v):
+        side = np.asarray(pr["normals"])[edge[v]]
+        return facet_error(xs, np.asarray(pr["edges"]), edge[v], side) + facet_error(points, surface, segment[v], -side)
+    apart = approach(free) - closing - gap
+    j = int(np.argmax(apart))
+    return float(gap[k]), float(closing[k]), at(xs, nodes, t)[k], facets(k), float(apart[j]), facets(j)
 
 
 def _judge(check, step, d, pairs, u, free, active, multiplier, current=False):
