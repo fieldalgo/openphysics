@@ -3,7 +3,7 @@
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/elastohydrodynamic.md)
 
 `galerkin.elastohydrodynamic` computes the oil film between two cylinders pressed together so hard that they deform and the oil thickens: roller bearings, gear teeth, cams. It gives the
-film thickness, the pressure with its spike near the outlet, and the friction, for a prescribed load per metre of depth. SI units. For films between stiff walls see [thin-film flow](thin_film.md).
+film thickness, the pressure with its spike near the outlet, and the friction, for a prescribed load per metre of depth. SI units. For a ball or an ellipse see the [point contact](elastohydrodynamic_point.md), for films between stiff walls [thin-film flow](thin_film.md).
 
 ```python
 from galerkin.elastohydrodynamic import RoelandsViscosity, solve_line_contact
@@ -102,7 +102,7 @@ At each stage 30 % of the nodes are shared out evenly over the rises and falls o
 
 ## Limits
 
-- One line contact, steady. No point or elliptic contact, no start, stop or impact, no waviness or roughness.
+- One line contact, steady ([circular and elliptic contacts](elastohydrodynamic_point.md) have their own solver). No start, stop or impact, no waviness or roughness.
 - No heat, no shear thinning, no limiting shear stress: do not use the friction of a sliding contact.
 - Bodies of any other shape than a half-space, coatings and plastic deformation are not covered.
 
