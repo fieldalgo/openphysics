@@ -865,6 +865,7 @@ class Run:
         self.warnings = []
         self.disagreement = []
         self.error = None
+        self.stop_reason = "load_factors"
 
     def append(self, system, conv):
         if self.records:
@@ -902,6 +903,7 @@ def run(system, *, control, load_factors, arc, tol, limit, critical, check_state
             _arc_path(system, out, arc, linear, tol, limit, critical, check_state)
     except PathError as exc:
         out.error = exc
+        out.stop_reason = "error"
     return out
 
 
@@ -1030,8 +1032,13 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
     ds = min(max(ds, ds_min), ds_max)
     desired = arc["desired_iterations"]
     previous = None
-    stop_lam = arc["stop_load_factor"]
-    stop_disp = arc["stop_displacement"]
+    stops = []
+    if arc["stop_load_factor"] is not None:
+        stops.append(("stop_load_factor", lambda conv: conv.load_factor, arc["stop_load_factor"]))
+    if arc["stop_displacement"] is not None:
+        node, comp, value = arc["stop_displacement"]
+        stops.append(("stop_displacement", lambda conv: float(conv.state.x[node, comp] - system.x0[node, comp]),
+                      value))
     for _ in range(arc["max_steps"]):
         a = out.records[-1]
         sign = 1.0
@@ -1055,6 +1062,12 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
                 ds = max(0.5 * ds, ds_min)              # the step turned too far: repeat it shorter
                 continue
             break
+        reached = None
+        for name, measure, target in stops:
+            if _past(measure(c), target):
+                reached = name
+                c = _land(system, a, c, ds, previous, measure, target, name == "stop_load_factor", tol, limit)
+                break
         check_state(c)
         indicators(system, c, critical)
         if critical and changed(a, c):
@@ -1062,14 +1075,73 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
         previous = increment(system, c.state, a.state)
         out.append(system, c)
         check_singular(system, c)
-        ds = min(max(ds * math.sqrt(desired / max(c.iterations, 1)), ds_min), ds_max)
-        if stop_lam is not None and (c.load_factor - stop_lam) * math.copysign(1.0, stop_lam) >= 0:
+        if reached is not None:
+            out.stop_reason = reached
             return
-        if stop_disp is not None:
-            node, comp, value = stop_disp
-            u = c.state.x[node, comp] - system.x0[node, comp]
-            if u * math.copysign(1.0, value) >= abs(value):
-                return
+        ds = min(max(ds * math.sqrt(desired / max(c.iterations, 1)), ds_min), ds_max)
+    out.stop_reason = "max_steps"
+    if stops:
+        last = out.records[-1]
+        out.warnings.append(f"the path ended after max_steps = {arc['max_steps']} arc-length steps at load factor "
+                            f"{last.load_factor:.9g}, before reaching "
+                            + " or ".join(f"{name} = {_target_text(name, target)}" for name, _, target in stops)
+                            + " (give a larger max_steps or maximum)")
+
+
+#: a stop condition is landed on when |value − target| is at most this times |target|
+LANDING = 1e-12
+
+
+def _past(value, target):
+    return (value - target) * math.copysign(1.0, target) >= 0
+
+
+def _target_text(name, target):
+    return f"{target:.9g}"
+
+
+def _land(system, a, c, ds, previous, measure, target, exact_load, tol, limit):
+    """The state on the arc-length path between a and c (c past the stop condition, a not) where the stopping
+    measure equals its target: regula falsi (Illinois) on the arc length from a, along the step's direction, until a
+    state past the target by at most LANDING relative, then, for a load factor, Newton at exactly the target from
+    that state. The state kept is always past the target (the stop condition holds); if a trial fails, the closest
+    such state found so far (c at worst) is kept."""
+    sense = math.copysign(1.0, target)
+    lo, hi = 0.0, ds
+    h_lo, h_hi = (measure(a) - target) * sense, (measure(c) - target) * sense
+    best, h_best = c, h_hi
+    side = 0
+    for _ in range(60):
+        if h_best <= LANDING * abs(target):
+            break
+        s_new = hi - h_hi * (hi - lo) / (h_hi - h_lo)
+        if not lo < s_new < hi:
+            s_new = 0.5 * (lo + hi)
+        try:
+            trial = arc_step(system, a, s_new, previous, tol, limit)
+        except PathError:
+            break
+        h = (measure(trial) - target) * sense
+        if h >= 0:
+            hi, h_hi = s_new, h
+            if side == 1:
+                h_lo *= 0.5
+            side = 1
+        else:
+            lo, h_lo = s_new, h
+            if side == -1:
+                h_hi *= 0.5
+            side = -1
+        if 0 <= h < h_best:
+            best, h_best = trial, h
+    if exact_load and best.load_factor != target:
+        try:
+            exact = newton_load(system, best, target, tol, limit)
+        except PathError:
+            return best
+        if float(np.linalg.norm(increment(system, exact.state, best.state))) <= 1e-6 * ds:
+            best = exact                                  # the same state, at the target exactly
+    return best
 
 
 def _critical_point(system, out, a, b, tol, limit):

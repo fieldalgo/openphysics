@@ -1622,7 +1622,10 @@ class FrameNonlinearResult(ResultSurface):
     the force test (N) and of the increment test (m); negative_eigenvalue_count (S,) of the symmetric part of the
     scaled tangent and determinant_sign (S,) of det K (-1 and 0 when critical_points is False); tangent_asymmetry
     (S,) ‖K − Kᵀ‖/‖K‖ of the scaled free tangent; indicator_disagreement (S,) True where the two indicators changed
-    differently since the previous state; critical_points, a tuple of FrameCriticalPoint (arc length only);
+    differently since the previous state; stop_reason, why the path ended: "load_factors" (load control, every
+    load factor solved), "stop_load_factor" or "stop_displacement" (arc length: the last state is on that target),
+    "max_steps" (arc length: the step budget ran out first; a warning too when a stop condition was given) or
+    "error" (the path of a FrameNonlinearError); critical_points, a tuple of FrameCriticalPoint (arc length only);
     warnings, a tuple of messages (also issued as RuntimeWarning)."""
     UNITS = MappingProxyType({"load_factor": "1", "displacement": "m", "rotation": "rad", "normal_force": "N",
                               "reaction_force": "N", "reaction_moment": "N m", "iteration_count": "1"})
@@ -1645,6 +1648,7 @@ class FrameNonlinearResult(ResultSurface):
     determinant_sign: np.ndarray
     tangent_asymmetry: np.ndarray
     indicator_disagreement: np.ndarray
+    stop_reason: str
     critical_points: tuple = ()
     warnings: tuple = ()
 
@@ -1830,7 +1834,7 @@ def _nonlinear_result(system, model, out, control):
         np.array([r.iterations for r in recs], int), tuple(r.history for r in recs),
         np.array([r.floors for r in recs]), np.array([r.count for r in recs], int),
         np.array([r.sign for r in recs], int), np.array([r.asymmetry for r in recs]),
-        np.array(out.disagreement, bool), tuple(points), tuple(out.warnings))
+        np.array(out.disagreement, bool), out.stop_reason, tuple(points), tuple(out.warnings))
 
 
 def _bar_frame(reference, axis):

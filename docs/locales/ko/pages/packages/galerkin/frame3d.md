@@ -215,6 +215,9 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
 - 두 임계점 지표 `negative_eigenvalue_count`와 `determinant_sign` (S,). `indicator_disagreement` (S,)는 앞 상태
   이후 두 지표가 서로 다르게 바뀐 곳에서 True입니다. `tangent_asymmetry` (S,)는 척도를 맞춘 자유 접선의
   ‖K − Kᵀ‖/‖K‖입니다;
+- `stop_reason`: 경로가 끝난 이유. `"load_factors"`(하중 제어, 모든 하중 계수를 풂), `"stop_load_factor"` 또는
+  `"stop_displacement"`(호장법: 마지막 상태가 그 목표 위), `"max_steps"`(호장법: 걸음 수가 먼저 다함),
+  `"error"`(`FrameNonlinearError`의 `path`);
 - `critical_points`: `FrameCriticalPoint`의 튜플(호장법만). `warnings`: 메시지 튜플. 각 경고는
   `RuntimeWarning`으로도 냅니다.
 
@@ -304,7 +307,16 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
     그다음 극한점을 한 번에 건너뛰는 걸음은 경로를 약 π만큼 꺾으므로 잡힙니다. *사후 결정:* 0.25 rad는 등록한
     게이트의 경로(명시한 걸음을 쓰는 G11에서 G13)에서 최대 0.21을 잰 뒤에 정했으며, 그래서 그 경로는 바뀌지
     않습니다.
-  - **멈춤.** 경로는 `stop_load_factor`, `stop_displacement`, `max_steps`에서 멈춥니다.
+  - **멈춤.** 경로는 `stop_load_factor`, `stop_displacement`, `max_steps`에서 멈추고, `stop_reason`이 그중
+    무엇인지 알려 줍니다.
+    - **착지.** 멈춤 조건을 넘은 걸음은 그 조건 위로 줄입니다: 걸음 시작부터 걸음 방향으로 호장에 대한 regula
+      falsi(Illinois)를 써서, 목표를 상대 1e-12 이하로 넘은 상태를 찾습니다. `stop_load_factor`이면 거기서 그
+      하중 계수에서 정확히 Newton으로 풀므로 마지막 하중 계수는 그 값과 같습니다. 전에는 처음의 기본 시작값으로
+      600을 요청한 요소 8개의 45° 굽은 보가 `max_steps` 400에서 603.59에서, 기본 100걸음에서는 97.95에서 아무 말
+      없이 끝났습니다.
+    - **걸음 수 소진.** 주어진 멈춤 조건에 닿기 전에 `max_steps`에 이른 경로는 `stop_reason`이 `"max_steps"`이고,
+      그 조건과 도달한 하중 계수를 밝혀 경고도 냅니다. 오류는 아니며 상태는 모두 수렴한 것입니다. 멈춤 조건이
+      없으면 `max_steps`가 요청한 끝이므로 경고하지 않습니다.
 - **호장의 시작값.** `initial`을 주지 않으면 첫 걸음은
 
   Δs₀ = 0.01 D ‖v₀‖/‖v₀‖_∞, v₀ = K₀⁻¹ q(척도)

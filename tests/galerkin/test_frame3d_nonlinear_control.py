@@ -207,3 +207,50 @@ def test_a_long_arc_step_is_shortened_by_the_turn_of_the_path(name, model, optio
     for (_, lam), ref in zip(found, limits):
         ref = ref[0] if isinstance(ref, tuple) else ref
         assert lam == pytest.approx(ref, rel=1e-6)
+
+
+# ------------------------------------------------------------------------------------------- why the path ended
+
+def test_arc_length_lands_on_the_stop_load_factor():
+    """The 45° bend to P = 600 with the default steps: the last state is at 600 exactly, and says so."""
+    nodes, members, held, loads = cases.bend(8)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        r = solve_frame_3d_nonlinear(nodes, members, held=held, control="arc_length",
+                                     arc_length=dict(stop_load_factor=600.0), **loads)
+    assert r.stop_reason == "stop_load_factor" and r.load_factor[-1] == 600.0
+    assert np.all(r.load_factor[:-1] < 600.0) and r.warnings == ()
+
+
+@pytest.mark.parametrize("stop", [-0.25, -0.1])
+def test_arc_length_lands_on_the_stop_displacement(stop):
+    nodes, members, held, loads = cases.two_bar_truss()
+    r = solve_frame_3d_nonlinear(nodes, members, held=held, control="arc_length",
+                                 arc_length=dict(initial=0.01, maximum=0.02, stop_displacement=(2, "uy", stop)),
+                                 **loads)
+    assert r.stop_reason == "stop_displacement"
+    assert 0.0 <= stop - r.displacement[-1, 2, 1] <= 1e-12 * abs(stop)     # on the target, the stop holding
+    assert np.all(r.displacement[:-1, 2, 1] > stop)
+
+
+def test_a_path_that_runs_out_of_steps_says_so():
+    nodes, members, held, loads = cases.bend(8)
+    with pytest.warns(RuntimeWarning, match="max_steps = 10 .* before reaching stop_load_factor = 600"):
+        r = solve_frame_3d_nonlinear(nodes, members, held=held, control="arc_length",
+                                     arc_length=dict(stop_load_factor=600.0, max_steps=10), **loads)
+    assert r.stop_reason == "max_steps" and len(r.load_factor) == 11 and r.load_factor[-1] < 600.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)                 # no stop condition: the budget is the end
+        r = solve_frame_3d_nonlinear(nodes, members, held=held, control="arc_length",
+                                     arc_length=dict(max_steps=5), **loads)
+    assert r.stop_reason == "max_steps" and r.warnings == ()
+
+
+def test_load_control_and_errors_report_why_the_path_ended():
+    nodes, members, held, loads = cases.bend(8)
+    r = solve_frame_3d_nonlinear(nodes, members, held=held, load_factors=[100.0, 200.0], **loads)
+    assert r.stop_reason == "load_factors"
+    nodes, members, held, loads = cases.two_bar_truss()
+    with pytest.raises(FrameNonlinearError) as info:
+        solve_frame_3d_nonlinear(nodes, members, held=held, load_factors=[1e-5, 3e-4], iteration_limit=1, **loads)
+    assert info.value.path.stop_reason == "error"
