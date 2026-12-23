@@ -97,6 +97,7 @@ DOCUMENTS = {
          / "electrochemistry_secondary_cell.json").read_text(encoding="utf-8")),
     "thermal.conjugate2d": lambda: examples.EXAMPLES["conjugate_chip_channel"],
     "thermal.buoyant2d": lambda: examples.EXAMPLES["buoyant_cavity"],
+    "thermal.transient_buoyant2d": lambda: _in_time(examples.EXAMPLES["buoyant_cavity"]),
     "thermal.conjugate3d": lambda: examples.EXAMPLES["conjugate_block_duct3d"],
     "mechanics_contact2d": lambda: examples.EXAMPLES["contact_cylinder_on_block"],
     "thermal_phase_change2d": lambda: examples.EXAMPLES["phase_change_neumann_strip"],
@@ -131,6 +132,15 @@ DOCUMENTS = {
     "phase_field_fracture2d": lambda: examples.EXAMPLES["phase_field_edge_crack"],
     "fsi2d": lambda: examples.EXAMPLES["fsi_flap_steady"],
 }
+
+
+def _in_time(tree):
+    """The steady buoyant cavity as a thermal.transient_buoyant2d document: from rest, three instants."""
+    tree = copy.deepcopy(tree)
+    p = tree["physics"]["convection"]
+    p.update(type="thermal.transient_buoyant2d", initial_temperature="293.15 K")
+    tree["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 0.1, 0.2]}}
+    return tree
 
 
 def test_every_registered_kind_answers_its_declared_result_types():

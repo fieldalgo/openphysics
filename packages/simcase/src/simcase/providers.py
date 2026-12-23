@@ -443,6 +443,10 @@ _BUILTIN_MANIFEST = {
     "thermal.buoyant2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                           "ports": [_out("temperature", "temperature", "K", "node"),
                                     _out("velocity", "velocity", "m/s", "node")]},
+    # 2D transient buoyant flow: the same ports at the last output instant
+    "thermal.transient_buoyant2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
+                                    "ports": [_out("temperature", "temperature", "K", "node"),
+                                              _out("velocity", "velocity", "m/s", "node")]},
     # 2D contact: node displacement and element stress, as mechanics
     "mechanics_contact2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("displacement", "displacement", "m", "node"),
