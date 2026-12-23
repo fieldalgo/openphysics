@@ -220,7 +220,7 @@ warning as a reason to tighten `relative_tolerance` and to compare the probes ac
 
 On one thread of a 4-vCPU Xeon at 2.1 GHz: the steady example (1,743 triangles) about 3 s; the transient example
 (20 steps) about 35 s, that is 1.7 s per step at 4.6 coupling iterations per step. The steady FSI1 benchmark on a
-5,126-triangle document mesh takes about 20 s. Short transients of a few dozen steps on coarse meshes run in
+5,105-triangle document mesh takes about 20 s. Short transients of a few dozen steps on coarse meshes run in
 minutes. FSI2 and FSI3 do not: the engine's records put FSI3 on its coarsest mesh (1.5 s at Δt = 0.002) at hours.
 The kind does not refuse a long run; it prints what it will cost.
 
@@ -232,19 +232,19 @@ The gates were registered before the code on 2026-12-22, with an amendment the s
 | Case | Criterion | Measured |
 |---|---|---|
 | K1: both examples (the transient one shortened to 3 steps, with `spectral_radius` 0.8, `consistent_start` and `save_every` 2) against hand-written engine calls on the test's own mesh | every array and history identical bytes, else within 1e-12 | pass |
-| K2: FSI1 (Turek, Hron, Razzaq, Wobker and Schäfer 2010, Table 2) on a document mesh of B1 size (1,917 triangles; the bar finer than B1's), the parabolic inflow given to the engine | u_y(A) within 3 %, u_x(A) within 5 %, drag within 1.0 %, lift within 5 % | u_x +1.38 %, drag −0.62 %, lift −0.40 %; u_y −8.56 %, **registered, not met** |
+| K2: FSI1 (Turek, Hron, Razzaq, Wobker and Schäfer 2010, Table 2) on a document mesh of B1 size (1,923 triangles; the bar finer than B1's), the parabolic inflow given to the engine | u_y(A) within 3 %, u_x(A) within 5 %, drag within 1.0 %, lift within 5 % | u_x +0.92 %, drag −0.64 %, lift +3.11 %; u_y −4.21 %, **registered, not met** (−8.56 % until 2026-12-23, when the cylinder's refined arc stayed the polygon of the coarse mesh) |
 | K3: the engine's plate-in-a-cavity case E (geometry and materials) as a document, at rest, with a uniform inflow through the top ramped from 0 to 0.1 m/s over 0.1 s, 10 steps | energy defect max \|δ\| / E_ref ≤ 2e-2 | 1.2e-4 |
 | K4: the refusals of the sections above, those before the solve with the engine replaced by a stub that fails | each with its code and path | pass |
 | K5: the steady example in mm, mm/s, g/cm³ and MPa against SI | identical bytes | pass |
 | K6: six faults injected in the kind (E and ν exchanged, the interface left out of a force, probes at deformed points, `spectral_radius` dropped, one kept instant fewer, the roles swapped) | each fails a gate | each caught (K1, K2, the summary test or K4) |
 | K7: the warning on built histories and on the engine's case M at p = 0.7 | fires on M; silent on K3 | fires on M (D 0.87, A 0.74); on K3 it fires (D 5.6e-2, A 0.80): **registered, not met**. The post hoc measure E fires on M (0.853) and is silent on K3 (1.16e-2) |
-| K8: on the Turek–Hron document (5,126 triangles) the name `outer` borders both sides | the fluid engine gets its 21 fluid edges and the solid engine its 4 clamp edges; the clamp does not move and the fluid velocity is 0 on the 21 edges | pass |
+| K8: on the Turek–Hron document (5,105 triangles) the name `outer` borders both sides | the fluid engine gets its 21 fluid edges and the solid engine its 5 clamp edges; the clamp does not move and the fluid velocity is 0 on the 21 edges | pass |
 | G: determinism, twice in a process and in a fresh process | identical bytes | pass |
 
 - **K2 is not reachable from a document as a whole.** FSI1's inflow is parabolic and a document's prescribed
   velocity is a constant. The test builds the document's mesh, arguments and outputs with the kind and gives the
-  engine the parabola. On the registration's 5,126-triangle mesh (post hoc, not a gate) all four quantities are
-  inside their bounds: u_x +0.59 %, u_y +0.28 %, drag −0.57 %, lift +1.20 %. So the u_y miss on the B1-size mesh is a
+  engine the parabola. On the registration's 5,105-triangle mesh (post hoc, not a gate) all four quantities are
+  inside their bounds: u_x +0.58 %, u_y +0.22 %, drag −0.60 %, lift +1.12 %. So the u_y miss on the B1-size mesh is a
   resolution effect of the coarser cylinder and channel.
 - **K3's balance** adds to the engine's histories the power of the inflow: minus the fluid's force on the top times
   its velocity, plus the kinetic energy carried in. The ramp is linear over the whole run, chosen after a first form

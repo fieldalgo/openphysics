@@ -23,6 +23,7 @@ from shapely.geometry import MultiPolygon, Point, Polygon, box
 from shapely.ops import unary_union
 
 from meshine import Circle, Domain, box_sides
+from meshine.shapes import size_graded
 
 from .mesh_limits import MeshLimitError
 from .schema import Document, DocumentError
@@ -184,8 +185,11 @@ def _domain_from_model(doc: Document, max_input_vertices: int | None = None
         unit_pm = doc._pm_per_unit()
         dom = doc.domain
         min_area_pm2 = AREA_EPS * (dom["xmax"] - dom["xmin"]) * (dom["ymax"] - dom["ymin"]) * float(unit_pm) ** 2
+        grading = doc["mesh"].get("grading")             # of em.modes2d; runner.build_mesh gives the mesher the same
+        radial = None if not grading else size_graded(grading["near"], grading["far"], grading["distance"],
+                                                      center=tuple(grading["center"]))
         domain, namer, materials = rc.to_domain(doc["mesh"]["size"], unit_pm=unit_pm, min_area=min_area_pm2,
-                                                controls=doc.controls_pm())
+                                                controls=doc.controls_pm(), size_fn=radial)
     except GeometryError as exc:
         raise DocumentError(str(exc)) from None
     doc.notes.extend(rc.notes)
