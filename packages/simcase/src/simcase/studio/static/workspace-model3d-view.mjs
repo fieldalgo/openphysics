@@ -67,7 +67,7 @@ import {nonlinearOf,addContact,addPlasticity,addLargeDeformation,removeNonlinear
 import {waveOf,addWave,removeWave,isWaveRecord,STRINGS as WAVE_STRINGS,DRIVEN,INDUCTION,PRESSURE,AMODES,DRIVEN_RECORD,kindName as waveKindName,
  MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC,addConductor,setConductorValue,removeConductor,setRemanence,setBhModel,setSupport as setPiezoSupport,   // M2
  setGroundElectrodes,setTerminalElectrode,setFloatingElectrodes,setElectrodePotential,isComplexKind,isComplexRecord,
- TOPOLOGY,CONJUGATE,waveRows,setNarrowDuct,removeNarrowDuct,setTraction as setTopologyTraction,setBodyForce as setTopologyBodyForce,setTopologyValue,   // R12
+ TOPOLOGY,CONJUGATE,setNarrowDuct,removeNarrowDuct,setTraction as setTopologyTraction,setBodyForce as setTopologyBodyForce,setTopologyValue,   // R12
  setFrequency as setWaveFrequency,setPorts,setAbsorbing,setElementOrder,setPermittivity,setMaterialValue,addCoil,setCoilValue,removeCoil,setFluxWalls,
  setCondition,setConvection,removeCondition,setWaveModeCount,quantitiesOf as waveQuantitiesOf,quantityOf as waveQuantityOf,menuOf,menuWord,waveSurface,
  waveCut,waveValueRows,scatteringRows,usedMaterials,waveProbeText,waveCompareRows,waveCompleteText,quantityNote,runWords as waveRunWords,   // W1

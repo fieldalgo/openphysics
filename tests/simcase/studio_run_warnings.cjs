@@ -60,10 +60,12 @@ test('sessions keep the warnings and refuse a malformed list',async()=>{
  for(const bad of BAD)assert.equal(V.isWarnings(bad),false);
  const zero={result:P.RECORD,adapter:'flow2d',mesh:{node_count:0,nodes:'',triangles:'',triangle_count:0},fields:[],values:[['Warning','w',null],['Steps',3,null]]};
  assert.equal(P.checkRecord({...zero,warnings:LIST}).warnings,LIST);
- assert.throws(()=>P.checkRecord({...zero,warnings:'W'}),{message:'The record has warnings that are not a list of them.'});
+ assert.throws(()=>P.checkRecord({...zero,warnings:'W'}),{message:"The record's warnings are a list."});
  // flow's own warning is a value row of older records; a record that lists its warnings shows it once
  assert.deepEqual(P.valueRows(zero).map(r=>r[0]),['Warning','Steps']);
  assert.deepEqual(P.valueRows({...zero,warnings:LIST}).map(r=>r[0]),['Steps']);
+ assert.deepEqual(P.warningsOf({...zero,warnings:LIST}).map(w=>[w.path,w.acknowledged]),[[LIST[0].path,undefined],[null,'known']]);
+ assert.throws(()=>P.checkRecord({...zero,warnings:[{...LIST[1],acknowledged:1}]}),/warnings each give/);
 });
 
 test('a 3D run record keeps its warnings or is refused',async()=>{
@@ -75,7 +77,8 @@ test('a 3D run record keeps its warnings or is refused',async()=>{
 
 test('every page that shows a run draws the warnings with the one part',()=>{
  const text=name=>fs.readFileSync(path.join(DIR,name),'utf8');
- for(const [name,call] of [['workspace-shell-view.mjs','warningsHtml(record.warnings)'],['workspace-physics2d-view.mjs','warningsHtml(rec.warnings)'],
+ for(const [name,call] of [['workspace-shell-view.mjs','warningsHtml(record.warnings)'],['workspace-physics2d-view.mjs','warningSentence(w)'],   // its own list: each warning links its tree row
+  
   ['workspace-magnetics2d-view.mjs','warningsHtml(record.warnings)'],['workspace-model3d-view.mjs','warningsHtml(r.warnings)'],
   ['workspace-app.mjs','warningsHtml(warningsAmong(s.diagnostics))'],['workspace-joule-view.mjs','warningsHtml(warningsAmong(summary.diagnostics))']])
   assert.equal(text(name).split(call).length,2,name);

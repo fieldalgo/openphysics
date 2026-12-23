@@ -13,7 +13,7 @@ export const COUPLED_TEMPLATES=Object.freeze([
  Object.freeze({id:'heated-waveguide',title:'Heated silicon waveguide',status:'Heat → optical modes · coupled',available:true,description:'Steady heat under a heater gives n(T) to a silicon core\'s optical modes on one mesh.',scope:'500 × 220 nm core on oxide · 2 µm heater 1.1 µm above · bottom at 300 K · λ 1550 nm'})
 ]);
 // Transient magnetics (2D; workspace-magnetics2d-view.mjs), plates and shells (workspace-shell-view.mjs), 2D physics
-// (workspace-physics2d-view.mjs) and 3D frames (workspace-frame-view.mjs): each its own page, opened from its card (not a physics selection of the workspace).
+// (workspace-physics2d-view.mjs), 3D frames (workspace-frame-view.mjs) and particles and rays (workspace-tracing-view.mjs): each its own page, opened from its card (not a physics selection of the workspace).
 // From seven cards on, each card's description is short (about 90 characters, three lines at 262 px); what a page
 // can do in full is said on the page itself.
 export const VIEW_TEMPLATES=Object.freeze([
@@ -21,7 +21,7 @@ export const VIEW_TEMPLATES=Object.freeze([
  Object.freeze({id:'plates-shells',title:'Plates and shells',status:'Static plates and shells · laminates',available:true,description:'Edit a plate\'s or shell\'s plies, edges and loads, then read deflection and forces.',scope:'Rectangular plates · cylinder, sphere or plane shells · isotropic or ply stacks · static only'}),
  Object.freeze({id:'physics2d',title:'2D physics',status:'Flow, conjugate heat, Darcy flow and consolidation on a 2D mesh',available:true,description:'Open a 2D flow, conjugate heat, Darcy flow or consolidation example or document, edit its values, run it, and read its fields, flows, forces and heat rates.',scope:'Stokes or Navier–Stokes · planar or axisymmetric · conjugate heat in solids and a fluid · Darcy flow in porous media, steady or in time, and Biot consolidation · arrows, streamlines, boundary forces and heat rates, a time slider'}),
  Object.freeze({id:'frames',title:'3D frames',status:'Frames and trusses · forces, modes, buckling',available:true,description:'Build or open a 3D frame, load it, run it, and read the section-force diagrams or its modes.',scope:'Straight beams and truss bars · static, modes, buckling · loads inside members, springs'}),
-Object.freeze({id:'tracing',title:'Particles and rays',status:'Paths of particles and light in 3D',available:true,description:'Open a particle or ray document, run it, and follow its paths in time to where they arrive.',scope:'Charges in electric and magnetic fields · spheres in a flow · light rays · documents are not edited here'})
+ Object.freeze({id:'tracing',title:'Particles and rays',status:'Paths of particles and light in 3D',available:true,description:'Open a particle or ray document, run it, and follow its paths in time to where they arrive.',scope:'Charges in electric and magnetic fields · spheres in a flow · light rays · documents are not edited here'})
 ]);
 /** What a view card (VIEW_TEMPLATES) does when chosen: 'show' its page as it was left when the page holds a document
  * (its document and runs are not replaced without asking), else 'example', the page's first shipped example. */
@@ -232,7 +232,7 @@ export const CHOOSER_NOTES=Object.freeze([
  'Transient magnetics: 2D planar or axisymmetric eddy currents in time, rotating machines turning in time or swept by rotor angle; shapes are edited in the document, the page edits values.',
  'Plates and shells: static rectangular plates and cylinder, sphere or plane shells, isotropic or ply stacks, with their edges and loads.',
  '2D physics: steady Stokes or Navier–Stokes flow, planar or axisymmetric, conjugate heat in solids cooled by a fluid, Darcy flow in porous media, steady or in time, Biot consolidation, and steady drift–diffusion in semiconductors with a bias sweep, with arrows, streamlines, per-boundary flow rates, forces, heat rates and contact currents, the mass, energy or current balance, warnings, the convergence or time history or the current–voltage curve, and a time or bias slider; Cancel ends a run.',
- '3D frames: straight beams and truss bars in space, static with loads inside members and springs, modes and buckling; section-force diagrams with every point-load jump marked, reactions, end forces and the largest normal stress; Cancel ends a run.'
+ '3D frames: straight beams and truss bars in space, static with loads inside members and springs, modes and buckling; section-force diagrams with every point-load jump marked, reactions, end forces and the largest normal stress; Cancel ends a run.',
 'Particles and rays: charged particles, spheres carried by a flow and light rays through a 3D component, drawn up to each output time with the arrivals per boundary; up to 2,000 paths are drawn and all are counted. Documents are opened and run, not edited.'
 ]);
 export const CHOOSER_CHOICE='Choosing a model sets which physics it solves. Dimensions you entered and runs you completed are kept, and Undo takes the choice back between the optical, steady heat and Joule heating models. The heated silicon waveguide has its own Undo for its edits: to leave it, choose another model here.';
