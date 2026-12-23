@@ -16,6 +16,9 @@
 //  F8 keyboard   the model tree with the keyboard alone (one tab stop, arrows, Home/End, Enter); Tab moves on from
 //                the tree into the settings, and the Run button and the 3D view are reached by Tab.
 //  F8 refusal    a refusal shown at the field its path names, its tree row marked.
+//  F9 language   (2026-12-23) English to Korean and back on a solved, edited frame: the diagram, its scale, the drawing
+//                (every pixel), every number, the text typed into a field and not applied, and the bytes and names of
+//                the saved document and session are the same; the words, the message and the probe change.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
@@ -184,12 +187,49 @@ async function keyboard(browser) {
   await page.close();
 }
 
+async function language(browser) {
+  const {page, seen} = await openPage(browser, {width: 1440, height: 900});
+  await page.selectOption('[data-frame-example]', '0'); await page.waitForTimeout(800);
+  await page.click('[data-frame-select="sections"]'); await settle(page);
+  const field = name => `[data-frame-field="geometry.frame.sections.beam.${name}"]`;
+  await page.fill(`${field('height')} [name="value"]`, '450 mm'); await page.click(`${field('height')} button[type="submit"]`); await page.waitForTimeout(800);
+  await page.click('[data-frame-run]'); await page.waitForSelector('[data-frame-end-rows]', {timeout: 180000});
+  await page.selectOption('[data-frame-show]', 'My'); await settle(page);
+  await page.fill('[data-frame-scale-input]', '0.00002'); await page.press('[data-frame-scale-input]', 'Enter'); await settle(page);
+  await page.focus('[data-frame-canvas]'); for (const k of ['ArrowLeft', 'ArrowLeft', '+']) await page.keyboard.press(k);
+  await page.$eval('[data-frame-canvas]', cv => cv.scrollIntoView({block: 'center'})); await settle(page);
+  const spot = await drawnSpot(page); if (spot) await page.mouse.move(spot.x, spot.y);
+  await settle(page); await page.mouse.move(2, 2);
+  await page.fill(`${field('width')} [name="value"]`, '222 mm');              // typed, not applied
+  const state = () => page.evaluate(() => { const at = s => document.querySelector(s);
+    const typed = n => at(`[data-frame-field="geometry.frame.sections.beam.${n}"] [name="value"]`).value;
+    return {show: at('[data-frame-show]').value, scale: at('[data-frame-scale-input]').value, width: typed('width'), height: typed('height'),
+      row: at('[data-frame-select][aria-selected="true"]').dataset.frameSelect, drawing: at('[data-frame-canvas]').toDataURL(),
+      numbers: [...document.querySelectorAll('[data-frame-end-rows] td, [data-frame-values] td, [data-frame-stress-rows] td')].map(e => e.textContent).filter(t => /\d/.test(t) && !/^(point|점) /.test(t)).join('|')}; });
+  const words = () => page.evaluate(() => ['[data-frame-run]', '[data-frame-probe]', '#file-status', '#view-title'].map(s => document.querySelector(s).textContent));
+  const files = async tag => { const session = await save(page, '[data-frame-save]', `language-${tag}-session.json`);
+    await page.click('[data-frame-select="document"]'); const doc = await save(page, '[data-frame-save-document]', `language-${tag}.json`); return [sha(session.text), sha(doc.text)]; };
+  const before = await state(), en = await words();
+  await page.selectOption('#cad-language', 'ko'); await page.waitForTimeout(500);
+  const after = await state(), ko = await words(), numbers = t => (t.match(/\d[\d.]*(?:e[+-]?\d+)?/g) || []).sort().join(' ');
+  await page.screenshot({path: join(out, 'language-ko-1440.png')});
+  const koFiles = await files('ko');
+  await page.selectOption('#cad-language', 'en'); await page.waitForTimeout(500);
+  const enFiles = await files('en'), left = await page.evaluate(() => /[\uac00-\ud7a3]/.test(['#tree', '#inspector', '#canvas'].map(s => document.querySelector(s).textContent).join('')));
+  const changed = Object.keys(before).filter(k => before[k] !== after[k]);
+  record('F9 language', !changed.length && before.width === '222 mm' && ko.every((t, i) => /[\uac00-\ud7a3]/.test(t) && !/[\uac00-\ud7a3]/.test(en[i])) &&
+    /station/.test(en[1]) && numbers(en[1]) === numbers(ko[1]) && JSON.stringify(koFiles) === JSON.stringify(enFiles) && !left && !seen.console.length && !seen.pageErrors.length,
+    {changed, en, ko, koFiles, enFiles, left, console: seen.console, pageErrors: seen.pageErrors});
+  await page.close();
+}
+
 const browser = await chromium.launch();
 report.versions = {chromium: browser.version(), node: process.version};
 try {
   for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}])
     for (const c of CASES) await runCase(browser, viewport, c);
   await keyboard(browser);
+  await language(browser);
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1));
