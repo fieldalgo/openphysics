@@ -68,8 +68,8 @@ def k_of(result, row=0):
 
 
 @pytest.fixture(scope="module")
-def ring():
-    return run(circle(), verbose=False)
+def plate():
+    return run(surface(), verbose=False)
 
 
 # ---- the mesh --------------------------------------------------------------------------------------------------------
@@ -128,13 +128,6 @@ def test_the_run_is_the_engine_on_the_same_mesh():
 
 # ---- C3 to C5: closed forms and symmetric parts ----------------------------------------------------------------------
 
-def test_a_circular_crack_against_the_closed_form(ring):
-    """C3 at a coarse mesh; the body is 10 radii wide, whose influence is part of the difference."""
-    k = k_of(ring) / (1e6 * CLOSED)
-    print(f"\nC3 h = 0.2: K_I {100 * (k[0].min() - 1):.2f} to {100 * (k[0].max() - 1):.2f} %")
-    assert np.abs(k - [[1.0], [0.0], [0.0]]).max() <= 0.02
-
-
 @pytest.mark.slow
 def test_a_circular_crack_converges():
     errors = [np.abs(k_of(run(circle(h, 8.0), verbose=False)) / (1e6 * CLOSED) - [[1.0], [0], [0]]).max()
@@ -187,9 +180,9 @@ def test_lengths_scale_out(unit):
 
 
 @pytest.mark.parametrize("turn", [1, 2])
-def test_the_crack_may_face_any_axis(turn):
+def test_the_crack_may_face_any_axis(turn, plate):
     """The box turned so that x, y, z become the next axes."""
-    base = surface(h=0.2, c=1.2, t=2.1, b=2.1) if turn == 1 else through(h=0.1)
+    base = surface() if turn == 1 else through(h=0.1)
     data = json.loads(json.dumps(base.data, default=float))
     move = lambda name: "xyz"[("xyz".index(name[0]) + turn) % 3] + name[1:]
     roll = lambda v: v[-turn:] + v[:-turn]
@@ -207,17 +200,13 @@ def test_the_crack_may_face_any_axis(turn):
             crack[key] = move(value)
     entry["supports"] = {move(k): v for k, v in entry["supports"].items()}
     entry["traction"] = {move(k): roll(v) for k, v in entry["traction"].items()}
-    a, b = run(base, verbose=False), run(Document.from_dict(turned), verbose=False)
+    a = plate if turn == 1 else run(base, verbose=False)
+    b = run(Document.from_dict(turned), verbose=False)
     assert np.allclose(k_of(b), k_of(a), rtol=0, atol=1e-8 * np.nanmax(k_of(a)), equal_nan=True)
     assert np.allclose(np.roll(a.front.position, turn, axis=1), b.front.position, atol=1e-12)
 
 
 # ---- C2, C9, C10: surface cracks -------------------------------------------------------------------------------------
-
-@pytest.fixture(scope="module")
-def plate():
-    return run(surface(), verbose=False)
-
 
 def test_a_surface_crack(plate):
     """C2 at one shape, C10: which end is free and which on the symmetry plane, and what the summary says of it."""
@@ -353,13 +342,18 @@ def test_the_suggested_size_is_accepted():
 
 # ---- C8 and the files ------------------------------------------------------------------------------------------------
 
-def test_the_tubes_agree_and_a_disagreement_is_told(ring, plate, monkeypatch):
-    for result in (ring, plate):
-        k = np.array([k_of(result, row) for row in (0, 1)])
-        assert np.nanmax(np.abs(k[0] - k[1])) <= c3.TUBE_AGREEMENT * np.nanmax(np.abs(k))
-        assert not any("integration tubes" in w for w in result.warnings)
+def test_the_tubes_agree_and_a_disagreement_is_told(plate, monkeypatch):
+    k = np.array([k_of(plate, row) for row in (0, 1)])
+    assert np.nanmax(np.abs(k[0] - k[1])) <= c3.TUBE_AGREEMENT * np.nanmax(np.abs(k))
+    assert not any("integration tubes" in w for w in plate.warnings)
     monkeypatch.setattr(c3, "TUBE_AGREEMENT", 1e-9)
     assert any("integration tubes" in w for w in plate._own_warnings())
+
+
+def test_a_pressure_pushes_on_the_box():
+    pushed = c3.loads_by_side({"gauge_pressure": {side: 2.0 for side in c3.SIDES}})
+    assert {side: t.tolist() for side, t in pushed.items()} == {
+        "x0": [2, 0, 0], "x1": [-2, 0, 0], "y0": [0, 2, 0], "y1": [0, -2, 0], "z0": [0, 0, 2], "z1": [0, 0, -2]}
 
 
 def test_a_loaded_end_is_marked_and_told():

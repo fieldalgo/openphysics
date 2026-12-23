@@ -204,7 +204,7 @@ def test_unknown_type_error_lists_every_registered_type():
     # 57 until mechanics.finite_strain_plasticity3d
     # 65 until the two thermoelectric types, 67 until the two moisture types, 69 until the delamination one,
     # 70 until em.electrostatic_actuation2d, 71 until the three tracing types, 74 until the prestressed modes, 75 until the
-    # rotating ones
+    # rotating ones, 76 until mechanics.crack3d
     assert len(listed) == 77
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)

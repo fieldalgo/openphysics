@@ -72,20 +72,22 @@ Registered on 2026-12-23, before the implementation. Tests: `tests/simcase/test_
 | Check | Case | Threshold | Measured |
 |---|---|---|---|
 | C1 | the run against `solve_elasticity_3d` and `crack_front_integrals` called by the test | identical | identical |
-| C2 | surface cracks against Newman and Raju, h = a/10, π/8 to π/2 from the surface: a/c, a/t = 1, 0.2; 0.6, 0.4; 0.4, 0.6 | 5 % | 1.05, 2.05, @C2@ % |
+| C2 | surface cracks against Newman and Raju, h = a/10, π/8 to π/2 from the surface: a/c, a/t = 1, 0.2; 0.6, 0.4; 0.4, 0.6 | 5 % | 1.05, 2.05, 4.04 % |
 | C3 | circular crack, quarter model, tension, box of 16 radii, against the closed form, h = a/5 and a/10 | 2 % at a/10 | 0.45, 0.47 % |
 | C3 | the same, and falling with h | falls | **registered, not met**: 0.45 % then 0.47 % |
 | C4 | crack across the width, a/b = 0.5, plane strain, against Tada's equation, h = a/20 | 1.5 % | 1.41 % |
-| C5 | a quarter against the whole circular crack | 3e-4 with equal elements | @C5@ (the elements differ) |
+| C5 | a quarter against the whole circular crack | 3e-4 with equal elements | 5.8e-3 (the elements differ) |
 | C6 | lengths from 1e-9 to 1e3 m; the box turned to face x and y | 1e-9 | holds |
 | C7 | refusals by code and path | all | all |
 | C8 | K of the two default tubes | 0.5 % | holds; a larger difference warns |
 | C9 | the equation answers just inside its range and not just outside | all | all |
 | C10 | ends marked as free surface and as symmetry plane | all | all |
 
-@C3TEXT@
+**C3.** The error does not fall with h. Both errors are already near the influence of the box's finite size, which this comparison with an infinite body includes: in a box of 10 radii the same crack at h = a/5 is 1.04 % off. That reading was made after the result and does not change the verdict.
 
-Each of these faults, put in on purpose, fails a test: @FAULTS@
+**C5** has no verdict: the whole crack's mesh is not the quarter's mirrored, so the registered condition does not hold. The test only keeps the difference below 1 %.
+
+Each of these faults, put in on purpose, fails a test: the crack's face tags swapped, the semi-axes swapped, the size check dropped, the mark of symmetry planes dropped, rollers left free, the equation used outside its range, the sign of the pressure, an unbalanced load accepted.
 
 ## Limits
 
@@ -95,5 +97,5 @@ Each of these faults, put in on purpose, fails a test: @FAULTS@
 
 ```sh
 python -m pytest -q -m "not slow" tests/simcase/test_mechanics_crack3d.py     # about a minute
-python -m pytest -q -s -m slow tests/simcase/test_mechanics_crack3d.py        # about @SLOW@ minutes
+python -m pytest -q -s -m slow tests/simcase/test_mechanics_crack3d.py        # about 5 minutes
 ```

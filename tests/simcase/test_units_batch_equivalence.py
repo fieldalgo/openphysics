@@ -863,7 +863,8 @@ if (HARNESS / "compare.py").is_file():
     #: 157 until the two electrostatic actuation ones,
     #: 159 until the four tracing ones,
     #: 163 until the prestressed modes one,
-    #: 164 until the two rotating modes ones
+    #: 164 until the two rotating modes ones,
+    #: 166 until the crack in a box
     PHASE3_CORPUS_SIZE = 167
 
     def test_the_phase3_corpus_size_matches_its_documents():

@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/mechanics_crack3d.md) | **한국어**
 
-[문서 홈](../../README.md)
+[문서 홈](../../index.md)
 
 `mechanics.crack3d`는 등방 재료 하나로 된 상자 안의 평면 균열 하나에서 앞면을 따라 J 적분과 응력 확대 계수 K_I, K_II, K_III를 구합니다. 상자, 균열의 모양과 크기, 지지, 하중을 적으면 됩니다. 메시는 실행이 만들므로 메셔도, 슬릿이 있는 메시도 필요 없습니다. 10절점 사면체로 선형 탄성을 풀고 [`galerkin.fracture3d.crack_front_integrals`](../galerkin/fracture3d.md)로 값을 냅니다. Python과 명령줄에서 실행하며 Studio에서는 열리지 않습니다.
 
@@ -72,20 +72,22 @@ result.front.opening_stress_intensity_factor[0]      # (P,) N/m^(3/2), the first
 | 검사 | 경우 | 문턱 | 측정 |
 |---|---|---|---|
 | C1 | 실행과, 시험이 직접 부른 `solve_elasticity_3d`·`crack_front_integrals` | 같음 | 같음 |
-| C2 | 표면 균열과 Newman–Raju 식, h = a/10, 표면에서 π/8부터 π/2까지: a/c, a/t = 1, 0.2; 0.6, 0.4; 0.4, 0.6 | 5 % | 1.05, 2.05, @C2@ % |
+| C2 | 표면 균열과 Newman–Raju 식, h = a/10, 표면에서 π/8부터 π/2까지: a/c, a/t = 1, 0.2; 0.6, 0.4; 0.4, 0.6 | 5 % | 1.05, 2.05, 4.04 % |
 | C3 | 원형 균열, 1/4 모형, 인장, 반지름 16배의 상자, 닫힌 식, h = a/5와 a/10 | a/10에서 2 % | 0.45, 0.47 % |
 | C3 | 같음, h를 줄이면 줄어듦 | 줄어듦 | **등록, 미충족**: 0.45 % 다음 0.47 % |
 | C4 | 폭 전체 균열, a/b = 0.5, 평면 변형률, Tada 식, h = a/20 | 1.5 % | 1.41 % |
-| C5 | 1/4과 온 원형 균열 | 요소가 같으면 3e-4 | @C5@(요소가 다름) |
+| C5 | 1/4과 온 원형 균열 | 요소가 같으면 3e-4 | 5.8e-3(요소가 다름) |
 | C6 | 길이 1e-9–1e3 m, x와 y를 향하도록 돌린 상자 | 1e-9 | 충족 |
 | C7 | 코드와 경로를 갖춘 거부 | 모두 | 모두 |
 | C8 | 기본 관 둘의 K | 0.5 % | 충족. 더 크면 경고 |
 | C9 | 식이 범위 바로 안에서는 답하고 바로 밖에서는 답하지 않음 | 모두 | 모두 |
 | C10 | 끝을 자유 표면과 대칭면으로 표시 | 모두 | 모두 |
 
-@C3TEXT@
+**C3.** h를 줄여도 오차가 줄지 않습니다. 두 오차 모두 상자 크기가 유한한 영향에 이미 가깝습니다. 무한체와 비교하므로 그 영향이 들어 있습니다. 반지름 10배의 상자에서는 h = a/5에서 1.04 %입니다. 이 해석은 결과를 본 뒤의 것이며 판정을 바꾸지 않습니다.
 
-일부러 넣은 다음 결함은 각각 시험 하나 이상을 실패시킵니다. @FAULTS@
+**C5**는 판정이 없습니다. 온 균열의 메시가 1/4의 거울상이 아니라서 등록한 조건이 성립하지 않습니다. 시험은 차이가 1 % 아래인지만 봅니다.
+
+일부러 넣은 다음 결함은 각각 시험 하나 이상을 실패시킵니다. 균열면 태그를 바꿈, 반축을 바꿈, 크기 검사를 뺌, 대칭면 표시를 뺌, 롤러를 풀어 둠, 식을 범위 밖에서 씀, 압력의 부호, 균형이 맞지 않는 하중을 받아들임.
 
 ## 한계
 
@@ -95,5 +97,5 @@ result.front.opening_stress_intensity_factor[0]      # (P,) N/m^(3/2), the first
 
 ```sh
 python -m pytest -q -m "not slow" tests/simcase/test_mechanics_crack3d.py     # about a minute
-python -m pytest -q -s -m slow tests/simcase/test_mechanics_crack3d.py        # about @SLOW@ minutes
+python -m pytest -q -s -m slow tests/simcase/test_mechanics_crack3d.py        # about 5 minutes
 ```

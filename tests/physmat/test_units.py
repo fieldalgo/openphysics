@@ -1549,7 +1549,8 @@ CRACK_GROWTH_MENUS = {"stress_intensity_factor": ("N/m^(3/2)",),
                       "reference_stress_intensity_range": ("N/m^(3/2)",), "paris_exponent": ("1",),
                       "threshold_stress_intensity_range": ("N/m^(3/2)",), "fracture_toughness": ("N/m^(3/2)",),
                       "walker_exponent": ("1",), "load_repeats": ("1",)}
-FRACTURE3D_OUTPUT_ONLY = {"tearing_stress_intensity_factor": "N/m^(3/2)"}
+FRACTURE3D_OUTPUT_ONLY = {"tearing_stress_intensity_factor": "N/m^(3/2)",
+                          "front_position": "m", "front_arc_length": "m"}    # simcase's mechanics.crack3d documents
 
 
 # The registry addition of refsol.view_factors_2d: the geometry of 2D view factors and the view factor (output).
@@ -2322,7 +2323,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # result) and an api place for load_factor: 645 and 895 until then.
     assert units.quantity("load_factor").places == ("api", "result")
     assert units.quantity("fracture_toughness").places == ("api",)
-    assert len(units._ENTRIES) == 656 and len(names) == 906
+    # simcase's mechanics.crack3d documents add front_position and front_arc_length (results): 656 and 906 until then.
+    assert len(units._ENTRIES) == 658 and len(names) == 908
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

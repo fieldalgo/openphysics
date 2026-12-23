@@ -302,7 +302,7 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "Crack-tip J-integral and stress intensity", "균열 선단 J 적분과 응력 확대 계수", ("fracture",), (),
         "2D", "steady", "linear", G + "fracture2d.md#validation"),
     Row("structures", "J-integral and stress intensity along a 3D crack front", "3D 균열 앞면의 J 적분과 응력 확대 계수",
-        ("fracture3d",), (), "3D", "steady", "linear", G + "fracture3d.md#validation"),
+        ("fracture3d",), ("mechanics.crack3d",), "3D", "steady", "linear", S + "mechanics_crack3d.md#validation"),
     Row("structures", "Fatigue crack growth life", "피로 균열 진전 수명", ("crack_growth",), (),
         "post-processing", "—", "—", G + "crack_growth.md#validation"),
     Row("structures", "Fatigue life from a load history", "하중 이력의 피로 수명", ("fatigue",), (),
