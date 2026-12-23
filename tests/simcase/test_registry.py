@@ -57,6 +57,7 @@ BUILTIN = {
     "species_transport2d": {"species.transport2d"},
     "phase_field_fracture2d": {"mechanics.phase_field_fracture2d"},
     "thin_film2d": {"flow.thin_film2d"},
+    "phase_field_fracture3d": {"mechanics.phase_field_fracture3d"},
     "fsi2d": {"fsi.steady2d", "fsi.transient2d"},
     "participating_radiation2d": {"thermal.participating_radiation2d"},
     "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
@@ -128,6 +129,7 @@ def test_stage_refusals_keep_their_messages():
         "species_transport2d": "{stage} is not a species stage; use run(document) for species.transport2d",
         "phase_field_fracture2d": "{stage} is not a stage of phase-field fracture documents; use run(document)",
         "thin_film2d": "{stage} is not a thin film stage; use run(document) for flow.thin_film2d",
+        "phase_field_fracture3d": "{stage} is not a stage of phase-field fracture documents; use run(document)",
         "fsi2d": "{stage} is not a stage of the fluid–structure kinds; use run(document)",
         "participating_radiation2d": "{stage} is an EM 2D stage; use run(document) for thermal.participating_radiation2d",
         "acoustics_thermoviscous2d": "{stage} is not a thermoviscous acoustics stage; use run(document) for "
@@ -148,7 +150,7 @@ def test_stage_refusals_keep_their_messages():
         "frame3d", "thermal.conjugate2d", "thermal.conjugate3d",
         "transient_flow", "semiconductor2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d",
         "thermal_phase_change2d",
-        "species_transport2d", "phase_field_fracture2d", "thin_film2d", "fsi2d",
+        "species_transport2d", "phase_field_fracture2d", "thin_film2d", "phase_field_fracture3d", "fsi2d",
         "participating_radiation2d",
         "acoustics_thermoviscous2d", "thermal.buoyant2d"]
 
@@ -218,8 +220,9 @@ def test_unknown_type_error_lists_every_registered_type():
     # 63 until mechanics.contact2d, 64 until thermal.phase_change2d, 65 until mechanics.explicit_dynamics3d,
     # 66 until species.transport2d, 67 until mechanics.phase_field_fracture2d,
     # 68 until flow.thin_film2d, 69 until thermal.participating_radiation2d,
-    # 70 until acoustics.thermoviscous2d, 71 until thermal.buoyant2d, 72 until the two fsi types
-    assert len(listed) == 74
+    # 70 until acoustics.thermoviscous2d, 71 until thermal.buoyant2d, 72 until the two fsi types,
+    # 74 until mechanics.phase_field_fracture3d
+    assert len(listed) == 75
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

@@ -4163,6 +4163,7 @@
   "maximum_residual_force_per_depth": "residual_force_per_depth",
   "maximum_residual_heat_rate": "residual_heat_rate",
   "maximum_residual_heat_rate_per_depth": "residual_heat_rate_per_depth",
+  "maximum_saved_bytes": "maximum_saved_bytes",
   "maximum_stress": "stress",
   "maximum_stress_hoop": "stress",
   "maximum_stress_rr": "stress",

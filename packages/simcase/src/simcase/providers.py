@@ -372,6 +372,10 @@ _BUILTIN_MANIFEST = {
     "phase_field_fracture2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                                "ports": [_out("displacement", "displacement", "m", "node"),
                                          _out("damage", "damage", "1", "node")]},
+    # 3D phase-field brittle fracture: the node displacement and damage at the end of the load path
+    "phase_field_fracture3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                               "ports": [_out("displacement", "displacement", "m", "node"),
+                                         _out("damage", "damage", "1", "node")]},
     "porous2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
                  "ports": [_out("pore_pressure", "pore_pressure", "Pa", "node"),
                            _out("darcy_velocity", "darcy_velocity", "m/s", "element")]},

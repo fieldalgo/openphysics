@@ -77,6 +77,8 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "species.transport2d",
             # phase-field fracture documents are for the command line and the API (simcase.mechanics_fracture2d)
             "mechanics.phase_field_fracture2d",
+            # 3D phase-field fracture documents are for the command line and the API (simcase.mechanics_fracture3d)
+            "mechanics.phase_field_fracture3d",
             # thin film documents are for the command line and the API (simcase.thin_film2d)
             "flow.thin_film2d",
             # conduction and radiation in a medium: the command line and the API (simcase.participating_radiation2d)
