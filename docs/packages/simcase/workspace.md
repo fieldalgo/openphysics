@@ -2392,10 +2392,11 @@ Checks:
 
 Choose **Library → 2D physics** to run a 2D problem on its own page. The page is a shell over problem types; each
 type is an adapter that gives its values, fields and boundary rows, and the page draws them the same way. This
-release has three adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
+release has four adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
 flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric); conjugate heat,
-`thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); and porous media, `flow.darcy2d`,
-`flow.darcy_transient2d` and `mechanics.poroelasticity2d` ([below](#porous-media-on-the-2d-page)). It opens with the channel past a post.
+`thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); porous media, `flow.darcy2d`,
+`flow.darcy_transient2d` and `mechanics.poroelasticity2d` ([below](#porous-media-on-the-2d-page)); and
+semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page)). It opens with the channel past a post.
 
 - **Open.** **Open example** lists the three shipped flow documents (the channel past a post, the axisymmetric pipe
   inlet and the lid-driven cavity at Re 100) and planar Couette flow with end tractions ±μU/H. **Open document**
@@ -2543,6 +2544,70 @@ at the instant; **Over time** draws the largest displacement; the values add the
 
 Checks: `tests/simcase/test_studio_physics2d_porous.py` and `tools/studio_browser/physics2d_porous_browser.mjs` (the
 sheet pile, the drained layer and Terzaghi's column at 1440 and 390 pixels wide).
+
+### Semiconductors on the 2D page
+
+**Problem types → Semiconductor (drift–diffusion)** runs [`semiconductor.steady2d`](semiconductor2d.md) on the kind's
+own tensor grid, with the same grid and sweep as `simcase.run` (`simcase.semiconductor2d_mesh` and
+`simcase.solve_semiconductor2d`). **Open example** adds the abrupt pn diode and the MOS capacitor.
+
+- **Edit.** The tree lists:
+  - the temperature, the recombination (SRH and Auger as check boxes; a per-region form is kept as written), and the
+    method with its bias step;
+  - each semiconductor region's donor and acceptor concentrations. The unit is chosen (1/cm^3 or 1/m^3), the value
+    is written to the document as typed and never converted, and the row shows the other unit beside it
+    ("= 1e+23 m⁻³"). An erf-junction document edits its five values instead;
+  - each contact's voltage, as one value or the sweep (a comma-separated list in V), and a gate's work function
+    difference. The type and the boundary are read-only;
+  - each material's values that the kind reads, and the element size.
+- **The sweep.** The slider steps through the run's points. Point 0 reads "equilibrium (every contact at 0 V)",
+  and point k reads "bias point k of M: anode 0.4 V, cathode 0 V". At most 101 points keep their fields; when more
+  are dropped, the page says "fields kept at N of M points" (the currents and the values keep every point). The
+  colour range is over all points by default, or at this point.
+- **Colour by:**
+  - ψ (V);
+  - n and p (m⁻³) on a **log scale**. Values below the floor of 1 m⁻³ are drawn at the floor, and the line under
+    the map says so; the probe reads the true value;
+  - the electron and hole quasi-Fermi potentials (V);
+  - the net recombination rate R (m⁻³ s⁻¹, linear and signed: generation is negative).
+
+  The engine has no carriers in an insulator. The insulator nodes are therefore drawn grey on every field but ψ,
+  with "insulator: no carriers" under the map; the probe there reads "no value", and the range leaves them out.
+  The kind gives no current density, so there are no arrows.
+- **Contacts.** One row per contact at the shown point, every number from the run's summary:
+  - type and boundary;
+  - voltage;
+  - the inward current and its electron and hole parts;
+  - the rounding bound, and whether the current is under it.
+
+  A current flagged under its rounding bound reads "below rounding (scale … A/m)", not a number: it is rounding noise,
+  not leakage, and the row's notes say so. A summary warning whose path names a contact is shown on that contact's
+  row; the others are listed under **Warnings** (`W-DEGENERATE` marks the doping row).
+- **Balance.** The current imbalance at the point, against its bound.
+- **Current–voltage.** The graph draws log10 |I| of each contact against the swept contact's voltage (or the point
+  number when several contacts sweep), the sign kept: a negative current is a hollow marker on a dashed line. The
+  axis's range comes from the points above their rounding scale only. A point at or below it is drawn grey at the
+  bottom edge, at its voltage, with its value and scale in its tooltip. A gate's 0 A/m is not drawn, and the legend
+  says so. When no point is above its scale, the graph says "every current is below its rounding scale".
+- **A sweep that stops** (`E-SOLVE-STOPPED`). The kind returns no points, and the page shows its refusal at the
+  contact that moved most. Under it, the page names the point that failed and its voltages, and the last converged
+  point and its voltages, taken from the point the kind's refusal names. It gives one next step: end the sweep at or
+  below the last converged voltage. For a gate it adds that a smaller bias step does not help (strong inversion is a
+  known limit of the engine). Nothing is solved again by itself.
+- **Bounds.** Each is refused after the grid is built and before the solve, with the estimate, what to change, and
+  that the document still runs in full from Python and the command line:
+  - a grid of more than 20,000 nodes (the kind's own limit is 50,000), at `mesh.element_size`;
+  - a sweep of more than 400,000 node-steps, at the contacts. A node-step is one node of the grid in one
+    continuation step at the bias step, counted from the equilibrium;
+  - a record over 8 MB.
+
+  Measured on one thread before the code: the pn diode, 2,211 nodes and 33 steps, took 6.4 s; the MOS capacitor,
+  5,661 nodes and 47 steps, 46.6 s; the pn diode at 17,190 nodes and 33 steps, 98.4 s. These bounds are provisional
+  until they are measured again on the engine's next solver.
+
+Checks: `tests/simcase/test_studio_physics2d_semiconductor.py`, `tests/simcase/test_semiconductor2d_exports.py` and
+`tools/studio_browser/physics2d_semiconductor_browser.mjs` (the pn diode, the MOS capacitor and the refusals at 1440
+and 390 pixels wide).
 
 ## 3D frames
 
