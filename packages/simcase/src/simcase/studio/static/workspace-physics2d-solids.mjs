@@ -6,6 +6,7 @@
 // allows beyond a number and its unit is said by the check, at the row its path names.
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
 
+import {unchangedForm} from './workspace-form.mjs';
 export const TOPOLOGY='mechanics.topology2d',ELASTIC='mechanics.homogenization2d',HEAT='thermal.homogenization2d';
 
 export const STRINGS=Object.freeze({
@@ -207,7 +208,7 @@ export function cellSettings(doc,selection,h){
 }
 /** Bind the settings forms: edit(fn) applies a setter (its refusal is shown, the document unchanged). */
 export function bindSettingsOf(host,edit){
- const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();fn(f,Object.fromEntries(new FormData(f)));});
+ const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();if(!unchangedForm(f))fn(f,Object.fromEntries(new FormData(f)));});
  on('[data-solid-material]',(f,d)=>edit(x=>setMaterial(x,f.dataset.solidMaterial,d)));
  on('[data-solid-design]',(f,d)=>edit(x=>setDesign(x,d)));
  on('[data-solid-boundary]',(f,d)=>edit(x=>setBoundary(x,f.dataset.solidBoundary,{held:d.held,traction:[d.t0,d.t1]})));
