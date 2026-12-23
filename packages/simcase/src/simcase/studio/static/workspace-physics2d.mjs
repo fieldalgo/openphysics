@@ -471,7 +471,7 @@ export function balanceText(record){
   :words('balance_line',{sum:shown(b.sum),unit,ratio:shown(b.ratio,3),inflow:shown(b.largest_inflow)});
 }
 /** The record's warnings ({code, path, message} and the document's reason to accept one; an older record has none): [] when there are none. */
-export const warningsOf=record=>Array.isArray(record?.warnings)?record.warnings.map(w=>({code:w.code,path:w.path||null,message:w.message,...(w.acknowledged?{acknowledged:w.acknowledged}:{})})):[];
+export const warningsOf=record=>Array.isArray(record?.warnings)?record.warnings.map(w=>({code:w.code,path:w.path||null,message:w.message,...(w.acknowledged===undefined?{}:{acknowledged:w.acknowledged})})):[];
 // flow's own warnings are value rows too: shown once, in the list of warnings, when the record lists its warnings
 export const valueRows=record=>(record.values||[]).filter(([label])=>!(label==='Warning'&&record.warnings)).map(([label,value,unit])=>[label,unit?`${shown(value)} ${unit}`:shown(value)]);
 /** The history: [[step, value]...], logarithmic when the adapter says so; or, for a transient run, series against

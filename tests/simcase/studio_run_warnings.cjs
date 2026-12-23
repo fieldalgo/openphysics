@@ -64,7 +64,7 @@ test('sessions keep the warnings and refuse a malformed list',async()=>{
  // flow's own warning is a value row of older records; a record that lists its warnings shows it once
  assert.deepEqual(P.valueRows(zero).map(r=>r[0]),['Warning','Steps']);
  assert.deepEqual(P.valueRows({...zero,warnings:LIST}).map(r=>r[0]),['Steps']);
- assert.deepEqual(P.warningsOf({...zero,warnings:LIST}).map(w=>[w.path,w.acknowledged]),[[LIST[0].path,undefined],[null,'known']]);
+ assert.deepEqual(P.warningsOf({...zero,warnings:LIST}).map(w=>[w.path,w.acknowledged]),[[LIST[0].path,null],[null,'known']]);
  assert.throws(()=>P.checkRecord({...zero,warnings:[{...LIST[1],acknowledged:1}]}),/warnings each give/);
 });
 
