@@ -46,7 +46,10 @@ conventions of [anisotropic solids](anisotropic_elasticity3d.md#conventions). Th
 does not move moisture.
 
 - **Materials.** D and C_sat are positive scalars or mappings over the permeable region names: every name of the
-  mesh, also of a region without tetrahedra, except those in `impermeable_regions`.
+  mesh, also of a region without tetrahedra, except those in `impermeable_regions`. D may also be a symmetric positive
+  definite (3, 3) tensor in m²/s on the global axes, alone or beside scalars: a laminate or a fibre-filled compound
+  conducts moisture better along its plane. `galerkin.anisotropic_material.principal_tensor(principal_values=(D1, D2, D3),
+  orientation=R)` makes it from the values along the material axes, the columns of R.
 - **`impermeable_regions`** names what takes up no moisture (metals, dies). These elements are left out of the
   diffusion, and in the mechanics they do not swell although the nodes they share with a permeable material are
   humid. Zero is not accepted for D or C_sat.
@@ -90,7 +93,8 @@ does not move moisture.
 
 The criteria were fixed before the implementation. References: [`refsol.moisture`](../galerkin-refsol/moisture.md)
 and `refsol.laminated_plate`. Layer a: D 1e-12 m²/s, C_sat 4 kg/m³, 1 mm; layer b: 3e-12, 10, 0.5 mm. Errors are
-relative. Tests: `tests/galerkin/test_moisture3d.py` and `test_crosscheck_skfem_moisture3d.py`.
+relative. Tests: `tests/galerkin/test_moisture3d.py`, `test_moisture3d_anisotropic.py` (F4 to F6) and
+`test_crosscheck_skfem_moisture3d.py`.
 
 | | case | criterion | measured |
 |---|---|---|---|
@@ -111,3 +115,6 @@ M9 uses the same mesh and intervals on both sides, so it compares the discrete e
 discretization error; convergence rests on M1 and M2. The registration of M8 did not fix a mesh, and the ladder in
 the table was chosen after the first tries missed the limit. With 16 layers and 160 intervals the error in time
 offsets the one in space; the ladder uses intervals short enough to exclude that. The limit was not changed.
+| F4 | a 1 mm cube, D (4, 2, 1)e-12 m²/s along x, y, z, exposed on all six faces: the product of three series at 1e4 and 5e4 s, an eighth with 16³ cells, 250 s steps | L2 ≤ 1 % | 0.17 %, 0.035 % |
+| F5 | the same mesh and tensor turned together by 30° and 40° | ≤ 1e-11 of F4 | 6.8e-15 |
+| F6 | scikit-fem weak form, two materials with turned tensors, same mesh and steps (no evidence of convergence) | ≤ 1e-9 | met |
