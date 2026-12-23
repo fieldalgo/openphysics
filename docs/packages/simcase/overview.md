@@ -1002,6 +1002,7 @@ script / CLI  ->  runs the document      simcase.run
 | Thermoelectric documents | [Contract](thermoelectric3d.md) | [한국어](../../locales/ko/pages/packages/simcase/thermoelectric3d.md) |
 | Plate and shell documents | [Contract](mechanics_shell.md) | [한국어](../../locales/ko/pages/packages/simcase/mechanics_shell.md) |
 | Frame documents | [Contract](frame3d.md) | [한국어](../../locales/ko/pages/packages/simcase/frame3d.md) |
+| Published problems: heat, flow, devices, frames | [Comparison](published_problems.md) | [한국어](../../locales/ko/pages/packages/simcase/published_problems.md) |
 | Steady heat documents | [Contract](thermal_steady2d.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_steady2d.md) |
 | Steady heat validation | [Report](thermal_simcase_independent_validation.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_simcase_independent_validation.md) |
 | Steady boundaries | [Contract](thermal_steady_boundary2d.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_steady_boundary2d.md) |

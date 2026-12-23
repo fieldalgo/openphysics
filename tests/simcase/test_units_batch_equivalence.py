@@ -864,7 +864,8 @@ if (HARNESS / "compare.py").is_file():
     #: 158 until the two transient flow ones,
     #: 160 until the saturable em.transient_eddy3d one,
     #: 161 until the two semiconductor ones
-    PHASE3_CORPUS_SIZE = 163
+    #: 163 until the nine published problems
+    PHASE3_CORPUS_SIZE = 172
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
