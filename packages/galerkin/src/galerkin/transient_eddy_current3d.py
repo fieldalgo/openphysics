@@ -22,7 +22,7 @@ Equation, for the modified vector potential A (E = -dA/dt - sum_k V_k grad phi0_
 - Gauge: the tree-cotree gauge of galerkin.eddy_current3d, with the conducting tetrahedra's edges joined into super
   nodes, so the tree runs through air only and every conductor edge is an unknown (sigma M / dt removes the gradient
   kernel there). The step matrix K + c M_sigma on the cotree is symmetric positive definite; the driven circuits
-  border it with one row and column each. A singular cotree block raises (a domain with a hole).
+  border it with one row and column each. A coil through a hole of the mesh is refused (_mesh_holes3d).
 
 Time integration on a uniform grid from rest (A = 0 at time[0]; sources and wall values act from the first step):
 backward Euler, or BDF2 (3 A^{n+1} - 4 A^n + A^{n-1}) / (2 dt) after one backward-Euler step (the default), as
@@ -40,6 +40,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from . import _magnetostatics3d_common as _common
+from . import _mesh_holes3d
 from ._magnetostatics3d_common import curls as _curls
 from ._magnetostatics3d_common import current_load as _load
 from ._magnetostatics3d_common import gauge as _gauge
@@ -311,7 +312,9 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
         nu[iron] = material.nu0                                   # K0: the curves' initial reluctivity on iron
     K = assemble_curlcurl_3d(space, nu).tocsr()
     M = assemble_edge_mass_3d(space, sigma).tocsr()
-    cot, we = gauge.cotree_edges, gauge.wall_edges
+    cot = _mesh_holes3d.regular_edges(space, gauge, {f"stranded coil {k}": bw[:, k] for k in range(m)},
+                                      conducting=conducting)
+    we = gauge.wall_edges
     vc = [k for k in range(n) if cdrive[k][0] == "voltage"]        # known conductor voltages
     cc = [k for k in range(n) if cdrive[k][0] == "current"]        # unknown conductor voltages
     kc = [k for k in range(m) if kdrive[k][0] == "current"]        # known coil currents
@@ -337,7 +340,7 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
         if not np.all(np.isfinite(system.data)):
             raise ValueError("transient eddy-current step matrix exceeds floating-point range")
         lu = splu(system, permc_spec="MMD_AT_PLUS_A")
-        lus[c] = (S, lu)
+        lus[c] = (S, lu, system)
         return lus[c]
 
     S_steps = len(t)
@@ -385,7 +388,8 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
             return max(float(np.max(absA @ np.abs(y) + np.abs(fnl))), float(np.max(np.abs(load), initial=0.0)),
                        history_scale, np.finfo(float).tiny)
 
-        def bordered(st):
+        def correction(st, grad):
+            """The Newton correction on the cotree edges, by the bordered tangent; its residual is checked."""
             T = material.tangent(st if not INJECT["secant_tangent"] else (*st[:3], st[5], *st[4:]))
             Tc = (A + T).tocsr()[cot][:, cot]
             blocks = [[Tc, sp.csr_matrix(Md[cot][:, cc]), sp.csr_matrix(-bw[cot][:, kv])],
@@ -394,7 +398,10 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
                        sp.diags(rc) if kv else None]]
             rows = [b for b, keep in zip(blocks, (True, bool(cc), bool(kv))) if keep]
             rows = [[b for b, keep in zip(r, (True, bool(cc), bool(kv))) if keep] for r in rows]
-            return splu(sp.bmat(rows, format="csc") if (cc or kv) else Tc.tocsc(), permc_spec="MMD_AT_PLUS_A")
+            system = sp.bmat(rows, format="csc") if (cc or kv) else Tc.tocsc()
+            rhs = np.concatenate([-grad[cot], np.zeros(len(cc) + len(kv))])
+            lu = splu(system, permc_spec="MMD_AT_PLUS_A")
+            return _mesh_holes3d.checked(system, lu.solve(rhs), rhs)[:len(cot)]
 
         y = start.copy()
         y[we] = x[we]
@@ -406,10 +413,8 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
             relative = float(np.max(np.abs(grad[cot])) / scale) if len(cot) else 0.0
             if not np.isfinite(relative):
                 raise ValueError(f"step {k} (t = {tk:.6g} s): nonfinite residual at Newton iteration {count}")
-            lu = bordered(st)
-            sol = lu.solve(np.concatenate([-grad[cot], np.zeros(len(cc) + len(kv))]))
             step = np.zeros(E)
-            step[cot] = sol[:len(cot)]
+            step[cot] = correction(st, grad)
             update = float(np.max(np.abs(step)) / max(float(np.max(np.abs(y))), tiny))
             clause = 1 if relative <= _common.NEWTON_TOLERANCE and update <= _common.NEWTON_TOLERANCE else (
                 2 if relative <= NEWTON_FLOOR else 0)
@@ -419,8 +424,7 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
                     z = y.copy()
                     for _ in range(POST_STOP_ITERATIONS):
                         sz = material.state(z)
-                        dz = bordered(sz).solve(np.concatenate([-gradient(z, sz)[cot], np.zeros(len(cc) + len(kv))]))
-                        z[cot] += dz[:len(cot)]
+                        z[cot] += correction(sz, gradient(z, sz))
                     B0 = np.einsum("te,ted->td", y[space.tet_edges], material_curls)
                     B1 = np.einsum("te,ted->td", z[space.tet_edges], material_curls)
                     change = float(np.max(np.abs(B1 - B0)) / max(float(np.max(np.abs(B0))), tiny))
@@ -445,7 +449,7 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     Vc = np.zeros((S_steps, m))
     for k, (c, (w1, w2)) in enumerate(_steps(t, dt, scheme), start=1):
         tk = t[k]
-        S, lu = factor(c) if material is None else ((K + c * INJECT["mass"] * M).tocsr(), None)
+        S, lu, system = factor(c) if material is None else ((K + c * INJECT["mass"] * M).tocsr(), None, None)
         hist = w1 * a[k - 1] + (w2 * a[k - 2] if k >= 2 and w2 else 0.0)
         x = np.zeros(E)
         if wall_vector_potential is not None and len(we):
@@ -471,9 +475,11 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
             x, V[k, cc], Ic[k, kv], newton[k], stop[k], post[k] = nonlinear_step(
                 k, tk, c, hist, x, a[k - 1], V[k], Ic[k], Vc[k], I[k])
         else:
-            sol = lu.solve(np.concatenate(rhs))
+            rhs = np.concatenate(rhs)
+            sol = lu.solve(rhs)
             if not np.all(np.isfinite(sol)):
                 raise ValueError("the cotree block is singular: the domain is not topologically trivial")
+            _mesh_holes3d.checked(system, sol, rhs)
             x[cot] = sol[:len(cot)]
             if cc:
                 V[k, cc] = sol[len(cot):len(cot) + len(cc)]

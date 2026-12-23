@@ -24,6 +24,16 @@ import scipy.linalg as la
 
 from .core.spaces import EdgeSpace3D, edge_ids
 
+#: a load links a hole when its net current through it exceeds this part of its largest entry: rounding stays below
+#: 1e-12, one turn through the hole gives about 6 and still 1e-6 beside 1e8 turns elsewhere
+LINKED = 1e-8
+#: every direct solve must reach this relative residual; a singular matrix with a net current gives 0.3 and more, sound
+#: ones stay below 1e-10 in general, 3e-8 at a relative permeability of 1e6 and 3e-5 at 1e9
+RESIDUAL = 1e-3
+
+#: test hooks for the registered injection checks (never set outside tests)
+INJECT = {"holes": True, "residual": True}
+
 _SIGN = np.array([1, 1, -1])                                       # d(i, j) + d(j, k) - d(i, k) = 0 on a face i < j < k
 
 
@@ -114,3 +124,43 @@ def held_edges(fields, edges) -> np.ndarray:
         return np.zeros(0, dtype=int)
     _, _, order = la.qr(fields[edges].T.astype(float), mode="economic", pivoting=True)
     return np.sort(np.asarray(edges)[order[:fields.shape[1]]])
+
+
+def regular_edges(space: EdgeSpace3D, gauge, loads, *, conducting=None, per_ampere=True, measure=None) -> np.ndarray:
+    """The cotree edges to solve for: all of them, or one less per hole through the mesh.
+
+    loads: {name of the source: (E,) edge load}. A load with a net current through a hole is refused. conducting: (T,)
+    mask of the tetrahedra whose conductivity takes part in the matrix. measure(load, fields): what the net current is
+    compared with, instead of the largest entry (for tests)."""
+    edges = gauge.cotree_edges
+    if not INJECT["holes"]:
+        return edges
+    zero = [gauge.wall_edges, gauge.tree_edges]
+    if conducting is not None:
+        zero.append(np.unique(space.tet_edges[conducting]))
+    fields = hole_fields(space, np.concatenate(zero))
+    if not fields.shape[1]:
+        return edges
+    for name, load in loads.items():
+        net = net_currents(fields, load)
+        linked = np.flatnonzero(np.abs(net) > LINKED*(measure(load, fields) if measure else np.max(np.abs(load))))
+        if len(linked):
+            amount = f"{abs(net[linked[0]]):.4g} ampere-turns" + (" per ampere" if per_ampere else "")
+            raise ValueError(
+                f"{name} links a hole through the mesh: {amount} go through a void shaped like a ring that no flux "
+                f"wall{'' if conducting is None else ' and no conductor'} closes. Its "
+                "inductance would be infinite, as around a core of infinite permeability. Mesh the void with its "
+                "material; or, if coils in series cancel there, give them as one coil with the sum of their current "
+                "densities")
+    return np.setdiff1d(edges, held_edges(fields, edges))
+
+
+def checked(matrix, x, b, error=ValueError, what="the field system"):
+    """x if matrix @ x = b to RESIDUAL, column by column; a sparse LU of a singular matrix need not fail."""
+    size, left = np.linalg.norm(b, axis=0), np.linalg.norm(matrix @ x - b, axis=0)
+    if INJECT["residual"] and not np.all(left <= RESIDUAL*size):
+        worst = float(np.max(left/np.where(size > 0, size, 1.0)))
+        raise error(f"{what} was solved to a relative residual of {worst:.3g} only (needed: {RESIDUAL:g}): the matrix "
+                    "is singular or nearly so; check the mesh for extreme element sizes and the model for a part "
+                    "without a unique solution")
+    return x

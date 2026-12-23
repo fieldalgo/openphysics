@@ -75,7 +75,8 @@ Refused with a named error:
 - conductor terminals off the walls;
 - negative or non-finite conductivity;
 - complex or ill-shaped wall values, unknown port indices and text for a quantity;
-- a singular cotree block (a domain with a hole).
+- a coil that links a void shaped like a ring which no flux wall and no conductor closes, even when it carries no current:
+  its flux linkage is not defined ([holes through the mesh](magnetostatics_3d.md#holes-through-the-mesh)).
 
 ## Results
 
@@ -253,10 +254,8 @@ plus the time series, about 8 (K + 1)(3E + 3T) bytes. This is an estimate, not a
 
 ## Limits
 
-- **TEAM problems are not evaluated.** TEAM 7 (a plate with a hole) and TEAM 4 (a brick with a hole) make the air
-  region multiply connected. The tree–cotree gauge refuses such domains, as the time-harmonic engine does, and cuts
-  are not offered. The TEAM problems without holes are nonlinear or harmonic-only. A conductor with a hole, such as a
-  ring or a plate with an opening, cannot be solved here.
+- **TEAM problems are not evaluated.** A conductor with a hole, such as a ring or the plate of TEAM 7, can be solved when
+  its hole is meshed as air: only the whole mesh, air and conductors together, must have no ring void.
 - Lowest-order edges: `B` is piecewise constant and first order in `h`. The edge dofs and the loss converge at
   second order on the slab.
 - The direct sparse LU limits the mesh size as for the time-harmonic engine (see its
