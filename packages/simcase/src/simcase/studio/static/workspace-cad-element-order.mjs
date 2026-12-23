@@ -81,6 +81,10 @@ export function orderNotes(doc,study,reply,stats){
 export const ELEMENT_MEANS={en:'Stresses are each tetrahedron\'s mean, and the largest listed is the largest mean: not a peak at a point or a node. At a stress concentration a tool that extrapolates the stress to the nodes reports more.',
  ko:'응력은 사면체마다의 평균이며, 표의 최댓값은 가장 큰 평균입니다. 한 점이나 절점의 최댓값이 아닙니다. 응력 집중부에서는 응력을 절점으로 외삽하는 도구가 더 큰 값을 보입니다.'};
 
+/** What the structural results of a run on curved edges say of their two stresses (version 16 section 17.4). */
+export const NODAL_MEANS={en:'The element mean is each tetrahedron\'s average; the value read at the nodes averages, at each node, the stress of the body\'s elements that meet there, and is the one to compare with a peak stress. The colours on the surface still come from the element means, so their largest value is the mean\'s, lower than the nodal one.',
+ ko:'요소 평균은 사면체마다의 평균이고, 절점에서 읽은 값은 각 절점에서 그 바디의 요소들의 응력을 평균한 것으로, 최대 응력과 견줄 값입니다. 표면의 색은 여전히 요소 평균에서 나오므로 색의 최댓값은 평균의 값이며 절점 값보다 낮습니다.'};
+
 /**
  * How a second-order run's elastic system was solved (version 16 section 15.5, the record's `solver`), {en, ko},
  * or null when the record has none (a first-order record, or a server before it): by factorization, by an
@@ -111,6 +115,41 @@ export function recordMemoryStopText(record){
  const again=pre?{en:`with the ${pre[0]} iteration`,ko:`${pre[1]} 반복으로`}:{en:'without factoring',ko:'분해 없이'};
  return {en:`The direct solve was stopped at the ${n(m.limit_mb,'en')} MB memory limit${peak.en}; the structure was solved again ${again.en}.`,
   ko:`직접 분해 풀이가 메모리 한도 ${n(m.limit_mb,'ko')} MB에서 멈춰${peak.ko}, 구조를 ${again.ko} 다시 풀었습니다.`};
+}
+/**
+ * How a curved second-order run placed its nodes (version 16 section 17.4), {en, ko}, or null for a run with straight
+ * edges: its edge nodes on the round faces, apart from the faces `mesh.straight_faces` lists; the inner nodes it moved to
+ * keep every element valid (`mesh.moved`, none in a mesh already valid) and the least Jacobian left.
+ */
+export function recordShapeText(record){
+ const m=record?.mesh?.moved;
+ if(!m||typeof m!=='object')return null;
+ const lj=Number(Number(m.least_jacobian).toPrecision(3)),some=(record.mesh.straight_faces??[]).length>0;
+ const inner=m.vertices||m.edge_nodes
+  ?{en:` To keep every element valid, ${n(m.vertices,'en')} inner vertices and ${n(m.edge_nodes,'en')} inner edge nodes moved, in ${m.rings} layer${m.rings===1?'':'s'} of elements.`,
+    ko:` 모든 요소가 유효하도록 안쪽 꼭짓점 ${n(m.vertices,'ko')}개와 안쪽 모서리 절점 ${n(m.edge_nodes,'ko')}개를 요소 ${m.rings}겹 안에서 옮겼습니다.`}
+  :{en:' No inner node had to move.',ko:' 옮겨야 한 안쪽 절점은 없습니다.'};
+ return {en:`Its edges follow the round faces (curved ten-node tetrahedra)${some?', except on the faces listed below':''}.${inner.en} The least Jacobian is ${lj} of the straight element's.`,
+  ko:`모서리가 둥근 면을 따릅니다(휘어진 10절점 사면체)${some?'. 아래에 든 면은 예외입니다':''}.${inner.ko} 가장 작은 야코비안은 곧은 요소의 ${lj}배입니다.`};
+}
+const STRAIGHT_WHY={fold:['an element would fold','요소가 접힘'],no_point:['the CAD gives no exact point','CAD가 정확한 점을 주지 않음'],
+ rim:['beside a face left straight','곧은 채로 남은 면 옆'],eased:['edge nodes moved part of the way','모서리 절점을 일부만 옮김']};
+/** One face of `mesh.straight_faces` in words, {en, ko}: what was kept straight and why; `label` names the face. */
+export function straightFaceText(entry,label=f=>f){
+ const [we,wk]=STRAIGHT_WHY[entry.reason]??[entry.reason,entry.reason];
+ const part=entry.kept==='straight'?{en:'the whole face',ko:'면 전체'}:{en:`${n(entry.triangles,'en')} of its triangles`,ko:`삼각형 ${n(entry.triangles,'ko')}개`};
+ return {en:`${label(entry.face)}: ${part.en}, ${we}`,ko:`${label(entry.face)}: ${part.ko}, ${wk}`};
+}
+/**
+ * The warning of a curved run some of whose faces kept straight edges (section 17.3), {en, ko}, or null when every
+ * middle node is on its face (or the run is not curved).
+ */
+export function straightFacesWarning(record){
+ const list=record?.mesh?.straight_faces;
+ if(!Array.isArray(list)||!list.length)return null;
+ const k=list.length;
+ return {en:`${k} face${k===1?' was':'s were'} solved with straight edges, where the elements could not follow the round surface. Near ${k===1?'it':'them'} the result is that of straight elements, not of curved ones.`,
+  ko:`면 ${k}개는 요소가 둥근 면을 따를 수 없어 곧은 모서리로 풀었습니다. 그 가까이의 결과는 휘어진 요소가 아니라 곧은 요소의 결과입니다.`};
 }
 /** The order a run solved at, {en, ko}, or null for a first-order record (which has no element_order). */
 export function recordOrderText(record){

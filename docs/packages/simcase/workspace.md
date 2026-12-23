@@ -702,6 +702,16 @@ and 25 mm long, from NIST's public file [NIST-D2MI-Models.zip](https://www.nist.
   tolerance to try.
 - **Cost.** On the parts measured the solve took 0.8 to 1.6 times that with straight edges, and 2.3 times on one mesh with
   poorly shaped elements.
+- **In Studio.** The run's results say that its edges follow the round faces, how many inner vertices and edge nodes moved
+  to keep every element valid (none in a mesh already valid), and the least Jacobian left. When the record lists faces
+  left with straight edges, a warning says how many and that near them the result is that of straight elements. Each
+  face is listed with the part of it kept straight (the whole face, or a number of its triangles) and why: an element
+  would fold, the CAD gives no exact point, or it lies beside a face left straight. **Show** selects the face in the
+  model, and a contact area is named by its two bodies. The Bodies table gains *Largest von Mises read at the nodes*,
+  with its place, beside the element mean, and the note under it says that the surface colours still come from the
+  element means. A run refused with `CAD_ELEMENT_SHAPE` names the faces and the curve tolerance to run again with. Studio
+  reads the record's `straight_faces`, `moved`, `edge_nodes_m` and the nodal stress only in a study with the key. A
+  record without the key that holds one of them is refused.
 At second order the panel says what the study costs on the mesh shown: about how many unknowns instead of the
 first-order count (three per node; the edge nodes from Euler's relation, the mesh's nodes plus its tetrahedra plus
 half its boundary triangles less one, exact for one body), and, for a
