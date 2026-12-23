@@ -24,7 +24,6 @@ SI units, keyword-only registry names. JAX or PyTorch values raise TypeError.
 from __future__ import annotations
 
 import copy
-import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -40,7 +39,8 @@ from ._public import ResultSurface, refuse_text
 from .large_deflection import NEGLIGIBLE, amplitude
 from .laminated_plate import IsotropicPly, OrthotropicPly
 from .mesh import ShellMesh
-from ._plate_common import MID_RULE, SEVEN_RULE, PlateGeometry, bending_operator, refine, shear_operator
+from ._plate_common import (MID_RULE, SEVEN_RULE, SOUND, PlateGeometry, bending_operator, element_unknowns, pivoted_solver, refine,
+                            settle, shear_operator, strain_forces, symmetric_factor)
 
 __all__ = ["COMPONENTS", "planar_shell_mesh", "ShellResult", "solve_shell", "solve_laminated_shell"]
 
@@ -122,7 +122,11 @@ class ShellResult(ResultSurface):
     per triangle at the centroid in its local frame (``frame`` rows e1, e2, n): membrane_force_per_width
     [N_11, N_22, N_12] (N/m), moment_per_width [M_11, M_22, M_12] (N m/m), shear_force_per_width
     [Q_1, Q_2] (N/m), and strain [e_11, e_22, e_12] and curvature [k_11, k_22, k_12] (1/m) of the reference
-    surface (tensor components, k of the plate's rotation beta); applied_force and reaction_force (N, 3) at the vertices (N); strain_energy (J).
+    surface (tensor components, k of the plate's rotation beta); applied_force and reaction_force (N, 3) at the
+    vertices (N); strain_energy (J).
+
+    ``rounding_error_estimate`` is the last correction of the refinement as a part of the answer. It says about how much
+    rounding still leaves in the displacement and rotation, and nothing about the error of the mesh.
 
     ``support_force`` (N) and ``support_moment`` (N m, about the origin) {tag or held vertex: (3,)} are what each support
     exerts on the shell in total, its edge midpoints included, so with the loads they balance; ``reaction_force`` leaves
@@ -134,7 +138,7 @@ class ShellResult(ResultSurface):
     UNITS = MappingProxyType({"displacement": "m", "rotation": "rad", "membrane_force_per_width": "N/m",
                               "moment_per_width": "N", "shear_force_per_width": "N/m", "applied_force": "N",
                               "reaction_force": "N", "strain_energy": "J", "strain": "1", "curvature": "1/m",
-                              "support_force": "N", "support_moment": "N m",
+                              "support_force": "N", "support_moment": "N m", "rounding_error_estimate": "1",
                               "large_deflection_ratio": "1"})
     BASIS = "3d"
     PER_DEPTH_KIND = "forces"
@@ -153,6 +157,7 @@ class ShellResult(ResultSurface):
     curvature: np.ndarray | None = None
     support_force: Mapping | None = None
     support_moment: Mapping | None = None
+    rounding_error_estimate: float | None = None
     large_deflection_ratio: float | None = None
 
 
@@ -272,48 +277,9 @@ def _orientation_check(geo):
         raise ValueError("the mesh's triangles are not consistently oriented; a pressure needs one normal side")
 
 
-def _single_components(tag, entry, points):
-    """[(component index, (n,) values)] of a prescribed entry {component: number or callable(points) -> (n,)}."""
-    if not entry:
-        raise ValueError(f"prescribed[{tag!r}] is empty: name at least one of {COMPONENTS}")
-    out = []
-    for c, value in entry.items():
-        if c not in COMPONENTS:
-            raise ValueError(f"prescribed[{tag!r}]: unknown component {c!r}; use {COMPONENTS}")
-        if callable(value):
-            v = np.asarray(value(points), dtype=float)
-            if v.shape != (len(points),):
-                raise ValueError(f"prescribed[{tag!r}][{c!r}] must return shape (n,) for n points, not {v.shape}")
-        else:
-            if isinstance(value, (bool, np.bool_)) or np.ndim(value) != 0:
-                raise ValueError(f"prescribed[{tag!r}][{c!r}] must be a number or a function of the points")
-            v = np.full(len(points), float(value))
-        if not np.all(np.isfinite(v)):
-            raise ValueError(f"prescribed[{tag!r}][{c!r}] has non-finite values")
-        out.append((COMPONENTS.index(c), v))
-    return out
-
-
-def _largest_prescribed(prescribed, nodes_of, points):
-    """The largest size of the values that ``prescribed`` gives each of the six components anywhere; entries that are not
-    valid count as 0 and are refused where they are used."""
-    out = np.zeros(6)
-    for tag, entry in (prescribed or {}).items():
-        at = points[np.array(nodes_of(tag, "prescribed"))]
-        if isinstance(entry, Mapping):
-            for c, v in _single_components(tag, entry, at):
-                out[c] = max(out[c], np.abs(v).max())
-        elif isinstance(entry, tuple) and len(entry) == 2 and all(callable(f) for f in entry):
-            for first, f in zip((0, 3), entry):
-                v = np.asarray(f(at), dtype=float)
-                if v.shape == (len(at), 3) and np.all(np.isfinite(v)):
-                    out[first:first + 3] = np.maximum(out[first:first + 3], np.abs(v).max(axis=0))
-    return out
-
-
 def constraint_rows(mesh, geo, held, prescribed, held_vertices):
-    """Rows (dof list, coefficient list, value) of the midpoint ties, {fixed unknown: value} and
-    {fixed unknown: the tag or vertex that fixed it first}."""
+    """Rows (dof list, coefficient list, value) of the midpoint ties, {fixed unknown: value} and {fixed unknown: the tag or
+    held vertex that fixed it first}."""
     nn = len(geo.nodes3)
     rows = []
     p2 = geo.p2_points()
@@ -340,28 +306,7 @@ def constraint_rows(mesh, geo, held, prescribed, held_vertices):
     for name, value in (("held", held), ("prescribed", prescribed), ("held_vertices", held_vertices)):
         if value is not None and not isinstance(value, Mapping):
             raise ValueError(f"{name} must be a mapping, such as held={{'left': 'clamped'}}, not {type(value).__name__}")
-    fixed, owner, last, told = {}, {}, {}, set()       # global dof -> value, first entry, last entry; pairs warned of
-    largest = _largest_prescribed(prescribed, nodes_of, p2)     # values this much smaller are rounding, as sin(pi) for 0
-
-    def fix(entry, single, node, c, value):
-        """Entry ``entry`` = (argument, key) gives component ``c`` of a point a value; ``single``: named one by one."""
-        dof, value = 6 * node + c, float(value)
-        before = fixed.get(dof)
-        if before is not None and abs(value - before) > 1e-12 * max(abs(value), abs(before), largest[c]):
-            other, other_single = last[dof]
-            names = [f"{name}[{key!r}]" for name, key in (other, entry)]
-            place = ", ".join(f"{v:.6g}" for v in p2[node])
-            text = (f"{names[0]} and {names[1]} give {COMPONENTS[c]} different values, {before:.6g} and {value:.6g}, at "
-                    f"their common point ({place})")
-            if single or other_single:
-                raise ValueError(text + "; give that point one value")
-            if (other, entry, c) not in told:
-                told.add((other, entry, c))
-                warnings.warn(text + "; the second one is used there", UserWarning, stacklevel=2)
-        fixed[dof] = value
-        owner.setdefault(dof, entry[1])
-        last[dof] = (entry, single)
-
+    fixed, owner = {}, {}                        # global dof -> value, first tag or vertex
     for tag, comps in (held or {}).items():
         comps = COMPONENTS if comps == "clamped" else ((comps,) if isinstance(comps, str) else tuple(comps))
         for c in comps:
@@ -369,17 +314,11 @@ def constraint_rows(mesh, geo, held, prescribed, held_vertices):
                 raise ValueError(f"held[{tag!r}]: unknown component {c!r}; use {COMPONENTS} or 'clamped'")
         for node in nodes_of(tag, "held"):
             for c in comps:
-                fix(("held", tag), False, node, COMPONENTS.index(c), 0.0)
+                fixed[6 * node + COMPONENTS.index(c)] = 0.0
+                owner.setdefault(6 * node + COMPONENTS.index(c), tag)
     for tag, pair in (prescribed or {}).items():
-        if isinstance(pair, Mapping):
-            nodes = np.array(nodes_of(tag, "prescribed"))
-            for c, values in _single_components(tag, pair, p2[nodes]):
-                for node, value in zip(nodes, values):
-                    fix(("prescribed", tag), True, int(node), c, value)
-            continue
         if not (isinstance(pair, tuple) and len(pair) == 2 and all(callable(f) for f in pair)):
-            raise ValueError(f"prescribed[{tag!r}] must be (displacement, rotation) callables, or a mapping such as "
-                             "{'ux': 1e-3} that leaves the other components free")
+            raise ValueError(f"prescribed[{tag!r}] must be (displacement, rotation) callables")
         nodes = np.array(nodes_of(tag, "prescribed"))
         uv = np.asarray(pair[0](p2[nodes]), dtype=float)
         tv = np.asarray(pair[1](p2[nodes]), dtype=float)
@@ -389,8 +328,10 @@ def constraint_rows(mesh, geo, held, prescribed, held_vertices):
             raise ValueError(f"prescribed[{tag!r}] returned non-finite values")
         for node, u, th in zip(nodes, uv, tv):
             for c in range(3):
-                fix(("prescribed", tag), False, int(node), c, u[c])
-                fix(("prescribed", tag), False, int(node), 3 + c, th[c])
+                fixed[6 * node + c] = u[c]
+                fixed[6 * node + 3 + c] = th[c]
+                owner.setdefault(6 * node + c, tag)
+                owner.setdefault(6 * node + 3 + c, tag)
     for v, comps in (held_vertices or {}).items():
         if not (isinstance(v, (int, np.integer)) and not isinstance(v, bool) and 0 <= v < nn):
             raise ValueError(f"held_vertices: {v!r} is not a vertex index of the mesh")
@@ -398,12 +339,13 @@ def constraint_rows(mesh, geo, held, prescribed, held_vertices):
         for c in comps:
             if c not in COMPONENTS:
                 raise ValueError(f"held_vertices[{v}]: unknown component {c!r}")
-            fix(("held_vertices", int(v)), False, int(v), COMPONENTS.index(c), 0.0)
+            fixed[6 * int(v) + COMPONENTS.index(c)] = 0.0
+            owner.setdefault(6 * int(v) + COMPONENTS.index(c), int(v))
     return rows, fixed, owner
 
 
-def _rigid_modes(geo):
-    p2 = geo.p2_points()
+def _rigid_modes(p2):
+    """(6 n, 6) unknowns of the points ``p2`` in the three translations and the three rotations about the origin."""
     npts = len(p2)
     r = np.zeros((6 * npts, 6))
     for c in range(3):
@@ -416,58 +358,6 @@ def _rigid_modes(geo):
     return r
 
 
-def _free_motions(cmat, points):
-    """In words, the rigid motions of a part that its fixed components ``cmat`` (rows, 6) leave free."""
-    middle = points.mean(axis=0)
-    size = max(float(np.linalg.norm(points - middle, axis=1).max()), 1e-300)
-    # unknowns: the motion of the middle and the rotation times the part's size, so that all have one unit
-    shift = np.eye(6)
-    for k in range(3):
-        shift[:3, 3 + k] = np.cross(middle, np.eye(3)[k]) / size
-    shift[3:, 3:] /= size
-    scaled = cmat @ shift if len(cmat) else np.zeros((1, 6))
-    norms = np.linalg.norm(scaled, axis=1)
-    scaled = scaled / np.where(norms > 0, norms, 1.0)[:, None]
-    values, basis = np.linalg.svd(scaled, full_matrices=True)[1:]
-    free = basis[int((values > 1e-9).sum()):]                         # (k, 6) rows
-    _, turning, mix = np.linalg.svd(free[:, 3:])
-    rank = int((turning > 1e-9).sum())
-    rotated = np.linalg.svd(free[:, 3:].T, full_matrices=True)[2] @ free
-    turns, moves = rotated[:rank], rotated[rank:, :3]
-
-    def direction(v):
-        v = v / np.linalg.norm(v)
-        axis = int(np.argmax(np.abs(v)))
-        if abs(v[axis]) > 1.0 - 1e-9:
-            return "xyz"[axis]
-        v = v * np.sign(v[axis])
-        return "(" + ", ".join(f"{c:.3g}" for c in v) + ")"
-
-    def aligned(rows):
-        """The same space by vectors along the axes where it contains them."""
-        space = np.linalg.svd(rows, full_matrices=False)[2]
-        inside = [e for e in np.eye(3) if np.linalg.norm(space @ e) > 1.0 - 1e-9]
-        rest = space - (space @ np.array(inside).T @ np.array(inside) if inside else 0.0)
-        left = np.linalg.svd(rest)[2][:len(space) - len(inside)]
-        return np.array([*inside, *left])
-
-    said = []
-    if len(moves):
-        moves = aligned(moves)
-        said += [f"it can move along {direction(v)}" for v in moves]
-    if rank:
-        axes = aligned(turns[:, 3:])
-        weights = axes @ np.linalg.pinv(turns[:, 3:])
-        for w, v in zip(axes, weights @ turns[:, :3]):
-            if len(moves):
-                v = v - moves.T @ (moves @ v)
-            at = middle + size * np.cross(w, v)
-            at[np.abs(at) < 1e-9 * (size + np.abs(middle).max())] = 0.0
-            text = f"it can turn about the axis along {direction(w)} through ({', '.join(f'{c + 0.0:.3g}' for c in at)})"
-            said.append(text + (" while it moves along it" if abs(w @ v) > 1e-9 else ""))
-    return "; ".join(said)
-
-
 def check_rigid(geo, fixed):
     """ValueError when the held components leave a rigid motion of some connected part free."""
     nn = len(geo.nodes3)
@@ -475,34 +365,35 @@ def check_rigid(geo, fixed):
                         shape=(len(geo.tri), nn)).tocsr()
     count, label = connected_components(adj.T @ adj, directed=False)
     p2_label = np.concatenate([label, label[geo.edges[:, 0]]])
-    modes = _rigid_modes(geo)
+    points = geo.p2_points()
     held = np.fromiter(fixed.keys(), dtype=int, count=len(fixed))
     for comp in range(count):
+        # about the part's own middle and in units of its size: turning is then as large as shifting at any length and place
+        part = points[p2_label == comp]
+        low, high = part.min(axis=0), part.max(axis=0)
+        modes = _rigid_modes((points - (low + high) / 2) / np.max(high - low))
         mine = held[p2_label[held // 6] == comp]
         cmat = modes[mine]
         if cmat.size == 0 or np.linalg.matrix_rank(cmat, tol=1e-9 * max(np.max(np.abs(cmat)), 1e-300)) < 6:
             first = int(np.flatnonzero(label == comp)[0])
-            motions = _free_motions(cmat, geo.nodes3[label == comp])
-            raise ValueError(f"supports leave a rigid motion of the shell free (the part containing node {first}"
-                             + (f": {motions}" if motions else "") + "): "
+            raise ValueError(f"supports leave a rigid motion of the shell free (the part containing node {first}): "
                              "hold displacement and rotation components on enough edges or vertices")
 
 
-def _through_inclined_edge(pull, normal, held):
-    """(9,) what a midpoint hands on (its own three components, then those of its two vertices) where a support holds a part
-    of the edge's normal. ``pull``: the force that holds the facets there.
+_QUANTITIES = ("youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "gauge_pressure",
+               "traction", "force", "prescribed")
 
-    The hold and the tie then lock a shift within the edge's plane by two forces far larger than ``pull`` that nearly cancel.
-    At a corner half of the tie's force would count for the neighbouring side. So the support takes of ``pull`` only the held
-    components of its part along the locked shift, and the vertices take the rest in halves: all of it stays with the support
-    where the shift lies along the held components, and nothing where it lies across them."""
-    first = np.cross(normal, np.eye(3)[np.argmin(np.abs(normal))])
-    first /= np.linalg.norm(first)
-    plane = np.stack([first, np.cross(normal, first)], axis=1)
-    _, size, right = np.linalg.svd(plane[held], full_matrices=True)
-    locked = (plane @ right.T)[:, :int((size > 1e-9).sum())]
-    rest = pull - np.where(held, locked @ (locked.T @ pull), 0.0)
-    return np.concatenate([-rest, 0.5 * rest, 0.5 * rest])
+
+def stiffness_matrix(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correction_factor=5.0 / 6.0):
+    """The unconstrained stiffness (6 unknowns per P2 node: u, theta) and the geometry; not in ``__all__``."""
+    geo = ShellGeometry(mesh)
+    ke, *_ = element_stiffness(geo, _positive(youngs_modulus, "youngs_modulus"), float(poisson_ratio),
+                                _positive(thickness, "thickness"), _positive(shear_correction_factor,
+                                                                              "shear_correction_factor"))
+    gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(len(geo.tri), 36)
+    rows = np.repeat(gd, 36, axis=1).ravel()
+    cols = np.tile(gd, (1, 36)).ravel()
+    return sp.csr_matrix((ke.ravel(), (rows, cols)), shape=(6 * geo.n_p2, 6 * geo.n_p2)), geo
 
 
 def _support_reactions(geo, owner, support):
@@ -522,29 +413,72 @@ def _support_reactions(geo, owner, support):
     return force, moment
 
 
-_QUANTITIES = ("youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "gauge_pressure",
-               "traction", "force", "prescribed")
+def _tied_solver(stiffness, ties):
+    """``solve(rhs)`` for [[K, T^T], [T, 0]] from the factors of a positive definite matrix, or None when there are none
+    to trust (the caller then factorizes the whole matrix, with pivoting).
+
+    Each tie gives one unknown that no other tie holds, a component of its midpoint's displacement, in terms of the
+    others: x = B y satisfies T x = 0, and B^T K B is factorized in a symmetric order, which fills in far less than the
+    whole matrix does. Its diagonal is scaled to one, so that displacements and rotations are alike at any length."""
+    size = stiffness.shape[0]
+    nties = ties.shape[0]
+    coo = ties.tocoo()
+    own = np.bincount(coo.col, minlength=size)[coo.col] == 1
+    row, col, val = coo.row[own], coo.col[own], coo.data[own]
+    order = np.lexsort((-np.abs(val), row))                      # the largest coefficient first in each tie
+    row, first = np.unique(row[order], return_index=True)
+    if len(row) != nties:
+        return None
+    eliminated, pivot = col[order][first], val[order][first]
+    kept = np.ones(size, dtype=bool)
+    kept[eliminated] = False
+    kept = np.flatnonzero(kept)
+    lift = sp.diags(-1.0 / pivot) @ ties[:, kept]
+    basis = sp.vstack([sp.identity(len(kept), format="csr"), lift], format="csr")
+    basis = basis[np.argsort(np.concatenate([kept, eliminated]))]
+    reduced = (basis.T @ stiffness @ basis).tocsr()
+    diagonal = reduced.diagonal()
+    if not np.all(diagonal > 0.0):
+        return None
+    scale = sp.diags(1.0 / np.sqrt(diagonal))
+    basis, reduced = (basis @ scale).tocsr(), (scale @ reduced @ scale).tocsr()
+    factored = symmetric_factor(0.5 * (reduced + reduced.T), SOUND)
+    if factored is None or factored[1]:
+        return None
+    lu, across = factored[0], basis.T.tocsr()
+
+    def solve(rhs):
+        force, gap = rhs[:size], rhs[size:]
+        x = np.zeros(size)
+        x[eliminated] = gap / pivot
+        x = x + basis @ lu.solve(across @ (force - stiffness @ x))
+        return np.concatenate([x, (force - stiffness @ x)[eliminated] / pivot])
+
+    return solve
 
 
-def stiffness_matrix(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correction_factor=5.0 / 6.0):
-    """The unconstrained stiffness (6 unknowns per P2 node: u, theta) and the geometry; not in ``__all__``."""
-    geo = ShellGeometry(mesh)
-    ke, *_ = element_stiffness(geo, _positive(youngs_modulus, "youngs_modulus"), float(poisson_ratio),
-                                _positive(thickness, "thickness"), _positive(shear_correction_factor,
-                                                                              "shear_correction_factor"))
-    gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(len(geo.tri), 36)
-    rows = np.repeat(gd, 36, axis=1).ravel()
-    cols = np.tile(gd, (1, 36)).ravel()
-    return sp.csr_matrix((ke.ravel(), (rows, cols)), shape=(6 * geo.n_p2, 6 * geo.n_p2)), geo
+#: the displacement components among the 36 global unknowns of an element
+_TRANSLATIONS = tuple(slice(c, 36, 6) for c in range(3))
 
 
-def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, held, prescribed, held_vertices,
-           second_load=None, estimate=None):
-    """Assemble ke (T, 36, 36), the loads and the constraints, and solve: x (6 (N + E),), the stiffness, the
-    vertex forces (N, 3), the reactions (N, 3), the element dof map and what each support exerts
-    (_support_reactions). With ``second_load`` the last value is instead the x of that load alone, prescribed values at
-    zero, from the same factorization. ``estimate(x, stiffness, relax)`` is
-    called with the solution and with ``relax(load)``, the unrefined x of another load from the same factorization."""
+def _whole_solver(matrix, size):
+    """``solve(rhs)`` for [[K, T^T], [T, 0]] from the factors of the whole matrix with pivoting; ``size`` unknowns, then the
+    multipliers. Its rows and columns are scaled first (``pivoted_solver``)."""
+    diagonal = matrix.diagonal()[:size]
+    unknowns = 1.0 / np.sqrt(np.where(diagonal > 0.0, diagonal, 1.0))
+    ties = abs(matrix[size:, :size] @ sp.diags(unknowns)).max(axis=1).toarray().ravel()
+    return pivoted_solver(matrix, np.concatenate([unknowns, 1.0 / np.where(ties > 0.0, ties, 1.0)]))
+
+
+def solve_loaded(mesh, geo, ke, tmap, element, extra_load, gauge_pressure, traction, force, held, prescribed, held_vertices,
+                 second_load=None, stretching=None):
+    """Assemble ke (T, 36, 36), the loads and the constraints, and solve: x (6 (N + E),), the elements' own unknowns
+    (T, 33), the strain energy, the vertex forces (N, 3), the reactions (N, 3), the estimate of the rounding error (``settle``) and what
+    each support exerts (``_support_reactions``). ``element`` gives the forces of the local unknowns (``strain_forces``), which
+    ``tmap`` takes from the global ones. With ``second_load`` the last value is instead (the internal forces of x,
+    x of that load alone with prescribed values at zero, its elements' own unknowns, its internal forces), from the same
+    factorization. ``stretching(x, stiffness, relax)`` is called with the solution and with ``relax(load)``, the unrefined x
+    of another load from the same factorization."""
     if gauge_pressure is not None:
         _orientation_check(geo)
     nn, ntri, npts = len(geo.nodes3), len(geo.tri), geo.n_p2
@@ -578,53 +512,88 @@ def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, hel
     xh = np.zeros(ndof)
     xh[held_dofs] = held_vals
     # midpoint ties on the free unknowns; a tie whose free part vanishes is implied by the holds
-    t_rows, t_cols, t_vals, t_rhs, kept = [], [], [], [], []
-    for dofs, coef, _ in ties:
+    t_rows, t_cols, t_vals, t_rhs, tied = [], [], [], [], []
+    for edge, (dofs, coef, _) in enumerate(ties):
         dofs, coef = np.asarray(dofs), np.asarray(coef)
         on_free = ~is_held[dofs]
         if not np.any(np.abs(coef[on_free]) > 1e-12):
             continue
-        kept.append((dofs, coef))
         i = len(t_rhs)
+        tied.append(edge)
         t_rows += [i] * int(on_free.sum())
         t_cols += list(position[dofs[on_free]])
         t_vals += list(coef[on_free])
         t_rhs.append(-float(coef[~on_free] @ xh[dofs[~on_free]]))
     kff = stiffness[free][:, free]
     rhs_f = load[free] - stiffness[free][:, held_dofs] @ held_vals
+    t_rhs, tied = np.asarray(t_rhs, dtype=float), np.asarray(tied, dtype=int)
     tmat = sp.csr_matrix((t_vals, (t_rows, t_cols)), shape=(len(t_rhs), len(free)))
-    big = sp.bmat([[kff, tmat.T], [tmat, None]], format="csc")
-    lu = spla.splu(big).solve
-    sol = refine(lu, big, np.concatenate([rhs_f, np.asarray(t_rhs)]))
-    x = xh.copy()
-    x[free] = sol[:len(free)]
-    if not np.all(np.isfinite(x)):
-        raise ValueError("the shell solve produced non-finite values")
-    if estimate is not None:
+    size, ties_of = len(free), tmat.T.tocsr()
+
+    def unknowns(y, low, xh):
+        """All displacements and rotations of the free ones, and what does not fit into their digits."""
+        v, fine = xh.copy(), np.zeros(ndof)
+        v[free], fine[free] = y[:size], low[:size]
+        return v, fine
+
+    def local(v, fine):
+        """(T, 33) unknowns of the elements in their own axes."""
+        return np.einsum("tai,ti->ta", tmap, element_unknowns(gd, v, fine, _TRANSLATIONS))
+
+    def forces(own):
+        out = np.zeros(ndof)
+        np.add.at(out, gd, np.einsum("tai,ta->ti", tmap, element(own)))
+        return out
+
+    def gaps(v, fine):
+        """How far each tied midpoint is from the mean of its edge's ends along the normal."""
+        u, f = v.reshape(npts, 6)[:, :3], fine.reshape(npts, 6)[:, :3]
+        m, a, b = nn + tied, geo.edges[tied, 0], geo.edges[tied, 1]
+        return np.einsum("ec,ec->e", geo.edge_normal[tied],
+                         ((u[m] - u[a]) - 0.5 * (u[b] - u[a])) + ((f[m] - f[a]) - 0.5 * (f[b] - f[a])))
+
+    # the multipliers are forces: they follow from the unknowns and are not judged
+    weight = np.zeros(size + len(t_rhs))
+    weight[:size] = np.where(free % 6 < 3, 1.0, np.ptp(geo.nodes3, axis=0).max())
+    solve = _tied_solver(kff, tmat)
+    if solve is None:
+        solve = _whole_solver(sp.bmat([[kff, tmat.T], [tmat, None]], format="csc"), size)
+
+    def settled(rhs, load, xh):
+        """(x, the elements' own unknowns, their forces, the ties' multipliers, the estimate) of one load."""
+        def residual(y, low):
+            v, fine = unknowns(y, low, xh)
+            pull = ties_of @ y[size:] + ties_of @ low[size:]
+            return np.concatenate([(load - forces(local(v, fine)))[free] - pull, -gaps(v, fine)])
+
+        sol, low, estimate = settle(solve, rhs, residual, weight, "shell")
+        x, fine = unknowns(sol, low, xh)
+        if not np.all(np.isfinite(x)):
+            raise ValueError("the shell solve produced non-finite values")
+        own = local(x, fine)
+        return x, own, forces(own), sol[size:] + low[size:], estimate
+
+    x, own, internal, multipliers, estimate = settled(np.concatenate([rhs_f, t_rhs]), load, xh)
+    if stretching is not None:
         def relax(another):
             out = np.zeros(ndof)
-            out[free] = lu(np.concatenate([another[free], np.zeros(len(t_rhs))]))[:len(free)]
+            out[free] = solve(np.concatenate([another[free], np.zeros(len(t_rhs))]))[:size]
             return out
-        estimate(x, stiffness, relax)
-    residual = stiffness @ x - load
+        stretching(x, stiffness, relax)
     reaction = np.zeros((nn, 3))
     for c in range(3):
         dofs = 6 * np.arange(nn) + c
-        reaction[is_held[dofs], c] = residual[dofs[is_held[dofs]]]
-    if second_load is None:
-        # a support also takes what the kept midpoint ties pass on to its points
-        passed = np.zeros(ndof)
-        for multiplier, (dofs, coef) in zip(sol[len(free):], kept):
-            if np.any(is_held[dofs[:3]] & (np.abs(coef[:3]) > 1e-12)):
-                passed[dofs] += _through_inclined_edge(residual[dofs[:3]], coef[:3], is_held[dofs[:3]])
-            else:
-                passed[dofs] += multiplier * coef
-        return x, stiffness, fv, reaction, gd, _support_reactions(geo, owner, residual + passed)
-    x2 = np.zeros(ndof)
-    x2[free] = refine(lu, big, np.concatenate([second_load[free], np.zeros(len(t_rhs))]))[:len(free)]
-    if not np.all(np.isfinite(x2)):
-        raise ValueError("the shell solve produced non-finite values")
-    return x, stiffness, fv, reaction, gd, x2
+        held_here = dofs[is_held[dofs]]
+        reaction[is_held[dofs], c] = internal[held_here] - load[held_here]
+    energy = 0.5 * float(x @ internal)
+    if second_load is not None:
+        rhs = np.concatenate([second_load[free], np.zeros(len(t_rhs))])
+        return x, own, energy, fv, reaction, estimate, (internal, *settled(rhs, second_load, np.zeros(ndof))[:3])
+    # a support also takes what the kept midpoint ties pass on to its points
+    passed = np.zeros(ndof)
+    for multiplier, edge in zip(multipliers, tied):
+        passed[ties[edge][0]] += multiplier * np.asarray(ties[edge][1])
+    return x, own, energy, fv, reaction, estimate, _support_reactions(geo, owner, internal - load + passed)
 
 
 class _Stretching:
@@ -679,8 +648,7 @@ def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correct
     youngs_modulus (Pa), poisson_ratio, thickness (m) scalars; gauge_pressure (Pa) acts on the facets' n side
     (traction -p n); traction (Pa = N/m^2 surface force density, global (3,) or callable(points (Q, 3)) -> (Q, 3));
     force = {vertex: (Fx, Fy, Fz)} N; held = {tag: component names or "clamped"}; prescribed = {tag:
-    (displacement(points) -> (n, 3), rotation(points) -> (n, 3))}, which fixes all six components, or {tag: {component:
-    number or callable(points) -> (n,)}} (m, rad), which leaves the others free; held_vertices = {vertex: components}.
+    (displacement(points) -> (n, 3), rotation(points) -> (n, 3))}; held_vertices = {vertex: components}.
     """
     for name, value in zip(_QUANTITIES, (youngs_modulus, poisson_ratio, thickness, shear_correction_factor,
                                          gauge_pressure, traction, force, prescribed)):
@@ -699,22 +667,22 @@ def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correct
     geo = ShellGeometry(mesh)
     ke, tmap, bs, a_mat, d_mat, s_mat = element_stiffness(geo, e, nu, h, k)
     stretching = None if prescribed else _Stretching(geo, tmap, a_mat, np.zeros((3, 3)))
-    x, stiffness, fv, reaction, gd, supports = solve_loaded(mesh, geo, ke, None, gauge_pressure, traction, force, held, prescribed,
-                                                            held_vertices, estimate=stretching)
+    element = strain_forces(geo, d_mat[None], s_mat[None], membrane=a_mat[None],
+                            drilling=np.full(len(geo.tri), a_mat[2, 2]))
+    x, loc, energy, fv, reaction, estimate, supports = solve_loaded(
+        mesh, geo, ke, tmap, element, None, gauge_pressure, traction, force, held, prescribed, held_vertices,
+        stretching=stretching)
     npts = geo.n_p2
     u = x.reshape(npts, 6)
-    xe = x[gd]                                                       # (T, 36)
-    loc = np.einsum("tai,ti->ta", tmap, xe)                          # (T, 33)
     centroid = np.full((1, 3), 1.0 / 3.0)
     bc = bending_operator(geo.p2_gradients(centroid))[:, 0]          # (T, 3, 12)
     kv = np.einsum("tai,ti->ta", bc, loc[:, 3:15])
     ev = np.einsum("tai,ti->ta", bc, loc[:, 15:27])
     m_edge = np.einsum("tai,ti->ta", bs, loc[:, :15])
     gamma = -np.einsum("ta,tac->tc", m_edge, geo.whitney(centroid)[:, 0])
-    energy = 0.5 * float(x @ (stiffness @ x))
     return ShellResult(u[:, :3].copy(), u[:, 3:].copy(), geo.edges.copy(), geo.frame.copy(), ev @ a_mat.T,
                        -kv @ d_mat.T, gamma @ s_mat.T, fv, reaction, energy, ev * [1.0, 1.0, 0.5], kv * [1.0, 1.0, 0.5],
-                       *supports, None if stretching is None else stretching.ratio)
+                       *supports, estimate, None if stretching is None else stretching.ratio)
 
 
 def material_rotation(geo, material_axis):
@@ -917,23 +885,23 @@ class FacetLaminates:
         ke, tmap = self._elements(slot, a, b, d, shear), self.map
         gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(ntri, 36)
         heat = _thermal(geo, tmap, gd, 6 * npts, thermal, *self.temperatures)[0] if self.heated else None
-        x, stiffness, fv, _, gd, second = solve_loaded(self.mesh, geo, ke, None, *self.loads, second_load=heat)
-        x2 = np.zeros_like(x) if heat is None else second
+        element = strain_forces(geo, d, shear, membrane=a, coupling=b, drilling=a[:, 2, 2])
+        x, own, energy, fv, _, _, (internal, x2, own2, internal2) = solve_loaded(
+            self.mesh, geo, ke, tmap, element, None, *self.loads, second_load=np.zeros(6 * npts) if heat is None else heat)
 
         def total(force):                                    # vertices and edge midpoints; the ties sum to zero
             return force.reshape(npts, 6)[:, :3].sum(axis=0)
 
-        def strains(x):
-            loc = np.einsum("tai,ti->ta", tmap, x[gd])
+        def strains(loc):
             return tuple(np.einsum("tai,ti->ta", self.operator, loc[:, cut])
                          for cut in (slice(15, 27), slice(3, 15)))
 
         values = x.reshape(npts, 6)
-        return dict(mechanical=strains(x), thermal=strains(x2),
+        return dict(mechanical=strains(own), thermal=strains(own2),
                     displacement=(values[:, :3], x2.reshape(npts, 6)[:, :3]),
-                    reaction=(total(stiffness @ x) - fv.sum(axis=0),
-                              total(stiffness @ x2 - (0.0 if heat is None else heat))),
-                    applied=fv, energy=0.5 * float(x @ (stiffness @ x)), driven=self._driven(),
+                    reaction=(total(internal) - fv.sum(axis=0),
+                              total(internal2 - (0.0 if heat is None else heat))),
+                    applied=fv, energy=energy, driven=self._driven(),
                     prescribed=bool(np.any(x) and not np.any(fv)))
 
 
@@ -1134,10 +1102,11 @@ def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_facto
     if temperature_change is not None or temperature_gradient is not None:
         extra, nt_c, mt_c = _thermal(geo, tmap, gd, 6 * npts, thermal_t, temperature_change, temperature_gradient)
     stretching = None if prescribed or extra is not None else _Stretching(geo, tmap, a_t, b_t)
-    x, stiffness, fv, reaction, gd, supports = solve_loaded(mesh, geo, ke, extra, gauge_pressure, traction, force, held, prescribed,
-                                                            held_vertices, estimate=stretching)
+    element = strain_forces(geo, d_t, s_t, membrane=a_t, coupling=b_t, drilling=a_t[:, 2, 2])
+    x, loc, energy, fv, reaction, estimate, supports = solve_loaded(
+        mesh, geo, ke, tmap, element, extra, gauge_pressure, traction, force, held, prescribed, held_vertices,
+        stretching=stretching)
     u = x.reshape(npts, 6)
-    loc = np.einsum("tai,ti->ta", tmap, x[gd])
     centroid = np.full((1, 3), 1.0 / 3.0)
     bc = bending_operator(geo.p2_gradients(centroid))[:, 0]
     kv = np.einsum("tai,ti->ta", bc, loc[:, 3:15])
@@ -1145,10 +1114,9 @@ def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_facto
     m_edge = np.einsum("tai,ti->ta", bs, loc[:, :15])
     gamma = -np.einsum("ta,tac->tc", m_edge, geo.whitney(centroid)[:, 0])
     mv = lambda k, v: np.einsum("tab,tb->ta", k, v)             # noqa: E731
-    energy = 0.5 * float(x @ (stiffness @ x))
     return ShellResult(u[:, :3].copy(), u[:, 3:].copy(), geo.edges.copy(), geo.frame.copy(),
                        mv(a_t, ev) - mv(b_t, kv) - nt_c, mv(b_t, ev) - mv(d_t, kv) - mt_c, mv(s_t, gamma), fv,
-                       reaction, energy, ev * [1.0, 1.0, 0.5], kv * [1.0, 1.0, 0.5], *supports,
+                       reaction, energy, ev * [1.0, 1.0, 0.5], kv * [1.0, 1.0, 0.5], *supports, estimate,
                        None if stretching is None else stretching.ratio)
 
 

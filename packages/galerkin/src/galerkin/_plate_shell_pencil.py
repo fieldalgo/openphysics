@@ -22,7 +22,8 @@ from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import ArpackError, LinearOperator, eigsh, splu
 
 from . import _laminate_common, laminated_plate as _lp, mindlin_plate as _mp, shell as _sh
-from ._plate_common import SEVEN_RULE, PlateGeometry, bending_operator, check_rigid, plate_constraints
+from ._plate_common import (SEVEN_RULE, PlateGeometry, bending_operator, check_rigid, plate_constraints,
+                            symmetric_factor)
 from ._public import refuse_text
 from .core.checks import contains_live
 from .core.eigen import arpack_rng
@@ -422,22 +423,8 @@ def reduced(model, matrix):
 
 
 def _symmetric_factor(matrix, trusted=None):
-    """``(the LU factors of a symmetric matrix, its number of negative eigenvalues)`` in a symmetric fill-reducing order
-    without pivoting, or None when the pivots cannot be trusted: when a probe solve leaves a relative residual above
-    ``trusted`` (PIVOTS when not given).
-
-    With one order for rows and columns the pivots are those of L D L^T, so their signs count the eigenvalues'."""
-    try:
-        lu = splu(matrix.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
-    except RuntimeError:
-        return None
-    pivots = lu.U.diagonal()
-    if not (np.array_equal(lu.perm_r, lu.perm_c) and np.all(np.isfinite(pivots)) and np.all(pivots)):
-        return None
-    probe = np.random.default_rng(1).standard_normal(len(pivots))
-    if not np.linalg.norm(matrix @ lu.solve(probe) - probe) <= (trusted or PIVOTS) * np.linalg.norm(probe):
-        return None
-    return lu, int(np.count_nonzero(pivots < 0))
+    """``symmetric_factor``; the pivots are trusted up to PIVOTS when no bound is given."""
+    return symmetric_factor(matrix, trusted or PIVOTS)
 
 
 def _factor(stiffness):

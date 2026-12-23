@@ -300,6 +300,25 @@ def solve_refined(matrix, rhs, steps=3):
     return refine(spla.splu(matrix).solve, matrix, rhs, steps)
 
 
+def symmetric_factor(matrix, trusted):
+    """``(the LU factors of a symmetric matrix, its number of negative eigenvalues)`` in a symmetric fill-reducing order
+    without pivoting, or None when the pivots cannot be trusted: when a probe solve leaves a relative residual above
+    ``trusted``.
+
+    With one order for rows and columns the pivots are those of L D L^T, so their signs count the eigenvalues'."""
+    try:
+        lu = spla.splu(matrix.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    except RuntimeError:
+        return None
+    pivots = lu.U.diagonal()
+    if not (np.array_equal(lu.perm_r, lu.perm_c) and np.all(np.isfinite(pivots)) and np.all(pivots)):
+        return None
+    probe = np.random.default_rng(1).standard_normal(len(pivots))
+    if not np.linalg.norm(matrix @ lu.solve(probe) - probe) <= trusted * np.linalg.norm(probe):
+        return None
+    return lu, int(np.count_nonzero(pivots < 0))
+
+
 def refine(solve, matrix, rhs, steps=3):
     """``solve(rhs)`` refined, where ``solve`` applies a factorization of ``matrix``.
 
