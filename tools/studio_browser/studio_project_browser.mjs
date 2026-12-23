@@ -679,7 +679,7 @@ try {
     const actions = await page.eval("Object.fromEntries([...document.querySelectorAll('.cards [data-template]')].map(b=>[b.dataset.template,b.querySelector('.card-action').textContent]))");
     stage('R18 X10 cards', actions);
     assert.deepEqual(actions, {optical: 'Return to Optical waveguide', heat: 'Open model', joule: 'Open model', 'heated-waveguide': 'Return to Heated silicon waveguide',
-      'transient-magnetics': 'Open model', 'plates-shells': 'Open model', 'physics2d': 'Open model'});
+      'transient-magnetics': 'Open model', 'plates-shells': 'Open model', 'physics2d': 'Open model', 'tracing': 'Open model'});
     // a download cannot replace the earlier file: a browser may add " (1)" (headless Chromium here writes the name again)
     assert.equal(dialogAgain, false); assert.ok(both.startsWith('u8-optical') && again.startsWith('u8-optical'), JSON.stringify({both, again}));
     const file = JSON.parse(await readFile(join(downloads, both), 'utf8')); assert.deepEqual(file.models.map(m => m.kind).sort(), ['multiphysics', 'workspace']);
@@ -845,7 +845,7 @@ try {
     assert.equal(restored.page, 'Results'); assert.equal(restored.optical, 2);
     // Z3: both return cards, each naming its model; no restore offer is left
     assert.deepEqual(after.actions, {optical: 'Return to Optical waveguide (2 runs)', heat: 'Open model', joule: 'Open model', 'heated-waveguide': 'Return to Heated silicon waveguide (1 run)',
-      'transient-magnetics': 'Open model', 'plates-shells': 'Open model', 'physics2d': 'Open model'});
+      'transient-magnetics': 'Open model', 'plates-shells': 'Open model', 'physics2d': 'Open model', 'tracing': 'Open model'});
     assert.deepEqual(after.offers, []);
     assert.equal(new Set(after.names.filter(n => n.startsWith('Return to '))).size, 2);
     await noOverflow('R20 Library 1440');
