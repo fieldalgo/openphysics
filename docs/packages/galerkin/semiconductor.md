@@ -44,7 +44,7 @@ carrier densities below that range. The other limits:
 
 Not covered: Fermi–Dirac statistics, incomplete ionisation, field-dependent mobility and velocity saturation,
 band-gap narrowing, heterojunctions, Schottky contacts, interface traps and fixed oxide charge, tunnelling, impact
-ionisation, optical generation, transients and small-signal AC, self-heating, axisymmetric and 3D devices, JAX and
+ionisation, optical generation, transients, self-heating, axisymmetric and 3D devices, JAX and
 PyTorch derivatives. No material values ship: every number is an input.
 
 ## Equations
@@ -169,7 +169,8 @@ table missing a region; `ni` that differs across a shared node; text, and live (
 ## Results
 
 `solve_drift_diffusion` returns a `DriftDiffusionSweep`: `.equilibrium` and one `DriftDiffusionResult` per bias
-point (indexable and iterable).
+point (indexable and iterable). With `frequency=`, each result also carries its small-signal admittance
+(`small_signal`); see [small-signal AC analysis](semiconductor_small_signal.md).
 
 | Field | Unit | Meaning |
 |---|---|---|
