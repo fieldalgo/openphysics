@@ -727,6 +727,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "builder is far cheaper than the check"
   - **Next action:** not documented
   - **Impact:** 3D eddy currents and impedance: not established: "structured TEAM 30a mesh of 152,928 tetrahedra built in 0.18 s it is 36 %"
+- **Item** ([Factorization order](../packages/galerkin/eddy_current_3d.md#factorization-order)): The other results changed by rounding: by at most 5.8e-11 of the largest value in the tests, except a conductor around a void at 1e-3 rad/s, close to the static problem that has no solution there. Its potential differs by 6.3e-10 and its flux density by 3.5e-9: the criterion registered for the change, 1e-10, is **registered, not met** there. Against an iteratively refined solution the previous factor is off by up to 7.7e-10 in the potential and 2.7e-9 in the flux density, the new one by 2.4e-10 and 9.6e-10.
+  - **Cause:** "close to the static problem that has no solution there"
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "Its potential differs by 6.3e-10 and its flux density by 3.5e-9"
 
 ### [eddy_current_axisymmetric.md](../packages/galerkin/eddy_current_axisymmetric.md)
 
