@@ -102,6 +102,11 @@ export const CELL_STIFFNESS_RECORD='mechanics-homogenization3d-run-v1';
 export const CELL_STIFFNESS_KIND='mechanics.homogenization3d';
 export const CELL_CONDUCTIVITY_RECORD='thermal-homogenization3d-run-v1';
 export const CELL_CONDUCTIVITY_KIND='thermal.homogenization3d';
+// thermoelectric devices
+export const THERMO_STEADY_RECORD='thermoelectric-steady3d-run-v1';
+export const THERMO_STEADY_KIND='thermoelectric.steady3d';
+export const THERMO_TRANSIENT_RECORD='thermoelectric-transient3d-run-v1';
+export const THERMO_TRANSIENT_KIND='thermoelectric.transient3d';
 const STEADY_KIND='thermal.steady3d';
 /**
  * The kinds this Studio runs, one row per row of the server's kind table (studio/run_kinds.py): its run
@@ -150,7 +155,10 @@ const KIND_TABLE=Object.freeze([
  {kind:HYGROTHERMAL_KIND,record:HYGROTHERMAL_RECORD,version:2,fields:['time_node_fields','time_triangle_fields'],heat:false},
  // every unit load's fields, per surface node and per surface triangle
  {kind:CELL_STIFFNESS_KIND,record:CELL_STIFFNESS_RECORD,version:2,fields:['case_node_fields','case_triangle_fields'],heat:false},
- {kind:CELL_CONDUCTIVITY_KIND,record:CELL_CONDUCTIVITY_RECORD,version:2,fields:['case_node_fields','case_triangle_fields'],heat:false}]);
+ {kind:CELL_CONDUCTIVITY_KIND,record:CELL_CONDUCTIVITY_RECORD,version:2,fields:['case_node_fields','case_triangle_fields'],heat:false},
+ // thermoelectric: V per surface node, |J| and |q| per surface triangle; a transient record keeps T at its frames
+ {kind:THERMO_STEADY_KIND,record:THERMO_STEADY_RECORD,version:2,fields:['electric_potential','current_density_magnitude','heat_flux_magnitude']},
+ {kind:THERMO_TRANSIENT_KIND,record:THERMO_TRANSIENT_RECORD,version:2,fields:[],timed:true}]);
 export const MODEL3D_KINDS=Object.freeze([...new Set(KIND_TABLE.map(k=>k.kind))]);   // F1: a kind may have two records
 const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
 const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;
@@ -281,13 +289,13 @@ const isFrames=f=>Array.isArray(f)&&f.every((v,i)=>Number.isInteger(v)&&v>=0&&(i
 export function isRecord(r,version=1){
  const row=isObject(r)?rowOfRecord(r.result):null;
  if(!row||row.version>version||typeof r.run!=='string'||!HEX64.test(r.document_sha256??''))return false;
- const transient=row.record===TRANSIENT_RECORD;
+ const transient=row.record===TRANSIENT_RECORD||row.timed===true,times=row.timed?r.values?.study?.time:r.values?.time;
  if(!isObject(r.document)||r.document.openphysics!=='0.3'||!isObject(r.values)||!isObject(r.mesh))return false;
  if(!isCount(r.mesh.nodes)||!isCount(cellCount(r.mesh)))return false;
  const hex=r.result===HEX_ELASTIC_RECORD||r.result===HEX_MODES_RECORD;
  if(hex!==(r.mesh.hexahedra!==undefined)||(hex&&![8,27].includes(r.mesh.nodes_per_cell)))return false;
  if(Object.hasOwn(r,'warnings')&&!isWarnings(r.warnings))return false;
- if(transient&&(!isFrames(r.frames)||!isObject(r.values.time)||!Array.isArray(r.values.time.values)))return false;
+ if(transient&&(!isFrames(r.frames)||!isObject(times)||!Array.isArray(times.values)))return false;
  if(r.maps==='kept')return isObject(r.surface)&&['positions','indices',...(row.heat===false?[]:['temperature']),...row.fields].every(k=>typeof r.surface[k]==='string')
   &&(!transient||(r.frames.length>=1&&isFrames(r.surface.frames)&&r.surface.frames.join()===r.frames.join()));
  return r.maps==='not kept'&&isObject(r.counts)&&(!transient||r.frames.length===0);
