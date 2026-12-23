@@ -69,6 +69,10 @@ _STATES_MAX = 2000                  # a curve that has not reached an end by the
 _RULE = triangle_symmetric_rule(6)
 
 
+SYMMETRY_NOTE = ("stable within the symmetry of sliding_boundary only: motions that are not symmetric about those planes, such as tilting, are "
+                 "not judged and may lose their stability at a lower voltage; the whole structure shows them")
+
+
 class ActuationConvergenceError(RuntimeError):
     """The curve could not be continued: ``path`` holds the result up to the last converged state."""
 
@@ -100,7 +104,8 @@ class ElectrostaticActuation2DResult(ResultSurface):
     ground; stable (S,) bool: whether no resolved motion and no short wave has lost its stiffness at a fixed voltage (false
     also at the pull-in and stability-limit states and where V falls along the curve); resolved_unstable_modes (S,) int:
     the number of negative eigenvalues of the solid's tangent stiffness, with the field and the gap condensed, over the
-    surface motions with wavelengths of at least twice the longest edge of the elements there; short_wave_stiffness (S,): the
+    surface motions with wavelengths of at least twice the longest edge of the elements there, motions of the body such as
+    a tilt included; short_wave_stiffness (S,): the
     smallest stiffness of a surface wave much shorter than the solid and the gap, over its wavenumber and Young's
     modulus, from the local strain and field at the surface (infinite when no point is far enough from a corner);
     unstable_modes (S,) int and stiffness_eigenvalue (S,): the number of negative eigenvalues, and the smallest one of the
@@ -113,7 +118,8 @@ class ElectrostaticActuation2DResult(ResultSurface):
     limit over all motions of the mesh, or None; its distance from the stability limit is an error of the mesh, which
     refining need not reduce; surface_edges_near_corners: of the surface_edge_count edges of the surface, those within two edges of a corner of more than 30
     degrees, where short waves are not judged (the field or the stress is singular there); longest_surface_element_edge (m):
-    of the elements at the surface, on both of its sides, and their neighbours."""
+    of the elements at the surface, on both of its sides, and their neighbours. symmetry_note: with a sliding_boundary, that
+    "stable" means stable within that symmetry; otherwise None."""
     mesh: Mesh
     edges: np.ndarray
     electric_potential: np.ndarray
@@ -134,6 +140,7 @@ class ElectrostaticActuation2DResult(ResultSurface):
     surface_edge_count: int
     surface_edges_near_corners: int
     longest_surface_element_edge: float
+    symmetry_note: object = None
 
     PER_DEPTH_KIND = "charges"
     UNITS = MappingProxyType({"electric_potential": "V", "displacement": "m", "charge_per_depth": "C/m",
@@ -439,6 +446,7 @@ class _Model:
         walls = [np.zeros(0, dtype=int), np.zeros(0, dtype=int)]
         held = [set(), set()]
         slid = set()
+        self.slides = len(sliding) > 0
         for tag in sliding:
             if tag not in self.mesh.boundary_edges:
                 raise ValueError(f"sliding_boundary tag {tag!r} is not a tag of mesh.boundary_edges")
@@ -607,12 +615,28 @@ class _Model:
 
     def check(self, z, beta):
         """The _Check of a state. The motions of the surface that the mesh resolves are counted apart, and waves shorter than
-        those are judged point by point (_surface_waves)."""
+        those are judged point by point (_surface_waves).
+
+        A motion counts as resolved in two ways. The stiffness on the span of the resolved motions is a bound from above, which a
+        motion of the whole body with kinks at corners, such as a tilt, can pass unseen because its small remainder is stiff. So
+        the eigenvectors with negative eigenvalues are looked at as well: the directions of their span that lie in the resolved
+        motions but for a share UNRESOLVED count too."""
         interior, S = self.condensed(self.tangent(z, beta)[0])
-        values = np.linalg.eigvalsh(S)
+        values, vectors = np.linalg.eigh(S)
         smooth = np.linalg.eigvalsh(self.resolved.T @ S @ self.resolved)
-        return _Check(interior + int(np.sum(values < 0)), float(values[0]), interior + int(np.sum(smooth < 0)),
-                      float(smooth[0]), self.short_waves(z, beta))
+        lost = max(1, int(np.sum(values < 0)))                          # the lowest one also while all are positive
+        share = self.unresolved_share(vectors[:, :lost])
+        count, lowest = int(np.sum(smooth < 0)), float(smooth[0])
+        if share[0] <= _vibration.UNRESOLVED:
+            lowest = min(lowest, float(values[0]))
+            if values[0] < 0:
+                count = max(count, int(np.sum(share <= _vibration.UNRESOLVED)))
+        return _Check(interior + int(np.sum(values < 0)), float(values[0]), interior + count, lowest, self.short_waves(z, beta))
+
+    def unresolved_share(self, vectors):
+        """Ascending, for the span of orthonormal surface motions: the shares of the squared motion outside the resolved ones."""
+        rest = vectors - self.resolved @ (self.resolved.T @ vectors)
+        return np.linalg.eigvalsh(rest.T @ rest)
 
     def short_waves(self, z, beta):
         """The smallest stiffness of a short surface wave over its wavenumber and Young's modulus; infinity when every
@@ -871,7 +895,7 @@ def _result(model, states, pull_in, limit, checks, kind=None, mesh_limit=None):
         stability_limit_index=limit, stability_limit_reason=kind, mesh_stability_limit_electric_potential=mesh_limit,
         surface_edge_count=len(model.surface_points.left_out),
         surface_edges_near_corners=int(np.sum(model.surface_points.left_out)),
-        longest_surface_element_edge=model.surface_element_size)
+        longest_surface_element_edge=model.surface_element_size, symmetry_note=SYMMETRY_NOTE if model.slides else None)
 
 
 def _step(value):
@@ -936,7 +960,7 @@ def _stable_states(model, volts, step):
                               "no equilibrium exists on this curve", path)
         below = "" if limit is None else f" of {limit:.6g} V, although the voltage has no maximum there"
         raise PullInError(f"electric_potential {volts[refused]:.6g} V is above the stability limit{below}: another "
-                          "mode than the one the curve follows, such as surface ripples, has lost its stiffness", path)
+                          "mode than the one the curve follows, such as a tilt or surface ripples, has lost its stiffness", path)
     last = np.sqrt(states[-1].beta*model.E/epsilon_0)*model.L
     raise ActuationConvergenceError(f"the curve stopped at {last:.6g} V, before electric_potential "
                                     f"{volts[refused]:.6g} V (an element of the gap folds, or Newton's method fails at "
