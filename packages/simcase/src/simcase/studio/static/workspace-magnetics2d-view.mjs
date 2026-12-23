@@ -59,8 +59,9 @@ export function createMagnetics2dView(ctx){
    if(status.status!=='done')throw new Error(status.error?.detail||'The run failed.');
    const record=await ctx.get(`/api/magnetics2d/runs/${encodeURIComponent(id)}/record`);
    if(mine.opened!==opened)return;
-   records.push(record);if(records.length>4)records.shift();viewed=records.length-1;field=record.default_field;instant=record.kept.at(-1);
-   say(`Run ${records.length} complete: ${kindWords(record.kind)}, ${menuOf(record).note}.`);
+   records.push(record);numbers.push(++runCount);if(records.length>4){records.shift();numbers.shift();}
+   viewed=records.length-1;field=record.default_field;instant=record.kept.at(-1);
+   say(`Run ${runCount} complete: ${kindWords(record.kind)}, ${menuOf(record).note}.`);
   }catch(e){if(mine.opened===opened)say(e.message,'error');}
   finally{running=null;render();}
  }
