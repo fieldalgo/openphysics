@@ -161,6 +161,12 @@ the server.
   job's words). A run whose mesh is kept needs no child and solves beside a running mesh job, except
   a time-dependent run: its solve child takes the one child slot, so it is refused while a mesh job
   runs (the mesh job's words), and no mesh job starts while it solves.
+- **Answers belong to the document they were asked for.** When another document is opened first, the start of a mesh or
+  a run is cancelled as soon as the server names it, and a late section, cut, probe or field is dropped. A second press of
+  **Mesh** or **Run** before that starts nothing.
+- **Accepted values.** A value written `{"value": …, "accept": {…}}` is shown and edited as the value alone. The model
+  that is sent and saved keeps the reason while the value is the accepted one: another value loses it, and Undo brings
+  both back.
 - **Cancel** in the mesh step ends the child as **Cancel meshing** does. A steady run's solve cannot
   be interrupted: Cancel in the solve step marks the run cancelled ("Run cancelled; nothing kept.")
   and its result is discarded when the solve returns.
@@ -1633,6 +1639,7 @@ node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir
 node tools/studio_browser/model3d_transient_browser.mjs http://127.0.0.1:8765 out-dir-transient [http://127.0.0.1:8766]
 node tools/studio_browser/model3d_joule_browser.mjs http://127.0.0.1:8765 out-dir-joule
 node tools/studio_browser/model3d_thermoelectric_browser.mjs http://127.0.0.1:8765 out-dir-thermoelectric
+node tools/studio_browser/model3d_late_answers_browser.mjs http://127.0.0.1:8765 out-dir-late
 ```
 
 ## Limits

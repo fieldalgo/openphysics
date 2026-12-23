@@ -131,6 +131,9 @@ result.save("out/")
 > 25 K lies outside the 290 to 315 K of material leg's seebeck_coefficient; the property is not extrapolated. 25 K would
 > be inside the range as 25 degC: write a temperature in degrees Celsius with its unit, "25 degC".
 
+풀이가 닿은 온도만으로는 그렇게 말하지 않습니다. 주위 온도는 표 밖이어도 되므로, 풀이가 표를 벗어났을 때 섭씨를 켈빈으로 적은
+것으로 보이는 주위 온도가 있으면 그 자리를 밝힙니다.
+
 물성이 모두 상수이면 범위가 없으므로 `"25 K"`는 25 K로 풉니다.
 
 ## 과도
