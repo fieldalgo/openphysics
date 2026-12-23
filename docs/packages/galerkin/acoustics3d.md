@@ -116,7 +116,8 @@ the solution are bit-for-bit those of the code before the PML.
 
 With `pml` the direct solve factors the complex-symmetric matrix with diagonal pivots, in a nested-dissection order made
 from the mesh positions. A factor with a zero or rounding-sized pivot, or with a backward error above 1e-10 on a check
-solve, is made again with SciPy's default ordering and partial pivoting.
+solve, is made again with SciPy's default ordering and partial pivoting. Each solve with the accepted factor takes one step
+of iterative refinement: without it some frequencies away from any resonance lost two to three digits.
 
 ## Validation
 
