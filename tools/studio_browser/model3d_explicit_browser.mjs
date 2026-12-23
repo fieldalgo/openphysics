@@ -15,7 +15,8 @@
 //  K  on that run at 300 µs coloured by |v|: a section's cut is of |v| at that time, in m/s, and its CSV is the same
 //     cut (its header names the output time and the field);
 //  R  another model opened in that page: its run shows its own last output (not the index left by the bar);
-//  P  the soft pressed block: the warning W-PENETRATION on the run page and on the contact row of the tree;
+//  P  the soft pressed block: the warning W-PENETRATION on the run page and on the contact row of the tree; the
+//     values name the momentum change and, beside it, the prescribed velocity that also acts;
 //  L  its colour bar for the contact force is titled so and in N, never a temperature in K;
 //  X  the inverting impact: the run stops with E-SOLVE-STOPPED, nothing is kept, the banner gives the time reached
 //     and the element;
@@ -189,6 +190,9 @@ try {
       const bar = await page.evaluate(() => ({title: document.querySelector('.m3-colourbar:not(.m3-cut-bar) .m3-cb-title')?.textContent ?? '',
         spans: [...document.querySelectorAll('.m3-colourbar:not(.m3-cut-bar) > span')].map(e => e.textContent)}));
       record(`L ${tag}: the contact force's colour bar names it, in N`, /contact force/i.test(bar.title) && !/temperature/i.test(bar.title) && / N$/.test(bar.spans[1] || '') && !/ K\b/.test(bar.spans.join(' ')), bar);
+      const values = await page.textContent('#m3-values').catch(() => '');
+      record(`P ${tag}: the momentum change is named, and the prescribed velocity named beside it`,
+        /Momentum change over the run \(impulse of every force\)/.test(values) && /Not the contact's impulse alone: prescribed velocities act as well\./.test(values), {values: values.slice(0, 600)});
       record(`P ${tag}: W-PENETRATION on the run page and the contact row`, /W-PENETRATION/.test(w.run) && /W-PENETRATION/.test(w.row) && !(await page.$('#m3-ex-hint')), w);
       await page.locator('#m3-ex-penetration').scrollIntoViewIfNeeded();
       await page.screenshot({path: join(out, `penetration-${tag}.png`)});

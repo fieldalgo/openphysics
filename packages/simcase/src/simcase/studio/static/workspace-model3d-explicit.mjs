@@ -49,8 +49,8 @@ export const STRINGS=Object.freeze({
   scale:'Deformation scale',scale_label:'Deformation × {s} (not to scale)',true_scale:'Deformation × 1 (true scale)',
   no_stress:'This kind gives no stress field: its fields are the displacement, the velocity and the contact force.',
   energy:'Energies',balance:'Energy balance error',ratio:'of the energy scale',contact_force:'Total contact force',gap:'Smallest gap',
-  chatter:'The sampled contact force on unstructured faces chatters at the penalty frequency; its impulse (the momentum change) is the quantity to use.',
-  impulse:'Impulse (momentum change over the run)',warning:'Warning',accepted:'acknowledged',
+  chatter:'The sampled contact force on unstructured faces chatters at the penalty frequency; read its effect from the momentum change below, which is the contact\'s impulse only when no other force acts.',
+  impulse:'Momentum change over the run (impulse of every force)',other_forces:'Other forces',not_contact:'Not the contact\'s impulse alone: {list} act as well.',force_supports:'supports',force_prescribed_displacement:'prescribed displacements',force_prescribed_velocity:'prescribed velocities',force_traction:'tractions',force_body_force_density:'the body force',force_mass_proportional_damping_coefficient:'damping',warning:'Warning',accepted:'acknowledged',
   absence:'A run without these warnings is not thereby accurate: they check the energy balance and the penetration only.',
   hint:'In a contact run with this warning, lower contact_step_limit to 0.35 or 0.25. The energy is made where face nodes enter and leave contact, and it grows steeply with omega_c dt.',
   steps_taken:'Steps taken',rollbacks:'rollbacks',largest_u:'Largest |u| (every output)',largest_v:'Largest |v| (every output)',
@@ -79,8 +79,8 @@ export const STRINGS=Object.freeze({
   scale:'변형 배율',scale_label:'변형 × {s} (실제 크기 아님)',true_scale:'변형 × 1 (실제 크기)',
   no_stress:'이 종류는 응력장을 주지 않습니다. 장은 변위, 속도, 접촉력입니다.',
   energy:'에너지',balance:'에너지 수지 오차',ratio:'에너지 척도 대비',contact_force:'전체 접촉력',gap:'최소 간극',
-  chatter:'비정렬 면에서 샘플링한 접촉력은 벌칙 진동수로 떨립니다. 쓸 양은 그 충격량(운동량 변화)입니다.',
-  impulse:'충격량 (실행 동안의 운동량 변화)',warning:'경고',accepted:'확인됨',
+  chatter:'비정렬 면에서 샘플링한 접촉력은 벌칙 진동수로 떨립니다. 그 효과는 아래의 운동량 변화로 읽으며, 다른 힘이 없을 때만 그것이 접촉의 충격량입니다.',
+  impulse:'실행 동안의 운동량 변화 (모든 힘의 충격량)',other_forces:'다른 힘',not_contact:'접촉만의 충격량이 아닙니다: {list}도 작용합니다.',force_supports:'지지',force_prescribed_displacement:'정해진 변위',force_prescribed_velocity:'정해진 속도',force_traction:'표면력',force_body_force_density:'체적력',force_mass_proportional_damping_coefficient:'감쇠',warning:'경고',accepted:'확인됨',
   absence:'이 경고가 없다고 정확한 실행인 것은 아닙니다. 경고는 에너지 수지와 침투만 확인합니다.',
   hint:'접촉 실행에서 이 경고가 나오면 contact_step_limit를 0.35나 0.25로 낮추세요. 에너지는 면 절점이 접촉에 드나드는 곳에서 생기고, omega_c dt에 따라 가파르게 커집니다.',
   steps_taken:'진행한 단계',rollbacks:'되돌림',largest_u:'최대 |u| (모든 출력)',largest_v:'최대 |v| (모든 출력)',
@@ -381,8 +381,12 @@ export const scaleText=s=>Number(s)===1?W.true_scale:W.scale_label.replace('{s}'
 // ---- values, histories, warnings ----------------------------------------------------------------
 
 const q=(v,u)=>v===undefined||v===null?'—':`${sig(isObject(v)?v.value:v,6)} ${u}`;
-/** The values table: the cost against the run, the run maxima (every output), the energies, the impulse. */
-export function explicitValueRows(v){
+/** The document's entries that put a force on the body besides the contact (their impulse is in the momentum change). */
+export const OTHER_FORCES=Object.freeze(['supports','prescribed_displacement','prescribed_velocity','traction','body_force_density','mass_proportional_damping_coefficient']);
+const given=x=>x!==undefined&&x!==null&&x!==''&&!(isObject(x)&&!Object.keys(x).length)&&!(Array.isArray(x)&&!x.length);
+export const otherForces=doc=>{const e=entryOf(doc)||{};return OTHER_FORCES.filter(k=>given(e[k]));};
+/** The values table: the cost against the run, the run maxima (every output), the energies, the momentum change. */
+export function explicitValueRows(v,doc=null){
  const rows=[];
  if(v.cost)rows.push(['Cost (predicted)',`${count(v.cost.predicted_steps)} steps · ${count(v.cost.element_steps)} element-steps`]);
  if(v.step_count!==undefined)rows.push([W.steps_taken,`${count(v.step_count)} (${v.rollback_count??0} ${W.rollbacks})`]);
@@ -392,7 +396,8 @@ export function explicitValueRows(v){
  if(v.final_energy)rows.push([W.final_k,q(v.final_energy.kinetic_energy,'J')]);
  if(v.contact){rows.push([`${W.contact_force} (peak)`,`(${(v.contact.peak_total_force?.values||[]).map(x=>sig(x,4)).join(', ')}) N`]);
   rows.push([W.gap,q(v.contact.smallest_gap,'m')]);}
- if(v.impulse)rows.push([W.impulse,`(${v.impulse.value.map(x=>sig(x,5)).join(', ')}) N s`]);
+ if(v.impulse){rows.push([W.impulse,`(${v.impulse.value.map(x=>sig(x,5)).join(', ')}) N s`]);   // B4: what it is, and when it is not the contact's
+  const others=doc?otherForces(doc):[];if(others.length)rows.push([W.other_forces,W.not_contact.replace('{list}',others.map(k=>W[`force_${k}`]??k).join(', '))]);}
  return rows;
 }
 const ENERGY=[['kinetic_energy','K'],['strain_energy','W'],['external_work','W_ext'],['dissipated_energy','D'],['contact_energy','E_c'],
