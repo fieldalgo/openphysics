@@ -745,7 +745,12 @@ def _trace(model, *, stop_beta, stop_travel, targets, step):
             states.append(new if new.beta == stop_beta else _between_beta(model, state, ds, new, stop_beta))
             return states, pull_in, "voltage", found
         if stop_travel is not None and np.max(model.travel_of(new.z)) >= stop_travel:
-            states.append(_between(model, state, ds, lambda s: float(np.max(model.travel_of(s.z))) - stop_travel))
+            end = _between(model, state, ds, lambda s: float(np.max(model.travel_of(s.z))) - stop_travel)
+            if fold is not None and _distance(model, state, end) < _distance(model, state, fold):
+                states.insert(pull_in, end)                     # the maximum just past the end is kept, in its place
+                pull_in += 1
+            else:
+                states.append(end)
             return states, pull_in, "travel", found
         states.append(new)
         state = new
