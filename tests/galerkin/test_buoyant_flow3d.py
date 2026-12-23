@@ -53,8 +53,13 @@ def test_g1_light_the_manufactured_solution_converges(g1_honest, layer, record_p
           + "; orders 2->4 " + ", ".join(f"{k} {v:.2f}" for k, v in orders.items()))
     record_property(f"g1_light_{layer}", {"errors_n4": e4, "orders_2_4": orders})
     for r in (r2, r4):
-        assert r.continuation[-1][3] and r.warnings == ()
+        # the only warning allowed is the plain energy balance, and only where it is above its limit: with the solid
+        # layer the coarse meshes carry heat made up by the divergence term (0.0357 at n = 2, measured)
+        plain = [w for w in r.warnings if w.startswith("plain energy balance")]
+        assert r.continuation[-1][3] and len(plain) == len(r.warnings), r.warnings
+        assert bool(plain) is (r.plain_energy_balance > bf.PLAIN_BALANCE_WARN)
         assert r.temperature_agreement <= 1e-8
+    print(f"plain_energy_balance n = 2: {r2.plain_energy_balance:.3g}, n = 4: {r4.plain_energy_balance:.3g}")
     assert all(e4[k] < e2[k] for k in e2)
     assert np.all(np.abs(np.asarray(r4.velocity)) < 10)
 
