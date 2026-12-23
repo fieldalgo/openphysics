@@ -21,6 +21,9 @@
 //  A   the reason of an accepted ply thickness goes with the ply when plies are moved or removed.
 //  B   a 3D model opened from a file has a way back in the Library.
 //  U   an edited optical model is not changed by Undo (the button, Ctrl+Z) while 2D physics is shown.
+//  Q   the card "Return to Optical waveguide" leaves the modes to find, the group index, the index searched near and the
+//      open boundary as they were when another page was shown; from the optical model's own Library it starts over and says so.
+//  E   on the 3D page, what an entry was refused for goes once another entry is taken.
 //  J   an optical project opened from the 3D page leaves no 3D Run button.
 //  N   a 2D run that ends after its page was left is not announced on the other model's page, and is there on return.
 // It writes report.json to out-dir and exits non-zero if a check fails.
@@ -173,6 +176,33 @@ await attempt('U', async (s, d) => {
   await s.library(); await s.page.click('[data-template="optical"]'); await s.page.waitForSelector('#tree [data-node="Mesh"]'); await s.page.click('#tree [data-node="Mesh"]');
   d.size = await size(); d.on = await s.page.isDisabled('#undo-edit');
   return d.before === false && d.off === true && d.size === '33' && d.on === false;
+});
+await attempt('Q', async (s, d) => {
+  const near = {...optical, version: 10, model: {...optical.model, modeCount: 4, groupIndex: true, searchTarget: 2.2}};
+  const open = {...optical, version: 9, model: {...optical.model, modeCount: 3, openBoundary: {edges: {left: 'open', right: 'open', bottom: 'open', top: 'closed'}, target: 2.3}}};
+  const read = () => s.page.evaluate(() => { document.querySelector('#tree [data-node="Optical modes"]').click(); const q = i => document.querySelector(i);
+    return [q('#mode-count-number').value, q('#group-index-check').checked, q('#closed-search-nearest')?.checked, q('#closed-target-number')?.value, q('input[name="outer-boundary"][value="open"]').checked].join(); });
+  for (const [name, doc] of [['near', near], ['open', open]]) {
+    await s.open(doc); const was = await read(); d[name] = [was];
+    for (const other of ['physics2d', 'plates-shells']) {
+      await s.library(); await s.page.click(`[data-template="${other}"]`); await s.page.waitForTimeout(500); await s.library();
+      d.card = await s.page.textContent('[data-template="optical"] .card-action'); await s.page.click('[data-template="optical"]'); await s.page.waitForTimeout(200); d[name].push(await read());
+    }
+  }
+  // from the optical model's own Library the card starts it over, and says so
+  await s.library(); await s.page.click('[data-template="optical"]'); await s.page.waitForTimeout(200); d.over = await s.status(); d.fresh = await read();
+  await s.page.click('#undo-edit'); await s.page.waitForTimeout(200); d.undone = await read();
+  return /^Return to Optical waveguide/.test(d.card) && [d.near, d.open].every(all => all.every(x => x === all[0])) && d.near[0] === '4,true,true,2.200,false' && d.open[0].startsWith('3,false') && d.open[0].endsWith('true')
+    && /study settings are back at their defaults; Undo restores them/.test(d.over) && d.fresh.startsWith('2,false,false') && d.undone === d.open[0];
+});
+await attempt('E', async (s, d) => {
+  await s.open(await example('contact_sphere_on_block'));
+  const says = () => s.page.$$eval('.mp-message', all => all.map(x => x.innerText).join(' | '));
+  d.before = await says(); await s.page.click('#tree [data-m3-node="solid"]');
+  await s.page.fill('[data-m3-nl-prescribed] [name="name"]', ''); await s.page.press('[data-m3-nl-prescribed] [name="name"]', 'Enter'); await s.page.waitForTimeout(600); d.refused = await says();
+  await s.page.click('#tree [data-m3-node="solid:material"]'); const young = s.page.locator('#inspector input[data-m3-heat]').first();
+  await young.fill('2 GPa'); await young.press('Tab'); await s.page.waitForTimeout(700); d.taken = await says();
+  return d.refused !== d.before && d.taken === d.before;
 });
 await attempt('J', async (s, d) => {
   await s.open(optical); await s.page.evaluate(() => document.querySelector('#save-session').click()); await s.page.waitForSelector('#save-name-dialog[open] input');

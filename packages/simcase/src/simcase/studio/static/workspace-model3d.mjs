@@ -23,6 +23,7 @@ import {PRESTRESSED_RECORD,prestressedOf,prestressedRows,isPrestressedRecord,fre
 import {NONLINEAR_RECORDS,nonlinearRows,nonlinearOf,isNonlinearRecord,runWords as nonlinearRunWords} from './workspace-model3d-nonlinear.mjs';   // N1
 import {THERMO_RECORDS,thermoOf,isThermoRecord,thermoRows,thermoStudyRow,runWords as thermoRunWords} from './workspace-model3d-thermoelectric.mjs';
 import {WAVE_RECORDS,waveRows,waveOf,isWaveRecord,runWords as waveRunWords} from './workspace-model3d-wave.mjs';   // W1
+import {isRotatingRecord,rotatingRunWords} from './workspace-model3d-rotating.mjs';
 import {TRANSIENT,transientRows,studyRow,windowNote,isTransient} from './workspace-model3d-transient.mjs';   // T1 (H1)
 import {extrudeFields,extrudeSummary,newExtrude,profileProblem,profileWords} from './workspace-model3d-extrude.mjs';
 import {unitsOf,inSi} from './workspace-units.mjs';
@@ -365,7 +366,7 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checkin
   problem:!!meshOff&&(meshOff.feature_index===null||meshOff.feature_index===undefined)});
  const study=thermoOf(doc)?thermoStudyRow(doc):studyRow(doc);rows.push({key:'study',level:2,problem:false,...study});   // T1: Steady or Time dependent
  rows.push({key:'results',label:'Results',level:2,note:runs.length?`${runs.length} ${runs.length===1?'run':'runs'}`:'no run yet',problem:false});
- runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,...(isThermoRecord(r)?{labelKo:`해석 ${i+1} · ${thermoRunWords(r).ko}`}:{}),label:isThermoRecord(r)?`Run ${i+1} · ${thermoRunWords(r).en}`:isPrestressedRecord(r)?`Run ${i+1} · ${frequenciesTitle(r)}`:isWaveRecord(r)?`Run ${i+1} · ${waveRunWords(r)}`:isNonlinearRecord(r)?`Run ${i+1} · ${nonlinearRunWords(r)}`:r?.result===STRESS_RECORD||recordKind(r?.result)===ELASTIC_RECORD?`Run ${i+1} · Displacement (deformed) · von Mises stress`:recordKind(r?.result)===MODES_RECORD?`Run ${i+1} · ${SOLID_WORDS.en.run_modes}`:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));   // S1: a stress run's row
+ runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,...(isThermoRecord(r)?{labelKo:`해석 ${i+1} · ${thermoRunWords(r).ko}`}:isRotatingRecord(r)?{labelKo:`해석 ${i+1} · ${rotatingRunWords('ko')}`}:{}),label:isThermoRecord(r)?`Run ${i+1} · ${thermoRunWords(r).en}`:isPrestressedRecord(r)?`Run ${i+1} · ${frequenciesTitle(r)}`:isWaveRecord(r)?`Run ${i+1} · ${waveRunWords(r)}`:isNonlinearRecord(r)?`Run ${i+1} · ${nonlinearRunWords(r)}`:r?.result===STRESS_RECORD||recordKind(r?.result)===ELASTIC_RECORD?`Run ${i+1} · Displacement (deformed) · von Mises stress`:recordKind(r?.result)===MODES_RECORD?`Run ${i+1} · ${SOLID_WORDS.en.run_modes}`:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));   // S1: a stress run's row
  return rows;
 }
 

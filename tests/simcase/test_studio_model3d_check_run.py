@@ -103,3 +103,18 @@ def test_a_refusal_while_forming_answers_no_run_part(client):
         {"name": "ball", "type": "sphere", "cx": 30, "cy": 30, "cz": 500, "r": 10, "material": "Cu"})
     answer = check(client, doc)
     assert answer["ok"] is False and "run" not in answer
+
+
+def test_the_reader_s_warnings_come_with_the_check_of_every_kind(client):
+    """A contact document with a Young's modulus of 2e9 GPa: said before a run, and the reason once it is accepted."""
+    path = __import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase" / "contact_sphere_on_block.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    assert "warnings" not in check(client, doc)["run"]
+    polymer = doc["materials"]["polymer"]
+    polymer["youngs_modulus"] = "2e9 GPa"
+    found = check(client, doc)["run"]
+    assert found["ok"] is True
+    assert [(w["code"], w["path"], w["acknowledged"]) for w in found["warnings"]] == [
+        ("W-MAGNITUDE", "materials.polymer.youngs_modulus", None)]
+    polymer["youngs_modulus"] = {"value": "2e9 GPa", "accept": {"W-MAGNITUDE": "a rigid stand-in"}}
+    assert [w["acknowledged"] for w in check(client, doc)["run"]["warnings"]] == ["a rigid stand-in"]

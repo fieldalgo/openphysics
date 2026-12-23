@@ -182,7 +182,7 @@ await check('B-cancel-then-run', DOCS.slow, {}, async page => {
   const speeds = await page.$$eval('#rk-speed option', x => x.map(y => y.textContent)), runs = (await page.$$('[data-m3-node^="run:"]')).length;
   return {ok: seconds < 2 && !green(s.step) && s.state === null && runs === 1 && speeds.join() === '0 rpm,100 rpm', seconds, s, speeds, runs};
 });
-for (const [name, words, mesh] of [['unstable', /^Unstable at 55000 rpm/], ['bent', /static deformation is larger/, /^About [\d.]+ elements across the thickness: linear tetrahedra bend too stiffly/]]) await check(`C-${name}`, DOCS[name], {}, async page => {
+for (const [name, words, mesh] of [['unstable', /^Unstable at 55000 rpm/], ['bent', /static deformation is larger/, /^About [\d.]+ elements? across the thickness: linear tetrahedra bend too stiffly/]]) await check(`C-${name}`, DOCS[name], {}, async page => {
   await page.click('#m3-run'); await waitRun(page); await click(page, 'run:1'); await page.waitForSelector('[data-run-state]');
   const s = await state(page), said = (await messages(page)).join(' ');
   await click(page, 'study'); const after = await state(page), study = await page.innerText('#inspector');
