@@ -26,7 +26,9 @@ python -m simcase.studio            # then open http://127.0.0.1:8765/fit
    **Summary list (data.result)**, such as `derived.T`, whose entries the rows are, in order. `sigma` is on every row
    or on none.
 4. **Settings:** the level, forward or central differences, the number of starts (at most 4) and the most runs per
-   start (at most 400; by default the fit's 100 (n + 1), at most 400).
+   start (at most 400; by default the fit's 100 (n + 1), at most 400). **Strict** stops the fit at the first run
+   with a warning the document does not acknowledge (`fit(..., strict=True)`, `E-FIT-STRICT`); the spec the page
+   sends then carries `"strict": true`, which the page takes out before the fit.
 5. **Fit.** Every edit is checked by the fit's own checks before a run; a refusal names the fit's path, its words
    and, for a CSV row, the CSV line (the row's line in the file, blank lines counted). One fit runs at a time, in a child process, serially;
    **Cancel** ends it and nothing is kept: the server creates the run's temp folder and deletes it when the child
@@ -73,7 +75,10 @@ another document type is `E-CONTRACT` at `physics`.
   `interval reaches the lower bound` and `interval reaches the upper bound` when the record carries them. When a
   parameter's flags say it ended at a bound, every other interval carries "<name> ended at its bound; the other
   intervals hold only if that bound is right." (in the fit's study of such cases the intervals covered the truth in
-  82.5 % of draws, not 95 %).
+  82.5 % of draws, not 95 %). When the last run gave a warning the document does not acknowledge, every interval
+  carries "unacknowledged in the last run: <codes>", and a section **Warnings of the runs** lists each entry of the
+  fit's `run_warnings` (its code, path, acknowledgement, how many runs gave it, and its message verbatim). The fit's
+  `interval_note` (mesh and time-step error are not in the interval) is shown verbatim under the result.
 - **Goodness of fit** as the fit gives it (`goodness_of_fit`): with σ given, χ², its degrees of freedom, the reduced
   χ² and the probability; without σ, the residual standard deviation. When the fit's report says "the residuals are
   larger than sigma explains; the intervals assume that the model is right", the page shows that sentence. The page

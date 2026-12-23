@@ -5,7 +5,8 @@
 //   format  {values}              -> the page's text of each number shown on its own (G12b)
 //   spec    {inputs}              -> the spec the page sends for these inputs (G1, S1)
 //   plot    {record, band}        -> what the plot draws: rows, curve and band (G2, G12a, G14)
-//   view    {record, units}       -> the status, the band text, the parameter rows, the lines (G5, G7)
+//   view    {record, units}       -> the status, the band text, the parameter rows, the lines, the run warnings
+//                                    and the interval note (G5, G7, F23)
 //   session {document, spec, csvText, runs} -> {text, reopened: {records as JSON text}, views} (G5)
 //   left_out {record, lang}       -> the line of the points left out, the plot's SVG, the Korean keys missing (M9)
 // The argument is the URL of the Studio's static folder (the installed package's; the tests run without a checkout).
@@ -16,7 +17,7 @@ const M=await import(root+'fit-model.mjs');
 const request=JSON.parse(readFileSync(0,'utf8'));
 const view=(r,units={})=>({status:M.statusOf(r),band:M.bandText(r),bandReason:M.bandReason(r),rows:M.parameterRows(r,{units}),
  correlation:M.correlationRows(r),goodness:M.goodnessLines(r),misfit:M.misfitOf(r),identifiability:M.identifiabilityLines(r),summary:M.summaryLines(r),starts:M.startLines(r),
- svg:M.plotSvg(M.plotOf(r))});
+ warnings:M.runWarningLines?.(r)??null,note:M.intervalNoteOf?.(r)??null,svg:M.plotSvg(M.plotOf(r))});
 let answer;
 const a=request.action;
 if(a==='spec')answer=M.specOf(request.inputs);

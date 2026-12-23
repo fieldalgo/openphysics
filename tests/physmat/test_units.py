@@ -956,8 +956,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # until then.
     # I-CIRCLE-SIDES of the region documents (a circle meshed with the fewest sides, 16): 128 and 23 until then.
     # W-FIT-REPEATED-ROWS of simcase.fit (a row that two curves of one model hold alike): 129 and 53 until then.
-    assert len(codes) == 130
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
+    # E-FIT-STRICT of simcase.fit (a strict fit's run with an unacknowledged warning): 130 and 52 until then.
+    assert len(codes) == 131
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 53
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 54
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():

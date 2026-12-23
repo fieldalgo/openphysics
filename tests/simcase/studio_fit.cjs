@@ -133,3 +133,22 @@ test('G17: a parameter at its bound is named beside the other intervals, in Engl
  assert.deepEqual(M.parameterRows(record()).map(x=>x.boundNotes),[[],[]]);
  try{M.setLanguage('ko');assert.match(M.parameterRows(r)[0].boundNotes[0],/^q.*[\uac00-\ud7a3]/);}finally{M.setLanguage('en');}
 });
+
+test('F23 reader: an unacknowledged warning of the last run is named beside every interval; strict is sent when ticked',()=>{
+ const r=record();
+ r.fit.run_warnings=[{code:'W-MAGNITUDE',path:'materials.m.poisson_ratio',message:'outside the band',acknowledged:null,runs:9,last_run:true},
+  {code:'W-OTHER',path:'physics.h',message:'once',acknowledged:null,runs:1,last_run:false},
+  {code:'W-SEEN',path:'physics.h.x',message:'seen',acknowledged:'a model value',runs:9,last_run:true}];
+ r.fit.interval_note='the interval counts the data\'s noise only';
+ const rows=M.parameterRows(r);
+ assert.deepEqual(rows.map(p=>p.runWarning),['unacknowledged in the last run: W-MAGNITUDE','unacknowledged in the last run: W-MAGNITUDE']);
+ const lines=M.runWarningLines(r);
+ assert.equal(lines.length,3);
+ assert.match(lines[0],/^W-MAGNITUDE at materials\.m\.poisson_ratio \(unacknowledged\), in 9 of 9 run\(s\), the last run included: outside the band$/);
+ assert.match(lines[1],/not in the last run/);assert.match(lines[2],/acknowledged: a model value/);
+ assert.equal(M.intervalNoteOf(r),r.fit.interval_note);
+ const bare=record();assert.deepEqual(M.parameterRows(bare).map(p=>p.runWarning),[null,null]);assert.equal(M.intervalNoteOf(bare),null);
+ try{M.setLanguage('ko');assert.match(M.parameterRows(r)[0].runWarning,/[\uac00-\ud7a3]/);}finally{M.setLanguage('en');}
+ assert.equal(M.specOf({parameters:[],strict:true}).strict,true);
+ assert.equal('strict' in M.specOf({parameters:[]}),false);
+});
