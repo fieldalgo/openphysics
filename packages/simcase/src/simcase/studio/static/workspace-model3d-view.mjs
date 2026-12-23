@@ -77,8 +77,9 @@ import {EXPLICIT,explicitOf,isExplicitRecord,addExplicit,removeExplicit,explicit
  costText as explicitCostText,outputTimes,shownOutput,keptStep,keptText,timeLabel as explicitTimeLabel,quantitiesOf as exQuantitiesOf,
  fromRecord as exFromRecord,explicitSurface,scaleText as exScaleText,explicitValueRows,historyGraphs,warningRows as exWarningRows,stoppedBanner,stopNotice as exStopNotice,
  driveText,explicitCompareRows,probeText as exProbeText,STRINGS as EX_STRINGS,MAX_POISSON} from './workspace-model3d-explicit.mjs';
-const VW=WAVE_STRINGS.en;
 const XW=EX_STRINGS.en;
+import {isMoistureKind,isMoistureRecord,moistureWhat,moistureNote,moistureTimeTable,vonMisesNote,lastEntry,STRINGS as MOISTURE_STRINGS} from './workspace-model3d-moisture.mjs';
+const VW=WAVE_STRINGS.en,OW=MOISTURE_STRINGS.en;
 const NW=NL_STRINGS.en;
 const isSolidRecord=r=>r?.result===ELASTIC_RECORD||r?.result===MODES_RECORD||isNonlinearRecord(r)||isWaveRecord(r)||isExplicitRecord(r);   // X1   // W1: answered by their own modules too
 
@@ -439,6 +440,7 @@ export function createModel3dView(ctx){
      `<button type="submit">Set</button></fieldset></form><p class="muted">Both ends are study times; every heat source shares this window.</p>`:'');}
   if(selection==='heat:insulated')return `<h3>Insulated</h3><p>Every outer face that no fixed temperature names is insulated (no heat crosses it).</p>`;
   if(selection==='study'){const i=keptRunFor(doc,heat.records);
+   if(isMoistureKind(waveOf(doc)?.type))return `<h3>${esc(studyRow(doc).label)}</h3><p>${esc(studyRow(doc).note)}</p><p class="muted">${esc(OW.read_only)}</p>`;
    return `<h3>${esc(studyRow(doc).label)}</h3>`+studyControls()+`<p>Run meshes the component (Mesh 1, reused when unchanged) and solves ${esc(solvedPhysics(doc))} in a separate process.</p>`+
     `<p id="m3-study-conditions">${esc(studyConditionsText(doc,refused?null:check))}</p>`+      // Q12
     `<p id="m3-study-why">${esc(i>=0?keptRunText(i,heat.fresh):reason||'Ready to run.')}</p>`;}
@@ -566,7 +568,7 @@ export function createModel3dView(ctx){
    `<p class="muted">A roller takes one plane face normal to x, y or z. Fix one face, or add rollers on three faces normal to x, y and z.</p>`+
    `<div class="m3-actions">${modes?`<button type="button" data-m3-solid="structure">Switch to ${esc(SW.structure)}</button>`:`<button type="button" data-m3-solid="modes">Switch to ${esc(SW.modes)}</button>`}<button type="button" data-m3-solid="remove">Remove ${esc(modes?SW.modes:SW.structure)}</button></div>`;
   if(selection==='solid:material')return `<h3>${esc(modes?SW.modes_material:SW.elastic_material)}</h3><p class="muted">Each region's Young's modulus (Pa) and Poisson ratio (−1 < ν < 0.5)${modes?' and mass density (kg/m³)':''} come from its material, constant.</p>`+
-   Object.entries(doc.materials||{}).map(([n,p])=>heatField('E',n,`${n}, E`,p.youngs_modulus??'')+heatField('nu',n,`${n}, ν`,p.poisson_ratio??'')+(modes?heatField('rho',n,`${n}, ρ`,p.mass_density??''):'')).join('');
+   Object.entries(doc.materials||{}).map(([n,p])=>!p.orthotropic?heatField('E',n,`${n}, E`,p.youngs_modulus??'')+heatField('nu',n,`${n}, ν`,p.poisson_ratio??'')+(modes?heatField('rho',n,`${n}, ρ`,p.mass_density??''):''):orthotropicLine(n)).join('');
   if(selection==='solid:modes')return `<h3>${esc(SW.mode_count)}</h3><p class="muted">The number of lowest natural frequencies searched, 1 to ${MAXIMUM_MODES}.</p>`+refusedLine+heatField('modes','count',SW.mode_count,String(e.mode_count??''));
   let m=/^solid:support:(.+)$/.exec(selection);
   if(m&&e.supports?.[m[1]]!==undefined){const kind=e.supports[m[1]],axis=rollerAxis(m[1]);
@@ -580,7 +582,8 @@ export function createModel3dView(ctx){
   if(selection==='solid:free')return `<h3>${esc(SW.free)}</h3><p>Every outer face that no support${modes?'':' or load'} names is free.</p>`;
   return '';
  }
- const shownMode=i=>heat.mode.get(i)??1;
+ const orthotropicLine=n=>`<p class="muted">${esc(n)}: ${esc(OW.orthotropic_note)}</p>`;   // no fields for its record
+ const shownMode=i=>heat.mode.get(i)??(isMoistureRecord(heat.records[i])?lastEntry(heat.records[i]):1);
  // N1: the load step shown per run (the last when none was chosen) and the quantity of a nonlinear record
  const shownStep=i=>heat.step.get(i)??lastStep(heat.records[i]);
  const nlFieldOf=r=>heat.nlField.get(r.result)??nlQuantitiesOf(r)[0].field;
@@ -696,6 +699,9 @@ export function createModel3dView(ctx){
   [NAVIER_STOKES3D]:'Steady incompressible flow with convection (flow.navier_stokes3d): Newton steps from the Stokes field, on the same P2-P1 tetrahedra and conditions; each fluid also needs its mass density. Every outer face without a condition is stress free. Studio solves at most 10,000 tetrahedra (after the corner split) and shows an estimate before the solve; a larger mesh runs with Python or the command line.'});
  function waveSettings(){
   const e=waveOf(doc),t=e.type,refusedLine=check?.run?.ok===false?`<p class="m3-refused">${esc(check.run.refused)}</p>`:heat.failure?.message?`<p class="m3-refused">${esc(heat.failure.message)}</p>`:'';
+  if(isMoistureKind(t)){const rows=waveRows(doc,check);   // opened from a file: shown, not edited
+   return `<h3>${esc(waveKindName(t))}</h3><p class="muted">${esc(moistureWhat(t))}</p>`+refusedLine+
+    `<table class="m3-values" id="m3-moisture-inputs"><tbody>${rows.slice(1).map(r=>`<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.note)}</td></tr>`).join('')}</tbody></table><p class="muted">${esc(OW.read_only)}</p>`;}
   const list=v=>(v||[]).join(', ');
   const freq=()=>heatField('wf','frequency',t===PRESSURE||t===PIEZO_HARMONIC?`${VW.frequencies} (Hz, kHz, MHz or GHz; a list for several)`:VW.frequency,
    typeof e.frequency==='object'&&e.frequency?`${(e.frequency.values||[]).join(', ')} ${e.frequency.unit??''}`.trim():String(e.frequency??''));
@@ -822,9 +828,12 @@ export function createModel3dView(ctx){
    heatField('wbc',`${m[1]}:${m[2]}`,'Value',e[m[1]][m[2]])+`<div class="m3-actions"><button type="button" data-m3-wave-unbc="${esc(m[1])}" data-m3-wave-unbc-name="${esc(m[2])}">Delete</button></div>`;
   return refusedLine;
  }
+ // von Mises stress does not judge orthotropic materials: said beside the values of every run that has them
+ const vonMisesLine=r=>vonMisesNote(r.values)?`<p class="muted" id="m3-von-mises">${esc(vonMisesNote(r.values))}</p>`:'';
  function waveRunPage(i,rec){     // W1
   const r=rec,unit=runLengthUnit(rec),live=heat.live[i],u=shownUnit(unit),same=keptRunFor(doc,heat.records)===i;
-  const field=waveFieldOf(r),q=waveQuantityOf(r,field),menu=menuOf(r),entry=shownMode(i),note=quantityNote(field);
+  const field=waveFieldOf(r),q=waveQuantityOf(r,field),menu=menuOf(r),entry=shownMode(i),moist=isMoistureRecord(r),note=moist?moistureNote(field,r.values):quantityNote(field);
+  const times=moist?moistureTimeTable(r.values):null;
   const noFields=r.result===DRIVEN_RECORD&&r.values.fields_saved===false;
   return `<h3>Run ${i+1} · ${esc(waveRunWords(r))}</h3>`+
    (menu.length?`<label class="m3-field">${esc(menuWord(r))} <select id="m3-mode" data-m3-wave-entry>${menu.map(x=>`<option value="${x.index}"${x.index===entry?' selected':''}>${esc(x.label)}</option>`).join('')}</select></label>`:'')+
@@ -833,6 +842,8 @@ export function createModel3dView(ctx){
    (r.result===DRIVEN_RECORD?`<table class="m3-values" id="m3-scattering"><thead><tr><th scope="col">S</th><th scope="col">|S|</th><th scope="col">dB</th><th scope="col">Phase</th></tr></thead><tbody>`+
     scatteringRows(r.values).map(row=>`<tr>${row.map((c,k)=>k===0?`<th scope="row">${esc(c)}</th>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')+`</tbody></table>`:'')+
    `<table class="m3-values" id="m3-values"><tbody>${waveValueRows(r.values,r.result).map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+
+   (times?`<table class="m3-values" id="m3-times"><thead><tr>${times.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${times.rows.map((row,k)=>`<tr${k+1===entry?' aria-current="true"':''}>${row.map((c,j)=>j===0?`<th scope="row">${esc(c)}</th>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`:'')+
+   vonMisesLine(r)+
    (isComplexRecord(r)?`<p class="muted" id="m3-convention">${esc(VW.convention)}</p>`:'')+solidRunFoot(i,r,live,u,same)+
    `<p class="m3-exports">Export: ${live&&!noFields?`<a href="/api/model3d/runs/${esc(live)}/export/surface.csv?field=${field}${menu.length?`&amp;mode=${entry}`:''}" download>Surface ${esc(q?.label??field)} (CSV)</a> · `:''}`+
    `${live&&r.result===DRIVEN_RECORD?`<a href="/api/model3d/runs/${esc(live)}/export/scattering.csv" download>S-parameters (CSV)</a> · `:''}<button type="button" data-m3-run-act="json">Run (JSON)</button></p>`;
@@ -945,7 +956,7 @@ export function createModel3dView(ctx){
    `<table class="m3-values" id="m3-values"><tbody>${nonlinearValueRows(r.values,r.document,r.result).map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+
    (stepped?`<table class="m3-values" id="m3-steps"><thead><tr>${stepHeader(r.result).map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>`+
     stepRows(r.values,r.result).map(row=>`<tr${+row[0]===step?' aria-current="true"':''}>${row.map((c,k)=>k===0?`<th scope="row">${esc(c)}</th>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')+`</tbody></table><p class="muted" id="m3-step-note">${esc(NW.step_note)}</p>`:'')+
-   `<p class="muted" id="m3-corner">${esc(CORNER_NOTE)}</p>`+solidRunFoot(i,r,live,u,same)+
+   vonMisesLine(r)+`<p class="muted" id="m3-corner">${esc(CORNER_NOTE)}</p>`+solidRunFoot(i,r,live,u,same)+
    `<p class="m3-exports">Export: ${live&&field!=='displacement'?`<a href="/api/model3d/runs/${esc(live)}/export/surface.csv?field=${field}${stepped?`&amp;step=${step}`:''}" download>Surface ${esc(q.label)} (CSV)</a> · `:''}`+
    `${live&&r.result===FINITE_RECORD?`<a id="m3-curve-csv" href="/api/model3d/runs/${esc(live)}/export/force_displacement.csv" download>${esc(NW.export_curve)}</a> · `:''}<button type="button" data-m3-run-act="json">Run (JSON)</button></p>`;
  }
@@ -977,7 +988,7 @@ export function createModel3dView(ctx){
    `<label class="m3-field">Colour by <select id="m3-quantity" data-m3-stress-field>${STRUCTURE_QUANTITIES.map(x=>`<option value="${x.field}"${x.field===field?' selected':''}>${esc(x.label)}</option>`).join('')}</select></label>`+
    (needsServer(field)&&!live?`<p class="muted" id="m3-field-why">${esc(stressRecomputeText(field))}</p>`:'')+
    `<table class="m3-values" id="m3-values"><tbody>${structureValueRows(r.values,r.document).map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+
-   `<p class="muted" id="m3-corner">${esc(CORNER_NOTE)}</p>`+solidRunFoot(i,r,live,u,same)+
+   vonMisesLine(r)+`<p class="muted" id="m3-corner">${esc(CORNER_NOTE)}</p>`+solidRunFoot(i,r,live,u,same)+
    `<p class="m3-exports">Export: ${live?`<a href="/api/model3d/runs/${esc(live)}/export/surface.csv?field=${field}" download>Surface ${esc(q.label)} (CSV)</a> · `:''}<button type="button" data-m3-run-act="json">Run (JSON)</button></p>`;
  }
  function modesRunPage(i,rec){     // M1
@@ -1010,7 +1021,7 @@ export function createModel3dView(ctx){
    `<p class="muted">A roller takes one plane face normal to x, y or z. Fix one face, or add rollers on three faces normal to x, y and z.</p>`+
    `<div class="m3-actions"><button type="button" data-m3-mechanics="remove">Remove Solid mechanics</button></div>`;
   if(selection==='mech:material')return `<h3>Elastic material</h3><p class="muted">Each region's Young's modulus (Pa), Poisson ratio (−1 < ν < 0.5) and linear expansion coefficient (1/K, signed) come from its material, constant.</p>`+
-   Object.entries(doc.materials||{}).map(([n,p])=>heatField('E',n,`${n}, E`,p.youngs_modulus??'')+heatField('nu',n,`${n}, ν`,p.poisson_ratio??'')+heatField('alpha',n,`${n}, α`,p.linear_expansion_coefficient??'')).join('');
+   Object.entries(doc.materials||{}).map(([n,p])=>!p.orthotropic?heatField('E',n,`${n}, E`,p.youngs_modulus??'')+heatField('nu',n,`${n}, ν`,p.poisson_ratio??'')+heatField('alpha',n,`${n}, α`,p.linear_expansion_coefficient??''):orthotropicLine(n)).join('');
   const m=/^mech:support:(.+)$/.exec(selection);
   if(m&&h?.supports?.[m[1]]!==undefined){const kind=h.supports[m[1]],axis=rollerAxis(m[1]);
    return `<h3>${esc(labels[m[1]])}</h3><p>On <code>${esc(m[1])}</code>: ${kind==='fixed'?'u = 0 in all directions.':`the normal component${axis?` (u_${axis})`:''} is 0; the face is free to slide.`}</p>`+
@@ -1028,7 +1039,7 @@ export function createModel3dView(ctx){
    `<label class="m3-field">Colour by <select id="m3-quantity" data-m3-stress-field>${STRESS_QUANTITIES.map(x=>`<option value="${x.field}"${x.field===heat.stressField?' selected':''}>${esc(x.label)}</option>`).join('')}</select></label>`+
    (needsServer(heat.stressField)&&!live?`<p class="muted" id="m3-field-why">${esc(stressRecomputeText(heat.stressField))}</p>`:'')+
    `<table class="m3-values" id="m3-values"><tbody>${[...stressValueRows(r.values,r.document,u),...valuesRows(withExtremes(r.values,live&&heat.liveValues?.get(live)),unit,{})].map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+
-   `<p class="muted" id="m3-corner">${esc(CORNER_NOTE)}</p>`+
+   vonMisesLine(r)+`<p class="muted" id="m3-corner">${esc(CORNER_NOTE)}</p>`+
    `<p class="muted" id="m3-sign">${esc(HEAT_RATE_SIGN)}</p>`+
    `<p class="muted">Mesh: ${r.mesh.nodes.toLocaleString('en-US')} nodes, ${r.mesh.tetrahedra.toLocaleString('en-US')} tetrahedra (${esc(r.mesh.route)}).${same?' These are the current inputs.':' The inputs have changed since this run.'}</p>`+
    `<div class="m3-actions">${same?'':'<button type="button" data-m3-run-act="inputs">Use this run\'s inputs</button>'}${live?'':'<button type="button" data-m3-run-act="recompute">Recompute</button>'}</div>`+
