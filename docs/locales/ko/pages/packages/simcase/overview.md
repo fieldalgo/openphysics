@@ -648,6 +648,7 @@ script / CLI  ->  runs the document      simcase.run
 | 판·쉘 문서 | [Contract](../../../../../packages/simcase/mechanics_shell.md) | [한국어](mechanics_shell.md) |
 | 판·쉘 진동수·좌굴 문서 | [Contract](../../../../../packages/simcase/mechanics_shell_modes.md) | [한국어](mechanics_shell_modes.md) |
 | 골조 문서 | [Contract](../../../../../packages/simcase/frame3d.md) | [한국어](frame3d.md) |
+| 공개된 문제를 문서로 풀기 | [Comparison](../../../../../packages/simcase/verification_documents.md) | [한국어](verification_documents.md) |
 | 추적 문서 | [Contract](../../../../../packages/simcase/tracing3d.md) | [한국어](tracing3d.md) |
 | 정상 열전도 문서 | [Contract](../../../../../packages/simcase/thermal_steady2d.md) | [한국어](thermal_steady2d.md) |
 | 정상 열전도 검증 | [Report](../../../../../packages/simcase/thermal_simcase_independent_validation.md) | [한국어](thermal_simcase_independent_validation.md) |

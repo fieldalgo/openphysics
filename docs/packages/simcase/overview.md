@@ -1023,6 +1023,7 @@ script / CLI  ->  runs the document      simcase.run
 | Plate and shell documents | [Contract](mechanics_shell.md) | [한국어](../../locales/ko/pages/packages/simcase/mechanics_shell.md) |
 | Plate and shell frequencies and buckling | [Contract](mechanics_shell_modes.md) | [한국어](../../locales/ko/pages/packages/simcase/mechanics_shell_modes.md) |
 | Frame documents | [Contract](frame3d.md) | [한국어](../../locales/ko/pages/packages/simcase/frame3d.md) |
+| Published problems as documents | [Comparison](verification_documents.md) | [한국어](../../locales/ko/pages/packages/simcase/verification_documents.md) |
 | Tracing documents | [Contract](tracing3d.md) | [한국어](../../locales/ko/pages/packages/simcase/tracing3d.md) |
 | Steady heat documents | [Contract](thermal_steady2d.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_steady2d.md) |
 | Steady heat validation | [Report](thermal_simcase_independent_validation.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_simcase_independent_validation.md) |

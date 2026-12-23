@@ -69,6 +69,8 @@ Otherwise `available` is false and `reason` says why. The authors' range is wide
 
 ## Validation
 
+[Published problems as documents](verification_documents.md) compares this page's documents with published values.
+
 Registered on 2026-12-23, before the implementation. Tests: `tests/simcase/test_mechanics_crack3d.py`; ν = 0.3, h is `element_size`, Linux, Python 3.12.
 
 | Check | Case | Threshold | Measured |
