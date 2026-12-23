@@ -167,6 +167,20 @@ of nodes below zero.
     without, 5e-15 of exact (both stopped at the floor before). Rounding noise and then 1 from t = 5 s, inside the
     noise's window: 3.4e-14, the jump's step leaving the window and the probe cutting for it (50 cuts), no warning
     (before that change: −4.6e-13 by the error control and one warning naming [0, 5.00001] s).
+  - **Measured after the noise-window change (post hoc).** Rounding noise `sin(t)**2 + cos(t)**2 - 1` with a pulse
+    of 1 for 2, 3 or 5 s at 12 positions from 20.3 s to 85.1 s, outputs [0, 100] s (4 × 4 cells): as one source,
+    every pulse within 3.5e-7 (it was lost in 35 of 36 runs, without a warning), at most 103 cuts; with the noise in
+    one region and the pulse in the other region of one source, within 1.7e-6, at most 163 cuts; noise alone: no
+    cut, no warning. The only warnings are the step-floor ones that the same runs without the noise give too. As an
+    inward flux of 1 on a tag the case is **registered, not met**: 33 of the 36 runs stop at the step floor with the
+    probe's sentence, with the noise or without it (the flux into the boundary cells jumps by more than the error
+    control accepts at the floor), and the other 3 are within 1.3e-8; a flux pulse of 1e-3 is within 8.4e-8 in all
+    36. Rounding noise scaled to 1e-10 beside a pulse of 1 for 30-33 s: the pulse within 1.3e-7, no warning (it gave
+    one "changed" warning per window, 31 and 53 in one run). The same noise of 1e-3 alone: one warning that it does
+    not settle, none that it changed. The deterministic n(t) = A (frac(1e4 sin(12345.678 t)) − 0.5) is smooth below
+    about 1e-9 s: beside the pulse (A = 1e-10) the pulse is within 1.3e-10 with one "does not settle" warning; alone
+    with A = 1e-3 the error control drives the steps down to where the probe follows it, and after 60 s of wall time
+    the run is at t = 3.8e-5 s with a "switches often" warning.
   - **What the probe asks of a callable.** It calls the data about 2.4 times as often as the steps alone do (sin² t at
     the default tolerances, 1 × 1 cell: 13,598 calls against 5,697; 7.4 times at tolerances 1e-3), and not in
     increasing time within a step (2,051 calls are earlier than the one before): a callable that keeps a history
