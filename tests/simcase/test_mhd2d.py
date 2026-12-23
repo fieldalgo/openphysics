@@ -349,3 +349,25 @@ def test_d15_thick_walls_do_not_change_the_numbers_of_the_liquid(solved):
     thick = solved["mhd_duct_thick_walls"]
     assert thick.hartmann_number() == pytest.approx(thin.hartmann_number(), rel=1e-12)
     assert thick.solved.hydraulic_diameter == pytest.approx(thin.solved.hydraulic_diameter, rel=1e-12)
+
+
+# -- D8: refusals that need the mesh or the solve -----------------------------------------------------------------
+
+COARSE = {"mesh": {"element_size": "10 mm"}}
+
+
+@pytest.mark.parametrize("tree, changes, code, path, message", [
+    (INSULATED, {**COARSE, FLOW+"prescribed_electric_potential": {"top": "1 V", "left": "0 V"}}, "E-CONTRACT",
+     "physics.flow", "touches another electrode"),
+    (INSULATED, {**COARSE, FLOW+"velocity_symmetry": ["bottom", "top", "left", "right"]}, "E-CONTRACT",
+     "physics.flow", "no wall"),
+    (INSULATED, {**COARSE, FLOW+"wall_sheet_conductance": {"top": "1 S", "lid": "2 S"},
+                 "geometry.components.duct.selections": {"lid": {"boundary": "top"}}}, "E-CONTRACT",
+     FLOW+"wall_sheet_conductance.lid", "share an edge"),
+    (BRAKE, {"mesh": {"element_size": "5 mm"}, FLOW+"prescribed_velocity.left": ["900 m/s", "0 m/s"]}, "E-DOMAIN",
+     "physics.flow", "steps"),
+])
+def test_d8_refusals_that_need_the_mesh_or_the_solve(tree, changes, code, path, message):
+    with pytest.raises(DocumentError, match=message) as error:
+        run(changed(tree, changes))
+    assert [(d.code, d.path) for d in error.value.diagnostics if d.severity == "error"] == [(code, path)]

@@ -143,7 +143,7 @@ Registered before the kinds were judged; every gate is met.
 | D5 | Channel behind an inlet, Ha 20: pressure gradient; spanwise field, against Hartmann's flow | 4.7e-4; 1e-14 | 1e-2 |
 | D6 | Without a field, against `flow.navier_stokes2d` and `flow.stokes2d` | 1.2e-15 | 1e-9 |
 | D7 | The same document in other units | 0 | 1e-12 |
-| D8 | Refusals | 21 cases, code and path as registered | as listed |
+| D8 | Refusals | 25 cases, code and path as registered | as listed |
 | D9 | The control written in a warning, pasted in, silences it | three documents | as listed |
 | D10 | Saved, repeated, and repeated in a new process | equal but for the times | equal |
 | D11 | Power balance of the examples | ≤ 1.0e-11 | 1e-8 |
