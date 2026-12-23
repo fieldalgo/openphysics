@@ -13,7 +13,7 @@ name: CAD on macOS and Windows
 # within the limit, its CAD_TRANSFER refusal, version 14 records to the bit), the broken STEP and IGES files
 # (test_studio_cad_broken_files.py, 172 files in 4 tests, with the answers recorded on Linux), the import's
 # unit and size tests (18 and 5), revolved lines read as cylinders, cones and planes
-# (test_studio_cad_revolved_lines.py, 49 tests) and the stop of a CAD request (test_studio_cad_cancel.py, 7 tests: the
+# (test_studio_cad_revolved_lines.py, 50 tests) and the stop of a CAD request (test_studio_cad_cancel.py, 7 tests: the
 # system's way to end a process with the ones it started, a process group on macOS and a process tree on
 # Windows, that a stopped request's child process ends too, and a request past its limit), plus the worker's own Node
 # checks. It runs on manual dispatch and on main pushes that
@@ -134,7 +134,7 @@ jobs:
           suite = suite if suite.tag == "testsuite" else suite.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          assert counts == {"tests": 134, "failures": 0, "errors": 0, "skipped": 0}, "every CAD case must run and pass"
+          assert counts == {"tests": 135, "failures": 0, "errors": 0, "skipped": 0}, "every CAD case must run and pass"
           PY
       - name: Run the worker's Node checks
         run: node --test tests/simcase/studio_cad_worker_v8.cjs
