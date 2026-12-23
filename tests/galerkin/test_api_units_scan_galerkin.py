@@ -842,6 +842,11 @@ def _johnson_champoux_allard():
                                        ambient_temperature=293.15, static_thermal_permeability=3e-9, frame_mass_density=12.0)
 
 
+def _frame_resonance():
+    from galerkin.porous_acoustics import frame_resonance_frequency
+    return frame_resonance_frequency, dict(thickness=0.02, frame_mass_density=46.0, youngs_modulus=214e3, poisson_ratio=0.3)
+
+
 def _delany_bazley_miki():
     from galerkin.porous_acoustics import DelanyBazleyMiki
     return DelanyBazleyMiki, dict(airflow_resistivity=1.8e4)
@@ -2868,6 +2873,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # porous absorbers (2026-12-23)
                 "galerkin.porous_acoustics:JohnsonChampouxAllard": _johnson_champoux_allard,
                 "galerkin.porous_acoustics:DelanyBazleyMiki": _delany_bazley_miki,
+                "galerkin.porous_acoustics:frame_resonance_frequency": _frame_resonance,
                 "galerkin.porous_acoustics:JohnsonChampouxAllard.effective_fluid":
                     _porous_method(_johnson_champoux_allard, "effective_fluid"),
                 "galerkin.porous_acoustics:DelanyBazleyMiki.effective_fluid": _porous_method(_delany_bazley_miki, "effective_fluid"),

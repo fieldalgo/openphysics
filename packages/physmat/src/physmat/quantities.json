@@ -290,6 +290,7 @@
   "W-TRANSMISSION-END": {"severity": "warning", "en": "A sound transmission loss is not the usual one: its end reflects, or more power leaves there than arrives.", "ko": "음향 투과 손실이 보통의 값이 아님: 끝이 반사하거나, 들어온 것보다 큰 파워가 나감."},
   "W-POROUS-RANGE": {"severity": "warning", "en": "A porous sound absorber is outside the range of its model.", "ko": "다공성 흡음재가 모델의 적용 범위 밖에 있음."},
   "W-POROUS-MESH": {"severity": "warning", "en": "The mesh does not resolve the sound wave inside a porous absorber.", "ko": "메시가 다공성 흡음재 안의 음파를 분해하지 못함."},
+  "W-POROUS-FRAME": {"severity": "warning", "en": "A wall that may vibrate touches a porous absorber whose model has a frame that does not follow it.", "ko": "진동할 수 있는 벽이, 골격이 벽을 따라 움직이지 않는 모델의 다공성 흡음재에 닿아 있음."},
   "W-ABSORPTION-PLANE-WAVE": {"severity": "warning", "en": "A sound absorption coefficient is asked for where the sound may not be a plane wave.", "ko": "평면파가 아닐 수 있는 곳에서 흡음 계수를 구함."},
   "W-PERFORATED-PLATE-RANGE": {"severity": "warning", "en": "A perforated plate is outside the range of its model.", "ko": "타공판이 모델의 적용 범위 밖에 있음."},
   "W-PERFORATED-PLATE-LEVEL": {"severity": "warning", "en": "The sound is so loud that jets at the holes of a perforated plate would add to its resistance.", "ko": "소리가 커서 타공판 구멍의 제트가 저항을 늘리는 수준임."},

@@ -232,6 +232,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-LOW-MACH`, `W-SHORT-END-TIME`, `W-WEAK-SHOCK-LIMITER` | 가장 큰 유입 마하수가 0.2 미만이거나(또는 실행이 엔진의 저마하 경고로 끝남), 단일 연구가 영역을 한 번 지나는 시간보다 짧거나, 기본 제한자에 압력비 1.3 미만의 도약이 있는 `flow.compressible2d` 문서([압축성 유동](compressible_flow2d.md#유입유출-조건의-오용)) |
 | `W-POROUS-RANGE` | 다공성 흡음재가 적힌 주파수에서 모델의 범위 밖이거나 점성 길이가 열 길이보다 긴 `acoustics.pressure3d`·`acoustics.thermoviscous2d` 문서; `physics.<name>.porous_regions.<region>` 경로([다공성 흡음재](acoustics_porous_regions.md#경고와-거절)) |
 | `W-POROUS-MESH` | 같은 문서에서 가장 높은 주파수일 때 다공성 영역의 가장 긴 변이 재료 안의 파동에 비해 너무 김; `mesh.element_size` 경로 |
+| `W-POROUS-FRAME` | 같은 문서에서 `outward_normal_velocity`가 다공성 영역의 면을 구동함. 진동하는 벽 위의 골격은 함께 움직이지만 모델은 이를 다루지 않음; `physics.<name>.porous_regions.<region>` 경로([골격이 중요할 때](../galerkin/porous_acoustics.md#골격이-중요할-때)) |
 | `W-ABSORPTION-PLANE-WAVE` | `absorption`이 있는 같은 문서에서 그 경계의 소리가 평면파가 아니거나(계수를 주지 않음) 주파수가 첫 차단 주파수보다 높음; `physics.<name>.absorption` 경로([결과](acoustics_porous_regions.md#결과)) |
 | `W-PERFORATED-PLATE-RANGE` | 타공판이 모델의 범위 밖인 `acoustics.thermoviscous2d` 문서; `physics.<name>.perforated_plates.<plate>` 경로([타공판](acoustics_perforated_plates.md#경고와-거부)) |
 | `W-PERFORATED-PLATE-LEVEL` | 같은 문서에서, 풀이 뒤에, 구멍 안의 기체가 빨라 제트가 판의 저항을 10 % 넘게 늘린다고 추정될 때([큰 소리](acoustics_perforated_plates.md#큰-소리)) |

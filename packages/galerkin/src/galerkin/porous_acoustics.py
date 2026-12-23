@@ -22,7 +22,7 @@ import numpy as np
 from ._public import refuse_text
 from .core.checks import positive_real
 
-__all__ = ["DelanyBazleyMiki", "JohnsonChampouxAllard", "PorousMaterialWarning"]
+__all__ = ["DelanyBazleyMiki", "JohnsonChampouxAllard", "PorousMaterialWarning", "frame_resonance_frequency"]
 
 #: frequency over airflow resistivity (m^3/kg) of Miki's fitted data: a warning outside, a refusal where Re rho <= 0
 MIKI_RANGE = (0.01, 1.0)
@@ -42,6 +42,8 @@ PERMEABILITY_RANGE = (0.05, 1e4)
 GAS_TOLERANCE = 1e-2
 #: |k| h of an element in a porous region, k the material's wavenumber, above which a solve warns: linear, quadratic
 LARGEST_MATERIAL_STEP = {1: 0.3, 2: 1.0}
+#: -Im Z over Re Z of a thin layer on an absorber from which it is taken for a sheet with a mass
+SHEET_RATIO = 10.0
 
 
 class PorousMaterialWarning(UserWarning):
@@ -178,6 +180,42 @@ class JohnsonChampouxAllard(_Porous):
             total = self.frame_mass_density + phi * rho0
             density = (total * density - rho0 ** 2) / (total + density - 2 * rho0)
         return complex(density), complex(bulk)
+
+
+def frame_resonance_frequency(*, thickness, frame_mass_density, youngs_modulus, poisson_ratio):
+    """The first resonance (Hz) of the frame of a layer of ``thickness`` (m) that is bonded to a wall and free at its face:
+    sqrt(P / frame_mass_density) / (4 thickness), P = E (1 - nu) / ((1 + nu) (1 - 2 nu)), in vacuum and without losses.
+
+    Rigid and limp frames have no such resonance: with a stiff foam and this frequency in the band their absorption can be wrong
+    by up to about 0.5."""
+    nu = poisson_ratio
+    refuse_text("poisson_ratio", nu)
+    if isinstance(nu, (bool, np.bool_)) or not -1 < nu < 0.5:
+        raise ValueError(f"poisson_ratio lies between -1 and 0.5, not {nu!r}")
+    stiff = _positive("youngs_modulus", youngs_modulus) * (1 - nu) / ((1 + nu) * (1 - 2 * nu))
+    return float(np.sqrt(stiff / _positive("frame_mass_density", frame_mass_density)) / (4 * _positive("thickness", thickness)))
+
+
+def lies_on(sides, cells):
+    """Whether any of ``sides`` (S, d) is a side of one of ``cells`` (C, d + 1), node numbers. For the solvers; not in ``__all__``."""
+    cells, d = np.asarray(cells), np.asarray(sides).shape[1]
+    own = {tuple(sorted(s)) for s in np.asarray(sides).tolist()}
+    near = cells[np.isin(cells, np.asarray(sides)).sum(axis=1) >= d]
+    return any(tuple(sorted(c[:i] + c[i + 1:])) in own for c in near.tolist() for i in range(d + 1))
+
+
+def moving_wall_text(region):
+    """What a velocity-driven face on ``region`` means for a frame that is rigid or limp. For the solvers; not in ``__all__``."""
+    return (f"it drives the porous region {region!r}, whose model has a frame that does not follow a wall. If this is a wall that vibrates "
+            "with the absorber on it, the frame moves too and can ring: the sound was found 1 dB off for soft wool and 10 dB or more for "
+            "stiff foam. For gas that enters the absorber there is nothing to change")
+
+
+def sheet_text(region):
+    """The same for a thin layer whose impedance is a mass."""
+    return (f"it is a mass on the porous region {region!r}. If it is a film or sheet bonded to the absorber, it sits on the spring of the "
+            "frame, which a rigid or limp frame leaves out: the absorption was found up to 0.9 off, for soft wool too. For a sheet that "
+            "touches it loosely, or with a gap, there is nothing to change")
 
 
 def region_fluids(porous_regions, regions, region_names, longest_edge, frequency, fluid, order, stacklevel):
