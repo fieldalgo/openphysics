@@ -694,8 +694,15 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
     for (hub, around) in partners.iter().enumerate() {
         groups.extend(apart_groups(bodies, around).into_iter().map(|members| Group { hub, members }));
     }
+    // (hub, partner) -> its group and the partner's place in it
+    let mut place: std::collections::HashMap<(usize, usize), (usize, usize)> = std::collections::HashMap::new();
+    for (g, group) in groups.iter().enumerate() {
+        for (k, &m) in group.members.iter().enumerate() {
+            place.insert((group.hub, m), (g, k));
+        }
+    }
     type Grouped = (Result<Vec<(Vec<Piece>, Option<Vec<Piece>>)>, String>, bool);
-    let grouped: Vec<Grouped> = each_at_once(groups.len(), |g| {
+    let run_group = |g: usize| -> Grouped {
         let Group { hub, members } = &groups[g];
         let (h, tools) = (bodies[*hub], members.iter().map(|&m| bodies[m]).collect::<Vec<_>>());
         let owned: Vec<kernel::Body> = tools.iter().map(|&t| t.clone()).collect();
@@ -718,13 +725,48 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
             };
             (found.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)), cleared)
         })
-    });
-    // (hub, partner) -> its group and the partner's place in it
-    let mut place: std::collections::HashMap<(usize, usize), (usize, usize)> = std::collections::HashMap::new();
-    for (g, group) in groups.iter().enumerate() {
-        for (k, &m) in group.members.iter().enumerate() {
-            place.insert((group.hub, m), (g, k));
-        }
+    };
+    // The kernel calls of a pair, given the pieces its groups answered (ga for a, gb for b) and whether a
+    // group cleared it of overlap. The intersection and the two imprints are independent kernel calls,
+    // each answering the same on any of the kernel's pooled kernels: they run at once (`at_once`), and
+    // their answers are read in the order the pair was decided one call after another, the imprints'
+    // only where there is no overlap, b's only after a's succeeded.
+    type Answer = (
+        Option<kernel::Result<Option<kernel::Body>>>,
+        std::thread::Result<Result<Vec<Piece>, String>>,
+        std::thread::Result<Result<Vec<Piece>, String>>,
+    );
+    let ask = |k: usize, ga: Option<Vec<Piece>>, gb: Option<Vec<Piece>>, cleared: bool| -> Answer {
+        let (i, j) = pairs[k];
+        let (a, b) = (bodies[i], bodies[j]);
+        std::thread::scope(|s| {
+            let pb = gb.is_none().then(|| at_once(s, || pieces(b, a, false)));
+            let pa = ga.is_none().then(|| at_once(s, || pieces(a, b, true)));
+            let common = (!cleared).then(|| kernel::boolean(a, b, BoolOp::Intersect));
+            let pa = pa.map_or_else(|| Ok(Ok(ga.expect("from its group"))), |h| h.join());
+            let pb = pb.map_or_else(|| Ok(Ok(gb.expect("from its group"))), |h| h.join());
+            (common, pa, pb)
+        })
+    };
+    // The pairs no group holds on either side are asked beside the groups, on the same threads; the
+    // others once the groups have answered.
+    let alone: Vec<usize> = (0..pairs.len()).filter(|&k| {
+        let (i, j) = pairs[k];
+        !place.contains_key(&(i, j)) && !place.contains_key(&(j, i))
+    }).collect();
+    enum Done {
+        Group(Grouped),
+        Pair(Answer),
+    }
+    let mut first = each_at_once(groups.len() + alone.len(), |t| {
+        if t < groups.len() { Done::Group(run_group(t)) } else { Done::Pair(ask(alone[t - groups.len()], None, None, false)) }
+    })
+    .into_iter();
+    let grouped: Vec<Grouped> = first.by_ref().take(groups.len()).map(|d| match d { Done::Group(g) => g, Done::Pair(_) => unreachable!("groups come first") }).collect();
+    let mut asked: Vec<Option<Answer>> = (0..pairs.len()).map(|_| None).collect();
+    for (&k, d) in alone.iter().zip(first) {
+        let Done::Pair(answer) = d else { unreachable!("pairs come after the groups") };
+        asked[k] = Some(answer);
     }
     // x's pieces toward y from a group: x's own group pass with y in it, else y's with x in it where
     // x's side came back as whole faces. A group's answer is taken only where every piece is a whole face
@@ -745,31 +787,18 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
         grouped[g].0.as_ref().ok().and_then(|found| found[k].1.clone()).and_then(|found| whole_of_x(x, found))
     };
     let cleared = |i: usize, j: usize| [(i, j), (j, i)].iter().any(|key| place.get(key).is_some_and(|&(g, _)| grouped[g].1));
-    // The kernel calls of the pairs that no group answered, on up to as many threads as the machine
-    // has cores; each result is read below in the pairs' order, as one call after another read them.
-    type Answer = (
-        Option<kernel::Result<Option<kernel::Body>>>,
-        std::thread::Result<Result<Vec<Piece>, String>>,
-        std::thread::Result<Result<Vec<Piece>, String>>,
-    );
-    let answers: Vec<Answer> = each_at_once(pairs.len(), |k| {
+    // The other pairs, on up to as many threads as the machine has cores; each result is read below in
+    // the pairs' order, as one call after another read them.
+    let rest: Vec<usize> = (0..pairs.len()).filter(|&k| asked[k].is_none()).collect();
+    let later = each_at_once(rest.len(), |t| {
+        let k = rest[t];
         let (i, j) = pairs[k];
-        let (a, b) = (bodies[i], bodies[j]);
-        let (ga, gb) = (from_group(i, j), from_group(j, i));
-        // The intersection and the two imprints are independent kernel calls, each answering the
-        // same on any of the kernel's pooled kernels: they run at once (`at_once`), and their
-        // answers are read in the order the pair was decided one call after another, the
-        // imprints' only where there is no overlap, b's only after a's succeeded.
-        std::thread::scope(|s| {
-            let pb = gb.is_none().then(|| at_once(s, || pieces(b, a, false)));
-            let pa = ga.is_none().then(|| at_once(s, || pieces(a, b, true)));
-            let common = (!cleared(i, j)).then(|| kernel::boolean(a, b, BoolOp::Intersect));
-            let pa = pa.map_or_else(|| Ok(Ok(ga.expect("from its group"))), |h| h.join());
-            let pb = pb.map_or_else(|| Ok(Ok(gb.expect("from its group"))), |h| h.join());
-            (common, pa, pb)
-        })
+        ask(k, from_group(i, j), from_group(j, i), cleared(i, j))
     });
-    let mut answers = answers.into_iter();
+    for (&k, answer) in rest.iter().zip(later) {
+        asked[k] = Some(answer);
+    }
+    let mut answers = asked.into_iter().map(|a| a.expect("every pair asked"));
     for job in jobs {
         let (i, j) = match job {
             Job::Built(i, j) => {
@@ -812,9 +841,14 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
 
 /// The fewest bodies a body must touch before its partners are asked about a group at a time.
 const GROUPED_FROM: usize = 8;
+/// The fewest partners a group holds. A group of two saves one imprint of the hub at most, and where a
+/// partner leaves the hub a face that is not whole (a die under an underfill with a hole round each
+/// bump), that pair is imprinted again on its own anyway; its two pairs are then asked on their own from
+/// the start, beside the groups.
+const GROUP_LEAST: usize = 3;
 
 /// `around` (positions, in their order) in groups of bodies pairwise apart ([`kernel::apart`]), each
-/// partner in the first group it is apart from all of; only the groups of two or more, and none unless
+/// partner in the first group it is apart from all of; only the groups of [`GROUP_LEAST`] or more, and none unless
 /// there are at least [`GROUPED_FROM`] partners and at most half as many groups (a body whose partners
 /// mostly touch one another is asked a pair at a time).
 fn apart_groups(bodies: &[&kernel::Body], around: &[usize]) -> Vec<Vec<usize>> {
@@ -832,7 +866,7 @@ fn apart_groups(bodies: &[&kernel::Body], around: &[usize]) -> Vec<Vec<usize>> {
     if 2 * groups.len() > around.len() {
         return Vec::new();
     }
-    groups.retain(|g| g.len() >= 2);
+    groups.retain(|g| g.len() >= GROUP_LEAST);
     groups
 }
 
