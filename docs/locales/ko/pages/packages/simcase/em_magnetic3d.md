@@ -62,7 +62,8 @@ line.impedance()                 # (포트, 포트) 복소 옴, R - i omega L
 line.resistance_inductance()     # (R, L)
 ```
 
-시간 영역은 [3D 과도 와전류(`em.transient_eddy3d`)](em_transient_eddy3d.md).
+시간 영역은 [3D 과도 와전류(`em.transient_eddy3d`)](em_transient_eddy3d.md). 정상 상태로 움직이는 도체는
+[3D 정상 상태 움직이는 도체(`em.moving_conductor3d`)](em_moving_conductor3d.md).
 
 ## 키
 

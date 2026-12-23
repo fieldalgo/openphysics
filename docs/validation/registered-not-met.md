@@ -2342,6 +2342,33 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Axisymmetric electromagnetic documents (`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): not established: "D2 unchanged"
 
+### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
+
+- **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K4; Case: the sphere's loss against twice the closed-form loss of a sphere in a linear AC field at ω = Ω (a rotating field is two linear ones in quadrature); Gate: ≤ 2e-2 on L2, decreasing; Measured: −0.61, −1.18, −0.12 %; Verdict: value met; **registered, not met: not decreasing**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "the sphere's loss against twice the closed-form loss"
+- **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K5; Case: the plate's drag against the moving-slab solution (an infinite slab; the winding as 16 × 16 loops); Gate: ≤ 5e-2 on L2, decreasing; Measured: +4.56, −2.29 %; L2 not run; Verdict: **registered, not met** (L2 needs more memory than the 15 GiB the run had)
+  - **Cause:** "L2 needs more memory than the 15 GiB the run had"
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "the plate's drag against the moving-slab solution"
+- **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K5t; Case: the plate's drag with the plate length and the box both 1.5 times larger, on L1; Gate: ≤ 1e-2; Measured: not run on L1 (out of memory); after the results, on L0: +0.65 %; Verdict: **registered, not met** (not run)
+  - **Cause:** "not run on L1 (out of memory)"
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "the plate's drag with the plate length and the box both 1.5 times larger"
+- **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K6; Case: the warnings and the `motion` block: (a) Pe ≈ 1.3 with `accept_peclet`, (b) flux walls on the exit faces, (c) the sphere with μr 50 and walls at 2a, (d) a skin layer under two cells, and the examples; Gate: the registered codes exactly; every `motion` number equal to the engine's; (a) without `accept_peclet` refused; Measured: (b), (d), the examples and the refusal as registered; numbers equal; (a) also carries W-MOVING-SKIN-CELLS (1.67 cells); (c) is refused (Pe 7.8); Verdict: **registered, not met** for (a) and (c)
+  - **Cause:** "μr enters the Péclet number"
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "the warnings and the `motion` block"
+- **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K8; Case: refusals: 16 by value or name; the engine's: a slab rotating, a plate on a conductor at rest (a shared face); Gate: code and path; Measured: all those run; Verdict: met for those run; **registered, not met**: a half cylinder cut by the boundary and a contact along an edge alone were not built (the document routes do not make them; the engine's own tests refuse both)
+  - **Cause:** "the document routes do not make them"
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "a half cylinder cut by the boundary and a contact along an edge alone"
+- **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Injection: J1 the axis point not converted from mm; Registered gate: K4 off by ≥ 10 %; Result: **registered, not met: not detected**; the example's axis point is the origin
+  - **Cause:** "the example's axis point is the origin"
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "J1 the axis point not converted from mm"
+
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
 - **Item** ([Validation](../packages/simcase/em_transient_eddy2d.md#validation)): The registration also named a second form of the study times, `{"start", "stop", "steps"}`: registered, not met. It is not implemented, because the shared study schema of every transient kind takes a tagged time array only; a document lists its times (the examples write them out).
