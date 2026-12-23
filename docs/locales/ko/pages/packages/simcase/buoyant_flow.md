@@ -16,11 +16,11 @@
 
 - [`examples/simcase/buoyant_cavity.json`](../../../../../../examples/simcase/buoyant_cavity.json): 50 mm 정사각 공기 공동.
   왼쪽 벽 298.15 K, 오른쪽 벽 288.15 K, 위아래 단열. 공기의 밀도, 점성, 비열은 기준 온도 293.15 K에서 physmat의 건조 공기
-  표로 얻습니다. 폭 기준 Rayleigh 수는 약 1.3e5이고 Nusselt 수는 4.90입니다. 요소 4 mm, 약 5 s.
+  표로 얻습니다. 폭 기준 Rayleigh 수는 약 1.3e5이고 Nusselt 수는 4.90입니다. 요소 4 mm, 몇 초.
 - [`examples/simcase/buoyant_double_glazing.json`](../../../../../../examples/simcase/buoyant_double_glazing.json): 4 mm
   유리판(physmat의 용융 실리카) 양쪽의 20 mm 공기층 둘, 높이 100 mm, 실내 쪽 293.15 K, 실외 쪽 273.15 K. 공기층마다 약
   10 K가 걸려 폭 기준 Rayleigh 수가 1e4 가까이 되고, 유동이 공기층마다 열을 전도의 약 2.2배로 올립니다. 12 mm 공기층(약
-  2e3)이면 거의 순수 전도입니다. 약 6 s.
+  2e3)이면 거의 순수 전도입니다. 몇 초.
 
 ```python
 from simcase import Document, run
@@ -116,10 +116,10 @@ Linux에서 2026-12-23에 측정했습니다.
 | 확인 | 사례 | 기준 | 측정 |
 |---|---|---|---|
 | S1 | 공동 예제 대 실행의 메시에서 직접 부른 `solve_buoyant_flow`(입력은 테스트가 physmat에서 직접 얻음) | u, p, T와 연속법 기록이 비트 단위로 같음 | 같음(SUPG; 안정화 없음은 느린 묶음) |
-| S2 | SI 단위 공동 대 같은 Ra(1.31e5)와 Pr의 엔진 무차원 공동, 실행의 메시를 1/L로 축소 | 축척한 u, T와 압력 자체가 범위의 1e-9 이하 | u 5.1e-15, p 2.6e-14, T 1.0e-14 |
+| S2 | SI 단위 공동 대 같은 Ra(1.31e5)와 Pr의 엔진 무차원 공동, 실행의 메시를 1/L로 축소 | 축척한 u, T와 압력 자체가 범위의 1e-9 이하 | u 4.6e-15, p 3.0e-14, T 9.0e-15 |
 | S3 | physmat에서 얻은 값 | T_ref에서 physmat 자신의 표와 1e-15까지 같음; 표 밖이면 거부; 상수는 physmat의 값과 같음; 다른 종류는 이 물성의 표를 여전히 거부 | 요구대로 |
 | S4 | 이름으로 거부: T_ref, 중력, beta 없음; physmat의 beta; 유체의 선팽창; `element_order`, `flow.model`, 복사, 난류; `load_step_count` 0; 한 점에서 닿는 유체 부분 | 코드마다 그 경로에서; beta 메시지가 이상 기체 숫자를 알림 | 요구대로 |
-| S5 | 코드: 공동의 연속법; beta dT 0.25; Rayleigh 추정 2e8인 안정 성층(16 × 16); `load_step_count` 1, `iteration_limit` 2 | 엔진이 경고하거나 멈추는 곳에서만 코드 | 요구대로; 멈춘 실행은 비율 0을 알림 |
+| S5 | 코드: 공동 중력의 10배(연속법이 필요); beta dT 0.25; Rayleigh 추정 2e8인 안정 성층(16 × 16); `load_step_count` 1, `iteration_limit` 2 | 엔진이 경고하거나 멈추는 곳에서만 코드 | 요구대로; 멈춘 실행은 비율 0을 알림 |
 | S6 | 이중 유리 | 닫힌 부분 둘; 실행의 수지 안에서 뜨거운 쪽 = 찬 쪽; 부분마다 평균 압력이 범위의 1e-12 이하 | 뜨거운 쪽 2.7708 W/m, 찬 쪽 2.7701 W/m, 수지 2.6e-4; 공기층마다 Nu 2.16 |
 | S7 | 두 예제의 저장 결과 | 등록부 물리량이거나 구조 배열; 예제가 스모크 테스트에서 실행됨 | 요구대로 |
 | 고장 주입 | (a) 엔진에 T_ref = 0; (b) 중력 반전; (c) 300 K에서의 표; (d) 두 경고 코드 맞바꿈; (e) beta를 ppm/K로 읽음 | 각각 잡힘 | (a) S2 압력 1.0e2, u와 T는 움직이지 않음(3e-14): 닫힌 공동에서 T_ref는 압력만 봄; (b) S2 1.0; (c) S3 2.3e-2; (d) S5; (e) S2 0.7 |
@@ -129,8 +129,7 @@ Linux에서 2026-12-23에 측정했습니다.
 
 - 연속법 키는 `load_step_count`와 `iteration_limit`이며, 엔진의 `continuation_steps`와 `newton_iterations`에 해당하는
   등록부 이름입니다.
-- 예제는 `load_step_count` 4를 씁니다. 두 예제 모두 첫 전체 중력 시도가 수렴하지 않아 중력을 단계적으로 올립니다
-  (`I-CONTINUATION`).
+- 두 예제 모두 전체 중력에서 바로 수렴하므로 `I-CONTINUATION`이 없습니다.
 
 ## 한계
 

@@ -80,8 +80,7 @@ def _engine_call(result, stabilization="supg"):
         thermal_conductivity={"background": 0.0257}, volumetric_heat_capacity={"background": rho * cp},
         reference_temperature=T_REF, gravitational_acceleration=(0.0, -9.80665), prescribed_velocity=walls,
         traction=None, prescribed_temperature={"left": T_HOT, "right": T_COLD}, heat_source_density=None,
-        inward_heat_flux=None, convection=None, body_force_density=None, stabilization=stabilization,
-        continuation_steps=4)
+        inward_heat_flux=None, convection=None, body_force_density=None, stabilization=stabilization)
 
 
 def test_s1_the_cavity_run_equals_the_direct_engine_call_bit_for_bit(cavity):
@@ -222,11 +221,15 @@ def test_s4_fluid_parts_touching_at_one_point_are_refused_naming_it():
 # ---------------------------------------------------------------------------------------------- S5 diagnostics
 
 def test_s5_the_continuation_path_is_an_info_diagnostic(cavity):
-    found = [d for d in cavity.warnings if d.code == "I-CONTINUATION"]
-    assert len(found) == 1 and len(cavity.engine.continuation) > 1
-    summary = cavity.summary()
-    assert [s["fraction_of_gravity"] for s in summary["continuation"]] == [c[0] for c in cavity.engine.continuation]
-    assert not {"W-NON-BOUSSINESQ", "W-TURBULENCE-LIKELY", "W-ENERGY-BALANCE"} & set(summary["warnings"])
+    # the example converges at full gravity at once: no I-CONTINUATION; ten times its gravity needs the ramp
+    assert len(cavity.engine.continuation) == 1 and "I-CONTINUATION" not in [d.code for d in cavity.warnings]
+    assert not {"W-NON-BOUSSINESQ", "W-TURBULENCE-LIKELY", "W-ENERGY-BALANCE"} & set(cavity.summary()["warnings"])
+    tree = with_(CAVITY, "physics.convection.gravitational_acceleration", ["0 m/s^2", "-98.0665 m/s^2"])
+    result = run(with_(tree, "mesh.element_size", "6.25 mm"))
+    found = [d for d in result.warnings if d.code == "I-CONTINUATION"]
+    assert len(found) == 1 and len(result.engine.continuation) > 1
+    summary = result.summary()
+    assert [s["fraction_of_gravity"] for s in summary["continuation"]] == [c[0] for c in result.engine.continuation]
 
 
 def test_s5_non_boussinesq_where_the_engine_warns():
