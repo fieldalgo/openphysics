@@ -250,6 +250,17 @@ def _timed(result) -> bool:
     return bool(getattr(result, "HELD_TIMES", False))
 
 
+def _over(doc, kept) -> dict | None:
+    """The refusal of a kind solved in a child on the run's mesh, before that child starts: over the values a run
+    keeps (``size_refusal``) or, where the kind has one, over Studio's bounds of a solve (``mesh_refusal``)."""
+    kind = _child_kind(doc)
+    if hasattr(kind, "mesh_refusal"):
+        component = next(iter(doc["geometry"]["components"]))
+        return kind.mesh_refusal(doc, mesh3d_from_arrays(kept.mesh_arrays, copy.deepcopy(doc), component))
+    words = kind.size_refusal(doc, len(kept.nodes))
+    return {"message": words, "code": "E-CONTRACT"} if words else None
+
+
 def _heat(run) -> bool:
     """Whether the run's kind has a temperature: every kind but those whose answers module says
     ``HEAT = False`` (E1, M1: ``elasticity3d_runs``, ``modes3d_runs``)."""
@@ -320,9 +331,9 @@ class Heat3DRuns:
             kept = self.meshes.kept_for(doc, comp)
             if kept is not None and run_kinds.for_document(doc).child_solve:
                 answers = run_kinds.for_document(doc).answers
-                over = None if hasattr(answers, "solve_check") else _child_kind(doc).size_refusal(doc, len(kept.nodes))
+                over = None if hasattr(answers, "solve_check") else _over(doc, kept)
                 if over:                                           # the mesh is kept: before any process
-                    raise Refused(400, over, code="E-CONTRACT")
+                    raise Refused(400, over.pop("message"), **over)
                 if self.meshes.child_running():                    # its solve child needs the one child slot
                     raise Refused(429, mesh3d_jobs.BUSY)
             if kept is None:
@@ -470,9 +481,9 @@ class Heat3DRuns:
                 self._finish(run, confirm={"message": CONFIRM, "code": "W-CONFIRM", "estimate": est})
                 return
         else:
-            over = _child_kind(run.doc).size_refusal(run.doc, len(kept.nodes))
+            over = _over(run.doc, kept)
             if over:                                # after the mesh step, before the solve child
-                self._finish(run, error={"message": over, "code": "E-CONTRACT"})
+                self._finish(run, error=over)
                 return
         child = getattr(a, "child", heat3d_transient.child)
         held_from = _child_kind(run.doc).held_from
@@ -999,10 +1010,11 @@ class Heat3DRuns:
 
     def export(self, run_id: str, name: str, axis=None, at=None, time=None, point=None,
                field=None, mode=None, step=None) -> tuple[bytes, str, str]:
-        run = self._mode(self.done(run_id, time), mode, time, step)
+        run = self.done(run_id, time)
+        if name in getattr(_answers(run), "EXPORTS", ()):   # M1: the kind's own exports (frequencies.csv), of the whole run
+            return _answers(run).export(run, name, lambda first: self._header(run, first))
+        run = self._mode(run, mode, time, step)
         transient = _timed(run.result)
-        if name in getattr(_answers(run), "EXPORTS", ()):   # M1: the kind's own exports (frequencies.csv)
-            return _answers(run).export(self.done(run_id), name, lambda first: self._header(run, first))
         if name == "probe.csv" and getattr(_answers(run), "TIMES", False):
             return self._probe_times(run, point)
         chosen = self._field(run, field)
@@ -1010,7 +1022,8 @@ class Heat3DRuns:
             view, extra = self._at_interval(run, chosen, time)
             return self._export_field(view, name, chosen, axis, at, self._time_line(run, extra.get("time_index")))
         if name == "run.json":
-            body = reader.dumps({"values": run.values, "document": run.doc}, ensure_ascii=True, allow_nan=False)
+            out = run_warnings.add({"values": run.values, "document": run.doc}, run_warnings.of(self.done(run_id).result))
+            body = reader.dumps(out, ensure_ascii=True, allow_nan=False)
             return body.encode("utf-8"), "application/json", f"{run.id}.json"
         out = io.StringIO()
         w = csv.writer(out, lineterminator="\n")

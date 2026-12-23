@@ -664,7 +664,7 @@ def _headless_thermal_type(doc):
                                     "em.eddy_current_axisymmetric", "em.tm0_axisymmetric", "em.eddy_current2d",
                                     "em.induction_heating_axisymmetric",
                                     "mechanics.response_spectrum3d", "mechanics.random_vibration3d",
-                                    "mechanics.prestressed_modes3d", "mechanics.rotating_modes3d",
+                                    "mechanics.prestressed_modes3d",
                                     "mechanics.homogenization2d", "thermal.homogenization2d",
                                     "mechanics.topology2d", "mechanics.cohesive2d",
                                     "thermal.phase_change2d",
