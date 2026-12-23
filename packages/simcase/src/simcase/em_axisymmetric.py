@@ -205,6 +205,30 @@ def solver_refusal(exc, path):
     raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
 
 
+def meeting_potentials(held):
+    """``[(first name, later name)]`` of ``{name: (points, volts)}``: the names that hold a common point at different
+    potentials, each pair in the order written. A point is anything hashable: a mesh node, or a mesh edge in 3D."""
+    names = [(name, set(points), float(volts)) for name, (points, volts) in held.items()]
+    return [(a, b) for k, (b, at_b, vb) in enumerate(names) for a, at_a, va in names[:k]
+            if abs(va - vb) > 1e-12 * max(abs(va), abs(vb)) and not at_a.isdisjoint(at_b)]
+
+
+def warn_potential_jump(doc, path, pairs, volts, grows, results):
+    """``W-POTENTIAL-JUMP`` at ``path.<later name>`` for each pair of ``meeting_potentials``. Beside the common point
+    the field is the jump over (angle x distance), so ``grows`` (the charge, the current) is logarithmic in the
+    element size: ``results`` are numbers of the mesh. Nothing is refused or changed."""
+    from physmat.units import Diagnostic
+    for a, b in pairs:
+        found = Diagnostic(
+            "W-POTENTIAL-JUMP", f"{path}.{b}",
+            f"{a!r} ({volts[a]:.6g} V) and {b!r} ({volts[b]:.6g} V) meet with no gap between them: near the corner "
+            f"the {grows} grows without bound as the elements shrink, so {results} are values of this mesh, not of "
+            "the problem. Leave a gap between the two boundaries, or use a value from a boundary away from the corner")
+        if not any(d.code == found.code and d.path == found.path and d.message == found.message
+                   for d in doc.diagnostics):
+            doc.diagnostics.append(found)
+
+
 def shown(doc, where):
     """The authored text of a value for the summary (an annotated value's value)."""
     value = doc.authored(where)
