@@ -129,7 +129,8 @@ export function checkRecord(r,what='The record'){
  if(r.balance&&r.balance.what!==undefined&&!['flow','energy','current','charge'].includes(r.balance.what))fail(`${what}'s balance is of flow or energy, not ${JSON.stringify(r.balance.what)}. A sweep's balance may also be of current.`);
  for(const f of r.fields){
   if(f.colour!==undefined&&!(f.colour==='log'&&Number.isFinite(f.floor)&&f.floor>0))fail(`${what}'s field ${f.name} has a log colour scale with a floor above 0, or none.`);
-  if(f.mask!==undefined&&!(r.masks?.[f.mask]&&typeof r.masks[f.mask].nodes==='string'))fail(`${what}'s field ${f.name} names a mask ${JSON.stringify(f.mask)} it does not have.`);}
+  if(f.mask!==undefined&&!(r.masks?.[f.mask]&&typeof r.masks[f.mask].nodes==='string'))fail(`${what}'s field ${f.name} names a mask ${JSON.stringify(f.mask)} it does not have.`);
+  if(f.no_value_at!==undefined&&!(Array.isArray(f.no_value_at)&&f.no_value_at.every(k=>Number.isInteger(k)&&k>=0&&k<Math.max(1,instantsOf(r)))))fail(`${what}'s field ${f.name} lists the instants it has no value at as whole numbers of its instants.`);}
  for(const [name,m] of Object.entries(r.masks??{})){if(bytesOf(m.nodes).length!==n)fail(`${what}'s mask ${name} has one byte per node, not ${bytesOf(m.nodes).length} for ${n}.`);
   if(m.triangles!==undefined&&!(typeof m.triangles==='string'&&bytesOf(m.triangles).length===r.mesh.triangle_count))fail(`${what}'s mask ${name} has one byte per triangle, or no triangles.`);}
  if(r.time!==undefined&&r.time!==null&&r.sweep!==undefined&&r.sweep!==null)fail(`${what} has a time axis or a sweep, not both.`);
@@ -199,7 +200,8 @@ export function locate(mesh,p,tolerance=BARYCENTRIC_TOLERANCE){
 const MASKS=new WeakMap();
 export function maskOf(record,name){
  const m=record.masks?.[name];if(!m)return null;
- if(!MASKS.has(m))MASKS.set(m,{nodes:bytesOf(m.nodes),triangles:m.triangles===undefined?null:bytesOf(m.triangles),note:m.note??''});
+ if(!MASKS.has(m))MASKS.set(m,m.all?{nodes:new Uint8Array(record.mesh.node_count).fill(1),triangles:new Uint8Array(record.mesh.triangle_count).fill(1),note:m.note??''}:
+  {nodes:bytesOf(m.nodes),triangles:m.triangles===undefined?null:bytesOf(m.triangles),note:m.note??''});
  return MASKS.get(m);
 }
 const maskedTriangle=(mask,tri,t)=>!!mask&&(mask.triangles?!!mask.triangles[t]:!!(mask.nodes[tri[3*t]]||mask.nodes[tri[3*t+1]]||mask.nodes[tri[3*t+2]]));
@@ -244,7 +246,7 @@ export function fieldModel(record,name,{range='all'}={}){
  else for(const v of values){if(v<min)min=v;if(v>max)max=v;}
  // flat: a range of at most FLAT_OF_SCALE of the scale; zero when its size is that small too (a flow's u_y), else
  // uniform at its value (a doping that is the same everywhere): drawn in one colour either way
- const flat=Number.isFinite(f.scale)&&f.scale>=0&&max-min<=FLAT_OF_SCALE*f.scale;
+ const flat=Number.isFinite(min)&&Number.isFinite(f.scale)&&f.scale>=0&&max-min<=FLAT_OF_SCALE*f.scale;   // no value at all: not flat
  const size=Math.max(Math.abs(min),Math.abs(max)),zero=flat&&size<=FLAT_OF_SCALE*f.scale;
  const out={name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,zero,
   flatNote:!flat?'':zero?words('flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):words('uniform_field',{field:f.title,value:sig(max),unit:f.unit})};
@@ -304,10 +306,14 @@ export function atInstant(record,k){
  if(cache.has(k))return cache.get(k);
  const s=record.steps??{};
  const vector=record.vector&&s.vector?{...record.vector,values:s.vector[k]}:record.vector;
- const fields=record.fields.map(f=>f.of_vector&&vector&&s.vector?{...f,values:undefined,array:ofVector(vector,f.of_vector)}:
-  s.fields?.[f.name]?{...f,values:s.fields[f.name][k]}:f);
+ // a field may have no value at some instants (no_value_at: a transient potential's start at t = 0): it is drawn grey
+ // and probed as no value there, through a mask over everything, and left out of the range over instants
+ const none={},fields=record.fields.map(f=>{const g=f.of_vector&&vector&&s.vector?{...f,values:undefined,array:ofVector(vector,f.of_vector)}:
+  s.fields?.[f.name]?{...f,values:s.fields[f.name][k]}:f;
+  if(!f.no_value_at?.includes(k))return g;const name=`no_value:${f.name}`;none[name]={all:true,note:f.no_value_note??''};return {...g,mask:name};});
  const boundary=record.boundary&&s.boundary_rows?{...record.boundary,rows:s.boundary_rows[k]}:record.boundary;
- const out={...record,fields,vector,boundary,values:s.values?s.values[k]:record.values,instant:k};
+ const out={...record,fields,vector,boundary,values:s.values?s.values[k]:record.values,instant:k,
+  ...(Object.keys(none).length?{masks:{...record.masks,...none}}:{})};
  if(s.balance)out.balance=s.balance[k];
  Object.defineProperty(out,'whole',{value:record,enumerable:false});   // the whole run, for its range over instants
  cache.set(k,out);return out;

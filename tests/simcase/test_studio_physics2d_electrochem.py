@@ -325,6 +325,27 @@ def test_n3_an_older_mask_without_triangles_reads_as_before(client):
     assert texts[0].startswith("φ₁: no value (outside the porous electrodes: no solid phase)")
 
 
+def test_n3_the_potentials_at_t0_are_no_value_and_out_of_the_colour_range(client):
+    """Review fix: state 0 of a transient holds the solver's start for the potentials (0 V), not a solution; it was
+    drawn and spoiled the range over instants. It is no value at t = 0 and the range is over the solved states."""
+    _doc, _status, record, _ = routed(client, "transient")
+    a = direct("transient").arrays()
+    x, t = np.asarray(a["node_coordinates"]), np.asarray(a["triangles"])
+    fields = {f["name"]: f for f in record["fields"]}
+    assert fields["electric_potential"]["no_value_at"] == [0] and fields["electrode_potential"]["no_value_at"] == [0]
+    assert "no_value_at" not in fields["concentration_M"]
+    centre = x[t[len(t) // 2]].mean(axis=0).tolist()
+    text = page({"action": "probe", "record": record, "instant": 0, "field": "electric_potential", "points": [centre]})
+    assert text[0].startswith("φ: no value (at t = 0 the potential is the solver's start, not a solution)"), text
+    assert re.match(r"φ = -?[\d.e+-]+ V at", page({"action": "probe", "record": record, "instant": 1,
+                                                  "field": "electric_potential", "points": [centre]})[0])
+    got = page({"action": "tables", "record": record, "instant": 2})
+    bar = next(b for b in got["bars"] if b["name"] == "electric_potential")
+    phi = np.asarray(a["electric_potential"], dtype=np.float64)[1:].astype(np.float32)
+    assert (bar["min"], bar["max"]) == (float(phi.min()), float(phi.max())), (bar, phi.min(), phi.max())
+    assert page({"action": "check", "record": record}) == {"ok": True}
+
+
 # --------------------------------------------------------------------------- S9
 
 @pytest.mark.parametrize("estimate, confirm, want", [(45.0, False, {"asked": True, "ran": 0, "records": 0}),
