@@ -7,7 +7,7 @@
 - A common shift of every potential keeps the answer: where no electrolyte potential is given, the electrolyte starts
   at the mean over the held electrodes of collector potential minus U.
 - An accepted state whose porous electrode's current rows have a rounding floor above 1e10 times their own scale is
-  refused; between 1e6 and 1e10 it warns.
+  refused where the document drives a current; between 1e6 and 1e10 it warns.
 
 The cells are built as written in the results before any run: the shipped porous transient cell with a product P that
 speeds up its own reaction (``accelerating``), and the two-electrode cells of test_electrochemistry_solid_start."""
@@ -196,3 +196,33 @@ def test_the_warning_gives_no_resolution_figure_when_the_difference_is_zero():
                                   np.zeros(3), np.full(3, 3.9))
     (text,) = words
     assert "inf" not in text and "eps |phi| / dphi" not in text and "in 'electrode'" in text, text
+
+
+# ---- amendment 2: the drive gate ----------------------------------------------------------------------------
+
+def test_a_cell_just_off_balance_is_driven_and_resolved_so_it_is_not_refused():
+    """The cell without current with its right collector 1e-6 V higher: the offsets differ, so the document drives a
+    current. The rows' excess is 1.6e7, and the current is above the floor: it equals the 1e-4 V cell's scaled by
+    1e-2 to 1 % (measured 1.4e-7). Not refused."""
+    near = engine(cell("0.1 V", "1 V", "0 V", "0.900001 V", steady=False))()
+    far = engine(cell("0.1 V", "1 V", "0 V", "0.9001 V", steady=False))()
+    for region, value in faradaic(far.states[-1]).items():
+        got = faradaic(near.states[-1])[region]
+        assert abs(got - 1e-2 * value) <= 1e-2 * abs(1e-2 * value), (region, got, value)
+
+
+def test_the_drive_gate_reads_offsets_sources_and_given_potentials(monkeypatch):
+    """No drive: equal offsets (to 64 eps of the largest potential). A drive: unequal offsets, a current source, or a
+    collector against a given electrolyte potential."""
+    seen = []
+    original = ec._drives
+
+    def record(asm, dirichlet):
+        seen.append(original(asm, dirichlet))
+        return seen[-1]
+    monkeypatch.setattr(ec, "_drives", record)
+    engine(cell("0.1 V", "1 V", "0 V", "0.9 V"))()
+    engine(cell("0.1 V", "1 V", "0 V", "0.900001 V"))()
+    engine(cell("0.1 V", "0.1 V", None, None), (-1.0, 1.0), "top")()
+    engine(cell("0.1 V", "0.1 V", "0 V", None), None, "top")()
+    assert seen == [False, True, True, True], seen
