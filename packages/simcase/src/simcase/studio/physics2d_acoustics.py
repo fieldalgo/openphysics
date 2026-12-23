@@ -8,18 +8,21 @@ is refused at the type row in named words: it stays Python and the command line.
 
 - The axis is the frequency (S15): one step per kept frequency.
 - Fields, P2 at the vertices and the edge midpoints (S17): |p| (Pa), the phase (degrees; no value where |p| is below
-  1e-6 of that frequency's largest, S16) and the sound pressure level (dB re 20 µPa rms, 20 log10(|p| / (√2 · 20 µPa))).
+  1e-6 of that frequency's largest, S16) and the sound pressure level (dB re 20 µPa rms, 20 log10(|p| / (√2 · 20 µPa))). With a
+  moving frame also the size of its displacement, √(|u_x|² + |u_y|²) (m; no value outside the regions whose frame moves).
 - Rows per boundary a condition names, from the summary only: the condition, the mean pressure, the mean outward
   velocity and the specific impedance (each re, im).
 - Values per frequency: the dissipations and powers (W per metre of depth in 2d, W over the revolution in
   axisymmetric), both boundary-layer thicknesses, the transmission (with W-TRANSMISSION-END beside the loss), the
   absorption coefficient ("not defined here" where the kind gives null, with the cut-on frequency), each porous
   region's effective density and bulk modulus, each perforated plate's dissipation, transfer impedance and hole
-  velocity with its linear-model limit.
+  velocity with its linear-model limit and its share of it, each acoustic screen's dissipation and transfer impedance,
+  and the part of the porous dissipation lost in a moving frame.
 - The balance (S19): input = viscous + thermal + absorbed (+ porous) (+ perforated plates) (+ screens), its closure;
   above CLOSURE_BOUND a warning. Perforated plates are shown read-only (their dissipation, transfer impedance and hole
   velocity per frequency); the page does not edit them.
-- The history over frequency (S18): the transmission loss, the absorption coefficient, the porous dissipation.
+- The history over frequency (S18): the transmission loss, the absorption coefficient, the porous dissipation, and the
+  losses in the perforated plates, the screens and the moving frame where the document has them.
 
 ``bound`` refuses, after meshing and before the solve, unknowns × frequencies above MAX_UNKNOWN_FREQUENCIES, and a
 record that does not fit even with one frequency's fields; with fewer frequencies kept than solved, the fields are
@@ -50,6 +53,11 @@ MAX_UNKNOWN_FREQUENCIES = 2_000_000
 #: unknowns, the slower of the two cases measured; the lined duct at 0.7 mm gave 6.7 s at 172,000), one thread
 SECONDS_POWER = 1.2
 SECONDS_SCALE = 8.5 / 158_000 ** SECONDS_POWER
+#: a moving frame adds FRAME_SECONDS_SCALE × its own unknowns ** FRAME_SECONDS_POWER: the coupled matrix fills in more.
+#: Fitted on the foam with a film at 0.4 to 1.6 mm and on one that fills the tube (0.42 to 39.7 s for 13,000 to 281,000
+#: unknowns in all), within a factor of 1.3 of each
+FRAME_SECONDS_POWER = 1.5
+FRAME_SECONDS_SCALE = 13.4 / 95_000 ** FRAME_SECONDS_POWER
 #: the phase has no value where |p| is below this share of that frequency's largest |p|
 PHASE_FLOOR = 1e-6
 REFERENCE_RMS = 20e-6                     # Pa, the reference of the sound pressure level
@@ -57,6 +65,7 @@ REFERENCE_RMS = 20e-6                     # Pa, the reference of the sound press
 CLOSURE_BOUND = 1e-9
 PHASE_NOTE = "|p| below 1e-6 of its largest at this frequency: no phase"
 LEVEL_NOTE = "|p| = 0: no level"
+FRAME_NOTE = "no moving frame here"
 NO_ABSORPTION = "not defined here (see W-ABSORPTION-PLANE-WAVE)"
 CONDITIONS = ("prescribed_acoustic_pressure", "outward_normal_velocity", "specific_acoustic_impedance")
 #: bytes of a record before base64: the mesh once (coordinates float64, triangles and edges uint32), per kept frequency
@@ -64,7 +73,7 @@ CONDITIONS = ("prescribed_acoustic_pressure", "outward_normal_velocity", "specif
 #: JSON rows per frequency and per boundary. The resonator at 0.1 mm with one frequency kept measured 8.42 MB against
 #: an estimate of 8.93 MB (before counting the top-level fields again, 6.29 MB: the first estimate missed them)
 MESH_BYTES_PER_NODE, MESH_BYTES_PER_TRIANGLE, MESH_BYTES_PER_EDGE = 17, 12, 8
-FIELDS, BYTES_PER_VALUE = 3, 4
+FIELDS, BYTES_PER_VALUE = 3, 4               # one more field with a moving frame, and its mask: a byte per node and triangle
 JSON_BYTES_PER_FREQUENCY, JSON_BYTES_PER_BOUNDARY = 3000, 900
 RECORD_MARGIN = 1.05
 
@@ -114,15 +123,32 @@ def tagged(entry) -> list:
     return out
 
 
+def moving_regions(entry) -> set:
+    """The regions whose porous frame moves."""
+    return {region for region, porous in (entry.get("porous_regions") or {}).items() if porous.get("frame") == "moving"}
+
+
+def moving_triangles(mesh, entry):
+    """Which triangles of ``mesh`` lie in a region whose frame moves (all False without one)."""
+    wanted = moving_regions(entry)
+    return np.isin(np.asarray(mesh.regions), [i for i, name in enumerate(mesh.region_names) if name in wanted])
+
+
+def frame_unknowns(mesh, entry) -> int:
+    """The two displacements of the moving frames at their P2 nodes."""
+    held = np.asarray(mesh.triangles)[moving_triangles(mesh, entry)]
+    return 2 * (len(np.unique(held)) + edge_count(held)) if len(held) else 0
+
+
 def edge_count(triangles_) -> int:
     t = np.asarray(triangles_, dtype=np.int64)
     pairs = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1)
     return int(len(np.unique(pairs, axis=0)))
 
 
-def record_bytes(nodes, triangles_, edges, kept, frequencies_, boundaries) -> int:
+def record_bytes(nodes, triangles_, edges, kept, frequencies_, boundaries, frame=False) -> int:
     raw = MESH_BYTES_PER_NODE * nodes + MESH_BYTES_PER_TRIANGLE * triangles_ + MESH_BYTES_PER_EDGE * edges
-    raw += FIELDS * BYTES_PER_VALUE * (nodes + edges) * (kept + 1)
+    raw += (FIELDS + frame) * BYTES_PER_VALUE * (nodes + edges) * (kept + 1) + frame * (nodes + triangles_)
     return int((raw * 4 / 3 + (JSON_BYTES_PER_FREQUENCY + JSON_BYTES_PER_BOUNDARY * boundaries) * frequencies_)
                * RECORD_MARGIN)
 
@@ -137,11 +163,11 @@ def kept_frequencies(count, keep) -> list:
     return sorted({int(round(i * (count - 1) / (keep - 1))) for i in range(keep)})
 
 
-def keep_count(nodes, triangles_, edges, count, boundaries) -> int:
+def keep_count(nodes, triangles_, edges, count, boundaries, frame=False) -> int:
     """How many frequencies' fields fit in the record (0: not even one)."""
     from .physics2d_runs import RECORD_BYTES
     keep = count
-    while keep and record_bytes(nodes, triangles_, edges, keep, count, boundaries) > RECORD_BYTES:
+    while keep and record_bytes(nodes, triangles_, edges, keep, count, boundaries, frame) > RECORD_BYTES:
         keep -= 1
     return keep
 
@@ -157,22 +183,23 @@ def bound(document, meshed):
     m = meshed[0]
     n, t = len(m.nodes), len(m.triangles)
     edges = edge_count(m.triangles)
-    unknowns, count = n + edges, len(frequencies(e))
+    more, count, frame = frame_unknowns(m, e), len(frequencies(e)), bool(moving_regions(e))
+    unknowns = n + edges + more
     if unknowns * count > MAX_UNKNOWN_FREQUENCIES:
         return {"detail": _ends(f"the mesh gives {unknowns} unknowns at {count} frequencies, {unknowns * count} in all; "
                                 f"Studio's 2D page solves at most {MAX_UNKNOWN_FREQUENCIES} (about "
-                                f"{_seconds(unknowns, count):.3g} s here; fewer frequencies or a larger element_size)"),
+                                f"{_seconds(n + edges, count, more):.3g} s here; fewer frequencies or a larger element_size)"),
                 "code": "E-MESH-COUNT", "path": f"physics.{name}.frequency"}
-    if keep_count(n, t, edges, count, len(tagged(e))) < 1:
-        size = record_bytes(n, t, edges, 1, count, len(tagged(e)))
+    if keep_count(n, t, edges, count, len(tagged(e)), frame) < 1:
+        size = record_bytes(n, t, edges, 1, count, len(tagged(e)), frame)
         return {"detail": _ends(f"the record of one frequency's fields on this mesh ({t} triangles) would hold about "
                                 f"{size / 1e6:.3g} MB; Studio keeps at most {RECORD_BYTES / 1e6:.3g} MB (a larger "
                                 "element_size)"), "code": "E-MESH-COUNT", "path": "mesh.element_size"}
     return None
 
 
-def _seconds(unknowns, count) -> float:
-    return SECONDS_SCALE * unknowns ** SECONDS_POWER * count
+def _seconds(pressures, count, displacements=0) -> float:
+    return (SECONDS_SCALE * pressures ** SECONDS_POWER + FRAME_SECONDS_SCALE * displacements ** FRAME_SECONDS_POWER) * count
 
 
 def estimated_triangles(document) -> int | None:
@@ -184,13 +211,30 @@ def estimated_triangles(document) -> int | None:
     return int(round(4 * area / float(size) ** 2))
 
 
-def check_extra(document) -> dict:
-    """The estimated triangles and solve time (estimates, not refusals): about two P2 unknowns per triangle."""
-    estimated = estimated_triangles(document)
-    if estimated is None:
+def layout(doc) -> dict:
+    """``{"layout": simcase.acoustic_places(doc)}``: where a plate, a screen or a film can lie and which walls a moving
+    frame would touch; {} where the geometry itself is refused."""
+    try:
+        return {"layout": simcase.acoustic_places(doc)}
+    except (DocumentError, KeyError, TypeError, AttributeError, ValueError):
         return {}
+
+
+#: the check route adds it to a refusal, so that a form can still offer the places and the walls
+refused_extra = layout
+
+
+def check_extra(document) -> dict:
+    """The estimated triangles and solve time (estimates, not refusals), about two P2 unknowns of the pressure per
+    triangle and four of a moving frame; and the layout."""
+    held, estimated = layout(document.data), estimated_triangles(document)
+    if estimated is None:
+        return held
     _name, e = _entry(document)
-    return {"estimated_triangles": estimated, "estimated_seconds": _seconds(2 * estimated, len(frequencies(e)))}
+    moves = moving_regions(e)
+    share = sum(held["layout"]["area_share"][region] for region in moves) if moves else 0.0
+    return {**held, "estimated_triangles": estimated,
+            "estimated_seconds": _seconds(2 * estimated, len(frequencies(e)), 4 * estimated * share)}
 
 
 def digests(result) -> dict:
@@ -231,7 +275,13 @@ def _powers(row, axisymmetric):
     return {"input": get("acoustic_input_power"), "viscous": get("viscous_dissipation"),
             "thermal": get("thermal_dissipation"), "absorbed": get("impedance_absorbed_power"),
             "porous": get("porous_dissipation") if ("porous_dissipation" + end) in row else None,
+            "frame": get("frame_dissipation") if ("frame_dissipation" + end) in row else None,      # a part of "porous"
             "plates": lost("perforated_plates"), "screens": lost("acoustic_screens")}
+
+
+def _share(plate):
+    """The hole velocity in percent of the limit of the linear model."""
+    return 100 * _v(plate["hole_particle_velocity"]) / _v(plate["hole_particle_velocity_limit"])
 
 
 def _balance(row, axisymmetric):
@@ -240,6 +290,7 @@ def _balance(row, axisymmetric):
     terms = max(abs(w["input"]), *map(abs, spent))
     spent = sum(spent)
     ratio = abs(w["input"] - spent) / terms if terms > 0 else 0.0
+    del w["frame"]                   # counted in the porous dissipation already
     for key in ("plates", "screens"):
         if w[key] is None:
             del w[key]               # without perforated plates or screens the balance is the one registered
@@ -268,12 +319,19 @@ def _values(row, s, entry, axisymmetric, mesh_text, transmission_warning):
            [f"Absorbed at the impedances{words}", w["absorbed"], per]]
     if w["porous"] is not None:
         out.append([f"Porous dissipation{words}", w["porous"], per])
+    if w["frame"] is not None:
+        out.append([f"Of which in the moving frame{words}", w["frame"], per])
     for plate, p in (row.get("perforated_plates") or {}).items():
         end = "" if axisymmetric else "_per_depth"
         out += [[f"Dissipation in the perforated plate {plate}{words}", _v(p["interior_impedance_dissipation" + end]), per],
                 [f"Transfer impedance of {plate}", _complex(p["interior_transfer_impedance"]), "Pa s/m"],
                 [f"Largest hole particle velocity in {plate}", _v(p["hole_particle_velocity"]), "m/s"],
-                [f"Linear-model limit of that velocity in {plate}", _v(p["hole_particle_velocity_limit"]), "m/s"]]
+                [f"Linear-model limit of that velocity in {plate}", _v(p["hole_particle_velocity_limit"]), "m/s"],
+                [f"Share of that limit in {plate} (at the drive as given)", _share(p), "%"]]
+    for screen, p in (row.get("acoustic_screens") or {}).items():
+        end = "" if axisymmetric else "_per_depth"
+        out += [[f"Dissipation in the screen {screen}{words}", _v(p["interior_impedance_dissipation" + end]), per],
+                [f"Transfer impedance of {screen}", _complex(p["interior_transfer_impedance"]), "Pa s/m"]]
     out += [["Viscous boundary-layer thickness", row["viscous_boundary_layer_thickness"]["value"], "m"],
             ["Thermal boundary-layer thickness", row["thermal_boundary_layer_thickness"]["value"], "m"]]
     if "transmission_loss" in row:
@@ -329,12 +387,20 @@ def record(result) -> dict:
     n, count = len(x), len(f)
     if p.shape != (count, n + len(edges)) or not np.isfinite(p).all():
         raise ValueError("the acoustic pressure is not finite at the P2 nodes")
-    keep = keep_count(n, len(tris), len(edges), count, len(tagged(entry)))
+    moves = "frame_displacement" in a
+    keep = keep_count(n, len(tris), len(edges), count, len(tagged(entry)), moves)
     kept = kept_frequencies(count, keep)
     magnitude = np.abs(p)
     specs = [("acoustic_pressure_magnitude", "|p|", "Pa", magnitude, None),
              ("acoustic_pressure_phase", "phase of p", "deg", np.array([phase(q) for q in p]), PHASE_NOTE),
              ("sound_pressure_level", "SPL", "dB", np.array([level(m) for m in magnitude]), LEVEL_NOTE)]
+    masks = {}
+    if moves:                                # NaN off the frame; the mask marks the triangles, since a gas triangle in a
+        size = np.sqrt((np.abs(a["frame_displacement"]) ** 2).sum(axis=2))      # corner can have all its nodes on the frame
+        off = ~moving_triangles(result.mesh, entry)
+        specs.append(("frame_displacement_magnitude", "|u| of the moving frame", "m", size, FRAME_NOTE))
+        masks["no_frame"] = {"nodes": b64(np.isnan(size[0, :n]).astype(np.uint8), "u1"),
+                             "triangles": b64(off.astype(np.uint8), "u1"), "note": FRAME_NOTE}
     fields, steps_fields = [], {}
     for key, title, unit, data, note in specs:
         finite = data[np.isfinite(data)]
@@ -342,11 +408,14 @@ def record(result) -> dict:
                 "values": b64(data[kept[-1]], "f4"), "scale": float(np.abs(finite).max()) if finite.size else 0.0}
         if note:
             spec["no_value_note"] = note
+        if note is FRAME_NOTE:
+            spec["mask"] = "no_frame"
         fields.append(spec)
         steps_fields[key] = [b64(data[k], "f4") for k in kept]
     rows_by_frequency = s["frequencies"]
     transmission_warning = "; ".join(d["message"] for d in s.get("diagnostics") or [] if d["code"] == "W-TRANSMISSION-END")
-    mesh_text = f"{s['mesh']['nodes']} nodes, {s['mesh']['triangles']} triangles, {n + len(edges)} P2 unknowns"
+    mesh_text = (f"{s['mesh']['nodes']} nodes, {s['mesh']['triangles']} triangles, "
+                 f"{n + len(edges) + frame_unknowns(result.mesh, entry)} P2 unknowns")
     # the rows are small: values, boundary rows and balance at every frequency; the fields at the kept ones only
     values = [_values(rows_by_frequency[k], s, entry, axisymmetric, mesh_text, transmission_warning) for k in range(count)]
     rows = [_rows(rows_by_frequency[k], entry) for k in range(count)]
@@ -368,11 +437,17 @@ def record(result) -> dict:
     if any("porous_dissipation" + ("" if axisymmetric else "_per_depth") in r for r in rows_by_frequency):
         series.append({"name": "Porous dissipation", "unit": "W" if axisymmetric else "W/m",
                        "values": [_powers(r, axisymmetric)["porous"] for r in rows_by_frequency]})
+    for key, title in (("plates", "Loss in the perforated plates"), ("screens", "Loss in the screens"),
+                       ("frame", "Loss in the moving frame")):
+        lost = [_powers(r, axisymmetric)[key] for r in rows_by_frequency]
+        if lost[0] is not None:
+            series.append({"name": title, "unit": "W" if axisymmetric else "W/m", "values": lost})
     boundary = {t: b64(np.asarray(e, dtype=int).reshape(-1, 2), "u4") for t, e in sorted(result.mesh.boundary_edges.items())}
     return {"mesh": {"nodes": b64(x, "f8"), "node_count": int(n), "triangles": b64(tris, "u4"),
                      "triangle_count": int(len(tris)), "edges": b64(edges, "u4"), "edge_count": int(len(edges)),
                      "boundary": boundary, "coordinates": ["r", "z"] if axisymmetric else ["x", "y"],
                      "axisymmetric": axisymmetric},
+            **({"masks": masks} if masks else {}),
             "fields": fields, "default_field": "acoustic_pressure_magnitude", "vector": None,
             "values": values[-1], "boundary": {"columns": columns, "rows": rows[-1], "depth": None, "note": note},
             "balance": balances[kept[-1]],
