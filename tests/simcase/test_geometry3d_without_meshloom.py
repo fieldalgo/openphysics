@@ -205,9 +205,10 @@ ENTRIES = {
     "em.transient_eddy3d": (COIL, TIMES),
     "em.electrostatics3d": ({"prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}}, {}),
 }
-#: no plain box of one material: two materials needed, or no 3d component
+#: no plain box of one material: two materials needed (a unit cell with an inclusion), or no 3d component
 NOT_A_PLAIN_BOX = {"mechanics.vibroacoustic3d", "piezoelectric.static3d", "mechanics.shell3d", "mechanics.frame3d",
-                   "mechanics.frame_modes3d", "mechanics.frame_buckling3d"}
+                   "mechanics.frame_modes3d", "mechanics.frame_buckling3d", "mechanics.homogenization3d",
+                   "thermal.homogenization3d"}
 
 
 def _renamed(value, names):
@@ -225,7 +226,14 @@ def _plain_boxes():
     for path in sorted(EXAMPLES.glob("*.json")):
         d = json.loads(path.read_text(encoding="utf-8"))
         comps = [c for c in (d["geometry"].get("components") or {}).values() if c.get("dimension") == "3d"]
-        if len(comps) != 1 or [f["type"] for f in comps[0]["features"]] != ["layers"] or comps[0].get("selections"):
+        if len(comps) != 1 or comps[0].get("selections"):
+            continue
+        if not comps[0].get("features") and comps[0].get("background", {}).get("material"):  # already a plain box
+            comps[0]["features"] = []
+            d["physics"] = _renamed(d["physics"], {v: k for k, v in SIDES.items()})
+            found.setdefault(next(iter(d["physics"].values()))["type"], d)
+            continue
+        if [f["type"] for f in comps[0].get("features", [])] != ["layers"]:
             continue
         layers = comps[0]["features"][0]["layers"]
         if len(layers) == 1 and layers[0]["thickness"] == comps[0]["domain"]["zmax"] - comps[0]["domain"]["zmin"]:
