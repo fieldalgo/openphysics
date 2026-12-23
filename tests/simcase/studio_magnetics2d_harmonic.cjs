@@ -92,9 +92,9 @@ test('G10: the values give peak currents with the document\'s phase, the frequen
  assert.ok(row(high,'Core loss: core').includes(`, ${M.sig(core[1])} W/m (steinmetz)`));assert.match(row(high,'Core loss'),/Not part of the Joule loss/);
  assert.match(row(high,'a: Skin depth'),/elements per skin depth at the surface, at 400 Hz/);
  const rod=M.valueRows(RECORDS.induction);
- assert.match(row(rod,'Temperature'),/^300 K to 30\d\.\d+ K$|^300 K to 3\d\d(\.\d+)? K$/);assert.match(row(rod,'rod: Joule loss'),/ W$/);assert.match(row(rod,'Heat out'),/ W$/);
+ assert.match(row(rod,'Temperature'),/^300 K – 3\d\d(\.\d+)? K$/);assert.match(row(rod,'rod: Joule loss'),/ W$/);assert.match(row(rod,'Heat out'),/ W$/);
  const bars=M.valueRows(RECORDS['transient core loss']);
- assert.match(row(bars,'Core loss window'),/^0\.0025 s to 0\.005 s; its ends differ by .* of the range of B; B differs by .* from the period before/);
+ assert.match(row(bars,'Core loss window'),/^0\.0025 s – 0\.005 s; its ends differ by .* of the range of B; B differs by .* from the period before/);
 });
 
 test('0 Hz says what it is, and a skin depth without end is left out',()=>{

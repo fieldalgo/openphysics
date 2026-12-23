@@ -10,6 +10,7 @@ import {W,words,EDDY,MACHINE,STATIC,HEATING,isHarmonic,setPhasor,phasorOf,setFre
  instantsOf,sig} from './workspace-magnetics2d.mjs';
 import {writeMagnetics2dSession,readMagnetics2dSession,sessionFileName,canonicalJson} from './workspace-magnetics2d-session.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
+import './workspace-magnetics2d-ko.mjs';
 import {warningsHtml} from './workspace-warnings.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -207,7 +208,7 @@ export function createMagnetics2dView(ctx){
   graphics(host);
  }
  return {
-  kind:'magnetics2d',active:()=>shown,
+  kind:'magnetics2d',active:()=>shown,korean:()=>shown,
   async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title});},
   open,
   show(){shown=true;ctx.ui.page='Model';ctx.render();},
