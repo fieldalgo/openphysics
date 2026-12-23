@@ -431,7 +431,7 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `stress_intensity_factor`, `reference_stress_intensity_range`, `threshold_stress_intensity_range`, `fracture_toughness`([균열 진전](../galerkin/crack_growth.md), 0보다 큼) | N/m^(3/2) | `N/m^(3/2) MPa m^(1/2) N/mm^(3/2) psi in^(1/2) ksi in^(1/2)` |
 | `crack_length`, `reference_growth_rate`(한 주기의 진전, 0보다 큼) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `front_averaging_length`([3D 균열 앞면](../galerkin/fracture3d.md)의 창 반폭; ≥ 0) | m | `pm nm Angstrom um mm cm m km in mil` |
-| `paris_exponent`(0보다 큼), `walker_exponent`((0, 1]), `load_repeats`(0 이상), `load_factor`(하중의 배수) | 1 | `1` |
+| `paris_exponent`(0보다 큼), `walker_exponent`((0, 1]), `load_repeats`(0 이상), `load_factor`(하중의 배수), `surface_growth_ratio`([표면 균열](../simcase/crack_life.md#표면-균열), 0보다 큼) | 1 | `1` |
 | `turn_count`(다발 코일의 감은 수, 0보다 큰 개수) | 1 | 맨 정수 |
 | `outside_distance_limit`([필드 전달](../galerkin/coupling.md#사면체-메시-사이-전달)에서 점이 자기 바디의 원본 메시 밖에 놓일 수 있는 거리, 0 이상) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `volumetric_latent_heat`([상변화](../galerkin/phase_change.md)의 단위 부피당 융해 잠열 ρL, 0 이상) | J/m^3 | `J/m^3 MJ/m^3` |

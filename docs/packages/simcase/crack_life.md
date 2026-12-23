@@ -42,24 +42,25 @@ The growth constants are for illustration only. physmat has no crack growth data
 
 ## Which cracks, and what is assumed
 
-One length describes a crack only while its front keeps its shape. Two kinds are taken:
+Two kinds of crack are described by one length, as long as the front keeps its shape. A surface crack needs two and has [a section of its own](#surface-cracks).
 
 | Crack | Its length | Assumed |
 |---|---|---|
 | `"through"`, across the whole width | `length` | the front stays straight |
 | `"elliptical"` with equal `semi_axes`, inside the box (also half or a quarter by symmetry planes) | the radius | the circle stays a circle |
 
-**The run checks the assumption** at every length. It stops when K_I along the front differs by more than 5 % of its mean (about 15 % in growth rate at m = 3), or when K_II or K_III reaches 5 % of it, which would turn the crack out of its plane. The largest difference is always in the log and the summary. Ends without a K (free surfaces, loaded sides) and the vertices next to them are left out of the mean and of the check.
+**The run checks the assumption** for these two at every length. It stops when K_I along the front differs by more than 5 % of its mean (about 15 % in growth rate at m = 3), or when K_II or K_III reaches 5 % of it, which would turn the crack out of its plane. The largest difference is always in the log and the summary. Ends without a K (free surfaces, loaded sides) and the vertices next to them are left out of the mean and of the check.
 
-**Surface cracks and ellipses are refused.** They grow at different rates in depth and along the surface, so they need two lengths. Without `results.crack_growth` the run still gives K along such a front: run it for each size you choose.
+**Ellipses inside the box are refused**, because their shape changes as they grow. Without `results.crack_growth` the run still gives K along such a front: run it for each size you choose.
 
 ## Keys
 
 | Key | Meaning |
 |---|---|
-| `results.crack_growth.final_crack_length` | required: the length or radius to reach, above the crack's own |
+| `results.crack_growth.final_crack_length` | required: the length, radius or depth to reach, above the crack's own |
+| `results.crack_growth.surface_growth_ratio` | required for a surface crack, refused for the others: β, see [below](#surface-cracks) |
 | `results.crack_growth.crack_length_count` | how many lengths are solved, 3 to 50, spaced by a constant ratio (default 6) |
-| `results.crack_growth.load_factor` | required: the history as multipliers of the document's loads, in order, such as `[0, 1]` |
+| `results.crack_growth.load_factor` | required: the history as multipliers of the document's loads, in order, such as `[0, 1]`; more than three as `{"values": [0, 1, 0.5, 1]}` |
 | `results.crack_growth.periodic` | required: `true` when the history repeats, `false` when it happens once |
 | `materials.<m>.reference_growth_rate`, `reference_stress_intensity_range`, `paris_exponent` | v, ΔK_ref and m of da/dN = v (ΔK/ΔK_ref)^m, v per cycle |
 | `materials.<m>.threshold_stress_intensity_range` | optional: a cycle at or below it does not grow the crack |
@@ -71,6 +72,27 @@ One length describes a crack only while its front keeps its shape. Two kinds are
 **Loads below zero.** A negative load factor closes the crack, so only the part of a cycle above zero load counts: [−1, 1] gives the life of [0, 1]. The document's own loads must open the crack. If they give K_I ≤ 0, the run stops and asks you to turn them round and put the sign into the history.
 
 **Mesh.** `mesh.element_size` is the size at the document's own length. At longer lengths it keeps its ratio to the smaller of the crack's length and the distance from its front to the nearest side. Every mesh is made before the first solve, so a final length the box or the size limit cannot take is refused at once. `integration_annulus_radii` is refused here: the tubes follow the crack.
+
+## Surface cracks
+
+A surface crack grows in depth a and along the surface to a half length c, at rates of their own. The method is Newman and Raju's [1, 2]: the crack stays a semi-ellipse, and the Paris law holds separately at the deepest point A and where the front meets the surface, B:
+
+    da/dN = v (ΔK_A / ΔK_ref)^m,     dc/dN = v (β ΔK_B / ΔK_ref)^m
+
+`final_crack_length` is the depth to reach, at most 0.8 of the thickness. The half length is a result. The shape depends on dc/da = (β K_B / K_A)^m only, not on v or the size of the load.
+
+**`surface_growth_ratio` is β, and you must give it.** A crack grows more slowly at the surface than K alone says. Newman and Raju use β = 0.9 for R ≤ 0 and 0.9 + 0.2 R² − 0.1 R⁴ for R ≥ 0 [2], R being the ratio of the lowest to the highest load. They fitted it to tests of aluminium alloys, so there is no default that would be right for every material. 1 means no correction. The summary also gives the life with 1.
+
+**K_B is an extrapolation.** K has no value at a free surface. The run leaves out the vertex there and the one next to it, divides K_I at the others by (r² cos²φ + sin²φ)^(1/4) with r = a/c (φ is the parametric angle, 0 at the surface), fits a quadratic in sin φ and reads it at φ = 0. The form is that of Newman and Raju's equation. So agreement with their equation shows that K follows its shape and size. It is no independent evidence of K at the surface. The value also leans on one vertex: 1 % on K_I at the used vertex nearest to the surface moves K_B by about 3.4 % at h = a/10 and 1.8 % at a/14, which at m = 3 is 10 % and 5 % on the rate there. The log and the summary give this for your run, and the life with K_B 5 % lower and higher.
+
+**How the path is found.** From each depth to the next the run solves twice (Heun's method). Three more solves with c 5 % longer, at the first, middle and last depth, measure how K depends on c. With these K the path and the life are integrated again in small steps, without more solves. The default of 6 depths takes 13 solves besides the first, so a run takes minutes: about 15 at h = a/10 on one thread.
+
+Not taken with a surface crack: `threshold_stress_intensity_range` (it could stop the crack at the surface and not in depth, and the shape would depend on the load) and `walker_exponent` (β already holds the load ratio), and histories whose cycles have different load ratios. A toughness ends the growth where the larger of K_A and K_B reaches it, and `ends_at` says at which point. If the crack reaches a side of the box along the surface, the run stops and names the depth.
+
+`fields.npz` gets `table_crack_length` (a), `table_surface_half_length` (c), `table_deepest_` and `table_surface_opening_stress_intensity_factor` at the solved depths, and `life_crack_length`, `life_surface_half_length` and `life_load_repeats` along the path.
+
+[1] J. C. Newman, Jr., I. S. Raju, *Analyses of Surface Cracks in Finite Plates Under Tension or Bending Loads*, NASA TP-1578 (1979), appendix A. [NTRS 19800005257](https://ntrs.nasa.gov/citations/19800005257)
+[2] J. C. Newman, Jr., I. S. Raju, *Prediction of Fatigue Crack-Growth Patterns and Lives in Three-Dimensional Cracked Bodies*, NASA TM-85787 (1984), equations (3), (4) and (7). [NTRS 19840014911](https://ntrs.nasa.gov/citations/19840014911)
 
 ## Results
 
@@ -107,13 +129,39 @@ Registered on 2026-12-23, before the implementation. Tests: `tests/simcase/test_
 
 Each of these faults, put in on purpose, fails a test: the last length dropped, K multiplied by the load factor twice, the largest K used for the mean, the table reversed, the check of the front or of the other modes dropped, a closed crack or a surface crack taken, the vertices next to a free surface kept, an element size that does not follow the crack, meshes made only when needed, `periodic` turned round.
 
+### Surface cracks: validation
+
+Registered on 2026-12-23, before the implementation. Tests: `tests/simcase/test_surface_crack_life.py`; ν = 0.3, m = 3, β = 0.9.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| S1 | K_B follows the shape and size of Newman and Raju's equation; a/c, a/t = 1, 0.2; 0.6, 0.4; 0.4, 0.6; h = a/10 | 5 % | +0.57, −2.08, −2.61 % |
+| S2 | the same at h = a/14 against a/10 | 2 % | 0.72, 0.51, 0.65 % |
+| S3 | the path alone, with the equation's K, a/t 0.2 to 0.8 from a/c = 1 and 0.4, against `solve_ivp`, default 6 depths | c 0.5 %, life 1 % | 0.01 %, 0.04 % |
+| S3 | the same with Heun's method alone, as registered | the same | **registered, not met**: c 1.0 and 2.3 %, life 0.85 and 2.0 % |
+| S4 | the run against the path of the equation, a/c = 0.6 at the start, a/t 0.2 to 0.6, h = a/10 | c 5 %, life 16 % | +1.52 %, +1.58 % |
+| S5 | a small semicircle in a thick, wide plate, a/t 0.1 to 0.2 | a/c 0.95 to 1.05 | 0.996 to 1.000 |
+| S6 | the table against separate documents | identical | identical |
+| S7 | twice the intervals (3 and 5 depths) against the estimate of the 3 | below it | life 0.06 % against 0.60 %, c 0.001 % against 0.06 % |
+| S8 | refusals; the path from 1e-9 to 1e3 m | all; 1e-9 | holds |
+| S9 | cracks across the width and circles are as before | identical | identical |
+| S10 | with the equation's K, the life for K_B 5 % lower and higher and for β = 1, against direct integration | 10 % of the change | 4.0 % |
+
+**Two rules were changed after the registration.** The first rule for K_B (a quadratic in φ up to π/8) was dropped before any K was computed: too few vertices lie there, and it misses even the equation's own values by up to 13 %. Integrating the path again on the solved K was added after S3 missed its threshold with Heun's method alone, and before S4 was run.
+
+**S4 shows where K_B is weakest.** At the last depth, a/t = 0.6, it is 4.3 % above the equation. At the five before it is within 1.7 %.
+
+Each of these faults, put in on purpose, fails a test: β left out or taken outside the power, K_A and K_B exchanged, c or a/c kept, the vertex next to the surface used, different load ratios or a depth above 0.8 of the thickness taken, K's dependence on c left out, a band of the wrong width, the toughness at the surface ignored.
+
 ## Limits
 
-- One planar crack that keeps its plane and its shape, in a box, one isotropic linear elastic material.
+- One planar crack that keeps its plane, in a box, and its shape: a straight front, a circle or a semi-ellipse. No growth after a surface crack has passed 0.8 of the thickness. One isotropic linear elastic material.
 - No overload retardation, short-crack or environmental effect, and no crack closure beyond the cut at zero load.
 - Not compared with an independent code or with a test. Not in Studio. Not run on macOS or Windows.
 
 ```sh
 python -m pytest -q -m "not slow" tests/simcase/test_crack_life.py     # about 35 seconds
 python -m pytest -q -s -m slow tests/simcase/test_crack_life.py        # about 4 minutes
+python -m pytest -q -m "not slow" tests/simcase/test_surface_crack_life.py     # about a minute
+python -m pytest -q -s -m slow tests/simcase/test_surface_crack_life.py        # about 30 minutes
 ```

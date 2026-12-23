@@ -7101,6 +7101,17 @@
    "places": ["material", "api"],
    "description": {"en": "Critical stress intensity factor K_c at which a crack grows without further cycles.", "ko": "균열이 추가 사이클 없이 자라는 임계 응력 확대 계수 K_c."}
   },
+  "surface_growth_ratio": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["document"],
+   "description": {"en": "Factor on the stress intensity range where a crack meets a free surface, in the growth law of its deepest point (beta of Newman and Raju; 1 means no correction).", "ko": "균열이 자유 표면과 만나는 곳의 응력 확대 계수 범위에 곱하는 수. 가장 깊은 점의 진전 법칙과 함께 쓴다(Newman–Raju의 beta. 1이면 보정 없음)."}
+  },
   "walker_exponent": {
    "dimension": {},
    "unit": "1",
