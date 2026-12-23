@@ -50,7 +50,7 @@ class StokesResult(ResultSurface):
     edge midpoints in that order: with edges listed in +x, +mu du/dy on a lower wall and
     -mu du/dy on an upper one (the drag along +x);
     viscous_dissipation_per_depth, ``int 2 mu eps(u):eps(u)`` in W/m; pressure_error_estimate (N,) Pa, the
-    estimated error of the pressure, computed minus exact: within a factor of about 10, not a bound. Arrays are
+    estimated error of the pressure, computed minus exact: an estimate, not a bound, mostly too large. Arrays are
     read-only.
     """
     mesh: Mesh
