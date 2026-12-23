@@ -47,6 +47,7 @@ import re
 import subprocess
 import sys
 from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -973,9 +974,14 @@ def brute_force_optimum(loops):
 
 def _pinched(d):
     """``[(cell loops, the engine's triangles)]`` for every pinched cell of the document's plan, and the
-    squared diagonal (pm^2)."""
+    squared diagonal (pm^2). Checks (c) and (d) read the same 260 sets, so each is evaluated once."""
+    return _pinched_of(json.dumps(d))
+
+
+@lru_cache(maxsize=None)
+def _pinched_of(text):
     from simcase.geometry_engine3d import _cell_faces, _cell_loops, _evaluate, _pick, _plan_vertices, parse
-    cx = _evaluate(_pick(parse(d), None), through_meshloom=False)
+    cx = _evaluate(_pick(parse(json.loads(text)), None), through_meshloom=False)
     rc = cx._plan
     V = _plan_vertices(rc)
     out = []

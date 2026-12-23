@@ -27,6 +27,7 @@ D1 (Studio's agreement) is in the Studio tests.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import math
@@ -57,6 +58,13 @@ DIGESTS = Path(__file__).parent / "geometry3d_display_digests.json"
 #: of the domain diagonal for coordinates, of the total face area for areas and of the domain volume for
 #: volumes; tests/_support/platform_values.py). Linux keeps the digests.
 FINGERPRINTS = Path(__file__).parent / "geometry3d_display_fingerprints.json"
+
+
+@functools.lru_cache(maxsize=None)
+def meshed(seed):
+    """``(document, features, background, build_mesh3d of the document)`` of a G1c seed; D2 to D5 only read it."""
+    d, feats, background = C.g1c_doc(seed)
+    return d, feats, background, build_mesh3d(d)
 
 
 def shapes_of(d):
@@ -114,9 +122,8 @@ def digest(D) -> str:
 
 @pytest.mark.parametrize("seed", SEEDS)
 def test_d2_d3_d4_faces_names_measures_and_vertices(seed, record_property):
-    d, feats, _ = C.g1c_doc(seed)
+    d, feats, _, result = meshed(seed)
     D = shapes_of(d)
-    result = build_mesh3d(d)
     cx = result.complex
     assert D.shape == "general" and len(D.faces) == len(cx.faces)
     # D2
@@ -221,9 +228,9 @@ def _oracle_regions(feats, background, axis, at_mm, rng, n=200, witnesses=True):
 
 @pytest.mark.parametrize("seed", SEEDS)
 def test_d5_sections_are_exact_and_meet_the_oracle_s_regions(seed, record_property):
-    d, feats, background = C.g1c_doc(seed)
+    d, feats, background, result = meshed(seed)
     D = shapes_of(d)
-    cx = build_mesh3d(d).complex                       # the curved features' exact data
+    cx = result.complex                       # the curved features' exact data
     A = cx.analysis
     rng = random.Random(5_000_000 + seed)
     bad, mismatched = 0, []
