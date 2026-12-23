@@ -18,7 +18,8 @@ under the motion:
   two triangles per face, is refused too). A body that is not of revolution (a cube, an eccentric or tilted axis)
   has |v_hat . n| of order 1 on faces much smaller than itself and is refused.
 
-A moving body may not share a face with a conductor at rest or with another motion (a sliding contact).
+A moving body may not touch a conductor at rest or another motion, not even at an edge or a node (a sliding
+contact): only air or a non-conducting region may separate them.
 
 The shape check is a faceting tolerance, not a proof of symmetry: an axis offset of 0.15 of the radius or an elliptic
 cross-section of axis ratio 1.15 can pass on a coarse mesh, and then the loss is 8 to 14 % off.
@@ -84,6 +85,7 @@ class Motion:
     interface_flux: list          # per entry: the largest |v . n| ratio found on its interface faces
     is_zero: bool                 # every velocity is exactly zero: the motional assembly is skipped
     origins: tuple = ()           # per entry: the torque origin (the axis point; the origin for a translation)
+    rotating: tuple = ()          # per entry: True for a Rotation, False for a Translation
 
 
 def _vector(value, name):
@@ -124,15 +126,25 @@ def _interface(mesh: Mesh3D, mask: np.ndarray, boundary=False):
 
 
 def _neighbours(mesh: Mesh3D, mask: np.ndarray) -> np.ndarray:
-    """(T,) bool: tetrahedra outside ``mask`` that share a face with one inside it."""
-    n = mesh.num_nodes
-    f = np.sort(mesh.tets[:, _FACES].reshape(-1, 3), axis=1)
-    key = (f[:, 0].astype(np.int64) * n + f[:, 1]) * n + f[:, 2]
-    owner = np.repeat(np.arange(mesh.num_tets), 4)
-    inner = np.isin(key, np.unique(key[mask[owner]]))
-    out = np.zeros(mesh.num_tets, dtype=bool)
-    out[owner[inner & ~mask[owner]]] = True
-    return out
+    """(T,) bool: tetrahedra outside ``mask`` that share a node (so also an edge or a face) with one inside it."""
+    touched = np.zeros(mesh.num_nodes, dtype=bool)
+    touched[mesh.tets[mask].reshape(-1)] = True
+    return touched[mesh.tets].any(axis=1) & ~mask
+
+
+def _rotation_ratios(q: np.ndarray, w: np.ndarray, x0: np.ndarray):
+    """For faces q (F, 3, 3) of a body rotating at w (rad/s vector) about x0: (max |v . n| over the vertices /
+    (Omega l_F), the largest |v_hat . n| at the vertices off the axis). A face is accepted while the first is <= 1
+    and the second <= ROTATION_COSINE_LIMIT."""
+    omega = float(np.linalg.norm(w))
+    n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
+    n /= np.linalg.norm(n, axis=1)[:, None]
+    vk = np.abs(np.einsum("fkd,fd->fk", np.cross(w, q - x0), n))           # |v . n| at the vertices
+    h = np.max(np.linalg.norm(q - q[:, [1, 2, 0]], axis=2), axis=1)
+    arm = np.linalg.norm(np.cross(w / omega, q - x0), axis=2)              # distance from the axis
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cosine = np.where(arm > 0, vk / (omega * arm), 0.0).max(axis=1)
+    return vk.max(axis=1) / (omega * h), cosine
 
 
 def check_motion(mesh: Mesh3D, motion, sigma: np.ndarray) -> Motion:
@@ -165,12 +177,10 @@ def check_motion(mesh: Mesh3D, motion, sigma: np.ndarray) -> Motion:
             raise ValueError(f"motion[{k}] ({m.regions!r}) overlaps motion[{int(body[mask].max())}]")
         body[mask] = k
         faces = _interface(mesh, mask)
-        if len(faces):
-            touching = _neighbours(mesh, mask) & (sigma > 0)
-            if touching.any():
-                raise ValueError(f"motion[{k}] ({m.regions!r}) shares faces with conducting tetrahedra outside it "
-                                 "(a sliding contact with a conductor at rest or with another motion is not "
-                                 "supported): put them in the same motion entry or separate them by air")
+        if np.any(_neighbours(mesh, mask) & (sigma > 0)):
+            raise ValueError(f"motion[{k}] ({m.regions!r}) touches conducting tetrahedra outside it (a shared face, "
+                             "edge or node: a sliding contact with a conductor at rest or with another motion is not "
+                             "supported): put them in the same motion entry or separate them by air")
         x = p[mesh.tets[mask]]                                      # (n, 4, 3)
         if isinstance(m, Rotation):
             faces = _interface(mesh, mask, boundary=True)           # a rotating body's cut faces are checked too
@@ -200,16 +210,8 @@ def check_motion(mesh: Mesh3D, motion, sigma: np.ndarray) -> Motion:
             ratio = np.zeros(len(faces))
             limit = np.zeros(len(faces))
             if omega != 0 and len(faces):
-                q = p[faces]                                        # (F, 3, 3)
-                n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
-                n /= np.linalg.norm(n, axis=1)[:, None]
-                vk = np.abs(np.einsum("fkd,fd->fk", np.cross(w, q - x0), n))       # |v . n| at the vertices
-                h = np.max(np.linalg.norm(q - q[:, [1, 2, 0]], axis=2), axis=1)
-                ratio = vk.max(axis=1) / (abs(omega) * h)           # accepted while <= 1
+                ratio, cosine = _rotation_ratios(p[faces], w, x0)   # accepted while ratio <= 1
                 limit = np.ones(len(faces))
-                arm = np.linalg.norm(np.cross(axis / length, q - x0), axis=2)      # distance from the axis
-                with np.errstate(divide="ignore", invalid="ignore"):
-                    cosine = np.where(arm > 0, vk / (abs(omega) * arm), 0.0).max(axis=1)
                 coarse = cosine > ROTATION_COSINE_LIMIT                # |v_hat . n| > 0.3: refused whatever the size
                 ratio = np.where(coarse, np.maximum(ratio, 1.0 + cosine), ratio)
         worst = int(np.argmax(ratio - limit)) if len(faces) else -1
@@ -223,7 +225,8 @@ def check_motion(mesh: Mesh3D, motion, sigma: np.ndarray) -> Motion:
                              "revolution about the axis")
         fluxes.append(float(ratio.max(initial=0.0)))
     moving = body >= 0
-    return Motion(moving, body, vel, fluxes, bool(not np.any(vel)), tuple(origins))
+    rotating = tuple(isinstance(m, Rotation) for m in entries)
+    return Motion(moving, body, vel, fluxes, bool(not np.any(vel)), tuple(origins), rotating)
 
 
 def motional_matrix(space: EdgeSpace3D, sigma: np.ndarray, motion: Motion) -> sp.csr_array:
@@ -369,8 +372,10 @@ def body_quantities(space: EdgeSpace3D, sigma: np.ndarray, motion: Motion, a: np
 
 
 def flux_wall_exits(mesh: Mesh3D, motion: Motion, wall_faces: np.ndarray, tolerance=TRANSLATION_TOLERANCE):
-    """Faces of a moving body on flux walls that the motion crosses (|v_hat . n| > tolerance at the face):
-    (count, the largest |v_hat . n|). A flux wall there pins the tangential A where the conductor carries its field
+    """Faces of a moving body on flux walls that the motion crosses: (count, the largest |v_hat . n|). A translating
+    body's face crosses when |v_hat . n| > tolerance; a rotating body's face when it fails the faceting tolerance of
+    the shape check (max |v . n| > Omega l_F at its vertices, or |v_hat . n| > ROTATION_COSINE_LIMIT), so the
+    faceted side of a body of revolution sliding along a wall is not reported. A flux wall there pins the tangential A where the conductor carries its field
     out, and a thin layer forms; a natural boundary (n x H = 0) does not."""
     if not len(wall_faces) or not motion.moving.any():
         return 0, 0.0
@@ -393,13 +398,43 @@ def flux_wall_exits(mesh: Mesh3D, motion: Motion, wall_faces: np.ndarray, tolera
     speed = np.linalg.norm(v, axis=1)
     safe = np.where(speed > 0, speed, 1.0)
     c = np.where(speed > 0, np.abs(np.einsum("fd,fd->f", normal, v)) / safe, 0.0)
-    return int(np.count_nonzero(c > tolerance)), float(c.max(initial=0.0))
+    crosses = c > tolerance
+    entry = motion.body[tet_of]
+    for b in np.unique(entry):
+        if not (b < len(motion.rotating) and motion.rotating[b]):
+            continue
+        sel = entry == b
+        x0 = motion.origins[b]
+        # the rotation vector from two vertex velocities: v = w x (x - x0) on the body
+        tb = tet_of[sel][0]
+        w = _rotation_vector(mesh.nodes[mesh.tets[tb]] - x0, motion.vertex_velocity[tb])
+        if not np.any(w):
+            crosses[sel] = False
+            continue
+        ratio, cosine = _rotation_ratios(p[sel], w, x0)
+        crosses[sel] = (ratio > 1.0) | (cosine > ROTATION_COSINE_LIMIT)
+        c[sel] = np.where(crosses[sel], c[sel], 0.0)
+    return int(np.count_nonzero(crosses)), float(c[crosses].max(initial=0.0))
 
 
-def skin_cells(mesh: Mesh3D, sigma: np.ndarray, mu: np.ndarray, motion: Motion, omega: float) -> float:
+def _rotation_vector(r: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """w with v_k = w x r_k for the four vertices of one tetrahedron (least squares; exact for a rigid rotation)."""
+    # w x r = -[r]_x w: stack the cross-product matrices
+    A = np.zeros((len(r) * 3, 3))
+    for k, x in enumerate(r):
+        A[3 * k:3 * k + 3] = -np.array([[0, -x[2], x[1]], [x[2], 0, -x[0]], [-x[1], x[0], 0]])
+    w, *_ = np.linalg.lstsq(A, v.reshape(-1), rcond=None)
+    return w
+
+
+def skin_cells(mesh: Mesh3D, sigma: np.ndarray, mu: np.ndarray, motion: Motion, omega: float,
+               source: np.ndarray | None = None) -> float:
     """The smallest number of cells per estimated skin layer in the moving conductors. The layer is the smaller of
-    sqrt(2/(omega mu sigma)) (omega > 0) and the motional layer sqrt(L 2/(mu sigma |v|)), L the body's extent along v
-    (a rotation: the body's largest extent); a cell is a tetrahedron's longest edge. inf at rest."""
+    sqrt(2/(omega mu sigma)) (omega > 0) and the motional layer sqrt(L 2/(mu sigma |v|)), with L the time a point
+    of the body spends under the source times |v|: for a translation the extent along v of the source (``source``,
+    (T,) bool: the tetrahedra carrying a source current, outside the moving bodies) and of the body, whichever is
+    shorter, the body's alone without a source tetrahedron (a wall field); for a rotation the body's largest
+    extent. A cell is a tetrahedron's longest edge. inf at rest."""
     t = np.flatnonzero(motion.moving)
     if not len(t):
         return float("inf")
@@ -416,9 +451,13 @@ def skin_cells(mesh: Mesh3D, sigma: np.ndarray, mu: np.ndarray, motion: Motion, 
         if vmax == 0:
             continue
         pts = mesh.nodes[np.unique(mesh.tets[t[sel]])]
-        mean_v = v.mean(axis=0)
-        if np.linalg.norm(mean_v) > 1e-9 * vmax:                    # a translation: the extent along v
-            L = float(np.ptp(pts @ (mean_v / np.linalg.norm(mean_v))))
+        rotating = b < len(motion.rotating) and motion.rotating[b]
+        if not rotating:                                            # a translation: the extent along v
+            v_hat = v[0] / np.linalg.norm(v[0])
+            L = float(np.ptp(pts @ v_hat))
+            if source is not None and np.any(source & ~motion.moving):
+                spts = mesh.nodes[np.unique(mesh.tets[source & ~motion.moving])]
+                L = min(L, float(np.ptp(spts @ v_hat)))
         else:                                                       # a rotation: the body's largest extent
             L = float(np.max(np.ptp(pts, axis=0)))
         moving_speed = np.where(speed[sel] > 0, speed[sel], np.inf)
