@@ -334,8 +334,9 @@ IGES 파일과 일부 STEP 파일은 원기둥, 원뿔, 평평한 끝면을 축 
 뾰족하게 꺾이는 경우입니다. 오늘 그런 솔리드는 거부됩니다(`CAD_IMPORT` `invalid`). 문서는 가져오기 키로 그런 솔리드를 명시적으로
 받아들일 수 있습니다. 그 키 없이는 아무것도 받아들이지 않으며, 그 문서의 모든 결과가 그렇다고 말합니다.
 
-- **어느 시험.** 시험은 커널 검사가 찍는 대로 클래스, 번호, 이름표로 부릅니다. 한 클래스 안에서 같은 번호가 표마다 다른 시험을
-  가리키므로 번호만으로는 정해지지 않습니다. 이 버전은 이 단계를 잰 공개 파일에서 본 시험만 통과시킵니다:
+- **어느 시험.** 시험은 커널 검사가 찍는 대로(`<class>::Test #<n> <name>: <message>`) 클래스, 번호, 이름표로 부릅니다. 한
+  클래스 안에서 같은 번호가 표마다 다른 시험을 가리키므로 번호만으로는 정해지지 않습니다. 시험은 클래스, 번호, 이름(이름표의
+  쌍점 앞)으로 맞춰 보며, 쌍점 뒤의 메시지는 값을 담을 수 있어 보여 주기만 하고 비교하지 않습니다. 이 버전은 이 단계를 잰 공개 파일에서 본 시험만 통과시킵니다:
 
   | 시험(클래스, 번호, 이름표) | 말로 |
   |---|---|
@@ -347,9 +348,9 @@ IGES 파일과 일부 STEP 파일은 원기둥, 원뿔, 평평한 끝면을 축 
   | SmFace #36 "Face Near missing Seam: Face Surface Seam has suspicious Edge near seam" | 모서리가 둥근 곡면이 스스로 닫히는 곳 가까이를 지남 |
   | SmSurface #5 "Bad Surf Pole Approximation: Surface is close to singular at boundary - should be tightened to exactly singular" | 곡면이 한 점으로 거의, 그러나 꼭은 아니게 닫힘(원뿔의 끝) |
   | SmSurfOfRevolution #10 "Dist U: Bad GenCurve eval does not map to Surface eval within dScaledZero" | 회전 곡면의 단면 곡선이 곡면과 꼭 맞지 않음 |
-  | SmBSplineCurve #13 "Bad CurveCusp: 2D BSplineCurve Warning: Extremely small radius of curvature" | 면 위의 곡선이 거의 한 점으로 꺾임 |
-  | SmBSplineCurve #14, 3D 곡선의 같은 이름표 | 모서리의 곡선이 거의 한 점으로 꺾임 |
-  | SmBSplineCurve #15 "Bad Repeated CPts: BSplineCurve has Internal Coincident ControlPoints" | 곡선이 조정점 하나를 되풀이함 |
+  | SmBSplineCurve #13 "Bad CurveCusp: 2D BSplineCurve Warning: Extremely small radius of curvature (often an almost kink point - sometimes what's desired)" | 면 위의 곡선이 거의 한 점으로 꺾임 |
+  | SmBSplineCurve #14 "Bad CurveCusp: 3D BSplineCurve Warning: Extremely small radius of curvature (often an almost kink point - sometimes what's desired)" | 모서리의 곡선이 거의 한 점으로 꺾임 |
+  | SmBSplineCurve #15 "Bad Repeated CPts: BSplineCurve has Internal Coincident ControlPoints (causes internal point singularity)" | 곡선이 조정점 하나를 되풀이함 |
 
   다른 시험도 통과하지 못하는 솔리드는 키가 있든 없든 전처럼 `invalid`로 거부합니다.
 - **닫혀 있고, 믿을 수 있는 부피.** 솔리드는 닫혀 있어야 하고(모든 모서리를 두 면이 씀), 그 부피는 커널을 믿을 수 있는 것이어야
