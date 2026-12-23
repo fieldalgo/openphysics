@@ -116,6 +116,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Acoustic pressure and modes | 3D | frequency, modal | linear | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | yes | [page](packages/simcase/acoustics3d.md#validation) |
 | Exterior radiation and scattering (boundary elements) | 3D | frequency | linear | `acoustics3d_boundary` | Python only | no | [page](packages/galerkin/acoustics3d_boundary.md#validation) |
 | Thermoviscous acoustics (viscous and thermal wall losses) | 2D, axisymmetric | frequency | linear | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | no | [page](packages/galerkin/thermoviscous_acoustics.md#validation) |
+| Porous sound absorbers (equivalent fluids) | 2D, axisymmetric, 3D | frequency | linear | `porous_acoustics` | Python only | no | [page](packages/galerkin/porous_acoustics.md#validation) |
 | Vibroacoustics (structure and air) | 3D | frequency | linear | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | no | [page](packages/simcase/mechanics_vibroacoustic3d.md#validation) |
 | **Piezoelectricity** | | | | | | | |
 | Piezoelectricity | 2D | steady | linear | `piezoelectric` | Python only | no | [page](packages/galerkin/piezoelectric.md#validation) |

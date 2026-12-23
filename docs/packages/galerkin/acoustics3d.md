@@ -17,7 +17,7 @@ normal of the fluid.
 - `solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
   prescribed_acoustic_pressure=None, outward_normal_velocity=None,
   specific_acoustic_impedance=None, pml=None, solver="direct", relative_tolerance=1e-10,
-  narrow_regions=None)` returns
+  narrow_regions=None, porous_regions=None)` returns
   `AcousticPressure3DResult.acoustic_pressure`, an (N,) complex array on every node of
   the mesh's space.
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
@@ -32,6 +32,8 @@ normal of the fluid.
   width) of a gas. Its `effective_fluid(*, frequency, mass_density, speed_of_sound)` returns the complex
   effective density and bulk modulus. `narrow_regions={region name: NarrowDuct}` puts that fluid in mesh
   regions; see [Narrow tubes and slits](#narrow-tubes-and-slits-viscous-and-thermal-losses).
+- `porous_regions={region name: material}` puts a foam or fibrous sound absorber in mesh regions, and the result then has
+  `porous_dissipation` (W); see [Porous sound absorbers](porous_acoustics.md).
 
 `frequency` is in Hz. `mass_density` (kg/m³) and `speed_of_sound` (m/s) are positive
 real scalars or `{region name: value}` maps.
