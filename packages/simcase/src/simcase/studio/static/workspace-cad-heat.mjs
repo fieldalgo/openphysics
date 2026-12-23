@@ -12,7 +12,7 @@ import {bodyRows,runStatus} from './workspace-cad-materials.mjs';
 import {startCadRun,isStudyRecord,estimateCadRun} from './workspace-cad-run.mjs';
 import {studyText} from './workspace-cad-studies.mjs';
 import {cadContacts,cadContactWarning,cadContactWarningText} from './workspace-cad-contacts.mjs';
-import {bodySurface,fieldBodies} from './workspace-cad-body-surface.mjs';
+import {bodySurface,fieldBodies,HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 import {colourBar,resultHead,staleResultText} from './workspace-cad-result-view.mjs';
 import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {isStructuralRecord,structureMaps} from './workspace-cad-structure-results.mjs';
@@ -29,14 +29,15 @@ function range(v){
 }
 export function createCadHeatControls(){
  let active=null,generation=0,busy=false,error='',errorFaces=null,conductivity='10',source='0',shown=null,viewer=null,loaded=null;
- // stage 8: the bodies left out of the temperature field shown (an air region hides the part inside it)
- let hiddenBodies=new Set();
+ // stage 8: the bodies left out of the temperature field shown (an air region hides the part inside it); since
+ // item 9 step d, the one set every result shown uses
+ const hiddenBodies=HIDDEN_BODIES;
  // version 10: the study run going (a job), its last state, and the notice of the last one that ended without a record
  let job=null,jobState=null,jobNotice=null;
  // version 12: the last estimate asked for, by the run it is for (document, study and settings)
  let estimate=null;
  function reset(record){
-  active=null;generation++;busy=false;error='';errorFaces=null;shown=null;releaseCentre('heat');loaded=null;job?.cancel();job=null;jobState=null;jobNotice=null;
+  active=null;generation++;busy=false;error='';errorFaces=null;shown=null;releaseCentre('heat');hiddenBodies.clear();loaded=null;job?.cancel();job=null;jobState=null;jobNotice=null;
   conductivity=String(record?.settings?.conductivity??10);
   source=String(record?.settings?.heat_source_density??0);
  }
@@ -253,9 +254,9 @@ export function createCadHeatControls(){
    // stage 8: which bodies are drawn. All of them: the run's outer surface, coloured over the whole run's range.
    // Some: their own boundary, built from the kept field, coloured over that surface's range, which the legend says
    const bodies=fieldBodies(r).filter(b=>r.field);
-   for(const b of [...hiddenBodies])if(!bodies.includes(b))hiddenBodies.delete(b);
+   // stage 8 (item 9, step d): the bodies hidden in every result shown; a body this run lacks is ignored
    const shownBodies=bodies.filter(b=>!hiddenBodies.has(b));
-   const partial=bodies.length>1&&hiddenBodies.size>0;
+   const partial=bodies.length>1&&shownBodies.length<bodies.length;
    const surface=partial?(shownBodies.length?bodySurface(r,shownBodies):null):r.surface;
    const legend=element('p','');legend.id='cad-temperature-legend';
    if(!partial)legend.textContent=word('Blue','파랑')+' '+format(lo)+' K — '+word('Red','빨강')+' '+format(hi)+' K · '+
