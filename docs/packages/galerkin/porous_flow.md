@@ -74,6 +74,8 @@ over the run. Backward Euler uses `a = (1, −1, 0)` and BDF2 uses `(3/2, −2, 
 - So is a pressure behind a layer of next to no permeability, when rounding has lost it. The solve is refined with residuals in double-double arithmetic; from its last two steps
   follows what is left of the error, and above 1e-6 of the largest pressure the solve is refused, with the place. A layer of 1e-13 times the permeability around it
   still solves; at 1e-15 the pressure behind it used to read 18,787 to 99,945 Pa for 1e5 Pa.
+  This check looks at each step alone: behind such a layer the errors of many steps can add up where
+  `S h²/(dt k/mu)` is below 1e-12 (to 4.8e-4 after 500 steps in one example).
 
 ## Numerics
 

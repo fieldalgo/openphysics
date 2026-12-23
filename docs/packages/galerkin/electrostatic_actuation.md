@@ -65,7 +65,7 @@ state.displacement                                    # (2, N + E, 2) m
 |---|---|
 | `PullInError` | the requested voltage is above pull-in, or above the lower voltage where stability is lost; `path` holds the curve |
 | `ActuationConvergenceError` | the curve cannot be continued (an element folds, Newton's method fails at the smallest step, or no end is reached in 2000 states); `path` holds the converged part |
-| `ValueError` | invalid input: a part of the solid free to move rigidly, a ground that touches the solid, … |
+| `ValueError` | invalid input: a part of the solid free to move rigidly (also one that meets the rest only at a point), a ground that touches the solid, … |
 
 ## Inputs
 
