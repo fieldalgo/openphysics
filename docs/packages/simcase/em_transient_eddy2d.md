@@ -94,6 +94,11 @@ shorter. A current source that does not start at 0, in series with a coil or ind
 and opposite sign. These values are also the `largest_*` of the summary, and the energies of the two steps are wrong. Ramp the source, add the
 resistance the real circuit has, or shorten the step below the time constant.
 
+**No warning does not mean that the values are free of the step.** A jump of less than half the range is not named: 1 µF charged to 3 V and put
+straight on a ±10 V, 1 kHz sine source peaks at 0.237 A with 200 steps in 2 ms and at 2.94 A with 2,000. Of 240 random circuits with 100 steps, the largest
+current or voltage of 96 grew at least five times with a step 10 times shorter, and 62 of those gave no warning; none of the 94 that the
+step resolved gave one. When a peak matters, solve again with a shorter step and compare.
+
 **Part of a symmetric device.** The run knows only what is modelled. For a planar component that holds 1/m of the device, with the parts connected in
 series, give `depth` as m times the real length and leave the turns, resistances and sources of the real device: voltages,
 powers and energies are then those of the whole. This does not fit a solid conductor that the plane cuts, whose halves are in
