@@ -9,8 +9,10 @@ contact areas of the geometry (pi r^2 at a bump's ends, 2 pi r h on its side, th
 holes), the same answer when every group fails in the kernel and the worker falls back to its pairs
 (``OPENPHYSICS_CAD_FORCE_GROUP_FAILURE=1``), and the same overlap named first, a bump sunk into the underfill
 or the die just above or just below the depth the kernel reads as touching. The package is built of native
-features, ten times the size of a real one. The tests need the CAD worker; without it they are skipped, not
-passed.
+features, ten times the size of a real one. Random pad stacks (cad_random_stacks.py) hold the groups to the pairs
+to the byte, in the replay and in the mesh geometry: a group's areas are taken only where they are the pairs' to
+the last bit (cad_document_v16.md section 11 keeps the earlier records bit for bit). The tests need the CAD worker;
+without it they are skipped, not passed.
 """
 import json
 import math
@@ -20,6 +22,7 @@ import subprocess
 import pytest
 import cad_worker
 import cad_enclosure_docs as E
+from cad_random_stacks import stack
 
 PITCH, R, H, SUB, DIE = 2.0, 0.5, 0.7, 4.0, 3.0
 # The depth (mm) the kernel reads as touching in these documents: a bump 0.99e-5 mm wider or taller than its
@@ -128,3 +131,15 @@ def test_of_two_sunk_bumps_the_first_pair_is_named(worker):
     # with bump 20 is the first in the pairs' order.
     doc, _ = package(6, wider={20: 1e-3}, taller={7: 1e-3})
     assert [overlap(worker, doc, pairs) for pairs in (False, True)] == [["body6", bump(20)]] * 2
+
+
+#: seeds of `cad_random_stacks.stack` whose contact areas, taken from a group's imprint with its partners joined,
+#: differed from the pairs' in the last bit (plain and mesh geometry alike); then three that never differed
+DIFFERED, EQUAL = [5, 12, 16, 34, 46, 50], [0, 1, 2]
+
+
+@pytest.mark.parametrize("seed", DIFFERED + EQUAL)
+def test_a_random_stack_replies_as_its_pairs_to_the_byte(worker, seed):
+    doc, h = stack(seed)
+    for args in ((), ("--plc", f"--h-mm={h}")):
+        assert run(worker, doc, args) == run(worker, doc, args, pairs=True), (seed, args)
