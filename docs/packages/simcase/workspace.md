@@ -676,7 +676,10 @@ Before meshing, `CAD_MESH_LIMIT` reason `unknowns` gives the estimated unknowns 
 `CAD_RESULT_LIMIT` reason `unknowns` gives the mesh's count. A second-order solve whose iteration was not accepted
 and whose factorization would pass the memory limit is `CAD_STRUCTURE` reason `unsolved`, with the unknowns,
 the factorization's memory and the limit (an earlier server gave the direct solver's bound instead, also worded). Each says to
-use a larger mesh size or element order 1.
+use a larger mesh size or element order 1. When small features set the mesh, a larger size changes little. That
+is the case when the estimate's tetrahedra are at least twice what the target sizes alone give (the refusal's
+`tetrahedra` and `volume_tetrahedra`). `CAD_MESH_LIMIT` (`unknowns` and `elements`) then says so with both
+counts and points to **Remove small features** (or element order 1) instead.
 
 ### Meshes per study (version 15)
 
