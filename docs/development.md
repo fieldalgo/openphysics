@@ -102,6 +102,10 @@ Optional tools and data:
   browser process that outlives it, or holds its output pipe, cannot keep a finished check running
   (on 2026-11-24 the project script passed on macOS and then ran until the job's limit); the same
   test checks this with a child that ignores SIGTERM and one that leaves a pipe open.
+  Each of the four first prints the checkout it serves (`[served] <python>: simcase from <path> (git
+  <revision>)`, from `tools/studio_browser/served_origin.mjs`): the scripts start Python with `-I`, which ignores
+  `PYTHONPATH`, so the interpreter's own site-packages decide the code under test; give `--python` an environment
+  whose simcase is the checkout you mean to check.
 
 The source Studio Node step runs every `tests/simcase/*.cjs` contract, including
 the experimental workspace. Distribution validation additionally copies the
