@@ -19,8 +19,9 @@ def test_the_2d_engine_re_exports_the_core_objects_themselves():
         assert getattr(st, name) is getattr(core, name), name
         if inspect.isclass(getattr(st, name)) or inspect.isfunction(getattr(st, name)):
             assert getattr(st, name).__module__ == "galerkin.species_transport", name
-    for name in ("_newton", "_Stage", "_rates", "_Reaction", "_error_norm", "GAMMA"):
-        assert getattr(st, name) is getattr(core, name), name
+    for name, shared in (("_newton", "newton"), ("_Stage", "Stage"), ("_rates", "rates"), ("_Reaction", "Reaction"),
+                         ("_error_norm", "error_norm"), ("GAMMA", "GAMMA"), ("_solve", "solve")):
+        assert getattr(st, name) is getattr(core, shared), name
 
 
 def test_the_core_knows_no_mesh():

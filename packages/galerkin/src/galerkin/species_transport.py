@@ -43,12 +43,15 @@ from . import _p1_transport as p1
 from ._public import ResultSurface
 from .mesh import Mesh
 from ._species_core import (  # the shared, dimension-free core (S0); its public names are re-exported here
-    NEWTON_TOLERANCE, STEADY_CLOSURE_LIMIT, NEWTON_MAX_ITERATIONS, LINE_SEARCH_HALVINGS, _ORDERING, GAMMA, _W0, _WG,
-    _W1, _A1, _A0, _refuse, InflowWithoutInletValueWarning, CellPecletWarning, MissingInitialConcentrationWarning,
-    _warn_peclet, SpeciesTransportConvergenceError, DilutedSpecies, ArrheniusRateConstant, MassActionReaction,
-    MassTransfer, _real, _Reaction, _rates, _newton, _Stage, undetermined_levels, level_text, _steady_reactions,
-    _add_balance, _error_norm, _dirichlet_tags, _balance, _initial, _steady_anchored, _steady_start, _peclet, _tr_bdf2,
-    _solve)
+    NEWTON_TOLERANCE, STEADY_CLOSURE_LIMIT, NEWTON_MAX_ITERATIONS, LINE_SEARCH_HALVINGS, ORDERING as _ORDERING, GAMMA,
+    W0 as _W0, WG as _WG, W1 as _W1, A1 as _A1, A0 as _A0, refuse as _refuse, InflowWithoutInletValueWarning,
+    CellPecletWarning, MissingInitialConcentrationWarning, warn_peclet as _warn_peclet,
+    SpeciesTransportConvergenceError, DilutedSpecies, ArrheniusRateConstant, MassActionReaction, MassTransfer,
+    real as _real, Reaction as _Reaction, rates as _rates, newton as _newton, Stage as _Stage, undetermined_levels,
+    level_text, steady_reactions as _steady_reactions, add_balance as _add_balance, error_norm as _error_norm,
+    dirichlet_tags as _dirichlet_tags, balance_tables as _balance, initial_state as _initial,
+    steady_anchored as _steady_anchored, steady_start as _steady_start, peclet_number as _peclet,
+    tr_bdf2_step as _tr_bdf2, solve as _solve)
 
 # the public objects keep this module as their home (repr, pickling, documentation, the API scan's scope)
 for _obj in (InflowWithoutInletValueWarning, CellPecletWarning, MissingInitialConcentrationWarning,

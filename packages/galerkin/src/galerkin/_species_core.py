@@ -13,8 +13,11 @@ triangles) and a 3D species engine share:
 - the rule that finds a steady level nothing fixes (``undetermined_levels``).
 
 A problem object passed in supplies ``names``, ``free``, ``fixed``, ``fixed_values``, ``supg``, ``reactions``,
-``surface``, ``residual``, ``supg_tau``, ``mass_matrix`` and ``factor``. Moved here unchanged from
-``galerkin.species_transport`` (S0 of the 3D registration): the 2D results are bitwise equal.
+``surface``, ``residual``, ``supg_tau``, ``mass_matrix`` and ``factor`` (and, for the balances and the time loop,
+the methods listed above ``dirichlet_tags``). Moved here from ``galerkin.species_transport`` (S0 of the 3D
+registration) with the code unchanged: the 2D results are bitwise equal. The names the engines use carry no
+underscore, so that they import them by name (galerkin's import rule); the 2D module keeps its old private names
+as aliases.
 """
 
 from collections.abc import Mapping
@@ -47,29 +50,29 @@ LINE_SEARCH_HALVINGS = 30
 
 # minimum degree on the pattern of A + A^T: the systems are structurally symmetric (FEM), and it fills about half as
 # much as SciPy's default COLAMD (nx = 128, three species: 9.2e6 against 1.7e7 entries of L + U)
-_ORDERING = "MMD_AT_PLUS_A"
+ORDERING = "MMD_AT_PLUS_A"
 
 
 GAMMA = 2.0 - np.sqrt(2.0)
 
 
 # weights of the quadratic interpolant of f on the stage times 0, gamma, 1 of a step, integrated over [0, 1]
-_W0 = 0.5 - 1.0 / (6.0 * GAMMA)
+W0 = 0.5 - 1.0 / (6.0 * GAMMA)
 
 
-_WG = 1.0 / (6.0 * GAMMA * (1.0 - GAMMA))
+WG = 1.0 / (6.0 * GAMMA * (1.0 - GAMMA))
 
 
-_W1 = (1.0 / 3.0 - GAMMA / 2.0) / (1.0 - GAMMA)
+W1 = (1.0 / 3.0 - GAMMA / 2.0) / (1.0 - GAMMA)
 
 
-_A1 = 1.0 / (GAMMA * (2.0 - GAMMA))
+A1 = 1.0 / (GAMMA * (2.0 - GAMMA))
 
 
-_A0 = (1.0 - GAMMA) ** 2 / (GAMMA * (2.0 - GAMMA))
+A0 = (1.0 - GAMMA) ** 2 / (GAMMA * (2.0 - GAMMA))
 
 
-def _refuse(**values):
+def refuse(**values):
     """``TypeError`` naming the first argument that is or holds a ``str`` (SI numbers only)."""
     for name, value in values.items():
         refuse_text(name, value)
@@ -89,14 +92,14 @@ class MissingInitialConcentrationWarning(UserWarning):
     """A transient solve's ``initial_concentration`` leaves out species, which then start at 0."""
 
 
-def _warn_peclet(problem, pe, stacklevel=3):
+def warn_peclet(problem, pe, stacklevel=3):
     if not problem.supg and pe > 1.0:
         warnings.warn(f"the largest cell Peclet number is {pe:.3g} > 1 without stabilization: the Galerkin solution "
                       'can oscillate; use stabilization="supg" or refine the mesh', CellPecletWarning,
                       stacklevel=stacklevel)
 
 
-class _LinearSolveError(Exception):
+class LinearSolveError(Exception):
     """An iterative linear solve did not reach its tolerance (raised by a problem's ``factor(...).solve``); Newton
     and the step error estimate turn it into ``SpeciesTransportConvergenceError`` naming the step."""
 
@@ -119,7 +122,7 @@ class DilutedSpecies:
     elements: Mapping | None = None
 
     def __post_init__(self):
-        _refuse(diffusion_coefficient=self.diffusion_coefficient, elements=self.elements)
+        refuse(diffusion_coefficient=self.diffusion_coefficient, elements=self.elements)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -131,7 +134,7 @@ class ArrheniusRateConstant:
     temperature_exponent: float = 0.0
 
     def __post_init__(self):
-        _refuse(pre_exponential_factor=self.pre_exponential_factor, activation_energy=self.activation_energy,
+        refuse(pre_exponential_factor=self.pre_exponential_factor, activation_energy=self.activation_energy,
                 temperature_exponent=self.temperature_exponent)
 
 
@@ -151,7 +154,7 @@ class MassActionReaction:
     reaction_enthalpy: float | None = None
 
     def __post_init__(self):
-        _refuse(stoichiometry=self.stoichiometry, forward_rate_constant=self.forward_rate_constant,
+        refuse(stoichiometry=self.stoichiometry, forward_rate_constant=self.forward_rate_constant,
                 reverse_rate_constant=self.reverse_rate_constant, forward_orders=self.forward_orders,
                 reverse_orders=self.reverse_orders, reaction_enthalpy=self.reaction_enthalpy)
 
@@ -163,10 +166,10 @@ class MassTransfer:
     bulk_concentration: float
 
     def __post_init__(self):
-        _refuse(mass_transfer_coefficient=self.mass_transfer_coefficient, bulk_concentration=self.bulk_concentration)
+        refuse(mass_transfer_coefficient=self.mass_transfer_coefficient, bulk_concentration=self.bulk_concentration)
 
 
-def _real(value, name, positive=False, nonnegative=False):
+def real(value, name, positive=False, nonnegative=False):
     if isinstance(value, (bool, np.bool_)) or not np.isscalar(value) and np.ndim(value) != 0:
         raise ValueError(f"{name} must be a real number")
     v = float(value)
@@ -194,7 +197,7 @@ def _orders(given, default, names, label):
     for name, order in given.items():
         if name not in names:
             raise ValueError(f"{label} names {name!r}, which is not a species of the system")
-        a = _real(order, f"{label}[{name!r}]", nonnegative=True)
+        a = real(order, f"{label}[{name!r}]", nonnegative=True)
         if a != int(a) and a < 1:
             raise ValueError(f"{label}[{name!r}] = {a}: a non-integer order must be at least 1 in stage 1")
         if a > 0:
@@ -202,13 +205,13 @@ def _orders(given, default, names, label):
     return out
 
 
-class _Reaction:
+class Reaction:
     """A checked mass-action reaction: index arrays and orders over the system's species."""
 
     def __init__(self, reaction, names, temperature_given, where):
         if not isinstance(reaction, MassActionReaction):
             raise TypeError(f"{where}: reactions must be MassActionReaction records")
-        _refuse(forward_rate_constant=reaction.forward_rate_constant,
+        refuse(forward_rate_constant=reaction.forward_rate_constant,
                     reverse_rate_constant=reaction.reverse_rate_constant,
                     reaction_enthalpy=reaction.reaction_enthalpy)
         if not isinstance(reaction.stoichiometry, Mapping) or not reaction.stoichiometry:
@@ -217,7 +220,7 @@ class _Reaction:
         for name, nu in reaction.stoichiometry.items():
             if name not in names:
                 raise ValueError(f"{where}: stoichiometry names {name!r}, which is not a species of the system")
-            self.nu[names.index(name)] = _real(nu, f"{where}: nu[{name!r}]")
+            self.nu[names.index(name)] = real(nu, f"{where}: nu[{name!r}]")
         if not np.any(self.nu):
             raise ValueError(f"{where}: every stoichiometric coefficient is zero")
         reactants = {n: -v for n, v in reaction.stoichiometry.items() if v < 0}
@@ -237,21 +240,21 @@ class _Reaction:
                 self.b[names.index(n)] = o
         elif reaction.reverse_orders is not None:
             raise ValueError(f"{where}: reverse_orders without a reverse_rate_constant")
-        self.enthalpy = None if reaction.reaction_enthalpy is None else _real(reaction.reaction_enthalpy,
+        self.enthalpy = None if reaction.reaction_enthalpy is None else real(reaction.reaction_enthalpy,
                                                                              f"{where}: reaction_enthalpy")
 
     @staticmethod
     def _constant(value, temperature_given, label):
         if isinstance(value, ArrheniusRateConstant):
-            _refuse(pre_exponential_factor=value.pre_exponential_factor,
+            refuse(pre_exponential_factor=value.pre_exponential_factor,
                         activation_energy=value.activation_energy,
                         temperature_exponent=value.temperature_exponent)
             if not temperature_given:
                 raise ValueError(f"{label}: an Arrhenius rate constant needs a temperature")
-            return (_real(value.pre_exponential_factor, f"{label}.pre_exponential_factor", positive=True),
-                    _real(value.activation_energy, f"{label}.activation_energy", nonnegative=True),
-                    _real(value.temperature_exponent, f"{label}.temperature_exponent"))
-        return (_real(value, label, positive=True), 0.0, 0.0)
+            return (real(value.pre_exponential_factor, f"{label}.pre_exponential_factor", positive=True),
+                    real(value.activation_energy, f"{label}.activation_energy", nonnegative=True),
+                    real(value.temperature_exponent, f"{label}.temperature_exponent"))
+        return (real(value, label, positive=True), 0.0, 0.0)
 
 
 def _rate_constant(constant, temperature):
@@ -272,7 +275,7 @@ def _power(c, a):
     return c * m, a * m
 
 
-def _rates(reactions, c, temperature):
+def rates(reactions, c, temperature):
     """``(r (J, ...), dr/dc (J, S, ...))`` at states ``c (S, ...)``."""
     S = c.shape[0]
     r = np.zeros((len(reactions),) + c.shape[1:])
@@ -321,7 +324,7 @@ def _merit(scales, G):
     return float(np.sqrt(np.mean(v * v)))
 
 
-def _newton(problem, stage, c0, what):
+def newton(problem, stage, c0, what):
     """Solve ``stage(c, jac) -> (G, J)`` on the free dofs; ``stage`` refreshes tau from its argument."""
     c = c0.copy()
     c[problem.fixed] = problem.fixed_values[problem.fixed]
@@ -353,7 +356,7 @@ def _newton(problem, stage, c0, what):
         Jff = J[free][:, free].tocsc()
         try:
             delta = problem.factor(Jff).solve(-G[free])
-        except _LinearSolveError as error:
+        except LinearSolveError as error:
             raise SpeciesTransportConvergenceError(f"{what}: {error}", history) from None
         except RuntimeError as error:
             raise SpeciesTransportConvergenceError(f"{what}: singular Jacobian ({error})", history) from None
@@ -374,7 +377,7 @@ def _newton(problem, stage, c0, what):
                                            f"{NEWTON_MAX_ITERATIONS} iterations", history)
 
 
-class _Stage:
+class Stage:
     """``G(c) = M (c - ref) + beta F(c, t) + extra``, with tau from the latest Jacobian-requesting call."""
 
     def __init__(self, problem, time, beta=None, reference=None, extra=None, tau=None):
@@ -450,12 +453,12 @@ def level_text(found):
     return "; ".join(lines)
 
 
-def _steady_reactions(problem):
+def steady_reactions(problem):
     rxs = list(problem.reactions) + [r for rs in problem.surface.values() for r in rs]
     return [({n: float(v) for n, v in zip(problem.names, r.nu) if v}, r.reverse is not None) for r in rxs]
 
 
-def _add_balance(a, b):
+def add_balance(a, b):
     out = {}
     for key in a:
         out[key] = {}
@@ -468,7 +471,7 @@ def _add_balance(a, b):
     return out
 
 
-def _error_norm(problem, estimate, c0, c1, rtol, atol):
+def error_norm(problem, estimate, c0, c1, rtol, atol):
     free = problem.free
     weight = atol + rtol * np.maximum(np.abs(c0[free]), np.abs(c1[free]))
     return float(np.sqrt(np.mean((estimate / weight) ** 2))) if free.size else 0.0
@@ -480,7 +483,7 @@ def _error_norm(problem, estimate, c0, c1, rtol, atol):
 # (int c_i over the domain), ``length()`` (the domain's size as a length) and ``closure_floor(value)`` (the
 # smallest balance scale of a steady solve whose largest datum is ``value``).
 
-def _dirichlet_tags(problem):
+def dirichlet_tags(problem):
     """Each prescribed dof assigned to one tag (the first, sorted), so corners are not counted twice."""
     owner = {}
     for (i, tag) in sorted(problem.dirichlet, key=lambda k: (k[0], str(k[1]))):
@@ -490,10 +493,10 @@ def _dirichlet_tags(problem):
     return owner
 
 
-def _balance(problem, residual, parts_list, weights, accumulation):
+def balance_tables(problem, residual, parts_list, weights, accumulation):
     """Species (and element) balance tables from all-dof residuals and per-stage integrals."""
     S, N = problem.S, problem.N
-    owner = _dirichlet_tags(problem)
+    owner = dirichlet_tags(problem)
     combined = {k: sum(w * parts[k] for w, parts in zip(weights, parts_list))
                 for k in ("production", "source", "assembled_advection", "divergence_term")}
     tables = {}
@@ -534,11 +537,11 @@ def _balance(problem, residual, parts_list, weights, accumulation):
     return tables
 
 
-def _initial(problem, given, what):
+def initial_state(problem, given, what):
     c = np.zeros(problem.S * problem.N)
     if given is None:
         return c
-    _refuse(initial_concentration=given)
+    refuse(initial_concentration=given)
     if not isinstance(given, Mapping):
         raise ValueError(f"{what} must be a mapping {{species: value or (N,) array}}")
     for name, v in problem.species_map(given, what).items():
@@ -551,7 +554,7 @@ def _initial(problem, given, what):
     return c
 
 
-def _steady_anchored(problem):
+def steady_anchored(problem):
     """The species a boundary holds in a steady solve (``undetermined_levels``): a prescribed concentration or a mass
     transfer with k_m > 0; an outflow does not."""
     anchored = {problem.names[i] for (i, _tag) in problem.dirichlet}
@@ -559,7 +562,7 @@ def _steady_anchored(problem):
     return anchored
 
 
-def _steady_start(problem):
+def steady_start(problem):
     """Newton's start for a steady solve: each species at the mean of its prescribed values, else of its bulk
     values (mass transfer), else, for a species that only fluxes reach, at the diffusion level q l / D (q the
     largest constant inward flux, l the domain's size as a length, ``problem.length()``: the square root of the area
@@ -585,12 +588,12 @@ def _steady_start(problem):
     return c
 
 
-def _peclet(problem, c, time):
+def peclet_number(problem, c, time):
     _, pe = problem.supg_tau(c, time)
     return pe
 
 
-def _tr_bdf2(problem, c_n, t, h):
+def tr_bdf2_step(problem, c_n, t, h):
     """One TR-BDF2 step; returns the new state and the estimate, balance and Newton data."""
     beta = GAMMA * h / 2
     # SUPG's weight (tau and the weighting velocity) is evaluated from the step's start state with the velocity at
@@ -600,32 +603,32 @@ def _tr_bdf2(problem, c_n, t, h):
     tau = problem.frozen_supg(c_n, t + 0.5 * h) if problem.supg else None
     # stage 1 (trapezoidal to t + gamma h): M (c - c_n) + beta (F(c) + F(c_n)) = 0
     F_n, _, p_n = problem.residual(c_n, t, tau, want_jacobian=False, parts=True)
-    s1 = _Stage(problem, t + GAMMA * h, beta, c_n, extra=beta * F_n, tau=tau)
-    c_g, it1, rel1, _ = _newton(problem, s1, c_n, f"TR stage at t = {t:g} s")
+    s1 = Stage(problem, t + GAMMA * h, beta, c_n, extra=beta * F_n, tau=tau)
+    c_g, it1, rel1, _ = newton(problem, s1, c_n, f"TR stage at t = {t:g} s")
     # stage 2 (BDF2 to t + h): M (c - a1 c_g + a0 c_n) + beta F(c) = 0
-    ref = _A1 * c_g - _A0 * c_n
-    s2 = _Stage(problem, t + h, beta, ref, tau=tau)
-    c_1, it2, rel2, J2 = _newton(problem, s2, c_g, f"BDF2 stage at t = {t + h:g} s")
+    ref = A1 * c_g - A0 * c_n
+    s2 = Stage(problem, t + h, beta, ref, tau=tau)
+    c_1, it2, rel2, J2 = newton(problem, s2, c_g, f"BDF2 stage at t = {t + h:g} s")
     M = problem.mass_matrix(tau, t + h)
     F_g, _, p_g = problem.residual(c_g, t + GAMMA * h, tau, want_jacobian=False, parts=True)
     F_1, _, p_1 = problem.residual(c_1, t + h, tau, want_jacobian=False, parts=True)
     free = problem.free
-    raw = (M @ (c_1 - c_n) + h * (_W0 * F_n + _WG * F_g + _W1 * F_1))[free]
+    raw = (M @ (c_1 - c_n) + h * (W0 * F_n + WG * F_g + W1 * F_1))[free]
     try:
         estimate = problem.factor(J2[free][:, free].tocsc()).solve(raw)          # J2 = M + beta dF/dc at c_1
-    except _LinearSolveError as error:
+    except LinearSolveError as error:
         raise SpeciesTransportConvergenceError(f"the error estimate of the step from t = {t:g} s: {error}",
                                                [max(rel1, rel2)]) from None
     # step balance: a1 (stage 1 rows) + (stage 2 rows) = M (c_1 - c_n) + h (wn F_n + wg F_g + w1 F_1)
-    wn = wg = _A1 * GAMMA / 2
+    wn = wg = A1 * GAMMA / 2
     w1 = GAMMA / 2
     step_residual = M @ (c_1 - c_n) + h * (wn * F_n + wg * F_g + w1 * F_1)
     accumulation = problem.integral(c_1) - problem.integral(c_n)
-    balance = _balance(problem, step_residual, [p_n, p_g, p_1], [h * wn, h * wg, h * w1], accumulation)
+    balance = balance_tables(problem, step_residual, [p_n, p_g, p_1], [h * wn, h * wg, h * w1], accumulation)
     return c_1, {"estimate": estimate, "balance": balance, "iterations": it1 + it2, "relative": max(rel1, rel2)}
 
 
-def _solve(problem, *, time, time_stepping, relative_tolerance, concentration_tolerance, initial_concentration,
+def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tolerance, initial_concentration,
            state, transient_result, levels, stacklevel):
     """The steady solve or the time loop of an engine's public solve, from its checked problem.
 
@@ -645,14 +648,14 @@ def _solve(problem, *, time, time_stepping, relative_tolerance, concentration_to
     if not transient:
         if initial_concentration is not None:
             raise ValueError("initial_concentration belongs to a transient run (give time)")
-        found = levels(problem.names, _steady_reactions(problem), _steady_anchored(problem))
+        found = levels(problem.names, steady_reactions(problem), steady_anchored(problem))
         if found:
             raise ValueError("steady solve: " + level_text(found) + "; give a prescribed concentration, a mass "
                              "transfer, or solve in time")
-        stage = _Stage(problem, 0.0)
-        c, iterations, rel, _ = _newton(problem, stage, _steady_start(problem), "steady solve")
+        stage = Stage(problem, 0.0)
+        c, iterations, rel, _ = newton(problem, stage, steady_start(problem), "steady solve")
         F, _, parts = problem.residual(c, 0.0, stage.tau, want_jacobian=False, parts=True)
-        balance = _balance(problem, F, [parts], [1.0], np.zeros(problem.S))
+        balance = balance_tables(problem, F, [parts], [1.0], np.zeros(problem.S))
         scales = {}
         for name in problem.names:
             t = balance[name]
@@ -673,18 +676,18 @@ def _solve(problem, *, time, time_stepping, relative_tolerance, concentration_to
                     f"steady solve: the balance of {name!r} does not close ({closure:.3g} against the largest balance "
                     f"term {scale:.3g}, above {STEADY_CLOSURE_LIMIT:g} of it): its level is not determined by the "
                     "problem", [rel])
-        pe = _peclet(problem, c, 0.0) if problem.velocity.kind != "none" else 0.0
-        _warn_peclet(problem, pe, stacklevel + 1)
+        pe = peclet_number(problem, c, 0.0) if problem.velocity.kind != "none" else 0.0
+        warn_peclet(problem, pe, stacklevel + 1)
         return state(problem, c, balance, iterations, rel, pe)
     times = np.asarray(time, dtype=float)
     if times.ndim != 1 or times.size < 2 or not np.all(np.isfinite(times)) or np.any(np.diff(times) <= 0):
         raise ValueError("time must be an increasing sequence of at least two finite times (s)")
     if time_stepping not in ("adaptive", "fixed"):
         raise ValueError('time_stepping must be "adaptive" or "fixed"')
-    rtol = 1e-6 if relative_tolerance is None else _real(relative_tolerance, "relative_tolerance", positive=True)
-    atol = 1e-12 if concentration_tolerance is None else _real(concentration_tolerance, "concentration_tolerance",
+    rtol = 1e-6 if relative_tolerance is None else real(relative_tolerance, "relative_tolerance", positive=True)
+    atol = 1e-12 if concentration_tolerance is None else real(concentration_tolerance, "concentration_tolerance",
                                                                positive=True)
-    c = _initial(problem, initial_concentration, "initial_concentration")
+    c = initial_state(problem, initial_concentration, "initial_concentration")
     missing = [n for n in problem.names if not (isinstance(initial_concentration, Mapping) and n in initial_concentration)]
     if missing:
         warnings.warn(f"initial_concentration does not give {', '.join(missing)}: "
@@ -706,7 +709,7 @@ def _solve(problem, *, time, time_stepping, relative_tolerance, concentration_to
             else:
                 h_step = min(h, target - t)
             try:
-                c_new, info = _tr_bdf2(problem, c, t, h_step)
+                c_new, info = tr_bdf2_step(problem, c, t, h_step)
             except SpeciesTransportConvergenceError:
                 if time_stepping == "fixed":
                     raise
@@ -716,7 +719,7 @@ def _solve(problem, *, time, time_stepping, relative_tolerance, concentration_to
                     raise
                 continue
             if time_stepping == "adaptive":
-                err = _error_norm(problem, info["estimate"], c, c_new, rtol, atol)
+                err = error_norm(problem, info["estimate"], c, c_new, rtol, atol)
                 if not np.isfinite(err):
                     raise SpeciesTransportConvergenceError(f"the step from t = {t:g} s has a non-finite error "
                                                            "estimate", [err])
@@ -733,10 +736,10 @@ def _solve(problem, *, time, time_stepping, relative_tolerance, concentration_to
             sizes.append(h_step)
             t += h_step
             c = c_new
-            totals = info["balance"] if totals is None else _add_balance(totals, info["balance"])
+            totals = info["balance"] if totals is None else add_balance(totals, info["balance"])
             last = info
-        pe = _peclet(problem, c, t) if problem.velocity.kind != "none" else 0.0
+        pe = peclet_number(problem, c, t) if problem.velocity.kind != "none" else 0.0
         states.append(state(problem, c, last["balance"], last["iterations"], last["relative"], pe))
-    _warn_peclet(problem, max(s.maximum_cell_peclet_number for s in states), stacklevel + 1)
+    warn_peclet(problem, max(s.maximum_cell_peclet_number for s in states), stacklevel + 1)
     return transient_result(time=times.copy(), states=tuple(states), step_sizes=np.array(sizes),
                             accepted_steps=accepted, rejected_steps=rejected, balance=MappingProxyType(totals or {}))
