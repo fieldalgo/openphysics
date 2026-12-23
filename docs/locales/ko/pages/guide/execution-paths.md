@@ -43,6 +43,40 @@ python -m simcase run examples/simcase/layered_wall.json -o out/wall-cli
 [저장 결과](../results/saved-results.md)를 확인하고 해당
 [수렴 검사](../validation/convergence.md)를 수행합니다.
 
+## BLAS 스레드 수
+
+`simcase`와 `simcase-run` 명령, `python -m simcase`, Studio(`simcase-studio`,
+`python -m simcase.studio`, `openphysics`)는 BLAS 스레드 하나로 시작합니다. 이들이
+띄우는 프로세스와 MCP 서버의 실행도 같습니다. 다른 작업으로 바쁜 컴퓨터에서는 희소
+행렬 직접 풀이의 스레드들이 서로를 기다리기 때문입니다. 직접 쓴 Python 프로그램에서
+`import simcase`를 하면 아무것도 바뀌지 않습니다. 거기서도 하나로 정하려면 NumPy를
+읽기 전에 `simcase.limit_blas_threads()`를 부릅니다.
+
+4코어 Linux 컴퓨터 한 대에서, 한가할 때와 다른 계산 셋이 함께 돌 때 세 번씩 쟀습니다.
+다른 운영체제와 코어가 더 많은 컴퓨터에서는 재지 않았습니다.
+
+| 문제 | 한가함, 1스레드 | 한가함, 4스레드 | 바쁨, 1스레드 | 바쁨, 4스레드 |
+|---|---|---|---|---|
+| 전자기 구동, 직접 풀이 | 13~17초 | 17~18초 | 20~46초 | 300초 초과(한 번) |
+| 판 두 장의 탄성, 직접 풀이 | 7~8초 | 10초 | 24~26초 | 161~215초 |
+| 3D 덕트 유동, 직접 풀이 | 54~58초 | 59~61초 | 120~158초 | 112~152초 |
+| 받침대의 진동 모드 | 4~5초 | 5초 | 10~12초 | 12~13초 |
+| 공동 모드 | 10~11초 | 11초 | 12~25초 | 28~39초 |
+
+**손해.** 한가한 컴퓨터에서 크기 한도에 가까운 직접 풀이는 스레드 하나일 때 20~40 %
+느립니다. 전자기 구동 모델 하나가 61~63초 걸렸고, 스레드 둘로는 44~52초였습니다.
+이런 모델에서는 스레드 수를 직접 정합니다.
+
+```sh
+OPENBLAS_NUM_THREADS=4 python -m simcase run model.json -o out/model
+```
+
+PowerShell에서는 먼저 `$env:OPENBLAS_NUM_THREADS = "4"`를 실행합니다. 환경에
+`OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS`,
+`VECLIB_MAXIMUM_THREADS` 가운데 하나라도 있으면 OpenPhysics는 아무것도 바꾸지
+않습니다. 스레드 수가 다르면 결과의 마지막 자릿수가 다를 수 있습니다. 주파수가 같은
+모드들은 같은 모드들의 다른 조합으로 나올 수 있습니다.
+
 ## 브라우저 워크플로 구분하기
 
 기존 Studio와 실험적 workspace는 `simcase-studio`가 제공하지만 저장 파일의 계약이

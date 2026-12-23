@@ -45,6 +45,40 @@ prove mesh convergence, conservation or physical validity. Inspect the
 [saved results](../results/saved-results.md) and perform the relevant
 [convergence checks](../validation/convergence.md).
 
+## BLAS threads
+
+The `simcase` and `simcase-run` commands, `python -m simcase` and Studio
+(`simcase-studio`, `python -m simcase.studio`, `openphysics`) start with one BLAS
+thread, and so do the processes they start, including the runs of the MCP server.
+On a computer busy with other work, the threads of a sparse direct solve wait for
+each other. `import simcase` in your own Python program changes nothing; call
+`simcase.limit_blas_threads()` before NumPy is imported to do the same there.
+
+Measured on one 4-core Linux computer, three runs each, idle and next to three other
+calculations. Other systems and computers with more cores were not measured.
+
+| Problem | Idle, 1 thread | Idle, 4 threads | Busy, 1 thread | Busy, 4 threads |
+|---|---|---|---|---|
+| Driven electromagnetics, direct solve | 13–17 s | 17–18 s | 20–46 s | over 300 s (one run) |
+| Elasticity of two plates, direct solve | 7–8 s | 10 s | 24–26 s | 161–215 s |
+| 3D duct flow, direct solves | 54–58 s | 59–61 s | 120–158 s | 112–152 s |
+| Vibration modes of a bracket | 4–5 s | 5 s | 10–12 s | 12–13 s |
+| Cavity modes | 10–11 s | 11 s | 12–25 s | 28–39 s |
+
+**What it costs.** On an idle computer, a direct solve near the size limit is 20–40 %
+slower with one thread: a driven electromagnetic model took 61–63 s, against 44–52 s
+with two threads. For such a model, set the number yourself:
+
+```sh
+OPENBLAS_NUM_THREADS=4 python -m simcase run model.json -o out/model
+```
+
+In PowerShell, run `$env:OPENBLAS_NUM_THREADS = "4"` first. When the environment has
+`OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS` or
+`VECLIB_MAXIMUM_THREADS`, OpenPhysics changes none of them. Results can differ in
+the last digits between thread counts. Modes that share one frequency can come out
+as another combination of the same modes.
+
 ## Choose the browser workflow deliberately
 
 The original Studio and experimental workspace are served by `simcase-studio`,
