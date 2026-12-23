@@ -226,14 +226,15 @@ class Failure:
     """The failure output of a run: galerkin's ``PlyFailure`` at the document's loads (``points``) and, for the study,
     its ``ProgressiveShellFailure`` (``path``)."""
 
-    def __init__(self, plies, criterion, points, path):
-        self.plies, self.criterion, self.points, self.path = plies, criterion, points, path
+    def __init__(self, plies, criterion, points, path, loaded):
+        self.plies, self.criterion, self.points, self.path, self.loaded = plies, criterion, points, path, loaded
         factor = points.mechanical_reserve_factor.reshape(len(points.mode), -1)
         index = points.failure_index.reshape(factor.shape)
-        # the lowest reserve factor; where no load reaches the criterion, the highest index
-        at = np.where(np.isfinite(factor).any(axis=1), factor.argmin(axis=1), index.argmax(axis=1))
+        # the lowest reserve factor; among equal ones, as where all are 0 or infinite, the highest index
+        at = np.where(factor == factor.min(axis=1, keepdims=True), index, -np.inf).argmax(axis=1)
         row = np.arange(len(factor))
         self.factor, self.index = factor[row, at], index[row, at]
+        self.worst = int(np.where(self.factor == self.factor.min(), self.index, -np.inf).argmax())
         self.ply, self.height = np.divmod(at, 3)
         names = points.mode.reshape(factor.shape)[row, at]
         self.mode = np.array([MODES.index(name) for name in names])
@@ -250,18 +251,20 @@ class Failure:
     def summary(self, mesh):
         from . import results_common
         vo = results_common.value_object
-        t = int(self.factor.argmin())
+        t = self.worst
         _, ply = self.plies[self.ply[t]]
         low = float(self.factor[t])
         out = {"criterion": self.criterion,
-               "scaled_load": "the pressure, traction and point forces; the temperatures and the reactions to them are held",
+               "scaled_load": "the pressure, traction and point forces; the temperatures and the reactions to them are held"
+               if self.loaded else "none: there is no load to scale, only temperatures",
                "failure_mode_numbers": {str(i): name for i, name in enumerate(MODES)},
                "governing_height_numbers": {str(i): name for i, name in enumerate(HEIGHTS)},
                "notes": list(self.points.notes),
                "lowest": {"mechanical_reserve_factor": vo(low, "mechanical_reserve_factor") if np.isfinite(low) else None,
                           "failure_index": vo(float(self.index[t]), "failure_index"),
                           "triangle": t,
-                          "position": [float(v) for v in np.asarray(mesh.nodes)[np.asarray(mesh.triangles)[t]].mean(0)],
+                          "position": results_common.tagged_array(
+                              np.asarray(mesh.nodes)[np.asarray(mesh.triangles)[t]].mean(0), "position"),
                           "ply": int(self.ply[t]), "material": ply["material"],
                           "rotation": vo(float(ply.get("rotation", 0.0)), "rotation"),
                           "height": HEIGHTS[self.height[t]], "mode": MODES[self.mode[t]]}}
@@ -290,10 +293,15 @@ class Failure:
                 "steps": steps}
 
     def lines(self):
-        t = int(self.factor.argmin())
+        t = self.worst
         _, ply = self.plies[self.ply[t]]
-        low = self.factor[t]
-        out = [f"failure ({self.criterion}): lowest reserve factor {low:.6g} on the mechanical loads, triangle {t}, ply "
+        low, index = self.factor[t], f"highest index {self.index[t]:.6g}"
+        if np.isfinite(low):
+            said = f"lowest reserve factor {low:.6g} on the mechanical loads" + (
+                "" if low else f" (the temperatures alone fail a ply), {index}")
+        else:
+            said = ("no load reaches the criterion" if self.loaded else "no load to scale") + f", {index}"
+        out = [f"failure ({self.criterion}): {said}, triangle {t}, ply "
                f"{self.ply[t]} ({ply['material']}, {np.rad2deg(float(ply.get('rotation', 0.0))):.6g} deg), "
                f"{HEIGHTS[self.height[t]]}, {MODES[self.mode[t]]}"]
         out += [f"  note: {note}" for note in self.points.notes]
@@ -349,12 +357,15 @@ def evaluate(doc, p, path, kind, mesh, solve, solved, inputs, plies):
         if text in seen:
             continue
         seen.add(text)
-        low = re.match(r"(\w+) = \S+ Pa of ply (\d+) is below", text)
-        if low:
-            _note(doc, "W-STRENGTH-LOW", f"materials.{plies[int(low[2])][1]['material']}.strength.{low[1]}", text)
+        found = re.match(r"(\w+) = \S+ Pa of ply (\d+) is (below|above)", text)
+        if found:
+            _note(doc, "W-STRENGTH-LOW" if found[3] == "below" else "W-LAMINATE-ENGINE",
+                  f"materials.{plies[int(found[2])][1]['material']}.strength.{found[1]}", text)
         else:
             _note(doc, "W-LAMINATE-ENGINE", path, f"{w.category.__name__}: {text}")
-    out = Failure(plies, criterion, points, result)
+    loaded = any(np.any(np.asarray(v, dtype=float)) for key in ("gauge_pressure", "traction", "force") if key in inputs
+                 for v in (inputs[key].values() if key == "force" else (inputs[key],)))
+    out = Failure(plies, criterion, points, result, loaded)
     if result is not None and result.steps:
         _note(doc, "W-ULTIMATE-LOAD-MESH", "mesh.subdivision_count", MESH_WARNING.format(count=len(mesh.triangles)))
         thickness = sum(float(ply["thickness"]) for _, ply in plies)
