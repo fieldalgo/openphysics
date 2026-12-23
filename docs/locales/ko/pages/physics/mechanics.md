@@ -116,6 +116,7 @@
 - [3D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes3d.md); 문서로는 [`flow.navier_stokes3d`](../packages/simcase/flow3d.md#navierstokesflownavier_stokes3d)
 - 문서로 푸는 2D·3D 과도 Navier–Stokes 유동: [과도 유동 문서(`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`)](../packages/simcase/transient_flow.md)
 - 문서로 푸는 2D 정상·과도 유체-구조 상호작용: [유체-구조 문서(`fsi.steady2d`, `fsi.transient2d`)](../packages/simcase/fsi2d.md)
+- 문서로 푸는 3D 정상 유체-구조 상호작용: [3D 유체-구조 문서(`fsi.steady3d`)](../packages/simcase/fsi3d.md)
 - [3D 과도 Navier–Stokes 유동](../packages/galerkin/transient_navier_stokes3d.md)
 - [2D 평면 변형률 압전](../packages/galerkin/piezoelectric.md)
 - [3D 압전](../packages/galerkin/piezoelectric3d.md)

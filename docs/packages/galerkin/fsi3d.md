@@ -7,7 +7,7 @@
 `galerkin.fsi3d` couples the steady incompressible flow of [`galerkin.navier_stokes3d`](navier_stokes3d.md) with a
 large-deformation solid of [`galerkin.hyperelasticity3d`](hyperelasticity3d.md) (St. Venant–Kirchhoff by default)
 on one conforming tetrahedral mesh with a fluid and a solid region, in SI units. It is the 3D counterpart of the
-steady coupling of [2D FSI](fsi.md). There is no document type.
+steady coupling of [2D FSI](fsi.md). Documents run it as [`fsi.steady3d`](../simcase/fsi3d.md).
 
 ```python
 import galerkin
