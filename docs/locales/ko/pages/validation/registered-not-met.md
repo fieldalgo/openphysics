@@ -1762,6 +1762,10 @@
   - **원인:** "거기서 단조가 아닌 BDF2는 여전히 첫 전압의 2.3 %만큼 아래로 넘치며, C2b의 허용치는 탐침 뒤에 정했습니다."
   - **다음 조치:** "엄격한 비음수가 중요하면 1차인 `time_integration="backward_euler"`(C2c)를 쓰세요."
   - **영향:** 3D 과도 와전류(시간 영역): 확립되지 않음: "시작 두 걸음의 포화 철심에서는"
+- **항목** ([반복 풀이 (hx-pcg)](../packages/galerkin/transient_eddy_current_3d.md#반복-풀이-hx-pcg)): 사례: R4 변류기; 가장 큰 차이(Haswell / SkylakeX): 5.6e-12 / 9.0e-12, 전압 7.2e-10 / 8.0e-10; 걸음당 최대 반복: 43, 포트 103–104; 기준 1e-10: **미충족**(전압)
+  - **원인:** "직접 풀이 자체가 7.6e-10만큼 움직입니다"
+  - **다음 조치:** "R4의 경사 뒤 전압은 최대값의 약 1e-9까지만"
+  - **영향:** 3D 과도 와전류(시간 영역): 확립되지 않음: "R4 변류기"
 
 ### [transient_navier_stokes3d.md](../packages/galerkin/transient_navier_stokes3d.md)
 
