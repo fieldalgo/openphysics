@@ -395,3 +395,85 @@ def test_gn_noise_then_a_real_jump_inside_its_window():
     assert wall.perf_counter() - bounded_start <= 5.0
     assert abs(result.balance["A"]["accumulation"] / 5.0 - 1) <= 1e-2
     assert result.probe_cut_steps > 0 and not found
+
+
+# --- addendum 4 (post hoc): a real change inside a noise window ----------------------------------------------------
+
+ROUNDING = NOISE["sin^2 + cos^2 - 1"]
+POSITIONS = np.linspace(20.3, 85.1, 12)
+
+
+def gw_run(kind, pulse, noise=ROUNDING):
+    """A closed unit box (4 x 4, D = 1e-3) over [0, 100] s with ``noise`` (rounding noise) and ``pulse``: (a) one source,
+    (b) an inward flux on "left", (c) one source callable with the noise in region "left" and the pulse in "right"."""
+    base = dict(species=[SPECIES], initial_concentration={"A": 0.0}, time=[0.0, 100.0])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        if kind == "source":
+            result = st.solve_species_transport(rectangle_mesh(1.0, 1.0, 4, 4), species_source_density={
+                "A": lambda q, t: np.full(q.shape[:-1], noise(t) + pulse(t))}, **base)
+        elif kind == "flux":
+            result = st.solve_species_transport(rectangle_mesh(1.0, 1.0, 4, 4), inward_species_flux={
+                "left": {"A": lambda q, t: np.full(q.shape[:-1], noise(t) + pulse(t))}}, **base)
+        else:
+            mesh, left = two_regions()
+            result = st.solve_species_transport(mesh, species_source_density={
+                "A": lambda q, t: np.where(left, noise(t), pulse(t)) + 0.0 * q[..., 0]}, **base)
+    return result, [str(w.message) for w in caught if issubclass(w.category, st.LoadResolutionWarning)]
+
+
+@pytest.mark.parametrize("kind", ["source", "flux", "regions"])
+def test_gw_noise_alone_is_not_cut_for(kind):
+    result, found = gw_run(kind, lambda t: 0.0)
+    assert result.probe_cut_steps == 0 and not found
+
+
+@pytest.mark.parametrize("kind, share", [("source", 1.0), pytest.param("regions", 0.5, marks=pytest.mark.slow)])
+@pytest.mark.parametrize("width", [2.0, 3.0, 5.0])
+def test_gw_a_pulse_inside_a_noise_window_is_resolved(kind, share, width):
+    """GW (addendum 4): 12 pulses of 1 for ``width`` s at 20.3-85.1 s beside rounding noise were 12/12 (2 and 3 s)
+    and 11/12 (5 s) lost silently, taken as noise in the window. Now each is within 1e-2 (source 3.5e-7, regions
+    1.7e-6 at most), at most 200 cuts (163). The only warnings are the step-floor ones a clean run gives too."""
+    for a in POSITIONS:
+        result, found = gw_run(kind, lambda t: 1.0 if a <= t <= a + width else 0.0)
+        assert abs(result.balance["A"]["accumulation"] / (width * share) - 1) <= 1e-2
+        assert result.probe_cut_steps <= 200
+        assert all("cut down to the step floor" in text for text in found)
+
+
+@pytest.mark.slow
+def test_gw_a_flux_pulse_inside_a_noise_window_behaves_as_without_the_noise():
+    """GW (b), registered, not met: a flux pulse of 1 on "left" stops 33 of 36 runs at the step floor with the probe's
+    sentence, with the noise or without it (the flux into the boundary cells jumps by more than the error control
+    accepts at the floor); the other 3 are within 1.3e-8. Not one is lost to the noise window. A pulse of 1e-3: all
+    36 within 8.4e-8."""
+    for width in (2.0, 3.0, 5.0):
+        for a in POSITIONS:
+            for amplitude in (1.0, 1e-3):
+                pulse = lambda t: amplitude if a <= t <= a + width else 0.0
+                try:
+                    result, _ = gw_run("flux", pulse)
+                except st.SpeciesTransportConvergenceError as error:
+                    assert amplitude == 1.0 and "inward_species_flux['left']['A']" in str(error)
+                    continue
+                assert abs(result.balance["A"]["accumulation"] / (width * amplitude) - 1) <= 1e-2
+
+
+def scaled(amplitude):
+    """Rounding noise scaled to ``amplitude``: values 0, +-amplitude/2, +-amplitude."""
+    return lambda t: amplitude * ROUNDING(t) / 2.220446049250313e-16
+
+
+def test_f1_noise_beside_a_pulse_is_not_called_a_change():
+    """F1: noise of 1e-10 beside a pulse of 1 for 30-33 s gave one "changed within" warning per window (31 and 53
+    in one run). Now the pulse is within 1.3e-7 and nothing is said to have changed (no warning at all)."""
+    result, found = gw_run("source", lambda t: 1.0 if 30 <= t <= 33 else 0.0, scaled(1e-10))
+    assert abs(result.balance["A"]["accumulation"] / 3.0 - 1) <= 1e-2
+    assert not [text for text in found if "changed while" in text] and len(found) <= 1
+
+
+def test_f2_noise_alone_is_not_called_a_change():
+    """F2: noise of 1e-3 alone (above concentration_tolerance) was said to have changed; now one warning says only
+    that it does not settle."""
+    result, found = gw_run("source", lambda t: 0.0, scaled(1e-3))
+    assert len(found) == 1 and "do not settle" in found[0]
