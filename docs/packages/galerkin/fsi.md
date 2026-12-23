@@ -271,6 +271,9 @@ without data (stress free).
   - It is iterated by IQN-ILS on the interface acceleration, to `relative_tolerance`.
   - With generalized-α, the start's fluid force also enters the first step's mixed forces.
   - From rest it gives zero, like the default.
+  - It needs the interface at rest at the first instant. On a mesh moving at time[0], the fluid's start acceleration
+    satisfies B a_f = −(dB/dt) u₀, a term that is not formed. A nonzero `initial_solid_velocity` on the interface is
+    refused (ValueError).
 
 **Recommended settings for time-dependent runs.** Pass `consistent_start=True` and `spectral_radius=0.8`. The
 defaults stay `False` and `None`, so that earlier results are reproduced bit for bit. In the validation cases below,
