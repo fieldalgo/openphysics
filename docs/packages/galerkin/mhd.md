@@ -62,8 +62,16 @@ kinetic power) then closes to rounding: `power_imbalance`. The convected power i
 
 In 2D with the field in the plane, the current is `sigma (E + ux By - uy Bx)` out of the plane with one unknown E.
 
-`MhdLayerWarning` names walls at rest with too few cells through their Hartmann or side layers, as in the
-[duct solver](mhd_duct.md#mesh-the-layers).
+## Mesh the layers
+
+`MhdLayerWarning` names walls with too few cells through their Hartmann or side layers, counted and limited as in the
+[duct solver](mhd_duct.md#mesh-the-layers). A wall is an exterior face whose whole velocity is prescribed and that no liquid
+crosses, at rest or moving. A normal velocity up to 1e-6 of the speed on the face counts as rounding, and one that changes
+sign on the face, as on a rotating polygon, still makes a wall. Inlets are not counted.
+
+The warning says only that a layer has too few cells. It does not check how much of the current or of the shear that layer
+carries, so it also names layers that carry nothing, such as the one at the wall at rest in Couette flow without a spanwise
+electric field.
 
 ## Validation
 

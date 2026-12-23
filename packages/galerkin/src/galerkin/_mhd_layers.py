@@ -12,7 +12,7 @@ import warnings
 
 import numpy as np
 
-__all__ = ["LayerCells", "MhdLayerWarning", "count_layers", "warn_layers"]
+__all__ = ["LayerCells", "MhdLayerWarning", "count_layers", "impermeable", "warn_layers"]
 
 #: |B . n| below this fraction of |B| makes a wall parallel to the field
 PARALLEL = 1e-3
@@ -22,6 +22,8 @@ MIN_SIDE_CELLS = 2.0
 #: how deep, in layer thicknesses, the cells are looked at, and the growth from cell to cell that costs nothing
 DEPTH = 5.0
 GROWTH = 1.4
+#: a prescribed velocity through a wall below this fraction of the speed on that face is rounding of the mesh or data
+THROUGH = 1e-6
 
 
 class MhdLayerWarning(UserWarning):
@@ -39,6 +41,20 @@ class LayerCells:
 
     hartmann: dict
     side: dict
+
+
+def impermeable(velocity, normal):
+    """(W,) which faces are walls, at rest or moving: ``velocity`` (W, K, d) prescribed at the K nodes of each face.
+
+    The velocity through the face is zero, up to ``THROUGH`` times the speed on the face or 1e-12 times the largest
+    prescribed speed, or it changes sign on the face: a flat face of a rotating polygon or polyhedron has both signs.
+    """
+    if not len(velocity):
+        return np.zeros(0, dtype=bool)
+    through = np.einsum("wkd,wd->wk", velocity, normal)
+    speed = np.linalg.norm(velocity, axis=2).max(axis=1)
+    small = np.maximum(THROUGH*speed, 1e-12*speed.max())
+    return (through.max(axis=1) <= small) == (through.min(axis=1) >= -small)
 
 
 def _neighbours(cells):
@@ -127,7 +143,8 @@ def warn_layers(layers, *, stacklevel):
                 name = "Hartmann" if kind == "hartmann" else "side"
                 warnings.warn(MhdLayerWarning(
                     f"the wall {tag!r} has {cells:.3g} cells across its {name} layer, fewer than {least:g}: the flow "
-                    f"rate and the wall currents are not reliable; make the cells there {least/cells:.3g} times "
-                    "thinner, through the whole layer (galerkin.mhd_duct.rectangular_duct_mesh grades a rectangle)",
+                    "rate and the wall currents are not reliable if this layer carries much of the current or of the "
+                    f"shear, which is not checked; make the cells there {least/cells:.3g} times thinner, through the "
+                    "whole layer (galerkin.mhd_duct.rectangular_duct_mesh grades a rectangle)",
                     kind, tag),
                     stacklevel=stacklevel+1)
