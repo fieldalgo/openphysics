@@ -394,6 +394,9 @@ _BUILTIN_MANIFEST = {
     # when a reaction gives its enthalpy) is the output a heat coupling would read
     "species_transport2d": {"field": "chemistry", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("heat_source_density", "heat_source_density", "W/m^3", "node")]},
+    # thermoviscous acoustics: the complex pressure at the nodes, per frequency
+    "acoustics_thermoviscous2d": {"field": "acoustics", "engine": "galerkin", "process": "in_process",
+                                  "ports": [_out("acoustic_pressure", "acoustic_pressure", "Pa", "node")]},
     # 2D phase change: the temperature and liquid fraction histories at the nodes
     "thermal_phase_change2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                                "ports": [*_THERMAL_PORTS, _out("liquid_fraction", "liquid_fraction", "1", "node")]},

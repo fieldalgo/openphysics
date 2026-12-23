@@ -62,6 +62,11 @@ class Air:
         return q + [i * w * rho / self.eta], [-i * w * (a - mu * x) / (d + k * x) for x in q], [a - mu * x for x in q]
 
 
+def errors_of(got, reference):
+    """(|dK| / |K|, |d Im K| / Im K)."""
+    return abs(got / reference - 1), abs(got.imag / reference.imag - 1)
+
+
 def low_reduced_frequency(shape, a, air):
     """(K, Zc) of Zwikker and Kosten for a tube of radius or a slit of half-gap ``a``."""
     b = np.sqrt(1j * air.omega * air.rho / air.eta) * a

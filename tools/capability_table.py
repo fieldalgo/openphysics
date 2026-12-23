@@ -82,6 +82,7 @@ STUDIO_NAMED_NOT_RUN = {
     "thermal.phase_change2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.explicit_dynamics3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "species.transport2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "acoustics.thermoviscous2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.phase_field_fracture2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
@@ -290,7 +291,7 @@ ROWS: tuple[Row, ...] = (
     Row("acoustics", "Exterior radiation and scattering (boundary elements)", "외부 방사와 산란(경계요소)",
         ("acoustics3d_boundary",), (), "3D", "frequency", "linear", G + "acoustics3d_boundary.md#validation"),
     Row("acoustics", "Thermoviscous acoustics (viscous and thermal wall losses)", "열점성 음향(벽의 점성·열 손실)",
-        ("thermoviscous_acoustics",), (), "2D, axisymmetric", "frequency", "linear",
+        ("thermoviscous_acoustics",), ("acoustics.thermoviscous2d",), "2D, axisymmetric", "frequency", "linear",
         G + "thermoviscous_acoustics.md#validation"),
     Row("acoustics", "Vibroacoustics (structure and air)", "진동음향(구조와 공기)", ("vibroacoustics3d",),
         ("mechanics.vibroacoustic3d",), "3D", "frequency", "linear", S + "mechanics_vibroacoustic3d.md#validation"),

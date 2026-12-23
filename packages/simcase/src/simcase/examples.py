@@ -312,3 +312,7 @@ EXAMPLES.update(species_tubular_reactor=SPECIES_TUBULAR_REACTOR,
                 species_channel_stokes_reactor=SPECIES_CHANNEL_STOKES_REACTOR)
 from .mechanics_fracture2d_examples import PHASE_FIELD_EDGE_CRACK
 EXAMPLES.update(phase_field_edge_crack=PHASE_FIELD_EDGE_CRACK)
+from .acoustics_thermoviscous2d_examples import (THERMOVISCOUS_MICROPHONE_GAP, THERMOVISCOUS_RESONATOR,
+                                                 THERMOVISCOUS_SLIT)
+EXAMPLES.update(thermoviscous_slit=THERMOVISCOUS_SLIT, thermoviscous_resonator=THERMOVISCOUS_RESONATOR,
+                thermoviscous_microphone_gap=THERMOVISCOUS_MICROPHONE_GAP)

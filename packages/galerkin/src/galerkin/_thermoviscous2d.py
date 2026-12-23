@@ -364,7 +364,7 @@ def _vectors(value, x, y, name):
 # -- the full model --------------------------------------------------------------------------
 
 def solve_full(b, gas, velocity, pressure, impedance, boundary_temperature_change=None):
-    """(u (n2, 2), p (n1,), T (n2,), {power name: W or W/m}) of the linearised Navier-Stokes-Fourier system.
+    """(u (n2, 2), p (n1,), T (n2,), {power name: W or W/m}, {tag: int u . n}) of the linearised Navier-Stokes-Fourier system.
 
     ``boundary_temperature_change`` (x, y) -> K replaces T = 0 on the prescribed-velocity edges: the hook of the
     exact-field tests, not offered publicly."""
@@ -444,13 +444,15 @@ def solve_full(b, gas, velocity, pressure, impedance, boundary_temperature_chang
               "thermal_dissipation": 0.5 * gas.k / gas.t0 * _energy(temp, stiff),
               "acoustic_input_power": 0.5 * (_work(u, load[:2 * n2]) + _work(u[held_v], reaction[held_v])),
               "impedance_absorbed_power": 0.5 * _energy(u, absorbed)}
-    return np.column_stack([u[:n2], u[n2:]]), p, temp, powers
+    flow = {tag: complex(sum(b.edge_load(index, b.normal[index, c]) @ u[c * n2:(c + 1) * n2] for c in (0, 1)))
+            for (name, tag), index in b.groups.items() if name not in ("slip_walls", "adiabatic_walls")}
+    return np.column_stack([u[:n2], u[n2:]]), p, temp, powers, flow
 
 
 # -- the boundary-layer condition --------------------------------------------------------------
 
 def solve_layer(b, gas, velocity, pressure, impedance):
-    """(p (n2,), powers) of the Helmholtz equation with, on the walls (n outward),
+    """(p (n2,), powers, {tag: int v_n}) of the Helmholtz equation with, on the walls (n outward),
     dp/dn = -(1 + i)/2 [delta_v lap_t p - (gamma - 1) delta_t k^2 p]."""
     n2, w = b.n2, gas.omega
     mass, stiff = _scalar_matrices(b, _volume(b))
@@ -482,7 +484,16 @@ def solve_layer(b, gas, velocity, pressure, impedance):
               * _energy(x, wall_mass),
               "acoustic_input_power": -0.5 * _work(x, source / (1j * w * gas.rho)),
               "impedance_absorbed_power": 0.5 * _energy(x, absorbed)}
-    return x, powers
+    flow = {}
+    for (name, tag), index in b.groups.items():
+        ones = b.edge_load(index, np.ones(len(index)))
+        if name == "outward_normal_velocity":
+            flow[tag] = complex(velocity[tag] * ones.sum())
+        elif name == "specific_acoustic_impedance":
+            flow[tag] = complex(ones @ x / impedance[tag])
+        elif name == "prescribed_acoustic_pressure":                         # the reacted flux of its own dofs
+            flow[tag] = complex((matrix @ x - load)[np.unique(b.dofs[index])].sum() / (1j * w * gas.rho))
+    return x, powers, flow
 
 
 def warn(category, message):

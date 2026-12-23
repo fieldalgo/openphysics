@@ -127,6 +127,7 @@ source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloo
 | `thermal.transient2d` with regions | Transient heat with named material regions, per-material conductivity and heat capacity | `transient_thermal_regions` | [Region documents](thermal_regions2d.md) |
 | `thermal.phase_change2d` | Melting and freezing by the enthalpy method on a rectangle: one material with solid and liquid k and c, latent heat, a melting temperature or a mushy range; liquid fraction, latent and sensible heat (headless) | `phase_change_neumann_strip` | [Phase change](thermal_phase_change2d.md) |
 | `species.transport2d` | Diluted species with mass-action reactions on material regions: diffusion per species, a constant velocity or a Stokes/Navier–Stokes flow the document solves first (one way), rate constants whose units are checked against each reaction's order, surface reactions, mass transfer and fluxes; steady or TR-BDF2; balances per species (headless) | `species_tubular_reactor`, `species_channel_stokes_reactor` | [Species transport](species_transport2d.md) |
+| `acoustics.thermoviscous2d` | Sound in one gas with viscous and thermal wall losses, `2d` or `axisymmetric`: the full linearised equations or a boundary-layer wall condition per frequency; losses, impedance and transmission loss, with a warning when the walls are not resolved (headless) | `thermoviscous_slit` | [Thermoviscous acoustics](acoustics_thermoviscous2d.md) |
 | `thermal.steady3d` | Steady heat on one `3d` component of a version 1 geometry block: fixed temperatures and volumetric sources, other outer faces insulated | — | [3D steady heat](thermal_steady3d.md) |
 | `thermal.transient3d` | Transient heat on one `3d` component: P1 tetrahedra, backward Euler, explicit times, constant fixed temperatures equal to the uniform initial temperature, inward flux, convection, a volumetric source with an optional on/off window | — | [3D transient heat](thermal_transient3d.md) |
 
@@ -1000,6 +1001,7 @@ script / CLI  ->  runs the document      simcase.run
 | Transient heat documents | [Contract](thermal_transient2d.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_transient2d.md) |
 | Phase change documents | [Contract](thermal_phase_change2d.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_phase_change2d.md) |
 | Species transport documents | [Contract](species_transport2d.md) | [한국어](../../locales/ko/pages/packages/simcase/species_transport2d.md) |
+| Thermoviscous acoustics documents | [Contract](acoustics_thermoviscous2d.md) | [한국어](../../locales/ko/pages/packages/simcase/acoustics_thermoviscous2d.md) |
 | Steady heat Studio | [Guide](thermal_studio.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_studio.md) |
 | Steady Studio validation | [Report](studio_thermal_independent_validation.md) | [한국어](../../locales/ko/pages/packages/simcase/studio_thermal_independent_validation.md) |
 | Transient heat Studio | [Guide](thermal_transient_studio.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_transient_studio.md) |

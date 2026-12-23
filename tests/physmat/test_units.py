@@ -581,10 +581,13 @@ def test_r7_hints_never_name_model_parameters_or_quantities_that_refuse_the_unit
         msg = convert(text, name).error.message
         assert f"which has the dimension of {dimension_of}" in msg and "a unit of" not in msg and "Did you mean" \
             not in msg, msg
-    # Angles count: dB and Np are not bend_loss units (bend_loss is a loss per angle), and no quantity takes them.
-    for text, name in (("3 dB", "propagation_loss"), ("3 Np", "propagation_loss"), ("3 dB", "poisson_ratio")):
+    # Angles count: dB and Np are not bend_loss units (bend_loss is a loss per angle). dB is a unit of transmission_loss
+    # (a result of acoustics.thermoviscous2d; no quantity took it until then), which is named and never suggested.
+    for text, name, takers in (("3 dB", "propagation_loss", "a unit of transmission_loss;"),
+                               ("3 Np", "propagation_loss", "which has the dimension of transmission_loss;"),
+                               ("3 dB", "poisson_ratio", "a unit of transmission_loss;")):
         msg = convert(text, name).error.message
-        assert "bend_loss" not in msg and "which no registry quantity takes" in msg, msg
+        assert "bend_loss" not in msg and "Did you mean" not in msg and takers in msg, msg
 
 
 # ---- R8 range ------------------------------------------------------------------------------------------
@@ -913,9 +916,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-NODE-ON-MEMBER of simcase's frame documents, a node on a member it does not join (76 until then), and
     # E-PATH-STOPPED and W-P1-LOCKING of mechanics.finite_strain_plasticity3d (a stopped load path; linear tetrahedra
     # locking): 77 until then. W-MESHER-MISSING of simcase validate (a 3d component that needs meshloom, not installed).
-    assert len(codes) == 103
+    # W-BOUNDARY-LAYER-MESH and W-BOUNDARY-LAYER-RANGE of acoustics.thermoviscous2d (walls not resolved; the wall
+    # condition near its limits): 103 and 33 until then.
+    assert len(codes) == 105
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 33
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 35
     # locking): 77 until then.
     # The conjugate heat kinds add W-CELL-PECLET-UNSTABILIZED, W-CELL-PECLET-P1-SUPG (the engine's documented
     # Peclet limits) and W-BACKFLOW-TEMPERATURE (fluid entering where no temperature is given): 79 and 20 until then.
@@ -1335,7 +1340,10 @@ THERMOVISCOUS_OUTPUT_ONLY = {"thermal_dissipation": "W", "thermal_dissipation_pe
                              "acoustic_input_power": "W", "acoustic_input_power_per_depth": "W/m",
                              "impedance_absorbed_power": "W", "impedance_absorbed_power_per_depth": "W/m",
                              "viscous_boundary_layer_thickness": "m", "thermal_boundary_layer_thickness": "m",
-                             "boundary_layer_resolution": "1", "boundary_layer_end_resolution": "1"}
+                             "boundary_layer_resolution": "1", "boundary_layer_end_resolution": "1",
+                             "acoustic_volume_velocity": "m^3/s", "acoustic_volume_velocity_per_depth": "m^2/s",
+                             "pressure_transfer_ratio": "1", "power_transmission_coefficient": "1",
+                             "transmission_loss": "dB"}
 # The registry addition of galerkin.adaptive: the node limit and marking fraction of the adaptive loop, and the
 # per-solve record and estimate it returns (output only).
 ADAPTIVE_MENUS = {"node_count_limit": ("1",), "marking_fraction": ("1",)}
@@ -2347,11 +2355,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # the Boussinesq buoyancy of a fluid adds isobaric_expansion_coefficient (material, api, result): 659 and 851
     # until then.
     assert units.quantity("isobaric_expansion_coefficient").band["range"] == ("-1e-4", "2e-2")
-    # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and ten results: 660 and 852 until then.
+    # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and fifteen results: 660 and 852 until then.
     assert units.quantity("bulk_viscosity").places == ("material", "api")
     for name in THERMOVISCOUS_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 671 and len(names) == 863
+    assert len(units._ENTRIES) == 676 and len(names) == 868
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
