@@ -544,6 +544,19 @@ def test_k4_what_can_be_known_early_is_refused_before_meshing(name):
         Document.from_dict(REFUSALS[name][0]).validate()
 
 
+@pytest.mark.parametrize("ambient, hinted", [("25 K", True), ("25 degC", False), ("200 K", False)])
+def test_a_solution_that_leaves_a_table_names_an_ambient_written_as_kelvin(ambient, hinted):
+    data = changed(changed(BASE, "materials", "leg", "seebeck_coefficient", to=NARROW), *TE, "prescribed_temperature",
+                   to={"z1": "300 K"})
+    data = changed(data, *TE, "convection", to={"z0": {"heat_transfer_coefficient": "1e4 W/(m^2 K)", "ambient_temperature": ambient}})
+    data = changed(data, *TE, "inward_current", to={"z0": "1.5 A" if ambient == "25 degC" else "10 mA"})
+    with pytest.raises(DocumentError, match="the solution leaves the 290 to 315 K") as caught:
+        solve(data)
+    said = str(caught.value)
+    assert ("physics.te.convection.z0.ambient_temperature: 25 K would be inside the range as 25 degC" in said) == hinted
+    assert hinted or "were degrees Celsius" not in said and "would be inside" not in said
+
+
 def test_k4_an_interval_of_thermal_runaway_is_named():
     steep = {"model": "temperature_table", "temperature": {"unit": "K", "values": [300, 350, 400, 500]},
              "values": {"unit": "S/m", "values": [1e5, 3.7e4, 1.35e4, 1.8e3]}}
