@@ -4,20 +4,22 @@
 
 ``homogenized_material(result)`` takes a run result or a saved results folder of ``mechanics.homogenization3d`` or
 ``thermal.homogenization3d`` and gives the ``materials`` entry that stands for the cell: an ``orthotropic`` record (E1,
-E2, E3; nu12, nu13, nu23; G12, G13, G23, along the cell's x, y, z) or a scalar ``thermal_conductivity``. The entry holds
-the numbers themselves; no document names a results folder. ``simcase material`` is its command line.
+E2, E3; nu12, nu13, nu23; G12, G13, G23, along the cell's x, y, z) or a ``thermal_conductivity``. The entry holds the
+numbers themselves; no document names a results folder. ``simcase material`` is its command line.
 
 A record cannot hold every stiffness. C0 is the cell's stiffness C without the twelve entries that couple normal and
 shear, or two shear, components; the nine constants are exactly C0's. ``deviation`` is the largest |eigenvalue of
 C0^-1 C - 1|: no strain has a strain energy in C that differs from the record's by more than that share of the record's.
-Above ``DEVIATION_LIMIT`` the cell is refused, and the refusal says whether turned axes would do. For a conductivity the
-same measure compares with a third of the trace.
+Above ``DEVIATION_LIMIT`` the cell is refused, and the refusal says whether turned axes would do.
+
+A conductivity K is one number, a third of its trace, where the same measure says that this does; else the three values on
+its diagonal, along the cell's x, y, z, where those do; else it cannot be held. Three values are read by the physics types
+the slot table lists only, so ``add_material`` leaves them out of a document of another type and says so.
 
 A stiffness result that also has the cell's expansion and conductivity (its materials gave them) puts them in the entry, which
 is then a material of ``mechanics.thermoelastic3d``. The record holds the expansion along its axes, alpha0, without the three
 shears; sqrt((alpha - alpha0) . C0 (alpha - alpha0) / (alpha . C0 alpha)) is what a held, heated body misses, and above the
-limit the cell is refused. The conductivity is one number there too: one that is not isotropic within the limit is left out,
-and ``omitted`` says so."""
+limit the cell is refused. A conductivity that cannot be held is left out there, and ``omitted`` says so."""
 from __future__ import annotations
 
 import itertools
@@ -187,7 +189,7 @@ def _percent(value) -> str:
     return f"{100 * value:.3g} %"
 
 
-def _refuse_coupled(stiffness, share):
+def _refuse_coupled(stiffness, share, conductivity=None):
     order = ORDER[ELASTIC_3D]
     held = record_part(stiffness)
     scale = np.sqrt(np.outer(np.diag(held), np.diag(held)))
@@ -203,6 +205,10 @@ def _refuse_coupled(stiffness, share):
         text += (f"It is orthotropic along turned axes ({angle:.4g} degrees from x, y, z; deviation {_percent(turned)}): "
                  f"axis_1 {one}, axis_2 {two}. If the microstructure can be drawn as a cell along them, homogenize that "
                  "cell and give these directions as material_axes")
+        if conductivity is not None:
+            along = axes.T @ conductivity @ axes
+            text += (". Along them three values of thermal_conductivity are "
+                     f"{_percent(deviation(along, np.diag(np.diag(along))))} from the cell's")
     else:
         text += (f"No turned axes were found that would do: the smallest deviation of a search over directions is "
                  f"{_percent(turned)}. Use the full tensor from Python (galerkin's elasticity_tensor)")
@@ -327,10 +333,11 @@ def _kind(kind, where):
 
 
 def homogenized_material(result) -> HomogenizedMaterial:
-    """The ``materials`` entry of a 3D homogenization ``result``: a run result or the path of a saved results folder.
+    """The ``materials`` entry of a 3D homogenization ``result``: a run result or the path of a saved results folder. A
+    ``thermal_conductivity`` that is not isotropic within ``DEVIATION_LIMIT`` is three values along x, y, z.
 
     ``HomogenizedMaterialError`` when the cell is not orthotropic along x, y, z within ``DEVIATION_LIMIT`` (stiffness)
-    or not isotropic within it (conductivity, which 3D heat documents take as one number), when the expansion of a
+    or does not conduct heat along them within it (conductivity), when the expansion of a
     stiffness result shears by more than it, and for other results.
     """
     if isinstance(result, (str, Path)):
@@ -350,6 +357,9 @@ def material_of_files(summary, fields, where="the result") -> HomogenizedMateria
 
 def _material(kind, tensor, summary, thermal, where) -> HomogenizedMaterial:
     tensor = _checked(kind, tensor, summary, where)
+    k = tensor if kind == HEAT_3D else None
+    if kind == ELASTIC_3D and thermal["thermal_conductivity"] is not None:
+        k = _checked(HEAT_3D, thermal["thermal_conductivity"], summary, where, "thermal_conductivity_component_order")
     try:
         name, cell = summary["name"], " x ".join(f"{float(v):.6g}" for v in summary["cell_size"]["values"])
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
@@ -358,35 +368,43 @@ def _material(kind, tensor, summary, thermal, where) -> HomogenizedMaterial:
         held = record_part(tensor)
         share = deviation(tensor, held)
         if share > DEVIATION_LIMIT:
-            _refuse_coupled(tensor, share)
+            _refuse_coupled(tensor, share, k)
         constants = orthotropic_constants(tensor)
         entry = {"orthotropic": {key: values if key == "poisson_ratio" else [f"{v!r} Pa" for v in values]
                                  for key, values in constants.items()}}
         measure = "from an orthotropic stiffness"
-        shear, omitted, said = _thermal_part(entry, held, thermal, summary, where)
+        shear, omitted, said = _thermal_part(entry, held, thermal, k, summary, where)
         measure += said
     else:
         shear = omitted = None
-        mean, share = _isotropic(tensor)
-        if share > DEVIATION_LIMIT:
-            shown = ", ".join(f"{v:.6g}" for v in np.linalg.eigvalsh(tensor))
-            raise HomogenizedMaterialError(
-                f"the cell does not conduct heat alike in every direction: its principal conductivities are {shown} "
-                f"W/(m K), up to {_percent(share)} from their mean (the limit is {_percent(DEVIATION_LIMIT)}). 3D heat "
-                "documents take one thermal_conductivity per material")
-        entry = {"thermal_conductivity": f"{mean!r} W/(m K)"}
-        measure = "from an isotropic conductivity"
+        value, share, held_as = _held_conductivity(tensor)
+        if value is None:
+            raise HomogenizedMaterialError(f"the cell does not conduct heat along its x, y, z alone: {held_as}. A material "
+                                           "takes one value or three along its axes")
+        entry = {"thermal_conductivity": value}
+        measure = f"from {held_as}"
     entry["source"] = f"{kind} of \"{name}\", cell {cell} m; {_percent(share)} {measure}"
     return HomogenizedMaterial(entry, kind, share, shear, omitted)
 
 
-def _isotropic(conductivity):
-    """``(one number, its deviation)`` of a (3, 3) conductivity."""
-    mean = float(np.trace(conductivity)) / 3
-    return mean, deviation(conductivity, mean * np.eye(3))
+def _held_conductivity(k):
+    """``(what a material holds of a (3, 3) conductivity, its deviation, what that is)``: one value, else three along x, y,
+    z, else None and what is wrong with three."""
+    mean = float(np.trace(k)) / 3
+    share = deviation(k, mean * np.eye(3))
+    if share <= DEVIATION_LIMIT:
+        return f"{mean!r} W/(m K)", share, "an isotropic conductivity"
+    along = np.diag(k)
+    share = deviation(k, np.diag(along))
+    if share <= DEVIATION_LIMIT:
+        return [f"{float(v)!r} W/(m K)" for v in along], share, "a conductivity along its x, y, z"
+    row, column = max(((0, 1), (0, 2), (1, 2)), key=lambda at: abs(k[at]) / np.sqrt(along[at[0]] * along[at[1]]))
+    return None, share, (f"its largest coupling is k({'xyz'[row]}, {'xyz'[column]}) = {k[row, column]:.6g} W/(m K), and three "
+                         f"values along x, y, z would be wrong by up to {_percent(share)} (the limit is "
+                         f"{_percent(DEVIATION_LIMIT)})")
 
 
-def _thermal_part(entry, held, thermal, summary, where):
+def _thermal_part(entry, held, thermal, k, summary, where):
     """Add the expansion and the conductivity a stiffness result has to ``entry``. Returns the expansion's deviation, why
     the conductivity is left out, and what ``source`` says of both."""
     shear = omitted = None
@@ -405,25 +423,53 @@ def _thermal_part(entry, held, thermal, summary, where):
                 "homogenize_thermal_expansion)")
         entry["orthotropic"]["linear_expansion_coefficient"] = [f"{float(v)!r} 1/K" for v in alpha[:3]]
         said += f", {_percent(shear)} from an expansion along its axes"
-    if thermal["thermal_conductivity"] is not None:
-        k = _checked(HEAT_3D, thermal["thermal_conductivity"], summary, where, "thermal_conductivity_component_order")
-        mean, share = _isotropic(k)
-        if share > DEVIATION_LIMIT:
-            shown = ", ".join(f"{v:.6g}" for v in np.linalg.eigvalsh(k))
-            omitted = (f"thermal_conductivity is left out: its principal values are {shown} W/(m K), up to "
-                       f"{_percent(share)} from their mean, and a material takes one number (the limit is "
-                       f"{_percent(DEVIATION_LIMIT)}); give it yourself where a document needs it")
+    if k is not None:
+        value, share, held_as = _held_conductivity(k)
+        if value is None:
+            omitted = f"thermal_conductivity is left out: {held_as}; give it yourself where a document needs it"
             said += f"; {omitted}"
         else:
-            entry["thermal_conductivity"] = f"{mean!r} W/(m K)"
-            said += f", {_percent(share)} from an isotropic conductivity"
+            entry["thermal_conductivity"] = value
+            said += f", {_percent(share)} from {held_as}"
     return shear, omitted, said
 
 
 # ----------------------------------------------------------------------------- into a document
 
-def add_material(tree, name, material) -> dict:
-    """A copy of the authored 0.3 document ``tree`` with ``material`` as ``materials.<name>``; a name in use is refused."""
+def _taken(tree, material):
+    """``(material, None)``, or without a ``thermal_conductivity`` of three values that no physics type of ``tree`` reads,
+    and why."""
+    from .slots import MATERIAL_LISTS
+    values = material.get("thermal_conductivity")
+    physics = tree.get("physics")
+    types = {p.get("type") for p in physics.values() if isinstance(p, dict)} if isinstance(physics, dict) else set()
+    types = {t for t in types if isinstance(t, str)}
+    if not isinstance(values, list) or not types or types & set(MATERIAL_LISTS["thermal_conductivity"]["list_types"]):
+        return material, None
+    try:
+        numbers = [float(v.removesuffix(" W/(m K)")) for v in values]
+        mean = sum(numbers) / 3
+        far = f"up to {_percent(max(abs(v / mean - 1) for v in numbers))} from their mean"
+        shown = [", ".join(f"{v:.6g}" for v in row) for row in (sorted(numbers), numbers)]
+    except (AttributeError, ValueError, ZeroDivisionError) as exc:
+        raise HomogenizedMaterialError("the material's thermal_conductivity is not three values in W/(m K)") from exc
+    limit, by = f"the limit is {_percent(DEVIATION_LIMIT)}", ", ".join(sorted(types))
+    rest = {key: value for key, value in material.items() if key != "thermal_conductivity"}
+    if not set(rest) - {"source"}:
+        raise HomogenizedMaterialError(
+            f"the cell does not conduct heat alike in every direction: its principal conductivities are {shown[0]} "
+            f"W/(m K), {far} ({limit}). A document of {by} takes one thermal_conductivity per material")
+    why = (f"thermal_conductivity is left out: its principal values are {shown[0]} W/(m K), {far}, and a material takes one "
+           f"number ({limit}); give it yourself where a document needs it. Along x, y, z they are {shown[1]}; {by} does not "
+           "read three values")
+    if isinstance(rest.get("source"), str):
+        rest["source"] += f"; {why}"
+    return rest, why
+
+
+def add_material(tree, name, material) -> tuple:
+    """``(document, omitted)``: a copy of the authored 0.3 document ``tree`` with ``material`` as ``materials.<name>``, and
+    why its conductivity was left out, or None. A name in use is refused."""
     if not isinstance(tree, dict) or tree.get("openphysics") != "0.3":
         raise HomogenizedMaterialError("the material goes into a format 0.3 document (\"openphysics\": \"0.3\")")
     materials = tree.get("materials", {})
@@ -432,7 +478,8 @@ def add_material(tree, name, material) -> dict:
     if not name or name in materials:
         raise HomogenizedMaterialError(f"materials.{name}: the document has a material of that name; choose another"
                                        if name else "give the material a name")
-    return {**tree, "materials": {**materials, name: material}}
+    material, omitted = _taken(tree, material)
+    return {**tree, "materials": {**materials, name: material}}, omitted
 
 
 def document_problems(path) -> list[str]:
@@ -445,8 +492,9 @@ def document_problems(path) -> list[str]:
     return []
 
 
-def write_with_material(model, name, material, out) -> Path:
-    """Write the document file ``model`` with the material to the new file ``out``."""
+def write_with_material(model, name, material, out) -> tuple:
+    """Write the document file ``model`` with the material to the new file ``out``. ``(out, the material as written, what
+    ``add_material`` left out)``."""
     from . import reader
     model, out = Path(model), Path(out)
     try:
@@ -455,7 +503,8 @@ def write_with_material(model, name, material, out) -> Path:
         raise HomogenizedMaterialError(f"{model}: {exc.strerror or exc}") from exc
     if found:
         raise HomogenizedMaterialError(f"{model}: " + "; ".join(d.message for d in found))
-    text = reader.dumps(add_material(tree, name, material), indent=2, ensure_ascii=False) + "\n"
+    tree, omitted = add_material(tree, name, material)
+    text = reader.dumps(tree, indent=2, ensure_ascii=False) + "\n"
     try:
         with open(out, "x", encoding="utf-8", newline="\n") as stream:          # never over a file, the model included
             stream.write(text)
@@ -463,4 +512,4 @@ def write_with_material(model, name, material, out) -> Path:
         raise HomogenizedMaterialError(f"{out}: the file exists; name a new one") from exc
     except OSError as exc:
         raise HomogenizedMaterialError(f"{out}: {exc.strerror or exc}") from exc
-    return out
+    return out, tree["materials"][name], omitted
