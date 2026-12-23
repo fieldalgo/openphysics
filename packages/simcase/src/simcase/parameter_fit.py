@@ -96,6 +96,8 @@ _SPEC_KEYS = {"model", "parameters", "data", "level", "absolute_sigma", "jacobia
 _PARAMETER_KEYS = {"name", "path", "lower", "upper", "start"}
 _ROW_KEYS = {"name", "result", "value", "unit", "sigma"}
 _CSV_KEYS = {"csv", "result"}
+#: the columns a data CSV may have (name and value required; result when data.result is not given)
+_CSV_COLUMNS = ("name", "value", "unit", "sigma", "result")
 _JACOBIAN_KEYS = {"scheme", "output_noise", "step"}
 _RESULT = re.compile(r"^([^\[\]]+)((?:\[\d+\])*)$")
 
@@ -322,13 +324,19 @@ def _csv_rows(entry: dict, base) -> list[dict]:
         path = base / path
     try:
         with path.open(newline="", encoding="utf-8-sig") as f:      # a leading byte-order mark is taken
-            table = list(csv.DictReader(f))
+            reader = csv.DictReader(f)
+            table = list(reader)
+            header = list(reader.fieldnames or [])
     except OSError as exc:
         raise FitError("data.csv", f"cannot read {str(path)!r}: {exc}") from None
     except UnicodeDecodeError as exc:
         raise FitError("data.csv", f"{str(path)!r} is not UTF-8 text (byte {exc.start}: "
                                    f"{exc.object[exc.start:exc.start + 1]!r}); save the CSV file as UTF-8",
                        code="E-CONTRACT") from None
+    unknown = [c for c in header if c not in _CSV_COLUMNS]
+    if unknown:
+        raise FitError("data.csv", f"has an unknown column {unknown[0]!r}; the columns are "
+                                   f"{', '.join(_CSV_COLUMNS)}, written exactly", code="E-CONTRACT")
     listed = entry.get("result")
     rows = []
     for i, line in enumerate(table):
