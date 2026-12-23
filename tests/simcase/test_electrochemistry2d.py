@@ -966,3 +966,71 @@ def test_a_solve_that_does_not_converge_is_refused_in_the_engines_words(potentia
     assert str(caught.value).endswith("Next step: run it with the electrode potentials nearer equilibrium (or smaller "
                                       "exchange current densities), where the Butler-Volmer kinetics are less steep, "
                                       "and approach the wanted value over several runs")
+
+
+# --------------------------------------------------------------------------- a start far from the solution
+
+def _two_porous_electrodes(u_left, u_right, v_left, v_right):
+    """Two porous electrodes (0.4 mm each) behind a 0.2 mm separator, each held by its own collector (left, right)."""
+    import json
+    from pathlib import Path
+    doc = json.loads((Path(__file__).resolve().parents[2] / "examples" / "simcase" /
+                      "electrochemistry_porous_transient.json").read_text(encoding="utf-8"))
+    name = next(iter(doc["physics"]))
+    p = doc["physics"][name]
+    doc["geometry"]["components"]["cell"]["features"] = [
+        {"type": "rect", "name": "left_electrode", "material": "electrolyte", "x": 0, "y": 0, "w": 0.4, "h": 0.2},
+        {"type": "rect", "name": "separator", "material": "electrolyte", "x": 0.4, "y": 0, "w": 0.2, "h": 0.2},
+        {"type": "rect", "name": "electrode", "material": "electrolyte", "x": 0.6, "y": 0, "w": 0.4, "h": 0.2}]
+    p["porous_electrodes"]["left_electrode"] = copy.deepcopy(p["porous_electrodes"]["electrode"])
+    p["porous_electrodes"]["left_electrode"]["reaction"]["equilibrium_potential"] = u_left
+    p["porous_electrodes"]["electrode"]["reaction"]["equilibrium_potential"] = u_right
+    p["prescribed_electrode_potential"] = {"left": v_left, "right": v_right}
+    p.pop("bulk")
+    doc["study"]["time"]["values"] = [0, 0.25]
+    return doc, name
+
+
+@pytest.mark.parametrize("u_right, v_right, words", [
+    ("3.9 V", "3.6 V", "the Newton matrix is singular to the factorisation (Factor is exactly singular)"),
+    ("1 V", "0.9 V", "The engine: line search found no decrease of the residual"),
+])
+def test_a_start_far_from_the_solution_is_refused_as_stopped_with_its_overpotential(u_right, v_right, words):
+    """Review fix: lithium-ion-like equilibrium potentials (0.1 V and 3.9 V, collector 3.6 V) ended in a raw
+    RuntimeError from the factorisation. The engine starts the solid at 0 V, 3.9 V from that electrode's solution;
+    the same document converges from a nearer start, so the refusal is E-SOLVE-STOPPED naming the start."""
+    from simcase import Document, DocumentError, run
+    doc, name = _two_porous_electrodes("0.1 V", u_right, "0 V", v_right)
+    with pytest.raises(DocumentError) as caught:
+        run(Document.from_dict(doc), verbose=False)
+    e = caught.value
+    assert e.code == "E-SOLVE-STOPPED" and e.path == f"physics.{name}", (e.code, e.path, str(e))
+    assert words in str(e), str(e)
+    eta = -float(u_right.split()[0])
+    assert f"so the start overpotential is far from the solution (electrode {eta:.4g} V). Next step: give each such " \
+           "porous electrode an equilibrium potential of 0 V and lower its collector potential" in str(e), str(e)
+
+
+def test_the_advised_shift_converges_and_keeps_the_currents():
+    """The next step the refusal gives: each electrode's equilibrium and collector potentials lowered by one amount.
+    Two such shifts of the 0.1 V / 3.9 V cell (to 0 V, and to 0.05 V) give the same currents and balance."""
+    from simcase import Document, run
+    a = run(Document.from_dict(_two_porous_electrodes("0 V", "0 V", "-0.1 V", "-0.3 V")[0]), verbose=False).summary()
+    b = run(Document.from_dict(_two_porous_electrodes("0.05 V", "0.05 V", "-0.05 V", "-0.25 V")[0]),
+            verbose=False).summary()
+    for s in (a, b):
+        assert s["relative_charge_balance"]["value"] <= 1e-9, s["relative_charge_balance"]
+    for tag in ("left", "right"):
+        x, y = a["inward_current_per_depth"][tag]["value"], b["inward_current_per_depth"][tag]["value"]
+        assert abs(x - y) <= 1e-9 * abs(x) and abs(x) > 1e-3, (tag, x, y)
+
+
+def test_another_runtime_error_is_not_taken_for_a_stop(monkeypatch):
+    import galerkin.electrochemistry as ec
+
+    from simcase import Document, run
+    def boom(*args, **kwargs):
+        raise RuntimeError("something else")
+    monkeypatch.setattr(ec, "solve_tertiary_current_distribution", boom)
+    with pytest.raises(RuntimeError, match="something else"):
+        run(Document.from_dict(_two_porous_electrodes("0 V", "0 V", "0 V", "0 V")[0]), verbose=False)
