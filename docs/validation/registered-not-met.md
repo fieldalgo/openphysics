@@ -1828,6 +1828,25 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2): not established: "it is 322 times on n = 4 and **12 times on n = 8 (registered, not met)**"
 
+### [turbulent_heat.md](../packages/galerkin/turbulent_heat.md)
+
+- **Item** ([2D turbulent forced-convection heat transfer](../packages/galerkin/turbulent_heat.md#2d-turbulent-forced-convection-heat-transfer)): > **Experimental**, like the [RANS flow](../packages/galerkin/rans.md) it uses. Every call issues a `TurbulentHeatExperimentalWarning`. > On the validation flat plate's finest mesh, whose wall cells have an aspect ratio of order 1e4 (about 3e4) and a > first vertex at y⁺ ≈ 0.4, the friction and the heat transfer come out 3–7 % high; the registered comparisons T1–T3 > are not met (see [Validation](../packages/galerkin/turbulent_heat.md#validation)).
+  - **Cause:** "the misses follow that mesh, not the heat model's equations"
+  - **Next action:** "The next action is a registered study of whether the wall cells' aspect ratio and first spacing raise c_f on M3"
+  - **Impact:** 2D turbulent forced-convection heat transfer: not established: "the friction and the heat transfer come out 3–7 % high"
+- **Item** ([Flat plate (`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#flat-plate-testsgalerkintest_turbulent_heat_platepy-slow)): Check: T1 Stanton number; Criterion: within ±11 % of Lienhard; Result (P2): +8.5, +10.9, +11.8, +10.9 %; Verdict: registered, not met
+  - **Cause:** "the misses follow that mesh, not the heat model's equations"
+  - **Next action:** "The next action is a registered study of whether the wall cells' aspect ratio and first spacing raise c_f on M3"
+  - **Impact:** 2D turbulent forced-convection heat transfer: not established: "T1 Stanton number"
+- **Item** ([Flat plate (`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#flat-plate-testsgalerkintest_turbulent_heat_platepy-slow)): Check: T2 analogy factor s; Criterion: within ±3 % of the marching solution; Result (P2): +5.0, +4.3, +5.5, +3.0 %; Verdict: registered, not met
+  - **Cause:** "the misses follow that mesh, not the heat model's equations"
+  - **Next action:** "The next action is a registered study of whether the wall cells' aspect ratio and first spacing raise c_f on M3"
+  - **Impact:** 2D turbulent forced-convection heat transfer: not established: "T2 analogy factor s"
+- **Item** ([Flat plate (`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#flat-plate-testsgalerkintest_turbulent_heat_platepy-slow)): Check: T3 grid convergence of St(0.97); Criterion: differences fall; last ≤ 2 %; Result (P2): −5.9 %, then +6.7 %; Verdict: registered, not met
+  - **Cause:** "the misses follow that mesh, not the heat model's equations"
+  - **Next action:** "The next action is a registered study of whether the wall cells' aspect ratio and first spacing raise c_f on M3"
+  - **Impact:** 2D turbulent forced-convection heat transfer: not established: "T3 grid convergence of St(0.97)"
+
 ### [verification_collection.md](../packages/galerkin/verification_collection.md)
 
 - **Item** ([NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates](../packages/galerkin/verification_collection.md#nafems-fracture-tests-11-21-and-3-cracks-in-plates)): Criterion, fixed before the run: S5-a, edge crack: within 1 %; Measured at a/80, first model: 1.54 %; Verdict: **registered, not met**; Corrected model, *post hoc*: unchanged
