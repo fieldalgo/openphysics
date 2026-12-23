@@ -221,3 +221,19 @@ def test_scikit_fem_gives_the_same_displacement_with_the_same_points():
     reference = skfem.solve(*skfem.condense(K, np.zeros(K.shape[0]), x=pull, D=np.unique(fixed)))[dofs]
     ours = solve_elasticity_3d(mesh, prescribed_displacement=given, **STEEL).displacement
     assert np.abs(ours - reference).max() <= 1e-10 * np.abs(reference).max()
+
+
+def test_face_integrals_agree_with_a_fine_rule_and_close_the_body():
+    _, mesh = warped()
+    faces = np.concatenate([mesh.tagged_faces[tag] for tag in mesh.tagged_faces])                      # wound outward
+    points = _triangle_points(24)
+    lam = points
+    pairs = [(0, 1), (1, 2), (2, 0)]
+    shape = np.column_stack((lam * (2 * lam - 1), *(4 * lam[:, i] * lam[:, j] for i, j in pairs)))
+    measure = np.linalg.norm(mesh._face_points(faces, points)[1], axis=2) / len(points)
+    size = mesh.face_shape_areas(faces).sum(axis=1).max()
+    assert np.abs(mesh.face_shape_areas(faces) - measure @ shape).max() < 1e-3 * size
+    products = np.einsum("fq,qi,qj->fij", measure, shape, shape)
+    assert np.abs(mesh.face_shape_products(faces) - products).max() < 1e-3 * size
+    assert mesh.face_shape_products(faces).sum(axis=2) == pytest.approx(mesh.face_shape_areas(faces), abs=1e-14)
+    assert np.abs(mesh.face_area_vectors(faces).sum(axis=0)).max() < 1e-14                               # a closed skin
