@@ -214,9 +214,11 @@ try {
       // E (B5): after an edit the stop is no longer this model's: it is said to be of an earlier version
       await page.fill('[data-m3-ex-times] input[name="steps"]', '20'); await page.click('[data-m3-ex-times] button[type="submit"]');
       await page.waitForFunction(() => /^21 output times/.test(document.getElementById('m3-ex-times')?.textContent || ''), null, {timeout: 30000});
-      const after = await page.evaluate(() => ({current: !!document.getElementById('m3-stopped'), earlier: document.getElementById('m3-stopped-earlier')?.textContent ?? ''}));
+      const after = await page.evaluate(() => ({current: !!document.getElementById('m3-stopped'), earlier: document.getElementById('m3-stopped-earlier')?.textContent ?? '',
+        messages: document.getElementById('mp-messages')?.textContent ?? ''}));
       record(`E ${tag}: after an edit the stop is said to be of an earlier version, not shown as current`,
-        !after.current && /^An earlier version of this model stopped; the model has been edited since: .*the run stopped at t = /.test(after.earlier), after);
+        !after.current && /^An earlier version of this model stopped; the model has been edited since: .*the run stopped at t = /.test(after.earlier)
+        && !/The run stopped: /.test(after.messages) && (!/inverted/.test(after.messages) || /An earlier version of this model stopped/.test(after.messages)), after);
       await clean(`X ${tag}`, seen, page)({messages: (await messages(page)).slice(0, 300)});
       await page.close();
     }
