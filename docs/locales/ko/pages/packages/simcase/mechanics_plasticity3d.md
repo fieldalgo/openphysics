@@ -10,7 +10,7 @@ von Mises(J2) 항복 함수와 선형 등방·이동 경화를 더한 것입니�
 [`galerkin.plasticity3d.solve_j2_plasticity_3d`](../galerkin/plasticity3d.md)이며 선형 또는 10절점 사면체를 씁니다.
 종류 이름은 `mechanics_nonlinear3d`입니다. 형상, 메시 경로, 경계 이름, 지지, 하중은
 [`mechanics.elasticity3d`](mechanics_elasticity3d.md)와 같습니다. Studio의
-[3D 모델](studio_3d.md#접촉-소성-대변형)은 이 종류의 모델을 만들어 실행하지만, 이 종류의 JSON 문서를 열지는 않습니다.
+[3D 모델](studio_3d.md#접촉-소성-대변형)은 이 종류의 모델을 만들어 실행하고, **File › Open**은 이 종류의 JSON 문서를 그 화면에서 엽니다.
 
 ```json
 {
