@@ -108,8 +108,8 @@ Turek, Hron(2006)의 발표 값과 비교했고, 넷 모두 B3에서 등록 기�
 prescribed_displacement, body_force_density=None, initial_displacement=None, initial_velocity=None)`는 P2 삼각형 위의
 total Lagrangian 형태로 고체에 관성을 더합니다: ρ u'' − Div P = b.
 
-- **시간 적분.** 균일한 `time` 격자 위의 Newmark 평균 가속도 규칙(β = 1/4, γ = 1/2)입니다. 2차이고 수치 감쇠가
-  없지만, 비선형 재료에서는 에너지를 정확히 보존하지 않습니다(검사 E1).
+- **시간 적분.** 균일한 `time` 격자([반올림까지](transient_eddy_current.md#시간-격자)) 위의 Newmark 평균 가속도
+  규칙(β = 1/4, γ = 1/2)입니다. 2차이고 수치 감쇠가 없지만, 비선형 재료에서는 에너지를 정확히 보존하지 않습니다(검사 E1).
 - **단계마다의 Newton.** 접선은 1단계의 접선에 질량의 4/Δt²배를 더한 것입니다. 각 단계는 u + Δt v에서 시작합니다.
   대신 u + Δt v + Δt² a / 2에서 시작하면 양해법 한 단계가 되어, 점 하중이나 큰 단계가 들뜨게 하는 강한 모드에서 불안정합니다.
   한 단계는 다음 두 수준 가운데 큰 쪽에 닿으면 멈춥니다.
