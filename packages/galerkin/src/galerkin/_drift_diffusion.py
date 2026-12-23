@@ -567,8 +567,11 @@ class Problem:
                               residual_equation=EQUATIONS[worst], residual_node=ratios[worst][1])
 
     # ---- Newton -------------------------------------------------------------------------------------
-    def jacobian(self, state):
-        """Jacobian of the stacked residual in (psi, delta_n, delta_p); carrier rows and columns from N on."""
+    def jacobian(self, state, dirichlet=True):
+        """Jacobian of the stacked residual in (psi, delta_n, delta_p); carrier rows and columns from N on.
+
+        With ``dirichlet=False`` the rows of the fixed nodes keep their residual derivatives (for the linearised
+        contact currents and electrode charges); ``is_fixed`` is returned either way."""
         N, Ns, s_index = self.N, self.Ns, self.d.semi_index
         rows, cols, vals = [], [], []
 
@@ -623,6 +626,8 @@ class Problem:
                                 N + Ns + s_index[self.carrier_fixed]])
         is_fixed = np.zeros(N + 2 * Ns, dtype=bool)
         is_fixed[fixed] = True
+        if not dirichlet:
+            return CooMatrix(rows.astype(np.int64), cols.astype(np.int64), vals, (N + 2 * Ns, N + 2 * Ns)), is_fixed
         keep = ~is_fixed[rows]
         rows = np.concatenate([rows[keep], fixed])
         cols = np.concatenate([cols[keep], fixed])
