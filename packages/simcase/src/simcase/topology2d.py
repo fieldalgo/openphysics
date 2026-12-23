@@ -26,8 +26,8 @@ from .diagnostics import DocumentError
 from .mechanics import COMPONENTS, PLANES, default_traction_free_03, displacement_components_03, single_study_03, \
     vector_03
 from .registry import PhysicsKind, register
-from .topology3d import (DEFAULTS, MATERIAL_KEYS, MAXIMUM_ITERATIONS, check_step, flag_filter_radius, mean_neighbours,
-                         parameters)
+from .topology3d import (DEFAULTS, MATERIAL_KEYS, MAXIMUM_ITERATIONS, OPTIMALITY_RESIDUAL_MEANING, check_step,
+                         flag_filter_radius, mean_neighbours, parameters)
 
 TYPE = "mechanics.topology2d"
 KIND_NAME = "topology2d"
@@ -50,6 +50,7 @@ FIELDS = {
     "compliance_per_depth": ("compliance_per_depth", "iterations", None),
     "volume_fraction": ("volume_fraction", "iterations", None),
     "relative_update": ("relative_update", "updates", None),
+    "optimality_residual": ("optimality_residual", "iterations", None),
 }
 
 
@@ -240,7 +241,8 @@ def run_topology2d(doc, verbose=True):
     c = result.compliance_per_depth
     printed = [doc.summary(), f"mesh: {len(mesh.nodes)} nodes, {len(mesh.triangles)} triangles",
                f"{result.iteration_count} update(s), {result.reason}; compliance {c[0]:.12g} J/m at the start, "
-               f"{c[-1]:.12g} J/m at the end; volume fraction {result.volume_fraction[-1]:.12g}"]
+               f"{c[-1]:.12g} J/m at the end; volume fraction {result.volume_fraction[-1]:.12g}; optimality residual "
+               f"{result.optimality_residual[-1]:.3g} (0 at an optimum)"]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -285,6 +287,10 @@ class Topology2DRunResult:
     @property
     def relative_update(self):
         return np.asarray(self.optimization.relative_update, dtype=float)
+
+    @property
+    def optimality_residual(self):
+        return np.asarray(self.optimization.optimality_residual, dtype=float)
 
     @property
     def iteration_count(self) -> int:
@@ -343,6 +349,8 @@ class Topology2DRunResult:
                "compliance_per_depth": vo(c[-1], "compliance_per_depth"),
                "final_volume_fraction": float(self.volume_fraction[-1]),
                "last_relative_update": float(updates[-1]) if len(updates) else None,
+               "optimality_residual": {"value": float(self.optimality_residual[-1]),
+                                       "meaning": OPTIMALITY_RESIDUAL_MEANING},
                "maximum_displacement": vo(self.maximum_displacement, "maximum_displacement")}
         depth = depth_03(doc)
         if depth is not None:
