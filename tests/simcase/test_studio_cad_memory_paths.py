@@ -101,3 +101,56 @@ def test_the_estimate_route_answers_both_paths(native, monkeypatch, order):
     single = cad_study.estimate(doc, "study99", 0.7 if order else 2.0, None)
     assert single["ok"] and "memory_iterative_mb" not in single and "memory_factor_mb" not in single, single
 
+
+
+DATA = Path(__file__).parent / "data"
+CALIBRATION_P2 = [r for r in json.loads((DATA / "cad_memory_calibration_p2.json").read_text())["runs"] if r["order"] == 2]
+REFEREE_P2 = json.loads((DATA / "cad_factor_referee_p2.json").read_text())["runs"]
+
+
+def kinds_of(run):
+    return {"structural": ["structural_p2"], "cantilever": ["structural_p2"],
+            "thermo": ["steady_heat_p2", "structural_p2"]}.get(run["kind"], ["steady_heat_p2"])
+
+
+def test_the_factorization_s_term_is_its_model_at_most_the_limit(monkeypatch):
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    assert cad_limits.factor_term_mb_p2(50_000) == cad_limits.factor_mb_p2(50_000) < 8192
+    assert cad_limits.factor_mb_p2(215_313) > 29_000 and cad_limits.factor_term_mb_p2(215_313) == 8192.0
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "2000")
+    assert cad_limits.factor_term_mb_p2(215_313) == 2000.0
+
+
+def test_a_factorization_the_model_alone_puts_over_the_limit_is_in_the_estimate(monkeypatch):
+    """An imported part of 215,313 order 2 unknowns on 36,459 tetrahedra: its factorization (allowed by the
+    referee, cad_fill) peaked at 1,658 to 1,742 MB in the solve child; the line alone is 893 MB and the model 29 GB."""
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    t, unknowns, measured = 36_459, 215_313, 1_742.3
+    line = cad_limits.memory_mb(["structural_p2"], t, 0, unknowns=unknowns, path="iterative")
+    assert line < measured <= cad_limits.memory_mb(["structural_p2"], t, 0, unknowns=unknowns) == 8192.0
+
+
+@pytest.mark.parametrize("limit", [1000, 2000, 4096, 8192, 16384])
+def test_no_measured_model_is_newly_refused(monkeypatch, limit):
+    """The factorization's term is at most the limit, so it never makes memory_mb exceed it: the refusal (memory_mb
+    over the limit) is that of the version before, where the term counted only within the limit, for every
+    measured order 2 run and every factorization measured for the referee."""
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(limit))
+    points = [(kinds_of(r), r["tetrahedra"], r["nodes"], 3 * (r["nodes"] + r["quadratic_nodes"])) for r in CALIBRATION_P2]
+    points += [(["structural_p2"], r["unknowns"] / 5.9, 0.0, r["unknowns"]) for r in REFEREE_P2]
+    assert len(points) >= 60
+    for kinds, t, n, unknowns in points:
+        line = cad_limits.memory_mb(kinds, t, n, unknowns=unknowns, path="iterative")
+        model = cad_limits.factor_mb_p2(unknowns)
+        before = max(line, model) if model <= limit else line
+        now = cad_limits.memory_mb(kinds, t, n, unknowns=unknowns)
+        assert (now > limit) == (before > limit) and now >= before
+        assert cad_limits.after_meshing_refusal(kinds, t, n) is None or before > limit
+
+
+def test_a_large_order_2_structure_has_two_paths_the_factor_s_at_most_the_limit(monkeypatch):
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    t, n = 100_000.0, 20_000.0
+    assert cad_limits.factor_mb_p2(3 * (n + 1.22 * (n + t))) > cad_limits.limit_mb()
+    iterative, direct = cad_limits.advice_paths_mb(["structural_p2"], t, n)
+    assert iterative == cad_limits.BASE_MB + cad_limits.SLOPES_P2["structural_p2"] * t / 1000.0 < direct == 8192.0
