@@ -778,7 +778,8 @@ def region_inputs(doc, mesh, region_materials, heat=None, names=None):
         dropped = set(source)-set(mesh.region_names)
         if dropped:
             raise DocumentError(f'{path}.{key("heat_source_w_m3")}: regions {sorted(dropped)} are not in the meshed '
-                                'geometry (fully covered by later shapes or smaller than the sliver limit)')
+                                'geometry (fully covered by later shapes or smaller than the sliver limit)',
+                                path=f'{path}.{key("heat_source_w_m3")}')
         source = {r: float(source.get(r, 0.0)) for r in mesh.region_names}
     else:
         source = float(source)
@@ -792,12 +793,14 @@ def region_inputs(doc, mesh, region_materials, heat=None, names=None):
         for tag in given:
             if tag not in table:
                 raise DocumentError(f'{path}.{key(label)}.{tag}: no mesh edge lies on {tag!r} (a side or boundary '
-                                    'that borders a void feature only, or a selection without mesh edges)')
+                                    'that borders a void feature only, or a selection without mesh edges)',
+                                    path=f'{path}.{key(label)}.{tag}')
     for tag, value in heat.dirichlet.items():
         for node in mesh.boundary[tag]:
             if int(node) in prescribed and prescribed[int(node)] != value:
                 raise DocumentError(f'{path}.{key("dirichlet_temperature_k")}: {prescribed_by[int(node)]!r} and '
-                                    f'{tag!r} share node {node} with different temperatures')
+                                    f'{tag!r} share node {node} with different temperatures',
+                                    path=f'{path}.{key("dirichlet_temperature_k")}')
             prescribed[int(node)] = float(value)
             prescribed_by[int(node)] = tag
     flux = {tag: float(v) for tag, v in heat.outward_flux.items()}
@@ -814,7 +817,8 @@ def region_inputs(doc, mesh, region_materials, heat=None, names=None):
     if floating:
         raise DocumentError(f'{path}.{key("dirichlet_temperature_k")}: a part with regions {floating} has no '
                             f'fixed temperature and no {key("convection")} with a positive coefficient (it is '
-                            'surrounded by void); give one of its boundaries a temperature or a convection')
+                            'surrounded by void); give one of its boundaries a temperature or a convection',
+                            path=f'{path}.{key("dirichlet_temperature_k")}')
     out = dict(conductivity=conductivity, dirichlet=dict(sorted(prescribed.items())),
                heat_source=source, outward_flux=flux, convection=convection)
     for name_ in ('radiation', 'natural_convection', 'enclosure_radiation'):   # steady only; absent: no change
@@ -856,7 +860,7 @@ def _refuse_doubled_edges(mesh, path, flux, convection, dirichlet, key=lambda k:
             for b in names[i + 1:]:
                 if edges[a] & edges[b]:
                     raise DocumentError(f'{path}.{key(label)}: {a!r} and {b!r} share mesh edges; give that '
-                                        'boundary one entry')
+                                        'boundary one entry', path=f'{path}.{key(label)}')
     # a natural condition on a fully Dirichlet edge is refused by the solver; here by name,
     # for a side tag and a selection that carry the same edges (names alone are checked at
     # load). A selection without an edge tag (an interface selection that touches a side) is
@@ -874,7 +878,8 @@ def _refuse_doubled_edges(mesh, path, flux, convection, dirichlet, key=lambda k:
                     fixed_word = 'Dirichlet' if key is None or key('dirichlet_temperature_k') == \
                         'dirichlet_temperature_k' else 'prescribed-temperature'
                     raise DocumentError(f'{path}.{key(label)}.{a}: {a!r} shares mesh edges with the {fixed_word} '
-                                        f'boundary {b!r}; a natural condition does not apply on a {fixed_word} edge')
+                                        f'boundary {b!r}; a natural condition does not apply on a {fixed_word} edge',
+                                        path=f'{path}.{key(label)}.{a}')
 
 
 def per_depth_name(key):
