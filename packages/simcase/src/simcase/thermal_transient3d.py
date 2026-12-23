@@ -687,7 +687,8 @@ class Transient3DRunResult:
                               metadata_json=results_common.metadata_json(summary))
                 for key, value in arrays.items():
                     a = np.asarray(value)
-                    if a.dtype.kind in "iuf" and not np.isfinite(a).all():
+                    if a.dtype.kind in "iuf" and not np.isfinite(a).all() and key not in getattr(
+                            self, "unbounded_arrays", ()):
                         raise ValueError(f"thermal raw array {key} must be finite")
                 owned.write("fields.npz", lambda f: np.savez_compressed(f, **arrays))
             owned.write("summary.json", lambda f: f.write(encoded))

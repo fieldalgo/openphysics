@@ -192,5 +192,6 @@ tests:
 - The fatigue constants are inputs. physmat carries no fatigue material data.
 - Counting is a Python loop per history. A (S, P) history with many points takes time in proportion to
   S × P.
-- Not available from simcase documents or Studio.
+- Not available from Studio. In simcase documents, `basquin_damage` is
+  [`results.fatigue`](../simcase/fatigue_life.md); `coffin_manson_damage` is Python only.
 - Verified on Linux only.

@@ -43,6 +43,7 @@ JSON_BODY = {"content-type": "application/json"}
 HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mechanics.elasticity2d",
             "mechanics.thermoelastic2d", "em.eddy_current_axisymmetric", "em.tm0_axisymmetric",
             "mechanics.buckling3d", "mechanics.harmonic3d", "mechanics.transient3d",
+            "mechanics.transient_thermoelastic3d",
             "flow.stokes2d",
             "flow.navier_stokes2d",
             "em.electrostatics2d",
