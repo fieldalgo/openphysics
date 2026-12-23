@@ -46,7 +46,8 @@ class StalledResidual:
             return None
         if self.similar is None:
             self.gradients, volumes = _elasticity3d.element_geometry(self.linear)
-            self.similar = _elasticity3d.similar_elements(volumes, self.linear.regions)
+            bodies = _elasticity3d.solid_components(self.linear)[1][self.linear.tets[:, 0]]
+            self.similar = _elasticity3d.similar_elements(volumes, self.linear.regions, bodies)
         change = np.zeros(len(u))
         change[free] = step
         sizes = _elasticity3d.correction_sizes(
