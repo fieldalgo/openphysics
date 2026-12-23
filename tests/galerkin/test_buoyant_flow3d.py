@@ -899,3 +899,37 @@ def test_the_plain_balance_does_not_depend_on_the_zero_of_temperature(n, peak):
     for r in (zero, room):
         assert [w for w in r.warnings if w.startswith(PLAIN)]
 
+
+@pytest.mark.parametrize("ra", [1e3, 1e4, 1e5])
+def test_a_closed_box_takes_in_no_fluid(ra):
+    # round-off flows through the walls (about 1e-22 m^3/s) are judged against max|u| times the wall's area
+    _mesh, result = cases.cavity(3, ra)
+    assert not [w for w in result.warnings if w.startswith(INFLOW)]
+
+
+def test_a_fluid_at_rest_with_open_ends_takes_in_no_fluid():
+    result = _chimney(inlet_temperature=300.0, traction=True)
+    a = AIR
+    mesh = cases.split_fluid_corners(cases.with_regions(box_mesh(0.01, 0.01, 0.04, 2, 2, 8), None), [0])
+    rest = solve_buoyant_flow_3d(
+        mesh, fluid_regions="fluid", mass_density=a["rho"], dynamic_viscosity=a["mu"], thermal_conductivity=a["k"],
+        volumetric_heat_capacity=a["rho"] * a["cp"], isobaric_expansion_coefficient=a["beta"],
+        reference_temperature=300.0, gravitational_acceleration=(0.0, 0.0, -9.81),
+        prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ("x0", "x1", "y0", "y1")},
+        traction={"z0": (0.0, 0.0, 0.0), "z1": (0.0, 0.0, 0.0)}, prescribed_temperature={"x0": 300.0, "x1": 300.0})
+    assert result.warnings == () and rest.warnings == (), rest.warnings
+
+
+def test_an_inlet_held_dof_by_dof_is_not_warned():
+    from galerkin.quadratic_mesh3d import QuadraticMesh3D
+    mesh = cases.split_fluid_corners(cases.with_regions(box_mesh(0.01, 0.01, 0.04, 2, 2, 8), None), [0])
+    dofs = np.unique(QuadraticMesh3D(mesh).lift_faces(np.asarray(mesh.tagged_faces["z0"])))
+    a = AIR
+    result = solve_buoyant_flow_3d(
+        mesh, fluid_regions="fluid", mass_density=a["rho"], dynamic_viscosity=a["mu"], thermal_conductivity=a["k"],
+        volumetric_heat_capacity=a["rho"] * a["cp"], isobaric_expansion_coefficient=a["beta"],
+        reference_temperature=300.0, gravitational_acceleration=(0.0, 0.0, -9.81),
+        prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ("x0", "x1", "y0", "y1")},
+        traction={"z0": (0.0, 0.0, 0.0), "z1": (0.0, 0.0, 0.0)},
+        prescribed_temperature={"x1": 300.0, **{int(d): 300.0 for d in dofs}}, inward_heat_flux={"x0": 26.0})
+    assert not [w for w in result.warnings if w.startswith(INFLOW)], result.warnings
