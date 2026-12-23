@@ -97,10 +97,11 @@ node (h_e the longest edge).
   m; a homogeneous bar of half a length scale is a valid body.
 - `PhaseFieldResolutionWarning` after a step in which a triangle with d ≥ 0.5 at a node is longer than l/2: the
   band is not resolved there.
-- `PhaseFieldConvergenceError` when a converged step under a traction has separated: a loaded part of the mesh
-  reaches supports that hold its rigid motions only through broken nodes ((1 − d)² + k ≤ 100 k,
-  `SEPARATION_STIFFNESS`), or the traction acts on broken nodes, so the residual stiffness k alone carries the load.
-  Examples: a traction past the peak stress of a uniform bar (displacements of 1.3e3 to 4.3e3 times the bar), and
+- `PhaseFieldConvergenceError` when a converged step under a traction has separated: the residual stiffness
+  carries more than half of the strain energy, k Σ area ψ⁺ / Σ area (g ψ⁺ + ψ⁻) > 0.5 (`SEPARATION_SHARE`), so k
+  alone carries the load. The share was 1 in every separated case measured (k = 1e-6 and 1e-3) and at most 0.05
+  in valid ones (a closed crack in compression with either split, a crack mouth on the loaded edge). With k = 0 a
+  separated body has no solution and the displacement Newton step fails instead. Examples: a traction past the peak stress of a uniform bar (displacements of 1.3e3 to 4.3e3 times the bar), and
   small tractions of 1e5 and 1e6 Pa on a plate with a through crack (displacements of 0.011 and 0.11 times the
   plate). A traction cannot follow a crack through the body; prescribe a displacement there. Without a traction
   nothing is checked: a through crack opened by a prescribed displacement, or a large rigid motion, converges.

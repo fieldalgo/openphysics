@@ -58,10 +58,10 @@ KKT_TOLERANCE = 1e-10
 #: lower bound with a gradient at rounding level, and an exact comparison, or a one-sided band, flips nodes from
 #: sweep to sweep (a bound node with a multiplier smaller than the band). Far below KKT_TOLERANCE, which still checks
 ACTIVE_SET_BAND = 1e-12
-#: a node is broken for the separation check when its degradation (1 - d)^2 + k is at most this multiple of k
-#: (and at most SEPARATION_FLOOR when k is 0): under a traction, a loaded part cut off from its supports by broken
-#: nodes carries the load by the residual stiffness alone
-SEPARATION_STIFFNESS, SEPARATION_FLOOR = 100.0, 1e-6
+#: under a traction, a converged step has separated when more than this share of its strain energy is carried by
+#: the residual stiffness, k sum(area psi+) / sum(area (g psi+ + psi-)): 1 in every separated case measured (k 1e-6
+#: and 1e-3), at most 0.05 in valid ones (a closed crack in compression, a crack mouth on the loaded side)
+SEPARATION_SHARE = 0.5
 #: a length scale above this multiple of the body's size warns (a unit slip such as mm for m is a factor 1000; a
 #: homogeneous bar of half a length scale, as in the closed-form checks, is a valid body)
 LENGTH_SCALE_WARNING = 10.0
@@ -352,36 +352,6 @@ def _check_supports(mesh, fixed):
             raise ValueError(f"prescribed_displacement: the part of the body with node {int(members[0])} is free to "
                              "move rigidly (a translation or the rotation is not held); prescribe displacements "
                              "that hold x, y and the rotation of every part")
-
-
-def _separated_parts(mesh, d, k, load, fixed):
-    """The node indices of each connected part of the mesh without its broken nodes that a traction loads and
-    whose prescribed displacements do not hold its three planar rigid motions: the load reaches the supports only
-    through broken nodes, that is through the residual stiffness."""
-    from scipy.sparse.csgraph import connected_components
-    t, p = np.asarray(mesh.triangles), np.asarray(mesh.nodes, dtype=float)
-    broken = (1.0 - d) ** 2 + k <= max(SEPARATION_STIFFNESS * k, SEPARATION_FLOOR)
-    loaded = np.abs(load.reshape(-1, 2)).sum(axis=1) > 0
-    if not broken.any():
-        return []
-    out = []
-    if (loaded & broken).any():          # the traction acts on broken material
-        out.append(np.flatnonzero(loaded & broken))
-    a, b = t.ravel(), np.roll(t, -1, axis=1).ravel()
-    keep = ~broken[a] & ~broken[b]
-    graph = sp.coo_matrix((np.ones(int(keep.sum())), (a[keep], b[keep])), shape=(len(p), len(p)))
-    _, labels = connected_components(graph, directed=False)
-    node, comp = fixed // 2, fixed % 2
-    for c in np.unique(labels[loaded & ~broken]):
-        members = np.flatnonzero((labels == c) & ~broken)
-        mine = (labels[node] == c) & ~broken[node]
-        n, kk = node[mine], comp[mine]
-        centre, scale = p[members].mean(axis=0), max(float(np.ptp(p[members], axis=0).max()), 1e-300)
-        xy = (p[n] - centre) / scale
-        rigid = np.column_stack([kk == 0, kk == 1, np.where(kk == 0, -xy[:, 1], xy[:, 0])]).astype(float)
-        if len(n) < 3 or np.linalg.matrix_rank(rigid, tol=1e-10) < 3:
-            out.append(members)
-    return out
 
 
 def _load_factors(value):
@@ -753,13 +723,13 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
                 displacement=u.reshape(-1, 2).copy(), damage=d.copy(), iterate_damage=d_k.copy())
         # the converged displacement for the final damage
         u_k, state = _solve_u(body, u_k, d_k, s, load, fixed, values, rtol)
-        parts = _separated_parts(mesh, d_k, k, s * load, fixed) if s != 0 and load.any() else []
-        if parts:
+        share = (k * float(body.area @ state["psi_p"]) / state["energy"]
+                 if s != 0 and load.any() and state["energy"] > 0 else 0.0)
+        if share > SEPARATION_SHARE:
             raise PhaseFieldConvergenceError(
-                f"load step {step} (factor {s:g}): the body separated under the traction: a loaded part of "
-                f"{len(parts[0])} nodes (node {int(parts[0][0])}) reaches its supports only through broken nodes, "
-                "so the residual stiffness alone carries the load; a traction cannot follow a crack through the body "
-                "(prescribe a displacement instead)", step_index=step,
+                f"load step {step} (factor {s:g}): the body separated under the traction: the residual stiffness "
+                f"carries {share:.3g} of the strain energy, so it alone carries the load; a traction cannot follow a "
+                "crack through the body (prescribe a displacement instead)", step_index=step,
                 load_factor=s_done, displacement=u.reshape(-1, 2).copy(), damage=d.copy(),
                 iterate_damage=d_k.copy())
         u, d, s_done = u_k, d_k, float(s)
