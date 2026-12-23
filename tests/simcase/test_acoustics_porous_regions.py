@@ -549,3 +549,26 @@ def test_the_resolved_model_says_that_a_pressure_driven_boundary_is_not_checked(
     assert all(a is not None for a in coefficients(result))
     (found,) = [str(d.message) for d in result.doc.diagnostics if d.code == "W-ABSORPTION-PLANE-WAVE"]
     assert "is not checked" in found and "outward_normal_velocity" in found
+
+
+# ---- review 2026-12-23: the command line counts the warnings of an acoustic run ---------------------------------
+
+def test_the_command_line_prints_the_coefficient_and_counts_the_runs_warnings(tmp_path, capsys):
+    """`simcase run` did not print the 3D coefficient, and --strict ended with 0: the acoustic warnings of a run were not
+    on the list of those that come late. Above the tube's cut-on the run warns. (These warnings sit on `absorption` and
+    the porous region, where a 0.3 document has no `accept`.)"""
+    from simcase.cli import main
+    tree = tube(**{f"{SOUND}.frequency": "18 kHz"})
+    checked = Document.from_dict(tree)
+    checked.validate()
+    raised = sorted({d.code for d in solve(tree).doc.diagnostics if d.severity == "warning"}
+                    - {d.code for d in checked.diagnostics if d.severity == "warning"})
+    assert "W-ABSORPTION-PLANE-WAVE" in raised
+    plain = tmp_path / "plain.json"
+    plain.write_text(json.dumps(tree), encoding="utf-8")
+    assert main(["run", str(plain), "--out", str(tmp_path / "plain_out")]) == 0
+    out = capsys.readouterr().out
+    assert "absorption coefficient " in out and "porous dissipation " in out
+    assert main(["run", "--strict", str(plain), "--out", str(tmp_path / "strict_out")]) == 3
+    assert "W-ABSORPTION-PLANE-WAVE" in capsys.readouterr().err
+    assert (tmp_path / "strict_out" / "summary.json").exists()
