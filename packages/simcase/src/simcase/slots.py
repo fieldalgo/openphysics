@@ -107,6 +107,7 @@ MATERIAL_PROPERTIES = {
     "hole_auger_coefficient": LENGTH, "critical_energy_release_rate": LENGTH,
     "absorption_coefficient": LENGTH, "scattering_coefficient": LENGTH,
     "bulk_viscosity": LENGTH, "isobaric_expansion_coefficient": LENGTH,
+    "saturation_stress": LENGTH, "saturation_rate": ("BD", "AV"),
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -120,7 +121,23 @@ MATERIAL_READERS.update({
     name: {"read_types": ["mechanics.plasticity3d", "mechanics.finite_strain_plasticity3d"],
            "unread_message": f"{name} is read by mechanics.plasticity3d and mechanics.finite_strain_plasticity3d "
                              "only; give the property the physics reads"}
-    for name in ("yield_stress", "isotropic_hardening_modulus", "kinematic_hardening_modulus")})
+    for name in ("kinematic_hardening_modulus",)})
+#: the J2 plasticity of mechanics.explicit_dynamics3d reads the same yield stress and linear hardening modulus
+PLASTICITY_READ_TYPES = ["mechanics.plasticity3d", "mechanics.finite_strain_plasticity3d",
+                         "mechanics.explicit_dynamics3d"]
+MATERIAL_READERS.update({
+    name: {"read_types": PLASTICITY_READ_TYPES,
+           "unread_message": f"{name} is read by mechanics.plasticity3d, mechanics.finite_strain_plasticity3d and "
+                             "mechanics.explicit_dynamics3d (model j2_plasticity) only; give the property the physics "
+                             "reads"}
+    for name in ("yield_stress", "isotropic_hardening_modulus")})
+#: the hardening laws only the explicit J2 plasticity takes: Voce's saturation and a flow-stress table
+EXPLICIT_PLASTICITY_TYPES = ["mechanics.explicit_dynamics3d"]
+MATERIAL_READERS.update({
+    name: {"read_types": EXPLICIT_PLASTICITY_TYPES,
+           "unread_message": f"{name} (Voce hardening) is read by mechanics.explicit_dynamics3d (model j2_plasticity, "
+                             "hardening voce) only; give the property the physics reads"}
+    for name in ("saturation_stress", "saturation_rate")})
 MATERIAL_READERS.update({
     name: {"read_types": ["piezoelectric.harmonic3d"],
            "unread_message": f"{name} is a material loss read by piezoelectric.harmonic3d only; give the property "
@@ -389,6 +406,7 @@ def _materials() -> list[dict]:
     out += linear_resistivity_slots(f"{m}.electrical_conductivity")
     out += temperature_table_slots(f"{m}.thermal_conductivity")
     out += bh_model_slots(f"{m}.bh_model")
+    out += flow_stress_table_slots(f"{m}.flow_stress_table")
     out += phase_change_slots(f"{m}.phase_change")
     out += orthotropic_ply_slots(f"{m}.orthotropic")
     from .mechanics_laminate import material_slots
@@ -447,6 +465,17 @@ def bh_model_slots(m: str) -> list[dict]:
             _q(f"{m}.saturation_flux_density", "saturation_flux_density", ("QS",)),
             _q(f"{m}.magnetic_flux_density", "magnetic_flux_density", ("TA",)),
             _q(f"{m}.magnetic_field", "magnetic_field", ("TA",))]
+
+
+def flow_stress_table_slots(m: str) -> list[dict]:
+    """A material's ``flow_stress_table``, the tabulated hardening of the explicit J2 plasticity
+    (``mechanics.explicit_dynamics3d`` with ``hardening: "table"``): the equivalent plastic strains, from 0 and
+    increasing, and the flow stress at each; the kind checks the order and the first stress."""
+    return [_obj(m, read_types=EXPLICIT_PLASTICITY_TYPES,
+                 unread_message="flow_stress_table (a hardening table) is read by mechanics.explicit_dynamics3d "
+                                "(model j2_plasticity, hardening table) only; give the property the physics reads"),
+            _q(f"{m}.equivalent_plastic_strain", "equivalent_plastic_strain", ("SL", "TA"), required=True),
+            _q(f"{m}.flow_stress", "flow_stress", ("TA",), required=True)]
 
 
 def temperature_table_slots(m: str) -> list[dict]:
