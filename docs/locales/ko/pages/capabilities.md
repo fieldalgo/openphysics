@@ -87,7 +87,7 @@
 | 유한 변형 소성(J2) | 3D | 정상(하중 단계) | 비선형 | `finite_strain_plasticity3d` | `mechanics.finite_strain_plasticity3d` | 예 | [문서](packages/simcase/mechanics_finite_plasticity3d.md#검증) |
 | 초탄성, 대변형 | 3D | 정상(하중 단계) | 비선형 | `hyperelasticity3d` | `mechanics.hyperelasticity3d` | 예 | [문서](packages/simcase/mechanics_hyperelasticity3d.md#검증) |
 | 접촉(마찰 없음 또는 마찰) | 3D | 정상(하중 단계) | 비선형 | `contact3d` | `mechanics.contact3d` | 예 | [문서](packages/simcase/mechanics_contact3d.md#검증) |
-| 접촉(마찰 없음 또는 마찰, 큰 미끄러짐) | 2D | 정상(하중 단계) | 비선형 | `contact2d` | `mechanics.contact2d` | 아니요 | [문서](packages/galerkin/contact2d.md#검증) |
+| 접촉(마찰 없음 또는 마찰, 큰 미끄러짐) | 2D | 정상(하중 단계) | 비선형 | `contact2d` | `mechanics.contact2d` | 예 | [문서](packages/galerkin/contact2d.md#검증) |
 | 크리프와 점소성(비공개 API) | 3D | 과도 | 비선형 | `_creep`, `_creep3d`, `_anand` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/creep.md#검증) |
 | 선형 점탄성(비공개 API) | 3D | 과도 | 선형 | `_viscoelastic3d` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/viscoelastic.md#검증) |
 | 응집 영역 박리 | 2D | 정상(하중 단계) | 비선형 | `cohesive_zone2d` | Python만 | 아니요 | [문서](packages/galerkin/cohesive_zone2d.md#검증) |
@@ -105,7 +105,7 @@
 | **음향** | | | | | | | |
 | 음압과 음향 모드 | 3D | 주파수, 모드 | 선형 | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | 예 | [문서](packages/simcase/acoustics3d.md#검증) |
 | 외부 방사와 산란(경계요소) | 3D | 주파수 | 선형 | `acoustics3d_boundary` | Python만 | 아니요 | [문서](packages/galerkin/acoustics3d_boundary.md#검증) |
-| 열점성 음향(벽의 점성·열 손실) | 2D, 축대칭 | 주파수 | 선형 | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/thermoviscous_acoustics.md#검증) |
+| 열점성 음향(벽의 점성·열 손실) | 2D, 축대칭 | 주파수 | 선형 | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | 예 | [문서](packages/galerkin/thermoviscous_acoustics.md#검증) |
 | 다공성 흡음재(등가 유체) | 2D, 축대칭, 3D | 주파수 | 선형 | `porous_acoustics` | Python만 | 아니요 | [문서](packages/galerkin/porous_acoustics.md#검증) |
 | 타공판과 미세 타공판 | 2D, 축대칭 | 주파수 | 선형 | `perforated_plates` | Python만 | 아니요 | [문서](packages/galerkin/perforated_plates.md#검증) |
 | 진동음향(구조와 공기) | 3D | 주파수 | 선형 | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | 아니요 | [문서](packages/simcase/mechanics_vibroacoustic3d.md#검증) |
@@ -127,7 +127,7 @@
 | 자연 대류(Boussinesq, 층류) | 2D | 정상 | 비선형 | `buoyant_flow` | `thermal.buoyant2d` | 아니요 | [문서](packages/simcase/buoyant_flow.md#검증) |
 | **화학** | | | | | | | |
 | 반응이 있는 희석 화학종의 수송 | 2D | 정상, 과도 | 비선형 | `species_transport` | `species.transport2d` | 아니요 | [문서](packages/galerkin/species_transport.md#검증) |
-| 전류 분포(묽은 용액 수송, Butler-Volmer) | 2D | 정상, 과도 | 비선형 | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | 아니요 | [문서](packages/galerkin/electrochemistry.md#검증) |
+| 전류 분포(묽은 용액 수송, Butler-Volmer) | 2D | 정상, 과도 | 비선형 | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | 예 | [문서](packages/galerkin/electrochemistry.md#검증) |
 | **일반** | | | | | | | |
 | 약형식으로 정의한 사용자 PDE | 2D, 3D | 정상 | 선형 | `weak_form` | Python만 | 아니요 | [문서](packages/galerkin/weak_form.md#검증) |
 <!-- capability-table:end -->
