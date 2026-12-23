@@ -26,6 +26,9 @@
 //!    directions): over a closed oriented surface the signed tetrahedra of a cone sum to
 //!    its winding number, so all-positive ones tile the sector exactly once.
 //!
+//! Where no such point exists the sector takes tetrahedra from around it: whole layers, or,
+//! once nothing else moves, only those behind the faces a given point does not see.
+//!
 //! The space outside the domain (reached from the hull without crossing a subfacet) is
 //! dropped first: no output needs it, refinement drops it too, and the hull may hold bad
 //! points. The bad points stay in the S table, unused; mesh output drops unused points.
@@ -47,6 +50,9 @@ const GROW_LAYERS: usize = 3;
 /// not left the surface: every tetrahedron on it and the edges s was on is flat, and no later
 /// step can move it out. It is taken only when nothing else works.
 const NEAR: f64 = 1e-6;
+
+/// Tetrahedra a cavity may open for one point.
+const CARVE_MAX: usize = 64;
 
 const STEPS: [f64; 9] = [0.5, 0.25, 0.1, 0.03, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6];
 
@@ -527,6 +533,14 @@ fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]
                 match (collapse(g, m, subfacets, sub_of, chains, s, &star, &fan_of, along, stats), last_resort) {
                     (Ok(()), _) => return Ok(()),
                     (Err(_), Some(sp)) if any => sp,
+                    (Err(e), None) if any => match carve(g, m, sub_of, s, members, &in_star, &taken, &patch_part, p0, &dirs, size) {
+                        Some((sp, region, b)) => {
+                            extra = region.into_iter().filter(|r| !in_star.contains(r)).collect();
+                            bnd = b;
+                            sp
+                        }
+                        None => return Err(format!("no point near it sees a sector of {} tetrahedra, no cavity opens to one, and {e}", members.len())),
+                    },
                     (Err(e), _) => return Err(format!("no point near it sees a sector of {} tetrahedra, and {e}", members.len())),
                 }
             }
@@ -792,6 +806,97 @@ fn grown_boundary(m: &Mesh, sub_of: &HashMap<[u32; 3], Vec<u32>>, region: &[usiz
         return None;
     }
     Some(out)
+}
+
+/// A cavity grown for a given point: a face of the sector's boundary the point does not see
+/// is opened, and the tetrahedron behind it joins, until the point sees every face. A subfacet,
+/// a face at s and a tetrahedron another sector took stay closed. Growth by whole layers opens
+/// faces a point sees already, and then no point sees all of the larger boundary. The points
+/// tried are those of the sector's own search, also farther out, and the centroids of the
+/// tetrahedra around it; the one whose smallest tetrahedron is largest is taken.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn carve(g: &mut MixedPoints, m: &Mesh, sub_of: &HashMap<[u32; 3], Vec<u32>>, s: u32, members: &[usize], in_star: &HashSet<usize>,
+         taken: &HashSet<usize>, patch_part: &[[u32; 3]], p0: P3, dirs: &[P3], size: f64)
+         -> Option<(SPoint, Vec<usize>, Vec<[u32; 3]>)> {
+    let mut around: Vec<usize> = members.to_vec();
+    for _ in 0..2 {
+        let seen: HashSet<usize> = around.iter().copied().collect();
+        let mut add: Vec<usize> = around.iter().flat_map(|&r| (0..4).map(move |i| (r, i)))
+            .map(|(r, i)| key(face(&m.tets[r], i))).filter(|k| !k.contains(&s) && !sub_of.contains_key(k))
+            .flat_map(|k| m.faces[&k].iter().copied()).filter(|u| !seen.contains(u) && !in_star.contains(u) && !taken.contains(u)).collect();
+        add.sort_unstable();
+        add.dedup();
+        around.extend(add);
+    }
+    let mut cands: Vec<P3> = dirs.iter().flat_map(|d| STEPS.iter().map(move |l| [0, 1, 2].map(|k| p0[k] + l * d[k]))).collect();
+    {
+        let v = g.view();
+        cands.extend(around.iter().map(|&r| {
+            let q = m.tets[r].map(|x| v.rounded(v.from_id(x)));
+            [0, 1, 2].map(|k| 0.25 * (q[0][k] + q[1][k] + q[2][k] + q[3][k]))
+        }));
+    }
+    let mut best: Option<(f64, SPoint, Vec<usize>, Vec<[u32; 3]>)> = None;
+    for p in cands {
+        if ((p[0] - p0[0]).powi(2) + (p[1] - p0[1]).powi(2) + (p[2] - p0[2]).powi(2)).sqrt() < NEAR * size {
+            continue;
+        }
+        let apex = g.push(SPoint::vol(p));
+        let opened = open_for(g, m, sub_of, s, members, in_star, taken, patch_part, apex);
+        let vol = opened.as_ref().map(|(_, b)| {
+            let v = g.view();
+            b.iter().map(|f| {
+                let q = f.map(|x| v.rounded(v.from_id(x)));
+                let e = |a: P3, b: P3| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+                let (x, y, z) = (e(q[1], q[0]), e(q[2], q[0]), e(p, q[0]));
+                (x[0] * (y[1] * z[2] - y[2] * z[1]) - x[1] * (y[0] * z[2] - y[2] * z[0]) + x[2] * (y[0] * z[1] - y[1] * z[0])).abs()
+            }).fold(f64::INFINITY, f64::min)
+        });
+        let sp = g.pop_s().unwrap();
+        if let (Some((region, b)), Some(vol)) = (opened, vol) {
+            if best.as_ref().is_none_or(|x| vol > x.0) {
+                best = Some((vol, sp, region, b));
+            }
+        }
+    }
+    best.map(|(_, sp, region, b)| (sp, region, b))
+}
+
+/// The tetrahedra to open so that `apex` sees every face of the boundary, and that boundary.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn open_for(g: &mut MixedPoints, m: &Mesh, sub_of: &HashMap<[u32; 3], Vec<u32>>, s: u32, members: &[usize], in_star: &HashSet<usize>,
+            taken: &HashSet<usize>, patch_part: &[[u32; 3]], apex: u32) -> Option<(Vec<usize>, Vec<[u32; 3]>)> {
+    if patch_part.iter().any(|f| g.orient3d([f[0], f[1], f[2], apex]) <= 0) {
+        return None;
+    }
+    let mut region = members.to_vec();
+    let mut inr: HashSet<usize> = members.iter().copied().collect();
+    let mut i = 0;
+    while i < region.len() {
+        if region.len() > members.len() + CARVE_MAX {
+            return None;
+        }
+        let r = region[i];
+        for j in 0..4 {
+            let f = face(&m.tets[r], j);
+            let k = key(f);
+            if k.contains(&s) || m.faces[&k].iter().any(|&u| u != r && inr.contains(&u)) || g.orient3d([f[0], f[1], f[2], apex]) > 0 {
+                continue;
+            }
+            if sub_of.contains_key(&k) {
+                return None;
+            }
+            let u = *m.faces[&k].iter().find(|&&u| u != r)?;
+            if in_star.contains(&u) || taken.contains(&u) {
+                return None;
+            }
+            inr.insert(u);
+            region.push(u);
+        }
+        i += 1;
+    }
+    let b = grown_boundary(m, sub_of, &region, s, patch_part)?;
+    b.iter().all(|f| g.orient3d([f[0], f[1], f[2], apex]) > 0).then_some((region, b))
 }
 
 /// Points inside the kernel of a closed boundary (faces wound inward), in doubles: the

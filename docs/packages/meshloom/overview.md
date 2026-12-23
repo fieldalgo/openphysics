@@ -844,7 +844,9 @@ See [third-party software](../../third-party.md).
     from a new point inside (exact `orient3d` > 0 for every new tetrahedron), or the
     point is collapsed onto a neighbour on its segment. A new point nearer than 1e-6 of the
     local spacing has not left the surface, and the tetrahedra on it are flat: a larger
-    space, the collapse and the other points' moves are tried first. The method follows the papers
+    space, the collapse and the other points' moves are tried first. A point that still finds no
+    place gets a cavity of its own: only the tetrahedra behind faces it does not see are
+    opened. The method follows the papers
     that relocate boundary Steiner points into the interior (Si and Gärtner 2011).
     C1–C6 mesh at all sizes with every boundary and interface face an input triangle.
     On C7, the 15° wedge, it fails at all three sizes with `RecoveryError`: 18–38 points
