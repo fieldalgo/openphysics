@@ -2169,16 +2169,20 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The 1 mm mesh is now nearer the limit, so its change is small"
   - **Next action:** not documented
   - **Impact:** Steady 2D flow documents (`flow.stokes2d`, `flow.navier_stokes2d`): not established: "a downstream gradient of a developing Navier–Stokes channel changes by half or less at each halving of the element"
+
 ### [fsi2d.md](../packages/simcase/fsi2d.md)
 
 - **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Case: K2: FSI1 (Turek, Hron, Razzaq, Wobker and Schäfer 2010, Table 2) on a document mesh of B1 size (1,917 triangles; the bar finer than B1's), the parabolic inflow given to the engine; Criterion: u_y(A) within 3 %, u_x(A) within 5 %, drag within 1.0 %, lift within 5 %; Measured: u_x +1.38 %, drag −0.62 %, lift −0.40 %; u_y −8.56 %, **registered, not met**
   - **Cause:** "So the u_y miss on the B1-size mesh is a resolution effect of the coarser cylinder and channel."
+  - **Next action:** not documented
   - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "u_y −8.56 %"
 - **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Case: K7: the warning on built histories and on the engine's case M at p = 0.7; Criterion: fires on M; silent on K3; Measured: fires on M (D 0.87, A 0.74); on K3 it fires (D 5.6e-2, A 0.80): **registered, not met**
   - **Cause:** "the warning reads the instantaneous powers, whose alternation cancels over steps"
+  - **Next action:** not documented
   - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "on K3 it fires"
 - **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): - **K7 on K3** is recorded as not met, with D and A. The table in [the interface-power check](../packages/simcase/fsi2d.md#the-interface-power-check) shows why: the warning reads the instantaneous powers, whose alternation cancels over steps.
   - **Cause:** "the warning reads the instantaneous powers, whose alternation cancels over steps"
+  - **Next action:** not documented
   - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "recorded as not met, with D and A"
 
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)

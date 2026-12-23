@@ -194,19 +194,14 @@ def test_a_fake_provider_adds_a_kind_a_document_runs_on(fresh):
                                                   "mechanics_nonlinear3d", "em_induction_heating3d",
                                                   "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d",
                                                   "em.transient_eddy2d", "mechanics_shell", "rotating_machine2d",
-                                                  "electrochemistry2d", "em.transient_eddy3d", "porous2d",
-                                                  "frame3d", "structural_dynamics3d", "thermal.conjugate3d",
-                                                  "transient_flow", "semiconductor2d", "thermal.conjugate2d",
-                                                  "thermal_phase_change2d", "species_transport2d",
-                                                  "phase_field_fracture2d", "thin_film2d", "homogenization",
-                                                  "topology2d", "thermoelectric3d", "mechanics.explicit_dynamics3d",
-                                                  "mechanics_contact2d", "em.modes2d",
-                                                  "thin_film2d",
-                                                  "fsi2d",
-                                                  "participating_radiation2d",
-                                                  "acoustics_thermoviscous2d",
-                                                  "thermal.buoyant2d",
-                                                  "em.modes2d"]
+                                                  "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d",
+                                                  "structural_dynamics3d", "thermal.conjugate3d", "transient_flow",
+                                                  "semiconductor2d", "thermal.conjugate2d", "thermal_phase_change2d",
+                                                  "species_transport2d", "phase_field_fracture2d", "thin_film2d",
+                                                  "homogenization", "topology2d", "thermoelectric3d",
+                                                  "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
+                                                  "participating_radiation2d", "acoustics_thermoviscous2d",
+                                                  "thermal.buoyant2d", "em.modes2d"]
     doc = Document.from_dict(_echo_document())
     assert doc.summary() == "echo count 2"
     assert isinstance(run(doc, verbose=False), _EchoResult)
