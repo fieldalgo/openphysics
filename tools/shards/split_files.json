@@ -1,0 +1,81 @@
+{
+ "about": "Test files whose tests share work, reviewed: whether openphysics_shard.py may give their slow tests to different parts. \"shares\" names the work that was reviewed; other shared work keeps the file whole. Files that share nothing are split without an entry.",
+ "files": {
+  "tests/galerkin/test_buckling3d_columns.py": {
+   "split": false,
+   "why": "all but two of its tests use the columns of one module fixture (solved), four minutes each"
+  },
+  "tests/galerkin/test_buckling3d_plates_hard.py": {
+   "split": false,
+   "why": "three of its tests use the plates of one module fixture (solved), four minutes each"
+  },
+  "tests/galerkin/test_eddy_current_axisymmetric_solver.py": {
+   "split": false,
+   "why": "the plate cases use one cached reference (_plate_reference)"
+  },
+  "tests/galerkin/test_enclosure_radiation3d.py": {
+   "split": false,
+   "why": "its tests use the same cached sphere solves (_cached, _spheres); leaving one out moved about 200 s to the next, three times"
+  },
+  "tests/galerkin/test_fsi_turek_hron.py": {
+   "split": false,
+   "why": "all four tests use the same coupled solves (module fixture levels, about 9 min)"
+  },
+  "tests/galerkin/test_laplace_corner_harmonic_field.py": {
+   "split": false,
+   "why": "every test uses one cached 32-panel solve or its reflection (_calculated)"
+  },
+  "tests/galerkin/test_laplace_corner_harmonic_guard_field.py": {
+   "split": false,
+   "why": "every test uses one cached solve or its reflection (_calculated)"
+  },
+  "tests/galerkin/test_laplace_corner_linear_field_unequal_pair.py": {
+   "split": false,
+   "why": "its two tests use the same cached solves (_calculated of test_laplace_corner_linear_field.py)"
+  },
+  "tests/galerkin/test_maxwell3d_p2.py": {
+   "split": true,
+   "why": "_CACHE keys a solve by mesh, frequency, material and end; of the slow tests only the comparison with first order and test_b use the same ones",
+   "together": [
+    [
+     "test_b_dielectric_section",
+     "test_report_against_first_order"
+    ]
+   ],
+   "shares": [
+    "cache test_maxwell3d_p2.py:_CACHE",
+    "cache test_maxwell3d.py:guide",
+    "cache test_maxwell3d.py:run"
+   ]
+  },
+  "tests/galerkin/test_rans_flat_plate.py": {
+   "split": false,
+   "why": "five of its six tests use one turbulent plate solve (module fixture plates, about 10 min)"
+  },
+  "tests/galerkin/test_stokes3d.py": {
+   "split": false,
+   "why": "its n = 16 solve serves two tests, and the times recorded for the others include work they share"
+  },
+  "tests/galerkin/test_stokes3d_minres.py": {
+   "split": true,
+   "why": "only the n = 16 iteration count is shared: test_iterations_against_h solves it again when test_large_agreement did not run",
+   "together": [
+    [
+     "test_large_agreement",
+     "test_iterations_against_h"
+    ]
+   ],
+   "shares": [
+    "cache test_stokes3d_minres.py:_LARGE_ITERATIONS",
+    "cache test_stokes3d.py:largest_manufactured"
+   ]
+  },
+  "tests/simcase/test_cad_transfer_runner.py": {
+   "split": true,
+   "why": "RUNNERS is filled on import, not by tests",
+   "shares": [
+    "cache test_cad_transfer_runner.py:RUNNERS"
+   ]
+  }
+ }
+}

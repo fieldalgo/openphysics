@@ -165,7 +165,7 @@ def fast_suite(tree):
     """A copy of the plugin whose list leaves out test_one.py::test_1 and all of test_two.py."""
     plugin = tree / "plugin"
     plugin.mkdir()
-    for name in ("openphysics_shard.py", "durations.json"):
+    for name in ("openphysics_shard.py", "durations.json", "split_files.json"):
         (plugin / name).write_bytes((PLUGIN_DIR / name).read_bytes())
     (plugin / "slow_tests.json").write_text(json.dumps({
         "source": "test", "limit_seconds": 60, "tests": {"test_one.py::test_1": 90, "test_two.py::test_0": 70},
@@ -399,7 +399,7 @@ def cad_suite(tree):
     """A suite in which test_cad.py runs the worker and test_hidden.py does too, unlisted."""
     plugin = tree / "plugin"
     plugin.mkdir()
-    for name in ("openphysics_shard.py", "durations.json", "cad_worker_stand_in"):
+    for name in ("openphysics_shard.py", "durations.json", "split_files.json", "slow_tests.json", "cad_worker_stand_in"):
         (plugin / name).write_bytes((PLUGIN_DIR / name).read_bytes())
     (plugin / "cad_worker_stand_in").chmod(0o755)
     (plugin / "cad_worker_files.json").write_text(json.dumps({"files": ["t/test_cad.py"]}), encoding="utf-8")
@@ -478,3 +478,108 @@ def test_refresh_waits_for_every_part_of_both_kinds():
     plain, cad = [f"source-tests-{k}-of-3" for k in (3, 1, 2)], [f"source-tests-cad-{k}-of-2" for k in (1, 2)]
     assert refresh.complete(plain) and refresh.complete(plain + cad)
     assert not refresh.complete([]) and not refresh.complete(plain[:2] + cad) and not refresh.complete(plain + cad[:1])
+
+
+def split_suite(tree, reviewed):
+    """A suite with three large files: test_free.py shares nothing, test_cached.py a cache, test_fix.py a fixture."""
+    plugin = tree / "plugin"
+    plugin.mkdir()
+    (plugin / "openphysics_shard.py").write_bytes((PLUGIN_DIR / "openphysics_shard.py").read_bytes())
+    (tree / "pytest.ini").write_text("[pytest]\ntestpaths = t\n", encoding="utf-8")
+    (tree / "t").mkdir()
+    body = {
+        "test_free.py": "import pytest\n@pytest.mark.parametrize('k', [1, 2, 3])\ndef test_slow(k):\n    pass\n"
+                        "class TestIn:\n    def test_long(self):\n        pass\n",
+        "test_cached.py": "_SOLVED = {}\ndef solve(k):\n    _SOLVED[k] = k\ndef test_slow():\n    solve(1)\n"
+                          "def test_reads():\n    solve(1)\ndef test_alone():\n    pass\n",
+        "test_fix.py": "import pytest\n@pytest.fixture(scope='module')\ndef big():\n    pass\ndef test_slow(big):\n"
+                       "    pass\ndef test_reads(big):\n    pass\n",
+    }
+    for name, text in body.items():
+        (tree / "t" / name).write_text(text + "def test_quick():\n    pass\ndef test_new():\n    pass\n", encoding="utf-8")
+    (tree / "t" / "test_small.py").write_text("def test_small():\n    pass\n", encoding="utf-8")
+    slow = {**{f"t/test_free.py::test_slow[{k}]": 200.0 for k in (1, 2, 3)}, "t/test_free.py::TestIn::test_long": 150.0,
+            "t/test_cached.py::test_slow": 300.0, "t/test_cached.py::test_reads": 100.0, "t/test_cached.py::test_alone": 90.0,
+            "t/test_fix.py::test_slow": 300.0, "t/test_fix.py::test_reads": 100.0}
+    rest = {f"t/{name}": 1.0 for name in body}
+    (plugin / "slow_tests.json").write_text(json.dumps({"limit_seconds": 30, "tests": slow, "other_tests_seconds": rest}),
+                                            encoding="utf-8")
+    (plugin / "durations.json").write_text(json.dumps({"seconds": {
+        "t/test_free.py": 751.0, "t/test_cached.py": 491.0, "t/test_fix.py": 401.0, "t/test_small.py": 1.0}}), encoding="utf-8")
+    (plugin / "split_files.json").write_text(json.dumps({"files": reviewed}), encoding="utf-8")
+    return plugin
+
+
+def split_parts(tree, plugin, parts, *args):
+    results = [collect_fast(tree, plugin, "--shard", f"{k}/{parts}", *args) for k in range(1, parts + 1)]
+    assert all(result.returncode in (0, 5) for result in results), [result.stdout + result.stderr for result in results]
+    return results, [node_ids(result.stdout) for result in results]
+
+
+@pytest.mark.parametrize("paths", [(), ("t",)])
+def test_a_large_file_is_split_and_every_test_runs_once(tmp_path, paths):
+    plugin = split_suite(tmp_path, {})
+    every = node_ids(collect_fast(tmp_path, plugin).stdout)
+    results, parts = split_parts(tmp_path, plugin, 5, *paths)
+    assert sorted(sum(parts, [])) == sorted(every) and len(every) == 16
+    where = {test: k for k, part in enumerate(parts) for test in part}
+    free = [where[f"t/test_free.py::{name}"] for name in ("test_slow[1]", "test_slow[2]", "test_slow[3]")]
+    assert len(set(free)) >= 2
+    # what the list does not name, a new test too, stays together
+    assert where["t/test_free.py::test_quick"] == where["t/test_free.py::test_new"]
+    # shared work is seen: these stay whole, and the log says so
+    for name in ("test_cached.py", "test_fix.py"):
+        assert len({where[test] for test in every if f"/{name}::" in test}) == 1
+        assert all(f"kept whole, {8 if 'cached' in name else 7} min: t/{name}" in result.stdout for result in results)
+    assert "cache test_cached.py:_SOLVED" in results[0].stdout and "fixture big" in results[0].stdout
+
+
+def test_a_reviewed_file_is_split_as_it_says(tmp_path):
+    plugin = split_suite(tmp_path, {
+        "t/test_cached.py": {"split": True, "why": "x", "together": [["test_slow", "test_reads"]],
+                             "shares": ["cache test_cached.py:_SOLVED"]},
+        "t/test_fix.py": {"split": False, "why": "y"}, "t/test_free.py": {"split": False, "why": "z"}})
+    results, parts = split_parts(tmp_path, plugin, 5)
+    where = {test: k for k, part in enumerate(parts) for test in part}
+    assert len(where) == sum(map(len, parts)) == 16
+    assert where["t/test_cached.py::test_slow"] == where["t/test_cached.py::test_reads"]
+    assert where["t/test_cached.py::test_alone"] != where["t/test_cached.py::test_slow"]
+    for name in ("test_fix.py", "test_free.py"):
+        assert len({where[test] for test in where if f"/{name}::" in test}) == 1
+    assert "kept whole" not in results[0].stdout and "by test: t/test_cached.py" in results[0].stdout
+
+
+def test_new_shared_work_in_a_file_to_split_keeps_it_whole(tmp_path):
+    plugin = split_suite(tmp_path, {
+        "t/test_cached.py": {"split": True, "why": "x", "shares": ["cache test_cached.py:_BEFORE"]}})
+    results, parts = split_parts(tmp_path, plugin, 5)
+    assert len([part for part in parts if any("test_cached.py" in test for test in part)]) == 1
+    assert "kept whole, 8 min: t/test_cached.py" in results[0].stdout
+    assert "cache test_cached.py:_SOLVED" in results[0].stdout
+
+
+def test_a_pull_request_splits_only_the_large_files_it_changes(tmp_path):
+    plugin = split_suite(tmp_path, {})
+    changed = tmp_path / "changed.txt"
+    changed.write_text("t/test_free.py\n", encoding="utf-8")
+    results, parts = split_parts(tmp_path, plugin, 4, "--fast", f"--changed-files={changed}")
+    tests = sum(parts, [])
+    assert len(tests) == len(set(tests)) == 6 + 2 + 2 + 1  # the whole changed file, the quick tests of the others
+    assert len({k for k, part in enumerate(parts) for test in part if "test_free.py" in test}) >= 3
+    assert "by test: t/test_free.py" in results[0].stdout and "kept whole" not in results[0].stdout
+
+
+def test_every_file_that_can_hold_up_a_pull_request_is_reviewed():
+    # A file whose tests share work stays whole, which is safe but slow: from twelve minutes on, a pull request
+    # that changes it takes more than fifteen, so somebody has to have looked whether it can be split.
+    slow, rest = shard.load_slow_tests()
+    seconds = {**shard.load_durations(),
+               **{file: rest[file] + sum(v for n, v in slow.items() if n.split("::")[0] == file) for file in rest}}
+    review = shard.load_split_files()
+    assert not [name for name in review if not (ROOT / name).is_file()]
+    _, split, unreviewed = shard.split_large_files(set(rest), seconds, slow, review, ROOT)
+    long = {file: reasons for file, reasons in unreviewed.items() if seconds[file] >= 720}
+    assert not long, f"say in tools/shards/split_files.json whether to split them, and what to keep together: {long}"
+    for file, (units, groups) in split.items():
+        functions = {shard._function(test) for test in units}
+        assert all(group <= functions for group in groups), file
