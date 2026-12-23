@@ -20,6 +20,7 @@ import {mountCoupledResults} from './workspace-cad-coupled-results.mjs';
 import {mountTransfers} from './workspace-cad-transfers.mjs';
 import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
 import {unconfirmedRunText} from './workspace-cad-contacts.mjs';
+import {acceptedWarning} from './workspace-cad-accept.mjs';
 import {cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {mountLibraryPicker,libraryProperties} from './workspace-cad-library.mjs';
 import {mountAmounts} from './workspace-cad-amounts.mjs';
@@ -521,6 +522,9 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
  if(!current){if(!currentStudy)box.append(el('p',{id:'cad-results-none'},word('No result of the current model yet.','현재 모델의 결과가 아직 없습니다.')));}
  else{
   const rows=resultRows(current.record),w=x=>`${Number(x.toPrecision(6))} W`;
+  // version 16 section 4.9: a run that used a body accepted although the kernel's strict check fails it says so first
+  const accepted=acceptedWarning(current.record);
+  if(accepted){const p=el('p',{className:'cad-run-accepted',role:'note'});cadText(p,accepted);box.append(p);}
   const table=(caption,head,body,keys=null)=>{const t=el('table',{},el('caption',{},caption));const h=el('tr');for(const x of head)h.append(el('th',{},x));t.append(h);
    body.forEach((r,i)=>{const tr=el('tr',keys?{dataset:keys[i]}:{});for(const x of r)tr.append(el('td',{},x));t.append(tr);});return t;};
   // a face by its body and the words the face list uses (an enclosure's "Enclosure · z high"), its reference as the
@@ -571,6 +575,8 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    const head=el('summary',{},word(`Run ${n}`,`결과 ${n}`),' · ',idText(study?.name??r.study??''),' · ',
     st.current?word('current model','현재 모델'):word(`earlier model (changed: ${what})`,`이전 모델 (바뀐 것: ${what})`));
    const d=el('details',{dataset:{run:r.run??'',current:String(st.current)}},head);d.open=k===studies.length-1;
+   // version 16 section 4.9: a body accepted although the kernel's strict check fails it, said first
+   const accepted=acceptedWarning(r);if(accepted){const p=el('p',{className:'cad-run-accepted',role:'note'});cadText(p,accepted);d.append(p);}
    // version 12: the measured cost, shown only (it is not part of what the run means)
    const cost=measuredText(r);if(cost){const p=el('p',{className:'cad-run-measured'});cadText(p,cost);d.append(p);}
    // stage 7d-2 sections 5 and 6: what the run reused and why the rest was recomputed, beside its time; a run of

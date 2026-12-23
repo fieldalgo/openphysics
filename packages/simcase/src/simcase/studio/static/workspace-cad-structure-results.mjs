@@ -295,7 +295,7 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
    const legend=el('p',{className:'cad-structure-legend'}),view=el('div',{className:'cad-structure-map'});
    const name=maps.find(m=>m.key===k),mapName=name?word(name.en,name.ko):k;
    const s=shownScale(),scaleWords=s===0?word('undeformed','변형 없음'):s===1?word('true scale','실제 크기'):`× ${s.toLocaleString(word('en-US','ko-KR'))}`;
-   const head=resultHead({stale,title:`${title} · ${mapName} · ${scaleWords}`,word,pick:t=>word(t.en,t.ko),
+   const head=resultHead({stale,title:`${title} · ${mapName} · ${scaleWords}`,word,pick:t=>word(t.en,t.ko),records:[record],
     onModel:()=>{releaseCentre('structure',key);render();}});
    // stage 8 (item 9, step c): the deformation scale is set in the header, beside what it draws
    head.append(el('p',{className:'cad-result-controls'},el('label',{},word('Deformation scale ','변형 배율 '),scale),' ',autoButton,' ',scaleNote));
