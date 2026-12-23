@@ -242,16 +242,16 @@ def _voltages(name, value):
 
 
 def _frequencies(value):
-    """The small-signal frequencies (Hz): a positive finite number or a nonempty 1D sequence of them."""
-    refuse_text("frequencies", value)
-    refuse_live(value, "frequencies")
+    """The small-signal frequency (Hz): a positive finite number or a nonempty 1D sequence of them."""
+    refuse_text("frequency", value)
+    refuse_live(value, "frequency")
     arr = np.asarray(value, dtype=object)
     if arr.ndim > 1 or (arr.ndim == 1 and len(arr) == 0):
-        raise ValueError("frequencies must be a frequency (Hz) or a nonempty 1D sequence of frequencies")
-    out = [finite_scalar(v, "frequencies") for v in np.atleast_1d(arr).tolist()]
+        raise ValueError("frequency must be a frequency (Hz) or a nonempty 1D sequence of frequencies")
+    out = [finite_scalar(v, "frequency") for v in np.atleast_1d(arr).tolist()]
     bad = [f for f in out if not f > 0]
     if bad:
-        raise ValueError(f"frequencies must be positive (Hz); got {bad[0]!r}. The quasi-static limit is reported "
+        raise ValueError(f"frequency must be positive (Hz); got {bad[0]!r}. The quasi-static limit is reported "
                          f"as the zero-frequency capacitance without asking for frequency 0")
     return tuple(out)
 
@@ -283,7 +283,7 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
                           acceptor_concentration=None, electron_lifetime=None, hole_lifetime=None,
                           electron_auger_coefficient=None, hole_auger_coefficient=None, insulator_regions=(),
                           gate_contacts=None, work_function_difference=None, method="newton", bias_step=None,
-                          frequencies=None, small_signal_contacts=None, find_corner_frequency=False):
+                          frequency=None, small_signal_contacts=None, find_corner_frequency=False):
     """Steady drift–diffusion on a 2D Delaunay P1 mesh in metres, in SI, per metre of depth.
 
     relative_permittivity: eps_r, a positive scalar or a table over every region.
@@ -307,6 +307,13 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
     method: "newton" (full Newton on psi and the quasi-Fermi potentials) or "gummel".
     bias_step: the largest change of any contact voltage per continuation step (V); None is 0.05 V. A step
         that does not converge is halved, at most 8 times, before DriftDiffusionConvergenceError.
+
+    frequency: small-signal frequencies f (Hz), one positive value or a sequence; None (the default) runs no
+        small-signal analysis. With it every result carries ``small_signal``, a SmallSignalResult: the admittance
+        per depth in exp(-i omega t), ``Y = G - i omega C``, of a small-signal voltage (volts) on each contact.
+    small_signal_contacts: the contact tags whose small-signal voltage gives the admittance's columns; None is
+        every contact.
+    find_corner_frequency: True also searches each such contact's corner frequency in [1 Hz, 1e13 Hz].
 
     Returns a DriftDiffusionSweep: the equilibrium (all contacts at 0 V) and one DriftDiffusionResult per
     requested bias point. All contacts move together, linearly in one parameter, from one point to the next.
@@ -406,12 +413,13 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         raise ValueError(f"the contacts' bias sequences have different lengths {sorted(lengths)}")
     count = lengths.pop() if lengths else 1
     biases = {k: (v * count if len(v) == 1 else v) for k, v in biases.items()}
+    frequencies = frequency
     if frequencies is None and small_signal_contacts is not None:
-        raise ValueError("small_signal_contacts needs frequencies")
+        raise ValueError("small_signal_contacts needs frequency")
     if not isinstance(find_corner_frequency, bool):
         raise TypeError("find_corner_frequency must be True or False")
     if find_corner_frequency and frequencies is None:
-        raise ValueError("find_corner_frequency needs frequencies")
+        raise ValueError("find_corner_frequency needs frequency")
     if frequencies is not None:
         frequencies = _frequencies(frequencies)
         small_signal_contacts = _small_signal_contacts(small_signal_contacts, [c[0] for c in contacts])

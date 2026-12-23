@@ -33,9 +33,9 @@ def _solve(mesh, **overrides):
 # ---- S14: refusals ----------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("frequencies, pattern", [
-    (0.0, "frequencies must be positive"),
-    (-1e6, "frequencies must be positive"),
-    ([1e6, 0.0], "frequencies must be positive"),
+    (0.0, "frequency must be positive"),
+    (-1e6, "frequency must be positive"),
+    ([1e6, 0.0], "frequency must be positive"),
     (np.nan, "finite real scalar"),
     (np.inf, "finite real scalar"),
     ([1e6, np.inf], "finite real scalar"),
@@ -44,7 +44,7 @@ def _solve(mesh, **overrides):
 ])
 def test_s14_frequencies_must_be_positive_and_finite(bar, frequencies, pattern):
     with pytest.raises(ValueError, match=pattern):
-        _solve(bar, frequencies=frequencies)
+        _solve(bar, frequency=frequencies)
 
 
 @pytest.mark.parametrize("contacts, pattern", [
@@ -55,25 +55,25 @@ def test_s14_frequencies_must_be_positive_and_finite(bar, frequencies, pattern):
 ])
 def test_s14_unknown_or_repeated_small_signal_contacts_are_refused(bar, contacts, pattern):
     with pytest.raises(ValueError, match=pattern):
-        _solve(bar, frequencies=1e6, small_signal_contacts=contacts)
+        _solve(bar, frequency=1e6, small_signal_contacts=contacts)
 
 
 def test_s14_small_signal_contacts_need_frequencies(bar):
-    with pytest.raises(ValueError, match="small_signal_contacts needs frequencies"):
+    with pytest.raises(ValueError, match="small_signal_contacts needs frequency"):
         _solve(bar, small_signal_contacts=["left"])
 
 
 def test_s14_text_frequencies_raise_type_error(bar):
     with pytest.raises(TypeError, match="SI numbers only"):
-        _solve(bar, frequencies="1 MHz")
+        _solve(bar, frequency="1 MHz")
     with pytest.raises(TypeError, match="SI numbers only"):
-        _solve(bar, frequencies=[1e6, "2 MHz"])
+        _solve(bar, frequency=[1e6, "2 MHz"])
 
 
 def test_s14_live_frequencies_raise_type_error(bar):
     import torch
     with pytest.raises(TypeError, match="would cut the derivative"):
-        _solve(bar, frequencies=torch.tensor(1e6, dtype=torch.float64, requires_grad=True))
+        _solve(bar, frequency=torch.tensor(1e6, dtype=torch.float64, requires_grad=True))
 
 
 def test_without_frequencies_the_steady_solve_is_unchanged(bar):
@@ -129,7 +129,7 @@ def test_s1_s2_s12_the_bar_is_an_exact_rc(volts):
     frequencies = [1e-3 * f_d, f_d, 1e3 * f_d]
     sweep = solve_drift_diffusion(rectangle_mesh(length, height, 20, 4), intrinsic_carrier_concentration=ni,
                                   donor_concentration=donors, ohmic_contacts={"left": volts, "right": 0.0},
-                                  frequencies=frequencies, **SILICON_LIKE)
+                                  frequency=frequencies, **SILICON_LIKE)
     ss = sweep[0].small_signal
     assert ss.contacts == ss.driven_contacts == ("left", "right")
     Y, scale = ss.admittance_per_depth, ss.admittance_rounding_scale_per_depth
@@ -154,7 +154,7 @@ def test_s1_the_bar_s_corner_frequency_is_sigma_over_2_pi_eps():
     sigma = e * (0.14 * n0 + 0.045 * ni * ni / n0)
     sweep = solve_drift_diffusion(rectangle_mesh(length, height, 20, 4), intrinsic_carrier_concentration=ni,
                                   donor_concentration=donors, ohmic_contacts={"left": 0.01, "right": 0.0},
-                                  frequencies=[1e6], small_signal_contacts=["left"], find_corner_frequency=True,
+                                  frequency=[1e6], small_signal_contacts=["left"], find_corner_frequency=True,
                                   **SILICON_LIKE)
     ss = sweep[0].small_signal
     assert ss.corner_count == (1,)
@@ -162,10 +162,10 @@ def test_s1_the_bar_s_corner_frequency_is_sigma_over_2_pi_eps():
 
 
 def test_s14_find_corner_frequency_needs_frequencies_and_a_bool(bar):
-    with pytest.raises(ValueError, match="find_corner_frequency needs frequencies"):
+    with pytest.raises(ValueError, match="find_corner_frequency needs frequency"):
         _solve(bar, find_corner_frequency=True)
     with pytest.raises(TypeError, match="True or False"):
-        _solve(bar, frequencies=1e6, find_corner_frequency=1)
+        _solve(bar, frequency=1e6, find_corner_frequency=1)
 
 
 # ---- S3: reciprocity, passivity and Foster monotonicity at equilibrium ------------------------------------
@@ -183,7 +183,7 @@ def test_s3_at_equilibrium_the_admittance_is_reciprocal_passive_and_foster():
     mesh, inputs = three_contact_diode()
     omegas = np.logspace(2, 14, 15)
     sweep = solve_drift_diffusion(mesh, ohmic_contacts={"bottom": 0.0, "cathode": 0.0, "side": 0.0},
-                                  frequencies=list(omegas / (2 * np.pi)), **inputs)
+                                  frequency=list(omegas / (2 * np.pi)), **inputs)
     ss = sweep[0].small_signal
     Y, scale = ss.admittance_per_depth, ss.admittance_rounding_scale_per_depth
     skipped = []
@@ -226,7 +226,7 @@ def test_s6_the_short_diode_follows_kw_coth_kw():
         mesh, relative_permittivity=11.7, temperature=T, electron_mobility=mu, hole_mobility=mu,
         intrinsic_carrier_concentration=ni, donor_concentration=lambda xs, ys: np.where(xs > side, n_doping, 0.0),
         acceptor_concentration=lambda xs, ys: np.where(xs <= side, n_doping, 0.0),
-        ohmic_contacts={"left": volts, "right": 0.0}, frequencies=list(omega / (2 * np.pi)),
+        ohmic_contacts={"left": volts, "right": 0.0}, frequency=list(omega / (2 * np.pi)),
         small_signal_contacts=["left"])
     ss = sweep[0].small_signal
     series = 2 * width / (e * mu * n_doping * height)
@@ -259,7 +259,7 @@ def s7_errors():
         donor_concentration={"p_far": 0.0, "p_mid": 0.0, "n_mid": n_doping, "n_far": n_doping},
         acceptor_concentration={"p_far": n_doping, "p_mid": n_doping, "n_mid": 0.0, "n_far": 0.0},
         electron_lifetime={"p_far": tau, "n_far": tau}, hole_lifetime={"p_far": tau, "n_far": tau},
-        ohmic_contacts={"left": volts, "right": 0.0}, frequencies=list(omega / (2 * np.pi)),
+        ohmic_contacts={"left": volts, "right": 0.0}, frequency=list(omega / (2 * np.pi)),
         small_signal_contacts=["left"])
     ss = sweep[0].small_signal
     built_in = 2 * VT * np.arcsinh(n_doping / (2 * ni))
@@ -316,7 +316,7 @@ G10_GATES = [(3.9, 0.0, (-1.0, 0.0, 0.5)), (3.9, -0.9, (-1.0, 0.0)), (11.7, 0.0,
 def test_s8_the_low_frequency_mos_capacitance_against_the_first_integral(eps_oxide, phi_ms, gates):
     errors = []
     for level in (1, 2, 4):
-        _, sweep, _ = mos_solve(level, list(gates), phi_ms, eps_oxide, frequencies=[1e8 / (2 * np.pi)])
+        _, sweep, _ = mos_solve(level, list(gates), phi_ms, eps_oxide, frequency=[1e8 / (2 * np.pi)])
         row = []
         for gate, result in zip(gates, sweep):
             ss = result.small_signal
@@ -341,7 +341,7 @@ def test_s4c_s9a_s9b_the_gate_capacitance_derivative_and_the_high_frequency_plat
     dv, gates = 1e-4, (-1.0, 0.0, 0.5)
     omegas = np.array([1e7, 1e8, 1e9])
     _, sweep, interface = mos_solve(4, [v for g in gates for v in (g - dv, g, g + dv)], 0.0, 3.9,
-                                    frequencies=list(omegas / (2 * np.pi)))
+                                    frequency=list(omegas / (2 * np.pi)))
     for i, gate in enumerate(gates):
         charge = [3.9 * epsilon_0 * 1e-8 * (r.electrode_potential["left"] - r.electric_potential[interface].mean())
                   / 10e-9 for r in (sweep[3 * i], sweep[3 * i + 2])]
@@ -373,7 +373,7 @@ def test_s4a_the_conductance_is_the_derivative_of_the_dc_current():
         donor_concentration={"p_far": 0.0, "p_mid": 0.0, "n_mid": n_doping, "n_far": n_doping},
         acceptor_concentration={"p_far": n_doping, "p_mid": n_doping, "n_mid": 0.0, "n_far": 0.0},
         electron_lifetime={"p_far": tau, "n_far": tau}, hole_lifetime={"p_far": tau, "n_far": tau},
-        ohmic_contacts={"left": biases, "right": 0.0}, frequencies=[1e-3])
+        ohmic_contacts={"left": biases, "right": 0.0}, frequency=[1e-3])
     at = {round(r.electrode_potential["left"], 12): r for r in sweep}
 
     def current(v):
@@ -402,7 +402,7 @@ def test_s4b_s4d_the_depletion_capacitance_is_the_derivative_of_one_side_s_charg
     reverses = (1.0, 5.0, 20.0)
     biases = [v for r in reverses for v in (-r + dv, -r, -r - dv)]
     mesh, sweep = pn_strip(n_doping, ni, length=length, divisions=400, height=height,
-                           ohmic_contacts={"left": biases, "right": 0.0}, bias_step=1.0, frequencies=[1e3])
+                           ohmic_contacts={"left": biases, "right": 0.0}, bias_step=1.0, frequency=[1e3])
     geometry = dd.box_geometry(mesh.nodes, mesh.triangles)
     p_side = mesh.regions == mesh.region_names.index("p")
     volume = np.bincount(mesh.triangles[p_side].ravel(), geometry.piece_volume[p_side].ravel(),
@@ -429,7 +429,7 @@ def bar_admittance(volts=0.01):
     f = sigma / (11.7 * epsilon_0) / (2 * np.pi)
     sweep = solve_drift_diffusion(rectangle_mesh(length, height, 20, 4), intrinsic_carrier_concentration=ni,
                                   donor_concentration=donors, ohmic_contacts={"left": volts, "right": 0.0},
-                                  frequencies=[f], **SILICON_LIKE)
+                                  frequency=[f], **SILICON_LIKE)
     ss = sweep[0].small_signal
     exact = (sigma - 2j * np.pi * f * 11.7 * epsilon_0) * height / length
     y = ss.admittance_per_depth[0]
@@ -444,7 +444,7 @@ def s1_s2_fail(volts=0.01):
 def s3_fails():
     mesh, inputs = three_contact_diode()
     sweep = solve_drift_diffusion(mesh, ohmic_contacts={"bottom": 0.0, "cathode": 0.0, "side": 0.0},
-                                  frequencies=[1e8 / (2 * np.pi), 1e10 / (2 * np.pi)], **inputs)
+                                  frequency=[1e8 / (2 * np.pi), 1e10 / (2 * np.pi)], **inputs)
     y = sweep[0].small_signal.admittance_per_depth
     return any(np.max(np.abs(m - m.T)) > 1e-10 * np.max(np.abs(m)) or np.abs(m.sum(axis=0)).max() > 1e-10 * np.max(np.abs(m))
                for m in y)
@@ -452,7 +452,7 @@ def s3_fails():
 
 def s4c_fails():
     dv = 1e-4
-    _, sweep, interface = mos_solve(1, [-dv, 0.0, dv], 0.0, 3.9, frequencies=[1e8 / (2 * np.pi)])
+    _, sweep, interface = mos_solve(1, [-dv, 0.0, dv], 0.0, 3.9, frequency=[1e8 / (2 * np.pi)])
     charge = [3.9 * epsilon_0 * 1e-8 * (r.electrode_potential["left"] - r.electric_potential[interface].mean())
               / 10e-9 for r in (sweep[0], sweep[2])]
     ss = sweep[1].small_signal
@@ -507,7 +507,7 @@ def test_sj3_storage_with_barycentric_volumes_fails_s2_or_s3(monkeypatch):
     mesh = layered_rectangle_mesh([1e-6, 2e-6], 2e-7, [20, 80], 2, region_names=["p", "n"])
     sweep = solve_drift_diffusion(mesh, intrinsic_carrier_concentration=1e16, donor_concentration={"p": 0.0, "n": 1e23},
                                   acceptor_concentration={"p": 1e23, "n": 0.0}, ohmic_contacts={"left": 0.0, "right": 0.0},
-                                  frequencies=[1e12 / (2 * np.pi)], **SILICON_LIKE)
+                                  frequency=[1e12 / (2 * np.pi)], **SILICON_LIKE)
     ss = sweep[0].small_signal
     y, scale = ss.admittance_per_depth[0], ss.admittance_rounding_scale_per_depth[0]
     assert not all(rounding_ok(y[:, j].sum(), abs(scale[:, j]).sum(), 1e-12 * np.max(np.abs(y))) for j in range(2))
@@ -549,7 +549,7 @@ def test_sj7_the_reference_moved_with_the_ac_voltage_fails_s1_or_s2(monkeypatch)
 
 def test_sj8_c0_from_im_y_over_omega_at_1e_12_rad_s_is_wrong_or_below_rounding():
     _, sweep = pn_strip(1e23, 1e16, length=4e-6, divisions=400, height=1e-8,
-                        ohmic_contacts={"left": -1.0, "right": 0.0}, bias_step=0.5, frequencies=[1e-12 / (2 * np.pi)])
+                        ohmic_contacts={"left": -1.0, "right": 0.0}, bias_step=0.5, frequency=[1e-12 / (2 * np.pi)])
     ss = sweep[0].small_signal
     c0 = ss.quasi_static_capacitance_per_depth[0, 0]
     y, scale = ss.admittance_per_depth[0, 0, 0], ss.admittance_rounding_scale_per_depth[0, 0, 0]
@@ -637,7 +637,7 @@ def frozen_number_capacitance(gate, phi_ms, eps_oxide, n_a=1e23, ni=1e16, oxide=
 
 
 def s9c_relative_error():
-    _, sweep, _ = mos_solve(4, [0.5], 0.0, 3.9, frequencies=[1e8 / (2 * np.pi)])
+    _, sweep, _ = mos_solve(4, [0.5], 0.0, 3.9, frequency=[1e8 / (2 * np.pi)])
     ss = sweep[0].small_signal
     k = ss.contacts.index("left")
     c0, c_hf = ss.quasi_static_capacitance_per_depth[k, k], ss.capacitance_per_depth[0, k, k]
@@ -706,7 +706,7 @@ def test_s15_one_ac_solve_costs_at_most_1_5_complex_factorisations(monkeypatch):
     monkeypatch.setattr(ss_module.Linearisation, "__init__", keep)
     solve_drift_diffusion(rectangle_mesh(width, height, 200, 100), intrinsic_carrier_concentration=1e16,
                           donor_concentration=donors, acceptor_concentration=1e21, electron_lifetime=1e-7,
-                          hole_lifetime=1e-7, ohmic_contacts={"bottom": 0.0, "top": 0.0}, frequencies=[1e6],
+                          hole_lifetime=1e-7, ohmic_contacts={"bottom": 0.0, "top": 0.0}, frequency=[1e6],
                           **SILICON_LIKE)
     lin = captured["lin"]
     s = -2j * np.pi * 1e6
@@ -729,3 +729,25 @@ def test_s15_one_ac_solve_costs_at_most_1_5_complex_factorisations(monkeypatch):
     ratio = median(lambda: lin.admittance(1e6)) / median(factorisation)
     print(f"S15: one AC solve / one complex factorisation = {ratio:.2f}")
     assert ratio <= 1.5
+
+
+# ---- S5: the depletion capacitance and its order ---------------------------------------------------------
+
+@pytest.mark.slow
+def test_s5_the_depletion_capacitance_converges_to_the_closed_form():
+    """G2's strip (1e23 m^-3, 4 um), reverse 0, 1, 5 and 20 V, h = 5, 2.5 and 1.25 nm: C(0) against
+    sqrt(e eps N / (4 (V_bi + V_R - 2 V_T))) within 1e-3 on the finest mesh, observed order at least 1.8. Slow."""
+    n_doping, ni, length, height = 1e23, 1e16, 4e-6, 1e-8
+    reverses = (0.0, 1.0, 5.0, 20.0)
+    errors = []
+    for divisions in (800, 1600, 3200):
+        _, sweep = pn_strip(n_doping, ni, length=length, divisions=divisions, height=height,
+                            ohmic_contacts={"left": [-r for r in reverses], "right": 0.0}, bias_step=0.5,
+                            frequency=[1e3])
+        errors.append([r_.small_signal.quasi_static_capacitance_per_depth[0, 0]
+                       / depletion_capacitance(n_doping, ni, r, height) - 1 for r, r_ in zip(reverses, sweep)])
+    errors = np.abs(np.array(errors))
+    order = np.log2(errors[1] / errors[2])
+    print("S5 errors per level (rows) and reverse bias (columns):", errors.tolist(), "order", order.tolist())
+    assert np.all(errors[2] <= 1e-3)
+    assert np.all(order >= 1.8)
