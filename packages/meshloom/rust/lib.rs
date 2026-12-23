@@ -554,6 +554,7 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
     d.set_item("locked_interior_points", ls.interior)?;
     d.set_item("locked_cells", ls.cells)?;
     d.set_item("locked_collapsed", ls.collapsed)?;
+    d.set_item("locked_tries", ls.tries)?;
     d.set_item("segment_points", rs.segment_points)?;
     d.set_item("facet_points", rs.facet_points)?;
     d.set_item("volume_points", rs.volume_points)?;
