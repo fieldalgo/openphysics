@@ -126,7 +126,10 @@ factored with diagonal pivots in a nested-dissection order of the node positions
 all the frequencies of a harmonic solve. A factor with a rounding-sized pivot, or with a backward
 error above `1e-10` on a check solve, is made again in SuperLU's `MMD_AT_PLUS_A` order with
 partial pivoting. That is also the factor of smaller and slender meshes, whose results are
-bit-for-bit those before 2026-12-23; the others changed by rounding. Stiffness integrals use the one-point rule (P1)
+bit-for-bit those before 2026-12-23; the others changed by rounding. In thin plates rounding is
+large: a bent second-order plate one cell thick changed by 5e-12 of its largest displacement at a
+length of 20 thicknesses, 4e-9 at 100 and 1.1e-6 at 300, where the errors against an iteratively
+refined solution are 2e-9 (former) and 5e-9 (new) at 100, and 3e-7 and 8e-7 at 300. Stiffness integrals use the one-point rule (P1)
 or the positive four-point degree-2 rule (P2), both exact for element-constant materials. Loads
 and callbacks use collapsed Gauss rules: degree 5 in the volume and degree 6 on faces. An
 electrode's charge is the sum of `M phi - G^T u - q` over its degrees of freedom, with the sign
