@@ -85,7 +85,8 @@ sphere's nodes with the mesh, so the problem stays one sparse symmetric system.
   `1e-10`, ValueError otherwise). `4 pi eps0 eps_out R w(c)` is an independent estimate of the net
   charge, limited by the discretisation.
 - **Charge check.** As in [the enclosed solve](electrostatics_3d.md), each conductor charge must agree with the flux
-  of the element fields, exterior included, to `1e-10` of the summed magnitudes (ValueError otherwise).
+  of the element fields, exterior included, to `1e-10` of the summed magnitudes (ValueError otherwise). The check
+  uses the solve's own gradients, volumes and boundary term, so an error in those is not seen.
 - **Energy.** `stored_energy` is the energy of all space, exterior included.
 - **Capacitance matrix.** Conductors against infinity (and the optional ground), every other
   conductor at 0 V. As in `capacitance_matrix_3d`, the charge route must agree with the energy

@@ -260,12 +260,15 @@ def _gradient(mesh, space, parts):
 
 def _integration(mesh, measure, space, shared):
     """The unknowns (T, m) of each triangle, and the weights (T, points) and basis gradients (T, points, m, 2) that
-    integrate a product of two gradients over it; kept in ``shared``."""
+    integrate a product of two gradients over it; kept in ``shared``. Linear triangles take the stiffness's own area:
+    ``Mesh.areas`` rounds differently, by up to 5e-9 in a tilted gap 1e-8 of its length wide."""
     if "integration" not in shared:
-        shared["integration"] = (
-            (np.asarray(mesh.triangles), (mesh.areas()*measure.cell_factor())[:, None],
-             linear_basis_gradients(mesh)[:, None]) if space is None
-            else (space.cells, *p2.integration_basis_gradients(mesh, space, measure.axisymmetric)))
+        if space is None:
+            b, c, area = kernels.triangle_bc(mesh)
+            shared["integration"] = (np.asarray(mesh.triangles), (area*measure.cell_factor())[:, None],
+                                     (np.stack([b, c], axis=2)/(2.0*area)[:, None, None])[:, None])
+        else:
+            shared["integration"] = (space.cells, *p2.integration_basis_gradients(mesh, space, measure.axisymmetric))
     return shared["integration"]
 
 
