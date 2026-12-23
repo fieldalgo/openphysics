@@ -975,6 +975,16 @@ pub fn covered(meeting: &Meeting, body: usize) -> Vec<(usize, f64)> {
 // ---- PLC version 2 (contract version 6, section 8) ----
 
 /// The vertices of the PLC, welded: points within `tol` of each other are one vertex.
+thread_local! {
+    /// Diagnostic only (not for landing): the sampler step under way, and the step each pool point was made in.
+    pub static DIAG_STAGE: std::cell::Cell<&'static str> = const { std::cell::Cell::new("other") };
+    pub static DIAG_BORN: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub fn diag_stage(stage: &'static str) {
+    DIAG_STAGE.with(|s| s.set(stage));
+}
+
 struct Pool {
     points: Vec<Vec3>,
     tol: f64,
@@ -983,6 +993,7 @@ struct Pool {
 
 impl Pool {
     fn new(tol: f64) -> Self {
+        DIAG_BORN.with(|b| b.borrow_mut().clear());
         Pool { points: Vec::new(), tol, grid: std::collections::HashMap::new() }
     }
     fn cell(&self, p: Vec3) -> [i64; 3] {
@@ -1029,6 +1040,7 @@ impl Pool {
         let i = self.points.len() as u32;
         self.points.push(p);
         self.grid.entry(c).or_default().push(i);
+        DIAG_BORN.with(|b| b.borrow_mut().push(DIAG_STAGE.with(|s| s.get())));
         i
     }
 }
