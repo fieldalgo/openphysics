@@ -32,6 +32,7 @@ references and fixed thresholds.
 | 3D electrostatics in open space: the mesh ends on a sphere and a Kelvin-transformed image ball carries the exterior exactly, `V -> 0` at infinity, charge at infinity reported | `galerkin.electrostatics3d_open.solve_electrostatics_3d_open`, `capacitance_matrix_3d_open`, `kelvin_image_mesh` | [Contract and validation](electrostatics_3d_open.md) | — |
 | Electrostatic force on conductors and rigid dielectric bodies by virtual work: force per body and per node; planar, axisymmetric (P1, P2, curved P2) and 3D (P1) | `galerkin.electrostatic_force.solve_electrostatic_force`, `solve_electrostatic_force_3d` | [Contract and validation](electrostatic_force.md) | — |
 | Electrostatic actuation in 2D: an elastic electrode coupled with the field in its gap, the voltage–displacement curve through pull-in, stability and natural frequencies at a fixed voltage | `galerkin.electrostatic_actuation.solve_electrostatic_actuation_2d`, `electrostatic_actuation_path_2d`, `solve_electrostatic_actuation_modes_2d` | [Contract and validation](electrostatic_actuation.md) | — |
+| Electroquasistatics, 2D (planar, axisymmetric) and 3D: conduction and polarization together; the potential, interface charge and delivered charge after a voltage step, or the admittance matrix and loss at one frequency; metal and insulator at any ratio of conductivities | `galerkin.electroquasistatic.solve_transient_electroquasistatic`, `solve_harmonic_electroquasistatic`, `admittance_matrix`; the same with `_3d` in `galerkin.electroquasistatic3d` | [Contract and validation](electroquasistatic.md) | — |
 | 2D linear magnetostatics, planar `A_z` (per metre of depth) and axisymmetric `A_phi` (full revolution): `B`, `H`, energy and the inductance matrix checked by the energy and flux-linkage routes; flux walls, magnetic walls and region `mu_r`; nonlinear B-H curves by Newton with the incremental inductance | `galerkin.magnetostatics.solve_magnetostatics`, `inductance_matrix`, `incremental_inductance_matrix` | [Contract and validation](magnetostatics.md) | — |
 | 2D steady Stokes flow on Taylor–Hood (P2–P1) triangles, per metre of depth: velocity, pressure, flow rates, wall shear and viscous dissipation; prescribed velocity, traction (stress-free, pressure outlet) and region viscosity | `galerkin.stokes.solve_stokes` | [Contract and validation](stokes.md) | — |
 | 3D steady Stokes flow on Taylor–Hood (P2–P1) tetrahedra: velocity, pressure, flow rates, wall shear and viscous dissipation; per-component prescribed velocity (slip walls), traction and region viscosity | `galerkin.stokes3d.solve_stokes_3d` | [Contract and validation](stokes3d.md) | — |
@@ -601,6 +602,8 @@ project.
 [2D eddy currents: series impedance per metre, skin effect and validation](eddy_current.md).
 
 [Axisymmetric inductance of a loop current: H_phi, direct current and perfect conductors](axisymmetric_inductance.md).
+
+[Electroquasistatics: charge relaxation, lossy dielectrics, validation](electroquasistatic.md).
 
 [3D magnetostatics: Nédélec tetrahedra, tree–cotree gauge, inductance and validation](magnetostatics_3d.md).
 

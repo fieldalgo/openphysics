@@ -173,10 +173,21 @@ _MECHANICS = [
                                                    displacement=(1e-4, 6e-5), length=(1.0, 1.0))),
 ]
 _COAX = dict(position=(1.0, 3.0), prescribed_electric_potential=(1.0, 0.0))
+LOSSY_PAIR = dict(relative_permittivity=(2.0, 5.0), electrical_conductivity=(1e-10, 3e-11))
 _ELECTROSTATICS = [
     ("electrostatics", "coax_capacitance", dict(position=(1.0, 3.0), relative_permittivity=2.2 + 0.044j)),
     ("electrostatics", "two_layer_plate_capacitance", dict(thickness=(3e-4, 7e-4), relative_permittivity=(2.0, 5.0),
                                                            length=2e-3)),
+    ("electroquasistatic", "layered_plate_admittance", dict(thickness=(0.1, 0.2), **LOSSY_PAIR, frequency=50.0)),
+    ("electroquasistatic", "two_shell_admittance", dict(position=(0.5, 0.75, 1.0), **LOSSY_PAIR, frequency=50.0)),
+    ("electroquasistatic", "two_layer_plate_step", dict(thickness=(0.1, 0.2), **LOSSY_PAIR, electric_potential=1.0,
+                                                        time=1e-3)),
+    ("electroquasistatic", "two_shell_step", dict(position=(0.5, 0.75, 1.0), **LOSSY_PAIR, electric_potential=1.0,
+                                                  time=1e-3)),
+    ("electroquasistatic", "sphere_in_ball_potential", dict(position=(0.0, 0.5), radius=(1.0, 3.0), **LOSSY_PAIR,
+                                                            electric_field=1.0, frequency=50.0)),
+    ("electroquasistatic", "sphere_in_ball_step", dict(position=(0.0, 0.5), radius=(1.0, 3.0), **LOSSY_PAIR,
+                                                       electric_field=1.0, time=1e-3)),
     ("electrostatics", "concentric_sphere_capacitance", dict(position=(0.5, 1.0), relative_permittivity=2.0)),
     ("electrostatics", "layered_plate_capacitance", dict(thickness=(0.1, 0.2), relative_permittivity=(2.0, 5.0),
                                                          length=(1.0, 1.0))),

@@ -29,6 +29,7 @@
 | 개방 공간의 3D 정전기: 메시가 구면에서 끝나고 Kelvin 변환한 상 공이 바깥을 정확히 담당, 무한대에서 `V -> 0`, 무한원 전하 보고 | `galerkin.electrostatics3d_open.solve_electrostatics_3d_open`, `capacitance_matrix_3d_open`, `kelvin_image_mesh` | [계약과 검증](electrostatics_3d_open.md) | — |
 | 가상 일로 구하는 도체와 강체 유전체의 정전기력: 물체마다의 힘과 절점력; 평면, 축대칭(P1, P2, 곡선 P2), 3D(P1) | `galerkin.electrostatic_force.solve_electrostatic_force`, `solve_electrostatic_force_3d` | [계약과 검증](electrostatic_force.md) | — |
 | 2D 정전 구동: 탄성 전극과 간극 전기장의 연성, 풀인을 지나는 전압–변위 곡선, 고정 전압에서의 안정성과 고유진동수 | `galerkin.electrostatic_actuation.solve_electrostatic_actuation_2d`, `electrostatic_actuation_path_2d`, `solve_electrostatic_actuation_modes_2d` | [계약과 검증](electrostatic_actuation.md) | — |
+| 준정전 해석, 2D(평면, 축대칭)와 3D: 전도와 분극을 함께. 전압 계단 뒤의 전위·계면 전하·나른 전하, 또는 한 주파수의 어드미턴스 행렬과 손실. 금속과 절연체의 전도도 비는 얼마든 됨 | `galerkin.electroquasistatic.solve_transient_electroquasistatic`, `solve_harmonic_electroquasistatic`, `admittance_matrix`; `galerkin.electroquasistatic3d`에 `_3d`를 붙인 같은 함수 | [계약과 검증](electroquasistatic.md) | — |
 | 2D 선형 정자기, 평면 `A_z`(깊이 1 m당)와 축대칭 `A_phi`(전체 회전): `B`, `H`, 에너지, 에너지·쇄교 자속 두 경로로 확인한 인덕턴스 행렬; 자속 벽, 자기 벽, 영역별 `mu_r`; Newton으로 푸는 비선형 B-H 곡선과 증분 인덕턴스 | `galerkin.magnetostatics.solve_magnetostatics`, `inductance_matrix`, `incremental_inductance_matrix` | [계약과 검증](magnetostatics.md) | — |
 | Taylor–Hood(P2–P1) 삼각형 위 2D 정상 Stokes 유동, 깊이 1 m당: 속도, 압력, 유량, 벽 전단, 점성 소산; 속도 고정, traction(무응력, 압력 출구), 영역 점도 | `galerkin.stokes.solve_stokes` | [계약과 검증](stokes.md) | — |
 | Taylor–Hood(P2–P1) 사면체 위 3D 정상 Stokes 유동: 속도, 압력, 유량, 벽 전단, 점성 소산; 성분별 속도 고정(slip 벽), traction, 영역 점도 | `galerkin.stokes3d.solve_stokes_3d` | [계약과 검증](stokes3d.md) | — |
@@ -604,3 +605,5 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [정전기력: 가상 일, 모서리와 검증](electrostatic_force.md).
 
 [2D 정전 구동: 풀인과 검증](electrostatic_actuation.md).
+
+[준정전 해석: 전하 이완, 손실 유전체, 검증](electroquasistatic.md).
