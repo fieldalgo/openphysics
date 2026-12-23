@@ -86,6 +86,9 @@ export function cadRecordSummary(record){
    break;
   default:throw new CadDocumentError('CAD_COMPARE','',`No summary for ${JSON.stringify(record.result)}.`,{reason:'kind'});
  }
+ // version 16 section 15.5: the study's element_order first, when the document gives it
+ const study=(doc?.studies??[]).find(s=>s&&s.id===record.study);
+ if(study&&Object.hasOwn(study,'element_order'))out=[['element_order',study.element_order],...out];
  return out.map(([name,value])=>[name,plain(value)]);
 }
 
