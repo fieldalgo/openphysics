@@ -68,7 +68,8 @@ export const WAVE_RECORDS=Object.freeze([DRIVEN_RECORD,INDUCTION_RECORD,PRESSURE
  PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD,MOISTURE_RECORD,HYGROTHERMAL_RECORD]);
 /** The physics entry name Studio writes for each kind. */
 export const ENTRY_KEY=Object.freeze({[DRIVEN]:'guide',[INDUCTION]:'heat',[PRESSURE]:'acoustics',[AMODES]:'modes',
- [MAGNETOSTATICS]:'field',[EDDY]:'field',[PIEZO_MODES]:'piezo',[PIEZO_HARMONIC]:'piezo',[TOPOLOGY]:'design'});
+ [MAGNETOSTATICS]:'field',[EDDY]:'field',[PIEZO_MODES]:'piezo',[PIEZO_HARMONIC]:'piezo',[TOPOLOGY]:'design',
+ [MOISTURE]:'moisture',[HYGROTHERMAL]:'moisture'});
 const COIL_KINDS=Object.freeze([INDUCTION,MAGNETOSTATICS,EDDY]);
 const MAGNETIC=Object.freeze([MAGNETOSTATICS,EDDY]);
 const PIEZO=Object.freeze([PIEZO_MODES,PIEZO_HARMONIC]);
@@ -212,15 +213,25 @@ const DEFAULTS=Object.freeze({
  [EDDY]:()=>({type:EDDY,frequency:'50 Hz'}),
  [PIEZO_MODES]:()=>({type:PIEZO_MODES,mode_count:6}),
  [PIEZO_HARMONIC]:()=>({type:PIEZO_HARMONIC,frequency:'1 kHz'}),
- [TOPOLOGY]:()=>({type:TOPOLOGY,volume_fraction:0.3})});
-/** Add one of the eight kinds in place of the model's physics entry: {doc, notice}; a document already of the kind
+ [TOPOLOGY]:()=>({type:TOPOLOGY,volume_fraction:0.3}),
+ [MOISTURE]:()=>({type:MOISTURE,initial_relative_humidity:'0 %'}),
+ [HYGROTHERMAL]:()=>({type:HYGROTHERMAL,initial_relative_humidity:'0 %'})});
+// the diffusion both moisture kinds solve: kept when one takes the place of the other
+const MOISTURE_SHARED=Object.freeze(['initial_relative_humidity','prescribed_relative_humidity']);
+/** Add one of the kinds in place of the model's physics entry: {doc, notice}; a document already of the kind
  * is returned as it is. */
 export function addWave(doc,type){
- if(!(type in DEFAULTS))fail(`Not a kind this page adds: ${type}.`);   // the moisture kinds are opened from files
+ if(!(type in DEFAULTS))fail(`Not a kind this page adds: ${type}.`);
  if(entryOf(doc)?.type===type)return {doc,notice:null};
- const out=copy(doc),had=entryOf(doc)!==null;
+ const out=copy(doc),old=entryOf(doc);
+ if(isMoistureKind(type)&&isMoistureKind(old?.type)){
+  const entry={type},lost=Object.keys(old).some(k=>k!=='type'&&!MOISTURE_SHARED.includes(k));
+  for(const k of MOISTURE_SHARED)if(old[k]!==undefined)entry[k]=copy(old[k]);
+  out.physics={[keyOf(doc)]:entry};
+  return {doc:out,notice:lost?W.removed:null};
+ }
  out.physics={[ENTRY_KEY[type]]:DEFAULTS[type]()};
- return {doc:out,notice:had?W.removed:null};
+ return {doc:out,notice:old!==null?W.removed:null};
 }
 /** Remove the kind's entry: it goes, and physics when it is empty. */
 export function removeWave(doc){
@@ -698,7 +709,7 @@ export function waveRows(doc,check=null){
  const e=waveOf(doc);if(!e)return [];
  const marks=markedWaveRows(check,e.type),rows=[];
  const row=(key,label,level,note,problem=false)=>rows.push({key,label,level,note,problem:problem||marks.has(key)});
- if(isMoistureKind(e.type))moistureRows(doc,e,row);
+ if(isMoistureKind(e.type))moistureRows(doc,e,row,usedMaterials(doc));
  else if(e.type===DRIVEN){
   const ports=e.ports||[];
   row('wave',W.driven,2,ports.length?`${ports.length} port${ports.length===1?'':'s'} · ${W.other_faces_pec}`:W.no_port,!ports.length);
