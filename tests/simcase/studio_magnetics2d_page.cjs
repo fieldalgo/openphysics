@@ -123,16 +123,28 @@ test('the graphs against frequency run from low to high, whatever order the docu
  assert.deepEqual(M.menuOf(r).entries.map(e=>e.value),[high,low]);                    // the menu keeps the document's order
 });
 
+test('the sentences with a name in them are read on their own page, never in another page\'s English',async()=>{
+ const {korean,showPageWords}=await import(DIR+'workspace-cad-ko.mjs');await import(DIR+'workspace-magnetics2d-ko.mjs');await import(DIR+'workspace-physics2d-actuation.mjs');
+ const others=['Run 1 complete: Structural, 1,234 nodes.','Run 1 complete: Eddy currents in time.','12 K at the end','2 W (region die)','Materials: SiO2','Heat flux = 3 W/m² at (0, 0, 1) m','Mode 2: 1.3 kHz','rotor: Torque'];
+ for(const text of others)for(const page of [null,'elsewhere'])assert.equal(korean(text,page),text);
+ assert.equal(korean('Temperature'),'온도');                                    // a text without a name is the same words everywhere
+ assert.equal(korean('Run 1 complete: Eddy currents in time.'),'Run 1 complete: Eddy currents in time.');
+ showPageWords('magnetics2d');assert.equal(korean('Run 1 complete: Eddy currents in time.'),'Run 1 완료: 시간 영역 와전류.');assert.equal(korean('Mode 2: 1.3 kHz'),'Mode 2: 1.3 kHz');
+ showPageWords(null);assert.equal(korean('12 K at the end'),'12 K at the end');
+ const app=fs.readFileSync(path.join(__dirname,DIR,'workspace-app.mjs'),'utf8');                // the workspace says which page is shown
+ assert.match(app,/cadLanguage\.show\(.*,magView\.korean\(\)\?'magnetics2d':p2dView\.korean\(\)\?'physics2d':null\);/);
+});
+
 test('in Korean every text the page writes has its Korean: rows, forms, notes, values, menus and messages',async()=>{
  const {korean}=await import(DIR+'workspace-cad-ko.mjs'),{TEMPLATES}=await import(DIR+'workspace-magnetics2d-ko.mjs');
  for(const [en,ko] of TEMPLATES)assert.deepEqual([...ko.matchAll(/\{\w+\}/g)].map(m=>m[0]).sort(),[...en.matchAll(/\{\w+\}/g)].map(m=>m[0]).sort(),en);
- const says=(text,want)=>assert.equal(korean(text),want);
+ const says=(text,want)=>assert.equal(korean(text,'magnetics2d'),want);
  says('Run 2 complete: Eddy currents in time, 26 of 201 instants keep field maps (every 8).','Run 2 완료: 시간 영역 와전류. 시각 201개 중 26개가 장을 남깁니다(8개마다).');
  says('|B|, largest in a period (T)','|B|, 한 주기의 최댓값 (T)');says('Sine current 1 A, 2 kHz (region a)','사인 전류 1 A, 2 kHz (영역 a)');
  says('current 200 A ∠ 60 deg (region b)','전류 200 A ∠ 60 deg (영역 b)');says('Materials: Al 6061.T6','재료: Al 6061.T6');
  const {titles}={titles:json('../../packages/simcase/src/simcase/studio/static/magnetics2d-examples.json').map(x=>x.title)};for(const t of titles)assert.match(korean(t),/[가-힣]/,t);
  const names=/^[^A-Za-z]*$|^(?:[\d.e+-]+ )?[\w/().,^ …·∠μσ=:-]*$/;
- const english=text=>/[A-Za-z]{3}/.test(text)&&!/[가-힣]/.test(korean(text))&&!names.test(text)&&!/^[\d.e+-]+ Ohm\/m$/.test(text);
+ const english=text=>/[A-Za-z]{3}/.test(text)&&!/[가-힣]/.test(korean(text,'magnetics2d'))&&!names.test(text)&&!/^[\d.e+-]+ Ohm\/m$/.test(text);
  for(const [name,r] of Object.entries(json('studio_session_fixtures/magnetics2d-harmonic.json'))){
   const p=page();p.view.open(r.document,{runs:[r]});await p.pass();
   const texts=()=>['tree','inspector','canvas'].flatMap(id=>p.$(id).innerHTML.replace(/<svg[\s\S]*?<\/svg>|<section[^>]*translate="no"[\s\S]*?<\/section>/g,'').split(/<[^>]*>/).map(t=>unescape(t).trim()).filter(Boolean));
