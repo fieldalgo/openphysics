@@ -195,16 +195,29 @@ central difference is locked into `equivalent_plastic_strain`, and the energy ba
 - **The threshold.** A stepped velocity drives a plastic shock only above v_HEL = σ_HEL/(ρ c_L), with
   σ_HEL = σ_y (1 − ν)/(1 − 2ν) and c_L = √(E (1 − ν)/((1 + ν)(1 − 2ν) ρ)), exact in uniaxial strain with linear
   elasticity up to yield. Below it a step gives no plastic strain. The warning fires above 1 × v_HEL, per region.
-- **A step** is a velocity change faster than 3 h_min/c_L, three element transit times (h_min is the smallest
-  element edge). A change that takes that long or longer is a ramp.
+- **A step** is a velocity change faster than 18 h_min/c_L, eighteen element transit times (h_min is the smallest
+  element edge). A change that takes that long or longer is a ramp. The 18 is measured (post hoc, after a review):
+  copper in uniaxial strain (3 × 3 × 60 mm on rollers, driven at z0, 8 µs), the mean equivalent plastic strain over
+  8–16 mm against the exact two-shock solution:
+
+  | V, mesh | step | ramp over 3 h_min/c_L | 9 | 12 | 18 | 24 |
+  |---|---|---|---|---|---|---|
+  | 200 m/s, 1.5 mm | +43.7 % | +39.0 % | +19.5 % | +11.6 % | +3.4 % | +2.0 % |
+  | 200 m/s, 0.75 mm | +29.6 % | +27.2 % | +16.7 % | +12.9 % | +5.4 % | +2.5 % |
+  | 60 m/s, 1.5 mm | +21.3 % | +19.7 % | +13.6 % | +10.7 % | +7.4 % | +2.0 % |
+  | 60 m/s, 0.75 mm | +14.8 % | +14.3 % | +11.4 % | +9.7 % | +7.3 % | +5.9 % |
+
+  The window is the shortest ramp on this ladder that keeps the error within 10 % at both meshes and speeds (a
+  rule fixed before the ladder was run). Until then it was 3 h_min/c_L, which silenced the warning on ramps that
+  still left +14 to +39 %.
 - **Where:**
   - at `physics.<e>.initial_velocity.<region>`, when the region's velocity toward a rigid contact surface of its
     nodes exceeds v_HEL (along the plane's normal, or toward the sphere's centre);
   - at `physics.<e>.prescribed_velocity.<boundary>`, when a component's drive changes by more than v_HEL within a
-    monotone run shorter than 3 h_min/c_L, or jumps at time[0] from the initial velocity of the regions it touches.
+    monotone run shorter than 18 h_min/c_L, or jumps at time[0] from the initial velocity of the regions it touches.
     The touched regions' lowest v_HEL and lowest c_L are used. The jump at time[0] is checked for every drive; a sine
     with more than 10^6 extrema in the run is judged by its half period instead of point by point: faster than
-    3 h_min/c_L, it is a step of twice its amplitude.
+    18 h_min/c_L, it is a step of twice its amplitude.
 - The words give v, v_HEL, σ_HEL, c_L and how long to ramp. The Taylor example raises it (227 m/s against 21.2 m/s);
   its judged length and foot radius are the engine page's P5, not its plastic strain.
 
@@ -346,7 +359,8 @@ uniaxial strain, stepped at 400 and 150 m/s and ramped. The aluminium's yield st
 the engine's tests or page (only the measured plastic strains are), so the cases were not built rather than built
 on guessed values. Post hoc, on the example's copper (v_HEL 21.16 m/s, c_L 4,586 m/s): v_HEL equals the closed form
 to 1e-12; a prescribed velocity step at 1.1 v_HEL warns and one at 0.9 v_HEL does not; a 227 m/s ramp over
-1.01 × 3 h_min/c_L does not warn and one over half of it does; an impact at 0.9 v_HEL does not warn and one at
+1.01 × 3 h_min/c_L does not warn and one over half of it does (post hoc after the review, with the window at
+18 h_min/c_L: a 200 m/s ramp over 12 h_min/c_L warns and one over 18.5 does not); an impact at 0.9 v_HEL does not warn and one at
 1.1 v_HEL does.
 
 **Post hoc changes.**
@@ -398,8 +412,9 @@ Injected faults, each applied to the kind's module and run against the file:
   into `equivalent_plastic_strain`, and the energy balance does not show it. In the engine's review, aluminium in
   uniaxial strain under a 400 m/s velocity step gave 0.0604, 0.0555 and 0.0526 on 100, 200 and 400 cells against
   0.04665 of the two-shock solution, and at 150 m/s +14 % and +8.5 %; with the velocity ramped instead the error
-  was +0.5 %. Ramp strong impacts over a few element transit times (at least 3 h_min/c_L), as
-  `W-EXPLICIT-PLASTIC-SHOCK` advises, or read the plastic strain behind a shock as an upper bound. The warning does
+  was +0.5 % (that review's ramp length is not known here). On the kind's own ladder (above) a ramp over
+  3 h_min/c_L still left +14 to +39 %, over 18 h_min/c_L +3 to +7 %. Ramp strong impacts over at least
+  18 h_min/c_L, as `W-EXPLICIT-PLASTIC-SHOCK` advises, or read the plastic strain behind a shock as an upper bound. The warning does
   not see a rigid surface that moves onto a body at rest.
 - **One plasticity law for the body.** The engine takes one law; regions with different plasticity values are
   refused rather than split.

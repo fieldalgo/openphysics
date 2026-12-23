@@ -90,8 +90,13 @@ HARDENING_RULES = {"linear": ("yield_stress", "isotropic_hardening_modulus"),
 PLASTIC_MATERIAL_KEYS = ("yield_stress", "isotropic_hardening_modulus", "saturation_stress", "saturation_rate",
                          "flow_stress_table")
 #: W-EXPLICIT-PLASTIC-SHOCK: a velocity change counts as a step when it is faster than this many element transit
-#: times h_min / c_L, and warns when it exceeds this fraction of v_HEL
-SHOCK_TRANSIT_TIMES = 3.0
+#: times h_min / c_L, and warns when it exceeds this fraction of v_HEL. 18 from a measured ladder (copper in uniaxial
+#: strain at 200 and 60 m/s, 1.5 and 0.75 mm): the mean plastic strain behind the shock was off by more than 10 % for
+#: every ramp up to 12 h_min / c_L (a step: +15 to +44 %) and by at most 7.4 % at 18
+SHOCK_TRANSIT_TIMES = 18.0
+#: the ladder's words, in the warning
+SHOCK_LADDER = ("on a uniaxial-strain ladder (copper, 200 and 60 m/s) a step left the plastic strain behind the "
+                "shock +15 to +44 % high, a ramp over 3 h_min / c_L +14 to +39 %, over 18 h_min / c_L +3 to +7 %")
 SHOCK_FRACTION = 1.0
 #: the most extrema of a sine drive the step check walks; beyond it a half period is judged alone
 _SINE_EXTREMA = 1_000_000
@@ -664,7 +669,7 @@ def plastic_shock(doc, mesh, built, law):
                 f"{lim['velocity']:.6g} m/s (sigma_HEL = sigma_y (1 - nu)/(1 - 2 nu) = {lim['stress']:.6g} Pa, "
                 f"c_L = {lim['speed']:.6g} m/s). The explicit engine has no artificial viscosity: behind a plastic "
                 "shock the ringing of the central difference is locked into equivalent_plastic_strain, and the "
-                f"energy balance does not show it. {advice}")
+                f"energy balance does not show it: {SHOCK_LADDER}. {advice}")
 
     for region, vector in (p.get("initial_velocity") or {}).items():
         v = np.array([float(c) for c in vector], dtype=float)
@@ -685,7 +690,7 @@ def plastic_shock(doc, mesh, built, law):
         if worst > SHOCK_FRACTION * lim["velocity"]:
             found.append((f"{path}.initial_velocity.{region}",
                           words(worst, lim, f"region {region!r} meets a rigid contact surface at a normal velocity of",
-                                "Ramp the impact over a few element transit times (give the motion as a prescribed "
+                                "Ramp the impact (give the motion as a prescribed "
                                 "velocity ramped over at least "
                                 f"{SHOCK_TRANSIT_TIMES * h_min / lim['speed']:.3g} s = {SHOCK_TRANSIT_TIMES:g} h_min "
                                 "/ c_L), or read the plastic strain behind the shock as an upper bound")))
