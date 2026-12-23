@@ -153,7 +153,7 @@ def test_d3_the_document_is_the_engine_s_call(case, tmp_path):
 # ----------------------------------------------------------------------------- K1 to K3
 
 def codes(doc):
-    return [d.code for d in doc.diagnostics if d.code == "W-DIODE-CHATTER"]
+    return [d.code for d in doc.diagnostics if d.code in ("W-DIODE-CHATTER", "W-CIRCUIT-IMPULSE")]
 
 
 @pytest.mark.parametrize("threshold", [0, 0.7])
@@ -223,7 +223,7 @@ def test_x1_an_interrupted_current_is_refused_at_its_switch():
     assert (err.value.code, err.value.path) == ("E-INTERRUPTED-CURRENT", f"{E}.q")
     assert "freewheeling diode" in str(err.value)
     r, _ = solve(cut(True), nx=8)
-    assert r.current[-1, 0] > 0
+    assert r.current[-1, 0] > 0 and codes(r.doc) == []
 
 
 def test_x2_an_alternating_diode_warns_once():

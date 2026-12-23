@@ -16,6 +16,7 @@ export const KOREAN=Object.freeze({
  "W-CELL-PECLET-P1-SUPG":"P1과 SUPG에서 셀 Péclet 수가 1을 넘음: 온도가 휘는 곳에서 정확도를 잃음.",
  "W-CELL-PECLET-UNSTABILIZED":"안정화 없이 셀 Péclet 수가 1을 넘음: 온도가 진동할 수 있음.",
  "W-CELSIUS-AS-KELVIN":"K로 쓴 온도가 섭씨 값처럼 보임.",
+ "W-CIRCUIT-IMPULSE":"콘덴서의 전압이나 코일의 자속이 한 시간 단계 안에서 뛰어, 그때의 전류나 전압이 회로가 아니라 단계를 따름.",
  "W-CONCENTRATION-JUMP":"농도가 다른 두 경계가 틈 없이 맞닿아, 그곳의 확산 플럭스가 메시에 따라 달라짐.",
  "W-CONCENTRATION-OVERSHOOT":"풀린 화학종 농도가 그 화학종에 준 값들의 범위를 벗어남.",
  "W-CONTACT-CIRCLE-SIDES":"곧은 면이 접촉 폭의 4분의 1보다 긴 굽은 2D 접촉 종속면: 압력이 면을 따르므로 원의 변을 늘릴 것(circle_segment_count).",
