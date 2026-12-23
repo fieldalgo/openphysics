@@ -1992,7 +1992,7 @@ impl Features {
                 None => format!("?{}/{}", ids[body], n.unwrap_or(face)),
             }
         };
-        reply["contacts"] = plc::contacts_json(&meeting, &ids, &name);
+        reply["contacts"] = plc::contacts_json(&meeting, &ids, &name, request.as_ref().is_some_and(|r| r.contact_pairs));
         for (k, b) in out.iter_mut().enumerate() {
             for (face, covered, whole) in plc::covered(&meeting, k) {
                 if let Some(n) = tables[k].iter().position(|f| f.index == face) {
@@ -2038,7 +2038,7 @@ impl Features {
             };
             // PLC version 2 (contract version 6, section 8), curved edges and faces sampled.
             let request = request.expect("a meshing request");
-            let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points };
+            let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points, contact_pairs: request.contact_pairs };
             return match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
                 Ok(built) => {
                     reply["bodies"] = json!(out);
