@@ -106,16 +106,14 @@ column, with its number. Unit gates of the pieces:
 | Check | Registered | Measured | Verdict |
 |---|---|---|---|
 | T, the transfer: random fluid interface forces F and solid vertex fields v on a small duct, and the converged S and B L1 states | Σ F·(T v) = Σ (TᵀF)·v within 1e-12 relative | ≤ 3.3e-16 | met |
-| the extension of an affine motion held on the boundary: uniform stiffness on a Kuhn grid with its interior nodes moved at random (volumes 0.26 to 1 of the largest) and on a plain Kuhn grid; 1/volume on the plain grid (equal volumes) | reproduced within 1e-12 | 3.8e-16, 4.5e-16; 1.5e-16 | met |
-| the same with the 1/volume stiffness (the default) on the moved grid | reproduced within 1e-12 | 2.5e-2 | **registered, not met**: the gate does not hold for this operator on unequal volumes |
+| the extension of an affine motion held on the boundary, on a Kuhn grid with its interior nodes moved at random (volumes 0.26 to 1 of the largest) | reproduced within 1e-12 | uniform stiffness 3.8e-16; default 1/volume stiffness 2.5e-2 | uniform stiffness: met (3.8e-16); default 1/volume stiffness: 2.5e-2, **registered, not met** |
 | U, the St. Venant–Kirchhoff model and the vertex load | see [3D hyperelasticity](hyperelasticity3d.md#st-venantkirchhoff-model-and-vertex-loads) | | met |
 
-The 1/volume stiffness reproduces an affine motion only where the element volumes around a node are equal: the
-discrete equation of a node sums the element gradients of its hat function unweighted by volume, which do not
-cancel for unequal volumes. The uniform stiffness reproduces it on any mesh. The registered gate named no
-stiffness; it holds for the uniform one and fails for the default on unequal volumes, a property of the operator
-(the 2D extension's 1/area stiffness is the same). The mesh motion need not be affine for the coupling to be
-correct: it only has to be smooth and to keep the tetrahedra positive.
+The 1/volume stiffness does not reproduce an affine motion on unequal element volumes, a property of the operator:
+a node's equation sums the element gradients of its hat function unweighted by volume, which do not cancel there
+(on a plain Kuhn grid, whose volumes are equal, it reproduces one to 1.5e-16). It stays the default because it keeps
+the small cells near the interface well shaped (mesh quality); the coupling needs a smooth motion that keeps the
+tetrahedra positive, not an affine one. The uniform stiffness reproduces an affine motion on any mesh.
 
 **S, the slab reproduces 2D FSI1.** The 2D FSI1 mesh B1 of the 2D tests (1867 triangles) is extruded one layer of
 0.05 m by `meshine.extrude` and converted by `galerkin.from_mesher`: 5601 tetrahedra, 36,319 flow unknowns,
@@ -127,9 +125,9 @@ refinement on B2 (7468 triangles, about 140k unknowns, "gmres").
 
 | Check | Registered | Measured | Verdict |
 |---|---|---|---|
-| S-a, B1: u_x(A), u_y(A), drag, lift against 2D | each within 1 % | u_x +0.46 %, u_y −1.81 %, drag −0.008 %, lift −0.12 % | u_x, drag, lift met; u_y **registered, not met** (1.81 %) |
-| S-b, the 3D–2D difference at B2 against B1, each quantity | smaller at B2 | no B2 state: the registered "gmres" flow solve fails in the first coupling iteration | **not decidable** |
-| S-c, max \|u_z\| / max \|u\| of the fluid | ≤ 1e-2 at B1 and B2, smaller at B2 | B1 1.55e-3; no B2 state | B1 met; B2 part **not decidable** |
+| S-a, B1: u_x(A), u_y(A), drag, lift against 2D | each within 1 % | u_x +0.46 %, u_y −1.81 %, drag −0.008 %, lift −0.12 % | u_x, drag, lift met; u_y **registered, not met** (1.81 %; cause: the flow's load on the bar, whose lift is 0.85 % lower on the slab) |
+| S-b, the 3D–2D difference at B2 against B1, each quantity | smaller at B2 | no B2 state | **not decidable**: the iterative solve stalls on this mesh (edge ratio 43.6; the engine is validated to 4) |
+| S-c, max \|u_z\| / max \|u\| of the fluid | ≤ 1e-2 at B1 and B2, smaller at B2 | B1 1.55e-3; no B2 state | B1 met; B2 part **not decidable**: the iterative solve stalls on this mesh (edge ratio 43.6; the engine is validated to 4) |
 | F1, the sum of the solid's loads against the fluid's interface force | ≤ 1e-13 per component, relative to the total | 8.6e-16 | met |
 | F2, the solid's internal force on its free interface components against the applied load; the support reactions against the total load | ≤ 1e-9 of the load norm | 2.8e-13; 4.2e-14 | met |
 | F3, the flow solver's normalized residual at the coupled state | ≤ 1e-10 | 8.3e-13 | met |
@@ -151,7 +149,12 @@ Newton target 6.7e-11, after 21 minutes. The slab's cells are stretched: the dep
 1 mm near the body gives an edge ratio of 43.6 (20.6 on B1), and `solve_navier_stokes_3d` does not validate "gmres"
 above 4. "direct" there is estimated at about 14 GiB, beyond the registered 4 GB. So S-b and the B2 part of S-c are
 not decidable as registered; the 2D reference at B2 (u_x 2.26923e-5, u_y 8.13825e-4, drag 14.28984, lift 0.764612)
-was computed.
+was computed. A second registration, made after the B1 results, asked for the B2 footprint extruded into enough
+layers that every tetrahedron's edge ratio is at most 4, within 4 GB. A check of the mesh alone, before any solve,
+shows that no number of equal layers reaches it: the footprint's edges range from 1.1 mm to 54 mm, so a layer
+thickness suits only part of it; the smallest edge ratio, 7.25, comes with layers of about 7.6 mm, and 6 or 7 layers
+(edge ratio 7.8, 7.7) give 600,000 to 700,000 flow unknowns. It was not run. `solve_fsi_steady_3d` now warns before
+the first solve when "gmres" meets an edge ratio above 4.
 
 **B, Richter's plate in a duct.** Th. Richter, CMAME 223–224 (2012) 28–42: the duct (0, 1.5) × (0, 0.4) × (−0.4, 0.4)
 m and the plate (0.4, 0.5) × (0, 0.2) × (−0.2, 0.2) clamped to the floor; the half z ≤ 0 is computed with symmetry
@@ -202,7 +205,7 @@ by the same coupling with no change of settings.
 | Fault | Run | Registered to be caught by | Outcome |
 |---|---|---|---|
 | the mesh not moved | S at B1 | S-a, lift beyond 1 % | caught: lift 44.8 % off (u_y +84 %) |
-| the force sign flipped | S at B1 | S-a, u_y of the wrong sign | caught otherwise: no coupled state; the coupling oscillates and the moved mesh inverts a tetrahedron in iteration 31 (FsiConvergenceError) |
+| the force sign flipped | S at B1 | S-a, u_y of the wrong sign | caught (by a convergence failure): no coupled state; the coupling oscillates and the moved mesh inverts a tetrahedron in iteration 31 (FsiConvergenceError). The prediction, a u_y of the wrong sign, was wrong |
 | the viscous force left out of the interface force | S at B1 | S-a, drag | caught: drag 47.0 % off (and F4 3.5) |
 | the solid's sides free (plane stress) | S at B1 | S-a, u_y by about 1 − ν² | caught: u_y +4.5 % against 2D (+6.4 % against the correct slab), less than the plane-stress 19 %: the bar is 2.5 times wider than thick |
 | the half-domain force doubled | B L1 | B, drag about 2 × | caught: 2.7255 N, +105 % |
@@ -232,10 +235,11 @@ Measured on one thread (Linux, OPENBLAS/OMP_NUM_THREADS=1, four processes on fou
 - **B is in effect one-way coupled.** Its displacement (6e-5 m on a plate 0.1 m thick, strain 2e-4) is too small to
   test the mesh motion, large deformation or the nonlinearity of St. Venant–Kirchhoff; B-soft covers those, with
   no published reference (self-convergence only).
-- S-a for u_y(A) is registered and not met at B1 (−1.81 % against 1 %); S-b, which was to show that difference fall on B2, is not decidable: the slab of B2 has no "gmres" solution (below).
-- S at B2 could not be run as registered: "gmres" does not converge on the stretched cells of a one-layer slab
-  (edge ratio 43.6), and "direct" would need about 14 GiB. A thin slab needs "direct" or a mesh with more, thinner
-  layers.
+- S-a for u_y(A) is registered and not met at B1 (−1.81 % against 1 %; the flow's load on the bar). S-b, which was to
+  show that difference fall on B2, is not decidable: the iterative solve stalls on the B2 slab (edge ratio 43.6; the
+  engine is validated to 4), and "direct" would need about 14 GiB. Equal layers cannot bring a footprint whose edges
+  range by a factor of 47 to an edge ratio of 4 (the best is 7.25). A thin slab with a graded footprint needs
+  "direct".
 - The cost is that of one flow solve per coupling iteration (each started from the previous velocity) plus one solid
   Newton solve; see [Cost](#cost). "direct" is limited by memory: above 150,000 flow unknowns the solver warns with
   the estimate; use "gmres" there.
