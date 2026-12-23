@@ -1002,9 +1002,13 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # until then.
     # W-WAVELENGTH-MESH of em.driven3d (elements too long for the wavelength): 188 and 100 until then.
     # W-TEMPERATURE-OUTSIDE-DATA of the conjugate heat and buoyant kinds (a solved temperature outside its data): 187 and 100 until then.
-    assert len(codes) == 190
+    # W-TEMPERATURE-OUTSIDE-DATA of the conjugate heat and buoyant kinds (a solved temperature outside its data): 137 and 61 until then.
+    # W-TEMPERATURE-OUTSIDE-DATA of the conjugate heat and buoyant kinds (a solved temperature outside its data): 188 and 101 until then.
+    # W-CONTACT-MISSED of mechanics.contact2d and contact3d (a contact between the slave nodes): 188 and 101 until then.
+    # W-CONTACT-COARSE of mechanics.contact2d and contact3d (a patch of too few nodes): 188 and 101 until then.
+    assert len(codes) == 192
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 102
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 104
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
