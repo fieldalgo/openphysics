@@ -213,6 +213,63 @@ def test_solid_layers_are_counted_from_the_surface():
     assert solid_layers(strip, np.array([0, 1]), 8) == 3 and solid_layers(strip, np.arange(8), 8) == 0
 
 
+def block_document(size):
+    """Independent review: a 10 um square of the elastomer, held on top only, 10 um over the ground."""
+    d = copy.deepcopy(EXAMPLES["em_rippling_layer"])
+    cell, p = d["geometry"]["components"]["cell"], d["physics"]["actuator"]
+    cell["domain"]["xmax"] = 40
+    cell["features"][0].update(x=15, w=10)
+    p["prescribed_displacement"] = {"top": {"x": "0 um", "y": "0 um"}}
+    del p["sliding_boundary"], p["maximum_travel"]
+    p["prescribed_electric_potential"] = {"unit": "V", "values": [500, 2000]}
+    d["mesh"]["element_size"] = f"{size} um"
+    return d
+
+
+def soft_block(size):
+    return run(block_document(size))
+
+
+@pytest.fixture(scope="module")
+def coarse_block():
+    return soft_block(5)
+
+
+def check_block(r):
+    s = r.summary()
+    assert codes(r) == ["W-ACTUATION-CORNERS", "W-ACTUATION-ABOVE-LIMIT"]
+    end = s["stability"]["curve_end"]
+    assert end["reason"] == "solver_stopped" and end["travel"] < 0.6 and "the curve stopped at travel" in end["detail"]
+    assert [row["status"] for row in s["voltages"]] == ["stable", "no_stable_equilibrium"]
+    edges, near = s["stability"]["surface_edge_count"], s["stability"]["surface_edges_near_corners"]
+    assert 0 < near < edges and f"{near} of {edges} surface edges" in s["stability"]["ripples_note"]
+    return s["stability"]["usable_limit"]["electric_potential"]["value"]
+
+
+def test_a_soft_block_with_corners_keeps_its_limit_and_warns(coarse_block):
+    """The curve cannot be followed to maximum_travel, but the limit was found before: it is the answer."""
+    assert check_block(coarse_block) == pytest.approx(1440, rel=1e-3)
+
+
+@pytest.mark.slow
+def test_the_limit_of_a_soft_block_with_corners_does_not_converge():
+    """What the warning says; the numbers of the page."""
+    assert [check_block(soft_block(size)) for size in (2.5, 1.7)] == pytest.approx([1055, 1013], rel=1e-3)
+
+
+def test_corners_of_a_stiff_solid_do_not_warn_and_without_judged_edges_the_note_says_so(coarse_block):
+    r = coarse_block
+    stiff = dataclasses.replace(r, solver_arguments={**r.solver_arguments, "youngs_modulus": 169e9})
+    assert r.pressure_over_modulus > 1e-2 and stiff.pressure_over_modulus < 1e-3
+    stiff.doc = Document.from_dict(block_document(5))
+    stiff.doc.validate()
+    stiff.flag()
+    assert any(d.code == "W-ACTUATION-ABOVE-LIMIT" for d in stiff.doc.diagnostics)
+    assert not any(d.code == "W-ACTUATION-CORNERS" for d in stiff.doc.diagnostics)
+    whole = dataclasses.replace(r.curve, surface_edges_near_corners=r.curve.surface_edge_count)
+    assert dataclasses.replace(r, curve=whole).stability()["ripples_note"].startswith("short ripples are not judged at all")
+
+
 @pytest.mark.slow
 def test_ripples_with_a_gap_much_coarser_than_the_solid():
     """Independent review: solid 0.6 um, gap 5 um. The mesh's own limit is 0.65 of the maximum; the usable one was 0.836 while
