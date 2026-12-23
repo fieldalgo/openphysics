@@ -412,7 +412,7 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
         first = min(first, level) if not rows else first
         rows.append((level, carried, float(np.linalg.norm(x[vertices], axis=1).max()), *reaction, work,
                      energy_now, dissipated, released))
-        if len(rows) > patience and max(row[1] for row in rows[-patience:]) < ratio * peak:
+        if len(rows) > patience and peak > 0 and max(row[1] for row in rows[-patience:]) < ratio * peak:
             end = "load_drop"
             break
         if len(rows) == step_limit:
