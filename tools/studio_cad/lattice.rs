@@ -15,6 +15,7 @@
 use kernel::api::record::Vec3;
 use solidcraft_kernel as kernel;
 use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
+use std::collections::HashMap;
 use std::f64::consts::PI;
 
 /// A plane coordinate the triangulation takes: a value it refuses for being too small (not 0 and below
@@ -325,6 +326,75 @@ pub fn eligible(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f
         return Err(NotLattice::Area);
     }
     Ok(())
+}
+
+/// The triangles of a face on the sphere about `center` of `radius` whose boundary is `loops`, from its boundary
+/// samples and the points `inner` on it alone: a constrained Delaunay triangulation in the stereographic plane from
+/// the point of the sphere opposite the loops' mean direction (conformal, so angles there are the sphere's to
+/// first order), the triangles inside the loops kept, as `add` numbers the inner points. Their sense is the
+/// caller's to set. `None` where the loops reach the projection's pole or cross each other in the plane.
+pub fn sphere_patch(
+    center: Vec3,
+    radius: f64,
+    loops: &[Vec<(u32, Vec3)>],
+    inner: &[Vec3],
+    add: &mut dyn FnMut(Vec3) -> u32,
+) -> Option<Vec<[u32; 3]>> {
+    let mid = loops.iter().flatten().fold(Vec3::new(0., 0., 0.), |a, &(_, p)| a + (p - center));
+    let u = unit(mid)?;
+    let seed = if u.x.abs() < 0.9 { Vec3::new(1., 0., 0.) } else { Vec3::new(0., 1., 0.) };
+    let e1 = unit(seed - u * dot(seed, u))?;
+    let e2 = cross(u, e1);
+    let plane = |p: Vec3| -> Option<(f64, f64)> {
+        let d = unit(p - center)?;
+        let den = 1. + dot(d, u);
+        (den > 1e-6).then(|| (radius * dot(d, e1) / den, radius * dot(d, e2) / den))
+    };
+    let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
+    let mut vertex_of: HashMap<usize, u32> = HashMap::new();
+    let mut polys: Vec<Vec<(f64, f64)>> = Vec::new();
+    for l in loops {
+        let mut poly = Vec::new();
+        let mut handles = Vec::new();
+        for &(v, p) in l {
+            let (x, y) = plane(p)?;
+            let h = cdt.insert(Point2::new(x, y)).ok()?;
+            vertex_of.entry(h.index()).or_insert(v);
+            handles.push(h);
+            poly.push((x, y));
+        }
+        for k in 0..handles.len() {
+            let (a, b) = (handles[k], handles[(k + 1) % handles.len()]);
+            if a == b {
+                continue;
+            }
+            if !cdt.can_add_constraint(a, b) {
+                return None;
+            }
+            cdt.add_constraint(a, b);
+        }
+        polys.push(poly);
+    }
+    for &p in inner {
+        let Some((x, y)) = plane(p) else { continue };
+        if !inside(&polys, x, y) {
+            continue;
+        }
+        let Ok(h) = cdt.insert(Point2::new(x, y)) else { continue };
+        if !vertex_of.contains_key(&h.index()) {
+            vertex_of.insert(h.index(), add(p));
+        }
+    }
+    let mut out = Vec::new();
+    for face in cdt.inner_faces() {
+        let [a, b, c] = face.vertices();
+        let (pa, pb, pc) = (a.position(), b.position(), c.position());
+        if !inside(&polys, (pa.x + pb.x + pc.x) / 3., (pa.y + pb.y + pc.y) / 3.) {
+            continue;
+        }
+        out.push([vertex_of[&a.fix().index()], vertex_of[&b.fix().index()], vertex_of[&c.fix().index()]]);
+    }
+    (!out.is_empty()).then_some(out)
 }
 
 /// Even-odd test of `(x, y)` against polygons.
@@ -1580,6 +1650,47 @@ mod tests {
     use super::level;
     use solidcraft_kernel as kernel;
     use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
+
+    #[test]
+    fn a_sphere_patch_is_triangulated_from_its_boundary_and_its_inner_points_on_it() {
+        use super::{cross, len, sphere_patch};
+        use kernel::api::record::Vec3;
+        // an octant of the sphere of radius 5 about the origin: three quarter circles, 8 pieces each
+        let r = 5.;
+        let at = |a: f64, b: f64| Vec3::new(r * a.cos() * b.cos(), r * a.cos() * b.sin(), r * a.sin());
+        let q = std::f64::consts::FRAC_PI_2;
+        let mut ring: Vec<(u32, Vec3)> = Vec::new();
+        for k in 0..8 {
+            ring.push((ring.len() as u32, at(0., q * k as f64 / 8.))); // equator, x to y
+        }
+        for k in 0..8 {
+            ring.push((ring.len() as u32, at(q * k as f64 / 8., q))); // meridian up from y
+        }
+        for k in 0..8 {
+            ring.push((ring.len() as u32, at(q - q * k as f64 / 8., 0.))); // meridian down to x
+        }
+        let first = ring.len() as u32;
+        // points on the face, and one beyond its equator (to be left out)
+        let inner = [at(0.4, 0.4), at(0.9, 1.0), at(0.2, 1.2), at(-0.1, 0.7)];
+        let mut points: Vec<Vec3> = ring.iter().map(|&(_, p)| p).collect();
+        let mut added = Vec::new();
+        let tris = sphere_patch(Vec3::new(0., 0., 0.), r, &[ring], &inner, &mut |p| {
+            added.push(p);
+            points.push(p);
+            first + added.len() as u32 - 1
+        })
+        .expect("triangulated");
+        assert_eq!(added.len(), 3, "the point beyond the equator is left out");
+        assert!(added.iter().all(|p| p.z > 0.));
+        let area: f64 = tris.iter().map(|t| {
+            let [a, b, c] = t.map(|v| points[v as usize]);
+            len(cross(b - a, c - a)) / 2.
+        }).sum();
+        // the octant's area is pi r^2 / 2 = 39.27; the flat triangles fall short of it, by their sagitta
+        assert!(area > 33. && area < 39.27, "area {area}");
+        let used: std::collections::HashSet<u32> = tris.iter().flatten().copied().collect();
+        assert_eq!(used.len(), points.len(), "every boundary sample and inner point is a corner");
+    }
 
     #[test]
     fn a_cap_vertex_entered_twice_keeps_its_first_position() {
