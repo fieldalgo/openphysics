@@ -1063,9 +1063,13 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # and 66 until then.
     # W-FRAME-ENGINE of the same kind (any other warning of the frame engine, its text verbatim): 143 and 67 until then.
     # W-BIFURCATION-BELOW-LOAD of the same kind (a bifurcation below the full load): 219 and 130 until then.
-    assert len(codes) == 221
+    # W-BIFURCATION-BELOW-LOAD of the same kind (a bifurcation below the full load): 144 and 68 until then.
+    # W-PATH-END-UNSTABLE and W-PATH-BRANCH-UNSURE of the same kind (an arc-length path that ends on an unstable
+    # state; an arc-length step at the minimum arc length that fails the branch-continuity test): 220 and 131 until
+    # then.
+    assert len(codes) == 223
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 132
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 134
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1605,7 +1609,8 @@ FINITE_PLASTICITY_DOCUMENT_MENUS = {"inverse_plastic_right_cauchy_green": ("1",)
 # each member per state, and the load factor of each critical point (results).
 FRAME_LARGE_DISPLACEMENT_MENUS = {"end_force": ("mN", "N", "kN"), "end_moment": ("N mm", "N m"),
                                   "critical_point_load_factor": ("1",),
-                                  "critical_point_displacement": ("pm", "nm", "um", "mm", "m", "in", "mil")}
+                                  "critical_point_displacement": ("pm", "nm", "um", "mm", "m", "in", "mil"),
+                                  "negative_eigenvalue_count": ("1",)}
 #: galerkin.thin_film: the inputs of a liquid or gas film, and its outputs
 THIN_FILM_MENUS = {**dict.fromkeys(("pressure", "cavitation_pressure"), ("Pa", "kPa", "MPa", "bar", "psi")), "film_fraction": ("1",), "film_gap_rate": ("m/s",), "accommodation_coefficient": ("1",),
                    "mean_free_path": ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil")}
@@ -2792,7 +2797,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # and critical_point_displacement, the nodal displacement at each critical point (a result): 811 and 811 until
     # then.
     assert units.quantity("critical_point_displacement").places == ("result",)
-    assert len(units._ENTRIES) == 812 and len(names) == 812
+    # and negative_eigenvalue_count, the number of negative eigenvalues of the symmetric tangent at each state, -1
+    # where not determined (a result): 812 and 812 until then.
+    assert units.quantity("negative_eigenvalue_count").places == ("result",)
+    assert len(units._ENTRIES) == 813 and len(names) == 813
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
