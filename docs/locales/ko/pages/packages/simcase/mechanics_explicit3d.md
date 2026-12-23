@@ -53,6 +53,7 @@ result.save("out/impact")                          # summary.json, fields.npz, h
   - 두 영역이 함께 쓰는 절점은 값이 하나이므로, 맞닿은 영역은 같은 값으로 시작해야 합니다.
 - **하중:** `traction: {boundary: load}`와 `body_force_density: load`. 하중은 벡터이거나
   `{"value": vector, "factor": drive}`이고, 구동은 무차원입니다. 하중은 기준 형상 위의 고정 하중입니다. 지지나 지정 운동이 움직임을 정한 면의 그 성분 견인력은 거부합니다.
+  메시 면을 공유하는 두 이름에 견인력이나 접촉을 함께 줄 수 없습니다.
 - `mass_proportional_damping_coefficient`(1/s).
 - **`contact: {name: {...}}`:**
   - `boundary`;

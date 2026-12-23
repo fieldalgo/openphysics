@@ -55,6 +55,7 @@ Each material gives `youngs_modulus`, `poisson_ratio` and `mass_density`.
 - **Loads:** `traction: {boundary: load}` and `body_force_density: load`. A load is a vector, or
   `{"value": vector, "factor": drive}`, where the drive is dimensionless. Loads are dead loads on the reference
   configuration. A traction component on faces whose motion a support or a prescribed motion gives is refused.
+  Two names that share mesh faces may not both carry a traction or a contact.
 - `mass_proportional_damping_coefficient` (1/s).
 - **`contact: {name: {...}}`:**
   - `boundary`;

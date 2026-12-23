@@ -1369,38 +1369,25 @@ def _outward_signs(mesh, faces, axis):
     return np.array(signs)
 
 
-def refuse_held_loads(path, faces_of, traction, fixed, by_key, support_faces, own_faces=False):
-    """Refuse a load with a nonzero component on a triangle whose three nodes that component's supports hold: it would move nothing.
-    ``faces_of``, ``traction``: {(kind, name): (F, 3) faces}, {(kind, name): [x, y, z]}; ``fixed``: the held (node, component) pairs;
-    ``by_key``: {support: its pairs}; ``support_faces``: {support: the face keys it covers}. ``own_faces``: only on faces of a support, so that a
-    corner triangle between two held sides keeps its load."""
-    holder = {pair: key for key, pairs in by_key.items() for pair in pairs}
+def refuse_held_loads(path, faces_of, traction, axes, support_faces):
+    """Refuse a load with a nonzero component on faces of a support that holds that component: it would move nothing. A corner triangle whose
+    nodes lie on two or three held sides is no face of a support and keeps its load. ``faces_of``, ``traction``: {(kind, name): (F, 3) faces},
+    {(kind, name): [x, y, z]}; ``axes``: {support: the components it holds}; ``support_faces``: {support: its face keys}."""
     for (kind, key), faces in faces_of.items():
+        own = thermal3d_natural.face_keys(faces)
         for c in range(3):
-            if traction[(kind, key)][c] == 0:
-                continue
-            held = np.array([[(int(n), c) in fixed for n in tri] for tri in np.asarray(faces)]).all(axis=1)
-            if own_faces:
-                covered = set().union(*(support_faces[k] for k in by_key if c in _held(by_key[k])))
-                held &= np.array([tuple(sorted(tri)) in covered for tri in np.asarray(faces).tolist()], dtype=bool)
-            if held.any():
-                tri = np.asarray(faces)[np.argmax(held)]
-                # the support whose faces the triangle is one of, else the one holding most of its nodes
-                owner = next((k for k in by_key if c in _held(by_key[k]) and tuple(sorted(tri.tolist()))
-                              in support_faces[k]), None)
-                if owner is None:
-                    owners = [holder[(int(n), c)] for n in tri]
-                    owner = max(dict.fromkeys(owners), key=owners.count)
+            owner = next((k for k, comps in axes.items() if c in comps and own & support_faces[k]), None)
+            if traction[(kind, key)][c] != 0 and owner is not None:
                 _refuse(f"{path}.{kind}.{key}: loads the {'xyz'[c]} component of a face whose {'xyz'[c]} "
                         f"displacement support {owner!r} holds", f"{path}.{kind}.{key}")
 
 
-def _load_inputs(doc, mesh, built, fixed, by_key):
+def _load_inputs(doc, mesh, built, axes):
     """``(traction {tag: [x, y, z] Pa}, the mesh the tags are on)``: a traction as given, a gauge pressure p on
     a plane face normal to axis a as the constant traction -p s e_a (s the outward sign along a). A name that
     is not a face tag of the mesh is added as a tag of a shallow copy (the nodes and tetrahedra are shared).
     Refused: a pressure on a face that is not one plane normal to x, y or z; two load names sharing a mesh
-    triangle; a load with a nonzero component on a triangle whose three nodes that component's supports hold."""
+    triangle; a load with a nonzero component on faces of a support that holds it (``axes``: {support: its components})."""
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
     extra, traction, faces_of = {}, {}, {}
@@ -1430,8 +1417,8 @@ def _load_inputs(doc, mesh, built, fixed, by_key):
                 _refuse(f"{path}: {a[1]!r} and {b[1]!r} share mesh faces and both carry a traction or gauge "
                         "pressure; give that face one entry", path)
     support_faces = {key: thermal3d_natural.face_keys(thermal3d_natural.selection_faces(doc, mesh, built, key))
-                     for key in by_key}
-    refuse_held_loads(path, faces_of, traction, fixed, by_key, support_faces)
+                     for key in axes}
+    refuse_held_loads(path, faces_of, traction, axes, support_faces)
     out = {}
     for (kind, key), t in traction.items():
         tag = _tag(doc, mesh, built, key, extra)
@@ -1518,9 +1505,9 @@ def check_elasticity3d(document, mesh) -> None:
     a body free to move or turn, and the load rules on the mesh. Nothing is solved."""
     doc, mesh, route, built = _accepted(document, mesh, "check_elasticity3d", ELASTIC)
     check_size(mesh)
-    fixed, by_key, _axes = support_inputs(doc, mesh, built)
+    fixed, _by_key, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
-    _load_inputs(doc, mesh, built, fixed, by_key)
+    _load_inputs(doc, mesh, built, axes)
 
 
 def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
@@ -1531,7 +1518,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
     check_size(mesh)
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
-    traction, load_mesh = _load_inputs(doc, mesh, built, fixed, supports)
+    traction, load_mesh = _load_inputs(doc, mesh, built, axes)
     kwargs = elastic_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
@@ -2189,9 +2176,9 @@ def check_buckling3d(document, mesh) -> None:
     bound, the supports, a free motion, the loads, and a mode count above the free displacement components."""
     doc, mesh, route, built = _accepted(document, mesh, "check_buckling3d", BUCKLING)
     check_size(mesh, _modes_bound())
-    fixed, supports, _axes = support_inputs(doc, mesh, built)
+    fixed, _by_key, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
-    _load_inputs(doc, mesh, built, fixed, supports)
+    _load_inputs(doc, mesh, built, axes)
     _check_mode_count(doc, mesh, fixed)
 
 
@@ -2211,7 +2198,7 @@ def _solve_buckling(doc, mesh, route, built, t_mesh, verbose):
         check_size(mesh, _modes_bound())
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
-    traction, load_mesh = _load_inputs(doc, mesh, built, fixed, supports)
+    traction, load_mesh = _load_inputs(doc, mesh, built, axes)
     if quadratic is not None:              # every ten-node dof of a support's faces (stage-1 lifting)
         fixed, supports, axes = support_inputs(doc, mesh, built, quadratic)
     _check_mode_count(doc, mesh, fixed, quadratic)
@@ -2610,9 +2597,9 @@ def check_harmonic3d(document, mesh) -> None:
     doc, mesh, route, built = _accepted(document, mesh, "check_harmonic3d", HARMONIC)
     check_size(mesh, _modes_bound())
     _check_harmonic_size(doc, mesh)
-    fixed, supports, _axes = support_inputs(doc, mesh, built)
+    fixed, _by_key, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
-    _load_inputs(doc, mesh, built, fixed, supports)
+    _load_inputs(doc, mesh, built, axes)
 
 
 def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
@@ -2625,7 +2612,7 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
     _check_harmonic_size(doc, mesh)
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
-    traction, load_mesh = _load_inputs(doc, mesh, built, fixed, supports)
+    traction, load_mesh = _load_inputs(doc, mesh, built, axes)
     kwargs = harmonic_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
@@ -2986,9 +2973,9 @@ def check_transient3d(document, mesh) -> None:
     doc, mesh, route, built = _accepted(document, mesh, "check_transient3d", TRANSIENT)
     check_size(mesh, _modes_bound())
     _check_transient_size(doc, mesh)
-    fixed, supports, _axes = support_inputs(doc, mesh, built)
+    fixed, _by_key, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
-    _load_inputs(doc, mesh, built, fixed, supports)
+    _load_inputs(doc, mesh, built, axes)
 
 
 def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
@@ -3001,7 +2988,7 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     _check_transient_size(doc, mesh)
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
-    traction, load_mesh = _load_inputs(doc, mesh, built, fixed, supports)
+    traction, load_mesh = _load_inputs(doc, mesh, built, axes)
     kwargs = transient_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
@@ -3416,8 +3403,8 @@ def vibro_inputs(doc, mesh, built):
                 _refuse(f"{path}: {a[1]!r} and {b[1]!r} share mesh faces and both carry a load or an acoustic "
                         "condition; give that face one entry", path)
     mechanical = {k: f for k, f in used.items() if k[0] not in ACOUSTIC_KEYS}
-    refuse_held_loads(path, mechanical, {k: traction[f"solid:{k[1]}"] for k in mechanical}, owned, by_key,
-                      {key: thermal3d_natural.face_keys(faces_of("supports", key, "solid")) for key in by_key}, own_faces=True)
+    refuse_held_loads(path, mechanical, {k: traction[f"solid:{k[1]}"] for k in mechanical}, axes,
+                      {key: thermal3d_natural.face_keys(faces_of("supports", key, "solid")) for key in axes})
     load_mesh = copy.copy(mesh)
     load_mesh.tagged_faces = _retagged(mesh.tagged_faces, extra)
     load_mesh.boundary = {tag: np.unique(faces) for tag, faces in load_mesh.tagged_faces.items()}
