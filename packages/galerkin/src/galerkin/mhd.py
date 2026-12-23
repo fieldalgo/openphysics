@@ -1,0 +1,257 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Steady laminar flow of a liquid metal in a magnetic field, planar 2D, at low magnetic Reynolds number.
+
+The given field is not changed by the currents. Taylor-Hood velocity and pressure are solved together with the
+current. The field lies either in the plane, and the current flows out of the plane under one spanwise electric
+field, or it is normal to the plane, and the current closes in the plane; the current is then linear in each
+triangle, exactly divergence free in it and continuous across the edges.
+Not covered: thin conducting walls (only the fully developed ``galerkin.mhd_duct`` has them), heat, turbulence, time.
+Equations, limits and measured errors: docs/packages/galerkin/mhd.md. 3D: ``galerkin.mhd3d``.
+
+SI units per metre of depth, NumPy values only.
+"""
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+
+from . import _navier_stokes_common as _flow
+from . import _p2_geometry as _p2
+from . import _stokes_common as _stokes
+from ._mhd_common import (FlowSystem, MhdConvergenceError, PotentialTrace, SpanwiseField, face_table, power_imbalance,
+                          read_electrodes, solve_coupled)
+from ._mhd_layers import MhdLayerWarning, count_layers, warn_layers
+from ._public import ResultSurface, refuse_text
+from .core.checks import finite_scalar, readonly_copy, real_array, refuse_live
+from .core.triangles import triangle_geometry
+from .materials import region_property
+from .mesh import Mesh
+
+__all__ = ["MhdConvergenceError", "MhdFlowResult", "MhdLayerWarning", "solve_mhd_flow"]
+
+MAX_UNKNOWNS = 500_000
+
+
+@dataclass(frozen=True)
+class MhdFlowResult(ResultSurface):
+    """The flow of ``solve_mhd_flow``, per metre of depth.
+
+    ``velocity`` (N + E, 2) m/s at the nodes, then at the midpoints of ``edges``; ``pressure`` (N,) Pa.
+    ``current_density`` (M, 3) A/m^2 is the mean in each triangle, (0, 0, Jz) for a field in the plane.
+    ``spanwise_electric_field`` in V/m is the one electric field out of the plane, 0 for a field out of the plane;
+    ``electric_potential`` (M,) V is the mean in each triangle, of mean zero over the plane when no potential is
+    prescribed, and zero for a field in the plane.
+    ``reaction_current_per_depth`` {electrode: A/m} is positive into the fluid. ``volumetric_flow_rate_per_depth`` {tag:
+    m^2/s} is positive outward and ``wall_shear_stress`` {tag: (E_tag,) Pa} as in ``galerkin.stokes``.
+    ``charge_imbalance`` is the largest net current of a triangle over sigma max|u| max|B| times the longest edge, and
+    ``power_imbalance`` the gap in the balance of boundary work, supplied electric power, viscous and Joule power and
+    convected kinetic energy over the largest of them. ``newton_residuals`` has every step, Picard first.
+    ``hartmann_layer_cells`` and ``side_layer_cells`` {tag: cells across the layer} as in ``galerkin.mhd_duct``.
+    """
+
+    mesh: Mesh
+    velocity: np.ndarray
+    edges: np.ndarray
+    pressure: np.ndarray
+    current_density: np.ndarray
+    electric_potential: np.ndarray
+    spanwise_electric_field: float
+    reaction_current_per_depth: dict
+    volumetric_flow_rate_per_depth: dict
+    wall_shear_stress: dict
+    viscous_dissipation_per_depth: float
+    joule_power_per_depth: float
+    inward_electric_power_per_depth: float
+    charge_imbalance: float
+    power_imbalance: float
+    hartmann_layer_cells: dict
+    side_layer_cells: dict
+    newton_residuals: tuple
+    iteration_count: int
+
+    BASIS = "planar"
+    PER_DEPTH_KIND = "flow rates, currents and powers"
+    UNITS = MappingProxyType({
+        "velocity": "m/s", "pressure": "Pa", "current_density": "A/m^2", "electric_potential": "V",
+        "spanwise_electric_field": "V/m", "reaction_current_per_depth": "A/m",
+        "volumetric_flow_rate_per_depth": "m^2/s", "wall_shear_stress": "Pa", "viscous_dissipation_per_depth": "W/m",
+        "joule_power_per_depth": "W/m", "inward_electric_power_per_depth": "W/m", "iteration_count": "1"})
+
+
+def _field(value, points):
+    """(..., 3) T at (..., 2) points of a constant (Bx, By, Bz) or a callback(x, y) -> (..., 3)."""
+    name = "magnetic_flux_density"
+    refuse_text(name, value)
+    out = real_array(value(points[..., 0], points[..., 1]) if callable(value) else value, name)
+    if out.shape != ((*points.shape[:-1], 3) if callable(value) else (3,)):
+        raise ValueError(f"{name} must be (Bx, By, Bz), or a callback(x, y) -> (..., 3)")
+    return np.broadcast_to(out, (*points.shape[:-1], 3))
+
+
+def _flow_system(problem, start):
+    n2 = problem.n2
+    fixed = np.concatenate([problem.fixed, problem.fixed+n2])
+    values = np.zeros(2*n2)
+    if len(problem.fixed):
+        held = np.array([problem.held[k] for k in problem.fixed.tolist()])
+        values[problem.fixed], values[problem.fixed+n2] = held[:, 0], held[:, 1]
+    enclosed = problem.enclosed()
+    if enclosed:
+        flux, scale = problem.boundary_flux(values), problem.boundary_flux(values, absolute=True)
+        if abs(flux) > max(1e-12*scale, problem.rounding_flux(values)):
+            raise ValueError("with velocity prescribed on the whole boundary it must carry zero net flux "
+                             f"(it carries {flux:.3e} m^2/s): incompressible flow has nowhere to go"
+                             + _stokes.rounded_mesh_hint(flux, problem.swept(values)))
+    inertia = bool(np.any(problem.rho > 0))
+    flow = FlowSystem(problem.A, problem.B, problem.load, values, np.setdiff1d(np.arange(2*n2), fixed), problem.mean,
+                      enclosed, problem.oseen if inertia else None, problem.newton_part if inertia else None)
+    if start is not None:
+        start = real_array(start, "initial_velocity")
+        if start.shape != (n2, 2):
+            raise ValueError(f"initial_velocity must be ({n2}, 2), as MhdFlowResult.velocity")
+        start = start.T.ravel()
+        start[fixed] = values[fixed]
+    return flow, start
+
+
+def _layers(mesh, problem, field, conductivity):
+    """The layer counts of the exterior edges without slip, for the part of the field in the plane."""
+    edges = problem.exterior
+    still = np.array([all(k in problem.held and not np.any(problem.held[k]) for k in (a, b, problem.space.edge_dof[
+        (min(a, b), max(a, b))])) for a, b in edges.tolist()], dtype=bool)
+    edges = edges[still]
+    names = {}
+    for tag, pairs in mesh.boundary_edges.items():
+        for a, b in np.asarray(pairs).reshape(-1, 2).tolist():
+            names.setdefault((min(a, b), max(a, b)), tag)
+    table = face_table(np.asarray(mesh.triangles))
+    faces = np.array([table.lookup[(min(a, b), max(a, b))] for a, b in edges.tolist()], dtype=int)
+    owner = table.owner[faces]
+    p = np.asarray(mesh.nodes)
+    tangent = p[edges[:, 1]]-p[edges[:, 0]]
+    length = np.hypot(*tangent.T)
+    normal = np.column_stack([tangent[:, 1], -tangent[:, 0]])/length[:, None] if len(edges) else np.zeros((0, 2))
+    b = _field(field, p[edges].mean(axis=1))[:, :2] if len(edges) else np.zeros((0, 2))
+    return count_layers(p, problem.t, [names.get((min(a, c), max(a, c)), "(untagged)") for a, c in edges.tolist()],
+                        edges, normal, owner, b, problem.mu[owner], conductivity[owner])
+
+
+def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, magnetic_flux_density,
+           prescribed_velocity, traction, body_force_density, spanwise_electric_field, prescribed_electric_potential,
+           floating_electrodes, initial_velocity, impressed_field=None):
+    """(problem, flow, electric, field, layers, solution) for ``solve_mhd_flow`` and the tests.
+
+    ``impressed_field``(x, y) -> (..., 2) V/m is a source in Ohm's law, for the tests.
+    """
+    _stokes.refuse(mass_density=mass_density, dynamic_viscosity=dynamic_viscosity,
+                   prescribed_velocity=prescribed_velocity, traction=traction, body_force_density=body_force_density,
+                   initial_velocity=initial_velocity)
+    for name, value in (("electrical_conductivity", electrical_conductivity),
+                        ("spanwise_electric_field", spanwise_electric_field)):
+        refuse_text(name, value)
+        refuse_live(value, name)
+    p, t, area, _boundary, _components, _labels = triangle_geometry(mesh)
+    conductivity = np.broadcast_to(np.asarray(region_property(
+        mesh, electrical_conductivity, "electrical_conductivity"), dtype=float), (len(t),))
+    if np.any(conductivity < 0):
+        raise ValueError("electrical_conductivity must be >= 0")
+    problem = _flow.NavierStokes(mesh, mass_density, dynamic_viscosity, prescribed_velocity, traction,
+                                  body_force_density)
+    field = _field(magnetic_flux_density, problem.points)
+    in_plane, normal = bool(np.any(field[..., :2])), bool(np.any(field[..., 2]))
+    if in_plane and normal:
+        raise ValueError("magnetic_flux_density must lie in the plane or be normal to it: with both, the current "
+                         "pushes the fluid out of the plane (use galerkin.mhd3d)")
+    planar_current = (normal or bool(prescribed_electric_potential) or bool(floating_electrodes)
+                      or impressed_field is not None) and np.any(conductivity > 0)
+    dofs = np.stack([problem.space.cells, problem.space.cells+problem.n2], axis=-1)
+    flow, start = _flow_system(problem, initial_velocity)
+    if planar_current:
+        if in_plane or spanwise_electric_field is not None:
+            raise ValueError("electrodes on the boundary belong to a field normal to the plane, "
+                             "spanwise_electric_field to a field in the plane")
+        if np.any(conductivity == 0):
+            raise ValueError("electrical_conductivity must be > 0 in every region, or 0 everywhere")
+        faces = face_table(t)
+
+        def faces_of(tag, name):
+            if not isinstance(tag, str) or tag not in mesh.boundary_edges:
+                raise ValueError(f"{name}: unknown boundary edge tag {tag!r}")
+            found = [faces.lookup.get((min(a, b), max(a, b)), -1)
+                     for a, b in np.asarray(mesh.boundary_edges[tag]).reshape(-1, 2).tolist()]
+            if not found or min(found) < 0:
+                raise ValueError(f"{name}: the tag {tag!r} must hold exterior edges only, at least one")
+            return np.array(found)
+        electrodes = read_electrodes(prescribed_electric_potential, floating_electrodes, faces_of)
+        gradients = _p2.affine_geometry(mesh)[0]
+        cross = field[..., 2, None, None]*np.array([[0.0, 1.0], [-1.0, 0.0]])
+        source = None if impressed_field is None else impressed_field(problem.points[..., 0], problem.points[..., 1])
+        electric = PotentialTrace(p, t, gradients, area, faces, conductivity=conductivity, cross=cross,
+                                  basis=problem.p2_values, barycentric=problem.p1_values, weights=problem.weights,
+                                  dofs=dofs, size=2*problem.n2, electrodes=electrodes, source=source)
+    else:
+        value = spanwise_electric_field
+        if value is not None:
+            value = finite_scalar(value, "spanwise_electric_field")
+        if not np.any(conductivity > 0):
+            value = 0.0
+        cross = np.stack([field[..., 1], -field[..., 0]], axis=-1)               # (u x B)_z = ux By - uy Bx
+        electric = SpanwiseField(conductivity=conductivity, cross=cross, basis=problem.p2_values,
+                                 weights=problem.weights, dofs=dofs, size=2*problem.n2, electric_field=value)
+    unknowns = 2*problem.n2+problem.n1+electric.trace_size
+    if unknowns > MAX_UNKNOWNS:
+        raise ValueError(f"the system has {unknowns} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
+    layers = _layers(mesh, problem, magnetic_flux_density, conductivity)
+    warn_layers(layers, stacklevel=3)
+    return problem, flow, electric, field, layers, solve_coupled(flow, electric, initial_velocity=start)
+
+
+def solve_mhd_flow(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, magnetic_flux_density,
+                   prescribed_velocity=None, traction=None, body_force_density=None, spanwise_electric_field=None,
+                   prescribed_electric_potential=None, floating_electrodes=(), initial_velocity=None) -> MhdFlowResult:
+    """Solve the steady flow and the current on a triangle mesh in metres, in SI, per metre of depth.
+
+    mass_density (>= 0; 0 leaves out inertia), dynamic_viscosity, prescribed_velocity, traction, body_force_density: as
+        in ``galerkin.navier_stokes.solve_navier_stokes``. The Lorentz force is added by the solver.
+    electrical_conductivity: S/m, a scalar or an exact region table, >= 0.
+    magnetic_flux_density: (Bx, By, Bz) in T, or a callback(x, y) -> (..., 3): in the plane (Bz = 0) or normal to it
+        (Bx = By = 0). Its divergence and curl are not checked.
+    spanwise_electric_field: with a field in the plane, the electric field out of the plane in V/m, 0 where the current
+        returns through perfect conductors far away; None (the default) finds the field without net current.
+    prescribed_electric_potential, floating_electrodes: with a field normal to the plane, {edge tag: V} (or a callback
+        of (n, 2) points) and groups of edge tags that are each one perfect conductor without net current. Every other
+        exterior edge insulates.
+    initial_velocity: (N + E, 2) m/s as ``MhdFlowResult.velocity``, or None to start from the flow without inertia.
+
+    Raises MhdConvergenceError when Picard then Newton do not reach a normalized residual of 1e-12, TypeError for text
+    and for JAX or PyTorch values, ValueError for other bad input; ``MhdLayerWarning`` names walls with too few cells.
+    """
+    problem, flow, electric, field, layers, (u, p, trace, history) = _solve(
+        mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity,
+        electrical_conductivity=electrical_conductivity, magnetic_flux_density=magnetic_flux_density,
+        prescribed_velocity=prescribed_velocity, traction=traction, body_force_density=body_force_density,
+        spanwise_electric_field=spanwise_electric_field, prescribed_electric_potential=prescribed_electric_potential,
+        floating_electrodes=floating_electrodes, initial_velocity=initial_velocity)
+    area = problem.weights.sum(axis=1)
+    current = electric.current(u, trace)
+    joule = electric.joule(current)
+    density, potential, spanwise, imbalance = np.zeros((len(area), 3)), np.zeros(len(area)), 0.0, 0.0
+    velocity = np.column_stack([u[:problem.n2], u[problem.n2:]])
+    if isinstance(electric, SpanwiseField):
+        density[:, 2] = np.sum(problem.weights*current, axis=1)/area
+        spanwise, currents = float(trace[0]), {}
+        supplied = spanwise*electric.net(current)
+    else:
+        density[:, :2] = current.mean(axis=1)
+        potential = electric.potential(u, trace)
+        if not electric.grounded:
+            potential = potential-float(area@potential)/float(area.sum())
+        currents, supplied = electric.electrode_currents(current, trace)
+        imbalance = electric.imbalance(current, np.max(np.hypot(*velocity.T))*np.max(abs(field)))
+    rates, shear = _stokes.boundary_summaries(problem, mesh, u)
+    return MhdFlowResult(
+        mesh, readonly_copy(velocity), readonly_copy(problem.space.edges), readonly_copy(p), readonly_copy(density),
+        readonly_copy(potential), spanwise, MappingProxyType(currents), rates, shear, problem.dissipation(u), joule,
+        float(supplied), imbalance, power_imbalance(flow, electric, u, p, trace, joule, supplied),
+        MappingProxyType(layers.hartmann), MappingProxyType(layers.side), tuple(history), len(history))
