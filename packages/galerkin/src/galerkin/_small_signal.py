@@ -58,19 +58,24 @@ def _abs_matvec(A, x):
     return np.bincount(A.rows, np.abs(A.values) * np.abs(x[A.cols]), minlength=A.shape[0])
 
 
-def _ordered_solve(A, B):
-    """``A x = B`` with the elimination order ``ORDER``; an exactly singular symmetric-order factor takes the
-    default solve (as the Newton step's ``galerkin._drift_diffusion._newton_solve``)."""
-    if ORDER == "default":
-        return _sparse_solve(A, B)
+def _factor(A):
+    """The SuperLU factor of ``A`` with the elimination order ``ORDER``; an exactly singular symmetric-order factor
+    takes the default options (as the Newton step's ``galerkin._drift_diffusion._newton_solve``). The factor also
+    serves the transposed solves of the adjoint rounding scale."""
     from scipy.sparse import coo_array
     from scipy.sparse.linalg import splu
     matrix = coo_array((A.values, (A.rows, A.cols)), shape=A.shape).tocsc()
+    if ORDER != "default":
+        try:
+            return splu(matrix, **_symmetric_order())
+        except RuntimeError:
+            pass
     try:
-        lu = splu(matrix, **_symmetric_order())
-    except RuntimeError:
-        return _sparse_solve(A, B)
-    return lu.solve(np.asarray(B, dtype=matrix.dtype))
+        return splu(matrix)
+    except RuntimeError as exc:
+        raise ValueError(f"singular sparse matrix: {exc}") from exc
+
+
 
 
 class Linearisation:
@@ -112,7 +117,9 @@ class Linearisation:
         A = CooMatrix(rows, cols, values / scale[rows], self.jac.shape)
         column = rhs.ndim == 1
         B = (rhs[:, None] if column else rhs) / scale[:, None]
-        x = _ordered_solve(A, B)
+        lu = _factor(A)
+        x = lu.solve(np.asarray(B, dtype=np.result_type(A.values, B)))
+        self._last = (s, lu, scale)
         residual = np.stack([_matvec(A, x[:, k]) - B[:, k] for k in range(B.shape[1])], axis=1) * scale[:, None]
         return (x[:, 0], residual[:, 0]) if column else (x, residual)
 
@@ -192,6 +199,29 @@ class Linearisation:
             out[name] = (cond + s * q, ROUNDING_FACTOR * EPS * scale)
         return out
 
+    def _adjoint_shares(self, R):
+        """(contacts, columns): the last solve's residual carried to each contact's current through its adjoint,
+        ``|mu_k|^T |r_j|`` with ``(J + s M)_eq^T mu_k = c_k``, ``c_k`` the contact's current functional (``terminal``)
+        and ``r_j`` the row-equilibrated residual of column j. One transposed solve with the same factor; the
+        first-order change of the current is ``mu_k^T r_j``, so this bounds it (the harmonic-weight ``_shares`` it
+        replaced did not follow the current's sensitivity and was up to 1e9 times larger on a wide-gap diode)."""
+        s, lu, scale = self._last
+        N, Ns, s_index = self.N, self.Ns, self.problem.d.semi_index
+        names = list(self.contacts)
+        size = self.raw.shape[0]
+        C = np.zeros((size, len(names)), dtype=complex)
+        for k, name in enumerate(names):
+            nodes, kind = self.contacts[name]
+            w = np.zeros(size, dtype=complex)
+            w[nodes] = s * self.charge_unit
+            if kind == "ohmic":
+                ks = s_index[nodes]
+                w[N + ks] += self.unit
+                w[N + Ns + ks] += self.unit
+            np.add.at(C[:, k], self.raw.cols, self.raw.values * w[self.raw.rows])
+        mu = lu.solve(C, trans="T")
+        return np.abs(mu).T @ np.abs(R / scale[:, None])
+
     def _shares(self, residual):
         """Per contact: the linear solve's residual carried to it, unit * sum_i w_i (|r_n,i| + |r_p,i|) with the
         contact's harmonic weight (as the steady currents' residual share)."""
@@ -219,16 +249,16 @@ class Linearisation:
         WS = np.zeros((n, n))
         sr, si = np.zeros((n, n)), np.zeros((n, n))
         X, R = self.solve(s, np.stack([self.boundary[name] for name in names], axis=1).astype(complex))
+        shares = self._adjoint_shares(R)
         for j, name in enumerate(names):
-            x, residual = X[:, j], R[:, j]
+            x = X[:, j]
             terms = self.terminal(x, s)
-            shares = self._shares(residual)
             weighted = self.weighted(x, s)
             for i, other in enumerate(names):
                 W[i, j], WS[i, j] = weighted[other]
                 Y[i, j], sr[i, j], si[i, j] = terms[other]
-                sr[i, j] += shares[other]
-                si[i, j] += shares[other]
+                sr[i, j] += shares[i, j]
+                si[i, j] += shares[i, j]
         if n > 1:
             off = ~np.eye(n, dtype=bool)
             for i, name in enumerate(names):

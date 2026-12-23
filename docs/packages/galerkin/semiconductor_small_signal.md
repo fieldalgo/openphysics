@@ -67,7 +67,11 @@ Each `DriftDiffusionResult` (the equilibrium included) carries `small_signal`, a
 | `corner_frequency`, `corner_frequencies`, `corner_count` | Hz, Hz, — | with `find_corner_frequency`, per driven contact |
 
 The rounding scale is `64 eps` times the summed magnitudes of the contact's flux and displacement terms, plus the
-contact's share of the linear solve's residual.
+linear solve's residual carried to the contact's current through its adjoint: `|mu_k|^T |r_j|`, where
+`(J + sM)^T mu_k = c_k` and `c_k` is contact k's current functional. That takes one transposed solve with the same
+factor, which costs 1.14 times one AC solve on the 20,301-node diode. Before 2026-12-23 the residual was weighted
+by the contacts' harmonic weights instead. Those do not follow the current's sensitivity: on a wide-gap diode they
+gave 1e-12 S/m against entries that are right to 1e-21, and a gate's row had no residual share at all.
 
 The corner frequency is where `-Im Y_kk = Re Y_kk`, in the bracket [1 Hz, 1e13 Hz]. The search uses a logarithmic
 grid of 20 points per decade, and each sign change is refined by bisection to a relative 1e-9. `corner_frequency` is
@@ -92,9 +96,8 @@ and 7 kHz.
   0.08–0.02 nm cells.
 - **High frequencies.** Above about 1e12 rad/s, quasi-static drift–diffusion is a property of the model, not of
   silicon.
-- **Reverse-bias rounding scale.** The reported rounding scale of a reverse current can exceed the current itself.
-  The scale counts the linear solve's residual in the majority-carrier rows. At -1 V on the long diode below, the
-  conductance agrees with the DC derivative to 1.2e-6 while its scale is larger than the value.
+- **Rounding scale.** At -1 V on the long diode below, the scale is 4.0e-6 of the conductance. With the harmonic
+  weights it was larger than the value, though the value agreed with the DC derivative to 1.2e-6.
 - **Not covered:** interface traps and oxide charge, Fermi–Dirac statistics, Schottky contacts, tunnelling,
   transistor `f_T` and `f_max`, noise, large-signal and harmonic analysis.
 
@@ -150,6 +153,7 @@ Material numbers are test inputs ("silicon-like").
 | S8s | `C_gg(0)` in strong inversion, gates 1 and 2 V, the four G10 cases on S8g's graded mesh, three levels (amendment 3) | within 1e-3 on the finest level, falling | <= 7.1e-5, falling about 4 times per level: met |
 | S9s | Same cases: `C(1e8 rad/s)` against the frozen-number reference; `C(1e7) / C(1e9)` | within 2.5e-3; within 1e-4 | <= 8.4e-6; <= 6.6e-6: met |
 | SJ11 | SciPy's default order in the small-signal solves at the S8s points (reported) | — | S9s unchanged. S8s moves with the OpenBLAS kernel (the symmetric order's numbers are the same on both): at 3.9 / -0.9, 1 V, 7.7e-5 then -8.0e-5 with Haswell (not falling: it fails S8s), 8.1e-5 then -8.0e-5 with Sandybridge, about 4 times the symmetric order's at level 2; at 3.9 / 0, 1 V level 1 is -7.0e-3 against 3.8e-5 |
+| R1–R3 | The adjoint rounding scale (registered in three lines): R1 the wide-gap diode's two `Re Y_kk` above their scales and equal within them; R2 the new scale at most the old one on every case; R3 a 1e-6 relative error in `x` above every changed entry's scale; cost at most 1.2 times one AC solve | as stated | R1: 1.2e-21 against scales of 8.5e-23: met. **R2: registered, not met.** The gate assumed the adjoint bound never exceeds the harmonic share. It does where `abs(mu)` exceeds the weights: the bar 1.0005 times, the three-contact diode up to 1.50 times, the MOS 1.003 times, and the MOS gate row's old share was 0. R3: met. Cost 1.14: met |
 | S10 | Stored DEVSIM small-signal record, 0.6 V, 1 kHz | `Re Y` and `Im Y` each within 1e-6 of itself | reference not run (DEVSIM's environment is not set up here); the closed forms and the solver's own DC derivatives stand as the comparisons |
 | S11 | Weighted-residual estimate | within the larger rounding scale | 4.2e-3 of it: met |
 | S12 | Every capacitive case | `C > 0` | met |
@@ -158,7 +162,7 @@ Material numbers are test inputs ("silicon-like").
 | S15 | Cost, 20,301-node diode | one AC solve <= 1.5 complex factorisations | 1.18: met |
 | S16 | Three-contact diode at 0.3 V, the whole `Re Y(0)` matrix against DC central differences, `dV` = 1e-4 V | each entry within 1e-5 of itself | <= 2.4e-6: met |
 | S17 | Partial gate (0.4 um of a 1 um top, 10 nm oxide, p silicon, gate 0.2 V), the gate row of `C(0)` against `dQ_g / dV_j` | within 1e-5 of `C_gg` | <= 2.3e-9: met |
-| SJ1–SJ10 | Injections | each fails its gate | met, except: SJ1 (storage without its `psi` columns) fails S2 and S3 but **not S4c, registered, not met**: a gate's quasi-static capacitance does not involve the storage. SJ8 (`C` from `Im Y / omega` at 1e-12 rad/s) does not fail S4b (1.5e-15 off) and is caught only by its rounding scale, as amendment 2 allows. SJ9 (local density frozen) fails S9d at 11.7 (1.0e-2 off) but **not at 3.9 (2.1e-4 off), registered, not met**. SJ3 fails S2 or S3 on the graded diode; SJ7 and SJ10 fail S1 |
+| SJ1–SJ10 | Injections | each fails its gate | met, except: SJ1 (storage without its `psi` columns) fails S2 and S3 but **not S4c, registered, not met**: a gate's quasi-static capacitance does not involve the storage. **SJ8 (`C` from `Im Y / omega` at 1e-12 rad/s): registered, not met.** It does not fail S4b (1.5e-15 off), and with the adjoint scale `Im Y` (4.8e-24 S/m) is above its scale (2.7e-25), so nothing catches it: the value is right with this solver. The harmonic scale had flagged it. SJ9 (local density frozen) fails S9d at 11.7 (1.0e-2 off) but **not at 3.9 (2.1e-4 off), registered, not met**. SJ3 fails S2 or S3 on the graded diode; SJ7 and SJ10 fail S1 |
 
 **Causes and next steps.**
 - S8: strong accumulation and the onset of inversion need finer cells at the interface, as G10 at -1 V. S8g shows
