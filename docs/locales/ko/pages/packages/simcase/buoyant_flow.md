@@ -93,10 +93,13 @@ s["continuation"]                        # Newton이 거친 중력 단계
 | `W-ROUNDING-RESOLUTION` | 온도 차이가 절대 수준 온도의 반올림보다 작음(300 K 벽 사이 대략 1e-7 K부터): 대류가 있든 없든 속도가 적어도 대략 eps T0 / dT만큼 틀릴 수 있음(옆에서 데운 공기 정사각형에서 잼; 벽 열유속이나 체적 열원이 있으면 더 큼); `prescribed_temperature`에서 |
 | `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴: 자연 조건이 주는 온도를 가져오며 `reference_temperature`가 아님 |
 | `W-ENERGY-BALANCE` | 상대 에너지 수지가 1e-2를 넘음: 너무 거친 메시 |
+| `W-BUOYANT-ENGINE` | 엔진의 그 밖의 경고, 곧 따로 정한 코드가 없는 경고: 메시지는 엔진의 문장 그대로이며 물리 항목에서 |
 | `I-LIBRARY-TEMPERATURE` | physmat의 상수 값이 기준 온도와 1 K 넘게 다른 온도의 값 |
 | `E-CONTINUATION-STOPPED` | 어떤 경로도 전체 중력에 닿지 못함. 메시지가 도달한 g의 가장 큰 비율, 마지막 잔차, 유체 부분이 여럿이면 잔차가 가장 큰 부분을 알림; 오류에 `fraction`, `residual`, `steps`가 있음. 결과는 쓰지 않음 |
 
-엔진의 경고는 저마다 코드 하나에 대응합니다. 코드가 없는 경고는 버리지 않고 내부 오류로 냅니다.
+엔진이 내는 것으로 알려진 경고는 저마다 자기 코드에 대응합니다. 따로 정한 코드가 없는 경고는 버리지 않고 실행을
+멈추지도 않으며 `W-BUOYANT-ENGINE`이 됩니다. 그래서 끝난 풀이가 코드가 없다는 이유로 사라지지 않습니다. 경고 수준
+아래에서 반올림에 멈춘 것은 엔진의 결과(`stopped_at_rounding`)에는 기록되지만 요약에는 없습니다.
 
 ## 결과
 
