@@ -719,7 +719,13 @@ The longest runs, P3 at 16 × 32 cells and P5 at R0/h = 8 and 12, run by hand wi
     with the window; both windows are within 1 %.
   - The impulse of the contact force equals the bar's momentum change to rounding.
   - Without the contact step cap the energy error is 1.5e-2 of K0 on the finest mesh, against 3.5e-5 with it.
-- The registered report of a free bar (uniaxial stress) against von Kármán–Taylor was not run.
+- The registered report of a free bar (uniaxial stress) against von Kármán–Taylor, run after the judgement: the P4
+  bar with free lateral faces and 2 × 2 cells across, h = 2.5, 1.25 and 0.625 mm. The references are
+  c_0 = √(E/ρ), c_1 = √(E_t/ρ) with E_t = E H/(E + H), and the plateau σ_y + ρ c_1 (V − σ_y/(ρ c_0)) = 348.8 MPa.
+  - Plateau −0.02, −0.87 and −0.85 %; c_e −1.3, −1.4 and −3.4 %; c_p +10.8, +16.3 and +15.0 %. Energy 1.4e-4 to
+    2e-5 of K0.
+  - The plastic stations are 5 and 15 mm from the face, within 1.5 widths of it, where lateral inertia keeps the
+    section from uniaxial stress. Reported, not bounded.
 - Next: register the finite-strain solution as the reference of a later P4.
 
 **P5, measured.**
