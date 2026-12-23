@@ -886,7 +886,11 @@ Studio는 다른 실행 때 거부처럼 실행 전에 보이고, 추정 경로�
   엔진의 분해 한도 미지수 76,000은 CAD 경로에 적용하지 않습니다. 서버에 PyAMG가 설치되어 있으면(`galerkin[amg]`, `simcase[studio]` 설치가 함께
   가져오며, PyPI에 PyAMG 휠이 없는 Linux aarch64와 Windows ARM64는 예외)
   반복은 대각 대신 평활 집적 AMG V-사이클 하나로 전처리합니다. 어느 계를 반복하는지, 분해와 그 보호, 결과의
-  받아들임은 같습니다. PyAMG는 선택이므로 같은 문서가 한 서버에서는 풀리고 다른 서버에서는 거부될 수 있으며, 거부는
+  받아들임은 같습니다. 다만 반복 상한이 더 낮습니다: ⌈100 n^(1/3)⌉ 대신 min(⌈100 n^(1/3)⌉, 2,500)이며, 그 가운데
+  첫 풀이가 5분의 3(최대 1,500)을 쓰고, 풀이의 오른쪽 항들에 걸쳐 더한 예산은 그 상한 × n / 10,000입니다. 2차 CAD
+  경로에서 받아들여진 AMG 풀이는 모두 합쳐 204에서 680회 반복했으므로(미지수 18,759에서 973,038, 오른쪽 항 둘), AMG
+  반복이 받아들이지 않는 계는 실행 시간 한도에 걸리기 전에 몇 분 안에 거부됩니다. 대각 반복, 열 풀이의 반복, 분해는
+  상한이 그대로입니다. PyAMG는 선택이므로 같은 문서가 한 서버에서는 풀리고 다른 서버에서는 거부될 수 있으며, 거부는
   어느 전처리를 썼는지 알립니다.
 - **엔진이 아직 확인하지 않은 하중.** 엔진의 2차 경로는 열 변형률 아래에서만 확인되었습니다. 위의 압력과 힘 하중은
   사례를 연결하기 전에 독립된 10절점 풀이(갈래 H)와 견줍니다.
@@ -952,9 +956,12 @@ Studio는 다른 실행 때 거부처럼 실행 전에 보이고, 추정 경로�
   그대로입니다. 메모리 한도와 그 거부는 버전 12의 것입니다.
 - **풀지 못한 계.** 반복이 받아들여지지 않고 분해가 메모리 한도에 들지 않으면(15.4절) 실행은 `CAD_STRUCTURE`
   `reason` `unsolved`로, `params` `{"reason", "unknowns", "factor_mb", "limit_mb", "preconditioner", "element_order"}`
-  (`factor_mb`는 분해의 모형, `limit_mb`는 실행의 메모리 한도, `preconditioner`는 `"amg"`나 `"diagonal"`)와 함께,
-  더 큰 메시 크기나 요소 차수 1을 쓰라는 조언과 함께 거부됩니다. PyAMG가 없으면 메시지는 그것을 설치하면 풀릴 수
-  있다고 덧붙입니다.
+  (`factor_mb`는 분해의 모형, `limit_mb`는 실행의 메모리 한도, `preconditioner`는 `"amg"`나 `"diagonal"`)와 함께
+  거부됩니다. 메시지(영어 원문): "The elastic system of {n} second-order unknowns was not solved: its iteration
+  ({preconditioner} preconditioner) was not accepted, and factoring it would need about {factor_mb} MB, over the
+  {limit_mb} MB limit. Use a larger mesh size or element order 1, or remove small features that keep the mesh
+  fine; a model whose factorization fits the {limit_mb} MB limit is factored instead." 대각 전처리이면 마지막 문장이
+  "…is factored instead; installing PyAMG (galerkin[amg]) on the server may also solve it."으로 끝납니다.
 - 추정 경로는 2차의 수(`element_order`, `quadratic_nodes`, `unknowns`, `limits.unknowns`)로 답하며, 그때
   `quadratic_nodes`는 max(0, ⌈unknowns / 3 − N⌉)이고 N은 추정 절점 수입니다. 구조의 풀이 경로가 열려 있는
   동안(1차에서는 위에서 잰 자유 미지수가 10,000을 넘을 때, 2차에서는 15.4절의 분해가 메모리 한도에 들어가는 동안)
