@@ -185,6 +185,16 @@ def _local_operator(geo):
     return t
 
 
+def _turned(kloc, tmap):
+    """(T, 36, 36) of the local stiffness in the global unknowns, tmap^T kloc tmap: two factors at a time, a block of
+    triangles at a time to keep the intermediate products small."""
+    out = np.empty((len(kloc), tmap.shape[2], tmap.shape[2]))
+    for i in range(0, len(kloc), 128):
+        t = tmap[i:i + 128]
+        out[i:i + 128] = np.transpose(t, (0, 2, 1)) @ (kloc[i:i + 128] @ t)
+    return out
+
+
 def element_stiffness(geo, e, nu, h, k):
     """(T, 36, 36) element stiffness in global unknowns, and the shear operator for results."""
     g = e / (2.0 * (1.0 + nu))
@@ -213,8 +223,9 @@ def element_stiffness(geo, e, nu, h, k):
     bd[:, :, 6:12] = -0.5 * grads[..., 0]                                 # - 1/2 d u2/d x1
     kd = (np.swapaxes(w7[None, :, None] * bd, 1, 2) @ bd) * (g * h * area)[:, None, None]
     kloc[:, 15:, 15:] += kd
+    del bb, grads, bd                                                     # done with, before the largest arrays
     tmap = _local_operator(geo)
-    return np.swapaxes(tmap, 1, 2) @ kloc @ tmap, tmap, bs, a_mat, d_mat, s_mat
+    return _turned(kloc, tmap), tmap, bs, a_mat, d_mat, s_mat
 
 
 def surface_load(geo, gauge_pressure, traction):
@@ -765,7 +776,7 @@ def laminate_element_stiffness(geo, a_t, b_t, d_t, s_t, drilling=None):
     operator."""
     kloc, bs = laminate_local_stiffness(geo, a_t, b_t, d_t, s_t, drilling)
     tmap = _local_operator(geo)
-    return np.swapaxes(tmap, 1, 2) @ kloc @ tmap, tmap, bs
+    return _turned(kloc, tmap), tmap, bs
 
 
 def temperature_at(geo, value, name, l7):
