@@ -51,7 +51,7 @@ MAXIMUM_HISTORY_BYTES = 400_000_000
 #: largest longest-edge / length_scale ratio that resolves the damage band (the engine's RESOLUTION_LIMIT)
 RESOLUTION_LIMIT = 0.5
 #: the engine defaults the optional keys take (echoed in defaults_applied)
-DEFAULTS = {"residual_stiffness": 1e-6, "damage_tolerance": 1e-4, "energy_tolerance": 1e-8,
+DEFAULTS = {"residual_stiffness": 1e-6, "damage_tolerance": 1e-5, "energy_tolerance": 1e-8,
             "staggered_iteration_limit": 2000}
 #: a crack segment within this fraction of its length of a triangle side counts as on it
 CRACK_TOLERANCE = 1e-9
@@ -124,7 +124,7 @@ def fracture_slots():
            q("residual_stiffness", "residual_stiffness", ("BD",), default=DEFAULTS["residual_stiffness"],
              default_reason="the engine's residual stiffness k = 1e-6 (a broken element keeps k times its stiffness)"),
            q("damage_tolerance", "damage_tolerance", ("BD",), default=DEFAULTS["damage_tolerance"],
-             default_reason="the engine's stopping rule: largest nodal damage change 1e-4"),
+             default_reason="the engine's stopping rule: largest nodal damage change 1e-5"),
            q("energy_tolerance", "energy_tolerance", ("BD",), default=DEFAULTS["energy_tolerance"],
              default_reason="the engine's stopping rule: relative energy decrease 1e-8"),
            q("staggered_iteration_limit", "staggered_iteration_limit", ("BC",),

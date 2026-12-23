@@ -67,7 +67,7 @@ decide the answer, so a document states them.
 | `physics.<name>.load_factors` | required: 1 to 500 finite numbers; every prescribed displacement and traction is multiplied by each in turn (it may fall: unloading) |
 | `physics.<name>.initial_cracks` | 0 to 20 straight segments `{"from": [x, y], "to": [x, y]}` (lengths with units) |
 | `physics.<name>.residual_stiffness` | k in [0, 0.01], absent 1e-6: a broken element keeps k times its stiffness |
-| `physics.<name>.damage_tolerance`, `energy_tolerance` | the staggered stopping rule, absent 1e-4 and 1e-8 |
+| `physics.<name>.damage_tolerance`, `energy_tolerance` | the staggered stopping rule, absent 1e-5 and 1e-8 (the engine's over-relaxed scheme, its default) |
 | `physics.<name>.staggered_iteration_limit` | at least 1, absent 2000: the iterations of one load step |
 | `mesh.element_size`, `mesh.controls`, `mesh.minimum_angle` | the region route; refine where a crack may run (a `segment` feature on the path with a distance grading, or a region with its own `element_size`) |
 
