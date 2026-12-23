@@ -7,6 +7,10 @@ The record (reference_values/richards/celia1990_vg_1d.json) is the planned engin
 published value, and the column length and end time are not confirmed against the paper. These checks need no
 engine: the stored water content against richards_references' soil law, the stored front and stored water
 against the stored profile, the mass balance, the head bounds and the self-convergence ladder.
+
+Gate C2 (the engine's 2D strip at nz = 200, dt = 600 s against this record) is here too. The record is labelled
+different-discretization, which is usually report-only; C2 is gated because its bounds were registered before the
+run.
 """
 from pathlib import Path
 
@@ -83,3 +87,25 @@ def test_self_convergence_ladder(ref):
     assert got[(800, 10.0)][0] == scalar(ref, "front_depth") * 100
     # the front moves less from 400 to 800 cells than from 200 to 400
     assert abs(got[(400, 10.0)][0] - got[(800, 10.0)][0]) < abs(got[(200, 10.0)][0] - got[(400, 10.0)][0])
+
+
+def test_c2_the_engine_against_the_stored_profile(ref, record_property):
+    """C2: front within 0.3 cm of the record's, infiltration within 1 % of the registered 4.1080 cm (the record's
+    4.10807 cm agrees with it to 1e-4), profile gap within 2 %."""
+    import richards_cases as rc
+    from test_richards import celia_front, report
+    mesh, r, width = rc.celia()
+    z, theta = rc.column(mesh, r.water_content[-1])
+    front = celia_front(z, theta)
+    infiltration = float(r.cumulative_inflow_per_depth["top"][-1]) / width
+    stored_infiltration = scalar(ref, "cumulative_inflow_top")
+    assert abs(stored_infiltration / 0.041080 - 1) <= 1e-4
+    theta_ref = np.interp(z, np.asarray(ref.arrays["elevation"]), np.asarray(ref.arrays["water_content"]))
+    init = float(rc.CELIA.water_content(pressure_head=-10.0))
+    gap = np.trapezoid(np.abs(theta - theta_ref), z) / np.trapezoid(np.abs(theta_ref - init), z)
+    stored_front = scalar(ref, "front_depth")
+    report(record_property, "c2", {"front_cm": front * 100, "reference_front_cm": stored_front * 100,
+                                   "infiltration_cm": infiltration * 100, "profile_gap": float(gap)})
+    assert abs(front - stored_front) <= 0.003
+    assert abs(infiltration / 0.041080 - 1) <= 0.01
+    assert gap <= 0.02

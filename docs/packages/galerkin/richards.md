@@ -231,7 +231,7 @@ amendment 2; the injections will be run again on the changed engine and their re
 | I3 | gravity sign reversed | SY ≥ 10×; FD; C2 | SY 35×; FD 3.1 m; front 28.61 cm (73×) |
 | I4 | consistent mass in the Celia run | MON ≥ 1e6× | undershoot 0.216 m (2e8×) |
 | I5 | seepage held at h = 0 | SP1 (b) ≥ 1e6×; SP2 (d) | first step takes in 14.2 times the top flux, inflow on 198 steps (5e8×); SP2: 24 active nodes take water in |
-| I6 | seepage face always no flow | SP1 (c); SP2 (d) | SP1 refused once the column saturates (no outflow, a singular step); SP2: 6 inactive nodes above 1e-7 m (up to 0.047 m) |
+| I6 | seepage face always no flow | SP1 (c); SP2 (d) | SP1: caught, by a refusal; no factor (the solve is refused once the column saturates: no outflow, a singular step); SP2: 6 inactive nodes above 1e-7 m (up to 0.047 m) |
 | I7 | one Picard iteration per step | M1 ≥ 1e3× | M1 0.93 (9e8×) |
 | I8 | Gardner `theta` with `e^(alpha h/2)` | TR3 ≥ 10× | 21× |
 | I9 | `gamma_2` without `lambda_k²` as the TR3 reference | TR3 ≥ 10× | that series has no real head at 480 of 1089 nodes at 0.2 tau, so TR3 has no finite value; in K/Ks its L2 gap is 17.6 against 5.5e-4 |
@@ -263,4 +263,5 @@ amendment 2; the injections will be run again on the changed engine and their re
 - The seepage rule is node by node and the exit point is mesh dependent (SP2s).
 - Backward Euler only, first order in time (SYt, TR4). Modified Picard can fail to converge for a strong flux into
   dry soil (VG2D); the step is then halved.
-- The Celia comparison is code-to-code (C2).
+- The Celia comparison is code-to-code (C2). Its record is labelled different-discretization, which is usually
+  report-only; C2 is gated because its bounds were registered before the run.

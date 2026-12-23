@@ -12,7 +12,6 @@ cases are built in richards_cases.py and the references are in richards_referenc
 meet is listed in docs/validation/registered-not-met.md.
 """
 import hashlib
-import json
 import math
 import os
 from pathlib import Path
@@ -170,15 +169,6 @@ def test_tr3_tracy_transient(record_property):
 
 
 # ------------------------------------------------------------------------------------------------ Celia
-CELIA_RECORD = HERE / "reference_values" / "richards" / "celia1990_vg_1d.json"
-
-
-def stored_celia():
-    data = json.loads(CELIA_RECORD.read_text(encoding="utf-8"))
-    values = {v["name"]: np.asarray(v["data"]) for v in data["values"]}
-    return values
-
-
 def celia_front(z, theta):
     s = rc.CELIA
     crossing = 0.5 * float(s.water_content(pressure_head=-10.0) + s.water_content(pressure_head=-0.75))
@@ -193,23 +183,6 @@ def test_c1_mass_balance_ratio(record_property):
     report(record_property, "c1_ratio_minus_1", ratio - 1)
     iterations(record_property, "celia_picard", r)
     assert abs(ratio - 1) <= 1e-8
-
-
-def test_c2_against_the_stored_profile(record_property):
-    mesh, r, width = rc.celia()
-    ref = stored_celia()
-    z, theta = rc.column(mesh, r.water_content[-1])
-    front = celia_front(z, theta)
-    infiltration = float(r.cumulative_inflow_per_depth["top"][-1]) / width
-    theta_ref = np.interp(z, ref["elevation"], ref["water_content"])
-    init = float(rc.CELIA.water_content(pressure_head=-10.0))
-    gap = np.trapezoid(np.abs(theta - theta_ref), z) / np.trapezoid(np.abs(theta_ref - init), z)
-    measured = {"front_cm": front * 100, "reference_front_cm": float(ref["front_depth"][0]) * 100,
-                "infiltration_cm": infiltration * 100, "profile_gap": float(gap)}
-    report(record_property, "c2", measured)
-    assert abs(front - float(ref["front_depth"][0])) <= 0.003
-    assert abs(infiltration / 0.041080 - 1) <= 0.01
-    assert gap <= 0.02
 
 
 def test_mon_head_bounds(record_property):
