@@ -8,6 +8,7 @@ import pytest
 from scipy.constants import mu_0
 from crosscheck import Stopwatch, emit, make_record, observable, require_tool
 from galerkin import annulus_mesh, rectangle_mesh
+from shared_meshes import shared_sections  # noqa: F401  (the dielectric analysis meshes the fine section again)
 from sipi import CrossSection, coupled_microstrip, microstrip
 from sipi.conductor import surface_impedance, surface_current_factors, surface_conductor_loss
 
