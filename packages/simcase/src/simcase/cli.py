@@ -188,6 +188,8 @@ def _material(args) -> int:
     except HomogenizedMaterialError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    if found.omitted:
+        print(f"note: {found.omitted}", file=sys.stderr)
     if args.into is None:
         print(json.dumps(found.material, indent=2, ensure_ascii=False))
     else:

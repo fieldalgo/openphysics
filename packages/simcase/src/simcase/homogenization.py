@@ -8,7 +8,9 @@ type                           component engine call and result
 ============================== ========= ============================================================
 ``mechanics.homogenization2d`` ``2d``    ``homogenize_elasticity``: plane stiffness (3, 3)
 ``thermal.homogenization2d``   ``2d``    ``homogenize_conductivity``: conductivity (2, 2)
-``mechanics.homogenization3d`` ``3d``    ``homogenize_elasticity``: stiffness (6, 6)
+``mechanics.homogenization3d`` ``3d``    ``homogenize_elasticity``: stiffness (6, 6); with the materials' thermal
+                                         properties also ``homogenize_thermal_expansion`` and
+                                         ``homogenize_conductivity``
 ``thermal.homogenization3d``   ``3d``    ``homogenize_conductivity``: conductivity (3, 3)
 ============================== ========= ============================================================
 
@@ -41,6 +43,9 @@ ELASTIC_3D, HEAT_3D = "mechanics.homogenization3d", "thermal.homogenization3d"
 TYPES = (ELASTIC_2D, HEAT_2D, ELASTIC_3D, HEAT_3D)
 ELASTIC_KEYS = ("youngs_modulus", "poisson_ratio")
 HEAT_KEYS = ("thermal_conductivity",)
+#: read by ELASTIC_3D where every material of the cell gives them, for ``mechanics.thermoelastic3d``
+#: (effective_material): the cell's free expansion and its conductivity
+THERMAL_KEYS = ("linear_expansion_coefficient", "thermal_conductivity")
 PLANES = ("strain", "stress")
 CELLS = {2: ("whole", "mirrored_quarter"), 3: ("whole", "mirrored_octant")}
 #: solver unknowns of the full cell; the direct factorization's memory and time grow quickly in 3d (107,811 elastic
@@ -98,7 +103,8 @@ def _slots():
     results = {"save_fields": True, "plots": False}
     reason = "structural default of homogenization documents"
     out += [{"pattern": "materials.*", "kind": "override", "library": "none",
-             "reads": {kind: list(material_keys(kind)) for kind in TYPES}},
+             "reads": {kind: list(material_keys(kind) + (THERMAL_KEYS if kind == ELASTIC_3D else ()))
+                       for kind in TYPES}},
             {"pattern": "name", "kind": "override", "default": "untitled",
              "default_reason": "structural default: the document has no name"},
             {"pattern": "results", "kind": "override", "default": results, "default_reason": reason},
@@ -145,6 +151,26 @@ def _entry(doc):
     if not isinstance(name, str) or not name.isidentifier():
         _refuse("physics: name must be an identifier", f"physics.{name}")
     return name, p, f"physics.{name}", p["type"]
+
+
+def thermal_keys(doc, used) -> tuple:
+    """The ``THERMAL_KEYS`` a 3D stiffness document gives a result of: those every material in ``used`` gives. A key only
+    some give is noted at each of these (``I-UNUSED-PROPERTY``)."""
+    from physmat.units import Diagnostic
+    materials, out = doc.si["materials"], []
+    for key in THERMAL_KEYS:
+        given = [m for m in used if key in materials[m]]
+        missing = [m for m in used if m not in given]
+        if given and not missing:
+            out.append(key)
+            continue
+        for m in given:
+            path = f"materials.{m}.{key}"
+            if not any(d.code == "I-UNUSED-PROPERTY" and d.path == path for d in doc.diagnostics):
+                doc.diagnostics.append(Diagnostic(
+                    "I-UNUSED-PROPERTY", path, f"the effective {key} of the cell needs that of every material, but "
+                    f"{', '.join(missing)} {'gives' if len(missing) == 1 else 'give'} none; it is not computed"))
+    return tuple(out)
 
 
 def validate_homogenization(doc) -> None:
@@ -195,6 +221,13 @@ def validate_homogenization(doc) -> None:
                 _refuse(f"{where}: expected a positive value", where, "E-DOMAIN")
             if key == "poisson_ratio" and not -1 < float(value) < 0.5:
                 _refuse(f"{where}: must lie in (-1, 0.5)", where, "E-DOMAIN")
+    if kind == ELASTIC_3D:
+        for key in thermal_keys(doc, used):
+            if key == "thermal_conductivity":
+                for mname in used:
+                    where = f"materials.{mname}.{key}"
+                    if not float(doc.si["materials"][mname][key]) > 0:
+                        _refuse(f"{where}: expected a positive value", where, "E-DOMAIN")
     if doc.si["study"] != {"type": "single"}:
         _refuse(f'study: {kind} supports only {{"type": "single"}}', "study.type")
     if doc.si["results"].get("plots"):
@@ -312,10 +345,20 @@ def solver_arguments(doc, region_materials) -> dict:
     return out
 
 
+def thermal_arguments(doc, region_materials) -> dict:
+    """{key: {region: SI value}} of the ``THERMAL_KEYS`` the run gives a result of."""
+    if _entry(doc)[3] != ELASTIC_3D:
+        return {}
+    materials = doc.si["materials"]
+    return {key: {r: float(materials[m][key]) for r, m in region_materials.items()}
+            for key in thermal_keys(doc, sorted(set(region_materials.values())))}
+
+
 # ----------------------------------------------------------------------------- the run
 
 def run_homogenization(doc, verbose=True):
-    from galerkin.homogenization import homogenize_conductivity, homogenize_elasticity
+    from galerkin.homogenization import (homogenize_conductivity, homogenize_elasticity,
+                                         homogenize_elasticity_and_expansion)
     doc.validate()
     doc = doc.copy()
     doc.validate()
@@ -323,15 +366,22 @@ def run_homogenization(doc, verbose=True):
     t0 = time.perf_counter()
     mesh, region_materials, route, _built = _build(doc)
     mesh = cell_mesh(doc, mesh)
-    kwargs = solver_arguments(doc, region_materials)
+    kwargs, thermal = solver_arguments(doc, region_materials), thermal_arguments(doc, region_materials)
     t_mesh = time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        solution = (homogenize_elasticity if is_elastic(kind) else homogenize_conductivity)(mesh, **kwargs)
+        expansion = conductivity = None
+        if "linear_expansion_coefficient" in thermal:
+            solution, expansion = homogenize_elasticity_and_expansion(
+                mesh, **kwargs, linear_expansion_coefficient=thermal["linear_expansion_coefficient"])
+        else:
+            solution = (homogenize_elasticity if is_elastic(kind) else homogenize_conductivity)(mesh, **kwargs)
+        if "thermal_conductivity" in thermal:
+            conductivity = homogenize_conductivity(mesh, thermal_conductivity=thermal["thermal_conductivity"])
     except ValueError as exc:
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
     result = HomogenizationRunResult(doc, mesh, solution, region_materials, route,
-                                     {"mesh": t_mesh, "solve": time.perf_counter() - t0})
+                                     {"mesh": t_mesh, "solve": time.perf_counter() - t0}, expansion, conductivity)
     if not all(np.isfinite(a).all() for a in result.arrays().values()):
         _refuse(f"{path}: the solution is not finite; check the material values", path, "E-DOMAIN")
     printed = [doc.summary(), *result.result_lines()]
@@ -345,13 +395,16 @@ def run_homogenization(doc, verbose=True):
 
 class HomogenizationRunResult:
     """The result of a homogenization run: ``mesh`` is the full cell's mesh (metres), ``solution`` galerkin's
-    ``ElasticityHomogenizationResult``, ``ElasticityHomogenization3DResult`` or ``ConductivityHomogenizationResult``."""
+    ``ElasticityHomogenizationResult``, ``ElasticityHomogenization3DResult`` or ``ConductivityHomogenizationResult``.
+    ``expansion`` (``ThermalExpansionHomogenizationResult``) and ``conductivity`` are the thermal parts of a 3D stiffness
+    document whose materials give them, else None."""
 
     save = m3._SolidResult.save
 
-    def __init__(self, doc, mesh, solution, region_materials, route, timings):
+    def __init__(self, doc, mesh, solution, region_materials, route, timings, expansion=None, conductivity=None):
         self.doc, self.mesh, self.solution, self.route = doc, mesh, solution, route
         self.region_materials, self.timings = region_materials, timings
+        self.expansion, self.conductivity = expansion, conductivity
         self.kind = _entry(doc)[3]
         self.log = []
 
@@ -387,6 +440,13 @@ class HomogenizationRunResult:
         names = ("elasticity_tensor", "displacement", "stress") if self.elastic else \
                 ("thermal_conductivity", "temperature", "heat_flux")
         out.update({key: np.asarray(getattr(s, key), dtype=float) for key in names})
+        if self.expansion is not None:
+            e = self.expansion
+            out.update({"linear_expansion_coefficient": np.asarray(e.linear_expansion_coefficient, dtype=float),
+                        "free_expansion_displacement": np.asarray(e.displacement, dtype=float),
+                        "free_expansion_stress": np.asarray(e.stress, dtype=float)})
+        if self.conductivity is not None:
+            out["thermal_conductivity"] = np.asarray(self.conductivity.thermal_conductivity, dtype=float)
         return out
 
     def _fields(self, arrays) -> dict:
@@ -400,7 +460,10 @@ class HomogenizationRunResult:
                 "elasticity_tensor": ("elasticity_tensor", "cell", order),
                 "displacement": ("displacement", "unit_strains_nodes", axes),
                 "stress": ("stress", f"unit_strains_{cells}", order),
-                "thermal_conductivity": ("thermal_conductivity", "cell", order),
+                "linear_expansion_coefficient": ("linear_expansion_coefficient", "cell", order),
+                "free_expansion_displacement": ("displacement", "nodes", axes),
+                "free_expansion_stress": ("stress", cells, order),
+                "thermal_conductivity": ("thermal_conductivity", "cell", axes),
                 "temperature": ("temperature", "unit_gradients_nodes", None),
                 "heat_flux": ("heat_flux", f"unit_gradients_{cells}", axes)}
         return {k: {"quantity": spec[k][0], "location": spec[k][1], "shape": list(a.shape), "components": spec[k][2]}
@@ -417,7 +480,13 @@ class HomogenizationRunResult:
         cells = "triangles" if dimension(self.kind) == 2 else "tetrahedra"
         return [f"mesh of the full cell: {len(self.mesh.nodes)} nodes, {len(self._cells())} {cells}",
                 f"effective {'stiffness' if self.elastic else 'thermal conductivity'} ({unit}) on "
-                f"[{', '.join(ORDER[self.kind])}]" + (" (engineering shear)" if self.elastic else "") + ":", *rows]
+                f"[{', '.join(ORDER[self.kind])}]" + (" (engineering shear)" if self.elastic else "") + ":", *rows,
+                *([] if self.expansion is None else
+                  ["effective linear expansion coefficient (1/K), same components:",
+                   "  " + "  ".join(f"{v: .9e}" for v in self.expansion.linear_expansion_coefficient)]),
+                *([] if self.conductivity is None else
+                  ["effective thermal conductivity (W/(m K)) on [x, y, z]:",
+                   *("  " + "  ".join(f"{v: .9e}" for v in row) for row in self.conductivity.thermal_conductivity)])]
 
     def summary(self) -> dict:
         vo, ta = results_common.value_object, results_common.tagged_array
@@ -453,6 +522,14 @@ class HomogenizationRunResult:
             out["shear_convention"] = "engineering shear strain (gamma = 2 eps)"
         out[quantity] = [ta(row, quantity) for row in np.asarray(self.tensor)]
         out["relative_asymmetry"] = self.asymmetry()
+        if self.expansion is not None:
+            out["linear_expansion_coefficient"] = ta(self.expansion.linear_expansion_coefficient,
+                                                     "linear_expansion_coefficient")
+            out["free_expansion_note"] = "free_expansion_*: the cell heated by 1 K and free, so without mean stress"
+        if self.conductivity is not None:
+            out["thermal_conductivity"] = [ta(row, "thermal_conductivity")
+                                           for row in np.asarray(self.conductivity.thermal_conductivity)]
+            out["thermal_conductivity_component_order"] = list(ORDER[HEAT_3D])
         results_common.dumps_summary(out)
         return out
 
@@ -463,7 +540,8 @@ def summary_homogenization(doc) -> str:
     name, p, _path, kind = _entry(doc)
     what = "stiffness" if is_elastic(kind) else "thermal conductivity"
     plane = f", plane {p['plane']}" if kind == ELASTIC_2D else ""
-    shown = {m: {k: _authored(doc, f"materials.{m}.{k}") for k in material_keys(kind) if k in spec}
+    keys = material_keys(kind) + (THERMAL_KEYS if kind == ELASTIC_3D else ())
+    shown = {m: {k: _authored(doc, f"materials.{m}.{k}") for k in keys if k in spec}
              for m, spec in doc.si["materials"].items()}
     return "\n".join([f'{doc.si["name"]} (openphysics 0.3)',
                       f"  physics {name}: {kind}, effective {what} of a periodic cell{plane}",
