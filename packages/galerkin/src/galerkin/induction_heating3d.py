@@ -19,7 +19,7 @@ import numpy as np
 
 from ._conventions import to_kernel, to_public
 from ._public import ResultSurface, refuse_text
-from ._tetra_materials import refuse_live_3d
+from ._tetra_materials import refuse_live_3d, refuse_tensor
 from .core import kernels
 from .core.checks import finite_scalar, one_of, positive_integer, positive_real, readonly_copy, real_array
 from .core.materials import evaluate_conductivity
@@ -308,6 +308,7 @@ def solve_steady_induction_heat_3d(mesh, *, eddy_current_result, electrical_cond
                         ("inward_heat_flux", inward_heat_flux),
                         ("convection", convection), ("thermal_contact_conductance", thermal_contact_conductance)):
         refuse_text(name, value)
+    refuse_tensor(thermal_conductivity, "thermal_conductivity", "solve_steady_induction_heat_3d")
     if not isinstance(eddy_current_result, EddyCurrent3DResult):
         raise ValueError("eddy_current_result must be a galerkin.eddy_current3d.EddyCurrent3DResult")
     _same_mesh(mesh, eddy_current_result.mesh)
@@ -382,6 +383,7 @@ def solve_steady_temperature_induction_heat_3d(
                         ("relaxation_factor", relaxation_factor), ("inward_heat_flux", inward_heat_flux),
                         ("convection", convection)):
         refuse_text(name, value)
+    refuse_tensor(thermal_conductivity, "thermal_conductivity", "solve_steady_temperature_induction_heat_3d")
     one_of(solver, ("direct", "hx-pcg"), "solver")
     if not isinstance(mesh, Mesh3D):
         raise TypeError("mesh takes a galerkin.Mesh3D")
