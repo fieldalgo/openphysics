@@ -578,10 +578,10 @@ try {
     const pct = t => { const m = t.match(/([\d.]+) (?:W|mm²) of the ([\d.]+) (?:W|mm²)/); return m ? Number(m[1]) / Number(m[2]) : null; };
     check('AM a flux on a round end, a convection on a round side and a source in a round body name what the mesh gave them; a reopened run asks the server, in Korean',
       JSON.stringify(am.run?.map(([k]) => k)) === '["bc2","bc3","body1"]'
-      && /^bc2 \(heat flux\): [\d.]+ W of the 0\.314\d? W asked went in: round faces are meshed as polygons\.$/.test(am.run[0][1]) && pct(am.run[0][1]) < 0.99
+      && /^bc2 \(heat flux\): [\d.]+ W of the 0\.314\d? W asked went in: round faces are meshed as polygons\. The difference is −\d+\.\d %; a smaller curve tolerance for the mesh makes it smaller\.$/.test(am.run[0][1]) && pct(am.run[0][1]) < 0.99
       && /^bc3 \(convection\): its faces are meshed with [\d.]+ mm² of the 12\.57 mm² they have/.test(am.run[1][1]) && pct(am.run[1][1]) < 0.99
       && /^body1 \(heat source\): [\d.]+ W of the 0\.6283 W asked is generated/.test(am.run[2][1])
-      && JSON.stringify(am.reopened?.map(([k]) => k)) === '["bc2","bc3","body1"]' && /^bc2\(열유속\): 0\.314\d? W 중 [\d.]+ W가 들어감: 둥근 면이 다각형으로 메시됨\.$/.test(am.reopened[0][1])
+      && JSON.stringify(am.reopened?.map(([k]) => k)) === '["bc2","bc3","body1"]' && /^bc2\(열유속\): 0\.314\d? W 중 [\d.]+ W가 들어감: 둥근 면이 다각형으로 메시됨\. 차이는 −\d+\.\d %이며, 메시의 곡선 허용 오차를 줄이면 줄어듭니다\.$/.test(am.reopened[0][1])
       && am.posted?.length === 1, am);
   }
 
