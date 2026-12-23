@@ -283,8 +283,28 @@ without data (stress free).
 - A given solid start that violates the tie is projected onto it. A start from a deflected solid should be the tied
   equilibrium, `solve_st_venant_kirchhoff_2d(..., straight_edges=("interface",))` on the solid region: the projection
   of an untied deflection puts its energy into a stiff mode.
-- The validation of this option against the stage-3 and stage-4 cases is in progress. The default stays the earlier
-  transfer, bit for bit.
+- **Validation of the option** (recommended settings, ρ∞ 0.8 and the consistent start; E and M started from the
+  tied static deflection). The default stays the earlier transfer, bit for bit.
+
+| Check | Registered | Straight interface | Verdict |
+|---|---|---|---|
+| E at Δt 0.00125, 0.000625, 0.0003125 | stable (E_max ≤ 1.01 E(0)) | E_max = E(0) at all three; the default grows to about 290 E(0) at 0.00125 | met |
+| E's energy defect | falls with Δt | 1.74e-3, 5.3e-4, 2.1e-4, 1.3e-4 at Δt 0.01 to 0.00125 | met |
+| E's tip time order | ≥ 1.7 | 1.0 | **not met** |
+| M, meshes 1 and 2, with and without restarts | frequency within 2 % | −0.63 % in all four | met |
+| S, FSI1 from rest | the steady state to 1e-4 | u_y +5.1e-7, drag −4.8e-10 | met |
+| FSI1 steady on B3 | u_y 3 %, u_x 5 %, drag 1 %, lift 5 % | −0.60 %, −0.03 %, −0.016 %, +0.14 % | met |
+| E against mesh refinement | the change from the default ≤ the change from one refinement | 71 % against 213 %, both from the stiffening of E's coarse tied plate | met (the mesh change is the larger) |
+| energy of free vibration, the solid alone | constant to 1e-8 at max \|H\| ≤ 1e-10 | 2.2e-7 at max \|H\| 8.9e-10, set by the solid's round-off floor (7.7e-8 tied against 1.2e-7 untied in the quadratic energy) | **not met** |
+| the interface-mismatch warning | silent on the completed runs | fires on E at Δt 0.01 (1.14e-2) and on M (7.96e-2) | **not met** |
+| FSI3 on B1, consistent start | every step converges | the consistent start does not converge in 100 iterations | **not decidable** |
+| FSI3 on B1, default start | every step converges; developed; f₂ ∈ [4.98, 5.91] Hz | at most 69 of 100 iterations; developed at t = 13.5 s; f₂ = 5.466 Hz, u_y(A) 2.0e-3 ± 32.4e-3 (the default transfer: 5.444 Hz, 2.04e-3 ± 32.5e-3) | met |
+- **Cost on elongated wetted cells.** E's plate has 0.05 × 0.0125 cells (aspect ratio 4), all of its edges wetted.
+  Tied, it is 22 % stiffer: the same tip deflection of 0.03 m stores E(0) = 6.30e-4 J/m against 5.18e-4, and the tip
+  at t = 0.5 s is −1.68e-3 m against −5.85e-3 m. On square cells the cost is the 0.58 % above at four elements through
+  the thickness. The option warns above an aspect ratio of 2 of a wetted solid triangle.
+- **When to use it:** time-dependent runs, with the solid near the interface refined towards square cells. Use the
+  default for steady runs and for coarse or elongated wetted solids.
 
 **Start.**
 - The fluid starts from `initial_velocity` on the mesh that the initial interface displacement gives.

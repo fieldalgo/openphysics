@@ -841,6 +841,22 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "D2 misses because generalized-α places all three roots of a stiff mode near −ρ∞"
   - **Next action:** not documented
   - **Impact:** 2D fluid–structure interaction: not established: "consecutive ratios of the modal acceleration within ±0.03 of −ρ∞"
+- **Item** ([Transient coupling](../packages/galerkin/fsi.md#transient-coupling)): Check: E's tip time order; Registered: ≥ 1.7; Straight interface: 1.0; Verdict: **not met**
+  - **Cause:** "Tied, it is 22 % stiffer"
+  - **Next action:** "Use the default for steady runs and for coarse or elongated wetted solids."
+  - **Impact:** 2D fluid–structure interaction: not established: "E's tip time order"
+- **Item** ([Transient coupling](../packages/galerkin/fsi.md#transient-coupling)): Check: energy of free vibration, the solid alone; Registered: constant to 1e-8 at max \|H\| ≤ 1e-10; Straight interface: 2.2e-7 at max \|H\| 8.9e-10, set by the solid's round-off floor (7.7e-8 tied against 1.2e-7 untied in the quadratic energy); Verdict: **not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "energy of free vibration, the solid alone"
+- **Item** ([Transient coupling](../packages/galerkin/fsi.md#transient-coupling)): Check: the interface-mismatch warning; Registered: silent on the completed runs; Straight interface: fires on E at Δt 0.01 (1.14e-2) and on M (7.96e-2); Verdict: **not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "the interface-mismatch warning"
+- **Item** ([Transient coupling](../packages/galerkin/fsi.md#transient-coupling)): Check: FSI3 on B1, consistent start; Registered: every step converges; Straight interface: the consistent start does not converge in 100 iterations; Verdict: **not decidable**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "FSI3 on B1, consistent start"
 - **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: E, order; Registered: δ falls with order ≥ 1.5 over Δt = 0.01, 0.005, 0.0025; Registered method: **not met**: 2.44e-3, 2.30e-3, 2.55e-3; With restarts: **not met**, the same
   - **Cause:** "its cause at small Δt is not established"
   - **Next action:** not documented
