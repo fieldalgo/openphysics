@@ -8,7 +8,7 @@
 // section-force diagrams with their point-load jumps, and the mode shapes in a three.js view (vendored 0.186.1), with
 // the probe, the tables and the mode list; saves and opens documents and sessions (workspace-frame-session.mjs).
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
-import {STATIC,MODES,BUCKLING,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,setLanguage,shown,shownUnit,entryOf,kindOf,kindWords,blockOf,
+import {STATIC,MODES,BUCKLING,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,setLanguage,language,shown,shownUnit,entryOf,kindOf,kindWords,blockOf,
  pathText,parsePath,fieldOf,quantityOf,getAt,edit as editDoc,quantityTexts,unitRequest,applyConverted,fieldForRefusal,
  decode,decodeModel,extentOf,diagramGeometry,deformedGeometry,modeGeometry,loadArrows,jumpMarkers,informationLines,
  shownValues,nodeRows,endRows,stressRows,modeRows,probe as probeAt,scaleWords,scalesOf,savedText,outOfDate,documentText,
@@ -18,7 +18,8 @@ import {writeFrameSession,readFrameSession,sessionFileName} from './workspace-fr
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,DEADLINE_MS=30*60*1000;
-const GROUP_WORDS={document:'Document',nodes:'nodes',sections:'sections',members:'members',supports:'held',loads:'loads',study:'Study',units:'unit'};
+const GROUP_WORDS={nodes:'nodes',sections:'sections',members:'members',supports:'held',loads:'loads',study:'study',units:'units'};
+const UNTITLED='3D frames';   // the name of a document without one, in the files it is saved to: the same in every language
 
 /** The value an input's text is written as: by the field's slot kind and forms (the reader judges it next). */
 export function valueOfText(field,text){
@@ -94,13 +95,17 @@ class FrameView{
 export function createFrameView(ctx){
  const $=ctx.$;
  let visible=false,doc=null,source=null,title='',examples=null,forms={},records=[],viewed=null,show='model',mode=0,scale=null,running=null,
-  message='',refusal=null,checked=null,selection='document',probeText='',view=null,showAxes=false,showSections=false,adding={},memberFilter='',allRows=false;
- const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
+  message='',refusal=null,checked=null,selection='document',probe=null,view=null,showAxes=false,showSections=false,adding={},memberFilter='',allRows=false;
+ // a message and the probe's line are kept as the words they were made from, so that they follow the language
+ const textOf=m=>typeof m==='function'?m():m??'';
+ let said='';
+ const say=(text,kind='')=>{message=text;said=textOf(text);ctx.notice?.(said,kind);};
+ const shownTitle=()=>title||words('app');
  const form=()=>forms[kindOf(doc)];
  async function loadExamples(){
   if(examples)return examples;
   const reply=await fetch(EXAMPLES_URL,{credentials:'same-origin'});
-  if(!reply.ok)throw new Error('The shipped examples could not be read.');
+  if(!reply.ok)throw new Error(words('examples_failed'));
   examples=await reply.json();return examples;
  }
  async function loadForm(kind){if(!forms[kind])forms[kind]=await ctx.get(`/api/form/${encodeURIComponent(kind)}`);return forms[kind];}
@@ -115,8 +120,8 @@ export function createFrameView(ctx){
  }
  let opened=0;   // the number of the open document: a run started under an earlier one belongs to that one
  function open(next,{asTitle=null,runs=[],text=null}={}){
-  entryOf(next);opened++;doc=JSON.parse(JSON.stringify(next));source=text;title=asTitle||doc.name||words('app');records=runs.slice();viewed=records.length?records.length-1:null;
-  show=viewed===null?'model':records[viewed].kind===STATIC?'deformed':'mode';mode=0;scale=null;visible=true;selection='document';probeText='';ctx.ui.page='Model';check();render();
+  entryOf(next);opened++;doc=JSON.parse(JSON.stringify(next));source=text;title=asTitle||doc.name||'';records=runs.slice();viewed=records.length?records.length-1:null;
+  show=viewed===null?'model':records[viewed].kind===STATIC?'deformed':'mode';mode=0;scale=null;visible=true;selection='document';probe=null;ctx.ui.page='Model';check();render();
  }
  function change(fn,announce=''){
   try{doc=fn(doc);message=announce;check();}
@@ -124,41 +129,41 @@ export function createFrameView(ctx){
  }
  async function switchUnits(group,unit){
   try{const f=form(),{items,request}=unitRequest(f,doc,group,unit);if(!items.length)return;
-   const answer=await ctx.request('/api/form/convert',request);change(d=>applyConverted(d,items,answer.items),`${items.length} values written in ${unit}.`);}
+   const answer=await ctx.request('/api/form/convert',request);change(d=>applyConverted(d,items,answer.items),()=>words('units_written',{count:items.length,unit}));}
   catch(e){say(e.message,'error');render();}
  }
  async function run(){
-  if(running)return say(words('running'));
+  if(running)return say(()=>words('running'));
   if(refusal)return say(refusal.detail,'error');
   running={started:Date.now(),estimate:checked?.estimated_seconds??null,id:null};render();
-  const mine=opened,runTitle=title,elsewhere=()=>mine!==opened;
+  const mine=opened,runTitle=shownTitle(),elsewhere=()=>mine!==opened;
   try{
    const start=await ctx.request('/api/frame/run',{doc});running.id=start.run;let status;
    for(;;){
     status=await ctx.get(`/api/frame/runs/${encodeURIComponent(start.run)}`);
     if(status.status!=='running')break;
-    if(Date.now()-running.started>DEADLINE_MS)throw new Error('The run did not finish within 30 minutes.');
+    if(Date.now()-running.started>DEADLINE_MS)throw new Error(words('run_timeout'));
     await new Promise(r=>setTimeout(r,POLL_MS));
    }
-   if(elsewhere())return say(words('run_elsewhere',{title:runTitle}));
-   if(status.status!=='done'){if(status.error?.path)refusal={detail:status.error.detail,path:status.error.path,code:status.error.code};throw new Error(status.error?.detail||'The run failed.');}
+   if(elsewhere())return say(()=>words('run_elsewhere',{title:runTitle}));
+   if(status.status!=='done'){if(status.error?.path)refusal={detail:status.error.detail,path:status.error.path,code:status.error.code};throw new Error(status.error?.detail||words('run_failed'));}
    const record=await ctx.get(`/api/frame/runs/${encodeURIComponent(start.run)}/record`);
-   if(elsewhere())return say(words('run_elsewhere',{title:runTitle}));
+   if(elsewhere())return say(()=>words('run_elsewhere',{title:runTitle}));
    records.push(record);if(records.length>4)records.shift();viewed=records.length-1;show=record.kind===STATIC?'deformed':'mode';mode=0;scale=null;
-   say(`Run ${records.length} complete: ${kindWords(record.kind)}, ${record.model.galerkin_members} galerkin members in ${shown(status.seconds)} s.`);
+   const n=records.length;say(()=>words('complete',{n,kind:kindWords(record.kind),members:record.model.galerkin_members,seconds:shown(status.seconds)}));
   }catch(e){say(elsewhere()?`${runTitle}: ${e.message}`:e.message,'error');}
   finally{running=null;render();}
  }
  async function cancel(){if(running?.id){try{await ctx.request(`/api/frame/runs/${encodeURIComponent(running.id)}/cancel`,{});}catch(e){say(e.message,'error');}}}
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
  const slug=t=>String(t||'frame').toLowerCase().replace(/\.json$/,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'frame';
- function saveDocument(){const name=`${slug(title)}.json`;download(savedText(doc,source),name);say(`Saved ${name}`);}
- function saveSession(){try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title);download(text,name);say(`Saved ${name}`);}catch(e){say(e.message,'error');}}
+ function saveDocument(){const name=`${slug(title||UNTITLED)}.json`;download(savedText(doc,source),name);say(()=>words('saved',{name}));}
+ function saveSession(){try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title||UNTITLED);download(text,name);say(()=>words('saved',{name}));}catch(e){say(e.message,'error');}}
  async function openFile(file,asSession){
   try{const text=await file.text(),tree=JSON.parse(text);
    if(asSession){const s=readFrameSession(tree);open(s.document,{asTitle:file.name,runs:s.runs,text:s.source});}
    else open(tree,{asTitle:file.name,text});
-   say(`Opened ${file.name}`);}catch(e){say(e.message,'error');}
+   say(()=>words('opened',{name:file.name}));}catch(e){say(e.message,'error');}
  }
 
  // -- fields, from the form description
@@ -169,7 +174,7 @@ export function createFrameView(ctx){
  function names(){const b=blockOf(doc);return {nodes:Object.keys(b.nodes??{}),sections:Object.keys(b.sections??{}),members:Object.keys(b.members??{})};}
  function inputFor(segs){
   const f=fieldOf(form(),segs),q=quantityOf(form(),f),v=getAt(doc,segs),id=pathText(segs),label=segs.slice(-2).join(' · ');
-  const hint=q?` (${q.description?.en??q.name}; units ${q.menu.join(', ')})`:f?.values?` (${f.values.join(', ')})`:'';
+  const hint=q?` (${q.description?.[language()]??q.description?.en??q.name}; ${words('hint_units',{menu:q.menu.join(', ')})})`:f?.values?` (${f.values.join(', ')})`:'';
   let control;
   if(f?.kind==='enum'&&!Array.isArray(v))control=`<select name="value" aria-label="${esc(label)}">${f.values.map(x=>`<option value="${esc(x)}"${x===v?' selected':''}>${esc(x)}</option>`).join('')}</select>`;
   else if(f?.kind==='bool')control=`<select name="value" aria-label="${esc(label)}">${['true','false'].map(x=>`<option${String(v)===x?' selected':''}>${x}</option>`).join('')}</select>`;
@@ -177,8 +182,8 @@ export function createFrameView(ctx){
    control=`<input name="value" value="${esc(textOfValue(v))}" spellcheck="false" aria-label="${esc(label)}"${list?` list="frame-names-${esc(segs.at(-1))}"`:''}>`;}
   const refused=refusal&&!refusal.soft&&fieldForRefusal(refusal.path,shownPathsNow())===id;
   const info=(checked?.information??[]).filter(i=>i.path===id).map(i=>`<p class="note" data-frame-info="${esc(id)}">${esc(i.message)}</p>`).join('');
-  return `<form class="frame-field" data-frame-field="${esc(id)}"><label>${esc(label)}${esc(hint)} ${control}</label><button type="submit">Apply</button>`+
-   `<button type="button" data-frame-unset="${esc(id)}" aria-label="${esc(words('remove'))} ${esc(label)}">${esc(words('remove'))}</button></form>`+
+  return `<form class="frame-field" data-frame-field="${esc(id)}"><label>${esc(label)}${esc(hint)} ${control}</label><button type="submit">${esc(words('apply'))}</button>`+
+   `<button type="button" data-frame-unset="${esc(id)}" aria-label="${esc(words('remove_named',{what:label}))}">${esc(words('remove'))}</button></form>`+
    (refused?`<p class="m3-refused" role="alert" data-frame-refused="${esc(id)}">${esc(refusal.detail)}</p>`:'')+info;
  }
  /** the keys a form field below an object pattern names: what "add" offers there */
@@ -190,27 +195,27 @@ export function createFrameView(ctx){
  }
  const parsePathPattern=pattern=>(pattern.match(/\["(?:[^"\\]|\\.)*"\]|\[\]|\*|[A-Za-z_][A-Za-z0-9_]*/g)??[]).map(t=>t.startsWith('["')?JSON.parse(t.slice(1,-1)):t);
  function addKey(segs){const keys=childKeys(segs);if(!keys.length)return '';const id=pathText(segs);
-  return `<form class="frame-add-key" data-frame-add-key="${esc(id)}"><label>Add to ${esc(segs.at(-1))} <select name="key">${keys.map(k=>`<option>${esc(k)}</option>`).join('')}</select></label><input name="value" aria-label="value" spellcheck="false"><button type="submit">Add</button></form>`;}
+  return `<form class="frame-add-key" data-frame-add-key="${esc(id)}"><label>${esc(words('add_to',{key:segs.at(-1)}))} <select name="key">${keys.map(k=>`<option>${esc(k)}</option>`).join('')}</select></label><input name="value" aria-label="${esc(words('value'))}" spellcheck="false"><button type="submit">${esc(words('add'))}</button></form>`;}
  function unitsPanel(){
-  return `<fieldset data-frame-units><legend>Units</legend>`+unitGroups(form(),doc).map(g=>`<label>${esc(g.names.join(', '))} <select data-frame-unit="${esc(g.names.join(','))}" aria-label="${esc(g.names.join(', '))} unit"><option value="">—</option>${g.menu.map(u=>`<option>${esc(u)}</option>`).join('')}</select></label>`).join('')+`</fieldset>`;
+  return `<fieldset data-frame-units><legend>${esc(words('units'))}</legend>`+unitGroups(form(),doc).map(g=>`<label>${esc(g.names.join(', '))} <select data-frame-unit="${esc(g.names.join(','))}" aria-label="${esc(words('unit_of',{names:g.names.join(', ')}))}"><option value="">—</option>${g.menu.map(u=>`<option>${esc(u)}</option>`).join('')}</select></label>`).join('')+`</fieldset>`;
  }
  function structure(group){
   const n=names(),opt=list=>list.map(x=>`<option>${esc(x)}</option>`).join('');
   const kind=kindOf(doc);
-  if(group==='nodes')return `<form data-frame-op="add_node"><fieldset><legend>${esc(words('add_node'))}</legend><label>${esc(words('name'))} <input name="name"></label><label>x <input name="x"></label><label>y <input name="y"></label><label>z <input name="z"></label><button type="submit">Add</button></fieldset></form>`+
-   n.nodes.map(x=>`<button type="button" data-frame-remove="node" data-name="${esc(x)}">${esc(words('remove'))} ${esc(x)}</button>`).join(' ');
-  if(group==='sections')return `<form data-frame-op="add_section"><fieldset><legend>${esc(words('add_section'))}</legend><label>${esc(words('name'))} <input name="name"></label><label>shape <select name="shape">${opt(fieldOf(form(),[...BLOCK,'sections','x','shape'])?.values??[])}</select></label><button type="submit">Add</button></fieldset></form>`+
+  if(group==='nodes')return `<form data-frame-op="add_node"><fieldset><legend>${esc(words('add_node'))}</legend><label>${esc(words('name'))} <input name="name"></label><label>x <input name="x"></label><label>y <input name="y"></label><label>z <input name="z"></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`+
+   n.nodes.map(x=>`<button type="button" data-frame-remove="node" data-name="${esc(x)}">${esc(words('remove_named',{what:x}))}</button>`).join(' ');
+  if(group==='sections')return `<form data-frame-op="add_section"><fieldset><legend>${esc(words('add_section'))}</legend><label>${esc(words('name'))} <input name="name"></label><label>${esc(words('shape'))} <select name="shape">${opt(fieldOf(form(),[...BLOCK,'sections','x','shape'])?.values??[])}</select></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`+
    n.sections.map(x=>addKey([...BLOCK,'sections',x])).join('');
-  if(group==='members')return `<form data-frame-op="add_member"><fieldset><legend>${esc(words('add_member'))}</legend><label>${esc(words('name'))} <input name="name"></label><label>start <select name="start">${opt(n.nodes)}</select></label><label>end <select name="end">${opt(n.nodes)}</select></label><label>section <select name="section">${opt(n.sections)}</select></label><label>material <input name="material" value="physmat:structural_steel"></label><button type="submit">Add</button></fieldset></form>`+
-   `<form data-frame-op="release"><fieldset><legend>${esc(words('releases'))}</legend><label>member <select name="member">${opt(n.members)}</select></label><label>end <select name="end"><option>start</option><option>end</option></select></label><label>component <select name="component">${opt(fieldOf(form(),[...BLOCK,'members','x','released','start',0])?.values??[])}</select></label><button type="submit">Add</button></fieldset></form>`+
+  if(group==='members')return `<form data-frame-op="add_member"><fieldset><legend>${esc(words('add_member'))}</legend><label>${esc(words('name'))} <input name="name"></label><label>${esc(words('start'))} <select name="start">${opt(n.nodes)}</select></label><label>${esc(words('end'))} <select name="end">${opt(n.nodes)}</select></label><label>${esc(words('section'))} <select name="section">${opt(n.sections)}</select></label><label>${esc(words('material'))} <input name="material" value="physmat:structural_steel"></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`+
+   `<form data-frame-op="release"><fieldset><legend>${esc(words('releases'))}</legend><label>${esc(words('member'))} <select name="member">${opt(n.members)}</select></label><label>${esc(words('end'))} <select name="end"><option value="start">${esc(words('start'))}</option><option value="end">${esc(words('end'))}</option></select></label><label>${esc(words('component'))} <select name="component">${opt(fieldOf(form(),[...BLOCK,'members','x','released','start',0])?.values??[])}</select></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`+
    n.members.map(x=>addKey([...BLOCK,'members',x])).join('');
-  if(group==='supports')return `<form data-frame-op="hold"><fieldset><legend>${esc(words('held'))}</legend><label>node <select name="node">${opt(n.nodes)}</select></label><label>components <input name="components" placeholder="clamped"></label><button type="submit">Add</button></fieldset></form>`+
-   `<form data-frame-op="add_spring"><fieldset><legend>${esc(words('add_spring'))}</legend><label>node <select name="node">${opt(n.nodes)}</select></label><label>component <select name="component">${opt(['ux','uy','uz','rx','ry','rz'])}</select></label><label>stiffness <input name="value"></label><button type="submit">Add</button></fieldset></form>`;
+  if(group==='supports')return `<form data-frame-op="hold"><fieldset><legend>${esc(words('held'))}</legend><label>${esc(words('node'))} <select name="node">${opt(n.nodes)}</select></label><label>${esc(words('components'))} <input name="components" placeholder="clamped"></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`+
+   `<form data-frame-op="add_spring"><fieldset><legend>${esc(words('add_spring'))}</legend><label>${esc(words('node'))} <select name="node">${opt(n.nodes)}</select></label><label>${esc(words('component'))} <select name="component">${opt(['ux','uy','uz','rx','ry','rz'])}</select></label><label>${esc(words('stiffness'))} <input name="value"></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`;
   if(group==='loads'&&kind!==MODES){const E=entryPath();
-   return `<form data-frame-op="add_nodal_load"><fieldset><legend>${esc(words('add_nodal_load'))}</legend><label>node <select name="node">${opt(n.nodes)}</select></label><label>force <input name="force" placeholder="0 kN, 0 kN, -10 kN"></label><button type="submit">Add</button></fieldset></form>`+
-    `<form data-frame-op="add_member_load"><fieldset><legend>${esc(words('add_member_load'))}</legend><label>member <select name="member">${opt(n.members)}</select></label><label>key <select name="key">${opt(childKeysOfList([...E,'member_loads',0]))}</select></label><label>value <input name="value"></label><button type="submit">Add</button></fieldset></form>`+
-    (entryOf(doc).e.nodal_loads??[]).map((_,i)=>`<button type="button" data-frame-remove-load="nodal_loads" data-index="${i}">${esc(words('remove'))} nodal load ${i+1}</button>`).join(' ')+
-    (entryOf(doc).e.member_loads??[]).map((_,i)=>`<button type="button" data-frame-remove-load="member_loads" data-index="${i}">${esc(words('remove'))} member load ${i+1}</button>`).join(' ')+
+   return `<form data-frame-op="add_nodal_load"><fieldset><legend>${esc(words('add_nodal_load'))}</legend><label>${esc(words('node'))} <select name="node">${opt(n.nodes)}</select></label><label>${esc(words('force_field'))} <input name="force" placeholder="0 kN, 0 kN, -10 kN"></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`+
+    `<form data-frame-op="add_member_load"><fieldset><legend>${esc(words('add_member_load'))}</legend><label>${esc(words('member'))} <select name="member">${opt(n.members)}</select></label><label>${esc(words('key'))} <select name="key">${opt(childKeysOfList([...E,'member_loads',0]))}</select></label><label>${esc(words('value'))} <input name="value"></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`+
+    (entryOf(doc).e.nodal_loads??[]).map((_,i)=>`<button type="button" data-frame-remove-load="nodal_loads" data-index="${i}">${esc(words('remove_named',{what:words('nodal_load_n',{n:i+1})}))}</button>`).join(' ')+
+    (entryOf(doc).e.member_loads??[]).map((_,i)=>`<button type="button" data-frame-remove-load="member_loads" data-index="${i}">${esc(words('remove_named',{what:words('member_load_n',{n:i+1})}))}</button>`).join(' ')+
     (entryOf(doc).e.member_loads??[]).map((_,i)=>addKey([...E,'member_loads',i])).join('');}
   if(group==='study'){const E=entryPath();return addKey(E)+addKey(BLOCK);}
   return '';
@@ -222,7 +227,7 @@ export function createFrameView(ctx){
   const parts=[`<h3>${esc(kindWords(kindOf(doc)))}</h3>`];
   const n=names();parts.push(...['nodes','sections','members'].map(k=>`<datalist id="frame-names-${k==='nodes'?'node':k.slice(0,-1)}">${n[k].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`),
    `<datalist id="frame-names-start">${n.nodes.map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="frame-names-end">${n.nodes.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`);
-  if(selection==='document')parts.push(`<p>${esc(title)}</p><button type="button" data-frame-save-document>${esc(words('save_document'))}</button>`);
+  if(selection==='document')parts.push(`<p>${esc(shownTitle())}</p><button type="button" data-frame-save-document>${esc(words('save_document'))}</button>`);
   else if(selection==='units')parts.push(unitsPanel());
   else{parts.push(structure(selection));
    const fields=pathsOf(selection).map(p=>[pathText(p),p]),anchors=anchorPaths(doc,selection).map(p=>[pathText(p),p]);
@@ -233,7 +238,7 @@ export function createFrameView(ctx){
    parts.push(...fields.filter(([f])=>!placed.has(f)).map(([,p])=>inputFor(p)));}
   for(const line of informationLines(checked?.ok?checked:{}))if(line.code==='one-part')parts.push(`<p class="note" data-frame-one-part>${esc(line.text)}</p>`);
   if(refusal&&!parts.join('').includes('data-frame-refused'))parts.push(`<p class="m3-refused" role="alert" data-frame-refused-elsewhere>${esc(refusal.detail)}</p>`);
-  if(message)parts.push(`<p role="status" data-frame-status>${esc(message)}</p>`);
+  if(message)parts.push(`<p role="status" data-frame-status>${esc(textOf(message))}</p>`);
   return parts.join('');
  }
  function bindSettings(host){
@@ -254,11 +259,12 @@ export function createFrameView(ctx){
   host.querySelectorAll('[data-frame-unit]').forEach(s=>s.onchange=()=>{if(s.value)switchUnits(s.dataset.frameUnit.split(','),s.value);});
   host.querySelector('[data-frame-save-document]')?.addEventListener('click',()=>saveDocument());
  }
+ const groupLabel=g=>g==='document'?shownTitle():words(GROUP_WORDS[g]);
  function drawTree(){
   const host=$('tree');if(!doc){host.innerHTML='';return;}
   const refusedGroup=refusal&&!refusal.soft&&refusal.path?groupOf(parsePath(refusal.path)):null;
-  const rows=GROUPS.filter(g=>g!=='loads'||kindOf(doc)!==MODES).map(g=>[g,g==='document'?title:g==='units'?'Units':g==='study'?'Study':words(GROUP_WORDS[g]),g==='nodes'?names().nodes.length:g==='members'?names().members.length:g==='sections'?names().sections.length:'']);
-  host.innerHTML=`<ul class="mag-tree frame-tree" role="tree" aria-label="${esc(words('app'))}">`+rows.map(([key,label,count])=>
+  const rows=GROUPS.filter(g=>g!=='loads'||kindOf(doc)!==MODES).map(g=>[g,groupLabel(g),g==='nodes'?names().nodes.length:g==='members'?names().members.length:g==='sections'?names().sections.length:'']);
+  host.innerHTML=`<ul class="mag-tree frame-tree" role="tree" translate="no" aria-label="${esc(words('app'))}">`+rows.map(([key,label,count])=>
    `<li role="treeitem" aria-selected="${key===selection}" tabindex="${key===selection?0:-1}" data-frame-select="${esc(key)}"${key===refusedGroup?' data-frame-refused-row':''}>${esc(label)} <span class="tree-detail">${esc(count)}${key===refusedGroup?' ⚠':''}</span></li>`).join('')+`</ul>`;
   const items=[...host.querySelectorAll('[data-frame-select]')];
   const choose=el=>{selection=el.dataset.frameSelect;message='';render();requestAnimationFrame(()=>$('tree').querySelector(`[data-frame-select="${CSS.escape(selection)}"]`)?.focus());};
@@ -301,13 +307,13 @@ export function createFrameView(ctx){
   const rows=shownValues(record);
   if(rows.length)html+=`<h3>${esc(words('summary'))}</h3><table class="mag-values" data-frame-values>${rows.map(r=>`<tr><th>${esc(r.label)}</th><td>${esc(r.text)}</td></tr>`).join('')}</table>`;
   const nr=nodeRows(record);
-  if(nr.length)html+=`<h3>${esc(words('reactions'))} · ${esc(words('spring_forces'))}</h3><table class="mag-values" data-frame-node-rows><tr><th></th><th>node</th><th></th><th>x</th><th>y</th><th>z</th><th></th></tr>${nr.map(r=>`<tr><td>${esc(words(r.table==='reactions'?'reactions':'spring_forces'))}</td><td>${esc(r.node)}</td><td>${esc(words(r.what))}</td>${r.texts.map(t=>`<td>${esc(t)}</td>`).join('')}<td>${esc(r.unit)}</td></tr>`).join('')}</table>`;
+  if(nr.length)html+=`<h3>${esc(words('reactions'))} · ${esc(words('spring_forces'))}</h3><table class="mag-values" data-frame-node-rows><tr><th></th><th>${esc(words('node'))}</th><th></th><th>x</th><th>y</th><th>z</th><th></th></tr>${nr.map(r=>`<tr><td>${esc(words(r.table==='reactions'?'reactions':'spring_forces'))}</td><td>${esc(r.node)}</td><td>${esc(words(r.what))}</td>${r.texts.map(t=>`<td>${esc(t)}</td>`).join('')}<td>${esc(r.unit)}</td></tr>`).join('')}</table>`;
   if(dec.stations){
    const keep=r=>!memberFilter||r.member.includes(memberFilter),ends=endRows(dec).filter(keep),stresses=stressRows(record).filter(keep);
    const cut=(list,n)=>allRows?list:list.slice(0,n);
    html+=`<p class="note" data-frame-rows>${esc(words('rows_note',{shown:Math.min(ends.length,allRows?ends.length:ROWS),total:ends.length}))} <label>${esc(words('member_filter'))} <input data-frame-member-filter value="${esc(memberFilter)}" size="12"></label>${!allRows&&ends.length>ROWS?` <button type="button" data-frame-all-rows>${esc(words('show_all'))}</button>`:''}</p>`;
-   html+=`<h3>${esc(words('end_forces'))}</h3><table class="mag-values" data-frame-end-rows><tr><th>member</th><th></th>${DIAGRAMS.map(d=>`<th>${d.id} (${d.unit})</th>`).join('')}</tr>${cut(ends,ROWS).map(r=>`<tr><td>${esc(r.member)}</td><td>${esc(words(r.end))}</td>${r.texts.map(t=>`<td>${esc(t)}</td>`).join('')}</tr>`).join('')}</table>`;
-   html+=`<h3>${esc(words('stresses'))}</h3><table class="mag-values" data-frame-stress-rows>${cut(stresses,ROWS/2).map(r=>`<tr><td>${esc(r.member)}</td><td>${esc(r.text)}</td><td>${esc(r.at??'')}</td><td>${r.point===undefined?'':`point ${r.point}`}</td></tr>`).join('')}</table>`;
+   html+=`<h3>${esc(words('end_forces'))}</h3><table class="mag-values" data-frame-end-rows><tr><th>${esc(words('member'))}</th><th></th>${DIAGRAMS.map(d=>`<th>${d.id} (${d.unit})</th>`).join('')}</tr>${cut(ends,ROWS).map(r=>`<tr><td>${esc(r.member)}</td><td>${esc(words(r.end))}</td>${r.texts.map(t=>`<td>${esc(t)}</td>`).join('')}</tr>`).join('')}</table>`;
+   html+=`<h3>${esc(words('stresses'))}</h3><table class="mag-values" data-frame-stress-rows>${cut(stresses,ROWS/2).map(r=>`<tr><td>${esc(r.member)}</td><td>${esc(r.text)}</td><td>${esc(r.at??'')}</td><td>${r.point===undefined?'':esc(words('point',{n:r.point}))}</td></tr>`).join('')}</table>`;
   }
   return html;
  }
@@ -365,31 +371,31 @@ export function createFrameView(ctx){
   const record=viewed===null?null:records[viewed],dec=record?decode(record):checked?.ok?{model:decodeModel(checked.model),loads:checked.loads}:null;
   let html=toolbar()+warningsHtml(record?.warnings);
   if(dec){
-   const options=[['model','Model']];
+   const options=[['model',words('model')]];
    if(dec.stations)options.push(['deformed',words('deformed')],...DIAGRAMS.map(d=>[d.id,`${words('diagram')} ${d.id}`]));
    if(dec.modes)options.push(['mode',words('mode')]);
    if(!options.some(o=>o[0]===show))show='model';
    const sc=scalesOf(dec),current=show==='deformed'?sc.deformed:DIAGRAMS.some(d=>d.id===show)?sc[show]:null;
-   html+=`<div class="mag-menus frame-menus"><label>Show <select data-frame-show>${options.map(([v2,t])=>`<option value="${v2}"${v2===show?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`+
+   html+=`<div class="mag-menus frame-menus"><label>${esc(words('show'))} <select data-frame-show>${options.map(([v2,t])=>`<option value="${v2}"${v2===show?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`+
     `<label>${esc(words('scale'))} <input data-frame-scale-input value="${esc(scale??current??'')}" size="9" aria-label="${esc(words('scale'))}"></label>`+
     `<label><input type="checkbox" data-frame-axes${showAxes?' checked':''}> ${esc(words('axes'))}</label><label><input type="checkbox" data-frame-sections${showSections?' checked':''}> ${esc(words('sections_drawn'))}</label></div>`;
    if(record&&outOfDate(record,doc))html+=`<p class="m3-refused" data-frame-out-of-date>${esc(words('out_of_date'))}</p>`;
    html+=`<div class="frame-stage"><canvas class="frame-canvas" data-frame-canvas tabindex="0" aria-label="${esc(words('app'))}"></canvas></div><p class="note" data-frame-scale-label></p>`+scaleLabels(sc,dec,record?record.document:doc)+
-    `<p class="note" data-frame-probe aria-live="polite">${esc(probeText||words('probe'))}</p>`;
+    `<p class="note" data-frame-probe aria-live="polite">${esc(textOf(probe)||words('probe'))}</p>`;
    if(record&&dec.stations&&show!=='model')html+=`<p class="note">${esc(words('polyline'))} ${esc(words('after_load'))}</p>`+
     (DIAGRAMS.some(d=>d.id===show)?`<ul class="note" data-frame-jumps>${jumpMarkers(dec).map(m=>`<li>${esc(dec.model.memberNames[m.member])} @ ${esc(shown(m.distance))} m: ${esc(m.text)}</li>`).join('')}</ul>`:'');
    html+=glyphRows(dec,record?record.document:doc);
    if(record)html+=(dec.modes?modeList(dec):'')+tables(record,dec);
   }
-  host.innerHTML=html;
+  host.innerHTML=`<div translate="no" data-frame-page>${html}</div>`;   // its words are chosen here, not by the page translator
   host.querySelector('[data-frame-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i!=='')open(examples[Number(i)].document,{asTitle:examples[Number(i)].title,text:examples[Number(i)].text});});
   host.querySelector('[data-frame-file]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,false);});
   host.querySelector('[data-frame-session]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,true);});
   host.querySelector('[data-frame-run]')?.addEventListener('click',()=>run());
   host.querySelector('[data-frame-cancel]')?.addEventListener('click',()=>cancel());
   host.querySelector('[data-frame-save]')?.addEventListener('click',()=>saveSession());
-  host.querySelector('[data-frame-show]')?.addEventListener('change',ev=>{show=ev.target.value;scale=null;probeText='';render();});
-  host.querySelector('[data-frame-scale-input]')?.addEventListener('change',ev=>{const x=Number(ev.target.value);if(Number.isFinite(x)&&x>=0){scale=x;render();}else say('The scale is a number, 0 or more.','error');});
+  host.querySelector('[data-frame-show]')?.addEventListener('change',ev=>{show=ev.target.value;scale=null;probe=null;render();});
+  host.querySelector('[data-frame-scale-input]')?.addEventListener('change',ev=>{const x=Number(ev.target.value);if(Number.isFinite(x)&&x>=0){scale=x;render();}else say(()=>words('scale_number'),'error');});
   host.querySelector('[data-frame-axes]')?.addEventListener('change',ev=>{showAxes=ev.target.checked;render();});
   host.querySelector('[data-frame-sections]')?.addEventListener('change',ev=>{showSections=ev.target.checked;render();});
   host.querySelectorAll('[data-frame-mode]').forEach(r=>r.onchange=()=>{mode=Number(r.value);scale=null;render();});
@@ -405,31 +411,45 @@ export function createFrameView(ctx){
     else{const d=DIAGRAMS.find(x=>x.id===show);if(record&&d)label.textContent=`${words('diagram')} ${d.id}: ${scaleWords('diagram',scale??scales[d.id],d.unit)}`;}
     const S=dec.stations?.count;
     view.onHover=j=>{if(j===null)return;
-     if(record&&dec.stations&&show!=='model'&&show!=='mode'){const i=Math.floor(j/S),k=j%S,d=DIAGRAMS.find(x=>x.id===show)??DIAGRAMS[0],p=probeAt(dec,d,i,dec.stations.position.values[j]);probeText=show==='deformed'?`${p.member}, part ${p.part} of ${p.parts}, ${shown(p.distance)} m: u = [${[0,1,2].map(c=>shown(dec.stations.station_displacement.values[3*j+c])).join(', ')}] m`:p.text;}
-     else if(show==='model'||!record)probeText=dec.model.nodeNames[j]??'';
-     const el=host.querySelector('[data-frame-probe]');if(el)el.textContent=probeText;};
+     if(record&&dec.stations&&show!=='model'&&show!=='mode'){const i=Math.floor(j/S),k=j%S,d=DIAGRAMS.find(x=>x.id===show)??DIAGRAMS[0],p=probeAt(dec,d,i,dec.stations.position.values[j]);probe=show==='deformed'?()=>words('probe_deformed',{member:p.member,part:p.part,parts:p.parts,distance:shown(p.distance),u:[0,1,2].map(c=>shown(dec.stations.station_displacement.values[3*j+c])).join(', ')}):()=>probeAt(dec,d,i,dec.stations.position.values[j]).text;}
+     else if(show==='model'||!record)probe=dec.model.nodeNames[j]??'';
+     const el=host.querySelector('[data-frame-probe]');if(el)el.textContent=textOf(probe);};
     view.render();
-   }catch(e){say(`The 3D view could not start (${e.message}); the tables and the probe text are unchanged.`,'error');}
+   }catch(e){say(()=>words('view_failed',{reason:e.message}),'error');}
   }
  }
  function render(){if(visible)ctx.render();}
+ /** Another language chosen: the page is written again in it. The document, the runs and what is chosen are kept, and so are
+  * the text typed into a field and not applied, the turned view and the scroll. */
+ function languageChanged(){
+  if(!visible)return;
+  const hosts=[$('inspector'),$('canvas')],controls=h=>[...h.querySelectorAll('input:not([type=file]),select')];
+  const typed=hosts.map(h=>controls(h).map(c=>c.type==='checkbox'||c.type==='radio'?null:c.value)),scroll=hosts.map(h=>h.scrollTop);
+  const camera=view&&{theta:view.theta,phi:view.phi,zoom:view.zoom},before=said,status=$('file-status');
+  render();
+  hosts.forEach((h,i)=>{const now=controls(h);if(now.length===typed[i].length)now.forEach((c,k)=>{if(typed[i][k]!==null)c.value=typed[i][k];});h.scrollTop=scroll[i];});
+  if(view&&camera){Object.assign(view,camera);view.render();}
+  if(typeof message==='function'&&before&&status?.firstChild?.data===before)say(message);
+ }
  function renderPage(){
+  setLanguage(document.documentElement.lang==='ko'?'ko':'en');
   const page=ctx.ui.page,main=document.querySelector('main');
   main.dataset.page=page;main.classList.toggle('connecting',false);main.classList.toggle('choosing',page==='Applications');
   $('view-title').textContent=page==='Applications'?'Model library':words('app');
-  $('view-detail').textContent=page==='Applications'?'Choose a model':(doc?`${kindWords(kindOf(doc))} · ${title}`:words('card_status'));
+  $('view-detail').textContent=page==='Applications'?'Choose a model':(doc?`${kindWords(kindOf(doc))} · ${shownTitle()}`:words('card_status'));
   document.querySelectorAll('[data-view]').forEach(b=>b.hidden=true);
   for(const id of ['run-optical','run-heat','run-joule','run-model3d','run-multiphysics','run-multiphysics-reason','add-physics','add-coupling','run-options','run-baseline-option'])if($(id))$(id).hidden=true;
-  $('breadcrumb').textContent=`${words('app')} / ${selection}`;
+  $('breadcrumb').textContent=`${words('app')} / ${language()==='en'?selection:groupLabel(selection)}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('polyline');
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
+  const inspector=$('inspector');inspector.innerHTML=`<div translate="no">${settings()}</div>`;bindSettings(inspector);
   const host=$('canvas');
   if(page==='Applications'){view?.dispose();view=null;ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));
   if(doc&&!form())loadForm(kindOf(doc)).then(()=>render(),e=>say(e.message,'error'));
   graphics(host);
  }
+ $('cad-language')?.addEventListener('change',languageChanged);
  return {
   kind:'frames',active:()=>visible,
   async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title,text:list[index].text});},
