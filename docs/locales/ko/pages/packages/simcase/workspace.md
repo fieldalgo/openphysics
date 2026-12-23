@@ -177,7 +177,9 @@ this name or another.*(round 17). 저장 선택 창에서 기억한 파일은 �
 그 밖의 이름은 Rename으로 정한 이름으로 봅니다. 파일 형식(`name`)은 바뀌지 않습니다.
 
 **모델 바꾸기.** 다른 카드를 골라도 모든 모델은 탭에 남습니다. 프로젝트에 있지만 보이지 않는 모델의 카드에는
-*In this project · N runs*가 나오고, 고르면 그 모델이 실행과 자체 Undo까지 두고 간 그대로 보입니다. 아무것도
+*In this project · N runs*가 나오고, 고르면 그 모델이 실행과 자체 Undo까지 두고 간 그대로 보입니다. 전용 화면의
+카드(Transient magnetics, Plates and shells, 2D physics, 3D frames)도 같습니다. 문서를 가진 화면은 다시 고르면 두고 간
+그대로 보이고("2D physics shown as it was left. Nothing was computed."), 문서가 없는 화면만 첫 예제를 엽니다. 아무것도
 묻지 않습니다. 떠나기 질문은 파일이 프로젝트를 대신할 때만 나옵니다: *Replace Heater study? Optical waveguide (2
 runs) and Heated silicon waveguide (1 run) have runs in no file. Save project first to keep them.*, 단추는
 **Cancel**, **Save project, then open**, **Open without saving**.
