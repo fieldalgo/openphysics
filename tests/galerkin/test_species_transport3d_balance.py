@@ -11,12 +11,11 @@ uneven initial fields over 10 time constants: each element's total changes by <=
 balance table closes to 1e-10 (of the element's total: in a closed box every term of the table is about 0, as in
 S3d, whose element closure is judged against the 1 mol total).
 
-S4c's flow, before the run: solve_stokes_3d refuses the registered construction (u prescribed on all six faces of a
-box_mesh: tetrahedra with all four vertices on the fully prescribed boundary, a local loss of inf-sup stability, at
-n = 4 and 8 alike). The flow here prescribes u on the inflow faces x0, y0 and z0 and gives the exact traction
-mu (grad u + grad u^T) n (p = 0) on x1, y1 and z1, with the registered body force -mu (2, 2, 2); the P2 values equal
-u to 1e-12 (checked first), as the registered flow's would. A deviation from the registered case, made before the
-run.
+S4c's flow was changed before the run, because solve_stokes_3d refuses u prescribed on all six faces of box_mesh
+n = 4, 8 (tetrahedra with all four vertices on the fully prescribed boundary, a local loss of inf-sup stability). The
+mixed Dirichlet/traction split was fixed before the run: u on the inflow faces x0, y0 and z0, the exact traction
+mu (grad u + grad u^T) n (p = 0) on x1, y1 and z1, the registered body force -mu (2, 2, 2); the P2 values equal u to
+1e-12 (checked first), as the registered flow's would. The gate is unchanged; the change was approved as an amendment.
 
 Marked slow to keep the default run within its budget, the gates unchanged: S4 on the S3a runs (about 12 s), on the
 S3b and S3c runs (minutes) and on the surface-reaction case (about 20 s), and S4c at n = 8 (about 4 s).

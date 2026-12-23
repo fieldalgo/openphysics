@@ -108,7 +108,7 @@ the error ratio between levels that halve h.
 | S3c | Transient spatial order with SUPG, one species, the S3b(ii) velocity, n = 4, 8, 16, Δt = T/(2n) | L2 order ≥ 1.85 on both pairs | errors 1.592, 0.552, 0.435, orders 1.53 and 0.34: **registered, not met** |
 | S3d | Robertson kinetics on box_mesh(1, 1, 1, 2, 2, 2), adaptive | V5's bounds against Radau and against the 2D V5 run | against Radau 6.9e-5, 6.9e-5, 2.0e-5; against 2D ≤ 1.3e-14; spread 2.5e-14; 653 accepted and 2 rejected steps (2D: the same); element X closure 1.1e-13: met |
 | S4 | Closures, Newton at 1e-12: every S1–S3 run and a surface-reaction case | steady ≤ 1e-10 of the largest term; transient run ≤ 1e-9 | S1 ≤ 2.5e-12, S3a ≤ 1.2e-13, surface case 1.3e-15 (steady) and 4.8e-14 (transient), S2 ≤ 2.0e-12, S3b ≤ 4.9e-12, S3c ≤ 6.3e-16: met |
-| S4c | Integration by parts, u = (1 + y², z², x²) from `solve_stokes_3d`, n = 4 and 8 (construction below) | defect and divergence term ≤ 1e-12 of the largest term | P2 values equal u to 1.2e-14; defect 2.5e-16 and 1.9e-16, divergence term 1.3e-16 and 4.5e-17: met |
+| S4c | Integration by parts, u = (1 + y², z², x²) from `solve_stokes_3d`, n = 4 and 8 (flow changed before the run, below) | defect and divergence term ≤ 1e-12 of the largest term | P2 values equal u to 1.2e-14; defect 2.5e-16 and 1.9e-16, divergence term 1.3e-16 and 4.5e-17: met |
 | S5 | Closed box, A + B → C with elements, 10 time constants, Newton at 1e-12 | element totals change ≤ 1e-10; element table closes to 1e-10 (of the total) | 3.2e-14; 3.1e-14 (X) and 1.9e-14 (Y): met |
 | S6a | Layer-free reactor, Da 10, Pe 400 and 4000, box 1 × 0.1 × 0.1 m, (20, 2, 2) to (80, 8, 8) | with SUPG on every level min ≥ −0.01, max ≤ 1.01; L2 error falls; without SUPG `CellPecletWarning` | cell Péclet 10 (checked as reported): SUPG [3.8e-5, 0.9946], [5.4e-5, 0.9829], [5.7e-5, 0.9781], L2 0.0141, 0.00333, 0.000886: met; cell Péclet 100: L2 0.0149, 0.0034, 0.00074 and min ≥ 1.1e-5: met. Galerkin, reported: [5.4e-5, 0.9657] to [5.7e-5, 0.9762] and [4.3e-5, 0.9838] to [4.6e-5, 0.9967], with the warning |
 | S6a | Cell Péclet 100, the maximum | max ≤ 1.01 on every level | SUPG 1.0124 on (20, 2, 2) (1.004 and 0.9994 on the finer levels): **registered, not met** |
@@ -131,11 +131,12 @@ The injections were each run once against their named gate:
 
 ### Deviations and decisions after the results
 
-- **S4c's flow (before the run).** `solve_stokes_3d` refuses the registered construction, u prescribed on all six
-  faces of a `box_mesh`: at n = 4 and 8 tetrahedra have all four vertices on the fully prescribed boundary (a local
-  loss of inf-sup stability; Kuhn cubes along the box's edges). The flow here prescribes u on x0, y0 and z0 and the
-  exact traction μ(∇u + ∇uᵀ)n (p = 0) on x1, y1 and z1, with the registered body force; the P2 values equal u to
-  1.2e-14, as the registered flow's would. The gate is unchanged.
+- **S4c's flow: changed before the run, because `solve_stokes_3d` refuses u prescribed on all six faces of
+  `box_mesh` n = 4, 8** (tetrahedra with all four vertices on the fully prescribed boundary, a local loss of inf-sup
+  stability, from the Kuhn cubes along the box's edges). The mixed split was fixed before the run: u prescribed on
+  x0, y0 and z0, the exact traction μ(∇u + ∇uᵀ)n (p = 0) on x1, y1 and z1, the registered body force. The P2 values
+  equal u to 1.2e-14, as the registered flow's would, and the gate is unchanged. The change was approved as an
+  amendment to the registration.
 - **S5's element closure scale (before the run):** in a closed box every term of the element table is about 0, so
   the closure is taken against the element's total, as S3d's is against its 1 mol.
 - **Test helpers (before their gates were read):** S2a's cup-mixing plane areas (a NumPy 2 cross product of 2-vectors)
