@@ -360,8 +360,7 @@ The cavity is the equilateral triangle with corners (−√3, 1), (√3, 1) and 
 | F3-b: the place within 0.02 in x and y | 0.0030 at most | met |
 | F3-c: every change of ψ falls with the mesh size | yes | met |
 
-With 16 elements per side Newton's method does not converge at Re = 500, so meshes below 32 run Re = 100 only. The script puts the nodes of the
-lid at exactly y = 1: with prescribed velocity on the whole boundary, the solver refuses a lid that rounding leaves uneven by 10⁻¹⁶. The test runs Re = 100
+With 16 elements per side Newton's method does not converge at Re = 500, so meshes below 32 run Re = 100 only. The test runs Re = 100
 at n = 16 and 32 and allows 3 %.
 
 ### Flow over a backward-facing step at Re = 800
@@ -438,7 +437,8 @@ The first mode is the most singular and converges the slowest, from below. The t
 A sphere shell between 50 and 55 mm with 5·10⁸ S/m stands in a field of 1 T at 50 Hz. The [TEAM workshop](https://www.compumag.org/wp/team/)
 document of problem 6 describes the problem and gives no results. **Compared with this example's own closed form, not with a published number.**
 
-**This is a variant.** The axisymmetric eddy-current solver has no input for an applied field. A thin spherical layer of current at 0.5 m, growing
+**This is a variant.** The axisymmetric eddy-current solver had no input for an applied field when this case was set up; it has one now
+(`applied_magnetic_flux_density`). A thin spherical layer of current at 0.5 m, growing
 like sin θ, makes the uniform field instead, inside a flux wall at 0.55 m. The closed form includes both. In open space, as in the document, it
 gives a loss of 10 061.5 W, a current of 130 771 A and 0.054235 T at the centre.
 

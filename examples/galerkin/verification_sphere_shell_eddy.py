@@ -3,8 +3,7 @@
 """Eddy currents in a hollow sphere: a variant of TEAM workshop problem 6.
 
 A sphere shell between 50 and 55 mm with 5e8 S/m stands in a uniform field of 1 T peak at 50 Hz (TEAM workshop problem 6; the
-document gives the problem, not its results). galerkin's axisymmetric solver has no input for an applied field, so this is a
-variant: a thin spherical layer of current at 0.5 m, growing like sin(theta), makes the uniform field inside a flux wall at 0.55 m.
+document gives the problem, not its results). This is a variant, set up before the solver could take an applied field: a thin spherical layer of current at 0.5 m, growing like sin(theta), makes the uniform field inside a flux wall at 0.55 m.
 
 The reference is this script's own closed form. Every layer carries A = f(R) sin(theta), and f is a combination of the
 modified spherical Bessel functions of order 1 in the shell and of R and 1/R^2 elsewhere. ``exact(wall=False)`` is the open
