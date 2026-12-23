@@ -27,7 +27,7 @@ from galerkin.conjugate_heat import region_submesh, solve_conjugate_heat
 | `prescribed_velocity` | The flow field everywhere, in m/s (not boundary values, as it is in `galerkin.stokes`). One of: a planar `StokesResult` or `NavierStokesResult` solved on the mesh or on a sub-mesh of it; a `(N + E, 2)` array at the P2 degrees of freedom of the mesh (the nodes, then the edge midpoints in the order of `edges`); a callable `(x, y) -> (..., 2)`; a constant 2-vector. |
 | `prescribed_temperature` | `{boundary tag: K}` fixes every temperature dof on the tag's exterior edges (P2 midpoints included); `{dof index: K}` fixes one node, or with `element_order=2` a midpoint `N + e`. With `element_order=2`, naming both ends of an exterior edge by index and not its midpoint is refused. |
 | `heat_source_density` | `Q` in W/m³: a scalar, a region table or a callback `(Q, 2) positions -> (Q,)`; `None` is 0. |
-| `inward_heat_flux` | `{tag: q}` in W/m², positive into the body. Scalars. |
+| `inward_heat_flux` | `{tag: q}` in W/m², positive into the body. Scalars. Two tags on one edge may not both have one, and an edge with a prescribed temperature takes neither a flux nor a convection. A flux and a convection on one edge add. |
 | `convection` | `{tag: (h, ambient_temperature)}`, `h >= 0` in W/(m² K). Scalars. |
 | `element_order` | `1` (P1 temperature, the default) or `2` (P2). |
 | `stabilization` | `"supg"` (the default) or `"none"`. |

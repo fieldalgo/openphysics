@@ -55,7 +55,7 @@ s["energy_balance"]["relative_energy_balance"]
 | `flow.traction` | `{boundary: [x, y(, z)]}`, 출구(표면력 0은 열린 출구) |
 | `flow.body_force_density` | `[x, y(, z)]` N/m³, 상수 |
 | `prescribed_temperature` | `{boundary: T}` |
-| `inward_heat_flux` | `{boundary: q}` W/m² |
+| `inward_heat_flux` | `{boundary: q}` W/m². 변을 공유하는 이름에 함께 줄 수 없으며 `convection`도 같습니다. 온도를 지정한 곳에는 둘 다 줄 수 없습니다 |
 | `convection` | `{boundary: {heat_transfer_coefficient, ambient_temperature}}` |
 | `heat_source_density` | 모든 영역에 값 하나, 또는 `{region: value}` W/m³ |
 | `element_order` | 1 또는 2(기본 2: P2 온도, Taylor–Hood 유동) |

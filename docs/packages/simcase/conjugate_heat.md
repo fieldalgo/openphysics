@@ -58,7 +58,7 @@ one solid region.
 | `flow.traction` | `{boundary: [x, y(, z)]}`, the outlets (a zero traction is an open outlet) |
 | `flow.body_force_density` | `[x, y(, z)]` in N/m³, constant |
 | `prescribed_temperature` | `{boundary: T}` |
-| `inward_heat_flux` | `{boundary: q}` in W/m² |
+| `inward_heat_flux` | `{boundary: q}` in W/m². Names that share edges may not both have one, nor both a `convection`; where a temperature is prescribed neither is taken |
 | `convection` | `{boundary: {heat_transfer_coefficient, ambient_temperature}}` |
 | `heat_source_density` | a value for every region, or `{region: value}` in W/m³ |
 | `element_order` | 1 or 2 (default 2: P2 temperature, Taylor–Hood flow) |

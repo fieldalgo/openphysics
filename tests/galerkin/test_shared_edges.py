@@ -110,3 +110,49 @@ def test_data_on_an_edge_of_prescribed_electrolyte_potential():
         solve_secondary_current_distribution(MESH, prescribed_electric_potential={"right": 0.0, "all": 1.0, "left": 0.0}, **more)
     with pytest.raises(ValueError, match="inward_species_flux tag 'left' and bulk tag 'left' share 4 mesh edges"):
         species(left=1.0)
+
+
+def heat(order=1, held=None, **loads):
+    from galerkin.conjugate_heat import solve_conjugate_heat
+    return solve_conjugate_heat(MESH, thermal_conductivity=1.0, volumetric_heat_capacity=1.0, prescribed_velocity=(0.0, 0.0), element_order=order,
+                                prescribed_temperature=held or {"left": 300.0}, **loads)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize("name, value", [("inward_heat_flux", 5.0), ("convection", (5.0, 310.0))])
+def test_heat_loads_of_the_conjugate_solver(name, value, order):
+    with pytest.raises(ValueError, match=f"{name}: tags 'right' and 'part' share 2 mesh edges.*applied twice"):
+        heat(order, **{name: {"right": value, "part": value}})
+    with pytest.raises(ValueError, match=f"{name} tag 'part' and prescribed_temperature tag 'right' share 2 mesh edges.*no effect"):
+        heat(order, {"right": 300.0}, **{name: {"part": value}})
+    both = heat(order, inward_heat_flux={"right": 5.0}, convection={"right": (5.0, 310.0)})                      # a flux and a convection add
+    assert np.max(both.temperature) == pytest.approx(300 + (5 + 5 * 10) / (1 + 5), rel=1e-12)
+    halves = heat(order, **{name: {"low": value, "high": value}})
+    np.testing.assert_allclose(halves.temperature, heat(order, **{name: {"right": value}}).temperature, rtol=1e-13)
+
+
+def test_temperatures_given_by_dof_take_every_load():
+    """An evaluation of the heat rates at a known temperature: the load is booked, though it moves nothing."""
+    held = {i: 300.0 for i in range(len(MESH.nodes))}
+    assert heat(1, held, inward_heat_flux={"right": 1.0}).temperature == pytest.approx(300.0)
+
+
+def test_a_heat_load_on_a_face_of_prescribed_temperature_3d():
+    from galerkin.conjugate_heat3d import solve_conjugate_heat_3d
+    from galerkin.mesh3d import box_mesh
+    more = dict(thermal_conductivity=1.0, volumetric_heat_capacity=1.0, prescribed_velocity=(0.0, 0.0, 0.0), prescribed_temperature={"x0": 300.0})
+    box = box_mesh(1.0, 1.0, 1.0, 2, 2, 2)
+    for order in (1, 2):
+        with pytest.raises(ValueError, match="tag 'x0' is in both convection and prescribed_temperature.*no effect"):
+            solve_conjugate_heat_3d(box, convection={"x0": (1.0, 310.0)}, element_order=order, **more)
+        solve_conjugate_heat_3d(box, inward_heat_flux={"y0": 1.0}, element_order=order, **more)
+
+
+def test_two_tags_for_one_current_collector():
+    from galerkin.electrochemistry import PorousElectrode
+    mesh = Mesh(MESH.nodes, MESH.triangles, MESH.boundary, MESH.boundary_edges, np.zeros(len(MESH.triangles), dtype=int), ["porous"])
+    electrode = PorousElectrode(specific_interfacial_area=1e5, electrical_conductivity=100.0,
+                                reaction=ElectrodeReaction(exchange_current_density=1.0))
+    with pytest.raises(ValueError, match="prescribed_electrode_potential: tags 'right' and 'part' share 2 mesh edges.*split"):
+        solve_secondary_current_distribution(mesh, electrical_conductivity=1.0, temperature=300.0, porous_regions={"porous": electrode},
+                                             prescribed_electric_potential={"left": 0.0}, prescribed_electrode_potential={"right": 0.1, "part": 0.1})

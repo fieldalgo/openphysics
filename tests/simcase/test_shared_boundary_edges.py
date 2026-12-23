@@ -108,3 +108,25 @@ def test_the_same_load_under_a_side_and_an_equal_selection(kind):
         run(Document.from_dict(d), verbose=False)
     del entry[side]                                                                        # the selection alone stands for the side
     run(Document.from_dict(d), verbose=False)
+
+
+@pytest.mark.parametrize("key, value", [("inward_heat_flux", "500 W/m^2"),
+                                        ("convection", {"heat_transfer_coefficient": "50 W/(m^2 K)", "ambient_temperature": "350 K"})])
+def test_a_heat_load_of_the_conjugate_kind(key, value):
+    """Under two names it was applied twice, on edges of prescribed temperature it was dropped."""
+    d, entry = with_selection(named("conjugate_chip_channel"), "bottom", "thermal.conjugate2d")
+    entry[key] = {"bottom": value, "again": value}
+    with pytest.raises(DocumentError, match=f"{key}: tags 'bottom' and 'again' share [0-9]+ mesh edges.*applied twice"):
+        run(Document.from_dict(d), verbose=False)
+    d, entry = with_selection(named("conjugate_chip_channel"), "left", "thermal.conjugate2d")
+    entry[key] = {"again": value}
+    with pytest.raises(DocumentError, match=f"{key} tag 'again' and prescribed_temperature tag 'left' share.*no effect"):
+        run(Document.from_dict(d), verbose=False)
+
+
+def test_two_names_for_one_current_collector():
+    """The current was split between them."""
+    d, entry = with_selection(named("electrochemistry_porous_transient"), "right", "electrochemistry.tertiary2d")
+    entry["prescribed_electrode_potential"]["again"] = "-50 mV"
+    with pytest.raises(DocumentError, match="prescribed_electrode_potential: tags 'right' and 'again' share.*split"):
+        run(Document.from_dict(d), verbose=False)
