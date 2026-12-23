@@ -15,7 +15,7 @@ test('needs_repair: uncertain measure, worded, with the kernel message kept besi
  for(const reply of [R.box_vertex_off,R.iges_shift]){
   const [row]=D.diagnoseReply(reply).rows;
   assert.deepEqual([row.status,row.reliable,row.volume_mm3,row.area_mm2],['uncertain',false,null,null]);
-  assert.deepEqual(notes(row),['needs_repair:repair:needs_repair','measure_unreliable:check']);
+  assert.deepEqual(notes(row),['needs_repair:repair:needs_repair','measure_unreliable:check','not_judged:check']);
   assert.match(row.notes[0].text,/needs repair before it can be modelled/);
  }
  assert.deepEqual(summary(R.box_vertex_off),{en:'1 solid · 1 can be imported · 1 needs repair (measure uncertain)',ko:'솔리드 1개 · 가져올 수 있음 1개 · 수리 필요(측정 불확실) 1개'});
