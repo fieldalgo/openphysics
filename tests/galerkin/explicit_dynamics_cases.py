@@ -199,12 +199,29 @@ def _omega3():
     return 0.5*np.sqrt(mu/RHO3)
 
 
+def _kept(function):
+    """``function`` of points only, kept for the last few point sets: the runs evaluate it at every time step."""
+    kept = {}
+
+    def of(X):
+        key = (X.shape, X.dtype.str, X.tobytes())
+        if key not in kept:
+            if len(kept) >= 8:
+                kept.clear()
+            kept[key] = function(X)
+            kept[key].flags.writeable = False
+        return kept[key]
+    return of
+
+
+@_kept
 def _g(X):
     x, y, z = X[..., 0], X[..., 1], X[..., 2]
     p = np.pi
     return np.stack([np.sin(p*y)*np.sin(p*z), 0.5*np.sin(p*x)*np.sin(p*z), 0.25*np.sin(p*x)*np.sin(p*y)], axis=-1)
 
 
+@_kept
 def _grad_g(X):
     x, y, z = X[..., 0], X[..., 1], X[..., 2]
     p = np.pi
@@ -234,8 +251,13 @@ def manufactured(X, t):
     x = y @ R.T
     v = (thd*(y @ R1.T)) + yd @ R.T
     a = thdd*(y @ R1.T) + thd*thd*(y @ R2.T) + 2*thd*(yd @ R1.T) + ydd @ R.T
-    F = np.einsum("ij,...jk->...ik", R, np.eye(3) + A3*s*_grad_g(X))
-    return x - X, v, a, F
+    return x - X, v, a, _gradient(X, t)
+
+
+def _gradient(X, t):
+    """F of ``manufactured`` alone."""
+    s = np.sin(_omega3()*t)
+    return np.einsum("ij,...jk->...ik", _rot(THETA3*s)[0], np.eye(3) + A3*s*_grad_g(X))
 
 
 def neo_hookean_piola(F, mu, lam):
@@ -247,7 +269,7 @@ def neo_hookean_piola(F, mu, lam):
 
 def _piola_at(X, t):
     mu, lam = _lame(E3, NU3)
-    return neo_hookean_piola(manufactured(X, t)[3], mu, lam)
+    return neo_hookean_piola(_gradient(X, t), mu, lam)
 
 
 def _div_piola(X, t, h=1e-20):
