@@ -6,7 +6,7 @@
 //  - the temperature, the recombination mechanisms (SRH, Auger), the method and the bias step;
 //  - each region's donor and acceptor concentration, in 1/cm^3 or 1/m^3, written as typed (never converted), or the
 //    erf junction's five values;
-//  - each contact's voltage (one value, or the sweep as a comma-separated list in V) and a gate's work function
+//  - each contact's voltage (one value, or the sweep as a comma-separated list in V) and a gate's work function from midgap
 //    difference; a contact's type and boundary are read-only;
 //  - each material's values that the kind reads, and the element size.
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
@@ -24,7 +24,7 @@ export const STRINGS=Object.freeze({
   bias_step:'Bias step',doping:'Doping',donors:'Donor concentration',acceptors:'Acceptor concentration',unit:'Unit',
   profile:'Doping profile (erf junction)',peak:'Peak net concentration',junction:'Junction',transition:'Transition length',
   axis:'Axis',donor_side:'Donors',above:'above',below:'below',contacts:'Contacts',contact_type:'Type',boundary:'Boundary',
-  voltage:'Voltage (one value, or the sweep: a comma-separated list in V)',work_function:'Work function difference',
+  voltage:'Voltage (one value, or the sweep: a comma-separated list in V)',work_function:'Gate work function from midgap',work_function_note:'The gate work function minus the semiconductor\'s intrinsic level (over q); 0 V is a midgap gate. The flat band is at V_g = this + ψ_bulk; from a textbook φ_ms (flat band at V_g = φ_ms), write φ_ms − ψ_bulk.',
   materials:'Materials',element_size:'Element size',insulator:'insulator',same_as:'= {value}',
   read_only:'the type and boundary are edited in the document',points:'{n} bias point(s)'}),
  ko:Object.freeze({title:'반도체(드리프트–확산)',kind:'반도체(드리프트–확산)',temperature:'온도',
@@ -32,7 +32,7 @@ export const STRINGS=Object.freeze({
   bias_step:'바이어스 걸음',doping:'도핑',donors:'도너 농도',acceptors:'억셉터 농도',unit:'단위',
   profile:'도핑 분포(erf 접합)',peak:'최대 순 농도',junction:'접합 위치',transition:'전이 길이',
   axis:'축',donor_side:'도너 쪽',above:'위',below:'아래',contacts:'접점',contact_type:'종류',boundary:'경계',
-  voltage:'전압(한 값, 또는 훑기: 쉼표로 나눈 V 목록)',work_function:'일함수 차',
+  voltage:'전압(한 값, 또는 훑기: 쉼표로 나눈 V 목록)',work_function:'미드갭 기준 게이트 일함수',work_function_note:'게이트 일함수에서 반도체의 진성 준위를 뺀 값(q로 나눔); 0 V는 미드갭 게이트입니다. 평탄 대역은 V_g = 이 값 + ψ_bulk에 있습니다. 교과서의 φ_ms(평탄 대역이 V_g = φ_ms)에서는 φ_ms − ψ_bulk를 쓰십시오.',
   materials:'재료',element_size:'요소 크기',insulator:'절연체',same_as:'= {value}',
   read_only:'종류와 경계는 문서에서 고칩니다',points:'바이어스 점 {n}개'}),
 });
@@ -132,8 +132,8 @@ export function setVoltage(doc,contact,raw){
 }
 export function setWorkFunction(doc,contact,raw){
  const out=copy(doc),{e}=entryOf(out),c=e.contacts?.[contact];if(!isObject(c))fail(`No contact named ${contact}.`);
- if(c.type!=='gate')fail(`${contact} is an ohmic contact; only a gate has a work function difference.`);
- c.work_function_difference=quantity(raw,'voltage','the work function difference').text;return out;
+ if(c.type!=='gate')fail(`${contact} is an ohmic contact; only a gate has a work function.`);
+ c.gate_work_function_from_midgap=quantity(raw,'voltage','the gate work function from midgap').text;return out;
 }
 const MATERIAL_KINDS={intrinsic_carrier_concentration:'concentration',electron_mobility:'mobility',hole_mobility:'mobility',
  electron_lifetime:'lifetime',hole_lifetime:'lifetime',electron_auger_coefficient:'auger',hole_auger_coefficient:'auger'};
@@ -206,7 +206,7 @@ export function settingsOf(doc,selection,h){
    h.select('axis',W.axis,[['x','x'],['y','y']],p.axis??'x')+h.select('donors',W.donor_side,[['above',W.above],['below',W.below]],p.donors??'above'))+h.refusedAt('profile'));}
  else if(group==='contacts'){const c=e.contacts?.[key]??{};
   out.push(h.form(`data-sc-contact="${h.esc(key)}"`,`${W.contacts}: ${key}`,`<p class="note">${h.esc(W.contact_type)}: ${h.esc(c.type)} · ${h.esc(W.boundary)}: ${h.esc(c.boundary)} (${h.esc(W.read_only)})</p>`+
-   h.input('voltage',W.voltage,voltageText(c.voltage))+(c.type==='gate'?h.input('work_function',W.work_function,c.work_function_difference??''):''))+h.refusedAt(`contacts.${key}`));}
+   h.input('voltage',W.voltage,voltageText(c.voltage))+(c.type==='gate'?h.input('work_function',W.work_function,c.gate_work_function_from_midgap??'')+`<p class="note" data-sc-work-function-note>${h.esc(W.work_function_note)}</p>`:''))+h.refusedAt(`contacts.${key}`));}
  else if(group==='materials'){const m=doc.materials?.[key]??{};
   const keys=['relative_permittivity',...Object.keys(MATERIAL_KINDS).filter(k=>k in m)];
   out.push(h.form(`data-sc-material="${h.esc(key)}"`,`${W.materials}: ${key}`,keys.map(k=>h.input(k,k.replaceAll('_',' '),m[k]??'')).join(''))+h.refusedAt(`materials.${key}`));}
