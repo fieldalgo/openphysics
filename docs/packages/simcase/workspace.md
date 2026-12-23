@@ -1136,6 +1136,13 @@ multiphysics models stay as they are, and the card of another model returns to i
 meshed by **Mesh 1** and solved by **Run** (below). A 3D model opened from a session file is headed by
 its card's title, else its document's `name`, else the file's name.
 
+A 3D model that meshes through meshloom (every route but extrude: the layer stack card's prisms, the via card's
+builder cylinder, boxes and general shapes) cannot be meshed on a server without meshloom, which is no simcase
+dependency. The model's check then says so before **Run**, in the engine's own words (the run's and `simcase
+validate`'s, with its advice for a plain box), and Messages adds *Restart Studio once it is installed.*; the view
+stays. A model of a lone `layers` feature takes the extrude route and runs without meshloom, so its check passes.
+A meshloom installed without its compiled kernel is said the same way, in Studio's words.
+
 The group's second card, **Copper via through a slab (3D heat)** (`via-slab-3d`), is a 3d component in
 m over a 2 × 2 m domain (z from 0 to 1 m), background `slab` (k = 1 W/(m K)), with one cylinder `via`
 (r = 0.3 m at the x–y centre, through the whole slab, `copper`, k = 100 W/(m K)): meshloom's
