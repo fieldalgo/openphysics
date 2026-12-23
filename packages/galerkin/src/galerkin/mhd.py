@@ -184,6 +184,18 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
     if in_plane and normal:
         raise ValueError("magnetic_flux_density must lie in the plane or be normal to it: with both, the current "
                          "pushes the fluid out of the plane (use galerkin.mhd3d)")
+    faces = face_table(t)
+
+    def faces_of(tag, name):
+        if not isinstance(tag, str) or tag not in mesh.boundary_edges:
+            raise ValueError(f"{name}: unknown boundary edge tag {tag!r}")
+        found = [faces.lookup.get((min(a, b), max(a, b)), -1)
+                 for a, b in np.asarray(mesh.boundary_edges[tag]).reshape(-1, 2).tolist()]
+        if not found or min(found) < 0:
+            raise ValueError(f"{name}: the tag {tag!r} must hold exterior edges only, at least one")
+        return np.array(found)
+
+    electrodes = read_electrodes(prescribed_electric_potential, floating_electrodes, faces_of)
     planar_current = (normal or bool(prescribed_electric_potential) or bool(floating_electrodes)
                       or impressed_field is not None) and np.any(conductivity > 0)
     dofs = np.stack([problem.space.cells, problem.space.cells+problem.n2], axis=-1)
@@ -194,17 +206,6 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
                              "spanwise_electric_field to a field in the plane")
         if np.any(conductivity == 0):
             raise ValueError("electrical_conductivity must be > 0 in every region, or 0 everywhere")
-        faces = face_table(t)
-
-        def faces_of(tag, name):
-            if not isinstance(tag, str) or tag not in mesh.boundary_edges:
-                raise ValueError(f"{name}: unknown boundary edge tag {tag!r}")
-            found = [faces.lookup.get((min(a, b), max(a, b)), -1)
-                     for a, b in np.asarray(mesh.boundary_edges[tag]).reshape(-1, 2).tolist()]
-            if not found or min(found) < 0:
-                raise ValueError(f"{name}: the tag {tag!r} must hold exterior edges only, at least one")
-            return np.array(found)
-        electrodes = read_electrodes(prescribed_electric_potential, floating_electrodes, faces_of)
         gradients = _p2.affine_geometry(mesh)[0]
         cross = field[..., 2, None, None]*np.array([[0.0, 1.0], [-1.0, 0.0]])
         source = None if impressed_field is None else impressed_field(problem.points[..., 0], problem.points[..., 1])
