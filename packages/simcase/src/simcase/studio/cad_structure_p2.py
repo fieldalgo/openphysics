@@ -292,8 +292,11 @@ def run(mesh, inputs, el, report, kept):
     out = study_runs._field_and_surface(mesh, inputs, None, None if temperature is None else [temperature], None)
     _maps(mesh, inputs, out, [(u, vm, principal)])
     out["field"]["quadratic_edges"] = cad_replay._packed(lifted.edges, "<u4")
+    # section 15.5: what the elastic solve did (the record of order 2 only)
+    path = solved[0].solver_path
     return dict(solver_version=solved[1], values=values, field=out["field"], surface=out["surface"],
-                mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes))
+                mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes),
+                solver=None if path is None else dict(path))
 
 
 def preconditioner():

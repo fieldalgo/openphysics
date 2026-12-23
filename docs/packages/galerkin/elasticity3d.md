@@ -212,6 +212,15 @@ Lamé thick cylinder in plane strain with roller supports (11,687 unknowns) 0.01
 differing by 5e-17 and 5e-14. PyAMG has wheels for Linux x86_64, macOS and Windows x86_64, not for Linux
 aarch64 or Windows ARM64. macOS and Windows were not run.
 
+### Which path a solve took (`solver_path`)
+
+Each `Elasticity3DResult` of `solve_elasticity_3d`, `solve_thermoelasticity_3d` and
+`ThermoelasticOperator3D.solve` has `solver_path`, a read-only `{preconditioner, iterations, factorized}`:
+the iteration's preconditioner (`"diagonal"` or `"amg"`, `None` when nothing was iterated), its iterations
+over the solve's right-hand sides, and whether a factorization solved the system (a small system, a body
+whose supports reach far, or the fallback after an iteration that was not accepted). It only reports:
+every other field is the same, bit for bit.
+
 ### Without a factorization (`direct_fallback=False`)
 
 `solve_elasticity_3d` and `solve_thermoelasticity_3d` take `direct_fallback`, `True` by default: the
