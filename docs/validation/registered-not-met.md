@@ -1618,6 +1618,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the step's right-hand side is at rounding level, and the forcing floor 1e-12 is relative to it"
   - **Next action:** not documented
   - **Impact:** 2D steady Navier–Stokes flow (Taylor–Hood): not established: "the transient 3D Couette started from its own steady solution"
+- **Item** ([Convergence of the velocity](../packages/galerkin/navier_stokes.md#convergence-of-the-velocity)): Check (registered 2026-12-23 before the measurements): The same; Criterion: none refused; at most three steps more; Measured: none; two: met. Registered, not met beyond these cases: a review's flows took up to 7 more, 17 non-Newtonian, and the first rule, which took one slow step for rounding, refused 22 of its 1,800 and let 2 of 240 go unconverged
+  - **Cause:** "Before it converges quadratically, Newton may shrink the estimate slowly or even raise it for some steps"
+  - **Next action:** "The estimate must also be no larger than what roundings of the usual size do to the velocity"
+  - **Impact:** 2D steady Navier–Stokes flow (Taylor–Hood): not established: "none refused; at most three steps more"
+- **Item** ([Convergence of the velocity](../packages/galerkin/navier_stokes.md#convergence-of-the-velocity)): Check (registered 2026-12-23 before the measurements): The five domains where the first rule had failed, 60 Reynolds numbers each; Criterion: the same; Measured: all accurate; **one flow registered, not met**: after 25 steps it is reported as not converged, with more it would converge. The first rule: 6 inaccurate, 48 falsely refused
+  - **Cause:** "Before it converges quadratically, Newton may shrink the estimate slowly or even raise it for some steps"
+  - **Next action:** not documented
+  - **Impact:** 2D steady Navier–Stokes flow (Taylor–Hood): not established: "after 25 steps it is reported as not converged"
 
 ### [navier_stokes3d.md](../packages/galerkin/navier_stokes3d.md)
 
