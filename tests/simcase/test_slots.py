@@ -69,6 +69,7 @@ def test_the_frozen_table_equals_its_generator():
                               "em_magnetic3d": ["em.eddy_current3d", "em.magnetostatics3d"],
                               "topology3d": ["mechanics.topology3d"],
                               "topology2d": ["mechanics.topology2d"],
+                              "cohesive2d": ["mechanics.cohesive2d"],
                               "homogenization": ["mechanics.homogenization2d", "mechanics.homogenization3d",
                                                  "thermal.homogenization2d", "thermal.homogenization3d"],
                               "mechanics_shell": ["mechanics.plate2d", "mechanics.shell3d"],
