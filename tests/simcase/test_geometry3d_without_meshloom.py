@@ -217,7 +217,7 @@ ENTRIES = {
 NOT_A_PLAIN_BOX = {"mechanics.vibroacoustic3d", "piezoelectric.static3d", "mechanics.shell3d", "mechanics.frame3d",
                    "mechanics.frame_modes3d", "mechanics.frame_buckling3d", "mechanics.homogenization3d", "mechanics.cohesive3d",
                    "thermal.homogenization3d",
-                   "thermal.conjugate3d"}
+                   "thermal.conjugate3d", "mechanics.shell_modes3d", "mechanics.shell_buckling3d"}
 #: a plain box that the run meshes itself: no mesher is missing
 OWN_MESH = {"mechanics.crack3d"}
 

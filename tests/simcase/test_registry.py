@@ -66,6 +66,8 @@ BUILTIN = {
     "moisture3d": {"moisture.transient3d", "mechanics.hygrothermal3d"},
     "cohesive2d": {"mechanics.cohesive2d"},
     "em.electrostatic_actuation2d": {"em.electrostatic_actuation2d"},
+    "mechanics_shell_modes": {"mechanics.plate_modes2d", "mechanics.plate_buckling2d", "mechanics.shell_modes3d",
+                              "mechanics.shell_buckling3d"},
     "em.eddy_current2d": {"em.eddy_current2d"},
     "em.induction_heating_axisymmetric": {"em.induction_heating_axisymmetric"},
     "cohesive3d": {"mechanics.cohesive3d"},
@@ -161,6 +163,8 @@ def test_stage_refusals_keep_their_messages():
         "acoustics_thermoviscous2d": "{stage} is not a thermoviscous acoustics stage; use run(document) for "
                                      "acoustics.thermoviscous2d",
         "thermal.buoyant2d": "{stage} is not a buoyant flow stage; use run(document)",
+        "mechanics_shell_modes": "{stage} is an EM 2D stage; use run(document) for the plate and shell modes and "
+                                 "buckling types",
         "cohesive3d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive3d",
         "em.modes2d": None,
     }
@@ -175,7 +179,7 @@ def test_stage_refusals_keep_their_messages():
         "structural_dynamics3d", "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d",
         "tracing3d", "thermal_phase_change2d", "species_transport2d", "phase_field_fracture2d", "thin_film2d",
         "homogenization", "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d",
-        "em.electrostatic_actuation2d", "em.eddy_current2d", "em.induction_heating_axisymmetric", "cohesive3d",
+        "em.electrostatic_actuation2d", "mechanics_shell_modes", "em.eddy_current2d", "em.induction_heating_axisymmetric", "cohesive3d",
         "crack3d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d", "participating_radiation2d",
         "acoustics_thermoviscous2d", "thermal.buoyant2d"]
 
@@ -255,11 +259,9 @@ def test_unknown_type_error_lists_every_registered_type():
     # 79 until acoustics.thermoviscous2d
     # 80 until thermal.buoyant2d
     # 81 until the two fsi types
-    # modes and buckling types, 94 until mechanics.crack3d
-    # modes and buckling types, 82 until mechanics.crack3d, 95 until the 3D delamination one
-    # modes and buckling types, 82 until mechanics.crack3d, 83 until the 3D delamination one, 96 until the harmonic response under static
-    # load
-    assert len(listed) == 97
+    # 94 until the crack in a box, the two of 3D delamination and the harmonic response under static load, 97 until the
+    # four plate and shell modes and buckling types
+    assert len(listed) == 101
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

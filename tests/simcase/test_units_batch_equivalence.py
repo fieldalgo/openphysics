@@ -878,15 +878,13 @@ if (HARNESS / "compare.py").is_file():
     #: 183 until the two fluid–structure ones,
     #: 185 until those pieces were joined with the species examples and the delamination one
     #: 198 until the three planar and axisymmetric eddy-current ones,
-    #: 201 until the capacitor discharged into a coil
-    #: 169 until the four plate and shell modes and buckling ones,
-    #: 202 until the crack in a box
-    #: 173 until the crack in a box,
-    #: 203 until the two of 3D delamination
-    #: 176 until the sixteen published problems,
+    #: 201 until the capacitor discharged into a coil,
+    #: 202 until the crack in a box,
+    #: 203 until the two of 3D delamination,
     #: 205 until the prestressed harmonic one,
-    #: 193 until the bolted plates and the motor on its bracket
-    PHASE3_CORPUS_SIZE = 208
+    #: 206 until the bolted plates and the motor on its bracket,
+    #: 208 until the four plate and shell modes and buckling ones
+    PHASE3_CORPUS_SIZE = 212
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
