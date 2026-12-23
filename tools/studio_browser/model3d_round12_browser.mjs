@@ -41,7 +41,8 @@ const CASES = {
       for (const k of ['dynamic_viscosity', 'thermal_conductivity', 'specific_heat_capacity']) delete d.materials.vent_air[k]; return d; },
     record: 'acoustics-pressure3d-run-v1',
     bars: {acoustic_pressure_magnitude: / Pa /, acoustic_pressure_phase: / degrees /, sound_pressure_level: / dB /}},
-  topology: {start: async () => { const d = await example('topology_cantilever3d'); delete d.physics; return d; },
+  topology: {start: async () => { const d = await example('topology_cantilever3d'); delete d.physics;
+      d.mesh.element_size = '0.125 m'; return d; },        // the mesh these checks were registered on; it is shipped on 0.1 m
     record: 'mechanics-topology3d-run-v1',
     bars: {filtered_density: / 1 \(/, design_density: / 1 \(/, displacement_magnitude: / m \(/}},
 };
