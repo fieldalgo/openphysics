@@ -118,4 +118,4 @@ The criteria were fixed before the code was written. Mode matching solves the li
 
 ## Limits
 
-No Studio screen, perforated facing, elastic frame or export to other formats. macOS and Windows are not verified.
+A perforated facing is a [plate](acoustics_perforated_plates.md) (2D). No Studio screen, elastic frame or export to other formats. macOS and Windows are not verified.
