@@ -30,7 +30,8 @@ from simcase.mcp_server import INSTALL_HINT, Workspace, tool_specs
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = ROOT / "examples" / "simcase"
-FILES = {"thermal_slab.json": "thermal_slab.json", "geometry.json": "geometry_v1_soi_strip.json"}
+FILES = {"thermal_slab.json": "thermal_slab.json", "geometry.json": "geometry_v1_soi_strip.json",
+         "shell.json": "shell_cross_ply_panel.json"}
 BROKEN = '{"openphysics": "0.3", "name": "broken"}\n'
 #: a design optimization of the thermal slab example with a four-run budget (simcase_optimize)
 OPTIMIZE_SPEC = json.dumps({"model": "thermal_slab.json", "max_evaluations": 4, "method": "Nelder-Mead",
@@ -141,7 +142,7 @@ CASES = [
     ("simcase_derive", {"result": "result", "requests": "section.json"}, ["derive", "result", "section.json"]),
     ("simcase_derive", {"result": "result", "requests": "unknown.json"}, ["derive", "result", "unknown.json"]),
     ("simcase_material", {"result": "cell"}, ["material", "cell"]),
-    ("simcase_material", {"result": "cell", "into": "thermal_slab.json", "name": "board", "out": "board.json"},
+    ("simcase_material", {"result": "cell", "into": "shell.json", "name": "board", "out": "board.json"},
      ["material", "--into=thermal_slab.json", "--name=board", "--out=board.json", "cell"]),
     ("simcase_material", {"result": "cell", "name": "board"}, ["material", "--name=board", "cell"]),
     ("simcase_material", {"result": "result"}, ["material", "result"]),
