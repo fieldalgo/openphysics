@@ -192,9 +192,9 @@ class SpinningSolid:
         self.loaded_displacement = np.zeros_like(mesh.nodes) if loaded is None else loaded[1]
         self.stiffening = reduce(buckling3d.geometric_stiffness(mesh, sigma))
 
-    def static_state(self, speed):
+    def static_state(self, speed, advice='Use static_deformation="large"'):
         """(K + K_sigma - K_c or K_T - K_c on the free components, static displacement (N, 3)); warns outside the form's
-        range."""
+        range, with ``advice``."""
         if self.static_deformation == "small":
             u = self.loaded_displacement + speed ** 2 * self.unit_displacement
             du = self.large.displacement_gradient(u)
@@ -203,8 +203,8 @@ class SpinningSolid:
             if turn > SMALL_ROTATION or strain > SMALL_STRAIN:
                 warnings.warn(LargeStaticDeformationWarning(
                     f"at {speed:.6g} rad/s the static loads turn the solid by up to {turn:.3g} rad and strain it by up to "
-                    f"{strain:.3g}; the small-displacement form assumes less than {SMALL_ROTATION} of both. Use "
-                    'static_deformation="large"'), stacklevel=4)
+                    f"{strain:.3g}; the small-displacement form assumes less than {SMALL_ROTATION} of both. {advice}"),
+                    stacklevel=4)
             return self.stiffness + speed ** 2 * (self.stiffening - self.softening), u
         u = self.large.equilibrium(squared_speed=speed ** 2, **self.static)
         du = self.large.displacement_gradient(u)
@@ -447,7 +447,9 @@ def critical_speeds_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, pre
     residual = np.linalg.norm(sum(forces), axis=0) / sum(np.linalg.norm(f, axis=0) for f in forces)
     if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
         raise ValueError("critical-speed residual exceeds 1e-6; check supports and mesh conditioning")
-    solid.static_state(float(np.sqrt(squared[-1])))                         # warns when the small form is out of its range
+    # warns when the small form is out of its range
+    solid.static_state(float(np.sqrt(squared[-1])), "critical_speeds_3d has no other form: sweep the speed with "
+                       'campbell_diagram_3d(static_deformation="large")')
     shapes = solid.expand(vectors)
     for shape in shapes:
         shape /= shape.ravel()[np.argmax(np.abs(shape))]
