@@ -8,11 +8,13 @@
 //   - Swelling stress: the supports, the humidity without swelling, a uniform temperature with its stress-free
 //     temperature (both or neither), the element order, and each material's β, E, ν and α.
 // A setter refuses a value the document reader refuses, in named words, before the document changes, and changes its
-// own keys only: orthotropic records, material axes and keys this page does not know stay as the file has them.
+// own keys only: keys this page does not know stay as the file has them. Orthotropic records and material axes are
+// workspace-model3d-directions.mjs's.
 // workspace-model3d-wave.mjs adds and removes the kinds. The words are in STRINGS (English and Korean, equal keys).
 import {writtenNumber} from './workspace-number.mjs';
 import {usedMaterials} from './workspace-model3d-wave.mjs';
 import {MOISTURE,HYGROTHERMAL,isMoistureKind,moistureName} from './workspace-model3d-moisture.mjs';
+import {threeValues,shownValue as text,keepDirections,removeAxes} from './workspace-model3d-directions.mjs';
 import {unitsOf,inSi} from './workspace-units.mjs';
 
 export const STRINGS=Object.freeze({
@@ -24,7 +26,7 @@ export const STRINGS=Object.freeze({
   temperature:'Temperature',stress_free_temperature:'Stress-free temperature',set_temperatures:'Set temperatures',clear_temperatures:'No temperature change',
   order:'Element order (1 or 2; empty: 1)',impermeable:'takes up no moisture (metal, die)',
   from:'from',to:'to',steps_word:'equal steps',in_word:'in',list:'List',set_range:'Set range',set_list:'Set list',times:'Stored times',
-  diffusion_coefficient:'diffusion coefficient D',saturated_moisture_concentration:'saturated concentration C_sat',hygroscopic_expansion_coefficient:'swelling coefficient β',
+  diffusion_coefficient:'diffusion coefficient D (one value, or three along the material axes)',saturated_moisture_concentration:'saturated concentration C_sat',hygroscopic_expansion_coefficient:'swelling coefficient β',
   youngs_modulus:'E',poisson_ratio:'ν',linear_expansion_coefficient:'thermal expansion α',
   times_note:'At most 200 times, in ms, s, min, h or d (days are written as hours). The results are kept at these times.',
   longest_step:'Longest time step of the solver',step_hint:'empty: the stored times are the time steps',
@@ -32,6 +34,7 @@ export const STRINGS=Object.freeze({
   impermeable_note:'{name} takes up no moisture now; its D, C_sat and β were removed. Undo restores them.',
   left:'Moisture material values and the stored times removed with it; Undo restores them.',
   records_left:'Orthotropic values removed: this physics does not read them. Give its materials their own values; Undo restores them.',
+  conductivities_left:'Conductivities of three values removed: this physics takes one. Undo restores them.',
  }),
  ko:Object.freeze({
   uptake:'흡습',drying:'건조',same:'초기 습도와 같음: 여기서는 이동이 없습니다',
@@ -41,7 +44,7 @@ export const STRINGS=Object.freeze({
   temperature:'온도',stress_free_temperature:'무응력 온도',set_temperatures:'온도 설정',clear_temperatures:'온도 변화 없음',
   order:'요소 차수 (1 또는 2, 비우면 1)',impermeable:'수분을 흡수하지 않음 (금속, 다이)',
   from:'시작',to:'끝',steps_word:'등분',in_word:'나눔',list:'목록',set_range:'범위로 설정',set_list:'목록으로 설정',times:'저장 시각',
-  diffusion_coefficient:'확산 계수 D',saturated_moisture_concentration:'포화 농도 C_sat',hygroscopic_expansion_coefficient:'팽윤 계수 β',
+  diffusion_coefficient:'확산 계수 D (값 하나, 또는 재료 축을 따른 값 셋)',saturated_moisture_concentration:'포화 농도 C_sat',hygroscopic_expansion_coefficient:'팽윤 계수 β',
   youngs_modulus:'E (영률)',poisson_ratio:'ν (푸아송비)',linear_expansion_coefficient:'열팽창 계수 α',
   times_note:'최대 200개. ms, s, min, h, d로 적습니다(일은 시간으로 저장). 결과는 이 시각에 남습니다.',
   longest_step:'풀이의 가장 긴 시간 간격',step_hint:'비우면 저장 시각이 시간 간격입니다',
@@ -49,6 +52,7 @@ export const STRINGS=Object.freeze({
   impermeable_note:'{name}은(는) 이제 수분을 흡수하지 않습니다. D, C_sat, β를 지웠습니다. 실행 취소로 되돌립니다.',
   left:'수분 재료 값과 저장 시각도 함께 지웠습니다. 실행 취소로 되돌립니다.',
   records_left:'이 물리가 읽지 않는 직교이방성 값을 지웠습니다. 재료에 값을 주세요. 실행 취소로 되돌립니다.',
+  conductivities_left:'값이 셋인 열전도도를 지웠습니다. 이 물리는 값 하나를 받습니다. 실행 취소로 되돌립니다.',
  })});
 const W=STRINGS.en;
 export const MAXIMUM_TIMES=200;
@@ -159,16 +163,22 @@ export function setMoistureMaterial(doc,name,key,raw){
  if(!spec)fail(`Not a material value of these kinds: ${key}.`);
  const {out}=withEntry(doc,spec.what,spec.kinds),m=material(out,name);
  if(m.impermeable&&MOISTURE_KEYS.includes(key))fail(`${name} takes up no moisture; it has no ${MATERIAL_LABELS[key]}.`);
- if(isObject(m.orthotropic)&&!MOISTURE_KEYS.includes(key))fail(`${name} is orthotropic; its elastic values are edited in the file.`);
+ if(isObject(m.orthotropic)&&!MOISTURE_KEYS.includes(key))fail(`${name} is orthotropic; it takes three values each.`);
  if(empty(raw)){delete m[key];return out;}
  if(key==='poisson_ratio'){
   const t=String(raw).trim();if(!new RegExp(`^${NUMBER}$`).test(t))fail('Enter the Poisson ratio as a number, such as 0.3.');
   const v=Number(t);if(!(v>-1&&v<0.5))fail('Poisson ratio must be between −1 and 0.5.');
   m[key]=v;return out;
  }
- const q=quantity(raw,spec.units,spec.what,spec.example);
- if(spec.positive&&!(q.value>0))fail(`Enter ${spec.what} above zero${MOISTURE_KEYS.includes(key)?'; mark a material that takes up no moisture as impermeable':''}.`);
- m[key]=q.text;return out;
+ const one=text=>{
+  const q=quantity(text,spec.units,spec.what,spec.example);
+  if(spec.positive&&!(q.value>0))fail(`Enter ${spec.what} above zero${MOISTURE_KEYS.includes(key)?'; mark a material that takes up no moisture as impermeable':''}.`);
+  return q.text;
+ };
+ if(key!=='diffusion_coefficient'||!String(raw).includes(',')){m[key]=one(raw);return out;}
+ // D along the material axes 1, 2, 3
+ m[key]=threeValues(raw,one,'Enter one diffusion coefficient, or three along the material axes, such as 8e-12, 8e-12, 1e-12 m^2/s.');
+ return out;
 }
 /** Mark a material impermeable or not: {doc, notice}. An impermeable one gives no D, C_sat or β (the reader refuses them
  * together), so they are removed with a notice. */
@@ -284,19 +294,14 @@ export function leaveMoisture(before,edit){
  return {doc:out,notice:gone?[edit.notice,W.left].filter(Boolean).join(' '):edit.notice};
 }
 
-/** The kinds of the 3D page that read a material's orthotropic record. */
-export const RECORD_KINDS=Object.freeze(['mechanics.elasticity3d','mechanics.thermoelastic3d',HYGROTHERMAL]);
-/** After an edit {doc, notice} that changed the physics: what the new kind refuses and this page could not take away
- * later goes too, with a notice: the moisture values (leaveMoisture), the orthotropic records, and material axes that
- * no longer turn anything. A model without physics keeps its records. */
-export function changedPhysics(before,edit){
- const left=leaveMoisture(before,edit),type=left.doc?.physics?.[keyOf(left.doc)]?.type;
- if(left.doc===before||type===undefined||RECORD_KINDS.includes(type))return left;
- const had=Object.values(left.doc.materials||{}).some(m=>isObject(m)&&m.orthotropic!==undefined),out=copy(left.doc),e=out.physics[keyOf(out)];
- for(const m of Object.values(out.materials||{}))if(isObject(m))delete m.orthotropic;
- const turned=Object.values(out.materials||{}).some(m=>Array.isArray(m?.diffusion_coefficient)),axes=e.material_axes!==undefined&&!turned;
- if(axes)delete e.material_axes;
- return had||axes?{doc:out,notice:[left.notice,had?W.records_left:null].filter(Boolean).join(' ')||null}:left;
+/** After an edit {doc, notice} that changed the physics: what the new kind refuses goes too, with a notice: the moisture
+ * values (leaveMoisture), and the orthotropic records and conductivities of three values it does not read
+ * (keepDirections). The axes stay with the values they still turn. `regions` are the check's. */
+export function changedPhysics(before,edit,regions=[]){
+ const left=leaveMoisture(before,edit);if(left.doc===before)return left;
+ const out=copy(left.doc),gone=keepDirections(before,out,regions);
+ if(JSON.stringify(out)===JSON.stringify(left.doc))return left;
+ return {doc:out,notice:[left.notice,gone.records?W.records_left:null,gone.conductivities?W.conductivities_left:null].filter(Boolean).join(' ')||null};
 }
 
 // ---- the settings pages ----------------------------------------------------------------------------
@@ -311,13 +316,14 @@ export function setMoistureField(doc,key,raw){
  const at=key.indexOf(':'),what=key.slice(0,at),rest=key.slice(at+1);
  if(what==='humidity')return setHumidity(doc,rest,raw);
  if(what==='support')return setMoistureSupport(doc,rest,raw);
+ if(what==='axes'&&empty(raw))return removeAxes(doc,rest);
  if(what==='mat'){const k=rest.lastIndexOf(':');return setMoistureMaterial(doc,rest.slice(0,k),rest.slice(k+1),raw);}
  return fail(`Not a moisture field: ${key}.`);
 }
-const text=v=>v===undefined||v===null?'':String(v);
 /** The page of a moisture model's tree node, or null for a node of another page. `field(key,label,value)` draws one
- * field, `esc` escapes; `words` are the tree's words (workspace-model3d-moisture.mjs); `warnings` are lines of text. */
-export function moisturePage(doc,selection,{field,esc,words:T,what='',refused='',warnings=[]}){
+ * field, `esc` escapes; `words` are the tree's words (workspace-model3d-moisture.mjs); `warnings` are lines of text;
+ * `record(material)` and `axes(region)` draw the inputs of workspace-model3d-directions.mjs. */
+export function moisturePage(doc,selection,{field,esc,words:T,what='',refused='',warnings=[],record=()=>'',axes=()=>''}){
  const e=moistureOf(doc);if(!e)return null;
  const stress=e.type===HYGROTHERMAL,held=Object.entries(e.prescribed_relative_humidity||{}),supports=Object.entries(e.supports||{});
  const head=t=>`<h3>${esc(t)}</h3>${refused}`,button=(attr,label)=>`<div class="m3-actions"><button type="button" ${attr}>${esc(label)}</button></div>`;
@@ -349,13 +355,13 @@ export function moisturePage(doc,selection,{field,esc,words:T,what='',refused=''
  if(m&&e.supports?.[m[1]]!==undefined)return head(T.support)+field(`support:${m[1]}`,`${T.support}, ${m[1]} (fixed or roller)`,e.supports[m[1]])+
   button(`data-m3-moisture-remove="support:${esc(m[1])}"`,W.remove);
  m=/^wave:axes:(.+)$/.exec(selection);
- if(m)return head(T.axes)+`<p class="muted">${esc(T.orthotropic_note)}</p>`;
+ if(m&&e.material_axes?.[m[1]]!==undefined)return `${refused}${axes(m[1])}`;
  if(selection==='wave:material'||selection==='materials'){
   const names=materialNames(doc);
   return head(T.materials)+(names.length?names.map(n=>{const p=doc.materials?.[n]||{};
    return `<fieldset class="m3-material"><legend translate="no">${esc(n)}</legend><label><input type="checkbox" data-m3-moisture-impermeable="${esc(n)}"${p.impermeable?' checked':''}> ${esc(W.impermeable)}</label>`+
     materialFields(doc,n).map(k=>field(`mat:${n}:${k}`,`${n}, ${W[k]}`,text(p[k]))).join('')+
-    (stress&&isObject(p.orthotropic)?`<p class="muted">${esc(n)}: ${esc(T.orthotropic_note)}</p>`:'')+`</fieldset>`;}).join(''):`<p>${esc(W.no_materials)}</p>`);
+    record(n)+`</fieldset>`;}).join('')+axes(null):`<p>${esc(W.no_materials)}</p>`);
  }
  if(selection==='wave:study'||selection==='study'){
   const t=isObject(doc.study?.time)?doc.study.time:{},v=Array.isArray(t.values)?t.values:[],u=t.unit??'h';
