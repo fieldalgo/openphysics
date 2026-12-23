@@ -116,7 +116,8 @@ def _flow_system(problem, start):
 
 
 def _layers(mesh, problem, field, conductivity):
-    """The layer counts of the walls, at rest or sliding along themselves, for the part of the field in the plane."""
+    """The layer counts of the walls, at rest or sliding along themselves, for the part of the field in the plane or,
+    without one, for the gradient of the part normal to it: that of its linear interpolant in the cell at the wall."""
     p = np.asarray(mesh.nodes)
     dofs = np.array([(a, b, problem.space.edge_dof[(min(a, b), max(a, b))]) for a, b in problem.exterior.tolist()])
     dofs = dofs[np.isin(dofs, problem.fixed).all(axis=1)]
@@ -132,9 +133,17 @@ def _layers(mesh, problem, field, conductivity):
     table = face_table(np.asarray(mesh.triangles))
     faces = np.array([table.lookup[(min(a, b), max(a, b))] for a, b in edges.tolist()], dtype=int)
     owner = table.owner[faces]
-    b = _field(field, p[edges].mean(axis=1))[:, :2] if len(edges) else np.zeros((0, 2))
+    b, gradient = np.zeros((0, 2)), None
+    if len(edges):
+        b = _field(field, p[edges].mean(axis=1))[:, :2]
+        corners = p[problem.t[owner]]
+        samples = _field(field, corners)
+        if not np.any(samples[..., :2]):
+            z = samples[..., 2]
+            gradient = np.linalg.solve(corners[:, 1:]-corners[:, :1], (z[:, 1:]-z[:, :1])[..., None])[..., 0]
+            gradient[np.ptp(z, axis=1) <= 1e-12*abs(z).max()] = 0                    # rounding of a uniform field
     return count_layers(p, problem.t, [names.get((min(a, c), max(a, c)), "(untagged)") for a, c in edges.tolist()],
-                        edges, normal, owner, b, problem.mu[owner], conductivity[owner])
+                        edges, normal, owner, b, problem.mu[owner], conductivity[owner], gradient=gradient)
 
 
 def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, magnetic_flux_density,
