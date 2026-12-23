@@ -47,6 +47,10 @@ NO_SOLID_NOTE = "outside the porous electrodes: no solid phase"
 #: a transient run's first state holds the engine's start for the potentials, not a solution (they have no equation
 #: in time): the page shows no value there and leaves it out of the colour range
 START_NOTE = "at t = 0 the potential is the solver's start, not a solution"
+#: the engine's current rows by the field they balance (its rounding_floor_excess keys)
+EXCESS_ROWS = {"electric_potential": "electrolyte current rows", "electrode_potential": "solid (electrode) current rows"}
+RESTARTED_NOTE = ("stopped from the initial state and solved from the steady start (the potentials are algebraic: the "
+                  "start does not choose the answer)")
 INITIAL_NOTE = "initial state: nothing solved yet"
 #: the keys that name a boundary, in the order the rows read them
 CONDITIONS = ("electrodes", "prescribed_electric_potential", "inward_current_density", "prescribed_electrode_potential",
@@ -201,6 +205,13 @@ def _values(state, s, entry, species, mesh_text):
         v = (state.get("maximum_overpotential") or {}).get(region)
         if v is not None:
             rows.append([f"Largest overpotential of {region}", v["value"], "V"])
+    # the engine's reports, shown when the summary has them (an older engine gives neither): the rounding floor of
+    # each current row over its scale (above 1 the floor binds), and a first time step solved again from the steady
+    # start
+    for row, v in (state.get("rounding_floor_excess") or {}).items():
+        rows.append([f"Rounding floor over scale, {EXCESS_ROWS.get(row, row.replace('_', ' '))}", v["value"], None])
+    if s.get("first_step_restarted") is True:
+        rows.append(["First time step", RESTARTED_NOTE, None])
     return rows
 
 
@@ -208,6 +219,17 @@ def _balance(state):
     currents = [v["value"] for v in (state.get("inward_current_per_depth") or {}).values()]
     return {"what": "charge", "sum": float(sum(currents)), "ratio": state["relative_charge_balance"]["value"],
             "unit": "A/m"}
+
+
+def warning_path(d, entry):
+    """A diagnostic's path, as the page marks it. W-ROUNDING-RESOLUTION names porous_electrodes and, in its words, the
+    electrode ("in 'electrode'"): the path is made that electrode's, so the warning marks its row."""
+    path = d.get("path") or None
+    if d.get("code") == "W-ROUNDING-RESOLUTION" and path and path.endswith(".porous_electrodes"):
+        named = [r for r in (entry.get("porous_electrodes") or {}) if f" in {r!r}" in str(d.get("message", ""))]
+        if len(named) == 1:
+            return f"{path}.{named[0]}"
+    return path
 
 
 def record(result) -> dict:
@@ -279,7 +301,7 @@ def record(result) -> dict:
                     "coordinates": ["x", "y"], "axisymmetric": False},
            **({"masks": masks} if masks else {}),
            "fields": fields, "default_field": "electric_potential", "vector": None,
-           "warnings": [{"code": d["code"], "path": d.get("path") or None, "message": d["message"]}
+           "warnings": [{"code": d["code"], "path": warning_path(d, entry), "message": d["message"]}
                         for d in s.get("diagnostics") or [] if d.get("severity") in ("warning", "info")]}
     if not transient:
         out.update({"values": _values(s, s, entry, species, mesh_text),
