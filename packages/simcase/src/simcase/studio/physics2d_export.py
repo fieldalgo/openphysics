@@ -88,10 +88,10 @@ EXTRA = ("field_layout", "metadata_json")
 ROLES = ("points", "cells", "midpoints", "region", "axis", "point", "cell", "domain",
          "flow_cells", "flow_map", "flow_midpoints", "flow_point")
 AXES = (None, "time", "time[1:]", "points", "last")
-COMPONENTS = (None, "vector", "split")
+COMPONENTS = (None, "vector", "split", "rows")
 #: the location families of the summary's field_locations each role may have
 _ROLE_LOCATIONS = {"points": ("nodes",), "cells": ("triangle_connectivity",), "midpoints": ("edge_connectivity",),
-                   "region": ("triangles",), "axis": ("",), "point": ("nodes", "p2_nodes_then_edge_midpoints"),
+                   "region": ("triangles",), "axis": ("",), "point": ("nodes", "vertices", "p2_nodes_then_edge_midpoints"),
                    "cell": ("triangles", "triangle_centroids"), "domain": ("", "domain"),
                    "flow_cells": ("flow_triangle_connectivity",), "flow_map": ("flow_nodes",),
                    "flow_midpoints": ("flow_edge_connectivity",),
@@ -322,18 +322,37 @@ def table_of(record) -> dict:
     tables = getattr(a, "EXPORT", None) or {}
     if record.get("kind") not in tables:
         raise ValueError(f"the {a.ID} adapter has no export table for {record.get('kind')!r}")
-    return tables[record["kind"]]
+    table = tables[record["kind"]]
+    return table(record) if callable(table) else table      # a type whose arrays differ steady and in time
+
+
+#: the locations of an axis array itself (one value per instant): its prefix is "times"
+AXIS_LOCATIONS = ("times", "requested_times", "load_steps", "requested_frequencies")
 
 
 def _family(location):
     """(axis prefix, family) of a field_locations entry: ``times_p2_...`` -> ("times", "p2_..."); ``times`` alone
-    (one value per instant: the axis itself, or a domain value) -> ("times", "")."""
-    for prefix in ("times", "points"):
-        if location == prefix:
-            return prefix, ""
+    (one value per instant: the axis itself, or a domain value) -> ("times", ""). A load path's ``load_steps`` and
+    ``load_steps_<family>`` read as ``times``; ``requested_times`` and ``requested_frequencies`` (an axis array
+    named by what the document asked for) as ``times`` alone."""
+    if location in AXIS_LOCATIONS:
+        return "times", ""
+    for prefix, as_prefix in (("times", "times"), ("load_steps", "times"), ("points", "points")):
         if location.startswith(prefix + "_"):
-            return prefix, location[len(prefix) + 1:]
+            return as_prefix, location[len(prefix) + 1:]
     return None, location
+
+
+def _part(name, suffix):
+    """The exported name of one component: ``name_<suffix>``, or the component's own name when it already starts
+    with the array's (fracture's ``stress_xx`` of ``stress``)."""
+    return suffix if str(suffix).startswith(name + "_") else f"{name}_{suffix}"
+
+
+def _expected_axis(axes, name):
+    """The table's axis for an array the summary's ``field_time_axes`` names: "time[1:]" for an axis after the first
+    instant, otherwise "time" (one per instant, whatever the axis array is called: time, load_factor)."""
+    return "time[1:]" if str(axes.get(name, "")).endswith("[1:]") else "time"
 
 
 def check_table(table, names, summary) -> None:
@@ -358,26 +377,27 @@ def check_table(table, names, summary) -> None:
             if axis is not None or prefix is None:
                 raise ValueError(f"{name}: the axis array is static and located at the instants")
             continue
-        if prefix == "times":
-            if axis != axes.get(name, "time"):
-                raise ValueError(f"{name}: axis {axis!r}, the summary's time axis is {axes.get(name)!r}")
+        if prefix == "times" or (prefix is None and name in axes):
+            # an axis in the location (times_nodes), or a location without one whose time axis the summary gives
+            if axis != _expected_axis(axes, name):
+                raise ValueError(f"{name}: axis {axis!r}, the summary's time axis is {axes.get(name, 'time')!r}")
         elif prefix == "points":
             if axis != "points":
                 raise ValueError(f"{name}: axis {axis!r} for a location per point {locations[name]!r}")
         elif axis not in (None, "last") and role != "axis":
             raise ValueError(f"{name}: axis {axis!r} for a location without an axis {locations.get(name)!r}")
-        if name in axes and prefix != "times":
-            raise ValueError(f"{name}: the summary gives a time axis to a location without one")
         if role in ("point", "cell", "flow_point", "domain"):
             if comps is None and name in components:
                 raise ValueError(f"{name}: components {components[name]} without a component rule")
-            if comps is not None and name not in components:
+            if comps is not None and comps != "rows" and name not in components:
                 raise ValueError(f"{name}: a component rule {comps!r} for an array without components")
             if comps == "vector" and len(components[name]) != 2:
                 raise ValueError(f"{name}: a vector has two components, the summary gives {components[name]}")
             shape = shapes.get(name)
-            if comps is not None and shape is not None and shape[-1] != len(components[name]):
+            if comps in ("vector", "split") and shape is not None and shape[-1] != len(components[name]):
                 raise ValueError(f"{name}: shape {shape} does not end in its {len(components[name])} components")
+            if comps == "rows" and name in components and shape is not None and shape[-2] != len(components[name]):
+                raise ValueError(f"{name}: shape {shape} does not hold its {len(components[name])} rows before the points")
 
 
 # ----------------------------------------------------------------------------- instants
@@ -479,7 +499,21 @@ class _Mesh:
         self.edges = None if edges is None else np.asarray(edges, dtype=np.int64)
         self.quadratic = bool(quadratic)
         coordinates = np.asarray(coordinates, dtype=np.float64)
-        if self.quadratic:
+        #: True when the result's connectivity is quadratic itself, (T, 6) on coordinates that hold the vertices and
+        #: then each edge's midpoint (flow in time): used as given once it is checked to be VTK's
+        self.full = self.tris.shape[1] == 6
+        if self.full:
+            if self.edges is None:
+                raise ValueError("a quadratic connectivity without its edges")
+            nv = int(self.tris[:, :3].max()) + 1
+            mid = 0.5 * (coordinates[self.edges[:, 0]] + coordinates[self.edges[:, 1]])
+            extent = float(np.ptp(coordinates, axis=0).max()) or 1.0
+            if len(coordinates) != nv + len(self.edges) or np.abs(coordinates[nv:] - mid).max(initial=0.0) > 1e-12 * extent:
+                raise ValueError("the quadratic connectivity's points are not the vertices, then the edges' midpoints")
+            if not np.array_equal(self.tris[:, 3:], _midpoint_columns(self.tris[:, :3], self.edges, nv)):
+                raise ValueError("the quadratic connectivity's midpoints are not in VTK's order (0, 1), (1, 2), (2, 0)")
+            self.n, self.quadratic, self.cells = nv, True, self.tris
+        elif self.quadratic:
             if self.edges is None:
                 raise ValueError("a quadratic layout without its edges")
             mid = 0.5 * (coordinates[self.edges[:, 0]] + coordinates[self.edges[:, 1]])
@@ -489,6 +523,7 @@ class _Mesh:
             self.cells = self.tris
         self.xy = coordinates
         self.points = np.column_stack([coordinates, np.zeros(len(coordinates))])
+        self.tris = self.tris[:, :3]
         self.lines = lines                  # (L, 2)
         self.line_names = names             # (L,) index into the boundary names
 
@@ -527,11 +562,16 @@ class _Layout:
         self.p2 = {name for name in arrays if _family(locations.get(name, ""))[1].endswith(P2)}
         self.names, lines, index = _boundary(record)
         x = np.asarray(arrays[role_of["points"]], dtype=np.float64)
-        if record["mesh"].get("node_count", len(x)) != len(x):
-            raise ValueError("the record's mesh is not the result's")
         edges = arrays[role_of["midpoints"]] if "midpoints" in role_of else None
         main_p2 = any(self.table[n][0] == "point" for n in self.p2)
         self.main = _Mesh(x, arrays[role_of["cells"]], edges, main_p2, lines, index)
+        # the record counts the drawn mesh's nodes: all the result's points, or the vertices of a whole quadratic one
+        if record["mesh"].get("node_count", len(x)) not in (len(x), self.main.n):
+            raise ValueError("the record's mesh is not the result's")
+        if self.main.full:          # every point of the whole quadratic mesh: a P2 array; at its vertices only: P1
+            self.p2 |= {n for n, (role, _, _) in self.table.items() if role == "point" and
+                        _family(locations.get(n, ""))[1] == "nodes" and np.asarray(arrays[n]).shape[-2 if
+                        self.table[n][2] in ("vector", "split") else -1] == len(x)}
         self.coordinates = list(record["mesh"].get("coordinates") or ["x", "y"])
         self.axisymmetric = bool(record["mesh"].get("axisymmetric"))
         self.flow = None
@@ -557,6 +597,8 @@ class _Layout:
         comps = (self.summary.get("field_components") or {}).get(name)
         if comps is None and self.table[name][2] == "vector":
             comps = self.coordinates
+        if comps is None and self.table[name][2] == "rows":        # rows without names: their index
+            comps = [str(i) for i in range(np.asarray(self.arrays[name]).shape[-2])]
         return list(comps or [])
 
 
@@ -620,7 +662,10 @@ def _frame(layout, mesh, roles, j, last, axis, which):
         targets = []
         if comps == "split":
             for c, suffix in enumerate(layout.components(name)):
-                targets.append((f"{name}_{suffix}", values[..., c]))
+                targets.append((_part(name, suffix), values[..., c]))
+        elif comps == "rows":              # one array per row (a species, a reaction), each over the points
+            for c, suffix in enumerate(layout.components(name)):
+                targets.append((_part(name, suffix), values[c]))
         elif comps == "vector":
             vectors.append(name)
             targets.append((name, np.concatenate([values, np.zeros(values.shape[:-1] + (1,))], axis=-1)))
@@ -821,11 +866,11 @@ def _columns_of(layout, name, values, rows, unit_of, pad=0):
     suffixes = layout.components(name) if comps else [None]
     headers, columns = [], []
     for c, suffix in enumerate(suffixes):
-        headers.append(_header(f"{name}_{suffix}" if suffix else name, unit))
+        headers.append(_header(_part(name, suffix) if suffix else name, unit))
         if values is None or isinstance(values, str):
             columns.append(None)
             continue
-        v = values[..., c] if suffix else values
+        v = (values[c] if comps == "rows" else values[..., c]) if suffix else values
         cells = _cells(v)
         columns.append(cells + [""] * pad)
     return headers, columns
@@ -839,10 +884,13 @@ def _nodes_csv(layout, j, last):
     edges = mesh.edges
     with_midpoints = mesh.quadratic or (flow is not None and flow.quadratic and edges is not None)
     x = np.asarray(layout.arrays[layout.role_of["points"]], dtype=np.float64)
+    if mesh.full:                       # the result's points hold the midpoints already: written as they are
+        x = x[:mesh.n]
     n = len(x)
     rows = n + (len(edges) if with_midpoints else 0)
     coordinate_unit = unit_of.get(layout.role_of["points"], "m")
-    xy = x if not with_midpoints else np.concatenate([x, 0.5 * (x[edges[:, 0]] + x[edges[:, 1]])])
+    xy = np.asarray(layout.arrays[layout.role_of["points"]], dtype=np.float64) if mesh.full else \
+        x if not with_midpoints else np.concatenate([x, 0.5 * (x[edges[:, 0]] + x[edges[:, 1]])])
     header = ["node", *(_header(c, coordinate_unit) for c in layout.coordinates), "midpoint"]
     columns = [[str(i) for i in range(rows)], _cells(xy[:, 0]), _cells(xy[:, 1]),
                [""] * n + ([f"{a} {b}" for a, b in edges.tolist()] if with_midpoints else [])]
@@ -851,7 +899,9 @@ def _nodes_csv(layout, j, last):
             continue
         values = _instant(layout.arrays[name], axis_kind, j, last)
         if role == "point":
-            pad = rows - (len(values) if isinstance(values, np.ndarray) else rows)
+            count = (values.shape[-1] if layout.table[name][2] == "rows" else len(values)) \
+                if isinstance(values, np.ndarray) else rows
+            pad = rows - count
             h, c = _columns_of(layout, name, values, rows, unit_of, pad=pad)
         else:
             h, c = _columns_of(layout, name, None, rows, unit_of)
@@ -940,7 +990,7 @@ def _domain_csv(layout, axis, indices, last):
         width = len(layout.components(name)) if layout.table[name][2] else 0
         suffixes = layout.components(name) if width else [None]
         for c, suffix in enumerate(suffixes):
-            header.append(_header(f"{name}_{suffix}" if suffix else name, unit_of.get(name)))
+            header.append(_header(_part(name, suffix) if suffix else name, unit_of.get(name)))
             cells = []
             for v in per:
                 if v is None or isinstance(v, str):
