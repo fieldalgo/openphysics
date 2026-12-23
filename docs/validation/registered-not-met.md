@@ -908,10 +908,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [electrostatic_actuation3d.md](../packages/galerkin/electrostatic_actuation3d.md)
 
-- **Item** ([Validation](../packages/galerkin/electrostatic_actuation3d.md#validation)): Check: T14, new fast tests; Criterion: ≤ 30 s; Result: 28 s when judged; 36 s with the tests added after a review; Verdict: registered, not met
-  - **Cause:** "Those for the tilting plate and for a point that is not located came after an independent review and were kept."
+- **Item** ([Validation](../packages/galerkin/electrostatic_actuation3d.md#validation)): Check: T14, all new fast tests together, those of the frequencies included; Criterion: ≤ 30 s; Result: 51 to 61 s; Verdict: registered, not met
+  - **Cause:** "The registered 30 s left too little for the frequencies"
   - **Next action:** not documented
-  - **Impact:** Electrostatic actuation and pull-in in 3D: not established: "new fast tests"
+  - **Impact:** Electrostatic actuation and pull-in in 3D: not established: "all new fast tests together"
 
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 
