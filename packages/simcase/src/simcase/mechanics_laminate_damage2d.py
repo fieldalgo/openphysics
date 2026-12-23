@@ -514,6 +514,13 @@ def _diagnose(doc, result, texts):
         if result.solver_arguments["load_factor_window"] > 0:
             _note(doc, "W-WINDOW-ENERGY", f"{path}.load_factor_window", "triangles within the window lose stiffness "
                   "together, so dissipated_energy may count many cracks where the stress is nearly uniform")
+    for hole in result.holes_at_first_damage():
+        length = f"the mesh edges there are {1e3 * hole['edge_length']:.3g} mm long"
+        if hole["ratio"] is not None:
+            length += f", {hole['ratio']:.2g} of its radius"
+        _note(doc, "I-FIRST-DAMAGE-AT-HOLE", hole["path"], f"the first damage is at the edge of {hole['name']!r} and "
+              f"depends on the triangle that lies there: {length}. Between two models of one coupon with a hole of 1 mm "
+              "radius it differed by -7 to +6 % over five meshes with elements of 0.25 to 0.5 mm. Compare more than one mesh")
     if s.lowered_facets:
         ratio = np.asarray(s.size_ratio)
         plies, _index = solved_plies(written_plies(doc))
@@ -607,6 +614,23 @@ class LaminateDamageResult:
                 "rotation": vo(float(ply.get("rotation", 0.0)), "rotation"), "mode": str(s.event_mode[0]),
                 "at_grip": near[0] if near else None}
 
+    def holes_at_first_damage(self) -> list:
+        """The void features whose edge the first damaged triangle touches: name, path, mean length (m) of the mesh edges
+        on them and, for a circle, that length over the radius."""
+        if not len(self.solved.event_step):
+            return []
+        corners, nodes = np.asarray(self.mesh.triangles)[int(self.solved.event_facet[0])], np.asarray(self.mesh.nodes)
+        component, out = self.doc.component.name, []
+        for i, feature in enumerate(self.doc.si["geometry"]["components"][component].get("features") or []):
+            edges = (self.mesh.provenance_edges or {}).get(f"{feature['name']}.boundary")
+            if feature.get("material", "") is not None or edges is None or not np.isin(corners, edges).any():
+                continue
+            length = float(np.linalg.norm(nodes[edges[:, 0]] - nodes[edges[:, 1]], axis=1).mean())
+            out.append({"name": feature["name"], "path": f"geometry.components.{component}.features[{i}]",
+                        "edge_length": length,
+                        "ratio": length / float(feature["r"]) if feature["type"] == "circle" else None})
+        return out
+
     def result_lines(self) -> list:
         s = self.solved
         lines = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles; {len(s.load_factor)} steps; "
@@ -620,7 +644,8 @@ class LaminateDamageResult:
                              f"{y:.4g}) mm" + (f", at the grip {first['at_grip']}" if first["at_grip"] else ""))
             said = "largest force" if s.ultimate_load_factor is not None else "largest force so far"
             lines.append(f"{said} {self.force[k]:.6g} N at a displacement of {1e3 * self.grip_displacement[k]:.6g} mm")
-        return lines + [f"{d.code} {d.path}: {d.message}" for d in self.doc.diagnostics if d.code.startswith("W-")]
+        return lines + [f"{d.code} {d.path}: {d.message}" for d in self.doc.diagnostics
+                        if d.code.startswith("W-") or d.code == "I-FIRST-DAMAGE-AT-HOLE"]
 
     def summary(self) -> dict:
         vo = results_common.value_object

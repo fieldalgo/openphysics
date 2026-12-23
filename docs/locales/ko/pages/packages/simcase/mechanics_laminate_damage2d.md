@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/mechanics_laminate_damage2d.md) | **한국어**
 
-[문서 홈](../../README.md)
+[문서 홈](../../index.md)
 
 `mechanics.laminate_damage2d`는 평평한 적층판의 한 변을 움직여 면내에서 당기거나 밀거나 전단합니다. 윤곽은 자유롭고 구멍이 있어도 됩니다.
 결과로 최대 힘, 첫 손상, 그 뒤의 경로를 얻습니다. 계산은 [`galerkin.laminate_crack_band`](../galerkin/laminate_crack_band.md)가 하며, 균열이
@@ -109,6 +109,7 @@ r.solved                              # galerkin의 CrackBandFailure
 | `W-STRENGTH-LOWERED` | `lower_strength`가 강도를 바꿈: 삼각형의 비율과 가장 낮은 강도 |
 | `W-ULTIMATE-NOT-REACHED` | 최대 힘을 지나기 전에 경로가 끝남, 그 까닭 |
 | `W-WINDOW-ENERGY` | 구간이 0보다 큼: `dissipated_energy`에 많은 균열이 들어갈 수 있음 |
+| `I-FIRST-DAMAGE-AT-HOLE` | 첫 손상이 구멍 가장자리에서 나며 그곳의 삼각형에 따라 달라짐: 메시 선의 길이, 원이면 반지름에 대한 비 |
 | `W-LAMINATE-ENGINE` | 엔진의 모든 경고, 엔진의 말 그대로 |
 
 ## 검증
