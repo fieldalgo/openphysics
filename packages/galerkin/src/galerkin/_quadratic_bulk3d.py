@@ -1,12 +1,13 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Isotropic small-strain bulk mechanics for straight-sided Tet10 elements."""
+"""Small-strain bulk mechanics for straight-sided Tet10 elements: isotropic, or with a (T, 6, 6) stiffness."""
 
 from collections.abc import Mapping
 
 import numpy as np
 from scipy import sparse
 
+from . import _anisotropic3d
 from ._elasticity3d import callable_traction_load, elastic_moduli, element_geometry, load_vector
 from .quadratic_mesh3d import QuadraticMesh3D, TET10_EDGES
 
@@ -42,7 +43,7 @@ def _chunks(size):
         yield slice(first, first + _CHUNK)
 
 
-def bulk_stiffness(mesh, gradients, volumes, shear, lame):
+def bulk_stiffness(mesh, gradients, volumes, shear, lame, tensor=None):
     """Assemble into nodal 3x3 blocks, bounding temporary storage by chunk size."""
     tets = mesh.tets
     incidence = sparse.csr_matrix((np.ones(tets.size, dtype=bool),
@@ -56,11 +57,14 @@ def bulk_stiffness(mesh, gradients, volumes, shear, lame):
     identity = np.eye(3)
     for s in _chunks(len(tets)):
         grad = _D2 @ gradients[s, None]
-        direct = np.einsum("tqai,tqbj->tabij", grad, grad)
-        dot = np.trace(direct, axis1=-2, axis2=-1)
-        blocks = (lame[s, None, None, None, None] * direct
-                  + shear[s, None, None, None, None]
-                  * (direct.swapaxes(-1, -2) + dot[:, :, :, None, None] * identity))
+        if tensor is not None:
+            blocks = _anisotropic3d.element_blocks(tensor[s, None], grad).sum(axis=1)
+        else:
+            direct = np.einsum("tqai,tqbj->tabij", grad, grad)
+            dot = np.trace(direct, axis1=-2, axis2=-1)
+            blocks = (lame[s, None, None, None, None] * direct
+                      + shear[s, None, None, None, None]
+                      * (direct.swapaxes(-1, -2) + dot[:, :, :, None, None] * identity))
         blocks *= volumes[s, None, None, None, None] / 4
         indices = tets[s, :, None] * np.int64(mesh.num_nodes) + tets[s, None, :]
         np.add.at(data, np.searchsorted(keys, indices), blocks)
@@ -103,20 +107,27 @@ def _applied_load(mesh, volumes, body_force_density, traction):
 class QuadraticBulk:
     """Element stiffness, consistent loads, and stress integrals for one P2 mesh."""
 
-    def __init__(self, mesh, *, youngs_modulus, poisson_ratio,
+    tensor = None
+
+    def __init__(self, mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
                  body_force_density=None, traction=None):
         if not isinstance(mesh, QuadraticMesh3D):
             raise TypeError("quadratic elasticity takes a QuadraticMesh3D")
         self.mesh = mesh
         self.gradients, self.volumes = element_geometry(mesh.linear_mesh)
-        young, poisson, self.shear, self.lame = elastic_moduli(
-            mesh.linear_mesh, youngs_modulus, poisson_ratio)
-        self.pressure_per_strain = young / (1 - 2 * poisson)
-        self.stiffness = bulk_stiffness(mesh, self.gradients, self.volumes, self.shear, self.lame)
+        _anisotropic3d.require_one_material(youngs_modulus, poisson_ratio, elasticity_tensor)
+        if elasticity_tensor is None:
+            young, poisson, self.shear, self.lame = elastic_moduli(
+                mesh.linear_mesh, youngs_modulus, poisson_ratio)
+            self.pressure_per_strain = young / (1 - 2 * poisson)
+        else:
+            self.tensor = _anisotropic3d.tensor_table(mesh.linear_mesh, elasticity_tensor)
+            self.shear = self.lame = None
+        self.stiffness = bulk_stiffness(mesh, self.gradients, self.volumes, self.shear, self.lame, self.tensor)
         self.applied = _applied_load(mesh, self.volumes, body_force_density, traction)
 
     def thermal_strain(self, delta, alpha):
-        """Isotropic expansion strain, sampled at all ten local nodes of every element."""
+        """Expansion strain at the ten local nodes of every element: (T, 10) isotropic, (T, 10, 6) for alpha (T, 6)."""
         mesh = self.mesh
         if delta.shape == (mesh.linear_mesh.num_nodes,):
             corner = delta[mesh.tets[:, :4]]
@@ -126,7 +137,7 @@ class QuadraticBulk:
             local = delta[mesh.tets]
         else:
             raise ValueError("temperature requires one value per vertex or per quadratic node")
-        strain = alpha[:, None] * local
+        strain = alpha[:, None] * local if self.tensor is None else local[:, :, None] * alpha[:, None]
         if not np.isfinite(strain).all():
             raise ValueError("thermal expansion strain exceeds floating-point range")
         return strain
@@ -135,6 +146,12 @@ class QuadraticBulk:
         """Consistent thermal load in N from the exact cubic virtual-work integral."""
         force = np.zeros_like(self.mesh.nodes)
         for s in _chunks(self.mesh.num_tets):
+            if self.tensor is not None:
+                stress = _anisotropic3d.stress_tensor(self.tensor[s, None], thermal_strain[s])
+                derivative = np.einsum("bak,tkj->tbaj", _THERMAL_WORK, self.gradients[s], optimize=True)
+                np.add.at(force, self.mesh.tets[s], np.einsum("t,tbij,tbaj->tai", self.volumes[s], stress, derivative,
+                                                               optimize=True))
+                continue
             local_deriv = (thermal_strain[s] @ _THERMAL_WORK.reshape(10, 40)).reshape(-1, 10, 4)
             local_force = local_deriv @ self.gradients[s]
             local_force *= (self.pressure_per_strain[s] * self.volumes[s])[:, None, None]
@@ -161,13 +178,20 @@ class QuadraticBulk:
             strain_q = (grad_u + grad_u.swapaxes(-1, -2)) / 2
             strain[s] = np.einsum("q,tqij->tij", _W3, strain_q)
             elastic = strain_q
-            if thermal_strain is not None:
-                theta = thermal_strain[s]
-                thermal_q = theta[:, :1] + (theta - theta[:, :1]) @ _N3.T
-                elastic = strain_q - thermal_q[:, :, None, None] * identity
-            stress_q = (2 * self.shear[s, None, None, None] * elastic
-                        + self.lame[s, None, None, None]
-                        * np.trace(elastic, axis1=-2, axis2=-1)[:, :, None, None] * identity)
+            if self.tensor is not None:
+                elastic = _anisotropic3d.components(strain_q)
+                if thermal_strain is not None:
+                    theta = thermal_strain[s]
+                    elastic = elastic - theta[:, :1] - _N3 @ (theta - theta[:, :1])
+                stress_q = _anisotropic3d.stress_tensor(self.tensor[s, None], elastic)
+            else:
+                if thermal_strain is not None:
+                    theta = thermal_strain[s]
+                    thermal_q = theta[:, :1] + (theta - theta[:, :1]) @ _N3.T
+                    elastic = strain_q - thermal_q[:, :, None, None] * identity
+                stress_q = (2 * self.shear[s, None, None, None] * elastic
+                            + self.lame[s, None, None, None]
+                            * np.trace(elastic, axis1=-2, axis2=-1)[:, :, None, None] * identity)
             stress[s] = np.einsum("q,tqij->tij", _W3, stress_q)
             forces = np.einsum("q,tqij,tqaj->tai", _W3, stress_q, grad)
             forces *= self.volumes[s, None, None]
