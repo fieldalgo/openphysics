@@ -106,7 +106,9 @@ class TwoPhaseFlowResult(ResultSurface):
     belongs to time[k+1]; level_set (S+1, N+E) m; edges (E, 2); for the inside phase (phi < 0): area (S+1,) m^2,
     centroid (S+1, 2) m, mean_velocity (S+1, 2) m/s (``int_inside u / area``) and circularity (S+1,) (the
     perimeter of the circle of equal area over the length of the zero contour); newton_residuals (S,);
-    redistance_fallbacks as in LevelSetAdvectionResult. Arrays are read-only.
+    redistance_fallbacks as in LevelSetAdvectionResult; contact_lines: with contact_angle, per time
+    {tag: ((x, y), theta_h) per contact point} in m and radians (theta_h the angle of grad phi at the point, through
+    the inside phase). Arrays are read-only.
     """
 
     time: np.ndarray
@@ -120,6 +122,7 @@ class TwoPhaseFlowResult(ResultSurface):
     circularity: np.ndarray
     newton_residuals: tuple
     redistance_fallbacks: tuple = ()
+    contact_lines: tuple = ()
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -227,6 +230,7 @@ class _Space:
         self.sub_bary = np.tile(_LOCAL_BARY[_SUB], (len(tri), 1, 1))    # (4T, 3, 3) parent barycentrics
         self.mass = self.matrix(np.einsum("tq,qi,qj->tij", self.weights, self.values, self.values))
         self._mass_lu = None
+        self.contact_walls = []                     # W-a: [{tag, dofs (E, 3), normal (2,), cos, sin}], set by the flow
         extent = np.ptp(p, axis=0)
         self.extent = float(extent.min())
 
@@ -296,13 +300,48 @@ class _Space:
         if self._mass_lu is None:
             self._mass_lu = splu(self.mass.tocsc())
         cells = self.space.cells
+        rhs = [np.bincount(cells.ravel(), weights=np.einsum("tq,qi,tq->ti", self.weights, self.values,
+                                                           n[..., d]).ravel(), minlength=self.n2) for d in range(2)]
+        comps = [self._mass_lu.solve(r) for r in rhs]
+        if self.contact_walls:
+            comps = self._wall_normal(phi, rhs, comps)
         div = np.zeros(self.weights.shape)
         for d in range(2):
-            rhs = np.bincount(cells.ravel(), weights=np.einsum("tq,qi,tq->ti", self.weights, self.values,
-                                                               n[..., d]).ravel(), minlength=self.n2)
-            nd = self._mass_lu.solve(rhs)
-            div += np.einsum("tqi,ti->tq", self.gradients[..., d], nd[cells])
+            div += np.einsum("tqi,ti->tq", self.gradients[..., d], comps[d][cells])
         return div
+
+    def _wall_normal(self, phi, rhs, plain):
+        """The projection with Dirichlet values at the wall dofs with |phi| < 3 eps: n . n_w = -cos(theta_e) and the
+        tangential part +-sin(theta_e), signed like the unconstrained projection there (W-a, item 1)."""
+        fixed, values = [], [[], []]
+        band = _CLOSEST_BAND*_THICKNESS*self.h
+        for wall in self.contact_walls:
+            dofs = np.unique(wall["dofs"])
+            dofs = dofs[np.abs(phi[dofs]) < band]
+            nw = wall["normal"]
+            tw = np.array([-nw[1], nw[0]])
+            sign = np.sign(plain[0][dofs]*tw[0] + plain[1][dofs]*tw[1])
+            sign[sign == 0] = 1.0
+            vec = -wall["cos"]*nw[None, :] + (sign*wall["sin"])[:, None]*tw[None, :]
+            fixed.append(dofs)
+            values[0].append(vec[:, 0])
+            values[1].append(vec[:, 1])
+        if not fixed:
+            return plain
+        dofs, first = np.unique(np.concatenate(fixed), return_index=True)
+        vx, vy = np.concatenate(values[0])[first], np.concatenate(values[1])[first]
+        if not len(dofs):
+            return plain
+        free = np.setdiff1d(np.arange(self.n2), dofs)
+        M = self.mass.tocsr()
+        lu = splu(M[free][:, free].tocsc())
+        out = []
+        for r, v in zip(rhs, (vx, vy)):
+            comp = np.zeros(self.n2)
+            comp[dofs] = v
+            comp[free] = lu.solve(r[free] - M[free][:, dofs] @ v)
+            out.append(comp)
+        return out
 
 
 def _clip(parent, bary, vals):
@@ -429,7 +468,66 @@ def _closest_p2(space, phi, band):
     if INJECT["closest_fallback_all"]:
         good[:] = False
     dist[sel[good]] = rn[good]
+    for point, direction in _contact_rays(space, phi):
+        r = x - point
+        along = np.maximum(r @ direction, 0.0)
+        dist = np.minimum(dist, np.linalg.norm(r - along[:, None]*direction[None, :], axis=1))
     return dist, int(np.count_nonzero(~good))
+
+
+def _edge_roots(fa, fb, fm):
+    """Roots s in [0, 1] of the P2 edge interpolant with end values fa, fb and midpoint value fm."""
+    # f(s) = fa (1 - s)(1 - 2s) + fb s (2s - 1) + 4 fm s (1 - s) = A s^2 + B s + C
+    A, B, C = 2*fa + 2*fb - 4*fm, -3*fa - fb + 4*fm, fa
+    roots = np.roots([A, B, C]) if abs(A) > 1e-14*(abs(B) + abs(C)) else (np.array([-C/B]) if B else np.array([]))
+    return sorted(float(r.real) for r in np.atleast_1d(roots) if abs(r.imag) < 1e-12 and -1e-12 <= r.real < 1 - 1e-12)
+
+
+def contact_points(space, phi):
+    """{tag: [(point (2,), wall dof edge index, s)]} of the zero curve on each contact-angle wall."""
+    out = {}
+    for wall in space.contact_walls:
+        found = []
+        for e, (a, b, m) in enumerate(wall["dofs"].tolist()):
+            for s_ in _edge_roots(phi[a], phi[b], phi[m]):
+                found.append((space.coords[a] + s_*(space.coords[b] - space.coords[a]), e, s_))
+        out[wall["tag"]] = found
+    return out
+
+
+def _contact_rays(space, phi):
+    """At each contact point, the ray leaving the domain through the wall at theta_e: -cos(theta_e) t +
+    sin(theta_e) n_w, with t the wall tangent pointing toward the inside phase (W-a, item 2)."""
+    rays = []
+    for wall in space.contact_walls:
+        for point, e, s_ in contact_points(space, phi).get(wall["tag"], []):
+            a, b, _m = wall["dofs"][e]
+            t = space.coords[b] - space.coords[a]
+            t = t/np.linalg.norm(t)
+            if phi[b] >= phi[a]:                            # phi falls toward a: the inside lies toward a
+                t = -t
+            rays.append((point, -wall["cos"]*t + wall["sin"]*wall["normal"]))
+    return rays
+
+
+def apparent_angles(space, phi):
+    """{tag: [(point, theta_h)]}: theta_h = arccos(-n . n_w) with n the P2 gradient's direction at the contact point,
+    in the boundary element of the wall edge holding it."""
+    out = {}
+    for wall in space.contact_walls:
+        rows = []
+        for point, e, _s in contact_points(space, phi).get(wall["tag"], []):
+            t = wall["elements"][e]
+            V = space.vertices[t]
+            l12 = np.linalg.solve(np.stack([V[1] - V[0], V[2] - V[0]], axis=1), point - V[0])
+            lam = np.array([1 - l12.sum(), l12[0], l12[1]])
+            dl = space.lambda_gradients[t]
+            G = [(4*lam[i] - 1)*dl[i] for i in range(3)] + [4*(lam[j]*dl[i] + lam[i]*dl[j]) for i, j in _p2.LOCAL_EDGES]
+            g = phi[space.space.cells[t]] @ np.array(G)
+            n = g/np.linalg.norm(g)
+            rows.append((point.tolist(), float(np.arccos(np.clip(-n @ wall["normal"], -1.0, 1.0)))))
+        out[wall["tag"]] = rows
+    return out
 
 
 def _needs_redistancing(space, phi):
@@ -632,6 +730,23 @@ class _TwoPhase(_ns_common.NavierStokes):
                                        for a, b in self.exterior.tolist())
         return (np.array(sorted(fixed[0]), dtype=int), np.array(sorted(fixed[1]), dtype=int),
                 (fixed[0], fixed[1]))
+
+    def contact_walls(self, angles):
+        """For each contact-angle tag: its edges as (a, b, midpoint) dofs, its outward normal, the boundary element
+        of each edge, cos and sin of theta_e."""
+        owner = {}
+        for t, tri in enumerate(self.mesh.triangles.tolist()):
+            for i, j in ((0, 1), (1, 2), (2, 0)):
+                owner[tuple(sorted((tri[i], tri[j])))] = t
+        walls = []
+        for tag, theta in angles.items():
+            edges = self.tag_edges(tag, "contact_angle")                   # oriented a -> b, the domain on the left
+            d = self.mesh.nodes[edges[0, 1]] - self.mesh.nodes[edges[0, 0]]
+            normal = np.array([d[1], -d[0]])/np.linalg.norm(d)
+            walls.append({"tag": tag, "normal": normal, "cos": float(np.cos(theta)), "sin": float(np.sin(theta)),
+                          "dofs": np.array([[a, b, self._edge_dof(a, b)] for a, b in edges.tolist()], dtype=int),
+                          "elements": np.array([owner[tuple(sorted(e))] for e in edges.tolist()], dtype=int)})
+        return walls
 
     def navier_walls(self, navier, wall_velocity):
         """Store each Navier-slip tag's edges (a, b, midpoint dofs), its tangential component and slip length."""
@@ -876,6 +991,25 @@ def _navier_options(navier_slip, wall_velocity, slip_walls, prescribed_velocity)
     return lengths, velocities
 
 
+def _contact_options(contact_angle, slip_walls):
+    """{tag: theta_e} checked, or None."""
+    if contact_angle is None:
+        return None
+    if not isinstance(contact_angle, Mapping) or not contact_angle:
+        raise ValueError("contact_angle must map slip-wall tags to angles in radians")
+    out = {}
+    for tag, value in contact_angle.items():
+        if tag not in set(slip_walls or ()):
+            raise ValueError(f"contact_angle tag {tag!r} must be a slip_walls tag")
+        theta = float(value) if np.ndim(value) == 0 and np.asarray(value).dtype.kind in "iuf" else np.nan
+        if np.pi < theta <= 180.0:
+            raise ValueError(f"contact_angle[{tag!r}] = {theta:g} looks like degrees: give radians, 0 < theta < pi")
+        if not (0.0 < theta < np.pi):
+            raise ValueError(f"contact_angle[{tag!r}] must be in radians, 0 < theta < pi")
+        out[tag] = theta
+    return out
+
+
 def _marangoni_options(derivative, reference, temperature):
     """(d sigma/dT, reference temperature, temperature callback) checked, or None."""
     given = [x is not None for x in (derivative, reference, temperature)]
@@ -899,7 +1033,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
                          newton_jacobian="exact", surface_tension_force="laplace_beltrami",
                          redistance_when="always", navier_slip=None, wall_velocity=None,
                          surface_tension_temperature_derivative=None, reference_temperature=None,
-                         temperature=None) -> TwoPhaseFlowResult:
+                         temperature=None, contact_angle=None) -> TwoPhaseFlowResult:
     """Two-phase incompressible flow with a level-set interface and surface tension, in SI; returns a
     TwoPhaseFlowResult.
 
@@ -936,7 +1070,11 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         (x, y, t) -> K read at each step's new time. The load is split: the band mean of sigma through the balanced
         force, the rest through the Laplace–Beltrami form (which carries the tangential Marangoni stress and adds no
         net force). A step where sigma <= 0 in the band raises ValueError.
-    navier_slip, wall_velocity and the Marangoni options need surface_tension_force="balanced" and
+    contact_angle: {slip-wall tag: theta_e in radians, 0 < theta_e < pi, through the inside phase}: the static
+        contact angle. The projected normal is fixed at the wall dofs near the interface (n . n_w = -cos theta_e), and
+        p2_closest redistancing adds, at each contact point, the ray leaving the domain at theta_e. Not combined with
+        the Marangoni options.
+    navier_slip, wall_velocity, contact_angle and the Marangoni options need surface_tension_force="balanced" and
     redistancing="p2_closest".
     Raises TwoPhaseFlowConvergenceError when a step's Newton iteration does not reach 1e-10 in 10 solves.
     """
@@ -945,7 +1083,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
             gravitational_acceleration=gravitational_acceleration, prescribed_velocity=prescribed_velocity,
             initial_velocity=initial_velocity, navier_slip=navier_slip, wall_velocity=wall_velocity,
             surface_tension_temperature_derivative=surface_tension_temperature_derivative,
-            reference_temperature=reference_temperature, temperature=temperature)
+            reference_temperature=reference_temperature, temperature=temperature, contact_angle=contact_angle)
     t, dt = _times(time)
     rho_in, rho_out = _pair(mass_density, "mass_density")
     mu_in, mu_out = _pair(dynamic_viscosity, "dynamic_viscosity")
@@ -963,9 +1101,12 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     when = _choice(redistance_when, "redistance_when", _REDISTANCE_WHEN)
     navier = _navier_options(navier_slip, wall_velocity, slip_walls, prescribed_velocity)
     marangoni = _marangoni_options(surface_tension_temperature_derivative, reference_temperature, temperature)
-    if (navier or marangoni) and (force != "balanced" or method != "p2_closest"):
-        raise ValueError("navier_slip, wall_velocity and the Marangoni options need surface_tension_force="
-                         "\"balanced\" and redistancing=\"p2_closest\"")
+    angles = _contact_options(contact_angle, slip_walls)
+    if angles and marangoni:
+        raise ValueError("contact_angle and the Marangoni options are not combined")
+    if (navier or marangoni or angles) and (force != "balanced" or method != "p2_closest"):
+        raise ValueError("navier_slip, wall_velocity, contact_angle and the Marangoni options need "
+                         "surface_tension_force=\"balanced\" and redistancing=\"p2_closest\"")
     if prescribed_velocity is not None and not isinstance(prescribed_velocity, Mapping):
         raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
     if slip_walls is not None and (isinstance(slip_walls, str) or not isinstance(slip_walls, Sequence)):
@@ -977,6 +1118,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
                          "refine the mesh")
     phi = _initial_level_set(space, initial_level_set)
     flow = _TwoPhase(mesh, prescribed_velocity, slip_walls)
+    if angles:
+        space.contact_walls = flow.contact_walls(angles)
     if navier:
         flow.navier_walls(*navier)
         if min(navier[0].values()) < 0.1*space.h:
@@ -1002,6 +1145,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     if continued:
         velocities.insert(0, np.concatenate([u_before[:, 0], u_before[:, 1]]))
     levels, pressures, finals, fallbacks = [phi], [], [], []
+    contacts = [apparent_angles(space, phi)] if angles else []
 
     def measure(phi_, u_):
         area, centroid, mean_u, length = space.measures(phi_, np.stack([u_[:n2], u_[n2:]], axis=1))
@@ -1097,6 +1241,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         levels.append(phi)
         finals.append(residuals[-1])
         stats.append(measure(phi, u))
+        if angles:
+            contacts.append(apparent_angles(space, phi))
     vel = np.array(velocities[1:] if continued else velocities)
     area = np.array([s[0] for s in stats])
     centroid = np.array([s[1] for s in stats])
@@ -1106,4 +1252,4 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     return TwoPhaseFlowResult(frozen(t), frozen(np.stack([vel[:, :n2], vel[:, n2:]], axis=-1)),
                               frozen(np.array(pressures)), frozen(np.array(levels)), frozen(space.space.edges),
                               frozen(area), frozen(centroid), frozen(mean_u), frozen(circ), tuple(finals),
-                              tuple(fallbacks))
+                              tuple(fallbacks), tuple(contacts))
