@@ -359,6 +359,15 @@ def physics2d_types():
     return JSONResponse({"adapters": out}, headers=NO_STORE)
 
 
+def _refused_extra(doc) -> dict:
+    """What an adapter can still say of a document its reader refuses (``refused_extra``), or {}."""
+    try:
+        a = adapter_for(doc)
+    except Refused:
+        return {}
+    return a.refused_extra(copy.deepcopy(doc)) if hasattr(a, "refused_extra") else {}
+
+
 @router.post("/api/physics2d/check")
 async def physics2d_check(request: Request):
     """The reader's verdict on a document (the page checks every edit): ``{ok, adapter}`` or the refusal."""
@@ -373,8 +382,8 @@ async def physics2d_check(request: Request):
         extra = a.check_extra(document) if hasattr(a, "check_extra") else {}
         return JSONResponse({"ok": True, "adapter": a.ID, **extra}, headers=NO_STORE)
     except Refused as exc:
-        return JSONResponse({"ok": False, "detail": exc.message, "code": exc.code, "path": exc.path},
-                            headers=NO_STORE)
+        return JSONResponse({"ok": False, "detail": exc.message, "code": exc.code, "path": exc.path,
+                             **await run_in_threadpool(_refused_extra, tree["doc"])}, headers=NO_STORE)
 
 
 @router.post("/api/physics2d/run")
