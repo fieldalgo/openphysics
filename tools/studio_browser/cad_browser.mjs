@@ -1312,7 +1312,7 @@ try {
       && result.undone.length === 0 && JSON.stringify(result.redone) === '[["~body3|body5","changed"]]'
       && result.remap.held && result.remap.lines.length === 2 && /^import2 now reads solid #\d+ of the new file \(was #\d+\): its faces were numbered anew, so pick them again\.$/.test(result.remap.lines[0])
       && JSON.stringify(result.remap.unresolved) === JSON.stringify([result.remap.held]) && /Replace boxes-moved\.step by boxes-renumbered\.step/.test(result.remap.undoTitle ?? '')
-      && result.repicked.fresh > 0 && result.repicked.unresolved.length === 0 && /^Face \d+$/.test(result.repicked.faces)
+      && result.repicked.fresh > 0 && result.repicked.unresolved.length === 0 && /^Face \d+ · plane$/.test(result.repicked.faces)
       && /^This STEP file cannot replace the old one: the new file has no solid \d+ at the placement import2 reads: it numbers its solids differently\. The file was not replaced; solids of the same name in the new file: #\d+ \[0\], #\d+ \[0\]\. Choose the import's solid again to use it\.$/.test(result.refusal)
       && result.afterRefusal.same && /boxes-renumbered\.step/.test(result.afterRefusal.file), result);
   }
