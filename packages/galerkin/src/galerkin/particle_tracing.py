@@ -112,7 +112,8 @@ class ParticleTrajectories3DResult(ResultSurface):
     (P,) counts its reflections. final_tetrahedron (P,) holds the last position. step_resolution (P,) tells
     how fine the steps were: for charges the largest rotation angle |q| B dt / m of a step, for drag the
     smallest number 1/(k dt) of steps per relaxation time. maximum_reynolds_number (P,) is that of the slip
-    (0 for charges). Arrays are read-only.
+    (0 for charges). step_velocity_change (P,) m/s is the largest change of a charge's velocity by the electric
+    field in one step, |q| E dt/m (0 for drag). Arrays are read-only.
     """
 
     mesh: Mesh3D | QuadraticMesh3D
@@ -126,6 +127,7 @@ class ParticleTrajectories3DResult(ResultSurface):
     final_tetrahedron: np.ndarray
     step_resolution: np.ndarray
     maximum_reynolds_number: np.ndarray
+    step_velocity_change: np.ndarray
 
     coordinate_system = "cartesian"
     BASIS = "3d"
@@ -272,7 +274,7 @@ class _Cloud:
         self.reflections[who] += 1
         return mirror
 
-    def result(self, mesh, position, velocity, resolution, reynolds):
+    def result(self, mesh, position, velocity, resolution, reynolds, change):
         left = self.active()
         self.status[left] = "completed"
         for status, why in (("reflection_limit", f"met walls more than {REFLECTION_LIMIT} times in one step"),
@@ -285,7 +287,7 @@ class _Cloud:
         return ParticleTrajectories3DResult(
             mesh, *(readonly_copy(a) for a in (
                 self.time, position, velocity, self.status.astype(str), self.end_time, self.wall_tag.astype(str),
-                self.reflections, self.tet, resolution, reynolds)))
+                self.reflections, self.tet, resolution, reynolds, change)))
 
 
 def _per_particle(value, name, count, *, positive):
@@ -368,11 +370,11 @@ def trace_charged_particles_3d(mesh, *, position, initial_velocity, particle_cha
     if fastest > SPEED_LIMIT:
         raise ValueError(f"a particle starts at {fastest:.6g} m/s, above a tenth of the speed of light "
                          f"({SPEED_LIMIT:.6g} m/s): the solve is not relativistic")
-    rotation = np.zeros(count)
+    rotation, change = np.zeros(count), np.zeros(count)
 
     def turn(ids, clock, length):
         """The Boris update of the velocities over ``length`` (P,) s, with the fields where the particles are;
-        returns the rotation angles."""
+        returns the rotation angles and the velocity changes by the electric field."""
         x, tet, v = cloud.x[ids], cloud.tet[ids], cloud.v[ids]
         half = (0.5 * length * ratio[ids])[:, None]
         kick = 0.0 if electric is None else half * electric.at(walk, tet, x, clock)
@@ -384,7 +386,7 @@ def trace_charged_particles_3d(mesh, *, position, initial_velocity, particle_cha
             angle = 2.0 * np.sqrt(size)
             v = v + _cross(v + _cross(v, t), 2.0 * t / (1.0 + size)[:, None])
         cloud.v[ids] = v + kick
-        return angle
+        return angle, 0.0 if electric is None else 2.0 * np.sqrt(dot(kick, kick))
 
     def drift(ids, start, length, reference):
         """Half a drift; a particle that ends at a wall gets its velocity, known at ``reference``, brought to
@@ -401,8 +403,9 @@ def trace_charged_particles_3d(mesh, *, position, initial_velocity, particle_cha
         moving = drift(ids, start, 0.5 * dt, start)
         if len(moving):
             middle, count = start + 0.5 * dt, len(moving)
-            angle = turn(moving, np.full(count, middle), np.full(count, dt))
+            angle, kicked = turn(moving, np.full(count, middle), np.full(count, dt))
             rotation[moving] = np.maximum(rotation[moving], angle)
+            change[moving] = np.maximum(change[moving], kicked)
             drift(moving, middle, 0.5 * dt, start + dt)
         fast = np.sqrt(dot(cloud.v[ids], cloud.v[ids])) > SPEED_LIMIT
         for array, values in zip(kept, before):                    # such a particle keeps its last valid state
@@ -410,7 +413,7 @@ def trace_charged_particles_3d(mesh, *, position, initial_velocity, particle_cha
         cloud.end(ids[fast], "speed_limit", start)
 
     rows = _run(cloud, steps_per_interval, step)
-    return cloud.result(mesh, *rows, rotation, np.zeros(count))
+    return cloud.result(mesh, *rows, rotation, np.zeros(count), change)
 
 
 # ---- particles with drag -----------------------------------------------------------------------------------
@@ -547,4 +550,4 @@ def trace_drag_particles_3d(mesh, *, position, initial_velocity, particle_diamet
     if reynolds.max() > limit:
         warnings.warn(f"the particle Reynolds number reached {reynolds.max():.4g}, above {limit:g}, where the "
                       f"{drag_law!r} drag law holds", RuntimeWarning, stacklevel=2)
-    return cloud.result(mesh, *rows, 1.0 / fastest, reynolds)
+    return cloud.result(mesh, *rows, 1.0 / fastest, reynolds, np.zeros(count))
