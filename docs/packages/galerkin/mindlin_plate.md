@@ -77,7 +77,8 @@ exactly. Because the gradients of P1 functions lie in that space, the Kirchhoff
 constraint can be met exactly by the discrete fields: thin plates do not lock and no
 shear stabilization parameter is needed. The bending energy
 ½∫D[(1 − ν)κ:κ + ν(tr κ)²] and the shear energy ½∫k G t |γ_h|² are integrated exactly
-(15 unknowns per triangle). The linear system is solved by sparse LU with up to three
+(15 unknowns per triangle). The linear system, symmetric positive definite, is
+solved by sparse LU with a symmetric ordering (the shell's, which is not definite, with SciPy's default) and up to three
 steps of iterative refinement, then up to three more whose residual is accumulated in twice
 the working precision (compensated sums in float64), so that thin plates reach the accuracy
 of the assembled system on every platform and BLAS kernel. Adding these steps changed the
