@@ -2448,6 +2448,97 @@
    "places": ["result"],
    "description": {"en": "Capacitance per metre of depth of a planar component (output).", "ko": "평면 구성 요소 깊이 1 m당 정전용량(출력)."}
   },
+  "admittance_per_depth": {
+   "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
+   "unit": "S/m",
+   "menu": ["S/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "complex": true,
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Small-signal admittance matrix per metre of depth of a planar device, Y = G - i omega C in exp(-i omega t): inward current of each contact per volt on each driven contact (output).", "ko": "평면 소자 깊이 1 m당 소신호 어드미턴스 행렬, exp(-i omega t)에서 Y = G - i omega C: 구동 접촉 전압 1 V당 각 접촉으로 들어가는 전류(출력)."}
+  },
+  "small_signal_conductance_per_depth": {
+   "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
+   "unit": "S/m",
+   "menu": ["S/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Real part of the small-signal admittance matrix per metre of depth, signed (output).", "ko": "깊이 1 m당 소신호 어드미턴스 행렬의 실수부, 부호 있음(출력)."}
+  },
+  "admittance_rounding_scale_per_depth": {
+   "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
+   "unit": "S/m",
+   "menu": ["S/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "complex": true,
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Rounding scale of each admittance entry per metre of depth: of the real part in its real part, of the imaginary part in its imaginary part (output).", "ko": "깊이 1 m당 어드미턴스 각 성분의 반올림 크기: 실수부의 것은 실수부에, 허수부의 것은 허수부에(출력)."}
+  },
+  "weighted_admittance_per_depth": {
+   "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
+   "unit": "S/m",
+   "menu": ["S/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "complex": true,
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Weighted-residual estimate of the small-signal admittance matrix per metre of depth, a cross-check (output).", "ko": "깊이 1 m당 소신호 어드미턴스 행렬의 가중 잔차 추정값, 교차 검사(출력)."}
+  },
+  "weighted_admittance_rounding_scale_per_depth": {
+   "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
+   "unit": "S/m",
+   "menu": ["S/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Rounding scale of the weighted-residual admittance estimate per metre of depth (output).", "ko": "깊이 1 m당 가중 잔차 어드미턴스 추정값의 반올림 크기(출력)."}
+  },
+  "quasi_static_conductance_per_depth": {
+   "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
+   "unit": "S/m",
+   "menu": ["S/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Zero-frequency limit of the small-signal conductance matrix per metre of depth, from two real solves (output).", "ko": "깊이 1 m당 소신호 컨덕턴스 행렬의 영주파수 극한, 실수 풀이 두 번으로(출력)."}
+  },
+  "quasi_static_capacitance_per_depth": {
+   "dimension": {"M": -1, "L": -3, "T": 4, "I": 2},
+   "unit": "F/m",
+   "menu": ["F/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Zero-frequency limit of the small-signal capacitance matrix per metre of depth, from two real solves (output).", "ko": "깊이 1 m당 소신호 정전용량 행렬의 영주파수 극한, 실수 풀이 두 번으로(출력)."}
+  },
+  "corner_frequency": {
+   "dimension": {"T": -1},
+   "unit": "Hz",
+   "menu": ["Hz", "kHz", "MHz", "GHz", "THz"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Lowest frequency where a driven contact's admittance has -Im Y = Re Y, in a stated search bracket; not a transistor f_T (output).", "ko": "구동 접촉 어드미턴스가 -Im Y = Re Y가 되는 가장 낮은 주파수, 정한 탐색 구간 안에서. 트랜지스터 f_T가 아님(출력)."}
+  },
   "stored_energy": {
    "dimension": {"M": 1, "L": 2, "T": -2},
    "unit": "J",
