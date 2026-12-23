@@ -13,6 +13,7 @@ The tests need the CAD worker; without it they are skipped, not passed.
 """
 import copy
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -116,3 +117,20 @@ def test_a_refused_import_is_the_same_answer_beside_a_kept_defeature(built, tmp_
     assert first == kept == taken
     assert len(list(tmp_path.glob("*.refusal.json"))) == 1
     assert len(entries(tmp_path)) == (order[0] == "defeature")
+
+
+def test_a_kept_result_counts_in_the_cache_limit_and_goes_in_its_turn(built, tmp_path, monkeypatch):
+    """The cache holds 1 GiB (step.rs, `CACHE_BYTES`): with an older kept defeature of that size in it (a sparse file,
+    which takes no disk), the next request that writes to the cache removes that one and keeps its own."""
+    doc, n = built
+    old = tmp_path / f"defeature-{'0' * 64}.bin"
+    with open(old, "wb") as f:
+        f.truncate(1 << 30)
+    os.utime(old, (1000, 1000))
+    other = tmp_path / "defeature-notes.txt"
+    other.write_text("not the cache's")
+    os.utime(other, (1000, 1000))
+    monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", str(tmp_path))
+    assert cad_replay.replay(defeatured(doc, n, holes_mm=4, fillets_mm=1.5, chamfers_mm=1.5))["ok"]
+    assert not old.exists() and other.exists()
+    assert len(entries(tmp_path)) == 1
