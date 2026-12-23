@@ -40,8 +40,8 @@ from ._plate_common import refine
 from ._structural_eigen import lowest_modes
 
 __all__ = ["COMPONENTS", "BUCKLING_ELEMENTS_PER_MEMBER", "Section", "rectangle_section", "circle_section", "tube_section", "i_section",
-           "general_section", "Member", "FrameResult", "FrameModesResult", "FrameBucklingResult", "FrameNonlinearResult",
-           "FrameCriticalPoint", "FrameNonlinearError", "solve_frame_3d", "solve_frame_modes_3d",
+           "general_section", "Member", "FrameResult", "FrameModesResult", "FrameBucklingResult", "FrameMomentWarning",
+           "FrameNonlinearResult", "FrameCriticalPoint", "FrameNonlinearError", "solve_frame_3d", "solve_frame_modes_3d",
            "solve_frame_buckling_3d", "solve_frame_3d_nonlinear"]
 
 #: the six unknowns of a node, in global axes
@@ -1528,6 +1528,39 @@ def _geometric(model, ends, loads, torsional_buckling=True):
     return model.assemble_local(local)
 
 
+class FrameMomentWarning(UserWarning):
+    """The static state of a buckling solve has bending or twisting moments whose geometric terms, which the solve
+    leaves out, could change the load factor by more than about 1 %."""
+
+
+#: ``_moment_ratio`` from which FrameMomentWarning is given: in 675 frames the terms left out changed the factor by more
+#: than 1 % only above 0.058
+_MOMENT_RATIO = 0.05
+_LEFT_OUT = ("bending and twisting moments can buckle a frame sideways with twist (lateral-torsional buckling), and this "
+             "solve leaves their geometric terms out")
+
+
+def _moment_ratio(model, pre, factor=1.0):
+    """The largest, over the members, of the moments at ``factor`` times the loads over the moments that buckle a beam as
+    long as the whole frame: π √(E I G J)/S for bending, I about the other axis, and 2π E I/S for twist, the smaller I."""
+    extent, worst = float(np.linalg.norm(np.ptp(model.x, axis=0))), 0.0
+    for i, p in enumerate(model.props):
+        if p.beam:
+            my, mz = np.max(np.abs(pre.bending_moment[i]), axis=0)
+            bending = max(my / math.sqrt(p.ei[1] * p.gj), mz / math.sqrt(p.ei[0] * p.gj)) / math.pi
+            worst = max(worst, bending + float(np.max(np.abs(pre.torsional_moment[i]))) / (2 * math.pi * min(p.ei)))
+    return factor * extent * worst
+
+
+def _refuse_buckling(model, pre, message):
+    """The refusal of a frame that its axial forces do not buckle; with moments it says what was not looked at."""
+    axial = float(np.max(np.abs(pre.normal_force)))
+    moment = max(float(np.max(np.abs(pre.bending_moment))), float(np.max(np.abs(pre.torsional_moment))))
+    if moment > 1e-9 * axial * float(np.linalg.norm(np.ptp(model.x, axis=0))):
+        message += f". That does not mean that the loads are safe: {_LEFT_OUT}"
+    raise ValueError(message)
+
+
 def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force=None, moment=None,
                             line_force_density=None, line_force_axes="global", temperature_change=None,
                             temperature_gradient=None, line_loads=None, point_forces=None, point_moments=None,
@@ -1535,7 +1568,8 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
                             torsional_buckling=True) -> FrameBucklingResult:
     """Linear buckling: the static solve of the given loads (as ``solve_frame_3d``) sets each member's axial force
     N(x); (K + λ K_G) φ = 0 with K_G = ∫ N (v'ᵀ v' + w'ᵀ w') dx + ∫ N (Ip/A) θx'ᵀ θx' dx. Left out: the geometric
-    terms of bending moments (lateral-torsional buckling), warping and a shear-centre offset.
+    terms of bending and twisting moments (lateral-torsional buckling), warping and a shear-centre offset. Where the
+    moments could change the factor by more than about 1 %, a FrameMomentWarning says so.
 
     Pure torsional buckling of a member under a uniform axial force is a repeated factor: every torsional shape
     of the member has λ = G J A/(Ip |N|), one per free twist unknown, so on a section whose torsional load is the
@@ -1550,7 +1584,7 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
                    line_loads, point_forces, point_moments, member_load_axes)
     pre, k, free, _, ends = _static(model, h, pres, loads, 11, _springs(springs, model, h, pres))
     if not any(np.any(pre.normal_force[i] < 0) for i in range(len(model.members))):
-        raise ValueError("no member is in compression under the given loads: there is nothing to buckle")
+        _refuse_buckling(model, pre, "no member is in compression under the given loads: there is nothing to buckle")
     if not isinstance(torsional_buckling, bool):
         raise ValueError("torsional_buckling must be True or False")
     kg = _geometric(model, ends, loads, torsional_buckling)
@@ -1568,14 +1602,21 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     scale = max(float(np.max(np.abs(mu))), np.finfo(float).tiny)
     positive = np.flatnonzero(mu > 1e-12 * scale)
     if positive.size == 0:
-        raise ValueError("no positive load factor: the loads do not buckle the frame")
+        _refuse_buckling(model, pre, "no positive load factor: the loads do not buckle the frame")
     order = positive[np.argsort(-mu[positive])][:count]
     lam = 1.0 / mu[order]
     full = np.zeros((model.size, len(order)))
     full[free] = vec[:, order]
     disp, rot = _split(model, full)
     _scale(model, disp, rot, full)
-    return FrameBucklingResult(lam, disp, rot, _torsion_fraction(model, full, k), pre)
+    ratio = _moment_ratio(model, pre, float(lam[0]))
+    if ratio > _MOMENT_RATIO:
+        warnings.warn(f"the static state has moments of up to {ratio:.3g} times those that would buckle a beam as long as "
+                      f"the frame, at the load factor {lam[0]:.6g}: {_LEFT_OUT}. The true load factor can be much lower",
+                      FrameMomentWarning, stacklevel=2)
+    result = FrameBucklingResult(lam, disp, rot, _torsion_fraction(model, full, k), pre)
+    object.__setattr__(result, "_moment_ratio", ratio)
+    return result
 
 
 # -------------------------------------------------------------------------- geometrically nonlinear statics

@@ -501,8 +501,9 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "EnclosureBalanceWarning": "the kind gives it its own code, W-ENCLOSURE-BALANCE",
         "EnergyBalanceWarning": "the kind gives it its own code, W-EXPLICIT-ENERGY-BALANCE",
         "FewStepsWarning": "the kind gives it its own code, W-FEW-TIME-STEPS",
+        "FrameMomentWarning": "the kind gives it its own code, W-BENDING-BUCKLING",
         "HexDistortionWarning": "hexahedra: no document type",
-        "LargeStaticDeformationWarning": "rotating_modes3d: no document type",
+        "LargeStaticDeformationWarning": "the kind gives it its own code, W-LARGE-STATIC-DEFORMATION",
         "LoadResolutionWarning": "transient species documents: W-ENGINE",
         "MhdFactorizationWarning": "mhd3d: no document type",
         "MhdLayerWarning": "the kind gives it its own codes, W-MHD-HARTMANN-LAYER and W-MHD-SIDE-LAYER",
@@ -522,6 +523,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "ResolutionWarning": "the base of the two conjugate heat classes, never raised itself",
         "StateSpaceRangeWarning": "responses of a state-space model in Python: no document asks for them",
         "SubmodelCutWarning": "submodels: no document type",
+        "UnjudgedMotionWarning": "the kind gives it its own code, W-ACTUATION-UNJUDGED-MOTION",
         "ViscoelasticLayerWarning": "viscoelasticity in 3D: no document type"}
     source = Path(galerkin.__file__).parent
     classes = {name for path in source.rglob("*.py")

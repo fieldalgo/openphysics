@@ -56,7 +56,13 @@ r.reaction_force[0], r.reaction_moment[0]
     either ask for more modes than the members have free twist unknowns and read `torsion_energy_fraction`
     (≈ 1 torsional, ≈ 0 bending), or pass `torsional_buckling=False`, which leaves the torsional term out.
   - **Left out:**
-    - the geometric terms of bending moments, so there is no lateral–torsional buckling;
+    - the geometric terms of bending and twisting moments, so there is no lateral–torsional buckling. **The true load
+      factor can then be much lower.** The L-shaped strip of Code_Aster's SSLL105, loaded in its plane, buckles
+      sideways at 0.680 N; this solve gives 1.648 N. Loaded the other way it buckles at 1.088 N, and this solve finds no
+      buckling. A `FrameMomentWarning` is given when the moments at the first load factor exceed 0.05 of those that
+      buckle a beam as long as the whole frame (π √(E I G J)/S with I about the other axis; 2π E I/S for twist). In 675
+      frames of seven shapes, compared with a prototype that has the terms, they changed the factor by more than 1 %
+      only above 0.058; about one frame in five below that change was warned about without need;
     - warping stiffness, so pure torsional buckling of open sections such as I-sections is underestimated, where
       Vlasov warping raises it;
     - a shear-centre offset;
