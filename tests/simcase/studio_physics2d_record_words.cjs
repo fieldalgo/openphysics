@@ -63,3 +63,11 @@ test("a stopped sweep's next step follows the sweep's direction (towards negativ
  assert.equal(P.stoppedLines(st(0.6,0.8))[2],'Next step: end the sweep of drain at or below 0.6 V, its last converged voltage.');
  assert.equal(P.stoppedLines(st(-0.6,-0.8))[2],'Next step: end the sweep of drain at or above -0.6 V, its last converged voltage.');
 });
+
+test('S19: a power balance reads input = viscous + thermal + absorbed (+ porous), its closure and whether it balances',async()=>{
+ const P=await import(root+'workspace-physics2d.mjs');
+ const b={what:'power',unit:'W/m',input:4.7792e-5,viscous:0,thermal:0,absorbed:3.5662e-5,porous:1.21296e-5,ratio:4.7e-14,bound:1e-9};
+ assert.equal(P.balanceText({balance:b}),'input 0.000047792 W/m = viscous 0 + thermal 0 + absorbed at the impedances 0.000035662 + porous 0.0000121296 W/m; closure 4.7e-14: balances (at most 1e-9)');
+ assert.equal(P.balanceText({balance:{...b,porous:null,ratio:2e-9}}),'input 0.000047792 W/m = viscous 0 + thermal 0 + absorbed at the impedances 0.000035662 W/m; closure 2e-9, above 1e-9: it does not balance');
+ assert.equal(P.balanceText({balance:{...b,bound:undefined}}).endsWith('closure 4.7e-14'),true);
+});
