@@ -48,6 +48,7 @@ from .phase_field_fracture2d import C_W as _C_W
 from .phase_field_fracture2d import SubproblemFailure as _Failure
 from .phase_field_fracture2d import check_load_factors as _load_factors
 from .phase_field_fracture2d import check_positive_scalar as _positive_scalar
+from .phase_field_fracture2d import flush_step_warnings as _flush_step_warnings
 from .phase_field_fracture2d import solve_damage_subproblem as _solve_d
 
 _EPS = np.finfo(float).eps
@@ -572,30 +573,52 @@ def _pcg(a, b, apply, target):
     return x, CG_LIMIT
 
 
-def _warn_step(warning, step, factor):
-    """Warn with the step index and load factor on the warning (``warning.step_index``, ``warning.load_factor``)."""
-    warning.step_index, warning.load_factor = int(step), float(factor)
-    warnings.warn(warning, stacklevel=3)
-
-
 def _separated_piece(body, d, state, fixed, load):
     """(nodes, share) of a piece under a traction held only through broken nodes whose residual stiffness carries more
     than SEPARATION_SHARE of the energy of the piece and its band (k psi+ of the band over that energy; with k = 0 any
-    such piece), else None: the planar rule on the tetrahedra."""
+    such piece), else None: the planar rule on the tetrahedra. A piece counts as held only when its prescribed
+    components hold all six of its rigid motions (a piece on a symmetry plane, held in one component, can slide)."""
+    fixed = np.asarray(fixed, dtype=int)
     supported = np.zeros(len(body.p), dtype=bool)
-    supported[np.asarray(fixed, dtype=int) // 3] = True
+    supported[fixed // 3] = True
+    node, comp = fixed // 3, fixed % 3
     loaded = np.abs(load.reshape(-1, 3)).sum(axis=1) > 0
-    density = body.degradation(d) * state["psi_p"] + state["psi_m"]
-    for nodes, cells, band in pieces_held_by_broken_nodes(body.t, d, supported):
+
+    def held(members):
+        mine = np.isin(node, members)
+        return _holds_rigid_motions(body.p[members], body.p[node[mine]], comp[mine])
+
+    density = None
+    for nodes, cells, band in pieces_held_by_broken_nodes(body.t, d, supported, held):
         if not loaded[nodes].any():
             continue
         if body.k == 0:
             return len(nodes), 1.0
+        if density is None:
+            density = body.degradation(d) * state["psi_p"] + state["psi_m"]
         energy = float(body.area[cells] @ density[cells] + body.area[band] @ density[band])
         share = body.k * float(body.area[band] @ state["psi_p"][band]) / energy if energy > 0 else 0.0
         if share > SEPARATION_SHARE:
             return len(nodes), share
     return None
+
+
+def _raise_cut_off(body, d_k, fixed, load, step, s, s_done, u, d, state=None):
+    """Raise PhaseFieldConvergenceError for a piece cut off under a traction (see _separated_piece); without a state
+    (a failed displacement solve) only with residual_stiffness 0, where such a piece has no equilibrium (planar)."""
+    if s == 0 or not load.any() or (state is None and body.k > 0):
+        return
+    piece = _separated_piece(body, d_k, state, fixed, load)
+    if piece is None:
+        return
+    nodes, share = piece
+    raise PhaseFieldConvergenceError(
+        f"load step {step} (factor {s:g}): a piece of {nodes} node(s) separated under the traction: it is held only "
+        f"through broken nodes (d >= {PIECE_DAMAGE:g}), "
+        + (f"whose residual stiffness carries {share:.3g} of the energy of the piece and its band" if body.k > 0
+           else "and residual_stiffness 0 leaves nothing to hold it")
+        + "; a traction cannot follow a crack through the body (prescribe a displacement instead)", step_index=step,
+        load_factor=s_done, displacement=u.reshape(-1, 3).copy(), damage=d.copy(), iterate_damage=d_k.copy())
 
 
 def _solve_u(body, linear, u, d, s, load, fixed, values, rtol):
@@ -645,12 +668,12 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
     refused above DIRECT_FORCED_LIMIT; "amg-cg" needs PyAMG (galerkin[amg]). Refused before the solve: more than
     MAX_TETS tetrahedra or MAX_FREE_DOFS free unknowns, histories above HISTORY_LIMIT_BYTES, a mesh with no
     tetrahedron of longest edge at most RESOLUTION_LIMIT * l, a part of the body free to move rigidly, a node in
-    no tetrahedron. Warned: a damaged or crack-driving tetrahedron longer than RESOLUTION_LIMIT * l (one
-    PhaseFieldResolutionWarning per step), l above LENGTH_SCALE_WARNING (0.25) of the body's middle extent
+    no tetrahedron. Warned: a damaged or crack-driving tetrahedron longer than RESOLUTION_LIMIT * l
+    (PhaseFieldResolutionWarning), l above LENGTH_SCALE_WARNING (0.25) of the body's middle extent
     (UserWarning), a mean largest principal stress of the tetrahedra before their peak above STRENGTH_WARNING of
     uniform_strength (PhaseFieldStrengthWarning), a step that grows the crack by more than (2 l)^2 while raising
-    the load factor by more than 10 % (PhaseFieldLoadStepWarning); the step warnings carry step_index and
-    load_factor. The staggered loop and its
+    the load factor by more than 10 % (PhaseFieldLoadStepWarning); these two are emitted once per run, also when it
+    stops, with step_indices and load_factors. The staggered loop and its
     stopping rule, the damage QP and the errors are those of solve_phase_field_fracture_2d; an iterative solve
     that is not accepted and a step that separated under a traction raise PhaseFieldConvergenceError.
     """
@@ -740,134 +763,132 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
     except _Failure:
         relaxed = d
     fracture_before, s_before = body.fracture_energy(relaxed), 0.0
-    for step, s in enumerate(factors):
-        lower = d.copy()
-        u_k, d_k = u, d
-        e_prev = None
-        converged = False
-        linear.iterations = 0
-        first, hook = 1, _staggered_hook
-        if hook is not None:
-            resumed = hook.start(step)
-            if resumed is not None:
-                first = int(resumed[0]) + 1
-                u_k = np.asarray(resumed[1], dtype=float).ravel().copy()
-                d_k = np.maximum(np.asarray(resumed[2], dtype=float), lower)
-        change = np.inf
-        try:
-            for it in range(first, int(staggered_iteration_limit) + 1):
+    # the resolution and load-step notes of every step, one warning of each kind per run, also when it stops
+    notes = {PhaseFieldResolutionWarning: [], PhaseFieldLoadStepWarning: []}
+    try:
+        for step, s in enumerate(factors):
+            lower = d.copy()
+            u_k, d_k = u, d
+            e_prev = None
+            converged = False
+            linear.iterations = 0
+            first, hook = 1, _staggered_hook
+            if hook is not None:
+                resumed = hook.start(step)
+                if resumed is not None:
+                    first = int(resumed[0]) + 1
+                    u_k = np.asarray(resumed[1], dtype=float).ravel().copy()
+                    d_k = np.maximum(np.asarray(resumed[2], dtype=float), lower)
+            change = np.inf
+            try:
+                for it in range(first, int(staggered_iteration_limit) + 1):
+                    u_k, state = _solve_u(body, linear, u_k, d_k, s, load, fixed, values, rtol)
+                    work_term = s * float(load @ u_k)
+                    e_u = state["energy"] + body.fracture_energy(d_k) - work_term
+                    scale = max(abs(e_u), 1e-300)
+                    allowed = max(ENERGY_INCREASE * scale, body.rounding(state, d_k, work_term))
+                    if e_prev is not None and e_u > e_prev + allowed:
+                        raise _Failure(f"the energy rose in the displacement half-step ({float(e_prev)!r} to "
+                                       f"{float(e_u)!r})")
+                    d_new = _solve_d(body, state["psi_p"], d_k, lower, held_nodes, held_values)
+                    e_d = (float(body.area @ (body.degradation(d_new) * state["psi_p"] + state["psi_m"]))
+                           + body.fracture_energy(d_new) - work_term)
+                    if e_d > e_u + max(allowed, body.rounding(state, d_new, work_term)):
+                        raise _Failure(f"the energy rose in the damage half-step ({float(e_u)!r} to {float(e_d)!r})")
+                    change = float(np.abs(d_new - d_k).max()) if nodes else 0.0
+                    decrease = (e_prev if e_prev is not None else e_u) - e_d
+                    d_k = d_new
+                    e_prev = e_d
+                    if hook is not None:
+                        hook.iteration(step, it, u_k.reshape(-1, 3), d_k)
+                    if change <= dtol and decrease <= etol * max(abs(e_d), 1e-300):
+                        converged = True
+                        break
+            except _Failure as exc:
+                _raise_cut_off(body, d_k, fixed, load, step, s, s_done, u, d)
+                raise PhaseFieldConvergenceError(
+                    f"load step {step} (factor {s:g}): {exc}", step_index=step, load_factor=s_done,
+                    displacement=u.reshape(-1, 3).copy(), damage=d.copy(), iterate_damage=d_k.copy()) from None
+            if not converged:
+                raise PhaseFieldConvergenceError(
+                    f"load step {step} (factor {s:g}): no convergence in {staggered_iteration_limit} staggered "
+                    f"iterations (last damage change {change:.3g})", step_index=step, load_factor=s_done,
+                    displacement=u.reshape(-1, 3).copy(), damage=d.copy(), iterate_damage=d_k.copy())
+            try:
                 u_k, state = _solve_u(body, linear, u_k, d_k, s, load, fixed, values, rtol)
-                work_term = s * float(load @ u_k)
-                e_u = state["energy"] + body.fracture_energy(d_k) - work_term
-                scale = max(abs(e_u), 1e-300)
-                allowed = max(ENERGY_INCREASE * scale, body.rounding(state, d_k, work_term))
-                if e_prev is not None and e_u > e_prev + allowed:
-                    raise _Failure(f"the energy rose in the displacement half-step ({float(e_prev)!r} to "
-                                   f"{float(e_u)!r})")
-                d_new = _solve_d(body, state["psi_p"], d_k, lower, held_nodes, held_values)
-                e_d = (float(body.area @ (body.degradation(d_new) * state["psi_p"] + state["psi_m"]))
-                       + body.fracture_energy(d_new) - work_term)
-                if e_d > e_u + max(allowed, body.rounding(state, d_new, work_term)):
-                    raise _Failure(f"the energy rose in the damage half-step ({float(e_u)!r} to {float(e_d)!r})")
-                change = float(np.abs(d_new - d_k).max()) if nodes else 0.0
-                decrease = (e_prev if e_prev is not None else e_u) - e_d
-                d_k = d_new
-                e_prev = e_d
-                if hook is not None:
-                    hook.iteration(step, it, u_k.reshape(-1, 3), d_k)
-                if change <= dtol and decrease <= etol * max(abs(e_d), 1e-300):
-                    converged = True
-                    break
-        except _Failure as exc:
-            raise PhaseFieldConvergenceError(
-                f"load step {step} (factor {s:g}): {exc}", step_index=step, load_factor=s_done,
-                displacement=u.reshape(-1, 3).copy(), damage=d.copy(), iterate_damage=d_k.copy()) from None
-        if not converged:
-            raise PhaseFieldConvergenceError(
-                f"load step {step} (factor {s:g}): no convergence in {staggered_iteration_limit} staggered "
-                f"iterations (last damage change {change:.3g})", step_index=step, load_factor=s_done,
-                displacement=u.reshape(-1, 3).copy(), damage=d.copy(), iterate_damage=d_k.copy())
-        try:
-            u_k, state = _solve_u(body, linear, u_k, d_k, s, load, fixed, values, rtol)
-        except _Failure as exc:
-            raise PhaseFieldConvergenceError(
-                f"load step {step} (factor {s:g}): {exc}", step_index=step, load_factor=s_done,
-                displacement=u.reshape(-1, 3).copy(), damage=d.copy(), iterate_damage=d_k.copy()) from None
-        share = (k * float(body.area @ state["psi_p"]) / state["energy"]
-                 if s != 0 and load.any() and state["energy"] > 0 else 0.0)
-        if share > SEPARATION_SHARE:
-            raise PhaseFieldConvergenceError(
-                f"load step {step} (factor {s:g}): the body separated under the traction: the residual stiffness "
-                f"carries {share:.3g} of the strain energy, so it alone carries the load; a traction cannot follow a "
-                "crack through the body (prescribe a displacement instead)", step_index=step,
-                load_factor=s_done, displacement=u.reshape(-1, 3).copy(), damage=d.copy(),
-                iterate_damage=d_k.copy())
-        piece = _separated_piece(body, d_k, state, fixed, load) if s != 0 and load.any() else None
-        if piece is not None:
-            nodes, share = piece
-            raise PhaseFieldConvergenceError(
-                f"load step {step} (factor {s:g}): a piece of {nodes} node(s) separated under the traction: it is "
-                f"held only through broken nodes (d >= {PIECE_DAMAGE:g}), "
-                + (f"whose residual stiffness carries {share:.3g} of the energy of the piece and its band"
-                   if k > 0 else "and residual_stiffness 0 leaves nothing to hold it")
-                + "; a traction cannot follow a crack through the body (prescribe a displacement instead)",
-                step_index=step, load_factor=s_done, displacement=u.reshape(-1, 3).copy(), damage=d.copy(),
-                iterate_damage=d_k.copy())
-        u, d, s_done = u_k, d_k, float(s)
-        coarse_parts = []
-        damaged = (d[body.t] >= 0.5).any(axis=1)
-        resolution = float((body.h[damaged] / ell).max()) if damaged.any() else 0.0
-        if resolution > RESOLUTION_LIMIT:
-            coarse = int(np.count_nonzero(damaged & (body.h > RESOLUTION_LIMIT * ell)))
-            coarse_parts.append(f"{coarse} damaged tetrahedra longer than {RESOLUTION_LIMIT:g} length_scale "
-                                f"(largest {resolution:.3g} l)")
-        driving = (1.0 - d[body.t].mean(axis=1)) * state["psi_p"]
-        top = float(driving.max()) if driving.size else 0.0
-        if top > 0:
-            tip = driving >= DRIVING_SHARE * top
-            coarse = int(np.count_nonzero(tip & (body.h > RESOLUTION_LIMIT * ell)))
-            if coarse:
-                coarse_parts.append(f"{coarse} of the {int(tip.sum())} tetrahedra with the largest damage driving "
-                                    f"force (1 - d) psi+ are longer than {RESOLUTION_LIMIT:g} length_scale (largest "
-                                    f"{float(body.h[tip].max() / ell):.3g} l): a crack starting there carries a "
-                                    "larger load than on a fine mesh")
-        if coarse_parts:
-            _warn_step(PhaseFieldResolutionWarning(f"load factor {s:g}: " + "; ".join(coarse_parts) + "; refine the "
-                                                   "mesh where the crack starts and runs"), step, s)
-        fracture = body.fracture_energy(d)
-        grown = (fracture - fracture_before) / gc
-        raised = abs(float(s) - s_before) > JUMP_LOAD * max(abs(float(s)), abs(s_before))
-        if grown > (JUMP_LENGTH * ell) ** 2 and raised:
-            _warn_step(PhaseFieldLoadStepWarning(
-                f"load factor {s:g}: the crack grew by about {grown / ell ** 2:.3g} l^2 (fracture energy over Gc) in "
-                f"one step from load factor {s_before:g}, more than ({JUMP_LENGTH:g} l)^2: the crack path and "
-                "area then depend on the load step; load in smaller steps where the crack grows"), step, s)
-        fracture_before, s_before = fracture, float(s)
-        reaction = np.where(fixed_mask, state["force"] - s * load, 0.0)
-        external = np.where(fixed_mask, state["force"], s * load)
-        work += 0.5 * float((external + prev_ext) @ (u - (hist["u"][-1].ravel() if hist["u"] else 0.0)))
-        prev_ext = external
-        intact = (d[body.t] < STRENGTH_DAMAGE[model]).all(axis=1)
-        if not strength_warned and intact.any():
-            principal = np.linalg.eigvalsh(_stress_tensor(state["stress"][intact]))[:, 2]
-            mean = float(body.area[intact] @ principal / body.area[intact].sum())
-            if mean > STRENGTH_WARNING * strength:
-                strength_warned = True
-                warnings.warn(f"load factor {s:g}: the mean largest principal stress of the tetrahedra before their "
-                              f"peak ({mean:.4g} Pa) is {mean / strength:.3g} of the uniform strength {strength:.4g} Pa "
-                              f"of {model} at l = {ell:g} m: strength may govern, not the crack's toughness",
-                              PhaseFieldStrengthWarning, stacklevel=2)
-        hist["s"].append(float(s))
-        hist["u"].append(u.reshape(-1, 3).copy())
-        hist["d"].append(d.copy())
-        hist["r"].append(reaction.reshape(-1, 3))
-        hist["el"].append(state["energy"])
-        hist["fr"].append(fracture)
-        hist["w"].append(work)
-        hist["it"].append(it)
-        hist["dd"].append(change)
-        hist["res"].append(resolution)
-        hist["lin"].append(linear.iterations)
+            except _Failure as exc:
+                _raise_cut_off(body, d_k, fixed, load, step, s, s_done, u, d)
+                raise PhaseFieldConvergenceError(
+                    f"load step {step} (factor {s:g}): {exc}", step_index=step, load_factor=s_done,
+                    displacement=u.reshape(-1, 3).copy(), damage=d.copy(), iterate_damage=d_k.copy()) from None
+            share = (k * float(body.area @ state["psi_p"]) / state["energy"]
+                     if s != 0 and load.any() and state["energy"] > 0 else 0.0)
+            if share > SEPARATION_SHARE:
+                raise PhaseFieldConvergenceError(
+                    f"load step {step} (factor {s:g}): the body separated under the traction: the residual stiffness "
+                    f"carries {share:.3g} of the strain energy, so it alone carries the load; a traction cannot follow a "
+                    "crack through the body (prescribe a displacement instead)", step_index=step,
+                    load_factor=s_done, displacement=u.reshape(-1, 3).copy(), damage=d.copy(),
+                    iterate_damage=d_k.copy())
+            _raise_cut_off(body, d_k, fixed, load, step, s, s_done, u, d, state)
+            u, d, s_done = u_k, d_k, float(s)
+            coarse_parts = []
+            damaged = (d[body.t] >= 0.5).any(axis=1)
+            resolution = float((body.h[damaged] / ell).max()) if damaged.any() else 0.0
+            if resolution > RESOLUTION_LIMIT:
+                coarse = int(np.count_nonzero(damaged & (body.h > RESOLUTION_LIMIT * ell)))
+                coarse_parts.append(f"{coarse} damaged tetrahedra longer than {RESOLUTION_LIMIT:g} length_scale "
+                                    f"(largest {resolution:.3g} l)")
+            driving = (1.0 - d[body.t].mean(axis=1)) * state["psi_p"]
+            top = float(driving.max()) if driving.size else 0.0
+            if top > 0:
+                tip = driving >= DRIVING_SHARE * top
+                coarse = int(np.count_nonzero(tip & (body.h > RESOLUTION_LIMIT * ell)))
+                if coarse:
+                    coarse_parts.append(f"{coarse} of the {int(tip.sum())} tetrahedra with the largest damage driving "
+                                        f"force (1 - d) psi+ are longer than {RESOLUTION_LIMIT:g} length_scale (largest "
+                                        f"{float(body.h[tip].max() / ell):.3g} l): a crack starting there carries a "
+                                        "larger load than on a fine mesh")
+            if coarse_parts:
+                notes[PhaseFieldResolutionWarning].append(
+                    (step, float(s), f"load factor {s:g}: " + "; ".join(coarse_parts)
+                     + "; refine the mesh where the crack starts and runs"))
+            fracture = body.fracture_energy(d)
+            grown = (fracture - fracture_before) / gc
+            raised = abs(float(s) - s_before) > JUMP_LOAD * max(abs(float(s)), abs(s_before))
+            if grown > (JUMP_LENGTH * ell) ** 2 and raised:
+                notes[PhaseFieldLoadStepWarning].append(
+                    (step, float(s), f"load factor {s:g}: the crack grew by about {grown / ell ** 2:.3g} l^2 (fracture "
+                     f"energy over Gc) in one step from load factor {s_before:g}, more than ({JUMP_LENGTH:g} l)^2: the "
+                     "crack path and area then depend on the load step, so load in smaller steps where the crack grows"))
+            fracture_before, s_before = fracture, float(s)
+            reaction = np.where(fixed_mask, state["force"] - s * load, 0.0)
+            external = np.where(fixed_mask, state["force"], s * load)
+            work += 0.5 * float((external + prev_ext) @ (u - (hist["u"][-1].ravel() if hist["u"] else 0.0)))
+            prev_ext = external
+            intact = (d[body.t] < STRENGTH_DAMAGE[model]).all(axis=1)
+            if not strength_warned and intact.any():
+                principal = np.linalg.eigvalsh(_stress_tensor(state["stress"][intact]))[:, 2]
+                mean = float(body.area[intact] @ principal / body.area[intact].sum())
+                if mean > STRENGTH_WARNING * strength:
+                    strength_warned = True
+                    warnings.warn(f"load factor {s:g}: the mean largest principal stress of the tetrahedra before their "
+                                  f"peak ({mean:.4g} Pa) is {mean / strength:.3g} of the uniform strength {strength:.4g} Pa "
+                                  f"of {model} at l = {ell:g} m: strength may govern, not the crack's toughness",
+                                  PhaseFieldStrengthWarning, stacklevel=2)
+            hist["s"].append(float(s))
+            hist["u"].append(u.reshape(-1, 3).copy())
+            hist["d"].append(d.copy())
+            hist["r"].append(reaction.reshape(-1, 3))
+            hist["el"].append(state["energy"])
+            hist["fr"].append(fracture)
+            hist["w"].append(work)
+            hist["it"].append(it)
+            hist["dd"].append(change)
+            hist["res"].append(resolution)
+            hist["lin"].append(linear.iterations)
+    finally:
+        _flush_step_warnings(notes)
     stress = _stress_tensor(state["stress"])
     return PhaseFieldFracture3DResult(
         displacement=u.reshape(-1, 3), damage=d, stress=stress, load_factor=np.array(hist["s"]),

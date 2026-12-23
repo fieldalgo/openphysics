@@ -257,10 +257,12 @@ def test_t8b_a_crack_grown_into_coarse_tetrahedra_warns():
         r = _solve(stretched, initial_damage=start, prescribed_displacement=rollers(stretched, 1e-7),
                    load_factors=[0.5, 1.0])
     assert r.resolution[-1] > 0.5
-    # one warning per step, naming both conditions, with the step and its load factor (planar F9)
+    # one warning per run, naming both conditions once, with every step and load factor (planar)
     found = [w.message for w in caught if issubclass(w.category, PhaseFieldResolutionWarning)]
-    assert [(w.step_index, w.load_factor) for w in found] == [(0, 0.5), (1, 1.0)]
-    assert all("damaged tetrahedra" in str(w) and "driving force" in str(w) for w in found)
+    assert len(found) == 1 and found[0].step_indices == [0, 1] and found[0].load_factors == [0.5, 1.0]
+    text = str(found[0])
+    assert text.count("damaged tetrahedra") == 1 and text.count("driving force") == 1
+    assert "where the crack starts and runs" in text
 
 
 def test_t8d_size_history_and_memory_refusals_come_before_the_solve(monkeypatch):
@@ -604,7 +606,7 @@ def test_a_crack_grown_in_one_large_step_warns_with_its_step(monkeypatch):
     monkeypatch.setattr(pf3, "JUMP_LENGTH", 0.5)
     mesh, kw = _seeded_bar(2 * ELL, ELL / 2, 8, 2)
     one = _load_step_warnings(mesh, kw, [1.0])
-    assert len(one) == 1 and one[0].step_index == 0 and one[0].load_factor == 1.0
+    assert len(one) == 1 and one[0].step_indices == [0] and one[0].load_factors == [1.0]
     assert not _load_step_warnings(mesh, kw, [0.1, 0.2])
 
 
@@ -613,4 +615,30 @@ def test_a_section_of_six_square_lengths_broken_in_one_step_warns():
     """With the registered JUMP_LENGTH 2: a section 3 l x 2 l broken in one step grows about 4.4 l^2 > (2 l)^2."""
     mesh, kw = _seeded_bar(3 * ELL, 2 * ELL, 12, 8)
     one = _load_step_warnings(mesh, kw, [1.0])
-    assert len(one) == 1 and one[0].step_index == 0
+    assert len(one) == 1 and one[0].step_indices == [0]
+
+
+def test_a_loose_piece_on_a_symmetry_plane_is_not_held_by_one_component():
+    """The piece above the crack, held only by uz = 0 on its face z = 0 (a symmetry plane), can still slide along x:
+    held in one component it is not held, so a traction along x stops the step, even with a prescribed load that
+    stores more energy below the crack (planar G2)."""
+    mesh, crack, size, upper, lower = _cut_block()
+    held = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0}
+    held.update({(int(i), 2): 0.0 for i in upper if np.isclose(mesh.nodes[i, 2], 0.0)})
+    right = np.flatnonzero(np.isclose(mesh.nodes[:, 0], size))
+    held.update({(int(i), 0): 1e-3 * size for i in np.intersect1d(right, lower)})   # more energy elsewhere
+    with pytest.raises(PhaseFieldConvergenceError, match="a piece of .* separated under the traction"):
+        _solve(mesh, prescribed_displacement=held, prescribed_damage=crack, traction={"y1": (1e5, 0.0, 0.0)},
+               load_factors=[1.0])
+
+
+def test_with_no_residual_stiffness_a_cut_off_piece_is_named_when_newton_fails():
+    """residual_stiffness 0: the piece cut off by three broken layers has no equilibrium under the traction, the
+    displacement solve fails, and the error names the piece instead of the Newton iterations (planar G3)."""
+    mesh, crack, size = _through_cracked_block()
+    ys = np.unique(mesh.nodes[:, 1])
+    band = {int(i): 1.0 for i in np.flatnonzero(np.isclose(mesh.nodes[:, 1], ys[10]))}
+    held = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0}
+    with pytest.raises(PhaseFieldConvergenceError, match="a piece of .*residual_stiffness 0 leaves nothing"):
+        _solve(mesh, prescribed_displacement=held, prescribed_damage={**crack, **band}, residual_stiffness=0.0,
+               traction={"y1": (0.0, 1e5, 0.0)}, linear_solver="direct", load_factors=[1.0])
