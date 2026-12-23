@@ -115,8 +115,7 @@ def _slots():
                 {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)},
                 *anisotropic3d.physics_slots(p),
                 refused("linear_expansion_coefficient", f"{kind} takes it from materials.<m>"),
-                refused("prescribed_displacement", f"{kind} takes supports: {{boundary: \"fixed\" | \"roller\"}}; a "
-                        "prescribed nonzero displacement is not taken yet")]
+                refused("prescribed_displacement", m3.component_support_refusal(kind))]
         out += [refused(key, not_yet) for key in ("traction", "gauge_pressure", "body_force_density",
                                                   "gravitational_acceleration", "force")]
     results = {"save_fields": True, "plots": False}

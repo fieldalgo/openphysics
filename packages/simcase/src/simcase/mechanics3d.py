@@ -129,8 +129,7 @@ def _slots():
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
            *anisotropic3d.physics_slots(p),
-           refused("prescribed_displacement", f"{PHYSICS} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
-                   "a prescribed nonzero displacement is not taken yet"),
+           refused("prescribed_displacement", component_support_refusal(PHYSICS)),
            refused("traction", not_yet), refused("gauge_pressure", not_yet),
            refused("body_force_density", not_yet), refused("gravitational_acceleration", not_yet),
            refused("force", not_yet),
@@ -278,6 +277,12 @@ def check_materials(doc, plan, keys, kind):
             if key not in materials[mname]:
                 _refuse(f"{where}.{key}: {mname} gives no {_PROPERTY_WORDS[key]}; {kind} needs {key} for every "
                         "material", f"{where}.{key}", "E-PROPERTY-MISSING")
+
+
+def component_support_refusal(kind) -> str:
+    """The words of a kind that takes whole supports only: zero components are refused as well as moving supports."""
+    return (f'{kind} takes supports: {{boundary: "fixed" | "roller"}}; prescribed_displacement is not taken yet, '
+            "neither zero components nor a moving support")
 
 
 def held_component_slots(p):
@@ -1434,8 +1439,7 @@ def _slots_elastic():
            q("body_force_density", "body_force_density", ("SL", "TA"), default=None,
              default_reason="absent: no body force (no value is assumed)"),
            *anisotropic3d.physics_slots(p),
-           refused("prescribed_displacement", f"{ELASTIC} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
-                   "a prescribed nonzero displacement is not taken yet"),
+           refused("prescribed_displacement", component_support_refusal(ELASTIC)),
            refused("gravitational_acceleration", "gravity needs mass_density, which this release does not read; "
                    "give the weight as body_force_density (such as [\"0 N/m^3\", \"0 N/m^3\", \"-77000 N/m^3\"])"),
            refused("force", "point loads are not supported; give a traction on a boundary"),
@@ -1915,7 +1919,8 @@ def _slots_modes():
            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
            refused("absolute_pressure", "an absolute pressure is not a load; give the gauge_pressure (the pressure "
                    "above the surroundings)", "E-ABSOLUTE-AS-LOAD"),
-           refused("plane", f"{MODES} solves the 3d body; plane is a 2D key")]
+           refused("plane", f"{MODES} solves the 3d body; plane is a 2D key"),
+           refused("material_axes", anisotropic3d.axes_refusal(MODES))]
     out += [refused(key, NO_LOADS) for key in ("traction", "gauge_pressure", "body_force_density", "force",
                                                 "gravitational_acceleration")]
     out += [refused(key, f"{MODES} takes it from materials.<m>") for key in MODES_KEYS]
