@@ -182,3 +182,46 @@ def test_the_headline_and_summary_say_how_critical_points_were_looked_for(path, 
     shown = "bifurcation 0.33" if search == "placed" else search
     assert f"critical points: {shown}" in result.headline()
     assert "critical points: none" not in result.headline()
+
+
+# ------------------------------------------------------------------------------------------- W-YIELD-EXCEEDED
+
+TRUSS_LIMIT = 3.8108719041808e-4
+
+
+def _truss(path, yield_stress=None):
+    doc = cases.two_bar_truss(path)
+    doc["materials"]["unit"]["youngs_modulus"] = {"value": "1 Pa", "accept": {"W-MAGNITUDE": "the unit truss"}}
+    if yield_stress is not None:
+        doc["materials"]["unit"]["yield_stress"] = f"{yield_stress:.17g} Pa"
+    return doc
+
+
+def test_a_truss_bar_without_section_points_is_checked_with_n_over_a():
+    path = {"control": "load", "load_factors": {"values": [0.25 * TRUSS_LIMIT, 0.5 * TRUSS_LIMIT]}}
+    plain = _run(_truss(path))
+    axial = abs(plain.solved.normal_force) / 1.0                       # A = 1 m²
+    assert not len(plain.model.members[0].section.section_points)
+    yield_stress = 0.5 * float(axial[-1].max())
+    result = _run(_truss(path, yield_stress))
+    (warned,) = found(result, "W-YIELD-EXCEEDED")
+    first = int((axial.max(axis=1) > yield_stress).argmax())
+    assert f"first at state {first} " in warned.message and "a truss bar" in warned.message
+    largest = float(axial[first].max())
+    assert f"{largest:.6g} Pa" in warned.message
+
+
+def test_the_yield_message_names_the_largest_stress_of_its_state():
+    """Lee at half its load with a yield stress of 0.3 of its fibre stress there: many members are over yield at that
+    state, and the message gives the largest fibre stress, not the first member found over yield."""
+    from test_mechanics_frame_large_displacement import fibre_stress_numpy
+    path = {"control": "load", "load_factors": {"values": [0.5]}}
+    plain = _run(cases.lee(path=path))
+    sigma = fibre_stress_numpy(plain)
+    yield_stress = 0.3 * float(sigma[1])
+    doc = cases.lee(path=path)
+    doc["materials"]["lee"]["yield_stress"] = f"{yield_stress:.17g} Pa"
+    result = _run(doc)
+    (warned,) = found(result, "W-YIELD-EXCEEDED")
+    assert "first at state 1 " in warned.message
+    assert f"fibre stress {sigma[1]:.6g} Pa" in warned.message and "also over yield there" in warned.message
