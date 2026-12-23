@@ -8,7 +8,6 @@ S3 1e-15 relative; S6 zero mean per part 1e-12 of its range. Anything chosen aft
 """
 
 import copy
-import hashlib
 
 import numpy as np
 import pytest
@@ -29,8 +28,9 @@ def run(tree):
     return simcase.run(Document.from_dict(copy.deepcopy(tree)), verbose=False)
 
 
-def sha(array):
-    return hashlib.sha256(np.ascontiguousarray(np.asarray(array, dtype=float)).tobytes()).hexdigest()
+def same_bits(a, b):
+    """Bit for bit: equal values (NaN where the other is NaN), compared as numbers, not as hashes."""
+    return np.array_equal(np.asarray(a, dtype=float), np.asarray(b, dtype=float), equal_nan=True)
 
 
 def refusal(tree):
@@ -86,7 +86,7 @@ def _engine_call(result, stabilization="supg"):
 def test_s1_the_cavity_run_equals_the_direct_engine_call_bit_for_bit(cavity):
     direct = _engine_call(cavity)                     # the run's (split) mesh; the inputs are the test's own
     for name in ("velocity", "pressure", "temperature"):
-        assert sha(getattr(cavity.engine, name)) == sha(getattr(direct, name)), name
+        assert same_bits(getattr(cavity.engine, name), getattr(direct, name)), name
     assert cavity.engine.continuation == direct.continuation
 
 
@@ -95,7 +95,7 @@ def test_s1_without_stabilization():
     result = run(with_(CAVITY, "physics.convection.stabilization", "none"))
     direct = _engine_call(result, "none")
     for name in ("velocity", "pressure", "temperature"):
-        assert sha(getattr(result.engine, name)) == sha(getattr(direct, name)), name
+        assert same_bits(getattr(result.engine, name), getattr(direct, name)), name
 
 
 # ---------------------------------------------------------------------------------------------- S2 similarity
@@ -673,3 +673,63 @@ def test_kind_recheck_a_stopped_solve_names_the_side_where_fluid_enters_without_
     tree = with_(CAVITY, "physics.convection.load_step_count", 1)
     error = refusal(with_(tree, "physics.convection.iteration_limit", 2))
     assert "fluid enters" not in str(error) and "raise load_step_count" in str(error)
+
+
+# ---------------------------------------------------------------------------------------------- user findings
+# Findings on thermal.transient_buoyant2d checked here as well: each test failed before its fix.
+
+WATER = {"mass_density": "physmat:liquid_water_vs_temperature",
+         "dynamic_viscosity": "physmat:liquid_water_vs_temperature",
+         "specific_heat_capacity": "physmat:liquid_water_vs_temperature", "thermal_conductivity": "0.598 W/(m K)"}
+
+
+def _water_cavity(beta=None):
+    tree = copy.deepcopy(CAVITY)
+    tree["materials"] = {"water": dict(WATER, **({BETA: f"{beta!r} 1/K"} if beta is not None else {}))}
+    (comp,) = tree["geometry"]["components"].values()
+    comp["background"]["material"] = "water"
+    return tree
+
+
+def test_user_b1_a_liquid_is_offered_its_table_s_beta_and_warned_at_the_ideal_gas_s():
+    rho = physmat.material("liquid_water_vs_temperature").properties["density"].value
+    beta = -(rho(T_REF + 1.0) - rho(T_REF - 1.0)) / 2.0 / rho(T_REF)       # the neighbours' central difference
+    error = refusal(_water_cavity())
+    assert (error.code, error.path) == ("E-PROPERTY-MISSING", f"materials.water.{BETA}")
+    assert f"{beta:.3g} 1/K" in str(error) and "0.00341122" not in str(error), str(error)
+    doc = Document.from_dict(_water_cavity(round(1.0 / T_REF, 8)))
+    doc.validate()
+    found = [(d.code, d.path) for d in doc.diagnostics if d.code.startswith("W-")]
+    assert found == [("W-IDEAL-GAS-EXPANSION", f"materials.water.{BETA}")], found
+    doc = Document.from_dict(_water_cavity(2.05e-4))
+    doc.validate()
+    assert not [d for d in doc.diagnostics if d.code == "W-IDEAL-GAS-EXPANSION"]
+
+
+def test_user_b2_a_stopped_continuation_names_the_document_s_keys_not_the_engine_s():
+    # the engine's "raise continuation_steps or newton_iterations, start from ... (initial=...)" was passed on
+    tree = with_(CAVITY, "physics.convection.load_step_count", 1)
+    error = refusal(with_(tree, "physics.convection.iteration_limit", 2))
+    assert error.code == "E-CONTINUATION-STOPPED"
+    text = str(error)
+    for word in ("continuation_steps", "newton_iterations", "initial="):
+        assert word not in text, text
+    assert "load_step_count 1" in text and "raise load_step_count or iteration_limit" in text, text
+
+
+def test_user_b4_a_physmat_name_under_materials_names_the_region_s_material_key():
+    tree = copy.deepcopy(GLAZING)
+    tree["materials"]["fused_silica"] = "physmat:fused_silica"
+    error = refusal(tree)
+    assert ("E-VALUE-FORM", "materials.fused_silica") in codes_of(error), codes_of(error)
+    assert '"material": "physmat:fused_silica"' in str(error), str(error)
+
+
+def test_user_b6_a_refusal_after_meshing_names_its_path_and_code():
+    # a fluid border without a flow condition is found on the mesh: its text was the message alone
+    tree = copy.deepcopy(CAVITY)
+    del tree["physics"]["convection"]["flow"]["prescribed_velocity"]["left"]
+    Document.from_dict(copy.deepcopy(tree)).validate()                     # validate passes it
+    text = str(refusal(tree))
+    assert text.startswith("physics.convection.flow.prescribed_velocity: the fluid border 'left'"), text
+    assert text.endswith("(E-KEY-MISSING)"), text

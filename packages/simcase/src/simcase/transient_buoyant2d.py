@@ -172,9 +172,14 @@ def study_times(doc):
         uniform_step(times)
     except ValueError as exc:
         steps = np.diff(times)
+        span = float(times[-1] - times[0])
+        count = int(np.ceil(span / float(steps.min()) - 1e-9))
         common.refuse(f"study.time: {exc}; the steps here run from {steps.min():.12g} s to {steps.max():.12g} s. The "
-                      "engine steps uniformly (BDF2 with one fixed step, no adaptivity): give uniformly spaced "
-                      "instants, or split the run into documents of uniform steps", "study.time", "E-CONTRACT")
+                      "engine steps uniformly (BDF2 with one fixed step, no adaptivity, and no restart from an "
+                      "earlier run): give uniformly spaced instants, with the shortest step you need throughout "
+                      f"(here {count} steps of {span / count:.6g} s from {times[0]:.6g} s to {times[-1]:.6g} s, at "
+                      "most the shortest given), and results.output_times at the instants you want saved",
+                      "study.time", "E-CONTRACT")
     return times
 
 
@@ -633,7 +638,9 @@ def merged_warnings(warnings):
 
 def run(doc, verbose=True):
     doc.validate()
-    return _finish(doc, prepare(doc), verbose)
+    with steady.after_meshing():
+        prep = prepare(doc)
+    return _finish(doc, prep, verbose)
 
 
 def solve_transient_buoyant2d(doc, meshed, verbose=False):
@@ -641,13 +648,16 @@ def solve_transient_buoyant2d(doc, meshed, verbose=False):
     if not isinstance(doc, Document):
         doc = Document.from_dict(doc)
     doc.validate()
-    return _finish(doc, prepare(doc, meshed), verbose)
+    with steady.after_meshing():
+        prep = prepare(doc, meshed)
+    return _finish(doc, prep, verbose)
 
 
 def _finish(doc, prep, verbose):
     _name, _p, path = common.entry(doc)
     from galerkin.transient_buoyant_flow import TransientBuoyantFlowConvergenceError
-    estimate, _note = check_estimate(doc, prep)
+    with steady.after_meshing():
+        estimate, _note = check_estimate(doc, prep)
     start = time.perf_counter()
     try:
         collected = solve_chunks(prep)
@@ -807,7 +817,7 @@ class TransientBuoyantRunResult:
         notes = []
         for text in dict.fromkeys(merged_warnings(self.collected.warnings)):
             code = warning_code(text)
-            notes.append(Diagnostic(code, self.warning_path(code), text))
+            notes.append(Diagnostic(code, self.warning_path(code), document_advice(text)))
         entering = {}
         for k in self.instants:
             instant = self.instant(k)
@@ -839,10 +849,19 @@ class TransientBuoyantRunResult:
             k = self.instants[-1]
             instant = self.instant(k)
             speed = np.linalg.norm(self.collected.levels[k][0], axis=1)
+            heat = instant.heat_by_tag()
             lines += ["at t = " + f"{times[k]:.6g} s: temperature " + "; ".join(
                           f"{r} {v['minimum']:.6g} to {v['maximum']:.6g} K" for r, v in
                           instant.region_temperatures().items()) + f"; largest |u| {float(speed.max()):.4g} m/s",
-                      "heat in per boundary: " + ", ".join(f"{t} {v:.6g} W/m" for t, v in instant.heat_by_tag().items())]
+                      "heat in per boundary: " + (", ".join(f"{t} {v:.6g} W/m" for t, v in heat.items()) if heat else
+                                                  "none (no boundary takes a temperature, a flux or a convection: "
+                                                  "every side is insulated)")]
+            if self.prepared.kwargs["heat_source_density"] is not None and k > 0:
+                generated = float(self.collected.array("generated_heat_rate_per_depth")[k - 1])
+                lines.append(f"heat from heat_source_density: {generated:.6g} W/m")
+            stored = self.collected.array("stored_heat_per_depth")
+            lines.append(f"stored heat (int rho_c T, counted from 0 K): {float(stored[k]):.6g} J/m, "
+                         f"{float(stored[k] - stored[0]):.6g} J/m more than at t = {times[0]:.6g} s")
         defect = self.collected.array("relative_heat_defect")
         if len(defect):
             lines.append(f"largest relative heat defect {float(defect.max()):.3g}; Newton solves per step "
@@ -997,7 +1016,9 @@ class TransientBuoyantRunResult:
         out["series"] = series
         out["series_note"] = ("time, stored_heat_per_depth, kinetic_energy_per_depth and the probes' velocity and "
                               "temperature at every study time reached; the rates, the balances, the Newton solves "
-                              "and the probes' pressure per step, at the instant it reaches")
+                              "and the probes' pressure per step, at the instant it reaches. stored_heat_per_depth is "
+                              "int rho_c T with T in K: it counts from 0 K, so its change, not its level, is the heat "
+                              "stored")
         out["warnings"] = [d.code for d in self.warnings]
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
@@ -1027,6 +1048,28 @@ WARNING_CODES = (("non-Boussinesq", "W-NON-BOUSSINESQ"), ("turbulence likely", "
                  ("rounding limits the resolution", "W-ROUNDING-RESOLUTION"),
                  ("time-dependent inputs jump", "W-INPUT-JUMP"), ("heat balance", "W-HEAT-DEFECT"),
                  ("Newton's residual", "W-NEWTON-RESIDUAL"))
+
+
+#: the engine's advice that names its own keywords, and what a document can do instead (the rest of the text is the
+#: engine's)
+ENGINE_ADVICE = (
+    ("refine the mesh for the first, lower newton_tolerance for the second",
+     "refine the mesh for the first (a smaller mesh.element_size). The second is what Newton leaves at its stopping "
+     "tolerance, the engine's 1e-10, which no document key sets (a script on galerkin.transient_buoyant_flow can, "
+     "with newton_tolerance)"),
+    ("Restart at the jump: end the run at its instant and start a new run there from the last level "
+     "(initial_temperature=result.temperature[-1], initial_velocity=result.velocity[-1]: one level, so backward "
+     "Euler, then BDF2)",
+     "A document cannot restart at the jump (no initial velocity but rest is taken): ramp the input over a step or "
+     "more instead (a table is linear between instants: it has kinks, not jumps), or accept first order from the "
+     "jump on"))
+
+
+def document_advice(text):
+    """An engine warning with the advice that names the engine's keywords replaced by what a document can do."""
+    for engine, document in ENGINE_ADVICE:
+        text = text.replace(engine, document)
+    return text
 
 
 def warning_code(text):

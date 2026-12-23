@@ -353,7 +353,14 @@ class _Walker:
 
     def obj(self, slot, value, path):
         if not isinstance(value, dict):
-            self.error("E-VALUE-FORM", path, "expected an object")
+            message = "expected an object"
+            if len(path) == 2 and path[0] == "materials" and isinstance(value, str):
+                # a library material named under materials: it is named where a region takes its material
+                library = value if value.startswith("physmat:") else f"physmat:{value}"
+                message = (f"expected an object (a local material: a record of its properties). A physmat material "
+                           f"is not listed under materials: name it where a region takes its material, "
+                           f"\"material\": \"{library}\" (as on geometry.components.<c>.background or a feature)")
+            self.error("E-VALUE-FORM", path, message)
             return None
         out = {}
         keys = slot.get("keys") if slot else None
