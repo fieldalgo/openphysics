@@ -51,7 +51,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from . import _elasticity3d
-from ._contact_patch import CoarseContactWarning, MissedContactError, MissedContactWarning, PatchCheck, pair_force
+from ._contact_patch import CoarseContactWarning, MissedContactError, MissedContactWarning, PatchCheck, facet_error, pair_force
 from .contact2d import MAX_ITERATIONS, ContactConvergenceError
 from .core.checks import contains_live, real_array
 from .mesh3d import Mesh3D
@@ -348,7 +348,8 @@ def _corners(xs, faces, normals, master_nodes, mfaces, pieces):
 
 def _least_gap(pr, systems, offsets, u, free, rigid):
     """The least pointwise gap (m) of one pair in the solution ``u``, the approach that the displacements made there,
-    its reference position and the largest overlap of the pair in the contact-free solution ``free``."""
+    its reference position and the facet error there; the largest overlap of the pair in the contact-free solution ``free`` and
+    the facet error there."""
     slave, phi, master, psi, normal = pr["corners"]
     xs, xm = systems[pr["si"]]["p"], systems[pr["mi"]]["p"] if rigid is None else rigid.nodes
 
@@ -361,7 +362,13 @@ def _least_gap(pr, systems, offsets, u, free, rigid):
     drawn, closing = along(xm, xs), approach(u)
     gap = drawn - closing
     k = int(np.argmin(gap))
-    return float(gap[k]), float(closing[k]), phi[k] @ xs[slave[k]], float(np.max(approach(free) - drawn))
+
+    def facets(v):
+        return sum(facet_error(points, surface, int(np.flatnonzero((surface == corner).all(axis=1))[0]), side)
+                   for points, surface, corner, side in ((xs, pr["faces"], slave[v], normal[v]), (xm, pr["mfaces"], master[v], -normal[v])))
+    apart = approach(free) - drawn
+    j = int(np.argmax(apart))
+    return float(gap[k]), float(closing[k]), phi[k] @ xs[slave[k]], facets(k), float(apart[j]), facets(j)
 
 
 def _judge(check, index, step, pr, systems, offsets, u, free, active, multiplier):
