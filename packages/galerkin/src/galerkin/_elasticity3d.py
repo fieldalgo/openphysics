@@ -389,6 +389,33 @@ def _reference_translations(mesh, fixed, bonds, springs):
     return translation, bodies
 
 
+def refuse_free_parts(mesh, fixed):
+    """Refuse supports that leave a separate part of the mesh, or a part that meets the rest only along a line
+    or at a point, a rigid motion: the stiffness at the start of a solve is then singular, and the factorization
+    does not always say so. ``fixed``: the held components, 3 node + axis."""
+    try:
+        check_constraints(mesh, fixed, None)
+    except ValueError as exc:
+        raise ValueError(f"{exc}: prescribed_displacement does not hold this separate part of the mesh; support "
+                         "every separate part against its six rigid motions") from None
+    parts, part_of = rigid_parts(mesh)
+    if parts == 1:
+        return
+    components, labels = solid_components(mesh)
+    if parts != components:
+        try:
+            check_parts_held(mesh, fixed, None, labels, part_of)
+        except ValueError as exc:
+            raise ValueError(f"{exc}; join them to the rest by a face, or support each of them") from None
+
+
+def held_dofs(mesh, prescribed):
+    """``constrained_dofs`` of a solve that starts from the undeformed stiffness, with ``refuse_free_parts``."""
+    fixed = constrained_dofs(mesh, prescribed, allow_rigid_modes=True)
+    refuse_free_parts(mesh, fixed)
+    return fixed
+
+
 def supported_dofs(mesh, prescribed, *, allow_rigid_modes=False):
     """Indices of prescribed (homogeneous) and free Cartesian displacement components."""
     fixed = constrained_dofs(mesh, prescribed, allow_rigid_modes=allow_rigid_modes)
