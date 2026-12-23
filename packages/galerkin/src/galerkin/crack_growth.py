@@ -20,6 +20,7 @@ with the logarithm in place of the last factor when b m = 1. Nothing is stepped 
 """
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
@@ -29,7 +30,15 @@ from ._public import ResultSurface, refuse_text
 from .core.checks import positive_real, real_array
 from .fatigue import RainflowCycles, rainflow_count
 
-__all__ = ["CrackGrowthLife", "crack_growth_life"]
+__all__ = ["CrackGrowthLife", "CrackGrowthScaleWarning", "crack_growth_life"]
+
+# Bounds of the check for an input in another unit: chosen for plausibility, not taken from a publication.
+_FAR = 1e3              # K, the threshold and the toughness of one crack lie closer together than this factor
+_SLOW, _FAST = 1e-16, 1.0       # growth of one cycle over the crack length
+
+
+class CrackGrowthScaleWarning(UserWarning):
+    """The K table and the material constants are so far apart that one of them is probably in another unit."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -71,6 +80,27 @@ class CrackGrowthLife(ResultSurface):
         return np.clip(start * np.exp(log), start, end)[()]
 
 
+def _check_scales(a, k, peak, opening, effective, speed, reference, m, threshold, toughness):
+    """Warn once when the K of the cycles and the material constants cannot be in the same unit."""
+    span, largest = float(k.max() * opening.max()), float(k.max() * peak)
+    unit, found = "Pa m^(1/2)", []
+    if threshold > 0 and not 1 / _FAR <= span / threshold <= _FAR:
+        found.append(f"the largest Delta K is {span:.3g} {unit} and the threshold {threshold:.3g}")
+    if np.isfinite(toughness) and not 1 / _FAR <= largest / toughness <= _FAR:
+        found.append(f"the largest K is {largest:.3g} {unit} and the fracture toughness {toughness:.3g}")
+    if span / reference < 1 / _FAR:             # K_ref = 1 is right for a coefficient published for Pa m^(1/2)
+        found.append(f"the largest Delta K is {span:.3g} {unit} and reference_stress_intensity_range {reference:.3g}")
+    acting = np.where(np.outer(k, opening) > threshold, effective, 0.0).max(axis=1)
+    with np.errstate(over="ignore", under="ignore"):
+        growth = speed * (k * acting / reference) ** m / a
+    if acting.any() and growth.max() < _SLOW or growth[0] > _FAST:
+        at = 0 if growth[0] > _FAST else int(np.argmax(growth))
+        found.append(f"one cycle grows the crack of {a[at]:.3g} m by {growth[at] * a[at]:.3g} m")
+    if found:
+        warnings.warn("; ".join(found) + ". Is every K in Pa m^(1/2)? 1 MPa m^(1/2) is 1e6. If these values are meant, "
+                      "the result stands", CrackGrowthScaleWarning, stacklevel=3)
+
+
 def crack_growth_life(*, crack_length, stress_intensity_factor, load_factor, reference_growth_rate,
                       reference_stress_intensity_range, paris_exponent, threshold_stress_intensity_range=None,
                       fracture_toughness=None, walker_exponent=None, periodic=True):
@@ -86,6 +116,9 @@ def crack_growth_life(*, crack_length, stress_intensity_factor, load_factor, ref
     MPa m^(1/2) is v = C at K_ref = 1e6. threshold_stress_intensity_range: cycles with Delta K at or below it do not
     grow the crack. fracture_toughness: growth stops where the largest K reaches it. walker_exponent: gamma in (0, 1],
     which replaces Delta K in the law (not in the threshold) by Delta K / (1 - R)^(1 - gamma).
+
+    ``CrackGrowthScaleWarning`` is issued when K and these constants are too far apart to be in the same unit, for example
+    a K table in MPa m^(1/2). The result is not changed.
     """
     for name, value in (("crack_length", crack_length),
                         ("stress_intensity_factor", stress_intensity_factor),
@@ -125,6 +158,9 @@ def crack_growth_life(*, crack_length, stress_intensity_factor, load_factor, ref
     opening, count, ratio = opening[active], cycles.count[active], bottom[active] / top[active]
     effective = opening / (1 - ratio) ** (1 - gamma)
     peak = max(float(loads.max()), 0.0)
+
+    if len(opening):
+        _check_scales(a, k, peak, opening, effective, speed, reference, m, threshold, toughness)
 
     lengths, passes, rates, powers = [a[0]], [0.0], [], []
 

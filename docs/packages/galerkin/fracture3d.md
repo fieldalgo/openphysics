@@ -19,7 +19,8 @@ from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.fracture3d import crack_front_integrals
 from galerkin.mesh3d import box_mesh, tag_faces_by_node_sets
 
-# a strip 20 mm wide (x), 4 mm thick (y) and 40 mm high (z), with an edge crack 10 mm deep at half its height
+# a strip 20 mm wide (x), 4 mm thick (y) and 40 mm high (z), with an edge crack 10 mm deep at half its height.
+# The crack tip must lie on a plane of vertices: here every 2 mm in x. For another depth change the divisions too.
 box = box_mesh(20e-3, 4e-3, 40e-3, 10, 2, 20)
 x, z, middle = box.nodes[:, 0], box.nodes[:, 2], np.isclose(box.nodes[:, 2], 20e-3)
 lower = np.flatnonzero(middle & (x < 9.9e-3))        # the vertices of the crack, without its front
@@ -57,7 +58,7 @@ Tada's handbook equation for this strip gives 49.9 MPa·m^(1/2). The mesh above 
   - **Any other face**, such as a free surface: the values at that end are nan, see [Limits](#limits). `on_symmetry_plane` is True only for ends of the first kind. It is one mark for all pairs of radii: if the face carries a load that only the larger tubes reach, it is False, although the smaller tubes still give the right values of the symmetry plane there. `end_loaded` tells the pairs apart.
 - An element edge inside the crack that joins two front vertices is refused. On quadratic tetrahedra its single midpoint would tie the two faces together.
 
-Use `QuadraticMesh3D`. On the same mesh, linear tetrahedra are far less accurate (see [Accuracy](#accuracy-against-closed-forms)).
+Use `QuadraticMesh3D`. On the same mesh, linear tetrahedra are far less accurate (see [Accuracy](#accuracy-against-closed-forms)), and a `LinearCrackElementsWarning` says so: in the example above K falls from 47.6 to 41.1 MPa·m^(1/2).
 
 ## Choosing the radii
 
