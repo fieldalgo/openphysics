@@ -752,6 +752,17 @@ def test_a_wall_at_a_melting_temperature_is_refused_only_where_it_touches_that_r
     assert "300 K is the melting temperature of 'paraffin' (region 'paraffin', which the boundary touches)" in text
 
 
+def test_a_feature_fully_covered_by_a_later_one_is_named_in_the_log():
+    """A chip drawn first and then covered by the paraffin has no triangles; the log names it, as the other region
+    kinds do (review note: it disappeared without a word)."""
+    doc = small()
+    doc["geometry"]["components"]["wall"]["features"].insert(
+        0, {"name": "chip", "type": "rect", "x": 0.01, "y": 0.003, "w": 0.004, "h": 0.002, "material": "aluminium"})
+    r = run(Document.from_dict(doc), verbose=False)
+    assert "chip" not in r.mesh.region_names
+    assert "shapes fully covered by later shapes (no triangles): ['chip']" in r.log, r.log
+
+
 # ---- K7: the shipped example -----------------------------------------------------------------------------------------
 
 def test_k7_the_shipped_example_runs_in_under_60_s_and_melts_monotonically(record_property):
