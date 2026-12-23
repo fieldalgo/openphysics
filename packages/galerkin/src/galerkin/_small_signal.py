@@ -81,7 +81,8 @@ class Linearisation:
             self.boundary[name] = b
 
     def solve(self, s, rhs):
-        """``x`` with ``(J + s M) x = rhs`` (Dirichlet rows: identity), rows equilibrated by their modulus."""
+        """``x`` with ``(J + s M) x = rhs`` (Dirichlet rows: identity), rows equilibrated by their modulus; ``rhs`` is
+        one vector or a matrix of columns, all solved with one factorisation. Returns (x, residual)."""
         values = np.concatenate([self.jac.values.astype(complex), s * self.M_free.values])
         rows = np.concatenate([self.jac.rows, self.M_free.rows])
         cols = np.concatenate([self.jac.cols, self.M_free.cols])
@@ -89,9 +90,11 @@ class Linearisation:
         np.maximum.at(scale, rows, np.abs(values))
         scale[scale == 0.0] = 1.0
         A = CooMatrix(rows, cols, values / scale[rows], self.jac.shape)
-        x = _sparse_solve(A, rhs / scale)
-        residual = _matvec(A, x) - rhs / scale
-        return x, residual * scale
+        column = rhs.ndim == 1
+        B = (rhs[:, None] if column else rhs) / scale[:, None]
+        x = _sparse_solve(A, B)
+        residual = np.stack([_matvec(A, x[:, k]) - B[:, k] for k in range(B.shape[1])], axis=1) * scale[:, None]
+        return (x[:, 0], residual[:, 0]) if column else (x, residual)
 
     def terminal(self, x, s):
         """{contact: (inward current, real-part rounding scale, imaginary-part rounding scale)} in A/m for the
@@ -195,8 +198,9 @@ class Linearisation:
         W = np.zeros((n, n), dtype=complex)
         WS = np.zeros((n, n))
         sr, si = np.zeros((n, n)), np.zeros((n, n))
+        X, R = self.solve(s, np.stack([self.boundary[name] for name in names], axis=1).astype(complex))
         for j, name in enumerate(names):
-            x, residual = self.solve(s, self.boundary[name].astype(complex))
+            x, residual = X[:, j], R[:, j]
             terms = self.terminal(x, s)
             shares = self._shares(residual)
             weighted = self.weighted(x, s)
@@ -254,9 +258,11 @@ class Linearisation:
         n = len(names)
         G = np.zeros((n, n))
         C = np.zeros((n, n))
+        X0 = self.solve(0.0, np.stack([self.boundary[name] for name in names], axis=1).astype(complex))[0].real
+        X1 = self.solve(0.0, -np.stack([_matvec(self.M_free, X0[:, j]) for j in range(n)], axis=1)
+                        .astype(complex))[0].real
         for j, name in enumerate(names):
-            x0 = self.solve(0.0, self.boundary[name].astype(complex))[0].real
-            x1 = self.solve(0.0, -_matvec(self.M_free, x0).astype(complex))[0].real
+            x0, x1 = X0[:, j], X1[:, j]
             j0, j1 = _matvec(self.raw, x0), _matvec(self.raw, x1)
             for i, other in enumerate(names):
                 nodes, kind = self.contacts[other]
