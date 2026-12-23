@@ -19,7 +19,7 @@ import numpy as np
 
 from . import _flow_coordinates
 from ._acoustics3d_common import complex_value as _complex_value
-from ._public import ResultSurface, refuse_text
+from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._thermoviscous2d import Boundary as _Boundary
 from ._thermoviscous2d import Gas as _Gas
 from ._thermoviscous2d import solve_full as _solve_full
@@ -28,6 +28,7 @@ from ._thermoviscous2d import tag_mapping as _tag_mapping
 from ._thermoviscous2d import warn as _warn
 from .core.checks import finite_scalar, readonly_copy
 from .mesh import Mesh
+from .porous_acoustics import region_fluids as _region_fluids
 
 __all__ = ["AxisymmetricBoundaryLayerAcousticResult", "AxisymmetricThermoviscousResult",
            "BoundaryLayerAcousticResult", "ThermoviscousResolutionWarning", "ThermoviscousResult",
@@ -61,9 +62,11 @@ class ThermoviscousResolutionWarning(UserWarning):
     boundary-layer condition."""
 
 
-def _units(names, per_depth):
+def _units(names, per_depth, porous=False):
     out = {n: _UNITS[n] for n in names}
     out.update({n + ("_per_depth" if per_depth else ""): "W/m" if per_depth else "W" for n in _POWERS})
+    if porous:
+        out["porous_dissipation" + ("_per_depth" if per_depth else "")] = "W/m" if per_depth else "W"
     out[_FLOW + ("_per_depth" if per_depth else "")] = "m^2/s" if per_depth else "m^3/s"
     return MappingProxyType(out)
 
@@ -133,7 +136,7 @@ class AxisymmetricThermoviscousResult(ResultSurface):
 @dataclass(frozen=True)
 class BoundaryLayerAcousticResult(ResultSurface):
     """A planar solution with the wall condition, per metre of depth: acoustic_pressure (N + E,) at the nodes, then
-    the midpoints of ``edges``. The powers are time averages: input = viscous + thermal + impedance-absorbed;
+    the midpoints of ``edges``. The powers are time averages: input = viscous + thermal + impedance-absorbed + porous;
     acoustic_volume_velocity_per_depth is the complex flow out of the gas through each driven or impedance tag."""
     mesh: Mesh
     edges: np.ndarray
@@ -145,11 +148,12 @@ class BoundaryLayerAcousticResult(ResultSurface):
     acoustic_volume_velocity_per_depth: dict
     viscous_boundary_layer_thickness: float
     thermal_boundary_layer_thickness: float
+    porous_dissipation_per_depth: float = 0.0
 
     coordinate_system = "cartesian"
     BASIS = "planar"
     PER_DEPTH_KIND = "powers"
-    UNITS = _units(_LAYER, True)
+    UNITS = _units(_LAYER, True, True)
 
 
 @dataclass(frozen=True)
@@ -165,11 +169,12 @@ class AxisymmetricBoundaryLayerAcousticResult(ResultSurface):
     acoustic_volume_velocity: dict
     viscous_boundary_layer_thickness: float
     thermal_boundary_layer_thickness: float
+    porous_dissipation: float = 0.0
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
     PER_DEPTH_KIND = "powers"
-    UNITS = _units(_LAYER, False)
+    UNITS = _units(_LAYER, False, True)
 
 
 def _number(name, value, least=None):
@@ -328,7 +333,8 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
                                    thermal_conductivity, specific_heat_capacity, ambient_temperature,
                                    isobaric_expansion_coefficient=None, outward_normal_velocity=None,
                                    prescribed_acoustic_pressure=None, specific_acoustic_impedance=None,
-                                   slip_walls=(), adiabatic_walls=(), coordinate_system="cartesian"):
+                                   slip_walls=(), adiabatic_walls=(), coordinate_system="cartesian",
+                                   porous_regions=None):
     """Solve the Helmholtz equation for the pressure with viscous and thermal wall losses as a boundary condition.
 
     On every exterior edge that no argument names (n outward, lap_t the Laplacian along the wall)
@@ -337,8 +343,10 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
 
     outward_normal_velocity {tag: v_n} (m/s, positive out of the fluid), prescribed_acoustic_pressure {tag: p} and
     specific_acoustic_impedance {tag: Z = p/v_n} drive and end the domain; slip_walls are lossless rigid walls, and
-    adiabatic_walls keep the viscous part of the condition only. The losses at corners and edges are not covered. ThermoviscousResolutionWarning says when two walls, or the radius of
-    curvature of one, are within ten layer thicknesses. Returns a BoundaryLayerAcousticResult or an
+    adiabatic_walls keep the viscous part of the condition only. porous_regions {region name: material of
+    galerkin.porous_acoustics} fills mesh regions with sound absorbers; a wall beside one is plain rigid. The losses at
+    corners and edges are not covered. ThermoviscousResolutionWarning says when two walls, or the radius of curvature of
+    one, are within ten layer thicknesses. Returns a BoundaryLayerAcousticResult or an
     AxisymmetricBoundaryLayerAcousticResult.
     """
     gas = _gas(frequency, mass_density, speed_of_sound, dynamic_viscosity, None, thermal_conductivity,
@@ -351,6 +359,13 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
     boundary = _Boundary(mesh, axisymmetric, {
         "outward_normal_velocity": velocity, "prescribed_acoustic_pressure": pressure,
         "specific_acoustic_impedance": impedance}, slip_walls, adiabatic_walls)
+    porous = None
+    if porous_regions is not None:
+        refuse_tagged_text("porous_regions", porous_regions)
+        porous = _region_fluids(porous_regions, mesh.regions, mesh.region_names, boundary.longest_edge_of,
+                                gas.omega / (2 * np.pi), lambda cells: (gas.rho, gas.c), 2)
+        for cells, _rho, _bulk in porous.values():
+            boundary.back_with(cells)
     limit = LAYER_CLEARANCE * max(gas.delta_v, gas.delta_t)
     for what, size in (("distance between walls", boundary.least_wall_distance()),
                        ("radius of curvature of a wall", boundary.least_curvature_radius())):
@@ -358,7 +373,7 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
             _warn(ThermoviscousResolutionWarning, f"the {what}, {size:.3g} m, is under {LAYER_CLEARANCE:g} boundary-layer "
                   "thicknesses, where the wall condition loses accuracy: use solve_thermoviscous_acoustics")
     _check_wavelength(boundary, gas, 2)
-    p, powers, flow = _solve_layer(boundary, gas, velocity, pressure, impedance)
+    p, powers, flow = _solve_layer(boundary, gas, velocity, pressure, impedance, porous)
     cls = AxisymmetricBoundaryLayerAcousticResult if axisymmetric else BoundaryLayerAcousticResult
     return cls(_snapshot(mesh), readonly_copy(boundary.space.edges), readonly_copy(p),
-               *(powers[name] for name in _POWERS), flow, gas.delta_v, gas.delta_t)
+               *(powers[name] for name in _POWERS), flow, gas.delta_v, gas.delta_t, powers["porous_dissipation"])
