@@ -301,7 +301,8 @@ def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_inte
     under P f (P in N) with c . u equal to the step's control_displacement (a rising, falling or mixed sequence, m).
     initial_damage: None or (E,) values in [0, 1] per row of ``mesh.tagged_faces[lower]`` (1 for a pre-crack,
     which still resists interpenetration). Newton stops when the residual norm is at most relative_tolerance
-    times the larger of the internal and the applied force norms. A step that does not converge raises
+    times the larger of the internal and the applied force norms, or at the rounding error of the internal
+    forces (four rounding units of the sum of their magnitudes). A step that does not converge raises
     ``CohesiveConvergenceError``, which names it and keeps the result of the steps before it as ``partial``; so does
     a step that separates a part no support holds (``separated``).
     """

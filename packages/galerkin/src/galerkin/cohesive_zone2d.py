@@ -365,7 +365,9 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
     equal to the step's control_displacement (an increasing, decreasing or mixed sequence, m).
     initial_damage: None or (E,) values in [0, 1] per interface element (1 for a pre-crack, which
     still resists interpenetration). Newton stops when the residual norm is at most
-    relative_tolerance times the larger of the internal and the applied force norms.
+    relative_tolerance times the larger of the internal and the applied force norms, or at the rounding
+    error of the internal forces (four rounding units of the sum of their magnitudes). A step that does not
+    converge, or that separates a part no support holds (``separated``), raises ``CohesiveConvergenceError``.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("control_displacement", control_displacement), ("initial_damage", initial_damage)):
