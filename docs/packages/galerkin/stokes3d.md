@@ -241,8 +241,8 @@ thread with identical results, and reproduced independently.
     a true residual of 1.0e-10. The factor has 44.9 million nonzeros in `L` (predicted 43–52 million).
   - Gates 1–3 on N1–N3 against the direct solve still hold with this factor.
 
-- **Test runtime.** The default run takes about 2.5 minutes, and the MINRES tests about 3.5 minutes more. The MINRES slow
-  tests take about 45 minutes on one thread, and the factor-without-dropping check about 40 minutes. The n = 16 levels are in the slow job: about 10
+- **Test runtime.** The default run takes about 1 minute, and the MINRES tests about 1.5 minutes more. The MINRES slow
+  tests take about 17 minutes on one thread, and the factor-without-dropping check about 7 minutes. The n = 16 levels are in the slow job: about 10
   minutes and 9 GB each.
 
 ### Iterative solver (MINRES with an AMG velocity block)
