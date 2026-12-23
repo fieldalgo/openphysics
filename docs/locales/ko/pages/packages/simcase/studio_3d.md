@@ -186,6 +186,7 @@ characters, with a power of ten from -300 to 300)"(또는 "point: …")로 답�
   40 steps*로 읽힙니다.
 - **시각.** 범위(시작, 끝, 걸음 수)나 목록으로 넣고, `study.time` `{"unit": "s", "values": […]}`로 씁니다.
   많아야 200개(엔진 상한), 증가해야 합니다.
+  문서의 시각은 fs부터 h까지 어느 단위여도 됩니다. 칸을 고치지 않고 **Set times**를 누르면 문서가 그대로 남습니다.
 - **Studio의 가드**는 엔진의 읽기보다 먼저, 화면과 실행 경로가 같은 문구로 검사합니다:
   - *The study has 201 times; the 3D transient run takes at most 200 times.*
   - *Study times must increase; 2 ms comes after 3 ms.*

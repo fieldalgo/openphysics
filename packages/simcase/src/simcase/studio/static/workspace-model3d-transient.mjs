@@ -25,6 +25,10 @@ export const REMOVED_TEXT='Time settings removed; Undo restores them.';
 /** the keys only the time-dependent kind takes (the steady reader refuses them) */
 const TRANSIENT_ONLY=Object.freeze(['initial_temperature','heat_source_window','inward_heat_flux','convection']);
 const UNITS=Object.freeze([['s',1],['ms',1e-3],['µs',1e-6],['ns',1e-9]]);
+/** Every time unit a document may use (the engine's unit menu), in seconds; µ has two code points. */
+const SECONDS=Object.freeze({fs:1e-15,ps:1e-12,ns:1e-9,us:1e-6,'\u00b5s':1e-6,'\u03bcs':1e-6,ms:1e-3,s:1,min:60,h:3600});
+/** A value of a unit in seconds, without the digits the product adds (0.3 ms is 0.0003 s, as the engine reads it). */
+const inSeconds=(value,unit)=>unit==='s'?value:Number((value*SECONDS[unit]).toPrecision(12));
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const copy=x=>JSON.parse(JSON.stringify(x));
 const fail=m=>{throw new Error(m);};
@@ -44,10 +48,10 @@ export function studyKind(doc){
 }
 export const isTransient=doc=>studyKind(doc)==='transient';
 
-/** The study times in seconds (numbers), or [] when the document has none. */
+/** The study times in seconds (numbers), or [] when the document has none (or a unit the check refuses). */
 export function timesOf(doc){
  const t=doc?.study?.time;
- if(isObject(t)&&Array.isArray(t.values))return t.values.map(v=>Number(v)*(t.unit==='ms'?1e-3:t.unit==='us'||t.unit==='µs'?1e-6:1));
+ if(isObject(t)&&Array.isArray(t.values)&&Object.hasOwn(SECONDS,t.unit))return t.values.map(v=>inSeconds(Number(v),t.unit));
  return [];
 }
 /** The display unit of a list of times: the largest of s, ms, µs, ns in which the last time is at least 1. */
@@ -116,22 +120,25 @@ export function switchStudy(doc,to){
 function rangeValues(start,stop,steps){
  return Array.from({length:steps+1},(_,k)=>Number((start+(stop-start)*k/steps).toPrecision(12)));
 }
-const TIME=/^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(s|ms|us|µs|ns)?\s*$/;
-/** A time typed in a field ("2 ms", "0.002", a plain number in seconds) in seconds. */
+const TIME=/^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([a-z\u00b5\u03bc]+)?\s*$/;
+/** A time typed in a field ("2 ms", "1.5 min", "0.002", a plain number in seconds) in seconds. */
 export function parseTime(raw){
- const m=TIME.exec(String(raw??''));if(!m)fail(`Enter a time such as 2 ms or 0.5 s; "${raw}" is not one.`);
- const scale={s:1,ms:1e-3,us:1e-6,'µs':1e-6,ns:1e-9}[m[2]||'s'];
- return Number((Number(m[1])*scale).toPrecision(12));
+ const m=TIME.exec(String(raw??''));if(!m||!Object.hasOwn(SECONDS,m[2]||'s'))fail(`Enter a time such as 2 ms or 0.5 s; "${raw}" is not one.`);
+ return Number(inSeconds(Number(m[1]),m[2]||'s').toPrecision(12));
 }
-/** Set the times from a range: start, stop and a whole number of steps (at most 199). */
+/** A typed time in seconds; text that still shows one of the times `known` is that time, with all its digits. */
+const typedTime=(raw,times,known=times)=>known.find(t=>showTime(t,times)===String(raw??'').trim())??parseTime(raw);
+/** Set the times from a range: start, stop and a whole number of steps (at most 199). The document's own times are no edit. */
 export function setTimesRange(doc,startRaw,stopRaw,stepsRaw){
- const start=parseTime(startRaw),stop=parseTime(stopRaw),steps=Number(stepsRaw);
+ const now=timesOf(doc),start=typedTime(startRaw,now,now.slice(0,1)),stop=typedTime(stopRaw,now,now.slice(-1)),steps=Number(stepsRaw);
  if(!Number.isInteger(steps)||steps<1)fail('Steps: a whole number, at least 1.');
- return setTimes(doc,rangeValues(start,stop,steps));
+ const values=rangeValues(start,stop,steps);
+ if(stop>start&&now.length===values.length&&now.every((t,k)=>Math.abs(t-values[k])<=1e-9*stop))return doc;
+ return setTimes(doc,values);
 }
 /** Set the times from a list: times separated by commas or spaces, each with or without a unit. */
 export function setTimesList(doc,raw){
- const parts=String(raw??'').split(/[,;\s]+(?![a-zµ])/i).map(s=>s.trim()).filter(Boolean);
+ const parts=String(raw??'').split(/[,;\s]+(?![a-z\u00b5\u03bc])/i).map(s=>s.trim()).filter(Boolean);
  return setTimes(doc,parts.map(parseTime));
 }
 function setTimes(doc,values){
@@ -166,14 +173,15 @@ export function setHeatCapacity(doc,material,raw){
 /** The materials whose heat capacity is missing, in document order. */
 export const capacityMissing=doc=>Object.entries(doc?.materials||{}).filter(([,p])=>isObject(p)&&p.volumetric_heat_capacity===undefined).map(([n])=>n);
 
-/** The heat source window: null (always on) or [t_on, t_off] in seconds. */
+/** The heat source window: null (always on, or not two times: the check refuses it) or [t_on, t_off] in seconds. */
 export function sourceWindow(doc){
  const w=doc?.physics?.heat?.heat_source_window;
- return Array.isArray(w)&&w.length===2?w.map(parseTime):null;
+ try{return Array.isArray(w)&&w.length===2?w.map(parseTime):null;}catch{return null;}
 }
 /** A heat source row's window note: "on 0–2 ms" or "always on". */
 export function windowNote(doc){
- const w=sourceWindow(doc);if(!w)return 'always on';
+ const w=sourceWindow(doc),written=doc?.physics?.heat?.heat_source_window;
+ if(!w)return written===undefined?'always on':`on ${[written].flat().map(String).join('–')}`;
  const u=displayUnit([...timesOf(doc),...w]);
  return `on ${g6(w[0]/u.scale)}–${g6(w[1]/u.scale)} ${u.name}`;
 }
@@ -192,9 +200,8 @@ export function windowsProblem(windows){
 export function setSourceWindow(doc,onRaw,offRaw){
  const out=copy(doc),h=out.physics.heat;
  if(onRaw==='always'){delete h.heat_source_window;return out;}
- const on=parseTime(onRaw),off=parseTime(offRaw);
+ const times=timesOf(doc),on=typedTime(onRaw,times),off=typedTime(offRaw,times);
  if(!(off>on))fail('The heat source turns off after it turns on.');
- const times=timesOf(doc);
  for(const [side,t] of [['on',on],['off',off]])
   if(times.length&&!times.includes(t))fail(`Heat source 1 turns ${side} at ${showTime(t,times)}, which is not a study time; add it to the times.`);
  h.heat_source_window=[`${on} s`,`${off} s`];
