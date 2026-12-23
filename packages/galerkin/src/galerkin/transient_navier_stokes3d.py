@@ -157,7 +157,8 @@ class _Transient:
             flux = common.net_flux(problem, self.exterior, u)
             if flux:
                 raise ValueError(f"at t = {t:.6g} s the velocity prescribed on the whole boundary carries a net flux "
-                                 f"of {flux:.3e} m^3/s: incompressible flow has nowhere to go")
+                                 f"of {flux:.3e} m^3/s: incompressible flow has nowhere to go"
+                                 + common.net_flux_hint(problem, self.exterior, u, flux))
         setup.u = u
         setup.load = (problem.body_load(_at(self.force, t)) + problem.traction_load(_mapping_at(self.traction, t)))
 
