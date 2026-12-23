@@ -42,10 +42,11 @@ pub struct Request {
 pub const DEFAULT_CURVE_TOLERANCE_MM: f64 = 0.1;
 
 impl Request {
-    /// The request named by the worker's arguments: `None` for an ordinary replay, or
-    /// `--plc [--h-mm=<v>] [--curve-tolerance-mm=<v>]`. The tolerance must be positive and at
-    /// most `h_mm`.
-    pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Request>, Error> {
+    /// The requests named by the worker's arguments: `None` for an ordinary replay, or for
+    /// `--plc [--h-mm=<v> | --h-list=<v>,<v>,...] [--curve-tolerance-mm=<v>] [--edge-points]` one request per
+    /// size, in the list's order (one alone for `--h-mm`, or without a size). Every size and the tolerance must be
+    /// positive, and the tolerance at most each size.
+    pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Vec<Request>>, Error> {
         let bad = |m: String| Error::new("CAD_WORKER", "", m);
         let mut args = args.into_iter();
         match args.next().as_deref() {
@@ -54,6 +55,14 @@ impl Request {
             Some(other) => return Err(bad(format!("Unknown worker request {other}"))),
         }
         let mut request = Request { h_mm: f64::INFINITY, curve_tolerance_mm: None, edge_points: false, contact_pairs: false };
+        let positive = |key: &str, value: &str| -> Result<f64, Error> {
+            let v: f64 = value.parse().map_err(|_| bad(format!("{key} must be a number")))?;
+            if !(v.is_finite() && v > 0.) {
+                return Err(bad(format!("{key} must be positive")));
+            }
+            Ok(v)
+        };
+        let (mut h_mm, mut sizes) = (None, None);
         for arg in args {
             if arg == "--edge-points" {
                 request.edge_points = true;
@@ -64,22 +73,38 @@ impl Request {
                 continue;
             }
             let (key, value) = arg.split_once('=').ok_or_else(|| bad(format!("Unknown worker option {arg}")))?;
-            let v: f64 = value.parse().map_err(|_| bad(format!("{key} must be a number")))?;
-            if !(v.is_finite() && v > 0.) {
-                return Err(bad(format!("{key} must be positive")));
-            }
             match key {
-                "--h-mm" => request.h_mm = v,
-                "--curve-tolerance-mm" => request.curve_tolerance_mm = Some(v),
+                "--h-mm" => h_mm = Some(positive(key, value)?),
+                "--curve-tolerance-mm" => request.curve_tolerance_mm = Some(positive(key, value)?),
+                // several sizes of one replay, each answered as `--h-mm` alone would be (`--h-list`)
+                "--h-list" => {
+                    let list = value.split(',').map(|v| positive(key, v)).collect::<Result<Vec<f64>, Error>>()?;
+                    if list.len() > MAX_SIZES {
+                        return Err(bad(format!("{key} takes at most {MAX_SIZES} sizes")));
+                    }
+                    sizes = Some(list);
+                }
                 _ => return Err(bad(format!("Unknown worker option {key}"))),
             }
         }
-        if request.curve_tolerance_mm.is_some_and(|t| t > request.h_mm) {
-            return Err(bad("--curve-tolerance-mm must be at most --h-mm".into()));
+        let sizes = match (h_mm, sizes) {
+            (Some(_), Some(_)) => return Err(bad("--h-list takes the place of --h-mm".into())),
+            (Some(h), None) => vec![h],
+            (None, Some(list)) => list,
+            (None, None) => vec![f64::INFINITY],
+        };
+        if let Some(t) = request.curve_tolerance_mm {
+            if sizes.iter().any(|&h| t > h) {
+                return Err(bad("--curve-tolerance-mm must be at most --h-mm".into()));
+            }
         }
-        Ok(Some(request))
+        Ok(Some(sizes.into_iter().map(|h_mm| Request { h_mm, ..request }).collect()))
     }
 }
+
+/// The most sizes one `--h-list` names: each is a sampling of the whole model, all within the request's one time
+/// limit, as for one size.
+pub const MAX_SIZES: usize = 16;
 
 /// One piece of a face of a body that lies in a contact area.
 #[derive(Clone, Debug)]
