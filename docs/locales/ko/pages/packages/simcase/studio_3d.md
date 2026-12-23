@@ -138,6 +138,8 @@ is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_cur
   시작하지 않습니다.
 - **답은 물어본 문서의 것입니다.** 다른 문서를 먼저 열면, 서버가 번호를 주는 대로 메시나 실행의 시작을 취소하고, 늦게 온
   단면, 점 값, 장은 버립니다. 그 전에 **Mesh**나 **Run**을 한 번 더 눌러도 아무것도 시작하지 않습니다.
+- **값은 적힌 대로 둡니다.** 칸은 문서를 읽는 쪽이 그 값에 받는 모든 단위(25 degC, 2 GHz, 0.4 W/(cm K))를 받고, 그 단위로
+  적습니다. 형상의 길이는 m, mm, um, nm를 받습니다. 아무것도 고치지 않은 칸을 적용하는 것은 편집이 아닙니다.
 - **경고를 받아들인 값.** `{"value": …, "accept": {…}}`로 적은 값은 값만 보여 주고 값만 고칩니다. 보내고 저장하는 모델은 그
   값이 그대로인 동안 까닭을 지닙니다. 값을 바꾸면 까닭이 빠지고, 실행 취소하면 둘 다 돌아옵니다.
 - **Cancel**은 mesh 단계에서 **Cancel meshing**처럼 자식 프로세스를 끝냅니다. 정상 실행의 풀이는 중단할 수 없으므로
@@ -187,6 +189,7 @@ characters, with a power of ten from -300 to 300)"(또는 "point: …")로 답�
 - **시각.** 범위(시작, 끝, 걸음 수)나 목록으로 넣고, `study.time` `{"unit": "s", "values": […]}`로 씁니다.
   많아야 200개(엔진 상한), 증가해야 합니다.
   문서의 시각은 fs부터 h까지 어느 단위여도 됩니다. 칸을 고치지 않고 **Set times**를 누르면 문서가 그대로 남습니다.
+  간격이 고르지 않은 시각은 목록 칸에 들어 있고, 옆에 범위를 적으면 범위가 그 자리를 대신합니다.
 - **Studio의 가드**는 엔진의 읽기보다 먼저, 화면과 실행 경로가 같은 문구로 검사합니다:
   - *The study has 201 times; the 3D transient run takes at most 200 times.*
   - *Study times must increase; 2 ms comes after 3 ms.*

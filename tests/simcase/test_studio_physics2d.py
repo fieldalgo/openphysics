@@ -603,6 +603,7 @@ def test_f2_the_page_shows_the_records_numbers_to_six_digits(client):
 
 
 def test_k1_every_unit_the_setters_accept_is_the_readers():
+    from physmat.units import q
     units = c.page({"action": "units"})
     base = c.example("flow_lid_cavity")
     put = {"viscosity": lambda d, u: d["materials"]["water"].update({"dynamic_viscosity": f"1e-3 {u}"}),
@@ -611,7 +612,7 @@ def test_k1_every_unit_the_setters_accept_is_the_readers():
            "stress": lambda d, u: _flow(d).update({"traction": {"left": [f"0 {u}", f"0 {u}"]}}) or
            _flow(d)["prescribed_velocity"].pop("left"),
            "body": lambda d, u: _flow(d).update({"body_force_density": [f"1 {u}", f"0 {u}"]}),
-           "length": lambda d, u: d["mesh"].update({"element_size": f"{ {'m': 1e-4, 'mm': 0.1, 'cm': 0.01}[u]} {u}"})}
+           "length": lambda d, u: d["mesh"].update({"element_size": f"{1e-4 / q(f'1 {u}', 'element_size'):.6g} {u}"})}
     for kind, spellings in units.items():
         for u in spellings:
             d = _edit(base, lambda x: put[kind](x, u))
