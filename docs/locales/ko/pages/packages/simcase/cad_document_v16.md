@@ -928,8 +928,10 @@ Studio는 다른 실행 때 거부처럼 실행 전에 보이고, 추정 경로�
   때만 `memory_stop`이 더해집니다. 값은 `{"limit_mb", "peak_mb", "mechanism"}`, 곧 그 첫 시도가 준 메모리 거부의 필드(`limit_mb`는
   스터디의 메모리 한도, `peak_mb`는 멈춘 풀이의 상주 최대값이나 `null`, `mechanism`은 `"rss_watchdog"`,
   `"footprint_watchdog"`, `"working_set_watchdog"`, `"rlimit_as"`, `"job_object"` 또는 `null`)이며, 그때 `factorized`는
-  `false`이고 `preconditioner`는 두 번째 풀이의 것입니다. 두 번째 풀이는 가져오기와 메시를 다시 쓰고 실행의 남은 시간 안에서
-  돕니다. 남은 시간이 너무 적으면 다시 풀지 않고, 첫 거부가 까닭을 말하는 문장과 함께 답이 됩니다. 두 번째 풀이의
+  `false`이고 `preconditioner`는 두 번째 풀이의 것입니다. 두 번째 풀이는 가져오기와 메시를 다시 쓰고 실행의 남은 시간을 제
+  한도로 받습니다. 첫 거부가 올 때 실행의 시간 한도에서 120 s 이상이 남았을 때만 돌며, 아니면 첫 거부가 params는 그대로,
+  메시지 뒤에 " It was not solved again with the iteration alone: only {N} s of the run's time remained."(영어 원문,
+  N은 남은 초를 내림한 값이며 0 이상)를 붙여 답이 됩니다. 두 번째 풀이의
   거부(`unsolved` 같은)는 실행의 답입니다. 이 키가 없으면 모든 기록은 전과 같습니다. 1차 기록에는 `solver`가 없습니다;
 - `values`는 1차와 같이 정의되며, 10절점 메시의 모든 절점에 걸칩니다:
   - `reactions_n`: 지지마다 그 면의 모든 꼭짓점과 모서리 절점의 잡힌 성분에 걸친 반력의 합. 각 성분은 1차처럼 그것을
