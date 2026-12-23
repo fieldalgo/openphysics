@@ -349,6 +349,26 @@ iterations at every level (table). The remaining growth follows the auxiliary-sp
 34 (m = 24), and with an exact inverse GMRES takes 66 and 88 iterations at m = 6 and 12 (measured on a random right
 side before the registration). The direct solve remains the default.
 
+**Where it does not converge (measured 2026-12-23).** A guide with conducting walls converges as above. A cube open on
+five sides did not, at either size tried: vacuum, a 0.02 × 0.01 m TE10 port in the middle of z0, the rest of z0 conducting, the
+other five faces absorbing, 1.5 f_c, cells of 2.5 mm (10.7 per wavelength).
+
+| Edge of the cube | `solver="gmres"` | `solver="direct"` |
+|---|---|---|
+| 0.04 m (1.5 wavelengths) | refused after 3,000 iterations at a residual of 2.3e-2 (237 s) | not run |
+| 0.06 m (2.2 wavelengths, 100,332 free edges) | refused after 3,000 iterations at a residual of 4.9e-2 (773 s) | 791 s, 6.1 GiB |
+
+Times are from runs side by side with others. No field is returned; the call raises, for the 0.06 m cube:
+
+```text
+ValueError: GMRES stopped after 3000 iterations at a relative residual of 4.893e-02, above relative_tolerance (1.0e-10); the frequency may be near a resonance of the structure: use solver="direct"
+```
+
+The message names a resonance, the usual cause in a closed structure; with five absorbing faces that is unlikely here, and the
+cause is not established. For such an open domain use `solver="direct"`: a compact shape takes more memory than a guide
+of the same size (6.1 GiB at 100,332 free edges here). The smaller cube fails too, so fewer wavelengths is no remedy; whether material
+loss helps was not measured.
+
 ## Perfectly matched layer
 
 `pml=PMLBox(...)` on `solve_time_harmonic_electric_field_3d` and `scattering_matrix_3d` (orders 1 and 2)
@@ -412,6 +432,7 @@ through the layer code with no layer changes the B0 hashes.
   vacuum inside it, and not offered for modal ports or sweeps.
 - Material constants are constant per tetrahedron.
 - The direct solve limits the problem size. `solver="gmres"` (order 1) reaches larger meshes (756,888 unknowns measured in 2,597 s and 8.1 GiB), but its
-  iteration count grows with the mesh faster than registered (M2: 1.77 from m = 12 to 24 after the 2026-12-20 fix).
+  iteration count grows with the mesh faster than registered (M2: 1.77 from m = 12 to 24 after the 2026-12-20 fix), and a cube
+  with five absorbing faces did not converge in 3,000 iterations ([measured](#iterative-solver-gmres)).
 - `sweep_scattering_3d` takes frequency-independent materials and Whitney edges only; its
   residual is an error estimate, not a guaranteed bound.
