@@ -38,7 +38,7 @@ BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal"
                    "mechanics_dynamics3d", "conjugate_heat3d", "transient_flow", "semiconductor2d", "conjugate_heat2d",
                    "tracing3d", "phase_change2d", "species_transport2d", "mechanics_fracture2d", "thin_film2d",
                    "homogenization", "topology2d", "thermoelectric3d", "moisture3d", "mechanics_cohesive2d",
-                   "em_electrostatic_actuation2d", "em_eddy2d", "em_induction_heating_axisymmetric",
+                   "em_electrostatic_actuation2d", "mechanics_shell_modes", "em_eddy2d", "em_induction_heating_axisymmetric",
                    "mechanics_explicit3d", "mechanics_contact2d", "fsi2d", "participating_radiation2d",
                    "acoustics_thermoviscous2d", "buoyant2d", "runner")
 
