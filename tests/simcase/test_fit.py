@@ -708,3 +708,29 @@ def test_an_unknown_csv_column_is_refused(tmp_path, header):
     unknown = [c for c in header.split(",") if c not in ("name", "value", "unit", "sigma")]
     assert caught.value.spec_path == "data.csv" and caught.value.code == "E-CONTRACT"
     assert f"unknown column {unknown[0]!r}" in str(caught.value), str(caught.value)
+
+
+
+def test_a_short_csv_row_is_refused_at_its_path_and_line(tmp_path):
+    text = "name,value,unit,sigma\ny0,0.9,,0.2\ny1\ny2,4.8,,0.2\ny3,7.1,,0.2\ny4,9.2,,0.2\n"
+    (tmp_path / "data.csv").write_text(text, encoding="utf-8")
+    spec = {**straight_spec(0.2), "data": {"csv": str(tmp_path / "data.csv"), "result": "y"}}
+    with pytest.raises(FitError) as caught:
+        fit(spec, model=straight)
+    assert caught.value.spec_path == "data.csv[1]" and caught.value.line == 3, (caught.value.spec_path, str(caught.value))
+    assert "1 of the header's 4 fields" in str(caught.value), str(caught.value)
+
+
+
+def test_a_csv_row_refusal_names_its_real_line_after_a_blank_line(tmp_path):
+    text = "name,value,unit,sigma\ny0,0.9,,0.2\n\ny1,abc,,0.2\ny2,4.8,,0.2\n"
+    (tmp_path / "data.csv").write_text(text, encoding="utf-8")
+    spec = {**straight_spec(0.2), "data": {"csv": str(tmp_path / "data.csv"), "result": "y"}}
+    with pytest.raises(FitError) as caught:
+        fit(spec, model=straight)
+    assert (caught.value.spec_path, caught.value.line) == ("data.csv[1]", 4)
+    text = "name,value,unit,sigma\ny0,0.9,,0.2\n\ny1,3.2,,-1\ny2,4.8,,0.2\n"
+    (tmp_path / "data.csv").write_text(text, encoding="utf-8")
+    with pytest.raises(FitError) as caught:
+        fit(spec, model=straight)
+    assert (caught.value.spec_path, caught.value.line) == ("data[1].sigma", 4)
