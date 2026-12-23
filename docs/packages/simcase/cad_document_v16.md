@@ -1084,6 +1084,14 @@ with its implementation; the worker does not implement it yet.
   plane the face is refused `surface` as before. The mesher cannot refine those triangles, so the elements next to
   such a face can be larger than the size there. Measured on NIST CTC-01 (AP242 rd) face 398 at h 7 mm: it meshes,
   the volume within 0.015 %.
+- **A plane laid on its lattice late (amends version 7 section 8).** A tilted planar face that goes on its lattice
+  late, after a neighbour's refinement has moved its samples off exact coplanarity, first samples each of its
+  straight edges that nothing has sampled yet (no triangle has a side on it, it bounds no piece with kernel
+  triangles, and no other body's edge lies along it): to the size, or, on a face narrower than the size, to the
+  face's width (the largest distance of its boundary from the edge's line). Before, such an edge was left whole and
+  the lattice was refined into needles from its two ends. Measured on NIST FTC-07 (AP242 rd) face 730 and STC-07
+  (AP242 e3) face 8528 at their registered sizes: 5,472 triangles with a smallest angle of 0.005° become 582 with
+  11.0°. This does not by itself make those parts mesh.
 - **Mesh key.** The features of sections 5 and 6 are part of the geometry, so they enter the mesh key as
   every feature does, and so does an import's `surfaces` (section 4.8), which changes the geometry; `name` and
   `appearance` do not.
