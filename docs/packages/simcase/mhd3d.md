@@ -72,6 +72,10 @@ This field is free of curl and divergence, as that of a magnet is outside its ir
 axis it has a part **along** the flow. A field with the one component b(s) is not offered: it cannot exist in the duct, and in
 the engine's studies it made the 3D part 3 to 12 % too low. L must be at least half the duct's extent along the field. For a field of your own use Python.
 
+**Choosing L.** On the axis the field changes fastest at the center, by (downstream − upstream)/(2 L) per metre, and goes from 10 to 90 % of its change
+over 2.2 L. Between long ideal iron poles with a gap g that width gives L ≈ g for thin plates and L ≈ 1.5 g for thick poles with square ends
+(conformal mapping, no shield); the field of such poles has a longer tail outside than tanh. With a measured field take L from its own 10 to 90 % width.
+
 The middle is that of the full duct, so a symmetry side across `direction` is at t = 0.
 
 At both ends the flow is taken as **fully developed in the field there**, scaled to the flow rate; with inertia the downstream end is
