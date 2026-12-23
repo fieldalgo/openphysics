@@ -2566,6 +2566,10 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
 - **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 1, application:
   "physics2d", document, runs}` with up to four runs, and **Open session** reads it back. These sessions are not
   part of a project file in this release.
+- **Keyboard.** Every control is reached with Tab, and focus stays on the control that had it when the page redraws
+  (after a change, after Apply, when a run ends); while a run starts focus moves from **Run** to **Cancel**, and back
+  when it ends. The tree is one tab stop: arrows, Home and End move within it, Enter or Space opens a row. Checked
+  with `tools/studio_browser/physics2d_keyboard_browser.mjs` at 1440 and 390 pixels wide.
 
 The boundary force is the direct integral of the stress on the edges. On an axisymmetric component the summary's
 `reaction_force` is the engine's consistent nodal reaction instead. The two differ in two ways: `reaction_force`
