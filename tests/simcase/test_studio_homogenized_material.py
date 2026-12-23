@@ -96,7 +96,7 @@ def test_hs3_hs4_the_entry_and_the_document_of_the_command_line(client, folders,
 def test_hk8_hk9_a_document_that_reads_one_conductivity(client, folders, tmp_path):
     """Three values are left out of it, with the command line's document and words."""
     model, new = tmp_path / "model.json", tmp_path / "new.json"
-    doc = json.loads((em.EXAMPLES / "thermoelectric_generator_leg.json").read_text(encoding="utf-8"))
+    doc = {**copy.deepcopy(PART), "physics": {"p": {"type": "mechanics.elasticity3d", "supports": {"z0": "fixed"}}}}
     model.write_text(json.dumps(doc), encoding="utf-8")
     code, _out, err = command(folders["layers"], "--into", model, "--name", "board", "-o", new)
     kept = send(client, *files_of(folders["layers"])).json()["material"]
@@ -104,6 +104,12 @@ def test_hk8_hk9_a_document_that_reads_one_conductivity(client, folders, tmp_pat
     assert code == 0 and added["doc"] == json.loads(new.read_text(encoding="utf-8"))
     assert err == f"note: {added['omitted']}\n" and "does not read three values" in added["omitted"]
     assert "thermal_conductivity" not in added["doc"]["materials"]["board"]
+    doc["physics"]["p"] = {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}}
+    model.write_text(json.dumps(doc), encoding="utf-8")
+    code, _out, err = command(folders["layers"], "--into", model, "--name", "board", "-o", tmp_path / "none.json")
+    reply = client.post(ADD, json={"doc": doc, "name": "board", "material": kept})
+    assert (code, reply.status_code) == (2, 400) and err == f"error: {reply.json()['detail']}\n"
+    assert "does not read the cell's orthotropic stiffness" in err and not (tmp_path / "none.json").exists()
 
 
 # --------------------------------------------------------------------------- HS6

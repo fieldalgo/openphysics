@@ -135,8 +135,8 @@ results folders. An existing file is never overwritten.
 - **Documents that read one value.** Three values are read by `thermal.steady3d`, `thermal.transient3d` and
   `mechanics.thermoelastic3d`. Added to a document of another type (`--into`, or in Studio), the material has no
   `thermal_conductivity`, and the reason is given in the same places; give one yourself if the document needs it. A
-  conductivity result has nothing else to add and is refused there. The `orthotropic` record is read by fewer types still:
-  a document of another type refuses the entry when it is opened.
+  conductivity result has nothing else to add and is refused there. A document of a type that does not
+  read an `orthotropic` record is refused a stiffness result before anything is written, with the types that read it.
 - **In Studio**, a 3D run is [kept as a material](studio_3d.md#periodic-cells) and added to the document opened next.
 - **How well it fits** is stated in `source`. The number is the largest relative error of the strain energy that any strain
   can meet with the record instead of the cell's tensor (for a conductivity, of ∇T·K∇T). Above 1 % the cell is refused. The
@@ -236,6 +236,7 @@ and, for Studio, `test_studio_homogenized_material.py`. The layers are those of 
 | HK10 | five injected faults (values in another order, couplings ignored, three values of an isotropic cell, type not looked at, reason hidden) | each caught | caught |
 
 The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values.
+Since then (post hoc) the material is refused for these before a document is written, and the other two are valid.
 
 ## Limitations
 
