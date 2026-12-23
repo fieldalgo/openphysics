@@ -425,3 +425,54 @@ def test_a_repaired_face_the_display_cannot_draw_is_refused(worker):
     assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_REPAIR", "/commands/1", "display")
     assert re.fullmatch(r"\?body3/\d+", reply["params"]["face"])
     assert reply["params"]["largest_tolerance_mm"] > 0.4
+
+
+def lifted_plane(text, d):
+    """box_mm.step with its top face's plane lifted by `d` mm along z, its edges and vertices kept: a closed
+    solid whose edges and vertices lie `d` off that face, beyond the import's own repair of 0.001 mm."""
+    top = re.search(r"#(\d+)=ADVANCED_FACE\('z1',\([^)]*\),#(\d+),", text)
+    plane = re.search(rf"#{top.group(2)}=PLANE\('[^']*',#(\d+)\);", text).group(1)
+    point = re.search(rf"#{plane}=AXIS2_PLACEMENT_3D\('[^']*',#(\d+),", text).group(1)
+    m = re.search(rf"#{point}=CARTESIAN_POINT\('([^']*)',\(([^)]*)\)\);", text)
+    x, y, z = map(float, m.group(2).split(","))
+    return text.replace(m.group(0), f"#{point}=CARTESIAN_POINT('{m.group(1)}',({x!r},{y!r},{z + d!r}));")
+
+
+def moved_vertex(text, d):
+    """box_mm.step with one vertex moved by (d, d, d) mm off its edges' lines."""
+    first = re.findall(r"VERTEX_POINT\('[^']*',#(\d+)\)", text)[0]
+    m = re.search(rf"#{first}=CARTESIAN_POINT\('([^']*)',\(([^)]*)\)\);", text)
+    x, y, z = map(float, m.group(2).split(","))
+    return text.replace(m.group(0), f"#{first}=CARTESIAN_POINT('{m.group(1)}',({x + d!r},{y + d!r},{z + d!r}));")
+
+
+TOLERANCE_CHECKS = ["SmBrep::Test #59 Tolerance: Edge tolerance relative to brep tolerance",
+                    "SmBrep::Test #82 Tolerance: Vertex tolerance is too wide to excuse by clearance"]
+
+
+def test_a_closed_solid_failing_only_tolerance_tests_is_listed_for_a_hand_over(worker):
+    """Section 4.4: the top plane lifted 0.003 mm (NIST FTC-11's gaps are 0.0025 to 0.00375 mm) leaves the
+    closed box failing only SmBrep's tests 59 and 82 after the import's own repair: the listing gives
+    `hand_over` "tolerance" and the failing tests' names, beside the five keys all null. A vertex moved 0.003
+    mm also fails SmBrep's test 61 (an edge's geometry), and the closed box fails nothing: neither has the
+    keys."""
+    box = (DATA / "box_mm.step").read_text(encoding="utf-8")
+    solid = listed(worker, lifted_plane(box, 0.003))
+    assert solid["closed"] is True
+    assert (solid["hand_over"], solid["checks"]) == ("tolerance", TOLERANCE_CHECKS)
+    assert [solid[k] for k in ("open_kind", "free_edges", "largest_gap_mm", "loops", "repairable_at_mm")] == [None] * 5
+    for other in (moved_vertex(box, 0.003), box):
+        assert not {"hand_over", "checks"} & set(listed(worker, other)), other[:0]
+
+
+def test_a_closed_solid_handed_to_a_repair_that_cannot_make_it_valid_is_refused_as_its_import(worker):
+    """Section 4.4: without a repair the lifted box's import is refused `invalid`, as before; with a repair
+    at 0.01 mm after it the box is handed over, and the repair, whose sewing leaves the tolerance tests
+    failing (the top face's plane is off its edges, not apart from a neighbour), is refused with the
+    import's own `invalid`, the same reply byte for byte. No test is relaxed."""
+    text = lifted_plane((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.003)
+    alone = replayed(worker, text)
+    assert (alone["ok"], alone["code"], alone["path"], alone["params"]["reason"], alone["params"]["checks"]) == (
+        False, "CAD_IMPORT", "/commands/0", "invalid", ["smlib"])
+    assert all(name in alone["params"]["message"] for name in TOLERANCE_CHECKS)
+    assert replayed(worker, text, {"gap_mm": 0.01}) == alone
