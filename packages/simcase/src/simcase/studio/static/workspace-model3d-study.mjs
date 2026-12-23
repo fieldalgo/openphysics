@@ -14,6 +14,7 @@ import {STRINGS as WAVE} from './workspace-model3d-wave.mjs';
 import {STRINGS as MOISTURE} from './workspace-model3d-moisture.mjs';
 import {STRINGS as CELL} from './workspace-model3d-cell.mjs';
 import {STRINGS as ROTATING} from './workspace-model3d-rotating.mjs';
+import {STRINGS as PRESTRESSED} from './workspace-model3d-prestressed.mjs';
 
 export const STRINGS=Object.freeze({
  en:Object.freeze({solves:'Run meshes the component (Mesh 1, reused when unchanged) and solves {names}.',
@@ -24,7 +25,7 @@ export const STRINGS=Object.freeze({
   missing:'아직 없는 것:',not_set:'미설정',not_set_for:'미설정: {materials}',and:', '}),
 });
 const KOREAN=new Map();
-for(const table of [STRUCTURE,NONLINEAR,WAVE,MOISTURE,CELL,ROTATING])
+for(const table of [STRUCTURE,NONLINEAR,WAVE,MOISTURE,CELL,ROTATING,PRESTRESSED])
  for(const [k,en] of Object.entries(table.en))if(typeof en==='string'&&typeof table.ko[k]==='string'&&!KOREAN.has(en))KOREAN.set(en,table.ko[k]);
 const fill=(text,vars)=>text.replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);

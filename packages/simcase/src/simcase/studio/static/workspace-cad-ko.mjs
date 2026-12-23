@@ -40,7 +40,7 @@ const labels = new Map(Object.entries({
   'The section could not be drawn.': '단면을 그릴 수 없습니다.', 'Browser recovery': '브라우저 복구',
   'Use this run\'s inputs': '이 해석의 입력값 사용', 'Recompute this run to cut, probe or export CSV.': '단면, 지점 값 조회 또는 CSV 내보내기를 사용하려면 다시 계산하세요.',
   'Nodes': '절점', 'Tetrahedra': '사면체', 'Surface triangles': '표면 삼각형', 'Quality, min': '요소 품질 최솟값', 'Quality, median': '요소 품질 중앙값',
-  'Meshing': '메시 생성 중', 'Solving': '해석 중', 'Running': '실행 중', 'Done': '완료', 'Ready': '준비 완료',
+  'Meshing': '메시 생성 중', 'Solving': '해석 중', 'Running': '실행 중', 'Done': '완료', 'Finished': '끝남', 'Ready': '준비 완료',
   'Forming geometry': '형상 생성 중', 'Checking the mesh': '메시 검사 중', 'taking longer than the estimate': '예상 시간 초과',
   'A mesh job is running; wait for it or cancel it.': '메시 생성 중입니다. 완료될 때까지 기다리거나 취소하세요.',
   'Meshing cancelled; nothing kept.': '메시 생성을 취소했습니다. 메시를 저장하지 않았습니다.',

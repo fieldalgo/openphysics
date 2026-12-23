@@ -1138,15 +1138,16 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # then. W-ITERATION-LIMIT of the topology kinds (an optimization that stopped before it converged): 96 until then.
     # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE and W-WAVEFORM-SAMPLING of
     # their core loss: 97 until then.
+    # W-ITERATION-LIMIT itself came to this list with the 2D physics page: 160 and 82 until then.
     # E-INTERRUPTED-CURRENT, W-DIODE-CHATTER and W-CIRCUIT-IMPULSE of a document's circuit: 157 until then.
     # W-P2-THIN-PLATE of the 3D structure kinds (ten-node tetrahedra too long for a thin plate): 160 until then.
     # W-MESH-ASPECT of the hexahedral grids of simcase (two faces that nearly coincide): 161 until then.
     # W-CELL-MEAN-STRESS of those grids (few cells across a body that bends): 103 until then.
     # W-JOINT-OPENS, W-BOLT-PUSHES and I-JOINT-UNCHECKED of the bolts and joints of mechanics.elasticity3d: 163 until then.
     # W-LOAD-ON-SUPPORT of mechanics.shell_buckling3d (an edge force on a component that its support holds): 166 until then.
-    assert len(codes) == 282
+    assert len(codes) == 283
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 185
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 186
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 38
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
