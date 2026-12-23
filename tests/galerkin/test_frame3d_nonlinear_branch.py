@@ -5,7 +5,13 @@
 - The engine counts its factorizations of the tangent (LU of K, LDLᵀ of its symmetric part): a deterministic cost.
 - Above the dense limit the negative-eigenvalue count is taken among the 12 eigenvalues nearest 0: when all are
   negative it is not determined (-1, flagged), never a number (N1).
+- R2: an arc-length step that turns by more than BRANCH_ANGLE from the previous one, or whose corrector moved the
+  predictor by more than BRANCH_CORRECTOR ds, is tested for branch continuity (a state near the middle of its
+  chord); a failed step is repeated at half the arc length, and at the minimum arc length it warns.
 """
+import math
+import warnings
+
 import numpy as np
 import pytest
 import scipy.linalg as la
@@ -75,3 +81,49 @@ def test_an_undetermined_count_is_minus_one_with_its_flag_and_det_k_still_marks_
     r = _arch_path(max_steps=40)
     assert set(r.negative_eigenvalue_count) == {-1} and not r.negative_eigenvalue_count_determined.any()
     assert len(r.critical_points) >= 1                                             # from the sign of det K
+
+
+def _fixed_arch(step, **switch):
+    """The 20-chord shallow arch with 12 kN at the crown (1e-3 of it sideways) to λ = 1 by fixed steps."""
+    nodes, members, held, _force, crown = shallow_arch()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return solve_frame_3d_nonlinear(nodes, members, held=held, force={crown: (12.0, -1.2e4, 0.0)},
+                                        control="arc_length",
+                                        arc_length=dict(initial=step, minimum=step, maximum=step, stop_load_factor=1.0,
+                                                        max_steps=300))
+
+
+def test_the_registered_branch_test_values():
+    """α and β chosen on the development sweep (fewest factorizations meeting D1-D3), θ as registered."""
+    assert (nl.BRANCH_ANGLE, nl.BRANCH_CORRECTOR, nl.BRANCH_MIDPOINT) == (math.radians(30.0), 0.5, 0.25)
+
+
+def test_a_step_that_fails_the_branch_test_is_repeated_at_half_the_arc_length(monkeypatch):
+    plain = _arch_path(max_steps=2)
+    calls = []
+
+    def due(system, c, ds, previous):
+        calls.append(ds)
+        return len(calls) == 1                                       # test the first step only
+
+    monkeypatch.setattr(nl, "_branch_test_due", due)
+    monkeypatch.setattr(nl, "_continuous", lambda *a: False)          # and let it fail
+    r = _arch_path(max_steps=2)
+    assert calls[1] == pytest.approx(0.5 * calls[0], rel=1e-12)       # the step was taken again at half ds
+    assert 0 < r.load_factor[1] < plain.load_factor[1]                    # a shorter first step
+    assert not r.warnings
+
+
+def test_at_the_minimum_arc_length_a_failed_branch_test_warns_and_leaves_the_states(monkeypatch):
+    """Fixed 30 mm steps on the 20-chord arch: the step after state 33 (λ -2.10 to -2.2) fails the test where it
+    cannot be shortened; it warns, and the states are those of the path without the test."""
+    r = _fixed_arch(0.03)
+    (unsure,) = [w for w in r.warnings if "(the branch-continuity test failed)" in w]
+    assert unsure.startswith("arc-length step 34 between load factors -2.10")
+    monkeypatch.setattr(nl, "BRANCH_ANGLE", math.pi)
+    monkeypatch.setattr(nl, "BRANCH_CORRECTOR", math.inf)
+    off = _fixed_arch(0.03)
+    assert not [w for w in off.warnings if "branch-continuity" in w]
+    assert np.array_equal(r.load_factor, off.load_factor) and np.array_equal(r.displacement, off.displacement)
+

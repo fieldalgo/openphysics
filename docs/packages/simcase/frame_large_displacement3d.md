@@ -237,6 +237,7 @@ texts as well:
 | the critical-point indicators changed (load control: a limit point or a bifurcation was passed, neither placed nor classified, so `critical_points` lists none) | `W-CRITICAL-POINT-PASSED` | `physics.<e>.path.load_factors[k]` |
 | a critical point could not be placed (arc length: the bisection stopped before the engine's tolerance) | `W-CRITICAL-POINT-UNPLACED`, with the bracket; the summary's `critical_points[k].bracket` | `physics.<e>.path` |
 | the path ended after `max_steps` before its stop condition (arc length) | `E-PATH-STOPPED` (below) | `physics.<e>.path.arc_length` |
+| an arc-length step at `minimum` failed the branch-continuity test (no state near the middle of its chord) | `W-PATH-BRANCH-UNSURE`, with the step and its load factors: the step may have changed branch | `physics.<e>.path` |
 | any other text | `W-FRAME-ENGINE`, the engine's text word for word | `physics.<e>` |
 
 A critical point that the bisection cannot enter can mean that the step crossed to another branch: run the path

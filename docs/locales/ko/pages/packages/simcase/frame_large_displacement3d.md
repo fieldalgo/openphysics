@@ -215,6 +215,7 @@ reaches a limit point at load factor λ_c (< 1) ..."). 경로가 나중에 λ = 
 | 임계점 지표가 바뀜(하중 제어: 극한점이나 분기점을 지났으나 위치도 종류도 정하지 않으므로 `critical_points`에 없음) | `W-CRITICAL-POINT-PASSED` | `physics.<e>.path.load_factors[k]` |
 | 임계점의 위치를 정할 수 없음(호장법: 이분법이 엔진의 허용 오차 전에 멈춤) | `W-CRITICAL-POINT-UNPLACED`, 구간과 함께; 요약의 `critical_points[k].bracket` | `physics.<e>.path` |
 | 멈춤 조건 전에 `max_steps`로 경로가 끝남(호장법) | `E-PATH-STOPPED`(아래) | `physics.<e>.path.arc_length` |
+| `minimum`의 호장법 단계가 가지 연속성 검사를 통과하지 못함(현의 가운데 가까이에 상태가 없음) | `W-PATH-BRANCH-UNSURE`, 단계와 그 하중 계수와 함께: 단계가 가지를 바꾸었을 수 있음 | `physics.<e>.path` |
 | 그 밖의 글 | `W-FRAME-ENGINE`, 엔진의 글 그대로 | `physics.<e>` |
 
 이분법이 들어가지 못하는 임계점은 단계가 다른 가지로 건너갔다는 뜻일 수 있습니다: 더 작은 `maximum`으로 경로를 다시
