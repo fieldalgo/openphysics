@@ -317,3 +317,7 @@ from .transient_flow_examples import TRANSIENT_CHANNEL_STARTUP, TRANSIENT_DUCT_S
 EXAMPLES.update(transient_channel_startup=TRANSIENT_CHANNEL_STARTUP, transient_duct_startup3d=TRANSIENT_DUCT_STARTUP3D)
 from .mechanics_cohesive2d_examples import COHESIVE_DOUBLE_CANTILEVER_BEAM
 EXAMPLES.update(cohesive_double_cantilever_beam=COHESIVE_DOUBLE_CANTILEVER_BEAM)
+from .tracing3d_examples import (TRACING_ELECTRON_GAP, TRACING_GLASS_BALL_RAYS,
+                                  TRACING_PROTON_CYCLOTRON, TRACING_SETTLING_DUCT)
+EXAMPLES.update(tracing_electron_gap=TRACING_ELECTRON_GAP, tracing_proton_cyclotron=TRACING_PROTON_CYCLOTRON,
+                tracing_settling_duct=TRACING_SETTLING_DUCT, tracing_glass_ball_rays=TRACING_GLASS_BALL_RAYS)

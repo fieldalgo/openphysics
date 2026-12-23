@@ -290,7 +290,7 @@ Each value gets at most one error, from the first rule that applies:
 
 `gauge_pressure` between 90 and 110 kPa also warns `W-GAUGE-ATMOSPHERIC`. `q()`
 raises `UnitError` for an error and issues each warning as a `UnitWarning`;
-`convert()` returns them. The registry lists all 102 diagnostic codes of the
+`convert()` returns them. The registry lists all 107 diagnostic codes of the
 convention with a one-line English and Korean title (`DIAGNOSTIC_CODES`): the 58
 of the design, 8 for the document reader (`E-FORMAT`, `E-JSON`,
 `E-VALUE-FORM`, `E-MATERIAL-UNKNOWN`, `E-CONTRACT`, `W-SHAPE-DROPPED`,
@@ -308,7 +308,8 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `W-STEP-UNBOUNDED` of the moisture documents,
 `W-FILTER-RADIUS` of the topology documents,
 `W-ACTUATION-EARLY-INSTABILITY`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`,
-`W-ACTUATION-CORNERS`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`. This module raises 16 of them
+`W-ACTUATION-CORNERS`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`,
+`W-TRACE-LIMITED` of the tracing documents. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English.
 
@@ -515,6 +516,12 @@ engine that uses them is private to `galerkin`.
 - **Thermoelectrics.** `seebeck_coefficient` (V/K, either sign) has the `material` and `document` places: the
   [thermoelectric documents](../simcase/thermoelectric3d.md) write it. physmat ships no values of it. Their contacts write
   `electrical_contact_conductance` and `thermal_contact_conductance`.
+- **Particle and ray tracing.** `particle_charge`, `particle_mass`, `particle_diameter`,
+  `particle_density`, `advection_velocity`, `ray_direction` and `path_length` (`maximum_`) have the `document` place; the outputs
+  `particle_speed` (m/s, the magnitude of a traced particle's velocity), `end_time` (s),
+  `step_rotation` (rad, the largest turn of one step), `step_velocity_change` (m/s), `steps_per_relaxation_time`,
+  `particle_reynolds_number` and `path_position` (m, the vertices of ray paths) are reported: the [tracing documents](../simcase/tracing3d.md)
+  use them.
 - **Sellmeier parameters** `constant` (A, a band of ≥ 1), `strength` (Bᵢ ≥ 0),
   `resonance_wavelength` (`nm um m`) and `resonance_wavelength_squared`
   (Cᵢ, `nm^2 um^2 m^2`) have `scope` `refractive_index` model `sellmeier` and are
