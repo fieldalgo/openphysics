@@ -58,5 +58,5 @@ test('the tree of every 3D kind the page runs reads the same with every quantity
 });
 test('the page sends and compares the written document, never the plain one',()=>{
  const view=fs.readFileSync(path.join(DIR,'workspace-model3d-view.mjs'),'utf8');
- for(const plain of ['keptRunFor(doc','{doc,component','{doc:next','writeModel3dSession(doc','documentDigest(doc'])assert.ok(!view.includes(plain),`${plain} in workspace-model3d-view.mjs: use written()`);
+ for(const plain of ['keptRunFor(doc','{doc,component','{doc:next','writeModel3dSession(doc','documentDigest(doc','model3dSequenceHeading(doc'])assert.ok(!view.includes(plain),`${plain} in workspace-model3d-view.mjs: use written()`);
 });
