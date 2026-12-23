@@ -289,7 +289,7 @@ def _interface(mesh, cohesive_interface):
 
 def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_interface, cohesive_law,
                            prescribed_displacement, load_pattern, control_pattern, control_displacement,
-                           initial_damage=None, relative_tolerance=1e-8, iteration_limit=30):
+                           initial_damage=None, relative_tolerance=1e-8, iteration_limit=30, on_step=None):
     """Quasi-static delamination under a controlled displacement; returns ``CohesiveZone3DResult``.
 
     mesh: a ``QuadraticMesh3D``. youngs_modulus (Pa) and poisson_ratio: scalars or {region name: value}.
@@ -305,6 +305,8 @@ def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_inte
     forces (four rounding units of the sum of their magnitudes). A step that does not converge raises
     ``CohesiveConvergenceError``, which names it and keeps the result of the steps before it as ``partial``; so does
     a step that separates a part no support holds (``separated``).
+    on_step: None or a function called as ``on_step(done, count)`` after each converged step, with the number of converged
+    steps and of all steps. What it returns is ignored; what it raises ends the solve and reaches the caller.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("control_displacement", control_displacement), ("initial_damage", initial_damage)):
@@ -323,6 +325,8 @@ def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_inte
     steps = np.asarray(control_displacement, dtype=float).reshape(-1)
     if not len(steps) or not np.all(np.isfinite(steps)):
         raise ValueError("control_displacement: a nonempty sequence of finite values in m")
+    if on_step is not None and not callable(on_step):
+        raise TypeError("on_step: None or a function of (converged steps, all steps)")
 
     lower, upper, axes, area = _interface(mesh, cohesive_interface)
     n_el, n_dof = len(area), 3 * mesh.num_nodes
@@ -369,6 +373,8 @@ def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_inte
                         np.sum(weight[d >= 1.0]), np.sum(weight[(d > 0) & (d < 1)]),
                         path.dissipated, path.work, path.strain_energy(), path.across, *counts))
         last = path.u, path.state
+        if on_step is not None:
+            on_step(index + 1, len(steps))
     return _result(history, steps, last, axes)
 
 

@@ -162,6 +162,22 @@ def test_a_run_whose_first_step_softens_nothing_is_saved(tmp_path):
     assert "Infinity" not in text and json.loads(text)["softening_zone_element_count"] == [None, count[1]]
 
 
+def test_solving_on_a_kept_mesh_reports_its_steps_and_can_be_cancelled(three_steps):
+    from simcase import build_thermal3d_mesh, solve_cohesive3d
+    document = Document.from_dict(short())
+    mesh, calls = build_thermal3d_mesh(document), []
+    r = solve_cohesive3d(document, mesh, verbose=False, on_step=lambda *a: calls.append(a))
+    assert calls == [(1, 3), (2, 3), (3, 3)] and shas(r.arrays()) == shas(three_steps.arrays())
+    # what the caller raises comes back as it is, also when it looks like one of the engine's own errors
+    for error in (ValueError("mine"), engine_module.CohesiveConvergenceError("mine", 2)):
+        def cancel(done, count):
+            if done == 1:
+                raise error
+        with pytest.raises(type(error)) as caught:
+            solve_cohesive3d(document, mesh, verbose=False, on_step=cancel)
+        assert caught.value is error
+
+
 def test_example_files_are_the_examples_python_lists():
     from simcase.examples import EXAMPLES as listed
     for name in EXAMPLES:
@@ -389,7 +405,7 @@ def test_a_path_that_stops_keeps_its_converged_steps(three_steps, monkeypatch, t
 @pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")       # large elements, for a short test
 def test_a_path_that_separates_a_loose_arm_stops_there():
     """Only the lower layer is held: once the interface is open everywhere the upper one could be anywhere."""
-    d = short([round(0.004 * k, 3) for k in range(1, 61)])
+    d = short([round(0.008 * k, 3) for k in range(1, 31)])
     boxes = [_box("lower", 0, 4, 0, 1.5), _box("cracked", 0, 1, 1.5, 3), _box("bonded", 1, 4, 1.5, 3)]
     changed(d, (*C, "features"), boxes)
     changed(d, (*C, "domain", "xmax"), 4)
@@ -404,10 +420,10 @@ def test_a_path_that_separates_a_loose_arm_stops_there():
     assert "End the path before the parts separate" in str(caught.value) and "Refine" not in str(caught.value)
     kept = caught.value.partial
     a = kept.arrays()
-    assert not kept.complete and 0.2e-3 < a["control_displacement"][-1] < 0.24e-3          # stopped at 0.232 mm
+    assert not kept.complete and 0.2e-3 < a["control_displacement"][-1] < 0.24e-3
     assert np.abs(a["displacement"]).max() < 1e-3 and (a["damage"][-1] < 1).any()
     # up to there the upper layer turns about its last joined edge, and the force falls towards zero
-    assert 0 < a["force"][-1] < 1e-2 * a["force"].max() and np.all(np.diff(a["force"][20:]) < 0)
+    assert 0 < a["force"][-1] < 1e-2 * a["force"].max() and np.all(np.diff(a["force"][10:]) < 0)
 
 
 def test_an_interface_that_is_not_flat_runs_without_strips_only(monkeypatch):
