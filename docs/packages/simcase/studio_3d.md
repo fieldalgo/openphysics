@@ -1013,7 +1013,7 @@ steps under the contact step cap, 121 outputs) 5.2 s through the route, the mesh
 (111,696 tetrahedra, 184,298,400 element-steps, just under the bound) 124 s from Run to the drawn result in the
 browser, against the kind's rough 4.3 min, its record keeping 88 of 151 times.
 
-A slider redraw within 100 ms at the record's 16 MiB cap was registered and first not met: on that bar at
+A slider redraw within 100 ms at the record's 16 MiB cap was registered, and the first version exceeded it: on that bar at
 1440 × 900 the median over 20 moves was 143 ms (128 to 328 ms, one at 13 ms). A profile split each move into about
 56 ms for colouring the surface, 23 ms for decoding the kept instant and 9 ms for the rest. The surface now maps each
 position's colour once instead of at every triangle corner, and the drawn pixels are unchanged. The median over 20

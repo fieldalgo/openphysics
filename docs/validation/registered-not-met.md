@@ -2193,10 +2193,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The boundary forces are the direct integral of the stress, which carries the discretization error of the stress (and, where an inlet meets a no-slip wall, its singular shear)."
   - **Next action:** not documented
   - **Impact:** 3D view in Studio (experimental): not established: "the force balance of the shipped Stokes duct within 1e-8 of the largest force"
-- **Item** ([Explicit dynamics](../packages/simcase/studio_3d.md#explicit-dynamics)): Registered, not met (2026-12-23): a slider redraw within 100 ms at the record's 16 MiB cap. On that bar at 1440 × 900 the median over 20 moves is 143 ms (128 to 328 ms, one at 13 ms). The cap is unchanged. How the time splits between decoding the kept instant and rebuilding the view's surface is not yet measured; that split is the next action.
-  - **Cause:** "How the time splits between decoding the kept instant and rebuilding the view's surface is not yet measured"
-  - **Next action:** "that split is the next action."
-  - **Impact:** 3D view in Studio (experimental): not established: "a slider redraw within 100 ms at the record's 16 MiB cap"
 
 ### [thermal_conductivity_table.md](../packages/simcase/thermal_conductivity_table.md)
 
