@@ -787,8 +787,12 @@ def test_s4_a_static_record_has_no_time_and_no_range_note(client):
 def test_s4_the_kept_instants_are_said_beside_the_slider_and_in_the_record(client):
     _doc, _status, record, _ = routed(client, "layer")
     assert record["time"]["of"] == 401
-    assert record["time"]["note"] == ("fields kept at 101 of 401 instants (evenly spaced); the history and the values "
-                                      "have every instant")
+    assert record["time"]["note"] == ("fields, boundary rows and values kept at 101 of 401 instants (evenly spaced); "
+                                      "the Over time history has every instant")
+    # what the note says is what the record holds (review B1): the values and the boundary rows at the kept
+    # instants only, the history at every instant
+    assert len(record["steps"]["values"]) == len(record["steps"]["boundary_rows"]) == len(record["time"]["values"]) == 101
+    assert len(record["history"]["x"]["values"]) == 401
     assert page({"action": "tables", "record": record, "instant": 0})["kept"] == record["time"]["note"]
     _doc, _status, short, _ = routed(client, "layer_short")
     assert short["time"]["of"] == 41 and "note" not in short["time"]
