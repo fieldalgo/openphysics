@@ -49,7 +49,7 @@ from ._thermal3d import refuse_nonconservative as _refuse_nonconservative
 from ._thermal3d import regional_references as _regional_references
 from ._thermal3d import weighted_region_means as _weighted_region_means
 from ._thermal_contact3d import contact_faces
-from ._tetra_materials import region_property
+from ._tetra_materials import conduction_flux, conductivity_level, conductivity_property, has_tensor, refuse_with_tensor, region_property
 from ._public import ResultSurface, refuse_text
 
 
@@ -75,7 +75,7 @@ class SteadyHeat3DResult(ResultSurface):
     """temperature (N,) K, heat_flux (T, 3) W/m^2, the generated, reaction and residual heat rates (N,) W.
 
     thermal_conductivity and heat_source_density are the per-tetrahedron values used,
-    in W/(m K) and W/m^3. Both outward boundary rate arrays are (N,) W.
+    in W/(m K) and W/m^3; thermal_conductivity is (T, 3, 3) when a tensor was given. Both outward boundary rate arrays are (N,) W.
     The reaction is positive into the domain and is zero at free nodes.
     The balance is generated plus reaction minus both outward rates, normalized
     by the sum of absolute nodal rates (<= 1e-10 or the solve raises).
@@ -129,7 +129,10 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
     mesh: ``galerkin.Mesh3D`` in metres (``from_mesher`` of a meshine or gmshio
         mesh, or ``box_mesh``). Natural data use ``mesh.tagged_faces``.
     thermal_conductivity: finite k > 0 in W/(m K), or {region name: k} over every
-        ``mesh.region_names`` entry.
+        ``mesh.region_names`` entry. k may be a symmetric positive definite (3, 3) tensor on the global axes
+        (``galerkin.anisotropic_material.principal_tensor`` makes one from the material axes), in a region
+        table beside scalars. A tensor is taken with a heat source, inward_heat_flux, convection and
+        either preconditioner; every other option is refused by name.
     prescribed_temperature: {node index: temperature K}; every node must lie on the
         exterior boundary. Each component needs a fixed node or positive convection.
     heat_source_density: Q in W/m^3, {region name: Q}, or a callable taking the
@@ -233,6 +236,11 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
                 thermal_conductivity, prescribed_temperature, inward_heat_flux, convection)))) if given]
         if other:
             raise ValueError(f"direct_fallback=False does not take {' or '.join(other)}: that solve factorises")
+    if has_tensor(thermal_conductivity):
+        refuse_with_tensor("solve_steady_heat_3d", {
+            "element_order=2": None if element_order == 1 else 2, "motion": motion,
+            "thermal_contact_conductance": thermal_contact_conductance, "radiation": radiation,
+            "natural_convection": natural_convection, "enclosure_radiation": enclosure_radiation}, thermal_conductivity)
     if element_order == 2:
         return _solve_quadratic(mesh, thermal_conductivity=thermal_conductivity,
                                 prescribed_temperature=prescribed_temperature, heat_source_density=heat_source_density,
@@ -252,6 +260,9 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
                 convection=convection)
     # with a motion, its own path refuses live data (only the motion's t carries a derivative there)
     live = [name for name, value in data.items() if _live_leaves(value)] if motion is None else []
+    if live and has_tensor(thermal_conductivity):
+        raise TypeError(f"solve_steady_heat_3d: JAX or PyTorch values ({', '.join(live)}) are not taken with a tensor "
+                        "thermal_conductivity; pass NumPy numbers")
     if live:
         for name, value, why in (
                 ("radiation", radiation, "its Newton solve is nonlinear in T"),
@@ -389,7 +400,7 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
                                            direct_solve=lambda moved, **inputs: _solve_steady_heat_3d(
                                                moved, iterate=False, **inputs))
     _refuse_subnormal_volumes(mesh.volumes())
-    k = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
+    k = conductivity_property(mesh, thermal_conductivity)
     source = element_source(mesh, 0.0 if heat_source_density is None else heat_source_density)
     exterior_faces = mesh.boundary_faces()
     prescribed = prescribed_nodes(mesh, exterior_faces, prescribed_temperature)
@@ -437,7 +448,8 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
     # convection the ambient of its first convection; the others keep their parent's.
     # The terms between regions enter by _cross_region_rates; the contact solve keeps its own regions
     # and takes the nodal references. When nothing changes the solve is the one of before, bit for bit.
-    split = _conductivity_regions(mesh.num_nodes, mesh.tets, pairs, k, None if contact is None else links)
+    split = _conductivity_regions(mesh.num_nodes, mesh.tets, pairs, conductivity_level(k),
+                                  None if contact is None else links)
     refined = _regional_references(split, labels, offsets, prescribed, samples)
     if refined is not None:
         labels, offsets, regional, _ = refined
@@ -512,7 +524,7 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
             gradients, _ = _tet_gradients(mesh)
             # The reference differences inside a tetrahedron are exact, and zero inside a region.
             local = bulk_increment[mesh.tets] + (node_offsets[mesh.tets] - node_offsets[mesh.tets[:, :1]])
-            flux = -k[:, None] * np.einsum("tnd,tn->td", gradients, local)
+            flux = conduction_flux(k, np.einsum("tnd,tn->td", gradients, local))
             result = SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source,
                                         balance_error, fixed, outward, convective, contact_rate)
             if decision == "floor" and not final:

@@ -41,7 +41,7 @@ result = solve_steady_heat_3d(
 | Input | Contract / units |
 | --- | --- |
 | mesh | `galerkin.Mesh3D` in metres: `from_mesher` of a meshine or gmshio mesh, or `box_mesh`. Natural boundary maps use `mesh.tagged_faces`. |
-| thermal_conductivity | finite k > 0 in W/(m K), or `{region name: k}` with exactly the entries of `mesh.region_names` |
+| thermal_conductivity | finite k > 0 in W/(m K), or `{region name: k}` with exactly the entries of `mesh.region_names`; k may be a (3, 3) tensor ([below](#direction-dependent-conductivity)) |
 | prescribed_temperature | `{node index: temperature K}`; every node on the exterior boundary and each connected component needs a fixed node or a face with positive h |
 | heat_source_density | Q in W/m^3, `{region name: Q}`, a finite real `(T,)` array in `mesh.tets` order, or a callable taking the read-only `(T, 3)` tetrahedron centroids and returning `(T,)` values; default `None`, no source |
 | inward_heat_flux | `{face tag: flux}` in W/m^2, positive into the body |
@@ -157,6 +157,34 @@ see the loss. Each face reaction is now within 7e-15 of the series resistance's 
 (`test_thermal3d_high_contrast.py`). JAX or PyTorch values raise
 `TypeError`; the one derivative path is a shape derivative, `motion=MeshMotion(...)` with a
 JAX or PyTorch t ([shape derivatives](shape_derivative.md#3d-steady-heat)).
+
+### Direction-dependent conductivity
+
+`thermal_conductivity` may be a symmetric positive definite (3, 3) tensor on the global axes, alone or in the region
+table beside scalars. `galerkin.anisotropic_material.principal_tensor` makes one from the values along the material axes:
+
+```python
+import numpy as np
+from galerkin.anisotropic_material import principal_tensor
+from galerkin.mesh3d import box_mesh
+from galerkin.thermal3d import solve_steady_heat_3d
+
+board = box_mesh(0.04, 0.04, 0.0016, 8, 8, 4)                     # metres
+k = principal_tensor(principal_values=(18.0, 18.0, 0.35))          # W/(m K): in the plane, in the plane, through it
+bottom = {int(n): 300.0 for n in np.flatnonzero(board.nodes[:, 2] == 0)}
+result = solve_steady_heat_3d(board, thermal_conductivity=k, prescribed_temperature=bottom, inward_heat_flux={"z1": 1e3})
+```
+
+`orientation` is a rotation matrix whose columns are the material axes in global coordinates, as for the
+[anisotropic solids](anisotropic_elasticity3d.md#conventions). The heat flux is −K grad T, not along the gradient in
+general, and the result's `thermal_conductivity` is `(T, 3, 3)`. A tensor must be symmetric to 1e-12 of its largest entry; it
+is not made symmetric silently.
+
+`solve_steady_heat_3d` on linear tetrahedra and [`solve_transient_heat_3d`](transient_heat3d.md) take a tensor with a heat
+source, prescribed flux and convection. `element_order=2`, a conductivity model, radiation, natural convection, thermal
+contact, `motion`, `interval_iteration` and JAX or PyTorch values are refused by name with it, and so is a tensor in the
+adaptive, hexahedral, Joule, induction and reduced-basis solves. A scalar conductivity gives the same arrays as before,
+bit for bit.
 
 ### Ten-node tetrahedra (`element_order=2`)
 
@@ -422,6 +450,12 @@ natural terms on the same face, comparison with the independent SciPy
 `solve_bvp` collocation solver gives observed orders of 2.18 for RMS nodal
 temperature and 0.975 for volume-weighted RMS axial flux at element centroids.
 
+A tensor conductivity is checked on material axes turned by 30° and 40° against the box
+(`tests/galerkin/test_tensor_conductivity3d.py`): the solution cos(ξ₁/2) cosh(√2 ξ₂) cos(2 ξ₃) along those axes for
+K = (4, 1, 0.25) W/(m K) has L2 errors 0.33 %, 0.082 % and 0.021 % on 8, 16 and 32 cells a side, order 2.00; a linear field
+has the flux −K g to 1e-11. An independent scikit-fem assembly of two rotated materials on the same mesh, steady and
+transient, agrees to 1e-9 (`test_crosscheck_skfem_tensor_conductivity3d.py`).
+
 `refsol.thermal3d` provides two independent closed forms:
 
 - `sine_product(points, *, length, thermal_conductivity, reference_temperature, temperature_difference)`:
@@ -460,7 +494,7 @@ python -m pytest -q tests/galerkin/test_thermal3d.py tests/refsol/test_thermal3d
 
 ## Limits
 
-- The steady solver uses isotropic, temperature-independent conductivity, constant within a region. Finite thermal contact uses matching faces on a static mesh.
+- The conductivity is constant within a region, isotropic or a [tensor](#direction-dependent-conductivity), except with a [conductivity model](thermal_nonlinear_conductivity.md). Finite thermal contact uses matching faces on a static mesh.
 - A callable source is sampled once per tetrahedron (its centroid), which keeps
   the P1 orders above but is not an exact integral of a varying source.
 - Dirichlet nodes must lie on the exterior boundary; interior nodes are refused.

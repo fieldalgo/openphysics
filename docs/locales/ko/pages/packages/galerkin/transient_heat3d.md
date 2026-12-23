@@ -5,7 +5,8 @@
 `galerkin.transient_heat3d.solve_transient_heat_3d`는 좌표 단위가 m인 적합
 `Mesh3D`에서 P1 사면체, 일관 열용량 행렬, 후진 오일러 적분을 사용합니다.
 `thermal_conductivity`는 W/(m K), `volumetric_heat_capacity`는 J/(m³ K)이며,
-각각 양의 스칼라 또는 모든 재료 영역을 포함하는 매핑입니다. `thermal_conductivity`는 온도 의존
+각각 양의 스칼라 또는 모든 재료 영역을 포함하는 매핑입니다. `thermal_conductivity`는 (3, 3) 텐서(단독 또는
+매핑 안, [방향에 따라 다른 열전도율](thermal3d.md#방향에-따라-다른-열전도율))이거나 온도 의존
 `ThermalConductivityModel`(단독 또는 매핑 안)일 수도 있습니다([k(T)](thermal_nonlinear_conductivity.md#과도-3d)).
 `volumetric_heat_capacity`는 `mesh.tets` 순서로 사면체마다 값 하나인 양의 `(T,)` 배열일 수도 있습니다(사면체별로 구한 열용량). `time`에는
 엄격히 증가하는 초 단위 시각이 두 개 이상 필요하며 구간 길이는 서로 달라도

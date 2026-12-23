@@ -18,7 +18,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from ._public import ResultSurface, refuse_text
-from ._tetra_materials import conductivity_at_temperature, refuse_live_3d
+from ._tetra_materials import conductivity_at_temperature, refuse_live_3d, refuse_tensor
 from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import finite_scalar, one_of, positive_integer, positive_real, readonly_copy, real_array
 from .core.tets import tet_gradients as _tet_gradients
@@ -238,6 +238,7 @@ def solve_steady_temperature_joule_heat_3d(
                         ("relaxation_factor", relaxation_factor), ("inward_heat_flux", inward_heat_flux),
                         ("convection", convection), ("thermal_contact_conductance", thermal_contact_conductance)):
         refuse_text(name, value)
+    refuse_tensor(thermal_conductivity, "thermal_conductivity", "solve_steady_temperature_joule_heat_3d")
     one_of(method, METHODS, "method")
     if not isinstance(mesh, Mesh3D):
         raise TypeError("mesh takes a galerkin.Mesh3D")
