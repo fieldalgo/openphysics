@@ -91,7 +91,9 @@ s["energy_balance"]["relative_energy_balance"]
 
 - `temperature_by_region`: 영역마다 그 온도 미지수의 최솟값과 최댓값, 넓이(2D) 또는 부피(3D) 가중 평균.
 - `inward_heat_rate`: 이름 붙은 경계마다 들어오는 열(3D는 W). 2D에서는 모든 열률과 유량이 깊이 1 m당 값이며 키가
-  `_per_depth`로 끝납니다(`inward_heat_rate_per_depth` 등).
+  `_per_depth`로 끝납니다(`inward_heat_rate_per_depth` 등). 두 이름이 함께 고정한 점의 열은 그곳에 닿은 변의 길이(3D는 면의 넓이)로
+  둘에 나눕니다. 2026-12-23까지는 먼저 적은 이름에 세어, 흐름 속에 나란한 320 K의 1.5 mm 패드 둘이 적는 순서에 따라 80.9와 48.6,
+  또는 78.8과 50.7 W/m로 나왔습니다. 이제는 어느 순서에서나 79.9와 49.7 W/m입니다. 합은 바뀌지 않았습니다.
 - `solid_to_fluid_heat_rate`와 `solid_balance`: 고체 영역마다 유체에 주는 열과 그 자신의 수지(열원 + 바깥 면으로
   들어온 열 − 유체로 간 열, 가장 큰 항에 대한 비).
 - 유동 경계마다 `outward_enthalpy_flow`, `volumetric_flow_rate`, `mean_pressure`; `pressure_drop`(유입 경계의 유량

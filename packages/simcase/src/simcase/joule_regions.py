@@ -110,7 +110,7 @@ def run_region_joule(doc, verbose=True, *, mesh_limits=None):
     arrays = result_arrays(mesh, electric, fixed, regions=mesh.regions, heat=heat, heat_fixed=held)
     balance = electric_balance(electric, fixed, mesh)
     balance['outward_current_per_depth'] = outward_terminal_currents(electric, fixed_by,
-                                                                     doc.si['physics'][name]['prescribed_electric_potential'])
+                                                                     doc.si['physics'][name]['prescribed_electric_potential'], mesh)
     balance.update(heat_balance(coupled, held, mesh))
     metadata = summary_03(doc, result_format=RESULT_FORMAT, field_layout=FIELD_LAYOUT, arrays=arrays, balance=balance,
                           timings={'mesh': t_mesh, 'solve': t_solve}, mesh=mesh, depth=depth_03(doc),
