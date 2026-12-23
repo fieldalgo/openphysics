@@ -144,6 +144,10 @@ Newton 잔차와 반복 수.
 `prescribed_concentration` 경로에 이 경고가 붙습니다. `simcase validate`에서는 영역의 변에 대해, `simcase run`에서는 모든 태그
 경계에 대해 냅니다. 이류형에는 그곳의 유입 값이 필요하며, 없으면 Newton이 멈출 수 있습니다.
 
+**`W-NEGATIVE-CONCENTRATION`.** 정상 결과나 어느 출력 시각에서든 화학종의 풀린 농도가 엔진의 허용치(가장 큰 |c|의
+`1e-3`)보다 더 0 아래로 내려가면, 문서의 `physics.<이름>.species.<화학종>`에 가장 낮은 값과 함께 이 경고가 붙습니다.
+`simcase run --strict`는 이 경고를 승인하지 않으면 3으로 끝납니다(결과는 기록됨).
+
 ## 검증
 
 기준은 코드보다 먼저 등록했습니다(해석기는 [엔진 검증](../galerkin/species_transport.md#검증)). 시험은

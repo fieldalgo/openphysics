@@ -160,6 +160,11 @@ concentration nor a mass transfer there, the document gets this warning at the b
 `prescribed_concentration` path: in `simcase validate` for the domain sides, and in `simcase run` for every tagged
 boundary. The advective form needs an inlet value there, or Newton can stall.
 
+**`W-NEGATIVE-CONCENTRATION`.** When the solved concentration of a species falls below zero by more than the
+engine's tolerance (`1e-3` of the largest |c|), in a steady result or at any output time, the document gets this
+warning at `physics.<name>.species.<species>`, with the lowest value. `simcase run --strict` then exits 3 (the
+results are written) unless it is acknowledged.
+
 ## Validation
 
 The criteria were registered before the code ([engine validation](../galerkin/species_transport.md#validation) for

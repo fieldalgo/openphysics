@@ -658,3 +658,20 @@ def test_review_a_zero_order_sink_is_refused_by_name_before_meshing():
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data).validate()
     assert error.value.path == "physics.s.species.B" and "species 'B' has no sink" in str(error.value)
+
+
+def test_a_negative_concentration_from_the_engine_is_w_negative_concentration():
+    """2A -> 0 entering an unresolved strip from c = 1 undershoots; the engine's NegativeConcentrationWarning becomes
+    W-NEGATIVE-CONCENTRATION at the species, so ``run --strict`` sees it (a warning without a code was lost)."""
+    data = base()
+    entry = data["physics"]["s"]
+    entry["species"] = {"A": {"diffusion_coefficient": "1e-7 m^2/s"}}
+    entry["prescribed_concentration"] = {"left": {"A": "1 mol/m^3"}}
+    entry["reactions"] = [{"stoichiometry": {"A": -2}, "forward_rate_constant": "1 m^3/(mol s)"}]
+    entry["initial_concentration"] = {"A": "0 mol/m^3"}
+    data["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 1]}}
+    doc = Document.from_dict(data)
+    run(doc, verbose=False)
+    found = [d for d in doc.diagnostics if d.code == "W-NEGATIVE-CONCENTRATION"]
+    assert [d.path for d in found] == ["physics.s.species.A"], doc.diagnostics
+    assert "below zero" in found[0].message

@@ -751,6 +751,7 @@ def run(doc, verbose=True):
     start = time.perf_counter()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", st.InflowWithoutInletValueWarning)
+        warnings.simplefilter("always", st.NegativeConcentrationWarning)
         try:
             solved = st.solve_species_transport(mesh, **kwargs)
         except st.SpeciesTransportConvergenceError as exc:
@@ -764,8 +765,12 @@ def run(doc, verbose=True):
             problem_tags = _warned_tags(str(w.message))
             for tag, missing in problem_tags.items():
                 inflow_warning(doc, path, tag, missing)
+        elif issubclass(w.category, st.NegativeConcentrationWarning):
+            # a warning without a code is lost for ``run --strict``: it is W-NEGATIVE-CONCENTRATION at each species
+            for nm in _negative_species(str(w.message)):
+                _note(doc, "W-NEGATIVE-CONCENTRATION", f"{path}.species.{nm}", str(w.message))
     for w in caught:
-        if not issubclass(w.category, st.InflowWithoutInletValueWarning):
+        if not issubclass(w.category, (st.InflowWithoutInletValueWarning, st.NegativeConcentrationWarning)):
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     timings = {"mesh": mesh_seconds, "solve": seconds + (0.0 if flow is None else flow.seconds)}
     if flow is not None:
@@ -775,6 +780,12 @@ def run(doc, verbose=True):
     if verbose:
         print("\n".join(result.log))
     return result
+
+
+def _negative_species(message):
+    """The species named by the engine's ``NegativeConcentrationWarning`` text (``'A' to -0.18 mol/m^3, ...``)."""
+    import re
+    return re.findall(r"'([^']+)' to -", message)
 
 
 def _warned_tags(message):
