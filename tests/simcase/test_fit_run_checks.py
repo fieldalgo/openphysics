@@ -3,7 +3,8 @@
 * F23: a plane-strain cantilever of a nearly incompressible rubber (nu 0.495) warns W-MAGNITUDE at every run; the
   fit carries the code, names it beside the interval while it is unacknowledged, and strict refuses the first run;
 * F24: P1 radiation across a thin grey gas (W-RADIATION-THIN), the same;
-* F25: a document fit says that mesh and time-step error are not in its interval; a callable fit does not.
+* F25: a document fit says that mesh and time-step error are not in its interval; a callable fit does not;
+* F33: a dimensionless leaf (a Poisson ratio) takes its bounds as bare numbers or numeric strings.
 
 F23 (d) and F24 (c) are the review's own cases (amendment 5b): a 1 mm P1 cantilever whose fitted E is 7.06 against a
 truth of 10 (locking: the interval note says that such error is not in the interval), and a P1 gas fitted to a
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import copy
 import json
+from fractions import Fraction
 
 import pytest
 
@@ -190,3 +192,48 @@ def test_f23d_f24c_the_reviews_lost_warnings_are_carried_and_strict_refuses_them
         fit(spec, model=document, strict=True, on_run=lambda point, summary: runs.append(point))
     assert caught.value.code == "E-FIT-STRICT" and len(runs) == 1
 
+
+# -- F33: a dimensionless leaf takes a bare number or a numeric string (point 5) ----------------------------------
+
+CANTILEVER_03 = copy.deepcopy(CANTILEVER)
+CANTILEVER_03["materials"]["rubber"]["poisson_ratio"] = 0.3
+
+
+@pytest.mark.parametrize("lower, upper, start", [(0.1, 0.45, 0.2), ("0.1", "0.45", "0.2"), (0.1, "0.45", 0.2)])
+def test_f33_a_poisson_ratio_takes_numbers_and_numeric_strings_as_bounds(lower, upper, start):
+    from simcase import fit_check
+    nu = {"name": "nu", "path": "materials.rubber.poisson_ratio", "lower": lower, "upper": upper, "start": start}
+    checked = fit_check({"parameters": [nu], "data": cantilever_rows(CANTILEVER_03)}, CANTILEVER_03)
+    (p,) = checked["parameters"]
+    assert (p.lower, p.upper, p.start) == (Fraction(1, 10), Fraction(9, 20), Fraction(1, 5)) and p.unit == "1"
+
+
+@pytest.mark.parametrize("bad, words", [("0.1 1", "never written"), ("0_1", "not a unit spelling"),
+                                        ("nan", "does not start with a number"), (float("nan"), "not finite"),
+                                        (True, "a number"), ("0.6", "0.5"), (0.6, "0.5")])
+def test_f33_a_dimensionless_bound_that_is_not_a_number_in_its_domain_is_refused(bad, words):
+    nu = {"name": "nu", "path": "materials.rubber.poisson_ratio", "lower": bad, "upper": 0.45, "start": 0.3}
+    with pytest.raises(FitError) as caught:
+        fit({"parameters": [nu], "data": cantilever_rows(CANTILEVER_03)}, model=CANTILEVER_03)
+    assert caught.value.path == "parameters[0].lower" and words in str(caught.value)
+
+
+def test_f33_a_fit_of_the_poisson_ratio_recovers_it():
+    nu = {"name": "nu", "path": "materials.rubber.poisson_ratio", "lower": "0.1", "upper": "0.45", "start": "0.2"}
+    rows = cantilever_rows(CANTILEVER_03)
+    for row in rows:
+        row["sigma"] = 1e-3 * row["value"]
+    result = fit({"parameters": [nu], "data": rows}, model=CANTILEVER_03)
+    (p,) = result.parameters
+    assert result.status == "converged" and p["unit"] == "1"
+    assert abs(p["value"] - 0.3) <= 3 * p["standard_error"] and p["interval"] is not None
+
+
+def test_f23_a_warning_only_some_runs_give_is_not_marked_as_the_last_runs():
+    # nu fitted from 0.495 (W-MAGNITUDE) down to the data's 0.3 (no warning): the start's runs warn, the last does not
+    nu = {"name": "nu", "path": "materials.rubber.poisson_ratio", "lower": 0.25, "upper": 0.499, "start": 0.495}
+    result = fit({"parameters": [nu], "data": cantilever_rows(CANTILEVER_03)}, model=CANTILEVER)
+    assert result.status == "converged" and abs(result.parameters[0]["value"] - 0.3) < 1e-3
+    (w,) = [w for w in result.run_warnings if w["code"] == "W-MAGNITUDE"]
+    assert w["last_run"] is False and 0 < w["runs"] < result.evaluations
+    assert "unacknowledged in the last run" not in result.report()
