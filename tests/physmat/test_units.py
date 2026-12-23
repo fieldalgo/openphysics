@@ -927,10 +927,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-TRACE-LIMITED of simcase's tracing documents, a trace stopped at a limit or outside its model's range: 91 until
     # then. W-PRESTRESS-SUPPORT-RELEASED and W-PRESTRESS-UNSTABLE of mechanics.prestressed_modes3d (a hold of the static
     # solve that is let go; a static state that has buckled on its own supports): 93 until then.
-    # W-LARGE-STATIC-DEFORMATION of mechanics.rotating_modes3d (the static shape is outside the chosen form's range): 95.
-    assert len(codes) == 96
+    # W-LARGE-STATIC-DEFORMATION of mechanics.rotating_modes3d (the static shape is outside the chosen form's range): 95 until
+    # then. W-ITERATION-LIMIT of the topology kinds (an optimization that stopped before it converged): 96 until then.
+    assert len(codes) == 97
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 36
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 37
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
