@@ -61,6 +61,9 @@ touch, a third region at the interface, and a crack that covers all of it.
 The path also stops with `E-PATH-STOPPED` where the layers come apart completely and no support holds one of them, because the position of
 that layer is then undetermined. End the path before that displacement, or give both layers a support.
 
+**On a kept mesh.** `simcase.solve_cohesive3d(document, mesh)` solves on the mesh of `simcase.build_thermal3d_mesh`, with the same bits as
+`simcase.run`. Its `on_step(done, count)` is called after each converged step; an exception it raises cancels the run.
+
 ## Results
 
 `fields.npz` holds the mesh with the interface nodes twice, `interface_lower_faces` and `interface_upper_faces`,
