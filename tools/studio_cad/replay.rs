@@ -613,9 +613,8 @@ fn main() {
     let result = survey_form.and_then(|()| plc::Request::parse(others)).and_then(|request| {
         read_input(&mut raw).and_then(|()| document::read_keyed(&raw)).and_then(|(doc, keys, geometry)| {
             // the server's limit on this request, which bounds the defeature's search (defeature.rs)
-            let base = if request.is_some() { 30.0 } else { 20.0 };
             let text: usize = doc.files.iter().map(|f| f.text.len()).sum();
-            let limit_s = base + 3.0 * text as f64 / (1024.0 * 1024.0);
+            let limit_s = step::request_limit_s(text);
             defeature::set_time_limit(started, limit_s);
             // and an import's second read (analytic.rs)
             analytic::set_time_limit(started, limit_s);
