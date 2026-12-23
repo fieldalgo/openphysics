@@ -1,0 +1,102 @@
+# Electrostatic actuation and pull-in (2D)
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/electrostatic_actuation.md)
+
+[Documentation home](../../README.md)
+
+`galerkin.electrostatic_actuation` couples an elastic electrode with the electric field in the gap below it, per metre
+of depth. It gives the deflection at a voltage, the voltage–displacement curve, and the pull-in voltage above which
+the electrode has no equilibrium and snaps to the ground.
+
+```python
+from galerkin.electrostatic_actuation import electrostatic_actuation_path_2d, solve_electrostatic_actuation_2d
+
+# mesh: regions "solid" (the beam) and "gap"; boundary_edges "clamps" on the beam and "ground" on the gap
+model = dict(youngs_modulus=169e9, poisson_ratio=0.06, ground=mesh.boundary["ground"],
+             prescribed_displacement={"clamps": (0, 0)})
+curve = electrostatic_actuation_path_2d(mesh, **model)
+curve.pull_in_electric_potential                      # V, or None
+curve.travel, curve.electric_potential, curve.stable  # the curve, also past pull-in
+state = solve_electrostatic_actuation_2d(mesh, electric_potential=[5.0, 10.0], **model)
+state.displacement                                    # (2, N + E, 2) m
+```
+
+## Method
+
+- **Solid:** plane-strain St. Venant–Kirchhoff on P2 triangles in the reference configuration. The solid is a conductor
+  at the voltage V.
+- **Gap:** P2 potential on the deformed gap, pulled back to the reference mesh: W* = ½∫ε J|F^(−T)∇φ|². A Laplace
+  extension moves the interior of the gap with the surface (element stiffness 1/area).
+- **Coupling:** both follow from one potential, U − W*, with the extension held by a multiplier. Newton's method uses the
+  exact tangent. The force on the solid is the exact derivative of the discrete co-energy, not the sum of
+  [one layer of nodal forces](electrostatic_force.md#corners-and-the-one-layer-sum).
+- **Curve:** pseudo-arc-length steps from V = 0. Pull-in is the first maximum of V, located by root finding on the
+  slope along the arc. A requested voltage is found on the curve before that maximum, never by a jump.
+- **Stability:** at every state the eigenvalues of the solid's tangent nearest zero, with field and gap condensed.
+
+**What is refused.** No unconverged or unstable state is returned as an answer:
+
+| Error | When |
+|---|---|
+| `PullInError` | the requested voltage is above pull-in, or the state there is unstable; `path` holds the curve |
+| `ActuationConvergenceError` | the curve cannot be continued (an element folds, Newton's method fails at the smallest step, or no end is reached in 2000 states); `path` holds the converged part |
+| `ValueError` | invalid input: a part of the solid free to move rigidly, a ground that touches the solid, … |
+
+## Inputs
+
+| Argument | Meaning |
+|---|---|
+| `mesh` | a `Mesh` with exactly two regions, `solid_region` ("solid") and `gap_region` ("gap") |
+| `youngs_modulus`, `poisson_ratio` | constants, E > 0, ν in (−1, 0.5) |
+| `relative_permittivity` | of the gap, a constant (1) |
+| `ground` | node ids of the grounded electrode on the exterior boundary of the gap |
+| `prescribed_displacement` | `{tag of the solid: (0 or None, 0 or None)}`: 0 holds a component, None frees it |
+| `sliding_boundary` | tags of straight gap walls along which the gap's mesh slides, as on the side of a unit cell |
+| `mesh_stiffness`, `arc_step` | the gap extension, "area" or "uniform"; the largest arc step in units of the gap (0.05) |
+| `electric_potential` | (solve) a voltage or an increasing sequence |
+| `maximum_travel`, `electric_potential` | (path) where the curve ends: surface displacement over gap (0.6), a voltage (None) |
+
+Elastic stresses are singular at a clamped edge. Refine the mesh into those corners: on the beams below, a uniform mesh
+with two elements through the thickness leaves 0.1 to 0.6 % in the pull-in voltage.
+
+## Validation
+
+The criteria were registered before the code. Measured on Linux, Python 3.12, NumPy 2.5.4, SciPy 1.18.1.
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| B1, elastic column over a gap, scalar equation, g/H = 0.01, 0.1, 1, to 0.8 of the gap | V, charge and pull-in voltage ≤ 1e-9; pull-in displacement ≤ 1e-6 | ≤ 2.6e-13; ≤ 9.1e-8. Pull-in at 0.3344, 0.3443, 0.4241 of the gap (1/3 as g/H → 0) | met |
+| B2, clamped–clamped beam, g/h = 1/3, h/L = 1/20, 1/40, 1/80, against the beam equation with stretching | order ≥ 1.7 in h/L; ≤ 0.3 % at 1/80 | ν = 0: −1.28, −0.30, −0.068 % (order 2.09, 2.14); ν = 0.3: −1.41, −0.29, −0.039 % (2.30, 2.89) | met |
+| B3, cantilever with its tip field, against the beam equation without fringe | falls; ≤ 2 % at h/L = 1/80 | −1.08, −0.51, −0.25 % | met |
+| B4, residual against differences of the potential; symmetry of the condensed tangent | ≤ 1e-6; ≤ 1e-10 | within 1e-6 of the force terms; 5.0e-11 | met |
+| B5, maximum of V against the zero of the stiffness eigenvalue; two arc steps | V to 1e-6; to 1e-8 | 2e-16; 1e-15 | met |
+| B6, staggered scikit-fem solve on moved meshes, h/L = 1/20, at 0.5 and 0.9 of pull-in | midpoint ≤ 0.1 % on the finest mesh, falling | 0.85, 0.089, 0.014 %; 1.33, 0.12, 0.004 % | met |
+| B7, pull-in voltage of the B2 beam on three meshes | changes fall, last ≤ 1e-4 | 3.5e-4, 6.0e-5 | met |
+| B8, 0.999 and 1.001 of pull-in; folding gap; failing step | a stable state; typed errors | as registered | met |
+| B9, lengths 1e-9 to 1e3 m, E = 1 and 1e12 Pa | same nondimensional curve to 1e-9 | below 1e-9 | met |
+| B11, a structure too stiff to pull in below the requested voltage | no pull-in reported | None | met |
+| B12, gap extension "area" against "uniform" | change of the pull-in voltage ≤ B7's last change | 6e-12 (finest), 3e-11 (coarsest) | met |
+
+- **B2.** The difference is physical: the beam equation has no shear. Its estimate, −4.8 (h/L)² for ν = 0 and −6.9 (h/L)²
+  for ν = 0.3, matches the ν = 0 values to about 10 %. For ν = 0.3 a second, opposite term of first order in h/L appears;
+  the likely cause, not verified, is that the clamp also blocks the beam's Poisson contraction.
+- **B3.** The cantilever's difference is of first order: the real fringe field at the tip, which the beam equation lacks.
+- **Not a gate.** No published static 2D pull-in value could be confirmed at its source, so none is used.
+
+Fault injections: a reversed force, an unmoved gap, ν left out and linear strain in place of Green–Lagrange fail the column
+check. Leaving the interior-mesh part out of the force on the solid is caught by B4 only: it changes the cantilever's
+pull-in voltage by 0.07 to 0.09 %, too little for B3.
+
+Tests: `tests/galerkin/test_electrostatic_actuation.py` (37 s, and four slow tests, 2.4 min).
+
+## Limits
+
+- **Large compression.** The solid is geometrically nonlinear, but its material law is linear (St. Venant–Kirchhoff). It is
+  wrong at large strain and softens unphysically under strong compression.
+- **Soft, thick layers.** When the gap is about as deep as the solid is thick, the surface can lose its stability to
+  ripples before V reaches its maximum (for the column with g = H, at 0.93 of it). `stable` turns false there and a
+  requested voltage is refused; `pull_in_index` still marks the maximum. For g/H ≤ 0.1 the two coincide in the cases above.
+- Two maxima of V within one arc step would be missed; reduce `arc_step` if in doubt.
+- The curve follows the equilibrium that starts at V = 0. It does not switch to a bifurcating branch.
+- No contact after pull-in, dynamics, squeeze-film damping, residual stress, deformable dielectric or 3D.
+- One conducting solid and one grounded electrode; the whole surface of the solid on the gap carries the voltage.
