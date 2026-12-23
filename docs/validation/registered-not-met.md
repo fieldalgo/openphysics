@@ -597,6 +597,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Three-dimensional small-strain elasticity: not established: "the preregistered weak-scaling criterion, at most 1.6 from 16^3 to 48^3, is **not met**"
+- **Item** ([Rounding in slender bodies](../packages/galerkin/elasticity3d.md#rounding-in-slender-bodies)): Where the correction settles depends on the factor, hence on the unit and the processor. Cantilevers of ten-node tetrahedra were solved up to a length/thickness of 3000 with four OpenBLAS kernels, in metres and in millimetres. From 4000 on some were refused: 4000 in metres on every kernel at a Poisson ratio of 0.3, 5000 on some. The criterion that metres and millimetres are decided alike is therefore **registered, not met** beyond 3000. No accepted answer that could be checked was more than 2e-7 off; at 7000 and 10,000 five were accepted whose 50-digit reference did not converge, with estimates up to 4.3e-5.
+  - **Cause:** "Where the correction settles depends on the factor, hence on the unit and the processor."
+  - **Next action:** not documented
+  - **Impact:** Three-dimensional small-strain elasticity: not established: "metres and millimetres are decided alike"
 
 ### [elasticity_p2.md](../packages/galerkin/elasticity_p2.md)
 
@@ -809,6 +813,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "so the fine mesh is more distorted"
   - **Next action:** not documented
   - **Impact:** Hexahedral meshes: heat, elasticity, thermal stress and frequencies: not established: "1.86, 0.86 (**the stress order is registered, not met**)"
+- **Item** ([Limits](../packages/galerkin/hexahedra.md#limits)): - The rounding of static solves is corrected, reported and refused as for tetrahedra ([rounding in slender bodies](../packages/galerkin/elasticity3d.md#rounding-in-slender-bodies)): bars 3000 times as long as thick keep the ratio to beam theory they have at 1000 within 5e-5. Beyond, double precision ends at a length that depends on the cells, the supports, the unit and the processor. Cantilevers of 27-node cells were solved up to 3500 and refused at some lengths from 4000 on; those of 8-node cells were solved up to 6000, and at 10,000 solved in metres, 2e-5 off, and refused in millimetres. The criterion that metres and millimetres are decided alike is **registered, not met** there. Bars held at both ends were solved up to 6000.
+  - **Cause:** "Beyond, double precision ends at a length that depends on the cells, the supports, the unit and the processor."
+  - **Next action:** not documented
+  - **Impact:** Hexahedral meshes: heat, elasticity, thermal stress and frequencies: not established: "metres and millimetres are decided alike"
 
 ### [homogenization.md](../packages/galerkin/homogenization.md)
 
@@ -1966,17 +1974,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [homogenization.md](../packages/simcase/homogenization.md)
 
-- **Item** ([As three conductivities](../packages/simcase/homogenization.md#as-three-conductivities)): Check: HK8; Case: the written document is valid, or refused for the missing conductivity; Threshold: all; Measured: **not met in 40 of 42**: they refuse the `orthotropic` record instead
-  - **Cause:** "The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values."
-  - **Next action:** "Since then (post hoc) a stiffness result is refused for every type but the three that read a 3D solid's record, before a document is written."
-  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the written document is valid, or refused for the missing conductivity"
-
-### [homogenization.md](../packages/simcase/homogenization.md)
-
 - **Item** ([Paired sides](../packages/simcase/homogenization.md#paired-sides)): Check: PM5; Case: the same six between runs, where the unmoved cell pairs by itself and keeps its own mesh; Threshold: the same; Measured: **not met in one of 6**: 8.3e-5, 8.9e-5, 2.0e-5; at most 2.0e-5 at 0.01
   - **Cause:** "The difference is what is left when errors 8 to 27 times larger cancel."
   - **Next action:** not documented
   - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the same six between runs, where the unmoved cell pairs by itself and keeps its own mesh"
+- **Item** ([As three conductivities](../packages/simcase/homogenization.md#as-three-conductivities)): Check: HK8; Case: the written document is valid, or refused for the missing conductivity; Threshold: all; Measured: **not met in 40 of 42**: they refuse the `orthotropic` record instead
+  - **Cause:** "The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values."
+  - **Next action:** "Since then (post hoc) a stiffness result is refused for every type but the three that read a 3D solid's record, before a document is written."
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the written document is valid, or refused for the missing conductivity"
 
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
@@ -2018,19 +2023,19 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "compare the sizes from 0.9 mm on under a criterion registered before a new run, with 0.0625 mm as a third size"
   - **Impact:** Delamination of a 2D interface (`mechanics.cohesive2d`): not established: "the error at 0.125 mm no larger than at 0.25 mm"
 
-### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
-
-- **Item** ([Validation](../packages/simcase/mechanics_shell.md#validation)): D3; Check: T1 and T2 of [the table](../packages/simcase/mechanics_shell.md#the-plates-grid), alternating; Criterion: 5e-3 at 64 cells, order ≥ 1.8; Measured: 3.3e-4 and 2.0e-3; T1 1.94 to 2.00; T2 1.89 and 1.95 from 16 cells on. **Registered, not met: order 1.75 for T2 from 8 to 16 cells.** The coarsest grid is not in the asymptotic range yet: the order rises with each refinement, and the default grid does the same (1.80, 1.91, 1.95)
-  - **Cause:** "The coarsest grid is not in the asymptotic range yet"
-  - **Next action:** not documented
-  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "order 1.75 for T2 from 8 to 16 cells"
-
 ### [mechanics_crack3d.md](../packages/simcase/mechanics_crack3d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_crack3d.md#validation)): Check: C3; Case: the same, and falling with h; Threshold: falls; Measured: **registered, not met**: 0.45 % then 0.47 %
   - **Cause:** "the box explains only a part"
   - **Next action:** not documented
   - **Impact:** Stress intensity factors of a crack in a box (`mechanics.crack3d`): not established: "0.45 % then 0.47 %"
+
+### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_shell.md#validation)): D3; Check: T1 and T2 of [the table](../packages/simcase/mechanics_shell.md#the-plates-grid), alternating; Criterion: 5e-3 at 64 cells, order ≥ 1.8; Measured: 3.3e-4 and 2.0e-3; T1 1.94 to 2.00; T2 1.89 and 1.95 from 16 cells on. **Registered, not met: order 1.75 for T2 from 8 to 16 cells.** The coarsest grid is not in the asymptotic range yet: the order rises with each refinement, and the default grid does the same (1.80, 1.91, 1.95)
+  - **Cause:** "The coarsest grid is not in the asymptotic range yet"
+  - **Next action:** not documented
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "order 1.75 for T2 from 8 to 16 cells"
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 

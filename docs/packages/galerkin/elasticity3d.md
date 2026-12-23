@@ -230,6 +230,42 @@ over the solve's right-hand sides, and whether a factorization solved the system
 whose supports reach far, or the fallback after an iteration that was not accepted). It only reports:
 every other field is the same, bit for bit.
 
+### Rounding in slender bodies
+
+In a body much longer than it is thick, the assembled stiffness carries rounding that its own residual does not
+show: the solution can be wrong while the residual is small. A factored solve therefore computes the forces of the
+element stresses, from displacements relative to each element's first node, and solves once more with what is out
+of balance. The size of that correction measures the error. Up to 1e-8 of the largest displacement and 1e-6 of the
+largest strain among similar elements (one region, sizes within a factor of two) linear tetrahedra keep the first
+answer to the bit. Above, the correction is applied and repeated. A solve whose last correction is still above 1e-4
+of the displacement or 1e-2 of the strain is refused: "rounding leaves the displacement unresolved".
+
+Each result has `relative_rounding_estimate` and `relative_strain_rounding_estimate`, the two sizes of the last
+correction. The check costs one more solve per right-hand side: nothing next to a factorization, but twenty small heat loads
+on one `ThermoelasticOperator3D` of 7200 unknowns took 0.8 s instead of 0.3 s. They are `None` where rounding was not checked: linear tetrahedra and hexahedra solved by the
+iteration, and solves with JAX or PyTorch values. The strain's is there because the motion of a large body hides the
+error of a small part: with a whisker 1e-4 of the size of the soft block under it, the uncorrected strain of the
+whisker was 6 % wrong with a displacement estimate of 5e-8.
+
+Where the correction settles depends on the factor, hence on the unit and the processor. Cantilevers of ten-node
+tetrahedra were solved up to a length/thickness of 3000 with four OpenBLAS kernels, in metres and in millimetres. From
+4000 on some were refused: 4000 in metres on every kernel at a Poisson ratio of 0.3, 5000 on some. The criterion that
+metres and millimetres are decided alike is therefore **registered, not met** beyond 3000. No accepted answer that could
+be checked was more than 2e-7 off; at 7000 and 10,000 five were accepted whose 50-digit reference did not converge,
+with estimates up to 4.3e-5.
+
+Bars of 40 cells under their own weight, where solved, against the same mesh solved in 50-digit arithmetic, largest error of the
+displacement over cantilevers and bars held at both ends, in metres and in millimetres:
+
+| Length / thickness | Linear tetrahedra, before | after | Ten-node tetrahedra, before | after |
+|---|---|---|---|---|
+| 1000 | 7.2e-7 | 8.3e-9 | 3.0e-6 | 1.8e-13 |
+| 3000 | 5.9e-6 | 5.9e-15 | 8.5e-3 | 1.9e-12 |
+| 5000 | 1.6e-5 | 7.0e-15 | 2.7e-2 | 5.4e-12 |
+| 10000 | 9.0e-5 | 7.7e-15 | 9.6e-2 held at both ends; the cantilever meaningless | 7.3e-12; the cantilever is refused |
+
+This is rounding only. Linear tetrahedra still lock in bending, and the correction does not change that.
+
 ### Without a factorization (`direct_fallback=False`)
 
 `solve_elasticity_3d` and `solve_thermoelasticity_3d` take `direct_fallback`, `True` by default: the
