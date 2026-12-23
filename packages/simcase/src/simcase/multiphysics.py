@@ -46,6 +46,7 @@ import numpy as np
 from physmat import units
 from physmat.units import Diagnostic, Suggestion
 
+from .checks import GRADING_UNUSED, reads_grading
 from .diagnostics import DiagnosticList, DocumentError
 from .reader import display_path
 
@@ -224,13 +225,15 @@ def resolve_envelope(tree: dict, result) -> Any:
         return result
     incoming = _coupled_inputs(tree)
     views = {}
+    grading_read = any(reads_grading(kind) for kind in kinds)       # one entry that grades its mesh is enough
     complexes = {}          # the views read one geometry block: its region complex is evaluated once
     for name, entry in physics.items():
         view = _view_tree(tree, name, kind_of_type(entry["type"]))
         views[name] = resolve.resolve_tree(view, from_python=False,
                                            coupled_inputs=incoming.get(name, frozenset()),
                                            geometry_complexes=complexes)
-        _merge_diagnostics(result.diagnostics, views[name].diagnostics)
+        _merge_diagnostics(result.diagnostics, [d for d in views[name].diagnostics
+                                                if not (d.code == GRADING_UNUSED and grading_read)])
     result.views = views
     if result.diagnostics.errors:
         return result
