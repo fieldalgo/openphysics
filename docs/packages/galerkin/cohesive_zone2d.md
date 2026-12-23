@@ -13,11 +13,22 @@ damage of every interface element, the delaminated and process-zone lengths, and
 dissipated energy, the external work and the strain energy.
 
 ```python
+import numpy as np
+from galerkin import Mesh, rectangle_mesh
 from galerkin.cohesive_zone2d import (CohesiveLaw2D, solve_cohesive_zone_2d,
                                       split_mesh_at_interface)
 
+base = rectangle_mesh(30e-3, 4e-3, 60, 8)                  # two arms, each 2 mm thick, bonded along y = 2 mm
+left, middle = base.boundary_edges["left"], 2e-3
+edges = {**base.boundary_edges, "top_end": left[base.nodes[left, 1].mean(axis=1) > middle],
+         "bottom_end": left[base.nodes[left, 1].mean(axis=1) < middle]}
+above = base.nodes[base.triangles].mean(axis=1)[:, 1] > middle
+two_region_mesh = Mesh(base.nodes, base.triangles, base.boundary, edges, above.astype(int), ["lower", "upper"])
+
 mesh, interface = split_mesh_at_interface(two_region_mesh, lower_region="lower",
                                           upper_region="upper")
+precrack = (mesh.nodes[interface.lower_edges].mean(axis=1)[:, 0] < 10e-3).astype(float)   # open over the first 10 mm
+steps = np.concatenate([[0.02e-3, 0.04e-3], np.arange(0.05e-3, 0.3e-3, 0.01e-3)])         # m, the opening at the end
 law = CohesiveLaw2D(cohesive_stiffness=1e16, cohesive_normal_strength=30e6,
                     cohesive_shear_strength=42.4e6, mode_i_fracture_energy=300.0,
                     mode_ii_fracture_energy=600.0, mixed_mode_exponent=2.0)

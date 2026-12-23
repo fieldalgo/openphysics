@@ -21,14 +21,19 @@ q.n = 0 on unselected natural edges (insulation by default)
 ## API와 SI 단위
 
 ```python
+from galerkin.mesh import rectangle_mesh
 from galerkin.thermal import solve_steady_heat
 
+mesh = rectangle_mesh(0.1, 0.02, 20, 4)                # m. 변은 "left", "right", "bottom", "top"
+held = {int(n): 350.0 for n in mesh.boundary["left"]}  # 절점 번호: K
+held.update({int(n): 300.0 for n in mesh.boundary["right"]})
 result = solve_steady_heat(
     mesh,
     thermal_conductivity=12.0,
-    prescribed_temperature={0: 350.0, 1: 300.0},  # Example node IDs; select actual boundary nodes.
+    prescribed_temperature=held,
     heat_source_density=0.0,
 )
+print(result.reaction_heat_rate_per_depth[mesh.boundary["left"]].sum())    # 120 W/m = k (350 - 300) 0.02 / 0.1
 ```
 
 | 입력 | 계약/단위 |

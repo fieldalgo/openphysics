@@ -10,6 +10,17 @@
 ## API와 단위
 
 ```python
+import numpy as np
+from galerkin import Mesh, annulus_mesh
+from galerkin.thermal import enclosure_view_factors, solve_steady_heat
+
+inner, outer = annulus_mesh(0.02, 0.03, 2, 16), annulus_mesh(0.05, 0.06, 2, 16)     # 진공 틈을 둔 두 관, 단위 m
+shift = inner.num_nodes
+mesh = Mesh(np.vstack([inner.nodes, outer.nodes]), np.vstack([inner.triangles, outer.triangles + shift]), {},
+            {"inner_out": inner.boundary_edges["outer"], "outer_in": outer.boundary_edges["inner"] + shift})
+fixed = {**{int(n): 800.0 for n in inner.boundary["inner"]},
+         **{int(n) + shift: 300.0 for n in outer.boundary["outer"]}}
+
 result = solve_steady_heat(
     mesh, thermal_conductivity=3.0, prescribed_temperature=fixed,
     enclosure_radiation={"inner_out": (0.7, 300.0), "outer_in": (0.45, 300.0)},  # (방사율, 주변 K)
