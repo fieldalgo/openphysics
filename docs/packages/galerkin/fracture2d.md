@@ -98,8 +98,8 @@ The thermal path's own limits:
 
 - 2D, P1, small strain, homogeneous isotropic linear elasticity around the tip, a straight crack inside the annulus.
 - No interface (bimaterial) crack, the delamination case.
-- No crack growth or fatigue law.
-- No 3D crack front.
+- No crack growth here: [crack_growth](crack_growth.md) takes a table of K values.
+- 2D only: for a 3D crack front see [fracture3d](fracture3d.md).
 - On quasi-uniform meshes, J and K converge at first order in h: the crack-tip singularity limits every element order. Quarter-point and enriched elements are not provided.
 
 ## Validation
