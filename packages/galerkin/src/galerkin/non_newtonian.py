@@ -440,6 +440,7 @@ def _laws_per_element(mesh, viscosity_model):
 
 class _Problem(_ns_common.NavierStokes):
     """The Navier–Stokes system with the viscous block assembled at the quadrature points."""
+    solver = "Non-Newtonian"
 
     def __init__(self, mesh, density, laws, law_index, temperature, prescribed, traction, force):
         start = np.array([_start_viscosity(law) for law in laws])[law_index]
@@ -584,7 +585,7 @@ def _newton(problem, laws, state, gauge, free, history, velocity=True):
         mu_, _d = problem.viscosity(gamma_, laws)
         return _residual(problem, problem.viscous_matrix(mu_), u_, p_, m_, gauge, free)
 
-    settled = _flow_residual.Settled(problem, "Non-Newtonian")
+    settled = _flow_residual.Settled(problem)
 
     def done():
         return r <= _TOLERANCE and (not velocity or settled(u))
