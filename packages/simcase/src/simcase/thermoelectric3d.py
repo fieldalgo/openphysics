@@ -853,8 +853,8 @@ class Thermoelectric3DRunResult:
                   for k, a in self.arrays().items()}
 
         def material(prop, record):
-            if not isinstance(record, dict):
-                return vo(record, prop)
+            if not isinstance(record, dict) or "model" not in record:     # a number, or what the solve does not read
+                return results_common.material_summary({"": {prop: record}})[""][prop]
             if record["model"] == "temperature_table":
                 return {"model": "temperature_table", "temperature": ta(record["temperature"], "temperature"),
                         "values": ta(record["values"], prop)}
