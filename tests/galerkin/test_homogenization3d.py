@@ -346,3 +346,20 @@ def test_t7_matches_stored_scikit_fem_values():
     c = homogenize_elasticity(s, youngs_modulus={"matrix": 3e9, "inclusion": 70e9},
                               poisson_ratio={"matrix": 0.35, "inclusion": 0.22}).elasticity_tensor
     assert _rel(c, SKFEM["sphere_elasticity"]) <= 1e-10
+
+
+@pytest.mark.parametrize("shift", [2.0 ** -3, 4.0])
+def test_a_cell_far_from_the_origin_gives_the_same_result(shift):
+    """As in 2D: a 3 um cell on a grid of 2^-21 m, moved exactly; only the engine can make a difference."""
+    def results(at):
+        base = box_mesh(6.0, 6.0, 6.0, 6, 6, 6)
+        c = base.nodes[base.tets].mean(axis=1)
+        inside = np.linalg.norm(c - 3.0, axis=1) < 1.9
+        m = _with_regions(Mesh3D(np.round(base.nodes) * 2.0 ** -21 + at * np.array([1.0, -0.5, 0.25]), base.tets, {}),
+                          inside, ["matrix", "inclusion"])
+        k = homogenize_conductivity(m, thermal_conductivity={"matrix": 0.2, "inclusion": 400.0})
+        e = homogenize_elasticity(m, youngs_modulus={"matrix": 3e9, "inclusion": 70e9},
+                                  poisson_ratio={"matrix": 0.35, "inclusion": 0.22})
+        return k.thermal_conductivity, k.temperature, k.heat_flux, e.elasticity_tensor, e.displacement, e.stress
+    for far, near in zip(results(shift), results(0.0)):
+        assert _rel(far, near) <= 1e-12
