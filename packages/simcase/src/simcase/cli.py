@@ -233,7 +233,7 @@ def _run(args, doc) -> int:
 
 
 #: warnings a kind raises after its solve (the document's own warnings are checked before it)
-LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-FREQUENCY-ROUNDING", "W-MODEL-ERROR"})
+LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-FREQUENCY-ROUNDING", "W-MODEL-ERROR", "W-NO-EFFECT"})
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------
