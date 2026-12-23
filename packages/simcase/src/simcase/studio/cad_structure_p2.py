@@ -389,9 +389,11 @@ def place(volume_mesh, inputs):
     return dict(volume_mesh, nodes_m=cad_replay._packed(placed.nodes, "<f8")), placed
 
 
-def run(mesh, inputs, el, report, kept, lifted):
+def run(mesh, inputs, el, report, kept, lifted, whole=None):
     """``cad_structure.solve`` at order 2: ``{solver_version, values, field, surface, mesh}`` or a refusal. A
-    thermo_structural study solves its own steady heat on the same ten-node mesh first (section 15.1)."""
+    thermo_structural study solves its own steady heat on the same ten-node mesh first (section 15.1). ``whole``
+    (the ten-node mesh of every body) when the study lists its bodies (cad_document_v16.md section 18.3): the heat is
+    solved on it and read at the listed bodies' nodes and edge nodes."""
     from . import cad_replay
     from . import cad_study as study_runs
     from .cad_structure import _elastic_refusal, _maps
@@ -401,9 +403,11 @@ def run(mesh, inputs, el, report, kept, lifted):
         report("heat")
         heat_inputs = dict(inputs, study=inputs["heat_study"], kind=inputs["heat_study"]["kind"])
         try:
-            temperature, values["heat"] = _kept_heat(lifted, heat_inputs, kept)
+            temperature, values["heat"] = _kept_heat(lifted if whole is None else whole, heat_inputs, kept)
         except ValueError as exc:
             return study_runs.heat_refusal(exc)
+        if whole is not None:
+            temperature = temperature[listed_nodes(lifted, whole)]
     report("structure")
     try:
         solved = solve(lifted, el, temperature)
@@ -576,6 +580,22 @@ def unsolved_refusal(exc, unknowns, factor_check=None):
                             **({} if factor_check is None else dict(factor_check=factor_check["method"])),
                             **({"factor_check_reason": factor_check["reason"]} if factor_check
                                and "reason" in factor_check else {})))
+
+
+def listed_nodes(lifted, whole):
+    """Each node of a listed bodies' ten-node mesh (``lifted``, on ``cad_study.Mesh.listed``) as a node of the whole
+    model's (``whole``): its vertices through the listed mesh's ``whole`` numbers, its edge nodes through the edge
+    of the whole mesh with the same two vertices."""
+    vertices = lifted.mesh.whole
+    ends = np.sort(vertices[lifted.edges], axis=1)
+    known = np.sort(whole.edges, axis=1)
+    scale = int(len(whole.mesh.nodes))
+    order = np.argsort(known[:, 0] * scale + known[:, 1])
+    keys = (known[:, 0] * scale + known[:, 1])[order]
+    at = np.searchsorted(keys, ends[:, 0] * scale + ends[:, 1])
+    if not (np.all(at < len(keys)) and np.array_equal(keys[np.minimum(at, len(keys) - 1)], ends[:, 0] * scale + ends[:, 1])):
+        raise RuntimeError("an edge of the listed bodies is not an edge of the whole mesh")
+    return np.concatenate([vertices, len(whole.mesh.nodes) + order[at]])
 
 
 def _kept_heat(lifted, heat_inputs, kept):
