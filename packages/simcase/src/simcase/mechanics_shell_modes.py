@@ -19,7 +19,7 @@ import time
 
 import numpy as np
 
-from . import mechanics_shell as shell
+from . import mechanics_shell as shell, prestress_notes
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -63,7 +63,6 @@ BUCKLING_SCOPE = ("linear buckling of the perfect shape: nothing after the first
                   "factor is another solution of the same linear problem and not a later event, and imperfections can "
                   "make the real structure buckle at a much lower load")
 BUCKLING_SHORT = "linear buckling of the perfect shape; nothing after the first buckling is solved"
-SUPPORT_RELEASED = "W-PRESTRESS-SUPPORT-RELEASED"
 LOAD_ON_SUPPORT = "W-LOAD-ON-SUPPORT"
 PRESSURE_NOTE = ("the pressure keeps its direction as the shell buckles; a pressure that follows the surface can "
                  "buckle it earlier (a long cylinder at 3/4 of the factor found here)")
@@ -175,7 +174,7 @@ def validate_shell_modes(doc) -> None:
         _check_shell_loads(doc, p, path)
     shell.check_study(doc, kind)
     if kind == SHELL_BUCKLING:
-        _warn_holds(doc, p, path)
+        _warn_holds(doc, p)
 
 
 def _check_density(doc, p, path, kind):
@@ -225,39 +224,25 @@ def _held_components(holds, closed):
     return out
 
 
-def _warn(doc, path, code, key, message):
-    """A warning at ``path.key``, once, acknowledged by the entry's ``accept``."""
-    from physmat.units import Diagnostic
-
-    from .diagnostics import acknowledge
-    if any(d.code == code and d.message == message for d in doc.diagnostics):
-        return
-    found = Diagnostic(code, f"{path}.{key}", message)
-    reason = (doc.data["physics"][_entry(doc)[0]].get("accept") or {}).get(code)
-    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
-
-
-def _warn_holds(doc, p, path):
+def _warn_holds(doc, p):
     """Warn of holds of the static solution that buckling releases, and of edge forces on held components."""
     closed = shell.surface_ranges(doc)[2]
     held = _held_components(p["held"], closed)
     static = _held_components(p["prestress_held"], closed) if "prestress_held" in p else held
 
-    def listed(chosen):
-        return "; ".join(f"{side}: {', '.join(c for c in shell.SHELL_COMPONENTS if c in comps)}"
-                         for side, comps in chosen.items() if comps)
-    released = listed({side: comps - held.get(side, set()) for side, comps in static.items()
-                       if not closed or side in p.get("prestress_held", {})})
-    if released:
-        _warn(doc, path, SUPPORT_RELEASED, "prestress_held", (
-            f"prestress_held holds {released} and held does not: the reaction of the static solution there is taken to "
-            "stay on as a constant load when that hold is released; without such a load the prestress would change and "
-            "this result does not apply"))
+    def words(chosen):
+        return {side: [c for c in shell.SHELL_COMPONENTS if c in comps] for side, comps in chosen.items() if comps}
+
+    name = _entry(doc)[0]
+    prestress_notes.warn_released(doc, name, "prestress_held", "held", words(
+        {side: comps - held.get(side, set()) for side, comps in static.items()
+         if not closed or side in p.get("prestress_held", {})}))
     loads = p.get("line_force_density") or {}
-    unused = listed({side: {c for c, f in zip(("ux", "uy", "uz"), force) if f != 0} & static.get(side, set())
-                     for side, force in loads.items()})
+    unused = "; ".join(f"{side}: {', '.join(comps)}" for side, comps in words(
+        {side: {c for c, f in zip(("ux", "uy", "uz"), force) if f != 0} & static.get(side, set())
+         for side, force in loads.items()}).items())
     if unused:
-        _warn(doc, path, LOAD_ON_SUPPORT, "line_force_density", (
+        prestress_notes.warn(doc, name, "line_force_density", LOAD_ON_SUPPORT, (
             f"line_force_density pushes on components that the static solution holds ({unused}): that part goes "
             "straight into the support and loads nothing. To load a side that buckles held, give prestress_held "
             "without that component"))
