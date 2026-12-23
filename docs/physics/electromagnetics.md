@@ -88,6 +88,8 @@ Waveguide documents and sweeps have JSON/CLI and Studio routes; 3D cavities have
 
 - [3D electrostatics and the capacitance matrix](../packages/galerkin/electrostatics_3d.md); as a document: [3D electrostatics documents (`em.electrostatics3d`)](../packages/simcase/em_electrostatics3d.md)
 - [Electrostatic force on conductors and dielectric bodies](../packages/galerkin/electrostatic_force.md)
+- [First electrostatic actuator: a beam that snaps down](../packages/galerkin/electrostatic_actuation_tutorial.md)
+
 - [Electrostatic actuation and pull-in in 2D](../packages/galerkin/electrostatic_actuation.md); as a document: [`em.electrostatic_actuation2d`](../packages/simcase/em_electrostatic_actuation2d.md)
 - [Electrostatic actuation, pull-in and natural frequencies in 3D, with an initial stress](../packages/galerkin/electrostatic_actuation3d.md)
 
