@@ -34,6 +34,10 @@ class MhdLayerWarning(UserWarning):
     """A wall has too few cells across its boundary layer: ``layer`` is "hartmann" or "side", ``tag`` the wall.
 
     ``thickness`` is that of the layer in m, at the face of the wall with the fewest cells across it, or None.
+
+    No warning does not mean a result within 1 %: the cells are counted across the walls only. In 2D with a field normal
+    to the plane that varies, meshes without a warning were up to 1.6 % off in the flow rate, because their cells along
+    the channel were too long for the field.
     """
 
     def __init__(self, message, layer=None, tag=None):
