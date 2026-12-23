@@ -79,7 +79,9 @@ layer.summary()["relative_species_balance"]
 - `porous_media: {region: {porosity, effective_transport_factor}}`: 반응 없는 다공성 영역(분리막).
 
 **경계.** 경계 하나는 조건을 하나까지 받습니다. 어떤 키도 이름 짓지 않은 경계는 절연되며(전류와 화학종 유속
-없음), `I-DEFAULT-BOUNDARY`로 알립니다.
+없음), `I-DEFAULT-BOUNDARY`로 알립니다. 이 알림은 이름이 아니라 곡선을 비교합니다: 곡선이 모두 이름 지은 경계 선택
+아래에 있는 변에는 알림이 없고, 일부만 그 아래에 있는 변에는 "part of boundary … has no condition"(경계 …의 일부에
+조건 없음)이라고 적습니다.
 
 **스터디.**
 - 2차: `{"type": "single"}`.

@@ -1034,3 +1034,47 @@ def test_another_runtime_error_is_not_taken_for_a_stop(monkeypatch):
     monkeypatch.setattr(ec, "solve_tertiary_current_distribution", boom)
     with pytest.raises(RuntimeError, match="something else"):
         run(Document.from_dict(_two_porous_electrodes("0 V", "0 V", "0 V", "0 V")[0]), verbose=False)
+
+
+# --------------------------------------------------------------------------- the I-DEFAULT-BOUNDARY note
+
+def _porous_example():
+    import json
+    from pathlib import Path
+    return json.loads((Path(__file__).resolve().parents[2] / "examples" / "simcase" /
+                       "electrochemistry_porous_transient.json").read_text(encoding="utf-8"))
+
+
+def _default_notes(doc):
+    from simcase import Document
+    d = Document.from_dict(doc)
+    d.validate()
+    return {x.path.rsplit(".", 1)[-1]: x.message for x in d.diagnostics if x.code == "I-DEFAULT-BOUNDARY"}
+
+
+def test_a_side_under_a_named_selection_has_no_default_boundary_note():
+    """Review fix: a bulk on a selection that covers the whole left side ('separator.left') left the note "boundary
+    'left' has no condition: it is insulated", while the current flows through it. The note now compares curves."""
+    doc = _porous_example()
+    doc["geometry"]["components"]["cell"]["selections"] = {"inlet": {"boundary": "separator.left"}}
+    p = next(iter(doc["physics"].values()))
+    p["bulk"] = {"inlet": p["bulk"]["left"]}
+    assert sorted(_default_notes(doc)) == ["bottom", "top"]
+
+
+def test_a_side_partly_under_a_named_selection_says_part_of_it():
+    doc = _porous_example()
+    f = doc["geometry"]["components"]["cell"]["features"]
+    f[0] = dict(f[0], name="sep_low", h=0.1)
+    f.insert(1, dict(f[0], name="sep_high", y=0.1, h=0.1))
+    p = next(iter(doc["physics"].values()))
+    p["porous_media"] = {"sep_low": p["porous_media"]["separator"], "sep_high": copy.deepcopy(p["porous_media"]["separator"])}
+    doc["geometry"]["components"]["cell"]["selections"] = {"inlet": {"boundary": "sep_low.left"}}
+    p["bulk"] = {"inlet": p["bulk"]["left"]}
+    notes = _default_notes(doc)
+    assert notes["left"].startswith("part of boundary 'left' has no condition: that part is insulated"), notes
+    assert notes["top"].startswith("boundary 'top' has no condition: it is insulated"), notes
+
+
+def test_the_shipped_examples_keep_their_default_boundary_notes():
+    assert sorted(_default_notes(_porous_example())) == ["bottom", "top"]
