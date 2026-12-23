@@ -104,7 +104,9 @@ MATERIAL_PROPERTIES = {
     "fluid_mass_density": LENGTH, "volumetric_expansion_coefficient": LENGTH,
     "intrinsic_carrier_concentration": LENGTH, "electron_mobility": LENGTH, "hole_mobility": LENGTH,
     "electron_lifetime": LENGTH, "hole_lifetime": LENGTH, "electron_auger_coefficient": LENGTH,
-    "hole_auger_coefficient": LENGTH, "critical_energy_release_rate": LENGTH,
+    "hole_auger_coefficient": LENGTH, "electron_impact_ionisation_coefficient": LENGTH,
+    "electron_impact_ionisation_critical_field": LENGTH, "hole_impact_ionisation_coefficient": LENGTH,
+    "hole_impact_ionisation_critical_field": LENGTH, "critical_energy_release_rate": LENGTH,
     "absorption_coefficient": LENGTH, "scattering_coefficient": LENGTH,
     "bulk_viscosity": LENGTH, "isobaric_expansion_coefficient": LENGTH,
 }
@@ -167,7 +169,9 @@ MATERIAL_READERS.update({
     for name, types in POROUS_TYPES.items()})
 #: the semiconductor properties (``simcase.semiconductor2d``), read by semiconductor.steady2d only
 SEMICONDUCTOR_PROPERTIES = ("intrinsic_carrier_concentration", "electron_mobility", "hole_mobility", "electron_lifetime",
-                            "hole_lifetime", "electron_auger_coefficient", "hole_auger_coefficient")
+                            "hole_lifetime", "electron_auger_coefficient", "hole_auger_coefficient",
+                            "electron_impact_ionisation_coefficient", "electron_impact_ionisation_critical_field",
+                            "hole_impact_ionisation_coefficient", "hole_impact_ionisation_critical_field")
 MATERIAL_READERS.update({
     name: {"read_types": ["semiconductor.steady2d"],
            "unread_message": f"{name} is a semiconductor property read by semiconductor.steady2d only; give the "
