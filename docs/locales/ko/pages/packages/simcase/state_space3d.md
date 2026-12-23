@@ -107,6 +107,15 @@ model.frequency_response(frequency=[100, 400])[model.output_names.index("tip.dis
 - `state_space.npz`, `state_space.mat`, `state_space.fmu`: [상태 공간 모델의 파일](../galerkin/state_space_export.md)에서 설명하는 모델. `fields.npz`는 없고 ParaView로 볼 것도 없습니다.
 - **실행에서 나온 모든 경고는 모델 파일에도 `notes`로 들어갑니다.** 문서가 경고를 인정했으면 그 이유도 함께 들어갑니다. FMU에서는 설명에 적힙니다. 파일만 받은 사람도 읽을 수 있습니다.
 
+### 나중에 다른 형식으로 쓰기
+
+```sh
+python -m simcase state-space chip --format fmu --name chip_on_plate -o chip.fmu
+```
+
+결과 폴더의 모델을 메시를 다시 축소하지 않고 `npz`, `mat`, `fmu`로 다시 씁니다. FMU에는 시작값과 경고가 그대로 들어갑니다. `--name`이 없으면 문서의 이름을 씁니다.
+`-o`가 없으면 폴더 안의 `state_space.<형식>`에 씁니다. 이미 있는 파일은 바꾸지 않습니다.
+
 ## 풀기 전에 거부하는 것
 
 - 모르는 유형, 경계, 영역. 두 번 쓴 이름, 점이 있는 이름, `time`. 입력이나 출력이 없는 문서, 50개나 200개를 넘는 문서. 물체 밖의 점.
@@ -132,6 +141,7 @@ model.frequency_response(frequency=[100, 400])[model.output_names.index("tip.dis
 | E2. 미터로 쓰고 입력과 출력의 순서를 뒤집은 예제 | 이름으로 맞추어 1e-9 | 충족 |
 | E3. 290 K와 330 K에서 시작해 10 W와 290 K 냉각수를 준 응답을 50, 99, 197단계의 `thermal.transient3d`와 비교 | 197단계에서 변화 범위의 1 % | 0.62 %와 0.70 % |
 | E5. 저장한 파일과 FMU의 시작값 | 실행의 값과 같음 | 같음 |
+| E5. 명령이 쓴 파일을 실행이 쓴 파일과 비교 | 값이 같고 FMU는 바이트까지 같음 | 같음 |
 | E6. 위의 거부 | 코드와 경로, 행렬 분해 없음 | 모두 |
 
 E3에서는 전체 해석의 단계를 반으로 줄이면 차이도 반이 되므로, 차이의 대부분은 그 단계의 오차입니다.

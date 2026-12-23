@@ -14,6 +14,7 @@ python -m simcase validate model.json
 python -m simcase run model.json                          # -> model_results/
 python -m simcase geometry model.json                     # 버전 1 형상 블록의 영역 복합체
 python -m simcase derive model_results requests.json      # 저장된 결과의 파생값
+python -m simcase state-space model_results --format fmu   # 저장된 상태 공간 모델을 npz, mat, fmu로
 python -m simcase optimize spec.json                      # 설계 최적화(optimization.md)
 python -m simcase uncertainty spec.json -o uq             # 불확도와 민감도(uncertainty.md)
 ```
