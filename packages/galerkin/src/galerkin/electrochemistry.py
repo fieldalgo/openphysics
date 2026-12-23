@@ -757,7 +757,8 @@ class _Assembler:
             ea, ec = np.exp(aa * f * eta), np.exp(-ac * f * eta)
             fa = _orders_product(conc, rx, rx.anodic_orders) * np.ones_like(eta)
             fc = _orders_product(conc, rx, rx.cathodic_orders) * np.ones_like(eta)
-            i_n = i0 * (fa * ea - fc * ec)
+            # fa ea - fc ec, without the cancellation of the two exponentials at a small overpotential
+            i_n = i0 * (fa * np.expm1(aa * f * eta) - fc * np.expm1(-ac * f * eta) + (fa - fc))
             di_dphi = -i0 * f * (aa * fa * ea + ac * fc * ec)
             di_dc = {}
             for nm in _Assembler.kinetic_species(rx):
