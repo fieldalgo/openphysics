@@ -36,14 +36,13 @@ from . import _navier_stokes_common as _ns_common
 from . import _p2_geometry as _p2
 from . import _stokes_common as _stokes
 from .core.backend import is_live
-from .core.checks import readonly_copy
+from .core.checks import readonly_copy, uniform_step
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_text
 
 __all__ = ["LevelSetAdvectionResult", "TwoPhaseFlowResult", "TwoPhaseFlowConvergenceError", "advect_level_set",
            "redistance_level_set", "solve_two_phase_flow"]
 
-_UNIFORM = 1e-12
 _NEWTON_STEPS = 10
 _TOLERANCE = 1e-10
 _THICKNESS = 1.5                  # eps = 1.5 h
@@ -139,12 +138,9 @@ def _times(time):
     t = np.array(time, dtype=float) if not isinstance(time, (str, bytes)) and not is_live(time) else None
     if t is None or t.ndim != 1 or len(t) < 2 or not np.all(np.isfinite(t)):
         raise ValueError("time must be a finite 1D array of at least two instants (s)")
-    dt = np.diff(t)
-    if np.any(dt <= 0):
+    if np.any(np.diff(t) <= 0):
         raise ValueError("time must be strictly increasing")
-    if np.max(np.abs(dt - dt[0])) > _UNIFORM*dt[0]:
-        raise ValueError("time must be uniformly spaced (to 1e-12 relative)")
-    return t, float(dt[0])
+    return t, uniform_step(t)
 
 
 def _positive(value, name, allow_zero=False):
