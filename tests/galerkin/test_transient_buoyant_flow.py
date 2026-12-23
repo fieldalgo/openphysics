@@ -407,6 +407,7 @@ def test_a_step_that_does_not_converge_names_the_step_and_time():
         solve_transient_buoyant_flow(mesh, **kwargs)
     assert caught.value.time_index == 1 and caught.value.time == pytest.approx(0.01)
     assert len(caught.value.history) == tbf.NEWTON_STEPS + 1
+    assert list(caught.value.partial.field_steps) == [0] and len(caught.value.partial.time) == 1
 
 
 def test_a_net_flux_through_an_enclosed_part_is_refused_at_every_step():
@@ -935,6 +936,24 @@ def test_instants_at_a_level_are_uniform_to_their_rounding():
     with pytest.raises(ValueError, match="uniformly spaced"):
         solve_transient_buoyant_flow(mesh, time=np.array([600.0, 600.1, 600.2 + 1e-9]), initial_temperature=300.0,
                                      **data)
+
+
+def test_a_failed_step_keeps_the_levels_computed_before_it(monkeypatch):
+    # a failed step discarded the whole run. Its error now carries them: here the floor is taken away so that the
+    # heated air square fails at step 14 (as test_kelvin_g); the partial result holds time[:14], the levels stored
+    # every 5th and the last two, bit for bit those of the same run stopped after 13 steps
+    import galerkin._rounding_floor as floor
+    monkeypatch.setattr(floor, "FACTOR", 0.0)
+    data = dict(initial_temperature=300.0, prescribed_temperature={t: 310.0 for t in cases.WALLS}, field_interval=5)
+    with pytest.raises(TransientBuoyantFlowConvergenceError) as caught:
+        _air(20, **data)
+    partial = caught.value.partial
+    assert caught.value.time_index == 14 and isinstance(partial, tbf.TransientBuoyantFlowResult)
+    stopped = _air(13, **data)
+    assert np.array_equal(partial.time, np.arange(14.0)) and list(partial.field_steps) == [0, 5, 10, 12, 13]
+    for name in ("velocity", "pressure", "temperature", "stored_heat_per_depth", "heat_storage_rate_per_depth"):
+        assert np.array_equal(getattr(partial, name), getattr(stopped, name), equal_nan=True), name
+    assert partial.newton_residuals == stopped.newton_residuals
 
 # ------------------------------------------------------------------------------------------------- warnings over the run
 
