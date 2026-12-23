@@ -159,6 +159,33 @@ def test_a_bulk_potential_that_meets_another_potential_warns():
     assert solve(doc)[1] == []
 
 
+def beam(potentials, size="2.5 mm"):
+    doc = example("tracing_electron_gap")
+    doc["physics"]["beam"]["prescribed_electric_potential"] = potentials
+    doc["mesh"]["element_size"] = size
+    doc["study"]["time"]["values"] = [0.0, 1.0]
+    return doc
+
+
+def test_charged_particles_warn_and_the_largest_field_goes_as_one_over_the_element_size():
+    field = []
+    for size in ("2.5 mm", "1.25 mm", "0.625 mm"):
+        result, warnings = solve(beam({"z0": "0 V", "left": "100 V"}, size))
+        assert [d.path for d in warnings] == ["physics.beam.prescribed_electric_potential.left"]
+        for word in ("the electric field grows without bound", "the path of a particle", "away from the corner"):
+            assert word in warnings[0].message
+        field.append(result.summary()["solved_field"]["maximum_electric_field"]["value"])
+    ratio = np.divide(field[1:], field[:-1])
+    assert np.all((ratio > 1.6) & (ratio < 2.4))
+    assert solve(beam({"z0": "0 V", "z1": "100 V"}))[1] == []
+    assert solve(beam({"z0": "100 V", "left": "100 V", "z1": "100 V"}))[1] == []
+
+
+@pytest.mark.parametrize("name", ["tracing_electron_gap", "tracing_proton_cyclotron"])
+def test_no_shipped_tracing_example_warns(name):
+    assert solve(example(name))[1] == []
+
+
 def shipped():
     names = []
     for path in sorted(EXAMPLES.glob("*.json")):
