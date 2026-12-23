@@ -934,8 +934,8 @@ class SpeciesRunResult:
             if worst > OVERSHOOT_LIMIT * scale:
                 when = f" at {float(self.solved.time[k]):.6g} s" if self.transient else ""
                 _note(self.doc, "W-CONCENTRATION-OVERSHOOT", f"{path}.species.{nm}",
-                      f"the solved concentration of {nm} reaches {value:.6g} mol/m^3{when}, outside the {low:.6g} to "
-                      f"{high:.6g} mol/m^3 of its prescribed, bulk and initial values, which it cannot leave without a "
+                      f"the solved concentration of {nm} reaches {value:.6g} mol/m^3{when}, {worst:.3g} mol/m^3 outside "
+                      f"the {low:.6g} to {high:.6g} mol/m^3 of its prescribed, bulk and initial values, which it cannot leave without a "
                       "reaction: the mesh is too coarse where the concentration changes fast, as beside a corner of an "
                       "inlet and a wall. Use a smaller element_size there"
                       + ("" if self.solver_arguments["stabilization"] == "supg" else ', and stabilization "supg"'))
