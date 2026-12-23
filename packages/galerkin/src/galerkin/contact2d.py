@@ -333,6 +333,49 @@ def _pair(index, pair, bodies, systems):
                 rigid=pair.master if mi is None else None)
 
 
+#: a reference gap deeper than BEHIND_FRACTION x the slave body's thickness along its inward normal means the master
+#: lies behind the slave (a press fit, an overlap of the bodies in the reference configuration, stays far below it)
+BEHIND_FRACTION = 0.5
+
+
+def _thickness(system, point, inward):
+    """Distance from a point on the slave boundary along the inward normal to the body's boundary on the other side."""
+    p, t = system["p"], np.asarray(system["t"])
+    if "_exterior" not in system:
+        edges = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1)
+        unique, count = np.unique(edges, axis=0, return_counts=True)
+        system["_exterior"] = unique[count == 1]
+    a, b = p[system["_exterior"][:, 0]], p[system["_exterior"][:, 1]]
+    d = b - a
+    den = inward[0] * d[:, 1] - inward[1] * d[:, 0]
+    ok = np.abs(den) > 1e-14 * np.linalg.norm(d, axis=1)
+    rel = a - point
+    with np.errstate(divide="ignore", invalid="ignore"):
+        s_ray = (rel[:, 0] * d[:, 1] - rel[:, 1] * d[:, 0]) / den       # distance along the ray
+        s_seg = (rel[:, 0] * inward[1] - rel[:, 1] * inward[0]) / den   # parameter on the edge
+    scale = float(np.ptp(p, axis=0).max())
+    hit = ok & (s_ray > 1e-9 * scale) & (s_seg >= -1e-12) & (s_seg <= 1 + 1e-12)
+    return float(s_ray[hit].min()) if hit.any() else np.inf
+
+
+def _refuse_master_behind(index, pr, system, where=""):
+    """Refuse a pair whose master lies behind the slave in the reference configuration (before a rigid surface's
+    prescribed displacement): the projection along the slave's outward normal then pairs the far side, the gaps are
+    deeper than the slave body itself and the solve returned a large tensile force without a word. The limit is half
+    the slave body's thickness along the inward normal, not the edge length: press fits of any mesh stay below it."""
+    xs = system["p"]
+    for e, m, s0, s1, sc, sd, gc, gd in pr["pieces"]:
+        g = [gc + (s - sc) / (sd - sc) * (gd - gc) for s in (s0, s1)]
+        if min(g) >= 0:
+            continue
+        a, b = (int(v) for v in pr["edges"][e])
+        thick = _thickness(system, 0.5 * (xs[a] + xs[b]), -np.asarray(pr["normals"][e], float))
+        if min(g) < -BEHIND_FRACTION * thick:
+            raise ValueError(f"{where}contact pair {index}: the master lies behind the slave (reference gap "
+                             f"{min(g):.6g} m on the slave edge of nodes {a} and {b}, deeper than half the slave "
+                             f"body's thickness {thick:.6g} m there); a master must face the slave's outward side")
+
+
 def _assemble_pair(pr, offsets, size):
     """Weighted initial gap G0, int phi ds, and the coupling B (rows: slave nodes) of one pair."""
     xs_edges, normals = pr["edges"], pr["normals"]
@@ -407,6 +450,7 @@ def solve_frictionless_contact_2d(bodies, contact_pairs, *, plane):
         pr = _pair(index, pair, bodies, systems)
         xs = systems[pr["si"]]["p"]
         pr["_length"] = np.linalg.norm(xs[pr["edges"][:, 1]] - xs[pr["edges"][:, 0]], axis=1)
+        _refuse_master_behind(index, pr, systems[pr["si"]])
         nodes, keep, g0, weight, B = _assemble_pair(pr, offsets, size)
         pr.update(nodes=nodes, keep=keep, g0=g0, weight=weight, B=B)
         pairs.append(pr)
@@ -751,6 +795,9 @@ def solve_frictional_contact_2d(steps, *, plane, friction_coefficient, multiplie
     if not steps:
         raise ValueError("steps must hold at least one ContactLoadStep2D")
     data = [_step_system(i, s, plane) for i, s in enumerate(steps)]
+    for i, d in enumerate(data):
+        for k, pr in enumerate(d["pairs"]):
+            _refuse_master_behind(k, pr, d["systems"][pr["si"]], f"step {i}: ")
     if multipliers == "dual":
         for d in data:
             _use_dual_multipliers(d)
