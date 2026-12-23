@@ -28,7 +28,7 @@ import time
 
 import numpy as np
 
-from . import mechanics3d as m3, thermal3d as t3, thermal3d_natural
+from . import _small_strain, _stiff_cells, mechanics3d as m3, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -209,7 +209,8 @@ def _slots_plastic():
     def extra(p, q, obj, refused):
         return [obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
                 q("load_factors", "load_path_factor", ("SL", "TA"), required=True),
-                {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)}]
+                {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)},
+                {"pattern": f"{p}.accept", "kind": "accept"}]
     keys = PLASTIC_KEYS + HARDENING_KEYS
     return _rows(PLASTIC, extra, {key: f"{PLASTIC} takes it from materials.<m>" for key in keys}
                  | {"curved_faces": f"{PLASTIC} solves on the straight-sided mesh; curved faces are not taken"})
@@ -777,6 +778,8 @@ def _solve_plastic(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     result = Plasticity3DRunResult(doc, mesh, solid, route, by_key, axes, {"mesh": t_mesh, "solve": t_solve},
                                    built, quadratic)
+    if quadratic is None:
+        note_plastic_locking(doc, mesh, solid, kwargs, path)
     printed = [doc.summary(),
                f"load factors {len(solid.load_factor)} (given {len(kwargs['load_factors'])}); "
                f"maximum_equivalent_plastic_strain {float(np.max(solid.equivalent_plastic_strain, initial=0.0)):.12g}; "
@@ -2095,6 +2098,8 @@ def _solve_finite(doc, mesh, route, built, t_mesh, verbose):
     result = FinitePlasticity3DRunResult(doc, mesh, solid, route, by_key, axes, {"mesh": t_mesh, "solve": t_solve},
                                          built, quadratic, stopped)
     _locking(doc, result, path)
+    if quadratic is None:
+        note_plastic_locking(doc, mesh, solid, kwargs, path, finite_strain=True)
     ep = np.asarray(solid.equivalent_plastic_strain, dtype=float)
     printed = [doc.summary(),
                f"load factors {len(solid.load_factor)} (given {len(kwargs['load_factors'])}); "
@@ -2143,6 +2148,40 @@ def _backstop(doc, path, solid, load_mesh, quadratic, traction, spheres, kwargs,
                           **{**kwargs, "load_factors": done})
             return again, (done[-1], float(factor), reason)
     return solid, None
+
+
+#: with this part of the volume in plastic tetrahedra without a free node, the estimate is far too mild and its limit stricter
+BOUND_VOLUME, BOUND_RATIO = 0.25, 0.97
+
+
+def note_plastic_locking(doc, mesh, solid, inputs, path, *, finite_strain=False):
+    """``W-P1-LOCKING`` at ``path``.element_order when linear tetrahedra were too stiff along the path of a plastic solve
+    (``galerkin.plastic_locking``), or when that could not be judged; not when the document has it already."""
+    from galerkin.plastic_locking import UNKNOWNS, estimate_plastic_locking
+    if any(d.code == "W-P1-LOCKING" for d in doc.diagnostics):
+        return
+    keys = ("youngs_modulus", "poisson_ratio", "yield_stress", "isotropic_hardening_modulus", "kinematic_hardening_modulus",
+            "prescribed_displacement")
+    found = estimate_plastic_locking(mesh, solid.displacement_history, solid.load_factor, applied_force=solid.applied_force,
+                                     finite_strain=finite_strain, **{key: inputs[key] for key in keys if key in inputs})
+    if found.ratio is None:
+        if np.any(np.asarray(solid.equivalent_plastic_strain) > 0):
+            _small_strain.add(doc, "W-P1-LOCKING", f"{path}.element_order", (
+                f"linear tetrahedra can lock in plastic flow, and with more than {UNKNOWNS:,} unknowns this was not checked: "
+                "forces can be far too large. Use element_order 2, or compare a coarser mesh at both orders"))
+        return
+    if found.bound_volume >= BOUND_VOLUME and found.ratio < BOUND_RATIO:
+        _small_strain.add(doc, "W-P1-LOCKING", f"{path}.element_order", (
+            f"{100*found.bound_volume:.0f} % of the volume flows plastically in linear tetrahedra whose four nodes are all prescribed, "
+            "as with one cell between two rough platens: they cannot give way sideways, and the force can be far too large. Use "
+            "element_order 2, and at least 2 cells between the platens"))
+    elif found.ratio < _stiff_cells.LEAST_RATIO:
+        low, high = 100*(1 - found.mildest), 100*(1 - found.ratio)
+        about = f"{high:.0f} % or more" if round(low) == round(high) else f"{low:.0f} to {high:.0f} % or more"
+        _small_strain.add(doc, "W-P1-LOCKING", f"{path}.element_order", (
+            f"linear tetrahedra were too stiff along this load path, in bending or because plastic flow keeps the volume: the "
+            f"true reaction to prescribed displacements is about {about} below the one computed, or, under loads, the deflection "
+            "computed is that much below the true one. Use element_order 2"))
 
 
 def _locking(doc, result, path):

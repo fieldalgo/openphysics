@@ -124,7 +124,8 @@ At `element_order: 1`, `W-P1-LOCKING` (a warning, at `physics.<name>.element_ord
 tetrahedron's equivalent plastic strain exceeds 10 σ_y/E of its material (ten yield strains). It gives the count
 and the share: "384 of 384 tetrahedra (100 %) exceed 10 yield strains of equivalent plastic strain (largest 0.385,
 tetrahedron 153, material steel); linear tetrahedra lock under isochoric plastic flow …; use element_order 2". It
-never fires at order 2. `accept` acknowledges it; `simcase run --strict` exits 3 when it is not acknowledged.
+never fires at order 2. Where the mesh locks, the plastic strain stays below that limit and the force is still far too large; the
+same code then comes from [an estimate along the path](../galerkin/plastic_locking.md#in-documents). `accept` acknowledges it; `simcase run --strict` exits 3 when it is not acknowledged.
 
 ## Results
 

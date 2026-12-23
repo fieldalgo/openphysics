@@ -59,6 +59,7 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.traction`, `gauge_pressure`, `body_force_density` | as `mechanics.elasticity3d` (a gauge pressure only on a plane face normal to x, y or z) |
 | `physics.<name>.load_factors` | required: 1 to 200 finite numbers, the path after the stress-free state; may fall and change sign. A short list (`[0.5, 1]`) or a tagged array (`{"values": [...]}`) |
 | `physics.<name>.element_order` | `1` (the default) or `2` (ten-node tetrahedra on the same mesh). [`mechanics.finite_strain_plasticity3d`](mechanics_finite_plasticity3d.md) defaults to 2 instead: at large strain linear tetrahedra lock under isochoric plastic flow (its engine measured 20 % to 232 % pressure error on a thick sphere); this type keeps 1, its default since it was added |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [linear tetrahedra that lock](../galerkin/plastic_locking.md#in-documents) at `element_order` 1 |
 | `mesh.element_size` | required |
 
 Every load and every prescribed displacement is multiplied by the load factor; supports stay at zero. At
@@ -160,7 +161,8 @@ convergence studies (its Hill thick sphere, curved ten-node faces) stay the refe
 
 - The engine's limits apply ([J2 plasticity](../galerkin/plasticity3d.md#limits)): small strain, linear
   hardening, no rate or temperature dependence. Linear tetrahedra lock under isochoric plastic flow; prefer
-  `element_order: 2`.
+  `element_order: 2`. The run reports `W-P1-LOCKING` when it sees it, often with
+  [too mild a figure](../galerkin/plastic_locking.md#limits).
 - **No thick-cylinder or thick-sphere case through documents.** A pressurised thick cylinder of a compressible
   von Mises material (plane strain) has no closed form, and the thick sphere that has one cannot be written as a
   document: simcase geometry refuses a sphere or cylinder that touches the domain ("a sphere lies strictly
