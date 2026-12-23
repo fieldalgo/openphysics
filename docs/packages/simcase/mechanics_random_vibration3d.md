@@ -59,7 +59,7 @@ result.frequency, result.displacement_spectral_density[:, 0, 2]   # Hz, m^2/Hz a
 | `physics.<name>.excitation_direction` | required: three bare numbers, the direction the base moves in; normalized |
 | `physics.<name>.frequency` | required: at least two breakpoints of the density, strictly increasing and above 0 |
 | `physics.<name>.base_acceleration_spectral_density` | required: the one-sided density at each breakpoint, above 0, in `m^2/s^3`, which is (m/s²)²/Hz |
-| `physics.<name>.modal_damping_ratio` | the fraction of critical damping, above 0 and below 1 (2 % is `0.02`): one number, or `{"values": […]}` with one per mode |
+| `physics.<name>.modal_damping_ratio` | the fraction of critical damping, above 0 and below 1 (2 % is `0.02`): one number, or `{"values": […]}` with one per mode. For an overdamped mode (1 or more) give the Rayleigh coefficients, or call the engine |
 | `physics.<name>.mass_proportional_damping_coefficient`, `.stiffness_proportional_damping_coefficient` | Rayleigh damping, such as `"30 1/s"` and `"2e-6 s"`, in place of the ratio |
 | `physics.<name>.response_points` | optional: `{name: [x, y, z]}`, the points whose densities are saved |
 | `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below |
