@@ -59,4 +59,19 @@ def test_without_bending_it_is_the_blade_and_the_gyroscopic_shaft():
     reference = np.sort(np.abs(R.fixed_frame_shaft_omega(0.1, 1, speed)[1:3] - speed))
     ours = np.sort(shaft.omega(held, 2, spin=(speed, 0, 0)).real)
     np.testing.assert_allclose(ours, reference, rtol=1e-3)
-    print("shaft", np.abs(ours / reference - 1))
+
+
+def test_its_critical_speeds_are_those_of_the_pinned_shaft():
+    """Closed form for each bending plane of a b x 1.2 b bar, and the zero of its frequency for a clamped one."""
+    shaft = ExactBeam(length=0.1, width=0.01, depth=0.012, elements=4, **STEEL)
+    last, middle = 6 * (len(shaft.s) - 1), 6 * (len(shaft.s) // 2)
+    held = [1, 2, 3, last + 1, last + 2, middle]
+    reference = [R.shaft_critical_speed(0.1, 1, 0.01, 0.012, plane) for plane in (0, 1)]
+    ours = shaft.critical_speeds(held, (1, 0, 0), 2, highest=2e4)
+    np.testing.assert_allclose(ours, reference, rtol=1e-6)
+
+    overhung = ExactBeam(length=0.1, width=0.01, depth=0.01, elements=4, young=R.E, poisson=0.0, density=R.RHO)
+    critical = overhung.critical_speeds(CLAMP, (1, 0, 0), 1, highest=8e3)[0]
+    overhung.settle(CLAMP, spin=(critical * (1 - 1e-6), 0, 0), steps=1)
+    lowest = overhung.omega(CLAMP, 1, spin=(critical * (1 - 1e-6), 0, 0))[0]
+    assert abs(lowest) <= 1e-5 * critical
