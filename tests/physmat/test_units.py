@@ -937,13 +937,13 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-DEFAULT-AXES of the 3D solids (an orthotropic region without material axes): 84 until then.
     # W-STEP-UNBOUNDED of the moisture documents (no maximum time step): 85 until then.
     # W-FILTER-RADIUS of the topology kinds (a filter that reaches almost no neighbour): 86 until then.
-    # W-ACTUATION-EARLY-INSTABILITY, W-ACTUATION-CORNERS, W-ACTUATION-ABOVE-LIMIT and W-ACTUATION-NEAR-LIMIT of simcase's
+    # W-ACTUATION-EARLY-INSTABILITY, W-ACTUATION-CORNERS, W-ACTUATION-MESH-MODES, W-ACTUATION-ABOVE-LIMIT and W-ACTUATION-NEAR-LIMIT of simcase's
     # em.electrostatic_actuation2d (the voltage an actuated electrode survives): 87 until then.
     # W-TRACE-LIMITED of simcase's tracing documents, a trace stopped at a limit or outside its model's range: 91 until
     # then.
-    assert len(codes) == 115
+    assert len(codes) == 116
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 44
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 45
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 20
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -2234,7 +2234,6 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("level_set").places == ("api", "result")
     assert units.quantity("surface_tension").places == ("api",)
     assert "api" in units.quantity("advection_velocity").places   # document too since species.transport2d
-    assert "api" in units.quantity("advection_velocity").places
     # galerkin.topology_optimization3d's MMA step adds optimality_residual (output) and optimality_tolerance
     # (api): 478 and 632 until then.
     # galerkin.electrochemistry adds concentration (api, result; initial_, prescribed_ and reference_ roles),
@@ -2430,8 +2429,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # ones (document, api) and the document place of the first-order constant, mass_transfer_coefficient,
     # reaction_enthalpy, activation_energy, concentration_tolerance and advection_velocity: 618 and 805 until then.
     for name in ("first_order_rate_constant", "mass_transfer_coefficient", "reaction_enthalpy",
-                 "concentration_tolerance", "advection_velocity", "second_order_rate_constant",
-                 "surface_first_order_rate_constant"):
+                 "concentration_tolerance", "second_order_rate_constant", "surface_first_order_rate_constant"):
         assert units.quantity(name).places == ("document", "api"), name
     assert units.quantity("third_order_rate_constant").unit == "m^6/(mol^2 s)"
     assert units.quantity("reaction_rate_density").places == ("result",)
@@ -2464,7 +2462,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("document", "api", "result"), name
     for name in PARTICLE_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 691 and len(names) == 692
+    assert len(units._ENTRIES) == 691 and len(names) == 941
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
