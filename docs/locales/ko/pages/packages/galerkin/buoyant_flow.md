@@ -200,7 +200,9 @@ result.dynamic_viscosity, result.thermal_conductivity   # 구적점에서의 {�
 - **결과.** `dynamic_viscosity` {유체 영역: (최소, 최대)}와 `thermal_conductivity` {영역: (최소, 최대)}는 해의
   구적점에서의 범위입니다(상수는 (값, 값)). `heat`는 수렴한 온도에서 k(와 SUPG 강형식)를 고정한 열 행을 T에 대해 한 번
   더 푼 것이므로, 열률과 항등식은 `galerkin.conjugate_heat`와 같고 `temperature_agreement`는 다시 Newton 허용 오차입니다.
-  Rayleigh 추정과 난류·정지 경고는 각 법칙을 영역의 면적 평균 온도에서 씁니다. 법칙이 있으면 비-Boussinesq 경고
+  Rayleigh 추정과 난류·정지 경고는 각 법칙을 영역의 면적 평균 온도에서 씁니다. 점성이 크게 바뀌는 곳에서는 그 추정이
+  뜨거운 벽 자체의 물성으로 만든 Rayleigh 수보다 훨씬 작으므로, 난류 한계(1e8)는 평균 온도의 유체로 판단됩니다: 두 벽
+  사이에서 점성이 지수적으로 3.0e3배 줄면 뜨거운 벽의 Rayleigh 수는 추정의 55배입니다(측정 54.8; sqrt(3.0e3)). 법칙이 있으면 비-Boussinesq 경고
   (beta · max|T − T_ref| > 0.1)에 밀도가 부력 밖에서는 여전히 상수(Boussinesq)이므로 큰 ΔT의 밀도 효과는 모형화하지
   않는다는 말이 더해집니다.
 - **비용.** Newton 반복마다 점성과 전도 행렬을 현재 온도에서 조립하고 블록 둘을 더합니다. 옆면을 데운 공동에서 상수

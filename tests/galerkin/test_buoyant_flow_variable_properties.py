@@ -745,3 +745,24 @@ def test_the_transient_engine_warns_when_it_continues_a_steady_result_of_laws():
     scales.update(mu0=1.85e-5, k0=1.85e-5 * vcases.CP / vcases.PR)
     run = solve_transient_buoyant_flow(mesh, **_transient_data(data, scales, initial=steady))
     assert not any(w.startswith("initial:") for w in run.warnings)
+
+
+def test_the_rayleigh_estimate_with_a_strong_viscosity_law_is_far_below_the_hot_wall_s_and_the_page_says_so():
+    # the estimate takes mu at the region's mean temperature; with mu falling by 3.0e3 across the cavity the hot wall's
+    # own Rayleigh number is about sqrt(3.0e3) = 55 times larger (unit square, k = rho = rho_c = 1)
+    from pathlib import Path
+    tc, th = 300.0, 360.0
+    a = np.log(3.0e3) / (th - tc)
+    law = TemperatureLaw(lambda T: np.exp(-a * (T - tc)), (250.0, 400.0), lambda T: -a * np.exp(-a * (T - tc)))
+    _m, result = cases.cavity(8, 1e4, prescribed_temperature={"left": th, "right": tc}, reference_temperature=330.0,
+                              dynamic_viscosity=law, isobaric_expansion_coefficient=1e-3,
+                              gravitational_acceleration=(0.0, -1.0))
+    hot = 1.0 * 1e-3 * (th - tc) / np.exp(-a * (th - tc))
+    ratio = hot / result.rayleigh_number["fluid"]
+    print(f"hot wall Rayleigh / estimate: {ratio:.1f}")
+    assert 50 <= ratio <= 60
+    root = Path(__file__).resolve().parents[2] / "docs"
+    assert "the hot wall's Rayleigh number is 55 times the estimate (54.8 measured" in " ".join(
+        (root / "packages/galerkin/buoyant_flow.md").read_text(encoding="utf-8").split())
+    assert "뜨거운 벽의 Rayleigh 수는 추정의 55배입니다(측정 54.8" in " ".join(
+        (root / "locales/ko/pages/packages/galerkin/buoyant_flow.md").read_text(encoding="utf-8").split())
