@@ -198,6 +198,27 @@ async function refusedAndCancelled(browser) {
   await page.close();
 }
 
+/** A run's end belongs to its own document, and a long run is announced, not dropped. The server's answers are played. */
+async function lateAnswers(browser) {
+  const {page} = await openPage(browser, {width: 1440, height: 900});
+  let answer = {status: 'running'}, cancels = 0;
+  await page.route('**/api/tracing/run', r => r.fulfill({json: {run: 't3d-played', status: 'running'}}));
+  await page.route('**/api/tracing/runs/t3d-played', r => r.fulfill({json: answer}));
+  await page.route('**/api/tracing/runs/t3d-played/cancel', r => { cancels++; return r.fulfill({json: {status: 'running'}}); });
+  await openCard(page); await ready(page);
+  await page.click('[data-trace-run]'); await page.waitForTimeout(600);
+  await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 16 * 60 * 1000; });
+  await page.waitForFunction(() => /Still running after 15 minutes/.test(document.body.innerText), null, {timeout: 5000}).catch(() => {});
+  const long = await page.evaluate(() => [/Still running after 15 minutes/.test(document.body.innerText), !!document.querySelector('[data-trace-cancel]')]);
+  record('a long run goes on with Cancel', long[0] && long[1], {long});
+  await page.selectOption('[data-trace-example]', '1'); await page.waitForTimeout(600);
+  answer = {status: 'failed', error: {detail: 'the refusal of the run before', code: 'E-DOMAIN', path: 'physics'}};
+  await ready(page); await page.waitForTimeout(400);
+  const after = {refused: await page.$('[data-trace-refused]') !== null, said: await page.evaluate(() => /the refusal of the run before/.test(document.body.innerText)), cancels};
+  record('a refusal stays with its own document', !after.refused && !after.said && cancels === 1, after);
+  await page.close();
+}
+
 /** T4 and T8: 10,000 particles at 200 times; 2,000 of them, 400,000 points, are drawn. */
 async function limit(browser) {
   const {page, seen} = await openPage(browser, {width: 1440, height: 900});
@@ -234,7 +255,7 @@ try {
     await examples(browser, viewport, 'en');
     await examples(browser, viewport, 'ko');
   }
-  await keyboard(browser); await refusedAndCancelled(browser); await limit(browser);
+  await keyboard(browser); await refusedAndCancelled(browser); await lateAnswers(browser); await limit(browser);
 } finally {
   await browser.close();
 }

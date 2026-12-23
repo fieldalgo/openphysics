@@ -9,8 +9,9 @@ bookkeeping is the 2D physics page's (``physics2d_runs.Physics2DRuns``): at most
 ones kept. The page never edits a document.
 
 The record is ``studio-tracing3d-run-v1``. Its **tables count every path**; its drawing holds at most ``MAX_PATHS``
-paths and ``MAX_POINTS`` points, fewer when the record would pass ``RECORD_BYTES``. The paths drawn are then taken at
-even steps of their number (``kept_paths``) and the record says how many there are in all::
+paths and ``MAX_POINTS`` points, fewer when the record would pass ``RECORD_BYTES``. The paths drawn are then one of
+every boundary reached, way to end and release, and the rest at even steps of their number (``kept_paths``);
+the record says how many there are in all::
 
     {result, run, kind, document, document_sha256, seconds, result_sha256,
      what: "particles" | "rays", total, count_by_status, count_not_arrived, arrivals,
@@ -79,17 +80,28 @@ def diagnostics_of(document) -> list:
 
 # ----------------------------------------------------------------------------- the record
 
-def kept_paths(points: np.ndarray, budget: int) -> np.ndarray:
-    """The numbers of the paths to draw, given the points of each: all of them, or an even choice of at most
-    ``MAX_PATHS`` whose points stay within ``budget``. Path 0 is always one of them."""
+def kept_paths(points: np.ndarray, budget: int, groups=()) -> np.ndarray:
+    """The numbers of the paths to draw, given the points of each: all of them, or at most ``MAX_PATHS`` whose points
+    stay within ``budget``. ``groups`` are arrays with one label per path (a negative label is none), the most important
+    first: the first path of every label is taken before the rest are chosen at even steps of their number, so that a
+    rare one is not left out in silence. Only when the labels alone pass a limit are the last of them left out."""
     total = len(points)
+    if total <= MAX_PATHS and int(points.sum()) <= budget:
+        return np.arange(total, dtype=np.int64)
+    must = []
+    for labels in groups:
+        found, first = np.unique(labels, return_index=True)
+        must += [int(k) for label, k in zip(found, first) if label >= 0]
+    must = np.array(list(dict.fromkeys(must)) or [0], dtype=np.int64)[:MAX_PATHS]
+    must = must[:max(1, int(np.searchsorted(np.cumsum(points[must]), budget, side="right")))]
     count = min(total, MAX_PATHS)
-    while True:
-        chosen = np.arange(count, dtype=np.int64) * total // count
+    while count > 0:
+        chosen = np.union1d(must, np.arange(count, dtype=np.int64) * total // count)
         used = int(points[chosen].sum())
-        if used <= budget or count == 1:
+        if len(chosen) <= MAX_PATHS and used <= budget:
             return chosen
-        count = max(1, min(count - 1, count * budget // used))
+        count = min(count - max(1, len(chosen) - MAX_PATHS), count * budget // used)
+    return np.sort(must)
 
 
 def surface(result) -> dict:
@@ -116,6 +128,11 @@ def surface(result) -> dict:
     return {"nodes": b64(np.asarray(mesh.nodes)[used], np.float32), "triangles": b64(index, np.uint32), "groups": groups}
 
 
+def groups_of(result) -> tuple:
+    """What a drawing must show one path of: every boundary reached, every way to end, every release."""
+    return result.arrival_boundary, result.final_status, result.release_index
+
+
 def record_of(result) -> dict:
     """The record of a ``simcase.tracing3d`` result, without what the run bookkeeping adds."""
     traced, summary = result.traced, result.summary()
@@ -125,7 +142,7 @@ def record_of(result) -> dict:
     room = RECORD_BYTES - _OTHER_BYTES - len(drawn["nodes"]) - len(drawn["triangles"]) - len(text_of(summary))
     budget = max(1, min(MAX_POINTS, int(room / _POINT_BYTES[what])))
     count = np.diff(traced.path_offsets) if rays else np.full(traced.position.shape[1], len(traced.time))
-    keep = kept_paths(np.asarray(count, dtype=np.int64), budget)
+    keep = kept_paths(np.asarray(count, dtype=np.int64), budget, groups_of(result))
     paths = {"count": len(keep), "id": b64(keep, np.uint32), "release": b64(result.release_index[keep], np.uint32),
              "status": b64(result.final_status[keep], np.uint32),
              "boundary": b64(result.arrival_boundary[keep], np.int32)}
