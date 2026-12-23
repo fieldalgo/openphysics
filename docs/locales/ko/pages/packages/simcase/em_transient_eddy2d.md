@@ -26,6 +26,8 @@ coil.drive                        # (K + 1, 코일) V, 코일마다 단자 전�
 상자 속 4 × 4 mm 구리 막대 둘에 2 kHz ±1 A(위상 ±90°의 사인)를 흘리며, 두 주기를 100단계로 풉니다.
 [`transient_eddy_coil_over_plate.json`](../../../../../../examples/simcase/transient_eddy_coil_over_plate.json)은 구리판
 위의 20턴 코일(축대칭)에 1 kHz 1 A를 흘립니다.
+[`transient_eddy_capacitor_discharge.json`](../../../../../../examples/simcase/transient_eddy_capacitor_discharge.json)은
+100 V로 충전한 10 µF 콘덴서를 0.1 Ω을 거쳐 그 코일에 방전합니다([회로](#회로)).
 
 3D는 [3D 과도 와전류(`em.transient_eddy3d`)](em_transient_eddy3d.md).
 
@@ -47,12 +49,58 @@ coil.drive                        # (K + 1, 코일) V, 코일마다 단자 전�
 `magnetic_material`, `element_order`, `initial_magnetic_vector_potential`은 이름으로 거부합니다. 엔진 자신의
 거부(균일하지 않은 시간 격자)는 메싱 뒤에 물리 항목에서 `E-CONTRACT`로, 엔진의 말로 나옵니다.
 
+## 회로
+
+`physics.<n>.circuit`을 주면 코일이나, 평면 구성 요소의 도체와 권선을 집중 소자 회로에 잇고,
+[`galerkin.circuit_eddy_current`](../galerkin/circuit_eddy_current.md)가 자기장과 회로를 함께 풉니다.
+
+```json
+"coils": {"coil": {"region": "winding", "turn_count": 20, "nodes": ["b", "0"]}},
+"circuit": {"ground": "0", "elements": {
+  "bank": {"element": "capacitor", "nodes": ["a", "0"], "capacitance": "10 uF", "electric_potential": "100 V"},
+  "wire": {"element": "resistor", "nodes": ["a", "b"], "resistance": "0.1 Ohm"}}}
+```
+
+| `element` | 값 |
+|---|---|
+| `resistor` | `resistance`, 0보다 큼 |
+| `inductor` | `inductance`, 0보다 큼; 전류는 0에서 시작 |
+| `capacitor` | `capacitance`, 0보다 큼; 선택 `electric_potential`은 첫 시각의 전압(없으면 0 V) |
+| `voltage_source` | `electric_potential`, 위와 같은 구동 |
+| `current_source` | `current`, 위와 같은 구동 |
+
+- `nodes`는 [양, 음]입니다. 전압은 v(양) − v(음)이고, 전류는 소자를 양의 절점에서 음의 절점으로 지날 때 양수입니다. 그래서
+  전력을 공급하는 전원은 흡수 전력이 음수입니다.
+- 코일, 도체, 권선은 저마다 `nodes`를 적고 `current`, `electric_potential`, `electric_field`, `resistance`는 적지 않습니다. 권선의
+  저항은 회로에 둡니다. 다른 곳에 쓰지 않은 절점을 적으면 열린 상태이고, 같은 절점을 두 번 적으면 단락입니다.
+- `ground`는 0 V인 절점입니다(없으면 `"0"`). 모든 절점에서 접지로 가는 길이 있어야 합니다.
+- 평면 구성 요소는 `depth`를 줍니다. 회로의 전류와 전압은 z 방향으로 이 길이에 대한 값입니다.
+- `windings`는 평면 구성 요소의 연선 권선이며 회로가 있어야 합니다:
+  `{이름: {"sides": {영역: {"turn_count": N, "direction": "+z" | "-z"}}, "nodes": [양, 음]}}`. 권선끼리는 영역을 함께 쓸 수 있습니다.
+- 소자, 코일, 도체, 권선의 이름은 모두 달라야 합니다.
+
+접지로 가는 길이 없는 절점, 전압원만의 고리, 전류원만의 절단, 잘못된 키는 모두 메싱 전에 거부합니다.
+
 ## 결과
 
 `fields.npz`에는 메시, `time`, `magnetic_vector_potential` (K + 1, N), 삼각형과 시각마다 `magnetic_flux_density`와
 `current_density`, 도체나 코일과 시각마다 `current`와 `electric_field`(평면) 또는 `electric_potential`(축대칭),
 시각마다 줄 손실과 자기 에너지(평면에서는 깊이 1 m당)가 있습니다. `summary.json`은 도체나 코일마다 마지막 시각의
 전류와 구동 값, 그 최대 크기, 마지막 시각의 손실과 에너지, 최대 손실을 줍니다.
+
+회로가 있으면 배치는 `em-transient-eddy2d-circuit-p1-v1`과 `em-transient-eddy-axisymmetric-circuit-p1-v1`입니다. 이때 전력과
+에너지는 구성 요소의 깊이 전체의 값이고(`joule_power`는 W, `magnetic_energy`는 J), 모든 소스의 구동은 전압
+`electric_potential`입니다. 이름마다 열 하나인 배열이 더 있습니다.
+
+| 배열 | 열 |
+|---|---|
+| `element_current`, `element_electric_potential`, `element_electric_power`(흡수) | 모든 소자, 그다음 모든 코일, 도체, 권선 |
+| `node_electric_potential` | 모든 절점 |
+| `flux_linkage` | 모든 코일과 권선 |
+| `stored_energy` | 모든 인덕터와 콘덴서 |
+
+`summary.json`의 `field_components`가 열의 이름을 적습니다. `circuit` 블록은 소자마다 마지막 시각의 값과 최대 크기를 줍니다. 0번은
+전원이 작용하기 전의 상태로, 콘덴서에만 전압이 있습니다.
 
 ## 철손
 
@@ -106,6 +154,21 @@ E4, `W-WAVEFORM-SAMPLING`이 적는 비와 실제로 푼 손실의 비(기준은
 | E5 | 사인과 표 구동을 모든 시각에서 시험 자신의 식과; 표는 마지막 값을 유지 | 비트까지 같음 | 같음 |
 | E6 | 거부: 균일하지 않은 시각, 자속 벽 없음(평면), 구동 둘, 저항 없는 전압 코일, 전도성 코일 재료, 모르는 파형, 단일 연구, 평면 구성 요소의 코일 | 코드와 경로 | 여덟 모두 |
 
+**회로가 있을 때**(`tests/simcase/test_em_transient_eddy2d_circuit.py`). 구현 전에 등록하고(2026-12-23) Linux에서 OpenBLAS
+Haswell과 SkylakeX로 측정했습니다. C2와 C3은 이미 결과를 아는 엔진 시험의 메시, 단계, 기준을 씁니다.
+
+| 검사 | 경우 | 기준 | 측정 |
+|---|---|---|---|
+| D1 | 문서와, 시험이 직접 만든 소자로 부른 엔진: 코일, 막대 둘, 평면 권선 | 모든 배열의 SHA-256 같음 | 셋 모두 같음 |
+| D2 | 회로가 없는 문서 여섯을 고치기 전과 후에: 배열, 요약(시간 측정 제외), 로그; 한 번 측정 | 바이트까지 같음 | 같음 |
+| C1 | E4의 RL 계단을 전원과 저항으로 | V/R의 1e-4 이하 | 3.84e-6, 2.82e-7, 1.55e-7 |
+| C2 | 직렬 RLC, 감쇠비 0.1, 1, 3: 전류; 1 V 계단의 콘덴서 전압 | 최댓값의 2e-4, 5e-4, 3e-3; 2e-4 V | 8.8e-5, 2.3e-4, 1.45e-3; ≤ 7.6e-5 V |
+| C3 | 콘덴서의 방전, 감쇠비 0.1 | 2e-4 | 8.8e-5; 7.6e-5 V |
+| C4 | 전원과 저항을 코일 자신의 `electric_potential`, `resistance`와 | ≤ 1e-10 | 7.7e-15 |
+| C5 | 같은 문서를 F, kV, kOhm, nH, ms로 | ≤ 1e-12 | 0 |
+| C6 | 흡수 전력의 합 | 최댓값의 1e-10 이하 | 2.2e-14 |
+| R1 | 메싱 전의 거부 25가지 | 코드와 경로 | 모두 |
+
 등록은 연구 시각의 둘째 형식 `{"start", "stop", "steps"}`도 적었습니다: 등록, 미충족. 모든 과도 종류가 같이 쓰는
 연구 스키마가 태그 붙은 시각 배열만 받으므로 구현하지 않았고, 문서는 시각을 나열합니다(예제는 모두 적어 둡니다).
 
@@ -113,6 +176,8 @@ E4, `W-WAVEFORM-SAMPLING`이 적는 비와 실제로 푼 손실의 비(기준은
 
 - 축대칭 구성 요소에서 `W-AXISYMMETRIC-FLUX`는 메시가 투자율이 큰 재료 옆에서 자속을 잃는다는 뜻입니다. 전압과 에너지가 대략 경고가 말하는 몫만큼
   작습니다([까닭과 크기](../galerkin/magnetostatics.md#투자율이-큰-재료-옆의-자속)).
+- 문서의 회로에는 아직 다이오드와 스위치가 없습니다(엔진에는 있습니다). 넷리스트는 읽지 않습니다. Studio는 회로가 있는 문서를
+  실행하지 않습니다.
 - 선형 재료만(B-H 곡선 없음), P1 삼각형, 정지 상태에서 시작, 균일한 시간 간격.
 - Studio는 `core_loss` 블록이 있는 문서도 실행하지만 철손은 보여 주지 않습니다.
 - Studio는 모양이 아니라 값을 고칩니다. 장은 보존 시각에서만 남깁니다(시계열은 모든 시각).
