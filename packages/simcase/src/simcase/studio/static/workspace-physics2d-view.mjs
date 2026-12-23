@@ -6,21 +6,24 @@
 // check's refusal shown at the row its path names); runs (POST /api/physics2d/run, a child process that Cancel
 // ends), then the run's record; draws the field map on its own canvas (zoom and pan, by pointer and keyboard), the
 // arrows and streamlines of the record's vector field, the probe, the boundary table, the balance and the
-// convergence history and the record's warnings (each names the tree row of its path, which the tree marks); for a
+// convergence history, the states and the curve and the record's warnings (each names the tree row of its path, which the tree marks); for a
 // transient run, a time slider (the last instant first) shows the fields, arrows, rows and values at an instant and
 // the history draws each boundary's series against time; labels every result out of date after an edit; saves and
 // opens sessions.
 import {warningSentence} from './workspace-warnings.mjs';
 // the page lists the warnings itself: each links its tree row
+import {addWords} from './workspace-cad-ko.mjs';
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
  makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,colourOf,warningsOf,tablesOf,
  instantsOf,atInstant,instantText,keptText,stoppedLines,
+ fieldsOf,fieldInGroup,curveModel,curveSvg,curveText,nearestPoint,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
 import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
 import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
 import {POROUS_ADAPTER} from './workspace-physics2d-porous.mjs';
 import {SEMICONDUCTOR_ADAPTER} from './workspace-physics2d-semiconductor.mjs';
 import {TOPOLOGY_ADAPTER,HOMOGENIZATION_ADAPTER} from './workspace-physics2d-solids.mjs';
+import {ACTUATION_ADAPTER} from './workspace-physics2d-actuation.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
 
 registerAdapter(FLOW_ADAPTER);
@@ -29,6 +32,10 @@ registerAdapter(POROUS_ADAPTER);
 registerAdapter(SEMICONDUCTOR_ADAPTER);
 registerAdapter(TOPOLOGY_ADAPTER);
 registerAdapter(HOMOGENIZATION_ADAPTER);
+registerAdapter(ACTUATION_ADAPTER);
+// the Korean page lists every problem type
+const kindNames=words=>Object.fromEntries(Object.entries(words).filter(([k])=>k==='kind'||k.startsWith('kind_')));
+for(const a of adapters())addWords(kindNames(a.words.en),kindNames(a.words.ko));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=200,SILENT_MS=1000,MAX_SILENT_POLLS=30,MAX_RECORDS=4,LONG_MS=15*60*1000;
 
@@ -105,7 +112,7 @@ export function createPhysics2dView(ctx){
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last MAX_RECORDS)
  let numbers=[],runCount=0;
  let visible=false,doc=null,model=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
-  selection='type',probe='',showArrows=true,showMesh=null,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',
+  selection='type',probe='',showArrows=true,showMesh=null,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',group=0,point=null,
   leaving=Promise.resolve();   // settles once the server has ended the run open() left behind; a new run waits for it (one run at a time)
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  const adapter=()=>doc?adapterFor(doc):adapters()[0];
@@ -128,7 +135,7 @@ export function createPhysics2dView(ctx){
   adapterFor(next);const left=leaveRun();resize?.disconnect();resize=null;
   model={};message=left?W.run_left:'';doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   numbers=records.map((_,i)=>i+1);runCount=records.length;
-  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;showMesh=null;visible=true;selection='type';checked=null;ctx.ui.page='Model';if(left)ctx.notice?.(message,'');check();render();
+  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;showMesh=null;point=null;visible=true;selection='type';checked=null;ctx.ui.page='Model';if(left)ctx.notice?.(message,'');check();render();
   return left;
  }
  function edit(fn,announce=''){
@@ -181,14 +188,16 @@ export function createPhysics2dView(ctx){
    }
    const rec=await ctx.get(`${url}/record`);
    if(elsewhere()){lateSay();return;}
-   records.push(rec);numbers.push(++runCount);if(records.length>MAX_RECORDS){records.shift();numbers.shift();}viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];instant=null;
-   say(words(rec.warnings?.length?'run_warned':'run_done',{n:runCount,seconds:sig(status.seconds,3),warnings:rec.warnings?.length}));
+   records.push(rec);numbers.push(++runCount);if(records.length>MAX_RECORDS){records.shift();numbers.shift();}viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];instant=null;point=null;
+   say(ownerOf(rec)?.runWords?.(rec,runCount,sig(status.seconds,3))??words(rec.warnings?.length?'run_warned':'run_done',{n:runCount,seconds:sig(status.seconds,3),warnings:rec.warnings?.length}));
   }catch(e){if(elsewhere())lateSay();else say(e.message,'error');}
   finally{
    job.ended();
    if(running===job){running=null;if(cancelled)say(W.cancelled);render();}
   }
  }
+ /** the adapter that wrote a record */
+ const ownerOf=rec=>adapters().find(a=>a.id===rec.adapter);
  const stopOnServer=job=>ctx.request(`/api/physics2d/runs/${encodeURIComponent(job.id)}/cancel`,{});
  async function cancel(){
   const job=running;if(!job)return;
@@ -259,11 +268,15 @@ export function createPhysics2dView(ctx){
    `<button type="button" data-p2d-save${doc?'':' disabled'}>${esc(W.save_session)}</button></div>`;
  }
  function results(whole){
-  const rec=shownAt(whole),n=numbers[viewed],ok=matches(rec,doc),count=instantsOf(whole);
-  let html=`<p class="p2d-run-label${ok?'':' p2d-stale'}" role="status" data-p2d-stale="${ok?'false':'true'}">${esc(staleLabel(rec,doc,n))}</p>`;
+  const rec=shownAt(whole),n=numbers[viewed],ok=matches(rec,doc),count=instantsOf(whole),owner=ownerOf(rec);
+  let html=`<p class="p2d-run-label${ok?owner?.resultsOf?' p2d-plain':'':' p2d-stale'}" role="status" data-p2d-stale="${ok?'false':'true'}">${esc(staleLabel(rec,doc,n))}</p>`;
   if(!field||!rec.fields.some(f=>f.name===field))field=rec.default_field;
-  const spec=fieldSpec(rec,field);
-  html+=`<div class="mag-menus p2d-menus"><label>${esc(W.field)} <select data-p2d-field>${rec.fields.map(f=>`<option value="${esc(f.name)}"${f.name===field?' selected':''}>${esc(f.title)}${f.unit?` (${esc(f.unit)})`:''}</option>`).join('')}</select></label>`+
+  const spec=fieldSpec(rec,field);if(spec.group!==undefined)group=spec.group;
+  html+=owner?.resultsOf?.(rec)??'';
+  if(rec.curve)html+=curveHtml(rec,owner);
+  html+=owner?.tablesOf?.(rec)??'';
+  html+=`<div class="mag-menus p2d-menus">${rec.groups?.some(g=>g.available)?`<label>${esc(W.group)} <select data-p2d-group>${rec.groups.map((g,i)=>`<option value="${i}"${i===group?' selected':''}${g.available?'':' disabled'}>${esc(owner?.groupTitle?.(g)??g.title)}</option>`).join('')}</select></label>`:''}`+
+   `<label>${esc(W.field)} <select data-p2d-field>${fieldsOf(rec,group).map(f=>`<option value="${esc(f.name)}"${f.name===field?' selected':''}>${esc(f.title)}${f.unit?` (${esc(f.unit)})`:''}</option>`).join('')}</select></label>`+
    (rec.vector?`<label><input type="checkbox" data-p2d-arrows${showArrows?' checked':''}> ${esc(W.arrows)}</label>`+
     `<fieldset class="p2d-click"><legend>${esc(W.click_mode)}</legend><label><input type="radio" name="p2d-click" value="probe" data-p2d-click${clickMode==='probe'?' checked':''}> ${esc(W.click_probe)}</label> <label><input type="radio" name="p2d-click" value="seed" data-p2d-click${clickMode==='seed'?' checked':''}> ${esc(W.click_seed)}</label></fieldset>`+
     `<button type="button" data-p2d-clear${lines.length?'':' disabled'}>${esc(W.clear_streamlines)}</button>`:'')+
@@ -284,9 +297,21 @@ export function createPhysics2dView(ctx){
   html+=`<h3>${esc(W.values)}</h3><table class="mag-values" data-p2d-values>${valueRows(rec).map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`+(rec.values_note?`<p class="note" data-p2d-values-note>${esc(rec.values_note)}</p>`:'');
   return html;
  }
+ /** The record's curve: its drawing, the adapter's words for its lines and marks, and the point being read. */
+ function curveHtml(rec,owner){
+  return `<h3>${esc(rec.curve.y.title)} – ${esc(rec.curve.x.title)}</h3><div class="p2d-curve-box" data-p2d-curve tabindex="0" role="group" aria-label="${esc(W.curve_help)}">${curveSvg(rec,point)}</div>`+
+   (owner?.curveLegend?.(rec,curveModel(rec).above)??'')+`<p class="note">${esc(W.curve_help)}</p><p class="note" data-p2d-point aria-live="polite">${point===null?'':esc(curveText(rec,point))}</p>`;
+ }
+ function bindCurve(host,rec){
+  const box=host.querySelector('[data-p2d-curve]');if(!box)return;
+  const model=curveModel(rec),read=k=>{point=Math.min(model.points.length-1,Math.max(0,k));box.innerHTML=curveSvg(rec,point);host.querySelector('[data-p2d-point]').textContent=curveText(rec,point);};
+  box.addEventListener('click',ev=>{const r=box.querySelector('svg').getBoundingClientRect(),s=model.box.width/r.width;read(nearestPoint(model,[(ev.clientX-r.left)*s,(ev.clientY-r.top)*s]));});
+  box.addEventListener('keydown',ev=>{const k=ev.key,at=point??-1,next=k==='ArrowRight'||k==='ArrowUp'?at+1:k==='ArrowLeft'||k==='ArrowDown'?at-1:k==='Home'?0:k==='End'?model.points.length-1:null;
+   if(next===null)return;ev.preventDefault();read(next);});
+ }
  /** whether the page offers the mesh lines of a record: its adapter says so */
- const meshed=rec=>!!adapters().find(a=>a.id===rec.adapter)?.meshLines;
- const meshOn=rec=>showMesh??adapters().find(a=>a.id===rec.adapter).meshLines==='on';
+ const meshed=rec=>!!ownerOf(rec)?.meshLines;
+ const meshOn=rec=>showMesh??ownerOf(rec).meshLines==='on';
  function draw(canvas,rec,name){
   const r=canvas.getBoundingClientRect(),dpr=globalThis.devicePixelRatio||1,w=Math.max(1,Math.round(r.width)),h=Math.max(1,Math.round(r.height));
   canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
@@ -353,6 +378,8 @@ export function createPhysics2dView(ctx){
    requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-time]')?.focus());});
   host.querySelector('[data-p2d-field]')?.addEventListener('change',ev=>{field=ev.target.value;probe='';render();});
   host.querySelector('[data-p2d-range]')?.addEventListener('change',ev=>{colourRange=ev.target.value==='instant'?'instant':'all';render();});
+  host.querySelector('[data-p2d-group]')?.addEventListener('change',ev=>{group=Number(ev.target.value);field=fieldInGroup(rec,field,group);probe='';render();});
+  bindCurve(host,rec);
   host.querySelector('[data-p2d-arrows]')?.addEventListener('change',ev=>{showArrows=ev.target.checked;render();});
   host.querySelector('[data-p2d-mesh]')?.addEventListener('change',ev=>{showMesh=ev.target.checked;render();});
   host.querySelectorAll('[data-p2d-click]').forEach(r=>r.onchange=()=>{clickMode=r.value;});
@@ -411,6 +438,8 @@ export function createPhysics2dView(ctx){
  }
  return {
   kind:'physics2d',active:()=>visible,
+  /** whether the page has its Korean: its adapter has taught it to the language switch */
+  korean:()=>visible&&!!doc&&!!adapter().korean,
   async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title});},
   open,
   show(){visible=true;ctx.ui.page='Model';ctx.render();},
