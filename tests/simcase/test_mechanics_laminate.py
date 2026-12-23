@@ -455,3 +455,11 @@ def test_d11_a_temperature_alone_has_no_reserve_factor():
     r = solve(doc)
     assert np.isinf(r.arrays()["mechanical_reserve_factor"]).all() and (r.arrays()["failure_index"] > 0).all()
     assert r.summary()["failure"]["lowest"]["mechanical_reserve_factor"] is None
+
+
+@pytest.mark.parametrize("study", [{}, {"matrix_stiffness_retention": 0.3}])
+@pytest.mark.parametrize("name", ["plate_mindlin_square", "shell_cross_ply_panel", "shell_ply_discount_panel"])
+def test_d7_a_study_without_its_type(name, study):
+    err = _refusal(change(name, lambda doc: doc.update(study=study)))
+    d = next(d for d in err.diagnostics if d.severity == "error")
+    assert (d.code, d.path) == ("E-KEY-MISSING", "study.type")
