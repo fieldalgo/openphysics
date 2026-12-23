@@ -1049,7 +1049,11 @@ Refusals, in the reader, with S the path `/studies/<i>`:
 2. `CAD_RANGE` at `S/element_order`: a whole number other than 1 or 2.
 
 Studio and the worker give the same code and path. Editing (`addStudy`, `editStudy`) takes the key like
-any other study field; setting it to 1 removes it.
+any other study field; setting it to 1 removes it. Setting `element_order` to 1, or clearing it, also clears
+`element_shape` (section 17.1), unless the same edit gives `element_shape` a value; an edit that leaves
+`element_shape` on a study whose `element_order` is not 2 is refused with the reader's `CAD_SCHEMA` at
+`S/element_shape`. Changing the kind between `structural` and `thermo_structural` keeps both keys; changing it to
+another kind drops them.
 
 ### 15.2 Elements
 
