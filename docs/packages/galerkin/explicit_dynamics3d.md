@@ -804,7 +804,8 @@ be closer; it is not planned while the estimate stays on the safe side.
 Two exterior face tags of the mesh, which belong to different bodies or regions, can press against each other:
 `contact={("tag_a", "tag_b"): SurfacePair3D(friction_coefficient=0.3)}`. Rigid surfaces keep their string keys, and
 both kinds can be declared together. The method, the criteria D1 to D14 and their bounds were registered before
-the code (with an amendment from an independent review); the results below are those of the judged runs.
+the code (with an amendment from an independent review, and a second for the rim rule below); the results below
+are those of the judged runs.
 
 ### Use and refusals
 
@@ -836,6 +837,9 @@ the code (with an amendment from an independent review); the results below are t
   the reaction acts at the node's projection on it (this was found while wiring: nodes on the rim of a matching
   face switched on and off, and their gap was mostly the lateral offset, whose sign flipped across the plane;
   on two bars meeting end on the energy error fell from 6.2e-2 to 8.5e-5 of the impact energy).
+  The second amendment registered the rule and its tolerance and asked for runs at 1e-4 and 1e-2 of the reference
+  length: D3 (with and without friction), D5 and D1 at 40 cells gave the same numbers to every printed digit as
+  at 1e-3.
 - **Thin bodies.** A pair forms only if the node was outside the tag at the step before, or on first detection
   within 0.25 of the face's reference length: its shortest edge, or the height of its element above it if smaller.
   Beyond 0.5 of it the run stops by name.
@@ -858,7 +862,7 @@ beside two or three other runs on four cores.
 | | Check | Criterion | Measured |
 |---|---|---|---|
 | D1 | two steel bars 0.1 m, 5 mm square, 0.01 mm apart, one at 1 m/s; 1 x 1 on 2 x 2 cells across; 20, 40, 80 cells | finest: contact time (force above half of A rho c V/2) within 1 % of 2L/c, mean stress over the middle 80 % within 0.5 % of rho c V/2, bar a within 0.01 V of rest and bar b within 1 % of V, energy ≤ 1e-3; the velocity exchange improving | −0.36 %, −0.069 %, 0.0056 V and −0.56 %, 4.0e-5; bar a at 0.0174, 0.0094, 0.0056 V |
-| D2 | Hertz impact of two equal elastic quarter balls, R = 1, approaching at 1e-3 c_0, graded toward the poles at a*/h = 4, 8 and 16 | finest: t_c within 3 % of 2.868 (m^2/(R* E*^2 V))^(1/5), 4 times the quarter peak within 5 % of 1.283 (E*^2 R* m^3 V^6)^(1/5), both errors decreasing | **registered, not met**: a*/h = 4: −35.8 % and +40.8 %; 8: −29.6 % and +41.1 %; 16: running (a study) |
+| D2 | Hertz impact of two equal elastic quarter balls, R = 1, approaching at 1e-3 c_0, graded toward the poles at a*/h = 4, 8 and 16 | finest: t_c within 3 % of 2.868 (m^2/(R* E*^2 V))^(1/5), 4 times the quarter peak within 5 % of 1.283 (E*^2 R* m^3 V^6)^(1/5), both errors decreasing | **registered, not met**: a*/h = 4: −35.8 % and +40.8 %; 8: −29.6 % and +41.1 %; 16: −18.5 % and +21.0 %; from 8 to 16 both errors decrease, from 4 to 8 the peak's does not; energy ≤ 5.4e-7 of the impact energy, restitution 0.991 to 1.001 |
 | D3 | two free cubes meeting off-centre with spin | linear momentum to 1e-12, frictionless angular momentum to 1e-10; with friction its change within the derived residual sum dt sum abs(g) abs(F_t) | 3.3e-16, 2.4e-16; 6.71e-5 within 6.88e-5 |
 | D4 | the contact patch test: two stacked blocks under a uniform pressure, started from the exact state; P_zz and the traction abs(sum of pair forces) over tributary area | on 3 x 3 on 4 x 4, 4 x 4 on 6 x 6 and 6 x 6 on 9 x 9 cells: stress within 6 %, traction RMS within 8 %; matching meshes within 1e-6 | 5.4 % and 4.3 %; **registered, not met** for the stress on 4 x 4 on 6 x 6, 6.39 % (traction 7.5 %); 4.0 % and 7.1 %; matching 3.6e-8 and 8.2e-8 |
 | D4-g | matching but graded meshes (unequal tributary areas) | stress and traction within 1e-6 | 4.9e-7 and 4.5e-7 |
@@ -903,18 +907,19 @@ than the resolved mesh (not measured). Next: refine the faces to edges of at mos
 - Next: judge D7 at an instant with closed pairs chosen from the run, and give D3 a corner impact.
 
 **D2, measured.** Both errors point to a contact stiffer than Hertz's: with P_max ∝ K^(2/5) and t_c ∝ K^(−2/5),
-+41 % and −30 % both mean about 2.4 times the stiffness. The theory's numbers were checked by hand (δ* = 0.00763,
++41 % and −30 % on the a*/h = 8 mesh both mean about 2.4 times the stiffness, +21 % and −18 % on the finest about 1.6 times. The theory's numbers were checked by hand (δ* = 0.00763,
 a* = 0.0618, t_c = 22.45 R/c_0), the masses of the meshed balls are 0.9 % low, and the penalty's penetration at the
 peak is about 0.4 % of δ*. The grading makes the first cell at the pole a*/h but leaves only about four cells within
-3 a*, so the elastic field under the contact is likely under-resolved, which stiffens it (not measured). Resolving it
-would take hundreds of thousands of tetrahedra per ball. Next: a mesh fine and uniform up to about 5 a* around the
+3 a*, so the elastic field under the contact is likely under-resolved, which stiffens it. The finest mesh (41,472
+tetrahedra, 2,435 s) halved both errors, as that cause predicts; resolving the field would take hundreds of
+thousands of tetrahedra per ball. Next: a mesh fine and uniform up to about 5 a* around the
 pole, graded beyond.
 
 **D13, measured.**
 - Fast tests of this piece: 29 s (the engine tests 24 s, the pair unit tests and the search kernel's 5 s).
 - Slow tests, 211 s in all: D1 66 s (budget 240 s), D6 59 s (120 s), D7 18 s (60 s); **registered, not met** for D4
   with D4-g, 68 s against 30 s.
-- D2: **registered, not met**, the two coarser meshes 147 s and 580 s against 300 s; the finest runs as a study.
+- D2: **registered, not met**, 147 s, 580 s and 2,435 s against 300 s; the finest runs as a study.
 - One step at 90,000 tetrahedra with 10,000 pair triangles: 0.187 s against 0.111 s without the pair, 1.69 times
   (bound 2), with the pairs formed.
 - The D4 test relaxes five mesh pairs for 60 axial transit times each; D2 needs thousands of steps on a mesh whose

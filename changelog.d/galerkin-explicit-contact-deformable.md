@@ -14,7 +14,7 @@
   - D4: the patch test on 4 × 4 over 6 × 6 cells, stress 6.39 % against 6 % (a stated limit of the method);
   - D8: a sphere smaller than the faces gets a force (it no longer enters between the nodes), but 2,693 N against 913 N on a resolved mesh;
   - D11: two of seven injected defects are not caught;
-  - D2: Hertz impact of two elastic spheres, peak force 41 % high and contact time 30 % short on the meshes run (the near field is likely under-resolved); its runs exceed their time budget;
+  - D2: Hertz impact of two elastic spheres, peak force 21 % high and contact time 18 % short on the finest mesh, halved from the coarser ones (the near field is likely under-resolved); its runs exceed their time budget;
   - D13: the patch test takes 68 s against 30 s.
 
   [Explicit dynamics](docs/packages/galerkin/explicit_dynamics3d.md#contact-between-deformable-bodies).
@@ -33,7 +33,7 @@
   - D4: 6 × 6 위 4 × 4 셀의 패치 시험, 6 % 기준에 응력 6.39 %(방법의 밝힌 한계);
   - D8: 면보다 작은 구는 힘을 받지만(더 이상 절점 사이로 들어가지 않음), 분해된 메시의 913 N 대비 2,693 N;
   - D11: 주입한 결함 일곱 중 둘을 잡지 못합니다;
-  - D2: 탄성 구 둘의 Hertz 충돌, 돌린 메시에서 최대 힘이 41 % 크고 접촉 시간이 30 % 짧음(근접장이 덜 분해되었을 가능성); 그 실행은 시간 예산을 넘습니다;
+  - D2: 탄성 구 둘의 Hertz 충돌, 가장 고운 메시에서 최대 힘이 21 % 크고 접촉 시간이 18 % 짧으며 성긴 메시들보다 절반으로 줄었음(근접장이 덜 분해되었을 가능성); 그 실행은 시간 예산을 넘습니다;
   - D13: 패치 시험이 30 s 기준에 68 s.
 
   [양해법 동역학](packages/galerkin/explicit_dynamics3d.md#변형체-사이의-접촉).
