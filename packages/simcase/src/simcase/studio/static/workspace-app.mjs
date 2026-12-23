@@ -2768,7 +2768,7 @@ function openPageSession(session,fileName){
 }
 function openRoutedDocument(tree,route,fileName){
  guardLeave(fileName,route==='model3d'?'model3d':false,()=>{
-  for(const view of [magView,shellView,p2dView,frameView,traceView])if(view.active())view.leave();
+  for(const view of [magView,shellView,frameView,p2dView,frameView,traceView])if(view.active())view.leave();
   if(!leaveMultiphysics())return;
   if(route==='model3d'){
    const {doc,renamed}=model3dDocument(tree);
@@ -2776,7 +2776,7 @@ function openRoutedDocument(tree,route,fileName){
    notice(`Opened model file ${fileName}: it holds the model but no runs.`+(renamed===null?'':` Its physics entry ${renamed} is named heat here.`));return;
   }
   if(m3View.active())m3View.leave();
-  fileScope++;({'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView,tracing:traceView})[route].open(tree);topOfPage();
+  fileScope++;({'transient-magnetics':magView,'plates-shells':shellView,frames:frameView,physics2d:p2dView,frames:frameView,tracing:traceView})[route].open(tree);topOfPage();
   notice(`Opened model file ${fileName}: it holds the model but no runs.`);
  });
 }
