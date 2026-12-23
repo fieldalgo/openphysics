@@ -34,6 +34,7 @@ from scipy.sparse.linalg import splu
 
 from . import _flow_residual
 from . import _navier_stokes_common as _ns_common
+from . import _saddle_point
 from . import _p2_geometry as _p2
 from . import _stokes_common as _stokes
 from .core.backend import is_live
@@ -598,16 +599,9 @@ class _TwoPhase(_ns_common.NavierStokes):
         # dense mean-value row would fill the LU factors.
         rows = np.arange(n1)[1:] if self.closed else np.arange(n1)
         bp = self.B[rows]
-        blocks = [[matrix[free][:, free], bp[:, free].T], [bp[:, free], None]]
-        system = sp.bmat(blocks, format="csc")
-        b = np.concatenate([(rhs - matrix @ u)[free], -(bp @ u)])
-        lu = splu(system)
-        x = lu.solve(b)
-        for _ in range(2):
-            x += lu.solve(b - system @ x)
-        u[free] = x[:len(free)]
         pressure = np.zeros(n1)
-        pressure[rows] = x[len(free):]
+        u[free], pressure[rows], _ = _saddle_point.solve(matrix[free][:, free], bp[:, free], None,
+                                                         (rhs - matrix @ u)[free], -(bp @ u), self.aspect)
         if self.closed:
             pressure -= (self.mean @ pressure)/self.mean.sum()
         return u, pressure, 0.0, free
