@@ -88,7 +88,11 @@ residual halves the step up to 20 times. If no descent is found, five steps of t
 then resumes.
 
 The iteration stops when the normalized free residual is at most 1e-12, or below 1e-8 and no longer
-halving. A step that reaches 50 iterations, or ends above 1e-8, raises `PhaseChangeConvergenceError`
+halving. A step may take 1000 iterations plus 8 per free node (`MAX_ITERATIONS`, `ITERATIONS_PER_NODE`). Near an
+isothermal front the line search can accept very short steps, and the residual then falls slowly but steadily. The
+iterations a step needs grow with the mesh: up to 5.3 per free node were measured, and 2890 in one step of a
+400-cell ice strip melted in 25 steps. The earlier cap of 50 stopped such steps while they were still converging. A
+step that reaches its cap, or ends above 1e-8, raises `PhaseChangeConvergenceError`
 (a ValueError) with `time_index`, `time`, `history` and `reason`. Each accepted step is also checked
 for its heat balance within 1e-10 of its summed rates.
 

@@ -126,12 +126,13 @@ Registered before the implementation (registration and amendments 1 and 2), with
 | D8 flux-heated strip from 10 K below to 10 K above the melting range, 200 steps (isothermal) | heat kept ≤ 1e-12; latent = L × area; no W-PHASE-STEP | met | met |
 | D8 the same in ONE step (isothermal and mushy) | latent = L × area; W-PHASE-STEP | met (latent 1.2e-15) | met |
 | D8 one-step heat kept | ≤ 1e-12 | 1.45e-11 (isothermal), 1.77e-11 (mushy) | **registered, not met** |
-| D8 mushy strip in 200 steps | runs | does not converge: the step ending at 1980 s reaches 50 Newton iterations | **registered, not met** |
+| D8 mushy strip in 200 steps | runs, heat kept ≤ 1e-12 | with galerkin's old cap of 50 iterations it stopped at the step ending at 1980 s; with the higher cap it converges (at most 173 iterations in a step) and keeps its heat to 1.77e-12 | **registered, not met** |
 
 The one-step energy error is the engine's Newton stopping test over one huge step. The engine checks each step's
-balance to 1e-10, and the result is inside that. The mushy 200-step strip shows a weakness of the engine: a nearly
-uniform strip that crosses the melting range all at once. A scan of strip widths and conductivities (post hoc) found
-no setting in which all four D8 runs converge, and the document refuses the failing step by name.
+balance to 1e-10, and the result is inside that. The mushy 200-step strip first stopped at galerkin's cap of 50
+Newton iterations. The step was still converging: the line search took short steps near the front and the residual
+fell about 1 % per iteration. galerkin now allows 1000 iterations plus 8 per free node, and the strip converges. Its
+heat is kept to 1.77e-12, the rounding of the engine's conduction sum, so the 1e-12 gate stays unmet.
 
 Amendment 3 records two post hoc changes, made after a first run:
 - D3 uses MJ instead of kJ, which the registry does not accept for these quantities.
