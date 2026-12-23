@@ -534,6 +534,12 @@ def test_g3_a_plane_of_symmetry_hides_the_tilt_and_the_result_says_so():
     p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.6, **conditions)
     assert p.stability_limit_reason == "pull_in" and p.pull_in_electric_potential > 5e9
     assert "stable within the symmetry" in p.symmetry_note and "tilting" in p.symmetry_note
+    # the plane of symmetry given by the support alone (independent review)
+    r = solve_electrostatic_actuation_2d(mesh, electric_potential=4e9, **{**conditions, "sliding_boundary": ()})
+    assert r.stable[0] and r.symmetry_note == p.symmetry_note
+    held = {**conditions["prescribed_displacement"], "cut": (0, 0)}                          # held in both: no plane of symmetry
+    r = solve_electrostatic_actuation_2d(mesh, electric_potential=1e9, **{**conditions, "sliding_boundary": (), "prescribed_displacement": held})
+    assert r.symmetry_note is None
 
 
 def test_parts_of_different_size_are_resolved_each_by_its_own_elements():
