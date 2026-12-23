@@ -4472,6 +4472,7 @@
   "source_work": "source_work",
   "spalart_allmaras_source": "spalart_allmaras_source",
   "spalart_allmaras_working_variable": "spalart_allmaras_working_variable",
+  "spanwise_electric_field": "spanwise_electric_field",
   "species_flux": "species_flux",
   "species_rate_per_depth": "species_rate_per_depth",
   "species_source_density": "species_source_density",
