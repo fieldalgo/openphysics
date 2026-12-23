@@ -3,10 +3,12 @@
 """3D electrostatic actuation with an initial stress (galerkin.electrostatic_actuation3d): the registered gates T1 to T17.
 
 Registered before the implementation, with the additions of the approval; numbers and what was known beforehand are in
-docs/packages/galerkin/electrostatic_actuation3d.md. T6, T7 and the frequencies of T9 belong to the frequency stage."""
+docs/packages/galerkin/electrostatic_actuation3d.md. The frequencies (T6, T7, T18 to T20) are in
+test_electrostatic_actuation_modes3d.py."""
 import numpy as np
 import pytest
-from electrostatic_actuation3d_cases import boxes, column, mirrored, narrow_beam, plate_on_a_post, slice_of_beam, stub
+from electrostatic_actuation3d_cases import (boxes, column, mirrored, narrow_beam, plane_strain_beam, plate_on_a_post, slice_of_beam,
+                                             stub)
 from scipy.constants import epsilon_0
 from scipy.linalg import eigh
 from scipy.optimize import minimize_scalar
@@ -85,10 +87,7 @@ def test_t2_residual_and_tangent_follow_from_the_potential():
 # --------------------------------------------------------------------------- T3, T4
 
 def test_t3_a_slice_is_the_plane_strain_engine():
-    from electrostatic_actuation_cases import clamped_beam
-    plane, conditions = clamped_beam(1/20, 1/20, 60, 3, 3, scale=20.0)
-    exact = electrostatic_actuation_path_2d(plane, youngs_modulus=E, poisson_ratio=NU, maximum_travel=0.5,
-                                            arc_step=0.1, **conditions).pull_in_electric_potential        # 0.07 % above that of (120, 4, 4)
+    exact = plane_strain_beam()[2]                                                        # 0.07 % above that of (120, 4, 4)
     errors = []
     for n, m in ((4, 1), (8, 2), (16, 3)):
         mesh, held = slice_of_beam(n, m, length=20.0)
