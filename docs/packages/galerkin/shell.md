@@ -352,7 +352,10 @@ Registered before the code (2026-12-23). Tests: `tests/galerkin/test_shell_singl
 - The drilling penalty (modulus G h, or A₆₆) stiffens coupled membrane fields on coarse meshes
   (laminated shells: 1.4e-3 of the in-plane displacement at n = 16 in the case above); it
   vanishes at order about 3 with refinement.
-- Shells too thin for double precision are refused; every case checked was solved down to a span/thickness of 1e6, the curved ones to 1e8. The
+- Shells too thin for double precision are refused. How thin depends on whether the shell can bend without stretching. A cylinder
+  clamped along its curved edge cannot, and was solved to a span/thickness of 1e8. Clamped along a straight side only, it can, and behaves
+  like a flat plate: isotropic and [0/90] ones were solved to 1e6, the unsymmetric [30/−60] was refused there in 2 of 12
+  solves, and at 3e6 most were refused. The
   check looks at the bending part too, so a shell that only carries membrane forces can be refused although its answer would be right.
 - A tilted flat shell pulled in its own plane bends a little because its nodes are rounded off the plane, and this limits the digits
   of its answer: 2e-8, 2e-6 and 8e-5 of the rotation at span/thickness of 1e4, 1e5 and 1e6. Moving the nodes by one unit in the last
