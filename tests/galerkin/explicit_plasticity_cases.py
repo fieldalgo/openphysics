@@ -329,6 +329,77 @@ def plastic_waves(cells, end=60e-6, stations=(0.1, 0.2)):
                 mean_stress_from_impulse_rel=impulse/(end*p["w"]**2)/theory["plateau"] - 1)
 
 
+def free_bar_theory():
+    """Small-strain uniaxial stress (von Karman, Taylor), bilinear hardening: the elastic front at c_0 = sqrt(E/rho)
+    with the yield stress sigma_y and particle speed sigma_y/(rho c_0) behind it, then the plastic front at
+    c_1 = sqrt(E_t/rho) with E_t = E H/(E + H) the slope of the stress-strain line, behind which the bar is at rest
+    against the wall: plateau = sigma_y + rho c_1 (V - sigma_y/(rho c_0))."""
+    p = WAVE
+    c0 = np.sqrt(p["E"]/p["rho"])
+    Et = p["E"]*p["H"]/(p["E"] + p["H"])
+    c1 = np.sqrt(Et/p["rho"])
+    vy = p["sy"]/(p["rho"]*c0)
+    return dict(c_e=c0, c_p=c1, v_hel=vy, plateau=p["sy"] + p["rho"]*c1*(p["V"] - vy), tangent=Et)
+
+
+def free_bar_waves(cells, across=2, end=60e-6, elastic_stations=(0.1, 0.2), plastic_stations=(0.005, 0.015)):
+    """The P4 report in uniaxial stress (registered as reported, not bounded): the bar of P4 with free lateral
+    faces, across x across cells over its section, hits the frictionless rigid plane at V. Measured as P4: the
+    contact force over w^2 averaged over 15-55 us, and the arrival of each wave's middle velocity level at two
+    stations (the mean v_x of a station's nodes). Lateral inertia makes the 3D bar dispersive: the fronts spread,
+    so the arrivals of the middle levels are compared with c_0 and c_1."""
+    p = WAVE
+    mesh = box_mesh(p["L"], p["w"], p["w"], cells, across, across)
+    mesh.nodes[:, 0] += 1e-9
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[:, 0] = -p["V"]
+    law = ed.J2Plasticity(yield_stress=p["sy"], hardening=xp.LinearHardening(isotropic_hardening_modulus=p["H"]))
+    face = np.flatnonzero(np.isclose(mesh.nodes[:, 0], 1e-9, atol=1e-12))
+    stations = tuple(elastic_stations) + tuple(plastic_stations)
+    station_nodes = [np.flatnonzero(np.isclose(mesh.nodes[:, 0], x + 1e-9, atol=1e-6)) for x in stations]
+    if any(len(nodes) == 0 for nodes in station_nodes):
+        raise ValueError("a station falls between node planes")
+    body = ed._PlasticBody(mesh, p["E"], p["nu"], p["rho"], law)
+    k_face = body.mass[face]*(2.0/body.stable_step(np.zeros((mesh.num_nodes, 3))))**2
+    record = []
+
+    def hook(t, u, v):
+        while record and record[-1][0] >= t:
+            record.pop()
+        uu, vv = u.reshape(-1, 3), v.reshape(-1, 3)
+        gap = mesh.nodes[face, 0] + uu[face, 0]
+        record.append((t, float(np.sum(k_face*np.maximum(-gap, 0.0))),
+                       [float(vv[nodes, 0].mean()) for nodes in station_nodes]))
+
+    start = _time.perf_counter()
+    r = ed._solve(mesh, youngs_modulus=p["E"], poisson_ratio=p["nu"], mass_density=p["rho"],
+                  time=np.linspace(0.0, end, 13), model=law, initial_velocity=v0,
+                  contact={"x0": ed.RigidPlane3D([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])}, _hook=hook)
+    seconds = _time.perf_counter() - start
+    t = np.array([x[0] for x in record])
+    force = np.array([x[1] for x in record])
+    v = np.array([x[2] for x in record])
+    theory = free_bar_theory()
+    window = (t >= 15e-6) & (t <= 55e-6)
+    plateau = float(np.mean(force[window]/p["w"]**2))
+
+    def arrival(i, level):
+        k = int(np.flatnonzero(v[:, i] >= level)[0])
+        return float(t[k - 1] + (level - v[k - 1, i])/(v[k, i] - v[k - 1, i])*(t[k] - t[k - 1]))
+
+    e_level = -p["V"] + 0.5*theory["v_hel"]
+    p_level = -p["V"] + theory["v_hel"] + 0.5*(p["V"] - theory["v_hel"])
+    c_e = (stations[1] - stations[0])/(arrival(1, e_level) - arrival(0, e_level))
+    c_p = (stations[3] - stations[2])/(arrival(3, p_level) - arrival(2, p_level))
+    K0 = 0.5*p["rho"]*p["L"]*p["w"]**2*p["V"]**2
+    return dict(cells=cells, across=across, h=p["L"]/cells, tets=mesh.num_tets, steps=r.step_count, seconds=seconds,
+                plateau_rel=plateau/theory["plateau"] - 1, c_e_rel=c_e/theory["c_e"] - 1,
+                c_p_rel=c_p/theory["c_p"] - 1, theory=theory,
+                energy=float(np.max(np.abs(r.energy_balance_error))/K0),
+                plastic_over_K0=float(r.plastic_dissipated_energy[-1]/K0),
+                ep_max=float(r.equivalent_plastic_strain[-1].max()))
+
+
 # -- P5: the Taylor bar ------------------------------------------------------------------------------------------
 
 #: the ANSYS demonstration problem "Impact of a metal bar on a rigid wall" (reference: Hallquist & Benson 1987,
