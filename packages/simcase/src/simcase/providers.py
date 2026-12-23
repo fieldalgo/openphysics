@@ -377,6 +377,10 @@ _BUILTIN_MANIFEST = {
     # 3D frames: the reaction forces at the nodes (static documents)
     "frame3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                 "ports": [_out("reaction_force", "reaction_force", "N", "node")]},
+    # periodic unit cells: the effective tensor, stiffness or conductivity by type (one per cell, not on the mesh)
+    "homogenization": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                       "ports": [_out("elasticity_tensor", "elasticity_tensor", "Pa", "scalar"),
+                                 _out("thermal_conductivity", "thermal_conductivity", "W/(m K)", "scalar")]},
     # 2D rotating machine: rotor and stator in one node set (rotor first, in its own frame)
     "rotating_machine2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                            "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),
