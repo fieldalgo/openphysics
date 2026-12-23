@@ -36,7 +36,7 @@ __all__ = ["AxisymmetricBoundaryLayerAcousticResult", "AxisymmetricThermoviscous
 #: 1 + alpha^2 c^2 T0 / cp above this with the ideal-gas default alpha = 1/T0 means the fluid is not a gas (a
 #: monatomic gas has 5/3; the margin lets rounded data of one pass)
 LARGEST_GAS_HEAT_CAPACITY_RATIO = 1.70
-#: K; below it a value of ambient_temperature is taken for one in degrees Celsius
+#: K; below it a value of ambient_temperature may be one in degrees Celsius: refused with a gas that cannot be, else a warning
 COLDEST_GAS = 60.0
 #: elements per wavelength below which the solves warn: linear pressure, then quadratic pressure
 PRESSURE_ELEMENTS_PER_WAVELENGTH = (10.0, 5.0)
@@ -191,10 +191,14 @@ def _gas(frequency, mass_density, speed_of_sound, dynamic_viscosity, bulk_viscos
                _number("speed_of_sound", speed_of_sound), _number("dynamic_viscosity", dynamic_viscosity),
                0.0 if bulk_viscosity is None else _number("bulk_viscosity", bulk_viscosity, 0.0), _number("thermal_conductivity", thermal_conductivity),
                _number("specific_heat_capacity", specific_heat_capacity), t0, alpha)
+    impossible = not given and gas.gamma > LARGEST_GAS_HEAT_CAPACITY_RATIO
     if t0 < COLDEST_GAS:
-        raise ValueError(f"ambient_temperature is an absolute temperature in K; {t0:g} K is below {COLDEST_GAS:g} K, where this "
-                         "gas model does not hold (was it given in degrees Celsius?)")
-    if not given and gas.gamma > LARGEST_GAS_HEAT_CAPACITY_RATIO:
+        if impossible:
+            raise ValueError(f"ambient_temperature is an absolute temperature in K; at {t0:g} K the other properties give a ratio of "
+                             f"specific heats of {gas.gamma:.3g}, which no gas has: was it given in degrees Celsius?")
+        _warn(UserWarning, f"ambient_temperature is {t0:g} K: check that it was not given in degrees Celsius, and that the properties "
+                           "are those of a gas that cold")
+    if impossible:
         raise ValueError(f"the ideal-gas default 1/ambient_temperature gives a ratio of specific heats of {gas.gamma:.3g}, "
                          "which no gas has: give isobaric_expansion_coefficient (1/K) for this fluid")
     return gas
