@@ -59,6 +59,8 @@ test('components held by prescribed_displacement are listed, kept by an edit and
  assert.deepEqual(edited.physics.solid.prescribed_displacement,doc.physics.solid.prescribed_displacement);
  const refused={run:{ok:false,path:'physics.solid.prescribed_displacement.x0.y',refused:'-'}};
  assert.deepEqual(E.solidRows(doc,refused).filter(r=>r.problem).map(r=>r.key).filter(k=>k.startsWith('solid:held')),['solid:held:x0']);
+ const free={run:{ok:false,path:'physics.solid.prescribed_displacement',refused:'-'}};
+ assert.equal(E.solidRows(doc,free)[0].problem,true);
  assert.deepEqual(E.heldComponents(E.addStructure(card()).doc),{});
 });
 

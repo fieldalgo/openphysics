@@ -403,7 +403,7 @@ export function markedNonlinearRows(check){
  if(/^physics\.[^.]+\.mean_dilatation$/.test(path))marks.add('nl:md');
  if(/^physics\.[^.]+\.curved_faces$/.test(path))marks.add('nl:curved');
  if(/^physics\.[^.]+\.accept(\.|$)/.test(path))marks.add('nl:accept');
- if(/^physics\.[^.]+(\.supports|\.contact|\.element_order)?$/.test(path))marks.add('solid');
+ if(/^physics\.[^.]+(\.supports|\.prescribed_displacement|\.contact|\.element_order)?$/.test(path))marks.add('solid');
  if(/^materials\./.test(path))marks.add('solid:material');
  return marks;
 }

@@ -365,8 +365,18 @@ FREE = {"both ends, y and z": (held(x0="yz", x1="yz"), 1, "translation along x")
 def test_s8_the_free_motions_are_named_before_any_solve(case, kind, no_solve):
     entry, count, names = FREE[case]
     code, path, said = refusal(kind, {"prescribed_displacement": entry})
-    assert (code, path) == ("E-CONTRACT", "physics.s.supports")
+    assert (code, path) == ("E-CONTRACT", "physics.s.prescribed_displacement")
+    assert said.endswith("normal to x, y and z; prescribed_displacement holds single components.")
     assert f"Supports leave c free to move or turn in {count} independent way{'s' * (count > 1)} ({names}); " in said
+
+
+def test_s8_a_free_motion_is_refused_at_the_key_the_document_has(no_solve):
+    more = "; prescribed_displacement holds single components."
+    for entry, key, said_more in (({"supports": {"left": "roller"}}, "supports", False),
+                                  ({"supports": {"left": "roller"}, "prescribed_displacement": held(y0="y")}, "supports", True),
+                                  ({"prescribed_displacement": held(y0="y")}, "prescribed_displacement", True)):
+        code, path, said = refusal(MODES, entry)
+        assert (code, path, said.endswith(more)) == ("E-CONTRACT", f"physics.s.{key}", said_more)
 
 
 def test_s8_the_check_helpers_refuse_as_run_does_and_name_what_is_held():
