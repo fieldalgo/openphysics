@@ -30,14 +30,16 @@ stack); without Studio they run headless as any document. The sides of the recta
   "physics": {"roof": {"type": "mechanics.shell3d", "surface": {"type": "cylinder", "radius": "25 m"},
     "youngs_modulus": "432 MPa", "poisson_ratio": 0, "thickness": "0.25 m",
     "traction": ["0 Pa", "0 Pa", "-90 Pa"],
-    "held": {"left": ["uy", "uz"], "right": ["ux", "ry", "rz"], "bottom": ["uy", "rx", "rz"]}}}
+    "held": {"left": ["uy", "uz"], "right": ["ux", "ry", "rz"], "bottom": ["uy", "rx", "rz"]},
+    "accept": {"W-SMALL-STRAIN": "a linear benchmark: its deflection is 1.2 thicknesses, and a finite-deformation model gives 0.843 of it"}}}
 }
 ```
 
 This is `examples/simcase/shell_scordelis_lo_roof.json`: a quarter of the Scordelis–Lo roof (radius 25 m, half length
 25 m, the arc of 40° written as its length R θ), a rigid diaphragm at the end (`left`), symmetry at the middle
 (`right`) and along the crown (`bottom`); the edge `top` is free. It is a linear benchmark: its deflection is 1.2 thicknesses, large
-deformation gives 0.84 of it, and the run reports that as [`W-SMALL-STRAIN`](mechanics_elasticity3d.md#small-strain-theory). The other examples are
+deformation gives 0.84 of it, and the run reports that as [`W-SMALL-STRAIN`](mechanics_elasticity3d.md#small-strain-theory), which the
+document accepts. The other examples are
 `plate_mindlin_square.json` (an isotropic clamped plate), `plate_angle_ply_clamped.json` (a clamped [45/−45]
 laminate) and `shell_cross_ply_panel.json` (a clamped [0/90] cylindrical panel whose material axis is not along the
 cylinder's). The three examples with a named laminate and a failure criterion are on the
