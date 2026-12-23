@@ -2199,7 +2199,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   const pair=comparePair();
   if(!pair){host.innerHTML=`<h2>Compare</h2><p id="m3-compare-none">${esc(NEEDS_TWO)}</p>`;return;}
   // X5: a run this server holds reads its Tmax and Tmin in the run table's /extremes words; a kept record keeps "in <region>"
-  const shownRecord=i=>{const r=heat.records[i],live=heat.live[i];return live&&heat.liveValues?.get(live)?{...r,values:withExtremes(r.values,heat.liveValues.get(live))}:r;};
+  const shownRecord=i=>{const r={...heat.records[i],document:plainly(heat.records[i].document)},live=heat.live[i];return live&&heat.liveValues?.get(live)?{...r,values:withExtremes(r.values,heat.liveValues.get(live))}:r;};
   const [ia,ib]=pair,A=shownRecord(ia),B=shownRecord(ib),unit=B.surface?.unit||A.surface?.unit||doc.geometry.components[componentName(doc)].length_unit;
   const pick=(id,label,at)=>`<label>${label} <select id="${id}">${heat.records.map((_,i)=>i).map(i=>`<option value="${i}"${i===at?' selected':''}>Run ${i+1}</option>`).join('')}</select></label>`;
   const problem=pairProblem(heat.records,ia,ib);
@@ -2220,7 +2220,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    const choose4=(which,i)=>{compare[which]=heat.records[i]?.run??null;ctx.render();document.getElementById(`m3-compare-${which}`)?.focus();};
    host.querySelector('#m3-compare-a').onchange=e=>choose4('a',+e.target.value);host.querySelector('#m3-compare-b').onchange=e=>choose4('b',+e.target.value);return;
   }
-  const rows=[...compareRows(A,B,unit),...(A.result===JOULE_RECORD?jouleCompareRows(A,B):[]),...(A.result===STRESS_RECORD?stressCompareRows(A,B):[])],notes=keyNotes(A,B),changes=inputChanges(plainly(A.document),plainly(B.document));
+  const rows=[...compareRows(A,B,unit),...(A.result===JOULE_RECORD?jouleCompareRows(A,B):[]),...(A.result===STRESS_RECORD?stressCompareRows(A,B):[])],notes=keyNotes(A,B),changes=inputChanges(A.document,B.document);
   // the surface ΔT: on a shared mesh, from both runs' surface maps (B − A per surface node)
   const {notice,d,why}=surfaceComparison(A,B,decode);
   host.innerHTML=`<h2>Compare</h2><div class="m3-compare-pick" role="group" aria-label="Runs compared">${pick('m3-compare-a','Run A',ia)}${pick('m3-compare-b','Run B',ib)}</div>`+
