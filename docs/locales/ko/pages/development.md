@@ -237,7 +237,7 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | `linux-py312-tests` | Ubuntu 24.04, job 스물다섯 개, pull request에서는 서른 개 | 고정 RII 데이터베이스로 소스 시험을, CAD 작업기를 돌리는 시험 파일만 빼고, 시간이 고르게 나뉜 그 수만큼의 부분으로 동시에 실행. main push와 수동 실행에서는 모든 시험, pull request에서는 30초 이상 걸리는 시험을 뺀 빠른 시험(아래) |
 | `linux-py312-cad-tests` | Ubuntu 24.04, job 세 개, pull request에서는 여섯 개 | 소스 시험의 나머지, 곧 CAD 작업기를 돌리는 시험 파일을 같은 방식으로 실행. 이 job들은 `cad-worker`를 기다림 |
 | `installed-tests` | Ubuntu 24.04, job 스물여덟 개; main push와 수동 실행에서만 | sdist에서 빌드한 wheel 아홉 개를 모든 extra와 함께 checkout 밖에 설치하고 `tests/`의 Python 시험 전체를 시간이 고르게 나뉜 스물여덟 부분으로 동시에 실행 |
-| `blas-kernels` | Ubuntu 24.04, job 두 개 | 수치에 민감한 추적·고유공간·재료 공진기(복소 조밀·희소 고유값 풀이)·음향 독립 조립·광섬유 기준·길이 단위 독립성·반도체 drift-diffusion 시험을 OpenBLAS 커널 두 개로 강제해 실행 |
+| `blas-kernels` | Ubuntu 24.04, job 두 개 | 수치에 민감한 추적·고유공간·재료 공진기(복소 조밀·희소 고유값 풀이)·음향 독립 조립·광섬유 기준·길이 단위 독립성·반도체 drift-diffusion 시험을 OpenBLAS 커널 두 개로 강제해 실행. pull request에서는 Haswell job이 바뀐 곳에 가장 가까운 빠른 시험도 실행 |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, 각 작업 세 개; main push와 수동 실행에서만 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험. OS마다 작업 공간 세션, 독립된 광학 브라우저 시나리오, 나머지 소비자 검사를 병렬 실행. Windows와 macOS 소비자 작업은 이어서 고정된 `gmsh` 휠을 설치하고(`--gmsh`, 검사 `installed-gmsh`) 라이선스를 다시 감사한 뒤, 휠이 PATH에 없고 임시 폴더(`%TEMP%`, `TMPDIR`)가 ASCII가 아닌 폴더 이름 아래에 있는 상태에서 gmshio의 Gmsh 사례를 실제 Gmsh로 실행. skip이 하나라도 있으면 실패 |
 | `pyodide-smoke` | Ubuntu 24.04; `tests`가 요구하지 않음 | 작은 meshine·galerkin 사례 하나를 Node의 Pyodide(wasm32용 CPython, NumPy 색인 형식이 32비트)에서 돌리고, 같은 사례를 job의 Python으로 돌린 결과와 비교(아래 브라우저 런타임 스모크 검사) |
 | `studio-3d-faces-browser` | Ubuntu 24.04 | Studio 3D 페이지의 고정 온도 면과 이름 붙은 선택을, 고정된 Playwright로 Chromium에서 로컬 Studio에 대고 확인(`tools/studio_browser/model3d_faces_browser.mjs`)하고, 이어서 3D 모델 빌더, 열, 브라우저 복구 검사(`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`)를 각각 자기 Studio에 대고 실행(아래 Studio 3D 면 브라우저 검사) |
@@ -1352,7 +1352,11 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
   설정합니다. 그러지 않으면 OpenBLAS 0.3.34가 AVX-512 AMD 러너(Zen 4/5)에서 커널을
   강제해도 GEMM 블로킹을 키워 Haswell 커널이 죽습니다
   ([OpenMathLib/OpenBLAS#6021](https://github.com/OpenMathLib/OpenBLAS/issues/6021)).
-  고정한 numpy에 수정된 OpenBLAS가 들어오면 지웁니다
+  pull request에서는 Haswell job이 빠른 시험을 4분쯤 더 돌립니다. `tools/shards/kernel_tests.py`가
+  바뀐 시험 파일을 먼저, 그다음 바뀐 모듈과 이름이 맞거나 그것을 import하는 파일을 빨리 끝나는
+  것부터 고릅니다. 2026-12-23의 실행 여덟 개에서 시험 job의 26 %가 Haswell을, 나머지가 SkylakeX를
+  받았으므로 시험이 어느 쪽을 만나는지는 우연입니다.
+  고정한 numpy에 수정된 OpenBLAS가 들어오면 L2 설정을 지웁니다
   ([#78](https://github.com/fieldalgo/openphysics/issues/78)). 로컬 재현:
 
   ```bash
