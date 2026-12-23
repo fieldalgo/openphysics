@@ -8,6 +8,8 @@ tetrahedron and the nodal reactions. The mesh is shared, so this is no evidence 
 
 G5, registered the same day: ``thermal_conductivity`` of three values in two turned layers, steady with convection,
 transient, and the thermal stress of the temperature scikit-fem finds itself. The same gate."""
+import copy
+
 import numpy as np
 import pytest
 from scipy.sparse.linalg import spsolve
@@ -99,7 +101,7 @@ CONVECTION = {"z1": {"heat_transfer_coefficient": "2000 W/(m^2 K)", "ambient_tem
 
 def conducting(kind, **physics):
     """``two_regions`` with three conductivities in both layers, the lower one tilted out of the plane."""
-    data = two_regions(kind, **physics)
+    data = copy.deepcopy(two_regions(kind, **physics))             # its materials are shared between the tests
     entry = data["physics"]["s"]
     entry.update(prescribed_temperature={"x0": "300 K"}, convection=CONVECTION, heat_source_density={"ply": "3e8 W/m^3"},
                  material_axes={"ply": AXES_30, "base": TILTED})
