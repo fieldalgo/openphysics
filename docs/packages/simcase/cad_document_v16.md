@@ -129,6 +129,9 @@ kept only through the placements they compose (nested assemblies are flattened).
     `{}` for the identity. The worker writes it, so Studio converts no matrix;
   - `determinant` and `scale`, the composed transform's determinant and the lengths of its three columns, each to
     1e-12, given for every occurrence.
+- A node with solids and children is an occurrence of its own product, and its children are occurrences of theirs,
+  their placements composed through it. A product may occur at a root and below one: its root occurrence is then
+  `root` like any other, and section 4.2.2 places it as an instance (below).
 - A solid outside every product keeps the empty occurrence and appears in no occurrence.
 
 #### 4.2.2 The document Studio builds
@@ -138,11 +141,12 @@ From the listing's `tree`, with the user's choice "as an assembly":
 - each product becomes one **part definition**, named after the product, whose `commands` are one `import` per
   item of the product, in its order, with the product's first occurrence and `"unplaced": true` (section 4.2.3), so
   that the part definition holds the product's own geometry, unplaced, read once;
-- each occurrence that is not `root` becomes one **instance** of its product's part definition, named after the
+- each occurrence that is not `root`, and each `root` occurrence of a product that also occurs below a root,
+  becomes one **instance** of its product's part definition, named after the
   occurrence's `name`, with the listing's `placement` (its translation in the document unit; no `placement` key
   for `{}`), and `"source": {"file", "occurrence"}`, the assembly's file and the occurrence;
-- the root products' own solids, and the solids outside every product, go to one part definition named after the
-  file, as placed imports (their own occurrence, without `unplaced`), with one instance at the identity, so that they
+- the own solids of a root product that occurs nowhere else, and the solids outside every product, go to one part
+  definition named after the file, as placed imports (their own occurrence, without `unplaced`), with one instance at the identity, so that they
   stay where the file draws them;
 - no assembly constraint is made: every instance is fixed where the file places it (version 13 section 5 treats
   an instance without constraints as placed);
@@ -161,7 +165,9 @@ Refusals, before any part is read, all `CAD_IMPORT` and none a reason to refuse 
 Names: a part definition's or instance's name is the listing's, cut to 80 characters (at a character boundary)
 and, where it would be empty or only spaces, "Part n" or the part definition's name followed by " n", n counting
 from 1 in the listing's order. Two instances may have the same name; their IDs differ. Colours go to each
-import's `appearance`, as in section 4.1.
+import's `appearance`, as in section 4.1; an import's `name` is written only where the solid's name differs from its
+part definition's. A cut can make two names equal; no rule resolves by a name (IDs do, and section 4.3 matches by
+the file's names, not the document's), so equal names change nothing but what the user reads.
 
 #### 4.2.3 An unplaced import
 
@@ -183,8 +189,13 @@ the assembly; a part definition's file with the ID of an assembly file is refuse
 `/parts/<k>/files/<j>/id`, and a file of the assembly that no import names any longer is removed by the edit, as
 version 7's editing removes a part document's file. Section 4.2.2 puts the STEP file once in the assembly's `files`, so a file is held once per document
 whatever the number of part definitions reading it. Version 7's limits count each file once, over the assembly's
-files and every part definition's: 10 MiB of file text in all, and 128 KiB of document without the texts (by
-our count, 256 imports and 64 instances with names of 80 characters, placements and sources come to about 75 KiB). The
+files and every part definition's: 10 MiB of file text in all, and 128 KiB of document without the texts. Measured on generated documents at the limits (32 part definitions, 64
+instances, 218 to 256 imports within the 256 bodies, every name 80 characters, every import coloured, placements with
+a rotation and sources): with an import `name` on every import, 79 to 81 KiB when the names are Latin letters and
+127 to 129 KiB when they are Hangul (3 bytes each in UTF-8), so the limit can be met; with import names only
+where they differ (above) and none differing, 66 to 77 KiB in Hangul. Where a built document would exceed 128 KiB,
+Studio refuses it with `CAD_SIZE` before any part is read, the message naming the size, and the user can import
+chosen solids into a part or fewer products. The
 server's time limit of a request (60 s + 3 s per MiB) counts each file once too. The worker gives a part
 definition's replay the files it names, from either place.
 
@@ -202,7 +213,9 @@ in the operation's notice and kept with its last placement and its old part defi
 (the coordinator's decision, Q6). An unplaced import (section 4.2.3) follows its product: it names the product's
 first occurrence in the new file, found by the same items and the same names on the path; a part definition whose
 product the new file no longer has keeps the old text as a file of its own (section 4.2.4), so that its geometry
-still replays. Instances the new file adds are not created by `replaceCadFile`; the user imports them.
+still replays. Where the texts would then exceed 10 MiB, the replacement is refused with `CAD_IMPORT` `size`,
+`params` `{"bytes", "limit"}`, and the document is unchanged; the user can first delete those part definitions and
+their instances, which the notice names, so that the old text is not kept, or import the new file as a new model. Instances the new file adds are not created by `replaceCadFile`; the user imports them.
 
 Where stage 7c confirms a solid of the new file by its volume and centroid (within the tolerances for files
 from other CAD systems), a solid listed with `measure_reliable` `false` (section 4.5), old or new, confirms
@@ -1213,14 +1226,18 @@ area or count from the file's construction, or a closed form for the analysis af
     counts, before any part is read;
   - **IA6** names and colours: a usage name of 81 characters cut at 80 at a character boundary (with a Hangul
     character across the cut), an empty name, and a coloured product whose colour reaches every instance;
-  - **IA7** a root product's own solid and a solid outside every product: one part definition named after the
+  - **IA7** the own solid of a root product placed nowhere else, and a solid outside every product: one part definition named after the
     file, at the identity, each body where the file draws it;
   - **IA8** the text once: two part definitions reading one file of 6 MiB are within the 10 MiB limit, and the
     document holds one copy of the text; it can be generated (padding entities), not stored;
   - **IA9** a replacement by the same file with one occurrence removed and one product renamed: instances kept by
     `source`, the removed one in the notice, the unplaced imports re-pointed (section 4.3);
   - **IA10** an unplaced and a placed import of one solid: two entries of the import cache, two mesh keys
-    (worker unit test, no file needed beyond IA1's).
+    (worker unit test, no file needed beyond IA1's);
+  - **IA11** a sub-assembly with a body of its own, and a product placed at a root and below it: each an instance
+    of its product's part definition, placements as in IA1;
+  - **IA12** the document size: the generated documents of section 4.2.4 at the limits, refused with `CAD_SIZE`
+    when every Hangul name differs, built when none differs.
 - **IO**: open shells: the listing's `free_edges`, `largest_gap_mm` and `repairable_at_mm` on shells with
   known gaps, and the import after `repair` at that gap;
 - **CR**: `repair` on gaps of known width; `patch_holes` on a missing planar face (exact volume);
