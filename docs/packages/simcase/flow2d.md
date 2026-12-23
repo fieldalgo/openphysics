@@ -141,8 +141,8 @@ the whole inlet by one factor instead.
 A name in `prescribed_velocity` may hold a profile along its boundary instead of a constant vector. The documents that take
 it are `flow.stokes2d`, `flow.navier_stokes2d`, [`flow.transient_navier_stokes2d`](transient_flow.md),
 [`fsi.steady2d` and `fsi.transient2d`](fsi2d.md), and the `flow` block of [`thermal.conjugate2d`](conjugate_heat.md),
-[`thermal.buoyant2d`](buoyant_flow.md) and [`species.transport2d`](species_transport2d.md). The 3D documents take constants
-only.
+[`thermal.buoyant2d`](buoyant_flow.md), [`thermal.transient_buoyant2d`](transient_buoyant_flow.md) (constant in time) and
+[`species.transport2d`](species_transport2d.md). The 3D documents take constants only.
 
 ```json
 "left": {"profile": "fully_developed", "mean_velocity": ["0.2 m/s", "0 m/s"]}
