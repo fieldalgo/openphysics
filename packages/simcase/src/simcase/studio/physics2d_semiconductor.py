@@ -65,8 +65,9 @@ MAX_NODE_STEPS = 400_000
 #: the colour floor of the carrier densities (m^-3): 1e-6 cm^-3, below every density of the shipped examples
 DENSITY_FLOOR = 1.0
 #: seconds per continuation step, SECONDS_FACTOR * nodes**SECONDS_POWER (one thread; fitted on the pn diode at 2,211
-#: to 17,190 nodes), an estimate only
-SECONDS_FACTOR, SECONDS_POWER = 0.194 / 2211 ** 1.33, 1.33
+#: to 17,190 nodes, then scaled by 1.35 on 2026-12-23 to the diode at 4,000 and 16,000 triangles, 8.7 and 43 s, and
+#: the MOS capacitor, 51 s), an estimate only
+SECONDS_FACTOR, SECONDS_POWER = 1.35 * 0.194 / 2211 ** 1.33, 1.33
 INSULATOR_NOTE = "insulator: no carriers"
 BELOW_MARK = "under the rounding bound: rounding noise, not leakage"
 #: bytes of one point of the record before base64: six float32 fields per node; of the mesh once: float64

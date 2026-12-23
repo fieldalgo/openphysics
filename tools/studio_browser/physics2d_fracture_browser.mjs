@@ -127,7 +127,7 @@ async function check(browser, v) {
     d.first.at === d.first.curveAt && d.last.at === d.last.curveAt && d.back.at === d.last.at;
   const ok = /below cracking/.test(d.title) && /Gc 3 kJ\/m\^2/.test(d.material) && /0\.07 mm/.test(d.length) &&
     /uniform ramp to 0\.8 in 4 steps/.test(d.ramp) && /0\.014 mm/.test(d.fine) && /about \d+ s/.test(d.asked ?? '') &&
-    d.declined === 'Not run.' && !d.declinedRun && /0\.1 mm/.test(d.size) && d.estimate.length === 3 &&
+    d.declined === 'Not run.' && !d.declinedRun && /0\.1 mm/.test(d.size) && d.estimate.length === 2 && /^Estimated [\d.]+ to [\d.]+ s with one thread/.test(d.estimate[0] ?? '') &&
     /cancelled/i.test(d.cancelled ?? '') && !d.cancelledTime &&
     d.run === 'Run 1 matches the model' && /^Load step/.test(d.slider) && d.last.value === '3' &&
     /^step 4 of 4: load factor 0\.8$/.test(d.last.label) && d.first.value === '0' && /^step 1 of 4: load factor 0\.2$/.test(d.first.label) &&

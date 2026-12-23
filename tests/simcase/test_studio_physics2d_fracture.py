@@ -305,8 +305,14 @@ def test_fr5_the_bound_is_refused_before_the_solve(monkeypatch):
 def test_fr5_the_check_estimates_triangles_and_seconds():
     answer = TestClient(app).post("/api/physics2d/check", json={"doc": small()}).json()
     assert answer["ok"] is True and answer["adapter"] == "fracture2d"
-    assert answer["estimated_triangles"] == 800 and answer["estimated_lower_bound"] is True    # 4 A / h², controls
+    # 4 A / h² outside the crack's graded band, 8 L r / (near far) inside it (2,560; the shipped mesh has 3,024)
+    assert answer["estimated_triangles"] == 2560 and answer["estimated_lower_bound"] is False
     assert answer["estimated_seconds_low"] < answer["estimated_seconds"]
+    # a control the estimate does not read (here: a grading whose feature is not a line) leaves the box's 4 A / h²,
+    # marked as a lower bound
+    other = physics2d_fracture.read(small())
+    other.si["mesh"]["controls"][0]["select"] = {"provenance": "elsewhere.line"}
+    assert physics2d_fracture.estimated_triangles(other) == (800, True)
     doc = small()
     doc["mesh"] = {"element_size": "0.014 mm"}
     answer = TestClient(app).post("/api/physics2d/check", json={"doc": doc}).json()

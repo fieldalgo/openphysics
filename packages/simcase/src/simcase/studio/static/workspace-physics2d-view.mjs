@@ -364,7 +364,8 @@ export function createPhysics2dView(ctx){
   if(refusal?.stopped)parts.push(stoppedHtml(refusal.stopped));
   if(refusal?.unsettled&&a.unsettledLines)parts.push(`<div class="p2d-warnings" role="alert" data-p2d-unsettled><strong>${esc(a.words?.en?.unsettled_title??'')}</strong>${a.unsettledLines(refusal.unsettled).map(l=>`<p data-p2d-unsettled-line>${esc(l)}</p>`).join('')}</div>`);
   for(const line of a.checkLines(checked))parts.push(`<p class="note" data-p2d-check-line>${esc(line)}</p>`);
-  if(checked?.ok&&checked.estimated_triangles)parts.push(`<p class="note" data-p2d-estimate>${esc(words('estimate',{triangles:checked.estimated_triangles,seconds:sig(checked.estimated_seconds,2)}))}</p>`);
+  // a fast end only (adaptive steps: nothing bounds the slow end before the run) reads as "at least"
+  if(checked?.ok&&checked.estimated_triangles)parts.push(`<p class="note" data-p2d-estimate>${esc(words(checked.estimate_basis==='fast_end'?'estimate_floor':'estimate',{triangles:checked.estimated_triangles,seconds:sig(checked.estimated_seconds,2)}))}</p>`);
   if(message)parts.push(`<p role="status" data-p2d-status>${esc(message)}</p>`);
   return parts.join('');
  }
