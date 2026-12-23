@@ -31,10 +31,13 @@ import {fileURLToPath} from 'node:url';
 import {endScript, launchBrowser} from './browser_launch.mjs';
 import {perCard, rowCounts, START_CARDS} from './start_cards.mjs';
 import {assertFirstScreen, assertLibraryRestore, assertNewestDescription, libraryRestore} from './library_restore_checks.mjs';
+import {servedOriginLine} from './served_origin.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) =>
   index % 2 ? pairs : [...pairs, [value.replace(/^--/, ''), all[index + 1]]], []));
 if (!args.python || !args.output) throw new Error('usage: --python <python> --output <dir> [--chrome <path>] [--old-python <python>]');
+console.log(servedOriginLine(args.python));
+if (args['old-python']) console.log(servedOriginLine(args['old-python']));
 const out = resolve(args.output);
 await mkdir(out, {recursive: true});
 const report = {status: 'incomplete', node: process.version, platform: process.platform, stages: [], exceptions: [], consoleErrors: []};
