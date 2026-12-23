@@ -825,6 +825,11 @@ are those of the judged runs.
   reference normals bend by more than 0.01 rad. Such a patch is far stiffer than the continuum (below, D2); a flat
   contact is silent at any size. Refine the faces where they touch, to about 10 cells across the contact radius
   for 5 % on the peak force.
+  - The curvature test is an amendment, made after the registered rule misfired on flat contacts. That rule
+    called a patch curved when the spread (max - min)/max of its penetrations exceeded 0.5 (or it had fewer than 4
+    nodes). It fired on the D3 cubes (9 nodes, spread 0.70), on D7-t (1 node), and on tilted or wave-loaded rigid
+    impacts (spread 0.51 to 0.77): a dynamic flat impact presses its nodes unevenly. The reference geometry does
+    not change with the load.
 - **Results:** `contact_force` holds the pair forces (each node's own and the reactions it receives),
   `contact_energy`, `frictional_dissipated_energy` and `minimum_gap` include the pairs, and `contact_frequency`
   (rad/s) is the pair springs' Gershgorin frequency at each output.
