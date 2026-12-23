@@ -6,6 +6,7 @@
 // (registerAdapter; workspace-physics2d-flow.mjs is the first): its title, its types, its setters, its tree rows
 // and its examples. Every function here works on any adapter's record; the arrow and streamline functions refuse a
 // record without a vector field in named words.
+import {isWarnings} from './workspace-warnings.mjs';
 
 export const RECORD='studio-physics2d-run-v1';
 export const ARROW_SPACING_PX=28;          // the arrow grid's spacing in screen pixels, the same at every zoom
@@ -123,6 +124,7 @@ export function checkRecord(r,what='The record'){
   for(const w of r.warnings)if(!isObject(w)||WARNING_KEYS.some(k=>typeof w[k]!=='string'&&!(k==='path'&&w[k]===null)))
    fail(`${what}'s warnings each give a code, a path (or null) and a message.`);}
  if(r.balance&&r.balance.what!==undefined&&!['flow','energy'].includes(r.balance.what))fail(`${what}'s balance is of flow or energy, not ${JSON.stringify(r.balance.what)}.`);
+ if('warnings' in r&&!isWarnings(r.warnings))fail(`${what} has warnings that are not a list of them.`);
  return r;
 }
 
@@ -338,7 +340,8 @@ export function balanceText(record){
 }
 /** The record's warnings ({code, path, message}; an older record has none): [] when there are none. */
 export const warningsOf=record=>Array.isArray(record?.warnings)?record.warnings.map(w=>({code:w.code,path:w.path??null,message:w.message})):[];
-export const valueRows=record=>(record.values||[]).map(([label,value,unit])=>[label,unit?`${shown(value)} ${unit}`:shown(value)]);
+// flow's own warnings are value rows too: shown once, above the field, when the record lists its warnings
+export const valueRows=record=>(record.values||[]).filter(([label])=>!(label==='Warning'&&record.warnings)).map(([label,value,unit])=>[label,unit?`${shown(value)} ${unit}`:shown(value)]);
 /** The convergence history: [[step, value]...], logarithmic when the adapter says so. */
 export function historyOf(record){
  const h=record.history;if(!h)return null;

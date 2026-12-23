@@ -8,6 +8,7 @@
 // arrows and streamlines of the record's vector field, the probe, the boundary table, the balance and the
 // convergence history and the record's warnings (each names the tree row of its path, which the tree marks); labels
 // every result out of date after an edit; saves and opens sessions.
+import {warningsHtml} from './workspace-warnings.mjs';
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
  makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,colourOf,warningsOf,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
@@ -165,7 +166,7 @@ export function createPhysics2dView(ctx){
   let html=`<p class="p2d-run-label${ok?'':' p2d-stale'}" role="status" data-p2d-stale="${ok?'false':'true'}">${esc(staleLabel(rec,doc,n))}</p>`;
   if(!field||!rec.fields.some(f=>f.name===field))field=rec.default_field;
   const spec=fieldSpec(rec,field);
-  html+=`<div class="mag-menus p2d-menus"><label>${esc(W.field)} <select data-p2d-field>${rec.fields.map(f=>`<option value="${esc(f.name)}"${f.name===field?' selected':''}>${esc(f.title)}${f.unit?` (${esc(f.unit)})`:''}</option>`).join('')}</select></label>`+
+  html+=warningsHtml(rec.warnings);  html+=`<div class="mag-menus p2d-menus"><label>${esc(W.field)} <select data-p2d-field>${rec.fields.map(f=>`<option value="${esc(f.name)}"${f.name===field?' selected':''}>${esc(f.title)}${f.unit?` (${esc(f.unit)})`:''}</option>`).join('')}</select></label>`+
    (rec.vector?`<label><input type="checkbox" data-p2d-arrows${showArrows?' checked':''}> ${esc(W.arrows)}</label>`+
     `<fieldset class="p2d-click"><legend>${esc(W.click_mode)}</legend><label><input type="radio" name="p2d-click" value="probe" data-p2d-click${clickMode==='probe'?' checked':''}> ${esc(W.click_probe)}</label> <label><input type="radio" name="p2d-click" value="seed" data-p2d-click${clickMode==='seed'?' checked':''}> ${esc(W.click_seed)}</label></fieldset>`+
     `<button type="button" data-p2d-clear${lines.length?'':' disabled'}>${esc(W.clear_streamlines)}</button>`:'')+
