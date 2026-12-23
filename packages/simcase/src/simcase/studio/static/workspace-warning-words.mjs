@@ -19,6 +19,7 @@ export const KOREAN=Object.freeze({
  "W-DATUM-FAR":"상수를 기준 온도에서 멀리 떨어진 곳에서 씀.",
  "W-DEGENERATE":"1e25 m^-3 이상의 도핑. 300 K 근처의 실리콘에서 Boltzmann 통계가 맞지 않는 범위.",
  "W-DEPTH-RATIO":"깊이와 면내 크기의 비가 흔한 범위를 벗어남.",
+ "W-DIODE-CHATTER":"다이오드가 시간 단계마다 상태를 바꿈. 상태가 회로가 아니라 단계를 따름.",
  "W-EFFECTIVE-INDEX-RANGE":"유효 굴절률이 풀이 영역의 굴절률 범위를 벗어남.",
  "W-ENERGY-BALANCE":"들어오고 나가는 열이 가장 큰 항의 1e-2보다 더 어긋남: 더 고운 메시로 다시 풀어 비교하세요.",
  "W-EXPLICIT-COST":"추정 작업량이 큰 양해법 실행(1e9 요소-걸음 초과).",
