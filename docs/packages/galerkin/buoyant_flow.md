@@ -227,7 +227,10 @@ result.dynamic_viscosity, result.thermal_conductivity   # {region: (min, max)} a
   quadrature points at the solution (a constant gives (value, value)). `heat` holds the heat rows with k (and the
   SUPG strong form) frozen at the converged temperature, solved once more for T, so its heat rates and identities
   are as in `galerkin.conjugate_heat` and `temperature_agreement` is again the Newton tolerance. The Rayleigh
-  estimate and the turbulence and at-rest warnings take each law at the region's area-mean temperature. With a law,
+  estimate and the turbulence and at-rest warnings take each law at the region's area-mean temperature. Where the
+  viscosity changes strongly that estimate is far below the Rayleigh number of the hot wall's own properties, so the
+  turbulence limit (1e8) is judged on the mean-temperature fluid: for a viscosity falling exponentially by a factor
+  3.0e3 between the walls, the hot wall's Rayleigh number is 55 times the estimate (54.8 measured; sqrt(3.0e3)). With a law,
   the non-Boussinesq warning (beta · max|T − T_ref| > 0.1) adds that the density is still constant (Boussinesq)
   except in the buoyancy, so the large-ΔT density effect is not modelled.
 - **Cost.** Each Newton iteration assembles the viscous and conduction matrices at the current temperature and two
