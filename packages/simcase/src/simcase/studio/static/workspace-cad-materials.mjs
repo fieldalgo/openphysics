@@ -9,6 +9,7 @@ import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS,ELECTRIC_KINDS,STRUC
 import {cadCreatesBody,cadAssemblyBodies} from './workspace-cad-schema.mjs';
 import {cadRecordView,cadResultName} from './workspace-cad-heat-record.mjs';
 import {mountStudyResults} from './workspace-cad-study-results.mjs';
+import {staleResultText} from './workspace-cad-result-view.mjs';
 import {mountStructureResults,isStructuralRecord} from './workspace-cad-structure-results.mjs';
 import {mountSweepResults} from './workspace-cad-sweep-results.mjs';
 import {mountCompare} from './workspace-cad-compare.mjs';
@@ -267,7 +268,7 @@ const idText=text=>el('span',{translate:false},text);
  * render of next), selection ({faces}: the face selection of the boundary editor), library (the
  * physmat picker's loader, t => reply of GET /api/model3d/cad/materials; fetch by default).
  */
-export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,records=[],settings={},notice=null,onNotice=()=>{},selection={faces:[]},runPoint=null,runFresh=null,running=()=>false,library=undefined}){
+export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,records=[],settings={},notice=null,onNotice=()=>{},selection={faces:[]},runPoint=null,runFresh=null,running=()=>false,library=undefined,render=()=>{}}){
  state.bodies??=new Set();
  const root=el('div',{className:'cad-physics',id:'cad-physics'});
  const note=el('p',{role:'status',id:'cad-physics-note'});
@@ -281,7 +282,7 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
  };
  state.tables??=new Set();
  root.append(materialsSection(doc,{word,run,ops,state,say:t=>cadText(note,t),library}),bodiesSection(doc,{word,run,ops,state}),interfacesSection(doc,reply,{word,run,ops}),
-  conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state,runPoint,runFresh,running}),note);
+  conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state,runPoint,runFresh,running,render}),note);
  if(!ops)for(const c of root.querySelectorAll('button,input,select'))if(!c.closest('#cad-results'))c.disabled=true;
  host.append(root);
  return root;
@@ -506,7 +507,7 @@ function coveredSection(reply,{word}){
 }
 
 const DIFFERS={geometry:['geometry','형상'],mesh:['mesh','메시'],physics:['physics','물리'],study:['study','스터디']};
-function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFresh=null,running=()=>false}){
+function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFresh=null,running=()=>false,render=()=>{}}){
  const box=el('section',{id:'cad-results'},el('h3',{},word('Results','결과')));
  const v6=records.filter(r=>cadResultName(r.result)==='cad-steady-heat-v4');
  const status=v6.map(r=>({record:r,...runStatus(r,doc,settings)}));
@@ -578,7 +579,8 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    if(doc.version>=12&&cadResultName(r.result)!=='cad-sweep-v2'){mountExportMenu(d,r,{word});state.compare??={};mountCompare(d,records,r,state.compare,{word});}
    if(cadResultName(r.result)==='cad-sweep-v2'){state.sweepResults??={};mountSweepResults(d,r,state.sweepResults,{word,runPoint,running});}
    else if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word});}
-   else mountStudyResults(d,r,state.studyResults,{word});
+   // stage 8 (item 9): a map is drawn in the centre view, under a header naming the run
+   else mountStudyResults(d,r,state.studyResults,{word,render,title:`${word(`Run ${n}`,`결과 ${n}`)} · ${study?.name??r.study??''}`,stale:staleResultText(st)});
    // version 14: the coupled solve's history, the thermoelastic heat and the thermal strain
    if(doc.version>=14||/-v3$/.test(r.result??''))mountCoupledResults(d,r,{word});
    // version 15: the meshes of a run on several meshes, the transfers between them and their maps
