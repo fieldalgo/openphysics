@@ -100,7 +100,8 @@ first, and plain double precision is enough.
 
 The error is that of rounding alone, against the same equations solved with 80-bit residuals. `rounding_error_estimate` is the
 size of the last correction relative to the deflection and rotation, about what rounding still leaves; it says nothing about
-the mesh. When the last correction is above 1e-4 the solve is refused.
+the mesh. When the last correction is above 1e-4 the solve is refused. Just before that, far below t/a = 1e-6, the corrections
+shrink slowly and the error can be several times the estimate (seen: 2.1e-4 for an estimate of 4.3e-5 at 2.8e-8).
 
 Time and memory of a clamped square plate with 20,808 triangles, one thread:
 

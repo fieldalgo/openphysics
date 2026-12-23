@@ -6,6 +6,8 @@ The reference needs no extended precision. Once the shear deformation is negligi
 1/h^3, so h^3 w of a very thin plate must be that of a moderately thin one on the same mesh, to about (h/L)^2 of the latter."""
 from __future__ import annotations
 
+from fractions import Fraction
+
 import numpy as np
 import pytest
 from galerkin import _plate_common as common
@@ -114,3 +116,33 @@ def test_forces_through_the_strains_are_those_of_the_stiffness(kind, part):
     turned = np.linalg.pinv(tmap)                                             # global unknowns with these local ones
     expected = np.einsum("tij,tj->ti", ke, np.einsum("tij,tj->ti", turned, u))
     assert differ(np.einsum("tai,ta->ti", tmap, forces), expected) <= 1e-12
+
+
+def test_the_answer_keeps_what_does_not_fit_into_its_digits():
+    """3 x = 1 with factors that are off by 1e-6 and residuals without rounding: x + low is closer to 1/3 than any double."""
+    third = Fraction(1, 3)
+
+    def residual(x, low):
+        return np.array([float(1 - 3 * (Fraction(x[0]) + Fraction(low[0])))])
+
+    x, low, _ = common.settle(lambda b: b / 3 * (1 + 1e-6), np.ones(1), residual, np.ones(1), "plate")
+    assert abs(Fraction(x[0]) - third) > 1e-17
+    assert abs(Fraction(x[0]) + Fraction(low[0]) - third) < 1e-18
+
+
+@pytest.mark.parametrize("module, name, kind", [(mindlin_plate, "_settle", "cantilever plate"),
+                                               (laminated_plate, "settle", "simply supported [0/90]"),
+                                               (shell, "settle", "tilted shell")])
+def test_the_solvers_use_both_parts_of_the_answer(module, name, kind, monkeypatch):
+    """Moments and shear forces are small differences of the unknowns: they are lost when one part is left out."""
+    whole = solve(kind, 1.0, 1e-3, 8)
+
+    def split_answer(*args):
+        x, low, estimate = common.settle(*args)
+        part = 1e-6 * np.random.default_rng(0).uniform(-1.0, 1.0, x.shape) * x
+        return x - part, part + low, estimate
+
+    monkeypatch.setattr(module, name, split_answer)
+    split = solve(kind, 1.0, 1e-3, 8)
+    for field in ("moment_per_width", "shear_force_per_width"):
+        assert differ(getattr(split, field), getattr(whole, field)) <= 1e-6, field
