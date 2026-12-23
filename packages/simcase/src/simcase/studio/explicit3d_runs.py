@@ -71,7 +71,7 @@ EXPORTS = (HISTORY_FILE,)
 NO_SUCH_EXPORT = f"no such export: cut.csv, surface.csv, probe.csv, run.json or {HISTORY_FILE}"
 TIME_WORDS = "time: the index of an output time, 0 to {last}"
 WARNINGS = ("W-EXPLICIT-ENERGY-BALANCE", "W-PENETRATION", "W-CONTACT-SPHERE-SIZE", "W-CONTACT-RESOLUTION",
-            "W-CONTACT-STEP")
+            "W-CONTACT-STEP", "W-EXPLICIT-PLASTIC-SHOCK")
 #: the kind's page sentence, shown with the energy warning in a contact run until the engine's contact step cap lands
 CAP_HINT = ("In a contact run with this warning, lower contact_step_limit to 0.35 or 0.25. The energy is made where "
             "face nodes enter and leave contact, and it grows steeply with omega_c dt.")
@@ -375,10 +375,13 @@ def _column(held: Held, name: str) -> list:
 
 
 def history(held: Held) -> dict:
-    """Every output's history, as series against time (the 2D page's ``{x, series}``): the energy ledger and,
-    with contact, the total contact force and the smallest gap. The numbers are the kind's ``history.csv``."""
+    """Every output's history, as series against time (the 2D page's ``{x, series}``): the energy ledger (with J2
+    plasticity, the plastic work D_p) and, with contact, the total contact force and the smallest gap. The numbers
+    are the kind's ``history.csv``."""
     energies = ("kinetic_energy_J", "strain_energy_J", "external_work_J", "dissipated_energy_J", "contact_energy_J",
-                "frictional_dissipated_energy_J", "rigid_surface_work_J", "energy_balance_error_J")
+                "frictional_dissipated_energy_J", "rigid_surface_work_J", "plastic_dissipated_energy_J",
+                "energy_balance_error_J")
+    energies = tuple(name for name in energies if name in held.header)
     out = {"x": {"values": _column(held, "time_s"), "unit": "s"},
            "series": {name[:-2]: {"values": _column(held, name), "unit": "J"} for name in energies},
            "interpolated": _column(held, "interpolated")}
@@ -407,7 +410,7 @@ def values(held: Held, run, base: dict, mesh: dict) -> dict:
     s = held.summary
     keys = ("model", "cost", "step_count", "rollback_count", "engine_stable_time_step", "outputs",
             "interpolated_outputs", "energy", "final_energy", "final_linear_momentum", "final_angular_momentum",
-            "maximum_displacement", "maximum_velocity", "contact", "supports")
+            "maximum_displacement", "maximum_velocity", "contact", "plasticity", "supports")
     impulse = None
     if held.contact_force is not None:
         impulse = {"value": [float(_column(held, f"linear_momentum_{c}_kg_m_per_s")[-1]
