@@ -4534,7 +4534,10 @@ Since slice C2 the page offers the [closed-window search](#closed-window-search-
   to run: Run N already has these results.* when a kept run has the new inputs. An index outside the
   design's range is refused with its message and the choice stays as it was. The index typed while
   Highest is chosen is kept in memory only. Highest stays the default when a shape touches the
-  window edge.
+  window edge. A model file does not hold the choice (a run does), and with Nearest chosen the panel
+  says so. Opening a file or a browser draft starts at Highest and says *Modes to return is back to
+  highest n_eff above 1.45: a model file does not hold this choice.* when the model before had an
+  index; opening a file with runs takes the choice from the run it shows.
 - **The shortcut.** Under a closed run's edge note the round-18 row has **Use Open boundary** and,
   since C2, **Set search near 2.46 · 4 modes** (*Search near 2.46 · 4 modes* until round 22, V5) in
   place of C0's *Set Modes to find to 4*: it selects Nearest to n_eff with the design's default
