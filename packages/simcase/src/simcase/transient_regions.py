@@ -131,12 +131,14 @@ def transient_region_inputs(doc, mesh, region_materials, heat=None, origin=None,
     for tag, values in heat.dirichlet.items():
         if tag not in mesh.boundary:
             raise DocumentError(f'{where}.{key("dirichlet_temperature_k")}.{tag}: no mesh edge lies on {tag!r} (a side '
-                                'that borders a void feature only)')
+                                'that borders a void feature only)',
+                                path=f'{where}.{key("dirichlet_temperature_k")}.{tag}')
         for node in mesh.boundary[tag]:
             node = int(node)
             if node in sampled_nodes and sampled_nodes[node] != values:
                 raise DocumentError(f'{where}.{key("dirichlet_temperature_k")}.{tag}: node {node} already carries '
-                                    'another temperature history from an overlapping boundary')
+                                    'another temperature history from an overlapping boundary',
+                                    path=f'{where}.{key("dirichlet_temperature_k")}.{tag}')
             if not _agree(float(initial[node]), values[0]):
                 raise DocumentError(f'mesh.boundary.{tag}: initial t0 mismatch; no projection')
             sampled_nodes[node] = values
@@ -159,7 +161,8 @@ def transient_region_inputs(doc, mesh, region_materials, heat=None, origin=None,
         dropped = set(source)-set(mesh.region_names)
         if dropped:
             raise DocumentError(f'{where}.{key("heat_source_w_m3")}: regions {sorted(dropped)} are not in the meshed '
-                                'geometry (fully covered by later shapes or smaller than the sliver limit)')
+                                'geometry (fully covered by later shapes or smaller than the sliver limit)',
+                                path=f'{where}.{key("heat_source_w_m3")}')
         source = {r: float(source.get(r, 0.)) for r in mesh.region_names}
     else:
         source = float(source)
