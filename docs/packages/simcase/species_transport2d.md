@@ -178,8 +178,15 @@ warning at `physics.<name>.species.<species>`, with the lowest value and that sp
 is written first, so an inlet beside a wall carries the concentration it prescribes
 ([the rule](../galerkin/species_transport.md#formulation)). Without inflow there, the boundary written last sets the
 value. The summary has `corner_nodes_taken_from`, `{species: {boundary: {the boundary whose value it holds: nodes}}}`,
-and `prescribed_inflow`, the requested and the actual advective inflow (mol/(m s)) of each inlet with a prescribed
-concentration.
+and `prescribed_inflow`, the requested and the actual advective inflow `∫ c max(0, −u·n) ds` (mol/(m s)) of each inlet
+with a prescribed concentration; what leaves through the same boundary is not subtracted.
+
+Keeping the inflow makes the jump at the corner sharper for a document that had the inlet written first: the largest
+concentration beside it rises, for an inlet at 1 mol/m^3, from 1.081 to 1.096
+in the channel above at 0.5 mm, and at a cell Péclet number of 63 (8 elements across, D = 10⁻³ u H) from 1.017 to 1.182
+with `supg` and from 1.019 to 1.457 without. These are the values the
+same document always gave with the walls first, and the excess falls with the mesh: 1.182, 1.165, 1.136 and 1.088 with 8, 16, 32 and 64
+elements across.
 
 **`W-PRESCRIBED-INFLOW`.** Two inlets that meet with different concentrations cannot both be kept. The one with the
 smaller inflow gets this warning when its actual inflow is off by more than 1 % of the largest one prescribed for the

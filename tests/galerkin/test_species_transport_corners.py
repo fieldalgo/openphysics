@@ -114,15 +114,59 @@ def test_without_inflow_the_last_tag_given_sets_the_value():
             assert not r.prescribed_inflow
 
 
-def test_a_selection_over_a_side_is_set_by_the_last_one_given():
+def with_patch(side):
+    """A unit square with ``patch``, the half of ``side`` that ends at the corner (0, 0), over it."""
     m = rectangle_mesh(1.0, 1.0, 4, 4)
-    left = np.asarray(m.boundary_edges["left"])
-    patch = left[(m.nodes[left][:, :, 1] <= 0.5).all(axis=1)]
-    mesh = Mesh(m.nodes, m.triangles, {**m.boundary, "patch": np.unique(patch)}, {**m.boundary_edges, "patch": patch})
-    nodes = np.unique(patch)
-    for order, expected in ((("left", "patch"), 2.0), (("patch", "left"), 1.0)):
-        r = solve(mesh, {t: {"left": 1.0, "patch": 2.0}[t] for t in order}, (1.0, 0.0))
+    edges = np.asarray(m.boundary_edges[side])
+    patch = edges[(m.nodes[edges].max(axis=2) <= 0.5).all(axis=1)]
+    return Mesh(m.nodes, m.triangles, {**m.boundary, "patch": np.unique(patch)}, {**m.boundary_edges, "patch": patch})
+
+
+def test_a_selection_over_a_side_is_set_by_the_last_one_given():
+    mesh = with_patch("left")
+    nodes = np.unique(mesh.boundary_edges["patch"])
+    values = {"left": 1.0, "patch": 2.0, "bottom": 0.0}
+    for order in itertools.permutations(values):                       # the bottom is a wall: the inlet keeps the corner
+        r = solve(mesh, {t: values[t] for t in order}, (1.0, 0.0))
+        expected = 2.0 if order.index("patch") > order.index("left") else 1.0
         assert np.all(r.concentration["A"][nodes] == expected)
+
+
+def test_a_selection_over_a_wall_leaves_the_corner_to_the_inlet():
+    mesh = with_patch("bottom")
+    x, y = mesh.nodes.T
+    values = {"left": 1.0, "bottom": 0.0, "patch": 0.2}
+    for order in itertools.permutations(values):
+        r = solve(mesh, {t: values[t] for t in order}, (1.0, 0.0))
+        c = r.concentration["A"]
+        assert c[(x == 0) & (y == 0)] == 1.0
+        assert r.prescribed_inflow["A"]["left"]["actual"] == pytest.approx(1.0, rel=1e-12)
+        expected = 0.2 if order.index("patch") > order.index("bottom") else 0.0
+        assert np.all(c[(y == 0) & (x > 0) & (x <= 0.5)] == expected)
+
+
+def test_the_inflow_counts_what_enters_and_not_what_leaves_through_the_same_tag():
+    m = rectangle_mesh(1.0, 1.0, 4, 4)
+    lid = np.concatenate([m.boundary_edges["left"], m.boundary_edges["top"]])
+    mesh = Mesh(m.nodes, m.triangles, {**m.boundary, "lid": np.unique(lid)}, {**m.boundary_edges, "lid": lid})
+    for up in (0.2, 3.0):                                              # with 3.0 more leaves by the top than enters
+        r = solve(mesh, {"lid": 1.0, "right": 0.0}, (1.0, up), mass_transfer={"bottom": OPEN["top"]})
+        assert r.shared_nodes == {"A": {"lid": {"right": 1}}}          # no inflow there: the one given last
+        assert r.prescribed_inflow["A"] == {"lid": {"requested": pytest.approx(1.0, rel=1e-12),
+                                                    "actual": pytest.approx(1.0, rel=1e-12)}}
+
+
+def test_the_choice_follows_the_inflow_in_time_and_not_the_number_of_output_times():
+    """u_y is 3 for the first tenth of the run and 0 after it; u_x is 1 throughout: more enters by the left."""
+    def velocity(x, y, t):
+        return np.stack([np.ones(np.shape(x)), np.full(np.shape(x), 3.0 * max(0.0, 1.0 - t / 0.1))], axis=-1)
+    mesh = rectangle_mesh(1.0, 1.0, 4, 4)
+    corner = (mesh.nodes == 0.0).all(axis=1)
+    for early in (3, 21):
+        times = np.concatenate([np.linspace(0.0, 0.1, early), [0.5, 1.0]])
+        r = solve(mesh, {"left": 1.0, "bottom": 3.0}, velocity, time=times, time_stepping="fixed",
+                  initial_concentration={"A": 0.0})
+        assert r.states[-1].concentration["A"][corner] == 1.0
 
 
 def test_the_balance_counts_a_corner_at_the_tag_that_set_its_value():
