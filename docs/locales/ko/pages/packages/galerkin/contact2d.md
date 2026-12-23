@@ -750,6 +750,7 @@ st.cauchy_stress[0]          # Pa, (T, 3, 3) per element, with sigma_zz
 st.contact[0].state          # 0 open, 1 stick, 2 slip
 st.residual_history          # scaled residual at every Newton iterate
 result.halved_steps          # steps that had to be halved (see the limits)
+result.doubtful_steps        # large steps whose two-sub-step answer differs
 ```
 
 ### 방법과 결과
@@ -789,9 +790,15 @@ result.halved_steps          # steps that had to be halved (see the limits)
 - 강체 master는 병진만 합니다. 사하중만: 추종 압력은 없습니다.
 - 자기 접촉, 동역학, 소성, P2 요소, 쌍대 승수, AMG, JAX/PyTorch 값은 없습니다.
 - **큰 단계와 다른 평형.** 큰 단계는 다른 평형에 이를 수 있습니다. 반으로 나눈 단계는 `ContactStepHalvingWarning`을 내고
-  `halved_steps`에 나열됩니다. 단계를 늘려 다시 풀고 비교하십시오. 반으로 나누지 않아도 다른 곳에 이를 수 있습니다: 옆면이
-  자유로운 두 블록(셀 7 × 3과 5 × 2)을 마찰 없이 한 단계로 신장 0.7까지 누르면 균일 상태에서 55 % 떨어진 기운 상태로 수렴하며,
-  10단계는 균일 상태를 줍니다.
+  `halved_steps`에 나열됩니다. 반으로 나누지 않아도 다른 곳에 이를 수 있습니다: 옆면이 자유로운 두 블록(셀 7 × 3과 5 × 2)을
+  마찰 없이 한 단계로 신장 0.7까지 누르면 균일 상태에서 55 % 떨어진 기운 상태로 수렴하며, 10단계는 균일 상태를 줍니다. 그래서
+  큰 단계(어떤 요소에서 Green–Lagrange 변형률의 변화가 0.1 초과)는 같은 시작 상태에서 두 하위 단계로 다시 풀고, 두 답이 그 단계
+  변형의 1 %보다 크게 다르면 `ContactStepEquilibriumWarning`을 내고 `doubtful_steps`에 나열합니다(`checked_steps`는 확인한 모든
+  큰 단계; 한 단계 답을 그대로 둡니다). 확인에는 큰 단계마다 풀이 한 번이 더 듭니다. 증명은 아닙니다: 두 블록을 한 단계로 0.8,
+  0.75, 0.7까지 누른 경우(메시 쌍 넷, μ 0과 0.3; post hoc) 수렴한 틀린 상태 셋 중 둘을 잡았고 하나는 놓쳤으며(56 × 24 / 40 × 16,
+  0.75, μ 0.3에서 26 % 틀림), 정확한 상태 하나를 잘못 표시했습니다(14 × 6 / 10 × 4, 0.75, μ 0.3: 두 하위 단계의 답이 틀린 쪽).
+  마찰이 있으면 큰 단계는 경로에도 의존합니다: P_s의 한 단계 누름은 두 하위 단계에서 첫 절반에 바닥이 미끄러지므로 표시됩니다.
+  큰 단계는 단계를 늘려 다시 풀고 비교하십시오.
 - **강체 펀치.** 강체 펀치의 벽은 폴리라인에서 빼십시오. slave 면이 모서리를 감아 벽에 닿으면 겹침 오류로 멈춥니다(20 × 10
   블록에서 깊이 14 %). 벽 없이도 날카로운 모서리의 평평한 펀치는 깊이 6 %에서 수렴하지 않았습니다(모서리 옆 노드에서 능동
   집합이 뒤바뀜). 이것은 열린 문제입니다.

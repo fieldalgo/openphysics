@@ -577,8 +577,12 @@ def test_ps_full_slip_at_finite_strain_is_exact():
     g = F[0, 1]
     lam, mu = _lame(*PS_MATERIAL)
     assert abs(g - MU * -_cauchy(F, *PS_MATERIAL)[1, 1] / mu) <= 1e-13 * g    # sigma_yy does not depend on gamma
-    result = solve_finite_strain_frictional_contact_2d(steps, friction_coefficient=MU)
+    with pytest.warns(C.ContactStepEquilibriumWarning):
+        result = solve_finite_strain_frictional_contact_2d(steps, friction_coefficient=MU)
     assert isinstance(result, FiniteStrainFrictionalContact2DResult) and result.friction_coefficient == (MU,)
+    # the press to F in one step is large; in two sub-steps the bottom slips in the first half (sigma_xy / |sigma_yy|
+    # reaches 0.336 > mu at half the load), so the one-step answer is not the path's and the step is flagged
+    assert result.checked_steps[0] == 0 and result.doubtful_steps == (0,)
     sigma = _cauchy(F, *PS_MATERIAL)
     p, q = -sigma[1, 1], sigma[0, 1]
     bottom = np.sort(mesh.boundary["bottom"])
@@ -661,6 +665,7 @@ def _translated(step, shift):
     return ContactLoadStep2D(bodies, pairs)
 
 
+@pytest.mark.filterwarnings("ignore::galerkin.contact2d.ContactStepEquilibriumWarning")  # P_s's one-step press
 @pytest.mark.parametrize("which", ["two blocks", "sliding block"])
 def test_r2_common_translation_is_no_slip(which):
     """R2: an extra step translating every body (and the rigid plane) by 100 block widths: no slip (|weighted slip|
@@ -774,6 +779,7 @@ def test_q1_tangent_rotated_pair_at_60_degrees():
     _assert_q1(errors)
 
 
+@pytest.mark.filterwarnings("ignore::galerkin.contact2d.ContactStepEquilibriumWarning")  # P_s's one-step press
 def test_q1_tangent_sliding_block():
     """Q1 at P_s mid-slide (every node slipping, rigid master)."""
     steps = ps_steps()[0][:4]
@@ -1126,12 +1132,14 @@ def test_c3_a_halved_step_warns_and_is_listed():
     ContactStepHalvingWarning and is listed in halved_steps. The plain blocks of C1 (14x6 / 10x4) pressed to a
     stretch of 0.75 in one step are halved twice (and reach the exact state); in 10 steps nothing is halved and
     nothing warns. Post hoc: the same pair (7x3 / 5x2) pressed to 0.7 in one step converges without halving to
-    a tilted equilibrium, 55 % from the uniform one (a frictionless pair under 30 % compression can tilt), which
-    no warning flags; on 10 steps it is the uniform state."""
+    a tilted equilibrium, 55 % from the uniform one (a frictionless pair under 30 % compression can tilt); since
+    the large-step check (registered before its results) the step is solved again in two sub-steps, the answers
+    differ, and ContactStepEquilibriumWarning flags it (doubtful_steps); on 10 steps it is the uniform state."""
     step, exact = _plain_blocks(0.75, ((14, 6), (10, 4)))
     with pytest.warns(C.ContactStepHalvingWarning, match="run the path again with more load steps"):
         result = solve_finite_strain_contact_2d([step])
     assert result.halved_steps == (0,) and result.steps[0].halvings == 2
+    assert result.checked_steps == (0,) and result.doubtful_steps == ()
     with warnings.catch_warnings():
         warnings.simplefilter("error", C.ContactStepHalvingWarning)
         path = [_plain_blocks(s, ((14, 6), (10, 4)))[0] for s in np.linspace(1.0, 0.75, 11)[1:]]
@@ -1141,9 +1149,12 @@ def test_c3_a_halved_step_warns_and_is_listed():
     for u, x in zip(result.steps[-1].displacement, exact):
         assert np.abs(u - x).max() <= 1e-12 * scale
     tilted, exact = _plain_blocks(0.7, ((7, 3), (5, 2)))
-    st = solve_finite_strain_contact_2d([tilted]).steps[0]
+    with pytest.warns(C.ContactStepEquilibriumWarning, match="may have reached another equilibrium"):
+        result = solve_finite_strain_contact_2d([tilted])
+    st = result.steps[0]
     scale = max(np.abs(x).max() for x in exact)
     assert st.halvings == 0 and max(np.abs(u - x).max() for u, x in zip(st.displacement, exact)) >= 0.3 * scale
+    assert result.checked_steps == (0,) and result.doubtful_steps == (0,)
     path = [_plain_blocks(s, ((7, 3), (5, 2)))[0] for s in np.linspace(1.0, 0.7, 11)[1:]]
     st = solve_finite_strain_contact_2d(path).steps[-1]
     assert max(np.abs(u - x).max() for u, x in zip(st.displacement, exact)) <= 1e-12 * scale
@@ -1184,6 +1195,7 @@ def _q2_tail(st):
     return len(r) - 1 - t0, orders
 
 
+@pytest.mark.filterwarnings("ignore::galerkin.contact2d.ContactStepEquilibriumWarning")  # P_s's one-step press
 @pytest.mark.parametrize("case", ["P_f", "R1", "P_s", "CM", "Hertz"])
 def test_q2_full_steps_reach_the_tolerance_within_six_iterations(case):
     """Q2: once the sets stop changing and the line search takes full steps, the residual reaches the tolerance in

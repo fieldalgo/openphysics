@@ -945,6 +945,7 @@ st.cauchy_stress[0]          # Pa, (T, 3, 3) per element, with sigma_zz
 st.contact[0].state          # 0 open, 1 stick, 2 slip
 st.residual_history          # scaled residual at every Newton iterate
 result.halved_steps          # steps that had to be halved (see the limits)
+result.doubtful_steps        # large steps whose two-sub-step answer differs
 ```
 
 ### Method and results
@@ -1012,10 +1013,21 @@ result.halved_steps          # steps that had to be halved (see the limits)
   JAX/PyTorch values.
 - **Large steps and other equilibria.** A large step can reach another equilibrium.
   A step that had to be halved raises `ContactStepHalvingWarning` and is listed in
-  `halved_steps`; run the path again with more steps and compare. A step need not be
-  halved to land elsewhere: two free-sided blocks (7 × 3 and 5 × 2 cells) pressed
-  frictionlessly to a stretch of 0.7 in one step converge to a tilted state 55 % from
-  the uniform one, which ten steps give.
+  `halved_steps`. A step need not be halved to land elsewhere: two free-sided blocks
+  (7 × 3 and 5 × 2 cells) pressed frictionlessly to a stretch of 0.7 in one step
+  converge to a tilted state 55 % from the uniform one, which ten steps give. So a
+  large step (a change of the Green–Lagrange strain above 0.1 in some element) is
+  solved again in two sub-steps from the same start; if the two answers differ by more
+  than 1 % of the step's deformation, `ContactStepEquilibriumWarning` is raised and the
+  step is listed in `doubtful_steps` (`checked_steps` lists every large step; the
+  one-step answer is kept). The check costs one more solve of each large step. It is
+  not a proof: on one-step presses of the plain blocks to 0.8, 0.75 and 0.7 (four mesh
+  pairs, μ 0 and 0.3; post hoc) it flagged both converged wrong states but one, which
+  it missed (26 % off at 56 × 24 / 40 × 16, 0.75, μ 0.3), and flagged one exact state
+  (14 × 6 / 10 × 4, 0.75, μ 0.3: the two-sub-step answer was the wrong one). With
+  friction a large step is also path dependent: P_s's one-step press is flagged
+  because in two sub-steps the bottom slips during the first half. Run large steps
+  again with more steps and compare.
 - **Rigid punches.** Leave the walls of a rigid punch out of its polyline: the slave
   surface wraps the corners onto them and the solve stops with the overlap error
   (at 14 % depth on a 20 × 10 block). Without walls, a flat punch with sharp corners
