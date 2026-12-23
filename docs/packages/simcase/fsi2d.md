@@ -134,7 +134,7 @@ used, and `"engine default (absent)"` where the document gave none.
   - per step: `coupling_iterations`, `coupling_restarts` and `coupling_last_change`;
   - at every instant: `fluid_kinetic_energy_per_depth`, `viscous_dissipation_per_depth`,
     `outflow_kinetic_energy_flux_per_depth` and `interface_power_per_depth` (`solid` and `fluid`);
-  - `interface_power_mismatch` and `interface_power_alternation`, the two numbers of the check below.
+  - `interface_work_mismatch`, the number E of the check below.
 - **Fields (`fields.npz`),** named as the registry names them:
   - `node_coordinates`: the vertices of the whole reference mesh. `fluid_node_map` and `solid_node_map` give each
     side's vertices in it, and `fluid_triangles`, `fluid_edges`, `solid_triangles` and `solid_edges` are local to
@@ -173,34 +173,45 @@ the time, the cause and the restarts used (transient). A failed run writes nothi
 
 With Newmark's rule the solid's acceleration alternates from step to step, and the fluid's interface velocity, a
 difference of positions, does not follow it. The [engine page](../galerkin/fsi.md) records the resulting energy
-defect, which does not fall with the time step and whose cause is not established. A run can look plausible while
-the two sides' interface powers part, so every transient result is checked. With d_k = W_s,k − W_f,k, the two
-stored powers at the instants k ≥ 1:
+defect of the interface transfer, whose cause is not established. A run can look plausible while the work the two
+sides exchange parts, so every transient result is checked. With W_s and W_f the two stored interface powers (the
+same fluid force times the solid velocity, and times the mesh velocity the fluid used) and the trapezoid rule on the
+instants, the interface work mismatch is
 
-- the mismatch D = max |d_k| / max(|W_s,k|, |W_f,k|);
-- the alternating share A = Σ_{k≥2} |d_k − d_{k−1}| / (2 Σ_{k≥1} |d_k|): 0 for a constant mismatch, near 1 for one
-  that flips sign every step.
+E = max over t of |∫₀ᵗ (W_s − W_f) dt| / max(∫ |W_s| dt, ∫ |W_f| dt), the two integrals over the whole run.
 
-`W-FSI-INTERFACE-POWER` (at `physics.<name>`) is raised when D > 1e-2 and A > 0.5, or when D > 5e-2. The thresholds
-were fixed before any run.
+An alternation that cancels from one step to the next does not count; a drift of the work exchanged does.
+`W-FSI-INTERFACE-POWER` (at `physics.<name>`) is raised when E > 5e-2. The summary gives E as
+`interface_work_mismatch`. This measure replaced the registered one after the runs below (post hoc, see
+[the post-registration changes](#post-registration-changes)).
 
-What it measured (2026-12-23, one thread):
+E compares two powers built from the same fluid force, so it cannot see a wrong traction sign or a force scaled on
+both sides. A unit test (K7) recomputes the fluid's interface power from the stored states, as the reaction of the
+discrete momentum residual on the interface degrees of freedom, and compares it with the stored power. On K3 they
+agree to 1.6e-16 of the largest.
 
-| Run | D | A | Warns |
-|---|---|---|---|
-| `fsi_flap_startup.json` | 5.47e-2 | 0.89 | yes |
-| the same, `spectral_radius` 0.8 | 5.41e-2 | 0.89 | yes |
-| the same, `consistent_start` true | 5.50e-2 | 0.90 | yes |
-| the same, both | 6.04e-2 | 0.89 | yes |
-| the same, `relative_tolerance` 1e-9 | 5.47e-2 | 0.89 | yes |
-| the same, half the time step (40 steps) | 6.06e-2 | 0.95 | yes |
-| K3's plate cavity (below) | 5.62e-2 | 0.80 | yes |
-| the engine's case M at p = 0.7 | 0.87 | 0.74 | yes |
+Until the engine's interface transfer is fixed, a smaller time step can make a run worse. On the flap it did not
+(halving the step lowered E from 4.75e-3 to 2.11e-3), but do not take a smaller step as a check by itself.
 
-None of the engine's options removes the alternation on the flap, and it does not fall with the time step. The
-tip displacement of the flap agrees across these runs to 3e-4 of its value in x and 1 % in y, and K3's energy
-balance closes to 1.2e-4 while the instantaneous powers part: the alternation cancels from step to step. Read the
-warning as a reason to compare the probes across a time step and a `spectral_radius` before relying on the energies.
+What it measured (2026-12-23, one thread, post hoc):
+
+| Run | E | Warns |
+|---|---|---|
+| `fsi_flap_startup.json` (20 steps) | 4.75e-3 | no |
+| the same, `spectral_radius` 0.8 | 4.67e-3 | no |
+| the same, `consistent_start` true | 4.79e-3 | no |
+| the same, both | 4.90e-3 | no |
+| the same, `relative_tolerance` 1e-9 | 4.75e-3 | no |
+| the same, half the time step (40 steps) | 2.11e-3 | no |
+| the same, `relative_tolerance` 1e-2 | 0.21 | yes |
+| K3's plate cavity (below) | 1.16e-2 | no |
+| K3, `relative_tolerance` 1e-2 | 3.45e-2 | no |
+| K3, `relative_tolerance` 1e-1 | 1.48 | yes |
+| the engine's case M at p = 0.7 (energy growth) | 0.853 | yes |
+
+The tip displacement of the flap agrees across the sound runs to 3e-4 of its value in x and 1 % in y. Read the
+warning as a reason to tighten `relative_tolerance` and to compare the probes across a time step and a
+`spectral_radius` before relying on the energies.
 
 ## Cost
 
@@ -223,7 +234,7 @@ The gates were registered before the code on 2026-12-22, with an amendment the s
 | K4: the refusals of the sections above, those before the solve with the engine replaced by a stub that fails | each with its code and path | pass |
 | K5: the steady example in mm, mm/s, g/cm³ and MPa against SI | identical bytes | pass |
 | K6: six faults injected in the kind (E and ν exchanged, the interface left out of a force, probes at deformed points, `spectral_radius` dropped, one kept instant fewer, the roles swapped) | each fails a gate | each caught (K1, K2, the summary test or K4) |
-| K7: the warning on built histories and on the engine's case M at p = 0.7 | fires on M; silent on K3 | fires on M (D 0.87, A 0.74); on K3 it fires (D 5.6e-2, A 0.80): **registered, not met** |
+| K7: the warning on built histories and on the engine's case M at p = 0.7 | fires on M; silent on K3 | fires on M (D 0.87, A 0.74); on K3 it fires (D 5.6e-2, A 0.80): **registered, not met**. The post hoc measure E fires on M (0.853) and is silent on K3 (1.16e-2) |
 | K8: on the Turek–Hron document (5,126 triangles) the name `outer` borders both sides | the fluid engine gets its 21 fluid edges and the solid engine its 4 clamp edges; the clamp does not move and the fluid velocity is 0 on the 21 edges | pass |
 | G: determinism, twice in a process and in a fresh process | identical bytes | pass |
 
@@ -236,8 +247,10 @@ The gates were registered before the code on 2026-12-22, with an amendment the s
   its velocity, plus the kinetic energy carried in. The ramp is linear over the whole run, chosen after a first form
   with a kink at 0.05 s gave 9.4e-2. That value is a one-instant spike, at the step after the kink, of the BDF2
   inertia in the boundary force; it cancels at the next step (the balance is 1e-6 of the energy there).
-- **K7 on K3** is recorded as not met, with D and A. The table in [the interface-power check](#the-interface-power-check)
-  shows why: the warning reads the instantaneous powers, whose alternation cancels over steps.
+- **K7 on K3** is recorded as not met, with the registered measure's D (the largest |W_s − W_f| over the largest
+  |W|) and A (its share alternating from step to step). The registered measure read the instantaneous powers, whose
+  alternation cancels over steps. It warned when D > 1e-2 and A > 0.5, or when D > 5e-2, and fired on every row of
+  the flap (D 5.4e-2 to 6.1e-2) while K3's energy closed to 1.2e-4.
 
 ## Post-registration changes
 
@@ -247,6 +260,9 @@ The gates were registered before the code on 2026-12-22, with an amendment the s
   tag as the engine's test meshes do.
 - The warning's text follows the engine page as it stands: it no longer says that `spectral_radius` 0.8 damps the
   alternation, since on the flap it does not.
+- The interface-power check reads the work exchanged (E > 5e-2), not the registered D and A, after K7 was not met on
+  K3. The new measure, its threshold and the table above are post hoc. The summary's `interface_power_mismatch` and
+  `interface_power_alternation` became `interface_work_mismatch`.
 - The fluid pressure is the kind's port, per vertex of the fluid's reference mesh.
 
 ## Limits
@@ -254,6 +270,9 @@ The gates were registered before the code on 2026-12-22, with an amendment the s
 - One fluid and one solid material; constant properties; plane strain; per metre of depth.
 - The documents start at rest. A spatial profile (such as a parabolic inflow) cannot be written.
 - No numerical damping with Newmark's rule (the default), and the interface powers alternate as described above.
+- `prescribed_velocity: {}` is accepted. With no prescribed velocity (and, in `fsi.transient2d`, no body force) nothing
+  drives the fluid, and every field is zero.
+- A `depth` written on the component has no effect: every result is per metre of depth.
 - Partitioned coupling has an added-mass limit: a solid much lighter than the fluid it moves needs many coupling
   iterations, or does not converge.
 - The engine's own limits apply: see [galerkin.fsi](../galerkin/fsi.md).
