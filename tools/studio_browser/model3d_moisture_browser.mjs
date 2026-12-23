@@ -104,6 +104,7 @@ await check('orthotropic', 'A', async page => {
   await page.click('[data-m3-node="mech:material"]');
   const fields = await page.$$eval('input', list => list.map(i => i.getAttribute('aria-label') || i.name || '').filter(n => /cfrp, [Eνα]/.test(n)));
   const words = await page.evaluate(() => document.body.innerText);
+  const record = await page.inputValue('[data-m3-heat="rec"][data-m3-key="cfrp:youngs_modulus"]');
   await run(page);
   const rows = Object.fromEntries(await table(page, '#m3-values'));
   const want = Object.entries(s.maximum_von_mises_stress_by_region).map(([r, v]) => [`Largest von Mises stress, ${r}`, `${shown(v.value, 4)} Pa`]);
@@ -115,7 +116,7 @@ await check('orthotropic', 'A', async page => {
   }
   const named = /^von Mises stress from .* Pa/.test(legends[0]) && /^Displacement .* m /.test(legends[1]) && /^Surface temperature from .* K/.test(legends[2]);
   return {ok: named && rows['Largest displacement |u|'].startsWith(u + ' at') && want.every(([k, v]) => rows[k] === v) &&
-    /does not judge the failure/.test(note) && fields.length === 0 && /cfrp: An orthotropic material keeps/.test(words), rows, want, u, note, fields, legends};
+    /does not judge the failure/.test(note) && fields.length === 0 && record === '140 GPa, 10 GPa, 10 GPa' && /ply_90: turned 90° about z/.test(words), rows, want, u, note, fields, legends};
 });
 const humid = (s, rows) => {
   const last = s.moisture_mass.values.length - 1;
