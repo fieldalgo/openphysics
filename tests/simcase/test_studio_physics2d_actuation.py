@@ -330,9 +330,23 @@ def test_sa4_the_curve_on_the_drawing(solved, records, shown, name):
     assert [(m["x"], m["y"]) for m in asked] == [(r["travel"], r["electric_potential"]["value"]) for r in rows]
     above = sum(m["y"] > 1.05 * v.max() for m in asked)
     assert page["above"] == above and ("above the curve" in text(shown[name]["legend"])) == (above > 0)
+    status = {r["status"] for r in rows}
+    said = text(shown[name]["legend"])
+    assert ("without a stable state" in said) == ("no_stable_equilibrium" in status)
+    assert ("its state not known" in said) == ("beyond_the_end_of_the_curve" in status)
     for k, line in enumerate(page["texts"]):
         assert line.startswith(f"Point {k + 1} of {len(v)}: voltage ") and line.endswith("; stable" if stable[k] else "; not stable")
         assert same_number(line.split("voltage ")[1].split(" ")[0], v[k])
+
+
+def test_the_legend_does_not_call_an_unknown_state_unstable():
+    """500 V lies on this curve, 610 V above its end, on the drawing: no limit was found, so its state is not known."""
+    d = short_beam(volts=(0, 500, 610), travel=0.05)
+    page, curve = pages(*[{"action": a, "record": record_of(direct(d), d)} for a in ("html", "curve")])
+    assert [r[0] for r in table(page["tables"], "data-p2d-voltages")][-1] == "beyond_the_end_of_the_curve"
+    assert curve["above"] == 0 and page["svg"].count('data-mark="requested-off"') == 1
+    said = text(page["legend"])
+    assert said.count("□") == 1 and "its state not known" in said and "without a stable state" not in said
 
 
 # --------------------------------------------------------------------------- SA7, SA8

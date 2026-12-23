@@ -2816,8 +2816,8 @@ electrode pulled to a grounded one. It answers first up to which voltage the ele
   limit was found it says so and where the curve ended. A coarse mesh can put the limit too high; the block repeats the
   document's note on that.
 - **Voltage – travel** draws the curve: solid where the solid is stable, dashed where it is not, with the usable limit, the
-  voltage maximum and the requested voltages marked. A requested voltage without a stable state is marked on the voltage axis. A
-  click or the arrow keys read a point.
+  voltage maximum and the requested voltages marked. A requested voltage without a stable state, or above the end of a
+  curve on which no limit was found, is marked on the voltage axis; the legend says which. A click or the arrow keys read a point.
 - **Requested voltages**: status, displacement, travel, force, charge and sensitivity; with **Natural frequencies** set, a second
   table gives them with the voltage held. A number that does not exist is a dash beside a status that says why.
 - **State** chooses a requested voltage and **Colour by** |u|, u_x or u_y of it, or of a mode, drawn on the original shape. Only the
