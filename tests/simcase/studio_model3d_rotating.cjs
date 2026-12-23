@@ -60,6 +60,14 @@ test('supports by component are shown, count as supports and stay as the file ha
  const bare=document();delete bare.physics.rotor.supports;assert.equal(V.waveRows(bare).find(r=>r.key==='wave').problem,true);
 });
 
+test('the tree has its Korean, row by row, and the same keys',()=>{
+ const doc=document({prescribed_displacement:{x0:{y:'0 mm'}},prestress_displacement:{x1:{x:'0 mm'}},prestress_supports:{z1:'roller'},gauge_pressure:{z1:'1 Pa'},static_deformation:'large'});
+ const rows=V.waveRows(doc).filter(r=>r.key!=='wave:material');assert.ok(rows.length>12);
+ for(const r of rows)assert.match(r.labelKo,/[가-힣]/,r.key);
+ const of=k=>rows.find(r=>r.key===k);assert.equal(of('wave:component_support:x0').labelKo,'성분별 지지');assert.equal(of('wave:static').noteKo,'큼(large)');assert.equal(of('wave:static_support:z1').noteKo,'z1 · 롤러');
+ const bare=document();delete bare.physics.rotor.supports;const first=V.waveRows(bare)[0];assert.deepEqual([first.note,first.noteKo,first.problem],['not set: add a support','미설정: 지지를 추가하세요',true]);
+});
+
 test('RS10: the refused value is marked in the tree',()=>{
  const doc=document({prestress_supports:{z1:'fixed'},traction:{z1:['1 Pa','0 Pa','0 Pa']}}),marked=path=>V.waveRows(doc,{run:{ok:false,path}}).filter(r=>r.problem).map(r=>r.key);
  assert.ok(V.waveRows(doc).every(r=>!r.problem));
@@ -135,9 +143,13 @@ test('RS6: what a run does not have is said, not drawn as nothing or as somethin
  assert.match(html,/id="rk-shape-words"[^>]*>Mode shapes were saved at 30000 rpm only/);assert.ok(!/id="m3-mode"/.test(html)&&!/id="rk-phase"/.test(html));
 });
 
+// as simcase words it (mesh3d_locking.py; test_studio_rotating_modes3d.py holds the page to the engine's sentence)
+const COARSE={code:'W-P1-LOCKING',path:'mesh.element_size',message:'the body is 10 mm thick along z and reaches 100 mm from its supports, with about 1 elements across the thickness (fewer than 6); linear tetrahedra lock in bending: deflections come out too small (about 45 % at 2 elements, 20 % at 4) and frequencies too high. Use a mesh.element_size of at most 2.5 mm. A body that does not bend is not affected',acknowledged:null};
 test('RS8: "complete" is for a run with nothing to check',()=>{
  const cases=[[record(),[]],[record({unstable:true}),[/^Unstable at 60000 rpm/]],[record({outside:1,warnings:[LARGE]}),[/^From 30000 rpm on, the static deformation is larger.*large\.$/]],
-  [record({outside:1,warnings:[{...LARGE,acknowledged:'known'}]}),[/larger.*\(accepted in the document: known\)$/]],[record({unstable:true,outside:2,warnings:[LARGE,{code:'W-PRESTRESS-SUPPORT-RELEASED',path:'physics.rotor.prestress_supports',message:'m',acknowledged:null}]}),[/^Unstable/,/^From 60000 rpm/,/^W-PRESTRESS-SUPPORT-RELEASED/]]];
+  [record({outside:1,warnings:[{...LARGE,acknowledged:'known'}]}),[/larger.*\(accepted in the document: known\)$/]],[record({unstable:true,outside:2,warnings:[LARGE,{code:'W-PRESTRESS-SUPPORT-RELEASED',path:'physics.rotor.prestress_supports',message:'prestress_supports hold z1: x and supports do not: the reaction stays on. And more.',acknowledged:null}]}),[/^Unstable/,/^From 60000 rpm/,/^prestress_supports hold z1: x and supports do not: the reaction stays on\.$/]],
+  [record({warnings:[COARSE]}),[/^About 1 elements across the thickness: .*a mesh element size of at most 2\.5 mm\.$/]],[record({warnings:[{...COARSE,acknowledged:'a trend'}]}),[/2\.5 mm\. \(accepted in the document: a trend\)$/]]];
+ assert.match(R.attention(record({warnings:[COARSE]}),'ko')[0],/1개.*2\.5 mm 이하로/);assert.match(R.attention(record({warnings:[{...COARSE,code:'W-P2-THIN-PLATE',message:'x'}]}),'ko')[0],/10절점 사면체가 너무 김/);
  for(const [r,want] of cases){
   const found=R.attention(r,'en');assert.equal(found.length,want.length);want.forEach((w,i)=>assert.match(found[i],w));
   const state=T.finishedState(found),html=T.stateHtml(state,{n:3,count:found.length},'en');assert.equal(/complete/.test(html),want.length===0);assert.equal(/run-state complete/.test(html),want.length===0);

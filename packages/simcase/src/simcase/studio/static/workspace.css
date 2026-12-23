@@ -653,7 +653,7 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .m3-mesh-job.attention li.done{color:#5b6573}
 /* a spinning component's run (workspace-model3d-rotating.mjs) */
 .rk h4{margin:12px 0 4px}.rk-frame{border:1px solid #d4d9e1;border-radius:4px;font-size:13px}.rk-frame p{margin:4px 0 0}.rk-frame label{margin-right:12px}
-.rk-scroll{overflow-x:auto;max-width:100%}.rk-scroll .m3-values{width:100%;font-size:11px}.rk-scroll .m3-values th,.rk-scroll .m3-values td{padding:3px 3px 3px 0}.rk-figure{margin:0}.rk-figure figcaption{font-size:12px}.rk-figure figcaption p{margin:2px 0}
+.rk-scroll{overflow-x:auto;max-width:100%}.rk-scroll .m3-values{width:100%;font-size:11px}.rk-scroll .m3-values th,.rk-scroll .m3-values td{padding:3px 2px 3px 0}.rk-figure{margin:0}.rk-figure figcaption{font-size:12px}.rk-figure figcaption p{margin:2px 0}
 .rk-diagram{width:100%;max-width:560px;height:auto;font-size:11px;background:#fff}.rk-diagram text{fill:#3b4450}
 .rk-axis{stroke:#888;stroke-width:1}.rk-critical{stroke:#5b6573;stroke-width:1.2;stroke-dasharray:4 3}.rk-turn{stroke:#8995a3;stroke-width:1}
 .rk-range{fill:#f3ddae;fill-opacity:.55}.rk-buckled{fill:#e9b7b0;fill-opacity:.55}

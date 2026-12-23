@@ -9,8 +9,11 @@
 // Checks:
 //  R   2D physics, plates and shells, 2D magnetics, particles and rays: with a document run, a multiphysics file is
 //      opened; the Library's card says "Return to" and shows the document with its run.
-//  G   a 3D run that is going is not ended by opening a multiphysics file or by a card: the page says to wait, and the
-//      run comes in.
+//  G   a 3D run that is going is not ended by opening a multiphysics file, another 3D file or a card: the page says to
+//      wait, the run comes in, and the words go.
+//  T   the same for particles and rays, whose card and Library lead back while the run goes on.
+//  S   a server that has stopped answering holds nobody: after a while the page says so and another model opens, from the
+//      3D page, there also after a Cancel without an answer, and from particles and rays.
 //  B   a 3D model opened from a file has a way back in the Library.
 //  U   an edited optical model is not changed by Undo (the button, Ctrl+Z) while 2D physics is shown.
 //  J   an optical project opened from the 3D page leaves no 3D Run button.
@@ -87,8 +90,36 @@ await attempt('G', async (s, d) => {
   await s.open(wall, 'Wait for the 3D run to finish'); d.kept = await s.shown();
   await s.library(); await s.page.click('[data-template="physics2d"]'); d.card = await s.status(); d.still = await s.shown();
   await s.page.click('.page-tabs [data-page="Model"]');
-  await s.page.waitForSelector('[data-m3-node="run:1"]', {timeout: 90000});
-  return d.kept === '3D model' && d.still === '3D model' && d.card.includes('Wait for the 3D run to finish');
+  await s.open({...bar, name: 'another part'}, 'Wait for the 3D run to finish'); d.first = !(await s.page.textContent('body')).includes('another part');
+  await s.page.waitForSelector('[data-m3-node="run:1"]', {timeout: 90000}); d.after = await s.status();
+  return d.kept === '3D model' && d.still === '3D model' && d.card.includes('Wait for the 3D run to finish') && d.first && d.after === '';
+});
+const proton = await example('tracing_proton_cyclotron');
+await attempt('T', async (s, d) => {
+  let hold = true;                                                         // the run is kept going until the page was tried
+  await s.page.route(/\/api\/tracing\/runs\/[^/]+$/, async r => hold ? r.fulfill({status: 200, contentType: 'application/json', body: '{"status":"running"}'}) : r.continue());
+  await s.open(proton); await s.page.click('[data-trace-run]:not([disabled])'); await s.page.waitForSelector('[data-trace-cancel]'); await s.page.waitForTimeout(400);
+  const wait = 'Wait for the run of Particles and rays to finish';
+  await s.open(wall, wait); d.file = await s.shown();
+  await s.page.setInputFiles('[data-trace-file]', {name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({...proton, name: 'another tracing'}))}); await s.page.waitForTimeout(400);
+  d.own = !(await s.page.textContent('body')).includes('another tracing');
+  await s.library(); await s.page.click('[data-template="physics2d"]'); await s.page.waitForTimeout(200); d.card = await s.shown();
+  await s.library(); await s.page.click('[data-template="tracing"]'); await s.page.waitForTimeout(200); d.going = await s.page.isVisible('[data-trace-cancel]'); d.held = await s.status();
+  hold = false; await s.page.waitForSelector('[data-trace-arrivals]', {timeout: 60000}); await s.page.waitForTimeout(200); d.after = await s.status();
+  await s.open(wall); d.then = await s.shown();
+  return d.file === 'tracing' && d.own && d.card === 'tracing' && d.going && !d.after.includes(wait) && d.then === 'multiphysics';
+});
+for (const [name, cancel] of [['S 3D', false], ['S 3D after Cancel', true]]) await attempt(name, async (s, d) => {
+  await s.open(bar); await s.page.route(/\/api\/model3d\/runs\//, () => {}); await s.page.click('#m3-run:not([disabled])'); await s.page.waitForSelector('#m3-run-cancel');
+  await s.open(wall, 'Wait for the 3D run to finish'); const since = Date.now(); if (cancel) await s.page.click('#m3-run-cancel');
+  await s.page.waitForFunction(() => /The Studio server has not answered/.test(document.body.innerText), null, {timeout: 40000}); d.seconds = Math.round((Date.now() - since) / 1000);
+  d.said = await s.status(); await s.open(wall); d.then = await s.shown();
+  return d.then === 'multiphysics' && !d.said.includes('Wait for') && d.seconds <= (cancel ? 8 : 25);
+});
+await attempt('S tracing', async (s, d) => {
+  await s.page.route(/\/api\/tracing\/runs\//, () => {}); await s.open(proton); await s.page.click('[data-trace-run]:not([disabled])'); await s.page.waitForTimeout(600);
+  await s.open(wall, 'Wait for the run'); await s.page.waitForFunction(() => /The Studio server has not answered/.test(document.querySelector('#file-status').textContent), null, {timeout: 40000});
+  await s.open(wall); d.then = await s.shown(); return d.then === 'multiphysics';
 });
 await attempt('B', async (s, d) => {
   await s.open({...bar, name: 'part from a file'}); await s.open(await example('flow_channel_post')); await s.library();
