@@ -3077,10 +3077,18 @@ example** adds the edge-cracked steel plate below cracking (load factors 0.4 and
 - **Warnings.** `W-RESOLUTION` at `mesh` (the longest triangle edge above ℓ/2) and at the load factors (a damaged
   triangle longer than ℓ/2) are shown at their rows.
 
+Registered, not met (2026-12-23): the marker of the shown step on the load–displacement curve, moving with the damage
+map as the slider moves (the browser check), and its x equal to the curve's x at each kept step (with the page's load
+path axis). The page places a history's marker at the shown instant's time, and a load path has no time, so the curve
+draws no marker. The record gives the marker's x at each kept step (`history.x.at`, checked against the curve), and
+the next step is a change of the page that reads it; the browser check prints NOT MET for the marker and checks the
+rest.
+
 Checks: `tests/simcase/test_studio_physics2d_fracture.py` (the route against `simcase.run`, the record against the
 result at every kept step, the curve, the kept steps, the record size and bound, the refusals and warnings, a stopped
-path, Cancel), `tests/simcase/test_phase_field_fracture2d_exports.py`, and `studio_physics2d_fracture.cjs` (the setters,
-lists kept, words, sessions).
+path, Cancel), `tests/simcase/test_phase_field_fracture2d_exports.py`,, `studio_physics2d_fracture.cjs` (the setters,
+lists kept, words, sessions) and `tools/studio_browser/physics2d_fracture_browser.mjs` (a local browser check at 1440,
+1280 and 390 pixels wide).
 
 ## 3D frames
 
