@@ -100,7 +100,13 @@ def _slots():
            q("nodal_loads[].moment", "applied_moment", ("SL", "TA")),
            obj("path", required=True),
            leaf("path.control", "enum", values=["load", "arc_length"], required=True),
-           q("path.load_factors", "load_path_factor", ("SL", "TA")),
+           # a list of any length, bare or as {"values": [...]}: not the short-vector form SL (at most 3 values)
+           leaf("path.load_factors", "structural", forms=["LIST", "OBJECT"]),
+           q("path.load_factors[]", "load_path_factor", ("BD",)),
+           lst("path.load_factors.values", required=True), q("path.load_factors.values[]", "load_path_factor", ("BD",)),
+           {"pattern": f"{p}.path.load_factors.unit", "kind": "refused", "code": "E-UNIT-NOT-ACCEPTED",
+            "message": "load factors are dimensionless: give the bare numbers, [0.5, 1] or {\"values\": [0.5, 1]}, "
+                       "without a unit"},
            obj(a),
            q(f"{a}.initial", "length"), q(f"{a}.minimum", "length"), q(f"{a}.maximum", "length"),
            q(f"{a}.max_steps", "load_step_count", ("BC",)),
@@ -221,6 +227,12 @@ def _check_planar(doc, block, p, path):
                    f"{BLOCK}.members.{mname}.orientation")
 
 
+def load_factor_list(spec):
+    """The SI load factors of a resolved ``path``: ``load_factors`` written as a list or as ``{"values": [...]}``."""
+    value = spec["load_factors"]
+    return list(value["values"] if isinstance(value, dict) else value)
+
+
 def _check_path(block, p, path):
     spec = p["path"]
     where = f"{path}.path"
@@ -232,7 +244,7 @@ def _check_path(block, p, path):
         if "load_factors" not in spec:
             _refuse(f"{where}.load_factors: load control needs load_factors, an increasing list of load factors > 0",
                     f"{where}.load_factors", "E-KEY-MISSING")
-        factors = [float(v) for v in spec["load_factors"]]
+        factors = [float(v) for v in load_factor_list(spec)]
         if not factors:
             _refuse(f"{where}.load_factors: give at least one load factor", f"{where}.load_factors", "E-DOMAIN")
         if len(factors) > MAX_LOAD_FACTORS:
@@ -349,7 +361,7 @@ def solver_inputs(doc, model):
     spec = p["path"]
     kw["control"] = spec["control"]
     if spec["control"] == "load":
-        kw["load_factors"] = np.asarray([float(v) for v in spec["load_factors"]], dtype=float)
+        kw["load_factors"] = np.asarray([float(v) for v in load_factor_list(spec)], dtype=float)
     else:
         arc = {}
         for key, value in (spec.get("arc_length") or {}).items():
@@ -1045,7 +1057,8 @@ def summary_frame_large(doc) -> str:
     n = block.get("subdivision_count", 1)
     spec = p["path"]
     if spec["control"] == "load":
-        how = f"load control, {len(spec['load_factors'])} load factors to {float(spec['load_factors'][-1]):.6g}"
+        factors = load_factor_list(spec)
+        how = f"load control, {len(factors)} load factors to {float(factors[-1]):.6g}"
     else:
         how = "arc length"
     out = [f'{doc.si["name"]} (openphysics 0.3)',
