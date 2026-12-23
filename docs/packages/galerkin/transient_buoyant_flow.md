@@ -166,6 +166,11 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   (relative_heat_defect 0.17, relative_energy_balance 7.7e-15); with `newton_tolerance=0.5` and dt 0.01 the
   velocity is 478 % off after 5 steps of one solve each, at a balance of 1.5e-14. Both are warned; T1a, T3b(i) and
   the page's example are not (1e-14). The level 1e-3 was chosen after these measurements.
+  For both warnings the largest term is taken as at least the heat rows' rounding over 1e-3 (eps times their
+  terms at the absolute temperature level, summed over the rows): an isothermal room at 300 K, whose heat rates
+  are about 1e-30 W/m (1e-16 of that rounding), warned that its balance missed 1 of the largest term and that
+  Newton's residual left 0.04 of it, and now stays quiet; 1e-8 K at 300 K (the largest term 350 times the
+  rounding, the balance missing 4.8e-2 of it on 4 × 4, as at 0 K) is still warned.
 - `probe_points`, `probe_velocity` (S+1, 2), `probe_temperature` (S+1,), `probe_pressure` (S,) (at time[1:]),
   evaluated in the P2/P1 fields (velocity 0 and pressure NaN at a probe outside the fluid).
   `fields_at(points, level)` evaluates a stored level the same way (used to pass a state to another mesh).
