@@ -212,7 +212,8 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
 - `reaction_force`와 `reaction_moment` (S, N, 3);
 - `iteration_count` (S,), `residual_history`(상태마다 반복별 척도 잔차 노름 배열), `rounding_floor` (S, 2):
   힘 판정(N)과 증분 판정(m)의 반올림 바닥;
-- 두 임계점 지표 `negative_eigenvalue_count`와 `determinant_sign` (S,). `indicator_disagreement` (S,)는 앞 상태
+- 두 임계점 지표 `negative_eigenvalue_count`와 `determinant_sign` (S,). `negative_eigenvalue_count_determined` (S,)는
+  개수를 아는 곳에서 True입니다(모르는 곳은 -1과 False: 아래 지표 참고). `indicator_disagreement` (S,)는 앞 상태
   이후 두 지표가 서로 다르게 바뀐 곳에서 True입니다. `tangent_asymmetry` (S,)는 척도를 맞춘 자유 접선의
   ‖K − Kᵀ‖/‖K‖입니다;
 - `stop_reason`: 경로가 끝난 이유. `"load_factors"`(하중 제어, 모든 하중 계수를 풂), `"stop_load_factor"` 또는
@@ -341,7 +342,10 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
 - **임계점.** 수렴 상태에서만 평가합니다.
   - **지표.** 척도 접선의 대칭 부분 K_s의 음의 고유값 수를 LDLᵀ 관성(Bunch–Kaufman)으로 셉니다(미지수 3000개
     위에서는 0에 가장 가까운 고유값 12개 가운데에서). 그리고 LU에서 det K의 부호를 봅니다. det만으로는 짝수 개가
-    동시에 지나는 것을 놓치지만, K가 대칭이면 개수가 잡습니다.
+    동시에 지나는 것을 놓치지만, K가 대칭이면 개수가 잡습니다. 미지수 3000개 위에서 그 고유값 12개가 모두 음수이거나
+    고유값 풀이가 실패하면 개수는 정해지지 않습니다: 그 상태의 개수는 -1, `negative_eigenvalue_count_determined`는
+    False이고, 안정성은 알 수 없으며, 임계점은 det K의 부호만으로 찾습니다. 12개 가운데 양수보다 0에서 더 먼 음의
+    고유값은 여전히 놓치며, 이를 잡는 검사는 없습니다.
   - **모멘트가 있는 평면 문제.** 그때 K_s는 K가 아니므로 그 개수는 보고만 하고 믿지 않습니다. 모멘트를 받는 원의
     K_s는 ψ = π 근처에서 음의 고유값을 얻지만 det K는 부호를 지킵니다.
   - **위치.** 두 수렴 상태 사이에서 어느 지표든 바뀌면, 앞 상태부터 호장에 대한 이분법으로 구간이 척도 변위로

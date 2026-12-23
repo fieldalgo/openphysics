@@ -1627,7 +1627,10 @@ class FrameNonlinearResult(ResultSurface):
     reaction_moment (S, N, 3) at the held components; iteration_count (S,) Newton corrections of each state;
     residual_history (S,) arrays of the scaled residual norm at each iteration; rounding_floor (S, 2) the floors of
     the force test (N) and of the increment test (m); negative_eigenvalue_count (S,) of the symmetric part of the
-    scaled tangent and determinant_sign (S,) of det K (-1 and 0 when critical_points is False); tangent_asymmetry
+    scaled tangent and determinant_sign (S,) of det K (-1 and 0 when critical_points is False);
+    negative_eigenvalue_count_determined (S,) True where that count was computed and is known: above the dense limit
+    (3000 free unknowns) the count is taken among the 12 eigenvalues nearest 0, and when all of them are negative
+    (or the eigensolver fails) it is not determined: -1 there, the stability of that state unknown; tangent_asymmetry
     (S,) ‖K − Kᵀ‖/‖K‖ of the scaled free tangent; indicator_disagreement (S,) True where the two indicators changed
     differently since the previous state; stop_reason, why the path ended: "load_factors" (load control, every
     load factor solved), "stop_load_factor" or "stop_displacement" (arc length: the last state is on that target),
@@ -1663,6 +1666,7 @@ class FrameNonlinearResult(ResultSurface):
     stop_reason: str
     critical_points: tuple = ()
     warnings: tuple = ()
+    negative_eigenvalue_count_determined: np.ndarray | None = None
 
 
 class FrameNonlinearError(RuntimeError):
@@ -1846,7 +1850,8 @@ def _nonlinear_result(system, model, out, control):
         np.array([r.iterations for r in recs], int), tuple(r.history for r in recs),
         np.array([r.floors for r in recs]), np.array([r.count for r in recs], int),
         np.array([r.sign for r in recs], int), np.array([r.asymmetry for r in recs]),
-        np.array(out.disagreement, bool), out.stop_reason, tuple(points), tuple(out.warnings))
+        np.array(out.disagreement, bool), out.stop_reason, tuple(points), tuple(out.warnings),
+        np.array([r.count_determined for r in recs], bool))
 
 
 def _bar_frame(reference, axis):
