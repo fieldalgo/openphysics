@@ -379,9 +379,12 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
             _check_correction(space, curls, nu, a, step, tree)
         _mesh_holes3d.checked(Kcc, a[cot], rhs)
     B = np.einsum("tek,ted->tdk", a[space.tet_edges], curls)
-    Ka = K @ a
-    self_energy = 0.5 * float(np.sum(vol * nu * np.sum(remanence ** 2, axis=1)))
-    energy = 0.5 * np.einsum("ek,ek->k", a, Ka) - magnet_load @ a + self_energy
+    if _common.rounding_dominates(nu):                  # from B: K carries the rounding the solve was corrected for
+        energy = 0.5 * np.einsum("t,tdk->k", nu * vol, (B - remanence[:, :, None]) ** 2)
+    else:
+        Ka = K @ a
+        self_energy = 0.5 * float(np.sum(vol * nu * np.sum(remanence ** 2, axis=1)))
+        energy = 0.5 * np.einsum("ek,ek->k", a, Ka) - magnet_load @ a + self_energy
     work = np.einsum("ek,ek->k", b - magnet_load[:, None], a)     # b_J . a: the linkage of the currents
     extra = dict(remanent_flux_density=remanence, reluctivity=nu, current_density=np.asarray(current_density),
                  magnet_load=magnet_load, solver_info=info)
@@ -617,7 +620,12 @@ def inductance_matrix_3d(mesh: Mesh3D, *, current_densities, currents, relative_
                                   flux_walls=flux_walls, tree=tree, solver=solver, direct_fallback=direct_fallback)
     a, b, K = res.vector_potential, res.load, res.stiffness
     link = (b.T @ a) / np.outer(I, I)
-    E = a.T @ (K @ a)                      # E_ij = a_i K a_j; energy of i+j = (E_ii+E_jj+2E_ij)/2
+    if _common.rounding_dominates(res.reluctivity):
+        B = res.magnetic_flux_density
+        E = np.einsum("t,tdi,tdj->ij", res.reluctivity * tet_gradients(mesh)[1], B, B)
+    else:
+        E = a.T @ (K @ a)
+    # E_ij = a_i K a_j; energy of i+j = (E_ii+E_jj+2E_ij)/2
     W = 0.5 * np.diag(E)
     Wsum = 0.5 * (np.diag(E)[:, None] + np.diag(E)[None, :] + 2 * E)
     energy = (Wsum - W[:, None] - W[None, :]) / np.outer(I, I)
