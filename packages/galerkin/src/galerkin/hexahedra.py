@@ -7,7 +7,7 @@ the solvers here are separate from the tetrahedral ones, which take tetrahedra o
 The mesh given sets the element order. See docs/packages/galerkin/hexahedra.md.
 """
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType, SimpleNamespace
 import warnings
 
@@ -17,9 +17,9 @@ from scipy.sparse.csgraph import connected_components
 
 from . import _hex_elements as _cells
 from . import _spd_solve, _structural_eigen
-from ._elasticity3d import (CORRECTION_LIMIT, REACH_LIMIT, check_constraints, check_parts_held, factor_operator,
-                            constrained_dofs, elastic_moduli, load_vector, refuse_mechanical_text, solid_components,
-                            support_reach)
+from ._elasticity3d import (CORRECTION_LIMIT, REACH_LIMIT, ROUNDING_KEPT, accepted_rounding, check_constraints,
+                            check_parts_held, constrained_dofs, correction_sizes, elastic_moduli, factor_operator,
+                            load_vector, refine, refuse_mechanical_text, similar_elements, solid_components, support_reach)
 from ._heat_balance import balance_decision
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
@@ -27,6 +27,7 @@ from ._thermal3d import (conductivity_regions, cross_region_rates, fully_prescri
                          reference_temperatures, regional_references, weighted_region_means)
 from .core.checks import finite_scalar, positive_integer, readonly_copy, real_array
 from .core.solve import scipy_solve_dirichlet
+from .elasticity3d import Elasticity3DResult
 from .mesh import region_values
 from .mesh3d import MeshCheckError
 
@@ -611,6 +612,10 @@ class HexElasticity3DResult(ResultSurface):
     applied_force: np.ndarray
     reaction_force: np.ndarray
     residual_force: np.ndarray
+    _rounding: tuple | None = field(default=None, repr=False, kw_only=True)
+
+    relative_rounding_estimate = Elasticity3DResult.relative_rounding_estimate
+    relative_strain_rounding_estimate = Elasticity3DResult.relative_strain_rounding_estimate
 
     BASIS = "3d"
     UNITS = MappingProxyType({"displacement": "m", "strain": "1", "stress": "Pa", "applied_force": "N",
@@ -805,22 +810,54 @@ def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displac
         else:
             solver = factor_operator(operator)
         solution[free] = solver.solve(load)
+
+    def evaluate():
+        """Cell means of total strain and stress, internal minus applied force of the element stresses."""
+        total, stress, force = np.empty((len(cells), 3, 3)), np.empty((len(cells), 3, 3)), -applied
+        for part in _cells.chunks(len(cells), cells.shape[1], 3):
+            chunk = _cells.ElasticCells(rule, corners[part], shear[part], lame[part])
+            share = chunk.weights / chunk.weights.sum(axis=1)[:, None]
+            thermal = None if strain is None else chunk.thermal(strain[part])
+            fields = chunk.strain_stress(solution.reshape(n, 3)[cells[part]], thermal)
+            for mean, value in zip((total, stress), fields):
+                mean[part] = np.einsum("eq,eqij->eij", share, value)
+            np.add.at(force, cells[part], chunk.nodal_forces(fields[1]))
+        return total, stress, force
+
+    def correction():
+        step = solver.solve(state[-1].ravel()[free])
+        change = np.zeros(3 * n)
+        change[free] = step
+        return step, correction_sizes(change.reshape(n, 3), solution.reshape(n, 3), np.max(np.abs(solution)),
+                                      linear.hexes, similar, lambda part, values: _cells.corner_slopes(corners[part], values),
+                                      strain)
+
+    def apply(step):
+        nonlocal state
+        solution[free] -= step
+        state = evaluate()
+
+    state, sizes, refined = evaluate(), np.zeros(2), False
+    if len(free):
+        sizes = None
+        if not isinstance(solver, _spd_solve.RepeatedSolve):
+            similar = similar_elements(linear.volumes(), linear.regions, solid_components(view)[1][linear.hexes[:, 0]])
+            step, sizes = correction()
+            refined = not np.all(sizes <= ROUNDING_KEPT)
+            if refined:
+                sizes = refine(step, sizes, apply, correction)
+    total, stress, residual = state
     displacement = solution.reshape(n, 3)
-    residual = (stiffness @ solution).reshape(n, 3) - loads
+    if not refined:
+        residual = (stiffness @ solution).reshape(n, 3) - loads
     scale = float(np.max(abs(stiffness) @ np.abs(solution) + np.abs(loads.ravel()), initial=0))
     if not np.all(np.isfinite(residual)) or np.max(np.abs(residual.ravel()[free]), initial=0) > _RESIDUAL_TOLERANCE * scale:
         raise ValueError("elasticity solve failed the normalized free residual tolerance")
     reaction = np.zeros((n, 3))
     reaction.ravel()[supports] = residual.ravel()[supports]
-    total, stress = np.empty((len(cells), 3, 3)), np.empty((len(cells), 3, 3))
-    for part in _cells.chunks(len(cells), cells.shape[1], 3):
-        chunk = _cells.ElasticCells(rule, corners[part], shear[part], lame[part])
-        share = chunk.weights / chunk.weights.sum(axis=1)[:, None]
-        thermal = None if strain is None else chunk.thermal(strain[part])
-        for mean, field in zip((total, stress), chunk.strain_stress(displacement[cells[part]], thermal)):
-            mean[part] = np.einsum("eq,eqij->eij", share, field)
     return HexElasticity3DResult(displacement=displacement, strain=total, stress=stress, applied_force=applied,
-                                 reaction_force=reaction, residual_force=residual)
+                                 reaction_force=reaction, residual_force=residual,
+                                 _rounding=None if sizes is None else accepted_rounding(sizes))
 
 
 @dataclass(frozen=True, eq=False)
