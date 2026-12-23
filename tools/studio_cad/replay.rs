@@ -22,6 +22,7 @@ mod iges;
 mod snap;
 mod step;
 mod sweeps;
+mod tree;
 mod units;
 use document::{Command, Direction, Document, Error, Hand, PatternKind, PlaneAxis, SweepPath};
 use solidcraft_kernel::api::record::{Plane, Vec3};
