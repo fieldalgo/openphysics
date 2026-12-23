@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import functools
 import hashlib
 import json
 import math
@@ -84,6 +85,12 @@ def routed(client, name):
     return _ROUTED[name]
 
 
+@functools.lru_cache(maxsize=None)
+def direct_case(name):
+    """The direct run of a case, solved once; the tests only read it."""
+    return direct(c.case(name))
+
+
 def direct(doc):
     return run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
 
@@ -116,7 +123,7 @@ def test_the_shipped_examples_are_the_example_files():
 def test_f1_f4_t_the_route_is_simcase_run(client, name):
     doc, status, record, seconds = routed(client, name)
     assert status["status"] == "done", status
-    result = direct(doc)
+    result = direct_case(name)
     arrays = result.arrays()
     # F1: bitwise, every result array
     assert record["result_sha256"] == {k: sha(v) for k, v in sorted(arrays.items())}
@@ -201,7 +208,7 @@ def test_f3_p_poiseuille_forces_and_flow_rates_are_the_closed_forms():
 @pytest.mark.parametrize("name", ["c", "a", "k"])
 def test_f3_the_route_force_is_the_tests_own_integration(client, name):
     doc, _status, record, _s = routed(client, name)
-    result = direct(doc)
+    result = direct_case(name)
     mine = c.boundary_forces(result.arrays(), result.mesh.boundary_edges, c.mu_of_triangle(result), result.axisymmetric)
     f = _route_forces(record)
     scale = max(abs(v) for pair in mine.values() for v in pair)
@@ -216,7 +223,7 @@ def test_f3_a_and_equilibrium_registered_not_met_reported(client):
     registration names; ``reaction_force`` is the consistent nodal reaction; they differ by the discretization error
     (the inlet's corner is singular). Printed, not asserted."""
     _doc, _status, record_a, _ = routed(client, "a")
-    reaction = {k: v["value"] for k, v in direct(c.case("a")).summary()["reaction_force"].items()}
+    reaction = {k: v["value"] for k, v in direct_case("a").summary()["reaction_force"].items()}
     f = _route_forces(record_a)
     gaps = {k: abs(f[k][1] - v) / abs(v) for k, v in reaction.items() if abs(v) > 1e-6 * max(map(abs, reaction.values()))}
     print("F3 (a) registered 1e-8, not met:", {k: f"{v:.3e}" for k, v in sorted(gaps.items())})
@@ -329,7 +336,7 @@ def test_f8_cancel_ends_the_child_within_two_seconds_and_the_next_run_is_f1s(cli
     assert client.get(f"/api/physics2d/runs/{run_id}/record").status_code == 409
     status, record, _ = route(client, doc)
     assert status["status"] == "done"
-    assert record["result_sha256"] == {k: sha(v) for k, v in sorted(direct(doc).arrays().items())}
+    assert record["result_sha256"] == {k: sha(v) for k, v in sorted(direct_case("l").arrays().items())}
 
 
 # --------------------------------------------------------------------------- P7
@@ -712,7 +719,7 @@ def test_post_hoc_the_nodal_residual_analysis_behind_the_direct_force(client):
     p_rel = max(abs(b["force"]["top"][0] - wall), abs(b["force"]["bottom"][0] - wall)) / abs(wall)
     sums, reactions = {}, {}
     for name in ("c", "a"):
-        result = direct(c.case(name))
+        result = direct_case(name)
         sums[name] = balance(c.a3_boundary_forces(result))
         kwargs = dict(result.solver_arguments)
         kwargs.pop("mass_density", None)
@@ -743,7 +750,7 @@ def test_the_page_says_the_direct_forces_are_approximate_with_their_balance(clie
     if name == "e":
         assert b["equilibrium"] is None and "momentum flux" in b["note"]
         return
-    result = direct(doc)
+    result = direct_case(name)
     mine = c.boundary_forces(result.arrays(), result.mesh.boundary_edges, c.mu_of_triangle(result), result.axisymmetric)
     largest = max(abs(v) for pair in mine.values() for v in pair)
     total = np.sum(list(mine.values()), axis=0)                   # no body force in these documents
@@ -776,7 +783,7 @@ def test_a_field_that_is_round_off_is_drawn_flat_and_says_so(client):
 def test_post_hoc_the_residual_quadrature_is_exact_for_navier_stokes(client):
     """Post hoc: the collapsed 6 × 6 rule (degree 10) against 7 × 7 (degree 12) on the
     Navier–Stokes channel (e), whose convective integrand is P2 · P1 · P2 (degree 5): equal within 1e-13."""
-    result = direct(c.case("e"))
+    result = direct_case("e")
     six = c.a3_nodal_residuals(result)
     seven = c.a3_nodal_residuals(result, rule=c.triangle_rule(7))
     a = np.array(list(six.values()))

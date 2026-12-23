@@ -56,6 +56,18 @@ def direct(doc):
     return simcase.run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
 
 
+#: case -> (record, result) of its first finished route run; P3 and P5 read the run that P2 checks
+FINISHED = {}
+
+
+def finished(client, name):
+    """The record and the result of the route's run of a case, solved once in this file."""
+    if name not in FINISHED:
+        run_id, _ = c.done(client, c.case(name))
+        FINISHED[name] = client.get(f"/api/shell/runs/{run_id}/record").json(), s.runs.get(run_id).result
+    return FINISHED[name]
+
+
 def rel(a, b):
     a, b = np.asarray(a, float), np.asarray(b, float)
     return float(np.max(np.abs(a - b)) / max(np.max(np.abs(b)), 1e-300))
@@ -93,6 +105,7 @@ def test_p2_p_the_route_is_simcase_run_and_its_record_the_result(client, name):
     assert a.keys() == b.keys()
     assert {k: sha(v) for k, v in a.items()} == {k: sha(v) for k, v in b.items()}
     record = client.get(f"/api/shell/runs/{run_id}/record").json()
+    FINISHED.setdefault(name, (record, route))
     got = c.record_arrays(record)
     n = len(b["node_coordinates"])
     assert np.array_equal(got["node_coordinates"], b["node_coordinates"])
@@ -128,10 +141,7 @@ def _value_rows(record):
 
 @pytest.mark.parametrize("name", c.CASES)
 def test_p3_every_shown_number_is_the_engine_value_to_the_digits_shown(client, name):
-    doc = c.case(name)
-    run_id, _ = c.done(client, doc)
-    record = client.get(f"/api/shell/runs/{run_id}/record").json()
-    result = s.runs.get(run_id).result
+    record, result = finished(client, name)
     a, summary = result.arrays(), result.summary()
     n, t = len(a["node_coordinates"]), len(a["triangles"])
     vertices, triangles = [0, n // 2, n - 1], [0, t // 2, t - 1]
@@ -220,9 +230,8 @@ def test_p4_unit_switching_keeps_the_solved_case(name):
 @pytest.mark.parametrize("name", c.CASES)
 def test_p5_the_drawn_values_are_numpys(client, name):
     doc = c.case(name)
-    run_id, _ = c.done(client, doc)
-    record = client.get(f"/api/shell/runs/{run_id}/record").json()
-    a = s.runs.get(run_id).result.arrays()
+    record, result = finished(client, name)
+    a = result.arrays()
     n, t = len(a["node_coordinates"]), len(a["triangles"])
     scale, tri = 123.0, t // 3
     answer = c.page({"action": "drawn", "record": record, "doc": doc, "scale": scale, "triangle": tri})

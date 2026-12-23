@@ -22,6 +22,7 @@ OPENBLAS_NUM_THREADS=1 under OPENBLAS_CORETYPE=Haswell and SkylakeX.
 """
 import base64
 import copy
+import functools
 import json
 import math
 import subprocess
@@ -75,6 +76,12 @@ def document(name, order=None):
     if order == 1:
         next(iter(doc["physics"].values())).pop("element_order", None)
     return doc
+
+
+@functools.lru_cache(maxsize=None)
+def whole_run(name, order=None):
+    """simcase.run of a document, solved once: I2 compares its arrays, I4 its summary."""
+    return run(Document.from_dict(document(name, order)), verbose=False)
 
 
 def started(client, doc):
@@ -152,7 +159,7 @@ def test_i2_the_route_equals_the_solve_on_the_kept_mesh_and_simcase_run(client, 
     kind = run_kinds.kind_of(doc)
     mesh = mesh3d_from_arrays(route.kept.mesh_arrays, copy.deepcopy(doc), route.component)
     direct = SOLVERS[kind](Document.from_dict(copy.deepcopy(doc)), mesh, verbose=False)
-    whole = run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
+    whole = whole_run(name, order)
     got = route.result.arrays()
     worst = max(compare_arrays(got, direct.arrays(), f"{name}: solve"), compare_arrays(got, whole.arrays(), f"{name}: run"))
     bits = all(np.asarray(got[k]).tobytes() == np.asarray(whole.arrays()[k]).tobytes() for k in got)
@@ -209,7 +216,7 @@ def test_i4_the_record_holds_the_document_s_values(client, name, record):
     assert route_record["result"] == record
     assert canonical(route_record) == canonical(runs.record(direct.id))
     assert route_record["document"] == doc
-    summary = run(Document.from_dict(copy.deepcopy(doc)), verbose=False).summary()
+    summary = whole_run(name).summary()
     values = route_record["values"]
     if name.startswith("friction"):
         got = {pair: item["friction_coefficient"]["value"] for pair, item in values["contact"].items()}
