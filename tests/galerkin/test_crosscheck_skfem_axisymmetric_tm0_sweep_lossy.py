@@ -3,8 +3,8 @@
 """Reduced-model TM0 sweep against stored blind scikit-fem values, conducting slab (X2, sigma 0.5 S/m).
 
 Same record, grid and criteria as test_crosscheck_skfem_axisymmetric_tm0_sweep.py (lossless X1); kept in its
-own file so that each file stays near two minutes single-threaded. Post hoc: the sweep stops with its residual
-estimate at 1.9e-8, above the default tolerance 1e-8, so ``converged`` is reported, not asserted.
+own file so that each file stays near two minutes single-threaded. Until 2026-12-23 the sweep dropped parts of its
+samples and stopped with its residual estimate at 1.9e-8, above the default tolerance 1e-8.
 """
 from reference_loader import load_reference
 from test_crosscheck_skfem_axisymmetric_tm0_sweep import HERE, check_case

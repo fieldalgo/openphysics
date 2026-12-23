@@ -819,7 +819,11 @@ def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permea
         joule_power=_frozen(P_loss), ports=tuple(p.tag for p in port_list))
 
 
-_SWEEP_DEPENDENT = 1e-10   # a snapshot part is dropped when orthogonalization leaves less than this share of its norm
+#: What orthogonalization leaves of a snapshot is dropped when, times the matrix of its sample, it is at most this
+#: share of ``relative_tolerance`` of the drive: the residual the reduced model keeps without it.
+_SWEEP_NEGLIGIBLE = 1e-2
+#: ... or when it is at most this share of the snapshot's own norm: rounding
+_SWEEP_ROUNDING = 1e-14
 
 
 @dataclass(frozen=True, eq=False)
@@ -951,14 +955,29 @@ def sweep_axisymmetric_tm0(mesh, *, frequency, ports, relative_permittivity=1.0,
     basis = np.zeros((n_edges, 0))
     history = []
 
-    def extend(basis, vectors):
+    def left_residuals(f):
+        """For each port's drive at f, v -> the relative residual of a model whose field misses v."""
+        omega = 2*np.pi*f
+        terms = [(p.ids, *_port_terms(p, omega, f)[1:3]) for p in ctx["ports"]]
+        blocks = [(ids, block) for ids, block, _ in terms]
+        if ctx["open"] is not None:
+            blocks.append((ctx["open"].ids, _open_terms(ctx["open"], omega)))
+
+        def norm(v):
+            image = curl @ v - omega**2*(eps_m @ v) + 1j*omega*(sig_m @ v)
+            for ids, block in blocks:
+                image[ids] += block @ v[ids]
+            return np.linalg.norm(image[free])
+        sizes = [np.linalg.norm(drive[np.isin(ids, free)]) for ids, _, drive in terms]
+        return [lambda v, size=size: norm(v)/size for size in sizes]
+
+    def extend(basis, samples):
         added = []
-        for part in [v for e in vectors for col in e.T for v in (col.real, col.imag)]:
+        for part, norm0, residual in [
+                (v, np.linalg.norm(col[free]), left) for f, e in samples
+                for col, left in zip(e.T, left_residuals(f)) for v in (col.real, col.imag)]:
             v = np.zeros(n_edges)
             v[free] = part[free]
-            norm0 = np.linalg.norm(v)
-            if norm0 == 0.0:
-                continue
             for _ in range(2):
                 if basis.shape[1]:
                     v = v - basis @ (basis.T @ v)
@@ -966,10 +985,10 @@ def sweep_axisymmetric_tm0(mesh, *, frequency, ports, relative_permittivity=1.0,
                     stack = np.column_stack(added)
                     v = v - stack @ (stack.T @ v)
             norm = np.linalg.norm(v)
-            if norm > _SWEEP_DEPENDENT*norm0:
+            if norm > _SWEEP_ROUNDING*norm0 and residual(v) > _SWEEP_NEGLIGIBLE*tolerance:
                 added.append(v/norm)
         return np.hstack([basis, np.column_stack(added)]) if added else basis
-    basis = extend(basis, snaps)
+    basis = extend(basis, [(freq[j], snap) for j, snap in zip(chosen, snaps)])
     while True:
         images = [m @ basis for m in (curl, eps_m, sig_m)]
         model = dict(ctx=ctx, basis=basis, curl=basis.T @ images[0], eps=basis.T @ images[1],
@@ -980,7 +999,7 @@ def sweep_axisymmetric_tm0(mesh, *, frequency, ports, relative_permittivity=1.0,
         if residual[worst] <= tolerance or len(chosen) >= iteration_limit or worst in chosen:
             break
         chosen.append(worst)
-        basis = extend(basis, [snapshot(freq[worst])])
+        basis = extend(basis, [(freq[worst], snapshot(freq[worst]))])
     result = AxisymmetricTM0SweepResult(
         frequency=_frozen(freq), scattering_parameter=_frozen(S), relative_residual=_frozen(residual),
         sample_frequency=_frozen(freq[np.array(chosen)]), basis_size=int(basis.shape[1]),

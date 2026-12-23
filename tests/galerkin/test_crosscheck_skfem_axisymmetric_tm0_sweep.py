@@ -54,6 +54,7 @@ def check_case(case, sigma, ref=None):
                                  - stored[[0, 20, 40]])))
     print(f"{case}: reduced {reduced:.2e}, direct {direct:.2e}, basis {sweep.basis_size}")
     print(f"{case}: converged {sweep.converged}, largest residual {sweep.relative_residual.max():.1e}")
+    assert sweep.converged
     assert reduced <= limits["S_absolute_reduced_model"]
     print(f"{case}: direct against the stored values {direct:.2e} (registered {limits['S_absolute_direct']:g}, "
           "reported, not asserted)")
