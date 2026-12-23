@@ -456,7 +456,7 @@ def initial_state(doc, mesh, key):
     return out
 
 
-def _tagged(doc, mesh, built, keys):
+def _with_face_tags(doc, mesh, built, keys):
     """``(mesh with every key a face tag, {key: tag})``: a key that is not a face tag of the mesh is added as a tag of
     a shallow copy (the nodes and tetrahedra are shared), as the static kinds add their load tags."""
     extra, tags = {}, {}
@@ -482,7 +482,7 @@ def explicit_inputs(doc, mesh, built):
         where = (f"{path}.contact" if entry is not None else f"{path}.traction.{key}")
         if not len(thermal3d_natural.selection_faces(doc, mesh, built, key)):
             _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
-    run_mesh, tags = _tagged(doc, mesh, built, list(traction) + [e["boundary"] for e in contact.values()])
+    run_mesh, tags = _with_face_tags(doc, mesh, built, list(traction) + [e["boundary"] for e in contact.values()])
     materials = doc.si["materials"]
     table = t3._region_materials(doc, mesh)
     kwargs = {key: {r: float(materials[m][key]) for r, m in table.items()} for key in MATERIAL_KEYS}

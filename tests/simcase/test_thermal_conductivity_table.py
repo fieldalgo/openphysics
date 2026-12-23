@@ -241,7 +241,7 @@ def test_k4_a_malformed_table_is_refused_before_the_solve(case, dim, monkeypatch
 
 
 TABLE_WORDS = ("a temperature table of thermal_conductivity is read by thermal.steady2d, thermal.steady3d, "
-               "thermal.transient2d and thermal.transient3d (in 2D, region documents)")
+               "thermal.transient2d, thermal.transient3d and thermal.phase_change2d (in 2D, region documents)")
 
 
 @pytest.mark.parametrize("example", ["joule_temperature_regions",

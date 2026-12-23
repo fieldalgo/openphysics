@@ -10,7 +10,7 @@ import rotating_machine_cases as rc
 import transient_eddy_current3d_cases as t3
 import transient_eddy_cases as tc
 from galerkin import circuit_eddy_current, level_set, rotating_machine, transient_eddy_current
-from galerkin import transient_eddy_current3d, transient_navier_stokes, transient_navier_stokes3d
+from galerkin import _transient_flow, transient_eddy_current3d, transient_navier_stokes, transient_navier_stokes3d
 from galerkin.core.checks import uniform_step
 from galerkin.mesh import rectangle_mesh
 from galerkin.mesh3d import box_mesh
@@ -22,6 +22,8 @@ EPS = np.finfo(float).eps
 
 def _checked(module):
     """The function that reads the module's time argument."""
+    if module is transient_navier_stokes:
+        return _transient_flow.times                       # the 2D integrator, shared with the buoyant flow
     return module.checked_times if module in (transient_eddy_current, circuit_eddy_current) else module._times
 
 
