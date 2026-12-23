@@ -298,6 +298,14 @@ def plastic_waves(cells, end=60e-6, stations=(0.1, 0.2)):
     theory = two_wave_theory()
     window = (t >= 15e-6) & (t <= 55e-6)
     plateau = float(np.mean(stress[window]))
+    # reported (review): the plateau over a second window, and the momentum balance, which needs no window: the
+    # impulse of the contact force (trapezoidal over the steps) against the bar's momentum change along x
+    second = (t >= 25e-6) & (t <= 45e-6)
+    plateau_second = float(np.mean(stress[second]))
+    tt = np.concatenate([[0.0], t])
+    ff = np.concatenate([[0.0], force])
+    impulse = float(np.sum(0.5*(ff[1:] + ff[:-1])*np.diff(tt)))
+    momentum_change = float(r.linear_momentum[-1, 0] - r.linear_momentum[0, 0])
     arrivals = {}
     for which, level in (("elastic", -p["V"] + 0.5*theory["v_hel"]),
                          ("plastic", -p["V"] + theory["v_hel"] + 0.5*(p["V"] - theory["v_hel"]))):
@@ -315,7 +323,10 @@ def plastic_waves(cells, end=60e-6, stations=(0.1, 0.2)):
                 c_p_rel_finite=c_p/finite["c_p"] - 1, theory=theory, finite_theory=finite,
                 energy=float(np.max(np.abs(r.energy_balance_error))/K0),
                 plastic_over_K0=float(r.plastic_dissipated_energy[-1]/K0),
-                contact_step_limited=bool(r.contact_step_limited[-1]), force_check=check)
+                contact_step_limited=bool(r.contact_step_limited[-1]), force_check=check,
+                plateau_rel_second_window=plateau_second/theory["plateau"] - 1,
+                momentum_balance=impulse/momentum_change - 1, impulse=impulse,
+                mean_stress_from_impulse_rel=impulse/(end*p["w"]**2)/theory["plateau"] - 1)
 
 
 # -- P5: the Taylor bar ------------------------------------------------------------------------------------------
