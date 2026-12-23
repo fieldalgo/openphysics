@@ -405,7 +405,10 @@ result of that document says so.
 - **Closed, with a volume that can be trusted.** The solid must be closed (every edge used by two faces), and its
   volume must be one the kernel can be believed about: the kernel's volume and the volume of its display mesh (the
   signed volume of the mesh's closed triangles) differ by at most A × c, A the mesh's area and c the chord
-  tolerance it was made with, since every triangle lies within c of the surface. The check is for a solid whose own
+  tolerance it was made with, since every triangle lies within c of the surface. A difference equal to A × c
+  passes. A, c and the mesh volume come from one mesh, made for this check; for a solid of several shells (inner
+  voids) A is the area of all of them and the volume their signed sum, a void's negative. Where the display mesh
+  is too coarse for the bound to hold on a sound solid, this check uses a finer mesh, not a larger factor. The check is for a solid whose own
   reported volume cannot be trusted: one whose faces are slightly off can pass every kernel test while its volume
   reads wrong. The tolerance c of this check and its measured margin on the public files are to be stated here.
 - **Listing.** Each solid that meets both gives `acceptable`:
@@ -413,10 +416,13 @@ result of that document says so.
   the bound A × c; any other solid gives `null`. Studio shows the tests in words before the user imports.
 - **Accepting.** An `import` may carry `"accept": "kernel_check"`, after `surfaces` and before `name`; any other
   value is refused with `CAD_SCHEMA` at `/commands/<i>/accept`. With it, a solid the listing calls acceptable is
-  imported as read; a solid that is not is refused as without the key. The key is part of the document, so it is
+  imported as read; a solid that is neither valid nor acceptable is refused as without the key, naming that
+  import. On a solid that passes every test the key is allowed and changes nothing: the body carries no
+  `accepted` and the record no entry for it. An `import` holds one solid, so the key is decided solid by solid;
+  importing a file of several solids, Studio writes it only on the imports whose solids need it. The key is part of the document, so it is
   in every mesh key and every record of a run that uses the body, as the document holds it.
 - **Every result says so.** The replay's reply gives such a body `accepted` (its `tests`), and every record of a run
-  whose document holds the key gains `accepted_bodies`: a list of `{"body", "tests"}`. Studio shows the warning
+  in which a body was accepted gains `accepted_bodies`: a list of `{"body", "tests"}`, absent when no body was. Studio shows the warning
   beside the run's results. A record of a run without the key is unchanged.
 - **A repair first.** A `repair` (section 5.1) may still follow the import; the key accepts only what the file's
   solid fails as read.
