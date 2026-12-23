@@ -34,7 +34,8 @@ matrices these assembly functions place, for galerkin's own modules.
   that the clean public heat modules hold no removed name); and the region table
   look-up ``region_property`` (``galerkin.materials``);
 - acoustics: ``cut_along_interfaces(mesh, tags, name)``, a planar mesh cut along interior edges and the two sides of
-  each tag (``galerkin._interior_interfaces2d``); ``ThermoviscousBoundary``, the boundary edges of a planar or (r, z) mesh by
+  each tag (``galerkin._interior_interfaces2d``); ``cut_along_interfaces_3d(mesh, None, tags, name)``, a Mesh3D cut along its
+  ``interior_faces`` (``galerkin._interior_interfaces3d``); ``ThermoviscousBoundary``, the boundary edges of a planar or (r, z) mesh by
   condition, with their normals, measures, element heights and wall clearances, as
   ``galerkin.thermoviscous_acoustics`` sorts them (``galerkin._thermoviscous2d``);
 - quadratic triangles: ``p2_space(mesh)``, the numbering of the P2 unknowns that the 2D
@@ -101,6 +102,7 @@ from .pml import radial_pml_coeffs
 from .materials import region_property
 from .solver import solve_dirichlet
 from ._interior_interfaces2d import cut as cut_along_interfaces
+from ._interior_interfaces3d import cut as cut_along_interfaces_3d
 from ._heat_kernels import dirichlet_from_faces, scalar_boundary_system, source_load_3d
 from ._p2_geometry import LOCAL_EDGES as p2_local_edges, space as p2_space
 from ._thermoviscous2d import Boundary as ThermoviscousBoundary
@@ -124,7 +126,7 @@ __all__ = [
     # heat
     "scalar_boundary_system", "source_load_3d", "dirichlet_from_faces", "region_property",
     # quadratic triangles: the numbering of the P2 dofs, and the corners of a triangle's three edges
-    "p2_space", "p2_local_edges",
+    "p2_space", "p2_local_edges", "cut_along_interfaces_3d",
     # mechanics
     "lame", "constitutive", "element_materials", "element_constitutive", "stiffness_and_stress", "stress_of",
     "body_load", "check_solution", "displacement", "at_fixed", "vector_stiffness",

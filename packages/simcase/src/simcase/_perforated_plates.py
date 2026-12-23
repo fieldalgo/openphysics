@@ -1,8 +1,9 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Perforated plates inside the gas of ``acoustics.thermoviscous2d`` documents: the key ``perforated_plates``, its checks and
-its results. The plate is ``galerkin.perforated_plates.PerforatedPlate``; an entry names a boundary selection between two
-regions."""
+"""Perforated plates inside the gas of ``acoustics.thermoviscous2d`` and ``acoustics.pressure3d`` documents: the key
+``perforated_plates``, its checks and its results. The plate is ``galerkin.perforated_plates.PerforatedPlate``. In 2D an entry's name is
+a boundary selection between two regions; in 3D its ``between`` names the two, since a stack of layers has no selections."""
+import copy
 import math
 import warnings
 
@@ -38,7 +39,8 @@ def _say(doc, code, path, name, message):
     note(doc, code, f"{path}.perforated_plates.{name}", message, accepted(doc, path, "perforated_plates", name))
 
 
-def slots(p):
+def slots(p, between=False):
+    """``between``: the 3D form, whose entries name the two regions themselves."""
     e = f"{p}.perforated_plates.*"
     q = lambda key, **extra: {"pattern": f"{e}.{key}", "kind": "quantity", "quantity": key, "forms": ["QS", "AV"], **extra}
     bare = lambda key: {"pattern": f"{e}.{key}", "kind": "quantity", "quantity": key, "forms": ["BD", "AV"]}
@@ -48,7 +50,10 @@ def slots(p):
             {"pattern": f"{e}.hole_pattern", "kind": "enum", "values": list(PATTERNS)},
             {"pattern": f"{e}.hole_ends", "kind": "enum", "values": [COMPUTED, GIVEN], "required": True},
             bare("end_resistance_factor"), bare("end_mass_factor"), {"pattern": f"{e}.porous_contact", "kind": "bool"},
-            {"pattern": f"{e}.accept", "kind": "accept"}]
+            {"pattern": f"{e}.accept", "kind": "accept"},
+            *([{"pattern": f"{e}.between", "kind": "structural", "forms": ["LIST"], "required": True}, {"pattern": f"{e}.between[]", "kind": "string"}]
+              if between else [{"pattern": f"{e}.between", "kind": "refused", "code": "E-CONTRACT", "message":
+                                "in 2D the plate's name is itself a boundary selection between two regions; between belongs to acoustics.pressure3d"}])]
 
 
 # ----------------------------------------------------------------------------- the plate
@@ -207,16 +212,126 @@ def _check_range(doc, path, name, entry, gas, frequencies):
 def check_pores(doc, p, path, h):
     """Holes about as narrow as the pores of an absorber that touches the plate."""
     rc = h.complex()
+    _check_pores(doc, p, path, {c.region: c.material for c in rc.cells},
+                 lambda name: {rc.cells[k].region for i in rc.selections[name][1] for k in (rc.curves[i].left, rc.curves[i].right)})
+
+
+def _check_pores(doc, p, path, material_of, beside):
     records = doc.si.get("materials") or {}
     for name, entry in (p.get("perforated_plates") or {}).items():
         if not entry.get("porous_contact"):
             continue
-        for region in sorted({rc.cells[k].region for i in rc.selections[name][1] for k in (rc.curves[i].left, rc.curves[i].right)}):
-            length = (records.get(next(c.material for c in rc.cells if c.region == region)) or {}).get("viscous_characteristic_length")
+        for region in sorted(beside(name)):
+            length = (records.get(material_of[region]) or {}).get("viscous_characteristic_length")
             if region in (p.get("porous_regions") or {}) and length and entry["hole_diameter"] < LEAST_PORES * length * (1 - 1e-9):
                 _say(doc, "W-PERFORATED-PLATE-RANGE", path, name,
                      f"hole_diameter is {entry['hole_diameter'] / length:.3g} times the viscous_characteristic_length of the absorber {region!r} that touches "
                      f"the plate (at least {LEAST_PORES:g}): a hole meets single pores, not the absorber's mean properties")
+
+
+# ----------------------------------------------------------------------------- 3D
+
+#: the engine's name of a plate on the mesh, apart from the names of its outer faces
+TAG = "plate:"
+
+
+def gas3d(doc, p, regions, entry):
+    """The record of the gas in the holes: the material beside the plate, for an absorber the gas in its pores."""
+    region = entry["between"][0]
+    return doc.si["materials"][(p.get("porous_regions") or {}).get(region, {}).get("gas", regions[region])]
+
+
+def validate3d(doc, regions, p, path, frequencies):
+    """Every check before meshing. ``regions`` {region: material} are the meshed ones."""
+    records, owner = doc.si["materials"], {}
+    for name, entry in (p.get("perforated_plates") or {}).items():
+        where, pair = f"{path}.perforated_plates.{name}", entry["between"]
+        at = f"{where}.between"
+        if len(pair) != 2 or pair[0] == pair[1]:
+            _refuse("names two different regions, such as [\"gas\", \"foam\"]. In a stack of layers a region is a material, so for the same gas on both "
+                    "sides give one of the layers a second material record with the same values", at)
+        for region in pair:
+            if region not in regions:
+                _refuse(f"{region!r} is not a region of the component (its regions: {', '.join(sorted(regions))})", at, "E-SELECTION-UNKNOWN")
+            if region in (p.get("narrow_ducts") or {}):
+                _refuse(f"region {region!r} is in narrow_ducts; the end of a hole inside a narrow duct is not modelled", at)
+        if owner.setdefault(frozenset(pair), name) != name:
+            _refuse(f"{name!r} and {owner[frozenset(pair)]!r} lie between the same regions; one plate lies at one place", at)
+        sides = [(p.get("porous_regions") or {}).get(region, {}).get("gas", regions[region]) for region in pair]
+        for gas in sides:
+            value = records[gas].get("dynamic_viscosity")
+            if value is None:
+                _refuse(f"the holes of plate {name!r} need the gas's dynamic_viscosity", f"materials.{gas}.dynamic_viscosity", "E-PROPERTY-MISSING")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not (value > 0 and math.isfinite(value)):
+                _refuse("one constant value above 0", f"materials.{gas}.dynamic_viscosity", "E-DOMAIN")
+        for key in ("mass_density", "speed_of_sound", "dynamic_viscosity"):
+            if records[sides[0]][key] != records[sides[1]][key]:
+                _refuse(f"{sides[0]!r} and {sides[1]!r} differ in {key}; the holes hold one gas", at)
+        _check_entry(entry, where)
+        _check_contact(entry, where, [pair], p, regions)
+        _check_range(doc, path, name, entry, records[sides[0]], frequencies)
+    _check_pores(doc, p, path, regions, lambda name: p["perforated_plates"][name]["between"])
+
+
+def plates3d(doc, p, regions):
+    """``{tag on the mesh: PerforatedPlate}``."""
+    return {TAG + name: plate(entry, gas3d(doc, p, regions, entry)["dynamic_viscosity"]) for name, entry in (p.get("perforated_plates") or {}).items()}
+
+
+def tagged3d(mesh, p, path):
+    """A shallow copy of ``mesh`` with the faces between the two regions of every plate among its ``interior_faces``."""
+    faces = dict(mesh.interior_faces)
+    for name, entry in (p.get("perforated_plates") or {}).items():
+        one, two = entry["between"]
+        held = [np.asarray(f).reshape(-1, 3) for pair, f in mesh.interfaces.items() if set(pair) == {one, two}]
+        if not sum(map(len, held)):
+            _refuse(f"the regions {one!r} and {two!r} share no face", f"{path}.perforated_plates.{name}.between", "E-SELECTION-UNKNOWN")
+        faces[TAG + name] = np.concatenate(held)
+    out = copy.copy(mesh)
+    out.interior_faces = faces
+    return out
+
+
+def opened3d(mesh, p, path):
+    """``mesh`` cut along its plates: the namespace of ``galerkin.kernels.cut_along_interfaces_3d``."""
+    from galerkin.kernels import cut_along_interfaces_3d
+    try:
+        return cut_along_interfaces_3d(mesh, None, [TAG + name for name in p["perforated_plates"]], f"{path}.perforated_plates")
+    except ValueError as exc:
+        raise DocumentError(str(exc), path=f"{path}.perforated_plates", code="E-CONTRACT") from exc
+
+
+def _edges(faces):
+    """((3 F, 2) sorted node pairs)."""
+    faces = np.asarray(faces)
+    return np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
+
+
+def check_shape3d(doc, mesh, p, path):
+    """A plate that ends in the gas, where linear elements are poor, and one with too few holes across for its mean properties: four times
+    its area over its perimeter, the side of a square, stands for its width."""
+    n = int(mesh.num_nodes)
+    key = lambda edges: edges[:, 0].astype(np.int64) * n + edges[:, 1]
+    outside = np.unique(key(_edges(mesh.outward_boundary_faces())))
+    everywhere = [key(_edges(mesh.interior_faces[TAG + name])) for name in p["perforated_plates"]]
+    for (name, entry), edges in zip(p["perforated_plates"].items(), everywhere):
+        q = np.asarray(mesh.nodes)[mesh.interior_faces[TAG + name]]
+        area = float(np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1).sum() / 2)
+        once = [e[c == 1] for e, c in [np.unique(edges, return_counts=True)]][0]
+        ends = np.stack([once // n, once % n], axis=1)
+        length = np.linalg.norm(np.asarray(mesh.nodes)[ends[:, 0]] - np.asarray(mesh.nodes)[ends[:, 1]], axis=1)
+        others = [e for other, e in zip(p["perforated_plates"], everywhere) if other != name]
+        free = ~np.isin(once, outside) & ~np.isin(once, np.concatenate(others) if others else [])
+        if length[free].sum() > 0:
+            _say(doc, "W-PERFORATED-PLATE-RIM", path, name,
+                 f"{length[free].sum() * 1e3:.3g} mm of its rim end inside the gas. The pressure jump dies out there like the square root of the distance, and these "
+                 "linear elements leave the triangles in its corners open: the loss in the plate can be several percent off. Let the plate reach the walls, or "
+                 "solve a planar or axisymmetric acoustics.thermoviscous2d document")
+        width = 4 * area / length.sum() if len(length) else math.inf
+        if width < LEAST_SPACINGS * spacing(entry) * (1 - 1e-9):
+            _say(doc, "W-PERFORATED-PLATE-RANGE", path, name,
+                 f"the plate is about {width * 1e3:.3g} mm wide, {width / spacing(entry):.3g} times the distance between its holes (at least {LEAST_SPACINGS:g}): "
+                 "too few holes for the mean of many")
 
 
 # ----------------------------------------------------------------------------- after meshing
@@ -282,16 +397,15 @@ def velocity_limit(entry, frequency, gas):
 
 def levels(b, p, gas, frequencies, solved):
     """{plate: (largest peak velocity in a hole, its limit)}, (F,) each. ``b`` is the kernel's boundary of the cut mesh."""
-    out = {}
-    for name, entry in (p.get("perforated_plates") or {}).items():
-        _index, one, two = b.interfaces[name]
-        rows = []
-        for f, s in zip(frequencies, solved):
-            jump = s.acoustic_pressure[one] - s.acoustic_pressure[two]
-            rows.append((float(np.abs(jump).max() / abs(s.interior_transfer_impedance[name]) / open_area_ratio(entry)),
-                         velocity_limit(entry, float(f), gas)))
-        out[name] = tuple(np.array(rows).T)
-    return out
+    return {name: level(entry, gas, frequencies, *b.interfaces[name][1:], [s.acoustic_pressure for s in solved],
+                        [s.interior_transfer_impedance[name] for s in solved]) for name, entry in (p.get("perforated_plates") or {}).items()}
+
+
+def level(entry, gas, frequencies, one, two, pressures, impedances):
+    """(largest peak velocity in a hole, its limit), (F,) each, of the plate between the nodes ``one`` and ``two``."""
+    rows = [(float(np.abs(q[one] - q[two]).max() / abs(z) / open_area_ratio(entry)), velocity_limit(entry, float(f), gas))
+            for f, q, z in zip(frequencies, pressures, impedances)]
+    return tuple(np.array(rows).T)
 
 
 def check_levels(doc, p, path, gas, frequencies, found):
