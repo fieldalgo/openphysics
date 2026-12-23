@@ -13,7 +13,8 @@ import copy
 import numpy as np
 import pytest
 
-from simcase import Document, DocumentError, build_thermal3d_mesh, estimate_mesh3d, run
+from simcase import Document, DocumentError, build_mesh3d, build_thermal3d_mesh, estimate_mesh3d, run
+from simcase.geometry_document import GeometryError
 from simcase.stack import StackError, read_stack
 
 K = {"a": 1.0, "b": 4.0, "c": 7.0}                                    # W/(m K)
@@ -146,3 +147,29 @@ def test_the_stack_reader_gives_the_layers_of_the_mesh():
     assert [x.thickness for x in layers] == pytest.approx([2e-3, 3e-3, 2e-3], rel=1e-12)
     with pytest.raises(StackError, match="its background fills height"):
         read_stack(document((0, 20), [(10, "a")], "b"))
+
+
+# ----------------------------------------------------------------------------- an element_size on a void, in 3D
+
+def pierced():
+    data = document((0, 10), [(10, "a")])
+    component(data)["features"].append({"name": "hole", "type": "box", "xmin": 8, "xmax": 12, "ymin": 4, "ymax": 6, "zmin": 0,
+                                        "zmax": 10, "material": None})
+    return data
+
+
+def test_an_element_size_on_a_void_is_refused_in_3d():
+    if not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("meshloom's kernel is not built")
+    data = pierced()
+    plain = build_mesh3d(data).mesh.num_tets
+    data["mesh"]["controls"] = [{"select": "hole", "element_size": "0.5 mm"}]
+    with pytest.raises(GeometryError, match='select "hole" is void, which is not meshed') as err:
+        build_mesh3d(data)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "mesh.controls[0].element_size")
+    with pytest.raises(GeometryError, match="is void"):
+        estimate_mesh3d(data)
+    data["mesh"]["controls"] = [{"select": {"any": ["hole", "a"]}, "element_size": "2 mm"}]          # partly meshed: taken
+    assert build_mesh3d(data).mesh.num_tets > plain
+    data["mesh"]["controls"] = [{"select": "hole", "near": "1 mm", "far": "2.5 mm", "refinement_distance": "3 mm"}]
+    assert build_mesh3d(data).mesh.num_tets > plain                                                  # what the refusal advises

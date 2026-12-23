@@ -336,6 +336,8 @@ or a slower machine, can take longer)*, 1분부터는 *about N min*. 엔진의 �
   `optional`이 아니면 거부합니다. 어떤 영역도 고르지 않는 `mesh.controls` 항목도 `optional` 선택을 가리키지 않으면
   거부합니다. 거리 grading은 전과 같고, `element_size` 제어는 `mesh.controls[i]`의 `E-CONTRACT`입니다(전에는
   받아들이고 아무 크기도 주지 않았습니다).
+  모두 빈 곳인 선택에 준 `element_size`도 거부합니다(`mesh.controls[i].element_size`의 `E-CONTRACT`). 빈 곳은 메시하지 않기
+  때문입니다. 그 둘레를 촘촘히 하려면 `near`, `far`, `refinement_distance`를 주십시오.
   빌드가 풀지 못하는 선택이나 경계 태그(모르는 이름이나 피처, 자기 자신을 가리키는 선택, 아무것도 고르지 않는
   선택)는 자기 경로 `geometry.components.<name>.selections.<selection>` 또는
   `geometry.components.<name>.boundary_tags[i].select`에서 거부합니다. 빌드 안에서 경로 없이 나는 그 밖의
