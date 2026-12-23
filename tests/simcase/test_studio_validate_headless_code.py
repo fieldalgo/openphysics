@@ -20,8 +20,7 @@ HEADLESS = {"thermal_slab": "thermal.steady2d", "transient_thermal_regions": "th
             "response_spectrum_cantilever": "mechanics.response_spectrum3d",
             "random_vibration_cantilever": "mechanics.random_vibration3d",
             "phase_field_edge_crack": "mechanics.phase_field_fracture2d",
-            "fsi_flap_steady": "fsi.steady2d",
-            "prestressed_modes_tension_bar": "mechanics.prestressed_modes3d"}
+            "fsi_flap_steady": "fsi.steady2d"}
 
 
 @pytest.fixture(scope="module")

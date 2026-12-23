@@ -2679,6 +2679,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # result) and an api place for load_factor: 645 and 895 until then.
     assert units.quantity("load_factor").places == ("api", "result")
     assert units.quantity("fracture_toughness").places == ("api",)
+    # The static solution under a vibration (mechanics.prestressed_modes3d) is a role word, "static": fifteen names more.
+    assert units.quantity("static_displacement").unit == "m" and units.quantity("static_stress").unit == "Pa"
     # simcase's core_loss block adds the totals core_loss and core_loss_per_depth (results) and document places for the
     # loss-law coefficients: 656 and 906 until then.
     for name in ("reference_core_loss_density", "frequency_exponent", "flux_density_exponent"):
@@ -2689,7 +2691,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).unit == unit and "api" in units.quantity(name).places, name
     # The circuit of em.transient_eddy2d adds the 4 bases of CIRCUIT_OUTPUT_ONLY: 777 and 1036 until then.
     # The circuit of em.transient_eddy2d adds the 5 bases of CIRCUIT_OUTPUT_ONLY: 777 and 1036 until then.
-    assert len(units._ENTRIES) == 782 and len(names) == 1043
+    assert len(units._ENTRIES) == 782 and len(names) == 1058
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -2819,7 +2821,7 @@ def test_p2_r2_r5_temperatures_and_potentials():
     assert q("1 mV", "prescribed_electric_potential") == 1e-3
     assert q("0 mm", "prescribed_displacement_x") == 0.0
     reg = registry()
-    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative",
+    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static", "cumulative",
                                         "curve", "unbiased"]
     assert set(reg["output_only_words"]) <= set(reg["qualifier_words"]["role"])
 
