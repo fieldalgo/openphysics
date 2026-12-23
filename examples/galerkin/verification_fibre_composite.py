@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Effective elastic constants of boron fibres in aluminium.
 
-A square array of fibres (E = 379.3 GPa, nu = 0.1) fills 47 % of an aluminium matrix (68.3 GPa, 0.3). Published: C. T. Sun and R. S. Vaidya (1996), as quoted by
-arXiv:1703.03930, Table 3, with 1 along the fibres: E1 = 214 GPa, E2 = 143 GPa, G12 = 54.2 GPa, G23 = 45.7 GPa, nu12 = 0.195, nu23 = 0.253. Other authors in
-that table differ by up to 15 % in the shear moduli.
+A square array of fibres (E = 379.3 GPa, nu = 0.1) fills 47 % of an aluminium matrix (68.3 GPa, 0.3). Published: C. T. Sun and R. S. Vaidya (1996), as quoted
+by arXiv:1703.03930, Table 3, renamed so that 1 lies along the fibres (the table has them along 3): E1 = 214 GPa, E2 = 143 GPa, G12 = 54.2 GPa, G23 = 45.7
+GPa, nu12 = 0.195, nu23 = 0.253. Other authors in that table differ by up to 15 % in the shear moduli.
 
 One cell with one fibre and one layer of elements is enough, because nothing changes along the fibres.
 
