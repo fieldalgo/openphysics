@@ -12,12 +12,15 @@ import numpy as np
 import pytest
 
 import cyclic_cases as C
+from galerkin.anisotropic_material import isotropic_elasticity_tensor
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.submodel3d import (SubmodelCutWarning, compare_submodel_stress_3d, solve_submodel_elasticity_3d,
                                  solve_submodel_steady_heat_3d)
+from galerkin.thermal import ThermalConductivityModel
 from galerkin.thermal3d import solve_steady_heat_3d
+from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
 
 E, NU = 1.0, 0.3
 ELASTIC = dict(youngs_modulus=E, poisson_ratio=NU)
@@ -260,7 +263,7 @@ def test_b9_when_the_cut_warns(plate):
     for rc, warns in ((1.5, True), (3.0, True), (5.0, False)):
         mesh = QuadraticMesh3D(quarter(rc, 8, 16))
         call = lambda: solve_submodel_elasticity_3d(mesh, cut_faces="rim", global_mesh=plate[0], global_result=plate[1],
-                                                    prescribed_displacement=symmetric(mesh), **ELASTIC)
+                                                    prescribed_displacement=symmetric(mesh), detail_faces="rest", **ELASTIC)
         if warns:
             with pytest.warns(SubmodelCutWarning, match="'rim'"):
                 call()
@@ -377,3 +380,121 @@ def test_other_refusals(plate):
                                 (dict(global_mesh=mesh), ValueError, "belongs to another mesh"), (dict(global_result=None), TypeError, "Elasticity3DResult")):
         with pytest.raises(error, match=text):
             solve_submodel_elasticity_3d(mesh, **{**good, **change})
+
+
+# ---- found by the review of the first version -----------------------------------------------------------------------
+
+STEEL = dict(youngs_modulus=200e9, poisson_ratio=0.3)
+
+
+def shifted(mesh, by):
+    return Mesh3D(mesh.nodes + by, mesh.tets, tagged_faces=mesh.tagged_faces)
+
+
+@pytest.fixture(scope="module")
+def pulled():
+    """(global bar in tension of 100 MPa, its supports, its solution, a piece of it)."""
+    bar = box_mesh(1.0, 0.2, 0.2, 8, 2, 2)
+    held = {(int(n), c): 0.0 for c, tag in enumerate(("x0", "y0", "z0")) for n in bar.boundary[tag]}
+    result = solve_elasticity_3d(bar, **STEEL, prescribed_displacement=held, traction={"x1": (1e8, 0.0, 0.0)})
+    return bar, held, result, shifted(box_mesh(0.4, 0.2, 0.2, 4, 2, 2), [0.3, 0.0, 0.0])
+
+
+def test_a_global_result_with_thermal_strain_is_refused(pulled):
+    """It gave 125 MPa instead of 100 MPa in a free bar 10 K warmer."""
+    bar, held, _, piece = pulled
+    warm = dict(temperature=np.full(bar.num_nodes, 303.0), stress_free_temperature=293.0, linear_expansion_coefficient=12e-6)
+    strain = dict(temperature=np.full(bar.num_nodes, 293.0), stress_free_temperature=293.0, linear_expansion_coefficient=0.0, thermal_strain=np.full(bar.num_tets, 1e-4))
+    for thermal in (warm, strain):
+        hot = solve_thermoelasticity_3d(bar, **STEEL, prescribed_displacement=held, traction={"x1": (1e8, 0.0, 0.0)}, **thermal)
+        with pytest.raises(ValueError, match="holds thermal strain"):
+            solve_submodel_elasticity_3d(piece, cut_faces=("x0", "x1"), global_mesh=bar, global_result=hot, **STEEL)
+
+
+@pytest.mark.parametrize("quadratic", [False, True])
+def test_a_result_of_another_mesh_with_the_same_counts_is_refused(pulled, quadratic):
+    bar, held, result, piece = pulled
+    longer = Mesh3D(bar.nodes * [1.2, 1.0, 1.0], bar.tets, tagged_faces=bar.tagged_faces)
+    with pytest.raises(ValueError, match="its nodes or tetrahedra differ"):
+        solve_submodel_elasticity_3d(piece, cut_faces=("x0", "x1"), global_mesh=longer, global_result=result, **STEEL)
+    ends = {int(n): 300.0 + 50 * float(bar.nodes[n, 0]) for tag in ("x0", "x1") for n in bar.boundary[tag]}
+    if quadratic:
+        ends = {"x0": 300.0, "x1": 350.0}
+    hot = solve_steady_heat_3d(bar, thermal_conductivity=2.0, prescribed_temperature=ends, element_order=2 if quadratic else 1)
+    good = solve_submodel_steady_heat_3d(piece, cut_faces=("x0", "x1"), global_mesh=bar, global_result=hot, thermal_conductivity=2.0)
+    assert good.total.relative_heat_flux_difference < 1e-9
+    with pytest.raises(ValueError, match="does not give its heat flux"):
+        solve_submodel_steady_heat_3d(piece, cut_faces=("x0", "x1"), global_mesh=longer, global_result=hot, thermal_conductivity=2.0)
+
+
+def test_a_conductivity_that_varies_with_temperature_is_no_other_mesh(pulled):
+    bar, piece = pulled[0], pulled[3]
+    hot = solve_steady_heat_3d(bar, thermal_conductivity=ThermalConductivityModel(lambda T: 1.0 + 0.01 * T, (200.0, 700.0)), prescribed_temperature={
+        **{int(n): 300.0 for n in bar.boundary["x0"]}, **{int(n): 600.0 for n in bar.boundary["x1"]}})
+    result = quiet(solve_submodel_steady_heat_3d, piece, cut_faces=("x0", "x1"), global_mesh=bar, global_result=hot, thermal_conductivity=5.5)
+    assert np.isfinite(result.local.temperature).all()
+
+
+def test_another_material_behind_the_cut_warns(pulled):
+    bar, _, result, piece = pulled
+    call = dict(cut_faces=("x0", "x1"), global_mesh=bar, global_result=result)
+    with pytest.warns(SubmodelCutWarning, match=r"elastic material behind the cut differs .* up to 0.25 .*'x0', 'x1'"):
+        solve_submodel_elasticity_3d(piece, **call, youngs_modulus=250e9, poisson_ratio=0.3)
+    hot = solve_steady_heat_3d(bar, thermal_conductivity=2.0, prescribed_temperature={
+        **{int(n): 300.0 for n in bar.boundary["x0"]}, **{int(n): 600.0 for n in bar.boundary["x1"]}})
+    with pytest.warns(SubmodelCutWarning, match="thermal conductivity behind the cut differs .* up to 0.5 "):
+        solve_submodel_steady_heat_3d(piece, cut_faces=("x0", "x1"), global_mesh=bar, global_result=hot, thermal_conductivity=3.0)
+    # The same material as a tensor is no other material.
+    stiff = isotropic_elasticity_tensor(**STEEL)
+    same = solve_elasticity_3d(bar, elasticity_tensor=stiff, prescribed_displacement=pulled[1], traction={"x1": (1e8, 0.0, 0.0)})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        solve_submodel_elasticity_3d(piece, **{**call, "global_result": same}, **STEEL)
+
+
+def test_a_forgotten_cut_warns_and_a_named_detail_does_not(pulled, plate):
+    bar, held, result, piece = pulled
+    supports = {(n, 0): 0.0 for n in range(piece.num_nodes) if piece.nodes[n, 0] == 0.3}
+    with pytest.warns(SubmodelCutWarning, match="neither cut, loaded nor held: 'x1'. If the piece was cut out there"):
+        lone = solve_submodel_elasticity_3d(piece, cut_faces="x0", global_mesh=bar, global_result=result, **STEEL)
+    assert lone.free_faces_inside == ("x1",) and "Free faces inside the global body: 'x1'" in lone.summary()
+    mesh = quarter(5.0, 8, 16)
+    call = dict(cut_faces="rim", global_mesh=plate[0], global_result=plate[1], prescribed_displacement=symmetric(mesh), **ELASTIC)
+    with pytest.warns(SubmodelCutWarning, match="neither cut, loaded nor held: 'rest'"):
+        solve_submodel_elasticity_3d(mesh, **call)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        # Held, loaded and named faces are not forgotten ones.
+        assert solve_submodel_elasticity_3d(mesh, **call, detail_faces="rest").free_faces_inside == ()
+        solve_submodel_elasticity_3d(piece, cut_faces="x1", global_mesh=bar, global_result=result, **STEEL, prescribed_displacement={
+            key: 1e8 / 200e9 * 0.3 for key in supports})
+    with pytest.raises(ValueError, match="detail_faces must be exterior face tags"):
+        solve_submodel_elasticity_3d(mesh, **call, detail_faces="rim")
+
+
+def test_a_coarse_hole_of_the_global_model_is_no_forgotten_cut():
+    coarse_mesh, fine_mesh = quarter(4.0, 4, 3), quarter(2.0, 6, 24)
+    coarse = solve_elasticity_3d(coarse_mesh, **ELASTIC, prescribed_displacement=symmetric(coarse_mesh), traction={"rim": kirsch})
+    result = quiet(solve_submodel_elasticity_3d, fine_mesh, cut_faces="rim", global_mesh=coarse_mesh, global_result=coarse,
+                   prescribed_displacement=symmetric(fine_mesh), outside_distance_limit=0.2, **ELASTIC)
+    assert result.free_faces_inside == ()
+
+
+def test_a_cut_through_a_crack_names_the_crack(pulled):
+    box = box_mesh(1.0, 1.0, 0.25, 8, 8, 2)
+    # Open the plane y = 1/2 for x < 1/2: its nodes are doubled for the tetrahedra above it.
+    on = np.flatnonzero((np.abs(box.nodes[:, 1] - 0.5) < 1e-9) & (box.nodes[:, 0] < 0.5 - 1e-9))
+    new = np.arange(box.num_nodes)
+    new[on] = box.num_nodes + np.arange(len(on))
+    above = box.nodes[box.tets].mean(axis=1)[:, 1] > 0.5
+    tets = np.where(above[:, None], new[box.tets], box.tets)
+    cracked = Mesh3D(np.vstack([box.nodes, box.nodes[on]]), tets)
+    faces = cracked.outward_boundary_faces()
+    middle = cracked.nodes[faces].mean(axis=1)
+    top, bottom = middle[:, 1] > 1 - 1e-9, middle[:, 1] < 1e-9
+    cracked = Mesh3D(cracked.nodes, tets, tagged_faces={"top": faces[top], "bottom": faces[bottom], "rest": faces[~top & ~bottom]})
+    held = {(int(n), c): 0.0 for n in np.unique(faces[bottom]) for c in range(3)}
+    result = solve_elasticity_3d(cracked, **ELASTIC, prescribed_displacement=held, traction={"top": (0.0, 1.0, 0.0)})
+    piece = shifted(box_mesh(0.5, 0.5, 0.25, 6, 6, 3), [0.2, 0.25, 0.0])
+    with pytest.warns(SubmodelCutWarning, match="as at a crack or an open joint"):
+        solve_submodel_elasticity_3d(piece, cut_faces=("x0", "x1", "y0", "y1"), global_mesh=cracked, global_result=result, **ELASTIC)
