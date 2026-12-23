@@ -403,7 +403,7 @@ def test_solver_refuses_bad_inputs():
 @pytest.mark.filterwarnings(COARSE)
 def test_later_steps_do_not_silence_the_work_balance_warning():
     """The balance moves in the second step; the energy dissipated afterwards must not hide it."""
-    for steps in ([0.1, 0.2, 0.24], [0.1, 0.2, 0.24, 0.3, 0.4, 0.5, 0.6]):
+    for steps in ([0.02, 0.1, 0.15], [0.02, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6]):
         with pytest.warns(RuntimeWarning, match=r"load step 1 .* of the energy dissipated so far"):
             small_dcb(steps=np.array(steps) * 1e-3)
 
@@ -469,7 +469,7 @@ def test_a_first_step_that_damages_warns_only_when_it_is_large():
     assert r.dissipated_energy[0] > 0 and left == pytest.approx(-r.dissipated_energy[0], rel=1e-6)
     assert abs(left) < 0.05 * r.external_work[0]
     with pytest.warns(RuntimeWarning, match=r"load step 0 .* begin with a step that stays elastic"):
-        small_dcb(steps=[0.4e-3])
+        small_dcb(steps=[0.1e-3])
 
 
 def test_the_elements_across_the_zone_are_counted():
