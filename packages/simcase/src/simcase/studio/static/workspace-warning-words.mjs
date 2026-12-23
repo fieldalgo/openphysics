@@ -61,6 +61,7 @@ export const KOREAN=Object.freeze({
  "W-DEFLECTION-LARGE":"변위가 두께보다 커서 솔버가 가정한 작은 변위를 벗어남.",
  "W-DEGENERATE":"1e25 m^-3 이상의 도핑. 300 K 근처의 실리콘에서 Boltzmann 통계가 맞지 않는 범위.",
  "W-DEPTH-RATIO":"깊이와 면내 크기의 비가 흔한 범위를 벗어남.",
+ "W-DIODE-CHATTER":"다이오드가 시간 단계마다 상태를 바꿈. 상태가 회로가 아니라 단계를 따름.",
  "W-DIRECT-SOLVE-COST":"이 크기의 직접 풀이는 오래 걸리거나 메모리가 많이 들 것으로 추정됨: 반복 풀이로 끝낼 수 있음.",
  "W-EFFECTIVE-INDEX-RANGE":"유효 굴절률이 풀이 영역의 굴절률 범위를 벗어남.",
  "W-EHL-FILM-GRID":"윤활 접촉의 막에 비해 격자가 성기거나 막의 오차를 추정할 수 없음.",

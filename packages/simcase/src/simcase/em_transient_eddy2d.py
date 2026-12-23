@@ -44,6 +44,7 @@ from . import em_axisymmetric as common
 from . import em_circuit
 from . import em_core_loss as core
 from . import results_common
+from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -301,7 +302,10 @@ def _check_circuit(doc, h, p, path, axisymmetric, sources, owner, names, materia
                 if materials.get(region) is not None and conductivity(region) != 0:
                     _refuse(f"{path}.conductors: region {region!r} conducts; name it a conductor (a passive body has "
                             "one node nothing else uses)", f"{path}.conductors", "E-KEY-MISSING")
-    em_circuit.check(p, path, _branches(p, path), _check_drive)
+    from .transient_thermal_contract import study_times_03
+    if doc.si["study"].get("type") != "transient":
+        return                                                       # validate refuses the study in its own words
+    em_circuit.check(p, path, _branches(p, path), _check_drive, [float(t) for t in study_times_03(doc)])
 
 
 def _depth(doc):
@@ -455,7 +459,11 @@ def solve(doc, mesh, region_materials):
     else:
         engine = solve_transient_axisymmetric_eddy_current if axisymmetric else solve_transient_eddy_current
     try:
+        if "circuit" in kwargs:
+            return em_circuit.solve(lambda: engine(mesh, **kwargs), doc, common.entry(doc)[1], path), kwargs
         return engine(mesh, **kwargs), kwargs
+    except DocumentError:
+        raise
     except ValueError as exc:
         common.solver_refusal(exc, path)
 
