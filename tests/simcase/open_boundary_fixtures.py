@@ -16,6 +16,7 @@ grading's near and far, each shape's element_size); refinement_distance is a dis
 from __future__ import annotations
 
 import copy
+import functools
 import json
 import shutil
 import subprocess
@@ -133,12 +134,14 @@ def physical_modes(candidates):
             and "negative_imaginary_index" not in c["reasons"]]
 
 
+@functools.lru_cache(maxsize=None)
 def reference_modes(text, target):
+    """The physical modes of a 32-candidate search near ``target``, a tuple; solved once per document."""
     wide = json.loads(text)
     wide["physics"]["em1"]["pml"].pop("pml_additional_searches", None)      # one search, near target
     wide["physics"]["em1"]["pml"]["pml_search_mode_count"] = 32
     wide["physics"]["em1"]["target_effective_index"] = target
-    return physical_modes(solve(wide)[3])
+    return tuple(physical_modes(solve(wide)[3]))
 
 
 def mode_near(d, z):

@@ -16,6 +16,7 @@ at most 1e-2 for PML thicknesses 0.75 and 1.5 and strengths 2 and 6.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import math
 import warnings
@@ -222,6 +223,7 @@ def _slab(step, thickness=1.0):
     return mesh, eps, W
 
 
+@functools.lru_cache(maxsize=None)
 def _slab_slope(name, step, thickness=1.0, strength=3.0):
     mesh, eps, W = _slab(step, thickness)
     pml = ModalPML(pml_thickness={"left": thickness, "right": thickness}, pml_strength=strength)

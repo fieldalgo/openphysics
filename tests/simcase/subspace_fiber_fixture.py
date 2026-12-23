@@ -3,6 +3,8 @@
 
 """HE11 subspace sweep on the symmetric polar fiber fixture (shared by tests)."""
 
+from functools import lru_cache
+
 import numpy as np
 
 from galerkin import disk_mesh
@@ -26,6 +28,23 @@ def centred(step):
     return [1.55 + k * step for k in (-2, -1, 0, 1, 2)]
 
 
+@lru_cache(maxsize=16)
+def fiber_mesh(scale, radius, core_radius):
+    a = core_radius
+    return disk_mesh((a, 2 * a, radius * a), (4 * scale, 4 * scale, int(round(4 * scale * (radius - 2)))), 32 * scale)
+
+
+@lru_cache(maxsize=64)
+def fiber_modes(scale, radius, core_radius, n1, n2, wavelength, num_modes):
+    """solve_modes of the fiber near its core index, solved once per input: sweeps share most wavelengths."""
+    mesh = fiber_mesh(scale, radius, core_radius)
+    eps = mesh.by_region([n1 ** 2, n2 ** 2, n2 ** 2])
+    n_eff, space, et, ez = solve_modes(mesh, eps, 2 * np.pi / wavelength, n_target=n1, num_modes=num_modes)
+    for shared in (n_eff, et, ez):
+        shared.setflags(write=False)
+    return n_eff, space, et, ez
+
+
 def he11_sweep(wavelengths, scale=2, radius=6.0, search_modes=None, rotate_seed=None, materials=None):
     """HE11 rank-2 cluster sweep; see cluster_sweep. ``g`` is the HE11 cluster's g_bar."""
     out = cluster_sweep(wavelengths, 2, SETTINGS, scale, radius, search_modes, rotate_seed, materials)
@@ -45,9 +64,7 @@ def cluster_sweep(wavelengths, num_modes, settings, scale=2, radius=6.0, search_
     """
     if materials is None:
         materials = lambda wl: (N1, N2)        # noqa: E731
-    a = core_radius
-    mesh = disk_mesh((a, 2 * a, radius * a), (4 * scale, 4 * scale, int(round(4 * scale * (radius - 2)))),
-                     32 * scale)
+    mesh = fiber_mesh(scale, radius, core_radius)
     extra = {} if search_modes is None else {"search_modes": search_modes}
     settings = tracking_settings(num_modes, dict(settings, **extra))
     tracker = SubspaceTracker(mesh, num_modes, settings)
@@ -55,9 +72,8 @@ def cluster_sweep(wavelengths, num_modes, settings, scale=2, radius=6.0, search_
     means, sigma2, guards, ranks = [], [], [], None
     for wl in wavelengths:
         n1, n2 = materials(wl)
-        eps = mesh.by_region([n1 ** 2, n2 ** 2, n2 ** 2])
-        n_eff, space, et, ez = solve_modes(mesh, eps, 2 * np.pi / wl, n_target=n1,
-                                           num_modes=max(10, settings["search_modes"] + 4))
+        n_eff, space, et, ez = fiber_modes(scale, radius, core_radius, n1, n2, wl,
+                                           max(10, settings["search_modes"] + 4))
         keep = np.flatnonzero((n_eff > n2) & (n_eff < n1))[:settings["search_modes"]]
         electric = np.zeros((mesh.num_triangles, len(keep), 3), dtype=complex)
         for j, i in enumerate(keep):
@@ -117,9 +133,8 @@ def field_space_sin_angles(scale, label="HE11", fe_columns=(0, 1)):
     exact field uses the true core radius at every quadrature point.
     """
     from refsol import fiber
-    mesh = disk_mesh((A, 2 * A, 6 * A), (4 * scale, 4 * scale, 16 * scale), 32 * scale)
-    eps = mesh.by_region([N1 ** 2, N2 ** 2, N2 ** 2])
-    _, space, et, ez = solve_modes(mesh, eps, 2 * np.pi / 1.55, n_target=N1, num_modes=10)
+    mesh = fiber_mesh(scale, 6.0, A)
+    _, space, et, ez = fiber_modes(scale, 6.0, A, N1, N2, 1.55, 10)
     cols = list(fe_columns)
     fe = _fe_at_quadrature(mesh, space, et[cols], ez[cols])
     corners = mesh.nodes[mesh.triangles]
