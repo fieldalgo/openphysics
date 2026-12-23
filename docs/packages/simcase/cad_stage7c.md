@@ -365,6 +365,7 @@ limit is already shown beside the typical time, and the time only warns.
 This is a looser limit, with the user's approval. The bound on F stays at 400 (version 9 section 7,
 version 12 section 8). Studio now waits up to 30 s plus 3 s per MiB of file text for the worker's
 replay for meshing (`--plc`). Every other worker request keeps version 7's 20 s plus 3 s per MiB.
+Stage 8 raised both to 60 s plus 3 s per MiB ([version 7 section 10](cad_document_v7.md)).
 
 **Why.** The F = 400 case's replay for meshing has little margin below 20 s, and it has failed on CI:
 - It took 21.7 s on one CI run, which still passed.

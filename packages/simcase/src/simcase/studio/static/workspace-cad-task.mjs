@@ -10,9 +10,9 @@
 
 export const SHOW_AFTER_MS=800;
 const MIB=1024*1024;
-/** The server's limits (cad_replay.py and cad_mesh.py): the worker 20 s plus 3 s per MiB of file text; its
- * replay for meshing 30 s plus 3 s per MiB, then meshing itself at most 180 s. */
-export const WORKER_BASE_S=20,PLC_BASE_S=30,PER_MIB_S=3,MESHING_S=180;
+/** The server's limits (cad_replay.py and cad_mesh.py): the worker 60 s plus 3 s per MiB of file text; its
+ * replay for meshing the same, then meshing itself at most 180 s. */
+export const WORKER_BASE_S=60,PLC_BASE_S=60,PER_MIB_S=3,MESHING_S=180;
 
 const ROUTES={
  '/api/model3d/cad/replay':'replay','/api/model3d/cad/step-list':'list','/api/model3d/cad/step-export':'export','/api/model3d/cad/mesh':'mesh'};
