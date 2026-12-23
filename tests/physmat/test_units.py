@@ -1071,9 +1071,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # face that does not face its surface, the body passing behind it outside the face, a surface never touched): 187,
     # 100 and 30 until then.
     # I-DEFAULT-AXES of the 3D solids (an orthotropic region without material axes): 84 until then.
-    assert len(codes) == 227
+    # W-STEP-UNBOUNDED of the moisture documents (no maximum time step): 85 until then.
+    assert len(codes) == 228
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 136
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 137
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 33
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
