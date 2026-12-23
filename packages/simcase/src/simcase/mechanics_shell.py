@@ -269,7 +269,7 @@ def validate_shell(doc) -> None:
                 _refuse(f"a laminate takes its section from layers; remove {key} (or give no layers for an "
                         "isotropic section)", f"{path}.{key}")
         plies(doc)
-        heated = next((key for key in ("temperature_change", "temperature_gradient") if key in p), None)
+        heated = next((key for key in ("temperature_change", "temperature_gradient") if p.get(key)), None)      # not 0
         for layer in p["layers"] if heated else ():
             record, where = doc.si["materials"][layer["material"]], f"materials.{layer['material']}"
             if "orthotropic" in record:
