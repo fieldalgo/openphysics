@@ -1835,6 +1835,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the bound was set from a value rounded to one digit"
   - **Next action:** not documented
   - **Impact:** 2D Stokes flow (Taylor–Hood): not established: "**At `r = 1e8`: registered, not met** (up to `1.34e-7` against `1.00e-7`"
+- **Item** ([Error of the pressure](../packages/galerkin/stokes.md#error-of-the-pressure)): Check (registered 2026-12-23 before the implementation; the thresholds set knowing a prototype's measurements): 152 chosen regions (the first version, one residual): bulk with a channel in 2D and 3D, two layers, developed channels, Couette, hydrostatic and uniform flow, lid corners refined to `5e-5`, Navier–Stokes at Re 1 and 100, one step of a two-phase flow with ratios of 1000; Criterion: an error over `1e-3` of the scale always reported, one under `1e-6` never; Measured: none missed, none false: met. **Registered, not met beyond these**: two independent reviews found 9 of 3,990 random regions, and 19 of 547 renumberings of one mesh, missed. The four samples answer that
+  - **Cause:** "One residual alone can be small by chance just where the system is sensitive."
+  - **Next action:** "three roundings of the size every row can have (its sum of absolute terms times `2^-52`) with random signs"
+  - **Impact:** 2D Stokes flow (Taylor–Hood): not established: "an error over `1e-3` of the scale always reported"
+- **Item** ([Error of the pressure](../packages/galerkin/stokes.md#error-of-the-pressure)): Check (registered 2026-12-23 before the implementation; the thresholds set knowing a prototype's measurements): CPU time added to a 64×64 Stokes solve; Criterion: at most 1 %, with four samples at most 5 %; Measured: 3.8 % (median of 7): met. One residual: first 4.2 %, not met, then 0.86 %
+  - **Cause:** "One residual: first 4.2 %, not met"
+  - **Next action:** "with four samples at most 5 %"
+  - **Impact:** 2D Stokes flow (Taylor–Hood): not established: "CPU time added to a 64×64 Stokes solve"
 - **Item** ([Axisymmetric form](../packages/galerkin/stokes.md#axisymmetric-form)): Case: Injection: the axis condition off; Criterion: must break the manufactured case; Measured: **not met**: still converges at 2.90 and 2.98
   - **Cause:** "Its large quadrature value acts as a weak penalty on `u_r` at the axis, which explains why turning the condition off does not break the case."
   - **Next action:** "The same injection, registered next attempt on a new manufactured solution"
