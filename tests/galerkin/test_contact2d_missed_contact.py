@@ -14,7 +14,7 @@ from galerkin.contact2d import (CoarseContactWarning, ContactLoadStep2D, Contact
                                 MissedContactWarning, RigidSurface2D, solve_frictional_contact_2d,
                                 solve_frictionless_contact_2d, solve_large_sliding_contact_2d,
                                 solve_large_sliding_frictional_contact_2d)
-from galerkin.mesh import rectangle_mesh
+from galerkin.mesh import Mesh, rectangle_mesh
 
 MM, UM, R = 1e-3, 1e-6, 50e-3
 
@@ -87,3 +87,43 @@ def test_a_master_beside_the_slave_is_reported(solver):
     with pytest.warns(MissedContactWarning, match="no part of the slave surface faces the master surface") as caught:
         SOLVERS[solver]([ContactLoadStep2D([body], [ContactPair2D((0, "top"), beside)])])
     assert len(caught) == 1
+
+
+def ring(inner, outer, n):
+    """An annulus of n flat facets, 3 cells across, its inner and outer nodes."""
+    turn = 2 * np.pi * np.arange(n) / n
+    nodes = np.concatenate([np.c_[r * np.cos(turn), r * np.sin(turn)] for r in np.linspace(inner, outer, 4)])
+    i, j = np.arange(n), (np.arange(n) + 1) % n
+    triangles = np.concatenate([np.r_[np.c_[k + i, k + n + i, k + n + j], np.c_[k + i, k + n + j, k + j]] for k in n * np.arange(3)])
+    return Mesh(nodes, triangles, {"in": i, "out": 3 * n + i},
+                boundary_edges={"in": np.c_[i, j], "out": np.c_[3 * n + i, 3 * n + j]})
+
+
+def pin_in_hole(pin, hole, clearance, move):
+    """A steel pin (R = 10 mm) moved in its hole; force (N/m). It touches when move > clearance."""
+    a, b = ring(4 * MM, 10 * MM, pin), ring(10 * MM + clearance, 20 * MM, hole)
+    bodies = [ElasticBody2D(m, youngs_modulus=2e11, poisson_ratio=.3, prescribed_displacement={
+        (int(k), c): d * (c == 0) for k in m.boundary[tag] for c in (0, 1)}) for m, tag, d in ((a, "in", move), (b, "out", 0.0))]
+    r = solve_frictionless_contact_2d(bodies, [ContactPair2D((0, "out"), (1, "in"))], plane="strain")
+    return float(np.linalg.norm(r.contact[0].contact_force_per_depth))
+
+
+@pytest.mark.parametrize("pin, hole, clearance, move", [(120, 97, 5 * UM, 2.5 * UM), (240, 211, 1 * UM, .5 * UM)])
+def test_the_facets_of_a_hole_are_no_reason_to_refuse_a_pin_with_clearance(pin, hole, clearance, move):
+    with pytest.warns(MissedContactWarning, match="0 N.* no deeper than the flat facets of the hollow surface .* rightly 0"):
+        assert pin_in_hole(pin, hole, clearance, move) == 0
+
+
+def test_a_force_that_the_facets_of_a_hole_make_is_reported():
+    """The pin does not touch. Only its own surface refined, it is pressed against the chords of the hole."""
+    with pytest.warns(CoarseContactWarning, match="no deeper than the flat facets .* the whole force may be the mesh's error"):
+        assert pin_in_hole(384, 53, 20 * UM, 10 * UM) > 1e6
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert pin_in_hole(240, 240, 20 * UM, 10 * UM) == 0
+
+
+def test_a_pin_that_touches_on_a_fine_mesh_is_silent():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert pin_in_hole(120, 97, 5 * UM, 30 * UM) == pytest.approx(6.87e6, rel=0.08)       # 480 facets: 6.87e6
