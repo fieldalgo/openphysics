@@ -100,7 +100,7 @@ from .pml import radial_pml_coeffs
 from .materials import region_property
 from .solver import solve_dirichlet
 from ._heat_kernels import dirichlet_from_faces, scalar_boundary_system, source_load_3d
-from ._p2_geometry import space as p2_space
+from ._p2_geometry import LOCAL_EDGES as p2_local_edges, space as p2_space
 from ._thermoviscous2d import Boundary as ThermoviscousBoundary
 from ._mechanics_kernels import (at_fixed, body_load, check_solution, constitutive, displacement,
                                  element_constitutive, element_materials, lame, physical_energy,
@@ -121,8 +121,8 @@ __all__ = [
     "spd_splu",
     # heat
     "scalar_boundary_system", "source_load_3d", "dirichlet_from_faces", "region_property",
-    # quadratic triangles: the numbering of the P2 dofs
-    "p2_space",
+    # quadratic triangles: the numbering of the P2 dofs, and the corners of a triangle's three edges
+    "p2_space", "p2_local_edges",
     # mechanics
     "lame", "constitutive", "element_materials", "element_constitutive", "stiffness_and_stress", "stress_of",
     "body_load", "check_solution", "displacement", "at_fixed", "vector_stiffness",
