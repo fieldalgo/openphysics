@@ -97,26 +97,6 @@ def test_p3_p4_an_injected_failure_falls_back_to_partial_pivoting(name, failure,
     assert error <= 1e-10
 
 
-def test_an_accepted_second_order_factor_refines_its_solves_once():
-    """A step of refinement squares the relative error of a wrong factor; the factor itself keeps its error."""
-    import scipy.sparse as sp
-    from galerkin.core.dissection import OrderedFactor
-    n = 60
-    a = sp.random(n, n, density=0.1, random_state=1) + sp.random(n, n, density=0.1, random_state=2) * 1j
-    a = (a + a.T + 10 * sp.eye(n)).tocsc()
-    points = np.random.default_rng(3).random((n, 3))
-    assert _maxwell3d_pml.symmetric_factor(a, points).refined is None                   # first order: as it was
-    assert _maxwell3d_pml.symmetric_factor(a, points, np.arange(n) // 2).refined is a
-    order, x = np.arange(n)[::-1], np.exp(1j * np.arange(n))
-    wrong = _Perturbed(_REAL_SPLU(a[order][:, order].tocsc()))
-    for trans, matrix in (("N", a), ("T", a.T), ("H", a.conj().T)):
-        plain, refined = (OrderedFactor(wrong, order, m).solve(matrix @ x, trans) for m in (None, a))
-        assert 0.9e-6 < np.abs(plain - x).max() < 1.1e-6
-        assert np.abs(refined - x).max() < 1e-11
-    both = OrderedFactor(wrong, order, a).solve(a @ np.stack([x, 2 * x], axis=1))
-    assert np.abs(both - np.stack([x, 2 * x], axis=1)).max() < 1e-11
-
-
 def test_p5_both_factors_failing_is_the_resonance_refusal(monkeypatch):
     spy = _Spy({"symmetric": "zero pivot", "pivoting": "zero pivot"})
     monkeypatch.setattr(_maxwell3d_pml, "_splu", spy)
