@@ -125,7 +125,7 @@ def load_cad_files(path=CAD_FILES):
 
 
 def load_split_files(path=SPLIT_FILES):
-    """{file: (groups of test functions to keep together, the shared work that was reviewed)} for the files to
+    """{file: (groups of test functions or cases to keep together, the shared work that was reviewed)} for the files to
     split though their tests share work, and None for the files to keep whole. Every entry gives its reason."""
     result = {}
     for file, entry in json.loads(Path(path).read_text(encoding="utf-8"))["files"].items():
@@ -238,7 +238,7 @@ def _unit(config, test):
     if test in tests:
         return tests[test]
     for number, group in enumerate(groups):
-        if _function(test) in group and f"{file}::group {number}" in tests.values():
+        if _in_group(test, group) and f"{file}::group {number}" in tests.values():
             return f"{file}::group {number}"
     return file
 
@@ -588,12 +588,17 @@ def _function(test):
     return test.split("::")[-1].split("[")[0]
 
 
+def _in_group(test, group):
+    """A group names test functions, or single cases of one as ``test_x[False]``."""
+    return _function(test) in group or test.split("::", 1)[-1] in group
+
+
 def split_units(file, tests, groups):
     """{listed test of the file: the unit it runs in}: its own, or its group's."""
     units = {}
     for test in tests:
         for number, group in enumerate(groups):
-            if _function(test) in group:
+            if _in_group(test, group):
                 units[test] = f"{file}::group {number}"
                 break
         else:

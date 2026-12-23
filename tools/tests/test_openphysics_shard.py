@@ -581,5 +581,12 @@ def test_every_file_that_can_hold_up_a_pull_request_is_reviewed():
     long = {file: reasons for file, reasons in unreviewed.items() if seconds[file] >= 720}
     assert not long, f"say in tools/shards/split_files.json whether to split them, and what to keep together: {long}"
     for file, (units, groups) in split.items():
-        functions = {shard._function(test) for test in units}
-        assert all(group <= functions for group in groups), file
+        named = {shard._function(test) for test in units} | {test.split("::", 1)[-1] for test in units}
+        assert all(group <= named for group in groups), file
+
+
+def test_a_group_may_name_single_cases():
+    tests = [f"t/test_a.py::{name}" for name in ("test_x[False]", "test_x[True]", "test_y", "test_z[1]", "test_z[2]")]
+    units = shard.split_units("t/test_a.py", tests, [{"test_x[False]", "test_y"}, {"test_z"}])
+    assert units == {tests[0]: "t/test_a.py::group 0", tests[1]: tests[1], tests[2]: "t/test_a.py::group 0",
+                     tests[3]: "t/test_a.py::group 1", tests[4]: "t/test_a.py::group 1"}
