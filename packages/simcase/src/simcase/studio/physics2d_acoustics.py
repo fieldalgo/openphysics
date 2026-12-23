@@ -16,8 +16,8 @@ is refused at the type row in named words: it stays Python and the command line.
   absorption coefficient ("not defined here" where the kind gives null, with the cut-on frequency), each porous
   region's effective density and bulk modulus, each perforated plate's dissipation, transfer impedance and hole
   velocity with its linear-model limit.
-- The balance (S19): input = viscous + thermal + absorbed (+ porous) (+ perforated plates), its closure; above
-  CLOSURE_BOUND a warning. Perforated plates are shown read-only (their dissipation, transfer impedance and hole
+- The balance (S19): input = viscous + thermal + absorbed (+ porous) (+ perforated plates) (+ screens), its closure;
+  above CLOSURE_BOUND a warning. Perforated plates are shown read-only (their dissipation, transfer impedance and hole
   velocity per frequency); the page does not edit them.
 - The history over frequency (S18): the transmission loss, the absorption coefficient, the porous dissipation.
 
@@ -225,22 +225,24 @@ def _complex(entry):
 def _powers(row, axisymmetric):
     end = "" if axisymmetric else "_per_depth"
     get = lambda k: _v(row.get(k + end))
+    # the interior impedances of a kind (plates, screens): their dissipation summed; None where the document has none
+    lost = lambda key: (sum(_v(p["interior_impedance_dissipation" + end]) for p in row[key].values())
+                        if row.get(key) else None)
     return {"input": get("acoustic_input_power"), "viscous": get("viscous_dissipation"),
             "thermal": get("thermal_dissipation"), "absorbed": get("impedance_absorbed_power"),
             "porous": get("porous_dissipation") if ("porous_dissipation" + end) in row else None,
-            # perforated plates (shown read-only by the page): their interior-impedance dissipation, summed
-            "plates": sum(_v(p["interior_impedance_dissipation" + end]) for p in row["perforated_plates"].values())
-            if row.get("perforated_plates") else None}
+            "plates": lost("perforated_plates"), "screens": lost("acoustic_screens")}
 
 
 def _balance(row, axisymmetric):
     w = _powers(row, axisymmetric)
-    spent = w["viscous"] + w["thermal"] + w["absorbed"] + (w["porous"] or 0.0) + (w["plates"] or 0.0)
-    terms = max(abs(w["input"]), abs(w["viscous"]), abs(w["thermal"]), abs(w["absorbed"]), abs(w["porous"] or 0.0),
-                abs(w["plates"] or 0.0))
+    spent = [w["viscous"], w["thermal"], w["absorbed"], w["porous"] or 0.0, w["plates"] or 0.0, w["screens"] or 0.0]
+    terms = max(abs(w["input"]), *map(abs, spent))
+    spent = sum(spent)
     ratio = abs(w["input"] - spent) / terms if terms > 0 else 0.0
-    if w["plates"] is None:
-        del w["plates"]              # without perforated plates the balance is the one registered
+    for key in ("plates", "screens"):
+        if w[key] is None:
+            del w[key]               # without perforated plates or screens the balance is the one registered
     return {"what": "power", "unit": "W" if axisymmetric else "W/m", **w, "ratio": ratio, "bound": CLOSURE_BOUND}
 
 

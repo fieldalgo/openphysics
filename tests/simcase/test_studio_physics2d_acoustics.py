@@ -614,6 +614,24 @@ def test_post_hoc_a_document_with_perforated_plates_opens_shows_them_read_only_r
     assert not any(w["code"] == "W-POWER-BALANCE" for w in rec["warnings"])
 
 
+@pytest.mark.parametrize("name, has", [("screen_absorber", ("screens",)), ("bonded_film_absorber", ())])
+def test_b_the_balance_counts_the_screens_loss_and_nothing_a_document_does_not_have(name, has):
+    """A document with acoustic screens balances with their dissipation as its own term (without it the page warned
+    W-POWER-BALANCE on a run that closes); a moving frame and an airtight film add no term: the frame's loss is part
+    of the porous dissipation and the film has none."""
+    result = run_once(_example(name))
+    rec = A.record(result)
+    for bal, row in zip(rec["steps"]["balance"], result.summary()["frequencies"], strict=True):
+        assert tuple(k for k in ("plates", "screens") if k in bal) == has
+        if "screens" in has:
+            want = sum(z["interior_impedance_dissipation_per_depth"]["value"] for z in row["acoustic_screens"].values())
+            assert bal["screens"] == want and want > 1e-3 * bal["input"]       # a loss the closure cannot miss
+        assert bal["ratio"] <= A.CLOSURE_BOUND, bal
+    assert not any(w["code"] == "W-POWER-BALANCE" for w in rec["warnings"])
+    text = page({"action": "tables", "record": rec})["balance"]
+    assert ("+ screens" in text) == ("screens" in has) and "balances" in text, text
+
+
 def test_n2_fields_kept_at_fewer_frequencies_than_solved_leave_the_rows_at_every_frequency(client, monkeypatch):
     """Fixed after review (first status: registered, not met): when the fields are kept at fewer frequencies than
     solved, the record still carries the values, boundary rows and balance at every frequency, equal to the summary's
