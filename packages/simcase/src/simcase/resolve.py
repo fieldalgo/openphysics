@@ -234,7 +234,8 @@ def _unread_kind(tree, kind) -> Diagnostic:
             if isinstance(entry, dict) and entry.get("type") in kind.types:
                 path = display_path(["physics", name, "type"])
                 return Diagnostic("E-CONTRACT", path, f"{path}: {entry['type']!r} documents are not read in format "
-                                                      f"0.3 yet; this release reads them in format 0.2")
+                                                      f"0.3 yet: the type is registered without the slots that describe "
+                                                      f"them, and no other format is read")
     return Diagnostic("E-CONTRACT", "physics", "physics: no entry has a type this release reads in format 0.3")
 
 
@@ -260,12 +261,16 @@ def _bad_physics(tree) -> Diagnostic | None:
 def _unread_form(tree, kind, form) -> Diagnostic:
     """A geometry block of a form that the kind does not read, with the forms it does."""
     read = " or ".join(_FORM_WORDS[f] for f in sorted(kind.forms_03))
+    words = _FORM_WORDS[form]
+    version = tree["geometry"]["version"] if form == "v1" else 1
+    if not isinstance(version, (int, Decimal)) or isinstance(version, bool) or version != 1:
+        words = f'a geometry block with "version": {json.dumps(version, default=str)}'
     for name, entry in tree["physics"].items():
         if isinstance(entry, dict) and entry.get("type") in kind.types:
             path = display_path(["physics", name, "type"])
-            return Diagnostic("E-CONTRACT", "geometry", f"geometry: {entry['type']!r} documents on {_FORM_WORDS[form]} "
+            return Diagnostic("E-CONTRACT", "geometry", f"geometry: {entry['type']!r} documents on {words} "
                                                         f"are not read; this type reads {read} ({path})")
-    return Diagnostic("E-CONTRACT", "geometry", f"geometry: {_FORM_WORDS[form]} is not read by this type")
+    return Diagnostic("E-CONTRACT", "geometry", f"geometry: {words} is not read by this type")
 
 
 def _frame_block_refusal(tree, kind) -> Diagnostic:
