@@ -65,6 +65,8 @@ conductor j, Z′ = R′ − iωL′; a return conductor is left out of the matr
 **Mesh against skin depth.** For each conductor the summary and the log give the skin depth at the highest frequency and the
 number of elements per skin depth at the surface: the skin depth over the longest edge of the triangles there. Below 1 the
 run warns with `W-SKIN-DEPTH` (`accept` it at `mesh.element_size`; `--strict` ends with 3). Aim for at least 2, and compare with a finer mesh.
+The surface here is where a conductor meets another region. Sides on the outer boundary of the model are not counted, so a conductor that
+ends there can be too coarse without a warning.
 
 ## Core loss
 

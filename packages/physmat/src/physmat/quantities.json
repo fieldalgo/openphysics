@@ -365,6 +365,7 @@
   "W-PM-ROUNDING": {"severity": "warning", "en": "A geometry value moved by 1e-3 pm or more onto the pm grid.", "ko": "형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.", "raised_by": ["physmat.units"]},
   "W-WIEDEMANN-FRANZ": {"severity": "warning", "en": "Thermal and electrical conductivity disagree with the Wiedemann-Franz law.", "ko": "열·전기 전도도가 비데만-프란츠 법칙과 맞지 않음."},
   "W-PERIODIC-STATE": {"severity": "warning", "en": "The window taken as one period may not be a settled periodic state.", "ko": "한 주기로 쓴 구간이 정착한 주기 상태가 아닐 수 있음."},
+  "W-WAVEFORM-SAMPLING": {"severity": "warning", "en": "The time steps do not follow the waveform of a drive.", "ko": "시간 간격이 구동 파형을 따라가지 못함."},
   "W-SKIN-DEPTH": {"severity": "warning", "en": "The elements at the surface of a conductor are longer than the skin depth.", "ko": "도체 표면의 요소가 표피 깊이보다 긺."},
   "W-SOUND-SPEED": {"severity": "warning", "en": "sqrt(E/rho) is outside the range of solids.", "ko": "sqrt(E/rho)가 고체의 범위를 벗어남."},
   "W-CELSIUS-AS-KELVIN": {"severity": "warning", "en": "A temperature written in K looks like a Celsius value.", "ko": "K로 쓴 온도가 섭씨 값처럼 보임."},
