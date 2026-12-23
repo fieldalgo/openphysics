@@ -25,12 +25,12 @@ test('an invalid solid names the import repair\'s reach and the way out, without
 
 test('a worker timeout gives its limit, and while meshing says so and does not promise a size that helps',()=>{
  const plain=R('CAD_WORKER',{reason:'timeout'});
- assert.equal(plain.en,'The CAD worker did not answer in time (it may take 20 s plus 3 s per MiB of file text), so the request was stopped. A large STEP file or a dense solid can take long; try a smaller file or fewer solids. The model is unchanged.');
- assert.match(plain.ko,/\(20 s에 파일 텍스트 MiB당 3 s까지\)/);
+ assert.equal(plain.en,'The CAD worker did not answer in time (it may take 60 s plus 3 s per MiB of file text), so the request was stopped. A large STEP file or a dense solid can take long; try a smaller file or fewer solids. The model is unchanged.');
+ assert.match(plain.ko,/\(60 s에 파일 텍스트 MiB당 3 s까지\)/);
  const mesh=R('CAD_WORKER',{reason:'timeout'},{during:'mesh'});
- assert.match(mesh.en,/^The CAD worker did not answer in time while preparing the faces for meshing \(it may take 30 s plus 3 s per MiB of file text\), so meshing was stopped\./);
+ assert.match(mesh.en,/^The CAD worker did not answer in time while preparing the faces for meshing \(it may take 60 s plus 3 s per MiB of file text\), so meshing was stopped\./);
  assert.match(mesh.en,/a larger mesh size does not always help\. Export a simpler version of the part from its CAD program \(fewer faces\)\. The model is unchanged\.$/);
- assert.match(mesh.ko,/30 s에 파일 텍스트 MiB당 3 s까지/);assert.match(mesh.ko,/메시 크기를 키워도 늘 도움이 되지는 않습니다/);
+ assert.match(mesh.ko,/60 s에 파일 텍스트 MiB당 3 s까지/);assert.match(mesh.ko,/메시 크기를 키워도 늘 도움이 되지는 않습니다/);
  assert.doesNotMatch(mesh.en,/smaller file or fewer solids/);
 });
 
