@@ -24,6 +24,10 @@
 //                after a question; the card shows the frame as it was left; tab, status line and Ctrl+S know the frame.
 //  F11 member    a member removed with its member loads, the page saying what went and what stays; Undo gives the same
 //                document back byte for byte and Redo removes it again; the other models' Undo is not touched.
+//  F12 undo      an optical width edited, then each page without edits: Undo is off, Ctrl+Z changes nothing, and the
+//                width is as edited when the optical model is shown again. A frame under the Library is not undone either.
+//  F13 late      a unit switch whose answer is held back while a value is edited, and while another frame is opened,
+//                writes nothing; edits that no file holds are asked about; the project's save dialog names the frame.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
@@ -279,6 +283,65 @@ async function member(browser) {
   await page.close();
 }
 
+const undoOff = page => page.$eval('#undo-edit', b => b.disabled);
+async function pressUndo(page) { await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Control+z'); await page.waitForTimeout(300); }
+async function library(page, card) {
+  await page.click('.page-tabs [data-page="Applications"]'); await page.waitForTimeout(300);
+  if (card) { await page.click(`[data-template="${card}"]`); await page.waitForTimeout(900); }
+}
+
+async function undo(browser) {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}, acceptDownloads: true}), errors = [], steps = {};
+  page.on('pageerror', e => errors.push(String(e)));
+  await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
+  await page.goto(base + '/workspace'); await page.waitForSelector('[data-template="optical"]'); await page.click('[data-template="optical"]'); await page.waitForTimeout(600);
+  const width = () => page.$eval('#shape-w', e => e.value);
+  steps.before = await width(); await page.fill('#shape-w', '640'); await page.press('#shape-w', 'Tab'); await page.waitForTimeout(400);
+  steps.edited = await width(); steps.on = !(await undoOff(page));
+  const pages = ['plates-shells', 'transient-magnetics', 'physics2d', 'tracing'];
+  for (const card of pages) {
+    await library(page, card); steps[card] = [await undoOff(page)]; await pressUndo(page);
+    await library(page, 'optical'); steps[card].push(await width());
+  }
+  steps.back = !(await undoOff(page));
+  await library(page, 'frames'); steps.frame = await undoOff(page);
+  await page.click('[data-frame-select="members"]'); await page.waitForTimeout(300);
+  await page.click('[data-frame-remove="member"][data-name="left"]'); await page.waitForTimeout(700); steps.frameEdited = !(await undoOff(page));
+  await library(page); steps.covered = await undoOff(page); await pressUndo(page);
+  await page.click('[data-template="frames"]'); await page.waitForTimeout(700); await page.click('[data-frame-select="members"]'); await page.waitForTimeout(300);
+  steps.stillRemoved = (await page.$$('[data-frame-remove="member"][data-name="left"]')).length === 0;
+  await page.evaluate(() => document.querySelector('#menu-save').click()); await page.waitForTimeout(500);
+  steps.left = await page.$eval('#save-name-left', e => (e.hidden ? '' : e.textContent)); await page.click('#save-name-cancel');
+  record('F12 undo', steps.edited === '640' && steps.before !== '640' && steps.on && pages.every(c => steps[c][0] === true && steps[c][1] === '640') &&
+    steps.back && steps.frame && steps.frameEdited && steps.covered && steps.stillRemoved && /not in this file/.test(steps.left) && !errors.length, {...steps, errors});
+  await page.close();
+}
+
+async function late(browser) {
+  const {page, seen} = await openPage(browser, {width: 1440, height: 900}), asked = [], steps = {};
+  let answer = true; page.on('dialog', d => { asked.push(d.message()); return answer ? d.accept() : d.dismiss(); });
+  let release = null; await page.route('**/api/form/convert', async route => { await new Promise(r => { release = r; }); await route.continue(); });
+  const text = async tag => { await page.click('[data-frame-select="document"]'); return (await save(page, '[data-frame-save-document]', `late-${tag}.json`)).text; };
+  const switchUnit = async () => {
+    await page.click('[data-frame-select="units"]'); await settle(page);
+    const at = await page.$$eval('[data-frame-unit]', s => s.findIndex(x => /height|width/.test(x.dataset.frameUnit) && [...x.options].some(o => o.value === 'cm')));
+    steps.menus = await page.$$eval('[data-frame-unit]', s => s.map(x => x.dataset.frameUnit)); steps.at = at;
+    const menus = await page.$$('[data-frame-unit]'); await menus[Math.max(at, 0)].selectOption('cm'); await page.waitForTimeout(300); };
+  const field = '[data-frame-field="geometry.frame.sections.column.height"]';
+  const height = async value => { await page.click('[data-frame-select="sections"]'); await settle(page); await page.fill(`${field} [name="value"]`, value);
+    await page.click(`${field} button[type="submit"]`); await page.waitForTimeout(600); };
+  await switchUnit(); await height('500 mm'); release(); await page.waitForTimeout(600); steps.said = await page.textContent('#file-status');
+  steps.height = JSON.parse(await text('edited')).geometry.frame.sections.column.height;
+  await height('510 mm'); steps.state = await page.textContent('#autosave-status');
+  answer = false; await page.selectOption('[data-frame-example]', '1'); await page.waitForTimeout(600); steps.kept = (await page.$$(field)).length === 1;
+  await switchUnit(); answer = true; await page.selectOption('[data-frame-example]', '1'); await page.waitForTimeout(600); release(); await page.waitForTimeout(600);
+  steps.sections = Object.keys(JSON.parse(await text('other')).geometry.frame.sections);
+  await page.selectOption('[data-frame-example]', '2'); await page.waitForTimeout(600);
+  record('F13 late', /none was written/.test(steps.said) && steps.height === '500 mm' && /edits that no file holds/.test(steps.state) && steps.kept && asked.length === 2 &&
+    asked.every(t => /has edits/.test(t)) && JSON.stringify(steps.sections) === '["bar"]' && !seen.pageErrors.length, {...steps, asked, pageErrors: seen.pageErrors, console: seen.console});
+  await page.close();
+}
+
 const browser = await chromium.launch();
 report.versions = {chromium: browser.version(), node: process.version};
 try {
@@ -288,6 +351,8 @@ try {
   await language(browser);
   await opening(browser);
   await member(browser);
+  await undo(browser);
+  await late(browser);
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1));
