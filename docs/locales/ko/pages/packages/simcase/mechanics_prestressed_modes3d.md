@@ -52,8 +52,9 @@ result.mass_normalized_displacement     # (4, N, 3), 1/kg^(1/2)
 | 키 | 뜻 |
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | [`mechanics.modes3d`](mechanics_modes3d.md)와 같음 |
-| `physics.<name>.supports` | 필수: `{경계: "fixed" \| "roller"}`, 진동하는 물체를 잡는 것 |
-| `physics.<name>.prestress_supports` | 정적 풀이에서 물체를 잡는 것. 없으면 `supports`와 같음. 주면 거기서 `supports`를 **대신하며** 더해지지 않음 |
+| `physics.<name>.supports` | `{경계: "fixed" \| "roller"}`, 진동하는 물체를 잡는 것 |
+| `physics.<name>.prescribed_displacement` | 진동하는 물체를 [성분별로](mechanics_modes3d.md#성분별로-붙잡기) 잡는 것. 예: `{"x0": {"y": "0 mm"}}`. 값은 0만. `supports`와 이 키 가운데 하나는 있어야 함 |
+| `physics.<name>.prestress_supports`, `.prestress_displacement` | 정적 풀이에서 물체를 잡는 것. 앞은 면 전체, 뒤는 성분별. 둘 다 없으면 진동의 지지와 같음. 하나라도 주면 둘이 함께 진동의 지지를 **대신하며** 더해지지 않음 |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | 정적 하중, `mechanics.buckling3d`와 같음 |
 | `physics.<name>.stress_free_temperature`와 열 키 `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | [열응력](mechanics_buckling3d.md): 정상 열을 먼저 풂. 함께 주어야 함 |
 | `materials.<m>.thermal_conductivity`, `.linear_expansion_coefficient` | 열응력이 있으면 모든 영역에 필수 |
@@ -77,9 +78,25 @@ result.mass_normalized_displacement     # (4, N, 3), 1/kg^(1/2)
   상태가 아니며, 진동수는 실제 상태의 값이 아닙니다. 예제의 봉을 600 MPa로 누르면 1023 Hz가 나오지만, 정적 풀이가 잡은
   외팔보로서는 103 MPa에서 좌굴합니다. 요약의 `unstable_static_modes`가 불안정한 모드 수입니다. 정적 지지를 `supports`로 쓴
   `mechanics.buckling3d` 문서가 이것이 시작되는 하중을 줍니다.
-- **`W-PRESTRESS-SUPPORT-RELEASED`: `prestress_supports`가 `supports`에 없는 것을 잡습니다.** 정적 해에는 그 자리에 반력이
+- **`W-PRESTRESS-SUPPORT-RELEASED`: 정적 풀이가 진동에는 없는 것을 잡습니다.** 면과 성분을 말합니다. 성분은 `x`, `y`,
+  `z`이고, 한쪽이 낱말뿐이면 `normal`(법선)이나 `tangential`(접선)입니다. 정적 해에는 그 자리에 반력이
   있고, 놓은 뒤에도 그 반력이 일정한 하중으로 남을 때만 답이 맞습니다. 두 벽 사이에서 데운 뒤 한쪽 벽에서 풀어 준 봉은,
-  무언가 벽의 힘으로 계속 밀지 않는 한 응력을 잃습니다.
+  무언가 벽의 힘으로 계속 밀지 않는 한 응력을 잃습니다. 비교는 면의 이름으로 합니다. 그래서 다른 면이 모서리에서 계속
+  잡고 있는 성분도 놓았다고 말합니다. 같은 면이 한쪽에서는 롤러이고 다른 쪽에서는 성분별이면, 경고는 `validate`가 아니라
+  메시를 만든 뒤에 나옵니다.
+
+### 양 끝이 핀인 막대
+
+`{"x0": {"y": "0 mm", "z": "0 mm"}}`은 끝을 축에 수직인 방향으로만 잡아서, 그 끝이 기울 수 있게 합니다. 양 끝을 모두 이렇게
+잡으면 막대가 축 방향으로 미끄러지므로, 문서는 그 운동의 이름과 함께 거부됩니다. 끝 면에서 x를 잡으면 그 끝이 기울지
+못합니다. 그래서 **길이의 절반**을 풀고 가운데 면에서 x를 잡습니다.
+
+```json
+"prescribed_displacement": {"x0": {"y": "0 mm", "z": "0 mm"}, "x1": {"x": "0 mm"}}
+```
+
+**이 모델에는 가운데에 대해 대칭인 모드만 있습니다.** 막대 전체의 둘째, 넷째, … 굽힘 진동수는 결과에 없고, 진동수 목록만 보아서는
+빠진 것을 알 수 없습니다.
 
 **하중이 무엇을 바꿨는지.** 결과에는 하중이 걸린 진동수만 있습니다. 무하중 값은 같은 문서에서 하중을
 `"body_force_density": ["0 N/m^3", "0 N/m^3", "0 N/m^3"]` 하나로 바꿔 구하십시오(예제에서는 1284.5 Hz).
@@ -129,8 +146,10 @@ result.mass_normalized_displacement     # (4, N, 3), 1/kg^(1/2)
 | PM7 | 모든 하중을 준 PM1의 문서를 저장된 메시에서 scikit-fem 12.0.2(자체 열, 정적 응력, K, K_σ, M)와 비교, 여섯 모드 | 진동수 ≤ 1e-8, 형상 ≤ 1e-8 | 1.6e-11, 1.8e-15 |
 | PM8 | 예제를 mm·GPa와 m·MPa로 적음 | ≤ 1e-9 | 같음 |
 | PM9 | 기존 3D 탄성·모드·좌굴·조화 문서의 바꾸기 전과 후. 손으로 한 번 비교했고 되풀이하는 시험은 없음 | 모든 배열이 같음 | 같음 |
+| P6 | 양 끝이 핀인 정사각 축(20 × 20 × 400 mm, ν = 0)의 절반에 50 MPa 인장: 인장이 첫 진동수의 제곱에 더한 양을 P k²/(ρA)와 비교 | ≤ 2 % | 8e-8 |
 
-PM5와 PM6은 정확도가 아니라 일관성 검사입니다. 일부러 넣은 고장 열여섯 가지를 시험했습니다. 정적 지지 무시, 두 벌의
+P6은 같은 날 나중에 등록한 성분별 지지의 기준입니다. 나머지는
+`tests/simcase/test_mechanics_prestress_component_supports3d.py`에 있습니다. PM5와 PM6은 정확도가 아니라 일관성 검사입니다. 일부러 넣은 고장 열여섯 가지를 시험했습니다. 정적 지지 무시, 두 벌의
 지지 맞바꿈, 하중 빠뜨림과 뒤집음, 요약의 틀린 표시가 그 예입니다. 열다섯에서 시험 파일이 실패했고, `close_pairs`를
 비운 것은 놓쳐서 확인을 나중에 더했습니다.
 
@@ -143,6 +162,6 @@ PM5와 PM6은 정확도가 아니라 일관성 검사입니다. 일부러 넣은
   다시 나뉘는 것은 풀지 않습니다.
 - 변형 전 형상 둘레의 감쇠 없는 작은 진동이며 응력은 선형 정적 해입니다. 큰 정적 변위, 접촉, 회전은 다루지 않습니다.
   압력은 방향을 지키며 변형을 따라가지 않습니다.
-- 지지는 면 전체를 잡으므로 핀 지지는 적을 수 없습니다.
+- 지지는 면의 모든 절점을 잡습니다. [양 끝이 핀인 막대](#양-끝이-핀인-막대)는 대칭 모드만 풀 수 있습니다.
 - 크기 한도는 변위 미지수 100,000개, `element_order: 2`에서는 76,000개입니다.
 - 등방 상수 재료이며 모든 경계면은 붙어 있습니다. 화면 없이만 돕니다. Linux에서 검증했습니다.

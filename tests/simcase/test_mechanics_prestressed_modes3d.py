@@ -413,7 +413,7 @@ REFUSALS = {
     "heat without conductivity": (edit(**HEAT), "E-PROPERTY-MISSING", "materials.steel.thermal_conductivity"),
     **{f"{key} on the entry": (edit(**{key: value}), "E-CONTRACT", f"{P0}.{key}") for key, value in (
         ("youngs_modulus", "1 GPa"), ("mass_density", "1 kg/m^3"), ("linear_expansion_coefficient", "1e-6 1/K"),
-        ("prescribed_displacement", {"z0": ["0 m", "0 m", "0 m"]}), ("force", ["1 N", "0 N", "0 N"]),
+        ("force", ["1 N", "0 N", "0 N"]),
         ("gravitational_acceleration", ["0 m/s^2", "0 m/s^2", "-9.81 m/s^2"]), ("plane", "strain"),
         ("excitation_direction", [0, 0, 1]), ("rotation", {}), ("angular_velocity", "1 rad/s"))},
     "an absolute pressure": (edit(absolute_pressure={"z1": "1 Pa"}), "E-ABSOLUTE-AS-LOAD", P0 + ".absolute_pressure"),

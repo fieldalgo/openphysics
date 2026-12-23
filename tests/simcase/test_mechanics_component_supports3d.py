@@ -437,27 +437,3 @@ def test_s9_refusals_have_one_code_and_one_path(case, kind, no_solve):
     assert words in got[2] and got[2].count(f"physics.s.{path}") == 1
     if case == "a displacement":
         assert f"{kind} takes no moving support" in got[2]
-
-
-@pytest.mark.parametrize("name", ["PRESTRESSED_MODES_TENSION_BAR", "ROTATING_OVERHUNG_ROTOR"])
-def test_the_kinds_with_a_static_prestress_refuse_components_and_do_not_offer_them(name):
-    """Not registered: added when the two kinds landed. They hold whole faces, so no component can be held in the static
-    solve alone, and W-PRESTRESS-SUPPORT-RELEASED needs no word for one."""
-    from simcase import mechanics_dynamics3d_examples as examples
-    data = copy.deepcopy(getattr(examples, name))
-    (entry_name, entry), = data["physics"].items()
-    path = f"physics.{entry_name}"
-    face = next(iter(entry["supports"]))
-
-    def refused(**change):
-        changed = copy.deepcopy(data)
-        changed["physics"][entry_name].update(change)
-        with pytest.raises(DocumentError) as caught:
-            Document.from_dict(changed).validate()
-        return caught.value.code, caught.value.path, str(caught.value)
-    code, where, said = refused(prescribed_displacement={face: {"x": O}})
-    assert (code, where) == ("E-CONTRACT", f"{path}.prescribed_displacement") and entry["type"] in said
-    for key in ("supports", "prestress_supports"):
-        assert refused(**{key: {face: {"x": O}}})[:2] == ("E-VALUE-FORM", f"{path}.{key}.{face}")
-    code, where, said = refused(supports={})
-    assert (code, where) == ("E-KEY-MISSING", f"{path}.supports") and "prescribed_displacement" not in said

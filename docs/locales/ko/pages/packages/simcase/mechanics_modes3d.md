@@ -101,7 +101,8 @@ solve failed: …").
 ```
 
 `mechanics.modes3d`, `mechanics.harmonic3d`, `mechanics.random_vibration3d`, `mechanics.response_spectrum3d`가
-받습니다. 성분은 전역 축의 성분이므로 면이 평면이 아니어도 됩니다. `"fixed"`는 세 성분을 모두 적은 것과, `"roller"`는
+받습니다. [`mechanics.prestressed_modes3d`](mechanics_prestressed_modes3d.md)와
+[`mechanics.rotating_modes3d`](mechanics_rotating_modes3d.md#성분별-지지)도 받습니다. 성분은 전역 축의 성분이므로 면이 평면이 아니어도 됩니다. `"fixed"`는 세 성분을 모두 적은 것과, `"roller"`는
 법선 성분 하나를 적은 것과 같으며 해가 비트까지 같습니다.
 
 - 0이 아닌 값은 거부합니다(`E-DOMAIN`). 이 지지는 스스로 움직이지 않습니다. 밑면을 흔드는 두 유형에서는 밑면과 함께
