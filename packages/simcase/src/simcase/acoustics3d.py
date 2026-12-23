@@ -25,6 +25,9 @@ bulk modulus carrying the viscous and thermal boundary-layer losses of the duct'
 from the region's material: ``dynamic_viscosity``, ``thermal_conductivity`` and ``specific_heat_capacity``, with
 its ``mass_density`` and ``speed_of_sound``. A document without ``narrow_ducts`` calls the engine as before.
 
+A porous region with ``"frame": "moving"`` (``_moving_frames``) is solved on ten-node tetrahedra with the frame's three displacements;
+``frame_mounting`` says how each wall it touches holds it. The pressures and displacements saved are those at the vertices.
+
 The engine returns mode shapes at unit modal mass, int p^2 / (rho c^2) dV = 1, with the sign its eigensolver
 happens to return. The modes type saves each shape scaled to a largest nodal |p| of 1 Pa, signed so that the
 first node (lowest index) with |p| >= 0.1 Pa is positive: the saved shapes do not depend on the solver's start
@@ -42,6 +45,7 @@ import numpy as np
 
 from . import _acoustic_bands as bands
 from . import _acoustic_screens as screens
+from . import _moving_frames as frames
 from . import _perforated_plates as plates
 from . import _porous_absorbers as porous
 from . import mechanics3d as m3
@@ -79,7 +83,8 @@ _MESH = {"node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
          "tetrahedron_regions": (None, "tetrahedra", None)}
 PRESSURE_FIELDS = {**_MESH,
                    "frequency": ("frequency", "frequencies", None),
-                   "acoustic_pressure": ("acoustic_pressure", "frequencies_nodes", None)}
+                   "acoustic_pressure": ("acoustic_pressure", "frequencies_nodes", None),
+                   "frame_displacement": ("frame_displacement", "frequencies_nodes", ["x", "y", "z"])}
 MODES_FIELDS = {**_MESH,
                 "frequency": ("frequency", "modes", None),
                 "acoustic_pressure": ("acoustic_pressure", "modes_nodes", None)}
@@ -131,6 +136,7 @@ def _slots(kind):
                         f"belongs to {PRESSURE}"),
                 refused("narrow_ducts", f"{MODES} solves the lossless cavity; the losses of narrow ducts belong to "
                         f"{PRESSURE}"),
+                *(refused(key, f"{MODES} solves the lossless cavity; a moving frame belongs to {PRESSURE}") for key in frames.KEYS),
                 refused("porous_regions", f"{MODES} solves the lossless cavity; porous absorbers belong to {PRESSURE}"),
                 refused("perforated_plates", f"{MODES} solves the lossless cavity; perforated plates belong to {PRESSURE}"),
                 refused("acoustic_screens", f"{MODES} solves the lossless cavity; screens belong to {PRESSURE}"),
@@ -310,6 +316,7 @@ def _validate(doc, kind):
             _refuse(f"{where}: each frequency once (a value is repeated)", where, "E-DOMAIN")
         porous.validate(doc, p, path, plan.regions, f, own_temperature=True)
         plates.validate3d(doc, plan.regions, p, path, f)
+        frames.validate3d(p, path, lambda name, where: m3._check_name(plan, comp, name, where, "The mounting of a frame"))
     else:
         count = p["mode_count"]
         if count < 1:
@@ -361,6 +368,10 @@ def solver_inputs(doc, mesh, built):
             if sets[a] & sets[b]:
                 _refuse(f"{path}: {a[1]!r} and {b[1]!r} share mesh faces and both carry an acoustic condition; give "
                         "that face one entry", path)
+    held = {}
+    if porous.moving(p):
+        extra, source, held = frames.tagged3d(mesh, p, path, extra, lambda name: thermal3d_natural.selection_faces(doc, mesh, built, name))
+        conditions = {key: {tag: values[own] for tag, own in source.items() if own in values} for key, values in conditions.items()}
     load_mesh = copy.copy(mesh)
     load_mesh.tagged_faces = m3._retagged(mesh.tagged_faces, extra)
     load_mesh.boundary = {tag: np.unique(faces) for tag, faces in load_mesh.tagged_faces.items()}
@@ -377,9 +388,14 @@ def solver_inputs(doc, mesh, built):
             kwargs["narrow_regions"] = narrow
         if p.get("porous_regions"):
             kwargs["porous_regions"] = porous.materials(doc, p, t3._region_materials(doc, mesh))
-        if plates.layers(p):
+        if plates.cuts(p):
             load_mesh = plates.tagged3d(load_mesh, p, path)
+        if plates.layers(p):
             kwargs["interior_impedances"] = plates.plates3d(doc, p, t3._region_materials(doc, mesh))
+        if porous.moving(p):
+            kwargs.update({f"{how}_walls": tuple(tag for tag, own in held.items() if own == how) for how in porous.MOUNTINGS})
+            kwargs["surface_mass_density"] = {plates.SHEET_TAG + name: float(entry["surface_mass_density"])
+                                              for name, entry in (p.get("bonded_sheets") or {}).items()} or None
     else:
         kwargs["mode_count"] = int(p["mode_count"])
     return load_mesh, kwargs
@@ -394,6 +410,8 @@ def check_size(doc, mesh):
                 "larger mesh.element_size.", "mesh.element_size", "E-MESH-COUNT")
     name, p = next(iter(doc.si["physics"].items()))
     if p.get("type") == PRESSURE:
+        if porous.moving(p):
+            frames.check_size3d(mesh, p)
         values = len(frequencies(p)) * n
         if values > MAXIMUM_PRESSURE_VALUES:
             where = f"physics.{name}.frequency"
@@ -459,7 +477,7 @@ def check_acoustics3d(document, mesh) -> None:
     if "mode_count" in kwargs:
         _check_free_nodes(doc, load_mesh, kwargs)
     name, p = next(iter(doc.si["physics"].items()))
-    if plates.layers(p):
+    if plates.cuts(p):
         check_size(doc, plates.opened3d(load_mesh, p, f"physics.{name}").linear)
 
 
@@ -468,7 +486,9 @@ def _absorption_face(doc, mesh, p, path):
     if not p.get("absorption"):
         return None
     at = p["absorption"]["at"]
-    where, faces = f"{path}.absorption.at", mesh.tagged_faces[f"acoustic:{at}"]
+    where, faces = f"{path}.absorption.at", mesh.tagged_faces.get(f"acoustic:{at}", np.zeros((0, 3), dtype=int))
+    if not len(faces) or any(tag.startswith(f"acoustic:{at}+") for tag in mesh.tagged_faces):          # on a wall of a moving frame
+        _refuse(f"{where}: {at!r} lies on a porous or narrow region; the coefficient is of the wave in the gas", where)
     on = np.zeros(int(mesh.num_nodes), dtype=bool)
     on[faces] = True
     member = {tuple(sorted(f)) for f in faces.tolist()}
@@ -490,16 +510,18 @@ def _absorption_face(doc, mesh, p, path):
     return faces, cut_on, float(gas["mass_density"]) * speed
 
 
-def _absorption_means(mesh, p, face, pressure):
-    """(mean pressure, velocity into the gas), (F,) each, on the boundary of ``absorption``."""
+def _absorption_means(mesh, p, face, pressure, means=None):
+    """(mean pressure, velocity into the gas), (F,) each, on the boundary of ``absorption``. ``means``: the mean pressure per face where the
+    solve was finer than ``pressure``."""
     at, q = p["absorption"]["at"], mesh.nodes[face[0]]
     area = np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1)
-    return pressure[:, face[0]].mean(axis=2) @ area / area.sum(), np.full(len(pressure), -float(np.real(p["outward_normal_velocity"][at])))
+    means = pressure[:, face[0]].mean(axis=2) if means is None else np.array(means)
+    return means @ area / area.sum(), np.full(len(pressure), -float(np.real(p["outward_normal_velocity"][at])))
 
 
-def _absorption(doc, mesh, p, path, face, f, pressure):
+def _absorption(doc, mesh, p, path, face, f, pressure, means=None):
     faces, cut_on, impedance = face
-    at, (mean, into) = p["absorption"]["at"], _absorption_means(mesh, p, face, pressure)
+    at, (mean, into) = p["absorption"]["at"], _absorption_means(mesh, p, face, pressure, means)
     return porous.absorption(doc, path, at, f, pressure[:, np.unique(faces)], mean, into, impedance, cut_on)
 
 
@@ -518,8 +540,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         _check_free_nodes(doc, load_mesh, kwargs)
     holes, cloths = p.get("perforated_plates") or {}, p.get("acoustic_screens") or {}
     opened = load_mesh                                                       # the mesh of the pressures: cut open along plates and screens
+    moves, sheets = kind == PRESSURE and porous.moving(p), p.get("bonded_sheets") or {}
     if holes or cloths:
         plates.check_shape3d(doc, load_mesh, p, path)
+    if holes or cloths or sheets:
         cut = plates.opened3d(load_mesh, p, path)
         opened = cut.linear
         check_size(doc, opened)
@@ -532,15 +556,20 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         extra = {}
         if p.get("porous_regions"):
             held = t3._region_materials(doc, mesh)
-            porous.check_mesh(doc, p, held, mesh.nodes, mesh.tets, mesh.regions, mesh.region_names, f.tolist(), 1)
-            porous.check_walls(doc, p, path, {tag.split(":", 1)[1]: faces for tag, faces in load_mesh.tagged_faces.items()
-                                              if tag.startswith("acoustic:")}, mesh.tets, mesh.regions, mesh.region_names)
+            porous.check_mesh(doc, p, held, mesh.nodes, mesh.tets, mesh.regions, mesh.region_names, f.tolist(), 2 if moves else 1)
+            porous.check_walls(doc, p, path, {b: thermal3d_natural.selection_faces(doc, mesh, built, b) for b in p.get("outward_normal_velocity") or {}}, mesh.tets, mesh.regions, mesh.region_names)
             extra["porous_dissipation"] = np.zeros(len(f))
         if holes:
             extra["interior_transfer_impedance"] = {name: np.zeros(len(f), dtype=complex) for name in holes}
             extra["interior_impedance_dissipation"] = {name: np.zeros(len(f)) for name in holes}
         if cloths:
             extra["screens"] = []
+        solve_mesh, means = load_mesh, None
+        if moves:
+            from galerkin import QuadraticMesh3D
+            solve_mesh, means = QuadraticMesh3D(load_mesh), []
+            extra["frame_dissipation"] = np.zeros(len(f))
+            extra["frame_displacement"] = np.empty((len(f), int(opened.num_nodes), 3), dtype=complex)
         face = _absorption_face(doc, opened, p, path)
         for j, fj in enumerate(f):
             try:
@@ -549,8 +578,14 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                     warnings.simplefilter("ignore", PerforatedPlateWarning)  # noted as W-PERFORATED-PLATE-RANGE and -RIM
                     layers = {} if not cloths else {"interior_impedances": {**kwargs["interior_impedances"], **{
                         plates.SCREEN_TAG + name: screens.impedance(entry, float(fj)) for name, entry in cloths.items()}}}
-                    solved = solve_acoustic_pressure_3d(load_mesh, frequency=float(fj), **{**kwargs, **layers})
-                pressure[j] = solved.acoustic_pressure
+                    solved = solve_acoustic_pressure_3d(solve_mesh, frequency=float(fj), **{**kwargs, **layers})
+                if moves:
+                    extra["frame_dissipation"][j] = solved.frame_dissipation
+                    corners = frames.AtVertices(solved, opened, solve_mesh.tets if solved.cells is None else solved.cells)
+                    extra["frame_displacement"][j] = corners.frame_displacement
+                    if face is not None:
+                        means.append(corners.face_means(face[0]))
+                pressure[j] = corners.acoustic_pressure if moves else solved.acoustic_pressure
                 if "porous_dissipation" in extra:
                     extra["porous_dissipation"][j] = solved.porous_dissipation
                 if cloths:
@@ -558,8 +593,13 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                 for name in holes:
                     for key in ("interior_transfer_impedance", "interior_impedance_dissipation"):
                         extra[key][name][j] = getattr(solved, key)[plates.TAG + name]
+            except MemoryError as exc:
+                raise DocumentError(f"mesh.element_size: at {fj:.6g} Hz {exc or 'the solve did not fit in memory'}", path="mesh.element_size",
+                                    code="E-MESH-COUNT") from exc
             except ValueError as exc:
                 text = str(exc)
+                if moves:
+                    frames.refusal(exc, path)
                 if "singular" in text:
                     _refuse(f"{path}.frequency: {text} ({fj:.12g} Hz is a natural frequency of the lossless cavity; "
                             "move the frequency or give an absorbing specific_acoustic_impedance)", f"{path}.frequency",
@@ -571,9 +611,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         pressure.flags.writeable = False
         f.flags.writeable = False
         if face is not None:
-            extra["absorption"] = (_absorption(doc, opened, p, path, face, f, pressure), face[1])
+            extra["absorption"] = (_absorption(doc, opened, p, path, face, f, pressure, means), face[1])
             if bands.wanted(p, "absorption"):
-                mean, into = _absorption_means(opened, p, face, pressure)
+                mean, into = _absorption_means(opened, p, face, pressure, means)
                 extra["bands"] = {"absorption": bands.rows(doc, p, path, "absorption", f, extra["absorption"][0],
                                                            (mean - face[2] * into) / (mean + face[2] * into))}
         if holes:
@@ -583,7 +623,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             for name, entry in holes.items():
                 plates.check_levels(doc, {"perforated_plates": {name: entry}}, path, plates.gas3d(doc, p, held, entry), f,
                                     {name: extra["hole_velocity"][name]})
-        if holes or cloths:                                                  # both sides are saved, under the mesh's own tags
+        if holes or cloths or sheets:                                        # both sides are saved, under the mesh's own tags
             mesh = plates.opened3d(plates.tagged3d(mesh, p, path), p, path).linear
         response = {"frequency": f, "acoustic_pressure": pressure, **extra}
     else:
@@ -605,6 +645,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             out = f"{fj:.12g} Hz: max |p| {a:.6g} Pa"
             if lost is not None:
                 out += f"; porous dissipation {lost[j]:.6g} W"
+            if moves:
+                out += f" (frame {response['frame_dissipation'][j]:.6g} W)"
             if holes:
                 out += f"; loss in the plates {sum(w[j] for w in response['interior_impedance_dissipation'].values()):.6g} W"
             if cloths:
@@ -717,8 +759,11 @@ class AcousticPressure3DRunResult(_AcousticResult):
         return np.abs(np.asarray(self.acoustic_pressure)).max(axis=1)
 
     def arrays(self) -> dict:
-        return {**self._mesh_arrays(), "frequency": np.asarray(self.frequency, dtype=float),
-                "acoustic_pressure": np.asarray(self.acoustic_pressure, dtype=complex)}
+        out = {**self._mesh_arrays(), "frequency": np.asarray(self.frequency, dtype=float),
+               "acoustic_pressure": np.asarray(self.acoustic_pressure, dtype=complex)}
+        if "frame_displacement" in self.response:
+            out["frame_displacement"] = self.response["frame_displacement"]
+        return out
 
     def effective_fluids(self) -> dict:
         """Per narrow region: its duct and, per frequency, the effective density (kg/m^3) and bulk modulus (Pa),
@@ -755,6 +800,8 @@ class AcousticPressure3DRunResult(_AcousticResult):
         p = next(iter(self.doc.si["physics"].values()))
         if p.get("porous_regions"):
             extra["porous_regions"] = porous.summary(self.doc, p, t3._region_materials(self.doc, self.mesh), self.frequency)
+        if porous.moving(p):
+            extra.update(frames.summary(p), saved_fields=frames.SAVED)
         taken, lost = self.response.get("absorption"), self.response.get("porous_dissipation")
         if taken is not None:
             extra["absorption"] = {"at": p["absorption"]["at"], "cut_on_frequency": vo(taken[1], "frequency")}
@@ -770,6 +817,8 @@ class AcousticPressure3DRunResult(_AcousticResult):
 
         def added(j):
             out = {} if lost is None else {"porous_dissipation": vo(float(lost[j]), "porous_dissipation")}
+            if "frame_dissipation" in self.response:
+                out["frame_dissipation"] = vo(float(self.response["frame_dissipation"][j]), "frame_dissipation")
             if cloths:
                 out["acoustic_screens"] = cloths[j]
             if holes:
@@ -835,13 +884,17 @@ def summary_acoustics3d(doc) -> str:
     absorbers = sorted((p.get("porous_regions") or {}))
     what = (f"acoustic pressure at {len(frequencies(p))} frequency(ies)" if kind == PRESSURE
             else f"{p['mode_count']} acoustic mode(s)")
+    held = p.get("frame_mounting") or {}
     out = [f'{doc.si["name"]} (openphysics 0.3)',
-           f"  physics {name}: {what} of a fluid on a 3d component (P1)",
+           f"  physics {name}: {what} of a fluid on a 3d component ({'P2, saved at the vertices' if porous.moving(p) else 'P1'})",
            f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
            f"{_authored(doc, 'mesh.element_size')}",
            f"  boundary conditions {conditions}; every other exterior face is rigid",
            *([f"  narrow ducts (viscous and thermal losses) in region(s) {', '.join(narrow)}"] if narrow else []),
            *([f"  porous absorbers in region(s) {', '.join(absorbers)}"] if absorbers else []),
+           *([f"  moving frame in {', '.join(sorted(porous.moving(p)))}; walls {', '.join(f'{b} {how}' for b, how in held.items()) or 'none'}"]
+             if porous.moving(p) else []),
+           *([f"  airtight sheets bonded to it: {', '.join(sorted(p['bonded_sheets']))}"] if p.get("bonded_sheets") else []),
            *([f"  perforated plates {', '.join(sorted(p['perforated_plates']))}"] if p.get("perforated_plates") else []),
            *([f"  screens {', '.join(sorted(p['acoustic_screens']))}"] if p.get("acoustic_screens") else []),
            f"  result: {RESULT_FORMAT_PRESSURE if kind == PRESSURE else RESULT_FORMAT_MODES}"]
