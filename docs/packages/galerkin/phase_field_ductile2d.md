@@ -128,6 +128,12 @@ Post hoc notes:
     times as tall gives 0.905 (0.898 at n = 40), and clamping the top 0.907. Two engines' upper-bound solutions below
     P_L mean that the limit load of a W/b = 6 plate is below P_L: the Prandtl field does not fit at W/b = 6, against
     the applicability W/b ≥ exp(π/2) taken in the registration. A D5 at W/b = 12 is proposed, not run.
+- D4 with AT2 (post hoc): what would decide it. The search met no tip advance of 2 l on the crack rows up to
+  3.98 U_c. A decision needs the same chained search continued in steps of 0.02 U_c until the criterion is met, with
+  the damage field kept at the last steps, to see whether the damage leaves the crack rows (a kink, or damage spread
+  through the plastic zone), which the criterion on those rows cannot see. Cost: the solves took 18 s on average up to
+  3 U_c and 31 s from 3 to 4 U_c (19 staggered iterations, up to 155 s), growing; continuing to 8 U_c is about 200
+  solves, 2 to 4 hours, with no bound on where the criterion is met. Over two hours, so it is left open.
 - The predictor of the displacement solve (the free displacements follow the boundary increment through the tangent
   at the start) was added after registration, when D5's precheck stalled in its first steps: from the previous
   displacement with only the prescribed values moved, the first iterate put the whole increment into one row of
