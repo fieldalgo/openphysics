@@ -95,12 +95,12 @@ NODAL = ("displacement", "rotation", "reaction_force", "reaction_moment", "appli
 #: (168 members by arc length, 101 states, 54.2 s; 56.4 s through the page, four runs)
 PATH_BOUND = 16_968
 #: a load path's estimate: seconds a * (M / 8330) ** b per Newton iteration of M galerkin members, and the mean
-#: Newton iterations per state, fitted to the same runs (one thread, one machine)
-PATH_ESTIMATE = (252.8, 2.016, 4.24)
+#: Newton iterations per state, fitted to every path of the measurement (96 to 1,040 members, one thread, one machine)
+PATH_ESTIMATE = (96.59, 1.766, 4.231)
 #: post hoc, after the measurement: a path whose estimate is over this many seconds is refused too. Each converged
-#: state factors the whole tangent densely (time grows with about M², memory with M² and the states), so the
+#: state factors the whole tangent densely (time grows faster than M, memory with M² and the states), so the
 #: member-state bound alone admitted a measured path over 60 s (480 members, 26 states, 12,480 member-states, 85.3 s;
-#: its estimate 88 s), and a few states of thousands of members (4,224 members were killed for memory in one step)
+#: its estimate 69 s), and a few states of thousands of members (4,224 members were killed for memory in one step)
 PATH_SECONDS = 60.0
 #: the engine's max_steps when the document gives none
 DEFAULT_MAX_STEPS = 100
@@ -205,7 +205,7 @@ def path_refusal(document, model) -> Refused | None:
     if seconds > PATH_SECONDS:
         return Refused(400, f"the path has {count} galerkin members and up to {states} states, estimated at {seconds:.0f} s "
                             f"here; Studio runs a load path estimated at {PATH_SECONDS:.0f} s or less (each state factors the "
-                            f"whole tangent, so time grows with about the square of the members). {still} Or give fewer "
+                            f"whole tangent, so time grows faster than the members). {still} Or give fewer "
                             f"{what} or fewer parts per member.", code="E-DOMAIN", path=where)
     size = path_record_bytes(len(model.nodes), count, states)
     if size > RECORD_BYTES:
