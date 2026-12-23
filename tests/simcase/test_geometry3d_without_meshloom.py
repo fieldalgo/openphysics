@@ -12,18 +12,24 @@ Gates (registered 2026-12-07, before the fix), meshloom made unimportable in the
   ``E-CONTRACT`` at ``geometry.components.c`` in the words below; ``estimate_mesh3d`` too on the builder and
   general routes (they sample with meshloom); on the box route it still counts (it samples nothing);
   Studio's check and view answer 200, never 500, and the check's mesh part carries the same refusal;
+  a plain box's refusal also gives the ``layers`` feature that runs without meshloom, and ``simcase validate``
+  warns (``W-MESHER-MISSING``) with exit 0;
 - G2: with meshloom installed nothing changes (the existing builder, general and box tests).
 """
 
 import copy
+import importlib.machinery
+import json
 import sys
+import types
 
 import pytest
 
 import simcase
 from simcase import Document, DocumentError, run
+from simcase.cli import main
 from simcase.geometry_document import GeometryError
-from simcase.geometry_engine3d import build_mesh3d
+from simcase.geometry_engine3d import build_mesh3d, layers_hint
 
 WORDS = ("component 'c': meshing it needs meshloom, which is not installed "
          "(build it from source: packages/meshloom of github.com/fieldalgo/openphysics)")
@@ -103,3 +109,65 @@ def test_studio_s_check_and_view_answer(no_meshloom, name):
             False, "E-CONTRACT", "geometry.components.c", WORDS)
     else:
         assert mesh["ok"] is True and mesh["estimate"]["tetrahedra"] > 0
+
+
+# ---- validate's warning and the way out for a plain box ------------------------------------------------------------
+
+def plain_box(**component):
+    d = doc(BOX)
+    d["geometry"]["components"]["c"].update({"features": [], **component})
+    d["physics"]["heat"] = {"type": "thermal.steady3d", "prescribed_temperature": {"x0": "300 K", "x1": "301 K"}}
+    return d
+
+
+def _validate(tmp_path, capsys, document, *flags):
+    path = tmp_path / "model.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    code = main(["validate", str(path), *flags])
+    return code, capsys.readouterr().out
+
+
+def test_the_refusal_of_a_plain_box_gives_layers_that_run(no_meshloom):
+    """The hint's own JSON and side names, put into the document, run without meshloom and give the 1D answer."""
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(plain_box()), verbose=False)
+    text = str(err.value)
+    assert WORDS in text and "left, right, bottom and top instead of x0, x1, y0 and y1" in text
+    written = json.loads("{" + text[text.index('"background"'):text.index(". Its sides")] + "}")
+    d = plain_box(**written)
+    d["physics"]["heat"]["prescribed_temperature"] = {"left": "300 K", "right": "301 K"}
+    result = run(Document.from_dict(d), verbose=False)
+    x, t = result.arrays()["node_coordinates"][:, 0], result.arrays()["temperature"]
+    assert abs(t - (300 + x / 0.01)).max() < 1e-9
+    assert result.summary()["region_names"] == ["air"]
+
+
+@pytest.mark.parametrize("change", ["feature", "void background", "boundary tag"])
+def test_no_layers_hint_where_layers_would_not_do(no_meshloom, change):
+    d = {"feature": doc(BOX), "void background": plain_box(background={"material": None}),
+         "boundary tag": plain_box(boundary_tags=[{"name": "hot", "of": ["x0"]}])}[change]
+    comp = types.SimpleNamespace(**{"background": {}, "features": [], "selections": {}, "boundary_tags": [],
+                                    **d["geometry"]["components"]["c"]})
+    assert layers_hint(comp) == ""
+
+
+@pytest.mark.parametrize("name", ["box", "plain box"])
+def test_validate_warns_and_still_exits_0(no_meshloom, tmp_path, capsys, name):
+    d = doc(BOX) if name == "box" else plain_box()
+    code, out = _validate(tmp_path, capsys, d)
+    assert code == 0 and "warning W-MESHER-MISSING at geometry.components.c" in out
+    assert ("one layers feature" in out) is (name == "plain box")
+    code, out = _validate(tmp_path, capsys, d, "--json")
+    report = json.loads(out)
+    assert code == 0 and report["valid"] is True
+    assert [x["path"] for x in report["diagnostics"] if x["code"] == "W-MESHER-MISSING"] == ["geometry.components.c"]
+
+
+def test_validate_does_not_warn_without_need(no_meshloom, monkeypatch, tmp_path, capsys):
+    layers = plain_box(background={"material": None}, features=[
+        {"name": "stack", "type": "layers", "z0": 0, "layers": [{"name": "body", "thickness": 5, "material": "cu"}]}])
+    layers["physics"]["heat"]["prescribed_temperature"] = {"z0": "300 K", "z1": "301 K"}
+    assert "W-MESHER-MISSING" not in _validate(tmp_path, capsys, layers)[1]
+    monkeypatch.setitem(sys.modules, "meshloom", types.ModuleType("meshloom"))
+    sys.modules["meshloom"].__spec__ = importlib.machinery.ModuleSpec("meshloom", None)
+    assert "W-MESHER-MISSING" not in _validate(tmp_path, capsys, plain_box())[1]
