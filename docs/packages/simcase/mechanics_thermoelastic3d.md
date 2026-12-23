@@ -161,6 +161,8 @@ differ along three perpendicular axes 1, 2, 3, such as a carbon-fibre ply. A [0/
   without an entry use the global x, y, z, noted once as `I-DEFAULT-AXES`.
 - **Regions.** Layers of one material are one region, named by the material. To turn them separately, give each layer
   its own `region`, as above.
+- **From a unit cell.** `simcase material` writes the record of a microstructure from the result of a
+  [3D homogenization document](homogenization.md#use-the-result-as-a-material), without the expansion.
 - **Mixed models.** Isotropic and orthotropic materials may be used together. One material gives isotropic constants or
   the record, not both.
 - **Refused before any solve**, by name: a record without three values per property (two-value records are the plies of

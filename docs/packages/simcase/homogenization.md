@@ -101,6 +101,35 @@ It prints 33.0, 33.0 and 8.67 GPa, Poisson ratios 0.344 and 0.386, and 1.91, 1.9
 constants than these. On a 2D cell the inverse of the 3 × 3 tensor gives E_x, E_y and G_xy of the sheet in plane stress; in
 plane strain it gives the constrained moduli, not the material's.
 
+## Use the result as a material
+
+The result of a 3D cell can stand for the microstructure in another document. `simcase material` prints it as an entry of
+`materials`, or writes a copy of a document with the entry added:
+
+```sh
+python -m simcase run examples/simcase/homogenization_layer_stack.json -o stack
+python -m simcase material stack
+python -m simcase material stack --into board.json --name build_up -o board_with_stack.json
+```
+
+From Python, `simcase.homogenized_material("stack")`, or of a run result, gives an object with `material` (the entry),
+`physics_type` and `deviation`. The entry holds the numbers, and its `source` names the cell; documents do not refer to
+results folders. An existing file is never overwritten.
+
+- **A stiffness** becomes an [`orthotropic`](mechanics_thermoelastic3d.md#orthotropic-materials) record along the cell's
+  x, y, z, for `mechanics.elasticity3d`. Where the part's axes differ, give `material_axes`.
+  `mechanics.thermoelastic3d` also needs the record's `linear_expansion_coefficient` and a `thermal_conductivity`: add
+  them yourself. The engine gives the [expansion](../galerkin/homogenization.md) of a 3D cell; these documents do not yet.
+- **A conductivity** becomes one number, a third of the trace, because 3D heat documents take one per material. Most
+  laminates are refused here.
+- **How well it fits** is stated in `source`. The number is the largest relative error of the strain energy that any strain
+  can meet with the record instead of the cell's tensor (for a conductivity, of ∇T·K∇T). Above 1 % the cell is refused. The
+  message names the largest coupling, and says whether the cell is orthotropic along turned axes, with the axes, is not
+  along any, or cannot be decided because two principal values agree.
+
+This is meaningful only where the part is much larger than the cell and its fields change little across one cell. Nothing
+checks that. The record gives average stress and strain, not the stress at a fibre or a via.
+
 ## Validation
 
 Registered before the implementation (2026-12-23); tests in `tests/simcase/test_homogenization_documents.py` and
@@ -122,6 +151,25 @@ Registered before the implementation (2026-12-23); tests in `tests/simcase/test_
 H3 was registered without an element size. The first size tried, 0.02, was refused because the shifted cell's sides did
 not match; 0.04 was chosen afterwards. A sphere cell in 3D (refused whole, solved mirrored) was added afterwards and is
 not a registered check. H7 has no 3D case.
+
+### As a material
+
+Criteria HM1 to HM11, fixed on 2026-12-23 before the implementation; tests in `tests/simcase/test_effective_material.py`.
+All met.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| HM1 | two layers (70 GPa, 0.2), (3.5 GPa, 0.4) along x, y and z: the nine constants against thickness averages written in the test | ≤ 1e-9 | 2.4e-14 |
+| HM2 | a cell of one material: its E, ν and E/2(1 + ν) | ≤ 1e-10 | 8.9e-16 |
+| HM3 | a document's record gives back the part of the stiffness it can hold; cells with a stiff and a nearly empty inclusion, and a ply | ≤ 1e-12 of the largest entry | 3.0e-16 (the two cells) |
+| HM4 | the deviation against the energy of 10,000 random strains, for each of the twelve couplings | never exceeded; reached within 1e-10 | holds |
+| HM5 | a deviation of 0.99 % and of 1.01 %, each coupling | taken; refused | holds |
+| HM6 | a coupling of two soft shears, 5e-6 of the largest entry | refused | refused, 50 % |
+| HM7 | a stack drawn layer by layer and one block of the record, pressed across the layers between held sides, against the closed form and each other | ≤ 1e-9 | 3.1e-14, 2.1e-14 |
+| HM8 | the reactions of an octant with an inclusion in galerkin's elastic solve, without a periodic tie | ≤ 1e-8 of the largest entry | 9.0e-15 |
+| HM9 | a record turned by `material_axes` against galerkin given the turned tensor | bit-identical | identical |
+| HM10 | folder and run result, command line and Python, `--into` and by hand | identical | identical |
+| HM11 | 100 random turns of a ply; a stiffness without axes; a tetragonal one turned by 30° | turned axes named (1e-6 rad); never otherwise | 1.7e-15 rad; "does not help"; "undecided" |
 
 ## Limitations
 
