@@ -2226,6 +2226,16 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "a nearly uniform strip that crosses the melting range all at once"
   - **Next action:** not documented
   - **Impact:** Phase change (`thermal.phase_change2d`): not established: "D8 mushy strip in 200 steps"
+  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "the engine's registered, not met items apply"
+- **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 one-step heat kept; Gate: ≤ 1e-12; Measured: 1.45e-11 (isothermal), 1.77e-11 (mushy); **registered, not met**
+  - **Cause:** "The one-step energy error is the engine's Newton stopping test over one huge step"
+  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "D8 one-step heat kept"
+- **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 mushy strip in 200 steps; Gate: runs, heat kept ≤ 1e-12; Measured: with galerkin's old cap of 50 iterations it stopped at the step ending at 1980 s; with the higher cap it converges (at most 173 iterations in a step) and keeps its heat to 1.77e-12; **registered, not met**
+  - **Cause:** "the rounding of the engine's conduction sum"
+  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "keeps its heat to 1.77e-12"
+- **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): The one-step energy error is the engine's Newton stopping test over one huge step. The engine checks each step's balance to 1e-10, and the result is inside that. The mushy 200-step strip first stopped at galerkin's cap of 50 Newton iterations. The step was still converging: the line search took short steps near the front and the residual fell about 1 % per iteration. galerkin now allows 1000 iterations plus 8 per free node, and the strip converges. Its heat is kept to 1.77e-12, the rounding of the engine's conduction sum, so the 1e-12 gate stays unmet.
+  - **Cause:** "the rounding of the engine's conduction sum"
+  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "is kept to 1.77e-12"
 
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)
 
