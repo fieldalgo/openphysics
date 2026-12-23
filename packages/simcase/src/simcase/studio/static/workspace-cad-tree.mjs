@@ -109,6 +109,50 @@ export function featureText(doc,c){
  }
 }
 
+/** The same summary in Korean (ids, references and numbers as in featureText): "extrude2 · 새 body3 · 깊이 6 mm". */
+export function featureTextKo(doc,c){
+ const u=doc.unit,op={new:'새',join:'합치기',cut:'빼기',intersect:'교집합'};
+ switch(c.op){
+  case 'extrude':return `${c.id} · ${op[c.operation??'new']??c.operation} ${c.body} · 깊이 ${c.depth} ${u}${c.flip?' · 뒤집음':''}`;
+  case 'revolve':return `${c.id} · ${op[c.operation]??c.operation} ${c.body} · ${c.axis} 축으로 ${c.angle}°${c.flip?' · 뒤집음':''}`;
+  case 'hole':return `${c.id} · ${c.body} · ⌀ ${c.diameter} ${u} · ${c.depth==='through'?'관통':'깊이 '+c.depth+' '+u}`;
+  case 'boolean':return `${c.id} · ${op[c.operation]??c.operation} ${c.body}, 도구 ${c.tools.join(', ')}`;
+  case 'split_side':return `${c.line}을(를) ${c.children.join(', ')}(으)로 나눔`;
+  case 'import':{const f=(doc.files??[]).find(x=>x.id===c.file);return `${c.id} · ${c.body}${typeof c.name==='string'?` “${c.name}”`:''} · ${f?.name??c.file}에서 · #${c.item}${c.occurrence?.length?' ['+c.occurrence.join('.')+']':''}`;}
+  case 'fillet':return `${c.id} · 모서리 둥글리기 ${c.body} · r ${c.radius} ${u} · 모서리 ${c.edges.length}개`;
+  case 'chamfer':return `${c.id} · 모따기 ${c.body} · ${c.distance} ${u} · 모서리 ${c.edges.length}개`;
+  case 'offset_faces':return `${c.id} · ${c.body} · 면 ${c.faces.length}개를 ${c.distance} ${u} 띄움`;
+  case 'delete_faces':return `${c.id} · ${c.body} · 면 ${c.faces.length}개 삭제`;
+  case 'shell':return `${c.id} · 셸 ${c.body} · 벽 ${c.thickness} ${u} · 열린 면 ${c.open.length}개`;
+  case 'pattern':{
+   const what=c.features.join(', ');
+   if(c.kind==='mirror')return `${c.id} · ${what}을(를) ${c.plane}에 대칭`;
+   if(c.kind==='circular')return `${c.id} · ${what} ${c.count}개 · ${directionTextKo(c.axis)} 축으로 ${c.angle}°`;
+   return `${c.id} · ${what} ${c.count}개 · ${directionTextKo(c.direction)} 방향 ${c.spacing} ${u} 간격`;
+  }
+  case 'sweep':{
+   const along=c.path?.sketch?`${c.path.sketch}를 따라`:`${c.path?.hand==='left'?'왼':'오른'}나선을 따라 · 피치 ${c.path?.pitch} ${u} · ${c.path?.turns}바퀴`;
+   return `${c.id} · ${op[c.operation]??c.operation} ${c.body??''} · ${c.sketch} ${along}`.replace(/ {2,}/g,' ');
+  }
+  case 'loft':return `${c.id} · ${op[c.operation]??c.operation} ${c.body??''} · ${(c.sections??[]).map(x=>x.sketch).join(' → ')} · ${(c.sections??[]).length<=2?'직선':'매끈하게'}`.replace(/ {2,}/g,' ');
+  case 'draft':return `${c.id} · ${c.body}의 면 ${c.faces.length}개 기울이기 · ${c.neutral} 기준 ${c.angle}°${c.flip?' · 당기는 방향 반대':''}`;
+  case 'repair':return `${c.id} · 수리 ${c.body} · 틈 ${c.gap_mm} mm까지${c.patch_holes?' · 구멍 덮음':''}`;
+  case 'defeature':{
+   const sizes=[['holes_mm','구멍 ⌀ ≤'],['fillets_mm','필렛 r ≤'],['chamfers_mm','모따기 ≤']].filter(([k])=>typeof c[k]==='number').map(([k,w])=>`${w} ${c[k]} mm`);
+   return `${c.id} · 작은 형상 지우기 ${c.body} · ${sizes.join(' · ')}${c.keep?.length?` · 면 ${c.keep.length}개 남김`:''}`;
+  }
+  case 'enclosure':return `${c.id} · 새 ${c.body} · ${({box:'상자',cylinder:'원기둥',sphere:'구'})[c.shape]??c.shape}, ${c.around==='all'?'모든 바디':(c.around??[]).join(', ')} 둘레${c.subtract===false?' · 겹침':''}`;
+  case 'cavity':return `${c.id} · 새 ${c.body} · ${c.from}의 빈 공간 ${(c.void??0)+1}`;
+  default:return c.id??c.op;
+ }
+}
+
+/** A direction or an axis in Korean: "XY x", "XY 법선, 반대", "면 body3/extrude2/sketch1/end". */
+export function directionTextKo(d){
+ if(!d)return '?';
+ return (d.face?`면 ${d.face}`:`${d.plane} ${d.axis==='normal'?'법선':d.axis}`)+(d.flip?', 반대':'');
+}
+
 /** A direction or an axis of version 8 (section 3): "XY x", "XY normal, reversed", "face body3/extrude2/sketch1/end". */
 export function directionText(d){
  if(!d)return '?';
@@ -207,8 +251,10 @@ export function mountFeatureTree(host,doc,reply,{word,apply,ops=null,openSketch,
  rows.forEach(row=>{
   const item=document.createElement('li');item.dataset.command=row.command.id??row.command.op;item.dataset.kind=row.kind;
   if(row.index===refusedIndex||(row.sketches??[]).some(s=>s.index===refusedIndex)||row.sketchIndex===refusedIndex)item.dataset.refused=refusal.code;
-  const title=document.createElement('span');title.translate=false;
-  title.textContent=row.kind==='sketch'?`${row.command.id} · ${planeText(doc,row.command.plane)}`:featureText(doc,row.command);
+  // the line in English, its Korean in data-cad-ko (ids, references and numbers kept as written)
+  const title=document.createElement('span');title.className='cad-feature-title';
+  if(row.kind==='sketch'){title.translate=false;title.textContent=`${row.command.id} · ${planeText(doc,row.command.plane)}`;}
+  else{title.textContent=featureText(doc,row.command);title.setAttribute('data-cad-ko',featureTextKo(doc,row.command));}
   item.append(title);
   if(row.kind==='import'){
    // version 16 section 4.1: the import's colour, display only
