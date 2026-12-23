@@ -54,11 +54,23 @@ meshio = pytest.importorskip("meshio", reason="install the export extra: pip ins
 CASES = {"flow.stokes2d": "flow_channel_post", "flow.stokes2d axisymmetric": "flow_pipe_axisymmetric",
          "flow.navier_stokes2d": "flow_lid_cavity coarse", "flow.darcy2d": "porous_sheet_pile_seepage",
          "flow.darcy_transient2d": "porous_drained_layer", "mechanics.poroelasticity2d": "porous_terzaghi_column",
-         "thermal.conjugate2d": "conjugate_chip_channel", "semiconductor.steady2d": "semiconductor_pn_diode"}
+         "thermal.conjugate2d": "conjugate_chip_channel", "semiconductor.steady2d": "semiconductor_pn_diode",
+         "flow.transient_navier_stokes2d": "transient_channel_startup short",
+         "species.transport2d": "species_tubular_reactor", "species.transport2d with flow": "species_channel_stokes_reactor",
+         "species.transport2d in time": "studio:species:2", "mechanics.phase_field_fracture2d": "studio:fracture:0",
+         "thermal.phase_change2d": "studio:phase-change:1"}
 POISEUILLE_BOUND = 1e-10
 
 
 def example(name) -> dict:
+    if name.startswith("studio:"):            # a 2D page's own shipped example: studio:<file>:<index>
+        _, stem, index = name.split(":")
+        static = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio" / "static"
+        return json.loads((static / f"physics2d-{stem}-examples.json").read_text(encoding="utf-8"))[int(index)]["document"]
+    if name.endswith(" short"):               # the first ten steps of a run in time
+        doc = example(name.removesuffix(" short"))
+        doc["study"]["time"]["values"] = doc["study"]["time"]["values"][:11]
+        return doc
     coarse = name.endswith(" coarse")
     doc = json.loads((ROOT / "examples" / "simcase" / f"{name.removesuffix(' coarse')}.json").read_text(encoding="utf-8"))
     if coarse:
@@ -127,6 +139,23 @@ def p2(summary, name):
     return locations(summary)[name].endswith("p2_nodes_then_edge_midpoints")
 
 
+def part(name, suffix):
+    """The exported name of one component (the export's _part)."""
+    return suffix if str(suffix).startswith(name + "_") else f"{name}_{suffix}"
+
+
+def parts(name, c, summary, array, record=None):
+    """[(index, suffix, take)] of an entry's components: ``take(v)`` picks the component's values."""
+    comps = (summary.get("field_components") or {}).get(name)
+    if c == "rows":
+        names = comps or [str(i) for i in range(np.asarray(array).shape[-2])]
+        return [(k, s, lambda v, k=k: v[k]) for k, s in enumerate(names)]
+    if c:
+        names = comps or (record or {}).get("mesh", {}).get("coordinates") or ["x", "y"]
+        return [(k, s, lambda v, k=k: v[..., k]) for k, s in enumerate(names)]
+    return [(None, None, lambda v: v)]
+
+
 def at(a, axis, j, last):
     """The test's reading of an entry's axis: the values at result index j, None (none at j), or "nan"."""
     if axis is None or j is None:
@@ -152,9 +181,9 @@ def expected_arrays(arrays, summary, table, j, last, roles, edges):
         if isinstance(v, str):
             v = np.full(np.asarray(arrays[name]).shape[1:], np.nan)
         kind = "cell" if role in ("cell", "region") else "point"
-        if c == "split":
-            for k, s in enumerate(comps[name]):
-                out[f"{name}_{s}"] = (kind, v[..., k])
+        if c in ("split", "rows"):
+            for _k, s, take in parts(name, c, summary, arrays[name]):
+                out[part(name, s)] = (kind, take(v))
         elif role == "region":
             out["region"] = (kind, v)
         else:
@@ -175,13 +204,19 @@ def check_frame(parsed, mesh_read, arrays, summary, table, j, last, record, flow
     else:
         tris, edges = arrays["triangles"], arrays.get("edges")
         quadratic = any(p2(summary, n) for n, (r, _, _) in table.items() if r == "point" and n in arrays)
+    full = np.asarray(tris).shape[1] == 6           # a quadratic connectivity on all its points (flow in time)
     n, T = len(x), len(tris)
     pts = ours["points"]
     assert same(pts[:n, :2], x) and same(theirs.points[:n, :2], x)
     assert not pts[:, 2].any()
     blocks = ours["blocks"]
-    assert blocks[0][0] == (22 if quadratic else 5)                   # E3: type 22 iff a P2 array
+    assert blocks[0][0] == (22 if quadratic or full else 5)          # E3: type 22 iff a P2 array
     cells = blocks[0][1]
+    if full:                                         # the result's connectivity as it is, VTK's order checked
+        quadratic = True
+        assert same(cells, tris) and len(pts) == n
+        n = int(np.asarray(tris)[:, :3].max()) + 1
+        tris = np.asarray(tris)[:, :3]
     assert same(cells[:, :3], tris)
     if quadratic:
         assert len(pts) == n + len(edges)
@@ -267,12 +302,12 @@ def check_csv_nodes(data, arrays, summary, table, j, last, record):
         if role != "point" or name not in arrays:
             continue
         v = at(arrays[name], axis, j, last)
-        for k, s in (enumerate(comps[name]) if c else [(None, None)]):
-            title = unit_title(f"{name}_{s}" if s else name, units.get(name))
+        for k, s, take in parts(name, c, summary, arrays[name], record):
+            title = unit_title(part(name, s) if s else name, units.get(name))
             if v is None or isinstance(v, str):
                 assert all(r[header.index(title)] == "" for r in rows), title
                 continue
-            rest = check_csv_column(header, rows, title, v[..., k] if s else v)
+            rest = check_csv_column(header, rows, title, take(v))
             assert all(cell == "" for cell in rest), title                  # vertex-only: no value at midpoints
     return header, rows
 
@@ -287,12 +322,12 @@ def check_csv_triangles(data, arrays, summary, table, j, last):
         if role != "cell" or name not in arrays:
             continue
         v = at(arrays[name], axis, j, last)
-        for k, s in (enumerate(comps[name]) if c else [(None, None)]):
-            title = unit_title(f"{name}_{s}" if s else name, units.get(name))
+        for k, s, take in parts(name, c, summary, arrays[name]):
+            title = unit_title(part(name, s) if s else name, units.get(name))
             if v is None or isinstance(v, str):
                 assert all(r[header.index(title)] == "" for r in rows), title
                 continue
-            check_csv_column(header, rows, title, v[..., k] if s else v)
+            check_csv_column(header, rows, title, take(v))
 
 
 # ----------------------------------------------------------------------------- E1, E2, E3, E4, E5 on the shipped examples
@@ -365,8 +400,8 @@ def test_e1_to_e5_every_instant_of_a_shipped_example_is_its_arrays_bit_for_bit(n
         conventions = json.loads(bytes(field["conventions"].astype(np.uint8)).decode("utf-8"))
         if "time" in record:
             assert conventions["instant"]["value"] == value == arrays["time"][j]
-        else:
-            assert conventions["instant"]["index"] == value == j
+        else:                                        # a sweep's point index, or a load path's step counted from 1
+            assert conventions["instant"]["index"] == j and value == j + (1 if "path" in record else 0)
         assert X.csv(result, record, "nodes", k)[2] == nodes_zip[f"nodes_{j}.csv"]
     domain = csv_rows(X.csv(result, record, "domain")[2])
     check_csv_column(*domain, unit_title(axis["name"], axis.get("unit")), axis["values"])
@@ -412,6 +447,24 @@ class Shifted:
 
     def summary(self):
         return self._summary if self._summary is not None else self.base.summary()
+
+
+def test_e3_a_whole_quadratic_connectivity_is_used_as_given_only_in_vtks_order():
+    """Flow in time gives its (T, 6) connectivity on points that hold the edge midpoints: the export writes it as it
+    is, after checking that its midpoint columns are VTK's (0, 1), (1, 2), (2, 0) and its points the vertices and
+    then the edges' midpoints; a connectivity in another order, or a moved midpoint, is not exported."""
+    result, record = solved("transient_channel_startup short")
+    a = result.arrays()
+    swapped = a["triangles"].copy()
+    swapped[:, [3, 5]] = swapped[:, [5, 3]]                     # the midpoints of (2, 0) and (0, 1) exchanged
+    moved = a["node_coordinates"].copy()
+    nv = int(a["triangles"][:, :3].max()) + 1
+    moved[nv + 3] += 1e-6
+    for change, words in (({"triangles": swapped}, "VTK's order"), ({"node_coordinates": moved}, "the edges' midpoints")):
+        fake = Shifted(result, change)
+        rec = dict(record, result_sha256={k: X.digest(v) for k, v in sorted(fake.arrays().items())})
+        with pytest.raises(ValueError, match=words):
+            X.vtu(fake, rec, 0)
 
 
 def test_e1_nan_inf_and_negative_zero_come_back_from_the_vtu_and_the_csv(tmp_path):

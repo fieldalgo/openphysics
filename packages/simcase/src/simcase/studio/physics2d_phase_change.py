@@ -175,6 +175,19 @@ def digests(result) -> dict:
     return {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest() for k, v in sorted(result.arrays().items())}
 
 
+#: the field export's table (``physics2d_export``): every array at every instant, or after the first (the heat rates
+#: of a step); the domain values in the CSV domain table
+_TIMED = ("temperature", "liquid_fraction", "volumetric_enthalpy", "generated_heat_rate_per_depth")
+_STEPPED = ("reaction_heat_rate_per_depth", "residual_heat_rate_per_depth", "heat_storage_rate_per_depth",
+            "outward_prescribed_heat_rate_per_depth", "outward_convective_heat_rate_per_depth")
+_DOMAIN = ("stored_heat_per_depth", "latent_heat_per_depth", "sensible_heat_per_depth", "melted_area", "melted_length")
+EXPORT = {t: {"node_coordinates": ("points", None, None), "triangles": ("cells", None, None),
+              "triangle_regions": ("region", None, None), "time": ("axis", None, None),
+              **{n: ("point", "time", None) for n in _TIMED}, **{n: ("point", "time[1:]", None) for n in _STEPPED},
+              "heat_flux": ("cell", "time", "vector"), **{n: ("domain", "time", None) for n in _DOMAIN},
+              "heat_rate_imbalance_per_depth": ("domain", "time[1:]", None), "iteration_count": ("domain", "time[1:]", None)}
+          for t in TYPES}
+
 RATE_COLUMNS = (("reaction", "reaction_heat_rate_per_depth", "heat rate in through the held temperature, per depth"),
                 ("outward_prescribed", "outward_prescribed_heat_rate_per_depth",
                  "outward heat rate of the prescribed flux, per depth"),

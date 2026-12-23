@@ -106,6 +106,19 @@ def digests(result) -> dict:
     return {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest() for k, v in sorted(result.arrays().items())}
 
 
+#: the field export's table (``physics2d_export``): per load factor the displacement, the damage and the nodal
+#: reaction; the stress of the last load factor only; the initial damage static
+EXPORT = {t: {"node_coordinates": ("points", None, None), "triangles": ("cells", None, None),
+              "triangle_regions": ("region", None, None), "load_factor": ("axis", None, None),
+              "displacement": ("point", "time", "vector"), "damage": ("point", "time", None),
+              "reaction_force_per_depth": ("point", "time", "vector"), "stress": ("cell", "last", "split"),
+              "initial_damage": ("point", None, None)} for t in TYPES}
+
+
+def result_index(record, k) -> int:
+    """The result's load-factor index of the record's kept step ``k`` (its path point's number, counted from 1)."""
+    return int(record["path"]["points"][k]["index"]) - 1
+
 # ----------------------------------------------------------------------------- estimates and bounds
 
 def _graded_band(control, features):

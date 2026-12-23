@@ -269,7 +269,11 @@ def digests(result) -> dict:
 _EXPORT = {"node_coordinates": ("points", None, None), "triangles": ("cells", None, None),
            "triangle_regions": ("region", None, None), "edges": ("midpoints", None, None),
            "velocity": ("point", None, "vector"), "pressure": ("point", None, None)}
-EXPORT = {t: _EXPORT for t in TYPES}
+EXPORT = {**{t: _EXPORT for t in TYPES if t != TRANSIENT},
+          # in time: the result's (T, 6) connectivity on its vertices and edge midpoints; pressure at the vertices,
+          # one per step (no value at the first instant)
+          TRANSIENT: {**_EXPORT, "time": ("axis", None, None), "velocity": ("point", "time", "vector"),
+                      "pressure": ("point", "time[1:]", None)}}
 
 
 def record(result) -> dict:
