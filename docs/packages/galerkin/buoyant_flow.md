@@ -201,6 +201,10 @@ result.dynamic_viscosity, result.thermal_conductivity   # {region: (min, max)} a
   segment that holds T (at a tabulated temperature the segment above it, at the top end the last one).
   `values(temperature=...)` and `slopes(temperature=...)` refuse a temperature that is not finite, at or below 0 K
   or outside the range, and a value that is not finite and positive or of the wrong shape. Nothing is extrapolated.
+  A law from a table keeps the table's unit and property key (`unit`, `property_key`): a table in another unit
+  (a density table in kg/m^3 given as `dynamic_viscosity`) or of another property is refused before the solve, naming
+  both. A law from plain callbacks or points, and `SutherlandLaw`, has no unit: nothing checks that its values are in
+  Pa s or W/(m K).
 - **Air constants.** 1.716e-5 Pa s, 273.15 K and 110.4 K (commonly quoted for air, often attributed to White,
   *Viscous Fluid Flow*; not seen) agree with physmat's dry-air viscosity table (NBS Circular 564, stated uncertainty
   2 %) to 6.6e-4 at all 65 printed points from 200 to 1000 K; give them only in that range. galerkin holds no
