@@ -6,6 +6,7 @@ The supports move together with one rigid base translation along a fixed directi
 The response is found by superposing the lowest mass-normalized elastic modes of the
 P1 tetrahedral model with the consistent mass of ``structural_modes3d``.
 """
+import warnings
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -128,7 +129,9 @@ def _damping(omega, ratio, alpha, beta):
         if not np.all(np.isfinite(values) & (values > 0)):
             raise ValueError("modal_damping_ratio must be finite and positive")
         if np.any(values >= 1):
-            raise ValueError("modal_damping_ratio is a fraction of critical damping below 1; write 2 % as 0.02")
+            # The formulas hold for overdamped modes, so this is a warning: the usual cause is a percentage.
+            warnings.warn(f"modal_damping_ratio {values.max():.6g} is critical damping or more: the ratio is a fraction, so "
+                          "write 2 % as 0.02", stacklevel=3)
         return values
     alpha = optional_nonnegative_scalar(alpha, "mass_proportional_damping_coefficient")
     beta = optional_nonnegative_scalar(beta, "stiffness_proportional_damping_coefficient")
