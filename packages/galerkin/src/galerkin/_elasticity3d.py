@@ -3,7 +3,7 @@
 """Shared tetrahedral equilibrium and stress recovery with optional initial strain."""
 from collections.abc import Mapping
 
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 
 import numpy as np
 from scipy import sparse
@@ -91,6 +91,27 @@ def _factor(operator, spd=True):
         return _note(splu(operator) if spd else splu(operator, permc_spec=DEFAULT_ORDERING))
     except RuntimeError as exc:
         raise ValueError("singular supported elastic system") from exc
+
+
+def _free_block(matrix, free):
+    """``matrix[free][:, free]`` of a CSR matrix for increasing ``free``, with its indices sorted: the entries are
+    selected in one pass, without the intermediate row block, which is as large as the matrix itself."""
+    is_free = np.zeros(matrix.shape[0], dtype=bool)
+    is_free[free] = True
+    index = matrix.indices.dtype
+    counts = np.diff(matrix.indptr)
+    keep = is_free[matrix.indices]
+    keep &= np.repeat(is_free, counts)
+    kept = np.zeros(matrix.shape[0], dtype=matrix.indptr.dtype)
+    filled = np.flatnonzero(counts)
+    if len(filled):
+        kept[filled] = np.add.reduceat(keep, matrix.indptr[filled], dtype=kept.dtype)
+    out = type(matrix)((len(free), len(free)), dtype=matrix.dtype)
+    out.data = matrix.data[keep]
+    out.indices = (np.cumsum(is_free, dtype=index) - 1)[matrix.indices[keep]].astype(index, copy=False)
+    out.indptr = np.concatenate([np.zeros(1, kept.dtype), np.cumsum(kept[free], dtype=kept.dtype)])
+    out.sort_indices()
+    return out
 
 
 def preconditioner_option(value):
@@ -563,7 +584,29 @@ def elastic_moduli(mesh, youngs_modulus, poisson_ratio):
     return young, poisson, shear, lame
 
 
+#: tetrahedra per block of ``strain_stress``: its temporaries are several times its results
+STRESS_BLOCK = 65_536
+
+
 def strain_stress(mesh, displacement, gradients, shear, lame, thermal_strain=None):
+    """(T, 3, 3) strain and stress, computed in blocks of ``STRESS_BLOCK`` tetrahedra (each tetrahedron's numbers
+    do not depend on the block it is in)."""
+    count = len(mesh.tets)
+    if count <= STRESS_BLOCK:
+        return _strain_stress_block(mesh, displacement, gradients, shear, lame, thermal_strain)
+    strain = stress = None
+    for start in range(0, count, STRESS_BLOCK):
+        part = slice(start, start + STRESS_BLOCK)
+        values = _strain_stress_block(SimpleNamespace(tets=mesh.tets[part]), displacement, gradients[part],
+                                      shear[part], lame[part],
+                                      None if thermal_strain is None else thermal_strain[part])
+        if strain is None:
+            strain, stress = (np.empty((count, 3, 3), dtype=v.dtype) for v in values)
+        strain[part], stress[part] = values
+    return strain, stress
+
+
+def _strain_stress_block(mesh, displacement, gradients, shear, lame, thermal_strain):
     # The P1 basis gradients sum to zero. Form relative displacements first
     # to remove even a large rigid translation before taking the gradient.
     differences = displacement[mesh.tets[:, 1:]] - displacement[mesh.tets[:, :1]]
@@ -659,7 +702,7 @@ class ElasticEquilibrium:
             self.free_bodies = independent_bodies[self.free]
             self.num_bodies = int(bodies.max()) + 1
             self.prescribed[held] -= self.translation.ravel()[self.supports]
-        self.fixed_load = reduced[self.free][:, held] @ self.prescribed[held]
+        self.fixed_load = (reduced @ self.prescribed)[self.free]       # prescribed is zero off the held rows
         if not np.all(np.isfinite(reduced.data)) or not np.all(np.isfinite(self.fixed_load)):
             raise ValueError("elastic stiffness or prescribed displacement load exceeds floating-point range")
         self.spring = None
@@ -671,9 +714,9 @@ class ElasticEquilibrium:
             prescribed_scale = abs(self.stiffness) @ np.abs(self.prescribed[self.dofs])
             grouped_scale = np.bincount(self.dofs, weights=prescribed_scale, minlength=self.prescribed.size)
             self.prescribed_roundoff = 64 * np.finfo(float).eps * self._body_maximum(grouped_scale)
-        operator = reduced[self.free][:, self.free].tocsc()
+        operator = _free_block(reduced, self.free)
         if self.spring is not None and np.any(self.spring.unknown):
-            operator = self.spring.matrix(operator)
+            operator = self.spring.matrix(operator.tocsc())
         # Above the threshold a symmetric free block (no spring interface) that is positive definite by
         # what was checked (every supported component is one rigid body: no part hangs on a node or a
         # line; such an operator is refused above unless its parts are held), of a body that
@@ -695,7 +738,7 @@ class ElasticEquilibrium:
                 and (no_fallback or support_reach(mesh.nodes, self.supports) <= _REACH_LIMIT)
                 and (parts if springs is None    # the count on perfect ties alone, as before springs counted
                      else rigid_bodies(mesh, None if bonds is None else groups)) == components):
-            direct = (lambda: _refuse_factor(unknowns)) if no_fallback else (lambda: _factor(operator))
+            direct = (lambda: _refuse_factor(unknowns)) if no_fallback else (lambda: _factor(operator.tocsc()))
             if getattr(self, "preconditioner", "diagonal") == "amg":
                 build = _amg_builder(mesh, reduced, held, None if bonds is None else groups)
                 self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=_CORRECTION_LIMIT,
@@ -708,8 +751,8 @@ class ElasticEquilibrium:
             raise ValueError(_NO_FALLBACK.format(unknowns=unknowns, why="this system cannot be given to the "
                                                  "iteration (a spring interface, or parts joined by less than a face)"))
         else:
-            self.factor = (None if not self.free.size else _factor(operator) if self.spring is None
-                           else _factor(operator, spd=False))
+            self.factor = (None if not self.free.size else _factor(operator.tocsc()) if self.spring is None
+                           else _factor(operator.tocsc(), spd=False))
 
     def _body_maximum(self, grouped):
         """Free-equation infinity norm on each solid connected by perfect ties."""
