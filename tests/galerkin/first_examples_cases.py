@@ -10,6 +10,8 @@ own mesh and import what it uses. The exceptions are named below:
 - ``COMMANDS``: blocks that start other processes from the repository root.
 - ``SLOW``: blocks of 5 s or more, about four minutes together (seconds on Linux, one thread, 2026-12-23). They run
   with ``OPENPHYSICS_ALL_EXAMPLES=1`` only; all passed on that day.
+- ``ON_MAIN``: blocks of 5 s or more that run everywhere except in the fast tier of pull requests (``--fast``), so on
+  every main push.
 
 The Korean page holds the same code, apart from comments and the text it prints.
 """
@@ -28,9 +30,9 @@ ROOT = Path(__file__).resolve().parents[2]
 ENGLISH, KOREAN = ROOT / "docs/packages/galerkin", ROOT / "docs/locales/ko/pages/packages/galerkin"
 
 COMMANDS = {"transient_heat_independent_validation", "transient_heat_validation"}
-SLOW = {"adaptive2d": 50, "adaptive3d": 82, "differentiation": 8, "laminated_plate": 5, "shape_derivative": 5,
-        "shell": 10, "step_stress_tutorial": 8, "topology_optimization": 10, "topology_optimization3d": 16,
-        "transient_navier_stokes3d": 29}
+SLOW = {"adaptive2d": 50, "adaptive3d": 82, "differentiation": 8, "laminated_plate": 5, "shell": 10,
+        "topology_optimization": 10, "topology_optimization3d": 16, "transient_navier_stokes3d": 29}
+ON_MAIN = {"shape_derivative": 5, "step_stress_tutorial": 8}
 #: Korean pages that send the reader to the English one for the code
 WITHOUT_KOREAN_CODE = {"open-box", "panel_electrostatics", "two-ground"}
 #: pages that need an optional package or program
@@ -57,7 +59,9 @@ def files_of(page, folder):
     subprocess.run([*command, "-0", "make_bracket.geo"], cwd=folder, check=True, capture_output=True, timeout=60)
 
 
-def execute(name, folder, monkeypatch):
+def execute(name, folder, monkeypatch, config):
+    if name in ON_MAIN and config.getoption("fast", False):
+        pytest.skip("runs on main, not in the fast tier")
     if name in NEEDS:
         pytest.importorskip(NEEDS[name])
     if name == "step_stress_tutorial":
@@ -78,5 +82,6 @@ def tokens(code):
 
 def runs(first, last):
     """The pages to run whose name starts with a letter from ``first`` to ``last``."""
-    return [pytest.param(name, marks=ALL) if name in SLOW else name
+    marks = {**dict.fromkeys(SLOW, ALL), **dict.fromkeys(ON_MAIN, pytest.mark.slow)}
+    return [pytest.param(name, marks=marks.get(name, ()))
             for name in PAGES if name not in COMMANDS and first <= name[0] <= last]
