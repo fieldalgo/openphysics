@@ -24,6 +24,7 @@ export const KOREAN=Object.freeze({
  "W-PRESCRIBED-FLOW":"경계를 지나는 풀린 유량이 지정한 속도의 유량과 다름.",
  "W-SHAPE-DROPPED":"가는 조각 형상을 메시 전에 버림.",
  "W-SOUND-SPEED":"sqrt(E/rho)가 고체의 범위를 벗어남.",
+ "W-STEP-UNBOUNDED":"과도 study에 최대 시간 간격이 없어 저장 시각이 그대로 풀이의 시간 간격이 됨.",
  "W-STRAIN-LARGE":"선형 탄성에 비해 변형률이나 변위가 큼.",
  "W-TEMPERATURE-RANGE":"풀이 온도가 예상 범위를 벗어남.",
  "W-TIME-SCALE":"과도 해석의 시간 축척이 이상해 보임.",
