@@ -1327,8 +1327,11 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     sizes, accepted, rejected = [], 0, 0
     t = float(times[0])
     h = (times[1] - times[0]) * (1e-6 if time_stepping == "adaptive" else 1.0)
+    span = float(times[-1] - times[0])
     for target in times[1:]:
-        while t < target * (1 - 1e-14) - 1e-300:
+        # the end test is relative to the times' magnitude and span: target * (1 - 1e-14) is above a negative
+        # target, so the loop never ended for times below 0 (independent review, 2026-12-23)
+        while target - t > 1e-14 * max(abs(target), span):
             if time_stepping == "fixed":
                 h_step = target - t
             else:
