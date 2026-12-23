@@ -350,6 +350,8 @@ def run_transient_thermal(doc, verbose=True, *, mesh_limits=None):
     except (ValueError, RuntimeError) as exc:
         raise ValueError(f'physics.{name} ({PHYSICS}): {exc}') from exc
     solve_seconds = time.perf_counter()-started
+    from . import convection_corner
+    convection_corner.flag(doc, mesh, views.galerkin_heat_arguments(inputs), solution.temperature)
     printed = (doc.summary(), f'transient heat: {len(solution.time)} requested times; full histories retained')
     if has_natural_conditions_03(p):
         printed += (f'boundary layout {V2_03[1]}: per-step outward_prescribed_heat_rate_per_depth and '
