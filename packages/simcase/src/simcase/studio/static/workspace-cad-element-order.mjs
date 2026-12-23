@@ -81,6 +81,23 @@ export function orderNotes(doc,study,reply,stats){
 export const ELEMENT_MEANS={en:'Stresses are each tetrahedron\'s mean, and the largest listed is the largest mean: not a peak at a point or a node. At a stress concentration a tool that extrapolates the stress to the nodes reports more.',
  ko:'응력은 사면체마다의 평균이며, 표의 최댓값은 가장 큰 평균입니다. 한 점이나 절점의 최댓값이 아닙니다. 응력 집중부에서는 응력을 절점으로 외삽하는 도구가 더 큰 값을 보입니다.'};
 
+/**
+ * How a second-order run's elastic system was solved (version 16 section 15.5, the record's `solver`), {en, ko},
+ * or null when the record has none (a first-order record, or a server before it): by factorization, by an
+ * iteration with its preconditioner and count, or an iteration that a factorization then finished.
+ */
+export function recordSolverText(record){
+ const s=record?.solver;
+ if(!s||typeof s!=='object')return null;
+ const it=Number.isSafeInteger(s.iterations)&&s.iterations>0?s.iterations:0,f=s.factorized===true;
+ const pre={amg:['AMG','AMG'],diagonal:['diagonal','대각']}[s.preconditioner]??null;
+ const how=pre?{en:` with the ${pre[0]} preconditioner`,ko:`(${pre[1]} 전처리)`}:{en:'',ko:''};
+ if(it&&f)return {en:`Solved by factorization after ${n(it,'en')} iterations${how.en} that were not accepted.`,
+  ko:`반복 ${n(it,'ko')}회${how.ko}가 받아들여지지 않아 직접 분해로 풀었습니다.`};
+ if(it)return {en:`Solved by iteration${how.en}: ${n(it,'en')} iterations.`,ko:`반복${how.ko}으로 풀었습니다: ${n(it,'ko')}회.`};
+ if(f)return {en:'Solved by factorization.',ko:'직접 분해로 풀었습니다.'};
+ return null;
+}
 /** The order a run solved at, {en, ko}, or null for a first-order record (which has no element_order). */
 export function recordOrderText(record){
  const m=record?.mesh;

@@ -10,7 +10,7 @@ import {keptMapViewer,dropMapViewer} from './workspace-cad-map-viewers.mjs';
 import {cadText,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
-import {ELEMENT_MEANS,recordOrderText} from './workspace-cad-element-order.mjs';
+import {ELEMENT_MEANS,recordOrderText,recordSolverText} from './workspace-cad-element-order.mjs';
 import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT} from './workspace-cad-body-surface.mjs';
 
 export const STRUCTURAL_RECORD='cad-structural-v2';
@@ -202,6 +202,8 @@ export function mountStructureResults(host,record,state,{word}){
  // version 16 section 15.5: a run at second order says so
  const order=recordOrderText(record);
  if(order){const p=el('p',{className:'cad-structure-order'});cadText(p,order);box.append(p);}
+ const solver=recordSolverText(record);
+ if(solver){const p=el('p',{className:'cad-structure-solver'});cadText(p,solver);box.append(p);}
  const load=loadTimeText(record);
  if(load){const p=el('p',{className:'cad-structure-load'});cadText(p,load);box.append(p);}
  const {reactions,loads}=forceRows(record);
