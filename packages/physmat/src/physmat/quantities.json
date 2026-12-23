@@ -5048,6 +5048,28 @@
    "places": ["result"],
    "description": {"en": "Rotation at the stations along a member, from the element's exact field, Cartesian components (output).", "ko": "부재를 따라 놓인 계산점의 회전, 요소의 정확한 장에서 구함, 직교 좌표 성분(출력)."}
   },
+  "translational_spring_stiffness": {
+   "dimension": {"M": 1, "T": -2},
+   "unit": "N/m",
+   "menu": ["N/m", "N/mm", "kN/m", "kN/mm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["document", "api"],
+   "description": {"en": "Stiffness of an elastic support on one translation of a node, in global axes: force per metre of displacement.", "ko": "절점 병진 한 성분에 둔 탄성 지지의 강성(전역 축): 변위 1 m당 힘."}
+  },
+  "rotational_spring_stiffness": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "N m",
+   "menu": ["N m", "kN m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["document", "api"],
+   "description": {"en": "Stiffness of an elastic support on one rotation of a node, in global axes: moment per radian of rotation.", "ko": "절점 회전 한 성분에 둔 탄성 지지의 강성(전역 축): 회전 1 rad당 모멘트."}
+  },
   "mode_rotation": {
    "dimension": {"L": -1},
    "unit": "1/m",
@@ -6413,6 +6435,52 @@
   "optical_path_length": {"dimension": {"L": 1}, "unit": "m", "menu": ["m"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Optical path length: the refractive index integrated along a ray (output).", "ko": "광로 길이. 굴절률을 광선을 따라 적분한 값(출력)."}},
   "path_position": {"dimension": {"L": 1}, "unit": "m", "menu": ["m"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Vertices of the traced ray paths, one path after another (output).", "ko": "추적한 광선 경로의 꼭짓점, 경로를 차례로 이음(출력)."}},
   "front_position": {"dimension": {"L": 1}, "unit": "m", "menu": ["m"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Vertices of a crack front in order along it (output).", "ko": "균열 앞면의 꼭짓점, 앞면을 따라 차례로(출력)."}},
-  "front_arc_length": {"dimension": {"L": 1}, "unit": "m", "menu": ["m"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Length along a crack front from its first vertex (output).", "ko": "균열 앞면의 첫 꼭짓점부터 앞면을 따라 잰 길이(출력)."}}
+  "front_arc_length": {"dimension": {"L": 1}, "unit": "m", "menu": ["m"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Length along a crack front from its first vertex (output).", "ko": "균열 앞면의 첫 꼭짓점부터 앞면을 따라 잰 길이(출력)."}},
+  "axial_force": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "N",
+   "menu": ["mN", "N", "kN"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api", "result"],
+   "sign": {"axial_force": {"en": "Positive in tension.", "ko": "양수는 인장."}},
+   "description": {"en": "Force carried by the cross-section of a bolt at its pretension section.", "ko": "볼트의 예하중 단면이 전달하는 힘."}
+  },
+  "adjustment": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api", "result"],
+   "sign": {"adjustment": {"en": "Positive shortens the bolt.", "ko": "양수는 볼트를 짧게 함."}},
+   "description": {"en": "Relative normal displacement of the two sides of a pretension section: the length a bolt is tightened by.", "ko": "예하중 단면 두 면의 법선 방향 상대 변위. 볼트를 조인 길이."}
+  },
+  "mass": {
+   "dimension": {"M": 1},
+   "unit": "kg",
+   "menu": ["kg"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Mass of a rigid body carried by a reference point.", "ko": "기준점이 나르는 강체의 질량."}
+  },
+  "rotational_inertia": {
+   "dimension": {"M": 1, "L": 2},
+   "unit": "kg m^2",
+   "menu": ["kg m^2"],
+   "kind": "ordinary",
+   "rank": ["tensor"],
+   "domain": null,
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Inertia tensor of a rigid body about its centre of mass, at the reference point that carries it.", "ko": "강체의 질량 중심에 대한 관성 텐서. 질량 중심은 강체를 나르는 기준점에 있음."}
+  }
  }
 }
