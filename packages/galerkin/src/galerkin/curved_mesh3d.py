@@ -1,6 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Ten-node tetrahedra whose edges may be curved: the edge nodes are given, not taken at the midpoints."""
+import functools
 import itertools
 import math
 
@@ -26,9 +27,14 @@ def _bernstein(points):
     return factor * np.prod(points[:, None, :] ** _LATTICE[None], axis=2)
 
 
-_TO_BERNSTEIN = np.linalg.inv(_bernstein(_LATTICE / 3))
+# The three tables below are made at their first use: at import, their linear algebra would make the BLAS library take
+# its buffers (32 MB) in every process that imports galerkin.
+@functools.cache
+def _to_bernstein():
+    return np.linalg.inv(_bernstein(_LATTICE / 3))
 
 
+@functools.cache
 def _load_moments():
     """(10, 20): the integral over the reference tetrahedron of shape function a times Bernstein cubic k, exact."""
     def monomial(power):
@@ -46,9 +52,6 @@ def _load_moments():
     return out
 
 
-_LOAD_MOMENTS = _load_moments()
-
-
 def shape_derivatives(barycentric):
     """(Q, 10, 3) derivatives of the ten shape functions along the reference coordinates."""
     start, end = TET10_EDGES.T
@@ -59,7 +62,9 @@ def shape_derivatives(barycentric):
     return deriv @ _REFERENCE
 
 
-_LATTICE_DERIVATIVES = shape_derivatives(_LATTICE / 3)
+@functools.cache
+def _lattice_derivatives():
+    return shape_derivatives(_LATTICE / 3)
 
 
 def face_shapes(barycentric):
@@ -122,7 +127,7 @@ class CurvedMesh3D:
 
     def shape_volumes(self):
         """(T, 10) integrals of the ten shape functions over each curved tetrahedron (m^3), exact."""
-        return self._jacobian @ _LOAD_MOMENTS.T
+        return self._jacobian @ _load_moments().T
 
     def _gradients(self, selected, derivatives):
         """Gradients (t, Q, 10, 3) of the shape functions and the Jacobian determinant (t, Q) of the tetrahedra
@@ -144,6 +149,6 @@ def jacobian_coefficients(nodes, tets):
     out = np.empty((len(tets), 20))
     for first in range(0, len(tets), _CHUNK):
         s = slice(first, first + _CHUNK)
-        jacobian = np.einsum("tni,qnj->tqij", nodes[tets[s]], _LATTICE_DERIVATIVES)
-        out[s] = np.linalg.det(jacobian) @ _TO_BERNSTEIN.T
+        jacobian = np.einsum("tni,qnj->tqij", nodes[tets[s]], _lattice_derivatives())
+        out[s] = np.linalg.det(jacobian) @ _to_bernstein().T
     return out
