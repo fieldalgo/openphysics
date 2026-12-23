@@ -697,8 +697,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A second registration, also made before its results, checked by `tests/galerkin/test_fracture2d_thermal_retry.py`, does not replace the two unmet rows"
   - **Impact:** Crack-tip J-integral and stress intensity factors (2D): not established: "Not met, and reported rather than asserted"
 - **Item** ([Validation](../packages/galerkin/fracture2d.md#validation)): - loads that add (not met): with the shear reversed so the thermal and shear K_II add, J against (K_I² + K_II²)/E′ is 2.51e-3 (plane strain) and 3.92e-3 (plane stress), within 2e-2, but a doubled thermal term in plane strain moves it only to 9.47e-3, not above 2e-2, so this check does not detect that fault
-  - **Cause:** not documented
-  - **Next action:** not documented
+  - **Cause:** "doubling the thermal terms raises J by 0.620 and (K_I² + K_II²)/E′ by 0.633 of the correct J, so their difference hardly moves"
+  - **Next action:** "The same fault is caught by the first registration's checks"
   - **Impact:** Crack-tip J-integral and stress intensity factors (2D): not established: "loads that add (not met)"
 
 ### [frame3d.md](../packages/galerkin/frame3d.md)

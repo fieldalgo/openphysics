@@ -15,8 +15,8 @@ alpha) must move an intercept above 1e-10 in every plane and mesh.
 R4, J against K with loads that add. T4 (h_tip = a/64, annulus (0.2a, 0.6a)) with the remote shear reversed,
 tau = -10 MPa, so that the thermal and the shear K_II have the same sign: linearity of K at most 1e-10, and
 |J - (K_I^2 + K_II^2)/E'| / |J| at most 2e-2, both planes. Of the registered injections (the thermal terms'
-factor -1, 2, 0), -1 and 0 are caught and asserted here; 2 is not caught in plane strain, and its registered
-assertion is in test_fracture2d_thermal_retry_registered.py.
+factor -1, 2, 0), -1 and 0 are caught and asserted here; 2 is not caught in plane strain: it
+raises J and (K_I^2 + K_II^2)/E' almost alike. test_fracture2d_thermal.py's (c2) and (c3) catch that fault.
 """
 import numpy as np
 import pytest
