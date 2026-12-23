@@ -12,6 +12,7 @@ Constraints: prescribed displacement components with a value per time instant, a
 each a set of nodes whose one Cartesian component shares a single unknown (a face kept plane and
 free to move: its equation is the zero resultant of that component on the group).
 """
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -23,7 +24,7 @@ from ._creep import CreepConvergenceError, CreepSolid, GarofaloCreep
 from ._creep import array as _array
 from ._creep import scalar as _scalar
 from ._elasticity3d import applied_load, element_geometry
-from ._history3d import Constraints, strain_operator
+from ._history3d import Constraints, stiff_layer, strain_operator
 from .mesh3d import Mesh3D
 
 __all__ = []
@@ -34,6 +35,10 @@ __all__ = []
 # internal force itself is rounding noise and the relative test cannot be met).
 _ROUNDING_FLOOR = 16.0 * np.finfo(float).eps
 _ONE = np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0])
+
+
+class CreepLayerWarning(UserWarning):
+    """A thin part that bends has too few linear tetrahedra through its thickness and is far too stiff."""
 
 
 @dataclass(frozen=True)
@@ -142,7 +147,7 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
     stress-free solution the internal force is rounding noise and the relative test cannot be met. It
     can also end a step earlier than the relative test when relative_tolerance is set below rounding
     (such as 1e-14). A step that meets neither within max_iterations raises CreepConvergenceError
-    (last_displacement).
+    (last_displacement). Issues one CreepLayerWarning when a thin body bends with fewer than 8 cells through it.
     """
     if not isinstance(mesh, Mesh3D):
         raise TypeError("3D creep takes a galerkin.Mesh3D")
@@ -216,7 +221,11 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
         work[k] = (work[k - 1] if k else 0.0) + dw
         r = internal - external
         reaction[k, model.constrained] = r[model.constrained]
-    return Creep3DHistory(t.copy(), disp.reshape(count, -1, 3), strain, stress, inelastic, resist, pe, work,
+    disp = disp.reshape(count, -1, 3)
+    found = stiff_layer(mesh, {"the body": np.arange(n_t)}, disp, strain)
+    if found:
+        warnings.warn(found, CreepLayerWarning, stacklevel=2)
+    return Creep3DHistory(t.copy(), disp, strain, stress, inelastic, resist, pe, work,
                           reaction.reshape(count, -1, 3), tuple(histories))
 
 
