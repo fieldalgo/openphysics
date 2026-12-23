@@ -180,7 +180,7 @@ test('R2: the setters refuse values outside their form in named words before the
  assert.throws(()=>V.setElementOrder(d,'0'),{message:'The element order is 1 or 2.'});
  assert.throws(()=>V.setMaterialValue(c,'pzt4','mass_density','-7500 kg/m^3'),{message:'Mass density ρ must be positive.'});
  assert.throws(()=>V.setSupport(c,'left','pinned'),{message:'A support is fixed or roller.'});
- assert.throws(()=>V.setElectrodePotential(d,'z1','1 A'),{message:'A is not a unit of electrode voltage (V, mV, kV).'});
+ assert.throws(()=>V.setElectrodePotential(d,'z1','1 A'),{message:'A is not a unit of electrode voltage (V, mV, kV, uV).'});
  assert.throws(()=>V.setGroundElectrodes(d,'z0'),{message:'Add Piezoelectric modes (3D) first (Ground electrodes).'});
  assert.deepEqual([a,b,c,d].map(text),before);
 });
