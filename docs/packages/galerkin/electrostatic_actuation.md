@@ -143,7 +143,8 @@ R12: resolution was first judged by the edges on the surface alone; with a coars
 elements on both sides count now. **Too high** remains possible where long ripples decide and the mesh is coarse: without any resolved
 ripple the limit is at most 0.5 % too high in a uniform state (g/H about 0.6), by the equation per wavelength.
 
-R8: a rippling layer takes longer because the limit over all motions of the mesh is located as well.
+R8: a rippling layer takes longer because the limit over all motions of the mesh is located as well. No change is planned: seeing
+both limits is worth the time.
 
 Tests: `tests/galerkin/test_electrostatic_actuation.py`, fast and slow parts.
 
@@ -158,8 +159,13 @@ Tests: `tests/galerkin/test_electrostatic_actuation.py`, fast and slow parts.
   the same state.
 - **What the ripple limit does not cover.** It was checked against an independent reference in uniform states only, not in bent ones.
   Points within two surface edges of a corner of more than 30° are left out, because the field or the stress is singular there
-  (`surface_edges_near_corners`). One longest edge counts for the whole surface: on a graded mesh, waves between two fine and two
+  (`surface_edges_near_corners` of `surface_edge_count`). One longest edge counts for the whole surface: on a graded mesh, waves between two fine and two
   coarse edges are judged by neither part. The model has no surface tension, which would select a wavelength in reality.
+- **Soft solids with corners do not converge.** The field at a sharp corner grows without bound as the mesh is refined, and a soft
+  material gives way there. A square of 10 µm, 1 MPa, held on top 10 µm above the ground, gave 1440, 1055, 1013 and 919 V with
+  elements of 5, 2.5, 1.7 and 1.25 µm. Compare two meshes when the surface has corners, and do not use a limit on which they
+  disagree; round the corner if its radius is known. Stiff solids are not affected: what counts is εV²/(2g²E), 0.05 here and
+  5e-7 for a silicon beam of 100 × 2 µm over 1 µm.
 - Between the mesh's own limit and the usable one, the discrete equations are already unstable to motions of single elements. The
   curve follows the smooth equilibrium there.
 - Two maxima of V within one arc step would be missed; reduce `arc_step` if in doubt.
