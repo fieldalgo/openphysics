@@ -72,6 +72,9 @@ def record(result) -> dict:
     values = [["Mesh of the full cell", f"{s['mesh']['nodes']} nodes, {s['mesh']['triangles']} triangles", None],
               ["Cell width", size[0], "m"], ["Cell height", size[1], "m"]]
     values += [[f"Area share of {name}", region["fraction"], None] for name, region in s["regions"].items()]
+    sides = s.get("cell_sides", {"material_change_share": {}})
+    values += [[f"Share of the sides normal to {axis} where the repeated cell changes material", share, None]
+               for axis, share in sides["material_change_share"].items() if share > 0]
     values.append(["Largest |C − Cᵀ| over the largest |C|", s["relative_asymmetry"], None])
     return {"mesh": solids.mesh_record(result), "fields": fields, "default_field": "region", "vector": None,
             "tables": [table], "values": values, "boundary": None, "balance": None, "history": None}
