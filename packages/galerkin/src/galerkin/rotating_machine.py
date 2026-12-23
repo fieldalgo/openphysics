@@ -43,6 +43,7 @@ from .core.backend import is_live
 from .core.checks import readonly_copy, uniform_step
 from .mesh import Mesh, refuse_untagged
 from ._public import ResultSurface, refuse_text
+from ._wording import told_apart
 
 __all__ = ["RotatingMachineResult", "RotatingMachineStaticResult", "RotorStepWarning", "solve_rotating_machine",
            "solve_rotating_machine_static"]
@@ -463,8 +464,9 @@ def _band(sides, radii):
     exact = np.pi*(r_out**2 - r_in**2)
     chord = 2*np.pi/len(sides[0].circle)                      # polygons of N sides fall short of the circles
     if not all(rings) or abs(area - exact) > max(2e-2, 2*(1 - np.sin(chord)/chord))*exact:
+        told = told_apart(area, exact)
         raise ValueError("integration_annulus_radii must be two node rings of the gap that enclose a full ring of "
-                         f"elements (band area {area:.6g} m^2 against {exact:.6g} m^2)")
+                         f"elements (band area {told[0]} m^2 against {told[1]} m^2)")
     return r_in, r_out
 
 
@@ -576,8 +578,9 @@ def machine_setup(rotor_mesh, stator_mesh, relative_permeability, permanent_magn
     rotor_circle, r_rotor = _circle(rotor_mesh, "rotor", True)
     stator_circle, r_stator = _circle(stator_mesh, "stator", False)
     if len(rotor_circle) != len(stator_circle) or abs(r_rotor - r_stator) > _ON_CIRCLE*r_stator:
-        raise ValueError(f"the sliding circles do not match: rotor {len(rotor_circle)} nodes at r = {r_rotor:.9g} m, "
-                         f"stator {len(stator_circle)} nodes at r = {r_stator:.9g} m")
+        told = told_apart(r_rotor, r_stator, spec=".9g")
+        raise ValueError(f"the sliding circles do not match: rotor {len(rotor_circle)} nodes at r = {told[0]} m, "
+                         f"stator {len(stator_circle)} nodes at r = {told[1]} m")
     sides = []
     for label, mesh, circle in (("rotor", rotor_mesh, rotor_circle), ("stator", stator_mesh, stator_circle)):
         mu, sigma, remanence = mats[label]
