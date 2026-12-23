@@ -1256,3 +1256,18 @@ def test_f36_f37_the_coverage_in_200_draws(case):
     draws = [b1_draw(case, seed) for seed in range(200)]
     assert all(members for _, members in draws)
     assert 184 <= sum(hit for hit, _ in draws) <= 197, sum(hit for hit, _ in draws)
+
+
+def test_f29_a_kink_inside_the_claimed_interval_is_caught_by_the_probe():
+    # y = max(a, 1) x: the fit ends at a = 1.009, the Jacobian sees the slope, but 2 standard errors below the
+    # estimate the model is flat; chi^2 rises 0.033 of its prediction on that side, so a is not determined
+    x = np.linspace(0.1, 1.0, 10)
+    y = 1.01 * x + np.random.default_rng(0).normal(0, 0.05, x.size)
+    result = fit({"parameters": [{"name": "a", "lower": 0, "upper": 3, "start": 1.5}],
+                  "data": [{"name": f"y{i}", "result": f"y[{i}]", "value": float(v), "sigma": 0.05}
+                           for i, v in enumerate(y)]}, model=lambda p: {"y": max(p["a"], 1.0) * x})
+    (a,) = result.parameters
+    assert result.status == "converged" and a["value"] > 1 and a["interval"] is None and "not determined" in a["flags"]
+    (probe,) = result.identifiability["probe"]
+    ratios = [s["observed"] / s["predicted"] for s in probe["sides"] if s["tested"]]
+    assert probe["verdict"] == "fail" and min(ratios) < 0.1
