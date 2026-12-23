@@ -13,8 +13,9 @@ under the motion:
   for a body of revolution about that axis. A facet of a surface of revolution has |v_hat . n| up to l_F/(2r) on a
   regular polygon prism and up to about l_F/(sqrt(3) r) on a triangle inscribed in a sphere (l_F the face's longest
   side, r the distance from the axis), so a face is accepted when max over its vertices |v . n| <= Omega l_F, i.e.
-  |v_hat . n| <= 2 l_F/(2r). A body that is not of revolution (a cube, an eccentric or tilted axis) has
-  |v_hat . n| of order 1 on faces much smaller than itself and is refused.
+  |v_hat . n| <= 2 l_F/(2r), and in any case while |v_hat . n| <= 0.3 at its vertices off the axis (so a coarse cube,
+  two triangles per face, is refused too). A body that is not of revolution (a cube, an eccentric or tilted axis)
+  has |v_hat . n| of order 1 on faces much smaller than itself and is refused.
 
 A moving body may not share a face with a conductor at rest or with another motion (a sliding contact).
 
@@ -41,6 +42,8 @@ from ._magnetostatics3d_common import region_mask as _region_mask
 from .mesh3d import Mesh3D
 
 TRANSLATION_TOLERANCE = 1e-9
+#: a rotating body's face is refused when |v_hat . n| exceeds this at a vertex off the axis, however large the face
+ROTATION_COSINE_LIMIT = 0.3
 
 _FACES = np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])      # face k is opposite vertex k
 
@@ -185,10 +188,15 @@ def check_motion(mesh: Mesh3D, motion, sigma: np.ndarray) -> Motion:
                 q = p[faces]                                        # (F, 3, 3)
                 n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
                 n /= np.linalg.norm(n, axis=1)[:, None]
-                vn = np.abs(np.einsum("fkd,fd->fk", np.cross(w, q - x0), n)).max(axis=1)
+                vk = np.abs(np.einsum("fkd,fd->fk", np.cross(w, q - x0), n))       # |v . n| at the vertices
                 h = np.max(np.linalg.norm(q - q[:, [1, 2, 0]], axis=2), axis=1)
-                ratio = vn / (abs(omega) * h)                       # accepted while <= 1
+                ratio = vk.max(axis=1) / (abs(omega) * h)           # accepted while <= 1
                 limit = np.ones(len(faces))
+                arm = np.linalg.norm(np.cross(axis / length, q - x0), axis=2)      # distance from the axis
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    cosine = np.where(arm > 0, vk / (abs(omega) * arm), 0.0).max(axis=1)
+                coarse = cosine > ROTATION_COSINE_LIMIT                # |v_hat . n| > 0.3: refused whatever the size
+                ratio = np.where(coarse, np.maximum(ratio, 1.0 + cosine), ratio)
         worst = int(np.argmax(ratio - limit)) if len(faces) else -1
         if worst >= 0 and ratio[worst] > limit[worst]:
             c = p[faces[worst]].mean(axis=0)
