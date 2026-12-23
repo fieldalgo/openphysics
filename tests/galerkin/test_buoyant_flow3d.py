@@ -727,3 +727,49 @@ def test_with_iterations_enough_the_stop_is_within_the_rounding_limit():
     found = [w for w in hot.warnings if w.startswith(ROUNDING)]
     assert found and "at least about" in found[0]
 
+
+# -- fluid entering without a prescribed temperature ------------------------------------------
+
+def _chimney(inlet_temperature=None, traction=False, forced=None):
+    """An air chimney 10 x 10 x 40 mm (2 x 2 x 8 cells), wall x0 heated by 26 W/m^2, wall x1 at 300 K, the ends
+    z0 and z1 open (or under a zero traction); ``forced`` prescribes that inflow velocity on z0 instead."""
+    a = AIR
+    mesh = cases.split_fluid_corners(cases.with_regions(box_mesh(0.01, 0.01, 0.04, 2, 2, 8), None), [0])
+    velocity = {t: (0.0, 0.0, 0.0) for t in ("x0", "x1", "y0", "y1")}
+    if forced is not None:
+        def profile(x):                              # zero on the walls, peak ``forced`` m/s
+            w = 16 * x[:, 0] * (0.01 - x[:, 0]) * x[:, 1] * (0.01 - x[:, 1]) / 0.01 ** 4
+            return np.stack([0 * w, 0 * w, forced * w], axis=1)
+        velocity["z0"] = profile
+    temperature = {"x1": 300.0, **({"z0": inlet_temperature} if inlet_temperature is not None else {})}
+    return solve_buoyant_flow_3d(
+        mesh, fluid_regions="fluid", mass_density=a["rho"], dynamic_viscosity=a["mu"], thermal_conductivity=a["k"],
+        volumetric_heat_capacity=a["rho"] * a["cp"], isobaric_expansion_coefficient=a["beta"],
+        reference_temperature=300.0, gravitational_acceleration=(0.0, 0.0, -9.81), prescribed_velocity=velocity,
+        traction={"z0": (0.0, 0.0, 0.0), "z1": (0.0, 0.0, 0.0)} if traction else None,
+        prescribed_temperature=temperature, inward_heat_flux={"x0": 26.0})
+
+
+INFLOW = "inflow without temperature"
+
+
+@pytest.mark.parametrize("traction", [False, True])
+def test_fluid_entering_without_a_temperature_is_warned_with_its_share(traction):
+    result = _chimney(traction=traction)
+    found = [w for w in result.warnings if w.startswith(INFLOW)]
+    print(found)
+    assert len(found) == 1 and "'z0'" in found[0] and "'z1'" not in found[0]
+    assert "1 of all the fluid entering" in found[0]
+
+
+def test_an_inlet_with_its_temperature_is_not_warned():
+    result = _chimney(inlet_temperature=300.0, traction=True)
+    assert not [w for w in result.warnings if w.startswith(INFLOW)]
+    assert result.warnings == ()
+
+
+def test_a_forced_inflow_without_a_temperature_is_warned():
+    result = _chimney(forced=1e-3, traction=False)
+    found = [w for w in result.warnings if w.startswith(INFLOW)]
+    # z0 is the forced inlet; the open top also takes fluid back in at this small forcing (warned too)
+    assert any(w.startswith(f"{INFLOW}: fluid enters through 'z0'") for w in found), found
