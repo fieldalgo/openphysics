@@ -23,7 +23,7 @@ python examples/simcase/published_problems.py felix_brick --fine          # 이 
 |---|---|---|---|---|---|---|
 | `conjugate_channel` | `thermal.conjugate2d` | Lienhard와 Lienhard, *A Heat Transfer Textbook*, v6.00, 식 7.63 | Nu = 5.385 | 5.412 | +0.5 % | 1 % |
 | `conjugate_square_duct` | `thermal.conjugate3d` | 같은 책, 표 7.4 | Nu = 3.608 | [아래](#충족하지-못한-것) | | 3 % |
-| `square_cylinder_shedding` | `flow.transient_navier_stokes2d` | Sohankar, Norberg, Davidson의 **계산**, Int. J. Numer. Meth. Fluids 26 (1998), 표 IV | St 0.146, C_D 1.478, C_L의 rms 0.153 | 아직 판정 전, 들어 있는 메시에서 0.145, 1.576, 0.206 | 그 메시에서 −1.0, +6.7, +35 % | 3, 3, 10 % |
+| `square_cylinder_shedding` | `flow.transient_navier_stokes2d` | Sohankar, Norberg, Davidson의 **계산**, Int. J. Numer. Meth. Fluids 26 (1998), 표 IV | St 0.146, C_D 1.478, C_L의 rms 0.153 | 0.1470, 1.511, 0.190 | +0.7, +2.3 %; [마지막은 미충족](#충족하지-못한-것) | 3, 3, 10 % |
 | `duct_startup` | `flow.transient_navier_stokes3d` | 닫힌 식, 이중 푸리에 급수 | 0.05, 0.1, 0.2초의 유량: 0.02273, 0.03052, 0.03450 | 0.02257, 0.03070, 0.03488 | −0.7, +0.6, +1.1 % | 2 % |
 | 같은 문제 | | | 가운데 속도: 0.04314, 0.06226, 0.07209 | 0.04255, 0.06262, 0.07289 | −1.4, +0.6, +1.1 % | 2 % |
 | `silicon_diode` | `semiconductor.steady2d` | Van Zeghbroeck, *Principles of Semiconductor Devices*, 예제 4.4, 이상 다이오드 식 | 40.7 µA | 39.96 | −1.8 % | 3 % |
@@ -38,6 +38,7 @@ python examples/simcase/published_problems.py felix_brick --fine          # 이 
 |---|---|---|---|
 | M2: 정사각 덕트의 누셀트 수가 3.608의 3 % 이내 | 60 W/(m K)인 벽에서 4.198, +16.4 % | **등록, 미충족** | 15 W/(m K)에서 3.671, +1.7 % |
 | M8: L자 뼈대의 좌굴 하중이 1.088 N(당김)과 0.680 N(밂)의 2 % 이내, Code_Aster V3.01.105 (SSLL105) | 당김은 "no positive load factor"로 거부, 밂은 1.648 N | **등록, 미충족** | |
+| M3: 정사각 기둥 뒤에서 양력 계수의 rms가 0.153의 10 % 이내 | 0.190, +24 % | **등록, 미충족** | |
 
 **덕트.** 처음 문서의 벽은 열을 너무 잘 전했습니다. 60 W/(m K)인 벽을 따라 열이 멀리 흘러 28 mm 길이 안에서 온도 분포가 자리 잡지 못하고, 비교하는
 곳에서 물이 받는 열유속이 벽에 넣은 열보다 13 % 적습니다. 들어 있는 문서의 벽은 15 W/(m K)입니다. 이 소프트웨어 없이 따로 푼 단면의 값은 그 벽에서 3.583,
@@ -46,6 +47,9 @@ python examples/simcase/published_problems.py felix_brick --fine          # 이 
 **L자 뼈대.** `mechanics.frame_buckling3d`는 굽힘 모멘트의 영향을 뺍니다. 그래서 옆으로 휘며 비틀리는 좌굴을 보지 못합니다
 ([다루는 범위](../galerkin/frame3d.md)). **이런 뼈대에서는 답이 훨씬 높게 나올 수 있습니다.** 여기서는 맞는 값이 0.68 N인데 경고 없이 1.65 N이 나왔습니다. 위의 두 뼈대처럼
 부재가 축력을 받는 곳에 쓰십시오. 이 문서는 넣지 않았습니다. 빠진 항이 들어오면 이 문제를 다시 판정합니다.
+
+**정사각 기둥 뒤의 양력.** 메시가 일부를 설명합니다. rms는 들어 있는 메시의 0.206에서 고운 메시의 0.190으로 줄었고 아직 줄어드는 중입니다. 나머지는 아직 설명하지 못합니다.
+더 고운 메시와 더 짧은 시간 간격을 풀어 보고 있으며, 판정은 바뀌지 않습니다.
 
 ## 참고
 

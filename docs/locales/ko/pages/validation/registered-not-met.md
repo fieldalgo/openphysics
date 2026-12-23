@@ -2091,6 +2091,10 @@
 
 ### [published_problems.md](../packages/simcase/published_problems.md)
 
+- **항목** ([결과](../packages/simcase/published_problems.md#결과)): 문서 (`published_….json`): `square_cylinder_shedding`; 종류: `flow.transient_navier_stokes2d`; 비교 대상: Sohankar, Norberg, Davidson의 **계산**, Int. J. Numer. Meth. Fluids 26 (1998), 표 IV; 공개된 값: St 0.146, C_D 1.478, C_L의 rms 0.153; 고운 메시: 0.1470, 1.511, 0.190; 차이: +0.7, +2.3 %; [마지막은 미충족](../packages/simcase/published_problems.md#충족하지-못한-것); 허용: 3, 3, 10 %
+  - **원인:** TODO
+  - **다음 조치:** TODO
+  - **영향:** TODO
 - **항목** ([충족하지 못한 것](../packages/simcase/published_problems.md#충족하지-못한-것)): 실행 전에 정한 기준: M2: 정사각 덕트의 누셀트 수가 3.608의 3 % 이내; 측정: 60 W/(m K)인 벽에서 4.198, +16.4 %; 판정: **등록, 미충족**; *사후*: 15 W/(m K)에서 3.671, +1.7 %
   - **원인:** "처음 문서의 벽은 열을 너무 잘 전했습니다."
   - **다음 조치:** "소프트웨어는 바꿀 것이 없습니다."
@@ -2099,6 +2103,10 @@
   - **원인:** "`mechanics.frame_buckling3d`는 굽힘 모멘트의 영향을 뺍니다."
   - **다음 조치:** "빠진 항이 들어오면 이 문제를 다시 판정합니다."
   - **영향:** 공개된 문제를 문서로 풀기: 열, 유동, 소자, 골조: 확립되지 않음: "M8: L자 뼈대의 좌굴 하중이 1.088 N(당김)과 0.680 N(밂)의 2 % 이내"
+- **항목** ([충족하지 못한 것](../packages/simcase/published_problems.md#충족하지-못한-것)): 실행 전에 정한 기준: M3: 정사각 기둥 뒤에서 양력 계수의 rms가 0.153의 10 % 이내; 측정: 0.190, +24 %; 판정: **등록, 미충족**; *사후*: 
+  - **원인:** TODO
+  - **다음 조치:** TODO
+  - **영향:** TODO
 
 ### [semiconductor2d.md](../packages/simcase/semiconductor2d.md)
 
