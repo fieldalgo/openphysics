@@ -572,3 +572,20 @@ def test_the_command_line_prints_the_coefficient_and_counts_the_runs_warnings(tm
     assert "warnings raised by the run:" in out and "W-ABSORPTION-PLANE-WAVE" in out
     assert main(["run", "--strict", str(plain), "--out", str(tmp_path / "strict_out")]) == 3
     assert (tmp_path / "strict_out" / "summary.json").exists()
+
+
+# ---- review 2026-12-23: the plane-wave check at a node of the standing wave ---------------------------------
+
+@pytest.mark.parametrize("quarter,drive", [(1, {}), (2, PRESSED)])
+def test_a_plane_wave_at_a_node_still_gives_its_number(quarter, drive):
+    """54 mm of air on a rigid end, no foam: at c / 4L the velocity-driven boundary is a pressure node, at c / 2L the
+    pressure-driven one a velocity node. The spread was divided by the near-zero mean (27,200 % at the pressure node)
+    and gave null with "not a plane wave"; over the incident amplitude |p + rho c v| / 2 the wave is plane, and
+    nothing is absorbed."""
+    tree = layer("2d", **{f"{SOUND}.porous_regions": None, **drive,
+                          f"{SOUND}.frequency": f"{quarter * AIR.c / (4 * 0.054):.6f} Hz"})
+    tree["geometry"]["components"]["layer"]["features"] = []
+    result = solve(tree)
+    (a,) = coefficients(result)
+    assert a is not None and abs(a["value"]) <= 1e-9, a
+    assert [d.code for d in result.doc.diagnostics if d.code == "W-ABSORPTION-PLANE-WAVE"] == []
