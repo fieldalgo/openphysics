@@ -12,6 +12,8 @@ LARGEST_ROTATION = 0.3
 LARGEST_STRAIN = 0.05
 #: of a plate's thickness; linear theory is then about 10 % off when the edges cannot move in
 LARGEST_DEFLECTION = 0.5
+#: how far large-deformation theory may take the deflection from the linear one, either way
+LARGEST_CHANGE = 0.1
 #: the part of the volume that must be above a bound, so that one cell at a singular corner is not enough
 LEAST_PART = 0.01
 
@@ -89,3 +91,30 @@ def note_plate(doc, deflection) -> None:
             "surface: where the edges cannot move in, the deflection is about 10 % too large at half the thickness and 30 to 45 % "
             "at one thickness. Check the loads and units, or use a 3D body of mechanics.hyperelasticity3d, which follows large "
             "deformation")
+
+
+def note_stretching(doc, mesh, displacement, inputs, *, plane=None, direct_fallback=True) -> None:
+    """Append the diagnostic when ``galerkin.large_deflection`` takes the deflection more than ``LARGEST_CHANGE`` away from the
+    linear one, unless the document has it already. ``inputs``: the solver's arguments; a support that moves is not judged."""
+    from galerkin.large_deflection import large_deflection_ratio
+    held = inputs["prescribed_displacement"]
+    if any(d.code == CODE for d in doc.diagnostics) or any(float(value) for value in held.values()):
+        return
+    try:
+        ratio = large_deflection_ratio(mesh, displacement, youngs_modulus=inputs["youngs_modulus"],
+                                       poisson_ratio=inputs["poisson_ratio"], prescribed_displacement=held, plane=plane,
+                                       direct_fallback=direct_fallback)
+    except ValueError:                                          # the second solve did not converge: the result stands unjudged
+        return
+    if abs(ratio - 1) <= LARGEST_CHANGE:
+        return
+    if ratio < 1:
+        what = f"about {ratio:.2g} times this one: the body stiffens as it stretches"
+    elif ratio < 2:
+        what = f"about {ratio:.2g} times this one: the thrust of the load softens the body"
+    else:
+        what = "many times this one, or the body buckles or snaps through under this load"
+    add(doc, CODE, f"physics.{next(iter(doc.si['physics']))}",
+        f"small-strain theory leaves out how the deflection changes the stretching of the body. The deflection of "
+        f"large-deformation theory is {what}. Check the loads and units, or use "
+        f"{'mechanics.hyperelasticity3d' if plane is None else 'a 3D body of mechanics.hyperelasticity3d'}")
