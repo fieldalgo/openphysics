@@ -33,6 +33,8 @@ import time
 
 import pytest
 
+from forked_python import ForkedPython
+
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = ROOT / "examples"
 PACKAGE_SOURCES = sorted(p / "src" for p in (ROOT / "packages").iterdir() if (p / "src").is_dir())
@@ -109,7 +111,10 @@ def workspace(tmp_path_factory):
     work = tmp_path_factory.mktemp("examples")
     shutil.copytree(EXAMPLES, work / "examples", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     (work / "run").mkdir()
-    return {"root": work, "cwd": work / "run", "done": set(), "seconds": {}}
+    python = ForkedPython(_environment()) if sys.platform == "linux" else None
+    yield {"root": work, "cwd": work / "run", "done": set(), "seconds": {}, "python": python}
+    if python is not None:
+        python.close()
 
 
 def _environment():
@@ -124,9 +129,12 @@ def _environment():
 def _run(workspace, *command):
     started = time.perf_counter()
     try:
-        completed = subprocess.run([sys.executable, *map(str, command)], cwd=workspace["cwd"],
-                                   env=_environment(), capture_output=True, text=True,
-                                   encoding="utf-8", errors="replace", timeout=TIMEOUT_S)
+        if workspace["python"] is not None:              # a process of its own, forked after NumPy, SciPy, Matplotlib
+            completed = workspace["python"].run(command, cwd=workspace["cwd"], timeout=TIMEOUT_S)
+        else:
+            completed = subprocess.run([sys.executable, *map(str, command)], cwd=workspace["cwd"],
+                                       env=_environment(), capture_output=True, text=True,
+                                       encoding="utf-8", errors="replace", timeout=TIMEOUT_S)
     except subprocess.TimeoutExpired as exc:
         pytest.fail(f"{command[0]} did not finish within {TIMEOUT_S:.0f} s\n{exc.stderr or ''}")
     seconds = time.perf_counter() - started
