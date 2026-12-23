@@ -491,7 +491,8 @@ _LOW_STRENGTH = 1e-4
 
 
 def _warn_units(layers, strengths, stacklevel):
-    """UserWarning (at the caller) when a strength is implausibly small beside the ply's modulus, as when typed in MPa."""
+    """UserWarning (at the caller) when a strength is implausibly small or large beside the ply's modulus, as when it was
+    typed in MPa, or in GPa for MPa."""
     for i, (ply, k) in enumerate(zip(layers, strengths)):
         e1, e2, _, g12, *_ = _laminate_common.constants(ply)
         for name, modulus in zip(_STRENGTHS, (e1, e1, e2, e2, g12)):
@@ -499,6 +500,10 @@ def _warn_units(layers, strengths, stacklevel):
             if value < _LOW_STRENGTH * modulus:
                 warnings.warn(f"{name} = {value:g} Pa of ply {i} is below 1e-4 of its modulus ({modulus:g} Pa); "
                               "strengths are in Pa, so check that it was not given in MPa", UserWarning, stacklevel=stacklevel)
+                return
+            if value > modulus:
+                warnings.warn(f"{name} = {value:g} Pa of ply {i} is above its modulus ({modulus:g} Pa), a strain of more "
+                              "than 100 % at failure; check its unit", UserWarning, stacklevel=stacklevel)
                 return
 
 
