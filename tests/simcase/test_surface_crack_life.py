@@ -248,7 +248,7 @@ def test_a_crack_off_the_middle_of_the_width():
     crack = dict(shape="elliptical", normal="z", position=(1.0, 0, 0), semi_axes={"x": 1.0, "y": 1.0})
     apart = []
     for side in (6.0, 2.6, 2.3):
-        doc = document(crack, ((-4.0, 0, -4), (side, 2.5, 4)), 0.1, {}, PULL)
+        doc = document(crack, ((-4.0, 0, -4), (side, 2.5, 4)), min(0.1, 0.07 * (side - 1)), {}, PULL)
         front = run(doc, verbose=False).front
         apart.append(sl.two_points(front, (1.0, 0, 0), 1, 0, 1.0, 1.0, crack_life.vertices_used(front))[3])
     print(f"\nS13 {np.round(100 * np.array(apart), 2)} %")
