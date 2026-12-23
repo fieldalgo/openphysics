@@ -65,7 +65,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
-from . import _spd_solve
+from . import _curved_heat3d, _spd_solve
 from ._public import refuse_text
 from ._heat_balance import FloorOnlyAcceptance, balance_decision
 from ._tetra_materials import refuse_live_3d, region_property
@@ -75,6 +75,7 @@ from ._thermal3d import element_source, fully_prescribed_tag, natural_faces
 from ._thermal3d import regional_references as _regional_references
 from .core.checks import finite_scalar
 from .core.tets import refuse_subnormal_volumes, tet_gradients
+from .curved_mesh3d import CurvedMesh3D
 from .mesh3d import Mesh3D, MeshCheckError
 from .quadratic_mesh3d import QuadraticMesh3D
 from .core.solve import scipy_solve_dirichlet as _scipy_solve_dirichlet
@@ -186,11 +187,20 @@ def boundary_system(quad, samples, dof_labels, offsets):
     robin = sp.csr_matrix((n, n))
     for kind, faces, area, value in samples:
         lifted = quad.lift_faces(faces)
+        curved = isinstance(quad, CurvedMesh3D)
         if kind == "inward_heat_flux":
-            np.add.at(outward, lifted, -value * area[:, None] * FACE_LOAD)
+            np.add.at(outward, lifted, -value * _curved_heat3d.face_loads(quad, lifted) if curved
+                      else -value * area[:, None] * FACE_LOAD)
             continue
         h, temperature = value
         if h == 0:
+            continue
+        if curved:
+            rise = (temperature - offsets[dof_labels[lifted[:, 0]]])[:, None]
+            np.add.at(ambient, lifted, h * rise * _curved_heat3d.face_loads(quad, lifted))
+            entries = h * _curved_heat3d.face_masses(quad, lifted)
+            robin += sp.coo_matrix((entries.ravel(), (np.repeat(lifted, 6, axis=1).ravel(),
+                                                       np.tile(lifted, (1, 6)).ravel())), shape=(n, n))
             continue
         weighted_area = h * area
         np.add.at(ambient, lifted,
@@ -212,7 +222,10 @@ def convection_straddle(quad, samples, dof_reference):
         lifted = quad.lift_faces(faces)
         jump = dof_reference[lifted] - dof_reference[lifted[:, :1]]
         mixed = np.any(jump != 0, axis=1)
-        if mixed.any():
+        if mixed.any() and isinstance(quad, CurvedMesh3D):
+            mass = _curved_heat3d.face_masses(quad, lifted[mixed])
+            np.add.at(rates, lifted[mixed], value[0] * np.einsum("fj,fji->fi", jump[mixed], mass))
+        elif mixed.any():
             np.add.at(rates, lifted[mixed], (value[0] * area[mixed])[:, None] * (jump[mixed] @ FACE_MASS))
     return rates
 
@@ -348,6 +361,9 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     """Solve -div(k grad T) = Q with prescribed temperatures, inward flux and convection on the
     10-node space of ``mesh``.
 
+    ``mesh`` may be a ``CurvedMesh3D``: then that is the space, and its curved elements and faces
+    are integrated by quadrature (``_curved_heat3d``) in place of the closed forms.
+
     The inputs are ``solve_steady_heat_3d``'s (SI numbers; ``thermal_conductivity`` and
     ``heat_source_density`` constant on each tetrahedron; ``inward_heat_flux`` {exterior face tag:
     W/m^2}; ``convection`` {exterior face tag: (h W/(m^2 K), ambient K)}), except
@@ -374,10 +390,11 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
                         ("heat_source_density", heat_source_density), ("inward_heat_flux", inward_heat_flux),
                         ("convection", convection)):
         refuse_text(name, value)
-    if not isinstance(mesh, Mesh3D):
+    curved = isinstance(mesh, CurvedMesh3D)
+    if not curved and not isinstance(mesh, Mesh3D):
         raise TypeError("solve_steady_heat takes a galerkin.Mesh3D (use from_mesher)")
     try:
-        space_ = QuadraticMesh3D(mesh)
+        space_ = mesh if curved else QuadraticMesh3D(mesh)
     except MeshCheckError as exc:
         # The linear solver takes a mesh that fails its own check (two tags only, a sub-patch tag);
         # the ten-node space does not. Said first, before any other input is read, with what to do.
@@ -405,9 +422,10 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
         raise ValueError("each connected component of the mesh needs a Dirichlet node or positive convection; "
                          f"components {np.flatnonzero(~anchored).tolist()} have neither")
     fixed = np.array(sorted(fixed_values), dtype=int)
-    conduction = assemble(space_, k[:, None, None] * unit_stiffness(linear))
+    conduction = assemble(space_, k[:, None, None] * (_curved_heat3d.unit_stiffness(space_) if curved
+                                                      else unit_stiffness(linear)))
     load = np.zeros(size)
-    np.add.at(load, space_.tets, source[:, None] * unit_load(linear))
+    np.add.at(load, space_.tets, source[:, None] * (space_.shape_volumes() if curved else unit_load(linear)))
     # Regions of equal conductivity take their own references, as in the linear solver
     # (_thermal3d.regional_references): a dof takes the largest conductivity of its tetrahedra, and
     # the terms between regions enter by _cross_region_rates and convection_straddle.
@@ -420,7 +438,8 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
         dof_labels, offsets, regional, estimated = refined
     values = np.array([fixed_values[d] for d in fixed.tolist()])
     free = np.setdiff1d(np.arange(size), fixed)
-    centroid = basis_gradients(tet_gradients(linear)[0], np.full((1, 4), 0.25))[:, 0]       # (T, 10, 3)
+    centroid = (_curved_heat3d.centroid_gradients(space_) if curved                          # (T, 10, 3)
+                else basis_gradients(tet_gradients(linear)[0], np.full((1, 4), 0.25))[:, 0])
     solved = {}
 
     def attempt(offsets, final=False):

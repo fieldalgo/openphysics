@@ -138,7 +138,8 @@ JAX·PyTorch 값은 `TypeError`이며, 미분 경로는 JAX·PyTorch t를 준 �
 ### 10절점 사면체(`element_order=2`)
 
 `solve_steady_heat_3d(mesh, ..., element_order=2)`는 메시의 곧은 변 10절점 공간(`QuadraticMesh3D`: 메시
-절점 뒤에 변마다 절점 하나)에서 풉니다. 메시는 `Mesh3D.check`를 통과해야 합니다. 받는 입력은
+절점 뒤에 변마다 절점 하나)에서 풉니다. 메시는 `Mesh3D.check`를 통과해야 합니다. 그 자리에
+`CurvedMesh3D`를 주면 그 절점 그대로 풉니다([곡선 변](quadratic_elasticity3d.md#곡선-변)). 받는 입력은
 `thermal_conductivity`와 `heat_source_density`(상수, 영역 표, 사면체별 값), `inward_heat_flux`, `convection`,
 `preconditioner`입니다. `prescribed_temperature`의 면 태그는 그 면들의 꼭짓점과 변 절점을 모두 고정하고, 정수
 키는 10절점 자유도 하나입니다. 외부 변의 두 끝을 모두 적은 P1식 꼭짓점 사전은 그 사이 절점을 풀어 두므로
