@@ -419,9 +419,12 @@ def run_regions(doc, verbose=True):
         for target in (given, doc):
             target.diagnostics.append(warning)
     melted = result.region_arrays()["melted_area"][-1]
+    from .thermal_regions import covered_shapes
+    covered = covered_shapes(h, mesh)            # as the other region kinds report them
     printed = [doc.summary(), f"phase change on regions: {len(mesh.nodes)} nodes, {len(mesh.triangles)} triangles, "
                f"regions {list(mesh.region_names)}, {len(kw['time']) - 1} steps; melted area "
                + ", ".join(f"{r} {float(a):.6g} m^2" for r, a in zip(mesh.region_names, melted)),
+               *([f"shapes fully covered by later shapes (no triangles): {covered}"] if covered else []),
                *([warning.message] if warning is not None else [])]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
