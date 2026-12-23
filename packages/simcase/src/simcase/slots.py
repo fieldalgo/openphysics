@@ -521,6 +521,7 @@ def shared_slots() -> list[dict]:
            _refused("units", "E-KEY-UNKNOWN", UNITS_MESSAGE),
            _obj("display_units"), _leaf("display_units.*", "display_unit"),
            _obj("geometry", required=True), _obj("physics", required=True, keys="physics"), _obj("physics.*"),
+           _leaf("physics.*.accept", "accept"),
            _obj("mesh"), _obj("study"), _obj("results"),
            _leaf("study.type", "enum", values=["single", "sweep", "transient"]),
            _leaf("study.parameter", "path"), _leaf("study.values", "study_values"),
