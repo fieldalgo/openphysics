@@ -1180,9 +1180,10 @@ def _stokes():
             a, b, c, d = i * 5 + j, (i + 1) * 5 + j, i * 5 + j + 1, (i + 1) * 5 + j + 1
             tris += [[a, b, d], [a, d, c]] if (i + j) % 2 == 0 else [[a, b, c], [b, d, c]]
     bottom = np.array([[i * 5, (i + 1) * 5] for i in range(4)])
-    mesh = Mesh(nodes, np.array(tris), {}, {"bottom": bottom}, np.zeros(32, dtype=int), ["fluid"])
+    top = np.array([[i * 5 + 4, (i + 1) * 5 + 4] for i in range(4)])
+    mesh = Mesh(nodes, np.array(tris), {}, {"bottom": bottom, "top": top}, np.zeros(32, dtype=int), ["fluid"])
     return solve_stokes, dict(mesh=mesh, dynamic_viscosity=1e-3, prescribed_velocity={"bottom": (0.0, 0.0)},
-                              traction={"bottom": (0.0, 0.0)}, body_force_density=(1.0, 0.0))
+                              traction={"top": (0.0, 0.0)}, body_force_density=(1.0, 0.0))
 
 
 def _stokes_3d():
@@ -2010,7 +2011,7 @@ def _ec_tertiary():
         advection_velocity=lambda p: np.zeros((len(p), 2)), outflow_boundaries=("right",),
         bulk={"right": ElectrolyteBulk(concentration={"M": 100.0}, electric_potential=0.0)}, electrodes={"left": rx},
         transport="supporting-electrolyte", electrical_conductivity=1.0, prescribed_concentration={"top": {"M": 100.0}},
-        prescribed_electric_potential={"right": 0.0}, inward_species_flux={"bottom": {"M": 0.0}},
+        prescribed_electric_potential={"top": 0.0}, inward_species_flux={"bottom": {"M": 0.0}},
         species_source_density={"M": lambda p: np.zeros(len(p))}, initial_concentration={"M": 100.0},
         time=np.array([0.0, 1.0]))
 
