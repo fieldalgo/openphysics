@@ -28,6 +28,7 @@ import warnings
 
 import numpy as np
 from scipy.sparse import coo_matrix, diags
+from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
 from .mesh import Mesh
@@ -278,6 +279,8 @@ class _Film:
         self.size, self.node = len(unique), index.reshape(-1)
         self.tri = self.node[mesh.triangles]
         self._edges(prescribed, joined)
+        links = coo_matrix((np.ones(3 * len(self.tri)), (self.tri.ravel(), self.tri[:, [1, 2, 0]].ravel())), shape=(self.size, self.size))
+        self.pieces, self.piece = connected_components(links, directed=False)
 
     def _tag(self, tag, name):
         if tag not in self.mesh.boundary_edges:
@@ -400,6 +403,24 @@ class _Film:
             for i, j in ((a, b), (b, a)):
                 out += np.bincount(self.tri[:, i], weights=half * (0.75 * corner[:, i] + 0.25 * corner[:, j]), minlength=self.size)
         return out
+
+    def refuse_drained(self, couette, velocity, pc):
+        """A ring of film that is carried round and drains, with no supply, runs empty: its steady film fraction is not determined."""
+        if not self.joined:
+            return
+        seam = self.mesh.boundary_edges[self.joined[0]]
+        along = self.mesh.nodes[seam[:, 1]] - self.mesh.nodes[seam[:, 0]]
+        through = np.abs(along[:, 1] * velocity[0] - along[:, 0] * velocity[1])
+        carried = np.any(through > 1e-12 * np.linalg.norm(along, axis=1) * np.linalg.norm(velocity))
+        if not carried:
+            return
+        fed = np.zeros(self.pieces, dtype=bool)
+        fed[self.piece[couette.inflow > 0]] = True
+        fed[self.piece[self.fixed & (self.values > pc)]] = True
+        if not np.all(fed[self.piece[self.node[seam]]]):
+            raise ValueError("the film joined by periodic_tags has no supply: every prescribed edge is at the cavitation pressure and only "
+                             "drains, so the film runs empty and its steady film fraction is not determined. Prescribe a pressure above "
+                             'cavitation_pressure at a groove or a side, or use cavitation="reynolds", which assumes a flooded film')
 
     def volume(self, corner):
         """int of a corner-linear field over the part of each control volume in each triangle, (T, 3)."""
@@ -685,6 +706,7 @@ def solve_liquid_film(mesh, *, gap, dynamic_viscosity, prescribed_pressure, wall
     guess = np.zeros(film.size, dtype=bool)
     iterations = 0
     if cavitation == "mass-conserving":                     # the Swift-Stieber zone is a good first guess of the ruptured one
+        film.refuse_drained(couette, 0.5 * (walls[0] + walls[1]), pc)
         *_, guess, iterations = _complementarity(film, K, couette.matrix, source, zero, "reynolds", pc, guess)
     p, theta, slack, cavitated, more = _complementarity(film, K, couette.matrix, source, zero, cavitation, pc, guess)
     flows = _tag_flows(film, slack, couette, theta)

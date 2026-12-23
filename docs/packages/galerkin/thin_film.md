@@ -50,7 +50,8 @@ and warns below -101325 Pa, which takes your pressures as relative to one atmosp
 - An edge above the cavitation pressure is full film. **An edge at the cavitation pressure only drains.** The one supply there is what the walls carry in; it is flooded
   unless `prescribed_film_fraction` says otherwise.
 - `periodic_tags`: two edges that are translates of each other, joined: a full journal bearing unwrapped to `x = R theta`. `film_resultant(mesh, pressure=, direction=)` gives its
-  load components with `direction = (cos theta, sin theta)`.
+  load components with `direction = (cos theta, sin theta)`. A ring that is carried round with every prescribed edge at the cavitation pressure has no supply: with
+  `"mass-conserving"` it runs empty and is refused. Give a groove or a side a higher pressure, or use `"reynolds"`, which assumes a flooded film.
 - `absolute_pressure` is the ambient pressure of a gas film: `force` counts from it, flow rates are measured at it, and `mean_free_path` holds at it.
 
 ## Results
