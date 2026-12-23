@@ -962,3 +962,61 @@ def test_a_parameter_away_from_its_bound_is_not_at_it_whatever_the_gradient():
     assert driver._bound_side(p, 0.3, gradient=10.0, curvature=1.0) == 0     # 0.3 from the bound, move 10
     assert driver._bound_side(p, 1e-9, gradient=10.0, curvature=1.0) == -1   # on it, pressed outward
     assert driver._bound_side(p, 1e-9, gradient=-10.0, curvature=1.0) == 0   # on it, pulled inward
+
+
+# -- F31 a misfit without sigma (fit amendments 5 and 5b, point 4) -------------------------------------------------
+
+MISFIT_TAIL = "a local minimum or a wrong model; try other starts"
+
+
+def misfit_lines(result):
+    return [line for line in result.report().splitlines() if MISFIT_TAIL in line]
+
+
+def test_f31a_a_bump_fitted_without_sigma_from_its_local_minimum_is_flagged():
+    spec = bump_spec()
+    for row in spec["data"]:
+        row.pop("sigma")
+    result = fit(spec, model=bump)
+    assert result.status == "converged" and abs(result.parameters[0]["value"] + 2) < 0.3
+    gof = result.goodness_of_fit
+    assert gof["runs"]["probability"] < 0.01 or gof["explained"] <= 0
+    assert misfit_lines(result)
+
+
+FREQUENCY_T = np.linspace(0, 2, 20)
+FREQUENCY_Y = np.sin(15 * FREQUENCY_T) + np.random.default_rng(1).normal(0, 0.05, 20)
+
+
+def frequency_fit(start):
+    return fit({"parameters": [{"name": "w", "lower": 0, "upper": 40, "start": start}],
+                "data": [{"name": f"r{i}", "result": f"y[{i}]", "value": float(v)} for i, v in enumerate(FREQUENCY_Y)]},
+               model=lambda p: {"y": np.sin(p["w"] * FREQUENCY_T)})
+
+
+def test_f31c_the_reviews_local_minimum_of_a_frequency_is_flagged_and_the_optimum_is_not():
+    local, best = frequency_fit(5.0), frequency_fit(14.0)
+    assert local.status == best.status == "converged"
+    assert abs(local.parameters[0]["value"] - 5.0989) < 1e-3 and abs(best.parameters[0]["value"] - 15.0096) < 1e-3
+    assert local.goodness_of_fit["explained"] == pytest.approx(-0.806, abs=1e-3)
+    assert any("explained fraction" in line for line in misfit_lines(local))
+    assert best.goodness_of_fit["explained"] > 0.99 and misfit_lines(best) == []
+
+
+def misfit_count(seeds):
+    flagged = 0
+    for seed in seeds:
+        y = np.exp(-2 * T) + np.random.default_rng(seed).normal(0.0, SIGMA, T.size)
+        result = fit(exp_spec(y, sigma=None), model=decay)
+        assert result.status == "converged"
+        flagged += bool(misfit_lines(result))
+    return flagged
+
+
+def test_f31b_a_right_model_without_sigma_is_rarely_flagged():
+    assert misfit_count(range(100)) <= 4
+
+
+@pytest.mark.slow
+def test_f31b_a_right_model_without_sigma_is_rarely_flagged_in_400_draws():
+    assert misfit_count(range(400)) <= 10
