@@ -116,11 +116,12 @@ class DataProbe:
     datum's values (an array) at time ``t``. ``groups`` is ``{name: integer array}``, broadcast to a datum's value
     shape: each group of points (a region index per point) keeps its own scale. ``tolerance`` is ``{name: float}``,
     the integral of the datum over a step that changes the engine's state by its absolute tolerance. ``fixed``: the
-    steps are fixed, and are judged at the end of the run. ``stacklevel``: the frames from the engine function that
+    steps are fixed, and are judged at the end of the run. ``origin`` (s): the engine counts its steps from the start
+    of the run, and the data and the messages take ``origin`` plus the time it gives. ``stacklevel``: the frames from the engine function that
     calls the probe to its caller, for the warnings given during the run. ``active`` is false when there is nothing
     to probe."""
 
-    def __init__(self, data, groups=None, tolerance=None, fixed=False, stacklevel=2):
+    def __init__(self, data, groups=None, tolerance=None, fixed=False, stacklevel=2, origin=0.0):
         self.data = {}
         for name, (kind, value) in dict(data).items():
             if kind not in (RATE, LEVEL):
@@ -136,6 +137,7 @@ class DataProbe:
                 raise ValueError(f"{name}: a probed datum's tolerance is a positive number")
             self.tolerance[name] = value
         self.fixed = bool(fixed)
+        self.origin = float(origin)
         self.stacklevel = int(stacklevel)
         self._labels = {}                       # {name: (points,) group index, 0..G-1}
         self._largest, self._low, self._high = {}, {}, {}
@@ -162,9 +164,10 @@ class DataProbe:
         _, value = self.data[name]
         rows = []
         for s in times:
-            v = np.asarray(value(float(s)), dtype=float)
+            now = float(self.origin + s)
+            v = np.asarray(value(now), dtype=float)
             if not np.all(np.isfinite(v)):
-                raise ValueError(f"{name} is not finite at t = {float(s):.9g} s: a probed datum must be finite at "
+                raise ValueError(f"{name} is not finite at t = {now:.9g} s: a probed datum must be finite at "
                                  "every time of the run")
             rows.append(v)
         v = np.stack(rows)
@@ -370,7 +373,7 @@ class DataProbe:
             self._cut_warned.add(name)
             a, b = key[1]
             self._now.append(f"{name!r} switches often: {CUT_WARNING_COUNT} steps cut by the time-data probe within "
-                             f"the output interval [{_fmt(a)}, {_fmt(b)}] s, the latest from t = {_fmt(t)} s; give its "
+                             f"the output interval [{self._at(a)}, {self._at(b)}] s, the latest from t = {self._at(t)} s; give its "
                              "switching times as breakpoint_times, or its mean (the run goes on)")
         self._flush()
 
@@ -388,16 +391,20 @@ class DataProbe:
         if not (t0 - 1e-12 * max(abs(t0), 1.0) <= t <= t0 + h0):
             return ""
         if local:
-            return (f"; the time-data probe found {name!r} changing within the step from t = {_fmt(t)} s faster than "
+            return (f"; the time-data probe found {name!r} changing within the step from t = {self._at(t)} s faster than "
                     "its stage times resolve (a jump at a time that is not a breakpoint): give its switching times as "
                     "breakpoint_times")
         return (f"; the time-data probe found {name!r} not settling under {LOCALIZATION_HALVINGS} halvings of the step "
-                f"from t = {_fmt(t)} s (noise, or switching very often; a callable that returns random values cannot "
+                f"from t = {self._at(t)} s (noise, or switching very often; a callable that returns random values cannot "
                 "converge): give its switching times as breakpoint_times, or its mean")
 
     def summary(self):
         """``[(name, count, first time)]`` of the flagged steps, in the order they were first flagged."""
         return [(name, count, first) for name, (count, first) in self.flagged.items()]
+
+    def _at(self, t):
+        """A time of the run as a message gives it."""
+        return _fmt(self.origin + t)
 
     def _finish(self):
         if self._finished:
@@ -435,7 +442,7 @@ class DataProbe:
                 plural = "s" if count != 1 else ""
                 return f"{count} fixed step{plural}" if fixed else f"{count} step{plural} cut down to the step floor"
 
-            text = "; ".join(f"{name!r} in {steps(count)}, the first from t = {first:.6g} s"
+            text = "; ".join(f"{name!r} in {steps(count)}, the first from t = {self._at(first)} s"
                              for name, count, first in found)
             advice = (", or take shorter or adaptive steps" if fixed
                       else " (halving a step does not resolve a jump that is not at a breakpoint)")
@@ -444,7 +451,7 @@ class DataProbe:
                           "scale): " + text + "; give the switching times as breakpoints" + advice,
                           LoadResolutionWarning, stacklevel=stacklevel + 1)
         if self.noisy:
-            text = "; ".join(f"{name!r} in {count} step{'s' if count != 1 else ''}, the first from t = {first:.6g} s"
+            text = "; ".join(f"{name!r} in {count} step{'s' if count != 1 else ''}, the first from t = {self._at(first)} s"
                              f" (unresolved integral up to {largest:.3g})"
                              for name, (count, first, largest) in self.noisy.items())
             warnings.warn(f"time-dependent data do not settle under {LOCALIZATION_HALVINGS} halvings of a step "
@@ -455,6 +462,6 @@ class DataProbe:
         for name, (count, first, end) in self.changed.items():
             warnings.warn(f"{name!r} changed while the time-data probe took it as noise (it did not settle under "
                           f"{LOCALIZATION_HALVINGS} halvings of a step), in {count} window{'s' if count != 1 else ''} "
-                          f"of up to {NOISE_RETEST_STEPS} steps, the first within [{_fmt(first)}, {_fmt(end)}] s: "
+                          f"of up to {NOISE_RETEST_STEPS} steps, the first within [{self._at(first)}, {self._at(end)}] s: "
                           "steps there were not cut for it; give its switching times as breakpoint_times",
                           LoadResolutionWarning, stacklevel=stacklevel + 1)
