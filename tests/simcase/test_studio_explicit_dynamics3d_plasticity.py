@@ -28,6 +28,9 @@ from simcase.mechanics_explicit3d_examples import EXPLICIT_TAYLOR_BAR  # noqa: E
 from simcase.studio import app, model3d_api  # noqa: E402
 
 WAIT = 300.0
+#: about 6 s (a solve child and a direct run); slow, post hoc, to keep the default addition under 20 s: it runs in the
+#: full suite
+pytestmark = pytest.mark.slow
 
 
 def taylor():
