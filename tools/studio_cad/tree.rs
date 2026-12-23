@@ -45,7 +45,8 @@ fn norm(v: [f64; 3]) -> f64 {
 /// or 180. Otherwise the angle is atan2(s, c), with c = (trace − 1) / 2 and s half the length of the axial vector of
 /// R − Rᵀ, which is well conditioned everywhere, and the axis is that vector made unit. Near half a turn, where it
 /// vanishes, the axis is the longest column of (R + Rᵀ) / 2 − c I, which is (1 − c) a aᵀ, turned toward that vector.
-/// At exactly half a turn the axis's largest entry is positive (an axis and its opposite are then the same rotation).
+/// At exactly half a turn the axis's first nonzero entry is positive (an axis and its opposite are then the same
+/// rotation; version 13's readers require it).
 fn rotation(m: &M4) -> Option<Value> {
     let mut r = [[0.0; 3]; 3]; // r[col][row]
     for (col, out) in r.iter_mut().enumerate() {
@@ -79,11 +80,7 @@ fn rotation(m: &M4) -> Option<Value> {
         let longest = cols.iter().copied().max_by(|a, b| norm(*a).total_cmp(&norm(*b))).expect("three columns");
         let n = norm(longest);
         let mut a = [longest[0] / n, longest[1] / n, longest[2] / n];
-        let toward = a[0] * vee[0] + a[1] * vee[1] + a[2] * vee[2];
-        if toward < 0. || (toward == 0. && {
-            let k = (0..3).max_by(|&i, &j| a[i].abs().total_cmp(&a[j].abs()).then(j.cmp(&i))).expect("three entries");
-            a[k] < 0.
-        }) {
+        if a[0] * vee[0] + a[1] * vee[1] + a[2] * vee[2] < 0. {
             a = [-a[0], -a[1], -a[2]];
         }
         a
@@ -100,13 +97,15 @@ fn rotation(m: &M4) -> Option<Value> {
                     angle = whole;
                 }
             }
-            if angle == 180. {
-                axis[k] = 1.;
-            }
         }
     }
-    // a negative zero is written as 0 (adding 0 turns -0.0 into 0.0)
-    Some(json!({"axis": axis.map(|x| x + 0.), "angle": angle}))
+    // a negative zero is written as 0 (adding 0 turns -0.0 into 0.0); at half a turn, where an axis and its opposite
+    // are one rotation, the first nonzero entry is positive, as version 13's readers require
+    let mut axis = axis.map(|x| x + 0.);
+    if angle == 180. && axis.iter().find(|&&x| x != 0.).is_some_and(|&x| x < 0.) {
+        axis = axis.map(|x| -x + 0.);
+    }
+    Some(json!({"axis": axis, "angle": angle}))
 }
 
 /// How far a rigid placement's rotation may be from orthonormal (each entry of RᵀR − I) and its determinant from 1: the
@@ -281,10 +280,13 @@ mod tests {
                 assert!(angle > 0. && angle <= 180.);
             }
         }
-        // exactly half a turn about a slanted axis: the largest entry positive, whichever sign it came with
-        let m = rodrigues([0., -0.6, 0.8], 180., [0., 0., 0.]);
-        let (axis, angle) = read(&placement(&m));
-        assert!((angle - 180.).abs() < 1e-9 && axis[2] > 0. && (axis[1] + 0.6).abs() < 1e-9, "{axis:?} {angle}");
+        // exactly half a turn about a slanted axis: the first nonzero entry positive, whichever sign it came with
+        for a in [[0., -0.6, 0.8], [0., 0.6, -0.8], [-0.6, 0.8, 0.], [0.6, -0.8, 0.]] {
+            let m = rodrigues(a, 180., [0., 0., 0.]);
+            let (axis, angle) = read(&placement(&m));
+            let first = axis.iter().copied().find(|&x| x != 0.).expect("a nonzero entry");
+            assert!(angle == 180. && first > 0., "{a:?}: {axis:?} {angle}");
+        }
         // half a turn about the diagonal (1, -1, 0) / √2, as NIST-like AS1 places its bolts: no negative zero written
         let m = rodrigues([0.5f64.sqrt(), -(0.5f64.sqrt()), 0.], 180., [25., 75., -0.]);
         let p = placement(&m);
