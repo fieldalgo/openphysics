@@ -57,7 +57,7 @@ c = min(2 mu, 2 mu + 2 lambda)이고 lambda는 평면 응력 또는 평면 변�
 
 기준은 결과가 나오기 전에 프로젝트의 비공개 연구 노트에 등록했다. 시험: `tests/galerkin/test_adaptive_elasticity.py`,
 `test_crosscheck_skfem_adaptive_elasticity.py`, `test_adaptive_elasticity_rates.py`
-(`OPENPHYSICS_GALERKIN_ADAPTIVE_HEAVY=1`일 때만 돌며 5.5분). 정확해는 복소 퍼텐셜의 닫힌 식
+(`OPENPHYSICS_GALERKIN_ADAPTIVE_HEAVY=1`일 때만 도는 큰 시험은 5.5분). 정확해는 복소 퍼텐셜의 닫힌 식
 (`tests/galerkin/adaptive_elasticity_exact.py`)이고 galerkin 없이 유한차분으로 검산한다. 하중 없는 3π/2 모서리의
 모드 I(지수 0.5444837), 구멍 뚫린 판(Kirsch), 내압 고리, 응력이 매끄러운 강성 경계다. N은 노드 수, 기울기는
 N >= N_end/30인 풀이에 맞춘 값, I는 추정값 / 참 에너지 오차다.
