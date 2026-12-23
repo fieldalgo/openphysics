@@ -315,6 +315,23 @@ def test_c1_a_closed_cylinder_is_joined_and_an_almost_closed_one_refused(results
     assert (err.code, err.path) == ("E-DOMAIN", "geometry.domain.ymax") and "314.159265359" in str(err)
 
 
+@pytest.mark.parametrize("name", ["shell_modes3d", "shell_buckling3d"])
+def test_closed_is_read_by_the_modes_and_buckling_types(name):
+    """K1 and K2 of the ``closed`` key: the rounded and the exact circumference are one tube."""
+    data = _load("shell_cylinder_buckling")
+    data["mesh"]["subdivision_count"] = [4, 12]
+    p = _entry(data)
+    if name == "shell_modes3d":
+        del p["line_force_density"]
+        p.update(type=f"mechanics.{name}", mass_density="2700 kg/m^3")
+    exact = _solve(data)
+    data["geometry"]["domain"].update(ymin=-314, ymax=314.2)
+    p["surface"]["closed"] = True
+    rounded = _solve(data)
+    assert rounded.summary()["mesh"]["closed"] is True
+    assert {k: _digest(v) for k, v in rounded.arrays().items()} == {k: _digest(v) for k, v in exact.arrays().items()}
+
+
 def test_s1_the_summary_says_what_the_factors_mean(results, tmp_path):
     sheet, tube = results["plate_shear_buckling"], results["shell_cylinder_buckling"]
     s = sheet.summary()

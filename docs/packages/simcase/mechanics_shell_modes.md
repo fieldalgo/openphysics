@@ -80,8 +80,8 @@ the key they concern.
 
 **The grid.** Plates alternate their cell diagonals, unlike `mechanics.plate2d`, whose grid has them all in one direction; so
 the two signs of a shear give the same factor for an isotropic plate. The two types therefore have different triangles for
-the same cell count. A closed cylinder is written as for the [static type](mechanics_shell.md#keys): give the circumference
-to the picometre, or the document is refused with the numbers to write.
+the same cell count. A closed cylinder is written as for the [static type](mechanics_shell.md#keys), with
+`"closed": true` on the surface.
 
 **Size.** The whole structure is factored, so the limits are lower than for the static types: 65,000 triangles for
 plates and 20,000 for shells. On one thread the frequencies of a plate of 64,800 triangles took 143 s and 3.9 GB, those of a
