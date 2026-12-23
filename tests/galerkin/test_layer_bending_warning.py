@@ -114,3 +114,17 @@ def test_a_film_of_one_cell_on_a_resolved_substrate_is_silent_and_on_a_coarse_on
 def test_the_bilayer_of_the_warpage_tests_names_its_stiff_substrate():
     with pytest.warns(ViscoelasticLayerWarning, match=r"stiffest of a bonded stack, is 10 times .* about 2 linear"):
         wc.elastic("L1", wc.MOLD_GLASSY)
+
+
+@pytest.mark.parametrize("cells", [2, 4])
+def test_a_quarter_ring_bent_out_of_its_plane_is_reported_without_the_numbers_of_a_straight_bar(cells):
+    straight = box_mesh(np.pi/2, 1.0, 1.0, 8*cells, cells, cells)
+    angle, y, radius = straight.nodes[:, 0], straight.nodes[:, 1], 9.0 + straight.nodes[:, 2]
+    mesh = Mesh3D(np.stack([radius*np.sin(angle), y, radius*np.cos(angle)], axis=1), straight.tets,
+                  tagged_faces=straight.tagged_faces)
+    held = {(int(n), k): 0.0 for n in np.flatnonzero(angle == 0.0) for k in range(3)}
+    with pytest.warns(CreepLayerWarning, match="not one straight bar or plate") as caught:
+        solve_creep_history_3d(mesh, time=[0.0, 1.0], temperature=np.full((2, mesh.num_nodes), 300.0), youngs_modulus=E,
+                               poisson_ratio=NU, linear_expansion_coefficient=0.0, stress_free_temperature=300.0, law=None,
+                               prescribed_displacement=held, traction={"x1": (0.0, 1.0, 0.0)})
+    assert not re.search(r"about [\d.]+", str(caught[0].message))

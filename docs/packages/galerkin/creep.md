@@ -26,8 +26,10 @@ joins both to linear tetrahedra.
 > `CreepLayerWarning` names the part, its cells and the deflection to expect below 0.86; it does not change the result. It judges every connected
 > body that bends and is at least twice as long as thick (shorter ones deflect mostly in shear), measured along the normals of its own
 > faces, so a turned part counts too. In a bonded stack the whole is judged, and by itself only the layer that holds at least 80 % of the sum of E t³, so a
-> film of one cell on a well-meshed substrate is rightly silent. Not judged: curved parts whose thickness is not the extent along
-> one direction, and a stiff layer between softer ones that holds less than that share. Uniform stretching and shear are not affected.
+> film of one cell on a well-meshed substrate is rightly silent. A part that is not one straight bar or plate, a ring or
+> a bracket, is reported without numbers when it bends across its smallest extent, and not judged when it bends in its own
+> plane. Not judged either: a stiff layer between softer ones that holds less than that share. Uniform stretching and shear
+> are not affected.
 
 ## Constitutive law
 
