@@ -33,10 +33,23 @@ def _refuse(message, path, code="E-CONTRACT"):
     raise DocumentError(f"{path}: {message}", path=path, code=code)
 
 
-def note(doc, code, where, message):
+def note(doc, code, where, message, accept=None):
+    """Add a warning once; ``accept`` is the {code: reason} of the object it belongs to (a porous region's own, or
+    ``absorption``'s), which acknowledges it as a quantity's ``accept`` does."""
     from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
     if not any((d.code, d.path, str(d.message)) == (code, where, message) for d in doc.diagnostics):
-        doc.diagnostics.append(Diagnostic(code, where, message))
+        found = Diagnostic(code, where, message)
+        reason = (accept or {}).get(code)
+        doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+
+
+def accepted(doc, path, *keys):
+    """The {code: reason} of the object at ``path`` + ``keys`` of the document as written (``accept`` is not resolved)."""
+    at = doc.data
+    for key in (*path.split("."), *keys):
+        at = at.get(key) if isinstance(at, dict) else None
+    return (at or {}).get("accept") if isinstance(at, dict) else None
 
 
 # ----------------------------------------------------------------------------- slots
@@ -51,8 +64,10 @@ def slots(p, own_temperature):
             {"pattern": f"{e}.gas", "kind": "string", "required": True},
             {**at, "kind": "quantity", "quantity": "ambient_temperature", "forms": ["QS", "AV"]} if own_temperature else
             {**at, "kind": "refused", "code": "E-CONTRACT", "message": "the physics entry's own ambient_temperature holds here too"},
+            {"pattern": f"{e}.accept", "kind": "accept"},
             {"pattern": f"{p}.absorption", "kind": "structural", "forms": ["OBJECT"]},
-            {"pattern": f"{p}.absorption.at", "kind": "string", "required": True}]
+            {"pattern": f"{p}.absorption.at", "kind": "string", "required": True},
+            {"pattern": f"{p}.absorption.accept", "kind": "accept"}]
 
 
 # ----------------------------------------------------------------------------- validation
@@ -135,7 +150,7 @@ def _check_range(doc, p, path, region, regions, frequencies):
         texts = [str(w.message) for w in caught]
         said += [f"at {f:.6g} Hz: {text}" if text.startswith("frequency") else text for text in texts]
     for message in said:
-        note(doc, "W-POROUS-RANGE", where, message)
+        note(doc, "W-POROUS-RANGE", where, message, accepted(doc, path, "porous_regions", region))
 
 
 def gas_of(doc, p, region):
@@ -192,7 +207,8 @@ def check_mesh(doc, p, regions, nodes, cells, cell_regions, region_names, freque
         rho, bulk = _fluid(doc, p, regions, region, f)
         k = abs(2 * np.pi * f * np.sqrt(rho / bulk))
         if k * step > limit * (1 + 1e-9):
-            note(doc, "W-POROUS-MESH", "mesh.element_size",
+            note(doc, "W-POROUS-MESH", "mesh.element_size", accept=accepted(doc, f"physics.{next(iter(doc.data['physics']))}", "porous_regions", region),
+                 message=
                  f"at {f:.6g} Hz the longest element edge in the porous region {region!r}, {step * 1e3:.3g} mm, is {k * step:.3g} times "
                  f"1/|k| of the material (at most {limit:g}): use elements with edges of at most {limit / k * 1e3:.3g} mm there")
 
@@ -256,11 +272,11 @@ def absorption(doc, path, at, frequencies, pressures, mean, velocity, impedance,
         values, centre, scale = (velocities[j], v, impedance) if held else (p, m, 1.0)
         spread = float(scale * np.abs(values - centre).max() / incident)
         if f > cut_on:
-            note(doc, "W-ABSORPTION-PLANE-WAVE", f"{path}.absorption",
+            note(doc, "W-ABSORPTION-PLANE-WAVE", f"{path}.absorption", accept=accepted(doc, path, "absorption"), message=
                  f"at {f:.6g} Hz, above the first cut-on of {at!r}, {cut_on:.6g} Hz, a second wave can travel there: "
                  "sound_absorption_coefficient assumes a plane one")
         if spread > LARGEST_VARIATION:
-            note(doc, "W-ABSORPTION-PLANE-WAVE", f"{path}.absorption",
+            note(doc, "W-ABSORPTION-PLANE-WAVE", f"{path}.absorption", accept=accepted(doc, path, "absorption"), message=
                  f"at {f:.6g} Hz the {'normal velocity' if held else 'pressure'} on {at!r} differs from its mean by up to "
                  f"{100 * spread:.3g} % of the incident wave's, so the sound there is not a plane wave and no sound_absorption_coefficient is given: "
                  "move the boundary away from the absorber")
