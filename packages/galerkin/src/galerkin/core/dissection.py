@@ -123,8 +123,9 @@ class OrderedFactor:
         return x + self._solve(b - self.refined @ x, trans)
 
     def _solve(self, b, trans):
-        x = np.empty_like(b)
-        x[self.order] = self.lu.solve(b[self.order], trans=trans)
+        y = self.lu.solve(b[self.order], trans=trans)
+        x = np.empty_like(y)                                 # complex for a real b and a complex matrix
+        x[self.order] = y
         return x
 
 
