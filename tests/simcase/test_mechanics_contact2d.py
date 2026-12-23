@@ -999,3 +999,17 @@ def test_a_rigid_line_pressing_a_flat_face_is_solved():
     force = result.engine.contact[0].contact_force_per_depth
     exact = 200e9 / (1 - 0.3 ** 2) * (0.004 / 4) * 10e-3
     assert abs(force[1] / exact - 1) <= 1e-9 and abs(force[0]) <= 1e-9 * exact, (force, exact)
+
+
+def test_a_half_model_with_friction_on_its_symmetry_plane_is_solved():
+    """The Hertz example with mu = 0.3 as a half model (symmetry plane u_x = 0): the start set's system is singular
+    (a slave node held tangentially by the symmetry condition), not the converged one, and the run was refused as
+    redundant. A singular intermediate set now takes a least-squares step; twice the half's normal force is the full
+    model's to 1e-3 (the meshes differ)."""
+    full = x1(friction_coefficient=0.3)
+    half = copy.deepcopy(full)
+    half["geometry"]["components"]["block"]["domain"]["xmin"] = 0.0
+    half["physics"]["indent"]["prescribed_displacement"]["left"] = {"x": "0 mm"}
+    f_full = go(full).engine.steps[-1].contact[0].contact_force_per_depth
+    f_half = go(half).engine.steps[-1].contact[0].contact_force_per_depth
+    assert abs(2 * f_half[1] / f_full[1] - 1) <= 1e-3, (f_half, f_full)

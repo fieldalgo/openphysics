@@ -440,14 +440,17 @@ def solve_frictionless_contact_2d(bodies, contact_pairs, *, plane):
     history = [active.copy()]
     lam = np.zeros(m)
     gt = gap0.copy()
+    ever_singular = False
     for iteration in range(1, MAX_ITERATIONS + 1):
         idx = np.flatnonzero(active)
         lam = np.zeros(m)
+        singular = False
         if len(idx):
             Y = np.column_stack([column(int(j)) for j in idx])
             W = Bf @ Y                                    # (m, |A|): weighted-gap change per unit multiplier
             S = W[idx]
-            lam_a = _solve_active_set(S, -gap0[idx], assume_a="sym")
+            lam_a, singular = _solve_active_set(S, -gap0[idx], assume_a="sym")
+            ever_singular = ever_singular or singular
             lam[idx] = lam_a
             gt = gap0 + W @ lam_a
         else:
@@ -457,12 +460,18 @@ def solve_frictionless_contact_2d(bodies, contact_pairs, *, plane):
         if np.array_equal(new, active):
             break
         if any(np.array_equal(new, old) for old in history[:-2]):
+            if ever_singular:                      # a singular system met on the way: redundant constraints
+                raise ValueError(UNSETTLED_REDUNDANT)
             raise ContactConvergenceError("active set cycles (revisits an earlier set)",
                                           _history(pairs, history))
         active = new
     else:
+        if ever_singular:                      # a singular system met on the way: redundant constraints
+            raise ValueError(UNSETTLED_REDUNDANT)
         raise ContactConvergenceError(f"active set did not settle within {MAX_ITERATIONS} iterations",
                                       _history(pairs, history))
+    if singular:
+        raise ValueError(REDUNDANT)
     idx = np.flatnonzero(active)
     u[free] = u0 + (np.column_stack([column(int(j)) for j in idx]) @ lam[idx] if len(idx) else 0)
     contact_force = Ball.T @ lam
@@ -508,16 +517,28 @@ def solve_frictionless_contact_2d(bodies, contact_pairs, *, plane):
                                        tuple(surfaces), _history(pairs, history), iteration, comp, plane)
 
 
+REDUNDANT = ("singular active-set system on the converged sets: redundant contact constraints (for example two pairs "
+             "of one surface against one body, or an active slave node held in its normal by prescribed displacements)")
+UNSETTLED_REDUNDANT = ("singular active-set systems and sets that do not settle: redundant contact constraints (for "
+                       "example two pairs of one surface against one body)")
+
+
 def _solve_active_set(matrix, rhs, **options):
-    """Multipliers of the active constraints. Redundant constraints (two pairs of one surface against one body) make
-    the matrix singular. Rounding decides whether LAPACK then meets a zero pivot or only a reciprocal condition number
-    below the working precision, so both are the same refusal, on every processor."""
+    """Multipliers of the active constraints and whether the system is singular.
+
+    Redundant constraints (two pairs of one surface against one body) make the matrix singular. Rounding decides
+    whether LAPACK then meets a zero pivot or only a reciprocal condition number below the working precision, so both
+    count as singular, on every processor. A singular system on an intermediate set (the start set of a valid
+    problem can be one) is solved in the least-squares sense and the iteration goes on; the callers refuse only a
+    singular system on the converged sets (REDUNDANT). Non-finite values are refused as such."""
+    if not (np.all(np.isfinite(matrix)) and np.all(np.isfinite(rhs))):
+        raise ValueError("non-finite values in the active-set system (check the inputs for NaN or inf)")
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", sla.LinAlgWarning)
-            return sla.solve(matrix, rhs, **options)
-    except (sla.LinAlgError, sla.LinAlgWarning, ValueError) as exc:
-        raise ValueError("singular active-set system: redundant contact constraints") from exc
+            return sla.solve(matrix, rhs, **options), False
+    except (sla.LinAlgError, sla.LinAlgWarning):
+        return np.linalg.lstsq(matrix, rhs, rcond=None)[0], True
 
 
 def _initial_active(weighted_gap):
@@ -779,6 +800,7 @@ def solve_frictional_contact_2d(steps, *, plane, friction_coefficient, multiplie
         else:
             active, stick, xi = state
         seen, history = set(), []
+        ever_singular = False
         for iteration in range(1, MAX_ITERATIONS + 1):
             stick = active & stick
             xi = np.where(active & ~stick, xi, 0.0)
@@ -788,6 +810,7 @@ def solve_frictional_contact_2d(steps, *, plane, friction_coefficient, multiplie
             history.append((active.copy(), stick.copy(), (active & ~stick).copy()))
             lam_n, lam_t = np.zeros(m), np.zeros(m)
             gap, dslip = gap0.copy(), slip0.copy()
+            singular = False
             if len(a_idx) or len(s_idx):
                 cols = []
                 for j in a_idx:
@@ -800,7 +823,8 @@ def solve_frictional_contact_2d(steps, *, plane, friction_coefficient, multiplie
                 WN, WT = BNf @ Y, BTf @ Y
                 S = np.vstack([WN[a_idx], WT[s_idx]])
                 rhs = -np.concatenate([gap0[a_idx], slip0[s_idx]])
-                x = _solve_active_set(S, rhs)
+                x, singular = _solve_active_set(S, rhs)
+                ever_singular = ever_singular or singular
                 lam_n[a_idx] = x[:len(a_idx)]
                 lam_t[s_idx] = x[len(a_idx):]
                 lam_t[l_idx] = -mu[l_idx] * xi[l_idx] * lam_n[l_idx]
@@ -815,13 +839,19 @@ def solve_frictional_contact_2d(steps, *, plane, friction_coefficient, multiplie
                 history.append(history[-1])                         # the confirming repeat, as in the frictionless history
                 break
             if key in seen:
+                if ever_singular:                      # a singular system met on the way: redundant constraints
+                    raise ValueError(f"step {index}: " + UNSETTLED_REDUNDANT)
                 raise ContactConvergenceError(f"step {index}: active, stick and slip sets cycle",
                                               _friction_history(first["pairs"], keep, history))
             seen.add(key)
             active, stick, xi = new_active, new_stick, new_xi
         else:
+            if ever_singular:                      # a singular system met on the way: redundant constraints
+                raise ValueError(f"step {index}: " + UNSETTLED_REDUNDANT)
             raise ContactConvergenceError(f"step {index}: sets did not settle within {MAX_ITERATIONS} iterations",
                                           _friction_history(first["pairs"], keep, history))
+        if singular:
+            raise ValueError(f"step {index}: {REDUNDANT}")
         u = np.zeros(size)
         u[fixed] = values
         u[free] = u0 + (Y @ x if (len(a_idx) or len(s_idx)) else 0)
@@ -1058,13 +1088,16 @@ def _active_set_solve(lu, Bf, gap0, c, initial, describe):
 
     active = initial.copy()
     history = [active.copy()]
+    ever_singular = False
     for iteration in range(1, MAX_ITERATIONS + 1):
         idx = np.flatnonzero(active)
         lam = np.zeros(m)
+        singular = False
         if len(idx):
             Y = np.column_stack([column(int(j)) for j in idx])
             W = Bf @ Y
-            lam_a = _solve_active_set(W[idx], -gap0[idx], assume_a="sym")
+            lam_a, singular = _solve_active_set(W[idx], -gap0[idx], assume_a="sym")
+            ever_singular = ever_singular or singular
             lam[idx] = lam_a
             gap = gap0 + W @ lam_a
         else:
@@ -1074,11 +1107,17 @@ def _active_set_solve(lu, Bf, gap0, c, initial, describe):
         if np.array_equal(new, active):
             break
         if any(np.array_equal(new, old) for old in history[:-2]):
+            if ever_singular:                      # a singular system met on the way: redundant constraints
+                raise ValueError(UNSETTLED_REDUNDANT)
             raise ContactConvergenceError("active set cycles (revisits an earlier set)", describe(history))
         active = new
     else:
+        if ever_singular:                      # a singular system met on the way: redundant constraints
+            raise ValueError(UNSETTLED_REDUNDANT)
         raise ContactConvergenceError(f"active set did not settle within {MAX_ITERATIONS} iterations",
                                       describe(history))
+    if singular:
+        raise ValueError(REDUNDANT)
     idx = np.flatnonzero(active)
     shift = np.column_stack([column(int(j)) for j in idx]) @ lam[idx] if len(idx) else 0.0
     return lam, gap, active, history, iteration, shift
@@ -1294,6 +1333,7 @@ def _frictional_set_solve(lu, BNf, BTf, gap0, slip0, mu, c, state, describe):
 
     active, stick, xi = (s.copy() for s in state)
     seen, history = set(), []
+    ever_singular = False
     for iteration in range(1, MAX_ITERATIONS + 1):
         stick = active & stick
         xi = np.where(active & ~stick, xi, 0.0)
@@ -1303,6 +1343,7 @@ def _frictional_set_solve(lu, BNf, BTf, gap0, slip0, mu, c, state, describe):
         history.append((active.copy(), stick.copy(), (active & ~stick).copy()))
         lam_n, lam_t = np.zeros(m), np.zeros(m)
         gap, dslip = gap0.copy(), slip0.copy()
+        singular = False
         if len(a_idx) or len(s_idx):
             cols = []
             for j in a_idx:
@@ -1315,7 +1356,8 @@ def _frictional_set_solve(lu, BNf, BTf, gap0, slip0, mu, c, state, describe):
             WN, WT = BNf @ Y, BTf @ Y
             S = np.vstack([WN[a_idx], WT[s_idx]])
             rhs = -np.concatenate([gap0[a_idx], slip0[s_idx]])
-            x = _solve_active_set(S, rhs)
+            x, singular = _solve_active_set(S, rhs)
+            ever_singular = ever_singular or singular
             lam_n[a_idx] = x[:len(a_idx)]
             lam_t[s_idx] = x[len(a_idx):]
             lam_t[l_idx] = -mu[l_idx] * xi[l_idx] * lam_n[l_idx]
@@ -1335,11 +1377,17 @@ def _frictional_set_solve(lu, BNf, BTf, gap0, slip0, mu, c, state, describe):
             history.append(history[-1])
             break
         if key in seen:
+            if ever_singular:                      # a singular system met on the way: redundant constraints
+                raise ValueError(UNSETTLED_REDUNDANT)
             raise ContactConvergenceError("active, stick and slip sets cycle", describe(history))
         seen.add(key)
         active, stick, xi = new_active, new_stick, new_xi
     else:
+        if ever_singular:                      # a singular system met on the way: redundant constraints
+            raise ValueError(UNSETTLED_REDUNDANT)
         raise ContactConvergenceError(f"sets did not settle within {MAX_ITERATIONS} iterations", describe(history))
+    if singular:
+        raise ValueError(REDUNDANT)
     shift = Y @ x if (len(a_idx) or len(s_idx)) else np.zeros(BNf.shape[1])
     return lam_n, lam_t, gap, dslip, (active, stick, xi), history, iteration, shift
 
