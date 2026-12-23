@@ -84,10 +84,15 @@ of each; any other physics refuses it by name.
 "surface": {"type": "cylinder", "radius": "1 m", "closed": true}
 ```
 
-Without `closed`, the ends must be ±πR to the picometre (±3.14159265359 m, ±3141.59265359 mm). Fewer digits would leave a
+Without `closed`, the ends must be ±πR to the picometre or to twelve digits (±3.14159265359 m, ±3141.59265359 mm). Fewer digits would leave a
 gap and solve a slit tube, so a gap below 1/1000 of the circumference is refused. For a slit tube leave a wider gap. The
 summary's `mesh.closed` is `true` when the seam was joined, and absent otherwise. `held` on `bottom` or `top` of a closed
 surface holds the seam line.
+
+**A sphere's poles** are at `xmin` = 0 and `xmax` = πR, written to the picometre or to twelve digits; `closed` is about the seam only. Short of a pole the shell keeps a hole there, so
+a hole of radius below 1/1000 of the circumference is refused with the number to write: that near, the pole was meant, and
+a hole below about 1e-8 R would leave triangles so thin that rounding swamps the answer. For a hole on purpose stop at
+least that far from the pole (6.3 mm for R = 1 m, so `xmax` at most 3.1353). A smaller hole cannot be written.
 
 Refused before any solve, each with one error diagnostic:
 - in the section: `layers` together with `thickness`, `youngs_modulus` or `poisson_ratio`, or an empty `layers`; no
@@ -165,6 +170,7 @@ Criteria were registered before the implementation (2026-12-22, amended the same
 | K1, K2 | `"closed": true` with 3.14, 3.1416, 3.142 and 3.14159265359, cylinder and sphere (the cylinder also in the [modes and buckling types](mechanics_shell_modes.md)), against the exact circumference and the engine on it | SHA-256 equal | equal |
 | K3 | R = 1 nm, 1 mm, 1 km against 1 m | ≤ 1e-9 | met |
 | K5 | `closed` on a plane, an end more than 1 % off, one closed end, `"closed": false` almost closed | refused, code and path | met |
+| post hoc, poles | a sphere that stops 1e-9 m to 6 mm short of a pole (R = 1 m); circumferences rounded to twelve digits, R = 1 nm to 1 km, tube and sphere | refused, with the number to write; joined | met |
 | post hoc, seam | circumferences written to the picometre, R = 1 nm to 1 m, against the engine on an exactly closed cylinder | joined; 1e-9 | met |
 | D1 | plates with `cell_diagonals` absent and `"one_direction"` | SHA-256 equal, and equal to the engine on its one-direction grid | equal |
 | D2 | `"alternating"` against the engine on an alternating grid built in the test | SHA-256 equal | equal |
@@ -178,7 +184,8 @@ D1 to D7: `tests/simcase/test_plate_cell_diagonals.py`, about 14 s; T3 at 32 and
 
 Before 2026-12-23 an almost closed surface was solved as a slit one without a word. A clamped cylinder (R = 1 m, 2 m long, 20 mm
 thick, 12 × 32 cells) written with ±3.14159265 m deflected 75 times as much under a sideways traction and 917 times
-under pressure as the closed one; a sphere under the traction, 13 times.
+under pressure as the closed one; a sphere under the traction, 13 times. A sphere whose `xmax` was 3.1415926535 m deflected
+up to 730 times as much as it should.
 
 The same tests pass with the Haswell and SkylakeX OpenBLAS kernels (one thread).
 
