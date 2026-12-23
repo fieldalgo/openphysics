@@ -15,6 +15,7 @@
 // stress or a stress component (the record keeps T, u per surface node and the von Mises stress per
 // surface triangle; the stress components come from a run the server holds).
 
+import {orthotropicWords} from './workspace-model3d-moisture.mjs';
 import {writtenNumber} from './workspace-number.mjs';
 export const STRESS='mechanics.thermoelastic3d';
 export const STEADY='thermal.steady3d';
@@ -138,7 +139,7 @@ export function markedRows(doc,check,failure){
  let m=/^physics\.[^.]+\.supports\.(.+)$/.exec(path);
  if(m)marks.add(`mech:support:${m[1]}`);
  else if(/^physics\.[^.]+\.supports$/.test(path))marks.add('mech');
- if(/^materials\.[^.]+\.(youngs_modulus|poisson_ratio|linear_expansion_coefficient)$/.test(path))marks.add('mech:material');
+ if(/^materials\.[^.]+\.((youngs_modulus|poisson_ratio|linear_expansion_coefficient)$|orthotropic)|^physics\.[^.]+\.material_axes/.test(path))marks.add('mech:material');
  if(/^physics\.[^.]+\.stress_free_temperature$/.test(path))marks.add('mph:expansion');
  if(failure&&isStress(doc)&&isRigidRefusal(failure.message))marks.add('mech');
  return marks;
@@ -149,10 +150,10 @@ export function stressRows(doc,check=null,failure=null){
  if(!isStress(doc))return [];
  const h=entryOf(doc),marks=markedRows(doc,check,failure),labels=supportLabels(doc);
  const keys=['youngs_modulus','poisson_ratio','linear_expansion_coefficient'];
- const missing=Object.entries(doc.materials||{}).filter(([,p])=>isObject(p)&&keys.some(k=>p[k]===undefined)).map(([n])=>n);
+ const missing=Object.entries(doc.materials||{}).filter(([,p])=>isObject(p)&&!isObject(p.orthotropic)&&keys.some(k=>p[k]===undefined)).map(([n])=>n);
  const rows=[{key:'mech',label:'Solid mechanics (3D)',level:2,note:Object.keys(labels).length?'':'not set: add a support',
    problem:marks.has('mech')||!Object.keys(labels).length},
-  {key:'mech:material',label:'Elastic material',level:3,note:missing.length?`from Materials (E, ν, α); not set for ${missing.join(', ')}`:'from Materials (E, ν, α)',problem:marks.has('mech:material')}];
+  {key:'mech:material',label:'Elastic material',level:3,note:(missing.length?`from Materials (E, ν, α); not set for ${missing.join(', ')}`:'from Materials (E, ν, α)')+orthotropicWords(doc),problem:marks.has('mech:material')}];
  for(const [key,kind] of Object.entries(h.supports||{})){
   if(!labels[key])continue;
   const axis=rollerAxis(key);
