@@ -30,8 +30,8 @@ from ._thermoviscous2d import warn as _warn
 from .core.checks import finite_scalar, readonly_copy
 from ._interior_interfaces2d import cut as _cut
 from .mesh import Mesh
-from .perforated_plates import LARGEST_SPACING, PerforatedPlate, PerforatedPlateWarning, contact_impedance as _contact_impedance, spacing as _hole_spacing
-from .perforated_plates import LARGEST_THICKNESS, hole_wavelength as _hole_wavelength
+from .perforated_plates import PerforatedPlate, PerforatedPlateWarning
+from .perforated_plates import absorber_contact as _absorber_contact, layer_impedance as _layer_impedance
 from .porous_acoustics import (GAS_TOLERANCE, SHEET_RATIO, PorousMaterialWarning, lies_on as _lies_on,
                                moving_wall_text as _moving_wall_text, region_fluids as _region_fluids, sheet_text as _sheet_text)
 
@@ -343,27 +343,14 @@ def solve_thermoviscous_acoustics(mesh, *, frequency, mass_density, speed_of_sou
 
 def _interior(value, gas):
     """{tag: Z} of ``interior_impedances`` at the solve's frequency."""
-    out, frequency = {}, gas.omega / (2 * np.pi)
+    out = {}
     for tag, given in _tag_mapping("interior_impedances", value).items():
         where = f"interior_impedances[{tag!r}]"
         if isinstance(given, PerforatedPlate):
             if abs(given.dynamic_viscosity / gas.eta - 1) > GAS_TOLERANCE:
                 warnings.warn(f"{where} was made with dynamic_viscosity={given.dynamic_viscosity:.6g} and the solve has {gas.eta:.6g}: the "
                               "holes hold the same gas", PerforatedPlateWarning, stacklevel=3)
-            if _hole_spacing(given) > LARGEST_SPACING * gas.c / frequency:
-                warnings.warn(f"{where}: the holes are {_hole_spacing(given):.3g} m apart, over {LARGEST_SPACING:g} wavelengths: the plate is no "
-                              "uniform surface for the sound", PerforatedPlateWarning, stacklevel=3)
-            wave = _hole_wavelength(given, gas.omega, gas.rho, gas.c)
-            if given.plate_thickness > LARGEST_THICKNESS * wave * (1 + 1e-9):
-                warnings.warn(f"{where}: the plate is {given.plate_thickness:.3g} m thick, {given.plate_thickness / wave:.3g} times the wavelength of the "
-                              f"sound in its holes, {wave:.3g} m (at most {LARGEST_THICKNESS:g}): the model lets the gas in a hole move as one piece. "
-                              "Is plate_thickness in metres?", PerforatedPlateWarning, stacklevel=3)
-            given = given.transfer_impedance(frequency=frequency, mass_density=gas.rho)
-        z = _complex_value(given, where)
-        if z == 0 or z.real < 0:
-            raise ValueError(f"{where} must be nonzero with a nonnegative real part (a negative one would feed power in; "
-                             "without a jump leave it out)")
-        out[tag] = z
+        out[tag] = _layer_impedance(where, given, gas.omega, gas.rho, gas.c, 3)
     return out
 
 
@@ -379,18 +366,7 @@ def _touch_absorbers(given, interior, interfaces, triangles, porous, gas):
     for tag, plate in plates.items():
         where, excess = f"interior_impedances[{tag!r}]", np.array(
             [[beside[frozenset(pair)] - gas.rho for pair in side.tolist()] for side in interfaces[tag]])
-        touching = bool(np.any(excess))
-        if touching and plate.porous_contact is None:
-            raise ValueError(f"{where}: the plate lies on a porous region. Give PerforatedPlate porous_contact=True when the absorber touches "
-                             "it, which can multiply its resistance, or False when a gap of about a hole diameter or more is between them")
-        if plate.porous_contact:
-            if not touching:
-                raise ValueError(f"{where} has porous_contact=True, and no porous region lies beside the plate")
-            total, sides = excess.sum(axis=0), np.count_nonzero(excess, axis=0)         # Z is the same from both sides
-            if np.any(np.abs(total - total[0]) > 1e-12 * np.abs(total).max()) or np.ptp(sides):
-                raise ValueError(f"{where}: the absorbers beside the plate change along it, so it has no single impedance: give each part "
-                                 "a tag of its own")
-            interior[tag] += _contact_impedance(plate, gas.omega, gas.rho, total[0], int(sides[0]))
+        interior[tag] += _absorber_contact(where, plate, gas.omega, gas.rho, excess)
 
 
 def _check_frames(velocity, given, interfaces, boundary, porous):

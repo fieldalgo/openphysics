@@ -3,7 +3,7 @@
 [English](../../../../../packages/galerkin/perforated_plates.md)
 
 `galerkin.perforated_plates.PerforatedPlate`는 작고 둥근 구멍이 뚫린 판을 양쪽 기체 사이의 임피던스로 바꿉니다. [`solve_boundary_layer_acoustics`](thermoviscous_acoustics.md)의 `interior_impedances`로 평면이나 축대칭 메시의
-안쪽 변에 놓으며, 구멍은 메시로 나누지 않습니다.
+안쪽 변에 놓고, [`solve_acoustic_pressure_3d`](acoustics3d.md)의 것으로는 사면체 메시의 안쪽 면에 놓습니다. 구멍은 메시로 나누지 않습니다.
 
 ## 예제
 
@@ -102,10 +102,43 @@ d는 `hole_diameter`, h는 `plate_thickness`, φ는 `open_area_ratio`입니다. 
   **벽 손실이 있는 구멍을 메시로 푼 값과 비교하면** 더해지는 저항은 10 % 작은 값에서 16 % 큰 값 사이입니다(구멍 0.5 ~ 4 mm, φ 2 ~ 20 %, 10·40 kPa s/m² 폼, 500·2000 Hz). 마찰을 빼기 전에는 9 ~ 40 % 크다는 검토 결과가 있었고, 그 뒤에 뺐습니다.
   흡음재의 기공만큼 좁은 구멍, 일부만 맞닿은 경우, 접착 필름은 다루지 않습니다.
 
+## 3차원
+
+[`solve_acoustic_pressure_3d`](acoustics3d.md)의 `interior_impedances`는 사면체 메시 안쪽의 면에 같은 값을 받습니다. 태그는
+[`Mesh3D(..., interior_faces={이름: (F, 3)})`](mesh3d_format.md#메시-안쪽의-이름-붙은-면)이나 `interface_names`의 이름입니다. 테스트가 이 코드를 실행합니다.
+
+```python
+import numpy as np
+from galerkin.acoustics3d import solve_acoustic_pressure_3d
+from galerkin.mesh3d import OUTWARD_FACES, Mesh3D, box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
+
+box = box_mesh(80e-3, 20e-3, 20e-3, 16, 4, 4)
+faces, count = box.faces()
+inside = faces[count == 2]                                                     # faces between two tetrahedra
+screen = inside[np.isclose(box.nodes[inside][..., 0], 30e-3).all(axis=1)]      # those in the plane x = 30 mm
+mesh = Mesh3D(box.nodes, box.tets, tagged_faces=box.tagged_faces, interior_faces={"screen": screen})
+result = solve_acoustic_pressure_3d(QuadraticMesh3D(mesh), frequency=800.0, mass_density=1.2043, speed_of_sound=343.2,
+                                    outward_normal_velocity={"x0": -1e-3}, interior_impedances={"screen": 400.0})
+one, two = result.interior_impedance_faces["screen"]
+jump = result.acoustic_pressure[one] - result.acoustic_pressure[two]
+print(f"{abs(jump).mean():.3f} Pa, {result.interior_impedance_dissipation['screen'] / 400e-6 * 1e6:.1f} uW/m^2")
+```
+
+- **층 위의 절점은 여러 개로 나뉩니다.** 꼭짓점과 변의 중점은 저마다 둘레의 사면체로 판단합니다. 기체 안에서 끝나는 가장자리는 하나, 층 안쪽과 벽에 닿는 곳은 둘, 세 층이 한 선에서 만나는 곳은 셋, 세 평면이 교차하는 점은 여덟입니다.
+  `acoustic_pressure[:N]`은 주어진 절점의 값이며 층 위에서는 한쪽의 값입니다. 사본은 그 뒤에 이어집니다. `node_origin`은 값마다 원래 절점, `cells`는 새 번호로 쓴 사면체, `interior_impedance_faces` {태그: (1번 쪽, 2번 쪽)}은 양쪽의
+  절점 순서가 같은 면입니다. 1번 쪽은 주어진 감김의 법선이 바깥으로 나오는 사면체입니다. `interior_impedances`가 없으면 이 셋은 `None`입니다.
+- `interior_impedance_dissipation` {태그: W}와 `interior_transfer_impedance` {태그: Z}는 2D와 같습니다. 3D 결과에는 입력 파워가 없습니다.
+- `mass_density`와 `speed_of_sound`는 영역마다 달라도 됩니다. `PerforatedPlate`의 구멍은 판 옆의 값을 쓰며 양쪽이 같아야 합니다. 다르면 Z를 숫자로 주십시오. 3D 솔버에는 점성 입력이 없으므로, 다른 점성으로 만든 판을 경고하지 않습니다.
+- `porous_regions`는 한쪽이나 양쪽에 있어도 되며 `porous_contact`는 위와 같습니다. `narrow_regions` 옆에서는 숫자만 받으며, 관을 곧게 가로지르는 층으로만 확인했습니다.
+- `pml`이 있으면 모든 층이 안쪽 상자에 있어야 합니다. `solver="gmres"`, 경계에 있는 태그, 다른 조건에도 있는 태그, 층에서 기체가 점이나 변으로만 만나는 메시는 거절합니다.
+- **선형 요소에서는 세 꼭짓점이 모두 가장자리에 있는 삼각형에 압력 차가 생기지 않아** 층이 그곳에서 열려 있습니다. 판 조각의 모서리에서 삼각형 하나이거나 없습니다. 태그 넓이의 5 %를 넘으면 경고하고, 아무것도 나누지 못하는 조각은 거절합니다. 10절점 요소에서는 변의 중점이 나뉩니다.
+- 압력 차는 가장자리에서 거리의 제곱근으로 줄어듭니다. 그래서 기체 안에서 끝나는 층은 느리게 수렴하며(10절점 요소에서도 요소 크기의 1차), 가장자리의 메시를 촘촘하게 해야 합니다.
+
 ## 한계
 
 강체 판, 둥근 구멍, 정지한 기체, 작은 진폭(제트 없음)이며 판을 따라 흐르는 유동은 없습니다. `PerforatedPlateWarning`은 평균 자유 행로의 열 배(0.7 µm)보다 좁은 구멍, 파장의 10분의 1보다 먼 구멍 간격, 구멍 속 파장의 10분의 1보다 두꺼운 판, 풀이와 다른 점성으로 만든 판을 알립니다. 모델에는 열 손실이 따로 없으며,
-단열 판으로 바꿔도 계산한 마찰은 최대 0.1 % 달라졌습니다. 전체 열점성 모델과 3D는 아직 안쪽 임피던스를 받지 않습니다. JSON 문서에서는 [`perforated_plates`](../simcase/acoustics_perforated_plates.md)로 판을 놓습니다.
+단열 판으로 바꿔도 계산한 마찰은 최대 0.1 % 달라졌습니다. 전체 열점성 모델, 3D 모드, 3D 과도 파동, `vibroacoustics3d`는 안쪽 임피던스를 받지 않습니다. 평면과 축대칭 JSON 문서에서는 [`perforated_plates`](../simcase/acoustics_perforated_plates.md)로 판을 놓으며, 3D 문서는 받지 않습니다.
 
 ## 검증
 
@@ -132,6 +165,27 @@ d는 `hole_diameter`, h는 `plate_thickness`, φ는 `open_area_ratio`입니다. 
   테스트는 이 두 번째 형태를 10 %로 판정하고 첫 번째 값은 출력합니다. 흡음재 항에 일부러 넣은 오류 여섯 개도 모두 검사에 걸립니다.
 - 코드에 넣은 오류 여덟 가지는 저마다 검사 하나 이상에서 걸립니다. 그중 p₁ − p₂를 p₁ + p₂로 바꾼 오류는 등록한 검사 B2와 B3을 통과했습니다. 판이 기체를 완전히 나누면 앞쪽의 소리는 뒤쪽의 부호를 알 수 없기 때문입니다. 판 뒤의 압력을 보는 검사를 더했고, 이제 걸립니다.
 - 연구 자체의 검사: 느린 흐름과 6πη/d 2.4 %(기준 5 %), 절반 크기 요소 0.4 %(2 %), 둥근 모서리와 벽 조건 4.6 %(5 %).
+
+### 3차원 검증
+
+이 기준도 코드를 쓰기 전에 정했습니다. 따로 적지 않으면 10절점 요소이며, 압력은 층의 앞뿐 아니라 뒤에서도 비교합니다.
+
+| 검사 | 기준 | 측정값 |
+|---|---|---|
+| G1 폼이나 좁은 관의 기체 양쪽에 놓은 서로 다른 Z의 두 층, 다른 기체 뒤에 놓은 판, 강체 벽, 500·2000 Hz: 전달 행렬과 비교; 선형 요소의 차수 | 1e-3; ≥ 1.8 | 5.0e-7; 2.0 |
+| G2 아주 작은 Z(1e-9, 1e-14 ρc)와 층이 없는 경우: 막대를 가로지르는 층, 기체 안에서 끝나는 조각, 기체 안의 닫힌 판 상자; 아주 큰 Z와 벽 | 1e-7 | 7.6e-10; 2.2e-9 |
+| G3 파워 수지; 허수 Z는 손실 없음 | 1e-10 | 1.8e-13 |
+| G4 판의 법선에서 51.7° 기운 파, 세 가지 Z: 구동면, 판 양쪽, 끝의 압력과 R, T를 닫힌 식과 비교 | 5e-3 | 2.8e-3 |
+| G9 같은 문제를 공간에서 돌리고 번호를 바꾸고 감김을 무작위로 뒤집은 것 | 1e-9 | 3.7e-14 |
+| G10 느린 흐름에서 덕트를 30° 기울여 막은 판 | 1e-4 | 1.7e-5 |
+| G11 조각, 교차하는 세 평면, 다른 판에서 끝나는 판의 절점 사본 수; 세 평면의 세 Z, 수지와 번호 바꾸기 | 정확히; 1e-10; 1e-9 | 정확히; 1.0e-15; 1.2e-14 |
+| G13 행렬 분해 전의 거절, 경고 | 정확히 | 모두 |
+| G14 `interior_impedances`가 없으면 바뀌지 않음: 선형, 10절점, 다공성, 좁은 관, PML | 같은 바이트 | 같음 |
+| G15 폼 위의 판, 앞·뒤·양쪽, `porous_contact` True와 False: Z와 2D 솔버의 Z; 층 구조와 전달 행렬 | 1e-12; 1e-3 | 4.2e-17, 코드 공유; 2.8e-7 |
+
+코드에 넣은 오류 열다섯 가지는 저마다 이 검사 가운데 하나 이상에서 걸립니다. 두 솔버는 판 자체의 코드를 함께 쓰므로, 그 부분은 위의 2D 검사가 확인합니다.
+
+기체 안에서 끝나는 층이나 옆 공동을 덮은 층 둘레의 압력, PML이 있는 영역의 층은 아직 기준값과 비교하지 않았습니다.
 
 ## 출처
 

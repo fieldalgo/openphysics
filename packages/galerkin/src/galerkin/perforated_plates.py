@@ -4,7 +4,8 @@
 
 phi Z = Z_hole + beta Rs - i omega rho m_end, with phi the open share, Z_hole the exact impedance of a length of a long
 round tube, Rs = sqrt(2 eta omega rho) / 2, and beta and m_end the friction and the mass of both ends of a hole. The plate
-is used with ``interior_impedances`` of ``thermoviscous_acoustics.solve_boundary_layer_acoustics``.
+is used with ``interior_impedances`` of ``thermoviscous_acoustics.solve_boundary_layer_acoustics`` and of
+``acoustics3d.solve_acoustic_pressure_3d``.
 
 beta has no default: published values run from 1 to 8 and none holds for holes of every width. See
 docs/packages/galerkin/perforated_plates.md.
@@ -16,6 +17,7 @@ import warnings
 import numpy as np
 from scipy.special import jve
 
+from ._acoustics3d_common import complex_value
 from ._public import refuse_text
 from .core.checks import positive_real
 
@@ -108,6 +110,45 @@ def contact_impedance(plate, omega, density, excess_density, sides):
     beta = _factor("end_resistance_factor", plate.end_resistance_factor, perforation_constant=x)
     moved = -1j * omega * excess_density * 0.425 * _interaction(plate.open_area_ratio) * plate.hole_diameter
     return (moved - sides * beta / 2 * np.sqrt(2 * plate.dynamic_viscosity * omega * density) / 2) / plate.open_area_ratio
+
+
+def layer_impedance(where, given, omega, density, speed, stacklevel):
+    """The complex Z of ``given``, one value of a solver's ``interior_impedances``: a number, or a PerforatedPlate in a gas of
+    ``density`` and ``speed``, with a warning where it is outside its model. For the solvers; not in ``__all__``."""
+    if isinstance(given, PerforatedPlate):
+        frequency = omega / (2 * np.pi)
+        if spacing(given) > LARGEST_SPACING * speed / frequency:
+            warnings.warn(f"{where}: the holes are {spacing(given):.3g} m apart, over {LARGEST_SPACING:g} wavelengths: the plate is no "
+                          "uniform surface for the sound", PerforatedPlateWarning, stacklevel=stacklevel + 1)
+        wave = hole_wavelength(given, omega, density, speed)
+        if given.plate_thickness > LARGEST_THICKNESS * wave * (1 + 1e-9):
+            warnings.warn(f"{where}: the plate is {given.plate_thickness:.3g} m thick, {given.plate_thickness / wave:.3g} times the wavelength of the "
+                          f"sound in its holes, {wave:.3g} m (at most {LARGEST_THICKNESS:g}): the model lets the gas in a hole move as one piece. "
+                          "Is plate_thickness in metres?", PerforatedPlateWarning, stacklevel=stacklevel + 1)
+        given = given.transfer_impedance(frequency=frequency, mass_density=density)
+    z = complex_value(given, where)
+    if z == 0 or z.real < 0:
+        raise ValueError(f"{where} must be nonzero with a nonnegative real part (a negative one would feed power in; "
+                         "without a jump leave it out)")
+    return z
+
+
+def absorber_contact(where, plate, omega, density, excess):
+    """What the absorbers that touch ``plate`` add to its Z, by its ``porous_contact``, in a gas of ``density``. ``excess``
+    (2, F): the complex density less the gas's on both sides of each piece of the plate. For the solvers; not in ``__all__``."""
+    touching = bool(np.any(excess))
+    if touching and plate.porous_contact is None:
+        raise ValueError(f"{where}: the plate lies on a porous region. Give PerforatedPlate porous_contact=True when the absorber touches "
+                         "it, which can multiply its resistance, or False when a gap of about a hole diameter or more is between them")
+    if not plate.porous_contact:
+        return 0.0
+    if not touching:
+        raise ValueError(f"{where} has porous_contact=True, and no porous region lies beside the plate")
+    total, sides = excess.sum(axis=0), np.count_nonzero(excess, axis=0)          # Z is the same from both sides
+    if np.any(np.abs(total - total[0]) > 1e-12 * np.abs(total).max()) or np.ptp(sides):
+        raise ValueError(f"{where}: the absorbers beside the plate change along it, so it has no single impedance: give each part "
+                         "a tag of its own")
+    return contact_impedance(plate, omega, density, total[0], int(sides[0]))
 
 
 @dataclass(frozen=True, init=False)
