@@ -467,6 +467,36 @@ def _cohesive_zone_2d():
                                         relative_tolerance=1e-8, iteration_limit=30)
 
 
+def _cohesive_law_3d():
+    from galerkin.cohesive_zone3d import CohesiveLaw3D
+    return CohesiveLaw3D, _cohesive_law_2d()[1]
+
+
+def _cohesive_law_3d_evaluate():
+    law_class, kwargs = _cohesive_law_3d()
+    return law_class(**kwargs).evaluate, dict(interface_separation=[[1e-7, 0.0, 1e-7]], damage=[0.0])
+
+
+def _cohesive_zone_3d():
+    import numpy as np
+    from galerkin.cohesive_zone3d import solve_cohesive_zone_3d
+    from galerkin.mesh3d import Mesh3D, box_mesh
+    from galerkin.quadratic_mesh3d import QuadraticMesh3D
+    box, faces = box_mesh(1.0, 1.0, 1.0, 1, 1, 1), {}
+    for tag, f in box.tagged_faces.items():
+        faces["up_" + tag], faces["lo_" + tag] = f, f[:, [1, 0, 2]] + len(box.nodes)
+    mesh = QuadraticMesh3D.from_mesh(Mesh3D(
+        np.vstack([box.nodes, box.nodes * [1, 1, -1]]), np.vstack([box.tets, box.tets[:, [1, 0, 2, 3]] + len(box.nodes)]),
+        {tag: np.unique(f) for tag, f in faces.items()}, tagged_faces=faces))
+    law_class, law_kwargs = _cohesive_law_3d()
+    pattern = {("up_z1", 2): 1.0}
+    return solve_cohesive_zone_3d, dict(mesh=mesh, youngs_modulus=7e10, poisson_ratio=0.3,
+                                        cohesive_interface=("lo_z0", "up_z0"), cohesive_law=law_class(**law_kwargs),
+                                        prescribed_displacement={("lo_z1", c): 0.0 for c in range(3)},
+                                        load_pattern=pattern, control_pattern=pattern, control_displacement=[1e-9],
+                                        initial_damage=[0.0, 0.0])
+
+
 def _contact_body_3d():
     from galerkin.contact3d import ElasticBody3D
     from galerkin.mesh3d import box_mesh
@@ -3068,6 +3098,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.cohesive_zone2d:solve_cohesive_zone_2d": _cohesive_zone_2d,
                 # phase-field fracture 2D (2026-12-22): the load-path solver
                 "galerkin.phase_field_fracture2d:solve_phase_field_fracture_2d": _phase_field_fracture_2d,
+                # cohesive zone 3D (2026-12-23)
+                "galerkin.cohesive_zone3d:CohesiveLaw3D": _cohesive_law_3d,
+                "galerkin.cohesive_zone3d:CohesiveLaw3D.evaluate": _cohesive_law_3d_evaluate,
+                "galerkin.cohesive_zone3d:solve_cohesive_zone_3d": _cohesive_zone_3d,
                 # frictionless contact 3D (2026-12-15): the same records for tetrahedral bodies and triangulated surfaces
                 "galerkin.contact3d:ElasticBody3D": _contact_body_3d,
                 "galerkin.contact3d:RigidSurface3D": _rigid_surface_3d,
