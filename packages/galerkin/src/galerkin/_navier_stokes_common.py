@@ -23,6 +23,7 @@ class NavierStokes(_stokes.Stokes):
             raise ValueError("mass_density must be >= 0 (0 is Stokes flow)")
         self.rho = rho
         self.weights_rho = self.weights * rho[:, None]                   # (T, Q)
+        self._convection = None                                          # oseen's last weights, velocity and matrix
 
     def _fields(self, u):
         """Velocity (T, Q, 2) and its gradient (T, Q, 2, 2) [component, derivative] at the quadrature points."""
@@ -42,10 +43,18 @@ class NavierStokes(_stokes.Stokes):
         return sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), (2 * n2, 2 * n2))
 
     def oseen(self, u):
-        """C(w) with w = u: entries int rho N_i (w . grad N_j), the same on both velocity components."""
+        """C(w) with w = u: entries int rho N_i (w . grad N_j), the same on both velocity components.
+
+        The last matrix is kept: a step's residual and the next step's system take it at the same u. Callers must
+        not change it, and a new density comes as a new weights_rho array (galerkin.level_set)."""
+        if (self._convection is not None and self._convection[0] is self.weights_rho
+                and np.array_equal(self._convection[1], u)):
+            return self._convection[2]
         w, _grad = self._fields(u)
         local = np.einsum("tq,qi,tqd,tqjd->tij", self.weights_rho, self.p2_values, w, self.gradients)
-        return self._matrix({(0, 0): local, (1, 1): local})
+        C = self._matrix({(0, 0): local, (1, 1): local})
+        self._convection = (self.weights_rho, u.copy(), C)
+        return C
 
     def newton_part(self, u):
         """N(u): the derivative of c(w; u, v) in w at w = u, entries int rho N_i N_j du_c/dx_d."""
