@@ -114,6 +114,7 @@ MATERIAL_PROPERTIES = {
     "hole_auger_coefficient": LENGTH, "critical_energy_release_rate": LENGTH,
     "absorption_coefficient": LENGTH, "scattering_coefficient": LENGTH,
     "bulk_viscosity": LENGTH, "isobaric_expansion_coefficient": LENGTH,
+    "heat_capacity_ratio": ("BD", "AV"), "specific_gas_constant": LENGTH,
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -154,6 +155,11 @@ MATERIAL_READERS.update({
         "unread_message": "bulk_viscosity is read by acoustics.thermoviscous2d only; give the property the physics "
                           "reads"}})
 #: a solid's cubic expansion: no physics of this release reads it; the message names the fluid's quantity
+MATERIAL_READERS.update({
+    name: {"read_types": ["flow.compressible2d"],
+           "unread_message": f"{name} is the ideal gas of flow.compressible2d only; give the property the physics "
+                             "reads"}
+    for name in ("heat_capacity_ratio", "specific_gas_constant")})
 MATERIAL_READERS["volumetric_expansion_coefficient"] = {
     "read_types": [],
     "unread_message": "volumetric_expansion_coefficient (a solid's cubic expansion) is a registry property that this "

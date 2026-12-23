@@ -459,6 +459,10 @@ _BUILTIN_MANIFEST = {
     # porous2d gives its pore pressure
     "richards2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("pressure_head", "pressure_head", "m", "node")]},
+    # 2D compressible flow: the pressure and temperature per triangle (cell averages) at the end time; no input
+    "compressible_flow2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
+                            "ports": [_out("pressure", "pressure", "Pa", "element"),
+                                      _out("temperature", "temperature", "K", "element")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",

@@ -90,6 +90,7 @@ source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloo
 | `fsi.steady2d` | Steady fluid–structure interaction of one `2d` component: the solid regions named, a St. Venant–Kirchhoff solid in plane strain and Navier–Stokes on a moving fluid mesh, prescribed velocities and displacements, displacement probes, fluid forces, coupling counts | `fsi_flap_steady` | [Fluid–structure documents](fsi2d.md) |
 | `fsi.transient2d` | The same documents in time: started at rest, prescribed velocities as time tables, the solid's density and body force, energy and interface-power histories, the interface-power check | `fsi_flap_startup` | [Fluid–structure documents](fsi2d.md) |
 | `flow.richards2d` | 2D variably saturated flow in soils (Richards equation), steady or transient, per metre of depth: van Genuchten–Mualem and Gardner soils per region, gravity_direction, prescribed heads, inward fluxes and rain (mm/h along gravity), free drainage and seepage faces, an initial head or water table; the water balance per step, infiltration and front warnings; not in Studio | `richards_rain_ditch` | [Variably saturated flow](richards2d.md) |
+| `flow.compressible2d` | Compressible inviscid flow (Euler) of one ideal gas on 2D material regions: cell averages per triangle, every boundary in one of supersonic or subsonic inflow and outflow, slip wall or periodic; misused in- and outflow conditions refused or warned by name; marched to an end time or transient; the predicted cost before the first step (headless) | `compressible_wedge_oblique_shock` | [Compressible flow](compressible_flow2d.md) |
 | `electric.steady2d` | Steady conduction: a homogeneous rectangle, or material regions of a geometry block | `electric_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.steady2d` | Constant-property steady Joule heating: a homogeneous rectangle, or material regions | `joule_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.temperature2d` | Temperature-dependent steady Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |
@@ -1026,6 +1027,7 @@ script / CLI  ->  runs the document      simcase.run
 | Phase change documents | [Contract](thermal_phase_change2d.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_phase_change2d.md) |
 | Species transport documents | [Contract](species_transport2d.md) | [한국어](../../locales/ko/pages/packages/simcase/species_transport2d.md) |
 | Thin film documents | [Contract](thin_film2d.md) | [한국어](../../locales/ko/pages/packages/simcase/thin_film2d.md) |
+| Compressible flow documents | [Contract](compressible_flow2d.md) | [한국어](../../locales/ko/pages/packages/simcase/compressible_flow2d.md) |
 | Conduction and radiation in a medium | [Contract](participating_radiation2d.md) | [한국어](../../locales/ko/pages/packages/simcase/participating_radiation2d.md) |
 | Thermoviscous acoustics documents | [Contract](acoustics_thermoviscous2d.md) | [한국어](../../locales/ko/pages/packages/simcase/acoustics_thermoviscous2d.md) |
 | Steady heat Studio | [Guide](thermal_studio.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_studio.md) |
