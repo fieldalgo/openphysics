@@ -7,6 +7,7 @@ docs/packages/galerkin/verification_collection.md. The code is the example itsel
 ladder (--quick) with the coarser bounds registered for the test suite.
 """
 import verification_baffled_cavity as baffled_cavity
+import verification_cube_added_mass as cube_added_mass
 import verification_flanged_pipe as flanged_pipe
 import verification_l_cavity_acoustics as l_cavity_acoustics
 
@@ -36,3 +37,12 @@ def test_flanged_pipe_short_ladder():
     assert abs(fine["l/a"] - 0.8216) <= 0.04*0.8216
     assert abs(fine["l/a"] - 0.8216) < abs(coarse["l/a"] - 0.8216)
     assert abs(fine["resistance over (ka)^2/2"] - 1.0) <= 0.01
+
+
+def test_cube_added_mass_short_ladder():
+    """Added mass of a cube, 0.638416 of the displaced mass: 3 % with eight cells on an edge."""
+    values = [cube_added_mass.solve(n)["added mass"] for n in cube_added_mass.CI_LADDER]
+    print("cube added mass:", values)
+    reference = cube_added_mass.REFERENCE["added mass"][0]
+    assert abs(values[-1]/reference - 1) <= 0.03
+    assert abs(values[-1] - reference) < 0.5*abs(values[0] - reference)
