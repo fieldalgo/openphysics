@@ -620,25 +620,24 @@ def solve_neo_hookean_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_disp
                                  relative_tolerance=relative_tolerance, iteration_limit=iteration_limit)
 
 
-def _vertex_load(mesh, force):
-    """The (N, 3) dead load of ``force`` {vertex: (f_x, f_y, f_z)} in N, at vertices of the mesh only."""
+def _nodal_load(mesh, force):
+    """The (N, 3) dead load of ``force`` {node: (f_x, f_y, f_z)} in N, at nodes of the mesh (vertices, and edge
+    midpoints of a QuadraticMesh3D): consistent nodal forces."""
     if not isinstance(force, Mapping):
-        raise ValueError("force must map vertex IDs to Cartesian force vectors in N")
-    vertices = mesh.linear_mesh.num_nodes if isinstance(mesh, QuadraticMesh3D) else mesh.num_nodes
+        raise ValueError("force must map node IDs to Cartesian force vectors in N")
     load = np.zeros((mesh.num_nodes, 3))
     for key, value in force.items():
         if isinstance(key, (bool, np.bool_)) or not isinstance(key, (int, np.integer)):
-            raise ValueError("force keys must be integer vertex IDs")
-        if not 0 <= int(key) < vertices:
-            raise ValueError(f"force vertex {int(key)} is not a vertex of the mesh (0 to {vertices - 1}; edge "
-                             "midpoints of a QuadraticMesh3D take no vertex load)")
+            raise ValueError("force keys must be integer node IDs")
+        if not 0 <= int(key) < mesh.num_nodes:
+            raise ValueError(f"force node {int(key)} is not a node of the mesh (0 to {mesh.num_nodes - 1})")
         refuse_text("force", value)
         refuse_live(value, "force")
         if isinstance(value, (str, bytes)) or np.ndim(value) != 1 or len(value) != 3:
-            raise ValueError(f"force on vertex {int(key)} must be three components in N")
+            raise ValueError(f"force on node {int(key)} must be three components in N")
         vector = np.asarray(value)
         if vector.dtype.kind not in "iuf" or not np.all(np.isfinite(vector)):
-            raise ValueError(f"force on vertex {int(key)} must be finite real numbers in N")
+            raise ValueError(f"force on node {int(key)} must be finite real numbers in N")
         load[int(key)] += vector.astype(float)
     return load.ravel()
 
@@ -660,8 +659,8 @@ def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_dis
     Cartesian vector or a callable field(points (Q, 3)) -> (Q, 3) integrated with a 14-point
     degree-5 rule; traction maps exterior face tags to a nominal traction (Pa of reference area),
     a vector or a callable field(points, outward_normals) as in solve_elasticity_3d; force maps
-    vertex IDs to point forces (f_x, f_y, f_z) in N (vertices only: the edge midpoints of a
-    QuadraticMesh3D are refused). Every load and prescribed displacement is multiplied by the load
+    node IDs (vertices, and the edge midpoints of a QuadraticMesh3D) to nodal forces
+    (f_x, f_y, f_z) in N, for example the consistent nodal loads of another discretization. Every load and prescribed displacement is multiplied by the load
     factor.
 
     load_steps is a number of equal steps or an increasing sequence of load factors ending at 1.
@@ -689,7 +688,7 @@ def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_dis
             refuse_live(value, name)
     solid = _Solid(mesh, youngs_modulus, poisson_ratio, body_force_density, traction, model)
     if force is not None:
-        solid.applied = solid.applied + _vertex_load(mesh, force)
+        solid.applied = solid.applied + _nodal_load(mesh, force)
         if not np.isfinite(solid.applied).all():
             raise ValueError("the mechanical load exceeds floating-point range")
     fixed_map = _elasticity3d.constrained_dofs(mesh, prescribed_displacement)
