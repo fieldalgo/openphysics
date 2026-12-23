@@ -954,10 +954,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # level): 126 and 51 until then.
     # W-FREQUENCY-ROUNDING and W-MODEL-ERROR of mechanics.state_space3d (a slender body; the estimated error of the
     # reduced model): 127 and 52 until then. W-NO-EFFECT of the same kind (an input or output that supports hold): 129 and 54.
-    assert len(codes) == 130
+    # I-RESONANCES-UNCHECKED of the same kind (no damping): 130 and 23 until then.
+    assert len(codes) == 131
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 55
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 23
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

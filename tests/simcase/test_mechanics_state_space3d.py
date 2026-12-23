@@ -339,6 +339,15 @@ def test_an_output_that_cannot_move_and_an_input_that_moves_nothing(tmp_path):
     assert len(json.loads((result.save(tmp_path / "result") / "summary.json").read_text(encoding="utf-8"))["warnings"]) == 2
 
 
+def test_an_undamped_model_says_that_its_resonances_were_not_checked(example):
+    assert example.summary()["resonances_checked"] is True
+    result = solve(document(modal_damping_ratio=None))
+    (found,) = [d for d in result.doc.diagnostics if d.code == "I-RESONANCES-UNCHECKED"]
+    assert found.path == ARM and found.severity == "info" and result.model.notes == ()
+    assert result.summary()["resonances_checked"] is False
+    assert not [d for d in example.doc.diagnostics if d.code == "I-RESONANCES-UNCHECKED"]
+
+
 def test_an_error_that_is_no_number_is_refused(example):
     broken = replace(example.model, estimated_relative_error=np.where(np.eye(7), np.nan, 0.0))
     with pytest.raises(DocumentError, match="could not be estimated") as error:
