@@ -950,9 +950,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # 22 until then.
     # W-CONTACT-RESOLUTION and W-CONTACT-STEP of mechanics.explicit_dynamics3d (the engine's contact warnings at the
     # document's paths): 124 and 49 until then.
-    assert len(codes) == 126
+    # W-MHD-HARTMANN-LAYER, W-MHD-SIDE-LAYER and W-MHD-TURBULENT of flow.mhd_duct2d and flow.mhd2d: 126 and 51 until
+    # then.
+    assert len(codes) == 129
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 51
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 54
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 23
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -2464,10 +2466,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("gate_work_function_from_midgap").places == ("document",)
     # galerkin.mhd_duct adds the first two bases of MHD_DUCT_MENUS and the four of MHD_DUCT_OUTPUT_ONLY (axial_velocity also as
     # a mean), the result place of pressure_gradient and the api place of volumetric_flow_rate: 722 and 917 until then.
-    assert units.quantity("pressure_gradient").places == units.quantity("volumetric_flow_rate").places == (
-        "api", "result")
+    # The document place of these two and of the next two came with flow.mhd_duct2d and flow.mhd2d.
+    for name in ("pressure_gradient", "volumetric_flow_rate"):
+        assert units.quantity(name).places == ("document", "api", "result")
+    for name in ("wall_sheet_conductance", "spanwise_electric_field"):
+        assert "document" in units.quantity(name).places
     # galerkin.mhd adds spanwise_electric_field (api, result): 728 and 924 until then.
-    assert units.quantity("spanwise_electric_field").places == ("api", "result")
+    assert units.quantity("spanwise_electric_field").places == ("document", "api", "result")
     # the thin walls of galerkin.mhd3d add wall_joule_power (result): 729 and 925 until then.
     assert len(units._ENTRIES) == 730 and len(names) == 926
 
