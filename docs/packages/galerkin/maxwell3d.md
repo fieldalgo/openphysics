@@ -148,9 +148,12 @@ Integration:
 The matrix of both orders is factorized in SuperLU's symmetric
 mode, which prefers diagonal pivots. The unknowns are eliminated in a nested-dissection order made
 from the mesh positions, which fills the factor less than SuperLU's minimum degree. With plain partial pivoting the
-fill-reducing ordering was lost. First order without a layer took this factorization on 2026-12-23: its results agree with the
-earlier ones within the registered 1e-10, not bit for bit (largest measured difference 1.7e-13). When the symmetric-mode factor meets an exact zero pivot, has a pivot at rounding level of the largest, or a
-check solve has a backward error above 1e-10 (measured 8e-16 to 6e-15), the matrix is factored again with
+fill-reducing ordering was lost. First order without a layer took this factorization on 2026-12-23: its results no longer agree with the
+earlier ones bit for bit. On well-conditioned problems they agree within the registered 1e-10 (largest measured difference 1.7e-13).
+On ill-conditioned ones both are less accurate and differ by more: 2.6e-9 for a radiation problem in a box of about 1/1000 of a
+wavelength, and more than 1e-6 at lower frequencies. Each second-order solve with the symmetric-mode factor takes one step of iterative
+refinement: without it, flat second-order meshes (1:100) lost two to three digits at some frequencies. When the symmetric-mode factor meets an exact zero pivot, has a pivot at rounding level of the largest, or a
+check solve has a backward error above 1e-10 (measured 8e-16 to 6e-15 on well-conditioned problems, 1e-11 on flat second-order elements), the matrix is factored again with
 partial pivoting in SuperLU's minimum-degree ordering: without pivoting, a matrix can meet a zero pivot under one platform's
 floating-point order and not another's. The fallback is tested by injecting the failure; it has not been observed on Linux.
 
@@ -386,7 +389,7 @@ layer is the anisotropic medium ε = μ = Λ, Λ = diag(s_y s_z/s_x, s_x s_z/s_y
   absorbing faces must lie in the inner box. Otherwise the call is refused.
 - `pml=None` (the default) never runs the layer's code: when the layer was added its results stayed bit-identical
   (sha256 of nine result sets, OpenBLAS Haswell and SkylakeX). Since the factorization of 2026-12-23 they agree with those
-  within the registered 1e-10.
+  within the registered 1e-10 on well-conditioned problems.
 - Not offered: modal ports, `sweep_scattering_3d` (the layer is not affine in k0), media inside the
   layer, and `solver="gmres"`: the layer with GMRES is refused with a ValueError, because the
   auxiliary-space preconditioner is built from K + k0² M_|ε| without the layer and is not validated with it.
