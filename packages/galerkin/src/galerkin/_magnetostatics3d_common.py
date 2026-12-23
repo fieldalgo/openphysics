@@ -58,6 +58,20 @@ def curls(g, signs):
     return 2.0 * np.cross(g[:, EDGE_TAILS, :], g[:, EDGE_HEADS, :]) * signs[:, :, None]
 
 
+def curlcurl_product(space, curls, weight, a):
+    """``(curl-curl matrix) @ a`` for the edge values a (E, k), summed from the flux density of each tetrahedron; ``weight``
+    is ``nu V``. The assembled matrix carries the rounding of the largest reluctivity in every entry, this does not."""
+    flux = np.einsum("tek,ted->tdk", a[space.tet_edges], curls) * weight[:, None, None]
+    out = np.zeros_like(a, dtype=float)
+    np.add.at(out, space.tet_edges, np.einsum("ted,tdk->tek", curls, flux))
+    return out
+
+
+def rounding_dominates(reluctivity) -> bool:
+    """Whether the ratio of the permeabilities (above 4,500) lets the rounding of the assembled matrix reach 1e-12 of B."""
+    return 2.0 ** -52 * float(reluctivity.max() / reluctivity.min()) > 1e-12
+
+
 @dataclass(frozen=True)
 class MagnetostaticGauge:
     """The tree-cotree split of one mesh and wall set.
