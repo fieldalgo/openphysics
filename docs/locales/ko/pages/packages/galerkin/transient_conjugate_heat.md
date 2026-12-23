@@ -48,13 +48,13 @@ from galerkin.transient_conjugate_heat import solve_transient_conjugate_heat
 | `heat_storage_rate_per_depth`, `generated_heat_rate_per_depth`, `reaction_heat_rate_per_depth`, `outward_prescribed_heat_rate_per_depth`, `outward_convective_heat_rate_per_depth`, `advective_heat_rate_per_depth` | 단계 평균 열률, W/m: 저장, 열원, 지정 온도가 넣는 열, 밖으로 나가는 지정 열유속, 밖으로 나가는 대류, 유동과 함께 나가는 순 엔탈피 |
 | `balance_closure_per_depth` | 단계마다 저장 − (생성 + 반력 − 지정 − 대류 − 이류), W/m: 풀이의 잔차 |
 | `stored_heat_per_depth`, `generated_heat_per_depth`, `reaction_heat_per_depth`, `outward_prescribed_heat_per_depth`, `outward_convective_heat_per_depth`, `advective_heat_per_depth`, `balance_closure_heat_per_depth` | 실행 전체의 합, J/m: 각 열률에 단계 크기를 곱해 더한 값 |
-| `temperature_excursion` | 초기 장, 지정 온도, 주위 온도가 이루는 범위를 온도가 벗어나는 가장 큰 양(K) |
+| `temperature_excursion` | 초기 장과 모든 소단계 시각의 지정 온도·주위 온도가 이루는 범위를 온도가 벗어나는 가장 큰 양(K) |
 | `initial_prescribed_mismatch` | 주어진 초기 장과 `time[0]`의 지정 값 사이의 가장 큰 차이(K) |
 | `accepted_steps`, `rejected_steps`, `factorization_count` | 단계 수와 희소 LU 분해 횟수 |
 
 경고 네 가지가 실수일 가능성을 알립니다.
 
-- `ExcursionWarning`: 열원이나 유입 열유속이 없을 때, 벗어남이 자료 범위의 1%를 넘으면 경고합니다(둘 중 하나라도
+- `ExcursionWarning`: 어딘가에서 0이 아니거나 함수로 준 열원이나 유입 열유속이 없을 때, 벗어남이 자료 범위의 1%를 넘으면 경고합니다(둘 중 하나라도
   있으면 참 해가 그 범위를 벗어날 수 있으므로, 경고는 끄고 벗어남만 보고합니다). 성긴 메시나 날카로운 앞면에서
   P2의 넘침을 뜻합니다.
 - `AdvectedRegionsWarning`: 영역별로 주지 않은 속도 하나가 둘 이상의 영역을 움직입니다. 상수나 호출 가능 객체는 0이 아닌 모든 영역을 움직이며, 고체도 예외가 아닙니다. 엔진은 어느 영역이 정지해야 하는지 알 수 없습니다. 유체에는 `{영역 이름: 속도}`를 주거나(나머지는 정지), 고체에서 0인 속도를 주십시오. 속도 하나를 나누는 두 유체 영역도 경고하며, 영역 형식으로 주면 경고하지 않습니다.

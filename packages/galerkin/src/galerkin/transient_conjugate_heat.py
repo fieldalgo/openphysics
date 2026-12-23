@@ -249,13 +249,18 @@ class _System:
         self.edge_shape = (np.stack([1 - s, s], axis=1) if order == 1 else
                            np.stack([(1 - s) * (1 - 2 * s), s * (2 * s - 1), 4 * s * (1 - s)], axis=1))
         self.fluxes = self._read_fluxes(flux)
+        self.flux_heats = any(timed or q_of(self.start) != 0.0
+                              for (_d, _s, q_of), timed in zip(self.fluxes, self.flux_of_time))
         self._convection = self._read_convection(convection)
         self._prescribed = self._read_prescribed(prescribed)
         self._source = heat_source
         self.source_of_time = callable(heat_source) and _arity(heat_source) == 2
         if callable(heat_source) and not self.source_of_time and _arity(heat_source) != 1:
             raise ValueError("heat_source_density: a callback takes the (Q, 2) positions, or (positions, t)")
-        self.source_free = heat_source is None
+        # a source or a flux that heats lets the solution leave the data's range, so the excursion only reports then;
+        # an explicit zero does not count
+        self.source_free = heat_source is None or (not callable(heat_source) and not np.any(
+            np.asarray(_source(mesh, heat_source, self.points), dtype=float)))
         self.static = (not self.velocity_of_time and not any(c[3] for c in self._convection))
         # every connected part needs a prescribed temperature or a positive convection coefficient
         fixed0 = self.fixed_values(self.start)
@@ -362,6 +367,8 @@ class _System:
         for time in times:
             values += list(self.fixed_values(time).values())
             values += [amb(time) for *_r, amb in self._convection]
+        if not values:
+            return np.inf, -np.inf
         return float(np.min(values)), float(np.max(values))
 
     # -- velocity terms
@@ -713,9 +720,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     out = [T.copy()]
     sizes, rows = [], []
     accepted = rejected = 0
-    excursion = 0.0
+    hottest, coldest = float(np.max(T)), float(np.min(T))
     t = float(times[0])
-    span = float(times[-1] - times[0])
     h = float(times[1] - times[0]) * (1.0 if time_stepping == "fixed" else 1e-3)
     if longest is not None:
         h = min(h, longest)
@@ -753,23 +759,27 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                     h = max(h, h_step * factor) if clipped else h_step * factor
                     if longest is not None:
                         h = min(h, longest)
+            stages = [t + h_step] if time_integration == "backward_euler" else [t, t + GAMMA * h_step, t + h_step]
             if loads:
-                seen_at = [t + h_step] if time_integration == "backward_euler" else [t, t + GAMMA * h_step, t + h_step]
-                _check_loads(loads, seen_at, [t + f * h_step for f in LOAD_SAMPLES], t, h_step, unresolved)
+                _check_loads(loads, stages, [t + f * h_step for f in LOAD_SAMPLES], t, h_step, unresolved)
             accepted += 1
             sizes.append(h_step)
             rows.append(row)
             # land on the output time exactly: t + (target - t) can miss it by one unit in the last place
             t = float(target) if h_step == target - t else t + h_step
             T = T_new
-            excursion = max(excursion, float(np.max(T)) - high, low - float(np.min(T)))
+            hottest, coldest = max(hottest, float(np.max(T))), min(coldest, float(np.min(T)))
+            # the data's range spans every stage time, not the output times alone
+            stage_low, stage_high = system.data_range(stages, T[:0])
+            low, high = min(low, stage_low), max(high, stage_high)
         out.append(T.copy())
     rows = np.array(rows).reshape(-1, 7)
+    excursion = max(0.0, hottest - high, low - coldest)
     for name, (t0, t1, change) in unresolved.items():
         warnings.warn(f"{name} changes inside the step [{t0:g}, {t1:g}] s by {change:.3g} more than the step saw "
                       "(a pulse between its stages); give time_step shorter than the pulse", LoadResolutionWarning,
                       stacklevel=2)
-    if high > low and excursion > EXCURSION_LIMIT * (high - low) and system.source_free and not system.fluxes:
+    if high > low and excursion > EXCURSION_LIMIT * (high - low) and system.source_free and not system.flux_heats:
         warnings.warn(f"the temperature leaves the data's range [{low:g}, {high:g}] K by {excursion:.3g} K "
                       f"({excursion / (high - low):.2%} of it): an overshoot of a coarse mesh or of element_order 2 "
                       "at a sharp front; refine the mesh or use element_order=1 with SUPG", ExcursionWarning,
