@@ -855,6 +855,7 @@ class _Solver:
         free = ~self.fixed
         history = []
         best = None
+        outside = None          # the reason of the last trial whose porous kinetics were not finite
         for it in range(NEWTON_MAX_ITERATIONS + 1):
             Rs, R, A, J = self.system(u, prev, dt)
             sc = self.scales(A, J, u)
@@ -873,12 +874,18 @@ class _Solver:
             du = np.zeros_like(u)
             du[free] = -splu(Jf).solve(R[free])
             step = 1.0
+            last_outside = False
             for _ in range(LINE_SEARCH_HALVINGS + 1):
                 trial = u + step * du
+                # a trial whose porous kinetics are not finite is rejected without assembling it: its residual would
+                # be non-finite (an infinite merit, so halved as before), and summing it is what printed numpy's
+                # "invalid value" warnings
                 reason = self.asm.out_of_range(trial)
-                if reason is not None:          # the step left the range where the kinetics are finite: a stop
-                    raise ElectrochemistryConvergenceError(f"the Newton step at iteration {it + 1} {reason}: the step "
-                                                           "left the physical range", history)
+                if reason is not None:
+                    outside, last_outside = f"at iteration {it + 1} {reason}", True
+                    step /= 2
+                    continue
+                last_outside = False
                 _, Rt, At, _ = self.system(trial, prev, dt)
                 _, mt = self.measure(Rt, sc)
                 if mt < merit:
@@ -889,13 +896,15 @@ class _Solver:
                 if best is not None:
                     return best
                 raise ElectrochemistryConvergenceError(
-                    f"line search found no decrease of the residual (iteration {it}, relative residual {rel:.3e})",
+                    f"line search found no decrease of the residual (iteration {it}, relative residual {rel:.3e})"
+                    + (f"; the last trial {outside}: the step left the physical range" if last_outside else ""),
                     history)
         if best is not None:
             return best
         raise ElectrochemistryConvergenceError(
             f"Newton did not reach {NEWTON_TOLERANCE:g} in {NEWTON_MAX_ITERATIONS} iterations "
-            f"(relative residual {history[-1]:.3e})", history)
+            f"(relative residual {history[-1]:.3e})"
+            + (f"; a trial {outside}: the step left the physical range" if outside else ""), history)
 
 
 # -- kinetics with reaction orders (exact derivatives, finite at c = 0 for order-1 species) ----------------
