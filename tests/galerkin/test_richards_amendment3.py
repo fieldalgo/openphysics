@@ -6,8 +6,8 @@
   infiltration cases (2 m column, h = 0 on top, free drainage, 12 h, Carsel-Parrish soils) complete under the default
   solver with M1 <= 1e-9, except clay at 40 cells and 200 steps (registered, not met: refused).
 - 15.6 NW: they run with NumPy's floating-point messages turned into errors.
-- 15.2 WF2 (slow): the front warning fires exactly on the calibration table's cases above 5 %. WF3 (slow, reported):
-  the held-out cases, registered, not met (9 of 18 wrong, measured 2026-12-23).
+- 15.2 WF2 and WF3 (slow, reported): the K ratio against the infiltration error on the calibration table (met) and
+  on the held-out cases (registered, not met). 15.10 withdraws the front warning: no run is warned.
 - 15.3 EV: an outward flux that the soil cannot supply is refused below EVAPORATION_HEAD_LIMIT.
 
 Iteration counts are reported, never asserted.
@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 from galerkin.mesh import rectangle_mesh
-from galerkin.richards import (EVAPORATION_HEAD_LIMIT, FRONT_CONDUCTIVITY_RATIO_LIMIT, RichardsConvergenceError,
+from galerkin.richards import (EVAPORATION_HEAD_LIMIT, RichardsConvergenceError,
                                VanGenuchtenMualem, solve_richards)
 
 DAY = 86400.0
@@ -99,8 +99,8 @@ def test_15_2_wf2_the_front_warning_on_the_calibration_table(record_property):
             error = mm / reference - 1.0
             report(record_property, f"wf2_{name}_{n}", {"error": error, "ratio": r.front_conductivity_ratio,
                                                          "front_resolution": r.front_resolution})
-            assert front_warned(r) == (r.front_conductivity_ratio > FRONT_CONDUCTIVITY_RATIO_LIMIT)
-            assert front_warned(r) == (error > 0.05), (name, n, error, r.front_conductivity_ratio)
+            # 15.10: the front warning is withdrawn; WF2 (met for the K ratio) is reported, and no run is warned
+            assert not front_warned(r)
 
 
 @pytest.mark.slow
@@ -117,7 +117,8 @@ def test_15_2_wf3_held_out_cases_are_reported():
                 refused.append((name, h0, n, str(exc)[-90:]))
                 continue
             error = mm / reference - 1.0
-            if front_warned(r) != (error > 0.05):
+            assert not front_warned(r)
+            if (r.front_conductivity_ratio > 10.0 ** 2.5) != (error > 0.05):     # the withdrawn rule of 15.2
                 wrong.append((name, h0, n, round(error, 4), round(r.front_conductivity_ratio, 4)))
     print("WF3 wrong cases:", len(wrong), wrong)
     print("WF3 refused runs:", len(refused), refused)
