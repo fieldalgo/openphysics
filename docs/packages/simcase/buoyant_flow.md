@@ -47,7 +47,7 @@ those of the steady heat kinds. The fluid–solid border is a no-slip wall the k
 - A solid needs `thermal_conductivity`. It can be a local value or a physmat material by name
   (`"physmat:fused_silica"`); a constant library value is taken at physmat's own temperature, and an
   `I-LIBRARY-TEMPERATURE` note says so when that is more than 1 K from the reference temperature.
-- A fluid needs `mass_density`, `dynamic_viscosity`, `thermal_conductivity`, `volumetric_expansion_coefficient`
+- A fluid needs `mass_density`, `dynamic_viscosity`, `thermal_conductivity`, `isobaric_expansion_coefficient`
   (beta = −(1/rho) drho/dT at constant pressure), and either `volumetric_heat_capacity` (rho c_p) or
   `specific_heat_capacity` (c_p, multiplied by `mass_density`). The table rule:
   - `mass_density`, `dynamic_viscosity` and `specific_heat_capacity` may name a physmat temperature table
@@ -58,7 +58,8 @@ those of the steady heat kinds. The fluid–solid border is a no-slip wall the k
 - The expansion coefficient is always a number. physmat gives none for a fluid, and 1/T_ref is never assumed.
   Without it the run is refused (`E-PROPERTY-MISSING`), and the message gives the number to write for an ideal gas
   at the document's reference temperature (for example 0.00341122 1/K at 293.15 K).
-- `linear_expansion_coefficient` on a fluid is refused, naming the key to give.
+- `linear_expansion_coefficient` on a fluid, and `volumetric_expansion_coefficient` (a solid's cubic expansion,
+  which no physics reads) on any material, are refused, naming `isobaric_expansion_coefficient`.
 
 `physics.<n>`:
 
@@ -85,6 +86,8 @@ Refused by name (`E-CONTRACT`): `element_order` (the temperature is P2), `flow.m
 | `I-CONTINUATION` | Newton did not converge at full gravity at once, so gravity was ramped; the message lists the steps (fraction of g, iterations, residual) |
 | `W-NON-BOUSSINESQ` | beta · max\|T − T_ref\| over the fluid exceeds 0.1 (the engine's warning) |
 | `W-TURBULENCE-LIKELY` | a fluid region's Rayleigh estimate exceeds 1e8 (the engine's warning) |
+| `W-REST-ABOVE-ONSET` | a fluid region heated from below is at rest although its Rayleigh estimate is above onset (1708): Newton found the usually unstable rest state; the message gives the recipe (a body force of one roll, then `initial=` in Python) |
+| `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature: it brings what the natural condition gives, not `reference_temperature` |
 | `W-ENERGY-BALANCE` | the relative energy balance exceeds 1e-2: a mesh far too coarse |
 | `I-LIBRARY-TEMPERATURE` | a constant physmat value holds more than 1 K from the reference temperature |
 | `E-CONTINUATION-STOPPED` | no path reached full gravity. The message gives the largest fraction of g reached, the last residual and, with several fluid parts, the part with the largest residual; the error carries `fraction`, `residual` and `steps`. No result is written |
@@ -123,13 +126,14 @@ amendments the same day). Measured on Linux, 2026-12-23.
 | Check | Case | Threshold | Measured |
 |---|---|---|---|
 | S1 | the cavity example against a direct `solve_buoyant_flow` call on the run's mesh, inputs taken by the test from physmat | u, p, T and the continuation record bit for bit | equal (SUPG; without stabilization in the slow set) |
-| S2 | the cavity in SI against the engine's nondimensional cavity at the same Ra (1.31e5) and Pr, on the run's mesh scaled by 1/L | u, T and the pressure itself, scaled, ≤ 1e-9 of the range | u 3.3e-14, p 3.5e-14, T 1.9e-14 |
+| S2 | the cavity in SI against the engine's nondimensional cavity at the same Ra (1.31e5) and Pr, on the run's mesh scaled by 1/L | u, T and the pressure itself, scaled, ≤ 1e-9 of the range | u 5.1e-15, p 2.6e-14, T 1.0e-14 |
 | S3 | the values taken from physmat | equal to physmat's own table at T_ref to 1e-15; outside the table refused; a constant equal to physmat's; other kinds still refuse a table of these properties | as required |
 | S4 | refusals by name: missing T_ref, gravity or beta; beta from physmat; a fluid's linear expansion; `element_order`, `flow.model`, radiation, turbulence; `load_step_count` 0; fluid parts touching at a point | each code at its path; the beta message names the ideal-gas number | as required |
 | S5 | the codes: the cavity's continuation; beta dT 0.25; a stable stratification with a Rayleigh estimate of 2e8 (16 × 16); `load_step_count` 1 with `iteration_limit` 2 | each code exactly where the engine warns or stops | as required; the stopped run reports fraction 0 |
 | S6 | the double glazing | two enclosed parts; hot = cold within the run's balance; each part's mean pressure ≤ 1e-12 of its range | hot 2.7708 W/m, cold 2.7701 W/m, balance 2.6e-4; Nu 2.16 per gap |
 | S7 | the saved results of both examples | registry quantities or structural arrays; the examples run in the smoke test | as required |
 | Injections | (a) T_ref = 0 passed to the engine; (b) gravity flipped; (c) tables at 300 K; (d) the two warning codes swapped; (e) beta read as ppm/K | each caught | (a) S2 pressure 1.0e2, while u and T do not move (3e-14): only the pressure sees T_ref in a closed cavity; (b) S2 1.0; (c) S3 2.3e-2; (d) S5; (e) S2 0.7 |
+| Review | a net flux into an enclosed fluid; a boundary with a temperature and a flux; a fluid heated from below at rest above onset; fluid entering through an open top without a temperature | refused (`E-CONTRACT`, naming the flux); refused; `W-REST-ABOVE-ONSET`; `W-BACKFLOW-TEMPERATURE` | as required |
 
 Notes:
 
