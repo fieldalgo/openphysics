@@ -1,0 +1,50 @@
+name: Warm caches
+
+# Fills the caches of the CAD worker, its SolidCraft build and meshloom's kernel as soon as a change to
+# their sources lands. Pull requests read only the caches main wrote (and their own), and validate.yml's
+# main runs wait for one another, up to a full run (80 min): on 2026-12-23 every pull request opened in
+# that time built the worker again, 13 min before its tests could start. This workflow has its own
+# concurrency group, so it starts at once. It is not a required check; when it fails, validate.yml builds
+# what is missing as before.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - tools/studio_cad/**
+      - packages/meshloom/**
+      - .github/actions/cad-worker/**
+      - .github/actions/meshloom/**
+      - .github/workflows/warm-caches.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warm-caches-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+
+jobs:
+  cad-worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: ./.github/actions/cad-worker
+
+  meshloom:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      # The Python and Rust the source parts of validate.yml build with.
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - name: Install the Rust toolchain
+        run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
+      - name: Install the pinned validation requirements
+        run: python -m pip install -r tools/requirements-py312-linux.txt
+      - uses: ./.github/actions/meshloom

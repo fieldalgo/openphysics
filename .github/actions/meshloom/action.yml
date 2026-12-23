@@ -1,0 +1,38 @@
+name: meshloom
+# Installs packages/meshloom editable. It needs the pinned Rust toolchain, Python and maturin. The cache's key
+# and path are written only here: validate.yml's source parts read it and warm-caches.yml fills it on main.
+description: Install meshloom from the checkout, reusing its compiled kernel when no file of the package changed
+
+runs:
+  using: composite
+  steps:
+    # Compiling the kernel took each part about a minute. cargo decides by modification times, which a
+    # checkout sets anew, so after an exact hit (the key hashes every file of the package) the sources are
+    # dated before the cached build; a changed file changes the key and the part compiles as before.
+    - id: meshloom
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        path: packages/meshloom/target
+        key: meshloom-target-${{ runner.os }}-rust1.97.0-${{ hashFiles('packages/meshloom/**') }}
+    # The build carries the checksum of the sources it was made from; one that does not match this checkout
+    # is thrown away and the kernel compiled as without a cache.
+    - name: Check the cached meshloom build against the sources and date them before it
+      if: steps.meshloom.outputs.cache-hit == 'true'
+      shell: bash
+      run: |
+        if git ls-files -s packages/meshloom | sha256sum | cmp - packages/meshloom/target/sources.sha256; then
+          find packages/meshloom -path packages/meshloom/target -prune -o -type f -exec touch -d 2020-01-01 {} +
+        else
+          echo "::warning::the cached meshloom build is of other sources; compiling"
+          rm -rf packages/meshloom/target
+        fi
+    - name: Install meshloom, compiling its kernel unless the cached build is current
+      shell: bash
+      run: python -m pip install --no-deps --no-build-isolation -e packages/meshloom
+    # Tests that need the kernel skip without it, so a part without one must fail here.
+    - name: Check that meshloom's kernel loads and record its sources
+      shell: bash
+      run: |
+        python -c "import meshloom._kernel as k; print(k.__file__)"
+        test -f packages/meshloom/src/meshloom/_kernel.abi3.so
+        git ls-files -s packages/meshloom | sha256sum > packages/meshloom/target/sources.sha256
