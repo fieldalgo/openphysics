@@ -832,10 +832,10 @@ class MechanicsRunResult:
         return owned.path
 
 
-def solve_03(mesh, inputs, heat_args, thermal, label=None, *, temperature=None):
+def solve_03(mesh, inputs, heat_args, thermal, label=None, *, temperature=None, doc=None):
     """Solve the heat stage (thermoelastic) and the mechanical stage on ``mesh``; returns
     ``(solved, heat, snapshot)``. ``label`` prefixes a solver refusal with the physics entry
-    (region documents)."""
+    (region documents). The heat solve's ``W-CONVECTION-CORNER`` goes to ``doc``."""
     from galerkin.elasticity import solve_elasticity
     from galerkin.thermal import solve_steady_heat
     from galerkin.thermoelasticity import freeze_temperature, solve_thermoelasticity
@@ -845,6 +845,9 @@ def solve_03(mesh, inputs, heat_args, thermal, label=None, *, temperature=None):
             if temperature is None:
                 heat = solve_steady_heat(mesh, **views.galerkin_heat_arguments(heat_args))
                 temperature = heat.temperature
+                if doc is not None:
+                    from . import convection_corner
+                    convection_corner.flag(doc, mesh, views.galerkin_heat_arguments(heat_args), temperature)
             snapshot = freeze_temperature(mesh, temperature=temperature)
             solved = solve_thermoelasticity(mesh, snapshot, **inputs)
         else:
@@ -911,7 +914,7 @@ def run_mechanics(doc, verbose=True, *, mesh_limits=None):
         mesh, tip = cut_edge_crack(mesh, crack)
     mesh_time = time.perf_counter()-start
     start = time.perf_counter()
-    solved, heat, snapshot = solve_03(mesh, inputs, heat_args, thermal)
+    solved, heat, snapshot = solve_03(mesh, inputs, heat_args, thermal, doc=doc)
     extra = None
     if crack is not None:
         extra = {'crack_tip': crack_tip_block(mesh, solved, inputs, crack, tip)[1]}

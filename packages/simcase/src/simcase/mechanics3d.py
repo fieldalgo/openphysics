@@ -746,6 +746,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     except ValueError as exc:               # every solver refusal reaches run coded, its sentence kept
         raise DocumentError(f"physics.{name}: the steady heat solve failed: {exc}", path=f"physics.{name}",
                             code="E-CONTRACT") from exc
+    from . import convection_corner
+    convection_corner.flag(doc, heat_mesh, heat_kwargs, heat.temperature)
     if not np.isfinite(heat.temperature).all():
         _refuse(f"physics.{name}: the steady temperature is not finite; check the heat flux, sources and convection",
                 f"physics.{name}", "E-DOMAIN")
@@ -824,6 +826,9 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     if not np.array_equal(heat.quadratic_mesh.nodes, quadratic.nodes):
         raise RuntimeError("the heat solve's ten-node space differs from the solid's")
     temperature = np.asarray(heat.full_temperature)
+    from . import convection_corner
+    convection_corner.flag(doc, heat_mesh, heat_kwargs, temperature, midpoint=convection_corner.midpoints(
+        quadratic.edges, mesh.num_nodes, temperature))
     if not np.isfinite(temperature).all():
         _refuse(f"physics.{name}: the steady temperature is not finite; check the heat flux, sources and convection",
                 f"physics.{name}", "E-DOMAIN")
@@ -2275,6 +2280,10 @@ def solve_prestress_heat(doc, mesh, heat_mesh, heat_kwargs, quadratic=None):
     except ValueError as exc:
         raise DocumentError(f"{path}: the steady heat solve failed: {exc}", path=path, code="E-CONTRACT") from exc
     temperature = np.asarray(heat.temperature if quadratic is None else heat.full_temperature)
+    from . import convection_corner
+    convection_corner.flag(doc, heat_mesh, heat_kwargs, temperature,
+                           midpoint=None if quadratic is None else
+                           convection_corner.midpoints(quadratic.edges, mesh.num_nodes, temperature))
     if not np.isfinite(temperature).all():
         _refuse(f"{path}: the steady temperature is not finite; check the heat flux, sources and convection", path,
                 "E-DOMAIN")
