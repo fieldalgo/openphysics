@@ -18,8 +18,8 @@ import numpy as np
 
 from .core.backend import is_live, namespace, scatter_add
 from .core.quadrature import triangle_product_rule
-from ._p2_geometry import (CURVE_TOLERANCE, LOCAL_EDGES, P2Space, affine_geometry, basis, basis_gradients,
-                           curve, curved_midpoints, edge_shape, element_nodes, iso_geometry, measure,
+from ._p2_geometry import (CURVE_TOLERANCE, LOCAL_EDGES, P2Space, affine_geometry, barycentric_gradients, basis,
+                           basis_gradients, curve, curved_midpoints, edge_shape, element_nodes, iso_geometry, measure,
                            reference_gradients, space)
 
 # The geometry lives in galerkin._p2_geometry (shared with the heat and elasticity P2 solves); these
