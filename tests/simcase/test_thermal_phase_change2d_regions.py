@@ -730,6 +730,28 @@ def test_boundary_data_on_a_name_without_mesh_edges_is_refused_by_name(group, va
     assert f"no mesh edge lies on {name!r}" in text, text
 
 
+def test_a_wall_at_a_melting_temperature_is_refused_only_where_it_touches_that_region(monkeypatch):
+    """An isothermal paraffin melting at 300 K inside the aluminium: the left wall stepped to 300 K touches only
+    aluminium and runs (review: refused for the enclosed wax); when the paraffin reaches the left side it is refused
+    before the solve, with the region named."""
+    doc = small()
+    pc = doc["materials"]["paraffin"]["phase_change"]
+    del pc["solidus_temperature"], pc["liquidus_temperature"]
+    pc["melting_temperature"] = "300 K"
+    del doc["physics"]["pc"]["inward_heat_flux"]
+    doc["physics"]["pc"]["prescribed_temperature"] = {"left": {"unit": "K", "values": [295, 300, 300, 300, 300]}}
+    r = run(Document.from_dict(doc), verbose=False)
+    assert np.all(np.isfinite(r.arrays()["temperature"]))
+    doc["geometry"]["components"]["wall"]["features"][0].update(x=0.0, w=0.025)
+
+    def never(*args, **kwargs):
+        raise AssertionError("the solve was reached")
+    monkeypatch.setattr(gpc, "solve_phase_change_heat_regions", never)
+    (code, where), text = _run_refused(doc)
+    assert (code, where) == ("E-DOMAIN", f"{PC}.prescribed_temperature.left"), text
+    assert "300 K is the melting temperature of 'paraffin' (region 'paraffin', which the boundary touches)" in text
+
+
 # ---- K7: the shipped example -----------------------------------------------------------------------------------------
 
 def test_k7_the_shipped_example_runs_in_under_60_s_and_melts_monotonically(record_property):

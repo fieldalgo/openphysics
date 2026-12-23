@@ -189,12 +189,6 @@ def validate_regions(doc) -> None:
         values = [float(v) for v in value] if isinstance(value, list) else [float(value)] * len(times)
         if isinstance(value, list) and len(values) != len(times):
             _refuse(f"{where}: give one value per study time ({len(times)})", where, "E-VALUE-FORM")
-        for region, mname in used_materials(h):
-            if material_kind(doc, mname) == "phase_change":
-                solidus, liquidus = melting_range(doc.si["materials"][mname]["phase_change"])
-                if solidus == liquidus and any(v == solidus for v in values):
-                    _refuse(f"{where}: {_plain(solidus)} K is the melting temperature of {mname!r}; a fixed node there "
-                            "has no single enthalpy. Hold it slightly above or below", where, "E-DOMAIN")
         if not isinstance(initial, dict) and not _agree(float(initial), values[0]):
             later = values[1:] if isinstance(value, list) else [values[0]] * (len(times) - 1)
             array = [_plain(float(initial))] + [_plain(v) for v in later]
@@ -278,6 +272,41 @@ def solver_inputs(doc, mesh, region_materials) -> dict:
             "lumped_mass": p.get("mass", "lumped") == "lumped"}
 
 
+def _touching(mesh) -> list:
+    """Per node, the set of region names of the triangles that hold it."""
+    tri, reg = np.asarray(mesh.triangles), np.asarray(mesh.regions)
+    names = list(mesh.region_names)
+    touching = [set() for _ in range(len(mesh.nodes))]
+    for corner in range(3):
+        for node, r in zip(tri[:, corner], reg):
+            touching[int(node)].add(names[int(r)])
+    return touching
+
+
+def wall_melting(doc, mesh, region_materials) -> None:
+    """A wall held, at some study time, at the isothermal melting temperature of a region that touches its nodes is
+    refused: a fixed node there has no single enthalpy. Regions the wall does not touch are not asked."""
+    from .phase_change2d import _plain, melting_range
+    name, p, path = _entry(doc)
+    touching = _touching(mesh)
+    names = list(mesh.region_names)
+    times = doc.si["study"]["time"]
+    for key, value in (p.get("prescribed_temperature") or {}).items():
+        values = [float(v) for v in value] if isinstance(value, list) else [float(value)] * len(times)
+        regions = sorted(set().union(*(touching[int(i)] for i in np.asarray(mesh.boundary[key], dtype=int))),
+                         key=names.index)
+        for region in regions:
+            mname = region_materials[region]
+            if material_kind(doc, mname) != "phase_change":
+                continue
+            solidus, liquidus = melting_range(doc.si["materials"][mname]["phase_change"])
+            if solidus == liquidus and any(v == solidus for v in values):
+                where = f"{path}.prescribed_temperature.{key}"
+                _refuse(f"{where}: {_plain(solidus)} K is the melting temperature of {mname!r} (region {region!r}, "
+                        "which the boundary touches); a fixed node there has no single enthalpy. Hold it slightly "
+                        "above or below", where, "E-DOMAIN")
+
+
 def wall_starts(doc, mesh) -> None:
     """Amendment A2: with an initial temperature per region, a prescribed value at time[0] must agree (32 eps) with
     the start of every region touching the boundary's nodes; refused with the per-time array to write."""
@@ -286,12 +315,8 @@ def wall_starts(doc, mesh) -> None:
     initial = p["initial_temperature"]
     if not isinstance(initial, dict):
         return                                   # the uniform start is checked in validate_regions
-    tri, reg = np.asarray(mesh.triangles), np.asarray(mesh.regions)
     names = list(mesh.region_names)
-    touching = [set() for _ in range(len(mesh.nodes))]
-    for corner in range(3):
-        for node, r in zip(tri[:, corner], reg):
-            touching[int(node)].add(names[int(r)])
+    touching = _touching(mesh)
     times = doc.si["study"]["time"]
     for key, value in (p.get("prescribed_temperature") or {}).items():
         values = [float(v) for v in value] if isinstance(value, list) else [float(value)] * len(times)
@@ -371,6 +396,7 @@ def run_regions(doc, verbose=True):
     names_on_mesh(doc, mesh)
     doubled_edges(doc, mesh)
     kw = solver_inputs(doc, mesh, region_materials)
+    wall_melting(doc, mesh, region_materials)
     wall_starts(doc, mesh)
     t_mesh = time.perf_counter() - t0
     t0 = time.perf_counter()

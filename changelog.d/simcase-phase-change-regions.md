@@ -6,6 +6,7 @@
   - The result (`thermal.phase_change2d-regions-result-v1`) adds `triangle_regions` and, per region and time, the latent and sensible heat and the melted area; the summary's `regions` block is keyed by region name.
   - Two boundary names on the same mesh edges (a side and a selection of it) are refused by name before the solve, as are a flux or convection on edges another name holds at a temperature.
   - Boundary data on a name without mesh edges (`outer` without a void border, an optional selection that selects nothing) is refused at its key.
+  - A wall at the isothermal melting temperature of a region it touches is refused with the region named; regions it does not touch are not asked.
   - Neighbouring walls stepped with the same values share their corner nodes; different values there are refused.
   - A prescribed wall at the first time must agree with the start of every region it touches; the refusal gives the per-time array to write.
   - The shipped example `phase_change_paraffin_in_aluminium` melts about a third of a paraffin slab inside an aluminium wall (illustrative values) in about 3 s. As a document, contact melting of a solid by a hot substrate is within 3.8e-3 of the similarity solution's front.
@@ -18,6 +19,7 @@
   - 결과(`thermal.phase_change2d-regions-result-v1`)는 `triangle_regions`와, 영역과 시각마다 잠열, 현열, 녹은 면적을 더합니다. 요약의 `regions` 블록은 영역 이름을 키로 합니다.
   - 같은 메시 변에 있는 두 경계 이름(한 변과 그 변의 selection)은 풀이 전에 이름을 밝혀 거부하며, 다른 이름이 온도를 고정한 변의 열유속이나 대류도 거부합니다.
   - 메시 변이 없는 이름(빈 영역의 테두리가 없는 `outer`, 아무것도 고르지 않은 optional selection)의 경계 데이터는 그 키에서 거부합니다.
+  - 닿는 영역의 등온 녹는점에 있는 벽은 그 영역 이름을 밝혀 거부하며, 닿지 않는 영역은 묻지 않습니다.
   - 같은 값으로 바꾸는 이웃한 벽은 모서리 절점을 함께 쓰며, 그 절점의 값이 다르면 거부합니다.
   - 첫 시각의 고정 벽 온도는 그 벽이 닿는 모든 영역의 시작 온도와 같아야 하며, 거부할 때 대신 쓸 시각별 배열을 줍니다.
   - 제공 예제 `phase_change_paraffin_in_aluminium`은 알루미늄 벽 안의 파라핀 판(설명용 값)을 약 3 s에 3분의 1쯤 녹입니다. 문서로 돌린 접촉 녹음(뜨거운 기판이 고체를 녹임)은 경계 위치가 상사해와 3.8e-3 안으로 맞습니다.
