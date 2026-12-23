@@ -136,6 +136,10 @@ along a line or at a point"로 거부합니다. 이전 릴리스는 그런 모�
 대수 다중격자 V-사이클 한 번으로 바꿉니다. PyAMG는 선택 의존성입니다: `pip install "galerkin[amg]"`. 없으면
 extra 이름을 알려 주는 `ImportError`인 `galerkin._amg.AMGUnavailableError`가 납니다. 기본값 `"diagonal"`은
 PyAMG를 불러오지 않습니다. 다른 값은 `ValueError`를 냅니다.
+galerkin은 PyAMG의 계층을 직접 적용합니다. 평활자·전달·가장 거친 풀이가 같아 PyAMG 자신의 전처리와 비트까지 같은 벡터를
+내지만, PyAMG가 사이클 한 번 앞뒤로 계산하는 잔차 노름 두 개는 계산하지 않습니다(미지수 263,016개 계에서 사이클의 7~16 %).
+`OPENPHYSICS_GALERKIN_THREADS`가 1보다 크면 각 단계(행 20,000개 이상)의 잔차·제한·연장을 행으로 나눠 스레드에서 계산하며
+비트는 같습니다. 가우스-자이델 쓸기는 직렬 그대로입니다.
 
 바뀌는 것은 전처리뿐입니다. 기본값 `direct_fallback=True`에서는 어떤 연산자를 반복으로 푸는지(자유 미지수 10,000개 초과, 스프링 계면 없음,
 도달 거리 3.5 이하, 지지된 성분마다 강체 하나), 크기 조정, 보정 판정, 오른쪽 변 합산 예산, 인수분해

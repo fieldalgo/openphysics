@@ -156,6 +156,11 @@ replace the diagonal preconditioner of step 2 by one V-cycle of smoothed-aggrega
 from [PyAMG](https://github.com/pyamg/pyamg) (MIT), an optional dependency: `pip install "galerkin[amg]"`.
 Without it the call raises `galerkin._amg.AMGUnavailableError`, an `ImportError` that names the extra;
 the default `"diagonal"` never imports PyAMG. Any other value raises `ValueError`.
+galerkin applies PyAMG's hierarchy itself: the same smoothers, transfers and coarse solve, giving the vector
+PyAMG's own preconditioner gives, bit for bit, but without the two residual norms PyAMG computes around a single
+cycle (7 to 16 % of the cycle on a 263,016-unknown system). With `OPENPHYSICS_GALERKIN_THREADS` above 1, a
+level's residual, restriction and prolongation (levels of at least 20,000 rows) are split by rows over the
+threads, with the same bits; the Gauss-Seidel sweeps stay serial.
 
 Only the preconditioner changes. With the default `direct_fallback=True`, which operators are iterated (more than 10,000 free unknowns, no
 spring interface, a reach of at most 3.5, one rigid body per supported component), the scaling, the
