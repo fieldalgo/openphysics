@@ -210,6 +210,7 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               # the liquid-metal ducts: the wall edges that carry a sheet current
               "wall_edges",
               "interface_lower_edges", "interface_upper_edges",      # mechanics.cohesive2d: node pairs of its interface
+              "front_node_ids", "front_end_condition",               # mechanics.crack3d: its crack front, by code
               # the tracing documents: the release, the end and the arrival of every particle, as indices
               "release_index", "final_status", "arrival_boundary", "final_tetrahedron", "reflection_count",
               "release_names", "boundary_names", "refraction_count", "facet_normal_count", "path_offsets",
