@@ -34,6 +34,50 @@ def pn_strip(volts, step=0.05):
                                     bias_step=step, **SILICON_LIKE)
 
 
+# A four-layer thyristor (p+ n- p n+) found by a random search, the digits as found. With the SkylakeX OpenBLAS
+# kernel its predicted sweep stops at 0.4688 V after the halvings, and without the predictor every point to 2.49 V
+# and back converges. Near the turning point the outcome depends on rounding: with Haswell the predicted sweep
+# converges, with Sandybridge the plain one stops too.
+THYRISTOR = dict(layers=(1.2766245607804656e-06, 7.925997086876658e-06, 4.256026077000447e-06,
+                         1.2468011124987682e-06),
+                 p_anode=3.137316905973427e+23, n_base=4.6241214705916104e+20, p_base=2.9433535630715536e+23,
+                 n_cathode=6.419701739156835e+24)
+THYRISTOR_VOLTS = [0.461, 0.9, 1.5, 2.0, 2.49, 1.2, 0.461]
+
+
+def thyristor(volts):
+    """Anode on the left, 50 nm cells, SRH 1.06e-7 s, bias_step 0.05 V."""
+    d = THYRISTOR
+    edges = list(np.cumsum(d["layers"]))
+    mesh = layered_rectangle_mesh(edges, 1e-7, [max(10, int(w / 5e-8)) for w in d["layers"]], 1,
+                                  region_names=["pa", "nb", "pb", "nk"])
+    return sc.solve_drift_diffusion(
+        mesh, donor_concentration={"pa": 0.0, "nb": d["n_base"], "pb": 0.0, "nk": d["n_cathode"]},
+        acceptor_concentration={"pa": d["p_anode"], "nb": 0.0, "pb": d["p_base"], "nk": 0.0},
+        electron_lifetime=1.06e-7, hole_lifetime=1.06e-7, ohmic_contacts={"left": volts, "right": 0.0},
+        bias_step=0.05, **SILICON_LIKE)
+
+
+def outcome(solve, volts):
+    try:
+        return solve(volts)
+    except sc.DriftDiffusionConvergenceError:
+        return None
+
+
+def identical(a, b):
+    """Two sweeps that ran the same operations: the same doubles."""
+    return (a is None) == (b is None) and (a is None or all(
+        x.inward_current_per_depth == y.inward_current_per_depth and np.array_equal(x.electric_potential,
+                                                                                   y.electric_potential)
+        for x, y in zip(a, b)))
+
+
+def with_predictor(monkeypatch, value):
+    ramp = sc._ramp
+    monkeypatch.setattr(sc, "_ramp", lambda *args: ramp(*args[:8], value))
+
+
 def close(a, b):
     """Two results of the same bias point: currents within 1e-8 relative plus their rounding scales, potentials
     within 1e-9 V."""
@@ -45,10 +89,11 @@ def close(a, b):
 
 def test_a_reverse_sweep_of_a_power_diode_ends_within_its_iteration_budget():
     """To -50 and -150 V in 1 V steps: 713 and 875 Newton iterations with the predictor (measured; the ramp
-    without it did not finish within 400 s). The generation current, q ni W / (tau_n + tau_p) per area with the
-    abrupt-junction depletion width W, bounds it from above within 6 %."""
+    without it did not finish within 400 s), held to at most 100 more. The generation current,
+    q ni W / (tau_n + tau_p) per area with the abrupt-junction depletion width W, bounds it from above within 6 %."""
     sweep = power_diode([-50.0, -150.0])
-    assert [r.solver["iterations"] for r in sweep] == pytest.approx([713, 875], abs=100)
+    iterations = [r.solver["iterations"] for r in sweep]
+    assert iterations[0] <= 713 + 100 and iterations[1] <= 875 + 100, iterations
     for volts, result in zip((-50.0, -150.0), sweep):
         built_in = 0.0258520 * np.log(1e24 * 1e20 / 1e32)
         width = np.sqrt(2 * 11.7 * 8.8541878128e-12 * (built_in - volts) / (1.602176634e-19 * 1e20))
@@ -79,3 +124,40 @@ def test_ramps_through_zero_and_with_a_change_of_direction_equal_the_unpredicted
     monkeypatch.setattr(sc, "_predict", lambda *args: None)
     plain = pn_strip(volts)
     assert all(close(a, b) for a, b in zip(predicted, plain))
+
+
+def test_a_sweep_that_converges_without_the_predictor_converges_with_it(monkeypatch):
+    """The thyristor. Whether its predicted sweep stops depends on the OpenBLAS kernel (it stops with SkylakeX and
+    Sandybridge, not with Haswell), and so does the plain sweep (it stops with Sandybridge). Asserted on every
+    kernel: if the plain sweep converges, so does the default one; when the predicted sweep stopped, the default
+    one equals the plain sweep double for double."""
+    ramp, runs = sc._ramp, []
+
+    def spy(*args):
+        runs.append(args[8])
+        return ramp(*args)
+
+    monkeypatch.setattr(sc, "_ramp", spy)
+    default = outcome(thyristor, THYRISTOR_VOLTS)
+    monkeypatch.undo()
+    with_predictor(monkeypatch, False)
+    plain = outcome(thyristor, THYRISTOR_VOLTS)
+    assert plain is None or default is not None
+    if False in runs:                                     # the predicted sweep stopped and the plain one ran
+        assert identical(default, plain)
+
+
+def test_the_rerun_without_the_predictor_repeats_the_plain_sweep(monkeypatch):
+    """Whatever stops the predicted sweep, the answer is the plain sweep's, double for double."""
+    with_predictor(monkeypatch, False)
+    plain = pn_strip([-0.5, 0.4, 0.6])
+    monkeypatch.undo()
+    ramp = sc._ramp
+
+    def failing_when_predicted(*args):
+        if args[8]:
+            raise sc.DriftDiffusionConvergenceError("stopped (injected)")
+        return ramp(*args)
+
+    monkeypatch.setattr(sc, "_ramp", failing_when_predicted)
+    assert identical(pn_strip([-0.5, 0.4, 0.6]), plain)

@@ -117,8 +117,14 @@ both potentials.
   `delta` grows by about `dV/V_T` per step, which Newton otherwise covers at about 1 `V_T` per iteration (a 100 um
   power diode swept to -150 V in 1 V steps: 12 s with it, unfinished after 400 s without). A predicted step that does
   not converge is tried again from the last converged state. A step that still does not converge is halved, at most 8
-  times; then `DriftDiffusionConvergenceError` names the bias point, the voltages, the smallest step and the largest
-  residual (its equation and node).
+  times. If the sweep still stops, it is run again from equilibrium without the predictor, and only that failure
+  raises `DriftDiffusionConvergenceError`, which names the bias point, the voltages, the smallest step and the
+  largest residual (its equation and node). Near a turning point, predicted steps can creep up to it and use up
+  the halvings where plain steps jump past it. The rerun repeats the plain sweep operation for operation, so a
+  sweep that converges without the predictor also converges with it, with the same doubles. Retrying only the
+  failed ramp was not enough: on a four-layer thyristor, the plain ramp from the predicted path's last point
+  stopped where the plain sweep did not. Near such a point, whether a ramp converges can depend on rounding:
+  the same thyristor stops without the predictor on another OpenBLAS kernel.
 - **Unknowns.** `psi/V_T` and `phi/V_T = ref + delta` for each carrier. `ref`, fixed for a bias point, is the
   applied voltage of the ohmic contact on the node's majority region: the connected set of nodes, along carrier
   edges, with the same sign of net doping. If that region touches several contacts, `ref` is the nearest one's (in
