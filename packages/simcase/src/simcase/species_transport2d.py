@@ -15,6 +15,14 @@ Arrhenius rates), the boundary maps ``prescribed_concentration``, ``inward_speci
 ``stabilization`` and, in a transient study, ``initial_concentration``, ``time_stepping``, ``relative_tolerance``
 and ``concentration_tolerance``. A boundary that no map names has zero diffusive flux (``I-DEFAULT-BOUNDARY``).
 
+Instead of ``advection_velocity`` the entry may hold a ``flow`` block (amendment 1), read as ``thermal.conjugate2d``
+reads its own: ``model`` (``flow.navier_stokes2d`` or ``flow.stokes2d``), ``prescribed_velocity``, ``traction`` and
+``body_force_density`` with ``flow2d``'s meanings. The flow is solved once, steady, before the species (one way: the
+concentration changes neither density nor viscosity), on the region mesh after ``flow2d.split_corner_triangles``;
+the species are solved on that mesh with the flow result as the engine's velocity (its P2 field, also on the
+outlet). The flow's refusals are at ``physics.<name>.flow``; the result saves its velocity and pressure and reports
+the net volume flow and the largest |div u_h| h / U (``divergence_ratio``), not as gates.
+
 **A rate constant's unit is tied to its reaction's order.** For each direction of a reaction, n is the sum of
 its orders (as given, or the default |nu| of its reactants or products). The constant is read as the registry
 quantity of that n and place (``RATE_QUANTITIES``), so a unit of any other dimension is refused before meshing,
@@ -42,6 +50,13 @@ PHYSICS = "species.transport2d"
 KIND_NAME = "species_transport2d"
 RESULT_FORMAT = "species.transport2d-result-v1"
 FIELD_LAYOUT = "species-transport2d-p1-v1"
+#: the layout of a result whose velocity is the entry's ``flow`` block: P1 species, Taylor–Hood P2/P1 flow
+FIELD_LAYOUT_FLOW = "species-transport2d-p1-taylor-hood-flow-v1"
+#: the flow types a ``flow`` block solves (amendment 1), as ``thermal.conjugate2d`` takes them
+FLOW_MODELS = ("flow.navier_stokes2d", "flow.stokes2d")
+FLOW_KEYS = frozenset({"model", "prescribed_velocity", "traction", "body_force_density"})
+FLOW_MATERIAL_KEYS = {"flow.navier_stokes2d": ("dynamic_viscosity", "mass_density"),
+                      "flow.stokes2d": ("dynamic_viscosity",)}
 #: (total order, place) -> the registry quantity a rate constant of that order is read as
 RATE_QUANTITIES = {(0, "volume"): "zeroth_order_rate_constant", (1, "volume"): "first_order_rate_constant",
                    (2, "volume"): "second_order_rate_constant", (3, "volume"): "third_order_rate_constant",
@@ -54,7 +69,7 @@ BOUNDARY_MAPS = ("prescribed_concentration", "inward_species_flux", "mass_transf
 REACTION_KEYS = frozenset({"stoichiometry", "forward_rate_constant", "forward_arrhenius", "reverse_rate_constant",
                            "reverse_arrhenius", "forward_orders", "reverse_orders", "reaction_enthalpy"})
 TRANSIENT_KEYS = ("initial_concentration", "time_stepping", "relative_tolerance", "concentration_tolerance")
-ENTRY_KEYS = frozenset({"type", "species", "reactions", "surface_reactions", "advection_velocity", "temperature",
+ENTRY_KEYS = frozenset({"type", "species", "reactions", "surface_reactions", "advection_velocity", "flow", "temperature",
                         "stabilization", *BOUNDARY_MAPS, *TRANSIENT_KEYS})
 #: keys the engine has that documents do not take in this version, refused by name
 _REFUSED = {
@@ -138,7 +153,18 @@ def species_slots():
              default_reason="the engine's default absolute tolerance of an error-controlled step")]
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in _REFUSED.items()]
-    out += [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": {PHYSICS: []}}]
+    out += [obj(f"{p}.flow"),
+            {"pattern": f"{p}.flow.model", "kind": "enum", "values": list(FLOW_MODELS), "default": FLOW_MODELS[0],
+             "default_reason": "the flow has inertia unless the document asks for creeping flow (as in "
+                               "thermal.conjugate2d)"},
+            obj(f"{p}.flow.prescribed_velocity", required=True),
+            q(f"{p}.flow.prescribed_velocity.*", "velocity", ("SL", "TA")),
+            obj(f"{p}.flow.traction"), q(f"{p}.flow.traction.*", "traction", ("SL", "TA")),
+            q(f"{p}.flow.body_force_density", "body_force_density", ("SL", "TA"), default=None,
+              default_reason="absent: no body force (no value is assumed)")]
+    # the flow block reads the viscosity (and, for Navier–Stokes, the density) of every region's material
+    out += [{"pattern": "materials.*", "kind": "override", "library": "none",
+             "reads": {PHYSICS: ["dynamic_viscosity", "mass_density"]}}]
     return tuple(out + common.common_slots("species transport documents", False))
 
 
@@ -342,7 +368,9 @@ def validate(doc) -> None:
             for d in ("forward", "reverse")):
         _note(doc, "I-UNUSED-PROPERTY", f"{path}.temperature",
               "no rate is Arrhenius; temperature is checked and not used")
-    _check_boundaries(doc, h, p, path, name, species)
+    owner = _check_boundaries(doc, h, p, path, name, species)
+    if "flow" in p:
+        _check_flow(doc, h, p, path, name, species, owner)
 
 
 def _note(doc, code, where, message):
@@ -446,6 +474,64 @@ def _check_boundaries(doc, h, p, path, name, species):
                                                                                "mass_transfer")]
             if missing:
                 inflow_warning(doc, path, side, missing)
+    return owner
+
+
+def _check_flow(doc, h, p, path, name, species, owner):
+    """Amendment 1: the entry's ``flow`` block, read as ``flow.stokes2d`` / ``flow.navier_stokes2d`` read their
+    entry (``flow2d``), with its diagnostics at paths inside the block."""
+    from . import flow2d
+    from .thermal_regions import boundary_names, exterior_sides, region_materials_table_03
+    flow = p["flow"]
+    fpath = f"{path}.flow"
+    if p.get("advection_velocity") is not None:
+        _refuse(f"{fpath}: give the velocity once, as advection_velocity (a constant) or as a flow block (a solved "
+                "flow), not both", fpath)
+    model = flow.get("model", FLOW_MODELS[0])
+    region_materials_table_03(doc, h, FLOW_MATERIAL_KEYS[model], f"the flow block ({model}) of {PHYSICS}",
+                              "flow properties")
+    materials = doc.si.get("materials") or {}
+    used = [h.background.get("material")] + [r["material"] for r in h.regions() if r["material"] is not None]
+    for m in dict.fromkeys(used):
+        for key in FLOW_MATERIAL_KEYS[model]:
+            if not isinstance(materials[m][key], (int, float)):
+                _refuse(f"materials.{m}.{key}: the flow block takes one constant value", f"materials.{m}.{key}")
+    if flow.get("body_force_density") is not None:
+        flow2d._vector(flow["body_force_density"], f"{fpath}.body_force_density", "body_force_density")
+    allowed, _axis = common.boundary_choices(h)
+    interior = common.interior_selections(h)
+    held = {}
+    for key in flow2d.BOUNDARY_KEYS:
+        for bname, value in (flow.get(key) or {}).items():
+            at = f"{fpath}.{key}.{bname}"
+            common.check_boundary_name(bname, at, allowed, None, what=key, interior=interior)
+            if bname in held:
+                common.refuse(f"{at}: {bname!r} is also in {held[bname]}; give each boundary one condition", at)
+            held[bname] = key
+            flow2d._vector(value, at, key)
+    if not flow.get("prescribed_velocity"):
+        _refuse(f"{fpath}.prescribed_velocity: name at least one boundary with a prescribed velocity (a wall is "
+                "[0, 0] m/s); without one the flow's rigid motion is not fixed", f"{fpath}.prescribed_velocity",
+                "E-KEY-MISSING")
+    voids = any(r["material"] is None for r in h.regions())
+    tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
+    sides = exterior_sides(h)[1]
+    for side in [*sides, *tags]:
+        if side not in held:
+            _note(doc, "I-DEFAULT-BOUNDARY", f"{fpath}.traction.{side}",
+                  f"boundary {side!r} has no flow condition: it is stress-free (traction 0 Pa), so fluid may cross "
+                  "it; give a wall prescribed_velocity [0, 0] m/s")
+    for side, value in (flow.get("prescribed_velocity") or {}).items():
+        normal = _SIDE_NORMALS.get(side)
+        if normal is None or side not in sides:
+            continue
+        u = (float(value[0]), float(value[1]))
+        scale = max(abs(u[0]), abs(u[1]))
+        if scale == 0 or u[0] * normal[0] + u[1] * normal[1] >= -1e-12 * scale:
+            continue
+        missing = [nm for nm in species if owner.get((side, nm)) not in ("prescribed_concentration", "mass_transfer")]
+        if missing:
+            inflow_warning(doc, path, side, missing)
 
 
 def inflow_warning(doc, path, tag, missing):
@@ -520,13 +606,85 @@ def species_transport2d_mesh(doc):
     return mesh, region_materials
 
 
+@dataclass
+class FlowSolve:
+    """The entry's ``flow`` block solved once, steady, before the species (amendment 1): ``mesh`` is the region mesh
+    split by ``flow2d.split_corner_triangles`` (the species are solved on it too), ``solved`` galerkin's Stokes or
+    Navier–Stokes result."""
+    model: str
+    mesh: object
+    solved: object
+    solver_arguments: dict
+    corner_points_taken_from: dict
+    split_corner_triangles: int
+    seconds: float
+
+
+def flow_arguments(doc, mesh, region_materials):
+    """``(keyword arguments of the flow solve, corner points taken)`` of a validated document's ``flow`` block on its
+    (split) mesh: ``flow2d``'s rule, the first name written wins at a shared point."""
+    from . import flow2d
+    _name, p, _path = common.entry(doc)
+    flow = p["flow"]
+    materials = doc.si.get("materials") or {}
+    prescribed, taken = flow2d.corner_rule(mesh, {tag: tuple(float(c) for c in v)
+                                                  for tag, v in flow["prescribed_velocity"].items()})
+    traction = {tag: tuple(float(c) for c in v) for tag, v in (flow.get("traction") or {}).items()}
+    body = flow.get("body_force_density")
+    kwargs = {"dynamic_viscosity": {r: float(materials[m]["dynamic_viscosity"]) for r, m in region_materials.items()},
+              "prescribed_velocity": prescribed, "traction": traction or None,
+              "body_force_density": None if body is None else tuple(float(c) for c in body)}
+    if flow.get("model", FLOW_MODELS[0]) == "flow.navier_stokes2d":
+        kwargs["mass_density"] = {r: float(materials[m]["mass_density"]) for r, m in region_materials.items()}
+    return kwargs, taken
+
+
+def solve_flow(doc, region_mesh, region_materials):
+    """The ``FlowSolve`` of a validated document with a ``flow`` block; its refusals are at ``physics.<name>.flow``
+    and the flow's own Python warnings pass through unchanged."""
+    from . import flow2d
+    from galerkin.navier_stokes import NavierStokesConvergenceError
+    _name, p, path = common.entry(doc)
+    flow = p["flow"]
+    fpath = f"{path}.flow"
+    for key in flow2d.BOUNDARY_KEYS:
+        for tag in flow.get(key) or {}:
+            if tag not in (region_mesh.boundary_edges or {}):
+                at = f"{fpath}.{key}.{tag}"
+                _refuse(f"{at}: no mesh edge lies on {tag!r} (a side that borders a void only, or a selection without "
+                        "mesh edges)", at, "E-SELECTION-UNKNOWN")
+    model = flow.get("model", FLOW_MODELS[0])
+    mesh, split = flow2d.split_corner_triangles(region_mesh, list(flow["prescribed_velocity"]))
+    kwargs, taken = flow_arguments(doc, mesh, region_materials)
+    start = time.perf_counter()
+    try:
+        if model == "flow.navier_stokes2d":
+            from galerkin.navier_stokes import solve_navier_stokes
+            solved = solve_navier_stokes(mesh, **kwargs)
+        else:
+            from galerkin.stokes import solve_stokes
+            solved = solve_stokes(mesh, **kwargs)
+    except NavierStokesConvergenceError as exc:
+        flow2d.convergence_refusal(exc, fpath)
+    except ValueError as exc:
+        common.solver_refusal(exc, fpath)
+    return FlowSolve(model, mesh, solved, kwargs, taken, split, time.perf_counter() - start)
+
+
 def run(doc, verbose=True):
     from galerkin import species_transport as st
     doc.validate()
     name, p, path = common.entry(doc)
     mesh, region_materials, mesh_seconds = common.mesh(doc)
     _refuse_missing_edges(doc, mesh)
+    flow = None
+    if "flow" in p:
+        # one way: the flow is solved once, steady, and the species are solved on its (split) mesh
+        flow = solve_flow(doc, mesh, region_materials)
+        mesh = flow.mesh
     kwargs = solver_arguments(doc, mesh)
+    if flow is not None:
+        kwargs["advection_velocity"] = flow.solved
     start = time.perf_counter()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", st.InflowWithoutInletValueWarning)
@@ -538,19 +696,31 @@ def run(doc, verbose=True):
         except ValueError as exc:
             common.solver_refusal(exc, path)
     seconds = time.perf_counter() - start
-    if any(issubclass(w.category, st.InflowWithoutInletValueWarning) for w in caught):
-        problem_tags = _inflow_tags(mesh, kwargs)
-        for tag, missing in problem_tags.items():
-            inflow_warning(doc, path, tag, missing)
+    for w in caught:
+        if issubclass(w.category, st.InflowWithoutInletValueWarning):
+            problem_tags = _inflow_tags(mesh, kwargs) if flow is None else _warned_tags(str(w.message))
+            for tag, missing in problem_tags.items():
+                inflow_warning(doc, path, tag, missing)
     for w in caught:
         if not issubclass(w.category, st.InflowWithoutInletValueWarning):
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
-    result = SpeciesRunResult(doc, mesh, region_materials, kwargs, solved, {"mesh": mesh_seconds, "solve": seconds},
-                              [])
+    timings = {"mesh": mesh_seconds, "solve": seconds + (0.0 if flow is None else flow.seconds)}
+    if flow is not None:
+        timings["flow"] = flow.seconds
+    result = SpeciesRunResult(doc, mesh, region_materials, kwargs, solved, timings, [], flow)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
     return result
+
+
+def _warned_tags(message):
+    """``{tag: [species]}`` named by the engine's ``InflowWithoutInletValueWarning`` text, for a solved flow (whose
+    boundary velocity the engine evaluates on its own edge quadrature)."""
+    import re
+    return {tag: [nm.strip() for nm in names.split(",")]
+            for tag, names in re.findall(r"'([^']+)' \(no prescribed concentration or mass transfer for ([^)]*)\)",
+                                         message)}
 
 
 def _inflow_tags(mesh, kwargs):
@@ -602,9 +772,14 @@ class SpeciesRunResult:
     solved: object
     timings: dict
     log: list
+    #: the solved ``flow`` block (``FlowSolve``), or None for a constant advection_velocity or none
+    flow: object = None
 
     result_format = RESULT_FORMAT
-    field_layout = FIELD_LAYOUT
+
+    @property
+    def field_layout(self) -> str:
+        return FIELD_LAYOUT if self.flow is None else FIELD_LAYOUT_FLOW
 
     @property
     def transient(self) -> bool:
@@ -634,7 +809,35 @@ class SpeciesRunResult:
             lines.append(f"steps: {self.solved.accepted_steps} accepted, {self.solved.rejected_steps} rejected")
         else:
             lines.append(f"Newton: {f.iteration_count} iterations, scaled residual {f.relative_residual:.3g}")
+        if self.flow is not None:
+            r = self.flow_report()
+            lines.append(f"flow ({self.flow.model}, solved once before the species): {self.flow.split_corner_triangles} "
+                         f"corner triangle(s) split; velocity up to {r['maximum_speed']:.8g} m/s; net outward volume "
+                         f"flow {r['net_volume_flow_per_depth']:.3g} m^2/s ({r['net_volume_flow_share']:.3g} of the "
+                         f"largest boundary flow); largest |div u|·h/U {r['maximum_divergence_ratio']:.3g}"
+                         + ("" if r["maximum_divergence_ratio_at"] is None else
+                            " at ({:.6g}, {:.6g}) m".format(*r["maximum_divergence_ratio_at"])))
         return lines
+
+    def flow_report(self) -> dict:
+        """The reports of amendment 1 (not gates), in SI: the net volume flow through the boundary, the largest
+        |div u_h| · h_T / U over the triangles (|div u_h| at the edge midpoints, h_T the longest edge, U the largest
+        |u_h| over the P2 degrees of freedom) and, per species, the balance's divergence term over its largest
+        advective boundary flow."""
+        solved = self.flow.solved
+        rates = {t: float(v) for t, v in solved.volumetric_flow_rate_per_depth.items()}
+        net = sum(rates.values())
+        top = max((abs(v) for v in rates.values()), default=0.0)
+        ratio, where = divergence_ratio_at(self.mesh, solved)
+        share = {}
+        for nm, table in self.solved.balance.items():
+            largest = max((abs(float(v)) for v in table["advective_inflow"].values()), default=0.0)
+            share[nm] = abs(float(table["divergence_term"])) / largest if largest > 0 else 0.0
+        return {"net_volume_flow_per_depth": net, "net_volume_flow_share": abs(net) / top if top > 0 else 0.0,
+                "volume_flow_rate_per_depth": rates, "maximum_divergence_ratio": ratio,
+                "maximum_divergence_ratio_at": where,
+                "divergence_term_share": share,
+                "maximum_speed": float(np.max(np.hypot(*np.asarray(solved.velocity).T)))}
 
     def arrays(self) -> dict:
         """The mesh, ``concentration`` (species, N) (transient: (K, species, N) at every study time, state 0 the
@@ -652,6 +855,10 @@ class SpeciesRunResult:
         out["reaction_rate_density"] = np.asarray(self.final.reaction_rate, dtype=float)
         if self.final.reaction_heat_source_density is not None:
             out["heat_source_density"] = np.asarray(self.final.reaction_heat_source_density, dtype=float)
+        if self.flow is not None:
+            out["edges"] = np.asarray(self.flow.solved.edges, dtype=np.int64)
+            out["velocity"] = np.asarray(self.flow.solved.velocity, dtype=float)
+            out["pressure"] = np.asarray(self.flow.solved.pressure, dtype=float)
         return out
 
     def field_specs(self) -> dict:
@@ -670,6 +877,12 @@ class SpeciesRunResult:
             out["concentration"]["time_axis"] = "time"
         if "heat_source_density" in a:
             out["heat_source_density"] = {"quantity": "heat_source_density", "location": "nodes", "shape": [n]}
+        if self.flow is not None:
+            e = len(a["edges"])
+            out["edges"] = {"quantity": None, "location": "edge_connectivity", "shape": [e, 2]}
+            out["velocity"] = {"quantity": "velocity", "location": "p2_nodes_then_edge_midpoints",
+                               "shape": [n + e, 2], "components": ["x", "y"]}
+            out["pressure"] = {"quantity": "pressure", "location": "nodes", "shape": [n]}
         return out
 
     def balance(self) -> dict:
@@ -686,7 +899,7 @@ class SpeciesRunResult:
             return {key: ({t: float(v) for t, v in val.items()} if isinstance(val, dict) else float(val))
                     for key, val in b.items()}
         out = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
-               **results_common.envelope(doc, result_format=RESULT_FORMAT, field_layout=FIELD_LAYOUT,
+               **results_common.envelope(doc, result_format=RESULT_FORMAT, field_layout=self.field_layout,
                                          timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
                **results_common.field_maps(self.field_specs()),
                "engine": "galerkin.species_transport.solve_species_transport",
@@ -710,7 +923,44 @@ class SpeciesRunResult:
                                  "per metre of depth, SI: mol over the run (transient)"),
                "balance": {k: table(v) for k, v in self.solved.balance.items()},
                "save_fields": doc.si["results"]["save_fields"]}
+        if self.flow is not None:
+            out["flow"] = self.flow_summary()
         results_common.dumps_summary(out)
+        return out
+
+    def flow_summary(self) -> dict:
+        """The summary's ``flow`` block: how the flow was solved, its stopping information and the reports."""
+        from . import flow2d
+        vo = results_common.value_object
+        fl = self.flow
+        r = self.flow_report()
+        solved = fl.solved
+        pressure = np.asarray(solved.pressure, dtype=float)
+        out = {"model": fl.model, "coupling": "one way: solved once, steady, before the species; the concentration "
+                                              "changes neither the density nor the viscosity",
+               "outlet_velocity": "the flow's own P2 velocity on every boundary edge (vertices and midpoint), also "
+                                  "on a stress-free outlet; the species kind imposes no velocity",
+               "edges": int(len(solved.edges)), "split_corner_triangles": int(fl.split_corner_triangles),
+               "corner_points_taken_from": fl.corner_points_taken_from,
+               "pressure_gauge": ("set by the traction boundaries"
+                                  if flow2d._stress_free(self.mesh, set(fl.solver_arguments["prescribed_velocity"]))
+                                  else "zero mean"),
+               "minimum_pressure": vo(float(pressure.min()), "pressure"),
+               "maximum_pressure": vo(float(pressure.max()), "pressure"),
+               "volumetric_flow_rate_per_depth": {t: vo(v, "volumetric_flow_rate_per_depth")
+                                                  for t, v in r["volume_flow_rate_per_depth"].items()},
+               "net_volume_flow_per_depth": vo(r["net_volume_flow_per_depth"], "volumetric_flow_rate_per_depth"),
+               "net_volume_flow_share": r["net_volume_flow_share"],
+               "maximum_divergence_ratio": r["maximum_divergence_ratio"],
+               "maximum_divergence_ratio_at": (None if r["maximum_divergence_ratio_at"] is None else
+                                               {c: vo(v, "node_coordinates")
+                                                for c, v in zip("xy", r["maximum_divergence_ratio_at"])}),
+               "divergence_term_share": r["divergence_term_share"],
+               "reports": "not gates: the net volume flow and |div u|·h/U measure how far the discrete flow is "
+                          "from divergence-free; the balance counts the divergence term, so its closure holds"}
+        if fl.model == "flow.navier_stokes2d":
+            out["newton_residuals"] = [float(v) for v in solved.newton_residuals]
+            out["iteration_count"] = int(solved.iteration_count)
         return out
 
     def save(self, outdir) -> Path:
@@ -728,9 +978,52 @@ class SpeciesRunResult:
         results_common.write_model_json(self.doc, outdir / "model.json")
         if self.doc.si["results"]["save_fields"]:
             np.savez_compressed(outdir / "fields.npz", **self.arrays(), result_format=np.array(RESULT_FORMAT),
-                                field_layout=np.array(FIELD_LAYOUT),
+                                field_layout=np.array(self.field_layout),
                                 metadata_json=results_common.metadata_json(summary))
         return outdir
+
+
+def divergence_ratio(mesh, flow) -> float:
+    """max over triangles T of (max over T's edge midpoints of |div u_h|) · h_T / U (see ``divergence_ratio_at``)."""
+    return divergence_ratio_at(mesh, flow)[0]
+
+
+def divergence_ratio_at(mesh, flow):
+    """max over triangles T of (max over T's edge midpoints of |div u_h|) · h_T / U for a Taylor–Hood flow result on
+    ``mesh``: h_T the longest edge of T, U the largest |u_h| over the P2 degrees of freedom (global, so that a
+    no-slip wall does not divide by zero), and the centroid (x, y) in m of the triangle where it sits. (0, None) for a
+    flow at rest."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    tri = np.asarray(mesh.triangles, dtype=int)
+    u = np.asarray(flow.velocity, dtype=float)
+    top = float(np.max(np.hypot(u[:, 0], u[:, 1]), initial=0.0))
+    if top == 0:
+        return 0.0, None
+    index = {tuple(sorted(e)): k for k, e in enumerate(np.asarray(flow.edges).tolist())}
+    local = ((0, 1), (1, 2), (2, 0))
+    n = len(nodes)
+    mid = np.array([[u[n + index[tuple(sorted((t[a], t[b])))]] for a, b in local] for t in tri.tolist()])
+    vert = u[tri]                                                       # (T, 3, 2)
+    x = nodes[tri]
+    area2 = ((x[:, 1, 0] - x[:, 0, 0]) * (x[:, 2, 1] - x[:, 0, 1])
+             - (x[:, 2, 0] - x[:, 0, 0]) * (x[:, 1, 1] - x[:, 0, 1]))
+    # gradients of the barycentric coordinates: grad l_a = perp(x_c - x_b) / (2 A)
+    grad = np.empty((len(tri), 3, 2))
+    for a, (b, c) in enumerate(((1, 2), (2, 0), (0, 1))):
+        grad[:, a, 0] = (x[:, b, 1] - x[:, c, 1]) / area2
+        grad[:, a, 1] = (x[:, c, 0] - x[:, b, 0]) / area2
+    div = np.zeros((len(tri), 3))
+    for q, (qa, qb) in enumerate(local):
+        lam = np.zeros(3)
+        lam[qa] = lam[qb] = 0.5
+        for a in range(3):                                              # l (2l - 1): (4l - 1) grad l
+            div[:, q] += (4 * lam[a] - 1) * np.einsum("ti,ti->t", vert[:, a], grad[:, a])
+        for e, (a, b) in enumerate(local):                              # 4 l_a l_b
+            div[:, q] += np.einsum("ti,ti->t", mid[:, e], 4 * (lam[a] * grad[:, b] + lam[b] * grad[:, a]))
+    h = np.max(np.linalg.norm(x[:, [1, 2, 0]] - x, axis=2), axis=1)
+    ratios = np.max(np.abs(div), axis=1) * h / top
+    k = int(np.argmax(ratios))
+    return float(ratios[k]), tuple(float(v) for v in x[k].mean(axis=0))
 
 
 def summary_text(doc) -> str:
@@ -751,12 +1044,18 @@ def summary_text(doc) -> str:
                          + _rates_text(doc, rx, f"{path}.surface_reactions.{tag}[{k}]", species))
     if p.get("advection_velocity") is not None:
         lines.append(f"  advection_velocity {shown(doc, f'{path}.advection_velocity')}")
+    if p.get("flow") is not None:
+        flow = p["flow"]
+        lines.append(f"  flow {flow.get('model', FLOW_MODELS[0])} (solved once, steady, before the species; one way): "
+                     "prescribed_velocity on " + ", ".join(flow["prescribed_velocity"])
+                     + ("; traction on " + ", ".join(flow["traction"]) if flow.get("traction") else "")
+                     + "; other boundaries stress-free")
     for key in BOUNDARY_MAPS:
         if p.get(key):
             lines.append(f"  {key} on " + ", ".join(p[key]))
     lines.append("  other boundaries: zero diffusive flux")
     lines.append(f"  element_size {shown(doc, 'mesh.element_size')}")
-    lines.append(f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT}")
+    lines.append(f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT if p.get('flow') is None else FIELD_LAYOUT_FLOW}")
     del volume, surface
     return "\n".join(lines)
 
