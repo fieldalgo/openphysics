@@ -675,3 +675,20 @@ def test_a_coupled_joule_loop_feeds_the_listed_bodies_the_whole_models_temperatu
     t_part = _unpack(part["field"]["temperature_k"], "<f8")
     assert len(t_part) == len(nodes_part) < len(nodes_whole)
     assert np.array_equal(t_part, t_whole[[index[tuple(p)] for p in nodes_part]])
+
+
+def test_the_estimate_of_a_coupled_study_on_listed_bodies_repeats_its_solves(native, built, coupled):
+    """As without the list, a coupled study's estimate gives the loop's iterations and repeats the solve terms; the
+    structure's terms on the listed bodies' share, so it is not above the same study without the list, and above the
+    study without the coupling."""
+    doc = O.bimetal_cantilever(2.0, element_order=1)
+    doc = dict(doc, bodies=[dict(b, heat_source_density=RHO_C) for b in doc["bodies"]], conditions=ROLLERS)
+    listed = cad_study.estimate(dict(doc, studies=[HEATED, _coupled_study()]), "study99", 2.0)
+    plain = cad_study.estimate(dict(doc, studies=[HEATED, {k: v for k, v in _coupled_study().items()
+                                                           if k != "bodies"}]), "study99", 2.0)
+    once = cad_study.estimate(dict(doc, studies=[HEATED, dict(_coupled_study(), coupling={})]), "study99", 2.0)
+    assert listed["ok"] and plain["ok"] and once["ok"], (listed, plain, once)
+    assert listed["coupling"]["iterations"] == plain["coupling"]["iterations"] > 1 and "coupling" not in once
+    assert once["time_s"] < listed["time_s"] <= plain["time_s"]
+    assert listed["coupling"]["time_worst_s"] <= plain["coupling"]["time_worst_s"]
+    assert listed["solved_tetrahedra"] < listed["tetrahedra"] == plain["tetrahedra"]
