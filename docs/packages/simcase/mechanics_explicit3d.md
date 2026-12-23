@@ -218,6 +218,14 @@ central difference is locked into `equivalent_plastic_strain`, and the energy ba
     The touched regions' lowest v_HEL and lowest c_L are used. The jump at time[0] is checked for every drive; a sine
     with more than 10^6 extrema in the run is judged by its half period instead of point by point: faster than
     18 h_min/c_L, it is a step of twice its amplitude.
+  - at `physics.<e>.prescribed_displacement.<boundary>`, the same for the velocity of a prescribed displacement (the
+    slopes of its drive; a constant holds the velocity at 0);
+  - at `physics.<e>.supports.<boundary>`, when a held component meets an initial velocity above v_HEL (the body
+    thrown onto its own support);
+  - at `physics.<e>.traction.<boundary>`, when a traction's magnitude changes by more than σ_HEL within the window,
+    or starts above it at time[0] (it is applied from no load).
+- **Not seen:** a rigid surface that moves onto a body at rest, a body force, and the shock a moving contact surface
+  drives. For those, ramp by hand and read the plastic strain behind a shock as an upper bound.
 - The words give v, v_HEL, σ_HEL, c_L and how long to ramp. The Taylor example raises it (227 m/s against 21.2 m/s);
   its judged length and foot radius are the engine page's P5, not its plastic strain.
 
