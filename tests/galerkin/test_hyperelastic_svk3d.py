@@ -164,18 +164,15 @@ def test_vertex_load_scales_with_the_load_factor_and_balances_the_reactions():
 
 @pytest.mark.parametrize("force,words", [
     ({0.5: (1.0, 0.0, 0.0)}, "integer"),
-    ({10 ** 6: (1.0, 0.0, 0.0)}, "not a vertex"),
-    ("midpoint", "not a vertex"),
+    ({10 ** 6: (1.0, 0.0, 0.0)}, "not a node"),
     ({0: (1.0, 0.0)}, "three components"),
     ({0: (np.nan, 0.0, 0.0)}, "finite"),
-    ([(0, (1.0, 0.0, 0.0))], "map vertex"),
-], ids=["float-key", "out-of-range", "midpoint", "two-components", "nan", "list"])
+    ([(0, (1.0, 0.0, 0.0))], "map node"),
+], ids=["float-key", "out-of-range", "two-components", "nan", "list"])
 def test_vertex_load_refusals(force, words):
     mesh = QuadraticMesh3D(box_mesh(1.0, 1.0, 1.0, 1, 1, 1))
     X = mesh.nodes
     clamp = {(int(n), c): 0.0 for n in np.flatnonzero(np.abs(X[:, 0]) < 1e-12) for c in range(3)}
-    if force == "midpoint":
-        force = {mesh.linear_mesh.num_nodes: (1.0, 0.0, 0.0)}
     with pytest.raises(ValueError, match=words):
         solve_hyperelastic_3d(mesh, youngs_modulus=E, poisson_ratio=NU, prescribed_displacement=clamp, model=SVK,
                               force=force)
@@ -187,3 +184,24 @@ def test_vertex_load_refuses_text():
     with pytest.raises(TypeError):
         solve_hyperelastic_3d(mesh, youngs_modulus=E, poisson_ratio=NU, prescribed_displacement=clamp,
                               force={1: "1 N"})
+
+
+def test_nodal_forces_at_midpoints_are_the_consistent_traction_load(record_property):
+    """On ten-node tetrahedra the consistent load of a uniform traction sits on the face midpoints (area/3 each, zero
+    at the corners); given as nodal forces it gives the traction's solution."""
+    mesh = QuadraticMesh3D(box_mesh(1.0, 0.5, 0.5, 2, 1, 1))
+    X = mesh.nodes
+    clamp = {(int(n), c): 0.0 for n in np.flatnonzero(np.abs(X[:, 0]) < 1e-12) for c in range(3)}
+    t = np.array([1e-3 * E, 0.4e-3 * E, 0.1e-3 * E])
+    faces = mesh.tagged_faces["x1"]
+    corners = X[faces[:, :3]]
+    area = 0.5 * np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)
+    load = np.zeros((mesh.num_nodes, 3))
+    np.add.at(load, faces[:, 3:], area[:, None, None] * t / 3)
+    force = {int(n): tuple(load[n]) for n in np.unique(faces[:, 3:])}
+    common = dict(youngs_modulus=E, poisson_ratio=NU, prescribed_displacement=clamp, model=SVK, load_steps=2)
+    a = solve_hyperelastic_3d(mesh, traction={"x1": tuple(t)}, **common)
+    b = solve_hyperelastic_3d(mesh, force=force, **common)
+    error = float(np.max(np.abs(a.displacement - b.displacement)) / np.max(np.abs(a.displacement)))
+    record_property("relative_error", error)
+    assert error <= 1e-12, error
