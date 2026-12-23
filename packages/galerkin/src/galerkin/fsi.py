@@ -191,6 +191,11 @@ def _interpolate_p2(mesh, values, points):
     return np.array(out)
 
 
+def _green_strain(H):
+    """(F^T F - I)/2 for F = I + H, formed from H: F^T F - I would lose strains near and below eps."""
+    return 0.5 * (H + np.swapaxes(H, -1, -2) + np.einsum("...ki,...kj->...ij", H, H))
+
+
 class _Solid:
     def __init__(self, mesh, lam, mu):
         self.mesh = mesh
@@ -209,18 +214,17 @@ class _Solid:
         self.dofs = np.concatenate([cells, cells + n2], axis=1)            # (T, 12): u_x then u_y
         self.coords = np.concatenate([nodes, 0.5 * (nodes[self.space.edges[:, 0]] + nodes[self.space.edges[:, 1]])])
 
-    def stress(self, F):
-        """First Piola–Kirchhoff stress P = F S of St. Venant–Kirchhoff, F (..., 2, 2) real or complex."""
-        E = 0.5 * (np.einsum("...ki,...kj->...ij", F, F) - np.eye(2))
+    def stress(self, H):
+        """First Piola–Kirchhoff stress P = F S of St. Venant–Kirchhoff, H = F - I (..., 2, 2) real or complex."""
+        E = _green_strain(H)
         tr = E[..., 0, 0] + E[..., 1, 1]
         S = self.lam * tr[..., None, None] * np.eye(2) + 2 * self.mu * E
-        return np.einsum("...ik,...kj->...ij", F, S)
+        return S + np.einsum("...ik,...kj->...ij", H, S)
 
     def residual(self, L, body):
         """Element residuals (T, 12) of the internal minus the body forces for local displacements L (T, 12)."""
         U = np.stack([L[:, :6], L[:, 6:]], axis=-1)                         # (T, 6, 2)
-        F = np.eye(2) + np.einsum("tqid,tic->tqcd", self.G, U)              # F[c, d] = delta + du_c/dX_d
-        P = self.stress(F)
+        P = self.stress(np.einsum("tqid,tic->tqcd", self.G, U))             # H[c, d] = du_c/dX_d
         inner = np.einsum("tq,tqcd,tqid->tic", self.w, P, self.G)          # (T, 6, 2)
         if body is not None:
             inner = inner - np.einsum("tq,qi,tqc->tic", self.w, self.N, body)
@@ -238,8 +242,9 @@ class _Solid:
     def rounding_forces(self):
         """(2 (N + E),) N/m: (lambda + 2 mu) int |grad N_i| dA, the size at which the internal forces round.
 
-        E = (F^T F - I)/2 with F of order one loses about eps in absolute terms, so the internal forces carry
-        about eps times this whatever the strain.
+        A strain of order one rounds at eps, and so do the internal forces at eps times this. At smaller strains
+        they round less, so a residual at this level need not be converged: the solvers accept it only after a
+        Newton step.
         """
         gsum = np.einsum("tq,tqid->ti", self.w, np.abs(self.G))
         return (self.lam + 2.0 * self.mu) * np.bincount(
@@ -329,7 +334,8 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
             history.append(norm)
             if not np.isfinite(norm):
                 break
-            if norm <= max(_NEWTON_TOL * target * load_norm, floor):
+            # at the rounding floor only after a step: a load below the floor would otherwise leave the start as it is
+            if norm <= _NEWTON_TOL * target * load_norm or norm == 0.0 or (_it and norm <= floor):
                 ok = True
                 break
             Je = solid.jacobian(trial[solid.dofs])
@@ -542,8 +548,7 @@ class _Newmark:
         solid = self.solid
         L = x[solid.dofs]
         U = np.stack([L[:, :6], L[:, 6:]], axis=-1)
-        F = np.eye(2) + np.einsum("tqid,tic->tqcd", solid.G, U)
-        E = 0.5 * (np.einsum("tqki,tqkj->tqij", F, F) - np.eye(2))
+        E = _green_strain(np.einsum("tqid,tic->tqcd", solid.G, U))
         tr = E[..., 0, 0] + E[..., 1, 1]
         W = 0.5 * self.lam * tr ** 2 + self.mu * np.einsum("tqij,tqij->tq", E, E)
         return float(np.sum(solid.w * W))
@@ -577,7 +582,8 @@ class _Newmark:
             history.append(norm)
             if not np.isfinite(norm):
                 break
-            if largest <= max(_DYNAMIC_TOL * forces, rounding):
+            # at the rounding level only after a step, as in the static solve
+            if largest <= _DYNAMIC_TOL * forces or (_it and largest <= rounding):
                 break
             Je = solid.jacobian(x[solid.dofs])
             K = sp.csr_matrix((Je.ravel(), (self.rows, self.cols)), (self.size, self.size)).tocsc()
