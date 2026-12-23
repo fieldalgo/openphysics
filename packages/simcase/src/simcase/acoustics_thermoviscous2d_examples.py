@@ -113,5 +113,5 @@ BONDED_FILM_ABSORBER = _document(
 BONDED_FILM_ABSORBER["materials"]["foam"] = {
     "source": "Doutres, Dauchez, Genevaux, Dazel, Acta Polytechnica 48(3), 2008, table 1, foam C; the modulus measured at 5 Hz",
     "porosity": 0.97, "airflow_resistivity": "57000 Pa s/m^2", "tortuosity": 1.54, "viscous_characteristic_length": "24.6 um",
-    "thermal_characteristic_length": "73.8 um", "frame_mass_density": "46 kg/m^3", "youngs_modulus": {"value": "214 kPa", "accept": {"W-MAGNITUDE": "measured on the dry foam, far softer than a solid"}}, "poisson_ratio": 0.3,
+    "thermal_characteristic_length": "73.8 um", "frame_mass_density": "46 kg/m^3", "frame_youngs_modulus": "214 kPa", "poisson_ratio": 0.3,
     "mechanical_loss_factor": 0.115}

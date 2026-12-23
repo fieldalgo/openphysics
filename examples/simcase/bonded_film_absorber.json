@@ -58,12 +58,7 @@
       "viscous_characteristic_length": "24.6 um",
       "thermal_characteristic_length": "73.8 um",
       "frame_mass_density": "46 kg/m^3",
-      "youngs_modulus": {
-        "value": "214 kPa",
-        "accept": {
-          "W-MAGNITUDE": "measured on the dry foam, far softer than a solid"
-        }
-      },
+      "frame_youngs_modulus": "214 kPa",
       "poisson_ratio": 0.3,
       "mechanical_loss_factor": 0.115
     }

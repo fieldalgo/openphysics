@@ -81,7 +81,7 @@ and C, a stiff foam (46 kg/m³, 214 kPa), measured by Doutres and others (2008):
 
 - Both formulations rest on Biot's theory and on the pore formulas above; no measurement of such a layer was compared. Materials: O. Doutres, N. Dauchez, J.-M. Génevaux, O. Dazel, *Acta Polytechnica* **48** (3), 2008, [arXiv:0810.3126](https://arxiv.org/abs/0810.3126), table 1.
 - `PorousMaterialWarning` comes when `outward_normal_velocity` drives a face of a porous region, and when an interior impedance on one is a mass (−Im Z above 10 Re Z): a vibrating wall and a bonded film. [Absorbers whose frame moves](moving_frame.md) covers both, and the bare stiff foam, in planar meshes.
-- **A bare stiff foam at rest gives no warning**, since its stiffness is not known here. `frame_resonance_frequency(*, thickness, frame_mass_density, youngs_modulus, poisson_ratio)` tells where to be careful: 989 Hz for 20 mm of C, 214 Hz for B; in full they
+- **A bare stiff foam at rest gives no warning**, since its stiffness is not known here. `frame_resonance_frequency(*, thickness, frame_mass_density, frame_youngs_modulus, poisson_ratio)` tells where to be careful: 989 Hz for 20 mm of C, 214 Hz for B; in full they
   ring at 1033 and 222 Hz on a vibrating wall. Stiffness and loss of foams are uncertain: E 20 to 25 % off moves the absorption of C at its resonance by 0.06, and a value measured at 5 Hz is not the one at 1000 Hz.
 
 ## What the models leave out

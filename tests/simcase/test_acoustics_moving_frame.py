@@ -20,9 +20,9 @@ from test_acoustics_perforated_plates import AIR, edited
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 SOUND, MM, ZC = "physics.sound", 1e-3, AIR.rho * AIR.c
 FOAM, LINING, MOUNT, SHEET = "materials.foam", f"{SOUND}.porous_regions.lining", f"{SOUND}.frame_mounting", f"{SOUND}.bonded_sheets"
-FRAME = ("youngs_modulus", "poisson_ratio", "mechanical_loss_factor")
+FRAME = ("frame_youngs_modulus", "poisson_ratio", "mechanical_loss_factor")
 RIGID = JohnsonChampouxAllard(**STIFF.foam.with_(frame=None).arguments(AIR))
-MOVING = MovingFrame(absorber=RIGID, frame_mass_density=46.0, youngs_modulus=214e3, poisson_ratio=0.3, mechanical_loss_factor=0.115)
+MOVING = MovingFrame(absorber=RIGID, frame_mass_density=46.0, frame_youngs_modulus=214e3, poisson_ratio=0.3, mechanical_loss_factor=0.115)
 
 
 def film(changes=None):
@@ -73,7 +73,7 @@ def test_d5_d7_absorption(tree, sheet, known):
 
 def test_d5_a_wall_that_vibrates():
     result = solve(vibrating())
-    assert not [d for d in result.doc.diagnostics if d.code.startswith("W-") and not d.acknowledged]   # the frame follows: nothing to warn of
+    assert not [d for d in result.doc.diagnostics if d.code.startswith("W-")]   # the frame follows: nothing to warn of
     for row, known in zip(result.summary()["frequencies"], (0.729, 8.403, -1.408)):
         p = row["boundaries"]["left"]["mean_acoustic_pressure"]
         level = 20 * np.log10(abs(complex(p["re"], p["im"])) / ZC / 1e-3)
@@ -81,7 +81,7 @@ def test_d5_a_wall_that_vibrates():
         print(f"{level - expected:.1e} dB")
         assert level == pytest.approx(expected, abs=0.02) and expected == pytest.approx(known, abs=6e-4)
     limp = {f"{LINING}.frame": "limp", MOUNT: None}
-    assert [d.code for d in solve(vibrating(limp)).doc.diagnostics if d.code.startswith("W-") and not d.acknowledged] == ["W-POROUS-FRAME"]
+    assert [d.code for d in solve(vibrating(limp)).doc.diagnostics if d.code.startswith("W-")] == ["W-POROUS-FRAME"]
 
 
 # ---- D1, D13 the engine ----------------------------------------------------------------------------------------
@@ -114,7 +114,7 @@ def test_d1_the_document_is_the_engine_call(tmp_path):
     assert said["frame_mounting"] == {"right": "bonded", "bottom": "sliding", "top": "sliding"}
     assert said["bonded_sheets"] == {"face": {"surface_mass_density": {"value": 0.5, "unit": "kg/m^2"}}}
     lining = said["porous_regions"]["lining"]
-    assert lining["frame"] == "moving" and lining["youngs_modulus"] == {"value": 214e3, "unit": "Pa"} and lining["frame_mass_density"]["value"] == 46.0
+    assert lining["frame"] == "moving" and lining["frame_youngs_modulus"] == {"value": 214e3, "unit": "Pa"} and lining["frame_mass_density"]["value"] == 46.0
     assert any("(frame " in line for line in result.log)
 
 
@@ -147,7 +147,7 @@ def test_d6_the_frames_that_were_there():
 # ---- D9 units ------------------------------------------------------------------------------------------------------
 
 def test_d9_units():
-    other = solve(film({f"{FOAM}.youngs_modulus": "0.214 MPa", f"{FOAM}.frame_mass_density": "0.046 g/cm^3", f"{SHEET}.face.surface_mass_density": "500 g/m^2"}))
+    other = solve(film({f"{FOAM}.frame_youngs_modulus": "0.214 MPa", f"{FOAM}.frame_mass_density": "0.046 g/cm^3", f"{SHEET}.face.surface_mass_density": "500 g/m^2"}))
     np.testing.assert_allclose(other.acoustic_pressure, solve(film()).acoustic_pressure, rtol=1e-10)
 
 
@@ -162,10 +162,11 @@ def test_d9_units():
     ({f"{LINING}.model": "delany_bazley_miki"}, "E-CONTRACT", f"{LINING}.frame", "johnson_champoux_allard"),
     ({f"{LINING}.frame": None}, "E-CONTRACT", MOUNT, "there is none"),
     ({f"{LINING}.frame": "limp", MOUNT: None}, "E-CONTRACT", SHEET, "there is none"),
-    ({f"{FOAM}.youngs_modulus": None}, "E-PROPERTY-MISSING", f"{FOAM}.youngs_modulus", "needs youngs_modulus"),
+    ({f"{FOAM}.frame_youngs_modulus": None}, "E-PROPERTY-MISSING", f"{FOAM}.frame_youngs_modulus", "needs frame_youngs_modulus"),
     ({f"{FOAM}.mechanical_loss_factor": None}, "E-PROPERTY-MISSING", f"{FOAM}.mechanical_loss_factor", ""),
     ({f"{FOAM}.frame_mass_density": None}, "E-PROPERTY-MISSING", f"{FOAM}.frame_mass_density", ""),
     ({f"{LINING}.frame": "limp", f"{FOAM}.frame_mass_density": None, MOUNT: None, SHEET: None}, "E-PROPERTY-MISSING", f"{FOAM}.frame_mass_density", "limp"),
+    ({f"{FOAM}.youngs_modulus": "214 MPa"}, "E-CONTRACT", f"{FOAM}.youngs_modulus", "is frame_youngs_modulus"),
     ({f"{FOAM}.poisson_ratio": 0.451}, "E-DOMAIN", f"{FOAM}.poisson_ratio", "0 to 0.45"),
     ({f"{FOAM}.poisson_ratio": -0.01}, "E-DOMAIN", f"{FOAM}.poisson_ratio", "0 to 0.45"),
     ({f"{FOAM}.frame_mass_density": "1.2 kg/m^3"}, "E-DOMAIN", f"{FOAM}.frame_mass_density", "below the gas's"),
@@ -209,19 +210,16 @@ def test_d10_the_bound_counts_the_displacement(monkeypatch):
 
 
 def test_d10_warnings():
-    # the registry's usual range is that of solids: a foam's modulus is acknowledged on the value, as in the example
-    (said,) = [d for d in solve(film()).doc.diagnostics]
-    assert (said.code, said.path, bool(said.acknowledged)) == ("W-MAGNITUDE", f"{FOAM}.youngs_modulus.value", True)
-    soft = ("W-MAGNITUDE", f"{FOAM}.youngs_modulus")
+    assert solve(film()).doc.diagnostics.of_severity("warning") == []
+    off = ("W-MAGNITUDE", f"{FOAM}.frame_youngs_modulus")
     limit = 1e4 * (1 - 0.97 + 0.005)
-    for changes, told in (({f"{FOAM}.youngs_modulus": "214 kPa"}, [soft]),
-                          ({f"{FOAM}.youngs_modulus": "100 MPa"}, []), ({f"{FOAM}.youngs_modulus": "101 MPa"}, [("W-POROUS-RANGE", LINING)]),
+    for changes, told in (({f"{FOAM}.frame_youngs_modulus": "1 kPa"}, []), ({f"{FOAM}.frame_youngs_modulus": "0.99 kPa"}, [off]),
+                          ({f"{FOAM}.frame_youngs_modulus": "10 MPa"}, []), ({f"{FOAM}.frame_youngs_modulus": "214 MPa"}, [off]),
                           ({f"{FOAM}.frame_mass_density": f"{limit * 0.999!r} kg/m^3"}, []),
                           ({f"{FOAM}.frame_mass_density": "1100 kg/m^3"}, [("W-POROUS-RANGE", LINING)])):
         assert warned(film(changes)) == told, changes
     # the shear wave has 1/|k| = 6.6 mm at 1000 Hz
-    mesh = lambda size: [(d.code, "slowest wave" in str(d.message)) for d in solve(bare({"mesh.element_size": size, f"{SOUND}.frequency.values": [1000]})).doc.diagnostics
-                         if not d.acknowledged]
+    mesh = lambda size: [(d.code, "slowest wave" in str(d.message)) for d in solve(bare({"mesh.element_size": size, f"{SOUND}.frequency.values": [1000]})).doc.diagnostics]
     assert mesh("3.5 mm") == [] and mesh("8 mm") == [("W-POROUS-MESH", True)]
 
 
