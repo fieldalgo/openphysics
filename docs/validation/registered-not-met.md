@@ -2087,22 +2087,22 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [thermal_phase_change2d.md](../packages/simcase/thermal_phase_change2d.md)
 
-- **Item** ([Phase change on a rectangle (`thermal.phase_change2d`)](../packages/simcase/thermal_phase_change2d.md#phase-change-on-a-rectangle-thermalphase_change2d)): - **Limits:** one material, planar 2D, constant flux, convection and source, no radiation; the engine's registered, not met items apply (below, [front error](../packages/simcase/thermal_phase_change2d.md#front-error-mesh-and-time-step)).
+- **Item** ([Phase change (`thermal.phase_change2d`)](../packages/simcase/thermal_phase_change2d.md#phase-change-thermalphase_change2d)): - **Limits:** planar 2D, constant flux, convection and source, no radiation; the engine's registered, not met items apply (below, [front error](../packages/simcase/thermal_phase_change2d.md#front-error-mesh-and-time-step)).
   - **Cause:** not documented
   - **Next action:** not documented
-  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "the engine's registered, not met items apply"
+  - **Impact:** Phase change (`thermal.phase_change2d`): not established: "the engine's registered, not met items apply"
 - **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 one-step heat kept; Gate: ≤ 1e-12; Measured: 1.45e-11 (isothermal) and 1.77e-11 (mushy) on the engine it was registered on; 6.6e-14 with the engine's edge-form conduction (post hoc); **registered, not met** on the registered engine; met post hoc
   - **Cause:** "The one-step energy error was the rounding of the engine's conduction term K1 u"
   - **Next action:** "galerkin now evaluates that term edge by edge, which keeps the one-step runs to 6.6e-14"
-  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "1.45e-11 (isothermal) and 1.77e-11 (mushy) on the engine it was registered on"
+  - **Impact:** Phase change (`thermal.phase_change2d`): not established: "1.45e-11 (isothermal) and 1.77e-11 (mushy) on the engine it was registered on"
 - **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 mushy strip in 200 steps; Gate: runs; Measured: with galerkin's cap of 50 iterations the step ending at 1980 s stopped; with the cap raised (post hoc) it converges (at most 173 iterations in a step) and keeps its heat to 2.3e-13; **registered, not met** with the registered engine; met post hoc
   - **Cause:** "with galerkin's cap of 50 iterations the step ending at 1980 s stopped"
   - **Next action:** "with the cap raised (post hoc) it converges"
-  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "D8 mushy strip in 200 steps"
+  - **Impact:** Phase change (`thermal.phase_change2d`): not established: "D8 mushy strip in 200 steps"
 - **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): The mushy 200-step strip stopped at galerkin's cap of 50 Newton iterations while the step was still converging. Near the front the line search took short steps, and the residual fell about 1 % per iteration. An independent review found the same cap stopping an ordinary ice block. galerkin now allows 1000 iterations plus 8 per free node (post hoc, after this check had been recorded as unmet). The strip converges and keeps its heat to 2.3e-13. The earlier explanation, that nearly every node crosses the melting range in one step, was wrong for the converged steps. It holds only for the trial Newton steps inside an iteration ([the engine page](../packages/galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)).
   - **Cause:** "stopped at galerkin's cap of 50 Newton iterations"
   - **Next action:** "galerkin now allows 1000 iterations plus 8 per free node"
-  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "The strip converges and keeps its heat to 2.3e-13"
+  - **Impact:** Phase change (`thermal.phase_change2d`): not established: "The strip converges and keeps its heat to 2.3e-13"
 
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)
 

@@ -1,4 +1,4 @@
-# Phase change on a rectangle (`thermal.phase_change2d`)
+# Phase change (`thermal.phase_change2d`)
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/thermal_phase_change2d.md)
 
@@ -8,10 +8,13 @@
   document. One material melts or freezes on one rectangle: solid and liquid conductivity and heat capacity, a
   volumetric latent heat, and a melting temperature or a mushy range. The results are temperature, liquid fraction,
   enthalpy, the latent and sensible parts of the stored heat, the melted area and each step's heat balance.
+- **Material regions:** a version 1 component with a background material and features runs several regions, each a
+  melting material or an inert solid ([Material regions](#material-regions)): a paraffin slab inside an aluminium
+  wall, for example.
 - **Headless:** Python and the CLI. Studio refuses the document with *Studio unsupported: thermal.phase_change2d is
   headless Python/CLI only*.
-- **Limits:** one material, planar 2D, constant flux, convection and source, no radiation; the engine's
-  registered, not met items apply (below, [front error](#front-error-mesh-and-time-step)).
+- **Limits:** planar 2D, constant flux, convection and source, no radiation; the engine's registered, not met
+  items apply (below, [front error](#front-error-mesh-and-time-step)).
 
 ```json
 {"openphysics": "0.3", "name": "neumann_strip",
@@ -34,11 +37,11 @@ the two-phase Neumann problem, 400 cells and 800 steps to 0.25 s.
 
 | Key | Contract |
 |---|---|
-| `geometry` | One homogeneous rectangle: the flat block, or a version 1 `2d` component with no material and no features. A component with a background material or features is refused: *thermal.phase_change2d takes one material on a homogeneous rectangle, named by physics.<n>.material; region documents with several materials need an engine with region tables*. An axisymmetric component is refused. |
+| `geometry` | One homogeneous rectangle: the flat block, or a version 1 `2d` component with no material and no features. A component with a background material or features is the [region form](#material-regions). An axisymmetric component is refused. |
 | `mesh.subdivision_count` | `[nx, ny]`, the structured `galerkin.rectangle_mesh` the engine was validated on (a 1D problem is a strip with `ny = 1`) |
 | `materials.<m>.phase_change` | `solid` and `liquid`, each with `thermal_conductivity` and `volumetric_heat_capacity`; `volumetric_latent_heat` (≥ 0); and either `melting_temperature` (isothermal) or `solidus_temperature` and `liquidus_temperature` (solidus < liquidus). Read by this kind only. |
 | `materials.<m>.source` | Required: physmat has no phase-change record, so the author gives the values and their source. A `physmat:` name is refused. |
-| `physics.<n>.material` | The local material. A later version with several materials will take the version 1 region form, with `background.material` and feature materials, beside this rectangle form, as `thermal.transient2d` has both; this key does not carry over to it. |
+| `physics.<n>.material` | The local material. The [region form](#material-regions) takes its materials from `background.material` and the feature materials instead; this key is refused there. |
 | `physics.<n>.initial_temperature` | Uniform |
 | `physics.<n>.prescribed_temperature` | Per side: a constant, or one value per study time (`{"unit": "K", "values": [...]}`) |
 | `physics.<n>.inward_heat_flux`, `convection` | Per side, constant (`convection`: `heat_transfer_coefficient`, `ambient_temperature`) |
@@ -146,10 +149,133 @@ Amendment 3 records two post hoc changes, made after a first run:
 - The D8 strip is 0.1 m by 10 mm with k = 200 W/(m K) in both phases. The first choice, k_l = 0.5 W/(m K) on a 1 mm
   strip, never melted its far end and did not converge in one step.
 
+## Material regions
+
+A version 1 `2d` component with a `background.material` and features with materials is the region form. It runs
+[`solve_phase_change_heat_regions`](../galerkin/phase_change.md) on the region mesher's mesh. Each region is a
+melting material or an inert solid.
+
+```json
+{"openphysics": "0.3", "name": "paraffin_in_aluminium",
+ "geometry": {"version": 1, "components": {"wall": {
+   "dimension": "2d", "length_unit": "m", "depth": null,
+   "domain": {"xmin": 0, "xmax": 0.03, "ymin": 0, "ymax": 0.01},
+   "background": {"material": "aluminium"},
+   "features": [{"name": "paraffin", "type": "rect", "x": 0.005, "y": 0.002, "w": 0.02, "h": 0.006,
+                 "material": "paraffin"}]}}},
+ "materials": {
+   "aluminium": {"thermal_conductivity": "200 W/(m K)", "volumetric_heat_capacity": "2.4e6 J/(m^3 K)",
+                 "source": "illustrative values for an aluminium alloy (not measured data)"},
+   "paraffin": {"source": "illustrative values for a paraffin wax (not measured data)", "phase_change": {
+     "solid":  {"thermal_conductivity": "0.24 W/(m K)", "volumetric_heat_capacity": "1.8e6 J/(m^3 K)"},
+     "liquid": {"thermal_conductivity": "0.15 W/(m K)", "volumetric_heat_capacity": "1.9e6 J/(m^3 K)"},
+     "volumetric_latent_heat": "1.9e8 J/m^3", "solidus_temperature": "300 K", "liquidus_temperature": "302 K"}}},
+ "physics": {"pc": {"type": "thermal.phase_change2d", "initial_temperature": "295 K",
+                    "inward_heat_flux": {"left": "2000.0 W/m^2"}}},
+ "mesh": {"element_size": "0.001 m"},
+ "study": {"type": "transient", "time": {"unit": "s", "values": [0, 2.5, 5, "..."]}}}
+```
+
+This is the shipped example `phase_change_paraffin_in_aluminium`: a 20 mm by 6 mm paraffin slab inside a 30 mm by
+10 mm aluminium wall, heated on the left by 2 kW/m² from 295 K. It runs 240 steps of 2.5 s to 600 s. The values are
+illustrative, not measured data. About 34 % of the slab melts, and the run takes about 3 s on one thread.
+
+### Document
+
+| Key | Contract |
+|---|---|
+| `geometry` | Exactly one version 1 `2d` component. `background.material` names a material; a void background is refused. Every area feature needs a material; a void feature is refused. The feature types and finalize modes are those the region mesher compiles; `length_unit` and `depth` as in the other 2D kinds. |
+| `mesh` | `element_size`, `minimum_angle`, `controls` and per-feature `mesh_size`, as `thermal.transient2d` takes them. `mesh.subdivision_count` is refused. |
+| `materials.<m>` | Either a **phase-change record** (`phase_change` and `source`, as in the rectangle form; k is one constant per phase, and a table of k by phase is refused) or an **inert record** (`thermal_conductivity` and `volumetric_heat_capacity`). An inert k may be a `temperature_table`: the engine integrates it exactly and refuses a temperature outside it. A record with both forms, or an inert record without c, is refused. |
+| `physics.<n>.material` | Refused: the regions' materials come from geometry. The refusal is at this key and at the component's `background.material`. |
+| `physics.<n>.initial_temperature` | Uniform, or one value per region: `{"background": ..., "<feature name>": ...}`, every region named. |
+| `physics.<n>.prescribed_temperature` | On exterior boundary names (domain sides, exterior tags such as `outer`, exterior selections): a constant, or one value per study time. |
+| `physics.<n>.inward_heat_flux`, `convection` | Constants on exterior boundary names. |
+| `physics.<n>.heat_source_density` | One constant for the whole domain; a value per region is refused. |
+| `physics.<n>.mass` | `"lumped"` (default) or `"consistent"`. Consistent mass is refused at `physics.<n>.mass` with the engine's reason when a node shared by regions belongs to a region with latent heat. |
+
+**The start by region.** With one value per region, each node's unknown is set directly to
+H̄ᵢ = Σ_r wᵢʳ H_r(T_r) / wᵢ. Here wᵢʳ is the node's lumped weight from region r's triangles, and each region is at
+its own temperature. The node's value is not set from a temperature, so a node shared by regions can start partly
+melted on an isothermal plateau. The result's temperature and liquid fraction at the first time are the node law's
+values for that H̄. An inert region's H is c (T − T_ref), with T_ref its own initial temperature. A region's value
+exactly at its own isothermal melting temperature is refused, with the region named.
+
+**A wall at the start.** At the first time, a prescribed value must agree, within 32 eps, with the start of every
+region that touches the boundary's nodes. Otherwise the document is refused before the solve. When those regions
+start at one temperature, the message gives the per-time array to write. When they start apart, it asks for one
+start.
+
+Refused by name, before the solve: an axisymmetric or 3D component, or more than one component; a boundary name that
+lies on an interface between two regions (*lies on an interface between two regions*: interface data is not taken);
+an unknown boundary name; a flux or convection on a boundary that holds a temperature; an initial temperature per
+region that leaves a region out or names an unknown one; radiation, an affine initial temperature, a time-dependent
+flux, convection or source; `results.plots`. Each refusal of the rectangle form applies too.
+
+### Results
+
+`thermal.phase_change2d-regions-result-v1` (layout `thermal-phase-change2d-regions-p1-nodes-v1`), saved as
+`summary.json`, `fields.npz`, `model.json` and `log.txt`.
+
+- Per time: `temperature`, `liquid_fraction` and `volumetric_enthalpy` at the nodes; `heat_flux` per triangle. At a
+  node shared by regions they are the mixture values: all regions there share one temperature.
+- `triangle_regions`: each triangle's region index, in the order of the summary's `mesh.regions` (the feature names,
+  then `background`).
+- Per time and region (one column per region): `region_stored_heat_per_depth`, `latent_heat_per_depth` =
+  Σᵢ wᵢʳ L_r f_r,ᵢ, `sensible_heat_per_depth` = the rest, and `melted_area` = Σᵢ wᵢʳ f_r,ᵢ.
+  `stored_heat_per_depth` is the total.
+- The summary's `regions` block is keyed by region name: material, `kind` (`phase_change` or `inert`), the last
+  time's latent and sensible heat and melted area, and the phase-change values.
+- The step rates, `heat_rate_imbalance_per_depth` and `iteration_count`, as in the rectangle form. The summary's
+  largest relative step imbalance divides by the step's largest summed rate or region storage rate. Heat flowing
+  from one region into another in an insulated document leaves every summed rate at rounding level. This
+  scale was chosen after the K2b balance check first failed with it: post hoc.
+- W-PHASE-STEP as in the rectangle form, counted over the nodes of the melting regions.
+
+### Validation of the region form (2026-12-23)
+
+Registered before the region code of the kind (registration and its amendment 1); tests in
+`tests/simcase/test_thermal_phase_change2d_regions.py`. One thread, OpenBLAS Haswell, SkylakeX and the no-AVX-512
+mode.
+
+| Check | Gate | Measured | |
+|---|---|---|---|
+| K1 the shipped example = the engine with the test's own values, on the document's mesh | ≤ 1e-12 relative | 0.0 (bit for bit on Linux) | met |
+| K2 contact melting (substrate k 4, c 2 at 300 K; PCM k_s 2, c_s 1.5, k_l 1, c_l 1, L 10, T_m 273.15 K at 263.15 K), element 0.015 m on a 12 m by 0.03 m strip, 800 steps to 0.25 s, start by region | front ≤ 1e-2, T_c ≤ 1e-2, L2 ≤ 5e-3, max ≤ 2e-2 | 3.80e-3, 4.97e-5, 6.09e-5, 5.78e-4 (4105 nodes, 11 s) | met |
+| K2 coarse: element 0.06 m on a 0.06 m high strip, 200 steps | front ≤ 5e-2, T_c ≤ 2e-2, L2 ≤ 1e-2, max ≤ 5e-2 | 1.24e-2, 1.14e-4, 1.86e-4, 1.44e-3 (769 nodes, 0.6 s) | met |
+| K2b (i) a shared node's start against H̄ by hand; the initial stored heat against Σ_r Σᵢ wᵢʳ H_r(T_r) | ≤ 1e-12 | met | met |
+| K2b (ii) a shared node started half melted (fraction 0.5, the PCM start chosen from H̄ alone): H̄, the initial heat, one step's balance, each region's heat on its unshared nodes | ≤ 1e-12 | met; 6.18e-3 J/m moved from the substrate to the PCM at shared nodes (reported) | met |
+| K2b injection: the same start rebuilt from the nodal temperatures alone | fails the total-heat gate | fails | met |
+| K3 per region, latent + sensible = stored = Σᵢ wᵢʳ H_r(Tᵢ) written in the test; regions sum to the total; step balance | ≤ 1e-12 | largest step imbalance 6.4e-15; regions against the total 1.0e-15 | met |
+| K4 K1's document in mm, degC, ms, W/(cm K) and MJ; save, load and re-run | ≤ 1e-12 relative | 0.0 (bit for bit) | met |
+| K5 the rectangle form unchanged: D1–D8 pass unchanged, the rectangle example's arrays before and after | bit-identical | identical; result format v1 | met |
+| K6 refusals with code and path before the solve, with the two wall tests of amendment A2 | as listed | met | met |
+| K7 the shipped example on one thread | < 60 s; melted area monotone; K3 | 3.2 s; monotone; heat put in kept to 1.5e-15 | met |
+| K7b slot table, units closure, Studio's headless refusal, capability table, provider manifest | their tests pass | met | met |
+| K8 every new test in the three kernel modes | the same verdicts | the same verdicts; SkylakeX differs from the other two from the 13th significant digit (K2's front 3.799856775338807e-3 against …659e-3) | met |
+
+Not registered and added with the tests: a fault injection (the two regions' materials swapped) that makes K1 fail,
+and a second document checked against the engine like K1. That document has a wall temperature per time, convection,
+a source, a start by region and a tabled k. Its wall is 299 K: a 306 K wall, chosen first, failed to converge within
+the Newton iteration limit at those steps.
+
+**The example's settings were chosen after failed runs.** The first draft used 20 kW/m² and steps of 10 s. The
+Newton iteration did not converge in the step ending at 20 s; the engine page describes this failing range. At
+2 kW/m² on a 1 mm mesh, 10 s steps failed at 160 s, and 5 s steps converged but needed 43 iterations in one step. The
+shipped 2.5 s steps need at most 17.
+
+### Limits of the region form
+
+- One temperature per node at an interface: no contact resistance, and a node's region shares are mixed.
+- Boundary data on exterior names only; one source for the whole domain; constant k per phase in a phase-change
+  record.
+- The engine's Newton limits apply: a step that does not converge is refused by name. Smaller steps or a coarser
+  mesh are what the engine page measured, not a guarantee.
+- No Studio screens, no axisymmetric or 3D form, and no physmat phase-change records.
+
 ## Limits
 
-- One material on one rectangle. A phase-change material beside ordinary solids (a container, fins) needs several
-  regions. galerkin now solves that (`solve_phase_change_heat_regions`), but this kind does not take regions yet.
+- The rectangle form takes one material on one rectangle; several materials take the [region form](#material-regions).
 - Planar only. Constant flux, convection and source; the prescribed temperature may be sampled per study time.
 - No radiation, density change, flow in the melt, supercooling, or a partly melted initial state.
 - The front error is not monotone in h (above). The consistent mass oscillates at sharp fronts.
