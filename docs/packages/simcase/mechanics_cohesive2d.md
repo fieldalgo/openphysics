@@ -61,10 +61,11 @@ shared edge and a third region that touches it. The mesh may have 100,000 triang
 strain energies per depth and the iteration counts; at the last step `displacement`, `interface_separation` and
 `interface_traction`, each as [sliding, opening]. `summary.json` repeats the histories; with a component `depth` it adds
 the totals in N and J. It also gives `relative_energy_imbalance`, (external work − strain energy − dissipated energy) /
-external work after each step, and `warnings`, the engine's warnings about steps that break that balance. A path
-whose first step already damages the interface always carries one, however small the step: the work of a step is a
-trapezoid, which from the origin equals the strain energy, so what that step dissipates is missing from the work. The
-force and the damage are not affected; begin with a step that stays elastic when you need the work.
+external work after each step, and `warnings`, the engine's warnings about steps that break that balance. A warning
+needs a step that moves the balance by more than 5 % of the external work, so a small departure from the loading path can
+go without one ([engine page](../galerkin/cohesive_zone2d.md)): look at the numbers too. A first step that already damages
+the interface leaves out all it dissipates, because the work of a step is a trapezoid, which from the origin equals the
+strain energy. The force and the damage are not affected; begin with a step that stays elastic when you need the work.
 
 ## Validation
 
