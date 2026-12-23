@@ -81,7 +81,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Moisture diffusion and hygroscopic swelling stress | 3D | steady, transient | linear | `moisture3d` | `moisture.transient3d`, `mechanics.hygrothermal3d` | yes | [page](packages/simcase/moisture3d.md#validation) |
 | Transient heat then quasistatic stress | 3D | transient | linear | `transient_thermoelasticity3d` | `mechanics.transient_thermoelastic3d` | no | [page](packages/simcase/mechanics_transient_thermoelastic3d.md#validation) |
 | Natural frequencies and mode shapes | 3D | modal | linear | `structural_modes3d` | `mechanics.modes3d` | yes | [page](packages/simcase/mechanics_modes3d.md#validation) |
-| Natural frequencies under static load | 3D | modal | linear | `prestressed_modes3d` | Python only | no | [page](packages/galerkin/prestressed_modes3d.md#validation) |
+| Natural frequencies under static load | 3D | modal | linear | `prestressed_modes3d` | `mechanics.prestressed_modes3d` | no | [page](packages/simcase/mechanics_prestressed_modes3d.md#validation) |
 | Spinning solids: modes, Campbell diagram, critical speeds | 3D | modal | linear | `rotating_modes3d` | Python only | no | [page](packages/galerkin/rotating_modes3d.md#validation) |
 | Forced harmonic vibration | 3D | frequency | linear | `structural_harmonic3d` | `mechanics.harmonic3d` | no | [page](packages/simcase/mechanics_harmonic3d.md#validation) |
 | Transient structural dynamics | 3D | transient | linear | `structural_transient3d` | `mechanics.transient3d` | no | [page](packages/simcase/mechanics_transient3d.md#validation) |

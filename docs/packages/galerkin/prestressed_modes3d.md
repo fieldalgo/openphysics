@@ -88,4 +88,4 @@ section. The criteria did not change.
 - A point support is a soft spring in a 3D solid and adds modes of its own, as above.
 - Tetrahedra only.
 
-[Linear buckling](buckling3d.md) · [Structural modes](structural_modes3d.md)
+[Linear buckling](buckling3d.md) · [Structural modes](structural_modes3d.md) · [As a simcase document](../simcase/mechanics_prestressed_modes3d.md)
