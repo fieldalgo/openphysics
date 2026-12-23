@@ -13,6 +13,13 @@ the temperature is P2 on the whole mesh. The heat terms, their SUPG stabilizatio
 ``galerkin.conjugate_heat``'s; the flow terms are ``galerkin.navier_stokes``'s. rho, mu and beta are constant per
 fluid region, k and rho_c per region (Boussinesq: the density varies only in the buoyancy term).
 
+Temperature-dependent properties: ``dynamic_viscosity`` (fluid regions) and ``thermal_conductivity`` (any region) may
+be a temperature law (``galerkin.property_laws.SutherlandLaw`` or ``TemperatureLaw``, or a
+``galerkin.thermal.ThermalConductivityModel``) in place of a constant, alone or per region, and ``prandtl_number``
+may give the fluid's conductivity as k(T) = mu(T) c_p / Pr with c_p = rho_c / rho. A law is evaluated at every
+quadrature point from the P2 temperature, and its derivative enters the Jacobian (the viscous term's dmu/dT and the
+conduction's dk/dT), so without SUPG Newton stays quadratic. The density stays constant except in the buoyancy.
+
 The coupled system in (u, p, T) is solved by Newton's method with the full Jacobian (the convection, the
 buoyancy's dependence on T and the heat advection's dependence on u), except that the SUPG parameter tau is
 evaluated at the current iterate and not differentiated: with ``stabilization="none"`` the Jacobian is exact.
@@ -25,15 +32,19 @@ share only a vertex are refused.
 
 The returned temperature and heat rates are those of ``galerkin.conjugate_heat.solve_conjugate_heat`` called
 with the converged velocity (so its heat-rate identities hold as documented there); they agree with the coupled
-solution's temperature to the Newton tolerance (``temperature_agreement``). NumPy and SciPy only. See
-docs/packages/galerkin/buoyant_flow.md.
+solution's temperature to the Newton tolerance (``temperature_agreement``). With a temperature law they are those of
+the same heat rows with k (and the SUPG strong form) frozen at the converged temperature, solved once more for T.
+NumPy and SciPy only. See docs/packages/galerkin/buoyant_flow.md.
 """
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
 import numpy as np
+import scipy.sparse as sp
 from scipy.sparse.linalg import splu
+
+from . import _electrostatics_p2 as _p2
 
 from . import _buoyant_flow_common as _common
 from ._buoyant_flow_common import (TOLERANCE, NavierStokes, flow_warnings as _warnings, fluid_parts as _fluid_parts,
@@ -43,9 +54,13 @@ from ._buoyant_flow_common import INTERFACE, Part as _Part, part_mesh as _part_m
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._rounding_floor import STOP_NOISE, STOP_ROUNDING, rounding_stop
 from .conjugate_heat import ConjugateHeatResult
+from ._rounding_floor import FACTOR, at_rounding, floor_excess, floored_ratio, rounding_multiple
+from ._conjugate_heat_common import enthalpy_terms, exterior_mask, local_edges, supg_tau, tag_edges
+from ._heat_newton import MAX_HALVINGS
 from .conjugate_heat import solve_conjugate_heat as _solve_heat   # renamed: the conjugation scan matches the word
 from .core.checks import finite_scalar, readonly_copy
 from .mesh import Mesh
+from .property_laws import as_law
 
 __all__ = ["BuoyantFlowConvergenceError", "BuoyantFlowResult", "solve_buoyant_flow"]
 
@@ -87,7 +102,10 @@ class BuoyantFlowResult(ResultSurface):
     the last continuation step; continuation: one entry per step tried, (fraction of g, Newton iterations,
     final residual, converged); continuation_requested: the step limit asked for. rayleigh_number: the estimate
     g beta dT L^3 / (nu alpha) per fluid region (dT the region's temperature range, L its extent along g);
-    warnings: strings. stopped_at_rounding: whether the last Newton stopped at the rounding level of its terms (its
+    warnings: strings. dynamic_viscosity {fluid region: (min, max)} Pa s and thermal_conductivity {region: (min, max)}
+    W/(m K): the properties over the quadrature points at the solution (a constant gives (value, value)); with a
+    temperature law ``heat`` holds the coupled solution's own heat rates (k at the points) and temperature_agreement is
+    0. stopped_at_rounding: whether the last Newton stopped at the rounding level of its terms (its
     residual in the rows' own scale still above the tolerance, the floored one below it, and stalled) rather than at
     the tolerance itself.
     """
@@ -110,11 +128,14 @@ class BuoyantFlowResult(ResultSurface):
     peclet_number: np.ndarray
     warnings: tuple
     stopped_at_rounding: bool
+    dynamic_viscosity: Mapping
+    thermal_conductivity: Mapping
 
     coordinate_system = "cartesian"
     BASIS = "planar"
     UNITS = MappingProxyType({"velocity": "m/s", "pressure": "Pa", "temperature": "K", "peclet_number": "1",
-                              "rayleigh_number": "1", "relative_energy_balance": "1"})
+                              "rayleigh_number": "1", "relative_energy_balance": "1",
+                              "dynamic_viscosity": "Pa s", "thermal_conductivity": "W/(m K)"})
 
 
 # -- the coupled system ----------------------------------------------------------------------
@@ -122,11 +143,405 @@ class BuoyantFlowResult(ResultSurface):
 class _Coupled(_common.CoupledSystem):
     """The coupled system of galerkin._buoyant_flow_common, its fluid parts from this module's ``_fluid_parts``."""
 
+    variable = False                      # constant properties (temperature laws: _VariableCoupled)
+
     @staticmethod
     def fluid_parts(fluid, rho, mu, prescribed, traction, force, flow_class):
         if flow_class is NavierStokes:
             return _fluid_parts(fluid, rho, mu, prescribed, traction, force)
         return _fluid_parts(fluid, rho, mu, prescribed, traction, force, flow_class)
+
+    def advance(self, u, pressure, multiplier, temperature, step):
+        """The next Newton iterate: the full step (a temperature law halves it, _VariableCoupled)."""
+        return self.update(u, pressure, multiplier, temperature, step)
+
+
+# -- temperature-dependent properties ----------------------------------------------------------
+
+class _LawRefusal(Exception):
+    """A temperature law refused an iterate, or a step stayed outside a law's range after the halvings."""
+
+
+def _split_laws(value, name):
+    """(value with every law replaced by 1.0, {region name or None (every region): law})."""
+    law = as_law(value)
+    if law is not None:
+        return 1.0, {None: law}
+    if isinstance(value, Mapping):
+        laws = {region: as_law(v) for region, v in value.items()}
+        laws = {region: law for region, law in laws.items() if law is not None}
+        if laws:
+            return {region: (1.0 if region in laws else v) for region, v in value.items()}, laws
+    return value, {}
+
+
+def _viscous_blocks(gradients, wmu):
+    """The blocks (c, d) of int 2 mu eps(u) : eps(v) per triangle, for the weights w_q mu_q ``wmu`` (T, Q):
+    mu (grad u : grad v + grad u^T : grad v), as galerkin._stokes_common assembles it with a constant mu."""
+    weighted = gradients * wmu[..., None, None]
+    part = {(d, c): np.matmul(np.swapaxes(weighted[..., d], 1, 2), gradients[..., c]) for d in range(2)
+            for c in range(2)}                                    # sum_q w_q mu_q dN_i/dx_d dN_j/dx_c
+    gg = part[0, 0] + part[1, 1]
+    return {(c, d): (gg if c == d else 0.0) + part[d, c] for c in range(2) for d in range(2)}
+
+
+def _viscous_flux(grad_u):
+    """The viscous term's flux per unit mu, grad u + grad u^T (T, Q, 2, 2) [component, derivative]."""
+    return grad_u + np.swapaxes(grad_u, 2, 3)
+
+
+class _VariableCoupled(_Coupled):
+    """The coupled system with temperature laws for mu (fluid regions) and k (any region) at the quadrature points:
+    the residual's viscous and conduction terms take mu(T_q) and k(T_q), and the Jacobian their derivatives."""
+
+    variable = True
+
+    def set_laws(self, mu_laws, k_laws, prandtl):
+        """mu_laws, k_laws: {region name or None: law}; prandtl: (Tf,) Pr per fluid triangle or None."""
+        fl, mesh = self.fluid, self.mesh
+        regions_f, regions = np.asarray(fl.regions), np.asarray(mesh.regions)
+        self.mu_groups = []                             # (label, fluid triangle mask, law)
+        for r, name in enumerate(fl.region_names):
+            law = mu_laws.get(name, mu_laws.get(None))
+            if law is not None:
+                self.mu_groups.append((f"the dynamic_viscosity law of fluid region {name!r}", regions_f == r, law))
+        fluid_names = set(fl.region_names)
+        self.k_groups = []                              # (label, triangle mask on the whole mesh, law)
+        for r, name in enumerate(mesh.region_names):
+            if prandtl is not None and name in fluid_names:
+                continue
+            law = k_laws.get(name, k_laws.get(None))
+            if law is not None:
+                self.k_groups.append((f"the thermal_conductivity law of region {name!r}", regions == r, law))
+        self.prandtl = prandtl
+        if prandtl is not None:                          # k = mu c_p / Pr, c_p = rho_c / rho
+            self.k_factor = (self.rho_c[self.chosen] / self.rho_f / prandtl)[:, None]
+
+    # properties at the quadrature points ---------------------------------------------------------
+    def _point_basis(self):
+        """d T_q / d T_j: the P2 basis at the quadrature points (Q, 6)."""
+        return self.phi
+
+    def _at_points(self, temperature):
+        """The temperature at every triangle's quadrature points (T, Q), from its P2 dofs."""
+        return np.einsum("qi,ti->tq", self.phi, temperature[self.cells])
+
+    @staticmethod
+    def _law(label, law, temperature):
+        try:
+            return law.values(temperature=temperature), law.slopes(temperature=temperature)
+        except ValueError as exc:
+            raise _LawRefusal(f"{label} refused an iterate: {exc}") from exc
+
+    def _viscosity(self, T_f):
+        """mu and dmu/dT at the fluid triangles' points (Tf, Q)."""
+        mu = np.broadcast_to(self.mu_f[:, None], T_f.shape).copy()
+        dmu = np.zeros(T_f.shape)
+        for label, mask, law in self.mu_groups:
+            if mask.any():
+                mu[mask], dmu[mask] = self._law(label, law, T_f[mask])
+        return mu, dmu
+
+    def _conductivity(self, T_q):
+        """k and dk/dT at every triangle's points (T, Q)."""
+        k = np.broadcast_to(self.k[:, None], T_q.shape).copy()
+        dk = np.zeros(T_q.shape)
+        for label, mask, law in self.k_groups:
+            if mask.any():
+                k[mask], dk[mask] = self._law(label, law, T_q[mask])
+        if self.prandtl is not None:
+            mu, dmu = self._viscosity(T_q[self.chosen])
+            k[self.chosen], dk[self.chosen] = mu * self.k_factor, dmu * self.k_factor
+        return k, dk
+
+    def properties(self, temperature):
+        """(T_q, mu_q (Tf, Q), dmu_q, k_q (T, Q), dk_q) at the temperature."""
+        T_q = self._at_points(temperature)
+        mu, dmu = self._viscosity(T_q[self.chosen])
+        k, dk = self._conductivity(T_q)
+        return T_q, mu, dmu, k, dk
+
+    def _law_triangles(self):
+        """(label, law, triangle mask on the whole mesh) of every law, the conductivity from Pr included."""
+        out = []
+        for label, mask, law in self.mu_groups:
+            whole = np.zeros(len(self.t), dtype=bool)
+            whole[self.chosen[mask]] = True
+            out.append((label, law, whole))
+        out += [(label, law, mask) for label, mask, law in self.k_groups]
+        return out
+
+    def outside(self, temperature):
+        """None when every law triangle's dofs and points lie inside its law's range and above 0 K; else
+        (label, law, the offending temperature)."""
+        T_q = self._at_points(temperature)
+        for label, law, mask in self._law_triangles():
+            lo, hi = law.temperature_range
+            for values in (temperature[self.cells[mask]], T_q[mask]):
+                bad = ~np.isfinite(values) | (values <= 0) | (values < lo) | (values > hi)
+                if np.any(bad):
+                    return label, law, float(values[bad].flat[0])
+        return None
+
+    def refuse_prescribed(self, prescribed_temperature):
+        """ValueError before any solve when a prescribed temperature on a triangle that uses a law lies outside that
+        law's range or at or below 0 K, naming the tag (or dof) and the law."""
+        for label, law, mask in self._law_triangles():
+            lo, hi = law.temperature_range
+            dofs = set(np.unique(self.cells[mask]).tolist())
+            for dof, value in self.fixed_t.items():
+                if dof in dofs and not (value > 0 and lo <= value <= hi):
+                    tags = sorted((repr(k) for k, v in prescribed_temperature.items()
+                                   if np.ndim(v) == 0 and float(v) == float(value)), key=str)
+                    raise ValueError(f"prescribed_temperature {', '.join(tags) or dof} = {value!r} K is outside the "
+                                     f"range [{lo!r}, {hi!r}] K of {label}" + (" (at or below 0 K)" if value <= 0
+                                                                               else ""))
+
+    # residual and Jacobian -------------------------------------------------------------------------
+    def _viscous_matrix(self, part, mu_q):
+        """The part's viscous matrix with mu at its quadrature points (Tf_k, Q)."""
+        fl = part.flow
+        cells, n2 = fl.space.cells, fl.n2
+        rows, cols, vals = [], [], []
+        for (c, d), block in _viscous_blocks(fl.gradients, fl.weights * mu_q).items():
+            rows.append((np.repeat(cells, 6, axis=1) + c * n2).ravel())
+            cols.append((np.tile(cells, (1, 6)) + d * n2).ravel())
+            vals.append(np.broadcast_to(block, (len(cells), 6, 6)).ravel())
+        return sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), (2 * n2, 2 * n2))
+
+    def _viscosity_tangent(self, part, u_k, dmu_q):
+        """d/dT of the part's viscous rows, int dmu/dT phi_j (grad u + grad u^T) : grad v, (2 n2, n_t)."""
+        fl = part.flow
+        cells, n2 = fl.space.cells, fl.n2
+        uc = np.stack([u_k[:n2][cells], u_k[n2:][cells]], axis=-1)                  # (T, 6, 2)
+        grad_u = np.einsum("tqid,tic->tqcd", fl.gradients, uc)
+        flux = _viscous_flux(grad_u)
+        basis = self._point_basis()
+        rows, cols, vals = [], [], []
+        for c in range(2):
+            local = np.einsum("tq,tqe,tqie,qj->tij", fl.weights * dmu_q, flux[:, :, c, :], fl.gradients, basis, optimize=True)
+            rows.append(np.repeat(cells + c * n2, 6, axis=1).ravel())
+            cols.append(np.tile(part.cells_t, (1, 6)).ravel())
+            vals.append(local.ravel())
+        return sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), (2 * n2, self.n_t))
+
+    def _conductivity_tangent(self, temperature, dk_q):
+        """d/dT of int k grad T . grad w through k: int dk/dT phi_j grad T . grad phi_i, (n_t, n_t)."""
+        dT = np.einsum("tqjd,tj->tqd", self.dphi, temperature[self.cells])
+        local = np.einsum("tq,tqd,tqid,qj->tij", self.w * dk_q, dT, self.dphi, self._point_basis(), optimize=True)
+        return self._matrix(local)
+
+    def heat_terms(self, u, temperature, k_q, dk_q):
+        """The heat pieces with k at the points: (K, C, S, F_supg, J_TT without H, dR_T/du, k at the centroids)."""
+        u_local = self._velocity_local(u)
+        u_q = np.einsum("qi,tic->tqc", self.phi, u_local)
+        stream = np.einsum("tqc,tqjc->tqj", u_q, self.dphi)
+        T_local = temperature[self.cells]
+        dT = np.einsum("tqjd,tj->tqd", self.dphi, T_local)
+        lap_T = np.einsum("tj,tj->t", self.lap, T_local)
+        rc = self.rho_c
+        K = self._matrix(np.einsum("tq,tq,tqid,tqjd->tij", k_q, self.w, self.dphi, self.dphi, optimize=True))
+        advection = np.einsum("t,tq,qi,tqj->tij", rc, self.w, self.phi, stream, optimize=True)
+        d_adv = [np.einsum("t,tq,qi,qj,tq->tij", rc, self.w, self.phi, self.phi, dT[..., c], optimize=True) for c in range(2)]
+        basis = self._point_basis()
+        if self.stabilization == "supg":
+            centroid = _p2.basis(np.full((1, 3), 1.0 / 3.0))[0]
+            u_c = np.einsum("i,tic->tc", centroid, u_local)
+            speed = np.linalg.norm(u_c, axis=1)
+            projected = np.abs(np.einsum("tc,tac->ta", u_c, self.grad)).sum(axis=1)
+            h_stream = np.where(projected > 0, 2 * speed / np.where(projected > 0, projected, 1.0), 0.0)
+            tau = supg_tau(speed, h_stream, rc, k_q.mean(axis=1), 2)              # lagged: not differentiated
+            grad_dot = np.einsum("tqd,tqjd->tqj", dT, self.dphi)                    # grad T . grad phi_j
+            # the strong form rho_c u.grad T - k lap T - k' |grad T|^2 - Q, linear in T for the residual
+            operator = (rc[:, None, None] * stream - k_q[..., None] * self.lap[:, None, :]
+                        - dk_q[..., None] * grad_dot)
+            supg = np.einsum("t,tq,tqi,tqj->tij", tau, self.w, stream, operator, optimize=True)
+            # its T-derivative with tau and d2k/dT2 not differentiated
+            operator_j = (rc[:, None, None] * stream - k_q[..., None] * self.lap[:, None, :]
+                          - (dk_q * lap_T[:, None])[..., None] * basis[None] - 2 * dk_q[..., None] * grad_dot)
+            supg_j = np.einsum("t,tq,tqi,tqj->tij", tau, self.w, stream, operator_j, optimize=True)
+            supg_load = np.einsum("t,tq,tqi,tq->ti", tau, self.w, stream, self.q, optimize=True)
+            strong = (rc[:, None] * np.einsum("tqc,tqc->tq", u_q, dT) - k_q * lap_T[:, None]
+                      - dk_q * np.einsum("tqd,tqd->tq", dT, dT) - self.q)
+            d_supg = [np.einsum("t,tq,qj,tqi,tq->tij", tau, self.w, self.phi, self.dphi[..., c], strong, optimize=True)
+                      + np.einsum("t,tq,tqi,qj,tq->tij", tau * rc, self.w, stream, self.phi, dT[..., c], optimize=True)
+                      for c in range(2)]
+        else:
+            supg = supg_j = np.zeros_like(advection)
+            supg_load = np.zeros((len(self.t), 6))
+            d_supg = [0.0, 0.0]
+        C, S, S_j = self._matrix(advection), self._matrix(supg), self._matrix(supg_j)
+        F_supg = np.bincount(self.cells.ravel(), weights=supg_load.ravel(), minlength=self.n_t)
+        J_TT = (K + self._conductivity_tangent(temperature, dk_q) + C + S_j).tocsr()
+        D = sp.hstack([self._matrix(d_adv[c] + d_supg[c]) for c in range(2)]).tocsr()
+        return K, C, S, F_supg, J_TT, (D @ self.P).tocsr()
+
+    def residual(self, u, pressure, multiplier, temperature, s, jacobian=False):
+        """As _Coupled.residual, with mu and k at the quadrature points and their derivatives in the Jacobian."""
+        _T_q, mu_q, dmu_q, k_q, dk_q = self.properties(temperature)
+        f_b, df_b = self.buoyancy(temperature, s)
+        flows = []
+        for part in self.parts:
+            fl = part.flow
+            u_k, p_k = u[self.velocity_slice(part)], pressure[self.pressure_slice(part)]
+            f_k = f_b[self.velocity_slice(part)]
+            A = self._viscous_matrix(part, mu_q[part.triangles])
+            Cu = fl.oseen(u_k)
+            r_u = A @ u_k + Cu @ u_k + fl.B.T @ p_k - fl.load - f_k
+            s_u = abs(A) @ np.abs(u_k) + abs(Cu) @ np.abs(u_k) + abs(fl.B.T) @ np.abs(p_k) + np.abs(fl.load) \
+                + np.abs(f_k)
+            r_p = (fl.B @ u_k)[part.free_p]
+            s_p = (abs(fl.B) @ np.abs(u_k))[part.free_p]
+            flows.append((r_u[part.free_u], s_u[part.free_u], r_p, s_p, Cu, A))
+        K, C, S, F_supg, J_TT, dT_du = self.heat_terms(u, temperature, k_q, dk_q)
+        A_T = (K + C + S + self.H).tocsr()
+        rhs = self.F + F_supg + self.Bc - self.G
+        anchor = self.anchor
+        increment = temperature - anchor
+        held = self.H @ np.full(self.n_t, anchor)
+        r_t = A_T @ increment - (rhs - held)
+        s_t = abs(A_T) @ np.abs(increment) + np.abs(rhs - held)
+        absolute_t = abs(A_T) @ np.abs(temperature) + np.abs(rhs) + np.abs(held)
+        self.heat_absolute = float(np.sum(absolute_t))
+        absolute_t = absolute_t[self.free_t]
+        absolute_b = abs(df_b) @ (np.abs(temperature) + abs(self.t_ref))
+        least = [self.velocity_floor(part) for part in self.parts]
+        absolute_u = [np.append(absolute_b[self.velocity_slice(part)][part.free_u], m) if m else
+                      absolute_b[self.velocity_slice(part)][part.free_u] for part, (m, _c) in zip(self.parts, least)]
+        absolute_p = [np.append(np.abs(f[3]), c) if c else np.abs(f[3]) for f, (_m, c) in zip(flows, least)]
+        tolerance = max(self.tolerance, FACTOR * float(np.finfo(float).eps))
+        groups = []
+        for f, a_u, a_p in zip(flows, absolute_u, absolute_p):
+            groups += [(f[0], f[1], a_u), (f[2], f[3], a_p)]
+        groups.append((r_t[self.free_t], s_t[self.free_t], absolute_t))
+        norm = max(floored_ratio(r, sc, a, tolerance) for r, sc, a in groups)
+        own = [floored_ratio(r, sc, np.zeros(1), tolerance) for r, sc, _a in groups]
+        self.own_norm = max(own)
+        self.rounding_multiple = max([rounding_multiple(r, a) for (r, _sc, a), o in zip(groups, own) if o > tolerance],
+                                     default=0.0)
+        self.at_rounding = all(at_rounding(r, a) for r, _sc, a in groups)
+        self.heat_floor_excess = floor_excess(s_t[self.free_t], absolute_t, TOLERANCE)
+        self.part_norms = [max(floored_ratio(f[0], f[1], a_u, tolerance), floored_ratio(f[2], f[3], a_p, tolerance))
+                           for f, a_u, a_p in zip(flows, absolute_u, absolute_p)]
+        vector = np.concatenate([f[0] for f in flows] + [f[2] for f in flows] + [r_t[self.free_t]])
+        if not jacobian:
+            return norm, vector
+        J_uu, B, J_ut = [], [], []
+        for part, f in zip(self.parts, flows):
+            fl, u_k = part.flow, u[self.velocity_slice(part)]
+            J = (f[5] + f[4] + fl.newton_part(u_k)).tocsr()
+            J_uu.append(J[part.free_u][:, part.free_u])
+            B.append(fl.B.tocsr()[part.free_p][:, part.free_u])
+            J_ut.append(self._viscosity_tangent(part, u_k, dmu_q[part.triangles]))
+        J_uu, B = _common.diagonal(J_uu), _common.diagonal(B)
+        J_ut = (_common.stacked(J_ut) - df_b).tocsr()
+        fu, ft = self.free_u, self.free_t
+        blocks = [[J_uu, B.T, J_ut[fu][:, ft]],
+                  [B, None, None],
+                  [dT_du[ft][:, fu], None, (J_TT + self.H).tocsr()[ft][:, ft]]]
+        return norm, vector, sp.bmat(blocks, format="csc")
+
+    def advance(self, u, pressure, multiplier, temperature, step):
+        """The full step, halved (at most MAX_HALVINGS times) while the trial temperature leaves a law's range or
+        reaches 0 K at a law triangle's dof or point; then the solve's convergence error, naming the law."""
+        fraction = 1.0
+        for _ in range(MAX_HALVINGS + 1):
+            trial = self.update(u, pressure, multiplier, temperature, fraction * step)
+            bad = self.outside(trial[3])
+            if bad is None:
+                return trial
+            fraction /= 2
+        label, law, value = bad
+        lo, hi = law.temperature_range
+        raise _LawRefusal(f"a Newton step left the range [{lo!r}, {hi!r}] K of {label} after {MAX_HALVINGS} "
+                          f"halvings (a trial temperature of {value!r} K)")
+
+    # results ---------------------------------------------------------------------------------------
+    def property_ranges(self, temperature):
+        """({fluid region: (min, max) mu at the points}, {region: (min, max) k at the points})."""
+        _T_q, mu_q, _dmu, k_q, _dk = self.properties(temperature)
+        fl, mesh = self.fluid, self.mesh
+        mu = {name: (float(mu_q[fl.regions == r].min()), float(mu_q[fl.regions == r].max()))
+              for r, name in enumerate(fl.region_names) if np.any(np.asarray(fl.regions) == r)}
+        k = {name: (float(k_q[mesh.regions == r].min()), float(k_q[mesh.regions == r].max()))
+             for r, name in enumerate(mesh.region_names) if np.any(np.asarray(mesh.regions) == r)}
+        return mu, k
+
+    def at_region_means(self, temperature):
+        """Set mu_f and k per triangle to the laws at each region's area-mean temperature (the Rayleigh estimate and
+        the warnings read them)."""
+        T_q = self._at_points(temperature)
+        mean_t = np.empty(len(self.t))
+        regions = np.asarray(self.mesh.regions)
+        for r in range(len(self.mesh.region_names)):
+            tri = regions == r
+            if tri.any():
+                mean_t[tri] = float(np.sum(self.w[tri] * T_q[tri]) / np.sum(self.w[tri]))
+        level = np.broadcast_to(mean_t[:, None], T_q.shape).copy()
+        mu, _dmu = self._viscosity(level[self.chosen])
+        k, _dk = self._conductivity(level)
+        self.mu_f, self.k = mu[:, 0].copy(), k[:, 0].copy()
+
+    def law_heat(self, u, temperature):
+        """As galerkin.conjugate_heat for the converged velocity (a ConjugateHeatResult): the heat rows with k (and the
+        SUPG strong form) frozen at the converged temperature are solved once more for T, and the heat rates are that
+        linear system's consistent reactions, so its identities hold as there."""
+        _T_q, _mu, _dmu, k_q, dk_q = self.properties(temperature)
+        K, C, S, F_supg, _J, _D = self.heat_terms(u, temperature, k_q, dk_q)
+        A = (K + C + S + self.H).tocsr()
+        anchor = self.anchor
+        held = self.H @ np.full(self.n_t, anchor)
+        with_convection = self.convection_input is not None
+        rhs = self.F + F_supg + ((self.Bc - held) if with_convection else 0.0) - (
+            self.G if self.flux_input is not None else 0.0)
+        fixed, free = self.fixed_tt, self.free_t
+        increment = np.zeros(self.n_t)
+        increment[fixed] = temperature[fixed] - anchor
+        if len(free):
+            increment[free] = splu(A[free][:, free].tocsc()).solve(rhs[free] - A[free][:, fixed] @ increment[fixed])
+        temperature = increment + anchor
+        residual = A @ increment - rhs
+        reaction = np.zeros(self.n_t)
+        reaction[self.fixed_tt] = residual[self.fixed_tt]
+        advective = (C + S) @ increment - F_supg
+        convective = self.H @ increment - (self.Bc - held) if with_convection else None
+        u_local = self._velocity_local(u)
+        div_u = np.einsum("tqid,tid->tq", self.dphi, u_local)
+        exterior_local = exterior_mask(self.t)
+        tri_index, local_index = np.nonzero(exterior_local)
+        ab = local_edges(self.t)[tri_index, local_index]
+        exterior_oriented = np.concatenate([ab, tri_index[:, None]], axis=1)
+        exterior_key = {(min(a, b), max(a, b)): (a, b, k_) for a, b, k_ in exterior_oriented.tolist()}
+
+        def tagged(tag, name):
+            return tag_edges(self.mesh, exterior_oriented, exterior_key, tag, name)
+        T_local = temperature[self.cells]
+        divergence, exterior_total, jump, by_tag = enthalpy_terms(self.mesh, self.p, self.t, self.rho_c, self.w,
+                                                                  div_u, self.phi, T_local, u_local, 2, tagged)
+        centre = np.full((1, 3), 1 / 3)
+        gradient = np.einsum("tad,ta->td", _p2.basis_gradients(self.grad, centre)[:, 0], T_local)
+        T_c = np.einsum("i,ti->t", _p2.basis(centre)[0], T_local)
+        k_c, _dk = self._conductivity(T_c[:, None])
+        centroid = _p2.basis(centre)[0]
+        u_c = np.einsum("i,tic->tc", centroid, u_local)
+        speed = np.linalg.norm(u_c, axis=1)
+        projected = np.abs(np.einsum("tc,tac->ta", u_c, self.grad)).sum(axis=1)
+        h_stream = np.where(projected > 0, 2 * speed / np.where(projected > 0, projected, 1.0), 0.0)
+        peclet = self.rho_c * speed * h_stream / (2 * k_c[:, 0])
+
+        def ro(a):
+            return None if a is None else readonly_copy(a)
+        return ConjugateHeatResult(
+            temperature=ro(temperature), edges=ro(self.space.edges), element_order=2, stabilization=self.stabilization,
+            heat_flux=ro(-k_c[:, 0][:, None] * gradient), generated_heat_rate_per_depth=ro(self.F),
+            residual_heat_rate_per_depth=ro(residual), reaction_heat_rate_per_depth=ro(reaction),
+            outward_prescribed_heat_rate_per_depth=ro(self.G) if self.flux_input is not None else None,
+            ambient_convective_heat_rate_per_depth=ro(self.Bc) if with_convection else None,
+            outward_convective_heat_rate_per_depth=ro(convective), advective_heat_rate_per_depth=ro(advective),
+            outward_enthalpy_flow_per_depth=MappingProxyType(by_tag),
+            exterior_enthalpy_outflow_per_depth=exterior_total,
+            velocity_divergence_heat_rate_per_depth=divergence, interior_jump_heat_rate_per_depth=jump,
+            peclet_number=ro(peclet))
 
 
 def _newton(system, state, s, iterations):
@@ -154,7 +569,7 @@ def _newton(system, state, s, iterations):
             break
         step = lu.solve(-vector)
         step += lu.solve(-vector - J @ step)                       # one refinement step
-        u, pressure, multiplier, temperature = system.update(u, pressure, multiplier, temperature, step)
+        u, pressure, multiplier, temperature = system.advance(u, pressure, multiplier, temperature, step)
         norm, vector, J = system.residual(u, pressure, multiplier, temperature, s, jacobian=True)
         history.append(norm)
         own.append(system.own_norm)
@@ -165,9 +580,9 @@ def _newton(system, state, s, iterations):
     return (u, pressure, multiplier, temperature), history, stop is not None
 
 
-def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, thermal_conductivity,
-                       volumetric_heat_capacity, isobaric_expansion_coefficient, reference_temperature,
-                       gravitational_acceleration,
+def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, volumetric_heat_capacity,
+                       isobaric_expansion_coefficient, reference_temperature, gravitational_acceleration,
+                       thermal_conductivity=None, prandtl_number=None,
                        prescribed_velocity=None, traction=None, prescribed_temperature=None,
                        inward_heat_flux=None, convection=None, heat_source_density=None, body_force_density=None,
                        stabilization="supg", initial=None, continuation_steps=None, newton_iterations=NEWTON_ITERATIONS):
@@ -175,9 +590,16 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
 
     mesh: a galerkin.mesh.Mesh with named regions, in metres; fluid_regions: the fluid region name(s).
     mass_density rho kg/m^3 > 0, dynamic_viscosity mu Pa s > 0, isobaric_expansion_coefficient beta 1/K >= 0:
-        scalars or {fluid region: value}.
+        scalars or {fluid region: value}; mu may also be a temperature law (galerkin.property_laws.SutherlandLaw or
+        TemperatureLaw, or a galerkin.thermal.ThermalConductivityModel), alone or per fluid region.
     thermal_conductivity k > 0 W/(m K) and volumetric_heat_capacity rho_c J/(m^3 K): scalars or {region: value}
-        on every region (rho_c > 0 in the fluid; any value >= 0 in a solid, where u = 0).
+        on every region (rho_c > 0 in the fluid; any value >= 0 in a solid, where u = 0); k may also be a
+        temperature law, alone or per region.
+    prandtl_number Pr > 0 (scalar or {fluid region: value}; None is none): the fluid's conductivity as
+        k(T) = mu(T) c_p / Pr with c_p = rho_c / rho; thermal_conductivity then names the solid regions only (None
+        without solids). A law is evaluated at the quadrature points from the P2 temperature and refused outside its
+        range and at or below 0 K: a prescribed temperature outside it is refused before the solve, and a Newton step
+        that leaves it is halved (at most 30 times).
     reference_temperature T_ref (K) and gravitational_acceleration g (m/s^2, a 2-vector such as (0, -9.81)).
     prescribed_velocity, traction: as galerkin.navier_stokes, on the fluid sub-mesh's tags. A fluid edge with neither
         is open (zero traction), not a wall: name every wall with (0, 0). The fluid–solid interface is
@@ -191,11 +613,28 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
     continuation_steps: the largest number of gravity steps (default 8): Newton is tried at full gravity first, then
         from g/2^(n-1) upward, each step started from the last; newton_iterations per step (default 30).
 
-    Raises BuoyantFlowConvergenceError when no path reaches the normalized residual 1e-10 at full gravity, and
-    ValueError for invalid input.
+    Raises BuoyantFlowConvergenceError when no path reaches the normalized residual 1e-10 at full gravity (and when
+    a law refuses an iterate, with the law's refusal as its cause, or a step stays outside a law's range after the
+    halvings), and ValueError for invalid input.
     """
+    system, start, steps_limit = _prepared(
+        mesh, fluid_regions, mass_density, dynamic_viscosity, volumetric_heat_capacity, isobaric_expansion_coefficient,
+        reference_temperature, gravitational_acceleration, thermal_conductivity, prandtl_number, prescribed_velocity,
+        traction, prescribed_temperature, inward_heat_flux, convection, heat_source_density, body_force_density,
+        stabilization, initial, continuation_steps, newton_iterations)
+    try:
+        return _solved(system, start, steps_limit, newton_iterations)
+    except _LawRefusal as exc:
+        raise BuoyantFlowConvergenceError(f"Newton stopped: {exc}", 0.0, float("nan"), ()) from (exc.__cause__ or exc)
+
+
+def _prepared(mesh, fluid_regions, mass_density, dynamic_viscosity, volumetric_heat_capacity,
+              isobaric_expansion_coefficient, reference_temperature, gravitational_acceleration, thermal_conductivity,
+              prandtl_number, prescribed_velocity, traction, prescribed_temperature, inward_heat_flux, convection,
+              heat_source_density, body_force_density, stabilization, initial, continuation_steps, newton_iterations):
+    """(system, start state, continuation step limit) of solve_buoyant_flow's validated inputs."""
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
-                        ("thermal_conductivity", thermal_conductivity),
+                        ("thermal_conductivity", thermal_conductivity), ("prandtl_number", prandtl_number),
                         ("volumetric_heat_capacity", volumetric_heat_capacity),
                         ("isobaric_expansion_coefficient", isobaric_expansion_coefficient),
                         ("heat_source_density", heat_source_density), ("body_force_density", body_force_density),
@@ -231,14 +670,27 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
     if isinstance(newton_iterations, (bool, np.bool_)) or not isinstance(newton_iterations, (int, np.integer)) \
             or newton_iterations < 1:
         raise ValueError("newton_iterations must be an int >= 1")
-    system = _Coupled(mesh, fluid_regions, mass_density, dynamic_viscosity, isobaric_expansion_coefficient,
-                      thermal_conductivity, volumetric_heat_capacity, t_ref, g, prescribed_velocity, traction,
-                      prescribed_temperature, heat_source_density, inward_heat_flux, convection, stabilization,
-                      body_force_density)
+    mu_input, mu_laws = _split_laws(dynamic_viscosity, "dynamic_viscosity")
+    k_input, k_laws = _split_laws(thermal_conductivity, "thermal_conductivity")
+    if prandtl_number is not None:
+        k_input = _without_fluid_conductivity(mesh, fluid_regions, k_input, k_laws)
+    elif thermal_conductivity is None:
+        raise ValueError("thermal_conductivity is required (or prandtl_number for the fluid regions, with "
+                         "thermal_conductivity for the solid regions)")
+    variable = bool(mu_laws or k_laws or prandtl_number is not None)
+    system = (_VariableCoupled if variable else _Coupled)(
+        mesh, fluid_regions, mass_density, mu_input, isobaric_expansion_coefficient, k_input,
+        volumetric_heat_capacity, t_ref, g, prescribed_velocity, traction, prescribed_temperature,
+        heat_source_density, inward_heat_flux, convection, stabilization, body_force_density)
     if np.any(system.rho_f <= 0):
         raise ValueError("mass_density must be > 0 in every fluid region")
     if np.any(system.beta < 0):
         raise ValueError("isobaric_expansion_coefficient must be >= 0")
+    if variable:
+        prandtl = None if prandtl_number is None else _common.fluid_property(system.fluid, prandtl_number, "prandtl_number",
+                                                                     positive=True)
+        system.set_laws(mu_laws, k_laws, prandtl)
+        system.refuse_prescribed(prescribed_temperature)
     start = system.held_state()
     if initial is not None:
         if not isinstance(initial, BuoyantFlowResult) or initial.temperature.shape != (system.n_t,) \
@@ -251,6 +703,31 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
         temperature = np.asarray(initial.temperature, dtype=float).copy()
         temperature[system.fixed_tt] = t0[system.fixed_tt]
         start = (u, pressure, 0.0, temperature)
+    if variable:
+        bad = system.outside(start[3])
+        if bad is not None:
+            raise ValueError(f"the start temperature {bad[2]!r} K (the mean prescribed or ambient temperature, or "
+                             f"initial=) lies outside the range {bad[1].temperature_range} K of {bad[0]}")
+    return system, start, steps_limit
+
+
+def _without_fluid_conductivity(mesh, fluid_regions, k_input, k_laws):
+    """thermal_conductivity with prandtl_number: it may name the solid regions only; the fluid's entries are
+    placeholders (k comes from mu c_p / Pr)."""
+    names = [fluid_regions] if isinstance(fluid_regions, str) else list(fluid_regions)
+    solids = [n for n in mesh.region_names if n not in names]
+    if k_input is None:
+        if solids:
+            raise ValueError(f"thermal_conductivity is required for the solid regions {solids} (prandtl_number gives "
+                             "the fluid's only)")
+        return 1.0
+    if not isinstance(k_input, Mapping) or any(n in k_input for n in names):
+        raise ValueError("prandtl_number and a thermal_conductivity for a fluid region are both given: give the "
+                         "fluid's conductivity once (thermal_conductivity then maps the solid regions only)")
+    return {**{n: 1.0 for n in names}, **dict(k_input)}
+
+
+def _solved(system, start, steps_limit, newton_iterations):
     path, part_norms = [], None
     state, history, ok = _newton(system, start, 1.0, newton_iterations)
     part_norms = list(system.part_norms)
@@ -303,7 +780,13 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
     mesh = system.mesh
     whole = system.P @ u
     velocity_whole = np.stack([whole[:system.n_t], whole[system.n_t:]], axis=1)
-    heat = _heat_result(system, velocity_whole)
+    if system.variable:                   # the coupled solution's own heat rates, with k at the points
+        heat = system.law_heat(u, temperature)
+        mu_range, k_range = system.property_ranges(temperature)
+        system.at_region_means(temperature)
+    else:
+        heat = _heat_result(system, velocity_whole)
+        mu_range, k_range = _constant_ranges(system)
     agreement = float(np.max(np.abs(np.asarray(heat.temperature) - temperature))
                       / max(float(np.ptp(temperature)), np.finfo(float).tiny))
     gen = float(np.sum(heat.generated_heat_rate_per_depth))
@@ -335,7 +818,19 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
         relative_energy_balance=balance, newton_residuals=tuple(history), continuation=tuple(path),
         continuation_requested=int(steps_limit), rayleigh_number=MappingProxyType(rayleigh),
         peclet_number=heat.peclet_number, warnings=tuple(warnings),
-        stopped_at_rounding=bool(getattr(system, "stopped_at_rounding", False)))
+        stopped_at_rounding=bool(getattr(system, "stopped_at_rounding", False)),
+        dynamic_viscosity=MappingProxyType(mu_range), thermal_conductivity=MappingProxyType(k_range))
+
+
+def _constant_ranges(system):
+    """({fluid region: (min, max) mu}, {region: (min, max) k}) of constant properties."""
+    fl, mesh = system.fluid, system.mesh
+    regions_f, regions = np.asarray(fl.regions), np.asarray(mesh.regions)
+    mu = {name: (float(system.mu_f[regions_f == r].min()), float(system.mu_f[regions_f == r].max()))
+          for r, name in enumerate(fl.region_names) if np.any(regions_f == r)}
+    k = {name: (float(system.k[regions == r].min()), float(system.k[regions == r].max()))
+         for r, name in enumerate(mesh.region_names) if np.any(regions == r)}
+    return mu, k
 
 
 def _heat_result(system, velocity_whole):
