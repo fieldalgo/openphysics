@@ -142,6 +142,7 @@
     {"module": "galerkin.homogenization", "class": "ConductivityHomogenizationResult", "reason": "returned by homogenize_conductivity"},
     {"module": "galerkin.homogenization", "class": "ElasticityHomogenizationResult", "reason": "returned by homogenize_elasticity"},
     {"module": "galerkin.homogenization", "class": "ElasticityHomogenization3DResult", "reason": "returned by homogenize_elasticity on a Mesh3D"},
+    {"module": "galerkin.homogenization", "class": "ThermalExpansionHomogenizationResult", "reason": "returned by homogenize_thermal_expansion"},
     {"module": "galerkin.fracture", "class": "CrackTipResult", "reason": "returned by crack_tip_integrals"},
     {"module": "galerkin.adaptive", "class": "AdaptiveSteadyHeatResult", "reason": "returned by solve_steady_heat_adaptive"},
     {"module": "galerkin.adaptive", "class": "AdaptiveIteration", "reason": "one record per solve in AdaptiveSteadyHeatResult.history"},
