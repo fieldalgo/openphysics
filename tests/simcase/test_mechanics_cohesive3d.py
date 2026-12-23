@@ -101,6 +101,8 @@ def engine(saved, tags, steps) -> dict:
     the run's (their order fixes the last bit of the load); the test checks by position that they are the right ones."""
     from galerkin.mesh3d import Mesh3D
     from galerkin.quadratic_mesh3d import QuadraticMesh3D
+    # a run's tag is the JSON list of the document's names on its faces
+    tags = {(json.loads(k) or ["free"])[0] if k.startswith("[") else k: v for k, v in tags.items()}
     corners = saved["tetrahedra"][:, :4]
     nodes = saved["node_coordinates"][:corners.max() + 1]
     faces = {k: np.asarray(v)[:, :3] for k, v in tags.items()}
@@ -259,6 +261,24 @@ def test_d6_metres_and_millimetres_give_one_answer(three_steps):
         assert there[key].shape == value.shape and np.abs(there[key] - value).max(initial=0) <= 1e-9 * scale, key
 
 
+def test_the_answer_does_not_depend_on_the_names_of_the_boundaries():
+    """Any text is a name: ones that look like a joined pair, like no name, or like the interface's own tags."""
+    plain, odd = short([0.02, 0.05]), short([0.02, 0.05])
+    new = {"upper_end": "a+b", "lower_end": "a", "x1": "unnamed", "y0": "interface_lower"}
+    for d, names in ((plain, {k: k for k in new}), (odd, new)):
+        tags = d["geometry"]["components"]["beam"]["boundary_tags"]
+        for entry in tags:
+            entry["tag"] = names[entry["tag"]]
+        if d is odd:
+            tags += [{"tag": names[k], "select": {"boundary": k}} for k in ("x1", "y0")]
+        for key in ("supports", "load_pattern", "control_pattern"):
+            d["physics"]["peel"][key] = {names[k]: v for k, v in d["physics"]["peel"][key].items()}
+    here, there = solve(plain), solve(odd)
+    assert shas(there.arrays()) == shas(here.arrays())
+    assert here.summary()["mesh"]["boundary_tags"] == ["lower_end", "upper_end", "x1", "y0"]
+    assert there.summary()["mesh"]["boundary_tags"] == ["a", "a+b", "interface_lower", "unnamed"]
+
+
 # ----------------------------------------------------------------------------- C3
 
 def _box(name, x0, x1, z0, z1):
@@ -364,6 +384,30 @@ def test_a_path_that_stops_keeps_its_converged_steps(three_steps, monkeypatch, t
     assert main(["run", str(source), "-o", str(out), "--quiet"]) == 2
     assert "stopped at control displacement 0.00015 m (target 0.0002 m)" in capsys.readouterr().err
     assert json.loads((out / "summary.json").read_text(encoding="utf-8"))["complete"] is False
+
+
+@pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")       # large elements, for a short test
+def test_a_path_that_separates_a_loose_arm_stops_there():
+    """Only the lower layer is held: once the interface is open everywhere the upper one could be anywhere."""
+    d = short([round(0.004 * k, 3) for k in range(1, 61)])
+    boxes = [_box("lower", 0, 4, 0, 1.5), _box("cracked", 0, 1, 1.5, 3), _box("bonded", 1, 4, 1.5, 3)]
+    changed(d, (*C, "features"), boxes)
+    changed(d, (*C, "domain", "xmax"), 4)
+    changed(d, (*C, "boundary_tags"), KeyError)
+    changed(d, (*P, "front"), KeyError)
+    changed(d, (*P, "supports"), {"lower.z0": "fixed"})
+    for key in ("load_pattern", "control_pattern"):
+        changed(d, (*P, key), {"cracked.z1": {"z": 0.25}, "bonded.z1": {"z": 0.75}})
+    with pytest.raises(DocumentError, match="separates a part of the body that no support holds") as caught:
+        solve(d)
+    assert caught.value.code == "E-PATH-STOPPED" and "np.float64" not in str(caught.value)
+    assert "End the path before the parts separate" in str(caught.value) and "Refine" not in str(caught.value)
+    kept = caught.value.partial
+    a = kept.arrays()
+    assert not kept.complete and 0.2e-3 < a["control_displacement"][-1] < 0.24e-3          # stopped at 0.232 mm
+    assert np.abs(a["displacement"]).max() < 1e-3 and (a["damage"][-1] < 1).any()
+    # up to there the upper layer turns about its last joined edge, and the force falls towards zero
+    assert 0 < a["force"][-1] < 1e-2 * a["force"].max() and np.all(np.diff(a["force"][20:]) < 0)
 
 
 def test_an_interface_that_is_not_flat_runs_without_strips_only(monkeypatch):

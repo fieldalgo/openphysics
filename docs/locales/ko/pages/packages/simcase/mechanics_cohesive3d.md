@@ -44,6 +44,8 @@ result.arrays()["delaminated_length_increase"]     # (S, 4) m, 가운데 면에�
 
 **멈춘 경로.** 엔진이 어떤 걸음의 평형을 찾지 못하면 `control_displacement`의 `E-PATH-STOPPED`로 실패합니다. 오류에는 수렴한 걸음이 들어 있고(`error.partial`), `simcase run`은 요약에 `complete` false와 `stopped`를 적어 저장합니다. 계면을 조밀하게 하거나 걸음을 줄이십시오.
 
+두 층이 완전히 떨어지고 그중 하나를 잡는 지지가 없을 때도 `E-PATH-STOPPED`로 멈춥니다. 그 층의 위치가 정해지지 않기 때문입니다. 그 변위 전에 경로를 끝내거나 두 층을 모두 지지하십시오.
+
 ## 결과
 
 `fields.npz`에는 계면 절점이 두 겹인 메시, `interface_lower_faces`와 `interface_upper_faces`, `interface_axes`, `initial_damage`, 엔진의 배열이 있습니다. 걸음마다 `control_displacement`, `force`, `load_point_displacement`, 계면 면마다 세 점의 `damage`, `delaminated_area`, `process_zone_area`, 소산·외력·변형 에너지, `softening_zone_element_count`, 반복 횟수가 있고, 마지막 걸음의 `displacement`, `interface_separation`, `interface_traction`이 `interface_axes`의 [sliding_1, sliding_2, opening]으로 있습니다. `summary.json`은 이력을 다시 싣고, 넓이에서 초기 균열을 뺀 `delaminated_area_increase`를 더합니다.
@@ -91,6 +93,7 @@ result.arrays()["delaminated_length_increase"]     # (S, 4) m, 가운데 면에�
 
 - 계면 하나와 법칙 하나, 작은 변위, 등방 선형 탄성 영역, 0 지지만 됩니다.
 - 지지와 하중은 경계 전체에 걸리며 선이나 점에는 걸 수 없고, 균열 입구의 벌림으로 제어할 수 없습니다. 그래서 롤러 셋이 필요한 ENF(end-notched flexure) 시험은 쓸 수 없고, 모드 II는 끝이 갈라진 외팔보로 풉니다.
+- 완전히 떨어진 뒤까지 풀려면 두 층이 각각 지지로 잡혀 있어야 합니다.
 - 계면 메시가 과정 영역을 분해해야 합니다. 자라는 방향으로 요소를 넷 이상 두고 두 크기를 비교하십시오. 요약에 가장 긴 계면 변이 있고, 위의 경고는 요소가 약 둘보다 적을 때만 나옵니다.
 - 상자로 그린, 가장자리가 곧은 균열만 시험했습니다.
 - 이 응집 정식화를 가진 독립 도구와 비교하지 않았습니다.
