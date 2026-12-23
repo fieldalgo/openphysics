@@ -135,18 +135,18 @@ def _touching_tets(mesh, faces):
     return np.flatnonzero(hit.any(axis=1))
 
 
-def _factor(system, free, symmetric=False):
+def _factor(system, free, points=None):
     """LU of the free block, refused as singular (a resonance) by the pivot test of maxwell3d.
 
-    symmetric (with a perfectly matched layer): SuperLU's symmetric mode, diagonal pivots preferred, as maxwell3d
+    points (with a perfectly matched layer), the position of every unknown of ``system``: SuperLU's symmetric mode, diagonal pivots preferred, as maxwell3d
     order 2; partial pivoting loses the ordering on the layer's complex entries (1.2 m box, 0.1 m cells: 1.9e7
     factor entries and 19 s against 5.0e6 and 2 s, both with residual ~2e-14). Partial pivoting is the fallback on a
     zero pivot or a failed check (``_maxwell3d_pml.symmetric_factor``).
     """
     matrix = system.tocsr()[free][:, free].tocsc()
     try:
-        if symmetric:
-            lu = _pml.symmetric_factor(matrix)
+        if points is not None:
+            lu = _pml.symmetric_factor(matrix, points[free])
         else:
             lu = splu(matrix, permc_spec="MMD_AT_PLUS_A")
     except RuntimeError as exc:
@@ -591,7 +591,7 @@ def solve_edge_current_3d(mesh, *, frequency, relative_permittivity, current, ab
     free = np.flatnonzero(~fixed)
     x = np.zeros(columns.shape, dtype=complex)
     if np.any(columns != 0.0):
-        lu = _factor(system, free, symmetric=layer is not None)
+        lu = _factor(system, free, None if layer is None else mesh.nodes[space.edges].mean(axis=1))
         rhs = 1j * k0 * _ETA0 * columns                                            # i omega mu0 I
         sol = lu.solve(np.ascontiguousarray(rhs[free]))
         if not np.all(np.isfinite(sol)):
