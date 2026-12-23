@@ -867,8 +867,9 @@ if (HARNESS / "compare.py").is_file():
     #: 166 until the three planar and axisymmetric eddy-current ones,
     #: 169 until the four plate and shell modes and buckling ones,
     #: 173 until the crack in a box,
-    #: 174 until the two of 3D delamination
-    PHASE3_CORPUS_SIZE = 176
+    #: 174 until the two of 3D delamination,
+    #: 176 until the sixteen published problems
+    PHASE3_CORPUS_SIZE = 192
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

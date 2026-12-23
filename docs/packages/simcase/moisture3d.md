@@ -96,6 +96,8 @@ vertices first, and the moisture arrays the vertices.
 
 ## Validation
 
+[Published problems as documents](verification_documents.md) compares this page's documents with published values.
+
 `tests/simcase/test_moisture3d_documents.py` and `test_crosscheck_skfem_moisture3d_documents.py`. The criteria and meshes
 were fixed before the implementation (2026-12-23). The convergence of the equations is on
 [galerkin's page](../galerkin/moisture3d.md#validation).

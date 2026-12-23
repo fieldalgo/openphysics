@@ -1,0 +1,41 @@
+{
+  "openphysics": "0.3",
+  "name": "Stein and Neff 1947: simply supported plate in shear, a/b = 1.5",
+  "geometry": {
+    "length_unit": "mm",
+    "depth": null,
+    "domain": {
+      "xmin": 0,
+      "xmax": 300,
+      "ymin": 0,
+      "ymax": 200
+    }
+  },
+  "materials": {},
+  "physics": {
+    "plate": {
+      "type": "mechanics.plate_buckling2d",
+      "youngs_modulus": "200 GPa",
+      "poisson_ratio": 0.3,
+      "thickness": "1 mm",
+      "supports": {
+        "left": "simply_supported",
+        "right": "simply_supported",
+        "bottom": "simply_supported",
+        "top": "simply_supported"
+      },
+      "membrane_force_per_width": [
+        "0 kN/m",
+        "0 kN/m",
+        "10 kN/m"
+      ],
+      "mode_count": 2
+    }
+  },
+  "mesh": {
+    "subdivision_count": [
+      36,
+      24
+    ]
+  }
+}
