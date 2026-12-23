@@ -924,10 +924,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # until then.
     # I-EXPLICIT-COST, W-EXPLICIT-COST, E-EXPLICIT-COST, W-EXPLICIT-ENERGY-BALANCE and W-PENETRATION of
     # mechanics.explicit_dynamics3d: 95, 50, 27 and 18 until then.
-    assert len(codes) == 100
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 30
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
+    # E-CONTINUATION-STOPPED, W-NON-BOUSSINESQ, W-TURBULENCE-LIKELY, I-CONTINUATION and I-LIBRARY-TEMPERATURE of
+    # thermal.buoyant2d: 100, 51, 30 and 19 until then.
+    assert len(codes) == 105
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 32
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 21
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
