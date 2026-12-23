@@ -21,9 +21,10 @@ import numpy as np
 from scipy.sparse import coo_array, diags_array
 from scipy.sparse.linalg import splu
 
+from ._rounding_floor import at_rounding, floored_ratio, resolution
 from .core import kernels
 
-__all__ = ["NodeLaw", "RegionLaw", "solve"]
+__all__ = ["NodeLaw", "RegionLaw", "refuse_unresolved_drive", "solve"]
 
 _TINY = np.finfo(float).tiny
 
@@ -392,10 +393,44 @@ def region_system(mesh, names, lumped):
     return edges, [k.tocsr() for k in offsum], np.array(weights), masses, cells
 
 
+def edge_conduction_size(edge, u, n):
+    """sum over a region's edges of |K1_ij| |u_j - u_i| per row: the conduction term's size from differences."""
+    i, j, w = edge
+    flux = np.abs(w * (u[j] - u[i]))
+    return np.bincount(i, weights=flux, minlength=n) + np.bincount(j, weights=flux, minlength=n)
+
+
 def edge_conduction(edge, u, n):
     i, j, w = edge
     f = w * (u[j] - u[i])
     return np.bincount(i, weights=f, minlength=n) - np.bincount(j, weights=f, minlength=n)
+
+
+#: a problem whose temperatures differ by less than this share of their level, eps max|T| / (max T - min T), is
+#: refused: its liquid fraction would then be wrong by about ten times that (measured at 300 K: 5.8e-7 at a drive
+#: of 1e-6 K, 7.6e-6 at 1e-7 K); a melting range narrower than the drive is fine (its fraction follows H)
+DRIVE_RESOLUTION = 1e-7
+#: a step stalled below FLOOR stops only when its residual is within this many eps of its absolute terms, or is
+#: below FLOOR of the terms as they drive the step: a slow descent in a step whose floor is far above its drive (a
+#: drive of 1e-5 K at 300 K) is then no stall (measured: those sit at 8e4-1e6 eps and 1e-3-1e-2 of the drive)
+STALL_ROUNDING = 1e4
+
+
+def refuse_unresolved_drive(temperatures, where=""):
+    """Refuse a problem whose temperature differences rounding at their level cannot resolve. ``temperatures`` are
+    all temperatures the inputs give (initial, prescribed at every time, ambient, solidus and liquidus); a problem
+    driven by a flux or a source as well is not judged here."""
+    values = np.concatenate([np.ravel(np.asarray(t, dtype=float)) for t in temperatures])
+    spread = float(np.ptp(values)) if values.size else 0.0
+    if spread == 0.0:
+        return
+    level = float(np.max(np.abs(values)))
+    worst = resolution(level, spread)
+    if worst > DRIVE_RESOLUTION:
+        raise ValueError(f"{where}the temperatures differ by {spread:.3g} K, below the rounding of temperatures near "
+                         f"{level:.6g} K: eps T / dT = {worst:.1e} (above {DRIVE_RESOLUTION:g}), and the liquid "
+                         "fraction would be wrong by about ten times that. Measure the temperatures from a nearby "
+                         "reference (T - T_ref, the same physics) or drive the problem with a larger difference")
 
 
 #: the stopping test, as for one material: the normalized free residual <= TARGET, or <= FLOOR and no longer halving
@@ -403,11 +438,13 @@ TARGET = 1e-12
 FLOOR = 1e-8
 
 
-def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped, limits, error, by_region=None):
+def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped, limits, error, by_region=None,
+          ambient=()):
     """The region solve (NumPy, SI). ``limits`` = (MAX_ITERATIONS, ITERATIONS_PER_NODE, MAX_HALVINGS,
     RELAXATION_STEPS, BALANCE_TOLERANCE); ``error`` = PhaseChangeConvergenceError. ``by_region`` ({region name: K},
     or None for the nodal T0) sets each node's mixture enthalpy from every region's own initial temperature.
-    Returns a dict of histories."""
+    ``ambient``: the convection ambient temperatures (for the drive's resolution check). Returns a dict of
+    histories."""
     max_iterations, per_node, max_halvings, relaxation_steps, balance_tolerance, balance_kept = limits
     names = list(mesh.region_names)
     n = mesh.num_nodes
@@ -420,6 +457,9 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
         else:
             reference = float(np.mean(T0[nodes])) if len(nodes) else 0.0
         laws.append(RegionLaw(name, regions[name], reference))
+    if not np.any(G) and not np.any(source):
+        refuse_unresolved_drive([T0 if by_region is None else list(by_region.values()), *(sample(t, i) for i, t in enumerate(times)),
+                                 list(ambient), *([law.Ts, law.Tl] for law in laws if law.latent > 0)])
     node = NodeLaw(laws, wr)
     weights = wr.sum(axis=0)
     interface = (wr > 0).sum(axis=0) > 1
@@ -504,17 +544,33 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
         # the one-material scale: |M| |H - H_old| / dt + sum_r |K1^r| |u_r| + |G| + |F| (+ |Hc| |T| + |B|)
         scale = abs_M @ np.abs(H - H_old) / dt + sum(abs_K1r[r] @ np.abs(us[r]) for r in range(len(laws))) + \
             np.abs(G) + np.abs(F)
+        # Newton's target is measured against the terms as they drive the step (conduction by differences of u,
+        # convection from the common temperature); the absolute terms, with the enthalpies themselves, only set the
+        # rounding floor (galerkin._rounding_floor), as in galerkin.phase_change
+        target = abs_M @ np.abs(H - H_old) / dt + sum(edge_conduction_size(edges[r], us[r], n)
+                                                      for r in range(len(laws))) + np.abs(G) + np.abs(F)
         conv = None
         if Hc is not None:
             conv = Hc @ (T - T_common) - B0
             R = R + conv
             scale = scale + abs_Hc @ np.abs(T) + np.abs(B)
-        return R, scale, storage, conv, T, dT, ks
+            target = target + abs_Hc @ np.abs(T - T_common) + np.abs(B0)
+        absolute = scale + abs_M @ (np.abs(H) + np.abs(H_old)) / dt
+        return R, (scale, target, absolute), storage, conv, T, dT, ks
 
-    def normalized(R, scale):
+    def normalized(R, scales):
+        """max|R| over the free rows' driving scale, floored at the rounding of their absolute terms."""
         if len(free) == 0:
             return 0.0
-        return float(np.max(np.abs(R[free])) / max(np.max(scale[free]), _TINY))
+        _scale, target, absolute = scales
+        return floored_ratio(R[free], target[free], absolute[free], TARGET)
+
+    def at_floor(R, scales):
+        """Whether the free rows' residual is rounding of their absolute terms: only there may a step stop at FLOOR."""
+        if len(free) == 0 or at_rounding(R[free], scales[2][free], STALL_ROUNDING):
+            return True
+        # or the residual is small against the terms as they drive the step (not only against the floor)
+        return float(np.max(np.abs(R[free]))) <= FLOOR * max(float(np.max(scales[1][free])), float(np.finfo(float).tiny))
 
     abs_K1r = [abs(K) for K in K1r]
     abs_M = abs(diags_array(weights)) if lumped else abs(sum(Mr))
@@ -581,7 +637,7 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
         if Hc is not None:
             T = node.temperature(H)[0]
             level = float((abs_Hc @ (np.abs(T) + abs(T_common) + reference) + np.abs(B)).sum())
-        return balance_kept(imbalance, bound, rounding(scale, H, H_old, dt).sum(), level, balance_tolerance)
+        return balance_kept(imbalance, bound, rounding(scale[0], H, H_old, dt).sum(), level, balance_tolerance)
 
     def balanced(R, scale, storage, conv, H, H_old, dt):
         imbalance, bound = balance(R, scale, storage, conv)
@@ -641,7 +697,7 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
                         break
                 alpha *= 0.5
             if not accepted:
-                if r <= FLOOR:
+                if r <= FLOOR and at_floor(R, scale):
                     if not balanced(R, scale, storage, conv, H, H_old, dt):
                         unbalanced(i, R, scale, storage, conv, r, norms)
                     break                      # at the rounding floor: no descent left
@@ -652,7 +708,7 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
             r_new = normalized(R_t, scale_t)
             H, R, scale, storage, conv = trial, R_t, scale_t, storage_t, conv_t
             norms.append(r_new)
-            stalled = r_new <= FLOOR and r_new > 0.5 * r
+            stalled = r_new <= FLOOR and r_new > 0.5 * r and at_floor(R_t, scale_t)
             r = r_new
             if stalled and balanced(R, scale, storage, conv, H, H_old, dt):
                 break                          # stagnating at the rounding floor
