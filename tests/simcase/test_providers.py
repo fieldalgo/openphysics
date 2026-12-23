@@ -197,6 +197,7 @@ def test_a_fake_provider_adds_a_kind_a_document_runs_on(fresh):
                                                   "cohesive2d",
                                                   "em.electrostatic_actuation2d",
                                                   "em.eddy_current2d", "em.induction_heating_axisymmetric",
+                                                  "mechanics_shell_modes",
                                                   "em.modes2d"]
     doc = Document.from_dict(_echo_document())
     assert doc.summary() == "echo count 2"
