@@ -31,6 +31,7 @@ export const STRINGS=Object.freeze({
   removed_heat:'Heat transfer settings removed; Undo restores them.',
   removed_structure:'Structure settings removed; Undo restores them.',
   removed_modes:'Natural frequency settings removed; Undo restores them.',
+  removed_prestressed:'Settings of natural frequencies under load removed; Undo restores them.',
   run_structure:'Displacement (deformed) · von Mises stress',run_modes:'Natural frequencies · mode shapes',
   relative:'relative',shape_note:'A mode shape is mass-normalised (φᵀMφ = 1): its size is relative, not a length.',
   frequencies:'Natural frequencies',mode:'Mode',frequency:'Frequency',residual:'Relative residual',
@@ -49,6 +50,7 @@ export const STRINGS=Object.freeze({
   removed_heat:'열전달 설정을 지웠습니다. 실행 취소로 되돌립니다.',
   removed_structure:'구조 설정을 지웠습니다. 실행 취소로 되돌립니다.',
   removed_modes:'고유진동수 설정을 지웠습니다. 실행 취소로 되돌립니다.',
+  removed_prestressed:'하중을 받는 고유진동수 설정을 지웠습니다. 실행 취소로 되돌립니다.',
   run_structure:'변위(변형) · von Mises 응력',run_modes:'고유진동수 · 모드 모양',
   relative:'상대값',shape_note:'모드 모양은 질량 정규화(φᵀMφ = 1)라 크기가 길이가 아닌 상대값입니다.',
   frequencies:'고유진동수',mode:'모드',frequency:'진동수',residual:'상대 잔차',
@@ -77,7 +79,7 @@ export const solidOf=doc=>{const e=entryOf(doc);return e&&(e.type===ELASTIC||e.t
 export function replacePhysics(doc,entry){
  const old=entryOf(doc),out=copy(doc);
  out.physics={[SOLID_KEY]:entry};
- const notice=!old?null:old.type===ELASTIC?W.removed_structure:old.type==='mechanics.modes3d'?W.removed_modes:W.removed_heat;
+ const notice=!old?null:old.type===ELASTIC?W.removed_structure:old.type==='mechanics.modes3d'?W.removed_modes:old.type==='mechanics.prestressed_modes3d'?W.removed_prestressed:W.removed_heat;
  return {doc:out,notice};
 }
 /** Add Structure: {doc, notice}; a document that is already Structure is returned as it is. */

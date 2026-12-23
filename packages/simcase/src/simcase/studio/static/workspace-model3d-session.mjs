@@ -80,6 +80,9 @@ export const MOISTURE_RECORD='moisture-transient3d-run-v1';
 export const MOISTURE_KIND='moisture.transient3d';
 export const HYGROTHERMAL_RECORD='mechanics-hygrothermal3d-run-v1';
 export const HYGROTHERMAL_KIND='mechanics.hygrothermal3d';
+// natural frequencies under a static load
+export const PRESTRESSED_RECORD='mechanics-prestressed-modes3d-run-v1';
+export const PRESTRESSED_KIND='mechanics.prestressed_modes3d';
 const STEADY_KIND='thermal.steady3d';
 /**
  * The kinds this Studio runs, one row per row of the server's kind table (studio/run_kinds.py): its run
@@ -113,7 +116,9 @@ const KIND_TABLE=Object.freeze([
  {kind:TOPOLOGY_KIND,record:TOPOLOGY_RECORD,version:2,fields:['filtered_density','design_density','displacement_magnitude'],heat:false},
  // every kept stored time's fields, per surface node and per surface triangle
  {kind:MOISTURE_KIND,record:MOISTURE_RECORD,version:2,fields:['time_node_fields','time_triangle_fields'],heat:false},
- {kind:HYGROTHERMAL_KIND,record:HYGROTHERMAL_RECORD,version:2,fields:['time_node_fields','time_triangle_fields'],heat:false}]);
+ {kind:HYGROTHERMAL_KIND,record:HYGROTHERMAL_RECORD,version:2,fields:['time_node_fields','time_triangle_fields'],heat:false},
+ // every mode's shape per surface node, and the static state: u per surface node, the stresses per surface triangle
+ {kind:PRESTRESSED_KIND,record:PRESTRESSED_RECORD,version:2,fields:['mode_shapes','static_displacement','static_von_mises_stress',...['xx','yy','zz','xy','yz','xz'].map(c=>`static_stress_${c}`)],heat:false}]);
 export const MODEL3D_KINDS=Object.freeze([...new Set(KIND_TABLE.map(k=>k.kind))]);   // F1: a kind may have two records
 const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
 const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;

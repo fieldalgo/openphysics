@@ -191,6 +191,25 @@ def _child_kind(doc):
     return run_kinds.for_document(doc).answers or heat3d_transient
 
 
+def _over(doc, kept) -> dict | None:
+    """The refusal of a kind solved in a child on the run's mesh, before that child starts: over the values a run
+    keeps (``size_refusal``) or, where the kind has one, over Studio's memory bound (``mesh_refusal``)."""
+    kind = _child_kind(doc)
+    if hasattr(kind, "mesh_refusal"):
+        component = next(iter(doc["geometry"]["components"]))
+        return kind.mesh_refusal(doc, mesh3d_from_arrays(kept.mesh_arrays, copy.deepcopy(doc), component))
+    words = kind.size_refusal(doc, len(kept.nodes))
+    return {"message": words, "code": "E-CONTRACT"} if words else None
+
+
+def _warnings(run) -> list:
+    """The warnings of a finished run; a kind solved in a child holds them in its summary."""
+    summary = getattr(run.result, "summary", None)
+    if isinstance(summary, dict):
+        return run_warnings.of_diagnostics(summary["diagnostics"])
+    return run_warnings.of(run.result)
+
+
 def _heat(run) -> bool:
     """Whether the run's kind has a temperature: every kind but those whose answers module says
     ``HEAT = False`` (E1, M1: ``elasticity3d_runs``, ``modes3d_runs``)."""
@@ -260,9 +279,9 @@ class Heat3DRuns:
                       pm_per_unit=int(model_comp.pm_per_unit))
             kept = self.meshes.kept_for(doc, comp)
             if kept is not None and run_kinds.for_document(doc).child_solve:
-                over = _child_kind(doc).size_refusal(doc, len(kept.nodes))
+                over = _over(doc, kept)
                 if over:                                           # the mesh is kept: before any process
-                    raise Refused(400, over, code="E-CONTRACT")
+                    raise Refused(400, over.pop("message"), **over)
                 if self.meshes.child_running():                    # its solve child needs the one child slot
                     raise Refused(429, mesh3d_jobs.BUSY)
             if kept is None:
@@ -366,9 +385,9 @@ class Heat3DRuns:
         """A transient run's solve: after the size check, ``heat3d_transient.child`` in a spawn child that
         holds the one child slot; Cancel ends it. The child's files are read back and removed."""
         kept = run.kept
-        over = _child_kind(run.doc).size_refusal(run.doc, len(kept.nodes))
+        over = _over(run.doc, kept)
         if over:                                    # after the mesh step, before the solve child
-            self._finish(run, error={"message": over, "code": "E-CONTRACT"})
+            self._finish(run, error=over)
             return
         if not self.meshes.claim_slot(run.id):
             self._finish(run, error={"message": BUSY, "code": None})
@@ -436,7 +455,7 @@ class Heat3DRuns:
                 if total <= heat3d_transient.HELD_BYTES:
                     break
                 total -= r.result.nbytes
-                self.dropped[r.id] = r.result.time.tolist()
+                self.dropped[r.id] = np.asarray(getattr(r.result, "time", ())).tolist()   # none: a run without times
                 del self.runs[r.id]
             while len(self.dropped) > MAX_DROPPED:
                 del self.dropped[next(iter(self.dropped))]
@@ -821,7 +840,8 @@ class Heat3DRuns:
         if chosen != "temperature" and name in ("cut.csv", "surface.csv"):
             return self._export_field(run, name, chosen, axis, at)
         if name == "run.json":
-            body = reader.dumps({"values": run.values, "document": run.doc}, ensure_ascii=True, allow_nan=False)
+            out = run_warnings.add({"values": run.values, "document": run.doc}, _warnings(self.done(run_id)))
+            body = reader.dumps(out, ensure_ascii=True, allow_nan=False)
             return body.encode("utf-8"), "application/json", f"{run.id}.json"
         out = io.StringIO()
         w = csv.writer(out, lineterminator="\n")
@@ -897,7 +917,10 @@ class Heat3DRuns:
             what = "surface nodes" if where == "nodes" else "surface triangles (centroids)"
             filename = f"{run.id}-surface-{field}.csv"
         place = "points" if where == "nodes" else "triangle centroids; constant in each tetrahedron"
-        more = getattr(_answers(run), "header_lines", lambda result: [])(run.result)   # M1: the mode
+        if hasattr(_answers(run), "field_header_lines"):        # a kind whose fields are not all of a mode
+            more = _answers(run).field_header_lines(run.result, field)
+        else:
+            more = getattr(_answers(run), "header_lines", lambda result: [])(run.result)   # M1: the mode
         for line in self._header(run, what) + [f"# field: {field} ({unit}) at {place}"] + more:
             out.write(line + "\n")
         w.writerow(["x_m", "y_m", "z_m", column])
@@ -919,8 +942,7 @@ class Heat3DRuns:
             raise Refused(400, "frames: a steady run has no study times")
         out = {"result": run_kinds.for_document(run.doc).record, "run": run.id, "document": run.doc, "document_sha256": run.values["document_sha256"],
                "values": run.values, "mesh": run.values["mesh"], "maps": maps}
-        run_warnings.add(out, run_warnings.of_diagnostics(run.result.summary["diagnostics"]) if transient
-                         else run_warnings.of(run.result))
+        run_warnings.add(out, _warnings(run))
         if transient:
             chosen = self._frames(run, frames) if maps == "kept" else []
             out["frames"] = chosen

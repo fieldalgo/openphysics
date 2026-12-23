@@ -150,3 +150,15 @@ def test_refusals_carry_the_engines_path(client):
     data = package(STRESS, initial_relative_humidity="120 %")
     reply = client.post("/api/model3d/run", json={"doc": data})
     assert reply.status_code == 400 and reply.json()["path"] == "physics.s.initial_relative_humidity"
+
+
+def test_the_record_keeps_the_warnings_of_a_run_solved_in_a_process_of_its_own(client):
+    """Found with the prestressed modes page (2026-12-23): the record of such a run had none."""
+    data = column()
+    del data["study"]["time"]["maximum_step"]
+    run_id = done(client, data)
+    want = [d.code for d in solve(data).doc.diagnostics if d.severity == "warning"]
+    assert want == ["W-STEP-UNBOUNDED"]
+    exported = client.get(f"/api/model3d/runs/{run_id}/export/run.json").json()
+    for record in (client.get(f"/api/model3d/runs/{run_id}/record").json(), exported):
+        assert [w["code"] for w in record["warnings"]] == want
