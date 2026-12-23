@@ -88,6 +88,11 @@ def test_plates_that_agree_or_do_not_touch_give_no_warning(potentials):
     assert solve(plates(potentials))[1] == []
 
 
+def test_a_small_difference_is_written():
+    _result, warnings = solve(plates({"bottom": "5 V", "left": "5.0000001 V"}))
+    assert "'left' (5 V), 1e-07 V apart" in warnings[0].message
+
+
 def test_a_gap_beside_the_corner_takes_the_warning_away():
     doc = plates({"plate": "0 V", "left": "5 V"})
     component = doc["geometry"]["components"]["capacitor"]

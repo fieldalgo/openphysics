@@ -90,6 +90,19 @@ def test_two_inlets_at_a_corner_warn_with_the_size_of_the_loss():
     assert f"{100 * share:.3g} %" in warnings[0].message and "'left'" in warnings[0].message
 
 
+def test_a_name_that_fluid_enters_and_leaves_by_gives_no_false_warning():
+    doc = channel(("left",), flow=False)
+    entry = doc["physics"]["reactor"]
+    entry["advection_velocity"] = ["1 mm/s", "0.2 mm/s"]
+    doc["geometry"]["components"]["channel"]["selections"] = {"lid": {"boundary": {"any": ["domain.left", "domain.top"]}}}
+    entry["prescribed_concentration"] = {"lid": {"A": "1 mol/m^3"}, "right": {"A": "0 mol/m^3"}}
+    _result, summary, warnings = solve(doc)
+    inflow = summary["prescribed_inflow"]["A"]
+    assert list(inflow) == ["lid"] and not warnings
+    assert inflow["lid"]["requested"]["value"] == pytest.approx(2e-6, rel=1e-10)
+    assert inflow["lid"]["actual"]["value"] == pytest.approx(2e-6, rel=1e-10)
+
+
 def test_the_shipped_examples_have_no_such_node():
     for name in ("SPECIES_TUBULAR_REACTOR", "SPECIES_CHANNEL_STOKES_REACTOR"):
         _result, summary, warnings = solve(getattr(examples, name))
