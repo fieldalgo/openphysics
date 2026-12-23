@@ -185,17 +185,16 @@ def test_stage_refusals_keep_their_messages():
         "electric_joule", "mechanics", "thermal.transient2d", "thermal.steady2d", "thermal.steady3d",
         "thermal.transient3d", "joule3d", "mechanics.thermoelastic3d", "mechanics3d", "em.driven3d",
         "em.eddy_current_axisymmetric", "em.tm0_axisymmetric", "flow2d", "mechanics.transient_thermoelastic3d",
-        "piezoelectric3d", "em.electrostatics2d", "em.magnetostatics2d", "acoustics3d", "flow3d",
-        "em.electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d", "piezoelectric_dynamic3d",
-        "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell", "rotating_machine2d",
-        "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d", "structural_dynamics3d",
-        "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "thermal_phase_change2d",
-        "species_transport2d", "phase_field_fracture2d", "thin_film2d", "tracing3d", "homogenization", "topology2d",
-        "thermoelectric3d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
+        "piezoelectric3d", "em.electrostatics2d", "em.magnetostatics2d", "acoustics3d", "flow3d", "em.electrostatics3d",
+        "mechanics_nonlinear3d", "em_induction_heating3d", "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d",
+        "em.transient_eddy2d", "mechanics_shell", "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d",
+        "porous2d", "frame3d", "structural_dynamics3d", "thermal.conjugate3d", "transient_flow", "semiconductor2d",
+        "thermal.conjugate2d", "tracing3d", "thermal_phase_change2d", "species_transport2d", "phase_field_fracture2d",
+        "thin_film2d", "homogenization", "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d",
+        "em.electrostatic_actuation2d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
         "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d",
         "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
-        "laminate_damage2d", "compressible_flow2d", "moisture3d", "cohesive2d", "em.electrostatic_actuation2d",
-        "frame_large_displacement3d"]
+        "laminate_damage2d", "compressible_flow2d", "frame_large_displacement3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -281,7 +280,7 @@ def test_unknown_type_error_lists_every_registered_type():
     # 88 until the two MHD types
     # 90 until thermal.state_space3d and mechanics.state_space3d
     # 91 until mechanics.frame_large_displacement3d
-    assert len(listed) == 105
+    assert len(listed) == 102
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

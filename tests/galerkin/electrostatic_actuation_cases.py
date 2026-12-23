@@ -127,6 +127,27 @@ def plate_on_a_post(half=False, n=1, post=1.0):
                       sliding_boundary=("below",) if half else ())
 
 
+def plate_beside_long_cells(air, overhang=(3.5, 6)):
+    """The plate on a post on a few nodes, mirrored at x = 0 so that it does not lean, with one cell ``air`` long beside it."""
+    xs, ys = np.array([0, 1, *overhang, 6 + air]), np.array([0, 0.5, 1, 3, 6, 9, 12])
+    p = np.stack(np.meshgrid(xs, ys, indexing="ij"), -1).reshape(-1, 2)
+    i = np.arange(len(p)).reshape(len(xs), len(ys))
+    a, b, c, d = i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(), i[:-1, 1:].ravel()
+    t = np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
+    off = p[:, 0] > 0
+    image = np.where(off, len(p) + np.cumsum(off) - 1, np.arange(len(p)))
+    p, t = np.vstack([p, p[off]*[-1, 1]]), np.vstack([t, image[t][:, [0, 2, 1]]])
+    x, y = p[t].mean(axis=1).T
+    solid = ((abs(x) < 6) & (y > 1) & (y < 3)) | ((abs(x) < 1) & (y > 3))
+    e = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1)
+    e, first, count = np.unique(e, axis=0, return_index=True, return_counts=True)
+    of_solid, height = np.tile(solid, 3)[first], p[e][:, :, 1]
+    edges = {"held": e[(count == 1) & of_solid & (height > 12 - 1e-9).all(axis=1)],
+             "ground": e[(count == 1) & ~of_solid & (height < 1e-9).all(axis=1)]}
+    mesh = Mesh(p, t, {k: np.unique(v) for k, v in edges.items()}, edges, np.where(solid, 0, 1), ("solid", "gap"))
+    return mesh, dict(youngs_modulus=1.6e11, poisson_ratio=0.22, ground=mesh.boundary["ground"], prescribed_displacement={"held": (0, 0)})
+
+
 def _held_and_grounded(xs, ys, solid, held, ground):
     mesh = tensor(xs, ys, lambda x, y: np.where(solid(x, y), 0, 1), {"held": (held, True), "ground": (ground, False)})
     return mesh, dict(youngs_modulus=1.6e11, poisson_ratio=0.22, ground=mesh.boundary["ground"], prescribed_displacement={"held": (0, 0)})
