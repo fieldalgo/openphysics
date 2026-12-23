@@ -28,10 +28,10 @@
 ## API
 
 ```python
-from galerkin.electrostatics3d import solve_electrostatics_3d, capacitance_matrix_3d
+from galerkin.electrostatics3d import ElectrostaticFactor3D, solve_electrostatics_3d, capacitance_matrix_3d
 ```
 
-`solve_electrostatics_3d(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None, reference_electric_potential=None)`
+`solve_electrostatics_3d(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None, reference_electric_potential=None, shared_factor=None)`
 
 물리량은 키워드 전용 SI 레지스트리 이름이며, `str`을 주면 `TypeError`입니다. 이 모듈은 NumPy와
 SciPy만 씁니다. 다른 사면체 솔버처럼 JAX나 PyTorch 값은 `TypeError`입니다.
@@ -43,6 +43,7 @@ SciPy만 씁니다. 다른 사면체 솔버처럼 JAX나 PyTorch 값은 `TypeErr
 | `ground` | 0 V로 고정하는 노드 id이며 도체 `"ground"`로 보고합니다. |
 | `free_charge_density` | C/m³ 단위 `rho`: 스칼라, 영역 표, `(T,)` 중 하나이며 사면체마다 일정합니다. 이때 P1 하중은 꼭짓점마다 `rho V/4`로 정확합니다. `None`이면 자유 전하가 없습니다. |
 | `reference_electric_potential` | `{노드: 볼트}`. 도체 노드가 없는 연결 성분마다 기준 노드가 정확히 하나 필요하고, 그 성분의 순 자유 전하는 0이어야 합니다. |
+| `shared_factor` | 아래의 `ElectrostaticFactor3D`. `None`이면 이 호출은 아무것도 남기지 않습니다. |
 
 `Electrostatics3DResult` 필드입니다. 고정된 결과이고, 메시 순서의 읽기 전용 사본이며, 복소 값은
 `exp(-i omega t)`입니다. `.units`는 물리량 필드마다 SI 단위를 주고, `_per_depth` 이름을 쓰면 전체 값
@@ -70,7 +71,7 @@ SciPy만 씁니다. 다른 사면체 솔버처럼 JAX나 PyTorch 값은 `TypeErr
 - 크기 합의 `1e-10`을 넘는 성분별 전하 균형 오차
 - 특이 시스템
 
-`capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground)`는 도체 `{이름: 노드 id}`의
+`capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground, shared_factor=None)`는 도체 `{이름: 노드 id}`의
 사전 순서대로, 반드시 비어 있지 않아야 하는 `ground`에 대한 F 단위 Maxwell 정전용량 행렬을 반환합니다.
 
 - 열 `j`는 도체 `j`를 1 V, 나머지 도체와 접지를 0 V로 둔 풀이입니다.
@@ -80,6 +81,21 @@ SciPy만 씁니다. 다른 사면체 솔버처럼 JAX나 PyTorch 값은 `TypeErr
   `(C + C^T)/2`로 대칭화해 반환합니다.
 - 실수 유전율이면 대칭 양의 정부호 행렬이고, 손실 유전율이면 손실 행렬 `Im C`가 양의 준정부호인
   복소 행렬입니다.
+
+`ElectrostaticFactor3D()`는 여러 호출이 강성 행렬 하나와 그 분해를 함께 쓰게 합니다. 풀이와 그 도체들의
+정전용량 행렬에 같은 객체를 `shared_factor`로 줍니다.
+
+```python
+factor = ElectrostaticFactor3D()
+solved = solve_electrostatics_3d(mesh, relative_permittivity=eps, conductors=conductors, shared_factor=factor)
+C = capacitance_matrix_3d(mesh, relative_permittivity=eps, conductors=names, ground=ground, shared_factor=factor)
+```
+
+- 결과는 따로 부른 것과 비트까지 같습니다.
+- 같은 노드를 고정하는 호출(도체, 접지, 기준 노드를 합쳐서)은 분해 하나를 쓰고, 고정 노드가 다르면 분해가
+  하나 늘어납니다. `factor.factorizations`가 그 수입니다.
+- 메시 객체나 유전율이 다르거나, 같은 메시라도 노드나 사면체가 바뀌었으면 `ValueError`입니다.
+- 분해는 그 객체가 있는 동안 메모리에 남으며, 풀이에서 가장 큰 배열입니다.
 
 ## 예제
 

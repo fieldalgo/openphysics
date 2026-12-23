@@ -55,7 +55,8 @@ outer sphere surface (`shell`). `examples/simcase/em_electrostatics3d_layered_pl
   `prescribed_electric_potential` and form the 0 V reference; the matrix conductors are the other
   names, in the order written. Column `j` is the solve with conductor `j` at 1 V and every other
   conductor and the ground at 0 V; entry `(i, j)` is the charge on conductor `i`. The potentials
-  written in `prescribed_electric_potential` do not enter the matrix.
+  written in `prescribed_electric_potential` do not enter the matrix. The solve and the matrix share one
+  factorization, so asking for the matrix costs little more than the solve.
 
 ## Shared nodes: the order of `prescribed_electric_potential` decides
 
