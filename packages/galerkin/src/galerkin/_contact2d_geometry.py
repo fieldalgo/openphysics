@@ -184,7 +184,7 @@ def segment_pairs(X, Y, sign, *, rigid, order, dx=None, dy=None):
     return out
 
 
-def candidate_pairs(xs, edges, sign, master_points, master_normals, where=""):
+def candidate_pairs(xs, edges, sign, master_points, master_normals, where="", master_names=None):
     """Eligible (slave edge, master segment) pairs at the current positions.
 
     xs: slave body positions; edges (E, 2) slave edges; sign (E,) their normal signs; master_points (S, 2, 2) the
@@ -192,7 +192,8 @@ def candidate_pairs(xs, edges, sign, master_points, master_normals, where=""):
     test). A pair is eligible when the master faces the slave (n_m . n < 0, elastic masters) and its projection
     overlaps the slave edge by a positive length. Raises ValueError when two eligible master segments overlap in
     projection on one slave edge (a folded or doubled master; the piece of one segment pair is then not the
-    mortar piece).
+    mortar piece); the message names the slave edge by its nodes and the two master segments by master_names
+    (one text per segment; default "master segment k").
     Returns (slave edge index (P,), master segment index (P,)).
     """
     a, b = xs[edges[:, 0]], xs[edges[:, 1]]
@@ -211,11 +212,18 @@ def candidate_pairs(xs, edges, sign, master_points, master_normals, where=""):
             continue
         lo_e, hi_e = np.clip(lo[e, mine], 0, 1), np.clip(hi[e, mine], 0, 1)
         order = np.argsort(lo_e, kind="stable")
-        if np.any(lo_e[order][1:] < hi_e[order][:-1] - 1e-12):
+        reach = np.maximum.accumulate(hi_e[order])                 # the furthest end of the segments before
+        clash = np.flatnonzero(lo_e[order][1:] < reach[:-1] - 1e-12)
+        if len(clash):
+            k = int(clash[0]) + 1
+            first = int(mine[order][int(np.argmax(hi_e[order][:k]))])
+            second = int(mine[order][k])
+            names = [f"master segment {v}" if master_names is None else master_names[v] for v in (first, second)]
             i, j = (int(v) for v in edges[e])
-            raise ValueError(f"{where}two master segments overlap in projection on the slave edge of nodes {i} and "
-                             f"{j} (a folded or doubled master); the finite-strain solvers need a master whose "
-                             "projection onto each slave edge does not fold")
+            raise ValueError(f"{where}{names[0]} and {names[1]} overlap in projection on the slave edge of nodes "
+                             f"{i} and {j} (a folded or doubled master); the finite-strain solvers refuse it (the "
+                             "large-sliding solvers pair the smaller gap instead): give a master whose projection "
+                             "onto each slave edge does not fold")
     return e_idx, m_idx
 
 
