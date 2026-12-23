@@ -339,7 +339,9 @@ def validate_random_vibration3d(doc) -> None:
     if ratio is not None and any(not (math.isfinite(z) and z > 0) for z in np.atleast_1d(ratio)):
         _refuse(f"{where}: a damping ratio is finite and above 0", where, "E-DOMAIN")
     if ratio is not None and any(z >= 1 for z in np.atleast_1d(ratio)):
-        _refuse(f"{where}: a damping ratio is a fraction of critical damping, below 1; write 2 % as 0.02", where, "E-DOMAIN")
+        _refuse(f"{where}: a damping ratio is a fraction of critical damping, below 1; write 2 % as 0.02. "
+                "For 1 or more, give the Rayleigh coefficients or call galerkin's solve_random_vibration_3d", where,
+                "E-DOMAIN")
     for point, position in (p.get("response_points") or {}).items():
         m3._vector3(position, f"{path}.response_points.{point}", "a response point")
 
