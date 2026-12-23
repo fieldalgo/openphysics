@@ -1229,3 +1229,7 @@ Studio는 다른 실행 때 거부처럼 실행 전에 보이고, 추정 경로�
   베른슈타인 계수의 최솟값으로, 증명된 하한이며 늘 0보다 큽니다. 한 겹에서 모든 요소가 유효해지지 않으면 나쁜 요소를
   10배 단단하게 하여 절점을 한 번 더 옮깁니다.
 - 메시의 JSON(`volume_mesh`)에 `edge_points` `{"edges", "points_m", "round_faces"}`가 생깁니다. 기록에는 들지 않습니다.
+
+키 순서: `field`에서는 `edge_nodes_m`가 `quadratic_edges` 바로 뒤에 옵니다. `mesh`에서는 메셔의 `stats`와 15.5절의
+`element_order`, `quadratic_nodes` 뒤에 `moved`, 그다음 `straight_faces`(17.3절)가 오며, 둘 다 이 키가 있으면 늘 있습니다
+(모든 중간 절점이 정확한 점에 있으면 `straight_faces`는 빈 목록).

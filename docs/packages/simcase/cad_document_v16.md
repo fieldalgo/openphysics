@@ -1412,3 +1412,7 @@ A record of a run with the key gives, besides the fields of section 15.5:
   nodes moved once more.
 - The mesh's JSON (`volume_mesh`) gains `edge_points` `{"edges", "points_m", "round_faces"}`; it is not in the
   record.
+
+Key order: in `field`, `edge_nodes_m` comes right after `quadratic_edges`; in `mesh`, after the mesher's `stats` and
+section 15.5's `element_order` and `quadratic_nodes`, `moved` and then `straight_faces` (section 17.3), both always
+present with the key (`straight_faces` empty when every middle node is at its exact point).
