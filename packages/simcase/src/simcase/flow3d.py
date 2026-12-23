@@ -47,7 +47,7 @@ import numpy as np
 
 from . import mechanics3d as m3, results_common, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
-from .flow2d import FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT
+from .flow2d import FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT, leak_text, wall_leaks
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -660,20 +660,27 @@ class Flow3DRunResult:
 
     def flag_prescribed_flow(self):
         """``W-PRESCRIBED-FLOW`` at a name whose solved flow rate is off the prescribed one by more than
-        ``FLOW_RATE_LIMIT``; nothing is refused."""
+        ``FLOW_RATE_LIMIT``, and at a name without a prescribed flow that leaks (``flow2d.wall_leaks``); nothing is
+        refused."""
         from physmat.units import Diagnostic
         path = _entry(self.doc)[2]
-        for name, flow in self.prescribed_flow.items():
+        flows = self.prescribed_flow
+
+        def warn(name, text):
+            self.doc.diagnostics.append(Diagnostic("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{name}", text))
+
+        for name, flow in flows.items():
             off = flow["actual"] / flow["requested"] - 1.0
             if abs(off) > FLOW_RATE_LIMIT:
-                self.doc.diagnostics.append(Diagnostic(
-                    "W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{name}",
-                    f"the solved flow rate through {name!r} is {flow['actual']:.6g} m^3/s, {100 * abs(off):.3g} % "
-                    f"{'below' if off < 0 else 'above'} the {flow['requested']:.6g} m^3/s of its prescribed velocity: "
-                    "the points it shares with a boundary written before it keep that boundary's velocity, and it has too few "
-                    "elements to make up for it. Write "
-                    f"{name!r} before the walls in prescribed_velocity (it then keeps its velocity up to the edge), or "
-                    "use a finer mesh near the walls"))
+                warn(name, f"the solved flow rate through {name!r} is {flow['actual']:.6g} m^3/s, {100 * abs(off):.3g} % "
+                           f"{'below' if off < 0 else 'above'} the {flow['requested']:.6g} m^3/s of its prescribed "
+                           "velocity: the points it shares with a boundary written before it keep that boundary's "
+                           "velocity, and it has too few elements to make up for it. Use a finer mesh near the walls, "
+                           f"or, only if the walls are parallel to its velocity, write {name!r} before them in "
+                           "prescribed_velocity")
+        prescribed = {b: self.volumetric_flow_rate[b] for b in _entry(self.doc)[1]["prescribed_velocity"]}
+        for name, rate, share in wall_leaks(prescribed, flows):
+            warn(name, leak_text(name, f"{rate:.6g} m^3/s", share))
 
     @property
     def pressure_gauge(self) -> str:
