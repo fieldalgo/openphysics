@@ -92,6 +92,10 @@ NumPy·JAX).
   찍은 뒤 자기 상태로 끝납니다. 그래서 스크립트보다 오래 남거나 출력 파이프를 쥔 브라우저 프로세스가 끝난
   검사를 계속 돌게 하지 못합니다(2026-11-24 macOS에서 project 스크립트가 통과한 뒤 작업 한도까지 돌았습니다).
   같은 시험이 SIGTERM을 무시하는 자식과 파이프를 열어 둔 자식으로 이를 확인합니다.
+  네 스크립트는 먼저 자기가 띄우는 checkout을 찍습니다(`[served] <python>: simcase from <path> (git <revision>)`,
+  `tools/studio_browser/served_origin.mjs`). 스크립트는 Python을 `-I`로 띄우므로 `PYTHONPATH`를 무시하고, 시험할
+  코드는 그 인터프리터 자신의 site-packages가 정합니다. `--python`에는 시험하려는 checkout의 simcase를 가진 환경을
+  주세요.
 
 소스 Studio Node 단계는 실험적 작업공간을 포함한 `tests/simcase/*.cjs` 계약을
 모두 실행합니다. 배포 검증은 `studio_workspace_*.cjs` 시험도 복사하여 검증된
