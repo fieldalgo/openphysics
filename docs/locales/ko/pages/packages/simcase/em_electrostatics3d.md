@@ -50,7 +50,8 @@
 - **`capacitance_matrix`**(선택): `{"ground": [이름, ...]}`. 접지 이름은 `prescribed_electric_potential`의
   이름이며 0 V 기준이 됩니다. 행렬의 도체는 나머지 이름들이며, 적힌 순서를 따릅니다. 열 `j`는 도체 `j`를 1 V,
   다른 도체와 접지를 0 V로 둔 풀이이고, 성분 `(i, j)`는 도체 `i`의 전하입니다.
-  `prescribed_electric_potential`에 적은 전위는 행렬에 들어가지 않습니다.
+  `prescribed_electric_potential`에 적은 전위는 행렬에 들어가지 않습니다. 풀이와 행렬은 분해 하나를
+  함께 쓰므로, 행렬을 함께 구해도 풀이만 할 때보다 조금 더 걸릴 뿐입니다.
 
 ## 공유 절점: `prescribed_electric_potential`의 순서가 정함
 

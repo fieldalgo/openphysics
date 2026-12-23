@@ -284,7 +284,8 @@ def solve_electrostatics3d(doc, mesh, verbose=True):
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
-    from galerkin.electrostatics3d import capacitance_matrix_3d, solve_electrostatics_3d
+    from galerkin.electrostatics3d import (ElectrostaticFactor3D, capacitance_matrix_3d,
+                                           solve_electrostatics_3d)
     _name, _p, path = common.entry(doc)
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
@@ -294,8 +295,15 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        solved = solve_electrostatics_3d(mesh, **kwargs)
-        matrix = None if matrix_kwargs is None else np.asarray(capacitance_matrix_3d(mesh, **matrix_kwargs))
+        if matrix_kwargs is None:
+            solved, matrix = solve_electrostatics_3d(mesh, **kwargs), None
+        else:
+            # the matrix holds the same nodes (its conductors and ground are all the conductors of the solve)
+            # in the same dielectric: one factor serves both
+            factor = ElectrostaticFactor3D()
+            solved = solve_electrostatics_3d(mesh, **kwargs, shared_factor=factor)
+            matrix = np.asarray(capacitance_matrix_3d(mesh, **matrix_kwargs, shared_factor=factor))
+            del factor
     except ValueError as exc:
         common.solver_refusal(exc, path)
     result = Electrostatics3DRunResult(doc, mesh, route, built, kwargs, taken, solved, matrix,

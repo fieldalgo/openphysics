@@ -29,10 +29,10 @@ per-depth values: charges in C, energy in J and capacitance in F.
 ## API
 
 ```python
-from galerkin.electrostatics3d import solve_electrostatics_3d, capacitance_matrix_3d
+from galerkin.electrostatics3d import ElectrostaticFactor3D, solve_electrostatics_3d, capacitance_matrix_3d
 ```
 
-`solve_electrostatics_3d(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None, reference_electric_potential=None)`
+`solve_electrostatics_3d(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None, reference_electric_potential=None, shared_factor=None)`
 
 Quantities are keyword-only SI registry names; a `str` given for one raises `TypeError`. The
 module is NumPy and SciPy only: a JAX or PyTorch value raises `TypeError`, as the other
@@ -45,6 +45,7 @@ tetrahedral solvers do.
 | `ground` | node ids held at 0 V, reported as conductor `"ground"`. |
 | `free_charge_density` | `rho` in C/m³: a scalar, a region table or `(T,)`, constant on each tetrahedron. The P1 load is then exact, `rho V/4` per vertex. `None` is no free charge. |
 | `reference_electric_potential` | `{node: volts}`, exactly one gauge per connected component without a conductor node; that component's net free charge must vanish. |
+| `shared_factor` | an `ElectrostaticFactor3D` (below), or `None`: this call keeps nothing. |
 
 `Electrostatics3DResult` fields (frozen; read-only snapshots in mesh order; complex values in
 `exp(-i omega t)`; `.units` maps each quantity field to its SI unit, and a `_per_depth` name
@@ -72,7 +73,7 @@ These checks raise `ValueError`, and nothing is repaired:
 - a per-component charge balance off by more than `1e-10` of the summed magnitudes;
 - a singular system.
 
-`capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground)` returns the Maxwell
+`capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground, shared_factor=None)` returns the Maxwell
 capacitance matrix in F of the conductors `{name: node ids}` in their dictionary order, against
 the required nonempty `ground`.
 
@@ -83,6 +84,22 @@ the required nonempty `ground`.
   otherwise). Only then is the matrix symmetrised to `(C + C^T)/2` and returned.
 - A real permittivity gives a symmetric positive definite matrix. A lossy one gives a complex
   matrix whose loss matrix `Im C` is positive semidefinite.
+
+`ElectrostaticFactor3D()` lets several calls share one stiffness matrix and its factors. Pass the
+same object as `shared_factor` to a solve and to the capacitance matrix of its conductors:
+
+```python
+factor = ElectrostaticFactor3D()
+solved = solve_electrostatics_3d(mesh, relative_permittivity=eps, conductors=conductors, shared_factor=factor)
+C = capacitance_matrix_3d(mesh, relative_permittivity=eps, conductors=names, ground=ground, shared_factor=factor)
+```
+
+- The results are those of separate calls, bit for bit.
+- Calls that hold the same nodes (conductors, ground and references together) use one factor; other
+  held nodes add a factor. `factor.factorizations` counts them.
+- Another mesh object, the same mesh after its nodes or tetrahedra changed, or another permittivity
+  raises `ValueError`.
+- The factors stay in memory as long as the object does; they are the largest arrays of the solve.
 
 ## Example
 
