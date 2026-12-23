@@ -149,6 +149,23 @@ def test_i1_the_example_equals_the_direct_engine_call_bit_for_bit(order, example
     assert _solid_sha(again.solid) == _solid_sha(direct)
 
 
+def test_a_document_with_a_tiny_displacement_equals_the_direct_engine_call_bit_for_bit():
+    data = block(2)
+    data["physics"]["stretch"]["prescribed_displacement"]["right"]["x"] = "1e-9 mm"
+    document = Document.from_dict(data)
+    result = run(document, verbose=False)
+    mesh = build_thermal3d_mesh(data)
+    quadratic = QuadraticMesh3D(mesh)
+    value = document.si["physics"]["stretch"]["prescribed_displacement"]["right"]["x"]
+    direct = solve_neo_hookean_3d(
+        quadratic, youngs_modulus={r: 3e6 for r in mesh.region_names}, poisson_ratio={r: 0.45 for r in mesh.region_names},
+        prescribed_displacement=_held(mesh, {"right": {0: value}}, quadratic), body_force_density=None, traction=None,
+        load_steps=10)
+    assert value == pytest.approx(1e-12, rel=1e-15)
+    assert _solid_sha(result.solid) == _solid_sha(direct)
+    assert np.abs(result.solid.first_piola_kirchhoff_stress[:, 0, 0] / (3e6 * 1e-12 / 0.020) - 1).max() <= 1e-9
+
+
 def in_metres(data):
     comp = data["geometry"]["components"]["block"]
     comp["length_unit"] = "m"

@@ -63,6 +63,13 @@ stiffness is symmetric.
 - **Supports.** `prescribed_displacement={(node, component): m}` at load factor 1; each
   disconnected part must have its six rigid modes held (the check of the linear solver).
 
+The code evaluates these laws from `H = F - I`, with `F - F^-T = H + H^T F^-T` and `ln J = log1p(J - 1)`. The
+formulas above subtract numbers of order one, so at strains near 1e-9 they keep half of the digits: the own weight of a
+1 m steel cantilever used to be refused as not converging. Against 50-digit arithmetic, for `|H|` from 1e-14 to 1, stress
+and energy are now within 1e-14 and the tangent within 2e-14 of their largest entry. Loads from the own weight of
+steel down to 1e-12 of it, and end displacements down to 1e-15 m on a 1 m bar, converge and agree with
+`solve_elasticity_3d` within 1e-9 or ten times the largest `|H|`, in metres and in millimetres.
+
 ## Mooney–Rivlin and Ogden models
 
 ```python
@@ -211,6 +218,9 @@ example, 4.8e-3, 1.2e-6, 2.4e-12. Every registered pair above the floor is quadr
 to 2.73, all with full steps). The registered cut at 1e-12 sits at the floor: the five P1 pairs
 and two P2 pairs that end at 1.0e-12 to 1.5e-12 give 1.00 to 1.40 and fail it. The criterion is kept as
 registered; a post hoc test checks the pairs that end above 1e-10.
+
+Measured again after the laws were written with `F - I` (post hoc), the verdict of H4c does not change: the last residuals are
+1.8e-13 to 1.0e-12 for P1 and 1.2e-12 to 4.8e-12 for P2, and the smallest ratios 1.14 and 1.42.
 
 H7 (reported, no criterion) is the locking table under Limits.
 

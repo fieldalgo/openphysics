@@ -175,6 +175,11 @@ updates and 311 s with MD and 162 s without; P1 n = 16 (7803 unknowns) 168 s.
 - Dead loads only: no follower pressure; no contact.
 - Linear tetrahedra lock in isochoric plastic flow (above); use ten-node tetrahedra with the mean
   dilatation. There is no F-bar for linear tetrahedra.
+- **The mean dilatation is much too soft in bending with few elements across the thickness.** It averages the
+  volume change over the element, which bending varies across it. An elastic cantilever of 1 × 0.1 × 0.1 under its own
+  weight deflected 72 %, 8 % and 4 % more than beam theory with one, two and three cells across the thickness at a
+  Poisson ratio of 0, and 58 %, 6 % and 2 % more at 0.3; with `mean_dilatation=False` it was within 2.2 %. No warning is
+  given. Use more elements across the thickness, or `mean_dilatation=False` where little of it yields.
 - The stress of a perfectly plastic state carries the rounding of `K ln J_bar` (F1: up to 2.0e-10
   of the stress on one OpenBLAS kernel).
 - With perfect plasticity the result depends on how the load path is divided into increments,
