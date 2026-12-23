@@ -56,7 +56,8 @@ repository's `exp(-i omega t)` at its boundary). Peak phasors; the loss is `P = 
 ## API (internal module)
 
 `solve_eddy_current_3d(mesh, *, angular_frequency, electrical_conductivity, relative_permeability=1.0,
-flux_walls=(), conductors=(), stranded_coils=(), wall_vector_potential=None, tree="bfs", solver="direct")` with
+flux_walls=(), conductors=(), stranded_coils=(), wall_vector_potential=None, tree="bfs", solver="direct", motion=(),
+accept_peclet=False)` with
 `conductors=[Conductor(regions, (inflow faces, outflow faces)), ...]`,
 `stranded_coils=[StrandedCoil(current_density, resistance), ...]` (current density (T, 3) per
 ampere, for example from `curl_current_density`) and
@@ -70,7 +71,7 @@ iteratively instead (see [iterative solve](#iterative-solve-hx-pcg)) and reports
 default `"direct"` path is unchanged. Without PyAMG it raises `galerkin._amg.AMGUnavailableError`, an
 `ImportError` that names `solver="hx-pcg"` and the extra.
 
-Refused: `omega <= 0`; `sigma < 0`, complex or a mapping; a driven conductor with a non-conducting
+Refused: `omega < 0` (`omega = 0` only as the steady problem of [moving conductors](#moving-conductors)); `sigma < 0`, complex or a mapping; a driven conductor with a non-conducting
 tetrahedron or terminals off the flux walls; a stranded current density that does not vanish where
 `sigma > 0` (to 1e-9 of its largest value) or is not divergence free on the mesh (compatibility above
 1e-10); a negative or non-finite DC resistance; no excitation.
@@ -225,6 +226,90 @@ compared Z11 is in ohms for the mesh's one layer: the per-length formula Z' (ohm
 height h = a/16 · s (1.3125e-3 m for G5 at s = 0.6). Neither formula is a gate:
 the gates compare the iterative solve with the direct solve on the same mesh.
 
+## Moving conductors
+
+`motion=[Translation(regions, velocity)]` or `[Rotation(regions, axis_point, axis_direction, angular_velocity)]`
+(`galerkin._eddy3d_motion`) moves conducting regions through the mesh: the sources (coils, wall fields) are at rest,
+the conductor moves, and J = σ(E + v×B) in that fixed (Eulerian) frame. Velocity in m/s, angular velocity in rad/s
+(not rpm), right-handed about the axis direction. The mesh does not move, so only motions that leave the conductor's
+shape unchanged are taken:
+
+- **Translation**: every face between the moving body and the rest of the mesh must be parallel to the velocity
+  (|v̂·n| ≤ 1e-9); faces on the domain boundary are exempt, so a plate, a bar or a tube runs through the domain
+  boundary with a constant cross-section.
+- **Rotation**: a body of revolution about the axis. A face is accepted while |v·n| ≤ Ω ℓ_F at its vertices (ℓ_F its
+  longest side; a facet of a surface of revolution reaches ℓ_F/(2r) on a polygon prism and about ℓ_F/(√3 r) on a
+  sphere) and |v̂·n| ≤ 0.3; a cube, a square bar, a tilted or eccentric axis are refused.
+- A moving body may not touch a conductor at rest or with another motion (no sliding contact).
+
+Two formulations:
+
+- **ω > 0**: the A* system gains the motional matrix C_ij = ∫σ(v × curl W_j)·W_i dV (exact: v is linear on each
+  tetrahedron), S = K + jω M_σ − C. C annihilates gradients, so the gauge is unchanged.
+- **`angular_frequency=0`** (steady motion with DC coils or a static wall field; new): A on the magnetostatic
+  tree–cotree gauge and a nodal potential φ on the conductors, J = σ(−∇φ + v×curl A), with φ = 0 on flux walls and one
+  node fixed in a conducting part that touches no wall. Without motion it gives magnetostatics with idle conductors.
+
+Both systems are not symmetric and are solved directly by SuperLU with the COLAMD ordering (`solver="hx-pcg"` is
+refused with motion; a voltage-driven conductor at ω = 0 is refused). A zero velocity is no motion: the bytes of the
+result are those without `motion`.
+
+**The magnetic Péclet number** Pe = μσ|v|h/2, h the element's extent along v, sets what a Galerkin solution of the
+advection can resolve. **Above Pe = 1 the solve is refused** (the error names the largest Pe, how many elements exceed
+1 and the refinement along v that would bring them to 1) unless `accept_peclet=True`; then it runs, issues
+`MovingConductorPecletWarning` and records the numbers in `motion_info`. There is no stabilisation (upwinding): past
+Pe ≈ 2 the drag falls fast while lift and other quantities barely move, so a run can look converged in one quantity and
+be badly wrong in another (M8 below). For a plate of thickness d, Pe = (v/w)(h/d) with w = 2/(μ0σd): the cell size
+**along the motion** sets it, not the layers across the thickness.
+
+Results add `motion_info` (Pe, the shape-check ratios, the formulation), `lorentz_force` and `lorentz_torque` per moving
+body and column (∫J×B at ω = 0, ½Re∫J×B* for ω > 0; torque about the axis point, or the origin for a translation) and
+`body_loss`. With μr ≠ 1 in a moving body these are the Lorentz force only, without the force on the magnetisation,
+and the solve warns.
+
+**Validation (registered before the code, 2026-12-23, with two amendments before the judged runs).** Lengths: a loop
+of radius b = h/2 (h = 20 mm) at height h over a plate of thickness d = h/2 moving along x through the domain, the half
+y ≥ 0 with a symmetry flux wall, outer flux walls 4h away; a strip (d = 10 mm) under a wire, one layer in y, against an
+independent 2D solve (scikit-fem P2 at Pe ≤ 0.1); a sphere rotating in a static transverse field against twice the
+loss of E1's sphere in a linear field at ω = Ω (a rotating field is two linear ones in quadrature); TEAM problem 9b on
+an axisymmetric wedge. The plate's reference is the exact force on the modelled coil over a moving slab of any
+thickness (one 2D wavenumber quadrature; it reproduces Votyakov–Thess at low speed and the Reitz/Liu–Belcher thin
+sheet). One thread, Haswell kernel; the finest mesh of each series the largest under 3.5 GiB.
+
+| Case | Criterion | Measured | Verdict |
+|---|---|---|---|
+| No motion; zero velocity | bytes of the base commit; of no motion (Haswell, SkylakeX) | identical | met |
+| ω = 0, v = 0, against magnetostatics | B ≤ 1e-10 | 2.8e-14 | met |
+| ω → 0 against ω = 0 | falls ≥ 2× per step, ≤ 1e-2 | drag 5.5e-8, lift 1.1e-4 at a/δ = 0.01 | met |
+| Power: loss = −F·v, −Ω·T; coil power = loss + F·v | ≤ 1e-10 | ≤ 2.4e-14 | met |
+| Plate, v = 0.01, 0.03 w: drag | finest ≤ 3e-2, order ≥ 0.8 | 3.4e-4, 4.2e-4; orders erratic (the error changes sign) | finest met; **order not met** |
+| Plate, v = 0.01, 0.03 w: lift (0.8–2.3 % of the drag) | finest ≤ 3e-2 | −71 %, −29 % (0.54, 0.66 % of the drag) | **not met** |
+| Plate, v/w = 1.4–2.6 (Pe ≤ 0.96): lift/drag; the drag maximum | ≤ 3e-2; ≤ 5e-2 | −17 … −61 %; 1.59 w against 1.95 w | **not met** |
+| Strip, steady (v = w): drag, lift, loss; B_z on a line | finest ≤ 1e-2, order ≥ 0.8 | +0.48, −0.85, +0.48 %; 2.2e-2; orders 0.10–0.27 | values met; **line and orders not met** |
+| Strip, AC (d/δ = 1): lift, loss; drag (3 % of the lift) | finest ≤ 1e-2, order ≥ 0.8 | −0.66, +0.78 %; +10.3 % | lift, loss met; **drag and orders not met** |
+| Sphere, a/δ = 0.5: loss | finest ≤ 3e-2, order ≥ 0.8 | +0.41, +0.27, +0.23 %; orders 2.11, 0.78 | finest met; **second order not met** |
+| Sphere, a/δ = 2 (Pe 0.66–0.95): loss | finest ≤ 3e-2 | +7.0, +6.0, +5.3 % | **not met** |
+| TEAM 9b: \|V(v)\|/\|V(0)\| and the phase change | ≤ 5e-2, ≤ 3° | μr = 1: 0.90 … 0.21 against 1.10 … 10.45; μr = 50 (5, 10, 20 m/s): 0.66, 0.44, 0.20 against 1.37, 1.86, 3.38 | **not met** |
+| Péclet above 1 | refused unless accepted; warned when accepted | as stated | met |
+
+- **The plate at speed misses by far.** Moving the outer walls from 4h to 6h changed the drag at 1.9 w by −12 % and
+  lift/drag by +17 % (at 0.03 w: +1.2 % and +5.4 %); at 6h the drag is still 21 % above the exact slab. Both the
+  truncation and the mesh at Pe near 1 contribute; they were not separated.
+- **Lift at low speed** is a second-order quantity (0.8–2.3 % of the drag): its error, 0.5–0.9 % of the drag, is what a
+  relative criterion on it measures. The same holds for the strip's AC drag.
+- **TEAM 9b**: the measured voltage falls with speed where the published one rises. Run the other way (the pickup coil
+  behind the driver; a check after the results, not judged) the trend matches, with ratios 1.12, 1.27, 1.65, 3.97, 13.19
+  against 1.10, 1.22, 1.52, 3.35, 10.45 (μr = 1), so Fig. 2's direction was read the wrong way round; the absolute
+  voltage at rest is 4.7 (μr = 1) and 2.5 (μr = 50) times the published one and its phase 11° and 89° away. The coil
+  position, peak or rms and the voltage convention of the benchmark were not reconstructed. μr = 50 at 50 and 100 m/s
+  were not judged: refused (Pe 2.1 and 4.2 on the finest mesh).
+- **Péclet (M8)**: on a coarse strip (x spacing 0.95 d, wake 40 d at the same Pe) the drag error was −0.1, 0.0, +0.3,
+  +1.0, +0.1, −18.5, −39.9 % at Pe 0.01, 0.25, 0.5, 1, 2, 4, 8, while lift stayed within −2.2 … −3.1 % (−7.0 % at
+  0.01, the coarse mesh's own error). This checks stability and the trend on a coarse mesh, not accuracy.
+- Fault injections: a flipped motional matrix, φ dropped and the wall rows of φ dropped are caught (by the plate at
+  speed, the sphere and the strip); the rotation velocity taken at the centroid in C alone is not caught by the power
+  identity, which holds whatever C is, and moves the sphere's loss by only 0.2 points.
+
 ## Size limits
 
 Complex SuperLU on the cotree block, peak memory of the whole process. The planned meshes were
@@ -284,5 +369,6 @@ predicted from the earlier records at 24 to 55 GB and was not attempted.
 - Stranded coils: losses inside the strands (proximity, skin) are not modelled; the DC resistance
   is an input. The validated cases are z-invariant; no closed form checks a winding that turns in 3D.
   A voltage-driven stranded coil is available only through `Y = Z^-1` (no bordered solve).
-- Not offered: nonlinear B–H, displacement current, external circuit coupling, motion, a coil over a
-  conducting plate (Dodd–Deeds) reference.
+- Not offered: nonlinear B–H, displacement current, external circuit coupling, motion that changes a
+  conductor's shape, sliding contacts, stabilised advection, a coil over a conducting plate (Dodd–Deeds) reference.
+  Moving conductors: see [their section](#moving-conductors) for what misses its criteria.
