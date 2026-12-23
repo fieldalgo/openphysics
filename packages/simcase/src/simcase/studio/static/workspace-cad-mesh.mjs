@@ -113,5 +113,7 @@ export function refusalError(reply,doc,fallback,word,h_mm=null){
  const e=new Error(t?word(t.en,t.ko):(reply.refused||fallback));e.code=reply.code;
  // only faces with a reference can be selected; one without ("?<body>/<n>") is named in the sentence only
  if(gap&&Array.isArray(reply.params.faces))e.faces=reply.params.faces.filter(f=>typeof f==='string'&&!f.startsWith('?'));
+ // version 16 section 11: the face of a condition that gets no triangle, selectable from the refusal
+ if(reply.code==='CAD_MESH_UNSUPPORTED'&&reply.params?.reason==='no_triangle'&&typeof reply.params.face==='string'&&!reply.params.face.startsWith('?'))e.faces=[reply.params.face];
  return e;
 }

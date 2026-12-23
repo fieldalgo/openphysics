@@ -18,6 +18,21 @@ export const STUDY_KINDS=Object.freeze({transient_heat:['Transient heat','과도
  sweep:['Parameter sweep','매개변수 훑기']});
 /** The study kinds a document of `version` takes: structural and thermo-structural from version 11, sweep from 12. */
 export const studyKinds=version=>Object.entries(STUDY_KINDS).filter(([k])=>(version>=11||!['structural','thermo_structural'].includes(k))&&(version>=12||k!=='sweep'));
+/**
+ * Why a structural study cannot run on this model, {en, ko}, or null: an enclosure (version 16 section 6.1) whose body
+ * has no Young's modulus (air, as a heat region) and leaves out the bodies it encloses covers their faces, so a
+ * structural run finds no exposed face for a support. Until a study can name its bodies, the model is run without it.
+ */
+export function airCoversStructure(doc){
+ const mats=new Map((doc?.materials??[]).map(m=>[m.id,m])),entry=new Map((doc?.bodies??[]).map(b=>[b.body,b]));
+ const elastic=b=>{const m=mats.get(entry.get(b)?.material);return !!m&&m.young_modulus!==undefined&&m.young_modulus!==null;};
+ const air=(doc?.commands??[]).filter(c=>c.op==='enclosure'&&c.subtract!==false&&!elastic(c.body)).map(c=>c.body);
+ if(!air.length)return null;
+ const list=air.join(', ');
+ return {en:`${list} has no Young's modulus and encloses the parts, so their faces are covered and a structural study finds no face to hold them: it cannot run on this model. Run the structural study on a model without the enclosure (for example a copy with it deleted).`,
+  ko:`${list}에는 영률이 없고 부품을 감싸고 있어 부품의 면이 덮이므로, 구조 스터디가 부품을 붙잡을 면을 찾지 못합니다. 이 모델에서는 실행할 수 없습니다. 둘러싼 영역이 없는 모델(예: 그것을 지운 사본)에서 구조 스터디를 실행하세요.`};
+}
+
 /** The kinds a thermo-structural study's heat may name (version 11 section 5). */
 export const HEAT_SOURCES=Object.freeze(['transient_heat','joule']);
 // the reader's limits: studies per document, steps of a grid, saved times
@@ -287,6 +302,10 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
   if(!fields){say({en:'This model has no dimension, feature value or property above 0 to sweep yet.',ko:'이 모델에는 아직 훑을 0보다 큰 치수, 형상 값, 속성이 없습니다.'});return;}
   run(()=>ops.addStudy(doc,{name:word(en,ko),kind:k,...fields}).doc,label(`Add study ${en.toLowerCase()}`,`${ko} 스터디 추가`));};
  box.append(list,el('p',{},kind,' ',add));
+ // version 16 section 6.1: an air enclosure keeps a structural study from running; said before one is made or run
+ const air=airCoversStructure(doc),airNote=air?el('p',{id:'cad-study-air-note',className:'validation-warning',role:'note'}):null;
+ if(airNote){cadText(airNote,air);const shown=()=>{airNote.hidden=!(['structural','thermo_structural'].includes(kind.value)||studies.some(x=>['structural','thermo_structural'].includes(x.kind)));};
+  kind.addEventListener('change',shown);shown();box.append(airNote);}
  // the selected study's editor
  const index=studies.findIndex(s=>s.id===state.selected),s=studies[index];
  if(state.sweepNotice){say(state.sweepNotice);state.sweepNotice=null;}
