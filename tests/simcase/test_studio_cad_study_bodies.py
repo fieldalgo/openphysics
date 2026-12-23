@@ -194,3 +194,52 @@ def test_the_listed_mesh_numbers_its_own_nodes_and_frees_its_contacts_with_left_
     assert sorted(part.exposed) == sorted(t for t in whole.exposed if t.startswith("body3/"))
     both = whole.listed(["body7", "body3"])                 # the model's order; nothing left out: the whole mesh
     assert both.bodies == whole.bodies and len(both.nodes) == len(whole.nodes) and both.free == {}
+
+
+# ---- the refusals and the conditions a study leaves out (section 18.4) -----------------------------------------
+
+def test_a_condition_across_listed_and_left_out_bodies_is_refused_before_meshing(native, built, monkeypatch):
+    doc = dict(O.bimetal_cantilever(2.0, element_order=1), studies=[_part_study(1)])   # bc1 holds both left faces
+    monkeypatch.setattr(cad_mesh, "prepare", lambda *a, **k: pytest.fail("meshing was prepared"))
+    refused = cad_study.check(doc, "study99", 2.0, None)["refusal"]
+    assert refused["code"] == "CAD_STUDY_BODIES" and refused["params"] == dict(
+        reason="condition", condition="bc1", face="body7/extrude6/sketch5/side/r-left", body="body7")
+
+
+def test_a_heat_coupled_back_to_the_structure_is_refused_with_the_key_only():
+    listed = dict(id="study99", kind="thermo_structural", bodies=["body3"], coupling=dict(thermoelastic=True))
+    transient = dict(id="study5", kind="transient_heat", end_time_s=1.0, steps=2)
+    steady_joule = dict(id="study6", kind="joule")
+    table = dict(kelvin=[300.0, 400.0], values=[1e6, 2e6])
+    doc = dict(materials=[dict(id="m", electrical_conductivity=table)])
+    assert cad_structure.coupled_refusal(doc, listed, transient)["params"] == dict(reason="coupled")
+    assert cad_structure.coupled_refusal(doc, dict(listed, coupling={}), steady_joule)["params"] == dict(reason="coupled")
+    assert cad_structure.coupled_refusal(dict(materials=[dict(id="m", electrical_conductivity=1e6)]),
+                                         dict(listed, coupling={}), steady_joule) is None
+    assert cad_structure.coupled_refusal(doc, dict(listed, coupling={}), transient) is None
+
+
+def test_a_condition_wholly_on_left_out_bodies_takes_no_part_and_is_listed(native, built):
+    doc = O.bimetal_cantilever(2.0, element_order=1)
+    load = [dict(id="bc4", kind="pressure", pa=-1e7, faces=[PART + "side/right"], unresolved=[])]
+    elsewhere = [dict(id="bc5", kind="force", fx=0, fy=0, fz=-500.0, faces=["body7/extrude6/sketch5/side/r-right"],
+                      unresolved=[]),
+                 dict(id="bc6", kind="fixed", faces=["body7/extrude6/sketch5/side/r-left"], unresolved=[])]
+    alone = dict(doc, conditions=ROLLERS + load, studies=[_part_study(1)])
+    beside = dict(doc, conditions=ROLLERS + elsewhere[:1] + load + elsewhere[1:], studies=[_part_study(1)])
+    checked = cad_study.check(beside, "study99", 2.0, None)
+    assert checked["unused_conditions"] == ["bc5", "bc6"]
+    assert "unused_conditions" not in cad_study.check(alone, "study99", 2.0, None)
+    u = [_unpack(_run(d)["field"]["displacement_m"], "<f8") for d in (alone, beside)]
+    assert u[0].tobytes() == u[1].tobytes()
+
+
+def test_a_listed_body_needs_its_elastic_values_and_a_left_out_one_none(native, built):
+    doc = _air(O.bimetal_cantilever(2.0, element_order=1))
+    doc = dict(doc, conditions=ROLLERS + [dict(id="bc4", kind="pressure", pa=-1e7, faces=[PART + "side/right"],
+                                               unresolved=[])])
+    assert "refusal" not in cad_study.check(dict(doc, studies=[_part_study(1)]), "study99", 2.0, None)
+    swapped = dict(doc, bodies=[dict(body="body3", material="mat91"), dict(body="body7", material="mat90")])
+    refused = cad_study.check(dict(swapped, studies=[_part_study(1)]), "study99", 2.0, None)["refusal"]
+    assert refused["code"] == "CAD_MATERIAL_PROPERTY" and refused["params"] == dict(
+        body="body3", material="mat91", property="young_modulus")
