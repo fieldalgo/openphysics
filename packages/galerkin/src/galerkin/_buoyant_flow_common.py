@@ -687,8 +687,8 @@ def flow_warnings(system, temperature, velocity=None):
         level = float(np.max(np.abs(temperature)))
         spread = float(np.ptp(temperature))
         resolved = np.finfo(float).eps * level / spread if spread > 0 else np.inf
-        # a stop above the rounding of the terms (rounding_multiple x > STOP_REPORTED; the rounding itself is 0.1-0.25)
-        # leaves the velocity at least about STOP_ERROR x eps T0 / dT off: say so rather than the converged value
+        # a stop above the rounding of the terms (rounding_multiple x > STOP_REPORTED; the rounding itself is
+        # 0.1-0.25) leaves the velocity at least about STOP_ERROR x eps T0 / dT off: say so, not the converged value
         multiple = float(getattr(system, "stop_rounding_multiple", 0.0))
         if multiple > STOP_REPORTED:
             accuracy = (f"Newton stopped with its residual at {multiple:.2g} eps of its terms, above their rounding, "

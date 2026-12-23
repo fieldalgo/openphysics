@@ -1143,3 +1143,23 @@ def test_kelvin_l_a_fluid_that_nothing_drives_converges_at_rest():
     speed = np.max(np.abs(moving.velocity[-1]))
     print(f"Kelvin (l): g 9.81, beta 2e-4 from rest: solves {list(map(int, moving.newton_solves))}, max|u| {speed:.1e}")
     assert np.max(np.abs(moving.velocity[0])) == 0.0 and speed > 1e-9 and np.all(moving.newton_solves <= 4)
+
+
+def test_kelvin_m_a_slow_phase_at_a_few_eps_is_no_rounding_stop():
+    # the air square heated through the left wall by the flux k dT / L (dT 3e-12 K, Ra 1e5 on it), the right wall at
+    # 300 K, dt 100 s, 6 x 6: step 1 stopped at 2.7 eps of its terms, within the earlier STOP_NOISE (4) though a
+    # stalled residual is 0.1-0.3 eps, and was 1.0 off the same run at 0 K. With STOP_NOISE 1 it takes 5 solves and
+    # is 5.4e-2 off, within 5 eps T0 / dT (0.11; post hoc)
+    k = AIR["thermal_conductivity"]
+    nu, alpha = AIR["dynamic_viscosity"] / AIR["mass_density"], k / AIR["volumetric_heat_capacity"]
+    difference = 3e-12
+    g = 1e5 * nu * alpha / (AIR["isobaric_expansion_coefficient"] * difference * AIR_SIDE ** 3)
+
+    def run(level):
+        return _air(1, 100.0, n=6, initial_temperature=level, reference_temperature=level,
+                    gravitational_acceleration=(0.0, -g), prescribed_temperature={"right": level},
+                    inward_heat_flux={"left": k * difference / AIR_SIDE})
+    loud, quiet = run(300.0), run(0.0)
+    error = float(np.max(np.abs(loud.velocity[1] - quiet.velocity[1])) / np.max(np.abs(quiet.velocity[1])))
+    print(f"Kelvin (m): flux, 3e-12 K at 300 K, dt 100 s: step 1 off by {error:.1e}; solves {list(loud.newton_solves)}")
+    assert error <= 5 * np.finfo(float).eps * 300.0 / difference
