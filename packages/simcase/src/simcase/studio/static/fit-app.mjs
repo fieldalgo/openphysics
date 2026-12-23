@@ -92,24 +92,36 @@ async function openDocument(doc,{title=null,spec=null,csvText='',runs=[]}={}){
 async function run(){
  if(state.running||!state.doc)return;
  const body={doc:state.doc,spec:specOf(),csv:csvBase64()};
+ await track(()=>request('/api/fit/run',body).then(start=>start.run));
+}
+// Follows one fit from its id to its record: a fit started here (``idOf`` asks for it) or the running fit a reload found.
+async function track(idOf){
  state.running={id:null};$('run').disabled=true;$('cancel').hidden=false;say(M.words('running',{runs:0}));
  try{
-  const start=await request('/api/fit/run',body);state.running.id=start.run;let status;
+  const id=await idOf();state.running.id=id;let status;
   for(;;){
-   status=await get(`/api/fit/runs/${encodeURIComponent(start.run)}`);
+   status=await get(`/api/fit/runs/${encodeURIComponent(id)}`);
    if(status.status!=='running')break;
    say(M.words('running',{runs:status.runs}));
    await new Promise(r=>setTimeout(r,POLL_MS));
   }
   if(status.status==='cancelled'){say(M.words('cancelled'));return;}
   if(status.status!=='done'){showRefusal(status.error??{detail:'The fit failed.'});say('');return;}
-  const record=await get(`/api/fit/runs/${encodeURIComponent(start.run)}/record`);
+  const record=await get(`/api/fit/runs/${encodeURIComponent(id)}/record`);
   M.checkRecord(record);
   state.records.push(record);if(state.records.length>M.MAX_RUNS)state.records.shift();
   state.viewed=state.records.length-1;
   say(M.words('fit_done',{n:state.records.length,status:M.statusWords(record.fit.status),runs:record.fit.evaluations,seconds:M.formatNumber(record.seconds).text}));
  }catch(e){showRefusal(e.body??{detail:e.message});say('');}
  finally{state.running=null;$('cancel').hidden=true;$('run').disabled=!state.doc;renderRuns();renderResults();}
+}
+// A reload during a fit: the running fit, its document and inputs, followed as if started here.
+async function resume(){
+ let running;
+ try{running=await get('/api/fit/running');}catch{return;}
+ if(!running||!running.run)return;
+ await openDocument(running.document,{title:running.document?.name,spec:running.spec,csvText:running.csv_text??''});
+ await track(async()=>running.run);
 }
 async function cancel(){
  const id=state.running?.id;if(!id)return;
@@ -203,6 +215,7 @@ async function start(){
  for(const x of state.examples){const o=document.createElement('option');o.value=x.id;o.textContent=x.title;$('example').append(o);}
  say(M.words('no_document'));
  document.body.dataset.fitReady='true';
+ await resume();
 }
 // The page's state and record functions, for the browser checks (read only).
 window.fitPage={state,model:M,render:renderResults,open:openDocument};
