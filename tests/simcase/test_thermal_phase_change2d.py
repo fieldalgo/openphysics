@@ -476,17 +476,16 @@ def test_d8_one_step_over_the_whole_range_keeps_the_latent_heat_and_warns(mushy,
     assert "in the step ending at 36000 s, 100 % of the nodes went from solid to liquid" in warned[0].message
 
 
-def test_d8_registered_not_met_the_mushy_strip_in_200_steps_keeps_its_heat_to_2e_12(record_property):
-    """Registered, not met. With galerkin's old cap of 50 Newton iterations the mushy D8 strip in 200 steps stopped at
-    the step ending at 1980 s. With the cap raised (review finding 1) it converges (at most 173 iterations in a
-    step), and its stored heat gained differs from the heat put in by 1.77e-12 relative, above the registered
-    1e-12 (the engine's conduction sum rounds at that level). The assertion holds the engine's own step balance
-    bound; the registered gate stays unmet in the results. (The strip's values were fixed after a first run:
-    amendment 3, post hoc.)"""
+def test_d8_the_mushy_strip_in_200_steps_keeps_its_heat(record_property):
+    """Registered, not met on the engine it was registered on; met post hoc. With galerkin's old cap of 50 Newton
+    iterations the mushy D8 strip in 200 steps stopped at the step ending at 1980 s. With the higher cap it converges,
+    and with the conduction term evaluated edge by edge its stored heat gained differs from the heat put in by 2.3e-13
+    relative (1.77e-12 with the higher cap alone), inside the registered 1e-12. (The strip's values were fixed after
+    a first run: amendment 3, post hoc.)"""
     r, a, energy, latent, warned = _d8(200, True)
     record_property("d8_energy_relative", energy)
-    print(f"D8 mushy, 200 steps: energy {energy:.3e} (registered 1e-12, not met), latent {latent:.3e}")
-    assert energy <= 1e-10
+    print(f"D8 mushy, 200 steps: energy {energy:.3e} (registered 1e-12), latent {latent:.3e}")
+    assert energy <= 1e-12
     assert latent <= 1e-12
     assert float(np.min(a["liquid_fraction"][-1])) == 1.0
     assert not warned, warned
