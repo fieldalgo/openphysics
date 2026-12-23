@@ -81,6 +81,7 @@
 - `W-POROUS-MESH`: 가장 높은 주파수에서 다공성 영역의 가장 긴 변이 **재료 안의** 파동에 비해 너무 김. 메시지가 쓸 크기를 알려 줍니다.
 - `W-POROUS-FRAME`: 0이 아닌 `outward_normal_velocity`가 다공성 영역의 면을 구동함. 진동하는 벽이라면 골격이 함께 움직이고 울릴 수 있는데, 강체 골격도 무른 골격도 그러지 못합니다
   ([얼마나 중요한가](../galerkin/porous_acoustics.md#골격이-중요할-때)). 움직이지 않는 벽 위의 단단한 폼도 최대 0.5 틀릴 수 있지만 문서에 강성이 없어 **경고가 나오지 않습니다**.
+  그 영역에 놓은 [`acoustic_screens`](acoustic_screens.md)의 필름도 이 경고를 냅니다.
 - 확인하기: 다공성 영역은 제 `W-POROUS-RANGE`, `W-POROUS-MESH`, `W-POROUS-FRAME`에 대해 `"accept": {코드: 까닭}`을 받고, `absorption`은
   `W-ABSORPTION-PLANE-WAVE`에 대해 받습니다. 양의 `accept`와 같은 뜻입니다. 확인한 경고는 까닭과 함께 나열되고 `--strict`를 통과합니다.
 - 메시를 만들기 전에 거절: 없는 영역, `narrow_ducts`에도 있는 영역, 항목 없이 다공성 재료를 둔 영역, 빠졌거나 있을 수 없는 매개변수, 기체가 아닌 `gas`, `"wall_model": "resolved"`, `acoustics.modes3d`, 구동이 없는 흡음 경계, 유일한 음원이 아닌 흡음 경계(다른 경계에 0이 아닌
