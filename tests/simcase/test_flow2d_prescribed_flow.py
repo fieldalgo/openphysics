@@ -256,3 +256,17 @@ def test_an_obstacle_that_moves_as_a_body_has_no_net_flow():
     moving["physics"]["flow"]["prescribed_velocity"]["outer"] = ["0.0007 m/s", "0.0003 m/s"]
     result = solved(moving)
     assert set(result.prescribed_flow()) == {"left"} and not flagged(result)
+
+
+@pytest.mark.parametrize("inlet_first", [False, True])
+def test_a_leak_through_walls_is_warned_about(inlet_first):
+    oblique = document("channel", 0.8, 0.001, length=12)
+    walls, inlet = {"bottom": REST, "top": REST}, {"left": ["0.001 m/s", "0.0005 m/s"]}
+    oblique["physics"]["flow"]["prescribed_velocity"] = {**inlet, **walls} if inlet_first else {**walls, **inlet}
+    result = solved(oblique)
+    rates = result.solved.volumetric_flow_rate_per_depth
+    if inlet_first:      # Simpson's rule: an end point moving across the wall at v/2 carries v/2 h/6
+        assert abs(rates["top"]) == pytest.approx(0.0005 * 0.00075 / 6, rel=1e-6)
+    else:
+        assert rates["top"] == rates["bottom"] == 0.0
+    assert {d.path.split(".")[-1] for d in flagged(result)} == ({"bottom", "top"} if inlet_first else set())
