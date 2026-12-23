@@ -30,7 +30,7 @@ def test_every_offered_value_is_physmat_s_with_its_source(client):
     reply = client.get("/api/model3d/cad/materials").json()
     assert reply["temperature_k"] == 300.0
     names = offered(reply)
-    assert set(names) == {"physmat:" + n for n in physmat.names()
+    assert set(names) == {"physmat:" + n for n in [*physmat.names(), *physmat.thermomechanical_names()]
                           if "thermal_conductivity" in physmat.material(n).properties}
     cad_keys = {"youngs_modulus": "young_modulus"}
     for name, entry in names.items():
