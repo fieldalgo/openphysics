@@ -9,8 +9,8 @@ component: a plate moving under a DC coil (an eddy-current brake), a body of rev
 The sources are at rest and the conductor carries J = σ(E + v × B). It calls
 [`galerkin.eddy_current3d`](../galerkin/eddy_current_3d.md#moving-conductors) at `angular_frequency=0` with
 `motion=`, on lowest-order Nédélec tetrahedra. The geometry, mesh routes, boundary names, materials, coils and flux
-walls are those of [`em.eddy_current3d`](em_magnetic3d.md). It is a command-line and API kind; Studio does not run
-it.
+walls are those of [`em.eddy_current3d`](em_magnetic3d.md). Studio's 3D view opens and runs a document written as a file
+([Studio: moving conductors](studio_3d.md#moving-conductors)); it edits none of its keys.
 
 ```python
 from simcase import Document, run
@@ -183,4 +183,4 @@ The new tests run in 57 s by default (one thread); three that repeat a mesh are 
 - **Forces, torques and losses are those of the meshed bodies.** A model of half a body cut on a symmetry plane
   reports the half's force, torque and loss (the output says so); double them yourself, and only when the field and
   the motion are symmetric about that plane.
-- Studio does not run this kind.
+- Studio runs this kind on at most 170,000 edges and edits none of its keys ([Studio](studio_3d.md#moving-conductors)).

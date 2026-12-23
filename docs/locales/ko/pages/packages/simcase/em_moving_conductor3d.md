@@ -8,8 +8,8 @@
 아래를 지나는 판(와전류 제동기), 균일 자기장 속에서 도는 회전체가 그 예입니다. 원천은 멈춰 있고 도체에는
 J = σ(E + v × B)가 흐릅니다. 최저차 Nédélec 사면체에서
 [`galerkin.eddy_current3d`](../galerkin/eddy_current_3d.md#움직이는-도체)를 `angular_frequency=0`, `motion=`으로 부릅니다.
-기하·메시 경로·경계 이름·재료·코일·자속 벽은 [`em.eddy_current3d`](em_magnetic3d.md)의 것입니다. 명령줄과 API 종류이며,
-Studio는 돌리지 않습니다.
+기하·메시 경로·경계 이름·재료·코일·자속 벽은 [`em.eddy_current3d`](em_magnetic3d.md)의 것입니다. Studio의 3D 보기는 파일로 쓴 문서를 열어 실행하며
+([Studio: 움직이는 도체](studio_3d.md#움직이는-도체)), 키는 고치지 않습니다.
 
 ```python
 from simcase import Document, run
@@ -169,4 +169,4 @@ a/δ = 0.5의 K4는 가장 고운 메시가 0.12 %인데도 오차가 단조롭�
   줄어듭니다. 그 손실은 장 속을 움직이는 평평한 면에서 옵니다.
 - **힘·토크·손실은 메시한 몸의 것입니다.** 대칭면에서 자른 반쪽 모형은 반쪽의 힘·토크·손실을 보고합니다(출력에
   적힘). 장과 운동이 그 면에 대칭일 때만 직접 두 배로 하십시오.
-- Studio는 이 종류를 돌리지 않습니다.
+- Studio는 이 종류를 변 170,000개까지 돌리며 키는 고치지 않습니다([Studio](studio_3d.md#움직이는-도체)).

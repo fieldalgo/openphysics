@@ -954,6 +954,41 @@ with a notice that Undo answers.
   words. Compare takes a pair of one kind (flow rates, dissipation, largest pressure).
 - **Words.** The screen words join the English and Korean tables (the same keys); the screen shows the English ones.
 
+### Moving conductors
+
+The 3D run also takes `em.moving_conductor3d` ([moving conductors](em_moving_conductor3d.md)). It meshes with
+`simcase.build_moving_conductor3d_mesh` (the `thermal.steady3d` mesh: Mesh 1 is shared and reused) and is solved by
+`simcase.solve_moving_conductor3d` on the kept mesh, in a separate process that Cancel ends.
+
+- **The page shows and runs it; it edits none of its keys.** The tree lists each motion entry (its region and its
+  velocity, or its angular velocity and axis), the coils or the applied flux density, and the flux walls. Selecting
+  a row shows its value as the file writes it and a note to write the keys in the file; the page adds no
+  moving-conductor entry. The physics can be removed (Undo restores it).
+- **Bound and estimate.** Before the solve the run counts the kept mesh's edges. Studio solves at most 170,000
+  edges, the largest mesh measured within the server's memory (171,022 edges at 5.75 GiB, one thread). A larger
+  mesh is refused with `E-MESH-COUNT` at `mesh.element_size`, in words that give the count; `simcase.run` and the
+  command line have no such bound. Below it the run shows an estimate of its time and memory, fitted to five runs on
+  one machine and labelled as such, and asks once when the slow end is above 2 minutes.
+- **Values.** Per moving body its Lorentz force with its note (J × B, not the total force when μr ≠ 1), its torque,
+  its loss and the scope of those numbers (the meshed bodies); the conductor loss; the engine's motion numbers
+  (formulation, largest element Péclet number, skin-layer cells, flux-wall exits, walls' image); the sources, the
+  flux walls, the regions and the edges. Each warning is listed with its code, the engine's text and its English and
+  Korean sentence; the screen shows it as a row of the value table, whatever its code.
+- **Fields.** Per tetrahedron: |B| (T, the default), |J| (A/m²), the Joule power density (W/m³), the conductor speed
+  |v| (m/s, zero at rest) and the magnetic Péclet number (1). The kind has no menu; the probe answers all five.
+- **Records.** `em-moving-conductor3d-run-v1` keeps the five fields per surface triangle with their ranges. Compare
+  takes a pair of this kind (the conductor loss and each body's loss).
+- **Identity with the engine.** The route's arrays have the SHA-256 of `simcase.solve_moving_conductor3d` on the
+  route's kept mesh and of `simcase.run` on the same document.
+- **Refusals.** The kind's refusals reach the page in its words, code and path: an unknown key, coils with an
+  applied field or a region whose material is missing at once, before any mesh; a translation across the body's
+  faces, a sliding contact or a Péclet number above 1 without `accept_peclet` at the solve.
+
+Checks: `tests/simcase/test_studio_moving_conductor3d.py` (identity, values, fields, record, bound, Cancel,
+refusals, warnings), `tests/simcase/test_studio_moving_conductor3d_fixtures.py` (the sphere and plate records on
+stored meshes) and `tests/simcase/studio_model3d_moving_conductor.cjs` (the session, the drawn fields, the value
+rows, the words, no setter).
+
 ### Explicit dynamics
 
 The 3D run also takes `mechanics.explicit_dynamics3d`. It meshes as `thermal.steady3d` (Mesh 1 is shared and reused);
