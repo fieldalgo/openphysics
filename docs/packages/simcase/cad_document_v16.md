@@ -96,9 +96,10 @@ A version 15 import (neither key) reads and replays as before.
 
 ### 4.2 An assembly file as an assembly document
 
-**Status: draft, accepted by the coordinator on 2026-12-23 for review; not built.** Today neither reader takes the
-keys below, the listing has no `tree`, and an assembly file's solids are listed and imported into a part document
-as in section 4.1; of the refusals below only IGES's `placement` (an IGES 124 on a 186) is built. Importing chosen
+**Status: draft, accepted by the coordinator on 2026-12-23 for review; only the readers are built.** Studio's reader
+and the worker's take the keys of sections 4.2.3 and 4.2.4 and give their refusals; the listing has no `tree`, the
+worker does not read `unplaced` yet, and an assembly file's solids are listed and imported into a part document as
+in section 4.1; of the refusals below only IGES's `placement` (an IGES 124 on a 186) is built. Importing chosen
 solids into a part document stays offered beside the assembly, and stays the default until the cases of section 12
 (IA) pass.
 
