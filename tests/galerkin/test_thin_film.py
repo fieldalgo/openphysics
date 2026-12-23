@@ -396,6 +396,15 @@ def test_g9b_rupture_judged_from_the_first_step():
     assert np.max(np.abs(r.balance_residual)) <= 1e-10
 
 
+@pytest.mark.parametrize("across", [8, 32])
+def test_side_flow_of_a_short_ring_on_uniform_cells(across):
+    """Swift-Stieber: the liquid that the condition creates at the ruptured edge is not a flow through that edge. Exact for L/D -> 0: eps U C L."""
+    mesh = grid(np.linspace(0, 2 * math.pi, 121), np.linspace(0, 0.02, across + 1))
+    r = tf.solve_liquid_film(mesh, gap=journal_gap(0.6, math.pi), dynamic_viscosity=MU, wall_velocity={"lower": (1.0, 0.0)}, cavitation="reynolds",
+                             cavitation_pressure=0.0, prescribed_pressure={"bottom": 0.0, "top": 0.0}, periodic_tags=("left", "right"))
+    assert sum(r.outward_volumetric_flow_rate.values()) == pytest.approx(0.6 * C * 0.02, rel=2e-3)
+
+
 def ring(sides=0.0, cells=(120, 16), **changes):
     mesh = grid(np.linspace(0, 2 * math.pi, cells[0] + 1), np.linspace(0, 0.5, cells[1] + 1))
     given = dict(gap=journal_gap(0.5, math.pi), dynamic_viscosity=MU, wall_velocity={"lower": (1.0, 0.0)}, cavitation_pressure=0.0,
