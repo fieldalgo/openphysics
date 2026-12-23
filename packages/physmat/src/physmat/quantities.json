@@ -229,6 +229,7 @@
   "W-P1-LOCKING": {"severity": "warning", "en": "Linear triangles or tetrahedra lock, in large isochoric plastic flow, in bending or in a nearly incompressible material; the result can be far too stiff.", "ko": "큰 등적 소성 흐름, 굽힘, 거의 비압축성인 재료에서 선형 삼각형이나 사면체가 잠김. 결과가 크게 지나치게 뻣뻣할 수 있음."},
   "W-PRESTRESS-SUPPORT-RELEASED": {"severity": "warning", "en": "The static solution of a prestress holds a component that the buckling or vibrating structure does not; its reaction is taken to stay on as a constant load.", "ko": "초기 응력의 정적 해가 잡은 성분을 좌굴이나 진동에서는 잡지 않음. 그 반력이 일정한 하중으로 남는다고 봄."},
   "W-PRESTRESS-UNSTABLE": {"severity": "warning", "en": "The static loads of a prestress already buckle the body on the supports of the static solution; the linear static stress is not a state it can keep.", "ko": "초기 응력의 정적 하중이 정적 해의 지지만으로는 이미 물체를 좌굴시킴. 선형 정적 응력은 물체가 유지할 수 있는 상태가 아님."},
+  "W-BENDING-BUCKLING": {"severity": "warning", "en": "The loads bend or twist the frame enough to buckle it sideways with twist, which this buckling solve leaves out; the true load factor can be much lower.", "ko": "하중이 골조를 굽히거나 비트는 정도가 커서 골조가 옆으로 휘며 비틀리는 좌굴을 일으킬 수 있으나, 이 좌굴 풀이는 그것을 뺌. 참된 하중 계수가 훨씬 낮을 수 있음."},
   "E-ABSOLUTE-AS-LOAD": {"severity": "error", "en": "An absolute pressure used as a mechanical load.", "ko": "절대 압력을 기계 하중으로 씀.", "raised_by": ["physmat.units"]},
   "E-LIBRARY-UNKNOWN": {"severity": "error", "en": "Unknown library material.", "ko": "알 수 없는 라이브러리 재료."},
   "E-OVERDETERMINED": {"severity": "error", "en": "Two forms of one behaviour are given.", "ko": "한 거동을 두 형태로 줌."},
