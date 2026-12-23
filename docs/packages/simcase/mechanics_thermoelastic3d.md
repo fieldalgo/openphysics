@@ -85,7 +85,7 @@ component is refused by name.
 | `physics.<name>.heat_source_density` | one value, or `{region: value}` over the meshed regions; absent: no source |
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.element_order` | `1` (linear tetrahedra; the default when absent) or `2` (ten-node tetrahedra): [element order](#element-order) |
-| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents) |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents); `W-SMALL-STRAIN`, of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory), likewise |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
 Every used material gives all four constants; a missing one is `E-PROPERTY-MISSING`, for

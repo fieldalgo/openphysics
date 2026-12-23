@@ -66,6 +66,7 @@ roof.summary()["strain_energy"]
 | `material_axis` | shell, layers only (required there) | `[x, y, z]`, global: projected on each facet it is the fibre angle zero |
 | `traction` | shell | `[x, y, z]` Pa per unit mid-surface area, global (self-weight, snow) |
 | `held` | shell, required | `{side: ["clamped"] or components}`, components of ux, uy, uz, rx, ry, rz (global axes), held at zero on every vertex and edge midpoint of the side |
+| `accept` | both | `{"W-SMALL-STRAIN": "reason"}`: acknowledges the warning of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory) |
 | `laminate`, `failure` | both | a laminate named in `materials`, and a failure criterion: [laminates](mechanics_laminate.md) |
 | `materials.<m>` | layers | an isotropic ply (`youngs_modulus`, `poisson_ratio`, optional `linear_expansion_coefficient`) or `orthotropic` |
 | `materials.<m>.orthotropic` | layers | `{"youngs_modulus": [E1, E2], "poisson_ratio": ν12, "shear_modulus": [G12, G13, G23], "linear_expansion_coefficient": [α1, α2]}` (the last optional) |

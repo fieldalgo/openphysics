@@ -133,6 +133,7 @@ physmat이 상수로 주는 E, ν, 밀도, 열팽창을 씁니다.
 | 키 | 유형 | 뜻 |
 |---|---|---|
 | `held` | 모두 | `{절점: ["clamped"] 또는 ["pinned"] 또는 성분 목록}`, 0으로 잡음 |
+| `accept` | 모두 | `{"W-SMALL-STRAIN": "이유"}`: [작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)의 경고를 인정함. `mechanics.frame3d`가 낼 수 있음 |
 | `springs` | 모두 | `{절점: {"uz": "5 kN/mm", "ry": "2 kN m"}}`: 전역 축의 탄성 지지(병진 N/m, 회전 rad당 N m). 잡거나 지정한 성분에는 거부 |
 | `prescribed` | 정적, 좌굴 | `{절점: {"uz": "2 mm", "ry": "0.01 rad"}}` |
 | `nodal_loads` | 정적, 좌굴 | 전역 축의 `[{"node": n, "force": [..], "moment": [..]}]`, 절점마다 한 항목 |

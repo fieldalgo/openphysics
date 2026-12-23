@@ -969,9 +969,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CONTACT-COARSE of mechanics.contact2d and contact3d (a patch of too few nodes): 138 and 62 until then.
     # W-ENCLOSURE-BALANCE of thermal.steady3d (a closed enclosure that loses heat): 140 and 64 until then.
     # W-CELLS-ACROSS of the 3D flow kinds (too few cells across a passage): 141 and 65 until then.
-    assert len(codes) == 142
+    # W-SMALL-STRAIN of the linear mechanics kinds and W-FEW-TIME-STEPS of mechanics.transient3d: 142 and 66 until then.
+    assert len(codes) == 144
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 66
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 68
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

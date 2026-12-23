@@ -136,6 +136,7 @@ The types read `youngs_modulus`, `poisson_ratio`, `shear_modulus`, `mass_density
 | Key | Types | Meaning |
 |---|---|---|
 | `held` | all | `{node: ["clamped"] or ["pinned"] or components}`, held at zero |
+| `accept` | all | `{"W-SMALL-STRAIN": "reason"}`: acknowledges the warning of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory), which `mechanics.frame3d` can give |
 | `springs` | all | `{node: {"uz": "5 kN/mm", "ry": "2 kN m"}}`: elastic supports in global axes (translational N/m, rotational N m per radian); refused on a held or prescribed component |
 | `prescribed` | static, buckling | `{node: {"uz": "2 mm", "ry": "0.01 rad"}}` |
 | `nodal_loads` | static, buckling | `[{"node": n, "force": [..], "moment": [..]}]` in global axes; one entry per node |
