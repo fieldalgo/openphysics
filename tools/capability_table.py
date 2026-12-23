@@ -417,6 +417,7 @@ INFRASTRUCTURE = {
     "interop": "export to other formats", "kernels": "element kernels", "materials": "material containers",
     "mesh": "2D meshes", "mesh3d": "3D meshes", "mode_coordinates": "mode post-processing",
     "mode_overlap": "mode post-processing", "pml": "perfectly matched layers", "postprocess": "post-processing",
+    "property_laws": "temperature laws of material properties (used by buoyant_flow)",
     "quadratic_mesh3d": "second-order 3D meshes", "section_convergence3d": "3D convergence helpers",
     "solver": "linear solvers",
 }
