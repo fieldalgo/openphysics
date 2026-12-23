@@ -5,6 +5,7 @@
 // Show model goes back to the model; a colour bar under it gives the range the colours span. The model tree and
 // the ribbon stay as they are while a result is shown.
 import {temperatureColor} from './workspace-model3d.mjs';
+import {acceptedWarning} from './workspace-cad-accept.mjs';
 
 const sig=v=>Number(Number(v).toPrecision(6));
 
@@ -17,6 +18,18 @@ export function staleResultText(status){
   ko:'이 결과는 모델의 이전 판(같은 형상)의 것입니다. 무엇이 바뀌었는지는 결과에 나옵니다.'};
 }
 
+/**
+ * The warnings the header of a result says before its title, [{kind, en, ko}], from the records the view draws
+ * (one, or two for a comparison): `accepted`, a body imported although the kernel's strict check fails it (version 16
+ * section 4.9), once per body. The slot also holds later warnings about how a result came about.
+ */
+export function resultWarnings(records){
+ const seen=new Set(),bodies=[];
+ for(const r of records??[])for(const b of Array.isArray(r?.accepted_bodies)?r.accepted_bodies:[])if(!seen.has(b.body)){seen.add(b.body);bodies.push(b);}
+ const accepted=bodies.length?acceptedWarning({accepted_bodies:bodies}):null;
+ return accepted?[{kind:'accepted',...accepted}]:[];
+}
+
 /** The CSS gradient of the map from lo to hi, as Studio's other colour bars draw it. */
 export function rampCss(lo,hi,color=temperatureColor){
  return 'linear-gradient(to right,'+[0,0.25,0.5,0.75,1].map(u=>lo+(hi-lo)*u)
@@ -24,11 +37,18 @@ export function rampCss(lo,hi,color=temperatureColor){
 }
 
 /**
- * The header of a result in the centre view: {stale, title, onModel, word, pick}. stale: staleResultText's
- * words or null; title: the run and the field, plain text; onModel: Show model. pick ({en, ko}) => text.
+ * The header of a result in the centre view: {stale, title, onModel, word, pick, records}. stale: staleResultText's
+ * words or null; title: the run and the field, plain text; onModel: Show model. pick ({en, ko}) => text. records:
+ * the run records drawn, whose warnings (resultWarnings) come first, each its own line, in #cad-result-warnings.
  */
-export function resultHead({stale=null,title,onModel,word,pick}){
+export function resultHead({stale=null,title,onModel,word,pick,records=[]}){
  const head=document.createElement('div');head.id='cad-result-head';head.className='cad-result-head';
+ const warnings=resultWarnings(records);
+ if(warnings.length){
+  const box=document.createElement('div');box.id='cad-result-warnings';box.setAttribute('role','note');
+  for(const w of warnings){const p=document.createElement('p');p.className='cad-result-warning';p.dataset.kind=w.kind;p.textContent=pick(w);box.append(p);}
+  head.append(box);
+ }
  if(stale){const p=document.createElement('p');p.id='cad-result-stale';p.setAttribute('role','status');p.textContent=pick(stale);head.append(p);}
  const line=document.createElement('p');line.className='cad-result-title';
  const name=document.createElement('strong');name.id='cad-result-title';name.textContent=title;
@@ -54,7 +74,7 @@ export function colourBar({lo,hi,unit,title,word,color=temperatureColor,loText=n
  * Draw a map of a run in the centre Graphics view, when this result holds it (workspace-cad-centre.mjs):
  * {kind, key, map, title, stale, word, render, viewers (the panel's kept viewers), surface (or null), legend
  * ({en, ko}), noSurface ({en, ko} said when there is nothing to draw), mapName, unit, classes {canvas, view,
- * legend}, aria, extra (elements under the legend)}. The header's Show model releases the view and draws again.
+ * legend}, aria, extra (elements under the legend), records (the run records drawn, for the header's warnings)}. The header's Show model releases the view and draws again.
  */
 export async function drawCentreMap(o){
  const {ownsCentre,centreOwner,releaseCentre}=await import('./workspace-cad-centre.mjs');
@@ -63,7 +83,7 @@ export async function drawCentreMap(o){
  const host=document.getElementById('canvas');
  if(!host||!ownsCentre(o.kind,o.key)||centreOwner().map!==o.map)return;
  const word=o.word,el=(tag,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;return n;};
- const head=resultHead({stale:o.stale??null,title:o.title,word,pick:t=>word(t.en,t.ko),onModel:()=>{releaseCentre(o.kind,o.key);o.render();}});
+ const head=resultHead({stale:o.stale??null,title:o.title,word,pick:t=>word(t.en,t.ko),records:o.records??[],onModel:()=>{releaseCentre(o.kind,o.key);o.render();}});
  const legend=el('p',o.classes.legend),view=el('div',o.classes.view);
  if(!o.surface){dropMapViewer(o.viewers,o.key);if(o.noSurface)cadText(legend,o.noSurface);host.replaceChildren(head,legend,...(o.extra??[]));return;}
  const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
