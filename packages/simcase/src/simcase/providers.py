@@ -408,6 +408,10 @@ _BUILTIN_MANIFEST = {
     # 2D electrochemistry: the electrolyte potential at the nodes (concentrations are saved per species by name)
     "electrochemistry2d": {"field": "electrochemistry", "engine": "galerkin", "process": "in_process",
                            "ports": [_out("electric_potential", "electric_potential", "V", "node")]},
+    # natural frequencies (the modes types) and load factors (the buckling types) of plates and shells
+    "mechanics_shell_modes": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                              "ports": [_out("frequency", "frequency", "Hz", "scalar"),
+                                        _out("load_factor", "load_factor", "1", "scalar")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",

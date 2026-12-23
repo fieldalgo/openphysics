@@ -308,3 +308,7 @@ from .topology2d_examples import TOPOLOGY_CANTILEVER2D
 EXAMPLES.update(topology_cantilever2d=TOPOLOGY_CANTILEVER2D)
 from .mechanics_cohesive2d_examples import COHESIVE_DOUBLE_CANTILEVER_BEAM
 EXAMPLES.update(cohesive_double_cantilever_beam=COHESIVE_DOUBLE_CANTILEVER_BEAM)
+from .mechanics_shell_modes_examples import (PLATE_MODES_SQUARE, PLATE_SHEAR_BUCKLING, SHELL_CYLINDER_BUCKLING,
+                                             SHELL_MODES_PANEL)
+EXAMPLES.update(plate_modes_square=PLATE_MODES_SQUARE, plate_shear_buckling=PLATE_SHEAR_BUCKLING,
+                shell_modes_panel=SHELL_MODES_PANEL, shell_cylinder_buckling=SHELL_CYLINDER_BUCKLING)

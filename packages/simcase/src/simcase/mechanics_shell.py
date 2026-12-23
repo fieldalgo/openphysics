@@ -167,7 +167,7 @@ def _entry(doc):
     return name, p, f"physics.{name}", p["type"]
 
 
-def _rectangle(doc, kind):
+def check_rectangle(doc, kind):
     """The rectangle checks (flat block or a homogeneous version 1 2d component compiled to it)."""
     from .steady_boundary_contract import rect_geometry_03
     base, flat, _depth = rect_geometry_03(doc)
@@ -254,14 +254,28 @@ def validate_shell(doc) -> None:
     if doc.si is None:
         _refuse(f"{PLATE} and {SHELL} read format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics",
                 "E-FORMAT")
+    kind = check_entry(doc, ENTRY_KEYS, PLATE)
+    check_study(doc, kind)
+
+
+def check_study(doc, kind) -> None:
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {kind} supports only {{"type": "single"}}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
+
+
+def check_entry(doc, entry_keys, *plates) -> str:
+    """Check the rectangle, section, supports and loads of a plate or shell physics entry and return its type;
+    ``entry_keys`` maps each type to the keys it takes and ``plates`` are the types that are plates."""
     doc.sole_physics()
     name, p, path, kind = _entry(doc)
     if not isinstance(name, str) or not name.isidentifier():
         _refuse("physics: name must be an identifier", path)
-    extra = sorted(set(p) - ENTRY_KEYS[kind])
+    extra = sorted(set(p) - entry_keys[kind])
     if extra:
         _refuse(f"{kind} does not take {extra[0]}", f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
-    _rectangle(doc, kind)
+    check_rectangle(doc, kind)
     layered = bool(p.get("layers"))
     if layered:
         for key in ("thickness", "youngs_modulus", "poisson_ratio"):
@@ -287,7 +301,7 @@ def validate_shell(doc) -> None:
                         f"{path}.{key}")
     if "shear_correction_factor" in p and not p["shear_correction_factor"] > 0:
         _refuse("must be positive", f"{path}.shear_correction_factor", "E-DOMAIN")
-    if kind == PLATE:
+    if kind in plates:
         supports = p.get("supports") or {}
         for group, keys in (("supports", supports), ("membrane_supports", p.get("membrane_supports") or {})):
             for side in keys:
@@ -325,19 +339,20 @@ def validate_shell(doc) -> None:
                 _refuse("give a nonzero direction [x, y, z]", f"{path}.material_axis")
         if "traction" in p and len(p["traction"]) != 3:
             _refuse("give the traction [x, y, z] (Pa per mid-surface area)", f"{path}.traction")
-        for side, comps in (p.get("held") or {}).items():
-            if side not in SIDES:
-                _refuse(f"a rectangle has the sides {list(SIDES)}", f"{path}.held.{side}", "E-SELECTION-UNKNOWN")
-            if not comps or ("clamped" in comps and len(comps) > 1) or len(set(comps)) != len(comps):
-                _refuse('give ["clamped"] or distinct components of ux, uy, uz, rx, ry, rz', f"{path}.held.{side}")
+        check_held(p, path, "held")
         for i, pf in enumerate(p.get("point_forces") or []):
             if len(pf["position"]) != 3 or len(pf["force"]) != 3:
                 key = "position" if len(pf["position"]) != 3 else "force"
                 _refuse("give [x, y, z]", f"{path}.point_forces[{i}].{key}")
-    if doc.si["study"] != {"type": "single"}:
-        _refuse(f'study: {kind} supports only {{"type": "single"}}', "study.type")
-    if doc.si["results"].get("plots"):
-        _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
+    return kind
+
+
+def check_held(p, path, key) -> None:
+    for side, comps in (p.get(key) or {}).items():
+        if side not in SIDES:
+            _refuse(f"a rectangle has the sides {list(SIDES)}", f"{path}.{key}.{side}", "E-SELECTION-UNKNOWN")
+        if not comps or ("clamped" in comps and len(comps) > 1) or len(set(comps)) != len(comps):
+            _refuse('give ["clamped"] or distinct components of ux, uy, uz, rx, ry, rz', f"{path}.{key}.{side}")
 
 
 # ----------------------------------------------------------------------------- the solves
@@ -422,7 +437,13 @@ def build_mesh(doc):
     if kind == PLATE:
         from .mechanics import build_rectangle
         return build_rectangle(doc)
+    return shell_mesh(doc)
+
+
+def shell_mesh(doc):
+    """The ``ShellMesh`` of a document with a ``surface``."""
     from galerkin.mesh import parametric_shell_mesh
+    name, p, path, kind = _entry(doc)
     u_range, v_range, _closed = surface_ranges(doc)
     nx, ny = (int(n) for n in doc.si["mesh"]["subdivision_count"])
     return parametric_shell_mesh(surface_map(p["surface"]), u_range=u_range, v_range=v_range, nx=nx, ny=ny)
@@ -440,23 +461,23 @@ def _vertex(mesh, position, where):
     return k
 
 
-def solver_inputs(doc, mesh):
-    """``(engine function name, keyword arguments)`` of the galerkin call for a validated document."""
-    name, p, path, kind = _entry(doc)
-    layered = bool(p.get("layers"))
-    kw = {}
-    if layered:
-        kw["layers"] = plies(doc)
+def section_inputs(doc) -> dict:
+    """The section's keyword arguments of a galerkin plate or shell solver: ``layers``, or E, nu and the thickness."""
+    p = _entry(doc)[1]
+    if p.get("layers"):
+        kw = {"layers": plies(doc)}
     else:
-        kw.update(youngs_modulus=float(p["youngs_modulus"]), poisson_ratio=float(p["poisson_ratio"]),
+        kw = dict(youngs_modulus=float(p["youngs_modulus"]), poisson_ratio=float(p["poisson_ratio"]),
                   thickness=float(p["thickness"]))
     if "shear_correction_factor" in p:
         kw["shear_correction_factor"] = float(p["shear_correction_factor"])
-    if "gauge_pressure" in p:
-        kw["gauge_pressure"] = float(p["gauge_pressure"])
-    for key in ("temperature_change", "temperature_gradient"):
-        if key in p:
-            kw[key] = float(p[key])
+    return kw
+
+
+def load_inputs(doc, mesh) -> dict:
+    """The loads' keyword arguments: pressure, temperatures, point forces at mesh vertices and traction."""
+    name, p, path, kind = _entry(doc)
+    kw = {key: float(p[key]) for key in ("gauge_pressure", "temperature_change", "temperature_gradient") if key in p}
     forces = {}
     for i, pf in enumerate(p.get("point_forces") or []):
         k = _vertex(mesh, pf["position"], f"{path}.point_forces[{i}].position")
@@ -465,18 +486,36 @@ def solver_inputs(doc, mesh):
         forces[k] = float(pf["force"]) if kind == PLATE else tuple(float(v) for v in pf["force"])
     if forces:
         kw["force"] = forces
-    if kind == PLATE:
-        kw["supports"] = dict(p["supports"])
-        if p.get("membrane_supports"):
-            kw["membrane_supports"] = dict(p["membrane_supports"])
-        return ("solve_laminated_plate" if layered else "solve_mindlin_plate"), kw
     if "traction" in p:
         kw["traction"] = tuple(float(v) for v in p["traction"])
-    if layered:
-        kw["material_axis"] = tuple(float(v) for v in p["material_axis"])
-    kw["held"] = {side: ("clamped" if list(comps) == ["clamped"] else tuple(comps))
-                  for side, comps in p["held"].items()}
-    return ("solve_laminated_shell" if layered else "solve_shell"), kw
+    return kw
+
+
+def plate_support_inputs(p) -> dict:
+    kw = {"supports": dict(p["supports"])}
+    if p.get("membrane_supports"):
+        kw["membrane_supports"] = dict(p["membrane_supports"])
+    return kw
+
+
+def held_inputs(holds) -> dict:
+    """galerkin's ``held`` of a document's ``{side: [components]}``."""
+    return {side: ("clamped" if list(comps) == ["clamped"] else tuple(comps)) for side, comps in holds.items()}
+
+
+def material_axis(p) -> dict:
+    return {"material_axis": tuple(float(v) for v in p["material_axis"])} if p.get("layers") else {}
+
+
+def solver_inputs(doc, mesh):
+    """``(engine function name, keyword arguments)`` of the galerkin call for a validated document."""
+    name, p, path, kind = _entry(doc)
+    layered = bool(p.get("layers"))
+    kw = {**section_inputs(doc), **load_inputs(doc, mesh)}
+    if kind == PLATE:
+        return ("solve_laminated_plate" if layered else "solve_mindlin_plate"), {**kw, **plate_support_inputs(p)}
+    return (("solve_laminated_shell" if layered else "solve_shell"),
+            {**kw, **material_axis(p), "held": held_inputs(p["held"])})
 
 
 def _engine(function):
@@ -521,6 +560,8 @@ class ShellRunResult:
     (``solved``: ``MindlinPlateResult``, ``LaminatedPlateResult`` or ``ShellResult``), the engine function and its
     keyword arguments."""
 
+    result_formats, field_layouts, fields = RESULT_FORMATS, FIELD_LAYOUTS, FIELDS
+
     def __init__(self, doc, mesh, solved, function, inputs, timings):
         self.doc = doc
         self.mesh = mesh
@@ -530,8 +571,8 @@ class ShellRunResult:
         self.timings = timings
         self.log = []
         self.physics_type = _entry(doc)[3]
-        self.result_format = RESULT_FORMATS[self.physics_type]
-        self.field_layout = FIELD_LAYOUTS[self.physics_type]
+        self.result_format = self.result_formats[self.physics_type]
+        self.field_layout = self.field_layouts[self.physics_type]
 
     def peak(self) -> float:
         s = self.solved
@@ -562,14 +603,26 @@ class ShellRunResult:
         kw = {k: self.inputs[k] for k in ("shear_correction_factor",) if k in self.inputs}
         return laminate_stiffness(self.inputs["layers"], **kw)
 
+    def engine(self) -> str:
+        return (f"galerkin.{'shell' if self.physics_type == SHELL else self.function.split('solve_')[1]}."
+                f"{self.function}")
+
+    def values(self) -> dict:
+        """The summary's own values of this kind of run."""
+        from .results_common import value_object as vo
+        s = self.solved
+        return {"strain_energy": vo(float(s.strain_energy), "strain_energy"),
+                "maximum_displacement": vo(self.peak(), "maximum_displacement"),
+                "reaction_force_total": [float(v) for v in np.atleast_1d(np.sum(np.asarray(s.reaction_force), axis=0))]}
+
     def summary(self) -> dict:
         from . import results_common
         vo = results_common.value_object
         doc = self.doc
         name, p, path, kind = _entry(doc)
         arrays = self.arrays()
-        fields = {k: {"quantity": FIELDS[k][0], "location": FIELDS[k][1], "shape": list(a.shape),
-                      "components": FIELDS[k][2]} for k, a in arrays.items()}
+        fields = {k: {"quantity": self.fields[k][0], "location": self.fields[k][1], "shape": list(a.shape),
+                      "components": self.fields[k][2]} for k, a in arrays.items()}
         maps = results_common.field_maps(fields)
         del maps["field_time_axes"]
         s = self.solved
@@ -578,16 +631,12 @@ class ShellRunResult:
                                             timing_=results_common.timing(self.timings["mesh"],
                                                                           self.timings["solve"])),
                   **maps,
-                  "engine": f"galerkin.{'shell' if kind == SHELL else self.function.split('solve_')[1]}."
-                            f"{self.function}",
+                  "engine": self.engine(),
                   "mesh": {"nodes": int(len(self.mesh.nodes)), "triangles": int(len(self.mesh.triangles)),
                            "edges": int(len(s.edges))},
                   "study": {"type": "single"},
-                  "strain_energy": vo(float(s.strain_energy), "strain_energy"),
-                  "maximum_displacement": vo(self.peak(), "maximum_displacement"),
-                  "reaction_force_total": [float(v) for v in np.atleast_1d(
-                      np.sum(np.asarray(s.reaction_force), axis=0))]}
-        if kind == SHELL:
+                  **self.values()}
+        if "surface" in p:
             result["surface"] = dict(p["surface"])
             if surface_ranges(doc)[2]:
                 result["mesh"]["closed"] = True
