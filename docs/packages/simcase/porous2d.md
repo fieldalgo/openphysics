@@ -57,7 +57,7 @@ There are two forms.
 | `gravitational_acceleration` | all | `["0 m/s^2", "-9.81 m/s^2"]`, the gravity part of the Darcy flux; needs `fluid_mass_density` |
 | `element_order` | Darcy types | `1` (default) or `2` |
 | `initial_pore_pressure` | transient, Biot | a constant, default `0 Pa` |
-| `time_integration` | transient, Biot | `"bdf2"` (default: one backward-Euler step, then BDF2, on a uniform grid) or `"backward_euler"` |
+| `time_integration` | transient, Biot | `"bdf2"` (default: one backward-Euler step, then BDF2, on a uniform grid: study times whose steps spread by more than 1e-12 of the largest are refused here, before meshing) or `"backward_euler"` |
 | `prescribed_displacement` | Biot | `{tag: {"x": value, "y": value}}`, at least one component per tag; the supports must hold both shifts and the rotation |
 | `traction` | Biot | `{tag: {"x": value, "y": value}}` (global components); on a component that the same tag prescribes, only a constant 0 |
 | `body_force_density` | Biot | `["0 N/m^3", "-18 kN/m^3"]` |
