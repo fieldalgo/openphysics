@@ -85,7 +85,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "thermal.phase_change2d", "thermal.buoyant2d",
             # the 3D run page checks the explicit dynamics kind through /api/model3d/check, outside this round trip
             "mechanics.explicit_dynamics3d",
-            # the species kind is a document for the command line and the API (simcase.species_transport2d)
+            # the species kind: the 2D physics page checks it through /api/physics2d/check, outside this round trip
             "species.transport2d",
             # phase-field fracture documents are for the command line and the API (simcase.mechanics_fracture2d)
             "mechanics.phase_field_fracture2d", "mechanics.laminate_damage2d",
