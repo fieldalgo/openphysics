@@ -335,8 +335,9 @@ locally, from the repository root:
 `model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs` or `open_document_browser.mjs` against a fresh server).
 
 Not in CI: `leave_page_browser.mjs` (leaving a page for another model loses nothing; 1 min) and `apply_browser.mjs` with
-`apply_documents.py` (every kind of document in other units: each form applied unchanged, each number changed once;
-271 documents). Run them after a change to a page's fields or to how a page is opened or left.
+`apply_documents.py` (every kind of document in other units and with accepted values: each form applied unchanged, each
+number changed once; 363 documents), and `workspace_inputs_browser.mjs` (the same for the optical, heat plate and Joule
+workspace; 1 min). Run them after a change to a page's fields or to how a page is opened or left.
 
 **Main-only jobs, one definition.** The jobs main pushes and manual dispatch run and pull requests
 do not are written only in `.github/workflows/main-only.yml` (`on: workflow_call`). `validate.yml`
