@@ -71,7 +71,7 @@ def test_the_stored_table_balances_the_parts(parts):
 
 
 def test_no_file_is_much_longer_than_a_part_of_the_suite():
-    # CI runs eighteen parts (.github/workflows/validate.yml) and assigns whole files, so a
+    # CI assigns whole files (twenty-eight parts on main, eighteen in python-full-suite.yml), so a
     # file far above an eighteenth of the suite would set the run's floor; split such a file instead.
     seconds = shard.load_durations()
     part = sum(seconds.values()) / 18
