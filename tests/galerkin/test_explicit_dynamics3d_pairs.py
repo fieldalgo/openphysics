@@ -188,3 +188,27 @@ def test_edge_to_edge_contact_is_not_detected_a_stated_limit():
                                       time=[0.0, 1e-4, 2e-4], contact=pairs)
     assert not np.any(r.contact_force) and not np.any(r.contact_energy)
     assert np.all(np.isnan(r.minimum_gap) | (r.minimum_gap > 0))
+
+
+def test_the_search_skin_gives_the_pairs_and_bits_of_a_search_every_step(monkeypatch):
+    # amendment 2, the search interval: the candidates kept from a search widened by the skin, tested again against
+    # each step's boxes, are those of a new search at every step it serves (checked), and the run is the same to
+    # the bit as with a search every step, with fewer searches (gate on D1 at 40 cells and D4 3 x 3 on 4 x 4:
+    # 2 searches against 2,391 and 2,780, the same per-step digest of pairs and forces)
+    from galerkin import _pair_contact as pcm
+    made = []
+    init = pcm.PairContact.__init__
+
+    def keep(self, *args, **kwargs):
+        init(self, *args, **kwargs)
+        made.append(self)
+
+    monkeypatch.setattr(pcm.PairContact, "__init__", keep)
+    monkeypatch.setattr(pcm, "CHECK_SKIN", True)
+    skin = cases.cubes(friction=0.3)
+    monkeypatch.setattr(pcm, "SKIN_SEARCH", False)
+    every = cases.cubes(friction=0.3)
+    assert made[0].skin_checks > 0 and made[0].searches < made[1].searches
+    assert made[1].skin_checks == 0
+    for key in ("linear", "angular", "angular_change", "angular_bound", "contact_energy_max", "energy"):
+        assert skin[key] == every[key]
