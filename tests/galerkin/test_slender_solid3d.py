@@ -17,6 +17,7 @@ from galerkin.adaptive_elasticity3d import solve_elasticity_adaptive_3d
 from galerkin.buckling3d import solve_linear_buckling_3d
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.prestressed_harmonic3d import solve_prestressed_harmonic_3d
 from galerkin.prestressed_modes3d import solve_prestressed_modes_3d
 from galerkin.random_vibration3d import solve_random_vibration_3d
 from galerkin.response_spectrum3d import DesignSpectrum, solve_response_spectrum_3d
@@ -183,6 +184,8 @@ SOLVERS = {
         m, temperature=np.full(m.num_nodes, 320.0), prescribed_displacement=u, **HOT),
     "prestressed modes": lambda m, u: solve_prestressed_modes_3d(m, prescribed_displacement=u, **DENSE, **WEIGHT),
     "modes without a prestress": lambda m, u: solve_prestressed_modes_3d(m, prescribed_displacement=u, **DENSE),
+    "prestressed harmonic": lambda m, u: solve_prestressed_harmonic_3d(
+        m, prescribed_displacement=u, frequency=[10.0], static_load=WEIGHT, **DENSE, **WEIGHT),
     "rotating modes": lambda m, u: solve_rotating_modes_3d(m, prescribed_displacement=u, angular_velocity=10.0, **SPIN, **WEIGHT),
     "Campbell diagram": lambda m, u: campbell_diagram_3d(m, prescribed_displacement=u, angular_velocity=[0.0, 10.0], **SPIN),
     "critical speeds": lambda m, u: critical_speeds(m, u),
