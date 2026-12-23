@@ -137,7 +137,8 @@ roof.summary()["strain_energy"]
 | `frame_transform` | (T, 3, 3) | — | 쉘: 각 면의 좌표계, 행 e₁, e₂, n |
 | `applied_force`, `reaction_force` | (N,) 또는 (N, 3) | N | 꼭짓점에서 |
 
-요약은 엔진 함수, 메시 개수, 변형 에너지, 가장 큰 변위, 반력 합과, 적층이면 층과 적층의 A, B, D, A_s
+요약은 엔진 함수, 메시 개수, 변형 에너지, 가장 큰 변위, 반력 합, `rounding_error_estimate`(반올림이 처짐과 회전에 아직 남긴 만큼의
+비, [판](../galerkin/mindlin_plate.md#풀이와-반올림))와, 적층이면 층과 적층의 A, B, D, A_s
 (`galerkin.laminated_plate.laminate_stiffness`)를 더합니다.
 
 ## 검증

@@ -116,7 +116,7 @@ class Model:
     local: np.ndarray | None  # shells: (T, 33, 36) map to the local unknowns
     membrane: bool            # in-plane displacement among the unknowns
     massless: int             # free unknowns without inertia (drilling where the surface is flat)
-    section: tuple = ()       # shells: per-facet A, B (scaled)
+    section: tuple = ()       # shells: per-facet A, B, D, A_s (scaled) and the element stiffness
 
     def assemble(self, element):
         d = self.element_dofs
@@ -337,8 +337,8 @@ def shell_model(mesh, *, held, held_vertices, isotropic=None, laminate=None):
     if isotropic is not None:
         e, nu, h, k = isotropic
         modulus = e
-        ke, local, _, a, _, _ = _sh.element_stiffness(geo, 1.0, nu, h / length, k)
-        a_t, b_t = np.broadcast_to(a, (nt, 3, 3)), np.zeros((nt, 3, 3))
+        ke, local, _, a, d, s = _sh.element_stiffness(geo, 1.0, nu, h / length, k)
+        a_t, b_t, d_t, s_t = np.broadcast_to(a, (nt, 3, 3)), np.zeros((nt, 3, 3)), d[None], s[None]
     else:
         layers, axis, k = laminate
         a, b, d, s, _, thermal = _sh.layer_section(layers, k)
@@ -355,7 +355,7 @@ def shell_model(mesh, *, held, held_vertices, isotropic=None, laminate=None):
     _, fixed, _ = _sh.constraint_rows(small, geo, held, None, held_vertices)
     _sh.check_rigid(geo, fixed)
     return Model("shell", geo, small, length, modulus, stiffness, _shell_basis(geo, fixed), dofs, local, True,
-                 _flat_drilling(geo, fixed), (a_t, b_t, ke))
+                 _flat_drilling(geo, fixed), (a_t, b_t, d_t, s_t, ke))
 
 
 # -- mass and geometric stiffness ----------------------------------------------------------------------------
@@ -407,7 +407,7 @@ def geometric_matrix(model, force):
 
 def membrane_force(model, x):
     """(T, 7, 3) scaled membrane force of a static shell solution x, in the facet frames."""
-    a_t, b_t, _ = model.section
+    a_t, b_t, *_ = model.section
     bb = bending_operator(model.geo.p2_gradients(SEVEN_RULE[0]))
     loc = np.einsum("tai,ti->ta", model.local, x[model.element_dofs])
     strain = np.einsum("tqai,ti->tqa", bb, loc[:, 15:27])
