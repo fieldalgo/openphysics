@@ -162,6 +162,26 @@ def _capacitance_matrix_3d():
     return capacitance_matrix_3d, dict(mesh=mesh, relative_permittivity=2., conductors={"hot": bottom}, ground=top)
 
 
+def _electroquasistatic(solver, dimension):
+    """One electroquasistatic solver of ``dimension``: plates on a small mesh."""
+    from galerkin import electroquasistatic, electroquasistatic3d
+    from galerkin.mesh import rectangle_mesh
+    if dimension == 2:
+        mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+        bottom, top, function = [0, 1, 2], [6, 7, 8], getattr(electroquasistatic, solver)
+    else:
+        mesh, bottom, top = _electrostatics_3d_inputs()
+        function = getattr(electroquasistatic3d, solver + "_3d")
+    kw = dict(mesh=mesh, relative_permittivity=2.0, electrical_conductivity=1e-9, ground=top)
+    if solver == "admittance_matrix":
+        return function, dict(kw, frequency=50.0, conductors={"hot": bottom})
+    kw["conductors"] = {"hot": (bottom, 1.0)}
+    if solver == "solve_harmonic_electroquasistatic":
+        return function, dict(kw, frequency=50.0)
+    return function, dict(kw, time=[0.0, 1e-3], initial_free_charge_density=1e-9,
+                          initial_electric_potential=[0.0] * len(mesh.nodes))
+
+
 def _open_shell_inputs():
     """An icosahedral shell between radii 0.5 and 1 (one layer of prisms, three tetrahedra each)."""
     import numpy as np
@@ -3094,6 +3114,11 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.electric3d:solve_steady_electric_3d": _steady_electric_3d,
                 "galerkin.electrostatics3d:solve_electrostatics_3d": _electrostatics_3d,
                 "galerkin.electrostatics3d:capacitance_matrix_3d": _capacitance_matrix_3d,
+                **{f"galerkin.electroquasistatic{module}:{name}{suffix}":
+                   (lambda name=name, dimension=dimension: _electroquasistatic(name, dimension))
+                   for module, suffix, dimension in (("", "", 2), ("3d", "_3d", 3))
+                   for name in ("solve_harmonic_electroquasistatic", "admittance_matrix",
+                                "solve_transient_electroquasistatic")},
                 "galerkin.electrostatics3d_open:solve_electrostatics_3d_open": _electrostatics_3d_open,
                 "galerkin.electrostatic_force:solve_electrostatic_force": _electrostatic_force,
                 "galerkin.electrostatic_force:solve_electrostatic_force_3d": _electrostatic_force_3d,
