@@ -6,15 +6,21 @@
 열전 냉각기나 발전 소자의 온도, 전위, 단자 전류와 전압, 양쪽에서 드나드는 열량을 줍니다.
 
 ```python
-from galerkin.thermoelectric3d import SeebeckModel, solve_steady_thermoelectric_3d
+import numpy as np
+from galerkin import box_mesh
+from galerkin.thermoelectric3d import solve_steady_thermoelectric_3d
 
+mesh = box_mesh(1.6e-3, 0.4e-3, 0.4e-3, 16, 4, 4)            # x 방향 다리 하나. 양끝 면은 "x0"와 "x1"
+held = {int(n): T for tag, T in (("x0", 280.0), ("x1", 300.0)) for n in np.unique(mesh.tagged_faces[tag])}
 result = solve_steady_thermoelectric_3d(
     mesh, electrical_conductivity=1e5, thermal_conductivity=1.5, seebeck_coefficient=2e-4,
-    prescribed_temperature={**cold_nodes, **hot_nodes}, initial_temperature=300.0,
-    prescribed_electric_potential={"hot": 0.0}, inward_current={"cold": 0.5})
-result.reaction_heat_rate_on("cold")        # 찬 쪽에서 빼내는 열(W)
+    prescribed_temperature=held, initial_temperature=300.0,
+    prescribed_electric_potential={"x1": 0.0}, inward_current={"x0": 0.5})
+print(result.reaction_heat_rate_on("x0"))    # 찬 쪽에서 빼내는 열 0.0125 W
+print(result.inward_electric_power)          # 공급한 전력 0.027 W
 ```
 
+두 값은 물성이 상수인 다리의 닫힌 해와 같습니다. S T_c I − I²R/2 − K ΔT와 I²R + S ΔT I이고, R = L/(σA), K = kA/L입니다.
 실행 예제는 [`thermoelectric_cooler_3d.py`](../../../../../../examples/galerkin/thermoelectric_cooler_3d.py)입니다.
 구리판 사이에 둔 다리 하나를 풉니다. 같은 풀이의 JSON 문서는 [`thermoelectric.steady3d`와
 `thermoelectric.transient3d`](../simcase/thermoelectric3d.md)입니다.
