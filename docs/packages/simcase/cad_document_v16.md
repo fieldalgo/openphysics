@@ -425,7 +425,10 @@ result of that document says so.
   importing a file of several solids, Studio writes it only on the imports whose solids need it. The key is part of the document, so it is
   in every mesh key and every record of a run that uses the body, as the document holds it.
 - **Every result says so.** The replay's reply gives such a body `accepted` (its `tests`), and every record of a run
-  in which a body was accepted gains `accepted_bodies`: a list of `{"body", "tests"}`, absent when no body was. Studio shows the warning
+  in which a body was accepted gains `accepted_bodies`: a list of `{"body", "tests"}`, absent when no body was.
+  It is the record's last top-level key, on every kind of CAD record (each sweep point's record when its own
+  document holds an accepted body); `body` names the body as the record names bodies elsewhere, the qualified
+  `<instance>:<body>` in an assembly, one entry for each instance of an accepted part body. Studio shows the warning
   beside the run's results. A record of a run without the key is unchanged.
 - **A repair first.** A `repair` (section 5.1) may still follow the import; the key accepts only what the file's
   solid fails as read.
