@@ -64,6 +64,7 @@ _SURFACE_TENSION_FORCES = ("laplace_beltrami", "balanced")
 _REDISTANCE_WHEN = ("always", "gradient")
 _CLOSEST_BAND = 3.0               # p2_closest: dofs within 3 eps of the contour
 _CLOSEST_ITERATIONS = 8
+_RELOCATIONS = 3                  # p2_closest: re-solves on the element that holds the point (amendment 4)
 _BLEND_DECADES = 2.0              # p2_closest: the quality range over which d_P2 blends into the polygon distance
 _GRADIENT_RANGE = 0.2             # redistance_when="gradient": redistance when max | |grad phi| - 1 | in band > this
 _NORMAL_FLOOR = 1e-8              # relative to the median |grad phi| in the band
@@ -278,6 +279,16 @@ class _Space:
         _parent, _tri, seg_parent, seg = self.pieces(phi)
         return self.physical(seg_parent, seg)
 
+    def vertex_elements(self):
+        """For each mesh vertex, the set of elements that contain it (built once)."""
+        if getattr(self, "_vertex_elements", None) is None:
+            around = [set() for _ in range(self.n1)]
+            for t, tri in enumerate(self.mesh.triangles.tolist()):
+                for v in tri:
+                    around[v].add(t)
+            self._vertex_elements = around
+        return self._vertex_elements
+
     def curvature(self, phi):
         """kappa_h (T, Q): the divergence of the L2 projection onto P2 of the unit normal grad phi / |grad phi|. The
         normal is set to zero where |grad phi| is below 1e-8 times its median over the band |phi| < eps (a drop's
@@ -382,42 +393,75 @@ def _closest_p2(space, phi, band):
     sel = np.flatnonzero(dist < band)
     if not len(sel):
         return dist, 0
-    e = element[sel]
-    V = space.vertices[e]                                                   # (P, 3, 2)
-    Jinv = np.linalg.inv(np.stack([V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]], axis=2))
-    dlam = space.lambda_gradients[e]                                        # (P, 3, 2)
-    coef = phi[space.space.cells[e]]                                        # (P, 6)
+    e = element[sel].copy()
     xs, p0 = x[sel], start_point[sel]
+    tri = space.mesh.triangles
 
-    def value_gradient(q):
-        l12 = np.einsum("pab,pb->pa", Jinv, q - V[:, 0])
-        lam = np.stack([1 - l12[:, 0] - l12[:, 1], l12[:, 0], l12[:, 1]], axis=1)
-        N = np.concatenate([lam*(2*lam - 1)] + [4*lam[:, [i]]*lam[:, [j]] for i, j in _p2.LOCAL_EDGES], axis=1)
-        G = [(4*lam[:, [i]] - 1)*dlam[:, i] for i in range(3)]
-        G += [4*(lam[:, [j]]*dlam[:, i] + lam[:, [i]]*dlam[:, j]) for i, j in _p2.LOCAL_EDGES]
-        return np.sum(coef*N, axis=1), np.einsum("pk,pkd->pd", coef, np.stack(G, axis=1))
+    def newton(elems, start, target):
+        """Closest-point Newton on p - x + mu grad phi(p) = 0, phi(p) = 0 on each element's quadratic (its Hessian is
+        constant); returns p, phi(p), grad phi(p) and p's barycentrics in the element."""
+        V = space.vertices[elems]                                           # (P, 3, 2)
+        Jinv = np.linalg.inv(np.stack([V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]], axis=2))
+        dlam = space.lambda_gradients[elems]                                # (P, 3, 2)
+        coef = phi[space.space.cells[elems]]                                # (P, 6)
 
-    # Newton on p - x + mu grad phi(p) = 0, phi(p) = 0; the element Hessian of a quadratic is constant
-    hess = [4*np.einsum("pa,pb->pab", dlam[:, i], dlam[:, i]) for i in range(3)]
-    hess += [4*(np.einsum("pa,pb->pab", dlam[:, i], dlam[:, j]) + np.einsum("pa,pb->pab", dlam[:, j], dlam[:, i]))
-             for i, j in _p2.LOCAL_EDGES]
-    H = np.einsum("pk,kpab->pab", coef, np.array(hess))                     # (P, 2, 2)
-    p = p0.copy()
-    f, g = value_gradient(p)
-    mu = np.sum((xs - p)*g, axis=1)/np.maximum(np.sum(g*g, axis=1), np.finfo(float).tiny)
-    eye = np.eye(2)[None]
-    for _ in range(_CLOSEST_ITERATIONS):
-        J = np.zeros((len(p), 3, 3))
-        J[:, :2, :2] = eye + mu[:, None, None]*H
-        J[:, :2, 2] = g
-        J[:, 2, :2] = g
-        rhs = -np.concatenate([p - xs + mu[:, None]*g, f[:, None]], axis=1)
-        ok = np.abs(np.linalg.det(J)) > np.finfo(float).tiny
-        step = np.zeros_like(rhs)
-        step[ok] = np.linalg.solve(J[ok], rhs[ok][..., None])[..., 0]
-        p = p + step[:, :2]
-        mu = mu + step[:, 2]
-        f, g = value_gradient(p)
+        def bary(q):
+            l12 = np.einsum("pab,pb->pa", Jinv, q - V[:, 0])
+            return np.stack([1 - l12[:, 0] - l12[:, 1], l12[:, 0], l12[:, 1]], axis=1)
+
+        def value_gradient(q):
+            lam = bary(q)
+            N = np.concatenate([lam*(2*lam - 1)] + [4*lam[:, [i]]*lam[:, [j]] for i, j in _p2.LOCAL_EDGES], axis=1)
+            G = [(4*lam[:, [i]] - 1)*dlam[:, i] for i in range(3)]
+            G += [4*(lam[:, [j]]*dlam[:, i] + lam[:, [i]]*dlam[:, j]) for i, j in _p2.LOCAL_EDGES]
+            return np.sum(coef*N, axis=1), np.einsum("pk,pkd->pd", coef, np.stack(G, axis=1))
+
+        hess = [4*np.einsum("pa,pb->pab", dlam[:, i], dlam[:, i]) for i in range(3)]
+        hess += [4*(np.einsum("pa,pb->pab", dlam[:, i], dlam[:, j]) + np.einsum("pa,pb->pab", dlam[:, j], dlam[:, i]))
+                 for i, j in _p2.LOCAL_EDGES]
+        H = np.einsum("pk,kpab->pab", coef, np.array(hess))                 # (P, 2, 2)
+        q = start.copy()
+        f, g = value_gradient(q)
+        mu = np.sum((target - q)*g, axis=1)/np.maximum(np.sum(g*g, axis=1), np.finfo(float).tiny)
+        eye = np.eye(2)[None]
+        for _ in range(_CLOSEST_ITERATIONS):
+            J = np.zeros((len(q), 3, 3))
+            J[:, :2, :2] = eye + mu[:, None, None]*H
+            J[:, :2, 2] = g
+            J[:, 2, :2] = g
+            rhs = -np.concatenate([q - target + mu[:, None]*g, f[:, None]], axis=1)
+            ok = np.abs(np.linalg.det(J)) > np.finfo(float).tiny
+            step = np.zeros_like(rhs)
+            step[ok] = np.linalg.solve(J[ok], rhs[ok][..., None])[..., 0]
+            q = q + step[:, :2]
+            mu = mu + step[:, 2]
+            f, g = value_gradient(q)
+        return q, f, g, bary(q)
+
+    p, f, g, lam = newton(e, p0, xs)
+    # relocate (stage 3 amendment 4): a point that left its element is solved again on the element holding it
+    around = space.vertex_elements()
+    for _ in range(_RELOCATIONS):
+        out = np.flatnonzero(np.all(np.isfinite(p), axis=1) & (lam.min(axis=1) < -1e-10))
+        if not len(out):
+            break
+        moved = []
+        for k in out.tolist():
+            best, best_min = e[k], lam[k].min()
+            for cand in set().union(*(around[v] for v in tri[e[k]].tolist())):
+                Vc = space.vertices[cand]
+                l12 = np.linalg.solve(np.stack([Vc[1] - Vc[0], Vc[2] - Vc[0]], axis=1), p[k] - Vc[0])
+                m = min(1 - l12.sum(), l12[0], l12[1])
+                if m > best_min:
+                    best, best_min = cand, m
+            if best != e[k]:
+                e[k] = best
+                moved.append(k)
+        if not moved:
+            break
+        moved = np.array(moved)
+        pm, fm, gm, lm = newton(e[moved], p[moved], xs[moved])
+        p[moved], f[moved], g[moved], lam[moved] = pm, fm, gm, lm
     r = xs - p
     rn = np.linalg.norm(r, axis=1)
     gn = np.maximum(np.linalg.norm(g, axis=1), np.finfo(float).tiny)
