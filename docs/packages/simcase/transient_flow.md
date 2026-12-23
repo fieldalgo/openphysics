@@ -71,6 +71,15 @@ time table, and it runs 10 steps to 0.5 s in about 8 s.
   step whose Newton iteration does not converge is refused, `E-DOMAIN` at the physics entry, with the instant and
   the engine's residuals.
 
+## Mesh once, solve on it (Python)
+
+For `flow.transient_navier_stokes2d`, `simcase.transient_flow2d_mesh(doc)` returns `(mesh, {region: material})`, the
+region mesh `run` meshes (before its corner split), and `simcase.solve_transient_flow2d(doc, meshed)` solves on it:
+the corner split, galerkin's time steps and the result, equal to `run`'s arrays bit for bit
+(`tests/simcase/test_transient_flow2d_exports.py`); the summary differs only in its wall times. A boundary name
+without mesh edges is refused by both, as by `run`, and another kind is refused at its type. The 3D kind has no such
+pair.
+
 ## Results
 
 `fields.npz` holds:
