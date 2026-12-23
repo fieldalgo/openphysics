@@ -101,3 +101,23 @@ def test_refusals():
     with pytest.raises(TypeError):
         linear_cell_stiffness(mesh, stress, youngs_modulus="1 GPa", poisson_ratio=.3, plane="stress")
     assert linear_cell_stiffness(mesh, stress, youngs_modulus=1.0, poisson_ratio=.3, plane="stress")[0].deflection_ratio == 1.0
+
+
+def test_a_body_that_moves_without_strain_is_not_judged():
+    """Two separate bars: one only moves, the other bends. The rounding of the first one's stress gives no ratio, with the bent bar
+    beside it or, given the displacement, alone."""
+    one = rectangle_mesh(10.0, 1.0, 20, 2)
+    count = len(one.nodes)
+    both = Mesh(np.vstack([one.nodes, one.nodes + [0, 5]]), np.vstack([one.triangles, one.triangles + count]),
+                {**one.boundary, **{f"upper {side}": nodes + count for side, nodes in one.boundary.items()}})
+    left, right = (np.unique(one.boundary_edges[side]) for side in ("left", "right"))
+    moved = {(int(k), c): .3 for k in left for c in (0, 1)}
+    bent = {(int(k) + count, c): value for nodes, value in ((left, 0.0), (right, -.1)) for k in nodes for c in (0, 1) if c or not value}
+    steel = {"youngs_modulus": 200e9, "poisson_ratio": .3, "plane": "stress"}
+    r = solve_elasticity(both, prescribed_displacement={**moved, **bent}, **steel)
+    worst, still = linear_cell_stiffness(both, r.stress, **steel)
+    assert worst.cells.min() == len(one.triangles) and worst.deflection_ratio == pytest.approx(.51, abs=.02)
+    assert still.deflection_ratio == 1 and still.stress > 0
+    r = solve_elasticity(one, prescribed_displacement=moved, **steel)
+    assert linear_cell_stiffness(one, r.stress, **steel)[0].deflection_ratio < .9
+    assert linear_cell_stiffness(one, r.stress, displacement=r.displacement, **steel)[0].deflection_ratio == 1
