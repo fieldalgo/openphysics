@@ -128,7 +128,8 @@
       "galerkin.drucker_prager3d",
       "galerkin.finite_strain_plasticity3d",
       "galerkin.explicit_dynamics3d",
-      "galerkin.phase_field_fracture2d"
+      "galerkin.phase_field_fracture2d",
+      "galerkin.phase_field_fracture3d"
     ],
     "refsol": [
       "refsol",
