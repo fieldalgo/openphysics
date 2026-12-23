@@ -149,7 +149,9 @@ the incoming stream, so it can warn earlier than the incoming stream would say: 
 the run warns at 2 ms already (the held structure has formed: shock at 0.978 m, exact 0.967 m; from the incoming
 stream the shock should have moved only 0.033 m, less than two cells), against the prediction written before the
 run, which said it would not. **Blind spot:** where the gas next to the exit gives two cells or less, a held shock is
-not warned; it cannot be told from one that moves.
+not warned; it cannot be told from one that moves. The rule counts time from the start of the run, so a run
+restarted from a held state is not warned if it is shorter than the time the driven shock needs for two cells,
+2 √(2 A) / ((M_s − M_k) c_k) (in the review's case about eight cell widths over the sound speed).
 
 This rule replaced two earlier forms that were silent on held shocks: the shock pressure of the gas within two
 layers (the held shock over-expands that gas: Mach 2.56 at 0.68 of the inflow pressure next to it, so its own shock
