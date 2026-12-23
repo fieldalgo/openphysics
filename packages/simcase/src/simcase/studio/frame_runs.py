@@ -34,9 +34,11 @@ import base64
 import copy
 import hashlib
 import json
+import logging
 import multiprocessing
 import threading
 import time
+import traceback
 import uuid
 
 import numpy as np
@@ -49,6 +51,8 @@ from simcase import Document, DocumentError, frame_member_axes, frame_model
 from .bodies import RequestRefused, exact_json, read_envelope
 
 router = APIRouter()
+_log = logging.getLogger("simcase.studio")
+TRACEBACK_CHARS = 8000       # the end of a child's traceback the server logs
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 RECORD = "studio-frame-run-v1"
 STATIC, MODES, BUCKLING = "mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"
@@ -302,6 +306,15 @@ def record_of(run_id, doc_tree, body, seconds=None, keep_size=False) -> dict:
     return {**out, "_text": text} if keep_size else out
 
 
+def logged(run_id, body: dict) -> dict:
+    """A child's answer without its traceback, which goes to the server log (the reply says to look there)."""
+    body = dict(body)
+    trace = body.pop("traceback", None)
+    if trace is not None:
+        _log.error("3D frames run %s failed unexpectedly (%s):\n%s", run_id, body.get("type"), trace)
+    return body
+
+
 # ----------------------------------------------------------------------------- the child
 
 def child(doc, conn) -> None:
@@ -323,9 +336,10 @@ def child(doc, conn) -> None:
     except DocumentError as exc:
         conn.send(("refused", {"detail": str(exc), "code": getattr(exc, "code", None),
                                "path": getattr(exc, "path", None)}))
-    except Exception as exc:          # noqa: BLE001 - Studio's policy: a fixed message, the type kept
+    except Exception as exc:          # noqa: BLE001 - Studio's policy: a fixed message, the type kept, the traceback logged
         conn.send(("failed", {"detail": "The run failed unexpectedly; see the server log.", "code": None,
-                              "path": None, "type": type(exc).__name__, "message": str(exc)[:500]}))
+                              "path": None, "type": type(exc).__name__, "message": str(exc)[:500],
+                              "traceback": traceback.format_exc()[-TRACEBACK_CHARS:]}))
     finally:
         conn.close()
 
@@ -411,7 +425,7 @@ class FrameRuns:
                             run.status, run.error = "failed", {"detail": exc.message, "code": exc.code,
                                                                "path": exc.path}
                     else:
-                        run.status, run.error = "failed", body
+                        run.status, run.error = "failed", logged(run.id, body)
                 return
         finally:
             conn.close()
