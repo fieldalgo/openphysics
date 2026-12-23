@@ -213,6 +213,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-CAVITY-SCALE` | 공진기 크기 × 목표 주파수 / c가 0.1..100 밖 |
 | `W-DEPTH-RATIO` | 깊이와 면내 대각선의 비가 1e-6..1e6 밖 |
 | `W-MESHER-MISSING` | `simcase validate`에서만: `3d` 구성 요소가 `layers` 한 벌이 아니어서 meshloom이 필요한데 설치되어 있지 않음. `run`은 거부함. 종료 코드는 0 그대로(다른 경고처럼 `--strict`에서는 3). 단순한 상자면 meshloom 없이 되는 `layers` 피처를 문구에 적음 |
+| `W-MESH-CHANGE` | `results.mesh_check`가 있는 결과의 변위(강체 운동을 넣거나 뺀 채로)나 온도가 두 격자 사이에서 5 % 넘게 달라짐: 격자가 옳다고 확인되지 않음. `mesh.subdivision_count` 경로에서 다음에 시도할 격자를 알림([판과 쉘](mechanics_shell.md#메시가-충분히-고운가), [열·탄성 직사각형](mesh_check.md)) |
 | `W-CELSIUS-AS-KELVIN` | 다른 절대 온도가 250 K 이상인데 K나 mK로 쓴 절대 온도가 150 K 미만 |
 | `E-TEMPERATURE-NONPOSITIVE` | 과도 3D 결과의 풀이 온도가 0 K 이하. 돌려주기 전에 `physics.<name>`에서 거부하며, 메시지는 가장 낮은 값, 그 시각, 그 절점 위치를 알림(유한하지 않은 온도는 그 전에 `E-CONTRACT`로 거부) |
 | `W-PHASE-STEP` | 한 걸음 안에서 절점(영역 형식에서는 녹는 영역의 절점)의 5 %보다 많이 완전 고체에서 완전 액체로(또는 그 반대로) 바뀐 `thermal.phase_change2d` 결과. `study.time`에서, 가장 나쁜 걸음의 끝 시각과 비율, 5 %를 넘은 걸음 수를 밝힘([상변화](thermal_phase_change2d.md#결과)) |
