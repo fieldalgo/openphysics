@@ -256,10 +256,10 @@ not run it. It has five parts, run in parallel:
 | Job | Platform | What it checks |
 |---|---|---|
 | `linux-py312` | Ubuntu 24.04 | License, release-version, changelog fragment, meshloom kernel and Markdown link checks; fast preflight groups; all nine distributions; Studio Node checks; one steady, transient and region Studio resource observation each |
-| `linux-py312-tests` | Ubuntu 24.04, eighteen jobs | The full source suite with the pinned RII database, in eighteen time-balanced parts run at the same time |
-| `installed-tests` | Ubuntu 24.04, eighteen jobs | Every Python test in `tests/` against all nine wheels, built from sdists and installed with all their extras outside the checkout, in eighteen time-balanced parts run at the same time |
+| `linux-py312-tests` | Ubuntu 24.04, eighteen jobs | The source suite with the pinned RII database, in eighteen time-balanced parts run at the same time: every test on main pushes and manual dispatch; on pull requests without the tests that take 30 s or longer (the fast tier, below) |
+| `installed-tests` | Ubuntu 24.04, eighteen jobs; main pushes and manual dispatch only | Every Python test in `tests/` against all nine wheels, built from sdists and installed with all their extras outside the checkout, in eighteen time-balanced parts run at the same time |
 | `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), acoustics independent-assembly, fiber-reference, length-unit independence and semiconductor drift-diffusion tests under two forced OpenBLAS kernels |
-| `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, three jobs each | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout. Each OS runs the workspace session, the independent optical browser scenarios, and the other consumer checks in parallel. The Windows and macOS consumer jobs then install the pinned `gmsh` wheel (`--gmsh`, check `installed-gmsh`), audit the licenses again and run gmshio's Gmsh cases with real Gmsh, with the wheel not on PATH and the temporary folder (`%TEMP%`, `TMPDIR`) under a folder name that is not ASCII; each fails on any skip |
+| `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, three jobs each; main pushes and manual dispatch only | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout. Each OS runs the workspace session, the independent optical browser scenarios, and the other consumer checks in parallel. The Windows and macOS consumer jobs then install the pinned `gmsh` wheel (`--gmsh`, check `installed-gmsh`), audit the licenses again and run gmshio's Gmsh cases with real Gmsh, with the wheel not on PATH and the temporary folder (`%TEMP%`, `TMPDIR`) under a folder name that is not ASCII; each fails on any skip |
 | `pyodide-smoke` | Ubuntu 24.04; not needed by `tests` | One small meshine and galerkin case under Pyodide (CPython on wasm32, where NumPy's index type is 32-bit) in Node, compared with the same case under the job's Python (browser-runtime smoke check, below) |
 | `studio-3d-faces-browser` | Ubuntu 24.04 | The faces of fixed temperatures and named selections on the Studio 3D page, in Chromium through the pinned Playwright against a local Studio (`tools/studio_browser/model3d_faces_browser.mjs`), then the 3D model builder, heat and browser recovery checks (`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`), each against its own Studio (Studio 3D faces browser check, below) |
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, four jobs; main pushes and manual dispatch only | meshloom's V26 in full: C1–C9 at h = 0.1, C3 included, with one abi3 wheel on Python 3.12 and 3.15, and the two Pythons' digests compared |
@@ -278,7 +278,7 @@ succeed (all eighteen jobs of each split part, all nine installed-platform jobs 
 pushes and manual dispatch it also needs the job `main-only` to succeed: it calls
 `.github/workflows/main-only.yml` (the three meshloom V26 jobs, the fifteen `geometry3d-full-*` jobs, the five solver-gate jobs
 `heat3d-solver-gates`, `heat3d-solver-hard`, `elastic3d-solver-gates`, `elastic3d-amg-gates` and `electrostatics3d-gates`, `studio-mesh3d-w8`, `studio-stress3d-caps` and `galerkin-order-gates`), whose own gate job fails unless every one of them succeeded. On pull requests
-`main-only` does not run, and `tests` needs it skipped. Every change, including documentation, needs it.
+`main-only`, `installed-tests` and `installed-platforms` do not run, and `tests` needs all three skipped. Every change, including documentation, needs it.
 `pyodide-smoke` is not among the jobs `tests` needs: its result shows on the pull request and does
 not block it.
 
@@ -477,6 +477,29 @@ other parts. To run a part locally:
 
 ```bash
 PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/18
+```
+
+**The fast tier of pull requests.** On a pull request the source parts run with `--fast`, which
+leaves out the tests listed in `tools/shards/slow_tests.json`: those whose mean time over three main
+runs was 30 seconds or longer (293 of about 30,000 tests, about 70% of the suite's time). Nothing is
+skipped for good: the main push run after landing runs every test of the suite, the installed parts on Linux,
+the installed-package checks on Linux, macOS and Windows and the `main-only` jobs. A test that is not in the list runs, so a new test always does. So does every
+test of a test file that the pull request changes (`--changed-files=PATH`); a change to package code alone
+does not bring its slow tests back, so run those that cover it locally and name them in the pull
+request. A failure that only a slow test or an installed package shows appears on `main`: fix or revert
+it before releasing that state. Release only a `main` commit whose own push run passed: the `Release`
+workflow accepts any passed run of `validate.yml` on the commit and does not check that it was the full
+one. To run the fast tier locally, or every test on a branch in CI:
+
+```bash
+PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --fast
+gh workflow run validate.yml --ref <branch>
+```
+
+Rebuild the list from complete main runs, each run's source JUnit files in its own folder:
+
+```bash
+python tools/shards/openphysics_shard.py --slow-tests run-1 run-2 run-3 --limit 30 --source "<runs>"
 ```
 
 On 2026-12-04 the weights were extended with all 18 source and 18 installed parts from each
