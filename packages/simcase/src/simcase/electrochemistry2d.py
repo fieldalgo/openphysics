@@ -565,16 +565,29 @@ def _next_step(_kwargs=None) -> str:
 
 
 #: the words of a refusal whose first step stopped twice: from the initial state, and from the steady start
-RESTARTED = ("The first step stopped from the initial state (each porous solid at 0 V{first}) and again from each porous "
-             "solid at its collector's potential, or else U plus the electrolyte's start: the start is not what stops it. ")
+RESTARTED = ("The first step stopped from the initial state (each porous solid at 0 V{first}) and again from the "
+             "zero-overpotential start (each porous solid at its collector's potential, or else U plus the "
+             "electrolyte's start). ")
+#: the words of a refusal whose restarted first step reached a clearly negative concentration
+RESTARTED_NEGATIVE = ("The first step stopped from the initial state (each porous solid at 0 V{first}); from the "
+                      "zero-overpotential start it converged to a clearly negative concentration, which is refused. ")
+#: the next step of each reason the engine gives for a stop
+NEXT_STEPS = {
+    "negative-concentration": "Next step: take smaller first steps: put the first study time closer to 0",
+    "rounding": ("Next step: measure the potentials from a nearby level (an equilibrium potential and its collector "
+                 "lowered together), or ask for a larger current"),
+}
 
 
 def _advice(exc, _kwargs=None):
     """The next step of a stop refusal, after the words of the restart when the first step was restarted."""
+    reason = getattr(exc, "reason", None)
+    step = NEXT_STEPS.get(reason) or _next_step()
     if not getattr(exc, "first_step_restarted", False):
-        return _next_step()
+        return step
     first = getattr(exc, "first_attempt", "")
-    return RESTARTED.format(first=f": {first}" if first else "") + _next_step()
+    words = RESTARTED_NEGATIVE if reason == "negative-concentration" else RESTARTED
+    return words.format(first=f": {first}" if first else "") + step
 
 
 def _stopped(doc, path, exc, kwargs=None):
@@ -802,6 +815,10 @@ class Electrochemistry2DRunResult:
         return species_balance(self.solver_arguments, self.final)
 
     def flag_negative_concentration(self):
+        """W-NEGATIVE-CONCENTRATION for each species that falls below zero. In a transient run whose step falls below
+        the engine's NEGATIVE_STEP times the largest initial concentration, the advice adds smaller steps: the
+        backward-Euler step may have several solutions."""
+        import galerkin.electrochemistry as ec
         from physmat.units import Diagnostic
         states = self.solved.states if self.transient else (self.solved,)
         low = {}
@@ -809,21 +826,26 @@ class Electrochemistry2DRunResult:
             for nm, c in state.concentration.items():
                 low[nm] = min(low.get(nm, math.inf), float(np.min(c)))
         from .diagnostics import acknowledge
+        largest = (max(float(np.max(np.abs(c))) for c in states[0].concentration.values())
+                   if self.transient and states[0].concentration else math.inf)
         name = common.entry(self.doc)[0]
         reason = (self.doc.data["physics"][name].get("accept") or {}).get("W-NEGATIVE-CONCENTRATION")
         for nm, value in low.items():
             if value < 0:
+                steps = ("; or the time step may have several solutions: take smaller steps"
+                         if value < -ec.NEGATIVE_STEP * largest else "")
                 found = Diagnostic("W-NEGATIVE-CONCENTRATION", f"physics.{name}.species.{nm}",
                                    f"the solved concentration of {nm!r} falls to {value:.6g} mol/m^3 (below zero); P1 "
                                    "transport without upwinding can undershoot: refine the mesh where the potential "
-                                   "or the concentration changes fast")
+                                   f"or the concentration changes fast{steps}")
                 found = found if reason is None else acknowledge(found, reason)
                 self.doc.diagnostics.append(found)
                 self.diagnostics.append(found)
 
     def flag_restart(self):
         """I-FIRST-STEP-RESTARTED when the engine solved the first time step from the steady start after it stopped
-        from the initial state (the potentials are algebraic: the start does not choose the answer)."""
+        from the initial state (the potentials are algebraic: where the step has a single solution the start does not
+        choose it; a restart that reaches clearly negative concentrations is refused)."""
         from physmat.units import Diagnostic
         if not (self.transient and getattr(self.solved, "first_step_restarted", False)):
             return
@@ -831,9 +853,10 @@ class Electrochemistry2DRunResult:
         why = getattr(self.solved, "first_attempt", "")
         found = Diagnostic("I-FIRST-STEP-RESTARTED", f"physics.{name}",
                            "the first time step stopped from the initial state (each porous solid at 0 V"
-                           + (f"; {why}" if why else "") + ") and was solved from each porous solid at its collector's "
-                           "potential, or else U plus the electrolyte's start; the potentials are algebraic, so the "
-                           "start does not choose the step's answer")
+                           + (f"; {why}" if why else "") + ") and was solved from the zero-overpotential start (each "
+                           "porous solid at its collector's potential, or else U plus the electrolyte's start); the "
+                           "potentials are algebraic, so where the step has a single solution the start does not "
+                           "choose it; a restart that reaches clearly negative concentrations is refused")
         self.doc.diagnostics.append(found)
         self.diagnostics.append(found)
 
