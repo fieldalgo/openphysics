@@ -15,6 +15,7 @@ galerkin.navier_stokes3d or galerkin.stokes3d solved on the fluid part (``region
 ``stabilization="supg"`` adds the streamline upwind Petrov–Galerkin term; ``"none"`` is the plain Galerkin form.
 The linear system is solved by sparse LU. NumPy only. See docs/packages/galerkin/conjugate_heat3d.md.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -25,6 +26,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
+from . import _conjugate_resolution as _resolution
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
@@ -35,7 +37,7 @@ from .navier_stokes3d import NavierStokes3DResult
 from .quadratic_mesh3d import TET10_EDGES, QuadraticMesh3D
 from .stokes3d import Stokes3DResult
 
-__all__ = ["ConjugateHeat3DResult", "region_submesh_3d", "solve_conjugate_heat_3d"]
+__all__ = ["ConjugateHeat3DResolutionWarning", "ConjugateHeat3DResult", "region_submesh_3d", "solve_conjugate_heat_3d"]
 
 MAX_UNKNOWNS = 300_000
 _RESIDUAL_TOLERANCE = 1e-10      # normalized free residual
@@ -43,6 +45,11 @@ _MATCH = 1e-12                   # coordinate match of a sub-mesh, relative to t
 _NO_SLIP = 1e-12                 # interface speed, relative to the largest speed of the sub-mesh result
 _SERIES = 1e-3                   # below this cell Peclet number, coth(Pe) - 1/Pe by its series
 _CHUNK = 4096                    # tetrahedra per block of the element assembly
+
+
+class ConjugateHeat3DResolutionWarning(_resolution.ResolutionWarning):
+    """The mesh does not resolve the temperature: linear elements above cell Peclet number 1 across a change of
+    temperature (``coarse``), or a temperature outside the range its data allow (``outside``). The result is unchanged."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -333,7 +340,8 @@ def solve_conjugate_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
 
     Every connected part of the mesh needs a prescribed temperature or a positive convection coefficient. The
     system is solved by sparse LU (refused above 300,000 unknowns). Raises ValueError for invalid input, a
-    singular system, or a normalized free residual above 1e-10.
+    singular system, or a normalized free residual above 1e-10. Issues one ConjugateHeat3DResolutionWarning when
+    the mesh does not resolve the temperature (see the Limits of the page).
     """
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("volumetric_heat_capacity", volumetric_heat_capacity),
@@ -382,13 +390,14 @@ def solve_conjugate_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
         lap = np.zeros((len(k), 4))
 
     rows_K, rows_A, load, supg_load = [], [], np.zeros(n_dof), np.zeros(n_dof)
-    divergence_parts = []
+    divergence_parts, source_range = [], []
     for lo in range(0, len(k), _CHUNK):
         sl = slice(lo, min(lo + _CHUNK, len(k)))
         g = gradients[sl]
         w = 6 * volumes[sl, None] * weights[None, :]                                # (t, Q)
         points = np.einsum("qa,tad->tqd", bary, corners[sl])
         q_source = _source_block(linear, heat_source_density, points, sl)
+        source_range += [float(np.min(q_source)), float(np.max(q_source))]
         u_q = np.einsum("qn,tnd->tqd", p2_values, u_local[sl])
         p2_grad = np.einsum("qnk,tkd->tqnd", p2_deriv, g)                           # (t, Q, 10, 3)
         if order == 1:
@@ -524,6 +533,13 @@ def solve_conjugate_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
     temperature = increment + anchor
     reaction = np.zeros(n_dof)
     reaction[fixed] = residual[fixed]
+    sources = source_range + [float(q) for q in (inward_heat_flux or {}).values()]
+    found = _resolution.finding(
+        cells, temperature, order, peclet, h_stream,
+        list(fixed_values.values()) + [float(pair[1]) for pair in (convection or {}).values() if pair[0] > 0],
+        (min(sources), max(sources)))
+    if any(found):
+        warnings.warn(ConjugateHeat3DResolutionWarning(*found), stacklevel=2)
     advective = CS @ increment - supg_load
     convective = None if B is None else H @ increment - (B - held)
 

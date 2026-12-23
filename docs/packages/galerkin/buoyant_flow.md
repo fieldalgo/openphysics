@@ -159,7 +159,8 @@ result.relative_energy_balance, result.continuation, result.warnings
   divergence-free, so it is not zero on an open domain, nor in a closed one without the side-heated cavity's
   point symmetry (1.6e-4 with a non-uniform wall temperature; see the P4 note). `rayleigh_number` is the estimate g beta dT L^3 / (nu alpha)
   per fluid region (dT its temperature range, L its extent along g).
-- **Warnings** (strings in `result.warnings`): non-Boussinesq when beta · max|T − T_ref| over the fluid exceeds 0.1;
+- **Warnings** (strings in `result.warnings`): temperature outside its data when it leaves the range of the prescribed and ambient
+  temperatures without a source for it (a layer is not resolved, see [conjugate heat](conjugate_heat.md#limits)); non-Boussinesq when beta · max|T − T_ref| over the fluid exceeds 0.1;
   turbulence likely when a Rayleigh estimate exceeds 1e8; at rest above onset when a fluid region heated from below
   (its temperature rises along g) has a Rayleigh estimate above 1708 (the onset of an unbounded layer between rigid plates) and a flow at
   rest (max|u| L / alpha < 1).

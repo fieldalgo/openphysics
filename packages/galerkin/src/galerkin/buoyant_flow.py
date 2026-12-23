@@ -36,6 +36,7 @@ solution's temperature to the Newton tolerance (``temperature_agreement``). With
 the same heat rows with k (and the SUPG strong form) frozen at the converged temperature, solved once more for T.
 NumPy and SciPy only. See docs/packages/galerkin/buoyant_flow.md.
 """
+import warnings as _python_warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -53,7 +54,7 @@ from ._buoyant_flow_common import (TOLERANCE, NavierStokes, flow_warnings as _wa
 from ._buoyant_flow_common import INTERFACE, Part as _Part, part_mesh as _part_mesh  # noqa: F401
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._rounding_floor import STOP_NOISE, STOP_ROUNDING, rounding_stop
-from .conjugate_heat import ConjugateHeatResult
+from .conjugate_heat import ConjugateHeatResolutionWarning, ConjugateHeatResult
 from ._rounding_floor import FACTOR, at_rounding, floor_excess, floored_ratio, rounding_multiple
 from ._conjugate_heat_common import enthalpy_terms, exterior_mask, local_edges, supg_tau, tag_edges
 from ._heat_newton import MAX_HALVINGS
@@ -815,7 +816,7 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
         mu_range, k_range = system.property_ranges(temperature)
         system.at_region_means(temperature)
     else:
-        heat = _heat_result(system, velocity_whole)
+        heat, outside = _heat_result(system, velocity_whole)
         mu_range, k_range = _constant_ranges(system)
     agreement = float(np.max(np.abs(np.asarray(heat.temperature) - temperature))
                       / max(float(np.ptp(temperature)), np.finfo(float).tiny))
@@ -837,6 +838,7 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
              float(np.sum(np.abs(heat.reaction_heat_rate_per_depth))) / 2, gross, gross_conv]
     balance = abs(gen + reaction - flux - conv - outflow) / max(max(abs(x) for x in terms), np.finfo(float).tiny)
     warnings, rayleigh = _warnings(system, np.asarray(heat.temperature), velocity_whole)
+    warnings += [f"temperature outside its data: {text}" for text in outside]
     velocity, pressure, velocity_edges = system.to_fluid(u, pressure)
     parts = tuple(MappingProxyType({"regions": part.region_names, "nodes": readonly_copy(part.nodes),
                                     "enclosed": bool(part.gauge)}) for part in system.parts)
@@ -864,9 +866,19 @@ def _constant_ranges(system):
 
 
 def _heat_result(system, velocity_whole):
-    """galerkin.conjugate_heat for the converged velocity, with the same per-triangle data."""
-    return _solve_heat(system.mesh, thermal_conductivity=system.k_input,
-                       volumetric_heat_capacity=system.rho_c_input, prescribed_velocity=velocity_whole,
-                       prescribed_temperature=system.temperature_input, heat_source_density=system.source_input,
-                       inward_heat_flux=system.flux_input, convection=system.convection_input, element_order=2,
-                       stabilization=system.stabilization)
+    """(galerkin.conjugate_heat for the converged velocity, with the same per-triangle data; what it says about a
+    temperature outside its data)."""
+    with _python_warnings.catch_warnings(record=True) as caught:
+        _python_warnings.simplefilter("always")
+        heat = _solve_heat(system.mesh, thermal_conductivity=system.k_input,
+                           volumetric_heat_capacity=system.rho_c_input, prescribed_velocity=velocity_whole,
+                           prescribed_temperature=system.temperature_input, heat_source_density=system.source_input,
+                           inward_heat_flux=system.flux_input, convection=system.convection_input, element_order=2,
+                           stabilization=system.stabilization)
+    outside = []
+    for w in caught:
+        if issubclass(w.category, ConjugateHeatResolutionWarning):
+            outside.append(w.message.outside)
+        else:
+            _python_warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    return heat, outside
