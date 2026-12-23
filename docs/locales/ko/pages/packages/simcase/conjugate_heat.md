@@ -66,7 +66,7 @@ s["energy_balance"]["relative_energy_balance"]
 없습니다(이름 `interface`는 예약). 열 조건이 없는 바깥 면은 단열입니다. 유동의 모서리 규칙은 유동 종류의 것입니다
 (꼭짓점이 모두 벽에 있는 유체 요소는 나누고, 2D에서 벽 옆의 입구 변은 지정한 유량을 나릅니다).
 
-유체가 들어오는 경계에는 `prescribed_temperature`가 필요합니다. 입구에 그것이 없는 문서는 메시 전에 거부합니다
+유체가 들어오는 경계에는 그 이름이나 그 경계를 잡는 선택의 이름으로 준 `prescribed_temperature`가 필요합니다. 입구에 그것이 없는 문서는 메시 전에 거부합니다
 (`physics.<n>.prescribed_temperature`에서 `E-CONTRACT`, 경계 이름을 밝힘). 풀린 유동이 출구로도 들어오면(역류) 실행은
 그 경계의 유입 몫과 함께 `W-BACKFLOW-TEMPERATURE`를 경고하고, 혼합 평균 온도는 순유량으로 잡습니다.
 

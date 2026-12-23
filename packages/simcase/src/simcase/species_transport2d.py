@@ -44,6 +44,7 @@ import numpy as np
 
 from . import em_axisymmetric as common
 from . import results_common
+from ._unheld_boundaries import open_boundaries
 from .registry import PhysicsKind, register
 
 PHYSICS = "species.transport2d"
@@ -486,11 +487,10 @@ def _check_boundaries(doc, h, p, path, name, species):
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
     named = {t for t, _ in owner} | set(p.get("surface_reactions") or {})
-    for side in [*exterior_sides(h)[1], *tags]:
-        if side not in named:
-            _note(doc, "I-DEFAULT-BOUNDARY", f"physics.{name}.inward_species_flux.{side}",
-                  f"boundary {side!r} has no condition: its diffusive species flux is zero (outflow or symmetry); name "
-                  "it in a boundary map to give it one")
+    for side, what in open_boundaries(h, [*exterior_sides(h)[1], *tags], named):
+        _note(doc, "I-DEFAULT-BOUNDARY", f"physics.{name}.inward_species_flux.{side}",
+              f"{what} has no condition: its diffusive species flux is zero (outflow or symmetry); name "
+              "it in a boundary map to give it one")
     velocity = p.get("advection_velocity")
     if velocity is not None:
         u = (float(velocity[0]), float(velocity[1]))
@@ -545,11 +545,10 @@ def _check_flow(doc, h, p, path, name, species, owner):
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
     sides = exterior_sides(h)[1]
-    for side in [*sides, *tags]:
-        if side not in held:
-            _note(doc, "I-DEFAULT-BOUNDARY", f"{fpath}.traction.{side}",
-                  f"boundary {side!r} has no flow condition: it is stress-free (traction 0 Pa), so fluid may cross "
-                  "it; give a wall prescribed_velocity [0, 0] m/s")
+    for side, what in open_boundaries(h, [*sides, *tags], held):
+        _note(doc, "I-DEFAULT-BOUNDARY", f"{fpath}.traction.{side}",
+              f"{what} has no flow condition: it is stress-free (traction 0 Pa), so fluid may cross "
+              "it; give a wall prescribed_velocity [0, 0] m/s")
     for side, value in (flow.get("prescribed_velocity") or {}).items():
         normal = _SIDE_NORMALS.get(side)
         if normal is None or side not in sides:

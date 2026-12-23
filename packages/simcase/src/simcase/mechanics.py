@@ -412,16 +412,16 @@ def displacement_components_03(p, path):
                     f'{path}.prescribed_displacement.{tag}', 'E-KEY-MISSING')
 
 
-def default_traction_free_03(doc, name, p, sides):
+def default_traction_free_03(doc, name, p, sides, h=None):
     """``I-DEFAULT-BOUNDARY`` for each exterior side that no displacement, traction or gauge
     pressure names: it is traction free."""
     from physmat.units import Diagnostic
+    from ._unheld_boundaries import open_boundaries
     named = set(p['prescribed_displacement']) | set(p.get('traction', {})) | set(p.get('gauge_pressure', {}))
-    for side in sides:
-        if side not in named:
-            where = f'physics.{name}.traction.{side}'
-            doc.diagnostics.append(Diagnostic('I-DEFAULT-BOUNDARY', where, f'side {side!r} has no condition: it is '
-                                              'traction free (traction ["0 Pa", "0 Pa"])'))
+    for side, what in open_boundaries(h, sides, named, 'side'):
+        where = f'physics.{name}.traction.{side}'
+        doc.diagnostics.append(Diagnostic('I-DEFAULT-BOUNDARY', where, f'{what} has no condition: it is '
+                                          'traction free (traction ["0 Pa", "0 Pa"])'))
 
 
 def single_study_03(doc, kind):

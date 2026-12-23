@@ -118,7 +118,7 @@ def validate(doc) -> None:
                       "0 V); without one the potential is not fixed", f"{path}.{KEY}", "E-KEY-MISSING")
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
-    _default_insulated(doc, name, p, [s for s in exterior_sides(h)[1] if s != axis] + tags)
+    _default_insulated(doc, name, p, [s for s in exterior_sides(h)[1] if s != axis] + tags, h)
     if doc.si["study"] != {"type": "single"}:
         common.refuse(f"study: {TYPE} supports only {{\"type\": \"single\"}}", "study.type")
     if doc.si["results"].get("plots"):
@@ -147,19 +147,19 @@ def _check_materials(doc, h, where):
             common.refuse(f"{at}: must be > 0 (got {eps})", at, "E-DOMAIN")
 
 
-def _default_insulated(doc, name, p, sides):
+def _default_insulated(doc, name, p, sides, h=None):
     """``I-DEFAULT-BOUNDARY`` for each domain side and boundary tag that no conductor names: it is
     insulated (zero normal D)."""
     from physmat.units import Diagnostic
+    from ._unheld_boundaries import open_boundaries
     named = set(p.get(KEY) or {})
-    for side in sides:
-        if side not in named:
-            where = f"physics.{name}.{KEY}.{side}"
-            found = Diagnostic("I-DEFAULT-BOUNDARY", where,
-                               f"boundary {side!r} has no potential: it is insulated (zero normal electric flux "
-                               "density D); name it to hold it at a potential")
-            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
-                doc.diagnostics.append(found)
+    for side, what in open_boundaries(h, sides, named):
+        where = f"physics.{name}.{KEY}.{side}"
+        found = Diagnostic("I-DEFAULT-BOUNDARY", where,
+                           f"{what} has no potential: it is insulated (zero normal electric flux "
+                           "density D); name it to hold it at a potential")
+        if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+            doc.diagnostics.append(found)
 
 
 # ----------------------------------------------------------------------------- solving

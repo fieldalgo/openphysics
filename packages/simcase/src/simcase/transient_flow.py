@@ -373,7 +373,7 @@ def _validate2d(doc, name, p, path, kind):
     _check_entry_values(p, path, 2)
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
-    flow2d._default_stress_free(doc, name, p, [s for s in exterior_sides(h)[1] if s != axis] + tags)
+    flow2d._default_stress_free(doc, name, p, [s for s in exterior_sides(h)[1] if s != axis] + tags, h)
 
 
 def _validate3d(doc, name, p, path, kind):

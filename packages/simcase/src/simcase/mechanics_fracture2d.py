@@ -289,7 +289,7 @@ def validate(doc) -> None:
                 _refuse(f"{path}.traction.{tag}: nonzero {c} traction on a boundary whose {c} displacement is "
                         "prescribed", f"{path}.traction.{tag}")
     from .mechanics import default_traction_free_03
-    default_traction_free_03(doc, name, p, sides)
+    default_traction_free_03(doc, name, p, sides, h)
     # initial cracks: straight segments inside the closed domain (their mesh checks come after meshing)
     cracks = p.get("initial_cracks") or []
     if len(cracks) > MAXIMUM_CRACKS:

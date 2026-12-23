@@ -365,5 +365,6 @@ on which built-in kinds read format 0.3 yet.
 - Each remaining code is raised by the kind that needs it, with its step (`E-SPECTRAL` is
   raised by `em.modes2d` for an entry with more than one spectral key, `I-DEFAULT-BOUNDARY` by
   heat, electric/Joule, mechanics and `em.modes2d`, `E-OUTSIDE-VALID` by `joule.temperature2d`,
-  `W-GAUGE-ATMOSPHERIC` and `E-ABSOLUTE-AS-LOAD` by mechanics).
+  `W-GAUGE-ATMOSPHERIC` and `E-ABSOLUTE-AS-LOAD` by mechanics). `I-DEFAULT-BOUNDARY` looks at the curves or faces and not at
+  the names: a side that a selection holds has its condition, and one that it holds in part is reported as "a part of" the side.
 - The JSON Schema and generated documentation tables of the slots.

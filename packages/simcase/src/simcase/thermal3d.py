@@ -473,9 +473,9 @@ def validate_thermal3d(doc) -> None:
     if isinstance(source, dict):
         source_keys(comp, plan.route, set(plan.regions), plan.complex, source, path)
     enclosure = p.get("enclosure_radiation") or {}
-    for tag in sorted(plan.tags - set(prescribed) - set(convection) - set(radiation) - set(natural) - set(enclosure)):
+    for tag, what in open_tags(plan, comp, set(prescribed) | set(convection) | set(radiation) | set(natural) | set(enclosure), path):
         where = f"{path}.prescribed_temperature.{tag}"
-        found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"boundary {tag} has no condition: it is insulated")
+        found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"{what} has no condition: it is insulated")
         if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
             doc.diagnostics.append(found)
     if doc.si["study"] != {"type": "single"}:
@@ -1023,6 +1023,12 @@ def default_boundaries(plan, comp, keys, where) -> dict:
         mine = faces(tag)
         out[tag] = (len(mine - claimed), len(mine))
     return out
+
+
+def open_tags(plan, comp, keys, where) -> list:
+    """``[(tag, "boundary <tag>" or "a part of boundary <tag>")]``, sorted, of the tags with faces no key selects."""
+    return [(tag, f"boundary {tag}" if free == total else f"a part of boundary {tag}")
+            for tag, (free, total) in sorted(default_boundaries(plan, comp, keys, where).items()) if tag not in keys and (free or not total)]
 
 
 def bodies(mesh):

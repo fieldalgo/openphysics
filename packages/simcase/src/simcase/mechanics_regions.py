@@ -121,11 +121,11 @@ def validate_region_mechanics(doc):
         if tag in traction:
             _refuse(f'{path}.gauge_pressure.{tag}: {tag!r} also has a traction; give that boundary one entry',
                     f'{path}.gauge_pressure.{tag}')
-    default_traction_free_03(doc, name, p, sides)
+    default_traction_free_03(doc, name, p, sides, h)
     if thermal and not coupled:
         region_source_03(p, names, path)
         sides_03(p, name, sides, (tags, outside, inside))
-        default_boundaries_03(doc, name, p, sides)
+        default_boundaries_03(doc, name, p, sides, h)
     single_study_03(doc, kind)
 
 
