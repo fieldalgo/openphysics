@@ -86,6 +86,19 @@ with `top` first, the corners move with the lid. The summary's `corner_points_ta
 each name, how many of its points took another name's value (`{"top": {"left": 1, "right": 1}}`).
 JSON objects keep their key order when simcase reads and writes them (`model.json` included).
 
+**An inlet beside a wall still carries the flow you prescribe.** Its corner point is at rest, so the quadratic velocity
+falls to zero across the inlet's last element, and that alone would lose h/(3R) of a pipe's flow or h/(6H) at each wall
+of a channel (h is that element's edge: 4.2 % at 0.8 mm in a 10 mm pipe). The velocity at the midpoint of that edge is
+therefore raised, along the normal only, until the edge carries its part of v A: to 1.25 v on a planar component,
+slightly more in the 2πr measure. The fields show this value there. Nothing is changed where the prescribed normal
+velocity at the corner is already the wall's: a driven lid keeps its solution bit for bit.
+
+The summary's `prescribed_flow` gives, for each name whose velocity has a net flow, the `requested` and the `actual` outward
+flow rate and the number of `corrected_points`. An edge is left as written (`uncorrected_points`) when it is the whole
+inlet, or when the change would exceed half the prescribed velocity. If the actual flow is then more than 1 % off, the run
+adds the warning `W-PRESCRIBED-FLOW`; use a smaller `mesh.element_size`. The [3D flow documents](flow3d.md) have the same corner
+rule without this correction.
+
 ## Input
 
 - **Geometry**: one version 1 component, `2d` or `axisymmetric`, with a background material (the
@@ -147,18 +160,20 @@ print("flow over the inlet's v A", flow / (0.05 * math.pi * 0.005**2))
 ```
 
 ```text
-pressure loss 15.4146302641744 Pa/m; Hagen-Poiseuille 15.363999999999995 Pa/m
-flow over the inlet's v A 0.9583333333333329
+pressure loss 16.098789173331333 Pa/m; Hagen-Poiseuille 16.032000000000004 Pa/m
+flow over the inlet's v A 1.0
 ```
 
-- **The flow is 4 % below v A.** The wall holds the corner point of the inlet at rest, so the velocity falls to zero across
-  the inlet's last element. The missing part shrinks with the element: 4.2, 2.1 and 1.0 % at 0.8, 0.4 and 0.2 mm. Use the
-  flow rate of the summary, not v A, in any comparison.
+- **The flow is v A**, although the wall holds the inlet's corner point at rest: see
+  [shared corners](#shared-corners-the-order-of-prescribed_velocity-decides). The last digits of both numbers can differ on
+  another computer.
+- **The gradient is 0.4 % above Hagen–Poiseuille** because the flow is still developing slightly there: a laminar profile
+  needs about 0.06 Re D, here 0.3 m.
 - **The whole pressure drop is larger** than the slope times the length by the entrance loss, where the profile develops.
-- **Laminar only.** The summary gives Re = ρ v D / μ of the solved flow (`duct_flow`, here 477; 498 for v A). Above
+- **Laminar only.** The summary gives Re = ρ v D / μ of the solved flow (`duct_flow`, here 498). Above
   about 2300 a real pipe flow is turbulent, but the solve still converges to a laminar one, with the warning
-  `W-LAMINAR-LIMIT`: at 1 m/s (Re 9545) this pipe, 1 m long, gives 720 Pa where the Blasius
-  friction factor gives 1470 Pa. Use a friction-factor formula there; the
+  `W-LAMINAR-LIMIT`: at 1 m/s (Re 9960) this pipe, 1 m long, loses 750 Pa between the mean
+  pressures of its ends where the Blasius friction factor gives 1580 Pa. Use a friction-factor formula there; the
   [Spalart–Allmaras solver](../galerkin/rans.md) is experimental and planar.
 
 ## Corner triangles are split
@@ -203,7 +218,7 @@ by both, as by `run`.
 | `velocity` | (N + E, 2) | m/s at the nodes, then the midpoints of `edges` |
 | `pressure` | (N,) | Pa at the nodes |
 
-The summary adds `pressure_gauge`, `corner_points_taken_from`, `split_corner_triangles`, the
+The summary adds `pressure_gauge`, `corner_points_taken_from`, `split_corner_triangles`, `prescribed_flow`, the
 minimum and maximum pressure, the outward volumetric flow rate through every boundary tag
 (`volumetric_flow_rate_per_depth` in m²/s with `volumetric_flow_rate` for the depth; m³/s over the
 revolution on an axisymmetric component), the minimum and maximum wall shear stress along each
@@ -220,7 +235,7 @@ Registered before the implementation, with an addendum for the corner split;
 
 | Check | Result |
 |---|---|
-| F1: `run` against a direct galerkin call on the mesh `run` passed, with the test's own arguments and corner callbacks; SHA-256 of velocity and pressure | equal: the channel and the pipe |
+| F1: `run` against a direct galerkin call on the mesh `run` passed, with the test's own arguments and corner callbacks; SHA-256 of velocity and pressure | equal: the channel and the pipe (since 2026-12-23 the test's own arguments include the inlet correction) |
 | F2: closed forms P2–P1 holds exactly, to 1e-10 of their scales: planar Couette with end tractions ±μU/H (velocity, pressure, flow rate UH/2, wall shear μU/H); hydrostatic box, planar and axisymmetric (zero-mean pressure −ρg(y − ȳ)); axisymmetric rigid translation; key order on a driven lid | met |
 | F3: each refusal above (the engine not called before the solve); a nonzero net flux through a closed boundary, real input | met |
 | F4: Studio routes and VTU export refuse as described | met (2026-12-15; since 2026-12-22 Studio runs these documents on its 2D physics page) |
@@ -231,7 +246,18 @@ water at Re 12 on the post (met); planar Couette at Re 100 exact to 1e-10 (met);
 negative refused, and a stand-in non-converging iteration refused at `physics.<n>` (met). Recorded (expected
 before the run): R1, the lid-driven cavity at Re 100, minimum u/U on the vertical centre line −0.21404 at
 y/L = 0.458 against Ghia, Ghia & Shin (1982) −0.21090 at 0.4531 (1.5 %, expected within 2 %); R2, 6
-nonlinear steps for the cavity and for the channel, last residuals 7.7e-15 and 3.1e-15.
+nonlinear steps for the cavity and for the channel, last residuals 7.7e-15 and 6.6e-15.
+
+The inlet flow correction (2026-12-23, registered before the implementation; `tests/simcase/test_flow2d_prescribed_flow.py`):
+
+| Check | Result |
+|---|---|
+| Q1: the solved flow rate is v A within 1e-12, pipe and channel, three element sizes, both types | met |
+| Q2: Stokes flow more than three diameters from the inlet has the Poiseuille pressure gradient at v A within 1e-4, three element sizes | met. The first window for the channel ended 1 H from the outlet, whose stress-free end turns the flow, and gave 1.2e-4 at 1.6 mm; ending 2 H from it, with a longer channel, gives 1.5e-8 |
+| Q3: a downstream gradient of a developing Navier–Stokes channel changes by half or less at each halving of the element, the last change under 1 % | met: 21.804, 21.329, 21.139, 21.080 Pa/m at 1, 0.5, 0.25, 0.125 mm |
+| Q4: a driven lid is bit for bit the solution of the corner rule alone, whichever name is first | met |
+| Q5: a parabola that is zero at the wall is changed by exactly zero (function `boundary_values`; a document takes constants only) | met |
+| Q6: one element across the inlet, or a change above one half, leaves the prescribed values and warns above 1 % | met |
 
 Also checked: a JSON round trip (and `model.json`) keeps the key order, the corner counts and the
 result bit for bit; the split leaves the region mesh unsplit; two runs give the same split mesh.

@@ -90,10 +90,14 @@ def dofs(result):
 
 # ----------------------------------------------------------------------------- F1
 
-def own_corner_arguments(mesh, prescribed):
+def own_corner_arguments(mesh, prescribed, axisymmetric=False):
     """This test's corner rule, written apart from simcase's: for each name in order, its points (the nodes of
     its edges and the edge midpoints, as galerkin prescribes them); a point an earlier name holds keeps that
-    name's value."""
+    name's value.
+
+    An edge of a horizontal or vertical moving name that ends on a point at rest gets its missing flow back at its
+    midpoint: Simpson's rule gives an end 1/6 and the midpoint 4/6 of the edge, so the normal velocity there becomes
+    v + v/4, or v + v R/(4 r_m) in the 2 pi r measure (R the end's radius, r_m the midpoint's)."""
     nodes = np.asarray(mesh.nodes, dtype=float)
     first = {}
     out = {}
@@ -102,6 +106,20 @@ def own_corner_arguments(mesh, prescribed):
         pts = np.vstack([nodes[sorted(set(edges.ravel().tolist()))], (nodes[edges[:, 0]] + nodes[edges[:, 1]]) / 2])
         keys = [(float(a), float(b)) for a, b in pts]
         shared = {k: first[k] for k in keys if k in first}
+        for a, b in edges.tolist():
+            for end, other in ((a, b), (b, a)):
+                rest = shared.get((float(nodes[end, 0]), float(nodes[end, 1])))
+                if rest is None:
+                    continue
+                n = 0 if nodes[a, 0] == nodes[b, 0] else 1                      # the normal's axis
+                assert nodes[a, 1 - n] != nodes[b, 1 - n] and rest[n] == 0.0
+                assert (float(nodes[other, 0]), float(nodes[other, 1])) not in shared
+                if value[n] != 0.0:
+                    mid = (nodes[a] + nodes[b]) / 2
+                    ratio = nodes[end, 0] / (4 * mid[0]) if axisymmetric else 0.25
+                    moved = list(value)
+                    moved[n] = value[n] + value[n] * ratio
+                    shared[(float(mid[0]), float(mid[1]))] = tuple(moved)
         if shared:
             def callback(x, y, value=value, shared=shared):
                 xs, ys = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float))
@@ -138,7 +156,8 @@ def test_f1_bit_equal_to_a_direct_call(name, monkeypatch):
         return tuple(float(s.split()[0]) * to_si[s.split()[1]] for s in v)
     own = {"dynamic_viscosity": {r: float(doc["materials"][next(iter(doc["materials"]))]["dynamic_viscosity"].split()[0])
                                  for r in mesh.region_names},
-           "prescribed_velocity": own_corner_arguments(mesh, {t: vec(v) for t, v in p["prescribed_velocity"].items()}),
+           "prescribed_velocity": own_corner_arguments(mesh, {t: vec(v) for t, v in p["prescribed_velocity"].items()},
+                                                       name == "pipe"),
            "traction": {t: vec(v) for t, v in p.get("traction", {}).items()} or None,
            "body_force_density": None,
            "coordinate_system": "axisymmetric" if name == "pipe" else "cartesian"}
