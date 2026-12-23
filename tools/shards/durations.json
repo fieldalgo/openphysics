@@ -1184,6 +1184,7 @@
     "tests/simcase/test_studio_cad_whole_sphere.py": 23.4,
     "tests/simcase/test_studio_cad_x3_mesh.py": 193.9,
     "tests/simcase/test_studio_closed_target.py": 290.4,
+    "tests/simcase/test_studio_directions.py": 3.5,
     "tests/simcase/test_studio_em_acoustics3d.py": 64.7,
     "tests/simcase/test_studio_em_acoustics3d_fixtures.py": 1.5,
     "tests/simcase/test_studio_enclosure_radiation.py": 0.9,

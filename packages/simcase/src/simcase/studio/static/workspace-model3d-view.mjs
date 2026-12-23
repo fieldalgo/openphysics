@@ -70,8 +70,9 @@ import {waveOf,addWave,removeWave,isWaveRecord,STRINGS as WAVE_STRINGS,DRIVEN,IN
  setCondition,setConvection,removeCondition,setWaveModeCount,quantitiesOf as waveQuantitiesOf,quantityOf as waveQuantityOf,menuOf,menuWord,waveSurface,
  waveCut,waveValueRows,scatteringRows,usedMaterials,waveProbeText,waveCompareRows,waveCompleteText,waveRows,quantityNote,runWords as waveRunWords} from './workspace-model3d-wave.mjs';   // W1
 import {MOISTURE,HYGROTHERMAL,isMoistureKind,isMoistureRecord,moistureWhat,moistureNote,moistureTimeTable,vonMisesNote,lastEntry,STRINGS as MOISTURE_STRINGS} from './workspace-model3d-moisture.mjs';
+import {recordFields,axesSection,setRecordValue,setOrthotropic,setAxes,setTurn,removeAxes,shownValue,CONDUCTIVITY_KINDS,STRINGS as DIRECTION_STRINGS} from './workspace-model3d-directions.mjs';
 import {moisturePage,moistureOf,setMoistureField,setHumidity,setMoistureSupport,setTemperatures,setImpermeable,setStoredRange,setStoredList,changedPhysics} from './workspace-model3d-moisture-edit.mjs';
-const VW=WAVE_STRINGS.en,OW=MOISTURE_STRINGS.en;
+const VW=WAVE_STRINGS.en,OW=MOISTURE_STRINGS.en,DW=DIRECTION_STRINGS.en;
 const NW=NL_STRINGS.en;
 const isSolidRecord=r=>r?.result===ELASTIC_RECORD||r?.result===MODES_RECORD||isNonlinearRecord(r)||isWaveRecord(r);   // W1: answered by their own modules too
 
@@ -364,9 +365,16 @@ export function createModel3dView(ctx){
    `<small class="m3-si" id="${id}-note">${esc(d?d.problem:'')}</small>${d?`<button type="button" data-m3-restore="${esc(kind+':'+key)}">Restore last valid value</button>`:''}</label>`;
  }
  function conductivityTable(){
-  return `<h3>${selection==='heat:k'?'Thermal conductivity':'Materials'}</h3><p class="muted">Heat transfer (3D) takes each region's thermal conductivity from its material.</p>`+
-   Object.entries(doc.materials||{}).map(([n,p])=>heatField('k',n,`${n}, k`,p.thermal_conductivity??'')).join('');
+  const three=[undefined,...CONDUCTIVITY_KINDS].includes(heatOf(doc)?.type);
+  return `<h3>${selection==='heat:k'?'Thermal conductivity':'Materials'}</h3><p class="muted">Heat transfer (3D) takes each region's thermal conductivity from its material${three?`: ${esc(DW.one_or_three)}, such as 18, 18, 0.35 W/(m K)`:''}.</p>`+directionRefusal()+
+   Object.entries(doc.materials||{}).map(([n,p])=>heatField('k',n,`${n}, k`,shownValue(p.thermal_conductivity))).join('')+(isStress(doc)?'':axesInputs());
  }
+ // the orthotropic records and the material axes (workspace-model3d-directions.mjs), on every page that reads them
+ const regionsNow=()=>lastGood?.regions||[];
+ const recordInputs=n=>recordFields(doc,n,{field:(key,label,value)=>heatField('rec',key,label,value),esc});
+ const axesInputs=(only=null)=>axesSection(doc,regionsNow(),{esc},only);
+ // what the reader says of values it judges together (a limit of a Poisson ratio), beside them
+ const directionRefusal=()=>check?.run?.ok===false&&/\.orthotropic(\.|$)|\.material_axes|\.thermal_conductivity/.test(check.run.path||'')?`<p class="m3-refused">${esc(check.run.refused)}</p>`:'';
  function capacityTable(){
   return `<h3>Heat capacity</h3><p class="muted">The time-dependent study takes each region's heat capacity (J/(m³ K), 1e3 to 1e8) from its material.</p>`+
    Object.entries(doc.materials||{}).map(([n,p])=>heatField('c',n,`${n}, heat capacity`,p.volumetric_heat_capacity??'')).join('');
@@ -555,8 +563,8 @@ export function createModel3dView(ctx){
    (modes?`<p class="muted">${esc(SW.no_loads)}</p>`:'')+
    `<p class="muted">A roller takes one plane face normal to x, y or z. Fix one face, or add rollers on three faces normal to x, y and z.</p>`+
    `<div class="m3-actions">${modes?`<button type="button" data-m3-solid="structure">Switch to ${esc(SW.structure)}</button>`:`<button type="button" data-m3-solid="modes">Switch to ${esc(SW.modes)}</button>`}<button type="button" data-m3-solid="remove">Remove ${esc(modes?SW.modes:SW.structure)}</button></div>`;
-  if(selection==='solid:material')return `<h3>${esc(modes?SW.modes_material:SW.elastic_material)}</h3><p class="muted">Each region's Young's modulus (Pa) and Poisson ratio (−1 < ν < 0.5)${modes?' and mass density (kg/m³)':''} come from its material, constant.</p>`+
-   Object.entries(doc.materials||{}).map(([n,p])=>!p.orthotropic?heatField('E',n,`${n}, E`,p.youngs_modulus??'')+heatField('nu',n,`${n}, ν`,p.poisson_ratio??'')+(modes?heatField('rho',n,`${n}, ρ`,p.mass_density??''):''):orthotropicLine(n)).join('');
+  if(selection==='solid:material')return `<h3>${esc(modes?SW.modes_material:SW.elastic_material)}</h3><p class="muted">Each region's Young's modulus (Pa) and Poisson ratio (−1 < ν < 0.5)${modes?' and mass density (kg/m³)':''} come from its material, constant.</p>`+directionRefusal()+
+   Object.entries(doc.materials||{}).map(([n,p])=>(!p.orthotropic?heatField('E',n,`${n}, E`,p.youngs_modulus??'')+heatField('nu',n,`${n}, ν`,p.poisson_ratio??'')+(modes?heatField('rho',n,`${n}, ρ`,p.mass_density??''):''):'')+recordInputs(n)).join('')+axesInputs();
   if(selection==='solid:modes')return `<h3>${esc(SW.mode_count)}</h3><p class="muted">The number of lowest natural frequencies searched, 1 to ${MAXIMUM_MODES}.</p>`+refusedLine+heatField('modes','count',SW.mode_count,String(e.mode_count??''));
   let m=/^solid:support:(.+)$/.exec(selection);
   if(m&&e.supports?.[m[1]]!==undefined){const kind=e.supports[m[1]],axis=rollerAxis(m[1]);
@@ -572,7 +580,6 @@ export function createModel3dView(ctx){
   if(selection==='solid:free')return `<h3>${esc(SW.free)}</h3><p>Every outer face that no support${modes?'':' or load'} names is free.</p>`;
   return '';
  }
- const orthotropicLine=n=>`<p class="muted">${esc(n)}: ${esc(OW.orthotropic_note)}</p>`;   // no fields for its record
  const shownMode=i=>heat.mode.get(i)??(isMoistureRecord(heat.records[i])?lastEntry(heat.records[i]):1);
  // N1: the load step shown per run (the last when none was chosen) and the quantity of a nonlinear record
  const shownStep=i=>heat.step.get(i)??lastStep(heat.records[i]);
@@ -665,7 +672,7 @@ export function createModel3dView(ctx){
   [TOPOLOGY]:'Where to put material so that the solid is as stiff as possible for its loads with a given volume (mechanics.topology3d): SIMP, a density filter of fixed radius and the optimality-criteria update on every tetrahedron. Every outer face without a support or a traction is free; one solid material (E and ν from Materials).'});
  // the moisture kinds' pages (workspace-model3d-moisture-edit.mjs)
  function moistureSettings(node,refusedLine=''){
-  return moisturePage(doc,node,{field:(key,label,value)=>heatField('mo',key,label,value),esc,words:OW,what:moistureWhat(moistureOf(doc).type),refused:refusedLine,warnings:warningLines(check?.run?.warnings)});
+  return moisturePage(doc,node,{field:(key,label,value)=>heatField('mo',key,label,value),esc,words:OW,what:moistureWhat(moistureOf(doc).type),refused:refusedLine,warnings:warningLines(check?.run?.warnings),record:recordInputs,axes:axesInputs});
  }
  function waveSettings(){
   const e=waveOf(doc),t=e.type,refusedLine=check?.run?.ok===false?`<p class="m3-refused">${esc(check.run.refused)}</p>`:heat.failure?.message?`<p class="m3-refused">${esc(heat.failure.message)}</p>`:'';
@@ -874,8 +881,8 @@ export function createModel3dView(ctx){
    `<label>as <select name="kind" aria-label="support kind"><option value="fixed">Fixed (all directions)</option><option value="roller">Roller (normal only)</option></select></label><button type="submit">Add support</button></form>`+
    `<p class="muted">A roller takes one plane face normal to x, y or z. Fix one face, or add rollers on three faces normal to x, y and z.</p>`+
    `<div class="m3-actions"><button type="button" data-m3-mechanics="remove">Remove Solid mechanics</button></div>`;
-  if(selection==='mech:material')return `<h3>Elastic material</h3><p class="muted">Each region's Young's modulus (Pa), Poisson ratio (−1 < ν < 0.5) and linear expansion coefficient (1/K, signed) come from its material, constant.</p>`+
-   Object.entries(doc.materials||{}).map(([n,p])=>!p.orthotropic?heatField('E',n,`${n}, E`,p.youngs_modulus??'')+heatField('nu',n,`${n}, ν`,p.poisson_ratio??'')+heatField('alpha',n,`${n}, α`,p.linear_expansion_coefficient??''):orthotropicLine(n)).join('');
+  if(selection==='mech:material')return `<h3>Elastic material</h3><p class="muted">Each region's Young's modulus (Pa), Poisson ratio (−1 < ν < 0.5) and linear expansion coefficient (1/K, signed) come from its material, constant.</p>`+directionRefusal()+
+   Object.entries(doc.materials||{}).map(([n,p])=>(!p.orthotropic?heatField('E',n,`${n}, E`,p.youngs_modulus??'')+heatField('nu',n,`${n}, ν`,p.poisson_ratio??'')+heatField('alpha',n,`${n}, α`,p.linear_expansion_coefficient??''):'')+recordInputs(n)).join('')+axesInputs();
   const m=/^mech:support:(.+)$/.exec(selection);
   if(m&&h?.supports?.[m[1]]!==undefined){const kind=h.supports[m[1]],axis=rollerAxis(m[1]);
    return `<h3>${esc(labels[m[1]])}</h3><p>On <code>${esc(m[1])}</code>: ${kind==='fixed'?'u = 0 in all directions.':`the normal component${axis?` (u_${axis})`:''} is 0; the face is free to slide.`}</p>`+
@@ -972,6 +979,7 @@ export function createModel3dView(ctx){
      kind==='mu'?setFriction(doc,input.value,key==='entry'?null:key.slice(5)):kind==='c01'?setC01Fraction(doc,input.value):kind==='ogden'?setOgdenTerms(doc,input.value):   // F1
      kind==='wf'?setWaveFrequency(doc,input.value):kind==='wp'?setPorts(doc,input.value):kind==='wa'?setAbsorbing(doc,input.value):   // W1
      kind==='wo'?setElementOrder(doc,input.value):kind==='weps'?setPermittivity(doc,key,input.value):kind==='wfw'?setFluxWalls(doc,input.value):
+     kind==='rec'?setRecordValue(doc,key.slice(0,key.lastIndexOf(':')),key.slice(key.lastIndexOf(':')+1),input.value):
      kind==='mo'?setMoistureField(doc,key,input.value):kind==='wmc'?setWaveModeCount(doc,input.value):kind==='wmat'?setMaterialValue(doc,key.split(':')[0],key.split(':')[1],input.value):
      kind==='wcoil'?setCoilValue(doc,key.split(':')[0],key.split(':')[1],input.value):
      kind==='wcond'?setConductorValue(doc,key.split(':')[0],key.split(':')[1],input.value):kind==='wrem'?setRemanence(doc,key,input.value):   // M2
@@ -990,7 +998,7 @@ export function createModel3dView(ctx){
     renderDock();
    }catch(e){drafts.set(id,{raw:input.value,problem:e.message});ctx.render();ctx.onHistory();}
   }));
-  host.querySelectorAll('[data-m3-restore]').forEach(b=>{if(/^(fixed|source|k|c|initial|sigma|pot|E|nu|alpha|sfree|rho|modes|sy|hiso|hkin|lf|ls|mu|c01|ogden|wf|wp|wa|wo|weps|wfw|wmc|wmat|wcoil|wbc|wcv|wcond|wrem|wbh|wsup|wgnd|wterm|wflt|wpot|wnd|wtr|wbf|wtv|mo):/.test(b.dataset.m3Restore))b.onclick=()=>{drafts.delete(b.dataset.m3Restore);ctx.render();ctx.onHistory();};});
+  host.querySelectorAll('[data-m3-restore]').forEach(b=>{if(/^(fixed|source|k|c|initial|sigma|pot|E|nu|alpha|sfree|rho|modes|sy|hiso|hkin|lf|ls|mu|c01|ogden|wf|wp|wa|wo|weps|wfw|wmc|wmat|wcoil|wbc|wcv|wcond|wrem|wbh|wsup|wgnd|wterm|wflt|wpot|wnd|wtr|wbf|wtv|mo|rec):/.test(b.dataset.m3Restore))b.onclick=()=>{drafts.delete(b.dataset.m3Restore);ctx.render();ctx.onHistory();};});
   host.querySelectorAll('[data-m3-unfixed]').forEach(b=>b.onclick=()=>{commit(removeFixedFeature(doc,routeNow(),b.dataset.m3Unfixed));selection='heat';lastNotice={text:`Fixed temperature on ${b.dataset.m3Unfixed} deleted; Undo restores it.`,undo:true};ctx.render();});
   host.querySelectorAll('[data-m3-unsource]').forEach(b=>b.onclick=()=>{commit(removeHeatSource(doc,b.dataset.m3Unsource));selection='heat';lastNotice={text:`Heat source in ${b.dataset.m3Unsource} deleted; Undo restores it.`,undo:true};ctx.render();});
   const addFixed=host.querySelector('[data-m3-add-fixed]');
@@ -1024,7 +1032,7 @@ export function createModel3dView(ctx){
   host.querySelector('[data-m3-range]')?.addEventListener('change',e=>{heat.range=e.target.value;ctx.render();});
   // J1: Electric currents, its fixed potentials and grounds, the quantity shown
   host.querySelectorAll('[data-m3-electric]').forEach(b=>b.onclick=()=>{
-   try{const out=b.dataset.m3Electric==='add'?addElectricCurrents(doc):removeElectricCurrents(doc);if(out.doc===doc)return;
+   try{const out=changedPhysics(doc,b.dataset.m3Electric==='add'?addElectricCurrents(doc):removeElectricCurrents(doc),regionsNow());if(out.doc===doc)return;
     commit(out.doc);selection=b.dataset.m3Electric==='add'?'elec':'heat';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();}
    catch(e){lastNotice={text:e.message,undo:false};renderDock();}});
   for(const [sel,fn] of [['[data-m3-add-potential]',f=>setPotential(doc,f.elements.name.value,f.elements.value.value)],['[data-m3-add-ground]',f=>addGround(doc,f.elements.name.value)]]){
@@ -1038,7 +1046,7 @@ export function createModel3dView(ctx){
   host.querySelector('[data-m3-stress-field]')?.addEventListener('change',e=>setStressField(e.target.value));
   host.querySelectorAll('[data-m3-mechanics]').forEach(b=>b.onclick=()=>{
    try{if(b.dataset.m3Mechanics==='add'){const next=addSolidMechanics(doc);if(next===doc)return;commit(next);selection='mech';lastNotice=null;}
-    else{const out=changedPhysics(doc,removeSolidMechanics(doc));if(out.doc===doc)return;commit(out.doc);selection='heat';lastNotice=out.notice?{text:out.notice,undo:true}:null;}
+    else{const out=changedPhysics(doc,removeSolidMechanics(doc),regionsNow());if(out.doc===doc)return;commit(out.doc);selection='heat';lastNotice=out.notice?{text:out.notice,undo:true}:null;}
     ctx.render();}
    catch(e){lastNotice={text:e.message,undo:false};renderDock();}});
   const addSupport=host.querySelector('[data-m3-add-support]');
@@ -1050,7 +1058,7 @@ export function createModel3dView(ctx){
   // E1, M1: Structure and Natural frequencies, their supports, loads, mode and mode shape quantity
   const solidEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
   host.querySelectorAll('[data-m3-solid]').forEach(b=>b.onclick=()=>{
-   const what=b.dataset.m3Solid,out=changedPhysics(doc,what==='structure'?addStructure(doc):what==='modes'?addModes(doc):removeSolid(doc));
+   const what=b.dataset.m3Solid,out=changedPhysics(doc,what==='structure'?addStructure(doc):what==='modes'?addModes(doc):removeSolid(doc),regionsNow());
    if(out.doc===doc)return;commit(out.doc);selection=what==='remove'?'heat':'solid';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();});
   const solidSupport=host.querySelector('[data-m3-add-solid-support]');
   if(solidSupport)solidSupport.onsubmit=e=>{e.preventDefault();const name=solidSupport.elements.name.value.trim();
@@ -1072,7 +1080,7 @@ export function createModel3dView(ctx){
   host.querySelector('[data-m3-mode-field]')?.addEventListener('change',e=>{heat.modeField=e.target.value;heat.cut=null;heat.viewer?.setCut(null);ctx.render();document.getElementById('m3-quantity')?.focus();});
   // N1: Contact, Plasticity and Large deformation, their keys, the quantity and the load step shown
   host.querySelectorAll('[data-m3-nl]').forEach(b=>b.onclick=()=>{
-   const what=b.dataset.m3Nl,out=changedPhysics(doc,what==='contact'?addContact(doc):what==='plasticity'?addPlasticity(doc):what==='hyper'?addLargeDeformation(doc):removeNonlinear(doc));
+   const what=b.dataset.m3Nl,out=changedPhysics(doc,what==='contact'?addContact(doc):what==='plasticity'?addPlasticity(doc):what==='hyper'?addLargeDeformation(doc):removeNonlinear(doc),regionsNow());
    if(out.doc===doc)return;commit(out.doc);selection=what==='remove'?'heat':'solid';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();});
   const nlEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
   const nlSupport=host.querySelector('[data-m3-nl-support]');
@@ -1103,7 +1111,7 @@ export function createModel3dView(ctx){
   // W1: the electromagnetic and acoustic kinds: add or remove, coils, conditions, the menu entry and the quantity shown
   const waveEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
   host.querySelectorAll('[data-m3-wave]').forEach(b=>b.onclick=()=>{
-   try{const what=b.dataset.m3Wave,out=changedPhysics(doc,what==='remove'?removeWave(doc):addWave(doc,what));if(out.doc===doc)return;
+   try{const what=b.dataset.m3Wave,out=changedPhysics(doc,what==='remove'?removeWave(doc):addWave(doc,what),regionsNow());if(out.doc===doc)return;
     commit(out.doc);selection=what==='remove'?'heat':'wave';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();}
    catch(err){lastNotice={text:err.message,undo:false};renderDock();}});
   // the moisture kinds: a humidity, a support, the temperatures, the stored times, impermeable, Delete
@@ -1121,8 +1129,17 @@ export function createModel3dView(ctx){
   host.querySelectorAll('[data-m3-moisture-impermeable]').forEach(b=>b.onchange=()=>{
    try{const out=setImpermeable(doc,b.dataset.m3MoistureImpermeable,b.checked);commit(out.doc);lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();}
    catch(err){lastNotice={text:err.message,undo:false};renderDock();}});
+  // the material axes and the orthotropic records
+  host.querySelectorAll('[data-m3-orthotropic]').forEach(b=>b.onchange=()=>{
+   try{const out=setOrthotropic(doc,b.dataset.m3Orthotropic,b.checked);commit(out.doc);lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();}
+   catch(err){b.checked=!b.checked;lastNotice={text:err.message,undo:false};renderDock();}});
+  host.querySelectorAll('[data-m3-axes]').forEach(f=>f.onsubmit=e=>{e.preventDefault();const el=f.elements,region=f.dataset.m3Axes||el.region.value;
+   waveEdit(()=>setAxes(doc,region,el.axis_1.value,el.axis_2.value),selection);});
+  host.querySelectorAll('[data-m3-turn]').forEach(f=>f.onsubmit=e=>{e.preventDefault();waveEdit(()=>setTurn(doc,f.elements.region.value,f.elements.angle.value),selection);});
+  host.querySelectorAll('[data-m3-axes-remove]').forEach(b=>b.onclick=()=>{const r=b.dataset.m3AxesRemove;
+   commit(removeAxes(doc,r));if(selection.startsWith('wave:axes:'))selection='wave';lastNotice={text:`${DW.axes} of ${r} deleted; Undo restores it.`,undo:true};ctx.render();});
   host.querySelectorAll('[data-m3-moisture-remove]').forEach(b=>b.onclick=()=>{const key=b.dataset.m3MoistureRemove,[what,name]=[key.slice(0,key.indexOf(':')),key.slice(key.indexOf(':')+1)];
-   commit(setMoistureField(doc,key,''));selection='wave';lastNotice={text:`${({humidity:OW.prescribed,support:OW.support,axes:OW.axes})[what]} ${what==='axes'?'of':'on'} ${name} deleted; Undo restores it.`,undo:true};ctx.render();});
+   commit(setMoistureField(doc,key,''));selection='wave';lastNotice={text:`${({humidity:OW.prescribed,support:OW.support})[what]} on ${name} deleted; Undo restores it.`,undo:true};ctx.render();});
   const waveCoil=host.querySelector('[data-m3-wave-coil]');
   if(waveCoil)waveCoil.onsubmit=e=>{e.preventDefault();const el=waveCoil.elements,name=el.name.value.trim();
    waveEdit(()=>addCoil(doc,name,Object.fromEntries(['center','inner_radius','outer_radius','zmin','zmax','turns','current'].map(k=>[k,el[k].value]))),`wave:coil:${name}`);};
