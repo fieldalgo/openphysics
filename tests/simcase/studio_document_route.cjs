@@ -103,6 +103,6 @@ test('leaving a page loses and changes nothing unseen',()=>{
  assert.match(body('openTemplateCard'),/if\(viewCardAction\(view\)==='show'\)\{view\.show\(\);topOfPage\(\);/);          // the document it holds, not the example
  for(const name of ['chooseTemplate','requestLoad','guardLeave'])assert.match(body(name),/heldBy3d\(\)\)return;/,name);
  assert.ok(body('chooseTemplate').indexOf('heldBy3d()')<body('chooseTemplate').indexOf('.leave()'));
- assert.match(body('library3d'),/m3View\.inProject\(\)&&!held/);assert.match(body('updateHistory'),/disabled=ownPage\(\)\|\|/);
- for(const key of ['undo','redo'])assert.ok(app.includes(`$('${key}-edit').onclick=()=>{if(ownPage())return;`),key);
+ assert.match(body('library3d'),/m3View\.inProject\(\)&&!held/);assert.match(body('updateHistory'),/const shown=shownEdits\(\);/);
+ for(const key of ['undo','redo'])assert.ok(app.includes(`$('${key}-edit').onclick=()=>shownEdits().${key}();`),key);
 });
