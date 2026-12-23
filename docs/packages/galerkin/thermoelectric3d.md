@@ -82,31 +82,38 @@ and Studio.
 The gates were registered before the solver ran. The constants (σ 1e5 S/m, k 1.5 W/(m K), S 2e-4 V/K) are illustrative.
 Bars are 1.6 × 0.4 × 0.4 mm with 8, 16 and 32 cells along the length, and orders use the last two meshes (gate 1.8).
 Errors are those of the finest mesh. The registration did not fix the cells across the bar. The table refines them with
-the length (2, 4, 8), chosen **post hoc** after two fixed cells gave an order near 1.
+the length (2, 4, 8), chosen **post hoc** after two fixed cells gave an order near 1. The gates of the convection and
+flux ends, the block, 10 A and −0.8 A, G side by side and the voltage unit were set later, before those cases ran.
 
 | Id | Case and independent reference | Gate | Measured |
 |---|---|---|---|
 | A | One leg, 280/320 K, 0, 0.5 and 1 A: closed-form heat rates and voltage | 1e-3 | rounding (2e-16 W at most) |
+| T1 | One leg, 0.3 A, its cold end cooled by convection (2000 W/(m² K), 290 K) or heated by 2e4 W/m²: closed-form end temperature | 0.05 K, hot heat rate 1e-3, L2 order 1.8 | 0.011 and 0.012 K; 4.8e-8; 1.97 and 1.95 |
+| T2 | Two materials side by side with cooled sides, current and temperature gradient not parallel: scikit-fem P2 on 16 × 8 × 8 cells; 4, 8 and 16 cells | potential 1e-2 of the voltage, current and heat rates 1e-2, temperature 0.3 K, orders 1.8 | potential 7.7e-3, current 1e-14, hot heat rate 5.1e-3; the others below |
 | B | Largest temperature difference, Z Tc²/2, insulated cold end at 229.6693 K | 0.05 K | 0.029 K |
 | C | Constant Thomson coefficient 3e-4 V/K, ±1 A: exponential solution | 0.1 K, order 1.8 | 0.052 K, order 1.99 |
 | D | Spherical sector, σ(T), k(T) and S(T), 0 and ±600 A/m: exact reduction to an ordinary differential equation; 4, 8 and 16 cells | heat rates and voltage 1e-2, temperature 0.3 K | heat rates 1.0e-3, order 1.99; voltage 4.5e-4, order 1.98; temperature 0.13 K |
 | E | Two materials in series, ±0.3 A: junction Peltier heat, closed form | junction 0.05 K, heat rates 1e-3 | 0.0052 K; 6.6e-7 |
 | L | Generator, 500/300 K, external resistor of 0.5, 1 and 2 times the leg's resistance: current, power, efficiency | 1e-3 | 5e-15 |
 | M | Leg between copper plates (σ 600 times, k 250 times the leg's), 280/320 K, 0 and ±0.5 A: closed form | junction 0.05 K, heat rates 1e-3 | 2.1e-4 K; 6.6e-9 |
-| N1 | Two materials at 3 A, where the closed form gives −6300 K | an error | an error |
+| N1 | No positive temperature: two materials at 3 A (−6300 K) and an insulated end at −0.8 A (about −7700 K) | an error | an error |
+| N3 | The same insulated end at 10 A: large, and a solution, 2346.5 K | 1e-2 | 1.3e-3 |
 | N2 | Thermal runaway (Frank-Kamenetskii slab): δ = 0.5 and 0.8 against the closed form; δ = 1 has no steady state | peak 0.1 K; an error | 0.012 K at 0.5; an error at 1 |
-| G | Onsager reciprocity, T ∂I/∂T = ∂Q/∂V, in an unsymmetric two-material block | 1e-6 | 9.7e-11 |
-| I | The same discrete equations assembled by scikit-fem with its own iteration | 1e-8 | 4.5e-14 (V), 2.7e-15 (T) |
-| J | Length unit 1e-9 to 1e3 m; σ and k together 1e-6 and 1e6 times | 1e-9 | 9e-15 (length) |
+| G | Onsager reciprocity, T ∂I/∂T = ∂Q/∂V, in an unsymmetric block of two materials, in series and side by side | 1e-6 | met; 9.7e-11 in series |
+| I | The same discrete equations assembled by scikit-fem with its own iteration: the sector of D, and the block of T2 (post hoc) | 1e-8 | 4.5e-14 (V), 2.7e-15 (T); block met |
+| J | Length unit 1e-9 to 1e3 m; σ and k together 1e-6 and 1e6 times; voltage unit 1e-6 and 1e6 times | 1e-9 | met; 9e-15 for the length |
 | K | Jacobian against central differences; last order of Newton | 1e-7; 1.8 | met; 2.2 |
 
-Two checks say nothing about accuracy. The energy balance (F, gate 1e-10, measured 9e-16) is an identity of the discrete
+A and L have no discretization error on these meshes: they check signs and terms, not accuracy. Two more checks say
+nothing about accuracy. The energy balance (F, gate 1e-10, measured 9e-16) is an identity of the discrete
 equations, and at S = 0 the solver reproduces the [Joule heating solve](steady_joule_heat3d.md) (H, 1e-7 K and 1e-9).
 
 ### Registered and not met
 
-- **Order of the largest nodal temperature error (B, D, E, M), gate 1.8: registered, not met.** 1.66 (B), 1.61 to 1.64 (D), 1.64 (E) and 1.61 (M). The main-branch heat solver shows the same 1.66 on the same meshes with a uniform source, so the cause is the P1 element at insulated ends, junctions and edges, not the coupling. Post hoc: the L2 errors fall at 1.95 (B), 1.93 to 1.94 (D), 1.96 (E) and 1.93 (M), and one mesh finer the largest errors of B and E fall at 1.72 and 1.71.
+- **Order of the largest nodal temperature error (B, D, E, M), gate 1.8: registered, not met.** 1.66 (B), 1.61 to 1.64 (D), 1.64 (E) and 1.61 (M). The main-branch heat solver shows the same 1.66 on the same meshes with a uniform source, so the cause is the P1 element at insulated ends, junctions and edges, not the coupling. The norm was missing from the registration; the L2 order was added knowing these results. The L2 errors fall at 1.95 (B), 1.93 to 1.94 (D), 1.96 (E) and 1.93 (M), and one mesh finer the largest errors of B and E fall at 1.72 and 1.71.
 - **Peak temperature at δ = 0.8 (N2), gate 0.1 K on 32 cells: registered, not met.** 0.113 K, order 1.96. Post hoc: 0.028 K on 64 cells.
+
+- **Block with cooled sides (T2), 16 × 8 × 8 cells: registered, not met.** Largest nodal temperature difference 1.29 K (gate 0.3 K), cold heat rate 1.6e-2 (gate 1e-2), rms orders 1.45 for the temperature and 1.50 for the potential (gate 1.8); the reference's own change from 8 to 16 cells, 0.024 K, exceeds a fifth of the finest error, 0.083 K. The difference sits on the edge where the two cooled sides approach the hot electrode, where the heat flux varies sharply. Post hoc: against P2 on 24 cells, which moves the 16-cell reference by 0.0016 K rms, the orders on common nodes are 1.73 and 1.84; on 32 × 16 × 16 cells the largest difference is 0.44 K and the cold heat rate 4e-3.
 
 With two cells across on every mesh, B is 0.072 K, above its gate, and the orders of B, E and M are 1.0: refine across a
 leg as well as along it.

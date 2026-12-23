@@ -265,6 +265,7 @@
   "tests/galerkin/test_stokes3d_minres_injection_half.py::test_injection_variants_reported": 52.8,
   "tests/galerkin/test_thermal_natural_convection3d.py::test_n3_a_source_converges_at_second_order": 37.5,
   "tests/galerkin/test_thermal_natural_convection3d.py::test_n4_natural_convection_alone_holds_the_plate": 56.9,
+  "tests/galerkin/test_thermoelectric3d_references.py::test_current_and_temperature_gradient_that_are_not_parallel": 44.0,
   "tests/galerkin/test_topology_optimization3d.py::test_q8_refinement_trend": 400.7,
   "tests/galerkin/test_topology_optimization3d_convergence.py::test_r5_r6_r9_converged_refinement": 503.9,
   "tests/galerkin/test_topology_optimization_mma.py::test_m4_m5_fine_mesh_and_refinement": 132.5,
@@ -744,6 +745,7 @@
   "tests/sipi/test_default_mesh.py": 11.6,
   "tests/sipi/test_design_documents.py": 3.2,
   "tools/tests/test_check_licenses.py": 111.3,
-  "tools/tests/test_examples_smoke.py": 267.6
+  "tools/tests/test_examples_smoke.py": 267.6,
+  "tests/galerkin/test_thermoelectric3d_references.py": 28.5
  }
 }
