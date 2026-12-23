@@ -25,14 +25,14 @@ test('P1 (V1): Modes to return: two radios and the field, each with its own name
 
 test('P1 (V1): typing in the field selects Nearest to n_eff; Highest is the target off, Nearest the target on',()=>{
  const bind=body(read('workspace-app.mjs'),'const bindClosedSearchField=()=>{','// The group index box');
- assert.ok(bind.includes('field.oninput=()=>{nearest.checked=true;};'));
+ assert.ok(bind.includes('field.oninput=()=>{nearest.checked=true;typed=true;};'));
  assert.ok(bind.includes('field.onchange=take;'));
  assert.ok(bind.includes('highest.onchange=()=>{if(highest.checked&&state.searchTarget!=null)setClosedSearch(null);};'));
  assert.ok(bind.includes('nearest.onchange=()=>{if(nearest.checked)take();};'));
  assert.ok(bind.includes('ui.closedNear=t;if(state.searchTarget===t)return;setClosedSearch(t);'));
  // the one input the document, the signature and the session read is unchanged
  const app=read('workspace-app.mjs');
- assert.ok(app.includes('function setClosedSearch(t){state.searchTarget=t;render();notice(closedSearchNotice(t));offerMatchingRun();}'));
+ assert.ok(app.includes('function setClosedSearch(t){state.searchTarget=t;trackEdit();edits.endGroup();render();notice(closedSearchNotice(t));offerMatchingRun();}'));
  assert.ok(app.includes('const opticalDocument=()=>buildOpticalDocument({...state,searchTarget:closedTargetNow()},setup);'));
 });
 
@@ -162,17 +162,11 @@ test('P4 (V4): a result that drops a run with every other earlier run pinned say
  assert.ok(read('workspace-multiphysics-view.mjs').includes("(dropSwap?' '+dropSwap.note:noSwapNote?' '+noSwapNote:''),swapAction());return;}"));
 });
 
-test('P6 (V6): Use this run\'s inputs does not say that Undo returns the search target',()=>{
+test('P6 (V6), since inputs version 10: Use this run\'s inputs names Modes to return, and Undo takes it back with the rest',()=>{
  const app=read('workspace-app.mjs'),use=body(app,'function useRunInputs(run){','const runNumberTitle=');
- assert.ok(app.includes("const TARGET_NOT_UNDONE='Modes to return is set and is not part of Undo.';"));
- assert.ok(use.includes("const undo=!targetChange.length?'The next run uses them; Undo takes them back.':inputs.length?`The next run uses them; Undo takes back the other inputs. ${TARGET_NOT_UNDONE}`:`The next run uses it. ${TARGET_NOT_UNDONE}`;"));
+ assert.ok(use.includes('openBoundary:runChoice(run),searchTarget:runSearchTarget(run)}))'));
  assert.ok(use.includes("returned=t=>t==null?'highest n_eff':'nearest to '+shortTarget(t)"));
- // the words of the three cases
- const text=(changes,target)=>{const returned=t=>t==null?'highest n_eff':'nearest to '+t,tc=target?[`Modes to return ${returned(target[0])} → ${returned(target[1])}`]:[];
-  const undo=!tc.length?'The next run uses them; Undo takes them back.':changes.length?'The next run uses them; Undo takes back the other inputs. Modes to return is set and is not part of Undo.':'The next run uses it. Modes to return is set and is not part of Undo.';
-  return `Current inputs set from Run 4: ${[...changes,...tc].join(' · ')}. ${undo}`;};
- assert.equal(text([],[null,'2.46']),'Current inputs set from Run 4: Modes to return highest n_eff → nearest to 2.46. The next run uses it. Modes to return is set and is not part of Undo.');
- assert.equal(text(['Modes to find 2 → 4'],[null,'2.46']),'Current inputs set from Run 4: Modes to find 2 → 4 · Modes to return highest n_eff → nearest to 2.46. The next run uses them; Undo takes back the other inputs. Modes to return is set and is not part of Undo.');
- // no message of the page says that Undo takes back the search target
- for(const name of ['workspace-app.mjs','workspace-closed-target.mjs'])assert.ok(!/Undo (takes|returns)[^.\n]*(search|Search near|target|Modes to return)/.test(read(name)),name);
+ assert.ok(use.includes('The next run uses them; Undo takes them back.')&&!app.includes('not part of Undo.'));
+ // Undo restores the choice from the inputs it goes back to
+ assert.ok(app.includes('searchTarget: projectSearchTarget(doc)});')&&body(app,'function restoreEdit(doc,label){','\n}\n').includes('setStudy(doc)'));
 });
