@@ -72,7 +72,7 @@ def test_the_page_of_an_example_runs_it_or_says_that_it_does_not(client, routes,
                                         for f in c.get("features", []))
     if (route == "model3d" or curved) and not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("3D shapes are meshed with meshloom's kernel")
-    base = BASE.get(route, "multiphysics")
+    base = BASE[route] if route != "multiphysics" else route        # a new page has its route added to BASE
     reply = client.post(f"/api/{base}/run", json={"doc": doc})
     if reply.status_code != 200:
         assert route == "multiphysics" and reply.status_code == 400 and reply.json()["detail"].startswith(SAID), reply.text
