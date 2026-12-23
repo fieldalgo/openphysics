@@ -2261,6 +2261,46 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
 검사: `tests/simcase/test_studio_physics2d_semiconductor.py`, `tests/simcase/test_semiconductor2d_exports.py`,
 `tools/studio_browser/physics2d_semiconductor_browser.mjs`(pn 다이오드, MOS 커패시터, 거부를 너비 1440과 390 픽셀에서).
 
+### 2D 화면의 경계층 손실 음향
+
+**Problem types → Acoustics (boundary-layer losses)**는 `"wall_model": "boundary_layer"`인
+[`acoustics.thermoviscous2d`](acoustics_thermoviscous2d.md) 문서를 [다공성 흡음재](acoustics_porous_regions.md)가 있든 없든
+`simcase.run`과 같은 메시와 풀이(`simcase.thermoviscous2d_mesh`와 `simcase.solve_thermoviscous2d`)로 실행합니다. 경계층을 풀어
+내는 모델(이 종류의 기본값)인 문서는 읽기 전용으로 열립니다. 검사가 유형 행에서 거부하며, Python과 명령줄에서 실행합니다.
+**Open example**에는 흡음 덕트(투과 손실), 헬름홀츠 공명기, 강체 벽 위의 폼 층(흡음 계수)이 더해집니다.
+
+- **고치기.** 트리에는 기체의 값, 주변 온도, 주파수(한 단위로 쉼표로 나눈 목록), 조건이 이름을 붙인 경계마다 한 행(그 조건,
+  지정 압력·바깥 법선 속도·비 임피던스 중 하나와 값), 다른 경계에 조건을 두는 행, 미끄럼 벽, 투과의 두 끝, 흡음 경계, 다공성
+  영역마다(모델, 기체, 그 모델의 재료 매개변수), 요소 크기가 있습니다. 칸마다 이름표에 읽는 쪽의 단위가 적히고, 검사 경로가
+  고칠 때마다 그 행에서 답합니다. 고치지 않은 칸은 문서의 글을 그대로 두므로 고치지 않고 Apply를 눌러도 바뀌는 것이 없습니다.
+  문서에서 확인한 경고(다공성 영역이나 `absorption`의 `accept`)는 그 까닭과 함께 보입니다.
+- **주파수.** 슬라이더가 주파수를 하나씩 보여 주며("f = 500 Hz (4개 중 2번째 주파수)"), 색 범위는 기본으로 모든 주파수
+  전체이고 이 주파수만으로도 고를 수 있습니다. 모든 주파수의 장이 기록에 들어가지 않으면 고르게 고른 주파수에서만 장을
+  남기며("장은 m개 주파수 중 n개만 남김"), 그래프는 모든 주파수를 가집니다.
+- **Colour by:** |p|(Pa), p의 위상(도; |p|가 그 주파수의 가장 큰 값의 1e-6 아래인 곳은 회색, "값 없음"), 음압 레벨(dB, 실효
+  20 µPa 기준, 20 log10(|p| / (√2 · 20 µPa))). 장은 이 종류의 2차(P2) 압력입니다. 삼각형마다 네 작은 삼각형 위에 그려 꼭짓점과
+  변 중점에서 정확하며, 탐침도 같은 작은 삼각형을 읽습니다. 지도 아래의 설명이 이를 말합니다. 속도장은 없으므로 화살표도 없습니다.
+- **경계.** 조건이 이름을 붙인 경계마다 한 행: 조건, 평균 압력, 평균 바깥 법선 속도(+는 기체 밖으로), 비 임피던스를 각각 실수부와
+  허수부로(시간 의존 exp(−iωt)), 실행 요약에서 가져옵니다.
+- **값.** 음향 입력 전력, 점성·열·다공성 소산, 임피던스에서 흡수된 전력(2d는 깊이 1 m당 W, 축대칭은 한 바퀴의 W), 두 경계층
+  두께, 압력 전달비·전력 투과 계수·투과 손실(끝이 무반사가 아니면 손실 옆에 `W-TRANSMISSION-END`), 흡음 계수(이 종류가 주지
+  않으면 "not defined here")와 그 경계의 차단 주파수, 다공성 영역마다 유효 밀도와 체적 탄성률.
+- **수지.** 입력 = 점성 + 열 + 흡수(+ 다공성)와 그 상대 닫힘: 1e-9 이하면 "balances"(예제에서 잰 가장 나쁜 닫힘의 30배, 표시
+  한계), 넘으면 `W-POWER-BALANCE` 경고.
+- **주파수에 따라.** 행마다 작은 그래프 하나: 투과 손실, 흡음 계수(정의되지 않은 곳은 끊김), 다공성 소산을 주파수에 대해
+  그리며(한 자릿수를 넘으면 로그 축), 보이는 주파수에 표시합니다.
+- **경고**는 그 경로가 가리키는 행에 보입니다. `W-POROUS-RANGE`와 `W-POROUS-MESH`는 다공성 영역과 요소 크기에,
+  `W-ABSORPTION-PLANE-WAVE`는 흡음 행에, `W-TRANSMISSION-END`는 투과 행에, `W-BOUNDARY-LAYER-RANGE`는 유형 행에,
+  `W-CELSIUS-AS-KELVIN`은 온도에, 기본 경계는 설명으로. 흡음 계수를 구하는데 구동 경계가 둘이면 숫자가 아니라 흡음 행에서 이
+  종류의 거부가 보입니다.
+- **한계.** 메시를 만든 뒤, 풀기 전에 추정치와 바꿀 것, 그리고 Python과 명령줄에서는 문서가 끝까지 실행된다는 말과 함께
+  거부합니다: 이 종류의 미지수 300,000개, 미지수 × 주파수 2,000,000(한 스레드에서 잼: 0.1 mm의 공명기, 미지수 약 158,000개에
+  주파수 12개, 101.7 s), 한 주파수의 장도 8 MB에 들어가지 않는 기록. 30 s가 넘게 걸릴 것으로 추정되는 실행은 먼저 묻습니다.
+
+검사: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_acoustics_thermoviscous2d_exports.py`, 틀의
+node 시험, `tools/studio_browser/physics2d_acoustics_browser.mjs`(흡음 덕트, 흡음 그래프, 행에서 거부되는 둘째 구동, 늦은 답,
+1440과 390 픽셀 폭).
+
 ## 3D 골조
 
 **Library → 3D frames**를 고르면 곧은 보와 트러스 부재로 된 골조를 만들고 하중을 주고 실행합니다. 이 화면은

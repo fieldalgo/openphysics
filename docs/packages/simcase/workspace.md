@@ -2827,6 +2827,56 @@ Checks: `tests/simcase/test_studio_physics2d_semiconductor.py`, `tests/simcase/t
 `tools/studio_browser/physics2d_semiconductor_browser.mjs` (the pn diode, the MOS capacitor and the refusals at 1440
 and 390 pixels wide).
 
+### Acoustics with boundary-layer losses on the 2D page
+
+**Problem types → Acoustics (boundary-layer losses)** runs [`acoustics.thermoviscous2d`](acoustics_thermoviscous2d.md)
+documents with `"wall_model": "boundary_layer"`, with or without [porous absorbers](acoustics_porous_regions.md), on the
+same mesh and solve as `simcase.run` (`simcase.thermoviscous2d_mesh` and `simcase.solve_thermoviscous2d`). A document
+with the resolved model (the kind's default) opens read-only: the check refuses it at the type row, and it runs from
+Python and the command line. **Open example** adds the lined duct (its transmission loss), the Helmholtz resonator and a
+foam layer on a rigid wall (its absorption coefficient).
+
+- **Edit.** The tree lists the gas's values, the ambient temperature, the frequencies (a comma-separated list in one
+  unit), one row per boundary that a condition names (its condition, prescribed pressure, outward normal velocity or
+  specific impedance, and its value), a row that puts a condition on another boundary, the slip walls, the
+  transmission ends, the absorption boundary, each porous region (its model, its gas and its material's parameters for
+  that model) and the element size. Each field's label lists the reader's units, and the check route answers each
+  edit at its row; a field left as it is keeps the document's own text, so Apply without an edit changes nothing. A
+  warning acknowledged in the document (`accept` on a porous region or on `absorption`) is listed with its reason.
+- **The frequencies.** The slider steps through them ("f = 500 Hz (frequency 2 of 4)"); the colour range is over all
+  frequencies by default, or at this one. When the fields of every frequency do not fit in the record, they are kept at
+  evenly spaced frequencies ("fields kept at n of m frequencies"); the graph keeps every frequency.
+- **Colour by:** |p| (Pa), the phase of p (degrees; grey and "no value" where |p| is below 1e-6 of that frequency's
+  largest) and the sound pressure level (dB re 20 µPa rms, 20 log10(|p| / (√2 · 20 µPa))). The fields are the kind's
+  quadratic (P2) pressure: each triangle is drawn on its four sub-triangles, exact at the vertices and edge midpoints,
+  and the probe reads the same sub-triangle, as the note under the map says. The kind gives no velocity field, so
+  there are no arrows.
+- **Boundaries.** One row per boundary a condition names: the condition, and the mean pressure, the mean outward
+  normal velocity (+ out of the gas) and the specific impedance, each as its real and imaginary part (time dependence
+  exp(−iωt)), from the run's summary.
+- **Values.** The acoustic input power, the viscous, thermal and porous dissipations and the power absorbed at the
+  impedances (W per metre of depth in 2d, W over the revolution in axisymmetric), both boundary-layer thicknesses, the
+  pressure transfer ratio, power transmission coefficient and transmission loss, with `W-TRANSMISSION-END` beside the
+  loss when the end is not anechoic, the sound absorption coefficient ("not defined here" when the kind gives none)
+  with the cut-on frequency of its boundary, and each porous region's effective density and bulk modulus.
+- **Balance.** input = viscous + thermal + absorbed (+ porous) and its relative closure: "balances" at or below 1e-9
+  (30 times the worst closure measured on the examples, a display bound), a `W-POWER-BALANCE` warning above.
+- **Over frequency.** One small graph per row: the transmission loss, the absorption coefficient (a gap where it is not
+  defined) and the porous dissipation, against frequency (a log axis past one decade), the shown frequency marked.
+- **Warnings** are listed at the rows their paths name: `W-POROUS-RANGE` and `W-POROUS-MESH` at the porous region and
+  the element size, `W-ABSORPTION-PLANE-WAVE` at the absorption row, `W-TRANSMISSION-END` at the transmission row,
+  `W-BOUNDARY-LAYER-RANGE` at the type row, `W-CELSIUS-AS-KELVIN` at the temperature, and the default boundaries as
+  notes. A second driven boundary while the absorption coefficient is asked for is the kind's refusal at the absorption
+  row, not a number.
+- **Bounds.** Each is refused after meshing and before the solve, with the estimate, what to change, and that the
+  document still runs in full from Python and the command line: the kind's 300,000 unknowns; 2,000,000 unknowns ×
+  frequencies (measured on one thread: the resonator at 0.1 mm, about 158,000 unknowns at 12 frequencies, 101.7 s); a
+  record that would not hold even one frequency's fields in 8 MB. A run estimated over 30 s asks first.
+
+Checks: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_acoustics_thermoviscous2d_exports.py`,
+the shell's node tests and `tools/studio_browser/physics2d_acoustics_browser.mjs` (the lined duct, the absorption graph,
+a second drive refused at its row and a late answer, at 1440 and 390 pixels wide).
+
 ## 3D frames
 
 Choose **Library → 3D frames** to build, load and run frames of straight beams and truss bars. The page runs the
