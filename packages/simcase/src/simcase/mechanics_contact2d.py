@@ -1000,7 +1000,7 @@ def summary_contact2d(doc) -> str:
 
 
 KIND = register(PhysicsKind(
-    name=KIND_NAME, types=frozenset({CONTACT}), precedence=70,
+    name=KIND_NAME, types=frozenset({CONTACT}), precedence=87,
     validate=validate_contact2d, run=run_contact2d, summary=summary_contact2d,
     result_types=(Contact2DRunResult,), fresh_output=True,
     stage_refusal="{stage} is not a stage of mechanics.contact2d; use run(document)",
