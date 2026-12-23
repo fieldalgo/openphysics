@@ -43,6 +43,8 @@ MAX_NEWTON = 50
 MAX_HALVINGS = 30
 TOLERANCE = 1e-12
 NEWTON_TOLERANCE = 1e-8
+#: sqrt(3 kappa beta) h above which the mesh is called coarse: at 0.38 a square's corner flux is still 3% off
+LAYER_LIMIT = 0.3
 
 
 class ParticipatingRadiationWarning(UserWarning):
@@ -139,9 +141,10 @@ def _setup(mesh, absorption, scattering, walls, symmetry, method, quadrature, *,
         x = p[grid.t]
         longest = np.max(np.hypot(*(np.roll(x, -1, axis=1)-x).transpose(2, 0, 1)), axis=1)
         cells = np.sqrt(3*kappa*beta)*longest
-        if cells.max() > 1:
-            _warn(f"cells are thicker than the radiation's boundary layers: sqrt(3 kappa beta) h reaches "
-                  f"{cells.max():.3g} (1 or less resolves them)")
+        if cells.max() > LAYER_LIMIT:
+            _warn(f"the cells are coarse for the radiation's boundary layers: sqrt(3 kappa beta) h reaches "
+                  f"{cells.max():.3g}, above {LAYER_LIMIT}; mean wall fluxes are better than values near walls and "
+                  "corners, which need finer cells there")
     return method, quadrature, p, t, area, labels, grid, kappa, sigma
 
 
