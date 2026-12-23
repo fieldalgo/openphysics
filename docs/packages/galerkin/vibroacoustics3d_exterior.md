@@ -8,7 +8,9 @@ region, use [`galerkin.vibroacoustics3d`](vibroacoustics3d.md), which meshes the
 
 ## Example
 
-A free polymer block in water, pushed on one face at 300 Hz. The test suite runs this code.
+A free polymer block in water, pushed on one face at 300 Hz. The test suite runs this code. The mesh is
+kept small: a bending resonance in water lies close, and on edges a quarter as long the displacement differs by 53 %, the
+radiated power by 4 %. Refine before you use such numbers.
 
 ```python
 from galerkin.mesh3d import box_mesh
@@ -48,7 +50,12 @@ result.radiated_power[0], result.input_power[0]             # W
   unknowns, 1,442 wet nodes and four layers of tetrahedra took 451 s and 8.9 GiB, 2,562 and two layers 176 s and 5.4 GiB. The fluid's matrices were 184 and
   307 MiB of that (estimated 404 and 635 MiB) and took 11 and 39 s.
 - **Warnings.** Those of [the exterior acoustics](acoustics3d_boundary.md#contract), `dissipation_correction` over 0.1,
-  and more than 100 iterations.
+  and more than 100 iterations. The solid has a warning of its own: a tetrahedron whose longest edge exceeds a sixth (P1)
+  or a third (P2) of the shear wavelength √(G/ρ)/f of its region, at the highest frequency. Rubber at 300 Hz has 0.19 m,
+  water 5 m, so the solid sets the mesh.
+- **Slow iterations.** A solid whose shear wavelength is shorter than the body has many resonances close together. A block of
+  1e8 Pa in water took 152, 122 and 44 iterations with damping ratios 0, 0.1 and 0.5; on edges half as long, 179 and 51, and
+  without damping it did not converge. Give the solid its real damping. The message says which case applies.
 
 Not in this version: a fluid inside cavities, coupled modes, shell elements, non-matching meshes and matrix compression.
 
@@ -106,6 +113,8 @@ The long runs are in `studies/vibroacoustics3d_exterior_judgement.py`.
   resonance's frequency is multiplied in its damping (see the table).
   For the solid polymer sphere of 362 nodes the error is 5 % at ka = 1.7, 155 % at 1.95 and 15 % at 2.1, about the
   resonance at 1.906. Refine until the response stops moving.
+- **No warning does not mean a fine enough mesh.** The solid's warning looks at its shear wavelength only. It does not see a
+  bending wave, which is shorter in a thin part, nor the fluid's force on a coarse surface near a resonance.
 - P1 tetrahedra bend too stiffly; check a second mesh.
 - Thin shells (thickness under 0.05 of the radius) were not tested.
 - Bodies far apart need many directions for the far field; their matrices are in the memory estimate.
