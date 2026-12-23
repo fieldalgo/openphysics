@@ -67,6 +67,8 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
   `u = (a + b x, -b y/2, -b z/2)`에서 `1e-12` 안에서 정확.
 - `newton_residuals` `(S,)`: 단계마다의 최종 정규화 잔차.
 - `iteration_count`: 모든 단계의 Newton 풀이 수.
+- `linear_iterations`: `solver="gmres"`이면 모든 단계에 걸친 선형 풀이마다의 GMRES 반복 수를 차례로 줍니다.
+  `"direct"`이면 `None`입니다.
 
 배열은 읽기 전용입니다.
 
