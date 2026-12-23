@@ -1678,8 +1678,7 @@ def _equilibrated_solve(A, b):
     equilibrated first (the force rows are of the order of the moduli, the gap rows of the slave lengths): rows,
     then columns, scaled by their largest entries; one SuperLU factorisation; REFINEMENTS refinement steps with it
     (x += LU^-1 (b - A x)), which keep the solve's rounding below the stop rule's floor."""
-    Ac = abs(A).tocsr()
-    dr = 1.0 / np.maximum(Ac.max(axis=1).toarray().ravel(), np.finfo(float).tiny)
+    dr = 1.0 / np.maximum(abs(A).tocsr().max(axis=1).toarray().ravel(), np.finfo(float).tiny)
     As = (sp.diags_array(dr) @ A).tocsc()
     dc = 1.0 / np.maximum(abs(As).max(axis=0).toarray().ravel(), np.finfo(float).tiny)
     As = (As @ sp.diags_array(dc)).tocsc()
@@ -1687,6 +1686,7 @@ def _equilibrated_solve(A, b):
         lu = spla.splu(As)
     except RuntimeError:
         return np.full(A.shape[0], np.nan), 0.0
+    del As
     pivots = np.abs(lu.U.diagonal())
     ratio = float(pivots.min() / pivots.max()) if pivots.max() > 0 else 0.0
     x = dc * lu.solve(dr * b)
