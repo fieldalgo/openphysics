@@ -87,3 +87,33 @@ def test_the_exit_warning_with_an_applied_field_says_where_natural_faces_may_go(
     r = quiet_run(plate_in_applied_field())
     (found,) = [w for w in r.warnings if w.code == "W-MOVING-FLUX-WALL-EXIT"]
     assert "can be natural only where they are normal to the applied field" in found.message
+
+
+# ----------------------------------------------------------------------------- the sign of a DC coil
+
+
+def two_coils(left, right):
+    data = json.loads(PLATE.read_text(encoding="utf-8"))
+    data["mesh"]["element_size"] = "8 mm"
+    base = data["physics"]["brake"]["coils"]["solenoid"]
+    coils = {}
+    for name, x, current in (("left", "-20 mm", left), ("right", "20 mm", right)):
+        coils[name] = {**copy.deepcopy(base), "center": [x, "0 mm"], "inner_radius": "4 mm", "outer_radius": "12 mm",
+                       "current": current}
+    data["physics"]["brake"]["coils"] = coils
+    return data
+
+
+def test_coils_of_opposite_current_make_a_brake_and_the_force_is_even_in_the_current():
+    opposite = quiet_run(two_coils("1 A", "-1 A"))
+    reversed_ = quiet_run(two_coils("-1 A", "1 A"))
+    same = quiet_run(two_coils("1 A", "1 A"))
+    assert np.array_equal(opposite.lorentz_force, reversed_.lorentz_force)
+    assert opposite.lorentz_force[0, 0] < 0                    # it brakes
+    assert not np.allclose(opposite.lorentz_force, same.lorentz_force, rtol=1e-3)
+
+
+def test_a_zero_coil_current_is_refused():
+    with pytest.raises(DocumentError) as caught:
+        quiet_run(two_coils("1 A", "0 A"))
+    assert caught.value.path == "physics.brake.coils.right.current" and "nonzero" in str(caught.value)
