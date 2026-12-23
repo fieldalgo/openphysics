@@ -151,6 +151,7 @@ class StateSpaceModel(ResultSurface):
     (output, input) is the largest difference from the full mesh in the frequency response at ``checked_frequency`` (Hz), relative to
     the response of that pair there, or to a thousandth of its largest one where that is more. ``estimated_relative_error_of_start`` (output,)
     is the difference for the decay of the initial temperature, whose transform is multiplied by the angular frequency, relative to its largest value. Both are measured there and are not bounds.
+    ``notes`` are texts, such as warnings, that travel with the model into its files; set them with ``dataclasses.replace``.
     """
 
     decay_rate: np.ndarray
@@ -168,6 +169,7 @@ class StateSpaceModel(ResultSurface):
     estimated_relative_error_of_start: np.ndarray
     _shapes: np.ndarray | None = field(default=None, repr=False, kw_only=True)
     _offset: np.ndarray | None = field(default=None, repr=False, kw_only=True)
+    notes: tuple = field(default=(), kw_only=True)
 
     BASIS = "reduced"
     UNITS = MappingProxyType({"decay_rate": "1/s", "time_range": "s", "checked_frequency": "Hz", "estimated_relative_error": "1",

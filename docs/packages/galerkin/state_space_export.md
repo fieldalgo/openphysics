@@ -28,7 +28,7 @@ export_fmu(model, "plate.fmu", model_name="plate", input_start={"air": 300.0})
 ## NumPy and MATLAB files
 
 `save_state_space` writes the arrays of the model under their own names and one JSON text `metadata` with the format, its version, the kind of model
-and the names and units. In MATLAB, `load plate.mat` and `jsondecode(metadata)` give everything; the equations are on the page of the model.
+and the names and units, with the `notes` of the model if it has any. In MATLAB, `load plate.mat` and `jsondecode(metadata)` give everything; the equations are on the page of the model.
 
 - `load_state_space` returns the model bit for bit. It runs no code from the file, and refuses unknown formats, versions and entries, inconsistent
   contents, and files whose SHA-256 does not match. The checksum shows damage, not intent.
@@ -43,6 +43,7 @@ and the names and units. In MATLAB, `load plate.mat` and `jsondecode(metadata)` 
 - **Inputs are constant over a communication step**, as in `simulate(..., hold=True)`. The step is then exact for any size, also a varying one. An input that changes
   smoothly needs steps short enough to follow it.
 - **The unit gives no warning when it is used outside the range of the model**, as `simulate` does. The range is in its description.
+- The `notes` of a model, texts such as warnings, are part of the description too: `dataclasses.replace(model, notes=("mesh not checked",))`.
 - `input_start` sets inputs before the tool does. It is required for ambient temperatures, which would otherwise start at 0 K; other inputs start at 0.
 - The C file needs no library beyond the C99 mathematics functions. It carries the Apache-2.0 notice of galerkin. The headers of FMI are not inside, as the
   standard asks. The signatures of the FMI functions were generated from `fmi3FunctionTypes.h` of FMI 3.0.2 (2-clause BSD), whose notice is in the C file; see
