@@ -9,7 +9,10 @@ export const RECORD='studio-fit-run-v1';
 export const APPLICATION='fit';
 export const SESSION_VERSION=1;
 export const MAX_RUNS=4;
-export const FLAGS=Object.freeze(['at the lower bound','at the upper bound','not determined','not determined within the bounds']);
+export const FLAGS=Object.freeze(['at the lower bound','at the upper bound','not determined','not determined within the bounds',
+ 'interval reaches the lower bound','interval reaches the upper bound']);
+/** The fit's flags shown beside the interval they qualify (amendment 1d), not in the flags column. */
+export const BESIDE_INTERVAL=/^(conditional on |interval reaches the (lower|upper) bound$)/;
 export const STATUSES=Object.freeze(['converged','not_converged','run_failed']);
 /** A flag that withholds the band (amendment 1, point 2; amendment 1b, section 2). */
 export const NO_BAND_FLAGS=Object.freeze(['not determined','not determined within the bounds']);
@@ -43,6 +46,7 @@ export const STRINGS=Object.freeze({
   'status:converged':'converged','status:not_converged':'not converged','status:run_failed':'run failed',
   'flag:at the lower bound':'at the lower bound','flag:at the upper bound':'at the upper bound','flag:not determined':'not determined',
   'flag:not determined within the bounds':'not determined within the bounds','flag:strongly correlated with':'strongly correlated with {name}',
+  'flag:interval reaches the lower bound':'interval reaches the lower bound','flag:interval reaches the upper bound':'interval reaches the upper bound',
   goodness:'Goodness of fit',chi_square:'χ² = {chi} with {dof} degree(s) of freedom; reduced χ² = {reduced}; probability {p}',
   residual_sd:'residual standard deviation s = {s} {unit} with {dof} degree(s) of freedom (σ not given)',
   misfit:'the residuals are larger than sigma explains; the intervals assume that the model is right',
@@ -75,6 +79,7 @@ export const STRINGS=Object.freeze({
   'status:converged':'수렴','status:not_converged':'수렴하지 않음','status:run_failed':'실행 실패',
   'flag:at the lower bound':'하한에 있음','flag:at the upper bound':'상한에 있음','flag:not determined':'정해지지 않음',
   'flag:not determined within the bounds':'범위 안에서 정해지지 않음','flag:strongly correlated with':'{name}와 강한 상관',
+  'flag:interval reaches the lower bound':'구간이 하한에 닿음','flag:interval reaches the upper bound':'구간이 상한에 닿음',
   goodness:'맞음의 정도',chi_square:'χ² = {chi}, 자유도 {dof}; 축소 χ² = {reduced}; 확률 {p}',
   residual_sd:'잔차 표준편차 s = {s} {unit}, 자유도 {dof} (σ 없음)',
   misfit:'잔차가 σ로 설명되는 것보다 큽니다. 구간은 모델이 옳다고 가정합니다',
@@ -153,7 +158,12 @@ export function conditionalOf(entry){
  return Array.isArray(names)&&names.length?{names:names.slice(),text:words('conditional',{names:names.join(', ')})}:null;
 }
 /** The flags shown in the flags column: the entry's own, less the conditional flag (shown beside the interval). */
-export const shownFlags=entry=>(entry?.flags??[]).filter(f=>!/^conditional on /.test(f)).map(f=>({flag:f,text:flagWords(f)}));
+export const shownFlags=entry=>(entry?.flags??[]).filter(f=>!BESIDE_INTERVAL.test(f)).map(f=>({flag:f,text:flagWords(f)}));
+/** The fit's sentence that an interval is not at its stated level (``interval_warning`` of the entry, written by
+ * simcase.fit when an estimate is at a bound), verbatim, or null; the page decides nothing about it. */
+export const intervalWarningOf=entry=>typeof entry?.interval_warning==='string'&&entry.interval_warning?entry.interval_warning:null;
+/** The fit's flags that reach a bound, shown beside the interval (amendment 1d), verbatim from the entry. */
+export const reachFlags=entry=>(entry?.flags??[]).filter(f=>/^interval reaches the (lower|upper) bound$/.test(f)).map(f=>({flag:f,text:flagWords(f)}));
 
 // -- records
 export function checkRecord(r,what='The record'){
@@ -260,7 +270,7 @@ export function parameterRows(r,{units={},fullPrecision=false}={}){
   return {name:p.name,unit,units:[p.unit,...(si[p.name]&&si[p.name]!==p.unit?[si[p.name]]:[])],
    value:formatValue(v,se,opt),standardError:se===null||se===undefined?null:formatValue(se,se,opt),
    interval:Array.isArray(iv)?iv.map(e=>formatValue(e,se,opt)):null,intervalLabel:words('interval',{level}),
-   conditional:conditionalOf(p),flags:shownFlags(p)};
+   conditional:conditionalOf(p),reach:reachFlags(p),warning:intervalWarningOf(p),flags:shownFlags(p)};
  });
 }
 
