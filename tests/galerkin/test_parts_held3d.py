@@ -14,6 +14,8 @@ import numpy as np
 import pytest
 
 from galerkin import Mesh3D, QuadraticMesh3D, box_mesh
+from galerkin._elasticity3d import held_dofs
+from galerkin._rigid_parts import rank_by_parts
 from galerkin.chaboche_plasticity3d import solve_chaboche_plasticity_3d
 from galerkin.contact3d import (ContactLoadStep3D, ContactPair3D, ElasticBody3D, RigidSurface3D,
                                 solve_frictional_contact_3d, solve_frictionless_contact_3d)
@@ -131,6 +133,60 @@ def test_parts_held_some_other_way_are_solved(name):
         assert 0 < np.abs(u).max() < 1e-4
 
 
+def test_the_rank_part_by_part_is_the_dense_one():
+    """Random parts in 2D and 3D, joined at random points: the free motions of a singular value decomposition."""
+    rng, seen = np.random.default_rng(1), set()
+    for _ in range(300):
+        width, count = int(rng.choice([3, 6])), int(rng.integers(1, 12))
+        dim = 2 if width == 3 else 3
+        centres = rng.random((count, dim))
+
+        def motion(point, part, dim=dim, centres=centres):
+            r = point - centres[part]
+            if dim == 2:
+                return np.array([[1, 0, -r[1]], [0, 1, r[0]]])
+            return np.hstack((np.eye(3), np.cross(np.eye(3), r).T))
+        blocks = []
+        for _ in range(int(rng.integers(0, 4 * count))):
+            a, b, point = *rng.integers(0, count, 2), rng.integers(0, 3, dim) / 2.0
+            blocks.append(((int(a),), motion(point, a)[:int(rng.integers(1, dim + 1))]) if a == b or rng.random() < 0.2
+                          else ((int(a), int(b)), np.hstack((motion(point, a), -motion(point, b)))))
+        dense = np.zeros((sum(len(rows) for _parts, rows in blocks), width * count))
+        at = 0
+        for parts, rows in blocks:
+            for k, a in enumerate(parts):
+                dense[at:at + len(rows), width * a:width * (a + 1)] = rows[:, width * k:width * (k + 1)]
+            at += len(rows)
+        rank = np.linalg.matrix_rank(dense, tol=1e-9) if len(dense) else 0
+        assert rank_by_parts(blocks, count, width) == rank
+        seen.add(rank == width * count)
+    assert seen == {True, False}
+
+
+def test_many_parts_are_checked_one_at_a_time(monkeypatch):
+    """A checkerboard of 500 cubes that meet along edges, held at one end: a dense check would decompose 3,000 columns."""
+    largest, svd = [0], np.linalg.svd
+
+    def counted(a, *args, **kwargs):
+        largest[0] = max(largest[0], min(a.shape))
+        return svd(a, *args, **kwargs)
+    monkeypatch.setattr(np.linalg, "svd", counted)
+    board = cells((10, 10, 10), lambda i, j, k: (i + j + k) % 2 == 0)
+    held_dofs(board, clamp(board, "held"))
+    assert largest[0] <= 6
+    chain = cells((40, 40, 1), lambda i, j, k: i == j)
+    with pytest.raises(ValueError, match="39 free motions"):
+        held_dofs(chain, clamp(chain, "held"))
+
+
+@pytest.mark.parametrize("name", [name for name in SOLVERS if "contact" not in name])     # contact names the body
+def test_one_body_that_is_not_held_is_not_called_a_separate_part(name):
+    box = cells((1, 1, 1), lambda i, j, k: True)
+    with pytest.raises(ValueError, match="does not hold the body against its six rigid motions") as caught:
+        SOLVERS[name](box, {(0, 0): 0.0}, PULL)
+    assert "separate part" not in str(caught.value)
+
+
 def test_prestressed_modes_name_the_loose_part_not_buckling():
     kw = dict(**ELASTIC, mass_density=2700.0)
     for mesh, free in ((EDGE, 1), (CORNER, 3)):
@@ -143,22 +199,23 @@ def test_prestressed_modes_name_the_loose_part_not_buckling():
     assert pulled.frequency[0] > 0
 
 
-def two_squares():
-    m = rectangle_mesh(3e-3, 1e-3, 6, 2)
-    tri = m.triangles[np.floor(m.nodes[m.triangles].mean(axis=1)[:, 0] * 1e3) != 1]
+def squares(shape=(3, 1), keep=lambda i, j: i != 1):
+    m = rectangle_mesh(shape[0] * 1e-3, shape[1] * 1e-3, 2 * shape[0], 2 * shape[1])
+    cell = np.floor(m.nodes[m.triangles].mean(axis=1) * 1e3).astype(int)
+    tri = m.triangles[[bool(keep(i, j)) for i, j in cell]]
     used, local = np.unique(tri, return_inverse=True)
     nodes, tri = m.nodes[used], local.reshape(-1, 3)
     edges = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
     _, first, count = np.unique(np.sort(edges, axis=1), axis=0, return_index=True, return_counts=True)
     outer = edges[first[count == 1]]
     x = nodes[outer][:, :, 0]
-    held, far = np.isclose(x, 0).all(axis=1), np.isclose(x, 3e-3).all(axis=1)
+    held, far = np.isclose(x, 0).all(axis=1), np.isclose(x, shape[0] * 1e-3).all(axis=1)
     tags = {"held": outer[held], "far": outer[far], "rest": outer[~held & ~far]}
     return Mesh(nodes, tri, {k: np.unique(v) for k, v in tags.items()}, tags, np.zeros(len(tri), int), ["a"])
 
 
 def test_st_venant_kirchhoff_needs_a_held_edge_on_every_part():
-    mesh, one = two_squares(), {"held": (0.0, 0.0)}
+    mesh, one = squares(), {"held": (0.0, 0.0)}
     for body in (None, (0.0, -1e5)):
         with pytest.raises(ValueError, match=r"no edge of 1 separate part of the mesh \(one about x = 0.0025 m"):
             solve_st_venant_kirchhoff_2d(mesh, **ELASTIC, prescribed_displacement=one, body_force_density=body)
@@ -169,3 +226,15 @@ def test_st_venant_kirchhoff_needs_a_held_edge_on_every_part():
     free = solve_st_venant_kirchhoff_dynamic_2d(mesh, **ELASTIC, mass_density=2700.0, time=np.linspace(0, 1e-6, 5),
                                                 prescribed_displacement=one, body_force_density=(0.0, -1e5))
     assert np.isfinite(free.displacement).all()
+
+
+def test_st_venant_kirchhoff_refuses_a_part_that_hangs_on_a_corner():
+    one, load = {"held": (0.0, 0.0)}, dict(**ELASTIC, body_force_density=(0.0, -1e5))
+    hinge, chain = squares((2, 2), lambda i, j: i == j), squares((3, 3), lambda i, j: i == j)
+    for mesh, free in ((hinge, "1 free motion "), (chain, "2 free motions ")):
+        with pytest.raises(ValueError, match=f"{free}of parts of the mesh that meet the rest only at a point"):
+            solve_st_venant_kirchhoff_2d(mesh, **load, prescribed_displacement=one)
+    # held at its far end, or by two corners
+    ring = squares((3, 3), lambda i, j: i == 0 or (i, j) in {(1, 0), (2, 1), (1, 2)})
+    for mesh, held in ((hinge, {**one, "far": (0.0, 0.0)}), (ring, one)):
+        assert 0 < np.abs(solve_st_venant_kirchhoff_2d(mesh, **load, prescribed_displacement=held).displacement).max() < 1e-7
