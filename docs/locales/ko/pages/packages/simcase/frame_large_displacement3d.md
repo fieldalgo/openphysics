@@ -101,8 +101,11 @@ lee.arrays()["displacement"]                   # (S, N, 3) m, 상태마다 한 �
 | `path` | 필수: `{"control": "load", "load_factors": [λ₁, λ₂, ...]}` 또는 `{"control": "arc_length", "arc_length": {...}}` |
 | `critical_points` | 임계점을 찾고 위치를 정함(없으면 `true`); `false`이면 요약의 `critical_point_search`와 실행의 첫 줄이 "none"이 아니라 "not searched"라고 말함 |
 
-**하중 제어.** `load_factors`는 0보다 큰 하중 계수의 증가하는 목록입니다(문자열 숫자 목록이나 태그 배열
-`{"values": [...]}`). 각 계수는 앞서 수렴한 상태에서 Newton으로 풉니다.
+**하중 제어.** `load_factors`는 0보다 큰 하중 계수의 증가하는 목록이며, 10 000개까지 길이에 제한이 없고, 맨 JSON
+숫자로 씁니다: `[0.25, 0.5, 0.75, 1]` 또는 `{"values": [0.25, 0.5, 0.75, 1]}`. 하중 계수는 무차원이므로 문자열
+(`"0.5"`, `E-UNIT-UNKNOWN`)과 `unit`(`E-UNIT-NOT-ACCEPTED`)은 거부합니다. 각 계수는 앞서 수렴한 상태에서 Newton으로
+풉니다. (이 판 전에는 맨 목록이 벡터 물리량의 짧은 벡터 형태로 값을 3개까지만 받았습니다. 그 제한은 이 종류의 칸의
+결함이었으며 없어졌습니다.)
 
 **호장법**(Crisfield의 원통형, 엔진의 스케일된 변위 노름: 병진은 그대로, 회전은 평균 부재 길이 L_c배).
 `arc_length`의 키는 모두 선택입니다:
