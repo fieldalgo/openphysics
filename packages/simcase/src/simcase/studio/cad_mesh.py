@@ -173,40 +173,56 @@ class Plc:
         return self.points[np.concatenate(rows)]
 
 
+#: point-triangle pairs taken at once below: blocks that stay in the processor's cache
+_PAIRS = 16_384
+
+
+def _dot(a, b):
+    """The scalar product of two vectors given by their three component arrays."""
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _blocks(x, tri):
+    """The slices of ``x`` that make about ``_PAIRS`` pairs with ``tri``, each with its three component columns."""
+    step = max(1, _PAIRS // max(1, len(tri)))
+    for lo in range(0, len(x), step):
+        yield slice(lo, lo + step), x[lo:lo + step].T[:, :, None]
+
+
 def point_triangle_distance(x, tri):
     """The distance from each point of ``x`` (n, 3) to the nearest triangle of ``tri`` (m, 3, 3)."""
     best = np.full(len(x), np.inf)
-    a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
-    ab, ac = b - a, c - a
-    for lo in range(0, len(x), max(1, 2_000_000 // max(1, len(tri)))):
-        p = x[lo:lo + max(1, 2_000_000 // max(1, len(tri)))][:, None, :]
-        ap = p - a
-        d1, d2 = (ab * ap).sum(-1), (ac * ap).sum(-1)
-        bp = p - b
-        d3, d4 = (ab * bp).sum(-1), (ac * bp).sum(-1)
-        cp = p - c
-        d5, d6 = (ab * cp).sum(-1), (ac * cp).sum(-1)
+    a, b, c = (tri[:, k].T.copy() for k in range(3))                       # component arrays (3, m)
+    ab, ac, bc = b - a, c - a, c - b
+    for part, p in _blocks(x, tri):
+        ap, bp, cp = ([p[k] - corner[k] for k in range(3)] for corner in (a, b, c))
+        d1, d2 = _dot(ab, ap), _dot(ac, ap)
+        d3, d4 = _dot(ab, bp), _dot(ac, bp)
+        d5, d6 = _dot(ab, cp), _dot(ac, cp)
         va, vb, vc = d3 * d6 - d5 * d4, d5 * d2 - d1 * d6, d1 * d4 - d3 * d2
         denom = va + vb + vc
         with np.errstate(divide="ignore", invalid="ignore"):
             v = np.where(denom != 0, vb / denom, 0.0)
             w = np.where(denom != 0, vc / denom, 0.0)
-        q = a + v[..., None] * ab + w[..., None] * ac                      # inside the face
+            t_ab = np.clip(d1 / np.where(d1 - d3 != 0, d1 - d3, 1), 0, 1)
+            t_ac = np.clip(d2 / np.where(d2 - d6 != 0, d2 - d6, 1), 0, 1)
+            t_bc = np.clip((d4 - d3) / np.where((d4 - d3) + (d5 - d6) != 0, (d4 - d3) + (d5 - d6), 1), 0, 1)
         # Ericson's regions, from the corners outward; each test overrides the face projection.
-        def edge(t, start, direction):
-            return start + np.clip(t, 0, 1)[..., None] * direction
-        with np.errstate(divide="ignore", invalid="ignore"):
-            on_ab = (vc <= 0) & (d1 >= 0) & (d3 <= 0)
-            q = np.where(on_ab[..., None], edge(d1 / np.where(d1 - d3 != 0, d1 - d3, 1), a, ab), q)
-            on_ac = (vb <= 0) & (d2 >= 0) & (d6 <= 0)
-            q = np.where(on_ac[..., None], edge(d2 / np.where(d2 - d6 != 0, d2 - d6, 1), a, ac), q)
-            on_bc = (va <= 0) & ((d4 - d3) >= 0) & ((d5 - d6) >= 0)
-            t = (d4 - d3) / np.where((d4 - d3) + (d5 - d6) != 0, (d4 - d3) + (d5 - d6), 1)
-            q = np.where(on_bc[..., None], edge(t, b, c - b), q)
-        q = np.where(((d1 <= 0) & (d2 <= 0))[..., None], a, q)
-        q = np.where(((d3 >= 0) & (d4 <= d3))[..., None], b, q)
-        q = np.where(((d6 >= 0) & (d5 <= d6))[..., None], c, q)
-        best[lo:lo + len(p)] = np.sqrt(((p - q) ** 2).sum(-1)).min(axis=1)
+        on_ab = (vc <= 0) & (d1 >= 0) & (d3 <= 0)
+        on_ac = (vb <= 0) & (d2 >= 0) & (d6 <= 0)
+        on_bc = (va <= 0) & ((d4 - d3) >= 0) & ((d5 - d6) >= 0)
+        at_a, at_b, at_c = (d1 <= 0) & (d2 <= 0), (d3 >= 0) & (d4 <= d3), (d6 >= 0) & (d5 <= d6)
+        square = 0.0
+        for k in range(3):
+            q = a[k] + v * ab[k] + w * ac[k]                               # inside the face
+            q = np.where(on_ab, a[k] + t_ab * ab[k], q)
+            q = np.where(on_ac, a[k] + t_ac * ac[k], q)
+            q = np.where(on_bc, b[k] + t_bc * bc[k], q)
+            q = np.where(at_a, a[k], q)
+            q = np.where(at_b, b[k], q)
+            q = np.where(at_c, c[k], q)
+            square = square + (p[k] - q) ** 2
+        best[part] = np.sqrt(square).min(axis=1)
     return best
 
 
@@ -260,15 +276,13 @@ def winding_inside(x, tri):
     its generalized winding number (the solid angles of the triangles, Van Oosterom and Strackee)
     exceeds one half. Robust on rays through edges and vertices, unlike a parity count."""
     w = np.zeros(len(x))
-    step = max(1, 4_000_000 // max(1, len(tri)))
-    for lo in range(0, len(x), step):
-        p = x[lo:lo + step][:, None, :]
-        a, b, c = tri[None, :, 0] - p, tri[None, :, 1] - p, tri[None, :, 2] - p
-        la, lb, lc = (np.linalg.norm(v, axis=-1) for v in (a, b, c))
-        num = np.einsum("...i,...i", a, np.cross(b, c))
-        den = la * lb * lc + np.einsum("...i,...i", a, b) * lc + np.einsum("...i,...i", b, c) * la \
-            + np.einsum("...i,...i", c, a) * lb
-        w[lo:lo + step] = np.arctan2(num, den).sum(axis=1) / (2 * math.pi)
+    corners = [tri[:, k].T.copy() for k in range(3)]
+    for part, p in _blocks(x, tri):
+        a, b, c = ([corner[k] - p[k] for k in range(3)] for corner in corners)
+        la, lb, lc = (np.sqrt(_dot(v, v)) for v in (a, b, c))
+        num = _dot(a, (b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]))
+        den = la * lb * lc + _dot(a, b) * lc + _dot(b, c) * la + _dot(c, a) * lb
+        w[part] = np.arctan2(num, den).sum(axis=1) / (2 * math.pi)
     return np.abs(w) > 0.5
 
 
