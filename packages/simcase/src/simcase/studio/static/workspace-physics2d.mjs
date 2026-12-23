@@ -36,6 +36,10 @@ export const STRINGS=Object.freeze({
   no_vector:'This record has no vector field; arrows and streamlines need one ({fields} are scalar fields).',
   scalar_field:'{field} is a scalar field; arrows and streamlines draw the record\'s vector field.',
   saved:'Saved {file}',opened:'Opened {file}',run_elsewhere:'A run of an earlier document finished; its result was not kept.',confirm_run:'This run takes about {seconds} s (an estimate from runs on one machine). Run it?',confirm_yes:'Run',confirm_no:'Not now',confirm_declined:'Not run.',run_refused_edited:'The run of this document before your last edit was refused: {detail} The document has changed since, so nothing is marked; run it again to check the current one.',no_run:'No run yet.',run_done:'Run {n} complete ({seconds} s).',
+  contact_profile:'Along {pair}',profile_note:'Against the arc length along the slave surface from its first node (m), at the shown step; one curve per chain of the surface, never joined across a gap.',
+  profile_pressure:'contact pressure',profile_gap:'gap',profile_traction:'tangential traction',profile_chain:'chain {k} of {n}',
+  mark_open:'open',mark_contact:'in contact',mark_stick:'stick',mark_slip:'slip',mark_unpaired:'unpaired',
+  marks_legend:'{pair}: {counts}',profile_max:'largest contact pressure {value} {unit}',
   last_step_only:'{field} is given at the last step only',deformation_scale:'Deformation scale',deformed:'deformed ×{s}',
   deformation_probe:'{title} = ({x}, {y}) {unit} (at the undeformed position)',load_step:'Load step',path_label:'step {k} of {m}: load factor {f}',path_moved:'{pair} moved ({x}, {y}) mm',kept_steps:'fields kept at {n} of {m} steps (evenly spaced); the rows and the values have every step',
   range_all_steps:'over all {n} steps',range_step:'at this step',range_note_all_steps:'Colour range over all {n} steps: {min} to {max} {unit}',range_note_step:'Colour range at this step: {min} to {max} {unit}',
@@ -63,6 +67,10 @@ export const STRINGS=Object.freeze({
   no_vector:'이 기록에는 벡터장이 없습니다. 화살표와 유선에는 벡터장이 필요합니다({fields}는 스칼라장).',
   scalar_field:'{field}는 스칼라장입니다. 화살표와 유선은 기록의 벡터장을 그립니다.',
   saved:'{file} 저장함',opened:'{file} 열었음',run_elsewhere:'앞서 연 문서의 실행이 끝났습니다. 그 결과는 남기지 않았습니다.',confirm_run:'이 실행은 약 {seconds}초 걸립니다(한 기계에서 잰 실행으로 얻은 추정). 실행할까요?',confirm_yes:'실행',confirm_no:'지금은 안 함',confirm_declined:'실행하지 않았습니다.',run_refused_edited:'마지막으로 고치기 전 이 문서의 실행이 거절되었습니다: {detail} 그 뒤 문서가 바뀌었으므로 아무 행도 표시하지 않았습니다. 지금 문서를 확인하려면 다시 실행하십시오.',no_run:'아직 실행하지 않았습니다.',run_done:'실행 {n} 끝({seconds}초).',
+  contact_profile:'{pair}을 따라',profile_note:'종속면의 첫 절점부터 잰 호 길이(m)에 대해, 보인 걸음에서. 면의 이어진 부분마다 곡선 하나이고, 틈을 건너 잇지 않습니다.',
+  profile_pressure:'접촉 압력',profile_gap:'간격',profile_traction:'접선 견인',profile_chain:'{n}개 중 {k}번째 부분',
+  mark_open:'열림',mark_contact:'접촉',mark_stick:'붙음',mark_slip:'미끄럼',mark_unpaired:'짝 없음',
+  marks_legend:'{pair}: {counts}(절점 수)',profile_max:'가장 큰 접촉 압력 {value} {unit}',
   last_step_only:'{field}는 마지막 걸음에서만 주어집니다',deformation_scale:'변형 배율',deformed:'변형 ×{s}',
   deformation_probe:'{title} = ({x}, {y}) {unit} (변형 전 위치에서)',load_step:'하중 걸음',path_label:'{m}걸음 중 {k}번째: 하중 계수 {f}',path_moved:'{pair} 이동 ({x}, {y}) mm',kept_steps:'장은 {m}걸음 중 {n}걸음만 남김(고르게); 행과 값은 모든 걸음',
   range_all_steps:'{n}걸음 전체',range_step:'이 걸음',range_note_all_steps:'{n}걸음 전체의 색 범위: {min}–{max} {unit}',range_note_step:'이 걸음의 색 범위: {min}–{max} {unit}',
@@ -140,6 +148,7 @@ export function checkRecord(r,what='The record'){
  if(r.deformation!==undefined&&r.deformation!==null){const v=f32(r.deformation.values);
   if(v.length!==2*n)fail(`${what}'s deformation has ${v.length} values, not ${2*n} (x and y at each node).`);
   if(r.vector)fail(`${what} has a deformation and a vector field: a displacement is not drawn as arrows.`);}
+ if(r.contact!==undefined&&r.contact!==null)checkContact(r,what);
  for(const [name,m] of Object.entries(r.masks??{})){if(bytesOf(m.nodes).length!==n)fail(`${what}'s mask ${name} has one byte per node, not ${bytesOf(m.nodes).length} for ${n}.`);
   if(m.triangles!==undefined&&!(typeof m.triangles==='string'&&bytesOf(m.triangles).length===r.mesh.triangle_count))fail(`${what}'s mask ${name} has one byte per triangle, or no triangles.`);}
  const given=k=>r[k]!==undefined&&r[k]!==null;
@@ -156,7 +165,7 @@ export function checkRecord(r,what='The record'){
   if(!r.sweep&&!r.path&&(!k||!t.every(Number.isFinite)||typeof r.time.unit!=='string'))fail(`${what}'s time gives its instants (numbers) and their unit.`);
   const s=r.steps??{},count=(list,name)=>{if(list!==undefined&&(!Array.isArray(list)||list.length!==k))fail(`${what}'s ${name} has ${Array.isArray(list)?list.length:'no'} instants, not ${k}.`);};
   for(const [name,list] of Object.entries(s.fields??{})){count(list,`field ${name}`);if(!r.fields.some(f=>f.name===name))fail(`${what}'s steps name a field ${name} it does not have.`);}
-  count(s.vector,'vector');count(s.deformation,'deformation');count(s.boundary_rows,'boundary rows');count(s.values,'values');count(s.balance,'balance');
+  count(s.vector,'vector');count(s.deformation,'deformation');count(s.contact,'contact');count(s.boundary_rows,'boundary rows');count(s.values,'values');count(s.balance,'balance');
   for(const f of r.fields)if(f.of_vector!==undefined&&!['magnitude','x','y'].includes(f.of_vector))fail(`${what}'s field ${f.name} is of the vector's magnitude, x or y.`);
  }
  return r;
@@ -314,6 +323,64 @@ export function deformationAt(record,p,hit=null){
  const {tri}=mesh,[a,b,c]=[tri[3*h.t],tri[3*h.t+1],tri[3*h.t+2]];
  return [h.lam[0]*u[2*a]+h.lam[1]*u[2*b]+h.lam[2]*u[2*c],h.lam[0]*u[2*a+1]+h.lam[1]*u[2*b+1]+h.lam[2]*u[2*c+1]];
 }
+// -- contact surfaces (S11, S12): record.contact {pairs: [{name, friction, nodes (the slave nodes in surface order,
+// chain after chain), chains (each chain's node count), values: {pressure, gap, tangential (with friction), state,
+// paired}}]} (per step in steps.contact: each pair's values). state: 0 open; frictionless 1 in contact; with friction
+// 1 stick, 2 slip. A node not paired with its master is unpaired, whatever its state.
+const CONTACT_KEYS=['pressure','gap','state','paired'];
+function checkContact(r,what){
+ const c=r.contact,n=r.mesh.node_count;
+ if(!Array.isArray(c.pairs))fail(`${what}'s contact gives its pairs.`);
+ for(const p of c.pairs){
+  const nodes=u32(p.nodes),total=Array.isArray(p.chains)?p.chains.reduce((a,b)=>a+b,0):-1;
+  if(!(typeof p.name==='string')||total!==nodes.length||!p.chains.every(x=>Number.isInteger(x)&&x>0))fail(`${what}'s contact pair ${p.name} gives its nodes and its chains' node counts, which add up to them.`);
+  if(nodes.some(v=>v>=n))fail(`${what}'s contact pair ${p.name} names a node the mesh does not have.`);
+  for(const key of [...CONTACT_KEYS,...(p.friction?['tangential']:[])]){
+   const v=p.values?.[key],len=v===undefined?-1:(key==='state'||key==='paired'?bytesOf(v).length:f64(v).length);
+   if(len!==nodes.length)fail(`${what}'s contact pair ${p.name} gives ${key} at each of its ${nodes.length} nodes.`);}
+ }
+}
+const CONTACTS=new WeakMap();
+function pairValues(p){
+ if(!CONTACTS.has(p.values)){const v=p.values;
+  CONTACTS.set(p.values,{pressure:f64(v.pressure),gap:f64(v.gap),tangential:v.tangential?f64(v.tangential):null,state:bytesOf(v.state),paired:bytesOf(v.paired)});}
+ return CONTACTS.get(p.values);
+}
+/** A slave node's mark (S12): 'unpaired' (a cross), 'open' (a hollow circle), 'contact' (frictionless, a filled
+ * circle), 'stick' (a filled square) or 'slip' (a filled triangle). */
+export const markOf=(friction,state,paired)=>!paired?'unpaired':state===0?'open':!friction?'contact':state===1?'stick':state===2?'slip':fail(`A contact state is 0, 1 or 2, not ${state}.`);
+export const MARK_SHAPES=Object.freeze({open:'hollow circle',contact:'filled circle',stick:'filled square',slip:'filled triangle',unpaired:'cross'});
+/** The profile of one pair at the shown step (S11): per chain, its nodes in surface order with the arc length s from
+ * the chain's first node (m, along the undeformed surface), the pressure, the gap, with friction the tangential
+ * traction, and each node's mark; the counts of each mark; the largest pressure (the pair's own numbers). */
+export function profileOf(record,name){
+ const p=record.contact?.pairs?.find(x=>x.name===name)??fail(`No contact pair ${JSON.stringify(name)}.`);
+ const {xy}=meshOf(record),nodes=u32(p.nodes),v=pairValues(p),chains=[];let at=0,max=0;
+ const counts={open:0,contact:0,stick:0,slip:0,unpaired:0};
+ for(const length of p.chains){
+  const points=[];let s=0;
+  for(let i=at;i<at+length;i++){
+   const node=nodes[i];if(i>at){const a=nodes[i-1];s+=Math.hypot(xy[2*node]-xy[2*a],xy[2*node+1]-xy[2*a+1]);}
+   const mark=markOf(!!p.friction,v.state[i],v.paired[i]);counts[mark]++;
+   if(v.pressure[i]>max)max=v.pressure[i];
+   points.push({node,s,pressure:v.pressure[i],gap:v.gap[i],...(v.tangential?{traction:v.tangential[i]}:{}),mark});
+  }
+  chains.push({points});at+=length;
+ }
+ return {name,friction:!!p.friction,chains,counts,maxPressure:max};
+}
+/** The legend of a pair's marks at the shown step: "top: open 3, stick 5, slip 2, unpaired 1". */
+export function marksLegend(record,name){
+ const {counts,friction}=profileOf(record,name);
+ const keys=['open',...(friction?['stick','slip']:['contact']),'unpaired'];
+ return words('marks_legend',{pair:name,counts:keys.map(k=>`${W[`mark_${k}`]} ${counts[k]}`).join(', ')});
+}
+/** Every slave node's mark on the map (S12), at its drawn position x + s·u. */
+export function marksOf(record,s){
+ const out=[];for(const p of record.contact?.pairs??[]){const nodes=u32(p.nodes),v=pairValues(p);
+  for(let i=0;i<nodes.length;i++)out.push({pair:p.name,node:nodes[i],at:deformedAt(record,nodes[i],s),mark:markOf(!!p.friction,v.state[i],v.paired[i])});}
+ return out;
+}
 export function requireVector(record){
  if(!record.vector)fail(words('no_vector',{fields:record.fields.map(f=>f.name).join(', ')}));
  return record.vector;
@@ -364,8 +431,9 @@ export function atInstant(record,k){
   s.fields?.[f.name]?{...f,values:s.fields[f.name][k]}:f.last_step_only&&k<n-1?{...f,absent:true}:f;   // S14: given at the last step only
   if(!f.no_value_at?.includes(k))return g;const name=`no_value:${f.name}`;none[name]={all:true,note:f.no_value_note??''};return {...g,mask:name};});
  const boundary=record.boundary&&s.boundary_rows?{...record.boundary,rows:s.boundary_rows[k]}:record.boundary;
+ const contact=record.contact&&s.contact?{...record.contact,pairs:record.contact.pairs.map((p,i)=>({...p,values:s.contact[k][i]}))}:record.contact;
  const deformation=record.deformation&&s.deformation?{...record.deformation,values:s.deformation[k]}:record.deformation;
- const out={...record,fields,vector,boundary,values:s.values?s.values[k]:record.values,instant:k,...(deformation?{deformation}:{}),
+ const out={...record,fields,vector,boundary,values:s.values?s.values[k]:record.values,instant:k,...(deformation?{deformation}:{}),...(contact?{contact}:{}),
   ...(Object.keys(none).length?{masks:{...record.masks,...none}}:{})};
  if(s.balance)out.balance=s.balance[k];
  Object.defineProperty(out,'whole',{value:record,enumerable:false});   // the whole run, for its range over instants
