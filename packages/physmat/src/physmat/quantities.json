@@ -7145,6 +7145,17 @@
    "places": ["result"],
    "description": {"en": "Number of equal substeps a load step was solved in (output).", "ko": "하중 단계를 나누어 푼 같은 크기의 하위 단계 수(출력)."}
   },
+  "softening_zone_element_count": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Interface elements across the zone where a cohesive traction falls to zero, a real number (output).", "ko": "응집 견인이 0으로 떨어지는 영역을 가로지르는 계면 요소의 수, 실수(출력)."}
+  },
   "dissipation_control_substep_count": {
    "dimension": {},
    "unit": "1",
