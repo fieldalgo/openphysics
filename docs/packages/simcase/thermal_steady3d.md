@@ -58,6 +58,11 @@ and, where it is meshed, the background's. A `heat_source_density` on the featur
 layers only; for that reason no layer may be named `background` beside a background that is meshed. A layer that
 the domain cuts or leaves out is reported (`I-LAYER-CLIPPED`, info).
 
+The layers are stacked along z, so `top` and `bottom` are sides, at the domain's `ymax` and `ymin`; the upper and
+lower faces of the stack are `z1` and `z0`. A document that names a side where such a face may be meant gets
+`W-TOP-IS-A-SIDE`. It does not find every one: supports on `bottom` with the load on `z1` can also be a cantilever
+held at a side.
+
 The result's `route` (and the summary's `mesh_route`) says which route ran. A lone `layers`
 feature with footprint layers is refused: this route extrudes the whole domain rectangle. Write each region of the
 footprint as an `extrude` feature instead. On the extrude route the faces carry their

@@ -17,6 +17,8 @@ is visible before any warning. Then the scale checks the tagged element size mak
   feature outside 1e-3..1e3 vacuum wavelengths or a domain above 1e4 of them;
 - ``W-CAVITY-SCALE``: cavity size times target frequency over c outside 0.1..100;
 - ``W-DEPTH-RATIO``: depth over the in-plane diagonal outside 1e-6..1e6;
+- ``W-TOP-IS-A-SIDE``: the sides of a stack of layers named where its ends may be meant, at the key that
+  names them (``stack_sides``); acknowledged at the component;
 - ``W-CELSIUS-AS-KELVIN``: an absolute temperature written in K or mK below 150 K while
   another one of the document is at least 250 K. A list of temperatures (a tagged array, a short
   list or a ``valid`` range) counts for the 250 K (a prescribed list element by element, a table's
@@ -477,6 +479,10 @@ def cross_checks(result, doc) -> None:
         if d.path.endswith(".value"):
             d = _accepted(result, d.path[:-len(".value")], d)
         result.diagnostics.append(d)
+    if result.geometry_model is not None and isinstance(result.tree, dict):
+        from .stack_sides import side_warnings
+        for owner, d in side_warnings(result.geometry_model, result.tree.get("physics")):
+            result.diagnostics.append(_accepted(result, owner, d))
 
 
 def _kind_owned_celsius(result) -> set:

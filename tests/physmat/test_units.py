@@ -1267,9 +1267,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-TORQUE-MESH of the rotating machines: 282 and 186 until then.
     # W-SATURATION of the magnetic documents (a constant permeability above 2 T): 312 and 214 until then.
     # W-MATERIAL-PAIR of simcase.material_pairs (properties no ordinary material has together): 312 and 214 until then.
-    assert len(codes) == 422
+    # W-TOP-IS-A-SIDE (a stack of layers whose sides may be meant as its ends): 289 and 192 until then.
+    assert len(codes) == 423
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 297
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 298
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 59
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
