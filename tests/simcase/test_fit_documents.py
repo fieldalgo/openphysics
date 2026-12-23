@@ -320,3 +320,27 @@ def test_f7_workers_give_the_same_fit_bit_for_bit(slab_spec, slab_fit):
     assert one.status == two.status == "converged"
     assert bits(one) == bits(two) == bits(slab_fit)
     assert one.as_dict()["parameters"] == two.as_dict()["parameters"] == slab_fit.as_dict()["parameters"]
+
+
+
+class ReversedPool:
+    """A stand-in worker pool: it runs each batch here and returns the runs in reverse order."""
+
+    def __init__(self, workers, runner=None):
+        self.workers, self.started = workers, 0
+
+    def run(self, points, max_nodes, finish):
+        done = [optimization._run_point(p, max_nodes) for p in points]
+        for i in reversed(range(len(points))):
+            finish({"index": i, "status": "ok", "summary": done[i]})
+
+    def close(self):
+        pass
+
+
+def test_f7_the_order_the_pool_returns_runs_in_does_not_change_the_fit(monkeypatch, slab_spec, slab_fit):
+    import simcase.points
+    monkeypatch.setattr(simcase.points, "WorkerPool", ReversedPool)
+    reversed_order = fit(slab_spec, model=SLAB, workers=2)
+    assert reversed_order.status == "converged"
+    assert bits(reversed_order) == bits(slab_fit)
