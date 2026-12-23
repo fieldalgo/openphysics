@@ -89,8 +89,8 @@ def test_reference_breakdown_is_where_the_ionisation_integral_reaches_one():
     ([1.0], TypeError, "must map"),
     ({k: v for k, v in ION.items() if k != "hole_b"}, ValueError, r"missing \['hole_b'\]"),
     ({**ION, "electron_c": 1.0}, ValueError, r"unknown \['electron_c'\]"),
-    ({**ION, "hole_a": 0.0}, ValueError, "hole_a"),
-    ({**ION, "electron_b": -1.0}, ValueError, "electron_b"),
+    ({**ION, "hole_a": -1.0}, ValueError, "hole_a"),
+    ({**ION, "electron_b": 0.0}, ValueError, "electron_b"),
 ])
 def test_coefficient_tables_are_refused_without_defaults(table, error, pattern):
     with pytest.raises(error, match=pattern):
@@ -101,13 +101,19 @@ def test_coefficient_tables_are_refused_without_defaults(table, error, pattern):
 
 
 def test_ionisation_derivatives_match_differences():
-    """The edge generation's derivatives in Delta, g and h, away from the kinks (a flux or Delta of 0)."""
+    """The edge generation's derivatives in Delta, g and h, away from the kinks (a flux or Delta of 0), with sides
+    that differ (alpha is their mean; a = 0 on one side is a region without ionisation)."""
     rng = np.random.default_rng(3)
     problem = dd.Problem.__new__(dd.Problem)
     problem.vt = 0.025852
     m = 64
-    problem.ii = dict(a_n=np.full(m, 7e7), b_n=np.full(m, 1.2e8), a_p=np.full(m, 1.6e8), b_p=np.full(m, 2e8),
+
+    def two(a, b):
+        return np.array([np.full(m, a), np.where(np.arange(m) % 3 == 0, 0.0, b)])
+    problem.ii = dict(a_n=two(7e7, 5e7), b_n=two(1.2e8, 1.0e8), a_p=two(1.6e8, 1e8), b_p=two(2e8, 1.5e8),
                       length=rng.uniform(1e-9, 2e-8, m), live=np.ones(m, bool))
+    problem.ii["b_n"][1][problem.ii["b_n"][1] == 0] = 1.0
+    problem.ii["b_p"][1][problem.ii["b_p"][1] == 0] = 1.0
     f = dict(delta=rng.choice([-1, 1], m) * rng.uniform(0.5, 30, m), g=rng.normal(size=m), h=rng.normal(size=m))
     k = problem.ionisation(f)
     assert np.count_nonzero(k["G"]) > m // 4
@@ -117,6 +123,27 @@ def test_ionisation_derivatives_match_differences():
         up[name], down[name] = f[name] + step, f[name] - step
         numeric = (problem.ionisation(up)["G"] - problem.ionisation(down)["G"]) / (2 * step)
         assert np.allclose(k[key], numeric, rtol=1e-6, atol=1e-12 * np.abs(numeric).max()), name
+
+
+def test_zero_coefficients_give_the_current_without_ionisation():
+    """a = 0 everywhere: no generation, so the converged state and the current are those without ionisation."""
+    mesh = layered_rectangle_mesh([0.05e-6, 0.45e-6, 1.0e-6], 1e-7, [50, 80, 20], 1, region_names=["p", "near", "far"])
+    off = solve(mesh, [-5.0])[0]
+    none = {**ION, "electron_a": 0.0, "hole_a": 0.0}
+    on = solve(mesh, [-5.0], impact_ionisation=none)[0]
+    assert on.inward_current_per_depth["left"] == pytest.approx(off.inward_current_per_depth["left"], rel=1e-12)
+    assert np.allclose(on.electric_potential, off.electric_potential, rtol=0, atol=1e-12)   # V (a Newton step more)
+
+
+def test_region_tables_need_every_semiconductor_region():
+    mesh = layered_rectangle_mesh([0.05e-6, 0.45e-6], 1e-7, [5, 5], 1, region_names=["p", "n"])
+    for table, pattern in (({**ION, "hole_b": {"p": 1e8}}, r"no value for region\(s\) \['n'\]"),
+                           ({**ION, "hole_b": {"p": 1e8, "n": 1e8, "x": 1e8}}, r"unknown region")):
+        with pytest.raises(ValueError, match=pattern):
+            solve_drift_diffusion(mesh, relative_permittivity=11.7, temperature=300.0,
+                                  intrinsic_carrier_concentration=1e16, electron_mobility=0.14, hole_mobility=0.045,
+                                  donor_concentration={"p": 0.0, "n": 1e22}, acceptor_concentration={"p": 1e24, "n": 0},
+                                  ohmic_contacts={"left": 0.0, "right": 0.0}, impact_ionisation=table)
 
 
 # ---- A1 at one point on a coarse mesh (the default run) ---------------------------------------------------------

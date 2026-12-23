@@ -6661,6 +6661,50 @@
    "places": ["material", "api"],
    "description": {"en": "Auger coefficient C_p in (C_n n + C_p p)(n p - ni^2).", "ko": "Auger 재결합 (C_n n + C_p p)(n p - ni^2)의 계수 C_p."}
   },
+  "electron_impact_ionisation_coefficient": {
+   "dimension": {"L": -1},
+   "unit": "1/m",
+   "menu": ["1/m", "1/cm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Impact ionisation coefficient a_n in Chynoweth's alpha_n = a_n exp(-b_n / E) for electrons: ionising events per metre of travel at a very high field; 0 for none.", "ko": "전자의 Chynoweth 식 alpha_n = a_n exp(-b_n / E)의 충돌 이온화 계수 a_n: 매우 높은 전기장에서 1 m 이동당 이온화 횟수. 0이면 없음."}
+  },
+  "electron_impact_ionisation_critical_field": {
+   "dimension": {"M": 1, "L": 1, "T": -3, "I": -1},
+   "unit": "V/m",
+   "menu": ["V/m", "kV/cm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Critical field b_n in Chynoweth's alpha_n = a_n exp(-b_n / E) for electrons.", "ko": "전자의 Chynoweth 식 alpha_n = a_n exp(-b_n / E)의 임계 전기장 b_n."}
+  },
+  "hole_impact_ionisation_coefficient": {
+   "dimension": {"L": -1},
+   "unit": "1/m",
+   "menu": ["1/m", "1/cm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Impact ionisation coefficient a_p in Chynoweth's alpha_p = a_p exp(-b_p / E) for holes: ionising events per metre of travel at a very high field; 0 for none.", "ko": "정공의 Chynoweth 식 alpha_p = a_p exp(-b_p / E)의 충돌 이온화 계수 a_p: 매우 높은 전기장에서 1 m 이동당 이온화 횟수. 0이면 없음."}
+  },
+  "hole_impact_ionisation_critical_field": {
+   "dimension": {"M": 1, "L": 1, "T": -3, "I": -1},
+   "unit": "V/m",
+   "menu": ["V/m", "kV/cm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Critical field b_p in Chynoweth's alpha_p = a_p exp(-b_p / E) for holes.", "ko": "정공의 Chynoweth 식 alpha_p = a_p exp(-b_p / E)의 임계 전기장 b_p."}
+  },
   "recombination_rate": {
    "dimension": {"L": -3, "T": -1},
    "unit": "1/(m^3 s)",

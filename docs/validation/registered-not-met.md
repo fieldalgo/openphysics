@@ -1481,6 +1481,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [semiconductor.md](../packages/galerkin/semiconductor.md)
 
+- **Item** ([Limits](../packages/galerkin/semiconductor.md#limits)): - **Impact ionisation is Chynoweth's local-field model.** `alpha` follows the field on the edge, with no dead space and no history of the field, and with no temperature dependence. In junctions narrower than about 0.1 µm, the distance a carrier needs to gain the ionisation energy is not small next to the depleted width, and the model overestimates the multiplication there. Past breakdown the solver can still converge, to a state whose current is limited by the series resistance: on the validation diode at -52 V, `I/I_0` was 1.9e8 after 53,645 Newton iterations. The registered stop with an error there is not met (A5 under "Impact ionisation" below).
+  - **Cause:** "to a state whose current is limited by the series resistance"
+  - **Next action:** not documented
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "The registered stop with an error there is not met"
 - **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G5; Case: Zero current at zero bias, 2D diode with a partial top contact; Gate: ≤ 1e-10 I_s; Measured: 1.2e-15 I_s on the structured mesh: met. **meshine mesh: registered, not met (the mesh is refused as not Delaunay, which is the correct behaviour)**
   - **Cause:** "meshine's final mesh keeps edges that are not Delaunay"
   - **Next action:** "The fix belongs to meshine"
@@ -1521,6 +1525,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "errors above 1 mV start at ratio 0.38"
   - **Next action:** "Threshold 0.25 (amendment 2): met"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "every point off by more than 1 mV warned"
+- **Item** ([Impact ionisation](../packages/galerkin/semiconductor.md#impact-ionisation)): Id: A5; Case: Past breakdown; Gate: the ramp stops with an error; Measured: **registered, not met.** At -52 and -53 V the solver converges, to `I/I_0` of 1.9e8 and 8.1e8 (53,645 and 24,209 iterations): the current is held by the n side's series resistance (about 1.1e-7 Ω m², 0.3 V at that current). With the electrons' coefficients for holes too, it stops at -40.3471 V, against that case's root at -40.3484 V
+  - **Cause:** "the current is held by the n side's series resistance"
+  - **Next action:** not documented
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "the ramp stops with an error"
 
 ### [semiconductor_small_signal.md](../packages/galerkin/semiconductor_small_signal.md)
 

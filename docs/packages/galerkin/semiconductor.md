@@ -4,8 +4,8 @@
 
 `galerkin.semiconductor` solves the steady drift–diffusion equations of a semiconductor device on conforming P1
 triangles, in SI units, per metre of depth: Poisson for the electrostatic potential with the electron and hole
-continuity equations, Scharfetter–Gummel fluxes on the box method, SRH and Auger recombination, ohmic contacts,
-insulated sides and gates on an insulator.
+continuity equations, Scharfetter–Gummel fluxes on the box method, SRH and Auger recombination, impact ionisation
+(optional), ohmic contacts, insulated sides and gates on an insulator.
 
 ```python
 from galerkin.semiconductor import solve_drift_diffusion
@@ -38,13 +38,19 @@ carrier densities below that range. The other limits:
   refused today, because its final mesh keeps a few edges that are not Delaunay; the error names them.
 - **Gummel** converges slowly at high current: on a 10 um resistor it does not reach its tolerance at 1 V within
   500 iterations. Newton is the default.
+- **Impact ionisation is Chynoweth's local-field model.** `alpha` follows the field on the edge, with no dead space
+  and no history of the field, and with no temperature dependence. In junctions narrower than about 0.1 µm, the
+  distance a carrier needs to gain the ionisation energy is not small next to the depleted width, and the model
+  overestimates the multiplication there. Past breakdown the solver can still converge, to a state whose current is
+  limited by the series resistance: on the validation diode at -52 V, `I/I_0` was 1.9e8 after 53,645 Newton
+  iterations. The registered stop with an error there is not met (A5 under "Impact ionisation" below).
 - **Cost.** The quasi-Fermi unknowns take more Newton iterations: a 20,301-node diode ramped to 0.6 V in 12 steps
   takes 185 s and 93 iterations on one core, against 145 s and 69 for the previous solver under the same load
   (28 % slower).
 
 Not covered: Fermi–Dirac statistics, incomplete ionisation, field-dependent mobility and velocity saturation,
-band-gap narrowing, heterojunctions, Schottky contacts, interface traps and fixed oxide charge, tunnelling, impact
-ionisation, optical generation, transients, self-heating, axisymmetric and 3D devices, JAX and
+band-gap narrowing, heterojunctions, Schottky contacts, interface traps and fixed oxide charge, tunnelling, non-local
+impact ionisation (dead space, energy balance), optical generation, transients, self-heating, axisymmetric and 3D devices, JAX and
 PyTorch derivatives. No material values ship: every number is an input.
 
 ## Equations
@@ -52,9 +58,10 @@ PyTorch derivatives. No material values ship: every number is an input.
 With `V_T = k T / e` and `N = N_D - N_A` (zero in insulators):
 
     -div(eps0 eps_r grad psi) = e (p - n + N)
-    div J_n =  e R,   J_n = e mu_n (n E + V_T grad n)
-    div J_p = -e R,   J_p = e mu_p (p E - V_T grad p),   E = -grad psi
+    div J_n =  e (R - G),   J_n = e mu_n (n E + V_T grad n)
+    div J_p = -e (R - G),   J_p = e mu_p (p E - V_T grad p),   E = -grad psi
     R = (n p - ni^2) / (tau_p (n + ni) + tau_n (p + ni)) + (C_n n + C_p p)(n p - ni^2)
+    G = (alpha_n |J_n| + alpha_p |J_p|) / e,   alpha = a exp(-b / E_par)   (with impact_ionisation; else G = 0)
 
 The SRH trap sits at the intrinsic level (`n1 = p1 = ni`). The unknowns are `psi` and the quasi-Fermi potentials
 `phi_n`, `phi_p`, with `n = ni exp((psi - phi_n)/V_T)` and `p = ni exp((phi_p - psi)/V_T)`; the outputs include
@@ -74,6 +81,13 @@ both potentials.
   with `dphi` the quasi-Fermi difference along the edge in `V_T`. The net recombination uses
   `n p - ni^2 = ni^2 expm1((phi_p - phi_n)/V_T)`.
   The edge mobility is the coupling-weighted mean over its semiconductor elements.
+- **Impact ionisation.** On each edge, `E_par = |psi_j - psi_i| / h_ij`, counted for a carrier only where it drives
+  that carrier along its edge current (`alpha = 0` where it opposes the current or the current is 0). The edge
+  generation `h_ij (alpha_n |J_n,ij| + alpha_p |J_p,ij|) / e` goes half to each end. An edge's `alpha` is the mean of
+  its two sides' (each side's semiconductor element), so a region with `a = 0` adds none. Edges that touch an
+  ohmic contact add none: a bias step's jump of the contact potential would otherwise put a spurious field on them
+  in Newton's first iterates. The Jacobian (and the small-signal matrix) has the generation's derivatives, with
+  `d|J|/dJ = 0` at `J = 0`. Each Newton call first converges without ionisation, then goes on with it from there.
 - **Materials.** Carriers use the semiconductor elements only; Poisson uses every element with its own permittivity.
   Doping enters through the box volumes, from a region table or a callable evaluated at the nodes.
 - **Non-Delaunay meshes are refused.** A negative summed coupling breaks the M-matrix property, so the discrete
@@ -156,6 +170,7 @@ both potentials.
 | `donor_concentration`, `acceptor_concentration` | m^-3; scalar, table or callable `(x, y) -> values` at the nodes; None is 0 |
 | `electron_lifetime`, `hole_lifetime` | s; both or neither; a table may omit a region (no SRH there) |
 | `electron_auger_coefficient`, `hole_auger_coefficient` | m^6/s; None is 0 |
+| `impact_ionisation` | None (off), or `{"electron_a", "electron_b", "hole_a", "hole_b"}`: Chynoweth's `a` (1/m, 0 for none) and `b` (V/m, positive) per carrier, each a scalar or a semiconductor table; no defaults |
 | `insulator_regions` | region names solved for Poisson only |
 | `ohmic_contacts`, `gate_contacts` | `{boundary node tag: volts or a sequence of volts}`; sequences have one length |
 | `work_function_difference` | `{gate tag: phi}` V, the gate's work function from the intrinsic level (see Contacts) |
@@ -163,8 +178,8 @@ both potentials.
 
 Refused with a named error: a non-Delaunay mesh; no ohmic contact; an unknown tag; an ohmic contact off the
 semiconductor or a gate on it; contacts that share a node; a gate without an insulator; bias sequences of different
-lengths; non-positive temperature, ni, mobility, lifetime or permittivity; negative doping or Auger coefficient; a
-table missing a region; `ni` that differs across a shared node; text, and live (JAX/PyTorch) values (TypeError).
+lengths; non-positive temperature, ni, mobility, lifetime or permittivity; negative doping or Auger coefficient; an
+`impact_ionisation` table with a key missing or unknown, a negative `a` or a non-positive `b`; a table missing a region; `ni` that differs across a shared node; text, and live (JAX/PyTorch) values (TypeError).
 
 ## Results
 
@@ -291,6 +306,40 @@ Registered before code (sha256 `bfc1384c…`), with two post hoc amendments:
 | D3 | A sweep with several warned points | one warning, the first point, the smallest `L` | met |
 | D4 | Injection: the doping's Debye length in place of `n + p` | must fail D1 | fails on H3: met |
 | D5 | Cost on the 20,301-node diode; every semiconductor test, both kernels | under 2 %; passes | 0.07 %; met |
+
+### Impact ionisation
+
+Registered before code (sha256 `d1e7f6ba…`, approved with changes). The reference is independent of the solver:
+a 1D abrupt p+n junction (N_A 1e25, N_D 1e22 m^-3, ni 1e16 m^-3, tau 1e-7 s, the mobilities of the tests), its
+field from scipy's `solve_bvp` with each carrier at its own side's level. On that field, a pair born at `x`
+(electrons moving to +x) is multiplied by `M(x) = e^(phi(W) - phi(x)) / D`, with `phi(x) = int_0^x (alpha_n - alpha_p)`
+and `D = 1 - e^phi(W) int_0^W alpha_p e^-phi`. `I/I_0` weights `M` by the depleted region's SRH generation and the
+two long-diode currents. Breakdown is at `D = 0` (Sze's `int alpha_n e^-phi = 1`): -51.6962 V. The coefficients are
+test inputs: van Overstraeten and de Man (1970), silicon, the holes' low-field range. The solver runs on a strip of
+one row of cells (0.5 µm of p+ in 1 nm cells, 4.5 µm of n in 11.25 nm cells, 20.5 µm in 128 nm cells) and on twice
+and four times that mesh; `M = I / I_0`, with `I_0` the current with `impact_ionisation=None`.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| A1 | `M` at the biases where the reference gives 1.1, 2, 5, 10 (and 20) | within 1e-2 on the finest mesh, falling | finest: -3.5e-5, -1.0e-4, -3.5e-4, -7.6e-4 (-1.5e-3); about halved per refinement from M = 2 (×1: -1.6e-3 to -6.5e-3): met |
+| A2 | `V_BR` from a line in `1/M` at M = 5, 10, 20, taken to 0 | within 1e-2 of the root | -51.7725 V, 1.48e-3: met. The same fit on the reference's `M` gives 1.45e-3: the fit's own error |
+| A3 | `impact_ionisation=None` | today's results | every semiconductor test passes on both kernels; a MOS and a p+n sweep (small signal included) are byte-identical: met |
+| A4 | Newton iterations of the sweep to M = 10, on against off | at most 3×, both kernels | 1.7× (per point 1.5–2.0×; the "on" count includes the first convergence without ionisation): met |
+| A5 | Past breakdown | the ramp stops with an error | **registered, not met.** At -52 and -53 V the solver converges, to `I/I_0` of 1.9e8 and 8.1e8 (53,645 and 24,209 iterations): the current is held by the n side's series resistance (about 1.1e-7 Ω m², 0.3 V at that current). With the electrons' coefficients for holes too, it stops at -40.3471 V, against that case's root at -40.3484 V |
+| Held out | A generation added on the p+ side within 10 nm of the junction, against `M(0)` (reported) | — | -4.0e-4, -1.2e-3, -2.5e-3 at M = 2, 5, 10; on twice the mesh -2.7e-4, -6.6e-4, -1.3e-3 |
+| Injections | The electrons' coefficients for holes; a Jacobian without the generation's derivatives | must fail A1; A4 | 1.5 off at -35 V (and no M = 10 point); past 3× (uncapped, not done after 50 min against 40 s): met |
+
+Post hoc, after the registration:
+- The registered `M(x)` had the exponent's orientation reversed, which the equal-coefficient check cannot see. The
+  form above is the one the current equations give; it reduces to `1/(1 - alpha W)` for equal coefficients and to
+  `e^(int_x^W alpha_n)` without holes, and both are tests.
+- The field solve runs at `solve_bvp`'s tol 1e-6: at 1e-8 it reaches its node limit; 1e-4 and 1e-6 agree to 1e-6 in
+  the ionisation integral.
+- The diffusion share of `I_0` is about 1e-5, not the registered estimate of 2 %; it stays in the reference.
+- Edges at ohmic contacts add no generation, and each Newton call converges without ionisation first (above):
+  without these, the finer meshes did not converge.
+- The registered `|grad psi|` injection on a 2D diode with a partial contact was not run: no reference tells the
+  two fields apart in 2D, and the 1D gates cannot.
 
 **Reference tools.**
 - scipy's `solve_bvp` runs live in the G8 test.

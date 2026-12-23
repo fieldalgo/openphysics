@@ -372,7 +372,8 @@ class Problem:
         self.ii = None
 
     def set_impact_ionisation(self, a_n, b_n, a_p, b_p):
-        """Chynoweth coefficients per carrier edge (alpha = a exp(-b / E), a in 1/m, b in V/m); None turns it off."""
+        """Chynoweth coefficients on each carrier edge's two sides, arrays (2, edges) (alpha = a exp(-b / E), a in
+        1/m, b in V/m; an edge's alpha is the mean of its sides'); None turns it off."""
         if a_n is None:
             self.ii = None
             return
@@ -399,12 +400,15 @@ class Problem:
         length = ii["length"]
         field = np.abs(delta) * self.vt / length
         with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
-            an = np.where(field > 0, ii["a_n"] * np.exp(-ii["b_n"] / field), 0.0)
-            ap = np.where(field > 0, ii["a_p"] * np.exp(-ii["b_p"] / field), 0.0)
-            # d alpha / d Delta = alpha b / E^2 * dE/dDelta, dE/dDelta = sign(Delta) V_T / L
-            # only where alpha > 0: there E > b / 709, so b / E^2 is finite (alpha = 0 and b / E^2 = inf elsewhere)
-            dan = np.where(an > 0, an * (ii["b_n"] / field) / field, 0.0) * np.sign(delta) * self.vt / length
-            dap = np.where(ap > 0, ap * (ii["b_p"] / field) / field, 0.0) * np.sign(delta) * self.vt / length
+            def side_mean(a, b):
+                # alpha and d alpha / d Delta = alpha b / E^2 * dE/dDelta, dE/dDelta = sign(Delta) V_T / L, as the mean
+                # of the edge's two sides; the derivative only where alpha > 0: there E > b / 709, so b / E^2 is
+                # finite (alpha = 0 and b / E^2 = inf elsewhere)
+                alpha = np.where(field > 0, a * np.exp(-b / field), 0.0)
+                slope = np.where(alpha > 0, alpha * (b / field) / field, 0.0)
+                return alpha.mean(axis=0), slope.mean(axis=0) * np.sign(delta) * self.vt / length
+            an, dan = side_mean(ii["a_n"], ii["b_n"])
+            ap, dap = side_mean(ii["a_p"], ii["b_p"])
         on_n = ((g * delta < 0) & ii["live"]).astype(float)
         on_p = ((h * delta < 0) & ii["live"]).astype(float)
         G = length * (on_n * an * np.abs(g) + on_p * ap * np.abs(h))

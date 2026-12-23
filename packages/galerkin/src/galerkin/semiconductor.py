@@ -500,9 +500,10 @@ IONISATION_KEYS = ("electron_a", "electron_b", "hole_a", "hole_b")
 
 
 def _ionisation_edges(table, mesh, semi, device):
-    """Chynoweth's coefficients per carrier edge: each key a positive scalar or a semiconductor-region table
-    (``electron_a``, ``hole_a`` in 1/m; ``electron_b``, ``hole_b`` in V/m), averaged over the semiconductor
-    elements that share the edge. No defaults: every key is required."""
+    """Chynoweth's coefficients on each carrier edge's two sides: each key a scalar or a semiconductor-region table
+    (``electron_a``, ``hole_a`` in 1/m, 0 for none; ``electron_b``, ``hole_b`` in V/m, positive), taken from the
+    semiconductor elements that share the edge (an edge with one such element has it on both sides). No defaults:
+    every key is required. Returns per key an array (2, carrier edges)."""
     if not isinstance(table, Mapping):
         raise TypeError("impact_ionisation must map electron_a, electron_b, hole_a and hole_b to values")
     unknown = sorted(set(table) - set(IONISATION_KEYS))
@@ -510,15 +511,21 @@ def _ionisation_edges(table, mesh, semi, device):
     if unknown or missing:
         raise ValueError(f"impact_ionisation needs exactly {', '.join(IONISATION_KEYS)} (no defaults); "
                          f"missing {missing}, unknown {unknown}")
-    edge_of = device.geometry.edge_of[semi]
-    count = np.zeros(len(device.geometry.edges))
-    np.add.at(count, edge_of.ravel(), 1.0)
+    edge_of = device.geometry.edge_of[semi].ravel()
+    owner = np.repeat(np.arange(np.count_nonzero(semi)), 3)
+    order = np.argsort(edge_of, kind="stable")
+    edges, owners = edge_of[order], owner[order]
+    first_seen = np.r_[True, edges[1:] != edges[:-1]]
+    sides = np.full((2, len(device.geometry.edges)), -1)
+    sides[0, edges[first_seen]] = owners[first_seen]
+    sides[1, edges[~first_seen]] = owners[~first_seen]
+    sides[1] = np.where(sides[1] < 0, sides[0], sides[1])
+    sides = sides[:, device.carrier_edges]
     out = []
     for key in IONISATION_KEYS:
-        values = _element_table(f"impact_ionisation.{key}", table[key], mesh, semi, positive=True)[semi]
-        total = np.zeros(len(device.geometry.edges))
-        np.add.at(total, edge_of.ravel(), np.repeat(values, 3))
-        out.append((total / np.where(count > 0, count, 1.0))[device.carrier_edges])
+        values = _element_table(f"impact_ionisation.{key}", table[key], mesh, semi,
+                                positive=key.endswith("_b"))[semi]
+        out.append(values[sides])
     return out
 
 
