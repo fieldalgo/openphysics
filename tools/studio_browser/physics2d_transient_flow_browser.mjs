@@ -105,6 +105,12 @@ async function check(browser, v) {
   d.back = await state();
   d.series = await page.$$eval('svg.p2d-history polyline', ps => ps.length);
   d.histories = await page.$$eval('[data-p2d-history-title]', ps => ps.map(p => p.textContent));
+  // the Newton residual history starts closed; opened, it stays open when the page draws again
+  const details = () => page.$$eval('[data-p2d-history-details]', ds => ds.map(x => [x.open, x.querySelector('summary').textContent]));
+  d.collapsed = await details();
+  await page.click('[data-p2d-history-details] summary'); await settle(page, 200);
+  await page.$eval('[data-p2d-time]', i => { i.value = '30'; i.dispatchEvent(new Event('input', {bubbles: true})); }); await settle(page, 400);
+  d.reopenedDetails = await details();
   const points = () => page.$$eval('svg.p2d-history polyline', ps => ps.map(p => p.getAttribute('points').trim().split(' ').length));
   d.pointsAll = await points();
   // the history from the shown instant: the slider at instant 26 (t = 1.3 s), then all instants again
@@ -134,6 +140,7 @@ async function check(browser, v) {
     fields.join() === 'speed,velocity_x,velocity_y,pressure' &&
     Object.values(d.fields).every(f => f.last > 1000 && f.first > 1000) &&
     d.histories.length === 3 && /flow rate/.test(d.histories[0]) && /Wall force/.test(d.histories[1]) && /Newton/.test(d.histories[2]) &&
+    d.collapsed.length === 1 && d.collapsed[0][0] === false && /Newton/.test(d.collapsed[0][1]) && d.reopenedDetails[0]?.[0] === true &&
     /^from t = 1\.3 s \(instant 26 of 50\)$/.test(d.from ?? '') && d.pointsAll.join() === d.pointsAgain.join() && !d.fromAfterAll &&
     d.pointsFrom.length === d.pointsAll.length && d.pointsFrom.every((n, i) => n < d.pointsAll[i]) &&
     ['speed', 'velocity_x', 'pressure'].every(f => d.fields[f].firstHash !== d.fields[f].lastHash) && d.series === 4 + 4 + 1 && d.noScroll &&
