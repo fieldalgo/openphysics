@@ -566,7 +566,10 @@ pub fn import<T>(text: &str, item: u64, open_ok: bool, import: impl Fn(&str, boo
     let second = times.second(started.elapsed());
     match first {
         Ok(body) => Ok((body, json!({"read": "analytic", "converted": converted, "kept": kept}))),
-        Err(e) if !worth_a_second_read(second, DEADLINE.get().map(|d| d.saturating_duration_since(Instant::now()))) => Err(e),
+        Err(e) if !worth_a_second_read(second, DEADLINE.get().map(|d| d.saturating_duration_since(Instant::now()))) => {
+            crate::step::unsure(); // with more time the text as written may read
+            Err(e)
+        }
         Err(e) => {
             let reason = e.params.as_ref().and_then(|p| p.get("reason")).cloned().unwrap_or(Value::Null);
             times.written = true;
