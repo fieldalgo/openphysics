@@ -3204,6 +3204,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 유체-구조 문서 (`fsi.steady2d`, `fsi.transient2d`): 확립되지 않음: "새 척도, 그 문턱값, 위의 표는 사후입니다"
 
+### [homogenization.md](../packages/simcase/homogenization.md)
+
+- **항목** ([열전도도 값 셋](../packages/simcase/homogenization.md#열전도도-값-셋)): 검사: HK8; 경우: 쓴 문서가 유효하거나, 열전도도가 없다는 말로 거부됨; 문턱: 모두; 측정: **42개 중 40개에서 미충족**: 대신 `orthotropic` 기록을 거부함
+  - **원인:** "이 40개 종류는 직교이방성 기록을 아예 읽지 않으며, 값 셋이 생기기 전에도 같은 까닭으로 이 항목을 거부했습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 주기 단위 셀의 유효 물성(균질화 문서): 확립되지 않음: "쓴 문서가 유효하거나, 열전도도가 없다는 말로 거부됨"
+
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
 - **항목** ([온도 의존 전도도](../packages/simcase/joule_steady3d.md#온도-의존-전도도)): 관문: G-K1 meshloom 경로(상자); 기준: G-K1과 같음; 측정: 8.6e-4; 차수 1.49, 1.91; **등록 미달(registered, not met): 1.49 < 1.8**(첫 차수; 단언하지 않음)

@@ -3143,6 +3143,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "The new measure, its threshold and the table above are post hoc"
 
+### [homogenization.md](../packages/simcase/homogenization.md)
+
+- **Item** ([As three conductivities](../packages/simcase/homogenization.md#as-three-conductivities)): Check: HK8; Case: the written document is valid, or refused for the missing conductivity; Threshold: all; Measured: **not met in 40 of 42**: they refuse the `orthotropic` record instead
+  - **Cause:** "The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values."
+  - **Next action:** not documented
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the written document is valid, or refused for the missing conductivity"
+
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
 - **Item** ([Temperature-dependent conductivity](../packages/simcase/joule_steady3d.md#temperature-dependent-conductivity)): Gate: G-K1 meshloom route (a box); Threshold: as G-K1; Measured: 8.6e-4; orders 1.49, 1.91; **registered, not met: 1.49 < 1.8** (first order; not asserted)
