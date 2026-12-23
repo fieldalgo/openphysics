@@ -52,14 +52,21 @@ class _SymmetricILU:
         self.fill = (int(matrix.nnz), int(factor.L.nnz))
         self.lower = sp.csr_matrix(factor.L)
         self.upper_t = sp.csr_matrix(factor.L.T)
+        # SuperLU returns L with unsorted row indices, and spsolve_triangular sorts them in a copy at every call:
+        # sorted once here, the triangular solves are the same to the bit and several times faster. overwrite_A
+        # below spares the copy itself: SciPy then sets the stored unit diagonal, which every call sets again.
+        self.lower.sort_indices()
+        self.upper_t.sort_indices()
         self.diagonal = np.asarray(factor.U.diagonal())
         if not np.all(self.diagonal > 0):
             raise ValueError("the incomplete L D L^T of the velocity block is not positive definite (D <= 0)")
 
     def solve(self, x):
+        """y for a vector x, or for each column of x (the numbers of separate solves, to the bit)."""
         z = x[self.order]
-        y = spsolve_triangular(self.lower, z, lower=True, unit_diagonal=True)
-        y = spsolve_triangular(self.upper_t, y/self.diagonal, lower=False, unit_diagonal=True)
+        y = spsolve_triangular(self.lower, z, lower=True, unit_diagonal=True, overwrite_A=True)
+        diagonal = self.diagonal if y.ndim == 1 else self.diagonal[:, None]
+        y = spsolve_triangular(self.upper_t, y/diagonal, lower=False, unit_diagonal=True, overwrite_A=True)
         out = np.empty_like(y)
         out[self.order] = y
         return out
@@ -74,6 +81,9 @@ class _AMGBlock:
         self.fill = (int(matrix.nnz), int(levels))
 
     def solve(self, x):
+        """The V-cycle of a vector x, or of each column of x in turn."""
+        if x.ndim == 2:
+            return np.column_stack([self.solve(column) for column in x.T])
         return self.apply(np.ascontiguousarray(x, dtype=float))
 
 
@@ -92,15 +102,17 @@ def solve(system, rhs, free, n_nodes, stiffness, lumped_pressure, relative_toler
     block = {"ilu": _SymmetricILU, "amg": _AMGBlock}[velocity_block]
     component = free % 3
     node = free//3
-    blocks = []
     factors = {}
+    shared = {}     # the components with the same free nodes: their positions in x, one row per component
     for c in range(3):
         mask = component == c
         nodes = node[mask]
         key = nodes.tobytes()
         if key not in factors and len(nodes):
             factors[key] = block(stiffness[nodes][:, nodes])
-        blocks.append((np.flatnonzero(mask), factors.get(key)))
+        if len(nodes):
+            shared.setdefault(key, []).append(np.flatnonzero(mask))
+    blocks = [(np.stack(positions, axis=1), factors[key]) for key, positions in shared.items()]
     n_u = len(free)
 
     def apply(x):
@@ -108,9 +120,8 @@ def solve(system, rhs, free, n_nodes, stiffness, lumped_pressure, relative_toler
         if INJECT["identity"]:
             return x.copy()
         out = np.empty_like(x)
-        for positions, factor in blocks:
-            if len(positions):
-                out[positions] = factor.solve(x[positions])
+        for positions, factor in blocks:            # (nodes, components) positions
+            out[positions] = factor.solve(x[positions])
         out[n_u:] = x[n_u:]/(lumped_pressure*INJECT["pressure_scale"])
         return out
 
