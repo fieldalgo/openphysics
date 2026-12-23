@@ -169,6 +169,9 @@ def test_an_iteration_not_accepted_where_factoring_does_not_fit_has_its_own_reas
         reason="unsolved", unknowns=263_016, factor_mb=need, limit_mb=8192, preconditioner=used, element_order=2)
     assert "larger mesh size or element order 1" in refused["refused"] and f"{need:,} MB" in refused["refused"]
     assert ("installing PyAMG" in refused["refused"]) is (not amg)
+    # what the user can do: fewer unknowns, and why it is not factored (over the limit; within it, it would be)
+    assert "remove small features" in refused["refused"]
+    assert "whose factorization fits the 8,192 MB limit is factored instead" in refused["refused"]
     assert cad_structure_p2.unsolved_refusal(ValueError("the supports leave 1 rigid motion free"), 10) is None
 
 
