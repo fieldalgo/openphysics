@@ -233,7 +233,7 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-CAVITY-SCALE` | cavity size × target frequency / c outside 0.1..100 |
 | `W-DEPTH-RATIO` | depth over the in-plane diagonal outside 1e-6..1e6 |
 | `W-MESHER-MISSING` | `simcase validate` only: a `3d` component is not one `layers` stack, so it needs meshloom, and meshloom is not installed; `run` would refuse it. The exit code stays 0 (3 under `--strict`, as for any warning). For a plain box the message gives the `layers` feature that needs no meshloom |
-| `W-LAMINAR-LIMIT` | after a `flow.navier_stokes2d` solve: the Reynolds number of a pipe, annulus or plane channel, on its mean speed and hydraulic diameter, is above 2300, so the laminar solution may not be the real pressure loss. The result is returned and the exit code stays 0, also under `--strict`, which looks at the document before the solve |
+| `W-LAMINAR-LIMIT` | after a `flow.navier_stokes2d` solve: the Reynolds number of a pipe, annulus or plane channel, on its mean speed and hydraulic diameter, is above 2300, so the laminar solution may not be the real pressure loss. The result is returned and the exit code stays 0 (3 under `--strict`, as for any warning) |
 | `W-PRESCRIBED-FLOW` | after a 2D or 3D flow solve: the solved flow rate through a boundary is more than 1 % off that of its `prescribed_velocity`, because the points it shares with a boundary written before it keep that one's velocity. On `flow.stokes2d` and `flow.navier_stokes2d` only an inlet of too few elements is left short, as on `thermal.conjugate2d`, `thermal.buoyant2d`, `thermal.transient_buoyant2d` and `species.transport2d`: use a smaller `mesh.element_size`. On `flow.stokes3d`, `flow.navier_stokes3d` and `thermal.conjugate3d` write the inlet before the walls, or refine the mesh near them. The result is returned |
 | `W-MESH-CHANGE` | a result with `results.mesh_check` whose displacement (with or without its rigid motion), temperature, or largest stress or heat flux away from every point without an upper limit changed by more than 5 % between two meshes: the mesh is not shown to be right; at `mesh.subdivision_count` or `mesh.element_size`, naming the next mesh to try ([plates and shells](mechanics_shell.md#is-the-mesh-fine-enough), [heat and elasticity](mesh_check.md)); in 3D only for the largest stress or heat flux |
 | `W-PEAK-UNBOUNDED` | a heat or elasticity result with `results.mesh_check` whose largest stress or heat flux is at a corner, a support end or a material corner (in 3D along an edge or a border) where the exact value has no upper limit, and grows as it must there: no finer mesh settles it, so it is not a number to quote ([the rule](mesh_check.md#the-largest-stress-and-heat-flux)) |
@@ -295,7 +295,8 @@ document errors (also unreadable JSON and a missing file), **3** refused only be
 - **After the run.** When meshing, solving or checking the result added a warning nobody acknowledged, the results
   are written and the exit code is 3. The message names the codes.
 
-Without `--strict` such a run ends with 0; the warnings are in `summary.json` under `diagnostics`.
+Without `--strict` such a run ends with 0. Either way the warnings are in `summary.json` under `diagnostics`, and
+`run` prints them under "warnings raised by the run:" unless `--quiet` is set.
 `simcase optimize --strict` and `simcase uncertainty --strict` follow the same rule: the model is checked before
 the first run, and a warning raised by any of the runs gives 3 at the end, with the result written.
 
