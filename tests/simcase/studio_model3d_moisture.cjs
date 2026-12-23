@@ -34,7 +34,7 @@ function record(type){
 test('both types open on the 3D page under their own entry name',()=>{
  for(const type of [Q.MOISTURE,Q.HYGROTHERMAL]){
   const doc=document(type);assert.equal(C.documentRoute(doc),'model3d');assert.deepEqual(C.model3dDocument(doc),{doc,renamed:null});
-  assert.equal(V.waveOf(doc).type,type);assert.throws(()=>V.addWave(doc,type==='moisture.transient3d'?Q.HYGROTHERMAL:Q.MOISTURE),/Not a kind this page adds/);
+  assert.equal(V.waveOf(doc).type,type);assert.equal(V.addWave(doc,type).doc,doc);
  }
 });
 
