@@ -253,3 +253,89 @@ def test_f32_a_csv_whose_row_count_is_not_the_lists_length_is_refused_with_both_
         fit(spec, model=document)
     assert caught.value.path == "data.csv" and caught.value.code == "E-CONTRACT"
     assert "4 rows" in str(caught.value) and "5 values" in str(caught.value)
+
+
+# -- F34: the noise source of a kind without a stated tolerance (point 6) -------------------------------------------
+
+def test_f34_every_kind_is_direct_or_assumed_and_never_both():
+    from simcase.registry import kinds
+    types = sorted(t for k in kinds() for t in k.types)
+    direct, assumed = set(driver_module().DIRECT_KINDS), set(driver_module().ASSUMED_KINDS)
+    assert not direct & assumed, sorted(direct & assumed)
+    assert [t for t in types if t not in direct | assumed] == []
+    assert sorted(direct | assumed) == types
+
+
+def driver_module():
+    from simcase import parameter_fit
+    return parameter_fit
+
+
+@pytest.mark.parametrize("kind, direct", [("thermal.steady2d", True), ("thermal.participating_radiation2d", False),
+                                          ("mechanics.plasticity3d", False), ("flow.navier_stokes2d", False)])
+def test_f34_a_direct_solve_is_said_only_for_a_direct_kind(kind, direct):
+    noise, source = driver_module()._document_noise({"physics": {"p": {"type": kind}}})
+    if direct:
+        assert (noise, source) == (1e-12, "a direct solve (no relative_tolerance in the document's physics)")
+    else:
+        assert noise == 1e-6 and "direct" not in source and "assumed 1e-6" in source
+
+
+def _entry_points():
+    """The iterative solver entry points a direct kind's run must not reach: SciPy's sparse iterative and eigen
+    solvers and its root finders, and every function of simcase and galerkin named for Newton or Picard iteration.
+    A Newton loop written inline in a solver, under no such name, is not seen (the docs say so)."""
+    import importlib
+    import inspect
+    import pkgutil
+    import re
+    import sys
+    import galerkin
+    import scipy.optimize as so
+    import scipy.sparse.linalg as sla
+    for info in pkgutil.walk_packages(galerkin.__path__, "galerkin."):
+        try:
+            importlib.import_module(info.name)
+        except Exception:                                      # noqa: BLE001 - an optional module may not import
+            pass
+    for name in ("simcase.thermal_nonlinear", "simcase.em_magnetic3d"):     # simcase's own Newton loops
+        importlib.import_module(name)
+    found = {}
+    for module, names in ((sla, ("cg", "gmres", "bicgstab", "bicg", "cgs", "qmr", "minres", "lgmres", "gcrotmk",
+                                 "tfqmr", "lsqr", "lsmr", "eigs", "eigsh", "lobpcg", "svds")),
+                          (so, ("root", "fsolve", "newton_krylov", "anderson", "broyden1", "broyden2", "brentq",
+                                "newton"))):
+        for name in names:
+            found[id(getattr(module, name))] = f"{module.__name__}.{name}"
+    pattern = re.compile(r"(^|_)(newton|picard)", re.I)
+    for module_name, module in list(sys.modules.items()):
+        if module is None or not module_name.startswith(("simcase", "galerkin")):
+            continue
+        for name, obj in list(vars(module).items()):
+            if inspect.isfunction(obj) and obj.__module__ == module_name and pattern.search(name):
+                found[id(obj)] = f"{module_name}.{name}"
+    return found
+
+
+def test_f34_a_direct_kinds_smallest_example_reaches_no_iterative_solver(monkeypatch):
+    import sys
+    from simcase.examples import EXAMPLES
+    found = _entry_points()
+
+    def refuse(label):
+        def call(*args, **kwargs):
+            raise AssertionError(f"a direct kind reached {label}")
+        return call
+    for module_name, module in list(sys.modules.items()):
+        if module is None or not module_name.startswith(("simcase", "galerkin", "scipy.sparse.linalg",
+                                                         "scipy.optimize")):
+            continue
+        for name, obj in list(vars(module).items()):
+            if id(obj) in found:
+                monkeypatch.setattr(module, name, refuse(found[id(obj)]))
+    for kind in sorted(driver_module().DIRECT_KINDS):
+        shipped = [d for d in EXAMPLES.values() if [e.get("type") for e in (d.get("physics") or {}).values()
+                                                    if isinstance(e, dict)] == [kind]]
+        assert shipped, f"{kind} has no shipped example of its own"
+        smallest = min(shipped, key=lambda d: len(str(d)))
+        optimization._run_point(smallest, None)
