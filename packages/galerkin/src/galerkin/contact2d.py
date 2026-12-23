@@ -1886,6 +1886,27 @@ class _FiniteStrain2D:
             return dxs - common, np.broadcast_to(delta, pr["rigid"].nodes.shape)
         return dxs - common, (u - ubar)[self.body(pr["mi"])].reshape(-1, 2) - common
 
+    def local(self, u, pk, shift, e_idx, m_idx):
+        """Slave and master segment ends of the pairs (e_idx, m_idx) relative to each pair's first slave node,
+        formed as (reference difference) + (displacement difference): nearby points then subtract exactly, so a
+        gap keeps the precision of the displacements and the mesh size rather than of the body's extent."""
+        pr = self.pairs[pk]
+        p_s = self.systems[pr["si"]]["p"]
+        us = u[self.body(pr["si"])].reshape(-1, 2)
+        se = pr["edges"][e_idx]                                            # (P, 2)
+        o = se[:, :1]
+        X = (p_s[se] - p_s[o]) + (us[se] - us[o])
+        if pr["mi"] is None:
+            nodes = pr["rigid"].nodes
+            ends = np.stack([m_idx, m_idx + 1], axis=1)
+            Y = (nodes[ends] - p_s[o]) + (np.asarray(shift, float) - us[o])
+        else:
+            p_m = self.systems[pr["mi"]]["p"]
+            um = u[self.body(pr["mi"])].reshape(-1, 2)
+            me = pr["medges"][m_idx]
+            Y = (p_m[me] - p_s[o]) + (um[me] - us[o])
+        return X, Y
+
     def segments(self, u, pk, shift, where=""):
         """The current master segments, the eligible pairs and the slave positions of pair pk."""
         pr = self.pairs[pk]
@@ -1923,7 +1944,7 @@ class _FiniteStrain2D:
                 ring = pr["ring"]
                 ring_dofs[rows_all] = (so + 2 * np.where(ring < 0, ring[:, :1], ring)[:, :, None]
                                        + np.arange(2)).reshape(len(ring), 6)
-            X, Y = xs[pr["edges"][e_idx]], mpoints[m_idx]
+            X, Y = self.local(u, pk, shift[pk], e_idx, m_idx)
             pieces.append((e_idx, m_idx, xs, mpoints))
             if not len(e_idx):
                 continue
@@ -2038,14 +2059,16 @@ class _FiniteStrain2D:
             force = force + geo["BTf"].T @ lam_t
         return force
 
-    def floor(self, u, K, absolute, scale_u, scale_l, geo, shift):
-        """One unit of round-off of the scaled residual: eps (|f_int| + |K| |u - mean|) on the free rows over the
-        force scale, and eps c max|x| max(weight) over the multiplier scale (x relative to the slave body)."""
+    def floor(self, u, K, absolute, force, rows, scale_l, geo):
+        """One unit of round-off of the scaled residual: eps (|f_int| + |K| |u - mean| + |contact force|) of each free
+        row over that row's force scale, and eps c max|x| max(weight) over the multiplier scale (x relative to the
+        slave body)."""
         eps, tiny = np.finfo(float).eps, np.finfo(float).tiny
-        fu = eps * float((absolute + abs(K) @ np.abs(self.deviation(u)))[self.free].max(initial=0.0)) / scale_u
+        noise = (absolute + abs(K) @ np.abs(self.deviation(u)) + np.abs(force))[self.free]
+        fu = eps * float(np.max(np.where(rows > 0, noise / np.where(rows > 0, rows, 1.0), 0.0), initial=0.0))
         extent = max((float(np.abs(q[2]).max(initial=0.0)) for q in geo["pieces"]), default=0.0)
         fc = eps * self.c * extent * float(geo["weight"].max(initial=0.0)) / scale_l if scale_l > 1e3 * tiny else 0.0
-        return max(fu if scale_u > 1e3 * tiny else 0.0, fc)
+        return max(fu, fc)
 
     def merit(self, u, f, shift, ubar, shift_bar, lam_n, lam_t, prev, scale_u, scale_m):
         """The merit (scaled residual norm) at a trial iterate; inf for a non-positive J or a folded master."""
@@ -2097,10 +2120,21 @@ class _FiniteStrain2D:
         A, b = self.system(f, geo, K, f_int, state)
         if not (np.all(np.isfinite(A.data)) and np.all(np.isfinite(b))):
             raise _Failed("non-finite Newton system", [])
+        # equilibrated (the force rows are of the order of the moduli, the gap rows of the slave lengths): rows
+        # and then columns scaled by their largest entries, one SuperLU factorisation, one refinement step with it
+        if A.shape[0] == 0:
+            return np.zeros(self.size), np.zeros(self.m), np.zeros(self.m)
+        Ac = abs(A).tocsr()
+        dr = 1.0 / np.maximum(Ac.max(axis=1).toarray().ravel(), np.finfo(float).tiny)
+        As = (sp.diags_array(dr) @ A).tocsc()
+        dc = 1.0 / np.maximum(abs(As).max(axis=0).toarray().ravel(), np.finfo(float).tiny)
+        As = (As @ sp.diags_array(dc)).tocsc()
         try:
-            x = spla.splu(A).solve(b)
+            lu = spla.splu(As)
         except RuntimeError:
             raise _Failed("singular Newton system", []) from None
+        x = dc * lu.solve(dr * b)
+        x = x + dc * lu.solve(dr * (b - A @ x))
         if not np.all(np.isfinite(x)):
             raise _Failed("non-finite Newton step", [])
         du = np.zeros(self.size)
@@ -2136,16 +2170,19 @@ class _FiniteStrain2D:
             force = self.contact_force(geo, lam_n, lam_t)
             R = f_int - f - force
             free = self.free
-            # force scale: the load, the contact force and the absolute internal force sum_e A |P| |grad N| (which,
-            # unlike the internal force of the free rows, does not vanish at equilibrium)
-            scale_u = max(float(np.abs(f[free]).max(initial=0.0)), float(absolute[free].max(initial=0.0)),
-                          float(np.abs(force[free]).max(initial=0.0)), np.finfo(float).tiny)
+            # force scale of each free row: its load, contact force and absolute internal force
+            # sum_e A |P_iJ| |dN/dX_J| (which, unlike the internal force, does not vanish at equilibrium); row by row,
+            # so that a small contact force on rows of small stress is not measured against a large bulk stress
+            # elsewhere. The line search's merit takes their largest value as one scale.
+            rows = np.maximum(np.maximum(np.abs(f[free]), absolute[free]), np.abs(force[free]))
+            scale_u = max(float(rows.max(initial=0.0)), np.finfo(float).tiny)
             scale_l = max(float(np.abs(lam_n).max(initial=0.0)), float(np.abs(lam_t).max(initial=0.0)),
                           np.finfo(float).tiny)
             with np.errstate(over="ignore", divide="ignore"):
-                r = max(float(np.abs(R[free]).max(initial=0.0)) / scale_u,
+                r = max(float(np.max(np.where(rows > 0, np.abs(R[free]) / np.where(rows > 0, rows, 1.0), 0.0),
+                                     initial=0.0)),
                         max(float(np.abs(res_n).max(initial=0.0)), float(np.abs(res_t).max(initial=0.0))) / scale_l)
-            floor = self.floor(u, K, absolute, scale_u, scale_l, geo, shift)
+            floor = self.floor(u, K, absolute, force, rows, scale_l, geo)
             residuals.append(r)
             history.append(tuple(s.copy() for s in state))
             repeated = prev_sets is not None and all(np.array_equal(a, b) for a, b in zip(state, prev_sets))
@@ -2198,6 +2235,54 @@ class _FiniteStrain2D:
         return new, record
 
 
+def _pair_structure(index, pair, bodies, systems):
+    """_pair without the reference mortar pieces (the finite-strain solvers build their own geometry)."""
+    if not isinstance(pair, ContactPair2D):
+        raise ValueError(f"contact pair {index}: must be a ContactPair2D")
+    try:
+        si, stag = pair.slave
+        si = int(si)
+    except (TypeError, ValueError):
+        raise ValueError(f"contact pair {index}: slave must be (body index, boundary_edges tag)") from None
+    if not 0 <= si < len(bodies):
+        raise ValueError(f"contact pair {index}: slave body index out of range")
+    sys_s = systems[si]
+    edges, normals = _boundary_edges(sys_s["p"], sys_s["t"], bodies[si].mesh, stag, f"contact pair {index} slave")
+    if isinstance(pair.master, RigidSurface2D):
+        mi, medges = None, None
+    else:
+        try:
+            mi, mtag = pair.master
+            mi = int(mi)
+        except (TypeError, ValueError):
+            raise ValueError(f"contact pair {index}: master must be (body index, tag) or a RigidSurface2D") from None
+        if not 0 <= mi < len(bodies):
+            raise ValueError(f"contact pair {index}: master body index out of range")
+        if mi == si:
+            raise ValueError(f"contact pair {index}: self contact (slave and master in one body) is not supported")
+        sys_m = systems[mi]
+        medges, _ = _boundary_edges(sys_m["p"], sys_m["t"], bodies[mi].mesh, mtag, f"contact pair {index} master")
+    length = np.linalg.norm(sys_s["p"][edges[:, 1]] - sys_s["p"][edges[:, 0]], axis=1)
+    return dict(si=si, mi=mi, edges=edges, normals=normals, medges=medges, rigid=pair.master if mi is None else None,
+                _length=length)
+
+
+def _finite_strain_step_system(index, step):
+    """The bodies' systems and the pairs' structure of one load step (as _step_system, without its mortar)."""
+    if not isinstance(step, ContactLoadStep2D):
+        raise ValueError(f"step {index}: must be a ContactLoadStep2D")
+    bodies, contact_pairs = tuple(step.bodies), tuple(step.contact_pairs)
+    if not bodies or not all(isinstance(b, ElasticBody2D) for b in bodies):
+        raise ValueError(f"step {index}: bodies must be a non-empty sequence of ElasticBody2D")
+    if not contact_pairs:
+        raise ValueError(f"step {index}: contact_pairs must name at least one ContactPair2D")
+    systems = [_body_system(i, b, "strain") for i, b in enumerate(bodies)]
+    sizes = [2 * len(s["p"]) for s in systems]
+    offsets = np.concatenate([[0], np.cumsum(sizes)]).astype(int)
+    pairs = [_pair_structure(k, pair, bodies, systems) for k, pair in enumerate(contact_pairs)]
+    return dict(bodies=bodies, systems=systems, sizes=sizes, offsets=offsets, size=int(offsets[-1]), pairs=pairs)
+
+
 def _finite_strain_inputs(steps, plane, material):
     one_of(plane, PLANES, "plane")
     if plane not in FINITE_STRAIN_PLANES:
@@ -2208,7 +2293,7 @@ def _finite_strain_inputs(steps, plane, material):
     steps = tuple(steps)
     if not steps:
         raise ValueError("steps must hold at least one ContactLoadStep2D")
-    data = [_step_system(i, s, plane) for i, s in enumerate(steps)]
+    data = [_finite_strain_step_system(i, s) for i, s in enumerate(steps)]
     for i, d in enumerate(data[1:], 1):
         _same_structure(data[0], d, i)
     for d, step in zip(data, steps):
