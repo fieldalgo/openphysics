@@ -57,6 +57,60 @@ def test_material_values_that_are_not_read_are_kept_in_the_summary(name, tmp_pat
             assert saved[m]["relative_permittivity"]["re"] == 3.0
 
 
+SELLMEIER = {"model": "sellmeier", "terms": [{"strength": 1.0, "resonance_wavelength_squared": "0.01 um^2"}], "reference_medium": "vacuum"}
+LINEAR = {"model": "linear_resistivity", "reference_conductivity": "5.8e7 S/m", "reference_temperature": "300 K",
+          "resistivity_temperature_coefficient": "0.0039 1/K", "valid": {"temperature": ["250 K", "900 K"]}}
+
+
+def table(unit):
+    return {"model": "temperature_table", "temperature": {"unit": "K", "values": [250, 900]}, "values": {"unit": unit, "values": [5, 4]}}
+
+
+#: every model a material property takes
+MODELS = {"sellmeier": ("refractive_index", SELLMEIER), "linear_resistivity": ("electrical_conductivity", LINEAR),
+          "sigma table": ("electrical_conductivity", table("S/m")), "k table": ("thermal_conductivity", table("W/(m K)")),
+          "seebeck table": ("seebeck_coefficient", table("V/K"))}
+
+
+def joule_3d(kind):
+    pytest.importorskip("meshloom")
+    if kind == "steady":
+        from test_joule_steady3d_temperature import doc
+        return doc(0.5)
+    from test_joule_transient3d_sigma_t import L, document
+    return document(L / 4)
+
+
+#: the documents whose summary writes a conductivity model in words of its own, and the models each takes
+SUMMARIES = {"joule_temperature_regions": 2, "thermoelectric_generator_leg": 5, "thermoelectric_pulse_cooling": 5,
+             "steady": 2, "transient": 2}
+
+
+@pytest.mark.parametrize("name", SUMMARIES)
+def test_a_model_that_is_not_read_is_kept_in_the_summary(name, tmp_path):
+    data = joule_3d(name) if name in ("steady", "transient") else example(name)
+    taken = {}
+    for model, (key, value) in MODELS.items():
+        changed = copy.deepcopy(data)
+        changed["materials"]["spare"] = {key: copy.deepcopy(value)}
+        try:
+            Document.from_dict(copy.deepcopy(changed)).validate()
+        except DocumentError:
+            continue
+        taken[model] = changed
+    assert len(taken) == SUMMARIES[name] and "sellmeier" in taken
+    for record in taken["sellmeier"]["materials"].values():
+        record["refractive_index"] = copy.deepcopy(SELLMEIER)
+    for model, changed in taken.items():
+        doc = Document.from_dict(changed)
+        doc.summary()
+        out = Path(run(doc, verbose=False).save(tmp_path / model))
+        saved = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+        kept = saved.get("materials", {}).get("spare")
+        if kept is not None:
+            assert kept[MODELS[model][0]]["model"] == MODELS[model][1]["model"]
+
+
 # ----------------------------------------------------------------------------- temperatures on plies without an expansion
 
 @pytest.mark.parametrize("load", [{"temperature_change": "50 K"}, {"temperature_gradient": "100 K/m"}])
