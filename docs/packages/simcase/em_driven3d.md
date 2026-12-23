@@ -49,7 +49,7 @@ Before meshing (`E-CONTRACT` unless noted): no port (`E-KEY-MISSING`); a name th
 listed twice, or both as a port and as an absorbing face; an
 `element_order` other than 1 or 2 (`E-VALUE-FORM`); a gain material (`E-GAIN`); a
 `relative_permeability`; a study other than a single point; a geometry that is not one `3d` component
-meshed by `mesh.element_size`; cylinders or spheres.
+meshed by `mesh.element_size`; `mesh.minimum_angle` or `mesh.grading` (`E-KEY-UNKNOWN`); cylinders or spheres.
 
 After meshing, before any factorization (`E-CONTRACT`, naming the port): a port that is not a planar
 rectangle perpendicular to an axis; a square port; a port or absorbing face touching a non-vacuum region;

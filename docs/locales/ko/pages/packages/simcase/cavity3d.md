@@ -318,6 +318,7 @@ cavity with perfect walls; this model has materials or lossy walls". 상자 경�
 **풀이 전 문장 거부:**
 - 곡면 형상 요소: "a cavity meshed by mesh.element_size takes boxes and slab layers; cylinders and spheres are not
   taken yet";
+- `mesh.minimum_angle`과 `mesh.grading`(`E-KEY-UNKNOWN`);
 - 빈 형상 요소(`material: null`);
 - 안쪽 면의 벽이나 자기 벽("A wall needs an outer face; slab.z1 is inside");
 - 아무것도 고르지 않는 이름(`E-SELECTION-UNKNOWN`);
