@@ -67,6 +67,8 @@ BUILTIN = {
     "cohesive2d": {"mechanics.cohesive2d"},
     "em.electrostatic_actuation2d": {"em.electrostatic_actuation2d"},
     "cohesive3d": {"mechanics.cohesive3d"},
+    "mechanics_shell_modes": {"mechanics.plate_modes2d", "mechanics.plate_buckling2d", "mechanics.shell_modes3d",
+                              "mechanics.shell_buckling3d"},
     "em.eddy_current2d": {"em.eddy_current2d"},
     "em.induction_heating_axisymmetric": {"em.induction_heating_axisymmetric"},
     "richards2d": {"flow.richards2d"},
@@ -216,6 +218,8 @@ def test_stage_refusals_keep_their_messages():
         "em.electrostatic_actuation2d": "{stage} is not an actuation stage; use run(document) for em.electrostatic_actuation2d",
         "tracing3d": "{stage} is not a tracing stage; use run(document) for 3D particle and ray tracing",
         "elastohydrodynamic_contact": "{stage} is an EM 2D stage; use run(document) for mechanics.elastohydrodynamic_contact",
+        "mechanics_shell_modes": "{stage} is an EM 2D stage; use run(document) for the plate and shell modes and "
+                                 "buckling types",
         "cohesive3d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive3d",
         "em.modes2d": None,
     }
@@ -229,7 +233,7 @@ def test_stage_refusals_keep_their_messages():
         "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d", "structural_dynamics3d",
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "tracing3d",
         "thermal_phase_change2d", "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization",
-        "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d", "em.electrostatic_actuation2d", "cohesive3d",
+        "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d", "em.electrostatic_actuation2d", "mechanics_shell_modes", "cohesive3d",
         "em.eddy_current2d", "em.induction_heating_axisymmetric", "richards2d", "crack3d",
         "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d", "participating_radiation2d",
         "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d", "mhd3d",
@@ -337,7 +341,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # load
     # 118 until thermal.low_mach_buoyant2d
     # 119 until thermal.mhd_duct2d
-    assert len(listed) == 120
+    # 120 until the modes and buckling of plates and shells
+    assert len(listed) == 124
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

@@ -561,7 +561,8 @@ def _materials() -> list[dict]:
 #: the plate, shell and laminate damage types, which read the ply strengths beside an ``orthotropic`` record
 ORTHOTROPIC_PLY_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.laminate_damage2d"]
 #: every type that takes a stack of plies
-LAMINATE_TYPES = [*ORTHOTROPIC_PLY_TYPES, "mechanics.shell_large_displacement3d"]
+LAMINATE_TYPES = [*ORTHOTROPIC_PLY_TYPES, "mechanics.shell_large_displacement3d", "mechanics.plate_modes2d",
+                  "mechanics.plate_buckling2d", "mechanics.shell_modes3d", "mechanics.shell_buckling3d"]
 
 #: the physics types that read a material's ``orthotropic`` record: the plies of plates and shells, and 3D solids
 ORTHOTROPIC_TYPES = [*LAMINATE_TYPES, "mechanics.elasticity3d",
@@ -573,7 +574,8 @@ def orthotropic_slots(m: str) -> list[dict]:
     gives [E1, E2], nu12, [G12, G13, G23] and optional [alpha1, alpha2]; a 3D solid gives three values of each
     (nu12, nu13, nu23 for Poisson's ratio). The kind checks the counts."""
     return [_obj(m, read_types=ORTHOTROPIC_TYPES,
-                 unread_message="orthotropic is read by mechanics.plate2d, mechanics.shell3d, mechanics.laminate_damage2d, "
+                 unread_message="orthotropic is read by the plate and shell types (mechanics.plate2d, .shell3d, .plate_modes2d, "
+                                ".plate_buckling2d, .shell_modes3d, .shell_buckling3d), mechanics.laminate_damage2d, "
                                 "mechanics.shell_large_displacement3d, "
                                 "mechanics.elasticity3d, mechanics.thermoelastic3d and mechanics.hygrothermal3d only; give the "
                                 "properties the physics reads"),

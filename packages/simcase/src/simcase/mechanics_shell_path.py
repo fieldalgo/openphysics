@@ -223,7 +223,7 @@ def _check_imperfection(doc, p, path):
 def validate_shell_path(doc) -> None:
     if doc.si is None:
         _refuse(f"{TYPE} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
-    shell.check_entry(doc, ENTRY_KEYS)
+    shell.check_entry(doc, {TYPE: ENTRY_KEYS})
     _, p, path = _entry(doc)
     nx, ny = (int(n) for n in doc.si["mesh"]["subdivision_count"])
     if 2 * nx * ny > MAX_TRIANGLES:
