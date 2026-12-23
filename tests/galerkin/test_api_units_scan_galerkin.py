@@ -1201,6 +1201,36 @@ def _isotropic_ply():
     return IsotropicPly, dict(thickness=0.1, youngs_modulus=1e6, poisson_ratio=0.3, linear_expansion_coefficient=1e-5)
 
 
+def _ply_strength():
+    from galerkin.laminate_failure import PlyStrength
+    return PlyStrength, dict(longitudinal_tensile_strength=1.5e9, longitudinal_compressive_strength=1.2e9,
+                             transverse_tensile_strength=4e7, transverse_compressive_strength=2e8,
+                             in_plane_shear_strength=7e7, transverse_shear_strength=8e7, tsai_wu_interaction=-0.5,
+                             shear_inclination_tension=0.3, shear_inclination_compression=0.25)
+
+
+def _laminate_ply_stresses():
+    from galerkin.laminate_failure import laminate_ply_stresses
+    from galerkin.laminated_plate import OrthotropicPly
+    return laminate_ply_stresses, dict(layers=[OrthotropicPly(**_ORTHO)], membrane_force_per_width=[1.0, 0.0, 0.0],
+                                       moment_per_width=[1.0, 0.0, 0.0], temperature_change=1.0,
+                                       temperature_gradient=1.0)
+
+
+def _progressive_failure():
+    from galerkin.laminate_failure import PlyStrength, progressive_failure
+    return progressive_failure, dict(_laminate_ply_stresses()[1], strengths=PlyStrength(**_ply_strength()[1]),
+                                     criterion="maximum_stress", matrix_stiffness_retention=0.3,
+                                     fiber_stiffness_retention=1e-3)
+
+
+def _recover_ply_stresses():
+    from galerkin.laminate_failure import recover_ply_stresses
+    solve, kwargs = _laminated_plate()
+    return recover_ply_stresses, dict(result=solve(**kwargs), layers=kwargs["layers"], temperature_change=1.0,
+                                      temperature_gradient=1.0)
+
+
 def _magnetic_force():
     import numpy as np
     from galerkin.mesh import disk_mesh
@@ -2312,6 +2342,11 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.laminated_plate:laminate_stiffness": _laminate_stiffness,
                 "galerkin.laminated_plate:OrthotropicPly": _orthotropic_ply,
                 "galerkin.laminated_plate:IsotropicPly": _isotropic_ply,
+                # laminate failure (2026-12-23)
+                "galerkin.laminate_failure:PlyStrength": _ply_strength,
+                "galerkin.laminate_failure:laminate_ply_stresses": _laminate_ply_stresses,
+                "galerkin.laminate_failure:recover_ply_stresses": _recover_ply_stresses,
+                "galerkin.laminate_failure:progressive_failure": _progressive_failure,
                 # curved shell (2026-12-15)
                 # hexahedra (2026-12-23)
                 "galerkin.hexahedra:solve_steady_heat_hex_3d": _steady_heat_hex_3d,

@@ -179,6 +179,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** 3D Chaboche cyclic plasticity: not established: "≥ 90 % with order ≥ 1.8"
 
 ### [circuit_eddy_current.md](../packages/galerkin/circuit_eddy_current.md)
+
 - **Item** ([Validation of diodes and switches](../packages/galerkin/circuit_eddy_current.md#validation-of-diodes-and-switches)): Id: W5; Check: E current, 1,200 steps per period; slope as in W3; Gate: ≤ 2e-4; ≥ 1.7; Measured: 1.1e-4; **slope 1.69: registered, not met**
   - **Cause:** "The largest error follows a turn-on, where the field enters the core in a thin layer that the coarser of the seven step counts do not resolve."
   - **Next action:** not documented
@@ -191,7 +192,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The dissipation is a difference of much larger numbers, and its rounding is about 5e-14 of the stored energy"
   - **Next action:** not documented
   - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "smallest dissipation"
+
 ### [circuit_eddy_current_3d.md](../packages/galerkin/circuit_eddy_current_3d.md)
+
 - **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V5; Check: The exact power identity of every step, W, T, A2, both schemes; Gate: ≤ 1e-11 of the largest energy; Measured: W, T 8.6e-14; **A2 2.9e-10: registered, not met**
   - **Cause:** "The rest is the rounding of the small circuit system."
   - **Next action:** not documented
@@ -204,7 +207,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "In V8 the node voltages across a resistance of 1.7e-7 Ohm round"
   - **Next action:** not documented
   - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "`"one"` against `"two"`, W with switch and diode: currents; identity"
+
 ### [circuit_rotating_machine.md](../packages/galerkin/circuit_rotating_machine.md)
+
 - **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M4; Check: Phase currents against the lumped machine in 64 times finer steps, N = 192, second period, largest difference over the peak: S6; G3; Gate: ≤ 3e-2; Measured: 8.9e-3; **G3 0.40: registered, not met**
   - **Cause:** "The capacitor rings with the windings at a period of 0.69 ms, 3.3 steps at N = 192. The step does not resolve it."
   - **Next action:** "Compare the period of `sqrt(L C)` with the step before you trust the ripple of a rectifier."
@@ -217,6 +222,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The registration overlooked that an opening switch restarts BDF2 with a backward-Euler step."
   - **Next action:** not documented
   - **Impact:** Circuits coupled to a 2D rotating machine: not established: "equal to the run in which that switch stays closed"
+
 ### [cohesive_zone2d.md](../packages/galerkin/cohesive_zone2d.md)
 
 - **Item** ([Validation results](../packages/galerkin/cohesive_zone2d.md#validation-results)): Criterion: D3 DCB propagation vs same-mesh LEFM, n_t = 8/16; Registered: ≤ 2 %; Result: 2.25 % / 0.57 %; Verdict: registered, not met (n_t = 8)
@@ -510,14 +516,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "C3 stays registered, not met"
 
-### [eddy_current.md](../packages/galerkin/eddy_current.md)
-
-- **Item** ([Applied field](../packages/galerkin/eddy_current.md#applied-field)): F17 on P2 triangles: registered, not met. The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12, the rounding of the direct solve. P1 (`1.9e-13`) and the axisymmetric solver (`4.4e-15`) meet it.
-  - **Cause:** "the rounding of the direct solve"
-  - **Next action:** not documented
-  - **Impact:** 2D eddy currents and series impedance: not established: "The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12"
-
 ### [drucker_prager3d.md](../packages/galerkin/drucker_prager3d.md)
+
 - **Item** ([Validation](../packages/galerkin/drucker_prager3d.md#validation)): P5; Check: both angles 1e-6 rad against von Mises perfect plasticity; Criterion: ≤ 1e-5; Measured: uniaxial stress 2.8e-6; simple shear with every node held: stress 2.2e-5, other fields ≤ 2.3e-6; **registered, not met** (shear stress)
   - **Cause:** "The registered angle was too large for the registered threshold"
   - **Next action:** "Both are kept"
@@ -526,6 +526,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the set of yielding points still changes"
   - **Next action:** "The threshold is kept"
   - **Impact:** 3D Drucker–Prager plasticity: not established: "≥ 90 % with order ≥ 1.8"
+
+### [eddy_current.md](../packages/galerkin/eddy_current.md)
+
+- **Item** ([Applied field](../packages/galerkin/eddy_current.md#applied-field)): F17 on P2 triangles: registered, not met. The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12, the rounding of the direct solve. P1 (`1.9e-13`) and the axisymmetric solver (`4.4e-15`) meet it.
+  - **Cause:** "the rounding of the direct solve"
+  - **Next action:** not documented
+  - **Impact:** 2D eddy currents and series impedance: not established: "The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12"
+
 ### [eddy_current_3d.md](../packages/galerkin/eddy_current_3d.md)
 
 - **Item** ([Validation](../packages/galerkin/eddy_current_3d.md#validation)): Case: E2, a/delta = 3; Reference: as above; Meshes: s = 1 → 0.18; Finest error: R' 3.2e-4; L' -2.5e-4; Observed orders: R 2.13, 2.37, 1.52, **0.40**; X **1.35, 1.30, 1.20, 1.36**; Extrapolated: R 3.1e-4; X 1.5e-4; Criterion: ≤ 1e-2, order ≥ 1.5, ≤ 2e-3; Verdict: final and extrapolation met; **order not met** (R levels off near 3e-4; the 2D solver on the same cross-section levels off at 2.7e-4, so the floor is the polygonal circle, not the 3D formulation)
@@ -765,6 +773,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The two engines' loss errors have opposite signs there (3D `+5.4e-4`, axisymmetric `-5.3e-4`), so their difference is about the sum of the two."
   - **Next action:** not documented
   - **Impact:** 3D induction heating: eddy-current loss density to 3D heat: not established: "**A(b) for `mu_r = 100` is registered, not met** by `4.4 %`: `1.044e-3 > 1e-3`"
+
+### [laminate_failure.md](../packages/galerkin/laminate_failure.md)
+
+- **Item** ([Validation](../packages/galerkin/laminate_failure.md#validation)): Case: Reserve factor beside a held thermal stress, 20 000 random states; Reference: the index is 1 there and nowhere below; Result: within 1e-10 for four criteria; **registered, not met for Hashin: 7 of 14 173 states**, because the index passes 1 in the jump at s11 = 0 and never equals it
+  - **Cause:** "because the index passes 1 in the jump at s11 = 0 and never equals it"
+  - **Next action:** not documented
+  - **Impact:** Failure of composite laminates: not established: "the index is 1 there and nowhere below"
+- **Item** ([Validation](../packages/galerkin/laminate_failure.md#validation)): Case: Hashin's 1980 envelope, same figure; Reference: as above; Result: **registered, not met: 2.86 MPa (bound 1.0)**, because the figure draws the matrix mode alone while the whole criterion at s11 = 0 caps the shear stress at S. Post hoc: the matrix mode alone is within 0.58 MPa
+  - **Cause:** "because the figure draws the matrix mode alone while the whole criterion at s11 = 0 caps the shear stress at S"
+  - **Next action:** not documented
+  - **Impact:** Failure of composite laminates: not established: "Hashin's 1980 envelope, same figure"
+- **Item** ([Validation](../packages/galerkin/laminate_failure.md#validation)): Case: Ply stresses at the centroids of a simply supported cross-ply plate under pressure, n = 16 to 32; Reference: exact Navier field, `refsol.laminated_plate`; Result: **registered, not met: order 1.10 and 2.2 % at n = 32 (bounds 1.7 and 1 %)**; the plate element's own moments converge at first order and the recovery adds 1e-16
+  - **Cause:** "the plate element's own moments converge at first order and the recovery adds 1e-16"
+  - **Next action:** not documented
+  - **Impact:** Failure of composite laminates: not established: "Ply stresses at the centroids of a simply supported cross-ply plate under pressure, n = 16 to 32"
 
 ### [laminated_plate.md](../packages/galerkin/laminated_plate.md)
 
@@ -1851,6 +1874,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Introduces the outcomes listed as their own items.
 - **Line** ([Validation](../packages/galerkin/fracture2d.md#validation)): A second registration, also made before its results, checked by `tests/galerkin/test_fracture2d_thermal_retry.py`, does not replace the two unmet rows:
   - **Why not an item:** Introduces a second registration and records no new outcome; the two unmet rows it mentions are covered by the entry for the list introduction above.
+- **Line** ([Validation](../packages/galerkin/laminate_failure.md#validation)): The criteria were fixed before results; "registered, not met" marks a criterion measured and reported, not asserted. Tests: `tests/galerkin/test_laminate_failure*.py`. Graphite/epoxy is E1 = 181, E2 = 10.3, G12 = 7.17 GPa, ν12 = 0.28, X = 1500, Yt = 40, Yc = 246, S = 68 MPa.
+  - **Why not an item:** Defines what "registered, not met" marks in the table; the unmet criteria are listed above.
 - **Line** ([Validation](../packages/galerkin/laminated_plate.md#validation)): The criteria were fixed before results; "registered, not met" marks a criterion measured and reported, not asserted, that stays as registered; "not applicable" marks a registered case found degenerate; "post hoc" marks a change made after a first result. Material M1: E2 = 1 MPa, E1 = 25 E2, G12 = G13 = 0.5 E2, G23 = 0.2 E2, ν12 = 0.25, α = (1, 3)·10⁻⁶ /K, equal plies, k = 5/6; unit square. Errors are relative L2 (w, u) and H1-seminorm (β) errors on a seven-point rule; orders from `rectangle_mesh` n = 32 → 64. Exact fields: `refsol.laminated_plate`. Tests: `tests/galerkin/test_laminated_plate*.py` (convergence rows with `OPENPHYSICS_LAMINATED_PLATE_FULL=1`), `tests/refsol/test_laminated_plate_reference.py`.
   - **Why not an item:** Defines what "registered, not met" marks in the table; the unmet criteria are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/level_set.md#validation)): The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
