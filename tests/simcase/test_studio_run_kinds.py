@@ -17,8 +17,8 @@ Pre-registered checks (fixed before implementation; never loosened):
   ``/api/model3d/check`` (run part) and by ``POST /api/model3d/run`` with ``E-CONTRACT`` and the words
   "Studio's 3D run does not take <kind> documents yet; it takes acoustics.modes3d, acoustics.pressure3d,
   em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, em.moving_conductor3d, flow.navier_stokes3d, flow.stokes3d, joule.steady3d, mechanics.contact3d,
-  mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d,
-  mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d."
+  mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d,
+  mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d."
   (T1 wired thermal.transient3d: the list gained it, and the case took thermal.transient2d; J1 added
   joule.steady3d; E1 and M1 added mechanics.elasticity3d and mechanics.modes3d; N1 added
   mechanics.contact3d, mechanics.hyperelasticity3d and mechanics.plasticity3d; W1 added acoustics.modes3d,
@@ -55,8 +55,8 @@ from simcase.studio import app, heat3d_runs, mesh3d_jobs, model3d_api, run_kinds
 STATIC = Path(model3d_api.__file__).parent / "static"
 CARDS = ("model3d-layer-stack-3d.json", "model3d-via-slab-3d.json")
 WAIT = 300.0
-NO_PHYSICS = ("Run takes an acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, em.moving_conductor3d, flow.navier_stokes3d, flow.stokes3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d or thermal.transient3d document "
-              "(one physics entry of type 'acoustics.modes3d', 'acoustics.pressure3d', 'em.driven3d', 'em.eddy_current3d', 'em.induction_heating3d', 'em.magnetostatics3d', 'em.moving_conductor3d', 'flow.navier_stokes3d', 'flow.stokes3d', 'joule.steady3d', 'mechanics.contact3d', 'mechanics.elasticity3d', 'mechanics.explicit_dynamics3d', 'mechanics.finite_strain_plasticity3d', 'mechanics.hygrothermal3d', 'mechanics.hyperelasticity3d', 'mechanics.modes3d', 'mechanics.plasticity3d', 'mechanics.thermoelastic3d', 'mechanics.topology3d', 'moisture.transient3d', 'piezoelectric.harmonic3d', 'piezoelectric.modes3d', 'thermal.conjugate3d', 'thermal.steady3d' or "
+NO_PHYSICS = ("Run takes an acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, em.moving_conductor3d, flow.navier_stokes3d, flow.stokes3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d or thermal.transient3d document "
+              "(one physics entry of type 'acoustics.modes3d', 'acoustics.pressure3d', 'em.driven3d', 'em.eddy_current3d', 'em.induction_heating3d', 'em.magnetostatics3d', 'em.moving_conductor3d', 'flow.navier_stokes3d', 'flow.stokes3d', 'joule.steady3d', 'mechanics.contact3d', 'mechanics.elasticity3d', 'mechanics.explicit_dynamics3d', 'mechanics.finite_strain_plasticity3d', 'mechanics.homogenization3d', 'mechanics.hygrothermal3d', 'mechanics.hyperelasticity3d', 'mechanics.modes3d', 'mechanics.plasticity3d', 'mechanics.thermoelastic3d', 'mechanics.topology3d', 'moisture.transient3d', 'piezoelectric.harmonic3d', 'piezoelectric.modes3d', 'thermal.conjugate3d', 'thermal.homogenization3d', 'thermal.steady3d' or "
               "'thermal.transient3d')")
 
 
@@ -130,7 +130,7 @@ def test_r0_2_a_kind_that_is_not_wired_is_refused_and_nothing_starts(client, kin
     doc["physics"] = {"heat": {"type": kind}}
     words = (f"Studio's 3D run does not take {kind} documents yet; it takes acoustics.modes3d, acoustics.pressure3d, "
              "em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, em.moving_conductor3d, flow.navier_stokes3d, flow.stokes3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, "
-             "mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.")
+             "mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d.")
     jobs, runs = model3d_api.jobs, model3d_api.runs
     before = (jobs.processes_started, sorted(jobs.jobs), sorted(runs.runs))
     answer = client.post("/api/model3d/check", json={"doc": doc})
@@ -162,7 +162,8 @@ def test_r0_3_the_kind_table_is_one_place():
                                         "thermal.conjugate3d",
                                         "flow.stokes3d", "flow.navier_stokes3d", "em.moving_conductor3d",
                                         "mechanics.explicit_dynamics3d",
-                                        "moisture.transient3d", "mechanics.hygrothermal3d"]   # T1, J1, S1, E1, M1, N1, W1, M2, R12, C1; large-strain plasticity; 3D flow; moving conductors; X1
+                                        "moisture.transient3d", "mechanics.hygrothermal3d",
+                                        "mechanics.homogenization3d", "thermal.homogenization3d"]   # T1, J1, S1, E1, M1, N1, W1, M2, R12, C1; large-strain plasticity; 3D flow; moving conductors; X1
     row = run_kinds.RUN_KINDS["thermal.steady3d"]
     assert (row.physics, row.record) == ("thermal.steady3d", "thermal-steady3d-run-v1")
     assert row.mesher is simcase.build_thermal3d_mesh and row.solver is simcase.solve_thermal3d
@@ -188,8 +189,8 @@ def test_r0_4_a_type_that_is_not_a_string_is_refused_in_json_words(client, kind,
     words = (f"Studio's 3D run takes a physics type written as a name in quotes; this entry's type is {shown}. "
              "It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, "
              "em.magnetostatics3d, em.moving_conductor3d, flow.navier_stokes3d, flow.stokes3d, "
-             "joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, "
-             "thermal.conjugate3d, thermal.steady3d, thermal.transient3d.")
+             "joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, "
+             "thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d.")
     answer = client.post("/api/model3d/check", json={"doc": doc})
     print(f"R0-4 {kind!r}: {answer.json()['run']}")
     assert answer.json()["run"] == {"ok": False, "refused": words, "code": "E-CONTRACT"}
