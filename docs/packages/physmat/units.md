@@ -305,8 +305,8 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `I-FSI-THIN-SOLID` of `fsi.steady2d` and `fsi.transient2d`, among others added with their documents. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English. `I-CHECKED-AT-RUN` of `simcase validate` (a `thermal.phase_change2d` check that needs the mesh
-and is made when the document runs) is in the registry too. So is `W-CELLS-ACROSS` of the 3D flow documents (fewer
-than 1.5 cells across a passage between no-slip walls).
+and is made when the document runs) is in the registry too. So is `W-CELLS-ACROSS` of the 3D flow documents (a
+passage that the mesh blocks or hardly resolves).
 
 **Fixes** come only from a closed list: `degC` inside a compound written as `K`, a
 missing space (`"2eV"` → `"2 eV"`, `"25℃"` → `"25 degC"`), a power without `^`

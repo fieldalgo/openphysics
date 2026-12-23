@@ -948,8 +948,8 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # edge): 100 and 30 until then.
     # I-CHECKED-AT-RUN of simcase validate (a thermal.phase_change2d check that needs the mesh, made by run): 123 and
     # 22 until then.
-    # W-CELLS-ACROSS of the 3D flow documents (fewer than 1.5 cells across a passage between no-slip walls): 124 and
-    # 49 until then.
+    # W-CELLS-ACROSS of the 3D flow documents (a passage that the mesh blocks or hardly resolves): 124 and 49 until
+    # then.
     assert len(codes) == 125
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 50

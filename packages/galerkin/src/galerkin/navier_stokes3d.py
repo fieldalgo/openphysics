@@ -23,7 +23,7 @@ from types import MappingProxyType
 
 import numpy as np
 
-from . import _cells_across
+from . import _blocked_passages
 from . import _navier_stokes3d_common as ns_common
 from . import _navier_stokes3d_krylov as _krylov
 from . import _stokes3d_common as common
@@ -178,7 +178,7 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     in 1,000 iterations (validated for Reynolds numbers up to about 100). Refuses what solve_stokes_3d refuses (direct
     solve), a negative mass density, an initial_velocity of the wrong shape, an unknown solver or Schur complement,
     and more unknowns than the solver's limit; raises galerkin's AMGUnavailableError for "gmres" without PyAMG.
-    Warns (galerkin.stokes3d.CellsAcrossWarning) when a passage between no-slip walls has too few cells across.
+    Warns (galerkin.stokes3d.CellsAcrossWarning) when a passage is blocked by the mesh or has too few cells across.
     """
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
                         ("prescribed_velocity", prescribed_velocity), ("traction", traction),
@@ -204,9 +204,9 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                          f"{MAX_ITERATIVE_UNKNOWNS}")
     density = ns_common.density(mesh, mass_density)
     setup = common.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
-    found = _cells_across.coarse_passage(mesh, setup.keys, [setup.u])
+    found = _blocked_passages.notice(mesh, setup.keys, list(prescribed_velocity or ()), [setup.u])
     if found:
-        warnings.warn(_cells_across.message(found), CellsAcrossWarning, stacklevel=2)
+        warnings.warn(found, CellsAcrossWarning, stacklevel=2)
     system = ns_common.System(setup, density)
     krylov = None if solver == "direct" else _krylov.Krylov(system, schur_complement or "lsc")
     u, pressure, history = _iterate(system, initial_velocity, krylov)
