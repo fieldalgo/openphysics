@@ -33,6 +33,8 @@ import time
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import mesh3d_locking, mechanics3d as m3
 from . import thermal3d as t3
 from .diagnostics import DocumentError
@@ -160,10 +162,11 @@ def check_step(v, path) -> None:
     move, tolerance = v["move_limit"], v["relative_tolerance"]
     if move <= tolerance:
         where = f"{path}.move_limit"
-        _refuse(f"{where}: move_limit {move:g} must be above relative_tolerance {tolerance:g}: no update can change a "
+        told = told_apart(move, tolerance)
+        _refuse(f"{where}: move_limit {told[0]} must be above relative_tolerance {told[1]}: no update can change a "
                 "density by more than move_limit, so the run would stop as converged after one update, whatever the "
                 f"design. Raise move_limit (default {DEFAULTS['move_limit']:g}) or give a relative_tolerance below "
-                f"{move:g}", where, "E-DOMAIN")
+                f"{told[0]}", where, "E-DOMAIN")
 
 
 def validate_topology3d(doc) -> None:

@@ -48,6 +48,8 @@ import numpy as np
 import simcase
 from simcase import Document, DocumentError
 
+from physmat.kernels import told_apart
+
 from .physics2d_porous import kept_instants
 from .physics2d_runs import b64
 
@@ -173,8 +175,9 @@ def bound(document, meshed):
     size = record_bytes(nodes, len(meshed[0].triangles), kept, len(voltage_table(document)),
                         warning_bytes(document))
     if size > RECORD_BYTES:
-        return {"detail": _ends(f"the record of {kept} points on {nodes} nodes would hold about {size / 1e6:.3g} MB; "
-                                f"Studio keeps at most {RECORD_BYTES / 1e6:.3g} MB (fewer bias points or a coarser "
+        told = told_apart(size / 1000000.0, RECORD_BYTES / 1000000.0, spec=".3g")
+        return {"detail": _ends(f"the record of {kept} points on {nodes} nodes would hold about {told[0]} MB; "
+                                f"Studio keeps at most {told[1]} MB (fewer bias points or a coarser "
                                 "element_size)"),
                 "code": "E-MESH-COUNT", "path": f"physics.{name}.contacts"}
     return None

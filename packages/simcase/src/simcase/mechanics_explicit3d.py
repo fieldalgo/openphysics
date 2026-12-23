@@ -40,6 +40,8 @@ import warnings
 import numpy as np
 from galerkin.explicit_dynamics3d import ENERGY_BALANCE_LEVEL
 
+from physmat.kernels import told_apart
+
 from . import mechanics3d as m3, mechanics_nonlinear3d as nl, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .em_transient_eddy2d import _check_drive, _drive_slots, waveform
@@ -1097,12 +1099,14 @@ def check_cost(doc, cost):
     words = _cost_words(cost, p.get("model"))
     doc.diagnostics.append(Diagnostic("I-EXPLICIT-COST", "study.time", words))
     if p.get("time_step") is not None and float(p["time_step"]) > cost["stable_time_step"]:
-        _refuse(f"{path}.time_step: {float(p['time_step']):.6g} s is above the stable-step estimate "
-                f"{cost['stable_time_step']:.6g} s; the central difference would grow without bound. Give a smaller "
+        told = told_apart(float(p['time_step']), cost['stable_time_step'])
+        _refuse(f"{path}.time_step: {told[0]} s is above the stable-step estimate "
+                f"{told[1]} s; the central difference would grow without bound. Give a smaller "
                 "step, or leave time_step out for the automatic one", f"{path}.time_step", "E-DOMAIN")
     if p.get("time_step") is not None and float(p["time_step"]) > cost["contact_step_cap"]:
-        _refuse(f"{path}.time_step: {float(p['time_step']):.6g} s is above the contact step cap "
-                f"{cost['contact_step_cap']:.6g} s (contact_step_limit {cost['contact_step_limit']:g} over omega_c "
+        told = told_apart(float(p['time_step']), cost['contact_step_cap'])
+        _refuse(f"{path}.time_step: {told[0]} s is above the contact step cap "
+                f"{told[1]} s (contact_step_limit {cost['contact_step_limit']:g} over omega_c "
                 f"{cost['contact_omega']:.6g} 1/s); a one-sided penalty spring gains energy each time it opens or "
                 "closes, more steeply at a larger omega_c dt. Give a smaller step, leave time_step out, or set "
                 f"{path}.contact_step_limit", f"{path}.time_step", "E-DOMAIN")

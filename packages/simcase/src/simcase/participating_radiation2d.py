@@ -23,6 +23,8 @@ from pathlib import Path
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import em_axisymmetric as common
 from . import results_common
 from .registry import PhysicsKind, register
@@ -330,8 +332,9 @@ def _check_mesh(doc, mesh):
         directions = int(angles["polar"])*int(angles["azimuthal"])
         size = len(t)*directions
         if size > MAXIMUM_CELL_DIRECTIONS:
-            _refuse(f"{path}.angular_quadrature: {len(t)} triangles times {directions} directions is {size:.3g}, above "
-                    f"{MAXIMUM_CELL_DIRECTIONS:.3g} (up to {size*BYTES_PER_CELL_DIRECTION/1e9:.0f} GB of memory); use "
+            told = told_apart(size, MAXIMUM_CELL_DIRECTIONS, spec=".3g")
+            _refuse(f"{path}.angular_quadrature: {len(t)} triangles times {directions} directions is {told[0]}, above "
+                    f"{told[1]} (up to {size*BYTES_PER_CELL_DIRECTION/1e9:.0f} GB of memory); use "
                     "fewer directions or a larger mesh.element_size", f"{path}.angular_quadrature", "E-DOMAIN")
 
 
