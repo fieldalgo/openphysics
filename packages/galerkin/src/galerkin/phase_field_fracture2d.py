@@ -91,13 +91,12 @@ JUMP_LENGTH, JUMP_LOAD = 2.0, 0.1
 #: crack starts from; any of them longer than RESOLUTION_LIMIT * l warns after a step (a coarse crack tip carries
 #: a larger load, up to 34 % at 2 l, before any damage reaches 0.5)
 DRIVING_SHARE = 0.5
-#: split "none" or "volumetric-deviatoric": a step warns when at least this fraction of the broken area (triangles of
-#: mean d >= 0.9) is compressed across the crack (its smaller principal strain negative and larger in size than the
-#: larger one): those splits lose the contact of a closing crack
-CLOSURE_SHARE = 0.1
-#: ... and only where that compression exceeds this multiple of the largest principal strain of the intact body
-#: (triangles of mean d < 0.5)
-CLOSURE_STRAIN = 2.0
+#: split "none" or "volumetric-deviatoric": a step warns when the compressive energy the split drops in the broken
+#: triangles (mean d >= 0.9) pressed shut (negative volumetric strain), sum area * max(psi-_spectral - psi-_split, 0),
+#: is at least this fraction of the strain
+#: energy: a closing crack whose contact those splits lose (the reaction 6 to 17 % low on a punched or side-held
+#: plate measured 0.023 to 1.35)
+CLOSURE_LOSS = 0.01
 #: a node at or above this damage cuts the body into pieces for the separation check of each piece
 PIECE_DAMAGE = 0.99
 #: active-set sweeps of one damage subproblem
@@ -122,8 +121,8 @@ class PhaseFieldLoadStepWarning(UserWarning):
 
 
 class PhaseFieldCrackClosureWarning(UserWarning):
-    """Broken triangles (mean d >= 0.9) compressed across the crack with split "none" or "volumetric-deviatoric":
-    those splits do not carry the contact of a closing crack (none of its compression, or only the volumetric part)."""
+    """A crack pressed shut with split "none" or "volumetric-deviatoric": the compressive energy those splits drop in
+    the broken triangles (against the spectral split's) is at least CLOSURE_LOSS of the strain energy."""
 
 
 class PhaseFieldConvergenceError(RuntimeError):
@@ -1087,25 +1086,26 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
                                      "depend on the load step; load in smaller steps where the crack grows"))
             fracture_before, s_before = fracture, float(s)
             if split != "spectral":
-                mean_d = d[body.t].mean(axis=1)
-                broken, intact = mean_d >= 0.9, mean_d < 0.5
-                if broken.any() and intact.any():
-                    e = body.strain(u)
-                    mean, radius = 0.5 * (e[:, 0] + e[:, 1]), np.hypot(0.5 * (e[:, 0] - e[:, 1]), 0.5 * e[:, 2])
-                    smaller, larger = mean - radius, mean + radius
-                    # compressed across the crack, and by more than CLOSURE_STRAIN times the largest principal strain of
-                    # the intact body: the band interpenetrates (it carries no compression); a broken band left after
-                    # a full break, unloaded, has small strains of either sign and is not counted
-                    scale = float(np.maximum(np.abs(smaller[intact]), np.abs(larger[intact])).max())
-                    closed = broken & (smaller < 0) & (-smaller > larger) & (-smaller > CLOSURE_STRAIN * scale)
-                    share = float(body.area[closed].sum() / body.area[broken].sum())
-                    if share >= CLOSURE_SHARE:
+                broken = d[body.t].mean(axis=1) >= 0.9
+                if broken.any() and state["energy"] > 0:
+                    e = body.strain(u)[broken]
+                    material = dict(youngs_modulus=body.material["youngs_modulus"],
+                                    poisson_ratio=body.material["poisson_ratio"], plane=body.material["plane"])
+                    kept = (energy_density(e, split=split, tangent=False, **material)[1] if split != "none"
+                            else np.zeros(len(e)))
+                    full = energy_density(e, split="spectral", tangent=False, **material)[1]
+                    # only where the band is pressed shut (negative volumetric strain): an open band keeps compressive
+                    # principal energy with the spectral split too (shear, Poisson), which is no lost contact
+                    shut = (e[:, 0] + e[:, 1]) < 0
+                    lost = float(body.area[broken][shut] @ np.maximum(full - kept, 0.0)[shut]) / state["energy"]
+                    if lost >= CLOSURE_LOSS:
                         notes[PhaseFieldCrackClosureWarning].append(
-                            (step, float(s), f"load factor {s:g}: {100 * share:.3g} % of the broken area (d >= 0.9) is "
-                                             f"compressed across the crack, and split {split!r} carries "
-                                             + ("none of that compression" if split == "none" else
-                                                "only its volumetric part")
-                                             + ": the contact of a closing crack is lost; use split='spectral'"))
+                            (step, float(s), f"load factor {s:g}: the broken band is pressed shut, and split {split!r} "
+                                             f"drops compressive energy {lost:.3g} of the strain energy there ("
+                                             + ("none of the contact is kept" if split == "none" else
+                                                "only its volumetric part is kept")
+                                             + "): the reaction is too low; use split='spectral' (with "
+                                               "residual_stiffness 1e-4 if its displacement solve does not converge)"))
             history["s"].append(float(s))
             history["u"].append(u.reshape(-1, 2).copy())
             history["d"].append(d.copy())

@@ -614,8 +614,10 @@ def test_a_closed_through_crack_in_compression_carries_the_traction(split):
                                                                    ("right", 0): 0.0}, **base)
     reaction = r.reaction_force_per_depth_history[-1][mesh.boundary["bottom"], 1].sum()
     assert reaction == pytest.approx(7.53e7 * size, rel=1e-9)
-    # confined and traction-loaded, the band is not compressed much beyond the body: no closure warning
-    assert not [w for w in caught if issubclass(w.category, PhaseFieldCrackClosureWarning)]
+    # the traction fixes the reaction, but volumetric-deviatoric drops the deviatoric part of the contact, so the
+    # displacement across the band is too large: it warns; spectral keeps the contact and is silent
+    closing = [w for w in caught if issubclass(w.category, PhaseFieldCrackClosureWarning)]
+    assert len(closing) == (1 if split == "volumetric-deviatoric" else 0)
 
 
 @pytest.mark.parametrize("split, ratio, warns", [("none", (0.0, 1e-3), True),
@@ -640,7 +642,36 @@ def test_a_crack_pressed_shut_by_a_displacement_warns_where_the_split_loses_the_
     closing = [w for w in caught if issubclass(w.category, PhaseFieldCrackClosureWarning)]
     assert len(closing) == int(warns)
     if warns:
-        assert "compressed across the crack" in str(closing[0].message) and "spectral" in str(closing[0].message)
+        assert "pressed shut" in str(closing[0].message) and "spectral" in str(closing[0].message)
+        assert "residual_stiffness 1e-4" in str(closing[0].message)
+
+
+@pytest.mark.parametrize("split", ["volumetric-deviatoric", "spectral"])
+def test_a_side_held_crack_pressed_shut_warns_with_volumetric_deviatoric(split):
+    """Review B1: a 1 x 1 mm plate with a through crack, its sides held, pressed uniformly; one punch-free case
+    where the earlier strain-scale rule stayed silent. Volumetric-deviatoric carries 0.92 of the intact reaction
+    and warns; spectral carries it all and is silent."""
+    ell, mm = 5e-5, 1e-3
+    mesh = rectangle_mesh(mm, mm, 80, 80)
+    x, y = mesh.nodes.T
+    ys = np.unique(y)
+    j = int(np.argmin(np.abs(ys - 0.5 * mm)))
+    held = {int(i): 1.0 for i in np.flatnonzero(np.isclose(y, ys[j]) | np.isclose(y, ys[j + 1]))}
+    press = {("bottom", 1): 0.0, ("left", 0): 0.0, ("right", 0): 0.0, ("top", 1): -1e-7}
+    base = dict(youngs_modulus=E, poisson_ratio=NU, plane="strain", critical_energy_release_rate=GC, length_scale=ell,
+                load_factors=[1.0], prescribed_displacement=press)
+    bottom = mesh.boundary["bottom"]
+    r0 = solve_phase_field_fracture_2d(mesh, split="none", **base)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_phase_field_fracture_2d(mesh, split=split, prescribed_damage=held, **base)
+    ratio = (r.reaction_force_per_depth_history[-1][bottom, 1].sum()
+             / r0.reaction_force_per_depth_history[-1][bottom, 1].sum())
+    closing = [w for w in caught if issubclass(w.category, PhaseFieldCrackClosureWarning)]
+    if split == "spectral":
+        assert ratio == pytest.approx(1.0, abs=2e-3) and not closing
+    else:
+        assert 0.9 < ratio < 0.95 and len(closing) == 1
 
 
 def test_a_cut_off_piece_on_rollers_loaded_across_them_and_a_pressed_crack_at_k_0_converge():
