@@ -1124,7 +1124,8 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    catch(e){lastNotice={text:e.message,undo:false};renderDock();}});
   const times=host.querySelector('[data-m3-times]');
   if(times)times.onsubmit=e=>{e.preventDefault();const f=times.elements;
-   try{commit(f.list.value.trim()?setTimesList(doc,f.list.value):setTimesRange(doc,f.start.value,f.stop.value,f.steps.value));drafts.delete('times:study');}
+   try{const next=f.list.value.trim()?setTimesList(doc,f.list.value):setTimesRange(doc,f.start.value,f.stop.value,f.steps.value);drafts.delete('times:study');
+    if(next===doc)ctx.render();else commit(next);}      // the times the form shows are the document's: no edit
    catch(err){drafts.set('times:study',{raw:'',problem:err.message});ctx.render();}};
   const win=host.querySelector('[data-m3-window]');
   if(win)win.onsubmit=e=>{e.preventDefault();const f=win.elements;
