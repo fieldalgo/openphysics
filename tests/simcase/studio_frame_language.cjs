@@ -83,8 +83,8 @@ test('Undo and Redo act on the model on screen, and on nothing where a page has 
   return new Function(...names,'ui','NO_EDITS','WORKSPACE_EDITS',body+'\nreturn shownEdits();')(...names.map(view),{page:library?'Applications':'Model'},{name:'none'},{name:'workspace'}).name;
  };
  for(const name of ['magView','shellView','p2dView','traceView'])for(const library of [false,true])assert.equal(page(name,library),'none',name);
- for(const name of ['frameView','m3View','multiView'])assert.equal(page(name),name);
- assert.equal(page('frameView',true),'none');assert.equal(page(''),'workspace');
+ for(const name of ['frameView','m3View','multiView']){assert.equal(page(name),name);assert.equal(page(name,true),'none',name);}
+ assert.equal(page(''),'workspace');assert.equal(page('',true),'none');
  for(const way of ['undo','redo'])assert.ok(app.includes(`$('${way}-edit').onclick=()=>shownEdits().${way}();`),way);
  assert.match(app,/const shown=shownEdits\(\),canUndo=shown\.canUndo\(\),canRedo=shown\.canRedo\(\);/);
  assert.match(app,/renderPanels\(\);updateHistory\(\);/);
