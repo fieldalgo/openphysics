@@ -14,6 +14,7 @@ discrete-ordinates run, k 6.08 against 5; on 9f6238c8 neither fit held its run's
 from __future__ import annotations
 
 import copy
+import functools
 import json
 from fractions import Fraction
 
@@ -354,13 +355,20 @@ HOST_INCLUSION = {"openphysics": "0.3", "name": "host and inclusion",
                                 "inclusion": {"thermal_conductivity": "5 W/(m K)"}},
                   "physics": {"heat": {"type": "thermal.steady2d",
                                        "prescribed_temperature": {"left": "400 K", "right": "300 K"}}},
-                  "mesh": {"element_size": "1 mm"},
+                  "mesh": {"element_size": "3 mm"},     # 3 mm since amendment 5f (was 1 mm): still fails on 9f6238c8
                   "results": {"derived": [{"name": "T", "type": "probe", "field": "temperature", "points": PROBES}]}}
 HOST_STARTS = [(0.1, 0.1), (0.2, 0.1), (1, 1), (10, 10), (100, 50), (300, 300)]
 
 
+@functools.lru_cache(maxsize=None)
+def host_reference():
+    return tuple(optimization._run_point(HOST_INCLUSION)["derived"]["T"]["value"])
+
+
+@functools.lru_cache(maxsize=None)
 def host_fit(start, variant):
-    values = optimization._run_point(HOST_INCLUSION)["derived"]["T"]["value"]
+    """One fit, shared by the default test and its slow superset (amendment 5f)."""
+    values = list(host_reference())
     if variant == "noisy":
         import numpy as np
         values = list(np.array(values) + np.random.default_rng(0).normal(0, 0.05, len(values)))
@@ -400,15 +408,22 @@ TRANSIENT_SLAB = {"openphysics": "0.3", "name": "transient slab",
                   "physics": {"heat": {"type": "thermal.transient2d", "initial_temperature": "300 K",
                                        "prescribed_temperature": {"left": {"unit": "K", "values": [300, 400, 400, 400,
                                                                                                     400, 400, 400]}}}},
-                  "mesh": {"element_size": "1 mm"},
+                  "mesh": {"element_size": "2 mm"},     # 2 mm since amendment 5f (was 1 mm): still fails on 9f6238c8
                   "study": {"type": "transient", "time": {"unit": "s", "values": [0, 10, 20, 40, 60, 80, 100]}},
                   "results": {"derived": [{"name": "T", "type": "probe", "field": "temperature",
                                            "points": [[f"{x} mm", "1 mm"] for x in (2, 5, 8, 12, 16)]}]}}
 
 
+@functools.lru_cache(maxsize=None)
+def slab_reference():
+    return tuple(optimization._run_point(TRANSIENT_SLAB)["derived"]["T"]["value"])
+
+
+@functools.lru_cache(maxsize=None)
 def slab_k_c_fit(start, noisy):
+    """One fit, shared by the default test and its slow superset (amendment 5f)."""
     import numpy as np
-    values = np.array(optimization._run_point(TRANSIENT_SLAB)["derived"]["T"]["value"])
+    values = np.array(slab_reference())
     if noisy:
         values = values + np.random.default_rng(0).normal(0, 0.05, values.size)
     data = [{"name": f"T{i}", "result": f"derived.T[{i}]", "value": float(v), "unit": "K",
