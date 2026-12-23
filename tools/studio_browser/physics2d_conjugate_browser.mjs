@@ -14,7 +14,8 @@
 //  B2  a warning: element order P1 set through its row, run: W-CELL-PECLET-P1-SUPG listed with its path, the
 //      element order row marked in the tree, and the warning's button selects that row.
 //  B2e the energy-balance warning (added 2026-12-22): the chip at 1 mm (P2) gives W-ENERGY-BALANCE at
-//      mesh.element_size, and the element size row is marked.
+//      mesh.element_size, and the element size row is marked; since 2026-12-23 also W-TEMPERATURE-OUTSIDE-DATA there
+//      (the chip falls to 299.84 K below its 300 K inlet).
 //  B1  also probes a point in the chip: u = (0, 0), and the speed's legend says a solid's 0 is not a fluid at rest.
 //  B3  a refused document (the chip with silicon's thermal_conductivity removed) opened from a file: the reader's
 //      words at materials.silicon, the tree row marked, and Run solves nothing (no run request is sent).
@@ -156,7 +157,7 @@ async function b2e(browser, v) {
   const d = {warnings: await page.$$eval('[data-p2d-warning]', ws => ws.map(w => [w.dataset.p2dWarning, w.textContent])),
     marked: await page.$$eval('[data-p2d-warned]', rs => rs.map(r => [r.dataset.p2dSelect, r.dataset.p2dWarned]))};
   const csp = await page.evaluate(() => window.__csp);
-  const ok = d.warnings.length === 1 && d.warnings[0][0] === 'W-ENERGY-BALANCE' && /at mesh\.element_size/.test(d.warnings[0][1]) &&
+  const ok = d.warnings.length === 2 && d.warnings[1][0] === 'W-TEMPERATURE-OUTSIDE-DATA' && d.warnings[0][0] === 'W-ENERGY-BALANCE' && /at mesh\.element_size/.test(d.warnings[0][1]) &&
     d.marked.length === 1 && d.marked[0][0] === 'element_size' && !seen.console.length && !seen.pageErrors.length && !csp.length;
   record(`B2e energy warning ${v.name}`, ok, {...d, console: seen.console, pageErrors: seen.pageErrors, csp});
   await page.close();

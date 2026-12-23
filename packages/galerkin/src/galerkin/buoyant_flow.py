@@ -28,6 +28,7 @@ with the converged velocity (so its heat-rate identities hold as documented ther
 solution's temperature to the Newton tolerance (``temperature_agreement``). NumPy and SciPy only. See
 docs/packages/galerkin/buoyant_flow.md.
 """
+import warnings as _python_warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -43,7 +44,7 @@ from ._rounding_floor import (STOP_ERROR, STOP_NOISE, STOP_REPORTED, STOP_ROUNDI
                               floored_ratio, rounding_multiple, rounding_stop)
 from ._conjugate_heat_common import (EDGE_POINTS, EDGE_WEIGHTS, exterior_mask, local_edges, per_triangle,
                                      prescribed_temperatures, source_values, supg_tau, tag_edges)
-from .conjugate_heat import ConjugateHeatResult, region_submesh
+from .conjugate_heat import ConjugateHeatResolutionWarning, ConjugateHeatResult, region_submesh
 from .conjugate_heat import solve_conjugate_heat as _solve_heat   # renamed: the conjugation scan matches the word
 from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy
@@ -858,7 +859,7 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
     mesh = system.mesh
     whole = system.P @ u
     velocity_whole = np.stack([whole[:system.n_t], whole[system.n_t:]], axis=1)
-    heat = _heat_result(system, velocity_whole)
+    heat, outside = _heat_result(system, velocity_whole)
     agreement = float(np.max(np.abs(np.asarray(heat.temperature) - temperature))
                       / max(float(np.ptp(temperature)), np.finfo(float).tiny))
     gen = float(np.sum(heat.generated_heat_rate_per_depth))
@@ -879,6 +880,7 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
              float(np.sum(np.abs(heat.reaction_heat_rate_per_depth))) / 2, gross, gross_conv]
     balance = abs(gen + reaction - flux - conv - outflow) / max(max(abs(x) for x in terms), np.finfo(float).tiny)
     warnings, rayleigh = _warnings(system, np.asarray(heat.temperature), velocity_whole)
+    warnings += [f"temperature outside its data: {text}" for text in outside]
     velocity, pressure, velocity_edges = system.to_fluid(u, pressure)
     parts = tuple(MappingProxyType({"regions": part.region_names, "nodes": readonly_copy(part.nodes),
                                     "enclosed": bool(part.gauge)}) for part in system.parts)
@@ -894,12 +896,22 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
 
 
 def _heat_result(system, velocity_whole):
-    """galerkin.conjugate_heat for the converged velocity, with the same per-triangle data."""
-    return _solve_heat(system.mesh, thermal_conductivity=system.k_input,
-                       volumetric_heat_capacity=system.rho_c_input, prescribed_velocity=velocity_whole,
-                       prescribed_temperature=system.temperature_input, heat_source_density=system.source_input,
-                       inward_heat_flux=system.flux_input, convection=system.convection_input, element_order=2,
-                       stabilization=system.stabilization)
+    """(galerkin.conjugate_heat for the converged velocity, with the same per-triangle data; what it says about a
+    temperature outside its data)."""
+    with _python_warnings.catch_warnings(record=True) as caught:
+        _python_warnings.simplefilter("always")
+        heat = _solve_heat(system.mesh, thermal_conductivity=system.k_input,
+                           volumetric_heat_capacity=system.rho_c_input, prescribed_velocity=velocity_whole,
+                           prescribed_temperature=system.temperature_input, heat_source_density=system.source_input,
+                           inward_heat_flux=system.flux_input, convection=system.convection_input, element_order=2,
+                           stabilization=system.stabilization)
+    outside = []
+    for w in caught:
+        if issubclass(w.category, ConjugateHeatResolutionWarning):
+            outside.append(w.message.outside)
+        else:
+            _python_warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    return heat, outside
 
 
 def _warnings(system, temperature, velocity=None):

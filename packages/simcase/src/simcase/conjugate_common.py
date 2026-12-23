@@ -1,7 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""What thermal.conjugate2d and thermal.conjugate3d share: the heat balance of each solid region.
+"""What thermal.conjugate2d and thermal.conjugate3d share: the heat solve with the engine's warning, and the heat
+balance of each solid region.
 
 For each solid region S the engine itself is called again on S alone (``region_submesh`` /
 ``region_submesh_3d``), with every temperature dof of S fixed at the solved temperature, S's conductivity and the
@@ -19,7 +20,26 @@ and free exterior dofs of S): the balance (amendment A2) checks the solve agains
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
+
+
+def solve_heat(solve, category, mesh, **kwargs):
+    """(result, what the engine says about a temperature outside its data, or None).
+
+    ``category`` is the engine's resolution warning. Its other half, linear elements above cell Peclet number 1, has
+    the kinds' own codes (W-CELL-PECLET-*). Any other Python warning is passed on."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        heat = solve(mesh, **kwargs)
+    outside = None
+    for w in caught:
+        if issubclass(w.category, category):
+            outside = w.message.outside
+        else:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    return heat, outside
 
 
 def _dof_coordinates(mesh, order, dimension):

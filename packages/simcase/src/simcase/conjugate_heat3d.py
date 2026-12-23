@@ -361,7 +361,8 @@ def check_conjugate_heat3d(document, mesh) -> None:
 
 def _solve(doc, prep, verbose):
     _name, _p, path = flow3d._entry(doc)
-    from galerkin.conjugate_heat3d import solve_conjugate_heat_3d
+    from galerkin.conjugate_heat3d import ConjugateHeat3DResolutionWarning, solve_conjugate_heat_3d
+    from .conjugate_common import solve_heat
     from galerkin.navier_stokes import NavierStokesConvergenceError
     start = time.perf_counter()
     try:
@@ -372,11 +373,13 @@ def _solve(doc, prep, verbose):
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
     flow_seconds = time.perf_counter() - start
     try:
-        heat = solve_conjugate_heat_3d(prep.mesh, prescribed_velocity=flow, **prep.heat_kwargs)
+        heat, outside = solve_heat(solve_conjugate_heat_3d, ConjugateHeat3DResolutionWarning, prep.mesh,
+                                   prescribed_velocity=flow, **prep.heat_kwargs)
     except ValueError as exc:
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
     result = Conjugate3DRunResult(doc, prep, flow, heat, {"mesh": prep.mesh_seconds, "flow": flow_seconds,
-                                                          "solve": time.perf_counter() - start}, [])
+                                                          "solve": time.perf_counter() - start}, [],
+                                  temperature_outside_data=outside)
     result.add_warnings()
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.result_lines()]
