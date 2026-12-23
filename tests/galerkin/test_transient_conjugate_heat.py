@@ -807,3 +807,18 @@ def test_a_short_first_output_interval_is_stepped(stepping):
         heat_source_density=1e6, time_stepping=stepping)
     assert np.isclose(np.sum(r.step_size), 1e12, rtol=1e-12)
     assert np.max(r.temperature[1]) > 300.0 + 1e-6               # 1e6 W/m^3 for 1 ms heats by about 2.4e-4 K
+
+
+def test_a_defaulted_time_parameter_is_passed_the_time():
+    """Review 4: u(x, y, t=0.0) and Q(p, t=0.0) were taken as frozen, evaluated without t (so at t = 0). A
+    positional parameter named t or time after the required ones now receives the time."""
+    mesh = rectangle_mesh(0.01, 0.0025, 8, 2)
+    common = dict(thermal_conductivity=0.6, volumetric_heat_capacity=4.18e6, prescribed_temperature={"left": 300.0},
+                  time=np.linspace(0.0, 100.0, 11), initial_temperature=300.0, time_stepping="fixed")
+    plain = solve_transient_conjugate_heat(
+        mesh, prescribed_velocity=lambda x, y, t: np.stack([1e-5 * t + 0 * x, 0 * y], -1),
+        heat_source_density=lambda p, t: 1e3 * t * np.ones(len(p)), **common)
+    defaulted = solve_transient_conjugate_heat(
+        mesh, prescribed_velocity=lambda x, y, t=0.0: np.stack([1e-5 * t + 0 * x, 0 * y], -1),
+        heat_source_density=lambda p, time=0.0: 1e3 * time * np.ones(len(p)), **common)
+    assert np.array_equal(plain.temperature, defaulted.temperature)
