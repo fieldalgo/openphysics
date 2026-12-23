@@ -300,12 +300,22 @@ def _shown_extent(result, comp: _Component) -> str:
     return f"{sides} = {metres}"
 
 
+#: planar kinds whose results are totals: their component is a surface, not a cross-section
+_TOTAL_TYPES = frozenset({"flow.thin_film2d"})
+
+
+def _totals(result) -> bool:
+    entries = result.si.get("physics") if isinstance(result.si, dict) else None
+    types = {e.get("type") for e in entries.values() if isinstance(e, dict)} if isinstance(entries, dict) else set()
+    return bool(types) and types <= _TOTAL_TYPES
+
+
 def _line(result, comp: _Component) -> str:
     head = f"{comp.path} (length_unit {comp.unit}" + (f", {comp.dimension}" if comp.path != "geometry" else "") + "): "
     parts = [_shown_extent(result, comp)]
     if comp.dimension == "2d":
         if comp.depth is None:
-            parts.append("depth per metre (null)")
+            parts.append("no depth (null): the gap is the film's thickness, forces are totals" if _totals(result) else "depth per metre (null)")
         else:
             written = comp.depth_written.get("value") if isinstance(comp.depth_written, dict) else comp.depth_written
             parts.append(f"depth {written} = {_g(comp.depth)} m")
