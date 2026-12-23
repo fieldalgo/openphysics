@@ -1,0 +1,44 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""galerkin.compressible_flow: boundary conditions used outside their range are applied, refused or counted
+(found in review after stage 1; docs/packages/galerkin/compressible_flow.md, Boundary conditions)."""
+import warnings
+
+import numpy as np
+import pytest
+
+import compressible_cases as cc
+import galerkin.compressible_flow as cf
+from galerkin.mesh import rectangle_mesh
+
+
+def _tube(outlet, end_time=0.3, mach=2.0, **options):
+    """M = ``mach`` flow (rho 1.4, p 1, c 1) through a 1 x 0.1 channel of 40 x 4 split squares: SupersonicInflow on
+    the left, ``outlet`` on the right, slip walls."""
+    mesh = rectangle_mesh(1.0, 0.1, 40, 4)
+    bc = {"left": cf.SupersonicInflow(mass_density=1.4, prescribed_velocity=(mach, 0.0), pressure=1.0),
+          "right": outlet, "bottom": cf.SlipWall(), "top": cf.SlipWall()}
+    return cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.4,
+                                         initial_velocity=(mach, 0.0), initial_pressure=1.0,
+                                         boundary_conditions=bc, end_time=end_time, **options)
+
+
+def test_subsonic_outflow_pressure_above_the_normal_shock_drives_a_shock_upstream():
+    # at M 2 the normal-shock pressure ratio is 4.5: a back pressure of 10 must push a shock into the channel
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        high = _tube(cf.SubsonicOutflow(pressure=10.0))
+        higher = _tube(cf.SubsonicOutflow(pressure=20.0))
+    x = high.cell_centroids[:, 0]
+    exit_cells = x > 0.9
+    assert high.pressure[-1][exit_cells].mean() > 4.5
+    assert higher.pressure[-1][exit_cells].mean() > high.pressure[-1][exit_cells].mean()
+    assert high.ignored_outflow_pressure_edge_stages == 0
+
+
+def test_subsonic_outflow_pressure_below_the_normal_shock_is_counted_and_named():
+    with pytest.warns(RuntimeWarning, match="'right'"):
+        low = _tube(cf.SubsonicOutflow(pressure=2.0))
+    assert low.ignored_outflow_pressure_edge_stages > 0
+    assert np.allclose(low.pressure[-1], 1.0, rtol=1e-12)            # supersonic exit: pb has no effect
+

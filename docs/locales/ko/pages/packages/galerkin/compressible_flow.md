@@ -71,6 +71,12 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 **`SubsonicInflow`에서 기체가 되밀 때**(모서리를 지나 밖으로 움직여 전압·전온도에 맞는 유입 속력이 없을 때) 유입 속력을
 0으로 자르고 그 모서리-단계를 `clipped_inflow_edge_stages`에 셉니다.
 
+**초음속 기체가 닿는 `SubsonicOutflow`**는 그 압력이 안쪽 상태의 수직 충격파 압력 `p (1 + 2 gamma/(gamma + 1) (M_n^2 - 1))`보다
+클 때만 압력을 적용합니다. 그러면 충격파가 출구에 서거나 거슬러 올라갑니다. 그보다 낮으면 출구는 초음속으로 남고 압력은
+아무 효과가 없습니다. 그 모서리-단계는 `ignored_outflow_pressure_edge_stages`에 세고, `RuntimeWarning`이 태그 이름을
+알립니다. 초음속 출구에는 `SupersonicOutflow`를 쓰세요. 노즐은 배압이 결정하는 상태에서 시작하고 경고를 확인하세요. 예전에는
+내부에 충격파가 서야 할 배압에서도 초음속으로 시작한 노즐이 초음속 출구를 유지했습니다.
+
 **이 조건들은 반사합니다.** 무반사 조건이 아닙니다. `SubsonicOutflow`에 닿은 음파는 압력 진폭이 뒤집혀 돌아오고
 (반사 계수 −1, 압력 고정), `SubsonicInflow`에 닿은 음파는 `−(1 − M)/(1 + M)`(M = 0.3에서 −0.54, `p0`와 `T0` 고정)으로
 돌아옵니다. 아래 B1이 둘 다 잽니다. 반사파가 빠져나가도록 경계를 충분히 멀리 두거나 충분히 오래 계산하세요.
@@ -108,7 +114,7 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 | `density_residual` | kg/(m^3 s) | (단계 수,) 각 단계 시작의 `d rho/dt` 넓이 가중 RMS |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) 계산 동안 각 태그로 빠져나간 운동량(미끄럼 벽에서는 벽에 걸린 압력의 시간 적분) |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | 위와 같음 |
-| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages` | — | 경계를 잘못 쓴 횟수(경계 조건 참조); 바르게 쓰면 0 |
+| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages` | — | 경계를 잘못 쓴 횟수(경계 조건 참조); 바르게 쓰면 0 |
 
 배열은 읽기 전용입니다.
 
@@ -211,4 +217,5 @@ y = 0.28–0.64에 걸쳐 번진 평탄부입니다. 분할 정사각형에서�
 - 양성 보존 제한자 없음: 양성을 잃은 상태는 고치지 않고 거부합니다.
 - 아음속 경계 조건은 소리를 반사합니다(위).
 - `SupersonicOutflow`는 기체가 들어오는 곳에서 정확하지 않습니다(위, X1).
+- 초음속 출구의 수직 충격파 압력 이하인 `SubsonicOutflow` 압력은 효과가 없습니다(세고 경고함, 위).
 - 정렬된 분할 정사각형 삼각형에서 움직이는 강한 충격파는 벽 근처에 가로 속도를 만듭니다(K1).
