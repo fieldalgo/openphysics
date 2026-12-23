@@ -101,7 +101,7 @@ def steady_check():
                                    saturated_moisture_concentration=SATURATED, relative_humidity=(1., .2))
     np.testing.assert_allclose(result.relative_humidity, w, atol=1e-11)
     inflow = result.inward_moisture_mass_rate[on_faces(mesh, "z0")].sum()
-    assert inflow == pytest.approx(flux * 1e-8, rel=1e-11)
+    assert inflow == pytest.approx(flux * 1e-8, rel=1e-11, abs=0)
     concentration, at = result.moisture_concentration(), np.isclose(mesh.nodes[mesh.tets][:, :, 2], 1e-3, atol=1e-12)
     below, above = (np.unique(concentration[(mesh.regions == r)[:, None] & at]) for r in (0, 1))
     np.testing.assert_allclose(above.mean() / below.mean(), 2.5, rtol=1e-12)
