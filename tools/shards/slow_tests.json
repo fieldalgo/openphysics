@@ -695,6 +695,7 @@
   "tests/simcase/test_geometry_engine.py": 38.7,
   "tests/simcase/test_geometry_engine3d_extrude.py": 128.9,
   "tests/simcase/test_joule_transient3d_sigma_t.py": 20.9,
+  "tests/simcase/test_mechanics_cohesive2d.py": 36.0,
   "tests/simcase/test_mechanics_edge_crack.py": 26.0,
   "tests/simcase/test_mechanics_elasticity3d_study.py": 3.9,
   "tests/simcase/test_mechanics_finite_plasticity3d.py": 92.0,
