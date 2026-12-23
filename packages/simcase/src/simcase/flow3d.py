@@ -414,7 +414,7 @@ def cells_across_noted(doc, dry=()):
             doc.diagnostics.append(Diagnostic("W-CELLS-ACROSS", "mesh.element_size", (
                 f"no fluid enters or leaves through {', '.join(map(repr, dry))}: every velocity node there also lies on a "
                 "boundary named earlier in prescribed_velocity and keeps that one's value; use a smaller "
-                "mesh.element_size, at least 2 cells across, better 3")))
+                "mesh.element_size, at least 3 cells across")))
 
 
 def solve(doc, quadratic, kwargs):

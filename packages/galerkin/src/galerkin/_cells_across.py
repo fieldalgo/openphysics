@@ -206,4 +206,4 @@ def message(found):
     return (f"a passage between no-slip walls has about {cells:.1f} cells across (gap {gap:.4g} m near ({x:.4g}, {y:.4g}, "
             f"{z:.4g}) m, counted with the largest cells there), fewer than {CELLS:g}: the flow rate or the pressure drop "
             "can be wrong by tens of per cent (a square duct: flow rate -36 % with 1 cell, about -5 % with 2); "
-            "use at least 2 cells across every passage, better 3, and compare with a finer mesh")
+            "use at least 3 cells across every passage and compare with a finer mesh")
