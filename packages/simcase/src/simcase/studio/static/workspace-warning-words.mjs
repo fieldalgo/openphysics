@@ -46,7 +46,7 @@ export const KOREAN=Object.freeze({
  "W-LARGE-STATIC-DEFORMATION":"도는 물체의 정적 변형이 고른 풀이 방식이 가정한 범위보다 큼.",
  "W-LIBRARY-RATIO":"재정의 값이 라이브러리 기준과 크게 다르거나 뒤바뀐 듯함.",
  "W-MAGNITUDE":"값이 물리량의 타당 범위를 벗어남.",
- "W-MESH-INPUT-UNUSED":"문서에 효과가 없는 메시 입력이 있음: 읽는 물리가 없는 mesh.grading, 또는 메시하지 않는 빈 곳이나 선분의 element_size.",
+ "W-MESH-INPUT-UNUSED":"문서에 효과가 없는 메시 입력이 있음: 읽는 물리가 없는 mesh.grading, 또는 선분이나 메시하는 영역과 닿지 않는 빈 곳의 element_size.",
  "W-MESHER-MISSING":"3D 구성 요소의 메시에 필요한 meshloom이 설치되어 있지 않음.",
  "W-MODES-INCOMPLETE":"모드 중첩에 쓴 모드가 질량이나 가진 대역의 위쪽 끝을 적잖이 빠뜨림.",
  "W-NEGATIVE-CONCENTRATION":"풀린 화학종 농도가 어딘가에서 0보다 작다(업윈딩 없는 P1 수송은 아래로 넘칠 수 있다). 전위나 농도가 빨리 변하는 곳의 메시를 촘촘히 한다.",
