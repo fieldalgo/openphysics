@@ -529,18 +529,19 @@ FOOTPRINT_TRIANGLE_AREA = 3 * math.sqrt(3) / 4 * 0.6 ** 2
 EXACT_FOOTPRINT_TRIANGLES = 10_000
 
 
-def _background_part(model, comp) -> bool:
+def _background_part(comp) -> bool:
     """Whether the component's background fills height that the layers leave (``layer_stack``)."""
-    from .geometry_document import layer_stack
-    return layer_stack(model, comp.name).background
+    from .geometry_document import clipped_layers
+    _kept, below, above = clipped_layers(comp)
+    return bool(below or above)
 
 
-def _extrude_size(model, comp, element_size) -> float:
+def _extrude_size(comp, element_size) -> float:
     """The one size of the extruded mesh: the layers' (the feature's, else ``mesh.element_size``), or the
     background's when that is smaller and the background is meshed."""
     f = comp.features[0]
     size = _metres(f.mesh_size) if f.mesh_size is not None else float(element_size)
-    if _background_part(model, comp):
+    if _background_part(comp):
         own = comp.background.get("mesh_size")
         if own is not None or element_size is not None:
             size = min(size, _metres(own) if own is not None else float(element_size))
@@ -595,7 +596,7 @@ def extrude_count(model, comp, element_size) -> dict:
     solid sub-layers. Exact (the footprint meshed) when the lower bound A / (0.468 h^2) of T2 is at most
     ``EXACT_FOOTPRINT_TRIANGLES``; otherwise that lower bound. ``{"tetrahedra", "exact",
     "footprint_triangles", "sub_layers"}``."""
-    h = _extrude_size(model, comp, element_size)
+    h = _extrude_size(comp, element_size)
     d = comp.domain
     area = (_metres(d["xmax"]) - _metres(d["xmin"])) * (_metres(d["ymax"]) - _metres(d["ymin"]))
     lower = max(1, math.ceil(area / (FOOTPRINT_TRIANGLE_AREA * h * h) * (1 - 1e-12)))
@@ -620,7 +621,7 @@ def _extrude(model, comp, element_size, *, limit: int | None = None):
     the extrusion (``E-MESH-ESTIMATE``), so nothing over the limit is built."""
     from galerkin import from_mesher
     from meshine import extrude
-    h = _extrude_size(model, comp, element_size)
+    h = _extrude_size(comp, element_size)
     footprint = _footprint(comp, h)
     levels, stack, solid = _sub_layers(model, comp, h)
     if limit is not None and 3 * len(footprint.triangles) * solid > limit:
@@ -644,18 +645,18 @@ def build_thermal3d_mesh(document, component: str | None = None):
     if comp.dimension != "3d" or _mesh_route(comp) != "extrude":
         return build_mesh3d(data, component)
     refuse_extrude_controls(data)
-    return _extrude(model, comp, _element_size(data, model, comp),
+    return _extrude(model, comp, _element_size(data, comp),
                     limit=_mesh_options(data, comp)["element_count_limit"])
 
 
-def _element_size(data, model, comp):
+def _element_size(data, comp):
     """``mesh.element_size`` in m, as the document reader converts it (None when the feature gives one and no
     background is meshed that needs it)."""
     from .geometry_document import GeometryError
     size = None
     mesh = data.get("mesh") if isinstance(data.get("mesh"), dict) else {}
     needed = comp.features[0].mesh_size is None
-    if needed or ("element_size" in mesh and _background_part(model, comp)):
+    if needed or ("element_size" in mesh and _background_part(comp)):
         if "element_size" not in mesh:
             raise GeometryError("mesh.element_size: the meshine.extrude route needs an element size",
                                 path="mesh.element_size", code="E-CONTRACT")
@@ -1152,7 +1153,7 @@ def mesh_diagnostics(doc, mesh, route, built) -> list:
         return list(built.diagnostics)
     if route == "extrude":
         from . import mesh3d_thin
-        h = _extrude_size(doc.geometry_model, doc.component, doc.si["mesh"]["element_size"])
+        h = _extrude_size(doc.component, doc.si["mesh"]["element_size"])
         return mesh3d_thin.extrude_route(doc.geometry_model, doc.component, mesh, h)
     return []
 
