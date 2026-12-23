@@ -105,6 +105,23 @@ class Run:
             return dict(status="refused", **{k: v for k, v in self.answer.items() if k != "status"})
 
 
+class _RunSlot:
+    """The compute slot as one run takes it: never once the run is cancelled. A cancelled run counts as ended
+    while its thread goes on to its next step, so the slot it took then would refuse the run started meanwhile."""
+
+    def __init__(self, jobs, run):
+        self.jobs = jobs
+        self.run = run
+
+    def claim_slot(self, owner):
+        # under the lock that cancel takes: a slot is claimed before the cancel (and seen by start), or not at all
+        with self.run.lock:
+            return not self.run.cancelled and self.jobs.claim_slot(owner)
+
+    def release_slot(self, owner):
+        self.jobs.release_slot(owner)
+
+
 class CadRuns:
     def __init__(self, jobs):
         self.jobs = jobs
@@ -183,8 +200,8 @@ class CadRuns:
 
     def _steady(self, run, doc, h_mm, curve_tolerance_mm):
         try:
-            answer = cad_heat.run(doc, h_mm, curve_tolerance_mm=curve_tolerance_mm, jobs=self.jobs, t0=run.t0,
-                                  reuse=run.reuse)
+            answer = cad_heat.run(doc, h_mm, curve_tolerance_mm=curve_tolerance_mm,
+                                  jobs=_RunSlot(self.jobs, run), t0=run.t0, reuse=run.reuse)
         except Exception as exc:                          # noqa: BLE001 - the run answers, the server goes on
             answer = _refused("CAD_HEAT", f"The steady heat run failed ({type(exc).__name__}).")
         self._finish(run, answer)
@@ -198,7 +215,8 @@ class CadRuns:
     def _solve(self, run, doc, checked, t0=None):
         prepared, study = checked["prepared"], checked["study"]
         from . import cad_reuse
-        meshed = cad_study.mesh_run(checked, self.jobs, fresh=not run.reuse)
+        slot = _RunSlot(self.jobs, run)
+        meshed = cad_study.mesh_run(checked, slot, fresh=not run.reuse)
         if not meshed.get("ok", True):
             return meshed
         if run.cancelled:
@@ -206,7 +224,7 @@ class CadRuns:
         built, inputs = meshed["built"], meshed["inputs"]
         plan = cad_reuse.plan(inputs, meshed, enabled=run.reuse)
         payload = json.dumps([meshed["volume"], cad_study.plain(inputs), plan.child()]).encode()
-        if not self.jobs.claim_slot(run.id):
+        if not slot.claim_slot(run.id):
             return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
         try:
             with run.lock:
@@ -259,7 +277,7 @@ class CadRuns:
             from . import cad_amounts
             return cad_amounts.beside(dict(ok=True, record=record), prepared["solid"])
         finally:
-            self.jobs.release_slot(run.id)
+            slot.release_slot(run.id)
 
     # ---- sweeps (cad_document_v12.md sections 9 and 10) ------------------------------------------------
 
@@ -314,8 +332,8 @@ class CadRuns:
                 run.point, run.phase, run.interval, run.intervals = k, "mesh", 0, 0
                 run.started = run.phase_started = time.monotonic()       # each point has its own time limit
             if base is None:
-                answer = cad_heat.run(point_doc, h_mm, curve_tolerance_mm=curve_tolerance_mm, jobs=self.jobs, t0=start,
-                                      reuse=run.reuse)
+                answer = cad_heat.run(point_doc, h_mm, curve_tolerance_mm=curve_tolerance_mm,
+                                      jobs=_RunSlot(self.jobs, run), t0=start, reuse=run.reuse)
             else:
                 checked = cad_study.check(point_doc, base, h_mm, curve_tolerance_mm)
                 if "refusal" in checked:
