@@ -980,3 +980,45 @@ def test_sj10_hertz_used_as_radians_per_second_fails_s1(monkeypatch):
     monkeypatch.setattr(ss_module.Linearisation, "admittance", lambda self, f: original(self, f / (2 * np.pi)))
     error, _, _ = bar_admittance()
     assert error > 1e-10
+
+
+def wide_gap_diode(volts):
+    """A two-contact diode, 1e22 m^-3 on both sides, with ni 1e4 m^-3 (a wide gap): its conductance at the contacts is
+    far below the rounding scale."""
+    mesh = layered_rectangle_mesh([1e-6, 2e-6], 1e-7, [100, 100], 1, region_names=["p", "n"])
+    return solve_drift_diffusion(mesh, relative_permittivity=11.7, temperature=300.0, electron_mobility=0.14,
+                                 hole_mobility=0.045, intrinsic_carrier_concentration=1e4,
+                                 donor_concentration={"p": 0.0, "n": 1e22}, acceptor_concentration={"p": 1e22, "n": 0.0},
+                                 electron_lifetime=1e-7, hole_lifetime=1e-7, ohmic_contacts={"left": volts, "right": 0.0},
+                                 frequency=[1.0, 1e3], find_corner_frequency=True)
+
+
+def test_a_sign_change_under_the_rounding_scale_is_no_corner_frequency():
+    """Review of 7853918c: on the wide-gap diode the search returned noise as a corner (76.4 Hz, count 3, where
+    -Im / Re jumped from -6.7e7 to +7.1e7; here 8 sign changes on the right contact). Now no corner, and a
+    RuntimeWarning for the undecided sign changes and for each Re Y_kk below its rounding scale."""
+    with pytest.warns(RuntimeWarning) as caught:
+        ss = wide_gap_diode(0.0)[0].small_signal
+    words = [str(w.message) for w in caught]
+    assert ss.corner_frequency == (None, None) and ss.corner_count == (0, 0)
+    assert any("corner search for contact 'right'" in w and "not taken as corner frequencies" in w for w in words)
+    for name in ("left", "right"):
+        assert any(f"small-signal contact {name!r}: Re Y is below its rounding scale" in w for w in words)
+    y, scale = ss.admittance_per_depth[0], ss.admittance_rounding_scale_per_depth[0]
+    assert all(abs(y[k, k].real) < scale[k, k].real for k in range(2))
+
+
+def test_a_decided_corner_frequency_raises_no_warning():
+    """The same diode with ni 1e16 m^-3: one corner per contact, both parts above their scales, no warning."""
+    mesh = layered_rectangle_mesh([1e-6, 2e-6], 1e-7, [100, 100], 1, region_names=["p", "n"])
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        ss = solve_drift_diffusion(mesh, relative_permittivity=11.7, temperature=300.0, electron_mobility=0.14,
+                                   hole_mobility=0.045, intrinsic_carrier_concentration=1e16,
+                                   donor_concentration={"p": 0.0, "n": 1e22},
+                                   acceptor_concentration={"p": 1e22, "n": 0.0}, electron_lifetime=1e-7,
+                                   hole_lifetime=1e-7, ohmic_contacts={"left": 0.0, "right": 0.0},
+                                   frequency=[1.0], find_corner_frequency=True)[0].small_signal
+    assert ss.corner_count == (1, 1)
+    assert abs(ss.corner_frequency[0] / 3.6252 - 1) < 1e-4 and abs(ss.corner_frequency[1] / 3.6252 - 1) < 1e-4
