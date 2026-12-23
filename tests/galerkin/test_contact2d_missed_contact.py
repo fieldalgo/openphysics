@@ -56,13 +56,16 @@ def test_a_step_without_contact_is_named_when_a_later_one_finds_it(solver):
     with pytest.warns() as caught:
         forces = press(1 * MM, solver=solver, path=(.2, 1.0))
     assert forces[0] == 0 < forces[1] < 0.5 * 2884
-    assert [w.category for w in caught] == [MissedContactWarning, CoarseContactWarning]
+    assert [w.category for w in caught] == [MissedContactWarning]*2
     assert "without force but with an overlap: 0)" in str(caught[0].message) and "step 1" in str(caught[1].message)
 
 
 def test_two_nodes_are_reported_and_a_resolved_or_open_contact_is_silent():
-    with pytest.warns(CoarseContactWarning, match="2 active nodes"):
+    with pytest.warns(MissedContactWarning, match="part of the contact is missed: with 2 active slave nodes.* overlap by 4.1e-06 m"):
         assert press(1 * MM)[0] == pytest.approx(1005, rel=0.05)
+    with pytest.warns(CoarseContactWarning, match="2 active nodes") as caught:             # hardly any overlap is left
+        press(.25 * MM)
+    assert len(caught) == 1
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         assert press(.1 * MM)[0] == pytest.approx(2884, rel=0.02)
@@ -72,3 +75,15 @@ def test_two_nodes_are_reported_and_a_resolved_or_open_contact_is_silent():
 def test_an_overlap_drawn_into_the_geometry_is_reported():
     with pytest.warns(MissedContactWarning, match="overlap by 5e-06 m .* closing by 0 m"):
         press(2 * MM, 0.0, gap=-5 * UM)
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_a_master_beside_the_slave_is_reported(solver):
+    """A segment beside the block: no slave edge faces it, so no motion can make a force."""
+    mesh = rectangle_mesh(8 * MM, 4 * MM, 8, 4)
+    held = {(int(k), c): 0.0 for k in np.unique(mesh.boundary_edges["bottom"]) for c in (0, 1)}
+    body = ElasticBody2D(mesh, youngs_modulus=1e9, poisson_ratio=.3, prescribed_displacement=held)
+    beside = RigidSurface2D([[9 * MM, 4 * MM], [12 * MM, 4 * MM]], prescribed_displacement=[0, -1 * MM])
+    with pytest.warns(MissedContactWarning, match="no part of the slave surface faces the master surface") as caught:
+        SOLVERS[solver]([ContactLoadStep2D([body], [ContactPair2D((0, "top"), beside)])])
+    assert len(caught) == 1
