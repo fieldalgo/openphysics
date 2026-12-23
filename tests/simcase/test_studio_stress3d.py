@@ -207,7 +207,9 @@ def test_the_record_keeps_the_approved_values_and_surface_fields_only(client):
     run_id = done(client, data)
     record = client.get(f"/api/model3d/runs/{run_id}/record").json()
     print("record keys", sorted(record), sorted(record["values"]), sorted(record["surface"]))
-    assert set(record) == {"result", "run", "document", "document_sha256", "values", "mesh", "maps", "surface"}
+    assert set(record) == {"result", "run", "document", "document_sha256", "values", "mesh", "maps", "surface",
+                           "warnings"}
+    assert [w["code"] for w in record["warnings"]] == ["W-P1-LOCKING"]          # card 1's mesh is coarse
     assert set(record["values"]) == F3_VALUES | STRESS_VALUES
     assert set(record["surface"]) == RECORD_SURFACE
     n = record["surface"]["counts"]
