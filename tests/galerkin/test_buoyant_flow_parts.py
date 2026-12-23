@@ -6,7 +6,7 @@ A1, A2, A4 and A5 (double glazing: two air gaps with a conducting pane between t
 Thresholds were registered before the code: P2, P5, A2 1e-10 of the range; P3 1e-9 (test_crosscheck_skfem_
 buoyant_flow_parts.py); P4 balance 1e-10 and the pane's heat within 1e-10 of the hot wall's; P5's zero mean 1e-12;
 P6 1e-10. P4's pane criterion and injection P7 (a) are registered, not met (see the tests); everything labelled
-post hoc was chosen after a result.
+post hoc was chosen after a result. P8 (amendment 2) was added after the results, to see what P7 (a) hid.
 """
 import numpy as np
 import pytest
@@ -266,7 +266,35 @@ def test_p7a_only_the_first_part_holds_a_pressure_node(monkeypatch):
     # Registered: caught by P2-P6. Registered, not met: not caught (P3 misfit u 1.2e-10, p 6.5e-11, T 2.3e-11, as the
     # honest run). The second part's constant pressure is then free and the Jacobian singular, but SuperLU factors
     # it (a rounding-level pivot) and the zero-mean shift removes that constant afterwards, so no field changes.
-    print(f"P7 (a) caught: {caught}")
+    print(f"P7 (a) caught by P2-P6: {caught}")
+    # amendment 2: P8 sees it (the second part's first pressure node is a free unknown, no longer exactly 0)
+    raw = _raw_held_pressures(monkeypatch)
+    print(f"P7 (a) against P8: held-node pressures before the shift {raw}")
+    assert raw[1] != 0.0
+
+
+# ------------------------------------------------------------------------------------------------- P8
+
+def _raw_held_pressures(monkeypatch, open_top=False):
+    """The pressure, before the zero-mean shift, at the first node of every enclosed part (None for an open part)."""
+    seen = {}
+    original = bf._Coupled.zero_mean
+
+    def record(self, pressure):
+        seen["raw"] = [float(pressure[q.p_offset]) if q.gauge else None for q in self.parts]
+        return original(self, pressure)
+    monkeypatch.setattr(bf._Coupled, "zero_mean", record)
+    cases.glazing(1e4, open_top=open_top)
+    return seen["raw"]
+
+
+@pytest.mark.parametrize("open_top", [False, True])
+def test_p8_each_enclosed_part_holds_its_pressure_node_at_exactly_zero(monkeypatch, open_top):
+    # amendment 2 (added after results.md, where P7 (a) was not caught): the held node's unknown is never updated
+    raw = _raw_held_pressures(monkeypatch, open_top)
+    print(f"P8 open_top={open_top}: {raw}")
+    expected = [0.0, None] if open_top else [0.0, 0.0]
+    assert raw == expected
 
 
 def test_p7b_the_second_part_not_shifted_to_zero_mean(monkeypatch):
