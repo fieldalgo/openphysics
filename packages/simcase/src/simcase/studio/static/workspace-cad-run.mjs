@@ -162,7 +162,11 @@ function meshesText(a){
  * The advisory memory of an estimate (cad_document_v14.md section 9, the server's `memory_advice_mb` after
  * `memory_mb`, a run's and each sweep point's), {en, ko}, or null when it is not above `memory_mb`: the memory
  * the solve may reach by the per-path and coupled terms. It is advice only; the refusal before solving uses
- * `memory_mb`.
+ * `memory_mb`. A run's answer with `memory_iterative_mb` and `memory_factor_mb` (cad_document_v16.md section 15.6)
+ * is worded by path: the iteration's figure is the expected use when the iteration is accepted; the factorization's
+ * is an estimate, or, when it equals the memory limit, a cap the real use can stay well below (a part of 215,000
+ * second-order unknowns used 1.7 GB under a cap of 8,192 MB). `memory_advice_mb`, the larger of the two, is then not
+ * shown as a use.
  */
 function adviceText(a){
  const pts=Array.isArray(a.points)?a.points.filter(p=>p?.ok!==false):null;
@@ -170,6 +174,15 @@ function adviceText(a){
  const over=items.filter(p=>Number.isFinite(p?.memory_advice_mb)&&Number.isFinite(p?.memory_mb)&&p.memory_advice_mb>p.memory_mb);
  if(!over.length)return null;
  const most=Math.max(...over.map(p=>p.memory_advice_mb));
+ const it=a.memory_iterative_mb,fa=a.memory_factor_mb,limit=a.limits?.memory_mb;
+ if(!pts&&Number.isFinite(it)&&Number.isFinite(fa)){
+  const cap=Number.isFinite(limit)&&fa>=limit;
+  const factored=cap?{en:`if it is factored instead, up to ${n(limit)} MB if it factors within the limit, and often much less`,
+    ko:`대신 인수분해하면 한도 안에서 인수분해될 때 ${nk(limit)} MB까지이며, 흔히 그보다 훨씬 적습니다`}
+   :{en:`if it is factored instead, about ${n(fa)} MB`,ko:`대신 인수분해하면 약 ${nk(fa)} MB입니다`};
+  return {en:`While solving it should use about ${n(it)} MB when its iteration is accepted; ${factored.en} (advice only; the run is refused on the ${n(a.memory_mb)} MB above).`,
+   ko:`풀이 중에는 반복이 받아들여지면 약 ${nk(it)} MB를 쓸 것입니다. ${factored.ko}(참고용이며, 거부는 위의 ${nk(a.memory_mb)} MB로 합니다).`};
+ }
  return pts
   ?{en:`While solving, a point may use up to about ${n(most)} MB (advice only; each point is refused on the figure above).`,
    ko:`풀이 중에는 점 하나가 약 ${nk(most)} MB까지 쓸 수 있습니다(참고용이며, 거부는 위 수치로 합니다).`}
