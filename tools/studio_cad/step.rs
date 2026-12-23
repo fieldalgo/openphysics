@@ -235,7 +235,7 @@ fn checked(imp: &kernel::StepImport) -> Result<kernel::StepImport, kernel::Kerne
 
 /// The `--step-list` reply for a file the reader read: its schema, originating system, warnings and
 /// solids in reader order. Kept apart from the request so that the listing's shape changes in one
-/// place (track B's import report).
+/// place (the worker's import report).
 pub fn list_reply(imp: &kernel::StepImport, measures: Vec<Option<kernel::BodyMeasure>>, protocol: u32, text: &str) -> Value {
     // The import report once SMLib's check of the parts has ended (a whole read waits for it).
     let report = imp.report.settled().unwrap_or_else(|| imp.report.clone());

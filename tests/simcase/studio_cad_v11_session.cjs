@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // CAD stage 6b session files: a model3d session keeps structural run records (cad-structural-v1)
 // beside study and steady runs, and writing then reading it gives back the document and every record
-// exactly. The records are track C's examples (tests/simcase/cad_structure_records.json, read by
-// track A's isCadStructuralRecord). Studio's results read them too.
+// exactly. The records are the server's examples (tests/simcase/cad_structure_records.json, read by
+// isCadStructuralRecord). Studio's results read them too.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs'),{join}=require('node:path');
 const base='../../packages/simcase/src/simcase/studio/static/';

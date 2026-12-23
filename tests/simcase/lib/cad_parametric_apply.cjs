@@ -3,7 +3,7 @@
 // The steps of the CAD stage 3 corpus (cad_parametric_cases.json) on the current Studio functions and
 // the native worker, shared by the Node runner (studio_cad_parametric.cjs) and the step driver that
 // the pytest heat cases use (drivers/cad_parametric_driver.cjs). Moved out of studio_cad_parametric.cjs
-// unchanged; the document-side steps are track A's cad_parametric_steps.cjs.
+// unchanged; the document-side steps are in cad_parametric_steps.cjs.
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');
 // OPENPHYSICS_STUDIO_STATIC names the Studio static folder to import from (the pytest heat cases pass
@@ -205,7 +205,7 @@ function v5AsCurrent(doc){
 
 /** A case's own steps that need no starting fixture. */
 const SPECIAL={
- // V1 (track C): every CAD file of the stage 2 corpus, opened in the version 5 reader and saved as
+ // V1: every CAD file of the stage 2 corpus, opened in the version 5 reader and saved as
  // version 5, replays exactly as the file itself: the same measures, references, conditions and
  // unresolved items (the version 4 save of stage 2 replays as the file, stage 2 case O8)
  open_save_every_stage2_file(){
@@ -270,7 +270,7 @@ function transfer(doc,next){
 /** Steps on the current Studio functions (wired cases only). */
 function apply(doc,step,c,history){
  if(Object.hasOwn(SPECIAL,step.op)){SPECIAL[step.op](step);return doc;}
-  // edit_sketch add_points: N (track D): Studio adds a point typed in with its two coordinate
+  // edit_sketch add_points: N: Studio adds a point typed in with its two coordinate
   // dimensions (the sketcher's addDimensionedPoint), so a sketch a feature uses stays fully
   // constrained; the points go on the 5 mm grid at the first free spots at least 6 mm from the others
  if(step.op==='edit_sketch'&&typeof step.add_points==='number'){
@@ -284,12 +284,12 @@ function apply(doc,step,c,history){
   }
   return next;
  }
-  // V5 (track D): the stored lengths and angles of a version 5 document, by the contract's list
+  // V5: the stored lengths and angles of a version 5 document, by the contract's list
   // (cad_document_v5.md section 3), each as [pointer, value]; independent of changeCadUnit
  if(['expect_unit_scaled','expect_round_trip','expect_replay_round_trip','unit_change_case'].includes(step.op))return unitStep(doc,step,c,history);
  // expect_command_ids: the IDs of the commands, in order (a deleted feature takes its sketch along)
  if(step.op==='expect_command_ids'){assert.deepEqual(doc.commands.map(x=>x.id),step.ids);return doc;}
- // undo_redo_all (track D): every step before it was one history entry; Undo walks back through every
+ // undo_redo_all: every step before it was one history entry; Undo walks back through every
  // earlier document byte for byte (next_id included) and Redo walks forward the same way
  if(step.op==='undo_redo_all'){
   const at=c.steps.indexOf(step);
@@ -303,7 +303,7 @@ function apply(doc,step,c,history){
  }
  if(STEPS.DOCUMENT_STEPS.has(step.op)){
   const next=STEPS.documentStep({D,F,K,M},CORPUS,{start:c.start,value,history,index:c.steps.indexOf(step)},doc,step);
-  // Track C: a document step of a case with conditions carries them over by the change record of
+  // A document step of a case with conditions carries them over by the change record of
   // both replays (contract v5 section 9; workspace-cad-changes.mjs transferRecorded). Undo and Redo
   // return a recorded state and carry nothing.
   return step.op!=='undo_redo_last'&&doc?.conditions?.length?transfer(doc,next):next;
@@ -379,14 +379,14 @@ function apply(doc,step,c,history){
    // unchanged. As in stage 2's history cases, the action runs on the document of a Studio history
    // (Model3dHistory) and a document it returns is recorded there, so an operation that returned
    // instead of refusing would add an entry and fail. Studio's own entry point for feature tree
-   // edits, and the selection half of `unchanged`, are track D's (R15).
+   // edits, and the selection half of `unchanged`, are Studio's (R15).
    const before=JSON.stringify(doc),history=new H.Model3dHistory(doc,undefined,C.OPEN_LABEL);
    const kept={text:history.text,length:history.length};
    let refusal=null;
    try{
     const next=act(JSON.parse(history.text),step.action);
     // A document the reader accepts goes to the worker, as Studio's edit does (transferThroughEdit
-    // replays it without conditions): only a document that replays is recorded (track C).
+    // replays it without conditions): only a document that replays is recorded.
     const r=replay({...next,conditions:[]});
     if(r.ok)history.record(next);
     else refusal={worker:true,code:r.code,path:r.path,params:r.params,message:r.refused};
@@ -399,7 +399,7 @@ function apply(doc,step,c,history){
    if(step.path!==undefined)assert.equal(refusal.path,step.path);
    if(step.params!==undefined)assert.deepEqual(refusal.params,step.params);
    return doc;}
-  // Track C: conditions (contract v4 section 6 and v5 section 9).
+  // Conditions (contract v4 section 6 and v5 section 9).
   case 'set_condition':return V.applyTemperature(doc,step.faces,step.kelvin);
   case 'check_conditions':{
    const got=(doc.conditions??[]).map(x=>({kelvin:x.kelvin,faces:x.faces,unresolved:x.unresolved}));
@@ -429,7 +429,7 @@ function begin(c){
 }
 
 /**
- * R15 (track D): the refusals of the listed cases done through Studio's own edit path. Each case runs
+ * R15: the refusals of the listed cases done through Studio's own edit path. Each case runs
  * its steps as usual; at each `refused` step, with a face of the model on screen selected, the action
  * is done as the panel does it: the feature list operation (a document refusal is shown and nothing is
  * applied), else Studio's one entry point runCadEdit (transfer of conditions, replay, record) with the
@@ -520,7 +520,7 @@ function withValue(doc,{face,depth,dimension,value}){
  return next;
 }
 
-/** Track D's drag steps (D1-D5): the gesture, then Studio's entry point for the edit it finishes. */
+/** The drag steps (D1-D5): the gesture, then Studio's entry point for the edit it finishes. */
 async function dragStep(doc,s,history){
  if(s.op==='drag_face'||s.op==='drag_escape'){
   const k=K.CAD_UNITS[doc.unit];
@@ -649,7 +649,7 @@ function unitStep(doc,step,c,history){
 }
 
 /**
- * G10 (track D): lines drawn with the sketcher's own snap and edit functions (snapPoint, axisSnap,
+ * G10: lines drawn with the sketcher's own snap and edit functions (snapPoint, axisSnap,
  * addLine) on a new sketch, each recorded through Studio's entry point runCadEdit with the worker.
  * A grid snap writes coordinates only; a snap onto a point writes one coincident, onto a curve one
  * point_on, onto a line's midpoint one midpoint, onto the horizontal one horizontal - each in the same
@@ -693,7 +693,7 @@ async function snapDraws(s){
 }
 
 /**
- * Z1 (track D): every check_conditions step of every case of the corpus, run with the case's steps
+ * Z1: every check_conditions step of every case of the corpus, run with the case's steps
  * before it (and none after the last), here in Node, including the cases whose later heat steps run
  * in pytest (M7): the conditions on a face the transfer rule does not give it, summed, are zero.
  * Every case with a check_conditions step must run: a case that cannot is a failure, not a skip.
@@ -719,7 +719,7 @@ async function misplacedTotal(){
 }
 
 /**
- * S17 (track D): every solid of the corpus (every key of `measures`) is verified through a real
+ * S17: every solid of the corpus (every key of `measures`) is verified through a real
  * replay by checkGeometry, which asserts the face count, a one-to-one match of every face by surface
  * kind, area and centroid (so the counts per surface kind are the measures'), the volume, the bodies
  * and the references. For each measure the first wired case that names it is run, up to the last
@@ -753,7 +753,7 @@ async function everyMeasureChecked(){
 /** One step of case `c`: the next document, recorded in `history` when it changed. */
 function step(c,doc,s,history){
  if(s.op==='studio_refusals')return studioRefusals(s).then(()=>doc);
- // a refused step whose `unchanged` names the selection is also done through Studio (track D): the
+ // a refused step whose `unchanged` names the selection is also done through Studio: the
  // document-side check of the runner first, then the same action through the panel's path
  if(s.op==='refused'&&s.unchanged?.includes('selection')){
   const after=stepOf(c,doc,s,history);
@@ -770,7 +770,7 @@ function step(c,doc,s,history){
  return stepOf(c,doc,s,history);
 }
 async function studioEdit(c,doc,s,history){
- // the document step itself (track A resolves and remembers added_by_step, keyed by this history)
+ // the document step itself (Studio resolves and remembers added_by_step, keyed by this history)
  const next=apply(doc,s,c,history);
  if(!next||JSON.stringify(next)===history.text)return next;
  const length=history.length;

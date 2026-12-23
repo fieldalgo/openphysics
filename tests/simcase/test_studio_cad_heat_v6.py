@@ -189,7 +189,7 @@ def test_the_record_lists_exactly_the_fields_of_section_9(plc):
 
 def test_a_version_5_run_takes_the_request_material(plc):
     """Section 9: the request's conductivity and source become one material for every body, the
-    bytes track A's assignRunMaterial writes (case H1 pins them for a version 4 plate)."""
+    bytes Studio's assignRunMaterial writes (case H1 pins them for a version 4 plate)."""
     plc.solid = single_box()
     v5 = dict(format="openphysics-cad", version=5, name="Part", unit="mm", next_id=6, workplanes=[], commands=[],
               conditions=[cond(1, "fixed_temperature", ["A/box/bottom"], kelvin=300),
@@ -205,7 +205,7 @@ def test_a_version_5_run_takes_the_request_material(plc):
 
 
 def test_a_version_1_to_4_run_needs_the_worker_upgrade(plc, monkeypatch):
-    """Versions 1–4 go through the worker's upgrade (track A, cad_replay.upgrade); until it exists
+    """Versions 1–4 go through the worker's upgrade (cad_replay.upgrade); until it exists
     such a run is refused rather than upgraded by a second implementation."""
     plc.solid = single_box()
     v4 = dict(format="openphysics-cad", version=4, name="Part", unit="mm", next_id=6, workplanes=[], commands=[],

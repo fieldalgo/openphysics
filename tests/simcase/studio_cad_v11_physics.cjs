@@ -3,7 +3,7 @@
 // CAD document version 11 editing (docs/packages/simcase/cad_document_v11.md sections 3-7 and 10):
 // elastic material properties, structural conditions as a category of their own, structural and
 // thermo-structural studies, and the part of a document a structural run reads, as operations of
-// track A's workspace-cad-physics.mjs and workspace-cad-heat-record.mjs. Each operation leaves its
+// Studio's workspace-cad-physics.mjs and workspace-cad-heat-record.mjs. Each operation leaves its
 // input unchanged, returns its input when it changes nothing, writes keys in the writers' order and is
 // checked by the reader.
 const test=require('node:test'),assert=require('node:assert/strict');
