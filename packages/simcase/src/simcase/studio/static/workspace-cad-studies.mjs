@@ -20,7 +20,7 @@ export const STUDY_KINDS=Object.freeze({transient_heat:['Transient heat','과도
 export const studyKinds=version=>Object.entries(STUDY_KINDS).filter(([k])=>(version>=11||!['structural','thermo_structural'].includes(k))&&(version>=12||k!=='sweep'));
 /** The kinds a thermo-structural study's heat may name (version 11 section 5). */
 export const HEAT_SOURCES=Object.freeze(['transient_heat','joule']);
-// the reader's limits (track A): studies per document, steps of a grid, saved times
+// the reader's limits: studies per document, steps of a grid, saved times
 export const STUDY_LIMIT=CAD_STUDY_LIMIT;
 export const TIME_LIMITS=Object.freeze({end_s:[1e-6,1e9],steps:[1,CAD_STEP_LIMIT],initial_kelvin:[1,2000],reference_kelvin:[1,2000]});
 // section 10: the temperature history the solver holds, and the record's saved temperature fields
@@ -226,7 +226,7 @@ export function meshProblem(study,index){
 const MESH_PART_WORDS={electric:['Electric','전기'],heat:['Heat','열'],structure:['Structure','구조']};
 const mm=(x,locale)=>`${Number(x).toLocaleString(locale,{maximumSignificantDigits:6})} mm`;
 /**
- * The resolved mesh settings of each part of a run of `study` (track A's cadResolvedMeshSettings, version 15
+ * The resolved mesh settings of each part of a run of `study` (cadResolvedMeshSettings, version 15
  * section 5) in words, {en, ko}, or null for a document before version 15: "Meshes: Electric h 0.5 mm
  * (study) · Heat h 1 mm (run) · Structure h 2 mm, curve tolerance 0.05 mm (study study3)". A field from
  * another study (a thermo-structural study's heat study) names it.
@@ -248,7 +248,7 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
 
 /**
  * Mount the studies panel in `host`. state keeps the selected study and, per study ID, the values a
- * kind change dropped. options: word, ops (track A's study operations: addStudy(doc, {name, kind}),
+ * kind change dropped. options: word, ops (the study operations: addStudy(doc, {name, kind}),
  * editStudy(doc, id, set), deleteStudy(doc, id); null: read-only), apply(next, label), nodes (the
  * node count of the model's mesh when one is shown, for the size preview), run (the run's mesh settings
  * {h_mm, curve_tolerance_mm?}, version 15: what an empty mesh field takes), onSelect(id); version 16 section 15:
@@ -420,13 +420,13 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
     if((d.heat??null)!==((Object.hasOwn(set,'heat')?set.heat:s.heat)??null)){set.heat=d.heat??null;keys.push('heat');}
    }
    // version 15: each mesh setting as written; null clears it (a kind change or `heat` drops the ones the
-   // study no longer takes in track A's editStudy)
+   // study no longer takes in editStudy)
    if(doc.version>=15)for(const key of meshKeysOf(d.kind,{version:doc.version,heat:d.heat})){
     if(JSON.stringify(d[key]??null)!==JSON.stringify(s[key]??null)){set[key]=d[key]??null;keys.push(MESH_LEGENDS[key][0].toLowerCase());}
    }
    // version 14: the coupling as written; null clears it (a kind that takes none, or every field at its default)
    if(doc.version>=14&&JSON.stringify(d.coupling??null)!==JSON.stringify(s.coupling??null)){set.coupling=d.coupling??null;keys.push('coupling');}
-   // version 16 section 15.1: 1 removes the key (track A's editStudy); a kind change keeps it only on the structural kinds
+   // version 16 section 15.1: 1 removes the key (editStudy); a kind change keeps it only on the structural kinds
    if(doc.version>=16&&CAD_ELEMENT_ORDER_KINDS.includes(d.kind)&&(d.element_order??1)!==((Object.hasOwn(set,'element_order')?set.element_order:s.element_order)??1)){
     set.element_order=d.element_order??1;keys.push('element order');}
    if(!keys.length)return;

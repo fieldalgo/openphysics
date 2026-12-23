@@ -586,7 +586,7 @@ def test_a_version_13_assembly_is_diagnosed_alike(tools):
 
 
 def cr1_document(cr1, edit=None):
-    """Track E's CR1 plate (version 14, upgraded from the case's version 5 fixture) with its material, and
+    """The acceptance cases' CR1 plate (version 14, upgraded from the case's version 5 fixture) with its material, and
     `edit` applied: a material property replaced as written (key order kept), or a study added."""
     doc = studio("read", cr1["plate"])
     material = {"id": "mat0", "name": "Material", **copy.deepcopy(cr1["material"])}
@@ -606,7 +606,7 @@ def cr1_document(cr1, edit=None):
 
 
 def test_a_version_14_table_or_coupling_is_refused_alike(tools):
-    # cad_document_v14.md sections 4, 5 and 7: each of track E's CR1 documents (tests/simcase/cad_v14_cr1.json)
+    # cad_document_v14.md sections 4, 5 and 7: each of the acceptance cases' CR1 documents (tests/simcase/cad_v14_cr1.json)
     # is refused by Studio and the worker with the registered code and the exact path; the valid tables
     # and couplings read in both and are written back key for key
     cr1 = json.loads((HERE / "cad_v14_cr1.json").read_text())

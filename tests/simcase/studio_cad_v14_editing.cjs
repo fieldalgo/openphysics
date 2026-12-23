@@ -10,7 +10,7 @@ let P,S,D;
 test.before(async()=>{
  P=await import(root+'workspace-cad-physics.mjs');S=await import(root+'workspace-cad-schema.mjs');D=await import(root+'workspace-cad-document.mjs');
 });
-/** Track E's valid CR1 base document (tests/simcase/cad_v14_cr1.json): its plate read as Studio reads it,
+/** The acceptance cases' valid CR1 base document (tests/simcase/cad_v14_cr1.json): its plate read as Studio reads it,
  * with its material, as test_studio_cad_upgrade.py's cr1_document builds it. */
 function base(){
  const cr1=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v14_cr1.json'),'utf8'));

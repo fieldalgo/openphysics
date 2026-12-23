@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-//! The `defeature` feature (CAD document version 16 section 5.2; owner: track B): small holes,
+//! The `defeature` feature (CAD document version 16 section 5.2): small holes,
 //! fillets and chamfers found on a body by size, and removed by the kernel's face deletion, which closes
 //! each gap by extending the neighbours, all groups in one deletion; where the kernel refuses, every
 //! group it cannot remove is named, for the user to keep; the groups `keep` holds stay.

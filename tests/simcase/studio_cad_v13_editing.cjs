@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // CAD document version 13 (docs/packages/simcase/cad_document_v13.md sections 6 and 8): the editing
-// operations of an assembly from track A's module. Each leaves its input unchanged, returns {doc, id}
+// operations of an assembly from Studio's module. Each leaves its input unchanged, returns {doc, id}
 // when it makes a new ID, and its result is checked by the reader.
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
