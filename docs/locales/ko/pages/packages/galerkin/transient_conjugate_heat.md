@@ -33,6 +33,7 @@ from galerkin.transient_conjugate_heat import solve_transient_conjugate_heat
 | `time` | 증가하는 출력 시각(s), 둘 이상. 첫 시각이 초기 상태의 시각입니다. |
 | `initial_temperature` | 온도 자유도의 K(`(n,)`: 절점, P2이면 이어서 `edges`의 중점) 또는 스칼라. 지정 자유도는 `time[0]`의 값을 받고, 주어진 장과의 가장 큰 차이를 보고합니다. |
 | `time_integration` | `"tr-bdf2"`(기본값; L-안정, 2차) 또는 `"backward_euler"`(1차; [`galerkin.transient_heat`](transient_heat.md)의 방식). |
+| `time_step` | `None` 또는 가장 긴 단계(s). 고정 단계는 각 출력 구간을 이보다 길지 않은 같은 단계로 나누고, 적응 단계는 이보다 커지지 않습니다. 가장 짧은 하중 펄스보다 짧게 주십시오. 평형 근처에서는 오차 추정이 0이라 적응 단계가 한 번에 다섯 배씩 커지고, 두 단계 사이에 든 펄스를 건너뜁니다. |
 | `time_stepping` | `"adaptive"`(기본값; TR-BDF2 전용): 모든 출력 시각에 맞춰 끝나는 오차 제어 단계. `relative_tolerance`(기본 `1e-6`)와 `temperature_tolerance`(기본 `1e-6` K)를 씁니다. `"fixed"`: 출력 구간마다 한 단계. 후진 오일러는 `"fixed"`가 필요합니다. |
 
 ## 결과
@@ -51,11 +52,12 @@ from galerkin.transient_conjugate_heat import solve_transient_conjugate_heat
 | `initial_prescribed_mismatch` | 주어진 초기 장과 `time[0]`의 지정 값 사이의 가장 큰 차이(K) |
 | `accepted_steps`, `rejected_steps`, `factorization_count` | 단계 수와 희소 LU 분해 횟수 |
 
-경고 두 가지가 실수일 가능성을 알립니다.
+경고 세 가지가 실수일 가능성을 알립니다.
 
 - `ExcursionWarning`: 열원이나 유입 열유속이 없을 때, 벗어남이 자료 범위의 1%를 넘으면 경고합니다(둘 중 하나라도
   있으면 참 해가 그 범위를 벗어날 수 있으므로, 경고는 끄고 벗어남만 보고합니다). 성긴 메시나 날카로운 앞면에서
   P2의 넘침을 뜻합니다.
+- `LoadResolutionWarning`: 시간의 함수로 준 하중(지정 온도, 열유속, 대류 계수나 주위 온도, 열원)을 받아들인 단계마다 네 점에서 계산합니다. 그 값이 그 단계의 소단계들이 본 값의 범위를 하중 척도의 1%보다 넘게 벗어나면 하중마다 한 번 경고하고 그 단계를 알립니다. 단계의 8분의 1보다 짧은 펄스는 여전히 놓칠 수 있습니다. 단계가 잘 풀지 못하는 매끄러운 하중도 경고합니다.
 - `HeatCapacityRangeWarning`: 어떤 영역의 `rho_c`가 1e2–1e7 J/(m³ K) 밖에 있습니다. 1 atm 근처의 기체는 약 1.2e3,
   물은 4.2e6, 금속은 2e6–4e6이므로, J 대신 kJ로 준 값을 잡아냅니다. **체적 열용량 대신 J/(kg K)의 비열을 주면
   잡아내지 못합니다:** 100–4,200은 범위 안에 있습니다.

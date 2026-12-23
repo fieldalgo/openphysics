@@ -54,7 +54,7 @@ from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS a
                                      source_values as _source, tag_edges as _tag_edges, supg_tau as _tau,
                                      velocity_values as _velocity, from_flow_result as _from_flow_result)
 
-__all__ = ["ExcursionWarning", "HeatCapacityRangeWarning", "TransientConjugateHeatResult",
+__all__ = ["ExcursionWarning", "HeatCapacityRangeWarning", "LoadResolutionWarning", "TransientConjugateHeatResult",
            "solve_transient_conjugate_heat"]
 
 GAMMA = 2.0 - np.sqrt(2.0)
@@ -78,6 +78,17 @@ _TOTALS = ("stored_heat_per_depth", "generated_heat_per_depth", "reaction_heat_p
 class ExcursionWarning(UserWarning):
     """The temperature leaves the data's range by more than ``EXCURSION_LIMIT`` of it (an overshoot of a coarse mesh
     or of P2 at a sharp front)."""
+
+
+#: fractions of an accepted step at which a load given as a function of time is sampled
+LOAD_SAMPLES = (0.125, 0.375, 0.625, 0.875)
+#: a sample outside the values the step saw by more than this share of the load's scale warns
+LOAD_CHANGE_LIMIT = 1e-2
+
+
+class LoadResolutionWarning(UserWarning):
+    """A load given as a function of time changes inside an accepted step by more than the step saw (a pulse
+    between its stages): give ``time_step`` shorter than the pulse."""
 
 
 class HeatCapacityRangeWarning(UserWarning):
@@ -270,6 +281,7 @@ class _System:
     # -- inputs
     def _read_fluxes(self, flux):
         out = []
+        self.flux_of_time = []
         if flux is None:
             return out
         if not isinstance(flux, Mapping):
@@ -277,7 +289,8 @@ class _System:
         for tag, value in flux.items():
             if is_live(value):
                 raise TypeError("inward_heat_flux: galerkin.transient_conjugate_heat takes NumPy values only")
-            q_of, _timed = _of_time(value, f"inward_heat_flux[{tag!r}]")
+            q_of, timed = _of_time(value, f"inward_heat_flux[{tag!r}]")
+            self.flux_of_time.append(timed)
             rows = self.tag_edges(tag, "inward_heat_flux")
             shape = self.lengths(rows)[:, None] * (_EDGE_WEIGHTS @ self.edge_shape)[None, :]
             out.append((self.edge_dofs(rows), shape, q_of))
@@ -285,6 +298,7 @@ class _System:
 
     def _read_convection(self, convection):
         out = []
+        self.convection_of_time = []
         if convection is None:
             return out
         if not isinstance(convection, Mapping):
@@ -293,7 +307,8 @@ class _System:
             if not isinstance(pair, (tuple, list)) or len(pair) != 2:
                 raise ValueError(f"convection[{tag!r}] must be an (h, ambient_temperature) pair")
             h_of, h_timed = _of_time(pair[0], f"convection[{tag!r}] heat_transfer_coefficient")
-            amb_of, _ = _of_time(pair[1], f"convection[{tag!r}] ambient_temperature")
+            amb_of, amb_timed = _of_time(pair[1], f"convection[{tag!r}] ambient_temperature")
+            self.convection_of_time.append(h_timed or amb_timed)
             if h_of(0.0) < 0:
                 raise ValueError(f"convection[{tag!r}] heat_transfer_coefficient must be >= 0")
             rows = self.tag_edges(tag, "convection")
@@ -303,12 +318,31 @@ class _System:
     def _read_prescribed(self, prescribed):
         if not isinstance(prescribed, Mapping):
             raise ValueError("prescribed_temperature must map boundary tags or dof indices to temperatures in K")
-        return {key: _of_time(value, "prescribed_temperature value")[0] for key, value in prescribed.items()}
+        read = {key: _of_time(value, "prescribed_temperature value") for key, value in prescribed.items()}
+        self.prescribed_of_time = any(timed for _f, timed in read.values())
+        return {key: f for key, (f, _timed) in read.items()}
 
     def fixed_values(self, time):
         values = {key: f(time) for key, f in self._prescribed.items()}
         return _prescribed(self.mesh, values, self.order, self.space, self.n_dof, self.exterior_oriented[:, :2],
                            self.tag_edges)
+
+    def timed_loads(self):
+        """[(name, f)] of the loads given as functions of time, each f(t) an array of values."""
+        out = []
+        if self.prescribed_of_time:
+            out.append(("prescribed_temperature", lambda t: np.array(list(self.fixed_values(t).values()), float)))
+        for (rows, dofs, h_of, h_timed, amb_of), timed in zip(self._convection, self.convection_of_time):
+            if timed:
+                out.append(("convection", lambda t, h=h_of, a=amb_of: np.array([h(t), a(t)])))
+        for (dofs, shape, q_of), timed in zip(self.fluxes, self.flux_of_time):
+            if timed:
+                out.append(("inward_heat_flux", lambda t, q=q_of: np.array([q(t)])))
+        if self.source_of_time:
+            f = self._source
+            out.append(("heat_source_density", lambda t: np.asarray(
+                _source(self.mesh, lambda x: f(x, float(t)), self.points), float).ravel()))
+        return out
 
     def data_range(self, times, initial):
         values = list(np.asarray(initial).ravel())
@@ -532,6 +566,23 @@ class _Snapshot:
     coordinate_system: str = "cartesian"
 
 
+def _check_loads(loads, seen_at, samples, t, h, unresolved):
+    """Record the first step in which a load callable, sampled inside the step, leaves the range of the values the
+    step's stages saw by more than LOAD_CHANGE_LIMIT of the load's scale."""
+    for name, f in loads:
+        if name in unresolved:
+            continue
+        seen = np.array([f(time) for time in seen_at])
+        sampled = np.array([f(time) for time in samples])
+        scale = max(float(np.max(np.abs(seen))), float(np.max(np.abs(sampled))))
+        if scale == 0.0:
+            continue
+        low, high = seen.min(axis=0), seen.max(axis=0)
+        change = float(np.max(np.maximum(sampled - high, low - sampled)))
+        if change > LOAD_CHANGE_LIMIT * scale:
+            unresolved[name] = (t, t + h, change)
+
+
 def _key(value):
     """A step size to 12 significant digits: equal output intervals differ in the last bits of t1 - t0."""
     return float(f"{value:.12e}")
@@ -552,7 +603,7 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                                    prescribed_temperature, time, initial_temperature, heat_source_density=None,
                                    inward_heat_flux=None, convection=None, element_order=1, stabilization="supg",
                                    time_integration="tr-bdf2", time_stepping="adaptive", relative_tolerance=None,
-                                   temperature_tolerance=None):
+                                   temperature_tolerance=None, time_step=None):
     """Solve rho_c (dT/dt + u . grad T) - div(k grad T) = Q on every region of ``mesh`` in time; returns a
     TransientConjugateHeatResult.
 
@@ -572,6 +623,11 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     time_stepping: "adaptive" (the default; TR-BDF2 only: error-controlled steps that land on every output time, with
         relative_tolerance, default 1e-6, and temperature_tolerance, default 1e-6 K) or "fixed" (one step per output
         interval; backward Euler needs it).
+    time_step: None, or the longest step in s: fixed steps split each output interval into equal steps no longer than
+        it; adaptive steps never grow past it. A load given as a function of time is sampled at a few points inside
+        every accepted step; when it changes there by more than the step saw (a pulse between the stages),
+        ``LoadResolutionWarning`` names the load and the step. A pulse shorter than the sample spacing (an eighth of
+        a step) can still be missed: give time_step shorter than the shortest pulse.
     """
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("volumetric_heat_capacity", volumetric_heat_capacity)):
@@ -589,6 +645,7 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     if not callable(heat_source_density):
         refuse_text("heat_source_density", heat_source_density)
     refuse_text("relative_tolerance", relative_tolerance)
+    refuse_text("time_step", time_step)
     refuse_text("temperature_tolerance", temperature_tolerance)
     for name, value in (("prescribed_temperature", prescribed_temperature), ("inward_heat_flux", inward_heat_flux),
                         ("convection", convection)):
@@ -622,6 +679,9 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     atol = 1e-6 if temperature_tolerance is None else finite_scalar(temperature_tolerance, "temperature_tolerance")
     if rtol <= 0 or atol <= 0:
         raise ValueError("relative_tolerance and temperature_tolerance must be > 0")
+    longest = None if time_step is None else finite_scalar(time_step, "time_step")
+    if longest is not None and longest <= 0:
+        raise ValueError("time_step must be > 0 (s)")
     order = int(element_order)
     system = _System(mesh, thermal_conductivity, volumetric_heat_capacity, prescribed_velocity,
                      prescribed_temperature, heat_source_density, inward_heat_flux, convection, order, stabilization)
@@ -643,9 +703,21 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     t = float(times[0])
     span = float(times[-1] - times[0])
     h = float(times[1] - times[0]) * (1.0 if time_stepping == "fixed" else 1e-3)
+    if longest is not None:
+        h = min(h, longest)
+    loads = system.timed_loads()
+    unresolved = {}
     for target in times[1:]:
+        if time_stepping == "fixed" and longest is not None:
+            pieces = int(np.ceil((target - t) / longest * (1 - 1e-12)))
+            h = (target - t) / max(pieces, 1)
         while target - t > 1e-14 * max(abs(target), span):
-            h_step = target - t if time_stepping == "fixed" else min(h, target - t)
+            if time_stepping == "fixed":
+                h_step = target - t if longest is None else min(h, target - t)
+                if target - t - h_step <= 1e-12 * h_step:
+                    h_step = target - t
+            else:
+                h_step = min(h, target - t)
             if time_integration == "backward_euler":
                 T_new, row = _backward_euler(system, stepper, T, t, h_step)
             else:
@@ -665,6 +737,11 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                         continue
                     clipped = h_step < h
                     h = max(h, h_step * factor) if clipped else h_step * factor
+                    if longest is not None:
+                        h = min(h, longest)
+            if loads:
+                seen_at = [t + h_step] if time_integration == "backward_euler" else [t, t + GAMMA * h_step, t + h_step]
+                _check_loads(loads, seen_at, [t + f * h_step for f in LOAD_SAMPLES], t, h_step, unresolved)
             accepted += 1
             sizes.append(h_step)
             rows.append(row)
@@ -673,6 +750,10 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
             excursion = max(excursion, float(np.max(T)) - high, low - float(np.min(T)))
         out.append(T.copy())
     rows = np.array(rows).reshape(-1, 7)
+    for name, (t0, t1, change) in unresolved.items():
+        warnings.warn(f"{name} changes inside the step [{t0:g}, {t1:g}] s by {change:.3g} more than the step saw "
+                      "(a pulse between its stages); give time_step shorter than the pulse", LoadResolutionWarning,
+                      stacklevel=2)
     if high > low and excursion > EXCURSION_LIMIT * (high - low) and system.source_free and not system.fluxes:
         warnings.warn(f"the temperature leaves the data's range [{low:g}, {high:g}] K by {excursion:.3g} K "
                       f"({excursion / (high - low):.2%} of it): an overshoot of a coarse mesh or of element_order 2 "

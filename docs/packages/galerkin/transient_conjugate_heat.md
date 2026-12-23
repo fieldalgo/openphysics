@@ -35,6 +35,7 @@ these differences:
 | `time` | Increasing output times in s, at least two. The first is the initial state's. |
 | `initial_temperature` | K at the temperature dofs (`(n,)`, the nodes, then with P2 the midpoints of `edges`), or a scalar. Prescribed dofs take their values at `time[0]`, and the largest difference from the field given is reported. |
 | `time_integration` | `"tr-bdf2"` (the default; L-stable, second order) or `"backward_euler"` (first order; the scheme of [`galerkin.transient_heat`](transient_heat.md)). |
+| `time_step` | `None`, or the longest step in s. Fixed steps split each output interval into equal steps no longer than it; adaptive steps never grow past it. Give it shorter than the shortest load pulse: near equilibrium the error estimate is 0 and the adaptive steps grow fivefold per step, past a pulse that falls between two stages. |
 | `time_stepping` | `"adaptive"` (the default; TR-BDF2 only): error-controlled steps that land on every output time, with `relative_tolerance` (default `1e-6`) and `temperature_tolerance` (default `1e-6` K). `"fixed"`: one step per output interval. Backward Euler needs `"fixed"`. |
 
 ## Results
@@ -53,11 +54,12 @@ these differences:
 | `initial_prescribed_mismatch` | the largest difference (K) between the initial field given and the prescribed values at `time[0]` |
 | `accepted_steps`, `rejected_steps`, `factorization_count` | step counts and sparse LU factorizations made |
 
-Two warnings flag likely mistakes:
+Three warnings flag likely mistakes:
 
 - `ExcursionWarning`: the excursion exceeds 1% of the data's range, without a heat source or an inward flux (with
   either, the true solution may leave that range, so the warning is off and the excursion is only reported). It
   means an overshoot of a coarse mesh or of P2 at a sharp front.
+- `LoadResolutionWarning`: a load given as a function of time (a prescribed temperature, a flux, a convection coefficient or ambient, a source) is sampled at four points inside every accepted step. If it leaves the range of the values the step's stages saw by more than 1% of its scale, the engine warns once per load and names the step. A pulse shorter than an eighth of a step can still be missed. A smooth load that the steps resolve poorly also warns.
 - `HeatCapacityRangeWarning`: a region's `rho_c` is outside 1e2 to 1e7 J/(m³ K). Gases near 1 atm are about 1.2e3,
   water 4.2e6 and metals 2e6 to 4e6, so a value given in kJ instead of J is caught. **A specific heat in J/(kg K)
   given instead of a volumetric one is not caught:** 100 to 4,200 lies inside the range.
