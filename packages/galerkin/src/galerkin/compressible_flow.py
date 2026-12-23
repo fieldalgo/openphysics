@@ -771,8 +771,9 @@ def _held_shock_edges(geo, w, idx, pb, g, end_time):
     normal-shock pressure), each cell k within _HELD_LAYERS face layers with a normal Mach number M_k >= 1 toward
     the edge gives the shock pb drives into it, pb/p_k = 1 + 2g/(g + 1) (M_s^2 - 1), and its speed against the
     stream (M_s - M_k) c_k; the edge is held when the largest distance (M_s - M_k) c_k end_time exceeds
-    _HELD_CELLS sqrt(2 A_b). A held shock over-expands the gas just upstream of it, which lowers p_k and raises M_k
-    there; the least disturbed candidate gives the largest distance, hence the maximum."""
+    _HELD_CELLS sqrt(2 A_b). The distance comes from the gas next to the exit, not from the incoming stream: a held
+    shock over-expands the gas just upstream of it (lower p_k, higher M_k), so the cells disagree, and the largest
+    distance decides; this can warn earlier than the incoming stream would say."""
     neighbours = [set() for _ in range(len(geo.area))]
     for a, b in zip(geo.f_l, geo.f_r):
         neighbours[a].add(b)

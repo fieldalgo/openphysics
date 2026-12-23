@@ -98,9 +98,13 @@ is subsonic toward it, or pb is above that cell's normal-shock pressure), each c
 supersonic toward the edge (normal Mach M_k ≥ 1) gives the shock pb drives into it, pb/p_k = 1 + 2γ/(γ + 1)(M_s² − 1),
 and the distance that shock must have moved upstream by the end, (M_s − M_k) c_k t_end. If the largest distance is
 more than two cells (2 √(2 A) of the boundary cell), a `RuntimeWarning` with the tag says that the shock may be
-held by the mesh; a finer mesh at the outlet lets it move. Gas over-expanded by a held shock only lowers p_k and
-raises M_k, so the least disturbed cell decides. **Blind spot:** a shock that should have moved two cells or less
-by the end is not warned; it cannot be told from one that moves.
+held by the mesh; a finer mesh at the outlet lets it move. Gas over-expanded by a held shock has a lower p_k and
+raises M_k; the largest distance over the cells decides. The distance comes from the gas next to the exit, not from
+the incoming stream, so it can warn earlier than the incoming stream would say: on the 1 m × 0.05 m document below
+the run warns at 2 ms already (the held structure has formed: shock at 0.978 m, exact 0.967 m; from the incoming
+stream the shock should have moved only 0.033 m, less than two cells), against the prediction written before the
+run, which said it would not. **Blind spot:** where the gas next to the exit gives two cells or less, a held shock is
+not warned; it cannot be told from one that moves.
 
 This rule replaced two earlier forms that were silent on held shocks: the shock pressure of the gas within two
 layers (the held shock over-expands that gas: Mach 2.56 at 0.68 of the inflow pressure next to it, so its own shock
