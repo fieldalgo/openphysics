@@ -926,11 +926,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # em.electrostatic_actuation2d (the voltage an actuated electrode survives): 87 until then.
     # W-TRACE-LIMITED of simcase's tracing documents, a trace stopped at a limit or outside its model's range: 91 until
     # then.
-    # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE of their core loss: 93 until
-    # then.
-    assert len(codes) == 95
+    # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE and W-WAVEFORM-SAMPLING of
+    # their core loss: 93 until then.
+    assert len(codes) == 96
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 35
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 36
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
