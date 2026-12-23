@@ -53,6 +53,7 @@ import math
 
 import numpy as np
 from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
 from .mesh import Mesh
@@ -74,6 +75,8 @@ NEWTON_TOLERANCE = 1e-10
 NEWTON_TARGET = 1e-13
 NEWTON_MAX_ITERATIONS = 50
 LINE_SEARCH_HALVINGS = 30
+#: the balances of a part are dependent, and set nothing, at an equilibrated singular value this small
+DEPENDENT = 1e-13
 
 _G = np.array([0.5 - math.sqrt(0.15), 0.5, 0.5 + math.sqrt(0.15)])  # 3-point Gauss on [0, 1]
 _GW = np.array([5.0, 8.0, 5.0]) / 18.0
@@ -777,7 +780,8 @@ class _Solver:
             self.fixed[idx] = True
             self.values[idx] = value
 
-    def system(self, u, prev, dt):
+    def system(self, u, prev, dt, terms=False):
+        """(species residuals, residual, its scale, Jacobian); terms: only the (rows, columns, values) that make the Jacobian."""
         asm, N = self.asm, self.asm.N
         Rs, As, Rp, Ap, trip, (R1, A1) = asm.assemble(u, prev, dt)
         # rows: species blocks for the unknown species, then the potential/charge block
@@ -816,6 +820,8 @@ class _Solver:
                     cols.append(c_ + cf * N)
                     vals.append(v * scale)
         n = asm.fields * N
+        if terms:
+            return np.concatenate(rows), np.concatenate(cols), np.concatenate(vals)
         J = coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n)).tocsr()
         return Rs, R, A, J
 
@@ -893,6 +899,102 @@ class _Solver:
             elif m > 0:
                 return math.inf, math.inf
         return rel, merit
+
+    def refuse_undetermined_parts(self, u0, prev=None, dt=None):
+        """Refuse a separate part of the mesh in which nothing sets a concentration or a potential.
+
+        The rows of one unknown field add up to its balance over the part: diffusion and migration cancel, and what is
+        left is how the balance depends on the unknowns (prescribed values, reactions, outflow, storage). If these sums are
+        linearly dependent, the Jacobian is singular whatever the state is. A derivative can vanish at one state by chance (a
+        reaction order above 1 at zero concentration), so a part is refused only if a second state agrees."""
+        asm, N = self.asm, self.asm.N
+        x = asm.geo.nodes
+        other = u0.copy()
+        for b in range(asm.fields):
+            field = other[b * N:(b + 1) * N]
+            if b < asm.unknown_species:
+                field += 0.3 * np.abs(field) + 0.1 * (np.max(np.abs(field)) or 1.0)
+            else:
+                field += 1e-3 * (x[:, 0] - x[:, 0].min()) / (np.ptp(x[:, 0]) or 1.0) * (1 + b - asm.unknown_species)
+        first = self._undetermined(u0, prev, dt)
+        both = {part: names for part, names in self._undetermined(other, prev, dt).items() if part in first} if first else {}
+        if both:
+            part, names = min(both.items())
+            middle = 0.5 * (x[self.part == part].min(axis=0) + x[self.part == part].max(axis=0))
+            more = f" (and in {len(both) - 1} more)" if len(both) > 1 else ""
+            raise ValueError(f"nothing sets {' and '.join(names)} in the separate part of the electrolyte about x = {middle[0]:.6g} m, "
+                             f"y = {middle[1]:.6g} m{more}: the answer there would be the start value. Prescribe it on a boundary of "
+                             "every separate part, or give the part an electrode whose reaction depends on it")
+
+    def _undetermined(self, u, prev, dt):
+        """{separate part: names of the unknowns in it whose balances are linearly dependent}."""
+        asm, N = self.asm, self.asm.N
+        tris = asm.geo.tris
+        u = np.where(self.fixed, self.values, u)
+        row, column, value_of = self.system(u, prev, dt, terms=True)
+
+        def label(triangles):                                          # -1: a node of none of them
+            graph = coo_matrix((np.ones(2 * len(triangles)), (np.repeat(triangles[:, 0], 2), triangles[:, 1:].ravel())),
+                               shape=(N, N))
+            out = np.full(N, -1)
+            nodes = np.unique(triangles)
+            out[nodes] = np.unique(connected_components(graph, directed=False)[1][nodes], return_inverse=True)[1].ravel()
+            return out
+
+        self.part = label(tris)
+        balances, owner, names = [], [], []                            # one balance for each field and part
+        for b in range(asm.fields):
+            where = self.part
+            if b == asm.solid:
+                where = label(tris[np.concatenate([t for _, t, _ in asm.porous])])
+            name = (f"the concentration of {asm.species[b].name}" if b < asm.unknown_species else
+                    "the electric potential" if b == asm.phi else "the electrode potential")
+            free = np.where(self.fixed[b * N:(b + 1) * N], -1, where)
+            for number in np.unique(free[free >= 0]).tolist():
+                nodes = np.flatnonzero(free == number)
+                balances.append(b * N + nodes)
+                owner.append(int(self.part[nodes[0]]))
+                names.append(name)
+        if not balances:
+            return {}
+        balance = np.full(asm.fields * N, -1)
+        for k, nodes in enumerate(balances):
+            balance[nodes] = k
+        # every column lies in one separate part: one entry for each field and column, whatever the number of parts
+        count = max(sum(1 for o in owner if o == part) for part in set(owner))
+        rank = np.zeros(len(balances), dtype=int)                      # of a balance among those of its part
+        seen = {}
+        for k, o in enumerate(owner):
+            rank[k] = seen[o] = seen.get(o, -1) + 1
+        slot = np.where(balance >= 0, rank[balance], count)[row] * (asm.fields * N) + column
+        shape = (count + 1, asm.fields * N)
+        # the sizes of the terms before they cancel: the stored charge of an electroneutral salt does
+        sums = np.bincount(slot, value_of, shape[0] * shape[1]).reshape(shape)
+        terms = np.bincount(slot, np.abs(value_of), shape[0] * shape[1]).reshape(shape)
+        inside = np.where(self.fixed, -1, np.tile(self.part, asm.fields))
+        order = np.argsort(inside, kind="stable") if self.part.max() > 0 else np.concatenate(
+            [np.flatnonzero(inside < 0), np.flatnonzero(inside >= 0)])
+        ends = np.cumsum(np.bincount(inside + 1, minlength=self.part.max() + 2))
+        found = {}
+        for part in sorted(set(owner)):
+            mine = [k for k, o in enumerate(owner) if o == part]
+            columns = order[ends[part]:ends[part + 1]]
+            size, value = terms[:len(mine), columns], sums[:len(mine), columns]
+            used = size.max(axis=0) > 0
+            size, value = size[:, used], value[:, used]
+            for _ in range(5 if len(mine) > 1 else 1):                  # the fields have different units
+                across = np.sqrt(size.max(axis=1, keepdims=True, initial=1e-300))
+                size, value = size / across, value / across
+                down = np.sqrt(size.max(axis=0, keepdims=True, initial=1e-300))
+                size, value = size / down, value / down
+            value = np.hstack((value[:, np.abs(value).max(axis=0) > 1e-3 * DEPENDENT / np.sqrt(value.shape[1] + 1)],
+                               np.zeros((len(mine), len(mine)))))               # at least as many columns as rows
+            left, singular, _right = np.linalg.svd(value, full_matrices=False)
+            lost = np.flatnonzero(singular <= DEPENDENT)
+            if len(lost):
+                weight = np.linalg.norm(left[:, lost], axis=1)
+                found[part] = tuple(dict.fromkeys(names[k] for k, w in zip(mine, weight) if w > 1e-6))
+        return found
 
     def solve(self, u0, prev=None, dt=None):
         u = u0.copy()
@@ -1601,6 +1703,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
     stags = tuple(solid_potential)
     if time is None:
         _solid_start(asm, geo, u0, dirichlet)
+        solver.refuse_undetermined_parts(u0)
         u, it, rel = solver.solve(u0)
         return _result(asm, solver, u, it, rel, potential_tags=ptags, bulk_tags=btags, conc_tags=ctags,
                        solid_tags=stags)
@@ -1633,6 +1736,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
         prev, _ = asm.split(u)
         prev = [p.copy() for p in prev]
         if k == 1:
+            solver.refuse_undetermined_parts(u, prev, dt)
             (u, it, rel), restarted, first = _first_step(asm, geo, solver, dirichlet, u0, prev, dt)
         else:
             u, it, rel = solver.solve(u, prev, dt)
