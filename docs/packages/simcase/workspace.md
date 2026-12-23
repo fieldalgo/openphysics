@@ -2492,7 +2492,7 @@ Checks:
 
 Choose **Library → 2D physics** to run a 2D problem on its own page. The page is a shell over problem types; each
 type is an adapter that gives its values, fields and boundary rows, and the page draws them the same way. This
-release has ten adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
+release has eleven adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
 flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric); flow in time,
 `flow.transient_navier_stokes2d` ([below](#flow-in-time-on-the-2d-page)); conjugate heat,
 `thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); porous media, `flow.darcy2d`,
@@ -2501,8 +2501,9 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
 `electrochemistry.secondary2d` and `electrochemistry.tertiary2d` ([below](#electrochemistry-on-the-2d-page)); 2D contact,
 `mechanics.contact2d` ([below](#contact-on-the-2d-page)); acoustics with boundary-layer losses,
 `acoustics.thermoviscous2d` ([below](#acoustics-with-boundary-layer-losses-on-the-2d-page)); species transport,
-`species.transport2d` ([below](#species-transport-on-the-2d-page)); and phase-field fracture,
-`mechanics.phase_field_fracture2d` ([below](#phase-field-fracture-on-the-2d-page)). It opens with the channel past a post.
+`species.transport2d` ([below](#species-transport-on-the-2d-page)); phase-field fracture,
+`mechanics.phase_field_fracture2d` ([below](#phase-field-fracture-on-the-2d-page)); and phase change,
+`thermal.phase_change2d` ([below](#phase-change-on-the-2d-page)). It opens with the channel past a post.
 
 - **Open.** **Open example** lists the three shipped flow documents (the channel past a post, the axisymmetric pipe
   inlet and the lid-driven cavity at Re 100) and planar Couette flow with end tractions ±μU/H. **Open document**
@@ -3092,6 +3093,80 @@ result at every kept step, the curve, the kept steps, the record size and bound,
 path, Cancel, the record fixture), `tests/simcase/test_phase_field_fracture2d_exports.py`,, `studio_physics2d_fracture.cjs` (the setters,
 lists kept, words, sessions) and `tools/studio_browser/physics2d_fracture_browser.mjs` (a local browser check at 1440,
 1280 and 390 pixels wide).
+
+### Phase change on the 2D page
+
+**Problem types → Melting and freezing (enthalpy method)** runs [`thermal.phase_change2d`](thermal_phase_change2d.md)
+on a rectangle (`geometry.domain` with `mesh.subdivision_count`), through `simcase.phase_change2d_mesh` and
+`simcase.solve_phase_change2d`: the page's numbers are `simcase.run`'s bit for bit, and the record keeps the SHA-256
+of every result array. **Open example** lists the shipped two-phase Neumann strip (4 m by 10 mm, 400 cells, 800
+steps to 0.25 s, its wall a temperature table) and a wax square heated on one side (50 mm, 20 × 20 cells, convection
+to 350 K on the left, the top held at 295 K, 100 steps to 1800 s; illustrative values, not measured data). A region
+document (geometry components with materials) is refused by name at `geometry`: it runs from Python and the command
+line. The generic `/api/validate` and `/api/run` still list the kind as headless.
+
+- **Edit.** The tree lists the material's source (shown), the solid and the liquid phase (conductivity and volumetric
+  heat capacity, each above 0), the volumetric latent heat (0 or more), the melting (one temperature, or a solidus
+  below a liquidus), the initial temperature, each side (a constant temperature, a constant inward heat flux,
+  convection with h and the ambient temperature, or insulated), the heat source density, the mass (lumped, the
+  default, or consistent), the subdivision count and the study times as an end and a number of even steps. A
+  temperature table on a side and uneven study times are shown and kept as written; they are edited in the document.
+  New study times that would give a side's table another length than the study times are refused in named words
+  before the document changes ("left: its temperature table has 801 values, one per study time; 401 study times
+  would break it …"). The units are the reader's (W/(m K), W/(cm K); J/(m^3 K), MJ/(m^3 K); J/m^3, MJ/m^3; K, degC;
+  W/m^2, W/cm^2; W/(m^2 K); W/m^3; s, ms). The check route refuses, in the kind's words at their paths, an initial
+  temperature or a held side at the melting temperature, a held side that differs from the initial temperature at
+  t = 0, conflicting corners, a flux or convection on a held side, a solidus at or above the liquidus and a table of
+  another length than the study times.
+- **Run.** The check gives the triangles (2 nx ny, exactly) and the solve time as a range: 2e-6 to 2e-5 s per
+  triangle and step, labelled as an estimate (measured with one thread from 3.3e-6 to 1.05e-5 s on the strip and on
+  squares from 10 × 10 to 100 × 100 cells; the Newton iterations per step vary with the front). When the slow end is
+  above two minutes, **Run** asks first (**Run** / **Not now**). After meshing, a mesh above 20,000 triangles, or a
+  record that would exceed 8 MB (its size estimated from the mesh, the kept instants and the document), is refused
+  before the solve, at `mesh.element_size` or `study.time.values`; the words say that the document still runs in full
+  from Python and the command line. A step that does not converge is refused after the run in the engine's words
+  (`E-DOMAIN`, its time and time index); no record is kept and the earlier runs stay.
+- **Instants.** Every study time is an instant (the first is the initial temperature): all of them up to 101,
+  otherwise 101 evenly spaced, the first and the last included, and the page says so beside the slider. The **Time**
+  slider starts at the last instant.
+- **Results.** **Colour by** offers the temperature T (the default), the liquid fraction f (0 solid to 1 liquid) and,
+  per triangle, the heat flux |q|, q_x and q_y (−grad of the engine's Kirchhoff interpolant); the arrows follow the
+  heat flux. The **melt front** is the isoline f = 0.5 at the shown instant, computed by the page from f; a node at
+  exactly 0.5 counts as liquid. For an isothermal material it is the enthalpy method's front, for a mushy range the
+  middle of the range. When nothing has melted (or everything has), no line is drawn and the note says "No melt front
+  here: f is below 0.5 everywhere."
+- **Boundaries.** Per side, at the step that ends at the shown instant, the sum over the side's nodes of the engine's
+  heat rate in through the held temperature and, when the document has a flux or convection, of the outward heat
+  rates of the prescribed flux and of convection, per metre of depth. The first instant ends no step and shows "—". A
+  corner node belongs to two sides and counts in both, so the sides do not add up to the whole boundary; the note
+  beside the table says so.
+- **Values.** At each instant the temperature range, the stored, latent and sensible heat per depth, the melted area,
+  the melted length (melted area / height) and, from the second instant, the step's heat-rate imbalance and Newton
+  iterations; once per run the largest relative step imbalance and the largest share of nodes that changed phase
+  within one step. **Over time** draws the melted length at every instant: the front's position along x only for a
+  straight front parallel to the y sides, a mean elsewhere. The engine's `W-PHASE-STEP` (too many nodes changing phase
+  within one step) is listed under **Warnings** at the study times. The volumetric enthalpy is not shown; it stays in
+  `fields.npz`.
+
+Measured (2026-12-23): the page's front equals a numpy marching-triangles reference to the last bit on the strip and
+the square; on the strip it lies within 0.86 mm of the melted length at every kept instant (one cell is 10 mm), and
+at 0.25 s at 0.2963 m against the similarity solution's 0.2986 m (2.3 mm; the limit is two cells). The record's size
+estimate is 0.6 to 0.7 % above the record of the strip, the square and a 5.6 MB record of 40 × 40 cells.
+
+Registered, not met (2026-12-23): the record's size estimate within 2 % of the record on a small record where nothing
+melts (a 10 × 10 square without heating, 21 instants, 109 kB): the estimate is 2.6 % above it, because its rows hold
+short zeros where the estimate counts full-length numbers. The estimate is never below the record.
+
+The liquid fraction's colour range follows the shown values (one range over all kept instants by default), not a
+fixed 0 to 1.
+
+Checks: `tests/simcase/test_studio_physics2d_phase_change.py` (the route against `simcase.run`, the record against
+the result at every kept instant, the kept instants, the size and its bound, the refusals, a step that does not
+converge, Cancel, the record fixture of a 20 × 20 square over 40 steps, compared under five kernels),
+`test_studio_physics2d_phase_change_page.py` (the front against marching triangles and the similarity solution, a
+document without a front, the setters, sessions, units), `test_phase_change2d_exports.py`,
+`studio_physics2d_phase_change.cjs` and `tools/studio_browser/physics2d_phase_change_browser.mjs` (both examples at
+1440, 1280 and 390 pixels wide).
 
 ## 3D frames
 
