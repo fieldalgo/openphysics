@@ -98,8 +98,7 @@ def material_slots(m, types):
 def physics_slots(p, kind):
     return [{"pattern": f"{p}.laminate", "kind": "ref"},
             {"pattern": f"{p}.failure", "kind": "structural", "forms": ["OBJECT"]},
-            {"pattern": f"{p}.failure.criterion", "kind": "enum", "values": list(CRITERIA), "required": True},
-            {"pattern": f"{p}.accept", "kind": "accept"}]
+            {"pattern": f"{p}.failure.criterion", "kind": "enum", "values": list(CRITERIA), "required": True}]
 
 
 def study_slots():
