@@ -285,6 +285,8 @@ so the shipped example keeps 2 kW/m², with 2.5 s steps at most 17 iterations.
   record.
 - A step near an isothermal front can need many Newton iterations, more on finer meshes. A step that reaches the
   engine's cap (1000 plus 8 per free node) is refused by name.
+- A feature fully covered by later features has no triangles. The run log names it (*shapes fully covered by later
+  shapes*), as the other region kinds do; there is no warning diagnostic.
 - No Studio screens, no axisymmetric or 3D form, and no physmat phase-change records.
 
 ## Limits
