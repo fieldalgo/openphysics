@@ -857,8 +857,9 @@ if (HARNESS / "compare.py").is_file():
     #: 131 until the three electrochemistry examples, 134 until the four porous-media ones, 138 until the four frame
     #: ones, 142 until the two finite-strain plasticity ones, 144 until the radiating bar of the verification collection,
     #: 145 until the response spectrum, random vibration and fatigue ones,
-    #: 148 until the three homogenization ones
-    PHASE3_CORPUS_SIZE = 151
+    #: 148 until the three homogenization ones,
+    #: 151 until the 2D topology optimization one
+    PHASE3_CORPUS_SIZE = 152
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
