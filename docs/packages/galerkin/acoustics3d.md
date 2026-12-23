@@ -73,8 +73,10 @@ K − (1 + i) ω² M − iω B_Z, built from the system's own K and M (with the 
 imaginary part of the shift has the sign of the boundary damping. With P2 elements the preconditioner is a two-level
 cycle instead: one forward Gauss–Seidel sweep on the P2 shifted operator, the coarse correction on the P1 vertex
 space (P2 interpolation R of vertex values, one such V-cycle on Rᵀ P R) and one backward sweep. The result is accepted when the recomputed
-residual ‖b − A x‖ ≤ `relative_tolerance` ‖b‖ (default 1e-10); otherwise a ValueError names the iterations and the
-residual and suggests the direct solve, since a frequency near a resonance of a closed cavity is the usual cause.
+residual ‖b − A x‖ ≤ `relative_tolerance` ‖b‖ (default 1e-10); otherwise a ValueError names the iterations,
+the residual and the free nodes, says that the cause was not determined, and points to the direct solve with its measured
+memory (1.7 GiB for a room with 45,325 P1 nodes); no field is returned. Two causes are measured: a frequency next to a
+resonance of a closed cavity (A6), and many wavelengths across the domain (A3).
 It needs the optional PyAMG extra (`pip install "galerkin[amg]"`), otherwise `AMGUnavailableError`. It has no size
 limit; the largest size measured is in [Validation](#iterative-solver-gmres). The iteration count grows with the
 frequency (about four times per doubling of the wavelengths across the domain) and does not converge in 3,000

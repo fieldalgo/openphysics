@@ -462,7 +462,7 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     tangential stretchings s_t1 s_t2. solver: "direct" (sparse LU, the default) or "gmres" (right-preconditioned
     GMRES with one PyAMG V-cycle on K - (1 + i) omega^2 M - i omega B_Z; needs the optional PyAMG extra, otherwise
     galerkin's AMGUnavailableError); relative_tolerance (0 < value < 1, "gmres" only): the result is accepted when
-    ||b - A x|| <= relative_tolerance ||b||, refused otherwise (the frequency may be near a resonance). Returns an
+    ||b - A x|| <= relative_tolerance ||b||, refused otherwise, without a field. Returns an
     AcousticPressure3DResult.
     narrow_regions: {region name: NarrowDuct}, regions of narrow tubes or slits, whose fluid is the duct's
     equivalent fluid (complex rho_eff, K_eff at this frequency, from the region's mass_density and
@@ -543,8 +543,9 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         residual = iterative.LAST["residual"]
         if not np.all(np.isfinite(sol)) or residual > tolerance:
             raise ValueError(f"GMRES stopped after {iterative.LAST['iterations']} iterations at a relative residual "
-                             f"of {residual:.3e}, above relative_tolerance ({tolerance:.1e}); the frequency may be "
-                             "near a resonance: use solver=\"direct\"")
+                             f"of {residual:.3e}, above relative_tolerance ({tolerance:.1e}), on {len(free):,} free "
+                             "nodes; no field is returned and the cause was not determined. Use solver=\"direct\", "
+                             "which needs more memory: its measured peak was 1.7 GiB for a room with 45,325 nodes")
         p[free] = sol
         p.flags.writeable = False
         return AcousticPressure3DResult(acoustic_pressure=p)
