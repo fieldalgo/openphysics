@@ -17,7 +17,7 @@ from galerkin.adaptive_elasticity3d import _estimate
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.mesh3d import Mesh3D
 
-RECORD = Path(__file__).parent / "reference_values" / "scikit-fem" / "adaptive_elasticity3d_cube.json"
+RECORDS = Path(__file__).parent / "reference_values" / "scikit-fem"
 MESHES = 3
 FACES = ((1, 2, 3), (0, 2, 3), (0, 1, 3), (0, 1, 2))
 BODY, PULL = (1.0, -0.5, 0.25), (0.3, -0.2, 0.1)
@@ -39,7 +39,7 @@ def mesh_of(ref, i):
 
 
 def test_x_stored_skfem_displacement_and_estimator():
-    ref = load_reference(RECORD)
+    ref = load_reference(RECORDS / "adaptive_elasticity3d_cube.json")
     assert ref.record["consumers"] == ["tests/galerkin/test_crosscheck_skfem_adaptive_elasticity3d.py"]
     stopwatch, worst = crosscheck.Stopwatch(), dict.fromkeys(("displacement", "element", "jump", "exterior"), 0.0)
     held = {("clamped", 0): 0.0, ("clamped", 1): 0.0, ("clamped", 2): 0.0, ("roller", 1): 0.0}
