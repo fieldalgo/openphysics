@@ -3,7 +3,8 @@
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/structural_state_space3d.md)
 
 `galerkin.structural_state_space3d.reduce_structure_3d` turns the small vibrations of a 3D solid into a few dozen equations with named forces in and named motions
-out. `join_state_space` joins such models of several parts, so that a changed part is reduced again without the others.
+out. `join_state_space` joins such models of several parts, so that a changed part is reduced again without the others. **A joined model carries no error
+estimate of its own**; check that of each part.
 
 ```python
 import numpy as np
@@ -82,12 +83,14 @@ The criteria were registered before the first run. "Full" is the full discrete p
 | 20 random boxes: stored energy against the work put in | itself | never above | 1e-12 |
 | Metres against millimetres; names in another order | itself | 1.7e-11, 1.8e-11 | 1e-9 |
 
-The first run missed the frequency-response criterion against the full problem by up to 17 %, because the static shapes had no correction for inertia. It was added, and the table shows
-the second run.
+The first run missed the frequency-response criterion against the full problem by up to 17 %, because the static shapes had no correction for inertia. It was added after that
+result (post hoc), and the table shows the second run.
 
 **Registered, not met:** the response of the beam with a tip mass was to agree with beam theory within 1 % of its largest value. It is off by 9 % on 40 cells and 19 % on
 20, at the first resonance. The first frequencies differ by 0.24 %, since beam theory leaves out shear and the held cross-section, and a resonance with 2 %
 damping amplifies that difference many times.
+
+Compared at equal fractions of each model's own first frequency (a comparison chosen after that result), the two responses differ by 0.5 % on 40 cells and 0.9 % on 20.
 
 Time on one core (reported, no criterion): with 7,749 displacement components 7 s to build, with 28,431 components 28 s; then 0.03 s for 2,000 steps.
 
