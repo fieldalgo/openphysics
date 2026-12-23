@@ -7,6 +7,7 @@ Thresholds were registered before the code: P2, P5, A2 1e-10 of the range; P3 1e
 buoyant_flow_parts.py); P4 balance 1e-10 and the pane's heat within 1e-10 of the hot wall's; P5's zero mean 1e-12;
 P6 1e-10. P4's pane criterion is registered, not met (see the test); everything labelled post hoc was chosen after a
 result. The fault injections P7 are in test_crosscheck_skfem_buoyant_flow_parts.py.
+P8 (amendment 2) was added after the results, to see what P7 (a) hid.
 """
 import numpy as np
 import pytest
@@ -226,3 +227,14 @@ def test_a4_the_convergence_error_names_the_part_with_the_largest_residual():
     error = caught.value
     print(f"A4: {error}")
     assert error.fraction == 0.0 and error.residual > 1e-10 and len(error.path) == 1
+
+
+# ------------------------------------------------------------------------------------------------- P8
+
+@pytest.mark.parametrize("open_top", [False, True])
+def test_p8_each_enclosed_part_holds_its_pressure_node_at_exactly_zero(monkeypatch, open_top):
+    # amendment 2 (added after results.md, where P7 (a) was not caught): the held node's unknown is never updated
+    raw = cases.raw_held_pressures(monkeypatch, open_top)
+    print(f"P8 open_top={open_top}: {raw}")
+    expected = [0.0, None] if open_top else [0.0, 0.0]
+    assert raw == expected

@@ -95,7 +95,11 @@ def test_p7a_only_the_first_part_holds_a_pressure_node(monkeypatch):
     # Registered: caught by P2-P6. Registered, not met: not caught (P3 misfit u 1.2e-10, p 6.5e-11, T 2.3e-11, as the
     # honest run). The second part's constant pressure is then free and the Jacobian singular, but SuperLU factors
     # it (a rounding-level pivot) and the zero-mean shift removes that constant afterwards, so no field changes.
-    print(f"P7 (a) caught: {caught}")
+    print(f"P7 (a) caught by P2-P6: {caught}")
+    # amendment 2: P8 sees it (the second part's first pressure node is a free unknown, no longer exactly 0)
+    raw = cases.raw_held_pressures(monkeypatch)
+    print(f"P7 (a) against P8: held-node pressures before the shift {raw}")
+    assert raw[1] != 0.0
 
 
 def test_p7b_the_second_part_not_shifted_to_zero_mean(monkeypatch):
