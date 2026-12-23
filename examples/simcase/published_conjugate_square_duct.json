@@ -1,0 +1,87 @@
+{
+  "openphysics": "0.3",
+  "name": "Fully developed flow in a square duct with a conducting wall: Nu = 3.608",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "duct": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 28,
+          "ymin": -1.5,
+          "ymax": 1.5,
+          "zmin": -1.5,
+          "zmax": 1.5
+        },
+        "background": {
+          "material": "metal"
+        },
+        "features": [
+          {
+            "name": "bore",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 28,
+            "ymin": -1,
+            "ymax": 1,
+            "zmin": -1,
+            "zmax": 1,
+            "material": "water"
+          }
+        ],
+        "selections": {
+          "inlet": {
+            "boundary": "bore.x0"
+          },
+          "outlet": {
+            "boundary": "bore.x1"
+          }
+        }
+      }
+    }
+  },
+  "materials": {
+    "water": {
+      "dynamic_viscosity": "1e-3 Pa s",
+      "mass_density": "1000 kg/m^3",
+      "thermal_conductivity": "0.6 W/(m K)",
+      "volumetric_heat_capacity": "4.18e6 J/(m^3 K)"
+    },
+    "metal": {
+      "thermal_conductivity": "15 W/(m K)"
+    }
+  },
+  "physics": {
+    "duct": {
+      "type": "thermal.conjugate3d",
+      "flow": {
+        "model": "flow.navier_stokes3d",
+        "prescribed_velocity": {
+          "inlet": [
+            "7.17703 mm/s",
+            "0 m/s",
+            "0 m/s"
+          ]
+        },
+        "traction": {
+          "outlet": [
+            "0 Pa",
+            "0 Pa",
+            "0 Pa"
+          ]
+        }
+      },
+      "prescribed_temperature": {
+        "inlet": "300 K"
+      },
+      "heat_source_density": {
+        "background": "1e6 W/m^3"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.7 mm"
+  }
+}
