@@ -14,7 +14,7 @@ import {W,words,PLATE,SHELL,PATH,isShell,pathFields,setPath,setImperfection,toPa
  documentText,setPlanform,setCells,setQuantity,setPoissonRatio,setShearCorrection,setSurface,setSectionKind,setLayer,addLayer,
  removeLayer,moveLayer,setPlyMaterial,setMaterialAxis,setSupport,setMembraneSupport,setHeld,heldOf,setTraction,setPointForce,
  removePointForce,switchUnits,treeRows,fieldOfPath,fieldsOf,componentsOf,fieldModel,autoScale,facetFrame,probeText,
- throughThickness,plyInterfaces,valueRows,laminateTables,estimateText,shown,siOf,offAxisFacet} from './workspace-shell.mjs';
+ throughThickness,sameCase,plyInterfaces,valueRows,laminateTables,estimateText,shown,siOf,offAxisFacet} from './workspace-shell.mjs';
 import {writeShellSession,readShellSession,sessionFileName,canonicalJson,recordBytes,MAX_BYTES} from './workspace-shell-session.mjs';
 import {pathWords,pathEstimateText,progressText,ending} from './workspace-shell-path.mjs';
 import {pathStart,pathHtml,bindPath} from './workspace-shell-path-view.mjs';
@@ -383,14 +383,16 @@ export function createShellView(ctx){
    (est&&!checked?.path?`<span class="note" data-shell-run-estimate>${esc(est)}</span>`:'')+`</div>`+
    (est&&checked?.path&&!mine&&!current()?`<p class="note" data-shell-run-estimate>${esc(est)}</p>`:'');
  }
+ /** A note in the workspace's chosen language, marked with it. */
+ const told=(mark,key,vars={})=>{const language=chosenLanguage();return `<p class="note" role="status" translate="no" lang="${language}" ${mark}>${esc(words(key,vars,language))}</p>`;};
  function graphics(host){
   const record=viewed===null?null:records[viewed];
   let html=toolbar();
-  if(running&&running.opened!==opened)html+=`<p class="note" role="status" data-shell-left-run>${esc(W.run_left)}</p>`;
+  if(running&&running.opened!==opened)html+=told('data-shell-left-run','run_left');
   if(other&&!running)html+=`<p class="note shell-note" data-shell-other><span data-shell-other-words>${esc(otherText())}</span> <button type="button" data-shell-cancel-other>${esc(pathWords('cancel_other'))}</button></p>`;
   if(note)html+=`<p class="note shell-note" data-shell-example-note>${esc(note)}</p>`;
   if(record){
-   if(canonicalJson(record.document)!==canonicalJson(doc))html+=`<p class="note" role="status" data-shell-stale>${esc(words('stale',{n:numbers[viewed]}))}</p>`;
+   if(!sameCase(record.document,doc))html+=told('data-shell-stale','stale',{n:numbers[viewed]});
   }
   if(record?.kind===PATH)html+=pathHtml(record,path??=pathStart(record));
   else if(record){
