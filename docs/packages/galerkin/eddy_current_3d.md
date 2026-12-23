@@ -228,9 +228,10 @@ the gates compare the iterative solve with the direct solve on the same mesh.
 
 ## Moving conductors
 
-**A moving conductor with μr ≠ 1 is checked against one closed form only**: a rotating permeable sphere inside a
-concentric spherical wall, whose loss and in-phase moment agree to 2.1 % at μr up to 50 (its quadrature moment at
-μr = 50 does not meet its criterion); TEAM problem 9b was not reconstructed (see below).
+**A moving conductor with μr ≠ 1 is validated in a narrow range only**: μr up to 50, a rotating sphere, inside a
+concentric spherical flux wall. There its loss and in-phase moment agree to 2.1 %; its quadrature moment, 0.3–1.3 % of
+the in-phase one, misses its order criterion at μr = 10 and its value and order criteria at μr = 50. TEAM problem 9b
+was not reconstructed (see below).
 
 `motion=[Translation(regions, velocity)]` or `[Rotation(regions, axis_point, axis_direction, angular_velocity)]`
 (`galerkin._eddy3d_motion`) moves conducting regions through the mesh: the sources (coils, wall fields) are at rest,
@@ -250,7 +251,12 @@ shape unchanged are taken:
   cylinder on a symmetry plane through the axis) is refused. A cube, a square bar and a tilted axis are refused. The
   check is a faceting tolerance, not a proof of symmetry: an axis offset of 0.15 of the radius or an elliptic section
   of axis ratio 1.15 passed on a coarse mesh, and the loss was then 8 to 14 % off.
-- A moving body may not touch a conductor at rest or with another motion (no sliding contact).
+- A moving body may not touch a conductor at rest or another motion, not even along an edge or at a node (no sliding
+  contact): air or a non-conducting region must separate them. A contact along an edge alone would let current cross
+  where the velocity jumps (a bar moving under two blocks it touched along its top edges had its drag 1.6 times that
+  with one cell of air between them).
+- There is no permanent-magnet input: give a magnet as its equivalent current curl M (a stranded coil with
+  σ = 0, `curl_current_density` of magnetostatics), at rest.
 
 Two formulations:
 
@@ -273,8 +279,11 @@ advection can resolve. **Above Pe = 1 the solve is refused** (the error names th
 Pe ≈ 2 the drag falls fast while lift and other quantities barely move, so a run can look converged in one quantity and
 be badly wrong in another (M8 below). Pe ≤ 1 does not resolve the layer across the thickness either: a 50 mm copper
 plate at 30 m/s with two layers had its lift 72 % low. `motion_info["skin_cells"]` gives the fewest cells per
-estimated skin layer (the smaller of sqrt(2/(ωμσ)) and the motional layer sqrt(2L/(μσ|v|)), L the body's extent
-along v), and fewer than two warn. For a plate of thickness d, Pe = (v/w)(h/d) with w = 2/(μ0σd): the cell size
+estimated skin layer (the smaller of sqrt(2/(ωμσ)) and the motional layer sqrt(2L/(μσ|v|)); for a translation L is
+the extent along v of the source currents (stranded coils and driven conductors at rest) or of the body, whichever is
+shorter, the body's alone with a wall field only; for a rotation the body's largest extent), and fewer than two warn.
+The flux-wall warning uses the shape check's tolerances: the faceted side of a rotating body of revolution may lie on
+a flux wall. For a plate of thickness d, Pe = (v/w)(h/d) with w = 2/(μ0σd): the cell size
 **along the motion** sets it, not the layers across the thickness.
 
 Results add `motion_info` (Pe, the shape-check ratios, the formulation), `lorentz_force` and `lorentz_torque` per moving
@@ -387,9 +396,9 @@ predicted from the earlier records at 24 to 55 GB and was not attempted.
 
 ## Limits
 
-- **A moving conductor with μr ≠ 1 is checked against one closed form only** (a rotating permeable sphere inside a
-  spherical wall; its quadrature moment misses at μr = 10, 50); TEAM problem 9b was not reconstructed
-  ([moving conductors](#moving-conductors)).
+- **A moving conductor with μr ≠ 1 is validated in a narrow range only**: μr up to 50, a rotating sphere, a concentric
+  spherical flux wall (loss and in-phase moment to 2.1 %; the quadrature moment misses at μr = 10, 50); TEAM problem
+  9b was not reconstructed ([moving conductors](#moving-conductors)).
 - **E2 at a/delta = 3 misses its registered order bound** (orders ≥ 1.5; measured X 1.20–1.36, last
   R pair 0.40) while meeting its error and extrapolation bounds. Diagnosis made after the results:
   R levels off near 3e-4 because the cross-section is a polygon, not the 3D formulation — the 2D

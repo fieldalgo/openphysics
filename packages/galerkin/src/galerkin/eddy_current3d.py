@@ -182,8 +182,15 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     _, nu = _nu(mesh, relative_permeability)
     moving = None
     motion_info = None
+    if motion is None or isinstance(motion, (str, bytes)):
+        raise TypeError("motion must be a sequence of Translation / Rotation entries (() for none), got "
+                        f"{type(motion).__name__}")
     if not isinstance(motion, (Translation, Rotation)):
-        motion = tuple(motion)                       # a generator is read once, here
+        try:
+            motion = tuple(motion)                   # a generator is read once, here
+        except TypeError:
+            raise TypeError("motion must be a sequence of Translation / Rotation entries (() for none), got "
+                            f"{type(motion).__name__}") from None
     if isinstance(motion, (Translation, Rotation)) or len(motion):
         moving = _eddy3d_motion.check_motion(mesh, motion, sigma)
         pe = _eddy3d_motion.peclet_numbers(mesh, sigma, 1.0 / nu, moving)
@@ -207,7 +214,16 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     if moving is not None:
         import warnings
         crossing, worst = _eddy3d_motion.flux_wall_exits(mesh, moving, walls)
-        cells = _eddy3d_motion.skin_cells(mesh, sigma, 1.0 / nu, moving, w)
+        source = np.zeros(mesh.num_tets, dtype=bool)                # where the source currents flow
+        for c in stranded:
+            if isinstance(c, StrandedCoil):
+                J = real_array(c.current_density, "current_density")
+                if J.shape == (mesh.num_tets, 3):
+                    source |= np.any(J != 0, axis=1)
+        for c in conductors:
+            if isinstance(c, Conductor):
+                source |= _region_mask(mesh, c.regions)
+        cells = _eddy3d_motion.skin_cells(mesh, sigma, 1.0 / nu, moving, w, source)
         image = _eddy3d_motion.wall_image_estimate(mesh, moving, 1.0 / (mu_0 * nu), walls)
         motion_info.update(flux_wall_exits=crossing, skin_cells=cells, wall_image=image)
         if image > 0.03:
