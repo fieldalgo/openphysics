@@ -144,6 +144,7 @@ DOCUMENTS = {
     "thin_film2d": lambda: examples.EXAMPLES["thin_film_thrust_pad"],
     "phase_field_fracture2d": lambda: examples.EXAMPLES["phase_field_edge_crack"],
     "laminate_damage2d": lambda: examples.EXAMPLES["laminate_damage_strip"],
+    "phase_field_fracture3d": lambda: examples.EXAMPLES["phase_field_edge_crack3d"],
     "fsi2d": lambda: examples.EXAMPLES["fsi_flap_steady"],
     "richards2d": lambda: examples.EXAMPLES["richards_rain_ditch"],
     "compressible_flow2d": lambda: examples.EXAMPLES["compressible_wedge_oblique_shock"],
