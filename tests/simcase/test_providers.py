@@ -196,7 +196,7 @@ def test_a_fake_provider_adds_a_kind_a_document_runs_on(fresh):
                                                   "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d",
                                                   "em.transient_eddy2d", "mechanics_shell", "rotating_machine2d",
                                                   "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d",
-                                                  "structural_dynamics3d", "thermal.conjugate3d", "transient_flow",
+                                                  "structural_dynamics3d", "prestressed_harmonic3d", "thermal.conjugate3d", "transient_flow",
                                                   "semiconductor2d", "thermal.conjugate2d", "tracing3d",
         "thermal_phase_change2d",
                                                   "species_transport2d", "phase_field_fracture2d", "thin_film2d",

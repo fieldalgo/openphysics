@@ -22,8 +22,8 @@ CONDUCTIVITY, EXPANSION, SOURCE = (50.0, 110.0), (12e-6, 19e-6), (0.0, 1e7)
 LENGTH, FREE = 0.04, 290.0
 
 
-def reference(nodes, tets, order):
-    """(frequencies, shapes (mode, dof), dof positions, dof components, fluctuation of the static load)."""
+def matrices(nodes, tets, order):
+    """scikit-fem's own ``basis``, faces by name, ``fields``, K, K_sigma, M and static displacement of the document."""
     sk = require_tool("scikit-fem")
     from skfem.helpers import ddot, dot, eye, grad, sym_grad, trace
 
@@ -73,6 +73,12 @@ def reference(nodes, tets, order):
         s = stress(sym_grad(w["static"]), w) - eye((3 * w.lam + 2 * w.mu) * w.free, 3)
         return sum(dot(grad(v)[i], np.einsum("ab...,b...->a...", s, grad(u)[i])) for i in range(3))
     kg = sk.BilinearForm(geometric).assemble(basis, static=basis.interpolate(static), **fields)
+    return basis, side, fields, k, kg, m, static
+
+
+def reference(nodes, tets, order):
+    """(frequencies, shapes (mode, dof), dof positions, dof components, M, the static displacement)."""
+    basis, side, _fields, k, kg, m, static = matrices(nodes, tets, order)
     free = np.setdiff1d(np.arange(basis.N), basis.get_dofs(side["base"]).all())
     small = lambda x: x[free][:, free].toarray()
     values, vectors = eigh(small(k + kg), small(m), subset_by_index=(0, 5))
@@ -80,12 +86,23 @@ def reference(nodes, tets, order):
     assert abs(values[0] / unloaded[0] - 1) > 1e-3          # the loads matter: far above the gate
     shapes = np.zeros((6, basis.N))
     shapes[:, free] = vectors.T
+    return np.sqrt(values) / (2 * np.pi), shapes, *places(basis), m, static
+
+
+def places(basis):
+    """(position, component) of every displacement unknown of scikit-fem."""
     component = np.empty(basis.N, dtype=int)
     for c in range(3):
         for dofs in (basis.nodal_dofs, basis.edge_dofs):
             if len(dofs):
                 component[dofs[c]] = c
-    return np.sqrt(values) / (2 * np.pi), shapes, basis.doflocs.T, component, m
+    return basis.doflocs.T, component
+
+
+def numbering(result, where_dofs):
+    """The document's node of each scikit-fem unknown."""
+    known = {tuple(p): i for i, p in enumerate(np.round(result.arrays()["node_coordinates"] * 1e9).astype(int).tolist())}
+    return [known[tuple(p)] for p in np.round(where_dofs * 1e9).astype(int).tolist()]
 
 
 @pytest.mark.parametrize("order", [1, 2])
@@ -93,10 +110,9 @@ def test_pm7_six_modes_with_every_load_against_scikit_fem(order):
     require_tool("scikit-fem")
     result = P.solved(P.two_materials(order))
     nodes, tets = np.asarray(result.mesh.nodes), np.asarray(result.mesh.tets)
-    frequency, shapes, places, component, mass = reference(nodes, tets, order)
+    frequency, shapes, dofs, component, mass, _static = reference(nodes, tets, order)
     error = np.abs(result.frequency / frequency - 1).max()
-    where = {tuple(p): i for i, p in enumerate(np.round(result.arrays()["node_coordinates"] * 1e9).astype(int).tolist())}
-    index = [where[tuple(p)] for p in np.round(places * 1e9).astype(int).tolist()]
+    index = numbering(result, dofs)
     ours = np.asarray(result.mass_normalized_displacement)[:, index, component]
     overlap = ours @ (mass @ shapes.T)                      # orthogonal when the two spaces agree
     lost = max(np.abs(1 - (overlap ** 2).sum(axis=0)).max(), np.abs(1 - (overlap ** 2).sum(axis=1)).max())
