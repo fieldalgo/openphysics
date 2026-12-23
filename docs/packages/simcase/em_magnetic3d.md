@@ -125,7 +125,10 @@ A nonlinear document is solved by galerkin's Newton iteration (an Armijo line se
 excitation, so it takes exactly one port. Its result has no inductance matrix: the summary gives the energy, the
 coenergy, the flux linkage of the port and the Newton record (`newton`: iterations, relative residual and correction).
 `magnetic_field()` evaluates each curve's H(|B|) in the direction of B; `relative_permeability` in the saved fields is
-then the secant |B| / (μ0 |H|).
+then the secant |B| / (μ0 |H|). A Newton iteration that stops (it does not reach its tolerance within the engine's
+50 iterates, its line search finds no decrease, or its residual is not finite) is refused with `E-SOLVE-STOPPED` at
+`physics.<entry>`, in the engine's words (the iterate it stopped at), with one next step: a smaller coil or conductor
+current first, raised over several runs. No result is returned. The engine's other refusals stay `E-CONTRACT`.
 
 ## Results
 

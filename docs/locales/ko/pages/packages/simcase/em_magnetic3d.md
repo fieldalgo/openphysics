@@ -120,7 +120,10 @@ line.resistance_inductance()     # (R, L)
 비선형 문서는 galerkin의 Newton 반복(에너지에 대한 Armijo 선 탐색)으로 여기(excitation) 하나에 대해 풀므로, 포트를
 정확히 하나 받습니다. 결과에는 인덕턴스 행렬이 없습니다: 요약은 에너지, 공에너지, 포트의 쇄교 자속, Newton
 기록(`newton`: 반복 수, 상대 잔차, 상대 보정)을 줍니다. `magnetic_field()`는 곡선마다의 H(|B|)를 B 방향으로 계산하며,
-저장 장의 `relative_permeability`는 그때 할선 |B| / (μ0 |H|)입니다.
+저장 장의 `relative_permeability`는 그때 할선 |B| / (μ0 |H|)입니다. 멈춘 Newton 반복(엔진의 50회 안에 허용 오차에 닿지
+않거나, 선 탐색이 감소를 찾지 못하거나, 잔차가 유한하지 않음)은 `physics.<entry>`에서 `E-SOLVE-STOPPED`로 거부되며, 엔진의
+말(멈춘 반복)과 다음 단계 하나를 담습니다: 먼저 더 작은 코일·도체 전류로 풀고, 여러 번의 실행에 걸쳐 전류를 올리라는
+것입니다. 결과는 돌려주지 않습니다. 엔진의 다른 거부는 그대로 `E-CONTRACT`입니다.
 
 ## 결과
 
