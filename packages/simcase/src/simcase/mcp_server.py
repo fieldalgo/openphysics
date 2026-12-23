@@ -57,8 +57,8 @@ def _flag(text: str) -> dict:
 
 
 def example_names() -> list[str]:
-    from .examples import EXAMPLES
-    return sorted(EXAMPLES)
+    from .examples import names
+    return names()
 
 
 def tool_specs() -> list[dict]:
