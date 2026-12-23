@@ -453,3 +453,14 @@ def test_m9_bit_identical_in_one_process_and_in_a_fresh_one():
             "sys.stdout.buffer.write(t._bytes())" % str(Path(__file__).resolve().parent))
     fresh = subprocess.run([sys.executable, "-c", code], capture_output=True, check=True, cwd=ROOT).stdout
     assert fresh == first
+
+
+def test_two_layers_may_share_a_name_that_a_remainder_replaces():
+    """The layer name of a layer with a remainder names nothing; the two layers must not become one."""
+    doc = example("machine_cogging_12s8p")
+    plain = rm2.machine_meshes(doc)
+    layers = doc["geometry"]["machine"]["stator"]["layers"]
+    yoke = next(layer for layer in layers if layer["name"] == "yoke")
+    yoke.update(name="slots", remainder="yoke", sectors=[])
+    for a, b in zip(plain, rm2.machine_meshes(doc)):
+        assert a.region_names == b.region_names and np.array_equal(a.regions, b.regions)

@@ -311,6 +311,7 @@ schemes are in the [tetrahedral mesh format](mesh3d_format.md).
 A 2D `Mesh` holds every region name once, as the 3D meshes do, and refuses a repeated one: parts with one name are
 one region, so give their triangles the same number in `regions`. `layered_rectangle_mesh`, `layered_annulus_mesh`
 and `disk_mesh` do that themselves for layers given one name.
+`by_region` also takes a list by region number, with exactly one value per region: three layers of two names take two.
 
 Two readers exist for Gmsh `.msh` files, with different roles. `gmshio` is the
 canonical one for new code: it reads MSH 4.1 with the full Gmsh element set and
