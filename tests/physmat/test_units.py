@@ -962,9 +962,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CONTACT-LARGE-SLIDING of mechanics.contact2d and W-THIN-FILM of flow.thin_film2d (their warnings were in the
     # summary only, without a diagnostic): 137 and 61 until then.
     # W-MOVING-BODIES of em.moving_conductor3d (one motion region of several bodies): 139 and 63 until then.
-    assert len(codes) == 140
+    # W-MOVING-RESOLUTION of em.moving_conductor3d (motion not resolved on the mesh): 140 and 64 until then.
+    assert len(codes) == 141
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 64
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 65
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

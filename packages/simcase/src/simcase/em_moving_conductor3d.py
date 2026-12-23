@@ -80,6 +80,10 @@ FIELDS = {
     "joule_power_density": ("joule_power_density", "tetrahedron_centroids", None),
     "magnetic_peclet_number": ("magnetic_peclet_number", "tetrahedron_centroids", None),
 }
+#: W-MOVING-RESOLUTION above this element Peclet number or below this many skin cells (amendment: the plate at
+#: Pe 0.70 with 2.24 skin cells had its drag 21.5 % high without a warning)
+RESOLUTION_PECLET = 0.25
+RESOLUTION_SKIN_CELLS = 4.0
 #: a natural face may carry the applied field only if |n_hat x B0_hat| is at most this
 APPLIED_FIELD_TOLERANCE = 1e-6
 #: the engine's warnings, by their first words, and the codes they become (anything else: W-MOVING-ENGINE)
@@ -560,6 +564,22 @@ def solve_moving_conductor3d(doc, mesh, verbose=False):
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
+def _resolution_warning(info, inputs):
+    """``[W-MOVING-RESOLUTION]`` when the largest element Peclet number is above ``RESOLUTION_PECLET`` or the
+    motional skin layer has fewer than ``RESOLUTION_SKIN_CELLS`` cells (not at rest); else ``[]``."""
+    from physmat.units import Diagnostic
+    if info is None or not np.any(inputs.vertex_velocity):
+        return []
+    pe, cells = float(info["peclet_max"]), float(info["skin_cells"])
+    if not (pe > RESOLUTION_PECLET or cells < RESOLUTION_SKIN_CELLS):
+        return []
+    return [Diagnostic("W-MOVING-RESOLUTION", "mesh.element_size",
+                       f"the motion is not resolved on this mesh (largest element Peclet number {pe:.3g}, above "
+                       f"{RESOLUTION_PECLET:g}, or {cells:.3g} cells across the motional skin layer, below "
+                       f"{RESOLUTION_SKIN_CELLS:g}): the drag may be about 20 % high (measured +21.5 % at Peclet 0.70 "
+                       "with 2.24 skin cells, a plate under a coil with 5 mm cells). Refine the mesh along the motion")]
+
+
 def _refusal_path(path, message, entries):
     """Where an engine refusal belongs: the motion entry it names, accept_peclet for the Peclet refusal."""
     if message.startswith("motion[") and "]" in message:
@@ -606,6 +626,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                      "applied field (otherwise the field is refused); keep the walls and read the result with this "
                      "warning, or drive the field with coils.")
         notes.append(Diagnostic(code, where, text))
+    late = _resolution_warning(solved.motion_info, inputs)
+    notes.extend(late)
     doc.diagnostics.extend(notes)
     result = MovingConductor3DRunResult(doc, mesh, inputs, solved, route,
                                         {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built,
