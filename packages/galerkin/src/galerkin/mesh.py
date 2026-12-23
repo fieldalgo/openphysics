@@ -28,6 +28,20 @@ __all__ = ["Mesh", "rectangle_mesh", "annulus_mesh", "disk_mesh", "layered_recta
            "layered_annulus_mesh", "ShellMesh", "parametric_shell_mesh"]
 
 
+def region_values(values, regions, names):
+    """Not public: values[regions] for ``Mesh.by_region`` and its 3D kin: ``values`` by region number, one for every region and no more."""
+    table = np.asarray(values)
+    count = len(table) if table.ndim else 0
+    if len(regions) and regions.min() < 0:
+        raise ValueError("mesh.regions holds negative ids; they index no region")
+    if names is not None and count != len(names):
+        raise ValueError(f"by_region needs one value for each of the {len(names)} regions {list(names)}, got {count if table.ndim else 'a single number'}; "
+                         "parts or layers with one name are one region and take one value")
+    if len(regions) and regions.max() >= count:
+        raise ValueError(f"region id {regions.max()} has no entry among {count} values")
+    return table[regions]
+
+
 class Mesh:
     def __init__(self, nodes: np.ndarray, triangles: np.ndarray,
                  boundary: dict[str, np.ndarray],
@@ -67,7 +81,7 @@ class Mesh:
 
     @property
     def region_names(self) -> list[str] | None:
-        """The name of each region number, each name once; assigning checks that too."""
+        """The name of each region number, each name once; assigning checks that too, a change inside the list does not."""
         return self.__dict__["region_names"]
 
     @region_names.setter
@@ -103,7 +117,8 @@ class Mesh:
     def by_region(self, values) -> np.ndarray:
         """Per-triangle coefficient array from one value per material region.
 
-        values: a {region name: value} mapping, or a sequence indexed by region id.
+        values: a {region name: value} mapping, or a sequence indexed by region id with one value for every region. Parts or layers
+        with one name are one region.
         """
         if self.regions is None:
             raise ValueError("this mesh carries no region information")
@@ -114,7 +129,7 @@ class Mesh:
             if missing:
                 raise KeyError(f"no value given for region(s) {sorted(missing)}")
             values = [values[name] for name in self.region_names]
-        return np.asarray(values)[self.regions]
+        return region_values(values, self.regions, self.region_names)
 
     def areas(self) -> np.ndarray:
         p = self.nodes[self.triangles]

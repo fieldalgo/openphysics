@@ -261,11 +261,11 @@ def machine_meshes(doc):
     table = layer_table(doc)
     rl = [(layer, s) for side, _i, layer, s in table if side == "rotor"]
     sl = [(layer, s) for side, _i, layer, s in table if side == "stator"]
+    # The layers stay numbered here: two may share a name that a remainder replaces, and the mesh would make them one region.
     rotor = disk_mesh([float(layer["outer_radius"]) for layer, _ in rl],
-                      [int(layer["radial_divisions"]) for layer, _ in rl], n, [layer["name"] for layer, _ in rl])
+                      [int(layer["radial_divisions"]) for layer, _ in rl], n)
     stator = layered_annulus_mesh(float(m["stator"]["inner_radius"]), [float(layer["outer_radius"]) for layer, _ in sl],
-                                  [int(layer["radial_divisions"]) for layer, _ in sl], n,
-                                  [layer["name"] for layer, _ in sl])
+                                  [int(layer["radial_divisions"]) for layer, _ in sl], n)
     return _renamed(rotor, rl), _renamed(stator, sl)
 
 

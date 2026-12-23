@@ -159,3 +159,30 @@ def test_porous_regions_and_insulators():
     only_oxide = np.setdiff1d(np.unique(mesh.triangles[oxide]), np.unique(mesh.triangles[~oxide]))
     n = np.asarray(r.results[-1].electron_concentration)[only_oxide]
     assert np.all(np.isnan(n) | (n == 0)) and len(only_oxide) > 10
+
+
+def test_a_list_of_values_has_one_for_every_region():
+    """Three layers of two names are two regions: a value per layer was read as a value per region, the third dropped."""
+    mesh = strips("a", "b", "a")
+    assert np.array_equal(mesh.by_region([1.0, 2.0]), mesh.by_region({"a": 1.0, "b": 2.0}))
+    for values, got in (([1.0, 2.0, 3.0], "got 3"), ([1.0], "got 1"), (2.0, "got a single number")):
+        with pytest.raises(ValueError, match=rf"2 regions \['a', 'b'\], {got}.*one name are one region"):
+            mesh.by_region(values)
+    assert strips("a", "b", "c").by_region([1.0, 2.0, 3.0]).max() == 3.0
+    unnamed = Mesh(mesh.nodes, mesh.triangles, mesh.boundary, mesh.boundary_edges, mesh.regions)
+    assert unnamed.by_region([1.0, 2.0, 3.0]).max() == 2.0                                          # without names the count is not known
+    with pytest.raises(ValueError, match="region id 1 has no entry among 1"):
+        unnamed.by_region([1.0])
+
+
+def test_the_3d_meshes_refuse_a_list_that_is_too_long():
+    from galerkin.hexahedra import HexMesh3D, box_hex_mesh
+    from galerkin.mesh3d import Mesh3D, box_mesh
+    base = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    tets = Mesh3D(base.nodes, base.tets, base.boundary, regions=[0, 0, 0, 1, 1, 1], region_names=["a", "b"])
+    block = box_hex_mesh([0.0, 1.0, 2.0], [0.0, 1.0], [0.0, 1.0])
+    hexes = HexMesh3D(block.nodes, block.hexes, regions=[0, 1], region_names=["a", "b"])
+    for mesh in (tets, hexes):
+        assert sorted(set(mesh.by_region([1.0, 2.0]))) == [1.0, 2.0]
+        with pytest.raises(ValueError, match="got 3"):
+            mesh.by_region([1.0, 2.0, 3.0])
