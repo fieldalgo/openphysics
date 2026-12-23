@@ -31,6 +31,14 @@ python examples/galerkin/verification_radiating_bar.py
 | Structure | [MacNeal–Harder twisted beam](#macnealharder-twisted-beam) (this page) | [`verification_twisted_beam.py`](../../../examples/galerkin/verification_twisted_beam.py) |
 | Structure | [NAFEMS test 21: frequencies of a thick plate](#nafems-test-21-frequencies-of-a-thick-plate) (this page) | [`verification_thick_plate_modes.py`](../../../examples/galerkin/verification_thick_plate_modes.py) |
 | Structure | [NAFEMS tests 5, 5H and 5T: vibration of a deep beam](#nafems-tests-5-5h-and-5t-vibration-of-a-deep-beam) (this page) | [`verification_deep_beam_vibration.py`](../../../examples/galerkin/verification_deep_beam_vibration.py) |
+| Structure | [MacNeal–Harder curved beam with hexahedra](#macnealharder-curved-beam-with-hexahedra) (this page) | [`verification_curved_beam.py`](../../../examples/galerkin/verification_curved_beam.py) |
+| Structure | [MacNeal–Harder thick cylinder near incompressibility](#macnealharder-thick-cylinder-near-incompressibility) (this page) | [`verification_incompressible_cylinder.py`](../../../examples/galerkin/verification_incompressible_cylinder.py) |
+| Structure | [NAFEMS R0031 test 1: a laminated strip in bending](#nafems-r0031-test-1-a-laminated-strip-in-bending) (this page) | [`verification_laminated_strip.py`](../../../examples/galerkin/verification_laminated_strip.py) |
+| Structure | [NAFEMS R0031 test 2: a wrapped thick cylinder](#nafems-r0031-test-2-a-wrapped-thick-cylinder) (this page) | [`verification_wrapped_cylinder.py`](../../../examples/galerkin/verification_wrapped_cylinder.py) |
+| Structure | [Plastic flow on a bent path of tension and shear](#plastic-flow-on-a-bent-path-of-tension-and-shear) (this page) | [`verification_tension_shear_path.py`](../../../examples/galerkin/verification_tension_shear_path.py) |
+| Structure | [Bearing capacity of a strip footing](#bearing-capacity-of-a-strip-footing) (this page) | [`verification_strip_footing.py`](../../../examples/galerkin/verification_strip_footing.py) |
+| Structure | [NAFEMS test 5 assembled from reduced parts](#nafems-test-5-assembled-from-reduced-parts) (this page) | [`verification_assembled_beam.py`](../../../examples/galerkin/verification_assembled_beam.py) |
+| Structure | [NAFEMS FV2: a pin-ended double cross](#nafems-fv2-a-pin-ended-double-cross) (this page) | [`verification_double_cross.py`](../../../examples/galerkin/verification_double_cross.py) |
 | Structure | [NAFEMS LE1: elliptic membrane](public_benchmarks.md) | — |
 | Structure | [NAFEMS LE10: thick plate](public_benchmarks.md) | — |
 | Structure | [Measured warpage of a silicon strip with copper](public_benchmarks.md) | — |
@@ -48,15 +56,19 @@ python examples/galerkin/verification_radiating_bar.py
 | Electromagnetics | [Resonances of a cavity with a Fichera corner](#resonances-of-a-cavity-with-a-fichera-corner) (this page) | [`verification_fichera_cavity.py`](../../../examples/galerkin/verification_fichera_cavity.py) |
 | Electromagnetics | [Variant of TEAM problem 6: a hollow sphere in a uniform field](#variant-of-team-problem-6-a-hollow-sphere-in-a-uniform-field) (this page) | [`verification_sphere_shell_eddy.py`](../../../examples/galerkin/verification_sphere_shell_eddy.py) |
 | Electromagnetics | [TEAM problem 30: a three-phase induction motor](#team-problem-30-a-three-phase-induction-motor) (this page) | [`verification_induction_motor.py`](../../../examples/galerkin/verification_induction_motor.py) |
+| Electromagnetics | [TEAM problem 6 as posed: a hollow sphere in an applied field](#team-problem-6-as-posed-a-hollow-sphere-in-an-applied-field) (this page) | [`verification_sphere_applied_field.py`](../../../examples/galerkin/verification_sphere_applied_field.py) |
+| Electromagnetics | [TEAM problem 30 fed by voltage through a circuit](#team-problem-30-fed-by-voltage-through-a-circuit) (this page) | [`verification_motor_circuit.py`](../../../examples/galerkin/verification_motor_circuit.py) |
 | Acoustics | [A rigid cavity with a half-height wall](#a-rigid-cavity-with-a-half-height-wall) (this page) | [`verification_baffled_cavity.py`](../../../examples/galerkin/verification_baffled_cavity.py) |
 | Acoustics | [An L-shaped cavity with pressure-release sides](#an-l-shaped-cavity-with-pressure-release-sides) (this page) | [`verification_l_cavity_acoustics.py`](../../../examples/galerkin/verification_l_cavity_acoustics.py) |
 | Acoustics | [End correction of a flanged pipe](#end-correction-of-a-flanged-pipe) (this page) | [`verification_flanged_pipe.py`](../../../examples/galerkin/verification_flanged_pipe.py) |
+| Acoustics | [Added mass of an oscillating cube](#added-mass-of-an-oscillating-cube) (this page) | [`verification_cube_added_mass.py`](../../../examples/galerkin/verification_cube_added_mass.py) |
 | Coupled | [NAFEMS T1: thermal stress around a hot spot](#nafems-t1-thermal-stress-around-a-hot-spot) (this page) | [`verification_hot_spot.py`](../../../examples/galerkin/verification_hot_spot.py) |
 | Coupled | [NAFEMS fracture test 1.2: a crack opened by temperature](#nafems-fracture-test-12-a-crack-opened-by-temperature) (this page) | [`verification_thermal_crack.py`](../../../examples/galerkin/verification_thermal_crack.py) |
 | Coupled | [Resonance of a piezoelectric cube](#resonance-of-a-piezoelectric-cube) (this page) | [`verification_piezoelectric_cube.py`](../../../examples/galerkin/verification_piezoelectric_cube.py) |
 | Coupled | [Buoyant air in a square cavity](#buoyant-air-in-a-square-cavity) (this page) | [`verification_natural_convection.py`](../../../examples/galerkin/verification_natural_convection.py) |
 | Coupled | [Timoshenko bimetal strip](public_benchmarks.md) | — |
 | Coupled | [NAFEMS LE11: thermal stress in a solid](public_benchmarks.md) | — |
+| Optics | [Focal length of a Cooke triplet](#focal-length-of-a-cooke-triplet) (this page) | [`verification_cooke_triplet.py`](../../../examples/galerkin/verification_cooke_triplet.py) |
 
 ## How to read the results
 
@@ -226,6 +238,195 @@ The step response peaks after 0.0116 s on the finest mesh; the quoted time is 0.
 
 One mesh is not enough here either: on the finest one the displacements are still about 2 % low. The harmonic peak is taken around the
 model's own resonance. The test runs the first two meshes for the frequency (10 %) and the coarsest for the loaded cases.
+
+### MacNeal–Harder curved beam with hexahedra
+
+A quarter circle with radii 4.12 and 4.32 and thickness 0.1 is clamped at one end and carries a unit force at the other (E = 10⁷, ν = 0.25).
+**Compared with the tip displacements of MacNeal and Harder (1985), Finite Elem. Anal. Des. 1, 3–20** (read in the paper).
+
+| Load | Hexahedra | Published | 6 cells | 12 | 24 | 48 | Difference |
+|---|---|---|---|---|---|---|---|
+| in the plane | 27-node | 0.08734 | 0.08786 | 0.08832 | 0.08844 | 0.08849 | +1.31 % |
+| across the plane | 27-node | 0.5022 | 0.4676 | 0.4748 | 0.4942 | 0.4950 | −1.43 % |
+| in the plane | 8-node | 0.08734 | 0.07695 | 0.08696 | 0.08805 | 0.08834 | +1.15 % |
+| across the plane | 8-node | 0.5022 | 0.4069 | 0.4685 | 0.4885 | 0.4952 | −1.39 % |
+
+The section has 1 × 1 cells of 27 nodes up to 12 along the arc and 2 × 2 from 24; with 8 nodes it has n/6 × n/6.
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| H1-a: 27-node cells within 2 % at n = 48, both loads | 1.43 % at most | met |
+| H1-b: 8-node cells within 3 % at n = 48, both loads | 1.39 % at most | met |
+| H1-c: the change falls at every refinement, 27-node, both loads | across the plane 0.0072, 0.0194, 0.0008 | **registered, not met** |
+
+- **H1-c** fails because our ladder changes the section at n = 24. *Post hoc*, with 2 × 2 cells throughout, the values are 0.4829, 0.4914, 0.4942, 0.4950 and
+  the changes fall. With one cell over the section the load across the plane converges to 0.4779, 4.8 % low: the beam also twists, and one 27-node
+  cell cannot follow the warping of the section. Use at least two.
+- The 8-node cells of the first two meshes are tapered enough for the solver's `HexDistortionWarning`.
+
+The test runs the 27-node cells at n = 6 and 12 and allows 2 % and 7 %.
+
+### MacNeal–Harder thick cylinder near incompressibility
+
+A cylinder with radii 3 and 9 in plane strain carries a unit pressure inside (E = 1000). Poisson's ratio comes close to 0.5, where an
+element that locks turns far too stiff. **Compared with the displacements of the inner surface in the same paper of MacNeal and Harder (1985).**
+
+| ν | Hexahedra | Published | 5 cells | 10 | 20 | Difference |
+|---|---|---|---|---|---|---|
+| 0.49 | 27-node | 5.0399·10⁻³ | 4.9493 | 5.0182 | 5.0346 | −0.11 % |
+| 0.499 | 27-node | 5.0602·10⁻³ | 4.9690 | 5.0384 | 5.0549 | −0.11 % |
+| 0.4999 | 27-node | 5.0623·10⁻³ | 4.9710 | 5.0404 | 5.0569 | −0.11 % |
+| 0.49 | 8-node | 5.0399·10⁻³ | 4.9621 | 5.0202 | 5.0350 | −0.10 % |
+| 0.499 | 8-node | 5.0602·10⁻³ | 4.9806 | 5.0400 | 5.0552 | −0.10 % |
+| 0.4999 | 8-node | 5.0623·10⁻³ | 4.9824 | 5.0420 | 5.0572 | −0.10 % |
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| H2-a: within 0.5 % on 20 cells, all six | 0.11 % at most | met |
+| H2-b: on 5 cells the ratio to the published value at ν = 0.4999 and at 0.49 differs by at most 1 % | 0.04 % at most | met |
+
+Neither element locks. What is left is the same for every ν; it falls with the square of the cell size. Both kinds of cell have straight sides here. The
+test runs 5 and 10 cells and allows 1 %.
+
+### NAFEMS R0031 test 1: a laminated strip in bending
+
+A strip of seven plies (0/90/0/90/0/90/0, 50 × 10 × 1 mm) lies on two supports and carries a line load of 10 N/mm in the middle. Every ply is
+a solid of quadratic tetrahedra with the ply's own anisotropic stiffness. **Compared with the NAFEMS R0031 values quoted by the Abaqus Benchmarks Guide 2016,
+4.9.1.** They come from laminate theory.
+
+| Quantity, middle of the lower face | Quoted | 2.5 mm | 1.25 mm | 0.625 mm | Difference |
+|---|---|---|---|---|---|
+| bending stress | 684 MPa | 677.5 | 683.9 | 684.8 | +0.12 % |
+| deflection | −1.06 mm | −1.0563 | −1.0571 | −1.0576 | −0.23 % |
+
+| Criterion, fixed before the run | Measured at 0.625 mm | Verdict |
+|---|---|---|
+| N1-a: stress within 5 % | 0.12 % | met |
+| N1-b: deflection within 5 % | 0.23 % | met |
+| N1-c: the change falls at every refinement | 6.4, then 0.9 MPa; 0.0008, then 0.0005 mm | met |
+
+The load is spread over 0.5 mm on each side of the middle. We do not compare the shear stress at the point D of the test: the document prints two values there
+for its own solid models, and it is not clear which ply is meant. The finest mesh takes about five minutes. The test runs the coarsest and allows 5 %.
+
+### NAFEMS R0031 test 2: a wrapped thick cylinder
+
+A metal cylinder (23 to 25 mm) is wound with fibres that run around it (25 to 27 mm). It carries 200 MPa inside; the second case adds a temperature
+rise of 130 K. **Compared with the hoop stresses at mid-length of NAFEMS R0031 (issue 2) quoted by the Abaqus Benchmarks Guide 2016,
+4.9.2.** The script also has a closed form of a long cylinder with free ends.
+
+| Case | Point (mm) | Quoted, MPa | Closed form | 1 cell a layer | 2 | 4 | Difference | 4 cells, *post hoc* reading | Difference |
+|---|---|---|---|---|---|---|---|---|---|
+| pressure | metal, r = 23 | 1565 | 1565.1 | 1560.5 | 1561.5 | 1562.0 | −0.19 % | 1564.8 | −0.01 % |
+| pressure | metal, r = 25 | 1430 | 1429.5 | 1415.9 | 1425.2 | 1426.5 | −0.25 % | 1429.4 | −0.04 % |
+| pressure | winding, r = 25 | 875 | 880.1 | 846.0 | 862.9 | 866.1 | −1.02 % | 878.4 | +0.39 % |
+| pressure | winding, r = 27 | 759 | 755.6 | 745.8 | 742.0 | 743.4 | −2.06 % | 756.2 | −0.36 % |
+| pressure and heating | metal, r = 23 | 1381 | 1380.5 | 1379.2 | 1378.0 | 1378.0 | −0.22 % | 1380.4 | −0.04 % |
+| pressure and heating | metal, r = 25 | 1260 | 1259.2 | 1245.8 | 1255.5 | 1256.5 | −0.27 % | 1259.1 | −0.07 % |
+| pressure and heating | winding, r = 25 | 1096 / 1056 | 1062.4 | 1021.9 | 1042.0 | 1045.6 | — | 1060.4 | — |
+| pressure and heating | winding, r = 27 | 936 | 932.5 | 922.3 | 916.4 | 917.9 | −1.94 % | 933.3 | −0.29 % |
+
+| Criterion, fixed before the run | Measured on 4 cells a layer | Verdict | Quadratic reading, *post hoc* |
+|---|---|---|---|
+| N2-a: the seven values within 2 % | 2.06 % at most | **registered, not met** | 0.39 % at most |
+| N2-b: the change falls at every refinement | all seven | met | — |
+
+- **N2-a.** The element stresses have to be carried from the middle of the elements to the surface of the layer. Our first reading fitted a straight line over the
+  whole layer. In the winding the stress falls along a curve, so that reading stays about 1.6 % below the closed form on any mesh. A parabola,
+  chosen after we had seen the result, follows it. The script prints the parabola and writes the straight line to `--json` too. The verdict stays with the first reading.
+- **The excluded value.** For the heated case at r = 25 mm in the winding the guide prints 1096 MPa and another published model of the test (Altair) 1056 MPa. We therefore
+  gave it no verdict. The closed form gives 1062 MPa and the finest mesh 1060 MPa.
+- The finest mesh takes about 15 minutes. The test runs one cell a layer and allows 5 %, and holds the closed form to 1 % of the quoted values.
+
+### Plastic flow on a bent path of tension and shear
+
+A metal (E = 195 GPa, ν = 0.3, yield stress 181 MPa, tangent modulus 1930 MPa) is loaded on straight lines through A, B and C in the plane of tensile and shear stress. At A
+the path bends, so the plastic flow turns. **Compared with the strains of the Code_Aster validation manual, V6.03.015
+(isotropic hardening, analytical) and V6.03.014 (kinematic hardening, given there from the program itself).** Tension and shear have load paths of
+their own (`load_cases`). The script also integrates the rate equations without finite elements.
+
+| Hardening, point | Strain | Published | 25 steps a line | 50 | 100 | Rate equations | Difference from the published value |
+|---|---|---|---|---|---|---|---|
+| isotropic, A | xx | 1.4830·10⁻² | 1.48297 | 1.48297 | 1.48297 | 1.48297 | −0.00 % |
+| | xy | 1.3601·10⁻² | 1.36014 | 1.36014 | 1.36014 | 1.36014 | +0.00 % |
+| isotropic, B | xx | 3.5265·10⁻² | 3.5360 | 3.5313 | 3.5289 | 3.5265 | +0.07 % |
+| | xy | 2.0471·10⁻² | 2.0281 | 2.0375 | 2.0423 | 2.0471 | −0.24 % |
+| | plastic | 4.2329·10⁻² | 4.2329 | 4.2329 | 4.2329 | 4.2329 | +0.00 % |
+| kinematic, B | xx | 4.066·10⁻² | 4.0716 | 4.0704 | 4.0698 | 4.0693 | +0.09 % |
+| | xy | 1.978·10⁻² | 1.9748 | 1.9886 | 1.9956 | 2.0027 | +0.89 % |
+| kinematic, C | xx | 4.4103·10⁻² | 4.4143 | 4.4182 | 4.4202 | 4.4222 | +0.22 % |
+| | xy | 1.8913·10⁻² | 1.9057 | 1.9194 | 1.9264 | 1.9335 | +1.86 % |
+
+| Criterion, fixed before the run | Measured at 100 steps | Verdict |
+|---|---|---|
+| P1-a: isotropic hardening within 0.5 % | 0.24 % at most | met |
+| P1-b: kinematic hardening within 0.5 % | 1.86 % at most | **registered, not met** |
+| P1-c: the difference from the rate equations falls with the steps | it halves with every doubling | met |
+
+**P1-b.** More steps lead away from the published shear strains and towards the rate equations, which differ from the published values by 1.2 % at B and 2.2 % at C. Our results at 25 steps
+lie closer to the published numbers than those at 100, so the published values may themselves contain the error of finite steps; the manual does not
+let us check that. After a bend in the path, refine the load steps: the update is of first order. The test runs 25 and 50 steps.
+
+### Bearing capacity of a strip footing
+
+A smooth strip of width B is pushed into weightless soil with cohesion c, a friction angle of 20° and associated flow. **Compared with Prandtl's
+bearing capacity N_c = 14.83, the value 14.8 in Salençon (2002), C. R. Mécanique 330, Fig. 4.** The soil is a slab of quadratic tetrahedra, 6 B by 5 B, with the
+Drucker–Prager cone for plane strain.
+
+| Cells in the width B | Mean pressure / c at the last settlement | Difference |
+|---|---|---|
+| 4 | 16.166 | +8.98 % |
+| 8 | 15.514 | +4.58 % |
+| 16 | 15.257 | +2.84 % |
+
+| Criterion, fixed before the run | Measured on 16 cells | Verdict |
+|---|---|---|
+| P2-a: within 3 % | 2.84 % | met |
+| P2-b: from above, falling with refinement | yes | met |
+| P2-c: the pressure changes by less than 0.5 % over the last fifth of the settlement | 0.08 % | met |
+
+The plateau always lies above the exact load, because the edge of the footing is a singular point that a mesh rounds off. One mesh therefore overestimates the capacity,
+by 9 % with four cells. The settlement is 0.06 B with E = 2000 c. The test runs 4 cells and allows 10 %.
+
+### NAFEMS test 5 assembled from reduced parts
+
+The deep beam of NAFEMS test 5 is cut into five bodies of 2 m. Three parts are reduced to their cut faces and 20 modes (Craig–Bampton): the left end, the right
+end and one middle part that is used three times. **Compared with the NAFEMS R0016 value quoted by the Abaqus Benchmarks Guide 2016, 4.5.1.**
+
+| First bending frequency, Hz | Quoted | 2 per m | 4 per m | 8 per m | Extrapolated | Difference of the extrapolated value |
+|---|---|---|---|---|---|---|
+| five reduced parts | 42.65 | 47.796 | 44.061 | 43.043 | 42.66 | +0.03 % |
+| the whole beam on the same mesh | 42.65 | 47.796 | 44.061 | 43.043 | 42.66 | +0.03 % |
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| S6-a: extrapolated frequency within 1 % | 0.03 % | met |
+| S6-b: within 0.1 % of the whole beam on the same mesh | 0.0003 % at most | met |
+| S6-c: the change falls at every refinement | 3.74, then 1.02 Hz | met |
+
+A support belongs to a part, which is why the two ends are parts of their own. The coarse frequencies differ a little from those of the section above: there half the
+span is solved. The test runs the first two meshes and allows 4 %.
+
+### NAFEMS FV2: a pin-ended double cross
+
+Eight arms of 5 m with a 125 × 125 mm section meet at a point; their ends are pinned and they vibrate in their plane (E = 200 GPa, ν = 0.3, 8000 kg/m³).
+**Compared with the NAFEMS values quoted by the Abaqus Benchmarks Guide 2016, 4.4.1.**
+
+| Modes | Quoted | 2 members an arm | 4 | 8 | Largest difference |
+|---|---|---|---|---|---|
+| 1 | 11.336 Hz | 11.371 | 11.328 | 11.325 | −0.10 % |
+| 2–8 | 17.709 Hz | 17.806–17.835 | 17.650–17.679 | 17.639–17.667 | −0.40 % |
+| 9 | 45.345 Hz | 50.277 | 45.361 | 45.176 | −0.37 % |
+| 10–16 | 57.390 Hz | 66.509–66.921 | 57.095–57.410 | 56.732–57.042 | −1.15 % |
+
+| Criterion, fixed before the run | Measured with 8 members an arm | Verdict |
+|---|---|---|
+| V2-a: all 16 frequencies within 1 % | 1.15 % at most | **registered, not met** |
+| V2-b: groups of 1, 7, 1 and 7 modes, each spread over at most 0.5 % | 0.16 % and 0.55 % | **registered, not met** |
+| V2-c: the change falls at every refinement | yes | met |
+
+**Why.** The quoted numbers are those of slender beams that do not bend in shear: a beam pinned at both ends gives 11.336 and 45.345 Hz by Euler and Bernoulli's formula, and
+one clamped at the hub 17.709 and 57.390 Hz. `frame3d` includes shear and rotary inertia, and its hub can move because the arms stretch; both lower the frequencies.
+*Post hoc*, with arms a tenth as thick, ten times the frequencies are 11.336, 17.709–17.710, 45.355 and 57.407–57.410 Hz. The test runs all three meshes and allows 1.5 %.
 
 ## Heat
 
@@ -493,6 +694,55 @@ amount, and with one at 0.6 m by 0.1 %. The verdict stays with the first model, 
 `solve_rotating_machine` steps in time from rest. The script runs six periods and averages over the last; the period before differs by
 0.12 % at most. The test runs the later model with 96 nodes at standstill and allows 10 %.
 
+### TEAM problem 6 as posed: a hollow sphere in an applied field
+
+The hollow sphere of the variant above, now as the document poses it: a uniform field of 1 T peak at 50 Hz is an input of the solver
+(`applied_magnetic_flux_density`), carried by a flux wall at 0.5 m. TEAM problem 6 gives no results that we could read. **Compared with our own closed form in open
+space.**
+
+| Quantity | Closed form | 2 elements through the shell | 4 | 8 | Difference |
+|---|---|---|---|---|---|
+| loss | 10061.5 W | 10788.5 | 10298.4 | 10141.8 | +0.80 % |
+| current | 130771 A | 132688 | 131388 | 131043 | +0.21 % |
+| field at the centre | 0.054235 T | 0.060427 | 0.055801 | 0.054675 | +0.81 % |
+
+| Criterion, fixed before the run | Measured on 8 elements | Verdict |
+|---|---|---|
+| E6-a: loss, current and field at the centre within 1 % | 0.81 % at most | met |
+| E6-b: the change falls at every refinement | yes | met |
+
+A part of the difference is the wall, not the mesh: by the closed form a wall at 0.5 m adds 0.25 % to the loss and 0.12 % to the current and the field. The test runs 2 and 4
+elements and allows 4 %.
+
+### TEAM problem 30 fed by voltage through a circuit
+
+The induction motor above, but the terminal voltage is given and the current is an answer. Every phase is a winding in a lumped circuit
+with a voltage source (`solve_circuit_rotating_machine`). **Compared with Table I of TEAM problem 30 (K. Davey):** 0.637157 V per turn and metre at standstill and
+0.845368 V at 200 rad/s belong to 2045.175 A.
+
+| Speed | Quantity per metre | Published | n = 96 | n = 192 | Difference |
+|---|---|---|---|---|---|
+| 0 | current, rms | 2045.2 A | 2046.0 | 2046.0 | +0.04 % |
+| 0 | torque | 3.8259 N m | 3.8217 | 3.8253 | −0.02 % |
+| 0 | rotor loss | 1455.6 W | 1462.4 | 1457.1 | +0.10 % |
+| 200 rad/s | current, rms | 2045.2 A | 2040.5 | 2044.9 | −0.02 % |
+| 200 rad/s | torque | 6.5050 N m | 6.4720 | 6.4969 | −0.12 % |
+| 200 rad/s | rotor loss | 1179.5 W | 1178.1 | 1179.3 | −0.02 % |
+
+| Criterion, fixed before the run | Measured at n = 192 | Verdict |
+|---|---|---|
+| E5-a: rms current within 1 % | 0.04 % at most | met |
+| E5-b: torque and rotor loss within 2 % | 0.12 % at most | met |
+| E5-c: the last two periods differ by at most 0.5 % | less than 10⁻⁵ % | met |
+| E5-d: n = 192 is not farther from the table than n = 96 | true for all six | met |
+
+- **Is the voltage rms?** The document does not say. Before the first run we computed the voltage of the layered closed form for an rms current of 2045.175 A. Its rms value agrees
+  with the table to 0.011 % or better at all seven speeds, so the table's voltage is rms.
+- **Starting an ideal source.** A sudden sine leaves a constant flux that nothing damps. The script lets the flux grow smoothly over three periods and takes the voltage as its
+  derivative.
+
+The test runs n = 96 with the bounds of the criteria.
+
 ## Acoustics
 
 ### A rigid cavity with a half-height wall
@@ -557,6 +807,28 @@ Here ka = 0.05.
 
 The last column is a check of its own: at low frequency a flanged opening radiates like (ka)²/2. The mesh opens from the flat mouth to a
 sphere of radius 10a along oblate spheroidal coordinates, which crowd the elements at the sharp rim. The test runs the first two meshes and allows 4 %.
+
+### Added mass of an oscillating cube
+
+A small rigid cube swings in an unbounded fluid. The fluid that has to move aside acts as extra mass. **Compared with the polarizability −1.638415712936517 of a cube of zero
+permittivity by Helsing and Perfekt, arXiv:1203.5997, Table 1**, which is the same potential problem: the added mass is 0.638416 times the mass of the displaced
+fluid. Only the surface is meshed (`acoustics3d_boundary`, ka = 0.02).
+
+| Cells on an edge | Added mass / displaced mass | Difference |
+|---|---|---|
+| 4 | 0.60570 | −5.12 % |
+| 8 | 0.62683 | −1.81 % |
+| 16 | 0.63416 | −0.67 % |
+| 24 | 0.63602 | −0.38 % |
+| extrapolated | 0.63830 | −0.02 % |
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| A4-a: within 2 % on 24 cells | 0.38 % | met |
+| A4-b: extrapolated within 0.5 % | 0.02 % | met |
+| A4-c: order at least 1 | 1.47 | met |
+
+The velocity of the flow is singular at the edges of the cube, which keeps the order below 2. The full ladder takes about 90 seconds. The test runs 4 and 8 cells and allows 3 %.
 
 ## Coupled
 
@@ -660,3 +932,26 @@ An independent scikit-fem program on the same mesh (n = 16, all unknowns in one 
 Ra = 10⁴; the loop gives the same 2.2447167 without the heat solver's stabilization and 2.2447119 with it, the default. A trial at Ra = 10⁶ on n = 32, outside the criteria, stopped because the
 flow solver did not converge. The test runs
 Ra = 10³ and 10⁴ at n = 16 and allows 4 %.
+
+## Optics
+
+### Focal length of a Cooke triplet
+
+Three lenses with six spherical surfaces focus light that comes in parallel to the axis. **Compared with the focal length 49.99978 mm of the sample lens in the documentation of
+Optiland**, at 0.55 µm. The rays run through a tetrahedral mesh of the lenses; the normals are those of the exact spheres. For rays far from the axis the script
+follows the same ray from sphere to sphere without a mesh.
+
+| Ray | Quantity | Reference | 8 cells across | 16 | 32 |
+|---|---|---|---|---|---|
+| 0.001 mm from the axis | focal length | 49.99978 mm | 49.999775 | 49.999781 | 49.999783 |
+| 1 mm | axis crossing behind the last lens | 42.4011 mm | 42.4055 | 42.3995 | 42.3997 |
+| 3 mm | axis crossing behind the last lens | 42.3008 mm | 42.2664 | 42.2899 | 42.3007 |
+
+| Criterion, fixed before the run | Measured on 32 cells | Verdict |
+|---|---|---|
+| O1-a: focal length within 10⁻⁶ | 5·10⁻⁸ | met |
+| O1-b: within 10⁻⁷ of our own ray matrices | 1·10⁻⁸ | met |
+| O1-c: the crossings within 10⁻⁴ of the focal length of the sequential trace, with a difference that falls | 3·10⁻⁵ and 2·10⁻⁶ | met |
+
+The last two rows show what flat faces cost: the normal is exact, but the ray meets the flat face and not the sphere. The refractive indices, 1.6226085614 and 1.6236551229, follow from
+the glass data that the documentation names. The test runs 16 cells and allows 5·10⁻⁴ for the crossings.

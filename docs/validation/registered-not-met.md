@@ -179,6 +179,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** 3D Chaboche cyclic plasticity: not established: "≥ 90 % with order ≥ 1.8"
 
 ### [circuit_eddy_current.md](../packages/galerkin/circuit_eddy_current.md)
+
 - **Item** ([Validation of diodes and switches](../packages/galerkin/circuit_eddy_current.md#validation-of-diodes-and-switches)): Id: W5; Check: E current, 1,200 steps per period; slope as in W3; Gate: ≤ 2e-4; ≥ 1.7; Measured: 1.1e-4; **slope 1.69: registered, not met**
   - **Cause:** "The largest error follows a turn-on, where the field enters the core in a thin layer that the coarser of the seven step counts do not resolve."
   - **Next action:** not documented
@@ -191,7 +192,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The dissipation is a difference of much larger numbers, and its rounding is about 5e-14 of the stored energy"
   - **Next action:** not documented
   - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "smallest dissipation"
+
 ### [circuit_eddy_current_3d.md](../packages/galerkin/circuit_eddy_current_3d.md)
+
 - **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V5; Check: The exact power identity of every step, W, T, A2, both schemes; Gate: ≤ 1e-11 of the largest energy; Measured: W, T 8.6e-14; **A2 2.9e-10: registered, not met**
   - **Cause:** "The rest is the rounding of the small circuit system."
   - **Next action:** not documented
@@ -204,7 +207,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "In V8 the node voltages across a resistance of 1.7e-7 Ohm round"
   - **Next action:** not documented
   - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "`"one"` against `"two"`, W with switch and diode: currents; identity"
+
 ### [circuit_rotating_machine.md](../packages/galerkin/circuit_rotating_machine.md)
+
 - **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M4; Check: Phase currents against the lumped machine in 64 times finer steps, N = 192, second period, largest difference over the peak: S6; G3; Gate: ≤ 3e-2; Measured: 8.9e-3; **G3 0.40: registered, not met**
   - **Cause:** "The capacitor rings with the windings at a period of 0.69 ms, 3.3 steps at N = 192. The step does not resolve it."
   - **Next action:** "Compare the period of `sqrt(L C)` with the step before you trust the ripple of a rectifier."
@@ -217,6 +222,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The registration overlooked that an opening switch restarts BDF2 with a backward-Euler step."
   - **Next action:** not documented
   - **Impact:** Circuits coupled to a 2D rotating machine: not established: "equal to the run in which that switch stays closed"
+
 ### [cohesive_zone2d.md](../packages/galerkin/cohesive_zone2d.md)
 
 - **Item** ([Validation results](../packages/galerkin/cohesive_zone2d.md#validation-results)): Criterion: D3 DCB propagation vs same-mesh LEFM, n_t = 8/16; Registered: ≤ 2 %; Result: 2.25 % / 0.57 %; Verdict: registered, not met (n_t = 8)
@@ -510,14 +516,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "C3 stays registered, not met"
 
-### [eddy_current.md](../packages/galerkin/eddy_current.md)
-
-- **Item** ([Applied field](../packages/galerkin/eddy_current.md#applied-field)): F17 on P2 triangles: registered, not met. The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12, the rounding of the direct solve. P1 (`1.9e-13`) and the axisymmetric solver (`4.4e-15`) meet it.
-  - **Cause:** "the rounding of the direct solve"
-  - **Next action:** not documented
-  - **Impact:** 2D eddy currents and series impedance: not established: "The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12"
-
 ### [drucker_prager3d.md](../packages/galerkin/drucker_prager3d.md)
+
 - **Item** ([Validation](../packages/galerkin/drucker_prager3d.md#validation)): P5; Check: both angles 1e-6 rad against von Mises perfect plasticity; Criterion: ≤ 1e-5; Measured: uniaxial stress 2.8e-6; simple shear with every node held: stress 2.2e-5, other fields ≤ 2.3e-6; **registered, not met** (shear stress)
   - **Cause:** "The registered angle was too large for the registered threshold"
   - **Next action:** "Both are kept"
@@ -526,6 +526,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the set of yielding points still changes"
   - **Next action:** "The threshold is kept"
   - **Impact:** 3D Drucker–Prager plasticity: not established: "≥ 90 % with order ≥ 1.8"
+
+### [eddy_current.md](../packages/galerkin/eddy_current.md)
+
+- **Item** ([Applied field](../packages/galerkin/eddy_current.md#applied-field)): F17 on P2 triangles: registered, not met. The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12, the rounding of the direct solve. P1 (`1.9e-13`) and the axisymmetric solver (`4.4e-15`) meet it.
+  - **Cause:** "the rounding of the direct solve"
+  - **Next action:** not documented
+  - **Impact:** 2D eddy currents and series impedance: not established: "The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12"
+
 ### [eddy_current_3d.md](../packages/galerkin/eddy_current_3d.md)
 
 - **Item** ([Validation](../packages/galerkin/eddy_current_3d.md#validation)): Case: E2, a/delta = 3; Reference: as above; Meshes: s = 1 → 0.18; Finest error: R' 3.2e-4; L' -2.5e-4; Observed orders: R 2.13, 2.37, 1.52, **0.40**; X **1.35, 1.30, 1.20, 1.36**; Extrapolated: R 3.1e-4; X 1.5e-4; Criterion: ≤ 1e-2, order ≥ 1.5, ≤ 2e-3; Verdict: final and extrapolation met; **order not met** (R levels off near 3e-4; the 2D solver on the same cross-section levels off at 2.7e-4, so the floor is the polygonal circle, not the 3D formulation)
@@ -1505,6 +1513,26 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "This model and the target do not have the same answer."
   - **Next action:** not documented
   - **Impact:** Verification collection: published problems to run yourself: not established: "S1-b: last change at most 0.7 of the one before"
+- **Item** ([MacNeal–Harder curved beam with hexahedra](../packages/galerkin/verification_collection.md#macnealharder-curved-beam-with-hexahedra)): Criterion, fixed before the run: H1-c: the change falls at every refinement, 27-node, both loads; Measured: across the plane 0.0072, 0.0194, 0.0008; Verdict: **registered, not met**
+  - **Cause:** "our ladder changes the section at n = 24"
+  - **Next action:** "Use at least two."
+  - **Impact:** Verification collection: published problems to run yourself: not established: "H1-c: the change falls at every refinement, 27-node, both loads"
+- **Item** ([NAFEMS R0031 test 2: a wrapped thick cylinder](../packages/galerkin/verification_collection.md#nafems-r0031-test-2-a-wrapped-thick-cylinder)): Criterion, fixed before the run: N2-a: the seven values within 2 %; Measured on 4 cells a layer: 2.06 % at most; Verdict: **registered, not met**; Quadratic reading, *post hoc*: 0.39 % at most
+  - **Cause:** "In the winding the stress falls along a curve, so that reading stays about 1.6 % below the closed form on any mesh."
+  - **Next action:** "A parabola, chosen after we had seen the result, follows it."
+  - **Impact:** Verification collection: published problems to run yourself: not established: "N2-a: the seven values within 2 %"
+- **Item** ([Plastic flow on a bent path of tension and shear](../packages/galerkin/verification_collection.md#plastic-flow-on-a-bent-path-of-tension-and-shear)): Criterion, fixed before the run: P1-b: kinematic hardening within 0.5 %; Measured at 100 steps: 1.86 % at most; Verdict: **registered, not met**
+  - **Cause:** "the published values may themselves contain the error of finite steps"
+  - **Next action:** "After a bend in the path, refine the load steps"
+  - **Impact:** Verification collection: published problems to run yourself: not established: "P1-b: kinematic hardening within 0.5 %"
+- **Item** ([NAFEMS FV2: a pin-ended double cross](../packages/galerkin/verification_collection.md#nafems-fv2-a-pin-ended-double-cross)): Criterion, fixed before the run: V2-a: all 16 frequencies within 1 %; Measured with 8 members an arm: 1.15 % at most; Verdict: **registered, not met**
+  - **Cause:** "The quoted numbers are those of slender beams that do not bend in shear"
+  - **Next action:** not documented
+  - **Impact:** Verification collection: published problems to run yourself: not established: "V2-a: all 16 frequencies within 1 %"
+- **Item** ([NAFEMS FV2: a pin-ended double cross](../packages/galerkin/verification_collection.md#nafems-fv2-a-pin-ended-double-cross)): Criterion, fixed before the run: V2-b: groups of 1, 7, 1 and 7 modes, each spread over at most 0.5 %; Measured with 8 members an arm: 0.16 % and 0.55 %; Verdict: **registered, not met**
+  - **Cause:** "its hub can move because the arms stretch"
+  - **Next action:** not documented
+  - **Impact:** Verification collection: published problems to run yourself: not established: "V2-b: groups of 1, 7, 1 and 7 modes, each spread over at most 0.5 %"
 - **Item** ([NAFEMS T3: a bar with an oscillating end temperature](../packages/galerkin/verification_collection.md#nafems-t3-a-bar-with-an-oscillating-end-temperature)): Criterion, fixed before the run: T2-b: order in the mesh size at least 1.7 on the last two levels; Measured: 1.89 against the exact series, 1.50 from the three values alone; Verdict: **not decidable as registered**
   - **Cause:** "The criterion did not say how to measure the order, and the two usual ways fall on either side of the bound."
   - **Next action:** not documented

@@ -12,6 +12,8 @@ import pytest
 import verification_fichera_cavity as fichera_cavity
 import verification_induction_motor as induction_motor
 import verification_l_cavity_maxwell as l_cavity_maxwell
+import verification_motor_circuit as motor_circuit
+import verification_sphere_applied_field as sphere_applied_field
 import verification_sphere_shell_eddy as sphere_shell_eddy
 
 
@@ -62,3 +64,22 @@ def test_induction_motor_coarse():
     torque = values["torque, 0 rad/s"]
     assert abs(torque - 3.825857) <= 0.10*3.825857
     assert abs(torque - values["torque, 0 rad/s, one period earlier"]) <= 0.002*torque
+
+
+def test_sphere_applied_field_short_ladder():
+    """TEAM problem 6 as posed: 4 % of the open-space closed form with four cells through the shell."""
+    values = [sphere_applied_field.solve(n) for n in sphere_applied_field.CI_LADDER]
+    print("sphere in an applied field:", values)
+    for name in ("loss", "current", "field at the centre"):
+        reference = sphere_applied_field.REFERENCE[name][0]
+        assert abs(values[-1][name]/reference - 1) <= 0.04, name
+        assert abs(values[-1][name] - reference) < 0.5*abs(values[0][name] - reference), name
+
+
+def test_motor_fed_by_voltage_short_ladder():
+    """TEAM problem 30, Table I, with the voltage given: current 1 %, torque and rotor loss 2 % on the coarse mesh."""
+    values = motor_circuit.solve(motor_circuit.CI_LADDER[-1])
+    print("motor fed by voltage:", values)
+    for name, (published, _) in motor_circuit.REFERENCE.items():
+        assert abs(values[name]/published - 1) <= (0.01 if name.startswith("current") else 0.02), name
+        assert abs(values[name + ", one period earlier"]/values[name] - 1) <= 0.005, name
