@@ -206,7 +206,8 @@ def test_v1a_minres_at_the_largest_allowed_tolerance_matches_direct(ratio):
     met = all(value <= 1e-4 for value in found.values())
     print(f"V1a r = {ratio:g}, tolerance {tolerance:g}, {len(it.mesh.tets)} tetrahedra: {found}; "
           f"linear iterations {it.solved.linear_iterations}; verdict {'met' if met else 'registered, not met'}")
-    assert not contrast_warnings(it)
+    # post hoc (2026-12-23): the warning starts at 1e6, the ratio where this test measured the bound exceeded
+    assert bool(contrast_warnings(it)) == (ratio >= 1e6)
     if ratio < 1e6:
         assert met, found
     # r = 1e6 is registered, not met (velocity 1.7e-4 against 1e-4 at the default tolerance, measured 2026-12-23):
@@ -224,18 +225,19 @@ def test_v1b_a_tolerance_above_the_rule_is_refused(monkeypatch):
 
 
 @pytest.mark.parametrize("solver, kind", [("minres-amg", "stokes"), ("gmres", "ns")])
-def test_v2_the_contrast_warning_fires_at_1e8_and_not_at_1e6(solver, kind, monkeypatch):
-    """The warning is raised in the kind's preparation, before the solve, so the solve is stubbed out here."""
+def test_v2_the_contrast_warning_fires_at_1e6_and_not_at_1e5(solver, kind, monkeypatch):
+    """The warning is raised in the kind's preparation, before the solve, so the solve is stubbed out here. Post hoc
+    (2026-12-23): the registered 1e8 and 1e6 became 1e6 and 1e5 when the threshold moved from 1e7 to 1e6."""
     from simcase import Document, flow3d, thermal3d
     fired = {}
-    for ratio in (1e8, 1e6):
+    for ratio in (1e6, 1e5):
         doc = Document.from_dict(layers(ratio, kind=kind, solver=solver))
         doc.validate()
         mesh, route, built = thermal3d.build(doc)
         flow3d.prepare(doc, mesh, route, built)
         fired[ratio] = [d for d in doc.diagnostics if d.code == "W-ITERATIVE-VISCOSITY-CONTRAST"]
-    assert len(fired[1e8]) == 1 and fired[1e8][0].path == "physics.flow.solver" and '"direct"' in fired[1e8][0].message
-    assert fired[1e6] == []
+    assert len(fired[1e6]) == 1 and fired[1e6][0].path == "physics.flow.solver" and '"direct"' in fired[1e6][0].message
+    assert fired[1e5] == []
 
 
 def inclusion(solver=None):
