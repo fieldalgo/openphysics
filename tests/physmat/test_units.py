@@ -1068,9 +1068,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # state; an arc-length step at the minimum arc length that fails the branch-continuity test): 220 and 131 until
     # then.
     # I-DEFAULT-AXES of the 3D solids (an orthotropic region without material axes): 84 until then.
-    assert len(codes) == 224
+    # W-STEP-UNBOUNDED of the moisture documents (no maximum time step): 85 until then.
+    assert len(codes) == 225
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 134
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 135
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

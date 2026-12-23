@@ -74,6 +74,7 @@ BUILTIN = {
     "thermal.state_space3d": {"thermal.state_space3d"},
     "mechanics.state_space3d": {"mechanics.state_space3d"},
     "laminate_damage2d": {"mechanics.laminate_damage2d"},
+    "moisture3d": {"moisture.transient3d", "mechanics.hygrothermal3d"},
     "em.modes2d": {"em.modes2d"},
     "compressible_flow2d": {"flow.compressible2d"},
     "frame_large_displacement3d": {"mechanics.frame_large_displacement3d"},
@@ -162,6 +163,7 @@ def test_stage_refusals_keep_their_messages():
         "mhd2d": "{stage} is an EM 2D stage; use run(document) for flow.mhd2d",
         "thermal.state_space3d": "{stage} is an EM 2D stage; use run(document) for thermal.state_space3d",
         "mechanics.state_space3d": "{stage} is an EM 2D stage; use run(document) for mechanics.state_space3d",
+        "moisture3d": "{stage} is an EM 2D stage; use run(document) for the moisture kinds",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -177,7 +179,7 @@ def test_stage_refusals_keep_their_messages():
         "thermoelectric3d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
         "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d",
         "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
-        "laminate_damage2d", "compressible_flow2d", "frame_large_displacement3d"]
+        "laminate_damage2d", "compressible_flow2d", "moisture3d", "frame_large_displacement3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -249,7 +251,7 @@ def test_unknown_type_error_lists_every_registered_type():
     # 73 until thermal.phase_change2d
     # 74 until mechanics.explicit_dynamics3d
     # 75 until species.transport2d
-    # 76 until mechanics.phase_field_fracture2d
+    # 76 until mechanics.phase_field_fracture2d    # 72 until the two moisture types
     # 77 until flow.thin_film2d
     # 78 until thermal.participating_radiation2d
     # 79 until acoustics.thermoviscous2d

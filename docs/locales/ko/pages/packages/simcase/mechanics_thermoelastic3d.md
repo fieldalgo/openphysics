@@ -121,7 +121,7 @@ coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없�
 
 ## 직교이방성 재료
 
-이 종류와 [`mechanics.elasticity3d`](mechanics_elasticity3d.md)는 서로 수직인 세 축 1, 2, 3을 따라 강성과 팽창이 다른
+이 종류와 [`mechanics.elasticity3d`](mechanics_elasticity3d.md), [`mechanics.hygrothermal3d`](moisture3d.md)는 서로 수직인 세 축 1, 2, 3을 따라 강성과 팽창이 다른
 재료(예: 탄소섬유 층)를 받습니다. 한 재료로 만든 [0/90] 적층의 예입니다.
 
 ```json
