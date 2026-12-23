@@ -10,7 +10,7 @@
 // Heat transfer (3D) edits the document's thermal.steady3d block; Run solves it with the run routes
 // (/api/model3d/run, /api/model3d/runs/…), and each finished run is kept as its record (up to 10, saved
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
-import {warningsHtml} from './workspace-warnings.mjs';
+import {warningsHtml,warningLines} from './workspace-warnings.mjs';
 import {isCadDocument,cadSessionFile} from './workspace-cad-document.mjs';
 import {OPEN_LABEL,checkCadAt} from './workspace-cad-history.mjs';
 import {createCadPanel} from './workspace-cad-panel.mjs';
@@ -79,7 +79,8 @@ import {EXPLICIT,explicitOf,isExplicitRecord,addExplicit,removeExplicit,explicit
  fromRecord as exFromRecord,explicitSurface,scaleText as exScaleText,explicitValueRows,historyGraphs,warningRows as exWarningRows,stoppedBanner,stopNotice as exStopNotice,
  driveText,explicitCompareRows,probeText as exProbeText,STRINGS as EX_STRINGS,MAX_POISSON} from './workspace-model3d-explicit.mjs';
 const XW=EX_STRINGS.en;
-import {isMoistureKind,isMoistureRecord,moistureWhat,moistureNote,moistureTimeTable,vonMisesNote,lastEntry,STRINGS as MOISTURE_STRINGS} from './workspace-model3d-moisture.mjs';
+import {MOISTURE,HYGROTHERMAL,isMoistureKind,isMoistureRecord,moistureWhat,moistureNote,moistureTimeTable,vonMisesNote,lastEntry,STRINGS as MOISTURE_STRINGS} from './workspace-model3d-moisture.mjs';
+import {moisturePage,moistureOf,setMoistureField,setHumidity,setMoistureSupport,setTemperatures,setImpermeable,setStoredRange,setStoredList,leaveMoisture} from './workspace-model3d-moisture-edit.mjs';
 const VW=WAVE_STRINGS.en,OW=MOISTURE_STRINGS.en;
 const NW=NL_STRINGS.en;
 const isSolidRecord=r=>r?.result===ELASTIC_RECORD||r?.result===MODES_RECORD||isNonlinearRecord(r)||isWaveRecord(r)||isExplicitRecord(r);   // X1   // W1: answered by their own modules too
@@ -343,6 +344,7 @@ export function createModel3dView(ctx){
     (mesh.view&&keptMeshLabel(mesh.view,check)?`<h4 id="m3-kept-mesh">${esc(keptMeshLabel(mesh.view,check))}</h4>`:'')+
     (mesh.view?`<dl class="m3-mesh-stats">${statsRows(mesh.view).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`:'');
   }
+  if(selection==='materials'&&moistureOf(doc))return moistureSettings('materials');
   if(selection==='materials'||selection==='heat:k')return conductivityTable()+(isTransient(doc)?capacityTable():'');
   if(selection==='heat:c')return capacityTable();
   if(selection==='heat:initial')return `<h3>Initial temperature</h3><p class="muted">Uniform at t = 0, 1 to 2000 K; at t = 0 it must equal every fixed temperature.</p>`+heatField('initial','T0','Initial temperature',heatOf(doc)?.initial_temperature??'');
@@ -413,7 +415,7 @@ export function createModel3dView(ctx){
     `<button type="button" data-m3-ex="add">${esc(XW.add)}</button>`+   // X1
     [[DRIVEN,VW.add_driven],[INDUCTION,VW.add_induction],[PRESSURE,VW.add_pressure],[AMODES,VW.add_modes],
      [MAGNETOSTATICS,VW.add_magnetostatics],[EDDY,VW.add_eddy],[PIEZO_MODES,VW.add_piezo_modes],[PIEZO_HARMONIC,VW.add_piezo_harmonic],
-     [TOPOLOGY,VW.add_topology],[STOKES3D,VW.add_stokes3d],[NAVIER_STOKES3D,VW.add_navier_stokes3d]].map(([k,l])=>`<button type="button" data-m3-wave="${k}">${esc(l)}</button>`).join('')+`</div>`;   // W1
+     [TOPOLOGY,VW.add_topology],[STOKES3D,VW.add_stokes3d],[NAVIER_STOKES3D,VW.add_navier_stokes3d],[MOISTURE,OW.add_moisture],[HYGROTHERMAL,OW.add_hygrothermal]].map(([k,l])=>`<button type="button" data-m3-wave="${k}">${esc(l)}</button>`).join('')+`</div>`;   // W1
   }
   let m=/^heat:fixed:(.+)$/.exec(selection);
   // without a route for the current document (a check running, or the geometry refused) the page keeps the key's
@@ -441,7 +443,7 @@ export function createModel3dView(ctx){
      `<button type="submit">Set</button></fieldset></form><p class="muted">Both ends are study times; every heat source shares this window.</p>`:'');}
   if(selection==='heat:insulated')return `<h3>Insulated</h3><p>Every outer face that no fixed temperature names is insulated (no heat crosses it).</p>`;
   if(selection==='study'){const i=keptRunFor(doc,heat.records);
-   if(isMoistureKind(waveOf(doc)?.type))return `<h3>${esc(studyRow(doc).label)}</h3><p>${esc(studyRow(doc).note)}</p><p class="muted">${esc(OW.read_only)}</p>`;
+   if(moistureOf(doc))return moistureSettings('study')+`<p id="m3-study-why">${esc(i>=0?keptRunText(i,heat.fresh):reason||'Ready to run.')}</p>`;
    return `<h3>${esc(studyRow(doc).label)}</h3>`+studyControls()+`<p>Run meshes the component (Mesh 1, reused when unchanged) and solves ${esc(solvedPhysics(doc))} in a separate process.</p>`+
     `<p id="m3-study-conditions">${esc(studyConditionsText(doc,refused?null:check))}</p>`+      // Q12
     `<p id="m3-study-why">${esc(i>=0?keptRunText(i,heat.fresh):reason||'Ready to run.')}</p>`;}
@@ -698,11 +700,13 @@ export function createModel3dView(ctx){
   [TOPOLOGY]:'Where to put material so that the solid is as stiff as possible for its loads with a given volume (mechanics.topology3d): SIMP, a density filter of fixed radius and the optimality-criteria update on every tetrahedron. Every outer face without a support or a traction is free; one solid material (E and ν from Materials).',
   [STOKES3D]:'Steady creeping flow (flow.stokes3d): P2 velocity and P1 pressure (Taylor–Hood) on the tetrahedra, from a velocity (a wall is 0, 0, 0) or a traction on each named boundary and a body force. Every outer face without a condition is stress free, so fluid may cross it. Studio solves at most 10,000 tetrahedra (after the corner split) and shows an estimate before the solve; a larger mesh runs with Python or the command line.',
   [NAVIER_STOKES3D]:'Steady incompressible flow with convection (flow.navier_stokes3d): Newton steps from the Stokes field, on the same P2-P1 tetrahedra and conditions; each fluid also needs its mass density. Every outer face without a condition is stress free. Studio solves at most 10,000 tetrahedra (after the corner split) and shows an estimate before the solve; a larger mesh runs with Python or the command line.'});
+// the moisture kinds' pages (workspace-model3d-moisture-edit.mjs)
+ function moistureSettings(node,refusedLine=''){
+  return moisturePage(doc,node,{field:(key,label,value)=>heatField('mo',key,label,value),esc,words:OW,what:moistureWhat(moistureOf(doc).type),refused:refusedLine,warnings:warningLines(check?.run?.warnings)});
+ }
  function waveSettings(){
   const e=waveOf(doc),t=e.type,refusedLine=check?.run?.ok===false?`<p class="m3-refused">${esc(check.run.refused)}</p>`:heat.failure?.message?`<p class="m3-refused">${esc(heat.failure.message)}</p>`:'';
-  if(isMoistureKind(t)){const rows=waveRows(doc,check);   // opened from a file: shown, not edited
-   return `<h3>${esc(waveKindName(t))}</h3><p class="muted">${esc(moistureWhat(t))}</p>`+refusedLine+
-    `<table class="m3-values" id="m3-moisture-inputs"><tbody>${rows.slice(1).map(r=>`<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.note)}</td></tr>`).join('')}</tbody></table><p class="muted">${esc(OW.read_only)}</p>`;}
+  if(moistureOf(doc))return moistureSettings(selection,refusedLine);
   const list=v=>(v||[]).join(', ');
   const freq=()=>heatField('wf','frequency',t===PRESSURE||t===PIEZO_HARMONIC?`${VW.frequencies} (Hz, kHz, MHz or GHz; a list for several)`:VW.frequency,
    typeof e.frequency==='object'&&e.frequency?`${(e.frequency.values||[]).join(', ')} ${e.frequency.unit??''}`.trim():String(e.frequency??''));
@@ -1121,7 +1125,7 @@ export function createModel3dView(ctx){
      kind==='mu'?setFriction(doc,input.value,key==='entry'?null:key.slice(5)):kind==='c01'?setC01Fraction(doc,input.value):kind==='ogden'?setOgdenTerms(doc,input.value):   // F1
      kind==='wf'?setWaveFrequency(doc,input.value):kind==='wp'?setPorts(doc,input.value):kind==='wa'?setAbsorbing(doc,input.value):   // W1
      kind==='wo'?setElementOrder(doc,input.value):kind==='weps'?setPermittivity(doc,key,input.value):kind==='wfw'?setFluxWalls(doc,input.value):
-     kind==='wmc'?setWaveModeCount(doc,input.value):kind==='wmat'?setMaterialValue(doc,key.split(':')[0],key.split(':')[1],input.value):
+     kind==='mo'?setMoistureField(doc,key,input.value):kind==='wmc'?setWaveModeCount(doc,input.value):kind==='wmat'?setMaterialValue(doc,key.split(':')[0],key.split(':')[1],input.value):
      kind==='wcoil'?setCoilValue(doc,key.split(':')[0],key.split(':')[1],input.value):
      kind==='wcond'?setConductorValue(doc,key.split(':')[0],key.split(':')[1],input.value):kind==='wrem'?setRemanence(doc,key,input.value):   // M2
      kind==='wbh'?setBhModel(doc,key.split(':')[0],bhPair(key,input.value)):kind==='wsup'?setPiezoSupport(doc,key,input.value):
@@ -1141,7 +1145,7 @@ export function createModel3dView(ctx){
     renderDock();
    }catch(e){drafts.set(id,{raw:input.value,problem:e.message});ctx.render();ctx.onHistory();}
   }));
-  host.querySelectorAll('[data-m3-restore]').forEach(b=>{if(/^(fixed|source|k|c|initial|sigma|pot|E|nu|alpha|sfree|rho|modes|sy|hiso|hkin|lf|ls|mu|c01|ogden|wf|wp|wa|wo|weps|wfw|wmc|wmat|wcoil|wbc|wcv|wvel|wtr|wbf):/.test(b.dataset.m3Restore))b.onclick=()=>{drafts.delete(b.dataset.m3Restore);ctx.render();ctx.onHistory();};});
+  host.querySelectorAll('[data-m3-restore]').forEach(b=>{if(/^(fixed|source|k|c|initial|sigma|pot|E|nu|alpha|sfree|rho|modes|sy|hiso|hkin|lf|ls|mu|c01|ogden|wf|wp|wa|wo|weps|wfw|wmc|wmat|wcoil|wbc|wcv|wvel|wtr|wbf|wcond|wrem|wbh|wsup|wgnd|wterm|wflt|wpot|wnd|wtr|wbf|wtv|mo):/.test(b.dataset.m3Restore))b.onclick=()=>{drafts.delete(b.dataset.m3Restore);ctx.render();ctx.onHistory();};});
   host.querySelectorAll('[data-m3-unfixed]').forEach(b=>b.onclick=()=>{commit(removeFixedFeature(doc,routeNow(),b.dataset.m3Unfixed));selection='heat';lastNotice={text:`Fixed temperature on ${b.dataset.m3Unfixed} deleted; Undo restores it.`,undo:true};ctx.render();});
   host.querySelectorAll('[data-m3-unsource]').forEach(b=>b.onclick=()=>{commit(removeHeatSource(doc,b.dataset.m3Unsource));selection='heat';lastNotice={text:`Heat source in ${b.dataset.m3Unsource} deleted; Undo restores it.`,undo:true};ctx.render();});
   const addFixed=host.querySelector('[data-m3-add-fixed]');
@@ -1202,7 +1206,7 @@ export function createModel3dView(ctx){
   // E1, M1: Structure and Natural frequencies, their supports, loads, mode and mode shape quantity
   const solidEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
   host.querySelectorAll('[data-m3-solid]').forEach(b=>b.onclick=()=>{
-   const what=b.dataset.m3Solid,out=what==='structure'?addStructure(doc):what==='modes'?addModes(doc):removeSolid(doc);
+   const what=b.dataset.m3Solid,out=leaveMoisture(doc,what==='structure'?addStructure(doc):what==='modes'?addModes(doc):removeSolid(doc));
    if(out.doc===doc)return;commit(out.doc);selection=what==='remove'?'heat':'solid';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();});
   const solidSupport=host.querySelector('[data-m3-add-solid-support]');
   if(solidSupport)solidSupport.onsubmit=e=>{e.preventDefault();const name=solidSupport.elements.name.value.trim();
@@ -1242,8 +1246,8 @@ export function createModel3dView(ctx){
   host.querySelector('[data-m3-ex-scale]')?.addEventListener('change',e=>{const v=Number(e.target.value);if(Number.isFinite(v)&&v>=0)heat.exScale=v;ctx.render();document.getElementById('m3-ex-scale')?.focus();});
   // N1: Contact, Plasticity and Large deformation, their keys, the quantity and the load step shown
   host.querySelectorAll('[data-m3-nl]').forEach(b=>b.onclick=()=>{
-   const what=b.dataset.m3Nl,out=what==='contact'?addContact(doc):what==='plasticity'?addPlasticity(doc):what==='hyper'?addLargeDeformation(doc):
-    what==='finite'?addFinitePlasticity(doc):removeNonlinear(doc);
+   const what=b.dataset.m3Nl,out=leaveMoisture(doc,what==='contact'?addContact(doc):what==='plasticity'?addPlasticity(doc):what==='hyper'?addLargeDeformation(doc):
+    what==='finite'?addFinitePlasticity(doc):removeNonlinear(doc));
    if(out.doc===doc)return;commit(out.doc);selection=what==='remove'?'heat':'solid';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();});
   const nlEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
   const nlSupport=host.querySelector('[data-m3-nl-support]');
@@ -1280,9 +1284,26 @@ export function createModel3dView(ctx){
   // W1: the electromagnetic and acoustic kinds: add or remove, coils, conditions, the menu entry and the quantity shown
   const waveEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
   host.querySelectorAll('[data-m3-wave]').forEach(b=>b.onclick=()=>{
-   try{const what=b.dataset.m3Wave,out=what==='remove'?removeWave(doc):addWave(doc,what);if(out.doc===doc)return;
+   try{const what=b.dataset.m3Wave,out=leaveMoisture(doc,what==='remove'?removeWave(doc):addWave(doc,what));if(out.doc===doc)return;
     commit(out.doc);selection=what==='remove'?'heat':'wave';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();}
    catch(err){lastNotice={text:err.message,undo:false};renderDock();}});
+  // the moisture kinds: a humidity, a support, the temperatures, the stored times, impermeable, Delete
+  for(const [form,fn,next] of [
+   ['humidity',f=>setHumidity(doc,f.name.value,f.value.value),f=>`wave:humidity:${f.name.value.trim()}`],
+   ['support',f=>setMoistureSupport(doc,f.name.value,f.kind.value),f=>`wave:support:${f.name.value.trim()}`],
+   ['temperatures',f=>setTemperatures(doc,f.temperature.value,f.stress_free.value),()=>selection],
+   ['times',f=>setStoredRange(doc,f.from.value,f.to.value,f.steps.value),()=>selection],['list',f=>setStoredList(doc,f.list.value),()=>selection]]){
+   const at=host.querySelector(`[data-m3-moisture-${form}]`);
+   if(at)at.onsubmit=e=>{e.preventDefault();const f=Object.fromEntries([...at.elements].filter(x=>x.name).map(x=>[x.name,x]));
+    if(form==='humidity'&&!f.value.value.trim()){lastNotice={text:'Enter a humidity, such as 85 %.',undo:false};renderDock();return;}
+    waveEdit(()=>fn(f),next(f));};
+  }
+  host.querySelectorAll('[data-m3-moisture-no-temperature]').forEach(b=>b.onclick=()=>waveEdit(()=>setTemperatures(doc,'',''),'wave'));
+  host.querySelectorAll('[data-m3-moisture-impermeable]').forEach(b=>b.onchange=()=>{
+   try{const out=setImpermeable(doc,b.dataset.m3MoistureImpermeable,b.checked);commit(out.doc);lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();}
+   catch(err){lastNotice={text:err.message,undo:false};renderDock();}});
+  host.querySelectorAll('[data-m3-moisture-remove]').forEach(b=>b.onclick=()=>{const key=b.dataset.m3MoistureRemove,[what,name]=[key.slice(0,key.indexOf(':')),key.slice(key.indexOf(':')+1)];
+   commit(setMoistureField(doc,key,''));selection='wave';lastNotice={text:`${what==='humidity'?OW.prescribed:OW.support} on ${name} deleted; Undo restores it.`,undo:true};ctx.render();});
   const waveCoil=host.querySelector('[data-m3-wave-coil]');
   if(waveCoil)waveCoil.onsubmit=e=>{e.preventDefault();const el=waveCoil.elements,name=el.name.value.trim();
    waveEdit(()=>addCoil(doc,name,Object.fromEntries(['center','inner_radius','outer_radius','zmin','zmax','turns','current'].map(k=>[k,el[k].value]))),`wave:coil:${name}`);};
