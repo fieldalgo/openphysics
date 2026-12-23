@@ -273,7 +273,7 @@ class _Film:
                       self.corners[:, 1] - self.corners[:, 0]], axis=1)
         self.gradient = np.stack([-d[..., 1], d[..., 0]], axis=-1) / (2 * self.area[:, None, None])
         self.master = np.arange(mesh.num_nodes)
-        joined = self._join(periodic_tags)
+        joined = self.joined = self._join(periodic_tags)
         unique, index = np.unique(self.master, return_inverse=True)
         self.size, self.node = len(unique), index.reshape(-1)
         self.tri = self.node[mesh.triangles]
@@ -377,6 +377,28 @@ class _Film:
             toward = np.einsum("td,td->t", normal, self.corners[:, b] - self.corners[:, a])
             normal *= np.sign(toward)[:, None]
             out.append((a, b, normal @ velocity, 0.5 * (corner[:, a] + corner[:, b]), mean))
+        return out
+
+    def carried(self, velocity, corner):
+        """dh/dt = -U . grad h of a gap carried along with U, integrated over each control volume; jumps of h between triangles included.
+
+        Across an edge from triangle 1 to 2 the jump contributes -U.n (h2 - h1) = U.n1 h1 + U.n2 h2, n1 and n2 outward: one term per side.
+        """
+        smooth = -(np.einsum("tad,ta->td", self.gradient, corner) @ velocity)
+        out = self.scatter(self.volume(np.repeat(smooth[:, None], 3, axis=1)))
+        t = self.mesh.triangles
+        ends = np.sort(t[:, _PAIRS], axis=2)                                                              # (T, 3, 2) node pairs
+        _, index, count = np.unique(ends.reshape(-1, 2), axis=0, return_inverse=True, return_counts=True)
+        inner = count[index.reshape(-1)].reshape(-1, 3) == 2
+        if self.joined:                                                                   # the seam of a periodic film is an inner edge
+            seam = np.sort(np.concatenate([self.mesh.boundary_edges[tag] for tag in self.joined]), axis=1)
+            n = self.mesh.num_nodes
+            inner |= np.isin(ends[..., 0] * n + ends[..., 1], seam[:, 0] * n + seam[:, 1])
+        for side, (a, b) in enumerate(_PAIRS):
+            along = self.corners[:, b] - self.corners[:, a]
+            half = 0.5 * (along[:, 1] * velocity[0] - along[:, 0] * velocity[1]) * inner[:, side]
+            for i, j in ((a, b), (b, a)):
+                out += np.bincount(self.tri[:, i], weights=half * (0.75 * corner[:, i] + 0.25 * corner[:, j]), minlength=self.size)
         return out
 
     def volume(self, corner):
@@ -632,7 +654,7 @@ def solve_liquid_film(mesh, *, gap, dynamic_viscosity, prescribed_pressure, wall
     prescribed_film_fraction: {prescribed tag: 0 to 1}, the filling of what the walls carry in there; an edge left out is flooded (1). An edge at
         p_c supplies nothing else: it only drains.
     film_gap_rate: dh/dt in m/s (as gap), and gap_moves_with: "lower" or "upper", the wall whose shape makes the gap vary and which carries
-        that shape along at its wall_velocity (dh/dt = -U . grad h). Both give the solution of that instant and are refused with
+        that shape along at its wall_velocity (dh/dt = -U . grad h, steps of the gap included). Both give the solution of that instant and are refused with
         "mass-conserving", where the change of the film fraction would be unknown: use solve_transient_liquid_film.
     periodic_tags: two edge tags, translates of each other, to join (a full journal bearing).
     mass_density: kg/m^3, used only to check film inertia and turbulence.
@@ -650,15 +672,15 @@ def solve_liquid_film(mesh, *, gap, dynamic_viscosity, prescribed_pressure, wall
     if cavitation == "mass-conserving" and (film_gap_rate is not None or gap_moves_with is not None):
         raise ValueError('film_gap_rate and gap_moves_with are refused with cavitation="mass-conserving": the change of the film '
                          "fraction is unknown at one instant; use solve_transient_liquid_film")
-    rate = np.zeros_like(h) if film_gap_rate is None else _corner_field(mesh, film_gap_rate, "film_gap_rate")
+    rate = np.zeros(film.size) if film_gap_rate is None else film.scatter(film.volume(_corner_field(mesh, film_gap_rate, "film_gap_rate")))
     if gap_moves_with is not None:
         if gap_moves_with not in ("lower", "upper"):
             raise ValueError('gap_moves_with must be "lower" or "upper"')
         carried = walls[0] if gap_moves_with == "lower" else walls[1]
-        rate = rate - (np.einsum("tad,ta->td", film.gradient, h) @ carried)[:, None]
+        rate = rate + film.carried(carried, h)
     K = film.stiffness(cubic_mean(h) / (12.0 * mu))
     couette = _Couette(film, 0.5 * (walls[0] + walls[1]), h, _supply(film, prescribed_film_fraction))
-    source = couette.inflow - film.scatter(film.volume(rate))
+    source = couette.inflow - rate
     zero = np.zeros(film.size)
     guess = np.zeros(film.size, dtype=bool)
     iterations = 0
@@ -666,7 +688,7 @@ def solve_liquid_film(mesh, *, gap, dynamic_viscosity, prescribed_pressure, wall
         *_, guess, iterations = _complementarity(film, K, couette.matrix, source, zero, "reynolds", pc, guess)
     p, theta, slack, cavitated, more = _complementarity(film, K, couette.matrix, source, zero, cavitation, pc, guess)
     flows = _tag_flows(film, slack, couette, theta)
-    squeezed = float(np.sum(film.volume(rate)))
+    squeezed = float(np.sum(rate))
     terms = [*flows, squeezed]
     size = sum(abs(t) for t in terms) + float(np.sum(np.abs(couette.edge_in)))
     lowest = float(np.min(p))

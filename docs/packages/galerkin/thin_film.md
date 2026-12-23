@@ -42,7 +42,7 @@ and warns below -101325 Pa, which takes your pressures as relative to one atmosp
 ## Inputs
 
 - `gap`: a scalar, nodal values, a callback of points, or a table per region, which may jump (a step bearing). **It is fixed in space.** If the wall whose shape makes the gap vary carries
-  that shape along, say so with `gap_moves_with="lower"` or `"upper"`: the term `dh/dt = -U . grad h` is added. Without it such a problem gets the wrong sign or size.
+  that shape along, say so with `gap_moves_with="lower"` or `"upper"`: the term `dh/dt = -U . grad h` is added, steps of the gap between regions included. Without it such a problem gets the wrong sign or size.
   `film_gap_rate` gives any other `dh/dt`. Both are solutions of one instant and are refused with `"mass-conserving"`, where the change of `theta` would be unknown: use
   `solve_transient_liquid_film`, whose gap is a callback `(points, t)` or one row of nodal values per instant.
 - `wall_velocity`: `{"lower": (Ux, Uy), "upper": (Ux, Uy)}` in m/s; a wall left out is at rest.
