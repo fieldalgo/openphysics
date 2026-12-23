@@ -735,7 +735,7 @@
   "tests/simcase/test_studio_stress3d.py": 27.6,
   "tests/simcase/test_studio_stress3d_study.py": 0.0,
   "tests/simcase/test_subspace_fiber_validation.py": 88.8,
-  "tests/simcase/test_thermoelectric3d_documents.py": 50.0,
+  "tests/simcase/test_thermoelectric3d_documents.py": 65.0,
   "tests/simcase/test_topology3d.py": 35.8,
   "tests/simcase/test_transient_thermal_regions.py": 0.5,
   "tests/simcase/test_uncertainty_documents.py": 28.7,

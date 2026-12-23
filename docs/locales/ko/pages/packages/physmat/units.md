@@ -435,7 +435,8 @@ Garofalo 크리프 상수(`creep_coefficient`, `creep_stress_scale`, `creep_stre
 - **다공성 매질.** `pore_pressure`(그 `prescribed_`, `initial_` 역할), `volumetric_flux`(`inward_`),
   `fluid_source_density`는 `document` 자리를 가집니다. [다공성 매질 문서](../simcase/porous2d.md)가 이를 씁니다.
 - **열전.** `seebeck_coefficient`(V/K, 부호는 어느 쪽이든)는 `material`과 `document` 자리를 가집니다.
-  [열전 문서](../simcase/thermoelectric3d.md)가 씁니다. physmat에는 그 값이 없습니다.
+  [열전 문서](../simcase/thermoelectric3d.md)가 씁니다. physmat에는 그 값이 없습니다. 그 문서의 접촉은
+  `electrical_contact_conductance`와 `thermal_contact_conductance`를 씁니다.
 - **셀마이어 파라미터** `constant`(A, 타당 범위 ≥ 1), `strength`(Bᵢ ≥ 0),
   `resonance_wavelength`(`nm um m`), `resonance_wavelength_squared`(Cᵢ, `nm^2 um^2 m^2`)는
   `scope`가 `refractive_index` 모델 `sellmeier`이며 차원 힌트에서 밝히지 않습니다.

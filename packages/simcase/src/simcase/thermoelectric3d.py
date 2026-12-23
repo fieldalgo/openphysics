@@ -8,7 +8,8 @@ The geometry, mesh routes and boundary names are those of ``joule.steady3d``. On
 temperature, solved together by ``galerkin.thermoelectric3d`` (``galerkin.transient_thermoelectric3d``): the Seebeck,
 Peltier and Thomson effects, with ``electrical_conductivity``, ``thermal_conductivity`` and ``seebeck_coefficient`` per
 material as constants or ``temperature_table`` records (the electrical conductivity also as ``linear_resistivity``).
-Terminals take a potential, a total current or one external resistor.
+Terminals take a potential, a total current or one external resistor. ``contact`` puts an electrical and a thermal
+contact resistance on the whole interface of two regions (``simcase.split_regions``).
 
 The summary holds what the engine gives: temperatures, terminal values, the heat rates through the boundaries, the
 electric power and the energy balance; heat is not divided into Joule, Peltier and Thomson parts. Signs are written
@@ -34,7 +35,8 @@ FIELD_LAYOUTS = {STEADY: "thermoelectric3d-p1-node-tet-regions-v1",
                  TRANSIENT: "thermoelectric3d-p1-node-tet-regions-history-v1"}
 PROPERTIES = ("electrical_conductivity", "thermal_conductivity", "seebeck_coefficient")
 KEYS = ("prescribed_electric_potential", "inward_current", "external_resistor", "prescribed_temperature",
-        "inward_heat_flux", "convection", "initial_temperature", "iteration")
+        "inward_heat_flux", "convection", "contact", "initial_temperature", "iteration")
+CONDUCTANCES = ("electrical_contact_conductance", "thermal_contact_conductance")
 #: the boundary maps and the words a refusal uses for each
 LABELS = {"prescribed_electric_potential": "Fixed potential", "inward_current": "Terminal current",
           "prescribed_temperature": "Fixed temperature", "inward_heat_flux": "Heat flux", "convection": "Convection"}
@@ -51,6 +53,13 @@ SIGNS = {
                     "boundary, so the heat a cooler takes from its cold side is minus the cold boundary's value; the "
                     "Peltier heat at a terminal is included (leads have a Seebeck coefficient of 0)",
     "power_sign": "inward_electric_power: positive enters the model through its terminals; negative for a generator",
+}
+
+#: with a contact, in the summary too
+CONTACT_SIGN = {
+    "contact_sign": "contact_current: positive from the first region of between to the second; contact_heat_rate: the "
+                    "total heat that leaves each side into the contact, half of the contact's Joule heat being released "
+                    "on each side",
 }
 
 #: array name -> (registry quantity or None, location, time axis or None, components)
@@ -71,6 +80,7 @@ STEADY_FIELDS = {
     "reaction_heat_rate": ("reaction_heat_rate", "nodes", None, None),
     "outward_convective_heat_rate": ("outward_convective_heat_rate", "nodes", None, None),
     "outward_prescribed_heat_rate": ("outward_prescribed_heat_rate", "nodes", None, None),
+    "contact_heat_rate": ("contact_heat_rate", "nodes", None, None),                     # with a contact only
 }
 TRANSIENT_FIELDS = {
     **_MESH_FIELDS,
@@ -82,6 +92,7 @@ TRANSIENT_FIELDS = {
     "outward_convective_heat_rate": ("outward_convective_heat_rate", "nodes", "time[1:]", None),
     "outward_prescribed_heat_rate": ("outward_prescribed_heat_rate", "nodes", "time[1:]", None),
     "heat_storage_rate": ("heat_storage_rate", "nodes", "time[1:]", None),
+    "contact_heat_rate": ("contact_heat_rate", "nodes", "time[1:]", None),               # with a contact only
 }
 
 
@@ -134,6 +145,10 @@ def _entry_slots(kind):
            obj("convection"), obj("convection.*"),
            q("convection.*.heat_transfer_coefficient", "heat_transfer_coefficient", required=True),
            q("convection.*.ambient_temperature", "ambient_temperature", required=True),
+           obj("contact"), obj("contact.*"),
+           {"pattern": f"{p}.contact.*.between", "kind": "structural", "forms": ["LIST"], "required": True},
+           {"pattern": f"{p}.contact.*.between[]", "kind": "string"},
+           *(q(f"contact.*.{name}", name, required=True) for name in CONDUCTANCES),
            q("initial_temperature", "initial_temperature", required=True),
            obj("iteration", required=True),
            q("iteration.temperature_tolerance", "temperature_tolerance", required=True),
@@ -143,9 +158,7 @@ def _entry_slots(kind):
            refused("heat_source_density", f"{kind} is heated by its current and its boundaries only"),
            refused("inward_current_density", "give the terminal's total current: inward_current", "E-KEY-UNKNOWN"),
            refused("outward_heat_flux", "inputs are inward_: write inward_heat_flux (positive into the body, so an "
-                                        "outward value is written negated, such as \"-2 W/m^2\")", "E-KEY-UNKNOWN"),
-           refused("contact", f"{kind} does not take contact resistance yet; regions that touch are bonded",
-                   "E-KEY-UNKNOWN")]
+                                        "outward value is written negated, such as \"-2 W/m^2\")", "E-KEY-UNKNOWN")]
     if kind == TRANSIENT:
         steps = f"{p}.inward_current.*"
         out += [{"pattern": f"{steps}.times", "kind": "quantity", "quantity": "time", "forms": ["TA"], "required": True},
@@ -261,6 +274,7 @@ def validate_thermoelectric3d(doc) -> None:
         for key in p.get(group) or {}:
             _check_key(plan, comp, key, f"{path}.{group}.{key}", label)
     _check_terminals(p, path, plan, comp)
+    _check_contacts(p, path, plan)
     if kind == STEADY:
         if not p.get("prescribed_temperature") and not any(
                 c["heat_transfer_coefficient"] > 0 for c in (p.get("convection") or {}).values()):
@@ -322,6 +336,29 @@ def _check_terminals(p, path, plan, comp) -> None:
                 "model", where)
     if not resistor["resistance"] > 0:
         _refuse("resistance must be > 0", f"{path}.external_resistor.resistance", "E-DOMAIN")
+
+
+def _check_contacts(p, path, plan) -> None:
+    taken = {}
+    for name, given in (p.get("contact") or {}).items():
+        where, pair = f"{path}.contact.{name}", given["between"]
+        if len(pair) != 2 or pair[0] == pair[1]:
+            _refuse("a contact lies between two different regions: give [region, region]", f"{where}.between",
+                    "E-VALUE-FORM")
+        for i, region in enumerate(pair):
+            if region not in plan.regions:
+                hint = (" (layers of one material are one region on this mesh; give the material twice, under two "
+                        "names, to separate them)" if plan.route == "extrude" else "")
+                _refuse(f"no region of that name; expected one of {t3.plain(sorted(plan.regions))}{hint}",
+                        f"{where}.between[{i}]", "E-SELECTION-UNKNOWN")
+        other = taken.setdefault(frozenset(pair), name)
+        if other != name:
+            _refuse(f"{other} and {name} lie between the same two regions; one contact holds their whole interface",
+                    f"{where}.between")
+        for key in CONDUCTANCES:
+            if not given[key] > 0:
+                _refuse(f"{key} must be > 0 (a perfect bond is a pair of regions without a contact)", f"{where}.{key}",
+                        "E-DOMAIN")
 
 
 def _check_study(doc, p, path) -> None:
@@ -432,6 +469,51 @@ def solver_inputs(doc, mesh, built):
                                               for r, m in table.items()}
     kwargs["initial_temperature"] = start
     return solve_mesh, kwargs, by_key, {**terminals, **claims}
+
+
+def contact_tags(name, pair):
+    """The solve mesh's tags of a contact's two sides."""
+    return tuple(f"contact:{name}:{region}" for region in pair)
+
+
+def separate(doc, mesh, built, solve_mesh, kwargs, faces):
+    """``(split, kwargs, faces)`` for a document with contacts: the solve mesh with its own nodes on each side of every
+    contact (``split_regions.SplitMesh``) and the engine's arguments and the faces in its numbers."""
+    from .split_regions import split_regions
+    name, p = next(iter(doc.si["physics"].items()))
+    path, contacts = f"physics.{name}", p["contact"]
+    names, regions = list(solve_mesh.region_names), np.asarray(solve_mesh.regions)
+    pairs = {tuple(c["between"]): contact_tags(key, c["between"]) for key, c in contacts.items()}
+    try:
+        split = split_regions(solve_mesh, pairs)
+    except ValueError:
+        for key, c in contacts.items():                    # name the contact whose regions do not meet
+            try:
+                split_regions(solve_mesh, {tuple(c["between"]): contact_tags(key, c["between"])})
+            except ValueError as exc:
+                raise DocumentError(f"{exc}; a contact needs two regions that touch in a face",
+                                    path=f"{path}.contact.{key}.between", code="E-CONTRACT") from exc
+        raise
+    for key, c in contacts.items():
+        a, b = (split.mesh.tagged_faces[tag] for tag in contact_tags(key, c["between"]))
+        common = np.intersect1d(a, b)
+        if common.size:
+            beside = np.unique(regions[np.isin(split.mesh.tets, common).any(axis=1)])
+            third = [names[r] for r in beside if names[r] not in c["between"]]
+            _refuse(f"{t3.plain(third)} is bonded to both {c['between'][0]} and {c['between'][1]} at the edge of this "
+                    "contact, so the two sides cannot differ there. Give "
+                    f"{t3.plain(third)} a contact with one of them too.", f"{path}.contact.{key}")
+    fixed = {}
+    for key, given in t3.prescribed_faces(doc, mesh, built).items():
+        fixed.update(dict.fromkeys(np.unique(split.faces(given)).tolist(), float(p["prescribed_temperature"][key])))
+    fixed = dict(sorted(fixed.items()))
+    start = np.asarray(kwargs["initial_temperature"])[split.source]
+    if p["type"] == TRANSIENT:
+        start = np.full(split.mesh.num_nodes, float(p["initial_temperature"]))
+        start[list(fixed)] = list(fixed.values())
+    kwargs = {**kwargs, "prescribed_temperature": fixed, "initial_temperature": start,
+              **{q: {contact_tags(key, c["between"]): float(c[q]) for key, c in contacts.items()} for q in CONDUCTANCES}}
+    return split, kwargs, {key: split.faces(given) for key, given in faces.items()}
 
 
 def _check_fixed(doc, mesh, table, by_key, path) -> None:
@@ -549,6 +631,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     _check_electric_anchors(doc, solve_mesh, route, kwargs, faces)
     if not transient:
         t3.check_anchors(doc, solve_mesh, route, kwargs)
+    split = None
+    if doc.sole_physics()[1].get("contact"):
+        split, kwargs, faces = separate(doc, mesh, built, solve_mesh, kwargs, faces)
+        solve_mesh = split.mesh
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
@@ -562,7 +648,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                 f"{RESIDUAL_LIMIT:g}: the values are too far apart in size for the solve to keep its digits.",
                 "study.time" if transient else f"physics.{next(iter(doc.si['physics']))}")
     result = (TransientThermoelectric3DRunResult if transient else Thermoelectric3DRunResult)(
-        doc, mesh, solution, route, kwargs, by_key, faces, {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built)
+        doc, mesh, solution, route, kwargs, by_key, faces, {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built,
+        split)
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.lines()]
     result.log = log_lines_03(doc, printed)
@@ -576,15 +663,19 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
 
 class Thermoelectric3DRunResult:
     """The result of a ``thermoelectric.steady3d`` run: the mesh, galerkin's ``SteadyThermoelectric3DResult`` as
-    ``solution``, the route and the engine's arguments."""
+    ``solution``, the route and the engine's arguments. With a contact ``mesh`` holds a node on each side of it, and
+    ``bonded_mesh`` is the mesh as it was generated; without one they are the same mesh."""
 
     result_format = RESULT_FORMATS[STEADY]
     field_layout = FIELD_LAYOUTS[STEADY]
     fields = STEADY_FIELDS
     heat_rate_rule = t3.HEAT_RATE_RULE
 
-    def __init__(self, doc, mesh, solution, route, inputs, by_key, faces, timings, built=None):
-        self.doc, self.mesh, self.solution, self.route, self.inputs = doc, mesh, solution, route, inputs
+    def __init__(self, doc, mesh, solution, route, inputs, by_key, faces, timings, built=None, split=None):
+        self.doc, self.bonded_mesh, self.solution, self.route, self.inputs = doc, mesh, solution, route, inputs
+        self.split, self.mesh = split, mesh if split is None else split.mesh
+        if split is None:
+            self.fields = {k: v for k, v in self.fields.items() if k != "contact_heat_rate"}
         self.by_key, self.faces, self.timings, self.built = by_key, faces, timings, built
         self.log = []
 
@@ -627,8 +718,10 @@ class Thermoelectric3DRunResult:
         series = reaction.ndim == 2
         T = np.asarray(self.solution.temperature)
         T = T[1:] if series else T[None]
+        if self.split is not None:
+            reaction = self.split.gather(reaction)
         out = {key: -np.asarray(value) for key, value in
-               t3.fixed_heat_rates(self.doc, self.mesh, self.built, self.by_key, reaction).items()}
+               t3.fixed_heat_rates(self.doc, self.bonded_mesh, self.built, self.by_key, reaction).items()}
         nodes = np.asarray(self.mesh.nodes)
         for kind in ("inward_heat_flux", "convection"):
             for key, given in (p.get(kind) or {}).items():
@@ -658,11 +751,44 @@ class Thermoelectric3DRunResult:
                "outward_heat_rate_by_boundary": self.outward_heat_rate_by_boundary()}
         if self.inputs.get("external_resistor"):
             out["resistor_power"] = s.resistor_power
+        if self.split is not None:
+            out["contact_joule_power"] = s.contact_joule_power
         if series:
             out["heat_storage_rate"] = total(s.heat_storage_rate)
         out.update(heat_rate_imbalance=s.heat_rate_imbalance,
                    relative_conservation_residual=s.relative_conservation_residual,
                    iteration_count=s.iteration_count if series else len(s.history))
+        return out
+
+    def contacts(self) -> dict:
+        """Per contact: its area (m^2), ``contact_current`` (A, from the first region of ``between`` to the second) and
+        per side the lowest, highest and area-averaged temperature (K) and ``contact_heat_rate``, the total heat
+        leaving the side into the contact (W); the engine gives that heat per node, so it is left out where a node
+        belongs to two contacts. In a transient the current and the heat have one value per interval, the temperatures one per time."""
+        _name, p = self._entry()
+        T, heat, nodes = np.asarray(self.temperature), np.asarray(self.solution.contact_heat_rate), self.mesh.nodes
+        out = {}
+        for key, given in (p.get("contact") or {}).items():
+            tags = contact_tags(key, given["between"])
+            sides = {region: self.mesh.tagged_faces[tag] for region, tag in zip(given["between"], tags)}
+            points = nodes[sides[given["between"][0]]]
+            area = 0.5 * np.linalg.norm(np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]), axis=1)
+            entry = {"area": float(area.sum()), "contact_current": self.solution.contact_current[tags], "sides": {}}
+            for region, faces in sides.items():
+                here = np.unique(faces)
+                entry["sides"][region] = {
+                    "minimum_temperature": T[..., here].min(axis=-1),
+                    "maximum_temperature": T[..., here].max(axis=-1),
+                    "mean_temperature": T[..., faces].mean(axis=-1) @ area / area.sum()}
+            out[key] = entry
+        owners = np.zeros(self.mesh.num_nodes, dtype=int)
+        used = {(key, region): np.unique(self.mesh.tagged_faces[tag]) for key, given in (p.get("contact") or {}).items()
+                for region, tag in zip(given["between"], contact_tags(key, given["between"]))}
+        for here in used.values():
+            owners[here] += 1
+        for (key, region), here in used.items():
+            if np.all(owners[here] == 1):
+                out[key]["sides"][region]["contact_heat_rate"] = heat[..., here].sum(axis=-1)
         return out
 
     def lines(self) -> list:
@@ -677,7 +803,7 @@ class Thermoelectric3DRunResult:
 
     #: how a balance key's numbers are named in the registry
     _QUANTITY = {"terminal_electric_potential": "electric_potential", "outward_heat_rate_by_boundary": "outward_heat_rate",
-                 "resistor_power": "joule_power"}
+                 "resistor_power": "joule_power", "contact_joule_power": "joule_power", "contact_current": "current"}
 
     def _balance_summary(self) -> dict:
         from . import results_common
@@ -692,6 +818,21 @@ class Thermoelectric3DRunResult:
                     else results_common.value_object(float(v), quantity)
             out[key] = {k: entry(v) for k, v in value.items()} if isinstance(value, dict) else entry(value)
         return out
+
+    def _contact_summary(self) -> dict:
+        from . import results_common
+        _name, p = self._entry()
+
+        def entry(key, value):
+            quantity = self._QUANTITY.get(key, key)
+            return results_common.tagged_array(np.asarray(value).tolist(), quantity) if np.ndim(value) \
+                else results_common.value_object(float(value), quantity)
+        return {key: {"between": list(p["contact"][key]["between"]),
+                      **{q: entry(q, p["contact"][key][q]) for q in CONDUCTANCES},
+                      **{q: entry(q, found[q]) for q in ("area", "contact_current")},
+                      "sides": {region: {q: entry(q, v) for q, v in side.items()}
+                                for region, side in found["sides"].items()}}
+                for key, found in self.contacts().items()}
 
     def _history(self) -> dict:
         from .results_common import value_object as vo
@@ -733,9 +874,9 @@ class Thermoelectric3DRunResult:
                                   "volume": vo(float(volumes[self.mesh.regions == i].sum()), "volume")}
                               for i, r in enumerate(self.mesh.region_names)},
                   "materials": {m: {k: material(k, v) for k, v in spec.items()} for m, spec in materials.items()},
-                  **SIGNS, "heat_rate_rule": self.heat_rate_rule,
+                  **SIGNS, **(CONTACT_SIGN if self.split is not None else {}), "heat_rate_rule": self.heat_rate_rule,
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
-                           "boundary_tags": sorted(self.mesh.tagged_faces)},
+                           "boundary_tags": sorted(self.bonded_mesh.tagged_faces)},
                   "initial_temperature": vo(p["initial_temperature"], "initial_temperature"),
                   "iteration": {"temperature_tolerance": vo(p["iteration"]["temperature_tolerance"],
                                                             "temperature_tolerance"),
@@ -755,6 +896,8 @@ class Thermoelectric3DRunResult:
                                     for k, c in p["convection"].items()}
         result.update(self._history())
         result["balance"] = self._balance_summary()
+        if self.split is not None:
+            result["contact"] = self._contact_summary()
         result["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(result)            # finite JSON only
         return result
@@ -818,6 +961,8 @@ def summary_thermoelectric3d(doc) -> str:
     if p.get("external_resistor"):
         out.append(f"  external_resistor {_authored(doc, f'{where}.external_resistor.resistance')} between "
                    + " and ".join(p["external_resistor"]["boundaries"]))
+    for key, given in (p.get("contact") or {}).items():
+        out.append(f"  contact {key} between {' and '.join(given['between'])}")
     if p.get("convection"):
         out.append(f"  convection on {t3.plain(sorted(p['convection']))}")
     out.append("  other exterior faces electrically and thermally insulating")
