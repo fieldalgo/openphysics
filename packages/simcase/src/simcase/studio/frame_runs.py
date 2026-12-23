@@ -23,7 +23,8 @@ base64: the galerkin nodes (float64, m) and members (int32 ends, document member
 local axes (float64, rows x̂ ŷ ẑ); for a static run (and a buckling run's prestress normal force) every station
 array the page shows or draws, float64: ``position``, ``station_displacement``, ``station_rotation`` and the six section
 forces, with the nodal displacement, rotation, reactions, applied loads and spring forces; for modes and buckling the
-factors (float64) and the shape vectors (float32, drawn only). ``result_sha256`` is the SHA-256 of every full-precision
+factors (float64) and the shape vectors (float32, drawn only). ``warnings`` (``run_warnings``) holds every warning of
+the document, and is absent without one. ``result_sha256`` is the SHA-256 of every full-precision
 result array.
 """
 from __future__ import annotations
@@ -44,6 +45,7 @@ from fastapi.responses import JSONResponse
 
 from simcase import Document, DocumentError, frame_member_axes, frame_model
 
+from . import run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
 from .child_end import stop
 
@@ -275,7 +277,7 @@ def record_body(result) -> dict:
         if kind == BUCKLING:
             out["prestress_normal_force"] = {"shape": list(a["normal_force"].shape),
                                              "values": b64(a["normal_force"], "f8")}
-    return out
+    return run_warnings.add(out, run_warnings.of(result))
 
 
 def record_text(record) -> str:

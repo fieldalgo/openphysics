@@ -4,6 +4,7 @@
 // source (the opened file's text, or null), runs: [studio-frame-run-v1 record]}. A session holding a kind this Studio
 // does not run is refused in its own words.
 import {sessionJson,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
+import {isWarnings} from './workspace-warnings.mjs';
 import {RECORD,TYPES,isRecord} from './workspace-frame.mjs';
 
 export const FRAME_APPLICATION='frames';
@@ -20,6 +21,7 @@ function checkKind(kind){
 function checkRecord(r,i){
  if(!isRecord(r))fail(`Run ${i+1} of the frames session is not a ${RECORD} record.`);
  checkKind(r.kind);
+ if('warnings' in r&&!isWarnings(r.warnings))fail(`Run ${i+1} has warnings that are not a list of them.`);
 }
 export function writeFrameSession(document,runs=[],source=null){
  if(!isObject(document))fail('The frames session has no document.');
