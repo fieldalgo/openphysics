@@ -1041,8 +1041,8 @@ None of these is open; section 15.8 holds the questions of second-order elements
 solves `structural` and `thermo_structural` studies at 2 on ten-node tetrahedra (sections 15.2 to 15.5),
 refuses the combinations of section 15.3 with `CAD_ELEMENT_ORDER` and applies the limits of section 15.6.
 Studio's study panel sets the order and shows its counts, notes and refusals. The ten-node VTU and XDMF export and the
-summary's `element_order` pair are built (section 15.5). Not built yet: the order 2 counts in Studio's estimate
-before a run (section 15.6). The user approved second-order elements for the CAD path on
+summary's `element_order` pair are built (section 15.5), and so are the order 2 counts in Studio's estimate before a
+run (section 15.6). The user approved second-order elements for the CAD path on
 2026-12-22 ("start with second-order elements"). Version 11 section 8 ("tetrahedra are linear (P1)") still holds for every study without
 the key; this section changes it only where `element_order` is 2.
 
@@ -1298,8 +1298,14 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   29 GB by the model, 1,742 MB measured). A reader shows it as such, beside `memory_iterative_mb`, the memory
   when the iteration is accepted. That term never refuses: `memory_mb` exceeds the limit only by the structure's
   line, as before. Otherwise neither key is given, and every
-  existing key keeps its value. Studio's study panel shows the ratio before a mesh and the unknowns after one; its
-  estimate before a run does not show the order 2 counts yet.
+  existing key keeps its value. Studio's study panel shows the ratio before a mesh and the unknowns after one. Its
+  estimate before a run of a study at `element_order` 2 shows the route's order 2 counts (`unknowns`,
+  `quadratic_nodes`, `limits.unknowns`) and each solver path's memory, and beside them the route's answer for the same
+  study at order 1 (its memory and time, or that it would be refused too), asked of the route with that study's
+  `element_order` and `element_shape` left out and the document unchanged. Where the order 2 run is refused
+  `CAD_MESH_LIMIT` and the order 1 run is not, Studio offers to solve at order 1: one edit, `element_order` 1, undone
+  in one step, which also clears `element_shape` (section 15.1). The refusal's code and words are unchanged, and
+  every figure shown is the route's.
 
 ### 15.7 Who changes what
 
