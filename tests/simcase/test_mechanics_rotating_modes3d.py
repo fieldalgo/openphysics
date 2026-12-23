@@ -11,6 +11,8 @@ Registered before the implementation (2026-12-23), thresholds never loosened:
   direction, the stationary frame rebuilt from the saved mode shape 1e-9, growth rates 5 %.
 - RM7: a blade bent by its spin, "large" within 1 % of the beam; "small" warns and names the speed.
 - RM9: at rest the frequencies of the prestressed solve, 1e-9. RM10: units, 1e-9.
+- RM12 to RM17 (registered 2026-12-23, before the check was written): a static state that has buckled on its own supports,
+  and a support that is let go, are reported; a shaft above its critical speed is not.
 - the refusals, by code and path.
 
 RM8 is in test_crosscheck_skfem_rotating_modes3d_documents.py.
@@ -364,6 +366,83 @@ def test_rm10_the_units_of_the_document_do_not_change_the_result():
                 np.abs(ours.critical_angular_velocity / given.critical_angular_velocity - 1).max())
     print(f"RM10: {error:.2e}")
     assert error <= 1e-9
+
+
+# ----------------------------------------------------------------------------- RM12 to RM17: the static state itself
+
+UNSTABLE, RELEASED = "W-PRESTRESS-UNSTABLE", "W-PRESTRESS-SUPPORT-RELEASED"
+AREA, INERTIA = B * B, B ** 4 / 12
+
+
+def codes(result):
+    return [d.code for d in result.doc.diagnostics if d.severity == "warning"]
+
+
+def pressed(stress, order=2, form="small", omega=(0.0, 100.0 / 3 * np.pi), **entry):
+    """The 200 mm bar pressed (negative ``stress``, Pa) as a cantilever, then held at both ends and spun about its axis."""
+    data = rotor(poisson=0.3, element_order=order, axisymmetric_rotor=None, static_deformation=form,
+                 supports={"z0": "fixed", "z1": "fixed"}, prestress_supports={"z0": "fixed"},
+                 traction={"z1": ["0 Pa", "0 Pa", f"{float(stress)!r} Pa"]}, angular_velocity=speeds(*omega), mode_count=2, **entry)
+    component = data["geometry"]["components"]["rotor"]
+    component["domain"]["zmax"] = 200
+    component["features"][0]["layers"][0]["thickness"] = 200
+    return data
+
+
+def test_rm12_a_bar_that_buckled_before_it_was_held_is_reported():
+    """Euler: the cantilever buckles at (2 n - 1)^2 pi^2 E I / (4 L^2), 103 and 925 MPa, once in each bending plane."""
+    euler = np.pi ** 2 * E * INERTIA / (4 * 0.2 ** 2) / AREA
+    assert euler < 600e6 < 9 * euler
+    result = solved(pressed(-600e6))
+    found, = [d for d in result.doc.diagnostics if d.code == UNSTABLE]
+    assert found.path == P0 + ".prestress_supports" and "2 unstable modes" in found.message
+    assert [row["unstable_static_modes"] for row in result.summary()["speeds"]] == [2, 2]
+
+
+def test_rm13_the_count_starts_at_the_load_of_a_buckling_document():
+    buckling = pressed(-1e8, order=1)
+    p = buckling["physics"]["rotor"]
+    buckling["physics"]["rotor"] = {"type": "mechanics.buckling3d", "supports": p["prestress_supports"],
+                                    "traction": p["traction"], "mode_count": 1, "element_order": 1}
+    critical = 1e8 * float(solved(buckling).load_factor[0])
+    below, above = (solved(pressed(-critical * (1 + d), order=1, omega=(0.0,))) for d in (-1e-6, 1e-6))
+    assert below.response.unstable_static_modes.tolist() == [0] and UNSTABLE not in codes(below)
+    assert above.response.unstable_static_modes[0] >= 1 and UNSTABLE in codes(above)
+    accepted = solved(pressed(-critical * (1 + 1e-6), order=1, omega=(0.0,), accept={UNSTABLE: "looked at"}))
+    assert [d.acknowledged for d in accepted.doc.diagnostics if d.code == UNSTABLE] == ["looked at"]
+
+
+def test_rm14_a_shaft_above_its_critical_speed_has_not_buckled(overhung):
+    """K + K_sigma - K_c has negative eigenvalues there, K + K_sigma has none."""
+    _critical, result = overhung
+    same = solved(rotor(angular_velocity=speeds(*result.angular_velocity), critical_speed_count=2,
+                        prestress_supports={"z0": "fixed"}))
+    assert same.response.unstable_static_modes.tolist() == [0, 0, 0] == result.response.unstable_static_modes.tolist()
+    assert same.critical.unstable_static_modes.tolist() == [0, 0] and not codes(same)
+    np.testing.assert_allclose(same.frequency, result.frequency, rtol=1e-12)
+    np.testing.assert_allclose(same.critical_angular_velocity, result.critical_angular_velocity, rtol=1e-12)
+
+
+@pytest.mark.parametrize("stress", [-150e6, -600e6])
+def test_rm15_the_large_form_does_not_keep_a_buckled_bar_silently(stress):
+    """Newton can stay on the straight bar, an equilibrium that it cannot keep. (Linear tetrahedra lock: theirs buckles at
+    179 MPa, not 103.)"""
+    try:
+        result = solved(pressed(stress, form="large", omega=(0.0,)))
+    except DocumentError as exc:
+        print(f"RM15 {stress:.0f}: refused")
+        assert exc.code == "E-DOMAIN" and "static equilibrium" in str(exc)
+    else:
+        print(f"RM15 {stress:.0f}: {result.response.unstable_static_modes} unstable")
+        assert UNSTABLE in codes(result)
+
+
+def test_rm17_a_support_of_the_static_solve_that_is_let_go():
+    data = rotor(size="10 mm", element_order=1, angular_velocity="3000 rpm", prestress_supports={"z0": "fixed", "z1": "fixed"})
+    result = solved(data)
+    found, = [d for d in result.doc.diagnostics if d.code == RELEASED]
+    assert found.path == P0 + ".prestress_supports" and "z1: x, y, z" in found.message
+    assert P0 + ".supports.z1" in [d.path for d in result.doc.diagnostics if d.code == "I-DEFAULT-BOUNDARY"]
 
 
 # ----------------------------------------------------------------------------- the summary
