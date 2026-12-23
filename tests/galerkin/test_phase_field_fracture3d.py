@@ -398,7 +398,7 @@ def test_a_poisson_ratio_near_one_half_warns_of_locking():
 
 # ------------------------------------------------------------------ the planar re-review: hysteresis and separation
 @pytest.mark.parametrize("model", ["AT1", "AT2"])
-@pytest.mark.parametrize("damage_tolerance", [1e-10])                # the planar failing case
+@pytest.mark.parametrize("damage_tolerance", [1e-10, pytest.param(1e-8, marks=pytest.mark.slow)])
 @pytest.mark.parametrize("path", [[1, 0.5, 1], [1, 0, -1], [0.5, 1, 1]])
 def test_a_plate_held_in_y_and_z_on_both_sides_follows_reloaded_and_reversed_paths(model, damage_tolerance, path):
     """The 3D analogue of the planar plate held on both sides: damage concentrates near the held edges, where
