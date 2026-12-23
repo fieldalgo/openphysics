@@ -170,7 +170,7 @@ def mos(oxide_h, near_h, far_h, height, gates, eps_oxide=3.9, phi_ms="0 V", life
     si = material(electron_lifetime=lifetime, hole_lifetime=lifetime)
     physics = {"recombination": ["srh"], "insulator_regions": ["oxide"],
                "doping": {"background": doping(0, 1e23), "near": doping(0, 1e23)},
-               "contacts": {"gate": {"type": "gate", "boundary": "left", "work_function_difference": phi_ms,
+               "contacts": {"gate": {"type": "gate", "boundary": "left", "gate_work_function_from_midgap": phi_ms,
                                      "voltage": {"unit": "V", "values": list(gates)}},
                             "body": {"type": "ohmic", "boundary": "right", "voltage": "0 V"}}}
     tree = document({"xmin": 0, "xmax": 1.01e-6, "ymin": 0, "ymax": height},
@@ -452,7 +452,7 @@ def ohmic_on_oxide():
     tree = mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.0])
     gate = tree["physics"]["dev"]["contacts"]["gate"]
     gate["type"] = "ohmic"
-    del gate["work_function_difference"]
+    del gate["gate_work_function_from_midgap"]
     return tree
 
 
@@ -463,7 +463,7 @@ def gate_on_silicon():
     comp["features"].append({"name": "top_seg", "type": "segment", "points": [[5e-7, 1e-9], [6e-7, 1e-9]]})
     comp["boundary_tags"] = [{"tag": "top_pad", "select": {"boundary": {"feature": "top_seg"}}}]
     tree["physics"]["dev"]["contacts"]["top_gate"] = {"type": "gate", "boundary": "top_pad",
-                                                      "work_function_difference": "0 V", "voltage": "0 V"}
+                                                      "gate_work_function_from_midgap": "0 V", "voltage": "0 V"}
     return tree
 
 
@@ -522,8 +522,11 @@ REFUSALS = {
     "no_recombination": (lambda: edit(pn(), P + ["recombination"], delete=True), "E-KEY-MISSING",
                          "physics.dev.recombination"),
     "no_work_function": (lambda: edit(mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.0]),
-                                      C + ["gate", "work_function_difference"], delete=True),
-                         "E-KEY-MISSING", "physics.dev.contacts.gate.work_function_difference"),
+                                      C + ["gate", "gate_work_function_from_midgap"], delete=True),
+                         "E-KEY-MISSING", "physics.dev.contacts.gate.gate_work_function_from_midgap"),
+    "old_work_function_key": (lambda: edit(mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.0]),
+                                           C + ["gate", "work_function_difference"], "0 V"),
+                              "E-KEY-UNKNOWN", "physics.dev.contacts.gate.work_function_difference"),
     "no_region_doping": (lambda: edit(pn(), P + ["doping", "n_side"], delete=True), "E-KEY-MISSING",
                          "physics.dev.doping.n_side"),
     "no_lifetime": (lambda: pn(recombination=["srh"]), "E-KEY-MISSING", "materials.si.electron_lifetime"),
@@ -617,3 +620,27 @@ def test_a_segment_that_is_a_whole_side_may_keep_the_side_s_name():
     comp["boundary_tags"].append({"tag": "left", "select": {"boundary": {"feature": "left_seg"}}})
     g = grid(Document.from_dict(tree))
     assert g.spans["left"] == ("left", 0, len(g.y) - 1)
+
+
+# ----------------------------------------------------------------------------- the gate's work-function reference
+
+@pytest.mark.parametrize("body", ["p", "n"])
+def test_the_flat_band_is_at_the_midgap_work_function_plus_the_bulk_potential(body):
+    """A 1e17 cm^-3 body under a 10 nm oxide: with gate_work_function_from_midgap = phi_ms - psi_bulk for a
+    textbook phi_ms of -0.3 V (p) or +0.3 V (n), the bands are flat (surface potential = bulk potential within
+    1e-6 V) at V_g = phi_ms, that is at gate_work_function_from_midgap + psi_bulk."""
+    ni, n_doping = 1e16, 1e23
+    net = -n_doping if body == "p" else n_doping
+    psi_bulk = k * 300.0 / e * math.asinh(net / (2 * ni))
+    phi_ms = -0.3 if body == "p" else 0.3
+    from_midgap = phi_ms - psi_bulk
+    tree = mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [phi_ms], phi_ms=f"{from_midgap!r} V")
+    if body == "n":
+        tree["physics"]["dev"]["doping"] = {"background": doping(n_doping, 0), "near": doping(n_doping, 0)}
+    result = run(Document.from_dict(tree), verbose=False)
+    psi = result.sweep.results[0].electric_potential
+    nodes = result.mesh.nodes
+    surface = psi[np.isclose(nodes[:, 0], 1e-8, rtol=0, atol=1e-15)].mean()
+    far = psi[np.isclose(nodes[:, 0], 1.01e-6, rtol=0, atol=1e-15)].mean()
+    assert abs(surface - far) <= 1e-6, (body, surface - far)
+    assert abs(far - psi_bulk) <= 1e-6
