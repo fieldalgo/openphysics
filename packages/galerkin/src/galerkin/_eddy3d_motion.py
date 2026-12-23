@@ -70,6 +70,7 @@ class Motion:
     vertex_velocity: np.ndarray   # (T, 4, 3) m/s, zero where at rest
     interface_flux: list          # per entry: the largest |v . n| ratio found on its interface faces
     is_zero: bool                 # every velocity is exactly zero: the motional assembly is skipped
+    origins: tuple = ()           # per entry: the torque origin (the axis point; the origin for a translation)
 
 
 def _vector(value, name):
@@ -133,6 +134,7 @@ def check_motion(mesh: Mesh3D, motion, sigma: np.ndarray) -> Motion:
     body = np.full(T, -1)
     vel = np.zeros((T, 4, 3))
     fluxes = []
+    origins = []
     p = mesh.nodes
     for k, m in enumerate(entries):
         if not isinstance(m, (Translation, Rotation)):
@@ -157,6 +159,7 @@ def check_motion(mesh: Mesh3D, motion, sigma: np.ndarray) -> Motion:
         if isinstance(m, Translation):
             v = _vector(m.velocity, f"motion[{k}].velocity")
             vel[mask] = v
+            origins.append(np.zeros(3))
             speed = float(np.linalg.norm(v))
             ratio = np.zeros(len(faces))
             if speed > 0 and len(faces):
@@ -175,6 +178,7 @@ def check_motion(mesh: Mesh3D, motion, sigma: np.ndarray) -> Motion:
                 raise ValueError(f"motion[{k}].angular_velocity must be finite")
             w = omega * axis / length
             vel[mask] = np.cross(w, x - x0)
+            origins.append(x0)
             ratio = np.zeros(len(faces))
             limit = np.zeros(len(faces))
             if omega != 0 and len(faces):
@@ -196,7 +200,7 @@ def check_motion(mesh: Mesh3D, motion, sigma: np.ndarray) -> Motion:
                              "revolution about the axis")
         fluxes.append(float(ratio.max(initial=0.0)))
     moving = body >= 0
-    return Motion(moving, body, vel, fluxes, bool(not np.any(vel)))
+    return Motion(moving, body, vel, fluxes, bool(not np.any(vel)), tuple(origins))
 
 
 def motional_matrix(space: EdgeSpace3D, sigma: np.ndarray, motion: Motion) -> sp.csr_array:
@@ -243,3 +247,99 @@ def peclet_numbers(mesh: Mesh3D, sigma: np.ndarray, mu: np.ndarray, motion: Moti
     h = proj.max(axis=1) - proj.min(axis=1)
     pe[t] = mu[t] * sigma[t] * vmax * h / 2.0
     return pe
+
+
+class MovingConductorPecletWarning(UserWarning):
+    """A moving conductor solved with element Peclet numbers above 1 (``accept_peclet=True``)."""
+
+
+def peclet_check(mesh: Mesh3D, pe: np.ndarray, motion: Motion, accept: bool) -> dict:
+    """Refuse max Pe > 1 unless ``accept``; then warn. Returns the numbers for ``motion_info``."""
+    import warnings
+    worst = float(pe.max(initial=0.0))
+    above = int(np.count_nonzero(pe > 1.0))
+    info = {"peclet_max": worst, "peclet_above_one": above, "peclet_accepted": bool(above and accept)}
+    if above:
+        t = int(np.argmax(pe))
+        text = (f"moving conductor: the element Peclet number mu sigma |v| h / 2 reaches {worst:.3g} "
+                f"({above} of {int(np.count_nonzero(motion.moving))} moving tetrahedra above 1; the worst at "
+                f"{np.array2string(mesh.nodes[mesh.tets[t]].mean(axis=0), precision=4)}): the Galerkin solution "
+                f"oscillates and its drag can be far off while other quantities look converged. Refine along the "
+                f"motion by a factor {worst:.3g} there")
+        if not accept:
+            raise ValueError(text + ", or pass accept_peclet=True to solve anyway")
+        warnings.warn(text, MovingConductorPecletWarning, stacklevel=3)
+    return info
+
+
+def steady_operators(space: EdgeSpace3D, sigma: np.ndarray, motion: Motion | None):
+    """The node operators of the steady (omega = 0) A-phi system over all nodes, exact:
+    D_nj = int sigma (v x curl W_j) . grad lam_n dV (N, E) and L_nm = int sigma grad lam_n . grad lam_m dV (N, N)."""
+    mesh = space.mesh
+    N, E = mesh.num_nodes, space.num_edges
+    t = np.flatnonzero(sigma > 0)
+    g, vol = tet_gradients(mesh)
+    g, vol, s = g[t], vol[t], space.signs[t]
+    w = (sigma[t] * vol)
+    L = np.einsum("t,tad,tbd->tab", w, g, g)
+    rows = np.repeat(mesh.tets[t], 4, axis=1).ravel()
+    cols = np.tile(mesh.tets[t], (1, 4)).ravel()
+    Lm = sp.coo_array((L.ravel(), (rows, cols)), shape=(N, N)).tocsr()
+    Lm.sum_duplicates()
+    if motion is None or motion.is_zero:
+        return sp.csr_array((N, E)), Lm
+    vbar = motion.vertex_velocity[t].mean(axis=1)                    # int v dV = V v(centroid): v is linear
+    c = _curls(g, s)
+    vxc = np.cross(vbar[:, None, :], c)                              # (n, 6, 3)
+    D = np.einsum("t,tad,tjd->taj", w, g, vxc)                       # (n, 4 nodes, 6 edges)
+    rows = np.repeat(mesh.tets[t], 6, axis=1).ravel()
+    cols = np.tile(space.tet_edges[t], (1, 4)).ravel()
+    Dm = sp.coo_array((D.ravel(), (rows, cols)), shape=(N, E)).tocsr()
+    Dm.sum_duplicates()
+    return Dm, Lm
+
+
+def body_quantities(space: EdgeSpace3D, sigma: np.ndarray, motion: Motion, a: np.ndarray, e: np.ndarray,
+                    origins, steady: bool):
+    """Per moving body and column: loss, Lorentz force and Lorentz torque (about ``origins[k]``), and the loss of
+    every conducting tetrahedron, all with J = sigma (E + v x B) and the degree-2 four-point rule (exact: J and the
+    lever arm are linear on each tetrahedron). ``steady``: real DC fields (no factor 1/2); otherwise peak phasors,
+    time averages 1/2 Re(...)."""
+    mesh = space.mesh
+    t = np.flatnonzero(sigma > 0)
+    nb = len(origins)
+    k = a.shape[1]
+    loss_all = np.zeros(k)
+    force = np.zeros((nb, 3, k))
+    torque = np.zeros((nb, 3, k))
+    loss = np.zeros((nb, k))
+    if not len(t):
+        return loss, force, torque, loss_all
+    g, vol = tet_gradients(mesh)
+    g, vol, s = g[t], vol[t], space.signs[t]
+    te = space.tet_edges[t]
+    B = np.einsum("tek,ted->tdk", a[te], _curls(g, s))                # (n, 3, k), constant per tetrahedron
+    x = mesh.nodes[mesh.tets[t]]
+    v = motion.vertex_velocity[t] if motion is not None else np.zeros((len(t), 4, 3))
+    body = motion.body[t] if motion is not None else np.full(len(t), -1)
+    factor = 1.0 if steady else 0.5
+    rule = np.full((4, 4), 0.1381966011250105) + np.eye(4) * (0.5854101966249685 - 0.1381966011250105)
+    for lam in rule:
+        W = (lam[_I][None, :, None] * g[:, _J, :] - lam[_J][None, :, None] * g[:, _I, :]) * s[:, :, None]
+        E = np.einsum("tek,ted->tdk", e[te], W)                      # (n, 3, k)
+        vq = np.einsum("k,tkd->td", lam, v)
+        J = sigma[t][:, None, None] * (E + np.cross(vq[:, :, None], B, axis=1))
+        q = 0.25 * vol
+        p = q[:, None] * np.real(np.einsum("tdk,tdk->tk", J, np.conj(J))) / sigma[t][:, None]
+        loss_all += factor * p.sum(axis=0)
+        JxB = np.real(np.cross(J, np.conj(B), axis=1))               # (n, 3, k)
+        xq = np.einsum("k,tkd->td", lam, x)
+        for b in range(nb):
+            sel = body == b
+            if not sel.any():
+                continue
+            loss[b] += factor * p[sel].sum(axis=0)
+            force[b] += factor * np.einsum("t,tdk->dk", q[sel], JxB[sel])
+            arm = xq[sel] - origins[b]
+            torque[b] += factor * np.einsum("t,tdk->dk", q[sel], np.cross(arm[:, :, None], JxB[sel], axis=1))
+    return loss, force, torque, loss_all
