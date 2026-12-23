@@ -14,6 +14,7 @@ section points. The material stays linear elastic. See ``docs/packages/simcase/f
 from __future__ import annotations
 
 import math
+import re
 import time
 import warnings
 
@@ -57,6 +58,15 @@ MOMENT_WORDS = ("only fixed-axis moments in planar models are supported (all nod
 PLANAR_TOLERANCE = 1e-9
 #: the engine's two jump warnings of a load-controlled step (a jump in the increment per unit load, a secant check)
 _JUMPS = ("the displacement increment per unit load factor is", "the path jumped")
+#: the engine's words for critical-point indicators that changed in a load-controlled step
+_INDICATORS = "the critical-point indicators changed since load factor"
+#: the engine's words for a critical point whose bisection stopped before the engine's placement tolerance
+_UNPLACED = "could not be placed to"
+#: the engine's words for an arc-length path out of max_steps before its stop condition (E-PATH-STOPPED here)
+_MAX_STEPS = "arc-length steps at load factor"
+_INDICATOR_WORDS = re.compile(r"since load factor (?P<a>\S+) \(negative eigenvalues of the symmetric tangent "
+                              r"(?P<na>-?\d+) -> (?P<nb>-?\d+), sign of det K (?P<sa>-?\d+) -> (?P<sb>-?\d+)\)")
+_UNPLACED_WORDS = re.compile(r"^after step (?P<after>\d+): .*? by bisection \((?P<why>.*)\); the bracket reached")
 #: the engine's words for a frame that is a mechanism before the path starts (solve_frame_3d's mechanism test)
 _MECHANISM = "the frame is a mechanism or not supported enough"
 
@@ -439,22 +449,58 @@ def run_frame_large(doc, verbose=True):
 
 # ----------------------------------------------------------------------------- warnings
 
-def _jumps(doc, result):
-    """``[(k, load factor, engine message)]`` of the engine's jump warnings, k the index in ``path.load_factors``."""
-    if result.inputs["control"] != "load":
-        return []
+def _load_factor_index(result, message, used):
+    """k in ``path.load_factors`` of an engine message that starts "load factor <λ>:" (not in ``used``), or None."""
+    if result.inputs["control"] != "load" or not message.startswith("load factor "):
+        return None
     factors = [float(v) for v in result.inputs["load_factors"]]
-    out, used = [], set()
+    text = message[len("load factor "):].split(":", 1)[0]
+    return next((i for i, v in enumerate(factors) if f"{v:.9g}" == text and i not in used), None)
+
+
+def _engine_warnings(result):
+    """Every engine warning, in the engine's order, as ``(what, k or None, engine message)``: what is "rate" or
+    "secant" (the two jump warnings of a load-controlled step), "indicators" (critical-point indicators that changed
+    in a load-controlled step), "unplaced" (a critical point not placed to the engine's tolerance; k its index in
+    ``critical_points()``), "max_steps" (arc length out of steps before its stop condition: E-PATH-STOPPED) or
+    "other" (words this kind does not know). k of the load-controlled ones is the index in ``path.load_factors``."""
+    out, used = [], {"rate": set(), "secant": set(), "indicators": set()}
+    points = result.critical_points()
+    placed = set()
     for message in result.solved.warnings:
-        if not any(j in message for j in _JUMPS) or not message.startswith("load factor "):
-            continue
-        text = message[len("load factor "):].split(":", 1)[0]
-        k = next((i for i, v in enumerate(factors) if f"{v:.9g}" == text and i not in used), None)
-        if k is None:
-            continue
-        used.add(k)
-        out.append((k, factors[k], message))
+        what = ("rate" if _JUMPS[0] in message else "secant" if _JUMPS[1] in message
+                else "indicators" if _INDICATORS in message else "unplaced" if _UNPLACED in message
+                else "max_steps" if message.startswith("the path ended after max_steps") and _MAX_STEPS in message
+                else "other")
+        k = None
+        if what in used:
+            k = _load_factor_index(result, message, used[what])
+            if k is None:
+                what = "other"
+            else:
+                used[what].add(k)
+        elif what == "unplaced":
+            found = _UNPLACED_WORDS.match(message)
+            after = int(found.group("after")) if found else None
+            k = next((i for i, c in enumerate(points)
+                      if i not in placed and not c.refined and c.after_step == after), None)
+            if k is None:
+                what = "other"
+            else:
+                placed.add(k)
+        out.append((what, k, message))
     return out
+
+
+def _jumps(doc, result):
+    """``[(k, load factor, engine message)]`` of the engine's jump warnings, one per load factor (the first), k the
+    index in ``path.load_factors``."""
+    factors = [float(v) for v in result.inputs.get("load_factors", ())]
+    found = {}
+    for what, k, message in _engine_warnings(result):
+        if what in ("rate", "secant") and k not in found:
+            found[k] = (k, factors[k], message)
+    return [found[k] for k in sorted(found)]
 
 
 def _first_limit(result):
@@ -539,6 +585,34 @@ def _diagnostics(doc, result, path):
         doc.diagnostics.append(Diagnostic("W-PATH-JUMP", f"{path}.path.load_factors[{k}]", (
             f"load factor {lam:.12g}: the converged state lies on another branch of the path: the step jumped "
             f"(the engine: {message.split(': ', 1)[1]}); follow the path with control arc_length")))
+    points = result.critical_points()
+    for what, k, message in _engine_warnings(result):
+        if what == "indicators":
+            lam = float(result.inputs["load_factors"][k])
+            found = _INDICATOR_WORDS.search(message)
+            how = ("" if found is None else
+                   f" (negative eigenvalues of the symmetric tangent {found.group('na')} -> {found.group('nb')}, "
+                   f"sign of det K {found.group('sa')} -> {found.group('sb')})")
+            since = "the previous load factor" if found is None else f"load factor {float(found.group('a')):.12g}"
+            doc.diagnostics.append(Diagnostic("W-CRITICAL-POINT-PASSED", f"{path}.path.load_factors[{k}]", (
+                f"load factor {lam:.12g}: the critical-point indicators changed since {since}{how}: a limit point or "
+                "a bifurcation lies between the two, and load control neither places nor classifies it, so the "
+                "summary lists no critical point there; the states from here on may lie past it, on an unstable or "
+                "another branch. Follow the path with control arc_length to place it")))
+        elif what == "unplaced":
+            c = points[k]
+            lo, hi = (float(v) for v in c.bracket_load_factor)
+            found = _UNPLACED_WORDS.match(message)
+            why = f" ({found.group('why')})" if found else ""
+            doc.diagnostics.append(Diagnostic("W-CRITICAL-POINT-UNPLACED", f"{path}.path", (
+                f"the {c.kind} point after state {c.after_step} could not be placed to the engine's tolerance: the "
+                f"bisection stopped{why} with the bracket at load factors {lo:.12g} to {hi:.12g} "
+                f"({float(c.bracket_width):.3g} m in the engine's scaled displacement), and its load factor "
+                f"{float(c.load_factor):.12g} is interpolated in that bracket (summary critical_points[{k}].bracket). "
+                "A bracket the bisection cannot enter can mean that the arc-length step crossed to another branch "
+                "of the path: run the path again with a smaller path.arc_length.maximum and compare the two")))
+        elif what == "other":
+            doc.diagnostics.append(Diagnostic("W-FRAME-ENGINE", path, f"the engine warned: {message}"))
     above = _load_above_limit(result)
     if above is not None:
         again = (f"λ = 1 is reached again at state {above['again'][0]} (load factor {above['again'][1]:.12g}), after "
@@ -792,6 +866,8 @@ class FrameLargeRunResult:
             b = int(np.argmax(u))
             points.append({"kind": c.kind, "load_factor": vo(float(c.load_factor), "load_factor"),
                            "after_step": int(c.after_step), "refined": bool(c.refined),
+                           "bracket": {"load_factor": ta([float(v) for v in c.bracket_load_factor], "load_factor"),
+                                       "length": vo(float(c.bracket_width), "length")},
                            "largest_displacement": {**vo(float(u[b]), "displacement"), "node": m.node_names[b]}})
         result["critical_points"] = points
         sigma, _where, missing = self.fibre_stress()

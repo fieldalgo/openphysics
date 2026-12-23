@@ -1056,9 +1056,15 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # the full load; a load-controlled step that jumped; an elastic fibre stress past yield): 137 and 61 until then.
     # W-COARSE-COMPRESSED-MEMBER of the same kind (a compressed beam in fewer elements than
     # galerkin.frame3d.BUCKLING_ELEMENTS_PER_MEMBER): 215 and 126 until then.
-    assert len(codes) == 217
+    # galerkin.frame3d.BUCKLING_ELEMENTS_PER_MEMBER): 140 and 64 until then.
+    # W-CRITICAL-POINT-PASSED of the same kind (critical-point indicators that changed under load control): 141 and 65
+    # until then.
+    # W-CRITICAL-POINT-UNPLACED of the same kind (a critical point the engine could not place, with its bracket): 142
+    # and 66 until then.
+    # W-FRAME-ENGINE of the same kind (any other warning of the frame engine, its text verbatim): 143 and 67 until then.
+    assert len(codes) == 220
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 128
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 131
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

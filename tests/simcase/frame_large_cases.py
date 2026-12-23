@@ -8,6 +8,7 @@ documents, and a cantilever column for the bifurcation sentences.
 """
 import copy
 import json
+import math
 from fractions import Fraction
 from pathlib import Path
 
@@ -156,5 +157,42 @@ def column(path, sideways=0.0, parts=16):
                                                           "material": "steel", "orientation": [1, 0, 0]}}}},
             "materials": {"steel": {"youngs_modulus": "210 GPa", "poisson_ratio": 0.3}},
             "physics": {"frame": {"type": TYPE, "held": {"base": ["clamped"]}, "nodal_loads": [load],
+                                  "path": copy.deepcopy(path)}},
+            "results": {"save_fields": True}}
+
+
+#: the Euler load of the column of ``column`` (a 2 m cantilever, 50 mm square steel): π² E I / (2 L)²
+COLUMN_EULER = math.pi ** 2 * 210e9 * 0.05 ** 4 / 12 / (2 * 2.0) ** 2
+
+
+def column_at(path, factor, sideways=0.0, parts=16):
+    """``column`` with the axial load ``factor`` times its Euler load and the sideways load ``sideways`` times the axial
+    load (both in N, written to 17 digits)."""
+    doc = column(path, parts=parts)
+    axial = factor * COLUMN_EULER
+    doc["physics"]["frame"]["nodal_loads"][0]["force"] = [f"{sideways * axial:.17g} N", "0 N", f"{-axial:.17g} N"]
+    return doc
+
+
+def parabolic_arch(path, chords=20):
+    """A shallow parabolic arch in the x-y plane: span 2 m, rise 0.15 m, ``chords`` straight chords of one element each
+    (nodes at equal steps in x), 20 mm square steel (E = 200 GPa), pinned in its plane at both ends, out-of-plane
+    motion (uz, rx, ry) held at every node; 10 kN down at the crown and 10 N (1e-3 of it) sideways."""
+    nodes, members, held = {}, {}, {}
+    for i in range(chords + 1):
+        x = Fraction(2 * i, chords) - 1
+        nodes[f"n{i}"] = [float(x), float(Fraction(15, 100) * (1 - x * x)), 0]
+        held[f"n{i}"] = ["uz", "rx", "ry"]
+    held["n0"] = held[f"n{chords}"] = ["ux", "uy", "uz", "rx", "ry"]
+    for i in range(chords):
+        members[f"m{i + 1}"] = {"start": f"n{i}", "end": f"n{i + 1}", "section": "square", "material": "steel",
+                                "orientation": [0, 0, 1]}
+    return {"openphysics": "0.3", "name": "arch",
+            "geometry": {"frame": {"version": 1, "length_unit": "m", "nodes": nodes,
+                                   "sections": {"square": {"shape": "rectangle", "width": "20 mm", "height": "20 mm"}},
+                                   "members": members}},
+            "materials": {"steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3}},
+            "physics": {"frame": {"type": TYPE, "held": held,
+                                  "nodal_loads": [{"node": f"n{chords // 2}", "force": ["10 N", "-10 kN", "0 N"]}],
                                   "path": copy.deepcopy(path)}},
             "results": {"save_fields": True}}
