@@ -10,6 +10,10 @@ memory could fail on the check. ``pivots_accepted`` therefore reads the pivots o
 pivots are read when 1 / (||A||_inf ||A^-1||) is at most SCREEN, or not finite. The refusal itself is decided by the
 pivots alone, with the threshold unchanged. A pivot at 2e-13 of the largest means a condition number of about its
 inverse, up to the growth in L; SCREEN lies more than three decades above that.
+
+``frame3d`` uses it on its Jacobi-scaled stiffness with its own tolerance, 1e-12, three decades below SCREEN.
+``vibroacoustics3d`` does not: its coupled, scaled systems have estimates near SCREEN away from any resonance, so its
+pivots were read anyway and no memory was saved.
 """
 import numpy as np
 
@@ -21,7 +25,7 @@ def reciprocal_condition(matrix, lu):
     """1 / (||A||_inf s), s the estimate of ||A^-1||_2 from three solves with ``lu``; 0.0 when it is not finite."""
     n = matrix.shape[0]
     with np.errstate(all="ignore"):
-        x = np.exp(1j*np.arange(n))/np.sqrt(n)
+        x = (np.exp(1j*np.arange(n)) if matrix.dtype.kind == "c" else np.cos(np.arange(n)))/np.sqrt(n)
         for trans in ("N", "H", "N"):
             x = lu.solve(x, trans=trans)
             growth = float(np.linalg.norm(x))
@@ -32,9 +36,9 @@ def reciprocal_condition(matrix, lu):
     return value if np.isfinite(value) else 0.0
 
 
-def pivots_accepted(matrix, lu):
-    """Whether ``lu``, the factor of the complex ``matrix``, has no pivot at rounding level of its largest."""
+def pivots_accepted(matrix, lu, tolerance=PIVOT_TOLERANCE):
+    """Whether ``lu``, the factor of ``matrix``, has no pivot at or below ``tolerance`` times its largest."""
     if matrix.shape[0] and reciprocal_condition(matrix, lu) > SCREEN:
         return True
     pivots = np.abs(lu.U.diagonal())
-    return bool(pivots.size) and bool(pivots.min() > PIVOT_TOLERANCE*pivots.max())
+    return bool(pivots.size) and bool(pivots.min() > tolerance*pivots.max())

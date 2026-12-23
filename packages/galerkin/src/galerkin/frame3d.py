@@ -32,6 +32,7 @@ import scipy.sparse as sp
 
 from .core.checks import contains_live
 from .core.eigen import arpack_rng
+from ._pivot_check import pivots_accepted as _pivots_accepted
 from ._public import ResultSurface, refuse_text
 from ._plate_common import refine
 from ._structural_eigen import lowest_modes
@@ -985,10 +986,9 @@ def _factor(kff, free_index, model):
             _mechanism(ks, free_index, model)
         return (lambda b: s * la.cho_solve(c, s * b, check_finite=False)), s, ks
     # K_s is symmetric positive definite: a symmetric minimum-degree ordering, no pivoting off the diagonal
-    lu = sp.linalg.splu(ks.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
-                        options={"SymmetricMode": True})
-    d = np.abs(lu.U.diagonal())
-    if d.min() <= _SINGULAR * d.max():
+    matrix = ks.tocsc()
+    lu = sp.linalg.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    if not _pivots_accepted(matrix, lu, _SINGULAR):
         _mechanism(ks, free_index, model)
     return (lambda b: s * lu.solve(s * b)), s, ks
 

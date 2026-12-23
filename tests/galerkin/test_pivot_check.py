@@ -1,11 +1,13 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""galerkin._pivot_check: the resonance refusal of the 3D wave solvers is that of the pivots, and a regular system
-does not copy its factor.
+"""galerkin._pivot_check: the resonance refusal of the 3D wave solvers and the mechanism refusal of frame3d are those
+of the pivots, and a regular system does not copy its factor.
 
 The reference verdict reads every pivot: refused when min |u_kk| <= 1e3 eps max |u_kk|. It is compared on systems
 driven at (1 + d) times a discrete eigenfrequency, d from 1e-2 down to 0 (a rigid acoustic box, a closed conducting
-cube, and the cube beside an uncoupled regular block, so that the small pivot is not the last one).
+cube, and the cube beside an uncoupled regular block, so that the small pivot is not the last one), and, with
+frame3d's own threshold 1e-12, on a space frame on the sparse path whose only support is a member of modulus ratio 1
+down to 1e-14 (a near-mechanism).
 """
 import numpy as np
 import pytest
@@ -45,9 +47,9 @@ def _systems(name):
         yield d, matrix
 
 
-def _reference(lu):
+def _reference(lu, tolerance=1e3*np.finfo(float).eps):
     pivots = np.abs(lu.U.diagonal())
-    return float(pivots.min()/pivots.max()), bool(pivots.min() > 1e3*np.finfo(float).eps*pivots.max())
+    return float(pivots.min()/pivots.max()), bool(pivots.min() > tolerance*pivots.max())
 
 
 @pytest.mark.parametrize("name", ["acoustic box", "closed cavity", "cavity beside a regular block"])
@@ -102,3 +104,39 @@ def test_a_non_finite_solve_goes_to_the_pivots():
 
     assert _pivot_check.reciprocal_condition(sp.eye(2, format="csc"), Broken()) == 0.0
     assert not _pivot_check.pivots_accepted(sp.eye(2, format="csc"), Broken())
+
+
+class _Checked(Exception):
+    """Ends a solve once its pivot check has been compared."""
+
+
+def test_the_frame_verdict_is_that_of_the_pivots(monkeypatch):
+    from galerkin import frame3d
+    verdicts, shape = [], (3, 3, 57)
+    index = {p: a for a, p in enumerate(np.ndindex(shape))}
+    last = len(index)
+    nodes = np.array(list(index) + [(-1, 0, 0)], dtype=float)
+    section = frame3d.circle_section(radius=0.05, poisson_ratio=0.3)
+
+    def member(a, b, axis, ratio=1.0):
+        return frame3d.Member(a, b, section=section, youngs_modulus=2e11*ratio, shear_modulus=8e10*ratio,
+                              orientation=(0, 0, 1) if axis < 2 else (1, 0, 0))
+
+    def check(matrix, lu, tolerance):
+        ratio, accepted = _reference(lu, tolerance)
+        estimate = _pivot_check.reciprocal_condition(matrix, lu)
+        print(f"{matrix.shape[0]} unknowns: pivot ratio {ratio:.1e}, estimate {estimate:.1e}, accepted {accepted}")
+        assert tolerance == 1e-12
+        assert _pivot_check.pivots_accepted(matrix, lu, tolerance) == accepted
+        assert accepted or estimate <= 0.1*_pivot_check.SCREEN
+        verdicts.append(accepted)
+        raise _Checked
+
+    lattice = [member(a, index[q], axis) for p, a in index.items() for axis in range(3)
+               if (q := tuple(p[i] + (i == axis) for i in range(3))) in index]
+    monkeypatch.setattr(frame3d, "_pivots_accepted", check)
+    for exponent in (0, 4, 6, 8, 14):
+        with pytest.raises(_Checked):
+            frame3d.solve_frame_3d(nodes, lattice + [member(last, 0, 0, 10.0**-exponent)], held={last: "clamped"},
+                                   force={last - 1: (1.0, 0.0, 0.0)})
+    assert verdicts[0] and not verdicts[-1]    # the ladder crosses the threshold
