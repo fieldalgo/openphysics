@@ -284,7 +284,7 @@ def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_inte
         return a
 
     columns = list(zip(*history))
-    warn_of_work_defect(steps, columns[7], columns[8], columns[6], stacklevel=2)
+    warn_of_work_defect(steps, columns[7], columns[8], columns[6], stacklevel=3)
     damage = frozen(columns[3])
     return CohesiveZone3DResult(
         *(frozen(c) for c in columns[:3]), damage, frozen(damage.mean(axis=2)),
