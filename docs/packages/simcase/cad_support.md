@@ -308,7 +308,8 @@ same mesh (no new import or meshing) with the factorization forbidden, in the ti
 `solver` then carries `memory_stop` {`limit_mb`, `peak_mb`, `mechanism`}, the stopped solve's limit, resident peak
 and what stopped it, with `factorized` false. With less than 120 s of the run left, the first `CAD_RESULT_LIMIT`
 `memory` refusal is the answer and says so; a second solve that is refused (for example `unsolved`) gives its own
-refusal.
+refusal. An `unsolved` second solve has `factor_check` `memory_stop`, `factor_mb` the limit, and says that the
+factorization was stopped at the memory limit and the iteration alone was not accepted.
 
 **An order 2 iteration that cannot finish in time.** The solve child is told how much of the run's time is left
 when it starts (900 s for the first solve, the remainder for the second). Its order 2 elastic iteration gets that
