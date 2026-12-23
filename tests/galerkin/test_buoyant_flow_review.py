@@ -147,15 +147,15 @@ def test_3_ra_1e7_converges_at_both_temperature_levels_to_the_same_heat_rate():
     assert abs(rates[0] - rates[1]) <= 1e-9 * rates[1]
 
 
-def _air_square(prescribed_temperature, reference_temperature):
-    """The air square of the transient review, 20 mm, 8 x 8, all walls no slip (SI)."""
+def _air_square(prescribed_temperature, reference_temperature, convection=None):
+    """An air square, 20 mm, 8 x 8, all walls no slip (SI)."""
     mesh = cases.square(8, width=0.02, height=0.02)
     return solve_buoyant_flow(mesh, fluid_regions=("fluid",), mass_density={"fluid": 1.2},
                               dynamic_viscosity={"fluid": 1.8e-5}, isobaric_expansion_coefficient={"fluid": 1 / 300},
                               thermal_conductivity={"fluid": 0.026}, volumetric_heat_capacity={"fluid": 1200.0},
                               reference_temperature=reference_temperature, gravitational_acceleration=(0.0, -9.81),
                               prescribed_velocity={t: (0.0, 0.0) for t in ("left", "right", "top", "bottom")},
-                              prescribed_temperature=prescribed_temperature)
+                              prescribed_temperature=prescribed_temperature, convection=convection)
 
 
 @pytest.mark.parametrize("difference, bound", [(1e-4, 1e-8), (1e-6, 1e-6)])
@@ -177,3 +177,33 @@ def test_review_an_isothermal_room_at_a_kelvin_level_is_at_rest_at_once():
     result = _air_square({t: 310.0 for t in ("left", "right", "top", "bottom")}, 300.0)
     assert len(result.continuation) == 1 and result.continuation[0][1] <= 1 and result.continuation[0][3]
     assert np.abs(result.velocity).max() < 1e-12
+
+
+def test_review_a_wall_and_a_convection_at_one_temperature_level_are_at_rest_at_once():
+    # one wall at 293.15 K, the other convecting to 293.15 K: the residual was 1.0 (rounding over rounding)
+    result = _air_square({"left": 293.15}, 293.15, convection={"right": (10.0, 293.15)})
+    assert len(result.continuation) == 1 and result.continuation[0][3]
+    assert np.abs(result.velocity).max() < 1e-12 and np.ptp(result.temperature) < 1e-10
+
+
+def test_review_a_convection_only_case_is_the_same_at_300_k_and_its_balance_is_round_off():
+    # convection only, 310 against 290 K: the heat rows were measured from 0 K (no prescribed temperature), so the
+    # two levels agreed to 1.2e-8 (2.4e-12 at +-10 K), and the balance read 1.0: the net convective heat is
+    # round-off, the gross is not. Measured now: u 1.2e-15, T 3.7e-15 of its range; balance 1.6e-15 (bounds post hoc)
+    level = {shift: _air_square({}, shift, convection={"left": (10.0, shift + 10.0), "right": (10.0, shift - 10.0)})
+             for shift in (0.0, 300.0)}
+    a, b = level[0.0], level[300.0]
+    du = np.abs(a.velocity - b.velocity).max() / np.abs(a.velocity).max()
+    dt = np.abs(a.temperature - (b.temperature - 300.0)).max() / np.ptp(a.temperature)
+    print(f"review: convection only, 0 K against 300 K: u {du:.1e}, T {dt:.1e}, balance {b.relative_energy_balance:.1e}")
+    assert du <= 1e-12 and dt <= 1e-12
+    assert a.relative_energy_balance <= 1e-12 and b.relative_energy_balance <= 1e-12
+
+
+def test_review_a_newton_stalled_at_rounding_says_rounding(monkeypatch):
+    # with the floor taken away, 1e-6 K at 300 K stalls again; the error then names the cause
+    import galerkin._rounding_floor as floor
+    from galerkin.buoyant_flow import BuoyantFlowConvergenceError
+    monkeypatch.setattr(floor, "FACTOR", 0.0)
+    with pytest.raises(BuoyantFlowConvergenceError, match="rounding level of its terms"):
+        _air_square({"left": 300.000001, "right": 300.0}, 300.0)

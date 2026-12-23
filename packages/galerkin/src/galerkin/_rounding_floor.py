@@ -1,0 +1,38 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""A normalized residual whose scale never falls below the rows' own rounding, for Newton solvers whose
+unknowns sit at an absolute level (temperatures in kelvin).
+
+A group of rows (a part's momentum rows, its continuity rows, the free temperature rows) is measured as
+max|r| / max(scale), the scale being the size of the row's terms around the solution (for the heat rows
+|A| |T - anchor| + |b - H anchor|). Near rest or near equilibrium that scale is itself rounding-sized: a
+difference of 1e-4 K between walls at 300 K is compared with the rounding eps 300 K of the rows. Here the scale
+is at least FACTOR eps / tolerance times ``absolute``, the size of the same terms at the absolute level
+(|A| |x| + |b|), so rounding alone reads at most tolerance / FACTOR: the rows' own rounding, with no new number
+for the user.
+
+Package-private: the 2D and 3D buoyant flow engines import it so that neither reads the other's private names.
+"""
+import numpy as np
+
+#: rounding of a row is a few eps |A| |x|; the floor puts it FACTOR times below the tolerance
+FACTOR = 100.0
+#: a residual below AT_ROUNDING eps max(absolute) is rounding: a stalled Newton there is reported as such
+AT_ROUNDING = 1e3
+
+
+def floored_ratio(residual, scale, absolute, tolerance):
+    """max|residual| / max(max scale, FACTOR eps max(absolute) / tolerance); 0.0 for an empty group."""
+    residual = np.asarray(residual)
+    if not residual.size:
+        return 0.0
+    floor = FACTOR * float(np.finfo(float).eps) / float(tolerance) * float(np.max(absolute))
+    return float(np.max(np.abs(residual))) / max(float(np.max(scale)), floor, float(np.finfo(float).tiny))
+
+
+def at_rounding(residual, absolute):
+    """Whether max|residual| is within AT_ROUNDING eps of the terms' absolute size (True for an empty group)."""
+    residual = np.asarray(residual)
+    if not residual.size:
+        return True
+    return float(np.max(np.abs(residual))) <= AT_ROUNDING * float(np.finfo(float).eps) * float(np.max(absolute))
