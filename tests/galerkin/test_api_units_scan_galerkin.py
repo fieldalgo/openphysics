@@ -225,6 +225,11 @@ def _electrostatic_actuation_path():
     return electrostatic_actuation_path_2d, dict(_actuation_inputs(), electric_potential=1.0)
 
 
+def _electrostatic_actuation_modes():
+    from galerkin.electrostatic_actuation import solve_electrostatic_actuation_modes_2d
+    return solve_electrostatic_actuation_modes_2d, dict(_actuation_inputs(), mass_density=1e3, electric_potential=1.0, mode_count=1)
+
+
 def _capacitance_matrix_3d_open():
     from galerkin.electrostatics3d_open import capacitance_matrix_3d_open
     mesh, inner = _open_shell_inputs()
@@ -2872,6 +2877,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.electrostatic_force:solve_electrostatic_force_3d": _electrostatic_force_3d,
                 "galerkin.electrostatic_actuation:solve_electrostatic_actuation_2d": _electrostatic_actuation,
                 "galerkin.electrostatic_actuation:electrostatic_actuation_path_2d": _electrostatic_actuation_path,
+                "galerkin.electrostatic_actuation:solve_electrostatic_actuation_modes_2d": _electrostatic_actuation_modes,
                 "galerkin.electrostatics3d_open:capacitance_matrix_3d_open": _capacitance_matrix_3d_open,
                 "galerkin.joule_heating:solve_steady_joule_heat": _steady_joule_heat,
                 "galerkin.temperature_joule_heating:solve_temperature_joule_heat": _temperature_joule_heat,

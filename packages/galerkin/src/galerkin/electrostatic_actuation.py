@@ -18,10 +18,16 @@ the gap's interior nodes included; it is not the sum of the nodal forces of one 
 
 The curve starts at V = 0 and is followed by pseudo-arc-length steps in (surface displacement / gap, V^2). Pull-in is
 the first maximum of V on it, located by root finding on the slope along the arc. Stability is decided at every state by
-counting the negative eigenvalues of the condensed stiffness, without a search, and the state where it is first lost is located too.
+counting the negative eigenvalues of the condensed stiffness, without a search, and the state where it is first lost
+is located too.
 States asked for by voltage are found on the curve before both, never by a jump. A state is returned only when Newton's method
 converged to it. Stability is judged over the surface motions the mesh resolves and, for shorter waves, point by point from
 the local strain and field, because the shortest motions of a mesh are wrong on every refinement (_surface_waves).
+
+solve_electrostatic_actuation_modes_2d gives the natural frequencies of small vibration about such a state with the voltage
+held. The bias softens the solid through the force that grows as the gap closes, and stiffens it through stretching; the
+square of the lowest frequency reaches zero where stability is lost. At a fixed charge the frequencies differ; they are
+not computed.
 
 Internally all lengths are divided by one length of the mesh, stresses by Young's modulus and potentials by V, so the
 result does not depend on the units of the model. NumPy and SciPy only. The contract is
@@ -39,15 +45,17 @@ from scipy.constants import epsilon_0
 from scipy.optimize import brentq
 from scipy.sparse.linalg import splu
 
+from . import _actuation_vibration as _vibration
 from . import _p2_geometry as _p2
 from . import _surface_waves as _waves
 from ._public import ResultSurface, refuse_text
-from .core.checks import readonly_copy
+from .core.checks import positive_integer, readonly_copy
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh
 
 __all__ = ["ActuationConvergenceError", "PullInError", "ElectrostaticActuation2DResult",
-           "solve_electrostatic_actuation_2d", "electrostatic_actuation_path_2d"]
+           "ElectrostaticActuationModes2DResult", "solve_electrostatic_actuation_2d", "electrostatic_actuation_path_2d",
+           "solve_electrostatic_actuation_modes_2d"]
 
 _COMPLEX = 1e-30                    # the complex step
 _NEWTON_STEP = 1e-7                 # the last Newton step, relative: its error is of the order of its square
@@ -141,6 +149,28 @@ class ElectrostaticActuation2DResult(ResultSurface):
         """The voltage at which the solid first loses its stability (V), at most the pull-in voltage; or None."""
         return (None if self.stability_limit_index is None
                 else float(self.electric_potential[self.stability_limit_index]))
+
+
+@dataclass(frozen=True, eq=False)
+class ElectrostaticActuationModes2DResult(ResultSurface):
+    """Small vibration about the static states ``static``, one row per voltage, lowest frequency first.
+
+    frequency (S, m) Hz; mode_shapes (S, m, N + E, 2): displacement of the solid at the nodes and edge midpoints
+    of ``static`` with unit generalized mass per metre of depth, zero in the gap; their sign, and the basis of a repeated
+    frequency, have no meaning. unbiased_frequency (m,) Hz: those at zero voltage. unresolved_fraction (S, m):
+    the share of a mode's squared surface motion in waves shorter than two of the longest surface edges: near one, the
+    mode is a motion of single elements and an error of the mesh. relative_residual (S, m): the norm of
+    phi - (2 pi f)^2 K_c^-1 M phi, for phi of unit norm, in the mass norm."""
+    static: ElectrostaticActuation2DResult
+    frequency: np.ndarray
+    mode_shapes: np.ndarray
+    unbiased_frequency: np.ndarray
+    unresolved_fraction: np.ndarray
+    relative_residual: np.ndarray
+
+    PER_DEPTH_KIND = "modal masses"
+    UNITS = MappingProxyType({"frequency": "Hz", "mode_shapes": "(m/kg)^(1/2)",
+                              "unbiased_frequency": "Hz"})
 
 
 # ============================================================================= element energies
@@ -544,14 +574,11 @@ class _Model:
         check = self.check(z, beta)
         return check.modes, check.value
 
-    def check(self, z, beta):
-        """The _Check of a state.
-
-        Everything but the surface is eliminated; by Sylvester's law of inertia the number of negative eigenvalues is that
-        of the solid's interior block plus that of the dense surface stiffness, whose eigenvalues are all computed. No
-        iteration. The motions of the surface that the mesh resolves are counted apart, and waves shorter than those are
-        judged point by point (_surface_waves)."""
-        K = self.tangent(z, beta)[0].tocsc()
+    def condensed(self, K):
+        """(negative eigenvalues of the solid's interior block, dense stiffness of the surface) of a matrix K on the free
+        unknowns, with everything but the surface eliminated. By Sylvester's law of inertia the negative eigenvalues of the
+        solid's part of K, field and gap condensed, are the first number plus those of the second. No iteration."""
+        K = K.tocsc()
         inside = self.solid_inside
         interior = 0
         if len(inside):
@@ -565,7 +592,12 @@ class _Model:
             interior = int(np.sum(pivots < 0))
         on, off = self.surface_free, self.surface_other
         S = K[on][:, on].toarray() - K[on][:, off] @ self.factor(K[off][:, off]).solve(K[off][:, on].toarray())
-        S = 0.5*(S + S.T)
+        return interior, 0.5*(S + S.T)
+
+    def check(self, z, beta):
+        """The _Check of a state. The motions of the surface that the mesh resolves are counted apart, and waves shorter than
+        those are judged point by point (_surface_waves)."""
+        interior, S = self.condensed(self.tangent(z, beta)[0])
         values = np.linalg.eigvalsh(S)
         smooth = np.linalg.eigvalsh(self.resolved.T @ S @ self.resolved)
         return _Check(interior + int(np.sum(values < 0)), float(values[0]), interior + int(np.sum(smooth < 0)),
@@ -851,18 +883,29 @@ def solve_electrostatic_actuation_2d(mesh, *, youngs_modulus, poisson_ratio, gro
     Returns an ElectrostaticActuation2DResult with one stable state per voltage. PullInError when a voltage is above the
     first maximum of the curve or above the voltage where stability is lost before it; ActuationConvergenceError when
     the curve cannot be continued that far."""
+    volts = _requested(electric_potential)
+    model = _Model(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, ground=ground,
+                   relative_permittivity=relative_permittivity, prescribed_displacement=prescribed_displacement,
+                   solid_region=solid_region, gap_region=gap_region, sliding_boundary=sliding_boundary,
+                   mesh_stiffness=mesh_stiffness)
+    found, checks = _stable_states(model, volts, _step(arc_step))
+    return _result(model, found, None, None, checks)
+
+
+def _requested(electric_potential):
     refuse_text("electric_potential", electric_potential)
     volts = np.atleast_1d(np.asarray(electric_potential, dtype=float))
     if (volts.ndim != 1 or not len(volts) or not np.all(np.isfinite(volts)) or volts[0] < 0
             or np.any(np.diff(volts) <= 0)):
         raise ValueError("electric_potential must be a number >= 0 or an increasing sequence of them")
-    model = _Model(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, ground=ground,
-                   relative_permittivity=relative_permittivity, prescribed_displacement=prescribed_displacement,
-                   solid_region=solid_region, gap_region=gap_region, sliding_boundary=sliding_boundary,
-                   mesh_stiffness=mesh_stiffness)
+    return volts
+
+
+def _stable_states(model, volts, step):
+    """(states, checks) at the voltages, all of them stable; the errors of solve_electrostatic_actuation_2d otherwise."""
     targets = epsilon_0/model.E*(volts/model.L)**2
     states, pull_in, reason, found = _trace(model, stop_beta=None, stop_travel=None, targets=targets.tolist(),
-                                            step=_step(arc_step))
+                                            step=step)
     path = _path(model, states, pull_in, mesh_limit=False)
     limit = path.stability_limit_electric_potential
     checks = [model.check(s.z, s.beta) for s in found]
@@ -870,7 +913,7 @@ def solve_electrostatic_actuation_2d(mesh, *, youngs_modulus, poisson_ratio, gro
     refused = next((k for k in range(len(volts)) if k >= len(found) or checks[k].lost
                     or (limit is not None and volts[k] >= limit)), None)
     if refused is None:
-        return _result(model, found, None, None, checks)
+        return found, checks
     if limit is not None and volts[refused] >= limit or refused < len(found):
         if path.stability_limit_index == path.pull_in_index and limit is not None:
             raise PullInError(f"electric_potential {volts[refused]:.6g} V is above the pull-in voltage {limit:.6g} V: "
@@ -922,3 +965,60 @@ def electrostatic_actuation_path_2d(mesh, *, youngs_modulus, poisson_ratio, grou
         raise ActuationConvergenceError(f"the curve stopped at travel {result.travel[-1]:.4g} (an element of the gap "
                                         "folds, or Newton's method fails at the smallest step)", result)
     return result
+
+
+def solve_electrostatic_actuation_modes_2d(mesh, *, youngs_modulus, poisson_ratio, mass_density, ground,
+                                           prescribed_displacement, electric_potential, mode_count=1,
+                                           electrical_condition="fixed_voltage", relative_permittivity=1.0,
+                                           solid_region="solid", gap_region="gap", sliding_boundary=(),
+                                           mesh_stiffness="area", arc_step=_STEP_MAX):
+    """The lowest natural frequencies of the solid about its stable static state at each voltage.
+
+    The arguments are those of solve_electrostatic_actuation_2d and: mass_density (kg/m^3) of the solid; mode_count, how
+    many frequencies; electrical_condition: only "fixed_voltage" (the source holds the voltage while the solid vibrates).
+
+    Returns an ElectrostaticActuationModes2DResult. The errors are those of the static solve; and a ValueError for a voltage
+    at which the mesh is already unstable to motions of single elements although the solid is stable (soft layers that
+    ripple before pull-in): the lowest modes there would be errors of the mesh. A RuntimeWarning when such motions are
+    among the modes of a stable state (``unresolved_fraction`` above 0.1)."""
+    if electrical_condition != "fixed_voltage":
+        why = ("at a fixed charge (open circuit) the voltage follows the gap, the electric softening differs and the frequencies "
+               "are others" if electrical_condition == "fixed_charge" else "it is not a known condition")
+        raise ValueError(f'electrical_condition {electrical_condition!r} is not computed: {why}; only "fixed_voltage" is')
+    volts = _requested(electric_potential)
+    refuse_text("mode_count", mode_count)
+    count = positive_integer(mode_count, "mode_count")
+    density = _positive(mass_density, "mass_density")
+    model = _Model(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, ground=ground,
+                   relative_permittivity=relative_permittivity, prescribed_displacement=prescribed_displacement,
+                   solid_region=solid_region, gap_region=gap_region, sliding_boundary=sliding_boundary,
+                   mesh_stiffness=mesh_stiffness)
+    states, checks = _stable_states(model, volts, _step(arc_step))
+    for v, check in zip(volts, checks):
+        if check.lost_on_mesh:
+            raise ValueError(f"no frequencies at {v:.6g} V: the solid is stable there, but this mesh is already unstable to "
+                             "motions of single elements (surface ripples that no mesh resolves), so its lowest modes would be "
+                             "errors of the mesh; ask below mesh_stability_limit_electric_potential of the path")
+    problem = _vibration.Vibration(model)
+    scale = np.sqrt(model.E/density)/model.L                                # rad/s
+    free = problem.solid
+    solved = [problem.modes(model.start, 0.0, count)] + [problem.modes(s.z, s.beta, count) for s in states]
+    if any(np.any(values <= 0) for values, _, _ in solved):
+        raise ValueError("a stable state gave a frequency whose square is not positive: it is too close to the loss of "
+                         "stability")
+    hertz = np.array([np.sqrt(values) for values, _, _ in solved])*scale/(2*np.pi)
+    shapes = np.zeros((len(volts), count, 2, model.n))
+    for k, (_, vectors, _) in enumerate(solved[1:]):
+        full = np.zeros((count, model.size))
+        full[:, model.free[free]] = vectors.T
+        shapes[k] = full[:, :2*model.n].reshape(count, 2, model.n)
+    rough = np.array([problem.unresolved(vectors) for _, vectors, _ in solved[1:]])
+    if np.any(rough > _vibration.UNRESOLVED):
+        k, m = np.argwhere(rough > _vibration.UNRESOLVED)[0]
+        warnings.warn(f"mode {m + 1} at {volts[k]:.6g} V moves single elements of the surface (unresolved_fraction "
+                      f"{rough[k, m]:.2g}): its frequency is an error of the mesh, not of the solid", RuntimeWarning, stacklevel=2)
+    return ElectrostaticActuationModes2DResult(
+        static=_result(model, states, None, None, checks), frequency=readonly_copy(hertz[1:]),
+        mode_shapes=readonly_copy(np.moveaxis(shapes, 2, 3)/(np.sqrt(density)*model.L)),
+        unbiased_frequency=readonly_copy(hertz[0]), unresolved_fraction=readonly_copy(rough),
+        relative_residual=readonly_copy(np.array([r for _, _, r in solved[1:]])))
