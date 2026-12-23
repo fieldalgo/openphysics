@@ -70,6 +70,32 @@
   2, 기둥의 풀인 전압의 절반에서 2.2, 0.999배에서 26입니다. 메시, 간극, 재료의 오차도 그만큼 커집니다. 10을 넘으면
   `W-ACTUATION-NEAR-LIMIT` 경고가 나옵니다.
 
+## 고유진동수
+
+물리 항목에 `mode_count`를, 고체의 재료에 `mass_density`를 적으면 안정한 전압마다 작은 비감쇠 진동의 진동수도 냅니다.
+
+```json
+"materials": {"silicon": {"youngs_modulus": "169 GPa", "poisson_ratio": 0.22, "mass_density": "2329 kg/m^3"}},
+"physics": {"actuator": {"type": "em.electrostatic_actuation2d", "mode_count": 3, "...": "위와 같음"}}
+```
+
+요약에 `vibration`(전압 0에서의 `unbiased_natural_frequencies`와 숫자의 뜻)이 생기고, 전압마다 `natural_frequencies`,
+`frequency_over_unbiased`(첫 모드의 f/f₀), `unresolved_fraction`, `frequency_status`가 더해집니다.
+
+| `frequency_status` | 뜻 |
+|---|---|
+| `computed` | 숫자 |
+| `mesh_unstable` | null. 고체는 안정하지만 전압이 `limit_of_all_mesh_motions`보다 높아 요소 하나 크기의 운동이 이미 무너졌고, 낮은 모드가 메시의 오차임. `W-ACTUATION-MESH-MODES`. 정적인 값은 그대로 냄 |
+| `no_stable_equilibrium`, `beyond_the_end_of_the_curve` | 다른 값처럼 null |
+
+계산한 모드가 요소 하나만 움직일 때도(`unresolved_fraction` 0.1 초과) `W-ACTUATION-MESH-MODES`가 그 모드를 알립니다.
+
+- 전원이 전압을 붙잡습니다. 전하가 고정되면 진동수가 다르며, 계산하지 않습니다.
+- 전압이 커져도 진동수가 꼭 내려가지는 않습니다. 늘어남이 고정 보를 뻣뻣하게 합니다.
+  [고유진동수](../galerkin/electrostatic_actuation.md#고유진동수)를 보십시오.
+- 감쇠와 동적 풀인은 없습니다. 전압을 갑자기 걸면 `usable_limit`보다 낮은 전압에서 풀인이 일어날 수 있습니다.
+- 가늘고 긴 보에서는 반올림이 진동수의 정확도를 정합니다. 엔진 문서를 보십시오.
+
 ## 입력
 
 - **형상**: version 1의 `2d` 구성 요소 하나. 재료가 있는 영역은 고체이거나 간극이고, 빈 형상은 구멍입니다. `mesh.element_size`,
@@ -84,6 +110,7 @@
   있습니다(`I-DEFAULT-BOUNDARY`).
 - **`prescribed_electric_potential`**(선택): 전압 하나 또는 `{"unit": "V", "values": [..]}`. 0 이상이고 커지는 순서.
 - **`maximum_travel`**(0.6): 표면이 간극의 이 비율만큼 움직이면 곡선을 끝냅니다.
+- **`mode_count`**(선택): 고유진동수 1~20개. 고체에 `mass_density`가 있어야 합니다.
 
 이름으로 거부하는 것: 기계 하중, 자유 전하, `plane`(늘 평면 변형률), 축대칭 구성 요소, 움직이는 지지, single이 아닌 study, 그림.
 Studio는 이 문서를 열지 않습니다.
@@ -93,6 +120,8 @@ Studio는 이 문서를 열지 않습니다.
 `fields.npz`(`field_layout` `em-electrostatic-actuation2d-p2-v1`): 메시; 안정한 전압의 `electric_potential` (K,)와 메시 절점의
 `displacement` (K, N, 2)(간극에서는 메시의 움직임); 곡선 `curve_electric_potential`, `curve_travel`, `curve_charge_per_depth`,
 `curve_electric_force_per_depth`, `curve_unstable_modes`, `curve_stable`.
+`mode_count`가 있으면 `unbiased_natural_frequency` (m,)와, 계산한 전압의 `mode_electric_potential` (J,), `natural_frequency` (J, m),
+`mode_shape` (J, m, N, 2)도 있습니다. 모드는 깊이 1 m당 일반화 질량이 1이고 간극에서는 0입니다.
 
 전기력은 지지 반력의 반대 부호입니다. 그래서 전극의 날카로운 모서리가 힘을 망치지 않습니다.
 
@@ -114,6 +143,23 @@ Studio는 이 문서를 열지 않습니다.
 | D10, 저장, 다시 읽기, 두 번째 저장 거부 | 등록한 대로 | 등록한 대로 | 충족 |
 | D11, 주입한 결함 일곱 | 모두 잡힘 | 모두 잡힘 | 충족 |
 | D12, 성긴 메시의 알림, 잔물결이 없을 때도 | 간극이 8층 미만이면 있음, 이상이면 없음. 검토 뒤 고체 4층 미만이거나 표면 요소가 길 때도 | 등록한 대로 | 충족 |
+
+고유진동수. 코드보다 먼저 등록했습니다. `tests/simcase/test_em_electrostatic_actuation2d_modes.py`. *(알고 정함)*은 탐침을 보고 정한 문턱입니다.
+
+| 확인 | 등록 기준 | 측정 | 판정 |
+|---|---|---|---|
+| M1, 실행과 같은 인자의 엔진 호출 | 비트까지 같음 | 같음 | 충족 |
+| M2, h/L = 1/20 보, 두께에 요소 둘, (f/f₀)²와 보 방정식, 풀인의 0.25~0.99배 | 0.1 % *(알고 정함)* | 0.025 % | 충족 |
+| M3, 탄성 기둥의 (2πf)²와 그 식, 풀인의 0, 0.3, 0.5, 0.9배 | 1e-4 | 3e-8 | 충족 |
+| M4, `mode_count`가 없는 문서의 요약, 로그, 배열 | 이전과 바이트까지 같음 | 같음(예제 둘) | 충족 |
+| M5, 메시의 한계 아래, 그것과 쓸 수 있는 한계 사이, 둘 다 위의 전압 | `computed`; `mesh_unstable`; `no_stable_equilibrium`; 실행은 성공 | 등록한 대로 | 충족 |
+| M6, 밀도 없음, `mode_count` 0, 21, 1.5, 운동보다 많은 모드 | 코드와 경로로 거부 | 등록한 대로 | 충족 |
+| M7, nm, mm, m | 1e-9 | 1e-9 미만 | 충족 |
+| M8, 저장하고 다시 읽기 | 같은 값 | 같음 | 충족 |
+| M9, 결함 다섯 | 모두 잡힘 | 모두 잡힘. 둘은 시험을 고친 뒤 | 충족 |
+| M10, 새 빠른 시험 | ≤ 6 s | 10.5 s | **등록, 미충족** |
+
+M10: 대부분의 확인이 함께 쓰는 곡선 하나에만 4초가 듭니다. 바꿀 계획은 없습니다.
 
 **D4.** 첫 판은 0.851로 못 미쳤습니다. 바꾼 것은 기준이 아니라 원인입니다. 그때의 한계는 메시의 모든 운동을 셌는데, 임계 운동이 요소만큼
 짧아 전기장이 풀리지 않았습니다. 층의 폭 때문이 아니었습니다. 메시 없이 풀면 폭 0.5 g부터 8 g까지 모두 0.8715입니다. 지금 엔진은 이런
