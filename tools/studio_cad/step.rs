@@ -835,6 +835,11 @@ pub fn unsure() {
     UNSURE.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Whether something this request made may come out otherwise another time (`unsure`).
+pub fn is_unsure() -> bool {
+    UNSURE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The file name a refusal is kept under: all that it follows from. That is the kernel and this worker's own
 /// sources (build.py), the text, the solid, and how it is read. `None`, and nothing is kept, for a worker built
 /// without the hash of its sources.
@@ -848,7 +853,7 @@ fn refusal_name(text: &str, item: u64, occurrence: &[usize], analytic: bool, ope
 fn verdict(e: &Error) -> bool {
     let reason = e.params.as_ref().and_then(|p| p.get("reason")).and_then(Value::as_str);
     e.code == "CAD_IMPORT" && e.path.is_none() && matches!(reason, Some("invalid" | "open")) && !e.message.contains("internal error")
-        && !UNSURE.load(std::sync::atomic::Ordering::Relaxed)
+        && !is_unsure()
 }
 
 /// What `import` gives, or its refusal from the import cache when an earlier request was refused this solid.
