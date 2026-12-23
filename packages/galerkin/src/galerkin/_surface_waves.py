@@ -15,7 +15,7 @@ from ._p2_geometry import basis_gradients
 
 CORNER = np.radians(30.0)          # a surface vertex that turns by more is a corner: the field or the stress is singular
 LEFT_OUT = 2                       # surface edges left out on each side of a corner
-WAVELENGTH = 2.0                   # the shortest resolved wavelength, in longest edges of the elements at the surface
+WAVELENGTH = 2.0                   # the shortest resolved wavelength, in edges of the elements at the surface, place by place
 _GAUSS = 0.5 + 0.5*np.array([-1.0, 1.0])/np.sqrt(3.0)
 
 
@@ -69,29 +69,43 @@ def short_wave_stiffness(A, F, pressure, tangent, inward):
     return out
 
 
-def longest_edge(points, surface, cells):
-    """The longest edge of the elements of ``cells`` with a corner on the surface."""
-    corners = cells[np.any(np.isin(cells[:, :3], surface), axis=1), :3]
-    x = points[corners]
-    return float(np.max(np.linalg.norm(x - np.roll(x, 1, axis=1), axis=2)))
+def local_size(points, edges, *cells):
+    """(E,) the longest edge of the elements at each surface edge, on both sides of the surface: those of any of ``cells``
+    with a corner on one of its two ends, and their neighbours. The second ring matters where a mesh coarsens quickly
+    away from a fine surface."""
+    at_node = np.zeros(len(points))
+    for block in cells:
+        corners = block[:, :3]
+        x = points[corners]
+        longest = np.max(np.linalg.norm(x - np.roll(x, 1, axis=1), axis=2), axis=1)
+        for k in range(3):
+            np.maximum.at(at_node, corners[:, k], longest)
+    first = at_node.copy()
+    for block in cells:
+        corners = block[:, :3]
+        longest = np.max(first[corners], axis=1)
+        for k in range(3):
+            np.maximum.at(at_node, corners[:, k], longest)
+    return np.max(at_node[edges[:, :2]], axis=1)
 
 
-def resolved_motions(points, edges, dofs, free, longest):
-    """(D, m) orthonormal surface motions with wavelengths of at least WAVELENGTH times ``longest``, the longest edge of the
-    elements at the surface on both of its sides: a wave reaches as deep as it is long, so an element that is long into
-    the solid or the gap resolves no more than one that is long on the surface.
+def resolved_motions(points, edges, dofs, free, size):
+    """(D, m) orthonormal surface motions that the mesh resolves: locally, wavelengths of at least WAVELENGTH times ``size``.
 
     points: of every P2 dof; edges (E, 3): surface edges as (end, end, midpoint) dofs; dofs: the surface dofs; free
-    (D, 2): the (component, dof) pairs that can move. The motions of one component are the low modes of the surface's own
-    second derivative."""
+    (D, 2): the (component, dof) pairs that can move; size (E,): the length h of the elements at each edge, on both of its
+    sides (a wave reaches as deep as it is long, so an element that is long into the solid or the gap resolves no more
+    than one that is long on the surface). The motions of one component are the low modes of -(h^2 u')' = c u along the
+    surface: their local wavelength is 2 pi h/sqrt(c), so one bound on c is the same bound on wavelengths over the
+    elements everywhere, and parts of different size are judged each by their own elements."""
     at = {int(d): i for i, d in enumerate(dofs)}
     index = np.vectorize(at.__getitem__)(edges)
     h = np.linalg.norm(points[edges[:, 1]] - points[edges[:, 0]], axis=1)
     mass, stiff = np.zeros((2, len(dofs), len(dofs)))
     rows, cols = index[:, :, None], index[:, None, :]
     np.add.at(mass, (rows, cols), h[:, None, None]/30.0*np.array([[4, -1, 2], [-1, 4, 2], [2, 2, 16]]))
-    np.add.at(stiff, (rows, cols), 1/(3.0*h[:, None, None])*np.array([[7, 1, -8], [1, 7, -8], [-8, -8, 16]]))
-    largest = 1.02*(2*np.pi/(WAVELENGTH*longest))**2            # the P2 modes of an even surface lie up to 1.3 % high
+    np.add.at(stiff, (rows, cols), (size**2/(3.0*h))[:, None, None]*np.array([[7, 1, -8], [1, 7, -8], [-8, -8, 16]]))
+    largest = 1.02*(2*np.pi/WAVELENGTH)**2            # the P2 modes of an even surface lie up to 1.3 % high
     blocks = np.zeros((len(free), 0))
     for k in (0, 1):
         mine = np.flatnonzero(free[:, 0] == k)
