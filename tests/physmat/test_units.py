@@ -1286,7 +1286,7 @@ OUTPUT_AND_API = ("membrane_force_per_width", "moment_per_width",   # also the s
                   "plastic_strain",                             # also the history of galerkin.fatigue.coffin_manson_damage
                   "electrode_potential",                        # also the applied potential of galerkin.electrochemistry
                   "capacitance",                                # also a lumped capacitor of a circuit
-                  "pressure")                                   # also the boundary and initial pressures of galerkin.compressible_flow
+                  "pressure")                                   # also the boundary and initial pressures of galerkin.compressible_flow and thin_film
 # The registry addition of L3 commit 11d0 (spec rule R(3), map M3 Q18's first name): the fiber core and
 # scattering cylinder radii.
 PHASE3_L3_RADIUS_MENUS = {"radius": L_MENU}
@@ -1445,6 +1445,10 @@ SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
 # The registry addition of simcase's mechanics.finite_strain_plasticity3d documents: the plastic metric Cp^-1 they
 # save (a result).
 FINITE_PLASTICITY_DOCUMENT_MENUS = {"inverse_plastic_right_cauchy_green": ("1",)}
+#: galerkin.thin_film: the inputs of a liquid or gas film, and its outputs
+THIN_FILM_MENUS = {"cavitation_pressure": ("Pa",), "film_fraction": ("1",), "film_gap_rate": ("m/s",), "accommodation_coefficient": ("1",),
+                   "mean_free_path": ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil")}
+THIN_FILM_OUTPUT_ONLY = {"film_friction_force": "N", "film_stiffness": "N/m", "film_damping_coefficient": "N s/m"}
 # The registry additions of galerkin's Chaboche and Drucker-Prager solvers: the hardening constants of the first, the
 # angles and cohesion of the second (all api; the cohesion is a result as well).
 # The registry addition of galerkin.participating_radiation.
@@ -1718,7 +1722,8 @@ def test_r11_every_menu_equals_the_design_table():
               TRANSIENT_EDDY3D_OUTPUT_ONLY, EXPLICIT_CONTACT_CAP_MENUS, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS,
               EXPLICIT_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_MENUS, REACTING_SPECIES_OUTPUT_ONLY, PHASE_FIELD_MENUS,
               PHASE_FIELD_OUTPUT_ONLY, PARTICIPATING_RADIATION_MENUS, PARTICIPATING_RADIATION_OUTPUT_ONLY,
-              LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS)
+              LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
+              THIN_FILM_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1742,7 +1747,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **MOISTURE_MENUS, **FRAME_SPRING_MENUS, **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS,
                        **PHASE_CHANGE_DOCUMENT_MENUS, **FSI_MENUS, **EXPLICIT_DOCUMENT_MENUS,
                        **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS, **PHASE_FIELD_MENUS,
-                       **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS, **FRACTURE_ANGLE_MENUS}.items():
+                       **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS, **FRACTURE_ANGLE_MENUS,
+                       **THIN_FILM_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2427,7 +2433,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("membrane_force_per_width", "moment_per_width"):
         assert units.quantity(name).places == ("api", "result"), name
     # galerkin.laminate_failure.solve_progressive_shell adds load_factor_window (api): 675 and 867 until then.
-    assert len(units._ENTRIES) == 703 and len(names) == 952
+    # galerkin.thin_film adds eight quantities, pressure's api place and prescribed_ role, and wall_velocity's vector rank: 659 and 851
+    for name in ("cavitation_pressure", "film_gap_rate", "mean_free_path", "accommodation_coefficient", "prescribed_film_fraction",
+                 "initial_film_fraction", "prescribed_pressure"):
+        assert "api" in units.quantity(name).places, name
+    for name in ("film_friction_force", "film_stiffness", "film_damping_coefficient"):
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 711 and len(names) == 963
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
