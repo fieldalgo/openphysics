@@ -92,6 +92,23 @@ def test_n3_adiabatic_lower_plate(record_property):
     assert heat_error <= 1e-2
 
 
+@pytest.mark.slow
+def test_plate_regression_guard(record_property):
+    # regression guard on N5's coarsest mesh (M 2, adiabatic, dy 4e-3; not a registered gate: N4 and N5 are
+    # registered, not met, and their ladders are study runs on the page)
+    result, _mesh, free = cc.plate(2.0, 1e5, 4e-3, wall="adiabatic", law="sutherland", max_steps=10**6)
+    x, cf_, _q = cc.plate_measures(result, free)
+    reference = cc.similarity_plate(2.0, sutherland=cc.WHITE_AIR["sutherland_temperature"], edge_temperature=300.0,
+                                    wall_temperature_ratio=None)
+    error = float(np.abs(cf_ / reference[0] - 1).max())
+    cells = (result.cell_centroids[:, 0] >= 0.2) & (result.cell_centroids[:, 0] <= 0.8) & \
+        (result.cell_centroids[:, 1] < 4e-3)
+    wall = float(np.abs(result.temperature[-1][cells] / free["T"] / reference[2] - 1).max())
+    record_property("cf_error", error)
+    record_property("wall_temperature_error", wall)
+    assert error <= 0.12 and wall <= 0.06                    # measured 8.8 % and 4.0 %
+
+
 def _random_box(seed=5):
     rng = np.random.default_rng(seed)
     modes = [(1, 0), (0, 1), (1, 1), (2, 1)]
@@ -161,8 +178,7 @@ def test_n10_refusals():
     with pytest.raises(ValueError):
         cf.ConstantTransport(dynamic_viscosity=1.0, thermal_conductivity=-1.0)
     for name in ("reference_dynamic_viscosity", "reference_temperature", "sutherland_temperature", "prandtl_number"):
-        values = dict(reference_dynamic_viscosity=1.8e-5, reference_temperature=273.0, sutherland_temperature=110.0,
-                      prandtl_number=0.72)
+        values = dict(cc.WHITE_AIR, prandtl_number=0.72)          # White's air values (compressible_cases)
         values[name] = 0.0
         with pytest.raises(ValueError):
             cf.SutherlandTransport(**values)

@@ -249,6 +249,51 @@ ghost helped (the latter is unstable). Prescribe the state (`SupersonicInflow`) 
   0.5 and 0.6), the Q1 nozzle and mesh, the X1 reference grid (1200 × 1200, 890 s; 1600 × 1600 was over the 30-minute
   budget) and our X1 ladder (n = 50, 100, 200; 400 was over the budget), and the B1 probe method.
 
+### Viscous validation (stage 2)
+
+Registered before the viscous code, with two amendments (the second before the cylinder runs). References: exact
+solutions (wall fluxes of quadratic profiles, the decaying shear wave, compressible Couette flow with viscous heating,
+integrated in the tests), the compressible flat-plate similarity solution in the Howarth–Dorodnitsyn variables with
+the actual μ(T) (solved in the tests), and the repository's incompressible engine (`galerkin.navier_stokes`,
+Taylor–Hood) for the cylinder. **No external flow solver was compared:** PyFR could not be run on this machine, and
+the incompressible engine, from the same repository, is not a fully independent reference. Sutherland's law uses
+White's coefficients for air (*Viscous Fluid Flow*, 3rd ed., table 1-2).
+
+**Setup.** As above; tests: `tests/galerkin/test_compressible_flow_viscous.py`.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| N0 | Quadratic u(y), T(y) at the centroids; wall shear and heat flux at the wall edges; aspect ratios 1, 10, 100, right-angle and perturbed splits; ny = 8, 16, 32 | AR 1 and 10: within 2 % at ny = 16, order ≥ 0.9; AR 100 reported (10 %) | right-angle: shear 1.04e-2, heat 1.39e-2; perturbed: 1.18e-2, 1.57e-2; order 1.0 at every aspect ratio: met |
+| N1 | Decaying shear wave, periodic box, M ≈ 0.1, ε = 1e-3, n = 16, 32, 64 | decay rate within 1 % at n = 64; L2(u) order ≥ 1.8, structured and perturbed | rate error 4.0e-4 (structured) and −3.7e-4 (perturbed); orders 2.27, 2.02 and 2.08, 1.89: met |
+| N2 | Couette flow with viscous heating (M 0.5 on the wall sound speed), both plates isothermal, ny = 8, 16, 32 | u, T within 1e-3 at ny = 32; order ≥ 1.8; wall heat flux within 1 % | T 8.2e-3, 1.8e-3, 4.3e-4 of the rise (orders 2.22, 2.03); heat 1.6e-4; u 3e-5 at every level (the exact u is linear, so its order is not decidable): met |
+| N3 | The same with an adiabatic lower plate | adiabatic wall temperature within 0.5 %; heat flux at the isothermal plate within 1 % | wall temperature 8.8e-5 of the rise; heat 6e-7; the adiabatic wall's flux exactly 0: met |
+| N4 | Flat plate, M 0.2, Re_L 1e4, adiabatic, constant μ, k; plate from x = 0 to the outlet at x = L; dy_wall 8e-3, 4e-3, 2e-3 L (aspect ratio 10) | c_f √Re_x within 3 % over 0.4 ≤ x/L ≤ 0.8 at the finest level, errors falling (0.2–0.4 reported) | **4.9 %, 2.8 %, 3.1 % (0.2–0.8: 8.8 %, 4.3 %, 3.1 %): registered, not met** |
+| N5 | Flat plates, M 2 and 5, Re_L 1e5, Sutherland, Pr 0.72, adiabatic and isothermal (T_w = T∞); dy_wall 4e-3, 2e-3, 1e-3 L | over 0.2–0.8 at the finest level, errors falling: c_f √Re_x within 3 %; adiabatic wall temperature within 1 %; isothermal Stanton √Re_x within 5 % | **c_f 7.9 % (M 2 adiabatic), 8.2 % (M 2 isothermal), 11.5 % (M 5 adiabatic), 8.7 % (M 5 isothermal); Stanton 7.0 % and 7.4 %: registered, not met.** Wall temperature: M 2 4.0 %, 3.1 %, 0.84 %: met; M 5 4.5 %, 1.3 %, 1.06 %: **registered, not met** |
+| N6 | Cylinder, Re 20, M 0.1, against `galerkin.navier_stokes` on the same mesh | C_D within 2 %, recirculation length within 3 % | pending |
+| N7 | Closed box of adiabatic walls, random smooth state, ≥ 200 steps | mass, energy ≤ 1e-13; momentum change minus the wall impulse ≤ 1e-12 | 6.6e-15, 5.4e-15; 1.8e-16: met |
+| N8 | Uniform state with transport, periodic | ≤ 1e-12 after 200 steps | 1.1e-16 after 216 steps: met |
+| N9 | `transport_model=None` | stage-1 results bit-identical | bit-identical: met |
+| N10 | Refusals: μ, k, Pr, T_ref, S ≤ 0; a wall temperature ≤ 0; text and booleans; NoSlipWall without a transport model | refused before stepping | every case: met |
+| N11 | Injected defects: (a) edge-normal correction dropped; (b) viscous work missing; (c) k with Pr inverted; (d) wall velocity not mirrored | each detected by N0–N3 | Couette T error at ny = 8 (baseline 8.2e-3): (a) 4.5e-2, (b) 0.113, (c) 0.204, (d) 3.3e-2 (seen through T, not u): all detected |
+| N12 | Cylinder, Re 40: C_D at M 0.2 and 0.1 on one mesh, extrapolated in M² to M → 0, against `galerkin.navier_stokes` (amendment 2) | within 2 % | pending |
+
+**N4 and N5, not met.** The cause was found *post hoc*: the registered plate runs to the outlet. With the plate
+continued to x = 1.6 L (Re_L and the windows unchanged) the errors fall with the mesh and, at the finest level, are:
+
+- N4: 0.27 % (5.7 %, 0.54 %, 0.27 %);
+- M 2 adiabatic: c_f 2.5 % and wall temperature 0.67 %;
+- M 2 isothermal: c_f 1.4 % and Stanton 0.60 %;
+- M 5 isothermal: c_f 1.6 % and Stanton 0.73 %.
+
+M 5 adiabatic keeps 6.7 % over 0.4–0.8, for a physical reason. Its wall pressure is above p∞ by 27 %, 18 %, 15 %
+and 12 % at x = 0.2, 0.4, 0.6 and 0.8 L. The viscous interaction parameter is χ̄ = M³/√Re_x = 0.88 to 0.44, and
+the weak-interaction estimate 1 + 0.31 χ̄ gives 1.19 at x = 0.4. So the zero-pressure-gradient similarity solution
+does not apply there. Keep the outlet away from the region you measure.
+
+**Cost of the plates.** The finest runs took 1,203–1,819 s with four runs on four cores. Alone they take 667–775 s,
+with the same steps and values. The measured step counts are 0.994–1.015 of those predicted from the time-step
+limit, except M 5 adiabatic at the finest level: 1.25, because the hot wall raises the sound speed near it.
+
 The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
 
 **Study runs, not in the test suite.** The test suite keeps the cheaper levels: W1 and P1 at h = 1/40 and 1/80, V1 at
