@@ -470,8 +470,10 @@ def contact_inputs(doc, mesh, region_materials):
                            and bool(_edge_set(surfaces[(pair, "master")]) & o_master))
             if same_slave or same_master:
                 role = "slave" if same_slave else "master"
+                hint = ("; for two rigid surfaces on one face (two rollers), tag one named piece of the face for each "
+                        "(geometry boundary_tags) and give each pair its own piece" if partner == ("rigid",) else "")
                 _refuse(f"{where}.{role}: {entry[role]!r} shares edges with the {role} of contact pair {other!r}, "
-                        "with the same partner; give each contact surface once", f"{where}.{role}")
+                        f"with the same partner; give each contact surface once{hint}", f"{where}.{role}")
         sides[pair] = (_edge_set(surfaces[(pair, "slave")]), owners["slave"], partner,
                        _edge_set(surfaces[(pair, "master")]) if "master" in owners else None)
         slave_nodes = np.unique(surfaces[(pair, "slave")])
