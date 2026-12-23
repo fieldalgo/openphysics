@@ -503,8 +503,8 @@ pub enum Command {
         /// the file is read as before.
         #[serde(default)]
         surfaces: Option<String>,
-        /// Version 16 section 4.9: `"kernel_check"` accepts a solid that fails only the kernel's named
-        /// strict tests (not yet used by the replay).
+        /// Version 16 section 4.9: `"kernel_check"` imports a solid that fails only the kernel's tests an
+        /// import may accept, as read; absent, such a solid is refused `invalid` as before.
         #[serde(default)]
         accept: Option<String>,
         /// Version 16 section 4.1: the solid's display name; display only, the replay ignores it.
