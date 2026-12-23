@@ -9,14 +9,14 @@ import pytest
 import rotating_machine_cases as rc
 import transient_eddy_current3d_cases as t3
 import transient_eddy_cases as tc
-from galerkin import circuit_eddy_current, level_set, rotating_machine, transient_eddy_current
+from galerkin import acoustics3d, circuit_eddy_current, fsi, level_set, rotating_machine, transient_eddy_current
 from galerkin import transient_eddy_current3d, transient_navier_stokes, transient_navier_stokes3d
 from galerkin.core.checks import uniform_step
 from galerkin.mesh import rectangle_mesh
 from galerkin.mesh3d import box_mesh
 
 MODULES = [level_set, rotating_machine, transient_eddy_current, transient_eddy_current3d, transient_navier_stokes,
-           transient_navier_stokes3d, circuit_eddy_current]
+           transient_navier_stokes3d, circuit_eddy_current, fsi]
 EPS = np.finfo(float).eps
 
 
@@ -40,6 +40,24 @@ def test_t1_t3_the_grids_of_each_module(module):
     for t in _uneven():
         with pytest.raises(ValueError, match="uniformly spaced"):
             _checked(module)(t)
+
+
+def test_t1_t3_acoustics_has_its_own_test_of_the_grid():
+    """galerkin.acoustics3d takes the mean step and 1e-9 of it: long grids pass and uneven ones do not."""
+    for steps in (8000, 100000):
+        t = np.linspace(0, 1/60, steps + 1)
+        assert acoustics3d._uniform_time(t)[1] == t[-1]/steps
+    for t in _uneven():
+        with pytest.raises(ValueError, match="uniformly spaced"):
+            acoustics3d._uniform_time(t)
+
+
+@pytest.mark.parametrize("module", MODULES, ids=lambda m: m.__name__.split(".")[-1])
+def test_t2_a_short_grid_keeps_its_step(module):
+    for t in (np.linspace(0, 0.3, 8), 0.7 + np.arange(5)*1.3e-3, [0.0, 0.1, 0.2]):
+        assert _former(t)
+        back, dt = module._times(t)
+        assert np.array_equal(back, t) and dt == np.diff(t)[0]
 
 
 def _uneven():
@@ -112,7 +130,13 @@ def _channel3d(t):
         body_force_density=(0.0, 1.0, 0.0)).velocity
 
 
-@pytest.mark.parametrize("solve", [_level_set, _machine, _bars, _slab, _channel, _channel3d])
+def _beam(t):
+    return fsi.solve_st_venant_kirchhoff_dynamic_2d(
+        rectangle_mesh(2.0, 0.5, 4, 1), youngs_modulus=1.0, poisson_ratio=0.3, mass_density=1.0, time=t,
+        prescribed_displacement={"left": (0.0, 0.0)}, body_force_density=(0.0, 1e-3)).displacement
+
+
+@pytest.mark.parametrize("solve", [_level_set, _machine, _bars, _slab, _channel, _channel3d, _beam])
 def test_t1_a_solve_far_from_zero(solve):
     t = np.arange(4)*1e-3
     assert _former(t) and not _former(1000 + t)
