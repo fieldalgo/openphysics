@@ -61,7 +61,7 @@ Every other boundary is an insulating wall without slip, and so is the border of
 a duct takes a quarter of the flow rate. The Hartmann number is that of the full section, mirrored across the symmetry
 sides, and the hydraulic diameter leaves them out of the wetted perimeter. The electric condition of a symmetry side
 follows from the field: where the field crosses it no current does, and an electric key there is refused; where the field runs along it, it has
-one potential, 0 V if no key gives another. With other potentials in the document the key is required.
+one potential, 0 V if no key gives another. With other potentials in the document the key is required. **The potential V0 of a side along the field is the mean of the two halves**: an electrode at V on the modelled half stands for one at 2 V0 − V on the other. For the same V on both halves give the side V as well; with 0 V there the other electrode is at −V.
 
 **Solid regions.** Areas, extents, mean velocity, hydraulic diameter and Hartmann number are the liquid's. A symmetry side
 may run through liquid and wall; one that touches solid regions only is refused.
@@ -72,7 +72,7 @@ may run through liquid and wall; one that touches solid regions only is refused.
 | --- | --- |
 | `magnetic_flux_density` | `[Bx, By, Bz]`, T; required; in the plane (Bz = 0) or normal to it (Bx = By = 0) |
 | `inertia` | `true` or `false`; required, no default. `false` leaves out `rho (u · grad) u` and then takes no `mass_density` |
-| `prescribed_velocity`, `traction`, `body_force_density` | As in [`flow.navier_stokes2d`](flow2d.md): the name written first keeps a shared corner, an inlet beside a wall carries the prescribed flow and `W-PRESCRIBED-FLOW` says when it does not, and a boundary without a condition is stress-free |
+| `prescribed_velocity`, `traction`, `body_force_density` | As in [`flow.navier_stokes2d`](flow2d.md): the name written first keeps a shared corner, an inlet beside a wall carries the prescribed flow and `W-PRESCRIBED-FLOW` says when it does not, and a boundary without a condition is stress-free. **The order of the names decides the velocity at a shared corner.** Where it jumps there, as at an inlet beside a wall, the pressure at the corner has no limit under refinement, so `maximum_pressure` is not a result: in `mhd_channel_brake2d` it is 0.218 Pa, 0.152 Pa with the names in reverse order, and 0.370 and 0.250 Pa with cells half as large. The viscous loss differs by 0.4 % between the orders, then by 0.6 %, the flow rate not at all |
 | `spanwise_electric_field` | V/m, for a field in the plane only. Absent: the field for which no net current leaves the plane |
 | `prescribed_electric_potential`, `floating_electrodes` | For a field normal to the plane only |
 | `wall_sheet_conductance` | `{boundary: S}` |
