@@ -243,7 +243,7 @@ J/(m³·K)로 씁니다. `electrical_conductivity`는 상수이며, 이 버전�
 (`tests/simcase/test_studio.py::test_studio_uses_only_the_public_api`와
 `tests/simcase/test_studio_thermal_acceptance.py::test_studio_thermal_uses_exported_physics_api_only`).
 문서 수준 함수 `solve_transient_thermal3d`와 `solve_joule3d`는 형식 0.3 문서를 받고 다른 경로의 메시를
-거부하므로 CAD 경로는 쓰지 않습니다. 갈래 C가 `solve_steady_heat3d`, `mesh3d_from_mesher`,
+거부하므로 CAD 경로는 쓰지 않습니다. 풀이 부분이 `solve_steady_heat3d`, `mesh3d_from_mesher`,
 `heat_rates_by_name` 곁에 얇고 문서화된 감싸기를 simcase 공개 API에 더합니다. 기존 셋은 그대로입니다.
 
 - `solve_transient_heat3d(mesh, time, initial_temperature, prescribed_temperature,
@@ -261,7 +261,7 @@ J/(m³·K)로 씁니다. `electrical_conductivity`는 상수이며, 이 버전�
 `solve_steady_heat3d`나 `solve_transient_heat3d`입니다(두 galerkin 풀이기 모두 사면체마다 열원 값 하나를
 받습니다). σ가 상수이면 전기장이 온도나 시간에 따라 바뀌지 않으므로 전기 풀이 한 번이 모든 구간에
 쓰입니다. galerkin의 연성 풀이 `transient_joule_heat3d.solve_transient_joule_heat_3d`는 온도에 따른 σ를
-위한 것이며 이 버전에서는 쓰지 않습니다. 위 이름은 계약의 것이며, 검토가 요청하면 C가 착지 전에 API
+위한 것이며 이 버전에서는 쓰지 않습니다. 위 이름은 계약의 것이며, 검토가 요청하면 풀이 부분이 착지 전에 API
 참고 문서에서 바꾸고 최종 이름을 15절에 적습니다.
 
 **열량과 전류.** (7a단계에서 고침, 버전 13 10절과 14절.) 면, 조건, 경계면, 바디별 열량은 거기서 고친 버전 6 9절을
@@ -274,7 +274,7 @@ a의 붙잡힌 면 몫에서 a의 요소 잔차를 뺀 값입니다. 도체 바�
 풀이기 정밀도 안입니다. 줄 열 밀도 `q_J`, 바디마다의 `joule_w`, `generated_w`, 전위와 온도는 장에서 나오므로
 바뀌지 않습니다. 고치기 전에는 모서리에서 접합 접촉과 만나는 전극이 전류의 일부를 접촉에 주었습니다. 닫힌
 형식이 500 A인 접합된 두 판에서 조건 전류가 h = 2 mm에서 3.95 %, h = 1 mm에서 2.0 % 어긋났고 h 차수로
-수렴했습니다(C 갈래).
+수렴했습니다.
 
 ## 10. 결과
 
@@ -404,20 +404,20 @@ Studio는 이를 오류가 아니라 알림으로 보입니다. 서버의 스터
 - **이전 Studio**는 버전 9까지 읽고 버전 10을 `CAD_VERSION_NEWER`로 거부합니다.
 - **저장된 결과.** `cad-steady-heat-v3` 기록은 뜻이 그대로이며, 그 읽기는 버전 6부터 10까지의 문서를
   품은 것을 받습니다. 이전 버전 기록을 다시 계산하면 그 문서를 메모리에서 올립니다.
-- **작업기.** 작업기는 갈래 A의 문서 읽기로 버전 10을 읽습니다. 작업기 프로토콜 8과 PLC는 그대로입니다.
+- **작업기.** 작업기는 스키마 부분의 문서 읽기로 버전 10을 읽습니다. 작업기 프로토콜 8과 PLC는 그대로입니다.
 
 ## 13. 누가 무엇을 바꾸는가
 
-| 갈래 | 맡는 것 | 내놓는 것 |
+| 부분 | 맡는 것 | 내놓는 것 |
 |---|---|---|
-| A — 스키마와 편집 | `workspace-cad-schema.mjs`, `workspace-cad-physics.mjs`, `workspace-cad-features.mjs`, `workspace-cad-document.mjs`, `workspace-cad-heat-record.mjs`와 새 기록의 읽기, `tools/studio_cad/document.rs`, `cad_replay.DOCUMENT_VERSION` | Studio와 작업기가 똑같이 하는 버전 10 읽기, 검사, 저장; 버전 9에서 올리기; 3–7절: 재료 속성, 스터디, 전기 범주와 그 겹침·개수 규칙, 편집 연산; 10절의 기록 읽기와 이력 비교 |
-| B — 작업기 | `document.rs` 밖의 `tools/studio_cad/` | 바꿀 것 없음으로 봄: 프로토콜 8과 PLC는 전기 조건의 면을 열 조건의 면처럼 나릅니다. B는 이것과 작업기의 올리기 경로를 검토합니다 |
-| C — 풀이 | `cad_heat.py`, 세 종류를 위한 새 `cad_study.py`(또는 C가 정하는 이름), 필요한 곳의 `cad_mesh.py`, 9절의 simcase 공개 감싸기와 그 API 참고 문서 | 9절의 거부 순서; 도체 부분 메시; 과도, 전기, 줄 풀이와 그 양; 10절의 기록, 크기 한도, 작업, 진행, 취소, 시간 한도; 버전 10까지의 `cad_heat.upgrade_v6` 사슬(`DOCUMENT_VERSION`을 올리는 쪽인 A가 함께 실음) |
-| D — Studio | `workspace-cad-panel.mjs`, `workspace-cad-materials.mjs`, `workspace-cad-heat.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-cad-mesh.mjs`, `workspace-model3d-view.mjs`의 CAD 연결, 스터디를 위한 새 패널 | 재료 속성; 면의 전기 조건; 스터디 목록과 편집기; 스터디 실행 시작, 따라가기, 취소; 결과: 면·조건·바디별 시계열, 저장된 장 위의 시간 막대, 전위와 전류 밀도 지도, 저항(전극 둘인 스터디의 `V / I`)을 유도 문구로; 현재와 이전 결과; 새 거부와 알림을 영어와 한국어로 |
-| E — 인수 | A–D와 따로 하는 6a단계 코퍼스와 그 실행기 | 독립 값을 가진 사례: 표면 온도 계단 뒤의 평판(급수 해), 이른 시각의 반무한 벽(erfc), 집중 열용량, 막대의 저항 `L / (σ A)`와 줄 열 `I² R`, 직렬 두 바디, 양 끝을 고정한 막대의 정상 줄 온도(포물선), 11절의 거부, 버전 9 파일 올리기, 메시와 시간 걸음 수렴 |
+| 스키마와 편집 | `workspace-cad-schema.mjs`, `workspace-cad-physics.mjs`, `workspace-cad-features.mjs`, `workspace-cad-document.mjs`, `workspace-cad-heat-record.mjs`와 새 기록의 읽기, `tools/studio_cad/document.rs`, `cad_replay.DOCUMENT_VERSION` | Studio와 작업기가 똑같이 하는 버전 10 읽기, 검사, 저장; 버전 9에서 올리기; 3–7절: 재료 속성, 스터디, 전기 범주와 그 겹침·개수 규칙, 편집 연산; 10절의 기록 읽기와 이력 비교 |
+| 작업기 | `document.rs` 밖의 `tools/studio_cad/` | 바꿀 것 없음으로 봄: 프로토콜 8과 PLC는 전기 조건의 면을 열 조건의 면처럼 나릅니다. 작업기 부분은 이것과 작업기의 올리기 경로를 검토합니다 |
+| 풀이 | `cad_heat.py`, 세 종류를 위한 새 `cad_study.py`(또는 이 부분이 정하는 이름), 필요한 곳의 `cad_mesh.py`, 9절의 simcase 공개 감싸기와 그 API 참고 문서 | 9절의 거부 순서; 도체 부분 메시; 과도, 전기, 줄 풀이와 그 양; 10절의 기록, 크기 한도, 작업, 진행, 취소, 시간 한도; 버전 10까지의 `cad_heat.upgrade_v6` 사슬(`DOCUMENT_VERSION`을 올리는 쪽인 스키마 부분이 함께 실음) |
+| Studio | `workspace-cad-panel.mjs`, `workspace-cad-materials.mjs`, `workspace-cad-heat.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-cad-mesh.mjs`, `workspace-model3d-view.mjs`의 CAD 연결, 스터디를 위한 새 패널 | 재료 속성; 면의 전기 조건; 스터디 목록과 편집기; 스터디 실행 시작, 따라가기, 취소; 결과: 면·조건·바디별 시계열, 저장된 장 위의 시간 막대, 전위와 전류 밀도 지도, 저항(전극 둘인 스터디의 `V / I`)을 유도 문구로; 현재와 이전 결과; 새 거부와 알림을 영어와 한국어로 |
+| 인수 | 다른 부분과 따로 하는 6a단계 코퍼스와 그 실행기 | 독립 값을 가진 사례: 표면 온도 계단 뒤의 평판(급수 해), 이른 시각의 반무한 벽(erfc), 집중 열용량, 막대의 저항 `L / (σ A)`와 줄 열 `I² R`, 직렬 두 바디, 양 끝을 고정한 막대의 정상 줄 온도(포물선), 11절의 거부, 버전 9 파일 올리기, 메시와 시간 걸음 수렴 |
 
-일의 순서: A의 읽기와 연산(5c단계처럼 타입 먼저 커밋), 그다음 C와 D가 A의 브랜치 위에서 나란히, E는
-C의 풀이가 착지하기 전에 사례를 등록합니다.
+일의 순서: 스키마 부분의 읽기와 연산(5c단계처럼 타입 먼저 커밋), 그다음 풀이 부분과 Studio가 스키마 브랜치 위에서 나란히, 인수 부분은
+풀이가 착지하기 전에 사례를 등록합니다.
 
 ## 14. 결정과 열린 항목
 
@@ -431,7 +431,7 @@ C의 풀이가 착지하기 전에 사례를 등록합니다.
 - **D3 온도에 따른 σ: 이 버전에 없습니다.** 줄 풀이는 전기 풀이 한 번과 사면체별 열원을 가진 열 풀이로
   남습니다(9절). galerkin의 `ConductivityModel`과 연성 과도 풀이기는 열린 항목입니다.
 - **D4 절연 바디: 4절대로.** `electrical_conductivity`가 없는 바디는 전기·줄 스터디에서 절연체이며, 도체
-  부분 메시는 갈래 C의 감싸기 안에서 만듭니다.
+  부분 메시는 풀이 부분의 감싸기 안에서 만듭니다.
 - **D5 고른 시간 걸음만.** 등록된 사례는 모두 고른 걸음을 씁니다.
 - **D6 한도: 10절대로**(담는 값 `2 × 10⁷`, 저장 값 `5 × 10⁶`, 900 s). 서버가 결과를 메모리에 어떻게
   두는지는 구현 세부이며 이 계약에 들지 않습니다.
@@ -452,9 +452,9 @@ C의 풀이가 착지하기 전에 사례를 등록합니다.
 
 ## 15. 구현 노트
 
-갈래들이 착지하면서 A, B, C, D 순서로 더합니다.
+부분들이 착지하면서 스키마, 작업기, 풀이, Studio 순서로 더합니다.
 
-- **읽기와 쓰기(갈래 A).** `workspace-cad-schema.mjs`(Studio)와 `tools/studio_cad/document.rs`(작업기)는
+- **읽기와 쓰기.** `workspace-cad-schema.mjs`(Studio)와 `tools/studio_cad/document.rs`(작업기)는
   같은 검사와 같은 올리기를 하고, 문서 오류마다 같은 코드, 포인터, `params`를 냅니다
   (`tests/simcase/studio_cad_schema.cjs`는 작업기와도 대조하고, `tests/simcase/test_studio_cad_upgrade.py`).
   버전 9 파일은 먼저 버전 9 문법으로 검사합니다. `studies`는 모르는 키, `potential` 조건은 그 `kind`에서
@@ -466,21 +466,21 @@ C의 풀이가 착지하기 전에 사례를 등록합니다.
   피처, 바디 항목, 조건 다음입니다. 재료 속성은 다른 재료 값과 함께, `volts`는 조건 값과 함께, 그다음
   스터디마다 `initial_kelvin`, `end_s`, `steps`, `save_every`를 문서 순서로 봅니다. 소수부가 0인 걸음
   수(`10.0`)는 두 읽기에서 모두 수 10입니다.
-- **편집(갈래 A).** `workspace-cad-physics.mjs`는 `setMaterialProperty`(값, 또는 지우려면 null; 재료의
+- **편집.** `workspace-cad-physics.mjs`는 `setMaterialProperty`(값, 또는 지우려면 null; 재료의
   키는 쓰기 순서), `applyCondition`, `replaceCondition`, `removeConditionFaces`의 `electric` 범주,
   `addStudy`(접두어 `study`), `editStudy`, `renameStudy`, `deleteStudy`를 더합니다. `editStudy`는 새
   종류가 받지 않는 필드를 뺍니다. 연산이 정한 `save_every` 1은 기본값이므로 쓰지 않습니다. 단위를
   바꿔도 스터디, 전위, 재료 속성은 그대로입니다. `workspace-cad-heat-record.mjs`의
   `cadRecordView(doc, study)`는 실행이 읽는 문서 부분을 줍니다(10절). 기록은 그 문서와 현재 문서의 이
   부분이 같을 때 현재입니다.
-- **기록 읽기(갈래 A).** `workspace-cad-heat-record.mjs`의 `isCadStudyRecord`는 10절의 기록 셋을 읽습니다
+- **기록 읽기.** `workspace-cad-heat-record.mjs`의 `isCadStudyRecord`는 10절의 기록 셋을 읽습니다
   (`isCadStudyType`이 그 종류를 부름). 필드 말고도 다음을 검사합니다. 스터디가 기록의 문서에 있고 기록의
   종류와 맞는지, 구간 목록은 `steps`개, 격자 목록은 `steps + 1`개이고 `times_s`가 고른 격자 위인지,
   조건이 그 면의 합인지, 구간마다 균형이 맞는지(`balance_w`가 저장 열의 변화율에 밖으로 나가는 열량을
   더하고 발생 열을 뺀 값), 도체 바디마다 밖으로 나가는 전류와 접촉 전류의 합이 0인지(접촉의 `a`는 태그의
   앞 바디에서 뒤 바디로), `power_w`가 `Σ a·v`와 줄 열 모두와 같은지, 바디의 `generated_w`가 열원 곱하기
   부피에 줄 열을 더한 값인지를 모두 그 항의 10⁻⁹ 안에서 봅니다. 맵을 남기면 `saved_s`가 격자의 저장
-  시각인지, 장과 표면이 저장 시각마다 온도 배열 하나씩을 담는지도 봅니다. 시험은 갈래 C의 풀이가 만든
+  시각인지, 장과 표면이 저장 시각마다 온도 배열 하나씩을 담는지도 봅니다. 시험은 풀이가 만든
   기록 셋을 읽습니다(`tests/simcase/cad_study_records.json`).
-- **작업기(갈래 A 몫).** `cad_replay.DOCUMENT_VERSION`은 10이고, `cad_heat.upgrade_v6`은 버전 6 문서를
+- **작업기(스키마 부분 몫).** `cad_replay.DOCUMENT_VERSION`은 10이고, `cad_heat.upgrade_v6`은 버전 6 문서를
   거기까지 올리며(버전 10부터 `"studies": []`), `-v3` 기록은 버전 6부터 10까지의 문서를 품습니다.

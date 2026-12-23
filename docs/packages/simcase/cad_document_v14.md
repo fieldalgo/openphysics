@@ -289,7 +289,7 @@ resident memory every 20 ms and, when it reaches the limit less `min(512 MB, 0.0
 for the default 8192 MB), writes the refusal and stops the child. It reads `VmRSS` on Linux
 (`rss_watchdog`), the physical footprint on macOS (`footprint_watchdog`) and the working set
 (`WorkingSetSize`) on Windows (`working_set_watchdog`). A watchdog is best effort: a run can pass the
-limit by up to one polling window's rise less the margin, which track C measured at no more than about
+limit by up to one polling window's rise less the margin, which was measured at no more than about
 0.19 of the resident peak, since a single large allocation is touched at about 10 GB/s; polling faster
 does not help.
 An address-space limit cannot hold the cap itself: the address space a solve reserves without touching
@@ -317,9 +317,9 @@ child that exits with code 1 and whose standard error holds OpenBLAS's line
 `OpenBLAS error: Memory allocation still failed after 10 retries, giving up.` is refused with
 `CAD_RESULT_LIMIT` `memory`,
 `mechanism` and `peak_mb` null. Any other library path that aborts instead of raising `MemoryError` is a
-finding, recorded by track C's tests, not a refusal.
+finding, recorded by the solve part's tests, not a refusal.
 
-**Engine connection.** As before, through simcase's public API only. Track C extends the wrappers:
+**Engine connection.** As before, through simcase's public API only. The solve part extends the wrappers:
 
 - `solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conductivity, heat_inputs, tolerance_k, iterations, relaxation)`:
   steady Picard on galerkin's `solve_steady_electric_3d` and the
@@ -334,7 +334,7 @@ finding, recorded by track C's tests, not a refusal.
 - `solve_linear_elastic3d(..., youngs_modulus, ..., thermal_strain)`: per-tetrahedron `E` and thermal
   strain. galerkin's `thermoelasticity3d.solve_thermoelasticity_3d` takes a constant or a table per
   region and a single α, so it needs per-element `youngs_modulus` and a per-element thermal strain
-  (galerkin change, track C).
+  (galerkin change).
 
 **Cost and limits.** A coupled steady run costs one mesh and, per iteration, one electric and one heat
 solve; a coupled transient run, that per iteration within each interval. A coupled thermo-elastic run
@@ -352,7 +352,7 @@ solves a structure, any `thermo_structural`) and `k_e` the electric part's (3.26
 solves an electric part, a `joule` heat study coupled or not, also under a coupled thermo-elastic
 study), each 0 for a part the run does not solve. Counting every part the run solves is the
 conservative reading: a thermo-elastic run over a Joule heat study was not measured. The
-factor 2.49 makes every measured coupled run at most 0.95 of the sum: track B on the plate, at commit
+factor 2.49 makes every measured coupled run at most 0.95 of the sum: measured on the plate, at commit
 77c0695c5 (steel free to expand, coupled thermo-elastic: 1050.6, 1377.6 and 4918.0 MB at h 0.46,
 0.41 and 0.31 mm, 56 089, 77 663 and 175 442 tetrahedra, 1.60, 1.48 and 1.32 times the uncoupled run,
 the run at h 0.31 complete, 60 iterations in 5583 s; CJ1, coupled Joule: 404.7, 525.8 and 1361.1 MB,
@@ -372,7 +372,7 @@ coupled sum therefore adds `(0.34 × max(0, n − 10) + 0.02 × max(0, N − 10)
 number of saved intervals (the saved times after the initial one; the run keeps n + 1 structure results,
 the initial solve's included), N the number of time steps and T the structure's tetrahedra. The first
 part is the structure result kept per saved interval; the second the arrays the coupled loop appends at
-every step whatever `save_every` is (temperatures, heat sources, capacities). Track B measured, at h 0.6
+every step whatever `save_every` is (temperatures, heat sources, capacities). Measured at h 0.6
 mm (27 200 tetrahedra, 10 steps, `save_every` 1 and 2, at commit 41c13dfe1, with the elastic factorization
 reused): 0.173 MB per 1000 tetrahedra per kept result and 0.017 per step. On the code without that reuse
 (commit af0e60790), steel free to expand at h 0.31 mm (175 442 tetrahedra, `save_every` 1) kept 59.4 MB per
@@ -396,14 +396,14 @@ compare. The key is advice: nothing is refused for it.
 
 The time model of version 12 is multiplied by the
 iteration count; the estimate route gives as typical the time for 8 iterations for a steady coupled
-`joule` study, as track B measured on case CJ2 (8 iterations at h 0.46, 0.41, 0.31 and 0.285 mm, 5.4,
+`joule` study, as measured on case CJ2 (8 iterations at h 0.46, 0.41, 0.31 and 0.285 mm, 5.4,
 7.7, 21.0 and 28.1 s per iteration, 7.5 to 7.8 times the uncoupled run), 9 per interval for a
-transient coupled `joule` study, as track B measured on case CJ1 (9 iterations per interval at h 0.46
-and 0.41 mm), 6 per interval for a `thermo_structural` study with `coupling.thermoelastic`, as track B
+transient coupled `joule` study, as measured on case CJ1 (9 iterations per interval at h 0.46
+and 0.41 mm), 6 per interval for a `thermo_structural` study with `coupling.thermoelastic`, as
 measured on the plate with steel free to expand at the default relaxation (6 per interval at h 0.46
 and 0.41 mm; the R8 synthetic material free at relaxation 0.5 took 7 to 8, 71 over 10 intervals, and a
 held body 2), 9 per interval when such a study's heat study is also a coupled `joule` (the larger of
-the two), and otherwise 5 iterations (steady) until track B measures those runs (section 15); the
+the two), and otherwise 5 iterations (steady) until those runs are measured (section 15); the
 worst case is the time for the study's `iterations`. The typical count is never above the study's
 `iterations`: the estimate takes the smaller of the measured count and `iterations`, so the typical time
 never exceeds the worst. A study whose `iterations` is below the measured count stops there or is refused
@@ -425,7 +425,7 @@ term times the iteration count: assembly once, one factorization, and one back-s
 iteration, with T the structure's tetrahedra, F the fill of version 12 section 15 and I the total
 iterations of the run: every structure solve it makes, so for a transient study the iterations per
 interval times the number of intervals (typical: the typical count above times the intervals; worst:
-the study's `iterations` times the intervals). The heat part and the base are unchanged. Track B measured on the cube and the
+the study's `iterations` times the intervals). The heat part and the base are unchanged. Measured on the cube and the
 plate, with the factorization reused: assembly 10 to 13 µs per
 tetrahedron, once per operator; factorization 9.9e-12 × F^1.56 s; back-substitution 1.2 to 1.5 ns per
 factor entry plus 0.4 to 0.6 µs per tetrahedron. The model takes the upper ends. It holds only where the
@@ -568,13 +568,13 @@ a T* outside a table is refused even when the relaxed temperature `T_k + ω (T* 
 
 ## 13. Who changes what
 
-| Track | Changes | What |
+| Part | Changes | What |
 |---|---|---|
-| A — schema and editing | `workspace-cad-schema.mjs`, `tools/studio_cad/document.rs`, `workspace-cad-physics.mjs`, record readers | Version 14 grammar alike in both readers; `setMaterialProperty`, `materialTable`, `coupling` in study operations; readers of `cad-joule-v3` and `cad-structural-v3` |
-| B — worker | `tools/studio_cad/` | Reading version 14 (the document reader is A's); nothing else: the geometry does not change |
-| C — solve | `cad_study.py`, `cad_structure.py`, the wrappers, galerkin's per-element thermo-elastic inputs | The coupled Joule loop, its history and refusals; element E and thermal strain; the coupled thermo-elastic loop per interval (a heat step with a per-tetrahedron source given per interval, an elastic solve per iteration); the records; the measured iteration counts |
-| D — Studio | material and study panels | Table editing (a small grid of K and value, with a plot), `coupling` fields (with `thermoelastic` and the notice that a steady heat study makes it inert), the iteration history with the result, the displacement over time, the new refusals in English and Korean |
-| E — acceptance | the acceptance page and cases | The references of section 15 as cases, and the byte identity of section 12 on the 6a to 7a corpus |
+| Schema and editing | `workspace-cad-schema.mjs`, `tools/studio_cad/document.rs`, `workspace-cad-physics.mjs`, record readers | Version 14 grammar alike in both readers; `setMaterialProperty`, `materialTable`, `coupling` in study operations; readers of `cad-joule-v3` and `cad-structural-v3` |
+| Worker | `tools/studio_cad/` | Reading version 14 (the document reader is the schema part's); nothing else: the geometry does not change |
+| Solve | `cad_study.py`, `cad_structure.py`, the wrappers, galerkin's per-element thermo-elastic inputs | The coupled Joule loop, its history and refusals; element E and thermal strain; the coupled thermo-elastic loop per interval (a heat step with a per-tetrahedron source given per interval, an elastic solve per iteration); the records; the measured iteration counts |
+| Studio | material and study panels | Table editing (a small grid of K and value, with a plot), `coupling` fields (with `thermoelastic` and the notice that a steady heat study makes it inert), the iteration history with the result, the displacement over time, the new refusals in English and Korean |
+| Acceptance | the acceptance page and cases | The references of section 15 as cases, and the byte identity of section 12 on the 6a to 7a corpus |
 
 ## 14. Questions for review
 
@@ -596,7 +596,7 @@ a T* outside a table is refused even when the relaxed temperature `T_k + ω (T* 
   frictionless contact piece for the structure alone.
 - **Q3 (user; answered 2026-12-14: as proposed) Outside the table.** Refuse (`CAD_MATERIAL_RANGE`). The alternatives are holding
   the end value or extrapolating the end segment, which hide a table that does not cover the run.
-Questions Q4 to Q12 carry track A's answers, accepted in review on 2026-12-14 (Q10 with the change
+Questions Q4 to Q12 carry the schema part's answers, accepted in review on 2026-12-14 (Q10 with the change
 from the first draft noted there).
 
 - **Q4 Tables without a temperature.** Proposed: an `electric` or `structural` study refuses a table.
@@ -664,7 +664,7 @@ read; stored values by default).
 - **R5 Clamped bar, linear temperature, E(T).** Ends held axially at temperatures T₁ and T₂, sides
   insulated and free, ν = 0, α constant: the axial force is
   `N = −A α ∫₀^L (T(x) − T_ref) dx / ∫₀^L dx / E(T(x))`, a closed form for a linear E(T) (a logarithm),
-  converging at second order in h when the mesh is refined in every direction (measured by track C: the
+  converging at second order in h when the mesh is refined in every direction (measured: the
   error falls by 3.75, 3.92 and 3.98 per halving of h); a bar refined along its axis with one cell
   across converges at about first order, since E is taken at each tetrahedron's mean temperature.
 - **R6 Byte identity.** Every 6a to 7a case without a table, upgraded to version 14, gives its

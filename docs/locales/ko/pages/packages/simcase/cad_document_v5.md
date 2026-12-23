@@ -255,7 +255,7 @@ Studio와 작업기가 형상을 만들기 전에 똑같이 거부합니다.
 `edge_faces`)도 담습니다. `owners`는 그 바디의 면 번호이므로, 바디 `k`에서 고른 삼각형 `t`는
 `bodies[k].face_table`에서 `index`가 `owners[t]`인 항목입니다. 프로토콜 3의 최상위 `body`, `measure`,
 `face_table`, `mesh`는 프로토콜 4에서 보내지 않습니다. `bodies`가 유일한 자리이며, 바디가 하나인
-모델은 `bodies[0]` 아래의 버전 4 대응 그대로입니다. 작업기를 프로토콜 4로 바꾸는 변경은 어느 갈래의
+모델은 `bodies[0]` 아래의 버전 4 대응 그대로입니다. 작업기를 프로토콜 4로 바꾸는 변경은 어느 부분의
 파일이든 그 최상위 필드를 읽는 곳을 같은 착지에서 모두 옮겨, main에서 작업기와 Studio가 어긋나지
 않게 합니다.
 
@@ -356,25 +356,25 @@ Studio와 작업기가 형상을 만들기 전에 똑같이 거부합니다.
 
 ## 13. 누가 무엇을 바꾸는가
 
-| 갈래 | 맡는 것 | 내는 것 |
+| 부분 | 맡는 것 | 내는 것 |
 |---|---|---|
-| A — 스키마와 피처 목록 | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, 새 `workspace-cad-features.mjs`, `tools/studio_cad/document.rs`, `cad_replay.py` 입력 검사, `workspace-cad-heat-record.mjs` | 버전 5 읽기·검사·저장; 버전 1–4에서 올리기; 새 길이의 단위 변경; 9절 작업의 문서 쪽(추가, 편집, 옮기기, 지우기와 `CAD_FEATURE_ORDER`, `CAD_FEATURE_IN_USE`, `CAD_SKETCH_REUSED`) |
-| B — 작업기 스케치와 평면 | 새 `tools/studio_cad/sketch.rs`와 `tools/studio_cad/planes.rs`, `replay.rs` 명령 반복의 스케치 부분 | 원, 원호, 보조 곡선과 5절의 구속; 구멍과 여러 영역을 가진 윤곽; 진단; 내장·명시·면 위 평면과 띄운 거리; 모든 평면 위의 돌출; 사례 N3b |
-| C — 작업기 피처와 면 출처 | `tools/studio_cad/faces.rs`, 새 `tools/studio_cad/features.rs`, `replay.rs` 명령 반복의 피처 부분과 응답, `cad_mesh.py`, `workspace-cad-changes.mjs` | 돌출 연산, 회전, 구멍, 불리언; 커널 이력을 통한 프로토콜 4 출처와 참조; 9절 편집의 변경 기록; 10절 거부 |
-| D — Studio 편집 | `workspace-cad-panel.mjs`, `workspace-cad-plane.mjs`(스케치 화면), `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-model3d-view.mjs`의 CAD 연결, 새 `workspace-cad-sketcher.mjs`와 `workspace-cad-tree.mjs` | 평면이나 평평한 면 고르기; 스냅이 있는 선·원·원호 도구; 영어·한국어 진단과 함께 치수·구속 편집; 피처 트리; 면 끌기; 동작마다 이력 항목 하나 |
+| 스키마와 피처 목록 | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, 새 `workspace-cad-features.mjs`, `tools/studio_cad/document.rs`, `cad_replay.py` 입력 검사, `workspace-cad-heat-record.mjs` | 버전 5 읽기·검사·저장; 버전 1–4에서 올리기; 새 길이의 단위 변경; 9절 작업의 문서 쪽(추가, 편집, 옮기기, 지우기와 `CAD_FEATURE_ORDER`, `CAD_FEATURE_IN_USE`, `CAD_SKETCH_REUSED`) |
+| 작업기 스케치와 평면 | 새 `tools/studio_cad/sketch.rs`와 `tools/studio_cad/planes.rs`, `replay.rs` 명령 반복의 스케치 부분 | 원, 원호, 보조 곡선과 5절의 구속; 구멍과 여러 영역을 가진 윤곽; 진단; 내장·명시·면 위 평면과 띄운 거리; 모든 평면 위의 돌출; 사례 N3b |
+| 작업기 피처와 면 출처 | `tools/studio_cad/faces.rs`, 새 `tools/studio_cad/features.rs`, `replay.rs` 명령 반복의 피처 부분과 응답, `cad_mesh.py`, `workspace-cad-changes.mjs` | 돌출 연산, 회전, 구멍, 불리언; 커널 이력을 통한 프로토콜 4 출처와 참조; 9절 편집의 변경 기록; 10절 거부 |
+| Studio 편집 | `workspace-cad-panel.mjs`, `workspace-cad-plane.mjs`(스케치 화면), `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-model3d-view.mjs`의 CAD 연결, 새 `workspace-cad-sketcher.mjs`와 `workspace-cad-tree.mjs` | 평면이나 평평한 면 고르기; 스냅이 있는 선·원·원호 도구; 영어·한국어 진단과 함께 치수·구속 편집; 피처 트리; 면 끌기; 동작마다 이력 항목 하나 |
 
 `workspace-cad-selection.mjs`, `workspace-cad-boundaries.mjs`, `workspace-cad-topology.mjs`,
 `workspace-cad-history.mjs`, `workspace-cad-mesh.mjs`, `workspace-cad-heat.mjs`, `cad_heat.py`는
-버전 4의 동작을 유지합니다. 이 중 하나를 바꿔야 하는 갈래는 이 문서를 통해 조정합니다. 조건 이전은
+버전 4의 동작을 유지합니다. 이 중 하나를 바꿔야 하는 부분은 이 문서를 통해 조정합니다. 조건 이전은
 `changeRecord → applyChangeRecord` 한 경로를 유지합니다.
 
-`replay.rs`는 분배기가 됩니다. 입력 형식은 갈래 A, 스케치 단계는 B, 피처 단계와 응답은 C가 맡습니다.
-나중에 착지하는 갈래가 rebase합니다. 인수 사례와 독립 기대값은 네 갈래와 따로 등록합니다.
+`replay.rs`는 분배기가 됩니다. 입력 형식은 스키마 부분, 스케치 단계는 작업기 스케치 부분, 피처 단계와 응답은 작업기 피처 부분이 맡습니다.
+나중에 착지하는 부분이 rebase합니다. 인수 사례와 독립 기대값은 네 부분과 따로 등록합니다.
 
 ## 14. 구현 메모
 
 버전 4의 11절은 이 문서와 어긋나지 않는 범위에서 적용합니다. 버전 5 구현이 위 규칙을 어떻게 읽는지
-적는 메모는 구현 갈래가 여기에 더합니다.
+적는 메모는 구현 부분이 여기에 더합니다.
 
 - **읽기와 쓰기.** `workspace-cad-schema.mjs`(Studio)와 `tools/studio_cad/document.rs`(작업기)는 같은
   검사와 같은 올리기를 하고, 문서 오류마다 같은 코드와 포인터를 줍니다
@@ -410,7 +410,7 @@ Studio와 작업기가 형상을 만들기 전에 똑같이 거부합니다.
   확인합니다. 탐색이 찾은 고리가 모두 온전한 곡선으로 이루어져야 하므로, 교차하거나 닿는 고리는
   `CAD_SKETCH_PROFILE`입니다. 피처는 `CAD_SKETCH_OPEN`(스케치의 경로), `CAD_SKETCH_CONSTRAINTS`(피처
   자신의 경로), `CAD_SKETCH_PROFILE`(스케치의 경로) 순서로 확인합니다.
-- **피처(갈래 C).** 커널은 부분 회전을 양의 각도에서 주어진 축 방향의 부호와 상관없이 스케치 법선
+- **피처.** 커널은 부분 회전을 양의 각도에서 주어진 축 방향의 부호와 상관없이 스케치 법선
   쪽으로 돌립니다. 그래서 작업기는 윤곽이 놓인 축의 쪽의 부호를 붙인 각도를 주고(축 방향 × 윤곽의 반지름
   방향은 양의 쪽에서 법선 방향), `flip`이면 부호를 다시 바꿉니다. 보조 축 선의 방향을 뒤집으면 솔리드가
   거울상이 됩니다. 도구의 상자가 바디의 상자와 만나지 않는 빼기·교집합은 불리언 전에 `apart`이고, 결과가
