@@ -37,6 +37,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from . import _navier_stokes3d_krylov as _krylov
+from . import _pressure_error
 from . import _stokes3d_adapter as _adapter
 from . import _stokes3d_common as _common
 from ._public import ResultSurface, refuse_text
@@ -597,6 +598,7 @@ class _Problem:
 
     def __init__(self, fluid, fmap, solid_q, smap, interface, extension, held_solid, prescribed_velocity, rho, mu,
                  youngs_modulus, poisson_ratio, model, solver, schur_complement, traction=None):
+        self.latest = _pressure_error.Latest()
         self.fluid, self.fmap, self.solid_q, self.smap = fluid, fmap, solid_q, smap
         self.interface, self.extension, self.held_solid = interface, extension, held_solid
         self.rho, self.mu, self.youngs_modulus, self.poisson_ratio, self.model = rho, mu, youngs_modulus, poisson_ratio, model
@@ -659,10 +661,10 @@ class _Problem:
         velocity_bc = {tag: _scaled(v, scale) for tag, v in self.velocity_bc.items()}
         traction = None if self.traction is None else {tag: _scaled(v, scale) for tag, v in self.traction.items()}
         try:
-            flow = solve_navier_stokes_3d(moved, mass_density=self.rho, dynamic_viscosity=self.mu,
-                                          prescribed_velocity=velocity_bc, traction=traction,
-                                          initial_velocity=None if flow is None else np.asarray(flow.velocity),
-                                          solver=self.solver, schur_complement=self.schur_complement)
+            flow = self.latest(solve_navier_stokes_3d, moved, mass_density=self.rho, dynamic_viscosity=self.mu,
+                               prescribed_velocity=velocity_bc, traction=traction,
+                               initial_velocity=None if flow is None else np.asarray(flow.velocity),
+                               solver=self.solver, schur_complement=self.schur_complement)
         except ValueError as error:
             if "two values" not in str(error):
                 raise
@@ -749,6 +751,7 @@ def solve_fsi_steady_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
         flow, d, fluid_force, load, sres, history = _couple(problem, d, flow, step / steps, where, tolerance, limit,
                                                             coupling)
         histories.append(tuple(history))
+    problem.latest.warn()
     ratio = problem.volume_ratio()
     if ratio < SQUEEZE_WARNING:
         warnings.warn(f"the converged fluid mesh squeezes a tetrahedron to {ratio:.3g} of its reference volume (below "
