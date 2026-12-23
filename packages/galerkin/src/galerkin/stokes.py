@@ -49,7 +49,9 @@ class StokesResult(ResultSurface):
     edge as listed in ``mesh.boundary_edges[tag]`` (from its first node to its second), at the
     edge midpoints in that order: with edges listed in +x, +mu du/dy on a lower wall and
     -mu du/dy on an upper one (the drag along +x);
-    viscous_dissipation_per_depth, ``int 2 mu eps(u):eps(u)`` in W/m. Arrays are read-only.
+    viscous_dissipation_per_depth, ``int 2 mu eps(u):eps(u)`` in W/m; pressure_error_estimate (N,) Pa, the
+    estimated error of the pressure, computed minus exact: within a factor of about 10, not a bound. Arrays are
+    read-only.
     """
     mesh: Mesh
     velocity: np.ndarray
@@ -58,13 +60,14 @@ class StokesResult(ResultSurface):
     volumetric_flow_rate_per_depth: dict
     wall_shear_stress: dict
     viscous_dissipation_per_depth: float
+    pressure_error_estimate: np.ndarray = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
     PER_DEPTH_KIND = "flow rates and powers"
     UNITS = MappingProxyType({
         "velocity": "m/s", "pressure": "Pa", "volumetric_flow_rate_per_depth": "m^2/s", "wall_shear_stress": "Pa",
-        "viscous_dissipation_per_depth": "W/m"})
+        "viscous_dissipation_per_depth": "W/m", "pressure_error_estimate": "Pa"})
 
 
 @dataclass(frozen=True)
@@ -77,7 +80,8 @@ class AxisymmetricStokesResult(ResultSurface):
     StokesResult (the meridional component along each listed edge); viscous_dissipation, ``int 2 mu eps:eps 2 pi r``
     in W, the hoop strain u_r / r included; reaction_force {tag: N}, the axial (z) component of the consistent
     reaction at the tag's prescribed degrees of freedom summed over the revolution: the force the boundary exerts on
-    the fluid, so the fluid's drag on a body held by that tag is its negative. Arrays are read-only.
+    the fluid, so the fluid's drag on a body held by that tag is its negative; pressure_error_estimate as in
+    StokesResult. Arrays are read-only.
     """
     mesh: Mesh
     velocity: np.ndarray
@@ -87,13 +91,14 @@ class AxisymmetricStokesResult(ResultSurface):
     wall_shear_stress: dict
     viscous_dissipation: float
     reaction_force: dict
+    pressure_error_estimate: np.ndarray = None
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
     PER_DEPTH_KIND = "flow rates, powers and forces"
     UNITS = MappingProxyType({
         "velocity": "m/s", "pressure": "Pa", "volumetric_flow_rate": "m^3/s", "wall_shear_stress": "Pa",
-        "viscous_dissipation": "W", "reaction_force": "N"})
+        "viscous_dissipation": "W", "reaction_force": "N", "pressure_error_estimate": "Pa"})
 
 
 def _solve(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=None, body_force_density=None,
@@ -106,6 +111,7 @@ def _solve(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=None, 
                          "violates the discrete inf-sup condition and is not offered")
     axisymmetric = _flow_coordinates.is_axisymmetric(coordinate_system)
     problem = _Stokes(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density, axisymmetric)
+    problem.keep_factors = True
     return (problem, *problem.solve())
 
 
@@ -136,6 +142,7 @@ def solve_stokes(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=
         mesh, dynamic_viscosity=dynamic_viscosity, prescribed_velocity=prescribed_velocity, traction=traction,
         body_force_density=body_force_density, element_order=element_order, coordinate_system=coordinate_system)
     flow, shear = _boundary_summaries(problem, mesh, u)
+    error = problem.pressure_error("solve_stokes", u, pressure, reaction)
     snapshot = Mesh(mesh.nodes.copy(), mesh.triangles.copy(), {k: v.copy() for k, v in mesh.boundary.items()},
                     {k: v.copy() for k, v in mesh.boundary_edges.items()},
                     None if mesh.regions is None else mesh.regions.copy(), mesh.region_names)
@@ -143,7 +150,7 @@ def solve_stokes(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=
         return AxisymmetricStokesResult(
             snapshot, readonly_copy(np.stack([u[:problem.n2], u[problem.n2:]], axis=1)),
             readonly_copy(problem.space.edges), readonly_copy(pressure), flow, shear, problem.dissipation(u),
-            problem.axial_reactions(reaction))
+            problem.axial_reactions(reaction), error)
     return StokesResult(snapshot, readonly_copy(np.stack([u[:problem.n2], u[problem.n2:]], axis=1)),
                         readonly_copy(problem.space.edges), readonly_copy(pressure), flow, shear,
-                        problem.dissipation(u))
+                        problem.dissipation(u), error)

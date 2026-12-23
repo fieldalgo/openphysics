@@ -107,6 +107,7 @@ d/du [int 2 mu eps(u):eps(v)] [w] = int 2 mu eps(w):eps(v) + int (4 mu'(gamma)/g
 | `yielded` | `(T, 36)` bool 또는 `None` | 법칙에 항복 응력이 있으면 `equivalent_stress > tau_y`, 없는 곳은 `True`. 항복 응력이 있는 법칙이 없으면 `None` |
 | `volumetric_flow_rate_per_depth`, `wall_shear_stress` | dict | `StokesResult`와 같음. 벽 점성은 그 변을 가진 삼각형에서 변 중점 값으로 계산 |
 | `viscous_dissipation_per_depth` | float | W/m, `int mu gamma^2` |
+| `pressure_error_estimate` | (N,) | Pa, `pressure`의 추정 오차([압력의 오차](stokes.md#압력의-오차)). `initial_velocity`가 이미 답이면 `None` |
 | `newton_residuals`, `iteration_count`, `continuation` | | Newton 단계마다의 잔차, 그 수, 푼 단계(이어 풀기가 없으면 `("target",)`) |
 
 항복 지도는 정칙화에 따라 달라집니다. Papanastasiou 법칙에서 유체는 결코 강체가 되지 않고, 지도는 응력이 `tau_y`를

@@ -93,14 +93,37 @@ accepted velocities are right to the estimate, and the others are refused:
   differ by powers of two always give the same verdict; with other units it can differ between `1e13` and `4e15`, but an accepted
   velocity is right in every one.
 
-**The pressure is not judged.** Its level can be wrong in an accepted answer whose velocity is right. In the lid-driven bulk above, only the
-thin channel ties the pressure to the outlet, and the rounding of the flux times the channel's resistance shifts the
-whole bulk by a constant. With a channel of length 1 the shift was `2e-9` of the largest bulk pressure at `h = 1e-3`, `6e-6` at
-`1e-4`, `7e-3` at `1e-5` and `0.7` at `1e-6`; with length 100 it was `0.3` at `1e-5`. Pressure differences inside the bulk stayed
-right to `5e-12`. The solve before the scaling had shifts of the same kind (`0.2` at `1e-5`). In two layers the pressure is right relative to its
-largest value (`2e-6` at a contrast of `1e12`, `1e-4` at `1e14`), but in the thin fluid below a thick one it was off by up to `2e-4` and
-`1e-2` of that fluid's own largest pressure. In developed channels, 2D to `r = 1e12` and 3D to `1e10`, accepted
-pressures were right to `5e-9`.
+### Error of the pressure
+
+An accepted velocity can come with a wrong pressure. In the lid-driven bulk above, only the thin channel ties the pressure to the
+outlet, and the rounding of the flux times the channel's resistance shifts the whole bulk by a constant: by `7e-3` of its
+largest pressure at `h = 1e-5` with a channel of length 1, and by `0.3` with length 100. Differences inside the bulk
+stayed right to `5e-12`. In two layers of very different viscosity the thin fluid's level can be off in the same way. The matrices themselves are rounded
+there, so no solver fixes the level.
+
+The result therefore gives `pressure_error_estimate` (Pa, one value per pressure node): the estimated error, computed minus exact,
+from the last factors and what the returned velocity and pressure leave of the equations. It is an estimate, not a
+bound; in the registered cases it was within a factor of about 10 of the error, 20 at most. Differences of it estimate the error of a pressure
+difference. The solve is not refused and no value changes. It gives one `RuntimeWarning` when in some mesh region the estimate exceeds
+`1e-4` of that region's scale, the largest of:
+- the mean of `|p|` over the region (not the largest `|p|`, which grows without bound at a lid's corner as the mesh is refined);
+- the mean viscous stress;
+- viscosity × largest speed / region size.
+
+The text says whether only the level is uncertain or also the differences inside the region, which are held against the pressure without its
+mean. A region that holds both a bulk and its thin channel is reported as "differences", because the drop along the channel is
+wrong. On axisymmetric meshes the warning also names every `reaction_force` whose estimated error exceeds `1e-4` of its value; the
+force on a closed body does not feel the level. The 3D and Navier–Stokes, non-Newtonian and two-phase direct solves do the same,
+each with its nonlinear equations (the two-phase flow by phase); the iterative 3D solvers give `None`, and the
+transient Navier–Stokes and turbulent flows give no estimate yet.
+
+| Check (registered 2026-12-23 before the implementation; the thresholds set knowing a prototype's measurements) | Criterion | Measured |
+|---|---|---|
+| 132 regions: bulk with a channel in 2D and 3D, two layers, developed channels, Couette, hydrostatic and uniform flow, lid corners refined to `5e-5`, Navier–Stokes at Re 1 and 100 | an error over `1e-3` of the scale always reported, one under `1e-6` never | none missed, none false: met |
+| The same | estimate over error between 0.05 and 20 where the error exceeds `1e-10` | met |
+| A block in a container behind a channel, `h` to `1e-6` | its force not reported and right to `1e-4` | right to `6e-11`: met |
+| Velocity and pressure of six flows | the same bits as before | met |
+| Viscosity in units that differ by powers of two | the same bits and the same verdict | met; with other units the verdict can differ where the estimate is near `1e-4` |
 
 | Check (registered 2026-12-23) | Criterion | Measured |
 |---|---|---|
@@ -122,6 +145,7 @@ pressures were right to `5e-9`.
 | `volumetric_flow_rate_per_depth` | dict | `{tag: m²/s}`, the outward flux `int u . n ds` through every boundary edge tag |
 | `wall_shear_stress` | dict | `{tag: (E_tag,) Pa}`, the shear the fluid exerts on the wall: the component of the wall traction `-sigma n` (`n` the fluid's outward normal) along each edge as listed in `mesh.boundary_edges[tag]` (first node to second), at the edge midpoints. With edges listed along `+x`: `+mu du/dy` on a lower wall, `-mu du/dy` on an upper wall |
 | `viscous_dissipation_per_depth` | float | `int 2 mu eps(u):eps(u)`, W/m |
+| `pressure_error_estimate` | (N,) | Pa, the estimated error of `pressure` ([Error of the pressure](#error-of-the-pressure)) |
 
 ## Stability and refusals
 
