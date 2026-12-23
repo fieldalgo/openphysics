@@ -48,6 +48,7 @@ class Transient(_ns_common.NavierStokes):
     def __init__(self, mesh, density, viscosity, prescribed, traction, force, t0):
         super().__init__(mesh, density, viscosity, mapping_at(prescribed, t0), mapping_at(traction, t0),
                          at(force, t0))
+        self.keep_factors = True                         # they estimate the velocity's error at each step
         self.prescribed_all, self.traction_all, self.force_all = prescribed, traction, force
         nn = np.matmul(np.swapaxes(self._weighted_values(), 1, 2), self.p2_values)  # sum_q rho w_q N_i N_j
         self.M = self._matrix({(0, 0): nn, (1, 1): nn})       # rho-weighted P2 mass, both components
@@ -107,6 +108,8 @@ class Transient(_ns_common.NavierStokes):
         if gauge:
             parts.append(np.array([self.mean @ pressure]))
             scales.append(np.array([self.mean @ np.abs(pressure)]))
+        self.defect, self.estimate = (parts[0], parts[1], float(parts[2][0]) if gauge else 0.0), None
+        self.terms = scales[0], scales[1]
         return _flow_residual.normalized(parts, scales)
 
 
@@ -171,19 +174,25 @@ class AleStepper:
         problem.earlier_speed = max(float(np.max(np.abs(v))) for v in self.us)
         residuals = []
         pressure, multiplier = None, 0.0
+        settled = _flow_residual.Settled(problem)
         for _ in range(self.newton_steps):
             N = problem.newton_part(u)
             matrix = coefficient * problem.M + problem.A + problem.oseen(u - w) + N
             u, pressure, multiplier, _reaction = problem.solve(matrix, problem.load + history + N @ u)
             r = problem.step_residual(u, pressure, multiplier, gauge, free, coefficient, history, advecting=u - w)
             residuals.append(r)
-            if r <= self.tolerance:
+            if r <= self.tolerance and settled(u):
                 break
-        else:
+        if r > self.tolerance:
             raise TransientNavierStokesConvergenceError(
                 f"time step {step} (t = {t_new:.6g} s): no convergence in {self.newton_steps} Newton solves "
                 f"(normalized residual {residuals[-1]:.3e} > {self.tolerance:g}); a smaller time step may help",
                 step, residuals)
+        if not settled.usable:
+            raise TransientNavierStokesConvergenceError(
+                f"time step {step} (t = {t_new:.6g} s): no convergence in {self.newton_steps} Newton solves: {settled.shortfall}; a "
+                "smaller time step may help", step, residuals)
+        problem.factors.clear()                          # the state is kept until the next step
         return {"problem": problem, "u": u, "pressure": pressure, "w_nodes": w_nodes, "w": w, "x": x_new,
                 "t": t_new, "residuals": residuals, "rate": rate, "coefficient": coefficient, "history": history}
 
