@@ -40,6 +40,7 @@
 - [첫 대변형 해석: 크게 휘는 무른 띠](../packages/galerkin/hyperelasticity3d_tutorial.md)
 - [첫 하중 진동 해석: 음이 바뀌는 띠](../packages/galerkin/prestressed_modes3d_tutorial.md)
 - [첫 회전체 진동 해석: 날개는 언제 공진할까?](../packages/galerkin/rotating_modes3d_tutorial.md)
+- [첫 정전 구동 해석: 전압에 끌려 내려앉는 보](../packages/galerkin/electrostatic_actuation_tutorial.md)
 
 ## 3. 다음 해석 선택
 
