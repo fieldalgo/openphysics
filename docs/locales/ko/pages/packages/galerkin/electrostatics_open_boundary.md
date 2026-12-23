@@ -7,6 +7,27 @@
 반영됩니다. 유한 거리의 접지 벽이 더는 필요 없습니다.
 
 ```python
+import numpy as np
+from galerkin.electrostatics import capacitance_matrix, solve_electrostatics
+from galerkin.mesh import Mesh, rectangle_mesh
+
+grid = rectangle_mesh(1.0, np.pi, 8, 24)                   # 두 구 사이의 (r, z) 반평면으로 휨
+radius, angle = 1.0 + grid.nodes[:, 0], grid.nodes[:, 1]
+nodes = np.column_stack([radius*np.sin(angle), -radius*np.cos(angle)])
+nodes[np.isin(angle, (0.0, np.pi)), 0] = 0.0               # 축은 정확히 r = 0
+tags = {"sphere": "left", "outer": "right"}                # 반지름 1 m 도체. 메시는 2 m에서 끝남
+mesh = Mesh(nodes, grid.triangles, {new: grid.boundary[old] for new, old in tags.items()},
+            {new: grid.boundary_edges[old] for new, old in tags.items()}, grid.regions, grid.region_names)
+sphere = mesh.boundary["sphere"]
+result = solve_electrostatics(mesh, relative_permittivity=1.0, conductors={"ball": (sphere, 1.0)},
+                              coordinate_system="axisymmetric", open_boundary="outer")
+C = capacitance_matrix(mesh, relative_permittivity=1.0, conductors={"ball": sphere},
+                       coordinate_system="axisymmetric", open_boundary="outer")
+```
+
+인자:
+
+```text
 solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None, ...,
                      coordinate_system="axisymmetric", open_boundary="outer")
 capacitance_matrix(mesh, *, relative_permittivity, conductors, ground=None,

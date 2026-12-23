@@ -84,6 +84,23 @@ of the cut in the original geometry, in metres.
 
 ```python
 import numpy as np
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+
+# a substrate and a heater that touch, each with its own nodes
+bottom = box_mesh(0.01, 0.008, 0.0015, 10, 8, 3)
+top = box_mesh(0.01, 0.008, 0.0005, 10, 8, 1)
+shift = len(bottom.nodes)
+mesh = Mesh3D(np.vstack([bottom.nodes, top.nodes + [0.0, 0.0, 0.0015]]), np.vstack([bottom.tets, top.tets + shift]),
+              tagged_faces={**{f"substrate_{tag}": f for tag, f in bottom.tagged_faces.items()},
+                            **{f"heater_{tag}": f + shift for tag, f in top.tagged_faces.items()}},
+              regions=np.repeat([0, 1], [len(bottom.tets), len(top.tets)]), region_names=["substrate", "heater"])
+result = solve_thermoelasticity_3d(
+    mesh, temperature=np.full(mesh.num_nodes, 350.0), stress_free_temperature=300.0,
+    linear_expansion_coefficient={"substrate": 2.6e-6, "heater": 14e-6},
+    youngs_modulus={"substrate": 130e9, "heater": 70e9}, poisson_ratio={"substrate": 0.28, "heater": 0.33},
+    prescribed_displacement={(int(n), axis): 0.0 for n in mesh.boundary["substrate_x0"] for axis in range(3)},
+    bonded_interfaces=[("heater_z0", "substrate_z1")])
 
 tag = "heater_z0"
 faces = mesh.tagged_faces[tag]

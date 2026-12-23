@@ -10,7 +10,15 @@ This is a different problem from a ring current `J_phi`, whose field lies in the
 (r, z) plane.
 
 ```python
+import numpy as np
+from galerkin import Mesh, rectangle_mesh
 from galerkin.axisymmetric_inductance import solve_axisymmetric_inductance
+
+base = rectangle_mesh(4e-3, 3e-3, 32, 24)                  # the (r, z) half plane in metres
+r, z = base.nodes[base.triangles].mean(axis=1).T
+names = ["barrel", "gap", "return", "plate", "outside"]    # a barrel and a tube joined by a plate at the top
+regions = np.select([(z > 2.5e-3) | (r > 3.5e-3), z > 2e-3, r < 1e-3, r < 3e-3], [4, 3, 0, 1], default=2)
+mesh = Mesh(base.nodes, base.triangles, base.boundary, base.boundary_edges, regions, names)
 
 result = solve_axisymmetric_inductance(
     mesh, current=1.0, conductors=("barrel", "plate", "return"), enclosed_regions=("gap",),
