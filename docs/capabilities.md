@@ -100,7 +100,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Creep and viscoplasticity (private API) | 3D | transient | nonlinear | `_creep`, `_creep3d`, `_anand` (private) | Python only | no | [page](packages/galerkin/creep.md#validation) |
 | Linear viscoelasticity (private API) | 3D | transient | linear | `_viscoelastic3d` (private) | Python only | no | [page](packages/galerkin/viscoelastic.md#validation) |
 | Cohesive-zone delamination | 2D | steady (load steps) | nonlinear | `cohesive_zone2d` | `mechanics.cohesive2d` | no | [page](packages/simcase/mechanics_cohesive2d.md#validation) |
-| Cohesive-zone delamination | 3D | steady (load steps) | nonlinear | `cohesive_zone3d` | Python only | no | [page](packages/galerkin/cohesive_zone3d.md#validation) |
+| Cohesive-zone delamination | 3D | steady (load steps) | nonlinear | `cohesive_zone3d` | `mechanics.cohesive3d` | no | [page](packages/simcase/mechanics_cohesive3d.md#validation) |
 | Crack-tip J-integral and stress intensity | 2D | steady | linear | `fracture` | Python only | no | [page](packages/galerkin/fracture2d.md#validation) |
 | J-integral and stress intensity along a 3D crack front | 3D | steady | linear | `fracture3d` | `mechanics.crack3d` | no | [page](packages/simcase/mechanics_crack3d.md#validation) |
 | Fatigue crack growth life | post-processing | — | — | `crack_growth` | Python only | no | [page](packages/galerkin/crack_growth.md#validation) |
