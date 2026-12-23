@@ -39,17 +39,19 @@ finite `l`. Each class has `water_content(pressure_head=...)`, `conductivity(pre
 | `time` | `solve_richards` only: increasing instants in s (at least two). Each interval is one backward-Euler step. |
 | `initial_pressure_head` | m: a scalar, `(N,)` at the nodes, or a callback `(points)`. For `solve_steady_richards` it is the guess (default: the mean prescribed head, 0 without one). |
 | `prescribed_pressure_head` | `{tag of mesh.boundary_edges: m or callback (points[, t])}`, held at the tag's nodes at the end of every step. |
-| `inward_volumetric_flux` | `{tag: m/s or callback (points, outward_normals[, t])}`, positive into the body. It is applied whatever `h` becomes: ponding is not modelled. `max_flux_tag_head` reports the largest head on each such tag. |
+| `inward_volumetric_flux` | `{tag: m/s, a callback (points, outward_normals[, t]), or an object with integral(points, outward_normals, t0, t1)}`, positive into the body. Each step takes the flux's **mean over the step**: exact through `integral` when the object has it, else 3-point Gauss–Legendre in time for a callback of `t` (exact for polynomials of degree 5 or less within a step); a constant or a callback without `t` is taken as it is. It is applied whatever `h` becomes: ponding is not modelled (the infiltration warning below). `max_flux_tag_head` reports the largest head on each such tag. |
 | `free_drainage` | Tags with `grad h . n = 0`: the outward flux is `K(h) g_hat . n`, integrated with the nodal `K`. A tag with an edge facing against gravity is refused. |
 | `seepage_face` | Tags whose nodes are held at `h = 0` while they seep and carry no flow otherwise (the rule below). A node that is also on a prescribed-head tag keeps the prescribed head. |
 | `specific_storage` | `S_s` in 1/m, `>= 0`, scalar or region table; `None` is 0. |
 | `mass` | `"lumped"` (row sums, the default) or `"consistent"` (not monotone; for the saturated equality with `porous_flow`). |
 | `nonlinear_solver` | `"picard"` (modified Picard, the default) or `"newton"` (the exact Jacobian of the same residual, with backtracking). The steady solver always uses Newton. |
 | `head_tolerance`, `residual_tolerance` | The stopping rule (below); `None` is 1e-8 m, and the default residual tolerance is 1e-10. |
-| `iteration_limit`, `step_halvings`, `seepage_passes` | 100, 8 and 20 by default: a step that does not converge, or whose seepage faces do not settle, is solved again as two half steps, recursively, at most `step_halvings` times; then the solve is refused with the time and the last residual. |
+| `iteration_limit`, `step_halvings`, `seepage_passes` | 100, 8 and 20 by default: a step that does not converge, or whose seepage faces do not settle, is solved again as two half steps, recursively, at most `step_halvings` times; then the solve is refused with the time and the last residual. Each substep takes the flux mean over its own interval. |
 | `continuation_steps` | Steady only, 4 by default: equal fractions of the fluxes and of `(h_data - h_guess)`, each solved by Newton from the last. |
 
-A tag takes one kind of condition. Untagged exterior edges carry no flow. Shared corners follow the
+A tag takes one kind of condition, and two tags may not hold one mesh edge under flux, drainage or seepage data,
+nor a flux an edge of a prescribed head (it would add up there, or have no effect). Prescribed heads stay at the end
+of each step (backward Euler). Untagged exterior edges carry no flow. Shared corners follow the
 [`porous_flow`](porous_flow.md) rule: two prescribed values at a node must agree, and a row's residual is shared
 equally among the tags that prescribe it.
 
@@ -62,17 +64,35 @@ equally among the tags that prescribe it.
 | `time`, `pressure_head` | `(S+1,)` s; `(S+1, N)` m |
 | `water_content`, `saturation` | `(S+1, N)`: `theta` and `theta/theta_s`; at an interface node, the area-weighted mean over its soils |
 | `darcy_flux` | `(S+1, M, 2)` m/s at each triangle's centroid, `-K_e (grad h - g_hat)` |
-| `outward_flow_rate_per_depth` | `{tag: (S+1,)}` m²/s. A prescribed-head or active seepage row gives minus its residual; flux and drainage tags give their integrals. A halved interval gives the dt-weighted mean of its substeps. |
-| `cumulative_inflow_per_depth` | `{tag: (S+1,)}` m², the sum of `dt × (−rate)` |
+| `outward_flow_rate_per_depth` | `{tag: (S+1,)}` m²/s. A prescribed-head or active seepage row gives minus its residual; flux and drainage tags give their integrals, a flux tag its mean over the step. A halved interval gives the dt-weighted mean of its substeps. At a node shared by a seepage tag and a prescribed-head tag, the head tag takes the node's whole reaction: the split between the two is mesh dependent and only their total is accurate (below). |
+| `cumulative_inflow_per_depth` | `{tag: (S+1,)}` m², the sum of `dt × (−rate)`: for a flux with an exact `integral`, the water delivered |
 | `stored_water_per_depth` | `(S+1,)` m², `sum_i m_i W_i(h_i)` |
 | `mass_balance_residual` | `(ΔW − dt × net inflow)` of each step over the largest `|ΔW| + dt × sum of |tag rates|` of the run |
 | `mass_balance_step_residual` | the same over the step's own sum; reported only |
 | `iterations`, `substeps`, `seepage_passes` | `(S+1,)` int, per interval; reported, never gated |
 | `seepage_active`, `seepage_nodes` | `{tag: (S+1, n)}` bool at `{tag: (n,)}` nodes |
 | `max_flux_tag_head` | `{tag: (S+1,)}` m |
+| `infiltration_head` | `{tag: (S+1,)}` m: the largest head on the tag's edges that face upwards (`n · (−g_hat) > 0`) and take an infiltration (> 0) at that step; NaN at index 0 and at steps without one |
+| `front_resolution` | the largest range of an element's nodal `theta` over `theta_s − theta_r` of its soil, over the elements and the steps |
+| `warnings` | a tuple of plain sentences (below) |
 
 `SteadyRichardsResult` has the same fields without the time axis, plus `balance_residual` (the sum of the tag
-rates over the sum of their absolute values) and the total Newton `iterations`.
+rates over the sum of their absolute values) and the total Newton `iterations`; its `infiltration_head` is a float
+per tag.
+
+**Warnings.** `warnings` holds two kinds of sentence. *Infiltration*: on an inward-flux tag whose upward-facing
+edges take an infiltration, the head there exceeds `10 × head_tolerance`; the sentence names the tag and the head
+and says that the flux is still forced in, so the head there is not physical (ponding is not modelled). It does not
+estimate the water that could not enter, which needs a second solve with a head condition: in the review's example,
+rain at 2 Ks put in 0.2496 m with a top head of 0.91 m, while `h = 0` on the top takes 0.139 m. An injection from
+below or through a well wall can have `h > 0` physically and is not warned. *Unresolved front*: `front_resolution`
+exceeds 0.5; the review measured infiltration off by +29 % (sand) and +26 % (loam) at nz = 10 from `h0 = −100` m,
+and +3 % at nz = 100.
+
+**Seepage face and pool.** At a node shared by a seepage tag and a prescribed-head tag, the porous-flow sharing rule
+gives the node's whole reaction to the head tag, so the per-tag split is mesh dependent and only the total is
+accurate. In the review's dam with `alpha` 5 1/m the seepage-face rate is 5.45e-7, 7.24e-7 and 8.28e-7 m²/s at
+40 × 24, 80 × 48 and 160 × 96 against 9.60e-7, while the total agrees to 0.1 %. SP2 gates only the total.
 
 ## Refusals
 
@@ -82,13 +102,15 @@ a `galerkin.mesh.Mesh`; region tables that do not match; soil parameters out of 
 different heads and a free-drainage tag facing up; `element_order` other than 1 and any `time_integration`; an unknown
 `mass` or `nonlinear_solver`; a time grid that is not increasing or has fewer than two instants; a non-finite initial
 head; a steady solve with no prescribed-head, seepage or free-drainage tag; a transient solve that starts saturated
-with `S_s = 0` and no head or seepage data.
+with `S_s = 0` and no head or seepage data; two tags that hold one edge under flux, drainage or seepage data, and a
+flux on an edge of a prescribed head (the message names both tags).
 
 A solve that does not converge raises `galerkin.richards.RichardsConvergenceError`, a subclass of `ValueError`, so
 code that catches the refusals above still catches it: a transient step that still fails after `step_halvings`
 halvings (`solve_richards: the step to t = … s failed after … halvings: …`, with the time and the last reason), and a
 steady continuation step with no converged solution (`solve_steady_richards: no converged solution at continuation
-step … of …: …`). Every other refusal is a plain `ValueError`.
+step … of …: …`). Under Picard the transient message adds that `nonlinear_solver="newton"` may converge; the solver
+is not switched automatically. Every other refusal is a plain `ValueError`.
 
 ## Numerics
 
@@ -101,53 +123,64 @@ step … of …: …`). Every other refusal is a plain `ValueError`.
   advance a dry front too fast on coarse grids (Szymkiewicz 2009).
 - **Modified Picard.** `K` lagged at the iterate, the storage linearized with `C = dW/dh`, the full mixed residual.
   The free-drainage term carries its derivative in both solvers.
-- **Stopping rule.** Both must hold: the largest head update is at most `head_tolerance`, and `dt × sum |R_i|` over
-  the free rows is at most `residual_tolerance × max(|ΔW| + dt × sum over tags of |tag rate|, 64 eps × stored
-  water)`: the scale of the mass balance, so `mass_balance_residual` is at most about `residual_tolerance`.
+- **Stopping rule** (amendment 2). Both must hold: the largest head update is at most `head_tolerance`, and
+  `dt × sum |R_i|` over the free rows is at most `max(residual_tolerance × S, FACTOR × eps × A)`. `S = |ΔW| + dt ×
+  sum over tags of |tag rate|` is the scale of the mass balance, so `mass_balance_residual` is at most about
+  `residual_tolerance`. `A = sum_i (dt × sum_e |K_e k_ij^e| |h_j| + dt × |g_i| + m_i |W_i|)` is the absolute size of
+  the free rows' terms (`g_i` the gravity load) and `FACTOR` = 100 the shared value of `galerkin._rounding_floor`:
+  the floor is the rows' own rounding and is not multiplied by the tolerance, so a step at or near rest stops. The
+  steady solver uses the same rule without `dt` and the storage. (The first rule's floor, `64 eps × stored water`,
+  was multiplied by the tolerance and sat far below rounding: steps at rest were refused.)
+- **Flux step mean.** The flux of a step `[t0, t1]` is `(1/dt) ∫ q dt`: exact through the flux object's `integral`,
+  else 3-point Gauss–Legendre in time on the step. (The first rule sampled the end of the step: a pulse inside one
+  step was missed.)
 - **Seepage switching**, iterated within each step: a node active at the end of a step stays active (initially:
   `h >= 0`); after every iterate an inactive node with `h > 10 × head_tolerance` becomes active at `h = 0`; after
-  convergence an active node whose outflow is below `−10 × residual_tolerance` times the step's rate scale becomes
+  convergence an active node whose outflow is below −10 times the residual clause's bound (as a rate) becomes
   inactive and the step is solved again from there. The rule is node by node (Scudeler et al. 2017 discuss the
   alternatives); the exit point depends on the mesh.
 
 ## Validation
 
-`tests/galerkin/test_richards.py` (default, 43 s on one thread) and `tests/galerkin/test_richards_convergence.py`
-(`slow`, 157 s). The gates were registered before any engine code, with one amendment (strips one element across
-and `dz` wide; the stopping rule on the mass-balance scale; seepage tolerances; LAY-W, M2 and VG2D). The
+`tests/galerkin/test_richards.py` (default, 43 s on one thread; to be re-measured) and
+`tests/galerkin/test_richards_convergence.py` (`slow`, 157 s; to be re-measured), with the gates of amendment 2 in
+`tests/galerkin/test_richards_amendment2.py` (default; time to be measured). The gates were registered before any engine code, with one amendment (strips one element across
+and `dz` wide; the stopping rule on the mass-balance scale; seepage tolerances; LAY-W, M2 and VG2D), and amendment 2
+after the independent review (below). Every measured value of the table is from the engine before amendment 2 and is
+marked to be re-measured on the changed engine; the bounds do not change. The
 references are in `tests/galerkin/richards_references.py`, checked on their own in
 `tests/galerkin/test_richards_references.py`. Strips are columns one element across with no-flow sides; `g_hat =
 (0, −1)`; errors are nodal heads unless stated.
 
 | Gate | Check | Bound | Measured | Verdict |
 |---|---|---|---|---|
-| VG | `theta`, `K`, `C` of the Celia soil at 4 heads and Gardner at 3, against the closed forms; `C` against central differences | 1e-12 relative; `C` 1e-7 | met; theta(−0.75 m) = 0.2003657839 | met |
-| FD | free drainage, Gardner, 2 m strip, inflow 0.5 Ks, steady, nz = 10, 40 | `h = ln 0.5` ≤ 1e-10 m; outflow = inflow ≤ 1e-12 | 2.8e-14 m; 2.2e-14 | met |
-| FDT | the same from h = −2 m, dt = 0.05 units, to 60 units (nz = 40) | ≤ 1e-6 m; outflow/inflow − 1 ≤ 1e-6 | 2.4e-14 m; 1.7e-14 | met |
-| LAY | two Gardner layers, steady, nz = 20, 40, 80 | max ≤ 1e-4 m at 80; order (40 → 80) ≥ 1.9 | 4.72e-5 m; 1.98 | met |
-| LAY-W | LAY at nz = 80: stored water against `width × ∫ theta(h_exact) dz` | ≤ 1e-4 relative | 3.7e-5 | met |
-| SY | Srivastava–Yeh type column, nz = 25, 50, dt = (25/nz)²/100 units, T = 0.25, 1, 4 | nz = 50: 1.5e-2, 6e-3, 1.5e-3 m; order ≥ 1.8 | 1.07e-2, 4.49e-3, 1.15e-3 m; 2.14, 1.97, 2.00 | met |
-| SYs | SY at nz = 100 (slow) | 3.5e-3, 1.5e-3, 4e-4 m; order (50 → 100) ≥ 1.85 | 2.59e-3, 1.12e-3, 2.86e-4 m; 2.05, 2.00, 2.01 | met |
-| SYt | nz = 200, dt = 1/40, 1/80, 1/160 units | order ≥ 0.85 per pair and T | 0.91 to 1.01 | met |
-| ROT | SY at nz = 25 with the mesh and `g_hat` turned by 30° | ≤ 1e-9 of the head span; rates 1e-9 | 3.3e-15; 2.1e-14 | met |
-| TR1 | Tracy (2006) steady, h_r = −2 m, n = 16, 32, 64 | L2 ≤ 2e-4 m at 64; L2 and max orders ≥ 1.9 | 1.40e-4 m; 1.99, 1.98 | met |
-| TR2 | Tracy steady, h_r = −10 m | L2(K/Ks) ≤ 4e-3, order ≥ 1.2; L2(h) ≤ 8e-2 m | 3.10e-3, 1.42; 5.8e-2 m | met |
-| TR3 | Tracy transient, n = 32, dt = tau/400, at 0.2 tau and tau | L2 ≤ 3.5e-3 and 1.6e-3 m | 2.47e-3, 1.13e-3 m | met |
-| TR3s | n = 64, dt = tau/1600 (slow) | ≤ 1.2e-3 and 6e-4 m | 6.40e-4, 2.81e-4 m | met |
-| TR4 | n = 32, dt = tau/100, /200, /400; successive differences at tau (slow, moved for the time budget) | order ≥ 0.9 | 0.99 | met |
-| C1 | Celia, cumulative inflow over stored-water change at 1 day | ≤ 1e-8 | 1.7e-12 | met |
-| C2 | front, infiltration and profile against the stored profile | front ≤ 0.3 cm; infiltration within 1 % of 4.1080 cm; profile ≤ 2 % | 50.335 against 50.382 cm; 4.0940 cm (−0.34 %); 0.25 % | met |
-| MON | the Celia run, every node and step | within [−10, −0.75] m to 1e-9 m | min −10 − 7e-15 m | met |
-| N1 | the Celia run with Newton, both without substeps | ≤ 1e-6 m | 2.7e-9 m | met |
-| M1, M2 | every transient run (16) | ≤ 1e-9 | M1 ≤ 7.5e-12, M2 ≤ 2.5e-12 | met |
-| SAT1 | saturated steady box against `solve_darcy` | 1e-10 of the span; rates 1e-10 | 8.9e-16; 1.2e-15 | met |
-| SAT2 | saturated transient, consistent mass, against `solve_transient_darcy` (BE) | 1e-10; rates 1e-10 | 1.5e-13; 4.3e-13 | met |
-| SP1 | lysimeter with a seepage base, nz = 100, to 80 units | complementarity; outflow/inflow − 1 ≤ 1e-6; h ≤ 4e-4 m from the exact steady state | held (first active at 8.88 units); 8.1e-11; 1.98e-4 m | met |
-| SP2 | rectangular dam, 80 × 48, alpha = 5, 10, 20 1/m | complementarity and state; Kirchhoff identity ≤ 5e-4; `Q > Q_D`, excess falling | held; 9.8e-5, 1.05e-4, 1.45e-4; excess 4.9e-7, 3.0e-7, 1.7e-7 m²/s | met |
-| SP2s | the identity on 40 × 24, 80 × 48, 160 × 96 (slow) | order ≥ 1 (last pair) | 1.91, 1.85, 1.90 | met |
-| G1 | SY nz = 25 and C1, twice in process and in a fresh process | bit-identical | identical | met |
-| G2 | the refusals above | named errors | all | met |
-| VG2D | 2D Celia-soil box with a flux patch and free drainage, Newton against Picard, both without substeps | ≤ 1e-6 m | Picard needed 4 substeps; 0.095 m | **registered, not met** |
+| VG | `theta`, `K`, `C` of the Celia soil at 4 heads and Gardner at 3, against the closed forms; `C` against central differences | 1e-12 relative; `C` 1e-7 | met; theta(−0.75 m) = 0.2003657839 (to be re-measured) | met |
+| FD | free drainage, Gardner, 2 m strip, inflow 0.5 Ks, steady, nz = 10, 40 | `h = ln 0.5` ≤ 1e-10 m; outflow = inflow ≤ 1e-12 | 2.8e-14 m; 2.2e-14 (to be re-measured) | met |
+| FDT | the same from h = −2 m, dt = 0.05 units, to 60 units (nz = 40) | ≤ 1e-6 m; outflow/inflow − 1 ≤ 1e-6 | 2.4e-14 m; 1.7e-14 (to be re-measured) | met |
+| LAY | two Gardner layers, steady, nz = 20, 40, 80 | max ≤ 1e-4 m at 80; order (40 → 80) ≥ 1.9 | 4.72e-5 m; 1.98 (to be re-measured) | met |
+| LAY-W | LAY at nz = 80: stored water against `width × ∫ theta(h_exact) dz` | ≤ 1e-4 relative | 3.7e-5 (to be re-measured) | met |
+| SY | Srivastava–Yeh type column, nz = 25, 50, dt = (25/nz)²/100 units, T = 0.25, 1, 4 | nz = 50: 1.5e-2, 6e-3, 1.5e-3 m; order ≥ 1.8 | 1.07e-2, 4.49e-3, 1.15e-3 m; 2.14, 1.97, 2.00 (to be re-measured) | met |
+| SYs | SY at nz = 100 (slow) | 3.5e-3, 1.5e-3, 4e-4 m; order (50 → 100) ≥ 1.85 | 2.59e-3, 1.12e-3, 2.86e-4 m; 2.05, 2.00, 2.01 (to be re-measured) | met |
+| SYt | nz = 200, dt = 1/40, 1/80, 1/160 units | order ≥ 0.85 per pair and T | 0.91 to 1.01 (to be re-measured) | met |
+| ROT | SY at nz = 25 with the mesh and `g_hat` turned by 30° | ≤ 1e-9 of the head span; rates 1e-9 | 3.3e-15; 2.1e-14 (to be re-measured) | met |
+| TR1 | Tracy (2006) steady, h_r = −2 m, n = 16, 32, 64 | L2 ≤ 2e-4 m at 64; L2 and max orders ≥ 1.9 | 1.40e-4 m; 1.99, 1.98 (to be re-measured) | met |
+| TR2 | Tracy steady, h_r = −10 m | L2(K/Ks) ≤ 4e-3, order ≥ 1.2; L2(h) ≤ 8e-2 m | 3.10e-3, 1.42; 5.8e-2 m (to be re-measured) | met |
+| TR3 | Tracy transient, n = 32, dt = tau/400, at 0.2 tau and tau | L2 ≤ 3.5e-3 and 1.6e-3 m | 2.47e-3, 1.13e-3 m (to be re-measured) | met |
+| TR3s | n = 64, dt = tau/1600 (slow) | ≤ 1.2e-3 and 6e-4 m | 6.40e-4, 2.81e-4 m (to be re-measured) | met |
+| TR4 | n = 32, dt = tau/100, /200, /400; successive differences at tau (slow, moved for the time budget) | order ≥ 0.9 | 0.99 (to be re-measured) | met |
+| C1 | Celia, cumulative inflow over stored-water change at 1 day | ≤ 1e-8 | 1.7e-12 (to be re-measured) | met |
+| C2 | front, infiltration and profile against the stored profile | front ≤ 0.3 cm; infiltration within 1 % of 4.1080 cm; profile ≤ 2 % | 50.335 against 50.382 cm; 4.0940 cm (−0.34 %); 0.25 % (to be re-measured) | met |
+| MON | the Celia run, every node and step | within [−10, −0.75] m to 1e-9 m | min −10 − 7e-15 m (to be re-measured) | met |
+| N1 | the Celia run with Newton, both without substeps | ≤ 1e-6 m | 2.7e-9 m (to be re-measured) | met |
+| M1, M2 | every transient run (16) | ≤ 1e-9 | M1 ≤ 7.5e-12, M2 ≤ 2.5e-12 (to be re-measured) | met |
+| SAT1 | saturated steady box against `solve_darcy` | 1e-10 of the span; rates 1e-10 | 8.9e-16; 1.2e-15 (to be re-measured) | met |
+| SAT2 | saturated transient, consistent mass, against `solve_transient_darcy` (BE) | 1e-10; rates 1e-10 | 1.5e-13; 4.3e-13 (to be re-measured) | met |
+| SP1 | lysimeter with a seepage base, nz = 100, to 80 units | complementarity; outflow/inflow − 1 ≤ 1e-6; h ≤ 4e-4 m from the exact steady state | held (first active at 8.88 units); 8.1e-11; 1.98e-4 m (to be re-measured) | met |
+| SP2 | rectangular dam, 80 × 48, alpha = 5, 10, 20 1/m | complementarity and state; Kirchhoff identity ≤ 5e-4; `Q > Q_D`, excess falling | held; 9.8e-5, 1.05e-4, 1.45e-4; excess 4.9e-7, 3.0e-7, 1.7e-7 m²/s (to be re-measured) | met |
+| SP2s | the identity on 40 × 24, 80 × 48, 160 × 96 (slow) | order ≥ 1 (last pair) | 1.91, 1.85, 1.90 (to be re-measured) | met |
+| G1 | SY nz = 25 and C1, twice in process and in a fresh process | bit-identical | identical (to be re-measured) | met |
+| G2 | the refusals above | named errors | all (to be re-measured) | met |
+| VG2D | 2D Celia-soil box with a flux patch and free drainage, Newton against Picard, both without substeps | ≤ 1e-6 m | Picard needed 4 substeps; 0.095 m (to be re-measured) | **registered, not met** |
 
 The Celia case (1.00 m column, initial and bottom head −10 m, top −0.75 m, one day, nz = 200, dt = 600 s) is
 restated by later sources; its column length and end time are not confirmed against the paper. Its reference,
@@ -161,12 +194,33 @@ VG2D is **registered, not met.** On its first step (dt = 300 s, a flux of 0.1 Ks
 Picard alternates between two states, with the patch nodes near +8 m and near −2 m, and does not converge in any
 number of iterations; the step is halved into 4 substeps, so the two runs no longer solve the same discrete
 equations, and their heads differ by up to 0.095 m. Newton converges in 5 to 8 iterations per step without substeps.
-The test prints the verdict and asserts only Newton's substeps; both runs keep M1 and M2 (≤ 1.8e-14). Next action:
+The test prints the verdict and asserts only Newton's substeps; both runs keep M1 and M2 (≤ 1.8e-14). These numbers
+(4 substeps, 0.095 m, 5 to 8 iterations, 1.8e-14) are to be re-measured on the changed engine; VG2D stays registered, not met. Next action:
 not registered; the Picard default stays, and Newton is the option for strong flux into dry soil.
+
+### Amendment 2 (after the independent review)
+
+The review confirmed the physics and found defects at rest, in time-varying fluxes, in overlapping tags and in the
+Picard refusal text. The gates were registered before the code changes; none of the bounds above changed.
+
+| Gate | Check | Bound | Measured | Verdict |
+|---|---|---|---|---|
+| REST1 | closed Celia column, nz = 50, `h0 = −1 − z`, 24 steps of 1 h, Picard and Newton | every step with 1 substep; `max |h − h0| ≤ 1e-12` m | to be measured | to be measured |
+| REST2 | the same with bottom head 0 and `h0 = −z` | as REST1 | to be measured | to be measured |
+| RED | closed redistribution, loam, `h0 = −1` m, 240 steps of 1 h | completes; M1, M2 ≤ 1e-9 | to be measured | to be measured |
+| DRN | Celia, bottom head 0, `h0 = −0.01` m, nz = 50, dt = 600 s, 5 days | completes; `max |h + z| ≤ 1e-6` m; M1, M2 ≤ 1e-9 | to be measured | to be measured |
+| DRNs | the loam, dt = 1 h, 100 days (slow) | completes; M1, M2 ≤ 1e-9 | to be measured | to be measured |
+| STR | steady Gardner recharge 1e-8 and 1e-9 m/s; LAY with the upper Ks / 1e6 (inflow 1e-12 m/s, chosen); the n = 1.09 clay under 2e-7 m/s | outflow/inflow − 1 ≤ 1e-6 | to be measured | to be measured |
+| FT1 | a pulse 1e-6 m/s for 0.2 < t < 0.6 day with an exact `integral`, one 1-day step | inflow 0.03456 m ≤ 1e-12 relative; M1 ≤ 1e-9 | to be measured | to be measured |
+| FT2 | a flux polynomial of degree 5 in time, plain callback, SY column nz = 25 | applied water = `∫ q dt` per step ≤ 1e-12 relative | to be measured | to be measured |
+| WP | rain 2 Ks on the Celia column (flat top), nz = 50; an upward flux through the bottom of a column holding a water table | the warning fires and names the tag; silent for the bottom flux and on every other transient gate | to be measured | to be measured |
+| WF | the Celia sand from `h0 = −100` m, top head 0, nz = 10 and 100 | fires at nz = 10; silent at nz = 100 and on every other transient gate (a miss is registered, not met, with `front_resolution`; the threshold 0.5 stays) | to be measured | to be measured |
+| G2 | tags that hold one edge; the Picard refusal text on the review's case, which Newton completes | named errors | to be measured | to be measured |
 
 ### Fault injections
 
-Each fault was applied in a scratch copy and the gate it targets was run.
+Each fault was applied in a scratch copy and the gate it targets was run. These results are from the engine before
+amendment 2; the injections will be run again on the changed engine and their results will replace these.
 
 | Id | Fault | Gate | Result |
 |---|---|---|---|
@@ -200,7 +254,10 @@ Each fault was applied in a scratch copy and the gate it targets was run.
 - Arithmetic-mean element `K`: dry fronts on coarse grids run fast.
 - Monotonicity holds on non-obtuse meshes in the tested regime; where `alpha h_e` is large the gravity term can
   break it, and that is not tested.
-- Ponding is not modelled: flux tags force the given flux.
+- Ponding is not modelled: flux tags force the given flux, and the infiltration warning says so where a head rises
+  above `10 × head_tolerance` on an upward-facing infiltrating edge.
+- A front resolved by too few elements is warned (`front_resolution` above 0.5).
+- At a node shared by a seepage tag and a prescribed-head tag only the total of the two rates is accurate.
 - The seepage rule is node by node and the exit point is mesh dependent (SP2s).
 - Backward Euler only, first order in time (SYt, TR4). Modified Picard can fail to converge for a strong flux into
   dry soil (VG2D); the step is then halved.
