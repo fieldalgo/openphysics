@@ -12,15 +12,13 @@ import numpy as np
 from scipy.sparse import coo_array
 
 from . import _p2_geometry as _p2
+from ._mhd_layers import count_layers
 from ._public import refuse_text
 from .core.checks import finite_scalar, real_array, refuse_live
 from .core.quadrature import triangle_symmetric_rule
 
-__all__ = ["DuctBoundary", "ElementFields", "LayerCells", "duct_boundary", "layer_cells", "sample_field",
-           "surface_matrix"]
+__all__ = ["DuctBoundary", "ElementFields", "duct_boundary", "sample_field", "surface_matrix", "wall_layers"]
 
-#: |B . n| below this fraction of |B| makes a wall parallel to the field
-PARALLEL = 1e-3
 UNTAGGED = "(untagged)"
 #: int N_i' N_j' over an edge of length 1, for start, end, midpoint
 _EDGE_STIFFNESS = np.array([[7.0, 1.0, -8.0], [1.0, 7.0, -8.0], [-8.0, -8.0, 16.0]])/3
@@ -31,7 +29,7 @@ class DuctBoundary:
     """The exterior edges and their conditions.
 
     ``edges`` (E, 3) start, end and midpoint unknowns, counterclockwise; ``tag`` (E,) index into ``tags``;
-    ``length`` (E,), ``normal`` (E, 2) outward, ``height`` (E,) of the owning triangle over the edge;
+    ``length`` (E,), ``normal`` (E, 2) outward, ``owner`` (E,) the triangle on the edge;
     ``no_slip`` (E,) bool; ``conductance`` (E,) S of the thin wall, 0 elsewhere; ``electrodes`` is a list of
     (label, unknowns, potential), the potential None for a floating group.
     """
@@ -41,7 +39,7 @@ class DuctBoundary:
     tag: np.ndarray
     length: np.ndarray
     normal: np.ndarray
-    height: np.ndarray
+    owner: np.ndarray
     no_slip: np.ndarray
     conductance: np.ndarray
     electrodes: list
@@ -69,7 +67,7 @@ def _tags(value, name):
     return tuple(value)
 
 
-def duct_boundary(mesh, space, points, area, conductance, potential, floating, symmetry):
+def duct_boundary(mesh, space, points, conductance, potential, floating, symmetry):
     """Resolve the tagged conditions; an exterior edge without one is a no-slip insulating wall."""
     walls = _table(conductance, "wall_sheet_conductance")
     for tag, value in walls.items():
@@ -144,7 +142,7 @@ def duct_boundary(mesh, space, points, area, conductance, potential, floating, s
             raise ValueError(f"the electrode {tags!r} touches another electrode at a different or floating potential")
         held.update(dict.fromkeys(dofs.tolist(), value))
         electrodes.append((tags if value is None else tags[0], dofs, value))
-    return DuctBoundary(edges, tuple(names), owner, length, normal, 2*area[triangle]/length, ~slip, sheet, electrodes)
+    return DuctBoundary(edges, tuple(names), owner, length, normal, triangle, ~slip, sheet, electrodes)
 
 
 def surface_matrix(boundary, size):
@@ -249,42 +247,11 @@ class ElementFields:
         return float(np.sum(boundary.conductance/boundary.length*np.sum((ends@_EDGE_STIFFNESS)*ends, axis=1)))
 
 
-@dataclass(frozen=True)
-class LayerCells:
-    """Cells across the boundary layer of each no-slip wall: the smallest layer thickness over cell height by tag."""
-
-    hartmann: dict
-    side: dict
-
-
-def layer_cells(boundary, points, field, viscosity, conductivity):
-    """``viscosity`` and ``conductivity`` are per exterior edge.
-
-    A wall crossed by the field has a Hartmann layer sqrt(mu/sigma)/|B . n|, one along it a side layer
-    sqrt(H sqrt(mu/sigma)/|B|) with H half the extent of the section along B. Where the first would be thicker
-    than the second (a wall nearly along the field) the side layer is counted.
-    """
-    hartmann, side = {}, {}
-    b = sample_field(field, points[boundary.edges[:, 2]])
-    size = np.hypot(*b.T)
-    rows = np.flatnonzero(boundary.no_slip & (size > 0))
-    if not len(rows):
-        return LayerCells(hartmann, side)
-    b, size = b[rows], size[rows]
-    half = np.empty(len(rows))
-    for start in range(0, len(rows), 256):
-        chunk = slice(start, start+256)
-        half[chunk] = np.ptp((b[chunk]/size[chunk, None])@points.T, axis=1)/2
-    delta = np.sqrt(viscosity[rows]/conductivity[rows])/size
-    normal = np.abs(np.sum(b*boundary.normal[rows], axis=1))/size
-    side_thickness = np.sqrt(half*delta)
-    with np.errstate(divide="ignore"):
-        hartmann_thickness = np.where(normal > PARALLEL, delta/np.maximum(normal, PARALLEL), np.inf)
-    crossed = hartmann_thickness <= side_thickness
-    cells = np.where(crossed, hartmann_thickness, side_thickness)/boundary.height[rows]
-    for tag in np.unique(boundary.tag[rows]):
-        for table, kind in ((hartmann, crossed), (side, ~crossed)):
-            pick = (boundary.tag[rows] == tag) & kind
-            if np.any(pick):
-                table[boundary.tags[tag]] = float(cells[pick].min())
-    return LayerCells(hartmann, side)
+def wall_layers(mesh, boundary, points, field, viscosity, conductivity):
+    """The ``LayerCells`` of the no-slip walls; ``viscosity`` and ``conductivity`` are per triangle."""
+    rows = np.flatnonzero(boundary.no_slip)
+    owner = boundary.owner[rows]
+    b = sample_field(field, points[boundary.edges[rows, 2]])
+    return count_layers(np.asarray(mesh.nodes), np.asarray(mesh.triangles),
+                        [boundary.tags[k] for k in boundary.tag[rows]], boundary.edges[rows, :2],
+                        boundary.normal[rows], owner, b, viscosity[owner], conductivity[owner])
