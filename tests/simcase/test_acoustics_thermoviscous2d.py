@@ -362,6 +362,44 @@ def test_d12_every_engine_warning_is_in_the_summary():
     assert all(m in "\n".join(result.log) for m in direct)
 
 
+@pytest.mark.parametrize("model", kind.WALL_MODELS)
+def test_one_name_on_two_opposite_faces(model):
+    """Both faces of a 2 x 2 mm square move into the gas, under two names or one: each along its own normal. With the
+    first edge's normal for both, the one name gave a zero pressure."""
+    def tree(names, tags=None, selections=None):
+        out = example("thermoviscous_slit", specific_acoustic_impedance={}, prescribed_acoustic_pressure={}, slip_walls=[],
+                      outward_normal_velocity={n: "-1 mm/s" for n in names}, frequency="1 kHz", wall_model=model)
+        out["physics"]["sound"].pop("transmission", None)
+        for key in ("specific_acoustic_impedance", "prescribed_acoustic_pressure", "slip_walls"):
+            out["physics"]["sound"].pop(key)
+        out["geometry"]["components"]["slit"]["domain"] = {"xmin": 0, "xmax": 2, "ymin": 0, "ymax": 2}
+        if selections:
+            out["geometry"]["components"]["slit"]["selections"] = selections
+        out["mesh"] = {"element_size": "100 um"}
+        return out
+
+    two = run(Document.from_dict(tree(["left", "right"])), verbose=False)
+    both = {"faces": {"boundary": {"any": ["domain.left", "domain.right"]}}}
+    one = run(Document.from_dict(tree(["faces"], selections=both)), verbose=False)
+    assert abs(two.acoustic_pressure).min() > 20
+    assert abs(one.acoustic_pressure.mean() / two.acoustic_pressure.mean() - 1) <= 1e-3
+    assert one.boundary_means()["faces"][1][0] == pytest.approx(-1e-3, rel=1e-9)
+
+
+def test_an_end_that_misses_its_input_is_reported(monkeypatch):
+    """The corner corrections of the engine keep the shipped examples within 1 %; without the impedance end's, 'right' of
+    a coarse slit is 2 to 3 % off and named."""
+    from galerkin.kernels import ThermoviscousBoundary
+    found = {}
+    for corrected in (True, False):
+        if not corrected:
+            monkeypatch.setattr(ThermoviscousBoundary, "end_coverage", lambda self, index: np.ones(len(index)))
+        doc = Document.from_dict(coarse(slit(1, frequency="10 kHz")))
+        run(doc, verbose=False)
+        found[corrected] = [str(d.message) for d in doc.diagnostics if "mean p over mean v_n" in str(d.message)]
+    assert found[True] == [] and len(found[False]) == 1 and "'right'" in found[False][0]
+
+
 def test_a_transmission_coefficient_above_one_is_reported():
     tree = coarse(slit(1, transmission={"from": "left", "to": "right"}, frequency="10 kHz"))
     tree["physics"]["sound"].update(slip_walls=[], prescribed_acoustic_pressure={"left": "0.1 Pa"},

@@ -46,7 +46,7 @@
 | `frequency` | 필수. 주파수 하나 또는 1–100개의 태그 배열. 모두 0 Hz보다 크고 한 번씩만 |
 | `ambient_temperature` | 필수 |
 | `prescribed_acoustic_pressure` | `{경계: 압력}` |
-| `outward_normal_velocity` | `{경계: v_n}`, 양수는 기체에서 나가는 방향. 기체 쪽으로 움직이는 벽은 음수. 곧은 경계만 |
+| `outward_normal_velocity` | `{경계: v_n}`, 양수는 기체에서 나가는 방향. 기체 쪽으로 움직이는 벽은 음수. 곧은 경계만. 한 이름의 평행한 면들은 각자의 법선을 따라 움직임 |
 | `specific_acoustic_impedance` | `{경계: Z > 0}`. ρc는 법선 방향으로 나가는 평면파를 흡수 |
 | `slip_walls` | 마찰과 열유속이 없는 경계(대칭면), 좌표축에 평행 |
 | `adiabatic_walls` | 열유속이 없는 점착 벽 |
@@ -70,7 +70,7 @@
 
 - **`resolved`**: `mesh.controls`(`near`, `far`, `refinement_distance`)로 벽을 세분하십시오. 메셔는 고른 모양의 삼각형을 만들므로 긴 벽에는 요소가 많이 듭니다. 메시를 만든
   뒤 풀기 전에, 벽 요소가 경계층 하나보다 높거나 벽이 구동 끝·열린 끝과 만나는 곳에서 그보다 길면 **가장 높은 주파수**를 기준으로
-  `W-BOUNDARY-LAYER-MESH`를 내고 쓸 크기를 알려 줍니다.
+  `W-BOUNDARY-LAYER-MESH`를 내고 쓸 크기를 알려 줍니다. 푼 뒤에는 평균 속도나 끝 임피던스가 입력과 1 % 넘게 다른 경계도 같은 코드로 알립니다.
 - **`boundary_layer`**: 가장 낮은 주파수에서 두 벽 사이나 벽의 곡률 반지름이 경계층 3개보다 작으면 거절하고, 10개보다 작으면
   `W-BOUNDARY-LAYER-RANGE`로 경고합니다. 관에서 이 조건의 감쇠 오차는 반지름이 점성층 10개일 때 5.6 %, 열층 3개일 때 약 15 %입니다
   ([범위](../galerkin/thermoviscous_acoustics.md#벽-조건의-범위)).
