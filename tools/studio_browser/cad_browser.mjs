@@ -565,6 +565,48 @@ try {
       && mp.edited.holes === '3' && /the mesh size 40 mm/.test(mp.edited.hint), mp);
   }
 
+  // ---- MS: Messages says what an edit did and that a study run finished (stage 8, the structural walk) ----
+  for (const lang of ['en', 'ko']) {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(1000);
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const bar = {format: 'openphysics-cad', version: 10, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
+        lines: [{id: 'bottom', start: 'a', end: 'b'}, {id: 'right', start: 'b', end: 'c'}, {id: 'top', start: 'c', end: 'd'}, {id: 'left', start: 'd', end: 'a'}], arcs: [], circles: [],
+        constraints: [k('origin', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'bottom'}), k('v1', 'vertical', {line: 'right'}), k('h2', 'horizontal', {line: 'top'}),
+          k('v2', 'vertical', {line: 'left'}), k('width', 'length', {line: 'bottom', value: 20}), k('height', 'length', {line: 'right', value: 10})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      materials: [{id: 'mat90', name: 'Bar', thermal_conductivity: 10, density: 2000, specific_heat: 500, electrical_conductivity: 100000}],
+      bodies: [{body: 'body3', material: 'mat90'}], interfaces: [],
+      conditions: [{id: 'bc91', kind: 'potential', volts: 0.1, faces: ['body3/extrude2/sketch1/side/left'], unresolved: []},
+        {id: 'bc92', kind: 'potential', volts: 0, faces: ['body3/extrude2/sketch1/side/right'], unresolved: []}],
+      studies: [{id: 'study93', name: 'Warm-up', kind: 'joule', initial_kelvin: 300, time: {end_s: 4, steps: 4}}]};
+    await tab.setInputFiles('#session-file', {name: 'bar.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: bar}))});
+    const opened = await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).then(() => true).catch(() => false);
+    const status = () => tab.evaluate(() => document.getElementById('file-status')?.textContent ?? '');
+    const ms = {lang, opened};
+    // an edit: a study added in the panel
+    await tab.selectOption('#cad-study-new-kind', 'electric'); await tab.click('#cad-study-add');
+    await tab.waitForFunction(() => document.querySelectorAll('#cad-study-list button').length === 2, null, {timeout: 60000}).catch(() => {});
+    await tab.waitForTimeout(500);
+    ms.edit = await status();
+    // a study run
+    await tab.click('#cad-study-list button[data-study="study93"]').catch(() => {}); await tab.waitForTimeout(500);
+    await tab.click('#cad-study-run-button').catch(() => {});
+    await tab.waitForFunction(() => document.querySelectorAll('#cad-results details').length >= 1, null, {timeout: 90000}).catch(() => {});
+    await tab.waitForTimeout(500);
+    ms.run = await status();
+    ms.line = await tab.evaluate(() => document.getElementById('cad-study-run-status')?.textContent ?? '');
+    await tab.close();
+    check(`MS (${lang}) Messages says what an edit did and that a study run finished, and the run's own line says so`,
+      opened && (lang === 'en'
+        ? /^Add study.*: done\.$/.test(ms.edit) && ms.run === 'Run 1 of Warm-up finished. It is listed in Results.' && ms.line === ms.run
+        : /: 적용했습니다\.$/.test(ms.edit) && ms.run === 'Warm-up 실행 1을(를) 마쳤습니다. 결과에 나옵니다.' && ms.line === ms.run), ms);
+  }
+
   // ---- CC: stage 7c contact rows, the warning before a run and Replace of a STEP file ----
   const contacts = await page.evaluate(async () => {
     const C = await import('/workspace-assets/workspace-cad-contacts.mjs');

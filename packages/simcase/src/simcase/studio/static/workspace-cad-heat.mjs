@@ -51,7 +51,11 @@ export function createCadHeatControls(){
   job=startCadRun({post:ctx.request,get:ctx.get,doc:ran,study,settings,unconfirmed,reuse,onUpdate:st=>{
    jobState=reuse===false?{...st,fresh:true}:st;
    if(st.status==='done'){
-    if(isStudyRecord(st.record,study)){records.push(st.record);shown=records.length-1;ctx.onHistory();}
+    if(isStudyRecord(st.record,study)){records.push(st.record);shown=records.length-1;ctx.onHistory();
+     // stage 8 (the structural walk): the run's own line and Messages say that it finished, and where it is
+     const n=records.length,name=study?.name??study?.id??'';
+     jobNotice={en:`Run ${n} of ${name} finished. It is listed in Results.`,ko:`${name} 실행 ${n}을(를) 마쳤습니다. 결과에 나옵니다.`};
+     ctx.notice?.(document.documentElement.lang==='ko'?jobNotice.ko:jobNotice.en);}
     else jobNotice={en:'The run answered with a record of another kind.',ko:'실행이 다른 종류의 기록으로 답했습니다.'};
     job=null;
    }else if(st.status==='refused'||st.status==='notice'){jobNotice=st.words;job=null;}
