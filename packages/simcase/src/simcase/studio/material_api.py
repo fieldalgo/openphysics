@@ -11,8 +11,8 @@ returned document as an edit, and the user saves it.
   ``summary.json``, then ``fields.npz``. The answer is ``{material, text, physics_type, deviation, expansion_deviation,
   omitted}``; ``text`` is the entry as the command line prints it. The archive is untrusted: ``archive_refusal`` bounds its
   directory before it is opened, and only the tensors are unpacked (``effective_material._small_array``).
-- ``add`` takes ``{doc, name, material}`` and answers ``{doc}``, the document with the material added; a name in use is
-  refused and nothing changes.
+- ``add`` takes ``{doc, name, material}`` and answers ``{doc, omitted}``: the document with the material added, and why a
+  conductivity of three values was left out of it, or null; a name in use is refused and nothing changes.
 """
 from __future__ import annotations
 
@@ -134,7 +134,8 @@ async def material_add(request: Request):
     if not isinstance(name, str) or not isinstance(material, dict):
         return refused("the request body gives the material's name and the material")
     try:
-        return exact_json({"doc": add_material(tree["doc"], name, material)})
+        doc, omitted = add_material(tree["doc"], name, material)
+        return exact_json({"doc": doc, "omitted": omitted})
     except HomogenizedMaterialError as exc:
         return refused(str(exc))
 
