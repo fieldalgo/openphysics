@@ -331,7 +331,8 @@ class CompressibleFlow2DResult(ResultSurface):
     misuse_edge_stages_by_tag_at_times: the same, cumulative from the start, at each instant of ``time``;
     its sound speed (gas entering through an outflow; 0 in a correct use);
     velocity_inflow_backflow_edge_stages: SubsonicVelocityInflow and SubsonicMassFluxInflow edge-stages whose inside
-    state moves outward by more than 1e-3 of its sound speed (gas leaving through the inlet; 0 in a correct use);
+    state moves outward, toward the inlet, by more than 1e-3 of its sound speed (gas leaving through the inlet, or
+    a start-up overshoot of a strong expansion there; 0 in a correct use);
     boundary_impulse_per_depth (B, 2) N s/m: the momentum the gas passed out through each boundary tag of
     ``boundary_tags`` (B,) over the run, per metre of depth (on a slip wall the time integral of the pressure force
     on it); for a viscous solve, per NoSlipWall edge at wall_edge_midpoints (W, 2) m: wall_traction (K, W, 2) Pa,
@@ -1316,8 +1317,8 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             out.time, out.step, out.stage, out.centroid = t, at_step, stage, centroid
             return out
         text = (f"pressure <= 0 in the SubsonicVelocityInflow {error.tag!r} ghost {where}: the gas "
-                "inside leaves faster than the inlet supplies it at the given velocity (a vacuum); the solve stops "
-                "instead of clipping")
+                "inside moves away from the inlet into the domain faster than the inlet supplies it at the given "
+                "velocity (a vacuum); the solve stops instead of clipping")
         out = CompressibleFlowPositivityError(text)
         out.time, out.step, out.stage, out.centroid, out.quantity = t, at_step, stage, centroid, "pressure"
         return out
@@ -1389,9 +1390,11 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     for tag, leaving in boundary.velocity_backflow_by_tag.items():
         if leaving:
             name = type(boundary_conditions[tag]).__name__
-            warnings.warn(f"{name} {tag!r}: gas inside moved out through the inlet at {leaving} "
-                          "edge-stages (the inlet then pushes like a piston; move the boundary further away)",
-                          RuntimeWarning, stacklevel=2)
+            warnings.warn(f"{name} {tag!r}: the gas next to the inlet moved outward, toward it, at {leaving} "
+                          "edge-stages; gas leaving through the inlet does this, and so does a start-up overshoot when "
+                          "the gas inside moves away from the inlet much faster than the inflow (the inlet then pushes "
+                          "like a piston); if it persists, move the boundary further away", RuntimeWarning,
+                          stacklevel=2)
     states = np.stack(out)
     rho, u, v, p = _primitive(states, g)
     c = np.sqrt(g * p / rho)
