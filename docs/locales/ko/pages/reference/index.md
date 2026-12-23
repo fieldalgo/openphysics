@@ -22,6 +22,7 @@
 ## galerkin 계약
 
 - [진공 직육면체 PEC 공동 솔버](../packages/galerkin/cavity_solver.md)
+- [3D 정상 자연 대류(Boussinesq)](../packages/galerkin/buoyant_flow3d.md)
 - [벡터 고유공간 신뢰성](../packages/galerkin/eigenspace_reliability.md)
 - [2차원 소변형률 탄성](../packages/galerkin/elasticity2d.md)
 - [2D 탄성의 직교좌표계 경계 traction](../packages/galerkin/elasticity_traction.md)

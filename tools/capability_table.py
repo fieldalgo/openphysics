@@ -447,6 +447,8 @@ ROWS: tuple[Row, ...] = (
     Row("fluids", "Natural convection of a gas (low Mach, variable density, laminar)",
         "기체 자연 대류(저마하, 가변 밀도, 층류)", ("low_mach_buoyant_flow",), (), "2D", "steady", "nonlinear",
         G + "low_mach_buoyant_flow.md#validation"),
+    Row("fluids", "Natural convection (Boussinesq, laminar)", "자연 대류(Boussinesq, 층류)", ("buoyant_flow3d",),
+        (), "3D", "steady", "nonlinear", G + "buoyant_flow3d.md#validation"),
     # Chemistry: species transport and electrochemistry
     Row("chemistry", "Transport of diluted species with reactions", "반응이 있는 희석 화학종의 수송",
         ("species_transport",), ("species.transport2d",), "2D", "steady, transient", "nonlinear",

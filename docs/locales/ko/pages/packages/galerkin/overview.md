@@ -48,6 +48,7 @@
 | 가로 자기장 속 액체금속이 임의 단면의 관로를 흐르는 완전 발달 층류(저자기 레이놀즈수): 속도, 전위, 전류; 절연·얇은 전도·완전 전도 벽; Hartmann 층과 측벽층에 맞춘 격자와 경고 | `galerkin.mhd_duct.solve_mhd_duct` | [계약과 검증](mhd_duct.md) | — |
 | 액체금속 관로의 완전 발달 온도. 유동이 내는 줄·점성 발열과 고체 벽 포함: 혼합 평균보다 높은 벽 온도, Nusselt 수, 관로를 따른 상승. 같은 열을 공액 열전달의 열원으로도 줌 | `galerkin.duct_heat.solve_duct_heat` | [계약과 검증](duct_heat.md) | — |
 | 주어진 자기장 속 액체금속의 정상 층류(저자기 레이놀즈수), 2D와 3D: Taylor–Hood 속도·압력을 셀마다 보존되는 전류와 함께 풂; 절연·얇은 전도·완전 전도 벽; 직접 풀이, 3D의 Hartmann 수는 수십 정도 | `galerkin.mhd.solve_mhd_flow`, `galerkin.mhd3d.solve_mhd_flow_3d` | [계약과 검증](mhd.md) | — |
+| 3D 정상 층류 자연 대류(Boussinesq): 사면체 위 유체 영역의 Taylor–Hood 유동과 유체·고체 영역의 P2 온도를 중력 이어 풀기가 있는 Newton으로 함께 풂; 희소 LU 또는 블록 Gauss–Seidel 전처리 FGMRES | `galerkin.buoyant_flow3d.solve_buoyant_flow_3d` | [계약과 검증](buoyant_flow3d.md) | — |
 | 3D 정상 공액 열전달: P1·P2 사면체 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 3D Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat3d.solve_conjugate_heat_3d` | [계약과 검증](conjugate_heat3d.md) | — |
 | P1·P2 삼각형 위 2D 평면 변형률 선형 정적 압전, 깊이 1 m당: 변위, 전위, 응력(평면 밖 `sigma_zz` 포함), 전기장과 전기 변위, 전극 전하와 부유 전극 전위; 재료 (1, 3) 평면의 전체 Voigt `c^E`, `e`, `eps^S` 입력 | `galerkin.piezoelectric.solve_piezoelectric` | [계약과 검증](piezoelectric.md) | — |
 | P1·P2 사면체 위 3D 선형 정적 압전: 변위, 전위, 응력, 전기장과 전기 변위, 전극 전하와 부유 전극 전위; 메시 축의 완전 이방성 Voigt `c^E`, `e`, `eps^S` 입력; 단락·개방 전극의 고유 진동수와 무손실 조화 응답 | `galerkin.piezoelectric3d.solve_piezoelectric_3d`, `solve_piezoelectric_modes_3d`, `solve_piezoelectric_harmonic_3d` | [계약과 검증](piezoelectric3d.md) | — |
@@ -524,6 +525,7 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2D 과도 자연 대류(Boussinesq): BDF2, 단계마다 Newton, 재시작, 8:1 공동 연구](transient_buoyant_flow.md).
 
 [2D 저마하 기체 자연 대류: 가변 밀도, 닫힌 부분마다의 열역학적 압력, 비-Boussinesq 공동](low_mach_buoyant_flow.md).
+[3D 정상 자연 대류(Boussinesq): 연성 Newton, 직접·반복 풀이, 에너지 수지, 반올림](buoyant_flow3d.md).
 [3D 정상 Navier–Stokes 유동: Taylor–Hood 사면체, Newton, 검증](navier_stokes3d.md).
 
 [3D 정상 유체–구조 연성: 초탄성 고체, 전치 경계면 전달의 분할 연성, FSI1 판재와 Richter 판](fsi3d.md).

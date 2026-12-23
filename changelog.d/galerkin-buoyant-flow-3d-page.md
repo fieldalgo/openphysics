@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin`: **a page for steady 3D natural convection, `galerkin.buoyant_flow3d.solve_buoyant_flow_3d`.** It documents the inputs and outputs, the Taylor–Hood P2/P1 flow and P2 temperature with the Boussinesq body force, SUPG, the monolithic Newton with gravity continuation and the 2D engine's rounding stop, `solver="direct"` and `solver="gmres"` with its block Gauss–Seidel preconditioner, the two energy balances (`relative_energy_balance` with the −∫ rho_c T div u term, `plain_energy_balance` without it), every warning and refusal, the measured rows (independent scikit-fem values to 1.2e-11; onset estimates 5263, 3852 and 3569.5 at n = 2, 3, 4 against Ra_c = 3389) and the rows not run yet. Registered, not met: with a solid layer the velocity orders are u L2 2.68 and u H1 1.60 against 2.8 and 1.8. The limits include fluid entering without a prescribed temperature, the resolution limit of 1e-3 of eps T0 / dT and a hydrostatic body force, now warned; a `plain_energy_balance` above 1e-2 (on a coarse mesh the wall heat rates are off by about that share) is warned too. See [buoyant flow in 3D](docs/packages/galerkin/buoyant_flow3d.md).
+
+## 한국어
+
+- `galerkin`: **정상 3D 자연 대류 `galerkin.buoyant_flow3d.solve_buoyant_flow_3d`의 문서.** 입력과 출력, Boussinesq 체적력이 있는 Taylor–Hood P2/P1 유동과 P2 온도, SUPG, 중력 이어 풀기가 있는 단일 계 Newton과 2D 엔진의 반올림 멈춤, `solver="direct"`와 블록 Gauss–Seidel 전처리의 `solver="gmres"`, 두 에너지 수지(−∫ rho_c T div u 항이 있는 `relative_energy_balance`, 없는 `plain_energy_balance`), 모든 경고와 거부, 측정한 행(독립 scikit-fem 값과 1.2e-11까지 일치; 임계값 추정 n = 2, 3, 4에서 5263, 3852, 3569.5, 기준 Ra_c = 3389)과 아직 돌리지 않은 행을 적었습니다. 등록했으나 미충족: 고체층이 있으면 속도 차수가 기준 2.8과 1.8에 대해 u L2 2.68, u H1 1.60입니다. 한계에는 지정 온도 없이 들어오는 유체, eps T0 / dT의 1e-3인 분해 한도, 이제 경고하는 정수압 체적력이 있으며, 1e-2를 넘는 `plain_energy_balance`(거친 메시에서 벽 열률이 대략 그 몫만큼 틀림)도 경고합니다. [3D 부력 유동](packages/galerkin/buoyant_flow3d.md) 참고.

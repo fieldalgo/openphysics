@@ -58,6 +58,7 @@ Python and JSON/CLI support rectangular and region models. Studio supports recta
 - [Piecewise-constant materials on named regions](../packages/galerkin/multimaterial.md)
 - [Natural convection with the flow solved: 2D steady Boussinesq (Python)](../packages/galerkin/buoyant_flow.md)
 - [Natural convection in time with the flow solved: 2D transient Boussinesq (Python)](../packages/galerkin/transient_buoyant_flow.md)
+- [Natural convection with the flow solved: 3D steady Boussinesq (Python)](../packages/galerkin/buoyant_flow3d.md)
 
 
 ## Validation records

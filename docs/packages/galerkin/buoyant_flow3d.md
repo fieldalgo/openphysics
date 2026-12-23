@@ -1,0 +1,328 @@
+# Buoyant flow in 3D: steady laminar natural convection (Boussinesq)
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/buoyant_flow3d.md)
+
+[Documentation home](../../README.md)
+
+`galerkin.buoyant_flow3d.solve_buoyant_flow_3d` solves steady natural convection on tetrahedra: a fluid that moves
+because its temperature changes its weight, together with heat conduction in solid regions. It is the 3D counterpart
+of [`galerkin.buoyant_flow`](buoyant_flow.md) (2D), with the same names, defaults, start, stopping rule and
+continuation. The flow and the temperature are solved together (two-way coupling), unlike
+[`galerkin.conjugate_heat3d`](conjugate_heat3d.md), where the flow is given.
+
+On one conforming straight-sided tetrahedral mesh in metres:
+
+    rho (u . grad) u - div(2 mu eps(u)) + grad p = -rho beta (T - T_ref) g + f,   div u = 0    (fluid regions)
+    rho_c u . grad T - div(k grad T) = Q                                                       (every region)
+
+with u = 0 in the solids and on the fluid–solid interface (no slip) and T continuous across it. rho, mu and the
+isobaric expansion coefficient beta are constant per fluid region; k and rho_c per region. This is the Boussinesq
+model: the density changes only in the buoyancy term, and p is the dynamic pressure (the hydrostatic rho g . x at
+T_ref is not included).
+
+```python
+from galerkin.buoyant_flow3d import solve_buoyant_flow_3d
+
+walls = {t: (0.0, 0.0, 0.0) for t in ("x0", "x1", "y0", "y1", "z0", "z1")}
+result = solve_buoyant_flow_3d(
+    mesh, fluid_regions="air",                        # mesh: a galerkin.Mesh3D with named regions
+    mass_density=1.2, dynamic_viscosity=1.8e-5, isobaric_expansion_coefficient=1 / 300,
+    thermal_conductivity=0.026, volumetric_heat_capacity=1.2 * 1005.0,
+    reference_temperature=300.0, gravitational_acceleration=(0.0, 0.0, -9.81),
+    prescribed_velocity=walls, prescribed_temperature={"x0": 301.0, "x1": 299.0},
+    solver="direct")                                  # or "gmres" (needs galerkin[amg])
+result.velocity            # (n_f + e_f, 3) m/s at the P2 nodes of QuadraticMesh3D(result.fluid_mesh)
+result.temperature         # (N + E,) K at the P2 nodes of QuadraticMesh3D(mesh)
+result.heat                # a galerkin.conjugate_heat3d result: heat rates of the converged coupled residual
+result.relative_energy_balance, result.plain_energy_balance, result.continuation, result.warnings
+```
+
+## Inputs and outputs
+
+| Input | Meaning |
+|---|---|
+| `mesh`, `fluid_regions` | a `galerkin.Mesh3D` with named regions, in metres; the fluid region name(s) |
+| `mass_density`, `dynamic_viscosity`, `isobaric_expansion_coefficient` | rho > 0 kg/m³, mu > 0 Pa s, beta ≥ 0 1/K: a scalar or {fluid region: value} |
+| `thermal_conductivity`, `volumetric_heat_capacity` | k > 0 W/(m K), rho_c J/(m³ K) on every region: rho_c > 0 in the fluid, ≥ 0 in a solid |
+| `reference_temperature`, `gravitational_acceleration` | T_ref (K) and g, a 3-vector in m/s² such as (0, 0, −9.81) |
+| `prescribed_velocity`, `traction` | as `galerkin.navier_stokes3d`, on the fluid sub-mesh's face tags; a fluid face with neither is open (zero traction); the tag `"interface"` is reserved for the no-slip fluid–solid interface |
+| `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | as `galerkin.conjugate_heat3d` with `element_order=2`, on the whole mesh; `prescribed_temperature` takes {face tag: K} and {P2 dof index: K}; `convection` takes {tag: (h, T_ambient)} |
+| `body_force_density` | an extra force N/m³ on the fluid besides the buoyancy: a constant 3-vector or a callable of (n, 3) points |
+| `stabilization` | `"supg"` (default) or `"none"`, on the temperature |
+| `initial` | an earlier `BuoyantFlow3DResult` on the same mesh and fluid regions to start from |
+| `continuation_steps`, `newton_iterations` | the largest number of gravity steps (default 8) and Newton iterations per step (default 30) |
+| `solver` | `"direct"` (sparse LU) or `"gmres"` (flexible GMRES with a block preconditioner; needs PyAMG, `galerkin[amg]`) |
+
+| Result field | Meaning |
+|---|---|
+| `fluid_mesh`, `fluid_nodes` | the fluid regions' sub-mesh (`region_submesh_3d`, interface tag `"interface"`) and the index in `mesh` of each of its vertices |
+| `velocity`, `velocity_edges` | (n_f + e_f, 3) m/s at the P2 nodes of the fluid sub-mesh: its vertices, then the midpoints of `velocity_edges` |
+| `pressure` | (n_f,) Pa at the fluid vertices, the dynamic pressure |
+| `fluid_parts` | one mapping per face-connected part of the fluid: `regions`, `nodes` (fluid vertex indices), `enclosed` |
+| `temperature`, `edges` | (N + E,) K at the P2 nodes of the whole mesh, the Newton solution itself |
+| `heat` | a `galerkin.conjugate_heat3d.ConjugateHeat3DResult` with that temperature and the heat rates (W) of the converged coupled residual |
+| `temperature_agreement` | max\|T − T_block\| / range(T), T_block a temperature-block solve at the converged velocity |
+| `relative_energy_balance`, `plain_energy_balance` | the two energy balances (see [Energy balances](#energy-balances)) |
+| `newton_residuals` | the normalized residual after every Newton step of the last continuation step, in the rows' own scale |
+| `continuation`, `continuation_requested` | one entry per step tried (fraction of g, Newton iterations, final residual, converged, stalled linear solves); the step limit asked for |
+| `rayleigh_number` | the estimate g beta dT L³ / (nu alpha) per fluid region (dT its temperature range, L its extent along g) |
+| `peclet_number` | the cell Péclet number per tetrahedron |
+| `warnings` | strings (see [Warnings and refusals](#warnings-and-refusals)) |
+| `stopped_at_rounding` | whether the last Newton stopped at the rounding level of its terms rather than at the tolerance |
+
+Arrays are read-only. Units are in `result.units`.
+
+## Discretization and solve
+
+- **Spaces.** Velocity P2 and pressure P1 (Taylor–Hood) on the fluid sub-mesh; temperature P2 on the whole mesh.
+  The flow terms are `galerkin.navier_stokes3d`'s; the heat terms, their SUPG stabilization and the boundary
+  conditions are `galerkin.conjugate_heat3d`'s with `element_order=2`. A P1/P1 pair is not offered.
+- **Buoyancy.** The Boussinesq body force −rho beta (T − T_ref) g acts on the fluid's momentum rows; T_ref changes
+  only the dynamic pressure in a closed or fixed-flux domain.
+- **SUPG.** With `stabilization="supg"` the SUPG parameter tau is evaluated at the current iterate and not
+  differentiated; with `"none"` the Newton matrix is exact.
+- **Newton.** One monolithic system in (u, p, T) for every fluid part together with the temperature of the whole
+  mesh, solved by Newton's method with the full Jacobian: the convection, the buoyancy's dependence on T and the heat
+  advection's dependence on u.
+- **Start.** Newton starts from the prescribed velocities at rest, zero pressure, and every free temperature at the
+  mean of the prescribed temperatures in its connected component (a component with none: the mean ambient
+  temperature of its convection conditions). `initial=` starts from an earlier result instead.
+- **Stopping rule.** It is the 2D engine's, shared through `galerkin._rounding_floor.rounding_stop`. Each group of
+  rows (a fluid part's momentum rows, its continuity rows, the free temperature rows) is measured as max\|r\| over the
+  largest row scale, the size of the row's terms. Newton converges when this residual in the rows' own scale reaches
+  1e-10. A second, floored scale is at least 100 eps / 1e-10 times the same terms at the absolute temperature level
+  (temperatures in kelvin sit at that level). Newton stops at rounding only when the floored residual is at 1e-10,
+  every group still above 1e-10 in its own scale is within 1 eps of its terms' absolute size, and the own residual
+  has stalled (it falls by less than half in an iteration). When `newton_iterations` are used up, the last state
+  needs the same stall: a state whose residual is still falling is not a rounding stop, and that attempt is not
+  converged. `stopped_at_rounding` says which stop it was. A step that has not reduced its residual 1000-fold after
+  10 iterations stops early.
+- **Continuation.** If Newton does not converge at full gravity, gravity is ramped: g/2^(n−1), …, g/2, g, each step
+  started from the last (`continuation_steps=n`, default 8).
+- **Failure.** When no path converges at full gravity, `BuoyantFlow3DConvergenceError` is raised; its message and its
+  `fraction`, `residual` and `path` say how far gravity got. With several fluid parts it names the part with the
+  largest residual. No result is returned.
+- **Linear solves.**
+  - `solver="direct"`: sparse LU (COLAMD) of each Newton matrix and one refinement step.
+  - `solver="gmres"`: flexible GMRES (restart 50, at most 1,000 iterations, zero start) to the inexact-Newton
+    tolerance of `galerkin.navier_stokes3d`, max(1e-12, min(1e-4, 1e-2 r)) after a normalized residual r. The
+    preconditioner is block Gauss–Seidel, lower triangular in the order (u, p) then T (Kirby and Mitchell,
+    arXiv:1706.01346). Per fluid part, the `navier_stokes3d` block upper-triangular preconditioner is applied once: the
+    least-squares commutator for the pressure and, for the velocity, the two-level cycle of
+    `velocity_block="two_level"` (block Gauss–Seidel sweeps and a P1 vertex coarse correction by one
+    smoothed-aggregation V-cycle). Then the temperature block (conduction, advection and SUPG) gets one
+    smoothed-aggregation V-cycle with two symmetric Gauss–Seidel sweeps before and after on every level, its right
+    side updated by the T–u coupling. The coupling of the momentum to T above the diagonal is not used. Continuity
+    rows are weighted as in `navier_stokes3d`, heat rows by max\|F\| / max\|A_T\|. The nonlinear stopping rule is the
+    same as with `"direct"`. A linear solve that reaches the cap ends its Newton attempt as not converged; gravity
+    continuation then goes on, the stall is counted in `continuation`, and the accepted last step is never one whose
+    linear solve stalled. If every path fails, the error names the stall and advises `solver="direct"` or a start at a
+    lower Rayleigh number, naming stretched cells where there are some. Without PyAMG, `AMGUnavailableError`.
+- **Heat rates.** `heat` is built from the converged coupled residual, with no separate heat solve.
+  `temperature_agreement` compares the Newton temperature with a temperature-block solve at the converged velocity
+  (with `"gmres"`, FGMRES with the temperature V-cycle to 1e-12).
+- **Separate fluid parts.** Each face-connected part of the fluid gets its own flow block, pressure gauge and
+  residual scale; the temperature stays one field. An enclosed part (velocity prescribed on its whole boundary) holds
+  one pressure node during the solve, and its pressure is then shifted to zero mean over that part; pressures of two
+  enclosed parts cannot be compared. An enclosed part's prescribed velocity must carry zero net flux.
+
+## Energy balances
+
+Taylor–Hood's velocity is divergence-free only against P1 functions, so the P2 temperature's advection carries a
+term −∫ rho_c T div u that is not zero pointwise. The result gives the balance both with and without it. Both are
+divided by the same gross heat: half the sum of the absolute generated, reaction, prescribed-flux and convective
+rates per dof and of the enthalpy flows through the exterior faces, plus \|∫ rho_c T div u\|.
+
+- `relative_energy_balance` = \|heat in − enthalpy out − (−∫ rho_c T div u)\| / gross heat. It is the discrete
+  identity of the solved equations and closes to about the Newton tolerance on any mesh (the registered bound is
+  1e-8), but only by counting −∫ rho_c T div u. It checks the solve, not the mesh.
+- `plain_energy_balance` = \|heat in − enthalpy out\| / gross heat, without the divergence term. It is what a reader
+  of wall heat rates sees: a mismatch here means the wall heat rates are off by about that share. It falls with mesh
+  refinement. Above 1e-2 (`PLAIN_BALANCE_WARN`) it is warned.
+
+The case: an air cube of 20 mm, the wall x0 heated by the flux k · 10 K / L, the wall x1 held at 300 K = T_ref,
+Ra 1e5, SUPG. The heat out (the reactions) exceeds the heat in (the prescribed flux) by:
+
+| n | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|
+| heat out over heat in, minus 1 | 68 % | 10.9 % | 3.1 % | 1.2 % | 0.66 % |
+| `plain_energy_balance` | 0.33 | 9.2e-2 | 2.9e-2 | 1.2e-2 | 6.5e-3 |
+
+while `relative_energy_balance` stays at 3e-10 or below. Without SUPG it is nearly the same (74 % at n = 2). Two
+held walls with T_ref halfway between them cancel the divergence term by symmetry (to 1e-15), which is why the
+side-heated cavities do not show it.
+
+`heat.velocity_divergence_heat_rate` is the term itself (W), `heat.exterior_enthalpy_outflow` the enthalpy
+leaving through the exterior faces and `heat.outward_enthalpy_flow` the same per face tag.
+
+## Warnings and refusals
+
+Warnings (strings in `result.warnings`; each starts with the prefix shown):
+
+| Prefix | Fires when |
+|---|---|
+| `plain energy balance:` | `plain_energy_balance` exceeds 1e-2 (`PLAIN_BALANCE_WARN`): the wall heat rates are off by about that share; the message advises refining the mesh |
+| `hydrostatic load:` | the momentum rows' scale is more than 1e4 (`HYDROSTATIC_RATIO`) times the flow's own viscous and convective terms, as when a load the pressure balances (a uniform body force such as rho g) fills it. The message states the possible velocity error, about 1e-10 times that ratio |
+| `inflow without temperature:` | fluid enters through a fluid boundary tag that has no `prescribed_temperature` (inflow above 1e-9 of the largest boundary throughput); the message gives the inflow in m³/s, its share of the flow through the tag and of all entering fluid |
+| `open boundary:` | fluid boundary faces have neither `prescribed_velocity` nor `traction`; the message gives their count and tags |
+| `non-Boussinesq:` | beta · max\|T − T_ref\| over the fluid exceeds 0.1 |
+| `rounding limits the resolution:` | the heat rows' rounding floor exceeds 1e6 times their own scale and the inputs hold a temperature difference (different prescribed or ambient temperatures, a flux or a source); it states that the velocity can be wrong by at least about eps T0 / dT, or 10 x eps T0 / dT after a stop at x eps of the terms above 0.5 eps (T0 the largest \|T\|, dT the temperature range) |
+| `turbulence likely:` | a fluid region's Rayleigh estimate exceeds 1e8 |
+| `at rest above onset:` | a fluid region heated from below (the volume mean of grad T · g is positive) has a Rayleigh estimate above 1708 and either max\|u\| L / alpha < 1 or a wall heat within 1 % of the heat of a beta = 0 conduction solve; the message gives the kick recipe (a one-roll `body_force_density` of the size rho beta dT \|g\|, then that result as `initial=`) |
+| `thermal layer under-resolved:` | inactive: its factor is not calibrated yet (`THERMAL_LAYER_FACTOR = None`), so it never fires |
+
+A stop at rounding below the level of the rounding warning is recorded in `stopped_at_rounding` only, with no
+warning.
+
+Refusals (`ValueError` unless stated), each naming the input:
+
+- a mesh that is not a `galerkin.Mesh3D` with named regions (the message points to the 2D engine); a `solver` other
+  than `"direct"` or `"gmres"`; a `stabilization` other than `"supg"` or `"none"`;
+- the face tag `"interface"` on the mesh, or in `prescribed_velocity` or `traction`; a tag in both
+  `prescribed_velocity` and `traction`; a tag that is not a face tag of the mesh or of the fluid boundary; a condition
+  that is not a mapping;
+- `continuation_steps` or `newton_iterations` not an int ≥ 1; a gravity that is not a finite real 3-vector; text
+  quantities (`TypeError`, SI numbers only);
+- rho ≤ 0 or mu ≤ 0 in a fluid region, beta < 0, rho_c < 0, rho_c = 0 in a fluid region; a convection entry that is
+  not an (h, T_ambient) pair or has h < 0;
+- an `inward_heat_flux` or `convection` on faces held at a prescribed temperature (checked by faces, not tag names);
+- two walls with different prescribed temperatures that meet on an edge: the dofs there get two temperatures. The
+  message names three ways out: give them the same temperature, heat one of them by `inward_heat_flux` or
+  `convection` instead, or retag the boundaries so that the two temperatures do not share an edge;
+- prescribed temperatures by dof index on both ends of an exterior edge without its midpoint dof;
+- a connected component with neither a prescribed temperature nor a positive convection coefficient;
+- fluid parts that share a vertex or an edge but no face (the message names the point); a net flux through an
+  enclosed fluid part; a fluid tetrahedron with all four vertices on the fully prescribed velocity boundary (split it);
+- an `initial` that is not a result on the same mesh and fluid regions;
+- more unknowns than the solver's limit: 100,000 for `"direct"` (`MAX_DIRECT_UNKNOWNS`) and 1,000,000 for `"gmres"`
+  (`MAX_ITERATIVE_UNKNOWNS`);
+- "rounding refuses this solve": eps T0 / dT above 1e-3 (`RESOLUTION_LIMIT`) when the rounding warning would fire
+  (see [Rounding](#rounding)).
+
+## Validation
+
+`tests/galerkin/test_buoyant_flow3d.py`, `tests/galerkin/test_buoyant_flow3d_gmres.py` and
+`tests/galerkin/test_crosscheck_skfem_buoyant_flow3d.py` hold the checks that run in the test suite; the long rows
+are in `studies/buoyant_flow3d.py`. The criteria were registered before the code; bounds are kept as registered.
+Cases are nondimensional unless stated: the unit cube, L = 1, k = rho_c = rho = 1, mu = Pr = 0.71, beta = 1e-3,
+\|g\| = Ra Pr / beta along −z, T_ref = 1/2, `box_mesh` with n cells per side and the fluid's corner tetrahedra split.
+The side-heated cube has T = 1 at x = 0, T = 0 at x = 1 and the other walls adiabatic, all no-slip. The coupled
+system has about 4(2n + 1)³ + (n + 1)³ unknowns (about 20,000 at n = 8, 65,000 at n = 12 and 149,000 at n = 16).
+All measured rows are on small meshes.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| Independent values | scikit-fem, the same discretization, written and stored before this engine existed: the manufactured case at n = 4 with oblique gravity, and the side-heated cube at Ra 1e4, n = 4, plain Galerkin and SUPG | max\|difference\| / range ≤ 1e-9 for u, p, T and the hot and cold heat rates | ≤ 1.2e-11 |
+| G1 orders, fluid only | manufactured (u, p, T) with buoyancy coupling, n = 2, 4, 8 | last pair: L2 of u, T ≥ 2.8; H1 of u, T ≥ 1.8; L2 of p ≥ 1.8 | u L2 3.04, u H1 1.90, T L2 2.98, T H1 1.83, p L2 2.89 |
+| G1 orders, fluid + solid layer | the same with a solid above z = 1/2 (k_s 4, rho_c 0), both stabilizations | as above | u L2 2.68, u H1 1.60 (gates 2.8, 1.8): registered, not met; T 3.08 and 1.91, p 3.01 met |
+| G2 conduction limit | beta = 0 and g = 0; a slab and a two-layer fluid–solid slab against their closed forms, n = 2 | T within 1e-10; max\|u\| ≤ 1e-12 alpha/L; `temperature_agreement` ≤ 1e-8 | T ≤ 5.1e-15 |
+| G3 flow limit | beta = 0 with a driven lid, n = 3, against `solve_navier_stokes_3d` | u, p within 1e-9 of their scales | u 1.25e-10, p 1.99e-10 |
+| G9 units | the side-heated cube at Ra 1e4, n = 2, in SI (air) and nondimensional | u, T, p, Nu within 1e-9 | ≤ 5e-14 |
+| G11 `"gmres"` against `"direct"` | the G1 cases, the side-heated cube at Ra 1e3, 1e4, 1e5, n = 4; the two-gap case (two fluid gaps and a solid wall, 3 × 3 × 3 cells) | final residual ≤ 1e-10; fields within 1e-7 | ≤ 4.3e-13 (iterations below) |
+| G12 Newton | the side-heated cube at Ra 1e4, `"none"`, n = 2 | r_k+1 ≤ 100 r_k² for r_k ≤ 1e-2 (pairs with r_k+1 ≥ 1e-14) | quadratic; with the buoyancy block left out of the Jacobian the rule breaks or Newton does not converge |
+| G14 (a) | the temperature V-cycle replaced by the identity, the side-heated cube at Ra 1e4 | ≥ 3 times the mean iterations of the working preconditioner, at n = 8 | n = 4: ratio 3.40; n = 8: not run yet |
+| G14 (b) | the (u, p) block preconditioner replaced by the identity, n = 2, Ra 1e4 | reaches the 1,000-iteration cap | reaches it |
+| G18 (a)–(d) | a wall at 293.15 K with convection to 293.15 K; 1e-6 K at 300 K against the scaled nondimensional case; convection only at 310 K and 290 K; every temperature + 300 K | (a) floored residual ≤ 1e-10 and max\|u\| L / alpha ≤ 1e-10; (b) within 1e-6; (c) `relative_energy_balance` ≤ 1e-8; (d) u, T − T_ref, p and heat rates within 1e-9 | all four met |
+| G7 onset | the cube heated from below with rigid adiabatic sides: the Rayleigh number at which the smallest real eigenvalue of J x = λ M x at the conduction state changes sign | within 1 % of Ra_c = 3389 (Puigjaner et al.) at n = 12 | n = 2, 3, 4: 5263, 3852, 3569.5, converging from above; n = 12: not run yet |
+| G4 side-heated cube | Ra 1e3, 1e4, 1e5 at n = 8 to 24 | at n = 24, hot-wall Nu within 0.3 % of the range Lo et al. to Tric et al.; the last difference at most half the one before | not run yet |
+| G5 heat identity | an asymmetric cube with a solid block | the discrete identity within 1e-8 of the gross heat | not run yet |
+| G6 3D against 2D | the cube with slip front and back walls at Ra 1e4 against the 2D engine at h = 1/64 | Nu within 0.5 % | not run yet |
+| G10 size | the side-heated cube at Ra 1e4, n = 12 to 24 | reported: memory, time; sets the size limits | not run yet |
+| G13 thermal-layer warning | calibration on the side-heated cube at Ra 1e5 | no silent bad mesh on the test set | calibration not run yet; the warning is inactive |
+| Warnings | at rest above onset (Ra 1e4 from below warned; Ra 1e3 from below and Ra 1e4 from above not), open faces, inflow, rounding, refusals | fire where stated, not elsewhere | as required |
+
+FGMRES iterations per linear solve (G11; the cube and G1 cases at n = 4):
+
+| Case | Iterations per linear solve |
+|---|---|
+| G1 cases | mean 33 to 36 |
+| side-heated cube, Ra 1e3 | mean 63.8 |
+| side-heated cube, Ra 1e4 | mean 74.6 |
+| two-gap case | mean 85.4 |
+| side-heated cube, Ra 1e5 | up to 569 |
+
+A diagnosis of the preconditioner gave, as mean iterations: 11 with both blocks solved exactly, 35 with the flow
+block exact, 53 with the temperature block exact, and 144 as built. The registered growth gates (n = 16 against n = 8
+at Ra 1e4, Ra 1e5 against Ra 1e3 at n = 12) are long rows, not run yet.
+
+Notes:
+
+- **G1 with a solid layer, registered, not met.** The velocity orders on n = 4 → 8 are u L2 2.68 and u H1 1.60
+  against 2.8 and 1.8, with both stabilizations; the temperature and pressure orders are met. The fluid layer is half
+  the height with u ∝ sin²(2πz), still preasymptotic at n = 8. The slow test holds each missed order within 0.05 of
+  its recorded value, so a change either way is noticed. A post hoc row at n = 8 → 12 is in the study, not run yet.
+- **Independent check of the physics** (outside the test suite, on the checker's mesh): a 2D cavity extruded in z
+  agrees with the 2D engine within 0.1 % at Ra 1e3 to 1e5; the side-heated cube at Ra 1e4 gives Nu 2.0519 against
+  2.0542 (Tric, Labrosse and Betrouni, 2000) and 2.0537 (Lo et al., 2007), both quoted from Ravnik et al., Int. J.
+  Heat Mass Transfer 51 (2008), Table 1; an oblique gravity equals the 2D engine; a change of units agrees to 4e-13.
+- **Onset reference.** Ra_c = 3389 for the cube with rigid adiabatic side walls is from Puigjaner, Herrero, Simó and
+  Giralt, Phys. Fluids 16 (2004) 3639.
+
+### Rounding
+
+Temperatures in kelvin sit at an absolute level T0; a difference dT among them is resolved only to about
+eps T0 / dT. The cases: the 20 mm cube, n = 2, at 300 K against the same case at 0 K.
+
+| Case | eps T0 / dT | Velocity off the 0 K case | Outcome |
+|---|---|---|---|
+| air, side-heated, Ra 1e4, 1e-6 K | 6.7e-8 | 2.0e-9 | accepted, no warning |
+| air, side-heated, Ra 1e4, 1e-10 K | 6.7e-4 | 6.9e-5 | accepted, warned |
+| water, wall flux, Ra 1e5, 1e-10 K, 30 iterations | 6.7e-4 | 1.8e-4 (a stop at rounding after 7 iterations) | accepted, warned "at least about" |
+| water, wall flux, Ra 1e5, 1e-11 K | 6.7e-3 | — | refused |
+| air, side-heated, Ra 1e5, 3e-12 K | 2.2e-2 | 0.17 before the refusal existed | refused |
+
+The resolution limit, 1e-3 of eps T0 / dT (`RESOLUTION_LIMIT`), comes from water, air and mercury cubes at 300 K
+heated through a wall temperature, a wall flux, a volume source or a convection, at Ra 1e3 and 1e5 and 1e-8 to
+1e-12 K: up to eps T0 / dT = 3e-3 the velocity stayed within 2.2 times the stated eps T0 / dT (7e-4 at most); from
+5.8e-3 it was 3 to 24 times off. Above the limit the solve is refused; at 300 K that is a difference below about
+7e-11 K. The warning's numbers are no bounds, so it says "at least about".
+
+Used-up `newton_iterations` on a residual still falling are refused as not converged. Before that rule, 14 of 264
+probe states were accepted more than
+5 max(eps T0 / dT, 1e-9) off; now none is. For example, water heated by a flux at Ra 1e5 and 1e-10 K with 5
+iterations was accepted 8.8e-2 off (stated 6.7e-4), and is now refused.
+
+## Limits
+
+- **Fluid entering without a prescribed temperature.** Fluid that enters through a boundary with no prescribed
+  temperature brings the temperature that the natural condition (no conductive flux) gives, not T_ref nor a value
+  you chose. It is warned ("inflow without temperature:", with its share), not refused, since natural inflow at an
+  open end is ordinary. Prescribe the entering temperature where it is known. In an air chimney 10 × 10 × 40 mm
+  (2 × 2 × 8 cells, one wall heated by 26 W/m², the opposite one at 300 K, both ends open) the largest speed is
+  0.060 m/s with the inlet left without a temperature and 0.036 m/s with 300 K prescribed there.
+- **Resolution at an absolute temperature level.** Differences below 1e-3 of eps T0 / dT are refused, and those
+  that the rounding warning names are resolved only to about eps T0 / dT (see [Rounding](#rounding)). Solve with
+  temperatures measured from a nearby level where the inputs allow it.
+- **Used-up iterations.** A Newton that has used up `newton_iterations` while its residual still falls is not
+  converged: the step is rejected, and without a converging path the solve raises `BuoyantFlow3DConvergenceError`.
+  Raise `newton_iterations` rather than accept such a state.
+- **Hydrostatic load.** The momentum rows' convergence scale contains every term of those rows, the pressure and the
+  load included. With a uniform temperature and a load that the pressure balances (the weight rho g given as
+  `body_force_density`), that scale is far above the flow's own terms, and a slow flow can be accepted too early.
+  This known limit is now warned ("hydrostatic load:"). Lid-driven mercury cube, 0.2 m, n = 3, lid 4e-5 m/s, rho g
+  as a body force: ratio 1.3e9, 1 Newton iteration instead of 4, velocity 6.3 % off; the warning states 1.3e-1.
+  Ordinary cases (the cavities, the air cube, the chimney, the manufactured case) have ratios of 1.0 to 4.3. Leave
+  the hydrostatic part out of `body_force_density`: `gravitational_acceleration` acts through beta (T − T_ref) only.
+- **Two wall temperatures on one edge.** Two walls with different prescribed temperatures that meet on an edge are
+  refused; the message names the ways out (the same temperature, heating one by flux or convection, or retagging so
+  that they do not share an edge).
+- **Convection pairs.** A convection entry is (h, T_ambient). Swapped values (an ambient temperature as h, an h as
+  the temperature) are accepted silently when both are valid numbers: check the order.
+- **Wall heat.** `heat.heat_flux` is −k grad T at each tetrahedron's centroid. On coarse meshes wall heat read from it
+  differs from the reaction-based heat rates (`heat.reaction_heat_rate`, `heat.outward_convective_heat_rate`,
+  `heat.outward_prescribed_heat_rate`) that the balances use. The integral of -k dT/dn over a wall converges with the
+  mesh; use the reaction heat rates (reaction_heat_rate, the per-boundary rates) for a balance.
+- **Steady and laminar.** At high Ra the flow can be unsteady or have several steady solutions; Newton then fails or
+  converges to one of them, depending on the start and the continuation path. No turbulence model (a Rayleigh
+  estimate above 1e8 is warned).
+- **Boussinesq.** Constant properties, taken at T_ref; the density varies only in the buoyancy. Large temperature
+  differences are warned (beta dT > 0.1), not modelled.
+- **Heated from below.** The motionless conduction state solves the equations at any Rayleigh number, and Newton
+  started from rest can converge to it above onset; the result is then warned ("at rest above onset:") and the
+  message gives the kick recipe.
+- **Elements.** Taylor–Hood P2/P1 only; P1/P1 is not offered.
+- **Size.** The limits of 100,000 unknowns for `"direct"` and 1,000,000 for `"gmres"` are interim, to be set by the
+  measured size rows (G10, not run yet).
+- **Thermal layer.** The thermal-layer warning is not calibrated yet (G13 not run yet) and inactive: an
+  under-resolved wall layer is not warned.
+- **SUPG.** tau is lagged, so with SUPG Newton is not quadratic near convergence; it still converges to the tolerance.
