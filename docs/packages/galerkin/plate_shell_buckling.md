@@ -91,6 +91,13 @@ after a first result. ν = 0.3, k = 5/6. The Navier and Ritz solutions are by th
 `tests/galerkin/test_plate_shell_buckling.py`; tables: `studies/plate_shell_buckling.py`.
 "Classical" is E h²/(R √(3(1 − ν²))) per width.
 
+**CI does not run the registered meshes**, only the coarser default tests. To run them (about four minutes on
+one core; last run by hand on Linux, 2026-12-23, all passed):
+
+```bash
+OPENPHYSICS_PLATE_SHELL_FULL=1 python -m pytest -q tests/galerkin/test_plate_shell_buckling.py
+```
+
 | Case | Reference | Criterion | Result |
 |---|---|---|---|
 | B1 (seen) square plate, simple support, compressed along x, h/a = 0.2 to 0.001, n = 16, 32, 64 | Mindlin Navier solution | 1e-3 at n = 64, order ≥ 1.8 | met: ≤ 5.7e-4, order 1.99 |
@@ -122,7 +129,18 @@ after a first result. ν = 0.3, k = 5/6. The Navier and Ritz solutions are by th
 - In B9 the axial motion is held on the middle ring. That changes or removes modes with an even
   number of half waves. The lowest mode has one half wave and does not move there; the lowest
   even one is higher (0.896 of classical), and holding can only raise it.
-- For shear, prefer a mesh with alternating diagonals: one diagonal direction favours one sign.
+- **For shear, use a mesh with alternating diagonals.** `rectangle_mesh` has one diagonal direction, which favours
+  one sign of the shear (12 to 15 % between the signs at n = 16, 0.7 to 0.9 % at n = 64). `parametric_shell_mesh`
+  alternates them; a flat one gives a plate mesh:
+
+  ```python
+  import numpy as np
+  from galerkin.mesh import Mesh, parametric_shell_mesh
+
+  flat = parametric_shell_mesh(lambda p: np.column_stack([p, np.zeros(len(p))]),
+                               u_range=(0.0, 0.3), v_range=(0.0, 0.1), nx=48, ny=16)
+  mesh = Mesh(flat.nodes[:, :2], flat.triangles, {}, flat.boundary_edges)   # tags left, right, bottom, top
+  ```
 - Loads keep their direction (above). No thermal prestress; a temperature field has to be turned into a
   membrane force first.
 - Every connected part must be supported against all rigid motions.
