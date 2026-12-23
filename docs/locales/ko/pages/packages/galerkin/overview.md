@@ -39,6 +39,7 @@
 | 2D 유체–구조 연성, 깊이 1 m당: 변형된 유체 영역의 Taylor–Hood 유동과 평면 변형 St. Venant–Kirchhoff 고체(P2, total Lagrangian)를 분할 Dirichlet–Neumann 반복으로 연성; 정상은 Aitken 완화(Turek–Hron FSI1 벤치마크), 비정상은 BDF2 ALE 유동, Newmark 고체, IQN-ILS(가장 성긴 격자의 FSI3) | `galerkin.fsi.solve_fsi_steady_2d`, `solve_transient_fsi_2d`, `solve_st_venant_kirchhoff_2d` | [계약과 검증](fsi.md) | — |
 | 2D 정상 층류 자연 대류(Boussinesq), 깊이 1 m당: 유체 영역의 Taylor–Hood 유동과 유체·고체 영역의 P2 온도를 중력 이어 풀기가 있는 Newton으로 함께 풂; 옆면을 데운 정사각 공동 Ra 1e3–1e6 | `galerkin.buoyant_flow.solve_buoyant_flow` | [계약과 검증](buoyant_flow.md) | — |
 | Taylor–Hood(P2–P1) 사면체 위 3D 정상 비압축성 Navier–Stokes 유동: Picard 뒤 정확 Jacobian Newton, 3D Stokes와 같은 경계·결과, 잔차 이력; 초기 속도로 이어 풀기 | `galerkin.navier_stokes3d.solve_navier_stokes_3d` | [계약과 검증](navier_stokes3d.md) | — |
+| 가로 자기장 속 액체금속이 임의 단면의 관로를 흐르는 완전 발달 층류(저자기 레이놀즈수): 속도, 전위, 전류; 절연·얇은 전도·완전 전도 벽; Hartmann 층과 측벽층에 맞춘 격자와 경고 | `galerkin.mhd_duct.solve_mhd_duct` | [계약과 검증](mhd_duct.md) | — |
 | 3D 정상 공액 열전달: P1·P2 사면체 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 3D Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat3d.solve_conjugate_heat_3d` | [계약과 검증](conjugate_heat3d.md) | — |
 | P1·P2 삼각형 위 2D 평면 변형률 선형 정적 압전, 깊이 1 m당: 변위, 전위, 응력(평면 밖 `sigma_zz` 포함), 전기장과 전기 변위, 전극 전하와 부유 전극 전위; 재료 (1, 3) 평면의 전체 Voigt `c^E`, `e`, `eps^S` 입력 | `galerkin.piezoelectric.solve_piezoelectric` | [계약과 검증](piezoelectric.md) | — |
 | P1·P2 사면체 위 3D 선형 정적 압전: 변위, 전위, 응력, 전기장과 전기 변위, 전극 전하와 부유 전극 전위; 메시 축의 완전 이방성 Voigt `c^E`, `e`, `eps^S` 입력; 단락·개방 전극의 고유 진동수와 무손실 조화 응답 | `galerkin.piezoelectric3d.solve_piezoelectric_3d`, `solve_piezoelectric_modes_3d`, `solve_piezoelectric_harmonic_3d` | [계약과 검증](piezoelectric3d.md) | — |
@@ -251,6 +252,8 @@ src/galerkin/
   navier_stokes3d.py # 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra, Picard then Newton)
   _navier_stokes3d_common.py # The 3D Navier–Stokes system (convection and its Newton part, linear solves, residual, mass density) on the 3D Taylor–Hood system (package-private)
   transient_navier_stokes3d.py # 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2, Newton per step)
+  mhd_duct.py # fully developed liquid-metal duct flow in a magnetic field (P2 velocity and potential), graded mesh
+  _mhd_duct_common.py # its boundary conditions, element integrals and layer counts (package-private)
   particle_tracing.py # Charged and drag particles through given 3D fields, with walls
   ray_tracing.py      # Rays through 3D regions of given refractive index: refraction, total reflection, graded index
   _mesh_walk.py       # Straight segments through a tetrahedral mesh, face by face, to their first wall (package-private)
@@ -478,6 +481,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [3D 정상 Navier–Stokes 유동: Taylor–Hood 사면체, Newton, 검증](navier_stokes3d.md).
 
 [3D 과도 Navier–Stokes 유동: BDF2, 단계별 Newton, 벽 힘, 검증](transient_navier_stokes3d.md).
+
+[자기장 속 액체금속의 관로 유동: 벽, 경계층, 검증](mhd_duct.md).
 
 [주어진 3D 장 속 입자 추적: 전하, 항력, 벽, 검증](particle_tracing.md).
 

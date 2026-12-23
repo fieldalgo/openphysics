@@ -1334,6 +1334,24 @@ def _axisymmetric_magnetic_force_method():
     return result.magnetic_force, dict(body="magnet", thickness=1e-3, moment_origin=[0.0, 0.0])
 
 
+def _mhd_duct():
+    from galerkin.mhd_duct import rectangular_duct_mesh, solve_mhd_duct
+    return solve_mhd_duct, dict(
+        mesh=rectangular_duct_mesh(width=0.02, height=0.02, hartmann_number=2.0, field_axis="y"),
+        dynamic_viscosity=1e-3, electrical_conductivity=1e6, magnetic_flux_density=(0.0, 0.006), pressure_gradient=1.0,
+        mass_density=500.0, wall_sheet_conductance={"top": 100.0}, prescribed_electric_potential={"left": 0.0})
+
+
+def _mhd_duct_mesh():
+    from galerkin.mhd_duct import rectangular_duct_mesh
+    return rectangular_duct_mesh, dict(width=0.02, height=0.02, hartmann_number=2.0, field_axis="y")
+
+
+def _mhd_pressure_drop():
+    solve, arguments = _mhd_duct()
+    return solve(**arguments).pressure_drop, dict(length=2.0)
+
+
 def _navier_stokes():
     from galerkin.navier_stokes import solve_navier_stokes
     solve, arguments = _stokes()
@@ -2570,6 +2588,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
 
 
                 # 2D Navier–Stokes (2026-12-07)
+                "galerkin.mhd_duct:solve_mhd_duct": _mhd_duct,
+                "galerkin.mhd_duct:rectangular_duct_mesh": _mhd_duct_mesh,
+                "galerkin.mhd_duct:MhdDuctResult.pressure_drop": _mhd_pressure_drop,
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
                 # 2D RANS Spalart-Allmaras (2026-12-20)
                 "galerkin.rans:solve_rans_spalart_allmaras_2d": _rans_spalart_allmaras,
