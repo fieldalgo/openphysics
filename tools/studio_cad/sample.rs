@@ -1952,13 +1952,56 @@ pub fn build(
         return Err(out_of_time());
     }
     let mut relay = Relay { faces: flat.clone(), rims: HashSet::new(), seed: seed.clone(), ..Relay::default() };
-    let second = attempt(&relay)?;
+    // The third sampling these rules may call for lays the same faces again with their rims alike, unless the second
+    // leaves other faces under the angle too. On a machine of two cores or more it is made at once, beside the second,
+    // on copies of the bodies and of what every sampling starts from, with the faces' names read beforehand; it is
+    // the answer exactly where the third would be made with that relay, and is dropped otherwise, so every request
+    // gets the answer it got with the samplings one after another (NIST FTC-07 rd and STC-07 e3 at h 20.32: the
+    // second leaves 8 faces at 14.32 degrees, all laid again in the first, and the third leaves none).
+    let ahead = std::thread::available_parallelism().map_or(1, |c| c.get()) >= 2;
+    let (second, guessed) = if ahead {
+        let guess = Relay { faces: flat.clone(), rims: flat.clone(), seed: seed.clone(), ..Relay::default() };
+        let copies: Vec<kernel::Body> = bodies.iter().map(|b| (*b).clone()).collect();
+        let pre_copy = pre.clone();
+        let names: Vec<Vec<String>> = bodies.iter().enumerate().map(|(k, b)| (0..b.face_count()).map(|f| name(k, f)).collect()).collect();
+        std::thread::scope(|scope| {
+            let spare = scope.spawn(move || {
+                let at = std::time::Instant::now();
+                let refs: Vec<&kernel::Body> = copies.iter().collect();
+                let named = |k: usize, f: usize| names.get(k).and_then(|n| n.get(f)).cloned().unwrap_or_default();
+                let out = build_with(ids, &refs, &named, sizing, &guess, &pre_copy);
+                (out, at.elapsed())
+            });
+            let second = attempt(&relay);
+            (second, spare.join().ok())
+        })
+    } else {
+        (attempt(&relay), None)
+    };
+    let second = second?;
     let still = match &second {
         Ok(plc) => flat_lattice(plc),
         Err(_) => flat.clone(),
     };
     if second.is_ok() && still.is_empty() {
         return Ok(second);
+    }
+    // the third made beside the second, where its relay is the one called for now and it was not stopped for time
+    let usable = guessed.filter(|(out, _)| still.is_subset(&flat) && !matches!(out, Ok(Err(Unsampled(_, _, Some(OUT_OF_TIME), _)))));
+    if let Some((third, took)) = usable {
+        if timing {
+            let answer = match &third {
+                Ok(Ok(_)) => "sampled".to_string(),
+                Ok(Err(u)) => format!("refused at face {} of body {}", u.1, u.0),
+                Err(_) => "failed".to_string(),
+            };
+            eprintln!("sampling 3 (laid again {}, rims {}, made beside the second): {:.3} s, {answer}", flat.len(), flat.len(), took.as_secs_f64());
+        }
+        let third = third?;
+        if matches!(&third, Ok(plc) if flat_lattice(plc).is_empty()) {
+            return Ok(third);
+        }
+        return Ok(first);
     }
     if !time_for_another(longest.get()) {
         return Err(out_of_time());
@@ -1974,6 +2017,7 @@ pub fn build(
 
 /// What each sampling of one request starts from ([`build`]): each body's [`Cut`] (or why it could not be cut) and the
 /// normals across its contacts ([`normals_against`]), which no relay changes.
+#[derive(Clone)]
 struct Prepared {
     cuts: Vec<Result<Cut, String>>,
     against: Vec<Vec<Vec<Option<Vec3>>>>,
