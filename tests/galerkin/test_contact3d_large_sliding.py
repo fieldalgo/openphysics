@@ -451,13 +451,13 @@ def _moduli(e, nu):
     return g, e * nu / ((1 + nu) * (1 - 2 * nu))
 
 
-def _lower_block(q):
-    m = box_mesh(4.0, 3.0, 0.5, 16, 12, 2)
+def _lower_block(q, cells=(16, 12)):
+    m = box_mesh(4.0, 3.0, 0.5, cells[0], cells[1], 2)
     nodes = m.nodes - np.array([0.0, 0.0, 0.5])
     return Mesh3D(nodes if q is None else nodes @ q.T, m.tets, tagged_faces=m.tagged_faces), nodes
 
 
-def _uncovered_load(T, vec, q):
+def _uncovered_load(T, vec, q, pointwise=False):
     """The lower top's traction: vec on every 0.25 cell that the slave footprint [T, T + 1]^2 does not overlap
     (evaluated at the quadrature points, so whole cells are loaded or not)."""
     def load(points, normals):
@@ -465,6 +465,8 @@ def _uncovered_load(T, vec, q):
         i, j = np.floor(p[:, 0] / 0.25), np.floor(p[:, 1] / 0.25)
         x0, y0 = 0.25 * i, 0.25 * j
         overlap = (x0 < T[0] + 1 - 1e-12) & (x0 + 0.25 > T[0] + 1e-12) & (y0 < T[1] + 1 - 1e-12) & (y0 + 0.25 > T[1] + 1e-12)
+        if pointwise:                               # exactly the footprint (study variant; equal at aligned T)
+            overlap = (p[:, 0] > T[0]) & (p[:, 0] < T[0] + 1) & (p[:, 1] > T[1]) & (p[:, 1] < T[1] + 1)
         v = vec if q is None else q @ vec
         return np.where(overlap[:, None], 0.0, v[None, :])
     return load
@@ -480,8 +482,8 @@ def _p_d_path():
     return path
 
 
-def two_blocks(*, frictional, q=None, path=None):
-    lo, lo_ref = _lower_block(q)
+def two_blocks(*, frictional, q=None, path=None, lower_cells=(16, 12), pointwise=False):
+    lo, lo_ref = _lower_block(q, lower_cells)
     m = box_mesh(1.0, 1.0, 0.5, 5, 7, 3)
     up_ref = m.nodes
     up = Mesh3D(up_ref if q is None else up_ref @ q.T, m.tets, tagged_faces=m.tagged_faces)
@@ -510,7 +512,7 @@ def two_blocks(*, frictional, q=None, path=None):
         if q is not None:
             tr_lo = {key: q @ v for key, v in tr_lo.items()}
             tr_up = {key: q @ v for key, v in tr_up.items()}
-        tr_lo["z1"] = _uncovered_load(T, np.array([tau[0], tau[1], -P_D]), q)
+        tr_lo["z1"] = _uncovered_load(T, np.array([tau[0], tau[1], -P_D]), q, pointwise)
         bodies = [ElasticBody3D(lo, youngs_modulus=E1, poisson_ratio=NU1, prescribed_displacement=held(lo, "z0", rot(u_lo)),
                                 traction=tr_lo),
                   ElasticBody3D(up, youngs_modulus=E2, poisson_ratio=NU2, prescribed_displacement=held(up, "z1", rot(u_up)),
@@ -698,3 +700,22 @@ def test_q1_tangent_two_elastic_blocks(frictional):
              lambda s: solve_large_sliding_frictional_contact_3d(s, friction_coefficient=MU))
     result = solve(steps)
     _q1_check(steps, MU if frictional else None, 0, result, np.random.default_rng(23), 1e-8)
+
+
+def test_schur_and_bordered_newton_solves_agree(monkeypatch):
+    """The dense contact Schur complement (K_ff factored once) and the bordered sparse system give the same steps:
+    the converged results agree to 1e-10 (two elastic blocks, frictional, one aligned step; the rigid cap path)."""
+    import test_contact3d_friction as tf
+    cases = [(two_blocks(frictional=True, path=[P_D_ALIGNED[1]])[0], MU),
+             ([ContactLoadStep3D(*tf.cap_bodies(4e-3, (s, 0.0))) for s in (0.0, 1e-3, 2e-3)], 0.3)]
+    for steps, mu in cases:
+        out = {}
+        for mode in ("schur", "bordered"):
+            monkeypatch.setattr(C, "NEWTON_LINEAR", mode)
+            out[mode] = solve_large_sliding_frictional_contact_3d(steps, friction_coefficient=mu)
+        for a, b in zip(out["schur"].steps, out["bordered"].steps):
+            for ua, ub in zip(a.displacement, b.displacement):
+                assert np.abs(ua - ub).max() <= 1e-10 * np.abs(ub).max()
+            ca, cb = a.contact[0], b.contact[0]
+            assert np.abs(ca.contact_pressure - cb.contact_pressure).max() <= 1e-10 * cb.contact_pressure.max()
+            assert np.abs(ca.tangential_traction - cb.tangential_traction).max() <= 1e-10 * cb.contact_pressure.max()
