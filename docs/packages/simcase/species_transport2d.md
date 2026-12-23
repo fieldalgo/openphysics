@@ -142,6 +142,15 @@ advective inflow and raises no `W-INFLOW-NO-INLET`. The same holds in the `flow`
 written won on the shared points, or the traction was dropped), and the net volume flow counts each exterior edge
 once.
 
+## Mesh once, solve on it (Python)
+
+`simcase.species_transport2d_mesh(doc)` returns `(mesh, {region: material})`, the region mesh `run` meshes (before a
+`flow` block's corner split), and `simcase.solve_species_transport2d(doc, meshed)` solves on it: the `flow` block's
+corner split and flow solve when there is one, galerkin's species solve and the result, equal to `run`'s arrays bit
+for bit (`tests/simcase/test_species_transport2d_exports.py`: steady with and without a `flow` block, and transient);
+the summary, diagnostics included, differs only in its wall times. A boundary name without mesh edges is refused by
+both, as by `run`, and another kind is refused at its type.
+
 ## Results
 
 `species.transport2d-result-v1`, field layout `species-transport2d-p1-v1` (with a `flow` block
