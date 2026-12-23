@@ -143,7 +143,7 @@ CASES = [
     ("simcase_derive", {"result": "result", "requests": "unknown.json"}, ["derive", "result", "unknown.json"]),
     ("simcase_material", {"result": "cell"}, ["material", "cell"]),
     ("simcase_material", {"result": "cell", "into": "shell.json", "name": "board", "out": "board.json"},
-     ["material", "--into=thermal_slab.json", "--name=board", "--out=board.json", "cell"]),
+     ["material", "--into=shell.json", "--name=board", "--out=board.json", "cell"]),
     ("simcase_material", {"result": "cell", "name": "board"}, ["material", "--name=board", "cell"]),
     ("simcase_material", {"result": "result"}, ["material", "result"]),
     ("simcase_optimize", {"spec": "optimize_spec.json"}, ["optimize", "optimize_spec.json"]),
