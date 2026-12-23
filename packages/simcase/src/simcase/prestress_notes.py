@@ -17,12 +17,11 @@ def warn(doc, name, key, code, message) -> None:
     """The warning ``code`` at ``physics.<name>.<key>``, once, acknowledged by the entry's ``accept``."""
     from physmat.units import Diagnostic
 
-    from .diagnostics import acknowledge
+    from .diagnostics import found_by_run
     if any(d.code == code and d.message == message for d in doc.diagnostics):
         return
     found = Diagnostic(code, f"physics.{name}.{key}", message)
-    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get(code)
-    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+    doc.diagnostics.append(found_by_run(doc, found))
 
 
 def warn_released(doc, name, static_key, key, released) -> None:

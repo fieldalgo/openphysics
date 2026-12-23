@@ -163,6 +163,8 @@ def fatigue_life(doc, mesh, table, stress) -> FatigueLife | None:
         return None
     from galerkin.fatigue import basquin_damage, equivalent_stress
     from physmat.units import Diagnostic
+
+    from .diagnostics import found_by_run
     materials, regions = doc.si["materials"], np.asarray(mesh.regions)
     correction = None if spec["mean_stress_correction"] == "none" else spec["mean_stress_correction"]
     history = equivalent_stress(stress=np.asarray(stress, dtype=float), measure=spec["equivalent_stress_measure"])
@@ -188,12 +190,12 @@ def fatigue_life(doc, mesh, table, stress) -> FatigueLife | None:
     _t, cycles, cycle_damage = per_region[int(regions[worst])]
     life = FatigueLife(dict(spec), total, repeats, worst, cycles, np.asarray(cycle_damage))
     if static:
-        doc.diagnostics.append(Diagnostic(UNBOUNDED, WHERE, (
+        doc.diagnostics.append(found_by_run(doc, Diagnostic(UNBOUNDED, WHERE, (
             f"the mean stress of a cycle reaches the ultimate tensile strength in {static} of {len(regions)} "
-            "tetrahedra: their Miner sum is infinite (null in the summary), a static failure rather than fatigue")))
+            "tetrahedra: their Miner sum is infinite (null in the summary), a static failure rather than fatigue"))))
     if life.unbounded > static:
-        doc.diagnostics.append(Diagnostic(UNBOUNDED, WHERE, (
+        doc.diagnostics.append(found_by_run(doc, Diagnostic(UNBOUNDED, WHERE, (
             f"the Miner sum exceeds the largest floating-point number in {life.unbounded - static} of {len(regions)} "
             "tetrahedra and is infinite there (null in the summary): the stress is far above the S-N curve; check "
-            "fatigue_strength_coefficient, fatigue_strength_exponent and the loads")))
+            "fatigue_strength_coefficient, fatigue_strength_exponent and the loads"))))
     return life

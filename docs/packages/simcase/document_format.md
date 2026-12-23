@@ -161,8 +161,9 @@ An annotated value acknowledges a warning: it is still printed and stored, marke
 - **Element sizes** are quantity strings, never expressions: `element_size` on the
   background, a shape, a feature, `mesh` and a mesh control (today's `mesh_size` and
   `size`).
-- A warning of the mesh or the solve is acknowledged with `accept` beside the value it names, or in a block that holds that
-  value: `"accept": {"W-TRACE-LIMITED": "a first look"}` in the physics entry.
+- **The physics entry of every type takes `accept`** for the warnings of its run, whatever they name:
+  `"accept": {"W-TRACE-LIMITED": "a first look"}`. It may also stand beside the value that the warning names, or beside
+  `mesh.element_size` for a warning of the mesh. An acknowledgement that no warning needed is reported as `I-ACCEPT-UNUSED`.
 - A geometry-level warning is acknowledged with `accept` on the flat block or the component
   (`{"W-GEOMETRY-SCALE": "<reason>"}`).
 
@@ -258,7 +259,8 @@ Severities: an error refuses the document; a warning is printed; an info is list
 codes of the command line: **0** valid (and the run succeeded), **1** run failure, **2**
 document errors (also unreadable JSON and a missing file), **3** refused only because of
 `--strict` (an unacknowledged warning, or `I-DATUM-ASSUMED`). A warning that only the mesh or the solve can raise counts
-too: the results are then written and the exit code is 3.
+too: the results are then written and the exit code is 3. Only warnings with a code count. `mechanics.crack3d`,
+`mechanics.cohesive2d` and `mechanics.cohesive3d` also print notes without a code, listed under `warnings` in their summary; these do not change the exit code.
 
 `DocumentError` and `GeometryError` take `(message, *, path=None, code="E-CONTRACT",
 diagnostics=())`. A refusal raised from one message, as every kind refusal is, prints exactly

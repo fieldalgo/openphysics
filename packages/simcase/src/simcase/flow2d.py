@@ -80,7 +80,6 @@ FLOW_RATE_LIMIT = 0.01
 def _entry_slots(type_name):
     p = "physics.*{" + type_name + "}"
     return [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
-            {"pattern": f"{p}.accept", "kind": "accept"},
             {"pattern": f"{p}.prescribed_velocity", "kind": "structural", "forms": ["OBJECT"], "required": True},
             {"pattern": f"{p}.prescribed_velocity.*", "kind": "quantity", "quantity": "velocity",
              "forms": ["SL", "TA"]},
@@ -459,12 +458,14 @@ def solve_noting_pressure(doc, path, function, *args):
     """``function(*args)``, a galerkin flow solve, with its warning that the computed pressure or a force is uncertain
     as one ``W-PRESSURE-UNCERTAIN`` diagnostic at the physics entry; any other warning is given on."""
     from physmat.units import Diagnostic
+
+    from .diagnostics import found_by_run
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         solved = function(*args)
     for w in caught:
         if issubclass(w.category, RuntimeWarning) and " uncertain" in str(w.message):
-            found = Diagnostic("W-PRESSURE-UNCERTAIN", path, str(w.message).split(": ", 1)[1])
+            found = found_by_run(doc, Diagnostic("W-PRESSURE-UNCERTAIN", path, str(w.message).split(": ", 1)[1]))
             if found not in list(doc.diagnostics):                               # the same document run again
                 doc.diagnostics.append(found)
         else:

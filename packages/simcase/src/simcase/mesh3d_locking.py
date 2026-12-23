@@ -25,7 +25,7 @@ def warn(doc, mesh, fixed, instead=None, note=None) -> None:
     from galerkin.slender_solid3d import MIN_ACROSS, slender_solids
     from physmat.units import Diagnostic
 
-    from .diagnostics import acknowledge
+    from .diagnostics import found_by_run
     found = slender_solids(mesh, prescribed_displacement=fixed)
     if not found:
         return
@@ -51,7 +51,4 @@ def warn(doc, mesh, fixed, instead=None, note=None) -> None:
                  "and 22 to 37 % at 2.7 times")
     said += f". Use a mesh.element_size of at most {length(solid.advised_extent)}" + (f", or {instead}" if instead else "")
     said += ". A body that does not bend is not affected" + (f". {note}" if note else "")
-    name = next(iter(doc.si["physics"]))
-    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get(code)
-    diagnostic = Diagnostic(code, "mesh.element_size", said)
-    doc.diagnostics.append(diagnostic if reason is None else acknowledge(diagnostic, reason))
+    doc.diagnostics.append(found_by_run(doc, Diagnostic(code, "mesh.element_size", said)))

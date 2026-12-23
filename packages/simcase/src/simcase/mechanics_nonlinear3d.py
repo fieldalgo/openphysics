@@ -2109,17 +2109,15 @@ def _locking(doc, result, path):
     k = int(np.argmax(ep))
     material = table[names[int(np.asarray(result.mesh.regions)[k])]]
     total = len(ep)
-    from .diagnostics import acknowledge
-    name = path.split(".", 1)[1]
-    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get("W-P1-LOCKING")
-    found = (Diagnostic("W-P1-LOCKING", f"{path}.element_order", (
+    from .diagnostics import found_by_run
+    found = found_by_run(doc, Diagnostic("W-P1-LOCKING", f"{path}.element_order", (
         f"{count} of {total} tetrahedra ({100.0 * count / total:.0f} %) exceed {LOCKING_YIELD_STRAINS:g} yield strains "
         f"of equivalent plastic strain (largest {float(ep[k]):.4g}, tetrahedron {k}, material {material}); linear "
         "tetrahedra lock under isochoric plastic flow (the engine measured 20 % to 232 % pressure error on a thick "
         "sphere); use element_order 2")))
-    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+    doc.diagnostics.append(found)
     result.locking = {"tetrahedra": count, "of": total, "largest": float(ep[k]), "tetrahedron": k,
-                      "acknowledged": reason}
+                      "acknowledged": found.acknowledged}
 
 
 class FinitePlasticity3DRunResult(_NonlinearResult):

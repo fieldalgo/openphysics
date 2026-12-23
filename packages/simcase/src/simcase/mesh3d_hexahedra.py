@@ -197,6 +197,7 @@ class Blocks:
         """Refuse more cells than ``mesh.element_count_limit`` before any is built; report the count and the shape."""
         from physmat.units import Diagnostic
 
+        from .diagnostics import found_by_run
         from .geometry_engine3d import DEFAULT_ELEMENT_COUNT_LIMIT
         limit = int((self.doc.data.get("mesh") or {}).get("element_count_limit", DEFAULT_ELEMENT_COUNT_LIMIT))
         n, (nx, ny, nz) = self.count(), self.intervals
@@ -216,7 +217,7 @@ class Blocks:
                 f"{pair[0] / unit:.12g} and {pair[1] / unit:.12g} {self.comp.length_unit}. If they are meant to coincide, "
                 "give them the same coordinate; so flat a cell loses digits in the solve")))
         seen = {(d.code, d.path) for d in self.doc.diagnostics}
-        self.doc.diagnostics.extend(d for d in found if (d.code, d.path) not in seen)
+        self.doc.diagnostics.extend(found_by_run(self.doc, d) for d in found if (d.code, d.path) not in seen)
 
 
 class Grid:

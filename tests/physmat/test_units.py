@@ -942,10 +942,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-MESH-ASPECT of the hexahedral grids of simcase (two faces that nearly coincide): 102 until then.
     # W-CELL-MEAN-STRESS of those grids (few cells across a body that bends): 103 until then.
     # W-PRESSURE-UNCERTAIN of the flow documents (rounding leaves the pressure or a force uncertain): 104 until then.
-    assert len(codes) == 105
+    # I-ACCEPT-UNUSED of simcase's runs (an accept that no warning needed): 105 until then.
+    assert len(codes) == 106
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 45
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 20
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

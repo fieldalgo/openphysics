@@ -154,7 +154,6 @@ def _release_slots(p, type_name):
 def _entry_slots(type_name):
     p = "physics.*{" + type_name + "}"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
-           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.wall_actions", "kind": "structural", "forms": ["OBJECT"], "default": None,
             "default_reason": "absent: every exterior face lets what reaches it escape"},
            {"pattern": f"{p}.wall_actions.*", "kind": "enum", "values": list(ACTIONS)}]

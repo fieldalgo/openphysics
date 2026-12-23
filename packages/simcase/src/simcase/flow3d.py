@@ -78,7 +78,6 @@ def _entry_slots(type_name):
         return {"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
 
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
-           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.prescribed_velocity", "kind": "structural", "forms": ["OBJECT"], "required": True},
            {"pattern": f"{p}.prescribed_velocity.*", "kind": "quantity", "quantity": "velocity",
             "forms": ["SL", "TA"]},

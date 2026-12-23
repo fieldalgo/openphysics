@@ -333,7 +333,7 @@ def _warn_cell_means(doc, grid, fixed):
     from galerkin.slender_solid3d import MIN_ACROSS, cells_across
     from physmat.units import Diagnostic
 
-    from .diagnostics import acknowledge
+    from .diagnostics import found_by_run
     found = cells_across(grid.linear, prescribed_displacement=fixed)
     if found is None or found[0] >= MIN_ACROSS * (1 - 1e-9):
         return
@@ -347,10 +347,7 @@ def _warn_cell_means(doc, grid, fixed):
             f"and leave out {lost}. Read corner_stress and maximum_corner_von_mises_stress_by_region, or use a "
             f"mesh.element_size of at most {thickness / unit / MIN_ACROSS:.4g} {comp.length_unit}. Displacements and reactions "
             "are not affected")
-    name = next(iter(doc.si["physics"]))
-    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get(CELL_MEANS)
-    diagnostic = Diagnostic(CELL_MEANS, "mesh.element_size", said)
-    doc.diagnostics.append(diagnostic if reason is None else acknowledge(diagnostic, reason))
+    doc.diagnostics.append(found_by_run(doc, Diagnostic(CELL_MEANS, "mesh.element_size", said)))
 
 
 def _solid_line(result):

@@ -32,6 +32,7 @@ from physmat import kernels
 from physmat.units import Diagnostic
 
 from . import views
+from .diagnostics import found_by_run
 from .schema import DocumentError
 
 TYPE = "em.modes2d"
@@ -873,5 +874,5 @@ def plausibility(doc, model, wavelength_um, say) -> None:
         for d in found:
             message = f"region {region}: {material.name} has n = {float(n):.6g} at the vacuum wavelength; {d.message}"
             if (d.code, where) not in seen:
-                doc.diagnostics.append(Diagnostic(d.code, where, message))
+                doc.diagnostics.append(found_by_run(doc, Diagnostic(d.code, where, message)))
                 say(f"  warning: {message}")

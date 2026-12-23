@@ -243,6 +243,8 @@ def solver_times(times, maximum_step):
 def _warn_steps(doc, plan, comp, times):
     """W-STEP-UNBOUNDED: the stored times are the time steps, beside the step the diffusion calls for."""
     from physmat.units import Diagnostic
+
+    from .diagnostics import found_by_run
     materials = doc.si["materials"]
     thickness = region_thickness(plan, comp)
     diffusion = {r: thickness[r] ** 2 / float(np.max(materials[m]["diffusion_coefficient"]))
@@ -256,7 +258,7 @@ def _warn_steps(doc, plan, comp, times):
                        f"give a maximum_step of about {advised:.2g} s or less (1/{STEPS_PER_DIFFUSION_TIME} of it), and "
                        "shorter for accuracy at times much earlier than that")
     if not any(d.code == found.code for d in doc.diagnostics):
-        doc.diagnostics.append(found)
+        doc.diagnostics.append(found_by_run(doc, found))
 
 
 def validate_moisture3d(doc) -> None:

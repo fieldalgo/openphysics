@@ -73,7 +73,6 @@ def _slots():
         return q(key, key, forms, default=DEFAULTS[key], default_reason=f"the engine's default {DEFAULTS[key]}")
 
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TYPE], "required": True},
-           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.plane", "kind": "enum", "values": list(PLANES), "required": True},
            {"pattern": f"{p}.prescribed_displacement", "kind": "structural", "forms": ["OBJECT"], "required": True},
            q("prescribed_displacement.*", "prescribed_displacement", ("CO",), components=list(COMPONENTS)),

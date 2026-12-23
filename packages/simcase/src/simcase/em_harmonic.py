@@ -166,13 +166,10 @@ def skin_depth_table(mesh, tables, frequency) -> dict:
 
 
 def warn(doc, code, path, message):
-    """Append a warning found after the solve; ``accept`` of the value at ``path`` acknowledges it."""
+    """Append a warning of a mesh or a solve, acknowledged by ``accept`` as ``diagnostics.found_by_run`` finds it."""
     from physmat.units import Diagnostic
-    from .diagnostics import acknowledge
-    found = Diagnostic(code, path, message)
-    accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
-    reason = (accepts.get(path) or {}).get(code)
-    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+    from .diagnostics import found_by_run
+    doc.diagnostics.append(found_by_run(doc, Diagnostic(code, path, message)))
 
 
 def warn_skin_depth(doc, table, frequency):

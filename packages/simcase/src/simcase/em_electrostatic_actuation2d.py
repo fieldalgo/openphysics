@@ -99,7 +99,6 @@ def actuation_slots():
         return [{"pattern": f"{p}.{key}", "kind": "structural", "forms": ["LIST"], **extra},
                 {"pattern": f"{p}.{key}[]", "kind": "string"}]
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TYPE], "required": True},
-           {"pattern": f"{p}.accept", "kind": "accept"},
            *names("solid_regions", required=True), *names("ground", required=True), *names("sliding_boundary"),
            {"pattern": f"{p}.{SUPPORTS}", "kind": "structural", "forms": ["OBJECT"], "required": True},
            {"pattern": f"{p}.{SUPPORTS}.*", "kind": "quantity", "quantity": "prescribed_displacement", "forms": ["CO"],

@@ -149,8 +149,9 @@ python -m simcase.slots --write      # regenerate it (deterministic, sorted)
   V = dx/dp는 0.2와 같은 수입니다.
 - **요소 크기**는 식이 아닌 물리량 문자열입니다. 배경, 도형, 형상 요소, `mesh`, 메시 제어의
   `element_size`(오늘의 `mesh_size`와 `size`)입니다.
-- 메시나 풀이의 경고는 그 경고가 가리키는 값 옆이나 그 값을 담은 블록의 `accept`로 확인했다고 적습니다. 예를 들어 물리 항목에
-  `"accept": {"W-TRACE-LIMITED": "첫 시도"}`라고 씁니다.
+- **모든 종류의 물리 항목이 `accept`를 받습니다.** 실행에서 나온 경고는 무엇을 가리키든 여기에 확인했다고 적습니다. 예:
+  `"accept": {"W-TRACE-LIMITED": "첫 시도"}`. 경고가 가리키는 값 옆에 적어도 되고, 메시의 경고는 `mesh.element_size` 옆에
+  적어도 됩니다. 필요한 경고가 없었던 `accept`는 `I-ACCEPT-UNUSED`로 알립니다.
 - 형상 수준의 경고는 평면 블록이나 구성 요소의 `accept`(`{"W-GEOMETRY-SCALE": "<이유>"}`)로
   확인합니다.
 
@@ -240,7 +241,8 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 심각도: 오류는 문서를 거부하고, 경고는 출력하며, 정보는 나열합니다. 명령줄의 종료 코드는 **0**
 유효(실행도 성공), **1** 실행 실패, **2** 문서 오류(읽을 수 없는 JSON과 없는 파일 포함), **3**
 `--strict` 때문에만 거부(확인하지 않은 경고나 `I-DATUM-ASSUMED`)입니다. 메시나 풀이에서야 나오는 경고도
-셉니다. 이때 결과는 저장되고 종료 코드는 3입니다.
+셉니다. 이때 결과는 저장되고 종료 코드는 3입니다. 부호가 있는 경고만 셉니다. `mechanics.crack3d`, `mechanics.cohesive2d`,
+`mechanics.cohesive3d`는 부호 없는 알림도 출력하고 요약의 `warnings`에 적는데, 이것은 종료 코드를 바꾸지 않습니다.
 
 `DocumentError`와 `GeometryError`는 `(message, *, path=None, code="E-CONTRACT",
 diagnostics=())`를 받습니다. 모든 종류의 거부처럼 메시지 하나로 낸 거부는 그 메시지를 그대로

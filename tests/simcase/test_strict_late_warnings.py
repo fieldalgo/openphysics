@@ -1,10 +1,12 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""``simcase run --strict`` ends with 3 on every warning that the mesh or the solve raises, and with 0 once it is accepted.
+"""``simcase run --strict`` ends with 3 on every coded warning that the mesh or the solve raises, and with 0 once it is accepted.
 
-One document for each warning that the exit code used to miss. ``accept`` stands on the physics entry or the geometry
-component; the results are written either way.
+One document for each warning that the exit code used to miss or that no ``accept`` could acknowledge. ``accept`` stands on
+the physics entry or the geometry component; the results are written either way. Every warning code of the registry is
+counted: raised through ``diagnostics.found_by_run``, which every physics entry can acknowledge, or listed with the reason.
 """
+import ast
 import copy
 import json
 from pathlib import Path
@@ -115,13 +117,60 @@ def outside():
     return d
 
 
+def one_period():
+    import test_em_core_loss_document as core
+    d = core.resistive(core.periodic_table(core.TRIANGLE, 40))
+    d["study"]["time"]["values"] = d["study"]["time"]["values"][:21]
+    d["physics"]["field"]["core_loss"]["period"] = "0.5 ms"
+    return d
+
+
+def edges_between_steps():
+    import test_em_core_loss_document as core
+    return core.resistive(core.periodic_table(core.SQUARE, 40))
+
+
+def torn():
+    import test_fatigue_life as fatigue
+    d = fatigue.insulated(mean_stress_correction="goodman")
+    d["physics"]["cycle"]["stress_free_temperature"] = "400 K"
+    d["materials"]["copper"]["ultimate_tensile_strength"] = "100 MPa"
+    return d
+
+
+def flat_cells():
+    import test_mechanics_hexahedra3d as hexahedra
+    d = hexahedra.shaped("a box in a box")
+    d["geometry"]["components"]["c"]["features"].append(hexahedra.box("slip", 5.0001, 7, 3, 6, 1, 4, "copper"))
+    return d
+
+
+def drying():
+    stack = {"name": "stack", "type": "layers", "z0": 0, "layers": [{"name": "resin", "thickness": 1, "material": "resin"}]}
+    box = {"dimension": "3d", "length_unit": "mm", "domain": {"xmin": 0, "xmax": 0.5, "ymin": 0, "ymax": 0.5, "zmin": 0, "zmax": 1},
+           "background": {"material": None}, "features": [stack]}
+    return document({"version": 1, "components": {"c": box}},
+                    {"resin": {"diffusion_coefficient": "1e-12 m^2/s", "saturated_moisture_concentration": "1 kg/m^3"}},
+                    {"type": "moisture.transient3d", "initial_relative_humidity": "0 %", "prescribed_relative_humidity": {"z1": "50 %"}}, "0.5 mm",
+                    study={"type": "transient", "time": {"unit": "h", "values": [0, 10, 20]}})
+
+
+def thick_and_thin():
+    import test_flow_pressure_uncertain as pressure
+    return pressure.layers(1e13)
+
+
 CASES = {
     "W-ACTUATION-EARLY-INSTABILITY": layer, "W-ACTUATION-ABOVE-LIMIT": lambda: layer(volts=(9000.0,)),
     "W-ACTUATION-MESH-MODES": lambda: layer(mode_count=8), "W-ACTUATION-CORNERS": soft_block, "W-ACTUATION-NEAR-LIMIT": column,
     "W-FILTER-RADIUS": lambda: optimization(filter_radius="1 mm", iteration_limit=0), "W-ITERATION-LIMIT": lambda: optimization(iteration_limit=1),
     "W-LAMINAR-LIMIT": pipe, "W-PRESCRIBED-FLOW": duct, "W-NEGATIVE-CONCENTRATION": depleted, "W-TRACE-LIMITED": electrons,
     "W-PIECE-DROPPED": lambda: rects(("core", 100, 0.5, 0.005), ("cover", 100.0001, 0.4999, 0.005)), "W-SHAPE-DROPPED": outside,
+    "W-MESH-ASPECT": flat_cells, "W-FATIGUE-UNBOUNDED": torn, "W-PERIODIC-STATE": one_period,
+    "W-WAVEFORM-SAMPLING": edges_between_steps, "W-STEP-UNBOUNDED": drying, "W-PRESSURE-UNCERTAIN": thick_and_thin,
 }
+#: raised while the document is read, so that --strict stops before the run
+EARLY = {"W-WAVEFORM-SAMPLING", "W-STEP-UNBOUNDED"}
 
 
 def strict(d, tmp_path, name, capsys):
@@ -134,12 +183,14 @@ def strict(d, tmp_path, name, capsys):
 @pytest.mark.parametrize("code", CASES)
 def test_strict_ends_with_3_until_the_warning_is_accepted(code, tmp_path, capsys):
     d = CASES[code]()
-    assert not [x for x in Document.from_dict(copy.deepcopy(d)).diagnostics if x.severity == "warning"]       # none before the run
+    before = [x.as_dict() for x in Document.from_dict(copy.deepcopy(d)).diagnostics if x.severity == "warning"]
+    assert [x["code"] for x in before] == ([code] if code in EARLY else [])
     status, err = strict(d, tmp_path, "asis", capsys)
-    assert (status, code in err) == (3, True), err
-    found = [x for x in json.loads((tmp_path / "asis" / "summary.json").read_text(encoding="utf-8"))["diagnostics"] if x["severity"] == "warning"]
+    assert status == 3 and (code in EARLY or code in err), err
+    found = before if code in EARLY else [x for x in json.loads((tmp_path / "asis" / "summary.json").read_text(encoding="utf-8"))["diagnostics"] if x["severity"] == "warning"]
     reasons = {x["code"]: "known" for x in found}
-    holder = d["physics"]["p"] if "p" in d["physics"] and not code.endswith("-DROPPED") else (
+    (entry,) = d["physics"].values()
+    holder = entry if not code.endswith("-DROPPED") else (
         d["geometry"] if "shapes" in d["geometry"] else d["geometry"]["components"]["main"])
     holder["accept"] = reasons
     status, err = strict(d, tmp_path, "accepted", capsys)
@@ -151,17 +202,83 @@ def test_strict_ends_with_3_until_the_warning_is_accepted(code, tmp_path, capsys
         assert strict(d, tmp_path, "partly", capsys)[0] == 3
 
 
+def test_accept_beside_the_element_size_covers_a_warning_of_the_mesh(tmp_path, capsys):
+    d = flat_cells()
+    d["mesh"]["element_size"] = {"value": d["mesh"]["element_size"], "accept": {"W-MESH-ASPECT": "a thin slip"}}
+    others = strict(d, tmp_path, "size", capsys)[1]
+    assert "W-MESH-ASPECT" not in others
+
+
+#: warning codes that ``found_by_run`` does not raise, and why
+OTHERWISE = {
+    **dict.fromkeys(("W-CAVITY-SCALE", "W-CELSIUS-AS-KELVIN", "W-DEPTH-RATIO", "W-GEOMETRY-SCALE", "W-MAGNITUDE", "W-PM-ROUNDING"),
+                    "of a written value: accept stands beside it or on the geometry, as simcase.checks and simcase.resolve read it"),
+    "W-MESHER-MISSING": "simcase validate only: run refuses the document",
+    **dict.fromkeys(("W-ANISOTROPY-MISSING", "W-DATUM-FAR", "W-EFFECTIVE-INDEX-RANGE", "W-GAUGE-ATMOSPHERIC", "W-LIBRARY-RATIO", "W-SOUND-SPEED",
+                     "W-STRAIN-LARGE", "W-TEMPERATURE-RANGE", "W-TIME-SCALE", "W-WIEDEMANN-FRANZ"), "no document kind raises it"),
+}
+
+
+#: the calls through which a mesh or a solve raises a warning: each ends in ``found_by_run``
+RAISING = {"found_by_run", "warn", "warn_released", "warn_unstable", "_warn", "_note"}
+
+
+def _codes_of_runs():
+    """The W- codes inside the arguments of those calls, or in the function that makes one, by reading the source."""
+    import simcase
+    found = set()
+    for path in Path(simcase.__file__).parent.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        names = {}
+        for n in (n for n in tree.body if isinstance(n, ast.Assign)):
+            for target in n.targets:
+                pairs = zip(target.elts, n.value.elts) if isinstance(target, ast.Tuple) and isinstance(n.value, ast.Tuple) else [(target, n.value)]
+                names |= {t.id: v.value for t, v in pairs if isinstance(t, ast.Name) and isinstance(v, ast.Constant)}
+        for function in (n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)):
+            inside = list(ast.walk(function))
+            if any(isinstance(n, ast.Call) and getattr(n.func, "id", getattr(n.func, "attr", "")) in RAISING for n in inside):
+                found |= {n.value for n in inside if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+                found |= {names.get(n.id) for n in inside if isinstance(n, ast.Name)}
+    return found & WARNINGS
+
+
+def _warnings():
+    from physmat import units
+    return {code for code, d in units.DIAGNOSTIC_CODES.items() if d["severity"] == "warning"}
+
+
+WARNINGS = _warnings()
+
+
+def test_each_warning_code_can_be_accepted_or_says_why_not():
+    raised = _codes_of_runs()
+    assert raised | set(OTHERWISE) == WARNINGS, (WARNINGS - raised - set(OTHERWISE), set(OTHERWISE) - WARNINGS)
+    assert raised & set(OTHERWISE) == {"W-MAGNITUDE"}               # em.modes2d also raises it for a dispersive material
+    # the entry of every type takes accept, and there it covers each code at any path of the document
+    from simcase import registry, slots
+    patterns = {e["pattern"] for e in json.loads(slots.generate())["slots"]}
+    types = {t for kind in registry.kinds() if kind.slots is not None for t in kind.types}
+    assert not [t for t in types if "physics.*{" + t + "}.accept" not in patterns]
+
+
+def test_an_accept_that_nothing_needed_is_reported(tmp_path, capsys):
+    d = pipe()
+    d["physics"]["p"]["accept"] = {"W-LAMINAR-LIMIT": "known", "W-SKIN-DEPTH": "never"}
+    assert strict(d, tmp_path, "unused", capsys)[0] == 0
+    found = json.loads((tmp_path / "unused" / "summary.json").read_text(encoding="utf-8"))["diagnostics"]
+    assert [x["path"] for x in found if x["code"] == "I-ACCEPT-UNUSED"] == ["physics.p.accept.W-SKIN-DEPTH"]
+
+
 def test_accept_is_found_at_the_path_and_in_the_blocks_above_it():
     from types import SimpleNamespace
 
     from physmat.units import Diagnostic
     accepts = {"physics.p": {"W-SKIN-DEPTH": "entry"}, "physics.p.voltages": {"W-TRACE-LIMITED": "value"}}
-    doc = SimpleNamespace(_resolution=SimpleNamespace(accepts=accepts))
+    doc = SimpleNamespace(_resolution=SimpleNamespace(accepts=accepts), data={"physics": {"p": {}}})
     reason = lambda code, path: found_by_run(doc, Diagnostic(code, path, "")).acknowledged
     assert reason("W-TRACE-LIMITED", "physics.p.voltages.values[1]") == "value"
     assert reason("W-SKIN-DEPTH", 'physics.p.voltages["a b"][0]') == "entry"
-    assert reason("W-SKIN-DEPTH", "physics.other") is None and reason("W-TRACE-LIMITED", "physics.p") is None
-    assert reason("W-SKIN-DEPTH", "") is None
+    assert reason("W-SKIN-DEPTH", "results.fatigue") == "entry" and reason("W-TRACE-LIMITED", "physics.p") is None
 
 
 def test_strict_sees_the_warnings_of_a_multiphysics_document(tmp_path, capsys):
