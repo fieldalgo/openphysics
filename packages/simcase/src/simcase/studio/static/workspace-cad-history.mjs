@@ -105,8 +105,9 @@ export async function applyCadEdit(history,request,candidate,{label=null,current
   catch(e){return {...answer,ok:false,status:'refused',refused:e.message,code:e.code??null,path:e.path??null,params:e.params??null};}
   if(extra.doc)candidate=extra.doc;
  }
- const recorded=history.record(candidate,label??describeCadEdit(JSON.parse(before),candidate));
- return {...answer,...extra,doc:candidate,status:recorded?'recorded':'unchanged'};
+ const said=label??describeCadEdit(JSON.parse(before),candidate);
+ const recorded=history.record(candidate,said);
+ return {...answer,...extra,doc:candidate,label:recorded?said:null,status:recorded?'recorded':'unchanged'};
 }
 
 /** The replay of the history's current document, tagged and checked like applyCadEdit (no record). */
