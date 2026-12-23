@@ -1244,6 +1244,7 @@
     "tests/simcase/test_studio_optical_job_cache.py": 1.3,
     "tests/simcase/test_studio_physics2d.py": 162.2,
     "tests/simcase/test_studio_physics2d_contact.py": 98.8,
+    "tests/simcase/test_studio_physics2d_contact_outcomes.py": 19.0,
     "tests/simcase/test_studio_physics2d_semiconductor.py": 189.4,
     "tests/simcase/test_studio_project_file.py": 0.0,
     "tests/simcase/test_studio_providers.py": 1.9,
