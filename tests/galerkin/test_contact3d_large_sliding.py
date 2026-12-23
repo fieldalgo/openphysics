@@ -157,6 +157,53 @@ def test_q0_jets_match_finite_differences(near):
         assert one_sided > 0              # the near pairs do reach a topology change within the probe
 
 
+def _frame_errors():
+    """Relative errors of the nodal normal and tangent jets (gradient, Hessian) of a curved, perturbed slave patch
+    (every node, every ring DOF, the axes held fixed) against central differences at each of EPSILONS."""
+    rng = np.random.default_rng(2028)
+    m = box_mesh(1.0, 1.0, 0.25, 3, 3, 1)
+    faces = m.tagged_faces["z1"]
+    nodes = np.unique(faces)
+    xs = m.nodes.copy()
+    xs[:, 2] += 0.08 * np.sin(2 * xs[:, 0]) * np.cos(3 * xs[:, 1]) + 0.01 * rng.standard_normal(len(xs))
+    ring, ir, fi, loc = geo.rings(faces, nodes)
+    rows = np.arange(len(nodes))
+
+    def frames(x, order, axes):
+        n, t = geo.nodal_frames(x, faces, ring, ir, fi, loc, axes, rows, order=order)
+        return [n.reshape((len(rows), 1, 3)), t]                 # (rows, 1, 3) and (rows, 2, 3)
+    nrm0 = frames(xs, 0, np.tile([1.0, 0.0, 0.0], (len(nodes), 1)))[0].v[:, 0]
+    axes = np.eye(3)[np.argmin(np.abs(nrm0), axis=1)]
+    base = frames(xs, 2, axes)
+    grads = [j.g for j in base]
+    hessians = [j.full()[1] for j in base]
+    errors_g, errors_h = [], []
+    for eps in EPSILONS:
+        fd_g = [np.zeros_like(g) for g in grads]
+        fd_h = [np.zeros_like(h) for h in hessians]
+        for r in rows:                     # ring position k of row r names one node: perturb it alone
+            for k in np.flatnonzero(ring[r] >= 0):
+                for c in range(3):
+                    xp, xm = xs.copy(), xs.copy()
+                    xp[ring[r, k], c] += eps
+                    xm[ring[r, k], c] -= eps
+                    jp, jm = frames(xp, 1, axes), frames(xm, 1, axes)
+                    for i in range(2):
+                        fd_g[i][r, ..., 3 * k + c] = (jp[i].v[r] - jm[i].v[r]) / (2 * eps)
+                        fd_h[i][r, ..., 3 * k + c] = (jp[i].g[r] - jm[i].g[r]) / (2 * eps)
+        errors_g.append(max(np.abs(f - g).max() / np.abs(g).max() for f, g in zip(fd_g, grads)))
+        errors_h.append(max(np.abs(f - h).max() / np.abs(h).max() for f, h in zip(fd_h, hessians)))
+    return np.array(errors_g), np.array(errors_h)
+
+
+def test_q0_nodal_normals_and_tangents_match_finite_differences():
+    """Q0 for n_j and tau_j: smallest relative error <= 1e-8 (gradient), <= 1e-6 (Hessian), slope >= 1.8."""
+    eg, eh = _frame_errors()
+    assert eg.min() <= 1e-8, eg
+    assert eh.min() <= 1e-6, eh
+    assert _slope(eg) >= 1.8 and _slope(eh) >= 1.8, (eg, eh)
+
+
 # ----------------------------------------------------------------------------- G: continuity across pairing changes
 
 def _patch_and_grid():
