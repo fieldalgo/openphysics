@@ -131,3 +131,54 @@ def test_a_wavelength_outside_the_data_names_no_python_switch():
 def test_run_refuses_what_is_not_a_document(value):
     with pytest.raises(TypeError, match=r"Document\.load\(path\).*Document\.from_dict\(data\)"):
         run(value)
+
+
+# ----------------------------------------------------------------------------- the kinds added after the first round
+
+def _without_meshloom(example, renamed):
+    """A shipped box example as one ``layers`` feature, with its supports renamed: what the page tells a user without
+    meshloom to write."""
+    doc = copy.deepcopy(examples.EXAMPLES[example])
+    component, = doc["geometry"]["components"].values()
+    domain = component["domain"]
+    material = component["background"]["material"]
+    component["background"] = {"material": None}
+    component["features"] = [{"name": "stack", "type": "layers", "z0": domain["zmin"], "layers": [
+        {"name": "body", "thickness": domain["zmax"] - domain["zmin"], "material": material}]}]
+    entry, = doc["physics"].values()
+    entry["supports"] = {renamed.get(k, k): v for k, v in entry["supports"].items()}
+    return doc
+
+
+@pytest.mark.parametrize("example, summary_key, array", [
+    ("random_vibration_cantilever", "largest_rms_stress_by_component", "rms_stress"),
+    ("response_spectrum_cantilever", "peak_stress_by_component", "stress")])
+def test_the_modal_kinds_report_their_stress_and_run_as_layers(example, summary_key, array):
+    result = run(Document.from_dict(_without_meshloom(example, {"x0": "left"})), verbose=False)
+    assert result.route == "extrude"
+    stress = result.arrays()[array]
+    shown = result.summary()[summary_key]
+    assert list(shown) == ["xx", "yy", "zz", "yz", "xz", "xy"]
+    for name, entry in shown.items():
+        i, j = ("xyz".index(c) for c in name)
+        assert entry["value"] == {"value": float(stress[:, i, j].max()), "unit": "Pa"}
+        assert stress[entry["tetrahedron"], i, j] == entry["value"]["value"]
+        centroid = result.mesh.nodes[result.mesh.tets[entry["tetrahedron"]]].mean(axis=0)
+        assert entry["centroid"]["values"] == [float(v) for v in centroid]
+    assert any("stress by component: xx " in line for line in result.log)
+
+
+@pytest.mark.parametrize("ratio", [1, 2, {"values": [0.02, 0.02, 0.02, 0.02, 0.02, 5]}])
+def test_a_damping_ratio_in_percent_is_refused(ratio):
+    doc = copy.deepcopy(examples.EXAMPLES["random_vibration_cantilever"])
+    doc["physics"]["shaker"]["modal_damping_ratio"] = ratio
+    with pytest.raises(DocumentError, match="write 2 % as 0.02") as err:
+        Document.from_dict(doc)
+    assert err.value.path == "physics.shaker.modal_damping_ratio" and err.value.code == "E-DOMAIN"
+
+
+def test_a_direction_asks_for_numbers():
+    doc = copy.deepcopy(examples.EXAMPLES["random_vibration_cantilever"])
+    doc["physics"]["shaker"]["excitation_direction"] = "z"
+    with pytest.raises(DocumentError, match="a list of at most 3 numbers"):
+        Document.from_dict(doc)

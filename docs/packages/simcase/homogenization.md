@@ -19,13 +19,14 @@ command line; Studio does not open them.
 Shear strains are engineering strains (γ = 2ε).
 
 ```sh
-python -m simcase run examples/simcase/homogenization_fiber_composite.json -o fiber
+python -m simcase example homogenization_fiber_composite > fiber.json
+python -m simcase run fiber.json -o fiber
 ```
 
 ```python
 from simcase import Document, run
 
-result = run(Document.load("examples/simcase/homogenization_fiber_composite.json"))
+result = run(Document.load("fiber.json"))
 result.tensor                 # (3, 3) Pa
 result.solution.stress        # (3, T, 3) Pa, one row per unit strain
 ```
@@ -79,6 +80,26 @@ small stiffness or conductivity. The full cell may have 500,000 unknowns in 2D a
 `summary.json` adds the tensor by rows, `component_order`, the cell's size, each region's material and fraction, and
 `relative_asymmetry`, max |C − Cᵀ| / max |C|. The exact tensor is symmetric, so this shows rounding: it is below
 1e-12 in the checks below and grows with a very large contrast between the materials (1.2e-5 was seen at 1e10:1).
+
+**Engineering constants.** The run gives the tensor, not Young's moduli. For a 3D cell they are in its inverse, the
+compliance; here for the layer stack, run with `-o stack`:
+
+```python
+import json
+import numpy as np
+
+s = json.load(open("stack/summary.json"))
+C = np.array([row["values"] for row in s["elasticity_tensor"]])
+S = np.linalg.inv(C)
+print("E_x, E_y, E_z", 1 / np.diag(S)[:3] / 1e9, "GPa")
+print("nu_xy, nu_xz", -S[1, 0] / S[0, 0], -S[2, 0] / S[0, 0])
+print("G_yz, G_xz, G_xy", 1 / np.diag(S)[3:] / 1e9, "GPa")
+```
+
+It prints 33.0, 33.0 and 8.67 GPa, Poisson ratios 0.344 and 0.386, and 1.91, 1.91 and 12.3 GPa; the in-plane modulus,
+ν_xy and the three shear moduli are those of the exact laminate. A cell that is not orthotropic along the axes has more
+constants than these. On a 2D cell the inverse of the 3 × 3 tensor gives E_x, E_y and G_xy of the sheet in plane stress; in
+plane strain it gives the constrained moduli, not the material's.
 
 ## Validation
 

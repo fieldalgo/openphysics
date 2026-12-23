@@ -39,6 +39,9 @@
 }
 ```
 
+위의 상자는 소스에서 빌드하는 3D 메시 생성기 `meshloom`이 필요합니다. 단순한 상자는 [`layers` 피처
+하나](../../capabilities.md#meshloom이-필요한-3d-형상)로 적으면 없어도 됩니다(그때 `x0`, `x1`, `y0`의 이름은 `left`, `right`, `bottom`입니다).
+
 ```sh
 python -m simcase example fatigue_power_cycle > cycle.json
 python -m simcase run cycle.json

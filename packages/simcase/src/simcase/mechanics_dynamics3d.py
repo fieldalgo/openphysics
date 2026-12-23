@@ -339,6 +339,8 @@ def validate_random_vibration3d(doc) -> None:
                 "E-VALUE-FORM")
     if ratio is not None and any(not (math.isfinite(z) and z > 0) for z in np.atleast_1d(ratio)):
         _refuse(f"{where}: a damping ratio is finite and above 0", where, "E-DOMAIN")
+    if ratio is not None and any(z >= 1 for z in np.atleast_1d(ratio)):
+        _refuse(f"{where}: a damping ratio is a fraction of critical damping, below 1; write 2 % as 0.02", where, "E-DOMAIN")
     for point, position in (p.get("response_points") or {}).items():
         m3._vector3(position, f"{path}.response_points.{point}", "a response point")
 
@@ -522,7 +524,10 @@ def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
                                                response.spectral_acceleration))]
     peak = ", ".join(f"{axis} {v:.6g} m" for axis, (v, _n) in result.peak_displacement_by_axis().items())
     return _finish(doc, result, ["modes:", *rows, f"mass carried by the modes {100 * share:.3f} %",
-                                 f"largest combined displacement (relative to the base): {peak}"], verbose)
+                                 f"largest combined displacement (relative to the base): {peak}",
+                                 f"largest combined stress by component: {result._stress_line()}",
+                                 "combined base shear: " + ", ".join(f"{axis} {float(v):.6g} N" for axis, v in
+                                                                     zip(AXES, response.base_shear))], verbose)
 
 
 def _solve_random(doc, mesh, route, built, t_mesh, verbose):
@@ -555,7 +560,8 @@ def _solve_random(doc, mesh, route, built, t_mesh, verbose):
     a = ", ".join(f"{axis} {v:.6g} m/s^2" for axis, (v, _n) in result.largest_by_axis("rms_acceleration").items())
     return _finish(doc, result, ["modes:", *rows, f"input RMS acceleration {response.input_rms_acceleration:.6g} m/s^2",
                                  f"largest RMS displacement (relative to the base): {u}",
-                                 f"largest RMS acceleration: {a}"], verbose)
+                                 f"largest RMS acceleration: {a}",
+                                 f"largest RMS stress by component: {result._stress_line()}"], verbose)
 
 
 # ----------------------------------------------------------------------------- results
@@ -596,6 +602,23 @@ class _ModalResult:
         """``{axis: (value, node)}``: the largest value of each component of the nodal array ``name``."""
         a = np.asarray(getattr(self, name))
         return {axis: (float(a[:, c].max()), int(a[:, c].argmax())) for c, axis in enumerate(AXES)}
+
+    def largest_stress_by_component(self) -> dict:
+        """``{"xx": (Pa, tetrahedron), ..}`` on xx, yy, zz, yz, xz, xy: the largest value of each component of the RMS
+        or combined stress. They do not happen together, so no von Mises stress is formed."""
+        a = np.asarray(getattr(self, self.stress_name))
+        return {AXES[i] + AXES[j]: (float(a[:, i, j].max()), int(a[:, i, j].argmax()))
+                for i, j in ((0, 0), (1, 1), (2, 2), (1, 2), (0, 2), (0, 1))}
+
+    def _stress_line(self) -> str:
+        return ", ".join(f"{name} {v:.6g} Pa" for name, (v, _t) in self.largest_stress_by_component().items())
+
+    def _stress_summary(self) -> dict:
+        from .results_common import tagged_array, value_object
+        nodes, tets = np.asarray(self.mesh.nodes), np.asarray(self.mesh.tets)
+        return {name: {"value": value_object(v, self.stress_name), "tetrahedron": t,
+                       "centroid": tagged_array(nodes[tets[t]].mean(axis=0), "position")}
+                for name, (v, t) in self.largest_stress_by_component().items()}
 
     def _by_axis(self, name) -> dict:
         """``largest_by_axis`` as the summary writes it."""
@@ -643,6 +666,7 @@ class ResponseSpectrum3DRunResult(_ModalResult):
     (``response``; its arrays are also attributes of this result) and the route."""
 
     result_format = RESULT_FORMAT_SPECTRUM
+    stress_name = "stress"
     field_layout = FIELD_LAYOUT_SPECTRUM
 
     def engine_fields(self) -> dict:
@@ -678,6 +702,7 @@ class ResponseSpectrum3DRunResult(_ModalResult):
              "spectral_acceleration": vo(r.spectral_acceleration[i], "spectral_acceleration")}
             for i in range(len(r.natural_frequency))]
         result["peak_displacement_by_axis"] = self._by_axis("displacement")
+        result["peak_stress_by_component"] = self._stress_summary()
         result["base_shear"] = ta(r.base_shear, "base_shear")
         results_common.dumps_summary(result)
         return result
@@ -689,6 +714,7 @@ class RandomVibration3DRunResult(_ModalResult):
     the route."""
 
     result_format = RESULT_FORMAT_RANDOM
+    stress_name = "rms_stress"
     field_layout = FIELD_LAYOUT_RANDOM
 
     def __init__(self, doc, mesh, response, route, supports, timings, built=None, axes=None, points=None):
@@ -720,6 +746,7 @@ class RandomVibration3DRunResult(_ModalResult):
             for i in range(len(r.natural_frequency))]
         result["largest_rms_displacement_by_axis"] = self._by_axis("rms_displacement")
         result["largest_rms_acceleration_by_axis"] = self._by_axis("rms_acceleration")
+        result["largest_rms_stress_by_component"] = self._stress_summary()
         result["response_points"] = {
             point: {"node": node, "position": ta(nodes[node], "position"),
                     "rms_displacement": ta(r.rms_displacement[node], "rms_displacement"),

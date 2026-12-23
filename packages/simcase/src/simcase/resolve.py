@@ -793,6 +793,8 @@ class _Walker:
                   if f in forms]
         if "QS" in forms and qo.bare and "BD" not in forms:
             listed[0] = "a number"
+        if qo.bare:
+            listed = ["a list of at most 3 numbers" if text == words["SL"] else text for text in listed]
         return " or ".join(listed) or "no value"
 
     # records
