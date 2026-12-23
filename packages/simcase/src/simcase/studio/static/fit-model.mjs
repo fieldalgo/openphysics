@@ -55,7 +55,11 @@ export const STRINGS=Object.freeze({
   left_out_heading:'Points left out',left_out_hint:'Tick a row to leave it out of the fit and say why; the CSV stays as it is.',
   leave_out:'Leave out',reason:'Reason',reason_needed:'Give a reason for each point left out.',
   left_out_some:'Points left out (not in the fit): {k} of {m} — {items}',left_out_none:'Points left out: none of {m}',
-  left_out_item:'{name} (line {line}): {reason}',left_out_item_no_line:'{name}: {reason}',left_out_marker:'left out: {reason}'}),
+  left_out_item:'{name} (line {line}): {reason}',left_out_item_no_line:'{name}: {reason}',left_out_marker:'left out: {reason}',
+  strict:'Strict: stop at a run warning the document does not acknowledge',run_warnings:'Warnings of the runs',
+  run_warning_line:'{code} at {path} ({said}), in {runs} of {total} run(s){last}: {message}',unacknowledged:'unacknowledged',
+  acknowledged:'acknowledged: {reason}',last_included:', the last run included',last_not:', not in the last run',
+  beside_warning:'unacknowledged in the last run: {codes}'}),
  ko:Object.freeze({app:'매개변수 맞춤',title:'문서의 값을 측정 데이터에 맞춤',
   scope:'thermal.steady2d 또는 mechanics.elasticity2d 문서의 물리 값과 재료 값을 simcase.fit으로 CSV 파일의 행에 맞춥니다. 한 번에 하나씩 맞춥니다.',
   example:'예제',choose:'선택…',open_document:'문서 열기',open_session:'세션 열기',save_session:'세션 저장',
@@ -93,7 +97,11 @@ export const STRINGS=Object.freeze({
   left_out_heading:'제외한 점',left_out_hint:'행을 표시하면 맞춤에서 빼고 이유를 적습니다. CSV는 그대로 둡니다.',
   leave_out:'제외',reason:'이유',reason_needed:'제외한 점마다 이유를 적으세요.',
   left_out_some:'제외한 점 (맞춤에 쓰지 않음): {m}개 중 {k}개 — {items}',left_out_none:'제외한 점: {m}개 중 없음',
-  left_out_item:'{name} ({line}행): {reason}',left_out_item_no_line:'{name}: {reason}',left_out_marker:'제외: {reason}'}),
+  left_out_item:'{name} ({line}행): {reason}',left_out_item_no_line:'{name}: {reason}',left_out_marker:'제외: {reason}',
+  strict:'엄격: 문서가 인정하지 않은 실행 경고에서 멈춤',run_warnings:'실행의 경고',
+  run_warning_line:'{code}, 위치 {path} ({said}), 실행 {total}회 중 {runs}회{last}: {message}',unacknowledged:'인정되지 않음',
+  acknowledged:'인정됨: {reason}',last_included:', 마지막 실행 포함',last_not:', 마지막 실행에는 없음',
+  beside_warning:'마지막 실행에서 인정되지 않은 경고: {codes}'}),
 });
 
 let LANG='en';
@@ -275,11 +283,24 @@ export function plotSvg(p,{width=640,height=420}={}){
  return s+'</svg>';
 }
 
+/** The codes of the last run's unacknowledged warnings (``run_warnings`` of the fit), each once, in order. */
+export function unacknowledgedOf(f){
+ const out=[];for(const w of f?.run_warnings??[])if(w.last_run&&w.acknowledged===null&&!out.includes(w.code))out.push(w.code);
+ return out;
+}
+/** One line per warning of the fit's runs: code, path, acknowledgement, how many runs gave it; its message verbatim. */
+export const runWarningLines=r=>(r.fit.run_warnings??[]).map(w=>words('run_warning_line',{code:w.code,path:w.path,
+ said:w.acknowledged===null?words('unacknowledged'):words('acknowledged',{reason:w.acknowledged}),runs:w.runs,total:r.fit.evaluations,
+ last:w.last_run?words('last_included'):words('last_not'),message:w.message}));
+/** The fit's note on what its interval leaves out (a document fit), verbatim, or null. */
+export const intervalNoteOf=r=>typeof r.fit.interval_note==='string'&&r.fit.interval_note?r.fit.interval_note:null;
+
 /** The parameter table: each entry's value, standard error and interval in its unit or in SI, its flags and the
  * API's conditional flag beside the interval; no interval where the fit gives none (G1, G7, G8, G13). */
 export function parameterRows(r,{units={},fullPrecision=false}={}){
  const f=r.fit,si=r.curve?.si_units??{},level=`${formatNumber(100*f.level).text.replace(/\.?0+$/,'')} %`;
  const atBound=f.parameters.filter(p=>(p.flags??[]).some(x=>x==='at the lower bound'||x==='at the upper bound')).map(p=>p.name);
+ const codes=unacknowledgedOf(f),runWarning=codes.length?words('beside_warning',{codes:codes.join(', ')}):null;
  return f.parameters.map(p=>{
   const inSi=units[p.name]==='si',suffix=inSi?'_si':'',unit=inSi?(si[p.name]||p.unit):p.unit;
   const v=p[`value${suffix}`],se=p[`standard_error${suffix}`],iv=p[`interval${suffix}`];
@@ -287,7 +308,7 @@ export function parameterRows(r,{units={},fullPrecision=false}={}){
   return {name:p.name,unit,units:[p.unit,...(si[p.name]&&si[p.name]!==p.unit?[si[p.name]]:[])],
    value:formatValue(v,se,opt),standardError:se===null||se===undefined?null:formatValue(se,se,opt),
    interval:Array.isArray(iv)?iv.map(e=>formatValue(e,se,opt)):null,intervalLabel:words('interval',{level}),
-   conditional:conditionalOf(p),reach:reachFlags(p),warning:intervalWarningOf(p),
+   conditional:conditionalOf(p),reach:reachFlags(p),warning:intervalWarningOf(p),runWarning,
    boundNotes:Array.isArray(iv)?atBound.filter(n=>n!==p.name).map(n=>words('bound_note',{name:n})):[],flags:shownFlags(p)};
  });
 }
@@ -348,7 +369,7 @@ export const startLines=r=>(r.fit.starts??[]).map(s=>words('start_row',{i:s.star
 export function base64Of(bytes){let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(s);}
 export const utf8=text=>new TextEncoder().encode(text);
 /** The spec the page sends: the chosen parameters (texts as typed) and the settings; no rounding of any text (S1). */
-export function specOf({parameters,result='',level=null,scheme='forward',starts=null,maxEvaluations=null,leftOut=[]}){
+export function specOf({parameters,result='',level=null,scheme='forward',starts=null,maxEvaluations=null,leftOut=[],strict=false}){
  const spec={parameters:parameters.map(p=>{const e={name:p.name,path:p.path,lower:p.lower,upper:p.upper};
   if(p.start!==undefined&&p.start!==null&&String(p.start).trim()!=='')e.start=p.start;return e;}),data:{}};
  if(result&&result.trim())spec.data.result=result.trim();
@@ -357,6 +378,7 @@ export function specOf({parameters,result='',level=null,scheme='forward',starts=
  if(starts!==null&&starts!==''&&Number(starts)>1)spec.starts={count:Number(starts),seed:0};
  if(maxEvaluations!==null&&maxEvaluations!=='')spec.max_evaluations=Number(maxEvaluations);
  if(leftOut.length)spec.left_out=leftOut.map(e=>({row:e.row,reason:e.reason}));
+ if(strict)spec.strict=true;
  return spec;
 }
 /** The row names of a CSV text, in order (the column "name"; a quoted field may hold commas), for the left-out list. */
