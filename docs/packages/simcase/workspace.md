@@ -2463,6 +2463,8 @@ with the clamped steel plate.
   every edit: a refusal is shown at the field its path names, and its tree row is marked.
 - **Run.** The check gives the number of triangles and an estimated solve time from runs measured on one machine,
   shown before the run. A grid above 8,192 triangles (64 × 64 cells) is refused before solving.
+  A run belongs to the document it was started from: if another document is opened during it, neither its result nor its
+  refusal reaches the new document, and Run is off until it ends. A result says when the document has changed since its run.
 - **Results.** The surface is drawn in a 3D view (drag to turn, wheel to zoom, arrow keys, **Top**, **Iso**),
   deformed by the **Deformation scale** (chosen so that the largest displacement is a tenth of the size). **Colour
   by** offers the deflection w and the displacement, the rotation, the applied and reaction forces (per vertex),
@@ -2486,6 +2488,7 @@ Checks:
   numpy; the refusals at their fields; the budgets.
 - `test_studio_shell_fixtures.py`: five record fixtures.
 - `studio_shell.cjs`: setters and their inverses, refusals, tree, sessions and words.
+- `studio_shell_page.cjs`: another document opened during a check or a run, and an edit after a run.
 - `tools/studio_browser/shell_browser.mjs`: a local browser check.
 
 ## 2D physics
