@@ -2019,6 +2019,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 정상 2D 유동 문서(`flow.stokes2d`, `flow.navier_stokes2d`): 확립되지 않음: "v A의 Poiseuille 값과 1e-4 안에서 같음, 요소 크기 셋"
 
+### [homogenization.md](../packages/simcase/homogenization.md)
+
+- **항목** ([짝을 맞춘 변](../packages/simcase/homogenization.md#짝을-맞춘-변)): 검사: PM5; 경우: 같은 여섯을 실행끼리 비교. 옮기지 않은 셀은 저절로 짝이 맞아 자기 메시를 씀; 문턱: 같음; 측정: **6개 중 하나가 미충족**: 8.3e-5, 8.9e-5, 2.0e-5; 0.01에서 최대 2.0e-5
+  - **원인:** "차이는 8–27배 큰 오차끼리 상쇄되고 남은 값입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 주기 단위 셀의 유효 물성(균질화 문서): 확립되지 않음: "같은 여섯을 실행끼리 비교. 옮기지 않은 셀은 저절로 짝이 맞아 자기 메시를 씀"
+
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
 - **항목** ([온도 의존 전도도](../packages/simcase/joule_steady3d.md#온도-의존-전도도)): 관문: G-K1 meshloom 경로(상자); 기준: G-K1과 같음; 측정: 8.6e-4; 차수 1.49, 1.91; **등록 미달(registered, not met): 1.49 < 1.8**(첫 차수; 단언하지 않음)
