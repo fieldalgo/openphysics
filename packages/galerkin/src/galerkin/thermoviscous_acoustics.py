@@ -31,6 +31,7 @@ from .core.checks import finite_scalar, readonly_copy
 from ._interior_interfaces2d import cut as _cut
 from .mesh import Mesh
 from .perforated_plates import LARGEST_SPACING, PerforatedPlate, PerforatedPlateWarning, contact_impedance as _contact_impedance, spacing as _hole_spacing
+from .perforated_plates import LARGEST_THICKNESS, hole_wavelength as _hole_wavelength
 from .porous_acoustics import GAS_TOLERANCE, PorousMaterialWarning, region_fluids as _region_fluids
 
 __all__ = ["AxisymmetricBoundaryLayerAcousticResult", "AxisymmetricThermoviscousResult",
@@ -351,6 +352,11 @@ def _interior(value, gas):
             if _hole_spacing(given) > LARGEST_SPACING * gas.c / frequency:
                 warnings.warn(f"{where}: the holes are {_hole_spacing(given):.3g} m apart, over {LARGEST_SPACING:g} wavelengths: the plate is no "
                               "uniform surface for the sound", PerforatedPlateWarning, stacklevel=3)
+            wave = _hole_wavelength(given, gas.omega, gas.rho, gas.c)
+            if given.plate_thickness > LARGEST_THICKNESS * wave * (1 + 1e-9):
+                warnings.warn(f"{where}: the plate is {given.plate_thickness:.3g} m thick, {given.plate_thickness / wave:.3g} times the wavelength of the "
+                              f"sound in its holes, {wave:.3g} m (at most {LARGEST_THICKNESS:g}): the model lets the gas in a hole move as one piece. "
+                              "Is plate_thickness in metres?", PerforatedPlateWarning, stacklevel=3)
             given = given.transfer_impedance(frequency=frequency, mass_density=gas.rho)
         z = _complex_value(given, where)
         if z == 0 or z.real < 0:
