@@ -721,7 +721,7 @@ class Harmonic3DRunResult:
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
                               for i, r in enumerate(self.mesh.region_names)},
-                  "materials": copy.deepcopy(doc.si["materials"]),
+                  "materials": results_common.material_echo(doc.si["materials"]),
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"}}
@@ -842,7 +842,7 @@ class Modes3DRunResult:
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
                               for i, r in enumerate(self.mesh.region_names)},
-                  "materials": copy.deepcopy(doc.si["materials"]),
+                  "materials": results_common.material_echo(doc.si["materials"]),
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"}}
