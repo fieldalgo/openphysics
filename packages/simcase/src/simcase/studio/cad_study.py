@@ -582,8 +582,11 @@ def _estimate_listed(checked, kinds, steps):
     share, _ = cad_mesh.listed_share(prepared, listed)
     heat, structure = cad_mesh.split_kinds(kinds)
     tetrahedra, nodes = cad_limits.before_meshing(expected)
-    parts = ([(heat, tetrahedra, nodes)] if heat else []) + [(structure, *cad_limits.before_meshing(share))]
-    out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), nodes=math.ceil(nodes),
+    solved = cad_limits.before_meshing(share)
+    parts = ([(heat, tetrahedra, nodes)] if heat else []) + [(structure, *solved)]
+    # solved_tetrahedra, right after tetrahedra: the listed bodies' share, so that Studio can say why the structure's
+    # figures are smaller than the mesh's
+    out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), solved_tetrahedra=math.ceil(solved[0]), nodes=math.ceil(nodes),
                memory_mb=math.ceil(max(cad_limits.memory_mb(k, t, n, steps) for k, t, n in parts)),
                memory_advice_mb=math.ceil(cad_limits.advice_meshes(parts, steps, kept=kept_profile(checked))))
     _put_paths(out, cad_limits.advice_paths_meshes(parts, steps, kept=kept_profile(checked)))
