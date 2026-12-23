@@ -170,8 +170,10 @@ it, or `None`.
 - **Documents that read one value.** Three values are read by `thermal.steady3d`, `thermal.transient3d` and
   `mechanics.thermoelastic3d`. Added to a document of another type (`--into`), the material has no
   `thermal_conductivity`, and the reason is given in the same places; give one yourself if the document needs it. A
-  conductivity result has nothing else to add and is refused there. A document of a type that does not
-  read an `orthotropic` record is refused a stiffness result before anything is written, with the types that read it.
+  conductivity result has nothing else to add and is refused there. A stiffness
+  result goes into `mechanics.elasticity3d`, `mechanics.thermoelastic3d` and `mechanics.hygrothermal3d` documents only: its
+  record is that of a 3D solid. Any other type is refused before anything is written, the plates and shells too, whose
+  plies take two moduli. For a heat document, run the cell as `thermal.homogenization3d`.
 - **How well it fits** is stated in `source`. The number is the largest relative error of the strain energy that any strain
   can meet with the record instead of the cell's tensor (for a conductivity, of ∇T·K∇T). Above 1 % the cell is refused. The
   message names the largest coupling, and gives the turned axes along which the cell is orthotropic, in the digits `material_axes` takes. If
@@ -270,7 +272,8 @@ and, for Studio, `test_studio_homogenized_material.py`. The layers are those of 
 | HK10 | five injected faults (values in another order, couplings ignored, three values of an isotropic cell, type not looked at, reason hidden) | each caught | caught |
 
 The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values.
-Since then (post hoc) the material is refused for these before a document is written, and the other two are valid.
+Since then (post hoc) a stiffness result is refused for every type but the three that read a 3D solid's record, before a
+document is written. That includes the shell among the other two, whose document was valid only while no layer used the material.
 
 ## Limitations
 
