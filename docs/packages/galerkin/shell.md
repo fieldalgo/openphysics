@@ -112,6 +112,25 @@ residual, as in [Reissner–Mindlin plates](mindlin_plate.md#method); adding it 
 results by at most 1.1e-11 of a field in the cases checked). Pressure and
 traction are lumped to the vertices with linear shape functions.
 
+Since 2026-12-23 the factors come from a smaller matrix: each tie gives one midpoint component in terms of the others,
+which leaves a positive definite matrix, factorized in a symmetric order after its diagonal is scaled to one. The saddle
+system and its refinement are the same, and so are the answers: of 192 result fields of the tests' static solves, 165 agree bit
+for bit and the others to 3e-15 of their largest value.
+Where the pivots cannot be trusted, or one is negative, the whole saddle system is factorized as before.
+
+### Speed
+
+The Scordelis–Lo roof below (one quarter) and a spherical cap clamped at one edge (R/h = 100), one thread:
+
+| Mesh | Triangles | Before | Now |
+|---|---|---|---|
+| Roof | 128 | 0.07 s | 0.06 s |
+| Roof | 5,202 | 15.6 s, 1.4 GB | 3.6 s, 0.7 GB |
+| Roof | 20,808 | 177 s, 7.2 GB | 20 s, 3.0 GB |
+| Cap | 20,808 | 196 s, 7.8 GB | 23 s, 3.6 GB |
+
+Laminated shells and the prestress of a [buckling](plate_shell_buckling.md) solve take the same path.
+
 ## Validation
 
 The criteria were fixed before results; "registered, not met" marks a criterion measured and
