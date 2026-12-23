@@ -2772,6 +2772,10 @@ $('session-file').onchange=async event=>{const file=event.target.files[0];event.
   const text=await file.text();
   // a bare model file opens as the model with no runs (§5), read by the server's reader as written
   if(file.size<=(1<<20)){let tree=null;try{tree=JSON.parse(text.replace(/^\uFEFF/,''));}catch{}if(isModelDocument(tree)){const model=text.replace(/^\uFEFF/,''),route=documentRoute(tree);if(route)await checkReadable(model);return {model,tree,route};}}
+  // a bare CAD document (format openphysics-cad) opens as a 3D model session with no runs: the session reader and the
+  // replay read it as they read a session's document, with their own refusals
+  {let tree=null;try{tree=JSON.parse(text.replace(/^\uFEFF/,''));}catch{}
+   if(tree?.format==='openphysics-cad'){const session=parseSession(JSON.stringify({format:'openphysics-studio-session',version:1,application:'model3d',document:tree}));await checkCadSession(session);return {session};}}
   const session=parseSession(text);
   if(session.application==='model3d')await checkCadSession(session);
   // a multiphysics session: the server checks every model before anything in the tab is replaced
