@@ -3477,6 +3477,49 @@ try {
       && gone(ko.sized?.rows) === '[2,1,0]' && gone(ko.kept?.rows) === '[1,1,0]' && ko.preview?.summary === '찾은 묶음 3개 · 지움 2개 · 남김 1개' && ko.applied === 1, result);
   }
 
+  // ---- MA: an assembly's bodies, named by instance (inst4:body3), hidden in the model view. Its results are not
+  // checked here: Studio's record readers do not yet take an assembly's records (version 13 section 10) ----
+  {
+    const n = k => `sketch1-${k}`, pts = {a: [0, 0], b: [20, 0], c: [20, 10], d: [0, 10]};
+    const part = {id: 'partdef1', name: 'Bar', next_id: 10, files: [], workplanes: [], commands: [
+      {op: 'sketch', id: 'sketch1', plane: 'XY', circles: [], arcs: [], points: Object.entries(pts).map(([p, xy]) => ({id: n(p), xy})),
+        lines: ['ab', 'bc', 'cd', 'da'].map(e => ({id: n(e), start: n(e[0]), end: n(e[1])})),
+        constraints: Object.entries(pts).flatMap(([p, xy]) => ['x', 'y'].map((axis, k) => ({id: n(p + axis), kind: 'coordinate', point: n(p), axis, value: xy[k]})))},
+      {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}]};
+    const side = (inst, e) => `${inst}:body3/extrude2/sketch1/side/sketch1-${e}`;
+    const doc = {format: 'openphysics-cad', version: 16, kind: 'assembly', name: 'Two bars', unit: 'mm', next_id: 100, parts: [part],
+      instances: [{id: 'inst4', part: 'partdef1'}, {id: 'inst5', part: 'partdef1', placement: {translation: [0, 10, 0]}}],
+      constraints: [{id: 'fix80', kind: 'fixed', instance: 'inst4'}, {id: 'fix81', kind: 'fixed', instance: 'inst5'}],
+      materials: [{id: 'mat60', name: 'A', thermal_conductivity: 10}],
+      bodies: [{body: 'partdef1:body3', material: 'mat60'}], interfaces: [],
+      conditions: [{id: 'bc70', kind: 'fixed_temperature', kelvin: 300, faces: [side('inst4', 'ab')], unresolved: []},
+        {id: 'bc71', kind: 'fixed_temperature', kelvin: 400, faces: [side('inst5', 'cd')], unresolved: []}], studies: []};
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    await tab.setInputFiles('#session-file', {name: 'assembly-bars.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+    await tab.waitForSelector('#cad-model-bodies', {timeout: 90000}).catch(() => {});
+    await tab.waitForTimeout(800);
+    const ticks = sel => tab.evaluate(sel => [...document.querySelectorAll(`${sel} input[data-body]`)].map(i => [i.dataset.body, i.checked]), sel);
+    const pixels = async () => (await tab.locator('#cad-canvas').screenshot().catch(() => Buffer.from(''))).toString('base64');
+    const ma = {ticks: await ticks('#cad-model-bodies')};
+    const p0 = await pixels();
+    await tab.click('#cad-model-bodies input[data-body="inst5:body3"]').catch(() => {}); await tab.waitForTimeout(800);
+    ma.hidden = await ticks('#cad-model-bodies'); ma.redrawn = p0 !== await pixels();
+    await tab.screenshot({path: join(out, 'ma-assembly-hidden.png')});
+    // the other body hidden too: every body hidden is said; one shown again
+    await tab.click('#cad-model-bodies input[data-body="inst4:body3"]').catch(() => {}); await tab.waitForTimeout(800);
+    ma.none = await tab.evaluate(() => document.getElementById('cad-model-bodies-none')?.textContent ?? null);
+    await tab.click('#cad-model-bodies input[data-body="inst5:body3"]').catch(() => {}); await tab.waitForTimeout(800);
+    ma.back = await ticks('#cad-model-bodies');
+    await tab.close();
+    check('MA an assembly\'s bodies are listed by instance (inst4:body3, inst5:body3) and hidden one by one in the model view; every body hidden is said',
+      JSON.stringify(ma.ticks) === '[["inst4:body3",true],["inst5:body3",true]]' && JSON.stringify(ma.hidden) === '[["inst4:body3",true],["inst5:body3",false]]' && ma.redrawn
+      && ma.none === 'Every body is hidden: choose one to show.' && JSON.stringify(ma.back) === '[["inst4:body3",false],["inst5:body3",true]]', ma);
+  }
+
   // ---- EO: second-order elements in structural studies ----
   {
     const fixture = JSON.parse(await readFile(new URL('../../tests/simcase/cad_v16_element_order.json', import.meta.url), 'utf8'));
