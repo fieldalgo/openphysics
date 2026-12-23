@@ -243,10 +243,43 @@ def test_g8b_damage_in_a_coarse_region_warns():
     mesh = tensor_mesh(xs, np.linspace(0, ELL / 4, 3))
     length = xs[-1]
     ec = _critical_strain("AT2")
-    with pytest.warns(PhaseFieldResolutionWarning, match="damaged triangle"):
+    with pytest.warns(PhaseFieldResolutionWarning) as caught:
         r = _solve(mesh, poisson_ratio=0.0, plane="stress", prescribed_displacement={
             ("left", 0): 0.0, ("bottom", 1): 0.0, ("right", 0): length}, load_factors=[ec, 2 * ec])
+    messages = [str(w.message) for w in caught]
+    assert any("damaged triangle" in m for m in messages)
+    # the uniform bar can break anywhere, so the coarse region is among the largest driving forces from the start
+    assert "driving force" in messages[0] and "load factor" in messages[0]
     assert r.resolution.max() > 0.5
+
+
+def _notched_plate(fine_at_tip):
+    """[0, 16 l] x [-8 l, 8 l], damage held at 1 on the grid line nearest y = 0 for x <= 6 l, the top pulled a little: the mesh is fine
+    (l/4) along the crack and around the tip, or fine far from it with cells of 0.8 l at the tip."""
+    if fine_at_tip:
+        xs = graded(0.0, 16 * ELL, 0.0, 8 * ELL, ELL / 4, 0.8 * ELL)
+        ys = graded(-8 * ELL, 8 * ELL, -2 * ELL, 2 * ELL, ELL / 4, 0.8 * ELL)
+    else:
+        xs = graded(0.0, 16 * ELL, 13 * ELL, 16 * ELL, ELL / 4, 0.8 * ELL)
+        ys = graded(-8 * ELL, 8 * ELL, 6 * ELL, 8 * ELL, ELL / 4, 0.8 * ELL)
+    mesh = tensor_mesh(xs, ys)
+    y0 = ys[np.argmin(np.abs(ys))]                       # the grid line nearest the middle
+    crack = np.flatnonzero(np.isclose(mesh.nodes[:, 1], y0, atol=1e-9 * ELL) & (mesh.nodes[:, 0] <= 6 * ELL * (1 + 1e-9)))
+    assert len(crack) > 3
+    return mesh, dict(prescribed_damage={int(n): 1.0 for n in crack}, load_factors=[1.0],
+                      prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 1): 1e-7})
+
+
+def test_a_coarse_crack_tip_warns_at_the_first_step_and_a_fine_one_does_not():
+    coarse, kw = _notched_plate(fine_at_tip=False)
+    with pytest.warns(PhaseFieldResolutionWarning) as caught:
+        r = _solve(coarse, **kw)
+    assert any("largest damage driving force" in str(w.message) for w in caught)
+    assert r.damage.max() == 1.0 and np.sort(r.damage)[-len(kw["prescribed_damage"]) - 1] < 0.5   # no crack grown
+    fine, kw = _notched_plate(fine_at_tip=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", PhaseFieldResolutionWarning)
+        _solve(fine, **kw)
 
 
 # ------------------------------------------------------------------------------------------------ refusals
@@ -439,9 +472,41 @@ def test_a_length_scale_far_larger_than_the_body_warns():
     mesh, base = _small_bar()
     with pytest.warns(UserWarning, match="250 times the body"):
         solve_phase_field_fracture_2d(mesh, **dict(base, length_scale=1.0))
+    with pytest.warns(UserWarning, match="2 times the body.*does not fit"):
+        solve_phase_field_fracture_2d(mesh, **dict(base, length_scale=8e-3))
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
-        solve_phase_field_fracture_2d(mesh, **dict(base, length_scale=8e-3))   # twice the bar: no warning
+        solve_phase_field_fracture_2d(mesh, **base)        # l a quarter of the bar: no warning
+
+
+def _cut_off_end(k):
+    """A strip 8 l x 2 l held at its left end and pulled in y over its left half (storing most of the energy), with
+    a broken row at x = 6 l and a small traction on the piece beyond it."""
+    mesh = rectangle_mesh(8 * ELL, 2 * ELL, 32, 8)
+    x, y = mesh.nodes.T
+    cut = np.flatnonzero(np.isclose(x, 6 * ELL) | np.isclose(x, 6.25 * ELL))
+    held = {(int(n), c): 0.0 for n in np.flatnonzero(np.isclose(x, 0.0)) for c in (0, 1)}
+    held.update({(int(n), 1): 2e-6 for n in np.flatnonzero(np.isclose(y, 2 * ELL) & (x < 4 * ELL))})
+    return mesh, dict(prescribed_damage={int(n): 1.0 for n in cut}, prescribed_displacement=held,
+                      traction={"right": (1e5, 0.0)}, load_factors=[0.5, 1.0], residual_stiffness=k)
+
+
+@pytest.mark.parametrize("k", [1e-6, 0.0])
+def test_a_cut_off_piece_under_a_traction_stops_beside_a_load_that_stores_more_energy(k):
+    mesh, kw = _cut_off_end(k)
+    with pytest.raises(PhaseFieldConvergenceError, match="a piece of 63 node.*separated under the traction") as caught:
+        _solve(mesh, **kw)
+    assert caught.value.step_index == 0 and caught.value.damage.shape == (len(mesh.nodes),)
+
+
+def test_a_singular_displacement_matrix_names_the_residual_stiffness():
+    mesh = rectangle_mesh(8 * ELL, 2 * ELL, 32, 8)
+    x = mesh.nodes[:, 0]
+    mid = np.flatnonzero(np.isclose(x, 4 * ELL))
+    with pytest.raises(PhaseFieldConvergenceError, match="singular.*residual_stiffness 0") as caught:
+        _solve(mesh, residual_stiffness=0.0, prescribed_damage={int(n): 1.0 for n in mid}, load_factors=[0.5, 1.0],
+               prescribed_displacement={("left", 0): 0.0, ("left", 1): 0.0, ("right", 0): 1e-6})
+    assert caught.value.step_index == 0 and caught.value.displacement.shape == (len(mesh.nodes), 2)
 
 
 @pytest.mark.parametrize("model", ["AT1", "AT2"])
