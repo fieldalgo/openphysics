@@ -159,3 +159,25 @@ def test_locked_surface_of_a_three_region_mesh():
     assert np.allclose(vol[order], want, rtol=1e-12, atol=0)
     on_surface = np.unique(np.concatenate([np.asarray(f).reshape(-1, 3) for f in m["boundary_faces"].values()]))
     assert (np.asarray(m["node_source"])[on_surface] < len(pts)).all()
+
+
+def test_a_moved_point_leaves_the_surface_in_a_thin_layer():
+    """A layer of 8 x 8 x 0.1 whose two faces carry the same lattice (the die attach of a chip package, 402 points,
+    data/thin_layer_0p1.json): recovery puts 8 points on its locked edges. Beside a flat tetrahedron the space that
+    sees a sector is within rounding of the old position, and all 8 were left there, 1e-16 to 1e-13 off the edge: 12
+    flat tetrahedra hung on them, which nothing later could remove. The points must leave the surface."""
+    import json
+    from pathlib import Path
+
+    case = json.loads((Path(__file__).parent / "data" / "thin_layer_0p1.json").read_text(encoding="utf-8"))
+    points = np.array(case["points"])
+    m = meshloom.generate3d(points, case["facets"], h=case["h"], quality="practical", region_points=[(case["seed"], "layer")],
+                            locked_facets=case["locked"])
+    assert m["stats"]["locked_points_moved"] > 0
+    nodes, tets, source = m["nodes"], m["tetrahedra"], np.asarray(m["node_source"])
+    added = (source < 0) | (source >= len(points))
+    low, high = points.min(axis=0), points.max(axis=0)
+    assert np.minimum(nodes[added] - low, high - nodes[added]).min() > 1e-4
+    volume = np.linalg.det(nodes[tets][:, 1:] - nodes[tets][:, :1]) / 6
+    assert volume.min() >= 0 and volume.sum() == pytest.approx(6.4, rel=1e-12)
+    assert volume[added[tets].any(axis=1)].min() > 1e-9
