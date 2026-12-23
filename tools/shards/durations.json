@@ -3,7 +3,7 @@
   "seconds": {
     "tests/galerkin/test_moisture3d_anisotropic.py": 1.8,
     "tests/galerkin/test_crosscheck_skfem_tensor_conductivity3d.py": 0.7,
-    "tests/galerkin/test_tensor_conductivity3d.py": 5.0,
+    "tests/galerkin/test_tensor_conductivity3d.py": 10.0,
     "tests/galerkin/test_acoustics3d.py": 369.7,
     "tests/galerkin/test_acoustics3d_gmres.py": 30.6,
     "tests/galerkin/test_acoustics3d_independent_assembly.py": 0.2,
@@ -985,7 +985,8 @@
     "tests/simcase/test_mechanics_contact3d.py": 12.4,
     "tests/simcase/test_mechanics_edge_crack.py": 33.4,
     "tests/simcase/test_anisotropic3d_documents.py": 5.4,
-    "tests/simcase/test_crosscheck_skfem_anisotropic3d_documents.py": 1.5,
+    "tests/simcase/test_anisotropic_conductivity_documents.py": 24.0,
+    "tests/simcase/test_crosscheck_skfem_anisotropic3d_documents.py": 3.5,
     "tests/simcase/test_moisture3d_documents.py": 11.5,
     "tests/simcase/test_crosscheck_skfem_moisture3d_documents.py": 1.8,
     "tests/simcase/test_missing_study.py": 5.0,
