@@ -57,6 +57,11 @@ outer sphere surface (`shell`). `examples/simcase/em_electrostatics3d_layered_pl
   conductor and the ground at 0 V; entry `(i, j)` is the charge on conductor `i`. The potentials
   written in `prescribed_electric_potential` do not enter the matrix. The solve and the matrix share one
   factorization, so asking for the matrix costs little more than the solve.
+- **`solver`** (optional): `"direct"` (default) or `"amg-pcg"`, galerkin's
+  [iterative solve](../galerkin/electrostatics_3d.md#iterative-solve-amg-pcg), which needs `galerkin[amg]` and
+  raises the limit from 100,000 to 1,500,000 mesh nodes. Up to 100,000 nodes an iteration that is not
+  accepted is solved by the factorization, and the printed lines and the summary say so. Above that it is
+  refused. A document without the key gives the same bits as before.
 
 ## Shared nodes: the order of `prescribed_electric_potential` decides
 
@@ -85,8 +90,8 @@ Before the solve: no `prescribed_electric_potential` (`E-KEY-MISSING`); an unkno
 (`E-DOMAIN`) permittivity; a material that is neither local nor `"physmat:vacuum"`
 (`E-MATERIAL-UNKNOWN`); a ground name that is not a conductor or is listed twice, or a ground that
 leaves no matrix conductor; a component that is not `3d`; a study other than `{"type": "single"}`;
-`results.plots`. After meshing: a mesh above 100,000 nodes (`E-MESH-COUNT` at `mesh.element_size`:
-every solve factors the stiffness), a name that selects no face or none of its own, and galerkin's
+`results.plots`; `"solver": "amg-pcg"` without PyAMG (`E-CONTRACT`). After meshing: a mesh above 100,000 nodes (`E-MESH-COUNT` at `mesh.element_size`:
+every solve factors the stiffness; above 1,500,000 with `"solver": "amg-pcg"`), a name that selects no face or none of its own, and galerkin's
 own refusals at `physics.<n>` (`E-CONTRACT`) in its words.
 
 ## Results
@@ -107,7 +112,9 @@ own refusals at `physics.<n>` (`E-CONTRACT`) in its words.
 The summary gives the mesh route, each region's material, volume and εr, each conductor's node count
 and potential, `corner_nodes_taken_from`, the minimum and maximum potential, the largest |E|, the
 `charge` on each conductor (C) and the `stored_energy` (J), and with `capacitance_matrix` the matrix
-`capacitance` (`unit` F, `values` `[i][j]`), `capacitance_conductors`, `capacitance_ground` and `matrix_layout`. Studio's 3D run does not take these
+`capacitance` (`unit` F, `values` `[i][j]`), `capacitance_conductors`, `capacitance_ground` and `matrix_layout`.
+With `"solver": "amg-pcg"` it gives `solver`: `requested`, `path` (`amg-pcg`, or `direct-fallback` when the solve
+or a column of the matrix was factored), and the solve's `iterations` and `last_correction`. Studio's 3D run does not take these
 documents (it refuses them by kind); they run headless (`results.plots` false).
 
 ## Validation (2026-12-16)
@@ -126,4 +133,6 @@ The positive sign of the ES3-3 error is not a theorem: the discretization raises
 spheres pull C both ways (a smaller inner sphere lowers it, a smaller outer one raises it). The criterion
 rests on galerkin's EC3 measurements on the same meshes.
 
-Not verified: Studio, VTU export, installed wheels, macOS and Windows; meshes above 26,000 nodes.
+Not verified: Studio, VTU export, installed wheels, macOS and Windows; meshes above 26,000 nodes with
+the direct solve. With `"solver": "amg-pcg"` a two-layer document of 1,347,921 nodes, two matrix conductors, ran
+in 127 and 134 s with its files saved, at 6.6 GiB (one thread, 2026-12-23).

@@ -52,6 +52,10 @@
   다른 도체와 접지를 0 V로 둔 풀이이고, 성분 `(i, j)`는 도체 `i`의 전하입니다.
   `prescribed_electric_potential`에 적은 전위는 행렬에 들어가지 않습니다. 풀이와 행렬은 분해 하나를
   함께 쓰므로, 행렬을 함께 구해도 풀이만 할 때보다 조금 더 걸릴 뿐입니다.
+- **`solver`**(선택): `"direct"`(기본값) 또는 `"amg-pcg"`. 뒤의 것은 galerkin의
+  [반복 풀이](../galerkin/electrostatics_3d.md#반복-풀이-amg-pcg)이며 `galerkin[amg]`가 필요하고, 절점 한도를 100,000개에서
+  1,500,000개로 올립니다. 100,000개까지는 받아들여지지 않은 반복을 분해로 풀고, 출력과 요약에 그렇게 적습니다.
+  그보다 크면 거부합니다. 이 키가 없는 문서의 답은 전과 비트까지 같습니다.
 
 ## 공유 절점: `prescribed_electric_potential`의 순서가 정함
 
@@ -77,8 +81,8 @@
 풀기 전: `prescribed_electric_potential` 없음(`E-KEY-MISSING`), 모르는 경계 이름(`E-SELECTION-UNKNOWN`), 내부 면,
 복소나 텐서(`E-VALUE-FORM`) 또는 0 이하(`E-DOMAIN`) 유전율, 로컬도 `"physmat:vacuum"`도 아닌 재료
 (`E-MATERIAL-UNKNOWN`), 도체가 아니거나 두 번 적힌 접지 이름, 행렬 도체를 남기지 않는 접지, `3d`가 아닌 구성 요소,
-`{"type": "single"}` 아닌 연구, `results.plots`. 메시 뒤: 절점 100,000개를 넘는 메시(`mesh.element_size`에서
-`E-MESH-COUNT`: 풀이마다 강성 행렬을 분해함), 면을 고르지 못하거나 자기 절점이 없는 이름, 그리고 galerkin 자체
+`{"type": "single"}` 아닌 연구, `results.plots`, PyAMG 없는 `"solver": "amg-pcg"`(`E-CONTRACT`). 메시 뒤: 절점 100,000개를 넘는 메시(`mesh.element_size`에서
+`E-MESH-COUNT`: 풀이마다 강성 행렬을 분해함; `"solver": "amg-pcg"`이면 1,500,000개), 면을 고르지 못하거나 자기 절점이 없는 이름, 그리고 galerkin 자체
 거부를 `physics.<n>`에서 그 말 그대로(`E-CONTRACT`).
 
 ## 결과
@@ -98,7 +102,9 @@
 
 요약은 메시 경로, 영역별 재료·부피·εr, 도체별 절점 수와 전위, `corner_nodes_taken_from`, 전위 최소·최대, 가장 큰
 |E|, 도체별 `charge`(C)와 `stored_energy`(J), 그리고 `capacitance_matrix`가 있으면 행렬
-`capacitance`(`unit` F, `values` `[i][j]`), `capacitance_conductors`, `capacitance_ground`, `matrix_layout`을 줍니다. Studio의 3D 실행은 이 문서를 받지 않으며(종류로 거부), 헤드리스로
+`capacitance`(`unit` F, `values` `[i][j]`), `capacitance_conductors`, `capacitance_ground`, `matrix_layout`을 줍니다.
+`"solver": "amg-pcg"`이면 `solver`도 줍니다. `requested`, `path`(`amg-pcg`, 또는 풀이나 행렬의 한 열이라도 분해했으면
+`direct-fallback`), 풀이의 `iterations`와 `last_correction`입니다. Studio의 3D 실행은 이 문서를 받지 않으며(종류로 거부), 헤드리스로
 실행합니다(`results.plots` false).
 
 ## 검증(2026-12-16)
@@ -116,4 +122,6 @@
 ES3-3 오차가 양수라는 것은 정리가 아닙니다. 이산화는 C를 키우지만, 다면체 구는 C를 양쪽으로 당깁니다(안쪽 구가
 작아지면 줄고, 바깥 구가 작아지면 늚). 이 기준은 같은 메시에서 잰 galerkin EC3 측정에 기댑니다.
 
-검증하지 않음: Studio, VTU 내보내기, 설치된 휠, macOS와 Windows, 절점 26,000개를 넘는 메시.
+검증하지 않음: Studio, VTU 내보내기, 설치된 휠, macOS와 Windows, 직접 풀이로 절점 26,000개를 넘는 메시.
+`"solver": "amg-pcg"`로는 절점 1,347,921개, 행렬 도체 둘의 2층 문서가 저장까지 127초와 134초, 6.6 GiB에 끝났습니다(스레드
+하나, 2026-12-23).
