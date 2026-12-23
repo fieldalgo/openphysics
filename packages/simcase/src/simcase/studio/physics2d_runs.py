@@ -76,7 +76,8 @@ ADAPTERS = {"flow2d": "simcase.studio.physics2d_flow", "conjugate2d": "simcase.s
            "acoustics2d": "simcase.studio.physics2d_acoustics",
            "topology2d": "simcase.studio.physics2d_topology",
            "homogenization2d": "simcase.studio.physics2d_homogenization",
-           "actuation2d": "simcase.studio.physics2d_actuation"}
+           "actuation2d": "simcase.studio.physics2d_actuation",
+           "species2d": "simcase.studio.physics2d_species"}
 MAX_DONE, MAX_FAILED = 4, 4
 RUN_PREFIX = "p2d-"
 BUSY = "A 2D physics run is running; wait for it to finish or cancel it."
