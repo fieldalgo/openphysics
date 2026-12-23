@@ -218,6 +218,9 @@ result.save("out/")                               # summary.json, fields.npz, mo
   in size.`), 그 밖의 풀이 거부는 `E-CONTRACT`(`physics.<n>: the thermal.steady3d solve cannot use these
   inputs (<galerkin's sentence>).`)
 
+`"results": {"mesh_check": true}`는 모든 사면체를 여덟으로 나누어 문서를 다시 풀고, 온도가 얼마나 달라졌는지와 메시를 더 곱게 하면 최대
+열유속이 자리 잡을지 알려 줍니다([3D 문서](mesh_check.md#3d-문서)).
+
 ## 결과
 
 `summary.json`의 `result_format`은 `thermal.steady3d-result-v2`, `field_layout`은

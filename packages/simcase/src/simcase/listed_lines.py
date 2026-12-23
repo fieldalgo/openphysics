@@ -61,7 +61,7 @@ class ListedLine:
         return f"the closed line through {place(a)}" if a == b else f"the line from {place(a)} to {place(b)}"
 
     def named(self, place) -> str:
-        return f"{self.place}, {self.where(place)},"
+        return f"{self.place}, {self.where(place)}"
 
     def summary(self) -> dict:
         return {"ends": {"values": [list(e) for e in self.ends], "unit": "m"}, "length": {"value": self.length, "unit": "m"},
