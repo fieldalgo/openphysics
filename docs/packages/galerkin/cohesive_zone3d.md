@@ -75,6 +75,9 @@ of the interface carry no interface traction of their own; the bodies hold them.
   therefore lets the points nearest to their damage surface soften. When every softening point has separated, the response is elastic again and
   displacement control takes over until the next onset. Before 2026-12-23 both cases were left to a singular system of equations whose solution was rounding
   error: on coarse meshes whether the step converged, and to which state, depended on the processor and on the step size.
+- On a mesh with fewer than two elements across the softening zone a dissipation-controlled substep can still pass over an elastic stretch between two
+  onsets and end in another equilibrium. A DCB 19 mm long with 2 mm arms, elements of 2.5 mm and G_c = 300 N/m gives 36.7 N at an
+  opening of 0.3 mm in 1, 2, 3, 4, 6 and 10 load steps; the state on the path carries 53.9 N. The warning about the number of elements appears: do not use such a result.
 - The residual may also be accepted at four rounding units of the summed force magnitudes: after a complete separation the remaining
   force can be too small for a relative tolerance.
 - The dissipated energy of a substep is the mean of the integrals of (K λ²/2) dd at the mode mixity where the point's damage last grew
