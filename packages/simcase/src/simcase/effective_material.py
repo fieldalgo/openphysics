@@ -438,16 +438,19 @@ def _thermal_part(entry, held, thermal, k, summary, where):
 
 def _taken(tree, material):
     """``(material, None)``, or without a ``thermal_conductivity`` of three values that no physics type of ``tree`` reads,
-    and why. A document none of whose types reads an ``orthotropic`` record is refused one."""
-    from .slots import MATERIAL_LISTS, ORTHOTROPIC_TYPES
+    and why. A document none of whose types reads the ``orthotropic`` record of a 3D solid is refused one."""
+    from .slots import MATERIAL_LISTS, ORTHOTROPIC_SOLID_TYPES
     values = material.get("thermal_conductivity")
     physics = tree.get("physics")
     types = {p.get("type") for p in physics.values() if isinstance(p, dict)} if isinstance(physics, dict) else set()
     types = {t for t in types if isinstance(t, str)}
-    if "orthotropic" in material and types and not types & set(ORTHOTROPIC_TYPES):
-        raise HomogenizedMaterialError(f"a document of {', '.join(sorted(types))} does not read the cell's orthotropic "
-                                       f"stiffness; it is read by {', '.join(ORTHOTROPIC_TYPES)}")
-    if not isinstance(values, list) or not types or types & set(MATERIAL_LISTS["thermal_conductivity"]["list_types"]):
+    directional = types & set(MATERIAL_LISTS["thermal_conductivity"]["list_types"])
+    if "orthotropic" in material and types and not types & set(ORTHOTROPIC_SOLID_TYPES):
+        raise HomogenizedMaterialError(
+            f"a document of {', '.join(sorted(types))} does not read the cell's orthotropic stiffness, the record of a 3D "
+            f"solid; it is read by {', '.join(ORTHOTROPIC_SOLID_TYPES)}"
+            + (f". For its conductivity alone, homogenize the cell as {HEAT_3D}" if directional else ""))
+    if not isinstance(values, list) or not types or directional:
         return material, None
     try:
         numbers = [float(v.removesuffix(" W/(m K)")) for v in values]

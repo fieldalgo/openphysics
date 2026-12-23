@@ -3147,7 +3147,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 - **Item** ([As three conductivities](../packages/simcase/homogenization.md#as-three-conductivities)): Check: HK8; Case: the written document is valid, or refused for the missing conductivity; Threshold: all; Measured: **not met in 40 of 42**: they refuse the `orthotropic` record instead
   - **Cause:** "The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values."
-  - **Next action:** not documented
+  - **Next action:** "Since then (post hoc) a stiffness result is refused for every type but the three that read a 3D solid's record, before a document is written."
   - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the written document is valid, or refused for the missing conductivity"
 
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
