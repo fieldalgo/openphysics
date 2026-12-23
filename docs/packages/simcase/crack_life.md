@@ -83,9 +83,9 @@ A surface crack grows in depth a and along the surface to a half length c, at ra
 
 **`surface_growth_ratio` is β, and you must give it.** A crack grows more slowly at the surface than K alone says. Newman and Raju use β = 0.9 for R ≤ 0 and 0.9 + 0.2 R² − 0.1 R⁴ for R ≥ 0 [2], R being the ratio of the lowest to the highest load. They fitted it to tests of aluminium alloys, so there is no default that would be right for every material. 1 means no correction. The summary also gives the life with 1.
 
-**K_B is an extrapolation.** K has no value at a free surface. The run leaves out the vertex there and the one next to it, divides K_I at the others by (r² cos²φ + sin²φ)^(1/4) with r = a/c (φ is the parametric angle, 0 at the surface), fits a quadratic in sin φ and reads it at φ = 0. The form is that of Newman and Raju's equation. So agreement with their equation shows that K follows its shape and size. It is no independent evidence of K at the surface. The value also leans on one vertex: 1 % on K_I at the used vertex nearest to the surface moves K_B by about 3.4 % at h = a/10 and 1.8 % at a/14, which at m = 3 is 10 % and 5 % on the rate there. The log and the summary give this for your run, and the life with K_B 5 % lower and higher.
+**K_B is an extrapolation.** K has no value at a free surface. The run leaves out the vertex there and the one next to it, divides K_I at the others by (r² cos²φ + sin²φ)^(1/4) with r = a/c (φ is the parametric angle, 0 at the surface), fits a quadratic in sin φ and reads it at φ = 0. The form is that of Newman and Raju's equation. So agreement with their equation shows that K follows its shape and size. It is no independent evidence of K at the surface. The value also leans on one vertex: 1 % on K_I at the used vertex nearest to the surface moves K_B by about 3.4 % at h = a/10 and 1.8 % at a/14, which at m = 3 is 10 % and 5 % on the rate there. The log and the summary give this for your run, and the life with K_B 5 % lower and higher, both in the growth and against the toughness. For a whole crack K_B is the mean of its two ends. If the ends differ by more than 5 %, as they do when the crack is off the middle of the width, the run is refused; a smaller difference is told.
 
-**How the path is found.** From each depth to the next the run solves twice (Heun's method). Three more solves with c 5 % longer, at the first, middle and last depth, measure how K depends on c. With these K the path and the life are integrated again in small steps, without more solves. The default of 6 depths takes 13 solves besides the first, so a run takes minutes: about 15 at h = a/10 on one thread.
+**How the path is found.** From each depth to the next the run solves twice (Heun's method). A crack deeper than it is wide (a/c above 1) grows many times faster along the surface than in depth at first. There the run shortens its steps, so that c changes by a factor of about e^0.5 = 1.65 at most, and solves more depths than `crack_length_count`. The depth may be up to 3 c at the start; deeper ones are refused. Three more solves with c 5 % longer, at the first, middle and last depth, measure how K depends on c. With these K the path and the life are integrated again in small steps, without more solves. The default of 6 depths takes 13 solves besides the first, so a run takes minutes: about 15 at h = a/10 on one thread. A deep narrow crack takes up to about twice as many. The run warns when leaving out every other solved depth changes the life or c by more than 1 %; raise `crack_length_count` then.
 
 Not taken with a surface crack: `threshold_stress_intensity_range` (it could stop the crack at the surface and not in depth, and the shape would depend on the load) and `walker_exponent` (β already holds the load ratio), and histories whose cycles have different load ratios. A toughness ends the growth where the larger of K_A and K_B reaches it, and `ends_at` says at which point. If the crack reaches a side of the box along the surface, the run stops and names the depth.
 
@@ -93,6 +93,7 @@ Not taken with a surface crack: `threshold_stress_intensity_range` (it could sto
 
 [1] J. C. Newman, Jr., I. S. Raju, *Analyses of Surface Cracks in Finite Plates Under Tension or Bending Loads*, NASA TP-1578 (1979), appendix A. [NTRS 19800005257](https://ntrs.nasa.gov/citations/19800005257)
 [2] J. C. Newman, Jr., I. S. Raju, *Prediction of Fatigue Crack-Growth Patterns and Lives in Three-Dimensional Cracked Bodies*, NASA TM-85787 (1984), equations (3), (4) and (7). [NTRS 19840014911](https://ntrs.nasa.gov/citations/19840014911)
+[3] J. C. Newman, Jr., I. S. Raju, *Stress-Intensity Factor Equations for Cracks in Three-Dimensional Finite Bodies*, NASA TM-83200 (1981), equations (2), (11), (13) and (22) to (25), used in the validation only.
 
 ## Results
 
@@ -146,12 +147,18 @@ Registered on 2026-12-23, before the implementation. Tests: `tests/simcase/test_
 | S8 | refusals; the path from 1e-9 to 1e3 m | all; 1e-9 | holds |
 | S9 | cracks across the width and circles are as before | identical | identical |
 | S10 | with the equation's K, the life for K_B 5 % lower and higher and for β = 1, against direct integration | 10 % of the change | 4.0 % |
+| S11 | the path alone for a/c = 1.7, 2.2 and 2.8 at the start, m = 3, 3.5 and 4, a/t from 0.15 and 0.3 to 0.8, β = 0.9 and 1 | as S3 | c 0.03 %, life 0.13 % |
+| S12 | S10 where the surface reaches the toughness first, a/c = 0.8, 1 and 1.5 | 10 % of the change | 4.0 % |
+| S13 | a whole crack whose ends differ by more than 5 % | refused | 0.02 and 3.8 % taken and told, 7.3 % refused |
+| S14 | the run against the path of the equation, a/c = 2.5 at the start, a/t 0.25 to 0.7, m = 4, h = c/9 | c 5 %, life 22 % | c +3.2 %, life −0.7 % |
 
 **Two rules were changed after the registration.** The first rule for K_B (a quadratic in φ up to π/8) was dropped before any K was computed: too few vertices lie there, and it misses even the equation's own values by up to 13 %. Integrating the path again on the solved K was added after S3 missed its threshold with Heun's method alone, and before S4 was run.
 
+**S11 to S14 were added after an independent review**, and their thresholds were set before the corrected code was measured. Before, a crack with a/c = 2.5 and m = 4 was given a life up to 136 % too long, and the band for K_B left out that another K_B reaches the toughness at another depth. The equation of [3] that serves as K holds for a/c up to 2; beyond that S11 checks the integration only.
+
 **S4 shows where K_B is weakest.** At the last depth, a/t = 0.6, it is 4.3 % above the equation. At the five before it is within 1.7 %.
 
-Each of these faults, put in on purpose, fails a test: β left out or taken outside the power, K_A and K_B exchanged, c or a/c kept, the vertex next to the surface used, different load ratios or a depth above 0.8 of the thickness taken, K's dependence on c left out, a band of the wrong width, the toughness at the surface ignored.
+Each of these faults, put in on purpose, fails a test: β left out or taken outside the power, K_A and K_B exchanged, c or a/c kept, the vertex next to the surface used, different load ratios or a depth above 0.8 of the thickness taken, K's dependence on c left out, a band of the wrong width or without the toughness, the toughness at the surface ignored, long steps left as they are, one end of a whole crack used for both, mixed modes taken, an estimate that is always zero.
 
 ## Limits
 
@@ -163,5 +170,5 @@ Each of these faults, put in on purpose, fails a test: β left out or taken outs
 python -m pytest -q -m "not slow" tests/simcase/test_crack_life.py     # about 35 seconds
 python -m pytest -q -s -m slow tests/simcase/test_crack_life.py        # about 4 minutes
 python -m pytest -q -m "not slow" tests/simcase/test_surface_crack_life.py     # about a minute
-python -m pytest -q -s -m slow tests/simcase/test_surface_crack_life.py        # about 30 minutes
+python -m pytest -q -s -m slow tests/simcase/test_surface_crack_life.py        # about an hour
 ```

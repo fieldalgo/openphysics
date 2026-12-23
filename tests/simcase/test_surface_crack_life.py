@@ -5,6 +5,7 @@ registered before the results (docs/packages/simcase/crack_life.md, "Surface cra
 row and prints what it measured. ``EQUATION`` is Newman and Raju's K_I in place of the finite-element one."""
 import copy
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -13,15 +14,23 @@ from scipy.integrate import solve_ivp
 from simcase import Document, crack_life, run, surface_crack_life as sl
 from simcase.mechanics_crack3d import newman_raju
 from test_crack_life import HERE, LAW, refused
-from test_mechanics_crack3d import surface
+from test_mechanics_crack3d import PULL, document, surface
 
 RATIO = 0.9
 THICK, WIDE = 1.0, 10.0                                        # thickness and half width of EQUATION's plate
 CASES = [(1.0, 0.2, 0.9), (0.4, 0.2, 0.9)]                      # a / c and a / t at the start, beta
 
 
-def EQUATION(a, c):
-    return tuple(1e6 * newman_raju(a, c, THICK, WIDE, np.array([np.pi / 2, 0.0])))
+def EQUATION(a, c, t=THICK, b=WIDE):
+    """(K_A, K_B). For a > c equations (2b), (11), (13) and (22)-(25) of NASA TM-83200; the authors give them for
+    a / c <= 2, and beyond that they only serve as some smooth K."""
+    if a <= c:
+        return tuple(1e6 * newman_raju(a, c, t, b, np.array([np.pi / 2, 0.0])))
+    r, d = c / a, a / t
+    m = np.sqrt(r) * (1 + 0.04 * r) + 0.2 * r ** 4 * d ** 2 - 0.11 * r ** 4 * d ** 4
+    width = np.sqrt(1 / np.cos(np.pi * c / (2 * b) * np.sqrt(d)))
+    k = 1e6 * m * width * np.sqrt(np.pi * a / (1 + 1.464 * r ** 1.65))
+    return float(k * np.sqrt(r)), float(k * (1.1 + 0.35 * r * d ** 2))
 
 
 def law(power=3.0, load=(0.0, 1.0)):
@@ -29,9 +38,9 @@ def law(power=3.0, load=(0.0, 1.0)):
                 reference_stress_intensity_range=1e6, paris_exponent=power)
 
 
-def grown(doc, final="1.1 m", count=3, load=(0, 1), periodic=True, ratio=RATIO, **constants):
+def grown(doc, final="1.1 m", count=3, load=(0, 1), periodic=True, ratio=RATIO, law=LAW, **constants):
     data = copy.deepcopy(doc.data)
-    data["materials"]["steel"].update({**LAW, **constants})
+    data["materials"]["steel"].update({**law, **constants})
     data["results"] = {"crack_growth": {"final_crack_length": final, "crack_length_count": count,
                                         "load_factor": load if isinstance(load, dict) else list(load), "periodic": periodic,
                                         **({} if ratio is None else {"surface_growth_ratio": ratio})}}
@@ -76,52 +85,104 @@ def test_the_surface_value_follows_the_shape_and_size_of_the_equation(ac, at):
 
 # ---- S3, S7 and S10 with the equation's K: the path alone -------------------------------------------------------------
 
-def direct(ac, at, ratio, last=0.8, power=3.0):
-    """(final c, repeats) by an integrator of its own."""
+def direct(ac, at, ratio, last=0.8, power=3.0, surface=1.0, toughness=None, t=THICK, b=WIDE):
+    """(final c, repeats) by an integrator of its own, with K_B times ``surface``, up to ``toughness``."""
     def rate(x, y):
         a, c = np.exp(x), np.exp(y[0])
-        deepest, at_surface = EQUATION(a, c)
-        return [a / c * (ratio * at_surface / deepest) ** power, a / (1e-11 * (deepest / 1e6) ** power)]
-    out = solve_ivp(rate, (np.log(at), np.log(last)), [np.log(at / ac), 0.0], rtol=1e-10, atol=1e-10, method="DOP853")
+        deepest, at_surface = EQUATION(a, c, t, b)
+        return [a / c * (ratio * surface * at_surface / deepest) ** power, a / (1e-11 * (deepest / 1e6) ** power)]
+
+    def broken(x, y):
+        deepest, at_surface = EQUATION(np.exp(x), np.exp(y[0]), t, b)
+        return max(deepest, surface * at_surface) - toughness
+    broken.terminal = True
+    out = solve_ivp(rate, (np.log(at), np.log(last)), [np.log(at / ac), 0.0], rtol=1e-10, atol=1e-10, method="LSODA",
+                    events=None if toughness is None else broken)
     return np.exp(out.y[0, -1]), out.y[1, -1]
 
 
-def path(ac, at, ratio, count=6, last=0.8, power=3.0):
-    """(final c, repeats) for the ratios asked, as ``sl.grow`` finds them, on ``count`` solved depths; and Heun's c."""
-    a, start = at * (last / at) ** (np.arange(count) / (count - 1)), at / ac
-    c, deepest, at_surface = sl.heun(EQUATION, a, start, ratio, power)
-    three = [0, (count - 1) // 2, count - 1]
-    powers = [[np.log(new / old) / np.log1p(sl.NUDGE) for new, old in zip(
-        EQUATION(a[i], c[i] * (1 + sl.NUDGE)), (deepest[i], at_surface[i]))] for i in three]
-    near = sl.NearPath(a, c, deepest, at_surface, a[three], powers)
-
-    def on(factor):
-        _a, half, life, _where = sl.integrate(near, a, start, ratio * factor, power, law(power), None)
-        return half[-1], life.repeats_to_end
-    return on, c[-1]
+def path(ac, at, ratio, count=6, last=0.8, power=3.0, toughness=None):
+    """What ``sl.grow`` finds with the equation's K."""
+    depths = at * (last / at) ** (np.arange(count) / (count - 1))
+    depths[-1] = last
+    return sl.path_and_life(EQUATION, depths, at / ac, ratio, law(power), toughness)
 
 
 @pytest.mark.parametrize("ac, at, ratio", [*CASES, (0.6, 0.2, 1.0)])
 def test_the_path_against_another_integrator(ac, at, ratio):
     """S3: 0.5 % on c and 1 % on the life at the default count of depths."""
     c, repeats = direct(ac, at, ratio)
-    on, heun = path(ac, at, ratio)
-    errors = np.array(on(1.0)) / (c, repeats) - 1
-    print(f"\nS3 a/c = {ac}: c {100 * errors[0]:.3f} %, life {100 * errors[1]:.3f} %; Heun alone c {100 * (heun / c - 1):.2f} %")
+    found = path(ac, at, ratio)
+    errors = found["path_surface_half_length"][-1] / c - 1, found["life"].repeats_to_end / repeats - 1
+    print(f"\nS3 a/c = {ac}: c {100 * errors[0]:.3f} %, life {100 * errors[1]:.3f} %; Heun alone c "
+          f"{100 * (found['surface_half_length'][-1] / c - 1):.2f} %")
     assert abs(errors[0]) <= 0.005 and abs(errors[1]) <= 0.01
-    coarse, fine = (abs(path(ac, at, ratio, n)[1] / c - 1) for n in (11, 21))
+    coarse, fine = (abs(path(ac, at, ratio, n)["surface_half_length"][-1] / c - 1) for n in (11, 21))
     assert np.log2(coarse / fine) >= 1.8
+
+
+@pytest.mark.parametrize("ac", [1.7, 2.2, 2.8])
+@pytest.mark.parametrize("power", [3.0, 3.5, 4.0])
+def test_a_crack_deeper_than_wide(ac, power):
+    """S11: the surface grows many times faster than the depth at first. The thresholds of S3; and where the error is
+    above 1 %, the estimate is no smaller."""
+    for at in (0.15, 0.3):
+        for ratio in (0.9, 1.0):
+            c, repeats = direct(ac, at, ratio, power=power)
+            found = path(ac, at, ratio, power=power)
+            errors = found["path_surface_half_length"][-1] / c - 1, found["life"].repeats_to_end / repeats - 1
+            estimate = abs(found["others"]["every other depth"] / found["life"].repeats_to_end - 1)
+            print(f"\nS11 a/c = {ac}, a/t = {at}, m = {power}, beta = {ratio}: {len(found['crack_length'])} depths, c "
+                  f"{100 * errors[0]:.3f} %, life {100 * errors[1]:.3f} % (estimate {100 * estimate:.2g} %)")
+            assert abs(errors[0]) <= 0.005 and abs(errors[1]) <= 0.01
+            assert abs(errors[1]) <= max(0.01, estimate)
+            assert np.diff(np.log(found["surface_half_length"])).max() <= 1.2 * sl.LARGEST_STEP
+
+
+def test_the_estimate_leaves_out_every_other_depth():
+    a = np.array([0.2, 0.3, 0.45, 0.65, 0.8])
+    found = sl.path_and_life(EQUATION, a, 0.2, RATIO, law(), None)
+    assert np.array_equal(found["crack_length"], a)                                    # no step had to be shortened
+    keep = [0, 2, 4]
+    near = sl.NearPath(a[keep], *(found[k][keep] for k in ("surface_half_length", "deepest_stress_intensity_factor",
+                                                           "surface_stress_intensity_factor")),
+                       found["sensitivity_depth"], found["sensitivity"])
+    _a, half, life, _where = sl.integrate(near, a, 0.2, RATIO, 3.0, law(), None)
+    assert found["others"]["every other depth"] == life.repeats_to_end != found["life"].repeats_to_end
+    assert found["half_length_change"] == abs(half[-1] / found["path_surface_half_length"][-1] - 1) > 0
+
+
+def test_too_many_steps_are_refused(monkeypatch):
+    monkeypatch.setattr(sl, "MOST_DEPTHS", 8)
+    refused(lambda: path(2.8, 0.15, 1.0, power=4.0), "E-DOMAIN", HERE, "8 depths are solved", "Start from a longer crack")
 
 
 @pytest.mark.parametrize("ac, at, ratio", CASES)
 def test_the_band_of_the_surface_value(ac, at, ratio):
     """S10: what K at the surface moves the life by, against direct integration: 10 % of the change."""
-    on, _heun = path(ac, at, ratio)
-    base, exact = on(1.0)[1], direct(ac, at, ratio)[1]
-    for factor in (0.95, 1.05, 1 / ratio):
-        found, wanted = on(factor)[1] / base - 1, direct(ac, at, ratio * factor)[1] / exact - 1
-        print(f"\nS10 a/c = {ac}, K_B x {factor:.3f}: {100 * found:.2f} % against {100 * wanted:.2f} %")
-        assert found == pytest.approx(wanted, rel=0.1)
+    found, exact = path(ac, at, ratio), direct(ac, at, ratio)[1]
+    for name, surface, beta in (("surface K lower", 0.95, ratio), ("surface K higher", 1.05, ratio),
+                                ("no correction", 1.0, 1.0)):
+        told = found["others"][name] / found["life"].repeats_to_end - 1
+        wanted = direct(ac, at, beta, surface=surface)[1] / exact - 1
+        print(f"\nS10 a/c = {ac}, {name}: {100 * told:.2f} % against {100 * wanted:.2f} %")
+        assert told == pytest.approx(wanted, rel=0.1)
+
+
+@pytest.mark.parametrize("ac", [0.8, 1.0, 1.5])
+@pytest.mark.parametrize("level", [1.25, 1.6, 2.0])
+def test_the_band_where_the_surface_reaches_the_toughness(ac, level):
+    """S12: the toughness is ``level`` times K_B at the start. A changed K_B also reaches it elsewhere; without
+    correction the shape changes and the K that is compared with the toughness does not."""
+    toughness = level * EQUATION(0.2, 0.2 / ac)[1]
+    found, exact = path(ac, 0.2, RATIO, toughness=toughness), direct(ac, 0.2, RATIO, toughness=toughness)[1]
+    assert found["ends_at"] == "surface" and found["life"].repeats_to_end == pytest.approx(exact, rel=0.01)
+    for name, surface, beta in (("surface K lower", 0.95, RATIO), ("surface K higher", 1.05, RATIO),
+                                ("no correction", 1.0, 1.0)):
+        told = found["others"][name] / found["life"].repeats_to_end - 1
+        wanted = direct(ac, 0.2, beta, surface=surface, toughness=toughness)[1] / exact - 1
+        print(f"\nS12 a/c = {ac}, {level}, {name}: {100 * told:.2f} % against {100 * wanted:.2f} %")
+        assert told == pytest.approx(wanted, rel=0.1, abs=1e-4)
 
 
 def test_the_toughness_may_be_reached_at_the_surface_first():
@@ -166,6 +227,34 @@ def test_a_surface_crack_against_the_path_of_the_equation():
     print(f"\nS4 c {100 * errors[0]:.2f} %, life {100 * errors[1]:.2f} %; a/c at the end {3 / c[-1]:.3f}; K_B "
           f"{np.round(100 * (g.surface_stress_intensity_factor / [k(x, y)[1] for x, y in zip(g.crack_length, g.surface_half_length)] - 1), 2)} %")
     assert abs(errors[0]) <= 0.05 and abs(errors[1]) <= 0.16
+
+
+@pytest.mark.slow
+def test_a_deep_narrow_crack_against_the_path_of_the_equation():
+    """S14: a/c = 2.5, a/t from 0.25 to 0.7, m = 4: 5 % on c and 22 % on the life."""
+    t, b = 4.0, 8.0
+    g = run(grown(surface(c=0.4, t=t, b=b, h=0.045), final="2.8 m", count=6, law={**LAW, "paris_exponent": 4}),
+            verbose=False).growth
+    c, repeats = direct(2.5, 1.0, RATIO, last=2.8, power=4.0, t=t, b=b)
+    errors = g.path_surface_half_length[-1] / c - 1, g.life.repeats_to_end / repeats - 1
+    print(f"\nS14 {len(g.crack_length)} depths, {g.solves} solves: c {100 * errors[0]:.2f} %, life {100 * errors[1]:.2f} % "
+          f"(estimate {100 * g.interval_estimate:.2g} %)")
+    assert abs(errors[0]) <= 0.05 and abs(errors[1]) <= 0.22
+
+
+@pytest.mark.slow
+def test_a_crack_off_the_middle_of_the_width():
+    """S13: a semicircle nearer to one side, whose ends differ more the nearer it is."""
+    crack = dict(shape="elliptical", normal="z", position=(1.0, 0, 0), semi_axes={"x": 1.0, "y": 1.0})
+    apart = []
+    for side in (6.0, 2.6, 2.3):
+        doc = document(crack, ((-4.0, 0, -4), (side, 2.5, 4)), min(0.1, 0.07 * (side - 1)), {}, PULL)
+        front = run(doc, verbose=False).front
+        apart.append(sl.two_points(front, (1.0, 0, 0), 1, 0, 1.0, 1.0, crack_life.vertices_used(front))[3])
+    print(f"\nS13 {np.round(100 * np.array(apart), 2)} %")
+    assert apart[0] < 0.005 < apart[1] < crack_life.EVEN < apart[2]
+    refused(lambda: crack_life.grow(grown(doc), SimpleNamespace(front=front), [], None), "E-DOMAIN", HERE,
+            "at the two ends")
 
 
 @pytest.mark.slow
@@ -232,9 +321,10 @@ def test_the_log_the_summary_and_the_files(grew, tmp_path):
     assert s["repeats_to_end_without_surface_correction"]["value"] < n
     near = sl.NearPath(g.crack_length, g.surface_half_length, g.deepest_stress_intensity_factor,
                        g.surface_stress_intensity_factor, g.sensitivity_depth, g.sensitivity)
-    for name, factor in (("with_surface_k_lower", 0.95 * RATIO), ("with_surface_k_higher", 1.05 * RATIO),
-                         ("without_surface_correction", 1.0)):
-        life = sl.integrate(near, g.crack_length, 1.0, factor, 3.0, law(), None)[2]
+    for name, model, beta in (("with_surface_k_lower", near.with_surface(0.95), RATIO),
+                              ("with_surface_k_higher", near.with_surface(1.05), RATIO),
+                              ("without_surface_correction", near, 1.0)):
+        life = sl.integrate(model, g.crack_length, 1.0, beta, 3.0, law(), None)[2]
         assert s["repeats_to_end_" + name]["value"] == pytest.approx(life.repeats_to_end, rel=1e-12), name
     assert "no independent value" in s["surface_stress_intensity_factor_note"] and "no independent value" in log
     assert "semi-ellipse" in s["assumption"] and s["assumption"] in log and "aluminium" in s["surface_growth_ratio_note"]
@@ -253,6 +343,7 @@ def test_the_log_the_summary_and_the_files(grew, tmp_path):
     (lambda: grown(small(), ratio=None), "E-KEY-MISSING", "surface_growth_ratio",
      ("0.9 is", "0.9 + 0.2 R^2 - 0.1 R^4", "aluminium", "1 means no correction")),
     (lambda: grown(small(), final="1.69 m"), "E-DOMAIN", "final_crack_length", ("0.8 of the thickness",)),
+    (lambda: grown(small(c=0.33), "1.1 m"), "E-DOMAIN", HERE, ("3.03 times as deep", "up to 3 times")),
     (lambda: grown(small(), final="0.9 m"), "E-DOMAIN", "final_crack_length", ("above the crack's own length",)),
     (lambda: grown(small(), load={"values": [0, 1, 0.5, 1]}), "E-CONTRACT", "load_factor", ("one load ratio",)),
     (lambda: grown(small(), threshold_stress_intensity_range="1 MPa m^(1/2)"), "E-CONTRACT",
@@ -278,12 +369,69 @@ def test_histories_of_one_load_ratio():
 def test_a_path_out_of_the_box_and_loads_that_close_the_crack_are_refused(grew):
     never = lambda *_a: pytest.fail("solved")
     # K_B is overstated by a factor of 3, so the crack runs along the surface into the side
-    refused(lambda: crack_life.grow(grown(small(), final="1.5 m", ratio=3.0), grew, [], never), "E-DOMAIN", HERE,
+    refused(lambda: crack_life.grow(grown(small(b=1.4, h=0.1), final="1.5 m", ratio=3.0), grew, [], never), "E-DOMAIN", HERE,
             "at the depth", "the half length at the surface is")
     front = copy.copy(grew.front)
     object.__setattr__(front, "opening_stress_intensity_factor", -front.opening_stress_intensity_factor)
     closed = type("Run", (), {"front": front})
     refused(lambda: crack_life.grow(grown(small()), closed, [], never), "E-DOMAIN", HERE, "close the crack")
+
+
+def _semicircle(k, tilt=0.0):
+    """The front of a whole semicircular crack of radius 1 (depth along y) with K_I ``k`` along it, higher by the part
+    ``tilt`` at the end x > 0 and lower at the other."""
+    angle = np.pi * np.arange(17) / 16
+    ends = np.isin(np.arange(17), [0, 16])
+    opening = k * (1 + tilt * np.cos(angle))
+    opening[ends] = np.nan
+    return SimpleNamespace(position=np.column_stack([np.cos(angle), np.sin(angle), 0 * angle]), front_end=ends,
+                           on_symmetry_plane=np.zeros(17, bool), opening_stress_intensity_factor=opening[None],
+                           sliding_stress_intensity_factor=0 * opening[None],
+                           tearing_stress_intensity_factor=0 * opening[None])
+
+
+def test_both_ends_of_a_whole_crack_count():
+    """The K_I at the surface is the mean of the two ends, and their difference is told."""
+    front = _semicircle(2e6, 0.02)
+    half = lambda side: np.flatnonzero((side * front.position[:, 0] > 1e-9) | (np.arange(17) == 8))
+    used = crack_life.vertices_used(front)
+    ends = []
+    for side in (1, -1):
+        i = [v for v in half(side) if used[v]]
+        ends.append(sl.surface_opening(np.arcsin(np.clip(front.position[i, 1], 0, 1)),
+                                       front.opening_stress_intensity_factor[0][i], 1.0)[0])
+    assert ends[0] > 1.005 * ends[1]
+    deepest, mean, _pull, apart = sl.two_points(front, (0, 0, 0), 1, 0, 1.0, 1.0, used)
+    assert deepest == pytest.approx(2e6, rel=1e-12) and mean == pytest.approx(np.mean(ends), rel=1e-12)
+    assert mean == pytest.approx(2e6, rel=1e-12) and apart == pytest.approx(0.04, rel=1e-9)       # 2 % up, 2 % down
+
+
+def test_ends_that_grow_at_other_rates_and_mixed_modes_are_refused(monkeypatch):
+    """S13, and K_II and K_III, on a made front: the crack in the middle of a whole plate."""
+    doc = grown(small(half=False))
+    solve = lambda *_a: pytest.fail("solved")
+    refused(lambda: crack_life.grow(doc, SimpleNamespace(front=_semicircle(2e6, 0.026)), [], solve), "E-DOMAIN", HERE,
+            "at the two ends", "middle of the width")
+    for mode in ("sliding", "tearing"):
+        for part, words in ((0.06, "K_II or K_III reaches 6 %"), (0.04, "solved")):
+            front = _semicircle(2e6)
+            getattr(front, mode + "_stress_intensity_factor")[0][5] = -part * 2e6
+            run_ = SimpleNamespace(front=front)
+            if part > 0.05:
+                refused(lambda: crack_life.grow(doc, run_, [], solve), "E-DOMAIN", HERE, words)
+            else:
+                with pytest.raises(pytest.fail.Exception, match=words):
+                    crack_life.grow(doc, run_, [], solve)
+
+
+def test_a_large_estimate_is_warned_about(grew):
+    g = copy.copy(grew.growth)
+    assert g.warnings == [] or g.interval_estimate > sl.ESTIMATE_WARNED
+    g.others = {**g.others, "every other depth": 1.02 * g.life.repeats_to_end}
+    told, = g.warnings
+    assert "changes by 2 %" in told and "crack_length_count" in told
+    g.others, g.half_length_change = {**g.others, "every other depth": g.life.repeats_to_end}, 0.02
+    assert "the half length by 2 %" in g.warnings[0]
 
 
 def test_lengths_scale_out_of_the_path():
