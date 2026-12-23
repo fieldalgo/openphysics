@@ -286,7 +286,8 @@ def split_corner_tetrahedra(mesh, tags):
                    np.concatenate([tets[keep], np.array(added_tets, dtype=int)]),
                    regions=np.concatenate([regions[keep], np.array(added_regions, dtype=regions.dtype)]),
                    region_names=list(mesh.region_names),
-                   tagged_faces={k: np.array(v, copy=True) for k, v in mesh.tagged_faces.items()})
+                   tagged_faces={k: np.array(v, copy=True) for k, v in mesh.tagged_faces.items()},
+                   interior_faces={k: np.array(v, copy=True) for k, v in mesh.interior_faces.items()})
     return split, int(len(corner))
 
 

@@ -1499,6 +1499,8 @@
     "tests/simcase/test_electrochemistry_solid_start.py": 3.0,
     "tests/simcase/test_electrochemistry_start_review.py": 25.4,
     "tests/simcase/test_electrochemistry_step_halving.py": 69.1,
-    "tests/simcase/test_richards2d_resolution.py": 466.3
+    "tests/simcase/test_richards2d_resolution.py": 466.3,
+    "tests/galerkin/test_mesh3d_interior_faces.py": 1.0,
+    "tests/simcase/test_interior_faces_kept.py": 1.5
   }
 }

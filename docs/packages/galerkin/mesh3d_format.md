@@ -52,9 +52,23 @@ The rules are those of meshine's `TetMesh` contract
    that `OUTWARD_FACES` reads from its positively oriented tetrahedron.
 4. **Node sets agree with faces.** `boundary` has the same tags as the faces and
    each set is the unique node list of its faces.
+5. **Named interior faces** ([below](#named-faces-inside-the-mesh)) lie between two tetrahedra each, are
+   named once, and their names are not exterior tags. This holds with or without tagged exterior faces.
 
 Edges on a wall are derived from the faces, never from node membership: an edge
 joining two wall nodes can cross the interior.
+
+## Named faces inside the mesh
+
+`Mesh3D(..., interior_faces={name: (F, 3)})` names faces inside the mesh, for example a thin plate. The two
+tetrahedra of a face may be of one region or of two, which `interfaces` cannot hold: it has one face set per pair of
+different regions. The winding is free; side 1 of a face is the tetrahedron it points out of.
+
+- `QuadraticMesh3D` has them as `(F, 6)`, corners then edge midpoints. Adaptive refinement, `mirror_octant_cell`,
+  `region_submesh_3d` (the faces with a kept region on both sides) and the copies that solvers put in their results keep them.
+- `write_msh` refuses a mesh with `interior_faces`, since `read_msh` does not read a surface inside one region and the
+  names would be lost.
+- This is not the `interior_faces` of gmshio's meshes in the table above, which `from_mesher` stores as `interfaces`.
 
 ## Exterior faces on large meshes
 
