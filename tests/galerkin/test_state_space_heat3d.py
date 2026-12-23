@@ -459,3 +459,20 @@ def test_a_tight_tolerance_is_reached_and_kept():
     assert model.estimated_relative_error.max() <= 1e-7
     full = full_response(40, [2 * np.pi * EDGE])[0][0, 0, 0]
     assert abs(model.frequency_response(frequency=EDGE)[0, 0, 0] - full) <= 1e-6 * abs(full)
+
+
+@pytest.mark.parametrize("failure", [SystemError("gstrf was called with invalid arguments"), MemoryError()])
+def test_a_body_too_large_for_the_memory_is_refused_by_name(monkeypatch, failure):
+    def full(*args, **options):
+        raise failure
+    monkeypatch.setattr("galerkin._state_space3d.splu", full)
+    with pytest.raises(MemoryError, match=r"not enough memory to factor the 189 equations of this mesh: .* roughly .* GiB.*fewer cells"):
+        slab(20)
+
+
+def test_another_error_of_the_factorization_is_not_called_memory(monkeypatch):
+    def broken(*args, **options):
+        raise SystemError("something else")
+    monkeypatch.setattr("galerkin._state_space3d.splu", broken)
+    with pytest.raises(SystemError, match="something else"):
+        slab(20)
