@@ -64,7 +64,7 @@ def test_one_free_dof_consistent_mass_and_material_scaling():
         np.testing.assert_allclose(abs(result.mass_normalized_displacement[0, 0, 0]), np.sqrt(60/density))
         assert np.count_nonzero(result.mass_normalized_displacement) == 1
         assert result.units == {"frequency": "Hz", "mass_normalized_displacement": "1/kg^(1/2)",
-                                "relative_residual": "1", "relative_rounding_bound": "1"}
+                                "relative_residual": "1", "relative_rounding_estimate": "1"}
 
 
 @pytest.mark.parametrize("override, message", [
