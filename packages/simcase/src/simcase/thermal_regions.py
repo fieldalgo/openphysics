@@ -663,17 +663,18 @@ def region_result_versions_03(doc):
     return RESULT_FORMAT_03, FIELD_LAYOUT_03
 
 
-def build_region_mesh_03(doc, limits=None):
+def build_region_mesh_03(doc, limits=None, periodic=None):
     """The 0.3 ``build_region_mesh``: the region mesh of the document's hand-off (``handoff_03``)
     in SI metres, its region materials and the diagnostic triangulation. The mesher's findings
-    reach the document as coded diagnostics (``mesh_diagnostics_03``)."""
+    reach the document as coded diagnostics (``mesh_diagnostics_03``). ``periodic`` is meshine's:
+    the pairs of domain sides that shall carry the same nodes."""
     h = handoff_03(doc)
-    meshed = build_region_mesh(h, limits)
+    meshed = build_region_mesh(h, limits, periodic)
     mesh_diagnostics_03(doc, component_03(doc)[0], h.notes)
     return meshed
 
 
-def build_region_mesh(doc, limits=None):
+def build_region_mesh(doc, limits=None, periodic=None):
     """meshine mesh in SI metres with named regions and box-side tags, of the region view of a
     format 0.3 document (``handoff_03``; ``build_region_mesh_03`` takes the document itself).
 
@@ -682,13 +683,13 @@ def build_region_mesh(doc, limits=None):
     as max_points, and compares the exact node and triangle counts after meshing; each
     check whose limit is None is skipped, and without limits the mesh is made exactly as
     before."""
-    mesh, region_materials, tri, _canonical = region_mesh_um(doc, limits)
+    mesh, region_materials, tri, _canonical = region_mesh_um(doc, limits, periodic)
     # Keep the diagnostic triangulation in the component's length unit, as before.
     tri = replace(tri, nodes=views.from_micrometres(tri.nodes, doc.length_unit))
     return mesh, region_materials, tri
 
 
-def region_mesh_um(doc, limits=None):
+def region_mesh_um(doc, limits=None, periodic=None):
     """``build_region_mesh`` with the meshine mesh as generated, in micrometres, and the
     micrometre frame it was generated from (whose ``geometry_complex`` is the meshed complex of
     a version 1 block). The galerkin mesh's nodes are the meshine mesh's, in the same order."""
@@ -702,8 +703,11 @@ def region_mesh_um(doc, limits=None):
     canonical = grid.canonical
     if limits is None:
         domain, namer, region_materials = build_domain(canonical)
+        paired = {} if periodic is None else {'periodic': periodic}
         tri = generate(domain, namer, min_angle=grid.minimum_angle_deg, candidate_order=MESH_ORDER,
-                       **_grading(canonical))
+                       **_grading(canonical), **paired)
+    elif periodic is not None:
+        raise ValueError('region_mesh_um: periodic sides are not meshed under limits')
     else:
         tri, region_materials = _limited_mesh(grid, limits, generate)
     # the frame is made fresh for this mesh: its notes are the mesher's findings on it
