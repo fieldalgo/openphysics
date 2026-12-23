@@ -20,8 +20,9 @@ for solid in slender_solids(mesh, prescribed_displacement=clamp):
 다음 풀이 함수는 이것을 스스로 불러, 가장 나쁜 고체에 대해 `LinearTetrahedraLockingWarning`(4절점)이나 `CoarseThinPlateWarning`(10절점)을
 부른 자리에서 한 번 냅니다: `solve_elasticity_3d`, `solve_thermoelasticity_3d`, `solve_thermoelasticity_history_3d`,
 `solve_structural_modes_3d`, `solve_structural_harmonic_3d`, `solve_structural_transient_3d`, `solve_random_vibration_3d`,
-`solve_response_spectrum_3d`. `ThermoelasticOperator3D`는 만들 때 한 번, `solve_elasticity_adaptive_3d`는 마지막 메시에 대해 냅니다. `solve_linear_buckling_3d`와 `solve_prestressed_modes_3d`는 예응력을 구하는 정적 풀이에서 냅니다. 경고는 결과를
-바꾸지 않습니다. 확인한 풀이의 경고는 `warnings.filterwarnings("ignore", category=LinearTetrahedraLockingWarning)`로 끄고, `slender_solids`를
+`solve_response_spectrum_3d`. `ThermoelasticOperator3D`는 만들 때 한 번, `solve_elasticity_adaptive_3d`는 마지막 메시에 대해 냅니다. `solve_linear_buckling_3d`,
+`solve_prestressed_modes_3d`, `solve_rotating_modes_3d`, `campbell_diagram_3d`, `critical_speeds_3d`는 예응력용으로 따로 준 받침이
+아니라 모드의 받침을 보고 냅니다. 경고는 결과를 바꾸지 않습니다. 확인한 풀이의 경고는 `warnings.filterwarnings("ignore", category=LinearTetrahedraLockingWarning)`로 끄고, `slender_solids`를
 직접 알리는 코드는 풀이를 `with slender_solids_reported():`로 감쌉니다.
 
 simcase의 3D 구조 문서는 같은 결과를
@@ -36,7 +37,7 @@ simcase의 3D 구조 문서는 같은 결과를
 |---|---|
 | `thickness` t | `axis` 방향의 폭 |
 | `reach` S | `axis`에 수직인 평면에서, 절점부터 `axis` 방향 변위가 지정된 가장 가까운 절점까지 거리의 최댓값. 밑면 전체를 고정하면 0 |
-| `element_extent` l | 사면체마다 x, y, z 방향 폭 중 가장 큰 것의 중앙값 |
+| `element_extent` l | 고체 부피의 절반이 이 크기 이상인 사면체에 들어 있는 크기. 사면체의 크기는 x, y, z 방향 폭 중 가장 큰 것 |
 | `elements_across` | t / l |
 | `plate_ratio` | l² / (t S) |
 | `advised_extent` | 알리지 않게 되는 요소 크기: t / 8, 10절점 사면체는 √(t S) |
@@ -85,6 +86,10 @@ S ≥ 2 t이고 다음에 해당하면 알립니다.
 
 ## 놓치거나 잘못 알리는 것
 
+- **경고가 없다고 정확한 것은 아닙니다.** 이 규칙은 가늘거나 얇은 고체의 굽힘만 봅니다.
+- 고체 하나를 크기 하나로 나타냅니다. 부피로 정하므로 받침 둘레만 촘촘히 해도 거친 나머지가 가려지지 않습니다. 두께에 6칸, 처음
+  10분의 1에 16칸, 나머지에 9칸을 둔 10 × 1 × 1 외팔보는 39 % 덜 처지며, 알립니다. 받침 둘레의 요소처럼 부피의 절반이 안 되는 거친
+  부분은 놓칩니다.
 - **하중을 보지 않습니다.** 당김이나 압축만 받는 막대는 잘 풀리는데도 알립니다.
 - 10절점 사면체의 넓은 외팔보는 한 방향으로만 휘는데도 알립니다. 길이 방향 8칸에서 l² / (t S)는 3.1이지만 오차는 −4 %였습니다.
 - 고체마다 외곽 상자만 읽습니다. 두꺼운 고체의 얇은 부분, 관, 껍데기, L자, x, y, z가 아닌 방향으로 얇은 고체는 알리지 않습니다.

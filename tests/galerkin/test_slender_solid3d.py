@@ -12,10 +12,14 @@ import pytest
 
 from galerkin import QuadraticMesh3D, slender_solid3d
 from galerkin.adaptive_elasticity3d import solve_elasticity_adaptive_3d
+from galerkin.buckling3d import solve_linear_buckling_3d
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.prestressed_modes3d import solve_prestressed_modes_3d
 from galerkin.random_vibration3d import solve_random_vibration_3d
 from galerkin.response_spectrum3d import DesignSpectrum, solve_response_spectrum_3d
+from galerkin.rotating_modes3d import (LargeStaticDeformationWarning, campbell_diagram_3d, critical_speeds_3d,
+                                       solve_rotating_modes_3d)
 from galerkin.slender_solid3d import (CoarseThinPlateWarning, LinearTetrahedraLockingWarning, slender_solids,
                                       slender_solids_reported)
 from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
@@ -63,6 +67,24 @@ def test_enough_elements_or_a_held_base_are_not_reported():
     for thin in (plate, cube):
         q = QuadraticMesh3D.from_mesh(thin)
         assert slender_solids(q, prescribed_displacement=hold(q, 2, 0.0)) == []
+
+
+@pytest.mark.parametrize("near, far", [(16, 9), (12, 6)])
+def test_a_mesh_refined_at_its_support_only_is_reported(near, far):
+    """Independent review LK-1: 6 elements across, ``near`` along the first tenth and ``far`` along the rest. Most elements
+    are short, most of the volume is in long ones, and the deflection is far off."""
+    mesh = box(near + far, 1, 1, near + far, 6, 6)
+    x = np.concatenate([np.linspace(0, 1, near + 1), np.linspace(1, 10, far + 1)[1:]])
+    mesh = Mesh3D(np.column_stack([x[np.rint(mesh.nodes[:, 0]).astype(int)], mesh.nodes[:, 1:]]), mesh.tets)
+    clamp = hold(mesh, 0, 0.0)
+    solid, = slender_solids(mesh, prescribed_displacement=clamp)
+    assert solid.element_extent == pytest.approx(9 / far)
+    assert np.median(np.ptp(mesh.nodes[mesh.tets], axis=1).max(axis=1)) < 1 / 6 + 1e-12      # by count it hid
+    second = QuadraticMesh3D.from_mesh(box(10, 1, 1, 20, 2, 2))
+    with slender_solids_reported():
+        tips = [np.abs(solve_elasticity_3d(m, prescribed_displacement=hold(m, 0, 0.0), body_force_density=(0, 0, -1e4),
+                                           **ELASTIC).displacement[:, 2]).max() for m in (second, mesh)]
+    assert tips[1] / tips[0] - 1 < -0.3
 
 
 def test_each_solid_is_read_alone_and_the_worst_comes_first():
@@ -127,8 +149,18 @@ def test_ten_node_bars_are_not_reported():
 ELASTIC = {"youngs_modulus": 200e9, "poisson_ratio": 0.3}
 DENSE = {**ELASTIC, "mass_density": 7850.0}
 HOT = {**ELASTIC, "stress_free_temperature": 300.0, "linear_expansion_coefficient": 1e-5}
+SPIN = {**DENSE, "rotation_axis": (0, 0, 1), "position": (0, 0, 0)}
 SHAKE = {**DENSE, "excitation_direction": (0, 0, 1), "mode_count": 2}
 WEIGHT = {"body_force_density": (0, 0, -1e4)}
+
+
+def critical_speeds(mesh, held):
+    """Without the solver's other warning: this block would strain too much at its critical speed."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", LargeStaticDeformationWarning)
+        return critical_speeds_3d(mesh, prescribed_displacement=held, **{**SPIN, "rotation_axis": (1, 0, 0)})
+
+
 SOLVERS = {
     "elasticity": lambda m, u: solve_elasticity_3d(m, prescribed_displacement=u, **ELASTIC, **WEIGHT),
     "thermoelasticity": lambda m, u: solve_thermoelasticity_3d(
@@ -140,6 +172,14 @@ SOLVERS = {
                                                           **WEIGHT),
     "transient": lambda m, u: solve_structural_transient_3d(m, time=[0.0, 1e-3], prescribed_displacement=u, **DENSE,
                                                             **WEIGHT),
+    "buckling": lambda m, u: solve_linear_buckling_3d(m, prescribed_displacement=u, **ELASTIC, **WEIGHT),
+    "thermal buckling": lambda m, u: solve_linear_buckling_3d(
+        m, temperature=np.full(m.num_nodes, 320.0), prescribed_displacement=u, **HOT),
+    "prestressed modes": lambda m, u: solve_prestressed_modes_3d(m, prescribed_displacement=u, **DENSE, **WEIGHT),
+    "modes without a prestress": lambda m, u: solve_prestressed_modes_3d(m, prescribed_displacement=u, **DENSE),
+    "rotating modes": lambda m, u: solve_rotating_modes_3d(m, prescribed_displacement=u, angular_velocity=10.0, **SPIN, **WEIGHT),
+    "Campbell diagram": lambda m, u: campbell_diagram_3d(m, prescribed_displacement=u, angular_velocity=[0.0, 10.0], **SPIN),
+    "critical speeds": lambda m, u: critical_speeds(m, u),
     "random vibration": lambda m, u: solve_random_vibration_3d(
         m, prescribed_displacement=u, frequency=[1.0, 1e6], base_acceleration_spectral_density=[1.0, 1.0],
         modal_damping_ratio=0.05, **SHAKE),

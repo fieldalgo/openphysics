@@ -22,8 +22,9 @@ These solvers call it themselves and issue one `LinearTetrahedraLockingWarning` 
 `CoarseThinPlateWarning` (ten-node) for the worst solid, at the line that called them: `solve_elasticity_3d`,
 `solve_thermoelasticity_3d`, `solve_thermoelasticity_history_3d`, `solve_structural_modes_3d`, `solve_structural_harmonic_3d`,
 `solve_structural_transient_3d`, `solve_random_vibration_3d` and `solve_response_spectrum_3d`; `ThermoelasticOperator3D`,
-once when it is built; `solve_elasticity_adaptive_3d`, for its last mesh; and `solve_linear_buckling_3d`
-and `solve_prestressed_modes_3d` through the static solve of their prestress. A warning changes no result. Silence a solve you have checked with
+once when it is built; `solve_elasticity_adaptive_3d`, for its last mesh; and `solve_linear_buckling_3d`,
+`solve_prestressed_modes_3d`, `solve_rotating_modes_3d`, `campbell_diagram_3d` and `critical_speeds_3d`, for the supports of the
+modes, not those of a separate prestress. A warning changes no result. Silence a solve you have checked with
 `warnings.filterwarnings("ignore", category=LinearTetrahedraLockingWarning)`; a caller that reports `slender_solids` itself wraps
 its solves in `with slender_solids_reported():`.
 
@@ -40,7 +41,7 @@ joined by shared nodes):
 |---|---|
 | `thickness` t | the solid's extent along `axis` |
 | `reach` S | the largest distance, in the plane normal to `axis`, from a node to the nearest node whose displacement along `axis` is prescribed; 0 for a solid held over its base |
-| `element_extent` l | the median over its tetrahedra of their largest extent along x, y or z |
+| `element_extent` l | half of the solid's volume is in tetrahedra of at least this size, a tetrahedron's size being its largest extent along x, y or z |
 | `elements_across` | t / l |
 | `plate_ratio` | l² / (t S) |
 | `advised_extent` | an element size at which the solid is not reported: t / 8, or √(t S) for ten-node tetrahedra |
@@ -91,6 +92,10 @@ For a plate or a curved panel use the [shell](shell.md) or the [plate](mindlin_p
 
 ## What it misses
 
+- **No warning does not mean accurate.** The rule is about the bending of slender and thin solids only.
+- One size stands for the whole solid. It goes by volume, so refining the elements at the support alone does not hide a coarse
+  rest: a 10 × 1 × 1 cantilever with 6 elements across, 16 along the first tenth and 9 along the others deflects 39 % too
+  little and is reported. A coarse part that holds less than half of the volume, such as the elements at a support, is missed.
 - **The load is not looked at.** A bar in pure tension or compression is reported although it is solved well.
 - A wide cantilever on ten-node tetrahedra bends one way only and is reported too: at 8 elements along it, l² / (t S) of 3.1
   went with an error of −4 %.

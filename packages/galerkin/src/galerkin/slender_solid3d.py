@@ -54,7 +54,8 @@ class SlenderSolid3D:
     """One solid that is reported. Lengths are in metres.
 
     ``thickness`` is the solid's extent along ``axis`` (0, 1, 2), ``reach`` the largest distance from its supports in the
-    plane normal to that axis, ``element_extent`` the median over its tetrahedra of their largest extent along x, y or z,
+    plane normal to that axis, ``element_extent`` the largest size (a tetrahedron's largest extent along x, y or z) such that
+    tetrahedra of at least that size fill half of the solid's volume,
     ``advised_extent`` an element size at which it is not reported, and ``element_order`` 1 or 2.
     """
 
@@ -74,6 +75,14 @@ class SlenderSolid3D:
     def plate_ratio(self) -> float:
         """``element_extent`` squared over thickness times reach: the error of ten-node plates follows it."""
         return self.element_extent ** 2 / (self.thickness * self.reach)
+
+
+def _half_volume_size(sizes, volumes):
+    """The largest of ``sizes`` such that elements of at least that size fill half of the volume. By volume, not by count:
+    a mesh refined at its support has most of its elements there."""
+    order = np.argsort(-sizes, kind="stable")
+    filled = np.cumsum(volumes[order])
+    return float(sizes[order][np.searchsorted(filled, 0.5 * filled[-1] * (1 - ROUNDING))])
 
 
 def _groups(labels):
@@ -110,7 +119,9 @@ def slender_solids(mesh, *, prescribed_displacement) -> list:
     keys = np.array(list(prescribed_displacement), dtype=np.int64).reshape(-1, 2)
     held[keys[:, 0], keys[:, 1]] = True
     largest = np.ptp(np.asarray(linear.nodes)[np.asarray(linear.tets)], axis=1).max(axis=1)
-    sizes = {int(labels[tets[mine[0], 0]]): float(np.median(largest[mine])) for mine in _groups(labels[tets[:, 0]])}
+    volumes = np.abs(np.asarray(linear.volumes(), dtype=float))
+    sizes = {int(labels[tets[mine[0], 0]]): _half_volume_size(largest[mine], volumes[mine])
+             for mine in _groups(labels[tets[:, 0]])}
     found = []
     for members in _groups(labels):
         size = sizes.get(int(labels[members[0]]))
@@ -169,9 +180,9 @@ def warn_slender_solids(mesh, prescribed_displacement):
     said = (f"the solid is {solid.thickness:.3g} m thick along {'xyz'[solid.axis]} and reaches {solid.reach:.3g} m from its "
             "supports")
     if solid.element_order == 1:
-        warnings.warn(f"{said}, with about {solid.elements_across:.2g} four-node tetrahedra across the thickness{others}: "
-                      "too stiff in bending, so deflections come out too small and frequencies too high. Use at least "
-                      f"{MIN_ACROSS} across the thickness, or second-order elements (QuadraticMesh3D, galerkin.hexahedra). "
+        warnings.warn(f"{said}, on four-node tetrahedra about {solid.element_extent:.3g} m long, "
+                      f"{solid.elements_across:.2g} to the thickness{others}: too stiff in bending, so deflections come out "
+                      f"too small and frequencies too high. Use at least {MIN_ACROSS} across the thickness, and no longer elements along the solid, or second-order elements (QuadraticMesh3D, galerkin.hexahedra). "
                       "A solid that does not bend is not affected", LinearTetrahedraLockingWarning, stacklevel=3)
     else:
         warnings.warn(f"{said}, on ten-node tetrahedra about {solid.element_extent:.3g} m long{others}: too stiff in a thin "

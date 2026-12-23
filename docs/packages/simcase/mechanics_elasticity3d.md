@@ -154,8 +154,8 @@ answers zeros.
 
 - reaches at least 2 thicknesses from its supports: the distance, in the plane normal to that axis, from its
   farthest node to the nearest node whose displacement along the axis is held. It is 0 for a body fixed over its base; and
-- has fewer than 6 elements across that thickness: its extent along the axis over the median, over its tetrahedra,
-  of their largest extent along x, y or z.
+- has fewer than 6 elements across that thickness: its extent along the axis over the element size.
+  Half of the body's volume is in tetrahedra of at least that size, a tetrahedron's size being its largest extent along x, y or z.
 
 | Elements across | Tip deflection, cantilevers 2 to 5 thicknesses long | First frequency, width = thickness | First frequency, width = length |
 |---|---|---|---|

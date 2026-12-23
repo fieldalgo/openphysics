@@ -3,7 +3,7 @@
 """``W-P1-LOCKING`` of mechanics.elasticity3d and mechanics.modes3d: a slender body on few linear tetrahedra.
 
 Registered 2026-12-23 before the implementation. The rule: the body reaches at least two thicknesses from its supports
-and has fewer than six elements (thickness over the median largest element extent) across the thickness.
+and has fewer than six elements (thickness over the element size of half the volume) across the thickness.
 
 - L0: the warning changes no array and nothing else of the summary.
 - L1, L2: cantilevers 3, 5 and 10 thicknesses long warn at 1, 2 and 4 elements and not at 6 and 8.
