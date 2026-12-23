@@ -30,7 +30,6 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
-import scipy.sparse.linalg as spla
 from scipy.sparse.csgraph import connected_components
 
 from .core.checks import contains_live
@@ -38,8 +37,8 @@ from . import _laminate_common
 from ._public import ResultSurface, refuse_text
 from .laminated_plate import IsotropicPly, OrthotropicPly
 from .mesh import ShellMesh
-from ._plate_common import (MID_RULE, SEVEN_RULE, PlateGeometry, bending_operator, compensated_residual, refine,
-                            shear_operator, symmetric_factor)
+from ._plate_common import (MID_RULE, SEVEN_RULE, SOUND, PlateGeometry, bending_operator, refine, shear_operator,
+                            solve_pivoted, symmetric_factor)
 
 __all__ = ["COMPONENTS", "planar_shell_mesh", "ShellResult", "solve_shell", "solve_laminated_shell"]
 
@@ -402,12 +401,6 @@ def _support_reactions(geo, owner, support):
     return force, moment
 
 
-#: the largest relative residual of a probe solve with which the factors of the tied stiffness are used
-SOUND = 1e-6
-#: the largest relative change that one more round of refinement may make to an answer from the whole matrix
-SETTLED = 1e-6
-
-
 def _tied_solver(stiffness, ties):
     """``solve(rhs)`` for [[K, T^T], [T, 0]] from the factors of a positive definite matrix, or None when there are none
     to trust (the caller then factorizes the whole matrix, with pivoting).
@@ -452,30 +445,13 @@ def _tied_solver(stiffness, ties):
     return solve
 
 
-def _whole_answers(matrix, size):
-    """``answer(rhs)``, refined, for [[K, T^T], [T, 0]] from the factors of the whole matrix with pivoting; ``size``
-    unknowns, then the multipliers. Rows and columns are scaled first: at small lengths the stiffness of a rotation is so
-    much smaller than that of a displacement that the pivots would lose it. ValueError when an answer still does not
-    settle."""
+def _solve_whole(matrix, rhs, size):
+    """The solution of [[K, T^T], [T, 0]] from the factors of the whole matrix with pivoting; ``size`` unknowns, then the
+    multipliers. Its rows and columns are scaled first (``solve_pivoted``)."""
     diagonal = matrix.diagonal()[:size]
     unknowns = 1.0 / np.sqrt(np.where(diagonal > 0.0, diagonal, 1.0))
     ties = abs(matrix[size:, :size] @ sp.diags(unknowns)).max(axis=1).toarray().ravel()
-    scale = np.concatenate([unknowns, 1.0 / np.where(ties > 0.0, ties, 1.0)])
-    scaling = sp.diags(scale)
-    lu = spla.splu((scaling @ matrix @ scaling).tocsc())
-
-    def solve(b):
-        return scale * lu.solve(scale * b)
-
-    def answer(rhs):
-        x = refine(solve, matrix, rhs)
-        left = solve(compensated_residual(matrix, x, rhs))[:size] / unknowns   # what one more round would change
-        if not np.linalg.norm(left) <= SETTLED * np.linalg.norm(x[:size] / unknowns):
-            raise ValueError("the shell equations are too ill-conditioned to solve in double precision: the answer changes "
-                             "with every round of refinement. The shell is very thin for its size; use a larger thickness")
-        return x
-
-    return answer
+    return solve_pivoted(matrix, rhs, np.concatenate([unknowns, 1.0 / np.where(ties > 0.0, ties, 1.0)]), size, "shell")
 
 
 def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, held, prescribed, held_vertices,
@@ -535,7 +511,7 @@ def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, hel
     big = sp.bmat([[kff, tmat.T], [tmat, None]], format="csc")
     # the same factors serve the refinement and the second load
     solve = _tied_solver(kff, tmat)
-    answer = _whole_answers(big, len(free)) if solve is None else lambda rhs: refine(solve, big, rhs)
+    answer = (lambda rhs: _solve_whole(big, rhs, len(free))) if solve is None else (lambda rhs: refine(solve, big, rhs))
     sol = answer(np.concatenate([rhs_f, np.asarray(t_rhs)]))
     x = xh.copy()
     x[free] = sol[:len(free)]
