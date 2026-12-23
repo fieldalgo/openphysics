@@ -17,7 +17,7 @@ import {indexedNotebookStore} from './workspace-notebook-recovery.mjs';
 import {writeModel3dSession,readModel3dSession,isModel3dSession,sessionParts,RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,
  ELASTIC_RECORD,MODES_RECORD,CONTACT_RECORD,PLASTIC_RECORD,HYPER_RECORD,FRICTION_RECORD,FINITE_RECORD,DRIVEN_RECORD,INDUCTION_RECORD,PRESSURE_RECORD,
  AMODES_RECORD,MAGNETOSTATICS_RECORD,EDDY_RECORD,PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD,CONJUGATE_RECORD,EXPLICIT_RECORD,MOVING_RECORD,
- MOISTURE_RECORD,HYGROTHERMAL_RECORD} from './workspace-model3d-session.mjs';
+ MOISTURE_RECORD,HYGROTHERMAL_RECORD,PRESTRESSED_RECORD,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY_RECORD,THERMO_STEADY_RECORD,THERMO_TRANSIENT_RECORD,ROTATING_RECORD} from './workspace-model3d-session.mjs';
 import {recordKind} from './workspace-model3d-cells.mjs';
 import {sessionJson,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
 
@@ -35,7 +35,7 @@ const base64Bytes=text=>{const s=String(text).replace(/\s+/g,'');return Math.flo
 /** F3's values-only form of a thermal-steady3d-run-v1 record, as the run route's
  * /record?maps=not%20kept writes it: maps "not kept" and the counts of its map (surface_nodes: the
  * surface temperature values, float32; surface_triangles: the indices, uint32, over three) in place
- * of the surface; document, document_sha256, values and mesh unchanged. A values-only record is
+ * of the surface; document, document_sha256, values, mesh and the run's warnings unchanged. A values-only record is
  * returned as it is. T1 (H5): a thermal-transient3d-run-v1 record as its route writes it too, with
  * frames [] (its surface temperature is frames x surface nodes). S1: a mechanics-thermoelastic3d-run-v1
  * record as well (its counts from the temperature, one per surface node). */
@@ -50,15 +50,16 @@ export function valuesOnlyRecord(record){
   if(out.versions?.analysis_adapter===3)out.versions={...out.versions,analysis_adapter:2};
   return out;
  }
- const s=record?.surface,transient=record?.result===TRANSIENT_RECORD;
+ const s=record?.surface,transient=record?.result===TRANSIENT_RECORD||record?.result===THERMO_TRANSIENT_RECORD;
+ const warned=record?.warnings===undefined?{}:{warnings:record.warnings};   // what is wrong with the values stays with them
  if([ELASTIC_RECORD,MODES_RECORD,CONTACT_RECORD,PLASTIC_RECORD,HYPER_RECORD,FRICTION_RECORD,FINITE_RECORD,DRIVEN_RECORD,PRESSURE_RECORD,AMODES_RECORD,
-  MAGNETOSTATICS_RECORD,EDDY_RECORD,PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD,CONJUGATE_RECORD,EXPLICIT_RECORD,MOVING_RECORD,MOISTURE_RECORD,HYGROTHERMAL_RECORD].includes(recordKind(record?.result))&&isObject(s)&&typeof s.positions==='string'&&typeof s.indices==='string')
+  MAGNETOSTATICS_RECORD,EDDY_RECORD,PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD,CONJUGATE_RECORD,EXPLICIT_RECORD,MOVING_RECORD,MOISTURE_RECORD,HYGROTHERMAL_RECORD,PRESTRESSED_RECORD,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY_RECORD,ROTATING_RECORD].includes(recordKind(record?.result))&&isObject(s)&&typeof s.positions==='string'&&typeof s.indices==='string')
   return {result:record.result,run:record.run,document:record.document,document_sha256:record.document_sha256,values:record.values,mesh:record.mesh,
    ...(record.status==='stopped'?{status:record.status,error:record.error}:{}),   // a stopped path stays stopped
-   maps:'not kept',counts:{surface_nodes:base64Bytes(s.positions)/12,surface_triangles:base64Bytes(s.indices)/12}};   // E1, M1, N1, W1, M2: no temperature
- if((record?.result!==RUN_RECORD&&!transient&&record?.result!==JOULE_RECORD&&record?.result!==STRESS_RECORD&&record?.result!==INDUCTION_RECORD)||!isObject(s)||typeof s.temperature!=='string'||typeof s.indices!=='string')throw new Error('Not a thermal-steady3d-run-v1 record with its map.');
+   maps:'not kept',...warned,counts:{surface_nodes:base64Bytes(s.positions)/12,surface_triangles:base64Bytes(s.indices)/12}};   // E1, M1, N1, W1, M2: no temperature
+ if((record?.result!==RUN_RECORD&&!transient&&record?.result!==JOULE_RECORD&&record?.result!==STRESS_RECORD&&record?.result!==INDUCTION_RECORD&&record?.result!==THERMO_STEADY_RECORD)||!isObject(s)||typeof s.temperature!=='string'||typeof s.indices!=='string')throw new Error('Not a thermal-steady3d-run-v1 record with its map.');
  const frames=transient?record.frames.length:1;
- return {result:record.result,run:record.run,document:record.document,document_sha256:record.document_sha256,values:record.values,mesh:record.mesh,maps:'not kept',
+ return {result:record.result,run:record.run,document:record.document,document_sha256:record.document_sha256,values:record.values,mesh:record.mesh,maps:'not kept',...warned,
   ...(transient?{frames:[]}:{}),counts:{surface_nodes:base64Bytes(s.temperature)/4/frames,surface_triangles:base64Bytes(s.indices)/12}};
 }
 

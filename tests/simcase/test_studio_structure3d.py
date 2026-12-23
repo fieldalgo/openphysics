@@ -56,8 +56,8 @@ import test_mechanics_modes3d as mm  # noqa: E402
 WAIT = 600.0
 ELASTIC = "mechanics.elasticity3d"
 MODES = "mechanics.modes3d"
-SIX = ("acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, em.moving_conductor3d, flow.navier_stokes3d, flow.stokes3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, "
-       "mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d")   # N1: nine kinds; W1: thirteen
+SIX = ("acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, em.moving_conductor3d, flow.navier_stokes3d, flow.stokes3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, "
+       "mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d")   # N1: nine kinds; W1: thirteen
 
 
 def rigid(k, motions):

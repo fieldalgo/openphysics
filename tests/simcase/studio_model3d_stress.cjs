@@ -80,7 +80,7 @@ test('Settings: E (Pa), ν in (−1, 0.5) in the draft words, α signed (1/K), t
  assert.deepEqual([doc.materials.Cu.linear_expansion_coefficient,doc.materials.Si.linear_expansion_coefficient],['17 ppm/K','-1e-7 1/K']);
  for(const nu of ['0.5','-1','0.7','-1.5'])throwsWords(()=>X.setPoissonRatio(doc,'Cu',nu),'Poisson ratio must be between −1 and 0.5.');
  throwsWords(()=>X.setYoungsModulus(doc,'Cu','0 GPa'),"Young's modulus must be positive.");
- throwsWords(()=>X.setYoungsModulus(doc,'Cu','1 W'),"W is not a unit of Young's modulus (Pa, kPa, MPa, GPa).");
+ throwsWords(()=>X.setYoungsModulus(doc,'Cu','1 W'),"W is not a unit of Young's modulus (Pa, kPa, MPa, GPa, psi, ksi).");
  assert.equal(X.setStressFree(doc,'293.15').physics.heat.stress_free_temperature,'293.15 K');
  throwsWords(()=>X.setStressFree(doc,'0 K'),'The stress-free temperature must be between 1 K and 2000 K.');
 });
@@ -148,7 +148,7 @@ test('PX4 (half): a session with the stress document and record is version 2; wr
  console.log(`PX4 cjs: ${sha(text)} ${sha(again)} equal ${text===again}`);
  assert.equal(again,text);
  const bad={...r,surface:{...r.surface}};delete bad.surface.von_mises_stress;
- throwsWords(()=>S.writeModel3dSession(doc,null,[bad]),'Run 1 of the 3D model is not a thermal-steady3d-run-v1, thermal-transient3d-run-v1, joule-steady3d-run-v1, mechanics-thermoelastic3d-run-v1, mechanics-elasticity3d-run-v1, mechanics-modes3d-run-v1, mechanics-elasticity3d-hexahedra-run-v1, mechanics-modes3d-hexahedra-run-v1, mechanics-contact3d-run-v1, mechanics-plasticity3d-run-v1, mechanics-hyperelasticity3d-run-v1, mechanics-contact3d-friction-run-v1, mechanics-finite-strain-plasticity3d-run-v1, em-driven3d-run-v1, em-induction-heating3d-run-v1, acoustics-pressure3d-run-v1, acoustics-modes3d-run-v1, em-magnetostatics3d-run-v1, em-eddy-current3d-run-v1, piezoelectric-modes3d-run-v1, piezoelectric-harmonic3d-run-v1, mechanics-topology3d-run-v1, thermal-conjugate3d-run-v1, flow-stokes3d-run-v1, flow-navier-stokes3d-run-v1, em-moving-conductor3d-run-v1, mechanics-explicit-dynamics3d-run-v1, moisture-transient3d-run-v1 or mechanics-hygrothermal3d-run-v1 record.');
+ throwsWords(()=>S.writeModel3dSession(doc,null,[bad]),'Run 1 of the 3D model is not a thermal-steady3d-run-v1, thermal-transient3d-run-v1, joule-steady3d-run-v1, mechanics-thermoelastic3d-run-v1, mechanics-elasticity3d-run-v1, mechanics-modes3d-run-v1, mechanics-elasticity3d-hexahedra-run-v1, mechanics-modes3d-hexahedra-run-v1, mechanics-contact3d-run-v1, mechanics-plasticity3d-run-v1, mechanics-hyperelasticity3d-run-v1, mechanics-contact3d-friction-run-v1, mechanics-finite-strain-plasticity3d-run-v1, em-driven3d-run-v1, em-induction-heating3d-run-v1, acoustics-pressure3d-run-v1, acoustics-modes3d-run-v1, em-magnetostatics3d-run-v1, em-eddy-current3d-run-v1, piezoelectric-modes3d-run-v1, piezoelectric-harmonic3d-run-v1, mechanics-topology3d-run-v1, thermal-conjugate3d-run-v1, flow-stokes3d-run-v1, flow-navier-stokes3d-run-v1, em-moving-conductor3d-run-v1, mechanics-explicit-dynamics3d-run-v1, moisture-transient3d-run-v1, mechanics-hygrothermal3d-run-v1, mechanics-prestressed-modes3d-run-v1, mechanics-homogenization3d-run-v1, thermal-homogenization3d-run-v1, thermoelectric-steady3d-run-v1, thermoelectric-transient3d-run-v1 or mechanics-rotating-modes3d-run-v1 record.');
  throwsWords(()=>S.readModel3dSession({...JSON.parse(text),version:1}),'A version 1 model3d session holds no mechanics.thermoelastic3d document.');
 });
 

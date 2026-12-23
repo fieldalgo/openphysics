@@ -86,6 +86,7 @@ const VW=WAVE_STRINGS.en,OW=MOISTURE_STRINGS.en;
 const NW=NL_STRINGS.en;
 const isSolidRecord=r=>recordKind(r?.result)===ELASTIC_RECORD||recordKind(r?.result)===MODES_RECORD||isNonlinearRecord(r)||isWaveRecord(r)||isExplicitRecord(r);   // X1   // W1: answered by their own modules too
 
+import {isCellKind,isCellRecord,cellPage,cellNote,cellTables,keepHtml,KEPT} from './workspace-model3d-cell.mjs';
 import {keptHtml,bindKept} from './workspace-model3d-material.mjs';
 const WORDS={estimateText:studioEstimateText,meshBlocked};      // the words passed to the pure helpers (Y2: Studio 3D's estimate words)
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -169,6 +170,7 @@ export function createModel3dView(ctx){
  function canSketch(){return !!check?.domain&&!checking&&!refused&&!!Object.keys(doc.materials||{}).length;}
  function sketchButton(){return `<button type="button" data-start-sketch${canSketch()&&!sketch?'':' disabled'}>Sketch on XY</button>`;}
 
+ let keepProblem={run:null,text:''};      // the refusal the last Keep as material ended with, and its run
  let keptProblem='';            // the refusal the last use of a kept material ended with (Materials)
  let lastNotice=null;            // {text, undo}: a deletion's notice with its Undo
  // the mesh job of slice C: the running job, its last status, the mesh answer shown, the pane shown
@@ -348,6 +350,7 @@ export function createModel3dView(ctx){
     (mesh.view?`<dl class="m3-mesh-stats">${(cellRows(mesh.view.stats)||statsRows(mesh.view)).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`:'');
   }
   if(selection==='materials'&&moistureOf(doc))return moistureSettings('materials');
+  if(selection==='materials'&&isCellKind(waveOf(doc)?.type))return cellPage(doc,waveOf(doc),'wave:material',{esc});
   if(selection==='materials'||selection==='heat:k')return conductivityTable()+(isTransient(doc)?capacityTable():'');
   if(selection==='heat:c')return capacityTable();
   if(selection==='heat:initial')return `<h3>Initial temperature</h3><p class="muted">Uniform at t = 0, 1 to 2000 K; at t = 0 it must equal every fixed temperature.</p>`+heatField('initial','T0','Initial temperature',heatOf(doc)?.initial_temperature??'');
@@ -713,6 +716,7 @@ export function createModel3dView(ctx){
  function waveSettings(){
   const e=waveOf(doc),t=e.type,refusedLine=check?.run?.ok===false?`<p class="m3-refused">${esc(check.run.refused)}</p>`:heat.failure?.message?`<p class="m3-refused">${esc(heat.failure.message)}</p>`:'';
   if(moistureOf(doc))return moistureSettings(selection,refusedLine);
+  if(isCellKind(t))return cellPage(doc,e,selection,{esc,refused:refusedLine});
   const list=v=>(v||[]).join(', ');
   const freq=()=>heatField('wf','frequency',t===PRESSURE||t===PIEZO_HARMONIC?`${VW.frequencies} (Hz, kHz, MHz or GHz; a list for several)`:VW.frequency,
    typeof e.frequency==='object'&&e.frequency?`${(e.frequency.values||[]).join(', ')} ${e.frequency.unit??''}`.trim():String(e.frequency??''));
@@ -843,7 +847,7 @@ export function createModel3dView(ctx){
  const vonMisesLine=r=>vonMisesNote(r.values)?`<p class="muted" id="m3-von-mises">${esc(vonMisesNote(r.values))}</p>`:'';
  function waveRunPage(i,rec){     // W1
   const r=rec,unit=runLengthUnit(rec),live=heat.live[i],u=shownUnit(unit),same=keptRunFor(doc,heat.records)===i;
-  const field=waveFieldOf(r),q=waveQuantityOf(r,field),menu=menuOf(r),entry=shownMode(i),moist=isMoistureRecord(r),note=moist?moistureNote(field,r.values):quantityNote(field);
+  const field=waveFieldOf(r),q=waveQuantityOf(r,field),menu=menuOf(r),entry=shownMode(i),moist=isMoistureRecord(r),cell=isCellRecord(r),note=moist?moistureNote(field,r.values):cell?cellNote():quantityNote(field);
   const times=moist?moistureTimeTable(r.values):null;
   const noFields=r.result===DRIVEN_RECORD&&r.values.fields_saved===false;
   return `<h3>Run ${i+1} · ${esc(waveRunWords(r))}</h3>`+
@@ -854,6 +858,8 @@ export function createModel3dView(ctx){
     scatteringRows(r.values).map(row=>`<tr>${row.map((c,k)=>k===0?`<th scope="row">${esc(c)}</th>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')+`</tbody></table>`:'')+
    `<table class="m3-values" id="m3-values"><tbody>${waveValueRows(r.values,r.result).map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+
    (times?`<table class="m3-values" id="m3-times"><thead><tr>${times.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${times.rows.map((row,k)=>`<tr${k+1===entry?' aria-current="true"':''}>${row.map((c,j)=>j===0?`<th scope="row">${esc(c)}</th>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`:'')+
+   (cell?cellTables(r.values).map(t=>`<h4>${esc(t.title)}</h4><div class="m3-tensor"><table class="m3-values" data-m3-tensor><thead><tr>${t.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(row=>`<tr>${row.map((c,j)=>j===0?`<th scope="row">${esc(c)}</th>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`).join('')+
+    keepHtml(live&&ctx.kept,keepProblem.run===live?keepProblem.text:'',esc):'')+
    vonMisesLine(r)+
    (isComplexRecord(r)?`<p class="muted" id="m3-convention">${esc(VW.convention)}</p>`:'')+solidRunFoot(i,r,live,u,same)+
    `<p class="m3-exports">Export: ${live&&!noFields?`<a href="/api/model3d/runs/${esc(live)}/export/surface.csv?field=${field}${menu.length?`&amp;mode=${entry}`:''}" download>Surface ${esc(q?.label??field)} (CSV)</a> · `:''}`+
@@ -1349,6 +1355,7 @@ export function createModel3dView(ctx){
   host.querySelectorAll('[data-m3-wave-unbc]').forEach(b=>b.onclick=()=>{const key=b.dataset.m3WaveUnbc,name=b.dataset.m3WaveUnbcName;
    commit(removeCondition(doc,key,name));selection='wave';lastNotice={text:`${key.replace(/_/g,' ')} on ${name} deleted; Undo restores it.`,undo:true};ctx.render();});
   host.querySelector('[data-m3-wave-entry]')?.addEventListener('change',e=>{heat.mode.set(heat.shown,+e.target.value);heat.cut=null;heat.viewer?.setCut(null);heat.probe=null;ctx.render();document.getElementById('m3-mode')?.focus();});
+  host.querySelector('[data-m3-keep-material]')?.addEventListener('click',()=>keepMaterial(heat.shown));
   host.querySelector('[data-m3-wave-field]')?.addEventListener('change',e=>{const r=heat.records[heat.shown];if(!r)return;
    heat.waveField.set(r.result,e.target.value);heat.cut=null;heat.viewer?.setCut(null);ctx.render();document.getElementById('m3-quantity')?.focus();});
   host.querySelectorAll('[data-m3-modes-csv]').forEach(b=>b.onclick=()=>{const i=heat.shown,r=heat.records[i];if(!r)return;
@@ -1721,6 +1728,15 @@ export function createModel3dView(ctx){
    heat.probe={point,text:a.ok===false?a.refused:`T = ${Number(a.temperature.value.toPrecision(6))} K at (${point.map(x=>Number(Number(x).toPrecision(4))).join(', ')}) ${u}, in ${a.region}.`};}
   catch(e){if(!runGone(i,id,e))heat.probe={point,text:e.message};}
   ctx.render();
+ }
+ /** Keep a periodic cell's run as a material (Materials of any 3D document this tab opens); the server refuses a cell that
+  * gives none in the command line's words. */
+ async function keepMaterial(i){
+  const live=heat.live[i];if(!live)return;
+  keepProblem={run:live,text:''};
+  try{ctx.kept.keep(await ctx.get(`/api/model3d/runs/${encodeURIComponent(live)}/material`));ctx.notice(KEPT);}
+  catch(e){if(!runGone(i,live,e))keepProblem={run:live,text:e.message};}
+  if(shown)ctx.render();
  }
  function runAction(act){
   const i=heat.shown,rec=heat.records[i];if(!rec)return;

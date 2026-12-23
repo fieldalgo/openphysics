@@ -121,9 +121,9 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버, 그리고 풀이를 자식 프로세스에서
   돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, 그다음 `mechanics.elasticity3d`, `mechanics.modes3d`, [비선형 고체 종류](#접촉-소성-대변형), [전자기와 음향 종류](#전자기와-음향-종류), [공액 열전달](#공액-열전달)이 있습니다. 물리 항목 하나가 다른 종류인 문서는
   확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
+  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in quotes; this entry's type
-is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
+is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
   `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
@@ -988,11 +988,24 @@ File › Open으로 열어 Chromium에서 풀고, 보이는 값을 같은 파일
 `tools/studio_browser/model3d_moisture_edit_browser.mjs`(빈 모델에서 흡습·건조·팽윤 모델을 만들어 풀고, 편집 20가지의 Undo와
 Redo, 복구를 봅니다. 검사 5개, 약 2분)가 확인합니다.
 
+### 주기 셀
+
+3D 실행은 `mechanics.homogenization3d`와 `thermal.homogenization3d` 문서도 받습니다([셀의 유효 물성](homogenization.md)). **File › Open**으로 엽니다. 셀과 재료는 파일에 있는 그대로 보여 주고, 모양과 요소 크기는 다른 3D 모델처럼 고칩니다.
+
+- **풀이.** 별도 프로세스에서 `simcase.solve_homogenization3d`로 풀며 **Cancel**이 그것을 끝냅니다. 셀 전체의 미지수는 20,577개까지입니다(엔진은 110,000개). 재기 전에 정한 규칙은 10,125, 20,577, 41,472, 81,000개 가운데 120초와 2 GB 안에 풀리는 가장 큰 값입니다. 차례로 4초와 0.4 GB, 22초와 0.9 GB, 165초와 3.0 GB였고 마지막은 끝까지 돌리지 않았습니다. 더 큰 셀은 명령줄로 돌리고 아래처럼 두 파일을 고르십시오.
+- **결과.** 유효 텐서 표, 지역마다의 부피 비, 셀 크기, 상대 비대칭을 보여 줍니다. **Load**에서 단위 변형률이나 단위 기울기를 고릅니다. 재료가 열팽창을 주면 1 K 데운 자유로운 셀도 있습니다. **Colour by**에는 von Mises 응력과 주기 성분의 |u|, 또는 |열류|와 온도의 주기 성분이 있습니다. 거울 복사한 셀에서는 문서가 그린 8분의 1을 그리며, 텐서는 셀 전체의 값입니다.
+- **Keep as material**은 실행을 재료로 둡니다. 항목과 거부 문장은 `simcase material`과 같습니다. 부품 문서를 열고 아래처럼 **Materials**에서 넣습니다. 파일에서 읽은 실행은 먼저 다시 계산해야 합니다.
+- **기록.** `mechanics-homogenization3d-run-v1`과 `thermal-homogenization3d-run-v1`은 모든 하중의 표면 장을 담고, `values.result_sha256`에 결과 배열마다 SHA-256이 있습니다.
+
+HS1–HS11 기준은 구현 전인 2026-12-23에 정했고 Linux, Python 3.12에서 모두 충족했습니다. 결과 배열은 `simcase.run`과 SHA-256이 같고, 표는 요약의 수를 여섯 자리로 적은 것입니다. 재료와 그것을 넣은 문서는 실행에서 얻든 두 파일에서 얻든 명령줄과 글자까지 같습니다. 거부 문장, 실행 취소와 다시 실행, 믿을 수 없는 압축 파일의 거부, 취소 2초 안에 풀이 프로세스가 사라지는 것도 확인했습니다. Chromium 두 크기에서 영어와 한국어로, 키보드만으로 셀을 돌려 재료로 두고 부품에 넣어 실행했으며 반력이 명령줄과 비트까지 같습니다. 일부러 넣은 오류 여섯은 모두 잡힙니다. 다른 브라우저, Windows, macOS에서는 돌리지 않았습니다.
+
+검사: `tests/simcase/test_studio_homogenization3d.py`, `studio_model3d_cell.cjs`, 다음 절의 파일들.
+
 ### 주기 셀에서 온 재료
 
 **Materials**(재료)에 **주기 셀에서** 구역이 있습니다. [3D 균질화 문서](homogenization.md#결과를-재료로-쓰기)의 결과 폴더에서 `summary.json`과 `fields.npz`를 고르면 `simcase material`이 출력하는 것과 같은 항목이 됩니다. 명령줄이 거부하는 셀은 여기서도 같은 문장으로 거부합니다. 폴더 이름 자리에는 "the result"가 나옵니다. 열전도도가 빠지면 이유를 보여 줍니다.
 
-- 재료는 이 탭에 여덟 개까지 남으며 다른 문서를 열어도 그대로입니다. 프로젝트나 세션에는 저장하지 않습니다. **JSON으로 내려받기**로 항목을 파일로 받을 수 있습니다.
+- 재료는 실행에서 둔 것과 합쳐 이 탭에 여덟 개까지 남으며 다른 문서를 열어도 그대로입니다. 프로젝트나 세션에는 저장하지 않습니다. **JSON으로 내려받기**로 항목을 파일로 받을 수 있습니다.
 - **이 문서에 넣기**는 적은 이름으로 재료를 더합니다. 편집 하나이므로 실행 취소로 되돌립니다. 이미 있는 이름은 거부하고 문서는 그대로 둡니다. 피처에 그 이름을 적기 전에는 어느 지역도 이 재료를 쓰지 않습니다.
 - `POST /api/model3d/material/files`는 `{"summary_bytes": n}` 한 줄, 요약, 압축 파일을 차례로 받으며 합쳐서 128 MB까지입니다. `POST /api/model3d/material/add`는 `{doc, name, material}`을 받아 `{doc}`을 돌려줍니다. 압축 파일은 믿지 않습니다. 목록의 크기를 먼저 검사한 뒤 열고, 텐서만 풀며, 디스크에는 아무것도 쓰지 않습니다.
 

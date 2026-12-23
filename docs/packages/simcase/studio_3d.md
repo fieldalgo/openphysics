@@ -143,9 +143,9 @@ the server.
   [moisture kinds](#moisture-swelling-and-orthotropic-materials).
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -1165,6 +1165,34 @@ shown values against `simcase run` of the same files, and Cancel during a solve 
 `tools/studio_browser/model3d_moisture_edit_browser.mjs` (uptake, drying and swelling models made from the blank model and
 run, Undo and Redo of 20 edits, recovery; 5 checks, about 2 minutes).
 
+### Periodic cells
+
+The 3D run takes `mechanics.homogenization3d` and `thermal.homogenization3d` documents
+([effective properties of a cell](homogenization.md)), opened with **File › Open**. The page runs them; the cell and the
+materials are shown as the file has them, and shapes and the element size are edited as for any 3D model.
+
+- **Solving.** `simcase.solve_homogenization3d` in a process of its own, which **Cancel** ends. The full cell may have 20,577
+  unknowns (engine: 110,000). The rule was fixed before measuring: of 10,125, 20,577, 41,472 and 81,000 unknowns, the largest
+  solved within 120 s and 2 GB. They took 4 s and 0.4 GB, 22 s and 0.9 GB, and 165 s and 3.0 GB; the last was not finished.
+  Run a larger cell from the command line and take its two files, as below.
+- **Results.** The effective tensors as tables, the volume fraction of each region, the cell and the relative asymmetry.
+  **Load** chooses the unit strain or gradient (and the free cell heated by 1 K, if the materials give their expansion).
+  **Colour by** gives the von Mises stress and |u| of the periodic part, or |heat flux| and the periodic part of the
+  temperature. Of a mirrored cell the view draws the octant of the document; the tensors are the full cell's.
+- **Keep as material** makes the run a material, in the words and with the refusals of `simcase material`. Open the part's
+  document and add it under **Materials**, as below. A run read from a file must be recomputed first.
+- **Records.** `mechanics-homogenization3d-run-v1` and `thermal-homogenization3d-run-v1` keep every load's fields at the
+  surface; `values.result_sha256` has the SHA-256 of every result array.
+
+Criteria HS1 to HS11, fixed on 2026-12-23 before the implementation, are met on Linux with Python 3.12: result arrays by
+SHA-256 as `simcase.run`; tables the summary's numbers to six digits; the material and the document with it letter for
+letter those of the command line, from a run and from the two files; every refusal in its words; Undo and Redo; untrusted
+archives refused; no solve process 2 s after Cancel; and in Chromium at two sizes, in English and Korean and by keyboard, a
+cell run, kept, added to a part and the part run, with reactions equal to the command line's bit for bit. Six injected
+faults are each caught. Not run: other browsers, Windows, macOS.
+
+Checks: `tests/simcase/test_studio_homogenization3d.py`, `studio_model3d_cell.cjs` and the files of the next section.
+
 ### Materials from a periodic cell
 
 **Materials** has a section **From a periodic cell**. Choose `summary.json` and `fields.npz` of the results folder of a
@@ -1172,7 +1200,7 @@ run, Undo and Redo of 20 edits, recovery; 5 checks, about 2 minutes).
 and a cell it refuses is refused here in the same words, with "the result" in place of the folder's name. If the conductivity
 is left out, the reason is shown.
 
-- The material stays in the tab, up to eight of them, also when another document is opened. It is not saved in a project or
+- The material stays in the tab, up to eight of them with those kept from runs, also when another document is opened. It is not saved in a project or
   session; **Download as JSON** gives the entry as a file.
 - **Add to this document** adds it under the name you type, as one edit that Undo takes back. A name in use is refused and
   the document stays as it is. No region uses the material until you name it in the feature.

@@ -30,6 +30,7 @@ leave the tied field discontinuous between neighbouring cells). See docs/package
 
 from __future__ import annotations
 
+import copy
 import time
 
 import numpy as np
@@ -350,8 +351,8 @@ def _build(doc):
 
 def meshed_cell(doc):
     """``(full cell's mesh, {region: material}, route, built, paired)`` of a validated document, after the checks of
-    ``cell_mesh``. ``paired``: the sides came out different and the cell was meshed again with ``PAIRED_SIDES``."""
-    before = doc.diagnostics.copy()
+    ``cell_mesh``. ``paired``: the sides came out different and the cell was meshed again with ``PAIRED_SIDES``;
+    the mesher's findings on the drawing are the same for both meshes and are listed once."""
     mesh, region_materials, route, built = _build(doc)
     try:
         return cell_mesh(doc, mesh), region_materials, route, built, False
@@ -362,7 +363,6 @@ def meshed_cell(doc):
         from meshine import MeshingError, MeshInputError
 
         from .thermal_regions import build_region_mesh_03
-        doc.diagnostics = before                                 # they were of the mesh that is not used
         try:
             mesh, region_materials, _tri = build_region_mesh_03(doc, periodic=PAIRED_SIDES)
         except (MeshingError, MeshInputError, DocumentError) as exc:
@@ -425,6 +425,36 @@ def run_homogenization(doc, verbose=True):
     t0 = time.perf_counter()
     mesh, region_materials, route, _built, paired = meshed_cell(doc)
     return _solve(doc, mesh, region_materials, route, t0, verbose, paired)
+
+
+def _accepted(document, mesh, name):
+    """``(a validated copy, the mesh, {region: material}, route, built)`` of a 3D document on an existing mesh."""
+    from .schema import Document
+    doc = document if isinstance(document, Document) else Document.from_dict(copy.deepcopy(document))
+    doc.validate()
+    kind = doc.sole_physics()[1].get("type")
+    if kind not in (ELASTIC_3D, HEAT_3D):
+        raise DocumentError(f"{name} takes a {ELASTIC_3D} or {HEAT_3D} document", path="physics", code="E-CONTRACT")
+    doc = doc.copy()
+    doc.validate()
+    mesh, route, built = t3._accept(doc, mesh)
+    return doc, mesh, t3._region_materials(doc, mesh), route, built
+
+
+def solve_homogenization3d(doc, mesh, verbose=True):
+    """Homogenize a 3D cell document on an existing mesh of its component (``build_thermal3d_mesh``'s result for the
+    document, or its ``mesh3d_from_arrays`` read-back): ``simcase.run``'s result, bit for bit."""
+    doc, mesh, region_materials, route, built = _accepted(doc, mesh, "solve_homogenization3d")
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    return _solve(doc, cell_mesh(doc, mesh), region_materials, route, t0, verbose)
+
+
+def check_homogenization3d(document, mesh) -> int:
+    """Refuse a 3D cell document on a mesh as ``run`` refuses it before the solve: a cell that is not filled, whose
+    faces do not match, or that is too large. The solver unknowns of the full cell; nothing is solved."""
+    doc, mesh, _region_materials, _route, _built = _accepted(document, mesh, "check_homogenization3d")
+    return len(cell_mesh(doc, mesh).nodes) * (3 if is_elastic(_entry(doc)[3]) else 1)
 
 
 def _solve(doc, mesh, region_materials, route, t0, verbose, paired=False):
