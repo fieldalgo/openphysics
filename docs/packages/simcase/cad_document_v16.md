@@ -660,7 +660,7 @@ size is not found and not listed): `[{"group", "kind", "size_mm", "faces", "kept
 face order of its first face, `kind` `hole`, `fillet` or `chamfer`, `size_mm` the diameter, radius or
 width, `faces` its faces by reference or tag, `kept` true for a group `keep` holds; so Studio can show each
 and let the user keep it. The list is `bodies[i].defeatures`, one entry `{"id", "groups", "params"}` per
-`defeature` of the body in order, `params` the recognition's settings,
+`defeature` of the body in order (with `regrouped` after a second try, below), `params` the recognition's settings,
 `{"tangent_deg": 0.5, "axis_point": 0.5}`.
 
 Refusals, `CAD_DEFEATURE` with `params.reason`: `too_many` (more than the limit of section 7; `count`,
@@ -679,6 +679,22 @@ undecided" with both, and without the second clause when nothing is undecided; w
 budget is the request's time left (section 7's worker time, derived as the server derives it) less 2 s, or
 58 s (the replay's 60 s less 2 s) where the request records no limit. A refusal with `"complete": false` can differ between machines, so
 neither the server nor Studio stores or reuses it. Nothing found is not refused: `"groups": []`.
+
+**A second try.** Where the kernel refuses the groups found at the asked sizes (`reason` `kernel`, `complete`
+true), the worker tries once more with the survey's groups (below: this section's rules with each size the body's
+bounding-box diagonal) of the kinds the `defeature` names whose `size_mm` is at most its size for that kind: a
+hole's diameter, a chamfer's width, a fillet group's largest radius. A small round on a larger one is a group of
+its own at a small size, and the kernel refuses to delete part of a tangent chain of rounds; the survey's group
+holds the chain whole, so the second try leaves it. The second try uses what is left of the removal's time. Where
+it has no group, has the same groups as the first, is refused, or runs out of time, the first refusal stands. A
+result of the second try has `groups` as the second try found them, numbered (`group`) by their rows in the body's
+survey, and `regrouped`: `{"refused", "left"}`, `refused` the first try's kernel message and `left` each group
+found at the asked sizes that the second try did not take whole, `{"kind", "size_mm", "faces", "with"}`, `with` the
+survey group that holds its first face, named by its row too (`{"group", "kind", "size_mm", "faces"}`, or `null`).
+A first try's result and a refusal keep their own numbering, the place among the groups found at the asked sizes. A removal the kernel accepts the first time is answered as before,
+without `regrouped`. Measured on 144 public NIST cases (0.3, 1 and 3 mm): 10 refusals become results (FTC-08
+rc, FTC-10 rb and STC-08 edition 3 at 1 and 3 mm), no result changes and none becomes a refusal. No hand-made part
+reproduces the kernel's refusal of part of a tangent chain, so this is confirmed on public files only.
 
 **Kept results.** The import cache ([version 7 section 4](cad_document_v7.md)) also holds the result of
 each `defeature` that succeeds (the body, its faces' sources and the reply), keyed by the worker's build,
@@ -717,7 +733,8 @@ search and removes nothing.
   no deletion. The same body gives the same groups in the same order. The search takes holes, then fillets, then
   chamfers, and a face taken by an earlier kind is not offered to a later one, so the survey reports the groups as
   found at those sizes: a `defeature` at smaller sizes can group a face differently (a cylindrical face taken as a
-  hole here can be a fillet there). Studio reads the sizes from it, not the groups a `defeature` will remove.
+  hole here can be a fillet there). Studio reads the sizes from it. A `defeature` takes the groups it finds at its own sizes, and the
+  survey's only for a second try after the kernel refuses (above).
 - **Reply.** The replay's reply, unchanged, with `defeature_survey`:
   `{"body", "complete", "groups", "kinds", "params"}`, its objects' keys sorted as in the rest of the worker's
   reply. `groups` lists `[{"faces", "group", "kind", "size_mm"}]` in face order, as a `defeature`'s groups are
