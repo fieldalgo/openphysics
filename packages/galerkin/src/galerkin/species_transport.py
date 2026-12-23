@@ -486,6 +486,8 @@ class _Problem:
                 self.surface[tag] = [_Reaction(r, self.names, self.temperature_given, f"surface_reactions[{tag!r}][{k}]")
                                      for k, r in enumerate(rxs)]
                 for k, rx in enumerate(self.surface[tag]):
+                    # surface reactions are element-checked as volume ones are (independent review, 2026-12-23)
+                    self._conserves(rx, f"surface_reactions[{tag!r}][{k}]")
                     if rx.enthalpy is not None:
                         raise ValueError(f"surface_reactions[{tag!r}][{k}]: reaction_enthalpy is taken on volume "
                                          "reactions only (the heat source density); a surface reaction's heat would "
@@ -529,10 +531,16 @@ class _Problem:
         self.composition = np.array([[_real(c.get(e, 0), f"elements of {s.name}", nonnegative=True)
                                       for e in self.element_names] for s, c in zip(self.species, comps)])
         for k, rx in enumerate(self.reactions):
-            imbalance = rx.nu @ self.composition
-            if np.any(np.abs(imbalance) > 1e-12 * max(1.0, np.abs(self.composition).max())):
-                raise ValueError(f"reactions[{k}] does not conserve the elements: "
-                                 + ", ".join(f"{e} {v:+g}" for e, v in zip(self.element_names, imbalance) if v))
+            self._conserves(rx, f"reactions[{k}]")
+
+    def _conserves(self, rx, label):
+        """With element compositions given, a volume or surface reaction must conserve every element."""
+        if not self.element_names:
+            return
+        imbalance = rx.nu @ self.composition
+        if np.any(np.abs(imbalance) > 1e-12 * max(1.0, np.abs(self.composition).max())):
+            raise ValueError(f"{label} does not conserve the elements: "
+                             + ", ".join(f"{e} {v:+g}" for e, v in zip(self.element_names, imbalance) if v))
 
     def _edges(self, tag, what):
         edges = (self.mesh.boundary_edges or {}).get(tag)
