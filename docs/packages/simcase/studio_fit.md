@@ -62,7 +62,9 @@ another document type is `E-CONTRACT` at `physics`.
   one to 6 significant digits. The full value is each number's tooltip, and **Full precision** shows it in place.
   Each parameter's unit can be switched between the unit of its bounds and SI. When the fit holds a parameter
   fixed (not determined, or at a bound: within one standard error of it), each other parameter's entry carries the
-  fit's `conditional on <names>`, shown beside the interval it qualifies.
+  fit's `conditional on <names>`, shown beside the interval it qualifies. Beside an interval the page also shows,
+  verbatim, the fit's `interval_warning` ("with an estimate at a bound the interval is not a 95 % one") and the flags
+  `interval reaches the lower bound` and `interval reaches the upper bound` when the record carries them.
 - **Goodness of fit** as the fit gives it (`goodness_of_fit`): with σ given, χ², its degrees of freedom, the reduced
   χ² and the probability; without σ, the residual standard deviation. When the fit's report says "the residuals are
   larger than sigma explains; the intervals assume that the model is right", the page shows that sentence. The page
