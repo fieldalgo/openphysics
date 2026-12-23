@@ -151,8 +151,8 @@ def test_r1_crossed_strings_view_factor_is_recorded(record_property):
     upper, lower = np.isclose(x[:, 1], 0.012), np.isclose(x[:, 1], 0.002)
     f21 = (T[upper].mean() ** 4 - q[upper].sum() / (0.1 * SIGMA)) / T[lower].mean() ** 4
     hottel = math.sqrt(1 + 0.1 ** 2) - 0.1
-    record_property("R1_F21", f21)
-    record_property("R1_relative", f21 / hottel - 1)
+    record_property("R1_F21", float(f21))
+    record_property("R1_relative", float(f21 / hottel - 1))
     print(f"R1: F21 {f21:.6f}, Hottel {hottel:.6f}, relative {f21 / hottel - 1:.2e}")
 
 
