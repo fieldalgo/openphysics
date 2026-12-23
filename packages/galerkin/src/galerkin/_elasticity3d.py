@@ -130,7 +130,7 @@ _NO_FALLBACK = ("the elastic system of {unknowns:,} unknowns was not solved: {wh
                 "so nothing was factored")
 
 
-def _refuse_factor(unknowns):
+def refuse_factor(unknowns):
     """What stands in for the factorization when ``direct_fallback`` is off: the refusal, raised where the
     factorization would have been built (``RepeatedSolve`` then raises it at every later solve)."""
     raise ValueError(_NO_FALLBACK.format(unknowns=unknowns, why="the iteration was not accepted (its cap, its "
@@ -727,7 +727,7 @@ class ElasticEquilibrium:
                 and (no_fallback or support_reach(mesh.nodes, self.supports) <= REACH_LIMIT)
                 and (parts if springs is None    # the count on perfect ties alone, as before springs counted
                      else rigid_bodies(mesh, None if bonds is None else groups)) == components):
-            direct = (lambda: _refuse_factor(unknowns)) if no_fallback else (lambda: factor_operator(operator))
+            direct = (lambda: refuse_factor(unknowns)) if no_fallback else (lambda: factor_operator(operator))
             if getattr(self, "preconditioner", "diagonal") == "amg":
                 build = _amg_builder(mesh, reduced, held, None if bonds is None else groups)
                 self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=CORRECTION_LIMIT,
