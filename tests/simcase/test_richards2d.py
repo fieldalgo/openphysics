@@ -1071,8 +1071,8 @@ def test_k9c_front_note_on_a_coarse_dry_column(record_property):
 
 def vg2d_document():
     """The engine's VG2D case on the region route (VG2D-D): Celia sand 1 x 0.6 m from h = -2 m, 0.1 Ks on a patch
-    0.4 <= x <= 0.6 of the top, free drainage at the bottom, 24 steps of 300 s, Picard (named in the document since Newton became the engine's
-    default, amendment 3, 15.5)."""
+    0.4 <= x <= 0.6 of the top, free drainage at the bottom, 24 steps of 300 s, Picard (named in the document since
+    Newton became the engine's default, amendment 3, 15.5)."""
     return {"openphysics": "0.3", "name": "A patch of inflow into dry sand",
             "geometry": {"version": 1, "components": {"box": {
                 "dimension": "2d", "length_unit": "m", "depth": None,
@@ -1229,3 +1229,55 @@ def test_ev_an_evaporation_the_soil_cannot_supply_is_e_domain_at_the_flux():
         solved(data)
     assert (info.value.code, info.value.path) == ("E-DOMAIN", "physics.column.inward_volumetric_flux.top")
     assert "cannot supply that evaporation" in str(info.value)
+
+
+# ------------------------------------------------------------------------------------------------ air entry
+CLAY_DOC = {"type": "van_genuchten_mualem", "residual_water_content": 0.068, "saturated_water_content": 0.38,
+            "van_genuchten_alpha": "0.8 1/m", "van_genuchten_exponent": 1.09,
+            "saturated_hydraulic_conductivity": "0.048 m/day", "pore_connectivity": 0.5}
+
+
+def clay_document(air=None, cells=40, steps=60):
+    model = dict(CLAY_DOC)
+    if air is not None:
+        model["air_entry_head"] = air
+    return rectangle("The review's clay with an air-entry head", 2.0 / cells, 2.0, (1, cells),
+                     {"soil_model": model, "gravity_direction": [0, -1], "initial_pressure_head": "-3 m",
+                      "prescribed_pressure_head": {"top": "0 m"}, "free_drainage": ["bottom"]},
+                     [43200.0 * k / steps for k in range(steps + 1)])
+
+
+@pytest.mark.parametrize("air", ["-2 cm", "-0.02 m"])
+def test_ae13_ae14_the_air_entry_head_through_the_document(air):
+    result = solved(clay_document(air))
+    soil = result.solver_arguments["soil"]
+    assert soil.air_entry_head == -0.02
+    mesh = result.mesh
+    direct = engine.solve_richards(mesh, **{**result.solver_arguments})
+    assert result.solved.pressure_head.tobytes() == direct.pressure_head.tobytes()
+    assert result.solved.water_content.tobytes() == direct.water_content.tobytes()
+    assert result.solved.stored_water_per_depth.tobytes() == direct.stored_water_per_depth.tobytes()
+    for tag in direct.outward_flow_rate_per_depth:
+        assert (result.solved.outward_flow_rate_per_depth[tag].tobytes()
+                == direct.outward_flow_rate_per_depth[tag].tobytes())
+
+
+def test_ae15_the_air_entry_head_refusals():
+    with pytest.raises(DocumentError) as info:
+        solved(clay_document("-20 cm"))
+    assert (info.value.code, info.value.path) == ("E-DOMAIN", "physics.column.soil_model.air_entry_head")
+    assert "different soil model" in str(info.value)
+    with pytest.raises(DocumentError) as info:
+        solved(clay_document("1 cm"))
+    assert info.value.path.endswith("air_entry_head")
+    gardner = clay_document()
+    gardner["physics"]["column"]["soil_model"] = dict(FD_DOC, air_entry_head="-2 cm")
+    with pytest.raises(DocumentError) as info:
+        solved(gardner)
+    assert (info.value.code, info.value.path) == ("E-UNREAD", "physics.column.soil_model.air_entry_head")
+
+
+def test_ae16_the_kind_refusal_names_the_air_entry_head():
+    with pytest.raises(DocumentError) as info:
+        solved(clay_document(None, cells=40, steps=200))
+    assert info.value.code == "E-DOMAIN" and "air_entry_head" in str(info.value)

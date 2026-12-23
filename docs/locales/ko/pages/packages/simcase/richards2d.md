@@ -108,8 +108,8 @@
 | `seepage_passes` | 둘 다 | 20 |
 | `continuation_steps` | 정상 | 4 |
 
-물리 항목의 `accept`(`{코드: 이유}`)는 `W-RICHARDS-PONDING`과 `W-RICHARDS-HEAD-NOT-LEVEL`을
-인정합니다. 이 경고들은 해석 중에 나오며, 인정하지 않은 경고가 하나라도 있으면 `simcase run --strict`는 3으로 끝납니다.
+물리 항목의 `accept`(`{코드: 이유}`)는 `W-RICHARDS-PONDING`, `W-RICHARDS-HEAD-NOT-LEVEL`,
+`W-RICHARDS-RESOLUTION`을 인정합니다. 이 경고들은 해석 중에 나오며, 인정하지 않은 경고가 하나라도 있으면 `simcase run --strict`는 3으로 끝납니다.
 결과는 그래도 씁니다.
 
 `element_order`(P1만), `time_integration`(후진 오일러만), `mass`(집중 저장만), `fluid_source_density`(원천 항
@@ -129,7 +129,8 @@
 | `maximum_pressure_head` | `{이름: 계열}` 유속·비 이름마다 가장 큰 절점 수두 |
 | `seepage` | `{이름: {nodes, active_nodes, first_active_time}}` |
 | `ponding`, `engine_warnings` | 아래의 경고와 그 수치 |
-| `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | 엔진의 두 전선 척도(보고만 하고 판단하지 않음); `front_resolution_judged`는 `false`; 불포화 흙으로 물이 들면 알림이 있음 |
+| `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | 엔진의 두 전선 척도(보고만 하고 판단하지 않음); `front_resolution_judged`는 해상도 점검 뒤에만 `true`; 불포화 흙으로 물이 들면 알림이 있음 |
+| `resolution_check` | `resolution_check: true`일 때: `{applicable, coarse, refined, relative_change, refined_nodes, refined_steps}`, 또는 `{applicable: false}` |
 | `engine_options` | 쓴 선택 사항 |
 
 정상 요약은 시간 축 없이 같은 키를 갖고 `balance_residual`이 있습니다. 물 수지의 네 행은 엔진의 배열 그대로입니다.
@@ -144,6 +145,7 @@
 |---|---|---|
 | `I-DEFAULT-BOUNDARY` | 어느 키도 이름 붙이지 않은 변이나 태그 | `physics.<n>.<변>` |
 | `W-RICHARDS-PONDING` | 비나 유속 이름을 지나는 침투가 위를 향한 변의 수두를 `10 × head_tolerance` 위로 올림(엔진의 규칙; 유속이 0이거나 아래에서 넣거나 우물 벽으로 넣으면 나오지 않음) | `physics.<n>.rainfall_rate.<이름>` 또는 `….inward_volumetric_flux.<이름>` |
+| `W-RICHARDS-RESOLUTION` | `resolution_check: true`일 때, 다듬은 해석에서 침투량이 5 %보다 많이 바뀜 | `physics.<n>.resolution_check` |
 | `W-RICHARDS-HEAD-NOT-LEVEL` | `g_hat` 방향 높이가 `10 × head_tolerance`보다 넓게 걸친 이름에 지정 수두: 높이에 걸친 값 하나는 웅덩이도 지하수면도 아님 | `physics.<n>.prescribed_pressure_head.<이름>` |
 | `I-RICHARDS-SUBSTEPS` | 어떤 단계를 하위 단계로 나누어 풂 | `physics.<n>` |
 
@@ -151,7 +153,34 @@
 있으며, 시험한 어떤 단일 해석 척도도 이를 믿을 만하게 판단하지 못했습니다(엔진의
 [수정 3](../galerkin/richards.md#수정-3두-번째-독립-검토-뒤)). 그래서 불포화 흙으로 물이 드는 해석은 요약 본문에 그렇게
 적습니다: "front resolution not judged: …; compare with the same document on a mesh refined across the front, with the
-time steps halved". 그 비교가 권하는 점검입니다.
+time steps halved". 그 비교가 권하는 점검이며, 문서가 이를 요청할 수 있습니다.
+
+**`resolution_check: true`**(선택, 엔진의 수정 4)는 메시를 한 번 다듬고 시간 단계를 반으로 줄여 문서를 한 번 더 풉니다.
+- 다듬기는 직사각형에서 `subdivision_count`를 두 배로, 영역 문서에서 `element_size`를 반으로 합니다.
+- 각 구간의 중점을 해석 시각에 넣습니다.
+
+점검은 침투량을 비교합니다: 물을 받아들이는 지정 수두 이름들의 마지막 시각 누적 유입(정상: 그들의 유입률)입니다.
+`resolution_check: {coarse, refined, relative_change}`를 보고합니다.
+- 유속이나 비는 유입을 지정하므로 비교하지 않습니다. 유입이 모두 지정된 해석은 이유와 함께 `not applicable`을
+  보고하고 한 번만 풉니다. 이 점검은 지정 유속 아래의 전선을 보지 못합니다. 그곳의 오차는 얼마나 들어오는가가 아니라
+  물이 어디로 가는가에 있습니다.
+- 다듬은 메시가 더 촘촘하지 않으면(기하가 메시를 정할 때 절점이 1.5배보다 적으면) 그 키에서 `E-DOMAIN`으로
+  거부합니다.
+- 이 두 규칙은 첫 실행 뒤에 생겼습니다(사후). 그 전에는 좁은 층상 기둥이 자기 자신과 비교했고, 유속 아래의 젖음
+  구근은 지정된 유입을 비교했습니다. 변화가 5 %를 넘으면
+`physics.<n>.resolution_check`에서 `W-RICHARDS-RESOLUTION`을 냅니다(늦은 경고; `accept`가 인정함). 그러면 요약
+본문은 변화와 함께 "front resolution checked" 또는 "not resolved"라고 말합니다.
+- 5 %는 맞춘 값이 아니라 정한 값입니다: 1차 수렴이면 성긴 해석의 오차는 변화의 약 두 배입니다.
+- 이전 경고가 +78, +37, +44, +19 %에서 조용했던 −5 m에서 시작한 검토의 실트 기둥에서 잰 변화는 셀/단계 10/4,
+  20/4, 20/20, 40/20에서 26, 16, 19, 11 %이므로 넷 모두 경고됩니다.
+- 보류한 기둥(480단계, 12 h)에서 −1 m에서 시작한 실트는 5–20 셀에서 경고되고(오차 +57에서 +14 %) 40–160 셀에서
+  조용합니다(+7.0에서 +1.2 %).
+- −3 m에서 시작한 롬은 5와 10 셀에서 경고되고(+34, +19 %) 20 셀부터 조용합니다. 20 셀에서 오차는 +11.3 %인데
+  변화는 4.5 %입니다: **등록했으나 충족하지 못함**. 그곳에서 롬은 0.7 가까운 차수로 수렴하므로 변화는 오차의 약
+  0.4일 뿐입니다.
+- 층상 기둥(실트 위의 롬)은 미터당 10과 20 셀에서 범위 안에 있습니다.
+- 불포화 흙으로의 침투가 없는 해석은 `not applicable`을 보고하고 한 번만 풉니다.
+- 두 번째 풀이는 요소가 약 4배, 단계가 두 배이므로 해석 비용의 약 8배가 듭니다.
 
 고임 경고는 유속이 그대로 강제로 들어가므로 그곳의 수두가 물리적이지 않다는 것(고인 깊이가 아님), 그리고 들어가지
 못했을 물은 추정하지 않는다는 것을 분명히 말합니다. 그 물을 알려면 그 면에 수두 조건을 두고 한 번 더 풀어야 합니다.
