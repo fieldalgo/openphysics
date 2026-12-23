@@ -112,7 +112,8 @@ Maxwell 정전용량 행렬(F/m, `capacitance_per_depth`)을 돌려줍니다. �
 (스칼라·표·live 값을 돌려주는 콜백)는 [정상 전기전도](electric_steady2d.md)와
 [미분 계약](differentiation.md)처럼 JAX·PyTorch float64 값일 수 있습니다. 결과와
 정전용량 행렬은 그 라이브러리로 돌아오며 해당 입력에 대한 미분을 지닙니다.
-자유 잔차·수지·경로 검사는 수치 스냅샷을 읽습니다. live 풀이도 NumPy처럼 한 번만 분해하고, 미분할 때 다시 분해합니다. 복소 live 유전율은
+자유 잔차·수지·경로 검사는 수치 스냅샷을 읽습니다. live 풀이도 NumPy처럼 한 번만 분해하고, 미분할 때 다시 분해합니다. 미분도 전위 차로
+구하므로, 평행판 정전용량의 미분은 비 `1e6`에서 두 차수 모두 정확한 값과 `1e-8` 안에서 맞습니다. 복소 live 유전율은
 `TypeError`입니다. 복소 유전율은 NumPy 전용입니다. `ElementPermittivity` 값은
 NumPy입니다.
 
