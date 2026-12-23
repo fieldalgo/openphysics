@@ -639,6 +639,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 3D eddy currents and impedance: not established: "The same, quadrature moment"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: The same: steel / rotor loss, torque / rotor loss, V(Ω)/V(0) against Table I (ratios free of the unstated peak or rms reading); Criterion: finest ≤ 3e-2 at each speed; Measured: ≤ 0.65 % at 0, 200, 600 … 1200 rad/s; at 400 rad/s +0.56 %, −4.94 %, −3.66 %; Verdict: six speeds met; **400 rad/s not met** (torque, voltage)
+  - **Cause:** "the voltage ratio is −3.6 % on every mesh"
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "The same: steel / rotor loss, torque / rotor loss, V(Ω)/V(0) against Table I"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: The same, Table II′ at 200 rad/s: Br(x)/Br(r3), Hθ μ0/\|Br(r3)\|; Criterion: finest ≤ 3e-2; Measured: 3.2 %, 3.1 % (5.7, 4.0 % and 4.1, 4.0 % on the coarser meshes); Verdict: **not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "The same, Table II′ at 200 rad/s"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: The same, layer thickness t against 2t (the 2D assumption); Criterion: ≤ 1e-3; Measured: 5.8e-4 at Ω = 0; steel loss 2.0e-3 at 200 rad/s; Verdict: Ω = 0 met; **200 rad/s not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "The same, layer thickness t against 2t"
 
 ### [eddy_current_axisymmetric.md](../packages/galerkin/eddy_current_axisymmetric.md)
 
