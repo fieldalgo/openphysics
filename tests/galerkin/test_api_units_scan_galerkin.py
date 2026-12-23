@@ -1609,6 +1609,23 @@ def _rans_spalart_allmaras():
         spalart_allmaras_source=0.0, characteristic_velocity=1.0)
 
 
+def _sutherland_law():
+    from galerkin.property_laws import SutherlandLaw
+    return SutherlandLaw, dict(reference_value=1.716e-5, reference_temperature=273.15, sutherland_temperature=110.4,
+                               temperature_range=(200.0, 1000.0))
+
+
+def _sutherland_law_method(name):
+    target, kwargs = _sutherland_law()
+    return getattr(target(**kwargs), name), dict(temperature=300.0)
+
+
+def _temperature_law_method(name):
+    import numpy as np
+    from galerkin.property_laws import TemperatureLaw
+    return getattr(TemperatureLaw(lambda T: 1.0 + 0.0 * T, (200.0, 1000.0)), name), dict(temperature=np.array([300.0]))
+
+
 def _buoyant_flow():
     import numpy as np
     from galerkin.buoyant_flow import solve_buoyant_flow
@@ -2814,6 +2831,12 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.conjugate_heat:solve_conjugate_heat": _conjugate_heat,
                 # 2D buoyant flow (2026-12-22)
                 "galerkin.buoyant_flow:solve_buoyant_flow": _buoyant_flow,
+                # temperature laws of the 2D buoyant flow (2026-12-23)
+                "galerkin.property_laws:SutherlandLaw": _sutherland_law,
+                "galerkin.property_laws:SutherlandLaw.values": lambda: _sutherland_law_method("values"),
+                "galerkin.property_laws:SutherlandLaw.slopes": lambda: _sutherland_law_method("slopes"),
+                "galerkin.property_laws:TemperatureLaw.values": lambda: _temperature_law_method("values"),
+                "galerkin.property_laws:TemperatureLaw.slopes": lambda: _temperature_law_method("slopes"),
                 "galerkin.participating_radiation:solve_radiative_transfer": _radiative_transfer,
                 "galerkin.participating_radiation:solve_conduction_radiation": _conduction_radiation,
                 # 2D transient buoyant flow (2026-12-23)

@@ -57,6 +57,7 @@
       "galerkin.conjugate_heat",
       "galerkin.buoyant_flow",
       "galerkin.transient_buoyant_flow",
+      "galerkin.property_laws",
       "galerkin.porous_flow",
       "galerkin.participating_radiation",
       "galerkin.poroelasticity",

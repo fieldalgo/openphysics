@@ -732,6 +732,29 @@
    "symbols": ["gamma"],
    "description": {"en": "Ratio of the specific heat capacities c_p/c_v of an ideal gas.", "ko": "이상기체의 비열비 c_p/c_v."}
   },
+  "prandtl_number": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": {"range": ["0.6", "1e4"]},
+   "places": ["api"],
+   "symbols": ["Pr"],
+   "description": {"en": "Prandtl number Pr = mu c_p / k of a fluid, giving its thermal conductivity as k = mu c_p / Pr. Usual values: gases about 0.7 (air 0.71), liquids 1 to 1e4 (water about 7, oils 1e2 to 1e4); liquid metals lie far below, about 0.01.", "ko": "유체의 Prandtl 수 Pr = mu c_p / k. 열전도율을 k = mu c_p / Pr로 줌. 흔한 값: 기체 약 0.7(공기 0.71), 액체 1에서 1e4(물 약 7, 기름 1e2에서 1e4). 액체 금속은 훨씬 낮은 약 0.01."}
+  },
+  "sutherland_temperature": {
+   "dimension": {"Theta": 1},
+   "unit": "K",
+   "menu": ["K"],
+   "kind": "difference",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Sutherland constant S (K) of the law value(T) = value_0 (T/T_0)^(3/2) (T_0 + S)/(T + S), for example 110.4 K for the viscosity of air.", "ko": "법칙 value(T) = value_0 (T/T_0)^(3/2) (T_0 + S)/(T + S)의 Sutherland 상수 S(K). 예: 공기 점성은 110.4 K."}
+  },
   "specific_gas_constant": {
    "dimension": {"L": 2, "T": -2, "Theta": -1},
    "unit": "J/(kg K)",
