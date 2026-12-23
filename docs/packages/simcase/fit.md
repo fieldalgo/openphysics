@@ -49,6 +49,8 @@ A model may instead be a Python callable, `fit(spec, model=f)`: `f({name: SI flo
 | `max_evaluations` | the most runs of each start (default 100 (n + 1) for n parameters) |
 | `tolerance` | `ftol`, `xtol` and `gtol` of `least_squares` (default 1e-8) |
 | `max_nodes` | the node limit each run of a region model meshes under (default 50,000; `null` for none) |
+| `curves` | in place of `model` and `data`: several measured curves; see [Several curves](#several-curves) |
+| `left_out` | points left out of `data`, each with its reason; see [Points left out](#points-left-out) |
 
 - **A parameter's `path`** is a physics value or a material value that [`sweep_point`](sweep_point.md)
   takes: one quantity of a physics entry (`physics.heat.inward_heat_flux.right`) or a scalar property
@@ -229,6 +231,92 @@ For a front end (Studio's [fit page](studio_fit.md) uses only these and `fit`):
 - `fit_read(summary, result)`: a data row's `(value, unit)` in a run's summary.
 - `fit(..., on_run=f)`: `f(point, summary)` after each document run (`summary` `None` for a failed run).
 
+## Several curves
+
+One parameter set can be fitted to several measured curves at once: curves from several documents, or from
+several load cases of one document. The spec then gives `curves` in place of `data` (both are refused at
+`curves`), and `model` is optional: the document a load case starts from.
+
+```python
+result = fit({
+    "model": "slab.json",
+    "parameters": [{"name": "k", "path": "materials.wall.thermal_conductivity",
+                    "lower": "0.5 W/(m K)", "upper": "10 W/(m K)", "start": "1 W/(m K)"},
+                   {"name": "Q", "path": "physics.heat.heat_source_density",
+                    "lower": "1e5 W/m^3", "upper": "1e7 W/m^3", "start": "5e5 W/m^3"}],
+    "curves": [
+        {"name": "source", "case": {"physics.heat.inward_heat_flux.right": "0 W/m^2"},
+         "data": {"csv": "source.csv"}, "sigma": "0.05 K"},
+        {"name": "flux", "case": {"physics.heat.heat_source_density": "0 W/m^3"}, "parameters": ["k"],
+         "data": {"csv": "flux.csv"}, "sigma": "0.05 K", "weight": 2}]})
+```
+
+| Curve key | Value |
+|---|---|
+| `name` | required, 1–64 characters, unique |
+| `model` | the curve's own document (a path, a dict, a `Document`) or callable; without it the spec's `model` |
+| `case` | `{leaf path: value}` applied once with `sweep_point` to the curve's document (a load case; any leaf the sweep takes, geometry included, since it does not change during the fit) |
+| `data` | the rows, in the format of the spec's `data` (a list or `{"csv", "result"}`) |
+| `sigma` | the σ of every row of the curve (a quantity text in the rows' unit, or a number in SI for a callable) |
+| `weight` | a number above 0 (default 1) |
+| `parameters` | the names of the spec's parameters the curve's model takes (each at its `path`), or `{name: path}` for a document that names the value elsewhere; without it every parameter |
+| `left_out` | points left out (see [Points left out](#points-left-out)) |
+
+- **Residuals.** Row i of curve c: r_i = √w_c (ŷ_i − y_i) / s_i, with s_i the row's σ, the curve's `sigma`, or,
+  without σ, the curve's own data scale d_c (its spread, else its rms, else 1). The cost is ½ Σ r_i² over every curve.
+- **What a weight means.** With σ given (and `absolute_sigma` true) σ is the noise and a weight is emphasis: the
+  covariance is the sandwich (J_σᵀ W J_σ)⁻¹ (J_σᵀ W² J_σ) (J_σᵀ W J_σ)⁻¹, which is (J_σᵀ J_σ)⁻¹ when every weight is
+  equal; a weight never makes the intervals tighter than σ allows. Without σ a weight states the curve's relative
+  noise, and each curve gets its own noise scale: ŝ_c² = Σ e_i² / dof_c over its rows (e_i the unweighted scaled
+  residual), dof_c its effective degrees of freedom from the hat matrix; the covariance is the sandwich with those
+  scales, and each interval uses t with the Welch–Satterthwaite degrees of freedom of its parameter (`dof` in its
+  entry). A curve with fewer than 3 effective degrees of freedom takes the pooled scale, and the report says so.
+- **Runs.** Each curve runs at its own parameters, so a Jacobian costs Σ_c (1 + n_c) runs (forward), and a column of a
+  parameter a curve does not take is exactly 0 in its rows. All runs of a Jacobian go to the workers together.
+- **Output noise.** The largest of the curves' (each by the rule of [The step](#the-finite-difference-step));
+  `noise_source` names the curve.
+- **Identifiability.** The rules above run on all rows together. Each curve's own rows are also judged
+  (`curves[c].not_determined`): a parameter that the curves together determine and no curve alone does is flagged
+  `determined only by the curves together`; a parameter taken but seen by no curve is `not determined`, with
+  `seen_by: []`.
+- **Goodness of fit per curve** (`curves[c].goodness_of_fit`): its effective `dof` (Σ over its rows of the diagonal
+  of (I − P)(I − P)ᵀ, P the hat matrix), with σ its chi-square and probability, without σ its residual standard
+  deviation and `noise_scale` (`own` or `pooled`).
+- **A curve that disagrees** (`curves[c].disagreement`, two curves or more): the rise in the minimum chi-square that
+  the curve brings to the others' fit, linearized at the optimum (exact for a linear model), with m_c minus the
+  directions only it determines as degrees of freedom; with σ a chi-square test, without σ an F test against the
+  others' residuals; `shift_without` gives the change of each estimate, in standard errors, if the curve were dropped.
+  A probability below 0.01 puts the curve in `disagreeing` and a sentence in the report. Nothing here changes an
+  estimate or an interval.
+- **Refused** (`FitError`, `E-CONTRACT`, before any run): a repeated curve name; one CSV file (the same path or the
+  same bytes) in two curves; a curve equal to another (the same model and the same rows: a copy); a weight that is 0,
+  negative, not finite or not a number; a curve without rows or with every row left out; a parameter no curve takes;
+  a curve naming an unknown parameter; σ on some curves only; a curve `sigma` beside row σ; documents and callables
+  mixed; a `case` on a callable or on a value a parameter of the curve fits; no `start` when the documents hold
+  different values.
+- **A warning, not a refusal:** a row that two curves of the same model hold with the same result, value, unit and
+  σ is kept (repeated measurements can agree) and reported as `W-FIT-REPEATED-ROWS` in `warnings` and the report.
+- **The result** is `simcase-fit-v2`: every field above, with `curves`, `left_out`, `disagreeing`, `warnings`,
+  `documents` (each curve's fitted document; `save` writes them as `curve-<k>.json`), a `curve` in each `residuals`
+  and `history` entry, and `dof` and `quantile` in each parameter entry. Without σ and with several curves, `cost`
+  adds each curve's cost in its own data units, and `scale` is `None` (each curve's scale is in its block). The spec
+  in the current form (`model` and `data`, no `left_out`) gives `simcase-fit-v1` exactly as before, and one curve
+  in the `curves` form gives the same numbers bit for bit.
+
+## Points left out
+
+A point can be left out of a fit without editing its file: `left_out` (in a curve, or at the top of the spec in the
+current form) is a list of `{"row": name, "reason": text}`. The reason is required: 1–200 characters on one line,
+kept as written. The row is still read at every run (its result must exist), but it is in no residual, count, degree
+of freedom or goodness of fit: the fit equals the fit of the data without it, bit for bit. The result's `left_out`
+lists each with its curve, name, CSV line, result, value, unit, σ, reason and, at the optimum, the model's value and
+the residual. The report adds one line after the goodness of fit:
+
+    left out: 2 of 12 points (not in the fit): T3 (line 5): the probe came loose; T7 (line 9): outlier
+
+or `left out: none of 12 points`; 12 counts every row given. Refused at its path: an unknown row, a row named twice,
+a missing, empty, too long or multi-line reason, every row of a curve left out.
+
 ## Worker processes
 
 `fit(spec, workers=N)` runs every run of a document model in N worker processes, those of
@@ -262,6 +350,13 @@ is evaluated in this process and takes no workers.
 - **A nonlinear parameter with a very far bound.** y = exp(−b x) with an upper bound of 1e10 on b gets a coarse step
   and can end far from the truth (b = 0.61 against 2, misfit probability 0, in a review's case). The convergence check
   reports such a search `not_converged` in the test case; a misfit probability below 0.01 also says so.
+- **Several curves.** The disagreement test is linearized at the optimum. Without σ its F test assumes that the
+  weights state the curves' relative noise; each curve's rows are divided by its own data scale, so curves of
+  different spreads are judged against a common scale they do not share (see the validation, M7b). With one biased
+  curve among three, the clean curves can also disagree with the others, which then hold the biased one (M7c): read
+  the curve with the largest statistic first. `shift_without` comes from the finite-difference Jacobian, to about
+  1e-8 relative. Correlated errors within or across curves, a noise scale per curve with σ given, and refits without
+  each curve are not in this version.
 - **Studio:** the [parameter-fit page](studio_fit.md) at `/fit` runs a fit of a `thermal.steady2d` or
   `mechanics.elasticity2d` document; there is no command-line command and no MCP tool yet.
 
@@ -306,3 +401,26 @@ F16, why b's coverage stays below 92 %: with a at its bound b's interval is cond
 
 The Jacobian's steps equal SciPy's `approx_derivative` bit for bit inside the box and at its bounds, for
 both schemes. The tests run under OpenBLAS's SkylakeX and Haswell kernels at one thread.
+
+### Several curves and points left out
+
+Tested in [`tests/simcase/test_fit_curves.py`](../../../tests/simcase/test_fit_curves.py) (callables) and
+[`tests/simcase/test_fit_curves_documents.py`](../../../tests/simcase/test_fit_curves_documents.py) (documents),
+gates registered with their thresholds before the code. Numbers under SkylakeX (Haswell where it differs).
+
+| Gate | Check | Threshold | Measured |
+|---|---|---|---|
+| M1 | the existing fit tests' 1292 fits in the current form, against the code before this change; the slab and y = a exp(−b t) as one curve in the `curves` form | byte for byte (`as_dict()` without timings, `report()`); bit for bit | identical; identical |
+| M2 | three linear curves sharing four parameters, σ 0.01, 0.05, 0.2, weights (1, 4, 0.25): the weighted normal equations and the sandwich; equal weights | 1e-9 (θ), 1e-6 (C) | θ 1.5e-11; C 7.2e-10; equal weights 4.2e-10 |
+| M2 | without σ: each curve's scale from its effective dof (7.14, 8.02, 5.00), the sandwich, Welch–Satterthwaite ν (13.7, 8.1, 8.1, 6.0); a curve of 3 rows (dof 2.00) pooled | 1e-6 (C), 1e-9 (ν and t) | C 9.5e-10, ν 1.6e-11; pooled C 9.7e-10, reported |
+| M2 | replication: without σ a weight 2 against the curve's rows twice; with σ a weight 4 against σ / 2 | 1e-10 | with σ 0; without σ 1.4e-11 (**Haswell 1.4e-8, registered, not met**) |
+| M4 | y = (a + b) x and y = (a − b) x²: covariance; the flag; each curve's own direction | 1e-6; flagged; 1e-3 rad | 1.4e-9; both flagged; 0 and 1.5e-8 rad; a third parameter no curve sees: not determined, `seen_by` [] |
+| M5 | the slab's two load cases (Q / k and k): k and Q from five probes each, 0.05 K | truth inside, within 1 %; Q flagged, k not | k = 1.99989, Q = 9.99948e5, both inside; Q flagged; 37 runs (Haswell 42), none repeated |
+| M6 | per-curve effective dof against the closed form; mean chi-square over 400 draws, weights (1, 1) and (1, 9) | 1e-9; within 3 standard errors | equal; A 10.58 vs 10.41 (SE 0.23), B 6.44 vs 6.59 (0.18); with (1, 9) A 11.81 vs 11.80, B 5.95 vs 6.03 |
+| M6 | two noise levels a factor 10 apart, no σ, 400 draws: coverage of the 95 % intervals | 91.7 % to 98.3 % | 95.75 %, 96.5 %, 93.75 % |
+| M7 | the disagreement statistic against brute-force least-squares minima, with σ (chi-square) and without (F), and a curve that alone fixes its two parameters | 1e-9; not testable | 3.1e-10 and 5.1e-11; not testable |
+| M7 | `shift_without` against brute-force refits | 1e-9 (in standard errors, at least) | **1.75e-9 under SkylakeX, registered, not met** (Haswell met); the Jacobian's relative error is about 1e-8 |
+| M7 | calibration over 400 draws: share of probabilities below 0.05, with σ and without | 1.73 % to 8.27 % | with σ 5.5 % and 3.75 %; **without σ 0.0 % and 47.5 %, registered, not met**: the F test assumes the weights state the curves' relative noise |
+| M7 | three exponential curves, the third offset by 3 σ; the control without | its probability below 1e-3 and largest, `disagreeing` ["c3"]; the control at least 0.01 | 2.9e-22 and largest; **`disagreeing` ["c1", "c2", "c3"] (0.0022, 6.5e-5), registered, not met**; control 0.86, 0.061, 0.070 |
+| M8 | rows left out of a CSV and of three curves against the data without them; their model value against a run of the fitted document | bit for bit; 1e-12 | identical; equal |
+| R2 | 200 random linear fits of 2–4 curves: cost against the brute-force constrained optimum; covariance against the closed form; left out against deleted | 1e-6; 1e-6; bit for bit | every converged cost; **covariance: 14 of 200 seeds (Haswell 15) over 1e-6 (largest 9.5e-4), registered, not met**, each with a curve at offset 1e6 (outputs rounded to about 1e-10 against differences of about 1e-5); left out identical |
