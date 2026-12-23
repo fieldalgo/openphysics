@@ -432,3 +432,23 @@ def test_diagnostic_list_only_grows():
     with pytest.raises(ValueError):
         found.append(Diagnostic("X-NOT-A-CODE", "x", "m"))
     assert len(found) == 1 and found.infos == list(found)
+
+
+@pytest.mark.parametrize("example, geometry, message", [
+    ("shell_modes_panel", {"version": 1, "length_unit": "mm", "components": {}},
+     "geometry: 'mechanics.shell_modes3d' documents on a version 1 geometry block are not read; this type reads a flat "
+     "rectangle (physics.panel.type)"),
+    ("tracing_electron_gap", {"length_unit": "m", "depth": None, "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1}},
+     "documents on a flat rectangle are not read; this type reads a version 1 geometry block"),
+])
+def test_a_geometry_form_a_type_does_not_read_names_the_form_it_reads(example, geometry, message):
+    """It used to say that the release reads the document in format 0.2, which every built-in type refuses."""
+    from simcase.examples import EXAMPLES
+    data = copy.deepcopy(EXAMPLES[example])
+    data["geometry"] = geometry
+    with pytest.raises(DocumentError) as caught:
+        Document.from_dict(data)
+    found = caught.value.diagnostics
+    assert [(d.code, d.path) for d in found] == [("E-CONTRACT", "geometry")]
+    assert message in found[0].message
+    assert "0.2" not in found[0].message
