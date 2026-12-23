@@ -129,6 +129,7 @@
 | 중립면 삼각형 메시 위 전단 잠김 없는 Reissner–Mindlin 판 굽힘: clamped, hard·soft 단순지지, 압력과 집중하중 | `galerkin.mindlin_plate.solve_mindlin_plate` | [계약, 검증, 한계](mindlin_plate.md) | — |
 | 적층 판(임의 각도의 등방·직교 이방 층, 신장–굽힘 결합): 압력·집중하중·온도 변화, 면내 지지 | `galerkin.laminated_plate.solve_laminated_plate`, `laminate_stiffness` | [계약, 검증, 한계](laminated_plate.md) | — |
 | 복합재 적층판의 파손: 층 응력, 파손 기준 다섯과 여유 계수, 첫 층부터 마지막 층까지의 강성 저감 | `galerkin.laminate_failure.ply_failure`, `progressive_failure`, `solve_progressive_shell`, `recover_ply_stresses` | [계약, 검증, 한계](laminate_failure.md) | — |
+| 파손 모드마다 파괴 에너지를 쓰는 적층 쉘·판의 손상(균열 띠): 최종 하중과 그 뒤까지의 연화, 요소가 충분히 작으면 크기와 무관 | `galerkin.laminate_crack_band.solve_crack_band_shell`, `PlyFractureEnergy` | [계약, 검증, 한계](laminate_crack_band.md) | — |
 | 공간 쉘(곡면 위 평면 facet Reissner–Mindlin 삼각형: 원통, 구, 지붕), 등방 또는 적층: 압력·견인력·집중하중·온도 변화 | `galerkin.shell.solve_shell`, `solve_laminated_shell`, `planar_shell_mesh`, `galerkin.mesh.parametric_shell_mesh` | [계약, 검증, 한계](shell.md) | — |
 | 직선 Timoshenko 보와 트러스 부재로 된 3D 골조: 단면(직사각형, 원, 관, I, 일반), 끝단 해제, 절점·선 하중, 온도; 정해석, 고유진동수, 선형 좌굴, 단면력과 섬유 응력 | `galerkin.frame3d.solve_frame_3d`, `solve_frame_modes_3d`, `solve_frame_buckling_3d`, `Member`, 단면 생성자 | [계약, 검증, 한계](frame3d.md) | — |
 | 압축성 Neo-Hookean, Mooney–Rivlin, Ogden 고체의 3D 대변형 정적 해석(전체 Lagrange, P1과 곧은 변 P2 사면체, 사하중, 선 탐색과 하중 단계를 쓰는 Newton) | `galerkin.hyperelasticity3d.solve_neo_hookean_3d`, `solve_hyperelastic_3d` | [계약, 검증, 한계](hyperelasticity3d.md) | — |
