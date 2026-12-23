@@ -63,7 +63,8 @@ independent of the tangential coordinates stays a solution.
 
 A lossless system that is exactly singular, for example when the frequency is a
 resonance, is refused with "singular acoustic system". The test is a LU pivot at
-rounding level.
+rounding level. The pivots, whose reading copies the whole factor, are read only when a condition estimate from
+three solves is at most 1e-9; the refusal is always decided by the pivots.
 
 `solver="gmres"` replaces the sparse LU by right-preconditioned restarted GMRES (restart 300, at most 3,000
 iterations, zero start) on the free block. The preconditioner is one PyAMG smoothed-aggregation V-cycle for complex
