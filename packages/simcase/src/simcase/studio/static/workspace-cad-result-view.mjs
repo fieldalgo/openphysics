@@ -37,13 +37,15 @@ export function resultHead({stale=null,title,onModel,word,pick}){
  return head;
 }
 
-/** A colour bar: {lo, hi, unit, title, word}; blue at lo, red at hi, six significant digits. */
-export function colourBar({lo,hi,unit,title,word,color=temperatureColor}){
+/** A colour bar: {lo, hi, unit, title, word}; blue at lo, red at hi, six significant digits, or the ends as the
+ * legend writes them (loText, hiText: a stress in MPa, for one). */
+export function colourBar({lo,hi,unit,title,word,color=temperatureColor,loText=null,hiText=null}){
  const bar=document.createElement('div');bar.className='m3-colourbar';bar.id='cad-result-colourbar';bar.setAttribute('role','img');
- bar.setAttribute('aria-label',`${title} ${word('from','')} ${sig(lo)} ${unit} (${word('blue','파랑')}) ${word('to','~')} ${sig(hi)} ${unit} (${word('red','빨강')})`.replace(/ {2,}/g,' '));
+ const a=loText??`${sig(lo)} ${unit}`,b=hiText??`${sig(hi)} ${unit}`;
+ bar.setAttribute('aria-label',`${title} ${word('from','')} ${a} (${word('blue','파랑')}) ${word('to','~')} ${b} (${word('red','빨강')})`.replace(/ {2,}/g,' '));
  const span=(t,c)=>{const s=document.createElement('span');if(c)s.className=c;if(t!==null)s.textContent=t;return s;};
  const ramp=span(null,'m3-ramp');ramp.style.background=rampCss(lo,hi,color);       // CSSOM, not an inline style attribute (CSP)
- bar.append(span(title,'m3-cb-title'),span(`${sig(lo)} ${unit}`),ramp,span(`${sig(hi)} ${unit}`));
+ bar.append(span(title,'m3-cb-title'),span(a),ramp,span(b));
  bar.dataset.lo=String(lo);bar.dataset.hi=String(hi);bar.dataset.unit=unit;
  return bar;
 }
