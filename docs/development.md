@@ -574,7 +574,7 @@ run in second shares, so no two of them ever run at once, also when one pull req
 listed file that did not change runs only its fast tests and does not need to be alone. The
 assignment is still fixed before any test starts, and every test runs once. Each source part writes the peak of every
 test to `source-tests-memory-of-<share>.jsonl` in its artifact. When a new test needs 3 GB or more, measure its file by itself,
-since a process keeps memory of the tests before, and add the peak to the list:
+since a process keeps memory of the tests before, and add the peak to the list, in your change's own piece of the tables (`memory_files`, `peak_mb`; below):
 
 ```bash
 PYTHONPATH=tools/shards python -m pytest -p openphysics_shard --memory-record=peak.jsonl tests/galerkin/test_x.py
@@ -600,18 +600,34 @@ session fixture as a test now at least ten times as slow; they are left out as o
 would otherwise move to them one by one. A solve shared through a cache moves by one test per run: run
 the changed files again with `--fast` until no test in them takes 30 seconds.
 
-When a pull request that adds tests has run, add what its run shows to the list and to the weights of new
-files, from a checkout that has those tests, then read the diff and commit it with the next change:
+**A change adds a piece, not lines of the tables.** Changes that each added lines to `durations.json` or `slow_tests.json`
+conflicted every time `main` moved. A change that adds, renames or removes tests writes one file of its own instead,
+`tools/shards/added/<topic>.json`, named after its branch, with the entries it needs of any table:
+
+```json
+{"durations": {"seconds": {"tests/x/test_new.py": 40.0}},
+ "slow_tests": {"tests": {"tests/x/test_new.py::test_long": 90.0},
+                "other_tests_seconds": {"tests/x/test_new.py": 5.0},
+                "removed": {"tests": ["tests/x/test_new.py::test_old_name"]}}}
+```
+
+The parts read the tables with all pieces: a piece goes before the table, and of two pieces the larger time or memory
+counts. Two pieces that say otherwise how to split one file, an unknown key or a missing test file fail a test that
+names them. When a pull request that adds tests has run, write what its run shows to the piece, from a checkout that has
+those tests, then read it and commit it:
 
 ```bash
-python tools/shards/refresh_from_runs.py <run id>
+python tools/shards/refresh_from_runs.py <run id> --piece <topic>
 ```
+
+Without `--piece` the script moves all pieces into the tables and writes there. That is maintenance, in a commit of its
+own on the newest `main`, whose message says which runs the numbers came from.
 
 A test that shares a module or session fixture or a cache with a listed test, but still runs on pull requests,
 does that work itself there: a new one that was alone in this solved its file's columns again and took 198 s.
 `slow_tests.json` therefore records these tests with their times (`left_sharing_work`), and
 `tools/tests/test_slow_list_sharing.py`, among the repository's rules, fails when one is missing. Run the same
-command without a run id, `python tools/shards/refresh_from_runs.py`: a test that would do the shared work
+command without a run id, `python tools/shards/refresh_from_runs.py --piece <topic>`: a test that would do the shared work
 alone joins the list, any other is recorded and gets its time from the next refresh. No time is typed by hand.
 
 The parts stay even only while the times are right. From time to time, or when one part of a pull request runs much
@@ -622,7 +638,7 @@ python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run
 ```
 
 A test below the limit can be kept off pull requests too, for instance one of several in a file that add up:
-give its time in `tests` and the reason in `listed_below_the_limit`. Rebuilding the list keeps these entries.
+give its time in `tests` and the reason in `listed_below_the_limit` of the piece. Rebuilding the list keeps these entries.
 
 It adds tests of 45 seconds or more (half again the limit, since one run may have used slow runners), and
 tests that share a solve as one group only when it takes 300 seconds or more. Until then a new test runs on
