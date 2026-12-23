@@ -167,5 +167,10 @@ def _moment_check(doc, where, spec, nodes, tets, density, size, top):
                        f"the winding's magnetic moment on the mesh is {ratio:.3g} times the exact one (the winding is "
                        f"{width:.3g} m wide, the cells carrying it {h:.3g} m on average): forces and fields scale with "
                        "it. Mesh the winding finer than its width, or widen the winding")
+    _name, entry = next(iter((doc.data.get("physics") or {}).items()))
+    reason = (entry.get("accept") or {}).get(found.code)
+    if reason is not None:
+        from .diagnostics import acknowledge
+        found = acknowledge(found, reason)
     if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
         doc.diagnostics.append(found)

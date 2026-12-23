@@ -49,7 +49,7 @@ FIELD_LAYOUT = "em-moving-conductor3d-p1-tet-v1"
 MAXIMUM_MOTIONS = 8
 #: the tag the kind gives the union of the flux walls on the solver mesh (one face set, in one order)
 WALL_TAG = "em.moving_conductor3d.flux_walls"
-ENTRY_KEYS = frozenset({"type", "motion", "coils", "applied_flux_density", "flux_walls", "accept_peclet"})
+ENTRY_KEYS = frozenset({"type", "motion", "coils", "applied_flux_density", "flux_walls", "accept_peclet", "accept"})
 LORENTZ_NOTE = "J × B; not the total force when μr ≠ 1"
 _REFUSED = {
     "frequency": f"{TYPE} is steady; time-harmonic motion is not in this kind",
@@ -113,7 +113,8 @@ def all_slots():
            {"pattern": f"{p}.flux_walls", "kind": "structural", "forms": ["LIST"]},
            {"pattern": f"{p}.flux_walls[]", "kind": "string"},
            {"pattern": f"{p}.accept_peclet", "kind": "bool", "default": False,
-            "default_reason": "an element magnetic Peclet number above 1 is refused"}]
+            "default_reason": "an element magnetic Peclet number above 1 is refused"},
+           {"pattern": f"{p}.accept", "kind": "accept"}]
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in _REFUSED.items()]
     out += [{"pattern": "materials.*", "kind": "override", "library": "none",
@@ -370,6 +371,15 @@ def solve_engine(inputs):
     return solve_eddy_current_3d(inputs.mesh, **kw)
 
 
+def accepted(doc, diagnostic):
+    """The diagnostic, acknowledged with the reason when the physics entry's ``accept`` names its code
+    (``run --strict`` then lets it pass)."""
+    from .diagnostics import acknowledge
+    _name, p = next(iter((doc.data.get("physics") or {}).items()))
+    reason = (p.get("accept") or {}).get(diagnostic.code)
+    return diagnostic if reason is None or diagnostic.acknowledged is not None else acknowledge(diagnostic, reason)
+
+
 def warning_code(text):
     """The code of one engine warning: by its first words, else ``W-MOVING-ENGINE`` (the text is kept)."""
     for prefix, code in WARNING_CODES:
@@ -466,6 +476,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             if k.isdigit() and int(k) < len(inputs.entries):
                 where = f"{path}.motion.{inputs.entries[int(k)][0]}"
         notes.append(Diagnostic(code, where, text))
+    notes = [accepted(doc, n) for n in notes]
     doc.diagnostics.extend(notes)
     result = MovingConductor3DRunResult(doc, mesh, inputs, solved, route,
                                         {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built,
