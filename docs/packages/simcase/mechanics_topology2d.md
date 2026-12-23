@@ -8,7 +8,8 @@
 under its loads with a prescribed volume fraction, in plane stress or plane strain. It calls
 [`galerkin.topology_optimization.optimize_compliance`](../galerkin/topology_optimization.md) on P1 triangles, per metre
 of depth. Every meshed region is the design domain; a void feature (`"material": null`) is a hole the design cannot
-fill. It runs from Python and the command line; Studio does not open it. The 3D type is
+fill. It runs from Python, the command line and
+Studio's [2D physics page](workspace.md#2d-physics-topology-optimization-and-periodic-cells). The 3D type is
 [`mechanics.topology3d`](mechanics_topology3d.md).
 
 The example [`topology_cantilever2d.json`](../../../examples/simcase/topology_cantilever2d.json) is a steel plate
