@@ -233,9 +233,15 @@ def small_dcb(length=1.0, force=1.0, turn=np.eye(3), steps=STEPS, tilt=0.0, **op
         initial_damage=pre, **options)
 
 
+#: on this coarse mesh the drop of the force in the 0.02 mm step to 0.36 mm moves the work balance by 10 %
+DROP = "ignore:load step 8"
+
+
 @pytest.fixture(scope="module")
 def run():
-    return small_dcb()
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "load step 8", RuntimeWarning)
+        return small_dcb()
 
 
 @pytest.mark.filterwarnings("ignore:load step 0")
@@ -255,6 +261,7 @@ def test_damage_is_irreversible_and_unloading_is_linear(run):                   
     assert np.allclose(r.load_point_displacement, r.control_displacement, rtol=1e-12)
 
 
+@pytest.mark.filterwarnings(DROP)
 @pytest.mark.parametrize("length, force", [(1e-9 / 14e-3, 1.0), (1e-6 / 14e-3, 1.0), (1 / 14e-3, 1.0),
                                            (1e3 / 14e-3, 1.0), (1.0, 1e-9), (1.0, 1e3)])
 def test_the_answer_does_not_depend_on_the_units(run, length, force):               # U: specimens of 1e-9 to 1e3 m
@@ -303,6 +310,13 @@ def test_solver_refuses_bad_inputs():
         solve_cohesive_zone_3d(mesh.linear_mesh, **good)
 
 
+def test_later_steps_do_not_silence_the_work_balance_warning():
+    """The balance moves in the second step; the energy dissipated afterwards must not hide it."""
+    for steps in ([0.1, 0.2, 0.24], [0.1, 0.2, 0.24, 0.3, 0.4, 0.5, 0.6]):
+        with pytest.warns(RuntimeWarning, match=r"load step 1 .* of the energy dissipated so far"):
+            small_dcb(steps=np.array(steps) * 1e-3)
+
+
 def test_convergence_error_names_the_step():
     with pytest.raises(CohesiveConvergenceError) as info:
         small_dcb(steps=[1e-6, 1e-3], iteration_limit=1)
@@ -323,8 +337,8 @@ def test_a_first_step_that_damages_warns_only_when_it_is_large():
 
 @pytest.mark.parametrize("moved, warns", [(0.57, True), (0.051, True), (0.049, False), (0.005, False)])
 def test_the_work_balance_warning_needs_a_share_of_the_work(moved, warns):
-    """The second of three steps moves the balance by ``moved`` of the work so far, always over 10 % of the dissipated
-    energy."""
+    """The second of three steps moves the balance by ``moved`` of the work so far, always over 10 % of the energy
+    dissipated so far."""
     work, dissipated = np.array([1.0, 2.0, 3.0]), np.array([0.0, 0.02, 0.04])
     strain = work - dissipated - 2.0 * moved * np.array([0, 1, 1])
     with warnings.catch_warnings(record=True) as caught:
