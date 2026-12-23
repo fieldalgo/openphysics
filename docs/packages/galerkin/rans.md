@@ -14,7 +14,8 @@ document type.
 > Coles–Fernholz law and the momentum integral fail. No separated flow has been validated (see
 > [Validation](#validation) and [Limits](#limits)). Use the module for verification and method development only,
 > not for turbulent engineering results. Every call issues a `RansExperimentalWarning` that says so: on the flat
-> plate the skin friction is 13 to 17 % above the Coles–Fernholz correlation.
+> plate the skin friction is 13 to 17 % above the Coles–Fernholz correlation at the registered Re_θ, and 2.6 to
+> 6.6 % above it with θ integrated only to the edge of the layer (post hoc; T1 below).
 
 ```python
 from galerkin.rans import solve_rans_spalart_allmaras_2d, wall_distance

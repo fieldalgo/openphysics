@@ -10,7 +10,7 @@
 > 수렴하지 않았고 Coles–Fernholz 법칙·운동량 적분과의 등록 비교도 통과하지 못했습니다. 박리 유동은 아직 검증하지
 > 않았습니다([검증](#검증), [한계](#한계) 참고). 이 모듈은 검증과 방법 개발에만 쓰고, 난류 공학 결과에는 쓰지
 > 마십시오. 호출마다 이를 알리는 `RansExperimentalWarning`을 냅니다. 평판에서 벽 마찰이 Coles–Fernholz 상관식보다
-> 13–17 % 높습니다.
+> 등록한 Re_θ에서 13–17 % 높고, θ를 층 가장자리까지만 적분하면 2.6–6.6 % 높습니다(사후, 아래 T1).
 
 ```python
 from galerkin.rans import solve_rans_spalart_allmaras_2d, wall_distance
