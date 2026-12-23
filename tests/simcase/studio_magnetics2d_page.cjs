@@ -124,7 +124,7 @@ test('the graphs against frequency run from low to high, whatever order the docu
 });
 
 test('the sentences with a name in them are read on their own page, never in another page\'s English',async()=>{
- const {korean,showPageWords}=await import(DIR+'workspace-cad-ko.mjs');await import(DIR+'workspace-magnetics2d-ko.mjs');await import(DIR+'workspace-physics2d-actuation.mjs');
+ const {korean,showPageWords}=await import(DIR+'workspace-cad-ko.mjs');await import(DIR+'workspace-magnetics2d-ko.mjs');
  const others=['Run 1 complete: Structural, 1,234 nodes.','Run 1 complete: Eddy currents in time.','12 K at the end','2 W (region die)','Materials: SiO2','Heat flux = 3 W/m² at (0, 0, 1) m','Mode 2: 1.3 kHz','rotor: Torque'];
  for(const text of others)for(const page of [null,'elsewhere'])assert.equal(korean(text,page),text);
  assert.equal(korean('Temperature'),'온도');                                    // a text without a name is the same words everywhere
