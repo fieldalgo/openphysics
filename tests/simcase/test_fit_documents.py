@@ -8,6 +8,9 @@ The documents are 20 mm x 2 mm slabs meshed at 1 mm, read by five temperature pr
   material conductivity k = 2 W/(m K). T(x) = 300 K + x (q + Q L) / k - Q x^2 / (2 k): the curvature fixes k
   and the slope q. The data are the document's own run plus seeded noise of 0.05 K.
 * F3-doc: both faces at 300 K with the source: T = 300 K + Q x (L - x) / (2 k) fixes Q / k only.
+* F3-doc, iterative: a Joule heated rectangle (temperature-dependent resistivity, its iteration stopped at a
+  relative tolerance of 1e-6) whose temperatures depend on the reference electrical conductivity over the thermal
+  conductivity only;
 * F6: an elastic bar whose Young's modulus is fitted with bounds in GPa and in Pa.
 """
 
@@ -93,6 +96,32 @@ def test_the_fit_is_saved_with_its_document(slab_fit, tmp_path):
     assert model["physics"]["heat"]["inward_heat_flux"]["right"] == by_name(slab_fit)["q"]["text"]
 
 
+# -- F13 goodness of fit ----------------------------------------------------------------------------
+
+def check_goodness(result):
+    from scipy import stats
+    gof = result.goodness_of_fit
+    chi = 2 * result.cost
+    assert gof["dof"] == result.dof and gof["residual_standard_deviation"] is None
+    assert abs(gof["chi_square"] / chi - 1) <= 1e-12
+    assert abs(gof["reduced_chi_square"] / (chi / gof["dof"]) - 1) <= 1e-12
+    assert gof["probability"] == pytest.approx(stats.chi2.sf(chi, gof["dof"]), rel=1e-12, abs=0)
+    assert result.as_dict()["goodness_of_fit"] == gof
+    return gof
+
+
+def test_f13_a_model_without_the_source_is_reported_as_not_explaining_the_residuals(slab_spec, slab_fit):
+    without = copy.deepcopy(SLAB)
+    without["physics"]["heat"]["heat_source_density"] = "0 W/m^3"
+    misfit = fit(slab_spec, model=without)
+    assert misfit.status == "converged", misfit.message
+    assert check_goodness(misfit)["probability"] < 0.01
+    assert driver.MISFIT_WORDS in misfit.report()
+    assert driver.MISFIT_WORDS == "the residuals are larger than sigma explains; the intervals assume that the model is right"
+    assert check_goodness(slab_fit)["probability"] >= 0.01
+    assert driver.MISFIT_WORDS not in slab_fit.report() and "goodness of fit: chi-square" in slab_fit.report()
+
+
 # -- F3-doc -----------------------------------------------------------------------------------------
 
 def test_f3_doc_source_and_conductivity_are_not_separated_and_k_alone_is_recovered():
@@ -111,6 +140,45 @@ def test_f3_doc_source_and_conductivity_are_not_separated_and_k_alone_is_recover
     k = alone.parameters[0]
     assert alone.status == "converged" and k["interval"][0] <= 2.0 <= k["interval"][1]
     assert abs(k["value"] / 2.0 - 1) <= 0.01
+
+
+JOULE = {"openphysics": "0.3", "name": "Joule heated rectangle",
+         "geometry": {"length_unit": "m", "depth": None, "domain": {"xmin": 0.0, "xmax": 1.0, "ymin": 0.0, "ymax": 0.2}},
+         "materials": {}, "mesh": {"subdivision_count": [24, 6]}, "study": {"type": "single"},
+         "physics": {"electric": {
+             "type": "joule.temperature2d", "prescribed_electric_potential": {"left": "10 V", "right": "0 V"},
+             "thermal_conductivity": "1 W/(m K)", "prescribed_temperature": {"left": "300 K", "right": "300 K"},
+             "initial_temperature": "300 K",
+             "electrical_conductivity": {"model": "linear_resistivity", "reference_conductivity": "2 S/m",
+                                         "reference_temperature": "300 K",
+                                         "resistivity_temperature_coefficient": "0.01 1/K",
+                                         "valid": {"temperature": ["290 K", "400 K"]}},
+             "iteration": {"relaxation_factor": 0.5, "temperature_tolerance": "1e-8 K", "relative_tolerance": 1e-6,
+                           "iteration_limit": 100}}},
+         "results": {"derived": [{"name": "T", "type": "probe", "field": "temperature",
+                                  "points": [[f"{x} m", "0.1 m"] for x in (0.1, 0.3, 0.5, 0.7, 0.9)]}]}}
+
+
+def test_f3_doc_an_iterative_solve_does_not_hide_the_ratio_of_two_conductivities():
+    y = temperatures(JOULE) + np.random.default_rng(2).normal(0.0, 0.05, 5)
+    data = [{"name": f"T{i}", "result": f"derived.T[{i}]", "value": float(v), "unit": "K", "sigma": 0.05}
+            for i, v in enumerate(y)]
+    spec = {"parameters": [{"name": "s", "path": "physics.electric.electrical_conductivity.reference_conductivity",
+                            "lower": "0.5 S/m", "upper": "10 S/m", "start": "1 S/m"},
+                           {"name": "k", "path": "physics.electric.thermal_conductivity", "lower": "0.2 W/(m K)",
+                            "upper": "5 W/(m K)", "start": "1.5 W/(m K)"}], "data": data}
+    result = fit(spec, model=JOULE)
+    assert result.status == "converged", result.message
+    assert result.jacobian["output_noise"] == 1e-6 and result.jacobian["step"] == pytest.approx(1e-3, rel=1e-12)
+    assert result.jacobian["noise_source"] == "physics.electric.iteration.relative_tolerance"
+    p = by_name(result)
+    separated = bool(result.not_determined) and {"s", "k"} <= set(result.not_determined[0]["parameters"])
+    correlated = (not separated and abs(result.correlation[0][1]) > 0.99
+                  and "not determined within the bounds" in p["s"]["flags"]
+                  and "not determined within the bounds" in p["k"]["flags"])
+    assert separated or correlated, (result.identifiability, result.correlation, p)
+    if separated:
+        assert p["s"]["interval"] is None and p["k"]["interval"] is None
 
 
 # -- F6 units, failures and refusals of a document ----------------------------------------------------
