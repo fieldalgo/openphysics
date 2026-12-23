@@ -192,6 +192,11 @@ elements across.
 smaller inflow gets this warning when its actual inflow is off by more than 1 % of the largest one prescribed for the
 species. The difference falls in proportion to the element size.
 
+**`W-CONCENTRATION-OVERSHOOT`.** A species that takes part in no reaction and has no prescribed diffusive flux cannot
+leave the range of its prescribed, bulk and initial concentrations. It gets this warning when the solution does, at any
+output time, by more than 5 % of the width of that range: the mesh is too coarse where the concentration changes fast.
+The solution is returned as it is. A species that reacts has no such range and is not checked.
+
 ## Validation
 
 The criteria were registered before the code ([engine validation](../galerkin/species_transport.md#validation) for

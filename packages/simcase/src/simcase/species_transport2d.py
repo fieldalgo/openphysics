@@ -64,6 +64,9 @@ FLOW_MODELS = ("flow.navier_stokes2d", "flow.stokes2d")
 FLOW_KEYS = frozenset({"model", "prescribed_velocity", "traction", "body_force_density"})
 FLOW_MATERIAL_KEYS = {"flow.navier_stokes2d": ("dynamic_viscosity", "mass_density"),
                       "flow.stokes2d": ("dynamic_viscosity",)}
+#: how far outside the range it cannot leave a solved concentration may lie, relative to that range's width, before
+#: ``W-CONCENTRATION-OVERSHOOT``
+OVERSHOOT_LIMIT = 0.05
 #: (total order, place) -> the registry quantity a rate constant of that order is read as
 RATE_QUANTITIES = {(0, "volume"): "zeroth_order_rate_constant", (1, "volume"): "first_order_rate_constant",
                    (2, "volume"): "second_order_rate_constant", (3, "volume"): "third_order_rate_constant",
@@ -798,6 +801,7 @@ def run(doc, verbose=True):
         timings["flow"] = flow.seconds
     result = SpeciesRunResult(doc, mesh, region_materials, kwargs, solved, timings, [], flow)
     result.flag_prescribed_inflow()
+    result.flag_overshoot()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -897,6 +901,44 @@ class SpeciesRunResult:
                           f"it shares with {others} holds the concentration given there, and one node cannot hold two "
                           "values; the difference falls with the element size, so use a smaller element_size, or give "
                           "both inlets one concentration at the corner")
+
+    def concentration_range(self, nm):
+        """``(least, greatest)`` of the concentrations given for species ``nm`` (prescribed, bulk and initial), which
+        its exact solution cannot leave; None where it can, because a reaction takes part or a diffusive flux is
+        prescribed, or where nothing is given."""
+        kw = self.solver_arguments
+        reactions = [*kw["reactions"], *(rx for rxs in (kw["surface_reactions"] or {}).values() for rx in rxs)]
+        if any(rx.stoichiometry.get(nm) for rx in reactions) \
+                or any(per.get(nm) for per in (kw["inward_species_flux"] or {}).values()):
+            return None
+        given = [per[nm] for per in (kw["prescribed_concentration"] or {}).values() if nm in per]
+        given += [per[nm].bulk_concentration for per in (kw["mass_transfer"] or {}).values() if nm in per]
+        if self.transient:
+            given.append(kw["initial_concentration"][nm])
+        return (min(given), max(given)) if given else None
+
+    def flag_overshoot(self):
+        """``W-CONCENTRATION-OVERSHOOT`` at a species whose solved concentration lies outside ``concentration_range`` by
+        more than ``OVERSHOOT_LIMIT`` of its width (of the largest value, where all are equal), at the worst time."""
+        path = common.entry(self.doc)[2]
+        states = self.solved.states if self.transient else (self.solved,)
+        for nm in self.species:
+            bounds = self.concentration_range(nm)
+            if bounds is None:
+                continue
+            low, high = bounds
+            scale = high - low or abs(high)
+            worst, value, k = max((off, float(c), k) for k, s in enumerate(states)
+                                  for v in (np.asarray(s.concentration[nm]),)
+                                  for off, c in ((v.max() - high, v.max()), (low - v.min(), v.min())))
+            if worst > OVERSHOOT_LIMIT * scale:
+                when = f" at {float(self.solved.time[k]):.6g} s" if self.transient else ""
+                _note(self.doc, "W-CONCENTRATION-OVERSHOOT", f"{path}.species.{nm}",
+                      f"the solved concentration of {nm} reaches {value:.6g} mol/m^3{when}, outside the {low:.6g} to "
+                      f"{high:.6g} mol/m^3 of its prescribed, bulk and initial values, which it cannot leave without a "
+                      "reaction: the mesh is too coarse where the concentration changes fast, as beside a corner of an "
+                      "inlet and a wall. Use a smaller element_size there"
+                      + ("" if self.solver_arguments["stabilization"] == "supg" else ', and stabilization "supg"'))
 
     def result_lines(self) -> list:
         f = self.final

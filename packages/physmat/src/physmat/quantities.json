@@ -357,6 +357,7 @@
   "W-MESHER-MISSING": {"severity": "warning", "en": "A 3D component needs meshloom to be meshed, and it is not installed.", "ko": "3D 구성 요소의 메시에 필요한 meshloom이 설치되어 있지 않음."},
   "W-PRESCRIBED-FLOW": {"severity": "warning", "en": "The solved flow rate through a boundary is off that of its prescribed velocity.", "ko": "경계를 지나는 풀린 유량이 지정한 속도의 유량과 다름."},
   "W-PRESCRIBED-INFLOW": {"severity": "warning", "en": "The species carried in through a boundary is off that of its prescribed concentration.", "ko": "경계로 실려 들어온 화학종의 양이 지정한 농도의 양과 다름."},
+  "W-CONCENTRATION-OVERSHOOT": {"severity": "warning", "en": "A solved concentration lies outside the range of the values given for the species.", "ko": "풀린 화학종 농도가 그 화학종에 준 값들의 범위를 벗어남."},
   "W-POTENTIAL-JUMP": {"severity": "warning", "en": "Two boundaries at different potentials meet without a gap, so the charge or current there depends on the mesh.", "ko": "전위가 다른 두 경계가 틈 없이 맞닿아, 그곳의 전하나 전류가 메시에 따라 달라짐."},
   "W-FILTER-RADIUS": {"severity": "warning", "en": "The density filter of a topology optimization reaches almost no neighbouring element.", "ko": "위상 최적화의 밀도 필터가 이웃 요소에 거의 닿지 않음."},
   "W-LAMINAR-LIMIT": {"severity": "warning", "en": "The Reynolds number of a pipe or channel is above the laminar range, so the laminar solution may not be the real pressure loss.", "ko": "관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음."},
