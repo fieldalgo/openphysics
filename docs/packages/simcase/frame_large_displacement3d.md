@@ -16,8 +16,8 @@ found and listed.
 
 The frame is the `geometry.frame` block of the [3D frames](frame3d.md) (`mechanics.frame3d`): named nodes, sections
 and members, read and built by the same code, so the same block gives the same nodes and members word for word.
-`simcase.run` and the command line run it. Studio does not open it yet: its `/api/validate` refuses it as headless
-(Python and the command line only).
+`simcase.run` and the command line run it, and Studio's 3D frames page runs it and draws its path
+([Load paths](workspace.md#load-paths)).
 
 ## What it does and does not do
 

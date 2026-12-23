@@ -13,8 +13,8 @@
 | `mechanics.frame_large_displacement3d` | `solve_frame_3d_nonlinear` | 정적 경로 λ q, 큰 변위와 회전 |
 
 골조는 [3D 골조](frame3d.md)(`mechanics.frame3d`)의 `geometry.frame` 블록입니다. 이름 붙은 절점·단면·부재를 같은 코드로
-읽고 만들므로, 같은 블록은 글자 그대로 같은 절점과 부재가 됩니다. `simcase.run`과 명령줄이 실행합니다. Studio는 아직
-이 유형을 열지 않으며, `/api/validate`는 headless(Python과 명령줄 전용)로 거부합니다.
+읽고 만들므로, 같은 블록은 글자 그대로 같은 절점과 부재가 됩니다. `simcase.run`과 명령줄이 실행하고,
+Studio의 3D 골조 화면도 실행해 경로를 그립니다([하중 경로](workspace.md#하중-경로)).
 
 ## 하는 것과 하지 않는 것
 

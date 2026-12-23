@@ -2628,7 +2628,8 @@ and 390 pixels wide).
 
 Choose **Library → 3D frames** to build, load and run frames of straight beams and truss bars. The page runs the
 three document types of [3D frames](frame3d.md), `mechanics.frame3d` (statics), `mechanics.frame_modes3d` and
-`mechanics.frame_buckling3d`, through `/api/frame/run`. It opens with the portal frame under a lateral load.
+`mechanics.frame_buckling3d`, through `/api/frame/run`, and the load paths of
+`mechanics.frame_large_displacement3d` ([Load paths](#load-paths)). It opens with the portal frame under a lateral load.
 Its routes (`/api/frame/check`, `/api/frame/run` and the unit switch's `/api/form/convert`) take only
 `application/json` bodies (else 415) up to 32,000,000 bytes (else 413), a frame at the run bound and its unit
 switch being megabytes; the other pages' body routes keep 1 MiB.
@@ -2729,6 +2730,102 @@ Checks:
   its record value; every unit of every menu; the drawn geometry against numpy; 27 refusals and the run's at their
   fields; the form and convert routes; Cancel; five record fixtures on two OpenBLAS kernels.
 - `tools/studio_browser/frame_browser.mjs`: a local browser check at 1440 × 900 and 390 × 844.
+
+### Load paths
+
+The page also runs the load paths of [large-displacement 3D frames](frame_large_displacement3d.md),
+`mechanics.frame_large_displacement3d`, through the same routes. Open a document of that type (for example
+`examples/simcase/frame_lee_large_displacement.json`) with **Open document**.
+
+- **Fields.** A **Path** row holds `path.control`, the load factors or the arc-length settings (`initial`,
+  `minimum`, `maximum`, `max_steps`, `desired_iterations`, `stop_load_factor`, `stop_displacement`) and
+  `critical_points`, all from the slot table. Switching **Control** removes the other mode's key and adds the empty
+  key of the chosen one. The arc lengths carry the note "in the engine's scaled displacement norm (rotations × mean
+  member length)". **Loads** takes nodal loads only. The page adds no defaults and no rules of its own: every refusal
+  (an out-of-order load factor at `path.load_factors[k]`, a key of the other mode, a key of the linear frames, an
+  unknown stop node) is the reader's, shown at its field.
+- **Run.** Besides the galerkin members, the check gives the most states the path can have, S_max (`max_steps` + 1
+  by arc length, the load factors + 1 under load control), and M × S_max in member-states. Studio runs a path of at
+  most 16,968 member-states, estimated at 60 s or less, with a record of at most 64 MB, and refuses a
+  larger one before solving, in Studio's words, at `path.arc_length.max_steps` or `path.load_factors` (at
+  `geometry.frame.subdivision_count` when the members alone are over), saying that `simcase.run` and
+  `python -m simcase run` still run it. The estimate beside **Run** is a (M/8330)^b × S_max × k̄ seconds, measured on
+  one machine; a path near limit points takes more iterations. While the path runs, only the elapsed time (and the
+  estimate) is shown beside **Cancel**: the engine reports no state before it ends, and **Cancel** keeps nothing.
+- **Chart.** The load-displacement chart plots λ (through 0) against one displacement component (u_x, u_y or u_z) of
+  one document node, signed, in the document's `length_unit`: the record's SI value over the unit's size in metres,
+  which `frame_runs` writes with `physmat.units`. The chart opens on `stop_displacement`'s node and component when the
+  document gives one, else on the document node with the largest |u| at the last state and its largest component.
+  The states are joined in path order. Each critical point is a marker at its own displacement (the record's
+  `critical_point_displacement`) and load factor: a filled circle for a limit point, a hollow diamond for a
+  bifurcation, labelled "limit λ = 1.855". Under load control the chart says "critical points are placed under arc
+  length only"; with `critical_points` false it says "critical points: not searched". λ = 1 is a dashed line
+  "full load (λ = 1)" when the chart's range holds it, else a tick at the edge; with `W-LOAD-ABOVE-LIMIT` the label
+  carries that warning's first words, and the warning's whole text opens the results. `W-YIELD-EXCEEDED` rings the
+  state it names ("first yield"). `W-CRITICAL-POINT-PASSED` and `W-CRITICAL-POINT-UNPLACED` mark the step they name
+  (the step to `path.load_factors[k]`, or the arc step after the state named) with their code and message.
+- **State chooser.** A range input (0 … S − 1) with `aria-valuetext` "state k of S − 1: λ = …, u_y = … cm";
+  Left/Right (and Down/Up) by one state, PageUp/PageDown by ten, Home and End; a click on the chart picks the nearest
+  state on the screen. Each choice moves a dashed marker to that state's u. An `aria-live` step row repeats the
+  state, λ, u, the largest |u| with its node, the largest normal stress of the state (or "not available") and a
+  critical point that lies after the state.
+- **Shape.** **Show → Shape at the state** draws every galerkin node at x + s u_k, each galerkin member straight
+  between its nodes (the shape between them is not computed, and the page says so), at s = 1, "true displacement
+  (× 1)", by default; **Scale** takes any s > 0. The undeformed frame stays at 0.35 opacity, and the reference loads
+  are drawn as arrows.
+- **Tables.** The path (control, states, last λ, full load reached, the largest |u| at the last state), the critical
+  points (kind, λ, the state before it, refined, the largest |u| there with its node, and u there), the summary's
+  notes in the page's language, the largest fibre stress over the path (or "not available" with the members), and the
+  reactions at the last state.
+- **Warnings.** Every warning of the run is listed with its code and message, and shown at its field:
+  `W-LOAD-ABOVE-LIMIT` at the loads, `W-PATH-JUMP` and `W-CRITICAL-POINT-PASSED` at the load factors,
+  `W-CRITICAL-POINT-UNPLACED` at the path, `W-COARSE-COMPRESSED-MEMBER` at its member. The page has no materials row,
+  so `W-YIELD-EXCEEDED` is shown on the document row and on the member it names. A tree row with warnings shows
+  "⚠ n".
+- **A stopped path (`E-PATH-STOPPED`).** The kind's error carries the converged part of the path. The run is then
+  `stopped`: its record keeps those states (`status: "stopped"` and the error), the chart and the chooser cover
+  exactly them, a ✕ marks the last, and a banner (`role="alert"`) says "The path stopped at λ = … (state S − 1).",
+  "It was going to: …" (the load factor, `stop_load_factor`, the stop displacement in the document's unit at its node,
+  or `max_steps`) and "Reason: …" in the engine's words. The run row reads "Run n stopped: S states kept", and the
+  refusal is shown at its field. **Save session** keeps the stopped record, and **Open session** shows it again with
+  its banner. A stop with no converged part stays a refusal at its path.
+
+The record is `studio-frame-run-v1` with `kind` `mechanics.frame_large_displacement3d`. Its `path` holds the load
+factor and the nodal displacement of every state, the largest normal stress of every state when the sections have
+section points, and the critical points' load factors, kinds and displacements, all from the kind's own arrays;
+`length_unit` holds the document's unit and its size in metres, and `warnings` the run's `W-` diagnostics. Rotations,
+frames and end forces are kept by their SHA-256 only. The records of the three linear types are unchanged.
+
+The bound was measured on one machine, through the route on one thread, on the space grids of the static bound
+(n × n bays and storeys, 4 parts per member, 1 MN down at each top node and 1e-3 of it along x): by arc length with
+`max_steps` 25, 50 and 100, and under load control with 10 and 40 load factors up to 0.9 of the grid's first buckling
+factor, three runs each. The times fit t = a (M/8330)^b × (Newton iterations) with a = 252.8 s and b = 2.016, at 4.24
+iterations per state; time grows with about M² because every converged state factors the whole tangent densely.
+**Registered, not met**: the registered sizes, about 1,000 to 16,000 galerkin members, could not be measured in full.
+4,224 members were killed for memory in their first step, and 1,040 members by arc length used 7.1 GB at 26 states,
+so 4,000 to 16,000 members were not run and 1,040 members ran two of the five paths: 25 arc-length steps took 132.5 s
+and 10 load factors 53.5 s on their own. The bound comes from grids of 96, 168, 252 and 480 members, added after the
+procedure (post hoc). By the registered rule it is 16,968 member-states (168 members, 101 states: 54.2 s through the
+route; through the page a median 56.4 s, 49.8 to 57.3 s, four runs). That rule admits a path measured over 60 s (480
+members, 26 states, 12,480 member-states: 85.3 s), so a path whose estimate is over 60 s is refused as well (post
+hoc); every measured path that the two rules admit took at most 60 s. A record at the bound is about 0.6 MB, so the
+64 MB record bound does not bind. After the record arrives, the chart and the shape are drawn in a median 0.36 s,
+and a state change is redrawn in a median 17 ms (at most 18 ms), headless Chromium with SwiftShader.
+
+The shallow arch of the kind's tests (default steps) holds three critical points in its record: limit points at
+λ = 0.893092, placed, then 0.894427, not placed (`W-CRITICAL-POINT-UNPLACED`), and 0.893092 again after the path turns
+back. The chart marks all three at the record's values. **Registered, not met**: the gate expected one placed limit.
+
+Limits: no states are shown while a path runs, and **Cancel** keeps nothing; members are drawn straight between
+galerkin nodes; the chart shows one translation component of one node; critical points are shown as the engine
+placed them (arc length), with no branch switching; there are no stress diagrams or end-force tables per state. What
+a computed path can and cannot establish is the kind's to say: see
+[what it does and does not do](frame_large_displacement3d.md#what-it-does-and-does-not-do).
+
+Checks: `tests/simcase/test_studio_frame_path.py` (the record against `simcase.run` bit for bit, every plotted point
+against numpy and `physmat.units`, the markers, the shape, the chooser, stopped paths, every warning at its field, the
+units, the bound and both languages), `tests/simcase/test_studio_frame_view_order.py` (late answers) and
+`tools/studio_browser/frame_browser.mjs paths` (the page at 1440 × 900 and 390 × 844).
 
 ## Multiphysics models: heat → optical modes
 
