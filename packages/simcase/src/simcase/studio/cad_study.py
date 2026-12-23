@@ -307,7 +307,7 @@ def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
         return dict(refusal=reply)
     if refusal and refusal["code"] != "CAD_MESH_SIZE":
         return dict(refusal=refusal)
-    if "bodies" in study:
+    if "bodies" in study and study["kind"] not in BODIES_BUILT:
         return dict(refusal=bodies_refusal(study))
     if parts is None:            # the run's own settings: refused where version 14 refuses them
         meshes, settings = None, dict(h_mm=h_mm, curve_tolerance_mm=curve_tolerance_mm)
@@ -338,6 +338,11 @@ def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
 
 
 STRUCTURAL_KINDS = ("structural", "thermo_structural")
+
+
+#: the study kinds whose solve on listed bodies is built in full (cad_document_v16.md section 18: the solve, the
+#: refusals, the record, the reuse key and the estimate); a study of another kind that lists its bodies is refused
+BODIES_BUILT = frozenset()
 
 
 def bodies_refusal(study):
@@ -766,9 +771,48 @@ class Mesh:
         self.exposed = {t: tri for b in self.bodies for t, tri in self.sides.get(b, {}).items() if t not in contact_tags}
         traces = {f"{t}@{b}": tri for b in self.bodies for t, tri in self.sides.get(b, {}).items()
                   if t in contact_tags and t not in heat["bonded"]}
+        self.bonded = set(heat["bonded"])
+        self.whole = None                                 # a listed mesh's node numbers in the whole mesh
+        self.free = {}                                    # a listed mesh's contacts with unlisted bodies
+        self._finish(traces)
+
+    def _finish(self, traces):
+        from simcase import mesh3d_from_mesher
         self.galerkin = mesh3d_from_mesher(dict(nodes=self.nodes, tetrahedra=self.cells, regions=self.regions,
                                                 region_names=self.bodies, boundary_faces={**self.exposed, **traces}))
         self.grads, self.vol = _gradients(self.nodes[self.cells])
+
+    def listed(self, bodies):
+        """The mesh of a study's elastic solve on the listed ``bodies`` only (cad_document_v16.md section 18.2): their
+        tetrahedra, the nodes these use numbered again in their order, and ``whole`` each node's number here. A
+        contact between two listed bodies stays a contact; one with an unlisted body is a free surface: it is in
+        neither ``exposed`` nor the contacts, so nothing holds or loads it. The bodies keep the model's order."""
+        keep = [b for b in self.bodies if b in set(bodies)]
+        index = {b: i for i, b in enumerate(self.bodies)}
+        cells_kept = np.isin(self.regions, [index[b] for b in keep])
+        used = np.unique(self.cells[cells_kept])
+        number = np.full(len(self.nodes), -1, dtype=np.int64)
+        number[used] = np.arange(len(used))
+        out = object.__new__(Mesh)
+        out.nodes, out.cells = self.nodes[used], number[self.cells[cells_kept]]
+        renumber = np.full(len(self.bodies), -1, dtype=np.int64)
+        renumber[[index[b] for b in keep]] = np.arange(len(keep))
+        out.regions, out.bodies = renumber[self.regions[cells_kept]], keep
+        out.source, out.whole, out.bonded = self.source[used], used, self.bonded
+        pair = lambda tag: tuple(tag[1:].split("|", 1)) if tag.startswith("~") else None
+        inside = lambda tag: pair(tag) is not None and all(b in keep for b in pair(tag))
+        out.sides = {b: {t: number[tri] for t, tri in self.sides.get(b, {}).items()} for b in keep}
+        out.contact_tags = {t for t in self.contact_tags if inside(t)}
+        out.free = {f"{t}@{b}": tri for b in keep for t, tri in out.sides[b].items()
+                    if t in self.contact_tags and not inside(t)}  # galerkin names every outer face; none loads these
+        for b in keep:
+            out.sides[b] = {t: tri for t, tri in out.sides[b].items() if t not in self.contact_tags or inside(t)}
+        out.exposed = {t: tri for b in keep for t, tri in out.sides[b].items() if t not in out.contact_tags}
+        traces = {f"{t}@{b}": tri for b in keep for t, tri in out.sides[b].items()
+                  if t in out.contact_tags and t not in self.bonded}
+        traces.update(out.free)
+        out._finish(traces)
+        return out
 
 
 def _electrodes(mesh, electrodes, conditions):
