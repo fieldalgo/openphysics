@@ -111,7 +111,13 @@ export const CAD_ACCEPT_VERSION=16;
 /** The keys an import may carry after the version 7 keys, in the writers' order, each with the version
  * that brought it: how its surfaces are read, whether a solid failing only the strict check is accepted,
  * then the display keys. */
-export const CAD_IMPORT_OPTIONAL_KEYS=Object.freeze([['surfaces',CAD_SURFACES_VERSION],['accept',CAD_ACCEPT_VERSION],['name',16],['appearance',16]]);
+/**
+ * The document version that brings the keys of a STEP assembly read as an assembly document (version 16
+ * section 4.2): an import's `unplaced`, an assembly's own `files` and an instance's `source`. One constant for
+ * the three, as in the worker's reader.
+ */
+export const CAD_STEP_ASSEMBLY_SINCE=16;
+export const CAD_IMPORT_OPTIONAL_KEYS=Object.freeze([['surfaces',CAD_SURFACES_VERSION],['accept',CAD_ACCEPT_VERSION],['unplaced',CAD_STEP_ASSEMBLY_SINCE],['name',16],['appearance',16]]);
 const importOptional=grammar=>CAD_IMPORT_OPTIONAL_KEYS.filter(([,from])=>grammar>=from).map(([k])=>k);
 /** The keys of an import's appearance (version 16 section 4.1). */
 export const CAD_APPEARANCE_KEYS=Object.freeze(['color']);
@@ -392,6 +398,9 @@ function checkCommands(commands,grammar){
    if(Object.hasOwn(c,'surfaces')&&c.surfaces!=='analytic')fail('CAD_SCHEMA',path+'/surfaces','An import\'s surfaces are "analytic", or the key is left out.');
    // version 16 section 4.9: a solid that fails only the kernel's named strict tests, accepted explicitly
    if(Object.hasOwn(c,'accept')&&c.accept!=='kernel_check')fail('CAD_SCHEMA',path+'/accept','An import\'s accept is "kernel_check", or the key is left out.');
+   // version 16 section 4.2.3: the solid read at its occurrence, then moved back by that occurrence's placement
+   if(Object.hasOwn(c,'unplaced')&&(c.unplaced!==true||!c.occurrence.length))
+    fail('CAD_SCHEMA',path+'/unplaced','An import\'s unplaced is true, on an import with an occurrence, or the key is left out.');
    if(Object.hasOwn(c,'name')&&!materialName(c.name))fail('CAD_SCHEMA',path+'/name','An import name is 1 to 80 characters, not only spaces.');
    if(Object.hasOwn(c,'appearance'))appearance(c.appearance,path+'/appearance');
   }
@@ -1137,7 +1146,15 @@ export function cadQualified(text){
  */
 export function cadPartDocument(assembly,part){
  return {format:'openphysics-cad',version:assembly.version,name:part.name,unit:assembly.unit,next_id:part.next_id,
-  files:part.files,workplanes:part.workplanes,commands:part.commands,materials:[],bodies:[],interfaces:[],conditions:[],studies:[]};
+  files:partFiles(assembly,part),workplanes:part.workplanes,commands:part.commands,materials:[],bodies:[],interfaces:[],conditions:[],studies:[]};
+}
+/** A part definition's files, then the assembly's files its imports name (version 16 section 4.2.4), in the
+ * assembly's order: the files its replay reads. */
+function partFiles(assembly,part){
+ const shared=Array.isArray(assembly.files)?assembly.files:[];
+ if(!shared.length||!Array.isArray(part.files)||!Array.isArray(part.commands))return part.files;
+ const own=new Set(part.files.map(f=>f?.id)),named=new Set(part.commands.filter(c=>c?.op==='import').map(c=>c.file));
+ return [...part.files,...shared.filter(f=>named.has(f?.id)&&!own.has(f?.id))];
 }
 /** The bodies a part document makes and does not consume, in the order of their new features; and
  * which are made and which consumed. The document is checked first. */
@@ -1170,6 +1187,14 @@ function checkPlacement(pl,q,scale){
   if(r.angle===180&&!(r.axis.find(v=>v!==0)>0))fail('CAD_SCHEMA',p+'/axis','At 180 degrees the first nonzero component of the axis is positive.');
  }
 }
+/** An instance's `source` (version 16 section 4.2.4): a file of the assembly and an occurrence of 1 to 32
+ * integers from 0; CAD_SCHEMA at the key otherwise, CAD_ID_UNKNOWN at its file for a file the assembly lacks. */
+function checkSource(source,q,files){
+ const ok=isObject(source)&&Object.keys(source).length===2&&typeof source.file==='string'&&Array.isArray(source.occurrence)
+  &&source.occurrence.length>=1&&source.occurrence.length<=32&&source.occurrence.every(x=>Number.isSafeInteger(x)&&x>=0);
+ if(!ok)fail('CAD_SCHEMA',q,'An instance\'s source is {file, occurrence}: a file of the assembly and 1 to 32 integers from 0.');
+ if(!files.has(source.file))fail('CAD_ID_UNKNOWN',q+'/file',`The assembly has no file ${JSON.stringify(source.file)}.`);
+}
 /** Keys and types of an assembly constraint (version 13 section 5). */
 function checkConstraint(c,q){
  if(!isObject(c))fail('CAD_SCHEMA',q);
@@ -1192,29 +1217,37 @@ function checkConstraint(c,q){
  * and, last, the limits of section 9.
  */
 function validateAssembly(doc,grammar){
- shape(doc,'',TOP_ASSEMBLY);
+ const sharing=grammar>=CAD_STEP_ASSEMBLY_SINCE;
+ shape(doc,'',TOP_ASSEMBLY,sharing?['files']:[]);
  if(typeof doc.name!=='string'||!doc.name||doc.name.length>256)fail('CAD_SCHEMA','/name');
  if(!Object.hasOwn(CAD_UNITS,doc.unit))fail('CAD_UNIT','/unit');
  if(!Number.isSafeInteger(doc.next_id)||doc.next_id<1)fail('CAD_SCHEMA','/next_id');
  const scale=CAD_UNITS[doc.unit];
  checkDocumentSize(doc);
+ // version 16 section 4.2.4: the assembly's own files, checked at their paths before a part definition reads one
+ const shared=Object.hasOwn(doc,'files')?doc.files:[];
+ if(Object.hasOwn(doc,'files')){checkFileKeys(shared);checkFileTexts(shared);}
+ const sharedIds=new Set(shared.map(f=>f.id));
  const facts=new Map();
  list(doc.parts,'/parts',ANY).forEach((part,i)=>{
   const q='/parts/'+i;shape(part,q,PART_KEYS);text(part.id,q+'/id');
+  if(Array.isArray(part.files))part.files.forEach((f,j)=>{if(isObject(f)&&sharedIds.has(f.id))
+   fail('CAD_SCHEMA',`${q}/files/${j}/id`,`The file ID ${JSON.stringify(f.id)} is a file of the assembly.`);});
   const syn=cadPartDocument(doc,part);
   try{validateCadDocument(syn,grammar);}
   catch(e){if(e instanceof CadDocumentError)fail(e.code,q+e.path,e.message,e.params);throw e;}
   if(!facts.has(part.id))facts.set(part.id,bodyFacts(syn,grammar));
  });
- // version 7 section 3's 10 MiB holds for the document: every part definition's files together
- const texts=doc.parts.flatMap(p=>p.files).reduce((sum,f)=>sum+f.bytes,0);
+ // version 7 section 3's 10 MiB, each file once: the assembly's and every part definition's own
+ const texts=[...shared,...doc.parts.flatMap(p=>p.files)].reduce((sum,f)=>sum+f.bytes,0);
  if(texts>CAD_FILE_LIMIT)fail('CAD_IMPORT','/files',`The STEP files hold ${texts} bytes, more than ${CAD_FILE_LIMIT}.`,{reason:'size',bytes:texts,limit:CAD_FILE_LIMIT});
  list(doc.instances,'/instances',ANY).forEach((x,i)=>{
-  const q='/instances/'+i;shape(x,q,['id','part'],['name','placement']);text(x.id,q+'/id');
+  const q='/instances/'+i;shape(x,q,['id','part'],sharing?['name','placement','source']:['name','placement']);text(x.id,q+'/id');
   if(x.id.length>CAD_INSTANCE_ID_LIMIT)fail('CAD_SCHEMA',q+'/id',`An instance ID is 1 to ${CAD_INSTANCE_ID_LIMIT} characters.`);
   if(Object.hasOwn(x,'name')&&!materialName(x.name))fail('CAD_SCHEMA',q+'/name','An instance name is 1 to 80 characters, not only spaces.');
   text(x.part,q+'/part');
   if(Object.hasOwn(x,'placement'))checkPlacement(x.placement,q+'/placement',scale);
+  if(Object.hasOwn(x,'source'))checkSource(x.source,q+'/source',sharedIds);
  });
  list(doc.constraints,'/constraints',ANY).forEach((c,i)=>checkConstraint(c,'/constraints/'+i));
  checkPhysics(doc,grammar);
@@ -1224,7 +1257,8 @@ function validateAssembly(doc,grammar){
  const seen=new Map();
  const ids=[...doc.parts.map((x,i)=>[x.id,`/parts/${i}/id`]),...doc.instances.map((x,i)=>[x.id,`/instances/${i}/id`]),
   ...doc.constraints.map((x,i)=>[x.id,`/constraints/${i}/id`]),...doc.materials.map((x,i)=>[x.id,`/materials/${i}/id`]),
-  ...doc.conditions.map((x,i)=>[x.id,`/conditions/${i}/id`]),...doc.studies.map((x,i)=>[x.id,`/studies/${i}/id`])];
+  ...doc.conditions.map((x,i)=>[x.id,`/conditions/${i}/id`]),...doc.studies.map((x,i)=>[x.id,`/studies/${i}/id`]),
+  ...shared.map((x,i)=>[x.id,`/files/${i}/id`])];
  for(const [id,path] of ids){
   if(!ID.test(id))fail('CAD_ID_INVALID',path);
   if(seen.has(id))fail('CAD_ID_DUPLICATE',path,`The CAD ID ${JSON.stringify(id)} is used twice.`);

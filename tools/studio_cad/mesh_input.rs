@@ -57,7 +57,8 @@ fn geometry(doc: &Value) -> Value {
         thin_part(part);
         *part = without(part.take(), &["name", "next_id"]);
     }
-    thin(&mut out, "instances", &["name"]);
+    // an instance's name and its source (version 16 section 4.2.4) are not geometry
+    thin(&mut out, "instances", &["name", "source"]);
     out
 }
 
