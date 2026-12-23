@@ -4,24 +4,30 @@
 import numpy as np
 
 from . import _elasticity3d
-from ._quadratic_elasticity3d import QuadraticEquilibrium
+from ._quadratic_elasticity3d import CurvedEquilibrium, QuadraticEquilibrium
 from ._tetra_materials import region_property
 from .core.checks import finite_scalar, real_array
+from .curved_mesh3d import CurvedMesh3D
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
+
+#: the ten-node meshes: one numbering, straight or curved edges
+TEN_NODE = (QuadraticMesh3D, CurvedMesh3D)
 
 
 def equilibrium(mesh, **options):
     if isinstance(mesh, QuadraticMesh3D):
         return QuadraticEquilibrium(mesh, **options)
+    if isinstance(mesh, CurvedMesh3D):
+        return CurvedEquilibrium(mesh, **options)
     return _elasticity3d.ElasticEquilibrium(mesh, **options)
 
 
 def temperature_field(mesh, temperature, time_count=None):
-    if not isinstance(mesh, (Mesh3D, QuadraticMesh3D)):
-        raise TypeError("3D thermoelasticity requires a Mesh3D or QuadraticMesh3D")
+    if not isinstance(mesh, (Mesh3D, *TEN_NODE)):
+        raise TypeError("3D thermoelasticity requires a Mesh3D, QuadraticMesh3D or CurvedMesh3D")
     counts = (mesh.num_nodes,)
-    if isinstance(mesh, QuadraticMesh3D):
+    if isinstance(mesh, TEN_NODE):
         counts = (mesh.linear_mesh.num_nodes, mesh.num_nodes)
     prefix = () if time_count is None else (time_count,)
     shapes = [prefix + (count,) for count in counts]
@@ -46,7 +52,7 @@ def thermoelastic_snapshots(mesh, temperatures, *, stress_free_temperature, line
 def thermal_inputs(mesh, stress_free_temperature, linear_expansion_coefficient, thermal_strain):
     """``(reference, alpha, given)``: the checked reference temperature, expansion per tetrahedron and thermal
     strain per tetrahedron (None without one), read-only."""
-    quadratic = isinstance(mesh, QuadraticMesh3D)
+    quadratic = isinstance(mesh, TEN_NODE)
     linear = mesh.linear_mesh if quadratic else mesh
     reference = finite_scalar(stress_free_temperature, "stress_free_temperature")
     if reference < 0:
@@ -66,7 +72,7 @@ def thermal_inputs(mesh, stress_free_temperature, linear_expansion_coefficient, 
 
 def thermal_fields(system, mesh, nodal, reference, alpha, given):
     """The fields of ``system`` (an equilibrium of ``mesh``) at the nodal temperatures ``nodal``."""
-    quadratic = isinstance(mesh, QuadraticMesh3D)
+    quadratic = isinstance(mesh, TEN_NODE)
     linear = mesh.linear_mesh if quadratic else mesh
     delta = nodal - reference
     delta.flags.writeable = False
