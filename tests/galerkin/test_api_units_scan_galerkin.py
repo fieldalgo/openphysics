@@ -1432,6 +1432,13 @@ def _progressive_failure():
                                      fiber_stiffness_retention=1e-3)
 
 
+def _progressive_shell():
+    from galerkin.laminate_failure import PlyStrength, solve_progressive_shell
+    return solve_progressive_shell, dict(_laminated_shell()[1], strengths=PlyStrength(**_ply_strength()[1]),
+                                         criterion="maximum_stress", matrix_stiffness_retention=0.3,
+                                         fiber_stiffness_retention=1e-3, load_factor_window=0.1, step_limit=1)
+
+
 def _recover_ply_stresses():
     from galerkin.laminate_failure import recover_ply_stresses
     solve, kwargs = _laminated_plate()
@@ -2741,6 +2748,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.laminate_failure:laminate_ply_stresses": _laminate_ply_stresses,
                 "galerkin.laminate_failure:recover_ply_stresses": _recover_ply_stresses,
                 "galerkin.laminate_failure:progressive_failure": _progressive_failure,
+                "galerkin.laminate_failure:solve_progressive_shell": _progressive_shell,
                 # curved shell (2026-12-15)
                 # hexahedra (2026-12-23)
                 "galerkin.hexahedra:solve_steady_heat_hex_3d": _steady_heat_hex_3d,
