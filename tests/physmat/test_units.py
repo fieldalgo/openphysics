@@ -1329,6 +1329,13 @@ AXISYMMETRIC_EDDY_OUTPUT_ONLY = {"impedance": "Ohm"}
 AXISYMMETRIC_EDDY_DOCUMENT_MENUS = {"turn_count": ("1",)}
 # The registry addition of diodes and switches in circuits: the resistance of the blocking or open state.
 CIRCUIT_SWITCHING_MENUS = {"blocking_resistance": ("Ohm", "kOhm")}
+# The registry addition of galerkin.thermoviscous_acoustics: the bulk viscosity, and its powers and layer measures.
+THERMOVISCOUS_MENUS = {"bulk_viscosity": ("Pa s",)}
+THERMOVISCOUS_OUTPUT_ONLY = {"thermal_dissipation": "W", "thermal_dissipation_per_depth": "W/m",
+                             "acoustic_input_power": "W", "acoustic_input_power_per_depth": "W/m",
+                             "impedance_absorbed_power": "W", "impedance_absorbed_power_per_depth": "W/m",
+                             "viscous_boundary_layer_thickness": "m", "thermal_boundary_layer_thickness": "m",
+                             "boundary_layer_resolution": "1"}
 # The registry addition of galerkin.adaptive: the node limit and marking fraction of the adaptive loop, and the
 # per-solve record and estimate it returns (output only).
 ADAPTIVE_MENUS = {"node_count_limit": ("1",), "marking_fraction": ("1",)}
@@ -1683,7 +1690,7 @@ def test_r11_every_menu_equals_the_design_table():
               TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
               TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS, EXPLICIT_DOCUMENT_MENUS,
               COMPRESSIBLE_FLOW_MENUS, EXPLICIT_CONTACT_CAP_MENUS, REACTING_SPECIES_OUTPUT_ONLY, PHASE_FIELD_MENUS,
-              PHASE_FIELD_OUTPUT_ONLY)
+              PHASE_FIELD_OUTPUT_ONLY, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1706,7 +1713,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **FRAME_SPRING_MENUS,
                        **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS, **PHASE_CHANGE_DOCUMENT_MENUS, **FSI_MENUS,
                        **EXPLICIT_DOCUMENT_MENUS, **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS,
-                       **PHASE_FIELD_MENUS}.items():
+                       **PHASE_FIELD_MENUS, **THERMOVISCOUS_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1716,7 +1723,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
                        **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **PERMANENT_MAGNET_OUTPUT_ONLY,
-                       **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY,
+                       **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY, **THERMOVISCOUS_OUTPUT_ONLY,
                        **GALERKIN_PIEZO_OUTPUT_ONLY, **GALERKIN_BUCKLING_OUTPUT_ONLY, **TM0_OUTPUT_ONLY, **AXISYMMETRIC_EDDY_OUTPUT_ONLY,
                        **PLATE_OUTPUT_ONLY, **ADAPTIVE_OUTPUT_ONLY, **TOPOLOGY_OUTPUT_ONLY,
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
@@ -2340,7 +2347,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # the Boussinesq buoyancy of a fluid adds isobaric_expansion_coefficient (material, api, result): 659 and 851
     # until then.
     assert units.quantity("isobaric_expansion_coefficient").band["range"] == ("-1e-4", "2e-2")
-    assert len(units._ENTRIES) == 660 and len(names) == 852
+    # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and nine results: 660 and 852 until then.
+    assert units.quantity("bulk_viscosity").places == ("material", "api")
+    for name in THERMOVISCOUS_OUTPUT_ONLY:
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 670 and len(names) == 862
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

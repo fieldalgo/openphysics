@@ -1622,6 +1622,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The registered retry B2′ refines the transient case the same way"
   - **Impact:** Surface radiation in heat conduction: not established: "B2's order clause, registered and not met"
 
+### [thermoviscous_acoustics.md](../packages/galerkin/thermoviscous_acoustics.md)
+
+- **Item** ([Validation](../packages/galerkin/thermoviscous_acoustics.md#validation)): Test: G1, G2 characteristic impedance at a/δ_v = 3; Threshold: 2e-3; Measured: **registered, not met**: 4.4e-3 (slit), 5.4e-3 (tube)
+  - **Cause:** "Both come from the coarse registered mesh, four elements across the duct."
+  - **Next action:** "register both again with eight elements across the duct"
+  - **Impact:** Thermoviscous acoustics, planar and axisymmetric: not established: "characteristic impedance at a/δ_v = 3"
+- **Item** ([Validation](../packages/galerkin/thermoviscous_acoustics.md#validation)): Test: G4 the same, tube: K; Threshold: 5e-5; Measured: **registered, not met**: 5.4e-5 (μ_B = 0), 5.3e-5 (0.6 μ)
+  - **Cause:** "Both come from the coarse registered mesh, four elements across the duct."
+  - **Next action:** "register both again with eight elements across the duct"
+  - **Impact:** Thermoviscous acoustics, planar and axisymmetric: not established: "G4 the same, tube: K"
+
 ### [threads.md](../packages/galerkin/threads.md)
 
 - **Item** ([Measured](../packages/galerkin/threads.md#measured)): The registered first run, with 65,536-tetrahedron chunks at every thread count, gave an assembly speedup of 1.37: **registered, not met**, against a gate of 1.4. The element matrices gained little there, because NumPy's 3×3 `inv` and `det` hold the global interpreter lock. Its elasticity peak at 4 threads was 1.6 GiB. Dividing the chunk among the threads afterwards (post hoc) gave the numbers above, at the same results bit for bit.

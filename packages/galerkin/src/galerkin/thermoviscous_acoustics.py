@@ -1,0 +1,299 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Time-harmonic sound in a gas with viscous and thermal losses, planar and axisymmetric.
+
+Two models of the same problem, time dependence exp(-i omega t):
+
+- ``solve_thermoviscous_acoustics``: the linearised Navier-Stokes, continuity and energy equations for the velocity,
+  the pressure and the temperature change. The mesh must resolve the viscous and thermal boundary layers.
+- ``solve_boundary_layer_acoustics``: the Helmholtz equation for the pressure, the layers replaced by a wall
+  condition (Berggren, Bernland and Noreland, J. Comput. Phys. 371, 633, 2018). It needs no layer mesh, and holds
+  where the wall's radius of curvature and the distance between walls are large compared with the layers.
+
+See docs/packages/galerkin/thermoviscous_acoustics.md.
+"""
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+
+from . import _flow_coordinates
+from ._acoustics3d_common import complex_value as _complex_value
+from ._public import ResultSurface, refuse_text
+from ._thermoviscous2d import Boundary as _Boundary
+from ._thermoviscous2d import Gas as _Gas
+from ._thermoviscous2d import solve_full as _solve_full
+from ._thermoviscous2d import solve_layer as _solve_layer
+from ._thermoviscous2d import tag_mapping as _tag_mapping
+from ._thermoviscous2d import warn as _warn
+from .core.checks import finite_scalar, readonly_copy
+from .mesh import Mesh
+
+__all__ = ["AxisymmetricBoundaryLayerAcousticResult", "AxisymmetricThermoviscousResult",
+           "BoundaryLayerAcousticResult", "ThermoviscousResolutionWarning", "ThermoviscousResult",
+           "solve_boundary_layer_acoustics", "solve_thermoviscous_acoustics"]
+
+#: 1 + alpha^2 c^2 T0 / cp above this with the ideal-gas default alpha = 1/T0 means the fluid is not a gas (a
+#: monatomic gas has 5/3; the margin lets rounded data of one pass)
+LARGEST_GAS_HEAT_CAPACITY_RATIO = 1.70
+#: elements per wavelength below which the solves warn: linear pressure, then quadratic pressure
+PRESSURE_ELEMENTS_PER_WAVELENGTH = (10.0, 5.0)
+#: wall distance and radius of curvature over the thicker layer below which the wall condition warns
+LAYER_CLEARANCE = 10.0
+
+_UNITS = {"particle_velocity": "m/s", "acoustic_pressure": "Pa", "temperature_change": "K",
+          "viscous_boundary_layer_thickness": "m", "thermal_boundary_layer_thickness": "m",
+          "boundary_layer_resolution": "1"}
+_POWERS = ("viscous_dissipation", "thermal_dissipation", "acoustic_input_power", "impedance_absorbed_power")
+
+
+class ThermoviscousResolutionWarning(UserWarning):
+    """The mesh does not resolve the boundary layers or the wavelength, or a wall is outside the range of the
+    boundary-layer condition."""
+
+
+def _units(names, per_depth):
+    out = {n: _UNITS[n] for n in names}
+    out.update({n + ("_per_depth" if per_depth else ""): "W/m" if per_depth else "W" for n in _POWERS})
+    return MappingProxyType(out)
+
+
+_FULL = ("particle_velocity", "acoustic_pressure", "temperature_change", "viscous_boundary_layer_thickness",
+         "thermal_boundary_layer_thickness", "boundary_layer_resolution")
+_LAYER = ("acoustic_pressure", "viscous_boundary_layer_thickness", "thermal_boundary_layer_thickness")
+
+
+@dataclass(frozen=True)
+class ThermoviscousResult(ResultSurface):
+    """A planar solution of the full model, per metre of depth; complex amplitudes, read-only arrays.
+
+    particle_velocity (N + E, 2) and temperature_change (N + E,) at the P2 degrees of freedom: the N mesh nodes, then
+    the midpoint of every mesh edge in the order of ``edges`` (E, 2); acoustic_pressure (N,) at the nodes. The powers
+    are time averages: input = viscous + thermal + impedance-absorbed. boundary_layer_resolution {tag: ratio} is the
+    largest element height normal to each no-slip or driven edge tag over the thinner layer ("untagged" for the
+    other walls).
+    """
+    mesh: Mesh
+    edges: np.ndarray
+    particle_velocity: np.ndarray
+    acoustic_pressure: np.ndarray
+    temperature_change: np.ndarray
+    viscous_dissipation_per_depth: float
+    thermal_dissipation_per_depth: float
+    acoustic_input_power_per_depth: float
+    impedance_absorbed_power_per_depth: float
+    viscous_boundary_layer_thickness: float
+    thermal_boundary_layer_thickness: float
+    boundary_layer_resolution: dict
+
+    coordinate_system = "cartesian"
+    BASIS = "planar"
+    PER_DEPTH_KIND = "powers"
+    UNITS = _units(_FULL, True)
+
+
+@dataclass(frozen=True)
+class AxisymmetricThermoviscousResult(ResultSurface):
+    """As ``ThermoviscousResult`` in (r, z), with (u_r, u_z) and powers in W over the full revolution."""
+    mesh: Mesh
+    edges: np.ndarray
+    particle_velocity: np.ndarray
+    acoustic_pressure: np.ndarray
+    temperature_change: np.ndarray
+    viscous_dissipation: float
+    thermal_dissipation: float
+    acoustic_input_power: float
+    impedance_absorbed_power: float
+    viscous_boundary_layer_thickness: float
+    thermal_boundary_layer_thickness: float
+    boundary_layer_resolution: dict
+
+    coordinate_system = "axisymmetric"
+    BASIS = "axisymmetric"
+    PER_DEPTH_KIND = "powers"
+    UNITS = _units(_FULL, False)
+
+
+@dataclass(frozen=True)
+class BoundaryLayerAcousticResult(ResultSurface):
+    """A planar solution with the wall condition, per metre of depth: acoustic_pressure (N + E,) at the nodes, then
+    the midpoints of ``edges``. The powers are time averages: input = viscous + thermal + impedance-absorbed."""
+    mesh: Mesh
+    edges: np.ndarray
+    acoustic_pressure: np.ndarray
+    viscous_dissipation_per_depth: float
+    thermal_dissipation_per_depth: float
+    acoustic_input_power_per_depth: float
+    impedance_absorbed_power_per_depth: float
+    viscous_boundary_layer_thickness: float
+    thermal_boundary_layer_thickness: float
+
+    coordinate_system = "cartesian"
+    BASIS = "planar"
+    PER_DEPTH_KIND = "powers"
+    UNITS = _units(_LAYER, True)
+
+
+@dataclass(frozen=True)
+class AxisymmetricBoundaryLayerAcousticResult(ResultSurface):
+    """As ``BoundaryLayerAcousticResult`` in (r, z), with powers in W over the full revolution."""
+    mesh: Mesh
+    edges: np.ndarray
+    acoustic_pressure: np.ndarray
+    viscous_dissipation: float
+    thermal_dissipation: float
+    acoustic_input_power: float
+    impedance_absorbed_power: float
+    viscous_boundary_layer_thickness: float
+    thermal_boundary_layer_thickness: float
+
+    coordinate_system = "axisymmetric"
+    BASIS = "axisymmetric"
+    PER_DEPTH_KIND = "powers"
+    UNITS = _units(_LAYER, False)
+
+
+def _number(name, value, least=None):
+    refuse_text(name, value)
+    out = finite_scalar(value, name)
+    if (least is None and out <= 0) or (least is not None and out < least):
+        raise ValueError(f"{name} must be {'positive' if least is None else 'nonnegative'}")
+    return out
+
+
+def _gas(frequency, mass_density, speed_of_sound, dynamic_viscosity, bulk_viscosity, thermal_conductivity,
+         specific_heat_capacity, ambient_temperature, isobaric_expansion_coefficient):
+    t0 = _number("ambient_temperature", ambient_temperature)
+    given = isobaric_expansion_coefficient is not None
+    if given:
+        refuse_text("isobaric_expansion_coefficient", isobaric_expansion_coefficient)
+    alpha = finite_scalar(isobaric_expansion_coefficient, "isobaric_expansion_coefficient") if given else 1 / t0
+    gas = _Gas(2 * np.pi * _number("frequency", frequency), _number("mass_density", mass_density),
+               _number("speed_of_sound", speed_of_sound), _number("dynamic_viscosity", dynamic_viscosity),
+               0.0 if bulk_viscosity is None else _number("bulk_viscosity", bulk_viscosity, 0.0), _number("thermal_conductivity", thermal_conductivity),
+               _number("specific_heat_capacity", specific_heat_capacity), t0, alpha)
+    if not given and gas.gamma > LARGEST_GAS_HEAT_CAPACITY_RATIO:
+        raise ValueError(f"the ideal-gas default 1/ambient_temperature gives a ratio of specific heats of {gas.gamma:.3g}, "
+                         "which no gas has: give isobaric_expansion_coefficient (1/K) for this fluid")
+    return gas
+
+
+def _complex_map(name, value):
+    return {tag: _complex_value(v, f"{name}[{tag!r}]") for tag, v in _tag_mapping(name, value).items()}
+
+
+def _impedances(value):
+    out = _complex_map("specific_acoustic_impedance", value)
+    for tag, z in out.items():
+        if z == 0 or z.real < 0:
+            raise ValueError(f"specific_acoustic_impedance[{tag!r}] must be nonzero with a nonnegative real part (a "
+                             "negative one would feed power in)")
+    return out
+
+
+def _check_wavelength(boundary, gas, order):
+    needed, longest = PRESSURE_ELEMENTS_PER_WAVELENGTH[order - 1], boundary.longest_edge()
+    wavelength = 2 * np.pi * gas.c / gas.omega
+    if longest * needed > wavelength:
+        _warn(ThermoviscousResolutionWarning, f"the longest edge, {longest:.3g} m, is over 1/{needed:g} of the "
+              f"wavelength, {wavelength:.3g} m: refine the mesh")
+
+
+def _solve(mesh, gas, prescribed_velocity=None, prescribed_acoustic_pressure=None, specific_acoustic_impedance=None,
+           slip_walls=(), coordinate_system="cartesian", boundary_temperature_change=None):
+    axisymmetric = _flow_coordinates.is_axisymmetric(coordinate_system)
+    velocity = _tag_mapping("prescribed_velocity", prescribed_velocity)
+    pressure = _complex_map("prescribed_acoustic_pressure", prescribed_acoustic_pressure)
+    impedance = _impedances(specific_acoustic_impedance)
+    boundary = _Boundary(mesh, axisymmetric, {
+        "prescribed_velocity": velocity, "prescribed_acoustic_pressure": pressure,
+        "specific_acoustic_impedance": impedance}, slip_walls)
+    layered = np.flatnonzero((boundary.kind == "wall") | (boundary.kind == "prescribed_velocity"))
+    thinner = min(gas.delta_v, gas.delta_t)
+    ratio = boundary.heights(layered) / thinner
+    resolution = {tag: float(np.max(ratio[at])) for tag, at in boundary.wall_tags(layered).items()}
+    coarse = {tag: value for tag, value in resolution.items() if value > 1 + 1e-9}
+    if coarse:
+        tag = max(coarse, key=coarse.get)
+        _warn(ThermoviscousResolutionWarning, f"the elements on wall {tag!r} are {coarse[tag]:.3g} times as high as the "
+              f"thinner boundary layer, {thinner:.3g} m: the wall losses are not resolved (use at most half a layer at "
+              "the wall, growing by at most 1.5 out to five layers)")
+    _check_wavelength(boundary, gas, 1)
+    fields = _solve_full(boundary, gas, velocity, pressure, impedance, boundary_temperature_change)
+    return boundary, resolution, fields
+
+
+def _snapshot(mesh):
+    return Mesh(mesh.nodes.copy(), mesh.triangles.copy(), {k: v.copy() for k, v in mesh.boundary.items()},
+                {k: v.copy() for k, v in mesh.boundary_edges.items()},
+                None if mesh.regions is None else mesh.regions.copy(), mesh.region_names)
+
+
+def solve_thermoviscous_acoustics(mesh, *, frequency, mass_density, speed_of_sound, dynamic_viscosity,
+                                  thermal_conductivity, specific_heat_capacity, ambient_temperature,
+                                  bulk_viscosity=None, isobaric_expansion_coefficient=None, prescribed_velocity=None,
+                                  prescribed_acoustic_pressure=None, specific_acoustic_impedance=None, slip_walls=(),
+                                  coordinate_system="cartesian"):
+    """Solve the linearised Navier-Stokes, continuity and energy equations of a gas at rest, in SI.
+
+    An exterior edge that no argument names is a rigid, no-slip, isothermal wall. A tag of mesh.boundary_edges or
+    mesh.boundary takes one condition:
+
+    prescribed_velocity: {tag: (u_x, u_y)} complex, or a callback (x, y) -> (..., 2), in m/s; isothermal.
+    prescribed_acoustic_pressure: {tag: p}, the normal stress -p n, no shear, adiabatic.
+    specific_acoustic_impedance: {tag: Z}, the normal stress -Z (u . n) n, no shear, adiabatic; Re Z >= 0.
+    slip_walls: tags of rigid walls without shear or heat flux (symmetry lines, lossless walls), each parallel to a
+        coordinate axis.
+
+    bulk_viscosity is 0 when omitted, and isobaric_expansion_coefficient the ideal gas's 1/ambient_temperature,
+    which is refused where it gives a ratio of specific heats no gas has. coordinate_system is "cartesian" (per metre of
+    depth) or "axisymmetric" (r, z). ThermoviscousResolutionWarning says when a wall element is higher than the
+    thinner boundary layer. Returns a ThermoviscousResult or an AxisymmetricThermoviscousResult.
+    """
+    gas = _gas(frequency, mass_density, speed_of_sound, dynamic_viscosity, bulk_viscosity, thermal_conductivity,
+               specific_heat_capacity, ambient_temperature, isobaric_expansion_coefficient)
+    boundary, resolution, (u, p, temperature, powers) = _solve(
+        mesh, gas, prescribed_velocity, prescribed_acoustic_pressure, specific_acoustic_impedance, slip_walls,
+        coordinate_system)
+    cls = AxisymmetricThermoviscousResult if boundary.axisymmetric else ThermoviscousResult
+    return cls(_snapshot(mesh), readonly_copy(boundary.space.edges), readonly_copy(u), readonly_copy(p),
+               readonly_copy(temperature), *(powers[name] for name in _POWERS), gas.delta_v, gas.delta_t, resolution)
+
+
+def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_sound, dynamic_viscosity,
+                                   thermal_conductivity, specific_heat_capacity, ambient_temperature,
+                                   isobaric_expansion_coefficient=None, outward_normal_velocity=None,
+                                   prescribed_acoustic_pressure=None, specific_acoustic_impedance=None,
+                                   slip_walls=(), coordinate_system="cartesian"):
+    """Solve the Helmholtz equation for the pressure with viscous and thermal wall losses as a boundary condition.
+
+    On every exterior edge that no argument names (n outward, lap_t the Laplacian along the wall)
+
+        dp/dn = -(1 + i)/2 [delta_v lap_t p - (gamma - 1) delta_t k^2 p].
+
+    outward_normal_velocity {tag: v_n} (m/s, positive out of the fluid), prescribed_acoustic_pressure {tag: p} and
+    specific_acoustic_impedance {tag: Z = p/v_n} drive and end the domain; slip_walls are lossless rigid walls. The
+    losses at corners and edges are not covered. ThermoviscousResolutionWarning says when two walls, or the radius of
+    curvature of one, are within ten layer thicknesses. Returns a BoundaryLayerAcousticResult or an
+    AxisymmetricBoundaryLayerAcousticResult.
+    """
+    gas = _gas(frequency, mass_density, speed_of_sound, dynamic_viscosity, None, thermal_conductivity,
+               specific_heat_capacity, ambient_temperature, isobaric_expansion_coefficient)
+    axisymmetric = _flow_coordinates.is_axisymmetric(coordinate_system)
+    velocity = _complex_map("outward_normal_velocity", outward_normal_velocity)
+    pressure = _complex_map("prescribed_acoustic_pressure", prescribed_acoustic_pressure)
+    impedance = _impedances(specific_acoustic_impedance)
+    boundary = _Boundary(mesh, axisymmetric, {
+        "outward_normal_velocity": velocity, "prescribed_acoustic_pressure": pressure,
+        "specific_acoustic_impedance": impedance}, slip_walls)
+    limit = LAYER_CLEARANCE * max(gas.delta_v, gas.delta_t)
+    for what, size in (("distance between walls", boundary.least_wall_distance()),
+                       ("radius of curvature of a wall", boundary.least_curvature_radius())):
+        if size < limit * (1 - 1e-9):
+            _warn(ThermoviscousResolutionWarning, f"the {what}, {size:.3g} m, is under {LAYER_CLEARANCE:g} boundary-layer "
+                  "thicknesses, where the wall condition loses accuracy: use solve_thermoviscous_acoustics")
+    _check_wavelength(boundary, gas, 2)
+    p, powers = _solve_layer(boundary, gas, velocity, pressure, impedance)
+    cls = AxisymmetricBoundaryLayerAcousticResult if axisymmetric else BoundaryLayerAcousticResult
+    return cls(_snapshot(mesh), readonly_copy(boundary.space.edges), readonly_copy(p),
+               *(powers[name] for name in _POWERS), gas.delta_v, gas.delta_t)

@@ -759,6 +759,24 @@ def _acoustic_exterior_3d():
                                             incident=wave(**wave_kwargs), memory_limit=2.0 ** 30)
 
 
+def _thermoviscous_acoustics(layer=False):
+    from galerkin import thermoviscous_acoustics as module
+    from galerkin.mesh import rectangle_mesh
+    kwargs = dict(mesh=rectangle_mesh(1e-3, 1e-4, 8, 8), frequency=1e3, mass_density=1.2, speed_of_sound=343.,
+                  dynamic_viscosity=1.81e-5, thermal_conductivity=0.0257, specific_heat_capacity=1005.,
+                  ambient_temperature=293.15, isobaric_expansion_coefficient=1 / 293.15,
+                  prescribed_acoustic_pressure={"left": 1.0}, specific_acoustic_impedance={"right": 411.6},
+                  slip_walls=("bottom",), coordinate_system="cartesian")
+    if layer:
+        return module.solve_boundary_layer_acoustics, dict(kwargs, outward_normal_velocity={"top": 1e-3})
+    return module.solve_thermoviscous_acoustics, dict(kwargs, bulk_viscosity=1.1e-5,
+                                                      prescribed_velocity={"top": (0.0, 1e-3)})
+
+
+def _boundary_layer_acoustics():
+    return _thermoviscous_acoustics(layer=True)
+
+
 def _vibroacoustic_box():
     import numpy as np
     from galerkin.mesh3d import Mesh3D, box_mesh
@@ -2306,6 +2324,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # exterior acoustics by boundary elements (2026-12-23)
                 "galerkin.acoustics3d_boundary:PlaneWave": _plane_wave,
                 "galerkin.acoustics3d_boundary:solve_acoustic_exterior_3d": _acoustic_exterior_3d,
+                # thermoviscous acoustics, planar and axisymmetric (2026-12-23)
+                "galerkin.thermoviscous_acoustics:solve_thermoviscous_acoustics": _thermoviscous_acoustics,
+                "galerkin.thermoviscous_acoustics:solve_boundary_layer_acoustics": _boundary_layer_acoustics,
                 "galerkin.vibroacoustics3d:solve_vibroacoustic_3d": _vibroacoustic_3d,
                 "galerkin.vibroacoustics3d:solve_vibroacoustic_modes_3d": _vibroacoustic_modes_3d,
                 "galerkin.section_convergence3d:check_section_mesh_convergence_3d": _section_convergence_3d,
