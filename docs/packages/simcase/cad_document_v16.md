@@ -4,11 +4,12 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 15](cad_document_v15.md) · [Version 13](cad_document_v13.md) · [Version 7](cad_document_v7.md) · [Support](cad_support.md)
 
-**Status: implemented, apart from two parts.** The CAD worker and Studio read, check and run sections 3 to 7:
+**Status: implemented, apart from three parts.** The CAD worker and Studio read, check and run sections 3 to 7:
 the IGES listing and import, the listing's `issues`, per-solid keys and open-shell keys, and the `repair`,
-`defeature`, `enclosure` and `cavity` commands. Not built yet: the enclosure around an assembly (section 6.1,
+`defeature`, `enclosure` and `cavity` commands. Not built yet: a STEP assembly imported as an assembly document
+(sections 4.2 and 4.3, planned), the enclosure around an assembly (section 6.1,
 planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built apart from
-the parts that section names; curved second-order elements (section 17) are a draft. This page is the contract for stage 8 of Studio CAD, its
+the parts that section names; curved second-order elements (section 17) are built, with the key opt-in. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The parts of section 13 implement it, and
@@ -93,6 +94,10 @@ with `CAD_IMPORT` `format`, `params` `{"format": "iges", "form": "compressed"}` 
 A version 15 import (neither key) reads and replays as before.
 
 ### 4.2 An assembly file as an assembly document
+
+**Status: planned.** Neither reader takes an instance's `source` yet, and no import makes an assembly document: an
+assembly file's solids are listed and imported into a part document as in section 4.1. Of the refusals below only IGES's
+`placement` (an IGES 124 on a 186) is built.
 
 Importing a STEP file whose product tree places parts (`NEXT_ASSEMBLY_USAGE_OCCURRENCE`) may make an
 **assembly document** (version 13) instead of bodies of one part:
@@ -260,7 +265,7 @@ pin:
 is given only for the two codes that concern faces. A code not in this table may come with a later kernel:
 Studio shows it by its `message`.
 The listing also gives, per solid, `name`, `color`, `layer`, `hidden`, `instance` and
-`unit` (sections 4.6 and 10), and `measure_reliable`: `false` when the kernel's check fails the part
+`unit` (sections 4.6 and 4.7), and `measure_reliable`: `false` when the kernel's check fails the part
 (`needs_repair` for the solid's `item`), even for a closed solid, else `true`. The measures of such a solid,
 the volume first, are not to be trusted: Studio shows them as such and does not hand them on.
 
@@ -396,11 +401,11 @@ after the version 7 keys and before `name` and `appearance`; any other value is 
   A solid that does not close with its conversions is listed as written, without either. The listing reports
   what the key would convert, whether or not an import carries it.
 - **Version.** The key is version 16's (section 11, freezing). The worker takes it from one constant
-  (`SURFACES_VERSION`), and Studio's reader is to do the same, so that it moves to a later version in one change
-  if version 16 is released without it. Studio does not read or write the key yet; since the listing shows the converted reading before an
-  import converts, Studio writing the key ships in the same release.
+  (`SURFACES_VERSION`) and Studio's reader from another (`CAD_SURFACES_VERSION`), so that it moves to a later version
+  in one change if version 16 is released without it. Studio's import writes the key on every new import and words
+  the reply's `surfaces`.
 
-### 4.9 Solids that fail only the kernel's strict check (`accept`, draft)
+### 4.9 Solids that fail only the kernel's strict check (`accept`)
 
 **Status: built, and confirmed on a public file.** Both readers take `accept` and
 refuse another value, and Studio's import writes it; the CAD worker gives the listing's `acceptable` and the
@@ -560,7 +565,7 @@ Refusals, `CAD_REPAIR` at `/commands/<i>` with `params.reason`, the first that a
 |---|---|---|
 | `unsupported` | above | `key`, `value`, `tolerance_mm` |
 | `history` | the kernel's repair did only its gap step and a face of the result matches no face of the body it repaired, or more than one, or the heal's face map names another face (below) | `face` (`?<body>/<n>`, the face's position in the repaired body, as for `display`), `message` |
-| `open` | the body is still open after the feature | `free_edges`, `largest_gap_mm`, `repairable_at_mm` (section 4.4), and `measured_on`: `"result"`, or `"import"` when the repaired body cannot be measured (the kernel's open-edge count fails on it) and the keys are the imported body's |
+| `open` | the body is still open after the feature | `free_edges`, `largest_gap_mm`, `loops`, `repairable_at_mm` (section 4.4), `message`, and `measured_on`: `"result"`, or `"import"` when the repaired body cannot be measured (the kernel's open-edge count fails on it) and the keys are the imported body's |
 | `invalid` | the result fails the validity check, or is closed and valid but encloses no volume: its volume cannot be measured or is at most 1e-9 of the cube of its bounding-box diagonal (`checks` then holds `"volume"`) | `checks`, `message`, and `volume_mm3` (`null` when it cannot be measured) for `"volume"` |
 | `display` | the result passes the validity check but the reply's display mesh (chord 0.01 mm) gives one of its faces no triangle, as a large sewn tolerance can; checked right after the validity check, so the refusal names the repair rather than a later `CAD_WORKER` | `face` (`?<body>/<n>`, the face's position in the repaired body, as version 9 section 8's display tag), `largest_tolerance_mm`, `message` |
 | `kernel` | the kernel refuses | `message`, and `faces` and `edges` the kernel names (references or tags; empty when it names none) |
@@ -669,10 +674,10 @@ groups goes alone, so a stopped removal can have no group in `failed`; keeping t
 `undecided` lets the other groups go. The message counts both: "The CAD kernel cannot remove the
 defeature's groups together, and the time ran out with m of them undecided" when `failed` is empty, "The
 CAD kernel cannot remove n of the defeature's groups found before the time ran out, and m more are
-undecided" with both, and without the second clause when nothing is undecided, each followed by the
-kernel's message. The
+undecided" with both, and without the second clause when nothing is undecided; with `"complete": true` it is
+"The CAD kernel cannot remove n of the defeature's groups"; each is followed by the kernel's message. The
 budget is the request's time left (section 7's worker time, derived as the server derives it) less 2 s, or
-18 s where the request records no limit. A refusal with `"complete": false` can differ between machines, so
+58 s (the replay's 60 s less 2 s) where the request records no limit. A refusal with `"complete": false` can differ between machines, so
 neither the server nor Studio stores or reuses it. Nothing found is not refused: `"groups": []`.
 
 **Kept results.** The import cache ([version 7 section 4](cad_document_v7.md)) also holds the result of
@@ -696,7 +701,7 @@ the document and its mesh keys do not depend on a mesh setting. Studio may propo
 size (by default 0.05 h, a measured value); the document stores the size the user applies, as an
 absolute size.
 
-**The sizes a body has (draft).** Studio's defeature editor shows, before the user picks sizes, which
+**The sizes a body has.** Studio's defeature editor shows, before the user picks sizes, which
 holes, fillets and chamfers a body has ("smallest hole ⌀ 3 mm, smallest fillet R 1 mm") and proposes sizes
 from them. The face table cannot tell a hole from a boss or which blends form one group, and a preview at
 large sizes would run the removal. So the replay takes a survey of one body, which runs this section's
@@ -753,7 +758,7 @@ parts:
 - `shape`: `box`, `cylinder` or `sphere`.
 - `around`: the bodies (IDs of this part, or qualified IDs in an assembly) whose bounding box the
   enclosure is built on, or `"all"`, every body before the enclosure in the part (enclosures and cavities
-  made earlier included). Each body is named once (`CAD_SCHEMA` at `/around`); an empty list, or `"all"`
+  made earlier included). Each body is named once (`CAD_SCHEMA` at `/commands/<i>/around`); an empty list, or `"all"`
   with no body before it, is `CAD_ENCLOSURE` `empty`. **Implemented for the bodies of one part only:**
   qualified IDs of an assembly are planned (below) and refused with `CAD_ID_UNKNOWN` in this version.
 - `margin`: for a box, either one length or `{"x": [low, high], "y": [low, high], "z": [low, high]}`, each
@@ -778,8 +783,8 @@ Faces: the outer faces have the enclosure's own sources: `<enclosure>/x_low`, `x
 sphere; references `<body>/<enclosure>/…`. The inner faces left by `subtract` lie on the enclosed bodies'
 faces: they carry no reference of their own, and section 6.3 says how they are selected.
 
-Refusals, `CAD_ENCLOSURE` with `params.reason`: `empty` (no body in `around`, or `subtract` leaves no
-region, as a box with margin 0 around a box does; `bodies` the bodies of `around`), `pieces` (above), `kernel`
+Refusals, `CAD_ENCLOSURE` with `params.reason`: `empty` (no body in `around`, with no other `params`; or `subtract` leaves no
+region, as a box with margin 0 around a box does, with `bodies` the bodies of `around`), `pieces` (above), `kernel`
 (`message`, `bodies` the kernel names), `invalid`, and `CAD_RANGE` for a margin outside [0, 1e6] mm, `params`
 `{"value", "value_mm", "limit_mm"}` (`value` in the document unit, `limit_mm` the bound it crosses: 0 below,
 1e6 above).
@@ -821,7 +826,7 @@ built after the part-level enclosure above has landed and passed, and reuses it.
 
 ### 6.2 `cavity`
 
-`{"op": "cavity", "id", "body", "from"}` makes a new body from the void inside the body `from`: the region
+`{"op": "cavity", "id", "body", "from", "void"?}` makes a new body from the void inside the body `from`: the region
 bounded by an inner shell of `from` (a `BREP_WITH_VOIDS` void, or the inside of a closed shell left by a
 Boolean). It is a `new` feature; `from` is unchanged. A body with several voids gives the first by the
 kernel's shell order; `"void"` (0-based) chooses another (the coordinator's decision, Q7: one void per
@@ -984,10 +989,10 @@ section 4.4 is replaced by `open_kind` (`"surface_model"` or `"open_solid"`), an
 `null` for a surface model. A reader of the earlier key breaks, so the worker's listing and Studio's reading
 of it change together, in one change.
 
-**Defeature survey (draft).** A replay takes the option `--defeature-survey=<body>` (section 5.2), which adds
+**Defeature survey.** A replay takes the option `--defeature-survey=<body>` (section 5.2), which adds
 `defeature_survey` to its reply and changes nothing else in it.
 
-**Face geometry (draft).** Studio's face list shows each face's surface, which a part reply's face table gives only
+**Face geometry.** Studio's face list shows each face's surface, which a part reply's face table gives only
 as its kind and centroid; an assembly reply's rows already carry `geometry` (version 13 section 9). A replay takes the
 option `--face-geometry` (the server's replay request key `"face_geometry": true` passes it on; `false` or `null` is a plain replay, and any other value is refused with `CAD_SCHEMA` at `/face_geometry` before the worker runs), and with it each
 face-table row of a plane, cylinder, cone or sphere in a part or an assembly reply carries `geometry` in the body's
@@ -1044,13 +1049,11 @@ with its implementation; the worker does not implement it yet.
 
 ## 12. Registered cases
 
-The acceptance cases of stage 8 are registered before implementation, against this page, in a corpus of
-their own. Each case names its independent reference (an exact volume, area or count from the file's
-construction, or a closed form for the analysis after clean-up). Proposed families, to be fixed with the
-cases:
+The acceptance cases of stage 8 were registered before implementation, against this page, in a corpus of
+their own (`tests/simcase/cad_cleanup_cases.json`). Each case names its independent reference (an exact volume,
+area or count from the file's construction, or a closed form for the analysis after clean-up). The families:
 
-- **IA**: STEP assemblies: instance and part definition counts, placements against the file's transforms
-  composed independently, names and colours, a mirrored placement refused, a file over the limits refused;
+- **IA**: STEP assemblies (section 4.2, planned): no case is registered yet;
 - **IO**: open shells: the listing's `free_edges`, `largest_gap_mm` and `repairable_at_mm` on shells with
   known gaps, and the import after `repair` at that gap;
 - **CR**: `repair` on gaps of known width; `patch_holes` on a missing planar face (exact volume);
@@ -1058,7 +1061,9 @@ cases:
   removed, the volume after (exact), and the steady heat of the defeatured plate against the full one;
 - **RE**: `enclosure` box, cylinder and sphere: the region's volume exact (enclosure minus bodies), its
   outer face references, a heat or electric run through a bonded region;
-- **RC**: `cavity` of a hollow sphere and of a body with two voids (exact volumes).
+- **RC**: `cavity` of a hollow sphere and of a body with two voids (exact volumes);
+- **RA**: an enclosure around an assembly (section 6.1, planned): the region's volume, its contact areas, and its
+  box from the placed bodies.
 
 ## 13. Who changes what
 
@@ -1132,7 +1137,7 @@ None of these is open; section 15.8 holds the questions of second-order elements
 
 ## 15. Second-order elements in structural studies
 
-**Status: built, apart from one part.** Studio and the CAD worker read the key (section 15.1). The server
+**Status: built.** Studio and the CAD worker read the key (section 15.1). The server
 solves `structural` and `thermo_structural` studies at 2 on ten-node tetrahedra (sections 15.2 to 15.5),
 refuses the combinations of section 15.3 with `CAD_ELEMENT_ORDER` and applies the limits of section 15.6.
 Studio's study panel sets the order and shows its counts, notes and refusals. The ten-node VTU and XDMF export and the
@@ -1425,10 +1430,12 @@ Answered by the coordinator:
 
 ## 16. Condition amounts on the mesh
 
-**Status: the server side is built; Studio's display is not yet.** A curved face is meshed as
+**Status: built.** The server computes the amounts and Studio shows them beside a run's results where `differs` is
+true. A curved face is meshed as
 flat triangles whose vertices lie on the face (version 9 section 7), so the mesh's area of a curved face,
-and its volume of a curved body, are smaller than the geometry's. A condition given per area or per volume
-then applies less than the amount the user meant: a round end face of 8 segments gets about 90 %. The
+and its volume of a curved body, are usually smaller than the geometry's (larger where a hole's circle, meshed
+inside its circle, leaves more face or volume around it). A condition given per area or per volume
+then applies a different amount from the one the user meant: a round end face of 8 segments gets about 90 %. The
 solve does not change, and neither does the record: the server states, beside it, the amount meant and the
 amount applied.
 
@@ -1461,7 +1468,7 @@ amount applied.
   mesh, in one table.
 - **Nothing to count.** A run with no entry has no `amounts` key.
 
-## 17. Curved second-order elements (draft)
+## 17. Curved second-order elements
 
 **Status: built; the key is opt-in.** The readers take `element_shape`, the worker gives `edge_points`, the
 mesher prepares the mesh, and the server places the nodes and writes the record keys below. The user decided on
@@ -1539,12 +1546,12 @@ is not at its exact point:
   triangles that have such an edge (with `"straight"`, all of them). The list is in PLC tag order and empty when every
   middle node is at its exact point. A record of a study without the key has no `straight_faces`.
 - A face in the list that carries a condition is refused rather than solved, whatever its `kept` or `reason`
-  (a loaded face of which only the rim went straight too), with `CAD_ELEMENT_SHAPE` (provisional name), `params`
+  (a loaded face of which only the rim went straight too), with `CAD_ELEMENT_SHAPE`, `params`
   `{"faces", "curve_tolerance_mm"}` and no `path`: `faces` its entries of the list, `curve_tolerance_mm` a curve
   tolerance to run with, a quarter of the largest chord gap over the edges of those faces (the ones with a condition),
   to three significant digits (twice as many pieces round each circle); without `curve_tolerance_mm` when one of them
-  has the reason `"no_point"`. The message and the warnings at a
-  number follow in a later revision.
+  has the reason `"no_point"`. The message names how many faces with a condition cannot follow the round faces and
+  advises the curve tolerance, or straight edges where there is none; Studio words it in English and Korean.
 
 ### 17.4 The record's nodes
 
