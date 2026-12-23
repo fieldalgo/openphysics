@@ -158,8 +158,8 @@ def test_stage_refusals_keep_their_messages():
         "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d", "structural_dynamics3d",
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "thermal_phase_change2d",
         "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization", "topology2d",
-        "thermoelectric3d", "thermal.transient_buoyant2d", "richards2d", "mechanics.explicit_dynamics3d",
-        "mechanics_contact2d", "fsi2d", "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d"]
+        "thermoelectric3d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
+        "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "thermal.transient_buoyant2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
