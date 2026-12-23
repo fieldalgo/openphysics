@@ -243,3 +243,43 @@ def test_a_listed_body_needs_its_elastic_values_and_a_left_out_one_none(native, 
     refused = cad_study.check(dict(swapped, studies=[_part_study(1)]), "study99", 2.0, None)["refusal"]
     assert refused["code"] == "CAD_MATERIAL_PROPERTY" and refused["params"] == dict(
         body="body3", material="mat91", property="young_modulus")
+
+
+# ---- the record (section 18.5) ------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_the_record_holds_the_listed_bodies_and_says_what_was_solved_and_left_out(native, built, order):
+    doc = O.bimetal_cantilever(2.0, element_order=order)
+    load = [dict(id="bc4", kind="pressure", pa=-1e7, faces=[PART + "side/right"], unresolved=[])]
+    other = [dict(id="bc5", kind="force", fx=0, fy=0, fz=-500.0, faces=["body7/extrude6/sketch5/side/r-right"],
+                  unresolved=[])]
+    record = cad_study.run(dict(doc, conditions=ROLLERS + other + load, studies=[_part_study(order)]), "study99", 2.0,
+                           jobs=O.Jobs())["record"]
+    keys = list(record["mesh"])
+    assert keys[keys.index("tetrahedra") + 1] == "solved_tetrahedra"
+    assert record["mesh"]["solved_tetrahedra"] == record["mesh"]["bodies"]["body3"]["tetrahedra"]
+    assert record["mesh"]["tetrahedra"] == sum(b["tetrahedra"] for b in record["mesh"]["bodies"].values())
+    assert list(record["values"])[-1] == "unused_conditions" and record["values"]["unused_conditions"] == ["bc5"]
+    assert list(record["values"]["bodies"]) == ["body3"] and record["field"]["region_names"] == ["body3"]
+    assert all(t.startswith(PART) for t in record["field"]["boundary_faces"])
+    assert record["document"]["studies"][0]["bodies"] == ["body3"]
+    plain = cad_study.run(dict(doc, conditions=ROLLERS + load, studies=[_part_study(order)]), "study99", 2.0,
+                          jobs=O.Jobs())["record"]
+    assert "unused_conditions" not in plain["values"] and "solved_tetrahedra" in plain["mesh"]
+    whole = dict(_part_study(order))
+    whole.pop("bodies")
+    unlisted = cad_study.run(dict(doc, conditions=O.bimetal_cantilever(2.0)["conditions"], studies=[whole]),
+                             "study99", 2.0, jobs=O.Jobs())["record"]
+    assert "solved_tetrahedra" not in unlisted["mesh"] and "unused_conditions" not in unlisted["values"]
+
+
+def test_the_job_route_writes_the_same_record(native, built):
+    doc = O.bimetal_cantilever(2.0, element_order=1)
+    load = [dict(id="bc4", kind="pressure", pa=-1e7, faces=[PART + "side/right"], unresolved=[])]
+    other = [dict(id="bc5", kind="fixed", faces=["body7/extrude6/sketch5/side/r-left"], unresolved=[])]
+    doc = dict(doc, conditions=ROLLERS + other + load, studies=[_part_study(1)])
+    status = T.on_the_job_route(doc, 2.0)
+    assert status["status"] == "done", status
+    record = status["record"]
+    assert record["mesh"]["solved_tetrahedra"] == record["mesh"]["bodies"]["body3"]["tetrahedra"]
+    assert record["values"]["unused_conditions"] == ["bc5"] and record["field"]["region_names"] == ["body3"]
