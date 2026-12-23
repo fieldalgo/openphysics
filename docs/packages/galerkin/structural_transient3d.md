@@ -73,6 +73,24 @@ solver roundoff. Work uses mean endpoint load times step displacement.
 Dissipation uses midpoint velocity and the Rayleigh damping matrix over
 each step. This balance includes steps between the selected outputs.
 
+## Too few time steps
+
+`FewStepsWarning` follows the solve when the motion has fewer than 10 time steps per period (`steps` on the warning). The
+method then lengthens the period by π/N / atan(π/N) − 1, for N steps per period, and the times saved can miss the peaks:
+
+| Steps per period | 4 | 5 | 8 | 10 | 20 | 40 |
+|---|---|---|---|---|---|---|
+| Period too long by | 18 % | 12 % | 4.9 % | 3.2 % | 0.8 % | 0.2 % |
+
+The method keeps the velocity and displacement amplitudes of a mode in the exact ratio ω at any step, so the period is read from
+the solution itself, weighted by displacement. On a bar with a step load it read 3.85, 9.94 and 19.65 steps for a true 4,
+10 and 20.
+
+- **The error adds up in silence.** At 20 steps per period a history is a sixth of a period late after 20 periods.
+- One number is given for the whole model: a fast part that moves little beside a slow one is not reported.
+- A run shorter than half a period reads too few steps (9.5 for a true 20 in a quarter period), and a run that is meant to
+  reach rest in a few long steps is reported.
+
 ## Pulse and release of a cantilever
 
 The [runnable example](../../../examples/galerkin/structural_transient_3d.py)
