@@ -44,6 +44,7 @@
 | Taylor–Hood(P2–P1) 사면체 위 3D 정상 비압축성 Navier–Stokes 유동: Picard 뒤 정확 Jacobian Newton, 3D Stokes와 같은 경계·결과, 잔차 이력; 초기 속도로 이어 풀기 | `galerkin.navier_stokes3d.solve_navier_stokes_3d` | [계약과 검증](navier_stokes3d.md) | — |
 | 3D 정상 유체–구조 연성: 변형된 유체 영역의 Taylor–Hood 유동과 초탄성 고체(기본값 St. Venant–Kirchhoff; P2, total Lagrangian)를 IQN-ILS 또는 Aitken의 분할 Dirichlet–Neumann 반복으로 연성; 전달은 경계면 꼭짓점의 선형 보간과 그 전치; 돌출한 Turek–Hron FSI1 판재와 덕트 속 Richter 판 | `galerkin.fsi3d.solve_fsi_steady_3d`, `fluid_boundary_force_3d` | [계약과 검증](fsi3d.md) | — |
 | 가로 자기장 속 액체금속이 임의 단면의 관로를 흐르는 완전 발달 층류(저자기 레이놀즈수): 속도, 전위, 전류; 절연·얇은 전도·완전 전도 벽; Hartmann 층과 측벽층에 맞춘 격자와 경고 | `galerkin.mhd_duct.solve_mhd_duct` | [계약과 검증](mhd_duct.md) | — |
+| 액체금속 관로의 완전 발달 온도. 유동이 내는 줄·점성 발열과 고체 벽 포함: 혼합 평균보다 높은 벽 온도, Nusselt 수, 관로를 따른 상승. 같은 열을 공액 열전달의 열원으로도 줌 | `galerkin.duct_heat.solve_duct_heat` | [계약과 검증](duct_heat.md) | — |
 | 주어진 자기장 속 액체금속의 정상 층류(저자기 레이놀즈수), 2D와 3D: Taylor–Hood 속도·압력을 셀마다 보존되는 전류와 함께 풂; 절연·얇은 전도·완전 전도 벽; 직접 풀이, 3D의 Hartmann 수는 수십 정도 | `galerkin.mhd.solve_mhd_flow`, `galerkin.mhd3d.solve_mhd_flow_3d` | [계약과 검증](mhd.md) | — |
 | 3D 정상 공액 열전달: P1·P2 사면체 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 3D Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat3d.solve_conjugate_heat_3d` | [계약과 검증](conjugate_heat3d.md) | — |
 | P1·P2 삼각형 위 2D 평면 변형률 선형 정적 압전, 깊이 1 m당: 변위, 전위, 응력(평면 밖 `sigma_zz` 포함), 전기장과 전기 변위, 전극 전하와 부유 전극 전위; 재료 (1, 3) 평면의 전체 Voigt `c^E`, `e`, `eps^S` 입력 | `galerkin.piezoelectric.solve_piezoelectric` | [계약과 검증](piezoelectric.md) | — |
@@ -269,6 +270,8 @@ src/galerkin/
   transient_navier_stokes3d.py # 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2, Newton per step)
   mhd_duct.py # fully developed liquid-metal duct flow in a magnetic field (P2 velocity and potential), graded mesh
   _mhd_duct_common.py # its boundary conditions and element integrals (package-private)
+  duct_heat.py # 액체금속 관로의 완전 발달 온도(P2), Nusselt 수
+  _mhd_heat.py # 액체금속 결과의 적분점 줄·점성 발열(패키지 내부용)
   _mhd_layers.py # cells through the Hartmann and side layers, and the warning for too few (package-private)
   mhd.py # steady 2D liquid-metal flow with its current in a given magnetic field
   mhd3d.py # the same in 3D on tetrahedra
@@ -508,6 +511,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [3D 과도 Navier–Stokes 유동: BDF2, 단계별 Newton, 벽 힘, 검증](transient_navier_stokes3d.md).
 
 [자기장 속 액체금속의 관로 유동: 벽, 경계층, 검증](mhd_duct.md).
+
+[액체금속 유동의 열: 벽 온도, Nusselt 수, 검증](duct_heat.md).
 
 [자기장 속 액체금속 유동, 2D와 3D: 연성, 전하 보존, 검증](mhd.md).
 

@@ -1,0 +1,113 @@
+# Heat in liquid-metal flow
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/duct_heat.md)
+
+`galerkin.duct_heat` gives the temperature in a long straight duct with a [liquid-metal flow](mhd_duct.md): the wall
+temperature above the liquid's, the Nusselt number, and how fast the liquid warms along the duct. The flow's own Joule and
+viscous heat, solid walls and any other heat source count. The same own heat is also there for
+[plane flows](mhd.md) and [conjugate heat transfer](conjugate_heat.md), see [below](#heat-in-a-plane-flow).
+
+> **The flow is not changed by the heat**, and the temperature is fully developed. In liquid metals the thermal entry
+> length is often tens of diameters, longer than many ducts: a wall is then cooler than this page says. No buoyancy, which
+> in vertical ducts can change the flow completely, and no turbulence.
+
+## API and units
+
+```python
+from galerkin.duct_heat import solve_duct_heat
+from galerkin.mhd_duct import rectangular_duct_mesh, solve_mhd_duct
+
+mesh = rectangular_duct_mesh(width=0.1, height=0.1, hartmann_number=100, field_axis="y")
+flow = solve_mhd_duct(mesh, dynamic_viscosity=4.5e-4, electrical_conductivity=3e6, magnetic_flux_density=(0.0, 0.0245),
+                      volumetric_flow_rate=5e-5, wall_sheet_conductance={"bottom": 7500.0, "top": 7500.0})
+heat = solve_duct_heat(flow, thermal_conductivity=50.0, volumetric_heat_capacity=2.1e6,
+                       inward_heat_flux={"right": 1e4})                                      # W/m^2, one side wall
+heat.maximum_wall_temperature_rise, heat.axial_temperature_gradient, heat.wall_nusselt_number["right"]
+```
+
+| Input | Contract |
+| --- | --- |
+| flow | The `MhdDuctResult` of `solve_mhd_duct`, with a net flow rate |
+| thermal_conductivity | W/(m K), `> 0`, scalar or per region, solid walls included |
+| volumetric_heat_capacity | `rho c` in J/(m³ K), `> 0`, scalar or per region; a solid region may be left out |
+| inward_heat_flux | `{tag: W/m²}`, the same at every point of the tag; negative cools |
+| axially_uniform_heat | `{tag or tuple of tags: W/m}` per metre of duct, through walls that share **one temperature** round the section, as a thick or well conducting wall gives. Groups may not touch |
+| heat_source_density | W/m³ besides the flow's own heat: a scalar, a region table, a callback of `(Q, 2)` positions or an array as below |
+| joule_heating, viscous_heating | `True` by default; the heat of thin and solid walls is Joule heat |
+
+Every other exterior edge is insulated, and so is a symmetry side of the flow. A wall kept at one temperature **along** the duct
+is a different problem, in which the profile decays, and has no key.
+
+The result has `temperature_rise` at the nodes and edge midpoints, **above the bulk temperature**, the mean over the section weighted with
+`rho c u`. The bulk temperature itself grows by `axial_temperature_gradient` per metre from whatever it is at the inlet. Then
+`wall_temperature_rise` (mean per wall, and per interface of liquid and solid), `maximum_wall_temperature_rise`,
+`maximum_temperature_rise`, `nusselt_number` and `wall_nusselt_number`, `heat_rate_per_depth` (W per metre of duct, by origin) and
+`relative_energy_balance`.
+
+**Nusselt number.** `q D/(k dT)` with the hydraulic diameter D of the flow, the heat flux q into the liquid and the wall's mean temperature
+above the bulk. Volume heat warms the wall as well, so with much Joule heat the number says little; use the temperatures.
+
+## Model
+
+Far from the inlet and with a heat input that does not change along the duct, `T = G z + T'(x, y)` and
+
+    rho c u G - div(k grad T') = Q,      G = (heat of the walls + volume heat) per metre / (rho c · flow rate).
+
+T' is quadratic on the flow's triangles. Q is taken from the current and the shear at the quadrature points, not from the mean of a
+triangle: the square of a mean is too small. The heat of a flow therefore equals the power that drives it, the pressure's and the electrodes', to
+rounding.
+
+Between two plates with equal, uniform heat flux and without volume heat, `Nu = 4/∫F²` on the hydraulic diameter, with F the integral of the
+velocity over its mean from the middle to the wall. A strong field flattens the profile: 8.235 without a field, 10.98 at Ha 20, 11.77 at Ha
+100, 12 at most.
+
+## Heat in a plane flow
+
+```python
+source = flow.heat_source_density()                   # of a solve_mhd_flow result; joule=False or viscous=False leaves one out
+heat = solve_conjugate_heat(mesh, prescribed_velocity=flow, heat_source_density=source, element_order=2, ...)
+```
+
+`MhdFlowResult` and `MhdDuctResult` have `heat_source_density()`: W/m³ in an array of (triangles, quadrature points), the points at which
+`solve_conjugate_heat` integrates. For a flow on a `region_submesh` put its rows at the kept triangles of the whole mesh, zero elsewhere. The heat of thin
+walls is not in it; give it as `inward_heat_flux` from `wall_joule_power_per_depth`.
+
+## Validation
+
+Registered before the code was written; every gate is met. For sections the reference is a spectral solution of flow and heat of our own that shares
+no code with the engine, with its own error (at most 1.5e-4) published first; it was checked against a double series, finite differences and the
+plates. One author wrote both. **There is no comparison with an experiment.**
+
+| Gate | Check | Measured | Limit |
+| --- | --- | --- | --- |
+| H1 | The flow's own heat integrated, against its powers, plane and duct | 2.2e-15 | 1e-12 |
+| H2 | Plates, Ha 10 to 100: Nusselt number; temperature profile | ≤ 1.1e-5; ≤ 1.1e-4 | 1e-3; 2e-3 |
+| H3 | Plates with Joule and viscous heat (95 and 98 % of all heat), c = 0 and 0.1, Ha 20: wall; profile; gradient | 4.1e-5; 1.5e-3; 6.3e-5 | 2e-3 |
+| H4 | Order of the temperature, two conductivities | 2.99, 2.99 | 2.8 |
+| H5 | Square duct, Ha 0, 20 and 100, c = 0 and 0.1, one wall temperature or uniform flux: Nusselt number | ≤ 3.2e-5 | 5e-3 |
+| H6 | 2:1 duct, field at 30°, Ha 30, one heated wall: Nusselt number | 1.6e-6 | 1e-2 |
+| H7 | Plane channel, Ha 20, developed: Nusselt number; bulk gradient | ≤ 1.0e-4; 1.3e-5 | 5e-3; 2e-3 |
+| H8 | Solid walls with Joule heat, one heated outside: four wall temperatures | ≤ 3.6e-6 | 2e-3 |
+| H9 | Heat balance; the flow's heat against pressure and electric power | 1.4e-13; 2.0e-15 | 1e-10 |
+| H10 | Quarter against full section; heat doubled; flow reversed | 1.4e-13; 0; 0 | 1e-9 |
+| H11 | Results of existing calls | identical to the last bit | equal |
+
+Five injected faults each fail the gate registered for them: the square of the mean current, a gradient without the volume heat, the
+area mean for the bulk, solid walls without heat, and a flux in place of one wall temperature.
+
+Nusselt numbers of the square duct, all walls heated, for reference (spectral values):
+
+| Ha | walls across the field | one wall temperature | uniform flux |
+| --- | --- | --- | --- |
+| 0 | | 3.6080 | 3.0874 |
+| 20 | insulating | 5.0631 | 4.2207 |
+| 20 | c = 0.1 | 5.5318 | 4.6203 |
+| 100 | insulating | 6.0616 | 5.0577 |
+| 100 | c = 0.1 | 8.2560 | 6.4642 |
+
+## Limits
+
+- Fully developed temperature only: no entry length, no heat input that changes along the duct.
+- No buoyancy, turbulence or time dependence; constant properties.
+- No thermoelectric currents. Between lithium and a steel wall they can be as large as the induced ones where the wall temperature varies.
+- NumPy values only, no derivatives.
