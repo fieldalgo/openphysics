@@ -258,15 +258,14 @@ def _bad_physics(tree) -> Diagnostic | None:
 
 
 def _unread_form(tree, kind, form) -> Diagnostic:
-    """A kind that reads format 0.3 for some geometry forms only (during the units batch)."""
+    """A geometry block of a form that the kind does not read, with the forms it does."""
     read = " or ".join(_FORM_WORDS[f] for f in sorted(kind.forms_03))
     for name, entry in tree["physics"].items():
         if isinstance(entry, dict) and entry.get("type") in kind.types:
             path = display_path(["physics", name, "type"])
             return Diagnostic("E-CONTRACT", "geometry", f"geometry: {entry['type']!r} documents on {_FORM_WORDS[form]} "
-                                                        f"are not read in format 0.3 yet; this release reads them in "
-                                                        f"format 0.2, and reads {read} in format 0.3 ({path})")
-    return Diagnostic("E-CONTRACT", "geometry", f"geometry: {_FORM_WORDS[form]} is not read in format 0.3 yet")
+                                                        f"are not read; this type reads {read} ({path})")
+    return Diagnostic("E-CONTRACT", "geometry", f"geometry: {_FORM_WORDS[form]} is not read by this type")
 
 
 def _frame_block_refusal(tree, kind) -> Diagnostic:
