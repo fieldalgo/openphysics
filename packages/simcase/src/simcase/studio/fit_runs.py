@@ -38,6 +38,7 @@ report, fitted_document, curve, seconds}``. ``fit`` is ``FitResult.as_dict()`` u
 """
 from __future__ import annotations
 
+import atexit
 import base64
 import binascii
 import copy
@@ -630,6 +631,17 @@ class FitRuns:
                 process.join(timeout=2)
         return {"run": run.id, "status": "cancelled", "alive": bool(process is not None and process.is_alive())}
 
+    def shutdown(self) -> None:
+        """End every running fit and delete its folder (the server is exiting: the thread that would delete the
+        folder after the child's answer may not run again)."""
+        with self.lock:
+            every = list(self.runs.values())
+        for run in every:
+            if run.status == "running":
+                self.cancel(run.id)
+            if run.folder is not None:                  # also one whose waiting thread had not finished
+                shutil.rmtree(run.folder, ignore_errors=True)
+
     def get(self, run_id) -> Run:
         with self.lock:
             run = self.runs.get(run_id)
@@ -654,6 +666,7 @@ class FitRuns:
 
 
 runs = FitRuns()
+atexit.register(runs.shutdown)          # a server that exits mid-fit: end the child and delete its folder
 
 
 def _refusal(exc: Refused):
