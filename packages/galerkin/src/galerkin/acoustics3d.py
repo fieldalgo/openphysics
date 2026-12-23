@@ -82,7 +82,9 @@ class AcousticPressure3DResult(ResultSurface):
     each; interior_transfer_impedance {tag: the complex Z that was solved with}; and, since the nodes on them are doubled,
     acoustic_pressure has the N values of the mesh's nodes, one side's on a layer, then those of the copies. node_origin (N',)
     is the mesh's node behind each value, cells (T, 4) or (T, 10) the tetrahedra in this numbering, and
-    interior_impedance_faces {tag: (side 1, side 2)}, (F, 3) or (F, 6) each, the faces with their nodes in the same order."""
+    interior_impedance_faces {tag: (side 1, side 2)}, (F, 3) or (F, 6) each, the faces with their nodes in the same order,
+    wound so that their normal points from side 1 to side 2; side 1 is one side of each connected piece of a layer, the one
+    that its first face as given points out of."""
 
     acoustic_pressure: np.ndarray
     porous_dissipation: float = 0.0
@@ -538,6 +540,9 @@ def _interior_layers(linear, quad, given, omega, rho, c, taken, narrow_regions, 
             warnings.warn(f"{where}: {cut.open_share[tag]:.0%} of its area lies in triangles with every node on the rim, where linear "
                           "elements have no jump, so the layer is open there: use a finer mesh or a QuadraticMesh3D",
                           PerforatedPlateWarning, stacklevel=3)
+        if tag in cut.one_sided:
+            warnings.warn(f"{where}: the faces make a surface with one side only, such as a Moebius strip: the solution holds, but side 1 "
+                          "of interior_impedance_faces changes sides along it", PerforatedPlateWarning, stacklevel=3)
     return cut, impedance
 
 

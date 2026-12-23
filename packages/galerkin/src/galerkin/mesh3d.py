@@ -264,7 +264,7 @@ class Mesh3D:
         ``interfaces``. Empty when the mesher gave no names.
     interior_faces: optional {name: (F, 3)} named faces inside the mesh, such as a thin
         plate, each shared by exactly two tetrahedra, of one region or of two, and in one
-        name only. The winding is free: side 1 is the tetrahedron it points out of. Kept
+        name only. The winding is free; it names a side 1, the tetrahedron it points out of. Kept
         apart from ``tagged_faces``, whose names it may not repeat; ``check`` verifies it.
     """
 
