@@ -30,7 +30,7 @@ import time
 
 import numpy as np
 
-from . import fatigue_life, thermal3d as t3, thermal3d_natural
+from . import _stiff_cells, fatigue_life, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -111,6 +111,7 @@ def _slots():
     not_yet = f"{PHYSICS} does not take loads yet; the supports and the thermal strain are its only data"
     from_materials = f"{PHYSICS} takes it from materials.<m>"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PHYSICS], "required": True},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            q("stress_free_temperature", "stress_free_temperature", required=True),
            q("heat_source_density", "heat_source_density", ("QS", "AV", "OBJECT"), default=None,
              default_reason="absent: no volumetric heat source (no value is assumed)"),
@@ -764,6 +765,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
     _check_solved(name, solid, fixed, load_scale(mesh, heat.temperature, mech_kwargs))
+    _stiff_cells.note(doc, mesh, solid.stress, mech_kwargs, "mesh.element_size", "element_order 2",
+                      scale=_stiff_cells.thermal_stress(mech_kwargs, heat.temperature))
     result = Mechanics3DRunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
                                   {"mesh": t_mesh, "solve": t_solve}, built, axes)
     i = result.maximum_displacement_node
@@ -1235,6 +1238,7 @@ def _slots_elastic():
     no_heat = f"{ELASTIC} has no heat; use mechanics.thermoelastic3d"
     from_materials = f"{ELASTIC} takes it from materials.<m>"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [ELASTIC], "required": True},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            obj("supports", required=True),
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            obj("traction"), q("traction.*", "traction", ("SL", "TA")),
@@ -1547,6 +1551,8 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
     _check_solved(name, solid, fixed, _load_scale(mesh, solid))
+    _stiff_cells.note(doc, mesh, solid.stress, kwargs, "mesh.element_size",
+                      "mechanics.plasticity3d with element_order 2 and a yield_stress that is not reached")
     result = Elasticity3DRunResult(doc, mesh, solid, route, supports, {"mesh": t_mesh, "solve": t_solve}, built, axes)
     i = result.maximum_displacement_node
     printed = [doc.summary(),
