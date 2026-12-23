@@ -104,7 +104,7 @@ the lumped mass is the default.
 | volumetric_latent_heat | finite ≥ 0, J/m³ |
 | solidus_temperature, liquidus_temperature | finite K, solidus ≤ liquidus; equal values give an isothermal change |
 | time | 1D, at least two, nonnegative, strictly increasing seconds |
-| initial_temperature | finite (N,) K; must agree with prescribed values at time[0] within 32 eps |
+| initial_temperature | finite (N,) K; must agree with prescribed values at time[0] within 32 eps of the larger one, or, near 0, of the largest given temperature (or of 1 K when that value exceeds 1 K) |
 | prescribed_temperature | node → K or callback(time) → K |
 | heat_source_density | `None` or a constant W/m³ |
 | inward_heat_flux | `None` or `{boundary_edges tag: q_in}`, constant W/m², positive enters |
