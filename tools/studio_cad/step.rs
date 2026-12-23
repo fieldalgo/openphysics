@@ -984,6 +984,9 @@ pub struct Imported {
     /// A closed solid imported as read under `accept` because it fails only the kernel's tests an import may
     /// accept (v16 section 4.9): those tests, as the listing's `acceptable` gives them. `None` for any other import.
     pub accepted: Option<Value>,
+    /// The transform the file composes from the root of its product tree to the solid (column-major, mm; the
+    /// identity for a solid outside every product), for an `unplaced` import (v16 section 4.2.3, draft).
+    pub transform: [[f64; 4]; 4],
 }
 
 /// What this request has made of each text, by the text's SHA-256: made once, however many commands import
@@ -1055,6 +1058,13 @@ pub fn import_read(text: &str, item: u64, occurrence: &[usize], analytic: bool, 
 /// its body follows, version 16 sections 4.4 and 5.1), a solid that is not closed is kept as read
 /// rather than refused `open`; the repair answers for it.
 pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, accept: bool, solids: usize) -> Result<Imported, Error> {
+    let mut transform = crate::tree::IDENTITY;
+    let imported = import_placed(text, item, occurrence, open_ok, accept, solids, &mut transform)?;
+    Ok(Imported { transform, ..imported })
+}
+
+/// [`import_with`], `transform` set to the transform the file composes to the solid once it is found.
+fn import_placed(text: &str, item: u64, occurrence: &[usize], open_ok: bool, accept: bool, solids: usize, transform: &mut [[f64; 4]; 4]) -> Result<Imported, Error> {
     pin_reader();
     let sha = sha256_hex(text.as_bytes());
     let sha = sha.as_str();
@@ -1098,6 +1108,7 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, a
         }
     };
     let read = &imp.bodies[index];
+    *transform = crate::tree::body_transform(&imp, index);
     let (body, face_origin) = settled(&imp, index);
     // the read's check has ended: a later listing of the text judges its solids by the time the read took
     if let Some(d) = dir.as_deref().filter(|_| imp.report.settled().is_some_and(|r| imp.bodies.iter().any(|b| b.closed && needs_repair(&r, b)))) {
@@ -1105,7 +1116,7 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, a
     }
     // Handed to a repair (v16 section 4.4) only for an open solid: a surface model stays refused.
     if !read.closed && open_ok && open_kind(text, item) == "open_solid" {
-        return Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: None });
+        return Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: None, transform: crate::tree::IDENTITY });
     }
     if !read.closed {
         let message = read.refused.clone().unwrap_or_else(|| "The solid read is not closed".into());
@@ -1129,7 +1140,7 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, a
         // measured as the judgment measures it: a measure can change the form the kernel holds the body in, and
         // with it the last bits of what is asked of it next
         if kernel::measure(&body).is_ok() {
-            return Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: Some(tests) });
+            return Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: Some(tests), transform: crate::tree::IDENTITY });
         }
     }
     // What the import asks of a solid it cannot make valid: whether a following `repair` could take it (v16
@@ -1149,10 +1160,10 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, a
                 }
             }
             let face_origin = settled(&imp, index).1;
-            Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: Some(acceptable["tests"].clone()) })
+            Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: Some(acceptable["tests"].clone()), transform: crate::tree::IDENTITY })
         }
         Closed::Invalid { failed, message, tolerance: Some((body, face_origin, repaired, _, _)), .. } if open_ok => {
-            Ok(Imported { body, face_origin, repaired, deferred: Some(json!({"checks": failed, "message": message})), accepted: None })
+            Ok(Imported { body, face_origin, repaired, deferred: Some(json!({"checks": failed, "message": message})), accepted: None, transform: crate::tree::IDENTITY })
         }
         Closed::Invalid { failed, message, .. } => Err(invalid_refusal(&json!({"checks": failed, "message": message}))),
     }
@@ -1373,7 +1384,7 @@ fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool, ask
     // read its SMLib report rather than check the body again ([`failure_of`]).
     let (failed, message, read_v) = checks(&body, smlib_known, "import");
     if failed.is_empty() {
-        return Closed::Valid(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: None });
+        return Closed::Valid(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: None, transform: crate::tree::IDENTITY });
     }
     // v16 section 4.9: judged on the solid as read, before the snap and repair below change it, and given only
     // where they do not make it valid
@@ -1397,7 +1408,7 @@ fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool, ask
                     "moved_vertices": s.moved, "grown_vertices": 0, "grown_edges": 0,
                     "largest_gap_mm": s.largest,
                 });
-                return Closed::Valid(Imported { body: s.body, face_origin, repaired, deferred: None, accepted: None });
+                return Closed::Valid(Imported { body: s.body, face_origin, repaired, deferred: None, accepted: None, transform: crate::tree::IDENTITY });
             }
             if s.body.face_count() == face_origin.len() {
                 body_v = Some(snap_v);
@@ -1462,7 +1473,7 @@ fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool, ask
         };
         return Closed::Invalid { failed: still, message: after, tolerance, acceptable: judged_acceptable() };
     }
-    Closed::Valid(Imported { body: repaired_body, face_origin, repaired, deferred: None, accepted: None })
+    Closed::Valid(Imported { body: repaired_body, face_origin, repaired, deferred: None, accepted: None, transform: crate::tree::IDENTITY })
 }
 
 // ---- Open shells and face sets (cad_document_v16.md section 4.4) ------------------------------
