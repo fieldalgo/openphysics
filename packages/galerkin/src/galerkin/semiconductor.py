@@ -307,7 +307,8 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
                           acceptor_concentration=None, electron_lifetime=None, hole_lifetime=None,
                           electron_auger_coefficient=None, hole_auger_coefficient=None, insulator_regions=(),
                           gate_contacts=None, work_function_difference=None, method="newton", bias_step=None,
-                          frequency=None, small_signal_contacts=None, find_corner_frequency=False):
+                          frequency=None, small_signal_contacts=None, find_corner_frequency=False,
+                          impact_ionisation=None):
     """Steady drift–diffusion on a 2D Delaunay P1 mesh in metres, in SI, per metre of depth.
 
     relative_permittivity: eps_r, a positive scalar or a table over every region.
@@ -453,6 +454,8 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         ni_elements=ni, temperature=temperature, contacts=contacts)
     problem = _dd.Problem(device)
     problem.debye_geometry = _debye_geometry(mesh, semi, eps_r, problem)
+    if impact_ionisation is not None:
+        problem.set_impact_ionisation(*_ionisation_edges(impact_ionisation, mesh, semi, device))
     zero = {tag: 0.0 for tag in biases}
     state = problem.neutral_guess(zero)
     problem.fallbacks = 0
@@ -491,6 +494,32 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
 #: amendment 2 of the solved-density mesh check (post hoc, from the G10 table): a layer node is coarse when its cell
 #: width along the potential gradient exceeds this fraction of the local Debye length
 DEBYE_CELL_LIMIT = 0.25
+
+
+IONISATION_KEYS = ("electron_a", "electron_b", "hole_a", "hole_b")
+
+
+def _ionisation_edges(table, mesh, semi, device):
+    """Chynoweth's coefficients per carrier edge: each key a positive scalar or a semiconductor-region table
+    (``electron_a``, ``hole_a`` in 1/m; ``electron_b``, ``hole_b`` in V/m), averaged over the semiconductor
+    elements that share the edge. No defaults: every key is required."""
+    if not isinstance(table, Mapping):
+        raise TypeError("impact_ionisation must map electron_a, electron_b, hole_a and hole_b to values")
+    unknown = sorted(set(table) - set(IONISATION_KEYS))
+    missing = [k for k in IONISATION_KEYS if k not in table]
+    if unknown or missing:
+        raise ValueError(f"impact_ionisation needs exactly {', '.join(IONISATION_KEYS)} (no defaults); "
+                         f"missing {missing}, unknown {unknown}")
+    edge_of = device.geometry.edge_of[semi]
+    count = np.zeros(len(device.geometry.edges))
+    np.add.at(count, edge_of.ravel(), 1.0)
+    out = []
+    for key in IONISATION_KEYS:
+        values = _element_table(f"impact_ionisation.{key}", table[key], mesh, semi, positive=True)[semi]
+        total = np.zeros(len(device.geometry.edges))
+        np.add.at(total, edge_of.ravel(), np.repeat(values, 3))
+        out.append((total / np.where(count > 0, count, 1.0))[device.carrier_edges])
+    return out
 
 
 def _debye_geometry(mesh, semi, eps_r, problem):
