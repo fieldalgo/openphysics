@@ -1309,8 +1309,14 @@ try {
       const sel = d.querySelector('.cad-compare select'); if (!sel) return null;
       sel.value = sel.options[1]?.value ?? ''; sel.dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 300));
       const rows = [...d.querySelectorAll('.cad-compare table tr')].slice(1).map(tr => [...tr.children].map(c => c.textContent));
-      return {rows: rows.length, differences: rows.map(r => r[3]), refusal: d.querySelector('.cad-compare-refusal')?.textContent ?? null,
+      const out = {rows: rows.length, differences: rows.map(r => r[3]), refusal: d.querySelector('.cad-compare-refusal')?.textContent ?? null,
         map: !!d.querySelector('.cad-compare select:nth-of-type(1)') && d.querySelectorAll('.cad-compare select').length};
+      // stage 8 (item 9): a difference map chosen is drawn in the centre Graphics view under the result header
+      const diff = d.querySelectorAll('.cad-compare select')[1];
+      if (diff && diff.options.length > 1) { diff.value = diff.options[1].value; diff.dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 1500)); }
+      out.centre = {title: document.getElementById('cad-result-title')?.textContent ?? null, canvas: !!document.querySelector('#canvas canvas.cad-compare-canvas'),
+        legend: document.querySelector('#canvas .cad-compare-legend')?.textContent ?? null, inBox: !!document.querySelector('#cad-results canvas.cad-compare-canvas')};
+      return out;
     });
     // the sweep again, cancelled at once: either no point finished (a notice) or the finished points are kept
     await tab.click('#cad-study-list button[data-study="study94"]'); await tab.waitForTimeout(500);
@@ -1353,6 +1359,8 @@ try {
       && result.summaryCsv.name === 'Bar-study93.csv' && result.summaryCsv.text.startsWith('name,value\nresistance_ohm,')
       && result.msh.text.startsWith('$MeshFormat') && result.vtu.name.endsWith('.vtu') && result.vtu.text.includes('<VTKFile')
       && result.compare && result.compare.rows > 0 && result.compare.differences.every(d => d === '0' || /^0 /.test(d) || d === '—') && result.compare.refusal === null
+      && /^Run \d+ − run \d+ · /.test(result.compare.centre?.title ?? '') && result.compare.centre.canvas && !result.compare.centre.inBox
+      && /\(lower here\) — Red .* \(higher here\)$/.test(result.compare.centre.legend ?? '')
       && cancelOk,
       {...result, expected: {R10: R(10), R20: R(20), R40: R(40)}});
     check('W2 version 12: a sweep cancelled during its second point keeps the finished point, the running one cancelled',

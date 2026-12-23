@@ -7,7 +7,9 @@
 // errors; for a transient or coupled run the number of transfers and the largest values over all of them),
 // and the maps kept on the meshes other than the study's own (the electric mesh's potential, the heat
 // mesh's temperature), shown in the temperature viewer. A run on one mesh has none of this: v14's view.
-import {keptMapViewer,dropMapViewer} from './workspace-cad-map-viewers.mjs';
+import {dropMapViewer} from './workspace-cad-map-viewers.mjs';
+import {drawCentreMap} from './workspace-cad-result-view.mjs';
+import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {cadText} from './workspace-cad-ko.mjs';
 import {recordMaps,mapSurface} from './workspace-cad-study-results.mjs';
 
@@ -81,7 +83,7 @@ export function otherMeshSurface(record,key){
  * Mount the meshes, transfers and other-mesh maps of a record in `host`; nothing for a run on one mesh.
  * state keeps the map shown per run ID. word(en, ko) gives the page's language.
  */
-export function mountTransfers(host,record,state,{word}){
+export function mountTransfers(host,record,state,{word,render=()=>{},title='',stale=null}){
  const meshes=recordMeshes(record),rows=transferRows(record);
  if(!meshes.length&&!rows.length)return null;
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
@@ -122,24 +124,26 @@ export function mountTransfers(host,record,state,{word}){
   const choose=el('select',{id:`cad-transfer-map-${key}`,'aria-label':word('Map on another mesh','다른 메시의 지도')});
   choose.add(new Option(word('No map','지도 없음'),''));
   for(const m of maps)choose.add(new Option(word(m.en,m.ko),m.key));
+  // stage 8 (item 9): the map is drawn in the centre Graphics view; only the run that holds it shows its choice
+  if(!ownsCentre('transfer',key))state.map[key]='';
   choose.value=state.map[key]??'';
-  const legend=el('p',{className:'cad-transfer-map-legend'}),view=el('div',{className:'cad-transfer-map'});
   // the run's map viewer is kept in state across renders (workspace-cad-map-viewers.mjs)
   state.viewers??={};
-  const show=async k=>{
-   state.map[key]=k;legend.textContent='';
-   const surface=k?otherMeshSurface(record,k):null;if(!surface){view.replaceChildren();dropMapViewer(state.viewers,key);return;}
-   const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
-   const {canvas,viewer}=await keptMapViewer(state.viewers,key,()=>{
-    const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className='cad-transfer-map-canvas';
-    return {canvas,viewer:new TemperatureView3D(canvas,{})};});
-   canvas.setAttribute('aria-label',word('Saved field on another mesh of the run','실행의 다른 메시에 저장된 장'));
-   if(canvas.parentElement!==view)view.replaceChildren(canvas);viewer.load(surface);
-   const lo=surface.temperature_min,hi=surface.temperature_max;
-   cadText(legend,{en:`Blue ${g(lo.value)} ${lo.unit} — Red ${g(hi.value)} ${hi.unit}`,ko:`파랑 ${g(lo.value)} ${lo.unit} — 빨강 ${g(hi.value)} ${hi.unit}`});
+  const show=k=>{
+   const surface=k?otherMeshSurface(record,k):null,m=maps.find(x=>x.key===k),mapName=m?word(m.en,m.ko):k;
+   const lo=surface?.temperature_min,hi=surface?.temperature_max;
+   return drawCentreMap({kind:'transfer',key,map:k,title:`${title} · ${mapName}`,stale,word,render,viewers:state.viewers,surface,mapName,
+    legend:surface?{en:`Blue ${g(lo.value)} ${lo.unit} — Red ${g(hi.value)} ${hi.unit}`,ko:`파랑 ${g(lo.value)} ${lo.unit} — 빨강 ${g(hi.value)} ${hi.unit}`}:null,
+    classes:{canvas:'cad-transfer-map-canvas',view:'cad-transfer-map',legend:'cad-transfer-map-legend'},
+    aria:word('Saved field on another mesh of the run','실행의 다른 메시에 저장된 장')});
   };
-  choose.onchange=()=>show(choose.value);
-  box.append(el('p',{},el('label',{},word('Map on another mesh ','다른 메시의 지도 '),choose)),legend,view);
+  choose.onchange=()=>{
+   const k=choose.value;state.map[key]=k;
+   if(k)claimCentre({kind:'transfer',key,map:k});else{releaseCentre('transfer',key);dropMapViewer(state.viewers,key);}
+   render();
+  };
+  if(!choose.value)dropMapViewer(state.viewers,key);
+  box.append(el('p',{},el('label',{},word('Map on another mesh ','다른 메시의 지도 '),choose)));
   if(choose.value)show(choose.value);
  }
  host.append(box);
