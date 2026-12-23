@@ -55,7 +55,8 @@ result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "react
 | 키 | 뜻 |
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | `mechanics.modes3d`와 같음 |
-| `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.supports` | `{boundary: "fixed" \| "roller"}`. 이 키나 `prescribed_displacement` 가운데 하나는 필수 |
+| `physics.<name>.prescribed_displacement` | `{boundary: {"y": "0 mm", "z": "0 mm"}}`: [성분별로](mechanics_modes3d.md#성분별로-붙잡기) 0에 붙잡음 |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | 하중 진폭, `mechanics.elasticity3d`와 같고 모두 같은 위상; 적어도 하나 필요 |
 | `physics.<name>.frequency` | 필수: 주파수 하나 또는 1–100개의 태그 배열, 각각 0 Hz 이상이고 한 번씩 |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); 없으면 0 |
@@ -67,7 +68,7 @@ result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "react
 body_force_density (each is the amplitude of an in-phase load)"(`physics.<name>`의 `E-KEY-MISSING`). 음의 주파수는 양의
 정의역이 그 항목에서 거부합니다(예: `physics.<name>.frequency.values[1]`의 `E-DOMAIN`). 되풀이된 값이나 100개 초과는
 `physics.<name>.frequency`의 `E-DOMAIN`이고, 음의 감쇠 계수도 그 키에서 `E-DOMAIN`입니다. 밀도 없는 재료는
-`mechanics.modes3d`처럼 거부합니다. `prescribed_displacement`, `gravitational_acceleration`(정적 하중), `force`,
+`mechanics.modes3d`처럼 거부합니다. `gravitational_acceleration`(정적 하중), `force`,
 `absolute_pressure`, `mode_count`(`mechanics.modes3d`의 키), `plane`, 물리 항목에 둔 재료 키, 모든 열 키는 이름으로
 거부합니다.
 
