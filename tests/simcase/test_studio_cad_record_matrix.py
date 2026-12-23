@@ -213,3 +213,70 @@ def test_an_assembly_record_keeps_the_readers_strictness(records, tmp_path):
     assert done.returncode == 0, done.stderr
     got = json.loads(done.stdout)
     assert got == {"steady": True, "study": True, "part": True, **{k: False for k in cases if k not in ("steady", "study", "part")}}
+
+
+GAP = {"class": "SmBrep", "number": 0, "label": "Bad Gap: Edge/Vertex gap across Edgeuse start larger than tol", "count": 2}
+
+
+@pytest.fixture(scope="module")
+def accepted_assembly(records):
+    """The stacked pair of the steady kind, its part an import of box_mm.step (the same 20 x 10 x 5 mm block) that
+    Studio's writer gives ``"accept": "kernel_check"`` (version 16 section 4.9). The box passes every kernel test, so
+    the server writes no ``accepted_bodies``; the list is added by hand as the last key, the way a run of an accepted
+    solid writes it, naming both instances' bodies."""
+    text = (Path(__file__).parent / "data" / "cad_step" / "box_mm.step").read_text()
+    listed = json.loads(subprocess.run([cad_worker.worker_path(), "--step-list"], input=json.dumps({"protocol": 8, "text": text}).encode(),
+                                       capture_output=True, timeout=600, check=True).stdout)
+    solid = listed["solids"][0]
+    made = subprocess.run(["node", "--input-type=module", "-e", f"""
+      import {{blankCadDocument}} from {json.dumps((STATIC / 'workspace-cad-document.mjs').as_uri())};
+      import {{addImport}} from {json.dumps((STATIC / 'workspace-cad-features.mjs').as_uri())};
+      const made = addImport(blankCadDocument('Box', 'mm'), {{name: 'box.step', text: {json.dumps(text)},
+        solids: [{{item: {solid['item']}, occurrence: {json.dumps(solid['occurrence'])}, name: 'Box', accept: 'kernel_check'}}]}});
+      console.log(JSON.stringify(made));"""], capture_output=True, text=True, timeout=120)
+    assert made.returncode == 0, made.stderr
+    made = json.loads(made.stdout)
+    part, body = made["doc"], made["bodies"][0]
+    doc = assembly_doc("steady")
+    doc["parts"][0] = dict(doc["parts"][0], next_id=part["next_id"], files=part["files"], workplanes=part["workplanes"],
+                           commands=part["commands"])
+    doc["bodies"] = [{"body": f"partdef1:{body}", "material": "mat10"}, {"body": f"inst2:{body}", "material": "mat11"}]
+    doc["conditions"] = []                       # the plate's faces, set again below on the box's
+    from simcase.studio import cad_replay
+    reply = cad_replay.replay(doc)
+    assert reply["ok"], reply
+    faces = {(b["id"], round(f["centroid_mm"][2], 6)): f["reference"] for b in reply["bodies"] for f in b["face_table"] if f["reference"]}
+    doc["conditions"] = [dict(id="bc40", kind="fixed_temperature", kelvin=400.0, faces=[faces[(f"inst1:{body}", 0.0)]], unresolved=[]),
+                         dict(id="bc41", kind="fixed_temperature", kelvin=300.0, faces=[faces[(f"inst2:{body}", 10.0)]], unresolved=[])]
+    record = run(doc)
+    assert record["document"]["parts"][0]["commands"][0]["accept"] == "kernel_check" and "accepted_bodies" not in record
+    return dict(record, accepted_bodies=[{"body": f"inst1:{body}", "tests": [GAP]}, {"body": f"inst2:{body}", "tests": [GAP]}])
+
+
+def test_an_assembly_record_with_accepted_bodies_keeps_both_keys(accepted_assembly, tmp_path):
+    """`instances` right after `document` and `accepted_bodies` last, on one record: Studio's reader takes off both,
+    instances first, and the record is read, saved, opened, recovered and read in values-only form as the others."""
+    r = accepted_assembly
+    keys = list(r)
+    assert keys[keys.index("document") + 1] == "instances" and keys[-1] == "accepted_bodies"
+    cases = {"assembly/accepted": r}
+    source = tmp_path / "records.json"
+    source.write_text(json.dumps(cases))
+    done = subprocess.run(["node", "--input-type=module", "-e", CHECK % (json.dumps(STATIC.as_uri() + "/"), json.dumps(str(source)))],
+                          capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, done.stderr
+    row = json.loads(done.stdout)["assembly/accepted"]
+    assert row["read"] and row["opened"] and row["again"] and row["recovered"] and row["values_only"] in (True, None), row
+    # each key still judged: a body of no instance, the list not last, the instances moved
+    broken = {}
+    b = copy.deepcopy(r); b["accepted_bodies"][1]["body"] = "inst9:" + b["accepted_bodies"][1]["body"].split(":", 1)[1]; broken["body of no instance"] = b
+    b = copy.deepcopy(r); b["accepted_bodies"][0]["body"] = b["accepted_bodies"][0]["body"].split(":", 1)[1]; broken["unqualified body"] = b
+    items = list(r.items()); items.insert(3, items.pop()); broken["list not last"] = dict(items)
+    items = [(k, v) for k, v in r.items() if k != "instances"]; at = [k for k, _ in items].index("settings") + 1
+    broken["instances after settings"] = dict(items[:at] + [("instances", r["instances"])] + items[at:])
+    broken["no instances"] = {k: v for k, v in r.items() if k != "instances"}
+    source.write_text(json.dumps(broken))
+    done = subprocess.run(["node", "--input-type=module", "-e", BROKEN % (json.dumps(STATIC.as_uri() + "/"), json.dumps(str(source)))],
+                          capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == {k: False for k in broken}
