@@ -39,7 +39,8 @@
 // (mechanics.topology3d, topology3d_runs): fixed supports, tractions, a body force, the volume fraction, the
 // filter radius and the optimizer's limits; the record keeps the filtered and design densities per surface
 // triangle and |u| of the final design per surface node.
-// The moisture kinds (moisture.transient3d, mechanics.hygrothermal3d) go to workspace-model3d-moisture.mjs.
+// The moisture kinds (moisture.transient3d, mechanics.hygrothermal3d) go to workspace-model3d-moisture.mjs, a spinning component
+// (mechanics.rotating_modes3d) to workspace-model3d-rotating.mjs.
 import {writtenNumber} from './workspace-number.mjs';
 import {perTriangle} from './workspace-model3d-fields.mjs';
 import {modesSurface} from './workspace-model3d-modes.mjs';
@@ -47,6 +48,8 @@ import {MOISTURE,HYGROTHERMAL,MOISTURE_RECORD,HYGROTHERMAL_RECORD,MOISTURE_QUANT
  moistureRunWords,moistureRows,markedMoistureRows,moistureMenu,moistureValues,moistureValueRows,moistureProbeText,moistureCompareRows} from './workspace-model3d-moisture.mjs';
 import {CELL_STIFFNESS,CELL_CONDUCTIVITY,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY_RECORD,CELL_QUANTITIES,CELL_PACKED,CASE_WORD,isCellKind,isCellRecord,cellName,cellRunWords,
  cellRows,markedCellRows,cellMenu,cellValues,cellValueRows,cellProbeText,cellCompareRows} from './workspace-model3d-cell.mjs';
+import {ROTATING,ROTATING_RECORD,ROTATING_QUANTITIES,isRotating,isRotatingRecord,rotatingName,rotatingRunWords,rotatingRows,markedRotatingRows,rotatingMenu,MODE_WORD,
+ rotatingSurface,rotatingValueRows,rotatingProbeText,rotatingCompareRows,PACKED_ROTATING} from './workspace-model3d-rotating.mjs';
 
 export const DRIVEN='em.driven3d';
 export const INDUCTION='em.induction_heating3d';
@@ -66,9 +69,9 @@ export const PIEZO_MODES_RECORD='piezoelectric-modes3d-run-v1';
 export const PIEZO_HARMONIC_RECORD='piezoelectric-harmonic3d-run-v1';
 export const TOPOLOGY='mechanics.topology3d';
 export const TOPOLOGY_RECORD='mechanics-topology3d-run-v1';
-export const WAVE_KINDS=Object.freeze([DRIVEN,INDUCTION,PRESSURE,AMODES,MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC,TOPOLOGY,MOISTURE,HYGROTHERMAL,CELL_STIFFNESS,CELL_CONDUCTIVITY]);
+export const WAVE_KINDS=Object.freeze([DRIVEN,INDUCTION,PRESSURE,AMODES,MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC,TOPOLOGY,MOISTURE,HYGROTHERMAL,CELL_STIFFNESS,CELL_CONDUCTIVITY,ROTATING]);
 export const WAVE_RECORDS=Object.freeze([DRIVEN_RECORD,INDUCTION_RECORD,PRESSURE_RECORD,AMODES_RECORD,MAGNETOSTATICS_RECORD,EDDY_RECORD,
- PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD,MOISTURE_RECORD,HYGROTHERMAL_RECORD,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY_RECORD]);
+ PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD,MOISTURE_RECORD,HYGROTHERMAL_RECORD,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY_RECORD,ROTATING_RECORD]);
 /** The physics entry name Studio writes for each kind. */
 export const ENTRY_KEY=Object.freeze({[DRIVEN]:'guide',[INDUCTION]:'heat',[PRESSURE]:'acoustics',[AMODES]:'modes',
  [MAGNETOSTATICS]:'field',[EDDY]:'field',[PIEZO_MODES]:'piezo',[PIEZO_HARMONIC]:'piezo',[TOPOLOGY]:'design',
@@ -202,7 +205,7 @@ const keyOf=doc=>{const p=doc?.physics;const keys=isObject(p)?Object.keys(p).fil
 export const waveOf=doc=>{const e=entryOf(doc);return e&&WAVE_KINDS.includes(e.type)?e:null;};
 export const kindName=type=>({[DRIVEN]:W.driven,[INDUCTION]:W.induction,[PRESSURE]:W.pressure,[AMODES]:W.modes,
  [MAGNETOSTATICS]:W.magnetostatics,[EDDY]:W.eddy,[PIEZO_MODES]:W.piezo_modes,[PIEZO_HARMONIC]:W.piezo_harmonic,
- [TOPOLOGY]:W.topology})[type]??moistureName(type)??cellName(type);
+ [TOPOLOGY]:W.topology,[ROTATING]:rotatingName()})[type]??moistureName(type)??cellName(type);
 export const isWaveRecord=r=>WAVE_RECORDS.includes(r?.result);
 
 // ---- adding and removing a kind --------------------------------------------------------------------
@@ -224,7 +227,7 @@ const MOISTURE_SHARED=Object.freeze(['initial_relative_humidity','prescribed_rel
 /** Add one of the kinds in place of the model's physics entry: {doc, notice}; a document already of the kind
  * is returned as it is. */
 export function addWave(doc,type){
- if(!(type in DEFAULTS))fail(`Not a kind this page adds: ${type}.`);
+ if(!(type in DEFAULTS))fail(`Not a kind this page adds: ${type}.`);   // the moisture kinds and a spinning component are opened from files
  if(entryOf(doc)?.type===type)return {doc,notice:null};
  const out=copy(doc),old=entryOf(doc);
  if(isMoistureKind(type)&&isMoistureKind(old?.type)){
@@ -693,6 +696,7 @@ export function markedWaveRows(check,type=null){
  const marks=new Set(),path=check?.run?.ok===false?check.run.path||'':'';
  if(isMoistureKind(type))return markedMoistureRows(path);
  if(isCellKind(type))return markedCellRows(path);
+ if(isRotating(type))return markedRotatingRows(path);
  let m=/^physics\.[^.]+\.coils\.([^.]+)/.exec(path);if(m)marks.add(`wave:coil:${m[1]}`);
  m=/^physics\.[^.]+\.conductors\.([^.]+)/.exec(path);if(m)marks.add(`wave:conductor:${m[1]}`);
  m=/^physics\.[^.]+\.(supports|electric_potential)\.([^.\[]+)/.exec(path);if(m)marks.add(`wave:${m[1]==='supports'?'support':'potential'}:${m[2]}`);
@@ -718,6 +722,7 @@ export function waveRows(doc,check=null){
  const row=(key,label,level,note,problem=false)=>rows.push({key,label,level,note,problem:problem||marks.has(key)});
  if(isMoistureKind(e.type))moistureRows(doc,e,row,usedMaterials(doc));
  else if(isCellKind(e.type))cellRows(doc,e,row);
+ else if(isRotating(e.type))rotatingRows(doc,e,row);
  else if(e.type===DRIVEN){
   const ports=e.ports||[];
   row('wave',W.driven,2,ports.length?`${ports.length} port${ports.length===1?'':'s'} · ${W.other_faces_pec}`:W.no_port,!ports.length);
@@ -789,7 +794,7 @@ function magneticWords(m,type){
  return `μr ${m.relative_permeability??1}${Array.isArray(m.remanent_flux_density)?`, B_r (${m.remanent_flux_density.join(', ')})`:''}`;
 }
 /** The run row's words of a record. */
-export const runWords=r=>isMoistureRecord(r)?moistureRunWords(r):isCellRecord(r)?cellRunWords(r):({[DRIVEN_RECORD]:W.run_driven,[INDUCTION_RECORD]:W.run_induction,[PRESSURE_RECORD]:W.run_pressure,
+export const runWords=r=>isMoistureRecord(r)?moistureRunWords(r):isCellRecord(r)?cellRunWords(r):isRotatingRecord(r)?rotatingRunWords():({[DRIVEN_RECORD]:W.run_driven,[INDUCTION_RECORD]:W.run_induction,[PRESSURE_RECORD]:W.run_pressure,
  [AMODES_RECORD]:W.run_modes,[MAGNETOSTATICS_RECORD]:W.run_magnetostatics,[EDDY_RECORD]:W.run_eddy,[PIEZO_MODES_RECORD]:W.run_piezo_modes,
  [PIEZO_HARMONIC_RECORD]:W.run_piezo_harmonic,[TOPOLOGY_RECORD]:W.run_topology})[r?.result]??'';
 
@@ -817,7 +822,7 @@ export const QUANTITIES=Object.freeze({
  [PIEZO_HARMONIC_RECORD]:Object.freeze([q('displacement_magnitude',W.displacement,'m','nodes'),
   q('electric_potential_magnitude',W.potential_magnitude,'V','nodes'),q('electric_potential_phase',W.potential_phase,'degrees','nodes')]),
  [TOPOLOGY_RECORD]:Object.freeze([q('filtered_density',W.filtered_density,'1','triangles'),q('design_density',W.design_density,'1','triangles'),
-  q('displacement_magnitude',W.displacement_final,'m','nodes')]),...MOISTURE_QUANTITIES,...CELL_QUANTITIES});
+  q('displacement_magnitude',W.displacement_final,'m','nodes')]),...MOISTURE_QUANTITIES,...CELL_QUANTITIES,[ROTATING_RECORD]:ROTATING_QUANTITIES});
 export const quantitiesOf=r=>QUANTITIES[r?.result]??[];
 export const quantityOf=(r,field)=>quantitiesOf(r).find(x=>x.field===field)??quantitiesOf(r)[0]??null;
 
@@ -838,13 +843,14 @@ const range=values=>{let lo=Infinity,hi=-Infinity;for(const v of values){if(!Num
 export function menuOf(r){
  if(isMoistureRecord(r))return moistureMenu(r);
  if(isCellRecord(r))return cellMenu(r);
+ if(isRotatingRecord(r))return rotatingMenu(r);
  if(r?.result===DRIVEN_RECORD)return (r.values.ports||[]).map((p,k)=>({index:k+1,label:`${W.port} ${k+1} · ${p}`}));
  if(r?.result===PIEZO_MODES_RECORD)return (r.values.modes||[]).map(m=>({index:m.index,label:`${W.mode} ${m.index} · f_r ${frequencyText(m.resonant_frequency.value)}`}));
  if(r?.result===PRESSURE_RECORD||r?.result===PIEZO_HARMONIC_RECORD)return (r.values.frequencies||[]).map(f=>({index:f.index,label:`${W.frequency} ${f.index} · ${frequencyText(f.frequency.value)}`}));
  if(r?.result===AMODES_RECORD)return (r.values.frequencies||[]).map(f=>({index:f.mode,label:`${W.mode} ${f.mode} · ${frequencyText(f.frequency.value)}`}));
  return [];
 }
-export const menuWord=r=>isMoistureRecord(r)?TIME_WORD:isCellRecord(r)?CASE_WORD:({[DRIVEN_RECORD]:W.port,[PRESSURE_RECORD]:W.frequency,[AMODES_RECORD]:W.mode,[PIEZO_MODES_RECORD]:W.mode,
+export const menuWord=r=>isMoistureRecord(r)?TIME_WORD:isCellRecord(r)?CASE_WORD:isRotatingRecord(r)?MODE_WORD:({[DRIVEN_RECORD]:W.port,[PRESSURE_RECORD]:W.frequency,[AMODES_RECORD]:W.mode,[PIEZO_MODES_RECORD]:W.mode,
  [PIEZO_HARMONIC_RECORD]:W.frequency})[r?.result]??null;
 /** The words of a menu index outside 1..N, as the run route says them. */
 export const menuRefusal=(r,n)=>`${({[DRIVEN_RECORD]:'port',[PRESSURE_RECORD]:'frequency',[AMODES_RECORD]:'mode',[PIEZO_MODES_RECORD]:'mode',
@@ -887,8 +893,9 @@ export function recordValues(r,field,entry=1){
 /** The surface the result view loads for a quantity and a menu entry: values per vertex (a triangle field gets
  * its own three vertices per triangle), the finite range as the colour range; null when the record has no such
  * field (a driven run that saved no fields). */
-export function waveSurface(r,field,entry=1){
+export function waveSurface(r,field,entry=1,phase=0){
  const s=r.surface,quantity=quantityOf(r,field);if(!quantity)return null;
+ if(isRotatingRecord(r))return rotatingSurface(r,quantity.field,entry,phase);
  if(r.result===PIEZO_MODES_RECORD){   // drawn deformed, as a natural frequency (its words and scale)
   if(typeof s?.mode_shapes!=='string')return null;
   const n=menuOf(r).length;if(!Number.isInteger(entry)||entry<1||entry>n)fail(menuRefusal(r,n));
@@ -899,7 +906,7 @@ export function waveSurface(r,field,entry=1){
  const span=range(values)??{lo:0,hi:0};
  const base={...s,temperature_min:{value:span.lo,unit:quantity.unit},temperature_max:{value:span.hi,unit:quantity.unit},field:quantity.field,entry};
  for(const k of ['port_fields','frequency_fields','mode_pressures','port_field_names','frequency_field_names','values','minimum','maximum',
-  'magnetic_flux_density_magnitude','loss_density','heat_flux_magnitude',...quantitiesOf(r).map(x=>x.field),...PACKED,...CELL_PACKED])delete base[k];
+  'magnetic_flux_density_magnitude','loss_density','heat_flux_magnitude',...quantitiesOf(r).map(x=>x.field),...PACKED,...CELL_PACKED,...PACKED_ROTATING])delete base[k];
  if(quantity.where==='triangles')return {...base,...perTriangle(s,values)};
  return {...base,temperature:encode(Float32Array.from(values))};
 }
@@ -933,6 +940,7 @@ const matrixRows=(m,ports,label,unit)=>!m||!Array.isArray(m.values)?[]:m.values.
 export function waveValueRows(values,result){
  if(isMoistureRecord({result}))return moistureValueRows(values);
  if(isCellRecord({result}))return cellValueRows(values);
+ if(isRotatingRecord({result}))return rotatingValueRows(values);
  if(result===DRIVEN_RECORD)return [[W.frequency,frequencyText(values.frequency.value)],[W.element_order,String(values.element_order)],
   [W.ports,(values.ports||[]).join(', ')],
   ...(values.lost_power_fraction||[]).map(l=>[`${W.lost_power}, ${W.port.toLowerCase()} ${l.port}`,String(sig(l.value,6))]),
@@ -982,6 +990,7 @@ export function waveProbeText(answer,unitShown){
  const at=`at (${answer.point.map(x=>sig(x,4)).join(', ')}) ${unitShown}, in ${answer.region}.`;
  if(answer.time_index!==undefined)return moistureProbeText(answer,at);
  if(answer.case_index!==undefined)return cellProbeText(answer,at);
+ if(answer.static_displacement)return rotatingProbeText(answer,at);
  if(answer.electric_field_magnitude)return `${W.port} ${answer.port_index} (${answer.port}): |E| = ${sig(answer.electric_field_magnitude.value,4)} V/m, `+
   `phases ${answer.electric_field_phase.value.map(v=>v===null?'—':`${sig(v,4)}°`).join(', ')} ${at}`;
  if(answer.fields_saved===false)return `${W.port} ${answer.port_index} (${answer.port}): ${W.no_fields} ${at}`;
@@ -1006,6 +1015,7 @@ export function waveCompareRows(a,b){
  if(a.result!==b.result)return [[W.mixed,'—','—','—']];
  if(isMoistureRecord(a))return moistureCompareRows(a,b,row);
  if(isCellRecord(a))return cellCompareRows(a,b,row);
+ if(isRotatingRecord(a))return rotatingCompareRows(a,b,row);
  const va=a.values,vb=b.values;
  if(a.result===DRIVEN_RECORD){
   const by=v=>Object.fromEntries((v.scattering_parameter||[]).map(s=>[`S[${s.port_out}, ${s.port_in}]`,s.magnitude]));
@@ -1040,8 +1050,8 @@ export function waveCompleteText(i,r){
  return `Run ${i+1} done: ${kindName(r.document&&entryOf(r.document)?.type)??''}${first?`, ${first[0]} ${first[1]}`:''}.`;
 }
 /** Whether a kind's values are complex (a static or modal kind has no exp(−iωt) note). */
-export const isComplexKind=type=>![MAGNETOSTATICS,PIEZO_MODES,TOPOLOGY,MOISTURE,HYGROTHERMAL,CELL_STIFFNESS,CELL_CONDUCTIVITY].includes(type);
-export const isComplexRecord=r=>![MAGNETOSTATICS_RECORD,PIEZO_MODES_RECORD,TOPOLOGY_RECORD,MOISTURE_RECORD,HYGROTHERMAL_RECORD,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY_RECORD].includes(r?.result);
+export const isComplexKind=type=>![MAGNETOSTATICS,PIEZO_MODES,TOPOLOGY,MOISTURE,HYGROTHERMAL,CELL_STIFFNESS,CELL_CONDUCTIVITY,ROTATING].includes(type);
+export const isComplexRecord=r=>![MAGNETOSTATICS_RECORD,PIEZO_MODES_RECORD,TOPOLOGY_RECORD,MOISTURE_RECORD,HYGROTHERMAL_RECORD,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY_RECORD,ROTATING_RECORD].includes(r?.result);
 /** The words under a result quantity (the phase and level notes), or ''. */
 export function quantityNote(field){
  if(/phase/.test(field))return W.phase_note;
