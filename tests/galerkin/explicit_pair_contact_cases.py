@@ -198,6 +198,58 @@ def free_balls(n=4, friction=0.0, end_transits=3.0, outputs=61):
                 warnings=[(w.category.__name__, str(w.message)) for w in caught])
 
 
+def table_slide(hold=True, outputs=321, end=0.85):
+    """D16 (amendment 3, held out): a 0.05 m block (4 x 4 x 4 cells) resting on a 0.2 x 0.1 x 0.05 m table (8 x 4 x 2
+    cells, its bottom held), under gravity 9.81 m/s^2 ramped in over 5 axial transits of the block, slides
+    frictionless at 0.2 m/s toward the table's edge (x = 0.2 m) from 0.1 m before it; pair (block z0, table z1).
+    Measured: a, the mean support force over m g while the block's centre of mass is over the table (from 0.05 s
+    to 0.6 s); b, the largest pair force at outputs where the footprints overlap by at most RELEASE reference
+    lengths of the table's top faces; c, the block's mean vertical acceleration over -g after the last pair opens;
+    d, the largest energy balance error over the work of gravity."""
+    import warnings
+    from galerkin import _pair_contact as pcm
+    e, nu, rho, g = 1e7, 0.3, 1000.0, 9.81
+    table = box_mesh(0.2, 0.1, 0.05, 8, 4, 2)
+    block = box_mesh(0.05, 0.05, 0.05, 4, 4, 4)
+    mesh, (ot, ob) = join((table, (0, 0, 0), "t"), (block, (0.05, 0.025, 0.05 + 1e-5), "b"))
+    x = mesh.nodes
+    held = {(int(k), c): 0.0 for k in np.flatnonzero(np.isclose(x[:, 2], 0.0)) for c in range(3)}
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[ob:, 0] = 0.2
+    ramp = 5*0.05/np.sqrt(e/rho)
+    gravity = lambda points, t: np.array([0.0, 0.0, -rho*g*min(t/ramp, 1.0)])     # N/m^3
+    pcm.RIM_HOLD = hold
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=e, poisson_ratio=nu, mass_density=rho,
+                                              time=np.linspace(0.0, end, outputs), initial_velocity=v0,
+                                              prescribed_displacement=held, body_force_density=gravity,
+                                              contact={("b_z0", "t_z1"): ed.SurfacePair3D()})
+    finally:
+        pcm.RIM_HOLD = True
+    mass = lumped_mass(mesh, rho)[ob:]
+    m = float(mass.sum())
+    support = r.contact_force[:, ob:, 2].sum(axis=1)
+    com = (mass[None, :, None]*(x[ob:] + r.displacement[:, ob:])).sum(axis=1)/m
+    window = (r.time >= 0.05) & (com[:, 0] <= 0.2) & (r.time <= 0.6)
+    bottom = np.flatnonzero(np.isclose(x[ob:, 2], x[ob:, 2].min())) + ob
+    trailing = (x[bottom, 0] + r.displacement[:, bottom, 0]).min(axis=1)
+    reference = 0.025                                  # the table's top faces: shortest edge 0.025 m
+    off = (0.2 - trailing) <= pcm.RELEASE*reference
+    touching = np.abs(support) > 0
+    last = int(np.flatnonzero(touching)[-1]) if touching.any() else 0
+    after = np.arange(last + 2, len(r.time))
+    fall = float(np.polyfit(r.time[after], com[after, 2], 2)[0]*2) if after.size > 5 else float("nan")
+    work = float(np.max(np.abs(r.external_work)))
+    return dict(hold=hold, steps=r.step_count, support_rel=float(np.mean(support[window]))/(m*g) - 1,
+                force_when_off=float(np.max(np.abs(support[off]))) if off.any() else 0.0,
+                off_from=float(r.time[np.flatnonzero(off)[0]]) if off.any() else None,
+                last_force_t=float(r.time[last]), fall_rel=fall/(-g) - 1,
+                energy=float(np.max(np.abs(r.energy_balance_error)))/work,
+                warnings=[(w.category.__name__, str(w.message)[:120]) for w in caught])
+
+
 # -- D4: the contact patch test with unlike meshes ----------------------------------------------------------------
 
 PATCH = dict(e=1e6, nu=0.3, rho=1000.0, p=1e-2)     # p/E = 1e-8: nonlinear and nominal-Cauchy terms below 1e-8
@@ -555,7 +607,42 @@ def quarter_ball(n, first):
     return mesh
 
 
-def hertz(n, a_over_h, outputs=401):
+def _profile(h, uniform_to, total, growth=1.2):
+    """Node positions from 0 to total: spacing h up to uniform_to, then growing by `growth` per cell (a last cell
+    under half the one before is merged)."""
+    pts = [0.0]
+    while pts[-1] < uniform_to - 1e-12:
+        pts.append(min(pts[-1] + h, uniform_to))
+    step = h
+    while pts[-1] < total - 1e-12:
+        step *= growth
+        pts.append(min(pts[-1] + step, total))
+    if len(pts) > 3 and total - pts[-2] < 0.5*(pts[-2] - pts[-3]):
+        pts.pop(-2)
+    return np.array(pts)
+
+
+def quarter_ball_patch(he, uniform=2.5):
+    """D2b (registered 2026-12-23, post hoc): a quarter ball of radius 1 as quarter_ball, with the cells near its
+    bottom pole uniform out to `uniform` a* in radius and depth (cell he there) and growing by 1.2 per cell beyond.
+    The cube-to-ball map shrinks lateral spacing at the pole by about 1/sqrt(2), which the lateral profile undoes."""
+    a = hertz_theory()["a_star"]
+    lat = _profile(he*np.sqrt(2.0), uniform*a*np.sqrt(2.0), 1.0)
+    dep = _profile(he, uniform*a, 2.0)
+    nl, nd = len(lat) - 1, len(dep) - 1
+    mesh = box_mesh(1.0, 1.0, 2.0, nl, nl, nd)
+    s = mesh.nodes
+    ix = np.rint(s[:, 0]*nl).astype(int)
+    iy = np.rint(s[:, 1]*nl).astype(int)
+    iz = np.rint(s[:, 2]/2.0*nd).astype(int)
+    x, y, z = lat[ix], lat[iy], -1.0 + dep[iz]
+    mesh.nodes[:, 0] = x*np.sqrt(1 - y*y/2 - z*z/2 + y*y*z*z/3)
+    mesh.nodes[:, 1] = y*np.sqrt(1 - z*z/2 - x*x/2 + z*z*x*x/3)
+    mesh.nodes[:, 2] = z*np.sqrt(1 - x*x/2 - y*y/2 + x*x*y*y/3)
+    return mesh
+
+
+def hertz(n, a_over_h, outputs=401, patch=None):
     """D2: two equal quarter balls approaching along z at relative speed V, the lower one's top pole against the
     upper one's bottom pole, 1e-4 R apart; symmetry planes x = 0 and y = 0 held. Mesh: quarter_ball graded so that
     the first cell at the pole is a*/a_over_h. Measured: the contact time (first to last output with a positive
@@ -563,15 +650,20 @@ def hertz(n, a_over_h, outputs=401):
     q = HERTZ
     th = hertz_theory()
     target = th["a_star"]/a_over_h
-    # the map compresses the cells at the pole: set the grading so that the first lateral spacing there is target
-    first = target
-    for _ in range(4):
-        trial = quarter_ball(n, first)
-        bottom = trial.nodes[np.unique(trial.tagged_faces["z0"].ravel())]          # the surface around the pole
-        spacing = np.sort(np.linalg.norm(bottom - [0.0, 0.0, -1.0], axis=1))[1]
-        first *= target/spacing
-    upper = quarter_ball(n, first)
-    lower = quarter_ball(n, first)
+    if patch is None:
+        # the map compresses the cells at the pole: set the grading so that the first lateral spacing there is target
+        first = target
+        for _ in range(4):
+            trial = quarter_ball(n, first)
+            bottom = trial.nodes[np.unique(trial.tagged_faces["z0"].ravel())]      # the surface around the pole
+            spacing = np.sort(np.linalg.norm(bottom - [0.0, 0.0, -1.0], axis=1))[1]
+            first *= target/spacing
+        upper = quarter_ball(n, first)
+        lower = quarter_ball(n, first)
+    else:
+        # D2b: the patch mesh, uniform at the cell target out to 2.5 a*
+        upper, lower = quarter_ball_patch(target), quarter_ball_patch(target)
+        spacing = target
     lower.nodes[:, 2] *= -1.0                           # its graded pole on top
     lower_faces = {k: v[:, ::-1] for k, v in lower.tagged_faces.items()}     # keep outward winding
     lower.tagged_faces.clear()

@@ -302,3 +302,26 @@ def test_the_first_minimum_gap_leaves_out_rejected_pairs():
                                       time=[0.0, 1e-5], contact={("b_z0", "p_z1"): ed.SurfacePair3D(),
                                                                 ("b_z0", "p_z0"): ed.SurfacePair3D()})
     assert abs(r.minimum_gap[0] - 1e-4) <= 1e-12
+
+
+def test_a_pressed_block_sliding_off_the_rim_is_released_with_its_energy_booked():
+    # amendment 3 (2026-12-23), rim hysteresis: a block pressed onto a plate (a body force of 2e4 m/s^2) slides off
+    # the plate's edge at 10 m/s; its pairs are held past the rim and released past RELEASE while still penetrated,
+    # with their spring energy booked in the balance and named once
+    import warnings
+    plate = box_mesh(0.08, 0.04, 0.01, 8, 4, 1)
+    block = box_mesh(0.02, 0.02, 0.02, 2, 2, 2)
+    mesh, (_, ob) = cases.join((plate, (0, 0, 0), "p"), (block, (0.05, 0.01, 0.01 + 1e-6), "b"))
+    held = {(int(k), c): 0.0 for k in np.flatnonzero(np.isclose(mesh.nodes[:, 2], 0.0)) for c in range(3)}
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[ob:, 0] = 10.0
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=1e7, poisson_ratio=0.3, mass_density=1000.0,
+                                          time=np.linspace(0.0, 6e-3, 7), initial_velocity=v0,
+                                          prescribed_displacement=held,
+                                          body_force_density=lambda p, t: np.array([0.0, 0.0, -2e7]),
+                                          contact={("b_z0", "p_z1"): ed.SurfacePair3D()})
+    released = [w for w in caught if issubclass(w.category, ed.PairReleaseWarning)]
+    assert len(released) == 1 and "booked in the energy balance" in str(released[0].message)
+    assert np.max(np.abs(r.energy_balance_error)) <= 1e-3*np.max(np.abs(r.external_work))

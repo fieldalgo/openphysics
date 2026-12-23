@@ -870,6 +870,10 @@ are those of the judged runs.
   The second amendment registered the rule and its tolerance and asked for runs at 1e-4 and 1e-2 of the reference
   length: D3 (with and without friction), D5 and D1 at 40 cells gave the same numbers to every printed digit as
   at 1e-3.
+- **Rim hysteresis** (amendment 3, after D15). A pair formed at the step before keeps the plane distance of its
+  master face when its node goes off the footprint, while it stays penetrated and within RELEASE = 1 reference length
+  of that face from the footprint. Past that it is released: the spring energy it then carries is booked in the
+  balance, and the run ends with a `PairReleaseWarning` naming the total.
 - **Thin bodies.** A pair forms only if the node was outside the tag at the step before, or on first detection
   within 0.25 of the face's reference length: its shortest edge, or the height of its element above it if smaller.
   Beyond 0.5 of it the run stops by name.
@@ -980,6 +984,24 @@ by the half-space approach of the centre planes):
   the first-order estimate, 0.45 h_e/a*.
 - A fair D2 needs the patch resolved; D2b, registered after this, has a patch uniform to 2.5 a*. D2's verdict does
   not change.
+
+**D15 and D16, measured (post hoc).**
+- D15, the balance of two 0.1 m cubes meeting at 2 % of the bar speed (registered 2026-12-23, no bound): without the
+  hysteresis 2.92, 3.01, 3.10 and 3.24 % of K0 at fixed steps 1, 1/2, 1/4 and 1/8 of the automatic one; 11.1, 9.8,
+  2.9, 9.9 and 9.3 % at kappa = 0.25 to 4; 6.0, 2.9 and 1.7 % on 2, 4 and 8 cells. It is not the step: pairs dropped
+  at the rim while penetrated and found again penetrated carried it (net +2.9 % of K0 against an end error of
+  2.90 %; 0.36 % with the rim tolerance off).
+- Under amendment 3 the gate (n = 4, kappa = 1: <= 5e-3 K0, not growing as the step is refined) is
+  **registered, not met**: 4.45, 4.44 and 4.48 % at steps 1, 1/2 and 1/4. The hold removes the losses (0.06 % of K0
+  left) and uncovers late first detections: nodes off the footprint and below the other face's plane slide under
+  its rim as the faces spread and arrive penetrated (+4.6 %). Reported: 2.90 % (n = 2), 3.20 % (n = 8), 0.11 %
+  (kappa = 0.25), 3.66 % (kappa = 4).
+- D16, a block sliding off a table's edge under gravity: support force +0.58 % of m g while its centre of mass is
+  over the table (bound 2 %; +0.22 % without the hysteresis), free fall after the last pair to 5e-12, balance 1.9e-5
+  of the work of gravity, three pairs released with 1.1e-6 J. The registered sentence for b was ambiguous: read as
+  "no force once the footprints overlap by at most RELEASE", forces of up to 1.9 N remain while the block pivots on
+  the edge (not met; 2.2 N without the hysteresis); read as "no force once the footprints are apart by more than
+  RELEASE", it is met (the last force at 0.757 s, as the trailing edge clears the table's edge).
 
 **D13, measured.**
 - Fast tests of this piece: 29 s (the engine tests 24 s, the pair unit tests and the search kernel's 5 s).

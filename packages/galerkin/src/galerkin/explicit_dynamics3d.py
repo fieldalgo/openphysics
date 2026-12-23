@@ -38,7 +38,7 @@ from .mesh3d import Mesh3D
 
 __all__ = ["ContactResolutionWarning", "ContactStepWarning", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
            "LinearHardening", "RigidPlane3D", "RigidSphere3D", "SurfacePair3D", "TabularHardening", "VoceHardening",
-           "PairResolutionWarning", "PlasticLockingWarning", "contact_step_cap", "solve_explicit_dynamics_3d"]
+           "PairReleaseWarning", "PairResolutionWarning", "PlasticLockingWarning", "contact_step_cap", "solve_explicit_dynamics_3d"]
 
 #: largest supported Poisson ratio (linear tetrahedra lock volumetrically as nu -> 0.5)
 MAX_POISSON_RATIO = 0.45
@@ -405,6 +405,11 @@ def _warn_coarse_patches(peaks, touch, pairs):
             warnings.warn(f"the contact patch of the pair ({a!r}, {b!r}) has {n} formed nodes at its largest force "
                           f"(t = {t:.9g} s): {advice}",
                           PairResolutionWarning, stacklevel=4)
+
+
+class PairReleaseWarning(UserWarning):
+    """Pairs held past the rim of their master face (rim hysteresis) and released past RELEASE reference lengths while
+    still penetrated: their spring energy is booked in the energy balance and its total named here."""
 
 
 class PlasticLockingWarning(UserWarning):
@@ -1416,7 +1421,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                               "reaction", "interp", "fc", "ec", "df", "ws", "gap", "dp", "ep", "p", "climit", "cprod",
                               "cfreq")}
     last_reaction = [np.zeros(3*n)]
-    acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0, plastic=0.0)
+    acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0, plastic=0.0, released=0.0, releases=0)
     # the contact state at the current step: nodal contact force, pair forces, stick forces, energy, smallest gap
     cs = dict(f_c=np.zeros(3*n), pair=None, stick=None, energy=0.0, gap=np.nan, pstate=pair_state,
               pomega=float(np.sqrt(pair_omega_sq)), fsurf=face_force0, peaks={})
@@ -1435,7 +1440,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     def balance(kin, energy, contact_energy):
         """K + W + E_c - W_ext - W_s + D + D_f - (K + W + E_c)(t0) of the current bookkeeping."""
         return (kin + energy + contact_energy - acc["ext"] - acc["surf"] + acc["damp"] + acc["fric"] + acc["plastic"]
-                - start_energy)
+                + acc["released"] - start_energy)
 
     def store(t, u, v, energy, estimate, interpolated=False, books=None):
         """Append an output. books = (ext, damp, imp, err, reaction, contact force, contact energy, friction
@@ -1647,6 +1652,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                         result=failed(t, u, v, energy, estimate)) from None
                 f_c_new = f_c_new + f_p
                 friction += d_pair
+                released_new = (pairs.last_released, pairs.last_release_count)
                 contact_energy_new += e_p
                 gap_new = _least_gap(gap_new, g_p)
                 omega_sq_new += omega_p
@@ -1698,6 +1704,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         if contact_on:
             acc["imp"] += (0.5*dt*(cs["f_c"] + f_c_new)).reshape(-1, 3).sum(axis=0)
             acc["fric"] += friction
+            if pairs is not None:
+                acc["released"] += released_new[0]
+                acc["releases"] += released_new[1]
         if touch is not None:
             # the work of the moving surfaces on the body: the pair forces along the surface translations
             acc["surf"] += 0.5*float(np.sum((cs["pair"] + pair_new)*(shift1 - shift0)))
@@ -1812,6 +1821,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             output += 1
             plan = None
     _warn_coarse_patches(cs["peaks"], touch, pairs)
+    if acc["releases"]:
+        warnings.warn(f"{acc['releases']} pair(s) were released past the rim while penetrated, with "
+                      f"{acc['released']:.3g} J of spring energy in all (booked in the energy balance): a body left "
+                      "the other's face while pressed into it", PairReleaseWarning, stacklevel=3)
     if plastic and not body.nodal and np.any(body.ep > 0):
         warnings.warn(f"J2Plasticity(nodal_volume=False) yielded in {int(np.count_nonzero(body.ep > 0))} of "
                       f"{len(body.ep)} elements: the element volume ratio locks linear tetrahedra in plastic flow (on "

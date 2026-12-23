@@ -49,6 +49,11 @@ STOP_DEPTH = 0.5
 #: largest depth (share of the face's reference length) of a pair formed by the initial state; a deeper starting
 #: overlap is refused (its spring energy would throw the bodies apart: review of 2026-12-23, point 3)
 INITIAL_DEPTH = 1e-3
+#: rim hysteresis (amendment 3): a formed pair whose node goes off its master face's footprint keeps the face-plane
+#: distance while penetrated and within RELEASE reference lengths of that face from the footprint
+RELEASE = 1.0
+#: the hysteresis is on (False: the rule before amendment 3, for comparisons)
+RIM_HOLD = True
 #: a node off the rim's footprint by at most this share of the master triangle's shortest edge still pairs, so
 #: that nodes placed on the rim of a matching face do not switch on and off with rounding-size lateral motion
 RIM_TOLERANCE = 1e-3
@@ -462,6 +467,36 @@ class PairContact:
         x1 = self.nodes_ref + u1
         tri_of, masters, phi, gap, normal, edge = self._project(x0, x1, float(state["penetration"][0]), cache)
         before = state["status"]
+        # rim hysteresis (amendment 3): a pair formed at the step before that is no longer found (off the rim's
+        # footprint, or out of the capture boxes) keeps the plane distance of its previous master face while it is
+        # penetrated and its node within RELEASE reference lengths of that face; past that it is released, and the
+        # spring energy it carries then is reported (self.last_released, J)
+        self.last_released, self.last_release_count = 0.0, 0
+        lost = np.flatnonzero((before == PAIRED) & (tri_of < 0)) if RIM_HOLD else np.zeros(0, dtype=np.int64)
+        if lost.size:
+            m = state["masters"][lost]
+            a, b, c = x1[m[:, 0]], x1[m[:, 1]], x1[m[:, 2]]
+            cross = np.cross(b - a, c - a)
+            n_face = cross/np.maximum(np.linalg.norm(cross, axis=1), 1e-300)[:, None]
+            p = x1[self.node[lost]]
+            gp = np.einsum("ki,ki->k", p - a, n_face)
+            foot = p - gp[:, None]*n_face
+            w_in, _ = closest_points(foot, a, b, c)
+            lateral = np.linalg.norm(foot - (w_in[:, :1]*a + w_in[:, 1:2]*b + w_in[:, 2:]*c), axis=1)
+            ref = state["reference"][lost]
+            hold = (gp < 0) & (lateral <= RELEASE*ref)
+            if hold.any():
+                h = lost[hold]
+                tri_of[h] = 0                              # found: the previous master face
+                masters[h] = m[hold]
+                phi[h] = _barycentric(foot[hold], a[hold], b[hold], c[hold])
+                gap[h] = gp[hold]
+                normal[h] = n_face[hold]
+                edge[h] = ref[hold]
+            gone = ~hold & (gp < 0)
+            if gone.any():
+                self.last_released = float(np.sum(0.5*self.k[lost[gone]]*gp[gone]**2))
+                self.last_release_count = int(gone.sum())
         found = tri_of >= 0
         inside = found & (gap < 0)
         first = before == NONE
