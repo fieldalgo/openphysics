@@ -154,6 +154,7 @@ def _release_slots(p, type_name):
 def _entry_slots(type_name):
     p = "physics.*{" + type_name + "}"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.wall_actions", "kind": "structural", "forms": ["OBJECT"], "default": None,
             "default_reason": "absent: every exterior face lets what reaches it escape"},
            {"pattern": f"{p}.wall_actions.*", "kind": "enum", "values": list(ACTIONS)}]
@@ -436,8 +437,10 @@ def _check_times(doc, p, path, total):
 
 def _note(doc, code, where, text):
     from physmat.units import Diagnostic
+
+    from .diagnostics import found_by_run
     if not any(d.code == code and d.path == where and d.message == text for d in doc.diagnostics):
-        doc.diagnostics.append(Diagnostic(code, where, text))
+        doc.diagnostics.append(found_by_run(doc, Diagnostic(code, where, text)))
 
 
 def _take_defaults(doc, view):

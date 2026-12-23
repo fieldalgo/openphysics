@@ -78,6 +78,7 @@ def _entry_slots(type_name):
         return {"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
 
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.prescribed_velocity", "kind": "structural", "forms": ["OBJECT"], "required": True},
            {"pattern": f"{p}.prescribed_velocity.*", "kind": "quantity", "quantity": "velocity",
             "forms": ["SL", "TA"]},
@@ -575,11 +576,14 @@ class Flow3DRunResult:
         ``FLOW_RATE_LIMIT``, and at a name without a prescribed flow that leaks (``flow2d.wall_leaks``); nothing is
         refused."""
         from physmat.units import Diagnostic
+
+        from .diagnostics import found_by_run
         path = _entry(self.doc)[2]
         flows = self.prescribed_flow
 
         def warn(name, text):
-            self.doc.diagnostics.append(Diagnostic("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{name}", text))
+            self.doc.diagnostics.append(found_by_run(self.doc, Diagnostic(
+                "W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{name}", text)))
 
         for name, flow in flows.items():
             off = flow["actual"] / flow["requested"] - 1.0

@@ -233,24 +233,28 @@ def mean_neighbours(nodes, elements, radius) -> float:
 def flag_filter_radius(doc, path, neighbours, least, what) -> None:
     """``W-FILTER-RADIUS`` when the density filter averages over fewer than ``least`` other elements (``what``)."""
     from physmat.units import Diagnostic
+
+    from .diagnostics import found_by_run
     if neighbours < least:
-        doc.diagnostics.append(Diagnostic(
+        doc.diagnostics.append(found_by_run(doc, Diagnostic(
             "W-FILTER-RADIUS", f"{path}.filter_radius",
             f"on average {neighbours:.2g} other {what} lie within filter_radius, so the filter does little or nothing and "
-            "the design depends on the mesh; give at least two element sizes"))
+            "the design depends on the mesh; give at least two element sizes")))
 
 
 def flag_iteration_limit(doc, path, result, limit, tolerance) -> None:
     """``W-ITERATION-LIMIT`` when the updates ended at ``limit`` instead of converging. A limit of 0 asks for the start
     design alone and is not warned about."""
     from physmat.units import Diagnostic
+
+    from .diagnostics import found_by_run
     if result.reason == "iteration_limit" and limit > 0:
         last = float(np.asarray(result.relative_update)[-1])
-        doc.diagnostics.append(Diagnostic(
+        doc.diagnostics.append(found_by_run(doc, Diagnostic(
             "W-ITERATION-LIMIT", f"{path}.iteration_limit",
             f"the optimization stopped at its limit of {limit} update(s) and has not converged: the last update still "
             f"changed the design by {last:.2g}, and relative_tolerance is {tolerance:.2g}. The design and its "
-            "compliance are not those of an optimum; give a larger iteration_limit"))
+            "compliance are not those of an optimum; give a larger iteration_limit")))
 
 
 def solver_inputs(doc, mesh, built, route=None):
