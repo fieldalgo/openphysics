@@ -227,7 +227,8 @@ def _run(args, doc) -> int:
         summary = partial.summary()
         stopped = summary.get("stopped")
         print(f"error: {exc}", file=sys.stderr)
-        if isinstance(stopped, dict) and "at_load_factor" in stopped:        at, unit = ("control_displacement", " m") if "at_control_displacement" in stopped else ("load_factor", "")
+        if isinstance(stopped, dict) and ("at_load_factor" in stopped or "at_control_displacement" in stopped):
+            at, unit = ("control_displacement", " m") if "at_control_displacement" in stopped else ("load_factor", "")
             print(f"error: stopped at {at.replace('_', ' ')} {stopped['at_' + at]['value']:.12g}{unit} (target "
                   f"{stopped['target']['value']:.12g}{unit}); the converged part is in {out}/", file=sys.stderr)
         else:                                    # a run in time: its summary says "complete": false
