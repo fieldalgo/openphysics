@@ -1,0 +1,15 @@
+{"kind": "elasticity", "shape": "cube", "size": 0.6, "route": "extrude", "way": "iteration", "n": 221865, "nodes": 73955, "tetrahedra": 417792, "peak_mib": 893, "estimate_mib": 1321, "seconds": 75.1}
+{"kind": "elasticity", "shape": "cube", "size": 1.0, "route": "extrude", "way": "factorisation", "n": 68607, "nodes": 22869, "tetrahedra": 122880, "peak_mib": 1671, "estimate_mib": 2116, "seconds": 61.4}
+{"kind": "elasticity", "shape": "cube", "size": 1.0, "route": "extrude", "way": "iteration", "n": 68607, "nodes": 22869, "tetrahedra": 122880, "peak_mib": 849, "estimate_mib": 961, "seconds": 16.9}
+{"kind": "elasticity", "shape": "cube", "size": 1.2, "route": "extrude", "way": "factorisation", "n": 31065, "nodes": 10355, "tetrahedra": 55296, "peak_mib": 649, "estimate_mib": 834, "seconds": 17.4}
+{"kind": "elasticity", "shape": "cube", "size": 1.7, "route": "extrude", "way": "factorisation", "n": 11271, "nodes": 3757, "tetrahedra": 18432, "peak_mib": 254, "estimate_mib": 327, "seconds": 1.9}
+{"kind": "elasticity", "shape": "cube", "size": 1.7, "route": "extrude", "way": "iteration", "n": 11271, "nodes": 3757, "tetrahedra": 18432, "peak_mib": 220, "estimate_mib": 826, "seconds": 1.1}
+{"kind": "heat", "shape": "bar", "size": 0.6, "route": "extrude", "way": "iteration", "n": 165753, "nodes": 165753, "tetrahedra": 912480, "peak_mib": 481, "estimate_mib": 601, "seconds": 22.3}
+{"kind": "heat", "shape": "bar", "size": 0.9, "route": "extrude", "way": "factorisation", "n": 58755, "nodes": 58755, "tetrahedra": 309456, "peak_mib": 645, "estimate_mib": 964, "seconds": 36.2}
+{"kind": "heat", "shape": "cube", "size": 0.42, "route": "extrude", "way": "iteration", "n": 207025, "nodes": 207025, "tetrahedra": 1179648, "peak_mib": 612, "estimate_mib": 696, "seconds": 23.6}
+{"kind": "heat", "shape": "cube", "size": 0.6, "route": "extrude", "way": "iteration", "n": 73955, "nodes": 73955, "tetrahedra": 417792, "peak_mib": 277, "estimate_mib": 390, "seconds": 5.6}
+{"kind": "heat", "shape": "cube", "size": 0.8, "route": "extrude", "way": "factorisation", "n": 29403, "nodes": 29403, "tetrahedra": 159744, "peak_mib": 705, "estimate_mib": 803, "seconds": 50.2}
+{"kind": "heat", "shape": "cube", "size": 1.0, "route": "extrude", "way": "iteration", "n": 22869, "nodes": 22869, "tetrahedra": 122880, "peak_mib": 213, "estimate_mib": 273, "seconds": 1.7}
+{"kind": "heat", "shape": "cube", "size": 1.2, "route": "extrude", "way": "factorisation", "n": 10355, "nodes": 10355, "tetrahedra": 55296, "peak_mib": 228, "estimate_mib": 313, "seconds": 5.6}
+{"kind": "heat", "shape": "cube", "size": 1.7, "route": "extrude", "way": "factorisation", "n": 3757, "nodes": 3757, "tetrahedra": 18432, "peak_mib": 131, "estimate_mib": 192, "seconds": 0.8}
+{"kind": "heat", "shape": "plate", "size": 0.75, "route": "extrude", "way": "iteration", "n": 149769, "nodes": 149769, "tetrahedra": 786432, "peak_mib": 440, "estimate_mib": 564, "seconds": 20.0}

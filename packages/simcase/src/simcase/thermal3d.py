@@ -482,6 +482,8 @@ def validate_thermal3d(doc) -> None:
         _refuse('study: thermal.steady3d supports only {"type": "single"}', "study.type")
     if doc.si["results"].get("plots"):
         _refuse("results.plots: thermal.steady3d is headless; plots=true is not supported", "results.plots")
+    from . import solid_mesh_check
+    solid_mesh_check.validate(doc)
 
 
 # ----------------------------------------------------------------------------- meshing and solving
@@ -1192,7 +1194,8 @@ def _solve_noting(doc, name, solve):
     return solution
 
 
-def _solve(doc, mesh, route, built, t_mesh, verbose):
+def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True):
+    """``direct`` False: the linear solve may not factorise (``solid_mesh_check``'s second solve)."""
     from galerkin.thermal3d import solve_steady_heat_3d
     from .diagnostics import forget
     name, _p = doc.sole_physics()
@@ -1226,7 +1229,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         if kwargs.get("enclosure_radiation"):
             solution = _solve_noting(doc, name, lambda: solve_steady_heat_3d(solver_mesh, **kwargs))
         else:
-            solution = solve_steady_heat_3d(solver_mesh, **kwargs)
+            solution = solve_steady_heat_3d(solver_mesh, **kwargs, **({} if direct else {"direct_fallback": False}))
     except HeatNewtonError as exc:
         from .thermal_conductivity_table import is_table, range_refusal
         refusal = range_refusal(exc, _region_materials(doc, solver_mesh), doc.si["materials"], solver_mesh)
@@ -1245,12 +1248,25 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                f"temperature: {solution.temperature.min():.6g} K to {solution.temperature.max():.6g} K",
                f"generated_heat_rate {float(solution.generated_heat_rate.sum()):.6g} W; "
                f"outward_reaction_heat_rate {-float(solution.reaction_heat_rate.sum()):.6g} W"]
-    from .thermal import log_lines_03
-    result.log = log_lines_03(doc, printed)
-    if verbose:
-        print("\n".join(printed))
+    _finish(doc, result, printed, verbose, lambda d, m, b, direct: _solve(d, m, route, b, 0.0, False, direct))
     result.summary()                    # validate complete output even without saving raw fields
     return result
+
+
+def _finish(doc, result, printed, verbose, again):
+    """Print and log the lines of a run, with its mesh check when the document asks for one."""
+    from . import solid_mesh_check
+    from .thermal import log_lines_03
+    if verbose:
+        print("\n".join(printed))
+    if solid_mesh_check.asked(doc):
+        def say(line):
+            printed.append(line)
+            if verbose:
+                print(line, flush=True)
+        result.mesh_check = solid_mesh_check.run(doc, result, again, say=say)
+        say("mesh check: " + result.mesh_check.statement())
+    result.log = log_lines_03(doc, printed)
 
 
 # ----------------------------------------------------------------------------- the result
@@ -1262,6 +1278,8 @@ class Thermal3DRunResult:
     field_layout = FIELD_LAYOUT_03
     #: how ``heat_rates_by_boundary`` reads a name that shares an edge with another (``heat_rates_by_name``)
     heat_rate_rule = HEAT_RATE_RULE
+    #: the ``rectangle_mesh_check.FieldCheck`` of ``results.mesh_check``
+    mesh_check = None
 
     def __init__(self, doc, mesh, solution, route, inputs, by_key, timings, built=None):
         self.doc = doc
@@ -1423,6 +1441,8 @@ class Thermal3DRunResult:
         result["heat_rate_imbalance"] = vo(outward - source_heat, "heat_rate_imbalance")
         result["relative_conservation_residual"] = vo(abs(outward - source_heat) / scale,
                                                       "relative_conservation_residual")
+        if self.mesh_check is not None:
+            result["mesh_check"] = self.mesh_check.summary()
         results_common.dumps_summary(result)            # finite JSON only
         return result
 
