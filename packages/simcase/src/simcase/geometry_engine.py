@@ -821,7 +821,7 @@ class RegionComplex:
         return "\n".join(lines)
 
     def to_domain(self, size: float, *, unit_pm=10 ** 6, mesh_sizes: bool = True, min_area: float = 0.0,
-                  controls: list | None = None):
+                  controls: list | None = None, size_fn=None):
         """The meshine ``Domain``, boundary namer and {region: material} of this complex.
 
         Coordinates are rounded once from pm to ``unit_pm`` picometres per mesher unit
@@ -830,7 +830,10 @@ class RegionComplex:
         ``meshine.Circle``. Void cells are not added, so their border is exterior, and so
         is a cell below ``min_area`` (pm²), which is noted. ``size`` is the mesher's default
         edge length in its own unit and fixes the circle vertex counts; ``mesh_sizes``
-        passes each cell's own size on. Regions are added in feature order, the
+        passes each cell's own size on. An arc of a cut circle has the finer steps of the
+        smallest size that acts on it: of a cell beside it, of a distance grading of
+        ``controls`` or of ``size_fn(x, y)``, the mesher's own size function if it has one
+        (``_arc_points``). Regions are added in feature order, the
         background last, each region's cells in index order.
 
         ``controls`` are the contract's ``mesh.controls`` entries, already checked for form:
@@ -841,7 +844,8 @@ class RegionComplex:
         selection's cells, a boundary selection being refused. Later entries win.
         """
         from meshine import Circle, Domain
-        return _to_domain(self, size, Fraction(unit_pm), Circle, Domain, mesh_sizes, min_area, controls or [])
+        return _to_domain(self, size, Fraction(unit_pm), Circle, Domain, mesh_sizes, min_area, controls or [],
+                          size_fn)
 
     def curve_edges(self, mesh) -> dict:
         """{curve index: (E, 2) node pairs} of the mesh edges that lie on each curve.
@@ -1649,7 +1653,7 @@ def _resolve_controls(rc: RegionComplex, controls: list) -> tuple[dict, dict]:
 
 
 def _to_domain(rc: RegionComplex, size: float, unit_pm: Fraction, Circle, Domain, mesh_sizes: bool,
-               min_area: float, controls: list):
+               min_area: float, controls: list, size_fn=None):
     V = rc._dcel.V
     scale = 1 / unit_pm
     coords: dict[int, tuple[float, float]] = {}
@@ -1687,8 +1691,9 @@ def _to_domain(rc: RegionComplex, size: float, unit_pm: Fraction, Circle, Domain
         pts = [pa] + [(cx + r * math.cos(t0 + th * i / m), cy + r * math.sin(t0 + th * i / m)) for i in range(1, m)]
         pts.append(pb)
         poly[k.index] = pts
-    _check_rounded_topology(rc, poly, coords)
     rc._handoff = {"poly": poly, "circles": circle_objs, "unit_pm": unit_pm, "meshed": set()}
+    poly.update(_refined_arcs(rc, poly, size, controls, cell_sizes if mesh_sizes else None, size_fn))
+    _check_rounded_topology(rc, poly, coords)
     d = Domain(size=size)
     materials: dict[str, object] = {}
     skipped: set[int] = set()
@@ -1727,8 +1732,66 @@ def _to_domain(rc: RegionComplex, size: float, unit_pm: Fraction, Circle, Domain
     return d, namer, materials
 
 
-#: A circle's polygon may not need more vertices than this to keep clear of its neighbours.
+#: A circle's polygon may not need more vertices than this to keep clear of its neighbours, nor an arc for its size.
 MAX_CIRCLE_VERTICES = 20000
+#: an arc's size is sampled at this many points per step it already has, and at least at this many
+ARC_SAMPLES, FEWEST_ARC_SAMPLES = 8, 64
+
+
+def _refined_arcs(rc: RegionComplex, poly: dict, size: float, controls: list, cell_sizes: dict | None, size_fn) -> dict:
+    """{curve index: points} of the arcs on which a size smaller than ``size`` acts.
+
+    meshine projects the nodes it adds on a whole ``Circle`` onto it, but splits the pieces of an arc at their midpoints:
+    refined below its first steps an arc stays the polygon it began as, with corners where the stress or the flux grows with
+    every refinement. So the steps are made as fine as the mesh will be there, h / 2 as the whole circle's rule has them.
+    An arc without a smaller size keeps its points."""
+    import numpy as np
+    arcs = [k for k in rc.curves if k.kind == "arc"]
+    if not arcs:
+        return {}
+    unit_pm = rc._handoff["unit_pm"]
+    fixed = {}
+    for k in arcs:
+        found = [size]
+        for ci in (k.left, k.right):
+            if cell_sizes is not None and ci is not None and not rc.cells[ci].void:
+                h = cell_sizes.get(ci, rc.cells[ci].mesh_size)
+                found += [] if h is None else [float(h / unit_pm)]
+        fixed[k.index] = min(found)
+    graded = [e for e in controls if "distance" in e]
+    for e in graded:                                     # the distance is zero on an arc the entry selects
+        kind, chosen = rc.select(e["select"])
+        for k in arcs:
+            if (k.index in chosen) if kind == "boundary" else (k.left in chosen or k.right in chosen):
+                fixed[k.index] = min(fixed[k.index], float(e["near"] / unit_pm), float(e["far"] / unit_pm))
+    functions = [f for f in (rc.size_function(graded, unit_pm) if graded else None, size_fn) if f is not None]
+    out = {}
+    for k in arcs:
+        if fixed[k.index] >= size and not functions:
+            continue
+        centre, r2 = k.params["center"], k.params["r2"]
+        cx, cy, r = float(centre[0] / unit_pm), float(centre[1] / unit_pm), math.sqrt(r2) / unit_pm
+        first, last, steps = poly[k.index][0], poly[k.index][-1], len(poly[k.index]) - 1
+        t0 = math.atan2(first[1] - cy, first[0] - cx)
+        turn = (math.atan2(last[1] - cy, last[0] - cx) - t0) % (2 * math.pi)
+        s = np.linspace(0.0, 1.0, max(FEWEST_ARC_SAMPLES, ARC_SAMPLES * steps) + 1)
+        h = np.full(len(s), fixed[k.index])
+        for f in functions:
+            h = np.minimum(h, f(cx + r * np.cos(t0 + turn * s), cy + r * np.sin(t0 + turn * s)))
+        if h.min() >= size:
+            continue
+        density = np.maximum(steps, 2 * r * turn / h)                  # steps per unit of s
+        count = np.concatenate([[0.0], np.cumsum((density[1:] + density[:-1]) / 2 * np.diff(s))])
+        m = math.ceil(count[-1] - 1e-9)
+        if m > MAX_CIRCLE_VERTICES:
+            raise GeometryError(f"hand-off: the arc of {sorted(k.provenance)} needs {m} steps at the mesh size that acts on "
+                                f"it, {h.min():g} mesher units, more than {MAX_CIRCLE_VERTICES}; use a larger size there")
+        if m <= steps:
+            continue
+        at = np.interp(np.linspace(0.0, count[-1], m + 1)[1:-1], count, s)
+        out[k.index] = [first] + [(cx + r * math.cos(t0 + turn * float(v)), cy + r * math.sin(t0 + turn * float(v)))
+                                  for v in at] + [last]
+    return out
 
 
 def _circle_vertex_counts(rc: RegionComplex, poly: dict, pt, unit_pm: Fraction, size: float,
