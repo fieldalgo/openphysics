@@ -170,8 +170,9 @@ only.
   own.
 - **The ends of a developed flow are walls:** each end lies on a boundary with the velocity `[0, 0]`, on a solid, or on the
   symmetry axis. An end at an open boundary, a moving wall or another inlet is refused: the developed flow is zero there, and
-  the real one is not. Give such an inlet by a table. A planar document has no symmetry side or slip wall, so half a channel
-  cannot be written with this profile either.
+  the real one is not. Give such an inlet by a table, and an oblique one too: `mean_velocity` is
+  normal to the boundary. A planar document has no symmetry side or slip wall, so half a channel cannot be written with this
+  profile either.
 - **Flow rate:** in the summary of the `flow` and `fsi` documents, `prescribed_flow` gives the exact flow rate of the profile as `requested`. A channel's and a pipe's profile
   is carried exactly on any mesh; an annulus or a table is interpolated between the mesh's points, and a difference above 1 %
   adds `W-PRESCRIBED-FLOW`.
