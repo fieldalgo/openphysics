@@ -178,3 +178,31 @@ def test_convergence_error_carries_the_history(monkeypatch):
     with pytest.raises(ContactConvergenceError) as info:
         rigid_cylinder()
     assert len(info.value.active_set_history) >= 2
+
+
+@pytest.mark.parametrize("elastic", [False, True])
+@pytest.mark.parametrize("frictional", [False, True])
+def test_a_master_behind_the_slave_is_refused(elastic, frictional):
+    """A master below the slave's body (slave: the top of a block; master: a floor under its bottom) was paired
+    through the body along the slave's outward normal: deeply negative gaps and a large tensile force, no warning."""
+    from galerkin.contact2d import ContactLoadStep2D, solve_frictional_contact_2d
+    from galerkin.mesh import Mesh, rectangle_mesh
+    block = rectangle_mesh(1.0, 0.5, 6, 3)
+    fixed = {(int(i), c): 0.0 for i in block.boundary["left"] for c in (0, 1)}
+    fixed.update({(int(i), 1): -1e-4 for i in block.boundary["top"]})
+    body = ElasticBody2D(block, youngs_modulus=1e9, poisson_ratio=0.3, prescribed_displacement=fixed)
+    if elastic:
+        f = rectangle_mesh(2.0, 0.5, 8, 2)
+        floor_mesh = Mesh(f.nodes + np.array([-0.5, -0.6]), f.triangles, f.boundary, f.boundary_edges)
+        floor_fixed = {(int(i), c): 0.0 for i in floor_mesh.boundary["left"] for c in (0, 1)}
+        bodies = [body, ElasticBody2D(floor_mesh, youngs_modulus=1e9, poisson_ratio=0.3,
+                                      prescribed_displacement=floor_fixed)]
+        master = (1, "bottom")                     # its normal faces the slave: paired through the block
+    else:
+        bodies, master = [body], RigidSurface2D(np.array([[-1.0, -0.1], [2.0, -0.1]]))
+    pairs = [ContactPair2D((0, "top"), master)]
+    with pytest.raises(ValueError, match="behind the slave"):
+        if frictional:
+            solve_frictional_contact_2d([ContactLoadStep2D(bodies, pairs)], plane="strain", friction_coefficient=0.3)
+        else:
+            solve_frictionless_contact_2d(bodies, pairs, plane="strain")

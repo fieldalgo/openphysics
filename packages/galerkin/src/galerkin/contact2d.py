@@ -333,6 +333,23 @@ def _pair(index, pair, bodies, systems):
                 rigid=pair.master if mi is None else None)
 
 
+#: a reference gap below -BEHIND_FRACTION x the slave edge length means the master lies behind the slave
+BEHIND_FRACTION = 0.5
+
+
+def _refuse_master_behind(index, pr, xs, where=""):
+    """Refuse a pair whose master lies behind the slave in the reference configuration (before a rigid surface's
+    prescribed displacement): the projection along the slave's outward normal then pairs the far side, the gaps are
+    deeply negative and the solve returned a large tensile force without a word."""
+    for e, m, s0, s1, sc, sd, gc, gd in pr["pieces"]:
+        g = [gc + (s - sc) / (sd - sc) * (gd - gc) for s in (s0, s1)]
+        if min(g) < -BEHIND_FRACTION * pr["_length"][e]:
+            a, b = (int(v) for v in pr["edges"][e])
+            raise ValueError(f"{where}contact pair {index}: the master lies behind the slave (reference gap "
+                             f"{min(g):.6g} m on the slave edge of nodes {a} and {b}, edge length "
+                             f"{pr['_length'][e]:.6g} m); a master must face the slave's outward side")
+
+
 def _assemble_pair(pr, offsets, size):
     """Weighted initial gap G0, int phi ds, and the coupling B (rows: slave nodes) of one pair."""
     xs_edges, normals = pr["edges"], pr["normals"]
@@ -407,6 +424,7 @@ def solve_frictionless_contact_2d(bodies, contact_pairs, *, plane):
         pr = _pair(index, pair, bodies, systems)
         xs = systems[pr["si"]]["p"]
         pr["_length"] = np.linalg.norm(xs[pr["edges"][:, 1]] - xs[pr["edges"][:, 0]], axis=1)
+        _refuse_master_behind(index, pr, xs)
         nodes, keep, g0, weight, B = _assemble_pair(pr, offsets, size)
         pr.update(nodes=nodes, keep=keep, g0=g0, weight=weight, B=B)
         pairs.append(pr)
@@ -730,6 +748,9 @@ def solve_frictional_contact_2d(steps, *, plane, friction_coefficient, multiplie
     if not steps:
         raise ValueError("steps must hold at least one ContactLoadStep2D")
     data = [_step_system(i, s, plane) for i, s in enumerate(steps)]
+    for i, d in enumerate(data):
+        for k, pr in enumerate(d["pairs"]):
+            _refuse_master_behind(k, pr, d["systems"][pr["si"]]["p"], f"step {i}: ")
     if multipliers == "dual":
         for d in data:
             _use_dual_multipliers(d)
