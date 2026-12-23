@@ -141,6 +141,11 @@ export const CAD_MARGIN_KEYS=Object.freeze({box:Object.freeze(['x','y','z']),cyl
 /** The limits of version 16 section 7: face references in a `keep`, bodies an enclosure is built around,
  * the largest repair gap (mm) and the largest enclosure margin (mm). */
 export const CAD_V16_LIMITS=Object.freeze({keep:128,around:64,gap_mm:1,margin_mm:1e6});
+/** The first version whose documents hold up to 512 commands and 512 body entries (version 16 section 7);
+ * before it, 128 each. */
+export const CAD_LONG_LISTS_VERSION=16;
+/** The most commands, or body entries, a document of this grammar holds. */
+export const cadListLimit=grammar=>grammar>=CAD_LONG_LISTS_VERSION?512:128;
 /** The outer faces of an enclosure by shape (version 16 section 6.1): the source after `<enclosure>/`. */
 export const CAD_ENCLOSURE_FACES=Object.freeze({box:Object.freeze(['x_low','x_high','y_low','y_high','z_low','z_high']),
  cylinder:Object.freeze(['side','low','high']),sphere:Object.freeze(['surface'])});
@@ -321,7 +326,7 @@ function construction(curve,q){if(Object.hasOwn(curve,'construction')&&typeof cu
 /** Keys and types of the commands of one grammar; pointers into the file as written. */
 function checkCommands(commands,grammar){
  const {ops,rules}=GRAMMARS[grammar];
- list(commands,'/commands',128).forEach((c,i)=>{
+ list(commands,'/commands',cadListLimit(grammar)).forEach((c,i)=>{
   const path='/commands/'+i;
   if(!isObject(c)||!Object.hasOwn(ops,c.op))fail('CAD_SCHEMA',path+'/op',`Unknown CAD command ${JSON.stringify(c?.op)}.`);
   if(c.op==='pattern'&&!Object.hasOwn(CAD_PATTERN_KEYS,c.kind))fail('CAD_SCHEMA',path+'/kind',`Unknown CAD pattern kind ${JSON.stringify(c.kind)}.`);
@@ -996,7 +1001,7 @@ function checkPhysics(doc,grammar){
    if(cadIsTable(m[key],key,grammar))checkTableShape(m[key],q+'/'+key);else number(m[key],q+'/'+key);
   }
  });
- list(doc.bodies,'/bodies',128).forEach((b,i)=>{
+ list(doc.bodies,'/bodies',cadListLimit(grammar)).forEach((b,i)=>{
   const q='/bodies/'+i;shape(b,q,['body'],BODY_FIELDS);text(b.body,q+'/body');
   if(Object.hasOwn(b,'material'))text(b.material,q+'/material');
   for(const key of ['heat_source_density','mesh_size'])if(Object.hasOwn(b,key))number(b[key],q+'/'+key);
