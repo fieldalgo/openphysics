@@ -486,3 +486,21 @@ def test_resolution_counts_the_elements_on_both_sides_of_the_surface():
         kept.append(model.resolved.shape[1])
     # u = sin(m pi x/2) for m >= 1 and v = cos(m pi x/2) for m >= 0, wavelengths 4/m of at least twice that edge (less 1 %)
     assert kept == [1 + 2*int(np.sqrt(1.02)*2/np.hypot(1/ny, 1/8)) for ny in (1, 8)]
+
+
+def test_parts_of_different_size_are_resolved_each_by_its_own_elements():
+    """Independent review: one longest edge for the whole surface called every motion of a small beam unresolved when a big one stood
+    beside it."""
+    from electrostatic_actuation_cases import beside, clamped_beam
+    small = clamped_beam(0.001, 0.001, 24, L=0.1)
+    m, conditions = beside(clamped_beam(0.3, 0.1, 8), small)
+    options = dict(youngs_modulus=E, poisson_ratio=NU, relative_permittivity=1.0, solid_region="solid", gap_region="gap",
+                   mesh_stiffness="area", sliding_boundary=())
+    both, alone = actuation._Model(m, **conditions, **options), actuation._Model(small[0], **small[1], **options)
+    ids = both.free[both.surface_free]
+    x = both.points[ids % both.n, 0]*both.L
+    bend = np.where((ids >= both.n) & (x > 1.5), np.sin(np.pi*(x - 2.0)/0.1)**2, 0.0)       # the small beam's first bending
+    rough = bend - both.resolved @ (both.resolved.T @ bend)
+    assert np.sum(rough**2) <= 1e-3*np.sum(bend**2)
+    on_small = np.sum(both.resolved[x > 1.5]**2)                                # the number of motions that live there
+    assert on_small == pytest.approx(alone.resolved.shape[1], abs=1e-6)
