@@ -44,6 +44,14 @@ def joule_card():
     return d
 
 
+def _short_cohesive3d():
+    # the 3D delamination example with its first two steps: the whole path takes about ten seconds
+    d = copy.deepcopy(examples.EXAMPLES["cohesive3d_double_cantilever_beam"])
+    path = d["physics"]["peel"]["control_displacement"]
+    path["values"] = path["values"][:2]
+    return d
+
+
 #: one document of every registered kind; a kind added later must add its document here
 DOCUMENTS = {
     "electric_joule": lambda: examples.EXAMPLES["joule_rectangle"],
@@ -89,6 +97,7 @@ DOCUMENTS = {
     "em.electroquasistatic2d": lambda: examples.EXAMPLES["em_lossy_bead_axisymmetric"],
     "em.transient_electroquasistatic3d": lambda: examples.EXAMPLES["em_charging_layered_plate3d"],
     "em.electroquasistatic3d": lambda: examples.EXAMPLES["em_electrode_pair3d"],
+    "cohesive3d": lambda: _short_cohesive3d(),
     "homogenization": lambda: examples.EXAMPLES["homogenization_layer_stack"],
     "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
     "topology3d": lambda: __import__("json").loads(
