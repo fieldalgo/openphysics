@@ -286,7 +286,8 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
     model = study_runs.model_for(doc, study, reads(study, heat))
     if thermal:
         # step 1: the heat solve's own checks (version 10 section 9, steps 1 to 6)
-        checked = study_runs.check_study(doc, heat_view(study, heat), h_mm, curve_tolerance_mm)
+        checked = study_runs.check_study(doc, heat_view(study, heat), h_mm, curve_tolerance_mm,
+                                         edge_points=cad_structure_p2.curved(study))
         if "refusal" in checked:
             return checked
         prepared = checked["prepared"]
@@ -294,7 +295,8 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
         refusal = study_runs.overlap_refusal(doc)
         if refusal:
             return dict(refusal=refusal)
-        prepared, refusal = cad_mesh.prepare(doc, h_mm, curve_tolerance_mm, model=model)
+        prepared, refusal = cad_mesh.prepare(doc, h_mm, curve_tolerance_mm, model=model,
+                                             edge_points=cad_structure_p2.curved(study))
         if refusal:
             return dict(refusal=refusal)
     solid = prepared["solid"]
@@ -423,7 +425,8 @@ class _Elastic:
     """The elastic problem of a mesh: supports, loads, and the element values of section 9, ``E_e`` and the
     thermal strain, from numbers or temperature tables at each tetrahedron's mean temperature."""
 
-    def __init__(self, mesh, s):
+    def __init__(self, mesh, s, area_vectors=None):
+        """``area_vectors(triangles)``, where the faces of the mesh are curved: their area vectors and areas."""
         self.mesh, self.s = mesh, s
         bodies = mesh.bodies
         self.tref = s["reference_kelvin"]
@@ -448,14 +451,19 @@ class _Elastic:
         self.traction, self.loads_n = {}, {}
         for load in s["loads"]:
             tags = [f for f in load["faces"] if f in mesh.exposed]
-            weighted = {f: _outward_normals(mesh.nodes, mesh.exposed[f]) for f in tags}
+            if area_vectors is None:
+                weighted = {f: _outward_normals(mesh.nodes, mesh.exposed[f]) for f in tags}
+                areas = {f: np.linalg.norm(weighted[f], axis=1) for f in tags}
+            else:
+                both = {f: area_vectors(mesh.exposed[f]) for f in tags}
+                weighted, areas = {f: v for f, (v, _) in both.items()}, {f: a for f, (_, a) in both.items()}
             if load["kind"] == "pressure":
                 pa = load["pa"]
                 for f in tags:
                     self.traction[f] = (lambda p: lambda points, normals: -p * normals)(pa)
                 total = -pa * sum((weighted[f].sum(axis=0) for f in tags), np.zeros(3))
             else:
-                area = math.fsum(float(np.linalg.norm(weighted[f], axis=1).sum()) for f in tags)
+                area = math.fsum(float(areas[f].sum()) for f in tags)
                 vector = np.array(load["force"]) / area
                 for f in tags:
                     self.traction[f] = vector
@@ -633,18 +641,25 @@ def solve(volume_mesh, inputs, report, kept=None):
     from simcase import TableRangeError
     from . import cad_reuse, cad_transfer
     kept = kept if kept is not None else cad_reuse.Kept()
+    placed = None
     if isinstance(volume_mesh, list):
         meshes = cad_transfer.Meshes(volume_mesh, inputs, study_runs.Mesh)
         mesh, hmesh = meshes.of("structure"), meshes.of("heat")
         emesh = meshes.of("electric") if "electric" in inputs else hmesh
     else:
         meshes = None
+        if cad_structure_p2.curved(inputs["study"]):
+            volume_mesh, placed = cad_structure_p2.place(volume_mesh, inputs)
+            if placed is None:
+                return volume_mesh                        # the refusal
         mesh = hmesh = emesh = study_runs.Mesh(volume_mesh, inputs)
     s = inputs["structure"]
-    el = _Elastic(mesh, s)
     if cad_structure_p2.element_order(inputs["study"]) == 2:
         # cad_document_v16.md section 15: one mesh (section 15.3 refuses several), its own steady heat if any
-        return cad_structure_p2.run(mesh, inputs, el, report, kept)
+        lifted = cad_structure_p2.Lifted(mesh, placed)
+        el = _Elastic(mesh, s, lifted.area_vectors if lifted.curved else None)
+        return cad_structure_p2.run(mesh, inputs, el, report, kept, lifted)
+    el = _Elastic(mesh, s)
     values, temperature, load_time, version, coupled = {}, None, None, None, False
     electric, heat_temperature = None, None
     try:

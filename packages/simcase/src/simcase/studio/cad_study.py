@@ -338,7 +338,7 @@ def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
 STRUCTURAL_KINDS = ("structural", "thermo_structural")
 
 
-def check_study(doc, study, h_mm=None, curve_tolerance_mm=None):
+def check_study(doc, study, h_mm=None, curve_tolerance_mm=None, edge_points=False):
     """``check`` for a heat or electric study, or ``{"kind": "steady_heat"}`` (the steady heat of the
     thermal conditions, which a thermo_structural study without ``heat`` solves)."""
     kind = study["kind"]
@@ -354,7 +354,7 @@ def check_study(doc, study, h_mm=None, curve_tolerance_mm=None):
     blocked = cad_heat.unresolved_refusal(thermal_view) if "thermal" in reads(kind) else None
     if blocked:
         return dict(refusal=blocked)
-    prepared, refusal = cad_mesh.prepare(doc, h_mm, curve_tolerance_mm, model=model)
+    prepared, refusal = cad_mesh.prepare(doc, h_mm, curve_tolerance_mm, model=model, edge_points=edge_points)
     if refusal:
         return dict(refusal=refusal)
     solid = prepared["solid"]
@@ -749,6 +749,7 @@ class Mesh:
         split = cad_mesh.split_nodes(built, set(heat["bonded"]))
         self.nodes, self.cells = split["nodes_m"], split["tetrahedra"]
         self.regions, self.bodies, self.sides = split["regions"], split["bodies"], split["sides"]
+        self.source = split["source"]                     # each node's number before the split
         contact_tags = {c["tag"] for c in heat["contacts"]}
         self.contact_tags = contact_tags
         self.exposed = {t: tri for b in self.bodies for t, tri in self.sides.get(b, {}).items() if t not in contact_tags}

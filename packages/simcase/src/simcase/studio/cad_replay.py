@@ -397,11 +397,12 @@ def upgrade(doc):
         _slots.release()
 
 
-def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
+def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_points=False):
     """Replay ``doc`` in the worker; with ``for_mesh``, ask for its PLC (version 6 section 8).
 
     ``h_mm`` is the run's target size and ``curve_tolerance_mm`` the optional chord tolerance on
-    curved faces; both go to the worker's ``--plc`` request, which checks them.
+    curved faces; both go to the worker's ``--plc`` request, which checks them. ``edge_points`` asks for the exact
+    middle points of the curved faces' edges as well (cad_document_v16.md section 17.2).
     """
     def refused(code, message):
         return dict(ok=False, code=code, refused=message)
@@ -425,6 +426,8 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
                 args.append(f"--h-mm={float(h_mm)!r}")
             if curve_tolerance_mm is not None:
                 args.append(f"--curve-tolerance-mm={float(curve_tolerance_mm)!r}")
+            if edge_points:
+                args.append("--edge-points")
         job = run_process(args, input=raw, timeout=plc_time_limit(doc) if for_mesh else time_limit(doc),
                           env=worker_env(time_limit(doc)))
         result = json.loads(job.stdout)
@@ -439,6 +442,8 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
                 return refused("CAD_MESH", "Extrude a solid before meshing.")
             if result.get("plc", {}).get("version") != 2:
                 return refused("CAD_VERSION", "The installed CAD worker lacks the planar boundary adapter.")
+            if edge_points and "edge_points" not in result["plc"]:
+                return refused("CAD_VERSION", "The installed CAD worker gives no points for curved edges.")
         elif result.get("stage") not in ("empty", "sketch"):
             result["display"] = _display(result)
         return result
