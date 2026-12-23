@@ -137,6 +137,12 @@ export function setTimesRange(doc,startRaw,stopRaw,stepsRaw){
  if(stop>start&&now.length===values.length&&now.every((t,k)=>Math.abs(t-values[k])<=1e-9*stop))return doc;
  return setTimes(doc,values);
 }
+/** The study times as a list with their units, "0 min, 2 min, 10 min", when they are not equal steps; else ''. */
+export function unevenTimesText(doc){
+ const t=timesOf(doc),end=t.at(-1);
+ if(t.length<3||t.every((v,k)=>Math.abs(v-(t[0]+(end-t[0])*k/(t.length-1)))<=1e-9*Math.abs(end)))return '';
+ return doc.study.time.values.map(v=>`${v} ${doc.study.time.unit}`).join(', ');
+}
 /** Set the times from a list: times separated by commas or spaces, each with or without a unit. */
 export function setTimesList(doc,raw){
  const parts=String(raw??'').split(/[,;\s]+(?![a-z\u00b5\u03bc])/i).map(s=>s.trim()).filter(Boolean);
