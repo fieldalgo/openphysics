@@ -26,11 +26,16 @@ __all__ = ["PrestressedModes3DResult", "solve_prestressed_modes_3d"]
 @dataclass(frozen=True, eq=False)
 class PrestressedModes3DResult(ResultSurface):
     """Ascending frequencies, nodal Cartesian modes (mode, node, xyz) with unit generalized mass, and the
-    residual of each pair relative to its elastic, geometric and inertial forces."""
+    residual of each pair relative to its elastic, geometric and inertial forces.
+
+    ``unstable_static_modes`` counts the modes in which the loaded solid has already buckled on the supports of the
+    static solve, before the vibration's supports hold it. Above 0 the linear static stress is not a state that the
+    solid can keep, and the frequencies belong to no real one."""
 
     frequency: np.ndarray
     mass_normalized_displacement: np.ndarray
     relative_residual: np.ndarray
+    unstable_static_modes: int = 0
 
     BASIS = "3d"
     UNITS = MappingProxyType({"frequency": "Hz", "mass_normalized_displacement": "1/kg^(1/2)",
@@ -49,7 +54,8 @@ def solve_prestressed_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     ``solve_thermoelasticity_3d``. The static stress is solved with ``prestress_displacement`` (default:
     ``prescribed_displacement``), the vibration with the zero values of ``prescribed_displacement``. Without
     a load the frequencies are those of the unstressed solid. Refused: loads at or above the buckling load,
-    where the stiffness is no longer positive definite and an undamped frequency does not exist.
+    where the stiffness is no longer positive definite and an undamped frequency does not exist. Loads that
+    buckle the solid on ``prestress_displacement`` alone are not refused; the result counts the unstable modes.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("mass_density", mass_density), ("prescribed_displacement", prescribed_displacement),
@@ -62,13 +68,15 @@ def solve_prestressed_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
     mass = _pencil3d.vector_mass(_pencil3d.scalar_mass(mesh, mass_density))[free][:, free]
-    elastic = buckling3d.elastic_stiffness(mesh, youngs_modulus, poisson_ratio)[free][:, free]
+    elastic_all = buckling3d.elastic_stiffness(mesh, youngs_modulus, poisson_ratio)
+    elastic = elastic_all[free][:, free]
     geometric = _pencil3d.static_geometric_stiffness(
         mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prestress_displacement=prescribed_displacement if prestress_displacement is None else prestress_displacement,
         traction=traction, body_force_density=body_force_density, temperature=temperature,
         stress_free_temperature=stress_free_temperature, linear_expansion_coefficient=linear_expansion_coefficient)
-    geometric = None if geometric is None else geometric[0][free][:, free]
+    geometric_all = None if geometric is None else geometric[0]
+    geometric = None if geometric is None else geometric_all[free][:, free]
     tangent = elastic if geometric is None else elastic + geometric
 
     scale, (k, m) = _pencil3d.scaled(elastic, (tangent, mass))
@@ -88,4 +96,6 @@ def solve_prestressed_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
         raise ValueError(_structural_eigen.RESIDUAL_REFUSAL)
     shapes = np.zeros((count, 3 * mesh.num_nodes))
     shapes[:, free] = vectors.T
-    return PrestressedModes3DResult(np.sqrt(values) / (2 * np.pi), shapes.reshape(count, mesh.num_nodes, 3), residual)
+    unstable = _pencil3d.unstable_static_modes(mesh, elastic_all, geometric_all, prestress_displacement, free)
+    return PrestressedModes3DResult(np.sqrt(values) / (2 * np.pi), shapes.reshape(count, mesh.num_nodes, 3), residual,
+                                    unstable)
