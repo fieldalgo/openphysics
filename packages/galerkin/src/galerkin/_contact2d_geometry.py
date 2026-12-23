@@ -200,24 +200,30 @@ def candidate_pairs(xs, edges, sign, master_points, master_normals, where="", ma
     d = b - a
     L2 = np.einsum("ei,ei->e", d, d)
     n = sign[:, None] * np.column_stack([d[:, 1], -d[:, 0]]) / np.sqrt(L2)[:, None]
-    alpha = np.einsum("eski,ei->esk", master_points[None] - a[:, None, None], d) / L2[:, None, None]
-    lo, hi = alpha.min(axis=2), alpha.max(axis=2)
+    # alpha[e, s, k] = (y_sk - a_e) . d_e / L2_e, formed as one matrix product
+    proj = (master_points.reshape(-1, 2) @ d.T).reshape(len(master_points), 2, len(d))      # (S, 2, E)
+    base = np.einsum("ei,ei->e", a, d)
+    a0 = (proj[:, 0, :].T - base[:, None]) / L2[:, None]
+    a1 = (proj[:, 1, :].T - base[:, None]) / L2[:, None]
+    lo, hi = np.minimum(a0, a1), np.maximum(a0, a1)
     ok = (np.minimum(hi, 1.0) > np.maximum(lo, 0.0)) & (hi > lo)
     if master_normals is not None:
         ok &= n @ master_normals.T < 0
     e_idx, m_idx = np.nonzero(ok)
-    for e in np.unique(e_idx):
-        mine = m_idx[e_idx == e]
-        if len(mine) < 2:
-            continue
-        lo_e, hi_e = np.clip(lo[e, mine], 0, 1), np.clip(hi[e, mine], 0, 1)
-        order = np.argsort(lo_e, kind="stable")
-        reach = np.maximum.accumulate(hi_e[order])                 # the furthest end of the segments before
-        clash = np.flatnonzero(lo_e[order][1:] < reach[:-1] - 1e-12)
+    if len(e_idx) > 1:
+        # per slave edge, in the order of the lower ends: a segment overlaps an earlier one when its lower end lies
+        # below the furthest upper end before it (a cumulative maximum, offset by 2 per edge to stay within it)
+        lo_c, hi_c = np.clip(lo[e_idx, m_idx], 0, 1), np.clip(hi[e_idx, m_idx], 0, 1)
+        order = np.lexsort((lo_c, e_idx))
+        eo, lo_o, hi_o = e_idx[order], lo_c[order] + 2 * e_idx[order], hi_c[order] + 2 * e_idx[order]
+        reach = np.maximum.accumulate(hi_o)
+        clash = np.flatnonzero((eo[1:] == eo[:-1]) & (lo_o[1:] < reach[:-1] - 1e-12))
         if len(clash):
             k = int(clash[0]) + 1
-            first = int(mine[order][int(np.argmax(hi_e[order][:k]))])
-            second = int(mine[order][k])
+            e = int(eo[k])
+            before = np.flatnonzero(eo[:k] == e)
+            first = int(m_idx[order][before[np.argmax(hi_o[before])]])
+            second = int(m_idx[order][k])
             names = [f"master segment {v}" if master_names is None else master_names[v] for v in (first, second)]
             i, j = (int(v) for v in edges[e])
             raise ValueError(f"{where}{names[0]} and {names[1]} overlap in projection on the slave edge of nodes "
