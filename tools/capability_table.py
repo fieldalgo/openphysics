@@ -344,7 +344,7 @@ ROWS: tuple[Row, ...] = (
     Row("acoustics", "Thermoviscous acoustics (viscous and thermal wall losses)", "열점성 음향(벽의 점성·열 손실)",
         ("thermoviscous_acoustics",), ("acoustics.thermoviscous2d",), "2D, axisymmetric", "frequency", "linear",
         G + "thermoviscous_acoustics.md#validation"),
-    Row("acoustics", "Porous sound absorbers (equivalent fluids)", "다공성 흡음재(등가 유체)", ("porous_acoustics",), (),
+    Row("acoustics", "Porous sound absorbers (equivalent fluids; in planar 2D also a moving frame, Biot)", "다공성 흡음재(등가 유체, 평면 2D에서는 움직이는 골격(Biot)도)", ("porous_acoustics",), (),
         "2D, axisymmetric, 3D", "frequency", "linear", G + "porous_acoustics.md#validation"),
     Row("acoustics", "Perforated and microperforated plates", "타공판과 미세 타공판", ("perforated_plates",), (),
         "2D, axisymmetric, 3D", "frequency", "linear", G + "perforated_plates.md#validation"),

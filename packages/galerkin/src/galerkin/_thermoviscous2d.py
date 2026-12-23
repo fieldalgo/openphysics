@@ -131,7 +131,7 @@ class Boundary:
             self.groups["adiabatic_walls", tag] = index
         self.interfaces = {}                             # {tag: (measure's edges, dofs of side 1, dofs of side 2)}
         for tag, (one, two) in (interfaces or {}).items():
-            index = [np.array([self._index[min(p), max(p)] for p in side.tolist()]) for side in (one, two)]
+            index = [self.index_of(side) for side in (one, two)]
             for i in index:
                 if np.any(self.kind[i] != "wall"):
                     raise ValueError(f"interior_impedances: {tag!r} also carries another condition")
@@ -154,6 +154,10 @@ class Boundary:
         beside = self.wall[np.isin(self.owner[self.wall], cells)]
         self.kind[beside] = "porous wall"
         self.wall = np.flatnonzero(self.kind == "wall")
+
+    def index_of(self, pairs):
+        """The indices into ``edges`` of (E, 2) node pairs."""
+        return np.array([self._index[min(p), max(p)] for p in np.asarray(pairs).tolist()], dtype=int)
 
     def longest_edge_of(self, cells):
         q = self.p[self.t[cells]]
@@ -652,13 +656,14 @@ def _split_reactions(b, x, reaction, tags, light):
     return out
 
 
-def solve_layer(b, gas, velocity, pressure, impedance, porous=None, interior=None):
-    """(p (n2,), powers, {tag: int v_n}) of the Helmholtz equation with, on the walls (n outward),
+def solve_layer(b, gas, velocity, pressure, impedance, porous=None, interior=None, frames=None):
+    """(p (n2,), powers, {tag: int v_n}, the frames' displacement or None) of the Helmholtz equation with, on the walls (n outward),
     dp/dn = -(1 + i)/2 [delta_v lap_t p - (gamma - 1) delta_t k^2 p].
 
     ``porous`` {name: (cells, rho, K)}: triangles with their own complex fluid. The equation is div((rho0 / rho) grad p) +
     k0^2 (K0 / K) p = 0, whose natural condition keeps p and the normal velocity continuous at their surface.
-    ``interior`` {tag: Z}: the interfaces of ``b``, where the pressure jumps by Z times the velocity through them."""
+    ``interior`` {tag: Z}: the interfaces of ``b``, where the pressure jumps by Z times the velocity through them.
+    ``frames``: the ``_moving_frame2d.Frames`` of the porous regions whose frame moves."""
     n2, w = b.n2, gas.omega
     vol, light = _volume(b), None
     if porous:
@@ -692,20 +697,26 @@ def solve_layer(b, gas, velocity, pressure, impedance, porous=None, interior=Non
         if np.any(held[dofs] & (x[dofs] != p0)):
             raise ValueError(f"prescribed_acoustic_pressure[{tag!r}] disagrees with another tag at a shared corner")
         held[dofs], x[dofs] = True, p0
-    matrix = matrix.tocsr()
+    matrix, scale = matrix.tocsr(), np.ones(n2)
+    if frames is not None:
+        matrix, load, x, held, scale = frames.extend(matrix, load, x, held)
     if jumps:
         # the pressure on one side of an interface and the jumps to the others: a small Z then weighs on the jumps alone,
         # not on the difference of two large entries
-        turn = _jump_unknowns(b, held)
+        turn = _jump_unknowns(b, held[:n2])
+        if frames is not None:
+            turn = sp.block_diag([turn, sp.identity(len(x) - n2)], format="csr")
         start = x.copy()
         rows = turn.tocoo()
         off = rows.row != rows.col
         start[rows.row[off]] -= x[rows.col[off]]
         x = turn @ _solve_symmetric((turn.T @ matrix @ turn).tocsr(), turn.T @ load, np.where(held, start, 0.0),
-                                    np.flatnonzero(~held), np.ones(n2))
+                                    np.flatnonzero(~held), scale)
     else:
-        x = _solve_symmetric(matrix, load, x, np.flatnonzero(~held), np.ones(n2))
-    source = drive + np.where(held, matrix @ x - load, 0.0)                   # i w rho v_n, given or reacted
+        x = _solve_symmetric(matrix, load, x, np.flatnonzero(~held), scale)
+    residual = matrix @ x - load
+    x, u, reaction = x[:n2], x[n2:], residual[n2:]
+    source = drive + np.where(held[:n2], residual[:n2], 0.0)                   # i w rho v_n, given or reacted
     powers = {"viscous_dissipation": gas.delta_v / (4 * w * gas.rho) * _energy(x, wall_slope),
               "thermal_dissipation": (gas.gamma - 1) * gas.delta_t * w / (4 * gas.rho * gas.c ** 2)
               * _energy(x, wall_mass),
@@ -715,8 +726,12 @@ def solve_layer(b, gas, velocity, pressure, impedance, porous=None, interior=Non
                                                  for tag, jump in jumps.items()},
               "porous_dissipation": 0.0 if not porous else
               0.5 * (w / (gas.rho * gas.c ** 2) * _energy(x, lossy_mass) - _energy(x, lossy_stiff) / (gas.rho * w))}
+    if frames is not None:
+        powers["frame_dissipation"], pores, pushed = frames.powers(x, u, reaction, w)
+        powers["porous_dissipation"] += pores + powers["frame_dissipation"]
+        powers["acoustic_input_power"] += pushed
     flow = {}
-    reacted = _split_reactions(b, x, matrix @ x - load, pressure, light)
+    reacted = _split_reactions(b, x, residual[:n2], pressure, light)
     for (name, tag), index in b.groups.items():
         ones = b.edge_load(index, np.ones(len(index)))
         if name == "outward_normal_velocity":
@@ -725,7 +740,7 @@ def solve_layer(b, gas, velocity, pressure, impedance, porous=None, interior=Non
             flow[tag] = complex(ones @ x / impedance[tag])
         elif name == "prescribed_acoustic_pressure":                         # the reacted flux
             flow[tag] = complex(reacted[tag] / (1j * w * gas.rho))
-    return x, powers, flow
+    return x, powers, flow, None if frames is None else frames.displacement(u)
 
 
 def warn(category, message):
@@ -733,3 +748,4 @@ def warn(category, message):
 
 
 tag_mapping = _tag_mapping
+TRACE, assemble, energy, volume, work = _TRACE, _assemble, _energy, _volume, _work                        # for _moving_frame2d
