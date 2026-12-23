@@ -2184,6 +2184,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the warning reads the instantaneous powers, whose alternation cancels over steps"
   - **Next action:** not documented
   - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "recorded as not met, with D and A"
+- **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Case: K7: the warning on built histories and on the engine's case M at p = 0.7; Criterion: fires on M; silent on K3; Measured: fires on M (D 0.87, A 0.74); on K3 it fires (D 5.6e-2, A 0.80): **registered, not met**. The post hoc measure E fires on M (0.853) and is silent on K3 (1.16e-2)
+  - **Cause:** "The registered measure read the instantaneous powers, whose alternation cancels over steps."
+  - **Next action:** not documented
+- **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): - **K7 on K3** is recorded as not met, with the registered measure's D (the largest |W_s − W_f| over the largest
+  - **Cause:** "The registered measure read the instantaneous powers, whose alternation cancels over steps."
+  - **Next action:** not documented
+  - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "recorded as not met"
+- **Item** ([Post-registration changes](../packages/simcase/fsi2d.md#post-registration-changes)): - The interface-power check reads the work exchanged (E > 5e-2), not the registered D and A, after K7 was not met on K3. The new measure, its threshold and the table above are post hoc. The summary's `interface_power_mismatch` and `interface_power_alternation` became `interface_work_mismatch`.
+  - **Cause:** "after K7 was not met on K3"
+  - **Next action:** not documented
+  - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "The new measure, its threshold and the table above are post hoc"
 
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 

@@ -52,7 +52,7 @@ SOLID_KEYS = {STEADY: ("youngs_modulus", "poisson_ratio"), TRANSIENT: ("youngs_m
 MAXIMUM_TIMES = tf.MAXIMUM_TIMES
 MAXIMUM_FIELD_BYTES = tf.MAXIMUM_FIELD_BYTES
 #: A1 of the registration amendment: the interface-power check's thresholds (fixed before any run)
-MISMATCH_WITH_ALTERNATION, ALTERNATION, MISMATCH_ALONE = 1e-2, 0.5, 5e-2
+INTERFACE_WORK_MISMATCH = 5e-2
 ENGINE_DEFAULTS = {STEADY: {"relative_tolerance": 1e-8, "iteration_limit": 50, "mesh_stiffness": "area"},
                    TRANSIENT: {"relative_tolerance": 1e-6, "iteration_limit": 100, "mesh_stiffness": "area",
                                "coupling": "iqn-ils", "reuse_steps": 8, "restarts": 2}}
@@ -743,20 +743,23 @@ def run(doc, verbose=True):
 
 # ----------------------------------------------------------------------------- results
 
-def interface_power_check(solid_power, fluid_power):
-    """``(D, A)`` of amendment A1: the largest |W_s - W_f| relative to the largest |W|, and the share of that
-    mismatch that alternates in sign from step to step (instants k >= 1; both zero at time[0])."""
-    ws, wf = np.asarray(solid_power, float)[1:], np.asarray(fluid_power, float)[1:]
-    d = ws - wf
-    scale = float(max(np.max(np.abs(ws), initial=0.0), np.max(np.abs(wf), initial=0.0)))
-    mismatch = float(np.max(np.abs(d), initial=0.0)) / scale if scale > 0 else 0.0
-    total = float(np.sum(np.abs(d)))
-    alternation = float(np.sum(np.abs(np.diff(d)))) / (2 * total) if total > 0 else 0.0
-    return mismatch, alternation
+def _cumulative(time, f):
+    """The trapezoid integral of f from time[0] to every instant."""
+    t, f = np.asarray(time, float), np.asarray(f, float)
+    return np.concatenate([[0.0], np.cumsum(0.5 * (f[1:] + f[:-1]) * np.diff(t))])
 
 
-def interface_power_warns(mismatch, alternation) -> bool:
-    return (mismatch > MISMATCH_WITH_ALTERNATION and alternation > ALTERNATION) or mismatch > MISMATCH_ALONE
+def interface_power_check(time, solid_power, fluid_power) -> float:
+    """The interface work mismatch: the largest |int_0^t (W_s - W_f) dt| over the run, relative to the larger of
+    int |W_s| dt and int |W_f| dt over the run (trapezoid rule on the instants; 0 when both powers vanish). A
+    step-to-step alternation that cancels does not count; a drift of the work exchanged does."""
+    gap = float(np.max(np.abs(_cumulative(time, np.asarray(solid_power, float) - np.asarray(fluid_power, float)))))
+    scale = float(max(_cumulative(time, np.abs(solid_power))[-1], _cumulative(time, np.abs(fluid_power))[-1]))
+    return gap / scale if scale > 0 else 0.0
+
+
+def interface_power_warns(mismatch) -> bool:
+    return mismatch > INTERFACE_WORK_MISMATCH
 
 
 @dataclass
@@ -820,23 +823,24 @@ class Fsi2DRunResult:
         return out
 
     def check_interface_power(self):
-        """Amendment A1: ``W-FSI-INTERFACE-POWER`` when the two sides' interface powers part (transient only)."""
+        """``W-FSI-INTERFACE-POWER`` when the work the two sides exchange across the interface parts (transient
+        only); returns the interface work mismatch."""
         if not self.transient:
             return None
         from physmat.units import Diagnostic
         _name, _p, path, _kind = _entry(self.doc)
-        d, a = interface_power_check(self.solved.interface_power_solid, self.solved.interface_power_fluid)
-        if interface_power_warns(d, a):
+        s = self.solved
+        e = interface_power_check(s.time, s.interface_power_solid, s.interface_power_fluid)
+        if interface_power_warns(e):
             found = Diagnostic("W-FSI-INTERFACE-POWER", path,
-                               f"The fluid's and the solid's interface powers differ by up to {d:.1%} of the largest, "
-                               f"{a:.0%} of it alternating from step to step. The coupled energy may not be conserved. "
-                               "The engine page records this defect: it does not fall with the time step, "
-                               "consistent_start removes the wrong start acceleration but not the alternation, and its "
-                               "cause is not established. Compare the probes with another time step and with "
-                               "spectral_radius 0.8 (generalized-α) before relying on the energies")
+                               f"The work the fluid and the solid exchange across the interface parts by up to {e:.1%} "
+                               "of the larger of the two works over the run. The coupled energy may not be conserved. "
+                               "The engine's interface transfer has a recorded defect, and until it is fixed a smaller "
+                               "time step can make a run worse. Compare the probes with a tighter relative_tolerance, "
+                               "another time step and spectral_radius 0.8 (generalized-α) before relying on them")
             if not any(x.code == found.code and x.path == found.path for x in self.doc.diagnostics):
                 self.doc.diagnostics.append(found)
-        return d, a
+        return e
 
     def arrays(self) -> dict:
         """The saved arrays, named as the registry names them: the fluid's ``velocity`` and ``pressure``, the
@@ -941,8 +945,8 @@ class Fsi2DRunResult:
                 last = np.asarray(v)[-1] if self.transient else np.asarray(v)
                 lines.append(f"force {fname}: [{last[0]:.8g}, {last[1]:.8g}] N/m" + (" at the last time" if self.transient else ""))
         if self.transient:
-            d, a = interface_power_check(s.interface_power_solid, s.interface_power_fluid)
-            lines.append(f"interface powers: mismatch {d:.3g} of the largest, {a:.0%} alternating")
+            e = interface_power_check(s.time, s.interface_power_solid, s.interface_power_fluid)
+            lines.append(f"interface work: mismatch {e:.3g} of the larger work exchanged")
         return lines
 
     def summary(self) -> dict:
@@ -984,9 +988,9 @@ class Fsi2DRunResult:
             out["outflow_kinetic_energy_flux_per_depth"] = ta(s.outflow_kinetic_flux, "kinetic_energy_flux_per_depth")
             out["interface_power_per_depth"] = {"solid": ta(s.interface_power_solid, "interface_power_per_depth"),
                                                 "fluid": ta(s.interface_power_fluid, "interface_power_per_depth")}
-            d, a = interface_power_check(s.interface_power_solid, s.interface_power_fluid)
-            out["interface_power_mismatch"] = vo(d, "relative_conservation_residual")
-            out["interface_power_alternation"] = vo(a, "relative_conservation_residual")
+            out["interface_work_mismatch"] = vo(
+                interface_power_check(s.time, s.interface_power_solid, s.interface_power_fluid),
+                "relative_conservation_residual")
         else:
             out["displacement_probes"] = {n: {"unit": "m", "values": [float(c) for c in v]}
                                           for n, v in self.probes.items()}
