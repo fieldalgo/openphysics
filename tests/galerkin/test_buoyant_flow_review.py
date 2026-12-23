@@ -54,8 +54,8 @@ def test_1_the_check_is_per_fluid_part_and_names_the_part():
 # ---------------------------------------------------------------------------------- 3. the start of Newton
 
 def test_3_an_offset_of_the_temperatures_changes_nothing():
-    # walls at 300 K + 1 and 300 K + 0 against 1 and 0: Newton starts from the conduction solution, not from 0 K
-    # with a false layer of 300 K at every wall, so the path and the flow are the same
+    # walls at 300 K + 1 and 300 K + 0 against 1 and 0: the free temperatures start at the mean prescribed
+    # temperature, not at 0 K with a false layer of 300 K at every wall, so the path and the flow are the same
     _m, base = cases.cavity(16, 1e5)
     _m, offset = cases.cavity(16, 1e5, prescribed_temperature={"left": 301.0, "right": 300.0},
                               reference_temperature=300.5)
@@ -131,3 +131,17 @@ def test_5_the_balance_of_an_isothermal_through_flow_is_round_off():
                                 **{**COMMON, "prescribed_temperature": {"left": 1.0}})
     print(f"5: balance {result.relative_energy_balance:.1e}")
     assert result.relative_energy_balance < 1e-10
+
+
+@pytest.mark.slow
+def test_3_ra_1e7_converges_at_both_temperature_levels_to_the_same_heat_rate():
+    # the re-check's case: 24 x 24, dT 20, walls at 310/290 and at +-10. From 0 K or from the conduction solution
+    # the 300 K level raised BuoyantFlowConvergenceError; from the mean both levels give the same heat rate
+    rates = []
+    for low, high in ((290.0, 310.0), (-10.0, 10.0)):
+        _m, result = cases.cavity(24, 1e7, prescribed_temperature={"left": high, "right": low},
+                                  reference_temperature=0.5 * (low + high),
+                                  gravitational_acceleration=(0.0, -1e7 * cases.PR / (cases.BETA * (high - low))))
+        rates.append(cases.nusselt(result)[0])
+    print(f"3: Ra 1e7 heat rate at 310/290 {rates[0]:.10f}, at +-10 {rates[1]:.10f}")
+    assert abs(rates[0] - rates[1]) <= 1e-9 * rates[1]
