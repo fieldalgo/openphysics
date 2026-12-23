@@ -893,6 +893,9 @@ server refuses other host names and state-changing requests from other web
 pages, and warns when `--host` is not a loopback address. Details are in the
 [security notes](../../security.md#browser-studio).
 
+Studio and the `simcase` command start with [one BLAS thread](../../guide/execution-paths.md#blas-threads);
+that page says when more help and how to set the number.
+
 The base install stays headless — `fastapi` and `uvicorn` arrive only with the
 `studio` extra, so a batch or an HPC user never pulls a web stack to run a
 document.

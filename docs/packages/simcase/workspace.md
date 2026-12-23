@@ -6,7 +6,8 @@ Run `openphysics` (installed with the `openphysics` distribution) or, with the
 optional `simcase[studio]` dependencies, `simcase-studio --workspace` to open this
 workspace directly in your browser.
 For another port, use `simcase-studio --workspace --port 8770`; add `--no-browser`
-to print the address without opening a browser.
+to print the address without opening a browser. Studio solves with
+[one BLAS thread](../../guide/execution-paths.md#blas-threads) unless you set a number.
 You can also follow **Open experimental model workspace** from the classic home
 page, or open `/workspace` on the same local server. The existing optical and heat editors
 remain at `/`. No separate proxy, JavaScript build, CDN or new dependency is needed.

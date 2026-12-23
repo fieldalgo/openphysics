@@ -127,7 +127,9 @@ SciPy가 끝내 묻지 않을 수 있다. 기울기 점 하나가 실패하면 S
 여러 스레드 BLAS로 돈 직렬 실행은 큰 모델의 풀이를 작업자의 한 스레드 풀이와 다르게 반올림할 수 있다.
 절점 20,000개 평판에서 OpenBLAS 스레드 4개로 잰 값: 시작 4개 실행의 목적값이 13번째 평가에서 상대
 1.2e-10 다르고, 뒤의 반복점도 따라 움직인다. 스레드 하나에서는 두 보고서가 바이트 단위로 같다. 병렬
-실행과 비트 단위로 맞아야 하는 직렬 실행에는 `OPENBLAS_NUM_THREADS=1`(과 `OMP_NUM_THREADS=1`)을 둔다.
+실행과 비트 단위로 맞아야 하는 직렬 실행을 직접 쓴 Python 프로그램에서 돌릴 때는 `OPENBLAS_NUM_THREADS=1`(과
+`OMP_NUM_THREADS=1`)을 둔다. `simcase optimize`는 수를 정하지 않으면
+[스레드 하나](../../guide/execution-paths.md#blas-스레드-수)로 시작한다.
 
 **시간.** 코어 4개에서 잰 값이다. 평판을 200 × 100(절점 약 20,000개, 실행 한 번 약 0.45 s)으로 나누고
 SLSQP 목표를 두었다(`studies/parallel_optimize_measurements.py`).
