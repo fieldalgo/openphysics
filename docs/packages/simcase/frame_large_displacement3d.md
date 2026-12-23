@@ -39,7 +39,11 @@ and members, read and built by the same code, so the same block gives the same n
   coordinate. Hold none, two or three.
 - **Bifurcations.** The path stays on its primary branch through a bifurcation: there is no branch switching. A
   perfect column stays straight on this path. A small sideways load (an imperfection) shows the buckled path. The
-  summary says both when it lists a bifurcation.
+  summary says both when it lists a bifurcation. A bifurcation below the full load (0 < λ_b < 1) raises
+  `W-BIFURCATION-BELOW-LOAD` at `physics.<e>.nodal_loads`, and the summary gives it as
+  `bifurcation_below_full_load`. It is not `W-LOAD-ABOVE-LIMIT`: the perfect structure does carry the full load,
+  on its unbuckled branch, but that branch is unstable past λ_b, and a structure with any imperfection buckles near
+  λ_b. So the warning says that, not that the load is not carried.
 - **Load control cannot pass a limit point.** A step past one either fails, and the path stops with
   `E-PATH-STOPPED`, or lands on another branch, which the engine warns of (`W-PATH-JUMP`). Use arc length to pass
   limit points.
@@ -177,7 +181,8 @@ undeformed state at λ = 0), N the nodes (document nodes first), M the galerkin 
   engine's end forces, at the section points `mechanics.frame3d` uses for its largest normal stress. With no member
   loads the moment is linear along a member, so the ends hold its extremes. `"not available"` when no section has
   section points, and `largest_fibre_stress_not_available` lists the members without them;
-- `load_above_limit` when the path's first limit point lies below the full load, and `path_jumps` (see below);
+- `load_above_limit` when the path's first limit point lies below the full load, `bifurcation_below_full_load`
+  (its load factor and `after_step`) when a bifurcation does, and `path_jumps` (see below);
 - `notes`: sentences in English and Korean (`en`, `ko`) for the elastic material, a limit point below the full
   load, a bifurcation, a jump and a possible jump;
 - `engine_warnings`, the engine's own messages, and `reactions` at the last state.
