@@ -57,7 +57,8 @@ result.fields_at(points, level=-1)        # 저장한 필드를 점 (P, 2) m에�
 - **공간.** `galerkin.buoyant_flow`의 것 그대로입니다: 유체 부분 메시의 Taylor–Hood P2/P1(경계면 태그
   `"interface"`, 점착), 전체 메시의 P2 온도, tau를 지연시킨 SUPG(`stabilization="supg"`가 기본, 또는 `"none"`),
   유체 부분마다 유동 블록과 압력 기준 하나. 정상 엔진의 연성 계를 훅으로 다시 쓰며, 훅을 쓰지 않으면 계산이
-  그대로입니다(결과의 해시가 바꾸기 전과 비트 단위로 같습니다).
+  그대로입니다(결과의 해시가 바꾸기 전과 비트 단위로 같습니다). 두 엔진 모두 이 계를 입력 검사, 경고와 함께 패키지
+  비공개 모듈 `galerkin._buoyant_flow_common`에서 가져옵니다.
 - **질량.** 유체 부분마다의 운동량 질량 `M`은 rho로 가중합니다(`galerkin.transient_navier_stokes`의 것). 열 질량
   `M_T = int rho_c phi_i phi_j`는 전체 메시에서 조립합니다(영역마다 rho_c).
 - **시간.** 균일한 격자: 시간 간격이 1e-12 상대까지, 또는 그 수준에서 시각의 반올림인 4 eps max|t|까지 같아야
