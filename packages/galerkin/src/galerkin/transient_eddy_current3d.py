@@ -31,8 +31,9 @@ BDF2's first difference does not span the jump at t = 0+). dA/dt in E, the curre
 is the scheme's own difference quotient. The work of the sources, ``source_work``, is the running sum over steps and
 ports of 1/2 (I_{k-1} + I_k) (psi_k - psi_{k-1}), psi the scheme's own integral of the port voltage (its step
 coefficients applied to psi): V_k dt on a backward-Euler step, the flux-linkage increment plus the resistive part for
-a coil; second order under BDF2, and exact for the jump of a linear inductance. Each distinct step coefficient is factorized once (sparse LU), and only the current one is held. Displacement current is absent;
-sigma and mu_r are real, linear and constant per tetrahedron. NumPy and SciPy only.
+a coil; second order under BDF2, and exact for the jump of a linear inductance. Each distinct step coefficient is factorized once (sparse LU; without
+driven circuits and from a certain mesh size on, in the nested-dissection order of core.dissection), and only the
+current one is held. Displacement current is absent; sigma and mu_r are real, linear and constant per tetrahedron. NumPy and SciPy only.
 """
 from __future__ import annotations
 
@@ -55,6 +56,7 @@ from ._magnetostatics3d_common import reluctivity as _nu
 from ._magnetostatics3d_common import wall_faces as _wall_faces
 from .core.backend import is_live
 from .core.checks import real_array, uniform_step
+from .core.dissection import counts_across, dissected_factor, nested_dissection
 from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
 from .eddy_current3d import Conductor, StrandedCoil
@@ -66,6 +68,17 @@ __all__ = ["TransientEddyCurrent3DConvergenceError", "TransientEddyCurrent3DResu
            "solve_transient_eddy_current_3d"]
 
 _SCHEMES = ("bdf2", "backward_euler")
+
+#: A symmetric step matrix is factored in a nested-dissection order when its unknown edges number at least this many
+#: across the shortest side of the mesh and in a section across the longest (``core.dissection.counts_across``).
+#: Below, making the order takes longer than it saves. On 28 boxes, bars and plates the limits kept every case that
+#: lost time (1.15 to 26 times one factorization) and passed every one that gained (0.12 to 0.90 times).
+DISSECTION_THICKNESS, DISSECTION_SECTION = 7.5, 240
+
+
+def _dissects(points):
+    thickness, section = counts_across(points)
+    return thickness >= DISSECTION_THICKNESS and section >= DISSECTION_SECTION
 
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"mass": 1.0, "bdf2": 1.5, "current_sign": 1.0, "resistance": 1.0, "wall_time": True, "merge": True,
@@ -482,6 +495,22 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
     Md = M @ d                                                     # (E, n)
     G = d.T @ Md                                                   # (n, n) DC conductance matrix
 
+    symmetric = not cc and not kv        # else the circuit rows make the matrix unsymmetric
+    midpoints = space.mesh.nodes[space.edges[cot]].mean(axis=1)
+    order = []                           # made once: every step and Newton matrix has the same pattern
+
+    def factorized(system):
+        """The LU of a step or Newton matrix: in the nested-dissection order of ``core.dissection`` with diagonal
+        pivots preferred when it is symmetric and the mesh large enough to gain by it, otherwise, and when that
+        factor fails its checks, in SuperLU's minimum-degree order with partial pivoting."""
+        if symmetric and _dissects(midpoints):
+            if not order:
+                order.append(nested_dissection(system, midpoints))
+            lu = dissected_factor(splu, system, midpoints, order=order[0])
+            if lu is not None:
+                return lu
+        return splu(system, permc_spec="MMD_AT_PLUS_A")
+
     lus = {}
 
     def factor(c):
@@ -503,7 +532,7 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
         system = sp.bmat(rows, format="csc") if (cc or kv) else Scc.tocsc()
         if not np.all(np.isfinite(system.data)):
             raise ValueError("transient eddy-current step matrix exceeds floating-point range")
-        lu = splu(system, permc_spec="MMD_AT_PLUS_A")
+        lu = factorized(system)
         lus[c] = (S, lu, system)
         return lus[c]
 
@@ -564,7 +593,7 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
             rows = [[b for b, keep in zip(r, (True, bool(cc), bool(kv))) if keep] for r in rows]
             system = sp.bmat(rows, format="csc") if (cc or kv) else Tc.tocsc()
             rhs = np.concatenate([-grad[cot], np.zeros(len(cc) + len(kv))])
-            lu = splu(system, permc_spec="MMD_AT_PLUS_A")
+            lu = factorized(system)
             return _mesh_holes3d.checked(system, lu.solve(rhs), rhs)[:len(cot)]
 
         y = start.copy()
