@@ -52,6 +52,11 @@ thermal.steady2d (planar region documents) and thermal.steady3d; <사유>*입니
 합계는 보고하지 않습니다. 저장한 절점 배열에는 교환이 없으므로, 절점 열수지는 요약의 합계를 더해야
 닫힙니다.
 
+3D 실행은 galerkin이 `EnclosureBalanceWarning`을 내면 `physics.<n>.enclosure_radiation`에 진단
+`W-ENCLOSURE-BALANCE`를 더합니다. 시야의 2 % 이하만 빼고 서로 닫힌 면들이, 서로 교환하는 열의 3 %를 넘는 열을 주변
+온도와 주고받는 경우입니다. 실제로 그만큼 작은 틈이 있는지 묻습니다. 없다면 그 열은 시야 인자의 오차입니다
+([규칙과 측정한 오차](../galerkin/enclosure_radiation_3d.md#닫힌-함체의-열수지)).
+
 ## Studio
 
 Studio 화면에는 아직 교환 페이로드가 없습니다. 서버는 비어 있지 않은 `enclosure_radiation`을 작업을 시작하기
@@ -84,4 +89,6 @@ W/(m K)): F21 = (T2⁴ − q2/(w σ)) / T1⁴ = 0.904988, Hottel 교차선 값 �
 - 정상 평면 2D와 정상 3D만. 축대칭, 과도, 줄 열·열탄성·다중물리 문서, Studio에서는 쓰지 않습니다.
 - 문서 전체 합계 하나이며, 경계 이름별 값은 없습니다.
 - 3D는 나열 면 3000개 이하. 2D는 galerkin 비용이 나열 변 수의 제곱으로 늘어납니다.
+- 한 면이 다른 면의 일부를 가리는 닫힌 3D 함체는 시야 인자 오차만큼 주변 온도로 열을 잃습니다. 그 양이 크면
+  `W-ENCLOSURE-BALANCE`가 알립니다(결과).
 - 회색·확산·불투명 면만. 매질 참여 없음.
