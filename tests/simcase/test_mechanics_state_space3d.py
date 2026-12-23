@@ -259,6 +259,25 @@ def test_e6_refusals_name_the_place_before_any_solve(case, monkeypatch):
     assert found[0][1].replace('["', ".").replace('"]', "").startswith(f"{ARM}.{place}")
 
 
+@pytest.mark.parametrize("support", ["fixed", "roller"])
+def test_e6_a_traction_and_a_support_on_the_same_faces_under_two_names(support, monkeypatch):
+    """The same traction under the name of the support is refused by the names; under another name it was solved."""
+    meshloom = pytest.importorskip("meshloom")
+    if not meshloom.kernel_available():
+        pytest.skip("meshloom's compiled kernel is not built in this environment")
+    monkeypatch.setattr(kind, "modes_needed", lambda *a: pytest.fail("modes were computed"))
+    tree = document(supports={"x1": "fixed", "x0": support}, interfaces=None,
+                    inputs={"pull": {"type": "traction", "boundary": "foot", "direction": [0, 1, 0]}})
+    component = tree["geometry"]["components"]["arm"]
+    component["features"] = [{"name": "arm", "type": "box", "xmin": 0, "xmax": 100, "ymin": 0, "ymax": 20, "zmin": 0, "zmax": 5,
+                              "material": "aluminium"}]
+    component["selections"] = {"foot": {"boundary": "domain.x0"}}
+    tree["mesh"]["element_size"] = "10 mm"
+    with pytest.raises(DocumentError, match=rf"(\d+) of the \1 faces of foot belong to the support x0 \({support}\)") as error:
+        solve(tree)
+    assert (error.value.code, error.value.path) == ("E-CONTRACT", f"{ARM}.inputs.pull.boundary")
+
+
 def test_e6_the_size_bound(monkeypatch):
     monkeypatch.setattr(kind, "MAXIMUM_UNKNOWNS", 6000)
     with pytest.raises(DocumentError, match="6,201 displacement components") as error:
