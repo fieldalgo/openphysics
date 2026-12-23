@@ -19,7 +19,8 @@ from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.fracture3d import crack_front_integrals
 from galerkin.mesh3d import box_mesh, tag_faces_by_node_sets
 
-# 폭 20 mm(x), 두께 4 mm(y), 높이 40 mm(z)인 띠, 가운데 높이에 깊이 10 mm의 가장자리 균열
+# 폭 20 mm(x), 두께 4 mm(y), 높이 40 mm(z)인 띠, 가운데 높이에 깊이 10 mm의 가장자리 균열.
+# 균열 끝은 꼭짓점이 있는 면에 있어야 한다. 여기서는 x로 2 mm마다다. 깊이를 바꾸면 분할 수도 바꾼다.
 box = box_mesh(20e-3, 4e-3, 40e-3, 10, 2, 20)
 x, z, middle = box.nodes[:, 0], box.nodes[:, 2], np.isclose(box.nodes[:, 2], 20e-3)
 lower = np.flatnonzero(middle & (x < 9.9e-3))        # 균열의 꼭짓점, 앞면은 뺌
@@ -57,7 +58,7 @@ print(front.opening_stress_intensity_factor[0] / 1e6)      # MPa m^(1/2), 첫 �
   - **그 밖의 면**(자유면 등): 그 끝점의 값은 nan이다. [한계](#한계)를 본다. `on_symmetry_plane`은 첫째 종류의 끝점에서만 True다. 이 표시는 모든 반지름 쌍에 하나뿐이다. 면의 하중에 큰 관만 닿으면 False이지만, 작은 관은 그 끝에서 대칭면의 맞는 값을 그대로 낸다. 쌍마다의 구별은 `end_loaded`에 있다.
 - 균열 안의 요소 변이 앞면 꼭짓점 둘을 이으면 거부한다. 2차 사면체에서는 그 변의 중점이 하나뿐이라 두 면이 붙는다.
 
-`QuadraticMesh3D`를 쓴다. 같은 메시에서 1차 사면체는 훨씬 부정확하다([정확도](#닫힌-꼴에-대한-정확도) 참조).
+`QuadraticMesh3D`를 쓴다. 같은 메시에서 1차 사면체는 훨씬 부정확하고([정확도](#닫힌-꼴에-대한-정확도) 참조), `LinearCrackElementsWarning`이 그렇게 알린다. 위 예제에서 K가 47.6에서 41.1 MPa·m^(1/2)로 낮아진다.
 
 ## 반지름 고르기
 
