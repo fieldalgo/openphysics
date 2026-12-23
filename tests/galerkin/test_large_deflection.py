@@ -8,9 +8,12 @@ from galerkin import large_deflection
 from galerkin.elasticity import solve_elasticity
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.hyperelasticity3d import solve_hyperelastic_3d
-from galerkin.large_deflection import LargeDeflection, estimate_large_deflection
-from galerkin.mesh import rectangle_mesh
+from galerkin.laminated_plate import IsotropicPly
+from galerkin.large_deflection import LargeDeflection, estimate_large_deflection, estimate_plate_large_deflection
+from galerkin.mesh import parametric_shell_mesh, rectangle_mesh
 from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.mindlin_plate import solve_mindlin_plate
+from galerkin.shell import planar_shell_mesh, solve_laminated_shell, solve_shell
 
 MATERIAL = {"youngs_modulus": 1.0, "poisson_ratio": 0.3}
 
@@ -76,3 +79,55 @@ def test_when_the_second_solve_is_made(monkeypatch):
     assert estimate(u) == LargeDeflection(None, False)
     with pytest.raises(ValueError, match="must be zero"):
         estimate_large_deflection(mesh, u, prescribed_displacement={(0, 0): 1.0}, **MATERIAL)
+
+
+SIDE = ("uy", "rx", "rz")                                                                          # plane strain
+
+
+@pytest.mark.parametrize("right, load, true", [("clamped", 1e-4, .90), ("clamped", 2e-4, .76), ("clamped", 8e-4, .41),
+                                               (("uy", "uz", "rx", "ry", "rz"), 8e-4, 1.0), ((), 1e-4, 1.0)])
+def test_a_shell_strip(right, load, true):
+    """20 x 1 x 1: clamped at both ends against mechanics.hyperelasticity3d on ten-node tetrahedra; an end that slides in and a free one."""
+    mesh = planar_shell_mesh(rectangle_mesh(20.0, 1.0, 40, 2))
+    held = {"left": "clamped", "bottom": SIDE, "top": SIDE, **({"right": right} if right else {})}
+    given = {"traction": (0, 0, -load), "held": held}
+    ratio = solve_shell(mesh, thickness=1.0, **MATERIAL, **given).large_deflection_ratio
+    assert ratio == pytest.approx(true, abs=.025)
+    plies = [IsotropicPly(thickness=.5, **MATERIAL)]*2
+    layered = solve_laminated_shell(mesh, layers=plies, material_axis=(1, 0, 0), **given)
+    assert layered.large_deflection_ratio == pytest.approx(ratio, rel=1e-6)
+    heated = solve_laminated_shell(mesh, layers=[IsotropicPly(thickness=1.0, linear_expansion_coefficient=1e-5, **MATERIAL)],
+                                   material_axis=(1, 0, 0), temperature_change=10.0, **given)
+    assert heated.large_deflection_ratio is None
+
+
+def test_a_shallow_shell_softens_and_a_deep_roof_stiffens():
+    """An arch pushed down and pulled up (3D: 1.31 and 0.64 at slightly smaller deflections), and the Scordelis-Lo roof: 0.843 from
+    large deformation on 2,400 ten-node tetrahedra."""
+    arch = parametric_shell_mesh(lambda q: np.stack([q[:, 0], q[:, 1], 6*q[:, 0]/20*(1 - q[:, 0]/20)], 1), u_range=(0, 20.0),
+                                 v_range=(0, 1.0), nx=40, ny=2)
+    held = {"left": "clamped", "right": "clamped", "bottom": SIDE, "top": SIDE}
+    ratio = lambda load: solve_shell(arch, thickness=1.0, traction=(0, 0, load), held=held, **MATERIAL).large_deflection_ratio   # noqa: E731
+    assert 1.3 < ratio(-2e-4) < 1.5 and .58 < ratio(8e-4) < .65
+    roof = parametric_shell_mesh(lambda q: np.stack([q[:, 0], 25*np.sin(q[:, 1]), 25*np.cos(q[:, 1])], 1), u_range=(0, 25.0),
+                                 v_range=(0, np.radians(40)), nx=16, ny=16)
+    linear = solve_shell(roof, youngs_modulus=4.32e8, poisson_ratio=0.0, thickness=.25, traction=(0, 0, -90.0),
+                         held={"left": ("uy", "uz"), "right": ("ux", "ry", "rz"), "bottom": ("uy", "rx", "rz")})
+    assert linear.large_deflection_ratio == pytest.approx(.843, abs=.03)
+
+
+@pytest.mark.parametrize("deflection, true", [(.5, .92), (1.0, .78), (2.0, .60)])
+def test_a_clamped_plate(deflection, true):
+    """20 x 20 x 1 with edges that cannot move in, against ten-node large deformation; held at one edge it does not stretch."""
+    mesh = rectangle_mesh(20.0, 20.0, 16, 16)
+    sides = ("left", "right", "bottom", "top")
+    one = solve_mindlin_plate(mesh, thickness=1.0, gauge_pressure=1e-6, supports=dict.fromkeys(sides, "clamped"), **MATERIAL)
+    scale = deflection/np.abs(one.deflection).max()
+    membrane = np.array([[1, .3, 0], [.3, 1, 0], [0, 0, .35]])/.91
+    edge = lambda tags: [(int(n), c) for t in tags for n in np.unique(mesh.boundary_edges[t]) for c in (0, 1)]       # noqa: E731
+    estimate = lambda held: estimate_plate_large_deflection(mesh, one.deflection*scale, membrane_stiffness=membrane,       # noqa: E731
+                                                            strain_energy=one.strain_energy*scale**2, held=held)
+    assert estimate(edge(sides)).ratio == pytest.approx(true, abs=.02)
+    assert estimate(edge(["left"])).ratio > estimate(edge(sides)).ratio
+    with pytest.raises(ValueError, match="held"):
+        estimate([])

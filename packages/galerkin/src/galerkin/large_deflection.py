@@ -20,7 +20,7 @@ from ._mechanics_kernels import PLANES
 from ._public import refuse_text
 from .core.checks import one_of
 
-__all__ = ["LargeDeflection", "estimate_large_deflection"]
+__all__ = ["LargeDeflection", "estimate_large_deflection", "estimate_plate_large_deflection"]
 
 #: while linear theory cannot be further off than about this, no second solve is made
 NEGLIGIBLE = 0.1
@@ -38,6 +38,13 @@ class LargeDeflection:
 
     ratio: float | None
     second_solve: bool
+
+
+def amplitude(cubic, quartic):
+    """The first positive root a of a - 1 + 3 cubic a^2 + 2 quartic a^3 = 0, inf without one."""
+    roots = np.roots([2*quartic, 3*cubic, 1, -1])
+    real = roots[np.abs(roots.imag) < 1e-9*np.abs(roots)].real
+    return float(real[real > 0].min()) if np.any(real > 0) else math.inf
 
 
 def _gradients(x, cells):
@@ -168,6 +175,31 @@ def estimate_large_deflection(mesh, displacement, *, youngs_modulus, poisson_rat
                                 list(prescribed_displacement), direct_fallback)
     except ValueError:                                           # the iteration of a large mesh did not converge
         return LargeDeflection(None, True)
-    roots = np.roots([2*(energy(left, left)/whole + cubic**2), 3*cubic, 1, -1])
-    real = roots[np.abs(roots.imag) < 1e-9*np.abs(roots)].real
-    return LargeDeflection(float(real[real > 0].min()) if np.any(real > 0) else math.inf, True)
+    return LargeDeflection(amplitude(cubic, energy(left, left)/whole + cubic**2), True)
+
+
+def estimate_plate_large_deflection(mesh, deflection, *, membrane_stiffness, strain_energy, held):
+    """The ``LargeDeflection`` of a linear plate solution without in-plane motion: the stretching of its middle surface.
+
+    mesh: the plate's ``Mesh``. deflection (N,) m at its vertices, strain_energy (J) and membrane_stiffness A (3, 3) N/m, in the order
+    xx, yy, xy: the solution's and the section's. held: the (node, component) pairs of the vertices whose in-plane displacement
+    is zero. Where no edge can move in the ratio is the smallest one; nothing held at all is refused.
+    """
+    x, cells = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.triangles, dtype=np.int64)
+    w, held = np.asarray(deflection, dtype=float), list(held)
+    if w.shape != (len(x),):
+        raise ValueError("deflection must hold one value per vertex of the mesh")
+    if not held:
+        raise ValueError("held must name the in-plane displacements that are zero")
+    gradients, size = _gradients(x, cells)
+    slope = np.einsum("tai,ta->ti", gradients[:, 1:], w[cells[:, 1:]] - w[cells[:, :1]])
+    extra = np.column_stack([slope[:, 0]**2/2, slope[:, 1]**2/2, slope[:, 0]*slope[:, 1]])
+    stiffness = np.broadcast_to(np.asarray(membrane_stiffness, dtype=float), (len(cells), 3, 3))
+    whole = 2*float(strain_energy)
+
+    def quartic(strain):
+        return float(np.einsum("t,ti,tij,tj->", size/2, strain, stiffness, strain))/whole
+
+    if not whole > 0 or 2*quartic(extra) < NEGLIGIBLE:
+        return LargeDeflection(1.0, False)
+    return LargeDeflection(amplitude(0.0, quartic(extra + _relaxed(mesh, cells, gradients, size, stiffness, extra, held, True))), True)

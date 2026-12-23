@@ -8,14 +8,15 @@ import time
 import numpy as np
 
 CODE = "W-SMALL-STRAIN"
+FOLLOW = "use a 3D body of mechanics.hyperelasticity3d"
 #: rad; a cantilever's deflection is then about 4 % off (0.42 times the square of its end rotation)
 LARGEST_ROTATION = 0.3
 #: lengths and areas are then 5 % off
 LARGEST_STRAIN = 0.05
-#: of a plate's thickness; linear theory is then about 10 % off when the edges cannot move in
-LARGEST_DEFLECTION = 0.5
 #: how far large-deformation theory may take the deflection from the linear one, either way
 LARGEST_CHANGE = 0.1
+#: of the thickness of a heated plate; linear theory is then about 10 % off when its edges are clamped and cannot move in
+LARGEST_DEFLECTION = 0.5
 #: the part of the volume that must be above a bound, so that one cell at a singular corner is not enough
 LEAST_PART = 0.01
 
@@ -84,15 +85,50 @@ def note(doc, rotation, strain=0.0, instead="mechanics.hyperelasticity3d, which 
         f"0.3 rad and 10 % at 0.5, and a strain is off by about its own size. Check the loads and units, or use {instead}")
 
 
-def note_plate(doc, deflection) -> None:
-    """Append the diagnostic when a plate deflects by more than ``LARGEST_DEFLECTION`` of its thickness (``deflection``, in
-    thicknesses) and has none yet."""
+def _amount(ratio):
+    if ratio < 1:
+        return f"about {ratio:.2g} times this one: the body stiffens as it stretches"
+    if ratio < 2:
+        return f"about {ratio:.2g} times this one: the thrust of the load softens the body"
+    return "many times this one, or the body buckles or snaps through under this load"
+
+
+def note_ratio(doc, ratio, follow, assumed="") -> None:
+    """Append the diagnostic when ``ratio``, large-deformation over linear deflection, is more than ``LARGEST_CHANGE`` from 1 and
+    the document has none yet. ``assumed``: what the ratio takes for granted, as a sentence that starts with a space."""
+    if abs(ratio - 1) > LARGEST_CHANGE and not any(d.code == CODE for d in doc.diagnostics):
+        add(doc, CODE, f"physics.{next(iter(doc.si['physics']))}",
+            "small-strain theory leaves out how the deflection changes the stretching of the body. The deflection of "
+            f"large-deformation theory is {_amount(ratio)}.{assumed} Check the loads and units, or {follow}")
+
+
+def note_heated_plate(doc, deflection) -> None:
+    """Append the diagnostic when a heated plate, whose stretching is not estimated, deflects by more than
+    ``LARGEST_DEFLECTION`` of its thickness (``deflection``, in thicknesses) and the document has none yet."""
     if deflection > LARGEST_DEFLECTION and not any(d.code == CODE for d in doc.diagnostics):
         add(doc, CODE, f"physics.{next(iter(doc.si['physics']))}",
             f"the plate deflects by {deflection:.2g} times its thickness. Linear theory leaves out the stretching of its middle "
-            "surface: where the edges cannot move in, the deflection is about 10 % too large at half the thickness and 30 to 45 % "
-            "at one thickness. Check the loads and units, or use a 3D body of mechanics.hyperelasticity3d, which follows large "
-            "deformation")
+            "surface: where the edges cannot move in, the deflection of a clamped plate is about 10 % too large at half the "
+            f"thickness and 30 % at one thickness. Check the loads and units, or {FOLLOW}")
+
+
+def note_plate(doc, mesh, solved, membrane_stiffness) -> None:
+    """``note_ratio`` of a plate result, whose edges are taken to move in only as far as the document says so."""
+    from galerkin.large_deflection import estimate_plate_large_deflection
+    p = next(iter(doc.si["physics"].values()))
+    given = p.get("membrane_supports")
+    ends = {side: "fixed" for side in p.get("supports") or {}} if given is None else given
+    held = set()
+    for side, how in ends.items():
+        across = 0 if side in ("left", "right") else 1
+        for component in {"fixed": (0, 1), "normal": (across,), "tangential": (1 - across,)}[how]:
+            held |= {(int(node), component) for node in np.unique(mesh.boundary_edges[side])}
+    if held:
+        found = estimate_plate_large_deflection(mesh, solved.deflection, membrane_stiffness=membrane_stiffness,
+                                                strain_energy=solved.strain_energy, held=held)
+        note_ratio(doc, found.ratio, FOLLOW, "" if given is not None else
+                   " This takes the supported edges to be unable to move in, which a plate document does not say; where they can, "
+                   "the linear deflection is closer.")
 
 
 def note_stretching(doc, mesh, displacement, inputs, *, plane=None, direct_fallback=True) -> dict:
@@ -110,23 +146,13 @@ def note_stretching(doc, mesh, displacement, inputs, *, plane=None, direct_fallb
                                       direct_fallback=direct_fallback)
     spent = {"large_deflection_check": time.perf_counter() - start} if found.second_solve else {}
     ratio, where = found.ratio, f"physics.{next(iter(doc.si['physics']))}"
-    follow = f"use {'mechanics.hyperelasticity3d' if plane is None else 'a 3D body of mechanics.hyperelasticity3d'}"
+    follow = "use mechanics.hyperelasticity3d" if plane is None else FOLLOW
     if ratio is None:
         why = "did not converge" if found.second_solve else f"was skipped, with more than {UNKNOWNS:,} unknowns"
         add(doc, CODE, where, "the body deflects enough, for its thickness, that small-strain theory may be wrong, and it was not "
             f"checked: the second solve this takes {why}. Compare a coarser mesh, or {follow}")
         return spent
-    if abs(ratio - 1) <= LARGEST_CHANGE:
-        return spent
-    if ratio < 1:
-        what = f"about {ratio:.2g} times this one: the body stiffens as it stretches"
-    elif ratio < 2:
-        what = f"about {ratio:.2g} times this one: the thrust of the load softens the body"
-    else:
-        what = "many times this one, or the body buckles or snaps through under this load"
-    add(doc, CODE, where,
-        "small-strain theory leaves out how the deflection changes the stretching of the body. The deflection of "
-        f"large-deformation theory is {what}. Check the loads and units, or {follow}")
+    note_ratio(doc, ratio, follow)
     return spent
 
 
