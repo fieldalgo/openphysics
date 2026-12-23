@@ -346,6 +346,25 @@ def test_m6_the_angle_rule():
 
 # ----------------------------------------------------------------------------- M7
 
+def test_every_angular_velocity_of_a_document_takes_rpm():
+    """The slot table names the keys; 1500 rpm is 9000 deg/s to the bit, and a frequency in its place is refused."""
+    from importlib.resources import files
+    rows = json.loads(files("simcase").joinpath("slot_table.json").read_text(encoding="utf-8"))
+    rows = [r for r in (rows if isinstance(rows, list) else rows["slots"]) if r.get("quantity") == "angular_velocity"]
+    assert {r["pattern"] for r in rows} == {"physics.*{em.rotating_machine2d}.rotor_speed"}, "add the new key here"
+    speeds = []
+    for text in ("9000 deg/s", "1500 rpm"):
+        d = m1()
+        entry(d)["rotor_speed"] = text
+        speeds.append(Document.from_dict(d).si["physics"]["machine"]["rotor_speed"])
+    assert speeds[0] == speeds[1] == 50 * np.pi
+    d = m1()
+    entry(d)["rotor_speed"] = "25 Hz"
+    with pytest.raises(DocumentError) as err:
+        Document.from_dict(d).validate()
+    assert err.value.path == "physics.machine.rotor_speed" and err.value.code == "E-UNIT-NOT-ACCEPTED"
+
+
 def test_m7_the_magnet_patterns():
     rng = np.random.default_rng(7)
     x, y = rng.normal(size=50), rng.normal(size=50)
