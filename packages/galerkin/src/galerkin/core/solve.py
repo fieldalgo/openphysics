@@ -109,11 +109,13 @@ def _check(A, b):
         raise ValueError(f"right-hand side must have shape ({n},) or ({n}, k), got {tuple(b.shape)}")
 
 
-def solve(A: CooMatrix, b):
+def solve(A: CooMatrix, b, known=None):
     """``x`` with ``A x = b``; ``b`` has shape (n,) or (n, k) in the library of ``A.values``.
 
     Duplicate (row, col) entries add, as in :meth:`CooMatrix.to_dense`. A
-    singular matrix raises ValueError.
+    singular matrix raises ValueError. ``known``, with JAX or PyTorch values: the solution
+    in NumPy numbers, which the caller has computed with this ``A`` and ``b``; it is
+    returned with the derivative of the solve, and nothing is factored until a backward pass.
     """
     _check(A, b)
     xp = live_namespace(A.values, b)
@@ -122,11 +124,11 @@ def solve(A: CooMatrix, b):
         return _apply(_factor(A.rows, A.cols, A.values, A.shape), A.values, b)
     values, b = lift(xp, A.values), lift(xp, b)
     if backend is Backend.JAX:
-        return _jax_solve(A.rows, A.cols, A.shape, values, b)
-    return _torch_function().apply(A.rows, A.cols, A.shape, values, b)
+        return _jax_solve(A.rows, A.cols, A.shape, values, b, known)
+    return _torch_function().apply(A.rows, A.cols, A.shape, values, b, known)
 
 
-def solve_dirichlet(terms, b, dirichlet):
+def solve_dirichlet(terms, b, dirichlet, known=None):
     """``x`` with ``(sum of terms) x = b`` on free nodes and ``x = g`` on fixed ones.
 
     ``terms`` is a CooMatrix or a sequence of them, summed. ``dirichlet`` maps a
@@ -138,7 +140,7 @@ def solve_dirichlet(terms, b, dirichlet):
     ValueError without a warning, so no caller changes the process-wide warning
     filters to catch one. With JAX or PyTorch values the free block is solved
     with :func:`solve`, and the derivative reaches the matrix entries, ``b`` and
-    the prescribed values.
+    the prescribed values. ``known`` (JAX or PyTorch): ``x`` in NumPy numbers, as for :func:`solve`.
     """
     terms = [terms] if isinstance(terms, CooMatrix) else list(terms)
     values = [v for v in dirichlet.values()]
@@ -179,7 +181,7 @@ def solve_dirichlet(terms, b, dirichlet):
     fd = np.flatnonzero(free_row & is_fixed[A.cols])
     block = CooMatrix(position[A.rows[ff]], position[A.cols[ff]], A.values[ff], (len(free), len(free)))
     coupling = scatter_add(xp, len(free), position[A.rows[fd]], A.values[fd] * given[A.cols[fd]])
-    x = solve(block, xp.astype(b, dtype)[free] - coupling)
+    x = solve(block, xp.astype(b, dtype)[free] - coupling, None if known is None else known[free])
     return scatter_add(xp, n, free, x, base=given)
 
 
@@ -202,12 +204,15 @@ _HOST_SOLVE = {"N": _host_solve("N"), "T": _host_solve("T")}
 _JAX_SOLVE = None
 
 
-def _jax_solve(rows, cols, shape, values, b):
+def _jax_solve(rows, cols, shape, values, b, known=None):
     global _JAX_SOLVE
     jnp = sys.modules["jax"].numpy
     if _JAX_SOLVE is None:
         _JAX_SOLVE = _build_jax_solve()
-    return _JAX_SOLVE(jnp.asarray(rows, dtype=jnp.int32), jnp.asarray(cols, dtype=jnp.int32), values, b)
+    rows, cols = jnp.asarray(rows, dtype=jnp.int32), jnp.asarray(cols, dtype=jnp.int32)
+    if known is None:
+        return _JAX_SOLVE[0](rows, cols, values, b)
+    return _JAX_SOLVE[1](rows, cols, values, b, jnp.asarray(known, dtype=jnp.result_type(values.dtype, b.dtype)))
 
 
 def _build_jax_solve():
@@ -235,7 +240,14 @@ def _build_jax_solve():
         return None, None, _jax_like(jnp, grad_values, v.dtype), _jax_like(jnp, lam, rhs.dtype)
 
     solve_jax.defvjp(forward, backward)
-    return solve_jax
+
+    @jax.custom_vjp
+    def known_jax(rows, cols, v, rhs, x):
+        return x
+
+    known_jax.defvjp(lambda rows, cols, v, rhs, x: (x, (rows, cols, v, rhs, x)),
+                     lambda residuals, g: (*backward(residuals, g), None))
+    return solve_jax, known_jax
 
 
 def _jax_like(jnp, grad, dtype):
@@ -272,7 +284,7 @@ def _torch_function():
         cols = torch.as_tensor(ctx.cols, device=g.device)
         grad_values = -torch.sum(lam2[rows] * x2[cols].conj(), dim=1)
         value_dtype, rhs_dtype = ctx.dtypes
-        return None, None, None, like(grad_values, value_dtype), like(lam, rhs_dtype)
+        return None, None, None, like(grad_values, value_dtype), like(lam, rhs_dtype), None
 
     class SparseSolve(torch.autograd.Function):
         # The factor is not kept between the passes: it is computed again in
@@ -280,11 +292,13 @@ def _torch_function():
         # (a Python attribute, not a saved tensor) would stay in memory for every
         # solve, even under torch.utils.checkpoint.
         @staticmethod
-        def forward(ctx, rows, cols, shape, values, b):
-            entries = values.detach().cpu().numpy()
-            lu = _factor(rows, cols, entries, shape)
+        def forward(ctx, rows, cols, shape, values, b, known):
+            if known is None:
+                entries = values.detach().cpu().numpy()
+                lu = _factor(rows, cols, entries, shape)
+                known = _apply(lu, entries, b.detach().cpu().numpy())
             dtype = torch.promote_types(values.dtype, b.dtype)
-            x = torch.as_tensor(_apply(lu, entries, b.detach().cpu().numpy()), device=b.device).to(dtype)
+            x = torch.as_tensor(known, device=b.device).to(dtype)
             ctx.rows, ctx.cols, ctx.shape = rows, cols, shape
             ctx.dtypes = (values.dtype, b.dtype)
             ctx.save_for_backward(values, x)

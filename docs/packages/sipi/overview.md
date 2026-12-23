@@ -87,6 +87,10 @@ the exact `C` from above.
 `capacitance_matrix()` accept any galerkin mesh with node sets, for example a
 coaxial mesh built directly with meshine.
 
+`capacitance_matrix()` loses digits when permittivities differ greatly, and no check reports it. For two layers in
+series with the dense one on the signal conductor the relative error is up to `4e-11` at a ratio of `1e4`, `2e-8` at
+`1e6` and `5e-7` at `1e8`.
+
 ## Accuracy and checks to run
 
 For finite-thickness traces the default resolves the conductor side face at
