@@ -30,6 +30,8 @@ The nodes, boundary tags and regions are the same either way. The defaults have 
   see [there](rotating_machine.md#validation).
 - **Uniform** where the full rotational symmetry of a disk matters: alternating diagonals halve it, from C_n to C_(n/2).
 - **Uniform** for [`galerkin.adaptive3d`](adaptive3d.md), which refines only the plain Kuhn mesh.
+- **Corner triangles.** `"alternating"` leaves no triangle of `rectangle_mesh` with all three vertices on the boundary only when `nx`
+  and `ny` are both even; otherwise two corners have one, as with `"uniform"` ([Stokes flow](stokes.md) refuses them on a wall).
 - **Alternating is not more accurate in general.** It removes the asymmetry; the rest of the discretization error stays and
   can be a little larger or smaller. Refine the mesh to reduce it.
 - A steady heat or electric problem on a rectangle without sources gives the same nodal values with both, because the two
