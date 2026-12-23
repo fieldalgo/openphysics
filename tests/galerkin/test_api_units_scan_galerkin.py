@@ -182,6 +182,22 @@ def _electrostatic_force_3d():
                                               conductors={"top": (np.flatnonzero(z == z.max()), 1.0)})
 
 
+def _actuation_inputs():
+    from electrostatic_actuation_cases import column
+    mesh, conditions = column(1e-2, 1e-3)
+    return dict(mesh=mesh, youngs_modulus=1e6, poisson_ratio=0.3, relative_permittivity=1.0, **conditions)
+
+
+def _electrostatic_actuation():
+    from galerkin.electrostatic_actuation import solve_electrostatic_actuation_2d
+    return solve_electrostatic_actuation_2d, dict(_actuation_inputs(), electric_potential=1.0)
+
+
+def _electrostatic_actuation_path():
+    from galerkin.electrostatic_actuation import electrostatic_actuation_path_2d
+    return electrostatic_actuation_path_2d, dict(_actuation_inputs(), electric_potential=1.0)
+
+
 def _capacitance_matrix_3d_open():
     from galerkin.electrostatics3d_open import capacitance_matrix_3d_open
     mesh, inner = _open_shell_inputs()
@@ -1941,6 +1957,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.electrostatics3d_open:solve_electrostatics_3d_open": _electrostatics_3d_open,
                 "galerkin.electrostatic_force:solve_electrostatic_force": _electrostatic_force,
                 "galerkin.electrostatic_force:solve_electrostatic_force_3d": _electrostatic_force_3d,
+                "galerkin.electrostatic_actuation:solve_electrostatic_actuation_2d": _electrostatic_actuation,
+                "galerkin.electrostatic_actuation:electrostatic_actuation_path_2d": _electrostatic_actuation_path,
                 "galerkin.electrostatics3d_open:capacitance_matrix_3d_open": _capacitance_matrix_3d_open,
                 "galerkin.joule_heating:solve_steady_joule_heat": _steady_joule_heat,
                 "galerkin.temperature_joule_heating:solve_temperature_joule_heat": _temperature_joule_heat,

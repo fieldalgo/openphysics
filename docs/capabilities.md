@@ -43,6 +43,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Electrostatics and capacitance | 2D, axisymmetric | steady | linear | `electrostatics` | `em.electrostatics2d` | no | [page](packages/galerkin/electrostatics.md#validation) |
 | Electrostatics and capacitance | 3D | steady | linear | `electrostatics3d`, `electrostatics3d_open` | `em.electrostatics3d` | no | [page](packages/galerkin/electrostatics_3d.md#validation) |
 | Electrostatic force on conductors and dielectric bodies | 2D, axisymmetric, 3D | steady | linear | `electrostatic_force` | Python only | no | [page](packages/galerkin/electrostatic_force.md#validation) |
+| Electrostatic actuation and pull-in of an elastic electrode | 2D | steady | nonlinear | `electrostatic_actuation` | Python only | no | [page](packages/galerkin/electrostatic_actuation.md#validation) |
 | Boundary-element (panel) electrostatics | 3D | steady | linear | `panel_electrostatics` | Python only | no | [page](packages/galerkin/panel_electrostatics.md#validation) |
 | Semiconductor drift-diffusion | 2D | steady | nonlinear | `semiconductor`, `_drift_diffusion` (private) | Python only | no | [page](packages/galerkin/semiconductor.md#validation) |
 | Magnetostatics | 2D, axisymmetric | steady | linear; nonlinear B-H | `magnetostatics` | `em.magnetostatics2d` | no | [page](packages/galerkin/magnetostatics.md#validation) |
