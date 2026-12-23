@@ -2414,9 +2414,12 @@ node 시험, `tools/studio_browser/physics2d_acoustics_browser.mjs`(흡음 덕�
   기록, 표면 반응, 원소별 수지, 유동 블록은 문서에서 고칩니다.
 
 검사: `tests/simcase/test_studio_physics2d_species.py`(경로와 `simcase.run`, 남긴 순간마다 기록과 결과, 남긴 순간,
-한계와 크기 추정, 거절 아홉과 수렴하지 않는 풀이, 취소), `tests/simcase/test_studio_physics2d_species_page.py`(화학종마다
+한계와 크기 추정, 거절 아홉과 수렴하지 않는 풀이, 취소, 기록 고정 자료), `tests/simcase/test_studio_physics2d_species_page.py`(화학종마다
 그리기와 탐침, 설정기 단위와 판독기, 행에 보이는 거절과 경고, 세션과 이전 Studio의 거절),
 `studio_physics2d_species.cjs`(설정기가 배포 관을 쓰기, 설정기와 그 제거, 거절, 적힌 그대로 두는 것, 낱말).
+저장된 메시 위의 기록 고정 자료(정상 관과 채워지는 관의 세 순간)는 한 스레드의 SkylakeX, Haswell, Sandybridge,
+Nehalem, Prescott 커널에서 float64 수마다 그 척도의 2.6e-13 안에서, float32에서는 정확히 맞습니다. 적응 걸음(받아들인
+걸음 41, 버린 걸음 0)은 다섯 커널에서 같았으며, 이는 보고할 뿐 시험하지 않습니다.
 
 ## 3D 골조
 
