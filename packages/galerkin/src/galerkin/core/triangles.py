@@ -137,14 +137,15 @@ def _close_pairs(q, centers, radii, block):
         yield lo[keep], hi[keep]
 
 
-def _interiors_overlap(q, centers, radii, block=4096):
+def _interiors_overlap(q, centers, radii, block=512, chunk=1 << 16):
     """Whether any two triangles' interiors overlap: a separating-axis test on every candidate pair.
 
     A pair (i, k) of ``_close_pairs`` is kept when the centroid distance is below r_i + r_k, then the
     six edge normals of both triangles, taken relative to centroid i, are tried
     as separating axes; the interiors overlap when the projections overlap on
     every axis by more than 1e-12 of the larger radius. The pairs are found
-    and tested block by block, so memory follows the block, not the mesh.
+    block by block, so memory follows the block, not the mesh, and tested in
+    chunks: where thousands of triangles meet at a node, one block has millions.
 
     The x and y coordinates are kept in separate contiguous arrays and every
     projection is ``x*a_x + y*a_y``, the same two products and one sum as a
@@ -154,19 +155,21 @@ def _interiors_overlap(q, centers, radii, block=4096):
     """
     qx, qy = np.ascontiguousarray(q[..., 0]), np.ascontiguousarray(q[..., 1])
     cx, cy = centers[:, 0], centers[:, 1]
-    for i, k in _close_pairs(q, centers, radii, block):
-        here = qx[i]-cx[i][:, None], qy[i]-cy[i][:, None]
-        other = qx[k]-cx[i][:, None], qy[k]-cy[i][:, None]
-        # Edge e runs from vertex e to e+1; its normal (-dy, dx) is an axis.
-        dx, dy = (np.concatenate([np.roll(a, -1, axis=1)-a, np.roll(b, -1, axis=1)-b], axis=1)
-                  for a, b in zip(here, other))
-        ax, ay = -dy, dx
-        length = np.sqrt(ax*ax+ay*ay)
-        ax, ay = ax/length, ay/length
-        (a_max, a_min), (b_max, b_min) = (_projection_bounds(x, y, ax, ay) for x, y in (here, other))
-        overlap = np.minimum(a_max, b_max)-np.maximum(a_min, b_min)
-        if np.any(np.all(overlap > 1e-12*np.maximum(radii[i], radii[k])[:, None], axis=1)):
-            return True
+    for lo, hi in _close_pairs(q, centers, radii, block):
+        for start in range(0, len(lo), chunk):
+            i, k = lo[start:start+chunk], hi[start:start+chunk]
+            here = qx[i]-cx[i][:, None], qy[i]-cy[i][:, None]
+            other = qx[k]-cx[i][:, None], qy[k]-cy[i][:, None]
+            # Edge e runs from vertex e to e+1; its normal (-dy, dx) is an axis.
+            dx, dy = (np.concatenate([np.roll(a, -1, axis=1)-a, np.roll(b, -1, axis=1)-b], axis=1)
+                      for a, b in zip(here, other))
+            ax, ay = -dy, dx
+            length = np.sqrt(ax*ax+ay*ay)
+            ax, ay = ax/length, ay/length
+            (a_max, a_min), (b_max, b_min) = (_projection_bounds(x, y, ax, ay) for x, y in (here, other))
+            overlap = np.minimum(a_max, b_max)-np.maximum(a_min, b_min)
+            if np.any(np.all(overlap > 1e-12*np.maximum(radii[i], radii[k])[:, None], axis=1)):
+                return True
     return False
 
 
