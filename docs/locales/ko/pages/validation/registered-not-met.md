@@ -873,6 +873,13 @@
   - **다음 조치:** "계획 없음: 기준은 정확한 채로 둡니다"
   - **영향:** 2D 전기화학 전류 분포: 확립되지 않음: "모든 절점에서 0 ≤ c_h ≤ c_b"
 
+### [electroquasistatic.md](../packages/galerkin/electroquasistatic.md)
+
+- **항목** ([세분화에 따른 구(C4a)](../packages/galerkin/electroquasistatic.md#세분화에-따른-구c4a)): - C4a, h = 0.035 m의 축대칭 최종 오차: 문턱 1e-3에 `omega tau = 10`에서 1.091e-3: **등록, 미충족(registered, not met)**. 이 오차는 메시가 정합니다. 같은 메시에서 `galerkin.electrostatics`도 1.093e-3 벗어납니다. 결과를 본 뒤 추가한 h = 0.025 m 메시는 5.35e-4이고, 시험은 바꾸지 않은 문턱을 거기에 적용합니다.
+  - **원인:** "이 오차는 메시가 정합니다. 같은 메시에서 `galerkin.electrostatics`도 1.093e-3 벗어납니다."
+  - **다음 조치:** "결과를 본 뒤 추가한 h = 0.025 m 메시는 5.35e-4이고, 시험은 바꾸지 않은 문턱을 거기에 적용합니다."
+  - **영향:** 준정전 해석: 전하 이완과 손실 유전체: 확립되지 않음: "h = 0.035 m의 축대칭 최종 오차"
+
 ### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
 
 - **항목** ([몸 전체의 움직임](../packages/galerkin/electrostatic_actuation.md#몸-전체의-움직임)): 확인: G1, 요소를 반으로 줄일 때 한계의 변화; 등록 기준: ≤ 2 %; 측정: 폭 2에서 0.5 %, 3에서 0.8 %, 1에서 4.9 %(다음 메시에서 1.7 %, `arc_step` 0.004에서는 2.4 %); 판정: **등록, 미충족**
