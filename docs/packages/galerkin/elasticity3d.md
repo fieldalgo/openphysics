@@ -250,22 +250,23 @@ whisker was 6 % wrong with a displacement estimate of 5e-8.
 
 Where the correction settles depends on the factor, hence on the unit and the processor, and on the Poisson ratio.
 Cantilevers and bars held at both ends were solved at random lengths of 1000 to 10,000 thicknesses, in metres and in
-millimetres, with six OpenBLAS kernels. The shortest one refused on ten-node
-tetrahedra or 27-node hexahedra, over these and a separate review:
+millimetres, with six OpenBLAS kernels. The shortest one refused in this sample and that of a separate review, on ten-node
+tetrahedra or 27-node hexahedra (a shorter one is possible):
 
 | Poisson ratio | 0 | 0.3 | 0.45 | 0.49 |
 |---|---|---|---|---|
-| Length / thickness | 4187 | 3822 | 3181 | 2226 |
+| Length / thickness | 3874 | 3739 | 3181 | 2108 |
 
 Linear tetrahedra were never refused. The criterion that nothing up to 3000 is refused is **registered, not met** at a Poisson
 ratio of 0.49 (it holds up to 0.45), and the criterion that metres and millimetres are decided alike is **registered, not
 met** beyond the lengths of the table. An earlier version of this page gave 5000 as the reliable length; that was wrong: at 5000,
 54 of 192 solves on second-order cells were refused, and the accepted ones were up to 6.0e-5 off.
 
-An accepted answer can be off by up to about the limit of 1e-4. Of 19,717 accepted, 199 were more than 2e-7 off, at most
-9.3e-5 (length/thickness 3579, Poisson ratio 0.49, estimate 9.3e-5); up to 3000 at most 3.1e-5, and about 1e-8 with a Poisson
-ratio of 0.45 or less. Read the estimate: where the error was above 1e-9 it was at most 1.2 times the estimate. It is not a
-strict bound.
+An accepted answer can be off by a little more than the limit of 1e-4. Of 19,717 accepted here, 199 were more than 2e-7 off, at
+most 9.3e-5 (length/thickness 3579, Poisson ratio 0.49); up to 3000 at most 3.1e-5, and about 1e-8 with a Poisson ratio of
+0.45 or less. The review's 10,822 accepted answers held one that was 1.14e-4 off, with an estimate of 5.7e-5 (length/thickness
+5401, Poisson ratio 0.49). Read the estimate: where the error was above 1e-9 it was at most 1.2 times the estimate but for that
+one answer, where it was 2.0 times. It is not a strict bound.
 
 Bars of 40 cells under their own weight, where solved, against the same mesh solved in 50-digit arithmetic, largest error of the
 displacement over cantilevers and bars held at both ends, in metres and in millimetres, Poisson ratio 0.3, one kernel:
