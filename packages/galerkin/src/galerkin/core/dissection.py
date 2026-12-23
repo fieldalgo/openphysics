@@ -76,6 +76,20 @@ def _split(graph, position, part):
     return part[separator], (part[side & ~separator], part[~side])
 
 
+def counts_across(points):
+    """(thickness, section): how many of ``points`` lie across the shortest side of their bounding box, and in a
+    section across the longest, as if they filled it evenly; zeros for a flat or empty set. What a dissection gains
+    grows with both, while making the order costs a time per unknown, so callers keep small, thin and slender
+    meshes on SuperLU's own ordering by limits measured for their matrices."""
+    if not len(points):
+        return 0.0, 0.0
+    small, middle, long = np.sort(np.ptp(points, axis=0))
+    if not small > 0:
+        return 0.0, 0.0
+    line = (len(points) / (small / long * (middle / long))) ** (1 / 3)          # points along the longest side
+    return float(small / long * line), float((len(points) / long) ** (2 / 3) * (small * middle) ** (1 / 3))
+
+
 class OrderedFactor:
     """SuperLU's factor of ``matrix[order][:, order]``, solving in the original order of the unknowns.
 
@@ -134,7 +148,7 @@ def backward_error(matrix, lu):
     return float(np.abs(matrix @ x - b).max() / scale)
 
 
-def dissected_factor(factor, matrix, points, groups=None, tolerance=1e-10, refine=False):
+def dissected_factor(factor, matrix, points, groups=None, tolerance=1e-10, refine=False, order=None):
     """The factor of a symmetric (real or complex) CSC ``matrix`` in SuperLU's symmetric mode, diagonal pivots
     preferred (threshold 0.01), in the order of ``nested_dissection``; None when it cannot be trusted: an exact
     zero pivot, a pivot at rounding level, or a check solve with a backward error above ``tolerance``. The caller
@@ -142,8 +156,10 @@ def dissected_factor(factor, matrix, points, groups=None, tolerance=1e-10, refin
 
     refine: whether every solve takes one step of iterative refinement. At some frequencies small diagonal pivots
     cost a solve two or three digits with a backward error the check accepts; the step gives them back for the time
-    of one more solve. The check solve is made without it, so that it does not hide a wrong factor."""
-    order = nested_dissection(matrix, points, groups)
+    of one more solve. The check solve is made without it, so that it does not hide a wrong factor.
+
+    order: the order of an earlier matrix with the same pattern, used again instead of making it."""
+    order = nested_dissection(matrix, points, groups) if order is None else order
     try:
         lu = OrderedFactor(factor(matrix[order][:, order].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.01,
                                   options={"SymmetricMode": True}), order)
