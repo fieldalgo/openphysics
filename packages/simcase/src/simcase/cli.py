@@ -217,7 +217,9 @@ def _run(args, doc) -> int:
 #: warnings a kind raises after its solve (the document's own warnings are checked before it)
 LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBOUNDED", "W-CONTACT-LARGE-SLIDING",
                            "W-CONTACT-NO-PAIRED", "W-CONTACT-CIRCLE-SIDES", "W-NEGATIVE-CONCENTRATION",
-                           "W-LAMINATE-ENGINE", "W-ULTIMATE-LOAD-MESH", "W-DEFLECTION-LARGE", "W-STRENGTH-LOW"})
+                           "W-LAMINATE-DAMAGE-EXPERIMENTAL", "W-LAMINATE-ENGINE", "W-ULTIMATE-LOAD-MESH",
+                           "W-ULTIMATE-NOT-REACHED", "W-CRACK-MESH-LINES", "W-CRACKS-SIDE-BY-SIDE", "W-WINDOW-ENERGY",
+                           "W-STRENGTH-LOWERED", "W-DEFLECTION-LARGE", "W-STRENGTH-LOW", "W-TOOTH-COUNT"})
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------

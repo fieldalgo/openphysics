@@ -129,6 +129,7 @@ DOCUMENTS = {
          / "explicit_sphere_indentation.json").read_text(encoding="utf-8")),
     "thin_film2d": lambda: examples.EXAMPLES["thin_film_thrust_pad"],
     "phase_field_fracture2d": lambda: examples.EXAMPLES["phase_field_edge_crack"],
+    "laminate_damage2d": lambda: examples.EXAMPLES["laminate_damage_strip"],
     "fsi2d": lambda: examples.EXAMPLES["fsi_flap_steady"],
 }
 

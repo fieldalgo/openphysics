@@ -964,10 +964,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FORCE-BALANCE of mechanics.shell3d and mechanics.plate2d (supports and loads disagree): 133 and 57 until then.
     # W-CONTACT-LARGE-SLIDING, W-CONTACT-NO-PAIRED and W-CONTACT-CIRCLE-SIDES of mechanics.contact2d (the run's
     # warnings, also refused by --strict): 134 and 58 until then.
-    assert len(codes) == 137
+    # Seven warnings and I-FIRST-DAMAGE-AT-HOLE of mechanics.laminate_damage2d: 137, 61 and 24 until then.
+    assert len(codes) == 145
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 61
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 68
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 25
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1518,7 +1519,8 @@ CRACK_BAND_MENUS = {**{f"{name}_fracture_energy": ("N/m", "kN/m", "kJ/m^2") for 
     "fiber_tension", "fiber_compression", "matrix_tension", "matrix_compression", "shear")},
     "tooth_count": ("1",), "end_load_ratio": ("1",)}
 CRACK_BAND_OUTPUT_ONLY = {"load_carried": "1", "released_energy": "J", "fiber_damage": "1", "matrix_damage": "1",
-                          "size_ratio": "1", "intact_load": "J", "strength_factor": "1"}
+                          "size_ratio": "1", "intact_load": "J", "strength_factor": "1",
+                          "parallel_cracks": "1"}   # the last of simcase's mechanics.laminate_damage2d
 LAMINATE_FAILURE_OUTPUT_ONLY = {"failure_index": "1", "mechanical_reserve_factor": "1",
                                 "first_ply_load_factor": "1", "ultimate_load_factor": "1"}
 SHELL_SUPPORT_OUTPUT_ONLY = {"support_force": "N", "support_moment": "N m"}
@@ -2537,9 +2539,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.laminate_crack_band adds the five fracture energies of a ply, tooth_count and end_load_ratio (api) and
     # load_carried, released_energy, fiber_damage, matrix_damage, size_ratio, strength_factor and intact_load (results): 745 and 997
     # until then.
+    # simcase's mechanics.laminate_damage2d documents add the document place of the seven inputs and the result
+    # parallel_cracks: 759 and 1011 until then.
     for name in CRACK_BAND_MENUS:
-        assert units.quantity(name).places == ("api",), name
-    assert len(units._ENTRIES) == 759 and len(names) == 1011
+        assert units.quantity(name).places == ("document", "api"), name
+    assert len(units._ENTRIES) == 760 and len(names) == 1012
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

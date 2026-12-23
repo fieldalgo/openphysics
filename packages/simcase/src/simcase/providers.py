@@ -375,6 +375,10 @@ _BUILTIN_MANIFEST = {
     "phase_field_fracture2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                                "ports": [_out("displacement", "displacement", "m", "node"),
                                          _out("damage", "damage", "1", "node")]},
+    # a laminate pulled in its plane: the damage of every ply per triangle at the end of the path
+    "laminate_damage2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                          "ports": [_out("fiber_damage", "fiber_damage", "1", "element"),
+                                    _out("matrix_damage", "matrix_damage", "1", "element")]},
     "porous2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
                  "ports": [_out("pore_pressure", "pore_pressure", "Pa", "node"),
                            _out("darcy_velocity", "darcy_velocity", "m/s", "element")]},

@@ -1,0 +1,133 @@
+{
+  "openphysics": "0.3",
+  "name": "Half of a cross-ply coupon with a hole, cooled and pulled: the first 60 steps",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "coupon": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": null,
+        "domain": {
+          "xmin": 0,
+          "xmax": 6,
+          "ymin": -6,
+          "ymax": 6
+        },
+        "background": {
+          "material": "laminate"
+        },
+        "features": [
+          {
+            "name": "hole",
+            "type": "circle",
+            "cx": 0,
+            "cy": 0,
+            "r": 1,
+            "material": null
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "carbon": {
+      "orthotropic": {
+        "youngs_modulus": [
+          "171.42 GPa",
+          "9.08 GPa"
+        ],
+        "poisson_ratio": 0.32,
+        "shear_modulus": [
+          "5.29 GPa",
+          "5.29 GPa",
+          "3 GPa"
+        ],
+        "linear_expansion_coefficient": [
+          "-5.5 ppm/K",
+          "25.8 ppm/K"
+        ]
+      },
+      "strength": {
+        "longitudinal_tensile_strength": "2326.2 MPa",
+        "longitudinal_compressive_strength": "1200.1 MPa",
+        "transverse_tensile_strength": "62.3 MPa",
+        "transverse_compressive_strength": "199.8 MPa",
+        "in_plane_shear_strength": "92.3 MPa"
+      },
+      "fracture_energy": {
+        "fiber_tension_fracture_energy": "81.5 kJ/m^2",
+        "fiber_compression_fracture_energy": "106.3 kJ/m^2",
+        "matrix_tension_fracture_energy": "277.4 N/m",
+        "matrix_compression_fracture_energy": "1309.2 N/m",
+        "shear_fracture_energy": "787.9 N/m"
+      },
+      "source": "IM7/8552, NASA 20070035071; the matrix compression energy is an assumption"
+    },
+    "laminate": {
+      "laminate": {
+        "symmetry": "symmetric",
+        "plies": [
+          {
+            "material": "carbon",
+            "thickness": "0.131 mm",
+            "rotation": "0 deg"
+          },
+          {
+            "material": "carbon",
+            "thickness": "0.131 mm",
+            "rotation": "90 deg"
+          }
+        ]
+      }
+    }
+  },
+  "physics": {
+    "pull": {
+      "type": "mechanics.laminate_damage2d",
+      "material_axis": [
+        0,
+        1
+      ],
+      "failure": {
+        "criterion": "hashin_rotem"
+      },
+      "tooth_count": 10,
+      "step_limit": 60,
+      "symmetry": [
+        "left"
+      ],
+      "held": {
+        "bottom": [
+          "x",
+          "y"
+        ]
+      },
+      "prescribed_displacement": {
+        "top": [
+          "0 mm",
+          "0.01 mm"
+        ]
+      },
+      "temperature_change": "-155 K",
+      "accept": {
+        "W-TOOTH-COUNT": "the example shows the first steps; its first damage does not depend on the teeth",
+        "W-LAMINATE-DAMAGE-EXPERIMENTAL": "an example of the document, not a strength for design",
+        "W-ULTIMATE-LOAD-MESH": "the example shows the first 60 steps and gives no largest force",
+        "W-CRACK-MESH-LINES": "one mesh cannot follow both fibre directions of a cross-ply",
+        "W-ULTIMATE-NOT-REACHED": "step_limit 60 keeps the example short",
+        "W-LAMINATE-ENGINE": "the engine's own note that the method is experimental"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.5 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
