@@ -47,6 +47,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 from scipy.fft import dct
+from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import eigsh, splu
 
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
@@ -653,23 +654,28 @@ _AIM = 0.05                 # and the one that the step and the cells named by t
 _JUDGED_NODES = 50
 _JUDGED_TIMES = 50
 _JUDGED_CELLS = 2000
+_WINDOWS, _WINDOW_PERIODS = 10, 4     # parts of the record judged on their own where faces absorb, each of at least so many periods
 _TAIL = 2e-3                # share of the energy, at the highest frequencies, that cannot reach PHASE_ERROR by itself
 
 
-def _mesh_dispersion(linear, corners, order, rho, c, pressure):
+def _mesh_dispersion(linear, corners, order, rho, c, pressure, part=None):
     """b with which the cells make a wave of angular frequency w run ahead by the phase b w^(2 order + 1) per second.
 
     A Rayleigh quotient is too high by the energy of the error of the discrete wave, here the error of the nodal
     interpolant of the plane wave's first term that the cell does not hold: (d.x)^2/2 on linear and (d.x)^3/6 on
     quadratic tetrahedra. In 1D that is the known lead (k h)^2/24 or (k h)^4/1440 per radian. The directions d are those
     of the computed pressure: its gradients' principal axes with their shares, and every combination of signs, which is
-    exact for one plane wave and for the modes of a box. Up to 2000 cells count by the gradient energy that passed them.
+    exact for one plane wave and for the modes of a box. Up to 2000 cells count by the gradient energy that passed them. part: a mask of the cells to judge.
     """
     grad, volume = _tet_gradients(linear)                                                         # (T, 4, 3), (T,)
     times = np.unique(np.linspace(0, len(pressure) - 1, _JUDGED_TIMES).astype(int))
     second, passed = np.zeros((3, 3)), np.zeros(len(volume))
     for p in pressure[times]:
-        g = np.einsum("ti,tid->td", p[corners], grad)
+        if part is not None:
+            p = np.where(part[:, None], p[corners], 0.0)
+        else:
+            p = p[corners]
+        g = np.einsum("ti,tid->td", p, grad)
         g_energy = volume/rho*np.sum(g*g, axis=1)
         passed += g_energy
         second += (g*(volume/rho)[:, None]).T @ g
@@ -677,7 +683,8 @@ def _mesh_dispersion(linear, corners, order, rho, c, pressure):
         return 0.0
     share, axes = np.linalg.eigh(second/np.trace(second))
     share = np.sqrt(np.maximum(share, 0))
-    cells = np.unique(np.linspace(0, len(volume) - 1, _JUDGED_CELLS).astype(int))
+    cells = np.arange(len(volume)) if part is None else np.flatnonzero(part)
+    cells = cells[np.unique(np.linspace(0, len(cells) - 1, _JUDGED_CELLS).astype(int))]
     x, grad, passed, c = linear.nodes[linear.tets[cells]], grad[cells], passed[cells], c[cells]
     if not passed.sum() > 0:
         return 0.0
@@ -699,28 +706,57 @@ def _mesh_dispersion(linear, corners, order, rho, c, pressure):
     return float(np.sum(passed*lead/len(signs)/2/c**(2*order))/passed.sum())
 
 
-def _phase_errors(pressure, dt, travelled, dispersion, order):
-    """Two functions: the part of the pressure (T, N) that the time step, and the part that the cells put in error after
-    ``travelled`` s, each by a factor on the step or on the cell size.
-
-    The trapezoidal rule gives a wave of angular frequency w the frequency 2 atan(w dt/2)/dt, so it lags by
-    (w - that) travelled, about w^3 dt^2 travelled/12; the cells make it lead (_mesh_dispersion). The errors
-    2 sin(phase/2) are averaged in the mean square over the spectrum, a cosine transform in time summed over up to 50
-    nodes: from rest the even extension has no jump.
-    """
+def _spectrum(pressure, dt):
+    """Root mean square (Pa) of the pressure (T, N) over up to 50 nodes, the shares of its energy and their angular
+    frequencies, corrected for the time step: a cosine transform in time, whose even extension has no jump."""
     steps = len(pressure) - 1
-    nodes = np.unique(np.linspace(0, pressure.shape[1] - 1, _JUDGED_NODES).astype(int))
-    energy = np.sum(dct(pressure[:, nodes], type=1, axis=0)**2, axis=1)
+    p = pressure[:, np.unique(np.linspace(0, pressure.shape[1] - 1, _JUDGED_NODES).astype(int))]
+    energy = np.sum(dct(p, type=1, axis=0)**2, axis=1)
     energy[[0, -1]] /= 2
     total = energy.sum()
-    energy[np.cumsum(energy[::-1])[::-1] <= _TAIL*total] = 0    # the far tail a wave leaks when the record cuts it
-    computed = np.pi*np.minimum(np.arange(steps + 1)/steps, 0.98)/dt
-    true = 2*np.tan(computed*dt/2)/dt
+    energy[np.cumsum(energy[::-1])[::-1] <= _TAIL*total] = 0        # the far tail a wave leaks when the record cuts it
+    return (np.sqrt(np.mean(p**2)), energy/total if total > 0 else energy,
+            2*np.tan(np.pi*np.minimum(np.arange(steps + 1)/steps, 0.98)/2)/dt)
+
+
+def _phase_errors(states, dt, order):
+    """Two functions: the largest part of the pressure that the time step, and that the cells put in error, each by a factor
+    on the step or on the cell size.
+
+    states: (pressure (T, N) of one connected part of the mesh in one part of the record, the time its waves have been under
+    way, its _mesh_dispersion). The trapezoidal rule gives a wave of angular frequency w the frequency 2 atan(w dt/2)/dt, so
+    it lags by (w - that) times this time, about w^3 dt^2/12 of it; the cells make it lead. The errors 2 sin(phase/2) are
+    averaged in the mean square over the spectrum. Each counts by the root mean square of its pressure over the largest one of all states.
+    """
+    spectra = [(*_spectrum(pressure, dt), travelled, dispersion) for pressure, travelled, dispersion in states]
+    largest = max(size for size, *_ in spectra)
 
     def part(phase):
-        return float(np.sqrt(np.sum(energy*(2*np.sin(np.minimum(phase, np.pi)/2))**2)/total)) if total > 0 else 0.0
-    return (lambda factor: part((true - 2*np.arctan(true*factor*dt/2)/(factor*dt))*travelled),
-            lambda factor: part(dispersion*factor**(2*order)*true**(2*order + 1)*travelled))
+        return max((size/largest*float(np.sqrt(np.sum(energy*(2*np.sin(np.minimum(phase(*wave), np.pi)/2))**2)))
+                    for size, energy, *wave in spectra), default=0.0) if largest > 0 else 0.0
+    return (lambda factor: part(lambda w, travelled, _: (w - 2*np.arctan(w*factor*dt/2)/(factor*dt))*travelled),
+            lambda factor: part(lambda w, travelled, b: b*factor**(2*order)*w**(2*order + 1)*travelled))
+
+
+def _wave_states(linear, corners, order, rho, c, pressure, dt, label, stored, lost):
+    """The states that _phase_errors judges. Every connected part of the mesh by itself (label: that of each node); where faces
+    absorb, each part of the record (up to ten, of at least four mean periods) by itself too, so that energy absorbed early does not hide waves that stay. A wave is
+    under way since the start, or for the mean time in which the faces take the energy: stored over lost, (T, parts) J and W."""
+    states, steps = [], len(pressure) - 1
+    for k in range(stored.shape[1]):
+        nodes = slice(None) if stored.shape[1] == 1 else np.flatnonzero(label == k)
+        cells = None if stored.shape[1] == 1 else label[corners[:, 0]] == k
+        dispersion = _mesh_dispersion(linear, corners, order, rho, c, pressure, cells)
+        count = 1
+        if np.any(lost[:, k]):
+            _, energy, frequency = _spectrum(pressure[:, nodes], dt)
+            count = int(np.clip(energy @ frequency*steps*dt/(2*np.pi*_WINDOW_PERIODS), 1, min(_WINDOWS, steps)))
+        for window in np.array_split(np.arange(steps), count):
+            taken = lost[window + 1, k].sum()
+            elapsed = (window[-1] + 1)*dt
+            states.append((pressure[window[0]:window[-1] + 2, nodes],
+                           min(elapsed, stored[window + 1, k].sum()/taken) if taken > 0 else elapsed, dispersion))
+    return states
 
 
 def _report_drift(lag, lead, dt, order):
@@ -804,23 +840,25 @@ def solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time, ini
     pressure = np.empty((len(times), n))
     energy = np.empty(len(times))
     pressure[0] = p
-    absorbed = 0.0
+    parts, label = connected_components(m_mat, directed=False)
+    stored, lost, start = np.zeros((len(times), parts)), np.zeros((len(times), parts)), p
     energy[0] = 0.5 * p @ (m_mat @ p)
     for i in range(1, len(times)):
         rhs = keep @ p - k_mat @ phi + 0.5 * (load[i] + load[i - 1]) + constant
         p_new = lu.solve(rhs)
         phi = phi + 0.5 * dt * (p + p_new)
+        middle = 0.5 * (p + p_new)
+        lost[i] = np.bincount(label, middle * (c_mat @ (middle - start)), parts)           # what the scheme damps
         p = p_new
         pressure[i] = p
-        energy[i] = 0.5 * p @ (m_mat @ p) + 0.5 * phi @ (k_mat @ phi)
-        absorbed += p @ (c_mat @ p)
+        inertia, spring = m_mat @ p, k_mat @ phi
+        energy[i] = 0.5 * p @ inertia + 0.5 * phi @ spring
+        stored[i] = np.bincount(label, 0.5 * (p * inertia + phi * spring), parts)
     if not np.all(np.isfinite(pressure)):
         raise ValueError("the transient acoustic solve produced non-finite values")
-    # a wave is delayed as long as it stays: the record, or the mean time until the absorbing faces have taken it
-    travelled = min(times[-1] - times[0], energy.sum()/absorbed if absorbed > 0 else np.inf)
     corners = linear.tets if quad is None else quad.tets[:, :4]
-    dispersion = _mesh_dispersion(linear, corners, order, rho, c, pressure)
-    _report_drift(*_phase_errors(pressure, dt, travelled, dispersion, order), dt, order)
+    states = _wave_states(linear, corners, order, rho, c, pressure, dt, label, stored, lost)
+    _report_drift(*_phase_errors(states, dt, order), dt, order)
     for array in (times, pressure, energy):
         array.flags.writeable = False
     return AcousticTransient3DResult(time=times, acoustic_pressure=pressure, acoustic_energy=energy)
