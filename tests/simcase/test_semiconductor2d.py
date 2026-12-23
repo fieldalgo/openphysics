@@ -487,6 +487,16 @@ def one_tag_on_two_segments():
     return tree
 
 
+def floating_silicon():
+    """The MOS strip with a second oxide between the near and far silicon: the near part touches no ohmic contact."""
+    tree = mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [-1.0])
+    tree["geometry"]["components"]["dev"]["features"].append(
+        {"name": "barrier", "type": "rect", "x": 2.1e-7, "y": 0, "w": 5e-8, "h": 1e-9, "material": "sio2",
+         "element_size": "1e-08 m"})
+    tree["physics"]["dev"]["insulator_regions"] = ["oxide", "barrier"]
+    return tree
+
+
 REFUSALS = {
     "statistics": (lambda: edit(pn(), P + ["statistics"], "fermi_dirac"), "E-STATISTICS", "physics.dev.statistics"),
     "heterojunction": (heterojunction, "E-HETEROJUNCTION", "materials.si2.intrinsic_carrier_concentration"),
@@ -500,6 +510,7 @@ REFUSALS = {
                      "physics.dev.contacts"),
     "side_named_partial_segment": (side_named_pad, "E-CONTACT-SPAN", "geometry.components.dev.boundary_tags"),
     "one_tag_on_two_segments": (one_tag_on_two_segments, "E-CONTACT-SPAN", "geometry.components.dev.boundary_tags"),
+    "floating_semiconductor": (floating_silicon, "E-CONTACT-MATERIAL", "physics.dev.contacts"),
     "empty_voltage_list": (lambda: strip(1e22, 1e22, volts=[]), "E-VALUE-FORM", "physics.dev.contacts.anode.voltage"),
     "polygon": (lambda: edit(pn(), F + [0], {"name": "n_side", "type": "polygon", "material": "si",
                                              "points": [[1e-6, 0], [2e-6, 0], [2e-6, 1e-8]]}),
