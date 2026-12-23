@@ -11,6 +11,9 @@ work runs serially. Every result is bit-for-bit the same at any thread count.
 OPENPHYSICS_GALERKIN_THREADS=4 python my_heat_model.py
 ```
 
+The BLAS library under NumPy and SciPy has threads of its own, set by other variables:
+[BLAS threads](../../guide/execution-paths.md#blas-threads).
+
 ## What runs on threads
 
 - **3D P1 assembly on large meshes.** Above 131,072 tetrahedra, the 3D heat stiffness and mass matrices and

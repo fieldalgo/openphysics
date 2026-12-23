@@ -55,16 +55,25 @@ _OPENMP_THREADS = "OMP_NUM_THREADS"
 
 
 def limit_blas_threads() -> bool:
-    """One BLAS thread for this process and the ones it starts; call it before NumPy is imported.
+    """One BLAS thread for this process and the ones it starts. Call it before NumPy or SciPy is imported.
+
+    Returns whether it set them. After that import it is too late for this process: it warns, changes nothing and
+    returns False. BLAS reads the variables once, and SciPy's own copy may be read later than NumPy's.
 
     The ``simcase`` and Studio commands call it. When other work keeps the processors busy, the BLAS threads of
     a sparse direct solve wait for each other at every small matrix product, and the solve can take many times
     as long. When the environment already has one of the thread variables, OpenMP's included and whatever its
-    value, nothing changes and the result is False. OpenMP's own is never set: other programs read it too.
+    value, nothing changes and the result is False, without a warning. OpenMP's own is never set: other programs read it too.
     ``import simcase`` does not call this.
     """
     import os
+    import sys
     if any(name in os.environ for name in (*_BLAS_THREADS, _OPENMP_THREADS)):
+        return False
+    if "numpy" in sys.modules or "scipy" in sys.modules:
+        import warnings
+        warnings.warn("limit_blas_threads() came after NumPy or SciPy was imported, so the number of BLAS threads is "
+                      "unchanged; call it at the top of the program, before that import", RuntimeWarning, stacklevel=2)
         return False
     os.environ.update(dict.fromkeys(_BLAS_THREADS, "1"))
     return True
