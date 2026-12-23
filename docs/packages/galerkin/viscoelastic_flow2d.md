@@ -1,0 +1,206 @@
+# 2D steady viscoelastic flow (Oldroyd-B, Giesekus)
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/viscoelastic_flow2d.md)
+
+`galerkin.viscoelastic_flow2d` solves steady incompressible flow of a viscoelastic fluid in 2D, per metre of depth, in SI
+units, on the Taylor–Hood triangles of [`galerkin.stokes`](stokes.md) (quadratic velocity, linear pressure), with
+the polymer stress in log-conformation form:
+
+```text
+rho (u . grad) u - div(2 eta_s eps(u)) - div(tau_p) + grad p = f,     div u = 0
+tau_p = (eta_p / lambda) (c - I),     lambda c^nabla + P(c) = 0
+Oldroyd-B: P(c) = c - I;     Giesekus: P(c) = (c - I) + alpha (c - I)^2,   0 < alpha <= 1/2
+```
+
+`c` is the conformation tensor (dimensionless, symmetric positive definite), `c^nabla` its upper-convected
+derivative, `eta_s` the solvent viscosity, `eta_p` the polymer viscosity, `lambda` the relaxation time and
+`alpha` the Giesekus mobility factor. The unknown is `Psi = log c`, so `c = exp(Psi)` stays positive definite.
+`rho = 0` is creeping flow. Steady only; one model on the whole mesh.
+
+```python
+from galerkin.viscoelastic_flow2d import OldroydB, channel_inflow_conformation, solve_viscoelastic_flow
+
+model = OldroydB(polymer_viscosity=0.41, relaxation_time=0.3)
+inflow = channel_inflow_conformation(model, solvent_viscosity=0.59, width=4.0, mean_velocity=1.0,
+                                     wall_coordinate=-2.0)
+result = solve_viscoelastic_flow(mesh, model=model, solvent_viscosity=0.59, mass_density=0.0,
+                                 prescribed_velocity={"inlet": inlet, "bottom": (0.0, 0.0), "top": (0.0, 0.0),
+                                                      "cylinder": (0.0, 0.0)},
+                                 inflow_conformation={"inlet": inflow})
+result.force_per_depth["cylinder"], result.first_normal_stress_difference
+```
+
+## Models and names
+
+| Record | Parameters |
+|---|---|
+| `OldroydB` | `polymer_viscosity` `eta_p` (Pa s, > 0), `relaxation_time` `lambda` (s, > 0) |
+| `Giesekus` | as `OldroydB`, plus `mobility_factor` `alpha` (1, `0 < alpha <= 1/2`) |
+
+`solvent_viscosity` `eta_s` (Pa s, > 0) is a solve argument. **The total (zero-shear) viscosity is
+`eta_0 = eta_s + eta_p`**, and `beta = eta_s / eta_0`: a user moving from a Newtonian solver splits that solver's
+`dynamic_viscosity` into the two, rather than adding `eta_p` to it. `eta_s = 0` (the upper-convected Maxwell
+model) is refused: the DEVSS-G stabilization below is not validated without a solvent. `mobility_factor` is the
+dimensionless Giesekus alpha, not a carrier mobility (galerkin's semiconductor `electron_mobility` is in
+m²/(V s)). Above `alpha = 1/2` the steady Giesekus shear stress is not monotone in the shear rate and is refused.
+The Weissenberg number of a solve is reported as `weissenberg_number` (below).
+
+## Inputs
+
+| Argument | Meaning |
+|---|---|
+| `model` | an `OldroydB` or `Giesekus` record |
+| `solvent_viscosity` | `eta_s` in Pa s, > 0; required |
+| `mass_density` | `rho` in kg/m³, `>= 0` (`0`: creeping flow); required |
+| `prescribed_velocity`, `traction`, `body_force_density`, `element_order` | as in [`solve_stokes`](stokes.md); `element_order` must be 2 |
+| `inflow_conformation` | `{tag: c}`: a constant symmetric positive definite 2x2 or a callback `(x, y) -> (..., 2, 2)`, dimensionless, required on every prescribed-velocity tag with inflow (`u . n < 0` at a vertex of one of its edges, from the prescribed values) and refused on any other tag; a missing tag is refused by name |
+| `initial_state` | `None` (the Stokes start with `eta_0`, then continuation in `lambda`) or a previous `ViscoelasticFlowResult` on the same mesh and model class (continuation by the user from its relaxation time) |
+| `coordinate_system` | `"cartesian"` only; `"axisymmetric"` is refused (the hoop terms of the conformation equation are not implemented) |
+
+The constitutive equation is hyperbolic: the conformation is set where fluid enters and nowhere else (not on
+walls or outflow). `channel_inflow_conformation(model, *, solvent_viscosity, width, mean_velocity,
+wall_coordinate=None)` gives the exact fully developed conformation of planar Poiseuille flow along x between the
+walls `y = wall_coordinate` and `wall_coordinate + width` (m; `None` is 0 m) with the given mean velocity (m/s):
+Oldroyd-B in closed form, Giesekus from the closed form of steady Giesekus shear with the wall shear rate a root of
+the mean velocity. A traction boundary through which fluid enters has no inflow condition for the conformation:
+after the solve, a traction tag with `u . n < 0` at a vertex is refused by name (a `ValueError`).
+
+JAX and PyTorch values are refused (`TypeError`), as are text quantities.
+
+## Solution
+
+Discretization (registered): Taylor–Hood P2/P1 for velocity and pressure with the 36-point rule, boundary
+conditions, gauge and inf-sup refusals of `galerkin.stokes`; `Psi` continuous P1 (three components) with SUPG,
+`tau_s = ((2 |u| / h)^2 + lambda^-2)^(-1/2)` per triangle (`|u|` the speed at its centroid, `h` its longest edge),
+frozen within a Newton step; DEVSS-G: a continuous P1 projection `G` of `grad u` (four components) with the added
+viscosity `eta_a = eta_p`, in the momentum equation as `int 2 eta_a eps(u):eps(v) - int eta_a (G + G^T):grad v`
+and in place of `grad u` in the constitutive equation. The steady log-conformation equation is used in the closed
+form
+
+```text
+u . grad Psi = Dlog(c)[G c + c G^T] - S(Psi) / lambda
+S = I - exp(-Psi)  (Oldroyd-B),   plus alpha (exp(Psi) - 2 I + exp(-Psi))  (Giesekus)
+```
+
+(`Dlog(c)[c^k] = c^(k-1)` for the commuting powers of `c`), with `Dlog(exp Psi)[H]` written in `Psi` itself
+through the spectral projectors of a symmetric 2x2 matrix: no eigen-decomposition of `grad u`, smooth through
+equal eigenvalues, and `exp(Psi) - I`, `exp(-Psi) - I` without cancellation (series in the squared half-spread of
+the eigenvalues). Natural (traction) boundaries carry the total stress, `-p I + 2 eta_s eps(u) + tau_p` plus the DEVSS-G term. `Psi` is held strongly (Dirichlet) at every P1 vertex of the edges of the inflow tags, the corners shared with walls included; neither the constitutive equation nor SUPG acts on those vertices.
+
+The coupled system is solved by Newton's method with its exact matrix: analytic blocks for the linear and bilinear
+terms, and complex-step derivatives of the pointwise matrix functions of `Psi` (exact to rounding; the functions are
+analytic). A step is halved while the normalized residual does not fall by `1 - 1e-4 s` (at most 10 halvings).
+Continuation in `lambda` from the Stokes start: stages `lambda k / 4`, `k = 1..4`; a failed stage halves the step,
+down to `lambda / 64`; at most 30 Newton steps per stage, a stage stops after 5 steps in a row that each reduce the
+residual by less than the factor 0.9. The held inflow `Psi` follows the stage. The tolerance is a normalized
+residual of `1e-10`: momentum, continuity, the gauge, the constitutive rows and the `G` projection are each divided
+by their own scale (the sums of the absolute values of their terms), and the largest ratio is taken. The linear
+solves are sparse LU (SuperLU, COLAMD) with two refinement steps.
+
+If Newton fails at a stage after at least one stage converged, `ViscoelasticConvergenceError` (a `RuntimeError`)
+names **the high-Weissenberg-number problem**: a steady solution may not exist, or not be resolved, at that
+Weissenberg number on that mesh. It carries `history` (every normalized residual), `stages` (the relaxation times
+tried) and `last_converged_relaxation_time`; no partial result is returned. If the first stage already fails, the
+same error has a plain message.
+
+**Cost.** One Newton step costs one sparse LU of the coupled system (about 8 unknowns per vertex). Measured on one
+thread: the cylinder mesh C1 (3,154 triangles) 1.4 s per factorization and about a minute per solve from the Stokes
+start; C2 (10,040) 5 minutes and 1.8 GB; C3 (23,071) 18 minutes and 3.3 GB (Oldroyd-B, Wi 0.3, 23 Newton steps).
+About 30,000 triangles is the practical limit of the direct solver.
+
+## Results
+
+`ViscoelasticFlowResult` (frozen, read-only arrays, `.units`):
+
+| Field | Shape | Unit / meaning |
+|---|---|---|
+| `mesh`, `model` | | a copy of the solved mesh; the model record |
+| `velocity`, `edges`, `pressure` | as `StokesResult` | m/s, node pairs, Pa |
+| `conformation`, `log_conformation` | `(N, 2, 2)` | 1, `c` and `Psi` at the vertices |
+| `polymer_stress` | `(N, 2, 2)` | Pa, `tau_p` |
+| `first_normal_stress_difference` | `(N,)` | Pa, `tau_p,xx - tau_p,yy` |
+| `velocity_gradient_projection` | `(N, 2, 2)` | 1/s, `G` (`[c, d] ~ du_c/dx_d`) |
+| `volumetric_flow_rate_per_depth`, `wall_shear_stress` | dicts | as `StokesResult`; the wall stress is solvent plus polymer |
+| `force_per_depth` | `{tag: (2,)}` | N/m, the force of the fluid on each prescribed-velocity tag from the consistent reaction of the full discrete momentum residual |
+| `devss_force_per_depth` | `{tag: (2,)}` | N/m, the DEVSS-G term's share of `force_per_depth` |
+| `weissenberg_number` | float | 1, `lambda` times the largest shear rate `sqrt(2 eps:eps)` at the quadrature points |
+| `newton_residuals`, `iteration_count`, `continuation` | | every normalized residual, their number, the relaxation times solved (s) |
+
+**The force includes the DEVSS-G term.** The consistent reaction contains `eta_a (2 eps(u) - (G + G^T))`, which is
+zero only in the limit `G = grad u`; `devss_force_per_depth` reports its share. On the cylinder meshes it is at
+most 0.018 N/m of a drag of about 120–132 N/m (C1, Wi 1e-6; 0.003 on C3).
+
+## Validation
+
+Pre-registered (2026-12-23) with three amendments (A1–A10; amendment 2 for the V2 velocity; amendment 3 for V8,
+V1 (a), V1 (b), V2 and the injection checks); criteria are not loosened afterwards, a missed gate keeps its verdict,
+and "post hoc" marks anything decided after a result it concerns was seen. Linux, Python 3.12.3, one thread,
+`OPENBLAS_CORETYPE=Haswell` (the pinned values also under SkylakeX).
+
+| Gate | Check | Result |
+|---|---|---|
+| V1 (a) | Oldroyd-B channel, lambda = 1e-6 s, ny 16: velocity and pressure within 1e-10 of `solve_stokes` with eta_0 | velocity 5.2e-11, met; pressure 1.16e-8, **registered, not met** (the P1 Psi error in tau_p,xx of the exact outlet traction, O(Wi h²)) |
+| V1 (a), amendment 3 | the same at lambda = 1e-8 s, ny 32 | velocity 2.5e-11, met; pressure 5.47e-10, **registered, not met** (does not fall with lambda: the inflow is given as c, so log c at the inlet keeps a rounding error of about 1e-16 that eta_p/lambda amplifies; post hoc, imposing the exact log c at the inflow lowers it to 1.19e-10, still above the bound, and leaves lambda 1e-6 unchanged) |
+| V1 (b) | cylinder C1: d(Wi) = max \|u(Wi) − u(1e-6)\| / max \|u(1e-6)\| at Wi 1e-4, 1e-3, 1e-2; slope ≥ 1.8 and d(1e-4) ≤ 1e-8 | d = 8.1e-6, 8.2e-5, 8.1e-4, slope 1.00, **registered, not met** (the departure is O(Wi), coefficient 0.081) |
+| V1 (b), amendment 3 | slope between Wi 1e-3 and 1e-2 ≥ 1.8; a = d(1e-4)/1e-4 falls from C1 to C2 | slope 0.997, **registered, not met**; a = 0.0811 (C1), 0.0793 (C2): falls, as h^0.02 with h the cylinder-surface edge length (2πR/95, 2πR/240) |
+| V1 (c) | C3: K(0.01)/K(1e-6) − 1 in [−3e-4, −0.5e-4] | −1.83e-4, met |
+| V1 (e) | lid cavity, Wi 1e-6, n = 8, 16, 32: e(n) against `solve_stokes` falls, last order ≥ 1.8 | 4.35e-7, 8.71e-7, 1.74e-6 (order −1.0), **registered, not met**: the gate's premise (amendment 1: the P1-stress limit differs from Taylor–Hood Stokes) does not hold here. With eta_a = eta_p and the symmetric DEVSS-G term, Psi = lambda (G + G^T) + O(lambda²) in P1 cancels the G term, so the Wi → 0 limit is the Taylor–Hood Stokes solution to O(Wi); what is left is the O(Wi) departure at the lid corners, growing like 1/h (post hoc analysis) |
+| V1 (e), cylinder report | K(1e-6) against `solve_stokes`'s K on C1, C2, C3 | 132.19419 / 132.19419, 132.33261 / 132.33261, 132.34477 / 132.34477 (equal to 1e-11 relative) |
+| V2 | Oldroyd-B channel, Wi_wall 0.5, 2, 5, rho 0 and 10, ny 8–32 (amendment 2): e_u falls, last order ≥ 1.8, e_u(32) ≤ 3 e_I(32); N1 ≤ 3 e_I, falling, order ≥ 1.8; amendment 3: N1, e_u ≤ 1e-2 and the pressure e_p(32) ≤ 3 e_I(32), ≤ 1e-2, falling | e_u(32) 2.1e-6, 6.3e-5, 2.2e-4 (orders 2.4, 2.1, 2.1; e_u / e_I ≤ 0.03); N1 7.2e-4, 6.7e-4, 1.0e-3; e_p(32) 2.0e-4, 5.2e-4, 3.4e-3; met (amendment 2: a bound set after the reviewer saw blind values, the A2 numbers came from a one-dimensional prototype, withdrawn) |
+| V3 | Giesekus channel, alpha 0.1, 0.3, 0.5, Wi_wall 0.5, 2, 5, beta 0.59 and 1/9, ny 32: velocity and flow rate ≤ 1e-4, wall shear ≤ 1e-3, N1 and N2 ≤ 3 e_I, all falling | 15 of 18 cases met; **registered, not met**: alpha 0.1, Wi 0.5, N2 4.64e-3 > 3.51e-3 (beta 0.59) and 5.01e-3 > 3.29e-3 (beta 1/9); alpha 0.1, Wi 5, beta 1/9, velocity 2.13e-4 > 1e-4 (N2 is small at alpha 0.1, N2/N1 ≈ −alpha/2; the velocity error falls with order 2.1) |
+| V4 | planar extension patch, Oldroyd-B lambda e 0.1, 0.25, 0.45, Giesekus alpha 0.3 at 0.25, 1, 4: c and u within 1e-12 | ≤ 5.7e-15 and ≤ 6.7e-16, met |
+| V5 | Newton matrix against central differences (distinct, nearly equal, equal eigenvalues), ≤ 1e-6 | ≤ 2.0e-10, met |
+| V6 (a) | C3 drag against Knechtges et al. (2014) M5, ≤ 1e-3 (2e-3 at Wi 0.7) | 1.6e-4, 9.2e-5, 4.6e-4, 5.2e-4, 2.8e-4 at Wi 0.1, 0.3, 0.5, 0.6, 0.7, met |
+| V6 (b) | the error falls C1 → C2 → C3 at every Wi unless below 2e-4 at the coarser level | met at Wi 0.1, 0.3, 0.6, 0.7; Wi 0.5 **registered, not met** (C2 4.10e-4, C3 4.62e-4) |
+| V6 (c) | C1, Wi 0.3, within 5e-3 | 4.6e-5, met |
+| V7 | Giesekus cylinder on C3 against Becker et al. (2023) Table 3, M3, ≤ 1e-3 (2e-3 at Wi 0.7); beta = 0.59 confirmed in their section 5.1.1 | alpha 0.01: 1.8e-4, 3.1e-5, 2.3e-4, 2.2e-4; alpha 0.1: 1.5e-4, 1.1e-4, 7.8e-5, 5.2e-5 at Wi 0.1, 0.3, 0.5, 0.7; met at the registered rho = 0. Becker et al. used rho = 1 kg/m³, a difference in conditions; post hoc, the same chains at rho = 1 kg/m³ raise K by 1.8e-3, 2.4e-3, 2.9e-3, 3.2e-3 (alpha 0.01) and 1.6e-3, 7.2e-4, 2.5e-4, 8.7e-5 (alpha 0.1) at Wi 0.1, 0.3, 0.5, 0.7, away from the published values |
+| V8 | 4:1 contraction, beta 1/9, half domain ≤ 30k triangles, L_c against Niethammer et al. M5 within 0.02 (0.03 at Wi 1.5), decreasing; length check ≤ 0.005 | amendment 3 (L_c on the upstream horizontal wall; definition changed after the values were seen): definition check (Newtonian, `solve_stokes`) 1.496; L_c 1.446, 1.368, 1.274 at Wi 0.5, 1.0, 1.5 (references 1.445, 1.367, 1.275), decreasing; length check 0.0018; met. On the registered vertical wall: 2.981, 2.958, **registered, not met** (the wrong wall for the published length). References at Re = 0.01, solved at rho = 0 |
+| V9 (a) | C1, target Wi 3.0: raises naming the high-Weissenberg-number problem, last converged < 3.0 s, from a failed stage | refused; last converged 1.828 s, failing stage 1.875 s; met |
+| V9 (b) | report: extension patch with inflow I at lambda e = 0.75 | converged; largest c_xx 19.08 |
+| V9 (d) | C2 converges at Wi 0.7, K within 5e-3 of 117.3157 | 117.2607 (4.7e-4), met |
+| V10 | blind scikit-fem implementation, same mesh and rule, ≤ max(1e-9, 10 floors): Giesekus channel; Oldroyd-B cylinder C1, Wi 0.3 | channel: velocity 4.1e-6, pressure 1.1e-4, Psi 8.2e-6; cylinder: 1.6e-3, 1.1e-3, 3.3e-3 (drag 2.3e-5); **registered, not met**: the registration left the DEVSS-G form open, and the blind code used the gradient form eta_a (grad u − G):grad v, this engine the symmetric form |
+| V10b (post hoc) | the same against blind records solved with the symmetric form, after the weak form was defined | channel 1.5e-15, 4.4e-14, 4.0e-15; cylinder 4.9e-13, 2.1e-12, 3.1e-12 (drag 5.3e-15); met |
+| A5 | a traction boundary with backflow is refused by name | met |
+
+On the V10 channel mesh, the choice of the element size h in the stabilization moves the solution by up to 1e-4 in
+pressure (5e-4 in log-conformation); this is part of the discretization error.
+
+**The DEVSS-G share of the drag** (A8): 0.018 N/m on C1 at Wi 1e-6 and −0.026 at Wi 0.7; 0.0011 on C3 at Wi 0.3 and
+−0.0048 at Wi 0.7, of a drag of 117–132 N/m.
+
+**Injections** (each run once on a scratch copy; amendment 3 added a direct check for j5, j6, j9, j10):
+| Injection | Gate run | Outcome |
+|---|---|---|
+| j1 rotation terms dropped | V2 | all six cases fail (velocity order 0.01) |
+| j2 tau_p halved | V2 | all six fail (N1 error 0.5) |
+| j3 plain exp for exp(±Psi) − I | V1 (a) at lambda 1e-6 and 1e-8 | both fail: Newton stops at a residual floor 1.7e-11 and 2.0e-9 |
+| j4 Giesekus term halved | V3 | all 18 fail |
+| j5 SUPG removed | direct check; V6 (c) | direct check fails (constitutive residual 0.65); V6 (c) not discriminating (7.0e-5) |
+| j6 DEVSS-G removed | direct check | fails (momentum residual 0.36); V8 not run with it (cost) |
+| j7 matrix-function tangent dropped | V5 | all four fail |
+| j8 inflow conformation I on the cylinder | V6 (c) | not discriminating (drag unchanged to 1e-12: the inlet is 14 R upstream) |
+| j9 force from the surface integral | direct check; V6 (c) | direct check fails (3.0e-3); V6 (c) not discriminating (1.7e-3 < 5e-3) |
+| j10 continuation disabled | direct check | fails (stages (lambda,)); V6 at Wi 0.7 not run with it |
+| j11 last iterate returned | V9 (a), V9 (b) | V9 (a) fails (no error raised); V9 (b) not discriminating (it converges) |
+| j12 stored record changed by 1e-7 at one value | V10, V10b | the record hash refuses it; with the hash recomputed, V10b fails and the pinned V10 does not |
+| j13 no step halving | V9 (d) | not discriminating (no stage fails on the chain to Wi 0.7) |
+
+The tests are `tests/galerkin/test_viscoelastic_flow2d_*.py`, `test_log_conformation.py` and
+`test_crosscheck_skfem_viscoelastic_flow2d.py`; the cylinder, contraction and V7 tests are slow. Where a gate is not
+met the test records "registered, not met" and pins the measured value (labelled post hoc).
+
+## Limitations
+
+- **Steady, planar, single mode.** No transient (start-up) flow, axisymmetric or 3D form, multi-mode spectra, PTT,
+  FENE-P or UCM (`eta_s = 0`), no Giesekus `alpha > 1/2`, no temperature dependence, no free surfaces, no
+  discontinuous stress elements.
+- **The high-Weissenberg-number problem.** Above about Wi 0.7 on the cylinder the wake stress is not mesh-converged
+  in any of the published studies and steady solutions are not found beyond about 0.9–1.0; the solver refuses
+  rather than return an unconverged state. A coarse mesh can still converge to a steady state where none exists.
+- **The wake stress** is not validated: only the drag is (it converges much faster than the stress along the rear
+  centre line).
+- **Direct solver only:** about 30,000 triangles is the practical limit (memory and time above).
+- **The inflow conformation is the user's:** a wrong inflow state looks like a solver error.
+  `channel_inflow_conformation` gives the fully developed channel state.
+- **Not verified here:** macOS and Windows (left to the platform runs); the SkylakeX core type was checked for the
+  pinned values only.
