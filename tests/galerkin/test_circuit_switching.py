@@ -457,10 +457,10 @@ def test_w17_alternating_states_warn_once_by_name():
 def test_long_uniform_grids_are_accepted():
     """On 20,000 steps the instants' own rounding exceeds 1e-12 of a step; an uneven grid stays refused."""
     time = np.arange(20001)*1e-7
-    assert cec._times(time)[1] == 1e-7
+    assert cec.checked_times(time)[1] == 1e-7
     time[7] += 1e-12
     with pytest.raises(ValueError, match="uniformly spaced"):
-        cec._times(time)
+        cec.checked_times(time)
 
 
 def test_switch_result_records_its_states():

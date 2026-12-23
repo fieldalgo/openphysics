@@ -17,7 +17,7 @@ from scipy.sparse.csgraph import connected_components
 
 from . import _hex_elements as _cells
 from . import _spd_solve
-from ._elasticity3d import (_CORRECTION_LIMIT, _REACH_LIMIT, _check_constraints, _check_parts_held, _factor,
+from ._elasticity3d import (CORRECTION_LIMIT, REACH_LIMIT, check_constraints, check_parts_held, factor_operator,
                             constrained_dofs, elastic_moduli, load_vector, refuse_mechanical_text, solid_components,
                             support_reach)
 from ._heat_balance import balance_decision
@@ -272,6 +272,10 @@ class QuadraticHexMesh3D:
         edges = rows(self.edges, faces[:, [[0, 1], [1, 2], [2, 3], [3, 0]]].reshape(-1, 2)).reshape(-1, 4)
         return np.column_stack([faces, n + edges, n + len(self.edges) + rows(self._faces, faces)])
 
+    def outward_boundary_faces(self):
+        """(F, 9) the exterior faces of ``linear_mesh.outward_boundary_faces()`` with their edge and face nodes."""
+        return self._lift(self.linear_mesh.outward_boundary_faces())
+
     @property
     def num_nodes(self):
         return len(self.nodes)
@@ -456,7 +460,7 @@ def solve_steady_heat_hex_3d(mesh, *, thermal_conductivity, prescribed_temperatu
     source = region_property(view, 0.0 if heat_source_density is None else heat_source_density,
                              "heat_source_density", positive=False)
     n, cells = mesh.num_nodes, mesh.hexes
-    outside = linear.outward_boundary_faces() if order == 1 else mesh._lift(linear.outward_boundary_faces())
+    outside = mesh.outward_boundary_faces()
     prescribed = prescribed_nodes(view, outside, prescribed_temperature)
     fixed = np.array(sorted(prescribed), dtype=int)
     is_fixed = np.zeros(n, dtype=bool)
@@ -512,7 +516,7 @@ def solve_steady_heat_hex_3d(mesh, *, thermal_conductivity, prescribed_temperatu
             np.add.at(outward, faces, -value * (area @ basis))
         else:
             local = value * np.einsum("fq,qa,qb->fab", area, basis, basis, optimize=True)
-            robin = robin + _cells._assembled(faces, local, 1, n)
+            robin = robin + _cells.assembled_blocks(faces, local, 1, n)
             exchanges.append((faces, local, ambient))
     stiffness = conduction + robin
     if not (np.all(np.isfinite(stiffness.data)) and np.all(np.isfinite(generated - outward))):
@@ -553,7 +557,7 @@ def solve_steady_heat_hex_3d(mesh, *, thermal_conductivity, prescribed_temperatu
             return temperature, rise, offset, residual, reaction, convective, error
 
         if n - len(fixed) > _spd_solve.ITERATIVE_ABOVE:
-            rise = _spd_solve.iterate_dirichlet(stiffness, rhs, values, correction_limit=_CORRECTION_LIMIT)
+            rise = _spd_solve.iterate_dirichlet(stiffness, rhs, values, correction_limit=CORRECTION_LIMIT)
             if rise is not None:
                 try:
                     return finish(rise)
@@ -652,10 +656,10 @@ def solve_elasticity_hex_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_d
     linear, order, view = _solver_mesh(mesh, "solve_elasticity_hex_3d")
     _, _, shear, lame = elastic_moduli(view, youngs_modulus, poisson_ratio)
     held = constrained_dofs(view, prescribed_displacement, allow_rigid_modes=True)
-    components = _check_constraints(view, held, None)
+    components = check_constraints(view, held, None)
     parts, part_of = _face_parts(linear)
     if parts != components:
-        _check_parts_held(view, held, None, solid_components(view)[1], part_of)
+        check_parts_held(view, held, None, solid_components(view)[1], part_of)
     n, cells, corners = mesh.num_nodes, mesh.hexes, linear.nodes[linear.hexes]
     if order == 1:
         distortion = _cells.bending_distortion(corners)
@@ -697,10 +701,11 @@ def solve_elasticity_hex_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_d
         operator, load = rows[:, free].tocsc(), applied.ravel()[free] - rows[:, supports] @ solution[supports]
         if not (np.all(np.isfinite(operator.data)) and np.all(np.isfinite(load))):
             raise ValueError("elastic stiffness or prescribed displacement load exceeds floating-point range")
-        if len(free) > _spd_solve.ITERATIVE_ABOVE and support_reach(mesh.nodes, supports) <= _REACH_LIMIT:
-            solver = _spd_solve.RepeatedSolve(operator, lambda: _factor(operator), correction_limit=_CORRECTION_LIMIT)
+        if len(free) > _spd_solve.ITERATIVE_ABOVE and support_reach(mesh.nodes, supports) <= REACH_LIMIT:
+            solver = _spd_solve.RepeatedSolve(operator, lambda: factor_operator(operator),
+                                              correction_limit=CORRECTION_LIMIT)
         else:
-            solver = _factor(operator)
+            solver = factor_operator(operator)
         solution[free] = solver.solve(load)
     displacement = solution.reshape(n, 3)
     residual = (stiffness @ solution).reshape(n, 3) - applied

@@ -110,8 +110,9 @@ class _Element:
         if distinct and self.positive == self.negative:
             raise ValueError(f"{self.name!r} has both terminals on node {self.positive!r}")
 
-    def _store(self, field, value):
-        object.__setattr__(self, field, value)
+
+def _store(element, field, value):
+    object.__setattr__(element, field, value)
 
 
 @dataclass(frozen=True)
@@ -125,7 +126,7 @@ class Resistor(_Element):
 
     def __post_init__(self):
         self._terminals()
-        self._store("resistance", _number(self.resistance, f"resistance of {self.name!r}", positive=True))
+        _store(self, "resistance", _number(self.resistance, f"resistance of {self.name!r}", positive=True))
 
 
 @dataclass(frozen=True)
@@ -139,7 +140,7 @@ class Inductor(_Element):
 
     def __post_init__(self):
         self._terminals()
-        self._store("inductance", _number(self.inductance, f"inductance of {self.name!r}", positive=True))
+        _store(self, "inductance", _number(self.inductance, f"inductance of {self.name!r}", positive=True))
 
 
 @dataclass(frozen=True)
@@ -155,9 +156,9 @@ class Capacitor(_Element):
 
     def __post_init__(self):
         self._terminals()
-        self._store("capacitance", _number(self.capacitance, f"capacitance of {self.name!r}", positive=True))
+        _store(self, "capacitance", _number(self.capacitance, f"capacitance of {self.name!r}", positive=True))
         if self.electric_potential is not None:
-            self._store("electric_potential", _number(self.electric_potential, f"electric_potential of {self.name!r}",
+            _store(self, "electric_potential", _number(self.electric_potential, f"electric_potential of {self.name!r}",
                                                       positive=False))
 
 
@@ -173,7 +174,7 @@ class VoltageSource(_Element):
 
     def __post_init__(self):
         self._terminals()
-        _transient._signal(self.electric_potential, f"electric_potential of {self.name!r}")
+        _transient.signal_function(self.electric_potential, f"electric_potential of {self.name!r}")
 
 
 @dataclass(frozen=True)
@@ -188,7 +189,7 @@ class CurrentSource(_Element):
 
     def __post_init__(self):
         self._terminals()
-        _transient._signal(self.current, f"current of {self.name!r}")
+        _transient.signal_function(self.current, f"current of {self.name!r}")
 
 
 @dataclass(frozen=True)
@@ -214,7 +215,7 @@ class Diode(_Element):
             value = _number(self.electric_potential, f"electric_potential of {self.name!r}", positive=False)
             if value < 0:
                 raise ValueError(f"electric_potential of {self.name!r} must be a finite number >= 0")
-            self._store("electric_potential", value)
+            _store(self, "electric_potential", value)
 
 
 @dataclass(frozen=True)
@@ -243,15 +244,15 @@ class Switch(_Element):
         if instants.ndim != 1 or (instants.size and instants.dtype.kind not in "iuf") \
                 or not np.all(np.isfinite(instants.astype(float))) or np.any(np.diff(instants) <= 0):
             raise ValueError(f"time of {self.name!r} must be a strictly increasing sequence of finite instants (s)")
-        self._store("time", tuple(float(v) for v in instants))
+        _store(self, "time", tuple(float(v) for v in instants))
         if not isinstance(self.closed, (bool, np.bool_)):
             raise ValueError(f"closed of {self.name!r} must be True or False")
-        self._store("closed", bool(self.closed))
+        _store(self, "closed", bool(self.closed))
 
 
 def _two_resistances(element):
     for field in ("resistance", "blocking_resistance"):
-        element._store(field, _number(getattr(element, field), f"{field} of {element.name!r}", positive=True))
+        _store(element, field, _number(getattr(element, field), f"{field} of {element.name!r}", positive=True))
     if element.resistance >= element.blocking_resistance:
         raise ValueError(f"resistance of {element.name!r} must be smaller than its blocking_resistance")
 
@@ -439,7 +440,7 @@ class CircuitAxisymmetricEddyCurrentResult(ResultSurface):
 
 # -- the coupled system --------------------------------------------------------------------------------------------
 
-class _Branch:
+class Branch:
     """One field branch: the nodal load per unit drive (per A stranded, per V solid), the scale s of its flux
     ``s load^T A`` and, for a solid conductor, its conductance in S (None: stranded)."""
 
@@ -447,10 +448,10 @@ class _Branch:
         self.load, self.scale, self.conductance = load, scale, conductance
 
 
-_times = _transient._times
+checked_times = _transient.checked_times
 
 
-class _FixedField:
+class FixedField:
     """The field operations of the time loop for a mesh that does not move: K A + c M A = M h + load drive.
 
     The loop and the circuit know a field only through this interface (galerkin.circuit_rotating_machine has the other
@@ -507,7 +508,7 @@ class _FixedField:
         return self.energy(change), self.energy(before), largest
 
 
-class _System:
+class CircuitSystem:
     """The unknowns of the circuit (node potentials, then the currents of field branches, voltage sources and
     inductors) and, per step coefficient and position of the field, the small dense matrix."""
 
@@ -683,17 +684,17 @@ def _switch_states(switches, t, dt):
 def _wall_values(mesh, walls, walls_at, axisymmetric):
     """The function (t, dofs) -> wall values; constant walls are evaluated once."""
     if any(callable(v) for v in (walls or {}).values()):
-        return lambda at, dofs: _transient._held(mesh, walls_at, at, axisymmetric, dofs)
+        return lambda at, dofs: _transient.held_values(mesh, walls_at, at, axisymmetric, dofs)
     kept = {}
 
     def held(at, dofs):
         if "values" not in kept:
-            kept["values"] = _transient._held(mesh, walls_at, at, axisymmetric, dofs)
+            kept["values"] = _transient.held_values(mesh, walls_at, at, axisymmetric, dofs)
         return kept["values"]
     return held
 
 
-def _march(system, t, dt, scheme):
+def march_circuit(system, t, dt, scheme):
     """The time loop; returns the field, its rate, the circuit unknowns, the element voltages and currents and the
     record of the states."""
     steps = len(t)
@@ -705,11 +706,11 @@ def _march(system, t, dt, scheme):
     amps = {e.name: np.zeros(steps) for e in system.elements}
     for e in system.capacitors:
         volts[e.name][0] = e.electric_potential or 0.0
-    signals = {e.name: _transient._signal(e.electric_potential, f"electric_potential of {e.name!r}")
+    signals = {e.name: _transient.signal_function(e.electric_potential, f"electric_potential of {e.name!r}")
                for e in system.voltages}
-    signals |= {e.name: _transient._signal(e.current, f"current of {e.name!r}")
+    signals |= {e.name: _transient.signal_function(e.current, f"current of {e.name!r}")
                 for e in system.elements if isinstance(e, CurrentSource)}
-    plan = _transient._steps(t, dt, scheme)
+    plan = _transient.time_steps(t, dt, scheme)
     closed = _switch_states(system.switches, t, dt)
     states = np.zeros((steps, len(system.diodes)), dtype=bool)
     euler = np.zeros(steps, dtype=bool)
@@ -851,7 +852,7 @@ def _warn_alternating(diodes, states, t):
                           CircuitChatterWarning, stacklevel=4)
 
 
-def _circuit_fields(system, t, a, x, volts, amps, record, joule_power, magnetic_energy, work=None):
+def circuit_fields(system, t, a, x, volts, amps, record, joule_power, magnetic_energy, work=None):
     """The circuit part of a result and the step energies, read-only; a turning rotor takes ``work`` (S+1,) J out."""
     def frozen(table):
         return MappingProxyType({name: readonly_copy(values) for name, values in table.items()})
@@ -875,7 +876,7 @@ def _circuit_fields(system, t, a, x, volts, amps, record, joule_power, magnetic_
                 backward_euler_step=readonly_copy(record.euler))
 
 
-def _check_branches(circuit, names):
+def check_branches(circuit, names):
     if not isinstance(circuit, Circuit):
         raise ValueError("circuit must be a galerkin.circuit_eddy_current.Circuit")
     named = [e.name for e in circuit.elements if isinstance(e, FieldBranch)]
@@ -969,15 +970,15 @@ def solve_circuit_eddy_current(mesh, *, time, length, circuit, windings=None, co
     The state at time[0] is rest (A = 0, no currents) with the capacitors at their given voltages; every source and wall
     value acts from the first step.
     """
-    _transient._check_text(time=time, electrical_conductivity=electrical_conductivity,
+    _transient.refuse_text_values(time=time, electrical_conductivity=electrical_conductivity,
                            relative_permeability=relative_permeability,
                            prescribed_magnetic_vector_potential=prescribed_magnetic_vector_potential)
-    _transient._refuse_live(electrical_conductivity=electrical_conductivity,
+    _transient.refuse_live_values(electrical_conductivity=electrical_conductivity,
                             relative_permeability=relative_permeability)
-    t, dt = _times(time)
-    scheme = _transient._scheme(time_integration)
+    t, dt = checked_times(time)
+    scheme = _transient.scheme_name(time_integration)
     length = _number(length, "length", positive=True)
-    zero, walls_at = _transient._walls(prescribed_magnetic_vector_potential)
+    zero, walls_at = _transient.wall_entries(prescribed_magnetic_vector_potential)
     if not zero:
         raise ValueError("a return path is required: flux walls (prescribed_magnetic_vector_potential)")
     problem = _planar_problem(mesh, electrical_conductivity, relative_permeability, conductors, zero)
@@ -985,27 +986,27 @@ def solve_circuit_eddy_current(mesh, *, time, length, circuit, windings=None, co
     both = sorted(set(densities) & set(problem.names))
     if both:
         raise ValueError(f"{both} name both a winding and a conductor")
-    _check_branches(circuit, list(densities) + problem.names)
+    check_branches(circuit, list(densities) + problem.names)
     flux = length if INJECT["linkage_length"] else 1.0
-    branches = {name: _Branch(np.asarray(_assembly.assemble_load(mesh, density)), flux)
+    branches = {name: Branch(np.asarray(_assembly.assemble_load(mesh, density)), flux)
                 for name, density in densities.items()}
     for k, name in enumerate(problem.names):
-        branches[name] = _Branch(problem.load[:, k]/length, length, problem.conductance[k]/length)
+        branches[name] = Branch(problem.load[:, k]/length, length, problem.conductance[k]/length)
     held = _wall_values(mesh, prescribed_magnetic_vector_potential, walls_at, False)
-    system = _System(circuit, branches, lambda load, scale: _FixedField(
+    system = CircuitSystem(circuit, branches, lambda load, scale: FixedField(
         problem.stiffness, problem.mass, problem.free, load, scale, length, held))
-    a, rate, x, volts, amps, record = _march(system, t, dt, scheme)
+    a, rate, x, volts, amps, record = march_circuit(system, t, dt, scheme)
     shape = (len(t), len(problem.names))
     field = np.stack([volts[n] for n in problem.names], axis=1)/length if problem.names else np.zeros(shape)
     current = np.stack([amps[n] for n in problem.names], axis=1) if problem.names else np.zeros(shape)
-    plane = _transient._planar_result(problem, t, a, field, current, rate)
+    plane = _transient.planar_result(problem, t, a, field, current, rate)
     density = plane.current_density + sum(np.outer(amps[n], d) for n, d in densities.items())
     joule, energy = length*plane.joule_power_per_depth, length*plane.magnetic_energy_per_depth
     return CircuitEddyCurrentResult(
         time=plane.time, magnetic_vector_potential=plane.magnetic_vector_potential,
         magnetic_flux_density=plane.magnetic_flux_density, current_density=readonly_copy(density),
         joule_power=readonly_copy(joule), magnetic_energy=readonly_copy(energy),
-        **_circuit_fields(system, t, a, x, volts, amps, record, joule, energy))
+        **circuit_fields(system, t, a, x, volts, amps, record, joule, energy))
 
 
 # -- axisymmetric --------------------------------------------------------------------------------------------------
@@ -1023,27 +1024,27 @@ def solve_circuit_axisymmetric_eddy_current(mesh, *, time, electrical_conductivi
     prescribed_magnetic_vector_potential: {tag: Wb/m, a number or a callback (r, z, t) -> Wb/m} on boundaries with
         r > 0; A_phi = 0 on the axis always.
     """
-    _transient._check_text(time=time, electrical_conductivity=electrical_conductivity,
+    _transient.refuse_text_values(time=time, electrical_conductivity=electrical_conductivity,
                            relative_permeability=relative_permeability,
                            prescribed_magnetic_vector_potential=prescribed_magnetic_vector_potential)
-    t, dt = _times(time)
-    scheme = _transient._scheme(time_integration)
-    zero, walls_at = _transient._walls(prescribed_magnetic_vector_potential)
+    t, dt = checked_times(time)
+    scheme = _transient.scheme_name(time_integration)
+    zero, walls_at = _transient.wall_entries(prescribed_magnetic_vector_potential)
     problem = _axisymmetric.Problem(mesh, electrical_conductivity, relative_permeability, coils, zero)
-    _check_branches(circuit, problem.names)
-    branches = {name: _Branch(problem.loads[:, k], 1.0) for k, name in enumerate(problem.names)}
+    check_branches(circuit, problem.names)
+    branches = {name: Branch(problem.loads[:, k], 1.0) for k, name in enumerate(problem.names)}
     radius = problem.system.nodes[:, 0]
     walls = _wall_values(mesh, prescribed_magnetic_vector_potential, walls_at, True)
 
     def held(at, dofs):
         return np.where(radius[dofs] == 0, 0.0, walls(at, dofs))
-    system = _System(circuit, branches, lambda load, scale: _FixedField(
+    system = CircuitSystem(circuit, branches, lambda load, scale: FixedField(
         problem.system.K, problem.mass, problem.free, load, scale, 1.0, held))
-    a, rate, x, volts, amps, record = _march(system, t, dt, scheme)
+    a, rate, x, volts, amps, record = march_circuit(system, t, dt, scheme)
     current = np.stack([amps[n] for n in problem.names], axis=1)
-    ring = _transient._axisymmetric_result(problem, t, a, current, np.zeros_like(current), rate)
+    ring = _transient.axisymmetric_result(problem, t, a, current, np.zeros_like(current), rate)
     return CircuitAxisymmetricEddyCurrentResult(
         time=ring.time, magnetic_vector_potential=ring.magnetic_vector_potential,
         magnetic_flux_density=ring.magnetic_flux_density, current_density=ring.current_density,
         joule_power=ring.joule_power, magnetic_energy=ring.magnetic_energy,
-        **_circuit_fields(system, t, a, x, volts, amps, record, ring.joule_power, ring.magnetic_energy))
+        **circuit_fields(system, t, a, x, volts, amps, record, ring.joule_power, ring.magnetic_energy))

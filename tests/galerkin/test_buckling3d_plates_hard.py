@@ -138,12 +138,12 @@ def test_a_soft_support_breaks_the_band(key):
 @pytest.mark.parametrize("key", list(CASES))
 def test_a_wrong_prestress_scale_breaks_the_band(key, monkeypatch):
     ratio, band = CASES[key]
-    original = buckling3d._prestress
+    original = buckling3d.prestress_state
 
     def scaled(*a, **k):
         sigma, static = original(*a, **k)
         return 1.02 * sigma, static
 
-    monkeypatch.setattr(buckling3d, "_prestress", scaled)
+    monkeypatch.setattr(buckling3d, "prestress_state", scaled)
     rel = plate(key, 32)[1].load_factor[0] / mindlin(ratio * B_LEN)[0] - 1
     assert abs(rel) > band, rel
