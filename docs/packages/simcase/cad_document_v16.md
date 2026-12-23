@@ -383,8 +383,10 @@ apex is a hair off its axis, a curve with an almost sharp bend. Today such a sol
 `invalid`). A document may accept one explicitly, by an import key; nothing is accepted without it, and every
 result of that document says so.
 
-- **Which tests.** A test is named by its class, number and label, as the kernel's check prints them: within one
-  class the same number names different tests in different tables, so the number alone does not decide. This
+- **Which tests.** A test is named by its class, number and label, as the kernel's check prints them
+  (`<class>::Test #<n> <name>: <message>`): within one class the same number names different tests in different
+  tables, so the number alone does not decide. A test is matched by its class, number and name (the label before
+  its colon); the message after it can carry values and is shown, not compared. This
   version lets through only the tests seen on the public files the stage was measured on:
 
   | Test (class, number, label) | In words |
@@ -397,9 +399,9 @@ result of that document says so.
   | SmFace #36 "Face Near missing Seam: Face Surface Seam has suspicious Edge near seam" | an edge runs close to where a round surface closes on itself |
   | SmSurface #5 "Bad Surf Pole Approximation: Surface is close to singular at boundary - should be tightened to exactly singular" | a surface almost, but not exactly, closes to a point (a cone's tip) |
   | SmSurfOfRevolution #10 "Dist U: Bad GenCurve eval does not map to Surface eval within dScaledZero" | a turned surface's profile does not quite match the surface |
-  | SmBSplineCurve #13 "Bad CurveCusp: 2D BSplineCurve Warning: Extremely small radius of curvature" | a curve on a face bends almost to a point |
-  | SmBSplineCurve #14, the same label for a 3D curve | an edge's curve bends almost to a point |
-  | SmBSplineCurve #15 "Bad Repeated CPts: BSplineCurve has Internal Coincident ControlPoints" | a curve repeats one of its control points |
+  | SmBSplineCurve #13 "Bad CurveCusp: 2D BSplineCurve Warning: Extremely small radius of curvature (often an almost kink point - sometimes what's desired)" | a curve on a face bends almost to a point |
+  | SmBSplineCurve #14 "Bad CurveCusp: 3D BSplineCurve Warning: Extremely small radius of curvature (often an almost kink point - sometimes what's desired)" | an edge's curve bends almost to a point |
+  | SmBSplineCurve #15 "Bad Repeated CPts: BSplineCurve has Internal Coincident ControlPoints (causes internal point singularity)" | a curve repeats one of its control points |
 
   A solid that also fails any other test is refused `invalid` as before, with or without the key.
 - **Closed, with a volume that can be trusted.** The solid must be closed (every edge used by two faces), and its
