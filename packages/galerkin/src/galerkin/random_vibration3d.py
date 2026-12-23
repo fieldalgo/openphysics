@@ -185,7 +185,8 @@ def solve_random_vibration_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     elements = _index_array(response_elements, mesh.num_tets, "response_elements")
     _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
     density = region_property(mesh, mass_density, "mass_density", positive=True)
-    _, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    fixed, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    _elasticity3d.refuse_hanging_parts(mesh, fixed)
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
     mass_full = _elasticity3d.mass_matrix(mesh, density)

@@ -27,6 +27,9 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+
 from . import _drift_diffusion as _dd
 from ._drift_diffusion import DriftDiffusionConvergenceError
 from ._public import ResultSurface, refuse_text
@@ -295,6 +298,7 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
             ms = 0.0 if kind == "ohmic" else finite_scalar(phi.get(tag, 0.0), f"work_function_difference[{tag!r}]")
             contacts.append((tag, nodes, kind, ms))
             biases[tag] = _voltages(f"{kind}_contacts[{tag!r}]", value)
+    _refuse_loose_insulators(mesh, semi_node, np.concatenate([nodes for _tag, nodes, _kind, _ms in contacts]))
     lengths = {len(v) for v in biases.values() if len(v) > 1}
     if len(lengths) > 1:
         raise ValueError(f"the contacts' bias sequences have different lengths {sorted(lengths)}")
@@ -321,6 +325,21 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         results.append(_result(problem, state, target, iterations, norms))
         previous = target
     return DriftDiffusionSweep(equilibrium, tuple(results))
+
+
+def _refuse_loose_insulators(mesh, semi_node, contact_nodes):
+    """The carriers set the potential of a semiconductor; an insulator needs a contact, or a node on the semiconductor."""
+    triangles = np.asarray(mesh.triangles)
+    graph = coo_matrix((np.ones(2 * len(triangles)), (np.repeat(triangles[:, 0], 2), triangles[:, 1:].ravel())),
+                       shape=(len(mesh.nodes),) * 2)
+    part = connected_components(graph, directed=False)[1]
+    loose = np.setdiff1d(part[triangles[:, 0]], np.concatenate([part[semi_node], part[contact_nodes]]))
+    if len(loose):
+        corners = mesh.nodes[np.unique(triangles[part[triangles[:, 0]] == loose[0]])]
+        x, y = 0.5 * (corners.min(axis=0) + corners.max(axis=0))
+        more = f" (and of {len(loose) - 1} more)" if len(loose) > 1 else ""
+        raise ValueError(f"nothing sets the electric potential of the separate insulator about x = {x:.6g} m, y = {y:.6g} m{more}: put a "
+                         "gate contact on it, join it to the semiconductor, or leave it out")
 
 
 def _fmt(norms):

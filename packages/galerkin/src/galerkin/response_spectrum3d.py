@@ -261,6 +261,7 @@ def solve_response_spectrum_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
     density = region_property(mesh, mass_density, "mass_density", positive=True)
     fixed, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    _elasticity3d.refuse_hanging_parts(mesh, fixed)
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
     mass_full = _elasticity3d.mass_matrix(mesh, density).tocsr()

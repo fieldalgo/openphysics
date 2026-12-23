@@ -389,6 +389,20 @@ def _reference_translations(mesh, fixed, bonds, springs):
     return translation, bodies
 
 
+def refuse_hanging_parts(mesh, fixed):
+    """Refuse a part that meets the rest only along a line or at a point and that the supports leave free; every
+    separate part has its supports (``check_constraints``). ``fixed``: the held components, 3 node + axis."""
+    parts, part_of = _rigid_parts(mesh)
+    if parts == 1:
+        return
+    components, labels = solid_components(mesh)
+    if parts != components:
+        try:
+            check_parts_held(mesh, fixed, None, labels, part_of)
+        except ValueError as exc:
+            raise ValueError(f"{exc}; join them to the rest by a face, or support each of them") from None
+
+
 def supported_dofs(mesh, prescribed, *, allow_rigid_modes=False):
     """Indices of prescribed (homogeneous) and free Cartesian displacement components."""
     fixed = constrained_dofs(mesh, prescribed, allow_rigid_modes=allow_rigid_modes)

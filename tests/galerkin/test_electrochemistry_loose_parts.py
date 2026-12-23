@@ -9,7 +9,8 @@ import numpy as np
 import pytest
 
 import galerkin.electrochemistry as ec
-from galerkin.electrochemistry import ElectrodeReaction, ElectrolyteBulk, Species, solve_tertiary_current_distribution
+from galerkin.electrochemistry import (ElectrodeReaction, ElectrolyteBulk, PorousElectrode, Species,
+                                       solve_secondary_current_distribution, solve_tertiary_current_distribution)
 from galerkin.mesh import Mesh, rectangle_mesh
 
 CU = Species(name="Cu", charge_number=2, diffusion_coefficient=7e-10)
@@ -144,3 +145,27 @@ def test_the_verdict_is_the_rank_of_the_jacobian(monkeypatch):
         assert verdicts[0] == ("refused" if verdicts[1] else False), (seed, kind, verdicts)
         seen.add(verdicts[1])
     assert seen == {True, False}
+
+
+def test_the_secondary_distribution_needs_a_level_on_every_part():
+    kw = dict(electrical_conductivity=1.0, temperature=300.0, prescribed_electric_potential={"held": 1.0})
+    for load in ({}, {"inward_current_density": {"far": 1.0}}):
+        with pytest.raises(ValueError, match="nothing sets the electric potential in the separate part"):
+            solve_secondary_current_distribution(APART, **kw, **load)
+    x = APART.nodes[:, 0]
+    electrode = ElectrodeReaction(exchange_current_density=1.0, electrode_potential=0.5)
+    found = solve_secondary_current_distribution(APART, **kw, electrodes={"far": electrode})
+    assert found.electric_potential[x > 1.5e-3] == pytest.approx(0.5)
+
+
+def test_a_porous_electrode_without_a_collector_is_held_by_its_reaction():
+    """The solid of a porous electrode has a level of its own: its reaction ties it to the electrolyte."""
+    m = rectangle_mesh(1e-3, 1e-3, 4, 2)
+    mesh = Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges, (m.nodes[m.triangles].mean(axis=1)[:, 0] > 0.5e-3).astype(int),
+                ["free", "porous"])
+    reaction = ElectrodeReaction(exchange_current_density=1.0, equilibrium_potential=0.2, kinetics="linear")
+    porous = PorousElectrode(reaction=reaction, specific_interfacial_area=1e4, electrical_conductivity=100.0, porosity=0.4)
+    kw = dict(electrical_conductivity=1.0, temperature=300.0, porous_regions={"porous": porous})
+    found = solve_secondary_current_distribution(mesh, **kw, prescribed_electric_potential={"left": 0.0, "right": 0.1})
+    solid = found.electrode_potential[np.isfinite(found.electrode_potential)]
+    assert 0.2 < solid.min() and solid.max() < 0.3                          # the current passes through it, none leaves it
