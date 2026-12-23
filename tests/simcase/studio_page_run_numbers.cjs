@@ -15,7 +15,9 @@ const json=(dir,name)=>JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));
 const {pathToFileURL}=require('node:url');
 const VENDOR=pathToFileURL(path.join(__dirname,root,'vendor')).href;
 require('node:module').register('data:text/javascript,'+encodeURIComponent(
- `export async function resolve(s,c,next){return s.startsWith('/vendor/')?{url:${JSON.stringify(VENDOR)}+s.slice(7),shortCircuit:true}:next(s,c);}`));
+ "let vendor;export async function initialize(d){vendor=d.vendor;}"+
+ "export async function resolve(s,c,next){return s.startsWith('/vendor/')?{url:vendor+s.slice(7),shortCircuit:true}:next(s,c);}"),
+ {data:{vendor:VENDOR}});
 
 function context(api,record){
  const notices=[];
