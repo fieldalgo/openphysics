@@ -12,6 +12,7 @@ import numpy as np
 
 from .core.checks import real_array
 from .core.triangles import triangle_geometry
+from .mesh import refuse_untagged
 from ._public import refuse_text
 from . import _electrostatics_p2 as p2
 
@@ -59,6 +60,7 @@ def relative_permeability(mesh, value, nonlinear=()):
         if unknown or missing:
             raise ValueError("relative_permeability regions must match mesh.region_names exactly; "
                              f"missing {missing}, unknown {unknown}")
+        refuse_untagged(regions)
         table = np.array([1.0 if n in nonlinear else positive_real(value[n], f"relative_permeability in region {n!r}")
                           for n in names])
         return table[regions]

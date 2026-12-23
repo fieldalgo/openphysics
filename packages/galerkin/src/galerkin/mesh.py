@@ -28,6 +28,14 @@ __all__ = ["Mesh", "rectangle_mesh", "annulus_mesh", "disk_mesh", "layered_recta
            "layered_annulus_mesh", "ShellMesh", "parametric_shell_mesh"]
 
 
+def refuse_untagged(regions, cells="triangles"):
+    """Not public: raise when a value per region is to be spread over cells of which some belong to no region (number -1)."""
+    count = int(np.count_nonzero(np.asarray(regions) < 0))
+    if count:
+        raise ValueError(f"{count} of {len(regions)} {cells} belong to no region (negative number in mesh.regions), so no value is given for them. Put them "
+                         "into a region: in Gmsh, every surface into a physical group; in a Mesh, their number into regions and its name into region_names")
+
+
 def region_values(values, regions, names):
     """Not public: values[regions] for ``Mesh.by_region`` and its 3D kin: ``values`` by region number, one for every region and no more."""
     table = np.asarray(values)
@@ -35,6 +43,7 @@ def region_values(values, regions, names):
     if names is not None and count != len(names):
         raise ValueError(f"by_region needs one value for each of the {len(names)} regions {list(names)}, got {count if table.ndim else 'a single number'}; "
                          "parts or layers with one name are one region and take one value")
+    refuse_untagged(regions, "cells")
     if len(regions) and regions.max() >= count:
         raise ValueError(f"region id {regions.max()} has no entry among {count} values")
     return table[regions]
@@ -80,9 +89,10 @@ class Mesh:
     @property
     def region_names(self) -> list[str] | None:
         """The name of each region number, each name once; assigning checks that too, a change inside the list does not."""
-        return self.__dict__["region_names"]
-        """The name of each region number, each name once; assigning checks that too."""
-        return self.__dict__["region_names"]
+        try:
+            return self.__dict__["region_names"]
+        except KeyError:                                                                            # an object made without __init__
+            raise AttributeError("region_names") from None
 
     @region_names.setter
     def region_names(self, names):

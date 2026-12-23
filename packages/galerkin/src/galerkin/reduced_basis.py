@@ -42,7 +42,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from . import assembly, assembly3d
-from .mesh import Mesh
+from .mesh import Mesh, refuse_untagged
 from .mesh3d import Mesh3D
 from ._public import ResultSurface, refuse_text
 
@@ -216,6 +216,7 @@ class AffineSteadyHeat:
         self._source = self._cell_source(heat_source_density, names, len(cells))
 
         region_id = np.asarray(mesh.regions)
+        refuse_untagged(region_id, "cells")
         stiffness = assembly.assemble_stiffness if self.dimension == 2 else assembly3d.assemble_stiffness_3d
         fixed_cells = np.zeros(len(cells))
         for r, k in self._fixed.items():

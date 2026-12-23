@@ -37,7 +37,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.constants import mu_0
 
-from .mesh import Mesh
+from .mesh import Mesh, refuse_untagged
 from .core import solve as core_solve
 from .core.checks import readonly_copy, real_array
 from .core.triangles import triangle_geometry
@@ -522,6 +522,7 @@ def _current_density(mesh, value, axisymmetric):
         unknown = [k for k in value if k not in names]
         if unknown:
             raise ValueError(f"current_density names regions {unknown} that are not in mesh.region_names")
+        refuse_untagged(regions)
         table = np.array([float(real_array(value.get(n, 0.0), f"current_density in region {n!r}")) for n in names])
         return table[regions], None
     number = real_array(value, "current_density")
