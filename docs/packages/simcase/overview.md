@@ -88,6 +88,7 @@ source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloo
 | `flow.transient_navier_stokes3d` | The same in a `3d` component, on the documents of `flow.navier_stokes3d` | `transient_duct_startup3d` | [Transient flow documents](transient_flow.md) |
 | `fsi.steady2d` | Steady fluid–structure interaction of one `2d` component: the solid regions named, a St. Venant–Kirchhoff solid in plane strain and Navier–Stokes on a moving fluid mesh, prescribed velocities and displacements, displacement probes, fluid forces, coupling counts | `fsi_flap_steady` | [Fluid–structure documents](fsi2d.md) |
 | `fsi.transient2d` | The same documents in time: started at rest, prescribed velocities as time tables, the solid's density and body force, energy and interface-power histories, the interface-power check | `fsi_flap_startup` | [Fluid–structure documents](fsi2d.md) |
+| `flow.richards2d` | 2D variably saturated flow in soils (Richards equation), steady or transient, per metre of depth: van Genuchten–Mualem and Gardner soils per region, gravity_direction, prescribed heads, inward fluxes and rain (mm/h along gravity), free drainage and seepage faces, an initial head or water table; the water balance per step, infiltration and front warnings; not in Studio | `richards_rain_ditch` | [Variably saturated flow](richards2d.md) |
 | `electric.steady2d` | Steady conduction: a homogeneous rectangle, or material regions of a geometry block | `electric_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.steady2d` | Constant-property steady Joule heating: a homogeneous rectangle, or material regions | `joule_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.temperature2d` | Temperature-dependent steady Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |
@@ -1011,6 +1012,7 @@ script / CLI  ->  runs the document      simcase.run
 | 3D transient eddy-current documents | [Contract](em_transient_eddy3d.md) | [한국어](../../locales/ko/pages/packages/simcase/em_transient_eddy3d.md) |
 | Porous-media documents | [Contract](porous2d.md) | [한국어](../../locales/ko/pages/packages/simcase/porous2d.md) |
 | Thermoelectric documents | [Contract](thermoelectric3d.md) | [한국어](../../locales/ko/pages/packages/simcase/thermoelectric3d.md) |
+| Variably saturated flow documents (Richards) | [Contract](richards2d.md) | [한국어](../../locales/ko/pages/packages/simcase/richards2d.md) |
 | Plate and shell documents | [Contract](mechanics_shell.md) | [한국어](../../locales/ko/pages/packages/simcase/mechanics_shell.md) |
 | Laminate and failure documents | [Contract](mechanics_laminate.md) | [한국어](../../locales/ko/pages/packages/simcase/mechanics_laminate.md) |
 | Frame documents | [Contract](frame3d.md) | [한국어](../../locales/ko/pages/packages/simcase/frame3d.md) |
