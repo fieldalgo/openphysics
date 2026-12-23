@@ -187,7 +187,13 @@ class Page {
     if (result.exceptionDetails) throw new Error('page: ' + (result.exceptionDetails.exception?.description || result.exceptionDetails.text));
     return result.result.value;
   }
-  async press(role, name, match) { await this.act(await this.role(role, name, match), 'function(){this.click();return true}'); if (role === 'button' && name === 'Run study') await this.answerSlabQuestion(); await sleep(200); }
+  // A redraw between finding the control and clicking it leaves the found element out of the page,
+  // where a click does nothing; a user's click lands on the control drawn, so it is found again.
+  async press(role, name, match) {
+    for (let tries = 0; !await this.act(await this.role(role, name, match), 'function(){if(!this.isConnected)return false;this.click();return true}');)
+      if (++tries === 5) throw new Error(`${role} named ${JSON.stringify(name)} was redrawn ${tries} times before the click`);
+    if (role === 'button' && name === 'Run study') await this.answerSlabQuestion(); await sleep(200);
+  }
   // typing as a user does: focus, select, insert the text, leave the field
   async fill(role, name, text, match = 'exact') {
     const id = await this.role(role, name, match);
