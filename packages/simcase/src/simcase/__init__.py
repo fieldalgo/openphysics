@@ -69,7 +69,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
            "fit", "FitResult", "FitError", "fit_check", "fit_parameter", "fit_difference_points", "fit_read",
            "run_points", "RunPointsError",
-           "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError",
+           "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError", "add_material", "material_of_files",
            "limit_blas_threads", "prescribed_velocity_vectors"]
 #: the variables that set the number of BLAS threads; OpenMP's is read by some BLAS builds and by other programs
 _BLAS_THREADS = ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
@@ -220,7 +220,8 @@ def _import_runner() -> None:
     from .uncertainty_analysis import UncertaintyError, UncertaintyResult, uncertainty, uncertainty_plan
     from .parameter_fit import FitError, FitResult, fit, fit_check, fit_difference_points, fit_parameter, fit_read
     from .points import RunPointsError, run_points
-    from .effective_material import HomogenizedMaterial, HomogenizedMaterialError, homogenized_material
+    from .effective_material import (HomogenizedMaterial, HomogenizedMaterialError, add_material,
+                                     homogenized_material, material_of_files)
     names = dict(locals())
     globals().update({k: names[k] for k in __all__ if k not in ("__version__", "limit_blas_threads")})
 
