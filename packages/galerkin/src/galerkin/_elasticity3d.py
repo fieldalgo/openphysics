@@ -174,7 +174,7 @@ _NO_FALLBACK = ("the elastic system of {unknowns:,} unknowns was not solved: {wh
                 "so nothing was factored")
 
 
-def _refuse_factor(unknowns, stopped=None):
+def refuse_factor(unknowns, stopped=None):
     """What stands in for the factorization when ``direct_fallback`` is off: the refusal, raised where the
     factorization would have been built (``RepeatedSolve`` then raises it at every later solve). ``stopped``
     (``RepeatedSolve.stopped``: the time budget of ``elasticity3d.iteration_time_limit`` ended the iteration) is said in the words
@@ -953,7 +953,7 @@ class ElasticEquilibrium:
                 and (no_fallback or support_reach(mesh.nodes, self.supports) <= REACH_LIMIT)
                 and (parts if springs is None    # the count on perfect ties alone, as before springs counted
                      else rigid_bodies(mesh, None if bonds is None else groups)) == components):
-            direct = ((lambda: _refuse_factor(unknowns, getattr(self.factor, "stopped", None))) if no_fallback
+            direct = ((lambda: refuse_factor(unknowns, getattr(self.factor, "stopped", None))) if no_fallback
                       else (lambda: factor_operator(operator.tocsc())))
             if getattr(self, "preconditioner", "diagonal") == "amg":
                 build = _amg_builder(mesh, reduced, held, None if bonds is None else groups)
