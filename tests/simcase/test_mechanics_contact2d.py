@@ -978,6 +978,7 @@ def test_r_two_rigid_surfaces_on_one_slave_are_refused():
     contact["flat"] = {"slave": "top", "rigid_line": {"point": ["0 mm", "1 mm"], "normal": [0, -1]}}
     code, path, message = refusal(data, solve=True)
     assert path.endswith("contact.flat.slave") and "'top'" in message, (code, path, message)
+    assert "two rollers" in message and "one named piece of the face for each" in message
 
 
 def test_a_rigid_line_pressing_a_flat_face_is_solved():

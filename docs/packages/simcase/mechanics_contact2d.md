@@ -107,7 +107,8 @@ Contract rules:
   the two must be on different bodies ("… self contact is not supported"), and a contact surface shares no edge with
   a traction. Two pairs whose slaves (or masters) share an edge and that have the same partner (the same master
   body, or both a rigid surface) are refused ("… give each contact surface once"): the second would change
-  the pairing of the first. The surfaces reach the engine as the tags `contact:<pair>:slave` and
+  the pairing of the first. For two rigid surfaces on one face, for example two rollers, tag one named piece of the face
+  for each in `geometry.boundary_tags` and give each pair its own piece; the refusal says so. The surfaces reach the engine as the tags `contact:<pair>:slave` and
   `contact:<pair>:master`.
 - **Rigid line.** A line perpendicular to the slave (the slave has no extent along it) is refused with `E-DOMAIN`
   ("… the line is perpendicular to the slave …"). A polyline along the line: over the slave's extent projected on the line, widened by the load

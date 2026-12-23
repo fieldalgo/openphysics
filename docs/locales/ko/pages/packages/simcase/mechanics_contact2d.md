@@ -102,7 +102,9 @@ result.engine                                                       # galerkin�
 - **접촉면.** 종속면과 주면은 정확히 한 몸체의 외부 모서리를 고르고("… lies on 2 separate bodies"), 둘은 서로 다른
   몸체여야 하며("… self contact is not supported"), 접촉면은 견인력과 모서리를 나누지 않습니다. 종속면(또는
   주면)이 모서리를 나누고 상대가 같은(같은 주 몸체, 또는 둘 다 강체면) 두 쌍은 거절합니다("… give each contact
-  surface once"). 둘째 쌍이 첫째 쌍의 짝짓기를 바꾸기 때문입니다. 면은
+  surface once"). 둘째 쌍이 첫째 쌍의 짝짓기를 바꾸기 때문입니다. 한 면에 강체면 둘(예: 롤러 둘)을 두려면
+  `geometry.boundary_tags`로 롤러마다 그 면의 이름 붙은 조각을 하나씩 만들고 쌍마다 제 조각을 주십시오. 거절 문장이 이를
+  알려 줍니다. 면은
   `contact:<pair>:slave`, `contact:<pair>:master` 태그로 엔진에 갑니다.
 - **강체 직선.** 종속면에 수직인 직선(종속면이 그 직선을 따라 길이가 없음)은 `E-DOMAIN`으로 거절합니다
   ("… the line is perpendicular to the slave …"). 직선을 따른 꺾은선: 종속면을 직선에 투영한 범위를 하중 경로의 평행 이동과 종속 몸체의 지정 변위만큼
