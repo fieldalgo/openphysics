@@ -277,29 +277,33 @@ def _mortar(xs, slave_edges, normals, master_points, master_normals):
     return pieces
 
 
-def _least_gap(pr, systems, offsets, u, rigid, current):
+def _least_gap(pr, systems, offsets, u, free, rigid, current):
     """The least pointwise gap (m) of one pair in the solution ``u``, the approach that the displacements made there,
-    and its position. The gap is affine on every piece, so it is least at an end. current: the pieces are those of the
+    its position and the largest overlap of the pair in the contact-free solution ``free``. The gap is affine on every piece, so it is least at an end. current: the pieces are those of the
     current configuration and hold the gap already (large sliding)."""
-    us = u[offsets[pr["si"]]:].reshape(-1, 2)
-    um = None if rigid is not None else u[offsets[pr["mi"]]:].reshape(-1, 2)
-    xs, best = systems[pr["si"]]["p"], (np.inf, 0.0, None)
-    for e, m, s0, s1, sc, sd, gc, gd in pr["pieces"]:
-        edge, n = pr["edges"][e], pr["normals"][e]
-        for s in (s0, s1):
-            t, r = s/pr["_length"][e], (s - sc)/(sd - sc)
-            slave = (1 - t)*us[edge[0]] + t*us[edge[1]]
-            master = (rigid.prescribed_displacement if um is None
-                      else (1 - r)*um[pr["medges"][m][0]] + r*um[pr["medges"][m][1]])
-            closing = float((slave - master) @ n)
-            gap = float(gc + r*(gd - gc)) - (0.0 if current else closing)
-            if gap < best[0]:
-                best = (gap, closing, (1 - t)*xs[edge[0]] + t*xs[edge[1]])
-    return best
+    si, mi = pr["si"], pr["mi"]
+    piece = np.asarray(pr["pieces"], dtype=float).repeat(2, axis=0)
+    edge, segment = piece[:, 0].astype(int), piece[:, 1].astype(int)
+    s = np.where(np.arange(len(piece)) % 2 == 0, piece[:, 2], piece[:, 3])                        # both ends of each piece
+    t, r = s/pr["_length"][edge], (s - piece[:, 4])/(piece[:, 5] - piece[:, 4])
+    nodes, xs = np.asarray(pr["edges"])[edge], systems[si]["p"]
+
+    def at(field, ends, share):
+        return field[ends[:, 0]]*(1 - share)[:, None] + field[ends[:, 1]]*share[:, None]
+
+    def approach(v):
+        slave = at(v[offsets[si]:offsets[si + 1]].reshape(-1, 2), nodes, t)
+        master = (rigid.prescribed_displacement if rigid is not None else
+                  at(v[offsets[mi]:offsets[mi + 1]].reshape(-1, 2), np.asarray(pr["medges"])[segment], r))
+        return np.sum((slave - master)*np.asarray(pr["normals"])[edge], axis=1)
+    closing = approach(u)
+    gap = piece[:, 6] + r*(piece[:, 7] - piece[:, 6]) - (0.0 if current else closing)
+    k = int(np.argmin(gap))
+    return float(gap[k]), float(closing[k]), at(xs, nodes, t)[k], float(np.max(approach(free) - closing - gap))
 
 
-def _judge(check, step, d, pairs, u, active, multiplier, current=False):
-    """Hands every pair of one step to the shared checks. pairs: those of the final geometry; active and multiplier: over
+def _judge(check, step, d, pairs, u, free, active, multiplier, current=False):
+    """Hands every pair of one step to the shared checks. pairs: those of the final geometry; free: the contact-free solution; active and multiplier: over
     their kept nodes."""
     start = 0
     for index, (pr, given) in enumerate(zip(pairs, d["pairs"])):
@@ -308,7 +312,8 @@ def _judge(check, step, d, pairs, u, active, multiplier, current=False):
         start = part.stop
         check.add(index, step, nodes=pr["nodes"][keep], active=active[part], force=multiplier[part]*pr["weight"][keep],
                   edges=np.asarray(pr["edges"]), shortest=float(pr["_length"].min()),
-                  least_gap=lambda pr=pr, given=given: _least_gap(pr, d["systems"], d["offsets"], u, given["rigid"], current))
+                  least_gap=lambda pr=pr, given=given: _least_gap(
+                      pr, d["systems"], d["offsets"], u, free, given["rigid"], current))
 
 
 # ----------------------------------------------------------------------------- the solve
@@ -592,8 +597,9 @@ def solve_frictionless_contact_2d(bodies, contact_pairs, *, plane):
         react.append(reaction[o:o + n].reshape(-1, 2))
         cforce.append(contact_force[o:o + n].reshape(-1, 2))
     comp = float(np.max(np.abs(lam * gt), initial=0.)) if m else 0.
-    check = PatchCheck(len(pairs))
-    _judge(check, 0, dict(systems=systems, offsets=offsets, pairs=pairs), pairs, u, active, lam)
+    check, without = PatchCheck(len(pairs)), u.copy()
+    without[free] = u0
+    _judge(check, 0, dict(systems=systems, offsets=offsets, pairs=pairs), pairs, u, without, active, lam)
     check.report(path=False)
     return FrictionlessContact2DResult(tuple(disp), tuple(strain), tuple(stress), tuple(applied), tuple(react), tuple(cforce),
                                        tuple(surfaces), _history(pairs, history), iteration, comp, plane)
@@ -949,7 +955,9 @@ def solve_frictional_contact_2d(steps, *, plane, friction_coefficient, multiplie
         reaction[fixed] = residual[fixed]
         slip_total = slip_total + dslip / weight
         codes = np.where(active, np.where(stick, 1, 2), 0)
-        _judge(check, index, d, d["pairs"], u, active, lam_n)
+        without = u.copy()
+        without[free] = u0
+        _judge(check, index, d, d["pairs"], u, without, active, lam_n)
         results.append(_friction_step_result(d, keep, u, lam_n, lam_t, gap, dslip, slip_total, codes, weight,
                                              f, reaction, contact_force, history, iteration))
         s_prev = s_prev + dslip
@@ -1285,7 +1293,7 @@ def solve_large_sliding_contact_2d(steps, *, plane):
             raise ValueError(f"step {index}: large-sliding contact solve failed its free-DOF residual tolerance")
         reaction = np.zeros(size)
         reaction[fixed] = residual[fixed]
-        _judge(check, index, d, pairs, u, active, lam, current=True)
+        _judge(check, index, d, pairs, u, u0, active, lam, current=True)
         results.append(_large_sliding_step_result(d, pairs, u, lam, gap, active, f, reaction, contact_force,
                                                   history, iterations, geometry, change))
         u_prev = u
@@ -1594,7 +1602,7 @@ def solve_large_sliding_frictional_contact_2d(steps, *, plane, friction_coeffici
         codes = np.where(active, np.where(stick, 1, 2), 0)
         step = _friction_step_result(dict(d, pairs=pairs), masks, u, lam_n, lam_t, gap, dslip, slip_total[sel],
                                      codes, weight, f, reaction, contact_force, history, iterations)
-        _judge(check, index, d, pairs, u, active, lam_n, current=True)
+        _judge(check, index, d, pairs, u, u0, active, lam_n, current=True)
         results.append(LargeSlidingFrictionalContactStep2DResult(
             *(getattr(step, name) for name in FrictionalContactStep2DResult.__dataclass_fields__), geometry, change))
         state_all, u_prev, u0_prev, shifts_prev = start, u, u0, shifts
