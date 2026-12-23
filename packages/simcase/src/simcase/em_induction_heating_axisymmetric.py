@@ -183,14 +183,30 @@ def solver_arguments(doc, mesh, region_materials):
     return eddy, heat
 
 
+def induction_heating_axisymmetric_mesh(doc):
+    """``(mesh, {region: material})`` of an ``em.induction_heating_axisymmetric`` document: the region mesh ``run``
+    solves on."""
+    doc = harmonic.document(doc, TYPE, "induction_heating_axisymmetric_mesh")
+    return common.mesh(doc)[:2]
+
+
+def solve_induction_heating_axisymmetric(doc, meshed, verbose=False):
+    """Solve an ``em.induction_heating_axisymmetric`` document on ``meshed`` =
+    ``induction_heating_axisymmetric_mesh(doc)``; the arrays equal ``run``'s on the same mesh."""
+    return _finish(harmonic.document(doc, TYPE, "solve_induction_heating_axisymmetric"), *meshed, 0.0, verbose)
+
+
 def run(doc, verbose=True):
-    from galerkin.eddy_current_axisymmetric import solve_axisymmetric_eddy_current
-    from galerkin.induction_heating import solve_steady_induction_heat
     doc.validate()
     doc = doc.copy()
     doc.validate()
+    return _finish(doc, *common.mesh(doc), verbose)
+
+
+def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
+    from galerkin.eddy_current_axisymmetric import solve_axisymmetric_eddy_current
+    from galerkin.induction_heating import solve_steady_induction_heat
     _name, p, path = common.entry(doc)
-    mesh, region_materials, mesh_seconds = common.mesh(doc)
     harmonic.check_walls_meshed(p, KEY, path, mesh)
     for name, spec in (p.get("coils") or {}).items():
         if spec["region"] not in mesh.region_names:
