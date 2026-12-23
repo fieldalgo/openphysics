@@ -1231,6 +1231,10 @@ def _large_steps(steps):
             for k, pair in enumerate(contact_pairs):
                 _same_master(index, k, pair, dict(pair=first["contact_pairs"][k]))
             pairs = first["pairs"]
+            # the same meshes and materials give the same stiffness and element gradients: keep one copy (at about
+            # 1e5 DOFs each step's copy is about 0.1 GB)
+            for s, s0 in zip(systems, first["systems"]):
+                s["k"], s["gradients"] = s0["k"], s0["gradients"]
         rigid = [pr.master if isinstance(pr.master, RigidSurface3D) else None for pr in contact_pairs]
         d = dict(bodies=bodies, contact_pairs=contact_pairs, systems=systems, sizes=sizes, offsets=offsets,
                  size=int(offsets[-1]), pairs=pairs, rigid=rigid)
