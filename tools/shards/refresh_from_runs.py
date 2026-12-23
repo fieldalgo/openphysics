@@ -12,6 +12,10 @@ run on pull requests (``left_sharing_work``), with their times. Without a run id
 written: one that would do a listed test's shared work alone joins the list. Run it from the repository root of a checkout that has the runs' test files, read
 the diff and commit it. Nothing is lost by doing it late: a test that is not listed runs.
 
+A change that adds tests gives ``--piece <topic>``, with or without a run: the entries then go to
+``tools/shards/added/<topic>.json`` and the tables, which every such change would edit in the same places, stay as they
+are. Without it this script also moves all pieces into the tables; that belongs in a commit of its own on main's newest state.
+
 With --times and five or more recent runs, of any branch, it only gives every file the mean time of its fast tests over
 them, which keeps the parts even as the suite changes. List the slow tests first.
 """
@@ -70,14 +74,24 @@ def main(argv=None):
     parser.add_argument("--repository", default="fieldalgo/openphysics")
     parser.add_argument("--times", action="store_true",
                         help="only set each file's time to its mean over these runs (five or more)")
+    parser.add_argument("--piece", metavar="TOPIC", help="write tools/shards/added/TOPIC.json and leave the tables alone")
     args = parser.parse_args(argv)
+    if args.piece is not None and not re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.piece):
+        parser.error("--piece takes lower-case letters, digits and hyphens, such as the name of the branch")
+    piece = shard.SLOW_TESTS.parent / "added" / f"{args.piece}.json" if args.piece else None
+    if piece is None:
+        folded = shard.fold_pieces()
+        print(f"pieces moved into the tables: {', '.join(folded) or 'none'}")
     if args.times and len(set(args.runs)) < 5:
         parser.error("--times needs five runs or more: the runners' processors differ by up to 1.6 times")
     if not args.runs:
-        data = json.loads(shard.SLOW_TESTS.read_text(encoding="utf-8"))
+        data = shard.read_table(shard.SLOW_TESTS)
         before = set(data.get("left_sharing_work", {}))
         joined = shard.record_shared_work(data)
-        shard.SLOW_TESTS.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        if piece:
+            shard.add_to_piece(piece, "slow_tests", shard.read_table(shard.SLOW_TESTS), data)
+        else:
+            shard.write_table(shard.SLOW_TESTS, data)
         print("\n".join(["listed, they would do a listed test's shared work alone:", *(f"  {name}" for name in joined)]
                         if joined else ["no test joined the list"]))
         print("\n".join(["still run on pull requests, recorded:",
@@ -90,9 +104,8 @@ def main(argv=None):
             folder.mkdir()
             print(f"run {run}: {download(args.repository, run, folder)} source parts")
             folders.append(folder)
-        source = "runs " + ", ".join(args.runs)
-        changed = shard.set_fast_times(folders, source) if args.times else {}
-        report = {} if args.times else shard.add_fast_runs(folders, source)
+        changed = shard.set_fast_times(folders, piece=piece) if args.times else {}
+        report = {} if args.times else shard.add_fast_runs(folders, piece=piece)
     for title, names in report.items():
         print(f"{title}: {len(names)}")
         for file, count in sorted(collections.Counter(name.split("::")[0] for name in names).items()):
