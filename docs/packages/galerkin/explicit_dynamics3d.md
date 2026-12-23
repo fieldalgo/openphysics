@@ -294,7 +294,9 @@ It prints `contact from 0.02 to 2.02 L/c, rebound 0.962 m/s, energy balance 1.4e
 - `contact={tag: surface or [surfaces]}` names exterior face tags. Every node of those faces is checked against
   every surface listed for its tag; one node can carry several (node, surface) pairs.
 - **Refused:**
-  - a starting state with any contact node inside a surface (the message names the nodes);
+  - a starting state with any contact node inside a surface (the message names the nodes and the deepest
+    penetration). A gap below zero by no more than 64 eps times the size of the coordinates is rounding, as for a
+    face placed exactly on a rotated plane, and is taken as contact;
   - a contact node whose three components are all prescribed;
   - unknown or empty tags;
   - zero or non-finite normals;
