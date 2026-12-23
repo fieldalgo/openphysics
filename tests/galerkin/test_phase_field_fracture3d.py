@@ -721,3 +721,111 @@ def test_a_crack_broken_through_and_unloaded_does_not_warn_of_closure():
         _, found = _closure_warnings(mesh, [1.0, 0.0], split=split, prescribed_displacement=pull,
                                      prescribed_damage=through, **base)
         assert not found
+
+
+# ------------------------------------------------------------------ the third review: T1, T2, T3
+def test_an_end_piece_on_two_symmetry_planes_loaded_along_one_of_them_converges():
+    """T1: a bar 8 l x l x l cut at x = 5 l to 5.25 l (two broken layers), the near half pulled 2 um at x = 0; the
+    end piece rests on the symmetry planes y = 0 (uy = 0) and z = 0 (uz = 0) and a traction along y presses it onto
+    the first: it does no work on the one motion they leave free (along x), so the piece is held."""
+    mesh = bar(8 * ELL, ELL, 32, 4)
+    x = mesh.nodes[:, 0]
+    cut = {int(i): 1.0 for i in np.flatnonzero(np.isclose(x, 5 * ELL) | np.isclose(x, 5.25 * ELL))}
+    held = {("y0", 1): 0.0, ("z0", 2): 0.0, ("x0", 0): -2e-6}
+    for pressure in (1e5, 1e6):
+        r = _solve(mesh, prescribed_displacement=held, prescribed_damage=cut,
+                   traction={"y1": (0.0, -pressure, 0.0)}, load_factors=[1.0])
+        assert np.abs(r.displacement[:, 1]).max() < 1e-3 * ELL
+
+
+def test_uniform_at2_damage_of_a_large_cube_before_its_peak_is_not_crack_growth():
+    """T2: an intact cube of 10 l (nu 0) strained uniformly to 0.25, 0.5 and 0.75 of its peak strain: the AT2
+    damage (about 0.02, 0.08 and 0.16) is diffuse, below 0.5 everywhere, and grows no crack (the fracture energy
+    over Gc would read about 9.5 l^2 at full size). Coarse cells (one fine corner cell passes the resolution
+    refusal; its warnings are not what is checked)."""
+    from galerkin.mesh3d import box_mesh
+    h = 10 * ELL
+    base = box_mesh(h, h, h, 6, 6, 6)
+    grid = np.array([0.0, 0.2, 2.0, 4.0, 6.0, 8.0, 10.0]) * ELL           # one corner cell of 0.2 l
+    nodes = grid[np.rint(base.nodes / (h / 6)).astype(int)]
+    mesh = Mesh3D(nodes, base.tets, base.boundary)
+    mesh.tagged_faces = base.tagged_faces
+    ec = _critical_strain("AT2")
+    held = {}
+    for i, p in enumerate(mesh.nodes):
+        held.update({(i, 0): ec * p[0], (i, 1): 0.0, (i, 2): 0.0})
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = _solve(mesh, model="AT2", poisson_ratio=0.0, prescribed_displacement=held,
+                   load_factors=[0.25, 0.5, 0.75])
+    assert 0.1 < r.damage.max() < 0.5
+    assert not [w for w in caught if issubclass(w.category, PhaseFieldLoadStepWarning)]
+
+
+def _short_front_slab():
+    """A slab 8 l x 4 l x l/4 (cells l/4) with an edge crack of 2 l (two broken layers at y = 2 l), bottom held,
+    top pulled along y: a crack front as short as the slab is thick."""
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(8 * ELL, 4 * ELL, ELL / 4, 32, 16, 1)
+    p = mesh.nodes
+    rows = np.isclose(p[:, 1], 2 * ELL) | np.isclose(p[:, 1], 2.25 * ELL)
+    crack = {int(i): 1.0 for i in np.flatnonzero(rows & (p[:, 0] <= 2 * ELL + 1e-9 * ELL))}
+    return mesh, crack
+
+
+@pytest.mark.parametrize("model,split,factors,warns", [
+    ("AT2", "volumetric-deviatoric", [1.0, 20.0], True),
+    ("AT2", "volumetric-deviatoric", [1.0, 1.0, 1.0], False),
+    ("AT1", "none", [20.0], True)])
+def test_a_short_crack_front_compares_its_growth_with_the_body_thickness(model, split, factors, warns):
+    """T3: the growth threshold is 2 l x min(2 l, the body's smallest extent): 0.5 l^2 in a slab l/4 thick, where a
+    one-step load to 20 times grows about 2 l^2 (below (2 l)^2 = 4 l^2) and warns."""
+    mesh, crack = _short_front_slab()
+    u = 0.5 * np.sqrt(GC / (3 * E * ELL)) * 4 * ELL
+    held = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 0): 0.0, ("y1", 1): u, ("y1", 2): 0.0}
+    found = _load_step_warnings(mesh, dict(model=model, split=split, prescribed_displacement=held,
+                                           prescribed_damage=crack), factors)
+    assert bool(found) == warns
+
+
+def _cube_points():
+    g = np.linspace(0.0, 1.0, 3)
+    return np.array([[x, y, z] for x in g for y in g for z in g])
+
+
+@pytest.mark.parametrize("case,drives", [
+    ("two parallel planes, load along them", True),
+    ("two crossing planes, load along their line", True),
+    ("two crossing planes, load across one of them", False),
+    ("one pin, eccentric load", True),
+    ("a hinge line, turning load", True),
+    ("two planes and an x point, load along x", False)])
+def test_the_work_test_of_a_cut_off_piece(case, drives):
+    """The load's work on the rigid motions the prescribed components leave free (relative 1e-9)."""
+    from galerkin.phase_field_fracture3d import _drives_free_motion
+    p = _cube_points()
+    n = len(p)
+    members = np.arange(n)
+    at = lambda mask, comp: [3 * int(i) + comp for i in np.flatnonzero(mask)]
+    load = np.zeros(3 * n)
+    far = np.flatnonzero(np.isclose(p[:, 0], 1.0))
+    if case == "two parallel planes, load along them":
+        fixed = at(np.isclose(p[:, 2], 0.0), 2) + at(np.isclose(p[:, 2], 1.0), 2)
+        load[3 * far + 0] = 1.0
+    elif case.startswith("two crossing planes"):
+        fixed = at(np.isclose(p[:, 1], 0.0), 1) + at(np.isclose(p[:, 2], 0.0), 2)
+        load[3 * far + (0 if "line" in case else 1)] = 1.0
+    elif case == "one pin, eccentric load":
+        pin = np.flatnonzero((p == 0.0).all(axis=1))
+        fixed = [3 * int(pin[0]) + c for c in range(3)]
+        top = np.flatnonzero(np.isclose(p[:, 1], 1.0))
+        load[3 * top + 0] = 1.0
+    elif case == "a hinge line, turning load":
+        line = (p[:, 0] == 0.0) & (p[:, 1] == 0.0)
+        fixed = at(line, 0) + at(line, 1) + at(line, 2)
+        load[3 * far + 1] = 1.0
+    else:
+        point = np.flatnonzero((p == 0.0).all(axis=1))
+        fixed = at(np.isclose(p[:, 1], 0.0), 1) + at(np.isclose(p[:, 2], 0.0), 2) + [3 * int(point[0])]
+        load[3 * far + 0] = 1.0
+    assert _drives_free_motion(p, members, np.array(fixed), load) == drives

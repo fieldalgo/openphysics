@@ -59,9 +59,10 @@ _EPS = np.finfo(float).eps
 #: crack front (the thin prism of T1, which no crack crosses), where the band fits; the middle one warns for a strip
 #: as narrow as about 4 l across its crack. A thin plate split in its own plane (the extent across the crack the
 #: smallest) is not warned.
-#: a load step warns (PhaseFieldLoadStepWarning) when the crack area it grows exceeds (JUMP_LENGTH l)^2 (the planar
-#: JUMP_LENGTH = 2: a front of 2 l advancing 2 l; the area is used, not the advance along the front, whose length the
-#: engine does not measure) while the load factor rises by more than JUMP_LOAD of its size. The area is the volume of
+#: a load step warns (PhaseFieldLoadStepWarning) when the crack area it grows exceeds JUMP_LENGTH l x min(JUMP_LENGTH
+#: l, the body's smallest extent) (the planar JUMP_LENGTH = 2: a front of 2 l advancing 2 l, or a front as short as a
+#: thin body's thickness advancing 2 l; the area is used, not the advance along the front, whose length the engine
+#: does not measure) while the load factor rises by more than JUMP_LOAD of its size. The area is the volume of
 #: the tetrahedra with mean d >= 0.5 over the band's width there (2 l ln 2 for AT2, 4 l (1 - 1/sqrt 2) for AT1, as
 #: planar): diffuse damage below 0.5 (AT2 damages from zero load) does not count
 #: split "none" or "volumetric-deviatoric": a step warns (PhaseFieldCrackClosureWarning) when at least CLOSURE_SHARE
@@ -804,6 +805,7 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
     except _Failure:
         relaxed = d
     band_width = ell * (2 * np.log(2.0) if model == "AT2" else 4 * (1 - 1 / np.sqrt(2.0)))
+    jump_area = JUMP_LENGTH * ell * min(JUMP_LENGTH * ell, float(np.ptp(mesh.nodes, axis=0).min()))
 
     def cracked_area(damage):
         return float(body.area[damage[body.t].mean(axis=1) >= 0.5].sum()) / band_width
@@ -903,10 +905,11 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
             cracked = cracked_area(d)
             grown = cracked - cracked_before
             raised = abs(float(s) - s_before) > JUMP_LOAD * max(abs(float(s)), abs(s_before))
-            if grown > (JUMP_LENGTH * ell) ** 2 and raised:
+            if grown > jump_area and raised:
                 notes[PhaseFieldLoadStepWarning].append(
                     (step, float(s), f"load factor {s:g}: the crack grew by about {grown / ell ** 2:.3g} l^2 (damaged "
-                     f"volume over the band width) in one step from load factor {s_before:g}, more than ({JUMP_LENGTH:g} l)^2: the "
+                     f"volume over the band width) in one step from load factor {s_before:g}, more than "
+                     f"{jump_area / ell ** 2:.3g} l^2: the "
                      "crack path and area then depend on the load step, so load in smaller steps where the crack grows"))
             cracked_before, s_before = cracked, float(s)
             if split != "spectral":

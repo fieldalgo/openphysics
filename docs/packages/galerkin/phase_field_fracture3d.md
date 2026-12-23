@@ -64,17 +64,24 @@ The displacement systems:
   first load factor it appeared at (the planar `_flush_step_warnings`).
 - `PhaseFieldLoadStepWarning` (the planar class) after a step that grows the crack area, the volume of the
   tetrahedra with mean d ≥ 0.5 over the band width (2 l ln 2 for AT2, 4 l (1 − 1/√2) for AT1; diffuse AT2 damage
-  below 0.5 does not count), by more than (2 l)² (`JUMP_LENGTH` = 2 of the planar module: a front of 2 l advancing 2 l; the
-  engine does not measure the front's length) while raising the load factor by more than `JUMP_LOAD` = 10 % of its
-  size; the first step counts from the damage relaxed at zero load. A seeded bar of section 3 l × 2 l broken in
-  one step grows 4.4 l² and warns; the same bar loaded in 40 steps ends with 5.25 l² Gc of fracture energy against
-  6.54 l² Gc in one step. Its break is unstable, so a crack that jumps through a section warns in any step;
+  below 0.5 does not count: an intact cube of 10 l strained uniformly to 0.75 of its peak, AT2 damage 0.16, grows
+  none), by more than 2 l × min(2 l, the body's smallest extent) (`JUMP_LENGTH` = 2 of the planar module: a front
+  of 2 l, or one as short as a thin body is thick, advancing 2 l; the engine does not measure the front's length)
+  while raising the load factor by more than `JUMP_LOAD` = 10 % of its size; the first step counts from the damage
+  relaxed at zero load. A seeded bar of section 3 l × 2 l broken in one step warns; the same bar loaded in 40 steps
+  ends with 5.25 l² Gc of fracture energy against 6.54 l² Gc in one step. In a slab l/4 thick with an edge crack
+  of 2 l, one step from 1 to 20 times its load spreads d ≥ 0.9 to 1.9 l off the crack plane and grows about
+  2 l², below (2 l)² but above the 0.5 l² of its thickness, and warns. A break is unstable, so a crack that jumps
+  through a section warns in any step;
 - `UserWarning` when l is more than `LENGTH_SCALE_WARNING` = 0.25 (the planar value) of the body's middle extent:
   a crack across an extent H keeps about tanh(H/(2 l)) of Gc (AT2), and a crack spans the two other extents. A
   3D strip 8 l × H × l/4 with a held crack along its middle gives 1.003, 0.967, 0.765, 0.464, 0.245 and 0.124 Gc at
   l/H = 0.1, 0.25, 0.5, 1, 2 and 4 (tanh(H/(2 l)) 1.000, 0.964, 0.762, 0.462, 0.245, 0.124), and warns from
   l/H = 0.5. The smallest extent is often the thickness along a crack front (the thin T1 prism, which no crack
-  crosses), so it is not used; a thin plate split in its own plane is not warned. Bodies whose middle extent is
+  crosses), so it is not used; a crack across the smallest extent is not warned: a thin plate split in its own
+  plane, or a strip whose extent across the crack H is its thinnest, keeps 0.762 Gc at H = 2 l and 0.463 Gc at
+  H = l without a warning. The rule allows them so as not to warn on every thin prism and plate cracked through
+  its thickness; where a crack runs across the thinnest extent, compare with the tanh(H/(2 l)) above. Bodies whose middle extent is
   below 4 l, such as the homogeneous bars, warn; also a unit slip. A `UserWarning` also when ν is above
   `POISSON_LOCKING_WARNING` = 0.49: P1 tetrahedra lock as ν approaches 1/2, so the displacements and the energy
   release rate come out too small.
@@ -127,8 +134,8 @@ prisms extruded from planar meshes. The 1e-6 checks of T1 use damage_tolerance 1
 | T8 | resolution and size | (a) refuse every longest edge > l/2; (b) warn on a damaged coarse tetrahedron, `resolution` > 0.5; (c) no warning in the runs of T1–T6; (d) the size, history and memory refusals come before the solve | (a) refused (longest edges √3 l); (b) warned, resolution above 0.5; (c) the test files turn the warning into an error; (d) refused with lowered limits before any assembly | met |
 | T9 | direct against AMG-CG: a bar (1,536 tetrahedra) and the T1 prism (before the onset) | energy-norm difference ≤ 1e-8; displacement and damage ≤ 1e-8 outside d > 0.95; staggered iterations ±1 | within the criteria in both (the prism test takes 474 s) | met |
 | T10 | eleven error injections | each caught by a test | all eleven caught by the CI selection: I1 (no bound) 21 failures, I2 (AT1 c_w = 2) 5, I3 (ψ⁻ degraded) 14, I4 (one staggered iteration) 4, I5 (no resolution check) 1, I6 (g = 1 − d) 15, I7 (reaction sign in the work) 2, I8 (no l in the gradient term) 2, I9 (eigenvectors reversed in ε⁺) 3, I10 (tetrahedron integral over 12) 5, I11 (AMG-CG without the backward-error check, rtol 1e-4) 1 | met |
-| T11 | OpenBLAS Haswell and SkylakeX, one thread, and Haswell with `NPY_DISABLE_CPU_FEATURES="AVX512_SPR AVX512_ICL X86_V4"` | the CI selection passes in each | 73 passed in each | met |
-| cost | the default selection of this engine's tests | ≤ 60 s; tests above 30 s marked slow | 34–53 s for 73 tests (one core shared with other jobs); 8 slow tests (T1 spectral and full path, T9 prism, T6 notched block) about 14 min | met |
+| T11 | OpenBLAS Haswell and SkylakeX, one thread, and Haswell with `NPY_DISABLE_CPU_FEATURES="AVX512_SPR AVX512_ICL X86_V4"` | the CI selection passes in each | 84 passed in each | met |
+| cost | the default selection of this engine's tests | ≤ 60 s; tests above 30 s marked slow | 34–53 s for 84 tests (one core shared with other jobs); 8 slow tests (T1 spectral and full path, T9 prism, T6 notched block) about 14 min | met |
 
 Post hoc notes:
 
@@ -216,6 +223,9 @@ the iteration count grows near a crack's onset (hundreds to thousands in one ste
 - A split does not release all shear across a crack: a block sheared purely across a through crack (6,144
   tetrahedra, two node layers at d = 1) keeps 54 % of its intact shear stiffness with the spectral split, and 2e-5
   with volumetric-deviatoric and none.
+- Under load control, an onset stress taken from one load step cannot serve as this model's crack-onset criterion:
+  once a crack starts it runs through unstably (T5 post hoc, 4 a: every probe broke the body through). Use the
+  peak load under displacement control instead.
 - A narrow remaining section is not warned: in the planar engine a ligament of l gave a load 54 % low and one of
   2 l 30 % low. A hole smaller than l barely changes the result.
 - h ≤ l/2 resolves the damage band; it is not an accuracy limit (planar: h = 0.45 l gave a load 7 % low and a late
