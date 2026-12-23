@@ -586,8 +586,8 @@
    "rank": ["vector"],
    "domain": null,
    "band": null,
-   "places": ["api"],
-   "description": {"en": "Given velocity field that carries a transported quantity (such as a level set).", "ko": "수송되는 양(level set 등)을 실어 나르는 주어진 속도장."}
+   "places": ["document", "api", "result"],
+   "description": {"en": "Given velocity field that carries a transported quantity (such as a level set) or small particles.", "ko": "수송되는 양(level set 등)이나 작은 입자를 실어 나르는 주어진 속도장."}
   },
   "level_set": {
    "dimension": {"L": 1},
@@ -6038,11 +6038,13 @@
   },
   "particle_charge": {"dimension": {"I": 1, "T": 1}, "unit": "C", "menu": ["C"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api"], "description": {"en": "Signed electric charge of one traced particle.", "ko": "추적하는 입자 하나의 전하(부호 포함)."}},
   "particle_mass": {"dimension": {"M": 1}, "unit": "kg", "menu": ["kg"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "api"], "description": {"en": "Mass of one traced particle.", "ko": "추적하는 입자 하나의 질량."}},
-  "particle_diameter": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Diameter of one traced spherical particle.", "ko": "추적하는 구형 입자 하나의 지름."}},
-  "particle_density": {"dimension": {"M": 1, "L": -3}, "unit": "kg/m^3", "menu": ["kg/m^3", "g/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Mass density of the material of a traced particle (the fluid's is mass_density).", "ko": "추적하는 입자 재질의 질량 밀도(유체의 밀도는 mass_density)."}},
+  "particle_diameter": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "api"], "description": {"en": "Diameter of one traced spherical particle.", "ko": "추적하는 구형 입자 하나의 지름."}},
+  "particle_density": {"dimension": {"M": 1, "L": -3}, "unit": "kg/m^3", "menu": ["kg/m^3", "g/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "api"], "description": {"en": "Mass density of the material of a traced particle (the fluid's is mass_density).", "ko": "추적하는 입자 재질의 질량 밀도(유체의 밀도는 mass_density)."}},
   "particle_speed": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["m/s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Speed of a traced particle, the magnitude of its velocity (output).", "ko": "추적한 입자의 속력, 속도의 크기(출력)."}},
   "end_time": {"dimension": {"T": 1}, "unit": "s", "menu": ["s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Time at which a traced particle ended: at a wall, at a limit of the trace, or at the last output time (output).", "ko": "추적한 입자가 끝난 시각. 벽, 추적의 한도, 또는 마지막 출력 시각(출력)."}},
   "step_rotation": {"dimension": {}, "unit": "rad", "menu": ["rad"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Largest angle a charge turned about the magnetic field in one time step (output).", "ko": "전하가 한 시간 단계에 자기장 둘레로 돈 가장 큰 각(출력)."}},
+  "steps_per_relaxation_time": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["result"], "description": {"en": "Smallest number of time steps within the drag relaxation time of a traced particle (output).", "ko": "추적한 입자의 항력 완화 시간 하나에 든 시간 단계 수 가운데 가장 작은 값(출력)."}},
+  "particle_reynolds_number": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Largest Reynolds number of the slip between a traced particle and the fluid, on its diameter (output).", "ko": "추적한 입자와 유체의 속도 차이로 셈한 가장 큰 레이놀즈 수, 지름 기준(출력)."}},
   "ray_direction": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["api", "result"], "description": {"en": "Direction of a light ray, given by its components (scaled to unit length).", "ko": "광선의 방향. 성분으로 주며 단위 길이로 맞춘다."}},
   "step_length": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Length of one integration step along a path.", "ko": "경로를 따라가는 적분 한 단계의 길이."}},
   "path_length": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["api", "result"], "qualifiers": {"statistic": ["maximum"]}, "description": {"en": "Geometric length of a path.", "ko": "경로의 기하학적 길이."}},

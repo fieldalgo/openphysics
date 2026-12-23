@@ -1347,7 +1347,8 @@ LEVEL_SET_MENUS = {"level_set": ("mm", "m"), "surface_tension": ("mN/m", "N/m"),
 # The registry additions of galerkin.particle_tracing (api inputs).
 PARTICLE_MENUS = {"particle_charge": ("C",), "particle_mass": ("kg",), "particle_diameter": L_MENU,
                   "particle_density": ("kg/m^3", "g/cm^3")}
-PARTICLE_OUTPUT_ONLY = {"particle_speed": "m/s", "end_time": "s", "step_rotation": "rad"}  # simcase's tracing documents
+PARTICLE_OUTPUT_ONLY = {"particle_speed": "m/s", "end_time": "s", "step_rotation": "rad",
+                        "steps_per_relaxation_time": "1", "particle_reynolds_number": "1"}  # simcase's tracing documents
 # The registry additions of galerkin.ray_tracing (ray_direction and path_length are also results).
 RAY_MENUS = {"ray_direction": BARE, "step_length": L_MENU, "path_length": L_MENU}
 RAY_OUTPUT_ONLY = {"optical_path_length": "m"}
@@ -2071,7 +2072,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # 475 and 628 until then.
     assert units.quantity("level_set").places == ("api", "result")
     assert units.quantity("surface_tension").places == ("api",)
-    assert units.quantity("advection_velocity").places == ("api",)
+    assert "api" in units.quantity("advection_velocity").places
     # galerkin.topology_optimization3d's MMA step adds optimality_residual (output) and optimality_tolerance
     # (api): 478 and 632 until then.
     # galerkin.electrochemistry adds concentration (api, result; initial_, prescribed_ and reference_ roles),
@@ -2182,13 +2183,14 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin's Chaboche and Drucker-Prager solvers take eight new quantities: 597 and 783 until then.
     for name in PLASTIC_MODELS_MENUS:
         assert units.quantity(name).places == (("api", "result") if name == "cohesion" else ("api",)), name
-    # simcase's tracing documents add particle_speed, end_time and step_rotation (results) and document places for the particles' properties: 605
-    # and 791 until then.
-    for name in ("particle_charge", "particle_mass"):
+    # simcase's tracing documents add PARTICLE_OUTPUT_ONLY (results) and document places for the particles' properties
+    # and advection_velocity: 605 and 791 until then.
+    for name in PARTICLE_MENUS:
         assert units.quantity(name).places == ("document", "api"), name
+    assert units.quantity("advection_velocity").places == ("document", "api", "result")
     for name in PARTICLE_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 608 and len(names) == 794
+    assert len(units._ENTRIES) == 610 and len(names) == 796
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

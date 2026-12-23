@@ -1,4 +1,4 @@
-# 3D particle tracing documents (`em.charged_particles3d`)
+# 3D particle tracing documents (`em.charged_particles3d`, `flow.particles3d`)
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/tracing3d.md)
 
@@ -11,6 +11,7 @@ same mesh, and then traces.
 | Type | Engine | Field |
 |---|---|---|
 | `em.charged_particles3d` | [`trace_charged_particles_3d`](../galerkin/particle_tracing.md) | electrostatic, solved from `prescribed_electric_potential` or uniform; uniform magnetic |
+| `flow.particles3d` | [`trace_drag_particles_3d`](../galerkin/particle_tracing.md) | a flow solved from `flow_model` and its boundary data or uniform; gravity; uniform electric |
 
 ```json
 {
@@ -38,7 +39,8 @@ same mesh, and then traces.
 ```
 
 This is `examples/simcase/tracing_electron_gap.json`: 16 electrons released at rest above one plate, stopped at the
-other. `tracing_proton_cyclotron.json` turns a proton in a uniform magnetic field.
+other. `tracing_proton_cyclotron.json` turns a proton in a uniform magnetic field, and
+`tracing_settling_duct.json` lets glass beads settle while a Stokes flow carries them along a duct.
 
 ```sh
 simcase run examples/simcase/tracing_electron_gap.json -o gap
@@ -64,8 +66,10 @@ or a part. Paths cross region boundaries unchanged.
 |---|---|
 | `position` | the starting points, a list of `[x, y, z]` |
 | `grid` | in place of `position`: `origin`, `first_edge`, `second_edge` and `counts` [n, m]; the points are origin + first_edge i/(n − 1) + second_edge j/(m − 1), j running fastest. A count of 1 stays at the origin's side |
-| `initial_velocity` | one `[x, y, z]` for the group, at most a tenth of the speed of light |
-| `particle_charge`, `particle_mass` | of each particle of the group; the charge is signed |
+| `initial_velocity` | one `[x, y, z]` for the group; for charges at most a tenth of the speed of light |
+| `particle_charge`, `particle_mass` | `em.charged_particles3d`: of each particle of the group; the charge is signed |
+| `particle_diameter`, `particle_density` | `flow.particles3d`: of each sphere; the density not below the fluid's |
+| `particle_charge` | `flow.particles3d`: with `electric_field`, required then and refused without it |
 
 A starting point outside the mesh is refused by its release and its number in it, before any field is solved.
 
@@ -94,6 +98,34 @@ Relative permittivities shape the solved field only; the particles are not slowe
 magnetic fields solved in the document, space charge, gravity, flows. For these fields use
 [galerkin directly](../galerkin/particle_tracing.md), whose field arguments also take arrays and callables.
 
+## `flow.particles3d`: the flow and the forces
+
+```json
+"beads": {
+  "type": "flow.particles3d",
+  "flow_model": "stokes",
+  "prescribed_velocity": {"z0": ["0 m/s", "0 m/s", "2 mm/s"], "left": ["0 m/s", "0 m/s", "0 m/s"], "...": "..."},
+  "releases": {"beads": {"grid": {"...": "..."}, "initial_velocity": ["0 m/s", "0 m/s", "0 m/s"],
+                         "particle_diameter": "20 um", "particle_density": "2500 kg/m^3"}},
+  "gravitational_acceleration": ["0 m/s^2", "-9.81 m/s^2", "0 m/s^2"],
+  "wall_actions": {"bottom": "stop"},
+  "steps_per_interval": 100
+}
+```
+
+- **`flow_model`** `"stokes"` or `"navier_stokes"`, with `prescribed_velocity` and optional `traction` per boundary:
+  solved exactly as a [`flow.stokes3d` or `flow.navier_stokes3d`](flow3d.md) document with the same boundary data and
+  the same limit of 300,000 unknowns. The particles move on that solve's mesh in its P2 velocity.
+- **`advection_velocity`**: a uniform `[x, y, z]` instead; `[0, 0, 0]` m/s is a fluid at rest. Not both.
+- **Fluid**: every region's material gives `dynamic_viscosity` and `mass_density`, the same in every region.
+- **`drag_law`**: `"schiller_naumann"` (default, for Re ≤ 1000) or `"stokes"`.
+- **`gravitational_acceleration`**: `[x, y, z]`, with buoyancy; absent means none.
+- **`electric_field`**: a uniform `[x, y, z]`; every release then gives its `particle_charge`.
+
+The coupling is one way: particles do not act on the flow or on each other. The added mass is not modelled, so a
+particle lighter than the fluid is refused and one less than ten times as dense is warned about. Not taken: a magnetic
+field, a solved electric field, a body force of the fluid.
+
 ## Limits, checked before meshing
 
 10,000 particles; 2,000,000 stored points (particles × output times); 100,000 steps (`steps_per_interval` ×
@@ -101,13 +133,15 @@ intervals). Larger documents are refused at the key that makes them so (`E-DOMAI
 
 ## Results
 
-`result_format` `em.charged_particles3d-result-v1`, `field_layout` `tracing3d-particles-v1`. P is the number of
-particles, S of output times, N of nodes, T of tetrahedra.
+`result_format` `em.charged_particles3d-result-v1` (`field_layout` `tracing3d-charged-particles-v1`) or
+`flow.particles3d-result-v1` (`tracing3d-drag-particles-v1`). P is the number of
+particles, S of output times, N of nodes, T of tetrahedra, E of edges.
 
 | Array | Shape | Meaning |
 |---|---|---|
 | `node_coordinates`, `tetrahedra`, `tetrahedron_regions` | (N, 3), (T, 4), (T,) | the mesh |
 | `electric_potential`, `electric_field` | (N,), (T, 3) | the solved field, only when one was solved |
+| `advection_velocity`, `pressure`, `edges` | (N + E, 3), (N,), (E, 2) | the solved flow, at the nodes and then the edge midpoints |
 | `release_index` | (P,) | the release of each particle, an index into the summary's `release_names` |
 | `time` | (S,) | s |
 | `position`, `velocity` | (S, P, 3) | m, m/s; after its end a particle repeats its last state |
@@ -115,7 +149,9 @@ particles, S of output times, N of nodes, T of tetrahedra.
 | `arrival_boundary` | (P,) | where it arrived, an index into `boundary_names`; −1 for nowhere |
 | `end_time` | (P,) | s |
 | `reflection_count`, `final_tetrahedron` | (P,) | |
-| `step_rotation` | (P,) | rad, the largest turn of one step about the magnetic field: how fine the steps were |
+| `step_rotation` | (P,) | charges: rad, the largest turn of one step about the magnetic field, how fine the steps were |
+| `steps_per_relaxation_time` | (P,) | spheres: the fewest steps within the drag relaxation time. The drag is integrated exactly, so a value below 1 is stable; it means that the start-up of the slip is not resolved |
+| `particle_reynolds_number` | (P,) | spheres: the largest Reynolds number of the slip |
 
 The summary's `arrivals` gives, for each boundary, its wall action, the number `stopped` and `escaped`, and the
 minimum, mean and maximum `arrival_time` and `arrival_speed`. **Where nothing arrived these are `null`, not 0.**
@@ -126,10 +162,11 @@ minimum, mean and maximum `arrival_time` and `arrival_speed`. **Where nothing ar
 | `completed` | still inside at the last output time |
 | `stopped`, `escaped` | arrived at a wall |
 | `reflection_limit` | more than 100 reflections in one step |
-| `speed_limit` | about to pass a tenth of the speed of light, where the solve does not hold |
+| `speed_limit` | charges: about to pass a tenth of the speed of light, where the solve does not hold |
 | `lost` | the walk through the mesh failed |
 
-The last three come with a warning of the engine. Every engine warning becomes one `W-TRACE-LIMITED` diagnostic at the
+The last three come with a warning of the engine, which also warns when the slip leaves the range of the drag law and
+when the density ratio is below 10. Every engine warning becomes one `W-TRACE-LIMITED` diagnostic at the
 physics entry, in the summary and in `log.txt`.
 
 The types run headless; Studio does not open them.
@@ -140,10 +177,11 @@ Registered before the implementation; `tests/simcase/test_tracing3d.py`.
 
 | Check | Limit | Measured |
 |---|---|---|
-| every traced array against a direct engine call with the test's own arguments: solved, uniform, crossed and no field, two releases, two regions, a named sphere on the meshloom route | same bits | same |
-| the solved field against the `em.electrostatics3d` document | same bits | same |
+| every traced array against a direct engine call with the test's own arguments: solved, uniform, crossed and no field, two releases, two regions, a named sphere on the meshloom route; Stokes, Navier–Stokes (on a mesh with split corner tetrahedra) and uniform flow | same bits | same |
+| the solved field against the `em.electrostatics3d`, `flow.stokes3d` or `flow.navier_stokes3d` document | same bits | same |
 | flight time between plates, s = a t²/2 | 1e-6 | 1.3e-8 |
 | cyclotron radius m v/(q B) over 41 times | 1e-10 | 4.4e-15 |
+| Stokes settling speed (ρp − ρf) g d²/(18 μ) | 1e-10 | 1.1e-16 |
 | the same document written in mm, µm and m | 1e-12 uniform, 1e-9 solved | 0, 0 |
 | the arrival table against a recount from the arrays; counts add up to P | exact | exact |
 | refusals, by code and path; sizes refused before meshing | all | all |

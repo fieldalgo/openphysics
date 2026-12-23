@@ -1,20 +1,22 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""``em.charged_particles3d``: charged particles followed through a 3d component from a document.
+"""``em.charged_particles3d`` and ``flow.particles3d``: particles followed through a 3d component from a document.
 
 The physics of the trace is galerkin's (``tests/galerkin/test_particle_tracing*.py``); these are checks of the
 document route. Registered before the implementation, never loosened:
 
 - D1: every array of a document's result equals, bit for bit, a direct engine call whose arguments this file
   writes itself.
-- D2: the solved field equals, bit for bit, the result of the field's own document (``em.electrostatics3d``).
-- D3: closed forms: flight time between plates (1e-6), cyclotron radius (1e-10).
+- D2: the solved field equals, bit for bit, the result of the field's own document (``em.electrostatics3d``,
+  ``flow.stokes3d``, ``flow.navier_stokes3d``).
+- D3: closed forms: flight time between plates (1e-6), cyclotron radius (1e-10), Stokes settling
+  speed (1e-10).
 - D5: a document written in mm, um or m gives the same result: 1e-12 in uniform fields, 1e-9 in a solved one.
 - D6: the arrival table equals a recount from the saved arrays, and the counts add up to the particles.
 - D7, D15: each refusal by code and path; the size limits before any mesh is built.
 - D8: save, read back, the command line.
 - D9: each warning of the engine is one diagnostic, in the summary and the log.
-- D10: a flipped potential or a renamed wall changes the result.
+- D10: a flipped potential or a renamed wall or reversed gravity changes the result.
 - D14: particles that arrive nowhere are counted by status, and a boundary nobody reached has null statistics.
 """
 
@@ -26,8 +28,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from galerkin import QuadraticMesh3D
 from galerkin.electrostatics3d import solve_electrostatics_3d
-from galerkin.particle_tracing import trace_charged_particles_3d
+from galerkin.particle_tracing import trace_charged_particles_3d, trace_drag_particles_3d
 from simcase import Document, DocumentError, run
 from simcase import thermal3d, tracing3d
 
@@ -38,6 +41,9 @@ except ImportError:
         return False
 needs_meshloom = pytest.mark.skipif(not kernel_available(), reason="meshloom's compiled kernel is not built here")
 
+#: the beads in water are below the engine's density ratio of 10 and leave the Stokes law's range; direct calls say so
+pytestmark = [pytest.mark.filterwarnings("ignore:particle_density is only:RuntimeWarning"),
+              pytest.mark.filterwarnings("ignore:the particle Reynolds number:RuntimeWarning")]
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 E_CHARGE, E_MASS, P_MASS = 1.602176634e-19, 9.1093837139e-31, 1.67262192595e-27
 XYZ = ("0 m/s", "0 m/s", "0 m/s")
@@ -452,3 +458,189 @@ def test_unnamed_walls_and_the_result_type_are_reported():
     free = {d.path for d in result.doc.diagnostics if d.code == "I-DEFAULT-BOUNDARY"}
     assert free == {E1 + f"wall_actions.{t}" for t in ("z1", "left", "right", "bottom", "top")}
     assert type(result) is tracing3d.ParticleTracing3DRunResult
+
+
+# ---------------------------------------------------------------------------------- small spheres with drag
+
+WATER = {"dynamic_viscosity": 1e-3, "mass_density": 1000.0}
+STILL = ["0 m/s", "0 m/s", "0 m/s"]
+
+
+def drag(times=(0.0, 0.01, 0.05), layers=("water",), unit="mm", scale=1, **physics):
+    """Two releases of beads in a 1 x 1 x 4 mm water duct."""
+    h = 4 * scale / len(layers)
+    return {"openphysics": "0.3", "name": "case", "geometry": {"version": 1, "components": {"duct": {
+        "dimension": "3d", "length_unit": unit,
+        "domain": {"xmin": 0, "xmax": scale, "ymin": 0, "ymax": scale, "zmin": 0, "zmax": 4 * scale},
+        "background": {"material": None},
+        "features": [{"name": "stack", "type": "layers", "z0": 0, "layers": [
+            {"name": n, "thickness": h, "material": n} for n in layers]}]}}},
+        "materials": {n: {"dynamic_viscosity": "1e-3 Pa s", "mass_density": "1 g/cm^3"} for n in layers},
+        "physics": {"beads": {"type": "flow.particles3d", "releases": {
+            "steel": {"position": [["0.3 mm", "0.6 mm", "1 mm"], ["0.5 mm", "0.5 mm", "2 mm"]],
+                      "initial_velocity": ["0 m/s", "10 mm/s", "0 m/s"], "particle_diameter": "50 um",
+                      "particle_density": "7800 kg/m^3"},
+            "glass": {"position": [["0.6 mm", "0.4 mm", "0.5 mm"]], "initial_velocity": STILL,
+                      "particle_diameter": "20 um", "particle_density": "2500 kg/m^3"}},
+            "steps_per_interval": 50, **physics}},
+        "mesh": {"element_size": "0.4 mm"},
+        "study": {"type": "transient", "time": {"unit": "s", "values": list(times)}}}
+
+
+BEADS = {"position": np.array([[0.3e-3, 0.6e-3, 1e-3], [0.5e-3, 0.5e-3, 2e-3], [0.6e-3, 0.4e-3, 0.5e-3]]),
+         "initial_velocity": np.array([[0, 0.01, 0], [0, 0.01, 0], [0, 0, 0]]),
+         "particle_diameter": np.array([50e-6, 50e-6, 20e-6]), "particle_density": np.array([7800.0, 7800.0, 2500.0]),
+         "time": np.array([0, 0.01, 0.05]), "steps_per_interval": 50, **WATER}
+WALLS = {"left": STILL, "right": STILL, "bottom": STILL, "top": STILL}
+
+
+def flow_document(tree):
+    """The flow document with the boundary data of a tracing document."""
+    own, p = copy.deepcopy(tree), entry(tree)
+    own["physics"] = {"flow": {"type": f"flow.{p['flow_model']}3d",
+                               **{k: p[k] for k in ("prescribed_velocity", "traction") if k in p}}}
+    own["study"] = {"type": "single"}
+    if p["flow_model"] == "stokes":
+        for material in own["materials"].values():
+            material.pop("mass_density")
+    return solve(own)
+
+
+def same_drag(result, direct):
+    same_paths(result, direct)
+    a = result.arrays()
+    assert np.array_equal(a["steps_per_relaxation_time"], direct.step_resolution)
+    assert np.array_equal(a["particle_reynolds_number"], direct.maximum_reynolds_number)
+
+
+def same_flow(result, flow):
+    """D2 for a flow."""
+    a, b = result.arrays(), flow.arrays()
+    for name in ("node_coordinates", "tetrahedra", "tetrahedron_regions", "edges", "pressure"):
+        assert np.array_equal(a[name], b[name]), name
+    assert np.array_equal(a["advection_velocity"], b["velocity"])
+
+
+def test_settling_beads_bits_and_flow():
+    """D1, D2 and D6 for the shipped duct: beads carried by a Stokes flow while they settle."""
+    tree = shipped("tracing_settling_duct")
+    result, flow = solve(tree), flow_document(tree)
+    same_flow(result, flow)
+    direct = trace_drag_particles_3d(
+        flow.solved.mesh, position=grid([.2e-3, .3e-3, .2e-3], [.6e-3, 0, 0], [0, .5e-3, 0], 5, 4),
+        initial_velocity=(0, 0, 0), particle_diameter=20e-6, particle_density=2500.0,
+        advection_velocity=flow.velocity, gravitational_acceleration=(0, -9.81, 0), time=[0, .5, 1, 2, 4],
+        steps_per_interval=100, wall_actions={"bottom": "stop"}, **WATER)
+    same_drag(result, direct)
+    s = recount(result)
+    assert s["arrivals"]["bottom"]["stopped"] == 7 and s["arrivals"]["z1"]["escaped"] == 13
+    assert not [d for d in s["defaults_applied"] if "permittivity" in d["path"]]
+
+
+def test_navier_stokes_flow_on_a_split_mesh_bits():
+    """D1 and D2 with inertia, a traction at the outlet, two regions and corner tetrahedra the flow solve splits."""
+    tree = drag(layers=("lower", "upper"), flow_model="navier_stokes",
+                prescribed_velocity={**WALLS, "z0": ["0 mm/s", "0 mm/s", "2 mm/s"]},
+                traction={"z1": ["0 Pa", "0.1 Pa", "-0.5 Pa"]}, wall_actions={"bottom": "stop", "z1": "stop"},
+                gravitational_acceleration=["0 m/s^2", "-9.81 m/s^2", "0 m/s^2"])
+    result, flow = solve(tree), flow_document(tree)
+    assert result.summary()["solved_field"]["split_corner_tetrahedra"] == flow.split_corner_tetrahedra > 0
+    same_flow(result, flow)
+    same_drag(result, trace_drag_particles_3d(
+        QuadraticMesh3D(result.mesh), **BEADS, advection_velocity=flow.velocity,
+        gravitational_acceleration=(0, -9.81, 0), wall_actions={"bottom": "stop", "z1": "stop"}))
+    recount(result)
+
+
+def test_uniform_flow_with_an_electric_force_bits():
+    """D1 without a solve: a uniform flow, a charge per release, the Stokes law and a mirror."""
+    tree = drag(advection_velocity=["1 mm/s", "0 mm/s", "5 mm/s"], electric_field=["0 V/m", "0 V/m", "1 V/mm"],
+                drag_law="stokes", wall_actions={"right": "reflect"})
+    entry(tree)["releases"]["steel"]["particle_charge"] = "1e-13 C"
+    entry(tree)["releases"]["glass"]["particle_charge"] = "0 C"
+    result = solve(tree)
+    same_drag(result, trace_drag_particles_3d(
+        result.mesh, **BEADS, advection_velocity=(1e-3, 0, 5e-3), electric_field=(0, 0, 1000.0),
+        particle_charge=[1e-13, 1e-13, 0], drag_law="stokes", wall_actions={"right": "reflect"}))
+    recount(result)
+
+
+def test_stokes_settling_speed():
+    """D3: (rho_p - rho_f) g d^2 / (18 mu) after many relaxation times in a fluid at rest."""
+    tree = drag(advection_velocity=STILL, drag_law="stokes",
+                gravitational_acceleration=["0 m/s^2", "0 m/s^2", "-9.81 m/s^2"])
+    entry(tree)["releases"] = {"glass": entry(tree)["releases"]["glass"]}
+    speed = np.linalg.norm(solve(tree).arrays()["velocity"][-1, 0])
+    assert abs(speed / (1500 * 9.81 * (20e-6) ** 2 / (18 * 1e-3)) - 1) < 1e-10
+
+
+@pytest.mark.parametrize("physics, limit", [
+    ({"advection_velocity": ["1 mm/s", "0 mm/s", "5 mm/s"]}, 1e-12),
+    ({"flow_model": "stokes", "prescribed_velocity": {**WALLS, "z0": ["0 mm/s", "0 mm/s", "2 mm/s"]}}, 1e-9)],
+    ids=["uniform", "solved"])
+def test_flow_and_particles_in_different_length_units(physics, limit):
+    """D5: the duct in mm, um or m, its speeds in mm/s or m/s, the particles always as written."""
+    results = [solve(drag(unit=unit, scale=scale, **physics)) for unit, scale in (("mm", 1), ("um", 1000), ("m", 1e-3))]
+    metres = copy.deepcopy(physics)
+    if "flow_model" in metres:
+        metres["prescribed_velocity"]["z0"] = ["0 m/s", "0 m/s", "0.002 m/s"]
+    else:
+        metres["advection_velocity"] = ["0.001 m/s", "0 m/s", "0.005 m/s"]
+    tree = drag(unit="um", scale=1000, **metres)
+    entry(tree)["releases"]["glass"].update(position=[["600 um", "4e-4 m", "0.5 mm"]], particle_diameter="0.02 mm",
+                                            particle_density="2.5 g/cm^3")
+    results.append(solve(tree))
+    first = results[0]
+    for other in results[1:]:
+        assert np.array_equal(first.traced.status, other.traced.status)
+        for name in ("position", "velocity", "end_time"):
+            a, b = first.arrays()[name], other.arrays()[name]
+            assert np.abs(a - b).max() <= limit * np.abs(a).max(), name
+
+
+def test_reversed_gravity_and_engine_warnings_with_drag():
+    """D9 and D10: beads rise when gravity is reversed; the density ratio and the drag law's range are reported."""
+    tree = shipped("tracing_settling_duct")
+    entry(tree)["gravitational_acceleration"][1] = "9.81 m/s^2"
+    assert recount(solve(tree))["arrivals"]["bottom"]["stopped"] == 0
+    tree = drag(advection_velocity=STILL, drag_law="stokes")
+    result = solve(tree)
+    found = [d.message for d in result.doc.diagnostics if d.code == "W-TRACE-LIMITED"]
+    assert len(found) == 2 and "added mass" in found[0] and "Reynolds number" in found[1]
+
+
+E2 = "physics.beads."
+DRAG_REFUSALS = [
+    (change("advection_velocity", ["1 m/s", "0 m/s", "0 m/s"]), "E-CONTRACT", E2 + "advection_velocity"),
+    (change("flow_model", None), "E-KEY-MISSING", E2 + "flow_model"),
+    (change("flow_model", "euler"), "E-VALUE-FORM", E2 + "flow_model"),
+    (change("prescribed_velocity", None), "E-KEY-MISSING", E2 + "prescribed_velocity"),
+    (change("prescribed_velocity.nowhere", STILL), "E-SELECTION-UNKNOWN", E2 + "prescribed_velocity.nowhere"),
+    (change("traction", {"z0": ["0 Pa"] * 3}), "E-CONTRACT", E2 + "traction.z0"),
+    (change("magnetic_flux_density", ["1 T", "0 T", "0 T"]), "E-CONTRACT", E2 + "magnetic_flux_density"),
+    (change("prescribed_electric_potential", {"z0": "1 V"}), "E-CONTRACT", E2 + "prescribed_electric_potential"),
+    (change("body_force_density", ["0 N/m^3"] * 3), "E-CONTRACT", E2 + "body_force_density"),
+    (change("dynamic_viscosity", "1e-3 Pa s"), "E-CONTRACT", E2 + "dynamic_viscosity"),
+    (change("mass_density", "1 g/cm^3"), "E-CONTRACT", E2 + "mass_density"),
+    (change("drag_law", "newton"), "E-VALUE-FORM", E2 + "drag_law"),
+    (change("gravitational_acceleration", "9.81 m/s^2"), "E-VALUE-FORM", E2 + "gravitational_acceleration"),
+    (change("releases.glass.particle_density", "900 kg/m^3"), "E-DOMAIN", E2 + "releases.glass.particle_density"),
+    (change("releases.glass.particle_diameter", "0 um"), "E-DOMAIN", E2 + "releases.glass.particle_diameter"),
+    (change("releases.glass.particle_diameter", None), "E-KEY-MISSING", E2 + "releases.glass.particle_diameter"),
+    (change("releases.glass.particle_mass", "1 kg"), "E-KEY-UNKNOWN", E2 + "releases.glass.particle_mass"),
+    (change("releases.glass.particle_charge", "1e-15 C"), "E-CONTRACT", E2 + "releases.glass.particle_charge"),
+    (change("electric_field", ["1 V/m", "0 V/m", "0 V/m"]), "E-KEY-MISSING", E2 + "releases.steel.particle_charge"),
+    (change("/materials.upper.mass_density", "1.1 g/cm^3"), "E-CONTRACT", "materials.upper.mass_density"),
+    (change("/materials.upper.dynamic_viscosity", None), "E-PROPERTY-MISSING", "materials.upper.dynamic_viscosity"),
+    (change("/materials.upper", None), "E-MATERIAL-UNKNOWN", "geometry.components.duct.features[0].layers[1].material"),
+    (change("/study", {"type": "single"}), "E-CONTRACT", "study.type"),
+]
+
+
+@pytest.mark.parametrize("edit, code, path", DRAG_REFUSALS)
+def test_drag_refusals(edit, code, path):
+    """D7."""
+    tree = drag(layers=("lower", "upper"), flow_model="stokes", prescribed_velocity={**WALLS, "z0": STILL})
+    edit(tree)
+    found = [(d.code, d.path) for d in refusal(tree).diagnostics if d.code.startswith("E-")]
+    assert (code, path) in found, found

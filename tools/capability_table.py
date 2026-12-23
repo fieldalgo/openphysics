@@ -156,7 +156,7 @@ ROWS: tuple[Row, ...] = (
     Row("em", "Semiconductor drift-diffusion", "반도체 drift-diffusion", ("semiconductor", "_drift_diffusion"), (),
         "2D", "steady", "nonlinear", G + "semiconductor.md#validation"),
     Row("em", "Charged particles and small spheres with drag in given fields", "주어진 장 속 전하 입자와 항력 입자",
-        ("particle_tracing",), ("em.charged_particles3d",), "3D", "transient", "nonlinear", G + "particle_tracing.md#validation"),
+        ("particle_tracing",), ("em.charged_particles3d", "flow.particles3d"), "3D", "transient", "nonlinear", G + "particle_tracing.md#validation"),
     Row("em", "Rays of geometrical optics in regions of given index", "굴절률이 주어진 영역 속 기하광학 광선",
         ("ray_tracing",), (), "3D", "—", "nonlinear", G + "ray_tracing.md#validation"),
     Row("em", "Magnetostatics", "정자기", ("magnetostatics",), ("em.magnetostatics2d",),
