@@ -235,6 +235,111 @@ fn same_faces(
     Ok(map)
 }
 
+/// The tests the apex repair answers (section 5.1, method `apex`): SMLib's surface pole test (`SmSurface #5`, "close
+/// to singular at boundary - should be tightened to exactly singular") and the generating-curve test of a surface of
+/// revolution (`SmSurfOfRevolution #10`, "Dist U"), each on a cone only; matched by class, number and name.
+const APEX_TESTS: [(&str, u32, &str); 2] = [("SmSurface", 5, "Bad Surf Pole Approximation"), ("SmSurfOfRevolution", 10, "Dist U")];
+
+/// `record` with each cone face's NURBS row that should meet at the cone's apex set to the apex exactly: a row of the
+/// control net's boundary whose points all lie within `limit` mm of the apex, and not all on it (NIST STC-07 edition
+/// 3: rows 5.78e-6 mm off). Faces, edges and vertices stay as they are and in place. Gives the rows moved and the
+/// largest move in mm.
+fn apex_rows(record: &mut kernel::api::record::brep::Brep, limit: f64) -> (usize, f64) {
+    use kernel::api::record::brep::Surface;
+    let near = |p: [f64; 3], q: [f64; 3]| ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt();
+    let (mut rows, mut largest) = (0usize, 0.0f64);
+    for face in &mut record.faces {
+        let Surface::Cone { frame, radius_at_origin, half_angle } = &face.surface else { continue };
+        let (x, y) = (frame.x_axis, frame.y_axis);
+        let z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+        let n = (z[0] * z[0] + z[1] * z[1] + z[2] * z[2]).sqrt();
+        let along = -radius_at_origin / half_angle.tan() / n;
+        let apex = [frame.origin[0] + z[0] * along, frame.origin[1] + z[1] * along, frame.origin[2] + z[2] * along];
+        if !apex.iter().all(|c| c.is_finite()) {
+            continue;
+        }
+        // the cartesian point of each control point
+        let (nu, nv, at): (usize, usize, Box<dyn Fn(usize, usize) -> [f64; 3]>) = match face.nurbs.as_ref() {
+            Some(Surface::RationalSpline { homogeneous, .. }) if !homogeneous.is_empty() => {
+                let h = homogeneous.clone();
+                (h.len(), h[0].len(), Box::new(move |i, j| [h[i][j][0] / h[i][j][3], h[i][j][1] / h[i][j][3], h[i][j][2] / h[i][j][3]]))
+            }
+            Some(Surface::Spline { points, .. }) if !points.is_empty() => {
+                let p = points.clone();
+                (p.len(), p[0].len(), Box::new(move |i, j| p[i][j]))
+            }
+            _ => continue,
+        };
+        let sides: [Vec<(usize, usize)>; 4] = [(0..nv).map(|j| (0, j)).collect(), (0..nv).map(|j| (nu - 1, j)).collect(),
+                                               (0..nu).map(|i| (i, 0)).collect(), (0..nu).map(|i| (i, nv - 1)).collect()];
+        for side in sides {
+            let far = side.iter().map(|&(i, j)| near(at(i, j), apex)).fold(0.0, f64::max);
+            if !(far > 0.0 && far <= limit) {
+                continue;
+            }
+            match face.nurbs.as_mut() {
+                Some(Surface::RationalSpline { homogeneous, .. }) => {
+                    for &(i, j) in &side {
+                        let w = homogeneous[i][j][3];
+                        homogeneous[i][j] = [apex[0] * w, apex[1] * w, apex[2] * w, w];
+                    }
+                }
+                Some(Surface::Spline { points, .. }) => {
+                    for &(i, j) in &side {
+                        points[i][j] = apex;
+                    }
+                }
+                _ => {}
+            }
+            rows += 1;
+            largest = largest.max(far);
+        }
+    }
+    (rows, largest)
+}
+
+/// Whether the apex repair answers every test of a failed check: SMLib's surface pole test and the generating-curve
+/// test of a surface of revolution ([`APEX_TESTS`]), each on cones only; no test failed answers nothing.
+pub fn answered_by_apex(tests: &[kernel::FailedTest]) -> bool {
+    !tests.is_empty()
+        && tests.iter().all(|t| {
+            step::test_parts(&t.name).is_some_and(|(class, n, named, _)| {
+                APEX_TESTS.iter().any(|&(c, number, name)| class == c && n == number && named == name && t.number == Some(number))
+            }) && !t.owners.is_empty()
+                && t.owners.iter().all(|o| o == "SmCone")
+        })
+}
+
+/// Body `body` with its cones' apex rows set to their apexes ([`apex_rows`] within `limit` mm): `None` when no row
+/// moves, when the body's check fails any other test ([`answered_by_apex`]; so a cone truncated just short of its
+/// apex, which passes, is never touched) or when the record does not make a body again with the same faces; else
+/// the body, the rows moved and the largest move. Whether the result passes the check is the caller's to judge.
+pub fn apex_fix(body: &kernel::Body, limit: f64) -> Option<(kernel::Body, usize, f64)> {
+    let mut record = body.record().clone();
+    let (rows, largest) = apex_rows(&mut record, limit);
+    if rows == 0 {
+        return None;
+    }
+    if !answered_by_apex(&kernel::failing_check(body).ok()??.tests) {
+        return None;
+    }
+    let fixed = kernel::Body::from_record(record).ok()?;
+    (fixed.face_count() == body.face_count()).then_some((fixed, rows, largest))
+}
+
+/// The largest move a following `repair` needs to close a solid whose check fails only for its cones' apex rows (v16
+/// section 4.4): [`apex_rows`] within a repair's largest gap, when the result has the same faces and passes the
+/// whole check. The caller has seen that the failed tests are [`answered_by_apex`].
+pub fn apex_hand_over(body: &kernel::Body) -> Option<f64> {
+    let mut record = body.record().clone();
+    let (rows, largest) = apex_rows(&mut record, MAX_GAP_MM);
+    if rows == 0 {
+        return None;
+    }
+    let fixed = kernel::Body::from_record(record).ok()?;
+    (fixed.face_count() == body.face_count() && checks(&fixed).0.is_empty() && encloses_volume(&fixed).is_ok()).then_some(largest)
+}
+
 /// The kernel's tolerance-bound tests (SMLib's), the ones section 5.1's Q14 excuse may excuse.
 pub const TOLERANCE_TESTS: [u32; 4] = [5, 6, 59, 82];
 /// How wide a sewn edge's or vertex's tolerance may be against the gap it closed (Q14).
@@ -526,6 +631,116 @@ mod tests {
         assert_eq!(same_faces(&faces, &faces, Some(&kept[1..])), Err(0));
     }
 
+    /// A cone of radius 5 and height 10, its apex at (0, 10, 0): the right triangle (0, 0), (5, 0), (0, 10) of the XY
+    /// plane revolved a full turn about the y axis.
+    fn cone() -> solidcraft_kernel::Body {
+        use solidcraft_kernel::api::record::{Loop2, Plane, Region2, Seg2, Vec2};
+        let (a, b, c) = (Vec2::new(0., 0.), Vec2::new(5., 0.), Vec2::new(0., 10.));
+        let outer = Loop2 { segs: vec![Seg2::Line { a, b }, Seg2::Line { a: b, b: c }, Seg2::Line { a: c, b: a }] };
+        let region = Region2 { outer, holes: Vec::new() };
+        let mut bodies = solidcraft_kernel::revolve(&Plane::XY, &[region], Vec2::new(0., 0.), Vec2::new(0., 1.),
+                                                    std::f64::consts::TAU).unwrap();
+        bodies.remove(0)
+    }
+
+    /// The cone with its cone face's apex row opened into a ring of radius `d` mm round the axis (each control point
+    /// moved `d` away from the axis, toward the next row's side), as NIST STC-07's rows lie 5.78e-6 mm off the apex.
+    fn nudged(d: f64) -> solidcraft_kernel::Body {
+        use solidcraft_kernel::api::record::brep::Surface;
+        let body = cone();
+        let mut record = body.record().clone();
+        let face = record.faces.iter().position(|f| matches!(f.surface, Surface::Cone { .. })).expect("a cone face");
+        let apex = [0.0, 10.0, 0.0];
+        let Some(Surface::RationalSpline { homogeneous, .. }) = record.faces[face].nurbs.as_mut() else { panic!("a rational NURBS form") };
+        let pt = |h: [f64; 4]| [h[0] / h[3], h[1] / h[3], h[2] / h[3]];
+        let at_apex = |h: [f64; 4]| { let p = pt(h); ((p[0] - apex[0]).powi(2) + (p[1] - apex[1]).powi(2) + (p[2] - apex[2]).powi(2)).sqrt() < 1e-9 };
+        let (nu, nv) = (homogeneous.len(), homogeneous[0].len());
+        // the side of the net at the apex, each point with its neighbour one row in
+        let sides: [Vec<((usize, usize), (usize, usize))>; 4] = [
+            (0..nv).map(|j| ((0, j), (1, j))).collect(), (0..nv).map(|j| ((nu - 1, j), (nu - 2, j))).collect(),
+            (0..nu).map(|i| ((i, 0), (i, 1))).collect(), (0..nu).map(|i| ((i, nv - 1), (i, nv - 2))).collect()];
+        let side = sides.into_iter().find(|s| s.iter().all(|&((i, j), _)| at_apex(homogeneous[i][j]))).expect("a side at the apex");
+        for ((i, j), (k, l)) in side {
+            let n = pt(homogeneous[k][l]);
+            let r = (n[0] * n[0] + n[2] * n[2]).sqrt();
+            let w = homogeneous[i][j][3];
+            let (x, z) = if r > 0.0 { (n[0] / r * d, n[2] / r * d) } else { (0.0, 0.0) };
+            homogeneous[i][j] = [(apex[0] + x) * w, apex[1] * w, (apex[2] + z) * w, w];
+        }
+        solidcraft_kernel::Body::from_record(record).unwrap()
+    }
+
+    #[test]
+    fn a_cone_whose_apex_row_meets_at_the_apex_is_left_alone() {
+        let body = cone();
+        assert!(solidcraft_kernel::failing_check(&body).unwrap().is_none());
+        assert!(super::apex_fix(&body, 1.0).is_none());
+    }
+
+    #[test]
+    fn an_apex_row_a_few_microns_off_is_set_to_the_apex_within_the_limit_only() {
+        use solidcraft_kernel::api::record::brep::Surface;
+        let body = nudged(6e-6);
+        let mut record = body.record().clone();
+        assert_eq!(super::apex_rows(&mut record, 5e-6), (0, 0.0), "beyond the limit nothing moves");
+        let (rows, largest) = super::apex_rows(&mut record, 1e-3);
+        assert_eq!(rows, 1);
+        assert!((largest - 6e-6).abs() < 1e-12, "{largest}");
+        // the moved row is one point now, and every other control point, the surface and the loops are as before
+        let face = record.faces.iter().position(|f| matches!(f.surface, Surface::Cone { .. })).unwrap();
+        let before = body.record().faces[face].clone();
+        let (Some(Surface::RationalSpline { homogeneous: now, .. }), Some(Surface::RationalSpline { homogeneous: was, .. })) =
+            (record.faces[face].nurbs.as_ref(), before.nurbs.as_ref()) else { panic!("rational forms") };
+        let mut changed = Vec::new();
+        for (i, (a, b)) in now.iter().zip(was).enumerate() {
+            for (j, (p, q)) in a.iter().zip(b).enumerate() {
+                if p != q {
+                    changed.push((i, j, [p[0] / p[3], p[1] / p[3], p[2] / p[3]]));
+                }
+            }
+        }
+        assert_eq!(changed.len(), now.len(), "one row: one point per row of the other direction");
+        assert!(changed.iter().all(|c| c.1 == changed[0].1 && c.2 == changed[0].2), "{changed:?}");
+        assert!(((changed[0].2[0]).powi(2) + (changed[0].2[1] - 10.0).powi(2) + (changed[0].2[2]).powi(2)).sqrt() < 1e-12);
+        assert_eq!((&record.faces[face].surface, &record.faces[face].loops, &record.faces[face].domain),
+                   (&before.surface, &before.loops, &before.domain));
+        // a second pass finds nothing
+        assert_eq!(super::apex_rows(&mut record, 1e-3), (0, 0.0));
+    }
+
+    #[test]
+    fn only_a_check_failing_cone_pole_tests_alone_is_answered() {
+        use solidcraft_kernel::FailedTest;
+        let test = |name: &str, number: u32, owner: &str| FailedTest {
+            name: name.into(), number: Some(number), owners: vec![owner.into()], times: 1 };
+        let pole = test("SmSurface::Test #5 Bad Surf Pole Approximation: Surface is close to singular at boundary - should be tightened to exactly singular", 5, "SmCone");
+        let generator = test("SmSurfOfRevolution::Test #10 Dist U: Bad GenCurve eval does not map to Surface eval within dScaledZero", 10, "SmCone");
+        assert!(super::answered_by_apex(&[pole.clone()]));
+        assert!(super::answered_by_apex(&[pole.clone(), generator.clone()]));
+        // nothing failed, another test beside, the same test on another surface, the same number in another class
+        assert!(!super::answered_by_apex(&[]));
+        assert!(!super::answered_by_apex(&[pole.clone(), test("SmFace::Test #36 Face Near missing Seam", 36, "SmFace")]));
+        assert!(!super::answered_by_apex(&[test("SmSurface::Test #5 Bad Surf Pole Approximation", 5, "SmBSplineSurface")]));
+        assert!(!super::answered_by_apex(&[test("SmBrep::Test #5 Tolerance: Face tolerance", 5, "SmCone")]));
+        // the class and number right but another test's name
+        assert!(!super::answered_by_apex(&[test("SmSurface::Test #5 Something Else: another test", 5, "SmCone")]));
+    }
+
+    #[test]
+    fn a_cone_cut_just_short_of_its_apex_is_never_touched() {
+        // its top row lies 1e-4 mm round the axis, within any repair's gap of the apex, but the body passes the check
+        use solidcraft_kernel::api::record::{Loop2, Plane, Region2, Seg2, Vec2};
+        let top = 10.0 - 2e-4;
+        let pts = [Vec2::new(0., 0.), Vec2::new(5., 0.), Vec2::new(1e-4, top), Vec2::new(0., top)];
+        let segs = (0..4).map(|i| Seg2::Line { a: pts[i], b: pts[(i + 1) % 4] }).collect();
+        let region = Region2 { outer: Loop2 { segs }, holes: Vec::new() };
+        let body = solidcraft_kernel::revolve(&Plane::XY, &[region], Vec2::new(0., 0.), Vec2::new(0., 1.),
+                                              std::f64::consts::TAU).unwrap().remove(0);
+        if solidcraft_kernel::failing_check(&body).unwrap().is_none() {
+            assert!(super::apex_fix(&body, 1.0).is_none());
+        }
+    }
+
     #[test]
     fn only_smbreps_tolerance_tests_count_by_their_number() {
         use super::brep_number;
@@ -717,6 +932,27 @@ fn repaired(
                 format!("The kernel heals {key} only up to the body's tolerance, {tolerance} mm"),
                 json!({"key": key, "value": value, "tolerance_mm": tolerance}),
             ));
+        }
+    }
+    // A closed body the check fails only for its cones' apex rows (section 5.1, method `apex`): each row within
+    // gap_mm of its apex set to the apex, when the result passes every check below. Faces stay in place.
+    if target.body.open_edge_count().unwrap_or(1) == 0 {
+        if let Some((body, rows, largest)) = apex_fix(&target.body, gap_mm) {
+            if checks(&body).0.is_empty() && encloses_volume(&body).is_ok() && drawn(&body) {
+                let reply = json!({
+                    "id": id,
+                    "nothing": false,
+                    "method": "apex",
+                    "tolerance_excused": false,
+                    "largest_tolerance_mm": null,
+                    "repaired": {
+                        "rebuilt": 0, "refused": 0, "sewn": 0, "healed": false, "moved_vertices": 0, "grown_vertices": 0,
+                        "grown_edges": 0, "largest_gap_mm": null, "patched": 0, "planar_patches": 0,
+                        "collapsed_edges": 0, "removed_slivers": 0, "apex_rows": rows, "largest_apex_move_mm": largest,
+                    },
+                });
+                return Ok((Solid { body, sources: target.sources.clone() }, Vec::new(), reply));
+            }
         }
     }
     // The kernel's repair, its own patches off: heal, gap repair, faces rebuilt, edges sewn.
