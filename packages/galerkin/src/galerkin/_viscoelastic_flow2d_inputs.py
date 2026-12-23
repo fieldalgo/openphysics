@@ -5,7 +5,8 @@ the boundary data through galerkin's 2D Stokes setup, and the inflow conformatio
 prescribed-velocity tag with inflow and refused on any other tag.
 
 A tag has inflow when one of its edges carries net inflow: int u . n ds < -1e-9 int |u| ds over the edge, n the
-outward normal, from the prescribed values. A wall sliding along itself is therefore no inflow.
+outward normal, from the prescribed values on the edge's P2 trace (5-point Gauss rule). A wall sliding along itself
+is therefore no inflow, and an inflow that vanishes at the vertices is still one.
 """
 from collections.abc import Mapping
 
@@ -85,19 +86,39 @@ def conformation_values(value, x, y, name):
     return out
 
 
+_GAUSS_S, _GAUSS_W = np.polynomial.legendre.leggauss(5)
+_GAUSS_S, _GAUSS_W = (_GAUSS_S + 1) / 2, _GAUSS_W / 2
+
+
+def edge_trace(values_a, values_b, values_mid):
+    """The P2 trace of an edge field at the 5 Gauss points of edge_trace_points, (E, 5, 2), from its values at the
+    two vertices and the midpoint, (E, 2) each."""
+    s = _GAUSS_S[None, :, None]
+    return ((1 - s) * (1 - 2 * s) * values_a[:, None] + s * (2 * s - 1) * values_b[:, None]
+            + 4 * s * (1 - s) * values_mid[:, None])
+
+
+def edge_trace_points():
+    """The 5 Gauss points of edge_trace as edge parameters s in (0, 1)."""
+    return _GAUSS_S.copy()
+
+
 def _edge_inflow(problem, edges):
     """(E,) bool: the edges whose prescribed velocity carries net inflow, int u . n ds < -INFLOW_TOLERANCE int |u| ds
-    (n the outward normal), from the vertex values (trapezoidal rule). A wall that slides along itself carries no net
-    flux and is no inflow, whatever the rounding of u . n at its vertices."""
+    (n the outward normal), by the 5-point Gauss rule on the P2 trace (vertices and midpoint). A wall that slides
+    along itself carries no net flux and is no inflow, whatever the rounding of u . n; an inflow that vanishes at
+    the vertices is still seen."""
     p = problem.coords[:problem.n1]
     d = p[edges[:, 1]] - p[edges[:, 0]]
     length = np.hypot(d[:, 0], d[:, 1])
     normal = np.column_stack([d[:, 1], -d[:, 0]]) / length[:, None]     # outward: the domain is on the left of a -> b
-    flux, scale = np.zeros(len(edges)), np.zeros(len(edges))
-    for k in (0, 1):
-        u = np.array([problem.held[n] for n in edges[:, k].tolist()])
-        flux += 0.5 * length * np.sum(u * normal, axis=1)
-        scale += 0.5 * length * np.hypot(u[:, 0], u[:, 1])
+    held = problem.held
+    mid = [problem.space.edge_dof[(min(a, b), max(a, b))] for a, b in edges.tolist()]
+    u = edge_trace(np.array([held[n] for n in edges[:, 0].tolist()]),
+                   np.array([held[n] for n in edges[:, 1].tolist()]), np.array([held[n] for n in mid]))
+    un = np.einsum("bsc,bc->bs", u, normal)
+    flux = length * (un @ _GAUSS_W)
+    scale = length * (np.hypot(u[..., 0], u[..., 1]) @ _GAUSS_W)
     return flux < -INFLOW_TOLERANCE * scale
 
 
