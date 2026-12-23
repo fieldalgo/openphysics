@@ -69,8 +69,11 @@ over the run. Backward Euler uses `a = (1, −1, 0)` and BDF2 uses `(3/2, −2, 
   prescribed pressure in a steady solve, or without both a prescribed pressure and a region of `S > 0` in a transient one. Parts that share a
   node share its pressure and count as one.
 - So is a time step in which storage, the only thing that carries the pressure level of a closed part, is lost in rounding: `S h²` far below
-  `dt k/mu`. The rows of the part add up to its stored fluid, so their residual gives the error of the level; above 1e-6 of the pressure the step is
-  refused, with the part and the time step. Before, a closed block at 5 Pa read 728 Pa after a step of 1e7 s.
+  `dt k/mu`. The rows of the part add up to its stored fluid, so their residual gives the error of the level; the errors of the steps add up with their
+  signs, and above 1e-6 of the pressure the step is refused, with the part and the time step. Before, a closed block at 5 Pa read 728 Pa after a step of 1e7 s.
+- So is a pressure behind a layer of next to no permeability, when rounding has lost it. The solve is refined with residuals in double-double arithmetic; from its last two steps
+  follows what is left of the error, and above 1e-6 of the largest pressure the solve is refused, with the place. A layer of 1e-13 times the permeability around it
+  still solves; at 1e-15 the pressure behind it used to read 18,787 to 99,945 Pa for 1e5 Pa.
 
 ## Numerics
 
