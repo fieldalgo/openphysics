@@ -88,6 +88,11 @@ At a lower pressure the exit stays supersonic and the pressure has no effect: th
 supersonic exit. Start a nozzle from a state that the back pressure decides, and check the warning: a nozzle
 started supersonic at a back pressure that should hold a shock inside used to keep its supersonic exit.
 
+**Gas entering through a `SubsonicOutflow`** (its inside state moving inward by more than 1e-3 of the sound speed)
+is counted in `outflow_backflow_edge_stages`. **A `SupersonicInflow` given a subsonic state** raises a
+`RuntimeWarning` with the tag: every variable is fixed there, which is too much for a subsonic inlet (use
+`SubsonicInflow`). A supersonic free stream along the boundary (a far-field side) is not warned.
+
 **A `SubsonicInflow` whose `flow_direction` does not point into the domain** at any of its edges is refused before
 the first step, with its tag.
 
@@ -112,7 +117,8 @@ boundaries far enough away, or run long enough, for the reflected waves to leave
 | `max_steps` | a ValueError when reached before `end_time` |
 
 Refused with a named error before any step: an untagged boundary edge or one without a condition, an unknown
-condition, a non-positive initial density or pressure, `gamma <= 1`, a periodic pair whose edges do not match, text,
+condition, non-finite `output_times`, a single number for `initial_velocity`, a `max_steps` that is not a positive
+integer, a non-positive initial density or pressure, `gamma <= 1`, a periodic pair whose edges do not match, text,
 booleans for numbers, and live (JAX/PyTorch) values. The conditions and the gas take their quantities by
 keyword only.
 
@@ -130,7 +136,7 @@ keyword only.
 | `density_residual` | kg/(m^3 s) | (steps,) area-weighted RMS of `d rho/dt` at the start of each step |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) the momentum passed out through each tag over the run (on a slip wall, the time integral of the pressure force on it) |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | as above |
-| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
+| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
 
 Arrays are read-only.
 
@@ -166,7 +172,7 @@ most gates are slow tests.
 | X1 | Lax–Liu configuration 3 against stored Clawpack 5.15.0 values (HLLE, 1200 × 1200), our n = 50, 100, 200 split squares | L1 rel(ρ) difference at n = 200 ≤ 3.0e-2; decreasing over the ladder | **6.9e-2, 6.4e-2, 6.3e-2 (decreasing): registered, not met** |
 | S1 | Refusals and positivity | refused before stepping; a non-positive state raises `CompressibleFlowPositivityError` with its place | every case: met |
 | D1 | Repeated runs | bit-identical | met |
-| T1 | Cost, one thread | R1 at 1/400 ≤ 120 s; each test file's default (non-slow) selection ≤ 120 s | R1 at 1/400: 84 s and 86 s alone (121 s with two other runs, 165 s with five); each file's default selection ≤ 7 s (all seven files 25 s): met |
+| T1 | Cost, one thread | R1 at 1/400 ≤ 120 s; each test file's default (non-slow) selection ≤ 120 s | R1 at 1/400: 84 s and 86 s alone (121 s with two other runs, 165 s with five); each file's default selection ≤ 30 s (re-measured 2026-12-23: six of the twelve files have non-slow tests, the longest `injections` at 29.7 s, 58.5 s in all): met |
 | (a)–(f) | Injected defects | (a)–(e) detected | (a) HLLC star speed sign: refused (R1 does not finish); (b) limiter ignored: R2 L1 5.2e-2 > 5e-2; (c) SubsonicInflow normal flipped: F1 8.5e-2; (d) RK3 weight: V1 diverges; (e) γ for γ − 1: refused at the first step: all detected. (f) remedy off: K1 0.078 > 1e-3, reported (the remedy's own value also exceeds the bound) |
 
 **K1, not met.** On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its

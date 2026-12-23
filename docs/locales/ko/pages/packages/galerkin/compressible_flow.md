@@ -82,6 +82,11 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 알립니다. 초음속 출구에는 `SupersonicOutflow`를 쓰세요. 노즐은 배압이 결정하는 상태에서 시작하고 경고를 확인하세요. 예전에는
 내부에 충격파가 서야 할 배압에서도 초음속으로 시작한 노즐이 초음속 출구를 유지했습니다.
 
+**`SubsonicOutflow`로 기체가 들어오면**(안쪽 상태가 음속의 1e-3보다 빠르게 안으로 움직이면) `outflow_backflow_edge_stages`에
+셉니다. **아음속 상태를 준 `SupersonicInflow`**는 태그 이름과 함께 `RuntimeWarning`을 냅니다(경계를 따라 흐르는 초음속 자유류,
+즉 원방 경계는 경고하지 않음).
+그곳에서는 모든 변수를 고정하는데, 아음속 입구에는 너무 많습니다(`SubsonicInflow`를 쓰세요).
+
 **`flow_direction`이 어느 모서리에서든 영역 안을 향하지 않는 `SubsonicInflow`**는 첫 걸음 전에 태그 이름과 함께 거부합니다.
 
 **이 조건들은 반사합니다.** 무반사 조건이 아닙니다. `SubsonicOutflow`에 닿은 음파는 압력 진폭이 뒤집혀 돌아오고
@@ -103,8 +108,8 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 | `reconstruction`, `limiter` | `"linear"` 또는 `"constant"`; `"venkatakrishnan"`, `"barth_jespersen"` 또는 `"none"` |
 | `max_steps` | `end_time` 전에 닿으면 ValueError |
 
-단계를 시작하기 전에 이름 붙은 오류로 거부하는 것: 태그 없는 경계 모서리나 조건 없는 태그, 알 수 없는 조건, 0 이하의
-초기 밀도나 압력, `gamma <= 1`, 모서리가 맞지 않는 주기 쌍, 문자열, 수 자리의 불리언, 살아 있는(JAX/PyTorch) 값.
+단계를 시작하기 전에 이름 붙은 오류로 거부하는 것: 태그 없는 경계 모서리나 조건 없는 태그, 알 수 없는 조건, 유한하지 않은
+`output_times`, 수 하나만 준 `initial_velocity`, 양의 정수가 아닌 `max_steps`, 0 이하의 초기 밀도나 압력, `gamma <= 1`, 모서리가 맞지 않는 주기 쌍, 문자열, 수 자리의 불리언, 살아 있는(JAX/PyTorch) 값.
 조건과 기체의 물리량은 키워드로만 받습니다.
 
 ## 결과
@@ -121,7 +126,7 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 | `density_residual` | kg/(m^3 s) | (단계 수,) 각 단계 시작의 `d rho/dt` 넓이 가중 RMS |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) 계산 동안 각 태그로 빠져나간 운동량(미끄럼 벽에서는 벽에 걸린 압력의 시간 적분) |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | 위와 같음 |
-| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages` | — | 경계를 잘못 쓴 횟수(경계 조건 참조); 바르게 쓰면 0 |
+| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages` | — | 경계를 잘못 쓴 횟수(경계 조건 참조); 바르게 쓰면 0 |
 
 배열은 읽기 전용입니다.
 
@@ -155,7 +160,7 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 | X1 | 저장된 Clawpack 5.15.0 값(HLLE, 1200 × 1200)과 비교한 Lax–Liu 배치 3, 우리 쪽 n = 50, 100, 200 분할 정사각형 | n = 200에서 L1 rel(ρ) 차이 ≤ 3.0e-2; 사다리를 따라 감소 | **6.9e-2, 6.4e-2, 6.3e-2(감소): 등록, 미충족** |
 | S1 | 거부와 양성 | 단계 전에 거부; 0 이하 상태는 위치와 함께 `CompressibleFlowPositivityError` | 모든 경우: 충족 |
 | D1 | 반복 실행 | 비트 단위 동일 | 충족 |
-| T1 | 비용, 스레드 1개 | 1/400의 R1 ≤ 120 s; 각 테스트 파일의 기본(느리지 않은) 선택 ≤ 120 s | 1/400의 R1: 혼자 84 s와 86 s(다른 실행 둘과 함께 121 s, 다섯과 함께 165 s); 각 파일의 기본 선택 ≤ 7 s(일곱 파일 25 s): 충족 |
+| T1 | 비용, 스레드 1개 | 1/400의 R1 ≤ 120 s; 각 테스트 파일의 기본(느리지 않은) 선택 ≤ 120 s | 1/400의 R1: 혼자 84 s와 86 s(다른 실행 둘과 함께 121 s, 다섯과 함께 165 s); 각 파일의 기본 선택 ≤ 30 s(2026-12-23 다시 잼: 열두 파일 중 여섯에 느리지 않은 시험이 있고, 가장 긴 `injections` 29.7 s, 모두 58.5 s): 충족 |
 | (a)–(f) | 주입 결함 | (a)–(e) 탐지 | (a) HLLC 별 속도 부호: 거부(R1이 끝나지 않음); (b) 제한자 무시: R2 L1 5.2e-2 > 5e-2; (c) SubsonicInflow 법선 뒤집기: F1 8.5e-2; (d) RK3 가중치: V1 발산; (e) γ − 1 대신 γ: 첫 단계에서 거부: 모두 탐지. (f) 대책 끔: K1 0.078 > 1e-3, 보고(대책을 켠 값도 기준을 넘음) |
 
 **K1, 미충족.** 정렬된 분할 정사각형 삼각형에서는 움직이는 마하 6 충격 자체가 벽 근처에 가로 속도를 만듭니다(대각선이
