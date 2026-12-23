@@ -2268,6 +2268,7 @@
 {"kind": "enum", "pattern": "physics.*{mechanics.phase_field_fracture2d}.type", "physics_kind": "phase_field_fracture2d", "required": true, "values": ["mechanics.phase_field_fracture2d"]},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.phase_field_fracture2d takes youngs_modulus from materials.<m>", "pattern": "physics.*{mechanics.phase_field_fracture2d}.youngs_modulus", "physics_kind": "phase_field_fracture2d"},
 {"code": "E-ABSOLUTE-AS-LOAD", "kind": "refused", "message": "an absolute pressure is not a load; give the gauge_pressure (the pressure above the surroundings)", "pattern": "physics.*{mechanics.plasticity3d}.absolute_pressure", "physics_kind": "mechanics_nonlinear3d"},
+{"kind": "accept", "pattern": "physics.*{mechanics.plasticity3d}.accept", "physics_kind": "mechanics_nonlinear3d"},
 {"default": null, "default_reason": "absent: no body force (no value is assumed)", "forms": ["SL", "TA"], "kind": "quantity", "pattern": "physics.*{mechanics.plasticity3d}.body_force_density", "physics_kind": "mechanics_nonlinear3d", "quantity": "body_force_density"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.plasticity3d has no heat; it is isothermal", "pattern": "physics.*{mechanics.plasticity3d}.convection", "physics_kind": "mechanics_nonlinear3d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.plasticity3d solves on the straight-sided mesh; curved faces are not taken", "pattern": "physics.*{mechanics.plasticity3d}.curved_faces", "physics_kind": "mechanics_nonlinear3d"},
