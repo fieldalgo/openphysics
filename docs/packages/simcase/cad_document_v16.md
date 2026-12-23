@@ -887,6 +887,15 @@ one) stay refused as in version 6. A mesh with such a piece settles within 16 ro
 8 (the coordinator's approval): its sampling chains run longer on free-form surfaces; every other mesh keeps
 8, and a face still changing after its rounds is `surface`, as before.
 
+**A face the construction covers whole reads no exposed area (amends version 6 section 8).** Version 6 gives a
+face's `exposed_area_mm2` as its exact area less its pieces' areas, 0 only within 1e-9. A face that a region's
+construction covers whole (an enclosure made with `subtract` against the bodies of its `around`, a cavity's walls
+against its `from`), as the construction finds it (every region face that lies on a body matched by whole body
+faces, their areas within 1e-6), reads 0 whatever the two integrals give, so that a condition on it is refused as on
+a contact area and a fixed temperature or potential there anchors no body, as on any face the contact covers. A
+face the construction covers only in part, and a contact the imprint finds (assemblies included), keep version 6's
+rule.
+
 ## 7. Limits
 
 | Limit | Value | Refusal |
@@ -1067,6 +1076,14 @@ with its implementation; the worker does not implement it yet.
 - **Older Studio builds** read at most version 15 and refuse version 16 with `CAD_VERSION_NEWER`.
 - **Freezing.** A document version freezes when the first release whose Studio writes it is published; a key
   or command that lands on main after that belongs to the next version.
+- **A tilted plane left inexact by its neighbours (amends version 7 section 8).** A planar face that version 7 puts
+  on its lattice but whose own points no longer lie in one plane by the exact orientation test once its neighbours'
+  points are placed is given as the locked triangles of its own boundary points, joined in its plane, with no
+  interior point. It is listed in `curved` as a plane sampled into triangles (surface `plane`, sampling `projection`),
+  `deviation_mm` the largest distance of its points from the kernel's exact plane, and the area and volume checks use it as version 7 says. Without an exact
+  plane the face is refused `surface` as before. The mesher cannot refine those triangles, so the elements next to
+  such a face can be larger than the size there. Measured on NIST CTC-01 (AP242 rd) face 398 at h 7 mm: it meshes,
+  the volume within 0.015 %.
 - **Mesh key.** The features of sections 5 and 6 are part of the geometry, so they enter the mesh key as
   every feature does, and so does an import's `surfaces` (section 4.8), which changes the geometry; `name` and
   `appearance` do not.
@@ -1731,13 +1748,14 @@ conductivity.
   the structural conditions that took no part (section 18.4), in the document's order, only with the key and only
   when there are any. The embedded document carries the key, so the record says which
   bodies were solved. `mesh` keeps the whole mesh's figures and gains `solved_tetrahedra`, the listed bodies'
-  tetrahedra, right after `tetrahedra`, only with the key. A thermo-structural record's temperature is on the same
+  tetrahedra, right after `tetrahedra`, only with a key that leaves a body out (a list of every body gives the
+  record without the key, SB4). A thermo-structural record's temperature is on the same
   listed nodes, also where the study solves its own heat on the whole model: the heat of the unlisted bodies is
   kept in no record of the run, and a heat study gives it. `accepted_bodies` (section 4.9) still names every
   accepted body of the run's model.
 - **What a reader checks.** A record reader may refuse a record of a study with or without the key unless:
   `values.bodies` names the embedded study's `bodies` (every body of the model without the key) in the model's
-  order; `field.region_names` is that list; `mesh.solved_tetrahedra` is present exactly with the key and is at most
+  order; `field.region_names` is that list; `mesh.solved_tetrahedra` is present exactly with a key that leaves a body out and is at most
   `mesh.tetrahedra`; and `values.unused_conditions` is present exactly with the key and a structural condition whose
   faces all lie on unlisted bodies, and then lists exactly those conditions in the document's order.
 - **Estimate.** The estimate and `CAD_RESULT_LIMIT` count as for a run on several meshes (version 15 sections 8
@@ -1745,7 +1763,7 @@ conductivity.
   `elements` counts the whole model, since the mesh is the whole model's, and the elastic solve's unknowns and
   memory (version 12 section 8, section 15.6) count the listed bodies' share of the expected tetrahedra, each body's
   part of version 12's count, computed in full for each body. The estimate's reply gives that share as
-  `solved_tetrahedra`, right after its `tetrahedra`, only with the key, so that Studio can say why the structure's
+  `solved_tetrahedra`, right after its `tetrahedra`, only with a key that leaves a body out, so that Studio can say why the structure's
   figures are smaller than the mesh's. After meshing, the structure counts the listed
   bodies' tetrahedra and the nodes they use.
 
