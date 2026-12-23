@@ -404,7 +404,7 @@ def _longest_edge(linear, cells):
 def _porous_matrices(linear, quad, rho, c, porous_regions, narrow_regions, frequency):
     """``(K, M, {name: (cells, rho, K)})`` with the porous regions' fluids, beside any narrow regions'."""
     fluids = _region_fluids(porous_regions, linear.regions, linear.region_names, lambda cells: _longest_edge(linear, cells),
-                            frequency, lambda cells: (float(rho[cells[0]]), float(c[cells[0]])), 1 if quad is None else 2)
+                            frequency, lambda cells: (float(rho[cells[0]]), float(c[cells[0]])), 1 if quad is None else 2, 4)
     both = sorted(set(fluids) & set(narrow_regions or {}))
     if both:
         raise ValueError(f"regions {both} are given in porous_regions and in narrow_regions")
