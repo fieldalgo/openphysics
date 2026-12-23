@@ -1244,8 +1244,9 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   elastic system of {n} second-order unknowns was not solved: its iteration ({preconditioner} preconditioner)
   would not finish within the run's time: after {k} iterations in {e} s it needed at least {b} s." followed by
   the advice above, and, only where `factor_check` is absent or `"referee"` and the machine's physical memory holds
-  `factor_mb`, " With a memory limit of at least {factor_mb} MB (the server's `OPENPHYSICS_CAD_MEMORY_LIMIT_MB`) it
-  would be factored instead." Nothing changes in records or at order 1.
+  `factor_mb` (a memory the server cannot read, as on Windows, does not), " With a memory limit of at least
+  {factor_mb} MB (the server's `OPENPHYSICS_CAD_MEMORY_LIMIT_MB`) it would be factored instead." Nothing changes in
+  records or at order 1.
 - The estimate route answers with the order 2 counts (`element_order`, `quadratic_nodes`, `unknowns` and
   `limits.unknowns`); `quadratic_nodes` is then max(0, ⌈unknowns / 3 − N⌉), N the estimated nodes. While the
   structure's solver path is open (at order 1 when its free unknowns from above exceed 10,000; at order 2
