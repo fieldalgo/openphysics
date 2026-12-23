@@ -1562,3 +1562,22 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     disp, rot = _split(model, full)
     _scale(model, disp, rot, full)
     return FrameBucklingResult(lam, disp, rot, _torsion_fraction(model, full, k), pre)
+
+
+# -------------------------------------------------------------------------- geometrically nonlinear statics
+
+#: local rotation entries of a member's 12 end values
+_ROT = np.array([3, 4, 5, 9, 10, 11])
+
+
+def _corotational_matrices(model, i):
+    """(K_b, H) (6, 6) of member i on its local rotations (rx, ry, rz at the start, then at the end): the linear
+    element's bending and torsion stiffness, and its geometric stiffness for N = 1, ∫ (v'ᵀv' + w'ᵀw') dx +
+    (Ip/A) ∫ θx'ᵀθx' dx (the corotational beam's strain, galerkin._frame3d_nonlinear)."""
+    k12 = model.elements[i][0]
+    p, length = model.props[i], model.lengths[i]
+    h12 = np.zeros((12, 12))
+    for idx, sign, plane, _ in model.elements[i][2]:
+        _place(h12, idx, sign, plane.geometric(np.ones(len(_GAUSS_X))))
+    h12[np.ix_(_TO, _TO)] += p.ip / p.area / length * np.array([[1.0, -1.0], [-1.0, 1.0]])
+    return k12[np.ix_(_ROT, _ROT)].copy(), h12[np.ix_(_ROT, _ROT)].copy()
