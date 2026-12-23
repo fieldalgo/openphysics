@@ -1393,6 +1393,10 @@ POROUS_MENUS = {"airflow_resistivity": ("Pa s/m^2", "kPa s/m^2"), "tortuosity": 
                 "static_thermal_permeability": ("m^2",), "frame_mass_density": ("kg/m^3", "g/cm^3")}
 POROUS_OUTPUT_ONLY = {"porous_dissipation": "W", "porous_dissipation_per_depth": "W/m",
                       "sound_absorption_coefficient": "1"}
+# The registry addition of galerkin.perforated_plates and interior impedances.
+PLATE_HOLE_MENUS = {"hole_diameter": ("um", "mm", "m"), "plate_thickness": ("um", "mm", "m"), "open_area_ratio": BARE,
+                    "end_resistance_factor": BARE, "end_mass_factor": BARE, "perforation_constant": BARE}
+PLATE_HOLE_OUTPUT_ONLY = {"interior_impedance_dissipation": "W", "interior_impedance_dissipation_per_depth": "W/m"}
 # The registry addition of galerkin.adaptive: the node limit and marking fraction of the adaptive loop, and the
 # per-solve record and estimate it returns (output only).
 ADAPTIVE_MENUS = {"node_count_limit": ("1",), "marking_fraction": ("1",)}
@@ -1829,7 +1833,8 @@ def test_r11_every_menu_equals_the_design_table():
               SHELL_SUPPORT_OUTPUT_ONLY,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
               EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, RICHARDS_MENUS, RICHARDS_DOCUMENT_MENUS,
-              RICHARDS_DOCUMENT_OUTPUT_ONLY, POROUS_MENUS, POROUS_OUTPUT_ONLY)
+              RICHARDS_DOCUMENT_OUTPUT_ONLY, POROUS_MENUS, POROUS_OUTPUT_ONLY,
+              PLATE_HOLE_MENUS, PLATE_HOLE_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1856,7 +1861,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS, **FRACTURE_ANGLE_MENUS,
                        **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
                        **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS,
-                       **DESIGN_AMENDMENTS, **POROUS_MENUS}.items():
+                       **DESIGN_AMENDMENTS, **POROUS_MENUS,
+                       **PLATE_HOLE_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -1868,7 +1874,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
                        **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **PERMANENT_MAGNET_OUTPUT_ONLY,
-                       **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY, **THERMOVISCOUS_OUTPUT_ONLY, **POROUS_OUTPUT_ONLY,
+                       **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY, **THERMOVISCOUS_OUTPUT_ONLY, **POROUS_OUTPUT_ONLY, **PLATE_HOLE_OUTPUT_ONLY,
                        **GALERKIN_PIEZO_OUTPUT_ONLY, **GALERKIN_BUCKLING_OUTPUT_ONLY, **TM0_OUTPUT_ONLY, **AXISYMMETRIC_EDDY_OUTPUT_ONLY,
                        **PLATE_OUTPUT_ONLY, **ADAPTIVE_OUTPUT_ONLY, **TOPOLOGY_OUTPUT_ONLY,
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
@@ -2596,7 +2602,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("porosity").places == ("material", "document", "api", "result")
     for name in POROUS_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 772 and len(names) == 1027
+    # galerkin.perforated_plates adds six parameters (api) and interior impedances two results: 772 and 1027 until then.
+    for name in PLATE_HOLE_MENUS:
+        assert units.quantity(name).places == ("api",), name
+    for name in PLATE_HOLE_OUTPUT_ONLY:
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 780 and len(names) == 1035
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
