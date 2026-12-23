@@ -532,6 +532,10 @@ _BUILTIN_MANIFEST = {
     "compressible_flow2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("pressure", "pressure", "Pa", "element"),
                                       _out("temperature", "temperature", "K", "element")]},
+    # natural frequencies (the modes types) and load factors (the buckling types) of plates and shells
+    "mechanics_shell_modes": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                              "ports": [_out("frequency", "frequency", "Hz", "scalar"),
+                                        _out("load_factor", "load_factor", "1", "scalar")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",

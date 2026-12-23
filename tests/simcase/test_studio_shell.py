@@ -386,6 +386,15 @@ def test_p6_refusals_are_shown_at_their_field_in_the_kinds_words(client):
         print(f"P6 {label}: {code} at {path} -> {got['row']} / {got['input']}")
 
 
+def test_the_modes_and_buckling_types_are_refused_in_words(client):
+    """The page runs the two static types; the others are documents for the command line and the API."""
+    for name in ("plate_modes_square", "plate_shear_buckling", "shell_modes_panel", "shell_cylinder_buckling"):
+        doc = json.loads((c.ROOT / "examples" / "simcase" / f"{name}.json").read_text(encoding="utf-8"))
+        answer = client.post("/api/shell/check", json={"doc": doc}).json()
+        assert not answer["ok"] and next(iter(doc["physics"].values()))["type"] in answer["detail"]
+        assert "mechanics.plate2d and mechanics.shell3d" in answer["detail"]
+
+
 def test_the_shipped_examples_are_the_example_files():
     import simcase.studio
     from pathlib import Path

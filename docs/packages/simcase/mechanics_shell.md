@@ -77,8 +77,8 @@ roof.summary()["strain_energy"]
 The surfaces map the parameters (u along x, v along y, both lengths) to space: a plane (u, v, 0); a cylinder about x,
 (u, R sin(v/R), R cos(v/R)), v the arc length from +z; a sphere, θ = u/R the colatitude and φ = v/R the longitude,
 (R sin θ cos φ, R sin θ sin φ, R cos θ). An isotropic section takes no `materials` (as every rectangle document,
-whose material is on the physics entry); the materials of a laminate are its plies. `orthotropic` is read by these
-two types, with the counts above, and by the [3D solids](mechanics_thermoelastic3d.md#orthotropic-materials), with three values
+whose material is on the physics entry); the materials of a laminate are its plies. `orthotropic` is read by the
+plate and shell types, with the counts above, and by the [3D solids](mechanics_thermoelastic3d.md#orthotropic-materials), with three values
 of each; any other physics refuses it by name.
 
 **A closed cylinder or sphere** has its ends at `ymin` = −πR and `ymax` = πR, where the seam is joined. π R is no whole
@@ -236,7 +236,9 @@ The same tests pass with the Haswell and SkylakeX OpenBLAS kernels (one thread).
 - Rectangles only: a plate is its rectangle, a shell the image of its rectangle on a plane, a cylinder about x or a
   sphere. Non-rectangular plates, shells from 3D geometry and branched shells are not documents.
 - Uniform pressure, traction and temperatures; point forces at grid vertices. Values on a shell's held sides are
-  uniform, and Studio does not open such a document; plates take none. No non-uniform (callable) loads, no dynamics, buckling or geometric nonlinearity.
+  uniform, and Studio does not open such a document; plates take none. No non-uniform (callable) loads, no geometric nonlinearity.
+Natural frequencies and linear buckling are
+  [their own types](mechanics_shell_modes.md).
   Ply stresses are not saved; `failure` gives [reserve factors, plies and modes](mechanics_laminate.md).
 - One section for the whole plate or shell.
 - A coarse grid on a thin curved shell can be wrong by tens of per cent without a warning. Run the document again with twice

@@ -1,0 +1,37 @@
+{
+  "openphysics": "0.3",
+  "name": "Natural frequencies of a simply supported aluminium plate",
+  "geometry": {
+    "length_unit": "m",
+    "depth": null,
+    "domain": {
+      "xmin": 0,
+      "xmax": 1,
+      "ymin": 0,
+      "ymax": 1
+    }
+  },
+  "materials": {},
+  "mesh": {
+    "subdivision_count": [
+      24,
+      24
+    ]
+  },
+  "physics": {
+    "plate": {
+      "type": "mechanics.plate_modes2d",
+      "youngs_modulus": "70 GPa",
+      "poisson_ratio": 0.3,
+      "thickness": "10 mm",
+      "mass_density": "2700 kg/m^3",
+      "supports": {
+        "left": "simply_supported",
+        "right": "simply_supported",
+        "bottom": "simply_supported",
+        "top": "simply_supported"
+      },
+      "mode_count": 4
+    }
+  }
+}

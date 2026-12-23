@@ -1,0 +1,78 @@
+{
+  "openphysics": "0.3",
+  "name": "Natural frequencies of a clamped cross-ply cylindrical panel",
+  "geometry": {
+    "length_unit": "m",
+    "depth": null,
+    "domain": {
+      "xmin": 0,
+      "xmax": 0.2,
+      "ymin": -0.05,
+      "ymax": 0.05
+    }
+  },
+  "materials": {
+    "cfrp": {
+      "mass_density": "1600 kg/m^3",
+      "orthotropic": {
+        "youngs_modulus": [
+          "140 GPa",
+          "10 GPa"
+        ],
+        "poisson_ratio": 0.3,
+        "shear_modulus": [
+          "5 GPa",
+          "5 GPa",
+          "3.5 GPa"
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "subdivision_count": [
+      16,
+      16
+    ]
+  },
+  "physics": {
+    "panel": {
+      "type": "mechanics.shell_modes3d",
+      "surface": {
+        "type": "cylinder",
+        "radius": "0.1 m"
+      },
+      "layers": [
+        {
+          "material": "cfrp",
+          "thickness": "0.25 mm",
+          "rotation": "0 deg"
+        },
+        {
+          "material": "cfrp",
+          "thickness": "0.25 mm",
+          "rotation": "90 deg"
+        }
+      ],
+      "material_axis": [
+        1,
+        0,
+        0
+      ],
+      "held": {
+        "left": [
+          "clamped"
+        ],
+        "right": [
+          "clamped"
+        ],
+        "bottom": [
+          "clamped"
+        ],
+        "top": [
+          "clamped"
+        ]
+      },
+      "mode_count": 3
+    }
+  }
+}

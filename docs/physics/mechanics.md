@@ -120,6 +120,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   isotropic Mindlin and laminated plates; isotropic and laminated shells on a plane, cylinder or sphere
 - [Named laminates, ply strengths and failure on plates and shells](../packages/simcase/mechanics_laminate.md):
   reserve factors by five criteria, and a ply-discount study on shells
+- [Frequencies and buckling of plates and shells (`mechanics.plate_modes2d`, `mechanics.plate_buckling2d`, `mechanics.shell_modes3d`, `mechanics.shell_buckling3d`)](../packages/simcase/mechanics_shell_modes.md):
+  the lowest frequencies, or how many times the loads can grow before the perfect shape buckles
 - [2D porous media (`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`)](../packages/simcase/porous2d.md):
   steady and transient Darcy flow and quasi-static Biot consolidation on a rectangle or a 2d component, with time tables
 - [Phase-field brittle fracture of a 2D component (`mechanics.phase_field_fracture2d`)](../packages/simcase/mechanics_phase_field_fracture2d.md):

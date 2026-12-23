@@ -1,0 +1,75 @@
+{
+  "openphysics": "0.3",
+  "name": "Shear buckling of a [45/-45/-45/45] carbon plate",
+  "geometry": {
+    "length_unit": "mm",
+    "depth": null,
+    "domain": {
+      "xmin": 0,
+      "xmax": 300,
+      "ymin": 0,
+      "ymax": 200
+    }
+  },
+  "materials": {
+    "cfrp": {
+      "orthotropic": {
+        "youngs_modulus": [
+          "140 GPa",
+          "10 GPa"
+        ],
+        "poisson_ratio": 0.3,
+        "shear_modulus": [
+          "5 GPa",
+          "5 GPa",
+          "3.5 GPa"
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "subdivision_count": [
+      24,
+      16
+    ]
+  },
+  "physics": {
+    "plate": {
+      "type": "mechanics.plate_buckling2d",
+      "layers": [
+        {
+          "material": "cfrp",
+          "thickness": "0.5 mm",
+          "rotation": "45 deg"
+        },
+        {
+          "material": "cfrp",
+          "thickness": "0.5 mm",
+          "rotation": "-45 deg"
+        },
+        {
+          "material": "cfrp",
+          "thickness": "0.5 mm",
+          "rotation": "-45 deg"
+        },
+        {
+          "material": "cfrp",
+          "thickness": "0.5 mm",
+          "rotation": "45 deg"
+        }
+      ],
+      "supports": {
+        "left": "simply_supported",
+        "right": "simply_supported",
+        "bottom": "simply_supported",
+        "top": "simply_supported"
+      },
+      "membrane_force_per_width": [
+        "0 kN/m",
+        "0 kN/m",
+        "-10 kN/m"
+      ],
+      "mode_count": 2
+    }
+  }
+}

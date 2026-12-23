@@ -2835,7 +2835,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.plate_shell_buckling adds reversed_load_factor (a result) and the api place of membrane_force_per_width:
     # 606 and 792 until then.
     assert units.quantity("reversed_load_factor").places == ("result",)
-    assert units.quantity("membrane_force_per_width").places == ("api", "result")
+    # (simcase's mechanics.plate_buckling2d documents add the document place of membrane_force_per_width)
+    assert units.quantity("membrane_force_per_width").places == ("document", "api", "result")
     # simcase's mechanics.response_spectrum3d and mechanics.random_vibration3d documents and results.fatigue add nine
     # results (STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY), document places for the base excitation, the spectra and
     # the modal damping, and material places for the S-N constants: 606 and 792 until then.
