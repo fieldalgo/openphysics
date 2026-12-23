@@ -434,6 +434,11 @@ without a fallback; all were):
   1e2 S/m take 67–71; a mesh stretched 20 : 1 : 1 takes 467–491.
 - A load with a kernel component of rounding size (64 · 2^-52 of its norm) is accepted with the projection and
   refused without it.
+- Two faults injected in the registered checks are not caught by any test, and no test is offered for them: with
+  the conductor-gradient correction removed, R5 still converges in fewer iterations (71 and 85 against 85 and 102
+  at n = 12 and 24), so the correction is not needed there; and with the kernel projection removed inside the
+  iteration, every load the engine builds is already orthogonal to the kernel, so R3 agrees to 2.1e-14. The
+  projection matters only for a load with a kernel component, as in the line above.
 - At `box_mesh(40, 40, 40)` (383,661 cotree unknowns, 433,720 edges), where the direct solve ran out of 12 GiB,
   hx-pcg solved three steps in 544 s at a peak of 1.6 GiB with the increments (121, 59, 59 iterations; 712 s and
   121, 124, 124 before). The direct solve at n = 24 (81,685 cotree unknowns) took 231 s and 2.6 GiB; hx-pcg took
