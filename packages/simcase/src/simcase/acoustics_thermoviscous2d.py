@@ -32,6 +32,7 @@ from pathlib import Path
 import numpy as np
 
 from . import _acoustic_screens as screens
+from . import _moving_frames as frames
 from . import _perforated_plates as plates
 from . import _porous_absorbers as porous
 from . import em_axisymmetric as common
@@ -157,6 +158,7 @@ def validate(doc) -> None:
     if plates.layers(p):
         plates.validate(doc, h, p, path, _gas(doc), common.frequencies(p))
         plates.check_pores(doc, p, path, h)
+    frames.validate(h, p, path, comp.dimension == "axisymmetric", plates.layers(p))
     if doc.si["study"] != {"type": "single"}:
         _refuse(f'study: {PHYSICS} supports only {{"type": "single"}} (list the frequencies in '
                 "physics.<name>.frequency)", "study.type")
@@ -351,7 +353,7 @@ def _check_layers(doc, mesh, p, path, axisymmetric, sides=None):
         porous.check_mesh(doc, p, held, mesh.nodes, mesh.triangles, mesh.regions, names, f, 2)
         porous.check_walls(doc, p, path, mesh.boundary_edges, mesh.triangles, mesh.regions, names)
     resolved = p["wall_model"] == "resolved"
-    unknowns = 3 * b.n2 + b.n1 if resolved else b.n2
+    unknowns = 3 * b.n2 + b.n1 if resolved else b.n2 + frames.more_unknowns(b, mesh, p)
     if unknowns > MAXIMUM_UNKNOWNS:
         _refuse(f"mesh.element_size: the mesh gives {unknowns} complex unknowns, above {MAXIMUM_UNKNOWNS}; use a larger "
                 'size away from the walls, or wall_model "boundary_layer" in wide ducts', "mesh.element_size",
@@ -428,7 +430,7 @@ def solver_arguments(doc, mesh):
             out["porous_regions"] = porous.materials(doc, p, _held(doc))
         if p.get("perforated_plates"):
             out["interior_impedances"] = plates.plates(p, _gas(doc))
-        return {**out, "outward_normal_velocity": velocity}
+        return {**out, **frames.arguments(p), "outward_normal_velocity": velocity}
     if velocity:
         b = _kernel(mesh, p, axisymmetric)
         velocity = {tag: _outward(b, b.groups["outward_normal_velocity", tag], v) for tag, v in velocity.items()}
@@ -494,12 +496,13 @@ def run(doc, verbose=True):
             try:
                 solved.append(solve(mesh, frequency=f, **{**kwargs, **interior_impedances(p, kwargs, f)}))
             except ValueError as exc:
+                frames.refusal(exc, path)
                 common.solver_refusal(exc, path)
         for w in caught:
             engine_warnings.append((f, str(w.message)))
             if issubclass(w.category, engine.ThermoviscousResolutionWarning):   # validate has noted a cold gas itself
                 _note(doc, code, at, f"at {f:.6g} Hz: {w.message}")
-    if plates.layers(p):
+    if plates.layers(p) or p.get("bonded_sheets"):
         mesh = solved[0].mesh                                               # cut open along plates and screens: both sides are saved
     result = ThermoviscousRunResult(doc, mesh, region_materials, kwargs, solved, engine_warnings, split,
                                     {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
@@ -699,7 +702,7 @@ class ThermoviscousRunResult:
         name, cloths = "interior_impedance_dissipation" + ("" if self.axisymmetric else "_per_depth"), self.entry.get("acoustic_screens") or {}
         for j, f in enumerate(self.frequency):
             lines.append(f"{f:.12g} Hz: input {rows[0][j]:.6g} {unit} = viscous {rows[1][j]:.6g} + thermal {rows[2][j]:.6g} "
-                         f"+ absorbed {rows[3][j]:.6g}" + ("" if lost is None else f" + porous {lost[j]:.6g}")
+                         f"+ absorbed {rows[3][j]:.6g}" + ("" if lost is None else f" + porous {lost[j]:.6g}" + (f" (frame {self.power('frame_dissipation')[j]:.6g})" if porous.moving(self.entry) else ""))
                          + (f" + plates {sum(getattr(self.solved[j], name)[tag] for tag in holes):.6g}" if holes else "")
                          + (f" + screens {sum(getattr(self.solved[j], name)[tag] for tag in cloths):.6g}" if cloths else "")
                          + ("" if taken is None or taken[0][j] is None else f"; absorption coefficient {taken[0][j]:.6g}")
@@ -717,6 +720,8 @@ class ThermoviscousRunResult:
         if self.resolved:
             out["particle_velocity"] = np.array([s.particle_velocity for s in self.solved])
             out["temperature_change"] = np.array([s.temperature_change for s in self.solved])
+        if porous.moving(self.entry):
+            out["frame_displacement"] = np.array([s.frame_displacement for s in self.solved])
         return out
 
     def field_specs(self) -> dict:
@@ -726,7 +731,8 @@ class ThermoviscousRunResult:
                 "triangle_regions": (None, "triangles", None), "edges": (None, "edge_connectivity", None),
                 "frequency": ("frequency", "requested_frequencies", None),
                 "acoustic_pressure": ("acoustic_pressure", "nodes" if self.resolved else p2, None),
-                "particle_velocity": ("particle_velocity", p2, c), "temperature_change": ("temperature_change", p2, None)}
+                "particle_velocity": ("particle_velocity", p2, c), "temperature_change": ("temperature_change", p2, None),
+                "frame_displacement": ("frame_displacement", p2, c)}
         out = {}
         for key, value in a.items():
             quantity, location, components = rows[key]
@@ -759,6 +765,7 @@ class ThermoviscousRunResult:
         means, sent, taken, holes = self.boundary_means(), self.transmission(), self.absorption(), self.hole_velocities()
         powers = ("viscous_dissipation", "thermal_dissipation", "acoustic_input_power", "impedance_absorbed_power")
         powers += ("porous_dissipation",) if p.get("porous_regions") else ()
+        powers += ("frame_dissipation",) if porous.moving(p) else ()
         rows = []
         for j, (f, s) in enumerate(zip(self.frequency, self.solved)):
             row = {"index": j + 1, "frequency": vo(f, "frequency")}
@@ -824,6 +831,8 @@ class ThermoviscousRunResult:
             out["absorption"] = {"at": p["absorption"]["at"], "cut_on_frequency": vo(taken[1], "frequency")}
         if p.get("porous_regions"):
             out["porous_regions"] = porous.summary(doc, p, _held(doc), self.frequency)
+        if porous.moving(p):
+            out.update(frames.summary(p))
         if holes:
             out["perforated_plates"] = plates.summary(p)
         if p.get("acoustic_screens"):

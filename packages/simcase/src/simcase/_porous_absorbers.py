@@ -21,6 +21,12 @@ OPTIONAL = {"delany_bazley_miki": (),
             "johnson_champoux_allard": ("static_thermal_permeability", "frame_mass_density")}
 GAS_NEEDED = {"delany_bazley_miki": (),
               "johnson_champoux_allard": ("dynamic_viscosity", "thermal_conductivity", "specific_heat_capacity")}
+#: of a frame that moves, besides its bulk density; the last two within these bounds
+FRAME_PROPERTIES = ("youngs_modulus", "poisson_ratio", "mechanical_loss_factor")
+FRAME_BOUNDS = {"poisson_ratio": 0.45, "mechanical_loss_factor": 1.0}
+#: Pa; above it a warning asks whether the modulus is that of the solid, not that of the dry foam or fibre
+LARGEST_FRAME_MODULUS = 1e8
+FRAMES, MOUNTINGS = ("rigid", "limp", "moving"), ("bonded", "sliding")
 PROPERTIES = NEEDED["johnson_champoux_allard"] + OPTIONAL["johnson_champoux_allard"]
 #: the largest distance of the pressure (or, at a prescribed pressure, rho c times the normal velocity) on the absorption
 #: boundary from its mean, over the incident wave's amplitude |p + rho c v| / 2 there
@@ -62,6 +68,7 @@ def slots(p, own_temperature):
             {"pattern": e, "kind": "structural", "forms": ["OBJECT"]},
             {"pattern": f"{e}.model", "kind": "enum", "values": list(MODELS), "required": True},
             {"pattern": f"{e}.gas", "kind": "string", "required": True},
+            {"pattern": f"{e}.frame", "kind": "enum", "values": list(FRAMES)}, *_frame_slots(p, own_temperature),
             {**at, "kind": "quantity", "quantity": "ambient_temperature", "forms": ["QS", "AV"]} if own_temperature else
             {**at, "kind": "refused", "code": "E-CONTRACT", "message": "the physics entry's own ambient_temperature holds here too"},
             {"pattern": f"{e}.accept", "kind": "accept"},
@@ -70,7 +77,25 @@ def slots(p, own_temperature):
             {"pattern": f"{p}.absorption.accept", "kind": "accept"}]
 
 
+def _frame_slots(p, refused):
+    """The slots of the mounting of a moving frame and of the sheets glued to it; ``refused`` in 3D."""
+    if refused:
+        return [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message":
+                 "the 3D solver has no moving frame; planar acoustics.thermoviscous2d has"} for key in ("frame_mounting", "bonded_sheets")]
+    return [{"pattern": f"{p}.frame_mounting", "kind": "structural", "forms": ["OBJECT"]},
+            {"pattern": f"{p}.frame_mounting.*", "kind": "enum", "values": list(MOUNTINGS)},
+            {"pattern": f"{p}.bonded_sheets", "kind": "structural", "forms": ["OBJECT"]},
+            {"pattern": f"{p}.bonded_sheets.*", "kind": "structural", "forms": ["OBJECT"]},
+            {"pattern": f"{p}.bonded_sheets.*.surface_mass_density", "kind": "quantity", "quantity": "surface_mass_density", "forms": ["QS", "AV"],
+             "required": True}]
+
+
 # ----------------------------------------------------------------------------- validation
+
+def moving(p):
+    """The porous regions whose frame moves."""
+    return {region for region, entry in (p.get("porous_regions") or {}).items() if entry.get("frame") == "moving"}
+
 
 def is_porous(record):
     return any(key in record for key in PROPERTIES)
@@ -110,6 +135,7 @@ def validate(doc, p, path, regions, frequencies, own_temperature):
                         "finite and above 0", f"{at}.{key}", "E-DOMAIN")
             if key not in NEEDED[model] + OPTIONAL[model]:
                 note(doc, "I-UNUSED-PROPERTY", f"{at}.{key}", f"the model {model} of region {region!r} does not read {key}")
+        _check_frame(doc, entry, region, record, at, where, own_temperature)
         if gas not in records:
             _refuse(f"{gas!r} is not a name of materials", f"{where}.gas", "E-MATERIAL-UNKNOWN")
         if is_porous(records[gas]):
@@ -130,6 +156,34 @@ def validate(doc, p, path, regions, frequencies, own_temperature):
         _check_range(doc, p, path, region, regions, frequencies)
 
 
+def _check_frame(doc, entry, region, record, at, where, solid):
+    """The ``frame`` of an entry against its material; ``solid``: a 3D document, whose engine has no moving frame."""
+    frame = entry.get("frame")
+    if frame in ("limp", "moving") and entry["model"] == MODELS[0]:
+        _refuse(f"{MODELS[0]} knows the flow resistivity alone; a frame that moves needs {MODELS[1]}", f"{where}.frame")
+    if frame == "moving" and solid:
+        _refuse("the 3D solver has no moving frame; planar acoustics.thermoviscous2d has", f"{where}.frame")
+    for key in {"limp": ("frame_mass_density",), "moving": ("frame_mass_density", *FRAME_PROPERTIES)}.get(frame, ()):
+        if key not in record:
+            _refuse(f'"frame": "{frame}" of region {region!r} needs {key}', f"{at}.{key}", "E-PROPERTY-MISSING")
+    if frame == "rigid" and "frame_mass_density" in record:
+        note(doc, "I-UNUSED-PROPERTY", f"{at}.frame_mass_density", f"the rigid frame of region {region!r} does not read frame_mass_density")
+    for key in FRAME_PROPERTIES:
+        if key in record and frame != "moving":
+            note(doc, "I-UNUSED-PROPERTY", f"{at}.{key}", f'the frame of region {region!r} does not read {key}; a frame with stiffness is "frame": "moving"')
+        elif key in record:
+            value, most = record[key], FRAME_BOUNDS.get(key)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                _refuse("takes one constant value", f"{at}.{key}")
+            if not math.isfinite(value) or (value <= 0 if most is None else not 0 <= value <= most):
+                _refuse("finite and above 0" if most is None else f"within 0 to {most:g}", f"{at}.{key}", "E-DOMAIN")
+    if frame == "moving":
+        value = record["youngs_modulus"]
+        if value > LARGEST_FRAME_MODULUS:
+            note(doc, "W-POROUS-RANGE", where, f"youngs_modulus of {at.split('.', 1)[1]!r}, {value:.3g} Pa, is that of a solid; a moving frame takes the modulus of the dry foam or "
+                 "fibre as a whole, usually 10^4 to 10^6 Pa", accepted(doc, where.rsplit(".", 2)[0], "porous_regions", region))
+
+
 def _check_range(doc, p, path, region, regions, frequencies):
     from galerkin.porous_acoustics import PorousMaterialWarning
     where, fluid = f"{path}.porous_regions.{region}", gas_of(doc, p, region)
@@ -140,6 +194,11 @@ def _check_range(doc, p, path, region, regions, frequencies):
         except ValueError as exc:
             _refuse(str(exc), where, "E-DOMAIN")
         said = [str(w.message) for w in caught]
+    if region in moving(p):
+        if made.frame_mass_density < fluid["mass_density"]:
+            _refuse(f"{made.frame_mass_density:.3g} kg/m^3 is below the gas's {fluid['mass_density']:.3g} kg/m^3", f"materials.{regions[region]}.frame_mass_density",
+                    "E-DOMAIN")
+        made = made.absorber
     for f in frequencies:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always", PorousMaterialWarning)
@@ -168,7 +227,12 @@ def material(doc, p, region, name):
         return engine.DelanyBazleyMiki(**values)
     gas = {key: float(records[entry["gas"]][key]) for key in GAS_NEEDED[model]}
     t0 = entry["ambient_temperature"] if "ambient_temperature" in entry else p["ambient_temperature"]
-    return engine.JohnsonChampouxAllard(**values, **gas, ambient_temperature=float(t0))
+    frame = entry.get("frame")
+    density = values.pop("frame_mass_density") if frame in ("rigid", "moving") and "frame_mass_density" in values else None
+    pores = engine.JohnsonChampouxAllard(**values, **gas, ambient_temperature=float(t0))
+    if frame != "moving":
+        return pores
+    return engine.MovingFrame(absorber=pores, frame_mass_density=density, **{key: float(record[key]) for key in FRAME_PROPERTIES})
 
 
 def materials(doc, p, regions):
@@ -185,7 +249,8 @@ def _fluid(doc, p, regions, region, f):
     from galerkin.porous_acoustics import PorousMaterialWarning
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", PorousMaterialWarning)
-        return material(doc, p, region, regions[region]).effective_fluid(frequency=f, **gas_of(doc, p, region))
+        made = material(doc, p, region, regions[region])
+        return getattr(made, "absorber", made).effective_fluid(frequency=f, **gas_of(doc, p, region))
 
 
 def named(cell_regions, region_names, wanted):
@@ -196,7 +261,7 @@ def named(cell_regions, region_names, wanted):
 def check_mesh(doc, p, regions, nodes, cells, cell_regions, region_names, frequencies, order):
     """``W-POROUS-MESH`` where a porous region's longest element edge is too long for the wave in the material at the
     highest frequency. ``cells`` are triangles or tetrahedra of elements of ``order``."""
-    from galerkin.porous_acoustics import LARGEST_MATERIAL_STEP
+    from galerkin.porous_acoustics import LARGEST_MATERIAL_STEP, frame_wavenumber
     f, limit = max(frequencies), LARGEST_MATERIAL_STEP[order]
     for region in p.get("porous_regions") or {}:
         q = np.asarray(nodes)[np.asarray(cells)[named(cell_regions, region_names, (region,))]]
@@ -205,18 +270,21 @@ def check_mesh(doc, p, regions, nodes, cells, cell_regions, region_names, freque
         n = q.shape[1]
         step = max(float(np.linalg.norm(q[:, i] - q[:, j], axis=1).max()) for i in range(n) for j in range(i))
         rho, bulk = _fluid(doc, p, regions, region, f)
-        k = abs(2 * np.pi * f * np.sqrt(rho / bulk))
+        k, wave = abs(2 * np.pi * f * np.sqrt(rho / bulk)), "the material"
+        if region in moving(p):
+            made = materials(doc, p, regions)[region]
+            k, wave = frame_wavenumber(made, f, **gas_of(doc, p, region)), f"the slowest wave in its moving frame (youngs_modulus {made.youngs_modulus:.4g} Pa)"
         if k * step > limit * (1 + 1e-9):
             note(doc, "W-POROUS-MESH", "mesh.element_size", accept=accepted(doc, f"physics.{next(iter(doc.data['physics']))}", "porous_regions", region),
                  message=
                  f"at {f:.6g} Hz the longest element edge in the porous region {region!r}, {step * 1e3:.3g} mm, is {k * step:.3g} times "
-                 f"1/|k| of the material (at most {limit:g}): use elements with edges of at most {limit / k * 1e3:.3g} mm there")
+                 f"1/|k| of {wave} (at most {limit:g}): use elements with edges of at most {limit / k * 1e3:.3g} mm there")
 
 
 def check_walls(doc, p, path, sides, cells, cell_regions, region_names):
     """``W-POROUS-FRAME`` where a boundary with a velocity lies on a porous region. ``sides`` {boundary: its node numbers}."""
     from galerkin.porous_acoustics import lies_on, moving_wall_text
-    for region in p.get("porous_regions") or {}:
+    for region in set(p.get("porous_regions") or {}) - moving(p):
         own = np.asarray(cells)[named(cell_regions, region_names, (region,))]
         for tag, v in (p.get("outward_normal_velocity") or {}).items():
             if float(np.real(v)) != 0 and len(own) and lies_on(sides[tag], own):
@@ -238,6 +306,11 @@ def summary(doc, p, regions, frequencies):
         out[region] = {"model": entry["model"], "gas": entry["gas"], "material": regions[region]}
         if "ambient_temperature" in entry:
             out[region]["ambient_temperature"] = vo(float(entry["ambient_temperature"]), "ambient_temperature")
+        if "frame" in entry:
+            out[region]["frame"] = entry["frame"]
+        if entry.get("frame") == "moving":
+            record = doc.si["materials"][regions[region]]
+            out[region].update({key: vo(float(record[key]), key) for key in ("frame_mass_density", *FRAME_PROPERTIES)})
         out[region]["effective_fluid"] = rows
     return out
 

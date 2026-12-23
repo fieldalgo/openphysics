@@ -137,6 +137,10 @@ MATERIAL_READERS.update({
            "unread_message": f"{name} is a material loss read by piezoelectric.harmonic3d only; give the property "
                              "the physics reads"}
     for name in ("mechanical_loss_factor", "loss_tangent")})
+MATERIAL_READERS["mechanical_loss_factor"] = {
+    "read_types": ["piezoelectric.harmonic3d", "acoustics.thermoviscous2d", "acoustics.pressure3d"],
+    "unread_message": "mechanical_loss_factor is read by piezoelectric.harmonic3d, and by acoustics.thermoviscous2d for a porous frame that moves; "
+                      "give the property the physics reads"}
 MATERIAL_READERS["critical_energy_release_rate"] = {
     "read_types": ["mechanics.phase_field_fracture2d"],
     "unread_message": "critical_energy_release_rate is read by mechanics.phase_field_fracture2d only; give the property "
