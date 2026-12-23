@@ -196,7 +196,8 @@ galerkin은 이제 이 항을 변마다 계산하고, 한 걸음 실행은 두 O
 온도에서 시작하면 시작 온도를 하나로 하라고 요청합니다.
 
 풀이 전에 이름을 밝혀 거부하는 것: 축대칭이나 3D 구성 요소, 구성 요소가 둘 이상인 것; 두 영역 사이의 경계면에 있는
-경계 이름(*lies on an interface between two regions*: 경계면 데이터는 받지 않음); 알 수 없는 경계 이름; 온도를
+경계 이름(*lies on an interface between two regions*: 경계면 데이터는 받지 않음); 알 수 없는 경계 이름; 메시 변이 없는 이름의 경계 데이터, 예컨대 빈 영역의 테두리가 없는 `outer`나 아무것도 고르지
+않은 optional selection(*no mesh edge lies on*); 온도를
 고정한 경계의 열유속이나 대류; 한 무리 안의 두 이름이 같은 메시 변에 있는 것, 예컨대 한 변과 그 변 전체나 일부를
 고른 selection(*share mesh edges*: 열유속이나 대류가 두 번 작용함); 다른 이름이 온도를 고정한 변의 열유속이나
 대류(*shares mesh edges with the prescribed-temperature boundary*); 영역을 빠뜨리거나 알 수 없는 영역을 밝힌 영역별 초기 온도; 복사, affine 초기 온도,

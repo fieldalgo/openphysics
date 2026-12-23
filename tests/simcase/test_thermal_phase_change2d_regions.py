@@ -717,6 +717,19 @@ def test_neighbouring_walls_stepped_with_the_same_array_run_and_different_arrays
     assert where.startswith(f"{PC}.prescribed_temperature.") and "already carries another temperature" in text, text
 
 
+@pytest.mark.parametrize("name", ["outer", "waxleft"])
+@pytest.mark.parametrize("group,value", [("prescribed_temperature", "295 K"), ("inward_heat_flux", "10 W/m^2"),
+                                         ("convection", FILM)])
+def test_boundary_data_on_a_name_without_mesh_edges_is_refused_by_name(group, value, name):
+    """``outer`` without a void border, and an optional selection that selects nothing (the paraffin does not reach
+    the outside here): refused at the key (review: a bare KeyError)."""
+    doc = _heater()
+    doc["physics"]["pc"][group] = {name: value}
+    (code, where), text = _run_refused(doc)
+    assert (code, where) == ("E-CONTRACT", f"{PC}.{group}.{name}"), text
+    assert f"no mesh edge lies on {name!r}" in text, text
+
+
 # ---- K7: the shipped example -----------------------------------------------------------------------------------------
 
 def test_k7_the_shipped_example_runs_in_under_60_s_and_melts_monotonically(record_property):
