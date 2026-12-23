@@ -311,6 +311,13 @@ agree to 1e-3. In floating point the floor guards only an exactly zero gradient;
     La = 4.9 (49).
 - **Curvature.** With `surface_tension_force="balanced"` the spurious currents come from the curvature's error,
   which is first order in h. Order 2 is not reached.
+- **`p2_closest` on coarse meshes.** When the Newton band 3 eps is wider than the drop's radius (about 2A/L), the band
+  reaches the drop's centre, where the closest point is not unique. The redistanced field is then sensitive to
+  rounding in its input, and the solver warns.
+  - **Measured.** At n = 20 with 3 eps = 1.8 R, two runs whose velocities differed by 1e-17 after one step gave
+    spurious currents differing by 1e-3 to 1e-2 of the largest speed after five. The interface moved by about
+    1e-6 h and the area by under 1e-7.
+  - **Advice.** Refine until 3 eps < R.
 - **Mass.** Area is conserved only to the accuracy of the advection and redistancing unless `area_correction` is on.
   The correction is global (one constant).
 - **Interface width.** The interface is smeared over `2 eps = 3 h`, so the pressure jump is spread over that width.
