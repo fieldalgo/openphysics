@@ -88,6 +88,29 @@ def test_an_autocatalytic_steady_solve_returns_the_physical_root(nx, bound):
     assert error <= bound, error
 
 
+@pytest.mark.parametrize("scale", [1e-15, 1e-12, 1e-6, 1e6])
+def test_the_physical_root_is_found_at_every_concentration(scale):
+    """The flow above with concentrations ``scale`` times as large and the rate constant as much smaller."""
+    def root(scale):
+        rx = st.MassActionReaction(stoichiometry={"A": -1, "B": 1}, forward_rate_constant=50.0 / scale,
+                                   forward_orders={"A": 1, "B": 1})
+        return st.solve_species_transport(rectangle_mesh(1.0, 0.1, 16, 1), species=[one("A"), one("B")], reactions=[rx],
+                                          prescribed_concentration={"left": {"A": scale, "B": 0.01 * scale}})
+    assert np.max(np.abs(root(scale).concentration["B"] / scale - root(1.0).concentration["B"])) <= 1e-9
+
+
+@pytest.mark.parametrize("duration", [1e-12, 1e-10, 1e-6])
+def test_a_short_run_is_not_refused_for_its_steps(duration):
+    """Diffusion into a strip of 1 um: the smallest step was measured by 1 s, and runs of 0.1 ns were refused."""
+    def run(length, duration):
+        result = st.solve_species_transport(
+            rectangle_mesh(length, 0.5 * length, 16, 8), species=[one(d=1e-2 * length**2 / duration)],
+            prescribed_concentration={"left": {"A": 1.0}, "right": {"A": 0.0}}, initial_concentration={"A": 0.0},
+            time=[0.0, duration])
+        return result.states[-1].concentration["A"]
+    assert np.max(np.abs(run(1e-6, duration) - run(1.0, 1.0))) <= 1e-9
+
+
 def test_slow_chemistry_and_a_large_inert_species_still_find_the_physical_root():
     """A + B -> 2B with k = 5e-7 m^3/(mol s), D = 1e-12 m^2/s on a 10 mm x 2 mm strip (0.5 mm cells; the same
     Damkoehler number k L^2 / D = 50 as above), inlet A 1, B 0.01, beside an inert N held at 1000 mol/m^3. The restart
