@@ -28,6 +28,7 @@ Headless (Python and the CLI). See docs/packages/simcase/compressible_flow2d.md.
 from __future__ import annotations
 
 import math
+import re
 import time
 import warnings
 from dataclasses import dataclass, field
@@ -976,16 +977,24 @@ def run(doc, verbose=True):
             _refuse_at_run(str(exc), engine_path(p, path, str(exc)), "E-VALUE")
     seconds = time.perf_counter() - start
     low_mach = None
+    held = []
     for w in caught:
         text = str(w.message)
         if issubclass(w.category, RuntimeWarning) and text.startswith("low Mach number"):
             low_mach = text
+        elif issubclass(w.category, RuntimeWarning) and _HELD.match(text):
+            held.append((_HELD.match(text).group(1), text))
         elif issubclass(w.category, RuntimeWarning) and text.startswith("SubsonicOutflow"):
-            continue                       # the ignored outflow pressure: from its count, per tag, below
+            continue                       # the ignored pressure and the backflow: from their counts, per tag, below
         else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     if low_mach is not None:
         _note(doc, "W-LOW-MACH", path, f"the engine at the end of the run: {low_mach}", run_time=True)
+    for tag, text in held:
+        _note(doc, "W-OUTFLOW-SHOCK-HELD", _misuse_path(p, path, "ignored_outflow_pressure_edge_stages",
+                                                        "subsonic_outflow", tag),
+              f"the engine at the end of the run: {text}; the shock's place is then not the physical one",
+              run_time=True)
     last = misuse_in_last_interval(solved)
     result = CompressibleRunResult(doc, mesh, region_materials, kwargs, solved, cost,
                                    {"mesh": mesh_seconds, "solve": seconds}, [], last)
@@ -1002,6 +1011,8 @@ def run(doc, verbose=True):
         print("\n".join(result.log))
     return result
 
+
+_HELD = re.compile(r"SubsonicOutflow '([^']*)': a shock driven by its pressure may be held at the exit")
 
 _MISUSE_WORDS = {
     "extrapolated_inflow_edge_stages": "gas entered through this supersonic outflow, whose extrapolated ghost is not "

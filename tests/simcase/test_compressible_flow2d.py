@@ -919,12 +919,12 @@ def test_review_the_star_pressure_is_the_exact_riemann_solution():
     assert abs(star / 0.30313 - 1) < 1e-4
 
 
-def _tube(pressure, remedy=True, element_size="50 mm"):
-    """A Mach 2 tube (1 m x 0.25 m, 100 kPa, 300 K) into a subsonic outflow at ``pressure`` (Pa), to 2 ms."""
+def _tube(pressure, remedy=True, element_size="50 mm", end_ms=2.0):
+    """A Mach 2 tube (1 m x 0.25 m, 100 kPa, 300 K) into a subsonic outflow at ``pressure`` (Pa), to ``end_ms``."""
     entry = {"initial": state(RHO, 2 * C, 1e5), "supersonic_inflow": {"left": inflow(RHO, 2 * C, 1e5)},
              "subsonic_outflow": {"right": {"pressure": f"{pressure!r} Pa"}}, "slip_wall": ["bottom", "top"],
              "scheme": {"carbuncle_remedy": remedy}}
-    return document(entry, element_size=element_size, study=transient(0, 2.0))
+    return document(entry, element_size=element_size, study=transient(0, end_ms))
 
 
 NORMAL_SHOCK = 1e5 * (1 + 2 * G / (G + 1) * (2 ** 2 - 1))           # 450 kPa behind a Mach 2 normal shock
@@ -955,7 +955,30 @@ def test_review_a_back_pressure_above_the_band_drives_the_shock_upstream(record_
     record_property("shock_x", {"measured": x, "exact": exact})
     assert abs(x - exact) < 0.05                                    # within one cell (h = 50 mm)
     assert "W-OUTFLOW-PRESSURE-IGNORED" not in warning_codes(result.doc)
+    assert "W-OUTFLOW-SHOCK-HELD" not in warning_codes(result.doc)
     assert s.ignored_outflow_pressure_edge_stages == 0
+
+
+def test_review_a_shock_held_at_the_exit_is_the_matching_warning(tmp_path, capsys, record_property):
+    """1.05 times the normal-shock pressure behind the Mach 2 tube at h = 50 mm, to 2 ms: the driven shock is still
+    within two cells of the exit (0.969 m, exact 0.967 m), where the engine cannot tell it from a held one and
+    warns. The kind passes that warning on as W-OUTFLOW-SHOCK-HELD at the outflow's pressure (it dropped every
+    engine warning on a SubsonicOutflow before), and --strict exits 3 on it. To 8 ms this document's shock moves
+    (0.875 m, exact 0.868 m) and nothing is warned."""
+    from simcase.cli import main
+    data = _tube(NORMAL_SHOCK * 1.05)
+    result = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+    s = result.solved
+    a = areas(result.mesh)
+    behind = s.pressure[-1] > 0.5 * (1e5 + NORMAL_SHOCK * 1.05)
+    x = 1.0 - float(np.sum(a[behind]) / np.sum(a))
+    ms = math.sqrt(1 + (1.05 * NORMAL_SHOCK / 1e5 - 1) * (G + 1) / (2 * G))
+    record_property("shock_x", {"measured": x, "exact": 1.0 - (ms - 2) * C * float(s.time[-1])})
+    assert ("W-OUTFLOW-SHOCK-HELD", "physics.gas.subsonic_outflow.right.pressure") in run_time(result)
+    model = tmp_path / "held.json"
+    model.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["run", str(model), "-o", str(tmp_path / "b"), "--quiet", "--strict"]) == 3
+    assert "W-OUTFLOW-SHOCK-HELD" in capsys.readouterr().err
 
 
 def test_review_a_wrong_periodic_translation_is_refused_at_its_path(tmp_path, capsys):
