@@ -957,6 +957,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [frame3d.md](../packages/galerkin/frame3d.md)
 
+- **Item** ([Validation of the nonlinear solve](../packages/galerkin/frame3d.md#validation-of-the-nonlinear-solve)): gate: G10; case: Newton order on the bend, 8 elements, 6 steps, the last iteration triple above 100 times the rounding floor F; registered threshold: ≥ 1.8 in every step; measured (the larger of the two kernels): **registered, not met**: 0.33, −4.67, −0.19, −0.03, 0.12, 0.26; verdict: not met
+  - **Cause:** "No triple above the floor lies in that last phase, so the estimate measures the pre-asymptotic iterations"
+  - **Next action:** "a convergence-order measure that does not rest on the pre-asymptotic residual, registered before it is used"
+  - **Impact:** 3D frames: beams and truss bars: not established: "Newton order on the bend, 8 elements, 6 steps"
+- **Item** ([Validation of the nonlinear solve](../packages/galerkin/frame3d.md#validation-of-the-nonlinear-solve)): **G10 is registered, not met.** The order estimate needs three successive scaled residuals above 100 F.
+  - **Cause:** "No triple above the floor lies in that last phase, so the estimate measures the pre-asymptotic iterations"
+  - **Next action:** "a convergence-order measure that does not rest on the pre-asymptotic residual, registered before it is used"
+  - **Impact:** 3D frames: beams and truss bars: not established: "The order estimate needs three successive scaled residuals above 100 F"
 - **Item** ([Validation](../packages/galerkin/frame3d.md#validation)): check: S9; case: cantilever, L/h = 1000, against Euler–Bernoulli; result: **registered, not met**: 1.9e-7 (gate 1e-9). The difference is exactly the shear term E/(4κG)(h/L)², which a correct Timoshenko element keeps. Against the Timoshenko closed form: 4e-16 and 5e-13 with 1 and 10 elements (post hoc)
   - **Cause:** "The difference is exactly the shear term E/(4κG)(h/L)², which a correct Timoshenko element keeps"
   - **Next action:** not documented
