@@ -929,11 +929,14 @@ def test_k9b_ponding_is_silent_for_an_upward_flux_through_the_bottom(record_prop
 
 
 def test_k9c_front_note_on_a_coarse_dry_column(record_property):
-    # the review's case of the engine's WF as a document: the Celia sand from h = -100 m, top head 0, nz = 10
+    # the engine's WF case as a document: the Celia sand from h = -100 m, top head 0, nz = 10, 15 steps of 60 s.
+    # Post hoc, after the first run: the case first took 24 steps of 1 h, the setup the engine's WF dropped after its
+    # own first run (the column fills within the first hour and leaves no front: front_resolution measured 0.0 here).
+    # It now follows the engine's WF case; the threshold 0.5 is unchanged.
     data = rectangle("A wetting front on a coarse grid", 0.1, 1, (1, 10),
                      {"soil_model": dict(CELIA_DOC), "gravity_direction": [0, -1], "initial_pressure_head": "-100 m",
                       "prescribed_pressure_head": {"top": "0 m"}, "nonlinear_solver": "newton"},
-                     [3600 * k for k in range(25)])
+                     [60 * k for k in range(16)])
     result = solved(data)
     report(record_property, "k9c_front", float(result.solved.front_resolution))
     assert [d.path for d in result.doc.diagnostics if d.code == "W-RICHARDS-FRONT"] == ["physics.column"]
