@@ -15,7 +15,12 @@ The shell knows no physics. Each problem type is an **adapter** (``ADAPTERS``; t
 - ``record(result) -> dict``: the mesh (``nodes``, ``triangles``, ``boundary`` edges per name), ``fields`` (name,
   title, unit, ``where`` nodes or triangles, values), at most one ``vector`` field (values at the nodes and, for a
   ``p2`` interpolation, the edge midpoints of ``edges``), ``values`` rows, ``boundary`` rows (``columns``, ``rows``),
-  ``balance`` (or None) and ``history`` (or None).
+  ``balance`` (or None) and ``history`` (or None). Optional: of the mesh ``parts`` ({name: triangle indices}); of a
+  field ``part`` (only that part of the mesh is painted, read and ranged; elsewhere the field has no value),
+  ``labels`` (the names of the values 0, 1, …), ``group`` (the index in ``groups`` it belongs to) and ``quantity`` (what
+  stays selected when the group changes); ``groups`` (``title``, ``available``, ``status``); ``curve`` (``x``, ``y`` and
+  ``columns`` of ``title``, ``unit``, ``values``, ``solid`` per point, ``marks`` of ``kind``, ``x`` or None, ``y``); and a
+  block of the adapter's own under a name of its own, which the adapter's page module checks and draws.
 
 A run meshes, checks the bound and solves in a **spawn child process** (``Cancel`` terminates it); the parent keeps
 the record. At most one run runs; a few finished runs are kept. The record is ``studio-physics2d-run-v1``:
@@ -48,7 +53,7 @@ router = APIRouter()
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 RECORD = "studio-physics2d-run-v1"
 #: adapter id -> module path (imported on first use, in the server and in the child)
-ADAPTERS = {"flow2d": "simcase.studio.physics2d_flow"}
+ADAPTERS = {"flow2d": "simcase.studio.physics2d_flow", "actuation2d": "simcase.studio.physics2d_actuation"}
 MAX_DONE, MAX_FAILED = 4, 4
 RUN_PREFIX = "p2d-"
 RECORD_BYTES = 8_000_000
