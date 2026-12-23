@@ -321,7 +321,8 @@ load-controlled step that may have jumped to another branch) and `W-YIELD-EXCEED
 the material's yield stress), `W-COARSE-COMPRESSED-MEMBER` (a compressed beam in fewer elements than the frame
 engine needs for a buckling or limit load within 1 %), `W-CRITICAL-POINT-PASSED` (critical-point indicators that
 changed under load control), `W-CRITICAL-POINT-UNPLACED` (a critical point the engine could not place, with its
-bracket) and `W-FRAME-ENGINE` (any other warning of the frame engine, its text word for word): 144 codes.
+bracket), `W-FRAME-ENGINE` (any other warning of the frame engine, its text word for word) and
+`W-BIFURCATION-BELOW-LOAD` (a bifurcation below the full load): 145 codes.
 
 **Fixes** come only from a closed list: `degC` inside a compound written as `K`, a
 missing space (`"2eV"` → `"2 eV"`, `"25℃"` → `"25 degC"`), a power without `^`

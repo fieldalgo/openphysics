@@ -1062,9 +1062,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CRITICAL-POINT-UNPLACED of the same kind (a critical point the engine could not place, with its bracket): 142
     # and 66 until then.
     # W-FRAME-ENGINE of the same kind (any other warning of the frame engine, its text verbatim): 143 and 67 until then.
-    assert len(codes) == 220
+    # W-BIFURCATION-BELOW-LOAD of the same kind (a bifurcation below the full load): 219 and 130 until then.
+    assert len(codes) == 221
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 131
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 132
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
