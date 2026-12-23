@@ -16,6 +16,8 @@ const POLL_MS=250,DEADLINE_MS=10*60*1000;
 
 export function createMagnetics2dView(ctx){
  const $=ctx.$;
+ // numbers: each kept record's run number, counted from the document's opening (the page keeps the last 4)
+ let numbers=[],runCount=0;
  let shown=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,instant=null,running=null,message='',refusal=null,
   selection='kind',probe='';
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
@@ -32,7 +34,7 @@ export function createMagnetics2dView(ctx){
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
+  entryOf(next);doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
   field=null;instant=null;shown=true;selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,label){
@@ -54,8 +56,9 @@ export function createMagnetics2dView(ctx){
    }
    if(status.status!=='done')throw new Error(status.error?.detail||'The run failed.');
    const record=await ctx.get(`/api/magnetics2d/runs/${encodeURIComponent(id)}/record`);
-   records.push(record);if(records.length>4)records.shift();viewed=records.length-1;field=record.default_field;instant=record.kept.at(-1);
-   say(`Run ${records.length} complete: ${kindWords(record.kind)}, ${menuOf(record).note}.`);
+   records.push(record);numbers.push(++runCount);if(records.length>4){records.shift();numbers.shift();}
+   viewed=records.length-1;field=record.default_field;instant=record.kept.at(-1);
+   say(`Run ${runCount} complete: ${kindWords(record.kind)}, ${menuOf(record).note}.`);
   }catch(e){say(e.message,'error');}
   finally{running=null;render();}
  }
@@ -191,7 +194,7 @@ export function createMagnetics2dView(ctx){
   show(){shown=true;ctx.ui.page='Model';ctx.render();},
   leave(){shown=false;},
   renderPage,run,
-  document:()=>doc,records:()=>records.slice(),
+  document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),
   sessionText:()=>writeMagnetics2dSession(doc,records),
  };
 }
