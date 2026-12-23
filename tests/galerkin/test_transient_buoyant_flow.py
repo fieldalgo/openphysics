@@ -353,6 +353,7 @@ def _restart_difference(whole, second):
     return worst
 
 
+@pytest.mark.slow  # with its fixture about 13 s; the default tests reached 56-61 s under load against T13's 60 s (placement post hoc)
 def test_t7_a_restart_continues_bdf2(unbroken):
     mesh, whole, first = unbroken
     worst = _restart_difference(whole, _continued(mesh, first))
@@ -543,6 +544,7 @@ def test_injection_g_boundary_values_at_the_old_level_are_caught_by_t3b(monkeypa
     assert error > 1e-9
 
 
+@pytest.mark.slow  # with its fixture about 13 s; the default tests reached 56-61 s under load against T13's 60 s (placement post hoc)
 def test_injection_h_a_restart_from_one_level_is_caught_by_t7(monkeypatch, unbroken):
     original = tbf._initial_state
 
