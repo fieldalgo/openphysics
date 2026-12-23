@@ -5,6 +5,7 @@
 * M18: the nu 0.495 cantilever as two curves (traction 1e3 and 2e3 Pa): W-MAGNITUDE is carried and strict refuses;
 * M19: with sigma, curves of one truth that both misfit (b capped, an offset missing, sigma understated) are not
   blamed on one curve; two disagreeing curves are both named; three curves keep Holm's step-down;
+* M20: without sigma, a curve of 3 rows on the pooled scale is judged by the pooled extra sum of squares.
 
 The draws replay the review's scripts in their order (one generator, default_rng(3)).
 """
@@ -194,3 +195,17 @@ def test_m19e_two_disagreeing_curves_are_both_named(case):
 
 def test_m19f_three_curves_keep_holms_step_down():
     assert a_cases()["two_against_one"].disagreeing == ["B"]
+
+
+@pytest.mark.parametrize("n", [3, 4])
+def test_m20_a_short_curve_without_sigma_is_judged_on_the_pooled_scale(n):
+    result = b_cases()[f"n{n}"]
+    assert result.disagreeing == ["A", "B"]
+    b = next(c for c in result.curves if c["name"] == "B")["disagreement"]
+    assert b["probability"] < 0.01 and (n != 3 or b["scale"] == "pooled")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("n", [5, 8, 20])
+def test_m20_longer_curves_stay_flagged(n):
+    assert b_cases()[f"n{n}"].disagreeing == ["A", "B"]
