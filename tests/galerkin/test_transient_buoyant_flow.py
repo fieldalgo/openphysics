@@ -972,3 +972,25 @@ def test_the_temperature_warnings_keep_their_largest_over_the_steps():
     assert float(np.max(np.abs(result.temperature[-1] - 300.0))) < 1e-6
     assert len(boussinesq) == 1 and "is 0.133" in boussinesq[0] and "at t = 5 s" in boussinesq[0]
     assert result.rayleigh_number["fluid"] == pytest.approx(expected, rel=1e-9)
+
+
+# ------------------------------------------------------------------------------------------------- an insulated domain
+
+def test_a_fully_insulated_domain_is_well_posed_in_time():
+    # with no prescribed temperature anywhere the steady system is singular and was refused ("each connected component
+    # requires prescribed_temperature ..."); in time c M_T fixes the level. A uniform source Q in the insulated air
+    # square from a uniform 300 K heats it uniformly, T = 300 K + Q t / rho_c, exact under BDF2 (linear in t), at rest;
+    # from 300 K + 10 K x / L the stored heat stays (7.2e-14) and T tends to the mean 305 K (range 3.2e-10 K at 60 s).
+    # Measured 3.8e-12 K and 3.1e-15 m/s for the source; bounds post hoc
+    q = 1e3
+    heated = _air(10, initial_temperature=300.0, heat_source_density=q)
+    expected = 300.0 + q * 10.0 / AIR["volumetric_heat_capacity"]
+    print(f"insulated: T - expected {float(np.max(np.abs(heated.temperature[-1] - expected))):.1e} K, max|u| "
+          f"{float(np.max(np.abs(heated.velocity[-1]))):.1e} m/s")
+    assert np.max(np.abs(heated.temperature[-1] - expected)) <= 1e-10 and np.max(np.abs(heated.velocity)) <= 1e-12
+    mixed = _air(30, 2.0, initial_temperature=lambda x, y: 300.0 + 10.0 * x / AIR_SIDE)
+    heat = np.asarray(mixed.stored_heat_per_depth)
+    print(f"insulated: stored heat drift {float(np.max(np.abs(heat - heat[0])) / heat[0]):.1e}, T range "
+          f"{float(np.ptp(mixed.temperature[-1])):.2e} K about {float(np.mean(mixed.temperature[-1])):.4f} K")
+    assert np.max(np.abs(heat - heat[0])) <= 1e-12 * heat[0]
+    assert np.ptp(mixed.temperature[-1]) < 1e-8 and abs(float(np.mean(mixed.temperature[-1])) - 305.0) < 1e-6
