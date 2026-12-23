@@ -169,8 +169,10 @@ def test_outward_faces_match_the_positively_oriented_tetrahedra():
         assert (np.einsum("td,td->t", normal, p[:, i] - f[:, 0]) < 0).all()
     retagged = tag_faces_by_node_sets(mesh, mesh.boundary)
     assert all(np.array_equal(retagged[k], mesh.tagged_faces[k]) for k in retagged)
-    with pytest.raises(ValueError, match="lie in no node set"):
+    with pytest.raises(ValueError, match=r"4 exterior faces lie in no node set .* 1\) m, lies in none"):
         tag_faces_by_node_sets(mesh, {k: v for k, v in mesh.boundary.items() if k != "z1"})
+    with pytest.raises(ValueError, match="lies in 2 sets"):
+        tag_faces_by_node_sets(mesh, {**mesh.boundary, "again": mesh.boundary["x0"]})
 
 
 def test_read_msh_keeps_regions_and_tagged_faces(tmp_path):
