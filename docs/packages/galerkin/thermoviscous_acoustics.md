@@ -92,7 +92,11 @@ The power balance holds to rounding on any mesh, coarse ones included. It checks
 ## Mesh
 
 - At a wall use elements at most **half a layer** high, growing by at most 1.5 from one to the next out to five layers.
-  Along the wall the wavelength sets the size, except where a wall meets a driven or open end or a corner: the layer
+- Along a wall the sound sets the size: at least 10 elements per wavelength, and in a **narrow channel** elements shorter than about
+  0.3/|K|, K the channel's own wavenumber. In a channel thinner than the layers |K| is far above the free ω/c: 918 against 18 1/m in a
+  4 µm slit at 1 kHz. There, |K|h = 0.3, 0.9 and 1.8 gave the end pressure of a closed 20 mm channel 0.7, 8 and 53 % off. The solve
+  estimates |K| from the distance between the walls and warns above 0.3.
+- The layer needs more where a wall meets a driven or open end or a corner: it
   starts abruptly there, and elements at most a layer long are needed. In the example, elements 0.5 mm long at the ends
   (ten layers) raise the wall losses by 2.2 %; one layer long, by 0.4 %.
 - `boundary_layer_resolution` gives the largest wall element over the thinner layer for each wall tag. Above 1 the solve
