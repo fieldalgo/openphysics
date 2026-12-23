@@ -2242,6 +2242,27 @@ pub fn build(
                     }
                 }
             }
+            // A corner beside one that lies off the face is asked too, until every neighbour of an off-face
+            // corner has been asked: the kernel can lay more than one row of points across the edge, and an
+            // unasked one of the next row would take the first row's place (NIST CTC-04 face 14302, two rows).
+            loop {
+                let mut next = Vec::new();
+                for (t, &f) in mesh.triangles.iter().zip(&mesh.tri_face) {
+                    if curved(f as usize).is_some() && t.iter().any(|k| off.contains(k)) {
+                        next.extend(t.iter().filter(|k| !asked.contains(k)).map(|&k| (k, f as usize)));
+                    }
+                }
+                let before = off.len();
+                for (k, f) in next {
+                    let on_edge = s.pool.find(mesh.positions[k as usize]).is_some_and(|v| on_line.contains(&v));
+                    if asked.insert(k) && !on_edge && !matches!(cut.face_normal_at(f, mesh.positions[k as usize]), Ok(Some(_))) {
+                        off.insert(k);
+                    }
+                }
+                if off.len() == before {
+                    break;
+                }
+            }
             let triangles: Vec<[u32; 3]> = mesh.triangles.iter().zip(&mesh.tri_face).filter(|(_, f)| curved(**f as usize).is_some()).map(|(t, _)| *t).collect();
             collapsed(&triangles, &off, &mesh.positions)
         };
@@ -3073,19 +3094,27 @@ fn coplanar(loops: &[Vec<u32>], points: &[Vec3]) -> bool {
 /// nearest corner of a triangle it shares that is not in `off` (the lower index on a tie). A corner whose
 /// triangles all have their other corners in `off` too goes nowhere and is left as it is.
 fn collapsed(triangles: &[[u32; 3]], off: &std::collections::HashSet<u32>, positions: &[Vec3]) -> HashMap<u32, u32> {
-    let mut to: HashMap<u32, (f64, u32)> = HashMap::new();
-    for t in triangles {
-        for &k in t.iter().filter(|k| off.contains(k)) {
-            for &n in t.iter().filter(|n| !off.contains(n)) {
-                let d = len(positions[n as usize] - positions[k as usize]);
-                let e = to.entry(k).or_insert((f64::INFINITY, n));
-                if d < e.0 || (d == e.0 && n < e.1) {
-                    *e = (d, n);
+    let mut done: HashMap<u32, u32> = HashMap::new();
+    // Row by row from the points on the face: a point of the next row takes the nearest place its neighbours have.
+    loop {
+        let mut to: HashMap<u32, (f64, u32)> = HashMap::new();
+        for t in triangles {
+            for &k in t.iter().filter(|k| off.contains(k) && !done.contains_key(k)) {
+                for &m in t.iter().filter(|&&m| m != k) {
+                    let n = if off.contains(&m) { match done.get(&m) { Some(&n) => n, None => continue } } else { m };
+                    let d = len(positions[n as usize] - positions[k as usize]);
+                    let e = to.entry(k).or_insert((f64::INFINITY, n));
+                    if d < e.0 || (d == e.0 && n < e.1) {
+                        *e = (d, n);
+                    }
                 }
             }
         }
+        if to.is_empty() {
+            return done;
+        }
+        done.extend(to.into_iter().map(|(k, (_, n))| (k, n)));
     }
-    to.into_iter().map(|(k, (_, n))| (k, n)).collect()
 }
 
 fn edge_faces(topo: kernel::topology::BodyTopology<'_>) -> Vec<Option<usize>> {
