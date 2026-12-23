@@ -99,8 +99,8 @@ def test_a_body_held_on_its_base_does_not_warn(kind):
 @pytest.mark.parametrize("kind", ["thermoelastic3d", "buckling3d"])
 def test_ten_node_plates_warn_on_long_elements_only(kind):
     sides = {k: "fixed" for k in ("left", "right", "bottom", "top")}
-    plate = dict(dims=(40, 40, 0.5), support=sides, element_order=2)
-    coarse, = found(solve(document(kind, size=8, **plate)))
+    plate = dict(dims=(24, 24, 0.5), support=sides, element_order=2)
+    coarse, = found(solve(document(kind, size=6, **plate)))
     assert coarse.code == P2 and "mechanics.shell3d" in coarse.message
     assert found(solve(document(kind, size=2, **plate))) == []
     assert found(solve(document(kind, size=0.5, element_order=2))) == []        # the cantilever at order 2
