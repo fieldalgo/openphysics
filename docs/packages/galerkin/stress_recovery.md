@@ -1,0 +1,83 @@
+# Too stiff linear cells (stress recovery)
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/stress_recovery.md)
+
+Linear triangles and tetrahedra are too stiff in bending and in nearly incompressible materials: deflections come out too
+small, by up to 80 %, on a mesh that looks fine. `galerkin.stress_recovery` estimates by how much, from the stress of the
+solution itself. It changes no result, and the solvers do not call it.
+
+```python
+import numpy as np
+from galerkin.elasticity import solve_elasticity
+from galerkin.mesh import rectangle_mesh
+from galerkin.stress_recovery import linear_cell_stiffness
+
+mesh = rectangle_mesh(10.0, 1.0, 20, 2)                                     # 2 cells through the height
+held = {(int(k), c): 0.0 for k in np.unique(mesh.boundary_edges["left"]) for c in (0, 1)}
+result = solve_elasticity(mesh, youngs_modulus=200e9, poisson_ratio=0.3, plane="stress",
+                          prescribed_displacement=held, traction={"right": (0.0, -1e6)})
+stiffest = linear_cell_stiffness(mesh, result.stress, youngs_modulus=200e9, poisson_ratio=0.3, plane="stress")[0]
+stiffest.deflection_ratio                                                   # 0.51: about half the true deflection
+```
+
+On a `Mesh3D` give the (T, 3, 3) stress and no `plane`. Isotropic materials only, as numbers or `{region name: value}`.
+Every connected body gets its own `LinearCellStiffness` (ratio, cells, root mean square stress, largest Poisson ratio), the
+stiffest first.
+
+## The estimate
+
+The stress σ of a linear cell is constant. It is averaged to the nodes by volume, within each material, and interpolated
+back linearly to σ* (Zienkiewicz and Zhu, 1987). With U the elastic energy of σ and e that of σ* − σ,
+
+```
+ratio = 1 − e/U   (not below 0)
+```
+
+It has no fitted constant. What it is a ratio of depends on what drives the solution:
+
+| Driven by | `ratio` estimates |
+|---|---|
+| loads | computed / true deflection at the loads |
+| prescribed displacements only | true / computed reaction, so the reaction is 1/ratio times too large |
+| thermal strain | true / computed elastic energy of the stress; the deflection is usually closer |
+
+## Validation
+
+True values are from second-order cells, on the same or a finer mesh, or from Timoshenko's beam. The formula was chosen
+after seeing these cases.
+
+| Case | True | Estimate |
+|---|---|---|
+| 2D cantilever, 1 / 2 / 4 / 8 cells through | 0.23 / 0.54 / 0.82 / 0.95 | 0.24 / 0.51 / 0.82 / 0.95 |
+| the same, end pushed down: true / computed reaction | 0.23 / 0.54 / 0.82 / 0.95 | 0.24 / 0.51 / 0.82 / 0.95 |
+| 3D bar, 1 / 2 / 4 cells through | 0.35 / 0.55 / 0.83 | 0.46 / 0.63 / 0.85 |
+| 3D wide arm on a block, L bracket, portal, 1 cell | 0.31 / 0.33 / 0.41 | 0.33 / 0.31 / 0.57 |
+| 3D block bonded below, ν 0.3 / 0.49 / 0.499 / 0.4999 | 0.95 / 0.78 / 0.46 / 0.19 | 0.95 / 0.80 / 0.46 / 0.21 |
+| plane strain cantilever, 8 cells, ν 0.49 / 0.4999 | 0.61 / 0.03 | 0.63 / 0.46 |
+| layer 100 times stiffer in mid-body, 2 / 4 cells in it | 0.71 / 0.91 | 0.69 / 0.91 |
+| L-shaped domain pulled, 4 / 8 / 16 cells per leg | 0.85 / 0.95 / 0.99 | 0.87 / 0.96 / 0.99 |
+| plate with a notch 1/4 / 1/16 of a unit wide and 1 deep | 0.95 / 0.99 | 0.96 / 0.99 |
+| block on a support patch 2 / 8 cells wide | 0.91 / 0.98 | 0.95 / 0.98 |
+| bimetal strip heated, 1 / 2 / 4 cells per metal: stress energy (deflection 0.61 / 0.94 / 0.98) | 0.52 / 0.83 / 0.94 | 0.74 / 0.88 / 0.95 |
+
+Tests: `tests/galerkin/test_stress_recovery.py`, `tests/simcase/test_stiff_cells_diagnostic.py`. The estimate takes 1.1 to
+1.4 % of the solve on 10,000 to 160,000 triangles and about 2.5 to 3 % on 25,000 to 64,000 tetrahedra.
+
+## In documents
+
+A static `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d` or `mechanics.thermoelastic3d`
+document on linear cells reports `W-P1-LOCKING` after the solve when the ratio of a connected body is below 0.9. The message
+gives the percentage and names second-order cells or a finer mesh as the remedy; for a Poisson ratio of 0.45 or more it adds
+that the material is nearly incompressible. `"accept": {"W-P1-LOCKING": "reason"}` in the physics entry acknowledges it. A body
+that expands freely (stress below 1e-3 of E α ΔT) is not judged, nor are ten-node tetrahedra.
+
+## Limits
+
+- **One number per connected body.** Where most of the energy sits in a part that is well resolved, a badly resolved one
+  goes unnoticed: a thin arm with one cell through, loaded with 1 MPa, beside a block pressed with 100 MPa in the same body
+  deflects 69 % too little, and there is no warning.
+- **Too mild where it matters most.** Below 0.8 the ratio can be up to 0.2 too high, and more when a nearly incompressible
+  body bends (0.46 for a true 0.03). A block pressed over half its top at ν = 0.499 has a true 0.78 and gets 0.91, no warning.
+- It judges the energy, not the stress at a point: peak stresses at corners and notches need their own mesh study.
+- Around 0.9 it can go either way. A bar with 6 cells through is 9 to 10 % off and may stay silent.
+- Pressure, traction and body force count alike; transient, modal, contact and nonlinear solves are not judged.
