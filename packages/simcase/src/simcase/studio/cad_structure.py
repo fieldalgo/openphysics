@@ -619,6 +619,18 @@ class _Elastic:
         return self._operator
 
 
+def listed_record(result, mesh, inputs):
+    """What a study listing its bodies adds to its child's answer (cad_document_v16.md section 18.5): the listed
+    bodies' tetrahedra (``solved_tetrahedra``, for the record's ``mesh``) and, last in ``values``, the structural
+    conditions that took no part (``unused_conditions``), only when there are any."""
+    if mesh.whole is None:
+        return result
+    result["solved_tetrahedra"] = int(len(mesh.cells))
+    if inputs.get("unused_conditions"):
+        result["values"] = dict(result["values"], unused_conditions=list(inputs["unused_conditions"]))
+    return result
+
+
 def bodies_coupled(study):
     """CAD_STUDY_BODIES ``coupled`` (cad_document_v16.md section 18.4): a study that lists its bodies and whose heat
     reads the structure back (coupled thermo-elasticity, or a structure inside a coupled Joule loop)."""
@@ -846,6 +858,7 @@ def solve(volume_mesh, inputs, report, kept=None):
     result = dict(solver_version=version, values=values, field=out["field"], surface=out["surface"])
     if v3:
         result["result"] = "cad-structural-v3"
+    listed_record(result, mesh, inputs)
     if meshes is not None:
         # each other mesh keeps its geometry and its parts' fields; a target keeps what it received
         # (cad_document_v15.md section 10): the heat mesh the projected Joule heat, the structure's (the
