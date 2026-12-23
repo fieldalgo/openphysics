@@ -908,6 +908,7 @@ if (HARNESS / "compare.py").is_file():
     #: 223 until the four electroquasistatics ones
     #: 198 until the nine published problems
     #: 207 until the L-shaped frame
+    #: 208 until seven more
     PHASE3_CORPUS_SIZE = 237
 
     def test_the_phase3_corpus_size_matches_its_documents():

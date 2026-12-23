@@ -182,6 +182,8 @@ Newton 잔차와 반복 수.
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](published_problems.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 기준은 코드보다 먼저 등록했습니다(해석기는 [엔진 검증](../galerkin/species_transport.md#검증)). 시험은
 `tests/simcase/test_species_transport2d.py`입니다. 2026-12-22 측정:
 

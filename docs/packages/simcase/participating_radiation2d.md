@@ -76,6 +76,8 @@ the estimated memory. A solve that does not converge is `E-DOMAIN` at the physic
 
 ## Validation
 
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
+
 Registered before the kind was written, with two amendments before any gate was run; `tests/simcase/test_participating_radiation2d.py`.
 
 | Gate | Check | Measured | Bound |
