@@ -146,6 +146,8 @@ read the file again. When the cache holds only the places of the file's solids, 
 solid alone if the document imports fewer than half of the file's solids, and else the whole file once.
 The cache holds at most 1 GiB: the files written longest ago are removed first. A directory that cannot be
 written, or a full disk, only means reading again.
+From version 16 the cache also holds the results of `defeature` features
+([version 16 section 5.2](cad_document_v16.md)); no result depends on those either.
 
 **Coverage.** Version 7 supports what the kernel reads of AP203, AP214 and AP242 (editions 1–4):
 planar, cylindrical, conical, spherical and toroidal surfaces, B-spline and rational B-spline surfaces,
