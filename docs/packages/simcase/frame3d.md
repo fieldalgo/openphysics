@@ -145,7 +145,6 @@ The types read `youngs_modulus`, `poisson_ratio`, `shear_modulus`, `mass_density
 | `station_count` | static | the points along each galerkin member where results are reported (absent 11) |
 | `mode_count` | modes, buckling | required |
 | `torsional_buckling` | buckling | the axial-force torsion term (absent `true`) |
-| `accept` | buckling | `{"W-BENDING-BUCKLING": "reason"}`: acknowledges the warning below |
 
 Vectors are lists of quantity strings (`["10 kN", "0 kN", "0 kN"]`) or tagged arrays
 (`{"values": [10, 0, 0], "unit": "kN"}`).
@@ -155,14 +154,10 @@ Vectors are lists of quantity strings (`["10 kN", "0 kN", "0 kN"]`) or tagged ar
 - On a member split into parts, a point load goes into the part it falls in, or onto the interior node it falls on,
   and a partial or linear load is cut at the parts' ends with its values interpolated there.
 - Natural frequencies take no loads.
-- A buckling document needs at least one load, and the engine refuses loads that put no member in compression.
-- **Buckling follows the axial forces only.** A frame that its loads bend or twist can buckle sideways with twist at a
-  much lower load, and the solve leaves that out
-  ([what is left out](../galerkin/frame3d.md#model)). An L-shaped strip of a published problem buckles at 0.680 N where this document
-  gives 1.648 N. Where the moments could change the load factor by more than about 1 %, the run warns
-  `W-BENDING-BUCKLING` (acknowledge it with `"accept": {"W-BENDING-BUCKLING": "reason"}` in the physics entry), and a
-  refusal such as "nothing to buckle" says that the loads need not be safe. For such a frame use
-  [`mechanics.buckling3d`](mechanics_buckling3d.md) on the solid shape, which has these terms.
+- A buckling document needs at least one load, and the engine refuses loads that neither compress nor bend nor twist a member.
+- Buckling includes lateral–torsional buckling by bending and twisting moments. Warping stiffness, sections without two
+  axes of symmetry and the height of a load are left out ([model](../galerkin/frame3d.md#model)); a load on a top flange
+  buckles a beam earlier than the document says.
 
 ## Results
 

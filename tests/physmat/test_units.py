@@ -1061,9 +1061,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-ACTUATION-UNJUDGED-MOTION of em.electrostatic_actuation2d (a motion the mesh is too coarse to judge): 150 and 73 until then.
     # W-MESH-GRADING-UNUSED of the document reader (mesh.grading that no physics reads): 99 and 31 until then.
     # W-MESH-INPUT-UNUSED of the document reader (a mesh input without effect): 99 and 31 until then.
-    assert len(codes) == 225
+    assert len(codes) == 224
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 135
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 134
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

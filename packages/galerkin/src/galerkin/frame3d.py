@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import dataclasses
 import math
-import warnings
 from collections.abc import Mapping
 from dataclasses import KW_ONLY, dataclass, field
 from types import MappingProxyType
@@ -39,8 +38,8 @@ from ._plate_common import refine
 from ._structural_eigen import lowest_modes
 
 __all__ = ["COMPONENTS", "Section", "rectangle_section", "circle_section", "tube_section", "i_section",
-           "general_section", "Member", "FrameResult", "FrameModesResult", "FrameBucklingResult", "FrameMomentWarning",
-           "solve_frame_3d", "solve_frame_modes_3d", "solve_frame_buckling_3d"]
+           "general_section", "Member", "FrameResult", "FrameModesResult", "FrameBucklingResult", "solve_frame_3d",
+           "solve_frame_modes_3d", "solve_frame_buckling_3d"]
 
 #: the six unknowns of a node, in global axes
 COMPONENTS = ("ux", "uy", "uz", "rx", "ry", "rz")
@@ -1483,7 +1482,53 @@ def _scale(model, disp, rot, full):
         full[:, j] /= s
 
 
-def _geometric(model, ends, loads, torsional_buckling=True):
+#: test hooks for the registered injection checks (never set outside tests)
+INJECT = {"moment": 1.0, "shear": 1.0, "member_rotation": False}
+
+
+def _moment_terms(length, planes, x, w, g):
+    """The local 12 x 12 geometric matrix of the shear forces, the twisting and the bending moments ``g`` = (N, Vy, Vz,
+    T, My, Mz) at the points x of a beam, weights w: twice the second-order part of V·Γ + M·K of a geometrically exact
+    beam in the nodal rotation vectors θ,
+
+        Vy (θx w' + θx θy/2) + Vz (-θx v' + θx θz/2) - [T (θy θz' - θz θy') + My (θz θx' - θx θz') + Mz (θx θy' - θy θx')]/2.
+
+    Members that meet at a node share its rotation vector, so moments are in equilibrium at corners too. Terms with the
+    axial strain u' as a factor are left out."""
+    zero = np.zeros((len(x), 12))
+    dv, dw, ty, tz, dty, dtz, tx, dtx = (zero.copy() for _ in range(8))
+    (iy, sy, plane_y, _), (iz, sz, plane_z, _) = planes
+    _, d, t, dt, _ = plane_y.rows(x / length)
+    dv[:, iy], tz[:, iy], dtz[:, iy] = d * sy, t * sy, dt * sy
+    _, d, t, dt, _ = plane_z.rows(x / length)
+    dw[:, iz], ty[:, iz], dty[:, iz] = d * sz, -t * sz, -dt * sz
+    tx[:, _TO] = np.stack([1.0 - x / length, x / length], -1)
+    dtx[:, _TO] = np.array([-1.0, 1.0]) / length
+    out = np.zeros((12, 12))
+
+    def add(value, left, right):                            # value left right, and its transpose
+        part = (left * (w * value)[:, None]).T @ right
+        np.add(out, part + part.T, out=out)
+    _, vy, vz, t, my, mz = g
+    vy, vz = INJECT["shear"] * vy, INJECT["shear"] * vz
+    t, my, mz = INJECT["moment"] * t, INJECT["moment"] * my, INJECT["moment"] * mz
+    add(vy, tx, dw + ty / 2.0)
+    add(vz, tx, tz / 2.0 - dv)
+    one, two = (1.0, 0.0) if INJECT["member_rotation"] else (0.5, 0.5)
+    for value, p, dp, q, dq in ((t, ty, dty, tz, dtz), (my, tz, dtz, tx, dtx), (mz, tx, dtx, ty, dty)):
+        add(-one * value, p, dq)
+        add(two * value, q, dp)
+    return out
+
+
+def _bent(model, pre):
+    """Whether the static state bends or twists the frame by more than rounding."""
+    moment = max(float(np.max(np.abs(pre.bending_moment))), float(np.max(np.abs(pre.torsional_moment))))
+    extent = float(np.linalg.norm(np.ptp(model.x, axis=0)))
+    return moment > 1e-9 * extent * float(np.max(np.abs(pre.normal_force)))
+
+
+def _geometric(model, ends, loads, torsional_buckling=True, bent=True):
     local = []
     xi = (_GAUSS_X + 1.0) / 2.0
     w01 = _GAUSS_W / 2.0
@@ -1493,10 +1538,13 @@ def _geometric(model, ends, loads, torsional_buckling=True):
         p = model.props[i]
         if loads.has_extra[i]:                     # N jumps at axial point loads: integrate piece by piece
             x, w = _pieces(loads.breaks(model, i))
-            n_g = _section(ends[i], loads.q_local[i], loads.extra[i], x)[0]
+            g = _section(ends[i], loads.q_local[i], loads.extra[i], x)
+            n_g = g[0]
             n_int = float(w @ n_g)
         else:
-            n_g = _internal(ends[i], loads.q_local[i], xi * length)[0]
+            x, w = xi * length, w01 * length
+            g = _internal(ends[i], loads.q_local[i], x)
+            n_g = g[0]
             n_int = float((w01 * length) @ n_g)
         kg = np.zeros((12, 12))
         if p.beam:
@@ -1508,6 +1556,8 @@ def _geometric(model, ends, loads, torsional_buckling=True):
                     _place(kg, idx, sign, plane.geometric(n_g))
             if torsional_buckling:
                 kg[np.ix_(_TO, _TO)] += n_int * p.ip / p.area / length ** 2 * bar
+            if bent:
+                kg += _moment_terms(length, model.elements[i][2], x, w, g)
         else:
             for c in (1, 2):
                 kg[np.ix_([c, c + 6], [c, c + 6])] += n_int / length ** 2 * bar
@@ -1515,53 +1565,22 @@ def _geometric(model, ends, loads, torsional_buckling=True):
     return model.assemble_local(local)
 
 
-class FrameMomentWarning(UserWarning):
-    """The static state of a buckling solve has bending or twisting moments whose geometric terms, which the solve
-    leaves out, could change the load factor by more than about 1 %."""
-
-
-#: ``_moment_ratio`` from which FrameMomentWarning is given: in 675 frames the terms left out changed the factor by more
-#: than 1 % only above 0.058
-_MOMENT_RATIO = 0.05
-_LEFT_OUT = ("bending and twisting moments can buckle a frame sideways with twist (lateral-torsional buckling), and this "
-             "solve leaves their geometric terms out")
-
-
-def _moment_ratio(model, pre, factor=1.0):
-    """The largest, over the members, of the moments at ``factor`` times the loads over the moments that buckle a beam as
-    long as the whole frame: π √(E I G J)/S for bending, I about the other axis, and 2π E I/S for twist, the smaller I."""
-    extent, worst = float(np.linalg.norm(np.ptp(model.x, axis=0))), 0.0
-    for i, p in enumerate(model.props):
-        if p.beam:
-            my, mz = np.max(np.abs(pre.bending_moment[i]), axis=0)
-            bending = max(my / math.sqrt(p.ei[1] * p.gj), mz / math.sqrt(p.ei[0] * p.gj)) / math.pi
-            worst = max(worst, bending + float(np.max(np.abs(pre.torsional_moment[i]))) / (2 * math.pi * min(p.ei)))
-    return factor * extent * worst
-
-
-def _refuse_buckling(model, pre, message):
-    """The refusal of a frame that its axial forces do not buckle; with moments it says what was not looked at."""
-    axial = float(np.max(np.abs(pre.normal_force)))
-    moment = max(float(np.max(np.abs(pre.bending_moment))), float(np.max(np.abs(pre.torsional_moment))))
-    if moment > 1e-9 * axial * float(np.linalg.norm(np.ptp(model.x, axis=0))):
-        message += f". That does not mean that the loads are safe: {_LEFT_OUT}"
-    raise ValueError(message)
-
-
 def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force=None, moment=None,
                             line_force_density=None, line_force_axes="global", temperature_change=None,
                             temperature_gradient=None, line_loads=None, point_forces=None, point_moments=None,
                             member_load_axes="global", springs=None, mode_count=1,
                             torsional_buckling=True) -> FrameBucklingResult:
-    """Linear buckling: the static solve of the given loads (as ``solve_frame_3d``) sets each member's axial force
-    N(x); (K + λ K_G) φ = 0 with K_G = ∫ N (v'ᵀ v' + w'ᵀ w') dx + ∫ N (Ip/A) θx'ᵀ θx' dx. Left out: the geometric
-    terms of bending and twisting moments (lateral-torsional buckling), warping and a shear-centre offset. Where the
-    moments could change the factor by more than about 1 %, a FrameMomentWarning says so.
+    """Linear buckling: (K + λ K_G) φ = 0 with the geometric matrix K_G of the section forces of the static solve of the
+    given loads (as ``solve_frame_3d``): ∫ N (v'ᵀ v' + w'ᵀ w') dx + ∫ N (Ip/A) θx'ᵀ θx' dx of the axial force and the
+    terms of the shear forces and of the bending and twisting moments (lateral-torsional buckling; ``_moment_terms``).
+    A nodal ``moment`` is semitangential: it does the work M·θ on the rotation vector θ. Left out: warping, a shear centre
+    off the centroid, sections with one axis of symmetry or none, loads off the member's axis, and the deflection
+    before buckling.
 
     Pure torsional buckling of a member under a uniform axial force is a repeated factor: every torsional shape
     of the member has λ = G J A/(Ip |N|), one per free twist unknown, so on a section whose torsional load is the
     lower one (thin-walled open sections) the first modes can all be torsional. ``torsional_buckling=False``
-    leaves the second term out, so the factors are those of bending alone; with the default, ask for more modes
+    leaves the second term out; with the default, ask for more modes
     than the member has free twist unknowns, or read ``torsion_energy_fraction`` to tell the modes apart."""
     need_alpha = temperature_change is not None or temperature_gradient is not None
     model = _Model(nodes, members, need_alpha=need_alpha)
@@ -1570,11 +1589,13 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     loads = _Loads(model, force, moment, line_force_density, line_force_axes, temperature_change, temperature_gradient,
                    line_loads, point_forces, point_moments, member_load_axes)
     pre, k, free, _, ends = _static(model, h, pres, loads, 11, _springs(springs, model, h, pres))
-    if not any(np.any(pre.normal_force[i] < 0) for i in range(len(model.members))):
-        _refuse_buckling(model, pre, "no member is in compression under the given loads: there is nothing to buckle")
+    bent = _bent(model, pre)
+    if not bent and not np.any(pre.normal_force < 0):
+        raise ValueError("no member is in compression under the given loads, or bent or twisted by them: there is nothing "
+                         "to buckle")
     if not isinstance(torsional_buckling, bool):
         raise ValueError("torsional_buckling must be True or False")
-    kg = _geometric(model, ends, loads, torsional_buckling)
+    kg = _geometric(model, ends, loads, torsional_buckling, bent)
     kff, gff = k[free][:, free], kg[free][:, free]
     count = _mode_count(mode_count, int(free.sum()))
     _, sc, ks = _factor(kff, np.flatnonzero(free), model)
@@ -1589,18 +1610,11 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     scale = max(float(np.max(np.abs(mu))), np.finfo(float).tiny)
     positive = np.flatnonzero(mu > 1e-12 * scale)
     if positive.size == 0:
-        _refuse_buckling(model, pre, "no positive load factor: the loads do not buckle the frame")
+        raise ValueError("no positive load factor: the loads do not buckle the frame")
     order = positive[np.argsort(-mu[positive])][:count]
     lam = 1.0 / mu[order]
     full = np.zeros((model.size, len(order)))
     full[free] = vec[:, order]
     disp, rot = _split(model, full)
     _scale(model, disp, rot, full)
-    ratio = _moment_ratio(model, pre, float(lam[0]))
-    if ratio > _MOMENT_RATIO:
-        warnings.warn(f"the static state has moments of up to {ratio:.3g} times those that would buckle a beam as long as "
-                      f"the frame, at the load factor {lam[0]:.6g}: {_LEFT_OUT}. The true load factor can be much lower",
-                      FrameMomentWarning, stacklevel=2)
-    result = FrameBucklingResult(lam, disp, rot, _torsion_fraction(model, full, k), pre)
-    object.__setattr__(result, "_moment_ratio", ratio)
-    return result
+    return FrameBucklingResult(lam, disp, rot, _torsion_fraction(model, full, k), pre)
