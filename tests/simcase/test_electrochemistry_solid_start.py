@@ -245,3 +245,13 @@ def test_the_kind_raises_w_rounding_resolution_from_the_engine_warning(monkeypat
     result = run(Document.from_dict(json.loads(EXAMPLE.read_text(encoding="utf-8"))), verbose=False)
     found = [d for d in result.doc.diagnostics if d.code == "W-ROUNDING-RESOLUTION"]
     assert len(found) == 1 and found[0].path.endswith(".porous_electrodes") and str(found[0].message) == text
+
+
+def test_a_transient_cell_without_current_converges_to_zero_current():
+    """Both electrodes 0.1 V below their U (U 0.1 / 1 V, collectors 0 / 0.9 V): the cell carries no current. The
+    transient solve stalled at round-off ("line search found no decrease"); with the current rows' rounding floor it
+    converges, and its currents are zero to round-off, as the shifted cell's."""
+    from simcase import run
+    result = run(Document.from_dict(cell("0.1 V", "1 V", "0 V", "0.9 V", steady=False)), verbose=False)
+    for state in result.solved.states[1:]:
+        assert all(abs(float(v)) <= 1e-12 for v in state.faradaic_current_per_depth.values())
