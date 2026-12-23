@@ -1,0 +1,319 @@
+[
+ {
+  "name": "species_tubular_reactor",
+  "title": "Series reactions A → B → C in a tubular reactor (steady)",
+  "document": {
+   "openphysics": "0.3",
+   "name": "Series reactions A -> B -> C in a tubular reactor",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "tube": {
+      "dimension": "2d",
+      "length_unit": "mm",
+      "depth": "10 mm",
+      "domain": {
+       "xmin": 0,
+       "xmax": 100,
+       "ymin": 0,
+       "ymax": 5
+      },
+      "background": {
+       "material": "water"
+      }
+     }
+    }
+   },
+   "materials": {
+    "water": {
+     "source": "document value: the medium names the region; the species carry their own diffusion coefficients"
+    }
+   },
+   "physics": {
+    "reactor": {
+     "type": "species.transport2d",
+     "species": {
+      "A": {
+       "diffusion_coefficient": "1 cm^2/s"
+      },
+      "B": {
+       "diffusion_coefficient": "1 cm^2/s"
+      },
+      "C": {
+       "diffusion_coefficient": "1 cm^2/s"
+      }
+     },
+     "reactions": [
+      {
+       "stoichiometry": {
+        "A": -1,
+        "B": 1
+       },
+       "forward_rate_constant": "0.6 1/min"
+      },
+      {
+       "stoichiometry": {
+        "B": -1,
+        "C": 1
+       },
+       "forward_rate_constant": "0.3 1/min"
+      }
+     ],
+     "advection_velocity": [
+      "1 mm/s",
+      "0 mm/s"
+     ],
+     "mass_transfer": {
+      "left": {
+       "A": {
+        "mass_transfer_coefficient": "1 mm/s",
+        "bulk_concentration": "1 mol/m^3"
+       },
+       "B": {
+        "mass_transfer_coefficient": "1 mm/s",
+        "bulk_concentration": "0 mol/m^3"
+       },
+       "C": {
+        "mass_transfer_coefficient": "1 mm/s",
+        "bulk_concentration": "0 mol/m^3"
+       }
+      }
+     }
+    }
+   },
+   "mesh": {
+    "element_size": "1 mm"
+   },
+   "study": {
+    "type": "single"
+   },
+   "results": {
+    "save_fields": true,
+    "plots": false
+   }
+  }
+ },
+ {
+  "name": "species_channel_stokes_reactor",
+  "title": "A + B → C in a channel with its Stokes flow (steady)",
+  "document": {
+   "openphysics": "0.3",
+   "name": "A + B -> C in a channel with its Stokes flow",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "channel": {
+      "dimension": "2d",
+      "length_unit": "mm",
+      "depth": "10 mm",
+      "domain": {
+       "xmin": 0,
+       "xmax": 20,
+       "ymin": 0,
+       "ymax": 2
+      },
+      "background": {
+       "material": "water"
+      }
+     }
+    }
+   },
+   "materials": {
+    "water": {
+     "source": "document value: water near 20 degC, constant (the flow is one way)",
+     "dynamic_viscosity": "1e-3 Pa s"
+    }
+   },
+   "physics": {
+    "reactor": {
+     "type": "species.transport2d",
+     "species": {
+      "A": {
+       "diffusion_coefficient": "1e-8 m^2/s"
+      },
+      "B": {
+       "diffusion_coefficient": "1e-8 m^2/s"
+      },
+      "C": {
+       "diffusion_coefficient": "1e-8 m^2/s"
+      }
+     },
+     "reactions": [
+      {
+       "stoichiometry": {
+        "A": -1,
+        "B": -1,
+        "C": 1
+       },
+       "forward_rate_constant": "0.2 m^3/(mol s)"
+      }
+     ],
+     "flow": {
+      "model": "flow.stokes2d",
+      "prescribed_velocity": {
+       "bottom": [
+        "0 m/s",
+        "0 m/s"
+       ],
+       "top": [
+        "0 m/s",
+        "0 m/s"
+       ],
+       "left": [
+        "1 mm/s",
+        "0 mm/s"
+       ]
+      }
+     },
+     "mass_transfer": {
+      "left": {
+       "A": {
+        "mass_transfer_coefficient": "1 mm/s",
+        "bulk_concentration": "1 mol/m^3"
+       },
+       "B": {
+        "mass_transfer_coefficient": "1 mm/s",
+        "bulk_concentration": "1 mol/m^3"
+       },
+       "C": {
+        "mass_transfer_coefficient": "1 mm/s",
+        "bulk_concentration": "0 mol/m^3"
+       }
+      }
+     },
+     "stabilization": "supg"
+    }
+   },
+   "mesh": {
+    "element_size": "0.25 mm"
+   },
+   "study": {
+    "type": "single"
+   },
+   "results": {
+    "save_fields": true,
+    "plots": false
+   }
+  }
+ },
+ {
+  "name": "species_tube_filling",
+  "title": "The tubular reactor filling up, from empty to 120 s (12 study intervals of 10 s, adaptive steps, relative tolerance 1e-3)",
+  "document": {
+   "openphysics": "0.3",
+   "name": "Series reactions A -> B -> C in a tubular reactor filling up",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "tube": {
+      "dimension": "2d",
+      "length_unit": "mm",
+      "depth": "10 mm",
+      "domain": {
+       "xmin": 0,
+       "xmax": 100,
+       "ymin": 0,
+       "ymax": 5
+      },
+      "background": {
+       "material": "water"
+      }
+     }
+    }
+   },
+   "materials": {
+    "water": {
+     "source": "document value: the medium names the region; the species carry their own diffusion coefficients"
+    }
+   },
+   "physics": {
+    "reactor": {
+     "type": "species.transport2d",
+     "species": {
+      "A": {
+       "diffusion_coefficient": "1 cm^2/s"
+      },
+      "B": {
+       "diffusion_coefficient": "1 cm^2/s"
+      },
+      "C": {
+       "diffusion_coefficient": "1 cm^2/s"
+      }
+     },
+     "reactions": [
+      {
+       "stoichiometry": {
+        "A": -1,
+        "B": 1
+       },
+       "forward_rate_constant": "0.6 1/min"
+      },
+      {
+       "stoichiometry": {
+        "B": -1,
+        "C": 1
+       },
+       "forward_rate_constant": "0.3 1/min"
+      }
+     ],
+     "advection_velocity": [
+      "1 mm/s",
+      "0 mm/s"
+     ],
+     "mass_transfer": {
+      "left": {
+       "A": {
+        "mass_transfer_coefficient": "1 mm/s",
+        "bulk_concentration": "1 mol/m^3"
+       },
+       "B": {
+        "mass_transfer_coefficient": "1 mm/s",
+        "bulk_concentration": "0 mol/m^3"
+       },
+       "C": {
+        "mass_transfer_coefficient": "1 mm/s",
+        "bulk_concentration": "0 mol/m^3"
+       }
+      }
+     },
+     "initial_concentration": {
+      "A": "0 mol/m^3",
+      "B": "0 mol/m^3",
+      "C": "0 mol/m^3"
+     },
+     "time_stepping": "adaptive",
+     "relative_tolerance": 0.001,
+     "concentration_tolerance": "1e-6 mol/m^3"
+    }
+   },
+   "mesh": {
+    "element_size": "2.5 mm"
+   },
+   "study": {
+    "type": "transient",
+    "time": {
+     "unit": "s",
+     "values": [
+      0,
+      10,
+      20,
+      30,
+      40,
+      50,
+      60,
+      70,
+      80,
+      90,
+      100,
+      110,
+      120
+     ]
+    }
+   },
+   "results": {
+    "save_fields": true,
+    "plots": false
+   }
+  }
+ }
+]
