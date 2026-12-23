@@ -173,3 +173,24 @@ def test_approval_b_with_both_set_by_currents_the_electrolyte_fixes_the_level(mo
         engine(cell("0.1 V", "0.1 V", None, None), (-1.0, 1.0))()
     r = solved(engine(cell("0.1 V", "0.1 V", None, None), (-1.0, 1.0), "top"), "collector", monkeypatch)
     assert r.relative_residual <= ec.NEWTON_TOLERANCE
+
+
+# ---- post hoc: the residual floor in B (not registered) ------------------------------------------------------
+
+@pytest.mark.parametrize("u", ["1 V", "3.9 V"])
+def test_post_hoc_both_set_by_currents_far_from_0_volts_converge_at_their_rounding_floor(u, monkeypatch):
+    """With both electrodes set by currents, the solid near U = 1 or 3.9 V is held only to eps |phi_1|, and its stiff
+    conduction turns that into a residual of about eps |K| |phi_1| (2.0e-13 and 7.3e-13 A/m) that no iterate goes below:
+    8.4e-10 and 3.0e-9 of the rows' difference scale, above the acceptance. Both starts stopped at 2.0e-10 and 3.7e-10
+    ("line search found no decrease"). The solid rows' scale is at least the rounding floor of the same terms at the
+    absolute level (_rounding_floor), and the run converges: each electrode passes the current it is given, as at
+    U = 0.1 V, and its solid sits U higher."""
+    near = solved(engine(cell("0.1 V", "0.1 V", None, None), (-1.0, 1.0), "top"), "collector", monkeypatch)
+    far = solved(engine(cell("0.1 V", u, None, None), (-1.0, 1.0), "top"), "collector", monkeypatch)
+    assert far.relative_residual <= ec.NEWTON_TOLERANCE
+    for region, value in near.faradaic_current_per_depth.items():
+        assert abs(float(far.faradaic_current_per_depth[region]) - float(value)) <= 1e-9 * abs(float(value)), region
+    shift = float(u.split()[0]) - 0.1
+    right = np.asarray(far.electrode_potential) - np.asarray(near.electrode_potential)
+    finite = np.isfinite(right) & (right > shift / 2)
+    assert finite.any() and np.allclose(right[finite], shift, rtol=1e-6, atol=1e-6)
