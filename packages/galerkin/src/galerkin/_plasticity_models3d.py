@@ -10,8 +10,8 @@ the assembly keeps stress indices on rows and strain indices on columns, and New
 import numpy as np
 from scipy import sparse
 
-from . import _elasticity3d
-from ._plasticity3d_common import EYE, Body, Newton, load_factors, positive_integer
+from ._plasticity3d_common import (EYE, Body, LoadPath, Newton, describe_increment, part_way,
+                                   positive_integer, recorded_factors)
 from ._public import refuse_text
 from .core.checks import refuse_live
 from .plasticity3d import STEP_CUT_LIMIT, PlasticityConvergenceError
@@ -107,42 +107,41 @@ class ModelBody(Body):
         return [np.einsum("q,tq...->t...", self.weights, field) for field in fields]
 
 
-def solve_path(body, mesh, prescribed_displacement, factors, relative_tolerance, iteration_limit):
+def solve_path(body, mesh, prescribed_displacement, factors, load_cases, body_force_density, traction,
+               relative_tolerance, iteration_limit):
     """Follow the load factors; the fields of the results common to both models, the state and element means."""
-    fixed_map = _elasticity3d.constrained_dofs(mesh, prescribed_displacement)
-    fixed = np.array(sorted(fixed_map), dtype=int)
-    values = np.array([fixed_map[d] for d in fixed], dtype=float)
-    targets = load_factors(factors)
+    path = LoadPath(body, mesh, prescribed_displacement, factors, load_cases, body_force_density, traction)
+    fixed = path.fixed
     if isinstance(relative_tolerance, (bool, np.bool_)) \
             or not isinstance(relative_tolerance, (int, float, np.integer, np.floating)) \
             or not np.isfinite(relative_tolerance) or relative_tolerance <= 0:
         raise ValueError("relative_tolerance must be a positive finite number")
-    newton = Newton(body, fixed, values, float(relative_tolerance),
+    newton = Newton(body, fixed, path.values, float(relative_tolerance),
                     positive_integer(iteration_limit, "iteration_limit", minimum=1))
-    u, state, done = np.zeros(body.size), body.initial_state(), 0.0
+    u, state, done = np.zeros(body.size), body.initial_state(), path.start
     history = {name: [] for name in ("load_factor", "displacement_history", "equivalent_plastic_strain_history",
                                      "reaction_force_history", "residual_history")}
-    for target in targets:
+    for target in path.targets:
         cuts = 0
-        while done != target:
-            factor = target if cuts == 0 else done + (target - done) / 2 ** cuts
+        while not np.array_equal(done, target):
+            factor = part_way(done, target, cuts)
             new, residuals = newton.step(u, state, done, factor)
             if new is None:
                 cuts += 1
                 if cuts > STEP_CUT_LIMIT:
                     raise PlasticityConvergenceError(
-                        f"no convergence from load factor {done:.6g} towards {target:.6g}", load_factor=done,
+                        f"no convergence from {describe_increment(done, target, path.names)}", load_factor=done,
                         displacement=u.reshape(-1, 3).copy(), residual_history=tuple(residuals))
                 continue
             (u, state), done, cuts = new, factor, 0
             reaction = np.zeros(body.size)
-            reaction[fixed] = (body.internal(u, state)[0] - done * body.applied)[fixed]
+            reaction[fixed] = (body.internal(u, state)[0] - newton.load(done))[fixed]
             for name, value in (("load_factor", done), ("displacement_history", u.reshape(-1, 3).copy()),
                                 ("equivalent_plastic_strain_history", body.mean(state[-1])),
                                 ("reaction_force_history", reaction.reshape(-1, 3)),
                                 ("residual_history", tuple(residuals))):
                 history[name].append(value)
-    residual = body.internal(u, state)[0] - done * body.applied
+    residual = body.internal(u, state)[0] - newton.load(done)
     reaction = np.zeros(body.size)
     reaction[fixed] = residual[fixed]
     strain, stress, *means = body.element_means(u, state)
@@ -150,6 +149,8 @@ def solve_path(body, mesh, prescribed_displacement, factors, relative_tolerance,
               for name, value in history.items()}
     common |= dict(displacement=u.reshape(-1, 3), strain=strain, stress=stress, plastic_strain=means[0],
                    equivalent_plastic_strain=means[-1], von_mises_stress=von_mises(deviator(stress)),
-                   applied_force=body.applied.reshape(-1, 3), reaction_force=reaction.reshape(-1, 3),
-                   residual_force=residual.reshape(-1, 3), geometry_nodes=np.array(body.geometry, dtype=float))
+                   applied_force=body.applied.reshape(body.applied.shape[:-1] + (-1, 3)),
+                   reaction_force=reaction.reshape(-1, 3), residual_force=residual.reshape(-1, 3),
+                   geometry_nodes=np.array(body.geometry, dtype=float), load_case_names=path.names,
+                   load_factor=recorded_factors(history["load_factor"], path.names))
     return common, state, means
