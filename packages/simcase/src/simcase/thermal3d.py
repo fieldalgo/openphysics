@@ -681,10 +681,12 @@ def _element_size(data, comp):
             raise GeometryError("mesh.element_size: the meshine.extrude route needs an element size",
                                 path="mesh.element_size", code="E-CONTRACT")
         from physmat import units
-        c = units.convert(mesh["element_size"], "element_size", path="mesh.element_size")
+        given, path = mesh["element_size"], "mesh.element_size"
+        if isinstance(given, dict) and "value" in given:            # {"value", "accept"}
+            given, path = given["value"], path + ".value"
+        c = units.convert(given, "element_size", path=path)
         if not c.ok:
-            raise GeometryError(c.diagnostics[0].message if c.diagnostics else "not a size",
-                                path="mesh.element_size", code="E-VALUE-FORM")
+            raise GeometryError(c.diagnostics[0].message if c.diagnostics else "not a size", path=path, code="E-VALUE-FORM")
         size = c.value
     return size
 
