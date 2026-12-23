@@ -128,18 +128,24 @@ change.
 
 The residual alone can stop too early. When a flow is pushed through a long thin channel, the pressure's terms are far larger than the
 others, and the Stokes velocity met `1e-10` with convection missing. Until 2026-12-23 such answers were returned without
-notice, off by up to `9e-4` of the largest speed at ordinary Reynolds numbers.
+notice at ordinary Reynolds numbers, off by up to `9e-4` of the largest speed in the registered cases below and by `0.07` in an independent review's.
 
 A state that meets the residual is therefore asked for its velocity as well. What it leaves of the equations, solved with
 the factors of the last linear solve, estimates the velocity's error. Above `1e-8` of the largest speed another Newton step is
-taken. If a step no longer halves the estimate, it is at the rounding of the system: the answer is accepted up to `1e-4`
-and refused above, as in [Stokes flow](stokes.md#units-and-thin-domains). The 2D, axisymmetric, 3D direct and non-Newtonian steady solves do this. The
+taken. Before it converges quadratically, Newton may shrink the estimate slowly or even raise it for some steps, so a slow step alone does
+not mean rounding. The estimate must also be no larger than what roundings of the usual size do to the velocity, found with the
+same factors as for the [pressure](stokes.md#error-of-the-pressure). Such an answer is accepted up to `1e-4`, and refused above
+once three steps in a row have not improved it, as in [Stokes flow](stokes.md#units-and-thin-domains). An estimate that is
+larger than the rounding goes on to the limit of 25 steps (30 non-Newtonian); above `1e-4` there, the solve has not converged and says so. The 2D, axisymmetric, 3D direct and non-Newtonian steady solves do this. The
 iterative 3D solve (`solver="gmres"`) keeps no factors and stops at the residual alone, and so do the turbulent, transient and two-phase flows.
 
 | Check (registered 2026-12-23 before the measurements) | Criterion | Measured |
 |---|---|---|
 | Three cases found before and 60 fixed random ones: a bulk with a channel of length 1 to 100 and height `1e-3` to `1e-1`, Re 0.1 to 32, pushed through or lid-driven; three in 3D, three with a Carreau fluid | velocity within `1e-7`, or ten times the rounding, of eight more Newton steps | 69 of 69, at most `9e-9`: met. Before: 13 of the 63 in 2D outside, up to `9e-4` |
-| The same | none refused; at most three steps more | none; two: met |
+| The same | none refused; at most three steps more | none; two: met. Registered, not met beyond these cases: a review's flows took up to 7 more, 17 non-Newtonian, and the first rule, which took one slow step for rounding, refused 22 of its 1,800 and let 2 of 240 go unconverged |
+| The present rule, registered before it was measured: 1,800 new flows pushed through channels of height `1e-5` to `3e-2`, one bulk, two or three chambers or around a body, Re 1 to 200, and 120 with a Carreau fluid; 1,254 have a reference | the same accuracy; none refused, or not converged, whose rounding is below `1e-5` and which the residual alone answered; steps after the velocity is right at most 8 in 99 % | all accurate; none; 2, at most 3: met. The first rule: 4 inaccurate, 44 falsely refused |
+| The five domains where the first rule had failed, 60 Reynolds numbers each | the same | all accurate; **one flow registered, not met**: after 25 steps it is reported as not converged, with more it would converge. The first rule: 6 inaccurate, 48 falsely refused |
+| 120 axisymmetric flows through cones and holes; 2,106 of the review's flows (its domains, its Reynolds numbers in finer steps, a Carreau fluid) | the same | all accurate, none falsely refused: met |
 | The estimate over the error where the error exceeds `1e-11` | 0.05 to 20 | met |
 | The rule switched off | at least two of the three found cases fail | all three: met |
 | Units that differ by powers of two | the same steps and bits | met |

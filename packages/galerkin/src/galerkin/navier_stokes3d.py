@@ -131,8 +131,8 @@ def _iterate(system, initial_velocity, krylov=None):
         LAST["gmres_start_iterations"] = None
     LAST["gmres_iterations"] = iterations
     r = system.residual(u, pressure, multiplier)
-    settled = _flow_residual.Settled()
-    if initial_velocity is None and r <= _TOLERANCE and settled(system.error(), u, system.at_rest):
+    settled = _flow_residual.Settled(system, "Navier–Stokes")
+    if initial_velocity is None and r <= _TOLERANCE and settled(u):
         LAST["picard_steps"] = 0
         return u, pressure, history
     for _ in range(_PICARD_STEPS):
@@ -148,7 +148,7 @@ def _iterate(system, initial_velocity, krylov=None):
     LAST["picard_steps"] = len(history)
     slow = 0
     for step in range(_NEWTON_STEPS + 1):
-        if r <= _TOLERANCE and settled(system.error(), u, system.at_rest, last=step == _NEWTON_STEPS):
+        if r <= _TOLERANCE and settled(u):
             break
         if step == _NEWTON_STEPS:
             break
@@ -168,6 +168,10 @@ def _iterate(system, initial_velocity, krylov=None):
         raise NavierStokesConvergenceError(
             f"no convergence in {_PICARD_STEPS} Picard and {_NEWTON_STEPS} Newton steps (normalized residual "
             f"{r:.3e} > {_TOLERANCE:g}); a Reynolds-number continuation through initial_velocity may help", history)
+    if not settled.usable:
+        raise NavierStokesConvergenceError(
+            f"no convergence in {_PICARD_STEPS} Picard and {_NEWTON_STEPS} Newton steps: {settled.shortfall}; a "
+            "Reynolds-number continuation through initial_velocity may help", history)
     return u, pressure, history
 
 
@@ -234,7 +238,7 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
         linear = tuple(int(k) for k in ([start] if start is not None else []) + list(LAST["gmres_iterations"]))
     pressure = np.array(pressure)
     estimate = system.error()
-    errors = [] if estimate is None else [estimate, *system.factors[-1].samples(system.terms)]
+    errors = [] if estimate is None else [estimate, *system.rounding()]
     system.factors = ()
     error = common.pressure_error("solve_navier_stokes_3d", system.problem, u, pressure, errors)
     velocity, flow, shear, dissipation = common.summaries(system.problem, mesh, u, pressure)
