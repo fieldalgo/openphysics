@@ -34,7 +34,8 @@ MAX_ITERATIONS = _krylov.MAX_ITERATIONS
 BLOCK_TOLERANCE = 1e-12          # the temperature-block solves of temperature_agreement and the conduction heat
 
 #: test hooks for the registered checks G14 and the iteration cap
-INJECT = {"t_block_identity": False, "flow_block_identity": False, "max_iterations": MAX_ITERATIONS}
+INJECT = {"t_block_identity": False, "flow_block_identity": False, "max_iterations": MAX_ITERATIONS,
+          "stall_at": None}                # the 1-based index of a Newton linear solve made to stall (a test hook)
 
 LinearStall = _krylov.LinearStall
 #: the temperature block's V-cycle: the setup of the navier_stokes3d velocity block (no random draw), with two
@@ -145,6 +146,9 @@ class CoupledKrylov:
     def solve(self, J, rhs, eta):
         """x with ||W (rhs - J x)|| <= eta ||W rhs|| (W the row weights), and the iteration count; LinearStall
         when the cap is reached first."""
+        self.solves = getattr(self, "solves", 0) + 1
+        if INJECT["stall_at"] == self.solves:
+            raise LinearStall(0, float("inf"), eta)
         J = sp.csr_matrix(J)
         n_u, n_p = self.n_u, self.n_p
         top = 0.0
