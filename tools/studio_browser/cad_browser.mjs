@@ -1091,7 +1091,7 @@ try {
       const d = host.querySelector('#cad-results details'), centre = document.getElementById('canvas');
       const t = [...host.querySelectorAll('#cad-results details')].at(-1);
       const tensionMap = {open: t.open, map: t.querySelector('select')?.value ?? '', canvas: !!centre.querySelector('canvas.cad-structure-map-canvas'),
-        legend: centre.querySelector('.cad-structure-legend')?.textContent ?? '', scale: t.querySelector('.cad-structure-scale')?.textContent ?? '',
+        legend: centre.querySelector('.cad-structure-legend')?.textContent ?? '', scale: centre.querySelector('.cad-structure-scale')?.textContent ?? '',
         cells: [...t.querySelectorAll('td')].map(x => x.textContent)};
       const results = {summary: d?.querySelector('summary')?.textContent ?? '', load: d?.querySelector('.cad-structure-load')?.textContent ?? '',
         cells: [...(d?.querySelectorAll('td') ?? [])].map(x => x.textContent), checks: d?.querySelector('.cad-structure-checks')?.textContent ?? '',
