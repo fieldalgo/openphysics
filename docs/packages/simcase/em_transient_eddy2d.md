@@ -197,7 +197,7 @@ own tests, whose results were known:
 | C4 | a source and a resistor against the coil's own `electric_potential` and `resistance` | ≤ 1e-10 | 7.7e-15 |
 | C5 | the same document in F, kV, kOhm, nH and ms | ≤ 1e-12 | 0 |
 | C6 | sum of the absorbed powers | ≤ 1e-10 of the largest | 2.2e-14 |
-| R1 | 23 refusals, before meshing | code and path | all |
+| R1 | 24 refusals, before meshing | code and path | all |
 
 **With diodes and switches** (`tests/simcase/test_em_transient_eddy2d_switching.py`), registered before implementation
 (2026-12-23), the same two kernels; K1 to K3 use the engine tests' mesh, steps and thresholds, whose results were known:
@@ -221,6 +221,7 @@ document lists its times (the examples write them out).
 
 - On an axisymmetric component `W-AXISYMMETRIC-FLUX` says that the mesh loses flux beside a large permeability: voltages and energy are too low, roughly by the share it
   names ([why, and how large](../galerkin/magnetostatics.md#flux-beside-a-large-permeability)).
+- `core_loss` and `circuit` do not go together yet: the loss checks its period against the sources' own drives.
 - Switches turn over at given instants only, not on a voltage or current. A circuit reads no netlist. Studio does not run
   a document with a circuit.
 - Linear materials only (no B-H curve), P1 triangles, from rest; the time step is uniform.
