@@ -36,7 +36,7 @@ r_j = k_f,j Π_i c_i^a_ij − k_r,j Π_i c_i^b_ij.
   - `surface_reactions`, 면적당 속도를 갖는 질량작용 레코드;
   - 조건 없음: 확산 플럭스 0(유출 또는 대칭).
 
-  `inward_species_flux`와 `mass_transfer`는 **확산** 플럭스 `−n·D∇c`이며, 물체 안쪽이 양입니다. 방정식이 이류형이므로,
+  `inward_species_flux`와 `mass_transfer`는 **확산** 플럭스 `n·D∇c`(n은 바깥 법선)이며, 물체 안쪽이 양입니다. 방정식이 이류형이므로,
   전체 플럭스가 `u c_in`인 Danckwerts 입구에는 `k_m = u`, `c_b = c_in`인 `mass_transfer`를 줍니다. 확산 플럭스
   `u (c_in − c)`와 이류 `u c`를 더하면 `u c_in`이 됩니다.
 - **속도**(`advection_velocity`): 상수 벡터, 콜백 `(x, y)` 또는 `(x, y, t)`, 절점 `(N, 2)` 배열, 또는 같은 메시의
