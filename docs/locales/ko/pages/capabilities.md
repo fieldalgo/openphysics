@@ -71,6 +71,7 @@
 | **구조** | | | | | | | |
 | 선형 탄성 | 2D | 정상 | 선형 | `elasticity` | `mechanics.elasticity2d` | 아니요 | [문서](packages/galerkin/elasticity2d_independent_validation.md) |
 | 선형 탄성 적응 격자 세분 | 2D | 정상 | 선형 | `adaptive_elasticity` | Python만 | 아니요 | [문서](packages/galerkin/adaptive_elasticity.md#검증) |
+| 선형 탄성 적응 격자 세분 | 3D | 정상 | 선형 | `adaptive_elasticity3d` | Python만 | 아니요 | [문서](packages/galerkin/adaptive_elasticity3d.md#검증) |
 | 정상 열 후 열응력 | 2D | 정상 | 선형 | `thermal_mechanical`, `thermoelasticity` | `mechanics.thermoelastic2d` | 아니요 | [문서](packages/galerkin/thermal_mechanical_independent_validation.md) |
 | 과도 열 후 준정적 응력 | 2D | 과도 | 선형 | `transient_thermal_mechanical` | Python만 | 아니요 | [문서](packages/galerkin/transient_thermal_mechanical.md#독립-검증-및-재현) |
 | 선형 탄성, 등방·직교 이방 | 3D | 정상 | 선형 | `elasticity3d` | `mechanics.elasticity3d` | 예 | [문서](packages/simcase/mechanics_elasticity3d.md#검증) |
