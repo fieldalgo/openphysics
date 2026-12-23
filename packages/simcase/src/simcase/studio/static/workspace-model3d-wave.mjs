@@ -53,7 +53,7 @@
 // each boundary's flow rate and force, the mass balance and, for Stokes, the force balance.
 // The moisture kinds (moisture.transient3d, mechanics.hygrothermal3d) go to workspace-model3d-moisture.mjs, a spinning component
 // (mechanics.rotating_modes3d) to workspace-model3d-rotating.mjs.
-import {writtenNumber} from './workspace-number.mjs';
+import {writtenNumber,componentsOf} from './workspace-number.mjs';
 import {perTriangle} from './workspace-model3d-fields.mjs';
 import {modesSurface} from './workspace-model3d-modes.mjs';
 import {MOISTURE,HYGROTHERMAL,MOISTURE_RECORD,HYGROTHERMAL_RECORD,MOISTURE_QUANTITIES,PACKED,TIME_WORD,isMoistureKind,isMoistureRecord,moistureName,
@@ -858,8 +858,8 @@ export function waveRows(doc,check=null){
   const supports=Object.keys(e.supports||{}),loads=Object.keys(e.traction||{}).length+(e.body_force_density?1:0);
   row('wave',W.topology,2,!supports.length?W.no_support:!loads?W.no_load:`f ${e.volume_fraction??'—'} · ${W.other_faces_traction_free}`,!supports.length||!loads);
   for(const [b,v] of Object.entries(e.supports||{}))row(`wave:support:${b}`,W.support,3,`${b} · ${W[v]??v}`);
-  for(const [b,v] of Object.entries(e.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · (${v.join(', ')})`);
-  if(e.body_force_density)row('wave:body_force_density',W.body_force,3,`(${e.body_force_density.join(', ')})`);
+  for(const [b,v] of Object.entries(e.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · (${componentsOf(v).join(', ')})`);
+  if(e.body_force_density)row('wave:body_force_density',W.body_force,3,`(${componentsOf(e.body_force_density).join(', ')})`);
   row('wave:volume_fraction',W.volume_fraction,3,String(e.volume_fraction??'—'),e.volume_fraction===undefined);
   row('wave:filter_radius',W.filter_radius,3,String(e.filter_radius??'—'),e.filter_radius===undefined);
   row('wave:optimizer',W.optimizer,3,`p ${e.penalization_exponent??3} · ${W.iteration_limit.toLowerCase()} ${e.iteration_limit??200}`);
@@ -902,7 +902,7 @@ export function waveRows(doc,check=null){
   row('wave:material',W.materials,3,`ρ, ${W.tensors}`);
  }else{
   const modes=e.type===AMODES,drive=Object.keys(e.outward_normal_velocity||{}).length+Object.keys(e.prescribed_acoustic_pressure||{}).length;
-  row('wave',modes?W.modes:W.pressure,2,modes?`${e.mode_count??''} modes · ${W.other_faces_rigid}`:drive?W.other_faces_rigid:W.no_drive,!modes&&!drive);
+  row('wave',modes?W.modes:W.pressure,2,modes?`${e.mode_count??''} mode${e.mode_count===1?'':'s'} · ${W.other_faces_rigid}`:drive?W.other_faces_rigid:W.no_drive,!modes&&!drive);
   if(modes)row('wave:mode_count',W.mode_count,3,String(e.mode_count??''));
   else row('wave:frequency',W.frequencies,3,frequencyWords(e.frequency));
   for(const key of ['prescribed_acoustic_pressure','outward_normal_velocity','specific_acoustic_impedance'])
