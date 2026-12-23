@@ -3201,7 +3201,7 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [mechanics_crack3d.md](../packages/simcase/mechanics_crack3d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_crack3d.md#validation)): Check: C3; Case: the same, and falling with h; Threshold: falls; Measured: **registered, not met**: 0.45 % then 0.47 %
-  - **Cause:** "Both errors are already near the influence of the box's finite size"
+  - **Cause:** "the box explains only a part"
   - **Next action:** not documented
   - **Impact:** Stress intensity factors of a crack in a box (`mechanics.crack3d`): not established: "0.45 % then 0.47 %"
 
