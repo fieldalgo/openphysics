@@ -54,10 +54,10 @@ A run with such voltages still succeeds, because the limit is the answer. `--str
 - **Finding it on the curve: 1e-6 of the gap** (`located_within_travel`). This says nothing about the mesh.
 - **The mesh: not known to the run.** On the beam h/L = 1/20 with two elements through its thickness, the limit is 0.11 %
   above that of a much finer mesh. Compare two meshes.
-- **Ripples depend on the mesh more.** For a layer as thick as the gap, the limit is 0.872 of the voltage maximum on fine
-  meshes. Other meshes gave 0.848 to 0.904, so it can be too high, **on the unsafe side**, or too low. With fewer than 8
+- **Ripples depend on the mesh more.** For a layer as thick as the gap, the limit is 0.8715 of the voltage maximum.
+  Meshes gave 0.839 to 0.904, so it can be too high, **on the unsafe side**, or too low. With fewer than 8
   element layers across the gap the summary says so (`mesh_note`), also when no ripples were found: a coarse mesh can be
-  the reason. Eight layers are no guarantee, see D4.
+  the reason. Eight layers are no guarantee and refining may not help, see D4.
 - **Near the limit everything is amplified.** `travel_sensitivity` is the relative change of the displacement per relative
   change of the voltage: 2 at small voltages, 2.2 at half the pull-in voltage of a column, 26 at 0.999 of it. Errors of the
   mesh, the gap and the material grow likewise. Above 10 the run warns, `W-ACTUATION-NEAR-LIMIT`.
@@ -108,9 +108,12 @@ Registered before the code, except that D3's error had been seen in a probe; `te
 | D12, the note on coarse meshes, also without ripples | below 8 layers, not above | as registered | met |
 
 **D4.** The run reports the right reason, but the number is 2.4 % too low. On layers 2 g wide, 4, 8, 8 and 15 element layers gave
-0.873, 0.873, 0.848 and 0.872. The likely cause is a mode bound to a few surface nodes of an irregular mesh. The discrete field
-energy is never below the exact one and equals it in the uniform state, so the field's error lowers the limit; the
-displacement's error raises it. The two compete, and the outcome depends on the mesh. The error was on the safe side here, but
-0.90 has been measured with 2 layers of a regular mesh. Next: a mesh requirement for ripples, or an error estimate.
+0.873, 0.873, 0.848 and 0.872. The cause is the mesh, not the width (found after the result). Solved per wavelength without a mesh,
+the limit is 0.8715 for every width from 0.5 g to 8 g, because all wavelengths below about 0.8 g give way at the same voltage.
+The critical motion on a mesh is therefore as short as its elements, where the electric field is not resolved. The discrete field
+energy is never below the exact one and equals it in the uniform state, so this error can only lower the limit. On the mesh of
+D4, the surface motions with wavelengths of two or more surface edges alone give 0.872. Splitting every triangle in four does not
+help: 0.848 became 0.839. The displacement's error can only raise the limit: 0.90 with 2 layers of a regular mesh. Next: a limit
+that does not rest on element-size motions.
 
 Not verified: Studio, VTU export, installed wheels, macOS and Windows.
