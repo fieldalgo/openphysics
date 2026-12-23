@@ -954,10 +954,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # level): 126 and 51 until then.
     # W-DEBYE-MESH of semiconductor.steady2d (a region's cell spacing above its extrinsic Debye length): 127 and 52
     # until then.
-    assert len(codes) == 128
+    # I-CIRCLE-SIDES of the region documents (a circle meshed with the fewest sides, 16): 128 and 23 until then.
+    assert len(codes) == 129
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 53
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 23
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
