@@ -279,6 +279,25 @@ def _area2(t):
             - (t[..., 2, 0] - t[..., 0, 0]) * (t[..., 1, 1] - t[..., 0, 1]))
 
 
+def _face_groups(cs, nf, rs, size=256):
+    """Spatially compact groups of slave faces: bins of the centroids in the plane normal to the mean normal."""
+    N = nf.sum(axis=0)
+    N = N / np.linalg.norm(N) if np.linalg.norm(N) > 0 else np.array([0.0, 0.0, 1.0])
+    a = np.eye(3)[np.argmin(np.abs(N))]
+    e1 = a - (a @ N) * N
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(N, e1)
+    L = 16.0 * float(np.median(rs)) + 1e-300
+    key = np.floor(np.column_stack([cs @ e1, cs @ e2, cs @ N]) / L).astype(np.int64)
+    order = np.lexsort(key.T[::-1])
+    key = key[order]
+    cuts = np.flatnonzero(np.any(np.diff(key, axis=0) != 0, axis=1)) + 1
+    groups = []
+    for g in np.split(order, cuts):
+        groups.extend(g[i:i + size] for i in range(0, len(g), size))
+    return groups
+
+
 def candidate_pairs(xs, faces, ym, mfaces, chunk=32):
     """Eligible (slave face, master face) pairs in the current configuration and their clip topology.
 
@@ -306,15 +325,31 @@ def candidate_pairs(xs, faces, ym, mfaces, chunk=32):
     s2 = np.einsum("fad,fdk->fak", xf - xf[:, :1], basis)                    # (F, 3, 2)
     size = np.linalg.norm(s2 - s2.mean(axis=1, keepdims=True), axis=2).max(axis=1)
     pf, pm = [], []
-    for start in range(0, len(faces), chunk):
-        sl = slice(start, min(start + chunk, len(faces)))
-        d = cm[None, :, :] - cs[sl, None, :]                   # (C, Fm, 3)
-        axial = np.einsum("cmd,cd->cm", d, nf[sl])
-        radial = np.sqrt(np.maximum(np.einsum("cmd,cmd->cm", d, d) - axial ** 2, 0.0))
-        near = (radial <= (rs[sl, None] + rm[None, :]) * (1 + 1e-9)) & (nm @ nf[sl].T < 0).T
-        c_, m_ = np.nonzero(near)
-        pf.append(start + c_)
-        pm.append(m_)
+    for group in _face_groups(cs, nf, rs):
+        # necessary condition for any face f of the group (normals within theta of N, centroids within Rc of the
+        # group axis, Dc of its centre c0): |(c_m - c0) x N| <= r_s + r_m + Rc + theta (|c_m - c0| + Dc)
+        c0 = cs[group].mean(axis=0)
+        N = nf[group].sum(axis=0)
+        N /= np.linalg.norm(N)
+        theta = float(np.max(np.linalg.norm(nf[group] - N, axis=1)))
+        rel = cs[group] - c0
+        Rc = float(np.max(np.linalg.norm(np.cross(rel, N), axis=1)))
+        Dc = float(np.max(np.linalg.norm(rel, axis=1)))
+        dm = cm - c0
+        lateral = np.linalg.norm(np.cross(dm, N), axis=1)
+        keep = lateral <= (rs[group].max() + rm + Rc + theta * (np.linalg.norm(dm, axis=1) + Dc)) * (1 + 1e-9) + 1e-300
+        mk = np.flatnonzero(keep)
+        if not len(mk):
+            continue
+        for start in range(0, len(group), chunk):
+            sl = group[start:start + chunk]
+            d = cm[None, mk, :] - cs[sl, None, :]              # (C, K, 3)
+            axial = np.einsum("cmd,cd->cm", d, nf[sl])
+            radial = np.sqrt(np.maximum(np.einsum("cmd,cmd->cm", d, d) - axial ** 2, 0.0))
+            near = (radial <= (rs[sl, None] + rm[None, mk]) * (1 + 1e-9)) & (nm[mk] @ nf[sl].T < 0).T
+            c_, m_ = np.nonzero(near)
+            pf.append(sl[c_])
+            pm.append(mk[m_])
     pf = np.concatenate(pf).astype(int) if pf else np.zeros(0, int)
     pm = np.concatenate(pm).astype(int) if pm else np.zeros(0, int)
     q = np.einsum("pad,pdk->pak", yf[pm] - xf[pf, :1], basis[pf])           # (N, 3, 2)
