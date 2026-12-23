@@ -199,7 +199,11 @@ cache, a later listing of the same text gives the judgments of the first listing
 those, it judges by the time the first read took when it was made, not the moment it takes to fetch. Without a
 cache, a listing judges by its own time. Near the limit the keys can therefore differ between machines, and
 between a listing with the cache and one without. Every other key, and every import, replay and record, is the
-same with or without the cache. The import itself always judges. A `repair` whose kernel repair did only the gap step gives its face
+same with or without the cache. An import under `accept` (section 4.9) takes, from the import cache, the verdict a
+listing kept for it: the listing keeps each solid's `acceptable` tests under the name the import keeps its own
+verdict under (the kernel, the worker's build, the protocol, the text's SHA-256, the item, the occurrence, the
+reading without `surfaces`, with and without a following `repair`), so it answers only an import of that same solid,
+read that way, by that worker. Every other import judges for itself. The reply is the same bytes either way. A `repair` whose kernel repair did only the gap step gives its face
 history as section 5.1 sets out. Measured on NIST FTC-11 (AP242 edition 2): gaps of 0.0025 to 0.00375 mm,
 `hand_over_gap_mm` 0.001876; a `repair` at 0.01, 0.004 or 0.002 mm is accepted, its 42 faces each its own STEP
 face in order (face 7 still a torus); at 0.0015 mm, below `hand_over_gap_mm`, the reply is the import's own
@@ -981,7 +985,9 @@ such end's distance from the surface) and `edge_faces` (the faces of that edge, 
 absent with any other cause, in parts and assemblies alike.
 Studio and the Python side check protocol 11 and the pinned kernel, as before. Without a worker, a request is refused
 `CAD_WORKER` with `params` `{"reason": "missing"}`. A replay for meshing whose sampling needs another round when too
-little of the request's time is left for it (version 7 section 8, section 6.3's rounds) is refused `CAD_WORKER`
+little of the request's time is left for it (version 7 section 8, section 6.3's rounds; another round begins only
+while 1.1 times the longest sampling so far is left), or whose sampling runs into the request's limit less 2 s for
+the reply (it stops before its next refinement pass), is refused `CAD_WORKER`
 with `params` `{"reason": "timeout", "during": "sampling"}`, the same refusal as a worker the server stops at its
 limit, rather than answered with an earlier sampling: which samplings run depends on their results only, never on
 the clock, so a request gives its one answer or this refusal. The refusal can differ between machines and their
