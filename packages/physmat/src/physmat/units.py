@@ -670,6 +670,9 @@ def _resolve(unit_text: str, qo: Quantity, number_text: str | None, shown: str, 
             msg += f"; {qo.name} needs {qo.unit}."
         if canonical == "C" and qo.kind == "absolute" and "degC" in qo.menu:
             msg += " Degrees Celsius are written degC."
+            if n is not None and n + _UNITS["degC"].offset <= 0:
+                return Diagnostic("E-UNIT-DIMENSION", path, msg + f" {number_text} degC is not above absolute zero, "
+                                  "-273.15 degC.")
             return Diagnostic("E-UNIT-DIMENSION", path, msg,
                               suggestions=(Suggestion(value_text("degC"), None, si("degC"), qo.unit),))
         return Diagnostic("E-UNIT-DIMENSION", path, msg)

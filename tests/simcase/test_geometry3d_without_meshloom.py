@@ -22,14 +22,15 @@ import importlib.machinery
 import json
 import sys
 import types
+from pathlib import Path
 
 import pytest
 
 import simcase
-from simcase import Document, DocumentError, run
+from simcase import Document, DocumentError, registry, run
 from simcase.cli import main
 from simcase.geometry_document import GeometryError
-from simcase.geometry_engine3d import build_mesh3d, layers_hint
+from simcase.geometry_engine3d import BACKGROUND_TYPES, build_mesh3d, layers_hint, mesher_missing
 
 WORDS = ("component 'c': meshing it needs meshloom, which is not installed "
          "(build it from source: packages/meshloom of github.com/fieldalgo/openphysics)")
@@ -171,3 +172,99 @@ def test_validate_does_not_warn_without_need(no_meshloom, monkeypatch, tmp_path,
     monkeypatch.setitem(sys.modules, "meshloom", types.ModuleType("meshloom"))
     sys.modules["meshloom"].__spec__ = importlib.machinery.ModuleSpec("meshloom", None)
     assert "W-MESHER-MISSING" not in _validate(tmp_path, capsys, plain_box())[1]
+
+
+# ---- the hint, for every type that gives it ------------------------------------------------------------------------
+
+SIDES = {"x0": "left", "x1": "right", "y0": "bottom", "y1": "top"}
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
+MATTER = {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3, "mass_density": "7850 kg/m^3",
+          "thermal_conductivity": "45 W/(m K)", "volumetric_heat_capacity": "3.6e6 J/(m^3 K)",
+          "linear_expansion_coefficient": "12 ppm/K", "electrical_conductivity": "1e6 S/m",
+          "relative_permittivity": 4, "relative_permeability": 1}
+HELD = {"prescribed_temperature": {"x0": "300 K"}}
+COIL = {"coils": {"solenoid": {"type": "solenoid", "center": ["5 mm", "5 mm"], "inner_radius": "2 mm",
+                               "outer_radius": "3 mm", "zmin": "1 mm", "zmax": "4 mm", "turns": 10, "current": "1 A"}}}
+TIMES = {"study": {"type": "transient", "time": {"unit": "s", "values": [0, 1, 2]}}}
+#: a plain box of one material for each type without a shipped one-layer document: (its entry, more of the document)
+ENTRIES = {
+    "thermal.steady3d": (HELD, {}),
+    "thermal.transient3d": ({**HELD, "initial_temperature": "300 K"}, TIMES),
+    "joule.steady3d": ({**HELD, "prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}}, {}),
+    "joule.transient3d": ({**HELD, "initial_temperature": "300 K",
+                           "prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"},
+                           "iteration": {"temperature_tolerance": "1e-8 K"}}, TIMES),
+    "mechanics.elasticity3d": ({"supports": {"x0": "fixed"}, "gauge_pressure": {"x1": "1 MPa"}}, {}),
+    "mechanics.modes3d": ({"supports": {"x0": "fixed"}, "mode_count": 1}, {}),
+    "mechanics.thermoelastic3d": ({**HELD, "supports": {"x0": "fixed"}, "stress_free_temperature": "300 K"}, {}),
+    "mechanics.transient_thermoelastic3d": ({**HELD, "supports": {"x0": "fixed"}, "stress_free_temperature": "300 K",
+                                             "initial_temperature": "300 K"}, TIMES),
+    "em.magnetostatics3d": (COIL, {}),
+    "em.eddy_current3d": ({**COIL, "frequency": "50 Hz"}, {}),
+    "em.induction_heating3d": ({**COIL, **HELD, "frequency": "50 Hz"}, {}),
+    "em.transient_eddy3d": (COIL, TIMES),
+    "em.electrostatics3d": ({"prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}}, {}),
+}
+#: no plain box of one material: two materials needed, or no 3d component
+NOT_A_PLAIN_BOX = {"mechanics.vibroacoustic3d", "piezoelectric.static3d", "mechanics.shell3d", "mechanics.frame3d",
+                   "mechanics.frame_modes3d", "mechanics.frame_buckling3d"}
+
+
+def _renamed(value, names):
+    if isinstance(value, dict):
+        return {names.get(k, k): _renamed(v, names) for k, v in value.items()}
+    return [_renamed(v, names) for v in value] if isinstance(value, list) else value
+
+
+def _plain_boxes():
+    """{type: a document whose 3d component is one material filling its domain}."""
+    found = {}
+    for type_, (entry, more) in ENTRIES.items():
+        d = plain_box(background={"material": "steel"})
+        found[type_] = {**d, "materials": {"steel": dict(MATTER)}, "physics": {"p": {"type": type_, **entry}}, **more}
+    for path in sorted(EXAMPLES.glob("*.json")):
+        d = json.loads(path.read_text(encoding="utf-8"))
+        comps = [c for c in (d["geometry"].get("components") or {}).values() if c.get("dimension") == "3d"]
+        if len(comps) != 1 or [f["type"] for f in comps[0]["features"]] != ["layers"] or comps[0].get("selections"):
+            continue
+        layers = comps[0]["features"][0]["layers"]
+        if len(layers) == 1 and layers[0]["thickness"] == comps[0]["domain"]["zmax"] - comps[0]["domain"]["zmin"]:
+            comps[0].update(background={"material": layers[0]["material"]}, features=[])
+            d["physics"] = _renamed(d["physics"], {v: k for k, v in SIDES.items()})
+            found.setdefault(next(iter(d["physics"].values()))["type"], d)
+    return found
+
+
+BOXES = _plain_boxes()
+
+
+def test_the_boxes_cover_the_3d_types():
+    types_3d = {t for kind in registry.kinds() for t in kind.types if t.endswith("3d")}
+    assert set(BOXES) | NOT_A_PLAIN_BOX | BACKGROUND_TYPES == types_3d
+
+
+@pytest.mark.parametrize("type_", sorted(BOXES))
+def test_a_document_changed_as_the_hint_says_is_accepted(no_meshloom, type_):
+    d = copy.deepcopy(BOXES[type_])
+    (warning,) = mesher_missing(Document.from_dict(d))
+    text = warning.message
+    written = json.loads("{" + text[text.index('"background"'):text.index(". Its sides")] + "}")
+    next(iter(d["geometry"]["components"].values())).update(written)
+    d["physics"] = _renamed(d["physics"], SIDES)
+    assert mesher_missing(Document.from_dict(d)) == []
+
+
+def test_the_types_that_need_a_background_get_no_hint(no_meshloom, tmp_path, capsys):
+    guide = json.loads((EXAMPLES / "em_driven3d_dielectric_slab.json").read_text(encoding="utf-8"))
+    comp = next(iter(guide["geometry"]["components"].values()))
+    comp["features"] = []
+    comp.pop("selections")
+    guide["physics"]["guide"]["ports"] = ["z0", "z1"]
+    code, out = _validate(tmp_path, capsys, guide)
+    assert code == 0 and "W-MESHER-MISSING" in out and "layers feature" not in out
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(guide), verbose=False)
+    assert "needs meshloom" in str(err.value) and "layers feature" not in str(err.value)
+    comp["background"] = {"material": None}                       # what the hint would have asked for
+    with pytest.raises(DocumentError):
+        Document.from_dict(guide)
