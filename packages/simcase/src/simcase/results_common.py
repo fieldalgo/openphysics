@@ -89,8 +89,12 @@ def complex_array(values, quantity_name: str) -> dict:
 
 
 def timing(mesh_seconds: float, solve_seconds: float) -> dict:
-    return {"wall_time": {"mesh": value_object(mesh_seconds, "wall_time"),
-                          "solve": value_object(solve_seconds, "wall_time")}}
+    return timing_of({"mesh": mesh_seconds, "solve": solve_seconds})
+
+
+def timing_of(seconds: dict) -> dict:
+    """``timing`` of ``{"mesh": s, "solve": s}`` and any further step a run took."""
+    return {"wall_time": {name: value_object(value, "wall_time") for name, value in seconds.items()}}
 
 
 def field_maps(fields: dict) -> dict:

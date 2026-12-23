@@ -8,11 +8,17 @@ from galerkin import large_deflection
 from galerkin.elasticity import solve_elasticity
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.hyperelasticity3d import solve_hyperelastic_3d
-from galerkin.large_deflection import large_deflection_ratio
+from galerkin.large_deflection import LargeDeflection, estimate_large_deflection
 from galerkin.mesh import rectangle_mesh
 from galerkin.mesh3d import Mesh3D, box_mesh
 
 MATERIAL = {"youngs_modulus": 1.0, "poisson_ratio": 0.3}
+
+
+def large_deflection_ratio(*args, **more):
+    found = estimate_large_deflection(*args, **more)
+    assert found.second_solve
+    return found.ratio
 
 
 def strip(rise=0.0, right=(0, 1, 2)):
@@ -55,11 +61,18 @@ def test_triangles_agree_with_tetrahedra():
                                   poisson_ratio={"a": .3, "b": .3}) == pytest.approx(one, rel=1e-9)
 
 
-def test_a_small_deflection_costs_no_second_solve(monkeypatch):
+def test_when_the_second_solve_is_made(monkeypatch):
+    """Not for a small deflection, nor at rest, nor below a third of 2 volume/surface; not above the bound on unknowns."""
     mesh, held = strip()
-    u = np.asarray(solve_elasticity_3d(mesh, prescribed_displacement=held, traction={"z1": np.array([0, 0, -1e-6])}, **MATERIAL).displacement)
+    u = np.asarray(solve_elasticity_3d(mesh, prescribed_displacement=held, traction={"z1": np.array([0, 0, -4e-4])}, **MATERIAL).displacement)
+    estimate = lambda shape: estimate_large_deflection(mesh, shape, prescribed_displacement=held, **MATERIAL)       # noqa: E731
+    assert large_deflection._thickness(mesh.nodes, mesh.tets) == pytest.approx(2*20/82)
     monkeypatch.setattr(large_deflection, "_relaxed", None)
-    assert large_deflection_ratio(mesh, u, prescribed_displacement=held, **MATERIAL) == 1.0
-    assert large_deflection_ratio(mesh, 0*u, prescribed_displacement=held, **MATERIAL) == 1.0
+    assert estimate(u/400) == estimate(0*u) == LargeDeflection(1.0, False)
+    monkeypatch.setattr(large_deflection, "LEAST_DEFLECTION", 10)
+    assert estimate(u) == LargeDeflection(1.0, False)
+    monkeypatch.setattr(large_deflection, "LEAST_DEFLECTION", 1/3)
+    monkeypatch.setattr(large_deflection, "UNKNOWNS", 100)
+    assert estimate(u) == LargeDeflection(None, False)
     with pytest.raises(ValueError, match="must be zero"):
-        large_deflection_ratio(mesh, u, prescribed_displacement={(0, 0): 1.0}, **MATERIAL)
+        estimate_large_deflection(mesh, u, prescribed_displacement={(0, 0): 1.0}, **MATERIAL)
