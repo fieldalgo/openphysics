@@ -13,7 +13,7 @@ import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SU
  removeLayer,moveLayer,setPlyMaterial,setMaterialAxis,setSupport,setMembraneSupport,setHeld,setTraction,setPointForce,
  removePointForce,switchUnits,treeRows,fieldOfPath,fieldsOf,componentsOf,fieldModel,autoScale,facetFrame,probeText,
  throughThickness,plyInterfaces,valueRows,laminateTables,estimateText,shown,siOf,offAxisFacet} from './workspace-shell.mjs';
-import {writeShellSession,readShellSession,sessionFileName} from './workspace-shell-session.mjs';
+import {writeShellSession,readShellSession,sessionFileName,canonicalJson} from './workspace-shell-session.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,DEADLINE_MS=15*60*1000;
@@ -83,7 +83,7 @@ export function createShellView(ctx){
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last 4)
  let numbers=[],runCount=0;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,component=null,scale=null,running=null,message='',
-  refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null;
+  refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null,opened={};
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  async function loadExamples(){
   if(examples)return examples;
@@ -92,39 +92,43 @@ export function createShellView(ctx){
   examples=await reply.json();return examples;
  }
  async function check(){
-  refusal=null;
-  try{const answer=await ctx.request('/api/shell/check',{doc});checked=answer;if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};}
-  catch(e){refusal={detail:e.message};}
+  const asked=doc;refusal=null;                       // an answer about values the page no longer has is dropped
+  try{const answer=await ctx.request('/api/shell/check',{doc:asked});if(asked!==doc)return;checked=answer;if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};}
+  catch(e){if(asked!==doc)return;refusal={detail:e.message};}
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
+  entryOf(next);opened={};message='';checked=null;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
   field=null;component=null;scale=null;picked=null;visible=true;selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
   try{doc=fn(doc);message=announce;check();}
   catch(e){say(e.message,'error');render();}
  }
+ /** A run belongs to the document it was started from (`opened`): when another is open at its end, its result is dropped.
+  *  Its refusal is put at a row only while the document still has the values (`doc`) that were run. */
  async function run(){
   if(running)return say(W.running);
   if(refusal)return say(refusal.detail,'error');
-  running={started:Date.now(),estimate:checked?.estimated_seconds??null};render();
+  const mine=running={started:Date.now(),estimate:checked?.estimated_seconds??null,opened,doc};render();
   try{
-   const start=await ctx.request('/api/shell/run',{doc});
+   const start=await ctx.request('/api/shell/run',{doc:mine.doc});
    const id=start.run;let status;
    for(;;){
     status=await ctx.get(`/api/shell/runs/${encodeURIComponent(id)}`);
     if(status.status!=='running')break;
-    if(Date.now()-running.started>DEADLINE_MS)throw new Error('The run did not finish within 15 minutes.');
+    if(Date.now()-mine.started>DEADLINE_MS)throw new Error('The run did not finish within 15 minutes.');
     await new Promise(r=>setTimeout(r,POLL_MS));
    }
-   if(status.status!=='done'){refusal=status.error?.path?{detail:status.error.detail,path:status.error.path,code:status.error.code}:refusal;
-    if(refusal)selection=fieldOfPath(doc,refusal.path).row;throw new Error(status.error?.detail||'The run failed.');}
+   if(mine.opened!==opened)return;
+   if(status.status!=='done'){if(mine.doc===doc&&status.error?.path)refusal={detail:status.error.detail,path:status.error.path,code:status.error.code};
+    if(mine.doc===doc&&refusal)selection=fieldOfPath(doc,refusal.path).row;throw new Error(status.error?.detail||'The run failed.');}
    const record=await ctx.get(`/api/shell/runs/${encodeURIComponent(id)}/record`);
+   if(mine.opened!==opened)return;
    records.push(record);numbers.push(++runCount);if(records.length>4){records.shift();numbers.shift();}
    viewed=records.length-1;field=record.default_field;component=null;scale=null;picked=null;
    say(`Run ${runCount} complete: ${kindWords(record.kind)}, ${record.values.mesh.triangles} triangles in ${shown(status.seconds)} s.`);
-  }catch(e){say(e.message,'error');}
+  }catch(e){if(mine.opened===opened)say(e.message,'error');}
   finally{running=null;render();}
  }
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
@@ -179,8 +183,8 @@ export function createShellView(ctx){
     `<line x1="${(85-30*Math.cos(a)).toFixed(1)}" y1="${(y0+hh/2+8*Math.sin(a)).toFixed(1)}" x2="${(85+30*Math.cos(a)).toFixed(1)}" y2="${(y0+hh/2-8*Math.sin(a)).toFixed(1)}" stroke="#7a2e1f"/>`+
     `<text x="${Wd+16}" y="${(y0+hh/2+4).toFixed(1)}" font-size="11">${esc(`${i+1}: ${l.material}, ${l.rotation??'0 deg'}`)}</text>`;});
   const record=viewed===null?null:records[viewed];
-  if(record&&record.kind===PLATE&&record.triangle.strain&&picked){
-   const line=throughThickness(record,doc,picked.triangle),m=Math.max(1e-300,...line.flatMap(p=>p.strain.map(Math.abs)));
+  if(record&&record.kind===PLATE&&record.triangle.strain&&picked&&String(plyInterfaces(record.document))===String(z)){      // the plies that were run
+   const line=throughThickness(record,record.document,picked.triangle),m=Math.max(1e-300,...line.flatMap(p=>p.strain.map(Math.abs)));
    const x=v=>250+60*v/m,y=zz=>top+H*(1-(zz-z[0])/h);
    for(const [c,colour] of [[0,'#0969da'],[1,'#1a7f37'],[2,'#d1242f']])svg+=`<polyline fill="none" stroke="${colour}" points="${line.map(p=>`${x(p.strain[c]).toFixed(1)},${y(p.z).toFixed(1)}`).join(' ')}"/>`;
    svg+=`<line x1="250" y1="${top}" x2="250" y2="${top+H}" stroke="#9ca3af"/></svg><p class="note" data-shell-strain-line>${esc(words('strain_line',{t:picked.triangle}))}: `+
@@ -191,7 +195,7 @@ export function createShellView(ctx){
  }
  function settings(){
   if(!doc)return `<p>${esc(W.card_description)}</p>`;
-  const {e}=entryOf(doc),parts=[`<h3>${esc(kindWords(e.type))}</h3>`],[group,key]=selection.split('.');
+  const {e}=entryOf(doc),parts=[`<h3>${esc(kindWords(e.type))}</h3>`],dot=selection.indexOf('.'),group=dot<0?selection:selection.slice(0,dot),key=selection.slice(group.length+1);     // a name may have dots
   if(group==='kind'){parts.push(`<p>${esc(title)}</p><button type="button" data-shell-save-document>${esc(W.save_document)}</button>`+unitsForm());}
   else if(group==='planform'){const d=doc.geometry.domain;
    parts.push(form('data-shell-planform',`${W.planform} (${doc.geometry.length_unit??'m'})`,['xmin','xmax','ymin','ymax'].map(k=>input(k,k,d[k])).join(''))+refusedAt('planform'));}
@@ -282,7 +286,9 @@ export function createShellView(ctx){
  function graphics(host){
   const record=viewed===null?null:records[viewed];
   let html=toolbar();
+  if(running&&running.opened!==opened)html+=`<p class="note" role="status" data-shell-left-run>${esc(W.run_left)}</p>`;
   if(record){
+   if(canonicalJson(record.document)!==canonicalJson(doc))html+=`<p class="note" role="status" data-shell-stale>${esc(words('stale',{n:viewed+1}))}</p>`;
    const specs=fieldsOf(record);if(!field||!specs.some(f=>f.name===field))field=record.default_field;
    const spec=specs.find(f=>f.name===field),comps=componentsOf(spec);if(!component||!comps.includes(component))component=comps[0];
    if(scale===null)scale=autoScale(record);
