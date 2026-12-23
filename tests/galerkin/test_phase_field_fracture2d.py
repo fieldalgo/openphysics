@@ -320,3 +320,30 @@ def test_a_held_reloaded_or_reversed_uniform_bar_keeps_its_damage(model, path):
     for d in r.damage_history:
         assert np.abs(d - expected).max() <= 1e-9
     assert np.all(np.diff(r.damage_history, axis=0) >= 0)
+
+
+# ------------------------------------------------------------------ a uniform bar stays where it is unstable
+def test_a_long_uniform_bar_stays_uniform_without_a_seed_and_breaks_with_one():
+    """Limits: alternate minimisation stops at a stationary point; a bar 20 l x 2 l pulled to twice e_c without a
+    seed stays uniform (AT2 d = 0.81 everywhere, 22 % of the peak reaction), and initial_damage 0.5 on the
+    mid-section localises one crack that breaks it (reaction below 1e-2 of the peak, lower total energy)."""
+    ell = 1e-3
+    mesh = rectangle_mesh(20 * ell, 2 * ell, 100, 10)
+    corner = int(np.argmin(np.hypot(*mesh.nodes.T)))
+    right = mesh.boundary["right"]
+    e_c = np.sqrt(GC / (E * ell))
+    out = {}
+    for seed in (False, True):
+        start = np.where(np.isclose(mesh.nodes[:, 0], 10 * ell), 0.5, 0.0) if seed else None
+        r = solve_phase_field_fracture_2d(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain",
+                                          critical_energy_release_rate=GC, length_scale=ell, model="AT2",
+                                          initial_damage=start, load_factors=list(np.linspace(0.05, 1, 20)),
+                                          prescribed_displacement={("left", 0): 0.0, (corner, 1): 0.0,
+                                                                   ("right", 0): 20 * ell * 2 * e_c})
+        force = np.array([h[right, 0].sum() for h in r.reaction_force_per_depth_history])
+        out[seed] = (abs(force[-1]) / np.abs(force).max(), r.damage,
+                     r.strain_energy_per_depth[-1] + r.fracture_energy_per_depth[-1])
+    ratio, damage, energy = out[False]
+    assert np.ptp(damage) <= 1e-6 and 0.8 <= damage.mean() <= 0.82 and ratio >= 0.2
+    seeded_ratio, seeded_damage, seeded_energy = out[True]
+    assert seeded_ratio <= 1e-2 and seeded_damage.max() >= 0.99 and seeded_energy < 0.2 * energy
