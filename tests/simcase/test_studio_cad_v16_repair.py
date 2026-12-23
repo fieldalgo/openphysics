@@ -450,17 +450,18 @@ TOLERANCE_CHECKS = ["SmBrep::Test #59 Tolerance: Edge tolerance relative to brep
                     "SmBrep::Test #82 Tolerance: Vertex tolerance is too wide to excuse by clearance"]
 
 
-def test_a_closed_solid_whose_import_repair_fails_in_the_kernel_is_not_listed_for_a_hand_over(worker):
-    """Section 4.4 with the coordinator's decision of 2026-12-23: the hand-over is for a solid that the import's
-    own repair (0.001 mm) leaves failing only the tolerance tests. The top plane lifted 0.003 mm fails only
-    SmBrep's tests 59 and 82, but the import's repair fails in the kernel on it, which leaves it as read: it is
-    not handed over, and the listing has neither key. Nor have a vertex moved 0.003 mm (also SmBrep's test 61,
-    an edge's geometry) and the closed box itself."""
+def test_a_closed_solid_whose_gap_the_kernel_does_not_certify_is_not_listed_for_a_hand_over(worker):
+    """Section 4.4 with the coordinator's decision of 2026-12-23: a closed solid is handed over when it fails
+    only SmBrep's gap tests (#0 to #3) and tolerance tests (#5, #6, #59, #82) and the kernel's gap repair
+    certifies its largest gap. The top plane lifted 0.003 mm fails only #59 and #82, but the kernel's repair,
+    asked up to 1 mm, finds nothing it fixes there (no Bad Gap test fails): no gap, so it is not handed over,
+    and the listing has none of the keys. Nor have a vertex moved 0.003 mm (also SmBrep's test 61, an
+    edge's geometry) and the closed box itself."""
     box = (DATA / "box_mm.step").read_text(encoding="utf-8")
     for text in (lifted_plane(box, 0.003), moved_vertex(box, 0.003), box):
         solid = listed(worker, text)
         assert solid["closed"] is True
-        assert not {"hand_over", "checks"} & set(solid)
+        assert not {"hand_over", "checks", "hand_over_gap_mm"} & set(solid)
 
 
 def test_a_closed_solid_failing_tolerance_tests_with_a_repair_after_it_is_refused_as_its_import(worker):
