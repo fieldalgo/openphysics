@@ -237,22 +237,31 @@ def solver_inputs(doc, mesh, region_materials) -> dict:
     document on its region mesh."""
     name, p, path = _entry(doc)
     times = np.asarray(doc.si["study"]["time"], dtype=float)
-    prescribed = {}
+    # a node on two boundaries (a corner, a side and its selection) takes their value lists when they are equal, as
+    # transient_regions does; the callables are made per node from the lists afterwards
+    sampled = {}
     for key, value in (p.get("prescribed_temperature") or {}).items():
         values = [float(v) for v in value] if isinstance(value, list) else [float(value)] * len(times)
-        if all(v == values[0] for v in values):
-            entry = values[0]
-        else:
-            table = dict(zip(map(float, times), values))
-
-            def entry(t, table=table):
-                return table[float(t)]
         for node in np.asarray(mesh.boundary[key], dtype=int):
             node = int(node)
-            if node in prescribed and prescribed[node] is not entry and prescribed[node] != entry:
+            if node in sampled and sampled[node] != values:
                 _refuse(f"{path}.prescribed_temperature.{key}: node {node} already carries another temperature from an "
                         "overlapping boundary", f"{path}.prescribed_temperature.{key}")
-            prescribed[node] = entry
+            sampled[node] = values
+    entries = {}
+    prescribed = {}
+    for node, values in sorted(sampled.items()):
+        lookup = tuple(values)
+        if lookup not in entries:
+            if all(v == values[0] for v in values):
+                entries[lookup] = values[0]
+            else:
+                table = dict(zip(map(float, times), values))
+
+                def entry(t, table=table):
+                    return table[float(t)]
+                entries[lookup] = entry
+        prescribed[node] = entries[lookup]
     initial = p["initial_temperature"]
     names = list(mesh.region_names)
     if isinstance(initial, dict):
