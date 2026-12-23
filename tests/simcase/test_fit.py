@@ -734,3 +734,14 @@ def test_a_csv_row_refusal_names_its_real_line_after_a_blank_line(tmp_path):
     with pytest.raises(FitError) as caught:
         fit(spec, model=straight)
     assert (caught.value.spec_path, caught.value.line) == ("data[1].sigma", 4)
+
+
+
+def test_limit_a_far_bound_on_a_nonlinear_parameter_is_not_called_converged():
+    # the docs' Limits: the step is a fraction of the range, so b with an upper bound of 1e10 gets a coarse step and
+    # the search ends far from the truth; the convergence check says so instead of "converged"
+    y = np.exp(-2 * T) + np.random.default_rng(0).normal(0, SIGMA, T.size)
+    result = fit({"parameters": [{"name": "a", "lower": 0, "upper": 10, "start": 2},
+                                 {"name": "b", "lower": 0.5, "upper": 1e10, "start": 1}], "data": rows(y, SIGMA)},
+                 model=decay)
+    assert result.status == "not_converged" and "Gauss-Newton step" in result.message
