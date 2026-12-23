@@ -111,8 +111,11 @@ lee.arrays()["displacement"]                   # (S, N, 3) m, one state per row
 | `path` | required: `{"control": "load", "load_factors": [λ₁, λ₂, ...]}` or `{"control": "arc_length", "arc_length": {...}}` |
 | `critical_points` | find and place the critical points (absent `true`); with `false` the summary's `critical_point_search` and the run's headline say "not searched", not "none" |
 
-**Load control.** `load_factors` is an increasing list of load factors above 0 (a list of numbers as strings, or a
-tagged array `{"values": [...]}`). Each is solved by Newton from the previous converged state.
+**Load control.** `load_factors` is an increasing list of load factors above 0, of any length up to 10 000, as bare
+JSON numbers: `[0.25, 0.5, 0.75, 1]` or `{"values": [0.25, 0.5, 0.75, 1]}`. A load factor is dimensionless, so a
+string (`"0.5"`, `E-UNIT-UNKNOWN`) and a `unit` (`E-UNIT-NOT-ACCEPTED`) are refused. Each is solved by Newton from
+the previous converged state. (Until this version a bare list took at most 3 values, the short-vector form of
+vector quantities; that limit was a defect of this kind's slot and is gone.)
 
 **Arc length** (Crisfield's cylindrical form, on the engine's scaled displacement norm: translations as they are,
 rotations times the mean member length L_c). `arc_length` takes, all optional:

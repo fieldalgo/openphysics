@@ -225,3 +225,35 @@ def test_the_yield_message_names_the_largest_stress_of_its_state():
     (warned,) = found(result, "W-YIELD-EXCEEDED")
     assert "first at state 1 " in warned.message
     assert f"fibre stress {sigma[1]:.6g} Pa" in warned.message and "also over yield there" in warned.message
+
+
+# ------------------------------------------------------------------------------------------- load_factors
+
+def test_load_factors_take_a_bare_list_of_any_length_like_values():
+    factors = [0.1 * k for k in range(1, 11)]
+    bare = _run(cases.column({"control": "load", "load_factors": factors}))
+    tagged = _run(cases.column({"control": "load", "load_factors": {"values": factors}}))
+    assert list(bare.solved.load_factor[1:]) == factors
+    assert bare.solved.displacement.tobytes() == tagged.solved.displacement.tobytes()
+    assert "10 load factors to 1" in bare.doc.summary()
+
+
+@pytest.mark.parametrize("value, code, where", [
+    (["0.5", "1"], "E-UNIT-UNKNOWN", "physics.frame.path.load_factors[0]"),
+    ({"values": ["0.5", "1"]}, "E-UNIT-UNKNOWN", "physics.frame.path.load_factors.values[0]"),
+    ({"values": [0.5, 1], "unit": "1"}, "E-UNIT-NOT-ACCEPTED", "physics.frame.path.load_factors.unit"),
+    ([0.5, [1.0]], "E-VALUE-FORM", "physics.frame.path.load_factors[1]"),
+])
+def test_load_factors_refuse_strings_units_and_nesting(value, code, where):
+    from simcase import DocumentError
+    with pytest.raises(DocumentError) as err:
+        Document.from_dict(cases.column({"control": "load", "load_factors": value})).validate()
+    assert (err.value.code, err.value.path) == (code, where)
+
+
+@pytest.mark.parametrize("page", ["docs/packages/simcase/frame_large_displacement3d.md",
+                                  "docs/locales/ko/pages/packages/simcase/frame_large_displacement3d.md"])
+def test_the_page_gives_the_load_factor_forms_the_reader_takes(page):
+    text = re.sub(r"\s+", " ", (ROOT / page).read_text(encoding="utf-8"))
+    assert '`[0.25, 0.5, 0.75, 1]` ' in text and '`{"values": [0.25, 0.5, 0.75, 1]}`' in text
+    assert "numbers as strings" not in text and "문자열 숫자 목록" not in text
