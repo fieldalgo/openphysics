@@ -15,7 +15,8 @@ from galerkin.electrostatic_actuation import electrostatic_actuation_path_2d, so
 model = dict(youngs_modulus=169e9, poisson_ratio=0.06, ground=mesh.boundary["ground"],
              prescribed_displacement={"clamps": (0, 0)})
 curve = electrostatic_actuation_path_2d(mesh, **model)
-curve.pull_in_electric_potential                      # V, or None
+curve.pull_in_electric_potential                      # the voltage maximum, V, or None
+curve.stability_limit_electric_potential              # where stability is first lost: the usable limit
 curve.travel, curve.electric_potential, curve.stable  # the curve, also past pull-in
 state = solve_electrostatic_actuation_2d(mesh, electric_potential=[5.0, 10.0], **model)
 state.displacement                                    # (2, N + E, 2) m
@@ -32,13 +33,16 @@ state.displacement                                    # (2, N + E, 2) m
   [one layer of nodal forces](electrostatic_force.md#corners-and-the-one-layer-sum).
 - **Curve:** pseudo-arc-length steps from V = 0. Pull-in is the first maximum of V, located by root finding on the
   slope along the arc. A requested voltage is found on the curve before that maximum, never by a jump.
-- **Stability:** at every state the eigenvalues of the solid's tangent nearest zero, with field and gap condensed.
+- **Stability:** a state is stable when the solid's tangent stiffness, with field and gap condensed, has no negative
+  eigenvalue. They are counted, not searched for: the solid's interior by a symmetric factorization, its surface by all
+  eigenvalues of the dense condensed stiffness (`unstable_modes`). The state where stability is first lost is located to
+  1e-6 of the gap.
 
 **What is refused.** No unconverged or unstable state is returned as an answer:
 
 | Error | When |
 |---|---|
-| `PullInError` | the requested voltage is above pull-in, or the state there is unstable; `path` holds the curve |
+| `PullInError` | the requested voltage is above pull-in, or above the lower voltage where stability is lost; `path` holds the curve |
 | `ActuationConvergenceError` | the curve cannot be continued (an element folds, Newton's method fails at the smallest step, or no end is reached in 2000 states); `path` holds the converged part |
 | `ValueError` | invalid input: a part of the solid free to move rigidly, a ground that touches the solid, … |
 
@@ -71,7 +75,7 @@ The criteria were registered before the code. Measured on Linux, Python 3.12, Nu
 | B4, residual against differences of the potential; symmetry of the condensed tangent | ≤ 1e-6; ≤ 1e-10 | within 1e-6 of the force terms; 5.0e-11 | met |
 | B5, maximum of V against the zero of the stiffness eigenvalue; two arc steps | V to 1e-6; to 1e-8 | 2e-16; 1e-15 | met |
 | B6, staggered scikit-fem solve on moved meshes, h/L = 1/20, at 0.5 and 0.9 of pull-in | midpoint ≤ 0.1 % on the finest mesh, falling | 0.85, 0.089, 0.014 %; 1.33, 0.12, 0.004 % | met |
-| B7, pull-in voltage of the B2 beam on three meshes | changes fall, last ≤ 1e-4 | 3.5e-4, 6.0e-5 | met |
+| B7, pull-in voltage of the B2 beam on three meshes | changes fall, last ≤ 1e-4 | 3.5e-4, 6.0e-5 | met (meshes chosen after seeing results, post hoc) |
 | B8, 0.999 and 1.001 of pull-in; folding gap; failing step | a stable state; typed errors | as registered | met |
 | B9, lengths 1e-9 to 1e3 m, E = 1 and 1e12 Pa | same nondimensional curve to 1e-9 | below 1e-9 | met |
 | B11, a structure too stiff to pull in below the requested voltage | no pull-in reported | None | met |
@@ -90,15 +94,22 @@ Fault injections: a reversed force, an unmoved gap, ν left out and linear strai
 check. Leaving the interior-mesh part out of the force on the solid is caught by B4 only: it changes the cantilever's
 pull-in voltage by 0.07 to 0.09 %, too little for B3.
 
-Tests: `tests/galerkin/test_electrostatic_actuation.py` (37 s, and four slow tests, 2.4 min).
+The stability flag was corrected after an independent review. It had looked at the three eigenvalues nearest zero; with many
+ripples the negative ones lie farther away, and unstable states were called stable. It now agrees with dense eigenvalues at
+every state of six columns in the tests (g/H from 0.1 to 1) and of a seventh, 16 cells wide, run once by hand. The values in the table did not change.
+
+Tests: `tests/galerkin/test_electrostatic_actuation.py`, fast and slow parts.
 
 ## Limits
 
 - **Large compression.** The solid is geometrically nonlinear, but its material law is linear (St. Venant–Kirchhoff). It is
   wrong at large strain and softens unphysically under strong compression.
-- **Soft, thick layers.** When the gap is about as deep as the solid is thick, the surface can lose its stability to
-  ripples before V reaches its maximum (for the column with g = H, at 0.93 of it). `stable` turns false there and a
-  requested voltage is refused; `pull_in_index` still marks the maximum. For g/H ≤ 0.1 the two coincide in the cases above.
+- **Soft, thick layers ripple first.** When the gap is about as deep as the solid is thick, the surface loses its
+  stability to ripples before V reaches its maximum. For the column with g = H this happens at 0.872 of the maximum on
+  fine meshes (0.90 with 2 cells across the gap, 0.873 with 8), for g/H = 0.7 at 0.98 (4 cells), and for g/H ≤ 0.5 not
+  before the maximum. The path then warns, `stability_limit_electric_potential` is the usable limit and voltages above
+  it are refused; `pull_in_electric_potential` is still the maximum of V, which is **not safe** there. For the beams above
+  the two are the same state. Short ripples need a fine mesh, so refine the surface when they matter.
 - Two maxima of V within one arc step would be missed; reduce `arc_step` if in doubt.
 - The curve follows the equilibrium that starts at V = 0. It does not switch to a bifurcating branch.
 - No contact after pull-in, dynamics, squeeze-film damping, residual stress, deformable dielectric or 3D.
