@@ -569,6 +569,12 @@ pub fn replay(doc: Document, request: Option<plc::Request>, kept: Option<mesh_in
                 }
                 Ok(reply)
             }
+            // the sampling and the contacts above do not agree on a shared face
+            Err(plc::Unsampled(k, face, Some(plc::UNSHARED), _)) => {
+                let pair = meeting.contact_at(k, face).map_or([ids[k], ids[k]], |c| [ids[c.a], ids[c.b]]);
+                Err(Error::coded("CAD_MESH_UNSUPPORTED", format!("The contact area of two bodies cannot be computed at face {}.", name(k, face)))
+                    .with_params(json!({"reason": "contact", "bodies": pair, "face": name(k, face)})))
+            }
             // A thin penetration (section 7): the face that cannot be sampled lies in a contact.
             Err(plc::Unsampled(k, face, cause, off)) => match meeting.contacts.iter().find(|c| {
                 (c.a == k && c.pieces_a.iter().any(|p| p.face == face)) || (c.b == k && c.pieces_b.iter().any(|p| p.face == face))
