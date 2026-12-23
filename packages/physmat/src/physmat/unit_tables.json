@@ -4716,6 +4716,8 @@
   "stretch": "stretch",
   "subdivision_count": "subdivision_count",
   "substep_count": "substep_count",
+  "support_force": "support_force",
+  "support_moment": "support_moment",
   "surface_charge_density": "surface_charge_density",
   "surface_first_order_rate_constant": "surface_first_order_rate_constant",
   "surface_second_order_rate_constant": "surface_second_order_rate_constant",

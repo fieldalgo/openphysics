@@ -27,7 +27,7 @@ import time
 import numpy as np
 
 from . import views
-from .diagnostics import DocumentError
+from .diagnostics import Diagnostic, DocumentError
 from .registry import PhysicsKind, register
 
 PLATE = "mechanics.plate2d"
@@ -59,6 +59,8 @@ ENTRY_KEYS = {
     SHELL: frozenset({"type", "surface", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor",
                       "layers", "material_axis", "held", "gauge_pressure", "traction", "point_forces",
                       "temperature_change", "temperature_gradient"})}
+#: a run warns W-FORCE-BALANCE when the supports and the loads differ by more than this share of their size
+FORCE_BALANCE_LIMIT = 1e-6
 #: result array -> (registry quantity or None for a structural array, location, components)
 FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", None),
@@ -520,9 +522,15 @@ def run_shell(doc, verbose=True):
         raise DocumentError(f"{path}: the {kind} solve refused the document: {exc}", path=path,
                             code="E-CONTRACT") from exc
     result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0})
+    if result.imbalance() > FORCE_BALANCE_LIMIT:
+        doc.diagnostics.append(Diagnostic(
+            "W-FORCE-BALANCE", path, f"the supports' force and the loads differ by {result.imbalance():.3g} of their size, more "
+            f"than {FORCE_BALANCE_LIMIT:g}: do not use the forces of this run. A plate or shell that is very thin for its "
+            "width can lose this much to round-off"))
     peak = result.peak()
     printed = [doc.summary(), f"{function}: {len(mesh.triangles)} triangles; largest |displacement| {peak:.6g} m; "
                f"strain energy {float(solved.strain_energy):.6g} J"]
+    printed += [f"warning {d.code} at {d.path}: {d.message}" for d in doc.diagnostics if d.code == "W-FORCE-BALANCE"]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -549,6 +557,23 @@ class ShellRunResult:
         self.physics_type = _entry(doc)[3]
         self.result_format = RESULT_FORMATS[self.physics_type]
         self.field_layout = FIELD_LAYOUTS[self.physics_type]
+
+    def reaction_total(self):
+        """The supports' total force (N): a plate's along z, a shell's (3,) with what its edge midpoints take."""
+        s = self.solved
+        return (np.sum(list(s.support_force.values()), axis=0) if self.physics_type == SHELL
+                else np.sum(np.asarray(s.reaction_force), axis=0))
+
+    def force_size(self) -> float:
+        """The sum of the sizes (N) of the supports' forces and the loads."""
+        s = self.solved
+        parts = list(s.support_force.values()) if self.physics_type == SHELL else s.reaction_force
+        return float(sum(np.abs(v).sum() for v in parts)) + float(np.abs(np.asarray(s.applied_force)).sum())
+
+    def imbalance(self) -> float:
+        """The supports' force plus the loads, over ``force_size``."""
+        difference = self.reaction_total() + np.sum(np.asarray(self.solved.applied_force, dtype=float), axis=0)
+        return float(np.abs(difference).max()) / self.force_size() if self.force_size() > 0 else 0.0
 
     def peak(self) -> float:
         s = self.solved
@@ -603,10 +628,14 @@ class ShellRunResult:
                   "study": {"type": "single"},
                   "strain_energy": vo(float(s.strain_energy), "strain_energy"),
                   "maximum_displacement": vo(self.peak(), "maximum_displacement"),
-                  "reaction_force_total": [float(v) for v in np.atleast_1d(
-                      np.sum(np.asarray(s.reaction_force), axis=0))]}
+                  # a component below 1e-9 of the forces' size is round-off
+                  "reaction_force_total": [float(v) if abs(v) > 1e-9 * self.force_size() else 0.0
+                                           for v in np.atleast_1d(self.reaction_total())]}
         if kind == SHELL:
             result["surface"] = dict(p["surface"])
+            result["supports"] = {side: {"support_force": results_common.tagged_array(s.support_force[side], "support_force"),
+                                         "support_moment": results_common.tagged_array(s.support_moment[side], "support_moment")}
+                                  for side in s.support_force}
             if surface_ranges(doc)[2]:
                 result["mesh"]["closed"] = True
         stiffness = self.laminate()

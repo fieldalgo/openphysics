@@ -946,9 +946,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # E-CONTINUATION-STOPPED, W-NON-BOUSSINESQ, W-TURBULENCE-LIKELY, I-CONTINUATION and I-LIBRARY-TEMPERATURE of
     # thermal.buoyant2d, and W-REST-ABOVE-ONSET (a fluid heated from below at rest above onset): 100, 51, 30 and 19
     # until then.
-    assert len(codes) == 120
+    # W-FORCE-BALANCE of mechanics.shell3d and mechanics.plate2d (supports and loads disagree): 120 and 47 until then.
+    assert len(codes) == 121
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 47
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 48
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 21
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1493,6 +1494,7 @@ LAMINATE_FAILURE_MENUS = {
     "matrix_stiffness_retention": ("1",), "fiber_stiffness_retention": ("1",), "load_factor_window": ("1",)}
 LAMINATE_FAILURE_OUTPUT_ONLY = {"failure_index": "1", "mechanical_reserve_factor": "1",
                                 "first_ply_load_factor": "1", "ultimate_load_factor": "1"}
+SHELL_SUPPORT_OUTPUT_ONLY = {"support_force": "N", "support_moment": "N m"}
 FRACTURE_ANGLE_MENUS = {"fracture_angle": ("deg", "rad")}
 
 PLASTIC_MODELS_MENUS = {
@@ -1755,6 +1757,7 @@ def test_r11_every_menu_equals_the_design_table():
               EXPLICIT_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_MENUS, REACTING_SPECIES_OUTPUT_ONLY, PHASE_FIELD_MENUS,
               PHASE_FIELD_OUTPUT_ONLY, PARTICIPATING_RADIATION_MENUS, PARTICIPATING_RADIATION_OUTPUT_ONLY,
               LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
+              SHELL_SUPPORT_OUTPUT_ONLY,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
               EXPLICIT_PLASTICITY_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
@@ -1803,7 +1806,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **MOISTURE_OUTPUT_ONLY,
                        **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
                        **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY,
-                       **LAMINATE_FAILURE_OUTPUT_ONLY}.items():
+                       **LAMINATE_FAILURE_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2490,7 +2493,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("equivalent_plastic_strain").places == ("api", "result")
     # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and ten results: 660 and 852 until then.
     # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and fifteen results: 660 and 852 until then.
-    assert len(units._ENTRIES) == 738 and len(names) == 990
+    # galerkin.shell adds support_force and support_moment (results): 738 and 990 until then.
+    assert len(units._ENTRIES) == 740 and len(names) == 992
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
