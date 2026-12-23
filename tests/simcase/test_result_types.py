@@ -65,6 +65,7 @@ DOCUMENTS = {
     "em.driven3d": lambda: __import__("test_em_driven3d").toy(),
     "em.eddy_current_axisymmetric": lambda: __import__("em_axisymmetric_documents").cylinder("1 kHz"),
     "em.tm0_axisymmetric": lambda: __import__("em_axisymmetric_documents").coax_line("30 GHz", "0.1 mm"),
+    "moisture3d": lambda: __import__("test_moisture3d_documents").package(),
     "mechanics.transient_thermoelastic3d": lambda: __import__("test_mechanics_transient_thermoelastic3d").card1_transient(),
     "flow2d": lambda: examples.EXAMPLES["flow_channel_post"],
     "em.electrostatics2d": lambda: examples.EXAMPLES["em_electrostatics_two_layer_capacitor"],
