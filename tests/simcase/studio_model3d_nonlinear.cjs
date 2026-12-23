@@ -60,7 +60,7 @@ test('K2: the setters write the engine keys; values outside the form are refused
  assert.throws(()=>N.setContactPair(d,'self',{slave:'z1',master:'z1'}),{message:'The master is the slave; self contact is not supported.'});
  assert.throws(()=>N.setContactPair(d,'p',{slave:'z1',plane:{point:['0 mm','0 mm','0 mm'],normal:['0','0','0']}}),{message:'The normal must not be zero.'});
  assert.throws(()=>N.setContactPair(d,'1x',{slave:'z1',master:'z0'}),{message:'A contact pair is named by a word: letters, digits and _, not starting with a digit.'});
- assert.throws(()=>N.setPrescribedDisplacement(d,'x1',{x:'2 K'}),{message:'K is not a unit of the x displacement (mm, m, um, nm).'});
+ assert.throws(()=>N.setPrescribedDisplacement(d,'x1',{x:'2 K'}),{message:'K is not a unit of the x displacement (mm, m, um, nm, pm, in, mil).'});
  assert.throws(()=>N.setPrescribedDisplacement(d,'x1',{}),{message:'Give at least one of x, y and z.'});
  assert.throws(()=>N.setPrescribedDisplacement(d,'z0',{x:'1 mm'}),{message:'z0 also has a support; give that boundary one entry.'});
  assert.throws(()=>N.setSupport(d,'z0','pinned'),{message:'A support is Fixed or Roller.'});
@@ -126,7 +126,7 @@ test('K5: session version 2 with each kind\'s document and record; write → rea
 
 test('K5: a Studio before this change refuses each kind\'s file in its own words',async()=>{
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-session.mjs'),'utf8');
- const before=source.split('\n').filter(l=>!/^ \{kind:(CONTACT|PLASTIC|HYPER)_KIND,/.test(l)&&!/^ \{kind:(DRIVEN|INDUCTION|PRESSURE|AMODES|MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOVING|MOISTURE|HYGROTHERMAL)_KIND,|^ \/\/ (W1|M2|R12|C1|3D flow|X1|moving conductors): |record:HEX_|^ \/\/ on hexahedra: /.test(l)).join('\n')
+ const before=source.split('\n').filter(l=>!/^ \{kind:(CONTACT|PLASTIC|HYPER)_KIND,/.test(l)&&!/^ \{kind:(DRIVEN|INDUCTION|PRESSURE|AMODES|MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOVING|MOISTURE|HYGROTHERMAL|PRESTRESSED|CELL_STIFFNESS|CELL_CONDUCTIVITY|THERMO_STEADY|THERMO_TRANSIENT|ROTATING)_KIND,|^ \/\/ (W1|M2|R12|C1|3D flow|X1|moving conductors|thermoelectric): |record:HEX_|^ \/\/ on hexahedra: /.test(l)).join('\n')
   .replace(/^ \{kind:MODES_KIND,(.*)\},$/m,' {kind:MODES_KIND,$1}]);')
   .replace(/from '\.\//g,`from '${pathToFileURL(STATIC_DIR).href}/`);
  assert.notEqual(before,source);
