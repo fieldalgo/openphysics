@@ -96,3 +96,22 @@ del SCREEN_ABSORBER["physics"]["sound"]["perforated_plates"]
 SCREEN_ABSORBER["physics"]["sound"].update(
     acoustic_screens={"cloth": {"specific_acoustic_impedance": "400 Pa s/m", "surface_mass_density": "0.1 kg/m^2"}},
     frequency={"unit": "Hz", "values": [200, 500, 1000, 1716]})
+
+#: 50 mm of stiff foam whose frame moves, with an airtight film glued to its face, behind 50 mm of air
+BONDED_FILM_ABSORBER = _document(
+    "Stiff foam with a film glued to its face: its frame moves",
+    {"tube": {"dimension": "2d", "length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 20},
+              "background": {"material": "air"},
+              "features": [{"name": "lining", "type": "rect", "x": 50, "y": 0, "w": 50, "h": 20, "material": "foam"}],
+              "selections": {"face": {"boundary": {"between": ["lining", "background"]}}}}},
+    {"prescribed_acoustic_pressure": {"left": "1 Pa"}, "slip_walls": ["bottom", "top", "right"], "wall_model": "boundary_layer",
+     "porous_regions": {"lining": {"model": "johnson_champoux_allard", "gas": "air", "frame": "moving"}},
+     "frame_mounting": {"right": "bonded", "bottom": "sliding", "top": "sliding"},
+     "bonded_sheets": {"face": {"surface_mass_density": "0.5 kg/m^2"}},
+     "frequency": {"unit": "Hz", "values": [200, 367, 1000]}, "absorption": {"at": "left"}},
+    {"element_size": "4 mm"})
+BONDED_FILM_ABSORBER["materials"]["foam"] = {
+    "source": "Doutres, Dauchez, Genevaux, Dazel, Acta Polytechnica 48(3), 2008, table 1, foam C; the modulus measured at 5 Hz",
+    "porosity": 0.97, "airflow_resistivity": "57000 Pa s/m^2", "tortuosity": 1.54, "viscous_characteristic_length": "24.6 um",
+    "thermal_characteristic_length": "73.8 um", "frame_mass_density": "46 kg/m^3", "youngs_modulus": {"value": "214 kPa", "accept": {"W-MAGNITUDE": "measured on the dry foam, far softer than a solid"}}, "poisson_ratio": 0.3,
+    "mechanical_loss_factor": 0.115}
