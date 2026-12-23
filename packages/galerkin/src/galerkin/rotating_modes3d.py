@@ -31,6 +31,7 @@ from .core.checks import finite_scalar, positive_integer, real_array
 from .core.eigen import arpack_rng
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
+from .slender_solid3d import warn_slender_solids
 
 __all__ = ["CampbellDiagram3DResult", "CriticalSpeeds3DResult", "LargeStaticDeformationWarning", "RotatingModes3DResult",
            "campbell_diagram_3d", "critical_speeds_3d", "solve_rotating_modes_3d"]
@@ -430,6 +431,7 @@ def solve_rotating_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density
         prestress_displacement=prestress_displacement, traction=traction, body_force_density=body_force_density,
         temperature=temperature, stress_free_temperature=stress_free_temperature,
         linear_expansion_coefficient=linear_expansion_coefficient, static_deformation=static_deformation)
+    warn_slender_solids(mesh, prescribed_displacement)
     omega, shapes, whirl, residual, static = solid.modes(speed, count)
     return RotatingModes3DResult(omega.real / (2 * np.pi), omega.imag, shapes, whirl if speed >= 0 else -whirl, residual,
                                  static, solid.unstable_static_modes(speed, static))
@@ -454,6 +456,7 @@ def campbell_diagram_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, pr
         prestress_displacement=prestress_displacement, traction=traction, body_force_density=body_force_density,
         temperature=temperature, stress_free_temperature=stress_free_temperature,
         linear_expansion_coefficient=linear_expansion_coefficient, static_deformation=static_deformation)
+    warn_slender_solids(mesh, prescribed_displacement)
     rows = []
     for speed in speeds:
         omega, _, whirl, _, static = solid.modes(float(speed), count)
@@ -487,6 +490,7 @@ def critical_speeds_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, pre
         raise ValueError(f"{solid.hinges.shape[1]} free motion(s) of parts that meet the rest only along a line or at a point: "
                          "critical_speeds_3d starts from the solid at rest, where nothing holds them. Join them to the rest by "
                          "a face, support them, or sweep the speed with campbell_diagram_3d")
+    warn_slender_solids(mesh, prescribed_displacement)
     driving = solid.softening - solid.stiffening
     scale, (k, b) = _pencil3d.scaled(solid.elastic, (solid.stiffness, driving))
     unit = float(np.max(np.abs(b.diagonal())))

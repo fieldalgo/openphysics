@@ -54,6 +54,7 @@ Every key of [`thermal.transient3d`](thermal_transient3d.md#keys) (geometry, mes
 | `materials.<m>.youngs_modulus`, `poisson_ratio`, `linear_expansion_coefficient` | as for [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md#keys); every used material gives them with `thermal_conductivity` and `volumetric_heat_capacity` |
 | `physics.<name>.stress_free_temperature` | required, above 0 K |
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}`, the [static kind's supports](mechanics_thermoelastic3d.md#supports) and rigid-motion rule |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) (`W-P1-LOCKING`) |
 
 `element_order`, loads (`traction`, `gauge_pressure`, `body_force_density`, `force`,
 `gravitational_acceleration`) and `prescribed_displacement` are refused by name. A refusal of the heat stage
