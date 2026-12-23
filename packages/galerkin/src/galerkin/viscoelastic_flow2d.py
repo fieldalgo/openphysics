@@ -460,7 +460,8 @@ def solve_viscoelastic_flow(mesh, *, model, solvent_viscosity, mass_density, pre
         (>= 0; 0 is creeping flow).
     prescribed_velocity, traction, body_force_density: as in galerkin.stokes.solve_stokes.
     inflow_conformation: {tag: c}, c a constant symmetric positive definite 2x2 or a callback (x, y) -> (..., 2, 2),
-        required on every prescribed-velocity tag with inflow (u . n < 0 at a vertex) and refused elsewhere;
+        required on every prescribed-velocity tag with inflow (an edge with net prescribed inflow; a wall sliding
+        along itself is none) and refused elsewhere;
         channel_inflow_conformation gives the fully developed channel value.
     initial_state: None (the Stokes start with eta_0, then continuation in the relaxation time) or a previous
         ViscoelasticFlowResult on the same mesh with the same model class (continuation from its relaxation time).
