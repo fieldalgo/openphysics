@@ -128,3 +128,22 @@ def test_new_option_refusals():
     with pytest.raises(ValueError, match="redistance_when must be one of"):
         ls.advect_level_set(mesh, time=[0.0, 0.01], advection_velocity=c.rotation, initial_level_set=_circle,
                             redistance_when="sometimes")
+
+
+def test_continuation_hook_continues_a_run_with_bdf2():
+    mesh = c.crossed_mesh(16, 16, 2.0, 2.0)
+    t = 0.005*np.arange(7)
+    kw = dict(mass_density=(1.0, 1.0), dynamic_viscosity=(0.1, 0.1), surface_tension=1.0,
+              slip_walls=["left", "right", "bottom", "top"], surface_tension_force="balanced")
+    whole = ls.solve_two_phase_flow(mesh, time=t, initial_level_set=c.oscillation_drop, **kw)
+    first = ls.solve_two_phase_flow(mesh, time=t[:4], initial_level_set=c.oscillation_drop, **kw)
+    ls.CONTINUATION["previous_velocity"] = np.array(first.velocity[-2])
+    second = ls.solve_two_phase_flow(mesh, time=t[3:], initial_level_set=np.array(first.level_set[-1]),
+                                     initial_velocity=np.array(first.velocity[-1]), **kw)
+    assert ls.CONTINUATION["previous_velocity"] is None
+    scale = np.abs(whole.velocity).max()
+    assert np.abs(second.velocity[-1] - whole.velocity[-1]).max() <= 1e-6*scale
+    assert np.abs(second.level_set[-1] - whole.level_set[-1]).max() <= 1e-9
+    ls.CONTINUATION["previous_velocity"] = np.zeros((3, 2))
+    with pytest.raises(ValueError, match="previous_velocity must be finite"):
+        ls.solve_two_phase_flow(mesh, time=t[:2], initial_level_set=c.oscillation_drop, **kw)
