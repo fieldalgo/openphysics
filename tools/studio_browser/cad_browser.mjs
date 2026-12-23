@@ -3055,11 +3055,15 @@ try {
         const pick = third?.querySelector('.cad-compare select');
         if (pick) { pick.value = pick.options[1]?.value ?? ''; pick.dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 500)); }
         return {runs: ds.length, order: ds.map(d => d.querySelector('.cad-structure-order')?.textContent ?? null),
-          maps: ds.map(d => !!d.querySelector('canvas.cad-structure-map-canvas')),
+          maps: await (async () => { const out = []; for (const d of ds) { const sel = d.querySelector('select[id^="cad-structure-map-"]');
+          if (sel) { sel.value = [...sel.options].find(o => o.value)?.value ?? ''; sel.dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 1500)); }
+          out.push(!!document.querySelector('#canvas canvas.cad-structure-map-canvas') && !d.querySelector('canvas')); } return out; })(),
           compareRows: third ? third.querySelectorAll('.cad-compare table tr').length - 1 : 0,
           compareRefusal: third?.querySelector('.cad-compare-refusal')?.textContent ?? null};
       });
       // the reproduction bundle of the first order 2 run
+      // a map chosen draws the panel again, which opens only the newest run: open the first one again
+      await again.evaluate(() => { const d = document.querySelector('#cad-results details[data-run]'); if (d) d.open = true; });
       const bundle = again.locator('#cad-results details[data-run] >> nth=0').locator('button.cad-export-go[data-export="bundle"]');
       const [zip] = await Promise.all([again.waitForEvent('download', {timeout: 120000}).catch(() => null), bundle.click().catch(() => {})]);
       o2.bundle = zip ? zip.suggestedFilename() : null;
@@ -3109,7 +3113,9 @@ try {
       for (const d of ds) d.open = true;
       await new Promise(r => setTimeout(r, 1500));
       return {runs: ds.length, order: ds.map(d => d.querySelector('.cad-structure-order')?.textContent ?? null),
-        maps: ds.map(d => !!d.querySelector('canvas.cad-structure-map-canvas'))};
+        maps: await (async () => { const out = []; for (const d of ds) { const sel = d.querySelector('select[id^="cad-structure-map-"]');
+          if (sel) { sel.value = [...sel.options].find(o => o.value)?.value ?? ''; sel.dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 1500)); }
+          out.push(!!document.querySelector('#canvas canvas.cad-structure-map-canvas') && !d.querySelector('canvas')); } return out; })()};
     });
     await context.close();
     check('RV browser recovery keeps a CAD model with order 2 and order 1 structural runs, and a new tab restores both with their maps',
@@ -3152,9 +3158,14 @@ try {
       if (asked) await t.click(asked === 'save-name-dialog' ? '#save-name-download' : '#download-again-confirm');
       const d = await done; return d ? readFile(await d.path(), 'utf8') : null; };
     // the run's von Mises legend with each body shown alone: the joint is the inner tube's lowest and the outer's highest
+    // stage 8 (item 9): the map is chosen in the run's box and drawn, with its legend and body choice, in the Graphics view
     const legends = t => t.evaluate(async () => {
-      const d = document.querySelector('#cad-results details[data-run]'); if (!d) return null; d.open = true; await new Promise(x => setTimeout(x, 1500));
-      const legend = () => d.querySelector('.cad-structure-legend')?.textContent ?? null, tick = id => d.querySelector(`.cad-map-bodies input[data-body="${id}"]`)?.click();
+      const d = document.querySelector('#cad-results details[data-run]'); if (!d) return null; d.open = true;
+      const sel = d.querySelector('select[id^="cad-structure-map-"]');
+      if (sel && sel.value !== 'von_mises') { sel.value = 'von_mises'; sel.dispatchEvent(new Event('change')); }
+      await new Promise(x => setTimeout(x, 1500));
+      const c = document.getElementById('canvas');
+      const legend = () => c.querySelector('.cad-structure-legend')?.textContent ?? null, tick = id => c.querySelector(`.cad-map-bodies input[data-body="${id}"]`)?.click();
       const out = {all: legend()};
       tick('body6'); await new Promise(x => setTimeout(x, 1200)); out.inner = legend();
       tick('body6'); tick('body3'); await new Promise(x => setTimeout(x, 1200)); out.outer = legend();
