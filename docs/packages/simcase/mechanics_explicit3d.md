@@ -431,6 +431,10 @@ Injected faults, each applied to the kind's module and run against the file:
   3 h_min/c_L still left +14 to +39 %, over 18 h_min/c_L +3 to +7 %. Ramp strong impacts over at least
   18 h_min/c_L, as `W-EXPLICIT-PLASTIC-SHOCK` advises, or read the plastic strain behind a shock as an upper bound. The warning does
   not see a rigid surface that moves onto a body at rest.
+- **Coarse meshes overstate the force of plastic flow.** In a review, a 10 mm copper cube pressed by 30 % between
+  rigid plates with μ = 0.3 needed 123.3, 85.6 and 76.0 kN at h = 5, 2.5 and 1.25 mm with the nodal volume (the
+  default), and 223 kN at 2.5 mm without it (`nodal_volume: false`): linear tetrahedra stiffen in near-isochoric flow,
+  so converge the force with the mesh before reading it, and keep the nodal volume on.
 - **One plasticity law for the body.** The engine takes one law; regions with different plasticity values are
   refused rather than split.
 - **The Taylor example is coarse.** One element across the radius: its length and foot radius are not converged
