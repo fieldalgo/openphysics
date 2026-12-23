@@ -79,7 +79,7 @@ This is `examples/simcase/frame_lee_large_displacement.json`: Lee's frame, a col
 beam, the load 24 cm from the knee. A = 6 cm², I = 2 cm⁴, J = 4 cm⁴, κ = 1, E = 720 kN/cm² (written 7.2 GPa: the
 registry's menu for `youngs_modulus` has no kN/cm²), ν = 0.3, a reference load of 1 kN. Each member is 6 cm, 20 per
 leg, so every node is a document node and the out-of-plane motion (uz, rx, ry) is held at every node. The path runs
-by arc length until the node under the load has moved 90 cm down, past both limit points. It runs in about 3 to 4 s.
+by arc length until the node under the load has moved 90 cm down, past both limit points. It runs in about 3 to 5 s.
 
 ```python
 from simcase import Document, run
@@ -112,10 +112,15 @@ rotations times the mean member length L_c). `arc_length` takes, all optional:
 | `stop_load_factor` | stop at the first state past this load factor |
 | `stop_displacement` | `{"node": n, "component": "ux" \| "uy" \| "uz", "value": length}`: stop at the first state where that displacement reaches the value |
 
-**The arc-length start value.** When `initial` is not given, the engine starts with
-Δs₀ = min(0.1 ‖K₀⁻¹ q‖, 0.05 L_c) in that scaled norm, `minimum` Δs₀/1000 and `maximum` 10 Δs₀. This default was
-**chosen after a trial**: the engine's first trial, on the two-bar truss with a larger start, jumped over both limit
-points in one step. The example gives `initial` and `maximum` explicitly.
+**The arc-length start value.** When `initial` is not given, the engine starts with Δs₀ = 0.01 D ‖v₀‖/‖v₀‖_∞,
+v₀ = K₀⁻¹ q in that scaled norm and D the diagonal of the box around the nodes: the first predictor moves the
+largest scaled unknown by 1 % of the frame's size, whatever the size of q. `minimum` defaults to Δs₀/1000 and
+`maximum` to 10 Δs₀, and a step whose chord turns more than 0.25 rad from the path's tangent is repeated at half
+the length. The engine's first default, min(0.1 ‖K₀⁻¹ q‖, 0.05 L_c), was **chosen after a trial** (a larger start
+jumped over both limit points of the two-bar truss in one step); it grew with the size of q and was replaced. The
+fraction 0.01, the box diagonal and the 0.25 rad were also chosen after measurement (post hoc in the engine's
+record; see [the engine page](../galerkin/frame3d.md#path-following)). The example gives `initial` and `maximum`
+explicitly. The step that passes a stop condition is shortened onto it, so the last state is on the target.
 
 **Refused before any solve, each at its field:** the keys of the linear types (`member_loads`, `springs`,
 `prescribed`, `gravitational_acceleration`, `station_count`, `mode_count`: `E-KEY-UNKNOWN`), a release
@@ -126,6 +131,15 @@ member orientation that breaks the plane), load factors not increasing or not ab
 unknown arc-length key (`E-KEY-UNKNOWN`), `minimum` above `initial` or `initial` above `maximum` (`E-DOMAIN`), a stop
 node the block does not have (`E-SELECTION-UNKNOWN`), no nodal loads (`E-KEY-MISSING`) or a zero load
 (`E-DOMAIN`).
+
+**Refused by the engine, before its path starts:** a frame that is a mechanism or not supported enough, with
+`solve_frame_3d`'s words and the free motions named by node (`E-CONTRACT`; nothing is kept, as nothing was solved).
+A tangent that becomes singular at a converged state along the path stops the path (`E-PATH-STOPPED`, below).
+
+**A coarse compressed beam.** `W-COARSE-COMPRESSED-MEMBER` is raised at `geometry.frame.members.<m>` when a beam is in
+compression at some state and its straight run (the beams joined end to end, along one line, at nodes that only
+those two members meet) has fewer galerkin elements than `galerkin.frame3d.BUCKLING_ELEMENTS_PER_MEMBER` (4), the
+count the engine measured for a buckling or limit load within 1 %. The example's legs are runs of 20.
 
 ## Results
 
@@ -167,7 +181,8 @@ you gave it: the path reaches a limit point at load factor λ_c (< 1) ..."), and
 comes back to λ = 1. The summary names the largest load factor before the limit and its state, and either the state
 where λ = 1 is reached again after the limit (snap-through, on an arc-length path) or that it is not reached on the
 computed path. Under load control no limit point is placed: a step past the limit either stops the path or jumps,
-and the engine's jump warning becomes `W-PATH-JUMP` at `physics.<e>.path.load_factors[k]`. The summary then says
+and the engine's jump warnings (an increment per unit load factor five times the previous one, or "the path
+jumped" from its secant check) become one `W-PATH-JUMP` per load factor at `physics.<e>.path.load_factors[k]`. The summary then says
 that the converged state at λ_k lies on another branch and advises arc length.
 
 **A stopped path: `E-PATH-STOPPED`**, as for `mechanics.finite_strain_plasticity3d`. When the engine cannot complete
@@ -199,7 +214,7 @@ OpenBLAS Haswell and SkylakeX kernels; the two kernels gave the same verdicts. T
 | L6 | refusals before any solve, by code and path | ≥ 12 | 18 | met |
 | L7 | the largest fibre stress against numpy from the end forces and section points; W-YIELD-EXCEEDED with a yield stress of 0.5 and 2 times the peak | 1e-12 relative; both cases | 0 (bitwise); present, absent | met |
 | L8 | the other frame kinds unchanged: their tests and the units batch identity over every shipped example | identical | the frame tests: 258 passed on each kernel; the units batch (phase 3): 122 of 122 shipped examples equal, the new example reported as new | met |
-| L9 | default test time added ≤ 60 s, tests over 30 s marked slow; the example's run time | as stated | 27.5 s (Haswell) and 27.7 s (SkylakeX) added, the slowest test 7.8 s, none slow; the example 3.1–3.6 s | met |
+| L9 | default test time added ≤ 60 s, tests over 30 s marked slow; the example's run time | as stated | 27.8 s (Haswell) and 29.6 s (SkylakeX) added, the slowest test 8.3 s, none slow; the example 3.1–4.5 s | met |
 | L10 | this page and its Korean page state what the kind does and does not do | present in both | present | met |
 | L11 | the engine gate's 3D force case (beams and truss bars in seeded orientations, no moments) through the document | bit-identical | equal (31 states) | met |
 | L12 | the bridge to `mechanics.frame3d`: shear-flexible beams (Φ ≥ 2.5) and one truss bar at 1e-4 of the first critical load | ≤ 1e-3 relative (max norm over the nodes) | 7.0e-5 | met |
@@ -209,5 +224,6 @@ OpenBLAS Haswell and SkylakeX kernels; the two kernels gave the same verdicts. T
 so its first critical load is taken as the first load factor of `mechanics.frame_buckling3d` on the same frame,
 1.4364e5. The reading was chosen after that trial, before L12 was measured; no threshold changed.
 
-**Engine path control.** L4, L5 and L13 rest on the engine's path control (the jump warning, the stop, the arc-length
-steps). They are run again when the engine's path control changes.
+**Engine path control.** L4, L5 and L13 rest on the engine's path control (the jump warnings, `stop_reason`, the
+arc-length steps). The numbers above are those of the engine with the checked load-control steps, `stop_reason`,
+the load-independent arc-length default and the turn limit.
