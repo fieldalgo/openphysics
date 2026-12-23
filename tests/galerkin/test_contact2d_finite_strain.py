@@ -226,3 +226,144 @@ def test_b2_post_hoc_uniform_state_agrees_with_hyperelasticity3d():
     u2 = u.reshape(-1, 2)
     for layer in (slice(0, n), slice(n, 2 * n)):
         assert np.abs(r3.displacement[layer, :2] - u2).max() <= 1e-9 * np.abs(u2).max()
+
+
+# ----------------------------------------------------------------------------- Q0 (segment-pair geometry)
+
+from galerkin import _contact2d_geometry as geo  # noqa: E402
+
+
+def _random_segment_pair(rng, near):
+    """A slave segment (outward normal -y, sign +1) and a master segment above it, random; near: one master end put
+    within 1e-6 (of the slave length) of a slave end in projection, on a random side (an end crossing close by)."""
+    X = np.array([[0.0, 0.0], [1.0, 0.0]]) + 0.1 * rng.standard_normal((2, 2))
+    Y = np.array([[0.9, -0.05], [0.1, -0.08]]) + 0.15 * rng.standard_normal((2, 2))
+    Y[:, 0] += rng.uniform(-0.6, 0.6)
+    if rng.integers(2):
+        Y = Y[::-1].copy()                              # either master orientation
+    if near:
+        d = X[1] - X[0]
+        normal = np.array([d[1], -d[0]]) / np.linalg.norm(d)
+        end = rng.integers(2)
+        k = rng.integers(2)
+        Y[k] = X[end] + rng.choice([-1.0, 1.0]) * rng.uniform(0.1, 1.0) * 1e-6 * d + rng.uniform(0.02, 0.1) * normal
+    return X, Y
+
+
+def _geometry_values(out):
+    """(P, 15): weighted gaps, W, D, M and the slip vectors of each pair."""
+    q = [out["gap"][0], out["gap"][1], out["W"][0], out["W"][1], out["D"][0][0], out["D"][0][1], out["D"][1][1],
+         out["M"][0][0], out["M"][0][1], out["M"][1][0], out["M"][1][1],
+         out["s"][0][0], out["s"][0][1], out["s"][1][0], out["s"][1][1]]
+    return q
+
+
+def _evaluate_pairs(Z, xbar, ybar, order, rigid=False, Ydata=None):
+    """Segment-pair quantities at the local DOF vectors Z (K, 8) (or (K, 4) with rigid master data Ydata)."""
+    X = Z[:, :4].reshape(-1, 2, 2)
+    Y = Ydata if rigid else Z[:, 4:].reshape(-1, 2, 2)
+    out = geo.segment_pairs(X, Y, np.ones(len(Z)), rigid=rigid, order=order, dx=X - xbar, dy=Y - ybar)
+    q = _geometry_values(out)
+    vals = np.stack([t.v for t in q], axis=1)
+    grads = np.stack([t.g for t in q], axis=1)
+    hess = np.stack([t.h for t in q], axis=1) if order == 2 else None
+    return vals, grads, hess, out["labels"]
+
+
+def _check_segment_pair(X, Y, rigid, rng):
+    """Smallest relative errors of the closed-form gradient and Hessian against central differences (one-sided
+    second-order next to a topology change), over eps = 1e-3 .. 1e-7, and how many one-sided differences were used."""
+    xbar = X + 0.05 * rng.standard_normal((2, 2))
+    ybar = Y + 0.05 * rng.standard_normal((2, 2))
+    z = X.ravel() if rigid else np.concatenate([X.ravel(), Y.ravel()])
+    nv = len(z)
+    Yd = Y[None]
+    v0, g0, h0, lab0 = _evaluate_pairs(z[None], xbar, ybar, 2, rigid, Yd)
+    v0, g0, h0 = v0[0], g0[0], h0[0]
+    label = (int(lab0[0][0]), int(lab0[1][0]))
+    errors_g, errors_h, one_sided = [], [], 0
+    for eps in EPSILONS:
+        shifts = [(sgn * k, e) for e in range(nv) for sgn, k in ((1, 1), (-1, 1), (1, 2), (-1, 2))]
+        Zs = np.array([z + s * eps * np.eye(nv)[e] for s, e in shifts])
+        vals, grads, _, labs = _evaluate_pairs(Zs, xbar, ybar, 1, rigid, np.repeat(Yd, len(Zs), axis=0))
+        same = (labs[0] == label[0]) & (labs[1] == label[1])
+        fd_g, fd_h = np.zeros((15, nv)), np.zeros((15, nv, nv))
+        for e in range(nv):
+            p1, m1, p2, m2 = (4 * e + k for k in range(4))
+            if same[p1] and same[m1]:
+                fd_g[:, e] = (vals[p1] - vals[m1]) / (2 * eps)
+                fd_h[:, :, e] = (grads[p1] - grads[m1]) / (2 * eps)
+            elif same[p1] and same[p2]:
+                fd_g[:, e] = (-3 * v0 + 4 * vals[p1] - vals[p2]) / (2 * eps)
+                fd_h[:, :, e] = (-3 * g0 + 4 * grads[p1] - grads[p2]) / (2 * eps)
+                one_sided += 1
+            elif same[m1] and same[m2]:
+                fd_g[:, e] = (3 * v0 - 4 * vals[m1] + vals[m2]) / (2 * eps)
+                fd_h[:, :, e] = (3 * g0 - 4 * grads[m1] + grads[m2]) / (2 * eps)
+                one_sided += 1
+            else:
+                fd_g[:, e] = fd_h[:, :, e] = np.nan       # a change within 2 eps on both sides: not probed
+        ok = np.isfinite(fd_g).all(axis=0)
+        errors_g.append(np.abs(fd_g[:, ok] - g0[:, ok]).max() / np.abs(g0).max())
+        errors_h.append(np.abs(fd_h[:, :, ok] - h0[:, :, ok]).max() / np.abs(h0).max())
+    return np.array(errors_g), np.array(errors_h), one_sided, label
+
+
+@pytest.mark.parametrize("near", [False, True])
+def test_q0_segment_pair_derivatives_match_finite_differences(near):
+    """Q0 (100 seeded segment pairs per variant, 200 in all, the near ones within 1e-6 of an end crossing; a
+    quarter with a rigid master): gap, D, M, W and slip against central differences: smallest relative error
+    <= 1e-8 (gradient) and <= 1e-6 (Hessian), slope >= 1.8 where the error is above 1e3 x its floor."""
+    rng = np.random.default_rng(2026 if not near else 2027)
+    done, labels, one_sided = 0, set(), 0
+    while done < 100:
+        X, Y = _random_segment_pair(rng, near)
+        alpha = geo.topology(X[None], Y[None])[2][0]
+        if not (alpha.max() > 0 and alpha.min() < 1):
+            continue                                     # no overlap: not a pair
+        eg, eh, k, label = _check_segment_pair(X, Y, done % 4 == 3, rng)
+        assert eg.min() <= 1e-8, eg
+        assert eh.min() <= 1e-6, eh
+        assert _slope(eg) >= 1.8 and _slope(eh) >= 1.8, (eg, eh)
+        labels.add(label)
+        one_sided += k
+        done += 1
+    assert len(labels) >= (5 if near else 7)            # the topologies of the pieces are visited
+    if near:
+        assert one_sided > 0                             # the near pairs do reach an end crossing within the probe
+
+
+def test_segment_pair_values_match_the_large_sliding_mortar():
+    """The segment-pair values equal those of the existing 2D mortar (contact2d._mortar and _assemble_pair, Gauss
+    rule on the pieces) for one slave edge and one master segment (1e-13)."""
+    from galerkin import contact2d as C
+    rng = np.random.default_rng(8)
+    count = 0
+    for _ in range(40):
+        X, Y = _random_segment_pair(rng, False)
+        alpha = geo.topology(X[None], Y[None])[2][0]
+        if not (alpha.max() > 1e-3 and alpha.min() < 1 - 1e-3):
+            continue
+        out = geo.segment_pairs(X[None], Y[None], np.ones(1), rigid=False, order=1)
+        d = X[1] - X[0]
+        n = np.array([d[1], -d[0]]) / np.linalg.norm(d)
+        mn = np.array([-(Y[1] - Y[0])[1], (Y[1] - Y[0])[0]]) / np.linalg.norm(Y[1] - Y[0])
+        mn = mn if mn @ n < 0 else -mn
+        pieces = C._mortar(X, np.array([[0, 1]]), n[None], Y[None], mn[None])
+        pr = dict(edges=np.array([[0, 1]]), normals=n[None], pieces=pieces, si=0, mi=1, medges=np.array([[0, 1]]),
+                  rigid=None, _length=np.array([np.linalg.norm(d)]))
+        nodes, keep, g0, weight, B = C._assemble_pair(pr, np.array([0, 4, 8]), 8)
+        gap = np.array([t.v[0] for t in out["gap"]])
+        W = np.array([t.v[0] for t in out["W"]])
+        assert np.abs(W - weight).max() <= 1e-13 * W.max()
+        assert np.abs(gap - g0).max() <= 1e-13 * max(np.abs(g0).max(), W.max())
+        grad = np.stack([t.g[0] for t in out["gap"]])
+        # the small-sliding coupling B is the gradient of the weighted gap without the derivatives of D, M and n
+        Bd = B.toarray()
+        Dm = np.array([[out["D"][j][k].v[0] for k in range(2)] for j in range(2)])
+        Mm = np.array([[out["M"][j][k].v[0] for k in range(2)] for j in range(2)])
+        expect = np.concatenate([-(Dm[:, :, None] * n).reshape(2, 4), (Mm[:, :, None] * n).reshape(2, 4)], axis=1)
+        assert np.abs(Bd - expect).max() <= 1e-13 * W.max()
+        assert grad.shape == (2, 8)
+        count += 1
+    assert count >= 20
