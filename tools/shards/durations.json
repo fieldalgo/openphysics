@@ -622,6 +622,7 @@
     "tests/galerkin/test_topology_optimization_step.py": 86.4,
     "tests/galerkin/test_traction_independent_validation.py": 0.6,
     "tests/galerkin/test_transfer3d.py": 2.9,
+    "tests/galerkin/test_transient_buoyant_flow.py": 1221.0,
     "tests/galerkin/test_transient_eddy_current.py": 6.8,
     "tests/galerkin/test_transient_eddy_current3d.py": 383,
     "tests/galerkin/test_transient_eddy_current3d_nonlinear.py": 367,
