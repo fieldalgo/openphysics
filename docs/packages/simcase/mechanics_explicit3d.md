@@ -59,6 +59,13 @@ those [`mechanics.plasticity3d`](mechanics_plasticity3d.md) reads, so one materi
   strains start at 0 and increase, the stresses do not decrease, and the first stress is the yield stress. The flow
   stress is linear between the points and constant after the last.
 
+**Which stress and strain.** The flow stress σ_f is a Kirchhoff stress (the von Mises equivalent of τ = J σ, close to
+the true stress for metals, whose plastic flow keeps the volume) against the **logarithmic** equivalent plastic
+strain. A tensile test's true stress against the true plastic strain ln(1 + e) − σ/E is the input; for a bilinear
+curve with tangent modulus E_t, H = E E_t/(E − E_t) (the Taylor example: 100.0855 MPa for E_t = 100 MPa). An
+engineering stress–strain curve is accepted silently: the kind cannot tell, and it gives a lower flow stress at large
+strain.
+
 `mechanics.plasticity3d` has no Voce or table keys, so those three names are this kind's. `kinematic_hardening_modulus`
 is refused (the engine has isotropic hardening only). A key the chosen hardening does not read, or any plasticity key
 of an elastic run, is checked and not used (`I-UNUSED-PROPERTY`).
