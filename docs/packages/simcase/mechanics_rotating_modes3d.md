@@ -1,0 +1,170 @@
+# Vibration of a spinning 3D component (`mechanics.rotating_modes3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/mechanics_rotating_modes3d.md)
+
+[Documentation home](../../README.md)
+
+`mechanics.rotating_modes3d` finds how the natural frequencies of one supported `3d` component change with its rotation
+speed (the Campbell diagram), which way each mode whirls, whether it is stable, and the critical speeds. It takes the
+stress of the centrifugal force, spin softening and the Coriolis force into account.
+[`galerkin.rotating_modes3d`](../galerkin/rotating_modes3d.md) holds the method and its limits. Geometry, mesh routes,
+boundary names, supports and mechanical loads are those of
+[`mechanics.prestressed_modes3d`](mechanics_prestressed_modes3d.md). Studio does not open this type.
+
+The example [`rotating_overhung_rotor.json`](../../../examples/simcase/rotating_overhung_rotor.json) is a
+10 × 10 × 100 mm steel shaft held at one end, which spins about its own axis:
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Square shaft that spins about its own axis, held at one end",
+  "geometry": {"version": 1, "components": {"rotor": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 100},
+    "background": {"material": null},
+    "features": [{"name": "rotor", "type": "layers", "z0": 0,
+                  "layers": [{"name": "rotor", "thickness": 100, "material": "steel"}]}]}}},
+  "materials": {"steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3, "mass_density": "7850 kg/m^3"}},
+  "physics": {"rotor": {
+    "type": "mechanics.rotating_modes3d",
+    "supports": {"z0": "fixed"},
+    "rotation_axis": [0, 0, 1],
+    "position": ["5 mm", "5 mm", "0 mm"],
+    "angular_velocity": {"unit": "rpm", "values": [0, 15000, 30000, 45000, 60000]},
+    "axisymmetric_rotor": true,
+    "critical_speed_count": 2,
+    "mode_shape_speed": "30000 rpm",
+    "mode_count": 4,
+    "element_order": 2}},
+  "mesh": {"element_size": "5 mm"}
+}
+```
+
+```sh
+python -m simcase run examples/simcase/rotating_overhung_rotor.json -o rotor
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("examples/simcase/rotating_overhung_rotor.json"))
+result.frequency[2]                 # Hz in the rotating frame at 30000 rpm: 316.5, 1312.7, 4397.1, 5373.2
+result.critical_angular_velocity    # rad/s: 5137.7, 5137.7 (49062 rpm), one for each bending plane
+```
+
+[`rotating_blade_oblique.json`](../../../examples/simcase/rotating_blade_oblique.json) is a blade at 45° to its rotation
+axis, which its own spin bends far; it uses `"static_deformation": "large"`. Its 10 mm mesh is chosen for a short run.
+
+## Keys
+
+| Key | Meaning |
+|---|---|
+| `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | as in [`mechanics.modes3d`](mechanics_modes3d.md) |
+| `physics.<name>.rotation_axis` | required: the direction `[x, y, z]` of the axis, of any length. The body turns about it by the right-hand rule |
+| `physics.<name>.position` | required: one point on the axis, with units. It has no default, because an axis through the origin is seldom meant |
+| `physics.<name>.angular_velocity` | required: one speed, or `{"unit": "rpm", "values": [...]}` with 1 to 100 different speeds, each at least 0. In `rpm`, `deg/s` or `rad/s`; to turn the other way, reverse `rotation_axis` |
+| `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}`. The supports turn with the body |
+| `physics.<name>.prestress_supports`, `.traction`, `.gauge_pressure`, `.body_force_density` | optional static supports and loads, as in `mechanics.prestressed_modes3d`. They turn with the body, so its weight is not such a load unless the axis is vertical |
+| `physics.<name>.static_deformation` | `"small"` (default) or `"large"`, [see below](#small-or-large-static-deformation) |
+| `physics.<name>.critical_speed_count` | how many critical speeds to find, 0 (default) to 20; with `"small"` only |
+| `physics.<name>.mode_shape_speed` | one of the speeds: the mode shapes and the static displacement are saved there. Absent, no shapes are saved |
+| `physics.<name>.axisymmetric_rotor` | `true` declares that body and supports are axisymmetric about the axis, or have equal stiffness and inertia across it like a square shaft. The summary then gives [stationary-frame values](#two-frames) |
+| `physics.<name>.mode_count` | required: how many modes of lowest frequency at each speed, 1 to 100 |
+| `physics.<name>.element_order` | required: `1` (four-node tetrahedra) or `2` (ten-node tetrahedra). Linear tetrahedra lock in bending |
+| `mesh.element_size` | required |
+
+Heat keys are refused; a thermal prestress belongs to `mechanics.prestressed_modes3d`.
+
+## Two frames
+
+**Every `frequency` is measured in the frame that turns with the body.** A strain gauge on the rotor sees it; a probe on
+the ground does not. `whirl` is the sense of the motion in that same frame: +1 a circle in the sense of the rotation, −1
+against it, 0 no whirl.
+
+With `"axisymmetric_rotor": true` the summary adds `stationary_frame` to each mode that is a circular whirl of the whole
+section (|`whirl`| at least 0.95): the frequency \|Ω ± ω\| that a probe on the ground sees, and its `direction`,
+`forward` or `backward`. The two senses are not the same thing. Above its critical speed a forward whirl is slower than
+the body and therefore turns backward in the rotating frame: at 60000 rpm mode 1 of the example has `whirl` −1, and in
+the stationary frame it runs forward at 818 Hz.
+
+Other modes have `"stationary_frame": null` and the reason. Without the declaration there is no such value at all: a
+body with two different bending stiffnesses has several frequencies in the stationary frame for one mode. The
+declaration is yours; the run refuses it only when the two moments of inertia across the axis differ by more than 1 %.
+
+## Critical speeds and stability
+
+At a critical speed a frequency in the rotating frame is zero, so a force that turns with the body, such as an unbalance,
+is in resonance. For an axisymmetric rotor this is the forward synchronous whirl. They are found directly, not from the
+list of speeds.
+
+Between the two critical speeds of a shaft with unequal bending stiffness a mode grows. That is a result, not an error:
+`growth_rate` is positive, `stable` is `false`, and `unstable_speeds` lists the speed. Only the given speeds are checked.
+
+## Small or large static deformation
+
+`"small"` vibrates about the undeformed body with the stress of linear statics. That is right for a rotor that spins
+about its own axis. A blade inclined to the axis is bent by its spin, and this form then gives wrong frequencies. When
+the static solution turns or strains the body by more than 0.01, the run warns `W-LARGE-STATIC-DEFORMATION`, and
+`static_deformation.first_speed_outside_range` in the summary names the lowest such speed of the list. Set
+`"static_deformation": "large"` then: it finds the static shape at large rotations and vibrates about it. It takes several
+times longer and warns above a strain of 0.05, where the linear stress-strain law ends.
+
+The warning comes after the solve; `run --strict` then exits with 3, and `accept` acknowledges it.
+
+## Results
+
+The result format is `mechanics.rotating_modes3d-result-v1`, layout `rotating-modes3d-p1-node-regions-v1`
+(`…-p2-node-regions-v1` at `element_order: 2`). `fields.npz` holds the mesh and the held components as in
+`mechanics.prestressed_modes3d`, and
+
+- `angular_velocity` (speeds,), `frequency`, `growth_rate` and `whirl` (speeds, modes);
+- with `critical_speed_count`: `critical_angular_velocity` (count,) and `critical_displacement` (count, nodes, 3);
+- with `mode_shape_speed`: the complex `mass_normalized_displacement` (modes, nodes, 3), time factor exp(−iωt), the static
+  `displacement` (nodes, 3) and `relative_residual` (modes,).
+
+`summary.json` has a table `speeds` with every mode's values. Each speed is sorted on its own: **the same index at two
+speeds need not be the same mode**, and lines that cross are not followed.
+
+A run and the direct engine calls on the same mesh give identical arrays. `simcase.solve_rotating_modes3d(doc, mesh)`
+solves on an existing mesh or its read-back, and `simcase.check_rotating_modes3d` refuses what `run` refuses before the
+solves. Export to other formats refuses this layout; read `fields.npz`.
+
+Known only after a solve, and then refused with `E-DOMAIN` at `physics.<name>`: fewer critical speeds than asked, no
+static equilibrium of the `"large"` form, a speed that is exactly a critical speed.
+
+## Validation
+
+Fixed before implementation (2026-12-23), in `tests/simcase/test_mechanics_rotating_modes3d.py` and
+`tests/simcase/test_crosscheck_skfem_rotating_modes3d_documents.py`. Measured on Linux, Python 3.12, one OpenBLAS thread.
+All are met. The beam is a geometrically exact one written for the tests; it shares no code with galerkin.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| RM1 | Both examples, and two materials with a traction and other static supports, both element orders, `"small"` and `"large"`, against engine calls with SI inputs written in the test; also on a read-back mesh and as saved | every array identical | identical |
+| RM2 | A square shaft, L/b = 10, ν = 0, held at one end, ten-node tetrahedra of b/2, at 0, 0.5 and 1.5 times its first critical speed: four frequencies against the beam, relative to those at rest | ≤ 1 % | 0.067 % |
+| RM3 | Its first two critical speeds | ≤ 1 % | 0.0084 % |
+| RM4 | Its stationary-frame frequencies and directions | ≤ 1 %; every direction | 0.067 %; all |
+| RM5 | The motion of its tip, rebuilt in the stationary frame from the saved shapes | frequency ≤ 1e-9; direction | 2.6e-15; all |
+| RM6 | A b × 1.2b shaft between its two critical speeds: growth rate against the beam | ≤ 5 % | 0.010 % |
+| RM7 | The blade of the example (5 mm mesh) at 810 rad/s, where its tip moves by a fifth of its length: `"large"` against the beam; `"small"` warns, the shaft of RM2 does not | ≤ 1 % | 0.43 % |
+| RM8 | Two materials, an oblique axis and a traction against scikit-fem 12.0.2 on the saved mesh (its own static stress and matrices), six modes, both element orders | ≤ 1e-8 | 5.1e-15 |
+| RM9 | At rest, against `solve_prestressed_modes_3d` with the same loads | ≤ 1e-9 | 1.1e-14 |
+| RM10 | The rotor in mm, GPa and rpm, or m, Pa and deg/s | ≤ 1e-9 | identical |
+| RM11 | Every shipped example of the other types before and after the change | every array identical | identical (98 documents, 1243 arrays) |
+
+RM1, RM9, RM10 and RM11 check consistency, not accuracy. RM2 on meshes of b, b/2 and b/4: 0.63 %, 0.067 %, 0.019 %.
+Sixteen deliberate mistakes were tried one at a time, among them a reversed axis, `position` ignored, a load or a warning
+dropped, table rows shifted against the speeds, and the rotating frame's sense written as the stationary one. Each made the
+test file fail.
+
+## Limitations
+
+- **The supports turn with the body.** A stationary bearing cannot be written when it is stiffer in one direction than
+  in another, nor can bearing or internal damping, which decide the stability of real rotors above their critical speed.
+- Supports hold whole faces, so a pinned end cannot be written.
+- Constant speed only: no run-up, no unbalance response.
+- **A static state that has already buckled on its own supports is not noticed** when `prestress_supports` differ from
+  `supports`, as in `mechanics.prestressed_modes3d`.
+- With `"large"`, a critical speed is only seen as a frequency that falls to zero between two listed speeds.
+- The size bound is 100,000 displacement unknowns, or 76,000 at `element_order: 2`. The matrices are assembled again for
+  the critical speeds and for the shapes.
+- Constant isotropic materials, bonded at every interface. Headless only. Verified on Linux.

@@ -927,9 +927,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-TRACE-LIMITED of simcase's tracing documents, a trace stopped at a limit or outside its model's range: 91 until
     # then. W-PRESTRESS-SUPPORT-RELEASED and W-PRESTRESS-UNSTABLE of mechanics.prestressed_modes3d (a hold of the static
     # solve that is let go; a static state that has buckled on its own supports): 93 until then.
-    assert len(codes) == 95
+    # W-LARGE-STATIC-DEFORMATION of mechanics.rotating_modes3d (the static shape is outside the chosen form's range): 95.
+    assert len(codes) == 96
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 35
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 36
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1437,6 +1438,11 @@ STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY = {
     "participation_factor": "kg^(1/2)", "effective_mass": "kg", "effective_mass_ratio": "1",
     "modal_coordinate": "kg^(1/2) m", "base_shear": "N", "displacement_spectral_density": "m^2/Hz",
     "acceleration_spectral_density": "m^2/s^3", "miner_sum": "1", "repeats_to_failure": "1"}
+#: simcase's mechanics.rotating_modes3d documents: the rotation axis and the number of critical speeds (document keys),
+#: and the outputs of the modes of a spinning body
+ROTATING_MODES_MENUS = {"rotation_axis": ("1",), "critical_speed_count": ("1",)}
+ROTATING_MODES_OUTPUT_ONLY = {"growth_rate": "1/s", "whirl": "1", "critical_angular_velocity": "rad/s",
+                              "critical_displacement": "1"}
 #: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
 #: modal assurance criterion of its shapes
 PIEZO_MODES_DOCUMENT_OUTPUT_ONLY = {"electromechanical_coupling_factor": "1", "modal_assurance_criterion": "1"}
@@ -1650,7 +1656,8 @@ def test_r11_every_menu_equals_the_design_table():
               MOISTURE_MENUS,
               MOISTURE_OUTPUT_ONLY,
               STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY,
-              DUCT_FLOW_MENUS, ORTHOTROPIC_DOCUMENT_MENUS, ACTUATION_MENUS)
+              DUCT_FLOW_MENUS, ORTHOTROPIC_DOCUMENT_MENUS, ACTUATION_MENUS, ROTATING_MODES_MENUS,
+              ROTATING_MODES_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1672,7 +1679,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
                        **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS,
                        **THERMOELECTRIC_MENUS,
-                       **MOISTURE_MENUS, **ORTHOTROPIC_DOCUMENT_MENUS}.items():
+                       **MOISTURE_MENUS, **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1692,7 +1699,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY,
                        **MOISTURE_OUTPUT_ONLY,
-                       **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY}.items():
+                       **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, **ROTATING_MODES_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2152,8 +2159,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # documents (document places; angular_velocity takes deg/s too) and adds torque and induced_voltage (results):
     # 496 and 656 until then.
     assert units.quantity("rotor_angle").places == ("document", "api", "result")
-    for name in ("arc_angle", "angular_velocity", "radius"):
+    for name in ("arc_angle", "radius"):
         assert units.quantity(name).places == ("document", "api"), name
+    assert {"document", "api"} <= set(units.quantity("angular_velocity").places)     # and a result later, below
     assert units.quantity("torque").places == ("result",) and units.quantity("induced_voltage").places == ("result",)
     # its convection adds cell_peclet_number (result, with the maximum_ statistic): 498 and 658 until then.
     assert units.quantity("maximum_cell_peclet_number").places == ("result",)
@@ -2286,7 +2294,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("document", "api", "result"), name
     for name in PARTICLE_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 638 and len(names) == 882
+    # mechanics.rotating_modes3d adds six entries, the result place of angular_velocity, and complex modes: 638 and
+    # 882 until then.
+    assert units.quantity("angular_velocity").places == ("document", "api", "result")
+    assert units.quantity("mass_normalized_displacement").complex
+    assert len(units._ENTRIES) == 644 and len(names) == 888
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
