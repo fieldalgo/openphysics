@@ -419,7 +419,12 @@ def solve_transient_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_v
         step its step) of the same mesh and fluid regions.
     probes: {name: (x, y)} points in m whose velocity, temperature and pressure are recorded at every step.
     field_interval: fields are stored every field_interval-th level (and at the last two levels).
-    newton_tolerance: the normalized residual at which a step's Newton iteration stops (default 1e-10).
+    newton_tolerance: the normalized residual at which a step's Newton iteration stops (default 1e-10). It is
+        not a residual relative to the step's first one (the ``relative_tolerance`` of other solvers): each
+        group of rows (each fluid part's momentum rows, its continuity rows, and the free temperature rows) has
+        max|r| divided by the largest row scale of that group, the scale being the sum of the absolute values of
+        the row's terms (|A| |x| + |b|) at the current iterate; the normalized residual is the largest of these
+        ratios, as in galerkin.buoyant_flow.
 
     Raises TransientBuoyantFlowConvergenceError when a step does not reach newton_tolerance in 10 Newton solves,
     and ValueError for invalid input.
