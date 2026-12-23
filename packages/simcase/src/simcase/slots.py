@@ -44,7 +44,7 @@ import sys
 from functools import lru_cache
 from importlib import resources
 
-from . import fatigue_life
+from . import crack_life, fatigue_life
 
 TABLE_FILE = "slot_table.json"
 TABLE_FORMAT = "simcase-slot-table/1"
@@ -113,6 +113,8 @@ MATERIAL_PROPERTIES = {
     "fluid_mass_density": LENGTH,
     "fatigue_strength_coefficient": LENGTH, "fatigue_strength_exponent": ("BD", "AV"),
     "ultimate_tensile_strength": LENGTH,
+    "reference_growth_rate": LENGTH, "reference_stress_intensity_range": LENGTH, "paris_exponent": ("BD", "AV"),
+    "threshold_stress_intensity_range": LENGTH, "fracture_toughness": LENGTH, "walker_exponent": ("BD", "AV"),
     "seebeck_coefficient": ("QS", "AV", "MODEL"),
     "diffusion_coefficient": ("QS", "SL", "AV"), "saturated_moisture_concentration": LENGTH,
     "hygroscopic_expansion_coefficient": LENGTH,
@@ -169,6 +171,12 @@ MATERIAL_READERS.update({
            "unread_message": f"{name} is a fatigue constant read by results.fatigue of {' and '.join(FATIGUE_TYPES)} "
                              "only; give the property the physics reads"}
     for name in fatigue_life.MATERIAL_KEYS})
+#: the crack growth constants of ``results.crack_growth`` (``simcase.crack_life``)
+MATERIAL_READERS.update({
+    name: {"read_types": list(crack_life.TYPES),
+           "unread_message": f"{name} is a crack growth constant read by results.crack_growth of "
+                             f"{' and '.join(crack_life.TYPES)} only; give the property the physics reads"}
+    for name in crack_life.MATERIAL_KEYS})
 #: the physics types that read a material's ``bh_model`` and ``remanent_flux_density``
 MAGNETIC_MATERIAL_TYPES = ["em.magnetostatics3d"]
 MATERIAL_READERS["remanent_flux_density"] = {
@@ -532,6 +540,7 @@ def shared_slots() -> list[dict]:
            _leaf("results.save_fields", "bool"), _leaf("results.plots", "bool")]
     out += _derived()
     out += fatigue_life.slots()
+    out += crack_life.slots()
     out += (_geometry_flat("rect") + _geometry_flat("regions") + _geometry_v1() + _geometry_machine() + _geometry_frame()
            + _materials()
             + _mesh())

@@ -85,7 +85,7 @@ Registered on 2026-12-23, before the implementation. Tests: `tests/simcase/test_
 | C9 | the equation answers just inside its range and not just outside | all | all |
 | C10 | ends marked as free surface and as symmetry plane | all | all |
 
-**C3.** The error does not fall with h, and the cause is only partly known. The comparison is with an infinite body, so a check was fixed afterwards: in a box twice as large the error at h = a/10 should drop below half if the finite box were the cause. It dropped from 0.47 to 0.29 %, not below half, so the box explains only a part. In that larger box the error does fall with h, from 0.50 to 0.29 %. The largest differences are at the ends of the front, on the symmetry planes. The verdict stays as it is.
+**C3.** The error does not fall with h, and the cause is only partly known. The comparison is with an infinite body, so a check was fixed afterwards: in a box twice as large the error at h = a/10 should drop below half if the finite box were the cause. It dropped from 0.47 to 0.29 %, not below half, so the box explains only a part. In that larger box the error does fall with h, from 0.50 to 0.29 %. The largest differences are at the ends of the front, on the symmetry planes. The symmetry is not their cause: the mesh of a whole crack has the same jumps (5.29 to 5.51 % where the other vertices have 5.38 to 5.41 %, in a small box) where the numbering of the front's vertices starts and ends. The elements are cut by that numbering, so their pattern along the front breaks there. The verdict stays as it is.
 
 **C5** was registered again after the first run, whose two meshes were not mirror images. The meshes that the run itself makes for a quarter and for the whole crack give K within 0.58 % of each other.
 
@@ -94,7 +94,7 @@ Each of these faults, put in on purpose, fails a test: the crack's face tags swa
 ## Limits
 
 - One planar crack in a plain box, one isotropic linear elastic material. No corner crack, no holes or fillets, no contact between the crack's faces (an overlap is warned about).
-- No crack growth and no life. Use K from several runs with [`galerkin.crack_growth`](../galerkin/crack_growth.md).
+- A [fatigue life](crack_life.md) on request (`results.crack_growth`) for a crack across the whole width or a circular one inside the box. For other cracks use K from several runs with [`galerkin.crack_growth`](../galerkin/crack_growth.md).
 - Not compared with an independent code. Not run on macOS or Windows.
 
 ```sh
