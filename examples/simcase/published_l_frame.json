@@ -1,0 +1,86 @@
+{
+  "openphysics": "0.3",
+  "name": "Code_Aster SSLL105: lateral buckling of an L-shaped frame",
+  "geometry": {
+    "frame": {
+      "version": 1,
+      "length_unit": "mm",
+      "subdivision_count": 10,
+      "nodes": {
+        "A": [
+          0,
+          0,
+          0
+        ],
+        "B": [
+          240,
+          0,
+          0
+        ],
+        "C": [
+          240,
+          -240,
+          0
+        ]
+      },
+      "sections": {
+        "strip": {
+          "shape": "rectangle",
+          "width": "0.6 mm",
+          "height": "30 mm"
+        }
+      },
+      "members": {
+        "arm": {
+          "start": "A",
+          "end": "B",
+          "section": "strip",
+          "material": "aluminium",
+          "orientation": [
+            0,
+            0,
+            1
+          ]
+        },
+        "leg": {
+          "start": "B",
+          "end": "C",
+          "section": "strip",
+          "material": "aluminium",
+          "orientation": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    }
+  },
+  "materials": {
+    "aluminium": {
+      "youngs_modulus": "71240 MPa",
+      "poisson_ratio": 0.3
+    }
+  },
+  "physics": {
+    "frame": {
+      "type": "mechanics.frame_buckling3d",
+      "held": {
+        "A": [
+          "clamped"
+        ]
+      },
+      "nodal_loads": [
+        {
+          "node": "C",
+          "force": [
+            "1 N",
+            "0 N",
+            "0 N"
+          ]
+        }
+      ],
+      "mode_count": 1
+    }
+  }
+}

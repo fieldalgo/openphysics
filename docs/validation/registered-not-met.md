@@ -3042,7 +3042,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** Published problems as documents: heat, flow, devices and frames: not established: "M2: Nusselt number of the square duct within 3 % of 3.608"
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M8: buckling of an L-shaped frame within 2 % of 1.088 N (pulled) and 0.680 N (pushed), Code_Aster V3.01.105 (SSLL105); Measured: refused, "no positive load factor"; 1.648 N; Verdict: **registered, not met**; *Post hoc*: 1.087 N and 0.680 N with the terms of bending and twisting moments
   - **Cause:** "The solver this was registered for left out the effect of bending moments, so it did not see a frame that buckles sideways and twists"
-  - **Next action:** "The document and its test follow once the terms are in."
+  - **Next action:** "The document `l_frame` is shipped and tested in both directions."
   - **Impact:** Published problems as documents: heat, flow, devices and frames: not established: "M8: buckling of an L-shaped frame within 2 %"
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M3: rms lift coefficient behind the square cylinder within 10 % of 0.153; Measured: 0.190, +24 %; Verdict: **registered, not met**; *Post hoc*: 0.188 on a finer mesh
   - **Cause:** "The reference value looks about 20 % low; ours holds."

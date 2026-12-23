@@ -55,3 +55,10 @@ def test_the_other_loads_of_the_portal_frame(problems):
         entry["nodal_loads"] = [load]
         got = list(problems.solve("portal_frame", document).values())
         assert got == pytest.approx(want, rel=1e-3, abs=1e-9)
+
+
+def test_the_l_frame_pushed(problems):
+    """The other direction of the load, for which the frame buckles at 0.680 N."""
+    document = problems.load("l_frame")
+    document["physics"]["frame"]["nodal_loads"][0]["force"][0] = "-1 N"
+    assert problems.solve("l_frame", document)["buckling load, pulled"] == pytest.approx(0.680, rel=0.02)
