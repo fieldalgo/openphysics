@@ -470,7 +470,7 @@ NGSolve 항목은 stored 방식이며 아직 값 기록은 없습니다. basix(`
 | `pynite` | stored | 별도 생성 환경; 값 기록 하나(`tests/galerkin/reference_values/pynite/pynite_frame3d_references.json`); 옆의 추적되는 생성기만 import함 |
 | `bempp-cl` | stored | 별도 생성 환경; 값 기록 하나(`tests/galerkin/reference_values/bempp-cl/rigid_scattering.json`); 옆의 추적되는 생성기만 import함 |
 | `nlopt` | stored | 별도 생성 환경; 값 기록 하나(`tests/galerkin/reference_values/nlopt/nlopt_mma_references.json`); 옆의 추적되는 생성기만 import함 |
-| `calculix-ccx` | stored | 별도 생성 환경과 프로세스; 값 기록 하나(`tests/galerkin/reference_values/calculix/calculix_rotating_block.json`); 옆의 추적되는 생성기가 프로그램을 실행하며 이 저장소의 어떤 코드도 import하지 않음 |
+| `calculix-ccx` | stored | 별도 생성 환경과 프로세스; 값 기록 둘(`tests/galerkin/reference_values/calculix/calculix_rotating_block.json`, `calculix_rotating_block_nlgeom.json`); 옆의 추적되는 생성기가 프로그램을 실행하며 이 저장소의 어떤 코드도 import하지 않음 |
 | `devsim` | stored | 별도 생성 환경, scipy-openblas32와 함께; 값 기록 하나(`tests/galerkin/reference_values/devsim/devsim_erf_diode_1d.json`); 옆의 추적되는 생성기만 import함 |
 | `vtk` | stored | 별도 생성 환경; 값 기록 네 개(`tests/simcase/reference_values/vtk/exodus_simcase_files.json`, `exodus_foreign_files.json`, `vtu_written_by_vtk.json`, `tests/galerkin/reference_values/vtk/particle_drag.json`); 마지막 기록 옆의 추적되는 생성기만 import함 |
 | `plasmapy` | stored | 별도 생성 환경; 값 기록 하나(`tests/galerkin/reference_values/plasmapy/particle_boris.json`); 옆의 추적되는 생성기만 import함 |
