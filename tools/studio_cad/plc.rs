@@ -113,6 +113,10 @@ pub struct Contact {
     /// (`whole_faces`). Imprinting either body with the other then cuts no face at the contact, so the
     /// PLC need not imprint them with each other.
     pub whole: bool,
+    /// Taken from a region's construction ([`construction`]): each piece of a is a whole face of a, and every face of
+    /// the region with a piece is covered whole by the pieces on it (their areas to 10⁻⁶ of its own), so each face
+    /// with a piece in this contact is covered whole and its exposed area is 0, whichever integral measured it.
+    pub from_construction: bool,
 }
 
 /// What the worker finds between the bodies of a model.
@@ -609,7 +613,7 @@ fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize]) -> Option<Ve
         }
         if !pa.is_empty() {
             let area = pa.iter().map(|p| p.area).sum();
-            out.push(Contact { a: i, b: r, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false });
+            out.push(Contact { a: i, b: r, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false, from_construction: true });
         }
     }
     own_surfaces(bodies, r, &own, &on_body, &mut mapped, &mut out);
@@ -895,9 +899,9 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
             Ok((pa, pb)) => {
                 let area = pa.iter().map(|p| p.area).sum();
                 let whole = whole_faces(bodies[i], &pa, bodies[j], &pb);
-                found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb, whole });
+                found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb, whole, from_construction: false });
             }
-            Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new(), whole: false }),
+            Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new(), whole: false, from_construction: false }),
         }
     }
     Ok(found)
@@ -1016,8 +1020,8 @@ pub fn contacts_json(meeting: &Meeting, ids: &[&str], name: &dyn Fn(usize, usize
 }
 
 /// The area of each face of body `body` (kernel index) covered by contact areas.
-pub fn covered(meeting: &Meeting, body: usize) -> Vec<(usize, f64)> {
-    let mut out: Vec<(usize, f64)> = Vec::new();
+pub fn covered(meeting: &Meeting, body: usize) -> Vec<(usize, f64, bool)> {
+    let mut out: Vec<(usize, f64, bool)> = Vec::new();
     for c in &meeting.contacts {
         let side = if c.a == body {
             &c.pieces_a
@@ -1027,13 +1031,27 @@ pub fn covered(meeting: &Meeting, body: usize) -> Vec<(usize, f64)> {
             continue;
         };
         for p in side {
-            match out.iter_mut().find(|(f, _)| *f == p.face) {
-                Some((_, a)) => *a += p.area,
-                None => out.push((p.face, p.area)),
+            match out.iter_mut().find(|(f, _, _)| *f == p.face) {
+                Some((_, a, whole)) => {
+                    *a += p.area;
+                    *whole |= c.from_construction;
+                }
+                None => out.push((p.face, p.area, c.from_construction)),
             }
         }
     }
     out
+}
+
+/// The exposed area of a face of `area` (mm², the face table's) that contacts cover by `covered` (mm²): 0 for a face a
+/// region's construction covers whole (`whole`, [`covered`]), else what is left, clipped to 0 below 10⁻⁹ of the face
+/// (the face table's integral and the contacts' are two readings of one boundary).
+pub fn exposed(area: f64, covered: f64, whole: bool) -> f64 {
+    if whole {
+        return 0.;
+    }
+    let exposed = (area - covered).max(0.);
+    if exposed <= 1e-9 * area { 0. } else { exposed }
 }
 
 // ---- PLC version 2 (contract version 6, section 8) ----
@@ -1123,9 +1141,24 @@ pub fn plc(
 #[cfg(test)]
 mod tests {
     use super::{Contact, construction, face_points_normals, own_surfaces, same_surface};
+
     use kernel::api::BoolOp;
     use kernel::api::record::Vec3;
     use solidcraft_kernel as kernel;
+
+    #[test]
+    fn a_face_the_construction_covers_whole_reads_no_exposed_area() {
+        // the face table's integral and the contact's read one boundary two ways (NIST FTC-11 face 1226: 0.529201
+        // against 0.522901 mm2, vertices 0.0025 mm off their edges' lines): whole from the construction, it is 0
+        assert_eq!(super::exposed(0.529201, 0.522901, true), 0.0);
+        assert_eq!(super::exposed(0.529201, 0.0, true), 0.0);
+        // a contact the imprint found: what is left, as before
+        assert!((super::exposed(0.529201, 0.522901, false) - 0.0063).abs() < 1e-12);
+        // within 1e-9 of the face: rounding, 0
+        assert_eq!(super::exposed(1.0, 1.0 - 5e-10, false), 0.0);
+        assert_eq!(super::exposed(1.0, 1.5, false), 0.0);
+        assert_eq!(super::exposed(2.0, 0.5, false), 1.5);
+    }
 
     /// A cylinder of radius 5 and height 10 and the box around it with the cylinder cut out.
     fn cylinder_in_box() -> (kernel::Body, kernel::Body) {
