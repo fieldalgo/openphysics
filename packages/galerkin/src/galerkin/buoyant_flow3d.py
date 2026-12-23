@@ -37,7 +37,7 @@ from . import _navier_stokes3d_krylov as _nkrylov
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._rounding_floor import STOP_ERROR, STOP_NOISE, STOP_ROUNDING, WARN_EXCESS, rounding_stop
+from ._rounding_floor import STOP_ERROR, STOP_NOISE, STOP_REPORTED, STOP_ROUNDING, WARN_EXCESS, rounding_stop
 from ._tetra_materials import refuse_live_3d
 from .buoyant_flow import (CONTINUATION_STEPS, NEWTON_ITERATIONS, NON_BOUSSINESQ, ONSET_RAYLEIGH, REST_PECLET,
                            STALL_AFTER, STALL_DROP, TOLERANCE, TURBULENT_RAYLEIGH)
@@ -151,8 +151,9 @@ def _newton(system, state, s, iterations, krylov=None):
     normalized residual against the rows' own scale (``own_norm``, without the rounding floor) reaches the
     tolerance. It stops at rounding when the residual is at the rounding of its terms (the floored residual at the
     tolerance and every group still above it in its own scale within STOP_NOISE eps of its terms' absolute size)
-    and the own residual has stalled (above STALL_RATIO times the last) or no iteration is left. Otherwise it goes
-    on. A stalled linear solve (solver="gmres") ends the attempt as not converged, so the accepted last step is
+    and the own residual has stalled (above STALL_RATIO times the last), the last state included: used-up
+    iterations on a residual still falling are not a rounding stop, and the attempt is not converged. Otherwise it
+    goes on. A stalled linear solve (solver="gmres") ends the attempt as not converged, so the accepted last step is
     never one. The history is of the own residual; record holds the stalled linear solves and whether the attempt
     stopped at rounding."""
     u, pressure, temperature = state
@@ -193,7 +194,9 @@ def _newton(system, state, s, iterations, krylov=None):
         floored, vector, J = system.residual(u, pressure, temperature, s, jacobian=True)
         history.append(system.own_norm)
     if stop is None and not record["linear_stalls"]:
-        stop = rounding_stop(history, TOLERANCE, at_its_rounding(), last=True)   # no iteration left
+        # no iteration left (or none possible): the same test, stall included; a state still falling is not at
+        # rounding
+        stop = rounding_stop(history, TOLERANCE, at_its_rounding())
     record["at_rounding"] = stop == STOP_ROUNDING
     record["rounding_multiple"] = float(system.rounding_multiple) if record["at_rounding"] else 0.0
     LAST["floored_residual"] = floored
@@ -550,17 +553,19 @@ def _warnings(system, temperature, velocity, heat):
         level = float(np.max(np.abs(temperature)))
         spread = float(np.ptp(temperature))
         resolved = np.finfo(float).eps * level / spread if spread > 0 else np.inf
-        # a stop above the rounding of the terms (rounding_multiple x > 1; the rounding itself is a fraction of
-        # eps) leaves the velocity up to about STOP_ERROR x eps T0 / dT off: say so rather than the converged
-        # resolution (the 2D engine's wording)
+        # a stop above the rounding of the terms (rounding_multiple x > STOP_REPORTED; the rounding itself is
+        # 0.1-0.25) leaves the velocity at least about STOP_ERROR x eps T0 / dT off: say so rather than the converged
+        # value (the 2D engine's wording)
         multiple = float(getattr(system, "stop_rounding_multiple", 0.0))
-        if multiple > 1.0:
+        if multiple > STOP_REPORTED:
             accuracy = (f"Newton stopped with its residual at {multiple:.2g} eps of its terms, above their rounding, "
-                        f"so a difference is resolved only to about {STOP_ERROR * multiple * resolved:.1e} (eps T0 / "
-                        f"dT = {resolved:.1e} once converged) and the velocity can be wrong by that much")
+                        f"so the velocity can be wrong by at least about {STOP_ERROR * multiple * resolved:.1e} "
+                        f"(eps T0 / dT = {resolved:.1e} once converged)")
         else:
-            accuracy = (f"A difference is resolved to about eps T0 / dT = {resolved:.1e}, with or without "
-                        "convection, so the velocity is wrong by about that much")
+            accuracy = (f"The velocity can be wrong by at least about eps T0 / dT = {resolved:.1e}, with or without "
+                        "convection")
+        # neither number is a bound: both were measured on a side-heated air square, and with heat entering through
+        # a wall flux or a volume source the error was larger
         out.append(f"rounding limits the resolution: temperature differences of {spread:.2g} K at a level of "
                    f"{level:.6g} K are below the rounding of the heat rows (their floor is {excess:.2g} times their own "
                    f"scale). {accuracy}; solve with temperatures measured from a nearby level (T - T_ref) where the "

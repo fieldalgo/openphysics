@@ -679,3 +679,51 @@ def test_the_plain_energy_balance_leaves_out_the_divergence_term():
     assert result.units["plain_energy_balance"] == "1" and result.plain_energy_balance <= 1e-8
     print(f"balances: relative {result.relative_energy_balance:.2e}, plain {result.plain_energy_balance:.2e}, "
           f"divergence term {h.velocity_divergence_heat_rate:.2e}")
+
+
+
+# -- used-up iterations are not a rounding stop -----------------------------------------------
+
+FLUIDS = {"water": dict(rho=997.0, mu=8.55e-4, k=0.613, cp=4179.0, beta=2.76e-4),
+          "air": dict(rho=AIR["rho"], mu=AIR["mu"], k=AIR["k"], cp=AIR["cp"], beta=AIR["beta"])}
+
+
+def _heated_cube(fluid, rayleigh, difference, level, heat, iterations, steps=1):
+    """The 20 mm cube (n = 2) of ``fluid`` with wall x1 at ``level`` K and wall x0 heated by ``difference`` K
+    ("side") or by the flux k difference / L ("flux"); gravity scaled to ``rayleigh``."""
+    a = FLUIDS[fluid]
+    L = 0.02
+    g = rayleigh * (a["mu"] / a["rho"]) * (a["k"] / (a["rho"] * a["cp"])) / (a["beta"] * difference * L ** 3)
+    kw = dict(fluid_regions="fluid", mass_density=a["rho"], dynamic_viscosity=a["mu"], thermal_conductivity=a["k"],
+              volumetric_heat_capacity=a["rho"] * a["cp"], isobaric_expansion_coefficient=a["beta"],
+              reference_temperature=level, gravitational_acceleration=(0.0, 0.0, -g),
+              prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ALL}, newton_iterations=iterations,
+              continuation_steps=steps)
+    if heat == "flux":
+        kw.update(prescribed_temperature={"x1": level}, inward_heat_flux={"x0": a["k"] * difference / L})
+    else:
+        kw.update(prescribed_temperature={"x0": level + difference, "x1": level})
+    return solve_buoyant_flow_3d(cases.cube(2, size=(L, L, L)), **kw)
+
+
+@pytest.mark.parametrize("fluid, heat, rayleigh, difference, iterations", [
+    ("water", "flux", 1e5, 1e-10, 5),    # was accepted 8.8e-2 off (stated 6.7e-4)
+    ("water", "flux", 1e5, 1e-6, 8),     # was accepted 6.1e-6 off, no warning
+    ("air", "side", 1e3, 1e-8, 2)])      # was accepted 4.2e-4 off
+def test_used_up_iterations_on_a_falling_residual_are_not_converged(fluid, heat, rayleigh, difference, iterations):
+    with pytest.raises(BuoyantFlow3DConvergenceError):
+        _heated_cube(fluid, heat=heat, rayleigh=rayleigh, difference=difference, level=300.0,
+                     iterations=iterations)
+
+
+def test_with_iterations_enough_the_stop_is_within_the_rounding_limit():
+    # water, flux, Ra 1e5, 1e-10 K converges at rounding in 7 iterations, 1.8e-4 off (eps T0 / dT = 6.7e-4)
+    hot = _heated_cube("water", 1e5, 1e-10, 300.0, "flux", 30)
+    cold = _heated_cube("water", 1e5, 1e-10, 0.0, "flux", 30, steps=None)
+    error = _speed_error(hot, cold)
+    resolved = np.finfo(float).eps * 300.0 / 1e-10
+    print(f"water, flux, 1e-10 K: {error:.2e} off, eps T0 / dT {resolved:.1e}, path {hot.continuation}")
+    assert hot.stopped_at_rounding and error <= 5 * resolved
+    found = [w for w in hot.warnings if w.startswith(ROUNDING)]
+    assert found and "at least about" in found[0]
+
