@@ -39,7 +39,7 @@ from . import _p2_geometry as _p2
 from ._public import ResultSurface, refuse_text
 from .core.checks import readonly_copy
 from .core.quadrature import triangle_symmetric_rule
-from .mesh import Mesh
+from .mesh import Mesh, refuse_untagged
 from .navier_stokes import solve_navier_stokes
 
 __all__ = ["SolidConvergenceError", "FsiConvergenceError", "StVenantKirchhoff2DResult", "SteadyFsi2DResult",
@@ -124,6 +124,7 @@ def region_submesh(mesh, region):
     if "interface" in mesh.boundary_edges or "interface" in mesh.boundary:
         raise ValueError('the boundary tag "interface" is reserved for the edges between regions, which region_submesh '
                          "tags itself; rename the mesh's own \"interface\" tag")
+    refuse_untagged(mesh.regions)                          # they would be left out and the rim of the hole taken for the interface
     rid = mesh.region_names.index(region)
     tri = np.asarray(mesh.triangles)
     inside = np.asarray(mesh.regions) == rid

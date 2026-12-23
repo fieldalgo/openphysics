@@ -219,6 +219,7 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         unknown = sorted(set(insulators) - set(mesh.region_names))
         if unknown:
             raise ValueError(f"insulator_regions: unknown region(s) {unknown}; the mesh has {list(mesh.region_names)}")
+        refuse_untagged(mesh.regions)                          # else they would be semiconductor
         codes = [mesh.region_names.index(r) for r in insulators]
         semi = ~np.isin(mesh.regions, codes)
     else:

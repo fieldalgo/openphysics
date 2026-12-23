@@ -217,3 +217,22 @@ def test_a_triangle_without_a_region_gets_no_value():
 def test_an_object_made_without_init_has_no_region_names():
     empty = Mesh.__new__(Mesh)
     assert not hasattr(empty, "region_names")
+
+
+def test_other_solvers_name_the_triangles_without_a_region():
+    from galerkin.conjugate_heat import region_submesh
+    from galerkin.fsi import region_submesh as fsi_submesh
+    from galerkin.semiconductor import solve_drift_diffusion
+    from galerkin.thermal import solve_steady_heat, ThermalConductivityModel
+    from galerkin.weak_form import FunctionSpace, Source, assemble_vector
+    mesh, table = untagged(), {"a": 1.0, "b": 1000.0}
+    law = ThermalConductivityModel(lambda t: 1 + 0 * t, (0.0, 1000.0))
+    for call in (lambda: assemble_vector(FunctionSpace(mesh), Source(coefficient=table)),
+                 lambda: solve_steady_heat(mesh, thermal_conductivity={"a": law, "b": 1.0},
+                                           prescribed_temperature={int(i): 300.0 for i in mesh.boundary["left"]}),
+                 lambda: region_submesh(mesh, "a", "interface"), lambda: fsi_submesh(mesh, "a"),
+                 lambda: solve_drift_diffusion(mesh, relative_permittivity=11.7, temperature=300.0, intrinsic_carrier_concentration=1e16,
+                                               electron_mobility=0.1, hole_mobility=0.05, ohmic_contacts={"left": 0.0}, donor_concentration=1e22,
+                                               insulator_regions="b")):
+        with pytest.raises(ValueError, match=r"4 of \d+ (cells|triangles) belong to no region"):
+            call()
