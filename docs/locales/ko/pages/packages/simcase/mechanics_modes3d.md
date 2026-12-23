@@ -53,6 +53,7 @@ result.summary()["modes"]               # [{"index": 1, "frequency": {"value": .
 | `physics.<name>.prescribed_displacement` | `{boundary: {"y": "0 mm", "z": "0 mm"}}`: [성분별로](#성분별로-붙잡기) 0에 붙잡음 |
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)를 인정함 |
 | `physics.<name>.mode_count` | 필수: 가장 낮은 모드 몇 개, 1–100의 정수 |
+| `physics.<name>.connections` | [링크, 스프링, 점 질량](mechanics_connections3d.md) |
 | `mesh.element_size` | 필수 |
 | `mesh.element_type`, `physics.<name>.element_order` | `"hexahedron"`과 1 또는 2: [육면체](mechanics_elasticity3d.md#육면체) 격자. 휘는 물체에 훨씬 낫습니다. 사면체는 차수 1만 |
 
