@@ -647,7 +647,10 @@ def region_result_versions_03(doc):
 def build_region_mesh_03(doc, limits=None):
     """The 0.3 ``build_region_mesh``: the region mesh of the document's hand-off (``handoff_03``)
     in SI metres, its region materials and the diagnostic triangulation."""
-    return build_region_mesh(handoff_03(doc), limits)
+    handoff = handoff_03(doc)
+    out = build_region_mesh(handoff, limits)
+    mesh_diagnostics_03(doc, component_03(doc)[0], handoff.notes)       # a piece left out of the mesh is said on ``doc``
+    return out
 
 
 def build_region_mesh(doc, limits=None):
