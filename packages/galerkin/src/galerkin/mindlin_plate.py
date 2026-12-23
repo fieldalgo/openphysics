@@ -79,7 +79,7 @@ _QUANTITIES = ("youngs_modulus", "poisson_ratio", "thickness", "shear_correction
                "force", "prescribed")
 
 
-def _assemble(geo, e, nu, t, k):
+def assemble(geo, e, nu, t, k):
     d = e * t**3 / (12.0 * (1.0 - nu**2))
     s = k * e / (2.0 * (1.0 + nu)) * t
     lam, wq = _MID
@@ -103,11 +103,11 @@ def stiffness_matrix(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_co
     the midpoints of the result's ``edges``). Internal helper for checks; not in ``__all__``.
     """
     geo = _Geometry(mesh)
-    e, nu, t, k = _materials(mesh, youngs_modulus, poisson_ratio, thickness, shear_correction_factor)
-    return _assemble(geo, e, nu, t, k)[0], geo
+    e, nu, t, k = materials(mesh, youngs_modulus, poisson_ratio, thickness, shear_correction_factor)
+    return assemble(geo, e, nu, t, k)[0], geo
 
 
-def _materials(mesh, youngs_modulus, poisson_ratio, thickness, shear_correction_factor):
+def materials(mesh, youngs_modulus, poisson_ratio, thickness, shear_correction_factor):
     e = _element_values(mesh, youngs_modulus, "youngs_modulus", lambda v: np.all(v > 0))
     nu = _element_values(mesh, poisson_ratio, "poisson_ratio", lambda v: np.all((v > -1) & (v < 0.5)))
     t = _element_values(mesh, thickness, "thickness", lambda v: np.all(v > 0))
@@ -132,8 +132,8 @@ def solve_mindlin_plate(mesh, *, youngs_modulus, poisson_ratio, thickness, shear
         if any(contains_live(v) for v in inner):
             raise TypeError(f"{name}: solve_mindlin_plate takes NumPy or Python numbers (no JAX or PyTorch values)")
     geo = _Geometry(mesh)
-    e, nu, t, k = _materials(mesh, youngs_modulus, poisson_ratio, thickness, shear_correction_factor)
-    stiffness, d, s, bs, mw = _assemble(geo, e, nu, t, k)
+    e, nu, t, k = materials(mesh, youngs_modulus, poisson_ratio, thickness, shear_correction_factor)
+    stiffness, d, s, bs, mw = assemble(geo, e, nu, t, k)
     n = len(geo.nodes)
     load = np.zeros(geo.ndof)
     load[:n] = _pressure_load(geo, mesh, gauge_pressure)
