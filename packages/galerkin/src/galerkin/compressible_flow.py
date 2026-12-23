@@ -27,7 +27,7 @@ on the edges.
 - Positivity: a cell average with rho <= 0 or p <= 0 after a stage raises CompressibleFlowPositivityError; nothing
   is clipped.
 
-See docs/packages/galerkin/compressible_flow.md. NumPy only.
+See docs/packages/galerkin/compressible_flow.md. NumPy and SciPy (sparse sums, the periodic matching).
 """
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -215,6 +215,8 @@ class CompressibleFlow2DResult(ResultSurface):
     stages whose inflow speed or discriminant was clipped at 0 (the gas inside pushing outward);
     ignored_outflow_pressure_edge_stages: SubsonicOutflow edge-stages left supersonic because the given pressure was
     not above the normal-shock pressure of the state inside (the pressure has no effect there; warned with the tag);
+    outflow_backflow_edge_stages: SubsonicOutflow edge-stages whose inside state moves inward by more than 1e-3 of
+    its sound speed (gas entering through an outflow; 0 in a correct use);
     boundary_impulse_per_depth (B, 2) N s/m: the momentum the gas passed out through each boundary tag of
     ``boundary_tags`` (B,) over the run, per metre of depth (on a slip wall the time integral of the pressure force
     on it). Arrays are read-only.
@@ -236,6 +238,7 @@ class CompressibleFlow2DResult(ResultSurface):
     extrapolated_inflow_edge_stages: int
     clipped_inflow_edge_stages: int
     ignored_outflow_pressure_edge_stages: int
+    outflow_backflow_edge_stages: int
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -550,6 +553,7 @@ class _Boundary:
                 self.groups.append((idx, cond, tag))
         self.clipped_inflow = 0
         self.ignored_outflow_pressure = {}
+        self.outflow_backflow = 0
         self.extrapolated = np.zeros(len(geo.b_tag), dtype=bool)
         for idx, cond, _tag in self.groups:
             if isinstance(cond, SupersonicOutflow):
@@ -594,6 +598,7 @@ class _Boundary:
                 if count:
                     self.ignored_outflow_pressure[tag] = self.ignored_outflow_pressure.get(tag, 0) + \
                         int(ignored.sum())
+                    self.outflow_backflow += int(np.sum(un < -_ENTERING * c))
             elif isinstance(cond, SubsonicInflow):
                 ghost[idx], clipped = _subsonic_inflow_ghost(q, nn, cond, g, self.R)
                 if count:
@@ -753,6 +758,8 @@ def _times(end_time, output_times):
     if t.ndim != 1 or t.dtype.kind not in "iuf" or not len(t):
         raise TypeError("output_times must be a 1D array of times (s)")
     t = t.astype(float)
+    if not np.all(np.isfinite(t)):
+        raise ValueError("output_times must be finite")
     if np.any(np.diff(t) <= 0) or t[0] < 0 or t[-1] > end * (1 + 1e-12):
         raise ValueError("output_times must increase within [0, end_time]")
     return np.unique(np.concatenate([[0.0], t, [end]]))
@@ -797,10 +804,16 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     courant = _number(courant_number, "courant_number")
     if courant > 1.0:
         raise ValueError("courant_number must be in (0, 1]")
+    if isinstance(max_steps, (bool, np.bool_)) or not isinstance(max_steps, (int, np.integer)):
+        raise TypeError("max_steps must be a positive integer")
+    if max_steps < 1:
+        raise ValueError("max_steps must be a positive integer")
     times = _times(end_time, output_times)
     geo = _Geometry(mesh, dict(boundary_conditions))
     count = len(geo.area)
     rho = _field(initial_mass_density, geo.centroid, (count,), "initial_mass_density")
+    if not callable(initial_velocity) and np.ndim(initial_velocity) == 0:
+        raise TypeError("initial_velocity must have two components (m/s), not a single number")
     vel = _field(initial_velocity, geo.centroid, (count, 2), "initial_velocity")
     p = _field(initial_pressure, geo.centroid, (count,), "initial_pressure")
     if np.any(rho <= 0) or np.any(p <= 0):
@@ -817,6 +830,14 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             p_ref = max(p_ref, cond.pressure)
     scales = (rho_ref, p_ref, float(np.sqrt(g * p_ref / rho_ref)))
     boundary = _Boundary(geo, boundary_conditions, gas)
+    for idx, cond, tag in boundary.groups:
+        if isinstance(cond, SupersonicInflow):
+            c_in = np.sqrt(g * cond.pressure / cond.mass_density)
+            speed = float(np.hypot(*cond.prescribed_velocity))
+            if speed < c_in:
+                warnings.warn(f"SupersonicInflow {tag!r}: the given state is subsonic (Mach {speed / c_in:.3g}); a "
+                              "subsonic inlet fixes too much with every variable given (use SubsonicInflow)",
+                              RuntimeWarning, stacklevel=2)
     scheme = _Scheme(geo, boundary, gas, riemann_solver, bool(carbuncle_remedy), reconstruction, limiter, scales)
     U = _conserved(rho, vel[:, 0], vel[:, 1], p, g)
     out = [U.copy()]
@@ -871,4 +892,5 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                                     first_order_cells=int(geo.singular.sum()),
                                     extrapolated_inflow_edge_stages=scheme.extrapolated_inflow,
                                     clipped_inflow_edge_stages=boundary.clipped_inflow,
-                                    ignored_outflow_pressure_edge_stages=sum(boundary.ignored_outflow_pressure.values()))
+                                    ignored_outflow_pressure_edge_stages=sum(boundary.ignored_outflow_pressure.values()),
+                                    outflow_backflow_edge_stages=boundary.outflow_backflow)
