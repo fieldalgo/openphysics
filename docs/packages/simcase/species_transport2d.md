@@ -20,6 +20,8 @@ reactor.summary()["balance"]["A"]["closure"]   # the species balance, per metre 
 Shipped example: [`species_tubular_reactor.json`](../../../examples/simcase/species_tubular_reactor.json), the series
 reactions A → B → C in a 100 mm × 5 mm tube at 1 mm/s, with a Danckwerts inlet (a mass transfer with k_m = u and the
 feed's bulk concentrations) and a natural outlet.
+Second example: [`species_channel_stokes_reactor.json`](../../../examples/simcase/species_channel_stokes_reactor.json),
+A + B → C in a 20 mm × 2 mm channel whose Stokes flow the document solves (the `flow` block below).
 
 ## Geometry and mesh
 
@@ -40,7 +42,9 @@ refused by name: the engine has no axisymmetric form.
   - optional `forward_orders` and `reverse_orders` (`{species: whole number}`); they may name any species,
     catalysts and products included;
   - optional `reaction_enthalpy` (the result then carries the reaction heat `heat_source_density`).
-- `advection_velocity: [x, y]`, a constant vector; without it the transport is diffusion only.
+- `advection_velocity: [x, y]`, a constant vector; without it (and without `flow`) the transport is diffusion only.
+- `flow: {...}`, a flow the document solves (see [The flow block](#the-flow-block)); not together with
+  `advection_velocity`.
 - `temperature`: required by an Arrhenius rate, otherwise reported as unused (`I-UNUSED-PROPERTY`).
 - Boundary maps, each keyed `{boundary: {species: ...}}`; a species–boundary pair is in at most one:
   - `prescribed_concentration`;
@@ -75,14 +79,65 @@ Without the orders, n is the default 2 and the same constant is accepted. An Arr
 follows the same rule. Orders above 3 in total, non-integer orders and an Arrhenius `temperature_exponent` other than
 0 are refused in documents; the Python API keeps them.
 
+## The flow block
+
+`flow` takes the keys and meanings of [`flow.stokes2d` and `flow.navier_stokes2d`](flow2d.md), as
+[`thermal.conjugate2d`](conjugate_heat.md) does:
+
+- `model`: `"flow.navier_stokes2d"` (the default) or `"flow.stokes2d"`;
+- `prescribed_velocity` (at least one boundary; a wall is `[0, 0] m/s`), `traction` and `body_force_density`.
+  A point two names share keeps the value of the name written first, so write the walls before an inlet;
+- a boundary no flow key names is stress-free (`I-DEFAULT-BOUNDARY` at `physics.<name>.flow.traction.<side>`).
+
+Every region's material gives `dynamic_viscosity` and, for Navier–Stokes, `mass_density`, each one constant.
+
+**The coupling is one way.** The concentration changes neither the density nor the viscosity. The flow is solved
+once, steady, before the species steps, also in a transient study. The region mesh is first split by flow2d's corner
+rule (a triangle whose three vertices carry a prescribed velocity is split at its centroid); the flow and the species
+are then solved on that same mesh.
+
+**The velocity at the outlet.** The transport uses the flow's own P2 velocity everywhere, also on the boundary: on an
+edge, u·n is quadratic between the two vertex values and the midpoint value. At a stress-free outlet this is the
+velocity the flow solve gives there; the species kind imposes none.
+
+**How far the discrete flow is from divergence-free.** Taylor–Hood P2/P1 makes div u_h orthogonal to the P1 pressure
+space, not zero in each element. The summary reports `flow.maximum_divergence_ratio`, the largest over the triangles
+of |div u_h| · h_T / U (|div u_h| at the edge midpoints, h_T the longest edge, U the largest |u_h|; U is global so
+that a no-slip wall does not divide by zero). The effect on the species: the equation is in the advective form, so
+the balance carries the term `divergence_term` = ∫ c div u_h dA, a false source or sink. The concentration is P1 on
+the pressure's mesh, so this integral vanishes to round-off, and the balance closure is unaffected; the local error
+does not vanish: each node's equation sees ∫ w c div u_h dA, which shrinks with the mesh. `flow.divergence_term_share`
+gives the term over the largest advective boundary flow, per species, and `flow.maximum_divergence_ratio_at` the
+centroid (x, y) of the triangle where the largest ratio sits. When the share is large, the flow's mass error matters
+for the species: refine the mesh near that place (the document's mesh controls there, or a smaller `element_size`), where
+the flow changes fastest, typically a corner where an inlet meets a wall.
+
+Further reports, not gates: the largest cell Péclet number (`maximum_cell_peclet_number`, on the solved flow), the
+outward volume flow per boundary, their sum `flow.net_volume_flow_per_depth` and its share of the largest boundary
+flow, the pressure range and gauge, the split triangles, and for Navier–Stokes the Newton residuals and iterations.
+
+Refusals of the flow are at `physics.<name>.flow`: a Navier–Stokes iteration that does not converge (`E-DOMAIN`,
+with its steps), a refusal of the flow solver, an unknown key or model, a boundary name. The flow's own Python
+warnings pass through unchanged.
+
+The shipped channel at 0.25 mm (2332 triangles, measured on 2026-12-22): the largest |div u_h|·h/U is 0.099, the net
+volume flow 1.3e-15 of the inlet flow, the divergence term 1.5e-16 to 2.8e-16 of the largest advective flow, the
+largest cell Péclet number 17 (SUPG), C below zero at 2 nodes (minimum −9.1e-5 mol/m^3). The largest ratio sits at
+(0.065, 1.86) mm, beside the corner where the inlet meets the top wall. The run takes 0.9 s on one thread
+(mesh, flow and species).
+
 ## Results
 
-`species.transport2d-result-v1`, field layout `species-transport2d-p1-v1`. `fields.npz` holds the mesh,
+`species.transport2d-result-v1`, field layout `species-transport2d-p1-v1` (with a `flow` block
+`species-transport2d-p1-taylor-hood-flow-v1`). `fields.npz` holds the mesh,
 `concentration` (species × nodes; in a transient run, times × species × nodes, the first the initial state),
 `reaction_rate_density` (reactions × nodes, mol/(m^3 s), of the last state) and, with an enthalpy,
 `heat_source_density` (W/m^3). The summary gives, per species, the engine's balance (diffusive and advective inflow
 per boundary, production, accumulation and the closure, per metre of depth), the minimum concentration and the count
 of negative nodes, the largest cell Péclet number, and the Newton iterations or the accepted and rejected steps.
+With a `flow` block, `fields.npz` also holds `edges`, the flow's `velocity` at the P2 degrees of freedom (nodes, then
+edge midpoints) and its `pressure` at the nodes, and the summary has a `flow` block with the reports above, so the
+flow that carried the species can be checked.
 
 **`W-INFLOW-NO-INLET`.** Where the velocity enters a boundary (u·n < 0) and a species has neither a prescribed
 concentration nor a mass transfer there, the document gets this warning at the boundary's
@@ -103,9 +158,20 @@ the solver). The tests are `tests/simcase/test_species_transport2d.py`. Measured
 | K5 | Unknown species, element imbalance, a temperature exponent, Arrhenius without temperature, an unknown boundary, a pair in two maps, volume sources, transient keys in a steady study, axisymmetric | refused by name | met |
 | K6 | An inflow side without an inlet value | `W-INFLOW-NO-INLET` in validate and run; none with inlet values | met |
 
+The `flow` block was added by amendment 1 (registered before its first run):
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| K2(d) | The channel: Stokes at 0.25 mm and at 1 mm (corner triangles split), Navier–Stokes at 0.25 mm | the flow bitwise equal to a `flow.stokes2d` / `flow.navier_stokes2d` run; the species bitwise equal to a direct engine call with that flow result | equal: met |
+| K5 | An unknown model or key, `flow` with `advection_velocity`, a missing viscosity or density, an unknown boundary, a boundary in two flow maps, no prescribed velocity | refused by name with its path | met |
+| Diagnostics | `I-DEFAULT-BOUNDARY` of the flow; a Navier–Stokes iteration that does not converge; an inlet without an inlet value | at `physics.<name>.flow…`; `E-DOMAIN` at `physics.<name>.flow`; `W-INFLOW-NO-INLET` in validate and run | met |
+| Fields | velocity, pressure and edges saved | equal to the flow result | met |
+| Example | The shipped channel | closure ≤ 1e-10 of the largest balance term | 1.95e-10 (A, B), 2.46e-10 (C): **registered, not met**. The closure is the Newton stopping residual (scaled 3.0e-11), not a defect of the balance |
+
 ## Limits
 
 - Constant values only: no position or time callbacks, no volume sources.
 - Integer orders up to 3 in total; Arrhenius with exponent 0.
-- A constant velocity only in this version.
+- A constant velocity, or a steady flow solved once by the `flow` block (one way: no concentration-dependent
+  density or viscosity, no transient flow). The multiphysics velocity port is not planned now.
 - One component, planar 2D. Headless (Python and the command line; Studio does not run it).
