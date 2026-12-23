@@ -107,6 +107,9 @@ def test_cyclotron_motion_over_a_thousand_turns():
     assert phase.max() <= 1e-10
     assert r.status[0] == "completed"
     assert r.step_resolution[0] == pytest.approx(dt, rel=1e-14)
+    assert r.step_velocity_change[0] == 0
+    pushed = charge(mesh, [0, 0.5, 0], [0.5, 0, 0], [0, 0.4], 8, electric_field=(0, 0.3, 0.4))
+    assert pushed.step_velocity_change[0] == pytest.approx(0.5 * 0.05, rel=1e-14)               # |E| dt with q/m = 1
     errors = [np.linalg.norm(charge(mesh, [0, 0.5, 0], [0.5, 0, 0], [0, 5.0], n, magnetic_flux_density=(0, 0, 1.0))
                              .position[-1, 0] - 0.5 * np.array([np.sin(5.0), np.cos(5.0), 0])) for n in (50, 100, 200)]
     assert orders(errors).min() >= 1.9
@@ -415,7 +418,7 @@ def test_paths_do_not_depend_on_the_other_particles():
             for name in ("position", "velocity"):
                 np.testing.assert_array_equal(getattr(some, name), getattr(whole, name)[:, part])
             for name in ("status", "end_time", "wall_tag", "reflection_count", "final_tetrahedron", "step_resolution",
-                         "maximum_reynolds_number"):
+                         "maximum_reynolds_number", "step_velocity_change"):
                 np.testing.assert_array_equal(getattr(some, name), getattr(whole, name)[part])
 
 

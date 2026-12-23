@@ -441,6 +441,7 @@ def test_refusals():
     for change, message in (
             (dict(position=[[0.5, 0.5, 0.5], [3.0, 0, 0]]), "outside the mesh; the first is 1"),
             (dict(position=[0.5, 0.5, 0.5]), "shape"), (dict(ray_direction=(0, 0, 0)), "ray 0 is zero"),
+            (dict(ray_direction=(0, 1e160, 0)), "ray 0 is too long"),
             (dict(ray_direction=(1.0, 0)), "ray_direction must have shape"),
             (dict(refractive_index=0.9), "at least 1"), (dict(refractive_index={"r0": 1.0}), "missing"),
             (dict(refractive_index={"r0": 1.0, "r1": 1.5, "x": 1.0}), "unknown"),
