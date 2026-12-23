@@ -146,6 +146,11 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   give one species a condition, nor both carry surface reactions (`ValueError`). Advective inflows and the inflow
   warning count each boundary edge once. Tags with a condition claim their edges first, then the others, fewer edges
   first; a tag left with no edge of its own is not listed in `advective_inflow`.
+- **A held boundary takes no other condition.** A prescribed concentration holds its nodes, so an
+  `inward_species_flux` or a `mass_transfer` of the same species on its edges, or a surface reaction there that
+  changes that species, would be ignored; each is a `ValueError` naming both tags, the species and the two
+  conditions, the same tag included (before, a flux 5 on a prescribed side left the field unchanged to the bit;
+  independent review, 2026-12-23). A surface reaction there that changes only other species is taken.
 - `species_transport_residual(mesh, *, concentration, ...)` returns the steady residual, its Jacobian and the free
   unknowns for a given state, for checks and for polishing a solution.
 
