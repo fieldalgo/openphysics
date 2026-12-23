@@ -938,9 +938,16 @@ def _checked(solid, plc, sizes, raw):
             raise Quality("orientation", b)
     regions = np.asarray([plc.bodies.index(n) for n in names])[regions]    # region i is plc.bodies[i]
     by_tag = {}
-    for tag, faces in zip(plc.tags, raw["facet_faces"]):
-        by_tag.setdefault(tag, []).append(np.asarray(faces, dtype=np.int64).reshape(-1, 3))
+    facet_pairs = solid["plc"].get("facet_pairs")       # cad_document_v16.md section 18.2.1, with --contact-pairs
+    pair_rows = {}
+    for k, (tag, faces) in enumerate(zip(plc.tags, raw["facet_faces"])):
+        faces = np.asarray(faces, dtype=np.int64).reshape(-1, 3)
+        by_tag.setdefault(tag, []).append(faces)
+        if facet_pairs is not None and tag.startswith("~"):
+            # each contact triangle carries the pair of faces of its facet, in the tag's row order
+            pair_rows.setdefault(tag, []).append(np.full(len(faces), -1 if facet_pairs[k] is None else facet_pairs[k]))
     by_tag = {t: np.concatenate(v) for t, v in by_tag.items()}
+    contact_pairs = {t: np.concatenate(v).astype(np.int64) for t, v in pair_rows.items()}
     plc_areas = plc.tag_areas()
     for tag, faces in by_tag.items():
         if not len(faces):
@@ -967,6 +974,7 @@ def _checked(solid, plc, sizes, raw):
     areas = {t: 0.5 * float(np.linalg.norm(np.cross(*(nodes_mm[f][:, k] - nodes_mm[f][:, 0] for k in (1, 2))), axis=1).sum())
              for t, f in by_tag.items()}
     return dict(nodes_m=nodes, tetrahedra=cells, regions=regions, bodies=list(plc.bodies), faces=by_tag,
+                **({} if facet_pairs is None else dict(contact_pairs=contact_pairs)),
                 volumes_mm3=body_volume, min_signed_volume_mm3=float(volumes.min()), areas_mm2=areas)
 
 
@@ -1191,15 +1199,25 @@ PART_CONDITIONS = {"electric": ("potential", "current"), "heat": THERMAL,
                    "structure": ("fixed", "displacement", "symmetry", "pressure", "force")}
 
 
-def no_triangle_refusal(doc, volume_mesh, parts):
+def no_triangle_refusal(doc, volume_mesh, parts, contacts=None):
     """CAD_MESH_UNSUPPORTED ``no_triangle`` (cad_document_v16.md section 11), or None: a condition of one of ``parts``
     (``PART_CONDITIONS``) whose face got no triangle of ``volume_mesh``. A face with an exposed area can get none (a
     very small face the mesher leaves without one), and a condition on it would act on nothing: the solve would
     fail without naming it. Checked after meshing, before the solve, in the document's order of conditions and
-    faces."""
+    faces. ``contacts`` (the reply's, with the contact pairs of cad_document_v16.md section 18.2.1): a face also
+    carries the contact triangles of the pairs it lies in."""
     kinds = {k for p in parts for k in PART_CONDITIONS.get(p, ())}
     faces = volume_mesh.get("boundary_faces", {})
-    carried = lambda face: bool(faces.get(face)) and len(base64.b64decode(faces[face])) > 0
+    carried_own = lambda face: bool(faces.get(face)) and len(base64.b64decode(faces[face])) > 0
+    paired = set()
+    rows = volume_mesh.get("contact_pairs", {})
+    for contact in contacts or []:
+        if contact["tag"] in rows:
+            present = set(np.frombuffer(base64.b64decode(rows[contact["tag"]]), dtype="<i4").tolist())
+            for k, pair in enumerate(contact.get("faces", [])):
+                if k in present:
+                    paired.update(pair)
+    carried = lambda face: carried_own(face) or face in paired
     for c in doc.get("conditions", []) if isinstance(doc, dict) else []:
         if c.get("kind", "fixed_temperature") not in kinds:
             continue
@@ -1211,7 +1229,7 @@ def no_triangle_refusal(doc, volume_mesh, parts):
     return None
 
 
-def prepare(doc, h_mm=None, curve_tolerance_mm=None, model=None, edge_points=False):
+def prepare(doc, h_mm=None, curve_tolerance_mm=None, model=None, edge_points=False, contact_pairs=False):
     """The checks before meshing that the mesh and heat routes share (cad_document_v6.md section 9):
     CAD_UNRESOLVED, the settings, the worker's --plc replay of ``doc`` (CAD_MESH_UNSUPPORTED and the
     document's own refusals), CAD_CONDITION_INTERFACE. ``model`` is the version 6 form whose sizes and
@@ -1231,7 +1249,8 @@ def prepare(doc, h_mm=None, curve_tolerance_mm=None, model=None, edge_points=Fal
         return None, _refused("CAD_MESHER", "Install meshloom with its compiled kernel to generate a mesh.")
     if not meshloom.kernel_available():
         return None, _refused("CAD_MESHER", "The compiled meshloom kernel is unavailable.")
-    solid = _replay_plc(doc, settings, **(dict(edge_points=True) if edge_points else {}))
+    solid = _replay_plc(doc, settings, **(dict(edge_points=True) if edge_points else {}),
+                        **(dict(contact_pairs=True) if contact_pairs else {}))
     if not solid["ok"]:
         return None, solid
     refusal = interface_refusal(model, solid)
@@ -1262,7 +1281,9 @@ def _identity(prepared):
     versions = dict(cad_kernel=solid["kernel_commit"], cad_protocol=solid["protocol"],
                     plc=solid["plc"].get("version", 1), adapter=ADAPTER_VERSION,
                     meshloom=meshloom.__version__, meshloom_kernel=meshloom.kernel_version())
-    return dict(versions=versions, settings=settings, plc=solid["plc"], sizes=_size_inputs(prepared["doc"])), versions
+    # the contact pairs (cad_document_v16.md section 18.2.1) do not change the mesh and stay out of its key
+    plc = {k: v for k, v in solid["plc"].items() if k != "facet_pairs"}
+    return dict(versions=versions, settings=settings, plc=plc, sizes=_size_inputs(prepared["doc"])), versions
 
 
 def mesh_key(prepared):
@@ -1311,6 +1332,8 @@ def _pack_mesh(mesh, solid, key):
                                  regions=pack(mesh["regions"], "<u4"), region_names=bodies,
                                  boundary_faces={t: pack(f, "<u4") for t, f in mesh["faces"].items()},
                                  volumes_mm3=mesh["volumes_mm3"],
+                                 **({} if "contact_pairs" not in mesh else dict(contact_pairs={
+                                     t: pack(v, "<i4") for t, v in mesh["contact_pairs"].items()})),
                                  **({} if "edge_points" not in mesh else dict(edge_points=dict(
                                      edges=pack(mesh["edge_points"]["edges"], "<u4"),
                                      points_m=pack(mesh["edge_points"]["points_m"], "<f8"),
@@ -1325,6 +1348,8 @@ def unpack_mesh(volume_mesh):
                 regions=arr(volume_mesh["regions"], "<u4").astype(np.int64), bodies=list(volume_mesh["region_names"]),
                 faces={t: arr(f, "<u4").astype(np.int64).reshape(-1, 3) for t, f in volume_mesh["boundary_faces"].items()},
                 volumes_mm3=volume_mesh["volumes_mm3"],
+                **({} if "contact_pairs" not in volume_mesh else dict(contact_pairs={
+                    t: arr(v, "<i4").astype(np.int64) for t, v in volume_mesh["contact_pairs"].items()})),
                 **({} if "edge_points" not in volume_mesh else dict(edge_points=dict(
                     edges=arr(volume_mesh["edge_points"]["edges"], "<u4").astype(np.int64).reshape(-1, 2),
                     points_m=arr(volume_mesh["edge_points"]["points_m"], "<f8").reshape(-1, 3),
@@ -1421,7 +1446,9 @@ def mesh(prepared, *, jobs, solve=None, fresh=False, listed=None):
     metadata = dict(key=key, versions=versions, settings=settings, estimate=estimate)
     owner = "cad-mesh-" + key
     with _lock:
-        if key in _cache and not fresh:
+        # a mesh kept without its contact pairs does not serve a replay that has them (section 18.2.1): made again
+        if key in _cache and not fresh and ("facet_pairs" not in solid["plc"]
+                                            or "contact_pairs" in _cache[key]["volume_mesh"]):
             _cache.move_to_end(key)
             return dict(**_cache[key], reused=True, **metadata)
         if not jobs.claim_slot(owner):

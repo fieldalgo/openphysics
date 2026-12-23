@@ -354,7 +354,7 @@ def bodies_refusal(study):
                 params=dict(reason="not_built", study=study["id"]))
 
 
-def check_study(doc, study, h_mm=None, curve_tolerance_mm=None, edge_points=False):
+def check_study(doc, study, h_mm=None, curve_tolerance_mm=None, edge_points=False, contact_pairs=False):
     """``check`` for a heat or electric study, or ``{"kind": "steady_heat"}`` (the steady heat of the
     thermal conditions, which a thermo_structural study without ``heat`` solves)."""
     kind = study["kind"]
@@ -370,7 +370,8 @@ def check_study(doc, study, h_mm=None, curve_tolerance_mm=None, edge_points=Fals
     blocked = cad_heat.unresolved_refusal(thermal_view) if "thermal" in reads(kind) else None
     if blocked:
         return dict(refusal=blocked)
-    prepared, refusal = cad_mesh.prepare(doc, h_mm, curve_tolerance_mm, model=model, edge_points=edge_points)
+    prepared, refusal = cad_mesh.prepare(doc, h_mm, curve_tolerance_mm, model=model, edge_points=edge_points,
+                                         **(dict(contact_pairs=True) if contact_pairs else {}))
     if refusal:
         return dict(refusal=refusal)
     solid = prepared["solid"]
@@ -405,6 +406,11 @@ def check_study(doc, study, h_mm=None, curve_tolerance_mm=None, edge_points=Fals
 def timed(checked):
     """The study whose time grid a run steps through: a thermo_structural study's named heat study."""
     return checked.get("heat") or checked["study"]
+
+
+def listed_of_kind(checked):
+    """``listed_of`` for a structural study, else None."""
+    return listed_of(checked) if checked["study"]["kind"] in STRUCTURAL_KINDS else None
 
 
 def listed_of(checked):
@@ -826,6 +832,7 @@ class Mesh:
         self.nodes, self.cells = split["nodes_m"], split["tetrahedra"]
         self.regions, self.bodies, self.sides = split["regions"], split["bodies"], split["sides"]
         self.source = split["source"]                     # each node's number before the split
+        self.contact_pairs = built.get("contact_pairs", {})  # each contact triangle's pair of faces (v16 18.2.1)
         contact_tags = {c["tag"] for c in heat["contacts"]}
         self.contact_tags = contact_tags
         self.exposed = {t: tri for b in self.bodies for t, tri in self.sides.get(b, {}).items() if t not in contact_tags}
@@ -842,7 +849,7 @@ class Mesh:
                                                 region_names=self.bodies, boundary_faces={**self.exposed, **traces}))
         self.grads, self.vol = _gradients(self.nodes[self.cells])
 
-    def listed(self, bodies):
+    def listed(self, bodies, contact_faces=None):
         """The mesh of a study's elastic solve on the listed ``bodies`` only (cad_document_v16.md section 18.2): their
         tetrahedra, the nodes these use numbered again in their order, and ``whole`` each node's number here. A
         contact between two listed bodies stays a contact; one with an unlisted body is a free surface: it is in
@@ -868,6 +875,24 @@ class Mesh:
         for b in keep:
             out.sides[b] = {t: tri for t, tri in out.sides[b].items() if t not in self.contact_tags or inside(t)}
         out.exposed = {t: tri for b in keep for t, tri in out.sides[b].items() if t not in out.contact_tags}
+        if contact_faces:
+            # section 18.2.1: a contact triangle with a left-out body belongs to the listed body's face of its pair, and
+            # that face is exposed there for the study (its rows follow the tag's rows, as the split keeps them)
+            for name in list(out.free):
+                tag, b = name.rsplit("@", 1)
+                rows = self.contact_pairs.get(tag)
+                pairs = contact_faces.get(tag)
+                if rows is None or pairs is None:
+                    continue
+                side = 0 if pair(tag)[0] == b else 1
+                tri = out.free.pop(name)
+                for k in np.unique(rows):
+                    mine = tri[rows == k]
+                    if k < 0 or k >= len(pairs):
+                        out.free[f"{name}#{k}"] = mine                # a facet in no pair: free, as before
+                        continue
+                    face = pairs[k][side]
+                    out.exposed[face] = np.concatenate([out.exposed[face], mine]) if face in out.exposed else mine
         traces = {f"{t}@{b}": tri for b in keep for t, tri in out.sides[b].items()
                   if t in out.contact_tags and t not in self.bonded}
         traces.update(out.free)
@@ -1628,7 +1653,8 @@ def mesh_run(checked, jobs, fresh=False):
             return built
         # cad_document_v16.md section 11: a condition on a face the mesh gives no triangle, named before the solve
         parts = [part for part, _, _ in cad_parts.parts_of(model, checked["study"])]
-        refusal = cad_mesh.no_triangle_refusal(model, built["volume_mesh"], parts)
+        refusal = cad_mesh.no_triangle_refusal(model, built["volume_mesh"], parts,
+                                               prepared["solid"].get("contacts") if listed_of_kind(checked) else None)
         if refusal:
             return refusal
         split = cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))

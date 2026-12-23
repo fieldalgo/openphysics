@@ -418,3 +418,63 @@ def test_a_memory_limit_between_the_part_and_the_whole_refuses_only_the_unlisted
     assert cad_study.estimate(dict(doc, studies=[_part_study(1)]), "study99", 2.0)["ok"]
     record = cad_study.run(dict(doc, studies=[_part_study(1)]), "study99", 2.0, jobs=O.Jobs())
     assert record["ok"], record                           # and after meshing: the part's tetrahedra and nodes
+
+
+# ---- a face a left-out body covers (section 18.2.1), on a hand-made reply of the contact pairs ---------------------
+# The worker's --contact-pairs is not built yet. The reply here is the real one with the two keys of section 18.2.1
+# added the way the worker will give them: the bimetal has one contact with one pair of faces, so every contact facet
+# lies on pair 0 and the pair's area is the contact's.
+
+@pytest.fixture
+def pairs(monkeypatch):
+    from simcase.studio import cad_replay
+    real = cad_replay.replay
+
+    def replay(doc, *a, contact_pairs=False, **k):
+        out = real(doc, *a, **k)
+        if contact_pairs and out.get("ok", True) and "plc" in out:
+            plc = out["plc"]
+            plc["facet_pairs"] = [0 if t.startswith("~") else None for t in plc["tags"]]
+            for c in out.get("contacts", []):
+                c["pair_areas_mm2"] = [c["area_mm2"]] * len(c.get("faces", []))
+        return out
+    monkeypatch.setattr(cad_replay, "replay", replay)
+    monkeypatch.setattr(cad_structure, "CONTACT_PAIRS", True)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize("load", ["pressure", "force"])
+def test_a_load_on_a_face_a_left_out_body_covers_acts_on_it(native, built, pairs, order, load):
+    """Body3's end face lies wholly in its contact with body7, which the study leaves out: with the pairs it is exposed
+    for the study, and a pressure (or the same total force) on it compresses the part on its rollers exactly."""
+    p = 1e7
+    area = 600e-6                                        # the end face, 600 mm², from the contact's area
+    end = dict(id="bc4", kind="pressure", pa=p, faces=[PART + "end"], unresolved=[]) if load == "pressure" else \
+        dict(id="bc4", kind="force", fx=0, fy=0, fz=-p * area, faces=[PART + "end"], unresolved=[])
+    doc = dict(O.bimetal_cantilever(2.0, element_order=order), conditions=ROLLERS + [end], studies=[_part_study(order)])
+    record = cad_study.run(doc, "study99", 2.0, jobs=O.Jobs())
+    assert record["ok"], record
+    record = record["record"]
+    assert PART + "end" in record["field"]["boundary_faces"]
+    coef, misfit = _affine(_points(record["field"]), _unpack(record["field"]["displacement_m"], "<f8").reshape(-1, 3))
+    assert misfit <= 1e-12
+    assert np.abs(np.diag(coef[:3]) - np.array([NU, NU, -1.0]) * p / E).max() <= 1e-9 * p / E
+
+
+def test_the_pairs_stay_out_of_the_mesh_key_and_a_mesh_kept_without_them_is_made_again(native, built, pairs,
+                                                                                    monkeypatch):
+    from collections import OrderedDict
+    from simcase.studio import cad_mesh as M
+    monkeypatch.setattr(M, "_cache", OrderedDict())                # no mesh kept by an earlier test
+    doc = dict(O.bimetal_cantilever(2.0, element_order=1), conditions=ROLLERS, studies=[_part_study(1)])
+    plain, _ = M.prepare(doc, 2.0)
+    paired, _ = M.prepare(doc, 2.0, contact_pairs=True)
+    assert "facet_pairs" in paired["solid"]["plc"] and "facet_pairs" not in plain["solid"]["plc"]
+    assert M.mesh_key(plain)[0] == M.mesh_key(paired)[0]
+    first = M.mesh(plain, jobs=O.Jobs())
+    assert "contact_pairs" not in first["volume_mesh"]
+    second = M.mesh(paired, jobs=O.Jobs())
+    assert not second["reused"] and "contact_pairs" in second["volume_mesh"]
+    rows = M.unpack_mesh(second["volume_mesh"])["contact_pairs"]["~body3|body7"]
+    assert len(rows) == len(M.unpack_mesh(second["volume_mesh"])["faces"]["~body3|body7"]) and set(rows.tolist()) == {0}
+    assert M.mesh(paired, jobs=O.Jobs())["reused"] and M.mesh(plain, jobs=O.Jobs())["reused"]
