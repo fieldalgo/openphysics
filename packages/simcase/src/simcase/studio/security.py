@@ -52,16 +52,30 @@ MAGNETICS2D_BODY_ROUTES = frozenset({"/api/magnetics2d/run", "/api/magnetics2d/c
 SHELL_BODY_ROUTES = frozenset({"/api/shell/run", "/api/shell/check"})
 #: the 2D physics routes that read a body (``physics2d_runs``)
 PHYSICS2D_BODY_ROUTES = frozenset({"/api/physics2d/run", "/api/physics2d/check"})
+#: the 3D frames routes and the form conversion that read a body (``frame_runs``, ``form_api``), under their own
+#: larger cap: a frame at Studio's run bound (23,000 members) and a unit switch of its values (up to 100,000 items)
+#: are several megabytes; the form conversion's own limit is the same
+FRAME_BODY_ROUTES = frozenset({"/api/frame/run", "/api/frame/check", "/api/form/convert"})
+FRAME_BODY_BYTES = 32_000_000
 _MODEL3D_RUN_BODY = re.compile(r"/api/model3d/runs/[^/]+/(?:cut|probe)")
 _DIGITS = re.compile(r"[0-9]{1,20}")  # ASCII only: str.isdigit() accepts "²", which int() refuses
 
 
-def _capped(path: str) -> bool:
-    """Whether a POST to this path is read under the body cap."""
-    return (path in OPTICAL_BODY_ROUTES or path in MODEL3D_BODY_ROUTES or path in MAGNETICS2D_BODY_ROUTES
+def _cap(path: str) -> int | None:
+    """The body cap of a POST to this path (bytes), or None when the path is not read under one."""
+    if path in FRAME_BODY_ROUTES:
+        return FRAME_BODY_BYTES
+    if (path in OPTICAL_BODY_ROUTES or path in MODEL3D_BODY_ROUTES or path in MAGNETICS2D_BODY_ROUTES
             or path in SHELL_BODY_ROUTES
             or path in PHYSICS2D_BODY_ROUTES
-            or _MODEL3D_RUN_BODY.fullmatch(path) is not None)
+            or _MODEL3D_RUN_BODY.fullmatch(path) is not None):
+        return OPTICAL_BODY_BYTES
+    return None
+
+
+def _capped(path: str) -> bool:
+    """Whether a POST to this path is read under a body cap (``_cap``)."""
+    return _cap(path) is not None
 
 
 def is_loopback(host: str) -> bool:
@@ -183,8 +197,9 @@ class StudioGuard:
             await self._refuse(send, *problem)
             return
         method = scope.get("method", "GET").upper()
-        if method == "POST" and _capped(scope.get("path") or ""):
-            body = await self._read_capped(headers, receive)
+        cap = _cap(scope.get("path") or "") if method == "POST" else None
+        if cap is not None:
+            body = await self._read_capped(headers, receive, cap)
             if isinstance(body, tuple):
                 await self._refuse(send, *body)
                 return
@@ -230,21 +245,21 @@ class StudioGuard:
             return 403, "Studio refuses state-changing requests from other web pages."
         return None
 
-    async def _read_capped(self, headers, receive):
+    async def _read_capped(self, headers, receive, cap=OPTICAL_BODY_BYTES):
         media = headers.get("content-type", "").split(";", 1)[0].strip().lower()
         if media != "application/json":
             return 415, "Studio requests require Content-Type: application/json."
         declared = headers.get("content-length")
-        if declared is not None and (not _DIGITS.fullmatch(declared.strip()) or int(declared) > OPTICAL_BODY_BYTES):
-            return 413, f"Studio request bodies are limited to {OPTICAL_BODY_BYTES} bytes."
+        if declared is not None and (not _DIGITS.fullmatch(declared.strip()) or int(declared) > cap):
+            return 413, f"Studio request bodies are limited to {cap} bytes."
         data = bytearray()
         while True:
             message = await receive()
             if message["type"] == "http.disconnect":
                 return 400, "The client disconnected before sending the request body."
             data.extend(message.get("body", b""))
-            if len(data) > OPTICAL_BODY_BYTES:
-                return 413, f"Studio request bodies are limited to {OPTICAL_BODY_BYTES} bytes."
+            if len(data) > cap:
+                return 413, f"Studio request bodies are limited to {cap} bytes."
             if not message.get("more_body", False):
                 return bytes(data)
 
