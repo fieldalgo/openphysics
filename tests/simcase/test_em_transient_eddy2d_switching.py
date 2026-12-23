@@ -39,9 +39,12 @@ def document(elements, time, winding=("e", "0"), turns=100) -> dict:
 
 
 def solve(doc, nx=64):
-    """The document on the engine tests' mesh; returns (result, document)."""
+    """The document on the engine tests' mesh; returns (result, its document)."""
     read = Document.from_dict(copy.deepcopy(doc))
-    return solve_transient_eddy2d(read, (solenoid_mesh(nx), {"background": "air", "winding": "air"})), read
+    before = list(read.diagnostics)
+    r = solve_transient_eddy2d(read, (solenoid_mesh(nx), {"background": "air", "winding": "air"}))
+    assert list(read.diagnostics) == before                                    # a run's findings are its result's
+    return r, r.doc
 
 
 def diode(positive, negative, threshold=None, on=ON) -> dict:
