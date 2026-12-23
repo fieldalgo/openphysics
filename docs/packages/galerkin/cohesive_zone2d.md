@@ -324,7 +324,18 @@ criterion L) has not been judged again.
 The least share of τ hardly matters: 0.03, 0.1 and 0.3 give the same result to every printed digit in the upper-arm run.
 
 A `RuntimeWarning` now names the load step that moves external work minus strain and dissipated energy by more than 10 % of the
-final dissipated energy (`WORK_BALANCE_WARNING`). In the registered DCB (n_t = 4 and 8) and ENF (n_t = 4 and 8) runs no step moves it by more than 0.014 %, and in the runs with one large reload step by at most 8.2 %, which the force and the damage survive. The step above moved it by 56 %.
+final dissipated energy (`WORK_BALANCE_WARNING`) and by more than 5 % of the largest external work so far
+(`WORK_BALANCE_WORK_SHARE`). In the registered DCB (n_t = 4 and 8) and ENF (n_t = 4 and 8) runs no step moves it by more than 0.014 %, and in the runs with one large reload step by at most 8.2 %, which the force and the damage survive. The step above moved it by 56 %.
+
+The second condition was added on 2026-12-23. A first step that already damages the interface moves the balance by exactly
+what it dissipates, however small it is: its trapezoidal work from the origin equals the strain energy. The force and the
+damage are right. One-step DCB paths to 0.03, 0.05 and 0.1 mm move it by 1.8, 2.6 and 4.97 % of the work and no longer
+warn; a step to 0.4 mm (73 %) and the two steps 0.2 and 0.4 mm (5.3 %) do. When the first step is the one, the text asks for
+a step that stays elastic first.
+
+Limit: the warning can miss a solution that left the loading path. Only one such run is known; it moved the balance by
+57 % of the work. A departure that moves it by less than 5 % of the work gives no warning. Compare the three energies
+yourself, or a run in smaller steps, where that matters.
 
 ## Limits
 
