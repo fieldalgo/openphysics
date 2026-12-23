@@ -46,6 +46,16 @@ div(sigma grad V + d/dt(eps0 eps_r grad V)) = 0,    E = -grad V
 stored_energy(t) + int joule_power dt = stored_energy(0+) + sum int V dQ
 ```
 
+**첫 순간의 금속.** 0번에서 금속은 유전체처럼 분극만 한 상태이고, 전하는 첫 걸음에 움직입니다. 그래서 두 출력은 처음에 쓸
+수 없습니다. 적분법과 상관없고, 실제로 쓰는 걸음이면 모두 그렇습니다.
+
+- 0번의 `joule_power`: 금속이 있는 모든 모델에서 그렇고, 떠 있는 금속도 마찬가지입니다. 손실과 위의 수지는 1번부터 더하세요.
+- 0번과 1번의 `current`: 금속에 닿은 도체에서 그렇습니다. 전체 전류는 `charge`의 차이로 구하세요.
+
+구리 0.5 mm와 `sigma = 1e-11 S/m`인 유전체 0.5 mm를 겹치고 100 V, 0.05 s 걸음으로 풀면, 구리 쪽 판의 전도 전류는 정상값에
+견주어 0번에서 4.5e18배, 1번에서 -256배(후진 Euler는 54배)이고 2번부터 맞습니다. 손실은 0번에서 정상값의 3.4e18배이고
+1번부터 맞습니다. 전위와 `charge`는 모든 번호에서 맞습니다. 경고는 나오지 않습니다.
+
 ### 시간 적분
 
 `time_integration="sdirk2"`(기본값)는 `gamma = 1 - 1/sqrt(2)`인 2단 대각 음해법입니다. 2차이고 L-안정이며 한 걸음
@@ -114,10 +124,10 @@ from galerkin.electroquasistatic3d import (solve_harmonic_electroquasistatic_3d,
 |---|---|---|
 | `electric_potential`, `electric_field` | `(N,)` V, `(T, d)` V/m, 복소 최댓값 | `(S, N)`, `(S, T, d)` |
 | `current_density` | `kappa E`, 전도와 변위의 합, A/m² | — |
-| `current` | 도체마다 물체로 넣는 전체 전류, A | **전도** 전류만, 도체마다 `(S,)` |
+| `current`(시간 해석에 금속이 있으면 0번과 1번 제외) | 도체마다 물체로 넣는 전체 전류, A | **전도** 전류만, 도체마다 `(S,)` |
 | `charge` | — | 도체마다 `time[0]` 직전부터 나른 전하, C |
 | `free_charge` | — | `(S, N)` C, 도체 절점은 0. 계면 절점에서 더하면 계면 전하 |
-| `joule_power` | 시간 평균 `1/2 int (sigma + omega eps0 Im eps_r) \|E\|²`, W | `int sigma \|E\|²`, `(S,)` |
+| `joule_power`(시간 해석에 금속이 있으면 0번 제외) | 시간 평균 `1/2 int (sigma + omega eps0 Im eps_r) \|E\|²`, W | `int sigma \|E\|²`, `(S,)` |
 | `stored_energy` | — | `1/2 int eps0 eps_r \|E\|²`, J |
 
 한 걸음 동안 도체의 평균 전체 전류는 `charge`의 차를 걸음으로 나눈 값입니다. 모든 도체가 나른 전하의 합은
