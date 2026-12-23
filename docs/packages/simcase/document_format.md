@@ -123,7 +123,7 @@ Then the requirements (`E-KEY-MISSING` at the missing path) and the defaults bel
 | tagged array | `{"unit": "s", "values": [0, 0.1, 0.3]}` | series (`study.time`, swept values) |
 | short list of at most 3 quantity strings | `["0 um", "0.11 um"]` | vectors (`position`, `traction`) |
 | component object | `{"x": "0 mm"}` | displacement components |
-| annotated value | `{"value": "4 J/(m^3 K)", "accept": {"W-MAGNITUDE": "manufactured solution"}}` | any quantity slot |
+| annotated value | `{"value": "4 J/(m^3 K)", "accept": {"W-MAGNITUDE": "manufactured solution"}}`; for a vector or an array around the whole value, `{"value": ["0 m/s^2", "-0.01 m/s^2"], "accept": {…}}` | any quantity slot |
 | bare number | `0.3`; a count `2` (never `2.0`) | dimensionless values and counts |
 | complex | `{"re": 4.0, "im": 0.04}`; `{"n": 3.48, "k": 0.01}` inside `refractive_index` | under exp(−iωt); a negative imaginary part is `E-GAIN` |
 
@@ -255,6 +255,10 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-BOUNDARY-LAYER-MESH` | an `acoustics.thermoviscous2d` document whose mesh does not resolve the boundary layers at the walls or where a wall meets a driven or open end, or the wavelength; at `mesh.element_size`, judged at the highest frequency before the solve; or, after it, a boundary whose mean velocity or end impedance is over 1 % from the one given ([thermoviscous acoustics](acoustics_thermoviscous2d.md#which-wall-model)) |
 | `W-WAVELENGTH-MESH` | an `em.driven3d` document whose elements are too long for the guided wave, so that the scattering parameters may be off by more than 0.05; at `mesh.element_size`, once the scattering matrix is solved ([driven guides](em_driven3d.md#is-the-mesh-fine-enough)) |
 | `W-CONTACT-LARGE-SLIDING` | a `mechanics.contact2d` result with small sliding in which a contact node moved farther along the surface than its master edge is long; at `physics.<name>.contact.<pair>` ([contact](mechanics_contact2d.md)) |
+| `W-ENGINE` | any run: a solver or a library under it gave a Python warning that has no code of its own; the message starts with its class |
+| `W-ROTOR-STEP` | an electric machine whose rotor turns by unequal steps on the sliding circle, so that induced voltages and currents can be wrong ([rotating machines](em_rotating_machine2d.md)) |
+| `W-LENGTH-SCALE` | a `mechanics.phase_field_fracture2d` document whose `length_scale` is more than ten times the body, as with a wrong unit ([fracture](mechanics_phase_field_fracture2d.md)) |
+| `W-STATIC-MODES` | an `em.modes2d` run whose wavelength is at a cutoff of the box, so that static solutions can appear among the modes |
 | `W-THIN-FILM` | a `flow.thin_film2d` result outside a limit of the film model or its mesh; the message starts with the code in `film_warnings` ([thin films](thin_film2d.md)) |
 | `W-BOUNDARY-LAYER-RANGE` | an `acoustics.thermoviscous2d` document with `"wall_model": "boundary_layer"` whose walls are within ten boundary layers of each other or as tightly curved; at `physics.<name>.wall_model` ([thermoviscous acoustics](acoustics_thermoviscous2d.md#which-wall-model)) |
 | `W-SECTOR-ODD-CELLS` | an `em.rotating_machine2d` or `em.rotating_machine_static2d` document in which a sector, or a gap between two, spans an odd number of cells, so that even a symmetric machine gets a false torque; at the layer's `sectors`, naming the sectors and the doubled `angular_divisions` ([cell diagonals](em_rotating_machine2d.md#cell-diagonals)) |
@@ -293,8 +297,11 @@ document errors (also unreadable JSON and a missing file), **3** refused only be
 
 Without `--strict` such a run ends with 0; the warnings are in `summary.json` under `diagnostics`.
 `simcase optimize --strict` and `simcase uncertainty --strict` follow the same rule: the model is checked before
-the first run, and a warning raised by any of the runs gives 3 at the end, with the result written. A warning that
-a solver prints as a plain Python warning, without a code, is not counted.
+the first run, and a warning raised by any of the runs gives 3 at the end, with the result written.
+
+A solver, or a library under it, can also give a plain Python warning. Each one a run meets becomes a diagnostic at
+`physics.<name>`, with its own code where there is one and `W-ENGINE` where there is none, so `--strict` counts it and
+`accept` can acknowledge it. Python shows it as well. Notices to programmers, such as `DeprecationWarning`, are left out.
 
 `DocumentError` and `GeometryError` take `(message, *, path=None, code="E-CONTRACT",
 diagnostics=())`. A refusal raised from one message, as every kind refusal is, prints exactly

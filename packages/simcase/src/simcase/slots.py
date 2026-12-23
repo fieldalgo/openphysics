@@ -817,6 +817,13 @@ def _validate(entries) -> None:
                 raise ValueError(f"slot {e['pattern']!r}: {e['quantity']} is not placed in documents or materials")
 
 
+def _annotatable(entry: dict) -> dict:
+    """Every value takes ``{"value": ..., "accept": {...}}``: a warning about it must have a place to be accepted."""
+    if entry["kind"] not in ("quantity", "material_property") or "AV" in entry.get("forms", ("AV",)):
+        return entry
+    return {**entry, "forms": [*entry["forms"], "AV"]}
+
+
 def generate() -> str:
     """The text of ``slot_table.json``: the shared slots and every built-in kind's (deterministic)."""
     from .registry import kinds
@@ -827,6 +834,7 @@ def generate() -> str:
             continue
         names[kind.name] = sorted(kind.types)
         entries += [{**e, "physics_kind": kind.name} for e in kind.slots]
+    entries = [_annotatable(e) for e in entries]
     _validate(entries)
     entries.sort(key=lambda e: (e["pattern"], e.get("physics_kind") or "", e["kind"]))
     lines = [json.dumps(e, sort_keys=True, ensure_ascii=False) for e in entries]
@@ -846,7 +854,7 @@ def table_for(kind) -> SlotTable:
     frozen = _frozen()
     entries = list(frozen["slots"])
     if kind is not None and kind.slots is not None and kind.name not in frozen["kinds"]:
-        added = [{**e, "physics_kind": kind.name} for e in kind.slots]
+        added = [_annotatable({**e, "physics_kind": kind.name}) for e in kind.slots]
         _validate(added)
         entries += added
     return SlotTable(entries, None if kind is None else kind.name)

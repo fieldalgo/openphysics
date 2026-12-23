@@ -13,7 +13,12 @@ from __future__ import annotations
 
 import copy
 import json
+import re
+import warnings
+from importlib import resources
+from pathlib import Path
 
+import galerkin
 import pytest
 
 from simcase import Document, examples
@@ -203,6 +208,117 @@ def test_a_multiphysics_run_follows_the_rule(tmp_path, capsys, monkeypatch):
     tree["physics"]["heat1"]["accept"] = {"W-ENERGY-BALANCE": REASON}
     got, summary = strict_run(tree, tmp_path / "accepted", "--strict")
     assert got == 0 and [d["acknowledged"] for d in warnings_in(summary)] == [REASON]
+
+
+# ----------------------------------------------------------------------------- engine warnings without a diagnostic
+
+class NewEngineWarning(UserWarning):
+    """A warning class no table names."""
+
+
+def warning_before(monkeypatch, module, name, raised):
+    solve = getattr(module, name)
+
+    def warned(*args, **kwargs):
+        for warning in raised:
+            warnings.warn(warning, stacklevel=2)
+        return solve(*args, **kwargs)
+    monkeypatch.setattr(module, name, warned)
+
+
+@pytest.mark.parametrize("raised, code, message", [
+    (NewEngineWarning("nobody knows this one"), "W-ENGINE", "NewEngineWarning: nobody knows this one"),
+    (RuntimeWarning("overflow encountered in multiply"), "W-ENGINE", "RuntimeWarning: overflow encountered in multiply")])
+def test_an_engine_warning_without_a_code_ends_strict_with_3(raised, code, message, tmp_path, capsys, monkeypatch):
+    """Nothing passes --strict silently: a warning no kind and no table knows is W-ENGINE, and accept takes it."""
+    from galerkin import thin_film as engine
+    monkeypatch.setattr(engine, "_warn", lambda *a, **k: None)                          # only the one below
+    warning_before(monkeypatch, engine, "solve_squeeze_film", [raised, raised])
+    tree = film_document()
+    entry(tree)["frequency"] = "10 kHz"
+    with pytest.warns(type(raised), match=str(raised)):                                 # still a Python warning too
+        got, summary = strict_run(tree, tmp_path / "plain", "--strict")
+    assert got == 3 and code in capsys.readouterr().err
+    assert [(d["code"], d["path"], d["message"]) for d in warnings_in(summary)] == [(code, "physics.f", message)]
+    entry(tree)["accept"] = {code: REASON}
+    with pytest.warns(type(raised)):
+        got, summary = strict_run(tree, tmp_path / "accepted", "--strict")
+    assert got == 0 and [d["acknowledged"] for d in warnings_in(summary)] == [REASON]
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_an_engine_warning_in_a_multiphysics_run_is_at_its_physics(tmp_path, monkeypatch):
+    from simcase import thermal_regions
+    warning_before(monkeypatch, thermal_regions, "run_region_thermal", [NewEngineWarning("from the heat solve")])
+    tree = heated_slab(h=0.1)
+    got, summary = strict_run(tree, tmp_path / "plain", "--strict")
+    assert got == 3 and [(d["code"], d["path"]) for d in warnings_in(summary)] == [("W-ENGINE", "physics.heat1")]
+    tree["physics"]["heat1"]["accept"] = {"W-ENGINE": REASON}
+    assert strict_run(tree, tmp_path / "accepted", "--strict")[0] == 0
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_length_scale_in_the_wrong_unit_has_its_code(tmp_path):
+    tree = fracture.resolution_bar(0.3, 0.3)
+    entry(tree)["length_scale"] = "60 mm"                                               # a bar of 2 mm
+    got, summary = strict_run(tree, tmp_path / "plain", "--strict")
+    assert got == 3 and [d["code"] for d in warnings_in(summary)] == ["W-LENGTH-SCALE"]
+
+
+def test_every_engine_warning_class_a_run_can_reach_is_mapped():
+    """Each warning class of galerkin has a code, or is here with the reason that no document run raises it."""
+    from simcase.engine_warnings import CODES
+    elsewhere = {
+        "CircuitChatterWarning": "circuit_eddy_current: no document type",
+        "DegenerateModeWarning": "mode derivatives: no document asks for them; W-ENGINE if one does",
+        "HexDistortionWarning": "hexahedra: no document type",
+        "MissingInitialConcentrationWarning": "the kind refuses such a document (E-KEY-MISSING)",
+        "ParticipatingRadiationWarning": "the kind gives it one of four codes by its topic",
+        "RansExperimentalWarning": "rans: no document type"}
+    source = Path(galerkin.__file__).parent
+    classes = {name for path in source.rglob("*.py")
+               for name in re.findall(r"^class (\w+Warning)\(", path.read_text(encoding="utf-8"), re.M)}
+    assert classes == set(CODES) | set(elsewhere)
+    assert not set(CODES) & set(elsewhere)
+
+
+def test_a_notice_to_programmers_is_no_warning_of_the_run():
+    from simcase.engine_warnings import collecting
+    doc = Document.from_dict(film_document())
+    before = len(doc.diagnostics)
+    with pytest.warns(DeprecationWarning), collecting(doc):
+        warnings.warn("an old name", DeprecationWarning, stacklevel=1)
+    assert len(doc.diagnostics) == before
+
+
+# ----------------------------------------------------------------------------- a place to accept every value
+
+def test_a_vector_takes_accept_as_a_whole(tmp_path):
+    tree = buoyant_document()
+    weak = ["0 m/s^2", "-0.01 m/s^2"]
+    for value in (weak, {"unit": "m/s^2", "values": [0, -0.01]}):
+        entry(tree)["gravitational_acceleration"] = value
+        found = unacknowledged_warnings(Document.from_dict(copy.deepcopy(tree)).diagnostics)
+        assert [d.code for d in found] == ["W-MAGNITUDE"]
+        entry(tree)["gravitational_acceleration"] = {"value": value, "accept": {"W-MAGNITUDE": "nearly weightless"}}
+        doc = Document.from_dict(copy.deepcopy(tree))
+        assert unacknowledged_warnings(doc.diagnostics) == []
+        assert doc.si["physics"]["convection"]["gravitational_acceleration"] == [0.0, -0.01]
+    entry(tree)["accept"] = {"W-NON-BOUSSINESQ": REASON}
+    assert strict_run(tree, tmp_path / "run", "--strict")[0] == 0
+
+
+def test_a_component_object_takes_accept_as_a_whole():
+    tree = contact_document()
+    plain = Document.from_dict(copy.deepcopy(tree)).si["physics"]["indent"]["prescribed_displacement"]
+    held = entry(tree)["prescribed_displacement"]["bottom"]
+    entry(tree)["prescribed_displacement"]["bottom"] = {"value": held, "accept": {"W-MAGNITUDE": REASON}}
+    assert Document.from_dict(tree).si["physics"]["indent"]["prescribed_displacement"] == plain
+
+
+def test_every_quantity_slot_takes_an_accept():
+    slots = json.loads(resources.files("simcase").joinpath("slot_table.json").read_text(encoding="utf-8"))["slots"]
+    assert not [e["pattern"] for e in slots if e["kind"] in ("quantity", "material_property") and "AV" not in e["forms"]]
 
 
 # ----------------------------------------------------------------------------- optimize and uncertainty
