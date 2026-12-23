@@ -12,13 +12,15 @@ of the pre-registered validation (docs/packages/galerkin/cohesive_zone2d.md); th
 mesh, load-step and cohesive-length convergence is reported there, not run here.
 """
 import dataclasses
+import warnings
 
 import numpy as np
 import pytest
 
 import api_scan
 from galerkin.cohesive_zone2d import (CohesiveConvergenceError, CohesiveInterface2D, CohesiveLaw2D,
-                                      CohesiveZone2DResult, CONTACT_BAND, _parameters, solve_cohesive_zone_2d,
+                                      CohesiveZone2DResult, CONTACT_BAND, _parameters, _warn_of_work_defect,
+                                      solve_cohesive_zone_2d,
                                       split_mesh_at_interface)
 from galerkin.elasticity import solve_elasticity
 from galerkin.mesh import Mesh, rectangle_mesh
@@ -337,6 +339,31 @@ def test_a_dissipation_control_that_finds_no_path_ends_in_a_named_error(monkeypa
 def test_a_step_too_large_for_the_work_integral_warns():
     with pytest.warns(RuntimeWarning, match=r"load step \d+ .* smaller steps"):
         upper_arm([0.4e-3, 0.56e-3], length=20e-3)
+
+
+def test_a_first_step_that_damages_warns_only_when_it_is_large():
+    """From the origin the trapezoidal work is the strain energy, so the balance misses all that step dissipates."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        r = dcb([0.05e-3])[2]
+    left = r.external_work_per_depth[0] - r.strain_energy_per_depth[0] - r.dissipated_energy_per_depth[0]
+    assert r.dissipated_energy_per_depth[0] > 0
+    assert left == pytest.approx(-r.dissipated_energy_per_depth[0], rel=1e-6)
+    assert abs(left) < 0.05 * r.external_work_per_depth[0]
+    with pytest.warns(RuntimeWarning, match=r"load step 0 .* begin with a step that stays elastic"):
+        dcb([0.4e-3])
+
+
+@pytest.mark.parametrize("moved, warns", [(0.57, True), (0.051, True), (0.049, False), (0.005, False)])
+def test_the_work_balance_warning_needs_a_share_of_the_work(moved, warns):
+    """The second of three steps moves the balance by ``moved`` of the work so far, always over 10 % of the dissipated
+    energy. 0.57 is what the solver's step off the loading path moved before it was corrected."""
+    work, dissipated = np.array([1.0, 2.0, 3.0]), np.array([0.0, 0.02, 0.04])
+    strain = work - dissipated - 2.0 * moved * np.array([0, 1, 1])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _warn_of_work_defect([1e-4, 2e-4, 3e-4], work, strain, dissipated, 2)
+    assert [("load step 1 " in str(w.message), "elastic" in str(w.message)) for w in caught] == [(True, False)] * warns
 
 
 def test_convergence_error_names_the_step():
