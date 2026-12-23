@@ -281,3 +281,16 @@ def test_m22_held_out_reproductions():
         assert cases[name].disagreeing == ["A", "B"], (name, cases[name].disagreeing)
     b = next(c for c in cases["n3"].curves if c["name"] == "B")["disagreement"]
     assert cases["n3"].disagreeing == ["A", "B"] and b["probability"] < 0.01, b["probability"]
+
+
+def test_m17b_the_probe_judges_several_curves_too():
+    # the fit study's kink case (y = max(a, 1) x, seed 0) as two curves of five points: two standard errors below
+    # a = 1.009 the model is flat, so the probe fails and a has no interval
+    x = np.linspace(0.1, 1.0, 10)
+    y = 1.01 * x + np.random.default_rng(0).normal(0, 0.05, x.size)
+    curves = [curve(name, lambda p, xx=x[sl]: max(p["a"], 1.0) * xx, y[sl], 0.05)
+              for name, sl in (("A", slice(0, 5)), ("B", slice(5, 10)))]
+    result = fit({"parameters": [P("a", 0, 3, 1.5)], "curves": curves})
+    (a,) = result.parameters
+    assert result.status == "converged" and a["interval"] is None and "not determined" in a["flags"]
+    assert [q["verdict"] for q in result.identifiability["probe"]] == ["fail"]
