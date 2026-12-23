@@ -301,7 +301,7 @@ loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT
 documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-MESHER-MISSING` of `simcase validate`,
 `W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of
 `species.transport2d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
-`acoustics.thermoviscous2d`, `W-RESOLUTION`, `W-LENGTH-SCALE` and `W-LOAD-STEP` of `mechanics.phase_field_fracture2d`, and `W-FSI-INTERFACE-POWER` and
+`acoustics.thermoviscous2d`, `W-RESOLUTION`, `W-LENGTH-SCALE`, `W-LOAD-STEP` and `W-CRACK-CLOSING` of `mechanics.phase_field_fracture2d`, and `W-FSI-INTERFACE-POWER` and
 `I-FSI-THIN-SOLID` of `fsi.steady2d` and `fsi.transient2d`, among others added with their documents. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English. `I-CIRCLE-SIDES` of the region documents (a circle meshed with the fewest sides) and `I-CHECKED-AT-RUN` of `simcase validate` (a `thermal.phase_change2d` check that needs the mesh

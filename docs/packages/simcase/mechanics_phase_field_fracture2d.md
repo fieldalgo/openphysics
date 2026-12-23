@@ -141,8 +141,10 @@ The engine's warnings during the solve become diagnostics, each once: `W-RESOLUT
 `physics.<name>.load_factors` for the steps that leave coarse damaged triangles or whose largest damage driving
 forces lie in coarse triangles (a coarse crack tip carries a larger load), `W-LOAD-STEP` there for the steps in
 which the crack grew by more than 2 l while the load rose by more than 10 % (the crack path and length then depend
-on the step), and `W-LENGTH-SCALE` at `physics.<name>.length_scale` when l is above a quarter of the body's smaller
-extent.
+on the step), `W-LENGTH-SCALE` at `physics.<name>.length_scale` when l is above a quarter of the body's smaller extent, and
+`W-CRACK-CLOSING` at `physics.<name>.split` when a crack closes under compression with split `"none"` or
+`"volumetric-deviatoric"` (the reaction there is wrong; use `"spectral"`). They are kept also when the path stops,
+and `simcase run --strict` refuses a run that raised any of them unacknowledged.
 
 It then calls `solve_phase_field_fracture_2d` with E, ν, plane, Gc, l, the model and split, the displacements and
 tractions at factor 1, the load factors, the held damage and the optional keys. A document run and this direct

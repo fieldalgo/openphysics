@@ -48,6 +48,7 @@ from .mesh import Mesh
 
 __all__ = ["MODELS", "SPLITS", "RESOLUTION_LIMIT", "KKT_TOLERANCE", "PhaseFieldFracture2DResult",
            "PhaseFieldConvergenceError", "PhaseFieldResolutionWarning", "PhaseFieldLoadStepWarning",
+           "PhaseFieldCrackClosureWarning",
            "solve_phase_field_fracture_2d"]
 
 MODELS = ("AT1", "AT2")
@@ -81,13 +82,22 @@ SEPARATION_SHARE = 0.5
 #: crack, whose surface energy falls to about tanh(H / (2 l)) of Gc for AT2 (H the extent across the crack; 0.965 to
 #: 0.124 Gc at l/H = 0.25 to 4); a uniform state that does not localise is not affected
 LENGTH_SCALE_WARNING = 0.25
-#: a step that grows the crack by more than JUMP_LENGTH * l (its fracture-energy increase over Gc) while raising
-#: the load factor by more than JUMP_LOAD of its size warns: the crack path and length then depend on the load step
+#: a step that grows the crack by more than JUMP_LENGTH * l (the growth of the area with d >= 0.5 over the band's
+#: width there, 2 l ln 2 for AT2 and 4 l (1 - 1/sqrt 2) for AT1) while raising the load factor by more than JUMP_LOAD
+#: of its size warns: the crack path and length then depend on the load step. Diffuse damage below 0.5 (AT2 damages
+#: from zero load) does not count
 JUMP_LENGTH, JUMP_LOAD = 2.0, 0.1
 #: the elements whose damage driving force (1 - d) psi+ is at least this fraction of the largest are the ones a
 #: crack starts from; any of them longer than RESOLUTION_LIMIT * l warns after a step (a coarse crack tip carries
 #: a larger load, up to 34 % at 2 l, before any damage reaches 0.5)
 DRIVING_SHARE = 0.5
+#: split "none" or "volumetric-deviatoric": a step warns when at least this fraction of the broken area (triangles of
+#: mean d >= 0.9) is compressed across the crack (its smaller principal strain negative and larger in size than the
+#: larger one): those splits lose the contact of a closing crack
+CLOSURE_SHARE = 0.1
+#: ... and only where that compression exceeds this multiple of the largest principal strain of the intact body
+#: (triangles of mean d < 0.5)
+CLOSURE_STRAIN = 2.0
 #: a node at or above this damage cuts the body into pieces for the separation check of each piece
 PIECE_DAMAGE = 0.99
 #: active-set sweeps of one damage subproblem
@@ -109,6 +119,11 @@ _EPS = np.finfo(float).eps
 class PhaseFieldLoadStepWarning(UserWarning):
     """A load step in which the crack grew by more than JUMP_LENGTH * l while the load factor rose by more than
     JUMP_LOAD of its size: the crack path and length depend on the step."""
+
+
+class PhaseFieldCrackClosureWarning(UserWarning):
+    """Broken triangles (mean d >= 0.9) compressed across the crack with split "none" or "volumetric-deviatoric":
+    those splits do not carry the contact of a closing crack (none of its compression, or only the volumetric part)."""
 
 
 class PhaseFieldConvergenceError(RuntimeError):
@@ -395,6 +410,34 @@ def _holds_rigid_motions(p, members, fixed):
     xy = (p[n] - centre) / scale
     rigid = np.column_stack([k == 0, k == 1, np.where(k == 0, -xy[:, 1], xy[:, 0])]).astype(float)
     return bool(np.linalg.matrix_rank(rigid, tol=1e-10) == 3)
+
+
+def _drives_free_motion(p, members, fixed, load):
+    """Whether the nodal load on the nodes `members` does work on a rigid motion that their prescribed components
+    (`fixed`, node * 2 + component) leave free: the planar rigid motions projected on the null space of the held
+    components, against the load (relative 1e-9 of its size)."""
+    members = np.asarray(members, dtype=int)
+    f = load.reshape(-1, 2)[members]
+    size = float(np.abs(f).sum())
+    if size == 0:
+        return False
+    centre, scale = p[members].mean(axis=0), max(float(np.ptp(p[members], axis=0).max()), 1e-300)
+    xy = (p[members] - centre) / scale
+    modes = np.stack([np.column_stack([np.ones(len(members)), np.zeros(len(members))]),
+                      np.column_stack([np.zeros(len(members)), np.ones(len(members))]),
+                      np.column_stack([-xy[:, 1], xy[:, 0]])])                       # (3, n, 2)
+    fixed = np.asarray(fixed, dtype=int)
+    node, comp = fixed // 2, fixed % 2
+    where = {int(m): i for i, m in enumerate(members)}
+    rows = [modes[:, where[int(n)], int(c)] for n, c in zip(node, comp) if int(n) in where]
+    if rows:
+        _u, sv, vt = np.linalg.svd(np.array(rows), full_matrices=True)
+        rank = int(np.count_nonzero(sv > 1e-10 * max(sv.max(), 1e-300)))
+        free = vt[rank:]
+    else:
+        free = np.eye(3)
+    work = [abs(float(np.einsum("k,knc,nc->", c, modes, f))) for c in free]
+    return bool(work) and max(work) > 1e-9 * size
 
 
 def _check_supports(mesh, fixed):
@@ -741,23 +784,30 @@ def pieces_held_by_broken_nodes(cells, damage, supported, holds=None):
 
 def _separated_piece(body, d, state, fixed, load):
     """(nodes, share) of a piece under a traction held only through broken nodes whose residual stiffness carries more
-    than SEPARATION_SHARE of the energy of the piece and its band (k psi+ of the band over that energy; with k = 0 any
-    such piece), else None. A piece counts as held only when its prescribed components hold all its rigid motions."""
+    than SEPARATION_SHARE of the energy of the piece and its band (k psi+ of the band over that energy; with k = 0 the
+    share of k = 1e-6, and any such piece when its displacement solve failed, state None), else None. A piece counts as held when its prescribed components
+    hold all its rigid motions or the traction does no work on those they leave free."""
     supported = np.zeros(len(body.p), dtype=bool)
     supported[np.asarray(fixed, dtype=int) // 2] = True
     loaded = np.abs(load.reshape(-1, 2)).sum(axis=1) > 0
     density = None
     def held(members):
-        return _holds_rigid_motions(body.p, members, fixed)
+        # held when its prescribed components hold every rigid motion, or the traction drives none of those they
+        # leave free (a piece on rollers loaded across them is in equilibrium through the rollers)
+        return (_holds_rigid_motions(body.p, members, fixed)
+                or not _drives_free_motion(body.p, members, fixed, load))
     for nodes, cells, band in pieces_held_by_broken_nodes(body.t, d, supported, held):
         if not loaded[nodes].any():
             continue
-        if body.k == 0:
+        if body.k == 0 and state is None:    # the displacement solve failed: nothing holds the piece
             return len(nodes), 1.0
         if density is None:
             density = body.degradation(d) * state["psi_p"] + state["psi_m"]
         energy = float(body.area[cells] @ density[cells] + body.area[band] @ density[band])
-        share = body.k * float(body.area[band] @ state["psi_p"][band]) / energy if energy > 0 else 0.0
+        # with k = 0 the share the default residual stiffness would carry: a crack pressed shut (no psi+ in the
+        # band) holds the piece, one pulled open has no equilibrium
+        k = body.k if body.k > 0 else 1e-6
+        share = k * float(body.area[band] @ state["psi_p"][band]) / energy if energy > 0 else 0.0
         if share > SEPARATION_SHARE:
             return len(nodes), share
     return None
@@ -897,10 +947,14 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
         relaxed = _solve_d(body, np.zeros(len(body.t)), d, d, held_nodes, held_values)
     except _Failure:
         relaxed = d
-    fracture_before, s_before = body.fracture_energy(relaxed), 0.0
+    band_width = ell * (2 * np.log(2.0) if model == "AT2" else 4 * (1 - 1 / np.sqrt(2.0)))
+
+    def cracked_area(damage):
+        return float(body.area[damage[body.t].mean(axis=1) >= 0.5].sum())
+    fracture_before, s_before = cracked_area(relaxed), 0.0
     stats = _SCHEME_STATS
     stats.update(accepted=0, rejected=0, within_margin=0, displacement_solves=0)
-    notes = {PhaseFieldResolutionWarning: [], PhaseFieldLoadStepWarning: []}
+    notes = {PhaseFieldResolutionWarning: [], PhaseFieldLoadStepWarning: [], PhaseFieldCrackClosureWarning: []}
     try:
         for step, s in enumerate(factors):
             lower = d.copy()
@@ -1023,15 +1077,35 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
                 notes[PhaseFieldResolutionWarning].append(
                     (step, float(s), f"load factor {s:g}: " + "; ".join(coarse_parts) + "; refine the mesh where the "
                                      "crack starts and runs"))
-            fracture = body.fracture_energy(d)
-            grown = (fracture - fracture_before) / gc
+            fracture = cracked_area(d)
+            grown = (fracture - fracture_before) / band_width
             raised = abs(float(s) - s_before) > JUMP_LOAD * max(abs(float(s)), abs(s_before))
             if grown > JUMP_LENGTH * ell and raised:
                 notes[PhaseFieldLoadStepWarning].append(
-                    (step, float(s), f"load factor {s:g}: the crack grew by about {grown / ell:.3g} l (fracture energy "
-                                     f"over Gc) in one step from load factor {s_before:g}: the crack path and length then "
+                    (step, float(s), f"load factor {s:g}: the crack grew by about {grown / ell:.3g} l (damaged area "
+                                     f"over the band width) in one step from load factor {s_before:g}: the crack path and length then "
                                      "depend on the load step; load in smaller steps where the crack grows"))
             fracture_before, s_before = fracture, float(s)
+            if split != "spectral":
+                mean_d = d[body.t].mean(axis=1)
+                broken, intact = mean_d >= 0.9, mean_d < 0.5
+                if broken.any() and intact.any():
+                    e = body.strain(u)
+                    mean, radius = 0.5 * (e[:, 0] + e[:, 1]), np.hypot(0.5 * (e[:, 0] - e[:, 1]), 0.5 * e[:, 2])
+                    smaller, larger = mean - radius, mean + radius
+                    # compressed across the crack, and by more than CLOSURE_STRAIN times the largest principal strain of
+                    # the intact body: the band interpenetrates (it carries no compression); a broken band left after
+                    # a full break, unloaded, has small strains of either sign and is not counted
+                    scale = float(np.maximum(np.abs(smaller[intact]), np.abs(larger[intact])).max())
+                    closed = broken & (smaller < 0) & (-smaller > larger) & (-smaller > CLOSURE_STRAIN * scale)
+                    share = float(body.area[closed].sum() / body.area[broken].sum())
+                    if share >= CLOSURE_SHARE:
+                        notes[PhaseFieldCrackClosureWarning].append(
+                            (step, float(s), f"load factor {s:g}: {100 * share:.3g} % of the broken area (d >= 0.9) is "
+                                             f"compressed across the crack, and split {split!r} carries "
+                                             + ("none of that compression" if split == "none" else
+                                                "only its volumetric part")
+                                             + ": the contact of a closing crack is lost; use split='spectral'"))
             history["s"].append(float(s))
             history["u"].append(u.reshape(-1, 2).copy())
             history["d"].append(d.copy())
