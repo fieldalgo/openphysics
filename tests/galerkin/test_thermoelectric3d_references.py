@@ -257,9 +257,10 @@ def _block(n, m):
     return Mesh3D(grid.nodes, grid.tets, regions=side, region_names=["p", "n"], tagged_faces=grid.tagged_faces)
 
 
-def _reference_block(sk, n, m, element, means=False):
+def _reference_block(sk, n, m, element, means=False, storage=None):
     """scikit-fem's solution of the side-by-side block, S(T) at the quadrature points or (``means``) at the element
-    means: its values at the mesh nodes, and the current and the heat rates entering at the two ends."""
+    means: its values at the mesh nodes, and the current and the heat rates entering at the two ends.
+    ``storage`` (J/(m^3 K s), the previous nodal temperature) makes it one backward Euler interval (P1)."""
     from skfem.helpers import dot, grad
 
     mesh = _block(n, m)
@@ -280,6 +281,9 @@ def _reference_block(sk, n, m, element, means=False):
     sigma, k = np.where(p, 1e5, 5e4), np.where(p, 1.5, 3.)
     ones = np.ones((1, basis.X.shape[1]))
     electric, conduction = sk.asm(diffusion, basis, c=sigma*ones), sk.asm(diffusion, basis, c=k*ones) + robin
+    if storage is not None:
+        mass = storage[0]*sk.asm(sk.BilinearForm(lambda u, v, w: u*v), basis)
+        conduction, ambient = conduction + mass, ambient + mass@storage[1]
     for _ in range(100):
         value = t[mesh.tets].mean(axis=1)[:, None]*ones if means else np.asarray(basis.interpolate(t))
         s = np.where(p, 2e-4 + 4e-7*(value - 300.), -1.5e-4)
