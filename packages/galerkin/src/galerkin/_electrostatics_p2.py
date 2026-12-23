@@ -17,7 +17,7 @@ degree 3), so stiffness and load are exact for piecewise-constant coefficients.
 import numpy as np
 
 from .core.backend import is_live, namespace, scatter_add
-from .core.quadrature import triangle_product_rule
+from .core.quadrature import triangle_product_rule, triangle_symmetric_rule
 from ._p2_geometry import (CURVE_TOLERANCE, LOCAL_EDGES, P2Space, affine_geometry, basis, basis_gradients,
                            curve, curved_midpoints, edge_shape, element_nodes, iso_geometry, measure,
                            reference_gradients, space)
@@ -64,10 +64,12 @@ def centroid_basis_gradients(mesh, space_):
 
 
 def integration_basis_gradients(mesh, space_, axisymmetric):
-    """(T, Q) weights (times 2 pi r when axisymmetric) and (T, Q, 6, 2) P2 basis gradients at the points of the rule
-    that integrates the stiffness."""
+    """(T, Q) weights (times 2 pi r when axisymmetric) and (T, Q, 6, 2) P2 basis gradients at the points of a rule for
+    the product of two gradients: exact (degree 3 with r) on straight triangles, the stiffness's own rule on curved."""
     if space_.geometry is None:
-        grad, area, bary, weights, points = affine_geometry(mesh)
+        grad, area = affine_geometry(mesh)[:2]
+        bary, weights = triangle_symmetric_rule(4)
+        points = np.einsum("qa,tad->tqd", bary, np.asarray(mesh.nodes)[np.asarray(mesh.triangles)])
         return weights[None, :]*area[:, None]*_measure(points, axisymmetric), basis_gradients(grad, bary)
     bary, weights = triangle_product_rule()
     points, gradients, det = iso_geometry(space_.geometry, bary)
