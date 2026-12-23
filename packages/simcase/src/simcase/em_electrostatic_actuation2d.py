@@ -63,6 +63,8 @@ ALL_MOTIONS_NOTE = ("the limit when single-element motions count too, which no m
 RIPPLES_NOTE = ("short ripples are not judged on {edges} of {all} surface edges, which are near corners; the ripple limit was checked "
                 "against an independent reference in uniform states only")
 NO_RIPPLES_NOTE = "short ripples are not judged at all: all {all} surface edges are near corners"
+CORNER_NOTE = ("the field at a corner of a soft solid grows as the mesh is refined, so this limit can be too high (on the unsafe "
+               "side) by an unknown amount; halve the element size and compare, and do not use the limit when the two disagree")
 #: the pressure eps V^2/(2 gap^2) over Young's modulus above which the singular field at a corner matters for a soft solid
 SOFT = 1e-3
 _REFUSED = {
@@ -455,7 +457,14 @@ class ElectrostaticActuation2DRunResult:
         if self.surface_edge_over_gap > SURFACE_EDGE:
             found.append(f"elements at the surface are up to {self.surface_edge_over_gap:.2g} of the gap long (more than "
                          f"{SURFACE_EDGE:g})")
-        return MESH_NOTE.format(findings="; ".join(found)) if found else None
+        note = MESH_NOTE.format(findings="; ".join(found)) if found else None
+        if self.soft_with_corners:
+            note = CORNER_NOTE if note is None else f"{note}. {CORNER_NOTE[0].upper()}{CORNER_NOTE[1:]}"
+        return note
+
+    @property
+    def soft_with_corners(self) -> bool:
+        return bool(self.curve.surface_edges_near_corners) and self.pressure_over_modulus > SOFT
 
     @property
     def surface_edge_over_gap(self) -> float:
@@ -497,11 +506,10 @@ class ElectrostaticActuation2DRunResult:
                            f"the solid loses its stability at {limit:.6g} V{where}: another mode, such as surface ripples, "
                            "gives way before pull-in; the voltage maximum is not a safe limit"
                            + (f"; {note}" if note else "")))
-        if self.curve.surface_edges_near_corners and self.pressure_over_modulus > SOFT:
+        if self.soft_with_corners:
             add(Diagnostic("W-ACTUATION-CORNERS", path,
                            f"the surface has corners and the solid is soft (electric pressure over Young's modulus "
-                           f"{self.pressure_over_modulus:.2g}): the field at a corner grows as the mesh is refined, and the limit "
-                           "can keep falling with it; compare two meshes and do not use this limit when they disagree"))
+                           f"{self.pressure_over_modulus:.2g}): {CORNER_NOTE}"))
         for k, row in enumerate(self.voltage_rows()):
             at = f"{path}.{VOLTAGE}" + (f".values[{k}]" if isinstance(self.doc.si["physics"][name][VOLTAGE], (list, tuple,
                                                                                                           np.ndarray)) else "")
