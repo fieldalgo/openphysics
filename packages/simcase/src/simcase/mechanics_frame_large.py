@@ -493,13 +493,15 @@ def _engine_warnings(result):
 
 
 def _jumps(doc, result):
-    """``[(k, load factor, engine message)]`` of the engine's jump warnings, one per load factor (the first), k the
-    index in ``path.load_factors``."""
+    """``[(k, load factor, engine message, jumped)]`` of the engine's jump warnings, one per load factor, k the index
+    in ``path.load_factors``: jumped when the engine's secant check reports that the path jumped (its message), else
+    (the increment ratio alone: a jump, or a path that softens fast near a critical point) False and the ratio's
+    message."""
     factors = [float(v) for v in result.inputs.get("load_factors", ())]
     found = {}
     for what, k, message in _engine_warnings(result):
-        if what in ("rate", "secant") and k not in found:
-            found[k] = (k, factors[k], message)
+        if what in ("rate", "secant") and (k not in found or what == "secant" and not found[k][3]):
+            found[k] = (k, factors[k], message, what == "secant")
     return [found[k] for k in sorted(found)]
 
 
@@ -581,10 +583,15 @@ def _diagnostics(doc, result, path):
             f"{n:.6g} N at state {st}) and split into {count} element{'s' if count != 1 else ''} along "
             f"{'their' if len(run) > 1 else 'its'} straight run; galerkin.frame3d needs {needed} per member for a "
             f"buckling or limit load within 1 %; give subdivision_count {needed} or more")))
-    for k, lam, message in _jumps(doc, result):
+    for k, lam, message, jumped in _jumps(doc, result):
+        engine = message.split(": ", 1)[1]
         doc.diagnostics.append(Diagnostic("W-PATH-JUMP", f"{path}.path.load_factors[{k}]", (
             f"load factor {lam:.12g}: the converged state lies on another branch of the path: the step jumped "
-            f"(the engine: {message.split(': ', 1)[1]}); follow the path with control arc_length")))
+            f"(the engine: {engine}); follow the path with control arc_length" if jumped else
+            f"load factor {lam:.12g}: the step may have jumped to another branch of the path: its displacement "
+            "increment per unit load factor stands out against the previous step's, as after a jump, but also on "
+            "a path that softens fast near a critical point, and the engine's secant check found the step "
+            f"continuous (the engine: {engine}); compare with control arc_length")))
     points = result.critical_points()
     for what, k, message in _engine_warnings(result):
         if what == "indicators":
@@ -677,6 +684,14 @@ NOTES = {
         "step jumped past a limit point. Follow the path with control arc_length.",
         "하중 계수 {lam}(path.load_factors[{k}])에서 수렴한 상태는 경로의 다른 가지에 있습니다: 단계가 극한점을 건너 "
         "뛰었습니다. control arc_length로 경로를 따라가십시오."),
+    "possible_jump": (
+        "The step to load factor {lam} (path.load_factors[{k}]) may have jumped to another branch of the path: its "
+        "displacement per unit load factor stands out against the previous step's, but the engine's secant check "
+        "found it continuous; a path that softens fast near a critical point does the same. Compare with control "
+        "arc_length.",
+        "하중 계수 {lam}(path.load_factors[{k}])로 가는 단계는 경로의 다른 가지로 건너뛰었을 수 있습니다: 단위 하중 "
+        "계수당 변위가 앞 단계보다 두드러지지만, 엔진의 할선 검사는 이 단계를 연속으로 보았습니다. 임계점 가까이에서 빠르게 "
+        "물러지는 경로도 그렇습니다. control arc_length와 비교하십시오."),
 }
 
 
@@ -912,11 +927,12 @@ class FrameLargeRunResult:
                               "ko": NOTES["bifurcation"][1].format(**words)})
                 break
         jumps = _jumps(doc, self)
-        for k, value, _message in jumps:
+        for k, value, _message, jumped in jumps:
             words = dict(lam=f"{value:.12g}", k=k)
-            notes.append({"topic": "jump", "en": NOTES["jump"][0].format(**words),
-                          "ko": NOTES["jump"][1].format(**words)})
-        result["path_jumps"] = [{"index": k, **vo(value, "load_factor")} for k, value, _ in jumps]
+            topic = "jump" if jumped else "possible_jump"
+            notes.append({"topic": topic, "en": NOTES[topic][0].format(**words),
+                          "ko": NOTES[topic][1].format(**words)})
+        result["path_jumps"] = [{"index": k, **vo(value, "load_factor")} for k, value, *_ in jumps]
         result["notes"] = notes
         result["engine_warnings"] = list(s.warnings)
         reactions = {}
