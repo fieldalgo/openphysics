@@ -37,6 +37,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import splu
 
 from .mesh import Mesh
+from ._shared_edges import refuse_shared_edges
 from ._public import ResultSurface, refuse_text
 
 __all__ = ["FARADAY_CONSTANT", "MOLAR_GAS_CONSTANT", "Species", "ElectrodeReaction", "ElectrolyteBulk",
@@ -392,6 +393,12 @@ class _Assembler:
                 self.porous.append((name, tris, medium))
         self.f = FARADAY_CONSTANT / (MOLAR_GAS_CONSTANT * temperature)
         self.electrodes = electrodes
+        edges = lambda tag: geo.edges(tag)[0]
+        refuse_shared_edges(edges, "electrodes", tuple(electrodes))
+        refuse_shared_edges(edges, "inward_current_density", tuple(current_fluxes or {}))
+        refuse_shared_edges(edges, "outflow_boundaries", tuple(dict.fromkeys(outflow)))
+        for name in sorted({name for per in (fluxes or {}).values() for name in per}):
+            refuse_shared_edges(edges, f"inward_species_flux of {name!r}", tuple(tag for tag, per in fluxes.items() if name in per))
         names = [s.name for s in self.species]
         self.index = {n: i for i, n in enumerate(names)}
         S = len(self.species)

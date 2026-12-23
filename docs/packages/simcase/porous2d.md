@@ -52,14 +52,14 @@ There are two forms.
 | Key | Types | Form |
 |---|---|---|
 | `prescribed_pore_pressure` | all | `{tag: value}`: the drained boundaries |
-| `inward_volumetric_flux` | all | `{tag: value}`, positive into the body; a tag may not also have a prescribed pressure |
+| `inward_volumetric_flux` | all | `{tag: value}`, positive into the body; a tag may not also have a prescribed pressure. Boundaries that share mesh edges, such as a side and a selection on it, may not both have one |
 | `fluid_source_density` | all | `"1e-9 1/s"`, or `{region or "background": value}` on region documents (constant in time) |
 | `gravitational_acceleration` | all | `["0 m/s^2", "-9.81 m/s^2"]`, the gravity part of the Darcy flux; needs `fluid_mass_density` |
 | `element_order` | Darcy types | `1` (default) or `2` |
 | `initial_pore_pressure` | transient, Biot | a constant, default `0 Pa` |
 | `time_integration` | transient, Biot | `"bdf2"` (default: one backward-Euler step, then BDF2, on a uniform grid) or `"backward_euler"` |
 | `prescribed_displacement` | Biot | `{tag: {"x": value, "y": value}}`, at least one component per tag; the supports must hold both shifts and the rotation |
-| `traction` | Biot | `{tag: {"x": value, "y": value}}` (global components); on a component that the same tag prescribes, only a constant 0 |
+| `traction` | Biot | `{tag: {"x": value, "y": value}}` (global components); on a component that the same tag prescribes, only a constant 0. Boundaries that share mesh edges may not both have one |
 | `body_force_density` | Biot | `["0 N/m^3", "-18 kN/m^3"]` |
 | `plane` | Biot | `"strain"` (the default; plane stress and axisymmetric forms are refused) |
 

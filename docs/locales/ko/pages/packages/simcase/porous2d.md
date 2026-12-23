@@ -51,14 +51,14 @@
 | 키 | 형 | 형식 |
 |---|---|---|
 | `prescribed_pore_pressure` | 모두 | `{태그: 값}`, 배수 경계 |
-| `inward_volumetric_flux` | 모두 | `{태그: 값}`, 몸체로 들어가는 쪽이 양수. 한 태그에 지정 압력을 함께 줄 수 없음 |
+| `inward_volumetric_flux` | 모두 | `{태그: 값}`, 몸체로 들어가는 쪽이 양수. 한 태그에 지정 압력을 함께 줄 수 없음. 옆변과 그 위의 선택처럼 메시 변을 공유하는 경계에 함께 줄 수 없음 |
 | `fluid_source_density` | 모두 | `"1e-9 1/s"`, 또는 영역 문서에서 `{영역 또는 "background": 값}`(시간에 따라 일정) |
 | `gravitational_acceleration` | 모두 | `["0 m/s^2", "-9.81 m/s^2"]`, 다르시 유속의 중력 항. `fluid_mass_density`가 필요함 |
 | `element_order` | 다르시 형 | `1`(기본값) 또는 `2` |
 | `initial_pore_pressure` | 과도, Biot | 상수, 기본값 `0 Pa` |
 | `time_integration` | 과도, Biot | `"bdf2"`(기본값: 후진 오일러 한 단계 뒤 BDF2, 균일 격자) 또는 `"backward_euler"` |
 | `prescribed_displacement` | Biot | `{태그: {"x": 값, "y": 값}}`, 태그마다 성분 하나 이상. 지지가 두 방향 이동과 회전을 모두 막아야 함 |
-| `traction` | Biot | `{태그: {"x": 값, "y": 값}}`(전체 좌표 성분). 같은 태그가 지정한 성분에는 상수 0만 허용 |
+| `traction` | Biot | `{태그: {"x": 값, "y": 값}}`(전체 좌표 성분). 같은 태그가 지정한 성분에는 상수 0만 허용. 메시 변을 공유하는 경계에 함께 줄 수 없음 |
 | `body_force_density` | Biot | `["0 N/m^3", "-18 kN/m^3"]` |
 | `plane` | Biot | `"strain"`(기본값. 평면 응력과 축대칭 형식은 거부) |
 

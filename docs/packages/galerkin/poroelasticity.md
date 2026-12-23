@@ -33,7 +33,7 @@ As a document: [`mechanics.poroelasticity2d`](../simcase/porous2d.md).
 | `time`, `time_integration` | Increasing instants in s. `"bdf2"` (the default) takes one backward-Euler step, then BDF2, on a uniform grid. `"backward_euler"` accepts any grid. Data are sampled at the end of every step. |
 | `prescribed_displacement` | `{(tag, component 0 or 1): m or callback}`. A callback takes `(points)`, `(points, t)` or `(t)`. The supports must hold both shifts and the rotation, otherwise the solve is refused. |
 | `prescribed_pore_pressure` | `{tag: Pa or callback}`: the drained faces. |
-| `traction` | `{tag: (2,) Pa or callback (points, outward_normals[, t]) or (t)}`. A tag may not prescribe a displacement component and give a traction with that component, unless that traction component is a constant zero. |
+| `traction` | `{tag: (2,) Pa or callback (points, outward_normals[, t]) or (t)}`. A tag may not prescribe a displacement component and give a traction with that component, unless that traction component is a constant zero. The same holds for two tags on one edge, and two tags on one edge may not both have a traction. |
 | `inward_volumetric_flux` | `{tag: m/s or callback}`. A tag may not also have a prescribed pressure. Untagged edges are impermeable. |
 | `body_force_density` | `(2,)` N/m³ or a callback. The fluid weight in the flux comes from `fluid_mass_density` and `gravitational_acceleration`; the body force is separate. |
 | `fluid_source_density` | `Q_f` in 1/s: a scalar, a region table or a callback. |

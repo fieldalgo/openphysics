@@ -53,7 +53,7 @@ region the effective conductivity there.
 
 **Both types:**
 - `temperature`: required (it sets f = F/(R T)).
-- `electrodes: {boundary: reaction}`: one reaction per boundary. A reaction takes:
+- `electrodes: {boundary: reaction}`: one reaction per boundary. Boundaries that share mesh edges, such as a side and a selection on it, may not both have one. A reaction takes:
   - `exchange_current_density`: required;
   - `electrode_potential`: required on a boundary;
   - `kinetics`: `"butler-volmer"` or `"linear"`, required;
