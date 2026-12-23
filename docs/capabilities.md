@@ -72,6 +72,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Transient structural dynamics | 3D | transient | linear | `structural_transient3d` | `mechanics.transient3d` | no | [page](packages/simcase/mechanics_transient3d.md#validation) |
 | Response spectrum analysis | 3D | modal | linear | `response_spectrum3d` | Python only | no | [page](packages/galerkin/response_spectrum3d.md#validation) |
 | Assembly modes from reduced parts (Craig–Bampton) | 3D | modal | linear | `substructuring3d` | Python only | no | [page](packages/galerkin/substructuring3d.md#validation) |
+| Bolt preload, rigid and distributing links, point springs | 3D | steady | linear | `structural_connections3d` | Python only | no | [page](packages/galerkin/structural_connections3d.md#validation) |
 | Random base vibration | 3D | frequency | linear | `random_vibration3d` | Python only | no | [page](packages/galerkin/random_vibration3d.md#validation) |
 | Linear buckling | 3D | modal | linear | `buckling3d` | `mechanics.buckling3d` | no | [page](packages/simcase/mechanics_buckling3d.md#validation) |
 | Plasticity | 3D | steady (load steps) | nonlinear | `plasticity3d` | `mechanics.plasticity3d` | yes | [page](packages/simcase/mechanics_plasticity3d.md#validation) |

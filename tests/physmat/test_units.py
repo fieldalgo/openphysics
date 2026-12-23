@@ -1440,6 +1440,10 @@ FRAME_OUTPUT_ONLY = {"torsion_energy_fraction": "1", "mode_displacement": "1", "
 # (document).
 FRAME_DOCUMENT_MENUS = {"station_displacement": ("um", "mm", "m"), "station_rotation": ("rad", "mrad", "deg"),
                         "orientation_vector": ("1",), "station_count": ("1",)}
+# galerkin.structural_connections3d: point springs (the names of the frames' nodal springs) and pretension sections.
+CONNECTION_MENUS = {"translational_spring_stiffness": ("N/m", "N/mm", "kN/m", "kN/mm"),
+                    "rotational_spring_stiffness": ("N m", "kN m"), "axial_force": ("mN", "N", "kN"),
+                    "adjustment": ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil")}
 
 # The registry additions of galerkin.semiconductor (drift-diffusion inputs and outputs).
 SEMICONDUCTOR_MENUS = {
@@ -1598,7 +1602,7 @@ def test_r11_every_menu_equals_the_design_table():
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
               FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY,
-              APPLIED_FIELD_MENUS, CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS)
+              APPLIED_FIELD_MENUS, CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS, CONNECTION_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1618,7 +1622,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
-                       **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS}.items():
+                       **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS,
+                       **CONNECTION_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2180,7 +2185,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin's Chaboche and Drucker-Prager solvers take eight new quantities: 597 and 783 until then.
     for name in PLASTIC_MODELS_MENUS:
         assert units.quantity(name).places == (("api", "result") if name == "cohesion" else ("api",)), name
-    assert len(units._ENTRIES) == 605 and len(names) == 791
+    # galerkin.structural_connections3d adds the four bases of CONNECTION_MENUS: 605 and 791 until then.
+    assert units.quantity("axial_force").places == units.quantity("adjustment").places == ("api", "result")
+    assert len(units._ENTRIES) == 609 and len(names) == 795
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -11,6 +11,7 @@ Choose plane stress or plane strain and define displacement constraints and load
 - [3D loads and displacement constraints](../packages/galerkin/elasticity3d.md)
 - [Natural frequencies and mode shapes of a supported solid](../packages/galerkin/structural_modes3d.md)
 - [Modes of an assembly of reduced parts (Craig–Bampton)](../packages/galerkin/substructuring3d.md)
+- [Bolt preload, rigid and distributing links, point springs](../packages/galerkin/structural_connections3d.md)
 - [Displacement and stress under harmonic loading](../packages/galerkin/structural_harmonic3d.md)
 - [Response PSD and RMS under random base acceleration](../packages/galerkin/random_vibration3d.md)
 - [Peak response to a seismic or shock design spectrum (SRSS, CQC)](../packages/galerkin/response_spectrum3d.md)
