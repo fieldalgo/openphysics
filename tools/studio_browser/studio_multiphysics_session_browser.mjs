@@ -1277,7 +1277,13 @@ print(n)`;
   assert.equal(v4.after.keep, false);
   assert.deepEqual(v4.runs, ['Run 22', ...Array.from({length: 17}, (_, i) => `Run ${20 - i}`), 'Run 2', 'Run 1']);
 
-  assert.deepEqual(report.exceptions, []); assert.deepEqual(report.consoleErrors, []);
+  // the 3D frames page draws with WebGL. A browser without it (the hosted macOS runners) logs three.js's own message for
+  // each canvas; only that message, and only where a canvas gives no WebGL context, is reported apart, not failed
+  report.webgl = await page.eval("!!(document.createElement('canvas').getContext('webgl2'))");
+  const noWebgl = text => /^THREE\.WebGLRenderer: (A WebGL context could not be created|THREE\.WebGLRenderer: Error creating WebGL context)/.test(text);
+  report.webglMessages = report.webgl ? [] : report.consoleErrors.filter(noWebgl);
+  const consoleErrors = report.webgl ? report.consoleErrors : report.consoleErrors.filter(text => !noWebgl(text));
+  assert.deepEqual(report.exceptions, []); assert.deepEqual(consoleErrors, []);
   report.status = 'passed';
 } catch (error) {
   report.status = 'failed'; report.error = String(error?.stack || error);
