@@ -202,7 +202,7 @@ def test_s4_the_probe_uses_the_shape_functions_of_the_cell(order):
     for p in np.random.default_rng(4).uniform(0, 1, (200, 3)) * [4e-3, 3e-3, 2e-3]:
         found = heat3d_slice.probe(view.mesh.nodes, view.mesh.tets, values, p)
         got = view.nodal_at(int(view.mesh.cell[found.tetrahedron]), p, values)
-        assert got == pytest.approx(exact(p), rel=1e-12, abs=1e-12 * np.abs(values).max())
+        assert got == pytest.approx(exact(p), rel=1e-12, abs=1e-12 * float(np.abs(values).max()))
 
 
 @ORDERS
@@ -316,7 +316,7 @@ def test_s16_the_drawn_stress_is_the_corner_stress(client, runs, order):
                 if len(at):
                     seen += 1
                     want = np.float32(view.result.solid.corner_stress[cells[t], at[0], a, b])
-                    assert drawn[t, j] == pytest.approx(want, abs=1e-6 * np.abs(drawn).max())
+                    assert drawn[t, j] == pytest.approx(want, abs=1e-6 * float(np.abs(drawn).max()))
         assert seen >= 0.75 * len(ids)                          # the other corners lie between two corners of a cell
     record = floats(get(client, rid, "record")["surface"]["von_mises_stress"])
     assert record.max() == np.float32(get(client, rid, "values")["maximum_von_mises_stress_by_region"]["steel"]["value"])
