@@ -60,8 +60,8 @@ SIX = ("acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d,
        "mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d")   # N1: nine kinds; W1: thirteen
 
 
-def rigid(k):
-    return (f"Supports leave Component 1 free to move or turn in {k} independent way{'' if k == 1 else 's'}; "
+def rigid(k, motions):
+    return (f"Supports leave Component 1 free to move or turn in {k} independent way{'' if k == 1 else 's'} ({motions}); "
             "fix one face, or add rollers on three faces, normal to x, y and z.")
 
 
@@ -440,12 +440,12 @@ def test_r6_supports_that_free_a_motion_are_refused_by_the_check_and_the_run_bef
     before = counts()
     answer = checked(client, data)
     print(f"R6 {kind} {case}: check {answer}")
-    assert answer == {"ok": False, "refused": rigid(me.FREE[case]), "code": "E-CONTRACT",
+    assert answer == {"ok": False, "refused": rigid(*me.FREE[case]), "code": "E-CONTRACT",
                       "path": "physics.solid.supports"}
     assert counts() == before
     run_id, status = started(client, data)
     print(f"R6 {kind} {case}: run {status['status']} {status['error']}")
-    assert status["status"] == "error" and status["error"] == {"message": rigid(me.FREE[case]), "code": "E-CONTRACT"}
+    assert status["status"] == "error" and status["error"] == {"message": rigid(*me.FREE[case]), "code": "E-CONTRACT"}
     assert model3d_api.jobs.processes_started == before[0]
     assert solver_calls == []
 
@@ -455,7 +455,7 @@ def test_r6_a_mesh_not_kept_is_refused_after_the_mesh_step_before_the_solve(clie
     data = solid(me.card1(me.LOOSE[case]))
     first = model3d_api.jobs.processes_started
     _run, status = started(client, data)
-    assert status["status"] == "error" and status["error"]["message"] == rigid(me.FREE[case])
+    assert status["status"] == "error" and status["error"]["message"] == rigid(*me.FREE[case])
     assert model3d_api.jobs.processes_started == first + 1
     assert solver_calls == []
 

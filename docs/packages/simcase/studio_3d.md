@@ -366,9 +366,9 @@ heat keys, `supports` and `stress_free_temperature`.
   - *Poisson ratio must be between −1 and 0.5.*
   - Every other refusal reads in the engine's words.
 - **Supports that leave the body free.** The engine's sentence, with the component named as the tree
-  names it: *Supports leave Component 1 free to move or turn in 3 independent ways; fix one face, or
-  add rollers on three faces, normal to x, y and z.* The number is how many independent motions the
-  supports leave free; a separate body is named by its regions ("…, a separate body of Component 1,
+  names it: *Supports leave Component 1 free to move or turn in 3 independent ways (translation along
+  x and y; rotation about z); fix one face, or add rollers on three faces, normal to x, y and z.* The number is how
+  many independent motions the supports leave free, and the brackets name them; a separate body is named by its regions ("…, a separate body of Component 1,
   …"). The engine's check needs the mesh. Once the component's mesh
   is kept under the document's reuse key, the check route answers it on every edit, with no
   process (`simcase.check_thermoelastic3d_supports`). Otherwise Run refuses it after the mesh step
@@ -454,7 +454,9 @@ Studio writes its one physics entry as `physics.solid`.
   `displacement_magnitude` is the default. The record (`mechanics-elasticity3d-run-v1`) keeps `u` per
   surface node and the von Mises stress per surface triangle, with their ranges.
 - **Natural frequencies (`mechanics.modes3d`).** `supports` and `mode_count` (1 to 100); no loads. A document at
-  `element_order` 2 runs too; the views, the probe and the record then show its modes at the vertices. The
+  `element_order` 2 runs too; the views, the probe and the record then show its modes at the vertices.
+  [Components held one by one](mechanics_modes3d.md#holding-single-components) in an opened document are listed
+  in the tree as *Held components*, solved and kept; Studio does not add or edit them. The
   values list each mode's frequency (Hz) and relative residual, the close pairs and the total mass. A
   field answer (`surface`, `cut`, `probe`, the CSV exports) is of one mode: `mode`, 1 to the mode
   count, mode 1 when none is named. The fields are `mode_shape` (the vector), `mode_shape_magnitude`
