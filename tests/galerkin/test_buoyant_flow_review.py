@@ -250,3 +250,32 @@ def test_review_a_the_floor_never_ends_a_falling_iteration():
     error = np.abs(loud.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
     print(f"review: 1e-6 K at 300 K, Ra 1e5: velocity off by {error:.1e}, {loud.continuation[-1][1]} iterations")
     assert error <= 1e-7 and loud.stopped_at_rounding and not quiet.stopped_at_rounding
+
+
+def test_review_a_a_slow_phase_above_rounding_is_not_a_rounding_stop():
+    # Ra 1e5 at 300 K with 1e-10 K between the walls: after a slow early phase the own-scale residual fell by less
+    # than half in an iteration while the floored norm was at 1e-10, at 54 eps of the momentum terms (the floor admits
+    # 100); that read as stalled and Newton stopped, the velocity 0.24 off the same case at 0 K. A rounding stop now
+    # needs the residual within STOP_NOISE (4) eps of its terms; the stalled residual there is 0.15. Within
+    # 2 eps T0 / dT (2.7e-4 against 6.7e-4; the factor 2 is post hoc), and the warning states that resolution
+    loud, quiet = _strong_air_square(300.0, 1e-10), _strong_air_square(0.0, 1e-10)
+    error = np.abs(loud.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
+    resolved = np.finfo(float).eps * 300.0 / 1e-10
+    print(f"review: 1e-10 K at 300 K, Ra 1e5: velocity off by {error:.1e} (eps T0 / dT {resolved:.1e}), "
+          f"{loud.continuation[-1][1]} iterations")
+    assert error <= 2 * resolved and loud.stopped_at_rounding
+    assert any(w.startswith("rounding limits the resolution") and "resolved to about eps T0 / dT" in w
+               for w in loud.warnings)
+
+
+def test_review_a_a_stop_above_the_rounding_of_its_terms_says_how_far():
+    # 3e-12 K at 300 K (about 50 roundings of the level): Newton stops at 2.2 eps of its terms, above their rounding
+    # (0.1-0.25), and the velocity is 0.29 off the 0 K case, against eps T0 / dT = 2.2e-2. The warning says where it
+    # stopped and the resolution STOP_ERROR x eps T0 / dT (0.49), which covers the error
+    loud, quiet = _strong_air_square(300.0, 3e-12), _strong_air_square(0.0, 3e-12)
+    error = np.abs(loud.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
+    text = [w for w in loud.warnings if w.startswith("rounding limits the resolution")]
+    print(f"review: 3e-12 K at 300 K, Ra 1e5: velocity off by {error:.1e}; {text}")
+    assert len(text) == 1 and "Newton stopped with its residual at" in text[0]
+    stated = float(text[0].split("resolved only to about ")[1].split(" ")[0])
+    assert stated >= error

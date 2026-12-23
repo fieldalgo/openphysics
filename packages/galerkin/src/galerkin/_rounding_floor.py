@@ -61,19 +61,41 @@ def resolution(level, scale):
 
 #: a Newton iteration whose own-scale residual falls by less than this factor per iteration has stalled
 STALL_RATIO = 0.5
+#: a rounding stop needs every group still above the tolerance in its own scale within STOP_NOISE eps of its
+#: terms' absolute size (rounding_multiple). The floored norm alone admits FACTOR eps, far above the rows' rounding,
+#: and a slow Newton phase there is not rounding. Measured on an air square at 300 K (Ra 3e4-2e5, 1e-4 to 1e-12 K,
+#: Newton run on past every stop): the stalled residual is 0.1-0.25 eps of the terms in the momentum and heat rows,
+#: while the floored norm let a slow phase stop at 14 to 95 eps, the velocity then 0.13 to 1.4 off (against 1e-4 to
+#: 1e-3 at rounding)
+STOP_NOISE = 4.0
+#: once converged at rounding the velocity is resolved to about eps T0 / dT; a stop at a residual of x eps (x > 1)
+#: leaves it up to about STOP_ERROR x eps T0 / dT (measured: 6 to 9 x, for x from 0.4 to 95)
+STOP_ERROR = 10.0
 #: the outcomes of rounding_stop
 STOP_CONVERGED, STOP_ROUNDING = "converged", "rounding"
+
+
+def rounding_multiple(residual, absolute):
+    """max|residual| / (eps max(absolute)): how many roundings of its terms a group's residual is (0.0 for an empty
+    group, inf for a nonzero residual of terms that are all zero)."""
+    residual = np.asarray(residual)
+    if not residual.size:
+        return 0.0
+    r = float(np.max(np.abs(residual)))
+    a = float(np.finfo(float).eps) * float(np.max(absolute))
+    return r / a if a > 0 else (0.0 if r == 0 else float("inf"))
 
 
 def rounding_stop(own_history, tolerance, floored, last=False):
     """Whether a Newton iteration stops: STOP_CONVERGED, STOP_ROUNDING or None (go on).
 
     ``own_history`` holds the normalized residuals in the rows' own scale (no floor), the current one last;
-    ``floored`` whether the current residual passes the floor's test (the floored norm at or below the tolerance,
-    or a solver's own rounding test); ``last`` that no iteration is left. The floor accepts only a stalled
-    iteration, never ends a falling one: an iteration converges when its own residual reaches the tolerance, and
-    stops at rounding when it passes the floor's test and has stalled (the own residual above STALL_RATIO times the
-    previous one) or has no iteration left."""
+    ``floored`` whether the current residual is at the rounding of its terms (every group whose own-scale ratio is
+    above the tolerance has a rounding_multiple of at most STOP_NOISE; or a solver's own rounding test); ``last``
+    that no iteration is left. The floor accepts only a stalled iteration at rounding, never ends a falling one: an
+    iteration converges when its own residual reaches the tolerance, and stops at rounding when it is at the
+    rounding of its terms and has stalled (the own residual above STALL_RATIO times the previous one) or has no
+    iteration left."""
     own = float(own_history[-1])
     if own <= tolerance:
         return STOP_CONVERGED

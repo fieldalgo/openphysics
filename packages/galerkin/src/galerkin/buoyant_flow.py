@@ -41,7 +41,7 @@ from ._buoyant_flow_common import (TOLERANCE, NavierStokes, flow_warnings as _wa
 # the shared pieces under the names this module had (the tests of the steady engine replace or reuse them here)
 from ._buoyant_flow_common import INTERFACE, Part as _Part, part_mesh as _part_mesh  # noqa: F401
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._rounding_floor import STOP_ROUNDING, rounding_stop
+from ._rounding_floor import STOP_NOISE, STOP_ROUNDING, rounding_stop
 from .conjugate_heat import ConjugateHeatResult
 from .conjugate_heat import solve_conjugate_heat as _solve_heat   # renamed: the conjugation scan matches the word
 from .core.checks import finite_scalar, readonly_copy
@@ -135,10 +135,14 @@ def _newton(system, state, s, iterations):
     norm, vector, J = system.residual(u, pressure, multiplier, temperature, s, jacobian=True)
     history.append(norm)
     own = [system.own_norm]                       # the same residuals in the rows' own scale (no rounding floor)
+
+    def at_its_rounding():
+        # the floor's test, and the residual at the rounding of its terms (not only within the floor's FACTOR eps)
+        return norm <= TOLERANCE and system.rounding_multiple <= STOP_NOISE
     stop = None
     for it in range(iterations):
-        stop = rounding_stop(own, TOLERANCE, norm <= TOLERANCE)
-        if stop is not None:                      # the floor accepts a stalled iteration only, never a falling one
+        stop = rounding_stop(own, TOLERANCE, at_its_rounding())
+        if stop is not None:                      # the floor accepts a stalled iteration at rounding only
             break
         if it >= STALL_AFTER and norm > STALL_DROP * history[0]:
             break                                                  # stalled: the caller ramps gravity instead
@@ -155,8 +159,9 @@ def _newton(system, state, s, iterations):
         history.append(norm)
         own.append(system.own_norm)
     if stop is None:                              # no iteration left (or none possible): the floor's test decides
-        stop = rounding_stop(own, TOLERANCE, norm <= TOLERANCE, last=True)
+        stop = rounding_stop(own, TOLERANCE, at_its_rounding(), last=True)
     system.stopped_at_rounding = stop == STOP_ROUNDING
+    system.stop_rounding_multiple = system.rounding_multiple if system.stopped_at_rounding else 0.0
     return (u, pressure, multiplier, temperature), history, stop is not None
 
 

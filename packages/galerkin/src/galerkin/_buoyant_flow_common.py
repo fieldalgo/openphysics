@@ -11,7 +11,7 @@ from scipy.sparse.linalg import splu
 
 from . import _electrostatics_p2 as _p2
 from ._navier_stokes_common import NavierStokes
-from ._rounding_floor import FACTOR, WARN_EXCESS, at_rounding, floor_excess, floored_ratio
+from ._rounding_floor import FACTOR, STOP_ERROR, WARN_EXCESS, at_rounding, floor_excess, floored_ratio, rounding_multiple
 from ._conjugate_heat_common import (EDGE_POINTS, EDGE_WEIGHTS, exterior_mask, local_edges, per_triangle,
                                      prescribed_temperatures, source_values, supg_tau, tag_edges)
 from .conjugate_heat import region_submesh
@@ -598,8 +598,12 @@ class CoupledSystem:
             groups += [(f[0], f[1], a_u), (f[2], f[3], a_p)]
         groups.append((r_t[self.free_t], s_t[self.free_t], absolute_t))
         norm = max(floored_ratio(r, sc, a, tolerance) for r, sc, a in groups)
-        # the same in the rows' own scale, without the floor: what galerkin._rounding_floor.rounding_stop needs
-        self.own_norm = max(floored_ratio(r, sc, np.zeros(1), tolerance) for r, sc, _a in groups)
+        # the same in the rows' own scale, without the floor, and how many roundings of their terms the groups still
+        # above the tolerance there are: what galerkin._rounding_floor.rounding_stop needs
+        own = [floored_ratio(r, sc, np.zeros(1), tolerance) for r, sc, _a in groups]
+        self.own_norm = max(own)
+        self.rounding_multiple = max([rounding_multiple(r, a) for (r, _sc, a), o in zip(groups, own) if o > tolerance],
+                                     default=0.0)
         self.at_rounding = all(at_rounding(r, a) for r, _sc, a in groups)
         # measured at the default tolerance whatever the run's: the resolution rounding allows does not depend on it
         self.heat_floor_excess = floor_excess(s_t[self.free_t], absolute_t, TOLERANCE)
@@ -679,12 +683,20 @@ def flow_warnings(system, temperature, velocity=None):
         level = float(np.max(np.abs(temperature)))
         spread = float(np.ptp(temperature))
         resolved = np.finfo(float).eps * level / spread if spread > 0 else np.inf
+        # a stop above the rounding of the terms (rounding_multiple x > 1, the rounding itself is 0.1-0.25) leaves
+        # the velocity up to about STOP_ERROR x eps T0 / dT off: say so rather than the converged resolution
+        multiple = float(getattr(system, "stop_rounding_multiple", 0.0))
+        if multiple > 1.0:
+            accuracy = (f"Newton stopped with its residual at {multiple:.2g} eps of its terms, above their rounding, "
+                        f"so a difference is resolved only to about {STOP_ERROR * multiple * resolved:.1e} (eps T0 / "
+                        f"dT = {resolved:.1e} once converged) and the velocity can be wrong by that much")
+        else:
+            accuracy = (f"A difference is resolved to about eps T0 / dT = {resolved:.1e}, with or without "
+                        "convection, so the velocity is wrong by about that much")
         out.append(f"rounding limits the resolution: temperature differences of {spread:.2g} K at a level of "
                    f"{level:.6g} K are below the rounding of the heat rows (their floor is {excess:.2g} times their own "
-                   f"scale). A difference is resolved to about eps T0 / dT = {resolved:.1e}, with or without "
-                   "convection, so the velocity is wrong by about that much; solve with "
-                   "temperatures measured from a nearby level (T - T_ref) where the inputs allow it, or with "
-                   "larger differences")
+                   f"scale). {accuracy}; solve with temperatures measured from a nearby level (T - T_ref) where the "
+                   "inputs allow it, or with larger differences")
     rayleigh = {}
     g = float(np.linalg.norm(system.g))
     fl = system.fluid
