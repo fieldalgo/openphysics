@@ -123,6 +123,44 @@ def _barycentric(x, a, b, c):
     return np.stack([1 - v - w, v, w], axis=1)
 
 
+def _exterior_faces(tets):
+    """The triangles (F, 3) of tetrahedra (T, 4) that belong to one tetrahedron only: the exterior surface."""
+    faces = np.concatenate([tets[:, [1, 2, 3]], tets[:, [0, 2, 3]], tets[:, [0, 1, 3]], tets[:, [0, 1, 2]]])
+    key = np.sort(faces, axis=1)
+    _, first, counts = np.unique(key, axis=0, return_index=True, return_counts=True)
+    return faces[np.sort(first[counts == 1])].astype(np.int64)
+
+
+def segments_pierce(p0, p1, corners, depth=0.0):
+    """Whether each segment p0 -> p1 (K, 3) passes through its triangle corners (K, 3, 3) deeply: crossing the
+    triangle's plane inside the triangle (Moller-Trumbore), with both ends farther than depth times the triangle's
+    shortest edge from that plane and the crossing point farther than that from the triangle's sides. A segment in
+    the triangle's plane does not pierce it; nor does one that grazes it by the size of a contact penetration."""
+    a, b, c = corners[:, 0], corners[:, 1], corners[:, 2]
+    d = p1 - p0
+    e1, e2 = b - a, c - a
+    h = np.cross(d, e2)
+    det = np.einsum("ki,ki->k", e1, h)
+    scale = np.linalg.norm(d, axis=1)*np.linalg.norm(e1, axis=1)*np.linalg.norm(e2, axis=1)
+    ok = np.abs(det) > 1e-12*np.maximum(scale, 1e-300)
+    inv = np.where(ok, 1.0/np.where(ok, det, 1.0), 0.0)
+    sv = p0 - a
+    u = inv*np.einsum("ki,ki->k", sv, h)
+    q = np.cross(sv, e1)
+    v = inv*np.einsum("ki,ki->k", d, q)
+    t = inv*np.einsum("ki,ki->k", e2, q)
+    w = 1.0 - u - v
+    # the margin in length: depth times the shortest edge; the distance of the crossing point to each side is its
+    # barycentric weight times the height over that side
+    edge = np.stack([np.linalg.norm(c - b, axis=1), np.linalg.norm(e2, axis=1), np.linalg.norm(e1, axis=1)], axis=1)
+    twice_area = np.linalg.norm(np.cross(e1, e2), axis=1)
+    inset = np.min(np.stack([w, u, v], axis=1)*twice_area[:, None]/np.maximum(edge, 1e-300), axis=1)
+    normal = np.cross(e1, e2)/np.maximum(twice_area, 1e-300)[:, None]
+    ends = np.minimum(np.abs(np.einsum("ki,ki->k", p0 - a, normal)), np.abs(np.einsum("ki,ki->k", p1 - a, normal)))
+    margin = depth*np.min(edge, axis=1)
+    return ok & (t > 0) & (t < 1) & (np.minimum(np.minimum(u, v), w) > 0) & (inset > margin) & (ends > margin)
+
+
 class _Tag:
     """The triangles of one face tag: outward-wound (F, 3), its edges, rim and vertex incidence."""
 
@@ -297,11 +335,47 @@ class PairContact:
         _, label = connected_components(graph, directed=False)
         element_label = label[tets[:, 0]]
         self.body_tets = {name: tets[np.isin(element_label, np.unique(label[tag.nodes]))] for name, tag in tags.items()}
+        #: the exterior triangles of each tag's body, for the crossing check
+        self.body_faces = {name: _exterior_faces(body) for name, body in self.body_tets.items()}
         self.searches = 0
         self.skin_checks = 0
         self._cache = None
         self.initial_reach = max(float(np.max(np.linalg.norm(x[t.edges[:, 0]] - x[t.edges[:, 1]], axis=1)))
                                  for t in tags.values())
+
+    def crossings(self, x, status):
+        """Per pass, the number of edges of its slave tag that pierce an exterior triangle of the master tag's body at
+        x (N, 3) with no formed pair at either end (status per slot): bodies passing through each other between their
+        nodes, which node-to-face contact does not see (no edge-to-edge contact). The whole exterior of that body
+        counts, not only the master tag: an edge parallel to the tag (two crossing beams) enters through the sides.
+        A node formed against the other face makes its own edges cross that face by its small penetration; those
+        edges are not counted, nor are crossings shallower than FIRST_DEPTH of the face (a contact penetration, or
+        a face bulging past the other's rim)."""
+        out = []
+        for (slave, master), sl in zip(self.passes, self.slices):
+            edges, tri = self.tags[slave].edges, self.body_faces[master]
+            formed = np.zeros(self.n, dtype=bool)
+            formed[self.node[sl][status[sl] == PAIRED]] = True
+            edges = edges[~(formed[edges[:, 0]] | formed[edges[:, 1]])]
+            if not len(edges):
+                out.append(0)
+                continue
+            p0, p1 = x[edges[:, 0]], x[edges[:, 1]]
+            # an edge that meets a triangle has its midpoint within half its length of that triangle's box; only the
+            # triangles whose box meets the box of all the edges can be met
+            half = 0.5*float(np.max(np.linalg.norm(p1 - p0, axis=1)))
+            corners = x[tri]
+            near = np.all(corners.max(axis=1) >= np.minimum(p0, p1).min(axis=0) - half, axis=1) & \
+                np.all(corners.min(axis=1) <= np.maximum(p0, p1).max(axis=0) + half, axis=1)
+            if not near.any():
+                out.append(0)
+                continue
+            tri = tri[near]
+            lo, hi = boxes_of_triangles(x, tri, inflation=half)
+            box, edge = points_in_boxes(0.5*(p0 + p1), lo, hi)
+            hit = segments_pierce(p0[edge], p1[edge], x[tri[box]], FIRST_DEPTH)
+            out.append(int(np.unique(edge[hit]).size))
+        return out
 
     def inside_other_body(self, x):
         """Per slot, whether its node lies in a closed element of the master tag's body at x (N, 3)."""

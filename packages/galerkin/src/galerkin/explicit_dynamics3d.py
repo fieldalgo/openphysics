@@ -37,7 +37,7 @@ from . import _pair_contact
 from ._explicit_plasticity import J2Plasticity, LinearHardening, TabularHardening, VoceHardening
 from .mesh3d import Mesh3D
 
-__all__ = ["ArtificialViscosity", "ContactResolutionWarning", "ContactStepWarning", "EnergyBalanceWarning", "ENERGY_BALANCE_LEVEL", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
+__all__ = ["ArtificialViscosity", "ContactResolutionWarning", "ContactStepWarning", "EdgeCrossingWarning", "EnergyBalanceWarning", "ENERGY_BALANCE_LEVEL", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
            "LinearHardening", "RigidPlane3D", "RigidSphere3D", "SurfacePair3D", "TabularHardening", "VoceHardening",
            "PairResolutionWarning", "PlasticLockingWarning", "contact_step_cap", "solve_explicit_dynamics_3d"]
 
@@ -478,6 +478,23 @@ def _patch_peaks(peaks, touch, faces_on, pairs, pstate, t):
     return out
 
 
+def _warn_crossings(times, counts, pairs):
+    """One EdgeCrossingWarning per declared pair whose edges passed through the other tag's faces at an output."""
+    by_pair = {}
+    for t, row in zip(times, counts):
+        for (slave, master), k in zip(pairs.passes, row):
+            if k:
+                key = tuple(sorted((slave, master)))
+                first, most = by_pair.get(key, (t, 0))
+                by_pair[key] = (first, max(most, k))
+    for (a, b), (first, most) in by_pair.items():
+        warnings.warn(f"edges of the pair ({a!r}, {b!r}) pass through the other body's faces with no node in contact, "
+                      f"first at the output t = {first:.9g} s, up to {most} edge(s) at an output: the bodies pass "
+                      "through each other between their nodes (node-to-face contact does not see edge-to-edge "
+                      "crossings); refine the faces so that nodes fall inside the overlap", EdgeCrossingWarning,
+                      stacklevel=4)
+
+
 def _warn_coarse_patches(peaks, touch, pairs):
     """ContactResolutionWarning (PairResolutionWarning for pairs) once for each coarse curved patch at its peak."""
     for key in sorted(peaks, key=str):
@@ -504,6 +521,12 @@ def _warn_coarse_patches(peaks, touch, pairs):
 class EnergyBalanceWarning(UserWarning):
     """The energy balance of a run is off: its largest |energy_balance_error| over the steps is above
     ENERGY_BALANCE_LEVEL of the run's energy scale (the largest K + W + E_c + |W_ext| + |W_s| over the steps)."""
+
+
+class EdgeCrossingWarning(UserWarning):
+    """Edges of one tag of a declared pair pass through faces of the other with no formed pair at either end: the
+    bodies pass through each other between their nodes, which node-to-face contact does not see (checked at the
+    output times)."""
 
 
 class PlasticLockingWarning(UserWarning):
@@ -1536,7 +1559,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     record = {k: [] for k in ("time", "u", "v", "k", "w", "ext", "damp", "err", "lin", "ang", "imp", "est", "dt",
                               "reaction", "interp", "fc", "ec", "df", "ws", "gap", "dp", "dv", "ep", "p", "climit",
                               "cprod",
-                              "cfreq")}
+                              "cfreq", "cross")}
     last_reaction = [np.zeros(3*n)]
     acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0, plastic=0.0, visc=0.0)
     # EnergyBalanceWarning: the largest |balance error| over the steps (and its time) and the largest energy scale;
@@ -1605,6 +1628,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             rigid_sq = 0.0 if touch is None else omega_c**2
             record["cprod"].append(float(np.sqrt(rigid_sq + cs["pomega"]**2))*last_dt[0])
         record["cfreq"].append(cs["pomega"])
+        # EdgeCrossingWarning: per pass, the edges of its slave tag through the master tag's faces with no formed
+        # pair at either end, at this output (kept in the record, so that a rollback drops it)
+        record["cross"].append(None if pairs is None else pairs.crossings(x, cs["pstate"]["status"]))
 
     # the strain energy of the strain that rounding of the positions makes: below it the balance is not judged
     rounding_strain = (ENERGY_BALANCE_ROUNDING_MARGIN*np.finfo(float).eps*float(np.max(np.abs(mesh.nodes)))
@@ -1968,6 +1994,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             output += 1
             plan = None
     _warn_coarse_patches(cs["peaks"], touch, pairs)
+    if pairs is not None:
+        _warn_crossings(record["time"], record["cross"], pairs)
     if energy_status() == "judged" and acc["err_max"] > ENERGY_BALANCE_LEVEL*acc["scale_max"]:
         warnings.warn(f"the largest |energy_balance_error| over the steps is {acc['err_max']:.6g} J at "
                       f"t = {acc['err_t']:.6g} s, {acc['err_max']/acc['scale_max']:.3g} of the energy scale "
