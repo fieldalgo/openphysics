@@ -93,6 +93,7 @@ export function createPhysics2dView(ctx){
  const $=ctx.$;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
   selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',historyFrom=null,
+  asking=false,   // S9: the cost confirmation is showing
   opened=0;   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  const adapter=()=>doc?adapterFor(doc):adapters()[0];
@@ -112,7 +113,7 @@ export function createPhysics2dView(ctx){
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  adapterFor(next);opened++;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
+  adapterFor(next);opened++;asking=false;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;selection='type';checked=null;historyFrom=null;instant=null;ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
@@ -129,10 +130,14 @@ export function createPhysics2dView(ctx){
   for(const w of warningsOf(rec)){if(w.path===null)continue;const row=adapter().rowOfPath(doc,w.path);out.set(row,out.has(row)?`${out.get(row)}, ${w.code}`:w.code);}
   return out;
  }
- async function run(){
+ /** S9: an adapter that sets confirmAboveSeconds asks before a run whose check estimates more; the others run as before. */
+ const needsConfirm=()=>{const limit=adapter().confirmAboveSeconds;return Number.isFinite(limit)&&Number.isFinite(checked?.estimated_seconds)&&checked.estimated_seconds>limit;};
+ async function run({confirmed=false}={}){
   if(running)return say(W.running);
   if(!doc)return;
   if(refusal)return say(refusal.detail,'error');
+  if(!confirmed&&needsConfirm()){asking=true;render();return;}
+  asking=false;
   running={started:Date.now(),id:null};render();
   const token=opened,elsewhere=()=>token!==opened;   // S0: the answer of a run belongs to the document it ran
   try{
@@ -292,6 +297,8 @@ export function createPhysics2dView(ctx){
   const rec=record();
   let html=toolbar();
   if(running)html+=`<p role="status" data-p2d-running>${esc(W.running)}</p>`;
+  if(asking&&!running)html+=`<div class="p2d-confirm" role="alertdialog" aria-labelledby="p2d-confirm-text" data-p2d-confirm><p id="p2d-confirm-text">${esc(words('confirm_run',{seconds:sig(checked?.estimated_seconds??0,2)}))}</p>`+
+   `<button type="button" data-p2d-confirm-run>${esc(W.confirm_yes)}</button> <button type="button" data-p2d-confirm-no>${esc(W.confirm_no)}</button></div>`;
   if(doc)html+=`<p class="note" data-p2d-scope>${esc(words('page_scope',{types:typesOf().join(', ')}))}</p>`;
   if(rec)html+=results(rec);else if(doc)html+=`<p class="note">${esc(W.no_run)}</p>`;
   host.innerHTML=html;
@@ -306,6 +313,11 @@ export function createPhysics2dView(ctx){
   host.querySelector('[data-p2d-file]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,false);});
   host.querySelector('[data-p2d-session]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,true);});
   host.querySelector('[data-p2d-run]')?.addEventListener('click',()=>run());
+  const decline=()=>{asking=false;say(W.confirm_declined);render();requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-run]')?.focus());};
+  host.querySelector('[data-p2d-confirm-run]')?.addEventListener('click',()=>run({confirmed:true}));
+  host.querySelector('[data-p2d-confirm-no]')?.addEventListener('click',decline);
+  host.querySelector('[data-p2d-confirm]')?.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();decline();}});
+  if(asking)requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-confirm-run]')?.focus());
   host.querySelector('[data-p2d-cancel]')?.addEventListener('click',()=>cancel());
   host.querySelector('[data-p2d-save]')?.addEventListener('click',()=>saveSession());
   if(!rec)return;
@@ -372,7 +384,7 @@ export function createPhysics2dView(ctx){
   leave(){visible=false;resize?.disconnect();resize=null;},
   renderPage,run,cancel,
   document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
-  selection:()=>selection,status:()=>message,edit,
+  selection:()=>selection,status:()=>message,edit,asking:()=>asking,
   sessionText:()=>writePhysics2dSession(doc,records),
   streamlines:()=>lines.slice(),
  };
