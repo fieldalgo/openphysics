@@ -7,12 +7,24 @@ viscoelastic solid on a `Mesh3D` of linear tetrahedra. The solid relaxes through
 and in bulk, and temperature shifts its time scale (time–temperature superposition). The module is
 **private**: no public solver or `simcase` key calls it yet, and it may change without notice.
 
-> **Thin layers in bending are far too stiff here.** This solver uses linear tetrahedra only. A cantilever ten times as long as thick, of
-> cube-shaped cells, deflects 0.22, 0.50, 0.79 and 0.90 of beam theory with 1, 2, 4 and 8 cells through its thickness; with
-> cells four times as long as thick, 4 cells through give 0.44. The curvature of the bonded bilayer below is off by up to 45 %,
-> 18 % and 7 % with 2, 4 and 8 cells through each layer (W1). Use at least 8 cells through a thin layer
-> that bends (about 10 % remains there) and compare two meshes. `ViscoelasticLayerWarning` says so when a layer at least 5 times as long as thick bends with fewer; it does not change the result.
-> Layers tilted to the coordinate axes or curved are not recognized. Uniform stretching and shear are not affected.
+> **Bent parts are far too stiff here unless the cells are small in both directions.** This solver uses linear tetrahedra only. A clamped bar ten times as
+> long as thick deflects about `1/(1 + 2.4 h^1.7 + 1.15 l^2)` of beam theory, with `h` the cell size through the thickness and `l` along the bar, both over
+> the thickness (fitted to 32 meshes, within 0.03). Measured:
+>
+> | cells through the thickness | cells t/8 long | t/4 | t/2 | t | 5 t |
+> |---|---|---|---|---|---|
+> | 1 | 0.29 | 0.29 | 0.27 | 0.22 | 0.04 |
+> | 2 | 0.59 | 0.57 | 0.50 | 0.35 | 0.04 |
+> | 4 | 0.82 | 0.79 | 0.67 | 0.43 | 0.04 |
+> | 8 | 0.92 | 0.88 | 0.74 | 0.45 | 0.04 |
+>
+> Use at least 8 cells through the thickness, no longer than a quarter of it (about 12 % remains), and compare two meshes. The curvature of the bonded bilayer below is off by
+> up to 45 %, 18 % and 7 % with 2, 4 and 8 cells through each layer (W1).
+> `ViscoelasticLayerWarning` names the part, its cells and the deflection to expect below 0.86; it does not change the result. It judges every connected
+> body that bends and is at least twice as long as thick (shorter ones deflect mostly in shear), measured along the normals of its own
+> faces, so a turned part counts too. In a bonded stack the whole is judged, and by itself only the layer that holds at least 80 % of the sum of E t³, so a
+> film of one cell on a well-meshed substrate is rightly silent. Not judged: curved parts whose thickness is not the extent along
+> one direction, and a stiff layer between softer ones that holds less than that share. Uniform stretching and shear are not affected.
 
 ## Constitutive law
 
@@ -155,5 +167,5 @@ registered before the results.
 
 - Small strain and linear viscoelasticity only.
 - A constant expansion coefficient: no glass transition in α, and no cure shrinkage.
-- Linear tetrahedra only, so bending of thin parts locks, as in 3D creep: at least 8 cells through a thin layer (top of the page).
+- Linear tetrahedra only, so bending of thin parts locks, as in 3D creep: at least 8 cells through a part, no longer than a quarter of its thickness (top of the page).
 - No public API and no physmat registry names.
