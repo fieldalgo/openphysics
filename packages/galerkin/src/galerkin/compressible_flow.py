@@ -46,6 +46,7 @@ from .core.triangles import edge_table, triangle_geometry
 from .mesh import Mesh
 
 __all__ = ["IdealGas", "AIR", "SupersonicInflow", "SupersonicOutflow", "SubsonicInflow", "SubsonicOutflow", "SlipWall",
+           "NoSlipWall", "ConstantTransport", "SutherlandTransport",
            "Periodic", "CompressibleFlow2DResult", "CompressibleFlowPositivityError", "solve_compressible_flow_2d"]
 
 _PRESSURE_RATIO = 1.5            # carbuncle sensor
@@ -158,7 +159,62 @@ class SubsonicOutflow:
 
 @dataclass(frozen=True)
 class SlipWall:
-    """Zero normal velocity (an inviscid wall)."""
+    """Zero normal velocity (an inviscid wall; no viscous flux through it)."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class NoSlipWall:
+    """A no-slip wall for a viscous solve: ``prescribed_velocity`` (m/s, two components, along the wall; None: at
+    rest) and ``prescribed_temperature`` (K; None: adiabatic, zero heat flux)."""
+
+    prescribed_velocity: tuple = None
+    prescribed_temperature: float = None
+
+    def __post_init__(self):
+        if self.prescribed_velocity is not None:
+            object.__setattr__(self, "prescribed_velocity",
+                               tuple(_vector(self.prescribed_velocity, "NoSlipWall.prescribed_velocity")))
+        if self.prescribed_temperature is not None:
+            object.__setattr__(self, "prescribed_temperature",
+                               _number(self.prescribed_temperature, "NoSlipWall.prescribed_temperature"))
+
+
+@dataclass(frozen=True, kw_only=True)
+class ConstantTransport:
+    """Constant dynamic_viscosity (Pa s) and thermal_conductivity (W/(m K))."""
+
+    dynamic_viscosity: float
+    thermal_conductivity: float
+
+    def __post_init__(self):
+        object.__setattr__(self, "dynamic_viscosity", _number(self.dynamic_viscosity, "dynamic_viscosity"))
+        object.__setattr__(self, "thermal_conductivity", _number(self.thermal_conductivity, "thermal_conductivity"))
+
+
+@dataclass(frozen=True, kw_only=True)
+class SutherlandTransport:
+    """Sutherland's law mu = mu_ref (T/T_ref)^(3/2) (T_ref + S)/(T + S) with the user's coefficients
+    (reference_dynamic_viscosity Pa s, reference_temperature K, sutherland_temperature S K) and k = mu c_p / Pr.
+    No default values: give coefficients with their source."""
+
+    reference_dynamic_viscosity: float
+    reference_temperature: float
+    sutherland_temperature: float
+    prandtl_number: float
+
+    def __post_init__(self):
+        for name in ("reference_dynamic_viscosity", "reference_temperature", "sutherland_temperature",
+                     "prandtl_number"):
+            object.__setattr__(self, name, _number(getattr(self, name), name))
+
+
+def _coefficients(model, temperature, cp):
+    """(mu, k) of a ConstantTransport or SutherlandTransport at the temperatures (K), with c_p (J/(kg K))."""
+    if isinstance(model, ConstantTransport):
+        return np.full_like(temperature, model.dynamic_viscosity), np.full_like(temperature, model.thermal_conductivity)
+    t_ref, s_ = model.reference_temperature, model.sutherland_temperature
+    mu = model.reference_dynamic_viscosity * (temperature / t_ref) ** 1.5 * (t_ref + s_) / (temperature + s_)
+    return mu, mu * cp / model.prandtl_number
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -188,7 +244,8 @@ class Periodic:
         return self.tags[1]
 
 
-_CONDITIONS = (SupersonicInflow, SupersonicOutflow, SubsonicInflow, SubsonicOutflow, SlipWall, Periodic)
+_CONDITIONS = (SupersonicInflow, SupersonicOutflow, SubsonicInflow, SubsonicOutflow, SlipWall, NoSlipWall, Periodic)
+_TRANSPORT = (ConstantTransport, SutherlandTransport)
 
 
 class CompressibleFlowPositivityError(ValueError):
@@ -226,7 +283,10 @@ class CompressibleFlow2DResult(ResultSurface):
     misuse_edge_stages_by_tag_at_times: the same, cumulative from the start, at each instant of ``time``;
     boundary_impulse_per_depth (B, 2) N s/m: the momentum the gas passed out through each boundary tag of
     ``boundary_tags`` (B,) over the run, per metre of depth (on a slip wall the time integral of the pressure force
-    on it). Arrays are read-only.
+    on it); for a viscous solve, per NoSlipWall edge at wall_edge_midpoints (W, 2) m: wall_traction (K, W, 2) Pa,
+    the force per area of the gas on the wall (pressure and viscous), wall_shear_stress (K, W) Pa, mu du_t/dn into
+    the gas along t = (-n_y, n_x) of the outward normal n, and inward_heat_flux (K, W) W/m^2 from the wall into the
+    gas. Arrays are read-only.
     """
 
     time: np.ndarray
@@ -238,6 +298,10 @@ class CompressibleFlow2DResult(ResultSurface):
     mach_number: np.ndarray
     density_residual: np.ndarray
     boundary_impulse_per_depth: np.ndarray
+    wall_edge_midpoints: np.ndarray
+    wall_traction: np.ndarray
+    wall_shear_stress: np.ndarray
+    inward_heat_flux: np.ndarray
     boundary_tags: tuple
     step_count: int
     first_order_cell_stages: int
@@ -254,7 +318,9 @@ class CompressibleFlow2DResult(ResultSurface):
     PER_DEPTH_KIND = "fields"
     UNITS = MappingProxyType({"time": "s", "cell_centroids": "m", "density": "kg/m^3", "velocity": "m/s",
                               "pressure": "Pa", "temperature": "K", "mach_number": "1",
-                              "density_residual": "kg/(m^3 s)", "boundary_impulse_per_depth": "N s/m"})
+                              "density_residual": "kg/(m^3 s)", "boundary_impulse_per_depth": "N s/m",
+                              "wall_edge_midpoints": "m", "wall_traction": "Pa", "wall_shear_stress": "Pa",
+                              "inward_heat_flux": "W/m^2"})
 
 
 # ----------------------------------------------------------------------------------------------- geometry
@@ -342,17 +408,22 @@ class _Geometry:
         fi = np.flatnonzero(interior)
         two_l, two_r, two_kl, two_kr = [cell_l[fi]], [cell_r[fi]], [local[fi]], [local_r[fi]]
         two_n, two_len = [normal[fi]], [length[fi]]
+        two_shift = [np.zeros((len(fi), 2))]
         for ia, ib, shift in face_extra:
             two_l.append(cell_l[ia]); two_r.append(cell_l[ib])
             two_kl.append(local[ia]); two_kr.append(local[ib])
             two_n.append(normal[ia]); two_len.append(length[ia])
+            two_shift.append(np.broadcast_to(-np.asarray(shift, dtype=float), (len(ia), 2)))
         self.f_l, self.f_r = np.concatenate(two_l), np.concatenate(two_r)
         self.f_kl, self.f_kr = np.concatenate(two_kl), np.concatenate(two_kr)
         self.f_n, self.f_len = np.concatenate(two_n), np.concatenate(two_len)
+        # the right cell's centroid in the left cell's frame: c_R + f_shift (the translation across a periodic pair)
+        self.f_shift = np.concatenate(two_shift)
         keep = ~periodic_edge
         self.b_edge = bnd[keep]
         self.b_cell, self.b_k = cell_l[self.b_edge], local[self.b_edge]
         self.b_n, self.b_len = normal[self.b_edge], length[self.b_edge]
+        self.b_mid = mid[self.b_edge]
         self.b_tag = tag_of[keep]
         self.tags = tags
         # per-cell vectors from the centroid to the midpoints of its local edges k (vertices k, k + 1)
@@ -597,6 +668,9 @@ class _Boundary:
             elif isinstance(cond, SlipWall):
                 un = u * nn[:, 0] + v * nn[:, 1]
                 ghost[idx] = np.column_stack([rho, u - 2 * un * nn[:, 0], v - 2 * un * nn[:, 1], p])
+            elif isinstance(cond, NoSlipWall):
+                uw = (0.0, 0.0) if cond.prescribed_velocity is None else cond.prescribed_velocity
+                ghost[idx] = _no_slip_ghost(rho, u, v, p, uw)
             elif isinstance(cond, SubsonicOutflow):
                 c = np.sqrt(g * p / rho)
                 un = u * nn[:, 0] + v * nn[:, 1]
@@ -638,6 +712,53 @@ class _Boundary:
         return ghost
 
 
+def _no_slip_ghost(rho, u, v, p, wall_velocity):
+    """The no-slip wall's ghost (B, 4): the velocity mirrored about the wall's, 2 u_w - u."""
+    return np.column_stack([rho, 2 * wall_velocity[0] - u, 2 * wall_velocity[1] - v, p])
+
+
+def _edge_gradient(ax, ay, q_left, q_right, dist, dx, dy):
+    """The averaged gradient (ax, ay) with its component along the centroid-to-centroid direction (dx, dy) replaced by
+    the difference quotient (q_right - q_left) / dist."""
+    jump = (q_right - q_left) / dist[:, None] - (ax * dx[:, None] + ay * dy[:, None])
+    return ax + jump * dx[:, None], ay + jump * dy[:, None]
+
+
+def _viscous_flux(gx, gy, u, v, mu, k, n):
+    """F_v . n (E, 4) from the gradients gx, gy (E, 3) of (u, v, T), the velocity, mu and k at the edges."""
+    ux, uy, vx, vy, tx, ty = gx[:, 0], gy[:, 0], gx[:, 1], gy[:, 1], gx[:, 2], gy[:, 2]
+    div = ux + vy
+    txx = mu * (2.0 * ux - 2.0 / 3.0 * div)
+    tyy = mu * (2.0 * vy - 2.0 / 3.0 * div)
+    txy = mu * (uy + vx)
+    nx, ny = n[:, 0], n[:, 1]
+    sx, sy = txx * nx + txy * ny, txy * nx + tyy * ny
+    return np.column_stack([np.zeros_like(u), sx, sy, sx * u + sy * v + k * (tx * nx + ty * ny)])
+
+
+class _WallEdges:
+    """The NoSlipWall boundary edges: indices into the boundary edges, wall velocity and temperature, and the
+    distance from the cell centroid to the wall along the outward normal."""
+
+    def __init__(self, geo, boundary):
+        edges, velocity, temperature = [], [], []
+        for idx, cond, _tag in boundary.groups:
+            if isinstance(cond, NoSlipWall):
+                edges.append(idx)
+                uw = (0.0, 0.0) if cond.prescribed_velocity is None else cond.prescribed_velocity
+                velocity.append(np.broadcast_to(np.asarray(uw, dtype=float), (len(idx), 2)))
+                tw = np.nan if cond.prescribed_temperature is None else cond.prescribed_temperature
+                temperature.append(np.full(len(idx), tw))
+        self.edges = np.concatenate(edges) if edges else np.zeros(0, dtype=int)
+        self.velocity = np.concatenate(velocity) if edges else np.zeros((0, 2))
+        self.temperature = np.concatenate(temperature) if edges else np.zeros(0)
+        self.isothermal = np.isfinite(self.temperature)
+        c = geo.centroid[geo.b_cell[self.edges]]
+        self.delta = np.einsum("ij,ij->i", geo.b_mid[self.edges] - c, geo.b_n[self.edges])
+        self.midpoints = geo.b_mid[self.edges]
+        self.normals = geo.b_n[self.edges]
+
+
 def _subsonic_inflow_ghost(q, nn, cond, g, R):
     """Ghost states (B, 4) of a SubsonicInflow from the inside states q (B, 4) and outward normals nn (B, 2), and
     the number of edges whose speed or discriminant had to be clipped at 0 (the gas inside pushes outward)."""
@@ -667,8 +788,13 @@ def _subsonic_inflow_ghost(q, nn, cond, g, R):
 # ----------------------------------------------------------------------------------------------- solver
 
 class _Scheme:
-    def __init__(self, geo, boundary, gas, riemann_solver, carbuncle_remedy, reconstruction, limiter, scales):
+    def __init__(self, geo, boundary, gas, riemann_solver, carbuncle_remedy, reconstruction, limiter, scales,
+                 transport=None):
         self.geo, self.bnd, self.g = geo, boundary, gas.heat_capacity_ratio
+        self.R, self.cp = gas.specific_gas_constant, gas.heat_capacity_ratio * gas.specific_gas_constant / (
+            gas.heat_capacity_ratio - 1.0)
+        self.transport = transport
+        self.walls = _WallEdges(geo, boundary) if transport is not None else None
         self.hlle_only = riemann_solver == "hlle"
         self.carbuncle = carbuncle_remedy
         self.linear = reconstruction == "linear"
@@ -755,6 +881,10 @@ class _Scheme:
             use_f, use_b = np.zeros(len(wl), dtype=bool), np.zeros(len(wb), dtype=bool)
         ff = _flux(wl, wr, geo.f_n, g, use_f) * geo.f_len[:, None]
         fb = _flux(wb, ghost, geo.b_n, g, use_b) * geo.b_len[:, None]
+        if self.transport is not None:
+            fv, fvb = self._viscous(w)
+            ff, fb = ff - fv * geo.f_len[:, None], fb - fvb * geo.b_len[:, None]
+            self.wall_flux = fb[self.walls.edges] / geo.b_len[self.walls.edges, None]
         dU = geo.face_sum @ ff + geo.bnd_sum @ fb
         self.boundary_momentum = np.stack([fb[idx, 1:3].sum(axis=0) for idx, _c, _t in self.bnd.groups]) \
             if self.bnd.groups else np.zeros((0, 2))
@@ -763,7 +893,79 @@ class _Scheme:
     def time_step(self, U, courant):
         rho, u, v, p = _primitive(U, self.g)
         c = np.sqrt(self.g * p / rho)
-        return courant * float(np.min(self.geo.inscribed / (np.sqrt(u * u + v * v) + c)))
+        if self.transport is None:
+            return courant * float(np.min(self.geo.inscribed / (np.sqrt(u * u + v * v) + c)))
+        mu, k = _coefficients(self.transport, p / (rho * self.R), self.cp)
+        nu = np.maximum(4.0 / 3.0 * mu, self.g * k / self.cp) / rho
+        r = self.geo.inscribed
+        return courant * float(np.min(r * r / (r * (np.sqrt(u * u + v * v) + c) + 2.0 * nu)))
+
+    def wall_values(self, U):
+        """At the state U: per NoSlipWall edge, the traction of the gas on the wall (W, 2) Pa, the shear stress
+        mu du_t/dn into the gas along t = (-n_y, n_x) (W,) Pa and the heat flux from the wall into the gas (W,)
+        W/m^2."""
+        counts = (self.first_order_stages, self.extrapolated_inflow, self.bnd.clipped_inflow,
+                  dict(self.bnd.ignored_outflow_pressure), self.bnd.outflow_backflow,
+                  dict(self.bnd.outflow_backflow_by_tag), {k: dict(v) for k, v in self.bnd.by_tag.items()})
+        self.residual(U)                                 # the counts are of the steps, not of this evaluation
+        (self.first_order_stages, self.extrapolated_inflow, self.bnd.clipped_inflow,
+         self.bnd.ignored_outflow_pressure, self.bnd.outflow_backflow, self.bnd.outflow_backflow_by_tag,
+         self.bnd.by_tag) = counts
+        n = self.walls.normals
+        if not len(n):
+            return np.zeros((0, 2)), np.zeros(0), np.zeros(0)
+        wx, wy, mu, k = self.wall_gradients
+        gas_normal = -n
+        ux, uy, vx, vy = wx[:, 0], wy[:, 0], wx[:, 1], wy[:, 1]
+        div = ux + vy
+        txx, tyy, txy = mu * (2 * ux - 2 / 3 * div), mu * (2 * vy - 2 / 3 * div), mu * (uy + vx)
+        sx = txx * gas_normal[:, 0] + txy * gas_normal[:, 1]
+        sy = txy * gas_normal[:, 0] + tyy * gas_normal[:, 1]
+        shear = sx * -n[:, 1] + sy * n[:, 0]
+        heat = k * (wx[:, 2] * n[:, 0] + wy[:, 2] * n[:, 1])
+        return self.wall_flux[:, 1:3].copy(), shear, heat
+
+    def _gradients(self, q):
+        """Unlimited least-squares gradients (T, k) of the cell values q (T, k): (gx, gy)."""
+        geo = self.geo
+        rx, ry = geo.lsq_ops[0] @ q, geo.lsq_ops[1] @ q
+        inv = geo.lsq_inv
+        return (inv[:, 0, 0, None] * rx + inv[:, 0, 1, None] * ry, inv[:, 1, 0, None] * rx + inv[:, 1, 1, None] * ry)
+
+    def _viscous(self, w):
+        """Viscous fluxes (F, 4) and (B, 4) per unit edge length, along the outward normals (owner side)."""
+        geo = self.geo
+        temp = w[:, 3] / (w[:, 0] * self.R)
+        q = np.column_stack([w[:, 1], w[:, 2], temp])
+        gx, gy = self._gradients(q)
+        # interior and periodic edges: averaged gradients with the edge-normal correction
+        lft, rgt = geo.f_l, geo.f_r
+        d = geo.centroid[rgt] + geo.f_shift - geo.centroid[lft]
+        dist = np.sqrt(d[:, 0] ** 2 + d[:, 1] ** 2)
+        dx, dy = d[:, 0] / dist, d[:, 1] / dist
+        fx, fy = _edge_gradient(0.5 * (gx[lft] + gx[rgt]), 0.5 * (gy[lft] + gy[rgt]), q[lft], q[rgt], dist, dx, dy)
+        qf = 0.5 * (q[lft] + q[rgt])
+        mu, k = _coefficients(self.transport, qf[:, 2], self.cp)
+        fv = _viscous_flux(fx, fy, qf[:, 0], qf[:, 1], mu, k, geo.f_n)
+        fvb = np.zeros((len(geo.b_cell), 4))
+        walls = self.walls
+        if len(walls.edges):
+            e, c = walls.edges, geo.b_cell[walls.edges]
+            n = geo.b_n[e]
+            delta = walls.delta
+            qw = q[c].copy()
+            qw[:, 0:2] = walls.velocity
+            iso = walls.isothermal
+            qw[iso, 2] = walls.temperature[iso]
+            gcn = gx[c] * n[:, 0, None] + gy[c] * n[:, 1, None]                 # g . n of the cell
+            normal = (qw - q[c]) / delta[:, None]
+            normal[~iso, 2] = 0.0                                               # adiabatic: dT/dn = 0
+            wx = gx[c] + (normal - gcn) * n[:, 0, None]
+            wy = gy[c] + (normal - gcn) * n[:, 1, None]
+            mu_w, k_w = _coefficients(self.transport, qw[:, 2], self.cp)
+            fvb[e] = _viscous_flux(wx, wy, qw[:, 0], qw[:, 1], mu_w, k_w, n)
+            self.wall_gradients = (wx, wy, mu_w, k_w)
+        return fv, fvb
 
 
 def _field(value, centroids, shape, name):
@@ -829,7 +1031,7 @@ def _times(end_time, output_times):
 def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_velocity, initial_pressure,
                                boundary_conditions, end_time, output_times=None, courant_number=0.5,
                                riemann_solver="hllc", carbuncle_remedy=True, reconstruction="linear",
-                               limiter="venkatakrishnan", max_steps=10_000_000):
+                               limiter="venkatakrishnan", transport_model=None, max_steps=10_000_000):
     """Integrate the 2D Euler equations of an ideal gas from an initial state to ``end_time`` (s).
 
     mesh: a galerkin.mesh.Mesh with counter-clockwise triangles; every boundary edge must be in exactly one tag of
@@ -839,7 +1041,9 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     (T, 2)) or callables of the centroids (T, 2), evaluated at the centroids (point values). output_times: times
     (s) at which to return the state, besides 0 and end_time. courant_number (0, 1]; riemann_solver "hllc" or
     "hlle"; carbuncle_remedy: HLLE on the edges of cells next to a pressure jump; reconstruction "linear" or
-    "constant"; limiter "venkatakrishnan", "barth_jespersen" or "none". Returns a CompressibleFlow2DResult; raises
+    "constant"; limiter "venkatakrishnan", "barth_jespersen" or "none". transport_model: None (the Euler equations)
+    or a ConstantTransport or SutherlandTransport (the Navier-Stokes equations; NoSlipWall needs one). Returns a
+    CompressibleFlow2DResult; raises
     CompressibleFlowPositivityError if a cell's density or pressure would become non-positive.
     """
     if not isinstance(mesh, Mesh):
@@ -854,7 +1058,12 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             raise TypeError("boundary_conditions keys must be boundary-edge tags (str)")
         if not isinstance(cond, _CONDITIONS):
             raise TypeError(f"boundary_conditions[{tag!r}] must be one of SupersonicInflow, SupersonicOutflow, "
-                            "SubsonicInflow, SubsonicOutflow, SlipWall, Periodic")
+                            "SubsonicInflow, SubsonicOutflow, SlipWall, NoSlipWall, Periodic")
+    if transport_model is not None and not isinstance(transport_model, _TRANSPORT):
+        raise TypeError("transport_model must be None, a ConstantTransport or a SutherlandTransport")
+    if transport_model is None and any(isinstance(c, NoSlipWall) for c in boundary_conditions.values()):
+        raise ValueError("NoSlipWall needs a viscous solve: give transport_model (ConstantTransport or "
+                         "SutherlandTransport)")
     for name, value, allowed in (("riemann_solver", riemann_solver, ("hllc", "hlle")),
                                  ("reconstruction", reconstruction, ("linear", "constant")),
                                  ("limiter", limiter, ("venkatakrishnan", "barth_jespersen", "none"))):
@@ -899,10 +1108,12 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                 warnings.warn(f"SupersonicInflow {tag!r}: the given state is subsonic (Mach {speed / c_in:.3g}); a "
                               "subsonic inlet fixes too much with every variable given (use SubsonicInflow)",
                               RuntimeWarning, stacklevel=2)
-    scheme = _Scheme(geo, boundary, gas, riemann_solver, bool(carbuncle_remedy), reconstruction, limiter, scales)
+    scheme = _Scheme(geo, boundary, gas, riemann_solver, bool(carbuncle_remedy), reconstruction, limiter, scales,
+                     transport_model)
     U = _conserved(rho, vel[:, 0], vel[:, 1], p, g)
     out = [U.copy()]
     counts_at = [_frozen_counts(boundary.by_tag)]
+    walls = [scheme.wall_values(U)] if transport_model is not None else []
     impulse = np.zeros((len(boundary.groups), 2))
     residuals = []
     t, step, w2 = 0.0, 0, _stage_two_weight()
@@ -951,6 +1162,8 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
         t = target
         out.append(U.copy())
         counts_at.append(_frozen_counts(boundary.by_tag))
+        if transport_model is not None:
+            walls.append(scheme.wall_values(U))
     for tag, ignored in boundary.ignored_outflow_pressure.items():
         if ignored:
             warnings.warn(f"SubsonicOutflow {tag!r}: the outflow was supersonic and the given pressure was not above "
@@ -983,6 +1196,12 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     arrays = dict(time=times, cell_centroids=geo.centroid, density=rho, velocity=np.stack([u, v], axis=-1),
                   pressure=p, temperature=p / (rho * R), mach_number=np.sqrt(u * u + v * v) / c,
                   density_residual=np.asarray(residuals), boundary_impulse_per_depth=impulse)
+    nw = len(scheme.walls.edges) if transport_model is not None else 0
+    arrays.update(
+        wall_edge_midpoints=scheme.walls.midpoints if nw else np.zeros((0, 2)),
+        wall_traction=np.stack([a for a, _s, _h in walls]) if walls else np.zeros((len(times), 0, 2)),
+        wall_shear_stress=np.stack([b for _a, b, _h in walls]) if walls else np.zeros((len(times), 0)),
+        inward_heat_flux=np.stack([h for _a, _s, h in walls]) if walls else np.zeros((len(times), 0)))
     for a in arrays.values():
         a.flags.writeable = False
     return CompressibleFlow2DResult(**arrays, boundary_tags=tuple(tag for _i, _c, tag in boundary.groups),

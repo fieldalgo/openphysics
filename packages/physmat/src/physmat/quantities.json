@@ -816,6 +816,28 @@
    "places": ["api"],
    "description": {"en": "Courant (CFL) number of an explicit time step: the step over the time a wave needs to cross a cell.", "ko": "명시적 시간 간격의 Courant(CFL) 수: 시간 간격을 파동이 셀 하나를 건너는 시간으로 나눈 값."}
   },
+  "sutherland_temperature": {
+   "dimension": {"Theta": 1},
+   "unit": "K",
+   "menu": ["K"],
+   "kind": "difference",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Sutherland's constant S of the viscosity law mu = mu_ref (T/T_ref)^(3/2) (T_ref + S)/(T + S).", "ko": "점성 법칙 mu = mu_ref (T/T_ref)^(3/2) (T_ref + S)/(T + S)의 Sutherland 상수 S."}
+  },
+  "prandtl_number": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Prandtl number c_p mu / k of a fluid.", "ko": "유체의 Prandtl 수 c_p mu / k."}
+  },
   "translation": {
    "dimension": {"L": 1},
    "unit": "m",
