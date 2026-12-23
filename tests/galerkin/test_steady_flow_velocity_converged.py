@@ -104,7 +104,7 @@ def test_without_density_the_stokes_velocity_is_taken_as_it_is():
 
 class Estimated:
     """A problem whose velocity estimates are given, and what roundings do to its velocity; the largest speed is 2."""
-    at_rest = False
+    at_rest, solver = False, "Navier–Stokes"
 
     def __init__(self, rounding, *estimates):
         self.size, self.states, self.now = rounding, iter(estimates), None
@@ -116,7 +116,7 @@ class Estimated:
         return [(np.array([2*self.size]), None)]
 
     def judged(self):
-        rule, out = _flow_residual.Settled(self, "Navier–Stokes"), []
+        rule, out = _flow_residual.Settled(self), []
         for x in self.states:
             self.now = (np.array([2*x]), None)
             out.append(rule(np.array([2.0, -1.0])))
@@ -142,6 +142,17 @@ def test_a_newton_that_is_only_slow_at_first_is_not_taken_for_rounding():
     """The estimates of an independent review's flow through two chambers at Re 40: refused at the second value before."""
     slow = [4.0e-4, 2.1e-4, 8.9e-5, 6.4e-5, 5.7e-6, 6.9e-8, 2.8e-9]
     assert Estimated(1e-6, *slow).judged() == ([False]*6 + [True], True)
+
+
+def test_a_refusal_names_the_flow():
+    """A step's linear solve refuses, not a Stokes flow; the text names the solve the caller made."""
+    law = Carreau(zero_shear_viscosity=1.0, infinite_shear_viscosity=0.1, time_constant=0.1, flow_behavior_index=0.5)
+    mesh = bulk_with_channel(1e-7, 100.0)
+    for solve, name, fluid in ((solve_stokes, "Stokes", {"dynamic_viscosity": 1.0}),
+                               (steady.solve_navier_stokes, "Navier–Stokes", {"dynamic_viscosity": 1.0, "mass_density": 1.0}),
+                               (solve_non_newtonian_flow, "Non-Newtonian", {"viscosity_model": law, "mass_density": 1.0})):
+        with pytest.raises(ValueError, match=f"^{name} solve refused: rounding leaves the velocity uncertain"):
+            solve(mesh, prescribed_velocity=HELD, **fluid)
 
 
 def test_a_velocity_that_does_not_converge_is_not_returned(monkeypatch):

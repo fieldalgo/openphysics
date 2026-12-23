@@ -120,7 +120,7 @@ def _iterate(system, initial_velocity, krylov=None):
         LAST["gmres_start_iterations"] = None
     LAST["gmres_iterations"] = iterations
     r = system.residual(u, pressure, multiplier)
-    settled = _flow_residual.Settled(system, "Navier–Stokes")
+    settled = _flow_residual.Settled(system)
     if initial_velocity is None and r <= _TOLERANCE and settled(u):
         LAST["picard_steps"] = 0
         return u, pressure, history
