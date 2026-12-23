@@ -127,13 +127,30 @@ print(f"{abs(jump).mean():.3f} Pa, {result.interior_impedance_dissipation['scree
 
 - **The nodes on a layer are doubled**, corners and edge midpoints each by their own surroundings: once at a rim inside the gas, twice inside the layer and where it meets a wall, three times where three layers meet along a line, eight times where three planes cross.
   `acoustic_pressure[:N]` belongs to the given nodes and holds one side's value on a layer; the copies follow. `node_origin` is the given node behind each value, `cells` the tetrahedra in the new numbering, and `interior_impedance_faces` {tag: (side 1, side 2)} the
-  faces with their nodes in the same order on both sides. Side 1 is the tetrahedron the given winding points out of. Without `interior_impedances` these three are `None`.
+  faces with their nodes in the same order on both sides. Without `interior_impedances` these three are `None`.
+- **Which side is side 1?** Within one tag, faces joined through an edge that exactly two of them share take one common direction, that of the first of them in the tag's list, and side 1 is the tetrahedron it points out of.
+  Pieces that do not touch, or that meet only along an edge of three or more faces, each follow their own first face. Faces from `mesh.faces()` have mixed windings; without this rule a mean over side 1 would be a mean over both sides. `Mesh3D.interior_faces` keeps the windings it was given.
+  A surface with one side only, such as a Möbius strip, has no common direction: the solve warns, and the sides change along it. The solution does not depend on any of this. To see which side is which, after the code above:
+
+```python
+a, b, c = QuadraticMesh3D(mesh).nodes[result.node_origin[one[:, :3]]].transpose(1, 0, 2)
+normal = np.cross(b - a, c - a)                                                # one row per face, from side 1 to side 2
+```
+
 - `interior_impedance_dissipation` {tag: W} and `interior_transfer_impedance` {tag: Z} are as in 2D. The 3D result has no input power.
 - `mass_density` and `speed_of_sound` may differ from region to region; the holes of a `PerforatedPlate` take those beside the plate, which must be the same on both sides, else give Z as a number. The 3D solver has no viscosity of its own, so nothing warns of a plate made with another one.
 - `porous_regions` may lie on one or both sides, with `porous_contact` as above. Beside one of `narrow_regions` only a number is taken; it was checked for a layer straight across the tube.
 - With `pml` every layer must lie in the inner box. `solver="gmres"`, a tag on the boundary, a tag in another condition, and gas that meets at a layer only in a point or an edge are refused.
 - **On linear elements a triangle with all three corners on a rim carries no jump**: the layer is open there. That is one triangle in the corner of a patch, or none. A solve warns above 5 % of a tag's area, and refuses a piece where nothing is parted. Ten-node elements jump through the edge midpoint there.
-- A pressure jumps to its rim as the square root of the distance, so a layer that ends in the gas converges slowly (order 1 in the element size, on ten-node elements too): refine the mesh at the rim.
+- **A layer that ends in the gas needs small cells at its rim.** The jump dies out there like the square root of the distance, so on ten-node elements too the error falls only in proportion to the cell at the rim. For a 60 × 50 mm screen in a duct of 100 × 80 mm at 1 kHz:
+
+| Cell at the rim | Pressure at the drive | Mean on side 1 | Mean on side 2 | Share of the power lost in the layer |
+|---|---|---|---|---|
+| 4 mm | 0.33 % off | 0.41 % | 0.58 % | 2.2 % |
+| 2 mm | 0.17 % | 0.21 % | 0.29 % | 1.1 % |
+| 1 mm | 0.08 % | 0.10 % | 0.15 % | 0.56 % |
+
+  The lost share is the slowest: 1 % needs cells of about 1/30 of the plate's size at the rim. The rows with 4 and 2 mm miss the 1 % asked of it in check G5 below, which has 1 mm.
 
 ## Limits
 
@@ -176,16 +193,26 @@ These too were fixed before the code was written. Ten-node elements unless said;
 | G2 a vanishing Z, 1e-9 and 1e-14 ρc, against no layer: across a bar, a patch that ends in the gas, a closed box of plates inside the gas; a huge Z against a wall | 1e-7 | 7.6e-10; 2.2e-9 |
 | G3 power balance; no loss for an imaginary Z | 1e-10 | 1.8e-13 |
 | G4 a wave 51.7° off the plate's normal, three Z: pressure at the drive, on both sides and at the end, and R and T, against the closed form | 5e-3 | 2.8e-3 |
-| G9 the same turned in space, renumbered, windings reversed at random | 1e-9 | 3.7e-14 |
+| G5 a 60 × 50 mm screen in the corner of a duct, its rims in the gas, 1 kHz, 1 mm cells at the rim, against mode matching: pressure at the drive and the end; means on both sides and the lost share | 5e-3; 1e-2 | 1.1e-3; 7.5e-3 |
+| G6 a screen on 40 mm of foam in a side cavity of a box, 1 kHz, against mode matching: pressure at the drive, means on both sides, the screen's share of the loss | 3e-3 | 1.3e-3 |
+| G7a a 2D case drawn out along the third axis and turned in space, against the 2D solver: screens on two faces of a foam block, 2 kHz, 4 mm cells: pressure on the floor (L2) and the loss of each screen per depth | 1e-3 | **registered, not met**: pressure 2.1e-4, losses 6.5e-4 and 1.7e-3 |
+| G7b, c the same for a screen over half of a duct, straight and tilted by 25°, 1 kHz | 3e-3 | 1.8e-3 |
+| G8 a screen on the diagonal plane of a square duct, its halves driven against each other, against half of the duct with Z/2 there; linear and ten-node | 1e-10 | 6.4e-15 |
+| G9 the wave of G4 turned in space, renumbered, windings reversed at random | 1e-9 | 3.7e-14 |
 | G10 a plate tilted by 30° across a duct in slow flow | 1e-4 | 1.7e-5 |
 | G11 copies of the nodes of a patch, three crossing planes and a plate that ends on another; three Z on three planes, balance and renumbered | exact; 1e-10; 1e-9 | exact; 1.0e-15; 1.2e-14 |
+| G12 a screen before a PML, 500 to 2000 Hz: p/v before it against Z + ρc, behind it against ρc | 5e-3 | 1.6e-4 |
 | G13 refusals, before any factorization, and warnings | exact | all |
 | G14 without `interior_impedances` nothing changes, linear, ten-node, porous, narrow and PML | identical bytes | identical |
 | G15 a plate on foam, in front, behind and on both sides, `porous_contact` True and False: Z against the 2D solver's; the stack against transfer matrices | 1e-12; 1e-3 | 4.2e-17, with shared code; 2.8e-7 |
+| G16 side 1 with random windings, on a plate, a tilted plate, a closed box and two separate plates: means on both sides against those of the ordered mesh; a one-sided strip warns | 1e-12; exact | 2.5e-16; yes |
 
-Fifteen errors put into the code each fail at least one of these checks. The two solvers share the plate's own code, so the 2D checks above are the ones that test it.
+- G7a: the two screens meet at an edge in the gas, and the two engines' losses there differ by a part of the mesh error, which falls with the cells. With halved cells, a case added after the result was seen, the losses differ by 2.7e-4 and 7.1e-4. The test holds that mesh to all of it and prints the losses of the registered one.
+- Mode matching was written for these tests apart from the solver (`tests/_support/plate_mode_matching3d.py`).
 
-Not compared with a reference yet: the pressure around a layer that ends in the gas or covers a side cavity, and a layer in a domain with a PML.
+Twenty-one errors put into the code each fail at least one of these checks. The two solvers share the plate's own code, so the 2D checks above are the ones that test it.
+
+Not compared with a reference: linear elements at a rim inside the gas, `narrow_regions` along a layer rather than across it, and frequencies above 3.5 kHz.
 
 ## Sources
 
