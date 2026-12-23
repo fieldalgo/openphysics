@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Write the hand-made STEP assemblies of the CAD stage 10 acceptance cases IA1-IA7 and IA13-IA16.
+"""Write the hand-made STEP assemblies of the CAD stage 10 acceptance cases IA1-IA7, IA11 and IA13-IA16.
 
 Each file is a tree of products whose own solids are exact boxes, placed in their parents by AXIS2_PLACEMENT_3D
 pairs (ITEM_DEFINED_TRANSFORMATION) as the stage 5 assembly fixture places its box, written by this script and
@@ -292,6 +292,19 @@ def ia16():
     return assembly(root, "IA16 inch assembly", inch=True)
 
 
+def ia11():
+    """A sub-assembly with a body of its own, and a product placed at the root and below it: sub-assembly 'frame'
+    holds a 20 x 20 x 2 base of its own and places part 'peg' (2 x 2 x 8) at (9, 9, 2); the root places 'frame' at the
+    origin and again at (50, 0, 0) turned 90 degrees about z, and places 'peg' directly at (0, 40, 0)."""
+    peg = Node("peg", [((0, 0, 0), (2, 2, 8))])
+    frame = Node("frame", [((0, 0, 0), (20, 20, 2))], children=[("peg_in_frame", peg, (9, 9, 2), (0, 0, 1),
+                                                                (1, 0, 0))])
+    root = Node("ia11", children=[("frame_1", frame, (0, 0, 0), (0, 0, 1), (1, 0, 0)),
+                                  ("frame_2", frame, (50, 0, 0), (0, 0, 1), (0, 1, 0)),
+                                  ("peg_root", peg, (0, 40, 0), (0, 0, 1), (1, 0, 0))])
+    return assembly(root, "IA11 sub-assembly body and a product at two levels")
+
+
 def ia1_replaced():
     """IA1 as the replacing file of IA18-IA20, made at test time and not stored: the same products and usages, with
     sub-assembly pin-pair moved to (65, 0, 0) and part block moved to (0, 0, 45)."""
@@ -308,7 +321,7 @@ CASES = {"ia1_two_levels.step": ia1, "ia2_three_turns.step": ia2, "ia5_65_instan
          "ia5_33_parts.step": ia5_parts, "ia6_names_colours.step": ia6, "ia7_root_solid.step": ia7,
          "ia3a_mirror.step": ia3_mirror, "ia3b_operator_no_axis2.step": ia3_no_axis2, "ia4_scale.step": ia4_scale,
          "ia13_deep_nesting.step": ia13, "ia14_three_solids.step": ia14, "ia15_identity.step": ia15,
-         "ia16_inch.step": ia16}
+         "ia16_inch.step": ia16, "ia11_body_and_two_levels.step": ia11}
 
 
 def main():
