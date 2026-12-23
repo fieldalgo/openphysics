@@ -69,6 +69,8 @@ OpenPhysics는 개발 중인 프로젝트입니다. [패키지 개요](overview.
 3. 문서만 바꾼 변경을 포함해 모든 변경에 필수 검사 **`tests`**가 필요합니다. 배지만이
    아니라 해당 실행의 로그와 artifact를 확인하세요. 검사 범위는
    [개발 안내](development.md#ci가-돌리는-것)에 있습니다.
+   pull request에서는 30초 이상 걸리는 시험과 설치 패키지 job을 빼고, 반영 뒤의 `main` push 실행이
+   모두 돌립니다.
 4. 통과한 PR은 GitHub **Rebase and merge**로 반영합니다. 자동 병합은 검토와 관련 검증을
    마친 뒤, 모든 필수 검사를 유지한 채로만 켭니다. 승인 리뷰는 필요하지 않습니다. 직접 push,
    merge commit, squash merge, force push, `main` 삭제는 막혀 있습니다.

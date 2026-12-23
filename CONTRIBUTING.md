@@ -77,6 +77,8 @@ work that has not passed acceptance.
 3. Every change, including documentation, needs the required **`tests`** check.
    Review the exact run's logs and artifacts, not only its badge. The
    [development guide](docs/development.md#what-ci-runs) lists what it covers.
+   On a pull request it leaves out the tests that take 30 seconds or longer and the
+   installed-package jobs; the `main` push run after landing runs them all.
 4. Land green PRs with GitHub **Rebase and merge**; enable it as automatic merge
    only after review and relevant validation, with every required check kept. No
    approving review is required. Direct pushes, merge commits, squash merges,
