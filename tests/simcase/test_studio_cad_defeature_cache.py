@@ -6,7 +6,8 @@ A defeature's result is kept in the server's import cache under the key of the d
 (document.rs, `read_keyed`), and a later replay of a document that agrees up to that command takes the
 result instead of searching and removing again. No reply depends on it: each reply here is the same with
 no cache, with an empty one and with one that holds the result, including the commands after the
-defeature and a document changed before it.
+defeature, a document changed before it, and one with an import whose refusal is kept beside it (step.rs,
+`refused_once`).
 
 The tests need the CAD worker; without it they are skipped, not passed.
 """
@@ -84,3 +85,34 @@ def test_a_document_changed_before_the_defeature_is_not_given_the_kept_result(bu
     (done,) = json.loads(first)["bodies"][0]["defeatures"]
     holes = [g["size_mm"] for g in done["groups"] if g["kind"] == "hole"]
     assert any(abs(d - 3.5) < 1e-9 for d in holes) and not any(abs(d - 3) < 1e-9 for d in holes), holes
+
+
+@pytest.mark.parametrize("order", [("defeature", "vertex"), ("vertex", "defeature"), ("defeature", "vertex", "open"),
+                                   ("defeature", "open", "vertex"), ("defeature", "vertex", "too small")])
+def test_a_refused_import_is_the_same_answer_beside_a_kept_defeature(built, tmp_path, monkeypatch, order):
+    """The first command refused is the answer, whichever of the results before and after it are kept: a box with a
+    vertex 0.0011 mm off its edges (`invalid`), one without its top face (`open`), and a defeature refused itself."""
+    data = Path(__file__).parent / "data" / "cad_step"
+    texts = {"vertex": (data / "box_vertex_off.step").read_bytes().decode().replace("(20.0005,10.0,5.0)", "(20.0011,10.0,5.0)"),
+             "open": (data / "box_missing_face.step").read_bytes().decode()}
+    doc, n = built
+    doc = copy.deepcopy(doc)
+    doc["next_id"] = n + 40
+    for k, step in enumerate(order):
+        if step in texts:
+            solid = cad_replay.step_list(f"{step}.step", texts[step])["solids"][0]
+            sha256, size = cad_replay.text_digest(texts[step])
+            doc["files"].append({"id": f"file{n + k}", "name": f"{step}.step", "sha256": sha256, "bytes": size, "text": texts[step]})
+            doc["commands"].append({"op": "import", "id": f"import{n + k + 10}", "file": f"file{n + k}", "body": f"body{n + k + 20}",
+                                    "item": solid["item"], "occurrence": solid["occurrence"]})
+        else:
+            sizes = dict(holes_mm=4, fillets_mm=1.5, chamfers_mm=1.5) if step == "defeature" else dict(holes_mm=1e-3)
+            doc["commands"].append({"op": "defeature", "id": f"defeature{n + k + 30}", "body": "body3", **sizes})
+    first, kept, taken = replies(doc, tmp_path, monkeypatch)
+    reply = json.loads(first)
+    refused = next(k for k, step in enumerate(order) if step in texts)
+    assert (reply["code"], reply["path"]) == ("CAD_IMPORT", f"/commands/{len(doc['commands']) - len(order) + refused}"), reply
+    assert reply["params"]["reason"] == {"vertex": "invalid", "open": "open"}[order[refused]]
+    assert first == kept == taken
+    assert len(list(tmp_path.glob("*.refusal.json"))) == 1
+    assert len(entries(tmp_path)) == (order[0] == "defeature")
