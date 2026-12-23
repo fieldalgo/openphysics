@@ -20,15 +20,19 @@ def cotangents(nodes, triangles):
     return np.einsum("tkd,tkd->tk", u, v) / cross
 
 
+def edge_values(nodes, triangles):
+    """Per edge, its opposite cotangent (one triangle) or cotangent sum (two), relative to the largest |cotangent|."""
+    c = cotangents(nodes, triangles)
+    pairs = np.sort(np.stack([triangles[:, [1, 2, 0]], triangles[:, [2, 0, 1]]], -1), -1).reshape(-1, 2)
+    edges, inverse = np.unique(pairs, axis=0, return_inverse=True)
+    return np.bincount(inverse.ravel(), c.ravel(), minlength=len(edges)) / np.max(np.abs(c))
+
+
 def bad_edges(nodes, triangles, tol=TOL):
     """Number of edges of ``triangles`` that are not conforming Delaunay."""
     if not len(triangles):
         return 0
-    c = cotangents(nodes, triangles)
-    pairs = np.sort(np.stack([triangles[:, [1, 2, 0]], triangles[:, [2, 0, 1]]], -1), -1).reshape(-1, 2)
-    edges, inverse = np.unique(pairs, axis=0, return_inverse=True)
-    summed = np.bincount(inverse.ravel(), c.ravel(), minlength=len(edges))
-    return int(np.sum(summed < -tol * np.max(np.abs(c))))
+    return int(np.sum(edge_values(nodes, triangles) < -tol))
 
 
 def violations(mesh, tol=TOL):
@@ -37,3 +41,11 @@ def violations(mesh, tol=TOL):
     regions = np.asarray(mesh.regions)
     per_region = sum(bad_edges(mesh.nodes, mesh.triangles[regions == r], tol) for r in np.unique(regions))
     return total, per_region
+
+
+def worst(mesh):
+    """The most negative relative edge value, over all elements and over each region's own elements (0 if none)."""
+    regions = np.asarray(mesh.regions)
+    values = [edge_values(mesh.nodes, mesh.triangles)]
+    values += [edge_values(mesh.nodes, mesh.triangles[regions == r]) for r in np.unique(regions)]
+    return float(min(0.0, *(v.min() for v in values if len(v))))
