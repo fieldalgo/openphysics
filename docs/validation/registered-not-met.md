@@ -2680,6 +2680,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "After that result a run-wide normalisation was added, by the largest reference value over all times (post hoc, gate 1e-9)."
   - **Impact:** Transient heat, then thermal stress at every time, on a 3D component (`mechanics.transient_thermoelastic3d`): not established: "TT4: scikit-fem 12.0.2 P1 with its own backward Euler, then elasticity at every time, same mesh (card 1, case T); Gate: T, u, σ, reactions per time ≤ 1e-9"
 
+### [mesh_check.md](../packages/simcase/mesh_check.md)
+
+- **Item** ([Validation](../packages/simcase/mesh_check.md#validation)): ; Gate: fillets of 1 and 3 mm: `elsewhere`; Result: as arcs 2 of 2. **As 24 straight sides, as registered, not met**: `at_point`, since the amendment lists every such corner
+  - **Cause:** "since the amendment lists every such corner"
+  - **Next action:** not documented
+  - **Impact:** Is the mesh fine enough? 2D heat and elasticity documents (`results.mesh_check`): not established: "Gate: fillets of 1 and 3 mm: `elsewhere`"
+
 ### [optimization.md](../packages/simcase/optimization.md)
 
 - **Item** ([Validation](../packages/simcase/optimization.md#validation)): - **At the default 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check are **registered, not met**. The serial run's threaded BLAS rounds a few solves differently from a worker's one thread. The reports first differ at start 0, evaluation 24, and a later objective differs by up to 0.35 % as the iterates drift; the optimum agrees within 2e-16.

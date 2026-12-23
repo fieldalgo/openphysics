@@ -1,0 +1,138 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""The largest stress and heat flux in the 2D mesh check (``results.mesh_check``): whether a finer mesh settles them.
+
+The place decides, not the growth: at a point of ``listed_points`` the exact value has no upper limit, and the check never
+proposes a finer mesh for it. That the peak also grows as the exponent of the point says is what ``W-PEAK-UNBOUNDED`` needs. A
+peak anywhere else is judged by its change (docs/packages/simcase/mesh_check.md).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+
+import numpy as np
+
+UNBOUNDED_CODE = "W-PEAK-UNBOUNDED"
+#: a peak is at a listed point within this many of its triangle's longest edges
+REACH = 2.0
+#: the least slope of growth that counts, and all that is asked of a logarithm
+LEAST_SLOPE = 0.05
+STRESS, FLUX = "largest von Mises stress", "largest heat flux"
+_SCALES = {STRESS: (("GPa", 1e9), ("MPa", 1e6), ("kPa", 1e3), ("Pa", 1.0)),
+           FLUX: (("MW/m^2", 1e6), ("kW/m^2", 1e3), ("W/m^2", 1.0))}
+
+
+def von_mises(stress, stress_zz) -> np.ndarray:
+    """From [xx, yy, xy] and the out-of-plane stress."""
+    x, y, xy = np.asarray(stress, dtype=float).T
+    z = np.asarray(stress_zz, dtype=float)
+    return np.sqrt(0.5 * ((x - y)**2 + (y - z)**2 + (z - x)**2) + 3 * xy**2)
+
+
+def value_text(quantity, value) -> str:
+    unit, scale = next(((u, s) for u, s in _SCALES[quantity] if abs(value) >= s), _SCALES[quantity][-1])
+    return f"{value / scale:.4g} {unit}"
+
+
+@dataclass(frozen=True)
+class Peak:
+    """The largest value on the coarser (1) and the finer (2) mesh. ``rule``: "unbounded", "at_point" (a listed point, not shown
+    to grow), "elsewhere" (judged by ``change``) or "rounding". ``point`` is the listed point of the first two."""
+    quantity: str
+    values: tuple
+    positions: tuple                    # m
+    rule: str
+    point: object = None
+    slope: float | None = None
+    edge: float = 0.0                   # m, the longest edge of the coarser mesh's triangle
+
+    @property
+    def change(self) -> float:
+        a, b = self.values
+        return abs(b - a) / b if b else 0.0
+
+    def summary(self, own: int, limit: float) -> dict:
+        unit = "Pa" if self.quantity == STRESS else "W/m^2"
+        other = 1 - own
+        out = {"value": {"value": self.values[own], "unit": unit},
+               "position": {"values": list(self.positions[own]), "unit": "m"},
+               "second_value": {"value": self.values[other], "unit": unit},
+               "second_position": {"values": list(self.positions[other]), "unit": "m"}, "rule": self.rule}
+        if self.rule != "rounding":
+            out["change"] = self.change
+        if self.rule == "elsewhere":
+            out["settled"] = self.change <= limit
+        if self.point is not None:
+            out["point"] = self.point.summary()
+        if self.slope is not None:
+            out["slope"] = self.slope
+        return out
+
+    def statement(self, own: int, limit: float, percent, place) -> str:
+        """``percent`` and ``place`` write a fraction and a position in the document's words."""
+        q, value = self.quantity, value_text(self.quantity, self.values[own])
+        rose = "rose" if self.values[1] >= self.values[0] else "fell"
+        if self.rule == "rounding":
+            return f"the {q}, {value}, is rounding"
+        if self.rule == "elsewhere":
+            where = f"the {q}, {value} at {place(self.positions[own])}, {rose} by {percent(self.change)} on the finer mesh"
+            if self.change <= limit:
+                return f"{where}: that speaks for it"
+            return (f"{where}: it has not settled, and its error may be twice this change. It is at no corner, support end or load "
+                    "end of the document, so a finer mesh there helps")
+        name = q.removeprefix("largest ").removeprefix("von Mises ")
+        at = f"the {q}, {value}, is at {self.point.place} {place(self.point.position)}"
+        if self.rule == "unbounded":
+            last = ("Use K_I and K_II in crack_tip" if self.point.place == "the crack tip" else
+                    f"Give the corner its real rounding, or read the {name} at a stated distance from it"
+                    if "corner" in self.point.place else f"Read the {name} at a stated distance from it")
+            return (f"{at}, where the exact {name} has no upper limit. It rose by {percent(self.change)} on the finer mesh and will "
+                    f"rise on every finer one. Do not refine the mesh for this number and do not quote it. {last}")
+        if self.point.strength == "weak":
+            return f"{at}, where the exact {name} has no upper limit but grows slowly; a finer mesh does not settle it"
+        return (f"{at}, where the exact value can be unlimited; these two meshes do not show that it grows. A finer mesh does not "
+                "settle it")
+
+
+def _facts(points, triangles):
+    """The centroids and the longest edges of the triangles."""
+    p = np.asarray(points, dtype=float)[np.asarray(triangles)]
+    return p.mean(axis=1), np.sqrt(((p - np.roll(p, 1, axis=1))**2).sum(axis=2)).max(axis=1)
+
+
+def _nearest(listed, centre, edge):
+    near = [(math.dist(q.position, centre), q) for q in listed]
+    near = [(d, q) for d, q in near if d <= REACH * edge]
+    return min(near, key=lambda e: e[0])[1] if near else None
+
+
+def judge(quantity, listed, coarse, fine, floor: float = 0.0) -> Peak:
+    """The ``Peak`` of two meshes. ``coarse`` and ``fine``: (points, triangles, the value of each triangle); values up to
+    ``floor`` are rounding. The finer peak's point decides where two points of a symmetric part share the largest value."""
+    facts = [(*_facts(p, t), np.asarray(v, dtype=float)) for p, t, v in (coarse, fine)]
+    top = [int(np.argmax(v)) for _c, _e, v in facts]
+    values = tuple(float(v[i]) for (_c, _e, v), i in zip(facts, top))
+    where = tuple(tuple(float(x) for x in c[i]) for (c, _e, _v), i in zip(facts, top))
+    if max(values) <= floor:
+        return Peak(quantity, values, where, "rounding")
+    at = [_nearest(listed, c[i], e[i]) for (c, e, _v), i in zip(facts, top)]
+    if at == [None, None]:
+        return Peak(quantity, values, where, "elsewhere", edge=float(facts[0][1][top[0]]))
+    point, slope = at[1] or at[0], None
+    if at[1] is not None:
+        centres, edges, v = facts[0]
+        d = np.sqrt(((centres - point.position)**2).sum(axis=1))
+        beside = np.flatnonzero(d <= REACH * edges)
+        if at[0] is not None and len(beside):
+            i = int(beside[np.argmax(v[beside])])
+            d1, d2 = float(d[i]), math.dist(point.position, where[1])
+            if d2 < d1 and v[i] > 0:
+                slope = math.log(values[1] / float(v[i])) / math.log(d1 / d2)
+    if slope is not None and point.strength == "strong":
+        least = LEAST_SLOPE if point.exponent is None else max((1 - point.exponent) / 2, LEAST_SLOPE)
+        if slope >= least:
+            return Peak(quantity, values, where, "unbounded", point, slope)
+    return Peak(quantity, values, where, "at_point", point, slope)

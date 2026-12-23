@@ -404,7 +404,7 @@ class ThermalRunResult:
     diagnostics: dict
     timings: dict
     log: list
-    mesh_check: object = None       # the rectangle_mesh_check.RectangleCheck of results.mesh_check
+    mesh_check: object = None       # the rectangle_mesh_check.FieldCheck of results.mesh_check
 
     def __post_init__(self):
         # Bind ordinary public-result mutations to the calculation that ran.
@@ -795,7 +795,7 @@ def run_thermal(doc, verbose=True, *, mesh_limits=None):
     check = None
     if rectangle_mesh_check.asked(doc):
         read = lambda mesh_, s: rectangle_mesh_check.Solved(      # noqa: E731
-            mesh_, np.asarray(s.temperature), np.asarray(s.reaction_heat_rate_per_depth))
+            mesh_, np.asarray(s.temperature), np.asarray(s.reaction_heat_rate_per_depth), flux=np.asarray(s.heat_flux))
         again = lambda d: (lambda r: read(r.mesh, r.solution))(run_thermal(d, verbose=False))      # noqa: E731
         check = rectangle_mesh_check.run(doc, read(mesh, solution), again)
         printed.append('mesh check: ' + check.statement())

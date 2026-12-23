@@ -865,10 +865,16 @@ def note_limits(doc, mesh, solved, inputs, snapshot, where):
     return {}
 
 
-def _solved_for_check(mesh, arrays, crack_tip):
+def _solved_for_check(mesh, arrays, crack_tip, inputs):
     from .rectangle_mesh_check import Solved
+    stress, zz = np.asarray(arrays['stress']), arrays.get('stress_zz')
+    if zz is None:                                       # an elasticity result: from the plane's own law
+        nu = inputs['poisson_ratio']
+        if isinstance(nu, dict):
+            nu = np.array([nu[r] for r in mesh.region_names])[np.asarray(mesh.regions)]
+        zz = nu * (stress[:, 0] + stress[:, 1]) if inputs['plane'] == 'strain' else np.zeros(len(stress))
     return Solved(mesh, arrays.get('temperature'), arrays.get('reaction_heat_rate_per_depth'), arrays['displacement'],
-                  arrays['reaction_force_per_depth'], crack_tip)
+                  arrays['reaction_force_per_depth'], crack_tip, arrays.get('heat_flux'), stress, zz)
 
 
 def _solve_for_check(doc):
@@ -879,7 +885,7 @@ def _solve_for_check(doc):
     mesh = build_rectangle(result.doc)
     if crack is not None:
         mesh = cut_edge_crack(mesh, crack)[0]
-    return _solved_for_check(mesh, fields, result.summary().get('crack_tip'))
+    return _solved_for_check(mesh, fields, result.summary().get('crack_tip'), solver_inputs(result.doc, build_rectangle(result.doc)))
 
 
 def run_mechanics(doc, verbose=True, *, mesh_limits=None):
@@ -913,7 +919,7 @@ def run_mechanics(doc, verbose=True, *, mesh_limits=None):
                          heat_fixed=None if heat_args is None else heat_args['dirichlet'])
     check = None
     if rectangle_mesh_check.asked(doc):
-        own = _solved_for_check(mesh, arrays, (extra or {}).get('crack_tip'))
+        own = _solved_for_check(mesh, arrays, (extra or {}).get('crack_tip'), inputs)
         check = rectangle_mesh_check.run(doc, own, _solve_for_check, inputs=inputs, kind_limit=MAX_TRIANGLES,
                                          crack_steps=0 if crack is None else crack['steps'])
         extra = {**(extra or {}), 'mesh_check': check.summary()}
