@@ -394,7 +394,7 @@ def _positive_area(values, area):
 
 # ----------------------------------------------------------------------------- the solve
 
-def _body_system(index, body):
+def _body_system(index, body, check_parts=True):
     mesh = body.mesh
     gradients, volumes = _elasticity3d.element_geometry(mesh)
     _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, body.youngs_modulus, body.poisson_ratio)
@@ -407,6 +407,11 @@ def _body_system(index, body):
             raise ValueError(f"body {index}: its prescribed_displacement does not hold it against rigid motion; "
                              "a body held only through contact is not supported in this first stage") from exc
         raise
+    if check_parts:
+        try:
+            _elasticity3d.refuse_free_parts(mesh, prescribed)
+        except ValueError as exc:
+            raise ValueError(f"body {index}: {exc}; contact and friction do not count as supports") from None
     fixed = np.fromiter(prescribed, dtype=int, count=len(prescribed))
     values = np.fromiter(prescribed.values(), dtype=float, count=len(prescribed))
     order = np.argsort(fixed)
@@ -851,7 +856,8 @@ def _step_system(index, step, first):
         raise ValueError(f"step {index}: bodies must be a non-empty sequence of ElasticBody3D")
     if not contact_pairs:
         raise ValueError(f"step {index}: contact_pairs must name at least one ContactPair3D")
-    systems = [_body_system(i, b) for i, b in enumerate(bodies)]
+    # the meshes and held components of a later step are checked against those of step 0 below
+    systems = [_body_system(i, b, check_parts=first is None) for i, b in enumerate(bodies)]
     sizes = [3 * len(s["p"]) for s in systems]
     offsets = np.concatenate([[0], np.cumsum(sizes)]).astype(int)
     size = int(offsets[-1])

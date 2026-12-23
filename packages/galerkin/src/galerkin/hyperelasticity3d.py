@@ -692,7 +692,7 @@ def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_dis
         solid.applied = solid.applied + _nodal_load(mesh, force)
         if not np.isfinite(solid.applied).all():
             raise ValueError("the mechanical load exceeds floating-point range")
-    fixed_map = _elasticity3d.constrained_dofs(mesh, prescribed_displacement)
+    fixed_map = _elasticity3d.held_dofs(mesh, prescribed_displacement)
     fixed = np.array(sorted(fixed_map), dtype=int)
     values = np.array([fixed_map[d] for d in fixed], dtype=float)
     targets = _load_factors(load_steps)
