@@ -412,7 +412,9 @@ export function createMultiphysicsView(ctx){
  }
  // ---- fields ----
  const getPath=path=>path.reduce((o,k)=>o?.[k],doc);
- function setPath(path,value,message){const next=clone(doc);let o=next;for(const k of path.slice(0,-1)){if(o[k]===undefined||o[k]===null)o[k]={};o=o[k];}if(value===undefined)delete o[path.at(-1)];else o[path.at(-1)]=value;commit(next,message);}
+ function setPath(path,value,message){
+  if(JSON.stringify(getPath(path))===JSON.stringify(value)){ctx.render();return;}      // the value the document has: no edit
+  const next=clone(doc);let o=next;for(const k of path.slice(0,-1)){if(o[k]===undefined||o[k]===null)o[k]={};o=o[k];}if(value===undefined)delete o[path.at(-1)];else o[path.at(-1)]=value;commit(next,message);}
  // a quantity field: a number in the expected unit, or the text as written when another unit
  function qfield(path,label,unit,{required=false,invalid=false,attrs=''}={}){
   const value=getPath(path),q=value===undefined?null:parseQuantity(value),id=esc('mp-f-'+path.join('-'));
