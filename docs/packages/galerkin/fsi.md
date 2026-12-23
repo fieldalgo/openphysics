@@ -385,8 +385,18 @@ interface involves only the cells next to it, which is why leaving it out is not
   about 1.4e-3 of the start energy at Δt 0.01, 0.005 and 0.0025. At Δt 0.00125 the energy grows from t ≈ 0.34 s, although no work
   enters from outside. By t = 0.5 s the energy held plus that dissipated is about 290 times the start energy; the
   energy held, mostly in the solid, is about 270 times.
-  The tip's time order is therefore not met (0.65). The cause is under investigation. Until then, check the energy
-  balance of a run (`interface_power_solid` against `interface_power_fluid`) when you refine Δt.
+  The tip's time order is therefore not met (0.65). The cause is the transfer at the interface edge midpoints. The
+  fluid's interface edges are straight, so the fluid sees only the motion of the solid's interface vertices, while
+  the solid's P2 edge midpoints receive the fluid's midpoint force. The work of that force on the bowing of an edge
+  enters the solid with no counterpart in the fluid. Below a critical Δt that high-frequency mode grows; numerical
+  damping on either side (ρ∞ = 0, or backward Euler in the fluid) only moves the critical step. In a diagnostic run,
+  sending each midpoint force half to each end vertex removed the growth down to Δt 0.000625. That is the transpose
+  of the velocity interpolation, an energy-consistent transfer, and it is being validated as the fix. Until it lands,
+  check the energy balance of a run (`interface_power_solid` against `interface_power_fluid`) when you refine Δt.
+- **Time order.** The fluid's first step is backward Euler. On E, a plate released from a deflected start, the tip at
+  t = 0.5 s converges at order about 1: −6.0287, −5.9082 and −5.8469e-3 at Δt 0.01, 0.005 and 0.0025 (ρ∞ 0.8,
+  consistent start). For a start that is not at rest the backward-Euler first step is one first-order source; it has
+  not been isolated from the others.
 - **A solid that slides along a prescribed fluid boundary is refused.** When an interface node on a no-slip wall moves
   along it, the wall and the interface give the fluid two velocities there. The run stops at that step with a
   ValueError naming the boundary. Hold the solid's displacement where it meets that boundary, or end the interface
@@ -396,8 +406,11 @@ interface involves only the cells next to it, which is why leaving it out is not
   undamped step-to-step alternation. In M (added-mass ratio about 100) the face acceleration starts at 283 m/s²,
   about 3000 times the 0.1 m/s² of the impulsively started fluid column (H p/(m_s/3 + ρHL)), and then flips sign every step. A start from a steady coupled state is
   kicked off it. `consistent_start=True` removes the wrong start, but it does not remove the alternation: in M the coupled run still
-alternates from step to step and the alternation grows: the face acceleration goes 0.13, 0.25, −0.38, 0.82, −0.96,
-1.39, … m/s² over the first steps at p = 1.
+alternates from step to step, and its amplitude rises over the first steps: the face acceleration goes 0.13, 0.25,
+−0.38, 0.82, −0.96, 1.39, … m/s² at p = 1. Over a longer run this is a slowly decaying beat, not a growing mode:
+Newmark's rule has spectral radius 1.
+- Generalized-α takes the internal forces between two configurations, so a step that rotates the solid by a large
+  angle shows a spurious stretch: at 0.08 rad per step, 1.98e-3 against 1.21e-3 with Newmark's rule.
 - The transient coupling's energy defect is about 2e-3 of the start energy on E and does not fall with Δt (see
   [Transient coupling](#transient-coupling)).
 - Light, thin structures in a dense fluid (a large added-mass ratio) are the hard case. At a ratio of about 100,
