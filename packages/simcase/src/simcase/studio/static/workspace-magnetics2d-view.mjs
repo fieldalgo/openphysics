@@ -50,8 +50,8 @@ export function createMagnetics2dView(ctx){
   field=null;instant=null;shown=true;ctx.onShow?.();selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,label){
-  catch(e){editFailures++;say(e.message,'error');render();}
   try{doc=keeper.edited(fn,doc);message=keeper.dropped();check();}
+  catch(e){editFailures++;say(e.message,'error');render();}
  }
  /** A run belongs to the document it was started from (`opened`): when another is open at its end, its result is dropped. */
  async function run(){

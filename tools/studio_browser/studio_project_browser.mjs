@@ -864,10 +864,11 @@ try {
     assert.equal(restored.message, "Restored Optical waveguide (2 runs) and Heated silicon waveguide (1 run) from this browser, not recomputed. Optical waveguide: current inputs are Run 2's.");
     assert.match(restored.title, /^Heater study · r20-both\.json · saved \d{1,2}:\d\d(?: [AP]M)?$/);
     assert.equal(restored.page, 'Results'); assert.equal(restored.optical, 2);
-    // Z3: both return cards, each naming its model; no restore offer is left
-    assert.deepEqual(after.actions, perCard(id => ({optical: 'Return to Optical waveguide (2 runs)', 'heated-waveguide': 'Return to Heated silicon waveguide (1 run)'})[id] || 'Open model'));
+    // Z3: both cards name their model; no restore offer is left. The optical model, shown, has study settings of its own
+    // (its Run 2's), which its card would set back: the card says so
+    assert.deepEqual(after.actions, perCard(id => ({optical: 'Open Optical waveguide with default study settings (2 runs kept)', 'heated-waveguide': 'Return to Heated silicon waveguide (1 run)'})[id] || 'Open model'));
     assert.deepEqual(after.offers, []);
-    assert.equal(new Set(after.names.filter(n => n.startsWith('Return to '))).size, 2);
+    assert.equal(new Set(after.names.filter(n => /^(Return to |Open Optical waveguide )/.test(n))).size, 2);
     await noOverflow('R20 Library 1440');
     await size(390, 844, true); await sleep(400); await noOverflow('R20 Library 390');
     // round 20 follow-up (pre-registered): after the pair restore browser recovery keeps writing in

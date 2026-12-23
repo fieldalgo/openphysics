@@ -137,8 +137,8 @@ export function createShellView(ctx){
   field=null;component=null;scale=null;picked=null;visible=true;ctx.onShow?.();selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
-  catch(e){editFailures++;say(e.message,'error');keepAllTyped(render);}
   try{doc=keeper.edited(fn,doc);message=[announce,keeper.dropped()].filter(Boolean).join(' ');undo=null;check();}
+  catch(e){editFailures++;say(e.message,'error');keepAllTyped(render);}
  }
  /** A static shell's document becomes one with large deflection, in one step that Undo takes back whole. */
  function follow(){
