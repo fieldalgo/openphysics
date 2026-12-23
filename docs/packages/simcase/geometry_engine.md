@@ -234,7 +234,10 @@ keys are those of [format 0.3](document_format.md); lengths are quantity strings
   given to the runner (`build_mesh`, the region heat and transient region runs).
   An arc has the finer of this and the steps of the sizes that act on it.
 - `element_size: "h"` (a positive length) sets the mesh size of the selected
-  cells, over the feature's own `element_size`. A size on a boundary selection
+  cells, over the feature's own `element_size`. A void has no triangles, so a size on it, or a
+  void feature's own `element_size`, acts on its edge: the edge gets steps of at most h / 2, as from a
+  region of that size beside it. A control on a void that no meshed region touches is
+  refused by name. A size on a boundary selection
   is not implemented yet and is refused by name, as is the contract's
   `z_divisions`.
 - `near: "h0", far: "h1", refinement_distance: "d"` (three positive lengths,

@@ -1671,7 +1671,9 @@ def _to_domain(rc: RegionComplex, size: float, unit_pm: Fraction, Circle, Domain
         if k.kind == "line":
             poly[k.index] = [pt(k.a), pt(k.b)]
     requested, cell_sizes = _resolve_controls(rc, controls)
-    counts = _circle_vertex_counts(rc, poly, pt, unit_pm, size, requested)
+    edges = _void_edge_sizes(rc, cell_sizes) if mesh_sizes else {}
+    counts = _circle_vertex_counts(rc, poly, pt, unit_pm, size, requested,
+                                   {i: float(h / unit_pm) for i, h in edges.items()})
     for k in rc.curves:
         if k.kind == "line":
             continue
@@ -1697,6 +1699,8 @@ def _to_domain(rc: RegionComplex, size: float, unit_pm: Fraction, Circle, Domain
     poly.update(refined)
     rc.notes += _few_sides_notes(rc, size, requested, counts, refined, acting)
     _check_rounded_topology(rc, poly, coords)
+    ends = {k.index: poly[k.index] for k in rc.curves if k.kind == "line"}
+    poly.update(_stepped_lines(rc, poly, size, edges))
     d = Domain(size=size)
     materials: dict[str, object] = {}
     skipped: set[int] = set()
@@ -1717,7 +1721,7 @@ def _to_domain(rc: RegionComplex, size: float, unit_pm: Fraction, Circle, Domain
     for k in rc.curves:
         if not (rc.is_exterior(k.left) or rc.is_exterior(k.right) or k.left in skipped or k.right in skipped):
             continue
-        pts = poly[k.index]
+        pts = ends.get(k.index, poly[k.index])
         if pts is None:
             vs = circle_objs[(k.params["center"], k.params["r2"])].vertices()
             pts = [tuple(v) for v in vs] + [tuple(vs[0])]
@@ -1741,9 +1745,41 @@ MAX_CIRCLE_VERTICES = 20000
 ARC_SAMPLES, FEWEST_ARC_SAMPLES = 8, 64
 
 
+def _void_edge_sizes(rc: RegionComplex, cell_sizes: dict) -> dict:
+    """{curve index: size in pm} of the edges between a void cell that has a size, a control's or its feature's own, and a
+    meshed cell. A void has no triangles to size, so its size is that of the mesh at its edge."""
+    out = {}
+    for k in rc.curves:
+        for ci, other in ((k.left, k.right), (k.right, k.left)):
+            if ci is None or other is None or not rc.cells[ci].void or rc.cells[other].void:
+                continue
+            h = cell_sizes.get(ci, rc.cells[ci].mesh_size)
+            if h is not None:
+                out[k.index] = h
+    return out
+
+
+def _stepped_lines(rc: RegionComplex, poly: dict, size: float, edges: dict) -> dict:
+    """{curve index: points} of the straight edges of a void that has a size smaller than ``size``: steps of at most h / 2,
+    as on its arcs."""
+    out = {}
+    for i, h in edges.items():
+        h = float(h / rc._handoff["unit_pm"])
+        if rc.curves[i].kind != "line" or h >= size:
+            continue
+        (px, py), (qx, qy) = poly[i]
+        m = math.ceil(2 * math.hypot(qx - px, qy - py) / h - 1e-9)
+        if m > MAX_CIRCLE_VERTICES:
+            raise GeometryError(f"hand-off: the edge of {sorted(rc.curves[i].provenance)} needs {m} steps at the size of the void "
+                                f"beside it, {h:g} mesher units, more than {MAX_CIRCLE_VERTICES}; use a larger size there")
+        if m > 1:
+            out[i] = [(px, py)] + [(px + (qx - px) * j / m, py + (qy - py) * j / m) for j in range(1, m)] + [(qx, qy)]
+    return out
+
+
 def _acting_sizes(rc: RegionComplex, size: float, controls: list, cell_sizes: dict | None, size_fn):
     """``f(curve, x, y)``: the smallest mesh size, in mesher units, that acts at the points (x, y) of an arc or a circle of the
-    last hand-off: ``size``, that of a cell beside it, a distance grading of ``controls``, ``size_fn``."""
+    last hand-off: ``size``, that of a cell beside it, void or not, a distance grading of ``controls``, ``size_fn``."""
     import numpy as np
     unit_pm = rc._handoff["unit_pm"]
     graded = [e for e in controls if "distance" in e]
@@ -1753,7 +1789,7 @@ def _acting_sizes(rc: RegionComplex, size: float, controls: list, cell_sizes: di
     def h(k, x, y):
         found = [size]
         for ci in (k.left, k.right):
-            if cell_sizes is not None and ci is not None and not rc.cells[ci].void:
+            if cell_sizes is not None and ci is not None:
                 own = cell_sizes.get(ci, rc.cells[ci].mesh_size)
                 found += [] if own is None else [float(own / unit_pm)]
         for e, kind, those in chosen:                    # the distance is zero on a curve the entry selects
@@ -1842,9 +1878,10 @@ def _few_sides_notes(rc: RegionComplex, size: float, requested: dict, counts: di
 
 
 def _circle_vertex_counts(rc: RegionComplex, poly: dict, pt, unit_pm: Fraction, size: float,
-                          requested: dict | None = None) -> dict:
+                          requested: dict | None = None, edges: dict | None = None) -> dict:
     """The vertex count of every circle's polygon: the 0.2 rule max(16, 2 pi r / (size / 2)),
-    or the count a ``circle_segments`` control asked for (``requested``, by circle key),
+    or the count a ``circle_segments`` control asked for (``requested``, by circle key), or the rule's
+    at the size of a void on one side of a whole circle (``edges``, by curve) if that is more,
     raised for a whole circle so that the sagitta of its polygon's chords stays below the
     distance from the circle line to the nearest other curve. A chord that cut across a
     neighbouring feature's corner would give the mesher crossing loops; meshine projects
@@ -1853,17 +1890,22 @@ def _circle_vertex_counts(rc: RegionComplex, poly: dict, pt, unit_pm: Fraction, 
     requested = requested or {}
     circles: dict[tuple, float] = {}
     whole: set = set()
+    voids: dict[tuple, float] = {}
     for k in rc.curves:
         if k.kind != "line":
             circles.setdefault((k.params["center"], k.params["r2"]), math.sqrt(k.params["r2"]) / unit_pm)
             if k.kind == "circle":
                 whole.add((k.params["center"], k.params["r2"]))
+                if k.index in (edges or {}):
+                    voids[(k.params["center"], k.params["r2"])] = edges[k.index]
     segments = [(poly[k.index][0], poly[k.index][1]) for k in rc.curves if k.kind == "line"]
     arcs = [(k.params["center"], k.params["r2"], pt(k.a), pt(k.b)) for k in rc.curves if k.kind == "arc"]
     counts = {}
     for key, r in circles.items():
         c = (float(key[0][0] / unit_pm), float(key[0][1] / unit_pm))
         n = requested.get(key, max(16, int(2 * math.pi * r / (size / 2))))
+        if voids.get(key, size) < size:
+            n = max(n, math.ceil(4 * math.pi * r / voids[key] - 1e-9))
         if key not in whole:
             # a cut circle's arcs meet other curves at vertices; a chord of theirs that crosses a
             # neighbour is caught by the crossing check of the rounded polylines
