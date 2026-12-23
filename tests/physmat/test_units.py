@@ -1630,6 +1630,10 @@ EXPLICIT_PAIR_CONTACT_MENUS = {"contact_frequency": ("rad/s",)}
 EXPLICIT_BULK_VISCOSITY_MENUS = {"linear_bulk_viscosity_coefficient": ("1",),
                                  "quadratic_bulk_viscosity_coefficient": ("1",),
                                  "viscous_dissipated_energy": ("mJ", "J", "kJ")}
+#: the energy balance warning of explicit dynamics: the largest error over the steps, its time and the energy scale
+EXPLICIT_ENERGY_CHECK_MENUS = {"largest_energy_balance_error": ("mJ", "J", "kJ"),
+                               "largest_energy_balance_error_time": ("ns", "us", "ms", "s"),
+                               "energy_scale": ("mJ", "J", "kJ")}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -1880,7 +1884,8 @@ def test_r11_every_menu_equals_the_design_table():
               MOVING_CONDUCTOR3D_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
               MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY,
               EXPLICIT_PAIR_CONTACT_MENUS,
-              EXPLICIT_BULK_VISCOSITY_MENUS)
+              EXPLICIT_BULK_VISCOSITY_MENUS,
+              EXPLICIT_ENERGY_CHECK_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1910,7 +1915,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS,
                        **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS, **MHD_DUCT_MENUS, **MHD_FLOW_MENUS,
                        **EXPLICIT_PAIR_CONTACT_MENUS,
-                       **EXPLICIT_BULK_VISCOSITY_MENUS}.items():
+                       **EXPLICIT_BULK_VISCOSITY_MENUS,
+                       **EXPLICIT_ENERGY_CHECK_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2695,7 +2701,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # quadratic_bulk_viscosity_coefficient (api) and viscous_dissipated_energy (result): 799 and 1055 until then.
     assert units.quantity("viscous_dissipated_energy").places == ("result",)
     assert units.quantity("linear_bulk_viscosity_coefficient").places == ("api",)
-    assert len(units._ENTRIES) == 802 and len(names) == 1058
+    # the energy balance warning of explicit dynamics adds largest_energy_balance_error, its time and energy_scale
+    # (results): 802 and 1058 until then.
+    assert units.quantity("energy_scale").places == ("result",)
+    assert len(units._ENTRIES) == 805 and len(names) == 1061
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -109,9 +109,11 @@ result.save("out/impact")                          # summary.json, fields.npz, h
 
 ## 실행 뒤
 
-- **`W-EXPLICIT-ENERGY-BALANCE`**(`physics.<e>`): 가장 큰 |`energy_balance_error`|가 에너지 척도의 1e-3을 넘음. 척도는 출력에
-  걸친 K + W + E_c + |W_ext| + |W_s|의 최댓값입니다. 엔진 페이지가 매끄러운 사례에 쓰는 수준에 접촉 항을 더한
-  것입니다.
+- **`W-EXPLICIT-ENERGY-BALANCE`**(`physics.<e>`): 실행에 대한 엔진의 판정. 단계에 대한 |`energy_balance_error`|의 최대가
+  에너지 척도(단계에 대한 K + W + E_c + |W_ext| + |W_s|의 최대)의 `ENERGY_BALANCE_LEVEL`(1e-3)을 넘음; 요약의 `energy`가 이 값과
+  `status`(`"judged"`, 또는 에너지가 반올림인 실행에는 `"not judged: below rounding"`)를 줍니다. 이 종류는 엔진의
+  `EnergyBalanceWarning`을 되풀이하지 않습니다. 2026-12-23까지 이 종류는 출력에서 판정했습니다; 아래 G5 값은 그 규칙의 것이며,
+  엔진의 규칙으로는 G1(a) 1.1e-9, G4 3.2e-4, 변형 반올림 사례 0.95, 분해되지 않는 구동 0.13입니다.
   접촉 실행에서 이 경고가 나오면 `contact_step_limit`를 0.35나 0.25로 낮추세요. 에너지는 면 절점이 접촉에 드나드는
   곳에서 생기고, ω_c dt에 따라 가파르게 커집니다. 25 mm의 G4 막대에서 기본 상한은 κ = 1에서 충돌 에너지의 3.8e-4를
   주지만 κ = 2와 4에서는 1.1e-3–2.2e-3입니다. β = 0.35나 0.25는 비정렬과 정렬 메시 모두에서 κ = 1부터 4까지 모든

@@ -4107,6 +4107,39 @@
    "places": ["result"],
    "description": {"en": "Work of the explicit bulk viscosity, all of it counted as dissipated (output).", "ko": "명시적 체적 점성이 한 일, 전부를 소산으로 셈(출력)."}
   },
+  "largest_energy_balance_error": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "J",
+   "menu": ["mJ", "J", "kJ"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Largest absolute energy balance error over the steps of an explicit run (output).", "ko": "양해법 실행의 단계에 대한 에너지 수지 오차 절댓값의 최대(출력)."}
+  },
+  "largest_energy_balance_error_time": {
+   "dimension": {"T": 1},
+   "unit": "s",
+   "menu": ["ns", "us", "ms", "s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Time of the step at which the largest energy balance error of an explicit run occurs (output).", "ko": "양해법 실행에서 가장 큰 에너지 수지 오차가 나는 단계의 시각(출력)."}
+  },
+  "energy_scale": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "J",
+   "menu": ["mJ", "J", "kJ"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Energy scale of an explicit run, the largest K + W + E_c + |W_ext| + |W_s| over its steps, against which its energy balance is judged (output).", "ko": "양해법 실행의 에너지 척도, 단계에 대한 K + W + E_c + |W_ext| + |W_s|의 최대로 에너지 수지를 판정하는 기준(출력)."}
+  },
   "contact_frequency": {
    "dimension": {"T": -1},
    "unit": "rad/s",
