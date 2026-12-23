@@ -92,7 +92,7 @@ def test_the_merge_distance_is_a_length_and_the_parametric_bound_is_not():
         assert s != 1.0, f"VACUOUS at {label}: the scale ratio is 1.0"
         extent, point_tol, param_eps = measured[label]
         assert extent == pytest.approx(ref_extent * s), f"{label}: the extent is not the input's"
-        assert point_tol == pytest.approx(ref_tol * s), \
+        assert point_tol == pytest.approx(ref_tol * s, rel=1e-6, abs=0), \
             f"{label}: the merge distance did not scale, so it is not a length"
         assert param_eps == ref_param, \
             f"{label}: a normalised position scaled with the unit, so it is not dimensionless"

@@ -272,7 +272,7 @@ def test_e5_save_writes_the_result_and_refuses_a_second_save(tmp_path):
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     assert summary["result_format"] == "em.electrostatics2d-result-v1"
     assert summary["field_layout"] == "em-electrostatics-axisymmetric-p1-v1"
-    assert summary["charge"]["left"]["value"] == pytest.approx(result.charge["left"], rel=1e-15)
+    assert summary["charge"]["left"]["value"] == pytest.approx(result.charge["left"], rel=1e-15, abs=0)
     with np.load(out / "fields.npz") as f:
         assert sha(f["electric_potential"]) == sha(result.electric_potential)
     with pytest.raises(FileExistsError):
