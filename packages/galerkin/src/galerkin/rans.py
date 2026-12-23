@@ -492,38 +492,43 @@ class _Problem:
         return out
 
     def held_flux(self):
-        """(net, absolute, rounding): int u . n ds over the exterior (m^2/s per metre of depth) of the given velocity
-        data, each tag's value on its own edges by 5-point Gauss quadrature (a component free on an edge left out;
-        walls carry none), int |u . n| ds, and the flux that rounded coordinates alone can make (4 eps times the root of
-        the summed squares of |u| |x| L per edge, as galerkin.navier_stokes). The given data, not their P2
-        interpolant: a divergence-free field given as a callable carries no net flux, while its interpolant does to
-        the interpolation error."""
+        """(net, absolute, rounding, quadrature): int u . n ds over the exterior (m^2/s per metre of depth) of the given
+        velocity data, each tag's value on its own edges by 5-point Gauss quadrature (a component free on an edge left
+        out; walls carry none), int |u . n| ds, the flux that rounded coordinates alone can make (4 eps times the root
+        of the summed squares of |u| |x| L per edge, as galerkin.navier_stokes), and the quadrature's own error, taken
+        as the difference of the 5-point and the 3-point net flux. The given data, not their P2 interpolant: a
+        divergence-free field given as a callable carries no net flux, while its interpolant does to the interpolation
+        error; a profile that is not a polynomial (the 1/7 power law, a table) carries the quadrature's error."""
         nodes = np.asarray(self.mesh.nodes, dtype=float)
-        xi, wi = np.polynomial.legendre.leggauss(5)
-        xi, wi = (xi + 1) / 2, wi / 2
-        net = absolute = squares = 0.0
-        for tag, value in self.prescribed_velocity.items():
-            idx, _e = self.tag_edges(tag, "prescribed_velocity")
-            a, b = nodes[self.exterior[idx, 0]], nodes[self.exterior[idx, 1]]            # (K, 2), counterclockwise
-            pts = a[:, None, :] + xi[None, :, None] * (b - a)[:, None, :]                 # (K, 5, 2)
-            comps = (value if isinstance(value, (tuple, list)) and len(value) == 2 and not callable(value)
-                     else None)
-            if comps is not None and any(c is None for c in comps):
-                u = np.stack([np.zeros(pts.shape[:2]) if comp is None else
-                              _field_values(comp, pts[..., 0], pts[..., 1], (), f"prescribed_velocity[{tag!r}]")
-                              for comp in comps], axis=-1)
-            else:
-                u = _field_values(value, pts[..., 0], pts[..., 1], (2,), f"prescribed_velocity[{tag!r}]")
-            u = np.where(self.free_components[idx][:, None, :], 0.0, u)
-            tangent = b - a
-            length = np.linalg.norm(tangent, axis=1)
-            normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1) / length[:, None]  # outward
-            un = np.einsum("kqc,kc->kq", u, normal)
-            net += float(np.sum(length * (un @ wi)))
-            absolute += float(np.sum(length * (np.abs(un) @ wi)))
-            reach = np.maximum(np.linalg.norm(a, axis=1), np.linalg.norm(b, axis=1))
-            squares += float(np.sum((np.linalg.norm(u, axis=2).max(axis=1) * reach * length) ** 2))
-        return net, absolute, 4 * np.finfo(float).eps * np.sqrt(squares)
+        totals = {}
+        for points in (5, 3):
+            xi, wi = np.polynomial.legendre.leggauss(points)
+            xi, wi = (xi + 1) / 2, wi / 2
+            net = absolute = squares = 0.0
+            for tag, value in self.prescribed_velocity.items():
+                idx, _e = self.tag_edges(tag, "prescribed_velocity")
+                a, b = nodes[self.exterior[idx, 0]], nodes[self.exterior[idx, 1]]        # (K, 2), counterclockwise
+                pts = a[:, None, :] + xi[None, :, None] * (b - a)[:, None, :]             # (K, Q, 2)
+                comps = (value if isinstance(value, (tuple, list)) and len(value) == 2 and not callable(value)
+                         else None)
+                if comps is not None and any(c is None for c in comps):
+                    u = np.stack([np.zeros(pts.shape[:2]) if comp is None else
+                                  _field_values(comp, pts[..., 0], pts[..., 1], (), f"prescribed_velocity[{tag!r}]")
+                                  for comp in comps], axis=-1)
+                else:
+                    u = _field_values(value, pts[..., 0], pts[..., 1], (2,), f"prescribed_velocity[{tag!r}]")
+                u = np.where(self.free_components[idx][:, None, :], 0.0, u)
+                tangent = b - a
+                length = np.linalg.norm(tangent, axis=1)
+                normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1) / length[:, None]  # outward
+                un = np.einsum("kqc,kc->kq", u, normal)
+                net += float(np.sum(length * (un @ wi)))
+                absolute += float(np.sum(length * (np.abs(un) @ wi)))
+                reach = np.maximum(np.linalg.norm(a, axis=1), np.linalg.norm(b, axis=1))
+                squares += float(np.sum((np.linalg.norm(u, axis=2).max(axis=1) * reach * length) ** 2))
+            totals[points] = (net, absolute, squares)
+        net, absolute, squares = totals[5]
+        return net, absolute, 4 * np.finfo(float).eps * np.sqrt(squares), abs(net - totals[3][0])
 
     def _edge_dofs(self, k):
         a, b = self.exterior[k]
@@ -831,8 +836,8 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
                       RansInflowWarning, stacklevel=2)
     if problem.gauge:
         # the gauge's multiplier would take up any defect of the held boundary flux and remove the mass silently
-        net, absolute, rounding = problem.held_flux()
-        if abs(net) > 1e-12 * max(absolute, np.finfo(float).tiny) and abs(net) > rounding:
+        net, absolute, rounding, quadrature = problem.held_flux()
+        if abs(net) > max(1e-12 * absolute, rounding, quadrature, np.finfo(float).tiny):
             raise ValueError("with velocity held on every boundary edge (at least its normal part) the held velocities "
                              f"must carry zero net flux (they carry {net:.3e} m^2/s per metre of depth of "
                              f"{absolute:.3e} through the boundary): incompressible flow has nowhere to go; leave an "
