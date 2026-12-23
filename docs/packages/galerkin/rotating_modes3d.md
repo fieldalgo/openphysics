@@ -173,7 +173,10 @@ The block above, with the criteria of its section:
 
 The third row was meant to confirm the static bending as the cause directly, and could not: a linear displacement stretches
 a part that turns by θ by θ²/2, 0.29 % here, more than the true centrifugal strain. The first and fourth rows, and the
-separate calculation above, support that cause; the torsional difference of 1.2 Hz (0.02 % of the frequency) is unexplained. CalculiX's own first mode moves by up
+separate calculation above, support that cause; the torsional difference of 1.2 Hz (0.02 % of the frequency) is unexplained.
+It is not an error of this module: a second large-displacement code, written for a review without galerkin on the same mesh,
+also gives −2.622 Hz, and the other five shifts to every digit compared (0.001 Hz). What CalculiX does differently is not
+known. CalculiX's own first mode moves by up
 to 0.4 Hz with the number of modes in its Coriolis step (20 to 50, all stored). The first comparison, with 60 modes on several
 threads, therefore also missed three bending shifts at 1000 rad/s (1.2 %, 1.5 %, 7.2 %); with 60 modes on one thread CalculiX
 crashes in one case, so the stored values use 40.
