@@ -93,7 +93,13 @@ class SmallSignalResult(ResultSurface):
     ``Im Y_jj < 0``. ``conductance_per_depth`` is ``Re Y`` and ``capacitance_per_depth`` is ``-Im Y / omega``.
     ``admittance_rounding_scale_per_depth`` holds the rounding scale of ``Re Y`` in its real part and of ``Im Y`` in
     its imaginary part. ``quasi_static_conductance_per_depth`` and ``quasi_static_capacitance_per_depth`` are the
-    omega -> 0 limit from two real solves."""
+    omega -> 0 limit from two real solves.
+
+    With ``find_corner_frequency``, ``corner_frequencies[j]`` lists every frequency in [1 Hz, 1e13 Hz] where
+    ``-Im Y_jj = Re Y_jj`` for ``driven_contacts[j]`` (a logarithmic grid of 20 points per decade, each crossing
+    refined by bisection to a relative 1e-9; crossings closer than one grid step can be missed),
+    ``corner_frequency[j]`` is the lowest or None, and ``corner_count[j]`` their number. Without it all three are
+    empty."""
     frequency: tuple
     angular_frequency: tuple
     contacts: tuple
@@ -104,16 +110,19 @@ class SmallSignalResult(ResultSurface):
     capacitance_per_depth: np.ndarray
     quasi_static_conductance_per_depth: np.ndarray
     quasi_static_capacitance_per_depth: np.ndarray
+    corner_frequency: tuple = ()
+    corner_frequencies: tuple = ()
+    corner_count: tuple = ()
 
     UNITS = MappingProxyType({
         "frequency": "Hz", "angular_frequency": "rad/s", "admittance_per_depth": "S/m",
         "admittance_rounding_scale_per_depth": "S/m", "conductance_per_depth": "S/m",
         "capacitance_per_depth": "F/m", "quasi_static_conductance_per_depth": "S/m",
-        "quasi_static_capacitance_per_depth": "F/m"})
+        "quasi_static_capacitance_per_depth": "F/m", "corner_frequency": "Hz", "corner_frequencies": "Hz"})
     PER_DEPTH_KIND = "admittances"
 
 
-def _small_signal(problem, state, frequencies, driven):
+def _small_signal(problem, state, frequencies, driven, corners=False):
     lin = _ss.Linearisation(problem, state, driven)
     Y, sr, si = [], [], []
     for f in frequencies:
@@ -124,7 +133,10 @@ def _small_signal(problem, state, frequencies, driven):
     Y = np.array(Y)
     omega = 2.0 * np.pi * np.asarray(frequencies)
     G0, C0 = lin.quasi_static()
+    found = tuple(lin.corners(name) for name in driven) if corners else ()
     return SmallSignalResult(
+        corner_frequency=tuple(f[0] if f else None for f in found), corner_frequencies=found,
+        corner_count=tuple(len(f) for f in found),
         frequency=tuple(frequencies), angular_frequency=tuple(float(w) for w in omega),
         contacts=tuple(lin.contacts), driven_contacts=tuple(driven), admittance_per_depth=_readonly(Y),
         admittance_rounding_scale_per_depth=_readonly(np.array(sr) + 1j * np.array(si)),
@@ -261,7 +273,7 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
                           acceptor_concentration=None, electron_lifetime=None, hole_lifetime=None,
                           electron_auger_coefficient=None, hole_auger_coefficient=None, insulator_regions=(),
                           gate_contacts=None, work_function_difference=None, method="newton", bias_step=None,
-                          frequencies=None, small_signal_contacts=None):
+                          frequencies=None, small_signal_contacts=None, find_corner_frequency=False):
     """Steady drift–diffusion on a 2D Delaunay P1 mesh in metres, in SI, per metre of depth.
 
     relative_permittivity: eps_r, a positive scalar or a table over every region.
@@ -386,6 +398,10 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
     biases = {k: (v * count if len(v) == 1 else v) for k, v in biases.items()}
     if frequencies is None and small_signal_contacts is not None:
         raise ValueError("small_signal_contacts needs frequencies")
+    if not isinstance(find_corner_frequency, bool):
+        raise TypeError("find_corner_frequency must be True or False")
+    if find_corner_frequency and frequencies is None:
+        raise ValueError("find_corner_frequency needs frequencies")
     if frequencies is not None:
         frequencies = _frequencies(frequencies)
         small_signal_contacts = _small_signal_contacts(small_signal_contacts, [c[0] for c in contacts])
@@ -403,7 +419,8 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         raise DriftDiffusionConvergenceError(
             f"the equilibrium (all contacts at 0 V) did not converge with {method} after {iterations} iterations; "
             f"last scaled updates (psi, delta_n, delta_p; V_T) = {_fmt(norms)}{_worst(problem)}")
-    equilibrium = _result(problem, state, zero, iterations, norms, frequencies, small_signal_contacts)
+    equilibrium = _result(problem, state, zero, iterations, norms, frequencies, small_signal_contacts,
+                          find_corner_frequency)
 
     def sweep(predictor):
         current, results, previous = state.copy(), [], zero
@@ -411,7 +428,8 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
             target = {tag: biases[tag][k] for tag in biases}
             problem.fallbacks = 0
             its, last = _ramp(problem, current, previous, target, method, step, k, count, predictor)
-            results.append(_result(problem, current, target, its, last, frequencies, small_signal_contacts))
+            results.append(_result(problem, current, target, its, last, frequencies, small_signal_contacts,
+                                   find_corner_frequency))
             previous = target
         return tuple(results)
 
@@ -517,7 +535,7 @@ def _readonly(a):
     return a
 
 
-def _result(problem, state, volts, iterations, norms, frequencies=None, driven=None):
+def _result(problem, state, volts, iterations, norms, frequencies=None, driven=None, corners=False):
     d = problem.d
     vt, c0 = problem.vt, problem.c0
     psi = state.psi * vt
@@ -561,5 +579,5 @@ def _result(problem, state, volts, iterations, norms, frequencies=None, driven=N
         inward_electron_current_per_depth=MappingProxyType(electron),
         inward_hole_current_per_depth=MappingProxyType(hole), inward_current_per_depth=MappingProxyType(total),
         current_imbalance_per_depth=float(sum(total.values())), solver=solver,
-        small_signal=None if frequencies is None else _small_signal(problem, state, frequencies, driven))
+        small_signal=None if frequencies is None else _small_signal(problem, state, frequencies, driven, corners))
 
