@@ -58,7 +58,7 @@ The slit's physics and mesh:
 - The gas's material gives `mass_density`, `speed_of_sound`, `dynamic_viscosity`, `thermal_conductivity` and
   `specific_heat_capacity`. `bulk_viscosity` is optional (0). `isobaric_expansion_coefficient` is optional for a gas
   (1/T0) and required for a liquid.
-- Drives and impedances are real and in phase. A boundary takes one condition, and two names may not share a part of the boundary.
+- Drives and impedances are real and in phase. Drives are **peak** amplitudes, not rms (a pressure of 1 Pa is 1 Pa peak, 91 dB SPL), and so are the fields; powers are time averages. A boundary takes one condition, and two names may not share a part of the boundary.
 
 ## Which wall model
 

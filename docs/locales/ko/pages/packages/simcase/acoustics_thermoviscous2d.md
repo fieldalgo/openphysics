@@ -56,7 +56,7 @@
 - 그 밖의 바깥 경계는 모두 주변 온도의 강체 점착 벽입니다(`I-DEFAULT-BOUNDARY`).
 - 기체의 재료는 `mass_density`, `speed_of_sound`, `dynamic_viscosity`, `thermal_conductivity`, `specific_heat_capacity`를 줍니다.
   `bulk_viscosity`는 선택이며 기본은 0입니다. `isobaric_expansion_coefficient`는 기체에서는 선택(1/T0), 액체에서는 필수입니다.
-- 구동과 임피던스는 실수이고 위상이 같습니다. 한 경계는 조건 하나만 받으며, 두 이름이 경계의 같은 부분을 가질 수 없습니다.
+- 구동과 임피던스는 실수이고 위상이 같습니다. 구동은 실효값이 아니라 **최댓값**(진폭)이고(1 Pa는 최댓값 1 Pa, 음압 레벨 91 dB) 장도 그렇습니다. 파워는 시간 평균입니다. 한 경계는 조건 하나만 받으며, 두 이름이 경계의 같은 부분을 가질 수 없습니다.
 
 ## 어떤 벽 모델을 쓸까
 
