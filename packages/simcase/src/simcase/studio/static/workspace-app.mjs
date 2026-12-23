@@ -62,6 +62,7 @@ import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHea
 import {model3dRecoveryStore,loadModel3dRecovery,readModel3dRecovery,model3dRecoveryMake,notKeptText,model3dRecoveryWanted,model3dStamp,model3dRecordExtra,model3dFooter,restoredModel3dText,model3dReviewWords,model3dOfferItem} from './workspace-model3d-recovery.mjs';
 import {ENVELOPE,matchesAgainText} from './workspace-multiphysics.mjs';
 import {documentRoute,model3dDocument} from './workspace-document-route.mjs';
+import {PAGE_SESSIONS} from './workspace-page-sessions.mjs';
 import {checkSessionModels,isModelDocument,multiphysicsLoadText,sizeText} from './workspace-multiphysics-session.mjs';
 import {readProject,writeProject,projectEntry,projectFileName,nameFromFile,nameSource,savedProjectName,validateProjectName,isProjectDocument,componentsRefusal,projectSavedNotice,modelsText,modelParts,model3dParts,projectRunCounts,MAX_PROJECT_BYTES,PROJECT_FORMAT} from './workspace-project-file.mjs';
 import {saveToFile,sanitizeFileName,modelFileName,notWrittenNotice,rememberFile,currentFileFor,suggestedSaveName,downloadAgainNote,asksBeforeDownloadAgain,downloadAgainQuestion,nextDownloadAgain,DOWNLOAD_AGAIN_BUTTONS,fileHoldsText,PROJECT_PICKER_DESCRIPTION} from './workspace-files.mjs';
@@ -2748,6 +2749,16 @@ async function checkReadable(text){
  const unreadable=(reply.diagnostics||[]).filter(d=>d.code==='E-JSON'||d.code==='E-KEY-DUPLICATE');
  if(reply.detail||unreadable.length)throw new Error(reply.detail||unreadable.map(d=>`${d.path?d.path+': ':''}${d.message}`).join('; '));
 }
+function openPageSession(session,fileName){
+ const card=PAGE_SESSIONS[session.application].card,view={'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView}[card];
+ guardLeave(fileName,false,()=>{
+  for(const other of [magView,shellView,p2dView,frameView])if(other.active())other.leave();
+  if(!leaveMultiphysics())return;
+  if(m3View.active())m3View.leave();
+  fileScope++;view.open(session.document,{asTitle:fileName,runs:session.runs,...(session.source!==undefined?{text:session.source}:{})});topOfPage();
+  const n=session.runs.length;notice(`Opened ${fileName}: ${n===0?'no runs':n===1?'its run':`its ${n} runs`}, not recomputed.`);
+ });
+}
 function openRoutedDocument(tree,route,fileName){
  guardLeave(fileName,route==='model3d'?'model3d':false,()=>{
   for(const view of [magView,shellView,p2dView,frameView])if(view.active())view.leave();
@@ -2793,6 +2804,8 @@ $('session-file').onchange=async event=>{const file=event.target.files[0];event.
    pendingLoad={multiphysics:open,opener:$('open-session'),context:loadContext()};if(!$('load-confirm').open)$('load-confirm').showModal();});
   return;}
  const session=loaded.value.session;
+ // a page's own session (review A6): opened on its page, as the page's Open session opens it
+ if(Object.hasOwn(PAGE_SESSIONS,session.application)){openPageSession(session,file.name);return;}
  if(session.application==='multiphysics'){requestMultiphysicsSession(session,{label:file.name,source:'file',opener:$('open-session')});return;}
  if(session.application==='model3d'){guardLeave(file.name,'model3d',()=>{if(!leaveMultiphysics())return;m3Store.keepPrevious();projectId(m3Key());const from=card3dOf(session.document);m3View.openSession(session,{asTitle:fileHeading(session.document,file.name),card:from?.id??null});m3Slot().savedRuns=m3RunIds();m3Slot().savedMapless=null;notice(`Opened ${file.name}: the 3D model, checked again by the server; nothing was run.`);});return;}
  requestLoad(session.input,{session,label:file.name,fileName:file.name,opener:$('open-session'),newProject:true});
