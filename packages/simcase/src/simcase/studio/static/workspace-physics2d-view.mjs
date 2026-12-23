@@ -123,13 +123,17 @@ export function createPhysics2dView(ctx){
  }
  function open(next,{asTitle=null,runs=[]}={}){
   adapterFor(next);dropRun();opened++;asking=false;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
-  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;selection='type';checked=null;ctx.ui.page='Model';check();render();
+  // nothing of the document left behind stays: its status text (a failure's words) and its time or sweep index
+  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;selection='type';checked=null;message='';instant=null;
+  ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
   try{const next=fn(doc);adapterFor(next);doc=next;message=announce;check();}
   catch(e){say(e.message,'error');render();}
  }
  const record=()=>viewed===null?null:records[viewed];
+ /** The time or sweep slider: show instant k of the shown record. */
+ function showInstant(k){instant=k;probe='';seeds=[];lines=[];render();}
  /** The shown record at the slider's instant (the last instant first); a record without time is itself. */
  const shownAt=rec=>{const n=instantsOf(rec);if(!n)return rec;if(instant===null||instant>=n)instant=n-1;return atInstant(rec,instant);};
  /** The tree rows the shown record's warnings name ({row: codes}), when that record was run on this document. */
@@ -329,7 +333,7 @@ export function createPhysics2dView(ctx){
   host.querySelector('[data-p2d-cancel]')?.addEventListener('click',()=>cancel());
   host.querySelector('[data-p2d-save]')?.addEventListener('click',()=>saveSession());
   if(!rec)return;
-  host.querySelector('[data-p2d-time]')?.addEventListener('input',ev=>{instant=Number(ev.target.value);probe='';seeds=[];lines=[];render();
+  host.querySelector('[data-p2d-time]')?.addEventListener('input',ev=>{showInstant(Number(ev.target.value));
    requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-time]')?.focus());});
   host.querySelector('[data-p2d-field]')?.addEventListener('change',ev=>{field=ev.target.value;probe='';render();});
   host.querySelector('[data-p2d-range]')?.addEventListener('change',ev=>{colourRange=ev.target.value==='instant'?'instant':'all';render();});
@@ -390,7 +394,7 @@ export function createPhysics2dView(ctx){
   leave(){visible=false;resize?.disconnect();resize=null;},
   renderPage,run,cancel,
   document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
-  selection:()=>selection,status:()=>message,edit,asking:()=>asking,
+  selection:()=>selection,status:()=>message,edit,asking:()=>asking,instant:()=>instant,showInstant,
   sessionText:()=>writePhysics2dSession(doc,records),
   streamlines:()=>lines.slice(),
  };
