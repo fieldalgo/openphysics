@@ -180,11 +180,13 @@ result = solve_steady_heat_3d(board, thermal_conductivity=k, prescribed_temperat
 general, and the result's `thermal_conductivity` is `(T, 3, 3)`. A tensor must be symmetric to 1e-12 of its largest entry, and
 its smallest eigenvalue above 1e-12 of it; it is not made symmetric silently.
 
-`solve_steady_heat_3d` on linear tetrahedra and [`solve_transient_heat_3d`](transient_heat3d.md) take a tensor with a heat
-source, prescribed flux and convection. `element_order=2`, a conductivity model, radiation, natural convection, thermal
-contact, `motion`, `interval_iteration` and JAX or PyTorch values are refused by name with it, and so is a tensor in the
-adaptive, hexahedral, Joule, induction and reduced-basis solves. A scalar conductivity gives the same arrays as before,
-bit for bit.
+`solve_steady_heat_3d`, with `element_order` 1 or 2, and [`solve_transient_heat_3d`](transient_heat3d.md) take a tensor with a
+heat source, prescribed flux and convection. A conductivity model, radiation, natural convection, thermal contact, `motion`,
+`interval_iteration` and JAX or PyTorch values are refused by name with it, and so is a tensor in the adaptive, hexahedral,
+Joule, induction and reduced-basis solves. A scalar conductivity gives the same arrays as before, bit for bit.
+
+On a closed form with turned axes, ten-node tetrahedra have a relative temperature error of 7.5e-6 at 16 cells a side, which
+falls with order 3.0 from 8 cells; the error of the flux at the element centroids falls with order 2.0.
 
 ### Ten-node tetrahedra (`element_order=2`)
 

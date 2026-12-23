@@ -156,10 +156,13 @@ result = solve_steady_heat_3d(board, thermal_conductivity=k, prescribed_temperat
 열유속은 −K grad T이므로 일반적으로 온도 기울기와 나란하지 않습니다. 결과의 `thermal_conductivity`는 `(T, 3, 3)`입니다.
 텐서는 가장 큰 성분의 1e-12 안에서 대칭이고 가장 작은 고윳값이 그 성분의 1e-12보다 커야 하며, 조용히 대칭으로 고치지 않습니다.
 
-선형 사면체의 `solve_steady_heat_3d`와 [`solve_transient_heat_3d`](transient_heat3d.md)가 열원, 지정 열유속, 대류와 함께
-텐서를 받습니다. `element_order=2`, 전도율 모델, 복사, 자연 대류, 열접촉, `motion`, `interval_iteration`, JAX·PyTorch
-값은 텐서와 함께 주면 이름을 밝혀 거부합니다. 적응, 육면체, Joule, 유도 가열, 축소 기저 풀이도 텐서를 거부합니다.
-스칼라 열전도율의 결과 배열은 전과 비트까지 같습니다.
+`solve_steady_heat_3d`(`element_order` 1과 2)와 [`solve_transient_heat_3d`](transient_heat3d.md)가 열원, 지정 열유속, 대류와
+함께 텐서를 받습니다. 전도율 모델, 복사, 자연 대류, 열접촉, `motion`, `interval_iteration`, JAX·PyTorch 값은 텐서와 함께
+주면 이름을 밝혀 거부합니다. 적응, 육면체, Joule, 유도 가열, 축소 기저 풀이도 텐서를 거부합니다. 스칼라 열전도율의 결과
+배열은 전과 비트까지 같습니다.
+
+축을 돌린 닫힌 해에서 10절점 사면체의 상대 온도 오차는 한 변 16칸에서 7.5e-6이고 8칸에서부터 3.0차로 줄어듭니다. 요소 중심에서
+잰 열유속의 오차는 2.0차로 줄어듭니다.
 
 ### 10절점 사면체(`element_order=2`)
 

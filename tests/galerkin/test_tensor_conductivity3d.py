@@ -9,6 +9,7 @@ the arrays of before bit for bit (F0) was measured across the change."""
 import numpy as np
 import pytest
 
+from galerkin import QuadraticMesh3D
 from galerkin.anisotropic_material import principal_tensor
 from galerkin.mesh3d import box_mesh
 from galerkin.thermal import ThermalConductivityModel
@@ -60,6 +61,57 @@ def test_f3_the_closed_form_on_rotated_axes(preconditioner):
         errors[n] = l2_error(mesh, result.temperature, harmonic)
     assert errors[16] <= 0.01, errors
     assert np.log2(errors[16] / errors[32]) >= 1.9, errors
+
+
+def flux(points):
+    """-TENSOR grad harmonic."""
+    x1, x2, x3 = (points @ AXES).T
+    a, b, c = np.cos(x1 / 2), np.cosh(np.sqrt(2) * x2), np.cos(2 * x3)
+    along = np.stack([-np.sin(x1 / 2) / 2 * b * c, a * np.sqrt(2) * np.sinh(np.sqrt(2) * x2) * c, -2 * a * b * np.sin(2 * x3)])
+    return -(along * np.array(PRINCIPAL)[:, None]).T @ AXES.T
+
+
+def test_g6_ten_node_tetrahedra_on_the_same_closed_form():
+    """Registered 2026-12-23: from 8 to 16 cells the temperature gains order >= 2.8 and the flux at the centroids >= 1.8;
+    at 16 cells the temperature is within 1e-4."""
+    heat, fluxes = {}, {}
+    for n in (4, 8, 16):
+        mesh = box_mesh(1.0, 1.0, 1.0, n, n, n)
+        space = QuadraticMesh3D(mesh)
+        outside = np.unique(space.lift_faces(mesh.boundary_faces()))
+        held = dict(zip(outside.tolist(), harmonic(space.nodes[outside]).tolist()))
+        result = solve_steady_heat_3d(mesh, thermal_conductivity=TENSOR, prescribed_temperature=held, element_order=2)
+        heat[n] = l2_error_p2(mesh, space, result.full_temperature)
+        want, volumes = flux(mesh.nodes[mesh.tets].mean(axis=1)), mesh.volumes()
+        fluxes[n] = np.sqrt(volumes @ ((result.heat_flux - want) ** 2).sum(axis=1) / (volumes @ (want ** 2).sum(axis=1)))
+    assert heat[16] <= 1e-4, heat
+    assert np.log2(heat[8] / heat[16]) >= 2.8, heat
+    assert np.log2(fluxes[8] / fluxes[16]) >= 1.8, fluxes
+
+
+def l2_error_p2(mesh, space, values):
+    """``l2_error`` of a ten-node field, over 64 fixed points spread evenly in every tetrahedron."""
+    from galerkin._thermal3d_p2 import basis
+    total = norm = 0.0
+    corners, volumes = mesh.nodes[mesh.tets], mesh.volumes()
+    points = np.random.default_rng(1).dirichlet(np.ones(4), size=64)
+    shape = basis(points)
+    for bary, row in zip(points, shape):
+        want = harmonic(np.einsum("n,tnd->td", bary, corners))
+        total += volumes @ (values[space.tets] @ row - want) ** 2
+        norm += volumes @ want ** 2
+    return np.sqrt(total / norm)
+
+
+def test_g6_ten_nodes_a_scalar_times_the_identity_is_the_scalar():
+    mesh = two_regions(4)
+    k = {"a": 400.0, "b": 0.4}
+    data = dict(prescribed_temperature={"z0": 300.0}, heat_source_density={"a": 1e4, "b": 0.0}, element_order=2,
+                convection={"z1": (20.0, 350.0)}, inward_heat_flux={"x0": 100.0})
+    plain = solve_steady_heat_3d(mesh, thermal_conductivity=k, **data)
+    got = solve_steady_heat_3d(mesh, thermal_conductivity={"a": 400.0 * np.eye(3), "b": 0.4}, **data)
+    for key in ("full_temperature", "heat_flux", "full_reaction_heat_rate"):
+        close(getattr(got, key), getattr(plain, key), 1e-12)
 
 
 def test_a_strong_contrast_of_axes_keeps_the_balance():
@@ -158,7 +210,7 @@ def test_f8_what_a_tensor_is_not_taken_with():
     steady, transient = solves(mesh)
     model = ThermalConductivityModel(evaluate=lambda t: 1.0 + 1e-3 * (t - 300.0), temperature_range=(100.0, 1000.0))
     contact = {("x0", "x1"): 1.0}
-    for name, more in {"element_order=2": {"element_order": 2}, "motion": {"motion": object()}, "radiation": {"radiation": {"z1": (0.5, 300.0)}},
+    for name, more in {"motion": {"motion": object()}, "radiation": {"radiation": {"z1": (0.5, 300.0)}},
                        "thermal_contact_conductance": {"thermal_contact_conductance": contact},
                        "natural_convection": {"natural_convection": {"z1": (1.0, 300.0)}},
                        "enclosure_radiation": {"enclosure_radiation": {"z1": (0.5, 300.0)}}}.items():
@@ -218,3 +270,19 @@ def test_f8_solves_that_take_scalars_refuse_a_tensor():
         with pytest.raises((ValueError, TypeError), match="thermal_conductivity") as caught:
             call()
         assert "unexpected keyword" not in str(caught.value) and "missing" not in str(caught.value), (name, caught.value)
+
+
+def test_a_tensor_on_curved_ten_node_tetrahedra_keeps_a_linear_field():
+    """The map of a curved element holds every linear field, so its solution and its flux -K g are exact."""
+    from galerkin import CurvedMesh3D
+    from galerkin._thermal3d_p2 import solve_steady_heat
+    mesh = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
+    quad = QuadraticMesh3D(mesh)
+    middle = quad.nodes[mesh.num_nodes:]
+    curved = CurvedMesh3D(quad, middle + np.random.default_rng(3).uniform(-0.02, 0.02, middle.shape))
+    slope = np.array([3.0, -2.0, 5.0])
+    outside = np.unique(quad.lift_faces(mesh.boundary_faces()))
+    held = dict(zip(outside.tolist(), (300.0 + curved.nodes[outside] @ slope).tolist()))
+    result = solve_steady_heat(curved, thermal_conductivity=TENSOR, prescribed_temperature=held)
+    close(result.full_temperature, 300.0 + curved.nodes @ slope, 1e-11)
+    close(result.heat_flux, np.broadcast_to(-TENSOR @ slope, result.heat_flux.shape), 1e-10)
