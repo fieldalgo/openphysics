@@ -57,6 +57,7 @@ BUILTIN = {
     "topology2d": {"mechanics.topology2d"},
     "thermoelectric3d": {"thermoelectric.steady3d", "thermoelectric.transient3d"},
     "moisture3d": {"moisture.transient3d", "mechanics.hygrothermal3d"},
+    "cohesive2d": {"mechanics.cohesive2d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -123,6 +124,7 @@ def test_stage_refusals_keep_their_messages():
         "transient_flow": "{stage} is not a flow stage; use run(document) for transient flow",
         "semiconductor2d": "{stage} is not a stage of the semiconductor kind; use run(document)",
         "moisture3d": "{stage} is an EM 2D stage; use run(document) for the moisture kinds",
+        "cohesive2d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive2d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -136,7 +138,8 @@ def test_stage_refusals_keep_their_messages():
         "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell",
         "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d", "porous2d",
         "frame3d", "structural_dynamics3d",
-        "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "homogenization", "topology2d", "thermoelectric3d", "moisture3d"]
+        "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "homogenization", "topology2d", "thermoelectric3d", "moisture3d",
+        "cohesive2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -205,7 +208,7 @@ def test_unknown_type_error_lists_every_registered_type():
     # 69 until the two transient flow types
     # 71 until semiconductor.steady2d
     # 72 until the two moisture types
-    assert len(listed) == 74
+    assert len(listed) == 75
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

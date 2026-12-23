@@ -194,6 +194,7 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               # the conjugate heat documents' flow sub-mesh: its connectivity and its nodes' indices in the region mesh
               "flow_triangles", "flow_tetrahedra", "flow_edges", "flow_node_to_node",
               "semiconductor_nodes"}   # semiconductor.steady2d: the mask of the nodes that carry carriers
+"interface_lower_edges", "interface_upper_edges"}      # mechanics.cohesive2d: node pairs of its interface
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 EXAMPLES = sorted((ROOT / "examples" / "simcase").glob("*.json"))
