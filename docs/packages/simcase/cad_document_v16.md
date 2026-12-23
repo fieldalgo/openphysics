@@ -8,7 +8,7 @@
 the IGES listing and import, the listing's `issues`, per-solid keys and open-shell keys, and the `repair`,
 `defeature`, `enclosure` and `cavity` commands. Not built yet: the enclosure around an assembly (section 6.1,
 planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built apart from
-the parts that section names. This page is the contract for stage 8 of Studio CAD, its
+the parts that section names; curved second-order elements (section 17) are a draft. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The parts of section 13 implement it, and
@@ -1205,3 +1205,62 @@ amount applied.
 - **Several meshes** (version 15): a thermal condition is counted on the heat mesh and a load on the structure's
   mesh, in one table.
 - **Nothing to count.** A run with no entry has no `amounts` key.
+
+## 17. Curved second-order elements (draft)
+
+**Status: draft, not built; only the wire format is settled here.** The user decided on 2026-12-23 to develop
+second-order elements whose edges follow the CAD's round faces. Straight edges stay the default until measured
+results have been shown to the user. This section is new surface on the first unreleased document version: it
+belongs to version 16 while version 16 is unreleased, and moves unchanged to version 17 if version 16 is released
+first. Each reader takes the version of the key below from one constant, so the move changes that constant and the
+section's place, not its text.
+
+### 17.1 The key
+
+A `structural` or `thermo_structural` study with `"element_order": 2` may carry `"element_shape": "curved"`, right
+after `element_order`. Absent, the edges are straight, as in section 15; `"straight"` is not written. The key on a
+study without `"element_order": 2`, or any other value, is refused with `CAD_SCHEMA` at
+`/studies/<i>/element_shape`; in a document of a version before the key's, it is an unknown key. A study with the key
+meshes as without it: the same PLC, the same tetrahedra, the same vertex nodes; only the edge nodes move (section
+17.3).
+
+### 17.2 The worker's edge points
+
+The replay for meshing takes the option `--edge-points` beside `--plc`. Without it, the reply is byte for byte the
+same as today. With it, the reply's `plc` (still version 2) gains one key, `edge_points`, written after `curved`:
+
+```json
+"edge_points": [[0, 4, [1.25, 0.0, 3.5]], [0, 7, null]]
+```
+
+- **Which edges.** Every edge of a locked facet (the triangles of a face that is not planar, and of a contact area on
+  a curved surface; [version 6 section 8](cad_document_v6.md)), each once, as `[a, b, point]` with `a < b` its two PLC vertex indices,
+  the list sorted by `a`, then `b`. The PLC shares a vertex between the faces and bodies that touch at it, so an edge
+  of a contact area, bonded or separated, has one entry, and both sides of it get the same point.
+- **Which point.** The point of the exact geometry nearest the edge's chord midpoint: on the model edge's curve
+  where both ends lie on one model edge (the kernel's curve projection), else on the surface of the facet's face (its
+  surface projection; for a contact area, the surface the two faces share). The point is in millimetres, written
+  with the full precision of `vertices_mm`, and its distance to that curve or surface is at most 1e-9 mm.
+- **No point.** `null` where the kernel gives none: its projection fails, or does not reach 1e-9 mm. The worker
+  does not fall back to the chord midpoint; what to do with such an edge is the server's (section 17.3).
+- **Naming the face.** A triangle names its CAD face as every facet does: `tags[i]` of [version 6 section 8](cad_document_v6.md) (the
+  face's reference, `?<body>/<n>`, or a contact tag `~<a>|<b>`). Locked facets are single triangles, so a mesh
+  triangle on a curved face is one locked facet, and its edges are found in `edge_points` by their vertex pair.
+
+### 17.3 Faces kept straight, in the record
+
+The server places each edge node at its edge point and proves every element valid after placing (its Jacobian
+positive throughout); an element that cannot be made valid returns its whole face, with its rim, to straight edges,
+never a single edge. The record of a run with the key lists the curved faces that did not end fully curved:
+
+```json
+"straight_faces": [{"face": "body3/hole4/sketch3/wall", "kept": "straight", "reason": "fold", "elements": 12}]
+```
+
+- `face` the face's tag as in the PLC; `kept` `"straight"` (the whole face) or `"partly"` (edge nodes moved only
+  part of the way, allowed only on a face that carries no condition); `reason` `"fold"` (an element would fold),
+  `"no_point"` (an edge of the face has `null` in `edge_points`) or `"eased"` (with `"partly"`); `elements` the
+  number of elements of the face that decided it. The list is in PLC tag order, and empty when every curved face is
+  curved. A record of a study without the key has no `straight_faces`.
+- A face in the list that carries a condition is refused rather than solved: the refusal, its message and the
+  rest of the record (the nodes, the warnings at a number, the mesh key) follow in a later revision of this section.
