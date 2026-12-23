@@ -25,7 +25,9 @@ from galerkin.phase_field_fracture3d import (PhaseFieldConvergenceError, PhaseFi
 from phase_field3d_meshes import E, GC, NU, bar, rollers
 
 ELL = 1e-3
-pytestmark = pytest.mark.filterwarnings("error::galerkin.phase_field_fracture2d.PhaseFieldResolutionWarning")
+pytestmark = [pytest.mark.filterwarnings("error::galerkin.phase_field_fracture2d.PhaseFieldResolutionWarning"),
+              # bodies smaller than 4 l (the homogeneous bars) warn of the length scale; not what these tests check
+              pytest.mark.filterwarnings("ignore:length_scale .* times the body:UserWarning")]
 TIGHT = dict(damage_tolerance=1e-12, energy_tolerance=1e-14)
 
 
@@ -307,10 +309,15 @@ def test_tolerances_bounds_plain_numbers_and_the_damage_that_cannot_decrease():
         _solve(object(), prescribed_displacement=held, load_factors=[1.0])
 
 
-def test_a_length_scale_far_larger_than_the_body_warns():
-    mesh = _cube()
-    with pytest.warns(UserWarning, match="times the body"):
-        _solve(mesh, prescribed_displacement=rollers(mesh, 1e-7), load_factors=[1.0], length_scale=1.0)
+def test_a_length_scale_above_a_quarter_of_the_body_warns():
+    """LENGTH_SCALE_WARNING (0.25, the planar value): the damage band no longer fits the body."""
+    mesh = bar(8 * ELL, ELL, 32, 4)                      # 8 l long: l is 1/8 of it, no warning
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", "length_scale", UserWarning)
+        _solve(mesh, prescribed_displacement=rollers(mesh, 1e-9), load_factors=[1.0])
+    with pytest.warns(UserWarning, match="0.5 times the body"):
+        cube = _cube(8)
+        _solve(cube, prescribed_displacement=rollers(cube, 1e-9), load_factors=[1.0], length_scale=ELL / 4)
 
 
 @pytest.mark.parametrize("model", ["AT1", "AT2"])
@@ -383,6 +390,7 @@ def test_a_poisson_ratio_near_one_half_warns_of_locking():
     held = rollers(mesh, 1e-7)
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
+        warnings.filterwarnings("ignore", "length_scale", UserWarning)
         _solve(mesh, poisson_ratio=0.49, prescribed_displacement=held, load_factors=[1.0])
     with pytest.warns(UserWarning, match="lock as nu approaches 1/2"):
         _solve(mesh, poisson_ratio=0.495, prescribed_displacement=held, load_factors=[1.0])
@@ -390,7 +398,7 @@ def test_a_poisson_ratio_near_one_half_warns_of_locking():
 
 # ------------------------------------------------------------------ the planar re-review: hysteresis and separation
 @pytest.mark.parametrize("model", ["AT1", "AT2"])
-@pytest.mark.parametrize("damage_tolerance", [1e-8, 1e-10])
+@pytest.mark.parametrize("damage_tolerance", [1e-10])                # the planar failing case
 @pytest.mark.parametrize("path", [[1, 0.5, 1], [1, 0, -1], [0.5, 1, 1]])
 def test_a_plate_held_in_y_and_z_on_both_sides_follows_reloaded_and_reversed_paths(model, damage_tolerance, path):
     """The 3D analogue of the planar plate held on both sides: damage concentrates near the held edges, where
@@ -459,3 +467,70 @@ def test_a_crack_mouth_on_the_loaded_face_is_not_a_separation(traction):
     r = _solve(mesh, prescribed_damage=mouth, traction={"x0": (-traction, 0.0, 0.0)},
                prescribed_displacement=held, load_factors=[1.0])
     assert r.damage.max() == 1.0 and np.abs(r.displacement).max() < 1e-3 * size
+
+
+# ------------------------------------------------------------------ the planar review of the 3D findings
+def _notched_slab(coarse):
+    """A slab 6 l x 2 l x l/4 with a notch (d = 1 held on the node layer y = l for x <= 3 l), cells of l/4 except
+    two cells of `coarse` on either side of the notch tip in x."""
+    from galerkin.mesh3d import box_mesh
+    fine = ELL / 4
+    left = np.arange(0.0, 3 * ELL - coarse - 1e-12 * ELL, fine)
+    xs = np.concatenate([left, [3 * ELL - coarse, 3 * ELL, 3 * ELL + coarse],
+                         np.arange(3 * ELL + coarse + fine, 6 * ELL + 1e-12 * ELL, fine)])
+    xs = np.unique(np.round(xs / (1e-9 * ELL)) * (1e-9 * ELL))
+    base = box_mesh(1.0, 2 * ELL, fine, len(xs) - 1, 8, 1)
+    nodes = base.nodes.copy()
+    nodes[:, 0] = xs[np.rint(nodes[:, 0] * (len(xs) - 1)).astype(int)]
+    mesh = Mesh3D(nodes, base.tets, base.boundary)
+    mesh.tagged_faces = base.tagged_faces
+    notch = np.flatnonzero(np.isclose(nodes[:, 1], ELL) & (nodes[:, 0] <= 3 * ELL + 1e-9 * ELL))
+    return mesh, {int(i): 1.0 for i in notch}
+
+
+@pytest.mark.parametrize("coarse,warns", [(2.0, True), (1.0, True), (0.25, False)])
+def test_a_coarse_crack_tip_warns_before_any_damage(coarse, warns):
+    """DRIVING_SHARE (the planar rule): after a step, a tetrahedron whose driving force (1 - d) psi+ is at least
+    half the largest and that is longer than l/2 warns, before any damage reaches 0.5 there."""
+    mesh, notch = _notched_slab(coarse * ELL)
+    held = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 1): 1e-8}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _solve(mesh, model="AT1", prescribed_damage=notch, prescribed_displacement=held, load_factors=[1.0])
+    tip = [w for w in caught if issubclass(w.category, PhaseFieldResolutionWarning)
+           and "largest damage driving force" in str(w.message)]
+    assert bool(tip) == warns
+
+
+def _cut_block():
+    """The through-cracked block: the part above the crack is held only through broken nodes."""
+    mesh, crack, size = _through_cracked_block()
+    upper = np.flatnonzero(mesh.nodes[:, 1] > np.unique(mesh.nodes[:, 1])[9] + 1e-9 * ELL)
+    lower = np.flatnonzero((mesh.nodes[:, 1] < np.unique(mesh.nodes[:, 1])[8] - 1e-9 * ELL)
+                           & (mesh.nodes[:, 1] > 1e-9 * ELL))                 # above y0, below the crack
+    return mesh, crack, size, upper, lower
+
+
+def test_a_loose_piece_under_a_traction_beside_a_larger_prescribed_load_stops():
+    """The whole-body share stays small when a prescribed load stores more energy elsewhere; the piece cut off by
+    broken nodes and loaded by the traction is checked by itself and stops."""
+    mesh, crack, size, upper, lower = _cut_block()
+    held = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0}
+    right = np.flatnonzero(np.isclose(mesh.nodes[:, 0], size))
+    held.update({(int(i), 0): 1e-3 * size for i in np.intersect1d(right, lower)})
+    with pytest.raises(PhaseFieldConvergenceError, match="a piece of .* separated under the traction"):
+        _solve(mesh, prescribed_displacement=held, prescribed_damage=crack, traction={"y1": (0.0, 1e5, 0.0)},
+               load_factors=[1.0])
+
+
+def test_a_singular_displacement_matrix_names_the_residual_stiffness():
+    """Three broken node layers and residual_stiffness 0: the middle layer's nodes touch only tetrahedra with no
+    stiffness, so the factor is exactly singular; SuperLU's RuntimeError becomes PhaseFieldConvergenceError."""
+    mesh, crack, size = _through_cracked_block()
+    ys = np.unique(mesh.nodes[:, 1])
+    band = {int(i): 1.0 for i in np.flatnonzero(np.isclose(mesh.nodes[:, 1], ys[10]))}
+    held = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 0): 0.0, ("y1", 1): 1e-6 * size, ("y1", 2): 0.0}
+    with pytest.raises(PhaseFieldConvergenceError, match="singular.*residual_stiffness 0") as err:
+        _solve(mesh, prescribed_displacement=held, prescribed_damage={**crack, **band}, residual_stiffness=0.0,
+               linear_solver="direct", load_factors=[0.5, 1.0])
+    assert err.value.step_index == 0
