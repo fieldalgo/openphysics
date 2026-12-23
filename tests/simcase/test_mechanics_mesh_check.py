@@ -232,9 +232,9 @@ def test_g8_in_documents():
     with pytest.raises(DocumentError, match="no second grid.*odd count.*200000 triangles") as err:
         Document.from_dict(d).validate()
     assert err.value.path == "results.mesh_check" and err.value.code == "E-DOMAIN"
-    for name in ("thermal_slab", "elastic_plate", "hadley_rib"):
+    for name in ("joule_rectangle", "transient_thermal_uniform", "hadley_rib"):     # thermal_slab and elastic_plate take it now
         d = example(name, check=True)
-        with pytest.raises(DocumentError, match="read by mechanics.plate2d and mechanics.shell3d only"):
+        with pytest.raises(DocumentError, match="read by mechanics.plate2d and mechanics.shell3d, and by the rectangle"):
             Document.from_dict(d).validate()
 
 
