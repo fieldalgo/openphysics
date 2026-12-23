@@ -255,6 +255,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Cohesive-zone delamination of planar elastic bodies: not established: "The same, sequence over 1, 2, 4, 8 steps; Registered: never increases"
+- **Item** ([Dissipation control that left the path](../packages/galerkin/cohesive_zone2d.md#dissipation-control-that-left-the-path)): Run (dissipation-controlled substeps): The same: D3 (registered ≤ 2 %); Before: 2.25 %; After: 2.07 %, still not met
+  - **Cause:** "the sawing of the propagation curve at 15 elements per cohesive zone"
+  - **Next action:** "use about 30 of them."
+  - **Impact:** Cohesive-zone delamination of planar elastic bodies: not established: "D3 (registered ≤ 2 %)"
 
 ### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
 
