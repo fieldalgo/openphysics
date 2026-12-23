@@ -658,3 +658,49 @@ def test_review_a_zero_order_sink_is_refused_by_name_before_meshing():
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data).validate()
     assert error.value.path == "physics.s.species.B" and "species 'B' has no sink" in str(error.value)
+
+
+def test_a_negative_concentration_from_the_engine_is_w_negative_concentration():
+    """2A -> 0 entering an unresolved strip from c = 1 undershoots; the engine's NegativeConcentrationWarning becomes
+    W-NEGATIVE-CONCENTRATION at the species, so ``run --strict`` sees it (a warning without a code was lost)."""
+    data = base()
+    entry = data["physics"]["s"]
+    entry["species"] = {"A": {"diffusion_coefficient": "1e-7 m^2/s"}}
+    entry["prescribed_concentration"] = {"left": {"A": "1 mol/m^3"}}
+    entry["reactions"] = [{"stoichiometry": {"A": -2}, "forward_rate_constant": "1 m^3/(mol s)"}]
+    entry["initial_concentration"] = {"A": "0 mol/m^3"}
+    data["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 1]}}
+    doc = Document.from_dict(data)
+    run(doc, verbose=False)
+    found = [d for d in doc.diagnostics if d.code == "W-NEGATIVE-CONCENTRATION"]
+    assert [d.path for d in found] == ["physics.s.species.A"], doc.diagnostics
+    assert "below zero" in found[0].message
+
+
+def test_w_negative_concentration_reaches_the_summary_strict_and_accept(tmp_path, capsys):
+    """The same undershoot beside an inert N at 1000 mol/m^3 (the engine judges each species on its own scale): the
+    code is in summary.json, ``run --strict`` exits 3 with the results written, and ``physics.s.accept`` with the
+    code acknowledges it (exit 0)."""
+    import json
+
+    from simcase.cli import main
+    data = base()
+    entry = data["physics"]["s"]
+    entry["species"] = {"A": {"diffusion_coefficient": "1e-7 m^2/s"}, "N": {"diffusion_coefficient": "1e-7 m^2/s"}}
+    entry["prescribed_concentration"] = {"left": {"A": "1 mol/m^3", "N": "1000 mol/m^3"}}
+    entry["reactions"] = [{"stoichiometry": {"A": -2}, "forward_rate_constant": "1 m^3/(mol s)"}]
+    entry["initial_concentration"] = {"A": "0 mol/m^3", "N": "1000 mol/m^3"}
+    data["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 1]}}
+    path = tmp_path / "strip.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["run", "--strict", str(path), "-o", str(tmp_path / "a")]) == 3
+    assert "W-NEGATIVE-CONCENTRATION" in capsys.readouterr().err
+    summary = json.loads((tmp_path / "a" / "summary.json").read_text(encoding="utf-8"))
+    found = [d for d in summary["diagnostics"] if d["code"] == "W-NEGATIVE-CONCENTRATION"]
+    assert [d["path"] for d in found] == ["physics.s.species.A"] and found[0]["acknowledged"] is None
+    entry["accept"] = {"W-NEGATIVE-CONCENTRATION": "coarse strip of a test"}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["run", "--strict", str(path), "-o", str(tmp_path / "b")]) == 0
+    summary = json.loads((tmp_path / "b" / "summary.json").read_text(encoding="utf-8"))
+    found = [d for d in summary["diagnostics"] if d["code"] == "W-NEGATIVE-CONCENTRATION"]
+    assert found and found[0]["acknowledged"] == "coarse strip of a test"
