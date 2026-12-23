@@ -1,5 +1,5 @@
 {
- "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; local run of the semiconductor 2D page files, 2026-12-23, one thread; local run of the compressible flow files, 2026-12-23, one thread; local run of the compressible flow boundary file, 2026-12-23, one thread",
+ "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; local run of the semiconductor 2D page files, 2026-12-23, one thread; local run of the compressible flow files, 2026-12-23, one thread; local run of the compressible flow boundary file, 2026-12-23, one thread ; test_mechanics_cohesive2d.py's one-arm test from a local Linux one-thread run (2026-12-23)",
  "limit_seconds": 30.0,
  "tests": {
   "tests/galerkin/test_acoustics3d.py::test_c_pulsating_sphere[2-10.0]": 136.6,
@@ -394,6 +394,7 @@
   "tests/simcase/test_geometry_engine.py::test_g2_1_general_position_fuzz_agrees_with_shapely": 36.3,
   "tests/simcase/test_geometry_engine3d_extrude.py::test_fuzz_t_junction_prisms_mesh_or_end_in_a_named_refusal": 125.9,
   "tests/simcase/test_joule_transient3d_sigma_t.py::test_three_meshes_converge_to_the_reference": 92.1,
+  "tests/simcase/test_mechanics_cohesive2d.py::test_d2_one_arm_with_a_growing_crack": 52.8,
   "tests/simcase/test_mechanics_edge_crack.py::test_f1_to_f5_on_the_single_edge_cracked_strip[0.5-strain]": 39.9,
   "tests/simcase/test_mechanics_elasticity3d_study.py::test_me8_free_residual_ratio_is_recorded_on_the_strips[360 x 0.2 x 0.01 mm]": 52.7,
   "tests/simcase/test_mechanics_finite_plasticity3d.py::test_i1_the_cavity_example_equals_the_direct_curved_call": 34.3,
@@ -814,7 +815,8 @@
   "tests/sipi/test_default_mesh.py": 14.7,
   "tests/sipi/test_design_documents.py": 3.4,
   "tools/tests/test_check_licenses.py": 105.2,
-  "tools/tests/test_examples_smoke.py": 407.8
+  "tools/tests/test_examples_smoke.py": 407.8,
+  "tests/simcase/test_mechanics_cohesive2d.py": 36.0
  },
  "left_sharing_work": {
   "tests/galerkin/test_api_units_scan_galerkin.py::test_every_module_is_public_or_internal": 0.0,
