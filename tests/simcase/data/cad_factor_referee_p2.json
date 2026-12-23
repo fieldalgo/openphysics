@@ -1,0 +1,264 @@
+{
+ "description": "Factored order 2 elastic solves: the peak resident memory of the solve process and the referee's estimated factor entries (simcase.factor_entries_estimate_p2). Every peak is at most 0.95 of 145 + 2.35e-5 x estimated_entries MB and at most 145 + 6.269e-7 n^2 MB. Single-threaded SuperLU (galerkin's spd_options), PyAMG not involved; Linux x86_64, 4 vCPU. The imported rows were measured by an independent study (their estimate rounded to three digits).",
+ "runs": [
+  {
+   "model": "stacked_bond h2 structural",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 10668,
+   "estimated_entries": 4761162,
+   "peak_mb": 201.0
+  },
+  {
+   "model": "package_room h1",
+   "source": "imported STEP (independent study)",
+   "unknowns": 15252,
+   "estimated_entries": 8330000,
+   "peak_mb": 262
+  },
+  {
+   "model": "stacked_bond h1.5 structural",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 20907,
+   "estimated_entries": 15830802,
+   "peak_mb": 342.0
+  },
+  {
+   "model": "cylinder h1 structural",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 21000,
+   "estimated_entries": 19749726,
+   "peak_mb": 407.6
+  },
+  {
+   "model": "plate h1 edge",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 32718,
+   "estimated_entries": 28072206,
+   "peak_mb": 487.1
+  },
+  {
+   "model": "plate h1 structural",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 32718,
+   "estimated_entries": 23450634,
+   "peak_mb": 434.1
+  },
+  {
+   "model": "stacked_bond h1.25 structural",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 33999,
+   "estimated_entries": 35325828,
+   "peak_mb": 550.1
+  },
+  {
+   "model": "rod45 h1",
+   "source": "voxel mesh, adversarial",
+   "unknowns": 39123,
+   "estimated_entries": 34623306,
+   "peak_mb": 436.1
+  },
+  {
+   "model": "cylinder h0.8 structural",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 39318,
+   "estimated_entries": 54605250,
+   "peak_mb": 735.2
+  },
+  {
+   "model": "package_full h1",
+   "source": "imported STEP (independent study)",
+   "unknowns": 40020,
+   "estimated_entries": 31600000,
+   "peak_mb": 586
+  },
+  {
+   "model": "beam h2 cantilever",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 42957,
+   "estimated_entries": 26100180,
+   "peak_mb": 496.0
+  },
+  {
+   "model": "package_room h0.5",
+   "source": "imported STEP (independent study)",
+   "unknowns": 43539,
+   "estimated_entries": 45100000,
+   "peak_mb": 664
+  },
+  {
+   "model": "plate h0.9 structural",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 44628,
+   "estimated_entries": 39322530,
+   "peak_mb": 623.4
+  },
+  {
+   "model": "package_full h2",
+   "source": "imported STEP (independent study)",
+   "unknowns": 48762,
+   "estimated_entries": 31900000,
+   "peak_mb": 593
+  },
+  {
+   "model": "cylinder h0.7 structural",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 55593,
+   "estimated_entries": 99726210,
+   "peak_mb": 1579.4
+  },
+  {
+   "model": "plate h0.8 edge",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 58035,
+   "estimated_entries": 72812718,
+   "peak_mb": 999.7
+  },
+  {
+   "model": "plate h0.8 structural",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 58035,
+   "estimated_entries": 61576362,
+   "peak_mb": 902.5
+  },
+  {
+   "model": "lplate h1",
+   "source": "voxel mesh, adversarial",
+   "unknowns": 69615,
+   "estimated_entries": 42327954,
+   "peak_mb": 648.7
+  },
+  {
+   "model": "plate h0.7 edge",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 79455,
+   "estimated_entries": 122955516,
+   "peak_mb": 1543.3
+  },
+  {
+   "model": "plate h0.7 structural",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 79455,
+   "estimated_entries": 103586256,
+   "peak_mb": 1478.4
+  },
+  {
+   "model": "bimetal h1 cantilever",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 87138,
+   "estimated_entries": 89758458,
+   "peak_mb": 1210.5
+  },
+  {
+   "model": "beam h1.5 cantilever",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 96084,
+   "estimated_entries": 97036704,
+   "peak_mb": 1277.7
+  },
+  {
+   "model": "plate h0.65 edge",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 98220,
+   "estimated_entries": 173699514,
+   "peak_mb": 2642.4
+  },
+  {
+   "model": "plate h0.65 structural",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 98220,
+   "estimated_entries": 149867226,
+   "peak_mb": 2096.0
+  },
+  {
+   "model": "ring h1",
+   "source": "voxel mesh, adversarial",
+   "unknowns": 101568,
+   "estimated_entries": 76368222,
+   "peak_mb": 1125.7
+  },
+  {
+   "model": "rod45 h0.7",
+   "source": "voxel mesh, adversarial",
+   "unknowns": 116103,
+   "estimated_entries": 155408328,
+   "peak_mb": 2035.3
+  },
+  {
+   "model": "cubearm h1",
+   "source": "voxel mesh, adversarial",
+   "unknowns": 117411,
+   "estimated_entries": 340860024,
+   "peak_mb": 7737.5
+  },
+  {
+   "model": "bumps h1",
+   "source": "voxel mesh, adversarial",
+   "unknowns": 123282,
+   "estimated_entries": 87796134,
+   "peak_mb": 1202.9
+  },
+  {
+   "model": "cylinder h0.5 structural",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 139968,
+   "estimated_entries": 479910852,
+   "peak_mb": 9379.1
+  },
+  {
+   "model": "package_full h0.5",
+   "source": "imported STEP (independent study)",
+   "unknowns": 153189,
+   "estimated_entries": 245000000,
+   "peak_mb": 2802
+  },
+  {
+   "model": "heatsink h1",
+   "source": "voxel mesh, adversarial",
+   "unknowns": 154635,
+   "estimated_entries": 97276716,
+   "peak_mb": 1640.2
+  },
+  {
+   "model": "beam h1.2 cantilever",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 168204,
+   "estimated_entries": 236882718,
+   "peak_mb": 2709.7
+  },
+  {
+   "model": "package_room h0.25",
+   "source": "imported STEP (independent study)",
+   "unknowns": 209934,
+   "estimated_entries": 517000000,
+   "peak_mb": 6206
+  },
+  {
+   "model": "ftc_09 D/20",
+   "source": "imported STEP (independent study)",
+   "unknowns": 215313,
+   "estimated_entries": 112000000,
+   "peak_mb": 1658
+  },
+  {
+   "model": "bimetal h0.7 cantilever",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 228435,
+   "estimated_entries": 374237064,
+   "peak_mb": 4227.3
+  },
+  {
+   "model": "uchannel h1",
+   "source": "voxel mesh, adversarial",
+   "unknowns": 233859,
+   "estimated_entries": 119250108,
+   "peak_mb": 1967.0
+  },
+  {
+   "model": "beam h1 cantilever",
+   "source": "CAD fixture, meshloom",
+   "unknowns": 263016,
+   "estimated_entries": 493128126,
+   "peak_mb": 5644.2
+  }
+ ]
+}

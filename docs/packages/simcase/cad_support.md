@@ -283,6 +283,22 @@ the backstop applies the child makes one threaded matrix product, because scipy'
 process when it cannot allocate its thread buffers later; a child that still ends that way (exit code 1
 with OpenBLAS's allocation message) is refused with `mechanism` and `peak_mb` null.
 
+**Whether an order 2 system is factored.** An order 2 elastic system whose iteration is not accepted is
+factored only where the factorization's memory fits the limit (version 16 section 15.4). Its bound is the
+smaller of two: 145 + 6.269e-7 n² MB for n unknowns, fitted on compact bodies, and the referee, 145 + 2.35e-5 MB
+per estimated factor entry (`simcase.factor_entries_estimate_p2`: the one-unknown-per-node matrix of the same
+pattern factored with galerkin's ordering, times 9). Every measured factorization is below both: 37 meshes from
+10,668 to 263,016 unknowns (`tests/simcase/data/cad_factor_referee_p2.json`), among them deliberately awkward
+shapes; a cube with a long arm, at 0.949 of the referee, sets its coefficient. Where the first bound fits, the
+referee does not run. Otherwise it runs in a child limited to 0.3 of the memory limit, enforced as above: the
+watchdog on Linux, Windows and macOS, and the backstop on Linux and Windows (macOS has none, so a referee that
+outgrows its share there is stopped by the watchdog alone, and a `MemoryError` there counts as a referee that
+failed). Its own peak was at most 0.23 of the factorization's, so a referee stopped at its limit means "does not
+fit"; a referee that fails otherwise (an error, ten minutes) also means "does not fit", with its reason. A
+`CAD_STRUCTURE` `unsolved` refusal says which: `params.factor_check` is `referee`, `referee_capped` or
+`referee_failed` (with `factor_check_reason`). On a mesh measured nowhere the referee can still be low; the
+solve child's memory cap above then stops the factorization.
+
 **Sweeps.** The points run in the order of their values, each a whole run (its document's checks,
 meshing, the size checks, the solve). A refused point is recorded with its code, path and params and
 the next point runs; cancelling keeps the finished points and marks the running one and the rest
