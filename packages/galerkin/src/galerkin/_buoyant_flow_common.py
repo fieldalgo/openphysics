@@ -682,7 +682,8 @@ def flow_warnings(system, temperature, velocity=None):
     if beta_max * spread > NON_BOUSSINESQ:
         out.append(f"non-Boussinesq: beta * max|T - T_ref| over the fluid is {beta_max * spread:.3g} (above "
                    f"{NON_BOUSSINESQ:g}); the density changes too much for the Boussinesq model, whose results "
-                   "then lose accuracy"
+                   "then lose accuracy; for a gas, galerkin.low_mach_buoyant_flow.solve_low_mach_buoyant_flow models the "
+                   "variable density (an ideal gas in enclosed fluid parts, steady)"
                    + ("; the temperature laws for mu and k do not change that: the density is still constant "
                       "(Boussinesq) except in the buoyancy, so the large-dT density effect is not modelled"
                       if getattr(system, "variable", False) else ""))

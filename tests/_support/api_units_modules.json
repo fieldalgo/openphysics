@@ -62,6 +62,7 @@
       "galerkin.transient_navier_stokes",
       "galerkin.conjugate_heat",
       "galerkin.buoyant_flow",
+      "galerkin.low_mach_buoyant_flow",
       "galerkin.transient_buoyant_flow",
       "galerkin.property_laws",
       "galerkin.porous_flow",

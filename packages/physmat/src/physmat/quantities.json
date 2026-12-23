@@ -6,7 +6,7 @@
  "length_units": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"],
  "qualifier_words": {
   "direction": ["inward", "outward"],
-  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "cumulative", "rms", "bulk", "curve", "unbiased"],
+  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "cumulative", "rms", "bulk", "curve", "unbiased", "fill"],
   "statistic": ["maximum", "minimum", "mean"],
   "component": ["x", "y", "z", "r", "xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]
  },
@@ -1133,7 +1133,7 @@
    "domain": {"min_exclusive": "0"},
    "band": {"abs_range": ["1", "5000"]},
    "places": ["document", "material", "api", "result"],
-   "qualifiers": {"role": ["ambient", "reference", "initial", "stress_free", "prescribed", "evaluation"], "statistic": ["maximum", "minimum", "mean"]},
+   "qualifiers": {"role": ["ambient", "reference", "initial", "stress_free", "prescribed", "evaluation", "fill"], "statistic": ["maximum", "minimum", "mean"]},
    "symbols": ["T", "temp"],
    "hint": true,
    "description": {"en": "Absolute thermodynamic temperature.", "ko": "절대 열역학 온도."}
@@ -6230,8 +6230,20 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": {"abs_range": ["50 kPa", "150 kPa"]},
+   "qualifiers": {"role": ["fill"]},
    "places": ["document", "api"],
    "description": {"en": "Absolute pressure of air: a thermodynamic state, never a load.", "ko": "공기의 절대 압력. 열역학 상태이며 하중이 아님."}
+  },
+  "thermodynamic_pressure": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "Pa",
+   "menu": ["Pa", "kPa", "hPa", "bar", "mbar", "atm", "bara", "psia"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api", "result"],
+   "description": {"en": "Thermodynamic pressure P of a low-Mach ideal-gas flow: uniform over an enclosed fluid part, it gives the density rho = P / (R T); the hydrodynamic pressure that drives the flow is a separate, small field.", "ko": "저마하 이상기체 유동의 열역학적 압력 P. 닫힌 유체 영역에서 균일하며 밀도 rho = P / (R T)를 줌. 유동을 일으키는 유체역학적 압력은 별도의 작은 장."}
   },
   "relative_humidity": {
    "dimension": {},
