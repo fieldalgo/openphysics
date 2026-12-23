@@ -306,3 +306,30 @@ def test_an_order_2_record_exports_ten_node_tetrahedra(native, order, tmp_path):
     assert [block.type for block in blocks] == ["tetra10"] and np.array_equal(blocks[0].data, cells)
     assert np.array_equal(points, nodes) and np.array_equal(point_data["displacement"], u)
 
+
+def test_the_summary_echoes_a_written_element_order_first_in_python_and_studio(tmp_path):
+    import subprocess
+    from simcase.studio import cad_sweep
+    records = json.loads((Path(__file__).parent / "cad_structure_records.json").read_text())["records"]
+    plain = records["structural_tension"]
+    written = {k: copy.deepcopy(plain) for k in (1, 2)}
+    for k, r in written.items():
+        r["document"]["studies"][0]["element_order"] = k
+    base = cad_sweep.record_summary(plain)
+    assert base[0][0] != "element_order"
+    for k, r in written.items():
+        assert cad_sweep.record_summary(r) == [["element_order", float(k)], *base]
+    # Studio's cadRecordSummary gives the same pairs (section 15.5: both readers)
+    module = Path(cad_sweep.__file__).parent / "static" / "workspace-cad-summary.mjs"
+    source = tmp_path / "records.json"
+    source.write_text(json.dumps([plain, written[1], written[2]]))
+    script = (f"import({json.dumps(module.as_uri())}).then(M=>{{const rs=JSON.parse(require('fs').readFileSync("
+              f"{json.dumps(str(source))},'utf8'));console.log(JSON.stringify(rs.map(r=>M.cadRecordSummary(r))));}})")
+    try:
+        out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=60).stdout
+    except FileNotFoundError:
+        pytest.skip("Node.js required")
+    js = json.loads(out)
+    assert [[n for n, _ in s] for s in js] == [[n for n, _ in s] for s in
+                                               (base, cad_sweep.record_summary(written[1]), cad_sweep.record_summary(written[2]))]
+    assert js[1][0] == ["element_order", 1] and js[2][0] == ["element_order", 2]
