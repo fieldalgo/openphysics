@@ -652,14 +652,41 @@ def _refuse_doubled_edges(mesh, p, path):
 
 
 def species_transport2d_mesh(doc):
-    """``(mesh, {region: material})`` of a ``species.transport2d`` document: the region mesh ``run`` solves on."""
+    """``(mesh, {region: material})`` of a ``species.transport2d`` document: the region mesh ``run`` meshes (before
+    a ``flow`` block's corner split, which the solve makes) and the region materials; a name without mesh edges is
+    refused, as by ``run``."""
+    doc = _document_of(doc, "species_transport2d_mesh")
+    mesh, region_materials, _seconds = _region_mesh(doc)
+    return mesh, region_materials
+
+
+def solve_species_transport2d(doc, meshed, verbose=False):
+    """Solve a ``species.transport2d`` document on ``meshed`` = ``species_transport2d_mesh(doc)``: the ``flow``
+    block's corner split and flow solve when there is one, galerkin's species solve and the result, as ``run`` does on
+    the same mesh (equal arrays)."""
+    doc = _document_of(doc, "solve_species_transport2d")
+    region_mesh, region_materials = meshed
+    _refuse_missing_edges(doc, region_mesh)
+    return _finish(doc, region_mesh, region_materials, 0.0, verbose)
+
+
+def _document_of(doc, function):
+    """The validated ``Document`` of ``doc``; another kind is refused at its type."""
     from .schema import Document
     if not isinstance(doc, Document):
         doc = Document.from_dict(doc)
     doc.validate()
-    mesh, region_materials, _seconds = common.mesh(doc)
+    _name, p, path = common.entry(doc)
+    if p.get("type") != PHYSICS:
+        _refuse(f"{path}.type: {function} takes {PHYSICS}, not {p.get('type')}", f"{path}.type")
+    return doc
+
+
+def _region_mesh(doc):
+    """``(region mesh, region materials, mesh seconds)`` of a validated document, its names checked on the mesh."""
+    mesh, region_materials, mesh_seconds = common.mesh(doc)
     _refuse_missing_edges(doc, mesh)
-    return mesh, region_materials
+    return mesh, region_materials, mesh_seconds
 
 
 @dataclass
@@ -736,11 +763,17 @@ def solve_flow(doc, region_mesh, region_materials):
 
 
 def run(doc, verbose=True):
-    from galerkin import species_transport as st
     doc.validate()
+    common.entry(doc)
+    mesh, region_materials, mesh_seconds = _region_mesh(doc)
+    return _finish(doc, mesh, region_materials, mesh_seconds, verbose)
+
+
+def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
+    """The species solve of a validated document on its region mesh: ``run``'s and ``solve_species_transport2d``'s
+    one path (the ``flow`` block, when given, is solved here on its own corner split of that mesh)."""
+    from galerkin import species_transport as st
     name, p, path = common.entry(doc)
-    mesh, region_materials, mesh_seconds = common.mesh(doc)
-    _refuse_missing_edges(doc, mesh)
     flow = None
     if "flow" in p:
         # one way: the flow is solved once, steady, and the species are solved on its (split) mesh
