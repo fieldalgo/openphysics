@@ -172,8 +172,11 @@ Vibrating parts:
 
 ## Limits
 
-- **An output far below the largest response can be wrong although the estimate is small**, and the FMU gives no warning when it is used outside its time range. Both are explained
-  on the [engine's page](../galerkin/state_space3d.md#limits).
+- **An output far below the largest response can be wrong although the estimate is small.** The estimate is relative to the largest responses of the input and the output, not to
+  the response of the pair. In the example arm without its support, an interface `root` at the left end and a limit of 1 kHz, `middle` barely answers to `tip.moment_x`, by symmetry:
+  it is off by 4 % of its own largest response (1.8 % for `root.moment_x`), and the estimate is 2e-8. The reference is a model with 200 modes. For heat see the
+  [engine's page](../galerkin/state_space3d.md#limits).
+- The FMU gives no warning when it is used outside its range.
 - The model does not contain the error of the mesh. Compare two element sizes.
 - **Linear tetrahedra can be about 10 % too stiff without a warning** in nearly incompressible bodies; see the [engine's page](../galerkin/structural_state_space3d.md#validation).
 - One component. Heat uses linear tetrahedra. Models of several vibrating parts are joined in Python with `join_state_space`; heat models cannot be joined.
