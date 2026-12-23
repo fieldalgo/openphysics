@@ -526,6 +526,8 @@ def _complementarity(film, K, C, source, storage, cavitation, pc, guess):
         if not np.any(change):
             theta = 1.0 - chi
             slack = np.where(fixed | ((cavitation == "reynolds") & cavitated), slack, 0.0)
+            if cavitation == "reynolds":                   # an edge at p_c only drains: what its ruptured part lacks is created, not drawn in
+                slack = np.where(fixed & (value <= 0.0), np.maximum(slack, 0.0), slack)
             return p + pc, theta, slack, cavitated, iteration
         key = cavitated.tobytes()
         single = single or key in seen

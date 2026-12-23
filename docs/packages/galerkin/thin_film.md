@@ -36,7 +36,7 @@ With the gap `h`, the viscosity `mu` and the mean wall velocity `U = (U_lower + 
 (`"first-order"`, `a` the accommodation coefficient); or `1 + 9.638 Kn^1.159` (`"veijola"`).
 
 **Cavitation.** `"mass-conserving"` (the default; Jakobsson, Floberg and Olsson) lets the film break up and form again without losing liquid. `"reynolds"` (Swift and
-Stieber) only keeps `p >= p_c`; the published bearing tables use it, but it creates liquid in the ruptured zone, and `balance_residual` then says how much. `"none"` allows any pressure
+Stieber) only keeps `p >= p_c`; the published bearing tables use it, but it creates liquid in the ruptured zone, and `balance_residual` then says how much. What it creates at an edge at the cavitation pressure is not counted as inflow there. `"none"` allows any pressure
 and warns below -101325 Pa, which takes your pressures as relative to one atmosphere (gauge); with absolute pressures, look for negative values yourself.
 
 ## Inputs
@@ -100,7 +100,7 @@ Gates G1 to G21 were registered on 2026-12-23 before the module existed and chan
 | G3 full journal, joined by `periodic_tags`, 180 cells | Sommerfeld | 2e-3 | met |
 | G4 long journal, `"reynolds"`, 360 cells | 1D quadrature | load 0.5 %, attitude 0.3°, rupture 1.5 cells | 2.1e-4, 0.002°, 1.33 cells |
 | G5 narrow limit, L/D = 0.02 | Ocvirk | 1 % | 0.44 %, 0.49 %, 0.67 % |
-| G6a finite bearing, L/D = 0.5 and 1, 28 rows | Lund and Thomsen, Table 1 | S 3 % plus rounding, load direction 1°, side flow 3 % | 1.2 %, 0.38°, 2.4 % |
+| G6a finite bearing, L/D = 0.5 and 1, 28 rows | Lund and Thomsen, Table 1 | S 3 % plus rounding, load direction 1°, side flow 3 % | 1.2 %, 0.38°, 2.6 % |
 | G6b its stiffness and damping, 48 values | same | 5 % or 0.1 | largest difference 0.02 |
 | G7 rupture and reformation, 180 to 1440 cells | 1D closed form | load 1.2 × cell size, fronts 2 cells | 0.009 × cell size, 0.71 cells |
 | G9b opening plates, 1600 steps per unit time (added later) | front equation, solved apart | centre pressure 1 % of the edge pressure up to rupture, then front 2 cells | 0.48 %, 0.59 cells |
@@ -125,5 +125,6 @@ both of its series were derived again and checked against the wide-plate solutio
 - Two mistakes in the tests were corrected: the sub-region of G8 was ruptured throughout, and the starved-inlet test, which is not a registered gate, asked for 1e-9 where the upwind `theta` lies up to half a cell off.
 - The stopping target of the gas film's Newton iteration now allows for the rounding of the pressures. Before that the case Lambda = 0.01 of G10 stopped without a solution.
 - The graded mesh for squeeze number 1000, and the 800-step run of G9.
+- The side flow with `"reynolds"` at first took off the liquid created at the ruptured part of an edge, as if it flowed in: 1.6 to 12.7 % low on 64 to 8 uniform cells. A third review found it; it is now within 0.2 % of the exact short-bearing value from 8 cells on. On the graded mesh of G6a the largest difference went from 2.4 % to 2.6 %.
 
 Fifteen deliberate faults, from a wrong factor to a side edge that supplies oil, are each caught by the gate registered for them.
