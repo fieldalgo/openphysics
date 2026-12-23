@@ -2584,7 +2584,6 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("critical_pressure_head", "ponding_pressure_head", "potential_inward_volumetric_flux"):
         assert "api" in units.quantity(name).places, name
     assert units.quantity("potential_inward_volumetric_flux").rank == ("scalar",)
-    assert units.quantity("water_level_height").places == ("document", "api")
     # simcase's flow.richards2d atmospheric and water-level documents add the direction word potential_outward_ of
     # volumetric_flux (the evaporation potential, a document input) and mm/h on its menu, and on existing result bases
     # potential_inward_ and the roles runoff_, unmet_evaporation_ and seepage_ of volumetric_flow_rate_per_depth and
@@ -2599,7 +2598,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # 762 and 1027 until then.
     assert units.quantity("water_level_elevation").places == ("document", "api")
     assert units.quantity("elevation").domain is None and convert("-2.5 m", "water_level_elevation").value == -2.5
-    assert len(units._ENTRIES) == 763 and len(names) == 1029
+    # flow.richards2d's level key follows (water_level_elevation; water_level_height is refused with a hint), and
+    # height loses the role water_level_: 763 and 1029 until then.
+    assert "water_level_height" not in names
+    assert len(units._ENTRIES) == 763 and len(names) == 1028
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -16,7 +16,7 @@ registration, sections 4, 6.2 and 8.8, with its amendment 1, section 16; never l
 - AK6: each refusal R51-R61 with its code and path; before the solve stage the engine is not called.
 - AK7: the example's stored check (richards2d_dam_rain_values.json, written once by richards2d_dam_rain_values.py).
 - AK8: I-RICHARDS-ATMOSPHERIC-LIMIT exactly when a node of the name was ponded or limited; W-RICHARDS-PONDING never on
-  an atmospheric name; W-RICHARDS-HEAD-NOT-LEVEL never on a water_level_height name. The summary line on a table
+  an atmospheric name; W-RICHARDS-HEAD-NOT-LEVEL never on a water_level_elevation name. The summary line on a table
   whose R - E changes sign inside a step (approved answer 9).
 - AK9: the existing documents and their stored check are unchanged (test_richards2d.py, run beside this file).
 
@@ -42,7 +42,7 @@ ROOT = HERE.parents[1]
 EXAMPLE = ROOT / "examples" / "simcase" / "richards_dam_rain.json"
 sys.path.insert(0, str(HERE))
 import richards2d_dam_rain_values as stored_values  # noqa: E402
-from test_richards2d import compare, found_diagnostics, at  # noqa: E402
+from test_richards2d import CELIA_DOC, compare, found_diagnostics, at  # noqa: E402
 
 DOWN = (0.0, -1.0)
 MM_H = Fraction(1, 3600000)                     # 1 mm/h in m/s, exactly
@@ -259,7 +259,7 @@ def test_ak3_rates_in_mm_per_h_and_m_per_s_heads_and_levels_in_m_and_cm():
         entry["ponding_pressure_head"] = "0 cm"
         a["physics"]["dam"]["atmospheric_boundary"][name]["critical_pressure_head"] = "-150 m"
         a["physics"]["dam"]["atmospheric_boundary"][name]["ponding_pressure_head"] = "0 m"
-    dam["water_level_height"] = {"left": "180 cm", "right": "30 cm"}
+    dam["water_level_elevation"] = {"left": "180 cm", "right": "30 cm"}
     ra, rb = solved(a), solved(b)
     assert ra.doc.si["physics"]["dam"]["atmospheric_boundary"] == rb.doc.si["physics"]["dam"]["atmospheric_boundary"]
     for key, value in ra.arrays().items():
@@ -324,36 +324,36 @@ REFUSALS = [
     ("R55_negative", entry_edit("crest", ponding_pressure_head="-1 cm"), ("E-DOMAIN",),
      f"{A}.crest.ponding_pressure_head"),
     ("R55_deep", entry_edit("crest", ponding_pressure_head="0.2 m"), ("E-DOMAIN",), f"{A}.crest.ponding_pressure_head"),
-    ("R56_atmospheric", edit(gravity_direction=[0, 0], water_level_height=None, initial_water_table=None,
+    ("R56_atmospheric", edit(gravity_direction=[0, 0], water_level_elevation=None, initial_water_table=None,
                              initial_pressure_head="-1 m"), ("E-CONTRACT",), f"{A}"),
     ("R56_level", edit(gravity_direction=[0, 0], atmospheric_boundary=None, initial_water_table=None,
-                       initial_pressure_head="-1 m"), ("E-CONTRACT",), f"{P}.water_level_height"),
+                       initial_pressure_head="-1 m"), ("E-CONTRACT",), f"{P}.water_level_elevation"),
     ("R57_head", edit(prescribed_pressure_head={"crest": "0 m"}), ("E-CONTRACT",), f"{A}.crest"),
-    ("R57_level", edit(seepage_face=["right"]), ("E-CONTRACT",), f"{P}.water_level_height.right"),
+    ("R57_level", edit(seepage_face=["right"]), ("E-CONTRACT",), f"{P}.water_level_elevation.right"),
     ("R58_rate", steady_with(atmospheric_boundary={"crest": {"rainfall_rate": {
         "waveform": "table", "time": {"unit": "h", "values": [0, 1]}, "values": {"unit": "mm/h", "values": [1, 0]}}}}),
      ("E-VALUE-FORM",), f"{A}.crest.rainfall_rate"),
-    ("R58_level", steady_with(water_level_height={"left": {
+    ("R58_level", steady_with(water_level_elevation={"left": {
         "waveform": "table", "time": {"unit": "h", "values": [0, 1]}, "values": {"unit": "m", "values": [1, 1.5]}},
-        "right": "0.3 m"}), ("E-VALUE-FORM",), f"{P}.water_level_height.left"),
-    ("R59_form", edit(water_level_height={"left": True, "right": "0.3 m"}), ("E-VALUE-FORM",),
-     f"{P}.water_level_height.left"),
-    ("R59_list", edit(water_level_height={"left": [1, 2], "right": "0.3 m"}), ("E-VALUE-FORM",),
-     f"{P}.water_level_height.left"),
-    ("R59_one_point_table", edit(water_level_height={"left": {
+        "right": "0.3 m"}), ("E-VALUE-FORM",), f"{P}.water_level_elevation.left"),
+    ("R59_form", edit(water_level_elevation={"left": True, "right": "0.3 m"}), ("E-VALUE-FORM",),
+     f"{P}.water_level_elevation.left"),
+    ("R59_list", edit(water_level_elevation={"left": [1, 2], "right": "0.3 m"}), ("E-VALUE-FORM",),
+     f"{P}.water_level_elevation.left"),
+    ("R59_one_point_table", edit(water_level_elevation={"left": {
         "waveform": "table", "time": {"unit": "h", "values": [0]}, "values": {"unit": "m", "values": [1]}},
-        "right": "0.3 m"}), ("E-VALUE-FORM",), f"{P}.water_level_height.left"),
-    ("R59_not_finite", edit(water_level_height={"left": "1e999 m", "right": "0.3 m"}), ("E-DOMAIN",),
-     f"{P}.water_level_height.left"),
+        "right": "0.3 m"}), ("E-VALUE-FORM",), f"{P}.water_level_elevation.left"),
+    ("R59_not_finite", edit(water_level_elevation={"left": "1e999 m", "right": "0.3 m"}), ("E-DOMAIN",),
+     f"{P}.water_level_elevation.left"),
     # post hoc (the first run wrote "1.8 m/s" here under R59): a value that is not a length is refused by the reader
     # with its own unit code, as every quantity is, before the kind sees it; recorded as a departure
-    ("R59_unit_post_hoc", edit(water_level_height={"left": "1.8 m/s", "right": "0.3 m"}), ("E-UNIT-DIMENSION",),
-     f"{P}.water_level_height.left"),
-    ("R59_range", edit(water_level_height={"left": "2.5 m", "right": "0.3 m"}), ("E-DOMAIN",),
-     f"{P}.water_level_height.left"),
-    ("R59_table_range", edit(water_level_height={"left": {
+    ("R59_unit_post_hoc", edit(water_level_elevation={"left": "1.8 m/s", "right": "0.3 m"}), ("E-UNIT-DIMENSION",),
+     f"{P}.water_level_elevation.left"),
+    ("R59_range", edit(water_level_elevation={"left": "2.5 m", "right": "0.3 m"}), ("E-DOMAIN",),
+     f"{P}.water_level_elevation.left"),
+    ("R59_table_range", edit(water_level_elevation={"left": {
         "waveform": "table", "time": {"unit": "h", "values": [0, 1]}, "values": {"unit": "m", "values": [1.8, 2.1]}},
-        "right": "0.3 m"}), ("E-DOMAIN",), f"{P}.water_level_height.left"),
+        "right": "0.3 m"}), ("E-DOMAIN",), f"{P}.water_level_elevation.left"),
     ("R61_evaporation_rate", entry_edit("crest", evaporation_rate="1 mm/h"), ("E-KEY-UNKNOWN",),
      f"{A}.crest.evaporation_rate"),
     ("R61_potential_evaporation_rate", entry_edit("crest", potential_evaporation_rate="1 mm/h"), ("E-KEY-UNKNOWN",),
@@ -416,7 +416,7 @@ def test_ak6_the_forced_evaporation_refusal_suggests_the_atmospheric_boundary():
 # -- AK8: the water level and W-RICHARDS-HEAD-NOT-LEVEL ------------------------------------------------------------
 
 def test_ak8_a_water_level_on_a_side_is_not_a_head_not_level(record_property):
-    data = steady_with(atmospheric_boundary=None, water_level_height={"left": "1.8 m", "right": "0.3 m"})()
+    data = steady_with(atmospheric_boundary=None, water_level_elevation={"left": "1.8 m", "right": "0.3 m"})()
     data["physics"]["dam"].pop("atmospheric_boundary")
     result = solved(data)
     codes = {d.code for d in result.doc.diagnostics}
@@ -428,3 +428,37 @@ def test_ak8_a_water_level_on_a_side_is_not_a_head_not_level(record_property):
                                                "iterations": int(result.solved.iterations)})
     assert row["held_nodes"] >= 1 and row["active_nodes"] >= 1
     assert abs(q + float(result.solved.outward_flow_rate_per_depth["left"])) <= 1e-9 * abs(q)
+
+
+# -- post hoc (review): a level below the coordinate origin --------------------------------------------------------
+
+def pool_document(ymin, level):
+    """A 1 m x 1 m Celia block whose left side holds a water level and whose right side is a seepage face (steady)."""
+    return {"openphysics": "0.3", "name": "A water level on the left side",
+            "geometry": {"length_unit": "m", "depth": None,
+                         "domain": {"xmin": 0, "xmax": 1, "ymin": ymin, "ymax": ymin + 1}},
+            "materials": {}, "physics": {"block": {
+                "type": "flow.richards2d", "gravity_direction": [0, -1], "soil_model": dict(CELIA_DOC),
+                "water_level_elevation": {"left": level}, "seepage_face": ["right"]}},
+            "mesh": {"subdivision_count": [10, 10]}, "study": {"type": "single"},
+            "results": {"save_fields": False, "plots": False}}
+
+
+def test_ak10_post_hoc_a_level_below_the_origin_is_accepted(record_property):
+    """With y = 0 at the ground surface a groundwater level is negative: the block on [-1, 0] with its level at
+    -0.4 m gives the heads of the block on [0, 1] with its level at 0.6 m."""
+    up, down = solved(pool_document(0, "0.6 m")), solved(pool_document(-1, "-40 cm"))
+    assert down.doc.si["physics"]["block"]["water_level_elevation"]["left"] == -0.4
+    dh = float(np.max(np.abs(np.asarray(up.solved.pressure_head) - np.asarray(down.solved.pressure_head))))
+    report(record_property, "ak10", {"dh": dh})
+    assert dh <= 1e-12
+    assert np.array_equal(up.solved.water_level_held["left"], down.solved.water_level_held["left"])
+
+
+def test_ak10_water_level_height_is_refused_with_the_key_to_write():
+    data = pool_document(-1, "-0.4 m")
+    block = data["physics"]["block"]
+    block["water_level_height"] = block.pop("water_level_elevation")
+    with pytest.raises(DocumentError) as info:
+        solved(data)
+    assert "write water_level_elevation" in str(info.value) and "E-KEY-UNKNOWN" in str(info.value)

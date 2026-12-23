@@ -67,7 +67,7 @@
 | `free_drainage [이름]` | 경계 이름 | 유출 `K(h) g_hat · n`; 중력을 거슬러 향한 변은 거부 |
 | `seepage_face [이름]` | 경계 이름 | 침출하는 동안 `h = 0`, 아니면 흐름 없음(엔진의 절점 단위 규칙) |
 | `atmospheric_boundary {이름: 항목}` | `rainfall_rate`, `potential_outward_volumetric_flux`(각각 `mm/h`, `mm/day`, `cm/day`, `m/day` 또는 `m/s`, `>= 0`; 상수 또는 시간 표), `critical_pressure_head`, `ponding_pressure_head`(`m` 또는 `cm`) | 엔진의 전환하는 비·증발 면([아래](#대기-경계와-수위)) |
-| `water_level_height {이름: 값}` | `m` 또는 `cm`, 상수 또는 (과도) 시간 표 | 자유 수면: 그 아래는 고정, 위는 침출면([아래](#대기-경계와-수위)) |
+| `water_level_elevation {이름: 값}` | `m` 또는 `cm`, 상수 또는 (과도) 시간 표 | 자유 수면: 그 아래는 고정, 위는 침출면([아래](#대기-경계와-수위)) |
 
 - 시간 표는 `{"waveform": "table", "time": ..., "values": ...}`입니다. 점 사이는 선형이고 양 끝에서 유지되며, 점이
   둘 이상이고 시각이 증가해야 합니다. 정상 해석은 표를 거부합니다(`E-VALUE-FORM`).
@@ -78,7 +78,7 @@
   `physics.<n>.<변>`에서 `I-DEFAULT-BOUNDARY`를 받고, 선택이 일부를 덮으면 부분별로 받습니다. 요약에는
   `"other_boundaries": "no flow"`라고 적습니다.
 - 이름으로 거부(`E-KEY-UNKNOWN`): `rain`(`rainfall_rate`로 씀), `outward_volumetric_flux`, `prescribed_pore_pressure`,
-  `prescribed_pressure`, `initial_pore_pressure`(Richards 문서는 압력 수두로 적음), `water_level`(`water_level_height`로
+  `prescribed_pressure`, `initial_pore_pressure`(Richards 문서는 압력 수두로 적음), `water_level`과 `water_level_height`(`water_level_elevation`로
   씀). `atmospheric_boundary` 항목에서는 `evaporation_rate`와 `potential_evaporation_rate`(`potential_outward_volumetric_flux`로
   씀), `ponding_depth`(`ponding_pressure_head`로 씀), `runoff`(결과임).
 
@@ -99,7 +99,7 @@
             "potential_outward_volumetric_flux": {"waveform": "table", "time": {"unit": "h", "values": [0, 2, 2.01]},
                                                   "values": {"unit": "mm/h", "values": [0, 0, 0.3]}},
             "critical_pressure_head": "-150 m", "ponding_pressure_head": "0 m"}},
-"water_level_height": {"left": "1.8 m", "right": "0.3 m"}
+"water_level_elevation": {"left": "1.8 m", "right": "0.3 m"}
 ```
 
 **대기 항목**은 `rainfall_rate`, `potential_outward_volumetric_flux`(잠재 증발) 또는 둘 다를 줍니다. 없는 값은 0입니다.
@@ -119,11 +119,13 @@
 **수위**는 좌표 원점에서 `−gravity_direction` 방향으로 잰 자유 수면의 높이로, `m` 또는 `cm`의 상수 또는 (과도) 각
 단계 끝에 읽는 표입니다. 이름의 절점 중 그 높이 이하인 것은 `h = z_w − z`에 고정되고 나머지는 침출 규칙을 따르므로,
 하류 수위 위의 면은 침출면이고 저수지 위의 면은 `h < 0`인 동안 흐름이 없습니다. 몸체의 높이 범위(가장 낮은 절점과
-가장 높은 절점의 높이, 양끝 포함) 밖의 수위는 그 값에서 `E-DOMAIN`이며 범위를 밝힙니다. 기본 물리량은 `height`이고
-레지스트리 정의역이 `> 0`이므로, 좌표 원점 이하의 수위는 문서를 읽을 때 거부됩니다. 원점을 몸체 아래에 두십시오.
+가장 높은 절점의 높이, 양끝 포함) 밖의 수위는 그 값에서 `E-DOMAIN`이며 범위를 밝힙니다. 기본 물리량은 부호 있는
+`elevation`이므로 수위는 좌표 원점이나 그 아래에 있어도 됩니다(사후, 검토: 첫 구현은 정의역이 `> 0`인 `height`를 써서 이를
+거부했습니다). `y = 0`을 지표로 두면 깊이 1.2 m의 지하수면은 `"water_level_elevation": {"left": "-1.2 m"}`로 씁니다.
+`water_level_height`는 써야 할 키를 알려 주며 거부합니다.
 수위에는 `W-RICHARDS-HEAD-NOT-LEVEL`을 내지 않습니다.
 
-**규칙.** 각 이름은 조건 하나를 받습니다(`atmospheric_boundary`나 `water_level_height`의 이름이 다른 키에도 있으면 두
+**규칙.** 각 이름은 조건 하나를 받습니다(`atmospheric_boundary`나 `water_level_elevation`의 이름이 다른 키에도 있으면 두
 번째 경로에서 `E-CONTRACT`). `gravity_direction [0, 0]`은 두 키와 함께 거부합니다. 정상 해석은 표를 거부하고
 (`E-VALUE-FORM`), 대기·수위 이름을 수준으로 받습니다. 엔진의 모서리 규칙(침출·수위 절점과 함께 쓰는 대기 절점은
 `ponding_pressure_head` 0이 필요; 한 절점의 두 대기 이름은 한계가 같아야 함)은 첫 단계 전에 물리 항목에서
@@ -182,7 +184,7 @@
 | `resolution_check` | `resolution_check: true`일 때: `{applicable, coarse, refined, relative_change, refined_nodes, refined_steps}`, 또는 `{applicable: false}` |
 | `engine_options` | 쓴 선택 사항 |
 | `atmospheric` | `atmospheric_boundary`가 있을 때: `{이름: {nodes, ponded_nodes, limited_nodes, potential_inward_volumetric_flow_rate_per_depth, runoff_volumetric_flow_rate_per_depth, unmet_evaporation_volumetric_flow_rate_per_depth, runoff_fluid_volume_per_depth}}`: 시각마다의 개수, 잠재 유입·유출·증발 부족분(m²/s)과 누적 유출(m²). 이름의 바깥 유량은 실제 유입(잠재 − 유출 + 부족분)의 음수 |
-| `water_level` | `water_level_height`가 있을 때: `{이름: {held_nodes, seepage_nodes, seepage_volumetric_flow_rate_per_depth, active_nodes}}`, 이름의 유출 중 침출 부분 |
+| `water_level` | `water_level_elevation`가 있을 때: `{이름: {held_nodes, seepage_nodes, seepage_volumetric_flow_rate_per_depth, active_nodes}}`, 이름의 유출 중 침출 부분 |
 | `atmospheric_sign_change_note` | 표의 `R − E`가 단계 안에서 부호를 바꿈: 이름과 단계 |
 
 정상 요약은 시간 축 없이 같은 키를 갖고 `balance_residual`이 있습니다. 물 수지의 네 행은 엔진의 배열 그대로입니다.
@@ -352,7 +354,7 @@ VG2D-D는 이제 Picard를 명시합니다. 등록할 때 엔진의 기본값이
 밖의 수위는 메시 뒤, 풀이 전에 거부합니다(범위에 메시가 필요). 사후: 길이가 아닌 단위로 쓴 수위는 모든 물리량처럼
 읽기 단계가 자신의 코드(`E-UNIT-DIMENSION`)로 거부합니다. 등록된 `E-VALUE-FORM`과 `E-DOMAIN`은 다른 형식(목록, 불리언,
 점 하나의 표; 유한하지 않은 값)에 적용됩니다. 증발 키는 `potential_outward_volumetric_flux`, 수위 키는
-`water_level_height`입니다(수정 1, 16.8 (14)와 레지스트리 단계의 레지스트리 이름). 요약의 유량은 `potential_inward_`,
+`water_level_elevation`입니다(수정 1, 16.8 (14)와 레지스트리 단계의 레지스트리 이름). 요약의 유량은 `potential_inward_`,
 `runoff_`, `unmet_evaporation_`, `seepage_volumetric_flow_rate_per_depth`이고 누적 유출은
 `runoff_fluid_volume_per_depth`입니다. 예제의 두 이름은 `boundary_tags`로 붙인 `crest`와 `slope`입니다.
 
@@ -362,8 +364,8 @@ VG2D-D는 이제 Picard를 명시합니다. 등록할 때 엔진의 기본값이
 저장은 `h > 0`에서만; 요소 `K`의 산술 평균; 시험한 범위의 둔각 없는 메시에서 단조; 고임 없음; 절점 단위 침출; 후진
 오일러, 시간 1차; 건조 토양으로 강한 유입이 있으면 수정 Picard가 실패할 수 있고, `n = 1.09`인 점토는 Newton에서 거부될 수 있음(엔진의 수정 3). 이 유형 자신의
 한계: `rainfall_rate`의 비는 지정 유속; 밖으로 나가는 유속은 −150 m 아래에서 거부(전환하는 형식은
-`atmospheric_boundary`); 원천 없음; 지정 수두는 그 이름을 따라 값 하나(수위 형식은 `water_level_height`); 깊이 1 m당;
+`atmospheric_boundary`); 원천 없음; 지정 수두는 그 이름을 따라 값 하나(수위 형식은 `water_level_elevation`); 깊이 1 m당;
 헤드리스. 대기 이름: 지표 저류와 유하 없음; 유량은 경계의 단위 길이당(투영 없음: 수평 면적당 비에는 비탈 각의 코사인을
 곱해 줌); 증발은 고정된 한계 수두를 가진 잠재량(수증기 흐름, 열, 습도에 따른 한계 없음); 담수·한계·유출점은 절점
-단위이고 메시에 따라 달라짐; 한 단계 안에서 부호가 바뀌는 잠재 유속은 그 평균으로만 보임. 수위는 좌표 원점 위의
-높이(`height`의 레지스트리 정의역이 `> 0`).
+단위이고 메시에 따라 달라짐; 한 단계 안에서 부호가 바뀌는 잠재 유속은 그 평균으로만 보임. 수위는 좌표 원점에서
+−중력 방향으로 잰 부호 있는 표고.
