@@ -360,7 +360,11 @@ class Stokes:
     def errors(self):
         """``error`` and the samples of the rounding of the same state ([] without an estimate)."""
         first = self.error()
-        return [] if first is None else [first, *map(self._everywhere, self.factors[-1].samples(self.terms))]
+        return [] if first is None else [first, *self.rounding()]
+
+    def rounding(self):
+        """What roundings of the usual size do to the solution of the same state: [(velocity, pressure)]."""
+        return [self._everywhere(sample) for sample in self.factors[-1].samples(self.terms)]
 
     @property
     def at_rest(self):
