@@ -32,8 +32,8 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 
-from ._cohesive import (CohesiveConvergenceError, LoadPath, cohesive_scalar, evaluate_law, law_parameters,
-                        warn_of_work_defect)
+from ._cohesive import (CohesiveConvergenceError, LoadPath, cohesive_scalar, elements_across_the_zone, evaluate_law,
+                        law_parameters, softened_fraction, warn_of_coarse_interface, warn_of_work_defect)
 from ._matched_faces3d import matched_surface_pairs
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk
@@ -270,13 +270,16 @@ def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_inte
     path = LoadPath(bulk.stiffness, jump, weight, law_parameters(cohesive_law), load, control, free,
                     np.repeat(start, 3), relative_tolerance=rtol, iteration_limit=int(iteration_limit),
                     point_energy=toughness * weight.min())
-    history, previous = [], 0.0
+    history, across, previous = [], [], 0.0
     for index, target in enumerate(steps):
         counts = path.advance(index, previous, target)
         previous, d = target, path.d_hist
         history.append((control @ path.u, path.lam, load @ path.u, d.reshape(n_el, 3),
                         np.sum(weight[d >= 1.0]), np.sum(weight[(d > 0) & (d < 1)]),
                         path.dissipated, path.work, path.strain_energy(), *counts))
+        # the points are the midpoints of the edges 01, 12 and 20: a linear field's corner values follow from them
+        s = softened_fraction(d, path.surface, path.params).reshape(n_el, 3)
+        across.append(elements_across_the_zone(s.sum(axis=1)[:, None] - 2 * s[:, [1, 2, 0]], d.reshape(n_el, 3), area))
 
     def frozen(a, dtype=float):
         a = np.array(a, dtype=dtype)
@@ -285,6 +288,7 @@ def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_inte
 
     columns = list(zip(*history))
     warn_of_work_defect(steps, columns[7], columns[8], columns[6], stacklevel=3)
+    warn_of_coarse_interface(steps, across, stacklevel=3)
     damage = frozen(columns[3])
     return CohesiveZone3DResult(
         *(frozen(c) for c in columns[:3]), damage, frozen(damage.mean(axis=2)),
