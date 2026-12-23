@@ -194,6 +194,7 @@ python -m pytest -q -ra                    # full source suite
 node --test tests/simcase/*.cjs            # Studio JavaScript checks
 python tools/check_distributions.py        # build, inspect and install all packages
 python tools/run_installed_tests.py        # every Python test in tests/ against installed wheels
+python tools/check_rules.py                # the repository's own rules, about half a minute; run it before a push
 python tools/preflight_tests.py origin/main..HEAD   # quick checks of the test files a range adds
 python tools/check_licenses.py             # installed licenses vs. the reviewed inventory
 python tools/check_markdown_links.py       # relative links and #anchors in all Markdown files
@@ -251,10 +252,11 @@ preinstalled Chrome, Chromium or Edge (found in the usual places, or named by
 
 The `Validate packages` workflow (`.github/workflows/validate.yml`) runs on main
 pushes, Ready pull requests and manual dispatch. Branch pushes and draft PRs do
-not run it. It has five parts, run in parallel:
+not run it. Its jobs run in parallel:
 
 | Job | Platform | What it checks |
 |---|---|---|
+| `repository-rules` | Ubuntu 24.04 | The repository's own rules, first and in a minute or two (`python tools/check_rules.py`, below) |
 | `linux-py312` | Ubuntu 24.04, three jobs: `checks`, `distributions`, `studio` | License, release-version, changelog fragment, meshloom kernel and Markdown link checks; fast preflight groups; all nine distributions; Studio Node checks; one steady, transient and region Studio resource observation each |
 | `linux-py312-tests` | Ubuntu 24.04, twenty-five jobs, thirty on pull requests | The source suite with the pinned RII database, but for the test files that run the CAD worker, in as many time-balanced parts run at the same time: every test on main pushes and manual dispatch; on pull requests without the tests that take 30 s or longer (the fast tier, below) |
 | `linux-py312-cad-tests` | Ubuntu 24.04, three jobs, six on pull requests | The other test files of the source suite, those that run the CAD worker, in the same way; these jobs wait for `cad-worker` |
@@ -428,6 +430,13 @@ contract fails within minutes. The distribution checks, the Studio Node checks
 and the resource observations follow. Without the source suite the job took 8 to
 11 minutes on 2026-11-20; its 45-minute limit only stops hung runs, since hosted
 runner speed varies.
+
+**The repository's rules first** (`repository-rules`). Layers and private names inside and between the
+packages, sign and unit conventions, stored reference values, Markdown links, registers, changelog fragments,
+release versions and the workflows are checked from the repository's files by `tools/check_rules.py`. The job
+waits for no other and needs neither the CAD worker nor meshloom's kernel, so a broken rule shows in a minute or
+two, not at the end of a source part. It is an early answer, not a replacement: the source parts and the `checks`
+part run the same checks again. A new test that only reads the repository's files belongs in the list in that tool.
 
 **Source tests** (`linux-py312-tests`). The whole suite, `python -m pytest` with
 the root configuration (every test in `tests/` and `tools/tests/`), runs in twenty-eight
