@@ -62,6 +62,8 @@ took 0.0060 and 0.0021 of the mass under a vertical shake; they now take none. I
 [`substructured_frame_3d.py`](../../../examples/galerkin/substructured_frame_3d.py) the first elastic frequency was 2694 Hz and
 is 2462 Hz. With twice the cells it is 2202 and 2105 Hz, so that example's mesh is coarse in both cases.
 
+Documents: [`mechanics.elasticity2d`](../simcase/mechanics2d.md#cell-diagonals) rectangles choose with `mesh.cell_diagonals`.
+
 Not measured: meshes made by extrusion and the image ball of the open-boundary solvers, which split prisms by the order of
 their nodes.
 
