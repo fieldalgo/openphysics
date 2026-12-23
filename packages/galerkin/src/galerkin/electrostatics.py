@@ -527,16 +527,31 @@ def solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None
     complex output once on exit (galerkin._conventions), so the result is in
     exp(-i omega t).
     """
+    return solve_with_dofs(mesh, relative_permittivity=relative_permittivity, conductors=conductors, ground=ground,
+                           free_charge_density=free_charge_density,
+                           reference_electric_potential=reference_electric_potential,
+                           coordinate_system=coordinate_system, open_boundary=open_boundary,
+                           element_order=element_order, curved_edges=curved_edges)[0]
+
+
+def solve_with_dofs(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None,
+                    reference_electric_potential=None, coordinate_system="cartesian", open_boundary=None,
+                    element_order=1, curved_edges=None):
+    """(the solve_electrostatics result, the potential at every degree of freedom in the kernel convention).
+
+    Package-private, for galerkin.electrostatic_force: with element_order=2 the potentials include the edge
+    midpoints, which the public result leaves out."""
     _refuse_text(relative_permittivity, conductors, free_charge_density, reference_electric_potential)
     raw = _solve(mesh, permittivity=_kernel_permittivity(relative_permittivity), conductors=conductors,
                  ground=ground, charge_density=0.0 if free_charge_density is None else free_charge_density,
                  reference_potential=reference_electric_potential, coordinate_system=coordinate_system,
                  open_boundary=open_boundary, element_order=element_order, curved_edges=curved_edges)
-    return _result_class(coordinate_system)(
+    result = _result_class(coordinate_system)(
         raw.mesh, *(_frozen(to_public(v)) for v in (raw.potential, raw.electric_field, raw.flux_density,
                                                     raw.permittivity)),
         to_public(raw.energy), *(_frozen(to_public(v)) for v in (raw.load, raw.reaction, raw.residual)),
         raw.conductor_nodes, {name: to_public(q) for name, q in raw.charge.items()}, to_public(raw.total))
+    return result, raw.potential if raw.full_potential is None else raw.full_potential
 
 
 def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_potential, shared=None,
