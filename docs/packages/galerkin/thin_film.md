@@ -116,6 +116,13 @@ Gates G1 to G21 were registered on 2026-12-23 before the module existed and chan
   Euler takes the gap's rate half a step late, which shows when the film has just ruptured and when the plates come to rest. With 800 steps the front meets its bound and the largest pressure error halves: halve the step to check a transient result.
 
 The finite-bearing reference is J. W. Lund and K. K. Thomsen, "A calculation method and data for the dynamic coefficients of oil-lubricated journal bearings" (year not confirmed), read as page images. One entry is damaged in
-the scan (S at L/D = 0.5, eccentricity 0.165) and was read as 2.634, which continues the column, before any run. Blech (1983) and Veijola et al. (1995) were not read: Blech's damping series was read in Sumali and Epp (2007, OSTI 1148221), and
+the scan: S at L/D = 0.5, eccentricity 0.165, reads 2.534 or 2.634. It was read as 2.634, which continues the column, before any run; the solver is 0.13 % from that. Read as 2.534, the row would miss by about 4 % against its bound of 3 %. Blech (1983) and Veijola et al. (1995) were not read: Blech's damping series was read in Sumali and Epp (2007, OSTI 1148221), and
 both of its series were derived again and checked against the wide-plate solution; Veijola's law was read in Sumali and Epp (2006, OSTI 1264206). The Raimondi and Boyd tables were not available.
+**Decided after a result was seen:**
+
+- G7's 1 % on the film fraction leaves out the last ruptured node before the film forms again. Its cell holds the front, and at 720 cells its `theta` is 0.57 where the closed form gives 0.32.
+- Two mistakes in the tests were corrected: the sub-region of G8 was ruptured throughout, and the starved-inlet test, which is not a registered gate, asked for 1e-9 where the upwind `theta` lies up to half a cell off.
+- The stopping target of the gas film's Newton iteration now allows for the rounding of the pressures. Before that the case Lambda = 0.01 of G10 stopped without a solution.
+- The graded mesh for squeeze number 1000, and the 800-step run of G9.
+
 Fifteen deliberate faults, from a wrong factor to a side edge that supplies oil, are each caught by the gate registered for them.
