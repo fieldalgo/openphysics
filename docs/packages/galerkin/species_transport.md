@@ -79,7 +79,12 @@ of nodes below zero.
   The solve stops when every species' scaled residual is at most 1e-10, and raises `SpeciesTransportConvergenceError`
   with the history after 50 iterations. Because each species is divided by its own scale, a change of concentration
   unit gives the same iterates (tested to 3e-16 for a factor 1e6). A steady solve starts from each species at the mean
-  of its prescribed values, otherwise its bulk value, otherwise zero.
+  of its prescribed values, otherwise its bulk value, otherwise, for a species that constant fluxes reach, at the
+  diffusion level q l / D (l the square root of the area). A species fed only by a source or by the volume reactions
+  starts at its well-mixed level, the positive root of R_i + s_i = 0 with the other species at their start values (a
+  callback source by its mean at t = 0); otherwise it starts at zero. From zero, a second-order consumption has a
+  singular Jacobian: 2A → 0 with a source, and A → B, 2B → 0, were refused with "the line search found no decrease"
+  (independent review, 2026-12-23); they now match SciPy's `solve_bvp` within 2e-4 at 32 cells.
 - **Roots below zero:** a nonlinear steady problem can have several roots. When the root found has a species whose
   minimum is below −`NEGATIVE_CONCENTRATION_TOLERANCE` (1e-3) of that species' largest |c|, Newton is restarted from
   a uniform state: the composition that the volume reactions reach in a closed, well-mixed batch from the start

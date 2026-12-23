@@ -1294,9 +1294,13 @@ def _steady_start(problem):
 
     A species held by fluxes alone has a singular linear operator at c = 0 when its consumption is of order 2 or
     more (2A -> 0 fed by a flux: the Jacobian's reaction part vanishes there), so it starts above 0 (independent
-    review, 2026-12-23)."""
+    review, 2026-12-23). So does a species fed by a constant source or by the volume reactions (A -> B, 2B -> 0;
+    2A -> 0 with a source s): it starts at its well-mixed level, the positive root x of R_i + s_i = 0 with c_i = x
+    and the other species at their start values (at the mean temperature), when the supply at c_i = 0 is positive
+    and the consumption overtakes it; from c = 0 the line search found no decrease (second review)."""
     c = np.zeros(problem.S * problem.N)
     length = float(np.sqrt(np.sum(problem.geo.area)))
+    pending = []
     for i in range(problem.S):
         values = [v for (k, _), (_, v) in problem.dirichlet.items() if k == i]
         bulk = [cb for (k, _), (_, cb) in problem.transfer.items() if k == i]
@@ -1309,7 +1313,55 @@ def _steady_start(problem):
             d = float(np.max(np.abs(problem.tensor[i])))
             if fluxes and max(fluxes) > 0 and d > 0:
                 c[i * problem.N:(i + 1) * problem.N] = max(fluxes) * length / d
+            else:
+                pending.append(i)
+    for _sweep in range(2):                       # a second sweep lets a species fed by another pending one start
+        for i in pending:
+            level = _mixed_level(problem, c.reshape(problem.S, problem.N)[:, 0].copy(), i)
+            if level is not None:
+                c[i * problem.N:(i + 1) * problem.N] = level
     return c
+
+
+def _mixed_level(problem, state, i):
+    """The positive root of ``R_i(state with c_i = x) + s_i = 0`` (a callback source by its mean at the element
+    midpoints at t = 0), found by bracketing in decades and bisecting in log x; ``None`` when the supply at x -> 0
+    is not positive or no root is bracketed."""
+    source = problem.source.get(i, 0.0)
+    if callable(source):
+        values = np.asarray(source(problem.geo.midpoints, 0.0), dtype=float)
+        source = float(np.mean(values)) if np.all(np.isfinite(values)) else 0.0
+    if not problem.reactions and source <= 0:
+        return None
+    temp = None if problem.temp_nodes is None else np.array([float(np.mean(problem.temp_nodes))])
+    nu = np.stack([rx.nu for rx in problem.reactions]) if problem.reactions else np.zeros((0, problem.S))
+
+    def net(x):
+        y = state.copy()
+        y[i] = x
+        r = _rates(problem.reactions, y[:, None], temp)[0][:, 0] if problem.reactions else np.zeros(0)
+        return float(nu[:, i] @ r) + source
+    if not net(0.0) > 0:
+        return None
+    lo, hi = 0.0, 1.0
+    for _ in range(80):                            # bracket in decades from 1 mol/m^3
+        if net(hi) < 0:
+            break
+        lo, hi = hi, hi * 10.0
+    else:
+        return None
+    while lo == 0.0:
+        low = hi / 10.0
+        if net(low) > 0 or low < 1e-300:
+            lo = low
+        else:
+            hi = low
+    for _ in range(100):
+        mid = np.sqrt(lo * hi)
+        lo, hi = (mid, hi) if net(mid) > 0 else (lo, mid)
+        if hi <= lo * (1 + 1e-12):
+            break
+    return float(np.sqrt(lo * hi))
 
 
 def _negativity(problem, c):

@@ -6,6 +6,7 @@
 - `galerkin`: **a 2D steady species solve no longer returns a root with clearly negative concentrations when a positive one is found.** It restarts Newton from the composition a closed batch of the volume reactions reaches and keeps the less negative root; A + B → 2B now gives B up to 1.007 instead of between −0.014 and 0.014. [2D species transport](docs/packages/galerkin/species_transport.md).
 - `galerkin`, `simcase`: **a 2D steady species solve refuses a consumption of order 0 as the only sink of a species by name.** It runs at a fixed rate whatever the level, so balanced against a source or a flux it returned its start; `undetermined_levels` takes the reaction orders. [2D species transport](docs/packages/galerkin/species_transport.md).
 - `galerkin`: **a 2D species flux, mass transfer or surface reaction on a boundary whose concentration is prescribed is refused by name, the same tag included.** It was ignored: a flux 5 on a prescribed side left the field unchanged. [2D species transport](docs/packages/galerkin/species_transport.md).
+- `galerkin`: **a 2D steady species fed only by a source or by the volume reactions starts at its well-mixed level, not at zero.** 2A → 0 with a source and A → B, 2B → 0 were refused with "the line search found no decrease"; they now converge to the reference. [2D species transport](docs/packages/galerkin/species_transport.md).
 
 ## 한국어
 
@@ -13,3 +14,4 @@
 - `galerkin`: **2D 정상 화학종 해석이 양의 근을 찾으면 더는 뚜렷이 음인 농도의 근을 돌려주지 않습니다.** 체적 반응의 닫힌 회분 반응기가 도달하는 조성에서 Newton을 다시 시작하고 덜 음인 근을 남깁니다. A + B → 2B는 이제 −0.014에서 0.014 사이가 아니라 1.007까지의 B를 줍니다. [2D 화학종 수송](packages/galerkin/species_transport.md).
 - `galerkin`, `simcase`: **2D 정상 화학종 해석은 차수 0인 소비가 화학종의 유일한 빠져나갈 곳이면 이름을 대며 거부합니다.** 수준과 상관없이 고정된 속도로 진행하므로, 원천이나 플럭스와 균형을 이루면 해석이 시작값을 돌려주었습니다. `undetermined_levels`는 반응 차수를 받습니다. [2D 화학종 수송](packages/galerkin/species_transport.md).
 - `galerkin`: **농도를 지정한 경계에 준 2D 화학종의 플럭스, 물질 전달, 표면 반응은 같은 태그라도 이름을 대며 거부합니다.** 전에는 무시되어, 지정한 변에 준 플럭스 5가 장을 바꾸지 않았습니다. [2D 화학종 수송](packages/galerkin/species_transport.md).
+- `galerkin`: **원천이나 체적 반응으로만 공급되는 2D 정상 화학종은 0이 아니라 완전 혼합 수준에서 시작합니다.** 원천이 있는 2A → 0과 A → B, 2B → 0은 "the line search found no decrease"로 거부되었으나, 이제 기준해로 수렴합니다. [2D 화학종 수송](packages/galerkin/species_transport.md).

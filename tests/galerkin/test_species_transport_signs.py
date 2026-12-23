@@ -143,3 +143,38 @@ def test_a_surface_reaction_is_refused_only_on_a_species_held_where_it_acts():
     with pytest.raises(ValueError, match=r"surface_reactions\['left'\] act on species 'A'"):
         st.solve_species_transport(mesh, prescribed_concentration={"left": {"A": 1.0, "B": 1.0},
                                                                    "right": {"C": 0.0}}, **kwargs)
+
+
+# ---- a steady start above zero for species fed by sources and reactions ------------------------------------------
+
+def test_a_uniform_source_against_second_order_consumption_gives_the_closed_form():
+    """2A -> 0 (k = 1) with a uniform source s and no-flux walls: c = sqrt(s / 2) everywhere; from c = 0 the line
+    search found no decrease (the Jacobian is the pure Neumann diffusion operator there)."""
+    for s in (1e-4, 2.0):
+        result = st.solve_species_transport(rectangle_mesh(1.0, 0.1, 8, 1), species=[one()],
+                                            reactions=[second_order()], species_source_density={"A": s})
+        assert np.allclose(result.concentration["A"], np.sqrt(s / 2), rtol=1e-10)
+
+
+@pytest.mark.parametrize("nx, bound", [(16, 5e-4), (32, 2e-4)])
+def test_steady_kinetics_fed_by_a_source_or_a_reaction_converge_to_the_reference(nx, bound):
+    """2A -> 0 with the source 1 + x, and A -> B, 2B -> 0 with A = 1 on the left (k = 1, D = 1, 1 m bar, no-flux
+    elsewhere), against SciPy's solve_bvp. Both were refused with "the line search found no decrease"."""
+    from scipy.integrate import solve_bvp
+    x = np.linspace(0.0, 1.0, 201)
+    fed = solve_bvp(lambda x, y: np.vstack([y[1], 2 * y[0] ** 2 - (1 + x)]), lambda a, b: np.array([a[1], b[1]]),
+                    x, np.vstack([np.ones_like(x), np.zeros_like(x)]), tol=1e-10, max_nodes=100000)
+    chain = solve_bvp(lambda x, y: np.vstack([y[1], y[0], y[3], -y[0] + 2 * y[2] ** 2]),
+                      lambda a, b: np.array([a[0] - 1, b[1], a[3], b[3]]),
+                      x, np.vstack([np.ones_like(x), 0 * x, 0.5 + 0 * x, 0 * x]), tol=1e-10, max_nodes=100000)
+    assert fed.success and chain.success
+    mesh = rectangle_mesh(1.0, 0.1, nx, 1)
+    nodes = mesh.nodes[:, 0]
+    result = st.solve_species_transport(mesh, species=[one()], reactions=[second_order()],
+                                        species_source_density={"A": lambda p, t: 1 + p[..., 0]})
+    assert np.max(np.abs(result.concentration["A"] - fed.sol(nodes)[0])) <= bound
+    result = st.solve_species_transport(mesh, species=[one("A"), one("B")], reactions=[
+        st.MassActionReaction(stoichiometry={"A": -1, "B": 1}, forward_rate_constant=1.0), second_order("B")],
+        prescribed_concentration={"left": {"A": 1.0}})
+    assert np.max(np.abs(result.concentration["B"] - chain.sol(nodes)[2])) <= bound
+    assert np.max(np.abs(result.concentration["A"] - chain.sol(nodes)[0])) <= bound
