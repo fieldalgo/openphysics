@@ -17,7 +17,7 @@
 //  F8  Cancel during a run: "cancelled" within 2 s, no new run, Run available again.
 //  K2  the model tree and the view with the keyboard alone (arrows, Home/End, Enter; +/−, arrows, Enter).
 //  K3  at 1280 × 800, 1440 × 900 and 390 × 844: no horizontal scroll; the view inside the viewport.
-//  C7  the chooser at 1280 × 800 and 1440 × 900 (English and Korean): eight cards, every icon and title above the
+//  C7  the chooser at 1280 × 800 and 1440 × 900 (English and Korean): nine cards, every icon and title above the
 //      title above the viewport's bottom, no horizontal overflow, cards at least 200 px wide, keyboard order = reading order, no
 //      description cut or overflowing; each card's icon its own (X12).
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails. P2D_ONLY=C7 or B runs that
@@ -238,8 +238,8 @@ async function chooser(browser) {
       tabbed.push(reached.at(-1)[0]); await page.keyboard.press('Tab');
     }
     const icons = new Set(m.cards.map(c => c.icon)).size;
-    const ok = m.cards.length === 8 && m.cards.every(c => c.iconBottom < m.height && c.titleBottom < m.height && c.width >= 200 && c.description) &&
-      m.scroll <= 0 && JSON.stringify(tabbed) === JSON.stringify(reading) && icons === 8;
+    const ok = m.cards.length === 9 && m.cards.every(c => c.iconBottom < m.height && c.titleBottom < m.height && c.width >= 200 && c.description) &&
+      m.scroll <= 0 && JSON.stringify(tabbed) === JSON.stringify(reading) && icons === 9;
     record(`C7 ${lang} ${w}x${h}`, ok, {cards: m.cards.map(c => [c.id, c.width, c.iconBottom, c.titleBottom, c.description]), scroll: m.scroll, tabbed, reading, icons,
       korean: lang === 'ko' ? m.cards.map(c => c.title) : undefined});
     record(`C7 ${lang} ${w}x${h} every title reachable in the visible pane`, reached.every(x => x[5]), {reached});
