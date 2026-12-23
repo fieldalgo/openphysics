@@ -654,14 +654,14 @@ Stanley's (1985) are computed values.** The membrane forces of the shortened pan
 | L1-c: second and third load within 5 % of S9R5 | 5.61 % and 4.14 % | **registered, not met** |
 | L1-d: the change of the first load falls at every refinement | 15.7, then 6.7 kN | met |
 
-The loads rise with the mesh, and 16 rings are not yet enough. On 32 rings, solved afterwards, the second load is 4.4 % below S9R5. On that mesh all our loads lie between the two published sets, which differ from each other by up to 7 %. Two choices of
+The loads rise with the mesh, and 16 rings are not yet enough. On 32 rings, solved afterwards, the second load is 4.4 % below S9R5. No change is planned: the full ladder stays at 16 rings. On 32 rings all our loads lie between the two published sets, which differ from each other by up to 7 %. Two choices of
 ours matter. The end that moves is held while the panel buckles, although the reference lets it move as a whole; this can only raise the loads. The plies' angles count from the hoop direction, as Abaqus takes them when its input names no
 direction; counted from the axis, the first load on 16 rings is 105.9 kN. The test runs 8 rings and allows 13 %.
 
 ### Buckling of a long cylinder under axial compression
 
 A steel cylinder (20.32 m long, radius 2.54 m, wall 6.35 mm) is pressed along its axis. **Compared with the table of Timoshenko and Gere (1961) in the Abaqus Benchmarks Guide 2016, 1.2.3:** 0.281 GPa, with four waves around and one half-wave
-along. The next value for this model is 0.305 GPa. A quarter of the circumference and half of the length are solved.
+along. A quarter of the circumference and half of the length are solved. This model leaves out odd numbers of waves around and even numbers of half-waves along. Its next value in the table is 0.305 GPa; that of the whole cylinder is 0.298 GPa, with five waves and two half-waves.
 
 | Cells around the quarter | Critical stress, GPa | Difference from 0.281 GPa | Mode |
 |---|---|---|---|
@@ -697,7 +697,7 @@ solutions, not measurements.** The table gives the force on an arm in N.
 | I1-a: within 3 % at the first two openings of each model, 4 % at the third | 1.01 % and 1.45 % at most, 0.5 mm | met |
 | I1-b: the two meshes differ by less than 1 % | 4.2 % at most | **registered, not met** |
 
-Elements of 1 mm are too long for this interface: the force rises and falls a little each time the crack passes a row of elements. Between 0.5 and 1/3 mm, solved afterwards, the largest change is 0.7 %. The manual says that half a beam needs half the
+Elements of 1 mm are too long for this interface: the force rises and falls a little each time the crack passes a row of elements. Between 0.5 and 1/3 mm, solved afterwards, the largest change is 0.7 %. No change is planned: the full ladder stays at 1 and 0.5 mm. The manual says that half a beam needs half the
 fracture energy, but its input gives the half model the full 0.9 N/mm; the whole interface therefore has 1.8 N/mm here. The test runs elements of 1 mm and allows 4 %.
 
 ## Heat
