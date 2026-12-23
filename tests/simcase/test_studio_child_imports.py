@@ -42,6 +42,12 @@ def test_a_child_process_does_not_load_the_web_server(name):
     assert f"simcase.studio.{name}" in modules and not WEB & modules
 
 
+def test_the_server_is_there_after_a_plain_import():
+    code = "import simcase.studio as s, sys; assert 'simcase.studio.server' not in sys.modules; print(s.server.__name__)"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert done.stdout.split() == ["simcase.studio.server"]
+
+
 def test_app_and_main_are_the_servers():
     from simcase.studio import app, main, server
     assert app is server.app and main is server.main

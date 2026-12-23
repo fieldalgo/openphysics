@@ -443,6 +443,7 @@
   "tools/tests/test_examples_smoke.py::test_example_runs[simcase/gallery_box_cavity.json]": 32.2,
   "tools/tests/test_examples_smoke.py::test_example_runs[sipi/design.py]": 42.4
  },
+ "listed_below_the_limit": {},
  "slow_only_in_the_fast_tier": [
   "tests/galerkin/test_buckling3d_columns.py::test_the_clamped_columns_low_order_comes_from_poissons_ratio",
   "tests/galerkin/test_buckling3d_columns.py::test_the_finest_mesh_is_within_half_a_percent_of_engesser[lambda1-L/b=20 clamped-free]",

@@ -290,7 +290,8 @@ def test_the_stored_slow_list_is_long_tests_of_existing_files():
     tests, rest = shard.load_slow_tests()
     grouped = set(data["sharing_a_fixture_with_those"])
     assert data["source"] and grouped <= set(tests)
-    assert all(value >= data["limit_seconds"] for name, value in tests.items() if name not in grouped)
+    below = shard.listed_below_the_limit()
+    assert all(value >= data["limit_seconds"] for name, value in tests.items() if name not in grouped and name not in below)
     missing = [name for name in rest if not (ROOT / name).is_file()]
     # A test of a removed or renamed file is listed for nothing; keep the list current when it grows stale.
     assert len(missing) <= len(rest) // 10, missing
@@ -342,6 +343,30 @@ def test_tests_that_share_a_moved_solve_are_listed_together(tmp_path):
     full = run("full2", {"test_a": 90.0, "test_b": 20.0, "test_c[1]": 0.1, "test_d": 5.0})
     table = shard.update_slow_tests([full], 30.0, "x", output, root=tmp_path, fast_run_dirs=[slower])
     assert set(table["tests"]) == {"test_plate.py::test_a", "test_plate.py::test_b"}
+
+
+def test_a_test_listed_below_the_limit_stays_when_the_list_is_rebuilt(tmp_path):
+    (tmp_path / "test_x.py").write_text("def test_a(): pass\ndef test_b(): pass\ndef test_c(): pass\n", encoding="utf-8")
+    (tmp_path / "full").mkdir()
+    body = "".join(f'<testcase classname="test_x" name="{t}" time="{s}"/>' for t, s in
+                   (("test_a", 90.0), ("test_b", 28.0), ("test_c", 28.0)))
+    (tmp_path / "full" / "part.xml").write_text(f"<testsuite>{body}</testsuite>", encoding="utf-8")
+    output = tmp_path / "slow_tests.json"
+
+    def rebuild(below, tests):
+        output.write_text(json.dumps({"tests": tests, "listed_below_the_limit": below}), encoding="utf-8")
+        return shard.update_slow_tests([tmp_path / "full"], 30.0, "x", output, root=tmp_path)
+
+    below = {"test_x.py::test_b": "the file's short tests add up"}
+    table = rebuild(below, {"test_x.py::test_b": 27.0})
+    assert table["tests"] == {"test_x.py::test_a": 90.0, "test_x.py::test_b": 28.0}
+    assert table["listed_below_the_limit"] == below and table["other_tests_seconds"] == {"test_x.py": 28.0}
+    assert json.loads(output.read_text(encoding="utf-8"))["listed_below_the_limit"] == below
+    for bad, tests, message in (({"test_x.py::test_b": " "}, {"test_x.py::test_b": 27.0}, "needs a reason"),
+                                (below, {}, "needs a reason"),
+                                ({"test_x.py::test_gone": "why"}, {"test_x.py::test_gone": 5.0}, "did not run")):
+        with pytest.raises(SystemExit, match=message):
+            rebuild(bad, tests)
 
 
 def junit(path, cases):

@@ -648,6 +648,18 @@ def split_large_files(files, seconds, slow, review, root):
     return result, split, unreviewed
 
 
+def listed_below_the_limit(path=SLOW_TESTS):
+    """{test: reason} for the tests somebody put on the slow list though they take less than its limit, such as
+    several of one file that add up. Rebuilding the list keeps them."""
+    path = Path(path)
+    data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    below = data.get("listed_below_the_limit", {})
+    wrong = sorted(name for name, why in below.items() if not str(why).strip() or name not in data["tests"])
+    if wrong:
+        raise SystemExit(f"{path}: every test in listed_below_the_limit needs a reason and its time in tests: {wrong}")
+    return below
+
+
 def update_slow_tests(run_dirs, limit, source, output=SLOW_TESTS, root=Path("."), fast_run_dirs=()):
     """List the tests whose mean time over the runs, or whose time in a fast-tier run, is at least
     limit, and what is left of their files. A module or session fixture whose solve moved to another
@@ -676,7 +688,11 @@ def update_slow_tests(run_dirs, limit, source, output=SLOW_TESTS, root=Path(".")
                 grouped += [name for name in mean.keys() | fast.keys() if name.split("::")[0] == file
                             and function(name) in tests and name not in slow]
     grouped = sorted(set(grouped))
-    slow.update({name: round(max(mean.get(name, 0.0), fast.get(name, 0.0)), 1) for name in grouped})
+    below = listed_below_the_limit(output)
+    unknown = sorted(name for name in below if name not in mean and name not in fast)
+    if unknown:
+        raise SystemExit(f"{output}: listed_below_the_limit names tests that did not run: {unknown}")
+    slow.update({name: round(max(mean.get(name, 0.0), fast.get(name, 0.0)), 1) for name in [*grouped, *below]})
     slow = dict(sorted(slow.items()))
     # what is left takes the time it had in the fast tier, where one was measured
     mean.update(fast)
@@ -686,6 +702,7 @@ def update_slow_tests(run_dirs, limit, source, output=SLOW_TESTS, root=Path(".")
         if file in rest and name not in slow:
             rest[file] += value
     table = {"source": source, "limit_seconds": limit, "tests": slow,
+             "listed_below_the_limit": below,
              "slow_only_in_the_fast_tier": only_fast, "sharing_a_fixture_with_those": grouped,
              "other_tests_seconds": {name: round(value, 1) for name, value in rest.items()}}
     record_shared_work(table, fast, root, left_out={name for name in mean if name in slow and name not in fast})

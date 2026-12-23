@@ -20,13 +20,15 @@ processes of their own (``python -m simcase.studio.cad_mesh`` and others), one p
 web stack.
 """
 
+import importlib
+
 __all__ = ["app", "main"]
 
 
 def __getattr__(name):
-    if name in __all__:
-        from . import server
-        return getattr(server, name)
+    if name in __all__ or name == "server":  # `simcase.studio.server` was there after a plain import
+        server = importlib.import_module(".server", __name__)
+        return server if name == "server" else getattr(server, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

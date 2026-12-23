@@ -34,7 +34,8 @@ watch=$!
 first=$(((part - 1) * PROCESSES + 1))
 others=()
 for ((shard = first + 1; shard < first + PROCESSES; shard++)); do
-  tests "$shard" > "$RUNNER_TEMP/source-tests-$shard.log" 2>&1 &
+  # beside the results, so that the artifact has it when the job is cancelled or times out
+  tests "$shard" > "$RESULTS$shard.log" 2>&1 &
   others+=("$shard:$!")
 done
 status=0
@@ -42,7 +43,7 @@ tests "$first" || status=$?
 for other in "${others[@]}"; do
   wait "${other#*:}" || status=$?
   echo "==== part ${other%:*} of $total, in its own process beside part $first"
-  cat "$RUNNER_TEMP/source-tests-${other%:*}.log"
+  cat "$RESULTS${other%:*}.log"
 done
 kill "$watch" 2> /dev/null
 echo "least memory available: $(cat "${RESULTS}memory-$part.txt")"
