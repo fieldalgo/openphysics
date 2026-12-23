@@ -104,17 +104,20 @@ largest pressure at `h = 1e-5` with a channel of length 1, and by `0.3` with len
 stayed right to `5e-12`. In two layers of very different viscosity the thin fluid's level can be off in the same way. The matrices themselves are rounded
 there, so no solver fixes the level.
 
-The result therefore gives `pressure_error_estimate` (Pa, one value per pressure node): the estimated error, computed minus exact,
-from the last factors and what the returned velocity and pressure leave of the equations. It is an estimate, not a
-bound; in the registered cases it was within a factor of about 10 of the error, 20 at most. Differences of it estimate the error of a pressure
-difference. The solve is not refused and no value changes. It gives one `RuntimeWarning` when in some mesh region the estimate exceeds
+The result therefore gives `pressure_error_estimate` (Pa, one value per pressure node): an estimated error, computed minus exact.
+The last factors are applied to four right-hand sides: what the returned velocity and pressure leave of the equations, and three
+roundings of the size every row can have (its sum of absolute terms times `2^-52`) with random signs. One residual alone
+can be small by chance just where the system is sensitive. The signs are drawn from a fixed seed, so the same input gives the same
+answer. The field is the largest of the four, whole, so that differences of it are those of one possible error.
+It is an estimate, not a bound, and it errs on the large side: typically ten times the error, a few hundred times now and then. The solve is not refused and no value changes. It gives one `RuntimeWarning` when in some mesh region the estimate exceeds
 `1e-4` of that region's scale, the largest of:
 - the mean of `|p|` over the region (not the largest `|p|`, which grows without bound at a lid's corner as the mesh is refined);
 - the mean over the elements of their largest viscous stress;
 - viscosity × largest speed / region size.
 
 The text says whether only the level is uncertain or also the differences inside the region, which are held against the pressure without its
-mean (this last rule was added after the results were seen, post hoc; it only adds warnings). A region that holds both a bulk and its thin channel is reported as "differences", because the drop along the channel is
+mean (this last rule was added after the results were seen, post hoc; it only adds warnings). The four estimates must agree that the
+differences hold. A region that holds both a bulk and its thin channel is reported as "differences", because the drop along the channel is
 wrong. On axisymmetric meshes the warning also names every `reaction_force` whose estimated error exceeds `1e-4` of its value; the
 force on a closed body does not feel the level. The 3D and Navier–Stokes, non-Newtonian and two-phase direct solves do the same,
 each with its nonlinear equations (the two-phase flow by phase); the iterative 3D solvers give `None`, and the
@@ -122,11 +125,14 @@ transient Navier–Stokes and turbulent flows give no estimate yet.
 
 | Check (registered 2026-12-23 before the implementation; the thresholds set knowing a prototype's measurements) | Criterion | Measured |
 |---|---|---|
-| 152 regions: bulk with a channel in 2D and 3D, two layers, developed channels, Couette, hydrostatic and uniform flow, lid corners refined to `5e-5`, Navier–Stokes at Re 1 and 100, one step of a two-phase flow with ratios of 1000 | an error over `1e-3` of the scale always reported, one under `1e-6` never | none missed, none false: met |
-| The same | estimate over error between 0.05 and 20 where the error exceeds `1e-10` | met |
+| 152 chosen regions (the first version, one residual): bulk with a channel in 2D and 3D, two layers, developed channels, Couette, hydrostatic and uniform flow, lid corners refined to `5e-5`, Navier–Stokes at Re 1 and 100, one step of a two-phase flow with ratios of 1000 | an error over `1e-3` of the scale always reported, one under `1e-6` never | none missed, none false: met. **Registered, not met beyond these**: two independent reviews found 9 of 3,990 random regions, and 19 of 547 renumberings of one mesh, missed. The four samples answer that |
+| Four samples, registered before measuring: 1,061 new random regions and 286 renumbered ones, with an exact enough reference of the same matrices | at most 0.1 % of the regions missed, at most 0.1 % false | none missed; 1 false, `3e-7` of the scale (0.09 %): met |
+| Four samples on the review's 3,990 random regions, against its own reference with 80-bit matrices | (not registered) | none missed (9 before), 1 false, none understated more than 20 times |
+| The registered sample: errors over `1e-4` understated more than 20 times | at most 1 % | none of 432: met. Overstated: median 9 to 10 times, 99th percentile 220 to 310 |
+| The 152 regions, one residual | estimate over error between 0.05 and 20 where the error exceeds `1e-10` | met there; outside for 62 of 563 in the review |
 | A block in a container behind a channel, `h` to `1e-6` | its force not reported and right to `1e-4` | right to `6e-11`: met |
 | Velocity and pressure of six flows | the same bits as before | met |
-| CPU time added to a 64×64 Stokes solve | at most 1 % | 0.86 % (median of 7): met. The first version took 4.2 % |
+| CPU time added to a 64×64 Stokes solve | at most 1 %, with four samples at most 5 % | 3.8 % (median of 7): met. One residual: first 4.2 %, not met, then 0.86 % |
 | Viscosity in units that differ by powers of two | the same bits and the same verdict | met; with other units the verdict can differ where the estimate is near `1e-4` |
 
 ## Results

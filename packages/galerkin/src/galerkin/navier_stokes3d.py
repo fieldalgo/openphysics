@@ -234,9 +234,9 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
         linear = tuple(int(k) for k in ([start] if start is not None else []) + list(LAST["gmres_iterations"]))
     pressure = np.array(pressure)
     estimate = system.error()
-    error = None if estimate is None else estimate[1]
+    errors = [] if estimate is None else [estimate, *system.factors[-1].samples(system.terms)]
     system.factors = ()
-    error = common.pressure_error("solve_navier_stokes_3d", system.problem, u, pressure, error)
+    error = common.pressure_error("solve_navier_stokes_3d", system.problem, u, pressure, errors)
     velocity, flow, shear, dissipation = common.summaries(system.problem, mesh, u, pressure)
     for array in (velocity, pressure, *shear.values()):
         array.setflags(write=False)
