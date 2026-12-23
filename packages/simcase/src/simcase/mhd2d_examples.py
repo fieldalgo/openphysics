@@ -60,7 +60,7 @@ MHD_CHANNEL_BRAKE2D = _document(
     {"flow": {"type": "flow.mhd2d", "inertia": True, "magnetic_flux_density": ["0 T", "24.495 mT", "0 T"],
               "prescribed_velocity": {"left": ["9 mm/s", "0 m/s"], "bottom": ["0 m/s", "0 m/s"],
                                       "top": ["0 m/s", "0 m/s"]}, "traction": {"right": ["0 Pa", "0 Pa"]}}},
-    {"element_size": "1.5 mm", "controls": [_grade(side, "0.35 mm", "1.5 mm", "4 mm") for side in ("bottom", "top")]})
+    {"element_size": "2.5 mm", "controls": [_grade(side, "0.35 mm", "2.5 mm", "7 mm") for side in ("bottom", "top")]})
 
 MHD_PUMP2D = _document(
     "Electromagnetic pump: electrodes above and below liquid lithium in a field normal to the plane", "channel",
@@ -69,4 +69,4 @@ MHD_PUMP2D = _document(
               "prescribed_velocity": {"bottom": ["0 m/s", "0 m/s"], "top": ["0 m/s", "0 m/s"]},
               "traction": {"left": ["0 Pa", "0 Pa"], "right": ["-0.02 Pa", "0 Pa"]},
               "prescribed_electric_potential": {"bottom": "10 uV", "top": "0 V"}}},
-    {"element_size": "1.5 mm", "controls": [_grade(side, "0.35 mm", "1.5 mm", "4 mm") for side in ("bottom", "top")]})
+    {"element_size": "2.5 mm", "controls": [_grade(side, "0.35 mm", "2.5 mm", "7 mm") for side in ("bottom", "top")]})

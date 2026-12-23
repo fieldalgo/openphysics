@@ -143,7 +143,7 @@ Registered before the kinds were judged; every gate is met.
 | D2 | Hunt's duct, Ha 100, c 0.05, against the series: flow rate; velocity on both centre lines | 1.1e-4; 1.9e-3 | 1e-3; 5e-3 |
 | D3 | Insulating duct, Ha 20, flow rate given: pressure gradient | 3.5e-5 | 1e-3 |
 | D4 | Walls as regions, Ha 20, against the exact series | 4.5e-5 | 1e-3 |
-| D5 | Channel behind an inlet, Ha 20: pressure gradient; spanwise field, against Hartmann's flow | 4.7e-4; 1e-14 | 1e-2 |
+| D5 | Channel behind an inlet, Ha 20: pressure gradient; spanwise field, against Hartmann's flow | 4.5e-4; 1e-14 | 1e-2 |
 | D6 | Without a field, against `flow.navier_stokes2d` and `flow.stokes2d` | 1.2e-15 | 1e-9 |
 | D7 | The same document in other units | 0 | 1e-12 |
 | D8 | Refusals | 25 cases, code and path as registered | as listed |

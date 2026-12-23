@@ -60,19 +60,19 @@
     }
   },
   "mesh": {
-    "element_size": "1.5 mm",
+    "element_size": "2.5 mm",
     "controls": [
       {
         "select": "bottom",
         "near": "0.35 mm",
-        "far": "1.5 mm",
-        "refinement_distance": "4 mm"
+        "far": "2.5 mm",
+        "refinement_distance": "7 mm"
       },
       {
         "select": "top",
         "near": "0.35 mm",
-        "far": "1.5 mm",
-        "refinement_distance": "4 mm"
+        "far": "2.5 mm",
+        "refinement_distance": "7 mm"
       }
     ]
   },
