@@ -385,11 +385,11 @@ def _touch_absorbers(given, interior, interfaces, triangles, porous, gas):
         if plate.porous_contact:
             if not touching:
                 raise ValueError(f"{where} has porous_contact=True, and no porous region lies beside the plate")
-            total = excess.sum(axis=0)                               # Z depends on the sum of both sides only
-            if np.any(np.abs(total - total[0]) > 1e-12 * np.abs(total).max()):
+            total, sides = excess.sum(axis=0), np.count_nonzero(excess, axis=0)         # Z is the same from both sides
+            if np.any(np.abs(total - total[0]) > 1e-12 * np.abs(total).max()) or np.ptp(sides):
                 raise ValueError(f"{where}: the absorbers beside the plate change along it, so it has no single impedance: give each part "
                                  "a tag of its own")
-            interior[tag] += _contact_impedance(plate, gas.omega, total[0])
+            interior[tag] += _contact_impedance(plate, gas.omega, gas.rho, total[0], int(sides[0]))
 
 
 def _check_pore_gas(porous_regions, gas):

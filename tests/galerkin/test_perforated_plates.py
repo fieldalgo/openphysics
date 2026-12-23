@@ -390,7 +390,9 @@ def test_an_absorber_that_touches_the_plate(name, coordinates):
         a = np.sqrt(0.02)
         psi = (1 - 1.40925 * a + 0.33818 * a ** 3 + 0.06793 * a ** 5 - 0.02287 * a ** 6 + 0.03015 * a ** 7 - 0.01641 * a ** 8
                + 0.01729 * a ** 9 - 0.01248 * a ** 10 + 0.01205 * a ** 11 - 0.00985 * a ** 12)
-        exact = of(PLATE, air) - 1j * air.omega * heavier * 0.85 / 2 * psi * 0.8e-3 / 0.02
+        x = 0.8e-3 * np.sqrt(air.omega * air.rho / (4 * air.eta))
+        friction = np.hypot(3.458, 12.788 / x) * np.sqrt(2 * air.eta * air.omega * air.rho) / 2
+        exact = of(PLATE, air) - (1j * air.omega * heavier * 0.85 / 2 * psi * 0.8e-3 + friction * (1 if name == "both sides" else 0.5)) / 0.02
         assert abs(r.interior_transfer_impedance["under " + tag] / exact - 1) <= 1e-12
         assert abs(z / stack(layers, {tag: exact}, air) - 1) <= 1e-3
 
@@ -404,12 +406,29 @@ def test_a_meshed_hole_with_foam_behind_it(diameter):
         for frequency in (500.0, 2000.0):
             air = AIR.at(frequency=frequency)
             term = contact_impedance(touching(True, hole_diameter=diameter, open_area_ratio=share, end_resistance_factor=0.0,
-                                              end_mass_factor=0.0), air.omega, FOAM.fluid(air)[0] - air.rho)
+                                              end_mass_factor=0.0), air.omega, air.rho, FOAM.fluid(air)[0] - air.rho, 1)
             added = [plate_impedance(diameter, share, air, material(), FOAM.fluid(air), hole_volume=v)
                      - plate_impedance(diameter, share, air, None, plain(air), hole_volume=v) for v in (True, False)]
             error, registered = (abs(z / term - 1) for z in added)
             print(f"d {diameter:g} share {share} {frequency:g} Hz: {error:.4f}; as registered {registered:.4f}")
             assert error <= 0.1
+
+
+@pytest.mark.parametrize("diameter, share", [(0.5 * MM, 0.02), (1 * MM, 0.05), (3 * MM, 0.05), (4 * MM, 0.2)])
+def test_a_meshed_hole_that_rubs_with_foam_behind_it(diameter, share):
+    """The resistance that foam adds to a hole with wall losses. Not a registered gate: the friction of the end in contact was
+    taken off after a review had measured 9 to 40 % too much with it; without it these cases are 10 % below to 16 % above."""
+    for sigma in (1e4, 4e4):
+        for frequency in (500.0, 2000.0):
+            air, foam = AIR.at(frequency=frequency), FOAM.with_(sigma=sigma)
+            plate = touching(True, hole_diameter=diameter, plate_thickness=diameter, open_area_ratio=share)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                term = contact_impedance(plate, air.omega, air.rho, foam.fluid(air)[0] - air.rho, 1).real
+                added = (plate_impedance(diameter, share, air, material(foam), foam.fluid(air), hole_volume=True, losses=True)
+                         - plate_impedance(diameter, share, air, None, plain(air), hole_volume=True, losses=True)).real
+            print(f"d {diameter:g} share {share} sigma {sigma:g} {frequency:g} Hz: {term:.1f} against {added:.1f} Pa s/m, {term / added - 1:+.3f}")
+            assert abs(term / added - 1) <= 0.2
 
 
 @pytest.mark.parametrize("coordinates", ["cartesian", "axisymmetric"])
