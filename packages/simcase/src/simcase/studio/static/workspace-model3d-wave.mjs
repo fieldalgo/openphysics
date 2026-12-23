@@ -845,7 +845,7 @@ const CONDITION_LABEL={prescribed_temperature:W.fixed_temperature,inward_heat_fl
 export function waveRows(doc,check=null){
  const e=waveOf(doc);if(!e)return [];
  const marks=markedWaveRows(check,e.type),rows=[];
- const row=(key,label,level,note,problem=false)=>rows.push({key,label,level,note,problem:problem||marks.has(key)});
+ const row=(key,label,level,note,problem=false,korean={})=>rows.push({key,label,level,note,problem:problem||marks.has(key),...korean});
  if(isMoistureKind(e.type))moistureRows(doc,e,row,usedMaterials(doc));
  else if(isCellKind(e.type))cellRows(doc,e,row);
  else if(isRotating(e.type))rotatingRows(doc,e,row);

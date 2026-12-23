@@ -103,8 +103,11 @@ test('leaving a page loses and changes nothing unseen',()=>{
  assert.deepEqual(Object.keys(own).sort(),['frames','physics2d','plates-shells','tracing','transient-magnetics']);
  for(const view of Object.values(own))assert.ok(app.includes(`notice:(text,kind)=>{if(${view}.active())notice(text,kind);}`)||app.includes(`notice:text=>{if(${view}.active())notice(text);}`),view);   // a run of a page that was left
  assert.match(body('openTemplateCard'),/if\(viewCardAction\(view\)==='show'\)\{view\.show\(\);topOfPage\(\);/);          // the document it holds, not the example
- for(const name of ['chooseTemplate','requestLoad','guardLeave'])assert.match(body(name),/heldBy3d\(\)\)return;/,name);
- assert.ok(body('chooseTemplate').indexOf('heldBy3d()')<body('chooseTemplate').indexOf('.leave()'));
+ for(const name of ['chooseTemplate','requestLoad','guardLeave','askReplace3d'])assert.match(body(name),/if\(heldByRun\(\)\)return;/,name);
+ assert.ok(body('chooseTemplate').indexOf('heldByRun()')<body('chooseTemplate').indexOf('.leave()'));
+ assert.ok(app.includes('const holding=()=>m3View.holds()??traceView.holds();'));                                          // the views that end their run when left
+ for(const name of ['physics2d','shell','magnetics2d'])assert.doesNotMatch(/ leave\(\)\{[^\n]*/.exec(fs.readFileSync(path.join(dir,`workspace-${name}-view.mjs`),'utf8'))[0],/cancel/,name);
+ assert.match(body('render'),/releaseHeld\(\);/);                                                                          // the words go when the run has ended
  assert.match(body('library3d'),/m3View\.inProject\(\)&&!held/);assert.match(body('updateHistory'),/const shown=shownEdits\(\);/);
  for(const key of ['undo','redo'])assert.ok(app.includes(`$('${key}-edit').onclick=()=>shownEdits().${key}();`),key);
 });

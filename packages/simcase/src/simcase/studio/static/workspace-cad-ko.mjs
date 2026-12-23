@@ -145,6 +145,7 @@ const labels = new Map(Object.entries({
   'Last shape that could be formed': '마지막으로 생성에 성공한 형상', 'Show a 3d component first.': '먼저 3D 구성요소를 여세요.',
   'Model library': '모델 라이브러리', 'Choose a starting model': '시작 모델 선택', 'Open model': '모델 열기',
   'Project name': '프로젝트 이름', Rename: '이름 변경', 'Return to the 3D model': '3D 모델로 돌아가기',
+  'The Studio server has not answered. You can open another model; what is going there may be lost.': 'Studio 서버가 답하지 않았습니다. 다른 모델을 열 수 있으며, 거기서 돌던 것은 잃을 수 있습니다.',
   'Wait for the 3D run to finish, or cancel it.': '3D 해석이 끝날 때까지 기다리거나 취소하세요.', 'Wait for the 3D mesh to finish, or cancel it.': '3D 메시가 만들어질 때까지 기다리거나 취소하세요.',
   '3D models (experimental)': '3D 모델 (실험 기능)', 'What this workspace supports': '지원 기능',
   'Choose a model': '모델 선택', 'Choose a model to start': '시작 모델을 선택하세요',

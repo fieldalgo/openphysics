@@ -162,7 +162,10 @@ the server.
   job's words). A run whose mesh is kept needs no child and solves beside a running mesh job, except
   a time-dependent run: its solve child takes the one child slot, so it is refused while a mesh job
   runs (the mesh job's words), and no mesh job starts while it solves.
-- **Answers belong to the document they were asked for.** When another document is opened first, the start of a mesh or
+- **A run or a mesh that is going holds the page.** A file, a card or another 3D document does not open before it has
+  ended: the page asks to wait or to cancel it. When the server has not answered for about 15 s, or does not answer a
+  Cancel within 5 s, the page says so and another model can be opened; what was going may be lost.
+- **Answers belong to the document they were asked for.** When another document is opened during such a silence, the start of a mesh or
   a run is cancelled as soon as the server names it, and a late section, cut, probe or field is dropped. A second press of
   **Mesh** or **Run** before that starts nothing.
 - **Values as they are written.** A field takes every unit the document reader takes for its value (25 degC, 2 GHz,
