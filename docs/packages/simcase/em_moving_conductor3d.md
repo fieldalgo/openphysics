@@ -127,7 +127,10 @@ cells: −13.3 % at 8 m/s (Péclet 0.025, 11.8 skin cells), −21.9 % at 8 m/s w
 the lift at the run's accuracy. A registered study (the gap meshed in 1, 2 and 4 layers; the walls three times
 farther; the plate twice as wide) found no rule: on structured 5 mm meshes at 8 m/s the lift came out with the wrong
 sign whatever was changed, where it is only 3 % of the drag, while the drag was within 1 %. The summary's
-`normal_force_note` and a line of the log say so on every run with a translation.
+`normal_force_note` and a line of the log say so on every run with a translation. After the study (*post hoc*), with
+the diagonals mirrored or alternated, the lift stayed wrong-signed (−217 %, −215 %) and the drag moved by up to 7 %,
+so it is not a bias that the mirror reverses. Only the meshes this kind builds (meshine.extrude) gave a lift of the
+right sign; prefer them to a structured mesh of your own.
 The centroid fields are coarse in a thin skin layer: on the sphere's L0 mesh ∫\|J\|²/σ from them is 6.9 % below the
 engine's loss, which integrates J exactly (four points per tetrahedron).
 
