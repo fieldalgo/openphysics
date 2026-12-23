@@ -12,10 +12,9 @@ from scipy.optimize import minimize_scalar
 
 import galerkin._surface_waves as waves
 import galerkin.electrostatic_actuation as actuation
-from electrostatic_actuation_cases import cantilever, column, graded_beam
+from electrostatic_actuation_cases import cantilever, column, graded_beam, shared_path, uneven_layer
 from galerkin.electrostatic_actuation import (ActuationConvergenceError, PullInError, electrostatic_actuation_path_2d,
                                               solve_electrostatic_actuation_2d)
-from galerkin.mesh import Mesh
 
 E, NU = 1e6, 0.3
 # beta = eps0 V^2 L^4 / (2 E' I g^3) at pull-in, E' = E/(1 - nu^2): Euler-Bernoulli beams without fringe field
@@ -40,9 +39,8 @@ def orders(errors):
 def beam_ratio(model, reference, inverse_h, level, nu=NU, **options):
     h = 1.0/inverse_h
     g = h/3
-    m, conditions = model(h, g, level)
-    p = electrostatic_actuation_path_2d(m, youngs_modulus=E, poisson_ratio=nu,
-                                        maximum_travel=0.42 if reference == CLAMPED else 0.46, **conditions, **options)
+    p, _raised = shared_path(model, h, g, level, youngs_modulus=E, poisson_ratio=nu, options=tuple(options.items()),
+                             maximum_travel=0.42 if reference == CLAMPED else 0.46)
     assert p.stability_limit_index == p.pull_in_index        # a beam loses its stability at the voltage maximum
     beta = p.pull_in_electric_potential**2*epsilon_0/(2*E/(1 - nu**2)*h**3/12*g**3)
     return np.sqrt(beta/reference) - 1, p
@@ -174,8 +172,9 @@ def test_b4_equations_follow_from_one_potential():
 
 def test_b5_pull_in_is_the_zero_of_the_stiffness():
     m, conditions = graded_beam(0.05, 0.05/3, 1)
-    volts = [electrostatic_actuation_path_2d(m, youngs_modulus=E, poisson_ratio=NU, maximum_travel=0.48, arc_step=ds,
-                                             **conditions).pull_in_electric_potential for ds in (0.05, 0.031)]
+    volts = [beam_ratio(graded_beam, CLAMPED, 20, 1)[1].pull_in_electric_potential,        # arc step 0.05
+             electrostatic_actuation_path_2d(m, youngs_modulus=E, poisson_ratio=NU, maximum_travel=0.42, arc_step=0.031,
+                                             **conditions).pull_in_electric_potential]
     model = small_model()
     states, i, _reason, _ = actuation._trace(model, stop_beta=None, stop_travel=0.48, targets=[], step=0.05)
     before = states[i - 1]
@@ -264,7 +263,7 @@ def test_stability_is_the_absence_of_negative_modes(r, cells, width):
     """Regression (independent review): with many ripples the negative eigenvalues move away from zero, and looking at
     the three nearest zero called such states stable."""
     m, material, model = ripple_model(r, cells, width)
-    p = electrostatic_actuation_path_2d(m, maximum_travel=0.5, **material)
+    p, _raised = shared_path(column, 1e-3/r, 1e-3, width*1e-3, cells, maximum_travel=0.5)
     count = negative_modes(p, model)
     print("modes", r, cells, width, count.tolist(), p.stable.astype(int).tolist())
     located = {p.pull_in_index, getattr(p, "stability_limit_index", p.pull_in_index)}      # an eigenvalue is zero there
@@ -330,8 +329,8 @@ def test_unstable_states_before_the_maximum_are_refused(cells, width, fraction):
 
 def test_the_stability_limit_is_reported_below_the_voltage_maximum():
     m, material, model = ripple_model(1.0, 8, 4)
-    with pytest.warns(RuntimeWarning, match="loses its stability .* below the voltage maximum"):
-        p = electrostatic_actuation_path_2d(m, maximum_travel=0.45, **material)
+    p, raised = shared_path(column, 1e-3, 1e-3, 4e-3, 8, maximum_travel=0.5)
+    assert len(raised) == 1 and "loses its stability" in raised[0] and "below the voltage maximum" in raised[0]
     limit, top = p.stability_limit_electric_potential, p.pull_in_electric_potential
     k, on_mesh = p.stability_limit_index, p.mesh_stability_limit_electric_potential
     print("stability limit", limit/top, "travel", p.travel[k], "on this mesh", on_mesh/top, p.unstable_modes.tolist())
@@ -373,8 +372,11 @@ def test_b8_unconverged_states_are_never_returned(monkeypatch):
 def test_b9_units(scale):
     curves = []
     for s, modulus in ((1.0, E), (scale, 1.0), (scale, 1e12)):
-        m, conditions = graded_beam(0.05, 0.05/3, 1, scale=s)
-        p = electrostatic_actuation_path_2d(m, youngs_modulus=modulus, poisson_ratio=NU, maximum_travel=0.48, **conditions)
+        if s == 1.0:
+            p = beam_ratio(graded_beam, CLAMPED, 20, 1)[1]
+        else:
+            m, conditions = graded_beam(0.05, 0.05/3, 1, scale=s)
+            p = electrostatic_actuation_path_2d(m, youngs_modulus=modulus, poisson_ratio=NU, maximum_travel=0.42, **conditions)
         curves.append((p.pull_in_index, np.asarray(p.travel), np.asarray(p.electric_potential)/(s*np.sqrt(modulus)),
                        np.asarray(p.charge_per_depth)/(s*np.sqrt(modulus))))
     for c in curves[1:]:
@@ -436,23 +438,12 @@ def test_short_waves_at_a_point_against_the_equation_per_wavenumber(ratio, turn)
     assert np.sqrt(squared(x)/squared(top)) == pytest.approx(SHORT_WAVES[ratio], rel=1e-6)
 
 
-def uneven_layer(scale=1.0):
-    """The layer with g = H on a mesh whose inner nodes are moved at random: its shortest motions are wrong."""
-    m, conditions = column(1e-3, 1e-3, width=2e-3, n=6, scale=scale)
-    x = np.asarray(m.nodes)/(1e-3*scale)
-    move = np.random.default_rng(1).uniform(-0.05, 0.05, x.shape)*[2, 1]
-    move[(x[:, 0] < 1e-6) | (x[:, 0] > 2 - 1e-6)] = 0.0
-    move[(np.abs(x[:, 1]) < 1e-6) | (np.abs(x[:, 1]) > 1 - 1e-6), 1] = 0.0
-    return Mesh((x + move)*1e-3*scale, m.triangles, m.boundary, m.boundary_edges, m.regions, m.region_names), conditions
-
-
 @pytest.mark.filterwarnings("ignore:the solid loses its stability")
 def test_the_limit_does_not_rest_on_the_shortest_motions_of_the_mesh():
     """R2, R5, R7, R10: the limit is that of the equation on an uneven mesh, whose own motions miss it."""
     ratios = []
     for scale in (1.0, 1e-6):
-        m, conditions = uneven_layer(scale)
-        p = electrostatic_actuation_path_2d(m, youngs_modulus=E, poisson_ratio=NU, maximum_travel=0.3, **conditions)
+        p, _raised = shared_path(uneven_layer, scale, maximum_travel=0.3)
         top = MAXIMUM_G_EQUALS_H*scale
         ratios.append((p.stability_limit_electric_potential/top, p.mesh_stability_limit_electric_potential/top))
     print("uneven mesh", ratios)
