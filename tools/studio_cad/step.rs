@@ -548,15 +548,16 @@ pub fn commit_cache(elapsed: std::time::Duration) {
 const CACHE_BYTES: u64 = 1 << 30;
 
 /// Remove the cache's files written longest ago until `dir` holds at most `limit` bytes. Only files named as
-/// the cache names them (64 hexadecimal digits, then nothing or a dot) are counted or removed. A file
-/// removed while another worker looks for it is a read again there.
+/// the cache names them are counted or removed: 64 hexadecimal digits, then nothing or a dot, and the same
+/// after `defeature-` (defeature.rs, `entry_name`). A file removed while another worker looks for it is a read again there.
 fn trim(dir: &std::path::Path, limit: u64) {
     let Ok(list) = std::fs::read_dir(dir) else { return };
     let mut files: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = list
         .flatten()
         .filter(|f| {
             let name = f.file_name();
-            let name = name.to_string_lossy().into_owned().into_bytes();
+            let name = name.to_string_lossy();
+            let name = name.strip_prefix("defeature-").unwrap_or(&name).as_bytes();
             name.len() >= 64 && name[..64].iter().all(u8::is_ascii_hexdigit) && name.get(64).is_none_or(|&c| c == b'.')
         })
         .filter_map(|f| {
@@ -1543,6 +1544,19 @@ mod tests {
         assert_eq!(left(), all); // at the limit: nothing removed, and a file of another name is not counted
         super::trim(&dir, 150);
         assert_eq!(left(), [name(3), "notes.txt".to_string()]);
+        // a kept defeature counts, and goes in its turn; another file of that beginning does not
+        let kept = [format!("defeature-{}.bin", name(4)), format!("defeature-{}.bin", name(5)), "defeature-notes.txt".to_string()];
+        for (k, file) in kept.iter().enumerate() {
+            std::fs::write(dir.join(file), [0u8; 100]).unwrap();
+            let when = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(2000 + k as u64);
+            std::fs::File::options().write(true).open(dir.join(file)).unwrap().set_modified(when).unwrap();
+        }
+        super::trim(&dir, 300);
+        assert_eq!(left().len(), 5); // at the limit
+        super::trim(&dir, 200);
+        assert_eq!(left(), [kept[0].clone(), kept[1].clone(), kept[2].clone(), "notes.txt".to_string()]);
+        super::trim(&dir, 150);
+        assert_eq!(left(), [kept[1].clone(), kept[2].clone(), "notes.txt".to_string()]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
