@@ -180,3 +180,23 @@ def test_a_user_interface_tag_is_refused():
     with pytest.raises(ValueError, match='"interface" is reserved'):
         solve_fsi_steady_2d(tagged, mass_density=1000.0, dynamic_viscosity=1.0, prescribed_velocity=fc.flow_conditions(0.2),
                             youngs_modulus=1e6, poisson_ratio=0.4, prescribed_displacement={"cylinder": (0.0, 0.0)})
+
+
+def test_a_third_region_is_refused_by_name():
+    """Triangles of a third region made the interface lookup fail with a bare KeyError; both solvers now refuse them
+    by name."""
+    m = fc.benchmark_meshes(1)[0]
+    regions = np.asarray(m.regions).copy()
+    centroids = np.asarray(m.nodes)[np.asarray(m.triangles)].mean(axis=1)
+    regions[(regions == 0) & (centroids[:, 0] > 2.0)] = 2
+    three = Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges, regions=regions,
+                 region_names=["fluid", "solid", "baffle"])
+    with pytest.raises(ValueError, match="baffle"):
+        solve_fsi_steady_2d(three, mass_density=1000.0, dynamic_viscosity=1.0, prescribed_velocity=fc.flow_conditions(0.2),
+                            youngs_modulus=1e6, poisson_ratio=0.4, prescribed_displacement={"cylinder": (0.0, 0.0)})
+    from galerkin.fsi import solve_transient_fsi_2d
+    with pytest.raises(ValueError, match="baffle"):
+        solve_transient_fsi_2d(three, mass_density=1000.0, dynamic_viscosity=1.0,
+                               prescribed_velocity=fc.flow_conditions(0.2), youngs_modulus=1e6, poisson_ratio=0.4,
+                               solid_mass_density=1000.0, prescribed_displacement={"cylinder": (0.0, 0.0)},
+                               time=np.array([0.0, 0.01]))
