@@ -10,6 +10,7 @@ test_crosscheck_skfem_electroquasistatic.py.
 import math
 import os
 import re
+import warnings
 from pathlib import Path
 
 import mpmath as mp
@@ -171,6 +172,37 @@ def test_c3_uniform_charge_decays_by_the_factor_of_the_scheme(kind):
             within("C3", np.max(np.abs(history - expected)) / np.max(np.abs(history[0])), 1e-11)
         errors.append(abs(factor ** n - np.exp(-2.0)))
     assert np.log2(errors[0] / errors[1]) >= 1.9
+
+
+def test_c3_long_steps_reverse_the_charge_and_say_so():
+    """Added after the independent review (post hoc): SDIRK2 is L-stable but not monotone. At 8.24 relaxation times a
+    step multiplies the charge by -0.207; backward Euler keeps its sign."""
+    mesh = rectangle_mesh(1.0, 1.0, 5, 5)
+    wall = np.flatnonzero(np.any((mesh.nodes == 0) | (mesh.nodes == 1), axis=1))
+    tau = epsilon_0 * 3.0 / 1e-11
+
+    def run(ratio, **kw):
+        q = transient(mesh, time=np.arange(4) * ratio * tau, relative_permittivity=3.0, electrical_conductivity=1e-11,
+                      conductors={"wall": (wall, 0.0)}, initial_free_charge_density=1e-6, **kw).free_charge_per_depth
+        inside = q[0] > 0
+        return q[1:, inside] / q[:-1, inside]
+    assert abs(common.LEAST_RATIO - 8.24) <= 5e-3
+    with pytest.warns(RuntimeWarning, match="reverse the sign") as caught:
+        reversed_ = run(common.LEAST_RATIO)
+    assert "8.24 relaxation times" in str(caught[0].message) and caught[0].filename == __file__
+    assert abs(float(common.sdirk2_factor(common.LEAST_RATIO)) + 0.2071) <= 1e-4
+    within("C3 reversal factor", np.max(np.abs(reversed_ + 0.5 * (np.sqrt(2) - 1))), 1e-11)
+    with pytest.warns(RuntimeWarning, match="a time step of 4 s is 4 relaxation times"):     # a step the run takes
+        common._warn_reversal(np.array([1.0, 1000.0, 4.0]), np.array([1.0]), np.array([1.0]))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert np.all(run(common.LEAST_RATIO, time_integration="backward_euler") > 0)
+        assert np.all(run(2.4) > 0)
+        # a metal relaxes 1e19 times faster than any step: the factor is of order 1e-19, and nothing is said
+        two_layers(2, np.linspace(0, TAU, 5))
+        block, inside, bottom, top = floating_block(2, 5)
+        transient(block, time=[0.0, 0.5, 1.0], relative_permittivity=1.0, ground=bottom,
+                  electrical_conductivity=np.where(inside, COPPER, 0.0), conductors={"top": (top, 1.0)})
 
 
 # -- C4, axisymmetric --------------------------------------------------------------------------------------------
@@ -468,6 +500,29 @@ def test_c7d_energy_balance_is_second_order():
     assert np.log2(mismatch[-2] / mismatch[-1]) >= 1.9
 
 
+def test_c7d_energy_balance_across_jumps():
+    """The balance from before the first jump, with a second jump from 1 V to 3 V (restart); post hoc, after the
+    independent review. A jump moves the charge dQ at fixed free charge, so the stored energy grows by exactly
+    1/2 sum (V_before + V_after) dQ. A source already at the new potential does V_after dQ; the rest,
+    1/2 sum (V_after - V_before) dQ, is lost outside the model and is not in joule_power."""
+    mismatch = []
+    for n in (40, 80, 160):
+        t = np.linspace(0, TAU, n + 1)
+        stored, balance, volts, start = 0.0, 0.0, 0.0, None
+        for level in (1.0, 3.0):
+            _, r, _ = two_layers(2, t, volts=level, initial_electric_potential=start)
+            q, energy = r.charge_per_depth["a"], r.stored_energy_per_depth
+            within("C7d energy of the jump", abs(energy[0] - stored - 0.5 * (volts + level) * q[0]) / energy[0], 1e-12)
+            if volts == 0.0:                              # from rest: half of what an ideal source gives
+                assert abs(energy[0] / (level * q[0]) - 0.5) <= 1e-12
+            loss = np.sum(np.diff(t) * 0.5 * (r.joule_power_per_depth[1:] + r.joule_power_per_depth[:-1]))
+            balance += 0.5 * (volts + level) * q[0] + level * (q[-1] - q[0]) - loss
+            stored, volts, start = energy[-1], level, r.electric_potential[-1]
+        mismatch.append(abs(stored - balance) / stored)
+    print("C7d across jumps:", mismatch, np.log2(mismatch[-2] / mismatch[-1]))
+    assert np.log2(mismatch[-2] / mismatch[-1]) >= 1.9
+
+
 # -- C8 ----------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("dimension", [2, 3])
@@ -598,7 +653,7 @@ def test_c12_refusals(change, error):
 
 def test_c12_transient_refusals_and_an_unheld_component():
     mesh = rectangle_mesh(1.0, 1.0, 2, 2)
-    kw = dict(time=[0.0, 1.0], relative_permittivity=2.0, electrical_conductivity=1e-9, conductors={"a": ([0], 1.0)})
+    kw = dict(time=[0.0, 1e-3], relative_permittivity=2.0, electrical_conductivity=1e-9, conductors={"a": ([0], 1.0)})
     solve_transient_electroquasistatic(mesh, **kw)
     for change in ({"time": [0.0, 0.0]}, {"time": [1.0, 0.0]}, {"time": [0.0]}, {"relative_permittivity": 2 + 0.1j},
                    {"time_integration": "bdf2"}, {"initial_electric_potential": [0.0]}):
