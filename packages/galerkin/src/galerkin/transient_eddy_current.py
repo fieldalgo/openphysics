@@ -37,13 +37,12 @@ from . import _magnetostatics_common as _common
 from . import eddy_current as _planar
 from . import eddy_current_axisymmetric as _axisymmetric
 from .core.backend import is_live
-from .core.checks import readonly_copy
+from .core.checks import readonly_copy, uniform_step
 from ._public import ResultSurface, refuse_text
 
 __all__ = ["TransientEddyCurrentResult", "TransientAxisymmetricEddyCurrentResult", "solve_transient_eddy_current",
            "solve_transient_axisymmetric_eddy_current"]
 
-_UNIFORM = 1e-12
 _SCHEMES = ("bdf2", "backward_euler")
 
 #: test hooks for the registered injection checks (never set outside tests)
@@ -113,12 +112,9 @@ def _times(time):
     t = np.array(time, dtype=float) if not isinstance(time, (str, bytes)) and not is_live(time) else None
     if t is None or t.ndim != 1 or len(t) < 2 or not np.all(np.isfinite(t)):
         raise ValueError("time must be a finite 1D array of at least two instants (s)")
-    dt = np.diff(t)
-    if np.any(dt <= 0):
+    if np.any(np.diff(t) <= 0):
         raise ValueError("time must be strictly increasing")
-    if np.max(np.abs(dt - dt[0])) > _UNIFORM*dt[0]:
-        raise ValueError("time must be uniformly spaced (to 1e-12 relative)")
-    return t, float(dt[0])
+    return t, uniform_step(t)
 
 
 def _scheme(value):
@@ -249,7 +245,7 @@ def solve_transient_eddy_current(mesh, *, time, electrical_conductivity, conduct
                                  time_integration="bdf2") -> TransientEddyCurrentResult:
     """Planar transient eddy currents from rest, in SI; returns a TransientEddyCurrentResult.
 
-    time: (S+1,) instants in s, strictly increasing and uniformly spaced (1e-12 relative), S >= 1.
+    time: (S+1,) instants in s, strictly increasing and uniformly spaced (to rounding), S >= 1.
     electrical_conductivity, conductors, relative_permeability: as in galerkin.eddy_current.solve_eddy_current.
     current: {conductor: A, a number or a callback t -> A}; electric_field: {conductor: V/m, a number or a
         callback t -> V/m}, the longitudinal field e_k (the voltage drop per metre); a conductor in neither
