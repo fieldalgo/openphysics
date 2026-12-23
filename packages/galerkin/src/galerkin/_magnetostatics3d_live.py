@@ -18,6 +18,7 @@ import numpy as np
 from scipy.constants import mu_0
 
 from . import _magnetostatics3d_common as common
+from . import _mesh_holes3d
 from .core import kernels
 from .core import solve as core_solve
 from .core.backend import is_live, lift, live_namespace, require_float64, scatter_add, to_numpy
@@ -93,6 +94,8 @@ def solve_magnetostatics_3d_live(mesh, *, solve, current_density, relative_perme
     columns = J.shape[2]
     a0 = np.asarray(base.vector_potential, dtype=float).reshape(E, columns)
     walls, tree_edges = gauge.wall_edges, gauge.tree_edges
+    # one edge per hole through the mesh; the NumPy solve has refused loads that link one
+    extra_edges = np.setdiff1d(gauge.cotree_edges, _mesh_holes3d.regular_edges(space, gauge, {}))
     wall_live = (None if wall_vector_potential is None or not len(walls)
                  else _line_integrals(xp, space, wall_vector_potential, walls))
     potentials, loads = [], []
@@ -102,6 +105,8 @@ def solve_magnetostatics_3d_live(mesh, *, solve, current_density, relative_perme
         held = {}
         if len(tree_edges):
             held[tuple(int(e) for e in tree_edges)] = np.zeros(len(tree_edges))
+        if len(extra_edges):
+            held[tuple(int(e) for e in extra_edges)] = np.zeros(len(extra_edges))
         if len(walls):
             wall = (wall_live if wall_live is not None else lift(xp, np.zeros(len(walls)), xp.float64))
             held[tuple(int(e) for e in walls)] = wall - lift(xp, a0[walls, k])

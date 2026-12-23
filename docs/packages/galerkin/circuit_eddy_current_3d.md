@@ -62,7 +62,8 @@ of infinite permeability, and is **refused by name with its ampere-turns** befor
 cancel there, give them as one coil with the sum of their current densities. Other
 problems on such a mesh are solved. The test reads the faces of the mesh in integers and takes 0.7 s for 138,861 edges with the default `tree="bfs"`. With `"dfs"` it can take much longer: 11 s instead of
 0.2 s on an unstructured mesh of 48,033 edges. As a safety net every field solve must reach a relative
-residual of 1e-8, or the run stops with `CircuitFieldSolveError`; sound models stayed below 4e-12.
+residual of 1e-3, or the run stops with `CircuitFieldSolveError`; sound models stayed below 4e-12, and
+[large permeability ratios](magnetostatics_3d.md#holes-through-the-mesh) cost digits.
 
 ## Inputs
 
