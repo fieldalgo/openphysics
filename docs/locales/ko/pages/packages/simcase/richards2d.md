@@ -1,0 +1,185 @@
+# 토양의 2D 변포화 유동(`flow.richards2d`)
+
+[English](../../../../../packages/simcase/richards2d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+문서 유형 하나가 [`galerkin.richards`](../galerkin/richards.md)로 변포화 토양의 물 흐름(Richards 방정식)을 2D,
+깊이 1 m당으로 JSON 파일에서 풉니다.
+
+| 해석 | 엔진 |
+|---|---|
+| `{"type": "transient", "time": ...}` | `solve_richards`: 후진 오일러, 수정 Picard 또는 Newton, 실패하면 단계를 나눔 |
+| `{"type": "single"}` | `solve_steady_richards`: 경계 자료 이어 풀기와 Newton |
+
+이 유형은 헤드리스입니다. Python(`simcase.run`)과 명령줄에서 실행하며 Studio에서는 실행하지 않습니다. 예제는
+`richards_rain_ditch`(`python -m simcase example richards_rain_ditch`)입니다. 지하수면 위 모래 덩어리에 비가 내리고
+빈 도랑으로 빠집니다.
+
+## 형상과 메시
+
+| 형태 | 형상 | 메시 | 토양을 적는 곳 |
+|---|---|---|---|
+| 직사각형 | 평면 블록, 또는 특징도 배경 재료도 없는 버전 1 `2d` 구성 요소 | `mesh.subdivision_count [nx, ny]`(`galerkin.rectangle_mesh`, 변 `left`, `right`, `bottom`, `top`; 삼각형 최대 400,000개) | 물리 항목(`soil_model`, `specific_storage`) |
+| 영역 | 버전 1 `2d` 구성 요소 하나: 배경 재료, 재료가 있는 특징, 빈 공간, `boundary_tags`, 경계 선택 | `mesh.element_size`와 메시 제어(영역 메셔) | `materials.<m>` |
+
+- 직사각형 격자는 둔각이 없어 엔진의 집중 기법이 단조입니다. 영역 메셔의 삼각형은 그렇다고 보장되지 않습니다.
+- 빈 공간 특징은 물이 통하지 않으며 그 경계는 경계 이름 `outer`입니다.
+- **깊이 1 m당만.** 적분한 출력은 모두 깊이 1 m당입니다. `null`이 아닌 `depth`는 거부합니다(`geometry.depth` 또는
+  `geometry.components.<c>.depth`에서 `E-CONTRACT`). 축대칭이나 3D 구성 요소, 구성 요소 둘 이상도 거부합니다.
+
+## 키
+
+### 토양
+
+```json
+"soil_model": {"type": "van_genuchten_mualem", "residual_water_content": 0.102, "saturated_water_content": 0.368,
+               "van_genuchten_alpha": "3.35 1/m", "van_genuchten_exponent": 2, "pore_connectivity": 0.5,
+               "saturated_hydraulic_conductivity": "9.22e-5 m/s"},
+"specific_storage": "1e-4 1/m"
+```
+
+| `soil_model.type` | 필수 | 선택 |
+|---|---|---|
+| `van_genuchten_mualem` | `residual_water_content`, `saturated_water_content`, `van_genuchten_alpha`(1/m 또는 1/cm), `van_genuchten_exponent`(> 1), `saturated_hydraulic_conductivity`(m/s) | `pore_connectivity`(없으면 Mualem의 0.5) |
+| `exponential_gardner` | `residual_water_content`, `saturated_water_content`, `gardner_alpha`(1/m 또는 1/cm), `saturated_hydraulic_conductivity` | 없음 |
+
+- 법칙의 매개변수가 빠지면 `E-PROPERTY-MISSING`, 다른 법칙의 매개변수는 `E-UNREAD`,
+  `residual_water_content >= saturated_water_content`는 `E-DOMAIN`입니다. 값의 단위와 범위는 등록부가 확인합니다.
+- `specific_storage`(1/m, `>= 0`)는 어느 법칙에도 속하지 않으며 없으면 0입니다. 정상 해석에는 저장 항이 없으므로
+  준 값은 확인만 하고 알립니다(`I-UNUSED-PROPERTY`).
+- 같은 재료를 쓰는 영역은 토양 하나를 함께 씁니다. 라이브러리 재료(`physmat:`)는 거부합니다.
+
+### 중력
+
+`gravity_direction`은 **필수**입니다. 중력 방향의 단위 벡터를 숫자 둘로 적고(y가 위이면 `[0, -1]`), 중력이 없으면
+`[0, 0]`입니다. 길이가 1e-12 안에서 1이거나 0이어야 합니다(`E-DOMAIN`). `gravitational_acceleration`은 이름으로
+거부합니다. 수두 형식에는 g의 크기가 들어가지 않습니다.
+
+### 경계
+
+| 키 | 값 | 비고 |
+|---|---|---|
+| `prescribed_pressure_head {이름: 값}` | m, 상수 또는 (과도) 시간 표 | 매 단계 끝에 그 이름의 절점에서 유지 |
+| `inward_volumetric_flux {이름: 값}` | m/s, 몸체로 들어가는 쪽이 양수; 상수 또는 시간 표 | 각 단계는 표의 단계 평균을 씀 |
+| `rainfall_rate {이름: 값}` | `mm/h` 또는 `m/s`, `>= 0`; 상수 또는 시간 표 | `gravity_direction`을 따라 내리는 비(아래) |
+| `free_drainage [이름]` | 경계 이름 | 유출 `K(h) g_hat · n`; 중력을 거슬러 향한 변은 거부 |
+| `seepage_face [이름]` | 경계 이름 | 침출하는 동안 `h = 0`, 아니면 흐름 없음(엔진의 절점 단위 규칙) |
+
+- 시간 표는 `{"waveform": "table", "time": ..., "values": ...}`입니다. 점 사이는 선형이고 양 끝에서 유지되며, 점이
+  둘 이상이고 시각이 증가해야 합니다. 정상 해석은 표를 거부합니다(`E-VALUE-FORM`).
+- **경계 이름 하나에 조건 하나.** 두 키에 있거나 두 번 적은 이름은 두 번째 경로에서 거부합니다. 같은 변을 가진 두
+  이름이 다른 수두를 주면 두 번째 이름에서 거부하고, 같은 변을 가진 두 이름이 유속·비·배수·침출 키에 있으면 엔진이
+  거부합니다(물리 항목에서 `E-CONTRACT`, 두 이름을 밝힘).
+- **태그 없는 경계는 흐름이 없습니다**(물이 통하지 않는 경계 또는 분수계). 어느 키도 이름 붙이지 않은 변이나 태그는
+  `physics.<n>.<변>`에서 `I-DEFAULT-BOUNDARY`를 받고, 선택이 일부를 덮으면 부분별로 받습니다. 요약에는
+  `"other_boundaries": "no flow"`라고 적습니다.
+- 이름으로 거부(`E-KEY-UNKNOWN`): `rain`(`rainfall_rate`로 씀), `outward_volumetric_flux`, `prescribed_pore_pressure`,
+  `prescribed_pressure`, `initial_pore_pressure`(Richards 문서는 압력 수두로 적음).
+
+**비의 뜻.** 비는 `g_hat`을 따라 수평 단위 면적에 내리는 음이 아닌 물의 세기입니다(우량계의 값). 바깥 법선이 `n`인
+변으로는 `q = R max(0, −g_hat · n)`이 들어갑니다. 평평한 윗면은 정확히 `R`, 경사면은 `R`에 수평 길이를 곱한 만큼,
+수직 변은 아무것도 받지 않습니다. 중력 방향을 향한 변(돌출부)은 메시 뒤에, `gravity_direction [0, 0]`의 비는 그
+전에 거부합니다. 유속이나 비의 시간 표는 표의 정확한 적분을 가진 객체로 엔진에 넘기므로, 각 단계는 그 단계의 표
+평균을 쓰고 누적 유입은 표가 넣은 물입니다(예제의 120–125분 단계는 비가 10에서 0 mm/h로 줄므로 5 mm/h를 받습니다).
+수두는 각 단계 끝 값을 씁니다.
+
+### 초기 상태와 해석
+
+- 과도: `initial_pressure_head`(m) 또는 `initial_water_table`(정수압 지하수면 위의 점 `[x, y]`, 절점에서
+  `h0 = g_hat · (x − p)`). 하나는 반드시 주고, 둘 다 주면 거부합니다. 저장 항, 수두 이름, 침출 이름 없이 모든 곳이
+  포화된 시작은 메시 뒤에 거부합니다.
+- `study.time`: 증가하는 시각 둘 이상, 최대 20,001개. 각 구간이 후진 오일러 한 단계입니다.
+- 정상: 초기 상태를 주면 엔진의 Newton 추정값이 됩니다. 정상 문서에는 지정 수두, 침출면, 자유 배수 이름 가운데
+  하나가 필요합니다(물리 항목에서 `E-CONTRACT`).
+
+### 해석기 선택 사항
+
+문서가 줄 때만 엔진에 넘깁니다. 요약의 `engine_options`는 쓴 값을 모두 적습니다(문서의 값, 없으면 엔진 함수 자신의
+기본값).
+
+| 키 | 해석 | 엔진 기본값 |
+|---|---|---|
+| `nonlinear_solver`(`picard`, `newton`) | 과도 | `picard` |
+| `head_tolerance`(m), `residual_tolerance` | 둘 다 | `null`(1e-8 m), 1e-10 |
+| `iteration_limit` | 둘 다 | 100 |
+| `step_halvings` | 과도 | 8 |
+| `seepage_passes` | 둘 다 | 20 |
+| `continuation_steps` | 정상 | 4 |
+
+`element_order`(P1만), `time_integration`(후진 오일러만), `mass`(집중 저장만), `fluid_source_density`(원천 항
+없음)는 거부합니다(`E-CONTRACT`). `results.plots: true`도 거부합니다.
+
+## 결과
+
+`summary.json`(SI, 깊이 1 m당)에는 공통 머리, 필드 표, 메시와 영역, 그리고 다음이 있습니다.
+
+| 키 | 내용 |
+|---|---|
+| `time`, `steps`, `substep_count`, `iteration_count`, `seepage_passes` | 시각과 구간별 횟수(반복 횟수는 보고만 하고 판정하지 않음) |
+| `fluid_volume_per_depth` | 저장된 물 `sum_i m_i W_i(h_i)`, m² |
+| `outward_volumetric_flow_rate_per_depth` | `{이름: 계열}` m²/s, 나가는 쪽이 양수; 유속·비 이름은 단계 평균 |
+| `cumulative_inflow_per_depth` | `{이름: 계열}` m², 들어오는 쪽이 양수 |
+| `fluid_balance_residual`, `fluid_balance_step_residual` | 각 단계의 `(ΔW − dt × 순유입)`을 해석에서 가장 큰 단계 척도로, 그리고 그 단계 자신의 척도로 나눈 값 |
+| `maximum_pressure_head` | `{이름: 계열}` 유속·비 이름마다 가장 큰 절점 수두 |
+| `seepage` | `{이름: {nodes, active_nodes, first_active_time}}` |
+| `ponding`, `front_resolution`, `engine_warnings` | 아래의 경고와 그 수치 |
+| `engine_options` | 쓴 선택 사항 |
+
+정상 요약은 시간 축 없이 같은 키를 갖고 `balance_residual`이 있습니다. 물 수지의 네 행은 엔진의 배열 그대로입니다.
+필드(`fields.npz`): `node_coordinates`, `triangles`, `triangle_regions`(영역), `time`, `pressure_head`,
+`water_content`, `degree_of_saturation`(θ/θ_s, 유효 포화도가 아님), `darcy_velocity`(중심에서
+`−K_e (∇h − g_hat)`), `seepage_active`. 결과 형식은 `flow.richards2d-result-v1`, 배치는 `flow.richards2d-p1-v1`과
+`flow.richards2d-steady-p1-v1`입니다. 필드가 2 GiB를 넘을 해석은 풀기 전에 거부합니다.
+
+## 진단
+
+| 코드 | 때 | 경로 |
+|---|---|---|
+| `I-DEFAULT-BOUNDARY` | 어느 키도 이름 붙이지 않은 변이나 태그 | `physics.<n>.<변>` |
+| `W-RICHARDS-PONDING` | 비나 유속 이름을 지나는 침투가 위를 향한 변의 수두를 `10 × head_tolerance` 위로 올림(엔진의 규칙; 유속이 0이거나 아래에서 넣거나 우물 벽으로 넣으면 나오지 않음) | `physics.<n>.rainfall_rate.<이름>` 또는 `….inward_volumetric_flux.<이름>` |
+| `W-RICHARDS-FRONT` | `front_resolution`이 0.5 초과: 한 요소가 토양 함수비 범위의 절반 넘게 걸침 | `physics.<n>` |
+| `I-RICHARDS-SUBSTEPS` | 어떤 단계를 하위 단계로 나누어 풂 | `physics.<n>` |
+
+고임 경고는 유속이 그대로 강제로 들어가므로 그곳의 수두가 물리적이지 않다는 것(고인 깊이가 아님), 그리고 들어가지
+못했을 물은 추정하지 않는다는 것을 분명히 말합니다. 그 물을 알려면 그 면에 수두 조건을 두고 한 번 더 풀어야 합니다.
+
+수렴하지 않은 풀이(`RichardsConvergenceError`)는 물리 항목에서 엔진의 말과 함께 `E-DOMAIN`입니다(Picard이면
+`nonlinear_solver "newton"`이 수렴할 수 있다는 말이 붙음). 엔진의 다른 거부는 그곳에서 `E-CONTRACT`입니다. 실패한
+해석은 아무것도 쓰지 않습니다.
+
+## 검증
+
+`tests/simcase/test_richards2d.py`. 기준은 코드보다 먼저 등록했습니다. 아직 아무것도 측정하지 않았으므로 아래 값은
+모두 측정 예정입니다.
+
+| 기준 | 검사 | 한계 | 측정값 |
+|---|---|---|---|
+| K1a | 예제를 같은 메시에서 손으로 적은 `solve_richards`와 비교 | 바이트 동일, 아니면 최대 크기의 1e-12 | 측정 예정 |
+| K1b | 모든 키가 있는 영역 문서를 시험 자신의 영역 메시에서 엔진과 비교 | K1a와 같음 | 측정 예정 |
+| K1c | 정상 FD 띠를 `solve_steady_richards`와 비교 | K1a와 같음 | 측정 예정 |
+| K2a | 평평한 윗면의 비 R을 `inward_volumetric_flux` R과 비교 | 바이트 동일 | 측정 예정 |
+| K2b | 경사진 윗면(모서리를 자른 빈 공간)의 비: 각 이름이 R × 수평 길이를 받음 | 상대 1e-12 | 측정 예정 |
+| K2c | mm/h의 비를 m/s로 적은 같은 비와 비교 | 바이트 동일 | 측정 예정 |
+| K3a | 정상 FD, nz = 10과 40: `h = ln 0.5`; 유출 = 유입 | 1e-10 m; 1e-12 | 측정 예정 |
+| K3b | 과도 FDT, nz = 40 | 1e-6 m; 유출/유입 − 1 ≤ 1e-6 | 측정 예정 |
+| K4a, K4b | element_size 0.025 m 영역 경로의 LAY와 LAY-W | 1e-4 m; 상대 1e-4(어긋나면 등록했으나 충족하지 못함으로 보고) | 측정 예정 |
+| K5a | 요약의 물 수지를 다시 읽어 엔진과 비교 | 같은 배정밀도 값 | 측정 예정 |
+| K5b | 요약만으로 본 단계 항등식 | 1e-12 | 측정 예정 |
+| K5c | 모든 과도 문서의 M1과 M2 | 1e-9 | 측정 예정 |
+| K5d | 예제 누적 유입의 부호 | 모든 시각 | 측정 예정 |
+| K6 | cm, s, m/s로 적은 예제 | 바이트와 요약 값 동일 | 측정 예정 |
+| K7 | 모든 거부의 코드와 경로 | — | 측정 예정 |
+| K8 | 예제의 저장된 점검(`tests/simcase/richards2d_example_values.py --write`로 한 번 씀) | 그 규칙 | 측정 예정 |
+| K8e | 예제의 누적 비: 120분에 0.04 m², 125분부터 49/1200 m² | 상대 1e-12 | 측정 예정 |
+| K9a-c | 정확히 left와 bottom의 `I-DEFAULT-BOUNDARY`; 닫힌 기둥에 2 Ks의 비로 `W-RICHARDS-PONDING`, 예제와 바닥으로 위로 넣는 유속에서는 없음; `W-RICHARDS-FRONT`와 `I-RICHARDS-SUBSTEPS`는 그 규칙이 성립할 때만 | — | 측정 예정 |
+| G | 예제와 K1b를 같은 프로세스에서 두 번, 새 프로세스에서 한 번 | 동일 | 측정 예정 |
+
+결함 주입(등록의 K10)은 실행하지 않았습니다.
+
+## 한계
+
+엔진의 한계([한계](../galerkin/richards.md#한계)): 2D 평면, 등방 스칼라 `K`, 이력 현상과 공기 유입 없음; 탄성
+저장은 `h > 0`에서만; 요소 `K`의 산술 평균; 시험한 범위의 둔각 없는 메시에서 단조; 고임 없음; 절점 단위 침출; 후진
+오일러, 시간 1차; 건조 토양으로 강한 유입이 있으면 수정 Picard가 실패할 수 있음. 이 유형 자신의 한계: 비는 지정
+유속; 증발과 원천 없음; 깊이 1 m당; 헤드리스.

@@ -1,0 +1,11 @@
+# Added
+
+## English
+
+- `simcase`: **2D variably saturated flow as a document.** The type `flow.richards2d` runs `galerkin.richards` from a JSON file, steady (`{"type": "single"}`) or transient, on a rectangle or one version 1 `2d` component, per metre of depth: van Genuchten–Mualem or Gardner soils (`soil_model`) per material, a required `gravity_direction`, prescribed heads, inward fluxes, rain (`rainfall_rate`, mm/h along gravity, projected on each edge), free drainage and seepage faces, an initial head or a water table. Time tables of fluxes and rain carry their exact integral, so each step takes the table's mean. The summary holds the water balance per step; `W-RICHARDS-PONDING` says where an infiltration raises the head on an upward-facing surface (the flux is still forced in, so the head there is not physical), `W-RICHARDS-FRONT` where a front is resolved by too few elements, and `I-RICHARDS-SUBSTEPS` where steps were halved. A solve that does not converge is `E-DOMAIN`. The example is `richards_rain_ditch`. See [variably saturated flow documents](docs/packages/simcase/richards2d.md).
+- `physmat`: the registry names `rainfall_rate` (mm/h or m/s), `water_content`, `degree_of_saturation`, `cumulative_inflow_per_depth` and `maximum_pressure_head`; `1/cm` on the soil alphas; three diagnostic codes of `flow.richards2d`.
+
+## 한국어
+
+- `simcase`: **2D 변포화 유동을 문서로 풉니다.** `flow.richards2d` 유형은 JSON 파일에서 `galerkin.richards`를 정상(`{"type": "single"}`) 또는 과도로, 직사각형이나 버전 1 `2d` 구성 요소 하나에서 깊이 1 m당으로 실행합니다. 재료별 van Genuchten–Mualem 또는 Gardner 토양(`soil_model`), 필수 `gravity_direction`, 지정 수두, 유입 유속, 비(`rainfall_rate`, 중력 방향 mm/h, 각 변에 투영), 자유 배수와 침출면, 초기 수두 또는 지하수면을 받습니다. 유속과 비의 시간 표는 정확한 적분을 가지므로 각 단계는 표의 평균을 씁니다. 요약에는 단계별 물 수지가 있고, `W-RICHARDS-PONDING`은 침투가 위를 향한 면의 수두를 올리는 곳(유속은 그대로 강제로 들어가므로 그곳의 수두는 물리적이지 않음), `W-RICHARDS-FRONT`는 너무 적은 요소로 해상한 전선, `I-RICHARDS-SUBSTEPS`는 나눈 단계를 알립니다. 수렴하지 않은 풀이는 `E-DOMAIN`입니다. 예제는 `richards_rain_ditch`입니다. [변포화 유동 문서](packages/simcase/richards2d.md) 참고.
+- `physmat`: 등록부 이름 `rainfall_rate`(mm/h 또는 m/s), `water_content`, `degree_of_saturation`, `cumulative_inflow_per_depth`, `maximum_pressure_head`; 토양 alpha의 `1/cm`; `flow.richards2d`의 진단 코드 셋.

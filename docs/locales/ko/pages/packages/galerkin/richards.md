@@ -13,6 +13,8 @@ dW(h)/dt + div q = 0,      q = -K(h) (grad h - g_hat),      W(h) = theta(h) + S_
 Pa로 다루는 완전 포화 유동은 [`galerkin.porous_flow`](porous_flow.md)를 보십시오. 포화 극한에서 둘은 같은 이산
 방정식을 풉니다(아래 SAT1, SAT2).
 
+JSON 문서로는 같은 엔진이 [`flow.richards2d`](../simcase/richards2d.md) 유형입니다.
+
 ```python
 from galerkin.richards import (ExponentialGardner, VanGenuchtenMualem, solve_richards,
                                solve_steady_richards)
