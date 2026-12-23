@@ -71,9 +71,12 @@ It raises `W-FSI-INTERFACE-POWER` (see [the interface-power check](#the-interfac
   written first. With the walls written before the inlet, as in the examples, both inlet corners take the walls'
   zero. The points beside them carry what the corners lose, so the inflow is U H at every time, in both types, as in
   the [flow kinds](transient_flow.md). Where a prescribed velocity meets the solid, the
-  interface's no-slip value wins (a clamped corner does not move), so a flexible wall may start at an inlet side; the
-  summary counts these points under `interface`. In `fsi.transient2d` such a point that the solid can move is refused
-  (`E-CONTRACT` at `prescribed_velocity.<name>`): clamp the solid there. Every other fluid edge is stress free. The
+  interface's no-slip value wins, so a flexible wall may start at an inlet side; the summary counts these points under
+  `interface`, and the inlet keeps its flow rate as beside any wall ([flow rate and Reynolds
+  number](#flow-rate-and-reynolds-number)). The solid must be held there by a displacement of zero: a moving inlet
+  corner contradicts the fixed velocity beside it, and is refused before the solve in both types (`E-CONTRACT` at
+  `prescribed_velocity.<name>`). A steady solid may slide along a wall at rest, since both are at rest; a transient one
+  is refused there too. Every other fluid edge is stress free. The
   note (`I-DEFAULT-BOUNDARY`) is decided from the meshed fluid edges that no prescribed velocity covers, so a side
   that only `prescribed_displacement` names, or that a selection covers in part, is stated. The interface is a moving
   no-slip wall. `traction` is refused by name: the engines take none.
@@ -141,6 +144,7 @@ used, and `"engine default (absent)"` where the document gave none.
   - at every instant: `fluid_kinetic_energy_per_depth`, `viscous_dissipation_per_depth`,
     `outflow_kinetic_energy_flux_per_depth` and `interface_power_per_depth` (`solid` and `fluid`);
   - `interface_work_mismatch`, the number E of the check below.
+- **Both:** `prescribed_flow` and, in a channel, `duct_flow` ([below](#flow-rate-and-reynolds-number)).
 - **Fields (`fields.npz`),** named as the registry names them:
   - `node_coordinates`: the vertices of the whole reference mesh. `fluid_node_map` and `solid_node_map` give each
     side's vertices in it, and `fluid_triangles`, `fluid_edges`, `solid_triangles` and `solid_edges` are local to
@@ -155,6 +159,22 @@ used, and `"engine default (absent)"` where the document gave none.
   N)". The pressure has no value at `time[0]`, so `pressure` holds the kept instants after the first.
 - **Size:** the kept fields are estimated before the solve. Above 2 GiB the run is refused, `E-DOMAIN` at
   `physics.<name>`, with the estimate: raise `save_every`, take fewer study times or a coarser mesh.
+
+### Flow rate and Reynolds number
+
+- **`prescribed_flow {name: {...}}`:** the outward flow rate (m²/s per metre of depth) that each prescribed velocity asks
+  for (`requested`) and that the solution carries (`actual`), once when steady and at `time[1:]` when transient. An inlet
+  edge that ends at a wall or at the solid loses flow to the corner at rest, so its midpoint velocity is raised to carry
+  the flow, as in [`flow.navier_stokes2d`](flow2d.md) (`corrected_points`). An inlet of a single edge is left as it is
+  (`uncorrected_points`). A flow rate more than 1 % off adds `W-PRESCRIBED-FLOW` at `prescribed_velocity.<name>`.
+- **`duct_flow`:** the Reynolds number ρ v D_h / μ of a plane channel. With the hydraulic diameter D_h = 2H and the mean
+  speed v = q / H it is 2ρq/μ, whatever the height, so it holds along the channel, also where the solid has moved its
+  wall. q is the largest flow rate through an end, over all times when transient. **Above 2300 the run adds
+  `W-LAMINAR-LIMIT`** at `physics.<name>`: the real flow is usually turbulent there, so the load on the solid and its
+  displacement may not be the real ones. Nothing is refused.
+- A channel is a rectangle whose two opposite sides are walls over their whole length: fluid edges at [0, 0], or a solid.
+  Fluid must be able to cross both other sides. Unlike in `flow.navier_stokes2d`, solids and voids inside it do not
+  matter: the number is that of the channel they stand in.
 
 ## Meshing and the interface
 
@@ -173,7 +193,8 @@ used, and `"engine default (absent)"` where the document gave none.
 
 A coupling that does not converge, a solid Newton failure or a moved fluid mesh that inverts a triangle is refused,
 `E-DOMAIN` at `physics.<name>`, in the engine's words: the iteration count and last change (steady), or the step,
-the time, the cause and the restarts used (transient). A failed run writes nothing and reports no partial history.
+the time, the cause and the restarts used (transient). So is a fluid solve that does not converge, as at a Reynolds
+number too high for the mesh. A failed run writes nothing and reports no partial history.
 
 ## The interface-power check
 
@@ -244,6 +265,19 @@ The gates were registered before the code on 2026-12-22, with an amendment the s
 | K8: on the Turek–Hron document (5,333 triangles) the name `outer` borders both sides | the fluid engine gets its 59 fluid edges and the solid engine its 5 clamp edges; the clamp does not move and the fluid velocity is 0 on the 59 edges | pass |
 | G: determinism, twice in a process and in a fresh process | identical bytes | pass |
 | Post hoc (2026-12-23): `force_boundaries` of `["interface"]` on the steady example against the sum of `interface_force`; on the 3-step start-up of K1, against the coupling's step force rebuilt from the stored states | within 1e-12 of the force | equal to rounding. Before the fix the steady example gave (0.126052, −0.024504) N/m against (0.126051, −0.021741) N/m, F_y 12.7 % apart, and the start-up's last F_y −0.053324 N/m against −0.041388 N/m |
+
+The channel checks were registered on 2026-12-23, before the changes they judge, and are in
+`tests/simcase/test_fsi2d_channel.py`. The channel is 2 m long and 0.5 m high, with an elastic floor layer 0.1 m thick.
+
+| Check | Criterion | Measured |
+|---|---|---|
+| Reynolds number of that channel, against 2ρUH/μ by hand and against `flow.navier_stokes2d` on the fluid's rectangle | within 1e-6 | met |
+| `W-LAMINAR-LIMIT` | silent at Re 2,200, raised at 2,400 and 5,000 | met. With a flap on the floor raised at 2,400; at 5,000 the steady flow past a flap 0.05 or 0.1 m high does not converge, each on two meshes: **registered, not met** |
+| The largest Reynolds number of a transient inflow that rises and falls | within 1e-6 of the largest inflow's | met with a stiff floor (200 GPa). With a soft one (200 kPa) 1.4e-4 above, **registered, not met**: the moving floor pushes fluid out, and the outlet carries more than the inlet |
+| Flow rate of an inlet beside the held layer, on 4, 8 and 16 edges (registered as 3, 5 and 10, which the mesher does not give) | within 1e-9 of U H; without the correction 1/(6n) is missing | met |
+| An inlet of one edge | `W-PRESCRIBED-FLOW` | met: 16.7 % off |
+| The layer held at its bottom only, or by a displacement that is not zero | refused before the solve, at the inlet's name | met |
+| The flap example, and a solid that slides along a wall at rest | the same bytes as before the change | met |
 
 - **K2 is not reachable from a document as a whole.** FSI1's inflow is parabolic and a document's prescribed
   velocity is a constant. The test builds the document's mesh, arguments and outputs with the kind and gives the
