@@ -1,5 +1,5 @@
 {
- "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; local run of the semiconductor 2D page files, 2026-12-23, one thread; local run of the compressible flow files, 2026-12-23, one thread; local run of the compressible flow boundary file, 2026-12-23, one thread; the compressible flow default selection, 2026-12-23, one thread (rows moved to bring it under 60 s) ; test_mechanics_cohesive2d.py's one-arm test from a local Linux one-thread run (2026-12-23) ; tests/galerkin/test_fracture3d_accuracy.py: local Linux one-thread times (Python 3.12, 2026-12-23, three processes on four cores) until main runs measure it; test_velocity_profile.py from a local Linux one-thread run (2026-12-23); tests/simcase/test_mechanics_crack3d.py: local Linux one-thread times (Python 3.12, 2026-12-23) until main runs measure it ; tests/galerkin/test_structural_connections3d.py from local Linux one-thread times, three processes at once (2026-12-23), until a CI run measures it",
+ "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; local run of the semiconductor 2D page files, 2026-12-23, one thread; local run of the compressible flow files, 2026-12-23, one thread; local run of the compressible flow boundary file, 2026-12-23, one thread; the compressible flow default selection, 2026-12-23, one thread (rows moved to bring it under 60 s) ; test_mechanics_cohesive2d.py's one-arm test from a local Linux one-thread run (2026-12-23) ; tests/galerkin/test_fracture3d_accuracy.py: local Linux one-thread times (Python 3.12, 2026-12-23, three processes on four cores) until main runs measure it; test_velocity_profile.py from a local Linux one-thread run (2026-12-23); tests/simcase/test_mechanics_crack3d.py: local Linux one-thread times (Python 3.12, 2026-12-23) until main runs measure it ; tests/galerkin/test_structural_connections3d.py from local Linux one-thread times, three processes at once (2026-12-23), until a CI run measures it ; tests/galerkin/test_prestressed_harmonic3d.py and tests/simcase/test_mechanics_prestressed_harmonic3d.py: local Linux one-thread times, three processes at once (2026-12-23)",
  "limit_seconds": 30.0,
  "tests": {
   "tests/galerkin/test_acoustics3d.py::test_c_pulsating_sphere[2-10.0]": 136.6,
@@ -506,7 +506,18 @@
   "tests/galerkin/test_structural_connections3d.py::test_extreme_springs_with_the_iteration_every_decade[powers2-RigidLink-False]": 44.4,
   "tests/galerkin/test_structural_connections3d.py::test_extreme_springs_with_the_iteration_every_decade[powers2-RigidLink-True]": 34.6,
   "tests/simcase/test_mechanics3d_p1_locking.py::test_the_warning_separates_the_errors_on_cases_it_was_not_tuned_on[plate-2]": 76.8,
-  "tests/simcase/test_mechanics3d_p1_locking.py::test_the_warning_separates_the_errors_on_cases_it_was_not_tuned_on[plate-7]": 52.4
+  "tests/simcase/test_mechanics3d_p1_locking.py::test_the_warning_separates_the_errors_on_cases_it_was_not_tuned_on[plate-7]": 52.4,
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[-0.5-mass]": 26.0,
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[-0.5-stiffness]": 26.0,
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[-0.9-mass]": 26.0,
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[-0.9-stiffness]": 26.0,
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[0.0-mass]": 26.0,
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[0.0-stiffness]": 26.0,
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[2.0-mass]": 26.0,
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[2.0-stiffness]": 26.0,
+  "tests/simcase/test_mechanics_prestressed_harmonic3d.py::test_ph3_the_response_settles_with_the_mesh[-0.5]": 71.0,
+  "tests/simcase/test_mechanics_prestressed_harmonic3d.py::test_ph3_the_response_settles_with_the_mesh[-0.9]": 71.0,
+  "tests/simcase/test_mechanics_prestressed_harmonic3d.py::test_ph3_the_response_settles_with_the_mesh[2.0]": 71.0
  },
  "listed_below_the_limit": {},
  "slow_only_in_the_fast_tier": [
