@@ -589,7 +589,7 @@ class _Assembler:
             e, length, _ = geo.edges(tag)
             psi = np.stack([1 - _G, _G], axis=1)  # (q, 2)
             phq = phi[e] @ psi.T  # (E, q)
-            cq = {nm: c[self.index[nm]][e] @ psi.T for nm in self._kinetic_species(rx)}
+            cq = {nm: c[self.index[nm]][e] @ psi.T for nm in self.kinetic_species(rx)}
             i_n, di_dphi, di_dc = self.kinetics(rx, phq, cq)
             w = length[:, None] * _GW[None, :]  # (E, q)
             load = np.einsum("eq,eq,qa->ea", w, i_n, psi)  # ∫ i_n psi_a
@@ -654,7 +654,7 @@ class _Assembler:
             eta = (p1[t] - phi[t]) @ _MID.T - _equilibrium(rx)
             worst = float(eta.flat[int(np.argmax(np.abs(np.where(np.isfinite(eta), eta, 0.0))))])
             power = self.f * max(rx.anodic_transfer_coefficient, rx.cathodic_transfer_coefficient) * abs(worst)
-            low = sorted(nm for nm in self._kinetic_species(rx) if float(np.min(c[self.index[nm]][t])) < 0)
+            low = sorted(nm for nm in self.kinetic_species(rx) if float(np.min(c[self.index[nm]][t])) < 0)
             below = f"the concentration of {', '.join(low)} below zero" if low else ""
             if power > _LARGEST_EXPONENT:
                 return (f"took the overpotential of porous electrode {name!r} to {worst:.4g} V, where the Butler-Volmer "
@@ -676,7 +676,7 @@ class _Assembler:
             rx = pe.reaction
             phq = phi[t] @ _MID.T  # (T, q)
             sq = p1[t] @ _MID.T
-            cq = {nm: c[self.index[nm]][t] @ _MID.T for nm in self._kinetic_species(rx)}
+            cq = {nm: c[self.index[nm]][t] @ _MID.T for nm in self.kinetic_species(rx)}
             i_n, di_dphi, di_dc = self.kinetics(rx, phq, cq, solid=sq)
             w = pe.specific_interfacial_area * geo.area[tris][:, None] / 3.0 * np.ones((1, 3))
             out[name] = (t, rx, i_n, di_dphi, di_dc, w)
@@ -732,7 +732,7 @@ class _Assembler:
         return {self.phi: 1.0}
 
     @staticmethod
-    def _kinetic_species(rx):
+    def kinetic_species(rx):
         """The species with a reaction order, in sorted order: the order in which their derivative terms enter the
         Newton matrix sets its round-off, so it must not follow the process's string hashing (a set did)."""
         return sorted(set(rx.anodic_orders) | set(rx.cathodic_orders))
@@ -751,7 +751,7 @@ class _Assembler:
             i_n = i0 * (fa * ea - fc * ec)
             di_dphi = -i0 * f * (aa * fa * ea + ac * fc * ec)
             di_dc = {}
-            for nm in _Assembler._kinetic_species(rx):
+            for nm in _Assembler.kinetic_species(rx):
                 cr = rx.reference_concentration[nm]
                 x = conc[nm] / cr
                 d = np.zeros_like(eta)
@@ -1093,7 +1093,7 @@ def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk
         e, length, _ = geo.edges(tag)
         psi = np.stack([1 - _G, _G], axis=1)
         phq = phi[e] @ psi.T
-        cq = {nm: c[asm.index[nm]][e] @ psi.T for nm in asm._kinetic_species(rx)}
+        cq = {nm: c[asm.index[nm]][e] @ psi.T for nm in asm.kinetic_species(rx)}
         i_n, _, _ = asm.kinetics(rx, phq, cq)
         I = float((length[:, None] * _GW[None, :] * i_n).sum())
         current[tag] = I
