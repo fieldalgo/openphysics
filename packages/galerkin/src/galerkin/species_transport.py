@@ -1499,7 +1499,9 @@ def _batch_start(problem, start):
     def jacobian(_t, y):
         return _einsum("js,jk->sk", nu, _rates(problem.reactions, y[:, None], temp)[1][:, :, 0])
     y = start.reshape(problem.S, problem.N).mean(axis=1)
-    atol = 1e-12 * max(1.0, float(np.abs(y).max()))
+    atol = 1e-12 * float(np.abs(y).max())
+    if atol == 0:                                   # nothing is there, and nothing reacts
+        return None
     t, horizon = 0.0, 1e6
     while t < 1e30:
         with np.errstate(all="ignore"):
@@ -1641,6 +1643,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     t = float(times[0])
     h = (times[1] - times[0]) * (1e-6 if time_stepping == "adaptive" else 1.0)
     span = float(times[-1] - times[0])
+    small = min(1.0, span)                          # with |t|, what the smallest step is measured by: never above the run
     for start, output in zip(times[:-1], times[1:]):
         # an adaptive step is at most time_step_limit, by default MAX_STEP_SHARE of its output interval; a fixed
         # run takes equal steps of at most time_step_limit between consecutive output times and breakpoints (one
@@ -1671,7 +1674,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                         raise
                     rejected += 1
                     h = h_step / 2
-                    if h < 1e-14 * max(abs(target), 1.0):
+                    if h < 1e-14 * max(abs(target), small):
                         raise
                     continue
                 if time_stepping == "adaptive":
@@ -1683,7 +1686,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                     if err > 1.0:
                         rejected += 1
                         h = h_step * factor
-                        if h < 1e-14 * max(abs(target), 1.0):
+                        if h < 1e-14 * max(abs(target), small):
                             raise SpeciesTransportConvergenceError("the step size fell below its floor", [err])
                         continue
                     clipped = h_step < h
