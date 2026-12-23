@@ -161,22 +161,39 @@ def test_studio_s_replay_passes_the_worker_s_own_refusal_to_every_size(worker, m
 
 
 def test_a_size_without_the_time_for_a_sampling_it_needs_is_refused_on_its_own_line(worker, monkeypatch):
-    """The request has one time limit (cad_document_v16.md section 10): a size whose sampling calls for another one
-    without the time for it is refused CAD_WORKER timeout, during sampling, on its own line, and the other sizes are
-    answered. The narrow cone band of test_studio_cad_cone_band is laid again at h 20.3 mm and not at 1 or 0.3 mm; the
-    test's own sampling limit of 0 s (OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S, never set by Studio) leaves no time."""
+    """The request has one time limit (cad_document_v16.md section 10). A size whose sampling calls for another one
+    without the time for it is refused CAD_WORKER timeout, during sampling, on its own line; the sizes before it keep
+    their answers. The narrow cone band of test_studio_cad_cone_band is laid again at h 20.3 mm and not at 1 or 0.3 mm.
+    The worker's test switch OPENPHYSICS_CAD_TEST_NO_SECOND_SAMPLING (never set by Studio) leaves no time for a second
+    sampling and none of the sizes racing the clock, so 1 and 0.3 are answered and 20.3, asked last, is refused."""
+    import test_studio_cad_cone_band as band
+    monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", worker)
+    doc, sizes = band.document(), [1.0, 0.3, 20.3]
+    monkeypatch.setenv("OPENPHYSICS_CAD_TEST_NO_SECOND_SAMPLING", "1")
+    alone = [ask(worker, doc, ["--plc", f"--h-mm={s!r}"]) for s in sizes]
+    assert lines(ask(worker, doc, ["--plc", listed(sizes)])) == alone
+    assert all(json.loads(line)["ok"] for line in alone[:2])
+    refused = json.loads(alone[2])
+    assert (refused["ok"], refused["code"], refused["params"]) == (False, "CAD_WORKER", {"reason": "timeout", "during": "sampling"})
+    # without the switch every size is answered, the first two as they were
+    monkeypatch.delenv("OPENPHYSICS_CAD_TEST_NO_SECOND_SAMPLING")
+    answered = lines(ask(worker, doc, ["--plc", listed(sizes)]))
+    assert answered[:2] == alone[:2] and json.loads(answered[2])["ok"]
+
+
+def test_a_request_with_no_time_left_refuses_every_size_by_name(worker, monkeypatch):
+    """Under the test's own sampling limit of 0 s (OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S, never set by Studio) a
+    sampling stops at once (the limit less the time kept after sampling) and each size's line is the named refusal,
+    byte for byte the single-size reply under the same limit."""
     import test_studio_cad_cone_band as band
     monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", worker)
     doc, sizes = band.document(), [20.3, 1.0, 0.3]
     monkeypatch.setenv("OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S", "0")
     alone = [ask(worker, doc, ["--plc", f"--h-mm={s!r}"]) for s in sizes]
     assert lines(ask(worker, doc, ["--plc", listed(sizes)])) == alone
-    refused = json.loads(alone[0])
-    assert (refused["ok"], refused["code"], refused["params"]) == (False, "CAD_WORKER", {"reason": "timeout", "during": "sampling"})
-    assert all(json.loads(line)["ok"] for line in alone[1:])
-    # with the server's own limit every size is answered
-    monkeypatch.delenv("OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S")
-    assert all(json.loads(line)["ok"] for line in lines(ask(worker, doc, ["--plc", listed(sizes)])))
+    for line in alone:
+        reply = json.loads(line)
+        assert (reply["ok"], reply["code"], reply["params"]) == (False, "CAD_WORKER", {"reason": "timeout", "during": "sampling"})
 
 
 def test_the_server_never_passes_the_test_s_sampling_limit_to_the_worker(worker, monkeypatch):
@@ -186,5 +203,7 @@ def test_the_server_never_passes_the_test_s_sampling_limit_to_the_worker(worker,
     monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", worker)
     monkeypatch.setenv("OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S", "0")
     assert "OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S" not in cad_replay.worker_env(60.0)
+    monkeypatch.setenv("OPENPHYSICS_CAD_TEST_NO_SECOND_SAMPLING", "1")
+    assert "OPENPHYSICS_CAD_TEST_NO_SECOND_SAMPLING" not in cad_replay.worker_env(60.0)
     reply = cad_replay.replay(band.document(), for_mesh=True, h_mm=20.3)
     assert reply["ok"], {k: reply.get(k) for k in ("code", "params")}
