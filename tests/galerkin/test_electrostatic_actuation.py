@@ -266,6 +266,19 @@ def test_stability_is_the_absence_of_negative_modes(r, cells, width):
             assert p.stable[k] == (count[k] == 0)
 
 
+@pytest.mark.parametrize("arc_step", [0.05, pytest.param(0.02, marks=pytest.mark.slow)])
+def test_ripples_within_the_last_step_before_pull_in_are_found(arc_step):
+    """Regression (independent review): for g/H = 0.5 the ripples come at 0.99914 of the voltage maximum, between the last
+    regular state and pull-in. The limit does not depend on the arc step."""
+    m, material, _model = ripple_model(0.5, 10, 6)
+    with pytest.warns(RuntimeWarning, match="below the voltage maximum"):
+        p = electrostatic_actuation_path_2d(m, maximum_travel=0.4, arc_step=arc_step, **material)
+    ratio = p.stability_limit_electric_potential/p.pull_in_electric_potential
+    print("last step", ratio)
+    assert p.stability_limit_index < p.pull_in_index and p.unstable_modes[p.pull_in_index] > 1
+    assert ratio == pytest.approx(0.9991433, abs=1e-6)
+
+
 def test_negative_modes_are_also_counted_inside_the_solid():
     """A strongly compressed St. Venant-Kirchhoff solid is unstable inside, whatever its surface does: the two parts of
     the count (interior and surface) against all eigenvalues of the condensed tangent."""
@@ -291,7 +304,7 @@ SLOW = pytest.mark.slow
 
 
 @pytest.mark.parametrize("cells, width, fraction", [
-    (8, 4, 0.97), (12, 6, 0.999), pytest.param(8, 4, 0.94, marks=SLOW), pytest.param(8, 4, 0.999, marks=SLOW),
+    (8, 4, 0.97), pytest.param(12, 6, 0.999, marks=SLOW), pytest.param(8, 4, 0.94, marks=SLOW), pytest.param(8, 4, 0.999, marks=SLOW),
     pytest.param(12, 6, 0.94, marks=SLOW), pytest.param(12, 6, 0.97, marks=SLOW)])
 def test_unstable_states_before_the_maximum_are_refused(cells, width, fraction):
     m, material, _model = ripple_model(1.0, cells, width)
