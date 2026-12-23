@@ -16,6 +16,7 @@ import galerkin.plate_shell_modes as modes
 from galerkin.laminated_plate import OrthotropicPly
 from galerkin.mesh import Mesh, parametric_shell_mesh
 from simcase import Document, DocumentError, run
+from simcase.mechanics_shell import SHELL_COMPONENTS
 from tests._support.plate_shell_cases import cross_ply_section, full
 from tests._support.plate_shell_references import (cylinder_factors, cylinder_modes, isotropic_plate, plate,
                                                    plate_factor, plate_modes)
@@ -414,6 +415,7 @@ def test_w_bottom_and_top_of_a_closed_tube_are_one_line():
         return [(d.code, d.message) for d in document.diagnostics if d.code.startswith(("W-PRESTRESS", "W-LOAD"))]
     assert said({"top": ["ux"]}, {"bottom": ["ux"]}) == []
     assert said({"top": ["ux", "uy"], "bottom": ["ux", "uy"]}, {"bottom": ["ux", "uy"]}) == []
+    assert said({"top": list(SHELL_COMPONENTS), "bottom": ["clamped"]}, {"bottom": ["clamped"]}) == []
     with pytest.raises(DocumentError, match="bottom and top are one edge"):
         said({"top": ["ux"], "bottom": ["uy"]}, {"bottom": ["ux", "uy"]})
     (code, text), = said({"top": ["ux"]}, {"bottom": ["ux", "uz"]})

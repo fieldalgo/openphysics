@@ -121,8 +121,10 @@ class ShellResult(ResultSurface):
     [N_11, N_22, N_12] (N/m), moment_per_width [M_11, M_22, M_12] (N m/m), shear_force_per_width
     [Q_1, Q_2] (N/m), and strain [e_11, e_22, e_12] and curvature [k_11, k_22, k_12] (1/m) of the reference
     surface (tensor components, k of the plate's rotation beta); applied_force and reaction_force (N, 3) at the
-    vertices (N); strain_energy (J); rounding_error_estimate, the last correction of the refinement as a part of the answer: about what rounding, not the
-    mesh, still leaves in the displacement and rotation.
+    vertices (N); strain_energy (J).
+
+    ``rounding_error_estimate`` is the last correction of the refinement as a part of the answer. It says about how much
+    rounding still leaves in the displacement and rotation, and nothing about the error of the mesh.
 
     ``support_force`` (N) and ``support_moment`` (N m, about the origin) {tag or held vertex: (3,)} are what each support
     exerts on the shell in total, its edge midpoints included, so with the loads they balance; ``reaction_force`` leaves
