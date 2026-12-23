@@ -39,7 +39,7 @@ from ._plate_common import (MID_RULE as _MID, SUPPORTS,
                             bending_operator as _bending_operator, check_rigid as _check_rigid,
                             element_values as _element_values, plate_constraints as _constraints,
                             pressure_load as _pressure_load, shear_operator as _shear_operator,
-                            solve_refined as _solve_refined)
+                            element_unknowns as _element_unknowns, positive_solver as _positive_solver, settle as _settle, strain_forces as _strain_forces)
 
 __all__ = ["SUPPORTS", "MindlinPlateResult", "solve_mindlin_plate"]
 
@@ -55,11 +55,13 @@ class MindlinPlateResult(ResultSurface):
     element averages (the curvature and the reduced shear strain are linear on a triangle, so these
     are the values at the centroid). applied_force and reaction_force (N,) are the vertical nodal
     forces in N (reaction nonzero only at vertices whose deflection is held); strain_energy in J.
+    rounding_error_estimate is the last correction of the refinement as a part of the answer: about what rounding,
+    not the mesh, still leaves in the deflection and rotation.
     """
     UNITS = MappingProxyType({"deflection": "m", "rotation": "rad", "curvature": "1/m",
                               "moment_per_width": "N", "shear_force_per_width": "N/m",
                               "transverse_shear_strain": "1", "applied_force": "N", "reaction_force": "N",
-                              "strain_energy": "J"})
+                              "strain_energy": "J", "rounding_error_estimate": "1"})
     BASIS = "3d"
     PER_DEPTH_KIND = "forces"
 
@@ -73,6 +75,7 @@ class MindlinPlateResult(ResultSurface):
     applied_force: np.ndarray
     reaction_force: np.ndarray
     strain_energy: float
+    rounding_error_estimate: float
 
 
 _QUANTITIES = ("youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "gauge_pressure",
@@ -165,18 +168,37 @@ def solve_mindlin_plate(mesh, *, youngs_modulus, poisson_ratio, thickness, shear
     a = np.zeros(geo.ndof)
     a[held] = vals
     rhs = fr[free] - kr[free][:, held] @ vals
-    a[free] = _solve_refined(kr[free][:, free].tocsc(), rhs)
-    u = tr @ a
+    element = _strain_forces(geo, d[:, None, None] * _constitutive(nu), s[:, None, None] * np.eye(2))
+
+    def unknowns(x, low):
+        """All unknowns of the free ones, and the element's own."""
+        fine = np.zeros(geo.ndof)
+        a[free], fine[free] = x, low
+        v = tr @ a
+        return v, _element_unknowns(geo.dofs, v, tr @ fine, (slice(0, 3),))
+
+    def forces(ue):
+        out = np.zeros(geo.ndof)
+        np.add.at(out, geo.dofs, element(ue))
+        return out
+
+    def residual(x, low):
+        return (tr.T @ (load - forces(unknowns(x, low)[1])))[free]
+
+    weight = np.ones(geo.ndof)
+    weight[n:] = np.ptp(geo.nodes, axis=0).max()
+    solve = _positive_solver(kr[free][:, free].tocsc())
+    x, low, estimate = _settle(solve, rhs, residual, weight[free], "plate")
+    u, ue = unknowns(x, low)
     if not np.all(np.isfinite(u)):
         raise ValueError("the plate solve produced non-finite values")
-    residual = stiffness @ u - load
+    internal = forces(ue)
     reaction = np.zeros(n)
     held_w = held[held < n]
-    reaction[held_w] = residual[held_w]
+    reaction[held_w] = internal[held_w] - load[held_w]
 
     w = u[:n]
     beta = np.stack([u[n:n + geo.n_p2], u[n + geo.n_p2:]], axis=1)
-    ue = u[geo.dofs]                                                    # (T, 15)
     centroid = np.full((1, 3), 1.0 / 3.0)
     bb = _bending_operator(geo.p2_gradients(centroid))[:, 0]            # (T, 3, 12)
     kv = np.einsum("tai,ti->ta", bb, ue[:, 3:])                         # [k_xx, k_yy, 2 k_xy]
@@ -187,6 +209,6 @@ def solve_mindlin_plate(mesh, *, youngs_modulus, poisson_ratio, thickness, shear
                                      (1 - nu) * curvature[:, 2]], axis=1)
     m = np.einsum("tai,ti->ta", bs, ue)                                  # edge moments of beta - grad w
     gamma = -np.einsum("ta,tac->tc", m, geo.whitney(centroid)[:, 0])     # grad w - beta at the centroid
-    energy = 0.5 * float(u @ (stiffness @ u))
+    energy = 0.5 * float(u @ internal)
     return MindlinPlateResult(w, beta, geo.edges.copy(), curvature, moment, s[:, None] * gamma, gamma,
-                              load[:n].copy(), reaction, energy)
+                              load[:n].copy(), reaction, energy, estimate)
