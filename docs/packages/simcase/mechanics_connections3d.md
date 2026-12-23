@@ -61,9 +61,11 @@ show it.
 
 ### What the warning means
 
-**Where the run warns, the bolt force can be too small.** It is nearly right while the loads are small against the
-tightening. Do not rely on its increase under the loads (`axial_force_change`), and least of all when the load pulls on one
-side.
+**Where the run warns, the bolt force can be too small.**
+
+- It is nearly right while the loads are small against the tightening.
+- When a load pulls on one side, the bolt force itself can be far too small.
+- Do not rely on its increase under the loads (`axial_force_change`) in any of these cases.
 
 - **Tightening causes it.** Plates that reach far past the bolt are pulled a little there, even without a load, because they
   are bonded. With plates 36 mm wide instead of 24 mm, 21–32 % of the face is in tension from the 25 kN alone. Real plates
@@ -86,10 +88,12 @@ force from mesh to mesh. The increase goes wrong much earlier. With 36 mm plates
 force, the bonded run gives −6 N and contact gives +276 N. Before anything opens the two agree.
 
 Loads near the point of opening can warn on one mesh and not on the next: at 700 N the example warned with 6 and 4 mm
-elements and did not with 3 and 2.2 mm. Try a second mesh before you rely on either.
+elements and did not with 3 and 2.2 mm. The same holds for a small face such as the nut's: with 4 mm elements 5 % of it is in
+tension from tightening alone, with 3 and 2.2 mm none. Try a second mesh before you rely on either.
 
 A bolt that ends up pushing (a negative `axial_force` under the loads) gets the warning `W-BOLT-PUSHES`. A real bolt cannot
-push; it would be loose.
+push; it would be loose. A bolt with an `axial_force` of 0 gets it as soon as anything presses the parts together, even
+their own weight; the message then says that the bolt is not tightened.
 
 Both warnings can be acknowledged with `accept`, for example `{"W-JOINT-OPENS": "wide plates, tightening only"}`. That covers
 every joint of the document, so read `opened_area_fraction` in the summary afterwards.

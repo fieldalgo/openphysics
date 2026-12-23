@@ -36,6 +36,9 @@ SAID = {"multiphysics": ("This workspace does not run ",
                          "This view runs one point. "),
         "plates-shells": ("Studio does not show named laminates or ply failure yet: ",),
         "model3d": ("physics.flow.solver: Studio has no bound for the 'gmres' solver yet; ",)}
+#: the 3D examples that the 3D page does not run, each with what it says
+NOT_ON_THE_3D_PAGE = {"bolted_plates": "The 3D model does not run a document with bolts yet. Run it with simcase run.",
+                      "motor_bracket_modes": "The 3D model does not run a document with connections yet. Run it with simcase run."}
 
 
 @pytest.fixture(scope="module")
@@ -79,6 +82,9 @@ def test_the_page_of_an_example_runs_it_or_says_that_it_does_not(client, routes,
     base = BASE.get(route, "multiphysics")
     # "confirmed": the user's answer to the 3D page's question before a long solve
     reply = client.post(f"/api/{base}/run", json={"doc": doc, **({"confirmed": True} if route == "model3d" else {})})
+    if name in NOT_ON_THE_3D_PAGE:
+        assert (route, reply.status_code, reply.json()["detail"]) == ("model3d", 400, NOT_ON_THE_3D_PAGE[name])
+        return
     if reply.status_code != 200:
         assert reply.status_code == 400 and reply.json()["detail"].startswith(SAID.get(route, ())), reply.text
         return

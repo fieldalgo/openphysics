@@ -178,11 +178,15 @@ export function heldComponents(doc){
  const e=solidOf(doc),held=e&&e.type!==ELASTIC&&isObject(e.prescribed_displacement)?e.prescribed_displacement:{};
  return Object.fromEntries(Object.entries(held).map(([k,c])=>[k,['x','y','z'].filter(a=>isObject(c)&&a in c).join(', ')]));
 }
+/** Whether a connection holds the body: a held component of a link's point, or a spring to ground. */
+const heldByConnection=e=>isObject(e.connections)&&(
+ Object.values(isObject(e.connections.links)?e.connections.links:{}).some(l=>Array.isArray(l?.held)&&l.held.length>0)
+ ||Object.values(isObject(e.connections.springs)?e.connections.springs:{}).some(s=>Array.isArray(s?.between)&&s.between.includes('ground')));
 /** The tree rows of Structure or Natural frequencies (in place of Heat transfer's). */
 export function solidRows(doc,check=null){
  const e=solidOf(doc);if(!e)return [];
  const modes=e.type!==ELASTIC,marks=markedSolidRows(doc,check),labels=supportLabels(doc);
- const held=Object.entries(heldComponents(doc)),supported=Object.keys(labels).length+held.length>0;
+ const held=Object.entries(heldComponents(doc)),supported=Object.keys(labels).length+held.length>0||heldByConnection(e);
  const keys=modes?['youngs_modulus','poisson_ratio','mass_density']:['youngs_modulus','poisson_ratio'];
  const missing=Object.entries(doc.materials||{}).filter(([,p])=>isObject(p)&&!isObject(p.orthotropic)&&keys.some(k=>p[k]===undefined)).map(([n])=>n);
  const from=modes?W.from_materials_m:W.from_materials_e;
