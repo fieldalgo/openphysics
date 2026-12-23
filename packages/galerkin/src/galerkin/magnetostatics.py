@@ -797,12 +797,11 @@ class _Nonlinear:
 
 
 def _free_solve(matrix, rhs, free):
-    from scipy.sparse.linalg import splu
     out = np.zeros(matrix.shape[0])
     if len(free):
         block = sp.csc_array(matrix[free][:, free])
         try:
-            out[free] = splu(block).solve(rhs[free])
+            out[free] = core_solve.spd_splu(block).solve(rhs[free])
         except RuntimeError as exc:
             raise ValueError("singular or ill-conditioned magnetostatic tangent system") from exc
     return out
@@ -1045,10 +1044,9 @@ def incremental_inductance_matrix(mesh, *, relative_permeability, magnetic_mater
     tangent = system.K if point.nonlinear is None else system.K + point.nonlinear.tangent(point.A, point.state)
     free = np.setdiff1d(np.arange(len(point.A)), system.fixed)
     F = np.stack(list(point.unit_loads.values()), axis=1)
-    from scipy.sparse.linalg import splu
     columns = np.zeros_like(F)
     if len(free):
-        lu = splu(sp.csc_array(tangent[free][:, free]))
+        lu = core_solve.spd_splu(sp.csc_array(tangent[free][:, free]))
         columns[free] = lu.solve(F[free])
     L = F.T@columns
     return 0.5*(L + L.T)

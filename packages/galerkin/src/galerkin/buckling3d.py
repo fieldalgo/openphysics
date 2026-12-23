@@ -22,13 +22,14 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy import linalg, sparse
-from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh, splu
+from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh
 
 from . import _elasticity3d
 from ._public import ResultSurface, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk, tet10_basis
 from .core.checks import positive_integer
 from .core.eigen import arpack_rng
+from .core.solve import spd_splu
 from .elasticity3d import solve_elasticity_3d
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
@@ -160,7 +161,7 @@ def largest_theta(minus_ksigma, stiffness, count):
         theta, vectors = linalg.eigh(minus_ksigma.toarray(), stiffness.toarray())
         order = np.argsort(theta)[::-1]
         return theta[order], vectors[:, order]
-    factor = splu(stiffness.tocsc())
+    factor = spd_splu(stiffness.tocsc())
     minv = LinearOperator(stiffness.shape, matvec=factor.solve, dtype=float)
     start = np.random.default_rng(0).standard_normal(size)
     try:
