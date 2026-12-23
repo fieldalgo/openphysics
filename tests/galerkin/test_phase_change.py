@@ -337,6 +337,7 @@ def test_p9_text_is_refused(name):
 
 def test_p9_nonconvergence_raises(monkeypatch):
     monkeypatch.setattr(phase_change, "MAX_ITERATIONS", 0)
+    monkeypatch.setattr(phase_change, "ITERATIONS_PER_NODE", 0)
     mesh, kw = _small(prescribed_temperature={0: 290.0}, initial_temperature=np.r_[290.0, np.full(8, 270.0)])
     with pytest.raises(PhaseChangeConvergenceError) as err:
         solve_phase_change_heat(mesh, **kw)
@@ -425,3 +426,29 @@ def test_an_interior_edge_is_refused():
         _flux_run(_with_tags(mesh, inner=inner), {"inner": 1.0})
     with pytest.raises(ValueError, match="exactly one incident triangle"):
         _flux_run(_with_tags(mesh, inner=inner), None, convection={"inner": (1.0, 0.0)})
+
+
+# ---- the iteration cap (review finding 1) --------------------------------------------------------------------------
+
+def _ice(n, steps):
+    """5 cm of ice at 263.15 K melted from a wall held at 283.15 K, to 68,304 s (the review's block)."""
+    mesh = rectangle_mesh(0.05, 0.05 / n, n, 1)
+    times = np.linspace(0.0, 68304.0, steps + 1)
+    wall = {float(t): (263.15 if i == 0 else 283.15) for i, t in enumerate(times)}
+    r = solve_phase_change_heat(
+        mesh, thermal_conductivity={"solid": 2.22, "liquid": 0.56},
+        volumetric_heat_capacity={"solid": 1.93e6, "liquid": 4.2e6}, volumetric_latent_heat=3.06e8,
+        solidus_temperature=273.15, liquidus_temperature=273.15, time=times,
+        initial_temperature=np.full(mesh.num_nodes, 263.15),
+        prescribed_temperature={int(i): (lambda t: wall[float(t)]) for i in mesh.boundary["left"]})
+    return r, float((weights(mesh) * r.liquid_fraction[-1]).sum() / (0.05 / n))
+
+
+@pytest.mark.parametrize("n,steps", [(50, 50), (100, 100)])
+def test_an_ordinary_ice_block_melts_without_hitting_the_iteration_cap(n, steps, record_property):
+    """With a cap of 50 iterations these stopped in their first step ("did not converge: 50 iterations"); the
+    residual was still falling, about 1 % per iteration, while the line search took short steps near the front."""
+    r, melted = _ice(n, steps)
+    record_property("ice", {"melted_length": melted, "max_iterations": int(r.iteration_count.max())})
+    assert int(r.iteration_count.max()) > 50                    # more than the old cap, and it converges
+    assert 0.0485 <= melted <= 0.0488                           # the review's 0.04857-0.04869 m at four resolutions

@@ -142,6 +142,14 @@ the document refuses the failing step by name. The engine's study traced it to t
 solidus kink at almost every node. None of the candidate cures passed its gates, including a second registration of
 the clipped step with a stop on the step's heat balance. The engine page lists the strip runs that fail and how
 often each change helped.
+| D8 one-step heat kept | ≤ 1e-12 | 1.45e-11 (isothermal), 1.77e-11 (mushy) | **registered, not met** |
+| D8 mushy strip in 200 steps | runs, heat kept ≤ 1e-12 | with galerkin's old cap of 50 iterations it stopped at the step ending at 1980 s; with the higher cap it converges (at most 173 iterations in a step) and keeps its heat to 1.77e-12 | **registered, not met** |
+
+The one-step energy error is the engine's Newton stopping test over one huge step. The engine checks each step's
+balance to 1e-10, and the result is inside that. The mushy 200-step strip first stopped at galerkin's cap of 50
+Newton iterations. The step was still converging: the line search took short steps near the front and the residual
+fell about 1 % per iteration. galerkin now allows 1000 iterations plus 8 per free node, and the strip converges. Its
+heat is kept to 1.77e-12, the rounding of the engine's conduction sum, so the 1e-12 gate stays unmet.
 
 Amendment 3 records two post hoc changes, made after a first run:
 - D3 uses MJ instead of kJ, which the registry does not accept for these quantities.
