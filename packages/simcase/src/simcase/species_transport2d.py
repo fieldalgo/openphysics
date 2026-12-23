@@ -622,6 +622,32 @@ def _refuse_missing_edges(doc, mesh):
                 at = f"{path}.{key}.{tag}"
                 _refuse(f"{at}: no mesh edge lies on {tag!r} (a side that borders a void only, or a selection without "
                         "mesh edges)", at, "E-SELECTION-UNKNOWN")
+    _refuse_doubled_edges(mesh, p, path)
+
+
+def _edge_keys(mesh, tag):
+    return {tuple(sorted(map(int, e))) for e in np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)}
+
+
+def _refuse_doubled_edges(mesh, p, path):
+    """Two names on the same mesh edges (a side and a selection that lies on it) may not both carry a condition for
+    one species, nor both surface reactions: the condition would act twice there (as thermal_regions refuses a
+    doubled flux). Names alone are compared before meshing; edges here (independent review, 2026-12-23)."""
+    for nm in species_names(p):
+        held = [(key, tag) for key in BOUNDARY_MAPS for tag, per in (p.get(key) or {}).items() if nm in per]
+        for i, (ka, ta) in enumerate(held):
+            for kb, tb in held[i + 1:]:
+                if ta != tb and _edge_keys(mesh, ta) & _edge_keys(mesh, tb):
+                    at = f"{path}.{kb}.{tb}.{nm}"
+                    _refuse(f"{at}: {ta!r} ({ka}) and {tb!r} ({kb}) share mesh edges and both give species {nm!r} a "
+                            "condition; give that boundary one condition", at)
+    tags = list(p.get("surface_reactions") or {})
+    for i, ta in enumerate(tags):
+        for tb in tags[i + 1:]:
+            if _edge_keys(mesh, ta) & _edge_keys(mesh, tb):
+                at = f"{path}.surface_reactions.{tb}"
+                _refuse(f"{at}: {ta!r} and {tb!r} share mesh edges and both carry surface reactions; give those edges "
+                        "their reactions once", at)
 
 
 def species_transport2d_mesh(doc):
@@ -727,7 +753,7 @@ def run(doc, verbose=True):
     seconds = time.perf_counter() - start
     for w in caught:
         if issubclass(w.category, st.InflowWithoutInletValueWarning):
-            problem_tags = _inflow_tags(mesh, kwargs) if flow is None else _warned_tags(str(w.message))
+            problem_tags = _warned_tags(str(w.message))
             for tag, missing in problem_tags.items():
                 inflow_warning(doc, path, tag, missing)
     for w in caught:
@@ -744,48 +770,12 @@ def run(doc, verbose=True):
 
 
 def _warned_tags(message):
-    """``{tag: [species]}`` named by the engine's ``InflowWithoutInletValueWarning`` text, for a solved flow (whose
-    boundary velocity the engine evaluates on its own edge quadrature)."""
+    """``{tag: [species]}`` named by the engine's ``InflowWithoutInletValueWarning`` text: the engine evaluates the
+    boundary velocity on its own edge quadrature and counts each boundary edge once (``tags``)."""
     import re
     return {tag: [nm.strip() for nm in names.split(",")]
             for tag, names in re.findall(r"'([^']+)' \(no prescribed concentration or mass transfer for ([^)]*)\)",
                                          message)}
-
-
-def _inflow_tags(mesh, kwargs):
-    """``{tag: [species]}``: the tagged edges where the constant velocity enters (u . n < 0 beyond 1e-12 of |u|) and
-    species have neither a prescribed concentration nor a mass transfer there, the rule of the engine's
-    ``InflowWithoutInletValueWarning``."""
-    u = kwargs["advection_velocity"]
-    if u is None or max(abs(u[0]), abs(u[1])) == 0:
-        return {}
-    nodes = np.asarray(mesh.nodes, dtype=float)
-    tri = np.asarray(mesh.triangles, dtype=int)
-    owner = {}
-    for t in tri.tolist():
-        for a, b, c in ((t[0], t[1], t[2]), (t[1], t[2], t[0]), (t[2], t[0], t[1])):
-            owner[(min(a, b), max(a, b))] = c
-    inlet = set()
-    for key in ("prescribed_concentration", "mass_transfer"):
-        for tag, per in (kwargs[key] or {}).items():
-            inlet |= {(tag, nm) for nm in per}
-    names = [sp.name for sp in kwargs["species"]]
-    scale = max(abs(u[0]), abs(u[1]))
-    out = {}
-    for tag, edges in (mesh.boundary_edges or {}).items():
-        entering = False
-        for a, b in np.asarray(edges, dtype=int).reshape(-1, 2).tolist():
-            t = nodes[b] - nodes[a]
-            normal = np.array([t[1], -t[0]])
-            if np.dot(normal, nodes[owner[(min(a, b), max(a, b))]] - nodes[a]) > 0:
-                normal = -normal                                    # outward: away from the owning triangle
-            if np.dot(u, normal) / np.linalg.norm(normal) < -1e-12 * scale:
-                entering = True
-                break
-        missing = [nm for nm in names if (tag, nm) not in inlet]
-        if entering and missing:
-            out[tag] = missing
-    return out
 
 
 # ----------------------------------------------------------------------------- results

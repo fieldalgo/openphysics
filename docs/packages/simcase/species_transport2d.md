@@ -131,6 +131,11 @@ is the engine's (`undetermined_levels`): a species with no sink, or a combinatio
 no boundary holds. A driven flow block or a non-zero `advection_velocity` counts as an outflow for every species.
 The engine's closure check after the solve stays as a second guard.
 
+**A side and a selection on its edges** may not both give one species a condition, nor both carry surface
+reactions: after meshing, the second name is refused at its path (`physics.<name>.<map>.<boundary>.<species>`).
+Before this check, a flux written on both counted twice. An unused selection on a side adds nothing to the
+advective inflow and raises no `W-INFLOW-NO-INLET`.
+
 ## Results
 
 `species.transport2d-result-v1`, field layout `species-transport2d-p1-v1` (with a `flow` block
