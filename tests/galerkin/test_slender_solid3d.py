@@ -306,6 +306,9 @@ def test_a_caller_is_given_what_the_solver_finds():
             for _ in range(2):
                 solve_connected_elasticity_3d(mesh, **HOLDS["a held link"], **ELASTIC, **WEIGHT)
     assert [type(solid) for solid in found] == [SlenderSolid3D] * 2 and found[0] == found[1]
+    for wrong in ((), {}, True):
+        with pytest.raises(TypeError, match="found must be a list"), slender_solids_reported(wrong):
+            pass
     assert found[0].reach == pytest.approx(0.2) and slender_solids(mesh, prescribed_displacement={}) == []
 
 
