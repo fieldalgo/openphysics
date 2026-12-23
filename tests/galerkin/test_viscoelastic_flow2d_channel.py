@@ -217,10 +217,12 @@ def _page_texts():
 
 def test_the_documented_channel_measurements(record_property):
     """The Limitations of the page (EN and KO) quote these measurements: a wrong inflow state (c = I, Wi 0.5,
-    ny = 16) converges silently, N1 100 % wrong at the inlet and 16 % at mid-length, velocity 1.8 %, 16 Newton
-    steps; at wall Wi 6 with the exact inflow N1 is 9.2 % wrong at ny = 2 and 2.1 % at ny = 8. Each is
-    recomputed and must match its quoted value to its quoted digits; the false claim that a wrong inflow state looks
-    like a solver error is gone."""
+    ny = 16) converges silently, N1 100 % wrong at the inlet and 16 % a quarter height behind it (mid-length),
+    velocity 1.8 %, 16 Newton steps; at wall Wi 6 with the exact inflow N1 is 9.2 % wrong at ny = 2 and 2.1 % at
+    ny = 8. Each is recomputed and must match its quoted value to its quoted digits. The page also quotes, not
+    recomputed here, 1.5 % one height behind the inlet and 83 % / 45 % at wall Wi 6 on a 2 m channel, and the
+    cylinder's largest tau_xx (66, 97, 119 eta U / R); the false claim that a wrong inflow state looks like a
+    solver error is gone."""
     case = vc.Channel(0.5)
     mesh = vc.channel_mesh(16)
     prescribed, traction = case.conditions()
@@ -249,5 +251,6 @@ def test_the_documented_channel_measurements(record_property):
     assert f"{100 * resolution[2]:.1f} %" == "9.2 %" and f"{100 * resolution[8]:.1f} %" == "2.1 %"
     for text in _page_texts():
         assert "looks like a solver error" not in text and "오류처럼 보입니다" not in text
-        for quoted in ("100 %", "16 %", "1.8 %", "16", "9.2 %", "2.1 %", "0.9–1.0", "66, 97", "119 Pa"):
+        for quoted in ("100 %", "16 %", "1.8 %", "16", "9.2 %", "2.1 %", "0.9–1.0", "66, 97", "119 eta U / R",
+                       "1.5 %", "83 %", "45 %"):
             assert quoted in text, quoted

@@ -202,14 +202,19 @@ met the test records "registered, not met" and pins the measured value (labelled
   in particular, to a steady state the published studies do not find.
 - **The wake stress** is not validated: only the drag is (it converges much faster than the stress along the rear
   centre line).
-- **The cylinder's largest stress does not converge even where the drag does:** 66, 97 and 119 Pa on 1,783,
-  3,154 (C1) and 10,040 (C2) triangles (measured on review, not rerun here).
-- **Resolution across the channel:** at wall Wi 6 (exact inflow), N1 is 9.2 % wrong with 2 cells across, 11 % with
-  4, 2.1 % with 8 and 0.39 % with 16 (`test_the_documented_channel_measurements`).
+- **The cylinder's largest stress does not converge even where the drag does:** the largest tau_xx at Wi 0.7 is
+  66, 97 and 119 eta U / R on 1,783, 3,154 (C1) and 10,040 (C2) triangles (not rerun here).
+- **Resolution across the channel:** at wall Wi 6 with the exact inflow, on the V2 channel (0.5 m long, 2 cells
+  along, ny across), N1 is 9.2 %, 11 %, 2.1 % and 0.39 % wrong over all vertices with 2, 4, 8 and 16 cells across
+  (`test_the_documented_channel_measurements`); on a channel 2 m long and 1 m wide (Oldroyd-B, eta_s 0.59, eta_p
+  0.41, lambda 1 s, mean velocity 1 m/s, 4 cells along, 2, 4, 8 and 16 across) the stress is 83 %, 13 %, 1.7 % and
+  0.26 % wrong over all vertices and 45 %, 6.0 %, 1.6 % and 0.26 % on the middle line (not rerun here).
 - **Direct solver only:** about 30,000 triangles is the practical limit (memory and time above).
-- **The inflow conformation is the user's:** a wrong inflow state is not refused and converges silently: in the
-  channel at Wi 0.5 (16 cells across) with c = I at the inlet, Newton converges in 16 steps with N1 100 % wrong at
-  the inlet and 16 % at mid-length, the velocity 1.8 %. `channel_inflow_conformation` gives the fully developed
-  channel state.
+- **The inflow conformation is the user's:** a wrong inflow state is not refused and converges silently. With
+  c = I at the inlet, N1 is 100 % wrong at the inlet, 16 % a quarter height behind the inlet, 1.5 % one height
+  behind it. The first two are on the V2 channel at Wi 0.5 (0.5 m long, 1 m wide, 2 cells along, 16 across; 16
+  Newton steps, velocity 1.8 % wrong); the last on a channel 2 m long and 1 m wide (Oldroyd-B, eta_s 0.59, eta_p
+  0.41, lambda 0.2 s, mean velocity 1 m/s, 10 x 12 squares; not rerun here). `channel_inflow_conformation` gives
+  the fully developed channel state.
 - **Not verified here:** macOS and Windows (left to the platform runs); the SkylakeX core type was checked for the
   pinned values only.
