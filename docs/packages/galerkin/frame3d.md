@@ -307,7 +307,8 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
   moves the structure by more than 5 % of a member length in that norm. `minimum` defaults to Δs₀/1000 and
   `maximum` to 10 Δs₀. Δs₀ comes from a norm over all free unknowns, so the same physical step needs about √n
   times as much on a mesh n times as fine. Give `initial` and `maximum` explicitly for a mesh study (the tests
-  scale them by √n).
+  scale them by √n). *Post hoc:* this default was chosen after a first trial on the two-bar truss, with a larger
+  start, jumped over both limit points in one step. No threshold changed.
 - **Convergence test** (with rounding floors).
   - **Force.** ‖r‖ ≤ `relative_tolerance` (‖q‖ + ‖f_int‖) + F, with rotational entries divided by L_c. q is the
     reference load, without λ, so the test does not vanish where the path crosses λ = 0. F = 64 eps Σ_e (EA/L0)_e
