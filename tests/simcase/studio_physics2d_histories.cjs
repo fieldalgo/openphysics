@@ -72,3 +72,19 @@ test('the flow adapter collapses its log histories only', async()=>{
  const {CONJUGATE_ADAPTER}=await import(root+'workspace-physics2d-conjugate.mjs');
  assert.equal(CONJUGATE_ADAPTER.collapsedHistory,undefined);
 });
+
+test("the streamline controls use the adapter's label when it gives one; other kinds keep the shell's words", async()=>{
+ const {FLOW_ADAPTER}=await import(root+'workspace-physics2d-flow.mjs');
+ const {POROUS_ADAPTER}=await import(root+'workspace-physics2d-porous.mjs');
+ const flow=t=>({openphysics:'0.3',physics:{f:{type:t}}});
+ assert.deepEqual(P.streamlineWords(FLOW_ADAPTER,flow('flow.transient_navier_stokes2d')),
+  {seed:'places a seed of instantaneous streamlines',clear:'Clear instantaneous streamlines'});
+ const own={seed:P.W.click_seed,clear:P.W.clear_streamlines};
+ assert.deepEqual(P.streamlineWords(FLOW_ADAPTER,flow('flow.navier_stokes2d')),own);
+ assert.deepEqual(P.streamlineWords(FLOW_ADAPTER,flow('flow.stokes2d')),own);
+ assert.deepEqual(P.streamlineWords(POROUS_ADAPTER,{physics:{d:{type:'flow.darcy2d'}}}),own);
+ assert.deepEqual(P.streamlineWords(undefined,null),own);
+ assert.deepEqual(P.streamlineWords(FLOW_ADAPTER,null),own);
+ assert.deepEqual(own,{seed:'places a streamline seed',clear:'Clear streamlines'});
+ for(const k of ['click_seed_label','clear_label'])assert.ok(/[\uac00-\ud7a3]/.test(P.STRINGS.ko[k]),k);
+});

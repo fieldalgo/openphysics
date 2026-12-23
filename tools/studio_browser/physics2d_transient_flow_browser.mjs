@@ -108,6 +108,7 @@ async function check(browser, v) {
   // the Newton residual history starts closed; opened, it stays open when the page draws again
   const details = () => page.$$eval('[data-p2d-history-details]', ds => ds.map(x => [x.open, x.querySelector('summary').textContent]));
   d.collapsed = await details();
+  d.streamlineWords = await page.$$eval('[data-p2d-clear], [data-p2d-click][value="seed"]', es => es.map(e => (e.closest('label') ?? e).textContent.trim()));
   await page.click('[data-p2d-history-details] summary'); await settle(page, 200);
   await page.$eval('[data-p2d-time]', i => { i.value = '30'; i.dispatchEvent(new Event('input', {bubbles: true})); }); await settle(page, 400);
   d.reopenedDetails = await details();
@@ -140,6 +141,7 @@ async function check(browser, v) {
     fields.join() === 'speed,velocity_x,velocity_y,pressure' &&
     Object.values(d.fields).every(f => f.last > 1000 && f.first > 1000) &&
     d.histories.length === 3 && /flow rate/.test(d.histories[0]) && /Wall force/.test(d.histories[1]) && /Newton/.test(d.histories[2]) &&
+    JSON.stringify(d.streamlineWords) === JSON.stringify(['places a seed of instantaneous streamlines', 'Clear instantaneous streamlines']) &&
     d.collapsed.length === 1 && d.collapsed[0][0] === false && /Newton/.test(d.collapsed[0][1]) && d.reopenedDetails[0]?.[0] === true &&
     /^from t = 1\.3 s \(instant 26 of 50\)$/.test(d.from ?? '') && d.pointsAll.join() === d.pointsAgain.join() && !d.fromAfterAll &&
     d.pointsFrom.length === d.pointsAll.length && d.pointsFrom.every((n, i) => n < d.pointsAll[i]) &&

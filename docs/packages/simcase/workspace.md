@@ -2615,7 +2615,8 @@ times or initial velocity, and a new transient study starts from 0 s in 20 steps
   and the largest speed. **Over time** draws three histories: each name's outward flow rate at every instant, each
   prescribed-velocity name's wall force (x and y) and the Newton residual at the end of each step, on a log axis;
   the residual's plot starts closed under its title and stays open once opened.
-- **Streamlines** at an instant follow that instant's velocity: they are instantaneous streamlines, not path lines.
+- **Streamlines** at an instant follow that instant's velocity: they are instantaneous streamlines, not path lines,
+  and the controls say so (*places a seed of instantaneous streamlines*, **Clear instantaneous streamlines**).
 
 Registered, not met (2026-12-23): the record fixture's float64 numbers within 1e-9 of each value's own size under
 every kernel. The two normalized residuals (the Newton residual, about 1e-12, and the mass-balance residual, about
