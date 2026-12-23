@@ -102,6 +102,38 @@ load factor and what failed. `end` says why the path stopped:
   softer than the intact one under this load.
 - `"no_failure"`: nothing left can fail.
 
+## A whole shell
+
+`solve_progressive_shell` applies the same rules to every triangle and ply of a laminated shell or
+flat plate, and solves the shell again after each step, so load moves from failed regions to intact ones.
+
+```python
+from galerkin.laminate_failure import solve_progressive_shell
+from galerkin.mesh import rectangle_mesh
+from galerkin.shell import planar_shell_mesh
+
+sheet = planar_shell_mesh(rectangle_mesh(0.1, 0.1, 6, 6))
+sides = ("left", "right", "bottom", "top")
+result = solve_progressive_shell(sheet, layers=layers, strengths=strength, criterion="maximum_stress",
+                                 material_axis=(1.0, 0.0, 0.0), gauge_pressure=1e3,
+                                 held={side: "clamped" for side in sides}, matrix_stiffness_retention=0.3,
+                                 fiber_stiffness_retention=1e-3, load_factor_window=0.02)
+result.first_ply_load_factor, result.ultimate_load_factor, result.end
+result.matrix_failed, result.fiber_failed        # (triangles, plies)
+```
+
+- Pressure, traction, forces and prescribed values take the load factor; temperatures do not. Give either
+  loads or nonzero prescribed values, not both.
+- `load_factor_window` lets plies within that fraction above the present load fail in the same step. It saves
+  solves and puts a failure at most that much early. At 0, only ties fail together.
+- The path ends in `"collapse"` when the unfailed stiffness alone is more than 1000 times softer than the
+  intact shell. `"step_limit"` means that `step_limit` came first and the ultimate load was **not** reached.
+
+**The ultimate load depends on the mesh.** Ply discount has no length scale, so nothing guarantees that the
+load settles where failure gathers in a narrow band. For the clamped plate in Validation it falls at every
+refinement, by 34 %, 21 % and 9 %, and a coarse mesh overestimates it by a factor of two. Refine until it
+settles; if it does not, use it only to compare designs on the same mesh.
+
 ## What ply discount cannot predict
 
 - **Thin constrained plies.** A 90° ply held between others cracks later than the same ply alone. For the
@@ -110,8 +142,8 @@ load factor and what failed. `end` says why the path stopped:
 - **Delamination, free edges and splitting.** There is no interlaminar stress in this module.
 - **Nonlinear shear.** It governs ±45 and ±55 laminates; do not trust their ultimate load or strain.
 - **The path after the ultimate load**, and any dynamic effect.
-- **Redistribution between elements.** The path is for one section. Failure at one point of a plate does
-  not reduce the stiffness of that point in the solver.
+- **A structure's ultimate load independent of the mesh**, as above. `progressive_failure` for one section has no
+  mesh; it also has no neighbours to take the load.
 
 ## Validation
 
@@ -138,14 +170,20 @@ E2 = 10.3, G12 = 7.17 GPa, ν12 = 0.28, X = 1500, Yt = 40, Yc = 246, S = 68 MPa.
 | Constant strain and curvature on a distorted mesh, plate, shell and tilted shell | the section calculation | within 1e-9 |
 | Ply stresses at the centroids of a simply supported cross-ply plate under pressure, n = 16 to 32 | exact Navier field, `refsol.laminated_plate` | **registered, not met: order 1.10 and 2.2 % at n = 32 (bounds 1.7 and 1 %)**; the plate element's own moments converge at first order and the recovery adds 1e-16 |
 | First-ply load of the same plate | as above | within 0.21 % at n = 32 (bound 1 %) |
+| `solve_progressive_shell` on a uniform patch of [0/30/−45] under growing strain, distorted mesh, flat and tilted, with and without cooling | the section route with N and M recomputed at every step | every load factor within 1e-9; the same failures in every triangle |
+| Clamped [0/90]s plate, 1 m wide, 20 mm thick, under pressure, n = 6, to its end | equilibrium at every step; no failure passed over, no ply failing twice | reactions balance the load to 1e-9; met |
+| Its first step, with cooling | `solve_laminated_shell`, `recover_ply_stresses` and `ply_failure` | within 1e-11 |
+| `load_factor_window` 0.02 against 0, n = 4 | ultimate load within 2 % | met |
+| The same plate, n = 4, 8, 16, 32 (reported, no bound) | — | first-ply pressure 0.580, 0.431, 0.376, 0.347 MPa; ultimate 2.355, 1.562, 1.240, 1.125 MPa, still falling 9 % at the last refinement: convergence is not shown |
 
 The properties and tests of the World-Wide Failure Exercise are quoted from the two papers above; its original
-papers were not consulted. Fourteen deliberate errors in the code, such as a reversed curvature sign
+papers were not consulted. Eighteen deliberate errors in the code, such as a reversed curvature sign
 or a dropped thermal strain, were each caught by the tests meant for them.
 
 ## Limits
 
 - Stresses are at triangle centroids; the largest value at an edge or a corner needs a fine mesh there.
+- `solve_progressive_shell` factorizes twice per step; the n = 32 plate took 350 s on one thread.
 - Transverse shear stresses through the thickness are not recovered.
 - One point of a ply that fails fails the whole ply, which is conservative in bending.
 - Unidirectional plies; an isotropic ply is accepted, with the strengths you give it.
