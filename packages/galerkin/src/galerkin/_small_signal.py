@@ -14,7 +14,7 @@ electrode charge: the Poisson residual summed over the contact's nodes (Gauss's 
 import numpy as np
 from scipy.constants import e as ELEMENTARY_CHARGE, epsilon_0
 
-from .core.solve import solve as _sparse_solve
+from .core.solve import solve as _sparse_solve, spd_options as _symmetric_order
 from .core.sparse import CooMatrix
 
 EPS = np.finfo(float).eps
@@ -24,6 +24,9 @@ CORNER_POINTS_PER_DECADE = 20
 CORNER_TOLERANCE = 1e-9
 #: a sign change is a corner only if -Im Y / Re Y - 1 is within this of 0 at the end of its bisection
 CORNER_MATCH = 1e-6
+#: amendment 3: the elimination order of the J + s M solves, as the Newton step's ("symmetric": the minimum-degree
+#: order of A + A^T with the diagonal as pivots; "default": SciPy's COLAMD with partial pivoting)
+ORDER = "symmetric"
 #: the rounding scale counts this many roundings per term, as the steady contact currents do
 ROUNDING_FACTOR = 64.0
 
@@ -53,6 +56,21 @@ def _matvec(A, x):
 
 def _abs_matvec(A, x):
     return np.bincount(A.rows, np.abs(A.values) * np.abs(x[A.cols]), minlength=A.shape[0])
+
+
+def _ordered_solve(A, B):
+    """``A x = B`` with the elimination order ``ORDER``; an exactly singular symmetric-order factor takes the
+    default solve (as the Newton step's ``galerkin._drift_diffusion._newton_solve``)."""
+    if ORDER == "default":
+        return _sparse_solve(A, B)
+    from scipy.sparse import coo_array
+    from scipy.sparse.linalg import splu
+    matrix = coo_array((A.values, (A.rows, A.cols)), shape=A.shape).tocsc()
+    try:
+        lu = splu(matrix, **_symmetric_order())
+    except RuntimeError:
+        return _sparse_solve(A, B)
+    return lu.solve(np.asarray(B, dtype=matrix.dtype))
 
 
 class Linearisation:
@@ -94,7 +112,7 @@ class Linearisation:
         A = CooMatrix(rows, cols, values / scale[rows], self.jac.shape)
         column = rhs.ndim == 1
         B = (rhs[:, None] if column else rhs) / scale[:, None]
-        x = _sparse_solve(A, B)
+        x = _ordered_solve(A, B)
         residual = np.stack([_matvec(A, x[:, k]) - B[:, k] for k in range(B.shape[1])], axis=1) * scale[:, None]
         return (x[:, 0], residual[:, 0]) if column else (x, residual)
 
