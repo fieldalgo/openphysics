@@ -66,3 +66,19 @@ def section(layers, k):
         ng += p2 * qa
         mg += p3 * qa
     return a, b, d, k * s, h, (n0, m0, ng, mg)
+
+
+def material_rotation(frame, material_axis):
+    """Per facet (T,) cosine and sine of the angle from e1 to the material axis projected on the facet."""
+    if isinstance(material_axis, (str, bytes)):
+        raise TypeError("material_axis: a (3,) direction in global axes")
+    a = np.asarray(material_axis, dtype=float)
+    if a.shape != (3,) or not np.all(np.isfinite(a)) or not np.linalg.norm(a) > 0.0:
+        raise ValueError("material_axis must be a finite, nonzero (3,) direction in global axes")
+    n = frame[:, 2]
+    m = a - (n @ a)[:, None] * n
+    size = np.linalg.norm(m, axis=1)
+    if np.any(size < 1e-3 * np.linalg.norm(a)):
+        raise ValueError("material_axis is (nearly) normal to a facet, so the fibre direction is undefined there")
+    m = m / size[:, None]
+    return np.einsum("tc,tc->t", m, frame[:, 0]), np.einsum("tc,tc->t", m, frame[:, 1])

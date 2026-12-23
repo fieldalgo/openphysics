@@ -32,6 +32,7 @@
       "galerkin.piezoelectric3d",
       "galerkin.mindlin_plate",
       "galerkin.laminated_plate",
+      "galerkin.laminate_failure",
       "galerkin.shell",
       "galerkin.frame3d",
       "galerkin.hexahedra",
