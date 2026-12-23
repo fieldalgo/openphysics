@@ -463,7 +463,7 @@ boundary- and corner-panel tests (2026-11-25) the table sums to about 378 minute
 balanced parts still ran 21 to 42 minutes of tests because runner speed varies, so CI runs
 sixteen parts of about 24 minutes by the table, and from 2026-12-02 eighteen parts of 21.7 minutes
 by the table (below) for the source and installed tests. On an EPYC 7763 runner the corner-harmonic
-solves run about 2.3 times slower, so the test jobs' limit was 60 minutes, and since 2026-12-10 it is 90 minutes: the registered MINRES iteration and memory test (`tests/galerkin/test_stokes3d_minres.py`) took 40 minutes on one thread locally, and the installed part that ran it did not finish within 60 minutes on a runner (run 48649842429, part 7). The limit only stops hung runs. A file missing from the table is counted as the
+solves run about 2.3 times slower, so the test jobs' limit was 60 minutes, and since 2026-12-10 it is 90 minutes: the registered MINRES iteration and memory test (`tests/galerkin/test_stokes3d_minres.py`) took 40 minutes on one thread locally, and the installed part that ran it did not finish within 60 minutes on a runner (run 48649842429, part 7). The limit only stops hung runs. A job stopped there can lose its log, so an installed part stops its tests after 75 minutes itself and prints the test each process was in and where it stood. A file missing from the table is counted as the
 median, a few seconds, however long it runs: rebuild the table from a complete run's
 `source-tests-*.xml` when files are added (part 5 of main's run 45415835896 reached the
 limit after the 3-minute `test_studio_closed_target.py` was added, unlisted, on a slow
