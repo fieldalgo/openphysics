@@ -57,6 +57,7 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.traction`, `gauge_pressure`, `body_force_density` | `mechanics.elasticity3d`와 같음(게이지 압력은 x, y, z에 수직인 평면 면에서만) |
 | `physics.<name>.load_factors` | 필수: 응력 없는 상태 뒤의 경로, 유한한 수 1–200개; 줄거나 부호가 바뀔 수 있음. 짧은 목록(`[0.5, 1]`) 또는 꼬리표 배열(`{"values": [...]}`) |
 | `physics.<name>.element_order` | `1`(기본) 또는 `2`(같은 메시의 10절점 사면체). [`mechanics.finite_strain_plasticity3d`](mechanics_finite_plasticity3d.md)는 대신 2가 기본입니다: 큰 변형에서 선형 사면체는 체적 보존 소성 흐름에서 잠깁니다(그 엔진은 두꺼운 구에서 압력 오차 20 %~232 %를 측정). 이 형식은 추가될 때부터의 기본값 1을 유지합니다 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: `element_order` 1에서 [잠기는 선형 사면체](../galerkin/plastic_locking.md#문서에서)의 경고를 인정함 |
 | `mesh.element_size` | 필수 |
 
 모든 하중과 지정 변위에 하중계수를 곱합니다. 지지는 0으로 남습니다. `supports`와 `prescribed_displacement` 중
@@ -149,7 +150,8 @@ meet". 한 경계를 `supports`와 `prescribed_displacement`에 함께 적으면
 ## 한계
 
 - 엔진의 한계가 그대로 적용됩니다([J2 소성](../galerkin/plasticity3d.md#한계)): 미소 변형, 선형 경화, 속도·온도
-  의존 없음. 선형 사면체는 체적 보존 소성 흐름에서 잠기므로 `element_order: 2`를 권합니다.
+  의존 없음. 선형 사면체는 체적 보존 소성 흐름에서 잠기므로 `element_order: 2`를 권합니다. 실행이 이를 알아보면
+  `W-P1-LOCKING`을 내지만 [수치는 너무 약할 때가 많습니다](../galerkin/plastic_locking.md#한계).
 - **문서로는 두꺼운 원통·구 사례가 없습니다.** 압축성 von Mises 재료의 가압 두꺼운 원통(평면 변형)은 닫힌 해가 없고,
   닫힌 해가 있는 두꺼운 구는 문서로 쓸 수 없습니다. simcase 형상은 도메인에 닿는 구·원통을 거부하므로("a sphere lies
   strictly inside one region", 측정) 대칭면이 있는 팔분 구·사분 원통이 없고, 속이 빈 몸체 전체에는 강체 운동을 잡을
