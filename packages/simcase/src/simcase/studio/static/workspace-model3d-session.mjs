@@ -28,6 +28,7 @@ import {isCadSweepRecord} from './workspace-cad-summary.mjs';
 // structural run's record (the readers)
 // version 12: a sweep run's record (the reader)
 const isCadRunRecord=r=>isCadHeatRecord(r)||isCadStudyRecord(r)||isCadStructuralRecord(r)||isCadSweepRecord(r);
+import {HEX_ELASTIC_RECORD,HEX_MODES_RECORD,cellCount} from './workspace-model3d-cells.mjs';
 import {isCadDocument} from './workspace-cad-document.mjs';
 import {readCadDocument,validateCadDocument,CadDocumentError} from './workspace-cad-schema.mjs';
 
@@ -111,6 +112,9 @@ const KIND_TABLE=Object.freeze([
  {kind:STRESS_KIND,record:STRESS_RECORD,version:2,fields:['displacement','von_mises_stress']},
  {kind:ELASTIC_KIND,record:ELASTIC_RECORD,version:2,fields:['displacement','von_mises_stress'],heat:false},
  {kind:MODES_KIND,record:MODES_RECORD,version:2,fields:['mode_shapes'],heat:false},
+ // on hexahedra: records of their own, which an earlier Studio refuses by name
+ {kind:ELASTIC_KIND,record:HEX_ELASTIC_RECORD,version:2,fields:['displacement','von_mises_stress'],heat:false},
+ {kind:MODES_KIND,record:HEX_MODES_RECORD,version:2,fields:['mode_shapes'],heat:false},
  {kind:CONTACT_KIND,record:CONTACT_RECORD,version:2,fields:['displacement','von_mises_stress','contact_pressure'],heat:false},   // N1
  {kind:PLASTIC_KIND,record:PLASTIC_RECORD,version:2,fields:['displacement','von_mises_stress','equivalent_plastic_strain'],heat:false},
  {kind:HYPER_KIND,record:HYPER_RECORD,version:2,fields:['displacement','von_mises_stress','stretch'],heat:false},
@@ -271,7 +275,9 @@ export function isRecord(r,version=1){
  if(!row||row.version>version||typeof r.run!=='string'||!HEX64.test(r.document_sha256??''))return false;
  const transient=row.record===TRANSIENT_RECORD;
  if(!isObject(r.document)||r.document.openphysics!=='0.3'||!isObject(r.values)||!isObject(r.mesh))return false;
- if(!isCount(r.mesh.nodes)||!isCount(r.mesh.tetrahedra))return false;
+ if(!isCount(r.mesh.nodes)||!isCount(cellCount(r.mesh)))return false;
+ const hex=r.result===HEX_ELASTIC_RECORD||r.result===HEX_MODES_RECORD;
+ if(hex!==(r.mesh.hexahedra!==undefined)||(hex&&![8,27].includes(r.mesh.nodes_per_cell)))return false;
  if(Object.hasOwn(r,'warnings')&&!isWarnings(r.warnings))return false;
  if(transient&&(!isFrames(r.frames)||!isObject(r.values.time)||!Array.isArray(r.values.time.values)))return false;
  if(r.maps==='kept')return isObject(r.surface)&&['positions','indices',...(row.heat===false?[]:['temperature']),...row.fields].every(k=>typeof r.surface[k]==='string')

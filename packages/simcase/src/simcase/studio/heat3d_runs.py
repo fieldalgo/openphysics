@@ -49,7 +49,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
 from simcase import Document, DocumentError, GeometryError, mesh3d_from_arrays, parse_geometry, reader
-from . import heat3d_slice, heat3d_transient, joule3d_runs, mesh3d_jobs, run_kinds, run_warnings
+from . import heat3d_slice, heat3d_transient, hexahedra3d_runs, joule3d_runs, mesh3d_jobs, run_kinds, run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
 from .thermal_regions_api import ENCLOSURE_REFUSED, TABLE_REFUSED, conductivity_table_path, enclosure_path
 
@@ -398,8 +398,11 @@ class Heat3DRuns:
         doc = copy.deepcopy(run.doc)
         mesh = None                                     # a ValueError of mesh3d_from_arrays comes before it
         try:
-            mesh = mesh3d_from_arrays(kept.mesh_arrays, doc, run.component)
-            result = run_kinds.for_document(doc).solver(Document.from_dict(doc), mesh, verbose=False)
+            if hexahedra3d_runs.wanted(doc):
+                result = run_kinds.for_document(doc).solver(doc, kept)
+            else:
+                mesh = mesh3d_from_arrays(kept.mesh_arrays, doc, run.component)
+                result = run_kinds.for_document(doc).solver(Document.from_dict(doc), mesh, verbose=False)
         except ValueError as exc:                           # DocumentError and GeometryError included
             answers = _answers(run)
             partial = getattr(exc, "partial", None) if getattr(answers, "PARTIAL", False) else None
@@ -593,10 +596,11 @@ class Heat3DRuns:
         answers = _answers(run)
         if not getattr(answers, "HEAT", True):           # E1, M1: a kind without a temperature
             mesh = result.mesh
+            counts = {"tetrahedra": int(mesh.num_tets)} if not hexahedra3d_runs.wanted(run.doc) else {}
             return answers.values(result, run, {"run": run.id, "component": run.component,
                                                 "document_sha256": document_sha256(run.doc)},
                                   {**dict(kept.stats or {}), "route": run.route, "reused": run.reused, "key": run.key,
-                                   "tetrahedra": int(mesh.num_tets), "nodes": int(mesh.num_nodes),
+                                   **counts, "nodes": int(mesh.num_nodes),
                                    "digest": mesh_digest(mesh)})
         mesh, T = result.mesh, np.asarray(result.temperature)
         joule = answers is not None
@@ -768,6 +772,8 @@ class Heat3DRuns:
         a = _answers(run)
         if a.FIELDS[name][0] == "nodes":
             return a.node_values(run.result, name)[run.kept.surface["surface_nodes"]]
+        if a.FIELDS[name][0] == "triangle_corners":     # hexahedra: at the corners of each triangle, in its own cell
+            return a.surface_values(run.result, name, run.kept, self._tri_tets(run))
         return a.tet_values(run.result, name)[self._tri_tets(run)]
 
     # -- answers
@@ -912,6 +918,8 @@ class Heat3DRuns:
                 return cut, a.cut_values(run.result, cut, name), at_m
             return cut, cut.values, at_m
         cut, at_m = self._cut(run, axis, at)
+        if a.FIELDS[name][0] == "triangle_corners":
+            return cut, a.cut_values(run.result, name, cut), at_m
         return cut, a.tet_values(run.result, name)[cut.tetrahedra], at_m
 
     def _cut_of(self, run: Run, axis: str, at, name: str) -> dict:
@@ -926,7 +934,7 @@ class Heat3DRuns:
                                    "vectors": _b64(extra["arrows"]["vectors"], "f4")}
         if getattr(_answers(run), "TIMES", False):          # X1: the output time answered
             extra.update(_answers(run).time_values(run.result))
-        return {"ok": True, "run": run.id, "field": name, "location": "points" if where == "nodes" else "triangles",
+        return {"ok": True, "run": run.id, "field": name, "location": "points" if where == "nodes" else where,
                 "axis": axis, "at": at, "at_m": at_m, "unit": run.unit, "origin_m": origin.tolist(),
                 "counts": {"points": int(len(cut.points)), "triangles": int(len(cut.triangles))},
                 "positions": _b64((cut.points - origin).astype(np.float32), "f4"),
@@ -1046,17 +1054,23 @@ class Heat3DRuns:
             if at is None:
                 raise Refused(400, "at: the cut plane's position, in the component's length unit")
             cut, values, at_m = self._cut_field(run, axis, at, field)
-            rows = cut.points if where == "nodes" else cut.points[cut.triangles].mean(axis=1)
+            rows = cut.points if where == "nodes" else cut.points[cut.triangles]
             what = f"cut plane: {axis} = {at} {run.unit} ({at_m!r} m)"
             filename = f"{run.id}-cut-{axis}-{field}.csv"
         else:
             values = self._field_surface(run, field)
             nodes = np.asarray(run.result.mesh.nodes)
             used = run.kept.surface["surface_nodes"]
-            rows = nodes[used] if where == "nodes" else nodes[used][run.kept.surface["surface_triangles"]].mean(axis=1)
-            what = "surface nodes" if where == "nodes" else "surface triangles (centroids)"
+            rows = nodes[used] if where == "nodes" else nodes[used][run.kept.surface["surface_triangles"]]
+            what = {"nodes": "surface nodes", "triangles": "surface triangles (centroids)",
+                    "triangle_corners": "surface triangles (three corners each)"}[where]
             filename = f"{run.id}-surface-{field}.csv"
-        place = "points" if where == "nodes" else "triangle centroids; constant in each tetrahedron"
+        if where == "triangles":
+            rows = rows.mean(axis=1)
+        elif where == "triangle_corners":
+            rows = rows.reshape(-1, 3)
+        place = {"nodes": "points", "triangles": "triangle centroids; constant in each tetrahedron",
+                 "triangle_corners": "the corners of each triangle, in its own hexahedron; neighbours are not averaged"}[where]
         more = getattr(_answers(run), "header_lines", lambda result: [])(run.result)   # M1: the mode
         for line in self._header(run, what) + [f"# field: {field} ({unit}) at {place}"] + more:
             out.write(line + "\n")

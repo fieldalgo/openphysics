@@ -500,6 +500,27 @@ over, loads do not) or removes it.
 - **Words.** The two kinds' screen words are in English and Korean tables with the same keys; the
   screen shows the English ones.
 
+#### On hexahedra
+
+For Structure and Natural frequencies, Mesh 1 has **Element type**: *Tetrahedra, 4 nodes* (the default), *Hexahedra, 8 nodes*
+or *Hexahedra, 27 nodes*. The choice writes [`mesh.element_type` and `element_order`](mechanics_elasticity3d.md#hexahedra) in one edit, and
+going back to tetrahedra removes both. Nothing is chosen for you.
+
+- **When.** A plate, a strip or a cantilever: hexahedra bend correctly with one cell through the thickness, where four-node
+  tetrahedra are far too stiff. A plate 20 × 10 × 0.5 mm clamped on one side at 1 mm gives its first frequency as 1,045 Hz on
+  hexahedra and 2,281 Hz on tetrahedra; thin-plate theory gives 1,045 Hz.
+- **Shapes.** Boxes, slab layers and rectangular extrudes, and one element size. Anything else is refused in Mesh 1 with the
+  feature's name before a mesh is made, and is never meshed with tetrahedra instead. The count shown is exact.
+- **Stress** is the value at the corners of each cell, on the surface, in the cut, at the probe and in the values. The values
+  give the largest mean of a cell beside it: a mean leaves out the bending inside a cell. Neighbouring cells are not averaged, so the colour can jump between them.
+- **Probe.** The cell's own shape functions. The surface and the cut draw each cell as 6 or 48 tetrahedra, linear in each; on
+  that plate the drawn displacement differs from the cell's by up to 0.1 % (8 nodes) and 0.03 % (27) of the largest.
+- **Records.** `mechanics-elasticity3d-hexahedra-run-v1` and `mechanics-modes3d-hexahedra-run-v1`. A Studio that does not know
+  hexahedra refuses them by name. Compare takes a run on hexahedra with one on tetrahedra; its von Mises rows then set a corner
+  value against a tetrahedron's.
+- **Not here.** Thermal stress and every other kind on hexahedra, sizes of single features, and a check of the supports before
+  Run: Run answers those before it solves.
+
 ### Contact, plasticity and large deformation
 
 A `mechanics.contact3d`, `mechanics.plasticity3d` or `mechanics.hyperelasticity3d` document

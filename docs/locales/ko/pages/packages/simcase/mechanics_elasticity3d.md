@@ -291,7 +291,8 @@ extrude, footprint 층은 메시를 만들기 전에 그 피처에서 `E-3D-COMB
 
 - 격자 전체에 `mesh.element_size` 하나만 씁니다. `mesh.controls`와 피처의 `element_size`는 거부합니다(`layers` 하나뿐일 때 그 크기는 받습니다).
   `results.derived`와 온도에 따른 열전도도 표, `orthotropic` 재료도 거부합니다.
-- Studio는 이 문서를 열지 않고 `simcase.export`는 이 배치를 변환하지 않습니다. 둘 다 이유를 적습니다.
+- Studio는 육면체의 `mechanics.elasticity3d`와 `mechanics.modes3d`를 받고([방법](studio_3d.md#육면체에서)) `mechanics.thermoelastic3d`는
+  받지 않습니다. `simcase.export`는 이 배치를 변환하지 않습니다. 둘 다 이유를 적습니다.
 - `solve_elasticity3d`와 같은 함수들은 사면체 메시만 받습니다.
 - 크기, 변위 미지수(3 × 절점)로: 정적 풀이는 차수 1에서 520,000, 차수 2에서 310,000까지입니다. 65,000과 73,000을 넘으면 반복법으로만 풀며, 이 둘이 `mechanics.modes3d`의 한도입니다(`E-MESH-COUNT`). 강철 정육면체를 새 프로세스, 한 스레드로 풀어 최대 메모리가 4,096 MiB 안에 든 가장 큰 점입니다: 정적 526,848(2,751 MiB, 157초)과 311,469(3,772 MiB, 156초), 모드 65,856(4,077 MiB, 229초)과 73,167(3,449 MiB, 200초). 그다음 점인 862,488, 397,953, 73,167, 89,373은 넘었습니다
 - 푸아송비 0.5 근처와 아주 납작한 셀은 [요소의 한계](../galerkin/hexahedra.md#한계)를 보십시오.

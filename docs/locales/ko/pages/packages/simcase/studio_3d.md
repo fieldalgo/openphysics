@@ -425,6 +425,23 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
   질량)을 받고, 섞인 쌍은 거부합니다.
 - **말.** 두 종류의 화면 말은 같은 키의 영어·한국어 표에 있습니다. 화면은 영어를 보입니다.
 
+#### 육면체에서
+
+구조와 고유진동수에서는 Mesh 1에 **Element type**이 있습니다: *Tetrahedra, 4 nodes*(기본), *Hexahedra, 8 nodes*, *Hexahedra, 27 nodes*. 고르면
+[`mesh.element_type`과 `element_order`](mechanics_elasticity3d.md#육면체)를 한 번의 편집으로 쓰고, 사면체로 돌아가면 둘 다 지웁니다. 자동으로 고르지 않습니다.
+
+- **쓸 때.** 판, 띠, 외팔보입니다. 육면체는 두께에 셀 하나로도 바르게 휘지만 4절점 사면체는 지나치게 뻣뻣합니다. 한 변을 고정한 20 × 10 × 0.5 mm 판은
+  1 mm 크기에서 첫 진동수가 육면체로 1,045 Hz, 사면체로 2,281 Hz이고, 얇은 판 이론으로는 1,045 Hz입니다.
+- **형상.** 상자, 전면 층, 사각 단면 extrude와 요소 크기 하나입니다. 다른 형상은 메시를 만들기 전에 Mesh 1에서 피처 이름을 대며 거부하고, 사면체로
+  대신 만들지 않습니다. 보이는 셀 수는 정확한 값입니다.
+- **응력**은 표면, 절단, 탐침, 값 표에서 모두 셀 꼭짓점의 값입니다. 값 표에는 셀 평균의 최댓값도 곁에 있습니다. 평균에는 셀 안의 굽힘이 빠집니다. 이웃
+  셀과 평균하지 않아 셀 사이에서 색이 끊길 수 있습니다.
+- **탐침**은 셀의 형상 함수로 계산합니다. 표면과 절단은 셀을 사면체 6개나 48개로 나눠 그 안에서 선형으로 그립니다. 위 판에서 그린 변위와 셀의 변위는
+  가장 큰 변위의 0.1 %(8절점), 0.03 %(27절점)까지 다릅니다.
+- **기록.** `mechanics-elasticity3d-hexahedra-run-v1`과 `mechanics-modes3d-hexahedra-run-v1`입니다. 육면체를 모르는 Studio는 이름을 대며 거부합니다.
+  Compare는 육면체 실행과 사면체 실행을 함께 받으며, 그때 von Mises 행은 꼭짓점 값과 사면체 값을 견줍니다.
+- **여기 없는 것.** 열응력과 다른 종류의 육면체, 피처마다의 크기, 실행 전의 받침 점검입니다. 받침은 Run이 풀기 전에 알려 줍니다.
+
 ### 접촉, 소성, 대변형
 
 `mechanics.contact3d`, `mechanics.plasticity3d`, `mechanics.hyperelasticity3d` 문서([3D 접촉](mechanics_contact3d.md), [3D 소성](mechanics_plasticity3d.md),

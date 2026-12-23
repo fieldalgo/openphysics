@@ -37,7 +37,7 @@ import simcase
 from simcase import reader
 
 from . import (acoustic_modes3d_runs, acoustics3d_runs, conjugate3d_runs, contact3d_runs, contact_friction3d_runs,
-               driven3d_runs, eddy_current3d_runs, elasticity3d_runs, explicit3d_runs, finite_plasticity3d_runs,
+               driven3d_runs, eddy_current3d_runs, elasticity3d_runs, hexahedra3d_runs, explicit3d_runs, finite_plasticity3d_runs,
                flow3d_runs,
                hygrothermal3d_runs,
                hyperelasticity3d_runs, induction3d_runs, joule3d_runs,
@@ -71,9 +71,11 @@ RUN_KINDS: dict[str, RunKind] = {
                                          answers=stress3d_runs),
     "mechanics.elasticity3d": RunKind("mechanics.elasticity3d", "mechanics-elasticity3d-run-v1",
                                       simcase.build_thermal3d_mesh, simcase.solve_elasticity3d,
-                                      answers=elasticity3d_runs),
+                                      answers=elasticity3d_runs,
+                                      variant=lambda doc: HEXAHEDRA["mechanics.elasticity3d"] if hexahedra3d_runs.wanted(doc) else None),
     "mechanics.modes3d": RunKind("mechanics.modes3d", "mechanics-modes3d-run-v1",
-                                 simcase.build_thermal3d_mesh, simcase.solve_modes3d, answers=modes3d_runs),
+                                 simcase.build_thermal3d_mesh, simcase.solve_modes3d, answers=modes3d_runs,
+                                 variant=lambda doc: HEXAHEDRA["mechanics.modes3d"] if hexahedra3d_runs.wanted(doc) else None),
     "mechanics.contact3d": RunKind("mechanics.contact3d", "mechanics-contact3d-run-v1",
                                    simcase.build_thermal3d_mesh, simcase.solve_contact3d, answers=contact3d_runs,
                                    variant=lambda doc: FRICTION if contact_friction3d_runs.frictional(doc) else None),
@@ -136,6 +138,12 @@ RUN_KINDS: dict[str, RunKind] = {
 #: F1: a mechanics.contact3d document with a friction coefficient: a load path, its own answers and record format
 FRICTION = RunKind("mechanics.contact3d", contact_friction3d_runs.RECORD, simcase.build_thermal3d_mesh,
                    simcase.solve_contact3d, answers=contact_friction3d_runs)
+#: mesh.element_type "hexahedron": the mesh and the solve are ``hexahedra3d_runs``'s own (``solver(document, kept mesh)``)
+HEXAHEDRA = {
+    "mechanics.elasticity3d": RunKind("mechanics.elasticity3d", hexahedra3d_runs.STRUCTURE_RECORD, simcase.build_hexahedra3d,
+                                      hexahedra3d_runs.solve, answers=hexahedra3d_runs.STRUCTURE),
+    "mechanics.modes3d": RunKind("mechanics.modes3d", hexahedra3d_runs.MODES_RECORD, simcase.build_hexahedra3d,
+                                 hexahedra3d_runs.solve, answers=hexahedra3d_runs.FREQUENCIES)}
 #: the kind whose mesher meshes a document without a wired kind (the Mesh route takes mesh-only documents)
 MESH_DEFAULT = "thermal.steady3d"
 NOT_WIRED = "Studio's 3D run does not take {kind} documents yet; it takes {wired}."
