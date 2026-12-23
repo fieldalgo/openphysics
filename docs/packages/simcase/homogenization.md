@@ -53,12 +53,16 @@ gradients itself. Such keys are refused by name.
 
 ## Which cell to draw
 
-The solver ties each boundary node to the node opposite it, so opposite sides need matching nodes. The mesher does not
-force that:
+The solver ties each boundary node to the node opposite it, so opposite sides need matching nodes:
 
-- **A whole 2D cell often matches, and is refused when it does not.** Eight drawings (plain, one centred, off-centre or
-  near-side circle, two circles, circles cut by the corners or by two sides, layers) at fifteen element sizes from 0.2 to
-  0.01 of the cell matched in 88 of 120 runs. Another `mesh.element_size` usually helps.
+- **A whole 2D cell always gets them.** Where the sides come out alike, that mesh is used. Where they do not, the cell is
+  meshed again with [paired sides](../meshine/overview.md#paired-sides). The log says so, and `cell_sides.mesh` in the
+  summary is `paired` instead of `as_meshed`. The same drawing can go either way at different element sizes.
+- **An inclusion that crosses a side needs its other part at the opposite side.** The cell is repeated as drawn. A circle
+  on the left side alone is solved with a material boundary where the copies meet. It is not refused, because layers
+  drawn across the cell meet the same way and are correct. `cell_sides.material_change_share` gives the share of the
+  sides normal to x and to y where the two materials that meet differ: 0 for a drawing that continues, 1 for layers
+  along that axis. The log warns of a share above 0 only when the cell was meshed again; look at the summary otherwise.
 - **3D stacks of layers** (one `layers` feature) matched on every mesh tried.
 - **A whole 3D cell with an inclusion** (cylinder, sphere, box) did not match on any mesh tried.
 - **A mirrored cell always matches.** It needs a microstructure symmetric about the cell's mid lines or planes. Draw the
@@ -66,7 +70,8 @@ force that:
   cells of the same lattice, with the same effective tensor at four or eight times the size. The second way also takes
   cylinders and spheres, which a 3D octant would have to cut.
 
-A refusal (`E-CONTRACT` at `physics.<n>.cell`) states how many nodes have no partner. In 3D the boundary triangles of
+A refusal (`E-CONTRACT` at `physics.<n>.cell`) states how many nodes have no partner. In 2D it is left for a cell that
+cannot be meshed with paired sides either. In 3D the boundary triangles of
 opposite faces are compared as well; the engine alone checks only the nodes.
 
 The cell must be filled: a void region, or a domain the features do not fill, is refused. Give a void a material of
@@ -203,6 +208,22 @@ Registered before the implementation (2026-12-23); tests in `tests/simcase/test_
 H3 was registered without an element size. The first size tried, 0.02, was refused because the shifted cell's sides did
 not match; 0.04 was chosen afterwards. A sphere cell in 3D (refused whole, solved mirrored) was added afterwards and is
 not a registered check. H7 has no 3D case.
+
+### Paired sides
+
+Criteria PM1 to PM10, fixed on 2026-12-23 before the implementation; tests in `tests/simcase/test_periodic_cells.py` and
+`tests/meshine/test_periodic.py`. PM2, PM3, PM4, PM8 and PM9 are about the mesh: see
+[meshine](../meshine/overview.md#paired-sides).
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| PM5 | an asymmetric cell (two circles, a triangle) and three moved drawings of it, all on paired meshes; conductivity and plane-strain stiffness, h = 0.04, 0.02, 0.01 | the difference falls each time; ≤ 1e-3 at 0.01 | falls in 6 of 6; at most 2.2e-5 |
+| PM5 | the same six between runs, where the unmoved cell pairs by itself and keeps its own mesh | the same | **not met in one of 6**: 8.3e-5, 8.9e-5, 2.0e-5; at most 2.0e-5 at 0.01 |
+| PM6 | an off-centre circle, k 10:1, against Rayleigh's solution, same sizes | ≤ 1e-3 at 0.01, falling, slope 1.6 to 2.4 | 4.0e-4, 1.0e-4, 2.7e-5; slope 1.93 |
+| PM7 | the 46 of 64 cells that were solved before, and the 2D examples: arrays, summary without times and `cell_sides`, log | bit-identical | identical; the other 18 are now solved |
+
+In the comparison that does not fall, the two cells' own errors do (against h = 0.005: 2.2e-3, 7e-4, 2e-4). The
+difference is what is left when errors 8 to 27 times larger cancel.
 
 ### As a material
 
