@@ -775,6 +775,7 @@ def solve_contact2d(document, mesh, region_materials, verbose=True):
 def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_angle=None):
     import re
     from galerkin.contact2d import ContactConvergenceError
+    from ._contact_checks import solve_contact
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
     t0 = time.perf_counter()
@@ -785,7 +786,7 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
     t0 = time.perf_counter()
     try:
         with np.errstate(over="ignore", invalid="ignore"):
-            engine = function(*args, **kwargs)
+            engine, patch_notes = solve_contact(lambda: function(*args, **kwargs), path, list(p["contact"]))
     except ContactConvergenceError as exc:
         found = re.match(r"step (\d+)", str(exc))
         at = f" at step {found.group(1)}" if found else ""
@@ -793,6 +794,8 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
         _refuse(f"{path}.contact: {what} of the contact solve does not settle{at} ({exc}); a surface much coarser "
                 "than the other or a large step of the load path causes this: refine the mesh or add steps",
                 f"{path}.contact", "E-DOMAIN")
+    except DocumentError:
+        raise
     except ValueError as exc:
         text = str(exc)
         if "nonfinite" in text or "floating-point range" in text or "not finite" in text:
@@ -817,6 +820,8 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
                                             f"(more than the master edge length {length:.6g} m) at step {k}; small "
                                             "sliding pairs the surfaces once, in the reference configuration; use "
                                             "sliding: \"large\""})
+    warnings += [{"code": code, "path": where, "message": f"contact.{where.rpartition('.')[2]}: {text}"}
+                 for code, where, text in patch_notes]
     last = steps[-1]
     nu_t = np.zeros(len(mesh.triangles))
     materials = doc.si["materials"]

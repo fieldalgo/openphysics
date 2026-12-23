@@ -161,6 +161,11 @@ sliding pairs the surfaces once, in the reference configuration; use sliding: \"
 ratio is 0.088; a cylinder moved sideways by half a polyline spacing gives about 0.5 and no warning, by two spacings
 about 2 and the warning.
 
+**The contact patch.** When a pair carries no force at any step although the load presses its surfaces into each other between the slave nodes, the run
+is refused: `E-DOMAIN` at `physics.<name>.contact.<pair>`, with the overlap. Other overlaps without a force give the warning `W-CONTACT-MISSED`, a
+patch of fewer than 3 slave nodes across `W-CONTACT-COARSE`. Give both contact boundaries a smaller element size
+([limits](../galerkin/contact2d.md#limits)).
+
 On the Hertz example, large sliding differs from small sliding by 4.1 × 10⁻³ of the displacement (a/R = 0.02); with
 the problem scaled down by 10 and 100 (R → R/σ, the depth × σ) the difference falls to 4.1 × 10⁻⁴ and 4.1 × 10⁻⁵,
 with the same active set.
