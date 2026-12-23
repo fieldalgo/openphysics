@@ -979,6 +979,7 @@
     "tests/simcase/test_crosscheck_skfem_moisture3d_documents.py": 1.8,
     "tests/simcase/test_missing_study.py": 5.0,
     "tests/simcase/test_studio_moisture3d.py": 14.5,
+    "tests/simcase/test_studio_moisture_editing.py": 2.5,
     "tests/simcase/test_mechanics_elasticity3d.py": 12.6,
     "tests/simcase/test_mechanics_elasticity3d_study.py": 62.6,
     "tests/simcase/test_mechanics_finite_plasticity3d.py": 92,
