@@ -301,26 +301,27 @@ def strip(length, reasons=None):
     return tree
 
 
-CASES = {"W-P1-LOCKING": (lambda *reasons: warned(*reasons, element_order=1), "element_order"),
-         "W-FREQUENCY-ROUNDING": (lambda *reasons: strip(4000, *reasons), None),
-         "W-MODEL-ERROR": (lambda *reasons: strip(4000, *reasons), "frequency_limit")}
+#: a document and the key of its physics that each of its warnings names
+CASES = {"element_order 1": (lambda *reasons: warned(*reasons, element_order=1), {"W-P1-LOCKING": "element_order"}),
+         "a strip of 4 m": (lambda *reasons: strip(4000, *reasons), {"W-FREQUENCY-ROUNDING": None, "W-MODEL-ERROR": "frequency_limit"})}
 
 
 @pytest.mark.parametrize("reason", [None, "checked against a test */"])
-@pytest.mark.parametrize("code", list(CASES))
-def test_e7_every_warning_travels_into_every_file(code, reason, tmp_path):
-    make, key = CASES[code]
-    result = solve(make(*[] if reason is None else [{code: reason}]))
-    (found,) = [d for d in result.doc.diagnostics if d.code == code]
-    assert found.acknowledged == reason and found.path == (ARM if key is None else f"{ARM}.{key}")
-    (note,) = [n for n in result.model.notes if n.startswith(code)]
-    assert note.endswith(f"(acknowledged: {reason})") == (reason is not None)
+@pytest.mark.parametrize("case", list(CASES))
+def test_e7_every_warning_travels_into_every_file(case, reason, tmp_path):
+    make, codes = CASES[case]
+    result = solve(make(*[] if reason is None else [dict.fromkeys(codes, reason)]))
     folder = result.save(tmp_path / "result")
-    assert note in json.loads((folder / "summary.json").read_text(encoding="utf-8"))["warnings"]
     for name in ("state_space.npz", "state_space.mat"):
         assert load_state_space(folder / name).notes == result.model.notes
-    with zipfile.ZipFile(folder / "state_space.fmu") as unit:
-        assert note[:60] in unit.read("modelDescription.xml").decode()
+    for code, key in codes.items():
+        (found,) = [d for d in result.doc.diagnostics if d.code == code]
+        assert found.acknowledged == reason and found.path == (ARM if key is None else f"{ARM}.{key}")
+        (note,) = [n for n in result.model.notes if n.startswith(code)]
+        assert note.endswith(f"(acknowledged: {reason})") == (reason is not None)
+        assert note in json.loads((folder / "summary.json").read_text(encoding="utf-8"))["warnings"]
+        with zipfile.ZipFile(folder / "state_space.fmu") as unit:
+            assert note[:60] in unit.read("modelDescription.xml").decode()
 
 
 def test_an_output_that_cannot_move_and_an_input_that_moves_nothing(tmp_path):
@@ -350,7 +351,7 @@ def test_a_clean_model_has_no_warning(example):
 
 # ---- E8 -------------------------------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("limit", [100.0, 5000.0, 30000.0])
+@pytest.mark.parametrize("limit", [100.0, 5000.0, pytest.param(30000.0, marks=pytest.mark.slow)])
 def test_e8_the_asked_frequency_is_served_with_the_fewest_modes(limit, mesh):
     result = solve(document(frequency_limit=f"{limit} Hz"))
     print("E8", limit, result.mode_count, result.model.frequency_limit)
