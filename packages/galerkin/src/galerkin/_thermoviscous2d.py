@@ -355,9 +355,17 @@ def _vectors(value, x, y, name):
     raw = value(x, y) if callable(value) else value
     refuse_text(name, raw)
     refuse_live(raw, name)
-    a = np.asarray(raw)
+    try:
+        a = np.asarray(raw)
+    except ValueError as error:                                              # a ragged list
+        raise ValueError(f"{name} must hold two real or complex components") from error
     if a.dtype.kind not in "iufc":
         raise ValueError(f"{name} must hold two real or complex components")
+    shapes = [(2,)] + ([np.shape(x) + (2,)] if callable(value) else [])
+    if a.shape not in shapes:
+        raise ValueError(f"{name} must be two components, " + (f"of shape {shapes[1]} or (2,) for these points"
+                                                               if callable(value) else "(u_x, u_y) or (u_r, u_z)")
+                         + f"; it has shape {a.shape}")
     a = np.broadcast_to(a.astype(complex), np.shape(x) + (2,))
     if not np.all(np.isfinite(a)):
         raise ValueError(f"{name} must be finite")
