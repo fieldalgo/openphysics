@@ -1387,7 +1387,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [thermoelectric3d.md](../packages/galerkin/thermoelectric3d.md)
 
-- **Item** ([Registered and not met](../packages/galerkin/thermoelectric3d.md#registered-and-not-met)): - **Order of the largest nodal temperature error (B, D, E, M), gate 1.8: registered, not met.** 1.66 (B), 1.61 to 1.64 (D), 1.64 (E) and 1.61 (M). The main-branch heat solver shows the same 1.66 on the same meshes with a uniform source, so the cause is the P1 element at insulated ends, junctions and edges, not the coupling. Post hoc: the L2 errors fall at 1.95 (B), 1.93 to 1.94 (D), 1.96 (E) and 1.93 (M), and one mesh finer the largest errors of B and E fall at 1.72 and 1.71.
+- **Item** ([Registered and not met](../packages/galerkin/thermoelectric3d.md#registered-and-not-met)): - **Order of the largest nodal temperature error (B, D, E, M), gate 1.8: registered, not met.** 1.66 (B), 1.61 to 1.64 (D), 1.64 (E) and 1.61 (M). The main-branch heat solver shows the same 1.66 on the same meshes with a uniform source, so the cause is the P1 element at insulated ends, junctions and edges, not the coupling. The norm was missing from the registration; the L2 order was added knowing these results. The L2 errors fall at 1.95 (B), 1.93 to 1.94 (D), 1.96 (E) and 1.93 (M), and one mesh finer the largest errors of B and E fall at 1.72 and 1.71.
   - **Cause:** "the cause is the P1 element at insulated ends, junctions and edges, not the coupling"
   - **Next action:** not documented
   - **Impact:** Steady 3D thermoelectric cooling and generation: not established: "Order of the largest nodal temperature error (B, D, E, M), gate 1.8"
@@ -1395,6 +1395,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Steady 3D thermoelectric cooling and generation: not established: "Peak temperature at δ = 0.8 (N2), gate 0.1 K on 32 cells"
+- **Item** ([Registered and not met](../packages/galerkin/thermoelectric3d.md#registered-and-not-met)): - **Block with cooled sides (T2), 16 × 8 × 8 cells: registered, not met.** Largest nodal temperature difference 1.29 K (gate 0.3 K), cold heat rate 1.6e-2 (gate 1e-2), rms orders 1.45 for the temperature and 1.50 for the potential (gate 1.8); the reference's own change from 8 to 16 cells, 0.024 K, exceeds a fifth of the finest error, 0.083 K. The difference sits on the edge where the two cooled sides approach the hot electrode, where the heat flux varies sharply. Post hoc: against P2 on 24 cells, which moves the 16-cell reference by 0.0016 K rms, the orders on common nodes are 1.73 and 1.84; on 32 × 16 × 16 cells the largest difference is 0.44 K and the cold heat rate 4e-3.
+  - **Cause:** "where the heat flux varies sharply"
+  - **Next action:** not documented
+  - **Impact:** Steady 3D thermoelectric cooling and generation: not established: "Block with cooled sides (T2), 16 × 8 × 8 cells"
 
 ### [threads.md](../packages/galerkin/threads.md)
 
