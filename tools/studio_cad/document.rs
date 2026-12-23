@@ -139,6 +139,13 @@ pub struct Document {
     #[allow(dead_code)]
     pub studies: Vec<Study>,
 }
+impl Document {
+    /// The UTF-8 bytes of every file's text the document carries, an assembly's part definitions' included:
+    /// what the server's time limit of a request counts (cad_document_v7.md section 10, cad_replay.py).
+    pub fn file_text_bytes(&self) -> usize {
+        self.files.iter().chain(self.parts.iter().flat_map(|p| p.files.iter())).map(|f| f.text.len()).sum()
+    }
+}
 /// The kind of a version 13 document (section 1).
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[serde(rename_all = "snake_case")]
@@ -1967,10 +1974,17 @@ const DOCUMENT_LIMIT: usize = 131072;
 /// last word, since number spellings can differ by a few bytes between writers.
 fn check_document_size(doc: &Value) -> Result<()> {
     let mut textless = doc.clone();
-    if let Some(files) = textless.get_mut("files").and_then(Value::as_array_mut) {
-        for f in files.iter_mut().filter_map(Value::as_object_mut) {
-            f.remove("text");
+    let bare = |holder: &mut Value| {
+        if let Some(files) = holder.get_mut("files").and_then(Value::as_array_mut) {
+            for f in files.iter_mut().filter_map(Value::as_object_mut) {
+                f.remove("text");
+            }
         }
+    };
+    bare(&mut textless);
+    // an assembly's part definitions hold files of their own (version 13 section 1)
+    for part in textless.get_mut("parts").and_then(Value::as_array_mut).into_iter().flatten() {
+        bare(part);
     }
     if serde_json::to_string(&textless).map(|t| t.len()).unwrap_or(usize::MAX) > DOCUMENT_LIMIT {
         return Err(Error::new("CAD_SIZE", "", "The CAD document exceeds 128 KiB."));
@@ -3678,6 +3692,22 @@ fn validate_assembly(doc: &Value, grammar: u64) -> Result<()> {
         if !facts.contains_key(&id) {
             facts.insert(id, body_facts(&syn, grammar)?);
         }
+    }
+    // version 7 section 3's 10 MiB holds for the document: every part definition's files together
+    let texts: u64 = map["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|p| p["files"].as_array().into_iter().flatten())
+        .map(|f| f["bytes"].as_u64().unwrap_or(0))
+        .sum();
+    if texts > FILE_LIMIT {
+        return Err(Error::new(
+            "CAD_IMPORT",
+            "/files",
+            format!("The STEP files hold {texts} bytes, more than {FILE_LIMIT}."),
+        )
+        .with_params(json!({"reason": "size", "bytes": texts, "limit": FILE_LIMIT})));
     }
     for (i, x) in list(&map["instances"], "/instances", usize::MAX)?.iter().enumerate() {
         let q = format!("/instances/{i}");
