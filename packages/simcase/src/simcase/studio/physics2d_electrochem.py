@@ -228,11 +228,18 @@ def record(result) -> dict:
     specs = [("electric_potential", "φ", "V", phi, None)]
     if "electrode_potential" in a:
         phi1 = np.array(per_state("electrode_potential"))
-        no_solid = ~np.isfinite(phi1).all(axis=0)
+        # by triangle: a triangle outside every porous electrode has no solid phase, even when all three of its
+        # nodes lie on electrodes (a separator one element thick); a node has none when no solid triangle holds it
+        names = list(result.mesh.region_names)
+        solid_regions = [names.index(r) for r in (entry.get("porous_electrodes") or {})]
+        no_solid_tri = ~np.isin(np.asarray(a["triangle_regions"], dtype=np.int64), solid_regions)
+        no_solid = np.ones(n, dtype=bool)
+        no_solid[np.unique(tris[~no_solid_tri].ravel())] = False
         if not np.isfinite(phi1[:, ~no_solid]).all():
             raise ValueError("the electrode potential is not finite inside a porous electrode")
         phi1[:, no_solid] = 0.0
-        masks["no_solid"] = {"nodes": b64(no_solid.astype(np.uint8), "u1"), "note": NO_SOLID_NOTE}
+        masks["no_solid"] = {"nodes": b64(no_solid.astype(np.uint8), "u1"),
+                             "triangles": b64(no_solid_tri.astype(np.uint8), "u1"), "note": NO_SOLID_NOTE}
         specs.append(("electrode_potential", "φ₁", "V", phi1, "no_solid"))
     if "concentration" in a:
         c = np.asarray(a["concentration"], dtype=np.float64)
