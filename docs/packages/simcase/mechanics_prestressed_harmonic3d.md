@@ -70,7 +70,9 @@ may act on different selections that overlap.
 | Key | Meaning |
 |---|---|
 | `materials.<m>` | as in [`mechanics.prestressed_modes3d`](mechanics_prestressed_modes3d.md#keys) |
-| `physics.<name>.supports`, `.prestress_supports`, `.element_order` | as there: what holds the vibrating body; what holds the static solve instead; `1` or `2`, without a default |
+| `physics.<name>.supports`, `.prescribed_displacement` | as there: whole faces and single components that hold the vibrating body |
+| `physics.<name>.prestress_supports`, `.prestress_displacement` | as there: what holds the static solve instead |
+| `physics.<name>.element_order` | required: `1` or `2`, without a default |
 | `physics.<name>.frequency` | required: 1 to 100 different values, 0 or more |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means none |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); absent means none |
@@ -151,6 +153,8 @@ of one selection given the load of its neighbour, passed; the check of overlappi
 
 - Small vibrations about the undeformed shape, with the stress of linear statics: no large static displacements, contact or
   rotation. A pressure keeps its direction and does not follow the deformation.
+- Of a bar on [two pinned ends](mechanics_prestressed_modes3d.md#a-bar-on-two-pinned-ends) only half can be solved, and that model
+  answers only loads that are symmetric about the middle.
 - The harmonic loads are in phase; a load with a phase needs the [engine](../galerkin/prestressed_harmonic3d.md). Shaking
   at the supports is not taken.
 - A temperature that varies in time is not taken as a harmonic load.

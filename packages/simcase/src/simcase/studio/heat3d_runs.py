@@ -965,7 +965,7 @@ class Heat3DRuns:
         if hasattr(_answers(run), "field_header_lines"):        # a kind whose fields are not all of a mode
             more = [*times, *_answers(run).field_header_lines(run.result, field)]
         else:
-        more = [*times, *getattr(_answers(run), "header_lines", lambda result: [])(run.result)]   # M1: the mode
+            more = [*times, *getattr(_answers(run), "header_lines", lambda result: [])(run.result)]   # M1: the mode
         for line in self._header(run, what) + [f"# field: {field} ({unit}) at {place}"] + more:
             out.write(line + "\n")
         w.writerow(["x_m", "y_m", "z_m", column])

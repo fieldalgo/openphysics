@@ -6,7 +6,7 @@ component that carries the stress of static loads.
 It calls ``galerkin.prestressed_harmonic3d.solve_prestressed_harmonic_3d``. Two sets of loads act, each in a place of its
 own: ``static_load`` stays constant and gives the stress (mechanical loads, a steady temperature field, or both, as
 ``mechanics.prestressed_modes3d`` takes them), and ``harmonic_load`` holds the in-phase amplitudes of the loads that
-shake the body, as ``mechanics.harmonic3d`` takes them. Supports, ``prestress_supports``, materials, element orders and
+shake the body, as ``mechanics.harmonic3d`` takes them. The supports of both solves, materials, element orders and
 size bounds are those of ``mechanics.prestressed_modes3d``; frequencies and damping those of ``mechanics.harmonic3d``.
 
 Each group of loads is read by the code of those types, on a view of the document that has the group's keys on the
@@ -45,6 +45,9 @@ VIBRATION_ONLY = ("displacement, stress and reaction_force are the amplitudes of
                   "static_displacement and static_stress and are not added")
 BETA_NOTE = ("stiffness_proportional_damping_coefficient multiplies the elastic stiffness, not the stiffness that the static "
              "stress gives")
+#: what to do about a shaft whose ends are held across its axis only
+SLIDING = ("hold that direction on one face. A shaft on two pinned ends is written as half of its length with the middle face held "
+           "along the axis; that model answers only loads that are symmetric about the middle")
 _refuse = m3._refuse
 
 
@@ -161,13 +164,14 @@ def validate(doc) -> None:
             _refuse(f"mesh.{key}: {PHYSICS} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
     plan, comp = t3._plan(doc), doc.component
     m3.check_materials(doc, plan, m3.MODES_KEYS, PHYSICS)
-    named = m3.check_supports(plan, comp, p, path, PHYSICS, components=False)
-    if "prestress_supports" in p and not p["prestress_supports"]:
-        where = f"{path}.prestress_supports"
-        _refuse(f"{where}: name the supports of the static solve, or leave the key out to use supports", where,
+    named = m3.check_supports(plan, comp, p, path, PHYSICS)
+    empty = [key for key in dyn.STATIC_KEYS if key in p and not p[key]]
+    if empty:
+        where = f"{path}.{empty[0]}"
+        _refuse(f"{where}: name what holds the static solve, or leave the key out to use the supports of the vibration", where,
                 "E-KEY-MISSING")
-    for boundary in p.get("prestress_supports") or {}:
-        m3._check_name(plan, comp, boundary, f"{path}.prestress_supports.{boundary}", "A support")
+    if dyn.static_keys(p) == dyn.STATIC_KEYS:
+        m3.check_supports(plan, comp, p, path, PHYSICS, dyn.STATIC_KEYS)
     for group in GROUPS:
         with _viewed(doc, group) as view:
             loads = view.si["physics"][name]
@@ -195,7 +199,7 @@ def validate(doc) -> None:
                 "physics.<name>.frequency)", "study.type")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {PHYSICS} is headless; plots=true is not supported", "results.plots")
-    prestress_notes.warn_released(doc, name, "prestress_supports", "supports", dyn.released_supports(p))
+    dyn.warn_released(doc, p)
 
 
 # ----------------------------------------------------------------------------- the solve
@@ -232,7 +236,7 @@ def _prepared(doc, mesh, route, built):
     or None, supports, prestress supports)``. The static loads are checked against the static supports, the harmonic ones
     against those of the vibration."""
     name, p = next(iter(doc.si["physics"].items()))
-    group, quadratic = dyn.prestress_group(p), None
+    keys, quadratic = dyn.static_keys(p), None
     if m3.element_order(doc) == 2:
         from galerkin import QuadraticMesh3D
         quadratic = QuadraticMesh3D(mesh)
@@ -246,11 +250,12 @@ def _prepared(doc, mesh, route, built):
         _refuse(f"{where}: {count} frequencies on this mesh hold {values:,} complex values in the displacement, reaction and "
                 f"stress arrays, above {m3.MAXIMUM_HARMONIC_VALUES:,}; give fewer frequencies or a coarser mesh", where,
                 "E-DOMAIN")
-    fixed, supports, _axes = m3.support_inputs(doc, mesh, built)
-    m3.check_rigid_motions(doc, mesh, fixed, route)
-    held, held_by, _axes = m3.support_inputs(doc, mesh, built, supports_key=group)
-    if group != "supports":
-        m3.check_rigid_motions(doc, mesh, held, route, group)
+    fixed, supports, axes = m3.displacement_inputs(doc, mesh, built)
+    m3.check_rigid_motions(doc, mesh, fixed, route, sliding=SLIDING)
+    held, held_by, static_axes = m3.displacement_inputs(doc, mesh, built, keys=keys)
+    if keys == dyn.STATIC_KEYS:
+        m3.check_rigid_motions(doc, mesh, held, route, keys, sliding=SLIDING)
+        dyn.warn_released_on_mesh(doc, p, axes, static_axes)
     heat = None
     with _viewed(doc, STATIC) as view:
         static = m3._load_inputs(view, mesh, built, held, held_by)
@@ -260,12 +265,12 @@ def _prepared(doc, mesh, route, built):
         shaking = m3._load_inputs(view, mesh, built, fixed, supports)
     solve_mesh, (static_traction, traction) = _load_tags(mesh, static, shaking)
     if quadratic is not None:                    # every ten-node dof of a support's faces
-        fixed, supports, _axes = m3.support_inputs(doc, mesh, built, quadratic)
-        held, held_by, _axes = m3.support_inputs(doc, mesh, built, quadratic, group)
+        fixed, supports, _axes = m3.displacement_inputs(doc, mesh, built, quadratic)
+        held, held_by, _axes = m3.displacement_inputs(doc, mesh, built, quadratic, keys)
         solve_mesh = QuadraticMesh3D(solve_mesh)
     table, materials = t3._region_materials(doc, mesh), doc.si["materials"]
     kwargs = {**{key: {r: float(materials[m][key]) for r, m in table.items()} for key in m3.MODES_KEYS},
-              "prescribed_displacement": fixed, "prestress_displacement": held if group != "supports" else None,
+              "prescribed_displacement": fixed, "prestress_displacement": held if keys == dyn.STATIC_KEYS else None,
               "frequency": np.array(m3.harmonic_frequencies(p), dtype=float),
               "static_load": {"traction": static_traction or None, "body_force_density": _body(p[STATIC])},
               "traction": traction or None, "body_force_density": _body(p[HARMONIC]),
@@ -275,7 +280,7 @@ def _prepared(doc, mesh, route, built):
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.prestressed_harmonic3d import solve_prestressed_harmonic_3d
-    name, _p = doc.sole_physics()
+    name, p = doc.sole_physics()
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
@@ -306,7 +311,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     if not all(np.isfinite(np.asarray(getattr(response, key))).all() for key in ("displacement", "stress", "reaction_force")):
         _refuse(f"{path}: the harmonic solve is not finite; check the materials, the loads, the frequencies and the damping",
                 path, "E-DOMAIN")
-    prestress_notes.warn_unstable(doc, name, "prestress_supports", response.unstable_static_modes)
+    prestress_notes.warn_unstable(doc, name, dyn.given_keys(p, dyn.STATIC_KEYS), response.unstable_static_modes)
     result = PrestressedHarmonic3DRunResult(doc, mesh, response, route, supports,
                                             {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built, None, held_by,
                                             quadratic, heat)
@@ -366,7 +371,7 @@ class PrestressedHarmonic3DRunResult(dyn._PrestressResult):
         vo, r = results_common.value_object, self.response
         result, p = self._common_summary(PHYSICS)
         result["time_convention"] = results_common.TIME_CONVENTION
-        result["prestress_supports"] = dict(p[dyn.prestress_group(p)])
+        result.update(m3.supports_echo(p, dyn.static_keys(p), dyn.STATIC_KEYS))
         result["element_order"] = int(p["element_order"])
         if self.quadratic is not None:
             result["mesh"]["quadratic_nodes"] = int(self.quadratic.num_nodes)
@@ -405,8 +410,8 @@ def summary(doc) -> str:
     loads = {group: [key for key in m3.BUCKLING_LOADS if p[group].get(key) is not None] for group in GROUPS}
     if "stress_free_temperature" in p[STATIC]:
         loads[STATIC].append("steady heat, stress free at " + _authored(doc, f"physics.{name}.{STATIC}.stress_free_temperature", "K"))
-    static = (f"the static solve is held by prestress_supports {dict(p['prestress_supports'])}"
-              if "prestress_supports" in p else "the static solve has the same supports")
+    static = (f"the static solve is held by {m3.supports_words(p, dyn.STATIC_KEYS)}"
+              if dyn.static_keys(p) == dyn.STATIC_KEYS else "the static solve has the same supports")
     damping = ", ".join(f"{key} {_authored(doc, f'physics.{name}.{key}')}" for key in m3.DAMPING_KEYS
                         if p.get(key) is not None) or "no damping"
     return "\n".join([
@@ -415,7 +420,7 @@ def summary(doc) -> str:
         f"{len(m3.harmonic_frequencies(p))} frequency value(s); time convention exp(-i omega t)",
         f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
         f"{_authored(doc, 'mesh.element_size')}; element_order {p['element_order']}",
-        f"  supports {dict(p['supports'])}; {static}; other exterior faces free",
+        f"  {m3.supports_words(p)}; {static}; other exterior faces free",
         f"  static loads: {', '.join(loads[STATIC])}",
         f"  harmonic loads: {', '.join(loads[HARMONIC])} (in-phase amplitudes); {damping}",
         f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT_P2 if p['element_order'] == 2 else FIELD_LAYOUT}"])
