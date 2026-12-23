@@ -635,16 +635,29 @@ def test_xp9_post_hoc_a_ramp_over_three_transit_times_does_not_warn_and_a_faster
     assert len(shock(driven_bar(ramp(-227.0, 0.0 + 1e-12)))[0]) == 1
 
 
+def test_xp9_the_window_is_18_transit_times_from_the_ladder():
+    """Amendment 2 (post hoc after the review): the measured uniaxial-strain ladder (copper, 200 and 60 m/s, 1.5 and
+    0.75 mm) gives a mean plastic strain error above 10 % for every ramp up to 12 h_min/c_L and at most 7.4 % at 18,
+    so a ramp shorter than 18 h_min/c_L is a step: one over 12 warns, one over 18.5 does not."""
+    _f, mesh = shock(driven_bar("0 m/s"))
+    transit = kind.smallest_edge(mesh) / V_HEL["speed"]
+    assert len(shock(driven_bar(ramp(-200.0, 12 * transit)))[0]) == 1
+    assert shock(driven_bar(ramp(-200.0, 18.5 * transit)))[0] == []
+    (path, words), = shock(driven_bar(ramp(-200.0, 12 * transit)))[0]
+    assert "18 h_min / c_L" in words
+
+
 def test_xp9_a_long_sine_s_start_jump_above_v_hel_warns():
     """Review follow-up: a sine with more than _SINE_EXTREMA extrema over the run is judged by its half period
     (2 x amplitude when faster than the window) and, like every drive, by its jump at time[0]. Here the half period
-    (5 us) is longer than the window, so only the start jump of 30 m/s, above v_HEL, warns; at phase 0 it does not."""
+    (25 us) is longer than the window (18 h_min/c_L, 10.4 us), so only the start jump of 30 m/s, above v_HEL, warns;
+    at phase 0 it does not."""
     def long_sine(phase):
-        tree = driven_bar({"waveform": "sine", "amplitude": "-30 m/s", "frequency": "100000 Hz", "phase": phase})
-        tree["study"]["time"]["values"] = [0.0, 10.0]
+        tree = driven_bar({"waveform": "sine", "amplitude": "-30 m/s", "frequency": "20000 Hz", "phase": phase})
+        tree["study"]["time"]["values"] = [0.0, 30.0]
         return tree
-    spec = {"waveform": "sine", "amplitude": -30.0, "frequency": 1e5, "phase": math.pi / 2}
-    assert kind._drive_points(spec, 0.0, 10.0) is None                     # the many-extrema branch
+    spec = {"waveform": "sine", "amplitude": -30.0, "frequency": 2e4, "phase": math.pi / 2}
+    assert kind._drive_points(spec, 0.0, 30.0) is None                     # the many-extrema branch
     found, _ = shock(long_sine(f"{math.pi / 2!r} rad"))
     assert [w for w, _m in found] == ["physics.run.prescribed_velocity.z1"] and "t = 0 s" in found[0][1]
     assert shock(long_sine("0 rad"))[0] == []
