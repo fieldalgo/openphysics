@@ -494,7 +494,8 @@ refused, down to the groups refused alone. Each accepted deletion is checked: on
 source carried by the kernel's history. The groups removed therefore depend only on the body and the sizes,
 never on time; time only separates a result from a named refusal. Where groups remain that cannot be
 removed, the worker refuses the feature with `kernel`, naming them all; nothing is skipped silently. The
-user then adds those groups to `keep` and applies the feature again. The neighbours keep their sources
+user then adds those groups to `keep` (after a stop at the time budget, also the `undecided` ones below)
+and applies the feature again. The neighbours keep their sources
 (modified); the removed faces lose theirs, and a face without a reference is named `?<body>/<n>`, n its
 index before the removal (version 5 section 10).
 
@@ -510,7 +511,16 @@ Refusals, `CAD_DEFEATURE` with `params.reason`: `too_many` (more than the limit 
 `limit`), `kernel` (`message`, and `failed`: every group that cannot be removed,
 `[{"group", "kind", "size_mm", "faces", "message"}]`, each group the kernel refuses alone or whose deletion
 leaves the body in pieces or not valid, the message saying which, and `complete`, always given: `true` when
-every group was tried, `false` when the search stopped at its time budget before trying every group). The
+every group was tried, `false` when the search stopped at its time budget before trying every group; and,
+only when `complete` is `false`, `undecided`: the groups the removal had neither removed nor found failing
+when it stopped, `[{"group", "kind", "size_mm", "faces"}]` in group order; the keys in the order `message`,
+`failed`, `complete`, `undecided`, then `reason`). A set can be refused for its combination while each of its
+groups goes alone, so a stopped removal can have no group in `failed`; keeping the groups of `failed` and
+`undecided` lets the other groups go. The message counts both: "The CAD kernel cannot remove the
+defeature's groups together, and the time ran out with m of them undecided" when `failed` is empty, "The
+CAD kernel cannot remove n of the defeature's groups found before the time ran out, and m more are
+undecided" with both, and without the second clause when nothing is undecided, each followed by the
+kernel's message. The
 budget is the request's time left (section 7's worker time, derived as the server derives it) less 2 s, or
 18 s where the request records no limit. A refusal with `"complete": false` can differ between machines, so
 neither the server nor Studio stores or reuses it. Nothing found is not refused: `"groups": []`.
