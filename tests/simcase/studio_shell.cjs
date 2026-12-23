@@ -40,6 +40,10 @@ test('P1: each setter and its inverse give the document back byte for byte',()=>
  same(p2,d=>M.setMembraneSupport(d,'top','normal'),d=>M.setMembraneSupport(d,'top','fixed'),'membrane');
  same(p2,d=>M.setQuantity(d,'temperature_change','5 K'),d=>M.setQuantity(d,'temperature_change',''),'ΔT');
  same(s1,d=>M.setSurface(d,'sphere','0.1 m'),d=>M.setSurface(d,'cylinder','0.1 m'),'surface');
+ {const tube=JSON.parse(M.documentText(s1));Object.values(tube.physics)[0].surface.closed=true;
+  same(tube,d=>M.setSurface(d,'sphere','0.1 m'),d=>M.setSurface(d,'cylinder','0.1 m'),'closed surface');
+  assert.equal(Object.values(M.setSurface(tube,'cylinder','0.2 m').physics)[0].surface.closed,true);
+  assert.equal('closed' in Object.values(M.setSurface(tube,'plane').physics)[0].surface,false);}
  same(s1,d=>M.setMaterialAxis(d,['0','1','0']),d=>M.setMaterialAxis(d,['1','0.5','0']),'axis');
  same(s2,d=>M.setHeld(d,'top',['ux']),d=>M.setHeld(d,'top',[]),'held');
  same(s2,d=>M.setTraction(d,['1 Pa','0 Pa','0 Pa']),d=>M.setTraction(d,['0 Pa','0 Pa','-90 Pa']),'traction');

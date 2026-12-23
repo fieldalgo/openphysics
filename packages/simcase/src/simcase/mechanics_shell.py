@@ -53,6 +53,8 @@ SEAM_GAP = 1e-3
 SEAM_TOLERANCE = 1e-12
 #: the same as a part of pi R: a number rounded to twelve digits is off by up to this part of itself
 SEAM_ROUNDING = 5e-12
+#: with ``"closed": true`` ymin and ymax may be rounded: each within this part of pi R of -pi R and pi R
+CLOSED_TOLERANCE = 1e-2
 ENTRY_KEYS = {
     PLATE: frozenset({"type", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "layers",
                       "laminate", "failure", "supports", "membrane_supports", "gauge_pressure", "point_forces", "temperature_change",
@@ -142,6 +144,7 @@ def _slots(kind):
                 obj("surface", required=True),
                 {"pattern": f"{p}.surface.type", "kind": "enum", "values": list(SURFACES), "required": True},
                 q("surface.radius", "radius"),
+                {"pattern": f"{p}.surface.closed", "kind": "bool"},
                 q("material_axis", "material_axis", ("SL",)),
                 q("traction", "traction", ("SL",)),
                 obj("held", required=True),
@@ -360,8 +363,9 @@ def check_entry(doc, entry_keys, *plates) -> str:
         surface = p["surface"]
         stype = surface["type"]
         if stype == "plane":
-            if "radius" in surface:
-                _refuse("a plane has no radius", f"{path}.surface.radius", "E-KEY-UNKNOWN")
+            for key, what in (("radius", "radius"), ("closed", "seam to close")):
+                if key in surface:
+                    _refuse(f"a plane has no {what}", f"{path}.surface.{key}", "E-KEY-UNKNOWN")
         else:
             if "radius" not in surface:
                 _refuse(f"a {stype} needs its radius", f"{path}.surface.radius", "E-KEY-MISSING")
@@ -427,7 +431,8 @@ def surface_ranges(doc):
     pi R is not a whole number of picometres, as every length of a rectangle is, so an end within ``SEAM_TOLERANCE``
     or ``SEAM_ROUNDING`` pi R (the larger) of +-pi R is taken as +-pi R: the mesher then joins the two ends
     (``closed``). A gap larger than that and below ``SEAM_GAP`` of the circumference would silently make a slit shell,
-    and is refused; so is a hole that small at a sphere's pole."""
+    and is refused; so is a hole that small at a sphere's pole. With ``"closed": true`` on the surface
+    the ends are +-pi R, and ymin and ymax only have to be within ``CLOSED_TOLERANCE`` of them."""
     name, p, path, kind = _entry(doc)
     grid = views.rectangle_mesh(doc, "corners")
     (x0, y0), (x1, y1) = grid.origin, grid.upper
@@ -440,6 +445,14 @@ def surface_ranges(doc):
 
     def end(value):
         return float(np.copysign(limit, value)) if abs(abs(value) - limit) <= tolerance else value
+    if p["surface"].get("closed"):
+        for key, value, wanted in (("ymin", y0, -limit), ("ymax", y1, limit)):
+            if abs(value - wanted) > CLOSED_TOLERANCE * limit:
+                base, number, unit = _seam_text(doc, limit)
+                _refuse(f'a closed {stype} runs from -pi R to pi R: with "closed": true write ymin and ymax within '
+                        f"{100 * CLOSED_TOLERANCE:g} % of -{number} and {number} {unit}; they are then taken as exact",
+                        f"{base}.domain.{key}", "E-DOMAIN")
+        y0, y1 = -limit, limit
     y0, y1 = end(y0), end(y1)
     if stype == "cylinder" and (abs(y0) > limit or abs(y1) > limit):
         _refuse(f"the cylinder's arc length v runs from -pi R to pi R ({limit:.6g} m): ymin and ymax must "
@@ -455,8 +468,9 @@ def surface_ranges(doc):
     if not closed and gap < SEAM_GAP * 2 * limit:
         base, number, unit = _seam_text(doc, limit)
         _refuse(f"the {stype} is almost closed: ymin and ymax leave a gap of {gap:.3g} m, so its seam would stay open "
-                f"and the shell would be solved as a slit one. To join the seam write the full circumference, "
-                f"\"ymin\": -{number}, \"ymax\": {number} (pi R in {unit}, to the picometre); for a slit shell leave "
+                f"and the shell would be solved as a slit one. To join the seam give the surface \"closed\": true, or "
+                f"write the full circumference, \"ymin\": -{number}, \"ymax\": {number} (pi R in {unit}, to the "
+                f"picometre); for a slit shell leave "
                 f"a gap of at least {SEAM_GAP:g} of the circumference ({SEAM_GAP * 2 * limit:.3g} m)",
                 f"{base}.domain.ymax", "E-DOMAIN")
     return (x0, x1), (y0, y1), closed
@@ -495,14 +509,13 @@ def _seam_text(doc, limit):
 
 def _full_circumference(doc, limit):
     _base, number, unit = _seam_text(doc, limit)
-    return f'; the full circumference is "ymin": -{number}, "ymax": {number} in {unit}'
+    return ('; for the full circumference give the surface "closed": true, or write '
+            f'"ymin": -{number}, "ymax": {number} in {unit}')
+
+
 def _closed(doc, p):
-    """Whether a cylinder or sphere's v range is its whole circumference."""
-    if p["surface"]["type"] == "plane":
-        return False
-    grid = views.rectangle_mesh(doc, "corners")
-    around = 2 * np.pi * float(p["surface"]["radius"])
-    return bool(abs(float(grid.upper[1]) - float(grid.origin[1]) - around) <= 1e-9 * around)
+    """Whether the seam of a cylinder or sphere is joined."""
+    return p["surface"]["type"] != "plane" and surface_ranges(doc)[2]
 
 
 def surface_map(surface):
