@@ -116,6 +116,7 @@ DOCUMENTS = {
     "mechanics.explicit_dynamics3d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "explicit_sphere_indentation.json").read_text(encoding="utf-8")),
+    "thin_film2d": lambda: examples.EXAMPLES["thin_film_thrust_pad"],
     "phase_field_fracture2d": lambda: examples.EXAMPLES["phase_field_edge_crack"],
 }
 

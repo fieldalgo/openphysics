@@ -3,7 +3,7 @@
 [English](../../../../../packages/galerkin/thin_film.md) | **한국어**
 
 `galerkin.thin_film`은 폭에 비해 매우 얇은 막의 압력을 계산합니다. 막이 끊어지는 현상(공동)을 포함한 베어링의 기름, 작은 간격에서 미끄럼이 있는 베어링·슬라이더의 기체,
-진동하는 MEMS 판 아래에서 눌리는 공기가 대상입니다. 막의 중간면은 평면 삼각형 메시이고 간격은 입력값입니다. SI 단위이며 Python 전용입니다.
+진동하는 MEMS 판 아래에서 눌리는 공기가 대상입니다. 막의 중간면은 평면 삼각형 메시이고 간격은 입력값입니다. SI 단위입니다. JSON 문서로는 [`flow.thin_film2d`](../simcase/thin_film2d.md)가 실행합니다.
 
 ```python
 import numpy as np

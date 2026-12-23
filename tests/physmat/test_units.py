@@ -1285,8 +1285,7 @@ OUTPUT_AND_API = ("unnormalized_electric_field", "unnormalized_electric_field_li
                   "surface_charge_density",                     # also a boundary charge load of galerkin.piezoelectric
                   "plastic_strain",                             # also the history of galerkin.fatigue.coffin_manson_damage
                   "electrode_potential",                        # also the applied potential of galerkin.electrochemistry
-                  "capacitance",                                # also a lumped capacitor of a circuit
-                  "pressure")                                   # also the boundary and initial pressures of galerkin.compressible_flow and thin_film
+                  "capacitance")                                # also a lumped capacitor of a circuit
 # The registry addition of L3 commit 11d0 (spec rule R(3), map M3 Q18's first name): the fiber core and
 # scattering cylinder radii.
 PHASE3_L3_RADIUS_MENUS = {"radius": L_MENU}
@@ -1440,9 +1439,12 @@ SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
 # save (a result).
 FINITE_PLASTICITY_DOCUMENT_MENUS = {"inverse_plastic_right_cauchy_green": ("1",)}
 #: galerkin.thin_film: the inputs of a liquid or gas film, and its outputs
-THIN_FILM_MENUS = {"cavitation_pressure": ("Pa",), "film_fraction": ("1",), "film_gap_rate": ("m/s",), "accommodation_coefficient": ("1",),
+THIN_FILM_MENUS = {**dict.fromkeys(("pressure", "cavitation_pressure"), ("Pa", "kPa", "MPa", "bar", "psi")), "film_fraction": ("1",), "film_gap_rate": ("m/s",), "accommodation_coefficient": ("1",),
                    "mean_free_path": ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil")}
-THIN_FILM_OUTPUT_ONLY = {"film_friction_force": "N", "film_stiffness": "N/m", "film_damping_coefficient": "N s/m"}
+THIN_FILM_OUTPUT_ONLY = {"film_friction_force": "N", "film_stiffness": "N/m", "film_damping_coefficient": "N s/m",
+                         "sommerfeld_number": "1"}
+#: simcase's flow.thin_film2d documents: the journal's clearance and eccentricity, the gradient of a linear gap and the attitude angle
+THIN_FILM_DOCUMENT_MENUS = {"radial_clearance": L_MENU, "eccentricity_ratio": ("1",), "gap_gradient": ("1",), "attitude_angle": ("deg", "rad")}
 # The registry additions of galerkin's Chaboche and Drucker-Prager solvers: the hardening constants of the first, the
 # angles and cohesion of the second (all api; the cohesion is a result as well).
 PLASTIC_MODELS_MENUS = {
@@ -1543,7 +1545,7 @@ BUCKLING_OUTPUT_ONLY = {"critical_force": "N", "critical_force_per_length": "N/m
 # moment_per_depth is the same entry as the planar magnetostatic moment (output, N m/m).
 STOKES_MENUS = {"dynamic_viscosity": ("Pa s",), "pressure_gradient": ("Pa/m",), "wall_velocity": ("mm/s", "m/s"),
                 "angular_velocity": ("deg/s", "rad/s"), "characteristic_velocity": ("mm/s", "m/s")}
-STOKES_OUTPUT_ONLY = {"pressure": "Pa", "volumetric_flow_rate": "m^3/s", "volumetric_flow_rate_per_depth": "m^2/s",
+STOKES_OUTPUT_ONLY = {"volumetric_flow_rate": "m^3/s", "volumetric_flow_rate_per_depth": "m^2/s",
                       "wall_shear_stress": "Pa", "moment_per_depth": "N"}
 # The registry addition of galerkin.stokes: the viscous dissipation (output) and the prescribed_ role of velocity.
 GALERKIN_STOKES_OUTPUT_ONLY = {"viscous_dissipation_per_depth": "W/m"}
@@ -1687,7 +1689,8 @@ def test_r11_every_menu_equals_the_design_table():
               TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
               TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS, EXPLICIT_DOCUMENT_MENUS,
               COMPRESSIBLE_FLOW_MENUS, EXPLICIT_CONTACT_CAP_MENUS, REACTING_SPECIES_OUTPUT_ONLY, PHASE_FIELD_MENUS,
-              PHASE_FIELD_OUTPUT_ONLY, THIN_FILM_MENUS, THIN_FILM_OUTPUT_ONLY)
+              PHASE_FIELD_OUTPUT_ONLY, THIN_FILM_MENUS, THIN_FILM_OUTPUT_ONLY,
+              THIN_FILM_DOCUMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1710,7 +1713,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **FRAME_SPRING_MENUS,
                        **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS, **PHASE_CHANGE_DOCUMENT_MENUS, **FSI_MENUS,
                        **EXPLICIT_DOCUMENT_MENUS, **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS,
-                       **PHASE_FIELD_MENUS, **THIN_FILM_MENUS}.items():
+                       **PHASE_FIELD_MENUS, **THIN_FILM_MENUS,
+                       **THIN_FILM_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2119,7 +2123,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("load_step_count").kind == "count"
     # simcase's mechanics.contact3d documents add contact_pressure (with maximum_contact_pressure), contact_force and
     # contact_area (results) and normal_direction (document), and the result place of gap: 449 and 598 until then.
-    assert units.quantity("gap").places == ("api", "result")
+    assert units.quantity("gap").places == ("document", "api", "result")
     # galerkin.hyperelasticity3d's MooneyRivlin adds c01_fraction (api): 453 and 603 until then.
     assert units.quantity("c01_fraction").kind == "fraction"
     # galerkin.fatigue adds fatigue_strength_coefficient, fatigue_strength_exponent, fatigue_ductility_coefficient,
@@ -2314,7 +2318,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # role of mass_density: 608 and 793 until then.
     for name in COMPRESSIBLE_FLOW_MENUS:
         assert units.quantity(name).places == ("api",), name
-    assert units.quantity("initial_pressure").places == ("api", "result")
+    assert units.quantity("initial_pressure").places == ("document", "api", "result")
     assert "api" in units.quantity("initial_mass_density").places
     # generalized-alpha for galerkin.fsi's solid adds spectral_radius (api): 615 and 802 until then.
     assert units.quantity("spectral_radius").unit == "1"
@@ -2348,7 +2352,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert "api" in units.quantity(name).places, name
     for name in ("film_friction_force", "film_stiffness", "film_damping_coefficient"):
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 667 and len(names) == 862
+    # simcase's flow.thin_film2d documents add radial_clearance, eccentricity_ratio, gap_gradient, attitude_angle and sommerfeld_number, the
+    # document places of the engine's inputs, and kPa, MPa, bar and psi for pressure and cavitation_pressure: 667 and 862 until then.
+    for name in ("radial_clearance", "eccentricity_ratio", "gap_gradient", "prescribed_pressure", "wall_velocity", "mean_free_path"):
+        assert "document" in units.quantity(name).places, name
+    assert units.quantity("attitude_angle").places == units.quantity("sommerfeld_number").places == ("result",)
+    assert len(units._ENTRIES) == 672 and len(names) == 867
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

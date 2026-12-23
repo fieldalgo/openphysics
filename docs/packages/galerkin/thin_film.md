@@ -3,7 +3,7 @@
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/thin_film.md)
 
 `galerkin.thin_film` computes the pressure in a film much thinner than it is wide: oil in bearings, with the breaking up of the film (cavitation), gas in bearings and
-sliders with slip at small gaps, and the squeezed air under a vibrating MEMS plate. The film's mid-surface is a planar triangle mesh; the gap is data. SI units, Python only.
+sliders with slip at small gaps, and the squeezed air under a vibrating MEMS plate. The film's mid-surface is a planar triangle mesh; the gap is data. SI units. JSON documents run it as [`flow.thin_film2d`](../simcase/thin_film2d.md).
 
 ```python
 import numpy as np
