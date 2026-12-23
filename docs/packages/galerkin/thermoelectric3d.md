@@ -63,6 +63,11 @@ Otherwise it raises `ThermoelectricConvergenceError` with `history` and `last_te
 as a result. That covers currents with no steady state: thermal runaway, and currents whose only solution has a
 temperature below 0 K.
 
+The error does not prove that no steady state exists. Far from the start, a solve can reach the default
+`iteration_limit` of 50 although a solution exists; it then stops with the same error, not with a wrong answer. The
+validation leg with an insulated end does so at −0.74 A and at 100 A (closed forms 36,190 K and 24,816 K), and solves
+with a limit of 1000 in 72 and 62 steps. Raise the limit or start from a closer temperature.
+
 ## Result
 
 `SteadyThermoelectric3DResult` holds the nodal potential and temperature, current density and heat flux per
