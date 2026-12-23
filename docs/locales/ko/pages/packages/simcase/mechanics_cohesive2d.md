@@ -41,7 +41,7 @@ result.solution.delaminated_length     # (S,) m, 초기 균열 포함
 
 ## 결과
 
-`fields.npz`에는 계면 절점이 두 겹인 메시, `interface_lower_edges`와 `interface_upper_edges`, `initial_damage`, 엔진의 배열이 있습니다. 걸음마다 `control_displacement`, `force_per_depth`, `load_point_displacement`, 계면 변 양 끝의 `damage`, `delaminated_length`, `process_zone_length`, 깊이당 소산·외력·변형 에너지, 반복 횟수가 있고, 마지막 걸음의 `displacement`, `interface_separation`, `interface_traction`이 [미끄럼, 벌어짐]으로 있습니다. `summary.json`은 이력을 다시 싣고, 구성 요소에 `depth`가 있으면 전체 값을 N과 J로 더합니다. 걸음마다 (외력 일 − 변형 에너지 − 소산 에너지) / 외력 일인 `relative_energy_imbalance`와, 이 균형을 깨는 걸음에 대한 엔진의 경고 `warnings`도 줍니다. 경고는 균형을 외부 일의 5 % 넘게 움직인 걸음에만 나오므로, 하중 경로를 조금 벗어난 풀이에는 경고가 없을 수 있습니다([엔진 문서](../galerkin/cohesive_zone2d.md)). 값도 함께 보십시오. 첫 걸음에서 이미 계면이 손상되면 그 걸음의 소산이 일에서 모두 빠집니다. 걸음의 일은 사다리꼴로 구하는데, 원점에서 시작하면 변형 에너지와 같기 때문입니다. 힘과 손상에는 영향이 없습니다. 일이 필요하면 탄성에 머무는 걸음으로 시작하십시오.
+`fields.npz`에는 계면 절점이 두 겹인 메시, `interface_lower_edges`와 `interface_upper_edges`, `initial_damage`, 엔진의 배열이 있습니다. 걸음마다 `control_displacement`, `force_per_depth`, `load_point_displacement`, 계면 변 양 끝의 `damage`, `delaminated_length`, `process_zone_length`, 깊이당 소산·외력·변형 에너지, 반복 횟수가 있고, 마지막 걸음의 `displacement`, `interface_separation`, `interface_traction`이 [미끄럼, 벌어짐]으로 있습니다. `delaminated_length`는 완전히 손상된 계면 길이의 합이며 초기 균열도 들어갑니다. 균열 끝의 위치가 아니고, 그 앞의 과정대는 빠져 있습니다. `summary.json`은 이력을 다시 싣고 마지막 걸음에서 초기 균열보다 늘어난 길이 `delaminated_length_increase`를 주며, 구성 요소에 `depth`가 있으면 전체 값을 N과 J로 더합니다. 걸음마다 (외력 일 − 변형 에너지 − 소산 에너지) / 외력 일인 `relative_energy_imbalance`와, 이 균형을 깨는 걸음에 대한 엔진의 경고 `warnings`도 줍니다. 경고는 균형을 외부 일의 5 % 넘게 움직인 걸음에만 나옵니다. 에너지 균형은 다른 평형 가지로 옮긴 것을 못 잡습니다. 그 가지에서도 에너지가 맞기 때문입니다([그런 실행](../galerkin/cohesive_zone2d.md)). 걸음을 줄여 비교하십시오. `delaminated_length`가 한 걸음에 크게 뛰는 곳에서 특히 그렇습니다. 첫 걸음에서 이미 계면이 손상되면 그 걸음의 소산이 일에서 모두 빠집니다. 걸음의 일은 사다리꼴로 구하는데, 원점에서 시작하면 변형 에너지와 같기 때문입니다. 힘과 손상에는 영향이 없습니다. 일이 필요하면 탄성에 머무는 걸음으로 시작하십시오.
 
 ## 검증
 
@@ -60,7 +60,7 @@ result.solution.delaminated_length     # (S,) m, 초기 균열 포함
 | D4 | 예제: 손상이 줄지 않음; 0.36 mm로 돌아왔을 때의 힘과 되돌리기 전의 힘 | 상대 1e-6 이하 | 성립; 1.6e-12 |
 | D5 | 첫 걸음의 완전 손상 길이와 그린 20 mm | ≤ 1e-9 m | 0 |
 
-**D1.** 두 최대 오차는 모두 비교한 첫 걸음인 0.8 mm에서 나옵니다. 균열이 막 자라기 시작한 곳입니다. 0.9 mm부터는 메시를 조밀하게 하면 오차가 0.65 %에서 0.16 %로 줄어듭니다. 이것은 결과를 본 뒤의 해석이며 판정을 바꾸지 않습니다.
+**D1.** 두 최대 오차는 모두 비교한 첫 걸음인 0.8 mm에서 나옵니다. 균열이 막 자라기 시작한 곳입니다. 0.9 mm부터는 메시를 조밀하게 하면 오차가 0.65 %에서 0.16 %로 줄어듭니다. 이것은 결과를 본 뒤의 해석이며 판정을 바꾸지 않습니다. 다음에는 새로 돌리기 전에 기준을 등록하고, 0.0625 mm를 셋째 크기로 더해 0.9 mm부터 비교합니다.
 
 **D2, 한쪽 팔: 두 번의 판정.** 미리 고정한 1 mm까지의 경로는 균열이 자라기 전에 끝납니다(불균형 5e-5, 증거로는 약함). 그 결과를 본 뒤 더한 3 mm까지의 경로에서는 2.2 mm부터 균열이 자랍니다.
 
@@ -76,7 +76,7 @@ result.solution.delaminated_length     # (S,) m, 초기 균열 포함
 
 ## 한계
 
-- 결과를 쓰기 전에 `relative_energy_imbalance`를 보십시오. 값이 크면 걸음이 일 적분에 너무 크거나 풀이가 하중 경로를 벗어난 것입니다. 한쪽 팔만 당기는 것 같은 혼합 모드 하중에서는 1 %까지 남습니다(D2).
+- 결과를 쓰기 전에 `relative_energy_imbalance`를 보십시오. 값이 크면 걸음이 일 적분에 너무 크거나 풀이가 하중 경로를 벗어난 것입니다. 값이 작다고 경로를 제대로 따라갔다는 뜻은 아닙니다. 그것은 걸음을 줄인 실행으로 확인합니다. 한쪽 팔만 당기는 것 같은 혼합 모드 하중에서는 1 %까지 남습니다(D2).
 - 계면 하나, 곧은 변, 작은 변위, 등방 선형 탄성 영역, P1 삼각형, 0 지지만 됩니다.
 - 계면 메시가 과정 영역을 분해해야 합니다. 요약에 가장 긴 계면 변과 과정 영역 길이가 있습니다.
 - D1의 고운 단계와 D2의 1 mm 경로는 몇 분이 걸려 `OPENPHYSICS_COHESIVE2D_FULL=1`일 때만 돕니다. 3 mm까지의 경로는 0.5 mm 요소의 것만 시험(slow)에 있습니다.
