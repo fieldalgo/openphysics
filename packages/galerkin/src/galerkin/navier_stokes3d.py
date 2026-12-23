@@ -1,6 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""3D steady incompressible Navier-Stokes flow on Taylor-Hood (P2 velocity, P1 pressure) tetrahedra.
+"""3D steady incompressible Navier-Stokes flow on Taylor-Hood (P2 velocity, P1 pressure) tetrahedra, or on
+stabilised equal-order P1/P1 tetrahedra.
 
 Solves
 
@@ -14,8 +15,11 @@ stabilization. The nonlinear system is solved as galerkin.navier_stokes does in 
 (or ``initial_velocity``) by Picard (Oseen) steps, until the update is below 1e-2 of the velocity or for at most
 5 steps, then by Newton's method with the exact Jacobian until the normalized residual is at most 1e-10 (at most
 25 steps). No convergence raises galerkin.navier_stokes.NavierStokesConvergenceError with the residual history.
-Every linear system (non-symmetric) is solved by sparse LU, refused above 300,000 unknowns. See
-docs/packages/galerkin/navier_stokes3d.md.
+Every linear system (non-symmetric) is solved by sparse LU, refused above 300,000 unknowns.
+
+``element_order=1`` solves on a Mesh3D with linear velocity and pressure, stabilised by SUPG, PSPG and grad-div
+(LSIC) with element parameters from the centroid velocity (galerkin._navier_stokes3d_p1): Picard then Newton with
+the parameters frozen, at most 40 Newton steps, the same stopping rule. See docs/packages/galerkin/navier_stokes3d.md.
 """
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -24,8 +28,10 @@ import numpy as np
 
 from . import _navier_stokes3d_common as ns_common
 from . import _navier_stokes3d_krylov as _krylov
+from . import _navier_stokes3d_p1 as p1
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
+from .mesh3d import Mesh3D
 from .navier_stokes import NavierStokesConvergenceError
 from .quadratic_mesh3d import QuadraticMesh3D
 
@@ -36,6 +42,7 @@ MAX_ITERATIVE_UNKNOWNS = 1_000_000
 _PICARD_STEPS = 5               # at most; Picard stops earlier once the update is below _PICARD_UPDATE
 _PICARD_UPDATE = 1e-2           # relative (max norm) velocity update that ends the Picard phase
 _NEWTON_STEPS = 25              # at most
+_P1_NEWTON_STEPS = 40           # at most, element_order=1 (the parameters are frozen: not quadratic)
 _TOLERANCE = 1e-10              # normalized residual
 _STAGNATION = (5, 0.9)          # this many consecutive Newton steps each reducing the residual by less than this
 _START_FORCING = 1e-8        # relative residual of the iterative Stokes start
@@ -58,9 +65,13 @@ class NavierStokes3DResult(ResultSurface):
     volumetric_flow_rate {tag: m^3/s} (outward flux), wall_shear_stress {tag: (F_tag, 3) Pa} and
     viscous_dissipation (W, ``int 2 mu eps:eps``); plus newton_residuals, the normalized residuals after every
     nonlinear step (Picard, then Newton), and iteration_count, the number of those steps. Arrays are read-only.
+
+    With element_order=1, ``mesh`` is the linear Mesh3D, velocity (N, 3) and pressure (N,) are at its vertices,
+    edges is empty (0, 2), and the flow rates, wall shear stress (first order) and dissipation are those of the
+    P1 fields.
     """
 
-    mesh: QuadraticMesh3D
+    mesh: Mesh3D | QuadraticMesh3D
     velocity: np.ndarray
     edges: np.ndarray
     pressure: np.ndarray
@@ -157,11 +168,18 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     """Steady incompressible Navier-Stokes flow on a Mesh3D (lifted to P2) or a QuadraticMesh3D, in SI.
 
     mass_density: rho >= 0 in kg/m^3, or {region: rho} (0 is Stokes flow).
-    dynamic_viscosity, prescribed_velocity, traction, body_force_density, element_order: as in
+    dynamic_viscosity, prescribed_velocity, traction, body_force_density: as in
         galerkin.stokes3d.solve_stokes_3d (traction is sigma n, the do-nothing condition of the convective form).
+    element_order: 2 (the default) is Taylor-Hood, P2 velocity and P1 pressure, as in solve_stokes_3d. 1 is
+        equal-order P1 velocity and P1 pressure on the vertices of a Mesh3D (a QuadraticMesh3D is refused),
+        stabilised by SUPG, PSPG and grad-div (LSIC) terms with element parameters from the centroid velocity;
+        about 8 times fewer unknowns on the same mesh, solver="direct" only. Its forces and wall shear stress are
+        first order in the mesh size, mass is not conserved element by element, and
+        tetrahedra with four vertices on the fully prescribed boundary are accepted.
     initial_velocity: None (start from the Stokes solution) or an (N + E, 3) array at the P2 nodes, as
         NavierStokes3DResult.velocity (for example the solution at a lower Reynolds number); its values at
-        prescribed components are replaced by the prescribed ones.
+        prescribed components are replaced by the prescribed ones. With element_order=1 an (N, 3) array at the
+        vertices.
     solver: "direct" (sparse LU, the default; up to 300,000 unknowns) or "gmres" (right-preconditioned GMRES with a
         block upper-triangular preconditioner, a smoothed-aggregation V-cycle on the velocity block; up to 1,000,000
         unknowns; needs the optional PyAMG extra, galerkin[amg]). Every linear solve of "gmres" stops at a relative
@@ -175,15 +193,16 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     in 1,000 iterations (validated for Reynolds numbers up to about 100). Refuses what solve_stokes_3d refuses (direct
     solve), a negative mass density, an initial_velocity of the wrong shape, an unknown solver or Schur complement,
     and more unknowns than the solver's limit; raises galerkin's AMGUnavailableError for "gmres" without PyAMG.
+    With element_order=1, "gmres" is refused (not available yet) and so is a QuadraticMesh3D.
     """
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
                         ("prescribed_velocity", prescribed_velocity), ("traction", traction),
                         ("body_force_density", body_force_density), ("initial_velocity", initial_velocity)):
         if not callable(value):
             refuse_text(name, value)
-    if element_order != 2 or isinstance(element_order, (bool, np.bool_)):
-        raise ValueError("element_order must be 2 (Taylor-Hood P2 velocity, P1 pressure): equal-order P1-P1 "
-                         "fails the discrete inf-sup condition")
+    if isinstance(element_order, (bool, np.bool_)) or element_order not in (1, 2):
+        raise ValueError("element_order must be 2 (Taylor-Hood P2 velocity, P1 pressure) or 1 (equal-order P1/P1 "
+                         "stabilised by SUPG, PSPG and grad-div)")
     if not isinstance(solver, str) or solver not in ("direct", "gmres"):
         raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
     if schur_complement is not None:
@@ -191,6 +210,9 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
             raise ValueError("schur_complement applies to solver='gmres' only")
         if not isinstance(schur_complement, str) or schur_complement not in _SCHUR:
             raise ValueError(f"schur_complement must be 'lsc' or 'pressure_mass', not {schur_complement!r}")
+    if element_order == 1:
+        return _solve_p1(mesh, mass_density, dynamic_viscosity, prescribed_velocity, traction, body_force_density,
+                         initial_velocity, solver)
     mesh = common.quadratic(mesh, "solve_navier_stokes_3d")
     unknowns = 3*mesh.num_nodes + mesh.linear_mesh.num_nodes
     if solver == "direct" and unknowns > MAX_UNKNOWNS:
@@ -209,3 +231,35 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
         array.setflags(write=False)
     return NavierStokes3DResult(mesh, velocity, mesh.edges, pressure, MappingProxyType(flow),
                                 MappingProxyType(shear), dissipation, tuple(float(r) for r in history), len(history))
+
+
+def _solve_p1(mesh, mass_density, dynamic_viscosity, prescribed_velocity, traction, body_force_density,
+              initial_velocity, solver):
+    """solve_navier_stokes_3d with element_order=1 (stabilised P1/P1, direct solves)."""
+    if solver != "direct":
+        raise ValueError("element_order=1 supports solver='direct' only: the 'gmres' variant of the stabilised "
+                         "P1/P1 element is not available yet")
+    if isinstance(mesh, QuadraticMesh3D):
+        raise ValueError("element_order=1 takes a galerkin.Mesh3D (linear tetrahedra); a QuadraticMesh3D is for "
+                         "element_order=2 (Taylor-Hood)")
+    if not isinstance(mesh, Mesh3D):
+        raise TypeError("solve_navier_stokes_3d takes a galerkin.Mesh3D or a galerkin.QuadraticMesh3D")
+    unknowns = 4*mesh.num_nodes
+    if unknowns > MAX_UNKNOWNS:
+        raise ValueError(f"the system has {unknowns} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
+    density = p1.density(mesh, mass_density)
+    setup = p1.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
+    system = p1.System(setup, density)
+    LAST.clear()
+    x, _, history = p1.iterate(system, initial_velocity, picard_steps=_PICARD_STEPS, picard_update=_PICARD_UPDATE,
+                               newton_steps=_P1_NEWTON_STEPS, tolerance=_TOLERANCE, stagnation=_STAGNATION,
+                               last=LAST)
+    fields = x.reshape(-1, 4)
+    velocity, pressure = np.array(fields[:, :3]), np.array(fields[:, 3])
+    flow, shear, dissipation = p1.summaries(setup.problem, velocity, pressure)
+    edges = np.zeros((0, 2), dtype=int)
+    for array in (velocity, pressure, edges, *shear.values()):
+        array.setflags(write=False)
+    return NavierStokes3DResult(mesh, velocity, edges, pressure, MappingProxyType(flow), MappingProxyType(shear),
+                                dissipation, tuple(float(r) for r in history), len(history))
+

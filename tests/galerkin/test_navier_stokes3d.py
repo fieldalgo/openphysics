@@ -400,7 +400,7 @@ def test_v6_refusals_and_surface():
     again = solve_navier_stokes_3d(mesh, **kwargs, initial_velocity=np.array(result.velocity))
     assert again.iteration_count <= 2
     with pytest.raises(ValueError, match="element_order"):
-        solve_navier_stokes_3d(mesh, **kwargs, element_order=1)
+        solve_navier_stokes_3d(mesh, **kwargs, element_order=3)
     with pytest.raises(ValueError, match="element_order"):
         solve_navier_stokes_3d(mesh, **kwargs, element_order=True)
     with pytest.raises(ValueError, match="mass_density"):
