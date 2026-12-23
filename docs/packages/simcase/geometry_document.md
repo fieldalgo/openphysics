@@ -163,6 +163,14 @@ As accepted, this section read: geometry numbers are in the document's
 documents written by Studio and the API declare `"m"`; the `{"in_m": x}` escape
 hatch stays and tagged `[value, "unit"]` pairs are refused.
 
+**One body, one mesh (added 2026-12-23).** A body has the same 3D mesh and the same answer, bit for bit, whether it is written in
+mm, um, nm, cm or m: 3 mm and 3000 um are the same number of picometres before meshing. The same numbers under another
+unit are another body, a thousand times smaller, say, and its mesh can differ, because a coarse mesh is sensitive to the
+last digit of its coordinates. That is the error of the mesh, not of the unit: two heated layers under elements of 0.8 mm (3 × 2 × 2 mm)
+changed their largest displacement by 1.9 % when the body was made 1 ppm longer and by 1.5 % between five units; at 0.2 mm both were 0.2 %.
+Refine the mesh before comparing such answers. Do not compare the largest stress of a body with a fixed face: where the
+fixed face meets a free one the stress is singular, and it grew from 129 to 322 and 489 MPa at 0.8, 0.4 and 0.2 mm instead of converging.
+
 **No angles.** Version 1 has no angle quantities.
 
 ### Internal grid: 1 pm (frozen)
@@ -1166,3 +1174,5 @@ listed here too.
 - 2026-11-27: The status lines and the consumers table name
   `simcase.geometry_engine3d`, which takes boxes and slab layers through meshloom
   (slice 1 of stage 5; not frozen sections).
+- 2026-12-23: [Units](#units) says that one body has one 3D mesh in every length unit, and how far similar bodies of
+  another size differ on a coarse mesh. An explanation; nothing frozen changes.
