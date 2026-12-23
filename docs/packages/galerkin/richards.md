@@ -82,7 +82,13 @@ a `galerkin.mesh.Mesh`; region tables that do not match; soil parameters out of 
 different heads and a free-drainage tag facing up; `element_order` other than 1 and any `time_integration`; an unknown
 `mass` or `nonlinear_solver`; a time grid that is not increasing or has fewer than two instants; a non-finite initial
 head; a steady solve with no prescribed-head, seepage or free-drainage tag; a transient solve that starts saturated
-with `S_s = 0` and no head or seepage data; and a step that fails after its halvings.
+with `S_s = 0` and no head or seepage data.
+
+A solve that does not converge raises `galerkin.richards.RichardsConvergenceError`, a subclass of `ValueError`, so
+code that catches the refusals above still catches it: a transient step that still fails after `step_halvings`
+halvings (`solve_richards: the step to t = … s failed after … halvings: …`, with the time and the last reason), and a
+steady continuation step with no converged solution (`solve_steady_richards: no converged solution at continuation
+step … of …: …`). Every other refusal is a plain `ValueError`.
 
 ## Numerics
 

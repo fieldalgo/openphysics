@@ -27,13 +27,20 @@ from .core.materials import is_per_region, region_index
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 
-__all__ = ["ExponentialGardner", "RichardsResult", "SteadyRichardsResult", "VanGenuchtenMualem", "solve_richards",
-           "solve_steady_richards"]
+__all__ = ["ExponentialGardner", "RichardsConvergenceError", "RichardsResult", "SteadyRichardsResult",
+           "VanGenuchtenMualem", "solve_richards", "solve_steady_richards"]
 
 _MODULE = "galerkin.richards"
 _EPS = np.finfo(float).eps
 _HEAD_TOLERANCE = 1e-8                   # m, the default of head_tolerance
 _DRAINAGE_FACING_UP = -1e-12
+
+
+class RichardsConvergenceError(ValueError):
+    """A solve that did not converge: a transient step that still fails after step_halvings halvings
+    (``solve_richards``), or a continuation step of ``solve_steady_richards`` with no converged solution. The message
+    names the time or the continuation step and the last reason (iterations, head update and relative residual, or
+    the seepage passes). A ValueError, so callers that catch the engine's refusals still catch it."""
 
 
 # -- soils -------------------------------------------------------------------------------------------------------
@@ -825,7 +832,8 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
             out = stepper.solve(h, W_old, dt, t1, active, heads)
         except _Failure as why:
             if depth >= halvings:
-                raise ValueError(f"solve_richards: the step to t = {t1!r} s failed after {depth} halvings: {why}")
+                raise RichardsConvergenceError(
+                    f"solve_richards: the step to t = {float(t1)!r} s failed after {depth} halvings: {why}") from why
             mid = t0 + 0.5 * dt
             a = advance(h, t0, mid, active, depth + 1)
             b = advance(a["h"], mid, t1, a["active"], depth + 1)
@@ -940,7 +948,8 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
             total_its += its
             total_passes += npass
     except _Failure as why:
-        raise ValueError(f"solve_steady_richards: no converged solution at continuation step {k} of {steps}: {why}")
+        raise RichardsConvergenceError(
+            f"solve_steady_richards: no converged solution at continuation step {k} of {steps}: {why}") from why
     finally:
         problem.fluxes = fluxes
     rates = problem.rates(R, active, given, drain_rates)
