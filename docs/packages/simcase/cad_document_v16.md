@@ -911,12 +911,12 @@ None of these is open; section 15.8 holds the questions of second-order elements
 
 ## 15. Second-order elements in structural studies
 
-**Status: built, apart from three parts.** Studio and the CAD worker read the key (section 15.1). The server
+**Status: built, apart from one part.** Studio and the CAD worker read the key (section 15.1). The server
 solves `structural` and `thermo_structural` studies at 2 on ten-node tetrahedra (sections 15.2 to 15.5),
 refuses the combinations of section 15.3 with `CAD_ELEMENT_ORDER` and applies the limits of section 15.6.
-Studio's study panel sets the order and shows its counts, notes and refusals. Not built yet: the ten-node
-VTU export (section 15.5), the summary's `element_order` pair (section 15.5) and the order 2 counts in
-Studio's estimate before a run (section 15.6). The user approved second-order elements for the CAD path on
+Studio's study panel sets the order and shows its counts, notes and refusals. The ten-node VTU and XDMF export and the
+summary's `element_order` pair are built (section 15.5). Not built yet: the order 2 counts in Studio's estimate
+before a run (section 15.6). The user approved second-order elements for the CAD path on
 2026-12-22 ("start with second-order elements"). Version 11 section 8 ("tetrahedra are linear (P1)") still holds for every study without
 the key; this section changes it only where `element_order` is 2.
 
@@ -1003,7 +1003,8 @@ As version 11 section 9 on the ten-node mesh, with these changes:
   model, 145 + 6.269 × 10⁻⁷ n² MB for n unknowns (the most compact body measured), is within the run's memory
   limit (about 113,000 unknowns at 8,192 MB); otherwise the iteration alone, and a system it does not solve is
   refused (section 15.6). The engine's factored bound of 76,000 unknowns does not apply on the CAD path.
-  Where PyAMG is installed on the server (`galerkin[amg]`), the iteration is preconditioned with one
+  Where PyAMG is installed on the server (`galerkin[amg]`, which a `simcase[studio]` install brings except on
+  Linux aarch64 and Windows ARM64, where PyPI has no PyAMG wheel), the iteration is preconditioned with one
   smoothed-aggregation AMG V-cycle in place of the diagonal; which systems are iterated, the factorization and
   its guard, and the acceptance of the result are the same. Since PyAMG is optional, the same document can be
   solved on one server and refused on another: the refusal says which preconditioner was used.
@@ -1047,7 +1048,9 @@ to the bit:
   `temperature_k` hold every node, the N vertices first, then the E edge nodes; a new field
   `quadratic_edges` (E rows of two vertex indices, in galerkin's order of its `QuadraticMesh3D`) places edge
   node N + k and rebuilds the ten-node tetrahedra. `von_mises_pa` and `principal_stress_pa` stay per
-  tetrahedron, from the stress's volume mean. A VTU export at 2 is to write ten-node tetrahedra (VTK cell type 24); it is not built yet. `surface` keeps the vertex values only (the surface, cuts and probes
+  tetrahedron, from the stress's volume mean. The VTU and XDMF exports at 2 write ten-node tetrahedra
+  (`tetra10`, VTK cell type 24): the points are the N vertices, then the edge midpoints in `quadratic_edges`
+  order, so every node's value sits on its own point; the Gmsh mesh export keeps the linear mesh. `surface` keeps the vertex values only (the surface, cuts and probes
   read the corner values, linear in each tetrahedron, as Studio's 3D path does at order 2).
 - **Checks.** The relations and thresholds of version 11 section 10 hold unchanged (10⁻⁹ of the force and
   work scales). Track C measures the ratios on the registered order 2 cases before they are wired; if a
@@ -1072,7 +1075,10 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   heat solve has one unknown per node, a third of the structure's, and no estimate or limit of its own: the
   structure's binds first. Above 820,000 displacement unknowns, the engine's bound at order 2 (`mechanics.thermoelastic3d`,
   Limitations), the run is refused before meshing with `CAD_MESH_LIMIT` `reason` `unknowns`, `params`
-  `{"reason", "estimate", "limit", "element_order"}`, and after meshing with `CAD_RESULT_LIMIT` `reason`
+  `{"reason", "estimate", "limit", "element_order", "tetrahedra", "volume_tetrahedra"}` (`tetrahedra` the
+  expected tetrahedra e rounded up, `volume_tetrahedra` the estimate's volume term 6.3 Σ V_b / s_b³ at the
+  target sizes rounded up; where the first is much larger than the second, thin walls, graded surfaces or local
+  sizes set the mesh, and a larger mesh size barely lowers the unknowns), and after meshing with `CAD_RESULT_LIMIT` `reason`
   `unknowns` when the counted unknowns exceed it. The number is provisional: it is the engine's bound, and
   the user has not decided it.
 - **Memory and time.** The models of version 12 section 8, fitted separately for order 2 by its rule (the
@@ -1088,7 +1094,12 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   advice to use a larger mesh size or element order 1; without PyAMG the message adds that installing it may
   solve the system.
 - The estimate route answers with the order 2 counts (`element_order`, `quadratic_nodes`, `unknowns` and
-  `limits.unknowns`); `quadratic_nodes` is then max(0, ⌈unknowns / 3 − N⌉), N the estimated nodes. Studio's study panel shows the ratio before a mesh and the unknowns after one; its
+  `limits.unknowns`); `quadratic_nodes` is then max(0, ⌈unknowns / 3 − N⌉), N the estimated nodes. While the
+  structure's solver path is open (at order 1 when its free unknowns from above exceed 10,000, at order 2
+  while the factorization of section 15.4 would fit the memory limit), the estimate also gives
+  `memory_iterative_mb` and `memory_factor_mb`, the advice of each path rounded up as `memory_advice_mb` is,
+  right after it; `memory_advice_mb` is the larger of the two. Otherwise neither key is given, and every
+  existing key keeps its value. Studio's study panel shows the ratio before a mesh and the unknowns after one; its
   estimate before a run does not show the order 2 counts yet.
 
 ### 15.7 Who changes what
