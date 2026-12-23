@@ -73,6 +73,7 @@ BUILTIN = {
     "em.moving_conductor3d": {"em.moving_conductor3d"},
     "laminate_damage2d": {"mechanics.laminate_damage2d"},
     "moisture3d": {"moisture.transient3d", "mechanics.hygrothermal3d"},
+    "cohesive2d": {"mechanics.cohesive2d"},
     "em.modes2d": {"em.modes2d"},
     "compressible_flow2d": {"flow.compressible2d"},
 }
@@ -158,6 +159,7 @@ def test_stage_refusals_keep_their_messages():
         "mhd_duct2d": "{stage} is an EM 2D stage; use run(document) for flow.mhd_duct2d",
         "mhd2d": "{stage} is an EM 2D stage; use run(document) for flow.mhd2d",
         "moisture3d": "{stage} is an EM 2D stage; use run(document) for the moisture kinds",
+        "cohesive2d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive2d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -172,7 +174,8 @@ def test_stage_refusals_keep_their_messages():
         "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization", "topology2d",
         "thermoelectric3d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
         "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d",
-        "thermal.transient_buoyant2d", "em.moving_conductor3d", "laminate_damage2d", "compressible_flow2d", "moisture3d"]
+        "thermal.transient_buoyant2d", "em.moving_conductor3d", "laminate_damage2d", "compressible_flow2d", "moisture3d",
+        "cohesive2d"]
 
 
 @pytest.mark.parametrize("types, kind", [

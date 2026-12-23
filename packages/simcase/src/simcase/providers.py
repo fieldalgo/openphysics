@@ -440,6 +440,10 @@ _BUILTIN_MANIFEST = {
     "topology2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("filtered_density", "filtered_density", "1", "element"),
                              _out("displacement", "displacement", "m", "node")]},
+    # 2D delamination: the displacement at the end of the path (the interface nodes twice) and the forces per step
+    "cohesive2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                   "ports": [_out("displacement", "displacement", "m", "node"),
+                             _out("force_per_depth", "force_per_depth", "N/m", "scalar")]},
     # 2D rotating machine: rotor and stator in one node set (rotor first, in its own frame)
     "rotating_machine2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                            "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),

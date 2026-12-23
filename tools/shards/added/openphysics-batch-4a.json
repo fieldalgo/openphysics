@@ -11,5 +11,13 @@
    "tests/simcase/test_studio_moisture3d.py": 14.5,
    "tests/simcase/test_studio_run_warnings.py": 18.0
   }
+ },
+ "slow_tests": {
+  "other_tests_seconds": {
+   "tests/simcase/test_mechanics_cohesive2d.py": 36.0
+  },
+  "tests": {
+   "tests/simcase/test_mechanics_cohesive2d.py::test_d2_one_arm_with_a_growing_crack": 52.8
+  }
  }
 }

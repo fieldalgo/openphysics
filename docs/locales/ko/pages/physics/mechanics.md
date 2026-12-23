@@ -45,6 +45,8 @@
   `3d` 구성 요소 하나의 고체 재료 하나, 고정 지지, 부피 분율에서 가장 단단한 배치
 - [2D 구성 요소의 위상 최적화(`mechanics.topology2d`)](../packages/simcase/mechanics_topology2d.md):
   `2d` 구성 요소 하나의 고체 재료 하나, 평면 응력 또는 변형률, 성분별 지지, 부피 분율에서 가장 단단한 배치
+- [2D 계면의 박리(`mechanics.cohesive2d`)](../packages/simcase/mechanics_cohesive2d.md):
+  `2d` 구성 요소 하나의 두 영역 사이 혼합 모드 응집 법칙, 초기 균열, 제어 변위 경로
 - [주기 단위 셀의 유효 물성(`mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md):
   재료 영역의 `2d`·`3d` 셀 하나의 유효 강성 또는 열전도도, 전체 셀 또는 거울 복사한 1/4·1/8 셀
 - [지지된 3D 구성 요소의 조화 응답(`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md):
