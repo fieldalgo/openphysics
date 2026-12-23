@@ -1483,7 +1483,9 @@ REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s", "1/min"),
                           "surface_second_order_rate_constant": ("m^4/(mol s)", "cm^4/(mol s)"),
                           "surface_third_order_rate_constant": ("m^7/(mol^2 s)", "cm^7/(mol^2 s)")}
 # simcase's species.transport2d saves each reaction's rate per unit volume (output only).
-REACTING_SPECIES_OUTPUT_ONLY = {"reaction_rate_density": "mol/(m^3 s)"}
+REACTING_SPECIES_OUTPUT_ONLY = {"reaction_rate_density": "mol/(m^3 s)",
+                                # galerkin.species_transport's count of steps the time-data probe cut
+                                "probe_cut_steps": "1"}
 # The registry additions of galerkin.compressible_flow (api inputs; pressure and mass_density gain the initial_ role).
 # total_pressure takes the menu of pressure (simcase's flow.compressible2d review).
 COMPRESSIBLE_FLOW_MENUS = {"heat_capacity_ratio": ("1",), "specific_gas_constant": ("J/(kg K)", "kJ/(kg K)"),
@@ -2583,7 +2585,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.shell adds support_force and support_moment (results): 741 and 993 until then.
     # galerkin.species_transport bounds its steps and takes the times no step crosses (time_step_limit,
     # breakpoint_times; api): 743 and 995 until then.
-    assert units.quantity("time_step_limit").places == ("api",) == units.quantity("breakpoint_times").places
+    assert units.quantity("breakpoint_times").places == ("api",)
     # galerkin.richards adds the 12 bases of RICHARDS_MENUS and the roles prescribed_ and initial_pressure_head:
     # 745 and 997 until then.
     assert {"prescribed_pressure_head", "initial_pressure_head"} <= names
@@ -2614,7 +2616,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("document",), name
     for name in COMPRESSIBLE_FLOW_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 772 and len(names) == 1027
+    # galerkin.species_transport's result reports the bound of each output interval and the steps the time-data probe
+    # cut (result): 772 and 1027 until then
+    assert units.quantity("time_step_limit").places == ("api", "result")
+    assert units.quantity("probe_cut_steps").places == ("result",)
+    assert len(units._ENTRIES) == 773 and len(names) == 1028
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
