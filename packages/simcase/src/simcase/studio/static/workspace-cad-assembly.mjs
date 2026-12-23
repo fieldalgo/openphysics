@@ -10,7 +10,7 @@ import {validateCadDocument,readCadDocument,cadQualified,cadPartDocument,cadPart
  CadDocumentError} from './workspace-cad-schema.mjs';
 import {changeCadUnit} from './workspace-cad-document.mjs';
 import {transferConditions,CadRefusal} from './workspace-cad-selection.mjs';
-import {cadOperationNotice,markCadOperationNotice} from './workspace-cad-physics.mjs';
+import {cadOperationNotice,markCadOperationNotice,keepStudyBodies} from './workspace-cad-physics.mjs';
 import {replaceCadFile,cadRemapEffects} from './workspace-cad-features.mjs';
 
 // ---- what an operation returns besides its document ------------------------------------------------
@@ -137,13 +137,21 @@ function instanceDependents(doc,id){
   ...doc.studies.filter(x=>x.kind==='sweep'&&x.parameter.kind==='body'&&mine(x.parameter.body)).map(x=>x.id),
  ];
 }
-/** Delete an instance; refused while anything names it (section 6). */
+/** `out`, an assembly edit's result, with each study's `bodies` kept to its instance bodies (version 16 section
+ * 18.1, keepStudyBodies): {doc, studies}, `studies` the notice entries ([] when no study lost an entry). */
+function keptStudies(out){
+ const kept=keepStudyBodies(out.studies,new Set(cadAssemblyBodies(out)));
+ return {doc:kept.studies===out.studies?out:{...out,studies:kept.studies},studies:kept.removed};
+}
+/** Delete an instance; refused while anything names it (section 6). A study's `bodies` does not hold it: its entries
+ * of the instance are dropped, and a list left empty goes, with the notice (version 16 section 18.1). */
 export function deleteCadInstance(doc,id){
  assembly(doc);
  const i=doc.instances.indexOf(instanceOf(doc,id));
  const dependents=instanceDependents(doc,id);
  if(dependents.length)throw new CadRefusal('CAD_FEATURE_IN_USE',`${id} is used by ${dependents.join(', ')}.`,{instance:id,dependents});
- return validateCadDocument({...doc,instances:doc.instances.filter((_,k)=>k!==i)});
+ const {doc:out,studies}=keptStudies({...doc,instances:doc.instances.filter((_,k)=>k!==i)});
+ return studies.length?withNotice(validateCadDocument(out),{studies}):validateCadDocument(out);
 }
 
 /** Delete a part definition; refused while an instance or a body entry names it (section 6). */
@@ -161,7 +169,7 @@ export function deleteCadPart(doc,part){
  * the reason `replaced` and `part` the old part definition; its candidate is the same reference text
  * when `references` (the new part definition's resolved face references, from the worker's reply) holds
  * it, else none. Nothing is put on a face of the new part without the user's choice. Body entries and
- * interfaces of the instance stay when the new part definition has a body of the same ID and are dropped
+ * interfaces of the instance, and the entries of study `bodies` lists (version 16 section 18.1), stay when the new part definition has a body of the same ID and are dropped
  * otherwise, in the same step; the notice lists them and the unresolved references.
  */
 export function replaceCadInstancePart(doc,id,part,references=null){
@@ -188,9 +196,9 @@ export function replaceCadInstancePart(doc,id,part,references=null){
  const keeps=ref=>!mine(ref)||bodies.has(cadQualified(ref)[1]);
  const droppedBodies=doc.bodies.filter(b=>!keeps(b.body)).map(b=>b.body);
  const droppedInterfaces=doc.interfaces.filter(i=>!i.bodies.every(keeps)).map(i=>i.bodies);
- const out={...doc,instances:doc.instances.map(y=>y.id===id?{...y,part}:y),constraints,conditions,
-  bodies:doc.bodies.filter(b=>keeps(b.body)),interfaces:doc.interfaces.filter(i=>i.bodies.every(keeps))};
- return withNotice(validateCadDocument(out),{unresolved,bodies:droppedBodies,interfaces:droppedInterfaces});
+ const {doc:out,studies}=keptStudies({...doc,instances:doc.instances.map(y=>y.id===id?{...y,part}:y),constraints,conditions,
+  bodies:doc.bodies.filter(b=>keeps(b.body)),interfaces:doc.interfaces.filter(i=>i.bodies.every(keeps))});
+ return withNotice(validateCadDocument(out),{unresolved,bodies:droppedBodies,interfaces:droppedInterfaces,...(studies.length?{studies}:{})});
 }
 
 /**
@@ -246,7 +254,7 @@ export function resolveCadConstraintItem(doc,id,index,face){
 /**
  * Apply `operation`, a function from a part document to a part document (an editing operation of
  * versions 4 to 12), to a part definition (section 8): its geometry changes in place, so every instance
- * of it changes. Body entries and interfaces of bodies the part no longer makes are dropped in the same
+ * of it changes. Body entries, interfaces and study `bodies` entries (version 16 section 18.1) of bodies the part no longer makes are dropped in the same
  * step, on the part definition and on every instance; the notice lists them and the instances. The
  * conditions and constraint faces follow when the worker's change record arrives
  * (applyCadPartChangeRecord).
@@ -265,9 +273,9 @@ export function editCadPart(doc,part,operation){
  const ofPart=ref=>{const [o,b]=cadQualified(ref);return (o===part||instances.includes(o))&&!live.has(b);};
  const droppedBodies=doc.bodies.filter(b=>ofPart(b.body)).map(b=>b.body);
  const droppedInterfaces=doc.interfaces.filter(i=>i.bodies.some(ofPart)).map(i=>i.bodies);
- const out={...doc,parts:doc.parts.map(x=>x.id===part?next:x),bodies:doc.bodies.filter(b=>!ofPart(b.body)),
-  interfaces:doc.interfaces.filter(i=>!i.bodies.some(ofPart))};
- return withNotice(validateCadDocument(out),{instances,bodies:droppedBodies,interfaces:droppedInterfaces});
+ const {doc:out,studies}=keptStudies({...doc,parts:doc.parts.map(x=>x.id===part?next:x),bodies:doc.bodies.filter(b=>!ofPart(b.body)),
+  interfaces:doc.interfaces.filter(i=>!i.bodies.some(ofPart))});
+ return withNotice(validateCadDocument(out),{instances,bodies:droppedBodies,interfaces:droppedInterfaces,...(studies.length?{studies}:{})});
 }
 
 /**
