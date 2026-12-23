@@ -161,12 +161,16 @@ gives a copy of an authored document (a dict) with the entry added.
   x, y, z, for `mechanics.elasticity3d`. Where the part's axes differ, give `material_axes`.
 - **Thermal stress.** If the cell's materials gave `linear_expansion_coefficient` and `thermal_conductivity`, the entry has
   them too and works in `mechanics.thermoelastic3d` as it is. The record has no shear expansion: a cell is refused when that
-  loses more than 1 % of the thermal stress of a held body. That document takes one conductivity per material, so one that
-  differs by more than 1 % from its mean in some direction is left out, with the reason in `source` and on the error stream;
-  the rest of the entry stays. This is the rule for laminates. Give `thermal_conductivity` yourself there: where the
-  temperature is uniform it does not matter, and elsewhere the choice changes the answer.
-- **A conductivity** becomes one number, a third of the trace, because 3D heat documents take one per material. Most
-  laminates are refused here.
+  loses more than 1 % of the thermal stress of a held body.
+- **A conductivity** becomes one number, a third of the trace, where that is within 1 % in every direction. Otherwise it
+  becomes [three values](thermal_steady3d.md#conductivity-along-the-material-axes) along the cell's x, y, z, as for a laminate;
+  `material_axes` turns them with the record. A cell that also couples these axes by more than 1 % gives none: a
+  conductivity result is refused, and a stiffness result leaves it out, with the reason in `source` and on the error stream.
+- **Documents that read one value.** Three values are read by `thermal.steady3d`, `thermal.transient3d` and
+  `mechanics.thermoelastic3d`. Added to a document of another type (`--into`), the material has no
+  `thermal_conductivity`, and the reason is given in the same places; give one yourself if the document needs it. A
+  conductivity result has nothing else to add and is refused there. The `orthotropic` record is read by fewer types still:
+  a document of another type refuses the entry when it is opened.
 - **How well it fits** is stated in `source`. The number is the largest relative error of the strain energy that any strain
   can meet with the record instead of the cell's tensor (for a conductivity, of ∇T·K∇T). Above 1 % the cell is refused. The
   message names the largest coupling, and gives the turned axes along which the cell is orthotropic, in the digits `material_axes` takes. If
@@ -234,7 +238,7 @@ All met.
 | HT2 | the new arrays against the engine's public functions; the stiffness against a run without the properties | bit-identical | identical |
 | HT3 | the three expansions of a two-layer cell along x, y and z against the closed form | ≤ 1e-9 | 9.0e-15 |
 | HT4 | an expansion whose shear costs 0.99 % and 1.01 %, each shear | taken; refused | holds |
-| HT5 | a conductivity 0.99 % and 1.01 % from isotropic | taken; left out alone | holds |
+| HT5 | a conductivity 0.99 % and 1.01 % from isotropic | taken; left out alone | held; since HK1 to HK10 the second is three values |
 | HT6 | a six-layer stack drawn and as one block of the record, by the command line, between rollers and heated by 100 K: rise and side forces against the closed form | ≤ 1e-9 | 9.4e-15 |
 | HT7 | a cell with a cube in it, held on six faces and heated by 100 K: reactions of the drawn octant and of the record, nothing added by hand | ≤ 1e-8 | 1.1e-15 |
 | HT8 | a free 2 × 2 × 1 mm laminate of 2, 4 and 8 periods: its mean in-plane expansion against the record's | falls; 8 periods ≤ 0.7 of 4 | 41 %, 8.2 %, 2.1 % |
@@ -243,6 +247,28 @@ All met.
 
 HT8 shows what the record leaves out: near the free edges the layers do not share their strain. With two periods in the
 thickness the part expands 41 % differently from its material.
+
+### As three conductivities
+
+Criteria HK1 to HK10, fixed on 2026-12-23 before the implementation; tests in `tests/simcase/test_effective_conductivity.py`
+and, for Studio, `test_studio_homogenized_material.py`. The layers are those of HT3 (1.5 and 0.3 W/(m K)).
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| HK1 | seven results within 1 % of isotropic, printed and added to two documents, before and after the change: output, error stream, written file | byte-identical | identical |
+| HK2 | two stiffness results without a conductivity | byte-identical | identical |
+| HK3 | a two-layer cell along x, y and z against the parallel and the series rule | ≤ 1e-9 | holds |
+| HK4 | each coupling 0.99 % and 1.01 % from three values | taken; left out or refused, with the coupling | holds |
+| HK5 | layers across x and across z, heat flowing along x and along z: a stack drawn layer by layer, a block of the material by the command line, the closed form | ≤ 1e-9 | 2.4e-15 |
+| HK6 | the block on a held base under 4 kW/m², between rollers, nothing added by hand: rise of its top against the closed form | ≤ 1e-9 | 6.7e-16 |
+| HK6b | the same rise of 2, 4 and 8 drawn periods against the block | falls; 8 periods ≤ 0.7 of 4 | 0.14 %, 0.068 %, 0.034 % |
+| HK7 | values turned by 30° with `material_axes` against galerkin given the turned tensor | bit-identical | identical |
+| HK8 | a laminate added to a document of each of the 42 other 3D types with a document at hand: no conductivity, the reason and the values stated, the document's own materials unchanged | all | all |
+| HK8 | the written document is valid, or refused for the missing conductivity | all | **not met in 40 of 42**: they refuse the `orthotropic` record instead |
+| HK9 | the command line and Studio (two files, a run); the MCP tool runs the command line | same letters | same |
+| HK10 | five injected faults (values in another order, couplings ignored, three values of an isotropic cell, type not looked at, reason hidden) | each caught | caught |
+
+The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values.
 
 ## Limitations
 

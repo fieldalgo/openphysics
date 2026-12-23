@@ -364,7 +364,7 @@ def test_a_small_coupling_does_not_hide_the_turned_axes(name):
 
 # --------------------------------------------------------------------------- conductivity, refusals
 
-def test_a_conductivity_is_one_number_or_refused():
+def test_a_conductivity_is_one_number_or_three():
     table = {"soft": 0.3, "stiff": 30.0}
     mesh = box_mesh(1.0, 1.0, 1.0, 4, 4, 4)
     mesh.regions = np.all(mesh.nodes[mesh.tets].mean(axis=1) > 0.5, axis=1).astype(int)
@@ -375,11 +375,11 @@ def test_a_conductivity_is_one_number_or_refused():
     assert set(found.material) == {"thermal_conductivity", "source"} and found.deviation <= 1e-3
     for share, taken in ((0.0099, True), (0.0101, False)):
         tensor = 2.0 * np.diag([1 + share, 1 - share, 1.0])
+        found = homogenized_material(Result(tensor, CONDUCTIVITY))
         if taken:
-            assert homogenized_material(Result(tensor, CONDUCTIVITY)).deviation == pytest.approx(share, rel=1e-9)
+            assert found.deviation == pytest.approx(share, rel=1e-9)
         else:
-            with pytest.raises(HomogenizedMaterialError, match="one thermal_conductivity per material"):
-                homogenized_material(Result(tensor, CONDUCTIVITY))
+            assert found.material["thermal_conductivity"] == [f"{float(v)!r} W/(m K)" for v in np.diag(tensor)]
 
 
 def lopsided():

@@ -183,17 +183,19 @@ def _material(args) -> int:
         return 2
     try:
         found = homogenized_material(Path(args.result))
+        written, omitted = found.material, found.omitted
         if args.into is not None:
-            out = write_with_material(args.into, args.name, found.material, args.out)
+            out, written, left_out = write_with_material(args.into, args.name, found.material, args.out)
+            omitted = omitted or left_out
     except HomogenizedMaterialError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    if found.omitted:
-        print(f"note: {found.omitted}", file=sys.stderr)
+    if omitted:
+        print(f"note: {omitted}", file=sys.stderr)
     if args.into is None:
         print(json.dumps(found.material, indent=2, ensure_ascii=False))
     else:
-        print(f"wrote {out} with materials.{args.name}: {found.material['source']}")
+        print(f"wrote {out} with materials.{args.name}: {written['source']}")
         for problem in document_problems(out):               # written all the same: the rest may be edited next
             print(f"note: {out} does not run as it stands: {problem}", file=sys.stderr)
     return 0
