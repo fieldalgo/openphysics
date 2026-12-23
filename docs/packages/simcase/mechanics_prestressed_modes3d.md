@@ -99,7 +99,8 @@ that end from turning. So solve **half of the length** and hold x on the middle 
 ```
 
 **This model has only the modes that are symmetric about the middle.** The second, fourth, … bending frequencies of the
-whole bar are missing from the result, and nothing in the list of frequencies shows the gap.
+whole bar are missing from the result, and nothing in the list of frequencies shows the gap. The static load must be symmetric about
+the middle too: half a model cannot hold any other load.
 
 **What the load changed.** The result holds the loaded frequencies only. Run the same document with
 `"body_force_density": ["0 N/m^3", "0 N/m^3", "0 N/m^3"]` as its only load for the unloaded ones (1284.5 Hz in the
