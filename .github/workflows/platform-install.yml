@@ -17,6 +17,10 @@ permissions:
 # with `queue: max` coincided with every main run from 2026-10-19 05:13Z being
 # cancelled a few minutes after it started while several runs were queued.
 
+# See validate.yml: downloads are tried ten more times.
+env:
+  PIP_RETRIES: "10"
+
 jobs:
   platform-install:
     if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && !inputs.first_run_only }}

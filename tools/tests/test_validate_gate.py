@@ -302,6 +302,16 @@ def test_the_caches_are_filled_on_main_with_the_keys_pull_requests_read():
         assert pick(warm["jobs"]["meshloom"]["steps"]) == pick(action("source-tests")), text
 
 
+def test_every_workflow_of_a_full_run_repeats_failed_downloads():
+    # Some ninety jobs install packages, so one minute of errors from a package server would fail a whole run.
+    # The variable is set per file: a called workflow does not inherit its caller's env.
+    called = {job["uses"] for job in load()["jobs"].values() if "uses" in job}
+    files = {VALIDATE, ROOT / ".github" / "workflows" / "warm-caches.yml", *(ROOT / name for name in called)}
+    assert len(files) == 4
+    for path in files:
+        assert load(path)["env"] == {"PIP_RETRIES": "10"}, path
+
+
 def gate_regains_draft_term(workflow):
     workflow["jobs"][GATE]["if"] = ("${{ always() && (github.event_name != 'pull_request' || "
                                     "!github.event.pull_request.draft) }}")
