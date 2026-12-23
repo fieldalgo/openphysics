@@ -279,8 +279,8 @@ print(f"contact from {touching[0] * c:.2f} to {touching[-1] * c:.2f} L/c, reboun
       f"energy balance {abs(result.energy_balance_error).max():.1e} J")
 ```
 
-It prints `contact from 0.02 to 2.04 L/c, rebound 0.977 m/s, energy balance 4.1e-02 J`: the exact contact time is
-2 L/c and the exact rebound 1 m/s. The energy balance error is 4e-3 of the impact energy (9.75 J) on this coarse
+It prints `contact from 0.02 to 2.02 L/c, rebound 0.962 m/s, energy balance 1.4e-02 J`: the exact contact time is
+2 L/c and the exact rebound 1 m/s. The energy balance error is 1.4e-3 of the impact energy (9.75 J) on this coarse
 20-cell bar.
 
 ### Surfaces and contact
