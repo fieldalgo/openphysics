@@ -188,11 +188,13 @@ def solve(lifted, el, temperature=None):
                        linear_expansion_coefficient={b: float(s["bodies"][b]["alpha"]) for b in mesh.bodies})
         theta = thermal_strain(lifted, temperature, float(el.tref), alpha)
     # the rigid-motion check is order 1's, on the vertices. Section 15.4: as at order 1, an iteration that is not
-    # accepted falls back to a factorization, but only where the factorization's memory model fits the run's limit;
-    # above it the iteration alone solves
+    # accepted falls back to a factorization, but only where the factorization's memory fits the run's limit
+    # (cad_fill.check: the compact bound, else the referee); otherwise the iteration alone solves
+    from . import cad_fill
+    lifted.factor_check = cad_fill.check(lifted, prescribed)
     solution, version = solve_linear_elastic3d_p2(
         lifted.q, mesh.galerkin, el.prescribed, prescribed, youngs_modulus=E, poisson_ratio=dict(el.nu),
-        traction=el.traction, direct_fallback=factor_fits(lifted.unknowns), preconditioner=preconditioner(), **thermal)
+        traction=el.traction, direct_fallback=lifted.factor_check["fits"], preconditioner=preconditioner(), **thermal)
     u = np.asarray(solution.displacement, dtype=float)
     work, force, twork = integrals(lifted, u, shear, lame, theta)
     thermal_force = math.fsum(force) if force is not None else 0.0
@@ -286,7 +288,7 @@ def run(mesh, inputs, el, report, kept):
     try:
         solved = solve(lifted, el, temperature)
     except ValueError as exc:
-        return unsolved_refusal(exc, lifted.unknowns) or _elastic_refusal(exc)
+        return unsolved_refusal(exc, lifted.unknowns, getattr(lifted, "factor_check", None)) or _elastic_refusal(exc)
     structure, u, vm, principal = structure_values(lifted, inputs, el, solved, None)
     values = structure if inputs["kind"] == "structural" else dict(**values, structure=structure)
     out = study_runs._field_and_surface(mesh, inputs, None, None if temperature is None else [temperature], None,
@@ -307,22 +309,25 @@ def preconditioner():
 
 
 def factor_fits(unknowns):
-    """Whether the order 2 solve may fall back to factoring ``unknowns`` (section 15.4): the factorization's
-    memory model (``cad_limits.factor_mb_p2``) within the run's memory limit."""
+    """Whether the compact bound of factoring ``unknowns`` (``cad_limits.factor_mb_p2``) is within the run's memory
+    limit (section 15.4). ``cad_fill.check`` asks this first and runs its referee only where it is not."""
     from . import cad_limits
     return cad_limits.factor_mb_p2(unknowns) <= cad_limits.limit_mb()
 
 
-def unsolved_refusal(exc, unknowns):
-    """CAD_STRUCTURE ``unsolved``: where factoring would not fit the memory limit (``factor_fits``) the order 2
+def unsolved_refusal(exc, unknowns, factor_check=None):
+    """CAD_STRUCTURE ``unsolved``: where factoring would not fit the memory limit (``cad_fill.check``) the order 2
     solve iterates alone (section 15.4), and an iteration galerkin does not accept leaves the system unsolved;
-    ``params`` ``{reason, unknowns, factor_mb, limit_mb, preconditioner, element_order}``, ``factor_mb`` the model's
-    memory of the factorization that was not started, ``preconditioner`` the iteration's ("amg" or "diagonal").
-    None for another failure."""
+    ``params`` ``{reason, unknowns, factor_mb, limit_mb, preconditioner, element_order}``, ``factor_mb`` the bound
+    of the memory of the factorization that was not started, ``preconditioner`` the iteration's ("amg" or
+    "diagonal"). With ``factor_check`` (``cad_fill.check``), ``factor_mb`` is its bound and ``params`` add
+    ``factor_check``, how the bound was found (``"referee"``, ``"referee_capped"`` or ``"referee_failed"``), and
+    for a referee that failed ``factor_check_reason``. None for another failure."""
     from . import cad_limits
     if "direct_fallback is off" not in str(exc):
         return None
-    need, limit, used = math.ceil(cad_limits.factor_mb_p2(unknowns)), cad_limits.limit_mb(), preconditioner()
+    bound = cad_limits.factor_mb_p2(unknowns) if factor_check is None else factor_check["factor_mb"]
+    need, limit, used = math.ceil(bound), cad_limits.limit_mb(), preconditioner()
     # what the user can do: fewer unknowns (a larger mesh size, small features removed, order 1); a model whose
     # factorization fits the limit is factored instead of refused (section 15.4)
     advice = ("Use a larger mesh size or element order 1, or remove small features that keep the mesh fine; a model "
@@ -333,11 +338,21 @@ def unsolved_refusal(exc, unknowns):
         advice = advice[:-1] + ("; installing PyAMG (galerkin[amg]) on the server may also solve it."
                                 if status["reason"] is None else f"; PyAMG is installed on the server but could not "
                                 f"be loaded ({status['reason']}), and repairing it may also solve it.")
+    method = None if factor_check is None else factor_check["method"]
+    if method == "referee_capped":        # its own check stopped at its limit: over the run's limit, no number
+        why = f"factoring it would need more than the {limit:,} MB limit"
+    elif method == "referee_failed":
+        why = (f"the check of its factorization's memory failed ({factor_check.get('reason', 'unknown')}), so it was "
+               "not factored")
+    else:
+        why = f"factoring it would need about {need:,} MB, over the {limit:,} MB limit"
     return dict(ok=False, code="CAD_STRUCTURE", refused=f"The elastic system of {unknowns:,} second-order unknowns "
-                f"was not solved: its iteration ({used} preconditioner) was not accepted, and factoring it would need "
-                f"about {need:,} MB, over the {limit:,} MB limit. {advice}",
+                f"was not solved: its iteration ({used} preconditioner) was not accepted, and {why}. {advice}",
                 params=dict(reason="unsolved", unknowns=int(unknowns), factor_mb=need, limit_mb=limit,
-                            preconditioner=used, element_order=2))
+                            preconditioner=used, element_order=2,
+                            **({} if factor_check is None else dict(factor_check=factor_check["method"])),
+                            **({"factor_check_reason": factor_check["reason"]} if factor_check
+                               and "reason" in factor_check else {})))
 
 
 def _kept_heat(lifted, heat_inputs, kept):
