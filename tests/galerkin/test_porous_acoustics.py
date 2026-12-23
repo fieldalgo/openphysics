@@ -23,7 +23,7 @@ from thermoviscous_reference import Air, errors_of, low_reduced_frequency  # noq
 from galerkin import _p2_geometry as p2  # noqa: E402
 from galerkin.acoustics3d import NarrowDuct, PMLBox, solve_acoustic_pressure_3d  # noqa: E402
 from galerkin.mesh import Mesh  # noqa: E402
-from galerkin.porous_acoustics import DelanyBazleyMiki, JohnsonChampouxAllard, PorousMaterialWarning  # noqa: E402
+from galerkin.porous_acoustics import DelanyBazleyMiki, JohnsonChampouxAllard, PorousMaterialWarning, frame_resonance_frequency  # noqa: E402
 from galerkin.thermoviscous_acoustics import solve_boundary_layer_acoustics  # noqa: E402
 
 AIR = Air()
@@ -306,7 +306,7 @@ def test_p13_the_mesh_warning_uses_the_wavelength_in_the_material(quadratic, lim
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             bar({"foam": (FOAM, 2 * cell)}, AIR, cell=cell, width=cell, rows=1, quadratic=quadratic)
-        found = [str(w.message) for w in caught if issubclass(w.category, PorousMaterialWarning)]
+        found = [str(w.message) for w in caught if issubclass(w.category, PorousMaterialWarning) and "longest edge" in str(w.message)]
         assert len(found) == warns
         if warns:
             assert "'foam'" in found[0] and f"at most {limit / k:.3g} m there" in found[0]
@@ -380,6 +380,56 @@ def test_an_empty_region_another_gas_and_the_line_of_a_warning():
 
 
 @pytest.mark.filterwarnings("ignore::galerkin.porous_acoustics.PorousMaterialWarning")
+def frames(call):
+    """The parts of the warnings about frames that ``call`` raises: the argument and "wall" or "sheet"."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        call()
+    found = [str(w.message) for w in caught if issubclass(w.category, PorousMaterialWarning) and ("vibrates" in str(w.message) or "is a mass" in str(w.message))]
+    assert all("'foam'" in m for m in found)
+    return [(m.split(":")[0], "sheet" if "is a mass" in m else "wall") for m in found]
+
+
+def test_a_frame_that_a_wall_or_a_sheet_would_move():
+    """In 2D and 3D, on a rigid and a limp frame: warned where the foam is driven or carries a mass, silent elsewhere."""
+    layers = {"air": 12 * MM, "foam": 24 * MM}
+    mesh = layered_mesh(layers, 3 * MM, 6 * MM, 2)
+    n, tri = mesh.nodes, np.asarray(mesh.triangles)
+    edges = np.unique(np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1), axis=0)
+    tags = {**mesh.boundary_edges, **{name: edges[np.isclose(n[edges][:, :, 1], y).all(axis=1)] for name, y in (("face", 12 * MM), ("inside", 6 * MM))}}
+    mesh = type(mesh)(n, tri, {}, tags, mesh.regions, mesh.region_names)
+    slip = [t for t in tags if t not in ("bottom", "top", "face", "inside")]
+    for foam in (FOAM, LIMP):
+        def solve(foam=foam, **more):
+            walls = [t for t in ("bottom", "top") if t not in more["outward_normal_velocity"]]
+            return solve_boundary_layer_acoustics(mesh, **AIR.arguments(True), slip_walls=slip + walls, porous_regions={"foam": material(foam)}, **more)
+        air = {"bottom": 1e-3}
+        assert frames(lambda: solve(outward_normal_velocity=air)) == []
+        assert frames(lambda: solve(outward_normal_velocity={"bottom": 1e-3, "top": 0.0})) == []
+        assert frames(lambda: solve(outward_normal_velocity={"top": 1e-3j})) == [("outward_normal_velocity['top']", "wall")]
+        mass = -1j * AIR.omega * 0.5
+        for tag, z, count in (("face", mass, 1), ("face", mass + abs(mass) / 9.99, 0), ("face", mass + abs(mass) / 10.01, 1), ("face", 400.0, 0),
+                              ("face", -mass, 0), ("inside", mass, 0)):
+            assert frames(lambda: solve(outward_normal_velocity=air, interior_impedances={tag: z})) == [(f"interior_impedances['{tag}']", "sheet")] * count
+        for quadratic in (True, False):
+            box = layered_box({"air": 12 * MM, "foam": 24 * MM}, 3 * MM, 6 * MM, 2, quadratic)
+            for drive, count in (({"x0": 1e-3}, 0), ({"x1": 1e-3}, 1), ({"x0": 1e-3, "x1": 0.0}, 0)):
+                assert len(frames(lambda: solve_acoustic_pressure_3d(box, frequency=AIR.frequency, mass_density=AIR.rho, speed_of_sound=AIR.c,
+                                                                     outward_normal_velocity=drive, porous_regions={"foam": material(foam)}))) == count
+
+
+def test_the_resonance_of_a_frame():
+    """20 mm of the materials B and C of Doutres and others (Acta Polytechnica 48(3), 2008), which ring near 200 and 1000 Hz on a
+    vibrating wall."""
+    assert frame_resonance_frequency(thickness=0.02, frame_mass_density=58.0, youngs_modulus=17e3, poisson_ratio=0.0) == pytest.approx(
+        np.sqrt(17e3 / 58) / 0.08, rel=1e-12)
+    assert frame_resonance_frequency(thickness=0.02, frame_mass_density=46.0, youngs_modulus=214e3, poisson_ratio=0.3) == pytest.approx(989, abs=1)
+    good = dict(thickness=0.02, frame_mass_density=46.0, youngs_modulus=214e3, poisson_ratio=0.3)
+    for change in ({"thickness": 0.0}, {"frame_mass_density": -1.0}, {"youngs_modulus": 0.0}, {"poisson_ratio": 0.5}, {"poisson_ratio": -1.0}, {"poisson_ratio": np.nan}):
+        with pytest.raises(ValueError, match=list(change)[0]):
+            frame_resonance_frequency(**{**good, **change})
+
+
 def test_p15_a_material_that_is_air():
     assert off(fluid(material(PLAIN), AIR), plain(AIR)) <= 1e-10
     for solve in (bar, strip):

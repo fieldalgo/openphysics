@@ -647,3 +647,29 @@ def test_accept_on_absorption_and_on_a_porous_region_acknowledges_their_warnings
         path = tmp_path / f"{name}.json"
         path.write_text(json.dumps(data), encoding="utf-8")
         assert main(["run", "--strict", str(path), "--out", str(tmp_path / f"{name}_out")]) == code, name
+
+
+# ---- a frame that a wall would move ----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["2d", "axisymmetric", "3d"])
+def test_a_wall_that_drives_an_absorber_is_reported(name):
+    """The driven end moved from the gas to the foam; a second, resting end on the foam says nothing. The shipped documents do not
+    warn."""
+    region = P3 if name == "3d" else f"{SOUND}.porous_regions.lining"
+    gas, foam = ("z0", "z1") if name == "3d" else ("bottom", "top")
+    base = {f"{SOUND}.absorption": None}
+    make = tube if name == "3d" else lambda **changes: layer(name, **changes)
+    slip = {} if name == "3d" else {f"{SOUND}.slip_walls": [w for w in make()["physics"]["sound"]["slip_walls"] if w != "top"]}
+    found = lambda tree: [(d.path, d.acknowledged) for d in solve(tree).doc.diagnostics if d.code == "W-POROUS-FRAME"]
+    assert found(make()) == []
+    assert found(make(**base, **slip, **{f"{SOUND}.outward_normal_velocity": {gas: "-1 mm/s", foam: "0 m/s"}})) == []
+    driven = make(**base, **slip, **{f"{SOUND}.outward_normal_velocity": {foam: "-1 mm/s"}})
+    if name != "3d":
+        driven["physics"]["sound"]["slip_walls"].append("bottom")
+    assert found(driven) == [(region, None)]
+    assert found(edited(driven, {f"{region}.accept": {"W-POROUS-FRAME": "gas is blown in"}})) == [(region, "gas is blown in")]
+
+
+def test_the_shipped_documents_do_not_warn_of_a_frame():
+    for tree in (lined(), tube(), examples.EXAMPLES["perforated_lined_duct"]):
+        assert not [d for d in solve(tree).doc.diagnostics if d.code == "W-POROUS-FRAME"]
