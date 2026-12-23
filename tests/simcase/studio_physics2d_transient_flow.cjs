@@ -108,4 +108,8 @@ test('T7: the slider\'s instant draws that instant of the record fixture', ()=>{
  // the history: one series per name over every instant (time[0] included)
  const h=P.historyOf(rec);assert.deepEqual(h.series.map(s=>s.name),['bottom','left','right','top']);
  assert.equal(h.series[0].points.length,21);
+ // the histories: the flow rates at every instant, the wall forces and the Newton residual at every step
+ const all=P.historiesOf(rec);assert.deepEqual(all.map(x=>x.unit),['m²/s','N/m','1']);
+ assert.deepEqual(all[1].series.map(s=>s.name),['bottom x','bottom y','top x','top y']);
+ assert.equal(all[1].series[0].points.length,20);assert.equal(all[2].log,true);
 });

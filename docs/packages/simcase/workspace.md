@@ -2607,7 +2607,8 @@ times or initial velocity, and a new transient study starts from 0 s in 20 steps
   in both, so names that meet do not add up to their union; the note beside the table names the corners. No force
   balance is shown: inertia and the momentum flux would have to be added.
 - **Values.** At each instant the step, the Newton residual at its end, the mass-balance residual, the pressure range
-  and the largest speed. **Over time** draws each name's outward flow rate at every instant.
+  and the largest speed. **Over time** draws three histories: each name's outward flow rate at every instant, each
+  prescribed-velocity name's wall force (x and y) and the Newton residual at the end of each step, on a log axis.
 - **Streamlines** at an instant follow that instant's velocity: they are instantaneous streamlines, not path lines.
 
 Registered, not met (2026-12-23): the record fixture's float64 numbers within 1e-9 of each value's own size under

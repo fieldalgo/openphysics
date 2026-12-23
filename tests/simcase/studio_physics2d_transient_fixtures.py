@@ -110,13 +110,17 @@ def compare(got, want, residual_scale=None):
                 w64 = max(w64, _rel64(g[1], w[1], scale))
             elif g[1] != w[1]:
                 problems.append(f"values.{w[0]}")
-    gh, wh = got["history"], want["history"]
-    if {k: v for k, v in gh.items() if k != "series"} != {k: v for k, v in wh.items() if k != "series"} or \
-            [s["name"] for s in gh["series"]] != [s["name"] for s in wh["series"]]:
+    if len(got["history"]) != len(want["history"]):
         problems.append("history")
-    else:
+    for gh, wh in zip(got["history"], want["history"]):
+        if {k: v for k, v in gh.items() if k != "series"} != {k: v for k, v in wh.items() if k != "series"} or \
+                [s["name"] for s in gh["series"]] != [s["name"] for s in wh["series"]]:
+            problems.append("history")
+            continue
         for g, w in zip(gh["series"], wh["series"]):
-            scale = max(abs(v) for v in w["values"])
+            # the Newton residual's history is a residual (RESIDUALS): its own size as registered, else on 1
+            residual = wh.get("log") and residual_scale is not None
+            scale = residual_scale if residual else max(abs(v) for v in w["values"])
             w64 = max(w64, max(_rel64(a, b, scale) for a, b in zip(g["values"], w["values"])))
     return sorted(set(problems)), w64, w32
 

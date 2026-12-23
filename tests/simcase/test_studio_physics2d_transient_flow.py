@@ -159,10 +159,15 @@ def test_t2_t3_the_record_is_the_result_at_every_kept_instant(client, name):
     # the top level is the last instant
     assert record["values"] == steps_["values"][-1] and record["boundary"]["rows"] == steps_["boundary_rows"][-1]
     # the history: every instant, the summary's numbers
-    h = record["history"]
-    assert h["x"]["values"] == [float(t) for t in times]
-    assert {x["name"]: x["values"] for x in h["series"]} == {
+    rates, forces, newton = record["history"]
+    assert rates["x"]["values"] == [float(t) for t in times]
+    assert {x["name"]: x["values"] for x in rates["series"]} == {
         t: v["values"] for t, v in s["volumetric_flow_rate_per_depth"].items()}
+    assert forces["x"]["values"] == newton["x"]["values"] == [float(t) for t in times[1:]]
+    assert {x["name"]: x["values"] for x in forces["series"]} == {
+        f"{t} {c}": [v[i] for v in w["values"]] for t, w in sorted(s["wall_force_per_depth"].items())
+        for i, c in enumerate("xy")}
+    assert newton["log"] is True and newton["series"][0]["values"] == list(s["newton_residuals"])
 
 
 def test_t3_the_rule_of_kept_instants():

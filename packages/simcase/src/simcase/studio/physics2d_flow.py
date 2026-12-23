@@ -32,8 +32,9 @@ velocity): all of them up to ``MAX_FIELD_INSTANTS``, otherwise that many evenly 
 included. At each kept instant: |u|, u_x, u_y and p at the vertices, the P2 velocity as the vector; each name's outward
 flow rate per depth and, for each prescribed-velocity name, the engine's wall force per depth (minus the consistent
 reactions on its edges; a corner two names share counts in both, and the note says so when names meet); the values
-(the step's last Newton residual, the mass-balance residual, the pressure range, the largest speed). The history is
-each name's outward flow rate against every instant. No force balance: inertia and the momentum flux would have to be
+(the step's last Newton residual, the mass-balance residual, the pressure range, the largest speed). The histories:
+each name's outward flow rate at every instant, each prescribed name's wall force (x and y) and the Newton residual
+(log) at every step. No force balance: inertia and the momentum flux would have to be
 added. ``bound`` refuses, after meshing and before the solve, a run whose record would exceed the shell's size, at
 ``study.time.values``.
 """
@@ -466,7 +467,14 @@ def transient_record(result) -> dict:
             "time": time,
             "steps": {"fields": steps_fields, "vector": [b64(velocity[k + 1], "f4") for k in kept],
                       "boundary_rows": rows, "values": values},
-            "history": {"title": "Outward flow rate per depth of each named boundary", "unit": "m²/s",
-                        "x": {"values": [float(t) for t in times], "unit": "s"},
-                        "series": [{"name": t, "values": [float(v) for v in rates[t]["values"]]} for t in tags
-                                   if t in rates]}}
+            "history": [
+                {"title": "Outward flow rate per depth of each named boundary", "unit": "m²/s",
+                 "x": {"values": [float(t) for t in times], "unit": "s"},
+                 "series": [{"name": t, "values": [float(v) for v in rates[t]["values"]]} for t in tags if t in rates]},
+                {"title": "Wall force per depth of each prescribed-velocity name (the engine's)", "unit": "N/m",
+                 "x": {"values": [float(t) for t in times[1:]], "unit": "s"},
+                 "series": [{"name": f"{t} {c}", "values": [float(v[i]) for v in forces[t]["values"]]}
+                            for t in sorted(forces) for i, c in enumerate("xy")]},
+                {"title": "Newton residual at the end of each step (normalized)", "unit": "1", "log": True,
+                 "x": {"values": [float(t) for t in times[1:]], "unit": "s"},
+                 "series": [{"name": "Newton residual", "values": [float(v) for v in newton]}]}]}
