@@ -44,18 +44,10 @@ def _chunks(size):
 
 
 def bulk_stiffness(mesh, gradients, volumes, shear, lame, tensor=None):
-    """Assemble into nodal 3x3 blocks, bounding temporary storage by chunk size."""
-    tets = mesh.tets
-    incidence = sparse.csr_matrix((np.ones(tets.size, dtype=bool),
-                                   (np.repeat(np.arange(len(tets)), 10), tets.ravel())),
-                                  shape=(len(tets), mesh.num_nodes))
-    pattern = (incidence.T @ incidence).tocsr()
-    pattern.sort_indices()
-    rows = np.repeat(np.arange(mesh.num_nodes, dtype=np.int64), np.diff(pattern.indptr))
-    keys = mesh.num_nodes * rows + pattern.indices
-    data = np.zeros((len(keys), 3, 3))
+    """The stiffness of straight-sided elements, from their constant barycentric gradients and volumes."""
     identity = np.eye(3)
-    for s in _chunks(len(tets)):
+
+    def blocks_of(s):
         grad = _D2 @ gradients[s, None]
         if tensor is not None:
             blocks = _anisotropic3d.element_blocks(tensor[s, None], grad).sum(axis=1)
@@ -66,6 +58,25 @@ def bulk_stiffness(mesh, gradients, volumes, shear, lame, tensor=None):
                       + shear[s, None, None, None, None]
                       * (direct.swapaxes(-1, -2) + dot[:, :, :, None, None] * identity))
         blocks *= volumes[s, None, None, None, None] / 4
+        return blocks
+
+    return assemble_blocks(mesh, blocks_of)
+
+
+def assemble_blocks(mesh, blocks_of):
+    """Assemble the element matrices ``blocks_of(slice)`` (t, 10, 10, 3, 3) into nodal 3x3 blocks, bounding
+    temporary storage by chunk size."""
+    tets = mesh.tets
+    incidence = sparse.csr_matrix((np.ones(tets.size, dtype=bool),
+                                   (np.repeat(np.arange(len(tets)), 10), tets.ravel())),
+                                  shape=(len(tets), mesh.num_nodes))
+    pattern = (incidence.T @ incidence).tocsr()
+    pattern.sort_indices()
+    rows = np.repeat(np.arange(mesh.num_nodes, dtype=np.int64), np.diff(pattern.indptr))
+    keys = mesh.num_nodes * rows + pattern.indices
+    data = np.zeros((len(keys), 3, 3))
+    for s in _chunks(len(tets)):
+        blocks = blocks_of(s)
         indices = tets[s, :, None] * np.int64(mesh.num_nodes) + tets[s, None, :]
         np.add.at(data, np.searchsorted(keys, indices), blocks)
     matrix = sparse.bsr_matrix((data, pattern.indices, pattern.indptr),
