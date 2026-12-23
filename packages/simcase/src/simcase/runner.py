@@ -643,6 +643,9 @@ def run(doc: Document, verbose: bool = True, *, max_nodes: int | None = None, ma
     """
     if on_event is not None and not callable(on_event):
         raise TypeError("on_event must be a callable or None")
+    if not isinstance(doc, Document):
+        raise TypeError(f"run takes a simcase.Document, not {type(doc).__name__}: read a file with "
+                        "Document.load(path), or a dict with Document.from_dict(data)")
     limits = _mesh_limits(max_nodes=max_nodes, max_triangles=max_triangles, max_input_vertices=max_input_vertices)
     doc.validate()
     kind = kind_of(doc.data)

@@ -70,7 +70,24 @@ def _folded_library_name(name: str) -> str | None:
     return found
 
 
-def _library_hints(name: str) -> list[str]:
+def _gives(name: str, keys) -> bool:
+    """Whether a kind that reads ``keys`` from the library takes ``name``: the record gives each as a constant or a
+    temperature table; a kind that reads none takes the optical records only."""
+    if not keys:
+        return not is_thermomechanical(name)
+    return all(library_constant(name, k) is not None or library_table(name, k) is not None for k in keys)
+
+
+def _same_material(name: str, keys) -> list[str]:
+    """The thermal and mechanical records named as one of an optical record's other names (``Cu``: ``copper``)
+    that give ``keys``."""
+    others = {_fold(n) for n in physmat.material(name).aliases}
+    return [n for n in physmat.thermomechanical_names() if _fold(n) in others and _gives(n, keys)]
+
+
+def _library_hints(name: str, keys=None) -> list[str]:
+    """Library names to suggest for ``name``; with ``keys`` (what the kind reads from the library), only names it
+    takes."""
     hints = []
     folded = _folded_library_name(name)
     if folded is not None:
@@ -78,15 +95,21 @@ def _library_hints(name: str) -> list[str]:
     if name.lower() == "air":
         hints += ["vacuum", "standard_air"]
     hints += difflib.get_close_matches(name, library_names(), n=2, cutoff=0.6)
-    return list(dict.fromkeys(hints))
+    hints = list(dict.fromkeys(hints))
+    if keys is None:
+        return hints
+    if folded is not None:
+        hints = list(dict.fromkeys(_same_material(folded, keys) + hints))
+    return [h for h in hints if _gives(h, keys)]
 
 
 def _ref_suggestions(names) -> tuple[Suggestion, ...]:
     return tuple(Suggestion(f"{LIBRARY_PREFIX}{n}", None, None, "1") for n in names)
 
 
-def resolve_reference(ref, local: dict, path: str, policy: str) -> tuple[tuple | None, list[Diagnostic]]:
-    """``(("local", name) or ("library", name) or None, diagnostics)`` of one reference."""
+def resolve_reference(ref, local: dict, path: str, policy: str, keys=None) -> tuple[tuple | None, list[Diagnostic]]:
+    """``(("local", name) or ("library", name) or None, diagnostics)`` of one reference. ``keys`` are the properties
+    the kind reads from the library: names are suggested only when they give them."""
     if policy not in LIBRARY_POLICIES:
         raise ValueError(f"library policy: expected one of {LIBRARY_POLICIES}, got {policy!r}")
     if not isinstance(ref, str) or not ref:
@@ -94,7 +117,7 @@ def resolve_reference(ref, local: dict, path: str, policy: str) -> tuple[tuple |
     if ref.startswith(LIBRARY_PREFIX):
         name = ref[len(LIBRARY_PREFIX):]
         if name not in library_names():
-            hints = _library_hints(name)
+            hints = _library_hints(name, keys)
             msg = f'"{ref}" is not a physmat library material; names are matched exactly, without aliases.'
             if hints:
                 msg += " Did you mean " + " or ".join(f'"{LIBRARY_PREFIX}{h}"' for h in hints) + "?"
@@ -114,8 +137,8 @@ def resolve_reference(ref, local: dict, path: str, policy: str) -> tuple[tuple |
     if ref in local:
         return ("local", ref), []
     msg = f'material "{ref}" has no record in materials; a bare name is local only.'
-    hints = [] if policy == "none" else _library_hints(ref)
-    if ref in library_names() and ref not in hints:
+    hints = [] if policy == "none" else _library_hints(ref, keys)
+    if ref in library_names() and ref not in hints and (keys is None or _gives(ref, keys)):
         hints.insert(0, ref)
     if hints and policy != "none":
         msg += " For the library material write " + " or ".join(f'"{LIBRARY_PREFIX}{h}"' for h in hints) + "."
@@ -182,8 +205,9 @@ def library_property_note(name: str, key: str) -> str:
     if is_temperature_table(name):
         return (f'"{LIBRARY_PREFIX}{name}" gives {key} as a temperature table, which this physics does not read '
                 "(steady heat reads it; it is never replaced by a constant)")
+    others = "".join(f'; "{LIBRARY_PREFIX}{n}" gives it as a constant' for n in _same_material(name, (key,))[:1])
     return (f'"{LIBRARY_PREFIX}{name}" gives {key} as a temperature model ({type(prop.value).__name__}), which '
-            "this physics does not read")
+            f"this physics does not read{others}")
 
 
 def datum_diagnostic(name: str, path: str) -> Diagnostic | None:
