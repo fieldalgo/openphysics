@@ -112,8 +112,9 @@ compared. The limit was fixed before measuring; the 3D example at 1.6 mm (0.232)
 and the 3D example at its own 0.4 mm (5.25e-3) do not.
 `W-TEMPERATURE-OUTSIDE-DATA` (at `mesh.element_size`) is raised when the temperature falls more than 1 % of its range below every
 prescribed and ambient temperature without a heat sink, or rises above them without a heat source: the mesh does not resolve a layer. The 2D
-example at 1 mm (299.84 K beside a 300 K inlet) and the 3D example at its own size (299.23 K) raise it; the 2D example at its own size
-does not. See the engine's [Limits](../galerkin/conjugate_heat.md#limits).
+example at 1 mm (299.84 K beside a 300 K inlet) and the 3D example at its own size (299.23 K) raise it. The 3D example is kept as
+an example of the warning: at 0.33 mm it takes 105 s instead of 42 s and the temperature falls to 298.87 K, so a slightly
+finer mesh does not remove it. The 2D example at its own size does not raise the warning. See the engine's [Limits](../galerkin/conjugate_heat.md#limits).
 
 `fields.npz` holds the region mesh, `temperature`, `heat_flux` and `cell_peclet_number` per element, and the
 flow on its sub-mesh: `flow_triangles` (2D) or `flow_tetrahedra` (3D), `flow_edges`, `flow_node_to_node` (each flow
