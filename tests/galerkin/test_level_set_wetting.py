@@ -1,5 +1,5 @@
-"""galerkin.level_set: Navier slip on walls and Marangoni flow with a prescribed temperature (the wetting and
-Marangoni registration's W-b and M-a gates that need no contact angle).
+"""galerkin.level_set: Navier slip on walls, Marangoni flow with a prescribed temperature and the static contact
+angle (the wetting and Marangoni registration's W-b gates; the M-a and W-a gates run in the lab study).
 
 WB0 a huge slip length gives the free-slip wall; WB1 two-fluid Couette with Navier slip on both walls holds the
 linear closed form; N2 a zero temperature derivative changes nothing; WB-I injections (the slip coefficient doubled,
@@ -105,6 +105,12 @@ def test_wetting_and_marangoni_refusals():
          "temperature must be a callback"),
         (dict(surface_tension_temperature_derivative=-10.0, reference_temperature=300.0,
               temperature=lambda x, y, t: 300.0 + x, **NEW), "sigma\\(T\\) is <= 0"),
+        (dict(contact_angle={"bottom": 1.0}), "need surface_tension_force"),
+        (dict(contact_angle={"inlet": 1.0}, **NEW), "must be a slip_walls tag"),
+        (dict(contact_angle={"bottom": 60.0}, **NEW), "looks like degrees"),
+        (dict(contact_angle={"bottom": 0.0}, **NEW), "must be in radians"),
+        (dict(contact_angle={"bottom": 1.0}, surface_tension_temperature_derivative=-1e-3, reference_temperature=300.0,
+              temperature=lambda x, y, t: 300.0 + x, **NEW), "not combined"),
     ]
     for changes, match in cases:
         with pytest.raises(ValueError, match=match):
