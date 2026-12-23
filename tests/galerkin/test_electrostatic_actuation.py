@@ -273,6 +273,11 @@ def test_stability_is_the_absence_of_negative_modes(r, cells, width):
             assert (p.unstable_modes[k] == 0) == (count[k] == 0)
             assert not p.stable[k] or p.resolved_unstable_modes[k] == 0
             assert p.resolved_unstable_modes[k] <= p.unstable_modes[k]
+    # a state is unstable for a reason that the result shows, and stable only without one
+    falling = np.append(False, np.diff(p.electric_potential) < 0)
+    reason = (p.resolved_unstable_modes > 0) | (p.short_wave_stiffness <= 0) | falling
+    reason[list(located - {None})] = True
+    assert np.array_equal(p.stable, ~reason)
 
 
 @pytest.mark.parametrize("arc_step", [0.05, pytest.param(0.02, marks=pytest.mark.slow)])
