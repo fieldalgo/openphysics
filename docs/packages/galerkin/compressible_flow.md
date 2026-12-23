@@ -421,7 +421,7 @@ Registered 2026-12-23 with amendment 1, before any code. Tests: `tests/galerkin/
 | VI1 | Free stream, M 0.5 at 30°, along a perturbed Gmsh channel, `SubsonicVelocityInflow`, `SubsonicOutflow`, slip walls, 200 steps | every primitive ≤ 1e-12 (velocities over c∞) | ≤ 1.0e-15: met |
 | VI2 | B1's channel (h = 1/400) at M 0.3 and 0.1 with the new inlet and `SubsonicOutflow`, 2,000 uniform steps; a pressure pulse of 1e-4 sent to the inlet, B1's probe | uniform to 1e-11; reflected/incident within 0.05 of +1 at both M | uniform 1.9e-14 and 4.1e-14; R 0.9996 and 0.998: met. Reported: the entropy wave's ρ'/ρ over p'/p 0.559 at M 0.3 (predicted 0.571); at M 0.1 it does not reach the probe within the run |
 | VI3 | The channel (h = 1/50) at M 0.3 from a uniform state at T∞, inlet T_b = 1.1 T∞, to 1.5 flow-throughs | behind the contact T within 1e-3 of T_b, u within 1e-3 of U; backflow count 0 | T 1.2e-14, u 2.9e-14; 0: met |
-| VI4 | Re 40 cylinder, mesh A, M 0.2 and 0.1, both forms | C_D in M² to M → 0 within 2 % of 1.7013; L_r within 3 % of 1.983 D | not run yet: the timing run on mesh B comes first (amendment 1) |
+| VI4 | Re 40 cylinder, mesh A (wall cell 0.1 D, 2,249 triangles), M 0.2 and 0.1, t = 40 D/U, both forms; the verdict with the velocity form (amendments 1 and 2) | X(0) = (4 X(0.1) − X(0.2))/3: C_D within 2 % of 1.7013; L_r within 3 % of 1.983 D | **C_D 1.8036 and 1.9256, so 1.9663 (+15.6 %): registered, not met.** L_r 2.089 and 2.047 D, so 2.034 D (+2.5 %): met. Reported below: the fluctuation, the mass-flux form, the time mean |
 | VI1b | VI1 through `SubsonicMassFluxInflow` (flux ρ∞ U along the channel) | as VI1 | ≤ 1.0e-15: met |
 | VI2b | VI2's channel with `SubsonicMassFluxInflow` at M 0.1 and 0.3 | uniform as VI2; reflected/incident within 0.05 of (1 − γM)/(1 + γM) | uniform 4.1e-14 and 2.0e-14; R 0.7530 against 0.7544 and 0.4083 against 0.4085: met |
 | VI5 | Refusals: velocity outward, along the boundary or zero; supersonic normal speed; T_b ≤ 0; text, booleans, wrong lengths, a missing argument; the vacuum case | refused before stepping; the vacuum case raised at its stage | every case: met (the vacuum case: `CompressibleFlowPositivityError` at stage 1 of step 0) |
@@ -433,8 +433,29 @@ Registered 2026-12-23 with amendment 1, before any code. Tests: `tests/galerkin/
 | Ghost (mass flux) | For random inside states: the ghost's ρ u_in against the flux, its (p, u_n) on the inside invariant with the inside entropy, ρ = p/(R T), the velocity along the direction (not registered; a check of the construction) | within 1e-12 relative | 6.7e-15: met (a check, not a gate) |
 | VI9 | Cost | VI1–VI3, VI5–VI7 ≤ 120 s per test file's default selection; each VI4 run ≤ 30 minutes alone | the default selection 13.6 s (VI2 with VI6, 285 s, VI2b, 207 s, and VI8, 43 s, are on the slow list), one thread: met; VI4 not run yet |
 
-**VI4 waits** for the choice of its judged mesh after the timing run (proposed in amendment 2: mesh A, since neither Mach number fits
-30 minutes on mesh B: 0.0253 and 0.0268 s per step alone, 2,290 and 3,320 s predicted to t = 40).
+**VI4, not met: the resonator.** The judged mesh is mesh A (amendment 2: on mesh B neither Mach number fits 30 minutes,
+0.0253 and 0.0268 s per step alone, 2,290 and 3,320 s predicted to t = 40). The four mesh A runs took 591, 890, 636
+and 920 s (the first three beside test runs, load about 2; the fourth alone). What they show:
+
+| Form | M | C_D at t = 40 | fluctuation over 30–40 D/U | fitted period (D/U) | L_r (D) | mean inlet-cell speed |
+|---|---|---|---|---|---|---|
+| velocity | 0.2 | 1.8036 | 17.1 % (1.628 to 1.936) | 5.08 | 2.089 | 0.9994 U |
+| velocity | 0.1 | 1.9256 | 21.2 % (1.635 to 2.043) | 2.45 | 2.047 | 1.0006 U |
+| mass flux | 0.2 | 1.8112 | 1.4 % | 5.15 | 2.119 | 0.9938 U |
+| mass flux | 0.1 | 1.8032 | 1.6 % | 2.45 | 2.104 | 0.9985 U |
+
+- With the velocity inlet (+1) and the pressure outlet (−1) the box rings, as amendment 1 predicted, and C_D at
+  t = 40 is one instant of an oscillation of about ±10 %. The dominant period is a third of the longest
+  quarter-wave period (15 and 7.2 D/U): the third harmonic of the resonator, not its fundamental. The draft's trigger
+  for a relaxed outlet (a period within 10 % of 15 or 7.2 D/U) therefore does not fire as written, although the
+  fluctuation is acoustic.
+- The mass-flux form (R = (1 − γM)/(1 + γM)) damps it to 1.4–1.6 %: C_D 1.8005 at M → 0 (+5.8 %), L_r 2.096 D
+  (+5.7 %). Not a verdict (amendment 1 keeps it with the velocity form); reported.
+- *Post hoc*, the velocity form's mean C_D over 30–40 D/U is 1.8369 and 1.8092, so 1.8000 at M → 0 (+5.8 %), the
+  same as the mass-flux form. So the remaining difference, about +6 %, is not the inlet: it is close to the
+  matched-inlet difference of N12 on this mesh (+4.2 %), as the draft predicted (about +4 %).
+- The low-Mach warning came at M 0.1 (both forms), not at M 0.2. No inlet backflow was counted.
+- Mesh B (study runs, not judged) follows.
 
 ## Limitations
 

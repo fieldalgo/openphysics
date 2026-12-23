@@ -348,10 +348,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "an inlet that fixes the totals is not the same flow as one that fixes the velocity"
   - **Next action:** "For drag at low Mach numbers, prescribe the same inflow in both models"
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "The compressible `SubsonicInflow` holds the free stream's total pressure"
+- **Item** ([Velocity inlet validation](../packages/galerkin/compressible_flow.md#velocity-inlet-validation)): Id: VI4; Case: Re 40 cylinder, mesh A (wall cell 0.1 D, 2,249 triangles), M 0.2 and 0.1, t = 40 D/U, both forms; the verdict with the velocity form (amendments 1 and 2); Gate: X(0) = (4 X(0.1) − X(0.2))/3: C_D within 2 % of 1.7013; L_r within 3 % of 1.983 D; Measured: **C_D 1.8036 and 1.9256, so 1.9663 (+15.6 %): registered, not met.** L_r 2.089 and 2.047 D, so 2.034 D (+2.5 %): met. Reported below: the fluctuation, the mass-flux form, the time mean
+  - **Cause:** "With the velocity inlet (+1) and the pressure outlet (−1) the box rings"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "C_D 1.8036 and 1.9256, so 1.9663 (+15.6 %): registered, not met."
 - **Item** ([Velocity inlet validation](../packages/galerkin/compressible_flow.md#velocity-inlet-validation)): Id: VI8; Case: Injected defects: (a) J+ sign flipped; (b) the temperature ignored; (c) the tangential velocity dropped; (d) the given T used for c*; (e) the direction check removed; Gate: each detected by its named gate; Measured: (a) VI2 R −0.84; (b) VI3 T error 0.091; (d) the ghost check fails; (e) the outward velocity runs: detected. **(c) registered, not met: VI1 does not see it** (deviation 1.0e-15), because its stream runs along its channel, normal to the inlet, with no tangential part. Post hoc: a free stream at 30° across the inlet with periodic sides sees it (0.26; 2.5e-16 without the defect)
   - **Cause:** "because its stream runs along its channel, normal to the inlet, with no tangential part"
   - **Next action:** not documented
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "(c) registered, not met: VI1 does not see it"
+- **Item** ([Velocity inlet validation](../packages/galerkin/compressible_flow.md#velocity-inlet-validation)): **VI4, not met: the resonator.** The judged mesh is mesh A (amendment 2: on mesh B neither Mach number fits 30 minutes, 0.0253 and 0.0268 s per step alone, 2,290 and 3,320 s predicted to t = 40). The four mesh A runs took 591, 890, 636 and 920 s (the first three beside test runs, load about 2; the fourth alone). What they show:
+  - **Cause:** "With the velocity inlet (+1) and the pressure outlet (−1) the box rings"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "VI4, not met: the resonator."
 
 ### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
 
