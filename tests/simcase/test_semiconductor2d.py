@@ -484,6 +484,7 @@ REFUSALS = {
     "contacts_share_a_node": (shared_node, "E-CONTACT-SPAN", "physics.dev.contacts.substrate.boundary"),
     "bias_lengths": (lambda: partial_contact_diode(substrate_volts=(0.0, 0.1, 0.2)), "E-BIAS-LENGTHS",
                      "physics.dev.contacts"),
+    "empty_voltage_list": (lambda: strip(1e22, 1e22, volts=[]), "E-VALUE-FORM", "physics.dev.contacts.anode.voltage"),
     "polygon": (lambda: edit(pn(), F + [0], {"name": "n_side", "type": "polygon", "material": "si",
                                              "points": [[1e-6, 0], [2e-6, 0], [2e-6, 1e-8]]}),
                "E-SHAPE", "geometry.components.dev.features[0].type"),

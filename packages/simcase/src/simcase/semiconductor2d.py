@@ -502,6 +502,9 @@ def _contacts(doc, g: Grid, regions, insulators):
                     "read", f"{at}.work_function_difference", "E-UNREAD")
         volts = c["voltage"]
         volts = [float(v) for v in volts] if isinstance(volts, (list, tuple)) else [float(volts)]
+        if not volts:
+            _refuse(f"{at}.voltage: an empty list of voltages names no bias point; write one voltage or a list of "
+                    "them", f"{at}.voltage", "E-VALUE-FORM")
         if len(volts) > 1:
             lengths[cname] = len(volts)
         # the materials next to the span: the cells on the boundary along it
