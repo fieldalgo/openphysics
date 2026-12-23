@@ -11,6 +11,12 @@ its constants (`creep_coefficient`, `creep_stress_scale`, `creep_stress_exponent
 adds a second law, and [3D creep](#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private)
 joins both to linear tetrahedra.
 
+> **Thin layers in bending are far too stiff here.** [3D creep](#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private) uses linear tetrahedra only. A cantilever ten times as long as thick, of
+> cube-shaped cells, deflects 0.22, 0.50, 0.79 and 0.90 of beam theory with 1, 2, 4 and 8 cells through its thickness; with
+> cells four times as long as thick, 4 cells through give 0.44. Use at least 8 cells through a thin layer
+> that bends (about 10 % remains there) and compare two meshes. `CreepLayerWarning` says so when a layer at least 5 times as long as thick bends with fewer; it does not change the result.
+> Layers tilted to the coordinate axes or curved are not recognized. Uniform stretching and shear are not affected.
+
 ## Constitutive law
 
 Small strain, isotropic, SI units:
@@ -344,6 +350,7 @@ reported here with its number, and it is not asserted by any test; the threshold
   hardening other than Anand's resistance, and no damage.
 - Backward Euler is first order in time. Accuracy follows the step, as the
   relaxation and cycle tests show.
+- Linear tetrahedra only in 3D: thin layers in bending need at least 8 cells through their thickness (top of the page).
 - Each element's temperature is its nodal mean.
 
 [nist]: https://www.metallurgy.nist.gov/solder/clech/Sn-Ag-Cu_SACAnalysis.htm
