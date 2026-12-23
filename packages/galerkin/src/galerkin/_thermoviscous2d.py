@@ -25,6 +25,7 @@ from .mesh import Mesh
 
 UNTAGGED = "untagged"           # the key of exterior edges on no named wall tag in the per-wall results
 CORNER_TURN = np.pi / 6         # wall edges that turn by more than this meet at a corner, not on a curve
+AXIS_TOLERANCE = 1e-12           # a node within this share of the largest r lies on the axis (as in axisymmetric_tm0)
 _HOOP_RULE = 12                 # Gauss-Duffy rule of the 1/r integrals, collapsed at the vertex of smallest r
 _REFINEMENT_STEPS = 2
 # Always on; the registered error injections of the tests turn them off, and each must break a gate.
@@ -82,11 +83,13 @@ class Boundary:
         nodes, triangles, _area, _boundary, _components, _labels = triangle_geometry(mesh)
         self.mesh, self.axisymmetric = mesh, axisymmetric
         self.p, self.t = np.asarray(nodes), np.asarray(triangles)
-        if axisymmetric and np.any(self.p[:, 0] < 0):
+        tolerance = AXIS_TOLERANCE * float(np.max(np.abs(self.p[:, 0])))
+        if axisymmetric and np.any(self.p[:, 0] < -tolerance):
             raise ValueError("coordinate_system='axisymmetric' takes (r, z) coordinates with r >= 0")
         self.space = _p2.space(mesh)
         self.n1, self.n2 = len(self.p), self.space.size
         self.coords = np.concatenate([self.p, self.p[self.space.edges].mean(axis=1)])
+        self.on_axis = axisymmetric & (self.coords[:, 0] <= tolerance)       # per P2 dof, to rounding of the mesh
         local = np.concatenate([self.t[:, [0, 1]], self.t[:, [1, 2]], self.t[:, [2, 0]]])
         owner = np.tile(np.arange(len(self.t)), 3)
         _u, inverse, counts = np.unique(np.sort(local, axis=1), axis=0, return_inverse=True, return_counts=True)
@@ -99,7 +102,7 @@ class Boundary:
         self.normal = np.column_stack([d[:, 1], -d[:, 0]]) / self.length[:, None]
         self.points = self.p[edges[:, 0], None] + _S[None, :, None] * d[:, None]
         self.measure = (_SW * self.length[:, None] * (2 * np.pi * self.points[..., 0] if axisymmetric else 1.0))
-        self.axis = axisymmetric & np.all(self.p[edges, 0] == 0.0, axis=1)
+        self.axis = np.all(self.on_axis[edges], axis=1)
         self._index = {tuple(sorted(e)): i for i, e in enumerate(edges.tolist())}
         self.kind = np.full(len(edges), "wall", dtype=object)
         self.kind[self.axis] = "axis"
@@ -415,7 +418,7 @@ def solve_full(b, gas, velocity, pressure, impedance, boundary_temperature_chang
     held_u[wall], value_u[wall] = True, 0.0
     value_u[shared] = along_wall                                             # a piston slides along the wall beside it
     if b.axisymmetric:
-        axis = b.coords[:, 0] == 0.0
+        axis = b.on_axis
         if np.any(np.abs(value_u[axis, 0]) > 1e-12 * max(np.max(np.abs(value_u)), np.finfo(float).tiny)):
             raise ValueError("prescribed_velocity gives a radial velocity on the axis r = 0")
         held_u[axis, 0], value_u[axis, 0] = True, 0.0
