@@ -145,7 +145,7 @@ export function createPhysics2dView(ctx){
  /** The tree rows the shown record's warnings name ({row: codes}), when that record was run on this document. */
  function warnedRows(){
   const rec=record(),out=new Map();
-  if(!rec||!doc||!matches(rec,doc))return out;
+  if(!rec||!doc||!matches(rec,written()))return out;
   for(const w of warningsOf(rec)){if(w.path===null)continue;const row=adapter().rowOfPath(doc,w.path);out.set(row,out.has(row)?`${out.get(row)}, ${w.code}`:w.code);}
   return out;
  }

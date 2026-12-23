@@ -13,6 +13,7 @@
 import {writtenNumber} from './workspace-number.mjs';
 import {usedMaterials} from './workspace-model3d-wave.mjs';
 import {MOISTURE,HYGROTHERMAL,isMoistureKind,moistureName} from './workspace-model3d-moisture.mjs';
+import {unitsOf,inSi} from './workspace-units.mjs';
 
 export const STRINGS=Object.freeze({
  en:Object.freeze({
@@ -128,11 +129,11 @@ export const exposureWords=(e,held)=>{const k=exposure(e?.initial_relative_humid
 
 const STRESS=[HYGROTHERMAL],BOTH=[MOISTURE,HYGROTHERMAL];
 const VALUES=Object.freeze({
- diffusion_coefficient:{kinds:BOTH,units:['m^2/s','cm^2/s'],what:'the diffusion coefficient',example:'1e-12 m^2/s',positive:true},
- saturated_moisture_concentration:{kinds:BOTH,units:['kg/m^3'],what:'the saturated concentration',example:'4 kg/m^3',positive:true},
- hygroscopic_expansion_coefficient:{kinds:STRESS,units:['m^3/kg'],what:'the swelling coefficient',example:'2e-4 m^3/kg'},
- youngs_modulus:{kinds:STRESS,units:['Pa','kPa','MPa','GPa'],what:"Young's modulus",example:'24 GPa',positive:true},
- linear_expansion_coefficient:{kinds:STRESS,units:['1/K','ppm/K'],what:'the thermal expansion coefficient',example:'10 ppm/K'}});
+ diffusion_coefficient:{kinds:BOTH,units:Object.keys(unitsOf(['diffusion_coefficient'],['m^2/s','cm^2/s'])),what:'the diffusion coefficient',example:'1e-12 m^2/s',positive:true},
+ saturated_moisture_concentration:{kinds:BOTH,units:Object.keys(unitsOf(['saturated_moisture_concentration'],[])),what:'the saturated concentration',example:'4 kg/m^3',positive:true},
+ hygroscopic_expansion_coefficient:{kinds:STRESS,units:Object.keys(unitsOf(['hygroscopic_expansion_coefficient'],[])),what:'the swelling coefficient',example:'2e-4 m^3/kg'},
+ youngs_modulus:{kinds:STRESS,units:Object.keys(unitsOf(['youngs_modulus'],['Pa','kPa','MPa','GPa'])),what:"Young's modulus",example:'24 GPa',positive:true},
+ linear_expansion_coefficient:{kinds:STRESS,units:Object.keys(unitsOf(['linear_expansion_coefficient'],['1/K','ppm/K'])),what:'the thermal expansion coefficient',example:'10 ppm/K'}});
 export const MATERIAL_LABELS=Object.freeze({diffusion_coefficient:'D',saturated_moisture_concentration:'C_sat',hygroscopic_expansion_coefficient:'β',
  youngs_modulus:'E',poisson_ratio:'ν',linear_expansion_coefficient:'α'});
 /** The materials the page shows: the listed ones, then those the geometry names. */
@@ -182,7 +183,7 @@ export function setImpermeable(doc,name,on){
 
 // ---- the times -------------------------------------------------------------------------------------
 
-const TIME_UNITS=Object.freeze({ms:1e-3,s:1,min:60,h:3600,d:86400});
+const TIME_UNITS=Object.freeze({...unitsOf(['time'],['ms','s','min','h']),d:86400});
 const clean=v=>Number(v.toPrecision(12));
 function time(raw,what,unit=null){
  const m=QNUM.exec(String(raw??''));if(!m)fail(`Enter ${what} as a number and a unit, such as 24 h.`);
@@ -257,8 +258,8 @@ export function setTemperatures(doc,temperature,stressFree){
  const {out,e}=withEntry(doc,'temperature',STRESS);
  if(empty(temperature)&&empty(stressFree)){delete e.temperature;delete e.stress_free_temperature;return out;}
  if(empty(temperature)||empty(stressFree))fail('Give the temperature and the stress-free temperature together.');
- const read=(raw,what)=>{const q=quantity(raw,['K','degC'],what,'358 K');
-  if(!(q.unit==='K'?q.value>0:q.value>-273.15))fail(`Enter ${what} above absolute zero.`);return q.text;};
+ const read=(raw,what)=>{const q=quantity(raw,Object.keys(unitsOf(['temperature','stress_free_temperature'],['K','degC'])),what,'358 K');
+  if(!(inSi(q.value,q.unit)>0))fail(`Enter ${what} above absolute zero.`);return q.text;};
  const pair=[read(temperature,'the temperature'),read(stressFree,'the stress-free temperature')];
  [e.temperature,e.stress_free_temperature]=pair;return out;
 }
