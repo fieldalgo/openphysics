@@ -492,7 +492,7 @@ def check_rigid(geo, fixed):
         cmat = modes[mine]
         if cmat.size == 0 or np.linalg.matrix_rank(cmat, tol=1e-9 * max(np.max(np.abs(cmat)), 1e-300)) < 6:
             first = int(np.flatnonzero(label == comp)[0])
-            motions = _free_motions(cmat, geo.nodes3[label == comp])
+            motions = _free_motions(_rigid_modes(points)[mine], geo.nodes3[label == comp])
             raise ValueError(f"supports leave a rigid motion of the shell free (the part containing node {first}"
                              + (f": {motions}" if motions else "") + "): "
                              "hold displacement and rotation components on enough edges or vertices")
