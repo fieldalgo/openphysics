@@ -12,7 +12,8 @@
 //  left boundary's row and the history's mark change); Over time draws three histories (flow rates, wall forces,
 //  the Newton residual) and History → from the shown instant draws fewer points, all instants as before; every field painted at two instants (|u|, u_x and p differ
 //  between them; u_y is zero by symmetry); Over time draws one series per
-//  name; a run cancelled while it solves keeps no record; Save and Open keep the run; no horizontal scroll; no
+//  name; a run cancelled while it solves keeps no record; Save at the first instant and Open keep the run and that
+//  instant (the same document reopened shows the instant shown when saved); no horizontal scroll; no
 //  console error or CSP violation.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
@@ -125,6 +126,8 @@ async function check(browser, v) {
   d.note = await page.textContent('[data-p2d-boundary-note]').catch(() => page.textContent('[data-p2d-boundaries] + p').catch(() => null));
   d.noScroll = await noScroll(page);
   await page.screenshot({path: join(out, `transient-${v.name}.png`), fullPage: true});
+  // the session is saved at the first instant: the same document reopened shows the instant shown when saved
+  await page.focus('[data-p2d-time]'); await page.keyboard.press('Home'); await settle(page, 400);
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('[data-p2d-save]')]);
   const file = join(out, `session-transient-${v.name}.json`);
   await download.saveAs(file);
@@ -154,7 +157,7 @@ async function check(browser, v) {
     d.pointsFrom.length === d.pointsAll.length && d.pointsFrom.every((n, i) => n < d.pointsAll[i]) &&
     ['speed', 'velocity_x', 'pressure'].every(f => d.fields[f].firstHash !== d.fields[f].lastHash) && d.series === 4 + 4 + 1 && d.noScroll &&
     saved.runs.length === 1 && saved.runs[0].adapter === 'flow2d' && d.reopened === 'Run 1 matches the model' &&
-    JSON.stringify(d.reopenedSlider) === JSON.stringify(['0', '49', '49']) &&
+    JSON.stringify(d.reopenedSlider) === JSON.stringify(['0', '49', '0']) &&
     d.otherExample.errors === 0 &&
     !seen.console.length && !seen.pageErrors.length && !csp.length;
   record(`B transient flow ${v.name}`, ok, {...d, console: seen.console, pageErrors: seen.pageErrors, csp});
