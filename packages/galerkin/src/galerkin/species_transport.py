@@ -30,7 +30,7 @@ accumulation; ``closure`` uses the advection term as assembled, ``int (u.grad c)
 ``integration_by_parts_defect`` is the boundary form minus the assembled one (non-zero for a velocity that
 is not exactly solenoidal, and from quadrature) and has no bound.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from collections.abc import Mapping
 import inspect
 from types import MappingProxyType
@@ -74,6 +74,10 @@ LINE_SEARCH_HALVINGS = 30
 # minimum degree on the pattern of A + A^T: the systems are structurally symmetric (FEM), and it fills about half as
 # much as SciPy's default COLAMD (nx = 128, three species: 9.2e6 against 1.7e7 entries of L + U)
 _ORDERING = "MMD_AT_PLUS_A"
+#: two concentrations of one node that differ by at most this share of the larger are the same value
+_SAME_VALUE = 1e-12
+#: inflows into one node that differ by at most this share of the larger are equal
+_SAME_INFLOW = 1e-9
 GAMMA = 2.0 - np.sqrt(2.0)
 #: the default bound of an adaptive step, as a share of the output interval it lies in (read at call time): from the
 #: initial state's small error estimate the controller grew a step over a whole interval, so a source pulse of 1 s at
@@ -218,11 +222,17 @@ class SpeciesTransportResult(ResultSurface):
     maximum_cell_peclet_number: float
     iteration_count: int
     relative_residual: float
+    #: {species: {tag: {"requested", "actual"}}} of the tags with a prescribed concentration where the velocity
+    #: enters: the advective inflow of the tag's own values and of the solution, mol/(m s)
+    prescribed_inflow: Mapping = field(default_factory=dict)
+    #: {species: {tag: {other tag: nodes}}}: the nodes of ``tag`` that hold the different value of ``other tag``
+    shared_nodes: Mapping = field(default_factory=dict)
 
     BASIS = "planar"
     UNITS = MappingProxyType({"concentration": "mol/m^3", "reaction_rate": "mol/(m^3 s)",
                               "reaction_heat_source_density": "W/m^3", "minimum_concentration": "mol/m^3",
                               "maximum_cell_peclet_number": "1", "relative_residual": "1",
+                              "prescribed_inflow": "mol/(m s)",
                               "balance": "mol/(m s) (steady) or mol/m per step (transient)"})
 
 
@@ -517,7 +527,7 @@ class _Velocity:
 class _Problem:
     def __init__(self, mesh, species, reactions, advection_velocity, temperature, prescribed_concentration,
                  inward_species_flux, mass_transfer, surface_reactions, species_source_density, stabilization,
-                 transient):
+                 transient, times=(0.0,)):
         if not isinstance(mesh, Mesh):
             raise TypeError("mesh must be a galerkin.mesh.Mesh")
         if not species or not all(isinstance(s, DilutedSpecies) for s in species):
@@ -572,12 +582,8 @@ class _Problem:
         self.source = self._source(species_source_density)
         self.edge_geometry = {}
         self._refuse_doubled_edges()
-        self.fixed = np.zeros(self.N * self.S, dtype=bool)
-        self.fixed_values = np.zeros(self.N * self.S)
-        for (i, tag), (nodes, values) in self.dirichlet.items():
-            self.fixed[i * self.N + nodes] = True
-            self.fixed_values[i * self.N + nodes] = values
-        self.free = np.flatnonzero(~self.fixed)
+        self._fix(times)
+                self.free = np.flatnonzero(~self.fixed)
         self._pattern()
 
     # -- inputs
@@ -654,6 +660,96 @@ class _Problem:
                 if values.shape != (nodes.size,) or not np.all(np.isfinite(values)):
                     raise ValueError(f"prescribed_concentration[{tag!r}][{name!r}] must give finite values")
                 out[(i, tag)] = (nodes, values)
+        return out
+
+    def _fix(self, times):
+        """The fixed dofs, their values and the tag each belongs to (``owner``, ``{dof: tag}``).
+
+        Where tags meet with different values, the node takes that of the tag through whose edges at the node the
+        most fluid enters, summed over ``times``: the inlet beside a wall carries the concentration it prescribes
+        whatever the order of the tags. Equal inflows take the larger concentration. Without inflow at the node,
+        or where two tags share edges, the tag given last sets the value."""
+        N = self.N
+        self.fixed = np.zeros(N * self.S, dtype=bool)
+        self.fixed_values = np.zeros(N * self.S)
+        given = {}                                                  # dof -> [(tag, value)] in the order given
+        for (i, tag), (nodes, values) in self.dirichlet.items():
+            self.fixed[i * N + nodes] = True
+            self.fixed_values[i * N + nodes] = values
+            for dof, value in zip((i * N + nodes).tolist(), values.tolist()):
+                given.setdefault(dof, []).append((tag, value))
+        # a node whose tags agree is counted at the first tag, sorted, so that corners are not counted twice
+        self.owner = {dof: min((tag for tag, _ in held), key=str) for dof, held in given.items()}
+        self.shared_nodes = {}
+        inflow = {}
+        for dof, held in given.items():
+            values = [v for _, v in held]
+            if len(held) == 1 or max(values) - min(values) <= _SAME_VALUE * max(map(abs, values)):
+                continue
+            tags = [tag for tag, _ in held]
+            winner = len(held) - 1
+            if not self._share_edges(tags):
+                for tag in tags:
+                    if tag not in inflow:
+                        inflow[tag] = self._node_inflow(tag, times)
+                entering = [inflow[tag].get(dof % N, 0.0) for tag in tags]
+                top = max(entering)
+                if top > 0:
+                    winner = max((k for k, q in enumerate(entering) if q >= (1 - _SAME_INFLOW) * top),
+                                 key=lambda k: values[k])
+            tag, value = held[winner]
+            self.owner[dof], self.fixed_values[dof] = tag, value
+            counts = self.shared_nodes.setdefault(self.names[dof // N], {})
+            for other, v in held:
+                if abs(v - value) > _SAME_VALUE * max(abs(v), abs(value)):
+                    of = counts.setdefault(other, {})
+                    of[tag] = of.get(tag, 0) + 1
+
+    def _share_edges(self, tags):
+        """Whether two of the tags hold a common edge (a selection laid over a side)."""
+        seen = set()
+        for tag in tags:
+            edges = np.asarray((self.mesh.boundary_edges or {}).get(tag, ()), dtype=np.int64).reshape(-1, 2)
+            keys = set(map(tuple, np.sort(edges, axis=1).tolist()))
+            if keys & seen:
+                return True
+            seen |= keys
+        return False
+
+    def _node_inflow(self, tag, times):
+        """``{node: int max(0, -u . n) phi ds}`` over the tag's edges, summed over ``times`` (once for a velocity
+        that is constant in time); an inflow below 1e-12 of the largest speed on the tag is left out."""
+        edges = np.asarray((self.mesh.boundary_edges or {}).get(tag, ()), dtype=np.int64).reshape(-1, 2)
+        if self.velocity.kind == "none" or not len(edges):
+            return {}
+        edges, pts, shape, wq, normal = self._edge_geo(tag)
+        out = np.zeros(self.N)
+        for time in times if self.velocity.kind == "callback" and self.transient else times[:1]:
+            u = self._boundary_velocity(edges, pts, shape, time)
+            entering = -_einsum("eqi,ei->eq", u, normal)
+            entering[entering <= 1e-12 * np.abs(u).max(initial=0.0)] = 0.0
+            np.add.at(out, edges.ravel(), _einsum("eq,qa,eq->ea", wq, shape, entering).ravel())
+        return {int(n): float(out[n]) for n in np.flatnonzero(out)}
+
+    def prescribed_inflow(self, c, time):
+        """``{species: {tag: {"requested", "actual"}}}``: the advective inflow ``-int c u . n ds`` through each tag
+        with a prescribed concentration where the velocity enters, of the tag's own values and of ``c``."""
+        out = {}
+        if self.velocity.kind == "none":
+            return out
+        for (i, tag), (nodes, values) in self.dirichlet.items():
+            if tag not in (self.mesh.boundary_edges or {}):
+                continue
+            edges, pts, shape, wq, normal = self._edge_geo(tag)
+            u = self._boundary_velocity(edges, pts, shape, time)
+            un = _einsum("eqi,ei->eq", u, normal)
+            if not np.any(un < -1e-12 * np.abs(u).max(initial=0.0)):
+                continue
+            asked = c[i * self.N:(i + 1) * self.N].copy()
+            actual = -float(_einsum("eq,qa,ea,eq->", wq, shape, asked[edges], un))
+            asked[nodes] = values
+            requested = -float(_einsum("eq,qa,ea,eq->", wq, shape, asked[edges], un))
+            out.setdefault(self.names[i], {})[tag] = {"requested": requested, "actual": actual}
         return out
 
     def _flux_value(self, v, label):
@@ -1185,20 +1281,10 @@ def _integral(problem, c):
     return _einsum("t,sta->s", problem.geo.area / 3.0, C[:, problem.geo.triangles])
 
 
-def _dirichlet_tags(problem):
-    """Each prescribed dof assigned to one tag (the first, sorted), so corners are not counted twice."""
-    owner = {}
-    for (i, tag) in sorted(problem.dirichlet, key=lambda k: (k[0], str(k[1]))):
-        nodes, _ = problem.dirichlet[(i, tag)]
-        for n in nodes.tolist():
-            owner.setdefault(i * problem.N + n, tag)
-    return owner
-
-
 def _balance(problem, residual, parts_list, weights, accumulation):
     """Species (and element) balance tables from all-dof residuals and per-stage integrals."""
     S, N = problem.S, problem.N
-    owner = _dirichlet_tags(problem)
+    owner = problem.owner
     combined = {k: sum(w * parts[k] for w, parts in zip(weights, parts_list))
                 for k in ("production", "source", "assembled_advection", "divergence_term")}
     tables = {}
@@ -1241,7 +1327,7 @@ def _balance(problem, residual, parts_list, weights, accumulation):
 
 # ---- results ---------------------------------------------------------------------------------------------
 
-def _state(problem, c, balance, iterations, relative, pe_max):
+def _state(problem, c, balance, iterations, relative, pe_max, time):
     S, N = problem.S, problem.N
     C = c.reshape(S, N)
     concentration = {n: C[i].copy() for i, n in enumerate(problem.names)}
@@ -1256,7 +1342,8 @@ def _state(problem, c, balance, iterations, relative, pe_max):
         reaction_heat_source_density=heat, balance=MappingProxyType(balance),
         minimum_concentration={n: float(C[i].min()) for i, n in enumerate(problem.names)},
         negative_node_count={n: int((C[i] < 0).sum()) for i, n in enumerate(problem.names)},
-        maximum_cell_peclet_number=pe_max, iteration_count=iterations, relative_residual=relative)
+        maximum_cell_peclet_number=pe_max, iteration_count=iterations, relative_residual=relative,
+        prescribed_inflow=problem.prescribed_inflow(c, time), shared_nodes=problem.shared_nodes)
 
 
 def _initial(problem, given, what):
@@ -1508,13 +1595,18 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     ``LoadResolutionWarning``; a datum that switches exactly at an output time makes that time a breakpoint; a datum
     that does not settle under halving (noise) is not cut for; a fixed run is judged at its end and warns once with
     the count of such steps. A step-floor error names the datum the probe last found unresolved.
+A node where tags prescribe different concentrations takes that of the tag through which the most fluid enters
+    beside the node (over the output times, for a velocity callback); equal inflows take the larger concentration,
+    and without inflow the tag given last. ``shared_nodes`` of a result counts these nodes and ``prescribed_inflow``
+    has the requested and the actual advective inflow of each inlet.
     """
     _refuse(time=time, relative_tolerance=relative_tolerance, concentration_tolerance=concentration_tolerance,
             time_step_limit=time_step_limit, breakpoint_times=breakpoint_times)
     transient = time is not None
+    given_times = np.asarray(time, dtype=float).ravel() if transient else np.zeros(1)
     problem = _Problem(mesh, list(species), list(reactions), advection_velocity, temperature,
                        prescribed_concentration, inward_species_flux, mass_transfer, surface_reactions,
-                       species_source_density, stabilization, transient)
+                       species_source_density, stabilization, transient, given_times[np.isfinite(given_times)])
     entering = problem.natural_inflow(0.0 if time is None else float(np.asarray(time, dtype=float).ravel()[0]))
     if entering:
         warnings.warn("advection_velocity enters through "
@@ -1574,7 +1666,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
         pe = _peclet(problem, c, 0.0) if problem.velocity.kind != "none" else 0.0
         _warn_peclet(problem, pe)
         _warn_negative(problem, [c])
-        return _state(problem, c, balance, iterations, rel, pe)
+        return _state(problem, c, balance, iterations, rel, pe, 0.0)
     times = np.asarray(time, dtype=float)
     if times.ndim != 1 or times.size < 2 or not np.all(np.isfinite(times)) or np.any(np.diff(times) <= 0):
         raise ValueError("time must be an increasing sequence of at least two finite times (s)")
@@ -1597,7 +1689,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                       f"{'it starts' if len(missing) == 1 else 'they start'} at 0 mol/m^3", MissingInitialConcentrationWarning,
                       stacklevel=2)
     c[problem.fixed] = problem.fixed_values[problem.fixed]
-    states = [_state(problem, c, {}, 0, 0.0, 0.0)]
+    states = [_state(problem, c, {}, 0, 0.0, 0.0, float(times[0]))]
     totals = None
     sizes, accepted, rejected, cut = [], 0, 0, 0
     bounds = []
@@ -1699,7 +1791,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                 totals = info["balance"] if totals is None else _add_balance(totals, info["balance"])
                 last = info
         pe = _peclet(problem, c, t) if problem.velocity.kind != "none" else 0.0
-        states.append(_state(problem, c, last["balance"], last["iterations"], last["relative"], pe))
+        states.append(_state(problem, c, last["balance"], last["iterations"], last["relative"], pe, t))
     _warn_peclet(problem, max(s.maximum_cell_peclet_number for s in states))
     _warn_negative(problem, [np.concatenate([s.concentration[n] for n in problem.names]) for s in states])
     probe.warn(time_stepping == "fixed", stacklevel=2)

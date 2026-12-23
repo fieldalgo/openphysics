@@ -1,0 +1,141 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Nodes where boundaries prescribe different concentrations: the inlet beside a wall carries what it prescribes,
+whatever the order of the tags; what two inlets lose where they meet is reported; the balance counts a node at the
+tag that set its value."""
+import itertools
+
+import numpy as np
+import pytest
+
+from galerkin import species_transport as st
+from galerkin.mesh import Mesh, rectangle_mesh
+
+D = 1e-3
+A = [st.DilutedSpecies(name="A", diffusion_coefficient=D)]
+#: inlet values on the other two sides
+OPEN = {t: {"A": st.MassTransfer(mass_transfer_coefficient=1.0, bulk_concentration=0.0)} for t in ("right", "top")}
+WALLS_FIRST = ("bottom", "top", "left")
+
+
+def solve(mesh, values, velocity, **options):
+    given = {t: {"A": v} for t, v in values.items()}
+    return st.solve_species_transport(mesh, species=A, advection_velocity=velocity, prescribed_concentration=given,
+                                      **options)
+
+
+def channel(order, velocity=(1.0, 0.0), n=8, **options):
+    values = {"left": 1.0, "bottom": 0.0, "top": 0.0}
+    return solve(rectangle_mesh(2.0, 1.0, 2 * n, n), {t: values[t] for t in order}, velocity, stabilization="supg",
+                 **options)
+
+
+def corners_agree(order=WALLS_FIRST, n=8, **options):
+    """The same channel with the walls' own data equal to the inlet's at the shared corners: nothing to decide."""
+    def wall(nodes):
+        return np.where(nodes[:, 0] == 0.0, 1.0, 0.0)
+    values = {"left": 1.0, "bottom": wall, "top": wall}
+    return solve(rectangle_mesh(2.0, 1.0, 2 * n, n), {t: values[t] for t in order}, (1.0, 0.0), stabilization="supg",
+                 **options)
+
+
+@pytest.mark.parametrize("n", [4, 8, 16])
+def test_an_inlet_beside_walls_carries_its_concentration_in_every_order(n):
+    # Newton starts from the mean of the given values, which differs here: equal to rounding
+    expected = corners_agree(n=n).concentration["A"]
+    walls_first = channel(WALLS_FIRST, n=n).concentration["A"]
+    assert np.allclose(walls_first, expected, rtol=0, atol=1e-14)
+    for order in itertools.permutations(("left", "bottom", "top")):
+        r = channel(order, n=n)
+        assert np.array_equal(r.concentration["A"], walls_first)
+        inlet = r.prescribed_inflow["A"]["left"]
+        assert inlet["requested"] == pytest.approx(1.0, rel=1e-12)          # u c H = 1 mol/(m s)
+        assert inlet["actual"] == pytest.approx(1.0, rel=1e-10)
+        assert r.balance["A"]["advective_inflow"]["left"] == pytest.approx(1.0, rel=1e-10)
+        assert r.shared_nodes == {"A": {"bottom": {"left": 1}, "top": {"left": 1}}}
+        assert set(r.prescribed_inflow["A"]) == {"left"}
+
+
+def test_a_transient_run_carries_it_at_every_time():
+    options = {"time": np.linspace(0.0, 0.5, 6), "time_stepping": "fixed", "initial_concentration": {"A": 0.0}}
+    expected = corners_agree(**options)
+    for order in itertools.permutations(("left", "bottom", "top")):
+        run = channel(order, **options)
+        for state, other in zip(run.states, expected.states, strict=True):
+            assert np.array_equal(state.concentration["A"], other.concentration["A"])
+            assert state.prescribed_inflow["A"]["left"]["actual"] == pytest.approx(1.0, rel=1e-10)
+        assert run.balance["A"]["advective_inflow"]["left"] == pytest.approx(0.5, rel=1e-10)
+
+
+def test_a_velocity_that_starts_later_is_seen():
+    """The velocity is zero at the first time: the inlet is found from the output times that follow."""
+    def ramp(x, y, t):
+        return np.stack([np.full(np.shape(x), t / 0.5), np.zeros(np.shape(x))], axis=-1)
+    times = np.linspace(0.0, 0.5, 6)
+    runs = [channel(order, ramp, time=times, time_stepping="fixed", initial_concentration={"A": 0.0})
+            for order in itertools.permutations(("left", "bottom", "top"))]
+    for run in runs:
+        for t, state in zip(times[1:], run.states[1:], strict=True):
+            assert state.prescribed_inflow["A"]["left"]["actual"] == pytest.approx(t / 0.5, rel=1e-10)
+            assert np.array_equal(state.concentration["A"], runs[0].states[list(times).index(t)].concentration["A"])
+        assert not run.states[0].prescribed_inflow
+
+
+@pytest.mark.parametrize("velocity, winner, loser, lost", [
+    ((2.0, 1.0), "left", "bottom", 1.0), ((1.0, 2.0), "bottom", "left", 1.0),
+    ((1.0, 1.0), "bottom", "left", 1.0)])                             # equal inflows: the larger concentration
+def test_two_inlets_at_a_corner_report_what_one_of_them_loses(velocity, winner, loser, lost):
+    n, values = 8, {"left": 1.0, "bottom": 3.0}
+    results = [solve(rectangle_mesh(1.0, 1.0, n, n), {t: values[t] for t in order}, velocity, stabilization="supg")
+               for order in (("left", "bottom"), ("bottom", "left"))]
+    assert np.array_equal(results[0].concentration["A"], results[1].concentration["A"])
+    speed = dict(zip(("left", "bottom"), velocity))
+    for r in results:
+        inflow = r.prescribed_inflow["A"]
+        for tag in values:
+            assert inflow[tag]["requested"] == pytest.approx(speed[tag] * values[tag], rel=1e-12)
+        assert inflow[winner]["actual"] == pytest.approx(inflow[winner]["requested"], rel=1e-10)
+        # one end node of one edge of length 1/n: u (c_winner - c_loser) h / 2
+        change = speed[loser] * (values[winner] - values[loser]) / n / 2
+        assert inflow[loser]["actual"] - inflow[loser]["requested"] == pytest.approx(change * lost, rel=1e-10)
+        assert r.shared_nodes == {"A": {loser: {winner: 1}}}
+
+
+def test_without_inflow_the_last_tag_given_sets_the_value():
+    mesh = rectangle_mesh(1.0, 1.0, 4, 4)
+    corner = int(np.flatnonzero((mesh.nodes == 0.0).all(axis=1))[0])
+    for velocity in (None, (0.0, 0.0), (-1.0, -1.0)):
+        for order in (("left", "bottom"), ("bottom", "left")):
+            values = {"left": 1.0, "bottom": 3.0}
+            r = solve(mesh, {t: values[t] for t in order}, velocity,
+                      **({} if velocity is None else {"mass_transfer": OPEN}))
+            assert r.concentration["A"][corner] == values[order[-1]]
+            assert r.shared_nodes == {"A": {order[0]: {order[1]: 1}}}
+            assert not r.prescribed_inflow
+
+
+def test_a_selection_over_a_side_is_set_by_the_last_one_given():
+    m = rectangle_mesh(1.0, 1.0, 4, 4)
+    left = np.asarray(m.boundary_edges["left"])
+    patch = left[(m.nodes[left][:, :, 1] <= 0.5).all(axis=1)]
+    mesh = Mesh(m.nodes, m.triangles, {**m.boundary, "patch": np.unique(patch)}, {**m.boundary_edges, "patch": patch})
+    nodes = np.unique(patch)
+    for order, expected in ((("left", "patch"), 2.0), (("patch", "left"), 1.0)):
+        r = solve(mesh, {t: {"left": 1.0, "patch": 2.0}[t] for t in order}, (1.0, 0.0))
+        assert np.all(r.concentration["A"][nodes] == expected)
+
+
+def test_the_balance_counts_a_corner_at_the_tag_that_set_its_value():
+    mesh = rectangle_mesh(2.0, 1.0, 16, 8)
+    r = channel(("left", "bottom", "top"))
+    residual, _jacobian, _free = st.species_transport_residual(
+        mesh, species=A, concentration={"A": r.concentration["A"]}, advection_velocity=(1.0, 0.0),
+        prescribed_concentration={"left": {"A": 1.0}, "bottom": {"A": 0.0}, "top": {"A": 0.0}}, stabilization="supg")
+    x, y = mesh.nodes.T
+    held = {"left": x == 0.0, "bottom": (y == 0.0) & (x > 0.0), "top": (y == 1.0) & (x > 0.0)}
+    inflow = r.balance["A"]["diffusive_inflow"]
+    assert set(inflow) == set(held)
+    for tag, nodes in held.items():
+        assert inflow[tag] == pytest.approx(residual[nodes].sum(), rel=1e-12)
+    terms = r.balance["A"]
+    assert abs(terms["closure"]) <= 1e-10 * max(abs(terms["assembled_advection"]), *map(abs, inflow.values()))
