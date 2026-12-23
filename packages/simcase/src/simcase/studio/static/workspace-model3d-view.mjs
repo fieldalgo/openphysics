@@ -74,7 +74,7 @@ import {waveOf,addWave,removeWave,isWaveRecord,STRINGS as WAVE_STRINGS,DRIVEN,IN
 // X1: explicit dynamics (no heat; physics.solid) and its runs, which answer one output time at a time
 import {legendOf} from './workspace-model3d-legend.mjs';
 import {EXPLICIT,explicitOf,isExplicitRecord,addExplicit,removeExplicit,explicitForm,deleteExplicit,setExplicitValue,setExplicitTimes,
- costText as explicitCostText,outputTimes,lastIndex as explicitLast,keptStep,keptText,timeLabel as explicitTimeLabel,quantitiesOf as exQuantitiesOf,
+ costText as explicitCostText,outputTimes,shownOutput,keptStep,keptText,timeLabel as explicitTimeLabel,quantitiesOf as exQuantitiesOf,
  fromRecord as exFromRecord,explicitSurface,scaleText as exScaleText,explicitValueRows,historyGraphs,warningRows as exWarningRows,stoppedBanner,
  driveText,explicitCompareRows,probeText as exProbeText,STRINGS as EX_STRINGS,MAX_POISSON} from './workspace-model3d-explicit.mjs';
 const VW=WAVE_STRINGS.en;
@@ -214,7 +214,7 @@ export function createModel3dView(ctx){
   ++request;checking=false;cadPanel.reset(runs.at(-1));cadDrafts.clear();cadResult=cadReplay;cadMessage='';cadCode=null;cadRefused=null;cancelPull?.();sketch=null;pullMode=false;lastDomain=null;
   card=from===undefined?card3dOf(document)?.id??null:from;
   stopJob();stopRun();mesh.status=null;mesh.view=null;mesh.pane='geometry';lastEstimate=null;estimateNote=null;
-  heat.records=runs.slice(-MAX_RUNS);heat.live=heat.records.map(()=>null);heat.liveValues=new Map();heat.time=new Map();heat.frames=new Map();heat.status=null;heat.failure=null;heat.shown=null;heat.cut=null;heat.probe=null;section=null;
+  heat.records=runs.slice(-MAX_RUNS);heat.live=heat.records.map(()=>null);heat.liveValues=new Map();heat.time=new Map();heat.exTime=new Map();heat.frames=new Map();heat.status=null;heat.failure=null;heat.shown=null;heat.cut=null;heat.probe=null;section=null;
   doc=JSON.parse(JSON.stringify(document));title=asTitle;history=new Model3dHistory(doc,undefined,isCadDocument(doc)?OPEN_LABEL:null);
   // a remembered route (routeMemo) is this model's only, so it goes with the rest of the previous model
   check=null;refused=null;lastGood=null;routeMemo=null;selection='geometry';face=null;hidden=new Set();drafts.clear();lastNotice=null;
@@ -837,7 +837,7 @@ export function createModel3dView(ctx){
    `${live&&r.result===DRIVEN_RECORD?`<a href="/api/model3d/runs/${esc(live)}/export/scattering.csv" download>S-parameters (CSV)</a> · `:''}<button type="button" data-m3-run-act="json">Run (JSON)</button></p>`;
  }
  // X1: explicit dynamics: its settings, the cost before the run, the run page with the output-time slider
- const exShownTime=i=>heat.exTime.has(i)?heat.exTime.get(i):explicitLast(heat.records[i]);
+ const exShownTime=i=>shownOutput(heat.exTime,i,heat.records[i]);   // B3: an index another model or run left is not this run's
  const exFieldOf=r=>{const f=heat.exField;return exQuantitiesOf(r).some(q=>q.field===f)?f:'displacement_magnitude';};
  function explicitSettings(){
   const e=explicitOf(doc),key=Object.keys(doc.physics)[0],refusedLine=check?.run?.ok===false?`<p class="m3-refused" id="m3-ex-refused">${esc(check.run.refused)}</p>`:'';
@@ -1619,7 +1619,7 @@ export function createModel3dView(ctx){
   else{heat.records.push(record);heat.live.push(id);
    while(heat.records.length>MAX_RUNS){heat.records.shift();heat.live.shift();}
    i=heat.records.length-1;}
-  heat.fresh=i;selection=`run:${i+1}`;showRun(i);heat.time.delete(i);heat.mode.delete(i);heat.step.delete(i);heat.curve.delete(i);
+  heat.fresh=i;selection=`run:${i+1}`;showRun(i);heat.time.delete(i);heat.exTime.delete(i);heat.mode.delete(i);heat.step.delete(i);heat.curve.delete(i);
   const st=stoppedOf(record);
   if(st&&heat.status)heat.status={...heat.status,stopped_text:`Run ${i+1}: ${stoppedText(st)}`};
   lastNotice={text:st?`Run ${i+1}: ${stoppedText(st)}. ${NW.stopped_note}`:isSolidRecord(record)?solidCompleteText(i,record):isTransientRecord(record)?transientCompleteText(i,record):runCompleteText(i,withExtremes(record.values,heat.liveValues.get(id))),undo:false};

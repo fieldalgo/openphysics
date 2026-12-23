@@ -14,6 +14,7 @@
 //     BALANCE with the kind's contact-step-limit sentence and the line that the warnings' absence is not accuracy;
 //  K  on that run at 300 µs coloured by |v|: a section's cut is of |v| at that time, in m/s, and its CSV is the same
 //     cut (its header names the output time and the field);
+//  R  another model opened in that page: its run shows its own last output (not the index left by the bar);
 //  P  the soft pressed block: the warning W-PENETRATION on the run page and on the contact row of the tree;
 //  L  its colour bar for the contact force is titled so and in N, never a temperature in K;
 //  X  the inverting impact: the run stops with E-SOLVE-STOPPED, nothing is kept, the banner gives the time reached
@@ -165,6 +166,14 @@ try {
         energy.graph && /W-EXPLICIT-ENERGY-BALANCE/.test(energy.warning) && /^In a contact run with this warning, lower contact_step_limit to 0\.35 or 0\.25/.test(energy.hint) && /not thereby accurate/.test(energy.absence), energy);
       await page.locator('#m3-ex-energy').scrollIntoViewIfNeeded();
       await page.screenshot({path: join(out, `energy-warning-${tag}.png`)});
+      // R (B3): another model opened in this page, its run shows its own last output, not the bar's index 60
+      await openFile(page, 'pressed.json', sessionText(pressed()));
+      await page.waitForSelector('#leave-confirm[open]', {timeout: 15000}).then(() => page.click('#leave-go')).catch(() => {});   // the bar's run is in no file
+      await checked(page);
+      await page.click('#m3-run');   // its messages may still hold the bar's "Run 1 done": wait for this run's slider
+      await page.waitForFunction(() => document.getElementById('m3-ex-slider')?.max === '40', null, {timeout: 600000}); await page.waitForTimeout(300);
+      const r = await page.$eval('#m3-ex-slider', el => ({max: el.max, value: el.value, text: el.getAttribute('aria-valuetext')})), dr = await drawn(page);
+      record(`R ${tag}: another model's run opens at its own last output`, r.max === '40' && r.value === '40' && /\(41 of 41\)$/.test(r.text || '') && !/NaN/.test(r.text || '') && dr > 0, {...r, drawn: dr});
       await clean(`C/S ${tag}`, seen, page)();
       await page.close();
     }
