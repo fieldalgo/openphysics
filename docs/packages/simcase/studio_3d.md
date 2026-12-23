@@ -165,6 +165,9 @@ the server.
 - **Answers belong to the document they were asked for.** When another document is opened first, the start of a mesh or
   a run is cancelled as soon as the server names it, and a late section, cut, probe or field is dropped. A second press of
   **Mesh** or **Run** before that starts nothing.
+- **Values as they are written.** A field takes every unit the document reader takes for its value (25 degC, 2 GHz,
+  0.4 W/(cm K)) and writes it with that unit. The lengths of the geometry take m, mm, um and nm. Applying a form in which
+  nothing was changed is no edit.
 - **Accepted values.** A value written `{"value": …, "accept": {…}}` is shown and edited as the value alone. The model
   that is sent and saved keeps the reason while the value is the accepted one: another value loses it, and Undo brings
   both back.
@@ -220,7 +223,7 @@ with *Time settings removed; Undo restores them.* Earlier runs keep their own do
 - **Times.** A range (from, to, steps) or a list, written as `study.time`
   `{"unit": "s", "values": […]}`. At most 200 times (the engine's cap), increasing.
   A document's own times may be in any unit from fs to h; **Set times** leaves them as they are when
-  the form is unchanged.
+  the form is unchanged. Times that are not equal steps stand in the list; a range typed beside them takes their place.
 - **Studio's guards**, checked before the engine's reader, by the page and by the run route in the
   same words:
   - *The study has 201 times; the 3D transient run takes at most 200 times.*
