@@ -207,7 +207,7 @@ def solver_refusal(exc, path):
 
 def meeting_potentials(held):
     """``[(first name, later name)]`` of ``{name: (points, volts)}``: the names that hold a common point at different
-    potentials, each pair in the order written. A point is anything hashable: a mesh node, or a mesh edge in 3D."""
+    potentials (or concentrations), each pair in the order written. A point is anything hashable: a mesh node, or a mesh edge in 3D."""
     names = [(name, set(points), float(volts)) for name, (points, volts) in held.items()]
     return [(a, b) for k, (b, at_b, vb) in enumerate(names) for a, at_a, va in names[:k]
             if abs(va - vb) > 1e-12 * max(abs(va), abs(vb)) and not at_a.isdisjoint(at_b)]
@@ -225,6 +225,27 @@ def warn_potential_jump(doc, path, pairs, volts, grows, results):
             "gap between them: near the corner "
             f"the {grows} grows without bound as the elements shrink, so {results} are values of this mesh, not of "
             "the problem. Leave a gap between the two boundaries, or use a value from a boundary away from the corner")
+        if not any(d.code == found.code and d.path == found.path and d.message == found.message
+                   for d in doc.diagnostics):
+            doc.diagnostics.append(found)
+
+
+def warn_concentration_jump(doc, given, results):
+    """``W-CONCENTRATION-JUMP`` where two boundaries fix a species at different concentrations and share a node.
+    ``given`` is ``{species: {boundary: (path, nodes, mol/m^3)}}``. Beside the corner the diffusive flux is D x jump /
+    (angle x distance), so what diffuses in through one boundary and out through the other (``results``) is
+    logarithmic in the element size; their sum is not. One warning per pair of boundaries; nothing is refused."""
+    from physmat.units import Diagnostic
+    pairs = {}
+    for species, held in given.items():
+        for a, b in meeting_potentials({t: (nodes, c) for t, (_path, nodes, c) in held.items()}):
+            pairs.setdefault((a, b, held[b][0]), []).append(f"{species}: {held[a][2]:.6g} and {held[b][2]:.6g} mol/m^3")
+    for (a, b, path), values in pairs.items():
+        found = Diagnostic(
+            "W-CONCENTRATION-JUMP", path,
+            f"{a!r} and {b!r} fix different concentrations ({'; '.join(values)}) and meet with no gap between them: near "
+            f"the corner the diffusive flux grows without bound as the elements shrink, so {results} are values of this "
+            "mesh, not of the problem. Their sum is not affected: use it, or leave a gap between the two boundaries")
         if not any(d.code == found.code and d.path == found.path and d.message == found.message
                    for d in doc.diagnostics):
             doc.diagnostics.append(found)
