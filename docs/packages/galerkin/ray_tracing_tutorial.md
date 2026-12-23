@@ -4,6 +4,9 @@
 
 Send parallel light through a glass rod with flat ends, watch it come to a focus, and see why the focus is not a perfect point.
 
+A **ray** is the path that light takes. The **refractive index** says how much slower light travels in a material than in vacuum: 1.0
+in air, about 1.5 in common glass. Where the index changes, rays bend. The **focus** is where they come together.
+
 **You need** `galerkin` with its `figures` extra (Matplotlib). The full run took about 1.5 s and `--quick`
 about 1.5 s, on one thread of a Linux container. From the repository root:
 
@@ -62,6 +65,15 @@ Edit one constant at the top of a copy of the script. Keep the three lengths alo
 
 A shorter or weaker rod focuses further away. With the weaker grading the rays spread less over the focus, because they stay in a
 region where the index changes little.
+
+**What can go wrong**
+
+- **A wrong gradient.** Your index function returns the index **and** its gradient, and the solver bends the rays by the gradient. It
+  does not compare the two. In a trial with the right index and a gradient of zero, all rays went straight on, without any message. Check
+  your gradient against differences of the index.
+- **Steps that are too long.** The result looks smooth and is still shifted, as the table above shows. Halve the step and compare.
+- **The rod's ends miss the mesh faces.** The index belongs to whole tetrahedra. If no mesh face lies at the end of the rod, the rod gets
+  another length.
 
 ## 4. Know the limits
 
