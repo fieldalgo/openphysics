@@ -39,6 +39,7 @@ import numpy as np
 from . import em_axisymmetric as common
 from . import results_common
 from .diagnostics import DocumentError
+from .mechanics import CLAMPS
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -262,7 +263,7 @@ def _check_boundaries(doc, h, p, path):
                               "E-DOMAIN")
     if {c for value in supports.values() for c in value} != set(COMPONENTS):
         common.refuse(f"{path}.{SUPPORTS}: the supports leave a rigid-body motion free; hold x and y somewhere, and block "
-                      "rotation", f"{path}.{SUPPORTS}")
+                      f"rotation{CLAMPS}", f"{path}.{SUPPORTS}")
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
     named = set(supports) | set(p["ground"]) | set(p.get("sliding_boundary") or [])

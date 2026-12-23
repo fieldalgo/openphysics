@@ -62,7 +62,8 @@ SIX = ("acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d,
 
 def rigid(k, motions):
     return (f"Supports leave Component 1 free to move or turn in {k} independent way{'' if k == 1 else 's'} ({motions}); "
-            "fix one face, or add rollers on three faces, normal to x, y and z.")
+            + (f"hold one face along {motions[-1]}, with a roller on a face normal to it." if k == 1 else
+               "fix one face, or add rollers on three faces, normal to x, y and z."))
 
 
 @pytest.fixture

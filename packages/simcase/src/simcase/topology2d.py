@@ -23,7 +23,7 @@ from . import em_axisymmetric as common
 from . import mechanics3d as m3
 from . import results_common
 from .diagnostics import DocumentError
-from .mechanics import COMPONENTS, PLANES, default_traction_free_03, displacement_components_03, single_study_03, \
+from .mechanics import CLAMPS, COMPONENTS, PLANES, default_traction_free_03, displacement_components_03, single_study_03, \
     vector_03
 from .registry import PhysicsKind, register
 from .topology3d import (DEFAULTS, MATERIAL_KEYS, MAXIMUM_ITERATIONS, OPTIMALITY_RESIDUAL_MEANING, check_step,
@@ -159,7 +159,7 @@ def validate_topology2d(doc) -> None:
                         "motion", at)
     if {c for components in held.values() for c in components} != set(COMPONENTS):
         _refuse(f"{path}.prescribed_displacement: constraints leave a rigid-body motion free; fix x and y somewhere, "
-                "and block rotation", f"{path}.prescribed_displacement")
+                f"and block rotation{CLAMPS}", f"{path}.prescribed_displacement")
     for tag, vector in (p.get("traction") or {}).items():
         t = vector_03(vector, f"{path}.traction.{tag}", "traction")
         for i, c in enumerate(COMPONENTS):
