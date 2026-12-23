@@ -941,6 +941,30 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The rest is the elastic Hencky tangent of the 9 × 9 bound, evaluated on every element"
   - **Next action:** "Next: a cheap upper bound for the plastic body, registered before it is used."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "1,100 s against 900 s in total"
+- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): D2; Check: Hertz impact of two equal elastic quarter balls, R = 1, approaching at 1e-3 c_0, graded toward the poles at a*/h = 4, 8 and 16; Criterion: finest: t_c within 3 % of 2.868 (m^2/(R* E*^2 V))^(1/5), 4 times the quarter peak within 5 % of 1.283 (E*^2 R* m^3 V^6)^(1/5), both errors decreasing; Measured: **registered, not met**: a*/h = 4: −35.8 % and +40.8 %; 8: −29.6 % and +41.1 %; 16: running (a study)
+  - **Cause:** "the elastic field under the contact is likely under-resolved, which stiffens it (not measured)"
+  - **Next action:** "Next: a mesh fine and uniform up to about 5 a* around the pole, graded beyond."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "a*/h = 4: −35.8 % and +40.8 %"
+- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): D4; Check: the contact patch test: two stacked blocks under a uniform pressure, started from the exact state; P_zz and the traction abs(sum of pair forces) over tributary area; Criterion: on 3 x 3 on 4 x 4, 4 x 4 on 6 x 6 and 6 x 6 on 9 x 9 cells: stress within 6 %, traction RMS within 8 %; matching meshes within 1e-6; Measured: 5.4 % and 4.3 %; **registered, not met** for the stress on 4 x 4 on 6 x 6, 6.39 % (traction 7.5 %); 4.0 % and 7.1 %; matching 3.6e-8 and 8.2e-8
+  - **Cause:** "the half-weight passes load the other side at interpolated points, which is not the exact load"
+  - **Next action:** "Next: a mortar formulation is the remedy the literature gives (Puso and Laursen 2004); it is not planned now."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "6.39 %"
+- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): D8; Check: a rigid sphere smaller than the faces (0.1 m cube, 0.05 m cells, R = 0.02 m pressed 0.02 m); Criterion: a: the force within 25 % of the node-resolved mesh (0.05/8 m cells); b: no ContactResolutionWarning; Measured: a: **registered, not met**, 2,693 N against 913 N; b: met (faces are checked; the warning is removed)
+  - **Cause:** "one face point carries the whole indentation"
+  - **Next action:** "Next: refine the faces to edges of at most half the radius, as Limits says."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "2,693 N against 913 N"
+- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): D11; Check: seven injected defects; Criterion: each caught by its criterion; Measured: five caught; **registered, not met** for (d) and (f), below
+  - **Cause:** "without the pair term the injected run's step is not cut, and at D7's instant no pair is closed, so D7 sees only the element bound"
+  - **Next action:** "Next: judge D7 at an instant with closed pairs chosen from the run, and give D3 a corner impact."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "five caught"
+- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): - Slow tests, 211 s in all: D1 66 s (budget 240 s), D6 59 s (120 s), D7 18 s (60 s); **registered, not met** for D4 with D4-g, 68 s against 30 s.
+  - **Cause:** "The D4 test relaxes five mesh pairs for 60 axial transit times each"
+  - **Next action:** "Next: fewer relaxation transits for D4 once the relaxation on its unlike meshes is measured"
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "68 s against 30 s"
+- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): - D2: **registered, not met**, the two coarser meshes 147 s and 580 s against 300 s; the finest runs as a study.
+  - **Cause:** "D2 needs thousands of steps on a mesh whose smallest cell is a*/16"
+  - **Next action:** "Next: fewer relaxation transits for D4 once the relaxation on its unlike meshes is measured; for D2, the mesh named in its note."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "147 s and 580 s against 300 s"
 
 ### [fatigue.md](../packages/galerkin/fatigue.md)
 

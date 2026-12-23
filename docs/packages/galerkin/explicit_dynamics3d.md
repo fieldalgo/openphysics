@@ -799,6 +799,129 @@ be closer; it is not planned while the estimate stays on the safe side.
     With (e) the Voce slope is off by 1.0 of itself.
   - Both are fast tests, and each fails with its injection applied.
 
+## Contact between deformable bodies
+
+Two exterior face tags of the mesh, which belong to different bodies or regions, can press against each other:
+`contact={("tag_a", "tag_b"): SurfacePair3D(friction_coefficient=0.3)}`. Rigid surfaces keep their string keys, and
+both kinds can be declared together. The method, the criteria D1 to D14 and their bounds were registered before
+the code (with an amendment from an independent review); the results below are those of the judged runs.
+
+### Use and refusals
+
+- `SurfacePair3D(*, friction_coefficient=0.0)`: Coulomb's mu between the two tags.
+- **Refused:**
+  - a tag paired with itself (self-contact is not supported), or two tags that share a node;
+  - unknown or empty tags, a key that is not a tuple of two tags, a value that is not a `SurfacePair3D`, a pair
+    declared twice (in either order);
+  - mu < 0, text and live inputs;
+  - an initial overlap deeper than 0.25 of the face's reference length (below). A shallower overlap is a first
+    detection and forms pairs; one beyond the element's height lies on the body's other side and is ignored.
+- A pair driven deeper than half its face's reference length stops the run with an `ExplicitDynamicsError` that
+  names the node, the depth and the time: the bodies passed through each other.
+- **Results:** `contact_force` holds the pair forces (each node's own and the reactions it receives),
+  `contact_energy`, `frictional_dissipated_energy` and `minimum_gap` include the pairs, and `contact_frequency`
+  (rad/s) is the pair springs' Gershgorin frequency at each output.
+
+### Method
+
+- **Two passes at half weight.** The nodes of each tag are pressed against the triangles of the other, each pass
+  with half the spring. The tags are taken in sorted order, so the order of the declaration does not change a bit.
+- **Projection.** Each node takes the closest point x_c of the nearest triangle (ties: the lowest triangle index),
+  with barycentric weights phi. The outward direction is the face normal, or on an edge or vertex the
+  angle-weighted pseudo-normal of the incident faces; the gap is that sign times |x_s - x_c| and the force acts
+  along x_s - x_c, so a frictionless pair has no moment. A node exactly on the surface takes the pseudo-normal and
+  a zero gap.
+- **Rim.** A node whose closest point is on the rim of the other tag and off its footprint gets no pair from it.
+  Within 1e-3 of the face's reference length of the rim, the gap is the signed distance to the face's plane and
+  the reaction acts at the node's projection on it (this was found while wiring: nodes on the rim of a matching
+  face switched on and off, and their gap was mostly the lateral offset, whose sign flipped across the plane;
+  on two bars meeting end on the energy error fell from 6.2e-2 to 8.5e-5 of the impact energy).
+- **Thin bodies.** A pair forms only if the node was outside the tag at the step before, or on first detection
+  within 0.25 of the face's reference length: its shortest edge, or the height of its element above it if smaller.
+  Beyond 0.5 of it the run stops by name.
+- **Springs.** k_s = kappa omega_0^2 (m/A)_min A_s / 2: A_s the node's tributary area, (m/A)_min the smallest
+  lumped mass per tributary area of both tags. The reaction phi_i k_s g n goes to the face's nodes. Coulomb
+  friction uses a stick spring of the same stiffness on the relative slip of the node against the convected point;
+  its dissipation is booked once per pair.
+- **Step.** Every step the Gershgorin bound of the formed pairs' springs is computed. A step above the element
+  estimate with it added (Weyl), or above `contact_step_limit` over it, is cut and redone from the last check; a
+  fixed `time_step` is refused by name.
+- **Search.** Every step a uniform grid (galerkin._contact_search) finds the nodes in the capture boxes of the
+  triangles over the step, inflated by the largest nodal motion, 1e-3 of the reference length and the largest
+  current penetration. The candidates per triangle stay constant with the surface size (D9-b).
+
+### Validation of contact between deformable bodies
+
+Judged at commit de35252dd with the cases of tests/galerkin/explicit_pair_contact_cases.py, one OpenBLAS thread,
+beside two or three other runs on four cores.
+
+| | Check | Criterion | Measured |
+|---|---|---|---|
+| D1 | two steel bars 0.1 m, 5 mm square, 0.01 mm apart, one at 1 m/s; 1 x 1 on 2 x 2 cells across; 20, 40, 80 cells | finest: contact time (force above half of A rho c V/2) within 1 % of 2L/c, mean stress over the middle 80 % within 0.5 % of rho c V/2, bar a within 0.01 V of rest and bar b within 1 % of V, energy ≤ 1e-3; the velocity exchange improving | −0.36 %, −0.069 %, 0.0056 V and −0.56 %, 4.0e-5; bar a at 0.0174, 0.0094, 0.0056 V |
+| D2 | Hertz impact of two equal elastic quarter balls, R = 1, approaching at 1e-3 c_0, graded toward the poles at a*/h = 4, 8 and 16 | finest: t_c within 3 % of 2.868 (m^2/(R* E*^2 V))^(1/5), 4 times the quarter peak within 5 % of 1.283 (E*^2 R* m^3 V^6)^(1/5), both errors decreasing | **registered, not met**: a*/h = 4: −35.8 % and +40.8 %; 8: −29.6 % and +41.1 %; 16: running (a study) |
+| D3 | two free cubes meeting off-centre with spin | linear momentum to 1e-12, frictionless angular momentum to 1e-10; with friction its change within the derived residual sum dt sum abs(g) abs(F_t) | 3.3e-16, 2.4e-16; 6.71e-5 within 6.88e-5 |
+| D4 | the contact patch test: two stacked blocks under a uniform pressure, started from the exact state; P_zz and the traction abs(sum of pair forces) over tributary area | on 3 x 3 on 4 x 4, 4 x 4 on 6 x 6 and 6 x 6 on 9 x 9 cells: stress within 6 %, traction RMS within 8 %; matching meshes within 1e-6 | 5.4 % and 4.3 %; **registered, not met** for the stress on 4 x 4 on 6 x 6, 6.39 % (traction 7.5 %); 4.0 % and 7.1 %; matching 3.6e-8 and 8.2e-8 |
+| D4-g | matching but graded meshes (unequal tributary areas) | stress and traction within 1e-6 | 4.9e-7 and 4.5e-7 |
+| D5 | D1 at 40 cells declared as (a, b) and (b, a) | bit-identical | identical |
+| D6 | a block sliding at 1 m/s on a block on a frictionless plane, mu = 0.3, body force 100 m/s^2 | D_f within 2 % of m_r v0^2/2; mean deceleration within 3 % of mu N/m_r; energy ≤ 1e-3; horizontal momentum | +0.33 %, −0.25 %, 4.5e-4, 1.7e-15 |
+| D7 | D1 at 40 cells mid-contact: the estimate against the finite-difference tangent with the pair springs | Δt_est ≤ Δt_true and ≥ 0.4 Δt_true; bounded at 0.99, growing at 1.01; the step used reported | 0.78; bounded, growing; used 0.19 |
+| D7-t | a plate one element thick struck by a block, both plate faces paired | no node through, no pair with the far face; driven through, a named stop | met; stopped by name at 0.017 m in a 0.02 m plate |
+| D8 | a rigid sphere smaller than the faces (0.1 m cube, 0.05 m cells, R = 0.02 m pressed 0.02 m) | a: the force within 25 % of the node-resolved mesh (0.05/8 m cells); b: no ContactResolutionWarning | a: **registered, not met**, 2,693 N against 913 N; b: met (faces are checked; the warning is removed) |
+| D9 | the search: a against brute force; b candidates per triangle from 2e3 to 1.3e5 triangles; c a static press at p/E = 0.05 | a exact; b ≤ 1.1 times; c no pair lost while penetrating, force within 1 % of p A | exact; 0.995 (9.77 to 9.72); 0 lost, −0.031 % |
+| D10 | the elastic and rigid-contact paths | bit-identical; the rigid-contact tests pass unchanged except D8's case | the digest of a contact bar and two hyperelastic cubes is unchanged; tests pass |
+| D11 | seven injected defects | each caught by its criterion | five caught; **registered, not met** for (d) and (f), below |
+| D12 | refusals | each refused with a test | refused |
+| D13 | cost | fast ≤ 60 s; slow ≤ 15 min, each gate within its budget; one step at 1e5 tetrahedra with 1e4 pair triangles ≤ 2 times the step without | see below |
+| D14 | determinism | bit-identical repeats | identical |
+
+**D4, measured.** The patch test is a stated limit of two-pass node-to-face contact: the half-weight passes load
+the other side at interpolated points, which is not the exact load. The run starts from the exact pressed state
+(p/E = 1e-8, so first Piola and Cauchy stresses agree to 1e-8): on matching meshes that state is a discrete
+equilibrium and stays at rest; on unlike meshes the damped run relaxes to its own equilibrium. Next: a mortar
+formulation is the remedy the literature gives (Puso and Laursen 2004); it is not planned now.
+
+**D8, measured.** A sphere whose radius is below twice the largest face edge is checked against the faces too (the
+closest point of each triangle, frictionless), so it no longer enters between the nodes. On two cells across, one
+face point carries the whole indentation; the coarse elements are likely far stiffer under that concentrated load
+than the resolved mesh (not measured). Next: refine the faces to edges of at most half the radius, as Limits says.
+
+**Injections (D11).** Each applied to a copy of the code in one run (studies/explicit_pair_contact3d.py):
+
+| Injected defect | Measure | Injected | Clean |
+|---|---|---|---|
+| (a) one pass at full weight | D4, 4 x 4 on 6 x 6 | stress 13.8 % | 6.39 % |
+| (b) the master reaction left out | D3-a | linear momentum 0.53 | 3.3e-16 |
+| (c) friction work booked twice | D6-a | D_f +101 % | +0.33 % |
+| (d) the pair term left out of the step bound | D7 | no pair closed at the judged instant; estimate 0.85, step used 0.75 of the true step | 0.78, 0.19 |
+| (e) no inflation of the capture boxes | D1 at 2 m/s | no contact found: the bars pass through each other | contact |
+| (f) the face normal at edges and vertices | D3-b | angular momentum 0 to rounding | 2.4e-16 |
+| (g) springs without the area weights | D4-g | traction RMS 2.0 % | 4.5e-7 |
+
+- (d) and (f) are not caught. (d): without the pair term the injected run's step is not cut, and at D7's instant no
+  pair is closed, so D7 sees only the element bound. (f): D3-b stays at rounding with it; the cubes meet face on,
+  so few closest points likely fall on edges or vertices, where the two normals differ (not measured).
+- Next: judge D7 at an instant with closed pairs chosen from the run, and give D3 a corner impact.
+
+**D2, measured.** Both errors point to a contact stiffer than Hertz's: with P_max ∝ K^(2/5) and t_c ∝ K^(−2/5),
++41 % and −30 % both mean about 2.4 times the stiffness. The theory's numbers were checked by hand (δ* = 0.00763,
+a* = 0.0618, t_c = 22.45 R/c_0), the masses of the meshed balls are 0.9 % low, and the penalty's penetration at the
+peak is about 0.4 % of δ*. The grading makes the first cell at the pole a*/h but leaves only about four cells within
+3 a*, so the elastic field under the contact is likely under-resolved, which stiffens it (not measured). Resolving it
+would take hundreds of thousands of tetrahedra per ball. Next: a mesh fine and uniform up to about 5 a* around the
+pole, graded beyond.
+
+**D13, measured.**
+- Fast tests of this piece: 29 s (the engine tests 24 s, the pair unit tests and the search kernel's 5 s).
+- Slow tests, 211 s in all: D1 66 s (budget 240 s), D6 59 s (120 s), D7 18 s (60 s); **registered, not met** for D4
+  with D4-g, 68 s against 30 s.
+- D2: **registered, not met**, the two coarser meshes 147 s and 580 s against 300 s; the finest runs as a study.
+- One step at 90,000 tetrahedra with 10,000 pair triangles: 0.187 s against 0.111 s without the pair, 1.69 times
+  (bound 2), with the pairs formed.
+- The D4 test relaxes five mesh pairs for 60 axial transit times each; D2 needs thousands of steps on a mesh whose
+  smallest cell is a*/16.
+- Next: fewer relaxation transits for D4 once the relaxation on its unlike meshes is measured; for D2, the mesh
+  named in its note.
+
 ## Speed
 
 Post hoc, after the first review:
@@ -846,8 +969,11 @@ Post hoc, after the first review:
 - **A yielding start.** An `initial_displacement` beyond yield is returned at the start: its plastic strain is
   `equivalent_plastic_strain[0]` and the books start from the returned elastic energy. The plastic work of that
   return is done before `time[0]` and is not booked.
-- **Contact** is node-to-surface penalty contact with prescribed rigid planes and spheres. There is no contact
-  between bodies, no self-contact, no triangulated or rotating surfaces, no free rigid impactor and no adhesion.
+- **Contact** is node-to-surface penalty contact with prescribed rigid planes and spheres, and two-pass
+  node-to-face penalty contact between declared pairs of face tags (deformable bodies, above). There is no
+  self-contact, no edge-to-edge contact (two crossing edges with no node inside a face pass each other without
+  force), no mortar formulation, no triangulated or rotating rigid surfaces, no free rigid impactor and no
+  adhesion. Between unlike meshes the interface traction is not exact (up to 6.4 % in the patch test, above).
   The contact pressure is nodal force over nodal area, not a continuous field. Steady frictional sliding is
   dynamically unstable in this model (above). The mean friction force is right to 1 to 3 %,
   but the local contact pressure history in long sliding is not.
