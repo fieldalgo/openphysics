@@ -8,9 +8,14 @@ galerkin.explicit_dynamics3d. The method is the registered one (registration 92b
 - **Two passes at half weight.** Each declared pair (a, b) runs a pass with the nodes of a against the
   triangles of b and one with the nodes of b against the triangles of a, each at half the spring. The pair's
   tags are taken in sorted order, so the declaration order does not change a bit of the result.
-- **Search.** Every step, the capture boxes of the master triangles over the step (inflated by the largest
-  nodal motion, 1e-3 of the shortest edge and the largest current penetration) are searched for slave nodes
-  with galerkin._contact_search; the candidates get exact closest points.
+- **Search.** The candidates of a step are the slave nodes in the capture boxes of the master triangles over the
+  step (inflated by the largest nodal motion, 1e-3 of the shortest edge and the largest current penetration);
+  they get exact closest points. The boxes are searched with galerkin._contact_search, widened by a skin of
+  SKIN of the smallest reference length of the paired tags plus the largest current penetration, and the
+  candidates of the widened boxes are kept. At the next steps they are tested again against the step's own
+  boxes, which gives exactly the pairs of a new search, as long as the step's inflation and penetration plus
+  twice the largest nodal displacement since the search stay within the widened boxes' inflation and
+  penetration; past that the boxes are searched again (the search interval of amendment 2).
 - **Projection.** For each slave node, the nearest triangle (ties: the lowest triangle index of the tag), the
   closest point x_c and its barycentric weights phi. On a face the outward direction is the face normal; on an
   edge or vertex it is the angle-weighted pseudo-normal of the incident faces. The gap is
@@ -44,6 +49,14 @@ STOP_DEPTH = 0.5
 #: a node off the rim's footprint by at most this share of the master triangle's shortest edge still pairs, so
 #: that nodes placed on the rim of a matching face do not switch on and off with rounding-size lateral motion
 RIM_TOLERANCE = 1e-3
+
+#: the skin of the search (share of the smallest reference length of the paired tags), added to the capture
+#: boxes with the largest current penetration so that a search serves several steps
+SKIN = 0.1
+#: the engine's steps take their candidates from the skin (False: a new search every step, for the gate)
+SKIN_SEARCH = True
+#: check every candidate list taken from the skin against a new search (tests)
+CHECK_SKIN = False
 
 # pair status of a slot at a step
 NONE, OUTSIDE, PAIRED, REJECTED = 0, 1, 2, 3
@@ -221,6 +234,9 @@ class PairContact:
         self.slices = [slice(int(starts[i]), int(starts[i + 1])) for i in range(len(slot_node))]
         self.shortest_reference = min(float(tags[name].frame(x)[3].min()) for name in tags)
         # the reach of the check of the initial state: the largest edge of the paired tags
+        self.searches = 0
+        self.skin_checks = 0
+        self._cache = None
         self.initial_reach = max(float(np.max(np.linalg.norm(x[t.edges[:, 0]] - x[t.edges[:, 1]], axis=1)))
                                  for t in tags.values())
 
@@ -231,9 +247,57 @@ class PairContact:
                     masters=np.zeros((s, 3), dtype=np.int64), phi=np.zeros((s, 3)), gap=np.full(s, np.inf),
                     reference=np.full(s, np.inf), penetration=np.array([float(reach)]))
 
-    def _project(self, x0, x1, penetration):
+    def _candidates(self, x0, x1, inflation, penetration, cache):
+        """Per pass i, the (triangle, slave node) pairs with the node at x1 in the triangle's capture box over
+        x0 -> x1 inflated by inflation[i] + penetration: from a new search, or (cache) from the candidates of the
+        last search's widened boxes while those contain every box of this step."""
+        c = self._cache if cache else None
+        if c is not None:
+            moved = max(float(np.max(np.linalg.norm(x0 - c["x"], axis=1))),
+                        float(np.max(np.linalg.norm(x1 - c["x"], axis=1))))
+            # a box of this step lies within the widened box of the search if its inflation and penetration and
+            # twice the largest displacement since the search (each corner and each node moved at most that) stay
+            # within the widened inflation and penetration, kept a rounding margin below it
+            if all(f + penetration + 2.0*moved <= t*(1.0 - 1e-12) for f, t in zip(inflation, c["total"])):
+                out = []
+                for i, (_, master) in enumerate(self.passes):
+                    lo, hi = boxes_of_triangles(x0, self.tags[master].tri, moved=x1, inflation=inflation[i],
+                                                penetration=penetration)
+                    box, point = c["pairs"][i]
+                    p = x1[self.node[self.slices[i]][point]]
+                    keep = np.all((p >= lo[box]) & (p <= hi[box]), axis=1)
+                    out.append((box[keep], point[keep]))
+                if CHECK_SKIN:
+                    fresh = self._candidates(x0, x1, inflation, penetration, False)
+                    self.searches -= 1
+                    for (b0, p0), (b1, p1) in zip(out, fresh):
+                        if not (np.array_equal(b0, b1) and np.array_equal(p0, p1)):
+                            raise AssertionError("the skin's candidates differ from a new search")
+                    self.skin_checks += 1
+                return out
+        self.searches += 1
+        widen = SKIN*self.shortest_reference + penetration
+        out, kept = [], []
+        for i, (_, master) in enumerate(self.passes):
+            tri = self.tags[master].tri
+            nodes = self.node[self.slices[i]]
+            lo, hi = boxes_of_triangles(x0, tri, moved=x1, inflation=inflation[i], penetration=penetration)
+            if not cache:
+                out.append(points_in_boxes(x1[nodes], lo, hi))
+                continue
+            wide = boxes_of_triangles(x0, tri, moved=x1, inflation=inflation[i] + widen, penetration=penetration)
+            box, point = points_in_boxes(x1[nodes], *wide)
+            kept.append((box, point))
+            keep = np.all((x1[nodes[point]] >= lo[box]) & (x1[nodes[point]] <= hi[box]), axis=1)
+            out.append((box[keep], point[keep]))
+        if cache:
+            self._cache = dict(x=x1.copy(), pairs=kept, total=[f + widen + penetration for f in inflation])
+        return out
+
+    def _project(self, x0, x1, penetration, cache=False):
         """Per slot at x1: nearest triangle index (-1 if none), its master nodes (S, 3), phi (S, 3), signed gap,
-        unit normal (S, 3), the master triangle's shortest edge, and whether the node is off the tag's rim."""
+        unit normal (S, 3), the master triangle's shortest edge, and whether the node is off the tag's rim.
+        cache: take the candidates from the skin of the last search (the steps of a run)."""
         s = len(self.node)
         tri_of = np.full(s, -1)
         masters = np.zeros((s, 3), dtype=np.int64)
@@ -242,14 +306,15 @@ class PairContact:
         normal = np.zeros((s, 3))
         edge = np.full(s, np.inf)
         motion = float(np.max(np.linalg.norm(x1 - x0, axis=1))) if len(x0) else 0.0
+        frames = {name: self.tags[name].frame(x1) for name in sorted({m for _, m in self.passes})}
+        inflation = [motion + 1e-3*float(frames[m][3].min()) for _, m in self.passes]
+        candidates = self._candidates(x0, x1, inflation, penetration, cache)
         for i, (slave, master) in enumerate(self.passes):
             sl = self.slices[i]
             tag = self.tags[master]
-            n_f, n_e, n_v, shortest = tag.frame(x1)
-            lo, hi = boxes_of_triangles(x0, tag.tri, moved=x1, inflation=motion + 1e-3*float(shortest.min()),
-                                        penetration=penetration)
+            n_f, n_e, n_v, shortest = frames[master]
             nodes = self.node[sl]
-            box, point = points_in_boxes(x1[nodes], lo, hi)
+            box, point = candidates[i]
             if not box.size:
                 continue
             a, b, c = x1[tag.tri[box, 0]], x1[tag.tri[box, 1]], x1[tag.tri[box, 2]]
@@ -314,15 +379,16 @@ class PairContact:
             edge[idx[keep]] = shortest[tb[keep]]
         return tri_of, masters, phi, gap, normal, edge
 
-    def step(self, u0, u1, state):
+    def step(self, u0, u1, state, cache=False):
         """The pair forces of the step u0 -> u1 (both (N, 3)) from the state of the step before.
 
         Returns the new state, the nodal force (3 N,), the contact energy, the friction dissipation of the step,
-        the smallest gap of the formed and outside pairs (inf if none) and omega_c^2 of the formed pairs.
+        the smallest gap of the formed and outside pairs (inf if none) and omega_c^2 of the formed pairs. cache
+        takes the candidates from the skin of the last search (the steps of a run; the pairs are the same).
         """
         x0 = self.nodes_ref + u0
         x1 = self.nodes_ref + u1
-        tri_of, masters, phi, gap, normal, edge = self._project(x0, x1, float(state["penetration"][0]))
+        tri_of, masters, phi, gap, normal, edge = self._project(x0, x1, float(state["penetration"][0]), cache)
         before = state["status"]
         found = tri_of >= 0
         inside = found & (gap < 0)
