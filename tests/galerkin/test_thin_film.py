@@ -49,9 +49,12 @@ def test_g2_step_bearing_is_exact():
     assert r.force / 0.1 == pytest.approx(ref.step_load(1.8, 0.7), rel=1e-10)
 
 
+@pytest.mark.parametrize("joined_at", ["smallest", "largest"])
 @pytest.mark.parametrize("eps", [0.2, 0.5, 0.8])
-def test_g3_full_sommerfeld_periodic(eps):
-    """The line at the largest gap, p = 0, lies inside a film joined at the smallest gap by periodic_tags."""
+def test_g3_full_sommerfeld_periodic(eps, joined_at):
+    """Two pieces of film joined by periodic_tags at the smallest gap, with p = 0 at the largest one, where the solution is antisymmetric; and the
+    other way round (G3b, added at the second review)."""
+    shift = 0.0 if joined_at == "smallest" else math.pi                          # the angle of the join from the smallest gap
     n = 180
     # two pieces that meet in the periodic pair: the pair is at the smallest gap, the pressure level at the largest one
     left = grid(np.linspace(-math.pi, 0, n // 2 + 1), [0.0, 0.02])
@@ -61,10 +64,10 @@ def test_g3_full_sommerfeld_periodic(eps):
                 {"start": left.boundary_edges["left"], "join a": left.boundary_edges["right"],
                  "join b": right.boundary_edges["left"] + offset, "end": right.boundary_edges["right"] + offset})
     angle = lambda p: np.where(p[:, 0] > 0.5, p[:, 0] - 1.0, p[:, 0])
-    r = tf.solve_liquid_film(mesh, gap=lambda p: C * (1 - eps * np.cos(angle(p))), dynamic_viscosity=MU,
+    r = tf.solve_liquid_film(mesh, gap=lambda p: C * (1 - eps * np.cos(angle(p) + shift)), dynamic_viscosity=MU,
                              wall_velocity={"lower": (1.0, 0.0)}, prescribed_pressure={"start": 0.0, "end": 0.0}, cavitation="none",
                              periodic_tags=("join a", "join b"))
-    t = angle(mesh.nodes)
+    t = angle(mesh.nodes) + shift
     force = tf.film_resultant(mesh, pressure=r.pressure, direction=np.column_stack([np.cos(t), np.sin(t)])) / 0.02
     assert np.hypot(*force) == pytest.approx(ref.full_sommerfeld_load(eps), rel=2e-3)
     assert abs(force[0]) < 1e-9 * abs(force[1])
@@ -342,6 +345,24 @@ def test_g9_opening_and_closing_plates_registered_not_met():
     finer_front, finer, _ = opening_plates(800)
     assert np.max(finer_front) <= 2
     assert np.max(finer) == pytest.approx(0.5 * np.max(pressure), rel=0.02)
+
+
+def test_g9b_rupture_judged_from_the_first_step():
+    """Added at the second review, after G9 had run and before this case had: centre pressure within 1 % of the edge pressure up to rupture, then
+    the front within 2 cells, with no step left out."""
+    times, supply = np.linspace(0, 0.2, 321), 0.08
+    film, centre, opened, _ = ref.opening_plates(times, supply)
+    mesh = grid(np.linspace(0, 1, 201), [0.0, 0.02])
+    r = tf.solve_transient_liquid_film(mesh, gap=lambda p, t: np.full(len(p), 1 + 0.5 * math.sin(math.pi * t) ** 2), dynamic_viscosity=1 / 12,
+                                       time=times, prescribed_pressure={"left": supply, "right": supply}, cavitation_pressure=0.0)
+    x = mesh.nodes[:, 0]
+    middle = np.flatnonzero((np.abs(x - 0.5) < 1e-9) & (mesh.nodes[:, 1] == 0))[0]
+    before = np.flatnonzero((times > 0) & (times <= opened))
+    after = np.flatnonzero(1 - 2 * film > 4 / 200)
+    assert len(before) > 50 and len(after) > 50
+    assert np.max(np.abs(r.pressure[before, middle] - centre[before])) <= 0.01 * supply
+    assert max(abs(np.min(x[r.cavitated[i]], initial=0.5) - film[i]) for i in after) <= 2 / 200
+    assert np.max(np.abs(r.balance_residual)) <= 1e-10
 
 
 # -- gas -----------------------------------------------------------------------------------------------------------

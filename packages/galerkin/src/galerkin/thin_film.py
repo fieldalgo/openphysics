@@ -636,7 +636,8 @@ def solve_liquid_film(mesh, *, gap, dynamic_viscosity, prescribed_pressure, wall
         "mass-conserving", where the change of the film fraction would be unknown: use solve_transient_liquid_film.
     periodic_tags: two edge tags, translates of each other, to join (a full journal bearing).
     mass_density: kg/m^3, used only to check film inertia and turbulence.
-    Warns (ThinFilmWarning) when the thin-film assumption fails. Raises ValueError for invalid input.
+    Warns (ThinFilmWarning) when the thin-film assumption fails, and with "none" below -101325 Pa, which takes the pressures as relative to one
+    atmosphere. Raises ValueError for invalid input.
     """
     _refuse_texts({"prescribed_pressure": prescribed_pressure, "prescribed_film_fraction": prescribed_film_fraction, "wall_velocity": wall_velocity},
                   gap=gap, dynamic_viscosity=dynamic_viscosity, cavitation_pressure=cavitation_pressure, film_gap_rate=film_gap_rate,
