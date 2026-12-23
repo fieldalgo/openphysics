@@ -6,12 +6,13 @@
 // check's refusal shown at the row its path names); runs (POST /api/physics2d/run, a child process that Cancel
 // ends), then the run's record; draws the field map on its own canvas (zoom and pan, by pointer and keyboard), the
 // arrows and streamlines of the record's vector field, the probe, the boundary table, the balance and the
-// convergence history and the record's warnings (each names the tree row of its path, which the tree marks); for a
+// convergence history and the record's warnings (each names the tree row of its path, which the tree marks; a warning
+// that names an instant is also listed at that instant); for a
 // transient run, a time slider (the last instant first) shows the fields, arrows, rows and values at an instant and
 // the history draws each boundary's series against time; labels every result out of date after an edit; saves and
 // opens sessions.
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
- makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,historiesOf,colourOf,warningsOf,
+ makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,historiesOf,colourOf,warningsOf,warningsAt,heldModel,
  instantsOf,atInstant,instantText,axisAt,progressText,historyMarkAt,streamlineWords,keptText,stoppedLines,axisOf,deformationScale,outlineOf,profileOf,marksLegend,marksOf,isolinesOf,isolineSegments,isolineText,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
 import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
@@ -251,7 +252,7 @@ export function createPhysics2dView(ctx){
  // says whether its result is the same), the export's scope and CSV table, its status words
  const live=new Set();let openedSha=null,exportScope='instant',exportTable='nodes',exportNote='';
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
-  selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),
+  selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',shownMap=null,historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),
   asking=false,   // S9: the cost confirmation is showing
   opened=0,   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
   dropping=null,   // the cancel of a run left behind by open(), which a new run waits for (one run at a time)
@@ -290,7 +291,7 @@ export function createPhysics2dView(ctx){
   numbers=records.map((_,i)=>i+1);runCount=records.length;
   openedSha=records.length?records[records.length-1].result_sha256??null:null;exportNote='';
   // nothing of another document stays: its status text (a failure's words) and its time or sweep index
-  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;selection='type';checked=null;message='';historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();
+  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;shownMap=null;visible=true;selection='type';checked=null;message='';historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();
   if(!same)instant=null;
   ctx.ui.page='Model';check();render();
  }
@@ -341,6 +342,14 @@ export function createPhysics2dView(ctx){
  const scaleOf=whole=>deform.whole===whole&&Number.isFinite(deform.s)?deform.s:deformationScale(whole);
  /** The shown record at the slider's instant (the last instant first); a record without time is itself. */
  const shownAt=rec=>{const n=instantsOf(rec);if(!n)return rec;if(instant===null||instant>=n)instant=n-1;return atInstant(rec,instant);};
+ /** The colour model of the shown map: at an instant without fields (steps.fields_at) the last shown map's colour
+  * range of the same run, field and range choice (heldModel), so the bar does not move; the zoom, the pan and the
+  * field are the view's own and stay as they were. */
+ function mapModel(whole){
+  const m=fieldModel(shownAt(whole),field,{range:colourRange});
+  if(!m.absent){shownMap={whole,model:m};return m;}
+  return heldModel(m,shownMap?.whole===whole?shownMap.model:null);
+ }
  /** The tree rows the shown record's warnings name ({row: codes}), when that record was run on this document. */
  function warnedRows(){
   const rec=record(),out=new Map();
@@ -476,8 +485,10 @@ export function createPhysics2dView(ctx){
    `<p class="note" id="p2d-view-help">${esc(W.view_help)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`;
   const table=boundaryTable(rec);
   if(table)html+=`<h3>${esc(W.boundaries)}</h3><div class="p2d-table"><table class="mag-values" data-p2d-boundaries><thead><tr>${table.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${table.rows.map((r,k)=>`<tr data-p2d-row="${esc(r[0])}"${table.marks?.[k]?.length?` class="p2d-warned" data-p2d-row-warned="${esc(table.marks[k].join('; '))}"`:''}>${r.map((v,i)=>i?`<td>${esc(v)}</td>`:`<th scope="row">${esc(v)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`+(table.note?`<p class="note" data-p2d-force-note>${esc(table.note)}</p>`:'');
-  const warnings=warningsOf(rec);
-  if(warnings.length)html+=`<h3>${esc(W.warnings)}</h3><ul class="p2d-warnings" data-p2d-warnings>${warnings.map(w=>`<li data-p2d-warning="${esc(w.code)}"><strong>${esc(w.code)}</strong> ${esc(w.message)}${w.path===null?'':` <button type="button" class="link-button" data-p2d-warning-row="${esc(adapter().rowOfPath(doc,w.path))}">${esc(words('warning_at',{path:w.path}))}</button>`}</li>`).join('')}</ul>`;
+  const warnings=warningsOf(rec),item=w=>`<li data-p2d-warning="${esc(w.code)}"><strong>${esc(w.code)}</strong> ${esc(w.message)}${w.path===null?'':` <button type="button" class="link-button" data-p2d-warning-row="${esc(adapter().rowOfPath(doc,w.path))}">${esc(words('warning_at',{path:w.path}))}</button>`}</li>`;
+  const here=warningsAt(rec);
+  if(here.length)html+=`<h3>${esc(W[`warnings_at_${axisOf(whole)}`]??W.warnings)}</h3><ul class="p2d-warnings" data-p2d-instant-warnings>${here.map(item).join('')}</ul>`;
+  if(warnings.length)html+=`<h3>${esc(W.warnings)}</h3><ul class="p2d-warnings" data-p2d-warnings>${warnings.map(item).join('')}</ul>`;
   for(const p of rec.contact?.pairs??[]){const pr=profileOf(rec,p.name);
    html+=`<h3>${esc(words('contact_profile',{pair:p.name}))}</h3><p class="note">${esc(W.profile_note)}</p>${profileSvg(pr,{units:rec.contact.units})}<p class="note" data-p2d-marks="${esc(p.name)}">${esc(marksLegend(rec,p.name))}</p>`;}
   const balance=balanceText(rec);if(balance)html+=`<p data-p2d-balance><strong>${esc(W.balance)}:</strong> ${esc(balance)}</p>`;
@@ -601,12 +612,12 @@ export function createPhysics2dView(ctx){
    if(t===undefined)return;if(box.checked)hiddenIsolines.delete(t);else hiddenIsolines.add(t);render();}));
   host.querySelectorAll('[data-p2d-warning-row]').forEach(b=>b.onclick=()=>{selection=b.dataset.p2dWarningRow;message='';render();
    requestAnimationFrame(()=>$('tree').querySelector(`[data-p2d-select="${CSS.escape(selection)}"]`)?.focus());});
-  const at=shownAt(rec),canvas=host.querySelector('[data-p2d-canvas]'),model=fieldModel(at,field,{range:colourRange});
+  const at=shownAt(rec),canvas=host.querySelector('[data-p2d-canvas]'),model=mapModel(rec);
   const unit=model.unit?` ${model.unit}`:'';   // a dimensionless field (a Peclet number) has no unit
   const top=model.zero?`0${unit}`:`${sig(model.max)}${unit}`,bottom=model.zero?`0${unit}`:`${sig(model.min)}${unit}`;   // a uniform field reads its value
   host.querySelector('[data-p2d-bar]').innerHTML=`<span data-p2d-bar-max>${esc(top)}</span><span class="shell-gradient${model.flat?' p2d-flat':''}" aria-hidden="true"></span><span data-p2d-bar-min>${esc(bottom)}</span>`;
   const rangeLine=host.querySelector('[data-p2d-range-note]');if(rangeLine){rangeLine.hidden=!model.rangeNote;rangeLine.textContent=model.rangeNote??'';}
-  const flatLine=host.querySelector('[data-p2d-flat]');if(flatLine){flatLine.hidden=!model.flat;flatLine.textContent=model.flatNote;}
+  const flatLine=host.querySelector('[data-p2d-flat]');if(flatLine){flatLine.hidden=!model.flat||!model.flatNote;flatLine.textContent=model.flatNote;}
   for(const [sel,text] of [['[data-p2d-log-note]',model.logNote],['[data-p2d-mask-note]',model.maskNote||model.noValueNote?`${model.maskNote||model.noValueNote} (grey)`:''],['[data-p2d-absent-note]',model.absentNote]]){const line=host.querySelector(sel);if(line){line.hidden=!text;line.textContent=text??'';}}
   canvas.setAttribute('aria-label',model.absent?model.absentNote:model.flat?model.flatNote:`${model.title}${model.unit?` (${model.unit})`:''} from ${sig(model.min)} to ${sig(model.max)}${unit}`);
   let view=draw(canvas,at);
@@ -661,6 +672,12 @@ export function createPhysics2dView(ctx){
   setExport({scope,table}={}){if(scope)exportScope=scope;if(table)exportTable=table;},
   document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
   selection:()=>selection,status:()=>message,edit,asking:()=>asking,instant:()=>instant,showInstant,
+  // the map as it is drawn: its field, colour range choice, zoom and pan, and its bar (the browser script and tests)
+  map(){const rec=record();if(!rec)return null;if(!field||!shownAt(rec).fields.some(f=>f.name===field))field=rec.default_field;
+   const m=mapModel(rec);return {field,range:colourRange,zoom,center:center?center.slice():null,min:m.min,max:m.max,absent:!!m.absent,held:!!m.held,rangeNote:m.rangeNote??null};},
+  showField(name){field=name;probe='';render();},
+  showRange(r){colourRange=r==='instant'?'instant':'all';render();},
+  showView(z,c){zoom=z;center=c?c.slice():null;render();},
   sessionText:()=>writePhysics2dSession(doc,records),
   streamlines:()=>lines.slice(),progress:()=>running?.progress??"",
   isolines:()=>{const rec=record();if(!rec)return [];const at=shownAt(rec);

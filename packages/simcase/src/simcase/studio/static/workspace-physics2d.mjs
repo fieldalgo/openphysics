@@ -43,6 +43,7 @@ table_chain:'Chain',table_mark:'Mark',step:'Step',below_rounding_short:'below ro
   profile_pressure:'contact pressure',probe_at:'at {x} = {xv} m, {y} = {yv} m',profile_axis:'s (m), 0 to {s}',profile_dashed:'dashed',profile_right:'right, dotted',profile_chains:'{n} chain(s)',profile_gap:'gap',profile_traction:'tangential traction',profile_chain:'chain {k} of {n}',
   mark_open:'open',mark_contact:'in contact',mark_stick:'stick',mark_slip:'slip',mark_unpaired:'unpaired',
   marks_legend:'{pair}: {counts}',profile_max:'largest contact pressure {value} {unit}',
+  warnings_at_time:'Warnings at this instant',warnings_at_sweep:'Warnings at this point',warnings_at_path:'Warnings at this step',
   fields_not_kept_time:'the fields of this instant were not kept',fields_not_kept_sweep:'the fields of this point were not kept',fields_not_kept_path:'the fields of this step were not kept',fields_not_kept_frequency:'the fields of this frequency were not kept',
   fields_at_time:'fields kept at {n} of {m} instants; the rows and values have every instant',fields_at_sweep:'fields kept at {n} of {m} points; the rows and values have every point',fields_at_path:'fields kept at {n} of {m} steps; the rows and values have every step',fields_at_frequency:'fields kept at {n} of {m} frequencies; the rows, the balance and the graph have every frequency',
   last_step_only:'{field} is given at the last step only',deformation_scale:'Deformation scale',deformed:'deformed ×{s}',
@@ -83,6 +84,7 @@ table_chain:'사슬',table_mark:'표시',step:'걸음',below_rounding_short:'반
   profile_pressure:'접촉 압력',probe_at:'{x} = {xv} m, {y} = {yv} m에서',profile_axis:'s (m), 0부터 {s}까지',profile_dashed:'점선',profile_right:'오른쪽, 점점선',profile_chains:'사슬 {n}개',profile_gap:'간격',profile_traction:'접선 견인',profile_chain:'{n}개 중 {k}번째 부분',
   mark_open:'열림',mark_contact:'접촉',mark_stick:'붙음',mark_slip:'미끄럼',mark_unpaired:'짝 없음',
   marks_legend:'{pair}: {counts}(절점 수)',profile_max:'가장 큰 접촉 압력 {value} {unit}',
+  warnings_at_time:'이 순간의 경고',warnings_at_sweep:'이 점의 경고',warnings_at_path:'이 걸음의 경고',
   fields_not_kept_time:'이 순간의 장은 남기지 않았습니다',fields_not_kept_sweep:'이 점의 장은 남기지 않았습니다',fields_not_kept_path:'이 걸음의 장은 남기지 않았습니다',fields_not_kept_frequency:'이 주파수의 장은 남기지 않았습니다',
   fields_at_time:'장은 {m}개 순간 중 {n}개만 남김; 행과 값은 모든 순간',fields_at_sweep:'장은 {m}개 점 중 {n}개만 남김; 행과 값은 모든 점',fields_at_path:'장은 {m}걸음 중 {n}걸음만 남김; 행과 값은 모든 걸음',fields_at_frequency:'장은 {m}개 주파수 중 {n}개만 남김; 행, 수지, 그래프는 모든 주파수',
   last_step_only:'{field}는 마지막 걸음에서만 주어집니다',deformation_scale:'변형 배율',deformed:'변형 ×{s}',
@@ -159,7 +161,10 @@ export function checkRecord(r,what='The record'){
  if(r.warnings!==undefined&&r.warnings!==null){
   if(!Array.isArray(r.warnings))fail(`${what}'s warnings are a list.`);
   for(const w of r.warnings)if(!isObject(w)||WARNING_KEYS.some(k=>typeof w[k]!=='string'&&!(k==='path'&&w[k]===null)))
-   fail(`${what}'s warnings each give a code, a path (or null) and a message.`);}
+   fail(`${what}'s warnings each give a code, a path (or null) and a message.`);
+  // a warning may name the instant it belongs to (instant: a whole number of the record's instants)
+  for(const w of r.warnings)if(w.instant!==undefined&&!(Number.isInteger(w.instant)&&w.instant>=0&&w.instant<Math.max(1,instantsOf(r))))
+   fail(`${what}'s warning ${w.code} names an instant that is not one of its instants.`);}
  if(r.balance&&r.balance.what!==undefined&&!['flow','energy','current','charge','force','power'].includes(r.balance.what))fail(`${what}'s balance is of flow or energy, not ${JSON.stringify(r.balance.what)}. A sweep's balance may also be of current; an electrochemistry run's of charge; a contact run's of force.`);
  for(const f of r.fields){
   if(f.colour!==undefined&&!(f.colour==='log'&&Number.isFinite(f.floor)&&f.floor>0))fail(`${what}'s field ${f.name} has a log colour scale with a floor above 0, or none.`);
@@ -730,6 +735,18 @@ export function balanceText(record){
 }
 /** The record's warnings ({code, path, message}; an older record has none): [] when there are none. */
 export const warningsOf=record=>Array.isArray(record?.warnings)?record.warnings.map(w=>({code:w.code,path:w.path??null,message:w.message})):[];
+/** The warnings that belong to the shown instant (those whose ``instant`` is its own): listed there as well as in the
+ * run's list. A record without time, or a warning that names no instant, gives none. */
+export const warningsAt=record=>Number.isInteger(record?.instant)&&Array.isArray(record?.warnings)?
+ record.warnings.filter(w=>w.instant===record.instant).map(w=>({code:w.code,path:w.path??null,message:w.message})):[];
+/** The colour model of the map shown at an instant without fields (steps.fields_at): the last shown map's colour range
+ * (``last``, a model of the same run, field and range choice), so that stepping through such an instant and back does
+ * not move the bar; nothing is drawn. Any other model is itself. */
+export function heldModel(model,last){
+ if(!model?.absent||!last||last.absent||last.name!==model.name||last.range!==model.range)return model;
+ return {...model,min:last.min,max:last.max,flat:last.flat,zero:last.zero,flatNote:'',
+  ...(last.rangeNote!==undefined?{rangeNote:last.rangeNote}:{}),...(last.log?{log:true,floor:last.floor,logNote:last.logNote}:{}),held:true};
+}
 export const valueRows=record=>(record.values||[]).map(([label,value,unit])=>[label,unit?`${shown(value)} ${unit}`:shown(value)]);
 /** The history: [[step, value]...], logarithmic when the adapter says so; or, for a transient run, series against
  * time ({x: {values, unit}, series: [{name, values}]}): each series as [[t, value]...]. */
