@@ -158,8 +158,13 @@ the default `"diagonal"` never imports PyAMG. Any other value raises `ValueError
 
 Only the preconditioner changes. With the default `direct_fallback=True`, which operators are iterated (more than 10,000 free unknowns, no
 spring interface, a reach of at most 3.5, one rigid body per supported component), the scaling, the
-correction test, the cap, the summed-iteration budget and the factorization fallback are those above,
-so a result is accepted on the same terms. Elsewhere the solve is the factorization and gives the same
+correction test, the summed-iteration budget and the factorization fallback are those above, so a result
+is accepted on the same terms. The cap is `ceil(100 n^(1/3))` but at most 2,500 iterations (three fifths
+of it, 1,500, for the first solve while the factorization can follow), and the budget is that cap times
+n / 10,000: an AMG iteration costs far more than a diagonal one, and at the diagonal's cap (5,994 at
+215,000 unknowns) a system that is not accepted took about half an hour to say so. Measured second-order
+CAD solves accepted by AMG took 204 to 680 iterations in all over two right-hand sides (18,759 to
+973,038 unknowns), so the first solve's limit is at least twice the largest. Elsewhere the solve is the factorization and gives the same
 bits as without the option. Linear and ten-node tetrahedra alike; the hierarchy is built once per
 operator and serves every right-hand side of it (the two solves of a bonded or ten-node call).
 
