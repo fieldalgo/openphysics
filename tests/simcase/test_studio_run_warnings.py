@@ -151,7 +151,7 @@ def moisture(kind) -> dict:
     if not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("the 3D page meshes with meshloom's kernel")
     from test_moisture3d_documents import package
-    doc = package(kind)
+    doc = copy.deepcopy(package(kind))              # its materials are shared between the tests
     doc["study"]["time"].pop("maximum_step", None)           # the solve's W-STEP-UNBOUNDED
     if kind == "mechanics.hygrothermal3d":
         assert put(doc, "youngs_modulus", "2e12 Pa")         # the reader's W-MAGNITUDE (diffusion alone reads no value with a range)
