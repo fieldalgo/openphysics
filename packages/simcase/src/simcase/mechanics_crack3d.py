@@ -43,6 +43,10 @@ LOADS = ("traction", "gauge_pressure")
 #: the outer radius of the default tubes: at most these parts of the smaller semi-axis (or the length), of the front's
 #: smallest radius of curvature, and of the distance to the nearest side the front does not end on
 TUBE = {"size": 0.6, "curvature": 0.85, "side": 0.9}
+#: the largest count of displacement unknowns the solve may factor when the iteration does not converge. A plate of
+#: 139,125 took 4.5 GB and 3.5 minutes on one thread; mechanics3d's bound is set on a compact cube, which costs more but
+#: converges by iteration here
+MAXIMUM_FACTORED_UNKNOWNS = 140_000
 #: K of the two default tubes may differ by this part of the largest |K| before the run warns
 TUBE_AGREEMENT = 5e-3
 #: loads are balanced along a free motion within this part of the largest nodal force sum
@@ -496,7 +500,7 @@ def solver_arguments(doc, quadratic):
     material = {key: float(record[key]) for key in MATERIAL_KEYS}
     fixed, extra = held_components(doc, quadratic)
     traction = {side: tuple(t.tolist()) for side, t in loads_by_side(p).items()}
-    small = 3 * quadratic.num_nodes <= m3.MAXIMUM_FACTORED_UNKNOWNS_P2
+    small = 3 * quadratic.num_nodes <= MAXIMUM_FACTORED_UNKNOWNS
     return (dict(prescribed_displacement=fixed, traction=traction, direct_fallback=small, **material),
             # the elements repeat along the front, so single vertices do not scatter and an average would only blur K
             dict(crack_faces=("crack_upper", "crack_lower"), integration_annulus_radii=tubes(doc),
@@ -515,9 +519,9 @@ def _solve(doc, quadratic, mesh_seconds, verbose):
         if "direct_fallback is off" in str(exc):
             count = 3 * int(quadratic.num_nodes)
             raise DocumentError(
-                f"mesh.element_size: {count:,} displacement unknowns are above {m3.MAXIMUM_FACTORED_UNKNOWNS_P2:,}, "
-                "where the elastic system is solved by iteration alone, and the iteration did not solve this model. Use a "
-                "larger mesh.element_size, symmetry planes or a smaller box; thin boxes make the iteration slow",
+                f"mesh.element_size: {count:,} displacement unknowns are above {MAXIMUM_FACTORED_UNKNOWNS:,}, "
+                "where the elastic system is solved by iteration alone, and the iteration did not solve this model. "
+                "Use a larger mesh.element_size, symmetry planes or a smaller box; thin boxes make the iteration slow",
                 path="mesh.element_size", code="E-MESH-COUNT") from exc
         raise DocumentError(f"{path}: the elastic solve failed: {exc}", path=path, code="E-CONTRACT") from exc
     if not (np.isfinite(solid.displacement).all() and np.isfinite(solid.stress).all()):

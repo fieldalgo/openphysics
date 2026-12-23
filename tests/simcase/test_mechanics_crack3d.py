@@ -58,9 +58,9 @@ def surface(a=1.0, c=1.5, t=2.5, b=4.0, height=None, h=0.15, half=True, **kwargs
                     kwargs.pop("traction", PULL), **kwargs)
 
 
-def through(h=0.025, a=0.5, width=0.2, height=2.0, **kwargs):
+def through(h=0.025, a=0.5, width=0.2, height=2.0, traction=PULL, **kwargs):
     return document(dict(shape="through", normal="z", mouth_face="x0", mouth_position=(0, 0, 0), length=a),
-                    ((0, 0, -height), (1, width, height)), h, {"y0": "roller", "y1": "roller"}, PULL, **kwargs)
+                    ((0, 0, -height), (1, width, height)), h, {"y0": "roller", "y1": "roller"}, traction, **kwargs)
 
 
 def k_of(result, row=0):
@@ -115,12 +115,12 @@ def test_the_run_is_the_engine_on_the_same_mesh():
     assert len(extra) == 3 and corner[[n for n, _ in extra]].all()        # the two slides and the turn left free
     held.update({pair: 0.0 for pair in extra})
     traction = {"z0": (0.0, 0.0, -1e6), "z1": (0.0, 0.0, 1e6)}
-    material = dict(youngs_modulus=2e11, poisson_ratio=0.3)
+    material, r = dict(youngs_modulus=2e11, poisson_ratio=0.3), 0.6 * 0.5             # the page's rule for the tubes
     solid = solve_elasticity_3d(mesh, prescribed_displacement=held, traction=traction, **material)
     front = crack_front_integrals(solid, mesh, crack_faces=("crack_upper", "crack_lower"), **material,
-                                  integration_annulus_radii=[(0.15, 0.3), (0.15, 0.225)], front_averaging_length=0.0,
+                                  integration_annulus_radii=[(r / 2, r), (r / 2, 0.75 * r)], front_averaging_length=0.0,
                                   traction=traction, body_force_density=(0.0, 0.0, 0.0))
-    assert np.abs(solid.reaction_force[[n for n, _ in extra]]).max() <= 1e-6 * 1e6 * 0.2   # they carry nothing
+    assert max(abs(solid.reaction_force[pair]) for pair in extra) <= 1e-9 * 1e6 * 0.2      # they carry nothing
     assert np.array_equal(solid.displacement, result.solid.displacement)
     for name in (*K, "j_integral", "energy_release_rate", "position"):
         assert np.array_equal(getattr(front, name), getattr(result.front, name), equal_nan=True), name
@@ -156,6 +156,14 @@ def test_a_crack_across_the_width_in_plane_strain():
     print(f"\nC4 a/b = {a}: K_I {100 * (k[0].min() - 1):.2f} to {100 * (k[0].max() - 1):.2f} %")
     assert np.abs(k - [[1.0], [0], [0]]).max() <= 0.015
     assert (result.front_end_condition[[0, -1]] == c3.END_CONDITIONS.index("symmetry_plane")).all()
+
+
+def test_shear_has_the_sign_of_the_convention():
+    """The side the normal points to moves away from the crack along its extension: K_II > 0."""
+    result = run(through(h=0.1, traction={"z1": (1.0, 0, 0), "z0": (-1.0, 0, 0), "x1": (0, 0, 1.0),
+                                          "x0": (0, 0, -1.0)}), verbose=False)
+    k = k_of(result)
+    assert (k[1] > 0).all() and np.abs(k[2]).max() <= 0.02 * k[1].max()
 
 
 @pytest.mark.slow
