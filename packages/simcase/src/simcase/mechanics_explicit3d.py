@@ -562,7 +562,8 @@ def estimate(doc, mesh, built, kwargs=None):
     dt_est = 2.0 / math.sqrt(bound + kappa * bound * pairs)
     from galerkin.explicit_dynamics3d import contact_step_cap
     beta = contact_step_limit(p)
-    omega_c, cap = contact_step_cap(bound, kappa, pairs, None if beta is None else float(beta))
+    omega_c, cap = contact_step_cap(bound, pairs, contact_penalty_factor=kappa,
+                                    contact_step_limit=None if beta is None else float(beta))
     times = np.array(output_times(doc), dtype=float)
     gaps = np.diff(times)
     if p.get("time_step") is not None:

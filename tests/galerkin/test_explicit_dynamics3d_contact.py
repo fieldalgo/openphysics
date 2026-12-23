@@ -242,10 +242,10 @@ def test_contact_step_cap_is_the_cap_the_solve_uses():
     omega_c = float(r.contact_step_product[1]/r.time_step[1])
     estimate = float(r.stable_time_step[0])               # the first estimate holds the contact term (p_max = 1)
     omega0_sq = (2.0/estimate)**2/(1.0 + 1.0*1)
-    got, cap = ed.contact_step_cap(omega0_sq, 1.0, 1)
+    got, cap = ed.contact_step_cap(omega0_sq, 1, contact_penalty_factor=1.0)
     assert got == pytest.approx(omega_c, rel=1e-12) and cap == pytest.approx(0.5/omega_c, rel=1e-12)
-    assert ed.contact_step_cap(omega0_sq, 1.0, 1, None)[1] == float("inf")
-    nan, inf = ed.contact_step_cap(omega0_sq, 1.0, 0)
+    assert ed.contact_step_cap(omega0_sq, 1, contact_penalty_factor=1.0, contact_step_limit=None)[1] == float("inf")
+    nan, inf = ed.contact_step_cap(omega0_sq, 0, contact_penalty_factor=1.0)
     assert np.isnan(nan) and inf == float("inf")
 
 
