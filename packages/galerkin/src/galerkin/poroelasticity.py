@@ -27,7 +27,9 @@ from . import _porous_common as pc
 from ._shared_edges import refuse_shared_edges
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from .mesh import Mesh
-from .porous_flow import PressureBoundary, initial_field, source_load, source_sampler
+from ._rigid_parts import free_motions_2d, separate_parts_2d, where_2d
+from .porous_flow import (PressureBoundary, initial_field, parts_without_pressure_level, source_load,
+                          source_sampler)
 
 __all__ = ["PoroelasticityResult", "solve_poroelasticity"]
 
@@ -135,6 +137,35 @@ def _check_rigid_modes(points, rows):
                          "(the system is singular); hold both shifts and the rotation")
 
 
+def _refuse_free_parts(mesh, vector, rows):
+    """Every part needs its own hold: a separate part, or one that meets the rest at a single node, moves without a force."""
+    part = separate_parts_2d(mesh.triangles, len(mesh.nodes))
+    rows = np.asarray(rows, dtype=np.int64)
+    owner = np.empty(vector.size, dtype=np.int64)
+    owner[vector.cells] = np.arange(len(vector.cells))[:, None]
+    free = free_motions_2d(mesh.nodes, mesh.triangles, part, (vector.points[rows // 2], rows % 2, owner[rows // 2]))
+    if free:
+        first = min(free)
+        more = f" (and of {len(free) - 1} more)" if len(free) > 1 else ""
+        raise ValueError(f"prescribed_displacement leaves {free[first]} rigid motion{'s' if free[first] > 1 else ''} free in "
+                         f"{where_2d(mesh, part == first)}{more} (the system is singular): hold both shifts and the rotation of every "
+                         "separate part, and of every part that meets the rest only at a point")
+
+
+def _refuse_parts_without_pressure_level(mesh, pressure, flow, mech, coupling, storage):
+    """A separate part needs a prescribed pressure, storage, or a skeleton that a uniform pressure would move."""
+    loose, part = parts_without_pressure_level(mesh, pressure, flow.rows.entries, storage)
+    movable = np.ones(coupling.shape[0], dtype=bool)
+    movable[list(mech.rows.entries)] = False
+    for number in loose.tolist():
+        inside = np.zeros(pressure.size)
+        inside[pressure.cells[part == number]] = 1.0
+        if np.abs(coupling @ inside)[movable].max(initial=0.0) <= 1e-10 * (abs(coupling) @ inside).max():
+            raise ValueError(f"nothing sets the pressure level of {where_2d(mesh, part == number)}: prescribe a pressure on one of "
+                             "its tags (prescribed_pore_pressure), give it a storage_coefficient above 0, or leave part of "
+                             "its boundary free to move where biot_coefficient is above 0")
+
+
 class _Mechanics:
     """Prescribed displacement rows, tractions and the body force."""
 
@@ -167,6 +198,7 @@ class _Mechanics:
                 self.rows.put(2 * dof + component, fn, scalar.points[dof], f"({tag!r}, {component})",
                               f"{tag}")
         _check_rigid_modes(scalar.points, list(self.rows.tags))
+        _refuse_free_parts(mesh, scalar, list(self.rows.tags))
         self.tractions = {}
         shapes = pc.edge_shapes(2)
         for tag, value in traction.items():
@@ -258,8 +290,8 @@ def solve_poroelasticity(mesh, *, youngs_modulus, poisson_ratio, biot_coefficien
         fluid_source_density: 1/s, scalar, region table or callback (t) or (points, t); fluid_mass_density with
         gravitational_acceleration ((2,) m/s^2): the gravity part of the Darcy flux (the body force is separate).
     plane: "strain" only (plane stress and axisymmetric forms are refused).
-    Raises ValueError for invalid input or a singular step (for example no displacement support, or S = 0 with no
-    prescribed pressure and no drainage).
+    Raises ValueError for invalid input or a singular step: a part of the mesh that can move as a rigid
+    body, or S = 0 in a separate part with no prescribed pressure and no skeleton that can move.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("biot_coefficient", biot_coefficient), ("storage_coefficient", storage_coefficient),
@@ -305,6 +337,7 @@ def solve_poroelasticity(mesh, *, youngs_modulus, poisson_ratio, biot_coefficien
     div = B[..., 0, :] + B[..., 1, :]
     C = pc.assemble(udof, pressure.cells,
                     np.einsum("t,tq,tqi,qj->tij", alpha, vector.wq, div, pressure.values), (nu_dof, np_dof))
+    _refuse_parts_without_pressure_level(mesh, pressure, flow, mech, C, S)
     Ms = pc.mass(pressure, S)
     H = pc.diffusion(pressure, mob)
     gravity_rhs = pc.gravity_load(pressure, mob, rho_g)
