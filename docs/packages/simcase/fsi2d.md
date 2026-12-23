@@ -41,7 +41,7 @@ names the solid regions, and every other material region is fluid.
 ```
 
 This is `examples/simcase/fsi_flap_steady.json`. It takes about 3 s on one thread: 1,659 fluid and 84 solid
-triangles, and 7 coupling iterations. The tip moves 15.5 mm downstream.
+triangles, and 8 coupling iterations. The tip moves 15.8 mm downstream.
 
 `examples/simcase/fsi_flap_startup.json` is the same flap with the solid's density (10 kg/m³), as
 `fsi.transient2d`. Its inflow rises from rest to 0.1 m/s over 0.2 s, by a time table, and the run takes 20 steps of
@@ -68,9 +68,9 @@ It raises `W-FSI-INTERFACE-POWER` (see [the interface-power check](#the-interfac
   - a missing property is `E-PROPERTY-MISSING`; nothing is guessed.
 - **Fluid boundaries:** `prescribed_velocity {name: vector}`. In `fsi.transient2d` a component may be a time table, in
   the form of the [transient flow kinds](transient_flow.md). A point that two names hold takes the value of the name
-  written first. So the order of `left` and `top` still decides their shared corner: with the walls written before the
-  inlet, as in the examples, both inlet corners take the walls' zero, and the inflow is a little lower than U H: on n
-  P2 edges it is (1 − 1/(3n)) U H, 28/30 of U H with 5 inlet edges. Where a prescribed velocity meets the solid, the
+  written first. With the walls written before the inlet, as in the examples, both inlet corners take the walls'
+  zero. The points beside them carry what the corners lose, so the inflow is U H at every time, in both types, as in
+  the [flow kinds](transient_flow.md). Where a prescribed velocity meets the solid, the
   interface's no-slip value wins (a clamped corner does not move), so a flexible wall may start at an inlet side; the
   summary counts these points under `interface`. In `fsi.transient2d` such a point that the solid can move is refused
   (`E-CONTRACT` at `prescribed_velocity.<name>`): clamp the solid there. Every other fluid edge is stress free. The
@@ -194,17 +194,17 @@ discrete momentum residual on the interface degrees of freedom, and compares it 
 agree to 1.6e-16 of the largest.
 
 Until the engine's interface transfer is fixed, a smaller time step can make a run worse. On the flap it did not
-(halving the step lowered E from 4.75e-3 to 2.11e-3), but do not take a smaller step as a check by itself.
+(halving the step lowered E from 4.76e-3 to 2.11e-3), but do not take a smaller step as a check by itself.
 
 What it measured (2026-12-23, one thread, post hoc):
 
 | Run | E | Warns |
 |---|---|---|
-| `fsi_flap_startup.json` (20 steps) | 4.75e-3 | no |
-| the same, `spectral_radius` 0.8 | 4.67e-3 | no |
+| `fsi_flap_startup.json` (20 steps) | 4.76e-3 | no |
+| the same, `spectral_radius` 0.8 | 4.68e-3 | no |
 | the same, `consistent_start` true | 4.79e-3 | no |
-| the same, both | 4.90e-3 | no |
-| the same, `relative_tolerance` 1e-9 | 4.75e-3 | no |
+| the same, both | 4.91e-3 | no |
+| the same, `relative_tolerance` 1e-9 | 4.76e-3 | no |
 | the same, half the time step (40 steps) | 2.11e-3 | no |
 | the same, `relative_tolerance` 1e-2 | 0.21 | yes |
 | K3's plate cavity (below) | 1.16e-2 | no |
