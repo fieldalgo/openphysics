@@ -26,6 +26,9 @@ makes a ``flow`` block's corner split and flow solve, so the record's mesh is th
   evenly spaced, the first and the last included). The history is each species' total amount Σ wᵢ cᵢ (mol per metre
   of depth; wᵢ the lumped nodal area, a third of each triangle's area at each of its vertices) at every study time.
 
+``PROGRESS``: ``solve(document, meshed, progress)`` passes the shell's callback to the kind's solve, called after each
+accepted step of a study in time with the time reached and the step counts; ``end_time`` gives the study's last time.
+
 ``check_extra`` estimates the triangles (4 A / h², A the domain's area) and the time: steady, seconds per triangle
 (one thread, fitted on the shipped tube and channel); in time, the per-step cost times the requested intervals, the
 fast end: the adaptive steps decide the time, which no estimate bounds before the run. ``bound`` refuses, after
@@ -61,6 +64,8 @@ SECONDS_PER_TRIANGLE_FLOW = 1e-3
 SECONDS_PER_TRIANGLE_STEP = 6e-5
 FIELD_UNIT = "mol/m³"
 SEP = " · "
+#: the shell's progress channel: ``solve`` takes ``progress`` and ``end_time`` gives the run's end
+PROGRESS = True
 
 
 def read(doc: dict) -> Document:
@@ -77,8 +82,15 @@ def triangles(meshed) -> int:
     return int(len(meshed[0].triangles))
 
 
-def solve(document, meshed):
-    return simcase.solve_species_transport2d(document, meshed)
+def solve(document, meshed, progress=None):
+    """The kind's solve on its mesh; ``progress(t, accepted, rejected)`` (optional, a study in time) is called after
+    each accepted step, reading only."""
+    return simcase.solve_species_transport2d(document, meshed, progress=progress)
+
+
+def end_time(document):
+    """The last study time (s) of a study in time; None when steady (for the shell's progress words)."""
+    return float(_times(document)[-1]) if _transient(document) else None
 
 
 def _entry(document):
