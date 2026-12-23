@@ -43,3 +43,14 @@ def test_studio_refusal_skips_types_that_are_not_names_and_keeps_its_words():
     tree["physics"]["d"] = {"type": "em.cavity3d"}
     assert multiphysics_api.studio_refusal(tree) == ("Studio runs heat transfer and optical modes in a multiphysics model; "
                                                     "this model also has em.cavity3d. Run it with simcase run.")
+    one = {"physics": {"d": {"type": "em.cavity3d"}}}
+    assert multiphysics_api.studio_refusal(one) == "This workspace does not run em.cavity3d documents. Run it with simcase run."
+
+
+def test_studio_refusal_names_classic_studio_where_it_runs_the_document():
+    from simcase import examples
+    from simcase.studio import multiphysics_api
+    classic = {name for name, tree in examples.EXAMPLES.items()
+               if "classic Studio" in (multiphysics_api.studio_refusal(tree) or "")}
+    assert classic == {"joule_temperature_regions", "transient_thermal_uniform", "transient_thermal_boundary",
+                       "transient_thermal_regions"}
