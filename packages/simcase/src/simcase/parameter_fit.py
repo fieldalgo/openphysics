@@ -1077,8 +1077,12 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
     # the Gauss-Newton step from the optimum, the parameters at a bound held: a search that stopped early leaves
     # a step that is not small against the standard errors
     step = np.linalg.lstsq(J[:, free] / norms[free], -r, rcond=None)[0] / norms[free]
-    worst = max(range(len(free)), key=lambda a: abs(step[a]) / math.sqrt(cov[a, a]) if cov[a, a] > 0 else 0.0)
-    if cov[worst, worst] > 0 and abs(step[worst]) > CONVERGED_STEP * math.sqrt(cov[worst, worst]):
+    # a step is small when it is within 0.1 standard error, or within the difference step (the output-noise level):
+    # with exact data every standard error is about 0
+    allowed = [max(CONVERGED_STEP * math.sqrt(max(cov[a, a], 0.0)), jac["step"] * ranges[free[a]])
+               for a in range(len(free))]
+    worst = max(range(len(free)), key=lambda a: abs(step[a]) / allowed[a] if allowed[a] > 0 else 0.0)
+    if abs(step[worst]) > allowed[worst] and cov[worst, worst] > 0:
         out["stopped_early"] = (f"the search stopped before the optimum: the Gauss-Newton step there is "
                                 f"{abs(step[worst]) / math.sqrt(cov[worst, worst]):.3g} standard errors of "
                                 f"{names[free[worst]]}")
