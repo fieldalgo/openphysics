@@ -688,12 +688,15 @@ def contact_step_rate(name, kappa=1.0, ratio=1.01, steps=5000, ramp_steps=1500):
         gap = mesh.nodes[x0, 0] + u.reshape(-1, 3)[x0, 0]
         record.append((abs(float(phi @ (m*v[free]))), bool(np.all(gap < 0))))
 
-    ed._solve(mesh, youngs_modulus=E, poisson_ratio=nu, mass_density=rho, time=np.arange(0, steps + 1, 50)*dt,
-              initial_velocity=np.zeros((body.n, 3)),
-              prescribed_displacement={(int(k), c): 0.0 for k in xl for c in (1, 2)},
-              body_force_density=lambda points, t: np.array([push*float(smoothstep(t/ramp)), 0.0, 0.0]),
-              contact={"x0": ed.RigidPlane3D([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])}, contact_penalty_factor=kappa,
-              time_step=dt, check_step=False, _hook=hook)
+    try:
+        ed._solve(mesh, youngs_modulus=E, poisson_ratio=nu, mass_density=rho, time=np.arange(0, steps + 1, 50)*dt,
+                  initial_velocity=np.zeros((body.n, 3)),
+                  prescribed_displacement={(int(k), c): 0.0 for k in xl for c in (1, 2)},
+                  body_force_density=lambda points, t: np.array([push*float(smoothstep(t/ramp)), 0.0, 0.0]),
+                  contact={"x0": ed.RigidPlane3D([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])}, contact_penalty_factor=kappa,
+                  time_step=dt, check_step=False, _hook=hook)
+    except ed.ExplicitDynamicsError:
+        pass   # above the limit the run may end in an inverted element, after a number of steps that rounding decides
     a = np.array([r[0] for r in record])
     closed = np.array([r[1] for r in record])
     n = np.arange(len(a))
