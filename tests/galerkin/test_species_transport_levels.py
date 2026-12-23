@@ -61,6 +61,23 @@ def test_the_closure_is_checked_after_the_solve(monkeypatch):
                                    prescribed_concentration={"left": {"A": 1.0}})
 
 
+def test_the_closure_check_reads_this_modules_limit(monkeypatch):
+    """species_transport.STEADY_CLOSURE_LIMIT (public, in __all__) is the limit the check uses, read when the solve
+    is called; after the move of the time loop into the shared core it had no effect (review, 2026-12-23). With the
+    level rule off, A -> B is refused at the shipped 1e-2 and returned at a limit of 1e3 (its closure share is about
+    1). The same holds for NEWTON_TOLERANCE."""
+    monkeypatch.setattr(st, "undetermined_levels", lambda *args: [])
+    kwargs = dict(species=species("A", "B"), reactions=[a_to_b()], prescribed_concentration={"left": {"A": 1.0}})
+    monkeypatch.setattr(st, "STEADY_CLOSURE_LIMIT", 1e3)
+    st.solve_species_transport(strip(0.01, 0.002, 10, 2), **kwargs)
+    monkeypatch.setattr(st, "STEADY_CLOSURE_LIMIT", 1e-2)
+    monkeypatch.setattr(st, "NEWTON_TOLERANCE", 0.0)                       # no iterate reaches 0: Newton runs out
+    with pytest.raises(st.SpeciesTransportConvergenceError, match="did not reach 0 in|line search"):
+        st.solve_species_transport(strip(0.01, 0.002, 10, 2), species=species("A"),
+                                   reactions=[st.MassActionReaction(stoichiometry={"A": -2}, forward_rate_constant=1e-3)],
+                                   prescribed_concentration={"left": {"A": 1.0}})
+
+
 # ---- independent review, 2026-12-23: tags that share edges --------------------------------------------------------
 
 def with_rim(mesh):

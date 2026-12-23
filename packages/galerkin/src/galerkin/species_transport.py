@@ -249,6 +249,7 @@ class _Problem:
         if stabilization not in ("none", "supg"):
             raise ValueError('stabilization must be "none" or "supg"')
         self.mesh, self.species, self.supg, self.transient = mesh, tuple(species), stabilization == "supg", transient
+        self.newton_tolerance = NEWTON_TOLERANCE        # this module's constant, read when the solve starts
         self.geo = p1.Triangles(mesh.nodes, mesh.triangles)
         self.N, self.S, self.T = mesh.nodes.shape[0], len(species), len(mesh.triangles)
         self.tensor = np.stack([self._diffusivity(s) for s in species])           # (S, T, 2, 2)
@@ -813,7 +814,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     return _solve(problem, time=time, time_stepping=time_stepping, relative_tolerance=relative_tolerance,
                   concentration_tolerance=concentration_tolerance, initial_concentration=initial_concentration,
                   state=_state, transient_result=TransientSpeciesTransportResult, levels=undetermined_levels,
-                  stacklevel=2)
+                  stacklevel=2, closure_limit=STEADY_CLOSURE_LIMIT)
 
 
 def species_transport_residual(mesh, *, species, concentration, reactions=(), advection_velocity=None,
