@@ -573,9 +573,10 @@ def _residual(problem, mu_A, u, pressure, multiplier, gauge, free):
                for r, s in zip(parts, scales))
 
 
-def _newton(problem, laws, state, gauge, free, history):
+def _newton(problem, laws, state, gauge, free, history, velocity=True):
     """Newton with line search for the given laws from ``state`` = (u, p, multiplier); returns the converged state
-    or None (history extended either way)."""
+    or None (history extended either way). ``velocity``: ask for a converged velocity too, not only the residual (a state
+    that only starts the next stage of a continuation needs none)."""
     u, pressure, multiplier = state
 
     def evaluate(u_, p_, m_):
@@ -583,17 +584,21 @@ def _newton(problem, laws, state, gauge, free, history):
         mu_, _d = problem.viscosity(gamma_, laws)
         return _residual(problem, problem.viscous_matrix(mu_), u_, p_, m_, gauge, free)
 
-    settled = _flow_residual.Settled()
+    settled = _flow_residual.Settled(problem, "Non-Newtonian")
+
+    def done():
+        return r <= _TOLERANCE and (not velocity or settled(u))
 
     def give_up():
-        """No further step from here: the state itself, if only its velocity was asked to be better, or None."""
-        if r > _TOLERANCE:
+        """No further step from here: the state itself if only its velocity was asked to be better and it will do,
+        or None."""
+        if r > _TOLERANCE or not settled.usable:
             return None
         evaluate(u, pressure, multiplier)                                       # its defect, not that of a refused step
         return u, pressure, multiplier
 
     r = evaluate(u, pressure, multiplier)
-    if r <= _TOLERANCE and settled(problem.error(), u, problem.at_rest):
+    if done():
         return u, pressure, multiplier
     slow = 0
     for _ in range(_NEWTON_STEPS):
@@ -627,7 +632,7 @@ def _newton(problem, laws, state, gauge, free, history):
         history.append(r_t)
         slow = slow + 1 if r_t > _STAGNATION[1] * r and r_t > _TOLERANCE else 0
         r = r_t
-        if r <= _TOLERANCE and settled(problem.error(), u, problem.at_rest):
+        if done():
             return u, pressure, multiplier
         if slow >= _STAGNATION[0]:
             return None
@@ -716,7 +721,7 @@ def _solve(mesh, *, viscosity_model, mass_density, prescribed_velocity=None, tra
             stage = [p[min(k, len(p) - 1)] for p in paths]
             label = "; ".join(_label(law) for law in stage)
             tried.append(label)
-            result = _newton(problem, stage, result, gauge, free, history)
+            result = _newton(problem, stage, result, gauge, free, history, velocity=k == count - 1)
             if result is None:
                 break
             stages_done.append(label)
@@ -724,7 +729,7 @@ def _solve(mesh, *, viscosity_model, mass_density, prescribed_velocity=None, tra
         last = history[-1] if history else float("nan")
         raise NonNewtonianConvergenceError(
             f"no convergence to the normalized residual {_TOLERANCE:g} (last {last:.3e}) by Newton with line search "
-            f"and continuation; stages tried: {tried}", history, tried)
+            f"and continuation, with a converged velocity; stages tried: {tried}", history, tried)
     u, pressure, multiplier = result
     _eps, gamma = problem.strain(u)
     mu, _d = problem.viscosity(gamma)

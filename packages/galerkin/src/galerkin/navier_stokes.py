@@ -137,8 +137,8 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, t
         reaction = None
     history = []
     r = problem.residual(u, pressure, multiplier, gauge, free)
-    settled = _flow_residual.Settled()
-    if initial_velocity is None and r <= _TOLERANCE and settled(problem.error(), u, problem.at_rest):
+    settled = _flow_residual.Settled(problem, "Navier–Stokes")
+    if initial_velocity is None and r <= _TOLERANCE and settled(u):
         reaction = problem.A @ u + problem.oseen(u) @ u + problem.B.T @ pressure - problem.load
         return problem, u, pressure, multiplier, reaction, history
     for _ in range(_PICARD_STEPS):
@@ -153,7 +153,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, t
             break
     slow = 0
     for step in range(_NEWTON_STEPS + 1):
-        if r <= _TOLERANCE and settled(problem.error(), u, problem.at_rest, last=step == _NEWTON_STEPS):
+        if r <= _TOLERANCE and settled(u):
             break
         if step == _NEWTON_STEPS:
             break
@@ -173,6 +173,10 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, t
         raise NavierStokesConvergenceError(
             f"no convergence in {_PICARD_STEPS} Picard and {_NEWTON_STEPS} Newton steps (normalized residual "
             f"{r:.3e} > {_TOLERANCE:g}); a Reynolds-number continuation through initial_velocity may help", history)
+    if not settled.usable:
+        raise NavierStokesConvergenceError(
+            f"no convergence in {_PICARD_STEPS} Picard and {_NEWTON_STEPS} Newton steps: {settled.shortfall}; a "
+            "Reynolds-number continuation through initial_velocity may help", history)
     reaction = problem.A @ u + problem.oseen(u) @ u + problem.B.T @ pressure - problem.load
     return problem, u, pressure, multiplier, reaction, history
 
