@@ -1702,6 +1702,8 @@ PHASE_FIELD_OUTPUT_ONLY = {"fracture_energy_per_depth": "J/m", "fracture_energy"
 #: powers, per metre of depth (results)
 FSI_DOCUMENT_OUTPUT_ONLY = {"kinetic_energy_per_depth": "J/m", "kinetic_energy_flux_per_depth": "W/m",
                             "interface_power_per_depth": "W/m"}
+# galerkin.low_mach_buoyant_flow: the thermodynamic pressure of an enclosed ideal-gas part (the menu of absolute_pressure).
+LOW_MACH_MENUS = {"thermodynamic_pressure": ("Pa", "kPa", "hPa", "bar", "mbar", "atm", "bara", "psia")}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -1872,7 +1874,7 @@ def test_r11_every_menu_equals_the_design_table():
               RICHARDS_DOCUMENT_OUTPUT_ONLY, COMPRESSIBLE_FLOW_DOCUMENT_MENUS,
               COMPRESSIBLE_FLOW_OUTPUT_ONLY, MOVING_CONDUCTOR3D_MENUS,
               MOVING_CONDUCTOR3D_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
-              MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY)
+              MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY, LOW_MACH_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1900,7 +1902,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRACTURE_ANGLE_MENUS,
                        **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
                        **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS,
-                       **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS, **MHD_DUCT_MENUS, **MHD_FLOW_MENUS}.items():
+                       **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS, **MHD_DUCT_MENUS, **MHD_FLOW_MENUS,
+                       **LOW_MACH_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2679,7 +2682,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("prandtl_number", "sutherland_temperature"):
         assert units.quantity(name).places == ("api",), name
     assert units.quantity("prandtl_number").unit == "1" and units.quantity("sutherland_temperature").unit == "K"
-    assert len(units._ENTRIES) == 798 and len(names) == 1054
+    # galerkin.low_mach_buoyant_flow adds thermodynamic_pressure (Pa; api, result) and the role word fill, which names
+    # its fill state fill_absolute_pressure and fill_temperature (api): 798 and 1054 until then.
+    assert units.quantity("thermodynamic_pressure").unit == "Pa"
+    assert units.quantity("thermodynamic_pressure").places == ("api", "result")
+    for name, base in (("fill_absolute_pressure", "absolute_pressure"), ("fill_temperature", "temperature")):
+        assert units.quantity(name).unit == units.quantity(base).unit and "api" in units.quantity(name).places, name
+    assert len(units._ENTRIES) == 799 and len(names) == 1057
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
