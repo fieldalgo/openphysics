@@ -10,7 +10,7 @@
 import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {warningsHtml} from './workspace-warnings.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
-import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,entryOf,kindOf,kindWords,
+import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,PLANFORM_UNITS,entryOf,kindOf,kindWords,
  documentText,setPlanform,setCells,setQuantity,setPoissonRatio,setShearCorrection,setSurface,setSectionKind,setLayer,addLayer,
  removeLayer,moveLayer,setPlyMaterial,setMaterialAxis,setSupport,setMembraneSupport,setHeld,setTraction,setPointForce,
  removePointForce,switchUnits,treeRows,fieldOfPath,fieldsOf,componentsOf,fieldModel,autoScale,facetFrame,probeText,
@@ -161,8 +161,8 @@ export function createShellView(ctx){
  const refusedAt=(row,inputName)=>{if(!refusal)return '';const f=fieldOfPath(doc,refusal.path);
   return f.row===row&&(inputName===undefined||f.input===inputName)?`<p class="m3-refused shell-refused" role="alert" data-shell-refused="${esc(f.input)}">${esc(refusal.detail)}</p>`:'';};
  function unitsForm(){
-  const kinds=[['length_unit',W.length_unit,Object.keys(UNITS.length),doc.geometry.length_unit??'m'],['modulus','E, G',Object.keys(UNITS.modulus),null],
-   ['length',`${W.thickness}, ${W.radius}`,Object.keys(UNITS.length),null],['pressure',`${W.gauge_pressure}, ${W.traction}`,Object.keys(UNITS.pressure),null],
+  const kinds=[['length_unit',W.length_unit,[...new Set([...PLANFORM_UNITS,doc.geometry.length_unit??'m'])],doc.geometry.length_unit??'m'],['modulus','E, G',Object.keys(UNITS.modulus),null],
+   ['length',`${W.thickness}, ${W.radius}`,Object.keys(UNITS.length),null],['pressure',`${W.gauge_pressure}, ${W.traction}`,Object.keys(UNITS.traction),null],
    ['force',W.point_forces,Object.keys(UNITS.force),null],['angle',W.rotation,Object.keys(UNITS.angle),null],['temperature_gradient',W.temperature_gradient,Object.keys(UNITS.temperature_gradient),null]];
   return `<form data-shell-units><fieldset><legend>Units</legend>${kinds.map(([k,label,list,v])=>`<label>${esc(label)} <select name="${k}" data-shell-unit="${k}" aria-label="${esc(label)} unit"><option value="">—</option>${list.map(u=>`<option value="${esc(u)}"${u===v?' selected':''}>${esc(u)}</option>`).join('')}</select></label>`).join('')}</fieldset></form>`;
  }

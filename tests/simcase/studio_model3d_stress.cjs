@@ -80,7 +80,7 @@ test('Settings: E (Pa), ν in (−1, 0.5) in the draft words, α signed (1/K), t
  assert.deepEqual([doc.materials.Cu.linear_expansion_coefficient,doc.materials.Si.linear_expansion_coefficient],['17 ppm/K','-1e-7 1/K']);
  for(const nu of ['0.5','-1','0.7','-1.5'])throwsWords(()=>X.setPoissonRatio(doc,'Cu',nu),'Poisson ratio must be between −1 and 0.5.');
  throwsWords(()=>X.setYoungsModulus(doc,'Cu','0 GPa'),"Young's modulus must be positive.");
- throwsWords(()=>X.setYoungsModulus(doc,'Cu','1 W'),"W is not a unit of Young's modulus (Pa, kPa, MPa, GPa).");
+ throwsWords(()=>X.setYoungsModulus(doc,'Cu','1 W'),"W is not a unit of Young's modulus (Pa, kPa, MPa, GPa, psi, ksi).");
  assert.equal(X.setStressFree(doc,'293.15').physics.heat.stress_free_temperature,'293.15 K');
  throwsWords(()=>X.setStressFree(doc,'0 K'),'The stress-free temperature must be between 1 K and 2000 K.');
 });

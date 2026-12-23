@@ -23,6 +23,7 @@ import {WAVE_RECORDS,waveRows,waveOf,isWaveRecord,runWords as waveRunWords} from
 import {EXPLICIT_RECORD,explicitRows,explicitOf,isExplicitRecord,runWords as explicitRunWords,costText as explicitCostText,studyRowOf as explicitStudyRow} from './workspace-model3d-explicit.mjs';   // X1
 import {TRANSIENT,transientRows,studyRow,windowNote,isTransient} from './workspace-model3d-transient.mjs';   // T1 (H1)
 import {extrudeFields,extrudeSummary,newExtrude,profileProblem,profileWords} from './workspace-model3d-extrude.mjs';
+import {unitsOf,inSi} from './workspace-units.mjs';
 // Slice C's mesh words (estimateText, meshBlocked) live in /model3d-assets/model3d-mesh-model.mjs;
 // the page passes them in (words), so this module keeps to the workspace assets and Node tests it.
 
@@ -102,6 +103,7 @@ const component=doc=>doc.geometry.components[componentName(doc)];
 
 /** Metres per unit of the length units a 3D component uses. */
 export const UNITS=Object.freeze({m:1,mm:1e-3,um:1e-6,'µm':1e-6,nm:1e-9});
+const MESH_UNITS=Object.freeze({...UNITS,...unitsOf(['element_size'],[])});
 /** A unit as shown: um → µm. */
 export const shownUnit=unit=>unit==='um'?'µm':unit;
 /** U8: document text as shown where it cannot be edited (a note, a label): um → µm. Inputs keep what was written. */
@@ -127,10 +129,11 @@ export function parseLength(raw,unit,rule={}){
   return {value:v,si:v*UNITS[unit]};
  }
  const q=/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s+(\S+)$/.exec(text);
- if(q&&q[2] in UNITS){
+ const units=rule.meshSize?MESH_UNITS:UNITS;       // the reader takes more units for a mesh size than for the geometry
+ if(q&&q[2] in units){
   const v=Number(q[1]);if(!Number.isFinite(v))return {problem:`${q[1]} is not a finite number.`};
   if(rule.positive&&!(v>0))return {problem:'positive'};
-  return {value:`${q[1]} ${q[2]}`,si:v*UNITS[q[2]]};
+  return {value:`${q[1]} ${q[2]}`,si:v*units[q[2]]};
  }
  if(q)return {problem:`${q[2]} is not a length unit (m, mm, um, nm).`};
  if(/^[A-Za-z0-9_+\-*/(). ]+$/.test(text))return {value:text,si:null};
@@ -638,17 +641,19 @@ function heatRows(doc,check,refused,checking=false){
 const QNUM=/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(?:\s*(\S.*))?$/;
 // a quantity typed in a heat field: a number (in the field's unit) or a number and that unit
 function quantity(raw,spec){
- const {label,unit,aliases,min,max,shown}=spec;
+ const {label,unit,units,aliases,min,max,shown}=spec;
  const m=QNUM.exec(String(raw??'').trim());
  if(!m)return fail(`Enter ${label.toLowerCase()} as a number or a quantity such as ${min>0?min*100:1} ${shown}.`);
- const v=Number(m[1]);if(!Number.isFinite(v))return fail(`${m[1]} is not a finite number.`);
- if(m[2]!==undefined&&!aliases.includes(m[2]))return fail(`${m[2]} is not a ${label==='Fixed temperature'?'temperature':label==='Heat source'?'heat source density':'conductivity'} unit (${shown}).`);
+ if(!Number.isFinite(Number(m[1])))return fail(`${m[1]} is not a finite number.`);
+ const given=m[2]===undefined||aliases.includes(m[2])?unit:m[2];
+ if(!(given in units))return fail(`${m[2]} is not a ${label==='Fixed temperature'?'temperature':label==='Heat source'?'heat source density':'conductivity'} unit (${Object.keys(units).join(', ')}).`);
+ const v=inSi(Number(m[1]),given);
  if(v<min||v>max)return fail(betweenText(label,spec.minText??min,spec.maxText??max,shown));
- return `${m[1]} ${unit}`;
+ return `${m[1]} ${given}`;
 }
-const T_FIELD={label:'Fixed temperature',unit:'K',aliases:['K'],min:1,max:2000,shown:'K'};
-const Q_FIELD={label:'Heat source',unit:'W/m^3',aliases:['W/m^3','W/m³'],min:-1e15,max:1e15,minText:'-1e15',maxText:'1e15',shown:'W/m³'};
-const K_FIELD={label:'Thermal conductivity',unit:'W/(m K)',aliases:['W/(m K)','W/(m·K)','W/m/K'],min:1e-3,max:1e4,shown:'W/(m K)'};
+const T_FIELD={label:'Fixed temperature',unit:'K',units:unitsOf(['prescribed_temperature'],['K']),aliases:['K'],min:1,max:2000,shown:'K'};
+const Q_FIELD={label:'Heat source',unit:'W/m^3',units:unitsOf(['heat_source_density'],['W/m^3']),aliases:['W/m^3','W/m³'],min:-1e15,max:1e15,minText:'-1e15',maxText:'1e15',shown:'W/m³'};
+const K_FIELD={label:'Thermal conductivity',unit:'W/(m K)',units:unitsOf(['thermal_conductivity'],['W/(m K)']),aliases:['W/(m K)','W/(m·K)','W/m/K'],min:1e-3,max:1e4,shown:'W/(m K)'};
 function withHeat(doc){
  const out=copy(doc);out.physics=out.physics||{};
  if(!heatOf(out))out.physics.heat={type:HEAT};

@@ -16,6 +16,7 @@ import {componentsOf} from './workspace-number.mjs';
 import {orthotropicWords} from './workspace-model3d-moisture.mjs';
 import {stressSurface,stressCut,deformation,lengthText,supportLabels,rollerAxis,
  QUANTITIES as STRESS_QUANTITIES} from './workspace-model3d-stress.mjs';
+import {unitsOf} from './workspace-units.mjs';
 
 export const ELASTIC='mechanics.elasticity3d';
 export const ELASTIC_RECORD='mechanics-elasticity3d-run-v1';
@@ -113,8 +114,8 @@ export function removeSolidSupport(doc,name){
  if(isObject(e.supports))delete e.supports[name];return out;
 }
 const QNUM=/^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(\S.*)?$/;
-const P_UNITS=['Pa','kPa','MPa','GPa','N/m^2'];
-const F_UNITS=['N/m^3','kN/m^3','MN/m^3'];
+const P_UNITS=Object.keys(unitsOf(['traction'],['Pa','kPa','MPa','GPa'])),GAUGE_UNITS=Object.keys(unitsOf(['gauge_pressure'],['Pa','kPa','MPa','GPa']));
+const F_UNITS=Object.keys(unitsOf(['body_force_density'],['N/m^3','kN/m^3']));
 function quantity(raw,units,what){
  const m=QNUM.exec(String(raw??''));if(!m)fail(`Enter ${what} as a number and a unit such as 1 ${units[0]}.`);
  const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
@@ -135,7 +136,7 @@ export function setTraction(doc,name,components){
 export function setGaugePressure(doc,name,raw){
  requireStructure(doc);
  const key=String(name??'').trim();if(!key)fail('Enter the boundary name of the pressure.');
- const v=quantity(raw,P_UNITS,'a gauge pressure');
+ const v=quantity(raw,GAUGE_UNITS,'a gauge pressure');
  const {out,e}=withSolid(doc,'a pressure');e.gauge_pressure={...(e.gauge_pressure||{}),[key]:v};return out;
 }
 /** Set the body force density: three components ("-77000 N/m^3"), or null to remove it. */
