@@ -1,0 +1,365 @@
+{
+ "description": "Order 2 runs through the job route beside the calibration (cad_memory_calibration_p2.json): public STEP parts at D/20 and a generated flip-chip package (several bodies, bonded), straight and curved. peak_mb is the record's measured max_rss_mb, the solve child's peak resident memory. Linux, the 4-core Intel container of the calibration. Source of BASE_MB_P2 (the package of 1,531 tetrahedra).",
+ "runs": [
+  {
+   "model": "nist_ftc_09_asme1_rd heat D/20",
+   "shape": "curved",
+   "kind": "thermo_structural",
+   "tetrahedra": 36479,
+   "unknowns": 215403,
+   "factorized": true,
+   "peak_mb": 1742.3,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "nist_ftc_09_asme1_rd heat D/20",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 36459,
+   "unknowns": 215313,
+   "factorized": true,
+   "peak_mb": 1667.1,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "nist_ftc_09_asme1_rd bending D/20",
+   "shape": "curved",
+   "kind": "structural",
+   "tetrahedra": 36479,
+   "unknowns": 215403,
+   "factorized": true,
+   "peak_mb": 1711.8,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "nist_ftc_09_asme1_rd bending D/20",
+   "shape": "straight",
+   "kind": "structural",
+   "tetrahedra": 36459,
+   "unknowns": 215313,
+   "factorized": true,
+   "peak_mb": 1658.7,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "nist_ftc_11_asme1_rb heat D/20",
+   "shape": "curved",
+   "kind": "thermo_structural",
+   "tetrahedra": 10511,
+   "unknowns": 62331,
+   "factorized": false,
+   "peak_mb": 515.2,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "nist_ftc_11_asme1_rb heat D/20",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 10387,
+   "unknowns": 61797,
+   "factorized": false,
+   "peak_mb": 508.4,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "nist_ftc_11_asme1_rb bending D/20",
+   "shape": "curved",
+   "kind": "structural",
+   "tetrahedra": 10511,
+   "unknowns": 62331,
+   "factorized": false,
+   "peak_mb": 510.8,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "nist_ftc_11_asme1_rb bending D/20",
+   "shape": "straight",
+   "kind": "structural",
+   "tetrahedra": 10387,
+   "unknowns": 61797,
+   "factorized": false,
+   "peak_mb": 504.6,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "827 heat h D/20, 12 asked",
+   "shape": "curved",
+   "kind": "thermo_structural",
+   "tetrahedra": 4494,
+   "unknowns": 24855,
+   "factorized": true,
+   "peak_mb": 315.4,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "827 bending h D/20, 12 asked",
+   "shape": "curved",
+   "kind": "structural",
+   "tetrahedra": 4494,
+   "unknowns": 24855,
+   "factorized": true,
+   "peak_mb": 312.8,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "827 heat h D/20, 6 asked",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 2291,
+   "unknowns": 13752,
+   "factorized": true,
+   "peak_mb": 227.3,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "827 bending h D/20, 6 asked",
+   "shape": "straight",
+   "kind": "structural",
+   "tetrahedra": 2291,
+   "unknowns": 13752,
+   "factorized": true,
+   "peak_mb": 226.5,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "827 heat h D/20, 8 asked",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 2582,
+   "unknowns": 15489,
+   "factorized": true,
+   "peak_mb": 237.3,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "827 bending h D/20, 8 asked",
+   "shape": "straight",
+   "kind": "structural",
+   "tetrahedra": 2582,
+   "unknowns": 15489,
+   "factorized": true,
+   "peak_mb": 235.7,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "827 heat h D/20, 12 asked",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 4249,
+   "unknowns": 23784,
+   "factorized": true,
+   "peak_mb": 306.9,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "827 bending h D/20, 12 asked",
+   "shape": "straight",
+   "kind": "structural",
+   "tetrahedra": 4249,
+   "unknowns": 23784,
+   "factorized": true,
+   "peak_mb": 305.0,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "827 heat h D/20, 24 asked",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 13172,
+   "unknowns": 75171,
+   "factorized": true,
+   "peak_mb": 809.2,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "827 bending h D/20, 24 asked",
+   "shape": "straight",
+   "kind": "structural",
+   "tetrahedra": 13172,
+   "unknowns": 75171,
+   "factorized": true,
+   "peak_mb": 806.5,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "package h 2, 6 asked",
+   "shape": "curved",
+   "kind": "thermo_structural",
+   "tetrahedra": 1531,
+   "unknowns": 7155,
+   "factorized": true,
+   "peak_mb": 199.7,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "package h 2, 8 asked",
+   "shape": "curved",
+   "kind": "thermo_structural",
+   "tetrahedra": 6732,
+   "unknowns": 28767,
+   "factorized": false,
+   "peak_mb": 384.5,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "package h 2, 12 asked",
+   "shape": "curved",
+   "kind": "thermo_structural",
+   "tetrahedra": 4590,
+   "unknowns": 19959,
+   "factorized": false,
+   "peak_mb": 304.9,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "package h 2, 6 asked",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 1531,
+   "unknowns": 7155,
+   "factorized": true,
+   "peak_mb": 198.0,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "package h 2, 8 asked",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 6732,
+   "unknowns": 28767,
+   "factorized": false,
+   "peak_mb": 384.0,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "package h 2, 12 asked",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 4590,
+   "unknowns": 19959,
+   "factorized": false,
+   "peak_mb": 305.0,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "package h 2, 24 asked",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 15136,
+   "unknowns": 62937,
+   "factorized": true,
+   "peak_mb": 1541.8,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "package h 0.2, 6 asked",
+   "shape": "curved",
+   "kind": "thermo_structural",
+   "tetrahedra": 2523,
+   "unknowns": 12669,
+   "factorized": false,
+   "peak_mb": 238.4,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "package h 0.2, 8 asked",
+   "shape": "curved",
+   "kind": "thermo_structural",
+   "tetrahedra": 8053,
+   "unknowns": 35592,
+   "factorized": true,
+   "peak_mb": 843.8,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "package h 0.2, 12 asked",
+   "shape": "curved",
+   "kind": "thermo_structural",
+   "tetrahedra": 5616,
+   "unknowns": 25617,
+   "factorized": false,
+   "peak_mb": 346.0,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "package h 0.2, 6 asked",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 2523,
+   "unknowns": 12669,
+   "factorized": false,
+   "peak_mb": 236.8,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "package h 0.2, 8 asked",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 8053,
+   "unknowns": 35592,
+   "factorized": false,
+   "peak_mb": 429.6,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "package h 0.2, 12 asked",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 5616,
+   "unknowns": 25617,
+   "factorized": false,
+   "peak_mb": 344.9,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "package h 0.2, 24 asked",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 16285,
+   "unknowns": 69030,
+   "factorized": false,
+   "peak_mb": 647.4,
+   "source": "independent study, job route, base 16e38bdfa"
+  },
+  {
+   "model": "nist_ftc_11_asme1_rb heat D/20",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 10387,
+   "unknowns": 61797,
+   "factorized": false,
+   "peak_mb": 506.7,
+   "source": "job route, claude/cad8-batch-7-base-2 36416e37a"
+  },
+  {
+   "model": "nist_ftc_11_asme1_rb bending D/20",
+   "shape": "straight",
+   "kind": "structural",
+   "tetrahedra": 10387,
+   "unknowns": 61797,
+   "factorized": false,
+   "peak_mb": 505.9,
+   "source": "job route, claude/cad8-batch-7-base-2 36416e37a"
+  },
+  {
+   "model": "827-9999-907 heat D/20:0.0608",
+   "shape": "straight",
+   "kind": "thermo_structural",
+   "tetrahedra": 3781,
+   "unknowns": 21987,
+   "factorized": true,
+   "peak_mb": 295.1,
+   "source": "job route, claude/cad8-batch-7-base-2 36416e37a"
+  },
+  {
+   "model": "827-9999-907 bending D/20:0.0608",
+   "shape": "straight",
+   "kind": "structural",
+   "tetrahedra": 3781,
+   "unknowns": 21987,
+   "factorized": true,
+   "peak_mb": 293.0,
+   "source": "job route, claude/cad8-batch-7-base-2 36416e37a"
+  }
+ ]
+}
