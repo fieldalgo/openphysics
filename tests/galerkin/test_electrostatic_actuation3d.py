@@ -6,7 +6,7 @@ Registered before the implementation, with the additions of the approval; number
 docs/packages/galerkin/electrostatic_actuation3d.md. T6, T7 and the frequencies of T9 belong to the frequency stage."""
 import numpy as np
 import pytest
-from electrostatic_actuation3d_cases import boxes, column, mirrored, narrow_beam, slice_of_beam, stub
+from electrostatic_actuation3d_cases import boxes, column, mirrored, narrow_beam, plate_on_a_post, slice_of_beam, stub
 from scipy.constants import epsilon_0
 from scipy.linalg import eigh
 from scipy.optimize import minimize_scalar
@@ -275,6 +275,33 @@ def test_t11_a_plane_of_symmetry_is_the_whole():
     assert np.max(np.abs(whole.electric_force[:, 1])) <= 1e-6*np.max(np.abs(whole.electric_force))
 
 
+def test_a_plane_of_symmetry_hides_the_tilt_and_the_result_says_so():
+    """A plate on a post tilts (found in review). A quarter of it stays stable far above that voltage. Beside the tilted branch the default
+    step has to be taken back."""
+    mesh, conditions = plate_on_a_post("xy")
+    quarter = solve_electrostatic_actuation_3d(mesh, electric_potential=2e9, **conditions)
+    assert quarter.stable[0] and "stable within the symmetry" in quarter.symmetry_note and "tilting" in quarter.symmetry_note
+    mesh, conditions = plate_on_a_post("x")
+    with pytest.raises(PullInError, match="is above the limit") as refused:
+        solve_electrostatic_actuation_3d(mesh, electric_potential=2e9, **conditions)
+    assert refused.value.path.stability_limit_electric_potential == pytest.approx(1.326e9, rel=2e-3)
+    free = {**conditions, "sliding_boundary": ()}                      # the note is about the planes along which the gap slides
+    assert solve_electrostatic_actuation_3d(mesh, electric_potential=1e8, **free).symmetry_note is None
+
+
+def test_a_point_that_is_not_located_ends_the_curve_with_what_was_found(monkeypatch):
+    mesh, conditions = stub(1)
+
+    def lost(self, state, ds, upper, at_fold):
+        if self.curve.model.travel(upper.u) > 0.1:
+            raise ActuationConvergenceError("not located")
+        return None
+    monkeypatch.setattr(actuation._Trace, "_loss", lost)
+    with pytest.raises(ActuationConvergenceError, match="not located; a smaller arc_step may help") as stopped:
+        electrostatic_actuation_path_3d(mesh, maximum_travel=0.3, **conditions)
+    assert 0.09 < stopped.value.path.travel[-1] <= 0.1 and np.all(stopped.value.path.stable)
+
+
 # --------------------------------------------------------------------------- T12, T16
 
 def test_t12_a_soft_solid_is_refused_with_its_curve():
@@ -301,6 +328,13 @@ def test_t12_t16_voltages_around_pull_in_and_the_note_on_ripples():
     with pytest.raises(PullInError, match="no equilibrium exists") as refused:
         solve_electrostatic_actuation_3d(mesh, electric_potential=[0.5*top, 1.001*top], **material)
     assert refused.value.path.stability_limit_electric_potential == pytest.approx(top, rel=1e-9)
+    for volts in (top, np.nextafter(top, 0), np.nextafter(top, 1e9), refused.value.path.pull_in_electric_potential):      # to the last digit
+        try:
+            assert np.all(solve_electrostatic_actuation_3d(mesh, electric_potential=volts, **material).stable)
+        except PullInError:
+            pass
+    with pytest.raises(PullInError):
+        solve_electrostatic_actuation_3d(mesh, electric_potential=top, **material)
 
 
 def test_t12_a_stalled_iteration_gives_no_state(monkeypatch):
@@ -320,7 +354,7 @@ def test_t12_eigenvalues_that_do_not_converge_leave_no_state(monkeypatch):
         raise ArpackNoConvergence("stopped", np.zeros(0), np.zeros((0, 0)))
     monkeypatch.setattr(discrete, "eigsh", fails)
     mesh, conditions = stub(1)
-    with pytest.raises(discrete.KrylovStall, match="its stability is not known"):
+    with pytest.raises(ActuationConvergenceError, match="its stability is not known"):
         electrostatic_actuation_path_3d(mesh, maximum_travel=0.3, **conditions)
 
 
