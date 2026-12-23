@@ -251,6 +251,8 @@ def solve(lifted, el, temperature=None):
     thermal_force = math.fsum(force) if force is not None else 0.0
     thermal_work = math.fsum(twork) if twork is not None else 0.0
     check(solution, work, thermal_force, thermal_work)
+    if lifted.curved:
+        lifted.nodal = nodal_stress(lifted, u, shear, lame, theta)
     return solution, version, prescribed, owner, work, thermal_force, thermal_work
 
 
@@ -285,6 +287,40 @@ def overlaps(lifted, u, contacts):
     return out
 
 
+def nodal_stress(lifted, u, shear, lame, theta=None):
+    """The largest von Mises stress read at the nodes of a curved study, per body: ``[(pascals, node), ...]`` in the order of
+    ``mesh.bodies``. Each element's stress is taken at its own ten nodes, the tensors of the elements of one body that
+    meet at a node are averaged, and von Mises is of the average; bodies are never mixed, since the stress jumps
+    where two materials are bonded. ``theta`` is the thermal strain at the ten nodes (``thermal_strain``)."""
+    from .cad_structure import _von_mises
+    corners = np.vstack((np.eye(4), (np.eye(4)[_EDGES[:, 0]] + np.eye(4)[_EDGES[:, 1]]) / 2))
+    along = _basis(corners)[1]
+    along = along[:, :, 1:] - along[:, :, :1]
+    mesh, eye, out = lifted.mesh, np.eye(3), []
+    for i in range(len(mesh.bodies)):
+        mine = np.flatnonzero(mesh.regions == i)
+        nodes, local = np.unique(lifted.tets[mine], return_inverse=True)
+        local = local.reshape(-1, 10)
+        total, count = np.zeros((len(nodes), 3, 3)), np.bincount(local.ravel(), minlength=len(nodes))
+        for first in range(0, len(mine), _CHUNK):
+            part = mine[first:first + _CHUNK]
+            tets = lifted.tets[part]
+            jacobian = np.einsum("tni,qnk->tqik", lifted.nodes[tets], along)
+            grad = along @ np.linalg.inv(jacobian)
+            ue = u[tets]
+            grad_u = np.einsum("tai,tqaj->tqij", ue - ue[:, :1], grad)
+            strain = (grad_u + grad_u.swapaxes(-1, -2)) / 2
+            if theta is not None:
+                strain = strain - theta[part][:, :, None, None] * eye           # the ten nodes are the ten points
+            stress = (2 * shear[part, None, None, None] * strain + lame[part, None, None, None]
+                      * np.trace(strain, axis1=-2, axis2=-1)[:, :, None, None] * eye)
+            np.add.at(total, local[first:first + _CHUNK], stress)
+        vm = _von_mises(total / count[:, None, None])
+        top = int(vm.argmax())
+        out.append((float(vm[top]), int(nodes[top])))
+    return out
+
+
 def structure_values(lifted, inputs, el, solved, load_time):
     """Section 15.5's structure values of an order 2 solution (``solve``'s answer), and its displacement at
     every node, von Mises stress and principal stresses of the volume-mean stress per tetrahedron."""
@@ -308,6 +344,11 @@ def structure_values(lifted, inputs, el, solved, load_time):
                      max_displacement_mm=float(np.linalg.norm(u[nodes], axis=1).max()) * 1e3,
                      max_von_mises_pa=float(vm[mine].max()), min_principal_pa=float(principal[mine, 2].min()),
                      max_principal_pa=float(principal[mine, 0].max()))
+        if lifted.curved:                                # section 17.5: beside the element's mean, on curved edges only
+            value, node = lifted.nodal[i]
+            entry = dict(list(entry.items())[:3], max_von_mises_nodal_pa=value,
+                         max_von_mises_nodal_at_mm=[float(x) * 1e3 for x in lifted.nodes[node]],
+                         **dict(list(entry.items())[3:]))
         if inputs["kind"] == "structural":
             entry["strain_energy_j"] = math.fsum(0.5 * work[mine])
         per_body[b] = entry

@@ -670,10 +670,40 @@ difference.
 
 These are the differences between the two orders, not errors against an exact solution: on 827-9999-907, for one,
 the second-order value is itself 2.8 % above the reference, because its circles are meshed as polygons. Studio's first-
-order values are shown. Studio refused second order on the last three meshes (the first by its iteration, the other
-two by the unknowns' limit before meshing), so their second-order values are from CalculiX 2.21 (C3D10) on the same
-nodes. Studio at second order on those meshes does not give them. ftc_11 is a thin disc pushed in its own plane, not a
+order values are shown. The second-order values of the last three meshes are from CalculiX 2.21 (C3D10) on the same
+nodes. Studio now solves ftc_09 at second order, by factorization, and agrees with that value to 1e-7; the bending of
+ftc_10 and ctc_01 (about 630,000 and 730,000 unknowns) stops at the run's time limit of 900 s. ftc_11 is a thin disc pushed in its own plane, not a
 bending part.
+
+**Second-order elements with curved edges** (`"element_shape": "curved"` beside `"element_order": 2`,
+[contract section 17](cad_document_v16.md#17-curved-second-order-elements-draft)) put the middle node of every edge of a
+round face on the CAD's surface, so that a circle is no longer a polygon. Straight edges are the default. What they change,
+against independent references, on the same number of pieces to a circle. 827-9999-907 is a stepped tube 5.6 mm across
+and 25 mm long, from NIST's public file [NIST-D2MI-Models.zip](https://www.nist.gov/system/files/documents/el/msid/infotest/NIST-D2MI-Models.zip); its size here is a twentieth of its diagonal.
+
+| Model | Quantity | Straight, 12 pieces | Curved, 12 pieces | Straight, 24 pieces |
+|---|---|---|---|---|
+| 827-9999-907, a hollow turned part | temperature rise | −1.4 % | −0.1 % | −0.4 % |
+| the same | bending deflection | +3.1 % | −0.4 % | +0.7 % |
+| the same | unknowns | 23,784 | 24,855 | 75,171 |
+| quarter chip package, 2 mm | junction rise | −0.4 % | −0.6 % | −0.2 % |
+| the same | warpage | +3.5 % | +3.3 % | +3.7 % |
+| plate with a hole | largest stress, read at the nodes | +7.2 % | +0.2 % | +4.2 % |
+| bracket with a fillet | largest stress, read at the nodes | −6.8 % | −2.0 % | −0.4 % |
+
+- **Use them** when a round face carries the load, the heat or the support, when the part itself is round and bends, or
+  when you want the stress at a hole or a fillet. Give a curve tolerance that cuts the circle in 12 pieces: with the default,
+  often 8, the stress at the hole stays 8 % low, curved or not.
+- **Do not expect a gain** on flat stacks with small round joints, such as a chip package. There the mesh size is the larger
+  error: going from 2 to 0.2 mm took the warpage from +3.5 to +0.9 %.
+- **Largest stress at the nodes.** A curved record gives it for each body beside the mean of each tetrahedron, with its place. At a sharp
+  inner corner, at the rim of a fixed face and where two materials meet at an edge it grows without limit as the mesh is
+  refined, because the exact value is infinite. Do not read it there.
+- **When a face cannot bend.** Where the mesh is too coarse an element would fold, and the whole face goes back to straight
+  edges. The record lists such faces. If one carries a condition the run stops with `CAD_ELEMENT_SHAPE` and names a curve
+  tolerance to try.
+- **Cost.** On the parts measured the solve took 0.8 to 1.6 times that with straight edges, and 2.3 times on one mesh with
+  poorly shaped elements.
 At second order the panel says what the study costs on the mesh shown: about how many unknowns instead of the
 first-order count (three per node; the edge nodes from Euler's relation, the mesh's nodes plus its tetrahedra plus
 half its boundary triangles less one, exact for one body), and, for a
