@@ -22,6 +22,7 @@ from . import _double_double as dd
 from . import _porous_common as pc
 from .core.checks import readonly_copy
 from .mesh import Mesh
+from ._shared_edges import refuse_shared_edges
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 
 __all__ = ["DarcyResult", "TransientDarcyResult", "solve_darcy", "solve_transient_darcy"]
@@ -117,6 +118,9 @@ class PressureBoundary:
         both = sorted(set(prescribed) & set(flux))
         if both:
             raise ValueError(f"tag {both[0]!r} has both a prescribed_pore_pressure and an inward_volumetric_flux")
+        refuse_shared_edges(lambda tag: boundary.edges(tag, "inward_volumetric_flux"), "inward_volumetric_flux", tuple(flux))
+        refuse_shared_edges(lambda tag: boundary.tags.get(tag, ()), "inward_volumetric_flux", tuple(flux),
+                            [("prescribed_pore_pressure", tuple(prescribed))])
         self.rows = pc.Rows()
         for tag, value in prescribed.items():
             pc.numpy_only(value, "prescribed_pore_pressure", _MODULE)

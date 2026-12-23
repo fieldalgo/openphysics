@@ -116,7 +116,8 @@ rule without this correction: they only warn.
   axisymmetric component `[r, z]`) in the mechanics vector form, `["1 mm/s", "0 mm/s"]` or
   `{"unit": "mm/s", "values": [1, 0]}`. A wall is `[0, 0]`.
 - **`traction`**: `{boundary: vector}` in Pa, `sigma n` with `n` outward, constant. A pressure outlet
-  on a straight boundary is `-p n` written out (for `p = 2 Pa` on `right`, `["-2 Pa", "0 Pa"]`).
+  on a straight boundary is `-p n` written out (for `p = 2 Pa` on `right`, `["-2 Pa", "0 Pa"]`). Boundaries that share mesh
+  edges, such as a side and a selection on it, may not both have one.
   A pressure-only end does not give developed (Poiseuille) flow next to it: the developed flow also has a viscous
   shear stress μ ∂u/∂n on that end, which varies across it and cannot be written as a constant traction. Expect the
   flow to turn near such an end; a longer channel keeps it away from the region of interest.

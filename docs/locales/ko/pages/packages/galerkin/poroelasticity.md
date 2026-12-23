@@ -33,7 +33,7 @@ from galerkin.poroelasticity import solve_poroelasticity
 | `time`, `time_integration` | s 단위로 증가하는 시각입니다. `"bdf2"`(기본값)는 후진 오일러 한 단계 뒤 균일 격자([반올림까지](transient_eddy_current.md#시간-격자))에서 BDF2로 진행합니다. `"backward_euler"`는 어떤 격자든 받습니다. 자료는 각 단계의 끝에서 표본화합니다. |
 | `prescribed_displacement` | `{(태그, 성분 0 또는 1): m 또는 콜백}`입니다. 콜백은 `(points)`, `(points, t)` 또는 `(t)`를 받습니다. 지지는 두 방향 이동과 회전을 모두 막아야 하며, 그렇지 않으면 해석을 거부합니다. |
 | `prescribed_pore_pressure` | `{태그: Pa 또는 콜백}`이며, 배수면을 뜻합니다. |
-| `traction` | `{태그: (2,) Pa, 또는 콜백 (points, outward_normals[, t]) 또는 (t)}`입니다. 한 태그가 어떤 변위 성분을 지정하면서 그 성분의 표면력을 함께 줄 수는 없습니다. 그 표면력 성분이 상수 0이면 예외입니다. |
+| `traction` | `{태그: (2,) Pa, 또는 콜백 (points, outward_normals[, t]) 또는 (t)}`입니다. 한 태그가 어떤 변위 성분을 지정하면서 그 성분의 표면력을 함께 줄 수는 없습니다. 그 표면력 성분이 상수 0이면 예외입니다. 같은 변을 가진 두 태그에도 이 규칙을 적용하며, 그 두 태그에 표면력을 함께 줄 수는 없습니다. |
 | `inward_volumetric_flux` | `{태그: m/s 또는 콜백}`입니다. 한 태그에 지정 압력을 함께 줄 수 없습니다. 태그가 없는 변은 불투수입니다. |
 | `body_force_density` | `(2,)` N/m³ 또는 콜백입니다. 유속 안의 유체 무게는 `fluid_mass_density`와 `gravitational_acceleration`에서 오며, 체적력과는 따로입니다. |
 | `fluid_source_density` | 1/s 단위의 `Q_f`입니다. 스칼라, 영역 표 또는 콜백을 받습니다. |
