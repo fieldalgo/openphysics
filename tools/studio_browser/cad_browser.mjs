@@ -3706,6 +3706,41 @@ try {
       result);
   }
 
+  // ---- BO: File > Open of a bare CAD document (format openphysics-cad): the CAD screen, as a session's document ----
+  {
+    const fixture = JSON.parse(await readFile(new URL('../../tests/simcase/cad_v16_element_order.json', import.meta.url), 'utf8'));
+    const part = {...fixture.base, studies: fixture.run[0].studies};
+    const plate = fixture.base.commands;
+    // two of the plate placed side by side: a version 16 assembly with one part definition
+    const assembly = {format: 'openphysics-cad', version: 16, kind: 'assembly', name: 'Pair', unit: 'mm', next_id: 30,
+      parts: [{id: 'partdef1', name: 'Plate', next_id: 20, files: [], workplanes: [], commands: plate}],
+      instances: [{id: 'inst1', part: 'partdef1'}, {id: 'inst2', part: 'partdef1', placement: {translation: [30, 0, 0]}}],
+      constraints: [{id: 'ac3', kind: 'fixed', instance: 'inst1'}, {id: 'ac4', kind: 'fixed', instance: 'inst2'}],
+      materials: [], bodies: [], interfaces: [], conditions: [], studies: []};
+    const newer = {...part, version: 99};
+    const result = {};
+    for (const [name, doc] of [['part', part], ['assembly', assembly], ['newer', newer]]) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: `${name}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc))});
+      await tab.waitForFunction(() => document.getElementById('mp-messages')?.dataset.m3State === 'checked'
+        || /open failed/.test(document.body.innerText), null, {timeout: 120000}).catch(() => {});
+      await tab.waitForTimeout(1200);
+      result[name] = await tab.evaluate(() => ({state: document.getElementById('mp-messages')?.dataset.m3State ?? null,
+        studies: [...document.querySelectorAll('#cad-study-list button[data-study]')].map(b => b.dataset.study),
+        instances: (document.body.innerText.match(/inst[12]:body3/g) ?? []).length,
+        failed: (document.body.innerText.match(/[^\n]*open failed[^\n]*/) ?? [null])[0]}));
+      await tab.close();
+    }
+    check('BO File > Open of a bare CAD document: a version 16 part and assembly reach the CAD screen as a session with no runs; a newer version is refused with the CAD reader\'s words',
+      result.part?.state === 'checked' && JSON.stringify(result.part.studies) === '["study15"]' && result.part.failed === null
+      && result.assembly?.state === 'checked' && result.assembly.instances > 0 && result.assembly.failed === null
+      && result.newer?.state !== 'checked' && /open failed/.test(result.newer?.failed ?? '') && /newer Studio|version/i.test(result.newer.failed),
+      result);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
