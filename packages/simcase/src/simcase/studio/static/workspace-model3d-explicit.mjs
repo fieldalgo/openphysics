@@ -17,7 +17,7 @@
 // contact the contact force magnitude) at its kept instants, the last at the top level. The slider runs over the
 // output times; an instant the record does not keep comes from a run the server holds (surface?time=k).
 // The words of this module are in STRINGS (English and Korean, the same keys).
-import {componentsOf} from './workspace-number.mjs';
+import {writtenNumber,componentsOf} from './workspace-number.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
 import {parseTime,showTime,displayUnit} from './workspace-model3d-transient.mjs';
 
@@ -131,7 +131,7 @@ function quantity(raw,what,{unit=true,positive=false,nonnegative=false}={}){
  if(nonnegative&&!(v>=0))fail(`${what[0].toUpperCase()+what.slice(1)} must not be negative.`);
  if(!unit){if(m[2]!==undefined)fail(`${what[0].toUpperCase()+what.slice(1)} has no unit.`);return v;}
  if(m[2]===undefined)fail(`Give ${what} a unit.`);
- return `${m[1]} ${m[2].trim()}`;
+ return `${writtenNumber(m[1])} ${m[2].trim()}`;
 }
 const vector=(raw,what)=>{
  const parts=Array.isArray(raw)?raw:String(raw??'').split(',');
@@ -267,7 +267,7 @@ export function setExplicitTimes(doc,{start,stop,steps,list}){
 
 /** Whether anything would move: a non-zero initial velocity or displacement, a prescribed motion, a load, a moving surface. */
 export function somethingMoves(e){
- const nonzero=v=>Array.isArray(v)&&v.some(x=>Number(NUM.exec(String(x))?.[1])!==0);
+ const nonzero=v=>componentsOf(v).some(x=>Number(NUM.exec(String(x))?.[1])!==0);
  if(Object.values(e.initial_velocity||{}).some(nonzero)||Object.values(e.initial_displacement||{}).some(nonzero))return true;
  if(Object.keys(e.prescribed_displacement||{}).length||Object.keys(e.prescribed_velocity||{}).length)return true;
  if(Object.keys(e.traction||{}).length||e.body_force_density!==undefined)return true;
@@ -276,7 +276,12 @@ export function somethingMoves(e){
 
 // ---- the tree -----------------------------------------------------------------------------------
 
-const vec=v=>Array.isArray(v)||isObject(v)&&Array.isArray(v.values)?`(${componentsOf(v).join(', ')})`:isObject(v)&&Array.isArray(v.value)?`(${v.value.join(', ')}) × ${driveText(v.factor)}`:String(v);
+const isVector=v=>Array.isArray(v)||isObject(v)&&Array.isArray(v.values);
+/** A vector as a list of texts, "1 m/s, 0 m/s, 0 m/s", or a vector and its factor in time. */
+export const vectorText=v=>isVector(v)?componentsOf(v).join(', '):isObject(v)&&isVector(v.value)?`${componentsOf(v.value).join(', ')} × ${driveText(v.factor)}`:String(v);
+const vec=v=>isVector(v)?`(${vectorText(v)})`:isObject(v)&&isVector(v.value)?`(${componentsOf(v.value).join(', ')}) × ${driveText(v.factor)}`:String(v);
+/** A contact as the document gives it, its vectors as lists. */
+export const contactText=c=>JSON.stringify(c,(k,v)=>['center','point','normal','displacement','value'].includes(k)&&isObject(v)&&Array.isArray(v.values)?componentsOf(v):v);
 /** The tree rows (in place of Heat transfer's); run: the kept run's record (its warnings mark the rows). */
 export function explicitRows(doc,check=null,run=null){
  const e=explicitOf(doc);if(!e)return [];
