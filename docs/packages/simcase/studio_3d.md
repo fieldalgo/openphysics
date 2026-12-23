@@ -1091,9 +1091,21 @@ load or a moving contact surface is given.
 
 The 3D run also takes `moisture.transient3d` and `mechanics.hygrothermal3d`
 ([moisture and swelling stress](moisture3d.md)), and `mechanics.elasticity3d` and `mechanics.thermoelastic3d` documents
-with [orthotropic materials](mechanics_thermoelastic3d.md#orthotropic-materials). They are opened with **File › Open**.
-Studio has no fields for these inputs: it shows them as the file has them, and they are edited in the file.
+with [orthotropic materials](mechanics_thermoelastic3d.md#orthotropic-materials). They are opened with **File › Open**;
+a moisture model is also made on the page. Studio has no fields for orthotropic records and material axes: it shows them
+as the file has them, and keeps them through every edit.
 
+- **Inputs.** **Add Moisture diffusion** and **Add Swelling stress** (Heat transfer page) put the type in place of the model's
+  physics, with an initial humidity of 0 % and nothing else: the tree marks what is missing. The page has the initial
+  humidity, the humidity held on each named face (it says whether the solid takes up moisture there or dries), each
+  material's D, C_sat or *takes up no moisture*, the stored times (a range or a list; days are written as hours) and the
+  solver's longest step. Without a longest step the reader's advice (`W-STEP-UNBOUNDED`) shows beside the times.
+  Swelling stress adds the supports, the humidity without swelling, a temperature with its stress-free temperature, the
+  element order and each material's β, E, ν and α. One type takes the place of the other and keeps the exposure. An edit
+  is one Undo step and changes its own keys only.
+- **What goes with an edit.** Marking a material as taking up no moisture removes its D, C_sat and β, and removing the
+  moisture physics removes every moisture value of the materials and the stored times, because the reader refuses them
+  there. A message says so, and Undo restores them.
 - **Solving.** The two moisture types mesh as `thermal.steady3d` and are solved by `simcase.solve_moisture3d` in a
   process of its own, as the time-dependent heat run is, so **Cancel** ends the solve and keeps nothing. The engine's
   size bounds are checked before the solve, and its refusals come in its own words, code and path.
@@ -1114,7 +1126,11 @@ Studio has no fields for these inputs: it shows them as the file has them, and t
 Checks: `tests/simcase/test_studio_moisture3d.py` (values, fields and records against `simcase.run`, Cancel, the size
 bound), `studio_model3d_moisture.cjs` (the screen's functions) and, by hand,
 `tools/studio_browser/model3d_moisture_browser.mjs`: three documents opened with File › Open and run in Chromium, the
-shown values against `simcase run` of the same files, and Cancel during a solve (4 checks, about 25 s).
+shown values against `simcase run` of the same files, and Cancel during a solve (4 checks, about 25 s). The inputs:
+`tests/simcase/test_studio_moisture_editing.py` (documents made with the page's functions against ones written by hand, and
+63 values against the document reader), `studio_model3d_moisture_edit.cjs` and, by hand,
+`tools/studio_browser/model3d_moisture_edit_browser.mjs` (uptake, drying and swelling models made from the blank model and
+run, 4 checks, about 40 s).
 
 ## Cylinders and spheres
 
