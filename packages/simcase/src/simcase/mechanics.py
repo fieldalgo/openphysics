@@ -139,6 +139,7 @@ def mechanics_slots():
             return {'pattern': f'{p}.{key}', 'kind': 'refused', 'code': code, 'message': message}
 
         out += [{'pattern': f'{p}.type', 'kind': 'enum', 'values': [kind], 'required': True},
+                {'pattern': f'{p}.accept', 'kind': 'accept'},
                 {'pattern': f'{p}.plane', 'kind': 'enum', 'values': list(PLANES), 'required': True},
                 # a rectangle gives the material on the physics entry; regions take it from materials.<m>
                 q('youngs_modulus', 'youngs_modulus', slot_kind='material_property'),
@@ -848,6 +849,14 @@ def solve_03(mesh, inputs, heat_args, thermal, label=None, *, temperature=None):
     return solved, heat, snapshot
 
 
+def note_stiff_cells(doc, mesh, solved, inputs, snapshot, where):
+    """``W-P1-LOCKING`` when the solution's own stress says that its linear triangles are too stiff."""
+    from . import _stiff_cells
+    scale = 0.0 if snapshot is None else _stiff_cells.thermal_stress(inputs, snapshot.temperature)
+    _stiff_cells.note(doc, mesh, solved.stress, inputs, where, 'second-order triangles in Python (galerkin, element_order=2)',
+                      plane=inputs['plane'], scale=scale)
+
+
 def run_mechanics(doc, verbose=True, *, mesh_limits=None):
     from .mechanics_regions import is_region_mechanics, run_region_mechanics
     if is_region_mechanics(doc.data):
@@ -871,6 +880,7 @@ def run_mechanics(doc, verbose=True, *, mesh_limits=None):
     if crack is not None:
         extra = {'crack_tip': crack_tip_block(mesh, solved, inputs, crack, tip)[1]}
     solve_time = time.perf_counter()-start
+    note_stiff_cells(doc, mesh, solved, inputs, snapshot, 'mesh.subdivision_count')
     fixed = inputs['prescribed_displacement']
     arrays = result_arrays(mesh, solved, fixed, thermal=thermal, heat=heat,
                            heat_fixed=None if heat_args is None else heat_args['dirichlet'])

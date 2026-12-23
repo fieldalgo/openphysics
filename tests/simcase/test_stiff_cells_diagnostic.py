@@ -1,0 +1,94 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``W-P1-LOCKING`` of static documents on linear cells, from the stress of their own solution."""
+import copy
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from simcase import Document, run
+
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
+STEEL = {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3}
+
+
+def plate(cells, nu=0.3, plane="stress", traction=("0 MPa", "-1 MPa")):
+    data = json.loads((EXAMPLES / "elastic_plate.json").read_text(encoding="utf-8"))
+    data["geometry"]["domain"].update(xmax=100.0, ymax=10.0)
+    data["physics"]["plate"].update(plane=plane, poisson_ratio=nu, traction={"right": list(traction)},
+                                    prescribed_displacement={"left": {"x": "0 mm", "y": "0 mm"}})
+    data["mesh"]["subdivision_count"] = cells
+    return data
+
+
+def solid(boxes, supports, traction, size, kind="mechanics.elasticity3d", materials=None, **physics):
+    high = np.max([b[1::2] for b in boxes.values()], axis=0)
+    features = [{"name": n, "type": "box", "material": "steel",
+                 **dict(zip(("xmin", "xmax", "ymin", "ymax", "zmin", "zmax"), b))} for n, b in boxes.items()]
+    return {"openphysics": "0.3", "name": "a", "materials": materials or {"steel": dict(STEEL)}, "mesh": {"element_size": size},
+            "geometry": {"version": 1, "components": {"part": {
+                "dimension": "3d", "length_unit": "mm", "background": {"material": None}, "features": features,
+                "domain": dict(xmin=0, ymin=0, zmin=0, xmax=int(high[0]), ymax=int(high[1]), zmax=int(high[2]))}}},
+            "physics": {"p": {"type": kind, "supports": supports, **({"traction": traction} if traction else {}), **physics}}}
+
+
+ARM = {"block": (0, 20, 0, 40, 0, 40), "arm": (20, 80, 0, 40, 18, 22)}
+DOWN = ["0 MPa", "0 MPa", "-1 MPa"]
+
+
+def locking(data):
+    return [d for d in run(Document.from_dict(data), verbose=False).doc.diagnostics if d.code == "W-P1-LOCKING"]
+
+
+def test_a_thin_arm_on_a_thick_block_is_reported_and_the_block_alone_is_not():
+    """One cell through the arm: its tip deflects 0.31 of what ten-node tetrahedra give."""
+    [found] = locking(solid(ARM, {"block.z0": "fixed"}, {"arm.x1": DOWN}, "4 mm"))
+    assert found.path == "mesh.element_size" and "about 67 % too small" in found.message
+    assert "mechanics.plasticity3d" in found.message and "incompressible" not in found.message
+    assert not locking(solid(ARM, {"block.z0": "fixed"}, {"block.z1": DOWN}, "4 mm"))
+
+
+def test_a_nearly_incompressible_block_is_reported_with_its_reason():
+    rubber = {"steel": {"youngs_modulus": "10 MPa", "poisson_ratio": 0.49}}
+    data = solid({"a": (0, 20, 0, 20, 0, 10)}, {"a.z0": "fixed", "a.x0": "roller", "a.y0": "roller"},
+                 {"a.x1": ["0.1 MPa", "0 MPa", "0 MPa"]}, "2.5 mm", materials=rubber)
+    [found] = locking(data)
+    assert "nearly incompressible (poisson_ratio 0.49)" in found.message
+    data["materials"]["steel"]["poisson_ratio"] = 0.3
+    assert not locking(data)
+
+
+@pytest.mark.parametrize("change, warned", [
+    (dict(cells=[10, 1]), True), (dict(cells=[40, 4]), True), (dict(cells=[80, 8]), False),
+    (dict(cells=[80, 8], nu=0.49, plane="strain"), True), (dict(cells=[20, 2], traction=("1 MPa", "0 MPa")), False)])
+def test_a_plane_bar(change, warned):
+    found = locking(plate(**change))
+    assert [d.path for d in found] == ["mesh.subdivision_count"]*warned
+    assert all("linear triangles" in d.message for d in found)
+
+
+def test_accept_acknowledges_it():
+    data = plate([10, 1])
+    data["physics"]["plate"]["accept"] = {"W-P1-LOCKING": "a coarse first look"}
+    [found] = locking(data)
+    assert found.acknowledged == "a coarse first look"
+
+
+def test_thermal_stress():
+    """A strip of two metals bends; one metal on rollers expands freely; ten-node tetrahedra are not judged."""
+    metals = {"steel": {**STEEL, "linear_expansion_coefficient": "12 ppm/K", "thermal_conductivity": "50 W/(m K)"},
+              "aluminium": {"youngs_modulus": "70 GPa", "poisson_ratio": 0.3, "linear_expansion_coefficient": "23 ppm/K",
+                            "thermal_conductivity": "200 W/(m K)"}}
+    hot = {"stress_free_temperature": "293.15 K", "prescribed_temperature": {f"{n}.{side}": "393.15 K" for n in "ab" for side in ("x0", "x1")}}
+    strip = solid({"a": (0, 60, 0, 10, 0, 1), "b": (0, 60, 0, 10, 1, 2)}, {"a.x0": "fixed", "b.x0": "fixed"}, None, "2 mm",
+                  "mechanics.thermoelastic3d", metals, **hot)
+    free = copy.deepcopy(strip)
+    free["physics"]["p"]["supports"] = {"a.x0": "roller", "b.x0": "roller", "a.y0": "roller", "b.y0": "roller", "a.z0": "roller"}
+    assert not locking(free)
+    strip["geometry"]["components"]["part"]["features"][1]["material"] = "aluminium"
+    [found] = locking(strip)
+    assert "element_order 2" in found.message
+    strip["physics"]["p"]["element_order"] = 2
+    assert not locking(strip)
