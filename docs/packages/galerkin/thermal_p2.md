@@ -9,15 +9,18 @@ contract as [curved P2 electrostatics](electrostatics_p2.md#curved-edges). The d
 `element_order=1` is the linear P1 solve and is unchanged bit for bit.
 
 ```python
+from galerkin.mesh import annulus_mesh
 from galerkin.thermal import solve_steady_heat
 
+mesh = annulus_mesh(1.0, 3.0, 4, 24)                         # radii in m; the circles are "inner" and "outer"
 result = solve_steady_heat(
     mesh, thermal_conductivity=2.0,
-    prescribed_temperature={"inner": 300.0},                 # a boundary tag: nodes and edge midpoints
+    prescribed_temperature={"inner": 400.0},                 # a boundary tag: nodes and edge midpoints
     convection={"outer": (50.0, 300.0)},
     element_order=2,
     curved_edges={"inner": ((0.0, 0.0), 1.0), "outer": ((0.0, 0.0), 3.0)},
 )
+print(result.reaction_heat_rate_per_depth.sum())             # W/m into the body: 1130 exactly
 ```
 
 ## Scope

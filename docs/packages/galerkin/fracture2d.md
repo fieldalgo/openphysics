@@ -11,9 +11,26 @@
 Import the submodule explicitly.
 
 ```python
+import numpy as np
 from galerkin.elasticity import solve_elasticity
 from galerkin.fracture import crack_tip_integrals
+from galerkin.mesh import Mesh, rectangle_mesh
 
+grid = rectangle_mesh(2.0, 2.0, 40, 40)
+nodes, triangles = grid.nodes - 1.0, grid.triangles.copy()
+slit = np.flatnonzero((np.abs(nodes[:, 1]) < 1e-12) & (nodes[:, 0] < -1e-12))     # the crack: x < 0 on y = 0
+copy = np.arange(len(nodes))
+copy[slit] = len(nodes) + np.arange(len(slit))                                    # its lower face gets its own nodes
+below = nodes[triangles].mean(axis=1)[:, 1] < 0
+triangles[below] = copy[triangles[below]]
+nodes = np.vstack([nodes, nodes[slit] - [0.0, 1e-9]])
+edges = {side: grid.boundary_edges[side] for side in ("bottom", "top")}
+mesh = Mesh(nodes, triangles, {side: np.unique(e) for side, e in edges.items()}, edges, grid.regions, grid.region_names)
+
+right = int(np.argmin(np.hypot(*(nodes - [1.0, 0.0]).T)))
+upper = int(np.argmin(np.hypot(*(nodes - [1.0, 1.0]).T)))
+supports = {(right, 0): 0.0, (right, 1): 0.0, (upper, 0): 0.0}                    # only the rigid motion
+loads = {"top": (0.0, 1e6), "bottom": (0.0, -1e6)}
 result = solve_elasticity(mesh, youngs_modulus=200e9, poisson_ratio=0.3, plane="strain",
                           prescribed_displacement=supports, traction=loads)
 tip = crack_tip_integrals(result, mesh, position=(0.0, 0.0), crack_direction=(1.0, 0.0),

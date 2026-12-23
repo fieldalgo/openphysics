@@ -19,7 +19,7 @@ from galerkin.plate_shell_modes import solve_shell_modes
 
 # 양 끝에 격막이 있는 강철 원통의 1/8: R = 1 m, L = 2 m, 두께 10 mm
 mesh = parametric_shell_mesh(lambda p: np.stack([p[:, 0], np.cos(p[:, 1]), np.sin(p[:, 1])], 1),
-                             u_range=(0.0, 1.0), v_range=(0.0, np.pi / 2), nx=24, ny=32)
+                             u_range=(0.0, 1.0), v_range=(0.0, np.pi / 2), nx=12, ny=20)
 modes = solve_shell_modes(mesh, youngs_modulus=200e9, poisson_ratio=0.3, thickness=0.01, mass_density=7850.0,
                           held={"left": ("uy", "uz", "rx"), "right": ("ux", "ry", "rz"),
                                 "bottom": ("uz", "rx", "ry"), "top": ("uy", "rx", "rz")}, mode_count=4)
