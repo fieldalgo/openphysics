@@ -307,7 +307,8 @@ from .phase_change2d_examples import PHASE_CHANGE_NEUMANN_STRIP
 EXAMPLES.update(phase_change_neumann_strip=PHASE_CHANGE_NEUMANN_STRIP)
 from .mechanics_explicit3d_examples import EXPLICIT_BAR_IMPACT, EXPLICIT_SPHERE_INDENTATION
 EXAMPLES.update(explicit_bar_impact=EXPLICIT_BAR_IMPACT, explicit_sphere_indentation=EXPLICIT_SPHERE_INDENTATION)
-from .species_transport2d_examples import SPECIES_TUBULAR_REACTOR
-EXAMPLES.update(species_tubular_reactor=SPECIES_TUBULAR_REACTOR)
+from .species_transport2d_examples import SPECIES_CHANNEL_STOKES_REACTOR, SPECIES_TUBULAR_REACTOR
+EXAMPLES.update(species_tubular_reactor=SPECIES_TUBULAR_REACTOR,
+                species_channel_stokes_reactor=SPECIES_CHANNEL_STOKES_REACTOR)
 from .mechanics_fracture2d_examples import PHASE_FIELD_EDGE_CRACK
 EXAMPLES.update(phase_field_edge_crack=PHASE_FIELD_EDGE_CRACK)

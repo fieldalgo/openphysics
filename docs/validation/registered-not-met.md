@@ -2037,6 +2037,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 2D semiconductor devices (`semiconductor.steady2d`): not established: "A `max_nodes` setting"
 
+### [species_transport2d.md](../packages/simcase/species_transport2d.md)
+
+- **Item** ([Validation](../packages/simcase/species_transport2d.md#validation)): Id: Example; Case: The shipped channel; Gate: closure ≤ 1e-10 of the largest balance term; Measured: 1.95e-10 (A, B), 2.46e-10 (C): **registered, not met**. The closure is the Newton stopping residual (scaled 3.0e-11), not a defect of the balance
+  - **Cause:** "The closure is the Newton stopping residual (scaled 3.0e-11), not a defect of the balance"
+  - **Next action:** not documented
+  - **Impact:** Species transport documents (`species.transport2d`): not established: "The shipped channel"
+
 ### [studio_3d.md](../packages/simcase/studio_3d.md)
 
 - **Item** ([Large-strain plasticity and the load-path curve](../packages/simcase/studio_3d.md#large-strain-plasticity-and-the-load-path-curve)): B1's last item, a check of the page in Korean, is **registered, not met**: the 3D model page shows the English word table for every kind (the Korean table is kept key for key, and L3 checks it), so there was no Korean page to check.
