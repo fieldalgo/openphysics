@@ -479,7 +479,7 @@ pytest 프로세스 둘을 함께 돌립니다(`.github/actions/source-tests/run
 이상인 파일은 첫 몫에서, 나머지는 둘째 몫에서만 돕니다. 그래서 pull request 하나가 여러 개를 함께 바꿔도 둘이 나란히 돌지
 않습니다. 목록에 있어도 바뀌지 않은 파일은 빠른 시험만 돌므로 혼자 돌 필요가 없습니다. 배정은 전처럼 시험이 시작되기 전에
 정해지고 모든 시험은 한 번씩 돕니다. 소스 부분은 시험마다 잰 최댓값을 artifact의 `source-tests-memory-of-<몫>.jsonl`에
-남깁니다. 새 시험이 3 GB 이상 쓰면 그 파일만 따로 재서 목록에 넣으십시오. 프로세스는 앞 시험의 메모리를 쥐고 있기 때문입니다.
+남깁니다. 새 시험이 3 GB 이상 쓰면 그 파일만 따로 재서 자기 조각의 `memory_files`, `peak_mb`에 넣으십시오(아래). 프로세스는 앞 시험의 메모리를 쥐고 있기 때문입니다.
 
 ```bash
 PYTHONPATH=tools/shards python -m pytest -p openphysics_shard --memory-record=peak.jsonl tests/galerkin/test_x.py
@@ -502,17 +502,32 @@ python tools/shards/openphysics_shard.py --slow-tests run-1 run-2 run-3 --fast-r
 풀이가 하나씩 옮겨 가지 않도록 한꺼번에 뺍니다. 캐시로 함께 쓰는 풀이는 실행마다 시험 하나씩 옮겨 가므로, 바뀐
 파일을 `--fast`로 다시 돌려 30초 걸리는 시험이 없을 때까지 되풀이합니다.
 
-시험을 더하는 pull request의 실행이 끝나면, 그 시험이 있는 checkout에서 실행 결과를 목록과 새 파일의 시간표에 더하고,
-차이를 읽은 뒤 다음 변경과 함께 커밋합니다.
+**변경은 표에 줄을 더하지 않고 조각을 더합니다.** `durations.json`이나 `slow_tests.json`에 저마다 줄을 더하던 변경들은
+`main`이 움직일 때마다 충돌했습니다. 이제 시험을 더하거나 이름을 바꾸거나 없애는 변경은 자기 파일 하나,
+`tools/shards/added/<topic>.json`을 씁니다. 이름은 가지 이름을 따르고, 어느 표든 필요한 항목만 적습니다.
+
+```json
+{"durations": {"seconds": {"tests/x/test_new.py": 40.0}},
+ "slow_tests": {"tests": {"tests/x/test_new.py::test_long": 90.0},
+                "other_tests_seconds": {"tests/x/test_new.py": 5.0},
+                "removed": {"tests": ["tests/x/test_new.py::test_old_name"]}}}
+```
+
+각 부분은 표와 모든 조각을 합쳐 읽습니다. 조각이 표보다 앞서고, 두 조각이 겹치면 더 큰 시간이나 메모리를 씁니다. 한 파일을
+나누는 법을 두 조각이 다르게 적었거나, 모르는 칸이나 없는 시험 파일을 적었으면 그 이름을 대는 시험이 실패합니다. 시험을 더하는
+pull request의 실행이 끝나면, 그 시험이 있는 checkout에서 실행 결과를 조각에 쓰고, 읽은 뒤 커밋합니다.
 
 ```bash
-python tools/shards/refresh_from_runs.py <run id>
+python tools/shards/refresh_from_runs.py <run id> --piece <topic>
 ```
+
+`--piece` 없이 돌리면 모든 조각을 표로 옮기고 표에 씁니다. 이것은 관리 작업이므로 최신 `main` 위의 커밋 하나로 따로 하고, 숫자가
+어느 실행에서 왔는지 커밋 메시지에 적습니다.
 
 목록에 있는 시험과 module·session fixture나 캐시를 함께 쓰면서 pull request에 남는 시험은 거기서 그 일을 직접 합니다.
 혼자 남은 새 시험 하나가 그 파일의 기둥을 다시 풀어 198초 걸린 일이 있습니다. 그래서 `slow_tests.json`에 이런 시험과 그
 시간을 적고(`left_sharing_work`), 저장소 규칙에 든 `tools/tests/test_slow_list_sharing.py`가 빠진 것이 있으면 실패합니다.
-그때는 같은 명령을 실행 번호 없이 돌립니다(`python tools/shards/refresh_from_runs.py`). 함께 쓰는 일을 혼자 하게 될
+그때는 같은 명령을 실행 번호 없이 돌립니다(`python tools/shards/refresh_from_runs.py --piece <topic>`). 함께 쓰는 일을 혼자 하게 될
 시험은 목록에 들어가고, 나머지는 기록되어 다음 갱신 때 시간이 채워집니다. 시간을 손으로 적지 않습니다.
 
 시간표가 맞아야 부분들의 길이가 고릅니다. 가끔, 또는 pull request의 한 부분이 다른 부분보다 훨씬 오래 돌 때, 최근
@@ -522,7 +537,7 @@ python tools/shards/refresh_from_runs.py <run id>
 python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run id> <run id>
 ```
 
-기준보다 짧은 시험도 pull request에서 뺄 수 있습니다. 한 파일의 짧은 시험 여럿이 쌓이는 경우입니다. `tests`에 시간을,
+기준보다 짧은 시험도 pull request에서 뺄 수 있습니다. 한 파일의 짧은 시험 여럿이 쌓이는 경우입니다. 조각의 `tests`에 시간을,
 `listed_below_the_limit`에 까닭을 적으십시오. 목록을 다시 만들어도 이 항목은 남습니다.
 
 45초 이상인 시험을 더합니다(한 실행이 느린 러너에서 돌았을 수 있어 기준의 1.5배로 봅니다). 풀이를 함께 쓰는 시험은 그

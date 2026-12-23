@@ -59,11 +59,11 @@ def suite(tmp_path):
 
 
 def test_every_test_left_with_shared_work_is_recorded():
-    stored = json.loads(shard.SLOW_TESTS.read_text(encoding="utf-8"))
+    stored = shard.read_table(shard.SLOW_TESTS)
     missing = shard.left_with_shared_work(stored["tests"], ROOT).keys() - stored["left_sharing_work"].keys()
     assert not missing, ("these tests share a fixture or a cache with a test pull requests leave out, and would do "
-                         "that work there themselves; run `python tools/shards/refresh_from_runs.py` and commit "
-                         f"tools/shards/slow_tests.json: {sorted(missing)}")
+                         "that work there themselves; run `python tools/shards/refresh_from_runs.py --piece "
+                         f"<topic>` and commit tools/shards/added/<topic>.json: {sorted(missing)}")
 
 
 @pytest.mark.parametrize("body, label", [
@@ -95,7 +95,7 @@ def test_a_new_test_beside_a_measured_one_is_recorded_until_a_run_times_it(suite
 
 
 def test_the_buckling_test_that_solved_its_columns_again_is_found():
-    stored = json.loads(shard.SLOW_TESTS.read_text(encoding="utf-8"))
+    stored = shard.read_table(shard.SLOW_TESTS)
     name = "tests/galerkin/test_buckling3d_columns.py::test_the_clamped_columns_low_order_comes_from_poissons_ratio"
     table = copy.deepcopy(stored)
     file = name.split("::")[0]
