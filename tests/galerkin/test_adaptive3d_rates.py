@@ -52,7 +52,7 @@ if HEAVY:
     def test_uniform_edge_slope_heavy(record_property):
         from galerkin import adaptive3d
         from adaptive3d_cases import data_for
-        state = adaptive3d._Bisection(initial_mesh("E"))
+        state = adaptive3d.KuhnBisection(initial_mesh("E"))
         data = data_for("E")
         rows = []
         while True:

@@ -72,6 +72,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | **Structures** | | | | | | | |
 | Linear elasticity | 2D | steady | linear | `elasticity` | `mechanics.elasticity2d` | no | [page](packages/galerkin/elasticity2d_independent_validation.md) |
 | Adaptive mesh refinement for linear elasticity | 2D | steady | linear | `adaptive_elasticity` | Python only | no | [page](packages/galerkin/adaptive_elasticity.md#validation) |
+| Adaptive mesh refinement for linear elasticity | 3D | steady | linear | `adaptive_elasticity3d` | Python only | no | [page](packages/galerkin/adaptive_elasticity3d.md#validation) |
 | Steady heat then thermal stress | 2D | steady | linear | `thermal_mechanical`, `thermoelasticity` | `mechanics.thermoelastic2d` | no | [page](packages/galerkin/thermal_mechanical_independent_validation.md) |
 | Transient heat then quasistatic stress | 2D | transient | linear | `transient_thermal_mechanical` | Python only | no | [page](packages/galerkin/transient_thermal_mechanical.md#independent-validation-and-reproduction) |
 | Linear elasticity, isotropic or orthotropic | 3D | steady | linear | `elasticity3d` | `mechanics.elasticity3d` | yes | [page](packages/simcase/mechanics_elasticity3d.md#validation) |
