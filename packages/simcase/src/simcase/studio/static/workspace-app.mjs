@@ -271,7 +271,14 @@ function library3d(host){
  const group=document.createElement('div');group.className='cards-3d';
  // X3: while the project holds one 3D model, another 3D card reads "Open model" and opens a question that
  // names the held model and what Replace drops: save and replace, replace, open in a new tab, or cancel
- const held=m3View.inProject()?m3View.card():null;
+ const held=m3View.inProject()?m3View.card():null;let wayBack='';
+ // a 3D model without a card of its own (a file, a blank model): the way back to it
+ if(m3View.inProject()&&!held){
+  const back=document.createElement('p'),button=document.createElement('button'),name=document.createElement('span');
+  button.type='button';button.dataset.m3Return='';button.textContent='Return to the 3D model';name.translate=false;name.textContent=` ${m3View.projectTitle()}`;
+  button.onclick=()=>{if(multiView.busy()){notice('Wait for the multiphysics run to finish, or stop it under Study.');return;}if(!leaveMultiphysics())return;m3View.show();topOfPage();};
+  back.append(button,name);wayBack=back;
+ }
  for(const card of CARDS3D){
   const other=!!held&&held!==card.id,cell=document.createElement('div');cell.className='card-3d-cell';
   const button=document.createElement('button');button.type='button';button.dataset.model3dCard=card.id;
@@ -291,7 +298,7 @@ function library3d(host){
  blank.onclick=()=>{blank.href=cadLanguage.cardUrl(newTabUrl(BLANK3D));};
  const draw=document.createElement('a');draw.textContent=CAD_BLANK.title;draw.href=cadLanguage.cardUrl(newTabUrl(CAD_BLANK));draw.target='_blank';draw.rel='noopener';
  const cad=document.createElement('a');cad.textContent='Dimensioned sketch';cad.href=cadLanguage.cardUrl(newTabUrl(CAD_CARD));cad.target='_blank';cad.rel='noopener';
- section.append(heading,draw,document.createTextNode(' · '),blank,document.createTextNode(' · '),cad,group);cards.after(section);
+ section.append(heading,wayBack,draw,document.createTextNode(' · '),blank,document.createTextNode(' · '),cad,group);cards.after(section);
 }
 // A 3D card: the model in the project as it was left when it came from this card, else the card's
 // document. A project holds one 3D model: another card's model is not replaced. The other models stay.
