@@ -212,7 +212,7 @@ with an unconfirmed carry-over traceable.
 
 ### 1.7 Registered cases
 
-Each rule has a case (track E), with the independent check named:
+Each rule has an acceptance case, with the independent check named:
 
 | Case | Change | Expected |
 |---|---|---|
@@ -270,7 +270,7 @@ states a decision and what it changes. None changes the document's grammar.
 
 The expected tetrahedron count of version 6 section 8 (`6.3 × V / h³` for a uniform size) has no term
 for the surface. A curved face sampled finer than the size, by the curve tolerance, gets locked boundary
-triangles that the count does not expect. Track B measured this on X3 (NIST CTC-05, stage 7b) at the
+triangles that the count does not expect. This was measured on X3 (NIST CTC-05, stage 7b) at the
 default 0.1 mm tolerance. The curved faces keep 40 000 to 45 000 boundary triangles at every size, with
 about 3.8 tetrahedra per boundary triangle. The meshed count is 1.88 times the expected count at h 8
 and 10.0 times at h 20.
@@ -293,7 +293,7 @@ Since this stage the expected count is `6.3 × V / h³ + K × G`:
   excess of version 6 section 8, so each body adds the larger of its own two excesses, not their sum:
   the count is `6.3 × V / h³ + Σ_b max(6.3 × E_b, K × G_b)`, with E_b the octree excess counted in body
   b. A body without such a face nearby (E_b = 0) adds its full `K × G_b`.
-- **Not adopted:** a term proportional to the number of boundary triangles B. Track B's explanatory fit
+- **Not adopted:** a term proportional to the number of boundary triangles B. The explanatory fit
   on X3, 3.7 to 3.9 per triangle, over-counts the planar faces that are already triangulated at the
   size: with 3.8, 87 of 176 corpus meshes fall below 0.70 times the count.
 - **Open:** two coarse plain boxes (PR11 at h 5, EL4 at h 4) mesh to 2.21 to 2.24 times the count with
@@ -315,7 +315,7 @@ not a refusal. Section 2 publishes, per study kind, the measured band of the rec
 estimate's `time_s`, from recorded runs only. The runs recorded so far show both directions:
 
 - **Steady heat on 256 bodies** takes 1.30 to 1.62 times the estimate at h 3 to 1.8, with meshing 85 to
-  88 % of the time (track B). Track C measured 1.19 times after its machine factor of 1.20.
+  88 % of the time. A second machine gave 1.19 times after its machine factor of 1.20.
 - **Structural** takes 0.92 to 1.15 times the estimate.
 - **Steady coupled Joule** is over-estimated about 7 to 8 times, because the estimate multiplies a
   conservative single-solve model by the typical count of 8. The recorded runs at h 0.46 to 0.285 took
@@ -327,21 +327,21 @@ boundary triangle (section 3.1), and use a coupled run's measured cost per itera
 ### 3.3 X3 is not held to the K2 floor
 
 The K2 floor (the smallest `V / h³` at least 1e-6, stage 5a) is not applied to X3 (NIST CTC-05). X3's
-0.205 mm feature beside its curved faces sets the smallest `V / h_loc³`, measured by track E on track
-B's worker `52efef34b` as the mesh check computes it: 1.85e-6 at h 8, 9.61e-7 at h 10, 1.31e-7 at h 12,
+0.205 mm feature beside its curved faces sets the smallest `V / h_loc³`, measured on the
+worker `52efef34b` as the mesh check computes it: 1.85e-6 at h 8, 9.61e-7 at h 10, 1.31e-7 at h 12,
 6.73e-8 at h 15 and 1.08e-7 at h 20. It meets the floor at h 8 only, falls 4 % short at h 10 and 8 to 15
 times short at h 12 to 20, while every size meshes (295 000 tetrahedra at h 8 to 202 000 at h 20) and
 solves, far above Studio's sliver refusal below 10⁻¹² (version 6 section 8). The floor is a quality
 heuristic, not a bound on correctness, so applying it would refuse sizes that work. The smallest `V / h³` of
-each X3 size is recorded instead (version 9 section 7). Track E amends the case X3a's expectation to
+each X3 size is recorded instead (version 9 section 7). The case X3a's expectation is amended to
 match.
 
 ### 3.4 X3's worker time is a registered timing case
 
 Version 7's worker limit, 20 s plus 3 s per MiB of file text, is 20.94 s for X3's 326 817-byte file.
 The timing case measures X3's margin against it. Section 3.6 raises the limit of the replay for meshing
-alone, which for X3 becomes 30.94 s. After track B's speed fixes (stage 7b, `f833b67b0` and `4a9583e07`), X3's replay for
-meshing at h 8 takes 13.9 to 14.4 s under load and 8.2 s idle on track B's machine. That is a margin of
+alone, which for X3 becomes 30.94 s. After the worker's speed fixes (stage 7b, `f833b67b0` and `4a9583e07`), X3's replay for
+meshing at h 8 takes 13.9 to 14.4 s under load and 8.2 s idle on one test machine. That is a margin of
 about 1.45 under load, and the margin on slower runners is unknown.
 
 A registered timing case meshes X3 at h 8 and fails when the worker's time exceeds 0.8 of that limit,
@@ -355,7 +355,7 @@ absolute drift alarm: it does not follow the `--plc` limit.
 The estimate keeps one typical iteration count per study kind (version 14 section 9), not one per
 material, table or relaxation. A coupled thermo-elastic interval takes 6 iterations for a free steel
 body. A synthetic free body at relaxation 0.5 takes 7 to 8 (71 over 10 intervals), and a held body takes
-2 (track B, stage 7b). Transient coupled Joule takes 9 per interval and steady coupled Joule 8.
+2 (stage 7b). Transient coupled Joule takes 9 per interval and steady coupled Joule 8.
 Predicting the count from the material would need the restraint, which the estimate does not know
 before solving, and the restraint alone changes the count threefold. The worst case at the iteration
 limit is already shown beside the typical time, and the time only warns.
@@ -370,8 +370,8 @@ replay for meshing (`--plc`). Every other worker request keeps version 7's 20 s 
 - It took 21.7 s on one CI run, which still passed.
 - It ended in the 20 s timeout on another (the installed-tests job, run 49247285607).
 - It took 21.8 s on macOS.
-- After track B's speed fix (`4a0a33f4b`) it takes 16.4 to 17.8 s in the coordinator's container and
-  9.5 s in track B's.
+- After the worker's speed fix (`4a0a33f4b`) it takes 16.4 to 17.8 s in the coordinator's container and
+  9.5 s in another.
 - It is not measured on Windows.
 
 Lowering F would refuse models that have meshed since stage 5d. Raising the wait only for this request
@@ -379,21 +379,21 @@ costs only waiting time on the largest models.
 
 **What else it changes.**
 - A model whose free-form faces take 20 to 30 s, such as version 9's twenty-turn helix at 23 to 24 s,
-  is no longer refused by the timeout. Track E measures the helix at h 1 under the new
+  is no longer refused by the timeout. The acceptance run measures the helix at h 1 under the new
   limit and records the result as a measurement, not as a new expectation.
 - The timing case of section 3.4 keeps its own threshold.
-- Track E reruns the F = 400 case on Linux, macOS and Windows.
+- The F = 400 case is rerun on Linux, macOS and Windows.
 
 ## 4. Who changes what
 
-| Track | Changes |
+| Part | Changes |
 |---|---|
-| A — schema and editing | This page (EN and KO); the generator of section 2 (`tools/cad_support_page.py`) and its check |
-| F — contact pairs | Section 1 apart from the worker's patches: the matching of section 1.2 and the statuses of 1.3 in `workspace-cad-assembly.mjs` (`cadContactNotice`), `replaceCadFile`, the notice's `contacts` list and its dropped rows, the record readers' `unconfirmed_contacts`, Studio's rows, choices and warning before a run, the record's key in the results, and the cases RC1 to RC11 |
-| B — worker | Protocol 10: the patch of each contact (section 1.1), in part document and assembly replies; the boundary-triangle count B of the replayed PLC (section 3.1) |
-| C — solve | The run request's unconfirmed pairs written to the record; the timing and memory columns of section 2 from recorded runs; the fit of `c_b` and the refitted factor (section 3.1); the 30 s wait for `--plc` (section 3.6; `plc_time_limit` in `cad_replay.py`, done by track B in `52efef34b`) |
-| D — Studio | Links to section 2 from the estimate |
-| E — acceptance | Running F's cases RC1 to RC11 as acceptance; the inputs of section 2's generator (its inventory); X3a's expectation without the K2 floor (section 3.3); X3's timing case on three systems (section 3.4); the F = 400 case on three systems, and X3a's stated limit (section 3.6) |
+| Schema and editing | This page (EN and KO); the generator of section 2 (`tools/cad_support_page.py`) and its check |
+| Contact pairs | Section 1 apart from the worker's patches: the matching of section 1.2 and the statuses of 1.3 in `workspace-cad-assembly.mjs` (`cadContactNotice`), `replaceCadFile`, the notice's `contacts` list and its dropped rows, the record readers' `unconfirmed_contacts`, Studio's rows, choices and warning before a run, the record's key in the results, and the cases RC1 to RC11 |
+| Worker | Protocol 10: the patch of each contact (section 1.1), in part document and assembly replies; the boundary-triangle count B of the replayed PLC (section 3.1) |
+| Solve | The run request's unconfirmed pairs written to the record; the timing and memory columns of section 2 from recorded runs; the fit of `c_b` and the refitted factor (section 3.1); the 30 s wait for `--plc` (section 3.6; `plc_time_limit` in `cad_replay.py`, done in `52efef34b`) |
+| Studio | Links to section 2 from the estimate |
+| Acceptance | Running the contact-pair cases RC1 to RC11 as acceptance; the inputs of section 2's generator (its inventory); X3a's expectation without the K2 floor (section 3.3); X3's timing case on three systems (section 3.4); the F = 400 case on three systems, and X3a's stated limit (section 3.6) |
 
 ## 5. Questions for review
 

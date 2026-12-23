@@ -270,7 +270,7 @@ picked triangle `t` of body `k` is the entry of `bodies[k].face_table` whose `in
 `owners[t]`. The protocol 3 top-level `body`, `measure`, `face_table` and `mesh` are not sent in
 protocol 4: `bodies` is the only place, and a one-body model is the version 4 mapping under
 `bodies[0]`. The change that switches the worker to protocol 4 moves every reader of those
-top-level fields, in any track's file, in the same landing, so the worker and Studio never disagree
+top-level fields, in any part's file, in the same landing, so the worker and Studio never disagree
 on main.
 
 **Change records.** `changeRecord(before, after, {tables})` builds the version 4 section 6 change
@@ -376,26 +376,26 @@ extrusions. A change that adds a code adds it to this table in both languages.
 
 ## 13. Who changes what
 
-| Track | Owns | Delivers |
+| Part | Owns | Delivers |
 |---|---|---|
-| A — schema and feature list | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, a new `workspace-cad-features.mjs`, `tools/studio_cad/document.rs`, `cad_replay.py` input checks, `workspace-cad-heat-record.mjs` | Version 5 read, validate and save; upgrades from versions 1–4; unit change for the new lengths; the document side of the section 9 operations (add, edit, move, delete, with `CAD_FEATURE_ORDER`, `CAD_FEATURE_IN_USE`, `CAD_SKETCH_REUSED`) |
-| B — worker sketches and planes | a new `tools/studio_cad/sketch.rs` and `tools/studio_cad/planes.rs`, the sketch part of the `replay.rs` command loop | Circles, arcs, construction curves and the section 5 constraints; profiles with holes and several regions; diagnostics; built-in, explicit and face-attached planes with offsets; extrusions on any plane; case N3b |
-| C — worker features and face sources | `tools/studio_cad/faces.rs`, a new `tools/studio_cad/features.rs`, the feature part of the `replay.rs` command loop and the reply, `cad_mesh.py`, `workspace-cad-changes.mjs` | Extrusion operations, revolve, hole and boolean; protocol 4 sources and references through the kernel history; change records for the section 9 edits; the section 10 refusal |
-| D — Studio editing | `workspace-cad-panel.mjs`, `workspace-cad-plane.mjs` (the sketch canvas), `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, the CAD wiring in `workspace-model3d-view.mjs`, new `workspace-cad-sketcher.mjs` and `workspace-cad-tree.mjs` | Picking a plane or a planar face; line, circle and arc tools with snaps; dimension and constraint editing with the diagnostics in English and Korean; the feature tree; face drags; one history entry per action |
+| Schema and feature list | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, a new `workspace-cad-features.mjs`, `tools/studio_cad/document.rs`, `cad_replay.py` input checks, `workspace-cad-heat-record.mjs` | Version 5 read, validate and save; upgrades from versions 1–4; unit change for the new lengths; the document side of the section 9 operations (add, edit, move, delete, with `CAD_FEATURE_ORDER`, `CAD_FEATURE_IN_USE`, `CAD_SKETCH_REUSED`) |
+| Worker sketches and planes | a new `tools/studio_cad/sketch.rs` and `tools/studio_cad/planes.rs`, the sketch part of the `replay.rs` command loop | Circles, arcs, construction curves and the section 5 constraints; profiles with holes and several regions; diagnostics; built-in, explicit and face-attached planes with offsets; extrusions on any plane; case N3b |
+| Worker features and face sources | `tools/studio_cad/faces.rs`, a new `tools/studio_cad/features.rs`, the feature part of the `replay.rs` command loop and the reply, `cad_mesh.py`, `workspace-cad-changes.mjs` | Extrusion operations, revolve, hole and boolean; protocol 4 sources and references through the kernel history; change records for the section 9 edits; the section 10 refusal |
+| Studio editing | `workspace-cad-panel.mjs`, `workspace-cad-plane.mjs` (the sketch canvas), `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, the CAD wiring in `workspace-model3d-view.mjs`, new `workspace-cad-sketcher.mjs` and `workspace-cad-tree.mjs` | Picking a plane or a planar face; line, circle and arc tools with snaps; dimension and constraint editing with the diagnostics in English and Korean; the feature tree; face drags; one history entry per action |
 
 `workspace-cad-selection.mjs`, `workspace-cad-boundaries.mjs`, `workspace-cad-topology.mjs`,
 `workspace-cad-history.mjs`, `workspace-cad-mesh.mjs`, `workspace-cad-heat.mjs` and `cad_heat.py` keep
-their version 4 behaviour; a track that must change one of them coordinates through this page. The
+their version 4 behaviour; a part that must change one of them coordinates through this page. The
 transfer of conditions keeps one path, `changeRecord → applyChangeRecord`.
 
-`replay.rs` becomes a dispatcher. Track A owns its input types, B the sketch steps, C the feature steps
-and the reply. Whichever track lands second rebases. Acceptance cases and their independent expected
-values are registered separately from all four tracks.
+`replay.rs` becomes a dispatcher. The schema part owns its input types, the worker sketch part the sketch steps, the worker feature part the feature steps
+and the reply. Whichever part lands second rebases. Acceptance cases and their independent expected
+values are registered separately from all four parts.
 
 ## 14. Implementation notes
 
 Version 4 section 11 applies where it does not conflict with this page. Notes that record how the
-version 5 implementation reads the rules above are added here by the implementing tracks.
+version 5 implementation reads the rules above are added here by the implementing parts.
 
 - **Reader and writer.** `workspace-cad-schema.mjs` (Studio) and `tools/studio_cad/document.rs`
   (worker) apply the same checks and the same upgrade, and give the same code and pointer for each
@@ -436,7 +436,7 @@ version 5 implementation reads the rules above are added here by the implementin
   finds must consist of whole curves, so crossing or touching loops are `CAD_SKETCH_PROFILE`. A
   feature checks `CAD_SKETCH_OPEN` (at the sketch's path), then `CAD_SKETCH_CONSTRAINTS` (at its own
   path), then `CAD_SKETCH_PROFILE` (at the sketch's path).
-- **Features (track C).** The kernel turns a partial revolve toward the sketch normal for a positive
+- **Features.** The kernel turns a partial revolve toward the sketch normal for a positive
   angle, whatever the sign of the axis direction it is given. The worker therefore gives it the angle
   with the sign of the side of the axis the profile lies on (the axis direction × the profile's
   radial points along the normal on the positive side), negated for `flip`; reversing a construction
