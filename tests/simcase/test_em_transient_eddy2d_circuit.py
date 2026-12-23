@@ -98,6 +98,10 @@ def sha(a) -> str:
     return hashlib.sha256(np.ascontiguousarray(np.asarray(a, dtype=float)).tobytes()).hexdigest()
 
 
+def impulses(r) -> list:
+    return [d.path for d in r.doc.diagnostics if d.code == "W-CIRCUIT-IMPULSE"]
+
+
 # ----------------------------------------------------------------------------- D1
 
 def direct(case, r):
@@ -135,7 +139,8 @@ def test_d1_the_document_is_the_engine_s_call(case, tmp_path):
     elements = {"coil": ["bank", "wire", "coil"], "bars": ["v", "r", "a", "b"],
                 "winding": ["source", "r", "c", "w"]}[case]
     expected = {k: getattr(own, k) for k in ("time", "magnetic_vector_potential", "magnetic_flux_density",
-                                             "current_density", "joule_power", "magnetic_energy")}
+                                             "current_density", "joule_power", "magnetic_energy",
+                                             "numerical_dissipation")}
     expected |= {"current": np.column_stack([own.current[n] for n in names]),
                  "electric_potential": np.column_stack([own.electric_potential[n] for n in names]),
                  "element_current": np.column_stack([own.current[n] for n in elements]),
@@ -151,6 +156,12 @@ def test_d1_the_document_is_the_engine_s_call(case, tmp_path):
     summary = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
     assert summary["field_layout"].endswith("circuit-p1-v1") and list(summary["circuit"]["elements"]) == elements
     assert {k: v.shape for k, v in got.items()} == {k: tuple(v) for k, v in summary["field_shapes"].items()}
+    block, lost = summary["circuit"], own.numerical_dissipation
+    assert block["total_numerical_dissipation"]["value"] == lost.sum()
+    assert abs(block["largest_numerical_dissipation"]["value"]) == np.abs(lost).max()
+    stored = own.magnetic_energy + sum(own.stored_energy.values(), np.zeros(len(lost)))
+    assert block["largest_total_stored_energy"]["value"] == stored.max()
+    assert impulses(r) == []
 
 
 # ----------------------------------------------------------------------------- C1 to C6
@@ -240,6 +251,78 @@ def test_c6_the_absorbed_powers_sum_to_zero(make):
     assert error <= 1e-10
 
 
+# ----------------------------------------------------------------------------- after the reviews
+
+def on_coil(elements, dt, steps=20) -> dict:
+    """The coil in air, open, beside a circuit of its own."""
+    d = in_air(example("transient_eddy_coil_over_plate"))
+    f(d)["coils"]["coil"] = {"region": "winding", "turn_count": 20, "nodes": ["open", "0"]}
+    f(d)["circuit"] = {"elements": elements}
+    d["study"]["time"], d["mesh"]["element_size"] = times(steps * dt, steps), "4 mm"
+    return d
+
+
+def charged(ohm, dt) -> dict:
+    volt = {"element": "voltage_source", "nodes": ["a", "0"], "electric_potential": "7 V"}
+    load = {"element": "capacitor", "capacitance": "1 uF"}
+    if ohm is None:
+        return on_coil({"v": volt, "c": {**load, "nodes": ["a", "0"]}}, dt)
+    return on_coil({"v": volt, "r": {"element": "resistor", "nodes": ["a", "b"], "resistance": f"{ohm} Ohm"},
+                    "c": {**load, "nodes": ["b", "0"]}}, dt)
+
+
+@pytest.mark.parametrize("ohm", [None, 0.001])
+def test_f1_f3_a_capacitor_on_a_stepped_source_follows_the_time_step(ohm):
+    peaks = []
+    for dt in (1e-5, 1e-6):
+        r = solve(charged(ohm, dt))
+        assert impulses(r) == ["physics.field.circuit.elements.c"]
+        peaks.append(r.summary()["circuit"]["elements"]["c"]["largest_current"]["value"])
+        # what any real resistance would lose; BDF2's next step takes it back, so that the sum is about 0
+        lost = r.summary()["circuit"]["largest_numerical_dissipation"]["value"]
+        assert lost == pytest.approx(0.5 * 1e-6 * 7.0 ** 2, rel=2e-3, abs=0)
+    assert peaks[1] / peaks[0] == pytest.approx(10.0, rel=1e-2, abs=0)
+
+
+def test_f1_a_current_step_into_a_coil_and_an_inductor():
+    d = on_coil({"i": {"element": "current_source", "nodes": ["0", "a"], "current": "1 A"},
+                 "choke": {"element": "inductor", "nodes": ["a", "b"], "inductance": "1 mH"}}, 1e-5)
+    f(d)["coils"]["coil"]["nodes"] = ["b", "0"]
+    r = solve(d)
+    assert sorted(impulses(r)) == ["physics.field.circuit.elements.choke", "physics.field.coils.coil"]
+    ramp = {"waveform": "table", "time": {"unit": "us", "values": [0, 100]}, "values": {"unit": "A", "values": [0, 1]}}
+    f(d)["circuit"]["elements"]["i"]["current"] = ramp
+    assert impulses(solve(d)) == []
+
+
+def test_f1_two_capacitors_joined_by_a_switch():
+    cap = {"element": "capacitor", "capacitance": "1 uF"}
+    r = solve(on_coil({
+        "c1": {**cap, "nodes": ["a", "0"], "electric_potential": "7 V"}, "c2": {**cap, "nodes": ["b", "0"]},
+        "q": {"element": "switch", "nodes": ["a", "b"], "resistance": "1 mOhm", "blocking_resistance": "1e4 kOhm",
+              "time": {"unit": "us", "values": [100]}}}, 1e-5))
+    assert impulses(r) == ["physics.field.circuit.elements.c1", "physics.field.circuit.elements.c2"]
+
+
+def test_f2_a_charge_that_the_step_resolves_is_silent():
+    assert impulses(solve(charged(1, 0.5e-6))) == []
+
+
+def test_f6_half_of_a_symmetric_pair_with_twice_the_depth():
+    """The plane between the bars is a flux wall; the bars are in series."""
+    whole = bars()
+    half = copy.deepcopy(whole)
+    component = half["geometry"]["components"]["bars"]
+    component["domain"]["xmin"], component["depth"] = 0, "200 mm"
+    component["features"] = [x for x in component["features"] if x["name"] == "b"]
+    f(half)["conductors"] = {"b": {"region": "b", "nodes": ["y", "0"]}}
+    a, b = solve(whole), solve(half)
+    error = largest(b.current[:, 0], a.current[:, 0])
+    power = largest(b.joule_power, a.joule_power)
+    print("F6:", error, power)
+    assert error <= 1e-2 and power <= 1e-2
+
+
 # ----------------------------------------------------------------------------- R1
 
 C, E = "physics.field.circuit", "physics.field.circuit.elements"
@@ -302,6 +385,8 @@ REFUSALS = {
                                                     "reference_frequency": "1 kHz", "reference_magnetic_flux_density": "1 T",
                                                     "frequency_exponent": 1.4, "flux_density_exponent": 2}}}),
         "E-CONTRACT", "physics.field.core_loss"),
+    "a conducting region that is no conductor": (bars, lambda d: f(d)["conductors"].pop("a"), "E-KEY-MISSING",
+                                                "physics.field.conductors"),
     "a circuit without a field source": (discharge, lambda d: f(d).update(coils={}), "E-KEY-MISSING",
                                          "physics.field.coils"),
 }
