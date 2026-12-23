@@ -39,6 +39,7 @@ from scipy.sparse.linalg import splu
 from . import _p2_geometry as _p2
 from . import _stokes_common as _stokes
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from ._rigid_parts import rank_by_parts
 from .core.checks import readonly_copy, uniform_step
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh, refuse_untagged
@@ -287,19 +288,60 @@ def _held_displacement(solid, prescribed):
     return dofs, np.array([held[d] for d in dofs.tolist()])
 
 
-def _refuse_free_parts(mesh, prescribed):
-    """Every separate part of the mesh needs a held edge: two of its nodes then hold it against rigid motion."""
+def _refuse_free_parts(mesh, prescribed, unstressed):
+    """Every separate part of the mesh needs a held edge: two of its nodes then hold it against rigid motion.
+
+    unstressed: the solve starts from the undeformed body. A part that meets the rest at single nodes only can then
+    turn about them without a force, so it needs a hold too; stress in a given start may hold it."""
     corners = np.asarray(mesh.triangles)
     graph = sp.coo_matrix((np.ones(2 * len(corners)), (np.repeat(corners[:, 0], 2), corners[:, 1:].ravel())),
                           shape=(len(mesh.nodes),) * 2)
-    count, part = csgraph.connected_components(graph, directed=False)
-    held = {int(part[node]) for tag in prescribed for node in np.asarray(mesh.boundary_edges[tag], dtype=int).ravel()}
-    loose = sorted(set(part[corners[:, 0]].tolist()) - held)
-    if loose:
+    part = csgraph.connected_components(graph, directed=False)[1]
+    separate = np.unique(part[corners[:, 0]])
+    edges = [np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2) for tag in prescribed]
+    held = np.unique(np.concatenate(edges))
+    loose = np.setdiff1d(separate, part[held])
+    if len(loose):
         x, y = mesh.nodes[part == loose[0]].mean(axis=0)
+        if len(separate) == 1:
+            raise ValueError("prescribed_displacement holds no edge of the mesh, which could be anywhere; hold a tagged edge")
         raise ValueError(f"prescribed_displacement holds no edge of {len(loose)} separate part{'s' if len(loose) > 1 else ''} "
                          f"of the mesh (one about x = {x:.6g} m, y = {y:.6g} m), which could be anywhere; hold a "
                          "tagged edge of every separate part")
+    if not unstressed:
+        return
+    sides = np.sort(np.concatenate([corners[:, [0, 1]], corners[:, [1, 2]], corners[:, [2, 0]]]), axis=1)
+    side = np.unique(sides, axis=0, return_inverse=True)[1].ravel()
+    order = np.argsort(side, kind="stable")
+    same = side[order][1:] == side[order][:-1]
+    owner = np.tile(np.arange(len(corners)), 3)[order]
+    joined = sp.coo_matrix((np.ones(int(same.sum())), (owner[:-1][same], owner[1:][same])), shape=(len(corners),) * 2)
+    bodies, body = csgraph.connected_components(joined, directed=False)
+    if bodies == len(separate):                                  # every separate part is one body, joined by its edges
+        return
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    scale = np.ptp(nodes[np.unique(corners)], axis=0).max()
+    pairs = np.unique(np.column_stack((corners.ravel(), np.repeat(body, 3))), axis=0)       # (node, body), node first
+    centres = np.column_stack([np.bincount(pairs[:, 1], nodes[pairs[:, 0], c]) for c in (0, 1)])
+    centres /= np.bincount(pairs[:, 1])[:, None]
+
+    def motion(node, b):                                 # of the node, by two translations and a turn of the body
+        x, y = (nodes[node] - centres[b]) / scale
+        return np.array([[1.0, 0.0, -y], [0.0, 1.0, x]])
+
+    first, blocks = {}, []
+    for node, b in pairs.tolist():
+        if node in first:
+            blocks.append(((first[node], b), np.hstack((motion(node, first[node]), -motion(node, b)))))
+        else:
+            first[node] = b
+    # holding a node of one body holds it for the others that share it
+    blocks += [((first[node],), motion(node, first[node])) for node in held.tolist() if node in first]
+    free = 3 * bodies - rank_by_parts(blocks, bodies, 3)
+    if free:
+        raise ValueError(f"prescribed_displacement leaves {free} free motion{'s' if free > 1 else ''} of parts of the mesh "
+                         "that meet the rest only at a point; join them to the rest by an edge, or hold a tagged edge of "
+                         "each of them. The stress of an initial_displacement may also hold them")
 
 
 def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
@@ -324,7 +366,7 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
     solid = _Solid(mesh, lam, mu)
     n2 = solid.n2
     held_dofs, held_vals = _held_displacement(solid, prescribed_displacement)
-    _refuse_free_parts(mesh, prescribed_displacement)
+    _refuse_free_parts(mesh, prescribed_displacement, initial_displacement is None or not np.any(initial_displacement))
     body = (None if body_force_density is None else
             _vector_values(body_force_density, solid.points[..., 0], solid.points[..., 1], "body_force_density"))
     f_nodal = np.zeros((n2, 2))
