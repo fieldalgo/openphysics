@@ -1214,9 +1214,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The lost heat is the rounding of K1 u"
   - **Next action:** "The edge form above brings the loss to 6.6e-14 on both OpenBLAS kernels"
   - **Impact:** Phase change by the enthalpy method: not established: "Neither one more Newton step nor a tighter stopping test can remove it"
-- **Item** ([The conduction sum and the Newton failures](../packages/galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)): **Newton failures on nearly uniform strips (registered, not met).**
-  - **Cause:** "the full Newton step moves almost every node across the solidus kink"
-  - **Next action:** not documented
+- **Item** ([The conduction sum and the Newton failures](../packages/galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)): **Newton failures on nearly uniform strips (registered, not met; corrected 2026-12-23).**
+  - **Cause:** "The failures below were the iteration cap"
+  - **Next action:** "With the cap raised to 1000 plus 8 per free node"
   - **Impact:** Phase change by the enthalpy method: not established: "Newton failures on nearly uniform strips"
 - **Item** ([The conduction sum and the Newton failures](../packages/galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)): - The Newton method and its stopping test are unchanged (the last candidate was registered, not met). A run that does not converge raises `PhaseChangeConvergenceError` and returns nothing.
   - **Cause:** "it met every gate but one, a case meant to test a step that starts converged"
@@ -1230,10 +1230,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "P1 with each region's Kirchhoff function is nodally exact for layered steady conduction, so no order can be measured"
   - **Next action:** not documented
   - **Impact:** Phase change by the enthalpy method: not established: "orders −8.8e-5 and 8.1e-5"
-- **Item** ([Limitations](../packages/galerkin/phase_change.md#limitations)): - Newton can fail when nearly every node crosses the melting range in the same step, for example a thin, highly conducting strip under a constant flux (registered, not met; see [The conduction sum](../packages/galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)). The step raises. In the strip runs, half the cells converted 14 of the 24 failures and twice the steps 7; no single change converts two thirds of them.
-  - **Cause:** "when nearly every node crosses the melting range in the same step"
-  - **Next action:** not documented
-  - **Impact:** Phase change by the enthalpy method: not established: "Newton can fail when nearly every node crosses the melting range in the same step"
 
 ### [phase_field_fracture2d.md](../packages/galerkin/phase_field_fracture2d.md)
 
@@ -2222,10 +2218,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The one-step energy error was the rounding of the engine's conduction term K1 u"
   - **Next action:** "galerkin now evaluates that term edge by edge, which keeps the one-step runs to 6.6e-14"
   - **Impact:** Phase change (`thermal.phase_change2d`): not established: "1.45e-11 (isothermal) and 1.77e-11 (mushy) on the engine it was registered on"
-- **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 mushy strip in 200 steps; Gate: runs, heat kept ≤ 1e-12; Measured: on the engine it was registered on it stopped at the step ending at 1980 s (50 Newton iterations); 2.3e-13 with the engine's higher iteration cap and edge-form conduction (post hoc); **registered, not met** on the registered engine; met post hoc
-  - **Cause:** "It first stopped at galerkin's cap of 50 Newton iterations"
+- **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 mushy strip in 200 steps; Gate: runs; Measured: with galerkin's cap of 50 iterations the step ending at 1980 s stopped; with the cap raised (post hoc) it converges (at most 173 iterations in a step) and keeps its heat to 2.3e-13; **registered, not met** with the registered engine; met post hoc
+  - **Cause:** "with galerkin's cap of 50 iterations the step ending at 1980 s stopped"
+  - **Next action:** "with the cap raised (post hoc) it converges"
+  - **Impact:** Phase change (`thermal.phase_change2d`): not established: "D8 mushy strip in 200 steps"
+- **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): The mushy 200-step strip stopped at galerkin's cap of 50 Newton iterations while the step was still converging. Near the front the line search took short steps, and the residual fell about 1 % per iteration. An independent review found the same cap stopping an ordinary ice block. galerkin now allows 1000 iterations plus 8 per free node (post hoc, after this check had been recorded as unmet). The strip converges and keeps its heat to 2.3e-13. The earlier explanation, that nearly every node crosses the melting range in one step, was wrong for the converged steps. It holds only for the trial Newton steps inside an iteration ([the engine page](../packages/galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)).
+  - **Cause:** "stopped at galerkin's cap of 50 Newton iterations"
   - **Next action:** "galerkin now allows 1000 iterations plus 8 per free node"
-  - **Impact:** Phase change (`thermal.phase_change2d`): not established: "on the engine it was registered on it stopped at the step ending at 1980 s"
+  - **Impact:** Phase change (`thermal.phase_change2d`): not established: "The strip converges and keeps its heat to 2.3e-13"
 
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)
 

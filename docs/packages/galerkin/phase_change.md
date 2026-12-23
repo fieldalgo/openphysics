@@ -97,16 +97,15 @@ residual halves the step up to 20 times. If no descent is found, five steps of t
 then resumes.
 
 The iteration stops when the normalized free residual is at most 1e-12, or below 1e-8 and no longer
-halving. A step may take 1000 iterations plus 8 per free node (`MAX_ITERATIONS`, `ITERATIONS_PER_NODE`). Near an
-isothermal front the line search can accept very short steps, and the residual then falls slowly but steadily. The
-iterations a step needs grow with the mesh: up to 5.3 per free node were measured, and 2890 in one step of a
-400-cell ice strip melted in 25 steps. The earlier cap of 50 stopped such steps while they were still converging. A
-step that reaches its cap, or ends above 1e-8, raises `PhaseChangeConvergenceError`
-(a ValueError) with `time_index`, `time`, `history` and `reason`. A step is converged only when its heat
-balance also holds within 1e-10 of its summed rates. A step can meet the residual target with the residual's sum
-still outside that, for example one that starts at a near-steady state (a normalized residual of 6.2e-13 and a
-balance of -1.06e-9 were measured). Such a step iterates on. If its residual reaches the rounding floor while the
-balance still fails, it is refused with a reason of its own that names the balance.
+halving, and when its heat balance holds within 1e-10 of its summed rates. A step may take 1000 iterations plus 8 per
+free node (`MAX_ITERATIONS`, `ITERATIONS_PER_NODE`). Near an isothermal front the line search can accept very short
+steps, and the residual then falls slowly but steadily. Up to 5.3 iterations per free node were measured, and 2890 in
+one step of a 400-cell ice strip in 25 steps. A step that reaches its cap, or ends above 1e-8, raises
+`PhaseChangeConvergenceError`
+(a ValueError) with `time_index`, `time`, `history` and `reason`. A step can meet the residual target with the
+residual's sum still outside the balance tolerance, for example one that starts at a near-steady state. Such a step
+iterates on. If its residual reaches the rounding floor while the balance still fails, it is refused with a reason of
+its own that names the balance.
 
 The consistent mass is offered for comparison with [transient heat](transient_heat.md). At a sharp
 front it gives non-monotone temperatures (a known property of consistent-mass enthalpy schemes), so
@@ -132,7 +131,7 @@ A string for a quantity raises TypeError; other malformed input raises ValueErro
 The edges of `inward_heat_flux` and `convection` are validated as `solve_transient_heat` validates them. Each must be an
 exterior edge (one incident triangle), and it may appear only once over all tags of one condition, in either
 orientation. An edge listed twice was once loaded twice. A flux or convection on an edge whose two nodes are both
-prescribed is refused.
+prescribed is refused. The region solve validates its edges the same way.
 
 `PhaseChangeHeatResult` is frozen, its arrays are read-only copies, and `.units` maps each
 quantity field to its SI unit. Its fields are:
@@ -327,11 +326,16 @@ across a 2 K mushy range stopped with "residual above 1e-8".
 - Re-recorded with it, every P1–P3 and P5–P7 number in the table is unchanged to four digits; only P4's cumulative
   balance moves (5.3e-14 to 6.9e-17).
 
-**Newton failures on nearly uniform strips (registered, not met).**
+**Newton failures on nearly uniform strips (registered, not met; corrected 2026-12-23).**
 
-These runs used the earlier cap of 50 Newton iterations. They have not been repeated with the present cap; the 2 K strip
-in 200 steps converges with it.
-
+*Correction after an independent review.* The failures below were the iteration cap, then 50 per step, and not a
+failure of Newton. The steps were still converging: the line search took short steps and the residual fell about
+1 % per iteration. With the cap raised to 1000 plus 8 per free node, all 81 strip runs converge (at most 317
+iterations in a step). So do 25 runs of a 5 cm ice block melted from a warm wall (25 to 400 cells, 25 to 1600 steps;
+at most 2890). The text that follows is kept as the record of the study. Its cause was half right. The trial
+Newton steps do send many nodes across the kink: in one ice step, 150 of 400. But the converged steps of the ice
+block change only a few nodes. "Nearly every node crosses the melting range in the same step" describes these
+uniform strips, not why their steps stopped.
 - The case is a 0.1 × 0.01 m strip with k = 200, cs 2e6, cl 4e6 and L = 3e8, heated by a constant flux. The
   temperature spread across the strip is about 0.25 K, so nearly every node crosses the melting range in the same
   step. The smallest failing case is n = 50 cells and 50 steps with a 0.01 K mushy range.
@@ -409,16 +413,13 @@ SkylakeX kernels give the same verdicts and, except R1, the same digits.
 
 ## Limitations
 
-- Newton can fail when nearly every node crosses the melting range in the same step, for example a thin, highly
-  conducting strip under a constant flux (registered, not met; see
-  [The conduction sum](#the-conduction-sum-and-the-newton-failures)). The step raises. In the strip runs, half the
-  cells converted 14 of the 24 failures and twice the steps 7; no single change converts two thirds of them.
+- Near an isothermal front a step can need hundreds or thousands of Newton iterations: the line search takes short
+  steps and the residual falls slowly. The iterations grow with the mesh (up to 5.3 per free node measured). A step
+  that reaches the cap of 1000 plus 8 per free node raises.
 - Planar 2D only (1D through a strip); no axisymmetric or 3D solve. No time-dependent flux, convection or
   source, radiation, or JAX/PyTorch inputs. One heat source density for all regions.
 - Regions share temperatures at their nodes: no contact resistance and no jump in T at an interface. No density
   change, flow in the melt, supercooling or nucleation.
-- A step that begins at an already converged state can fail the step balance check (R4 above); a run to a steady
-  state should end with the step that reaches it.
 - The initial state comes from temperatures. A node exactly at an isothermal melting temperature starts
   solid; a partly melted isothermal initial state cannot be given.
 - The consistent-mass option oscillates at sharp fronts.

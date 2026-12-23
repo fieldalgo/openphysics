@@ -129,18 +129,20 @@ Registered before the implementation (registration and amendments 1 and 2), with
 | D8 flux-heated strip from 10 K below to 10 K above the melting range, 200 steps (isothermal) | heat kept ≤ 1e-12; latent = L × area; no W-PHASE-STEP | met | met |
 | D8 the same in ONE step (isothermal and mushy) | latent = L × area; W-PHASE-STEP | met (latent 1.2e-15) | met |
 | D8 one-step heat kept | ≤ 1e-12 | 1.45e-11 (isothermal) and 1.77e-11 (mushy) on the engine it was registered on; 6.6e-14 with the engine's edge-form conduction (post hoc) | **registered, not met** on the registered engine; met post hoc |
-| D8 mushy strip in 200 steps | runs, heat kept ≤ 1e-12 | on the engine it was registered on it stopped at the step ending at 1980 s (50 Newton iterations); 2.3e-13 with the engine's higher iteration cap and edge-form conduction (post hoc) | **registered, not met** on the registered engine; met post hoc |
+| D8 mushy strip in 200 steps | runs | with galerkin's cap of 50 iterations the step ending at 1980 s stopped; with the cap raised (post hoc) it converges (at most 173 iterations in a step) and keeps its heat to 2.3e-13 | **registered, not met** with the registered engine; met post hoc |
 
 The one-step energy error was the rounding of the engine's conduction term K1 u, with u of about 2000 W/m here, not
 its Newton stopping test. galerkin now evaluates that term edge by edge, which keeps the one-step runs to 6.6e-14 on
 both OpenBLAS kernels. The engine adopted it post hoc, after the registered remedies failed (see
 [the engine page](../galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)).
 
-The mushy 200-step strip is a nearly uniform strip that crosses the melting range all at once. It first stopped at
-galerkin's cap of 50 Newton iterations. The step was still converging: the line search took short steps near the
-front and the residual fell about 1 % per iteration. galerkin now allows 1000 iterations plus 8 per free node, and
-the strip converges with its heat kept to 2.3e-13 on both OpenBLAS kernels. With the higher cap alone, without the
-edge-form conduction, it was 1.77e-12. A step that still does not converge is refused by name.
+The mushy 200-step strip stopped at galerkin's cap of 50 Newton iterations while the step was still converging. Near
+the front the line search took short steps, and the residual fell about 1 % per iteration. An independent review
+found the same cap stopping an ordinary ice block. galerkin now allows 1000 iterations plus 8 per free node (post hoc,
+after this check had been recorded as unmet). The strip converges and keeps its heat to 2.3e-13. The earlier
+explanation, that nearly every node crosses the melting range in one step, was wrong for the converged steps. It
+holds only for the trial Newton steps inside an iteration
+([the engine page](../galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)).
 
 Amendment 3 records two post hoc changes, made after a first run:
 - D3 uses MJ instead of kJ, which the registry does not accept for these quantities.
@@ -197,7 +199,9 @@ H̄ᵢ = Σ_r wᵢʳ H_r(T_r) / wᵢ. Here wᵢʳ is the node's lumped weight fr
 its own temperature. The node's value is not set from a temperature, so a node shared by regions can start partly
 melted on an isothermal plateau. The result's temperature and liquid fraction at the first time are the node law's
 values for that H̄. An inert region's H is c (T − T_ref), with T_ref its own initial temperature. A region's value
-exactly at its own isothermal melting temperature is refused, with the region named.
+exactly at its own isothermal melting temperature is refused, with the region named. A region's own initial heat can
+be checked only on the nodes it does not share: at a shared node all regions have one temperature, so the start
+moves some heat between regions there, and only the total is kept.
 
 **A wall at the start.** At the first time, a prescribed value must agree, within 32 eps, with the start of every
 region that touches the boundary's nodes. Otherwise the document is refused before the solve. When those regions
@@ -254,21 +258,23 @@ mode.
 
 Not registered and added with the tests: a fault injection (the two regions' materials swapped) that makes K1 fail,
 and a second document checked against the engine like K1. That document has a wall temperature per time, convection,
-a source, a start by region and a tabled k. Its wall is 299 K: a 306 K wall, chosen first, failed to converge within
-the Newton iteration limit at those steps.
+a source, a start by region and a tabled k, with a 306 K wall. With galerkin's earlier cap of 50 Newton iterations
+that wall failed to converge, and a 299 K wall was used. With the cap raised the 306 K wall converges (at most 63
+iterations in a step), and it is the one tested.
 
-**The example's settings were chosen after failed runs.** The first draft used 20 kW/m² and steps of 10 s. The
-Newton iteration did not converge in the step ending at 20 s; the engine page describes this failing range. At
-2 kW/m² on a 1 mm mesh, 10 s steps failed at 160 s, and 5 s steps converged but needed 43 iterations in one step. The
-shipped 2.5 s steps need at most 17.
+**The example's settings were chosen after failed runs that were the iteration cap.** With galerkin's earlier cap
+of 50 Newton iterations, the first draft (20 kW/m², 10 s steps) stopped in the step ending at 20 s. At 2 kW/m² on a
+1 mm mesh, 10 s steps stopped at 160 s, and a 0.5 mm mesh with 5 s steps stopped at 155 s. With the cap raised, every
+one of these runs converges: at most 130, 82 and 131 iterations in a step. The 20 kW/m² draft melts the whole slab,
+so the shipped example keeps 2 kW/m², with 2.5 s steps at most 17 iterations.
 
 ### Limits of the region form
 
 - One temperature per node at an interface: no contact resistance, and a node's region shares are mixed.
 - Boundary data on exterior names only; one source for the whole domain; constant k per phase in a phase-change
   record.
-- The engine's Newton limits apply: a step that does not converge is refused by name. Smaller steps or a coarser
-  mesh are what the engine page measured, not a guarantee.
+- A step near an isothermal front can need many Newton iterations, more on finer meshes. A step that reaches the
+  engine's cap (1000 plus 8 per free node) is refused by name.
 - No Studio screens, no axisymmetric or 3D form, and no physmat phase-change records.
 
 ## Limits

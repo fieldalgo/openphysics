@@ -163,14 +163,14 @@ def test_k1_catches_swapped_region_materials(monkeypatch):
 def k1_variant(**changes):
     """Not registered: a second two-region document with a wall temperature per time, convection, a source, an
     initial temperature per region and a tabled k in the inert region, against the engine with literal values.
-    (Its wall is 299 K: a 306 K wall, chosen first, met the engine's Newton limit at these steps.)"""
+    (Its 306 K wall stopped at galerkin's earlier cap of 50 Newton iterations; with the cap raised it converges.)"""
     doc = paraffin_in_aluminium(steps=80, t_end=200.0)
     doc["materials"]["aluminium"]["thermal_conductivity"] = {
         "model": "temperature_table", "temperature": {"unit": "K", "values": [250, 350, 450]},
         "values": {"unit": "W/(m K)", "values": [190, 210, 220]}}
     p = doc["physics"]["pc"]
     p["initial_temperature"] = {"paraffin": "296 K", "background": "297 K"}
-    p["prescribed_temperature"] = {"bottom": {"unit": "K", "values": [297] + [299] * 80}}
+    p["prescribed_temperature"] = {"bottom": {"unit": "K", "values": [297] + [306] * 80}}
     p["convection"] = {"right": {"heat_transfer_coefficient": "15 W/(m^2 K)", "ambient_temperature": "293 K"}}
     p["heat_source_density"] = "1e5 W/m^3"
     for path, value in changes.items():
@@ -190,7 +190,7 @@ def test_k1_variant_with_every_input_equals_the_engine():
         pytest.fail(f"the variant did not run: {exc}")
     mesh = r.mesh
     times = np.linspace(0.0, 200.0, 81)
-    wall = {float(t): (297.0 if i == 0 else 299.0) for i, t in enumerate(times)}
+    wall = {float(t): (297.0 if i == 0 else 306.0) for i, t in enumerate(times)}
     table = {"temperature": [250.0, 350.0, 450.0], "value": [190.0, 210.0, 220.0]}
     d = gpc.solve_phase_change_heat_regions(
         mesh, regions={"paraffin": PARAFFIN, "background": {"thermal_conductivity": table,
