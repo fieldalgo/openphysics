@@ -189,7 +189,10 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "mode_count_policy", "normalization", "search", "electric_field_location",
               "contact_node_ids", "contact_pair_index", "contact_active", "pairing_status",
               "ports", "element_order",   # em.driven3d's saved fields: the port names in order and the element order
-              "member_connectivity", "member_of_element", "section_point_offsets"}   # the frame documents' members
+              "member_connectivity", "member_of_element", "section_point_offsets",   # the frame documents' members
+              # the tracing documents: the release, the end and the arrival of every particle, as indices
+              "release_index", "final_status", "arrival_boundary", "final_tetrahedron", "reflection_count",
+              "release_names", "boundary_names"}
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 EXAMPLES = sorted((ROOT / "examples" / "simcase").glob("*.json"))
