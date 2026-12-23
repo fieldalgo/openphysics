@@ -130,6 +130,9 @@ At `element_order: 1`, `W-P1-LOCKING` (a warning, at `physics.<name>.element_ord
   plastic strain (largest 0.01436, tetrahedron 320, material steel) …; use element_order 2". Around the cavity of
   `finite_plasticity_cavity_block.json` the force is 2 % off at order 1, the largest mean stress 4.55 σ_y instead of 2.80 σ_y.
 
+**The local mean stress can be wrong without a warning below ten yield strains:** in a clamped bar 40 × 10 × 2 mm pulled by 1 % it is
+1.37 σ_y at order 1 against 0.65 σ_y at order 2. Read local stresses at order 2.
+
 A uniform state, such as a bar pulled between rollers, does not lock and is not reported. Neither rule fires at order 2. `accept`
 acknowledges the warning; `simcase run --strict` exits 3 when it is not acknowledged. The summary's `p1_locking` holds the figures, or
 `checked: false` when the mesh is too large for the estimate.
