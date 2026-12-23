@@ -101,8 +101,13 @@ diode.save("out/diode")                       # summary.json, fields.npz, iv.csv
 
 **거부**는 풀기 전에, 코드와 경로로 합니다.
 - **접촉:**
-  - `E-CONTACT-MATERIAL`: 반도체에 닿지 않은 절점이 있는 옴 접촉, 또는 반도체에 닿는 게이트;
-  - `E-CONTACT-SPAN`: 한 변의 일부가 아닌 segment, 또는 절점을 함께 쓰거나 같은 경계를 지정한 두 접촉.
+  - `E-CONTACT-MATERIAL`: 반도체에 닿지 않은 절점이 있는 옴 접촉, 또는 반도체에 닿는 게이트; 옴 접촉에 닿지 않는
+    연결된 반도체 부분(셀의 변으로 연결), 그 영역 이름으로; 모서리로만 만나는 반도체 셀(대각선의 두 셀이 반도체이고
+    나머지 둘은 아님), 메시가 그 한 절점으로 전류를 흘리므로 영역과 그 점을 들어 거부하며, 변으로 잇거나 떼어 놓으라고
+    알립니다;
+  - `E-CONTACT-SPAN`: 한 변의 일부가 아닌 segment, 절점을 함께 쓰거나 같은 경계를 지정한 두 접촉, 그 변 전체가 아닌
+    segment에 붙인 변 이름 태그, 또는 segment 둘에 붙인 한 태그.
+- **`E-VALUE-FORM`:** 빈 목록으로 준 접촉의 `voltage`.
 - **`E-HETEROJUNCTION`:** ni가 다른 두 반도체 영역이 모서리를 포함해 격자 절점을 함께 쓰는 경우.
   `materials.<m>.intrinsic_carrier_concentration`에서 거부합니다. 메시지는 두 영역과 그 절점을
   `length_unit`으로 적습니다. 엔진은 이종접합을 모델링하지 않습니다.
