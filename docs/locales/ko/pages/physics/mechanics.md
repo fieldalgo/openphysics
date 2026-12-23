@@ -110,6 +110,7 @@
 - [2D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes.md); 문서로는 [`flow.navier_stokes2d`](../packages/simcase/flow2d.md#navierstokesflownavier_stokes2d)
 - [Spalart–Allmaras 모델의 2D RANS](../packages/galerkin/rans.md)(실험적: 난류 평판은 수렴하지만 c_f가 아직 등록한 2 % 안으로 격자 수렴하지 않음)
 - [2D 정상 자연 대류(Boussinesq)](../packages/galerkin/buoyant_flow.md)(층류; 유체·고체 영역에서 유동과 열을 함께 풂)
+- [2D 과도 자연 대류(Boussinesq)](../packages/galerkin/transient_buoyant_flow.md)(층류; 시간은 BDF2, BDF2를 이어 가는 재시작)
 - [정상 2D 유체–구조 연성](../packages/galerkin/fsi.md)(층류 속 St. Venant–Kirchhoff 고체; 정상만)
 - [2D 정전 구동과 풀인](../packages/galerkin/electrostatic_actuation.md)
 - [정상 3D 유체–구조 연성](../packages/galerkin/fsi3d.md)(층류 속 초탄성 고체; 정상만)
