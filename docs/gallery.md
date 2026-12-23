@@ -94,6 +94,7 @@ limits. Each script is run on its own and writes one PNG.
 | [First large deformation: a soft strip bent far](packages/galerkin/hyperelasticity3d_tutorial.md) | [`soft_strip_bending.py`](../examples/galerkin/soft_strip_bending.py) | Bent shapes, and tip drop against linear theory |
 | [First vibration under load: a strip that changes pitch](packages/galerkin/prestressed_modes3d_tutorial.md) | [`heated_strip_modes.py`](../examples/galerkin/heated_strip_modes.py) | First frequency of a strip, and its square, against warming |
 | [First spinning part: when does a blade resonate?](packages/galerkin/rotating_modes3d_tutorial.md) | [`spinning_blade.py`](../examples/galerkin/spinning_blade.py) | Campbell diagram of a blade, and its first frequency against speed |
+| [First electrostatic actuator: a beam that snaps down](packages/galerkin/electrostatic_actuation_tutorial.md) | [`beam_pull_in.py`](../examples/galerkin/beam_pull_in.py) | A beam at pull-in, and its drop against voltage |
 
 ## Limits
 
