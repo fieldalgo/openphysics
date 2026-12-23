@@ -300,7 +300,7 @@ def record(result) -> dict:
     with_note = (lambda extra: {"note": f"{note}; {extra}" if extra else note}) if note else \
         (lambda extra: {"note": extra} if extra else {})
     fields = [{"name": "damage", "title": "d", "unit": "1", "where": "nodes", "values": b64(damage[last], "f4"),
-               "scale": 1.0, **with_note("0 intact, 1 broken")},
+               "scale": 1.0, "range": [0.0, 1.0], **with_note("0 intact, 1 broken")},
               {"name": "displacement", "title": "|u|", "unit": "m", "where": "nodes", "of_vector": "magnitude",
                "values": b64(u_size[last], "f4"), "scale": u_scale, **with_note(None)},
               {"name": "displacement_x", "title": "u_x", "unit": "m", "where": "nodes", "of_vector": "x",
@@ -308,7 +308,7 @@ def record(result) -> dict:
               {"name": "displacement_y", "title": "u_y", "unit": "m", "where": "nodes", "of_vector": "y",
                "values": b64(u[last, :, 1], "f4"), "scale": u_scale, **with_note(None)},
               {"name": "initial_damage", "title": "d₀", "unit": "1", "where": "nodes", "values": b64(initial, "f4"),
-               "scale": 1.0, **with_note("1 on the nodes the initial cracks hold, the same at every step")}]
+               "scale": 1.0, "range": [0.0, 1.0], **with_note("1 on the nodes the initial cracks hold, the same at every step")}]
     steps = s["steps"]
     complete = bool(s["complete"])
     rows = [boundary_rows(p, steps[k], float(factors[k])) for k in kept]
