@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Orthotropic materials of ``mechanics.elasticity3d`` and ``mechanics.thermoelastic3d``.
+"""Orthotropic materials of ``mechanics.elasticity3d``, ``.thermoelastic3d`` and ``.hygrothermal3d``.
 
 A material gives isotropic constants or an ``orthotropic`` record on its own axes 1, 2, 3: ``youngs_modulus``
 (E1, E2, E3), ``poisson_ratio`` (nu12, nu13, nu23, with nu12 = -eps_22 / eps_11 under tension along axis 1),
@@ -105,10 +105,10 @@ def axes_matrix(entry, path) -> np.ndarray:
     return np.column_stack([first, second, np.cross(first, second)])
 
 
-def check_axes(doc, plan, path) -> None:
+def check_axes(doc, plan, path, expansion=True) -> None:
     """Refuse ``<path>.material_axes`` entries that name no meshed region or an isotropic one, and axes that are
     not two perpendicular directions; note once the orthotropic regions that give none (``I-DEFAULT-AXES``) and a
-    record's expansion that the physics does not read (``I-UNUSED-PROPERTY``)."""
+    record's expansion when the run reads none, ``expansion`` false (``I-UNUSED-PROPERTY``)."""
     from physmat.units import Diagnostic
     p = next(iter(doc.si["physics"].values()))
     materials = doc.si["materials"]
@@ -129,7 +129,7 @@ def check_axes(doc, plan, path) -> None:
         found.append(Diagnostic("I-DEFAULT-AXES", f"{path}.material_axes",
                                 f"no material_axes for {', '.join(plain)}: the material axes 1, 2, 3 are the global "
                                 "x, y, z"))
-    if p["type"] == "mechanics.elasticity3d":
+    if not expansion:
         for name in sorted(set(plan.regions.values())):
             if "linear_expansion_coefficient" in materials[name].get(RECORD, {}):
                 found.append(Diagnostic("I-UNUSED-PROPERTY",
