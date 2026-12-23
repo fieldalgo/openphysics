@@ -83,7 +83,8 @@ refused by name: the magnitude of g does not enter the head form.
 
 **What rain means.** Rain is a non-negative rate of water falling along `g_hat`, per unit horizontal area (what a rain
 gauge reads). On an edge with outward normal `n` it enters as `q = R max(0, −g_hat · n)`: a flat top takes `R`
-exactly, a slope takes `R` times its horizontal extent, a vertical edge nothing. An edge that faces along gravity (an
+exactly, a slope takes `R` times its horizontal extent, a vertical edge nothing (`I-RICHARDS-RAIN-SIDEWAYS` at the
+name says how many of its edges lie along gravity; give `inward_volumetric_flux` for water entering a side). An edge that faces along gravity (an
 overhang) is refused after meshing, and rain with `gravity_direction [0, 0]` before. A time table of a flux or of rain
 is passed to the engine as an object with the table's exact integral, so each step takes the mean of the table over
 the step and the cumulative inflow is the water the table delivers (the example's step from 120 to 125 min, where the
@@ -155,13 +156,17 @@ would exceed 2 GiB are refused before the solve.
 | `W-RICHARDS-RESOLUTION` | with `resolution_check: true`, the infiltrated amount changes by more than 5 % on the refined run | `physics.<n>.resolution_check` |
 | `W-RICHARDS-HEAD-NOT-LEVEL` | a prescribed head on a name whose height along `g_hat` spans more than `10 × head_tolerance`: one value over a height is not a pool or a water table | `physics.<n>.prescribed_pressure_head.<name>` |
 | `I-RICHARDS-SUBSTEPS` | some step was solved in substeps | `physics.<n>` |
+| `I-RICHARDS-FRONT-NOT-JUDGED` | water enters unsaturated soil and `resolution_check` is not set (post hoc, review 4) | `physics.<n>` |
+| `I-RICHARDS-RAIN-SIDEWAYS` | some edges of a rain name lie along gravity (`|g_hat · n| ≤ 1e-12`) and take no rain (post hoc, review 4) | `physics.<n>.rainfall_rate.<name>` |
 
 **Front resolution is not judged.** A mesh or a time step too coarse across a wetting front can overestimate the
 infiltration by tens of percent, and no single-run measure tested judged it reliably (the engine's
 [amendment 3](../galerkin/richards.md#amendment-3-after-the-second-independent-review)). A run in which water enters
-unsaturated soil therefore says so in its summary text: "front resolution not judged: …; compare with the same
-document on a mesh refined across the front, with the time steps halved". That comparison is the recommended check,
-and the document can ask for it.
+unsaturated soil therefore says so in its summary text: "front resolution not judged: …; the water balance does not
+reveal this error (it closes to 4e-15 in a run 43 % too high); compare with the same document on a mesh refined
+across the front, with the time steps halved, or set resolution_check". Without `resolution_check` the same sentence
+is the info `I-RICHARDS-FRONT-NOT-JUDGED` at the physics entry (post hoc, review 4). That comparison is the
+recommended check, and the document can ask for it.
 
 **`resolution_check: true`** (opt-in, the engine's amendment 4) solves the document a second time with the mesh refined
 once and the time steps halved:
@@ -228,6 +233,7 @@ below). Iteration counts are reported, never asserted.
 | K9a | `I-DEFAULT-BOUNDARY` on the example | exactly left and bottom | exactly left and bottom |
 | K9b | `W-RICHARDS-PONDING` on rain at 2 Ks into a closed column; silent on the example and on an upward flux through the bottom | fires at its path; silent | fires on 8 of its steps (largest head 0.455 m) and says that the flux is still forced in, so the head there is not physical, and that nothing is estimated; silent on both |
 | K9c | `I-RICHARDS-SUBSTEPS` present exactly when its rule holds, and the front note in the summary text exactly when water enters unsaturated soil, on every transient document and on VG2D-D | presence ⇔ the rule | holds: the front note is on the coarse dry column and on the example; no `W-RICHARDS-FRONT`; VG2D-D (3651 triangles) halves its first step into 4 substeps and carries the substeps note |
+| FN, RS (post hoc, review 4) | `I-RICHARDS-FRONT-NOT-JUDGED` on the example and absent on a column at rest, whose `fluid_balance_residual` reads at most 1e-6 (it read −1.0 before the engine's scale floor); `I-RICHARDS-RAIN-SIDEWAYS` on rain on `left` | present ⇔ the rule; at the name | holds |
 | G | the example and K1b twice in a process and in a fresh one | identical | identical |
 
 The example takes 72 steps of 300 s with no step halved; 5 seepage nodes on `right` start active, then 2, then 1
