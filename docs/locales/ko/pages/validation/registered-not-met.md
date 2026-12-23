@@ -1870,6 +1870,20 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 축대칭 전자기 문서(`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): 확립되지 않음: "등록 문구 "줄 추가만"은 머리글 줄에서 충족하지 못함"
 
+### [em_eddy_current2d.md](../packages/simcase/em_eddy_current2d.md)
+
+- **항목** ([검증](../packages/simcase/em_eddy_current2d.md#검증)): A5, 같은 δ/a에서 반지름 1 µm와 1 m 도선을 1 mm와 1e-9까지 비교: 등록, 미충족. R′a²가 최대 9e-4 다릅니다. 이 크기에서는 메셔의 반올림 때문에 메시가 달라집니다. 이 결과를 본 뒤 더한 검사: 두 크기 모두 Bessel 식과의 차이가 P1의 5e-3 안이고(4.6e-3, 3.7e-3), 메시가 같은 1/512배와 1024배에서는 1e-9까지 맞습니다.
+  - **원인:** "이 크기에서는 메셔의 반올림 때문에 메시가 달라집니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 주파수에서의 2D 와전류(`em.eddy_current2d`): 확립되지 않음: "같은 δ/a에서 반지름 1 µm와 1 m 도선을 1 mm와 1e-9까지 비교"
+
+### [em_induction_heating_axisymmetric.md](../packages/simcase/em_induction_heating_axisymmetric.md)
+
+- **항목** ([검증](../packages/simcase/em_induction_heating_axisymmetric.md#검증)): A5, 같은 δ/a에서 반지름 1 µm와 1 m 막대를 1 mm와 1e-9까지 비교: 등록, 미충족. 손실과 온도 상승이 최대 1.1e-3 다릅니다. 이 크기에서는 메셔의 반올림 때문에 메시가 달라집니다. 이 결과를 본 뒤 더한 검사: 두 크기 모두 닫힌 식과의 차이가 P3의 1.2e-2 안이고(최대 7.8e-3), 메시가 같은 1/64배와 1024배에서는 1e-9까지 맞습니다.
+  - **원인:** "이 크기에서는 메셔의 반올림 때문에 메시가 달라집니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 회전체의 유도 가열(`em.induction_heating_axisymmetric`): 확립되지 않음: "같은 δ/a에서 반지름 1 µm와 1 m 막대를 1 mm와 1e-9까지 비교"
+
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
 - **항목** ([검증](../packages/simcase/em_transient_eddy2d.md#검증)): 등록은 연구 시각의 둘째 형식 `{"start", "stop", "steps"}`도 적었습니다: 등록, 미충족. 모든 과도 종류가 같이 쓰는 연구 스키마가 태그 붙은 시각 배열만 받으므로 구현하지 않았고, 문서는 시각을 나열합니다(예제는 모두 적어 둡니다).

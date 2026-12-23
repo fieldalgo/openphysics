@@ -36,7 +36,7 @@ BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal"
                    "em_magnetic3d", "topology3d", "em_transient_eddy2d", "em_transient_eddy3d", "mechanics_shell",
                    "em_rotating_machine2d", "electrochemistry2d", "porous2d", "mechanics_frame", "mechanics_dynamics3d",
                     "homogenization", "topology2d", "thermoelectric3d", "moisture3d",
-                   "runner")
+                   "em_eddy2d", "em_induction_heating_axisymmetric", "runner")
 
 
 @dataclass(frozen=True)

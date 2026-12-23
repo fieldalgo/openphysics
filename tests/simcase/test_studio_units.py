@@ -71,7 +71,9 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "thermal.homogenization2d", "thermal.homogenization3d",
             "mechanics.topology2d",
             # the thermoelectric kinds are documents for the command line and the API (simcase.thermoelectric3d)
-            "thermoelectric.steady3d", "thermoelectric.transient3d"}
+            "thermoelectric.steady3d", "thermoelectric.transient3d",
+            # time-harmonic eddy currents and induction heating: documents for the command line and the API
+            "em.eddy_current2d", "em.induction_heating_axisymmetric"}
 
 
 @pytest.fixture
