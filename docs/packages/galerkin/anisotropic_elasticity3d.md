@@ -57,7 +57,7 @@ Every refusal is a `ValueError` that names the argument, the region or tetrahedr
 
 - A tensor that is not symmetric: |C − Cᵀ| above 1e-12 of its largest entry; the message gives the pair of
   components and both values. A smaller difference is rounding, and the mean of C and Cᵀ is used.
-- A tensor that is not positive definite, with its smallest eigenvalue.
+- A tensor that is not positive definite, with its smallest eigenvalue: one that is not above 1e-12 of the largest entry.
 - Orthotropic constants no material can have: a modulus ≤ 0, |ν_ij| ≥ √(E_i/E_j), or
   1 − ν12ν21 − ν13ν31 − ν23ν32 − 2ν21ν32ν13 ≤ 0. The last can fail when every pair is allowed: equal moduli with
   ν = (0.6, 0.6, 0.6).

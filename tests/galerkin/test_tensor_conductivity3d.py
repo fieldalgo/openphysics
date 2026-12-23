@@ -86,6 +86,37 @@ def test_principal_tensor():
             principal_tensor(principal_values=value)
 
 
+def test_a_turned_tensor_with_a_zero_direction_is_refused():
+    """Rounding leaves its smallest eigenvalue at a few 1e-16 of either sign (found in review, 2026-12-23)."""
+    from galerkin._tetra_materials import positive_tensor
+    from galerkin.anisotropic_material import checked_tensors
+    random = np.random.default_rng(0)
+    for _ in range(200):
+        turn, _triangle = np.linalg.qr(random.normal(size=(3, 3)))
+        for smallest in (0.0, 1e-9):
+            tensor = (turn * np.array([1.0, 1.0, smallest])) @ turn.T
+            tensor = 7.0 * (tensor + tensor.T)
+            if smallest:
+                positive_tensor(tensor, "k", "W/(m K)")
+            else:
+                with pytest.raises(ValueError, match="positive definite"):
+                    positive_tensor(tensor, "k", "W/(m K)")
+        half = random.normal(size=(6, 5))
+        with pytest.raises(ValueError, match="positive definite"):
+            checked_tensors((half @ half.T)[None], lambda i: "C")
+
+
+def test_the_uniform_shift_terms_take_a_tensor():
+    from galerkin.transient_heat3d import uniform_shift_terms
+    mesh = two_regions(4)
+    data = dict(volumetric_heat_capacity=2.0, prescribed_temperature=face(mesh, 2, 0.0, 300.0),
+                convection={"z1": (3.0, 300.0)})
+    # the nodes held on z = 0 couple to the others through the conductivity along z alone
+    turned, plain = (uniform_shift_terms(mesh, thermal_conductivity={"a": k, "b": 1.0}, **data)
+                     for k in (principal_tensor(principal_values=(5.0, 7.0, 2.0)), 2.0))
+    np.testing.assert_allclose(turned, plain, rtol=1e-13)
+
+
 BAD = {"shape": (np.ones((2, 3)), r"shape \(3, 3\)"), "asymmetric": (np.eye(3) + 1e-9 * np.eye(3, k=1), "symmetric: entry"),
        "indefinite": (np.diag([1.0, 1.0, -1.0]), "positive definite"), "singular": (np.diag([1.0, 1.0, 0.0]), "positive definite"),
        "infinite": (np.diag([1.0, np.inf, 1.0]), "finite|real"), "nan": (np.diag([1.0, np.nan, 1.0]), "finite|real")}
