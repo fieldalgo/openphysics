@@ -10,6 +10,7 @@ export const KOREAN=Object.freeze({
  "W-DEPTH-RATIO":"깊이와 면내 크기의 비가 흔한 범위를 벗어남.",
  "W-EFFECTIVE-INDEX-RANGE":"유효 굴절률이 풀이 영역의 굴절률 범위를 벗어남.",
  "W-FATIGUE-UNBOUNDED":"피로 손상이 무한대인 곳이 있음. 센 사이클의 평균 응력이 인장 강도에 이르거나 합이 표현할 수 있는 가장 큰 수를 넘음.",
+ "W-FILTER-RADIUS":"위상 최적화의 밀도 필터가 이웃 요소에 거의 닿지 않음.",
  "W-GAUGE-ATMOSPHERIC":"게이지 압력이 대기압에 가까움.",
  "W-GEOMETRY-SCALE":"형상 축척이 이상해 보임.",
  "W-LAMINAR-LIMIT":"관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음.",
