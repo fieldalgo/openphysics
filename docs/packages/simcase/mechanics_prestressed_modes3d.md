@@ -109,9 +109,12 @@ supports, the loads as given (SI), `element_order`, `modes` (index, frequency, r
 `close_pairs` (consecutive modes within 1e-4, whose shapes are any basis of their space), `unstable_static_modes` and `unloaded_frequencies`, the
 note above.
 
-The static stress is not saved: solve the same loads and static supports with
-[`mechanics.elasticity3d`](mechanics_elasticity3d.md) or
-[`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md) to see it.
+The static solution that gives the stress is saved too: `static_displacement` (nodes, 3) and `static_stress`
+(tetrahedra, 3, 3), the volume mean of each element at `element_order: 2`. `static_state` in the summary gives the
+largest displacement and von Mises stress and where they are. They are those of a
+[`mechanics.elasticity3d`](mechanics_elasticity3d.md) or [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)
+document with the same loads and the static supports (within 1e-12 where these types take the document). The mode shapes
+have no size, so they have no stress.
 
 A run and the direct engine call on the same mesh give identical arrays.
 `simcase.solve_prestressed_modes3d(doc, mesh)` solves on an existing mesh or its read-back, and
