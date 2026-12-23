@@ -657,7 +657,11 @@ def solve_phase_change_heat_regions(mesh, *, regions, time, initial_temperature,
     All regions meeting at a node share its temperature; the node's unknown is its lumped mixture enthalpy, and
     each region's conduction is evaluated on its own triangles from its Kirchhoff function (no contact
     resistance). lumped_mass=False is refused when a node shared by regions belongs to one with latent heat.
-    time, initial_temperature, prescribed_temperature, heat_source_density (one constant over all regions),
+    initial_temperature is (N,) K, or {region name: K} with every region named: each node then starts at the
+    mixture enthalpy of its regions' own initial temperatures (a shared node on an isothermal plateau can start
+    partly melted); a region's value at its own isothermal melting temperature is refused, and every region that
+    touches a prescribed node must start at the prescribed value. time, prescribed_temperature,
+    heat_source_density (one constant over all regions),
     inward_heat_flux and convection are as in solve_phase_change_heat. Newton limits, stopping test and the
     step balance check are those of solve_phase_change_heat; a step that does not converge raises
     PhaseChangeConvergenceError. See docs/packages/galerkin/phase_change.md.
@@ -689,21 +693,43 @@ def solve_phase_change_heat_regions(mesh, *, regions, time, initial_temperature,
             or np.any(times < 0) or np.any(np.diff(times) <= 0):
         raise ValueError("time must be a 1D array of at least two finite, nonnegative, strictly increasing seconds")
     n = mesh.num_nodes
-    T0 = np.array(initial_temperature, dtype=float)
-    if T0.shape != (n,) or not np.all(np.isfinite(T0)):
-        raise ValueError(f"initial_temperature must be finite with shape ({n},)")
+    by_region = None
+    if isinstance(initial_temperature, Mapping):
+        missing = [name for name in names if name not in initial_temperature]
+        unknown = [k for k in initial_temperature if k not in names]
+        if missing or unknown:
+            raise ValueError(f"initial_temperature by region must name every region of mesh.region_names exactly; "
+                             f"missing {missing}, unknown {unknown}")
+        by_region = {name: _real(initial_temperature[name], f"initial_temperature[{name!r}]") for name in names}
+        T0 = None                      # the solve sets each node's mixture enthalpy from the regions' own values
+    else:
+        T0 = np.array(initial_temperature, dtype=float)
+        if T0.shape != (n,) or not np.all(np.isfinite(T0)):
+            raise ValueError(f"initial_temperature must be finite with shape ({n},) or map region names to K")
     source = 0.0 if heat_source_density is None else _real(heat_source_density, "heat_source_density")
     dirichlet = _dirichlet(prescribed_temperature, n)
     fixed = np.array(list(dirichlet), dtype=int)
     if len(fixed):
         d0 = _sample(dirichlet, times[0])
-        tol = 32 * np.finfo(float).eps * np.maximum(1.0, np.maximum(np.abs(T0[fixed]), np.abs(d0)))
-        if np.any(np.abs(T0[fixed] - d0) > tol):
-            raise ValueError("initial_temperature disagrees with the prescribed temperature at time[0]")
+        if by_region is None:
+            tol = 32 * np.finfo(float).eps * np.maximum(1.0, np.maximum(np.abs(T0[fixed]), np.abs(d0)))
+            if np.any(np.abs(T0[fixed] - d0) > tol):
+                raise ValueError("initial_temperature disagrees with the prescribed temperature at time[0]")
+        else:
+            # every region that touches a prescribed node must start at the prescribed value
+            for node_id, value in zip(fixed, d0):
+                touching = sorted({names[r] for r in reg[np.any(mesh.triangles == node_id, axis=1)]})
+                starts = {name: by_region[name] for name in touching}
+                tol = 32 * np.finfo(float).eps * max(1.0, abs(value), *(abs(v) for v in starts.values()))
+                if any(abs(v - value) > tol for v in starts.values()):
+                    raise ValueError(f"initial_temperature disagrees with the prescribed temperature at time[0] at node "
+                                     f"{int(node_id)}, shared by regions {starts}: give the prescribed value per time, "
+                                     f"starting at the regions' common initial temperature")
     G, Hc, B = _boundary(mesh, inward_heat_flux, convection)
     natural = bool(inward_heat_flux) or bool(convection)
-    out = _regions.solve(mesh, regions, times, T0, dirichlet, lambda t, i: _sample(dirichlet, t), G, Hc, B, source,
-                         lumped_mass, (MAX_ITERATIONS, MAX_HALVINGS, RELAXATION_STEPS), PhaseChangeConvergenceError)
+    out = _regions.solve(mesh, regions, times, T0 if T0 is not None else np.zeros(n), dirichlet,
+                         lambda t, i: _sample(dirichlet, t), G, Hc, B, source, lumped_mass,
+                         (MAX_ITERATIONS, MAX_HALVINGS, RELAXATION_STEPS), PhaseChangeConvergenceError, by_region=by_region)
     hist, laws, node, wr = out["hist"], out["laws"], out["node"], out["weights_by_region"]
     R = len(laws)
     Ts, Hs = np.array(hist["T"]), np.array(hist["H"])

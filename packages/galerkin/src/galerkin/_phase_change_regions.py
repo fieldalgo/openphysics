@@ -403,9 +403,10 @@ TARGET = 1e-12
 FLOOR = 1e-8
 
 
-def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped, limits, error):
+def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped, limits, error, by_region=None):
     """The region solve (NumPy, SI). ``limits`` = (MAX_ITERATIONS, MAX_HALVINGS, RELAXATION_STEPS);
-    ``error`` = PhaseChangeConvergenceError. Returns a dict of histories."""
+    ``error`` = PhaseChangeConvergenceError. ``by_region`` ({region name: K}, or None for the nodal T0) sets each
+    node's mixture enthalpy from every region's own initial temperature. Returns a dict of histories."""
     max_iterations, max_halvings, relaxation_steps = limits
     names = list(mesh.region_names)
     n = mesh.num_nodes
@@ -413,7 +414,11 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
     laws = []
     for r, name in enumerate(names):
         nodes = np.unique(mesh.triangles[cells[r]])
-        laws.append(RegionLaw(name, regions[name], float(np.mean(T0[nodes])) if len(nodes) else 0.0))
+        if by_region is not None:
+            reference = by_region[name]
+        else:
+            reference = float(np.mean(T0[nodes])) if len(nodes) else 0.0
+        laws.append(RegionLaw(name, regions[name], reference))
     node = NodeLaw(laws, wr)
     weights = wr.sum(axis=0)
     interface = (wr > 0).sum(axis=0) > 1
@@ -441,8 +446,23 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
                 raise ValueError(f"regions[{law.name!r}]: temperature [{float(Tm.min())!r}, {float(Tm.max())!r}] K "
                                  f"leaves its conductivity table {where}")
 
-    check_range(T0, "at time index 0")
-    H = node.enthalpy(T0)
+    if by_region is not None:
+        # each node's mixture enthalpy from every region's own initial temperature (it keeps how much of a shared
+        # node is melted, which a single temperature on a plateau cannot say)
+        H = np.zeros(n)
+        for r, law in enumerate(laws):
+            T_r = by_region[law.name]
+            if law.phase_change and law.width == 0 and law.latent > 0 and T_r == law.Ts:
+                raise ValueError(f"initial_temperature[{law.name!r}] equals its isothermal melting temperature "
+                                 f"{law.Ts!r} K: the melted share is not determined; start just below or above it")
+            if not law.covers(np.array([T_r])):
+                raise ValueError(f"regions[{law.name!r}]: initial temperature {T_r!r} K leaves its conductivity table")
+            H = H + node.share[r] * float(law.enthalpy(T_r))
+        T0 = node.temperature(H)[0]
+        check_range(T0, "at time index 0")
+    else:
+        check_range(T0, "at time index 0")
+        H = node.enthalpy(T0)
     d0 = sample(times[0], 0)
 
     def fixed_enthalpy(d, index):
