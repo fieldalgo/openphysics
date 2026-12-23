@@ -98,6 +98,20 @@ export function recordSolverText(record){
  if(f)return {en:'Solved by factorization.',ko:'직접 분해로 풀었습니다.'};
  return null;
 }
+/**
+ * Why a second-order run was solved twice (version 16 section 15.5, the record's `solver.memory_stop`), {en, ko},
+ * or null when the record has no such key: the first solve was stopped at the study's memory limit and the
+ * structure was solved again with factorization forbidden, by the preconditioner the second solve reports.
+ */
+export function recordMemoryStopText(record){
+ const m=record?.solver?.memory_stop;
+ if(!m||typeof m!=='object'||!Number.isFinite(m.limit_mb))return null;
+ const pre={amg:['AMG','AMG'],diagonal:['diagonal','대각']}[record.solver.preconditioner]??null;
+ const peak=Number.isFinite(m.peak_mb)?{en:` (its resident peak ${n(m.peak_mb,'en')} MB)`,ko:`(최대 상주 ${n(m.peak_mb,'ko')} MB)`}:{en:'',ko:''};
+ const again=pre?{en:`with the ${pre[0]} iteration`,ko:`${pre[1]} 반복으로`}:{en:'without factoring',ko:'분해 없이'};
+ return {en:`The direct solve was stopped at the ${n(m.limit_mb,'en')} MB memory limit${peak.en}; the structure was solved again ${again.en}.`,
+  ko:`직접 분해 풀이가 메모리 한도 ${n(m.limit_mb,'ko')} MB에서 멈춰${peak.ko}, 구조를 ${again.ko} 다시 풀었습니다.`};
+}
 /** The order a run solved at, {en, ko}, or null for a first-order record (which has no element_order). */
 export function recordOrderText(record){
  const m=record?.mesh;
