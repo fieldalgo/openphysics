@@ -35,9 +35,12 @@ __all__ = ["PlyFractureEnergy", "CrackBandFailure", "solve_crack_band_shell"]
 MODES = ("fiber_tension", "fiber_compression", "matrix_tension", "matrix_compression", "shear")
 #: stiffness left to a family after its last tooth
 RESIDUAL = 1e-6
-#: a shell is broken when its stiffness is below this fraction of the intact one and further damage would need more
-#: than this multiple of the largest load factor so far: only the residual stiffness is left
-BROKEN = 1e-3, 1e2
+#: a shell is broken, only its residual stiffness being left, when its stiffness is below the first fraction of the
+#: intact one, or below the second while further damage needs more than the third times the largest load factor so far
+BROKEN = 1e-4, 1e-3, 1e2
+#: a single tooth can let the load snap back and recover; it has dropped for good when it stays low for this many steps
+#: times the number of teeth
+PATIENCE = 10
 #: relative width within which load factors count as equal, so that symmetric facets lose their teeth together
 TIE_TOLERANCE = 1e-9
 _STRENGTHS = ("longitudinal_tensile_strength", "longitudinal_compressive_strength", "transverse_tensile_strength",
@@ -311,8 +314,8 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
     check that the result does not change with it.
 
     A triangle must be smaller across a crack than 2 E G / X^2, or it is refused; ``oversized_facets=
-    "lower_strength"`` lowers its strength instead, with a warning. The path ends when the load carried falls below
-    ``end_load_ratio`` of its maximum. ``load_factor_window`` w lets all plies within a fraction w above the step's
+    "lower_strength"`` lowers its strength instead, with a warning. The path ends when the load carried has stayed
+    below ``end_load_ratio`` of its maximum for 10 ``tooth_count`` steps. ``load_factor_window`` w lets all plies within a fraction w above the step's
     load factor lose a tooth together.
 
     Cracks run along or across the fibres of each ply, the plies of a triangle crack independently, and a crack that
@@ -373,6 +376,7 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
     intact, furthest = secant(), 0.0
     level, work, dissipated, released, start, end = 0.0, 0.0, 0.0, 0.0, free, "no_failure"
     rows, events, peak, at_peak, first = [], [], -np.inf, None, np.inf
+    patience = PATIENCE * int(tooth_count)
     force_before = state(0.0)[2]
     while True:
         mechanical, thermal = shell.strains()
@@ -391,7 +395,8 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
         if not np.isfinite(lowest):
             end = "no_failure"
             break
-        if rows and secant() < BROKEN[0] * intact and lowest > BROKEN[1] * furthest:
+        left = secant() / intact if rows else 1.0
+        if left < BROKEN[0] or left < BROKEN[1] and lowest > BROKEN[2] * furthest:
             end = "collapse"                                          # what is left is the residual stiffness
             break
         furthest = max(furthest, lowest)
@@ -407,7 +412,7 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
         first = min(first, level) if not rows else first
         rows.append((level, carried, float(np.linalg.norm(x[vertices], axis=1).max()), *reaction, work,
                      energy_now, dissipated, released))
-        if carried < ratio * peak:
+        if len(rows) > patience and max(row[1] for row in rows[-patience:]) < ratio * peak:
             end = "load_drop"
             break
         if len(rows) == step_limit:
