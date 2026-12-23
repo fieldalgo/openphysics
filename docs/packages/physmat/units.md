@@ -290,7 +290,7 @@ Each value gets at most one error, from the first rule that applies:
 
 `gauge_pressure` between 90 and 110 kPa also warns `W-GAUGE-ATMOSPHERIC`. `q()`
 raises `UnitError` for an error and issues each warning as a `UnitWarning`;
-`convert()` returns them. The registry lists all 98 diagnostic codes of the
+`convert()` returns them. The registry lists all 101 diagnostic codes of the
 convention with a one-line English and Korean title (`DIAGNOSTIC_CODES`): the 58
 of the design, 8 for the document reader (`E-FORMAT`, `E-JSON`,
 `E-VALUE-FORM`, `E-MATERIAL-UNKNOWN`, `E-CONTRACT`, `W-SHAPE-DROPPED`,
