@@ -630,6 +630,35 @@ def _potentials(kwargs):
                           for t, v in (kwargs.get("prescribed_electrode_potential") or {}).items()}}
 
 
+def corner_nodes(mesh, kwargs) -> dict:
+    """``{field: {boundary: {boundary whose value it holds: nodes}}}`` of the nodes that two boundaries fix at different
+    values, ``concentration`` with a level per species first. The engine sets ``bulk``, then ``prescribed_concentration``,
+    then the potentials, each in the order written, and the last one set keeps the node."""
+    given = {(field,): [(t, v) for t, (_key, v) in tags.items()] for field, tags in
+             zip(("electric_potential", "electrode_potential"), _potentials(kwargs).values(), strict=True)}
+    for sp in kwargs.get("species") or ():
+        given["concentration", sp.name] = [
+            *((t, b.concentration[sp.name]) for t, b in (kwargs.get("bulk") or {}).items()),
+            *((t, per[sp.name]) for t, per in (kwargs.get("prescribed_concentration") or {}).items() if sp.name in per)]
+    out = {}
+    for field, tags in given.items():
+        held = {}                                                   # node -> [(boundary, value)] as set
+        for tag, value in tags:
+            for node in np.unique(np.asarray(mesh.boundary_edges[tag], dtype=int)).tolist():
+                held.setdefault(node, []).append((tag, value))
+        counts = {}
+        for values in held.values():
+            keeper, kept = values[-1]
+            for tag, value in values[:-1]:
+                if value != kept:
+                    of = counts.setdefault(tag, {})
+                    of[keeper] = of.get(keeper, 0) + 1
+        if counts:
+            level = out if len(field) == 1 else out.setdefault(field[0], {})
+            level[field[-1]] = counts
+    return out
+
+
 def _flag_potential_jump(doc, mesh, kwargs):
     """``W-POTENTIAL-JUMP`` where two boundaries fix one potential at different values and share a node."""
     path = common.entry(doc)[2]
@@ -1030,6 +1059,7 @@ class Electrochemistry2DRunResult:
                         "boundary_tags": sorted(self.mesh.boundary_edges)},
                "sign_convention": "inward currents are positive entering the electrolyte domain; an electrode's "
                                   "anodic current is positive",
+               "corner_nodes_taken_from": corner_nodes(self.mesh, self.solver_arguments),
                "other_boundaries": "insulated (no current, no species flux)"}
         if "species" in self.solver_arguments:
             out["species"] = [s.name for s in self.solver_arguments["species"]]

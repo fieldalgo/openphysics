@@ -135,6 +135,12 @@ layer.summary()["relative_species_balance"]
   그 시간 단계에 해가 여럿일 수 있어, 경고에 시간 단계를 줄이라는 말이 붙습니다. 그때 엔진도 `UserWarning`을 냅니다.
   physics 블록이 `"accept": {"W-NEGATIVE-CONCENTRATION": "<이유>"}`로 승인하지 않으면
   `simcase run --strict`는 3으로 끝납니다(결과는 기록됨).
+- **두 경계의 절점.** 두 경계가 전위나 화학종 농도를 다른 값으로 고정하고 절점을 함께 가지면, **그 절점은 나중에 정한 값을
+  갖습니다.** `bulk`, `prescribed_concentration`, `prescribed_electric_potential` 순서이고, 각각은 적은 순서입니다.
+  [`em.electrostatics2d`](em_electrostatics2d.md#공유-절점-prescribed_electric_potential의-순서가-정함)와 반대입니다.
+  `corner_nodes_taken_from`이 이런 절점을 `{필드: {경계: {값을 정한 경계: 절점 수}}}`로 세고, `concentration` 아래에는 화학종
+  단계가 하나 더 있습니다. 없으면 비어 있습니다. 그 절점의 전류와 화학종 속도는 어느 값을 갖든 변의 길이에 따라 두 경계에
+  나눕니다.
 - **맞닿은 전위.** 두 경계가 전위를 다른 값으로 고정하고(`prescribed_electric_potential`, `bulk`의 전위, 집전체 둘) 절점을 함께
   가지면 `W-POTENTIAL-JUMP`를 더합니다. 그곳의 전류 밀도가 κ V/(θ r)이므로 각 경계의 전류는 요소를 반으로 줄일 때마다
   (κ V/θ) ln 2만큼 커지며, 메시의 값입니다. 절연 틈을 두거나 모서리에서 떨어진 경계의 전류를 쓰세요.
