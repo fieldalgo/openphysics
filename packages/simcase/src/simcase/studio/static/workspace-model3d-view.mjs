@@ -451,14 +451,15 @@ export function createModel3dView(ctx){
    `<p class="muted">Up to ${MAX_RUNS} runs are kept with the model and saved with it.</p>`;
   m=/^run:(\d+)$/.exec(selection);
   if(m){const i=+m[1]-1,r=heat.records[i];if(!r)return '';
-   const noted=warningsHtml(r.warnings);   if(isTransientRecord(r))return noted+transientRunPage(i,r);
+   const noted=warningsHtml(r.warnings);
+   if(isTransientRecord(r))return noted+transientRunPage(i,r);
    if(r.result===JOULE_RECORD)return noted+jouleRunPage(i,r);
    if(r.result===STRESS_RECORD)return noted+stressRunPage(i,r);     // S1
    if(r.result===ELASTIC_RECORD)return noted+structureRunPage(i,r);     // E1
    if(r.result===MODES_RECORD)return noted+modesRunPage(i,r);     // M1
    if(isNonlinearRecord(r))return noted+nonlinearRunPage(i,r);     // N1
    if(isWaveRecord(r))return noted+waveRunPage(i,r);     // W1
-   if(isExplicitRecord(r))return explicitRunPage(i,r);     // X1
+   if(isExplicitRecord(r))return noted+explicitRunPage(i,r);     // X1
    const unit=runLengthUnit(r),live=heat.live[i],u=shownUnit(unit);
    const same=keptRunFor(doc,heat.records)===i;
    return noted+`<h3>Run ${i+1} · Temperature</h3>`+
