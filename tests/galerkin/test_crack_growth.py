@@ -201,9 +201,20 @@ def test_the_scale_check_has_no_scale_of_its_own(scale):
     same = dict(crack_length=scale * A, reference_growth_rate=scale * C, stress_intensity_factor=scale ** 0.5 * K,
                 reference_stress_intensity_range=scale ** 0.5 * MPA)
     assert _warned(**same, **{TH: scale ** 0.5 * 2e6})[1] == "" != _warned(**same, **{TH: scale ** 0.5 * 2.0})[1]
-    # growth of one cycle over the crack length: too slow at every length, or too fast at the first
+    # growth of one cycle over the crack length: too slow at every length, or too fast at one
     rate = lambda f: {**same, "reference_growth_rate": f * scale * C}
     slowest = 1e-16 / np.max(C * (K / MPA) ** 3 / A)
-    fastest = 1.0 / (C * (K[0] / MPA) ** 3 / A[0])
+    fastest = 0.1 / np.max(C * (K / MPA) ** 3 / A)
     assert _warned(**rate(1.001 * slowest))[1] == "" != _warned(**rate(slowest / 1.001))[1]
     assert _warned(**rate(fastest / 1.001))[1] == "" != _warned(**rate(1.001 * fastest))[1]
+
+
+def test_the_growth_of_one_cycle_is_judged_until_the_crack_breaks():
+    """A review of 2026-12-23: K_ref 1 for 1e6 gave 1.46 cycles for 5e12 where the first length alone was looked at."""
+    fast = 0.1 / (C * (K / MPA) ** 3 / A)                        # the factor on the rate that is just too much, by length
+    assert fast[-1] < 0.9 * fast[-2]
+    rate = {"reference_growth_rate": 0.5 * (fast[-1] + fast[-2]) * C}
+    text = _warned(**rate)[1]
+    assert "crack of 0.012 m" in text and "crack_length in m and reference_growth_rate in m per cycle" in text
+    assert _warned(**rate, **{KC: K[-1]})[1] == ""               # it breaks before it is that fast
+    assert "crack_length" not in _warned(**{TH: 2.0})[1]
