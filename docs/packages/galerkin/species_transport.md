@@ -117,6 +117,8 @@ of nodes below zero.
   - `breakpoint_times` (s): no step crosses one; a step ends exactly at each breakpoint inside the run, and the data
     of a step that starts or ends there are evaluated 1e-9 of the step inside it (the one-sided limit of a load
     switched there). The pulse above with breakpoints [5, 6] adds 1 to 1e-12, adaptive or fixed.
+  - The steps count the time from the start of the run, so a run may start late: 1e-10 s from 1 s, or 1 s from 1e8 s, gives
+    the run that starts at 0 up to the rounding of the output times. Your functions of time still receive the time itself.
   - A breakpoint at an output time is one-sided on both sides. When the time-data probe names an adaptive step that
     starts or ends at an output time and the step is resolved with that stage 1e-9 of the step inside it, the output
     time is a breakpoint from then on: a switch exactly at an output time is taken as at a given breakpoint.
