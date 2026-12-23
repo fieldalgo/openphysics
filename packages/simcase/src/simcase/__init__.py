@@ -66,6 +66,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "contact2d_mesh", "solve_contact2d_meshed",
            "thermoviscous2d_mesh", "solve_thermoviscous2d",
            "transient_flow2d_mesh", "solve_transient_flow2d",
+           "species_transport2d_mesh", "solve_species_transport2d",
            "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "export",
            "frame_model", "frame_member_axes",
            "optimize", "OptimizationResult", "OptimizationError",
@@ -220,6 +221,7 @@ def _import_runner() -> None:
     from .flow2d import flow2d_mesh, solve_flow2d
     from .velocity_profile import vectors as prescribed_velocity_vectors
     from .transient_flow import solve_transient_flow2d, transient_flow2d_mesh
+    from .species_transport2d import solve_species_transport2d, species_transport2d_mesh
     from .flow3d import check_flow3d, solve_flow3d
     from .preview import preview_mesh2d
     from .engine_warnings import solve_with_warnings
