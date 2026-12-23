@@ -922,7 +922,10 @@ if (HARNESS / "compare.py").is_file():
     #: 220 until the crack in a box
     #: 191 until the crack in a box,
     #: 221 until the two of 3D delamination
-    PHASE3_CORPUS_SIZE = 264
+    #: 194 until the sixteen published problems,
+    #: 223 until the prestressed harmonic one,
+    #: 211 until the bolted plates and the motor on its bracket
+    PHASE3_CORPUS_SIZE = 267
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

@@ -36,6 +36,7 @@ import simcase
 from simcase import Document, DocumentError
 
 from . import stress3d_runs
+from .elasticity3d_runs import refuse_connections
 from .joule3d_runs import triangle_tetrahedra  # noqa: F401  (the same surface triangle -> tetrahedron map)
 
 PHYSICS = "mechanics.modes3d"
@@ -80,6 +81,7 @@ def read(doc: dict, refused) -> None:
     except DocumentError as exc:
         words, code, path = _refusal(exc)
         raise refused(400, words, code=code, path=path) from exc
+    refuse_connections(doc, refused)
 
 
 def check_on_mesh(doc: dict, mesh, refused) -> None:
