@@ -1,14 +1,15 @@
-# 2D 압축성 유동: 이상기체의 Euler 방정식
+# 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식
 
 [English](../../../../../packages/galerkin/compressible_flow.md) | **한국어**
 
 `galerkin.compressible_flow`는 galerkin의 첫 밀도 기반 고속 기체 유동 풀이기입니다. 삼각형 메시에서 열량적 완전
-이상기체의 2D Euler 방정식을 충격파·접촉 불연속·팽창과 함께, SI 단위로, 깊이 1 m당 풉니다. 점성·열전도·점착 벽은 아직
-들어 있지 않습니다.
+이상기체의 2D Euler 방정식을 충격파·접촉 불연속·팽창과 함께, SI 단위로, 깊이 1 m당 풉니다. `transport_model`을 주면 층류
+Navier–Stokes 방정식을 풉니다. 점성 응력, 열전도, 점착 벽이 들어갑니다(2단계, [아래](#점성-유동2단계)).
 
 ```python
 from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, SupersonicOutflow, SubsonicInflow,
-    SubsonicOutflow, SlipWall, Periodic, solve_compressible_flow_2d, CompressibleFlowPositivityError)
+    SubsonicOutflow, SlipWall, NoSlipWall, Periodic, ConstantTransport, SutherlandTransport,
+    solve_compressible_flow_2d, CompressibleFlowPositivityError)
 ```
 
 **왜 galerkin에 있는가.** 셀 중심 유한체적 기법은 차수 0의 불연속 Galerkin 방법입니다. 해는 조각별 상수로의 L2 투영이고,
@@ -44,6 +45,29 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 - **정상 유동**은 고른 끝 시각까지 시간 전진해서만 얻습니다. `density_residual`(매 단계 시작의 `d rho/dt` 넓이 가중 RMS)이
   정상에서 얼마나 떨어졌는지 보여 줍니다.
 
+### 점성 유동(2단계)
+
+- **방정식.** `transport_model`을 주면 운동량·에너지 플럭스에 점성 응력
+  `tau = mu (grad u + grad u^T - 2/3 (div u) I)`(Stokes 가정, 체적 점성 없음), 일 `tau u`, 열유속 `-k grad T`가 더해집니다.
+- **수송 물성은 사용자가 주며 기본값은 없습니다.** `ConstantTransport(dynamic_viscosity, thermal_conductivity)` 또는
+  `SutherlandTransport(reference_dynamic_viscosity, reference_temperature, sutherland_temperature, prandtl_number)`:
+  `mu = mu_ref (T/T_ref)^(3/2) (T_ref + S)/(T + S)`, `k = mu c_p / Pr`. 계수는 출처에서 가져오세요. 시험은 White의 공기
+  값(*Viscous Fluid Flow*, 3판, 표 1-2: 1.716e-5 Pa s, 273 K, 111 K)을 쓰고 출처를 밝힙니다.
+- **모서리 기울기.** 두 셀의 제한하지 않은 `(u, v, T)` 최소제곱 기울기의 평균에서, 중심-중심 방향 성분을 차분 몫으로
+  바꿉니다(모서리 법선 보정). 모서리의 `mu`와 `k`는 두 셀 온도의 평균에서 구합니다.
+- **점착 벽.** `NoSlipWall(prescribed_velocity=None, prescribed_temperature=None)`: 정지하거나 제 면을 따라 움직이는 벽,
+  등온 또는(None이면) 단열. 비점성 유령은 속도를 벽 속도에 대해 거울 반사합니다(`2 u_w - u`). 점성 플럭스는 셀 기울기에서
+  법선 성분을 벽 값까지의 한쪽 차분으로 바꿔 씁니다(단열 벽의 온도는 0). 벽 거리에 대해 1차이며, Blasius처럼 벽에서 곡률이
+  0인 분포에서는 더 정확합니다(N0).
+- **모서리와 제한자.** 조건이 다른 두 벽이 만나는 곳에서는 각 모서리가 제 벽을 쓰고, 모서리 셀의 기울기에는 벽 데이터가
+  들어가지 않습니다(최소제곱 스텐실에 유령이 없음). 움직이는 벽 모서리의 속도 점프는 셀에 맡깁니다. 제한자는 비점성 재구성에만
+  작용합니다. 점성 기울기는 제한하지 않으며, 단열 벽의 열유속은 제한자와 무관하게 0입니다.
+- **다른 경계**는 점성 플럭스를 갖지 않습니다(유입·유출, 미끄럼 벽. 주기 쌍은 내부 모서리로 자기 플럭스를 가짐).
+- **시간 간격.** `dt = courant_number · min r_in^2 / (r_in (|u| + c) + 2 nu_eff)`, `nu_eff = max(4/3, gamma/Pr) mu/rho`.
+  명시적 전진은 몇 1e5 걸음까지가 적당합니다. **음해법이나 이중 시간 방법이 필요한 범위**(이번 릴리스에는 없음):
+  M 0.1 아래의 자유류(음향 간격이 유동에 비해 아주 작아짐), Re_L ≥ 1e6의 벽 해상 메시(Δy⁺ ≈ 1이면 점성 한계
+  `r^2/(2 nu)`가 지배), 약 2e5 걸음을 넘는 모든 경우.
+
 ### 경계 조건
 
 모든 경계 모서리는 태그로 조건을 정확히 하나 가져야 합니다. 태그 없는 모서리는 거부합니다(말없이 넣는 기본 벽은
@@ -56,6 +80,7 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 | `SubsonicInflow(total_pressure, total_temperature, flow_direction)` | 안쪽의 나가는 Riemann 불변량 `u_n + 2c/(gamma - 1)`, 그것과 `T0`·등엔트로피에서 `flow_direction` 방향 속력, `p0`·`T0`에서 `p`와 `rho` |
 | `SubsonicOutflow(pressure)` | `p`는 주어짐, 엔트로피와 나가는 불변량은 안쪽에서(초음속 모서리는 안쪽 상태) |
 | `SlipWall()` | 거울 상태(법선 속도 반전) |
+| `NoSlipWall(prescribed_velocity=None, prescribed_temperature=None)` | 벽 속도에 대해 거울 반사한 속도(점성 풀이에서만) |
 | `Periodic(tags=(first, second), translation)` | 맞은편 셀: `translation`으로 짝지은 두 태그의 모서리, 모서리 길이의 1e-9까지 |
 
 아음속 조건과 미끄럼 벽은 안쪽에서 재구성한 모서리 상태를 씁니다. `SupersonicOutflow`는 일부러 셀 평균을 씁니다. 나가는
@@ -86,6 +111,7 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 | `boundary_conditions` | {태그: 조건}, 모든 경계 태그 |
 | `end_time`, `output_times` | s; 결과는 `0`, 출력 시각, `end_time`을 담음 |
 | `courant_number` | (0, 1], 기본 0.5 |
+| `transport_model` | None(Euler) 또는 `ConstantTransport` / `SutherlandTransport`(Navier–Stokes) |
 | `riemann_solver`, `carbuncle_remedy` | `"hllc"` 또는 `"hlle"`; True 또는 False |
 | `reconstruction`, `limiter` | `"linear"` 또는 `"constant"`; `"venkatakrishnan"`, `"barth_jespersen"` 또는 `"none"` |
 | `max_steps` | `end_time` 전에 닿으면 ValueError |
@@ -108,6 +134,10 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 | `density_residual` | kg/(m^3 s) | (단계 수,) 각 단계 시작의 `d rho/dt` 넓이 가중 RMS |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) 계산 동안 각 태그로 빠져나간 운동량(미끄럼 벽에서는 벽에 걸린 압력의 시간 적분) |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | 위와 같음 |
+| `wall_edge_midpoints` | m | (W, 2) NoSlipWall 모서리 |
+| `wall_traction` | Pa | (K, W, 2) 기체가 벽에 주는 면적당 힘, 압력과 점성 |
+| `wall_shear_stress` | Pa | (K, W) 기체 쪽 `mu du_t/dn`, `t = (-n_y, n_x)`, `n`은 바깥 법선(아래쪽 벽이면 t = +x) |
+| `inward_heat_flux` | W/m^2 | (K, W) 벽에서 기체로 들어가는 열유속 |
 | `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages` | — | 경계를 잘못 쓴 횟수(경계 조건 참조); 바르게 쓰면 0 |
 
 배열은 읽기 전용입니다.
