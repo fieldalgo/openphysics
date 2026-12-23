@@ -202,6 +202,12 @@ which fails for two critical speeds this close; it is now bracketed.
 
 ## Limits
 
+- **A part that hangs on the rest along a line or at a point.** The elastic stiffness leaves it free, but the spin can hold it, as it holds a
+  hinged blade; its frequencies are then those of the pendulum. The small-displacement form refuses the part if the centrifugal force
+  turns it, since no small static displacement balances that, and if nothing stiffens its motion at the given speed, at rest for
+  example. `critical_speeds_3d` starts from the solid at rest and refuses every such part. The static displacement leaves out the free motion. At low speeds
+  (100 rad/s for parts of 1 mm in aluminium) the pendulum frequency is lost in the rounding of the elastic stiffness and the solve can end in
+  its residual check. The large form is not checked for such parts. `mechanics.rotating_modes3d` documents refuse every such part at their supports.
 - The supports turn with the solid. Bearings on the ground that are not equal in all
   directions, and models with both turning and standing parts, need a fixed frame or
   time-periodic coefficients and are not covered.
