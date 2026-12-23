@@ -180,6 +180,7 @@ export function materialUses(doc){
  return [...uses].map(([ref,regions])=>({ref,local:!ref.startsWith('physmat:'),regions,label:materialLabel(ref,regions)}));
 }
 export function materialLabel(ref,regions=[]){
+ if(typeof ref!=='string'||!ref)return 'no material';   // a void region, or a geometry without regions
  const base=ref.startsWith('physmat:')?(LIBRARY_NAMES[ref]||ref.slice(8)):ref[0].toUpperCase()+ref.slice(1);
  const named=regions.filter(r=>r.toLowerCase()!==base.toLowerCase());
  return named.length?`${base} (${named.join(', ')})`:base;

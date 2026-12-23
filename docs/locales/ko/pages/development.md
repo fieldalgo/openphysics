@@ -278,13 +278,14 @@ Studio 3D 페이지의 호출 지점 여섯 곳을 지키는 유일한 검사입
 컨테이너에서 30~31초)와 `model3d_heat_browser.mjs`(그 열, 실행, 결과: 검사 11개와 기록되는 W14 시간,
 34~35초)도 돌립니다. 전에는 어떤 job도 이 둘을 돌리지 않았고, 서버의 응답이 바뀐 것을 아무도 보지 못했습니다.
 2026-12-04부터는 `model3d_recovery_browser.mjs`(브라우저 복구의 3D 모델: RC6, RC7, RC9, RC10; 22~23초)도 돌립니다.
-네 단계는 각각 자기 포트(8765, 8766, 8767, 8768)에 자기 Studio 서버를 띄우며, 서버를 띄우기 전에 그 포트가 이미
+2026-12-23부터는 `open_document_browser.mjs`(File › Open으로 연 JSON 문서와 그 실행, 검사 14개, 25초)도 돌립니다.
+다섯 단계는 각각 자기 포트(8765~8769)에 자기 Studio 서버를 띄우며, 서버를 띄우기 전에 그 포트가 이미
 응답하거나 기다리는 동안 서버가 끝나면 실패하고, 끝날 때 자기 서버를 멈추고 기다립니다. 그래서 어떤 서버도
-다른 단계 대신 응답할 수 없습니다. job의 artifact에는 출력 폴더 네 개가 들어 있습니다. 로컬에서 돌리려면 저장소 루트에서
+다른 단계 대신 응답할 수 없습니다. job의 artifact에는 출력 폴더 다섯 개가 들어 있습니다. 로컬에서 돌리려면 저장소 루트에서
 `(cd tools/studio_browser && npm ci && npx playwright install chromium)` 다음
 `python -m simcase.studio --no-browser --port 8765 &`와
 `node tools/studio_browser/model3d_faces_browser.mjs http://127.0.0.1:8765 out-dir`(또는 새 서버에 대고
-`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`)를 실행합니다.
+`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`, `open_document_browser.mjs`)를 실행합니다.
 
 **main 전용 job, 정의는 하나.** main push와 수동 실행이 돌리고 pull request는 돌리지 않는 job은
 `.github/workflows/main-only.yml`(`on: workflow_call`)에만 적혀 있습니다. `validate.yml`은 이것을 job `main-only`로

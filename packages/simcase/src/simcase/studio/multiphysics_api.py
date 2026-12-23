@@ -131,6 +131,11 @@ def derived_order(tree: dict) -> list[list[str]]:
     return multiphysics.solve_order(names, edges)
 
 
+#: the types that only classic Studio runs, the second set with material regions only
+CLASSIC_TYPES = frozenset({"thermal.transient2d"})
+CLASSIC_REGION_TYPES = frozenset({"joule.steady2d", "joule.temperature2d"})
+
+
 def _types(tree: dict) -> list:
     physics = tree.get("physics") if isinstance(tree.get("physics"), dict) else {}
     return [p.get("type") for p in physics.values() if isinstance(p, dict)]
@@ -140,6 +145,13 @@ def studio_refusal(tree: dict) -> str | None:
     """Why Studio does not run this document (None when it does). A type that is not a name is the
     reader's to refuse (its diagnostics name it at its path), so it is left out here."""
     others = sorted({t for t in _types(tree) if isinstance(t, str) and t not in STUDIO_TYPES})
+    if others and len(_types(tree)) == 1:
+        geometry = tree.get("geometry") if isinstance(tree.get("geometry"), dict) else {}
+        regions = any(k in geometry for k in ("background", "shapes", "version"))
+        classic = others[0] in CLASSIC_TYPES or (others[0] in CLASSIC_REGION_TYPES and regions)
+        return (f"This workspace does not run {others[0]} documents. "
+                + ("Open it in classic Studio (the page at /), or run it with simcase run." if classic
+                   else "Run it with simcase run."))
     if others:
         return ("Studio runs heat transfer and optical modes in a multiphysics model; this model also has "
                 + ", ".join(str(t) for t in others) + ". Run it with simcase run.")
