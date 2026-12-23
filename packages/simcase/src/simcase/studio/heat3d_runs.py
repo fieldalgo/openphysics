@@ -458,7 +458,7 @@ class Heat3DRuns:
                 if total <= heat3d_transient.HELD_BYTES:
                     break
                 total -= r.result.nbytes
-                self.dropped[r.id] = r.result.time.tolist()
+                self.dropped[r.id] = np.asarray(getattr(r.result, "time", ())).tolist()   # none: a run without times
                 del self.runs[r.id]
             while len(self.dropped) > MAX_DROPPED:
                 del self.dropped[next(iter(self.dropped))]
@@ -962,6 +962,9 @@ class Heat3DRuns:
             rows = rows.reshape(-1, 3)
         place = {"nodes": "points", "triangles": "triangle centroids; constant in each tetrahedron",
                  "triangle_corners": "the corners of each triangle, in its own hexahedron; neighbours are not averaged"}[where]
+        if hasattr(_answers(run), "field_header_lines"):        # a kind whose fields are not all of a mode
+            more = [*times, *_answers(run).field_header_lines(run.result, field)]
+        else:
         more = [*times, *getattr(_answers(run), "header_lines", lambda result: [])(run.result)]   # M1: the mode
         for line in self._header(run, what) + [f"# field: {field} ({unit}) at {place}"] + more:
             out.write(line + "\n")
