@@ -1,0 +1,330 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``em.transient_eddy2d`` with a ``circuit``: criteria registered before the code (2026-12-23).
+
+D1 every array equals the engine's, called here with its own elements (a coil, two bars, a planar winding); C1 the RL
+step (1e-4 of V/R); C2 the series RLC and C3 the discharge of a capacitor, on the engine tests' own mesh and steps
+(their gates, seen before); C4 a source and a resistor against the coil's own voltage drive (1e-10); C5 the same
+document in other units (1e-12); C6 the absorbed powers sum to zero (1e-10 of the largest); R1 the refusals. D2 (a
+document without a circuit keeps every byte) was measured once, when the change was made.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+
+import numpy as np
+import pytest
+from galerkin import circuit_eddy_current as engine
+from galerkin.magnetostatics import solve_magnetostatics
+from galerkin.mesh import Mesh, rectangle_mesh
+
+from simcase import Document, run, solve_transient_eddy2d
+from simcase.diagnostics import DocumentError
+from test_em_transient_eddy2d import STEPS, example, in_air, magnetostatic, refusal, times
+
+
+def f(doc):
+    return doc["physics"]["field"]
+
+
+def solve(doc):
+    return run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
+
+
+def _shortened(d, steps=60) -> dict:
+    del d["study"]["time"]["values"][steps + 1:]
+    return d
+
+
+def discharge() -> dict:
+    return _shortened(example("transient_eddy_capacitor_discharge"))
+
+
+def bars() -> dict:
+    """The two bars in series with a sine source and a resistor."""
+    d = _shortened(example("transient_eddy_busbar_pair"))
+    f(d)["conductors"] = {"a": {"region": "a", "nodes": ["y", "z"]}, "b": {"region": "b", "nodes": ["0", "z"]}}
+    f(d)["circuit"] = {"elements": {
+        "v": {"element": "voltage_source", "nodes": ["x", "0"],
+              "electric_potential": {"waveform": "sine", "amplitude": "2 mV", "frequency": "2 kHz"}},
+        "r": {"element": "resistor", "nodes": ["x", "y"], "resistance": "1 mOhm"}}}
+    return d
+
+
+# the half solenoid of galerkin's circuit tests: core, gap and winding strips, height 2 mm, 0.5 m long
+TURNS, LENGTH, HEIGHT, FARAD = 100, 0.5, 2e-3, 1e-6
+L_EXACT = LENGTH * TURNS ** 2 * 4e-7 * np.pi / HEIGHT * (0.012 + 0.004 / 3)
+OMEGA0 = 1 / np.sqrt(L_EXACT * FARAD)
+
+
+def solenoid_mesh(nx=64):
+    base = rectangle_mesh(0.016, HEIGHT, nx, 1)
+    x = base.nodes[base.triangles].mean(axis=1)[:, 0]
+    return Mesh(base.nodes, base.triangles, base.boundary, base.boundary_edges, regions=np.where(x < 0.012, 0, 1),
+                region_names=["background", "winding"])
+
+
+def solenoid(damping, volts, charge, steps=1600) -> dict:
+    ohm = 2 * damping * np.sqrt(L_EXACT / FARAD)
+    return {"openphysics": "0.3", "name": "A half solenoid in a series RLC circuit",
+            "geometry": {"version": 1, "components": {"solenoid": {
+                "dimension": "2d", "length_unit": "mm", "depth": "0.5 m",
+                "domain": {"xmin": 0, "xmax": 16, "ymin": 0, "ymax": 2}, "background": {"material": "air"},
+                "features": [{"name": "winding", "type": "rect", "x": 12, "y": 0, "w": 4, "h": 2,
+                              "material": "air"}]}}},
+            "materials": {"air": {"relative_permeability": 1}},
+            "physics": {"field": {
+                "type": "em.transient_eddy2d",
+                "windings": {"w": {"sides": {"winding": {"turn_count": TURNS, "direction": "+z"}},
+                                   "nodes": ["b", "c"]}},
+                "prescribed_magnetic_vector_potential": {"left": "0 Wb/m"},
+                "circuit": {"ground": "0", "elements": {
+                    "source": {"element": "voltage_source", "nodes": ["a", "0"], "electric_potential": f"{volts} V"},
+                    "r": {"element": "resistor", "nodes": ["a", "b"], "resistance": f"{float(ohm)!r} Ohm"},
+                    "c": {"element": "capacitor", "nodes": ["c", "0"], "capacitance": "1 uF",
+                          "electric_potential": f"{charge} V"}}}}},
+            "mesh": {"element_size": "1 mm"},
+            "study": {"type": "transient", "time": times(4 * np.pi / OMEGA0, steps)}}
+
+
+def largest(a, b):
+    return float(np.max(np.abs(np.asarray(a) - np.asarray(b))) / np.max(np.abs(b)))
+
+
+def sha(a) -> str:
+    return hashlib.sha256(np.ascontiguousarray(np.asarray(a, dtype=float)).tobytes()).hexdigest()
+
+
+# ----------------------------------------------------------------------------- D1
+
+def direct(case, r):
+    """The engine called with this test's own elements on the run's mesh."""
+    e, walls = engine, {t: 0.0 for t in f(r.doc.si)["prescribed_magnetic_vector_potential"]}
+    base = {"time": np.asarray(r.doc.si["study"]["time"], dtype=float), "relative_permeability": 1.0,
+            "prescribed_magnetic_vector_potential": walls}
+    if case == "coil":
+        return e.solve_circuit_axisymmetric_eddy_current(
+            r.mesh, **base, coils={"coil": ("winding", 20.0)},
+            electrical_conductivity={n: 5.8e7 if n == "plate" else 0.0 for n in r.mesh.region_names},
+            circuit=e.Circuit([e.Capacitor("bank", "a", "0", capacitance=1e-5, electric_potential=100.0),
+                               e.Resistor("wire", "a", "b", resistance=0.1), e.FieldBranch("coil", "b", "0")]))
+    if case == "bars":
+        w = 2.0 * np.pi * 2000.0
+        return e.solve_circuit_eddy_current(
+            r.mesh, **base, length=0.1, conductors={"a": "a", "b": "b"},
+            electrical_conductivity={n: 5.8e7 if n in "ab" else 0.0 for n in r.mesh.region_names},
+            circuit=e.Circuit([e.VoltageSource("v", "x", "0", electric_potential=lambda t: 0.002 * np.sin(w * t)),
+                               e.Resistor("r", "x", "y", resistance=0.001), e.FieldBranch("a", "y", "z"),
+                               e.FieldBranch("b", "0", "z")]))
+    return e.solve_circuit_eddy_current(
+        r.mesh, **base, length=LENGTH, windings={"w": {"winding": 100.0}},
+        circuit=e.Circuit([e.VoltageSource("source", "a", "0", electric_potential=1.0),
+                           e.Resistor("r", "a", "b", resistance=2 * np.sqrt(L_EXACT / FARAD)),
+                           e.Capacitor("c", "c", "0", capacitance=FARAD, electric_potential=0.0),
+                           e.FieldBranch("w", "b", "c")]))
+
+
+@pytest.mark.parametrize("case", ["coil", "bars", "winding"])
+def test_d1_the_document_is_the_engine_s_call(case, tmp_path):
+    r = solve({"coil": discharge, "bars": bars, "winding": lambda: solenoid(1, 1, 0, 200)}[case]())
+    own = direct(case, r)
+    names = {"coil": ["coil"], "bars": ["a", "b"], "winding": ["w"]}[case]
+    elements = {"coil": ["bank", "wire", "coil"], "bars": ["v", "r", "a", "b"],
+                "winding": ["source", "r", "c", "w"]}[case]
+    expected = {k: getattr(own, k) for k in ("time", "magnetic_vector_potential", "magnetic_flux_density",
+                                             "current_density", "joule_power", "magnetic_energy")}
+    expected |= {"current": np.column_stack([own.current[n] for n in names]),
+                 "electric_potential": np.column_stack([own.electric_potential[n] for n in names]),
+                 "element_current": np.column_stack([own.current[n] for n in elements]),
+                 "element_electric_potential": np.column_stack([own.electric_potential[n] for n in elements]),
+                 "element_electric_power": np.column_stack([own.electric_power[n] for n in elements]),
+                 "node_electric_potential": np.column_stack(list(own.node_electric_potential.values()))}
+    for key, field in (("flux_linkage", own.flux_linkage), ("stored_energy", own.stored_energy)):
+        expected[key] = np.column_stack(list(field.values())) if field else np.zeros((len(own.time), 0))
+    got = r.arrays()
+    assert set(got) - set(expected) == {"node_coordinates", "triangles", "triangle_regions"}
+    assert [k for k, v in expected.items() if sha(v) != sha(got[k])] == []
+    r.save(tmp_path / "out")
+    summary = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
+    assert summary["field_layout"].endswith("circuit-p1-v1") and list(summary["circuit"]["elements"]) == elements
+    assert {k: v.shape for k, v in got.items()} == {k: tuple(v) for k, v in summary["field_shapes"].items()}
+
+
+# ----------------------------------------------------------------------------- C1 to C6
+
+def coil_step() -> dict:
+    """The coil in air (not its plate) with 1 V through 0.1 Ohm."""
+    d = in_air(example("transient_eddy_coil_over_plate"))
+    f(d)["coils"]["coil"] = {"region": "winding", "turn_count": 20, "nodes": ["b", "0"]}
+    f(d)["circuit"] = {"elements": {
+        "v": {"element": "voltage_source", "nodes": ["a", "0"], "electric_potential": "1 V"},
+        "r": {"element": "resistor", "nodes": ["a", "b"], "resistance": "0.1 Ohm"}}}
+    return d
+
+
+def test_c1_the_rl_step():
+    air = in_air(example("transient_eddy_coil_over_plate"))
+    inductance = 2 * solve(magnetostatic(air, {"coil": 20})).magnetic_energy
+    tau = inductance / 0.1
+    d = coil_step()
+    d["study"]["time"] = times(5 * tau, 5 * STEPS)
+    r = solve(d)
+    exact = 10.0 * (1 - np.exp(-r.time / tau))
+    errors = [float(abs(r.current[k * STEPS, 0] - exact[k * STEPS]) / 10.0) for k in (1, 2, 5)]
+    print("C1:", errors)
+    assert max(errors) <= 1e-4
+
+
+def rlc_exact(t, volts, r, inductance, c, v0):
+    a, w2, u = r / (2 * inductance), 1 / (inductance * c), volts - v0
+    w = np.sqrt(complex(a * a - w2))
+    if abs(w) ** 2 <= 1e-9 * w2:
+        return u / inductance * t * np.exp(-a * t), volts - u * np.exp(-a * t) * (1 + a * t)
+    p, m = -a + w, -a - w
+    i = u / (2 * inductance * w) * (np.exp(p * t) - np.exp(m * t))
+    return i.real, volts - u * ((p * np.exp(m * t) - m * np.exp(p * t)) / (p - m)).real
+
+
+@pytest.mark.parametrize("damping, volts, charge, gate", [(0.1, 1, 0, 2e-4), (1, 1, 0, 5e-4), (3, 1, 0, 3e-3),
+                                                         (0.1, 0, 1, 2e-4)])
+def test_c2_c3_series_rlc_and_a_discharge(damping, volts, charge, gate):
+    mesh = solenoid_mesh()
+    field = solve_magnetostatics(mesh, relative_permeability=1.0, conductors={"w": ("winding", 100.0)},
+                                 prescribed_magnetic_vector_potential={"left": 0.0})
+    r = solve_transient_eddy2d(Document.from_dict(solenoid(damping, volts, charge)),
+                               (mesh, {"background": "air", "winding": "air"}))
+    current, voltage = rlc_exact(r.time, volts, 2 * damping * np.sqrt(L_EXACT / FARAD),
+                                 2 * LENGTH * field.magnetic_energy_per_depth, FARAD, charge)
+    errors = largest(r.current[:, 0], current), float(np.max(np.abs(r.solved.electric_potential["c"] - voltage)))
+    print("C2/C3:", damping, errors)
+    assert errors[0] <= gate and errors[1] <= 2e-4
+
+
+def test_c4_a_source_and_a_resistor_are_the_coil_s_voltage_drive():
+    old = _shortened(example("transient_eddy_coil_over_plate"))
+    f(old)["coils"]["coil"] = {"region": "winding", "turn_count": 20, "electric_potential": "1 V",
+                               "resistance": "0.1 Ohm"}
+    new = _shortened(example("transient_eddy_coil_over_plate"))
+    f(new).update({k: f(coil_step())[k] for k in ("coils", "circuit")})
+    a, b = solve(old), solve(new)
+    error = largest(b.current, a.current)
+    print("C4:", error)
+    assert error <= 1e-10
+
+
+def test_c5_other_units():
+    d = discharge()
+    f(d)["circuit"]["elements"]["choke"] = {"element": "inductor", "nodes": ["a", "c"], "inductance": "0.002 mH"}
+    f(d)["circuit"]["elements"]["wire"]["nodes"] = ["c", "b"]
+    other = copy.deepcopy(d)
+    e = f(other)["circuit"]["elements"]
+    e["bank"].update(capacitance="0.00001 F", electric_potential="0.1 kV")
+    e["wire"]["resistance"], e["choke"]["inductance"] = "0.0001 kOhm", "2000 nH"
+    values = other["study"]["time"]["values"]
+    other["study"]["time"] = {"unit": "ms", "values": [round(v * 1e-3, 9) for v in values]}
+    a, b = solve(d), solve(other)
+    error = max(largest(b.arrays()[k], a.arrays()[k]) for k in ("element_current", "node_electric_potential",
+                                                                "stored_energy", "magnetic_vector_potential"))
+    print("C5:", error)
+    assert error <= 1e-12
+
+
+@pytest.mark.parametrize("make", [discharge, bars, lambda: solenoid(0.1, 1, 0, 200)])
+def test_c6_the_absorbed_powers_sum_to_zero(make):
+    power = solve(make()).arrays()["element_electric_power"][1:]
+    error = float(np.abs(power.sum(axis=1)).max() / np.abs(power).max())
+    print("C6:", error)
+    assert error <= 1e-10
+
+
+# ----------------------------------------------------------------------------- R1
+
+C, E = "physics.field.circuit", "physics.field.circuit.elements"
+
+
+def _set(entry, **values):
+    return lambda d: f(d)["circuit"]["elements"][entry].update(values)
+
+
+def _add(name, **spec):
+    return lambda d: f(d)["circuit"]["elements"].update({name: spec})
+
+
+def _drop(entry, key):
+    return lambda d: f(d)["circuit"]["elements"][entry].pop(key)
+
+
+V, OHM = {"element": "voltage_source", "electric_potential": "1 V"}, {"element": "resistor", "resistance": "1 Ohm"}
+AMPERE = {"element": "current_source", "current": "1 A"}
+REFUSALS = {
+    "a floating node": (discharge, _add("x", nodes=["p", "q"], **OHM), "E-CONTRACT", C),
+    "a loop of voltage sources": (discharge, lambda d: (_add("x", nodes=["p", "0"], **V)(d),
+                                                       _add("y", nodes=["p", "0"], **V)(d)), "E-CONTRACT", C),
+    "a cut set of current sources": (discharge, lambda d: (_add("x", nodes=["p", "0"], **AMPERE)(d),
+                                                          _add("y", nodes=["p", "q"], **OHM)(d)), "E-CONTRACT", C),
+    "both ends on one node": (discharge, _set("wire", nodes=["a", "a"]), "E-CONTRACT", f"{E}.wire.nodes"),
+    "three nodes": (discharge, _set("wire", nodes=["a", "b", "c"]), "E-VALUE-FORM", f"{E}.wire.nodes"),
+    "an unknown element": (discharge, _set("wire", element="memristor"), "E-VALUE-FORM", f"{E}.wire.element"),
+    "a diode": (discharge, _set("wire", element="diode"), "E-CONTRACT", f"{E}.wire.element"),
+    "a switch": (discharge, _set("wire", element="switch"), "E-CONTRACT", f"{E}.wire.element"),
+    "another element's key": (discharge, _set("wire", capacitance="1 uF"), "E-KEY-UNKNOWN", f"{E}.wire.capacitance"),
+    "a missing value": (discharge, _drop("wire", "resistance"), "E-KEY-MISSING", f"{E}.wire.resistance"),
+    "a resistance of zero": (discharge, _set("wire", resistance="0 Ohm"), "E-DOMAIN", f"{E}.wire.resistance"),
+    "a negative inductance": (discharge, _add("x", element="inductor", nodes=["a", "b"], inductance="-1 mH"),
+                              "E-DOMAIN", f"{E}.x.inductance"),
+    "a negative capacitance": (discharge, _set("bank", capacitance="-1 uF"), "E-DOMAIN", f"{E}.bank.capacitance"),
+    "a waveform on a capacitor": (discharge, _set("bank", electric_potential={
+        "waveform": "sine", "amplitude": "1 V", "frequency": "1 Hz"}), "E-VALUE-FORM", f"{E}.bank.electric_potential"),
+    "a name used twice": (discharge, _add("coil", nodes=["a", "b"], **OHM), "E-CONTRACT", f"{E}.coil"),
+    "a ground nothing joins": (discharge, lambda d: f(d)["circuit"].update(ground="earth"), "E-CONTRACT",
+                               f"{C}.ground"),
+    "a coil without nodes": (discharge, lambda d: f(d)["coils"]["coil"].pop("nodes"), "E-KEY-MISSING",
+                             "physics.field.coils.coil.nodes"),
+    "a coil with its own drive": (discharge, lambda d: f(d)["coils"]["coil"].update(current="1 A"), "E-CONTRACT",
+                                  "physics.field.coils.coil.current"),
+    "a coil with its own resistance": (discharge, lambda d: f(d)["coils"]["coil"].update(resistance="1 Ohm"),
+                                       "E-CONTRACT", "physics.field.coils.coil.resistance"),
+    "nodes without a circuit": (discharge, lambda d: f(d).pop("circuit"), "E-CONTRACT",
+                                "physics.field.coils.coil.nodes"),
+    "windings without a circuit": (lambda: solenoid(1, 1, 0, 4), lambda d: f(d).pop("circuit"), "E-CONTRACT",
+                                   "physics.field.windings"),
+    "windings on an axisymmetric component": (discharge, lambda d: f(d).update(windings={"w": {
+        "sides": {"winding": {"turn_count": 1, "direction": "+z"}}, "nodes": ["a", "0"]}}), "E-CONTRACT",
+        "physics.field.windings"),
+    "a planar component without its depth": (bars, lambda d: d["geometry"]["components"]["bars"].update(depth=None),
+                                             "E-KEY-MISSING", "geometry.components.bars.depth"),
+    "a winding on a conductor": (bars, lambda d: f(d).update(windings={"w": {
+        "sides": {"a": {"turn_count": 1, "direction": "+z"}}, "nodes": ["x", "0"]}}), "E-CONTRACT",
+        "physics.field.windings.w.sides.a"),
+    "a circuit without a field source": (discharge, lambda d: f(d).update(coils={}), "E-KEY-MISSING",
+                                         "physics.field.coils"),
+}
+
+
+@pytest.mark.parametrize("case", REFUSALS)
+def test_r1_refusals(case, monkeypatch):
+    make, change, code, path = REFUSALS[case]
+    d = make()
+    change(d)
+    monkeypatch.setattr("simcase.em_axisymmetric.mesh", lambda doc: pytest.fail("refused after meshing"))
+    got = refusal(d)
+    assert got[:2] == (code, path), got
+
+
+def test_the_document_summary_names_the_circuit():
+    assert "circuit bank (capacitor), wire (resistor)" in Document.from_dict(discharge()).summary()
+    text = Document.from_dict(solenoid(1, 1, 0, 4)).summary()
+    assert "windings w" in text and "over the depth" in text
+    with pytest.raises(DocumentError):
+        solve(discharge() | {"study": {"type": "single"}})
+
+
+def test_a_side_along_minus_z_reverses_the_field():
+    plus, minus = solenoid(1, 1, 0, 20), solenoid(1, 1, 0, 20)
+    f(minus)["windings"]["w"]["sides"]["winding"]["direction"] = "-z"
+    a, b = solve(plus), solve(minus)
+    assert np.array_equal(a.current, b.current) and np.any(a.current)
+    assert np.array_equal(a.magnetic_vector_potential, -b.magnetic_vector_potential)

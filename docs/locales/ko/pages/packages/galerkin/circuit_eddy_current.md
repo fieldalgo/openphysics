@@ -7,6 +7,7 @@
 [2D 과도 와전류](transient_eddy_current.md)와 같습니다. 평면 `A_z`는 모형 길이에 대해, 축대칭 `A_phi`는 한 바퀴 전체에
 대해 P1 삼각형에서 SI 단위로 풉니다. 공진 회로 속 코일, 부하가 걸린 변압기, 필터를 거쳐 구동하는 버스바에 씁니다.
 코일마다 저항 하나면 충분할 때는 기존 풀이기를 쓰면 됩니다.
+문서로는 다이오드와 스위치 없이 [`em.transient_eddy2d`의 `circuit` 블록](../simcase/em_transient_eddy2d.md#회로)을 씁니다.
 
 ```python
 import numpy as np
