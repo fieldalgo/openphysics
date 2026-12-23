@@ -3,6 +3,10 @@
 // Generated from physmat's diagnostic codes: python tools/studio_warning_words.py --write
 // The Korean sentence of each warning code.
 export const KOREAN=Object.freeze({
+ "W-ACTUATION-ABOVE-LIMIT":"요청한 전압에 곡선 위의 안정한 상태가 없음. 변위를 내지 않음.",
+ "W-ACTUATION-CORNERS":"무른 구동 고체의 표면에 전기장이 특이한 모서리가 있음. 한계가 메시를 따라 수렴하지 않을 수 있음.",
+ "W-ACTUATION-EARLY-INSTABILITY":"구동되는 고체가 전압의 최댓값보다 먼저 안정성을 잃음. 최댓값은 안전한 한계가 아님.",
+ "W-ACTUATION-NEAR-LIMIT":"요청한 전압이 한계에 매우 가까워 작은 오차가 변위에서 크게 증폭됨.",
  "W-ANISOTROPY-MISSING":"이방성 데이터가 없음.",
  "W-CAVITY-SCALE":"공진기 크기와 주파수가 맞지 않음.",
  "W-CELSIUS-AS-KELVIN":"K로 쓴 온도가 섭씨 값처럼 보임.",
