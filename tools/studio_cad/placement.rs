@@ -9,7 +9,7 @@
 //! qualified by the instance (`<instance>:<reference>`). The worker never moves an instance: it
 //! checks the assembly constraints against the stored placements, finds the touching and
 //! overlapping pairs among every placed body, and builds one PLC of all of them.
-use super::{Error, FixedTemperature, document, features, faces, plc, replay_commands, sketch};
+use super::{Error, FixedTemperature, document, features, faces, mesh_input, plc, replay_commands, sketch};
 use document::{AssemblyConstraint, Document, Placement};
 use kernel::api::record::Vec3;
 use serde_json::{Map, Value, json};
@@ -267,7 +267,7 @@ fn prefixed(e: Error, at: &str) -> Error {
 /// has checked the grammar, the references, the limits of section 9 and the IDs (version 13 section
 /// 11); the unresolved items, the constraint faces and placements and the meeting of bodies are
 /// checked here.
-pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Error> {
+pub fn replay(doc: Document, request: Option<plc::Request>, kept: Option<mesh_input::MeshInput>) -> Result<Value, Error> {
     let unit = doc.unit.clone();
     let scale = document::unit_scale(&unit).ok_or("Unknown CAD unit")?;
     let instances = &doc.instances;
@@ -285,6 +285,17 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
                     "Reselect unresolved boundary conditions before meshing or solving"));
             }
         }
+    }
+    // Conditions of a fixed temperature, by qualified face (version 6 section 6 per instance).
+    let fixed: Vec<FixedTemperature> = doc
+        .conditions
+        .iter()
+        .filter(|c| c.kind == "fixed_temperature")
+        .flat_map(|c| c.faces.iter().map(|face| FixedTemperature { face: face.clone(), kelvin: c.kelvin.unwrap_or_default() }))
+        .collect();
+    let others: Vec<String> = doc.conditions.iter().filter(|c| c.kind != "fixed_temperature").flat_map(|c| c.faces.iter().cloned()).collect();
+    if let Some(reply) = kept.as_ref().and_then(|k| k.take(&fixed, &others)) {
+        return Ok(reply);
     }
     let part_ids: Vec<String> = doc.parts.iter().map(|p| p.id.clone()).collect();
     // Each part definition replayed once (section 9), F counted times its instances and refused
@@ -328,14 +339,6 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
             });
         }
     }
-    // Conditions of a fixed temperature, by qualified face (version 6 section 6 per instance).
-    let fixed: Vec<FixedTemperature> = doc
-        .conditions
-        .iter()
-        .filter(|c| c.kind == "fixed_temperature")
-        .flat_map(|c| c.faces.iter().map(|face| FixedTemperature { face: face.clone(), kelvin: c.kelvin.unwrap_or_default() }))
-        .collect();
-    let others: Vec<String> = doc.conditions.iter().filter(|c| c.kind != "fixed_temperature").flat_map(|c| c.faces.iter().cloned()).collect();
     let reference = |p: &Placed, n: usize| -> Option<String> {
         replayed[p.part].part.tables[p.body][n].reference.as_ref().map(|r| format!("{}:{}", p.instance, r))
     };
@@ -561,6 +564,9 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
             Ok(built) => {
                 reply["bodies"] = json!(out);
                 reply["plc"] = built;
+                if let Some(kept) = &kept {
+                    kept.keep(&reply, &fixed, &others);
+                }
                 Ok(reply)
             }
             // A thin penetration (section 7): the face that cannot be sampled lies in a contact.

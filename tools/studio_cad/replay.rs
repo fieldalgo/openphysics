@@ -12,6 +12,7 @@ mod defeature;
 mod document;
 mod faces;
 mod features;
+mod mesh_input;
 mod planes;
 mod plc;
 mod region;
@@ -346,13 +347,14 @@ pub fn replay_commands(
 }
 
 fn replay(doc: Document, request: Option<plc::Request>, export: bool, survey: Option<&str>) -> Result<Value, Error> {
-    replay_keyed(doc, request, export, Vec::new(), survey)
+    replay_keyed(doc, request, export, Vec::new(), survey, None)
 }
 
 /// [`replay`], with the key of the state after each command (`document::read_keyed`) for the
 /// defeature's result cache. With `survey`, the defeature survey of that body follows the reply
-/// (cad_document_v16.md section 5.2), computed after the rest of it, which is the same as without.
-fn replay_keyed(doc: Document, request: Option<plc::Request>, export: bool, step_keys: Vec<String>, survey: Option<&str>) -> Result<Value, Error> {
+/// (cad_document_v16.md section 5.2), computed after the rest of it, which is the same as without. `kept` is
+/// where a `--plc` request's reply is kept (mesh_input.rs).
+fn replay_keyed(doc: Document, request: Option<plc::Request>, export: bool, step_keys: Vec<String>, survey: Option<&str>, kept: Option<mesh_input::MeshInput>) -> Result<Value, Error> {
     let unknown = |body: &str| Error::new("CAD_ID_UNKNOWN", "/defeature_survey", "The document makes no body of this ID.").with_params(json!({"body": body}));
     // document::read has checked the schema, IDs, ranges, planes and condition overlaps.
     require(!doc.name.is_empty(), "Invalid CAD name")?;
@@ -415,6 +417,9 @@ fn replay_keyed(doc: Document, request: Option<plc::Request>, export: bool, step
         reply["stage"] = json!("empty");
         return Ok(reply);
     }
+    if let Some(reply) = kept.as_ref().and_then(|k| k.take(&conditions, &others)) {
+        return Ok(reply);
+    }
     let mut sketches = sketch::Sketches::default();
     let mut model = features::Features::new(&doc.commands);
     // A replay for meshing counts the time estimate F of version 9 section 7 and refuses above it.
@@ -456,6 +461,9 @@ fn replay_keyed(doc: Document, request: Option<plc::Request>, export: bool, step
     if let (Some(body), Some(input)) = (survey, surveyed) {
         let (solid, names) = input?;
         reply["defeature_survey"] = defeature::survey(body, &solid.body, &|f| names[f].clone())?;
+    }
+    if let Some(kept) = &kept {
+        kept.keep(&reply, &conditions, &others);
     }
     Ok(reply)
 }
@@ -602,7 +610,7 @@ fn main() {
         _ => Ok(()),
     };
     let result = survey_form.and_then(|()| plc::Request::parse(others)).and_then(|request| {
-        read_input(&mut raw).and_then(|()| document::read_keyed(&raw)).and_then(|(doc, keys)| {
+        read_input(&mut raw).and_then(|()| document::read_keyed(&raw)).and_then(|(doc, keys, geometry)| {
             // the server's limit on this request, which bounds the defeature's search (defeature.rs)
             let base = if request.is_some() { 30.0 } else { 20.0 };
             let text: usize = doc.files.iter().map(|f| f.text.len()).sum();
@@ -610,17 +618,19 @@ fn main() {
             defeature::set_time_limit(started, limit_s);
             // and an import's second read (analytic.rs)
             analytic::set_time_limit(started, limit_s);
-            Ok((doc, keys))
-        }).and_then(|(doc, keys)| match doc.kind {
+            // a reply with a survey is not kept: the survey is not part of the key
+            let kept = mesh_input::MeshInput::of(geometry, request.as_ref().filter(|_| survey.is_none()));
+            Ok((doc, keys, kept))
+        }).and_then(|(doc, keys, kept)| match doc.kind {
             // Version 13: an assembly document goes to protocol 9 (assembly.rs).
             // An assembly's bodies have qualified IDs only, which the option's ID form does not take: a
             // survey names no body of an assembly (cad_document_v16.md section 5.2).
             document::Kind::Assembly => match survey.as_deref() {
                 Some(body) => Err(Error::new("CAD_ID_UNKNOWN", "/defeature_survey", "The document makes no body of this ID.")
                     .with_params(json!({"body": body}))),
-                None => placement::replay(doc, request),
+                None => placement::replay(doc, request, kept),
             },
-            document::Kind::Part => replay_keyed(doc, request, false, keys, survey.as_deref()),
+            document::Kind::Part => replay_keyed(doc, request, false, keys, survey.as_deref(), kept),
         })
     });
     step::commit_cache(started.elapsed());
