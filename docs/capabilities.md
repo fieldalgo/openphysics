@@ -68,7 +68,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Steady heat then thermal stress | 2D | steady | linear | `thermal_mechanical`, `thermoelasticity` | `mechanics.thermoelastic2d` | no | [page](packages/galerkin/thermal_mechanical_independent_validation.md) |
 | Transient heat then quasistatic stress | 2D | transient | linear | `transient_thermal_mechanical` | Python only | no | [page](packages/galerkin/transient_thermal_mechanical.md#independent-validation-and-reproduction) |
 | Linear elasticity | 3D | steady | linear | `elasticity3d` | `mechanics.elasticity3d` | yes | [page](packages/simcase/mechanics_elasticity3d.md#validation) |
-| Linear elasticity and steady heat on hexahedra | 3D | steady | linear | `hexahedra` | Python only | no | [page](packages/galerkin/hexahedra.md#validation) |
+| Steady heat, linear elasticity, thermal stress and natural frequencies on hexahedra | 3D | steady, modal | linear | `hexahedra` | Python only | no | [page](packages/galerkin/hexahedra.md#validation) |
 | Steady heat then thermal stress | 3D | steady | linear | `thermoelasticity3d` | `mechanics.thermoelastic3d` | yes | [page](packages/simcase/mechanics_thermoelastic3d.md#validation) |
 | Orthotropic and anisotropic solids with thermal expansion | 3D | steady | linear | `anisotropic_material` | Python only | no | [page](packages/galerkin/anisotropic_elasticity3d.md#validation) |
 | Transient heat then quasistatic stress | 3D | transient | linear | `transient_thermoelasticity3d` | `mechanics.transient_thermoelastic3d` | no | [page](packages/simcase/mechanics_transient_thermoelastic3d.md#validation) |

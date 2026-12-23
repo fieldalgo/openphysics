@@ -1,9 +1,9 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Hexahedral meshes with steady heat conduction and isotropic linear elasticity on them, in SI units.
+"""Hexahedral meshes with steady heat, linear elasticity, thermal stress and natural frequencies on them, in SI units.
 
 ``HexMesh3D`` (8 nodes a cell) and ``QuadraticHexMesh3D`` (27) are separate from the tetrahedral ``Mesh3D``, and
-the two solvers here are separate from ``solve_steady_heat_3d`` and ``solve_elasticity_3d``, which take tetrahedra only.
+the solvers here are separate from the tetrahedral ones, which take tetrahedra only.
 The mesh given sets the element order. See docs/packages/galerkin/hexahedra.md.
 """
 from collections.abc import Mapping
@@ -16,7 +16,7 @@ from scipy import sparse
 from scipy.sparse.csgraph import connected_components
 
 from . import _hex_elements as _cells
-from . import _spd_solve
+from . import _spd_solve, _structural_eigen
 from ._elasticity3d import (CORRECTION_LIMIT, REACH_LIMIT, check_constraints, check_parts_held, factor_operator,
                             constrained_dofs, elastic_moduli, load_vector, refuse_mechanical_text, solid_components,
                             support_reach)
@@ -25,13 +25,14 @@ from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from ._thermal3d import (conductivity_regions, cross_region_rates, fully_prescribed_tag, prescribed_nodes,
                          reference_temperatures, regional_references, weighted_region_means)
-from .core.checks import finite_scalar, readonly_copy, real_array
+from .core.checks import finite_scalar, positive_integer, readonly_copy, real_array
 from .core.solve import scipy_solve_dirichlet
 from .mesh3d import MeshCheckError
 
 __all__ = ["HexMesh3D", "QuadraticHexMesh3D", "HexDistortionWarning", "HexSteadyHeat3DResult",
-           "HexElasticity3DResult", "box_hex_mesh", "extrude_quads", "solve_steady_heat_hex_3d",
-           "solve_elasticity_hex_3d"]
+           "HexElasticity3DResult", "HexStructuralModes3DResult", "box_hex_mesh", "extrude_quads",
+           "solve_steady_heat_hex_3d", "solve_elasticity_hex_3d", "solve_thermoelasticity_hex_3d",
+           "solve_structural_modes_hex_3d"]
 
 _RESIDUAL_TOLERANCE = 1e-10
 #: above this ``bending_distortion`` a first-order elastic cell can lose more than about a tenth of its bending
@@ -630,6 +631,56 @@ def _face_parts(linear):
     return connected_components(graph, directed=False)
 
 
+_MOTIONS = ("translation along x", "translation along y", "translation along z",
+            "rotation about an axis along x", "rotation about an axis along y", "rotation about an axis along z")
+
+
+def _refuse_free_motion(view, held):
+    """Refuse supports that leave a connected component a rigid motion, naming the free directions."""
+    count, labels = solid_components(view)
+    nodes, axes = np.divmod(np.fromiter(held, dtype=int, count=len(held)), 3)
+    for part in range(count):
+        points = view.nodes[labels == part]
+        centre, size = points.mean(axis=0), float(np.max(np.ptp(points, axis=0)))
+        mine = labels[nodes] == part
+        arm, unit = (view.nodes[nodes[mine]] - centre) / size, np.eye(3)[axes[mine]]
+        rows = np.vstack([np.column_stack([unit, np.cross(arm, unit)]), np.zeros((6, 6))])
+        _, values, vectors = np.linalg.svd(rows, full_matrices=False)
+        free = vectors[values <= 1e-9 * max(values[0], 1.0)]
+        if not len(free):
+            continue
+        # A translation is free if it lies in the free space; a rotation if some free motion turns about that axis.
+        turning = np.linalg.svd(free[:, 3:])
+        turns = turning[2][:int(np.sum(turning[1] > 1e-6))]
+        names = [name for k, name in enumerate(_MOTIONS)
+                 if np.linalg.norm(free[:, k] if k < 3 else turns[:, k - 3]) > 1 - 1e-6]
+        named = "; ".join(names) if len(names) == len(free) else (
+            f"{len(free)} independent motions" + (f", among them {'; '.join(names)}" if names else " oblique to the axes"))
+        raise ValueError(f"component {part} has unconstrained rigid-body modes: {named}. Prescribe displacement "
+                         "components that stop them")
+
+
+def _held_dofs(view, linear, prescribed_displacement):
+    """{degree of freedom: m} of supports that hold every connected component and every part of it."""
+    held = constrained_dofs(view, prescribed_displacement, allow_rigid_modes=True)
+    _refuse_free_motion(view, held)
+    components = check_constraints(view, held, None)
+    parts, part_of = _face_parts(linear)
+    if parts != components:
+        check_parts_held(view, held, None, solid_components(view)[1], part_of)
+    return held
+
+
+def _warn_distortion(corners, depth):
+    """The ``HexDistortionWarning`` of first-order cells, at the caller of the public solver ``depth`` calls up."""
+    distortion = _cells.bending_distortion(corners)
+    over = int(np.count_nonzero(distortion > _DISTORTION_LIMIT))
+    if over:
+        warnings.warn(f"{over} of {len(corners)} first-order hexahedra are distorted (bending distortion up to "
+                      f"{distortion.max():.2g}, limit {_DISTORTION_LIMIT}) and can be much too stiff in bending; "
+                      "use QuadraticHexMesh3D.from_mesh(mesh)", HexDistortionWarning, stacklevel=depth + 2)
+
+
 def solve_elasticity_hex_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density=None,
                             traction=None):
     """Solve small-strain isotropic elasticity on hexahedra in metres; the mesh sets the element.
@@ -652,22 +703,65 @@ def solve_elasticity_hex_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_d
     times its thickness, the system is factored; otherwise it is solved by conjugate gradients accepted by a correction,
     with that factorization as the fallback, as in ``solve_elasticity_3d``.
     """
+    return _equilibrium(mesh, "solve_elasticity_hex_3d", youngs_modulus, poisson_ratio, prescribed_displacement,
+                        body_force_density, traction, None)
+
+
+def solve_thermoelasticity_hex_3d(mesh, *, temperature, stress_free_temperature, linear_expansion_coefficient,
+                                  youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density=None,
+                                  traction=None):
+    """Solve linear elasticity with isotropic free expansion alpha (T - T_ref) on hexahedra; the mesh sets the element.
+
+    temperature: (N,) K at the nodes of ``mesh``, such as ``solve_steady_heat_hex_3d(mesh, ...).temperature``. A
+        ``QuadraticHexMesh3D`` also takes the temperatures of its vertices alone, interpolated linearly along the cell.
+    stress_free_temperature: K, one number. Temperatures are finite and nonnegative.
+    linear_expansion_coefficient: 1/K, of either sign: a scalar, or {region name: value} over every region.
+
+    The other arguments, the solve and the result are those of ``solve_elasticity_hex_3d``; strain is the total strain
+    and stress that of total minus free strain, both cell means. ``applied_force`` holds the mechanical loads only.
+
+    The temperature varies inside a cell. Under a temperature linear in the coordinates a free body has no stress, and
+    27-node cells give that on any mesh, 8-node cells only when they are parallelepipeds: with their nodes moved at
+    random by 20 % of the spacing they leave a false stress of 0.05 to 0.07 E alpha dT at points inside the cells at a
+    Poisson ratio of 0.3 (dT the temperature difference over the body). Use ``QuadraticHexMesh3D`` for warped meshes and
+    for Poisson ratios close to 0.5. 8-node cells also issue the ``HexDistortionWarning`` of the elastic solve.
+    """
+    for name, value in (("temperature", temperature), ("stress_free_temperature", stress_free_temperature),
+                        ("linear_expansion_coefficient", linear_expansion_coefficient)):
+        refuse_text(name, value)
+
+    def expansion(mesh, linear, view):
+        nodal, quadratic = real_array(temperature, "temperature"), isinstance(mesh, QuadraticHexMesh3D)
+        shapes = [(linear.num_nodes,), (mesh.num_nodes,)] if quadratic else [(mesh.num_nodes,)]
+        if nodal.shape not in shapes:
+            raise ValueError(f"temperature must have shape {' or '.join(map(str, shapes))} in mesh node order, "
+                             f"got {nodal.shape}")
+        reference = finite_scalar(stress_free_temperature, "stress_free_temperature")
+        if np.any(nodal < 0) or reference < 0:
+            raise ValueError("temperature and stress_free_temperature must be nonnegative in K")
+        alpha = region_property(view, linear_expansion_coefficient, "linear_expansion_coefficient", positive=False)
+        rise = nodal - reference
+        if nodal.shape != (mesh.num_nodes,):
+            local = rise[linear.hexes] @ _cells.lagrange(_cells.LATTICE.astype(float), _cells.CORNERS, 1)[0].T
+        else:
+            local = rise[mesh.hexes]
+        return alpha[:, None] * local
+
+    return _equilibrium(mesh, "solve_thermoelasticity_hex_3d", youngs_modulus, poisson_ratio, prescribed_displacement,
+                        body_force_density, traction, expansion)
+
+
+def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction,
+                 expansion):
+    """The static solve; ``expansion(mesh, linear, view)`` gives the thermal strain at each cell's nodes (H, n)."""
     refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
-    linear, order, view = _solver_mesh(mesh, "solve_elasticity_hex_3d")
+    linear, order, view = _solver_mesh(mesh, caller)
     _, _, shear, lame = elastic_moduli(view, youngs_modulus, poisson_ratio)
-    held = constrained_dofs(view, prescribed_displacement, allow_rigid_modes=True)
-    components = check_constraints(view, held, None)
-    parts, part_of = _face_parts(linear)
-    if parts != components:
-        check_parts_held(view, held, None, solid_components(view)[1], part_of)
+    held = _held_dofs(view, linear, prescribed_displacement)
     n, cells, corners = mesh.num_nodes, mesh.hexes, linear.nodes[linear.hexes]
     if order == 1:
-        distortion = _cells.bending_distortion(corners)
-        over = int(np.count_nonzero(distortion > _DISTORTION_LIMIT))
-        if over:
-            warnings.warn(f"{over} of {len(cells)} first-order hexahedra are distorted (bending distortion up to "
-                          f"{distortion.max():.2g}, limit {_DISTORTION_LIMIT}) and can be much too stiff in bending; "
-                          "use QuadraticHexMesh3D.from_mesh(mesh)", HexDistortionWarning, stacklevel=2)
+        _warn_distortion(corners, 2)
+    strain = None if expansion is None else expansion(mesh, linear, view)
 
     rule = _cells.Rule(order)
     applied = np.zeros((n, 3))
@@ -692,13 +786,19 @@ def solve_elasticity_hex_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_d
 
     stiffness = _cells.assemble(cells, corners, n, 3, lambda part, x: _cells.ElasticCells(
         rule, x, shear[part], lame[part]).condensed())
+    loads = applied
+    if strain is not None:
+        loads = applied.copy()
+        for part in _cells.chunks(len(cells), cells.shape[1], 3):
+            chunk = _cells.ElasticCells(rule, corners[part], shear[part], lame[part])
+            np.add.at(loads, cells[part], chunk.thermal(strain[part]).load.reshape(-1, cells.shape[1], 3))
     supports = np.array(sorted(held), dtype=int)
     free = np.setdiff1d(np.arange(3 * n), supports)
     solution = np.zeros(3 * n)
     solution[supports] = [held[dof] for dof in supports]
     if len(free):
         rows = stiffness[free]
-        operator, load = rows[:, free].tocsc(), applied.ravel()[free] - rows[:, supports] @ solution[supports]
+        operator, load = rows[:, free].tocsc(), loads.ravel()[free] - rows[:, supports] @ solution[supports]
         if not (np.all(np.isfinite(operator.data)) and np.all(np.isfinite(load))):
             raise ValueError("elastic stiffness or prescribed displacement load exceeds floating-point range")
         if len(free) > _spd_solve.ITERATIVE_ABOVE and support_reach(mesh.nodes, supports) <= REACH_LIMIT:
@@ -708,17 +808,80 @@ def solve_elasticity_hex_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_d
             solver = factor_operator(operator)
         solution[free] = solver.solve(load)
     displacement = solution.reshape(n, 3)
-    residual = (stiffness @ solution).reshape(n, 3) - applied
-    scale = float(np.max(abs(stiffness) @ np.abs(solution) + np.abs(applied.ravel()), initial=0))
+    residual = (stiffness @ solution).reshape(n, 3) - loads
+    scale = float(np.max(abs(stiffness) @ np.abs(solution) + np.abs(loads.ravel()), initial=0))
     if not np.all(np.isfinite(residual)) or np.max(np.abs(residual.ravel()[free]), initial=0) > _RESIDUAL_TOLERANCE * scale:
         raise ValueError("elasticity solve failed the normalized free residual tolerance")
     reaction = np.zeros((n, 3))
     reaction.ravel()[supports] = residual.ravel()[supports]
-    strain, stress = np.empty((len(cells), 3, 3)), np.empty((len(cells), 3, 3))
+    total, stress = np.empty((len(cells), 3, 3)), np.empty((len(cells), 3, 3))
     for part in _cells.chunks(len(cells), cells.shape[1], 3):
         chunk = _cells.ElasticCells(rule, corners[part], shear[part], lame[part])
         share = chunk.weights / chunk.weights.sum(axis=1)[:, None]
-        for mean, field in zip((strain, stress), chunk.strain_stress(displacement[cells[part]])):
+        thermal = None if strain is None else chunk.thermal(strain[part])
+        for mean, field in zip((total, stress), chunk.strain_stress(displacement[cells[part]], thermal)):
             mean[part] = np.einsum("eq,eqij->eij", share, field)
-    return HexElasticity3DResult(displacement=displacement, strain=strain, stress=stress, applied_force=applied,
+    return HexElasticity3DResult(displacement=displacement, strain=total, stress=stress, applied_force=applied,
                                  reaction_force=reaction, residual_force=residual)
+
+
+@dataclass(frozen=True, eq=False)
+class HexStructuralModes3DResult(ResultSurface):
+    """Ascending frequencies (mode,) Hz, nodal modes (mode, node, xyz) of unit generalized mass and their residuals."""
+    frequency: np.ndarray
+    mass_normalized_displacement: np.ndarray
+    relative_residual: np.ndarray
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"frequency": "Hz", "mass_normalized_displacement": "1/kg^(1/2)",
+                              "relative_residual": "1"})
+
+
+def solve_structural_modes_hex_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement,
+                                  mode_count=1):
+    """The lowest undamped natural frequencies of a supported solid on hexahedra: K u = (2 pi f)^2 M u.
+
+    The stiffness is that of ``solve_elasticity_hex_3d``, the mass the consistent one of the nodal displacements (the
+    internal modes of 8-node cells carry none). mass_density > 0 in kg/m^3 and the moduli are scalars or {region name:
+    value}. prescribed_displacement: {(node, component): 0.0}; it must stop all six rigid motions of every connected
+    component, and a refusal names the free ones. Signs of modes, and the basis of a repeated frequency, are arbitrary.
+
+    On coarse meshes the frequency can lie on either side of the exact one: the projected dilatation of 27-node cells
+    and the internal modes of 8-node cells lower it, the discretization raises it. 8-node cells issue the
+    ``HexDistortionWarning`` of the elastic solve; warped thin plates need ``QuadraticHexMesh3D`` (on a laminate of
+    length 20 times its thickness, warped by 20 % of the spacing, 16 x 16 x 8 cells on a quarter give the first
+    frequency 7.6 % too high).
+    """
+    for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("mass_density", mass_density), ("prescribed_displacement", prescribed_displacement),
+                        ("mode_count", mode_count)):
+        refuse_text(name, value)
+    count = positive_integer(mode_count, "mode_count")
+    linear, order, view = _solver_mesh(mesh, "solve_structural_modes_hex_3d")
+    _, _, shear, lame = elastic_moduli(view, youngs_modulus, poisson_ratio)
+    density = region_property(view, mass_density, "mass_density", positive=True)
+    held = _held_dofs(view, linear, prescribed_displacement)
+    if any(value != 0 for value in held.values()):
+        raise ValueError("structural dynamics require zero prescribed displacement")
+    n, cells, corners = mesh.num_nodes, mesh.hexes, linear.nodes[linear.hexes]
+    free = np.setdiff1d(np.arange(3 * n), np.fromiter(held, dtype=int, count=len(held)))
+    if count > free.size:
+        raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
+    if order == 1:
+        _warn_distortion(corners, 1)
+    rule = _cells.Rule(order)
+    stiffness = _cells.assemble(cells, corners, n, 3, lambda part, x: _cells.ElasticCells(
+        rule, x, shear[part], lame[part]).condensed())[free][:, free]
+    scalar = _cells.assemble(cells, corners, n, 1, lambda part, x: _cells.mass_blocks(order, x, density[part]))
+    mass = sparse.kron(scalar, sparse.eye(3), format="csr")[free][:, free]
+    values, vectors = _structural_eigen.lowest_modes(stiffness, mass, count)
+    if not np.all(np.isfinite(values) & (values > 0)):
+        raise ValueError("expected finite positive eigenvalues for a supported solid")
+    elastic, inertial = stiffness @ vectors, (mass @ vectors) * values
+    residual = np.linalg.norm(elastic - inertial, axis=0) / (np.linalg.norm(elastic, axis=0)
+                                                             + np.linalg.norm(inertial, axis=0))
+    if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
+        raise ValueError("structural eigenpair residual exceeds 1e-6; check supports and mesh conditioning")
+    shapes = np.zeros((count, 3 * n))
+    shapes[:, free] = vectors.T
+    return HexStructuralModes3DResult(np.sqrt(values) / (2 * np.pi), shapes.reshape(count, n, 3), residual)
