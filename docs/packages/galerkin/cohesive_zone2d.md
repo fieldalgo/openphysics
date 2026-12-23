@@ -127,11 +127,11 @@ updated damage and the consistent tangent at given separations.
   (2009) 1290): the constraint (P₀ f · u − P f · u₀)/2 = τ fixes the energy the substep
   releases. The constraint also holds near the origin, where the interface has only unloaded, so a
   substep is taken only if its damage releases at least a tenth of τ (`RELEASED_FRACTION`), and one that passes the
-  step's target is not taken: τ is halved instead, down to 1e-7 of its first value, then the step ends in a
-  `CohesiveConvergenceError`. When the path rises again in the controlled displacement (past the snap-back), Newton
-  tries the step's control value from the more damaged state. `substep_count` and `dissipation_control_substep_count` report both.
+  step's target is not taken: τ is halved instead, down to 1e-5 of its first value, then the step ends in a
+  `CohesiveConvergenceError`. When the damage grows with the controlled displacement again (past the snap-back), the displacement
+  control goes on from there. `substep_count` and `dissipation_control_substep_count` report both.
 - An increment that may have passed over part of the path is halved, and the last point of a snap-back is let go; [the 3D page](cohesive_zone3d.md#solution)
-  gives both rules. They act on interfaces with fewer than 2 elements across the softening zone and in snap-backs.
+  gives both rules. They act mostly on interfaces with few elements across the softening zone and in snap-backs.
 - An indirect control follows a snap-back of the load-point displacement as long as the
   controlled quantity keeps growing: in an end-notched flexure test the crack-mouth sliding
   does, while the load-point deflection falls.
@@ -334,22 +334,24 @@ energy dissipated up to that step (`WORK_BALANCE_WARNING`) and by more than 5 % 
 The second condition was added on 2026-12-23. A first step that already damages the interface moves the balance by exactly
 what it dissipates, however small it is: its trapezoidal work from the origin equals the strain energy. The force and the
 damage are right. In the shipped DCB document, one-step paths to 0.03, 0.05 and 0.1 mm move it by 1.8, 2.6 and 4.97 % of the work and no longer
-warn; a step to 0.4 mm (73 %) and the two steps 0.2 and 0.4 mm (5.3 %) do. When the first step is the one, the text asks for
+warn; a step to 0.2 mm (10.8 %) does. Larger first steps, where the crack grows, are now halved until their energy balances (see the solution rules): a step to 0.3 or
+0.4 mm moves it by 2.5 and 3.7 % (37 and 73 % before) at the same force, and does not warn. When the first step is the one, the text asks for
 a step that stays elastic first.
 
 The first condition took the final dissipated energy until later on 2026-12-23, so a longer path could silence a warning: that document
 to 0.2, 0.3 and 0.36 mm warned of its first step, and ten steps from 0.2 to 0.5 mm did not. Both warn now.
 
-**The energy balance does not show a jump to another equilibrium.** A step can end on a different branch, one that balances
-its energies as well. In a 30 mm DCB (n_t = 2) with both arms loaded the same way, 0.7 above and 0.3 below, and controlled at
-the load point, the last step to 770 µm gives:
+**The energy balance of a step need not show a jump to another equilibrium.** A step can end on a different branch, one that balances
+its energies as well. Until 2026-12-23, in a 30 mm DCB (n_t = 2) with both arms loaded the same way, 0.7 above and 0.3 below, and controlled at
+the load point, the last step to 770 µm gave:
 
 | Step | Force at 770 µm | Delaminated length | Largest imbalance, of the external work | Warning |
 |---|---|---|---|---|
 | 10 µm | 20 055 N/m | 21.5 mm (11.5 mm more in that step) | 0.07 % | none |
 | 5, 2.5, 1 and 0.5 µm | 35 624 N/m | 10.5 mm | ≤ 0.01 % | none |
 
-Compare the force and the damage with a run in smaller steps, above all where the delaminated length jumps in one step.
+The increments are checked since then ([rules](cohesive_zone3d.md#solution)), and steps of 10 µm give 35 624 N/m too. The checks cannot find every jump:
+compare the force and the damage with a run in smaller steps, above all where the delaminated length jumps in one step.
 A missing warning is no evidence that the path was followed.
 
 ### One solver with the 3D module
@@ -376,7 +378,7 @@ of the upper arm is pressed down, the first solver itself had jumped to a separa
 
 The module now also gives a `RuntimeWarning` when fewer than 2 interface elements lie across the softening zone, by the count of the
 [3D page](cohesive_zone3d.md#solution). In the runs above the fewest are 5.6 (DCB, n_t = 4), 10.7 (n_t = 8), 12 and 23 (ENF), so none
-warns. The jump to another equilibrium described above has 6 and does not warn either.
+warns. The jump to another equilibrium described above had 6 and did not warn either.
 
 ## Limits
 
