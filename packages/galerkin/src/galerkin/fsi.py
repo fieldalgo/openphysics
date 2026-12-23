@@ -910,6 +910,12 @@ def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
     _only_two_regions(mesh, fluid_region, solid_region)
     if "interface" not in fluid.boundary_edges:
         raise ValueError(f"the regions {fluid_region!r} and {solid_region!r} share no interface edges")
+    exterior = [tag for tag in fluid.boundary_edges if tag != "interface"]
+    if not [tag for tag in exterior if tag not in prescribed_velocity]:
+        raise ValueError(f"the fluid region {fluid_region!r} is enclosed: every one of its boundary tags "
+                         f"{sorted(exterior)} has a prescribed velocity, and the solid closes the rest; the fluid's "
+                         "pressure level is then fixed only by a gauge, so the solid's load is arbitrary. Leave one "
+                         "boundary without data (stress free)")
     solid_space = _p2.space(solid)
     # interface correspondence: parent node -> fluid node, solid node
     f_of = {int(g): k for k, g in enumerate(fmap.tolist())}
