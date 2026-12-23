@@ -44,7 +44,7 @@ The slit's physics and mesh:
 
 | Key of `physics.<name>` | Meaning |
 |---|---|
-| `frequency` | required: one frequency or a tagged array of 1 to 100, each > 0 Hz and given once |
+| `frequency` | required: one frequency or a tagged array of 1 to 100, each > 0 Hz and given once; or [one-third octave bands](acoustic_bands.md) |
 | `ambient_temperature` | required |
 | `prescribed_acoustic_pressure` | `{boundary: pressure}` |
 | `outward_normal_velocity` | `{boundary: v_n}`, positive leaving the gas; a wall that moves into the gas is negative. Straight boundaries only; under one name, parallel faces each move along their own normal |

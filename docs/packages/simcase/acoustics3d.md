@@ -82,7 +82,7 @@ missing). A material that gives `youngs_modulus` or `poisson_ratio` is a solid a
 | `physics.<name>.prescribed_acoustic_pressure` | both | `{boundary: pressure}`; the modes type takes 0 Pa only (a pressure-release face) |
 | `physics.<name>.outward_normal_velocity` | pressure | `{boundary: v_n}`, positive leaving the fluid |
 | `physics.<name>.specific_acoustic_impedance` | pressure | `{boundary: Z > 0}`, Z = p / v_n; Z = ρc absorbs a wave leaving along the normal |
-| `physics.<name>.frequency` | pressure | required: one frequency or a tagged array of 1 to 100, each > 0 Hz and given once |
+| `physics.<name>.frequency` | pressure | required: one frequency or a tagged array of 1 to 100, each > 0 Hz and given once; or [one-third octave bands](acoustic_bands.md) |
 | `physics.<name>.mode_count` | modes | required: 1 to 100, fewer than the free nodes |
 | `mesh.element_size` | both | required |
 
