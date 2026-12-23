@@ -12,6 +12,7 @@ import copy
 import json
 import math
 import time
+import warnings
 
 import numpy as np
 import pytest
@@ -529,6 +530,28 @@ REFUSALS = [
      "E-CONTRACT", "physics.gas.initial_per_region"),
     ("unknown region", lambda d: (E(d).pop("initial"), E(d).update(initial_per_region={"nowhere": state(RHO, 0, 1e5)})),
      "E-SELECTION-UNKNOWN", "physics.gas.initial_per_region.nowhere"),
+    # the review: pressures are absolute, each refused at its path
+    ("zero back pressure", lambda d: E(d)["subsonic_outflow"]["right"].update(pressure="0 Pa"), "E-DOMAIN",
+     "physics.gas.subsonic_outflow.right.pressure"),
+    ("negative back pressure", lambda d: E(d)["subsonic_outflow"]["right"].update(pressure="-5 kPa"), "E-DOMAIN",
+     "physics.gas.subsonic_outflow.right.pressure"),
+    ("zero total pressure", lambda d: E(d)["subsonic_inflow"]["left"].update(total_pressure="0 Pa"), "E-DOMAIN",
+     "physics.gas.subsonic_inflow.left.total_pressure"),
+    ("zero inflow pressure", lambda d: (E(d).pop("subsonic_inflow"), E(d).update(
+        initial=state(RHO, 2 * C, 1e5), supersonic_inflow={"left": dict(inflow(RHO, 2 * C, 1e5), pressure="0 Pa")})),
+     "E-DOMAIN", "physics.gas.supersonic_inflow.left.pressure"),
+    ("negative initial pressure", lambda d: E(d)["initial"].update(pressure="-5 kPa"), "E-DOMAIN",
+     "physics.gas.initial.pressure"),
+    # the review: a supersonic inflow whose velocity leaves through its side
+    ("supersonic inflow leaving", lambda d: (E(d).pop("subsonic_inflow"), E(d).pop("subsonic_outflow"), E(d).update(
+        initial=state(RHO, -2 * C, 1e5), supersonic_inflow={"right": inflow(RHO, 2 * C, 1e5)},
+        supersonic_outflow=["left"])),
+     "E-INFLOW-DIRECTION", "physics.gas.supersonic_inflow.right.prescribed_velocity"),
+    # the review: a side whose every edge a boundary tag holds cannot also have its own condition
+    ("side under a tag", lambda d: (d["geometry"]["components"]["box"].update(
+        boundary_tags=[{"tag": "inlet", "select": {"boundary": "left"}}]),
+        E(d)["subsonic_inflow"].update(inlet=dict(E(d)["subsonic_inflow"]["left"], total_temperature="600 K"))),
+     "E-CONTRACT", "physics.gas.subsonic_inflow.left"),
 ]
 
 
@@ -544,6 +567,43 @@ def test_k5_load_time_refusals_by_name(label, change, code, where, monkeypatch):
         doc.validate()
     found = [(error.value.code, error.value.path)] + [(d.code, d.path) for d in error.value.diagnostics or []]
     assert (code, where) in found, (found, str(error.value))
+
+
+@pytest.mark.parametrize("where", ["subsonic_outflow.right.pressure", "initial.pressure"])
+def test_k5_a_pressure_refusal_says_pressures_are_absolute(where):
+    data = channel()
+    record, key = (E(data)["subsonic_outflow"]["right"], "pressure") if where.startswith("subsonic") else \
+        (E(data)["initial"], "pressure")
+    record[key] = "-5 kPa"
+    with pytest.raises(DocumentError) as error:
+        Document.from_dict(data).validate()
+    assert "pressures are absolute" in str(error.value)
+
+
+def test_k5_total_pressure_takes_the_pressure_menu():
+    data = channel()
+    E(data)["subsonic_inflow"]["left"]["total_pressure"] = f"{P0 / 1e5!r} bar"
+    doc = Document.from_dict(data)
+    doc.validate()
+    assert math.isclose(float(doc.si["physics"]["gas"]["subsonic_inflow"]["left"]["total_pressure"]), P0,
+                        rel_tol=1e-12)
+
+
+def test_k5_a_supersonic_inflow_on_a_tag_leaving_the_domain_is_refused_before_the_first_step(monkeypatch):
+    def never(*args, **kwargs):
+        raise AssertionError("no engine call before a refusal on the mesh")
+    monkeypatch.setattr(cf, "solve_compressible_flow_2d", never)
+    entry = {"initial": state(RHO, -2 * C, 1e5), "supersonic_inflow": {"inlet": inflow(RHO, 2 * C, 1e5)},
+             "supersonic_outflow": ["left"], "slip_wall": ["bottom", "top"]}
+    data = document(entry, element_size="50 mm", study=transient(0, 1.0))
+    data["geometry"]["components"]["box"]["boundary_tags"] = [{"tag": "inlet", "select": {"boundary": "right"}}]
+    doc = Document.from_dict(data)
+    doc.validate()                                        # a tag's edges are known on the mesh only
+    with pytest.raises(DocumentError) as error:
+        run(doc, verbose=False)
+    where = "physics.gas.supersonic_inflow.inlet.prescribed_velocity"
+    assert (error.value.code, error.value.path) == ("E-INFLOW-DIRECTION", where)
+    assert str(error.value).startswith(where + ": ") and str(error.value).endswith("(E-INFLOW-DIRECTION)")
 
 
 def test_k5_axisymmetric_components_are_refused():
@@ -609,6 +669,9 @@ def test_k6_run_time_misuse_is_the_matching_warning(case, code, where, at_valida
         assert getattr(result.solved, count) > 0
         assert count in result.summary()["misuse_in_last_interval"]
         assert result.misuse_by_tag()[count]
+    if code == "W-OUTFLOW-PRESSURE-IGNORED":       # the advice says which pressure drives a shock (the review)
+        assert any("edge-stages" in d.message and "1.03 times the normal-shock pressure drives a shock upstream"
+                   in d.message for d in result.doc.diagnostics if d.code == code)
 
 
 def test_k6_no_misuse_warning_on_the_channel(runs):
@@ -815,12 +878,109 @@ def test_a6_a_weak_jump_under_the_default_limiter_warns(limiter, warned):
     assert "W-WEAK-SHOCK-LIMITER" not in warning_codes(strong)
 
 
-def test_a6_the_counts_that_grew_in_the_last_output_interval_are_listed():
+def test_a6_the_counts_that_grew_in_the_last_output_interval_are_listed(monkeypatch):
+    calls = []
+    original = kind._engine_solve
+    monkeypatch.setattr(kind, "_engine_solve", lambda mesh, kwargs: calls.append(1) or original(mesh, kwargs))
     data = _misuse("backflow")
     data["study"] = transient(0, 0.5, 1.0)
     result = run(Document.from_dict(data), verbose=False)
+    assert len(calls) == 1                                        # the engine's counts per kept instant, no second run
     assert result.solved.outflow_backflow_edge_stages > 0
     earlier = dict(result.solver_arguments, end_time=0.5e-3, output_times=np.array([0.5e-3]))
-    before = cf.solve_compressible_flow_2d(result.mesh, **earlier)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)          # the oracle's own backflow warning
+        before = cf.solve_compressible_flow_2d(result.mesh, **earlier)
     grew = result.solved.outflow_backflow_edge_stages > before.outflow_backflow_edge_stages
     assert ("outflow_backflow_edge_stages" in result.summary()["misuse_in_last_interval"]) == grew
+
+
+# ---- the review of step 1 --------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("initial_mach, warned", [(0.0, False), (1.9, True), (2.0, False)])
+def test_review_the_weak_shock_warning_needs_a_weak_shock(initial_mach, warned):
+    """A Mach 2 stream into gas at rest drives a strong shock (no warning); into gas at Mach 1.9 a weak one."""
+    entry = {"initial": state(RHO, initial_mach * C, 1e5), "supersonic_inflow": {"left": inflow(RHO, 2 * C, 1e5)},
+             "supersonic_outflow": ["right"], "slip_wall": ["bottom", "top"]}
+    doc = Document.from_dict(document(entry, element_size="50 mm", study=transient(0, 1.0)))
+    doc.validate()
+    assert ("W-WEAK-SHOCK-LIMITER" in warning_codes(doc)) == warned
+
+
+def test_review_a_contact_of_equal_pressures_is_not_a_weak_shock():
+    doc = Document.from_dict(periodic())
+    doc.validate()
+    assert "W-WEAK-SHOCK-LIMITER" not in warning_codes(doc)
+
+
+def test_review_the_star_pressure_is_the_exact_riemann_solution():
+    """Sod's star pressure, 0.30313 of the left pressure (Toro, table 4.2)."""
+    star = kind._star_pressure((1.0, 0.0, 1.0), (0.125, 0.0, 0.1), 1.4)
+    assert abs(star / 0.30313 - 1) < 1e-4
+
+
+def _tube(pressure, remedy=True, element_size="50 mm"):
+    """A Mach 2 tube (1 m x 0.25 m, 100 kPa, 300 K) into a subsonic outflow at ``pressure`` (Pa), to 2 ms."""
+    entry = {"initial": state(RHO, 2 * C, 1e5), "supersonic_inflow": {"left": inflow(RHO, 2 * C, 1e5)},
+             "subsonic_outflow": {"right": {"pressure": f"{pressure!r} Pa"}}, "slip_wall": ["bottom", "top"],
+             "scheme": {"carbuncle_remedy": remedy}}
+    return document(entry, element_size=element_size, study=transient(0, 2.0))
+
+
+NORMAL_SHOCK = 1e5 * (1 + 2 * G / (G + 1) * (2 ** 2 - 1))           # 450 kPa behind a Mach 2 normal shock
+
+
+@pytest.mark.parametrize("ratio, remedy, warned", [(1.0, True, True), (1.02, True, True), (1.02, False, False),
+                                                   (1.05, True, False)])
+def test_review_the_back_pressure_band_the_remedy_holds_is_warned(ratio, remedy, warned):
+    doc = Document.from_dict(_tube(NORMAL_SHOCK * ratio, remedy))
+    doc.validate()
+    found = [d for d in doc.diagnostics if d.code == "W-OUTFLOW-PRESSURE-IGNORED"]
+    assert bool(found) == warned
+    if found:
+        assert found[0].path == "physics.gas.subsonic_outflow.right.pressure"
+        assert "1.03 times" in found[0].message
+
+
+def test_review_a_back_pressure_above_the_band_drives_the_shock_upstream(record_property):
+    """6 bar behind a Mach 2 tube (1.33 times the normal-shock pressure): the shock moves upstream at
+    (M_s - 2) c with 1 + 2 g / (g + 1) (M_s^2 - 1) = 6, to x = 0.792 m at 2 ms; no pressure-ignored warning."""
+    result = run(Document.from_dict(_tube(6e5)), verbose=False)
+    s = result.solved
+    a = areas(result.mesh)
+    behind = s.pressure[-1] > 0.5 * (1e5 + 6e5)
+    x = 1.0 - float(np.sum(a[behind]) / np.sum(a))                  # the shock's place from the area behind it
+    ms = math.sqrt(1 + (6.0 - 1) * (G + 1) / (2 * G))
+    exact = 1.0 - (ms - 2) * C * float(s.time[-1])
+    record_property("shock_x", {"measured": x, "exact": exact})
+    assert abs(x - exact) < 0.05                                    # within one cell (h = 50 mm)
+    assert "W-OUTFLOW-PRESSURE-IGNORED" not in warning_codes(result.doc)
+    assert s.ignored_outflow_pressure_edge_stages == 0
+
+
+def test_review_a_wrong_periodic_translation_is_refused_at_its_path(tmp_path, capsys):
+    from simcase.cli import main
+    data = periodic(("0.5 m", "0 m"))
+    data["mesh"]["element_size"] = "50 mm"
+    with pytest.raises(DocumentError) as error:
+        run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+    assert (error.value.code, error.value.path) == ("E-VALUE", "physics.gas.periodic[0].translation")
+    model = tmp_path / "periodic.json"
+    model.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["run", str(model), "--quiet"]) == 1
+    err = capsys.readouterr().err
+    assert "physics.gas.periodic[0].translation: " in err and "(E-VALUE)" in err
+
+
+def test_review_strict_fails_on_a_warning_the_run_raises(tmp_path, capsys):
+    """W-INFLOW-CLIPPED comes from the engine's counts only (validate does not raise it): --strict exits 3."""
+    from simcase.cli import main
+    model = tmp_path / "clipped.json"
+    data = _misuse("clipped")
+    data["physics"]["gas"]["accept"] = {"W-LOW-MACH": "not the subject of this test",
+                                        "W-OUTFLOW-BACKFLOW": "not the subject of this test"}
+    model.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["run", str(model), "-o", str(tmp_path / "a"), "--quiet"]) == 0
+    assert main(["run", str(model), "-o", str(tmp_path / "b"), "--quiet", "--strict"]) == 3
+    assert "W-INFLOW-CLIPPED" in capsys.readouterr().err
+    assert (tmp_path / "b" / "summary.json").exists()
