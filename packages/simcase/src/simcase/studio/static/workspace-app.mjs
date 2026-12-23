@@ -155,12 +155,14 @@ const heatController=globalThis.ThermalStudio?.createController({
  onResult:payload=>{heatRun={input:JSON.parse(JSON.stringify(heatCapture)),signature:JSON.stringify(heatCapture),payload,completedAt:new Date().toISOString()};heatProbe=null;ui.page='Results';render();announceResult('Heat calculation complete. The result keeps the inputs it was run with; it is kept in this tab only.');}
 })||null;
 let heatCapture=null;
+/** Other inputs take the place of those a heat run is solving: the run is followed no longer, and the words say so ('' without one). */
+function leaveHeatRun(){const going=heatState.busy;heatController?.invalidate();return going?' The heat run that was going was for the inputs before; its result is discarded.':'';}
 const heatLimits=()=>heatController?.state().cap?.limits||null;
 const heatSignature=()=>JSON.stringify(state.thermal);
 function heatBlock(){if(!heatController)return 'Heat calculation needs the Studio page script; reload the workspace.';if(jouleView.busy())return 'A Joule heating job holds the server job slot; wait for it to finish.';if(!heatController.state().cap)return 'Heat calculation is unavailable from this server.';if(heatController.state().cap.run_enabled!==true)return 'This server does not enable heat runs.';if(heatDrafts.size)return 'Correct or restore the highlighted heat inputs before running.';return thermalBlock(state.thermal,heatLimits());}
 function setThermal(next,message){
  let checked;try{checked=validateThermal(next);}catch(error){notice(error.message);return false;}
- state.thermal=checked;heatController?.invalidate();edits.endGroup();trackEdit();edits.endGroup();render();notice(message+' Run explicitly to compute new results.');return true;
+ state.thermal=checked;const left=leaveHeatRun();edits.endGroup();trackEdit();edits.endGroup();render();notice(message+left+' Run explicitly to compute new results.');return true;
 }
 const heatValue=path=>path.split('.').reduce((o,k)=>o?.[k],state.thermal);
 function heatInput(path,label,attrs=''){const draft=heatDrafts.get(path);return `<label>${label}<input data-heat="${path}" type="number" step="any" ${attrs} value="${escapeHtml(draft?draft.raw:heatValue(path))}" aria-invalid="${!!draft}"></label>${draft?`<p class="input-hint" role="alert">${escapeHtml(draft.message)} Last valid value is retained.</p>`:''}`;}
@@ -249,18 +251,18 @@ const m3View=m3Slots[0].view=createModel3dView({$,ui,onShow:()=>onlyPage(m3View)
  onDraft:()=>refreshInputIssues(),onHistory:()=>{updateHistory();refreshPersistence();},projectLine:()=>projectLine(),onOpened:()=>{m3Baseline=m3View.contentStamp();},
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // 2D magnetics: its own page, like the 3D view's; Save and Open of its sessions are its own.
-const magView=createMagnetics2dView({$,ui,onShow:()=>onlyPage(magView),notice:(text,kind)=>{if(magView.active())notice(text,kind);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const magView=createMagnetics2dView({$,ui,onShow:()=>onlyPage(magView),notice:text=>{if(magView.active())notice(text);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // Plates and shells: its own page too; Save and Open of its sessions and documents are its own.
-const shellView=createShellView({$,ui,onShow:()=>onlyPage(shellView),notice:(text,kind)=>{if(shellView.active())notice(text,kind);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const shellView=createShellView({$,ui,onShow:()=>onlyPage(shellView),notice:text=>{if(shellView.active())notice(text);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
-const p2dView=createPhysics2dView({$,ui,onShow:()=>onlyPage(p2dView),notice:(text,kind)=>{if(p2dView.active())notice(text,kind);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const p2dView=createPhysics2dView({$,ui,onShow:()=>onlyPage(p2dView),notice:text=>{if(p2dView.active())notice(text);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // 3D frames: its own page too; Save and Open of its sessions and documents are its own.
 const frameView=createFrameView({$,ui,onShow:()=>onlyPage(frameView),notice:text=>{if(frameView.active())notice(text);},onState:()=>{refreshSaveIndicator();updateHistory();},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // Particles and rays: its own page too; it opens and runs documents and edits none.
-const traceView=createTracingView({$,ui,onShow:()=>onlyPage(traceView),notice:(text,kind)=>{if(traceView.active())notice(text,kind);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const traceView=createTracingView({$,ui,onShow:()=>onlyPage(traceView),notice:text=>{if(traceView.active())notice(text);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // The cards of the pages of their own. Their documents are in no project file: a card returns to the one its page holds.
 const OWN_PAGES={'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView,tracing:traceView};
@@ -499,10 +501,14 @@ function leaveText(target,model=false){
 const holding=()=>m3View.holds()??traceView.holds();
 function heldByRun(){
  const words=holding();if(!words)return false;
- notice(words);$('file-status').dataset.held='';return true;
+ // on the Library there is no Cancel: a way back to the page that has it
+ const back=m3View.holds()?()=>{ui.page='Model';render();topOfPage();}:()=>traceView.show();
+ notice(words,'',ui.page==='Applications'?{label:'Return to the model',data:{heldReturn:''},run:back}:null);$('file-status').dataset.held='';return true;
 }
 /** The words go when what they ask to wait for has ended, unless another message has taken their place. */
 function releaseHeld(){const host=$('file-status');if(host.dataset.held!==undefined&&!holding())notice('');}
+// a reload or a closed tab ends such a run or mesh too: the browser asks first
+window.addEventListener('beforeunload',event=>{if(holding()){event.preventDefault();event.returnValue='';}});
 // a model file being read after its confirmation: no second open starts until it is done
 let openingModel=false;
 function guardLeave(target,model,proceed){
@@ -1056,14 +1062,16 @@ function rejectInvalidInput(){
 }
 function applyProject(doc,{saved=true,resetHistory=false,quiet=false}={}){
   fileScope++;
-  doc=edits.replace(doc,{saved,resetHistory});shortcutModes.clear();workspaceLoads.invalidate();numericDrafts.clear();heatDrafts.clear();heatController?.invalidate();jouleView.reset();
+  const left=leaveHeatRun();
+  doc=edits.replace(doc,{saved,resetHistory});shortcutModes.clear();workspaceLoads.invalidate();numericDrafts.clear();heatDrafts.clear();jouleView.reset();
   // a file, project or recovery replaces the inputs: the heat result of the plate before goes, as
   // the Joule view's does (Restore run inputs would otherwise write it into the new model)
   heatRun=null;heatProbe=null;
   pick.boundary=null;pick.mode='Bodies';Object.assign(state,doc.model);setStudy(doc);ui.closedNear=null;Object.assign(ui,{page:'Model',selection:'Study',view:'Section'});
   Object.assign(setup,doc.setup);ui.body='Core';
   checkpointRecovery();render();updateHistory();refreshPersistence();
-  if(!quiet)notice('Model inputs restored. Results and CAD geometry are not included.');
+  if(!quiet)notice('Model inputs restored. Results and CAD geometry are not included.'+left);
+  return left;
 }
 // The inputs a fresh workspace starts with; an open over them (and no results) asks nothing.
 const DEFAULT_INPUTS=current();
@@ -1126,7 +1134,7 @@ function completeLoad(pending){
   // before the render that schedules the first recovery save, so that record names the file (the
   // record's file is not part of the save stamp: set later, it would wait for the next change)
   openedFile=pending.source==='file'?pending.label:pending.openedFile||null;
-  applyProject(input,{saved:pending.saved||matched,resetHistory:true});
+  const left=applyProject(input,{saved:pending.saved||matched,resetHistory:true});
   // the page a recovery record names (Results, Compare or Model), when its runs allow it; else
   // Compare for two runs or more, Results for one (a session file names no page)
   ui.page=restorePage(pending.page,runs.length);
@@ -1145,14 +1153,14 @@ function completeLoad(pending){
   // the runs keep the numbers the session stored (version 12), else are numbered by their place in
   // the file, which Studio writes only when that numbering is exact: nothing is said about numbering
   // (HQ decision 2026-11-24-openphysics-studio-session-v12-k10-amended)
-  notice((pending.source==='file'?`Opened ${pending.label}. Its results were read from the file, not recomputed; input undo starts here.`:`Recovered from this browser (${pending.label}), not recomputed. `+(file?`Last session file ${file.name}${matched?'':'; changed since'}. Input undo starts here.`:'File › Save keeps it in a file; input undo starts here.')));appendCurrentInputs();
+  notice((pending.source==='file'?`Opened ${pending.label}. Its results were read from the file, not recomputed; input undo starts here.`:`Recovered from this browser (${pending.label}), not recomputed. `+(file?`Last session file ${file.name}${matched?'':'; changed since'}. Input undo starts here.`:'File › Save keeps it in a file; input undo starts here.')));appendCurrentInputs();if(left)$('file-status').append(left);
   // round 23 (E2): a browser restore names the runs that came back without fields
   if(pending.source!=='file'&&pending.session){const missing=fieldsNotKeptText(runs);if(missing)$('file-status').append(missing);}
   // run retention: the session's fields have arrived (a file or record within 16 MiB may still be over
   // the field budget, which keeps 16 KiB for the inputs); the words follow the open's
   {const words=applyFieldBudget([],{loaded:true});if(words){$('file-status').append(' '+words);render();}}
   pending.then?.();
- }else{loadedSession=null;newModelInputs=null;applyProject(pending.input,{saved:pending.saved});rememberOpened(pending.fileName);refreshPersistence();notice(`Model inputs restored · ${pending.label}. Results and CAD geometry are not included.`);}
+ }else{loadedSession=null;newModelInputs=null;const left=applyProject(pending.input,{saved:pending.saved});rememberOpened(pending.fileName);refreshPersistence();notice(`Model inputs restored · ${pending.label}. Results and CAD geometry are not included.${left}`);}
 }
 $('save-project').onclick=()=>{if(multiView.active()){multiView.saveInputs();return;}try{
   rejectInvalidInput();const doc=inputsFile();const blob=new Blob([JSON.stringify(doc,null,2)+'\n'],{type:'application/json'});
@@ -1249,9 +1257,9 @@ function useRunInputs(run){
 const runNumberTitle=run=>runTitle(runNumber(run),run.label||'');
 // label null: no notice (the caller says what happened)
 function restoreEdit(doc,label){
- shortcutModes.clear(); numericDrafts.clear();heatDrafts.clear();heatController?.invalidate();jouleView.clearDrafts();
+ shortcutModes.clear(); numericDrafts.clear();heatDrafts.clear();const left=leaveHeatRun();jouleView.clearDrafts();
  Object.assign(state,doc.model);setStudy(doc);Object.assign(setup,doc.setup);pick.boundary=null;
- checkpointRecovery();render();updateHistory();refreshPersistence();if(label!==null)notice(label+' · input changes only; no solver executed.');
+ checkpointRecovery();render();updateHistory();refreshPersistence();if(label!==null)notice(label+' · input changes only; no solver executed.'+left);
 }
 $('undo-edit').onclick=()=>shownEdits().undo();
 $('redo-edit').onclick=()=>shownEdits().redo();
