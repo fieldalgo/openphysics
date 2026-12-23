@@ -1730,6 +1730,17 @@ class _Failed(Exception):
         self.history = history
 
 
+class _NamedSegments:
+    """The text naming master segment k in a refusal (formed only when asked)."""
+
+    def __init__(self, pattern, edges):
+        self.pattern, self.edges = pattern, edges
+
+    def __getitem__(self, k):
+        a, b = (k, k + 1) if self.edges is None else (int(v) for v in self.edges[k])
+        return self.pattern.format(a, b)
+
+
 def _edge_signs(p, edges, normals):
     """+1 or -1 per edge: n = sign (d_y, -d_x) / L is the given outward normal."""
     d = p[edges[:, 1]] - p[edges[:, 0]]
@@ -1783,6 +1794,8 @@ class _FiniteStrain2D:
             q = dict(si=pr["si"], mi=pr["mi"], edges=pr["edges"], sign=sign, nodes=nodes, row=row,
                      medges=pr["medges"], rigid=pr["rigid"], tags=pr["_tags"])
             q["ring"], q["slots"], q["esign"] = _ring(nodes, pr["edges"], sign)
+            q["mnames"] = (_NamedSegments("rigid segment {0} (polyline nodes {0} and {1})", None) if pr["mi"] is None
+                           else _NamedSegments("master edge of nodes {0} and {1}", pr["medges"]))
             if pr["mi"] is not None:
                 q["msign"] = _edge_signs(self.systems[pr["mi"]]["p"], pr["medges"],
                                          _boundary_edges(self.systems[pr["mi"]]["p"], self.systems[pr["mi"]]["t"],
@@ -1883,7 +1896,7 @@ class _FiniteStrain2D:
             mpoints = ym[pr["medges"]]
             d = mpoints[:, 1] - mpoints[:, 0]
             mnormals = pr["msign"][:, None] * np.column_stack([d[:, 1], -d[:, 0]]) / np.linalg.norm(d, axis=1)[:, None]
-        e_idx, m_idx = _geo2.candidate_pairs(xs, pr["edges"], pr["sign"], mpoints, mnormals, where)
+        e_idx, m_idx = _geo2.candidate_pairs(xs, pr["edges"], pr["sign"], mpoints, mnormals, where, pr["mnames"])
         return xs, mpoints, e_idx, m_idx
 
     # -- geometry at one iterate
