@@ -36,7 +36,8 @@ print(fine.local.stress.shape)                                            # an o
   only: **repeat every load and support that the global model has there.** A value you prescribe wins over the cut.
 - For quadratic heat, give the piece as a `QuadraticMesh3D`.
 - `detail_faces` names the free faces of a detail that the global model lacks, such as the surface of a new hole. Any other local face inside the
-  global body that is neither cut, loaded nor held gives a warning, because it is usually a forgotten cut.
+  global body that is neither cut, loaded nor held gives a warning, because it is usually a forgotten cut. **Do not list a cut there**: the listed faces
+  stay in `free_faces_inside` and in `summary()`, and the limit of the traction warning falls from 0.3 to 0.25.
 
 **Refused:** a global result with thermal strain, which would turn into stress in the piece, and a result that does not belong to `global_mesh`.
 **Warned about:** another elastic material or conductivity behind a cut than the global model has there.
