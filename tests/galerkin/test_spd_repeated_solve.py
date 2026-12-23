@@ -96,7 +96,7 @@ def test_use_direct_builds_once_and_ends_the_iteration():
 def test_an_iterated_vector_above_the_residual_limit_goes_to_the_factorization(monkeypatch):
     repeated, direct = solver()
     inner = spd._iterate
-    monkeypatch.setattr(spd, "_iterate", lambda *args: inner(*args) * (1.0 + 1e-6))      # a stand-in: off by 1e-6
+    monkeypatch.setattr(spd, "_iterate", lambda *args, **kw: inner(*args, **kw) * (1.0 + 1e-6))  # a stand-in: off by 1e-6
     b = np.ones(60)
     x = repeated.solve(b)
     assert (repeated.iterated, direct.built) == (0, 1)
@@ -131,7 +131,7 @@ def test_an_iterated_vector_between_the_residual_limit_and_a_hundred_times_it_is
     off = exact * (1.0 + 1e-11 * scale)                                # residual 1e-11 scale: a measure of about 1e-11
     measure = spd.residual_measure(repeated.matrix, off, b, everywhere)
     assert spd.RESIDUAL_LIMIT == 1e-12 and 2e-12 < measure < 5e-11
-    monkeypatch.setattr(spd, "_iterate", lambda *args: off.copy())     # a stand-in for an "accepted" iteration
+    monkeypatch.setattr(spd, "_iterate", lambda *args, **kw: off.copy())  # a stand-in for an "accepted" iteration
     x = repeated.solve(b)
     assert (repeated.iterated, direct.built) == (0, 1) and x.tobytes() == exact.tobytes()
 
@@ -171,7 +171,7 @@ def test_the_residual_limit_from_both_sides(monkeypatch, exponent, accepted):
     off = b + 2.0 ** exponent
     measure = spd.residual_measure(repeated.matrix, off, b, np.arange(4))
     assert measure == 2.0 ** exponent / (2.0 + 2.0 ** exponent) and (measure <= 1e-12) == accepted
-    monkeypatch.setattr(spd, "_iterate", lambda *args: off.copy())
+    monkeypatch.setattr(spd, "_iterate", lambda *args, **kw: off.copy())
     x = repeated.solve(b)
     assert (repeated.iterated, direct.built) == ((1, 0) if accepted else (0, 1))
     assert np.array_equal(x, off if accepted else b)
