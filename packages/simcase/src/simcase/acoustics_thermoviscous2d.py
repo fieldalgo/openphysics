@@ -11,7 +11,7 @@ time dependence exp(-i omega t), solved once per frequency by ``galerkin.thermov
 - ``"boundary_layer"``: the Helmholtz equation with the layers as a wall condition, for wide and gently curved ducts.
 
 The drives and ends keep the names of ``acoustics.pressure3d``: ``prescribed_acoustic_pressure``,
-``outward_normal_velocity`` (positive leaving the gas; straight boundaries for the resolved model) and
+``outward_normal_velocity`` (positive leaving the gas; straight, parallel faces for the resolved model) and
 ``specific_acoustic_impedance``. ``slip_walls`` and ``adiabatic_walls`` name walls; every other exterior boundary is a
 rigid, no-slip, isothermal wall (``I-DEFAULT-BOUNDARY``).
 
@@ -55,6 +55,8 @@ COLDEST_GAS = 60.0
 LARGEST_GAS_RATIO = 1.70
 #: relative difference from rho c of the impedance at ``transmission.to`` above which the loss is not the usual one
 ANECHOIC_TOLERANCE = 1e-2
+#: relative difference between a drive's or end's given and computed mean value above which it is reported
+END_TOLERANCE = 1e-2
 #: excess over 1 of a power transmission coefficient above which it is reported
 LARGEST_TRANSMISSION_EXCESS = 1e-3
 _WALL = "simcase:no-slip walls"             # a scratch tag of the corner split; never saved
@@ -275,7 +277,7 @@ def _check_mesh_boundaries(mesh, p, path):
         if key == "slip_walls" and np.any(np.min(np.abs(d), axis=1) > 1e-9):
             _refuse(f"{at}: a slip wall is straight and parallel to a coordinate axis; {tag!r} is not", at)
         if key == "outward_normal_velocity" and np.any(np.abs(d[:, 0] * d[0, 1] - d[:, 1] * d[0, 0]) > 1e-9):
-            _refuse(f"{at}: outward_normal_velocity takes a straight boundary; {tag!r} is not", at)
+            _refuse(f"{at}: outward_normal_velocity takes a straight boundary, or parallel straight faces; {tag!r} is not", at)
 
 
 def _split_corners(mesh, p, axisymmetric):
@@ -344,6 +346,18 @@ def thermoviscous2d_mesh(doc):
 
 # ----------------------------------------------------------------------------- solving
 
+def _outward(b, index, v):
+    """The velocity vector ``v`` n of the straight faces ``index``: a tuple when they face one way; a callback (x, y) of
+    each point's own normal when one name holds opposite faces."""
+    normals = b.normal[index]
+    if np.ptp(normals, axis=0).max() <= 1e-9:
+        return tuple(float(v * c) + 0.0 for c in normals[0])
+    from scipy.spatial import cKDTree
+    dofs = b.dofs[index]
+    at, own = cKDTree(b.coords[dofs.ravel()]), np.repeat(normals, dofs.shape[1], axis=0)
+    return lambda x, y: v * own[at.query(np.column_stack([x, y]))[1]] + 0.0
+
+
 def solver_arguments(doc, mesh):
     """The keyword arguments of the engine call, without the frequency."""
     _name, p, _path = common.entry(doc)
@@ -360,9 +374,29 @@ def solver_arguments(doc, mesh):
         return {**out, "outward_normal_velocity": velocity}
     if velocity:
         b = _kernel(mesh, p, axisymmetric)
-        velocity = {tag: tuple(float(v * c) + 0.0 for c in b.normal[b.groups["outward_normal_velocity", tag][0]])
-                    for tag, v in velocity.items()}
+        velocity = {tag: _outward(b, b.groups["outward_normal_velocity", tag], v) for tag, v in velocity.items()}
     return {**out, "prescribed_velocity": velocity}
+
+
+def _check_ends(doc, result, path):
+    """``W-BOUNDARY-LAYER-MESH`` where the velocity a resolved boundary delivers, or the impedance it ends the gas
+    with, is not the document's: the corner elements beside no-slip walls carry too large a share of it."""
+    if not result.resolved:
+        return
+    means = result.boundary_means()
+    for key, what in (("outward_normal_velocity", "delivers a mean velocity"),
+                      ("specific_acoustic_impedance", "ends the gas with mean p over mean v_n")):
+        for tag, given in (result.entry.get(key) or {}).items():
+            given, (p, v) = _real(given), means[tag]
+            if given == 0:
+                continue
+            with np.errstate(divide="ignore", invalid="ignore"):
+                off = np.abs((v if key == "outward_normal_velocity" else p / v) / given - 1)
+            j = int(np.argmax(np.nan_to_num(off, nan=0.0)))
+            if off[j] > END_TOLERANCE:
+                _note(doc, "W-BOUNDARY-LAYER-MESH", "mesh.element_size",
+                      f"at {result.frequency[j]:.6g} Hz {tag!r} {what} {off[j] * 100:.3g} % away from {path}.{key}.{tag}: use smaller "
+                      "elements there, beside the no-slip walls first")
 
 
 def _check_transmission(doc, result, path):
@@ -401,6 +435,7 @@ def run(doc, verbose=True):
             _note(doc, code, at, f"at {f:.6g} Hz: {w.message}")
     result = ThermoviscousRunResult(doc, mesh, region_materials, kwargs, solved, engine_warnings, split,
                                     {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
+    _check_ends(doc, result, path)
     _check_transmission(doc, result, path)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:

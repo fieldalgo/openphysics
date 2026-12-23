@@ -47,7 +47,7 @@ The slit's physics and mesh:
 | `frequency` | required: one frequency or a tagged array of 1 to 100, each > 0 Hz and given once |
 | `ambient_temperature` | required |
 | `prescribed_acoustic_pressure` | `{boundary: pressure}` |
-| `outward_normal_velocity` | `{boundary: v_n}`, positive leaving the gas; a wall that moves into the gas is negative. Straight boundaries only |
+| `outward_normal_velocity` | `{boundary: v_n}`, positive leaving the gas; a wall that moves into the gas is negative. Straight boundaries only; under one name, parallel faces each move along their own normal |
 | `specific_acoustic_impedance` | `{boundary: Z > 0}`; ρc absorbs a plane wave leaving along the normal |
 | `slip_walls` | boundaries without friction or heat flux (symmetry planes), parallel to an axis |
 | `adiabatic_walls` | no-slip walls without heat flux |
@@ -73,6 +73,7 @@ The boundary layers in air are 69 µm (viscous) and 82 µm (thermal) thick at 1 
 - **`resolved`**: refine the walls with `mesh.controls` (`near`, `far`, `refinement_distance`). The mesher makes evenly shaped triangles, so a
   long wall costs many of them. After meshing and before solving, `W-BOUNDARY-LAYER-MESH` reports wall elements higher than one
   layer, or longer than one where a wall meets a driven or open end, **at the highest frequency**. It names the size to use.
+  After the solve it also names a boundary whose mean velocity or end impedance is more than 1 % from the one given.
 - **`boundary_layer`**: refused when two walls, or a wall's radius of curvature, are within 3 layers at the lowest frequency, and
   `W-BOUNDARY-LAYER-RANGE` within 10. In a tube the condition is 5.6 % off in the attenuation at a radius of 10 viscous layers and
   about 15 % at 3 thermal layers ([range](../galerkin/thermoviscous_acoustics.md#range-of-the-wall-condition)).
