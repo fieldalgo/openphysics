@@ -366,6 +366,32 @@ def test_the_work_balance_warning_needs_a_share_of_the_work(moved, warns):
     assert [("load step 1 " in str(w.message), "elastic" in str(w.message)) for w in caught] == [(True, False)] * warns
 
 
+@pytest.mark.parametrize("path", [[0.2, 0.3, 0.36], np.linspace(0.2, 0.5, 10)], ids=["short", "long"])
+def test_a_longer_path_does_not_silence_the_warning(path):
+    with pytest.warns(RuntimeWarning, match=r"load step 0 .* 100 % of the energy dissipated so far"):
+        dcb(np.array(path) * 1e-3)
+
+
+def test_the_balance_does_not_show_a_jump_to_another_branch():
+    """Both arms pulled the same way: the step from 760 to 770 um ends on another equilibrium than smaller steps. The
+    documentation tells the reader to compare; if this run follows the path one day, change it there."""
+    load = {("top_end", 1): 0.7, ("bottom_end", 1): 0.3}
+    ends = []
+    for size in (10, 5):
+        mesh, interface = split_mesh_at_interface(two_arms(30e-3, 2), lower_region="lower", upper_region="upper")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            r = solve_cohesive_zone_2d(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface,
+                                       cohesive_law=law(), prescribed_displacement=DCB_SUPPORT, load_pattern=load,
+                                       control_pattern=load, initial_damage=precrack(mesh, interface, 10e-3),
+                                       control_displacement=np.arange(1, 770 // size + 1) * size * 1e-6)
+        left = r.external_work_per_depth - r.strain_energy_per_depth - r.dissipated_energy_per_depth
+        assert np.abs(left / r.external_work_per_depth).max() < 1e-3
+        ends.append((r.force_per_depth[-1], r.delaminated_length[-1]))
+    assert ends[0] == pytest.approx((20054.64, 21.5e-3), rel=1e-5)
+    assert ends[1] == pytest.approx((35624.08, 10.5e-3), rel=1e-5)
+
+
 def test_convergence_error_names_the_step():
     mesh, interface = split_mesh_at_interface(two_arms(6e-3, 2), lower_region="lower", upper_region="upper")
     with pytest.raises(CohesiveConvergenceError) as info:
