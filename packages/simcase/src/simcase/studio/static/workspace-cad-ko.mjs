@@ -4,6 +4,9 @@
 import {koreanLabel} from './workspace-cad-history.mjs';
 import {CAD_UNITS,CAD_SURFACES_VERSION} from './workspace-cad-schema.mjs';
 import {faceRole, PATTERN_LIMIT} from './workspace-cad-v8.mjs';
+/** The estimate's tetrahedra over what the target sizes alone give at and above which small features set the mesh
+ * (stage 8: CAD_MESH_LIMIT then points to clean-up rather than to a larger mesh size). */
+export const FEATURE_BOUND = 2;
 const labels = new Map(Object.entries({
   Material: '재료', 'Waiting for a solid': '입체 생성 대기 중',
   'Place the first corner on the XY grid.': 'XY 격자를 클릭해 첫 꼭짓점을 찍으세요.',
@@ -1421,10 +1424,22 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // version 9: {reason elements | time, estimate, limit}; older replies carry no numbers
       const n = x => Number(x).toLocaleString('en-US', {maximumFractionDigits: 0}), nk = x => Number(x).toLocaleString('ko-KR', {maximumFractionDigits: 0});
       const has = Number.isFinite(p.estimate) && Number.isFinite(p.limit);
+      // stage 8: when small features, not the target size, set the mesh (the estimate's tetrahedra at least
+      // FEATURE_BOUND times what the target sizes alone give), a larger size changes little: say so and point to
+      // clean-up; without the two counts, or below that ratio, the sentence is as before
+      const bound = Number.isFinite(p.tetrahedra) && Number.isFinite(p.volume_tetrahedra) && p.volume_tetrahedra > 0
+        && p.tetrahedra >= FEATURE_BOUND * p.volume_tetrahedra;
+      const held = bound
+        ? [` Small features (holes, fillets, thin walls) hold the mesh fine: at the target size alone it would have about ${n(p.volume_tetrahedra)} tetrahedra, with them about ${n(p.tetrahedra)}, so a larger mesh size changes little.`,
+          ` 작은 형상(구멍, 필렛, 얇은 벽)이 메시를 잘게 만들고 있습니다: 목표 크기만으로는 사면체가 약 ${nk(p.volume_tetrahedra)}개인데 그것들 때문에 약 ${nk(p.tetrahedra)}개가 되므로, 메시 크기를 키워도 거의 바뀌지 않습니다.`]
+        : null;
       // version 16 section 15.6: at element_order 2, the estimated displacement unknowns before meshing
       if (p.reason === 'unknowns')
-        return pair(`Second-order elements would need about ${has ? `${n(p.estimate)} unknowns, more than the ${n(p.limit)} the solver takes` : 'more unknowns than the solver takes'}. Use a larger mesh size or element order 1.`,
-          `2차 요소로는 미지수가 ${has ? `약 ${nk(p.estimate)}개로, 풀이기가 받는 ${nk(p.limit)}개를 넘습니다` : '풀이기가 받는 수를 넘습니다'}. 메시 크기를 키우거나 요소 차수를 1로 하세요.`, false);
+        return held
+          ? pair(`Second-order elements would need about ${has ? `${n(p.estimate)} unknowns, more than the ${n(p.limit)} the solver takes` : 'more unknowns than the solver takes'}.${held[0]} Remove small features (Clean-up and regions › Remove small features) or use element order 1.`,
+            `2차 요소로는 미지수가 ${has ? `약 ${nk(p.estimate)}개로, 풀이기가 받는 ${nk(p.limit)}개를 넘습니다` : '풀이기가 받는 수를 넘습니다'}.${held[1]} 작은 형상을 지우거나(정리와 영역 › 작은 형상 지우기) 요소 차수를 1로 하세요.`, false)
+          : pair(`Second-order elements would need about ${has ? `${n(p.estimate)} unknowns, more than the ${n(p.limit)} the solver takes` : 'more unknowns than the solver takes'}. Use a larger mesh size or element order 1.`,
+            `2차 요소로는 미지수가 ${has ? `약 ${nk(p.estimate)}개로, 풀이기가 받는 ${nk(p.limit)}개를 넘습니다` : '풀이기가 받는 수를 넘습니다'}. 메시 크기를 키우거나 요소 차수를 1로 하세요.`, false);
       // version 12: the calibrated memory estimate, in MB
       if (p.reason === 'memory')
         return pair(`Solving this model would need more memory than the server allows for one run${has ? ` (about ${n(p.estimate)} MB, limit ${n(p.limit)} MB)` : ''}. Use a larger size, or larger body and face mesh sizes.`,
@@ -1434,6 +1449,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (p.reason === 'time')
         return pair(`Meshing this model would take too long${has ? `: it has about ${n(p.estimate)} curved faces to sample after its patterns, more than the ${n(p.limit)} a mesh may take` : ''}. Use fewer pattern copies or holes.`,
           `이 모델의 메시를 만드는 데 너무 오래 걸립니다${has ? `. 패턴을 적용한 뒤 나눌 곡면이 약 ${nk(p.estimate)}개로, 메시가 받을 수 있는 ${nk(p.limit)}개를 넘습니다` : ''}. 패턴 복사본이나 구멍 수를 줄이세요.`, false);
+      if (held)
+        return pair(`The mesh would exceed the element limit${has ? ` (about ${n(p.estimate)} tetrahedra, limit ${n(p.limit)})` : ''}.${held[0]} Remove small features (Clean-up and regions › Remove small features).`,
+          `메시가 요소 한도를 넘습니다${has ? `(사면체 약 ${nk(p.estimate)}개, 한도 ${nk(p.limit)}개)` : ''}.${held[1]} 작은 형상을 지우세요(정리와 영역 › 작은 형상 지우기).`, false);
       return pair(`The mesh would exceed the element limit${has ? ` (about ${n(p.estimate)} tetrahedra, limit ${n(p.limit)})` : ''}. Use a larger size, or larger body and face mesh sizes.`,
         `메시가 요소 한도를 넘습니다${has ? `(사면체 약 ${nk(p.estimate)}개, 한도 ${nk(p.limit)}개)` : ''}. 크기나 바디·면의 메시 크기를 키우세요.`, false);
     }
