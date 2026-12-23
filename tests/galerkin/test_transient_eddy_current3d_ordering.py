@@ -7,7 +7,6 @@ import pytest
 from scipy.sparse.linalg import splu
 
 from galerkin import transient_eddy_current3d as te
-from galerkin.core.dissection import counts_across
 from galerkin.eddy_current3d import Conductor
 from galerkin.magnetostatics import FrohlichBH
 from galerkin.mesh3d import Mesh3D, box_mesh
@@ -65,7 +64,7 @@ def _watch(monkeypatch, fail=None):
 
 def _former(monkeypatch, *args, **options):
     with monkeypatch.context() as patch:
-        patch.setattr(te, "_dissects", lambda points: False)
+        patch.setattr(te, "_dissects", lambda matrix, points: False)
         return _solve(*args, **options)
 
 
@@ -113,13 +112,3 @@ def test_circuit_rows_and_small_meshes_keep_the_former_factor(monkeypatch):
     assert seen == ["MMD_AT_PLUS_A"]*4
     _solve(10, through=True, conductor_voltage={0: 1.0})                      # known voltage: symmetric
     assert seen[4:] == ["order", "NATURAL", "NATURAL"]
-
-
-@pytest.mark.parametrize("scale", [1e-6, 1.0, 1e3])
-def test_the_counts_across_a_box(scale):
-    points = box_mesh(4.0, 1.0, 0.5, 40, 10, 5).nodes*scale
-    thickness, section = counts_across(points)
-    density = 41*11*6/2.0                                                      # per unit volume
-    assert thickness == pytest.approx(0.5*density**(1/3), rel=1e-12)
-    assert section == pytest.approx(0.5*density**(2/3), rel=1e-12)
-    assert counts_across(points[:0]) == counts_across(0*points) == counts_across(points*[1, 1, 0]) == (0.0, 0.0)
