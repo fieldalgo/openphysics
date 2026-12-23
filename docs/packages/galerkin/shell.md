@@ -76,7 +76,13 @@ midpoints of `edges`); per triangle at its centroid, in its local `frame` (T, 3,
 e₁, e₂, n): `membrane_force_per_width` [N₁₁, N₂₂, N₁₂] (N/m), `moment_per_width`
 [M₁₁, M₂₂, M₁₂] (N m/m), `shear_force_per_width` [Q₁, Q₂] (N/m); `applied_force` and
 `reaction_force` (N, 3) at the vertices (N); `strain_energy` (J). Reactions are the nodal
-residuals at held vertex components; forces taken by held midpoints are not in them.
+residuals at held vertex components; forces taken by held midpoints are not in them. So **the sum of `reaction_force` is not the support's force**: in four cases on
+a curved shell it missed 1 to 48 % of the largest force.
+
+`support_force` (N) and `support_moment` (N m, about the origin), `{tag or held vertex: (3,)}`, are all that each support
+exerts on the shell, midpoints included. With the loads they balance: within 4e-12 of the largest term in the four cases, force and
+moment. Where two entries hold the same component of a point it counts at the first: `held`, then `prescribed`, then
+`held_vertices`.
 
 ## Method
 

@@ -122,6 +122,11 @@ physics entry.
 | `frame_transform` | (T, 3, 3) | — | shells: each facet's frame, rows e₁, e₂, n |
 | `applied_force`, `reaction_force` | (N,) or (N, 3) | N | at the vertices |
 
+`reaction_force_total` is the total force that the supports exert. For shells the summary also gives `supports`: the force and
+the moment about the origin for each held side. The array `reaction_force` holds the vertices only, so on a shell its sum is
+[less than that](../galerkin/shell.md#results). A run whose supports and loads differ by more than 1e-6 of their size warns
+`W-FORCE-BALANCE`.
+
 The summary adds the engine function, the mesh counts, the strain energy, the largest displacement, the summed
 reaction and, for a laminate, the plies and the laminate's A, B, D and A_s (`galerkin.laminated_plate.laminate_stiffness`).
 
