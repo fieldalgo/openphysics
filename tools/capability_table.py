@@ -244,6 +244,8 @@ ROWS: tuple[Row, ...] = (
         "2D", "steady", "linear", G + "elasticity2d_independent_validation.md"),
     Row("structures", "Adaptive mesh refinement for linear elasticity", "선형 탄성 적응 격자 세분",
         ("adaptive_elasticity",), (), "2D", "steady", "linear", G + "adaptive_elasticity.md#validation"),
+    Row("structures", "Adaptive mesh refinement for linear elasticity", "선형 탄성 적응 격자 세분",
+        ("adaptive_elasticity3d",), (), "3D", "steady", "linear", G + "adaptive_elasticity3d.md#validation"),
     Row("structures", "Steady heat then thermal stress", "정상 열 후 열응력", ("thermal_mechanical", "thermoelasticity"),
         ("mechanics.thermoelastic2d",), "2D", "steady", "linear", G + "thermal_mechanical_independent_validation.md"),
     Row("structures", "Transient heat then quasistatic stress", "과도 열 후 준정적 응력", ("transient_thermal_mechanical",),
