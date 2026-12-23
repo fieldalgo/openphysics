@@ -25,6 +25,8 @@ result.compliance                 # (n + 1,) J, 처음과 갱신마다
 result.summary()["reason"]        # "converged" 또는 "iteration_limit"
 ```
 
+**예제의 메시가 거칠어 실행이 경고합니다**([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). `simcase run --strict`는 3으로 끝납니다. 물체 두께에 요소가 4개입니다. 6개로 줄이면 90초 넘게 걸립니다.
+
 ## 키
 
 `materials.<m>`는 `youngs_modulus`와 `poisson_ratio`를 줍니다. 모든 영역은 같은 재료를 적습니다(둘째 고체 재료는

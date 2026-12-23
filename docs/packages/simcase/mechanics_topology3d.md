@@ -26,6 +26,8 @@ result.compliance                 # (n + 1,) J, at the start and after every upd
 result.summary()["reason"]        # "converged" or "iteration_limit"
 ```
 
+**The example's mesh is coarse, so the run warns** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)), and `simcase run --strict` exits 3. It has 4 elements across the body; 6 take over 90 s.
+
 ## Keys
 
 `materials.<m>` gives `youngs_modulus` and `poisson_ratio`; every region names the same material (a second solid

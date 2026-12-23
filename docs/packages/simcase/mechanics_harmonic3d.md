@@ -48,6 +48,8 @@ result.maximum_displacement_amplitude    # (3,) m, the largest |u| over the node
 result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "reaction_force_by_support": ...}
 ```
 
+**The example's mesh is coarse, so the run warns** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)), and `simcase run --strict` exits 3. It has 2 elements across the plate, and 6 would pass the size bound of this type.
+
 ## Keys
 
 | Key | Meaning |
