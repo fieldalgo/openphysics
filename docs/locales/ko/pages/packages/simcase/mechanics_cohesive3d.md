@@ -46,6 +46,8 @@ result.arrays()["delaminated_length_increase"]     # (S, 4) m, 가운데 면에�
 
 두 층이 완전히 떨어지고 그중 하나를 잡는 지지가 없을 때도 `E-PATH-STOPPED`로 멈춥니다. 그 층의 위치가 정해지지 않기 때문입니다. 그 변위 전에 경로를 끝내거나 두 층을 모두 지지하십시오.
 
+**만들어 둔 메시로 풀기.** `simcase.solve_cohesive3d(document, mesh)`는 `simcase.build_thermal3d_mesh`가 만든 메시로 풀며, 결과는 `simcase.run`과 비트까지 같습니다. `on_step(done, count)`는 수렴한 걸음마다 불리고, 여기서 예외를 내면 실행이 취소됩니다.
+
 ## 결과
 
 `fields.npz`에는 계면 절점이 두 겹인 메시, `interface_lower_faces`와 `interface_upper_faces`, `interface_axes`, `initial_damage`, 엔진의 배열이 있습니다. 걸음마다 `control_displacement`, `force`, `load_point_displacement`, 계면 면마다 세 점의 `damage`, `delaminated_area`, `process_zone_area`, 소산·외력·변형 에너지, `softening_zone_element_count`, 반복 횟수가 있고, 마지막 걸음의 `displacement`, `interface_separation`, `interface_traction`이 `interface_axes`의 [sliding_1, sliding_2, opening]으로 있습니다. `summary.json`은 이력을 다시 싣고, 넓이에서 초기 균열을 뺀 `delaminated_area_increase`를 더합니다.
