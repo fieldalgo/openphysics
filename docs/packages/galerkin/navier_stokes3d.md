@@ -90,7 +90,10 @@ iterations raises `NavierStokesConvergenceError`. The iterative solver is valida
 
 The error's advice depends on the cells. When some tetrahedron's longest edge is more than 4 times its shortest,
 the message says so and names `solver="direct"`, since this solver is not validated on stretched cells. Otherwise it
-suggests the direct solve or raising the Reynolds number gradually through `initial_velocity`. The measure and the limit are public: `cell_stretch(mesh)` gives the largest ratio of a
+suggests the direct solve or raising the Reynolds number gradually through `initial_velocity`. When the largest
+element viscosity is at least 1e3 times the smallest, the message names the viscosity contrast as the likely cause,
+not the Reynolds number, and names `solver="direct"` (post hoc, 2026-12-23: GMRES matched the direct solve across
+fluid layers at a ratio of 1e2 and stalled at 1e4 and 1e6). The measure and the limit are public: `cell_stretch(mesh)` gives the largest ratio of a
 tetrahedron's longest edge to its shortest, and `STRETCH_LIMIT` is 4.0, so a caller can warn before the solve.
 
 The normalized residual divides momentum, continuity and the pressure gauge each by its own scale, so the stop
