@@ -24,9 +24,7 @@ boundary's faces (every ten-node dof at element_order 2), multiplied by the load
 from __future__ import annotations
 
 import copy
-import re
 import time
-import warnings
 
 import numpy as np
 
@@ -1143,28 +1141,11 @@ def check_contact3d(document, mesh) -> None:
 
 
 def _contact_solve(doc, path, solve):
-    """``solve()``, with galerkin's missed contact as a refusal or as ``W-CONTACT-MISSED``."""
-    from galerkin.contact3d import MissedContactError, MissedContactWarning
+    """``solve()``, with what galerkin says about the contact patches in the document's diagnostics."""
+    from ._contact_checks import solve_contact
     from physmat.units import Diagnostic
-    names = list(next(iter(doc.si["physics"].values()))["contact"])
-
-    def named(message):
-        pair = re.match(r"contact pair (\d+)", message)
-        where = f"{path}.contact.{names[int(pair.group(1))]}"
-        return where, message[pair.end():].lstrip(":, ")
-
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        try:
-            solved = solve()
-        except MissedContactError as exc:
-            where, text = named(str(exc))
-            _refuse(f"{where}: {text}", where, "E-DOMAIN")
-    for w in caught:
-        if not isinstance(w.message, MissedContactWarning):
-            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
-            continue
-        doc.diagnostics.append(Diagnostic("W-CONTACT-MISSED", *named(str(w.message))))
+    solved, notes = solve_contact(solve, path, list(next(iter(doc.si["physics"].values()))["contact"]))
+    doc.diagnostics.extend(Diagnostic(*note) for note in notes)
     return solved
 
 
@@ -1182,6 +1163,8 @@ def _solve_contact(doc, mesh, route, built, t_mesh, verbose):
     nonfinite = f"{path}: the contact solve is not finite; check youngs_modulus, the loads and the displacements"
     try:
         solved = _contact_solve(doc, path, lambda: solve_frictionless_contact_3d(elastic, pairs))
+    except DocumentError:
+        raise
     except ContactConvergenceError as exc:
         _refuse(f"{path}.contact: the active set of the contact solve does not settle ({exc}); a body that slides "
                 "far or a surface much coarser than the other causes this: refine the mesh or move less",
@@ -1211,6 +1194,7 @@ def _solve_contact(doc, mesh, route, built, t_mesh, verbose):
 
 
 def _solve_friction(doc, mesh, route, built, t_mesh, verbose):
+    import re
     from galerkin.contact3d import ContactConvergenceError, solve_frictional_contact_3d
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
@@ -1224,6 +1208,8 @@ def _solve_friction(doc, mesh, route, built, t_mesh, verbose):
     nonfinite = f"{path}: the contact solve is not finite; check youngs_modulus, the loads and the displacements"
     try:
         solved = _contact_solve(doc, path, lambda: solve_frictional_contact_3d(steps, friction_coefficient=mu))
+    except DocumentError:
+        raise
     except ContactConvergenceError as exc:
         found = re.match(r"step (\d+)", str(exc))
         at = f" at load factor {factors[int(found.group(1))]:.12g}" if found else ""

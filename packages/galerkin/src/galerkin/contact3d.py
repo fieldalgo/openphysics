@@ -41,7 +41,6 @@ spring interfaces, or JAX/PyTorch values. See docs/packages/galerkin/contact3d.m
 """
 from __future__ import annotations
 
-import warnings
 from dataclasses import KW_ONLY, dataclass
 from types import MappingProxyType
 from typing import Any
@@ -52,6 +51,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from . import _elasticity3d
+from ._contact_patch import CoarseContactWarning, MissedContactError, MissedContactWarning, PatchCheck
 from .contact2d import MAX_ITERATIONS, ContactConvergenceError
 from .core.checks import contains_live, real_array
 from .mesh3d import Mesh3D
@@ -60,7 +60,8 @@ from ._public import ResultSurface, refuse_tagged_text, refuse_text
 __all__ = ["ElasticBody3D", "RigidSurface3D", "ContactPair3D", "ContactSurface3DResult",
            "FrictionlessContact3DResult", "ContactConvergenceError", "solve_frictionless_contact_3d",
            "ContactLoadStep3D", "FrictionalContactSurface3DResult", "FrictionalContactStep3DResult",
-           "FrictionalContact3DResult", "solve_frictional_contact_3d", "MissedContactError", "MissedContactWarning"]
+           "FrictionalContact3DResult", "solve_frictional_contact_3d", "MissedContactError", "MissedContactWarning",
+           "CoarseContactWarning"]
 
 #: the linear solvers of solve_frictionless_contact_3d
 LINEAR_SOLVERS = ("direct", "amg")
@@ -68,21 +69,6 @@ LINEAR_SOLVERS = ("direct", "amg")
 CG_TOLERANCE, CG_MAX_ITERATIONS = 1e-12, 1000
 # degree-2 rule on a triangle: barycentric points and weights (fractions of the area)
 _RULE = (np.array([[2 / 3, 1 / 6, 1 / 6], [1 / 6, 2 / 3, 1 / 6], [1 / 6, 1 / 6, 2 / 3]]), np.full(3, 1 / 3))
-
-# an overlap below these fractions of the shortest slave edge and of the approach is rounding
-_OVERLAP_ROUNDING = (1e-9, 1e-6)
-
-
-class MissedContactWarning(UserWarning):
-    """A contact pair carries no force although its surfaces overlap between the slave nodes."""
-
-
-class MissedContactError(ValueError):
-    """A contact pair carries no force although the load presses its surfaces into each other.
-
-    The gap is enforced as a weighted mean around each slave node, so a curved body can enter the middle of a slave
-    triangle that is much larger than the contact patch without closing any of them. Refine the slave surface there.
-    """
 
 
 def _no_live(name, value):
@@ -343,8 +329,8 @@ def _mortar(xs, faces, normals, master_nodes, master_faces, master_normals):
 
 
 def _least_gap(pr, systems, offsets, u, rigid):
-    """The least pointwise gap (m) of one pair in the solution ``u``, the gap there without any displacement, and
-    its reference position. The linearised gap is affine on every clipped piece, so it is least at a vertex."""
+    """The least pointwise gap (m) of one pair in the solution ``u``, the approach that the displacements made there,
+    and its reference position. The linearised gap is affine on every clipped piece, so it is least at a vertex."""
     xs, us = systems[pr["si"]]["p"], u[offsets[pr["si"]]:]
     if rigid is None:
         xm, um = systems[pr["mi"]]["p"], u[offsets[pr["mi"]]:]
@@ -372,24 +358,16 @@ def _least_gap(pr, systems, offsets, u, rigid):
             gap = drawn + psi @ (um[3 * face[:, None] + np.arange(3)] @ n) - phi @ slave
             k = int(np.argmin(gap))
             if gap[k] < best[0]:
-                best = (float(gap[k]), float(drawn[k]), phi[k] @ x)
+                best = (float(gap[k]), float(drawn[k] - gap[k]), phi[k] @ x)
     return best
 
 
-def _missed_contact(pr, systems, offsets, u, rigid):
-    """None, or (refuse, text) for a pair without an active node whose surfaces overlap in the solution."""
-    gap, drawn, where = _least_gap(pr, systems, offsets, u, rigid)
-    overlap, closing = -gap, drawn - gap
-    if not np.isfinite(gap) or overlap <= max(_OVERLAP_ROUNDING[0] * pr["shortest"], _OVERLAP_ROUNDING[1] * closing):
-        return None
-    at = ", ".join(f"{v:.4g}" for v in where)
-    text = (f"the contact force is 0 N, but the surfaces overlap by {overlap:.3g} m near ({at}) m, between the slave nodes, "
-            f"after closing by {closing:.3g} m there")
-    return overlap >= closing / 2 and closing >= overlap / 2, text
-
-
-_REFINE = ("The slave triangles are too large for this contact patch: refine the slave surface there until several of its "
-           "nodes lie inside the overlap, and compare two meshes")
+def _judge(check, index, step, pr, systems, offsets, u, active, multiplier):
+    """Hands one pair at one step to the shared checks; active and multiplier are those of its kept nodes."""
+    faces, keep = pr["faces"], pr["keep"]
+    check.add(index, step, nodes=pr["nodes"][keep], active=active, force=multiplier*pr["weight"][keep],
+              edges=faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), shortest=pr["shortest"],
+              least_gap=lambda: _least_gap(pr, systems, offsets, u, pr["rigid"]))
 
 
 def _positive_area(values, area):
@@ -623,15 +601,12 @@ def solve_frictionless_contact_3d(bodies, contact_pairs, *, linear_solver="direc
         raise ValueError("contact solve failed its free-DOF residual tolerance")
     reaction = np.zeros(size)
     reaction[fixed] = residual[fixed]
-    start = 0
+    check, start = PatchCheck(len(pairs)), 0
     for index, pr in enumerate(pairs):
-        count = int(pr["keep"].sum())
-        found = None if active[start:start + count].any() else _missed_contact(pr, systems, offsets, u, pr["rigid"])
-        start += count
-        if found is not None and found[0]:
-            raise MissedContactError(f"contact pair {index}: {found[1]}. {_REFINE}")
-        if found is not None:
-            warnings.warn(f"contact pair {index}: {found[1]}. {_REFINE}", MissedContactWarning, stacklevel=2)
+        part = slice(start, start + int(pr["keep"].sum()))
+        _judge(check, index, 0, pr, systems, offsets, u, active[part], lam[part])
+        start = part.stop
+    check.report(path=False)
 
     surfaces, start = [], 0
     for pr in pairs:
@@ -972,7 +947,7 @@ def solve_frictional_contact_3d(steps, *, friction_coefficient, linear_solver="d
     state = None
     results = []
     bounds = np.concatenate([[0], np.cumsum([int(k.sum()) for k in keep])])
-    carried, missed = [False] * len(pairs), [[] for _ in pairs]
+    check = PatchCheck(len(pairs))
     for index, d in enumerate(data):
         f = np.concatenate([s["load"] for s in d["systems"]])
         values = np.concatenate([s["values"] for s in d["systems"]])
@@ -1079,12 +1054,8 @@ def solve_frictional_contact_3d(steps, *, friction_coefficient, linear_solver="d
         reaction = np.zeros(size)
         reaction[fixed] = residual[fixed]
         for k, pr in enumerate(d["pairs"]):
-            if active[bounds[k]:bounds[k + 1]].any():
-                carried[k] = True
-            else:
-                found = _missed_contact(pr, d["systems"], offsets, u, pr["rigid"])
-                if found is not None:
-                    missed[k].append((index, *found))
+            part = slice(bounds[k], bounds[k + 1])
+            _judge(check, k, index, pr, d["systems"], offsets, u, active[part], lam_n[part])
         dslip3 = np.einsum("ja,jac->jc", dslip, tangents)
         slip_total = slip_total + dslip3 / weight[:, None]
         codes = np.where(active, np.where(stick, 1, 2), 0)
@@ -1093,14 +1064,7 @@ def solve_frictional_contact_3d(steps, *, friction_coefficient, linear_solver="d
                                              history, iteration))
         s_prev = s_prev + dslip
         state = (active, stick)
-    for k, found in enumerate(missed):
-        worst = next((entry for entry in found if entry[1]), None)
-        if worst is not None and not carried[k]:
-            raise MissedContactError(f"contact pair {k}, step {worst[0]}: {worst[2]}; no step finds contact. {_REFINE}")
-        if found:
-            steps_at = ", ".join(str(entry[0]) for entry in found)
-            warnings.warn(f"contact pair {k}, step {found[0][0]}: {found[0][2]} (steps without force but with an overlap: "
-                          f"{steps_at}). {_REFINE}", MissedContactWarning, stacklevel=2)
+    check.report()
     return FrictionalContact3DResult(tuple(results), tuple(float(v) for v in mu_pair), linear_solver)
 
 

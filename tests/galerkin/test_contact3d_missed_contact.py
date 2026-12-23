@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""galerkin.contact3d: a contact patch between the slave nodes is refused or reported, not returned as 0 N.
+"""galerkin.contact3d: a contact patch between the slave nodes, or on one or two of them, is refused or reported.
 
 A rigid sphere (R = 50 mm) over a block of 8 x 8 x 4 mm, off a node. Hertz gives 3.66 N at 5 um.
 """
@@ -9,7 +9,7 @@ import warnings
 import numpy as np
 import pytest
 
-from galerkin.contact3d import (ContactLoadStep3D, ContactPair3D, ElasticBody3D, MissedContactError,
+from galerkin.contact3d import (CoarseContactWarning, ContactLoadStep3D, ContactPair3D, ElasticBody3D, MissedContactError,
                                 MissedContactWarning, RigidSurface3D, solve_frictional_contact_3d,
                                 solve_frictionless_contact_3d)
 from galerkin.mesh3d import Mesh3D, box_mesh
@@ -53,11 +53,29 @@ def test_an_overlap_in_the_geometry_or_small_against_the_approach_is_reported():
         press(2 * MM, 5 * UM, gap=3 * UM)
 
 
-def test_open_and_found_contact_are_silent():
+def test_open_contact_is_silent_and_a_patch_of_one_node_is_reported():
+    """Hertz gives 3.66 N at 5 um; one active node of the 1 mm mesh gives a fraction of it."""
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         assert not np.any(press(2 * MM, .5 * UM, gap=1 * UM).contact[0].contact_force)
-        assert press(1 * MM, 5 * UM).contact[0].contact_force[2] < -.3
+    with pytest.warns(CoarseContactWarning, match="fewer than 3 slave nodes across .1 active node.") as caught:
+        assert -1.5 < press(1 * MM, 5 * UM).contact[0].contact_force[2] < -.3
+    assert len(caught) == 1 and caught[0].filename == __file__
+
+
+@pytest.mark.parametrize("cells, coarse", [(4, False), (3, False), (1, True)])
+def test_a_patch_is_resolved_when_one_node_has_only_active_neighbours(cells, coarse):
+    """A quarter of the sphere's contact, its axis on the corner of the block: the symmetry planes are no edge of the patch."""
+    size = 2 * MM
+    m = box_mesh(size, size, size, 8, 8, 8)
+    fixed = {(int(k), c): 0.0 for tag, cs in (("z0", (0, 1, 2)), ("x0", (0,)), ("y0", (1,)))
+             for k in np.unique(m.tagged_faces[tag]) for c in cs}
+    down = (cells * size / 8)**2 / (50 * MM)                                   # Hertz: a = sqrt(R down) spans ``cells`` cells
+    body = ElasticBody3D(m, youngs_modulus=1e9, poisson_ratio=.3, prescribed_displacement=fixed)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solve_frictionless_contact_3d([body], [ContactPair3D((0, "z1"), sphere(size, down, at=(0.0, 0.0)))])
+    assert [w.category for w in caught] == [CoarseContactWarning]*coarse
 
 
 @pytest.mark.parametrize("up", [0.0, 1 * UM])

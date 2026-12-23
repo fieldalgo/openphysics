@@ -128,8 +128,12 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
   - `MissedContactWarning` otherwise, with the overlap and the approach: an overlap drawn into the geometry, or one small against the approach.
   - With friction a pair is refused only when no load step finds contact; otherwise the warning names the steps.
 
-  Refine the slave surface until several nodes lie inside the patch. **A patch of one or a few nodes is not reported, and its force can be far
-  off either way**: the same sphere at 1 mm gave 0.89 N on a box mesh and 4.61 N on a Gmsh mesh. Compare two meshes.
+  Refine the slave surface until several nodes lie inside the patch.
+- **A patch of one or a few nodes carries a force that can be far off either way.** The same sphere at 1 mm gave 0.89 N on a box mesh and 4.61 N on
+  a Gmsh mesh. A `CoarseContactWarning` says so when the patch is fewer than 3 slave nodes across: none of its nodes has only
+  active neighbours on the slave surface (a symmetry plane is no edge of the patch), and such patches carry more than half of the force.
+  On a quarter model of the sphere, element size over contact radius 1, 0.5, 0.33 and 0.25 gave 1.53, 1.33, 1.21 and 1.19 of the Hertz force; the first two are
+  reported. Flat contact in which every slave node is active is never reported. No warning does not mean a converged force: compare two meshes.
 - With `linear_solver="direct"` the memory of the factorization grows fast in 3D:
   about 1.8 GB for 45,000 free unknowns on the machine of the validation below.
 - **The peak contact pressure converges slowly** (post hoc measurement, not a

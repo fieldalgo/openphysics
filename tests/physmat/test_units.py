@@ -948,11 +948,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # edge): 100 and 30 until then.
     # I-CHECKED-AT-RUN of simcase validate (a thermal.phase_change2d check that needs the mesh, made by run): 123 and
     # 22 until then.
-    # W-CONTACT-MISSED of mechanics.contact3d (surfaces that overlap between the slave nodes without a force): 124
-    # and 49 until then.
-    assert len(codes) == 125
+    # W-CONTACT-MISSED and W-CONTACT-COARSE of mechanics.contact3d and mechanics.contact2d (surfaces that overlap
+    # between the slave nodes without a force; a patch of fewer than three nodes across): 124 and 49 until then.
+    assert len(codes) == 126
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 50
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 51
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 23
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
