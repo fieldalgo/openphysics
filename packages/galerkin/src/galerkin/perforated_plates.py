@@ -23,7 +23,7 @@ __all__ = ["PerforatedPlate", "PerforatedPlateWarning", "computed_sharp_edge_end
            "computed_sharp_edge_end_resistance_factor"]
 
 #: Fok's series for the mass at the end of a hole in a round cell, in powers of sqrt(open share)
-FOK = (1, -1.40925, 0, 0.33818, 0, 0.06793, -0.02287, 0.03015, -0.01614, 0.01729, -0.01248, 0.01205, -0.00985)
+FOK = (1, -1.40925, 0, 0.33818, 0, 0.06793, -0.02287, 0.03015, -0.01641, 0.01729, -0.01248, 0.01205, -0.00985)
 #: ten mean free paths of air at 1 atm (m): in a narrower hole the gas slips along the wall
 NARROWEST_HOLE = 7e-7
 #: the spacing of the holes over the wavelength above which a solve warns
