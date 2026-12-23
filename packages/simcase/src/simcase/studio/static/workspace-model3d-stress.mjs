@@ -227,11 +227,12 @@ export function deformation(record){
  const scale=twoFigures(0.01*diag/umax);
  return {scale,text:`Deformation × ${scale.toLocaleString('en-US')}: the largest displacement, ${lengthText(umax)}, drawn as 1 % of the domain diagonal.`};
 }
-/** Per-triangle values as the view's per-vertex surface (each triangle its own three vertices). */
+/** Per-triangle values as the view's per-vertex surface (each triangle its own three vertices); on hexahedra a triangle
+ * has a value at each of its three corners. */
 function perTriangle(positions,rest,ix,values,counts){
- const n=ix.length/3,pos=new Float32Array(9*n),back=new Float32Array(9*n),idx=new Uint32Array(3*n),val=new Float32Array(3*n);
+ const n=ix.length/3,each=n>0&&values.length===3*n,pos=new Float32Array(9*n),back=new Float32Array(9*n),idx=new Uint32Array(3*n),val=new Float32Array(3*n);
  for(let t=0;t<n;t++)for(let j=0;j<3;j++){const v=ix[3*t+j],q=3*t+j;
-  for(let a=0;a<3;a++){pos[3*q+a]=positions[3*v+a];back[3*q+a]=rest[3*v+a];}idx[q]=q;val[q]=values[t];}
+  for(let a=0;a<3;a++){pos[3*q+a]=positions[3*v+a];back[3*q+a]=rest[3*v+a];}idx[q]=q;val[q]=each?values[q]:values[t];}
  return {positions:encode(pos),rest_positions:encode(back),indices:encode(idx),temperature:encode(val),counts:{...counts,vertices:3*n}};
 }
 /**
@@ -261,7 +262,7 @@ export function stressCut(answer){
  if(!answer.field||answer.field==='temperature')return answer;
  const values=decode(answer.values,Float32Array),{lo,hi}=range(values),unit=quantityOf(answer.field).unit;
  const out={...answer,temperature_min:{value:lo,unit},temperature_max:{value:hi,unit}};
- if(answer.location!=='triangles')return {...out,temperature:answer.values};
+ if(!['triangles','triangle_corners'].includes(answer.location))return {...out,temperature:answer.values};
  const p=decode(answer.positions,Float32Array),ex=perTriangle(p,p,decode(answer.indices,Uint32Array),values,answer.counts);
  return {...out,positions:ex.positions,indices:ex.indices,temperature:ex.temperature};
 }

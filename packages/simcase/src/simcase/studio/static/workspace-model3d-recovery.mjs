@@ -18,6 +18,7 @@ import {writeModel3dSession,readModel3dSession,isModel3dSession,sessionParts,RUN
  ELASTIC_RECORD,MODES_RECORD,CONTACT_RECORD,PLASTIC_RECORD,HYPER_RECORD,FRICTION_RECORD,DRIVEN_RECORD,INDUCTION_RECORD,PRESSURE_RECORD,
  AMODES_RECORD,MAGNETOSTATICS_RECORD,EDDY_RECORD,PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD,
  MOISTURE_RECORD,HYGROTHERMAL_RECORD,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY_RECORD} from './workspace-model3d-session.mjs';
+import {recordKind} from './workspace-model3d-cells.mjs';
 import {sessionJson,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
 
 /** The store keys of the 3D model's recovery records. */
@@ -51,7 +52,7 @@ export function valuesOnlyRecord(record){
  }
  const s=record?.surface,transient=record?.result===TRANSIENT_RECORD;
  if([ELASTIC_RECORD,MODES_RECORD,CONTACT_RECORD,PLASTIC_RECORD,HYPER_RECORD,FRICTION_RECORD,DRIVEN_RECORD,PRESSURE_RECORD,AMODES_RECORD,
-  MAGNETOSTATICS_RECORD,EDDY_RECORD,PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD,MOISTURE_RECORD,HYGROTHERMAL_RECORD,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY_RECORD].includes(record?.result)&&isObject(s)&&typeof s.positions==='string'&&typeof s.indices==='string')
+  MAGNETOSTATICS_RECORD,EDDY_RECORD,PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD,MOISTURE_RECORD,HYGROTHERMAL_RECORD,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY_RECORD].includes(recordKind(record?.result))&&isObject(s)&&typeof s.positions==='string'&&typeof s.indices==='string')
   return {result:record.result,run:record.run,document:record.document,document_sha256:record.document_sha256,values:record.values,mesh:record.mesh,
    maps:'not kept',counts:{surface_nodes:base64Bytes(s.positions)/12,surface_triangles:base64Bytes(s.indices)/12}};   // E1, M1, N1, W1, M2: no temperature
  if((record?.result!==RUN_RECORD&&!transient&&record?.result!==JOULE_RECORD&&record?.result!==STRESS_RECORD&&record?.result!==INDUCTION_RECORD)||!isObject(s)||typeof s.temperature!=='string'||typeof s.indices!=='string')throw new Error('Not a thermal-steady3d-run-v1 record with its map.');
