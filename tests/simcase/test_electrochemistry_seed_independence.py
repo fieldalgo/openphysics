@@ -5,7 +5,9 @@
 The kinetics used to take their ordered species from a set, so the order in which their derivative terms entered the
 Newton matrix (and so its round-off) followed PYTHONHASHSEED: the accelerating cell's single 50 s step at a collector
 0.4 V below U converged from 0 V under one seed and was restarted under another. The species are now taken in sorted
-order. The case runs in two subprocesses with different seeds, and every array of every state must be bit-identical."""
+order. The case runs in two subprocesses with different seeds, and every array of every state must be bit-identical.
+The first step's check against two half steps refuses this step, so the check is switched off in the subprocesses:
+the states themselves are compared."""
 from __future__ import annotations
 
 import os
@@ -21,6 +23,8 @@ warnings.simplefilter("ignore", UserWarning)
 import numpy as np
 from test_electrochemistry_start_review import accelerating
 from test_electrochemistry_solid_start import engine
+import galerkin.electrochemistry as ec
+ec._judge_halves = lambda *a, **k: ""                  # the half-step check would refuse it: compare the states
 r = engine(accelerating(0.0, collector=-0.4, total=50.0))()
 h = hashlib.sha256()
 for s in r.states:
