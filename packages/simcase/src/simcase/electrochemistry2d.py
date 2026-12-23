@@ -359,14 +359,42 @@ def _check_boundaries(doc, h, p, path, name, tertiary, transport):
                 "not fixed", f"{path}.electrodes", "E-KEY-MISSING")
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
+    curves, named = _named_curves(h, owner)
     for side in [*exterior_sides(h)[1], *tags]:
-        if side not in owner:
-            where = f"physics.{name}.electrodes.{side}"
-            found = Diagnostic("I-DEFAULT-BOUNDARY", where,
-                               f"boundary {side!r} has no condition: it is insulated (no current and no species "
-                               "flux); name it in a boundary map to give it one")
-            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
-                doc.diagnostics.append(found)
+        if side in owner:
+            continue
+        mine = curves(side)
+        if mine and mine <= named:          # every curve of it is under a named selection: it has its conditions
+            continue
+        part = bool(mine & named)
+        where = f"physics.{name}.electrodes.{side}"
+        found = Diagnostic("I-DEFAULT-BOUNDARY", where,
+                           (f"part of boundary {side!r} has no condition: that part is insulated" if part else
+                            f"boundary {side!r} has no condition: it is insulated") +
+                           " (no current and no species flux); name it in a boundary map to give it one")
+        if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+            doc.diagnostics.append(found)
+
+
+def _named_curves(h, owner):
+    """``(curves_of, named)``: the exterior curves of a side or tag, and those under a boundary the maps name (a side,
+    a tag or a boundary selection). A document without a version 1 complex has no curves to compare (every side is
+    then judged by its name, as before)."""
+    if not getattr(h, "is_version_1", False):
+        return (lambda side: set()), set()
+    rc = h.complex()
+    exterior = set(rc.exterior_curves())
+    by_tag = {}
+    for i in exterior:
+        by_tag.setdefault(rc.curves[i].tag, set()).add(i)
+    named = set()
+    for tag in owner:
+        chosen = rc.selections.get(tag)
+        if chosen is not None and chosen[0] == "boundary":
+            named |= set(chosen[1]) & exterior
+        else:
+            named |= by_tag.get(tag, set())
+    return (lambda side: by_tag.get(side, set())), named
 
 
 def _check_regions(p, path, regions, tertiary):
