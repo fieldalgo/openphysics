@@ -872,6 +872,7 @@ class Mesh:
         renumber[[index[b] for b in keep]] = np.arange(len(keep))
         out.regions, out.bodies = renumber[self.regions[cells_kept]], keep
         out.source, out.whole, out.bonded = self.source[used], used, self.bonded
+        out.whole_cells = np.flatnonzero(cells_kept)           # each kept tetrahedron's number in the whole mesh
         pair = lambda tag: tuple(tag[1:].split("|", 1)) if tag.startswith("~") else None
         inside = lambda tag: pair(tag) is not None and all(b in keep for b in pair(tag))
         out.sides = {b: {t: number[tri] for t, tri in self.sides.get(b, {}).items()} for b in keep}
