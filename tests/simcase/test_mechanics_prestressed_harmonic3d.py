@@ -380,6 +380,38 @@ def test_notes_and_warnings_name_the_group_once():
     assert heat and all(p.startswith(P0 + ".static_load.") for p in heat) and len(set(paths)) == len(paths)
 
 
+# ----------------------------------------------------------------------------- supports by component
+
+def test_supports_by_component_equal_the_words_they_spell_out():
+    """Added after the registration, when the modes documents took them: both solves, bit for bit, and the summary's echo."""
+    zero = lambda axes: {c: "0 mm" for c in axes}
+    words = shaken(P.bar(2e7, order=1, length=40, supports={"z0": "fixed", "z1": "roller"},
+                         static={"z0": "fixed", "left": "roller"}, poisson=0.3), [500])
+    comps = copy.deepcopy(words)
+    p = comps["physics"]["bar"]
+    del p["supports"], p["prestress_supports"]
+    p["prescribed_displacement"] = {"z0": zero("xyz"), "z1": zero("z")}
+    p["prestress_displacement"] = {"z0": zero("xyz"), "left": zero("x")}
+    a, b = solved(words), solved(comps)
+    left, right = a.arrays(), b.arrays()
+    assert left.keys() == right.keys() and all(np.array_equal(left[k], right[k]) for k in left)
+    s = b.summary()
+    assert s["supports"] == {} and set(s["prescribed_displacement"]) == {"z0", "z1"} and set(s["prestress_displacement"]) == {"z0", "left"}
+    assert set(s["frequencies"][0]["reaction_force_by_support"]) == {"z0", "z1"} and "prestress_displacement" not in a.summary()
+    found = P.warnings(b.doc)
+    assert [(c, w) for c, w, _r in found] == [("W-PRESTRESS-SUPPORT-RELEASED", P0 + ".prestress_displacement")]
+
+
+def test_a_roller_against_a_component_is_compared_on_the_mesh():
+    data = shaken(P.bar(2e7, order=1, length=40, supports={"z0": "fixed"}, static={"z0": "fixed", "left": "roller"}), [500])
+    data["physics"]["bar"]["prescribed_displacement"] = {"left": {"y": "0 mm"}}
+    document = Document.from_dict(copy.deepcopy(data))
+    document.validate()
+    assert P.warnings(document) == []
+    (found,) = P.warnings(solved(data).doc)
+    assert found[:2] == ("W-PRESTRESS-SUPPORT-RELEASED", P0 + ".prestress_supports")
+
+
 # ----------------------------------------------------------------------------- refusals
 
 @pytest.fixture
@@ -416,7 +448,14 @@ REFUSALS = {
         ("traction", {"z1": ["0 Pa", "0 Pa", "1 Pa"]}), ("gauge_pressure", {"z1": "1 Pa"}),
         ("body_force_density", ["0 N/m^3"] * 3), ("stress_free_temperature", "300 K"), ("mode_count", 3),
         ("modal_damping_ratio", 0.01), ("excitation_direction", [0, 0, 1]), ("angular_velocity", "1 rad/s"),
-        ("prescribed_displacement", {"z0": {"x": "0 mm"}}), ("youngs_modulus", "1 GPa"))},
+        ("youngs_modulus", "1 GPa"))},
+    "a face held by a word and by component": (edit(prescribed_displacement={"z0": {"x": "0 mm"}}), "E-CONTRACT",
+                                               P0 + ".prescribed_displacement.z0"),
+    "a support that moves": (edit(supports={"z0": "fixed"}, prescribed_displacement={"z1": {"x": "1 mm"}}), "E-DOMAIN",
+                             P0 + ".prescribed_displacement.z1.x"),
+    "empty static components": (edit(prestress_displacement={}), "E-KEY-MISSING", P0 + ".prestress_displacement"),
+    "a shaft that slides": (edit(supports=None, prescribed_displacement={z: {"x": "0 mm", "y": "0 mm"} for z in ("z0", "z1")}),
+                            "E-CONTRACT", P0 + ".prescribed_displacement"),
     "a temperature that shakes": (edit(H[len(P0) + 1:], prescribed_temperature={"z0": "300 K"}), "E-CONTRACT",
                                   H + ".prescribed_temperature"),
     "an absolute static pressure": (edit("static_load", absolute_pressure={"z1": "1 Pa"}), "E-ABSOLUTE-AS-LOAD",
