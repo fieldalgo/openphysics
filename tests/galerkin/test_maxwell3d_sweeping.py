@@ -214,8 +214,12 @@ def _blocked_guide():
     block = (k >= 5) & (k < 7) & ~((i >= 2) & (i < 4) & (j == 1))
     used, tets = np.unique(guide.tets[~block], return_inverse=True)
     mesh = Mesh3D(guide.nodes[used], tets.reshape(-1, 4))
-    faces = mesh.boundary_faces()
-    port = np.all(mesh.nodes[faces][:, :, 2] < 1e-12, axis=1)
+    faces, owner = sweeping._exterior(mesh.tets)
+    corners = mesh.nodes[faces]
+    normal = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    inward = np.einsum("fd,fd->f", normal, mesh.nodes[mesh.tets[owner]].mean(axis=1) - corners[:, 0]) > 0
+    faces[inward] = faces[inward][:, [0, 2, 1]]
+    port = np.all(corners[:, :, 2] < 1e-12, axis=1)
     return Mesh3D(mesh.nodes, mesh.tets, tagged_faces={"z0": faces[port], "wall": faces[~port]})
 
 
