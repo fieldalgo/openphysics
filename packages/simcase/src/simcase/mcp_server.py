@@ -62,7 +62,7 @@ def example_names() -> list[str]:
 
 
 def tool_specs() -> list[dict]:
-    """The eight tools: name, description, JSON input schema and behaviour hints."""
+    """The nine tools: name, description, JSON input schema and behaviour hints."""
     def tool(name, description, properties, required, read_only):
         return {"name": name, "description": description,
                 "inputSchema": {"type": "object", "properties": properties, "required": required,
@@ -113,6 +113,18 @@ def tool_specs() -> list[dict]:
                            "description": "JSON file of requests (as in results.derived) relative to the root"},
               "json": _flag("print the values as JSON (--json)")},
              ["result", "requests"], False),
+        tool("simcase_material",
+             "Print the saved result of a 3D homogenization document as a materials entry of another document, or "
+             "write a copy of a document with it added (simcase material). Exit code 0 success, 2 a cell that gives "
+             "no such material or unreadable input. into, name and out go together.",
+             {"result": {"type": "string", "description": "results folder relative to the workspace root"},
+              "into": {"type": ["string", "null"], "default": None,
+                       "description": "the document to copy with the material added (--into); default none: print"},
+              "name": {"type": ["string", "null"], "default": None,
+                       "description": "the material's name in that document (--name)"},
+              "out": {"type": ["string", "null"], "default": None,
+                      "description": "the new document file relative to the workspace root (--out)"}},
+             ["result"], False),
         tool("simcase_optimize",
              "Run a design optimization spec (simcase optimize): document parameters as bounded variables, "
              "summary values as objective and constraints. The spec's model path is relative to the spec. "
@@ -236,6 +248,25 @@ class Workspace:
         dash = lambda text: "./" + text if text.startswith("-") else text   # noqa: E731
         return [dash(arguments["result"]), dash(arguments["requests"])]
 
+    def material_arguments(self, arguments) -> list[str]:
+        """The results folder of ``simcase_material``, and the document and new file it may name."""
+        folder = self._inside(arguments["result"], "result")
+        if not folder.is_dir():
+            raise Refusal(f"result {arguments['result']!r} is not a folder in the workspace root {self.root}")
+        for name in ("summary.json", "fields.npz"):              # a link in the folder could lead out
+            self._inside((Path(arguments["result"]) / name).as_posix(), f"result file {name}")
+        extra = []
+        if arguments.get("into") is not None:
+            extra.append(f"--into={self.model_argument(arguments['into'], 'into')}")
+        if arguments.get("name") is not None:
+            if "\x00" in arguments["name"]:
+                raise Refusal("name contains a NUL byte")
+            extra.append(f"--name={arguments['name']}")
+        if arguments.get("out") is not None:
+            extra.append(f"--out={self.out_argument(arguments['out'])}")
+        result = arguments["result"]
+        return [*extra, "./" + result if result.startswith("-") else result]
+
     def spec_argument(self, value) -> str:
         """Check an optimization spec and the model file it names, which must be in the root too."""
         argument = self.model_argument(value, "spec")
@@ -285,6 +316,8 @@ class Workspace:
             return ["example", example], self.timeout
         if name == "simcase_derive":
             return ["derive", *flag("json", "--json"), *self.derive_arguments(arguments)], self.run_timeout
+        if name == "simcase_material":
+            return ["material", *self.material_arguments(arguments)], self.timeout
         if name == "simcase_optimize":
             spec = self.spec_argument(arguments["spec"])
             out = arguments.get("out")
