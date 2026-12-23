@@ -123,6 +123,10 @@ def sway_frame(document, fields, result):
     return {"buckling load of a column": float(fields["load_factor"][0])}          # and here 1 kN on each column
 
 
+def l_frame(document, fields, result):
+    return {"buckling load, pulled": float(fields["load_factor"][0])}              # the document's load is 1 N
+
+
 #: document: (its values, {value: (published, unit, bound)}, change to its fine mesh or None, seconds as shipped).
 #: A bound is a share of the published value, or a number with the unit if it is a string.
 CASES = {
@@ -144,6 +148,7 @@ CASES = {
                                     "load on the foot": (24233.24, "N", 0.001)}, None, 1),
     "hinged_column": (hinged_column, {"buckling load": (38.553, "lbf", 0.001)}, None, 1),
     "sway_frame": (sway_frame, {"buckling load of a column": (199.204, "kN", 0.005)}, None, 1),
+    "l_frame": (l_frame, {"buckling load, pulled": (1.088, "N", 0.02)}, None, 1),
 }
 
 
