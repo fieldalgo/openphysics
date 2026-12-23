@@ -24,6 +24,7 @@ P2 triangle (its vertices and edge midpoints), integrated exactly.
 
 See docs/packages/galerkin/level_set.md. NumPy and SciPy only.
 """
+import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -51,7 +52,9 @@ _THICKNESS = 1.5                  # eps = 1.5 h
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"surface_tension_sign": 1.0, "delta_scale": 1.0, "crank_nicolson": True, "redistance_shift": 0.0,
           "semi_implicit_sign": 1.0, "reused_single_solve": False, "preserve_interface": True,
-          "indicator_on_p2": False, "closest_fallback_all": False, "normal_floor": True, "exact_curvature": None}
+          "indicator_on_p2": False, "closest_fallback_all": False, "normal_floor": True, "exact_curvature": None,
+          "slip_coefficient_scale": 1.0, "slip_on_normal": False, "wall_velocity_sign": 1.0,
+          "marangoni_sign": 1.0}
 
 #: a private one-shot hook for restartable drivers: set "previous_velocity" to the (N+E, 2) velocity one step before
 #: the next call's initial_velocity, and that call continues with BDF2 from its first step (instead of backward Euler),
@@ -630,6 +633,61 @@ class _TwoPhase(_ns_common.NavierStokes):
         return (np.array(sorted(fixed[0]), dtype=int), np.array(sorted(fixed[1]), dtype=int),
                 (fixed[0], fixed[1]))
 
+    def navier_walls(self, navier, wall_velocity):
+        """Store each Navier-slip tag's edges (a, b, midpoint dofs), its tangential component and slip length."""
+        self.navier = []
+        for tag, length in navier.items():
+            edges = self.tag_edges(tag, "navier_slip")
+            ends = self.mesh.nodes[edges]
+            d = ends[:, 1] - ends[:, 0]
+            normal = 0 if np.all(np.abs(d[:, 0]) <= 1e-12*np.abs(d).max()) else 1
+            tangential = normal if INJECT["slip_on_normal"] else 1 - normal
+            dofs = np.array([[a, b, self._edge_dof(a, b)] for a, b in edges.tolist()], dtype=int)
+            self.navier.append((dofs, np.linalg.norm(d, axis=1), tangential, float(length),
+                                INJECT["wall_velocity_sign"]*float(wall_velocity.get(tag, 0.0))))
+
+    def navier_terms(self, phi, mu_in, mu_out, eps):
+        """The matrix and load of sum over Navier walls of int mu(phi)/l_s (u_t - U_t) v_t ds (3-point Gauss per edge,
+        the P2 edge basis; mu from the smoothed Heaviside of phi on the edge)."""
+        s_ = np.array([0.5 - np.sqrt(0.15), 0.5, 0.5 + np.sqrt(0.15)])
+        w_ = np.array([5.0, 8.0, 5.0])/18.0
+        N = np.stack([(1 - s_)*(1 - 2*s_), s_*(2*s_ - 1), 4*s_*(1 - s_)], axis=1)          # (3 points, 3 dofs)
+        rows, cols, vals = [], [], []
+        load = np.zeros(2*self.n2)
+        for dofs, lengths, comp, ls_, U in self.navier:
+            phi_q = phi[dofs] @ N.T                                                         # (E, 3)
+            heavy = heaviside(phi_q, eps)[0]
+            beta = INJECT["slip_coefficient_scale"]*(mu_out + (mu_in - mu_out)*(1 - heavy))/ls_
+            wq = beta*lengths[:, None]*w_[None]                                              # (E, 3)
+            local = np.einsum("eq,qi,qj->eij", wq, N, N)
+            g = dofs + comp*self.n2
+            rows.append(np.repeat(g, 3, axis=1).ravel())
+            cols.append(np.tile(g, (1, 3)).ravel())
+            vals.append(local.ravel())
+            if U:
+                load += np.bincount(g.ravel(), weights=(U*np.einsum("eq,qi->ei", wq, N)).ravel(),
+                                    minlength=2*self.n2)
+        matrix = sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
+                               shape=(2*self.n2, 2*self.n2))
+        return matrix, load
+
+    def marangoni_load(self, space, phi, sigma_q, eps, delta_q, normal_q):
+        """The split surface-tension load of a variable sigma (T, Q): the band mean sigma_bar through the balanced
+        load, the rest through the Laplace–Beltrami form, which adds no net force. Returns (load, sigma_bar)."""
+        g = np.linalg.norm(space.gradient_at_quadrature(phi), axis=2)
+        w = space.weights*delta_q*g
+        if not np.any(w > 0):
+            return np.zeros(2*self.n2), 0.0
+        sigma_bar = float(np.sum(w*sigma_q)/np.sum(w))
+        rest = INJECT["marangoni_sign"]*(sigma_q - sigma_bar)
+        load = self.balanced_load(space, phi, sigma_bar, eps)
+        cells = space.space.cells
+        for d in range(2):
+            proj = np.stack([(1.0 if d == c else 0.0) - normal_q[..., d]*normal_q[..., c] for c in range(2)], axis=-1)
+            local = np.einsum("tq,tqc,tqic->ti", -space.weights*delta_q*rest, proj, space.gradients)
+            load += np.bincount((cells + d*self.n2).ravel(), weights=local.ravel(), minlength=2*self.n2)
+        return load, sigma_bar
+
     # The element integrals below are batched matrix products over the quadrature points (the same sums as the
     # einsum forms of galerkin's Navier–Stokes system, in a faster order).
     def set_phase(self, rho_q, mu_q):
@@ -789,12 +847,59 @@ class _TwoPhase(_ns_common.NavierStokes):
         return max(float(np.max(np.abs(r))) if len(r) else 0.0 for r in parts)/bound
 
 
+def _navier_options(navier_slip, wall_velocity, slip_walls, prescribed_velocity):
+    """(slip lengths, wall velocities) checked, or None."""
+    if navier_slip is None:
+        if wall_velocity is not None:
+            raise ValueError("wall_velocity needs navier_slip on the same tags")
+        return None
+    if not isinstance(navier_slip, Mapping) or not navier_slip:
+        raise ValueError("navier_slip must map slip-wall tags to slip lengths (m)")
+    slips = set(slip_walls or ())
+    prescribed = set(prescribed_velocity or {})
+    lengths = {}
+    for tag, value in navier_slip.items():
+        if tag not in slips or tag in prescribed:
+            raise ValueError(f"navier_slip tag {tag!r} must be a slip_walls tag and not a prescribed_velocity tag")
+        lengths[tag] = _positive(value, f"navier_slip[{tag!r}]")
+    velocities = {}
+    if wall_velocity is not None:
+        if not isinstance(wall_velocity, Mapping):
+            raise ValueError("wall_velocity must map navier_slip tags to tangential speeds (m/s)")
+        for tag, value in wall_velocity.items():
+            if tag not in lengths:
+                raise ValueError(f"wall_velocity tag {tag!r} needs a navier_slip length")
+            v = float(value) if np.ndim(value) == 0 and np.isreal(value) else np.nan
+            if not np.isfinite(v):
+                raise ValueError(f"wall_velocity[{tag!r}] must be a finite real speed (m/s)")
+            velocities[tag] = v
+    return lengths, velocities
+
+
+def _marangoni_options(derivative, reference, temperature):
+    """(d sigma/dT, reference temperature, temperature callback) checked, or None."""
+    given = [x is not None for x in (derivative, reference, temperature)]
+    if not any(given):
+        return None
+    if not all(given):
+        raise ValueError("surface_tension_temperature_derivative, reference_temperature and temperature go together")
+    if not callable(temperature):
+        raise ValueError("temperature must be a callback (x, y, t) -> K")
+    d = float(derivative) if np.ndim(derivative) == 0 and np.isreal(derivative) else np.nan
+    if not np.isfinite(d):
+        raise ValueError("surface_tension_temperature_derivative must be a finite real number (N/(m K))")
+    t_ref = _positive(reference, "reference_temperature")
+    return d, t_ref, temperature
+
+
 def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic_viscosity, surface_tension,
                          gravitational_acceleration=None, prescribed_velocity=None, slip_walls=None,
                          initial_velocity=None, reinitialization_interval=1,
                          area_correction=False, surface_tension_scheme="explicit", redistancing="geometric",
                          newton_jacobian="exact", surface_tension_force="laplace_beltrami",
-                         redistance_when="always") -> TwoPhaseFlowResult:
+                         redistance_when="always", navier_slip=None, wall_velocity=None,
+                         surface_tension_temperature_derivative=None, reference_temperature=None,
+                         temperature=None) -> TwoPhaseFlowResult:
     """Two-phase incompressible flow with a level-set interface and surface tension, in SI; returns a
     TwoPhaseFlowResult.
 
@@ -823,12 +928,24 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     newton_jacobian: "exact" (a new Jacobian every Newton solve; the default) or "reused" (one factorization per step
         at the step's first iterate, Newton corrections with it, a fresh factorization if a correction does not reduce
         the residual tenfold); both stop at the same residual within the same 10 solves.
+    navier_slip: {slip-wall tag: slip length l_s in m, > 0}: the wall keeps zero normal velocity and gains the shear
+        stress mu(phi)/l_s (u_t - U_t) on its tangential velocity (Navier slip; mu the smoothed viscosity at the wall).
+        wall_velocity: {navier_slip tag: U_t in m/s}, the wall's tangential speed (default 0).
+    surface_tension_temperature_derivative, reference_temperature, temperature: Marangoni flow with a prescribed
+        temperature. sigma(T) = surface_tension + d sigma/dT (T - reference_temperature), with temperature a callback
+        (x, y, t) -> K read at each step's new time. The load is split: the band mean of sigma through the balanced
+        force, the rest through the Laplace–Beltrami form (which carries the tangential Marangoni stress and adds no
+        net force). A step where sigma <= 0 in the band raises ValueError.
+    navier_slip, wall_velocity and the Marangoni options need surface_tension_force="balanced" and
+    redistancing="p2_closest".
     Raises TwoPhaseFlowConvergenceError when a step's Newton iteration does not reach 1e-10 in 10 solves.
     """
     _refuse(time=time, initial_level_set=initial_level_set, mass_density=mass_density,
             dynamic_viscosity=dynamic_viscosity, surface_tension=surface_tension,
             gravitational_acceleration=gravitational_acceleration, prescribed_velocity=prescribed_velocity,
-            initial_velocity=initial_velocity)
+            initial_velocity=initial_velocity, navier_slip=navier_slip, wall_velocity=wall_velocity,
+            surface_tension_temperature_derivative=surface_tension_temperature_derivative,
+            reference_temperature=reference_temperature, temperature=temperature)
     t, dt = _times(time)
     rho_in, rho_out = _pair(mass_density, "mass_density")
     mu_in, mu_out = _pair(dynamic_viscosity, "dynamic_viscosity")
@@ -844,6 +961,11 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     jacobian = _choice(newton_jacobian, "newton_jacobian", _NEWTON_JACOBIANS)
     force = _choice(surface_tension_force, "surface_tension_force", _SURFACE_TENSION_FORCES)
     when = _choice(redistance_when, "redistance_when", _REDISTANCE_WHEN)
+    navier = _navier_options(navier_slip, wall_velocity, slip_walls, prescribed_velocity)
+    marangoni = _marangoni_options(surface_tension_temperature_derivative, reference_temperature, temperature)
+    if (navier or marangoni) and (force != "balanced" or method != "p2_closest"):
+        raise ValueError("navier_slip, wall_velocity and the Marangoni options need surface_tension_force="
+                         "\"balanced\" and redistancing=\"p2_closest\"")
     if prescribed_velocity is not None and not isinstance(prescribed_velocity, Mapping):
         raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
     if slip_walls is not None and (isinstance(slip_walls, str) or not isinstance(slip_walls, Sequence)):
@@ -855,6 +977,11 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
                          "refine the mesh")
     phi = _initial_level_set(space, initial_level_set)
     flow = _TwoPhase(mesh, prescribed_velocity, slip_walls)
+    if navier:
+        flow.navier_walls(*navier)
+        if min(navier[0].values()) < 0.1*space.h:
+            warnings.warn(f"a navier_slip length below h/10 = {0.1*space.h:.3g} m is not resolved by the mesh",
+                          RuntimeWarning, stacklevel=2)
     n2 = space.n2
     if initial_velocity is None:
         u0 = np.zeros((n2, 2))
@@ -902,12 +1029,26 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         grad = space.gradient_at_quadrature(phi)
         norm = np.linalg.norm(grad, axis=2)
         normal = grad/np.maximum(norm, np.finfo(float).tiny)[..., None]
-        if force == "balanced":
+        sigma_step = sigma
+        if marangoni:
+            d_sigma, t_ref, temp = marangoni
+            pts = space.points
+            T_q = np.asarray(temp(pts[..., 0], pts[..., 1], float(t[step])), dtype=float)
+            sigma_q = sigma + d_sigma*(T_q - t_ref)
+            if np.any(sigma_q[delta > 0] <= 0):
+                raise ValueError(f"time step {step}: the surface tension sigma(T) is <= 0 in the interface band")
+            surface, sigma_step = flow.marangoni_load(space, phi, sigma_q, eps, delta, normal)
+            load = flow.loads(rho_q, g, 0.0, delta, normal) + surface
+        elif force == "balanced":
             load = flow.loads(rho_q, g, 0.0, delta, normal) + flow.balanced_load(space, phi, sigma, eps)
         else:
             load = flow.loads(rho_q, g, sigma, delta, normal)
-        if scheme == "semi_implicit" and sigma:
-            implicit = flow.surface_matrix(INJECT["semi_implicit_sign"]*dt*sigma, delta, normal)
+        if navier:
+            slip_matrix, slip_load = flow.navier_terms(phi, mu_in, mu_out, eps)
+            flow.A = flow.A + slip_matrix
+            load = load + slip_load
+        if scheme == "semi_implicit" and sigma_step:
+            implicit = flow.surface_matrix(INJECT["semi_implicit_sign"]*dt*sigma_step, delta, normal)
             flow.A = flow.A + implicit                    # + dt sigma S u in the system ...
             load = load + implicit @ u_star               # ... - dt sigma S u* moved to the right side
         if fresh:
