@@ -1032,6 +1032,10 @@
   "tests/simcase/test_studio_physics2d_semiconductor.py::test_w_the_mos_body_contact_under_its_rounding_bound_is_marked": 0.1,
   "tests/simcase/test_topology3d.py::test_t2_the_bar_s_closed_form_optimum": 11.4,
   "tests/simcase/test_topology3d.py::test_t3_the_cantilever_keeps_its_volume_and_never_stiffens_back": 10.2,
-  "tests/simcase/test_units_closure.py::test_p2_11_result_names_and_units_over_every_example": 195.2
+  "tests/simcase/test_units_closure.py::test_p2_11_result_names_and_units_over_every_example": 195.2,
+  "tests/simcase/test_surface_crack_life.py::test_a_path_out_of_the_box_and_loads_that_close_the_crack_are_refused": 0.0,
+  "tests/simcase/test_surface_crack_life.py::test_the_log_the_summary_and_the_files": 0.1,
+  "tests/simcase/test_surface_crack_life.py::test_the_table_begins_with_the_front_of_the_run": 54.9,
+  "tests/simcase/test_surface_crack_life.py::test_the_toughness_may_be_reached_at_the_surface_first": 0.0
  }
 }
