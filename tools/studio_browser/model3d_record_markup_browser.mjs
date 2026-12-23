@@ -14,9 +14,11 @@
 //  S3c every leaf field of the record (arrays of more than 8 items and their parents' long strings as one
 //      field each) set to a marked string <i data-injected="PATH"></i>, ten runs per session: with each run
 //      shown, and Compare of each run against the next, 0 elements [data-injected] are created.
+//  S3d the run record of every other kind in studio_session_fixtures, with a marked string for its two mesh counts: with the
+//      run shown, 0 elements [data-injected], and the Mesh line reads NaN.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {mkdir, readdir, readFile, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
@@ -116,6 +118,19 @@ try {
     }
     const elements = [...new Set(made)];
     record('S3c', elements.length === 0, {fields: paths.length, elements, pageErrors: errors});
+  }
+  {
+    const folder = join(ROOT, 'tests/simcase/studio_session_fixtures'), rows = [];
+    for (const file of (await readdir(folder)).filter(f => /^model3d-.+-run-record\.json$/.test(f)).sort()) {
+      const run = JSON.parse(await readFile(join(folder, file), 'utf8')), doc = JSON.parse(writeModel3dSession(run.document, null, [run]));
+      for (const field of ['nodes', 'tetrahedra']) doc.runs[0].mesh[field] = `<i data-injected="${field}"></i>`;
+      const {page, ctx} = await open(browser);
+      await openSession(page, JSON.stringify(doc)); await showRun(page, 1);
+      const made = await page.$$eval('[data-injected]', x => x.length), text = await page.textContent('#inspector');
+      rows.push({file, made, ok: made === 0 && /Mesh: NaN nodes, NaN tetrahedra/.test(text)});
+      await ctx.close();
+    }
+    record('S3d', rows.length > 0 && rows.every(r => r.ok), {of: rows.length, failed: rows.filter(r => !r.ok)});
   }
 } finally {
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
