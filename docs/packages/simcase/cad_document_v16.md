@@ -11,7 +11,7 @@ planned) and the import preview (section 10, planned, Q11). Second-order element
 the parts that section names. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
-The tracks of section 13 implement it, and
+The parts of section 13 implement it, and
 the acceptance cases are registered apart from them (section 12). The user decided Q3, Q5 and Q9 on 2026-12-22
 (stay within the pinned kernel), Q10, Q13 and Q14, and the coordinator Q1, Q2, Q4, Q4a, Q6 to Q8, Q11 and Q12
 (section 14). A later change may amend this page. The amending change must edit this
@@ -151,7 +151,7 @@ solid carries the same five keys, all `null`.
 | `free_edges` | for an `open_solid`, the number of edges used by one face only; `null` for a surface model |
 | `largest_gap_mm` | for an `open_solid`: the distance from a free edge to another is the largest, along the first, of its distance to the second; each free edge's nearest is the one at the smallest such distance, and the key is the largest of those distances over the free edges. Where a loop has no pairs (a missing face), each of its edges' nearest is another edge of the same loop, so the value measures the hole's span, not a gap that sewing could close; `null` for a surface model |
 | `loops` | for an `open_solid`, the free edges joined through their shared vertices, one entry per connected set, each `{"edges", "length_mm", "planar"}`, `planar` when the set lies within 1e-6 of its size of its best-fit (Newell) plane; `null` for a surface model |
-| `repairable_at_mm` | for an `open_solid`, an **estimate** of the `gap_mm` of section 5.1 at which sewing would close the shell: when every free edge is the nearest of its nearest free edge and the two run alongside each other (their distance at most half the shorter one's length), the largest such distance, rounded up to the next multiple of 1e-6 mm (never below it), since the kernel pairs edges by its own distance, which can be a few units in the last place wider than the worker's (on track E's tilted lid the distance 0.05000000000000071 mm sews at 0.050001 mm and not at 0.05); else `null` (such as a missing face). The worker does not sew to find it; `null` for a surface model |
+| `repairable_at_mm` | for an `open_solid`, an **estimate** of the `gap_mm` of section 5.1 at which sewing would close the shell: when every free edge is the nearest of its nearest free edge and the two run alongside each other (their distance at most half the shorter one's length), the largest such distance, rounded up to the next multiple of 1e-6 mm (never below it), since the kernel pairs edges by its own distance, which can be a few units in the last place wider than the worker's (on a registered tilted lid the distance 0.05000000000000071 mm sews at 0.050001 mm and not at 0.05); else `null` (such as a missing face). The worker does not sew to find it; `null` for a surface model |
 
 The worker computes the measures in its own pass over the reader's open body (Q2). `open_kind` is read
 from the file's own entities, not from the warnings: the kernel's `imported_as_surfaces` and `open_body`
@@ -170,17 +170,13 @@ hand-over is for an `open_solid` only: a `surface_model` declares no solid, so i
 with `open` whatever follows, and no `repair` is offered for it. A face set with no shell at all is a
 `surface_model`.
 
-**A closed solid refused for its gaps (draft).** A closed solid that version 7's import repair (0.001 mm)
-leaves failing only the kernel's tests of gaps and tolerances (the tolerance-bound and gap tests of edges and
-vertices; track F names their numbers from the kernel's check) is handed to a `repair` the same way: where
-the first command after the `import` that names its body is a `repair`, the import's `invalid` refusal is
-deferred and the `repair` closes the body or is refused with its own reason. No test is relaxed: the
-repaired body passes the kernel's whole check (with section 5.1's excuse, Q14, where the repair sewed), or
-the refusal is the import's own `invalid`, as without the `repair`. A solid that also fails another test
-(a self-intersection, a cusp, a face of no area) is refused `invalid` on import as before. Without a
-`repair`, nothing changes, byte for byte. The listing calls such a solid repairable, with the gap, only
-when the worker measured that gap (track E's NIST FTC-11 AP242 edition 2: gaps of 0.0025 to 0.00375 mm,
-closed by a repair at 0.01 mm).
+**A closed solid refused for its gaps (draft).** Not built in this version: such a solid stays refused
+`invalid`. The intended rule: a closed solid that version 7's import repair (0.001 mm) leaves failing only the
+kernel's tests of gaps and tolerances is handed to a `repair` that follows its `import`, as an open solid is;
+the `repair` closes it, passing the kernel's whole check, or is refused with its own reason. No test is
+relaxed, and without a `repair` nothing changes. Measured on NIST FTC-11 (AP242 edition 2): gaps of 0.0025 to
+0.00375 mm; a `repair` at 0.01 mm or 0.004 mm is refused with `CAD_WORKER` `history`, because the kernel's
+repair gives no exact face history.
 
 **Faces that share an edge with a solid.** Where the reader gives no solid at all (version 7's `empty`)
 and the file's faces have edges each used by three or more faces, the faces could not be split into shells,
@@ -262,13 +258,13 @@ the worker knows and is refused with `CAD_WORKER` (it does not happen with the p
 
 Not read: levels (the directory entry's level number and 406 form 3 lists), so a body's layer is `null`.
 A 104 conic arc of form 0 (a general conic) is restated by the worker as the conic it is before the kernel
-reads the file **(the worker's preprocessing, track F)**.
+reads the file **(the worker's preprocessing)**.
 
 **References.** For a solid (186), `item` is the solid's directory entry (DE) number and a face is
 referenced as `<body>/<import>/face/<n>`, n the DE number of its face entity (510), the decision on Q1. The
 kernel restates the solids in DE order and each solid's faces in the order of its shells (the outer shell,
 then the voids), leaving out a face it cannot read with the warning "face <DE>: not read", which the worker
-counts; track F's test fixes this order (each face's centroid lies on its 510's surface, whatever order the
+counts; a worker test fixes this order (each face's centroid lies on its 510's surface, whatever order the
 file lists the faces in), and the worker pairs the 186 solids with the restated ones in that order, which a
 round trip of a hand-written assembly (402, 308) of several solids fixes. For a shell sewn from 144 and 143 surfaces, which faces fall into which shell is
 not given by the restatement: `item` and n are the numbers of the restated exchange, and the listing marks
@@ -297,7 +293,7 @@ millimetres and warns). For STEP the pinned kernel keeps no record of it, so the
 
 ### 4.7 Units, unreadable solids and a worker that stops
 
-Track I's import checks (on the worker of stage 8 and Studio) add these names.
+The import checks of the worker and Studio add these names.
 
 **The unit of a STEP solid.** The worker reads each solid's length unit from the file itself, each
 representation with its own unit, and the listing's `unit` (section 4.6) gives it for STEP too: `null` where
@@ -450,7 +446,7 @@ grew above the imported body's largest must be an edge the kernel reports it sew
 faces, at the nearest reported point among pairs of the same faces) or an end vertex of one, within 4.1
 times that edge's gap (a vertex: the largest gap of its sewn edges), and the imported body must not fail
 tests #5, #6, #59 or #82 itself. The factor
-follows track F's measurements: a sewn straight edge carried 2.83 times its gap, a sewn curved edge 4.00 to
+follows measurements: a sewn straight edge carried 2.83 times its gap, a sewn curved edge 4.00 to
 4.006 times. Each entry of `bodies[i].repairs` says what was excused: `tolerance_excused` (true when the
 check passed only by this excuse) and `largest_tolerance_mm` (the largest tolerance of an edge or vertex the
 `repair` sewed; `null` when it sewed none). A body with such tolerances is exact only to them: later
@@ -530,14 +526,14 @@ worker's, on the kernel's public face classification, adjacency and tangency (`f
 its face deletion; the kernel's own fillet records (`rounds`) cover only fillets it built itself, so they
 are not used. Not found in this version: holes and fillets on spline faces (which have no analytic
 surface), variable-radius fillets, bosses, ribs and slots. Features that meet are not separated: a hole
-that meets a fillet is two groups. The tolerances (Q4a, the coordinator's decision of 2026-12-22 on track
-B's measurements on the NIST MBE PMI test parts): tangent edges there measure at most 0.390 degrees and
+that meets a fillet is two groups. The tolerances (Q4a, the coordinator's decision of 2026-12-22 on
+measurements on the NIST MBE PMI test parts): tangent edges there measure at most 0.390 degrees and
 other edges at least 1.625 degrees, so 0.5 degrees separates them; the wall's normals decide hole or boss
 where `classify_point` alone took 12 to 100 ms a call and read the outer wall of a ring part as a hole.
 
 **Sizes.** `holes_mm`, `fillets_mm` and `chamfers_mm` are absolute sizes and are not tied to a mesh size, so
 the document and its mesh keys do not depend on a mesh setting. Studio may propose each size from the mesh
-size (by default 0.05 h, track C's measurement); the document stores the size the user applies, as an
+size (by default 0.05 h, a measured value); the document stores the size the user applies, as an
 absolute size.
 
 **The sizes a body has (draft).** Studio's defeature editor shows, before the user picks sizes, which
@@ -608,7 +604,7 @@ on every replay. An enclosure takes a material and conditions like any body.
 
 **Pieces.** One command makes one body. Where `subtract` leaves the enclosure in several pieces (a plate
 whose long edges lie on a cylinder's side, with margin 0: four lumps meeting only along those edges, as
-track F measured), it is refused with `CAD_ENCLOSURE` `pieces`, `params` `{"count", "bodies"}` (the number
+measured), it is refused with `CAD_ENCLOSURE` `pieces`, `params` `{"count", "bodies"}` (the number
 of pieces and the bodies of `around`), and the message asks for a margin above 0.
 
 Faces: the outer faces have the enclosure's own sources: `<enclosure>/x_low`, `x_high`, `y_low`, `y_high`,
@@ -708,7 +704,7 @@ one) stay refused as in version 6. A mesh with such a piece settles within 16 ro
 |---|---|---|
 | `repair` `gap_mm` | at most 1 mm | `CAD_RANGE` |
 | `repair` `short_edge_mm`, `sliver_mm` | at most the body's tolerance (Q3) | `CAD_REPAIR` `unsupported` |
-| faces one `defeature` removes | 500 (measured by track B: a plate with 500 holes defeatures in under a second) | `CAD_DEFEATURE` `too_many` |
+| faces one `defeature` removes | 500 (measured: a plate with 500 holes defeatures in under a second) | `CAD_DEFEATURE` `too_many` |
 | face references in one `defeature`'s `keep` | 128; one face of a group keeps the whole group | `CAD_SCHEMA` |
 | a `defeature` with none of the three sizes | refused | `CAD_SCHEMA` at `/commands/<i>` |
 | bodies an `enclosure` is built around | 64 (version 13's instances) | `CAD_SCHEMA` |
@@ -729,7 +725,7 @@ one) stay refused as in version 6. A mesh with such a piece settles within 16 ro
 | `defeature` | `delete_faces` (gap closed by extending neighbours) | yes; recognition by the worker (Q4) with the kernel's `tangent_joins` (Q4a) |
 | merging faces | internal only | no: not in this version (Q5) |
 | `enclosure` | box, cylinder and sphere builders; Boolean cut | yes |
-| `cavity` | the body's shells; a solid from an inner shell | yes (track B: one void gives two shells and one region of exact volume, valid, and reads back from STEP) |
+| `cavity` | the body's shells; a solid from an inner shell | yes (measured: one void gives two shells and one region of exact volume, valid, and reads back from STEP) |
 | shared faces | `imprint` (as the PLC does today) | yes |
 
 The [support page](cad_support.md) gains a table for stage 8, filled from the registered cases when they
@@ -823,10 +819,10 @@ with its implementation; the worker does not implement it yet.
 
 ## 12. Registered cases
 
-The acceptance track registers the cases of stage 8 before implementation, against this page, in a corpus
-of its own. Each case names its independent reference (an exact volume, area or count from the file's
-construction, or a closed form for the analysis after clean-up). Proposed families, to be fixed by the
-acceptance track:
+The acceptance cases of stage 8 are registered before implementation, against this page, in a corpus of
+their own. Each case names its independent reference (an exact volume, area or count from the file's
+construction, or a closed form for the analysis after clean-up). Proposed families, to be fixed with the
+cases:
 
 - **IA**: STEP assemblies: instance and part definition counts, placements against the file's transforms
   composed independently, names and colours, a mirrored placement refused, a file over the limits refused;
@@ -841,14 +837,14 @@ acceptance track:
 
 ## 13. Who changes what
 
-| Track | Changes |
+| Part | Changes |
 |---|---|
-| A — contract and readers | this page and its Korean counterpart; the readers (JS, Rust, Python) for version 16, the new keys and features, and the upgrade |
-| B — worker | the import tree, names and colours; the open-shell diagnostics; `repair`, `defeature`, `enclosure`, `cavity`; protocol 11; the measurements of section 7 |
-| C — server | the protocol 11 check; meshing of region bodies and shared faces; the limits |
-| D — Studio | the import dialog for assemblies and open solids; the clean-up and region features' forms, their replies and notices |
-| E — acceptance | the corpus of section 12 |
-| F — survey | IGES coverage (section 4.6) and the test that fixes the restatement order |
+| Contract and readers | this page and its Korean counterpart; the readers (JS, Rust, Python) for version 16, the new keys and features, and the upgrade |
+| Worker | the import tree, names and colours; the open-shell diagnostics; `repair`, `defeature`, `enclosure`, `cavity`; protocol 11; the measurements of section 7 |
+| Server | the protocol 11 check; meshing of region bodies and shared faces; the limits |
+| Studio | the import dialog for assemblies and open solids; the clean-up and region features' forms, their replies and notices |
+| Acceptance | the corpus of section 12 |
+| IGES survey | IGES coverage (section 4.6) and the test that fixes the restatement order |
 
 ## 14. Questions for review
 
@@ -863,7 +859,7 @@ Answered:
 - **Q7 (coordinator).** `cavity` takes one void by index; regions enclosed by several bodies come in a later
   version (section 6.2).
 - **Q8 (coordinator).** The record versions are unchanged (section 11).
-- **Q13 (user, 2026-12-22, on track F's measurements of public IGES files written by other systems).** In
+- **Q13 (user, 2026-12-22, on measurements of public IGES files written by other systems).** In
   this version the worker reads an IGES file at the resolution the file states and repairs no wider gap: a
   part that does not close there is refused as a wide gap is (section 4.6). Reading at a wider resolution
   that the user chooses (an import key such as `tolerance_mm`, at most 0.05 mm, the kernel's limit) is a
@@ -876,28 +872,28 @@ Answered:
   refused too, thin-film and gap elements being out of scope.
 - **Q9 (user, 2026-12-22).** Mid-surfaces, virtual topology beyond merging faces, and parametric links to
   other CAD systems are out of scope.
-- **Q1 (coordinator, on track F's survey).** IGES is read through the kernel's restatement as STEP; a solid
-  is named by its 186 DE number and its faces by their 510 DE numbers, in an order track F's test fixes;
+- **Q1 (coordinator, on a survey of the reader).** IGES is read through the kernel's restatement as STEP; a solid
+  is named by its 186 DE number and its faces by their 510 DE numbers, in an order a worker test fixes;
   compressed and binary files and a scale other than 1 are refused (section 4.6).
 - **Q4 (coordinator, 2026-12-22).** Holes, fillets and chamfers are found by the worker's rules on the
   kernel's face classification, with its public calls only; spline-face features, variable-radius fillets,
   bosses, ribs and slots are out of scope, and features that meet are separate groups. Studio proposes each
   size from the mesh size (by default 0.05 h); the document stores it as an absolute size (section 5.2).
-- **Q4a (coordinator, 2026-12-22, on track B's measurements).** Tangency is the kernel's `tangent_joins`
+- **Q4a (coordinator, 2026-12-22, on measurements).** Tangency is the kernel's `tangent_joins`
   within 0.5 degrees; a hole is told from a boss by the outward normals of its wall's mesh, with
   `classify_point` at the axis point halfway along the ring where they do not decide. All the groups are
   removed together; where the kernel refuses, every group that cannot be removed is reported in the
   `kernel` refusal (section 5.2).
-- **Q2 (coordinator, 2026-12-22, on track F's classification of the NIST MBE PMI test parts).** The
+- **Q2 (coordinator, 2026-12-22, on a classification of the NIST MBE PMI test parts).** The
   listing says of each solid that is not closed whether the file declares it a surface model or gives an
   open solid (`open_kind`); an open solid carries its free-edge count and largest gap, from the worker's
   own pass (section 4.4). The first part is checked on the NIST parts; open solids are checked only on
   hand-made test files, since those parts hold none.
-- **Q11 (coordinator, 2026-12-22, on track B's measurement).** The import preview is an optional key
+- **Q11 (coordinator, 2026-12-22, on a measurement).** The import preview is an optional key
   `"preview": true` of `--step-list` and `--iges-list`, off by default, not a request of its own: each
   solid then carries a coarse preview mesh and `open_edge_count` (section 10). Planned; a preview costs well
   under the listing's own time.
-- **Q14 (user, 2026-12-22, on track F's measurements).** The validity check of a `repair` excuses the
+- **Q14 (user, 2026-12-22, on measurements).** The validity check of a `repair` excuses the
   kernel's tolerance tests #5, #6, #59 and #82 where they fail only on the edges the `repair` sewed and
   their end vertices, with a tolerance at most 4.1 times the gap the kernel reports it closed there, and the
   reply reports it (`tolerance_excused`, `largest_tolerance_mm`); an earlier draft's bound by `gap_mm` is
@@ -979,7 +975,7 @@ fixture `tests/simcase/cad_v16_element_order.json` holds a document for each rea
 with the answer both sides give.
 
 **Planned, not promised** (the coordinator's order, Q16): after this section lands, the combinations come in
-this order, each once track C has solved it against a reference: material tables (E(T), α(T), and a table of
+this order, each once the server has solved it against a reference: material tables (E(T), α(T), and a table of
 the thermal conductivity when one exists) at order 2, then the run's steady heat on its own at order 2 (the
 heat run without a study, which takes no study key today), then a transient heat study, then the transfer between
 different meshes.
@@ -1014,7 +1010,7 @@ As version 11 section 9 on the ten-node mesh, with these changes:
   diagonal iteration, the heat solve's iteration and the factorization keep their caps. Since PyAMG is optional, the same document can be
   solved on one server and refused on another: the refusal says which preconditioner was used.
 - **Loads not yet checked by the engine.** The engine's order 2 path was checked under thermal strain only;
-  the pressure and force loads above are compared with an independent ten-node solve (track H) before their
+  the pressure and force loads above are compared with an independent ten-node solve before their
   cases are wired.
 
 ### 15.5 Results
@@ -1058,7 +1054,7 @@ to the bit:
   order, so every node's value sits on its own point; the Gmsh mesh export keeps the linear mesh. `surface` keeps the vertex values only (the surface, cuts and probes
   read the corner values, linear in each tetrahedron, as Studio's 3D path does at order 2).
 - **Checks.** The relations and thresholds of version 11 section 10 hold unchanged (10⁻⁹ of the force and
-  work scales). Track C measures the ratios on the registered order 2 cases before they are wired; if a
+  work scales). The ratios are measured on the registered order 2 cases before they are wired; if a
   ratio exceeds 10⁻⁹ there, the threshold comes back to the coordinator with the measurements, and it is
   not changed here.
 - **Summary.** The run's summary (`cadRecordSummary` and `cad_sweep.record_summary`) echoes `element_order`
@@ -1112,13 +1108,13 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
 
 ### 15.7 Who changes what
 
-| Track | Part |
+| Part | Changes |
 |---|---|
-| A | this section; readers: the key and its refusals in Studio, the worker's reader and Python, alike |
-| C | the lift, the solve, the record keys, the checks' measurements, the size estimate and memory model, `CAD_ELEMENT_ORDER` |
-| D | the study panel's setting, the notes on curved faces and element means, the estimate before a run |
-| E | the registered cases, before they run: closed forms the linear run misses (a bending strip, a cantilever), a heat-stress layered box, an assembly with a bonded and a separated contact |
-| H | the comparison with an independent code on the same ten-node mesh |
+| Contract and readers | this section; the readers: the key and its refusals in Studio, the worker's reader and Python, alike |
+| Server | the lift, the solve, the record keys, the checks' measurements, the size estimate and memory model, `CAD_ELEMENT_ORDER` |
+| Studio | the study panel's setting, the notes on curved faces and element means, the estimate before a run |
+| Acceptance | the registered cases, before they run: closed forms the linear run misses (a bending strip, a cantilever), a heat-stress layered box, an assembly with a bonded and a separated contact |
+| Independent comparison | the comparison with an independent code on the same ten-node mesh |
 
 ### 15.8 Questions for review
 
@@ -1128,7 +1124,7 @@ Answered by the coordinator:
   nodal or recovered peak is a later item (section 15.5).
 - **Q16 (refused combinations).** One reason per refusal, `heat_study`, then `tables`, then `meshes`, with
   shared fixtures; the planned order of section 15.3 (section 15.3).
-- **Thresholds.** The 10⁻⁹ thresholds stay; a ratio above them goes to the coordinator with track C's
+- **Thresholds.** The 10⁻⁹ thresholds stay; a ratio above them goes to the coordinator with the
   measurement (section 15.5).
 
 ## 16. Condition amounts on the mesh
