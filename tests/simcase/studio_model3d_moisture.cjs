@@ -44,7 +44,7 @@ test('the tree shows every value the file gives, and marks the refused one',()=>
  const rows=Object.fromEntries(V.waveRows(doc).map(r=>[r.key,r]));
  assert.equal(rows.wave.label,'Swelling stress (3D)');assert.equal(rows['wave:humidity:z1'].note,'z1 · 85 %');
  assert.equal(rows['wave:temperature'].note,'358 K · stress-free 448 K');assert.equal(rows['wave:axes:ply'].note,'ply · 1 (0, 1, 0), 2 (-1, 0, 0)');
- assert.match(rows['wave:material'].note,/copper impermeable, E 120 GPa, ν 0\.34 · cfrp D 1e-12 m\^2\/s, .*orthotropic, as the file has it/);
+ assert.match(rows['wave:material'].note,/copper impermeable, E 120 GPa, ν 0\.34 · cfrp D 1e-12 m\^2\/s, .*orthotropic/);
  assert.equal(rows['wave:study'].note,'3 · 0 to 48 h · longest step 1 h');assert.ok(Object.values(rows).every(r=>!r.problem));
  const marked=path=>V.waveRows(doc,{run:{ok:false,path}}).filter(r=>r.problem).map(r=>r.key);
  assert.deepEqual(marked('physics.m.prescribed_relative_humidity.z1'),['wave:humidity:z1']);
@@ -98,7 +98,7 @@ test('values, times, probe, comparison and the von Mises note',()=>{
 test('an orthotropic material is not a missing one on the two elastic pages, and its refusal is marked',()=>{
  const doc={materials:{cfrp:CFRP,steel:{}},physics:{heat:{type:'mechanics.thermoelastic3d',supports:{z0:'fixed'}}}};
  const material=(rows,key)=>rows.find(r=>r.key===key);
- let row=material(ST.stressRows(doc),'mech:material');assert.match(row.note,/not set for steel; cfrp: orthotropic, as the file has it$/);
+ let row=material(ST.stressRows(doc),'mech:material');assert.match(row.note,/not set for steel; cfrp: orthotropic$/);
  row=material(ST.stressRows(doc,{run:{ok:false,path:'materials.cfrp.orthotropic.poisson_ratio'}}),'mech:material');assert.ok(row.problem);
  const solid={...doc,physics:{load:{type:'mechanics.elasticity3d',supports:{z0:'fixed'}}}};
  row=material(T.solidRows(solid,{run:{ok:false,path:'physics.load.material_axes.ply'}}),'solid:material');assert.ok(row.problem);assert.match(row.note,/not set for steel; cfrp/);
