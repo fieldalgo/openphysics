@@ -185,6 +185,26 @@ def check_solver_size(doc, kind, unknowns, counted, steps=1):
     return memory_record(kind, solver, unknowns)
 
 
+def check_stretch(doc, kind, mesh):
+    """With an iterative solver, ``W-ITERATIVE-STRETCHED-CELLS`` when a tetrahedron of the solve mesh is stretched
+    beyond the engine's limit (the engine's own measure and words); returns the stretch, or None for direct."""
+    from physmat.units import Diagnostic
+    from galerkin.navier_stokes3d import STRETCH_LIMIT, cell_stretch
+    name, p, path = _entry(doc) if kind != TRANSIENT3D else (None, *_sole(doc))
+    solver = solver_of(p)
+    if solver == "direct":
+        return None
+    stretch = cell_stretch(mesh)
+    if stretch > STRETCH_LIMIT:
+        found = Diagnostic("W-ITERATIVE-STRETCHED-CELLS", path,
+                           f"the mesh has a tetrahedron whose longest edge is {stretch:.3g} times its shortest (above "
+                           f"{STRETCH_LIMIT:g}); the {solver} solver is not validated on stretched cells and may stop "
+                           'without converging. Use "solver": "direct", or a mesh without stretched cells')
+        if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+            doc.diagnostics.append(found)
+    return stretch
+
+
 def memory_record(kind, solver, unknowns):
     """What an iterative run prints and keeps: the memory estimate and what it was compared with (R5)."""
     estimate = unknowns * ITERATIVE_KIB_PER_UNKNOWN[kind] * 1024
@@ -612,7 +632,9 @@ def check_size(mesh, quadratic, doc=None):
             _refuse(f"mesh.element_size: {counted} = {unknowns:,} unknowns; the direct solve's limit is "
                     f"{MAXIMUM_UNKNOWNS:,}. Use a larger mesh.element_size.", "mesh.element_size", "E-MESH-COUNT")
         return None
-    return check_solver_size(doc, _entry(doc)[1]["type"], unknowns, counted)
+    record = check_solver_size(doc, _entry(doc)[1]["type"], unknowns, counted)
+    check_stretch(doc, _entry(doc)[1]["type"], mesh)
+    return record
 
 
 def prepare(doc, mesh, route, built):
