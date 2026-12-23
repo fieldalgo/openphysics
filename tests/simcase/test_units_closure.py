@@ -202,6 +202,7 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               # the fluid–structure documents: each side's connectivity and vertices in the whole mesh, the kept instants
               "fluid_triangles", "fluid_edges", "solid_triangles", "solid_edges", "fluid_node_map", "solid_node_map",
               "kept_time_index"}
+"interface_lower_edges", "interface_upper_edges"}      # mechanics.cohesive2d: node pairs of its interface
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 EXAMPLES = sorted((ROOT / "examples" / "simcase").glob("*.json"))

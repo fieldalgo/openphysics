@@ -171,8 +171,9 @@ def _run(args, doc) -> int:
             return 2
         stopped = partial.summary()["stopped"]
         print(f"error: {exc}", file=sys.stderr)
-        print(f"error: stopped at load factor {stopped['at_load_factor']['value']:.12g} (target "
-              f"{stopped['target']['value']:.12g}); the converged part is in {out}/", file=sys.stderr)
+        at, unit = ("control_displacement", " m") if "at_control_displacement" in stopped else ("load_factor", "")
+        print(f"error: stopped at {at.replace('_', ' ')} {stopped['at_' + at]['value']:.12g}{unit} (target "
+              f"{stopped['target']['value']:.12g}{unit}); the converged part is in {out}/", file=sys.stderr)
         return 2
     except JouleConvergenceError as exc:
         print(json.dumps(failure_evidence(exc, method=document_iteration_method(doc)), allow_nan=False), file=sys.stderr)
