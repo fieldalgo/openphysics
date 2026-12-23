@@ -368,10 +368,18 @@ alternates from step to step and the alternation grows: the face acceleration go
 1.39, … m/s² over the first steps at p = 1.
 - The transient coupling's energy defect is about 2e-3 of the start energy on E and does not fall with Δt (see
   [Transient coupling](#transient-coupling)).
-- Light, thin structures in a dense fluid (a large added-mass ratio) are the hard case. At a ratio of about 100 the
-  transient coupling fails at the default tolerance (M), and `restarts` does not cure it. A tighter
-  `relative_tolerance` (1e-9) or a smaller load converged in the cases tried; a smaller Δt did not (M at Δt = 0.002).
-  Start such a problem from rest, or with a small initial load, where possible.
+- Light, thin structures in a dense fluid (a large added-mass ratio) are the hard case. At a ratio of about 100,
+  with the default start, the transient coupling fails at the default tolerance (M), and `restarts` does not cure
+  it. Things that converged in the cases tried:
+  - `consistent_start=True`: M at Δt = 0.004, within 0.5 %;
+  - a tighter `relative_tolerance` (1e-9);
+  - a smaller load.
+- A smaller Δt (0.002) does not help M. With restarts, the safeguard's tenfold-growth trigger ends the run at its
+  first or second step, an iterate that the plain iteration recovers from. Without restarts
+  (`consistent_start=True`, `restarts=0`), the run reaches t = 0.296 s, and then the solid's Newton iteration
+  fails as the step-to-step alternation grows. An earlier version of this page counted that failure as the
+  coupling's added-mass limit; that was withdrawn on 2026-12-22. Start such a problem from rest, or with a small
+  initial load, where possible.
 - Use `coupling="iqn-ils"` (the default). Aitken relaxation needs about twice as many iterations on E (6.8 against
   3.4 per step) and the same result, and fails within three steps at an added-mass ratio of about 100 (M′). It is
   kept for comparison and for weakly coupled problems.
