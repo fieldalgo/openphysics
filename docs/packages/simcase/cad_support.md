@@ -5,7 +5,7 @@
 [Experimental workspace](workspace.md#dimensioned-cad-documents) · [CAD document version 9](cad_document_v9.md) · [Third-party components](../../third-party.md#source-built-executable)
 
 What Studio CAD builds and solves, with every limit and its default in one place: the readers and
-the worker (this section), and meshing, studies and runs (track C's sections). Each limit names the
+the worker (this section), and meshing, studies and runs (the server's sections). Each limit names the
 refusal a document or run that passes it receives; the contracts of versions 4 to 12 remain the
 normative text, and this page follows them.
 

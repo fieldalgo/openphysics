@@ -24,11 +24,11 @@ Each case is either **wired** or **registered**:
   or [`test_cad_face_tracking_corpus.py`](../../../tests/simcase/test_cad_face_tracking_corpus.py) (pytest).
   A wired case that needs the native CAD worker is skipped when
   `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass. The required CI job builds
-  the worker, so there these cases run. Studio reads CAD version 4 since track A1: the runner opens
+  the worker, so there these cases run. Studio now reads CAD version 4: the runner opens
   each fixture through the version 4 reader, as Studio opens a file, and reads conditions as
   version 3 lists through Studio's per-face view. The expected results did not change.
 - A **registered** case has not been run by anything. The Node runner reports it as
-  `todo`, not as a pass or a skip. The tracks that implement stage 2 wire it to their code.
+  `todo`, not as a pass or a skip. The stage 2 implementation wires it to its code.
 
 ## Acceptance criteria
 
@@ -206,7 +206,7 @@ Registered cases name what they wait for.
 
 ## Findings on main
 
-These observations come from writing the cases. They are inputs for the stage 2 tracks,
+These observations come from writing the cases. They are inputs for stage 2,
 not failures of the wired cases.
 
 - A pending condition cannot be discarded (T13). When its face was deleted and there
