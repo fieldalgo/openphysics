@@ -318,16 +318,37 @@ def test_the_energy_warning_names_d15_whose_pairs_lose_energy_at_the_rim():
     assert len(warned) == 1 and "above ENERGY_BALANCE_LEVEL = 0.001" in str(warned[0].message)
 
 
-def test_the_energy_warning_is_silent_on_a_closed_balance_and_on_a_body_at_rest():
+def test_the_energy_warning_is_silent_on_a_closed_balance():
     mesh = box_mesh(1.0, 0.1, 0.1, 20, 2, 2)
     v0 = np.zeros((mesh.num_nodes, 3))
     v0[:, 1] = np.sin(np.pi*mesh.nodes[:, 0])         # 1 m/s: strains of about 2e-4, above W's rounding
     r, warned = _caught(lambda: ed.solve_explicit_dynamics_3d(
         mesh, youngs_modulus=2e11, poisson_ratio=0.3, mass_density=7800.0, time=np.linspace(0.0, 2e-4, 5),
         initial_velocity=v0))
-    assert not warned
-    # at rest the error and the scale are rounding of the same size; the floor (a strain of 1e-7) keeps it silent
-    _, warned = _caught(lambda: ed.solve_explicit_dynamics_3d(
+    assert not warned and r.energy_balance_status == "judged"
+    assert r.largest_energy_balance_error <= 1e-3*r.energy_scale
+    assert r.largest_energy_balance_error >= np.max(np.abs(r.energy_balance_error))     # every step, not the outputs
+
+
+def test_a_body_at_rest_is_not_judged_and_says_so():
+    # at rest the error and the scale are rounding of the same size, below the rounding floor
+    mesh = box_mesh(1.0, 0.1, 0.1, 20, 2, 2)
+    r, warned = _caught(lambda: ed.solve_explicit_dynamics_3d(
         mesh, youngs_modulus=2e11, poisson_ratio=0.3, mass_density=7800.0, time=[0.0, 1e-4],
         initial_displacement=1e-30*np.ones((mesh.num_nodes, 3))))
-    assert not warned
+    assert not warned and r.energy_balance_status == "not judged: below rounding"
+
+
+def test_a_run_at_a_strain_of_1e_9_with_a_wrong_balance_is_judged_and_warns(monkeypatch):
+    # the rounding floor is far below a strain of 1e-9 (100 eps x the coordinates over the cell height): a ring-down
+    # at that strain is judged; its internal force is made 1 % too large, so its balance is wrong on purpose
+    internal = ed._Body.internal
+    monkeypatch.setattr(ed._Body, "internal", lambda self, u: (lambda f, w: (1.01*f, w))(*internal(self, u)))
+    mesh = box_mesh(1.0, 0.1, 0.1, 20, 2, 2)
+    c = np.sqrt(2e11/7800.0)
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[:, 1] = 1e-9*c*np.sin(np.pi*mesh.nodes[:, 0])
+    r, warned = _caught(lambda: ed.solve_explicit_dynamics_3d(
+        mesh, youngs_modulus=2e11, poisson_ratio=0.3, mass_density=7800.0, time=np.linspace(0.0, 2e-4, 5),
+        initial_velocity=v0))
+    assert r.energy_balance_status == "judged" and len(warned) == 1

@@ -73,7 +73,7 @@ DEFAULT_MAXIMUM_ELEMENT_STEPS = 10_000_000_000
 SECONDS_PER_ELEMENT_STEP = 1.4e-6
 #: the most values the stored outputs may hold: times x nodes x 12 (displacement, velocity, reaction, contact force)
 MAXIMUM_OUTPUT_VALUES = 50_000_000
-#: W-EXPLICIT-ENERGY-BALANCE: the largest |energy_balance_error| over the outputs above this fraction of the energy scale
+#: W-EXPLICIT-ENERGY-BALANCE: the largest |energy_balance_error| over the steps above this fraction of the energy scale
 #: (the engine's level for its EnergyBalanceWarning, taken from one place)
 ENERGY_LEVEL = ENERGY_BALANCE_LEVEL
 #: W-PENETRATION: the largest penetration above this fraction of the smallest edge of the contact faces
@@ -1186,8 +1186,8 @@ def engine_warnings(doc, caught, contact_tags, engine):
     """The engine's ContactResolutionWarning and ContactStepWarning as the kind's diagnostics, at the document's paths:
     W-CONTACT-RESOLUTION at the sphere's radius (none for a sphere the kind's W-CONTACT-SPHERE-SIZE already names:
     one warning per sphere), W-CONTACT-STEP at contact_penalty_factor or at the moving surface's displacement. The
-    engine's EnergyBalanceWarning is left to the kind's own W-EXPLICIT-ENERGY-BALANCE (the same ENERGY_BALANCE_LEVEL,
-    judged at the outputs). Any other warning is raised again as it came."""
+    engine's EnergyBalanceWarning becomes the kind's W-EXPLICIT-ENERGY-BALANCE, made from the same judgement (the
+    result's largest_energy_balance_error and energy_scale). Any other warning is raised again as it came."""
     from physmat.units import Diagnostic
     _name, p, path = _entry(doc)
     contact = p.get("contact") or {}
@@ -1228,7 +1228,7 @@ def engine_warnings(doc, caught, contact_tags, engine):
             else:
                 add("W-CONTACT-STEP", f"{path}.contact", words)
         elif issubclass(w.category, engine.EnergyBalanceWarning):
-            pass        # the kind names the balance itself, at the same level (W-EXPLICIT-ENERGY-BALANCE)
+            pass        # the kind names the engine's judgement itself (W-EXPLICIT-ENERGY-BALANCE): one warning per run
         else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
 
@@ -1393,28 +1393,27 @@ class ExplicitDynamics3DRunResult:
     def has_contact(self) -> bool:
         return bool(_entry(self.doc)[1].get("contact"))
 
+    # the engine's judgement of the balance, over every step it took (one rule for the engine and the kind)
     @property
     def plastic(self) -> bool:
         return is_plastic(_entry(self.doc)[1])
 
     @property
     def energy_scale(self) -> float:
-        """max over the outputs of K + W + E_c + |W_ext| + |W_s|, + D_p with plasticity (the engine books it)."""
-        s = self.solved
-        scale = (np.asarray(s.kinetic_energy) + np.asarray(s.strain_energy) + np.asarray(s.contact_energy)
-                 + np.abs(np.asarray(s.external_work)) + np.abs(np.asarray(s.rigid_surface_work)))
-        if self.plastic:
-            scale = scale + np.asarray(s.plastic_dissipated_energy)
-        return float(scale.max())
+        return float(self.solved.energy_scale)
 
     @property
     def energy_error(self) -> float:
-        return float(np.abs(np.asarray(self.solved.energy_balance_error)).max())
+        return float(self.solved.largest_energy_balance_error)
 
     @property
     def energy_ratio(self) -> float:
         scale = self.energy_scale
         return self.energy_error / scale if scale > 0 else 0.0
+
+    @property
+    def energy_judged(self) -> bool:
+        return self.solved.energy_balance_status == "judged"
 
     @property
     def penetration(self) -> float:
@@ -1437,13 +1436,12 @@ class ExplicitDynamics3DRunResult:
 
         def add(code, where, words):
             self.doc.diagnostics.append(Diagnostic(code, where, words))
-        if self.energy_ratio > ENERGY_LEVEL:
-            k = int(np.argmax(np.abs(np.asarray(self.solved.energy_balance_error))))
+        if self.energy_judged and self.energy_ratio > ENERGY_LEVEL:
             add("W-EXPLICIT-ENERGY-BALANCE", path,
-                f"the largest |energy_balance_error| is {self.energy_error:.6g} J at t = {float(self.time[k]):.6g} s, "
-                f"{self.energy_ratio:.3g} of the energy scale {self.energy_scale:.6g} J (the largest K + W + E_c + "
-                f"|W_ext| + |W_s|{' + D_p' if self.plastic else ''} over the outputs), above {ENERGY_LEVEL:g}, the "
-                "engine page's level for this kind")
+                f"the largest |energy_balance_error| over the steps is {self.energy_error:.6g} J at "
+                f"t = {float(self.solved.largest_energy_balance_error_time):.6g} s, {self.energy_ratio:.3g} of the "
+                f"energy scale {self.energy_scale:.6g} J (the largest K + W + E_c + |W_ext| + |W_s| over the steps), "
+                f"above {ENERGY_LEVEL:g}, the engine's ENERGY_BALANCE_LEVEL")
         ratio = self.penetration_ratio
         if ratio is not None and ratio > PENETRATION_FRACTION:
             add("W-PENETRATION", f"{path}.contact",
@@ -1532,7 +1530,7 @@ class ExplicitDynamics3DRunResult:
         result["interpolated_outputs"] = int(np.sum(np.asarray(s.interpolated)))
         result["energy"] = {"largest_balance_error": vo(self.energy_error, "energy_balance_error"),
                             "scale": vo(self.energy_scale, "kinetic_energy"), "ratio": self.energy_ratio,
-                            "level": ENERGY_LEVEL}
+                            "level": ENERGY_LEVEL, "status": self.solved.energy_balance_status}
         result["final_energy"] = {key: vo(float(np.asarray(getattr(s, key))[-1]), key) for key in
                                   ("kinetic_energy", "strain_energy", "external_work", "dissipated_energy",
                                    "contact_energy", "frictional_dissipated_energy", "rigid_surface_work",
