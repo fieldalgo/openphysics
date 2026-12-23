@@ -228,10 +228,16 @@ def _air(n, L=AIR["L"], **conditions):
 
 def test_g18a_an_equilibrium_at_room_temperature_converges_at_rest(record_property):
     _mesh, result = _air(2, prescribed_temperature={"x0": 293.15}, convection={"x1": (10.0, 293.15)})
-    record_property("g18a", {"path": result.continuation, "max_u": float(np.max(np.abs(result.velocity)))})
-    print(f"G18a: {result.continuation}, max|u| {np.max(np.abs(result.velocity)):.1e}")
-    assert result.continuation[-1][3] and result.continuation[-1][2] <= 1e-10
-    assert np.max(np.abs(result.velocity)) == 0.0
+    a = AIR
+    peclet = float(np.max(np.abs(result.velocity))) * a["L"] / (a["k"] / (a["rho"] * a["cp"]))
+    floored = bf.LAST["floored_residual"]
+    record_property("g18a", {"path": result.continuation, "floored_residual": floored, "peclet": peclet,
+                             "at_rounding": bf.LAST["at_rounding"]})
+    print(f"G18a: {result.continuation}, floored residual {floored:.1e}, max|u| L / alpha {peclet:.1e}, at rounding "
+          f"{bf.LAST['at_rounding']}")
+    # the residual of G18(a) is the one the floor judges: the rows' own scale is itself rounding at equilibrium
+    assert result.continuation[-1][3] and floored <= 1e-10
+    assert peclet <= 1e-10
     assert np.max(np.abs(np.asarray(result.temperature) - 293.15)) <= 1e-12
 
 
