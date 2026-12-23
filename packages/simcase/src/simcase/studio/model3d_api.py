@@ -1258,6 +1258,14 @@ def model3d_cad_materials(temperature_k: float = 300.0):
         raise HTTPException(422, str(exc)) from exc
 
 
+@router.get("/api/model3d/cad/worker")
+def model3d_cad_worker():
+    """The CAD worker Studio would run, without running it: found or not and where, the installed worker wheel's
+    and simcase's versions, and the protocols and kernel revision a reply must carry (cad_replay.worker_info)."""
+    from . import cad_replay
+    return exact_json(cad_replay.worker_info())
+
+
 @router.post("/api/model3d/cad/replay")
 async def model3d_cad_replay(request: Request):
     """A model replay, ``{doc}``; ``defeature_survey`` (a body ID) adds the body's holes, fillets and chamfers
