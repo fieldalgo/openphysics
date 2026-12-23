@@ -5,7 +5,8 @@
 // Setup of every row (a fresh tab each): card 1 at 40 µm opened from a session file with nine runs,
 // each a copy of the committed 40 µm record (tests/simcase/studio_session_fixtures/
 // model3d-run-record.json) with its surface padded by an extra key to about 1.86 MB, the session
-// about 16.7 MB (under 16 MiB); then Run, so Run 10 (a real run, shown) brings it over 16 MiB.
+// about 16.7 MB (under 16 MiB); then Run, so Run 10 (a real run, shown) brings it over 16 MiB, and browser
+// recovery's note on the maps it left out ("Browser recovery keeps Run 1's values, …") has been shown.
 // Pre-registered checks (fixed before the fix):
 //  B1a File › Save: the 16 MiB question reads "<model>: Session is <n> MB; the limit is 16 MiB. Keep the
 //      maps that fit and save Run 1 without its surface map? It keeps its temperatures, heat rates and
@@ -81,6 +82,9 @@ async function open(browser, {picker = null} = {}) {
   await page.waitForFunction(() => document.getElementById('mp-messages')?.dataset.m3State === 'checked' && document.querySelector('#m3-faces li'), null, {timeout: 60000});
   await page.click('#m3-run');
   await page.waitForFunction(() => (document.getElementById('mp-messages')?.textContent || '').includes('Run 10 complete') && document.getElementById('m3-result-canvas'), null, {timeout: 180000});
+  // browser recovery writes the session 0.7 s after Run 10 and, over 16 MiB, says once which maps it left out;
+  // a check starts after that, so the note cannot land on the message the check reads
+  await page.waitForFunction(() => window.__notices.some(t => t.startsWith('Browser recovery keeps ')), null, {timeout: 60000});
   await page.waitForTimeout(300);
   return {page, seen, ctx};
 }
