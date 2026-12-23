@@ -51,6 +51,7 @@ from fastapi.responses import JSONResponse
 from meshine import MeshSizeLimitError
 from simcase import DocumentError
 
+from . import run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
 from .child_end import stop
 
@@ -144,7 +145,7 @@ def child(module, doc, conn) -> None:
                 return
         conn.send(("meshed", {"triangles": count}))
         result = a.solve(document, meshed)
-        record = a.record(result)
+        record = run_warnings.add(a.record(result), run_warnings.of(result, document))
         if hasattr(a, "digests"):        # SHA-256 of the solve's full-precision arrays (the record stores float32)
             record["result_sha256"] = a.digests(result)
         conn.send(("done", {"record": record, "seconds": time.monotonic() - start}))
