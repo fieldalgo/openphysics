@@ -43,6 +43,8 @@ def kinds():
                            {**STEEL, "diffusion_coefficient": "1e-9 m^2/s", "saturated_moisture_concentration": "10 kg/m^3",
                             "hygroscopic_expansion_coefficient": "1e-4 m^3/kg"}, TIMES),
         "buckling3d": ({"body_force_density": ["-1e8 N/m^3", "0 N/m^3", "0 N/m^3"], "mode_count": 1}, STEEL, None),
+        "prestressed_modes3d": ({"body_force_density": ["1e6 N/m^3", "0 N/m^3", "0 N/m^3"], "mode_count": 1,
+                                 "element_order": 1}, DENSE, None),
         "harmonic3d": ({**PUSH, "frequency": "100 Hz"}, DENSE, None),
         "transient3d": (PUSH, DENSE, TIMES),
         "response_spectrum3d": ({**shake, "design_spectrum": spectrum, "combination": "srss"}, DENSE, None),
@@ -99,7 +101,7 @@ def test_a_body_held_on_its_base_does_not_warn(kind):
     assert found(solve(document(kind, support={"z0": "fixed"}))) == []
 
 
-@pytest.mark.parametrize("kind", ["thermoelastic3d", "buckling3d"])
+@pytest.mark.parametrize("kind", ["thermoelastic3d", "buckling3d", "prestressed_modes3d"])
 def test_ten_node_plates_warn_on_long_elements_only(kind):
     sides = {k: "fixed" for k in ("left", "right", "bottom", "top")}
     plate = dict(dims=(24, 24, 0.5), support=sides, element_order=2)

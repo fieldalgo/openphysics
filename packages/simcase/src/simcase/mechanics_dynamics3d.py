@@ -224,7 +224,7 @@ def _slots_random():
 def _slots_prestressed():
     p = "physics.*{" + PRESTRESSED + "}"
     # the loads, the heat and their refusals are the rows of mechanics.buckling3d
-    own = {"type", "element_order", "linear_expansion_coefficient", "plane", "prescribed_displacement",
+    own = {"type", "accept", "element_order", "linear_expansion_coefficient", "plane", "prescribed_displacement",
            "gravitational_acceleration", *MATERIAL_KEYS}
     old = "physics.*{" + m3.BUCKLING + "}."
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PRESTRESSED], "required": True}]
@@ -630,6 +630,7 @@ def _prepared_prestressed(doc, mesh, route, built):
     return quadratic, solve_mesh, kwargs, heat, supports, held_by
 
 
+@mesh3d_locking.reported
 def _solve_prestressed(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.prestressed_modes3d import solve_prestressed_modes_3d
     name, _p = doc.sole_physics()
@@ -637,6 +638,8 @@ def _solve_prestressed(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     quadratic, solve_mesh, kwargs, heat_inputs, supports, held_by = _prepared_prestressed(doc, mesh, route, built)
+    mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, kwargs["prescribed_displacement"],
+                        "use element_order 2" if quadratic is None else m3.THIN_PLATE)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     heat = None
