@@ -15,6 +15,8 @@ code that does not exist on the base (a new function or argument), so none can f
 V4's hashes were recorded on the base and hold there too.
 """
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 import scipy.sparse as sp
@@ -551,6 +553,22 @@ def test_v13_reported_a_law_range_ending_at_the_wall_temperatures(monkeypatch):
         outcome = f"raised: {error}"
     halved = sum(1 for x in found if x is not None)
     print(f"V13 (reported): range 240-960 K: {outcome}; {halved} of {len(found)} trial steps halved")
+
+
+def test_a_temperature_outside_its_data_is_said_with_laws_as_with_constants(monkeypatch):
+    # the coupled solution's heat with one node a tenth of the range below the cold wall; and the solution itself
+    mesh, data, _s = vcases.cavity_data(8, 1e4, 0.6)
+    assert not any("outside its data" in w for w in solve_buoyant_flow(mesh, **data).warnings)
+    original = bf._VariableCoupled.law_heat
+
+    def low(self, u, temperature):
+        heat = original(self, u, temperature)
+        changed = np.array(heat.temperature)
+        changed[self.free_t[0]] = changed.min() - 0.1 * np.ptp(changed)
+        return replace(heat, temperature=changed)
+    monkeypatch.setattr(bf._VariableCoupled, "law_heat", low)
+    said = [w for w in solve_buoyant_flow(mesh, **data).warnings if w.startswith("temperature outside its data: ")]
+    assert len(said) == 1 and "below the lowest prescribed or ambient temperature" in said[0]
 
 
 def test_v13_the_rayleigh_estimate_takes_the_laws_at_the_region_s_mean_temperature():

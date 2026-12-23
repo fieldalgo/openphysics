@@ -94,6 +94,7 @@ s["continuation"]                        # Newton이 거친 중력 단계
 | `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴: 자연 조건이 주는 온도를 가져오며 `reference_temperature`가 아님 |
 | `W-PRESCRIBED-FLOW` | 입구를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다름: 입구의 끝점이 벽이나 고체의 속도를 갖는데 요소가 너무 적어 메우지 못함(두 고체 사이의 덕트를 요소 하나가 가로지르면 3분의 1을 잃음); `mesh.element_size`를 줄이세요. 위치는 `physics.<n>.flow.prescribed_velocity.<이름>` |
 | `W-ENERGY-BALANCE` | 상대 에너지 수지가 1e-2를 넘음: 너무 거친 메시 |
+| `W-TEMPERATURE-OUTSIDE-DATA` | 열원이 허용하지 않는데 온도가 지정·주변 온도의 범위를 그 범위의 1 % 넘게 벗어남: 얇은 층을 풀지 못함(엔진의 경고) |
 | `I-LIBRARY-TEMPERATURE` | physmat의 상수 값이 기준 온도와 1 K 넘게 다른 온도의 값 |
 | `W-BUOYANT-ENGINE` | 첫 단어에 해당하는 코드가 없는 엔진의 그 밖의 경고: 내용은 메시지에 있고 `physics.<n>`에서 냄; 실행은 성공함 |
 | `E-CONTINUATION-STOPPED` | 어떤 경로도 전체 중력에 닿지 못함. 메시지가 도달한 g의 가장 큰 비율, 마지막 잔차, 유체 부분이 여럿이면 잔차가 가장 큰 부분을 알림; 오류에 `fraction`, `residual`, `steps`가 있음. 엔진의 마지막 반복값에서 지정 온도가 없는 유체 경계로 유체가 들어오면(`W-BACKFLOW-TEMPERATURE`의 규칙), 메시지가 그 경계를 가능성 높은 원인으로 알리고 걸음이나 반복을 늘리는 대신 그곳의 `prescribed_temperature`나 흐름 반전을 권함(열린 위쪽으로 들어오도록 뒤집은 관통 유동은 멈추고, 위쪽에 300 K를 주면 풀림). 결과는 쓰지 않음 |

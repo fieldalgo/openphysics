@@ -240,6 +240,19 @@ def test_k6_backflow_through_a_boundary_without_a_temperature_is_warned():
     assert any("'outer'" in d.message for d in result.warnings)
 
 
+def test_a_temperature_outside_its_data_is_a_diagnostic_and_no_python_warning_is_left():
+    # 1 mm elements: the P2 chip falls to 299.84 K below its 300 K inlet; at the example's own size it does not
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        coarse = run(with_(CHIP, lambda d: d["mesh"].update(element_size="1 mm")))
+        fine = run(CHIP)
+    found = [d for d in coarse.warnings if d.code == "W-TEMPERATURE-OUTSIDE-DATA"]
+    assert len(found) == 1 and found[0].path == "mesh.element_size"
+    assert f"falls to {coarse.heat.temperature.min():.6g} K" in found[0].message and coarse.heat.temperature.min() < 300
+    assert "W-TEMPERATURE-OUTSIDE-DATA" not in fine.summary()["warnings"]
+
+
 def test_a_coarse_3d_mesh_warns_that_the_energy_balance_is_off_and_the_2d_example_does_not():
     # the 1e-2 limit was fixed before this check; the 3D example at 1.6 mm (two elements across its 2 mm duct)
     # balances to 0.232 in K5's ladder

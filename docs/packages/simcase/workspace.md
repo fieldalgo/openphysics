@@ -2601,7 +2601,7 @@ transfer** opens the shipped chip in a water channel.
   temperature range and mean, the pressure drop, the outlet mixing-cup temperatures, the heat each solid gives the
   fluid and the largest cell Peclet number.
 - **Warnings.** The kind's warnings (`W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`, `W-ENERGY-BALANCE`,
-  `W-BACKFLOW-TEMPERATURE`) are listed above the values with their paths; the tree marks the row each path names,
+  `W-TEMPERATURE-OUTSIDE-DATA`, `W-BACKFLOW-TEMPERATURE`) are listed above the values with their paths; the tree marks the row each path names,
   and the warning's button selects that row.
 
 Checks: `tests/simcase/test_studio_physics2d_conjugate.py` (the route against `simcase.run`, every shown number
