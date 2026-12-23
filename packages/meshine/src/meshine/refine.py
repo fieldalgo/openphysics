@@ -81,13 +81,15 @@ from __future__ import annotations
 import itertools
 import math
 import reprlib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
+from types import MappingProxyType
 from typing import NamedTuple
 
 import numpy as np
 from scipy.spatial import Delaunay, cKDTree
 
 from ._canonical_delaunay import canonical_topology
+from ._periodic import Twin, check_pairs, pair_sides
 from .geometry import (
     Domain,
     MeshInputError,
@@ -149,7 +151,8 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
              size_factor: float = 0.6, max_rounds: int = 80, max_points: int | None = 300_000,
              smooth: int = 2, verbose: bool = False,
              candidate_order: str = "stable",
-             on_progress: Callable[[int, int], None] | None = None) -> TriMesh:
+             on_progress: Callable[[int, int], None] | None = None,
+             periodic: Sequence[tuple[str, str]] | None = None) -> TriMesh:
     """Mesh a ``Domain``.
 
     Parameters
@@ -186,6 +189,12 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
                       "legacy" (the default before) orders them with NumPy's quicksort, whose
                       order of equal radii follows the SIMD level NumPy sorts with;
                       "canonical" also normalizes the Delaunay topology and triangle order
+    periodic : optional pairs of boundary names, for example [("left", "right"), ("bottom", "top")].
+               The sides of a pair must be straight, unbroken and one the translation of the other;
+               they end with the same nodes, moved by that translation (equal doubles along a side
+               parallel to an axis). A vertex only one of them has is put on both. A pair that does
+               not fit raises MeshInputError naming the sides, before any meshing. None (the
+               default) leaves opposite sides independent.
 
     The numbers are Python or NumPy numbers, checked before the domain is built:
     ``0 <= min_angle < 34``, a finite ``size_factor > 0``, and integers
@@ -210,7 +219,12 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
     _count("generate", "smooth", smooth, 0)
     if min_angle >= 34:
         raise ValueError("min_angle above ~33 degrees cannot be guaranteed; use <= 33")
+    pairs = [] if periodic is None else check_pairs(periodic)
     pts, seg_list, regions = domain.build(boundary_names)
+    twins: dict[tuple[int, int], Twin] = {}       # segment of a paired side -> it and its image
+    if pairs:
+        pts, seg_list, twins = pair_sides(pts, seg_list, regions, pairs,
+                                          max(domain.merge_eps, domain.snap_eps) * domain.extent())
     if max_points is not None and len(pts) > max_points:       # before the corner analysis, the lattice splits and Qhull
         raise MeshSizeLimitError(f"more than {max_points} points; the input domain has {len(pts)}")
     P = pts.copy()
@@ -226,6 +240,8 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
     acute = {v: [c for c in cs if c.inside and c.width < theta] for v, cs in corners.items()}
     acute = {v: cs for v, cs in acute.items() if cs}
     apex_piece, unit = _treated_apices(P, corners, theta)    # piece key -> {treated apex: far end of its side}
+    if twins and unit:
+        apex_piece, unit = _treated_twins(P, corners, theta, twins)
     inserted: dict[tuple[int, int], int] = {}     # split segment -> its new vertex, not yet in the loops
 
     def add_points(new: np.ndarray, constrained: bool) -> list[int]:
@@ -240,7 +256,17 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
     def split(batch: list[Segment], at: list[np.ndarray] | None = None) -> list[int]:
         """Split each segment of ``batch`` (all distinct) at its split point, or at the given
         point, projected onto its curve, with one insertion for the whole batch. The new
-        vertices reach the region loops in ``update_loops``."""
+        vertices reach the region loops in ``update_loops``. The twin of a segment on a paired
+        side is split in the same batch, at the moved point; ``at`` names first sides only."""
+        linked: list[Twin] = []
+        if twins:
+            linked = list({id(twins[s.key]): twins[s.key] for s in batch if s.key in twins}.values())
+            given = {} if at is None else {s.key: q for s, q in zip(batch, at)}
+            batch = [s for s in batch if s.key not in twins] + [t.first for t in linked]
+            at = [given[s.key] if s.key in given else split_point(s) for s in batch]
+            batch += [t.second for t in linked]
+            at += [t.shift(q) for t, q in zip(linked, at[len(at) - len(linked):])]
+        halves: dict[tuple[int, int], list[Segment]] = {}
         points = np.array([split_point(s) for s in batch] if at is None else at)
         for k, s in enumerate(batch):
             if s.curve is not None:
@@ -253,9 +279,15 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
             for a, b in ((s.a, m), (m, s.b)):
                 child = Segment(a, b, s.curve, list(s.owners), s.name)
                 segs[child.key] = child
+                if linked:
+                    halves.setdefault(s.key, []).append(child)
                 kept = {v: u for v, u in tags.items() if v in (a, b)}
                 if kept:                            # a child keeps the apex tags it touches
                     apex_piece[child.key] = kept
+        for t in linked:
+            del twins[t.first.key], twins[t.second.key]
+            for one, two in zip(halves[t.first.key], halves[t.second.key]):
+                twins[one.key] = twins[two.key] = Twin(one, two, t.shift)
         return new
 
     def split_point(seg: Segment) -> np.ndarray:
@@ -281,10 +313,12 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
     # point; a side treated at both ends gets two, the farthest from seg.a first, so the
     # second one splits the piece (seg.a, m) the first one left
     for key, tags in list(apex_piece.items()):
+        if key not in segs or (key in twins and key == twins[key].second.key):
+            continue                                # split with the first side of its pair
         seg = segs[key]
         points = [_lattice_point(P[v], P[u], unit[v]) for v, u in tags.items()]
         for point in sorted(points, key=lambda q: -np.linalg.norm(q - P[seg.a])):
-            (m,) = split([seg], [point])
+            m = split([seg], [point])[0]
             seg = segs[(min(seg.a, m), max(seg.a, m))]
 
     tri = None
@@ -338,7 +372,7 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
         bad = (amin < theta) | too_big
         skinny = bad & ~too_big
         if acute and skinny.any():                  # rule 2: Shewchuk's terminator
-            bad[skinny] = ~_terminated(P, T[skinny], cc[skinny], *_first_pieces(P, acute, apex_piece))
+            bad[skinny] = ~_terminated(P, T[skinny], cc[skinny], *_first_pieces(P, acute, apex_piece, twins))
         if not bad.any():
             # nothing was inserted or split since this round's Delaunay: its triangulation
             # and classification are the final ones
@@ -653,8 +687,9 @@ def _length2(delta: np.ndarray) -> float:
     return math.hypot(float(delta[0]), float(delta[1]))
 
 
-def _treated_apices(P: np.ndarray, corners: dict[int, list[_Corner]], theta: float
-                    ) -> tuple[dict[tuple[int, int], dict[int, int]], dict[int, float]]:
+def _treated_apices(P: np.ndarray, corners: dict[int, list[_Corner]], theta: float,
+                    same: Mapping[int, set[int]] = MappingProxyType({}),
+                    images: Mapping[tuple[int, int], tuple[int, int]] = MappingProxyType({})) -> tuple[dict[tuple[int, int], dict[int, int]], dict[int, float]]:
     """The trigger of the small-angle rules: (apex tags, unit).
 
     A vertex is treated when one of its sharp corners is acute (opens into a region at
@@ -667,14 +702,19 @@ def _treated_apices(P: np.ndarray, corners: dict[int, list[_Corner]], theta: flo
     of the new paths. Each side of a sharp corner at a treated vertex v is tagged
     ``{segment key: {v: far end}}``, and ``unit[v]`` is the length of its shortest such
     side.
+
+    With paired sides, ``same`` gives the vertices a pair moves onto one another, which are
+    treated together with one unit, and ``images`` maps the ends (v, x) of a segment to those
+    of its twin, whose lattice vertex cuts it too. Both are empty otherwise.
     """
     sides = {v: sorted({x for c in cs for x in (c.u, c.w)}) for v, cs in corners.items()}
     unit: dict[int, float] = {}
 
     def first_piece(v: int, x: int) -> float:
         """Length of the piece at v of side v-x once the lattice of a treated x is in."""
-        if x in unit and v in sides[x]:
-            return float(_length2(_lattice_point(P[x], P[v], unit[x]) - P[v]))
+        for w, y in ((v, x), images.get((v, x), (v, x))):
+            if y in unit and w in sides[y]:
+                return float(_length2(_lattice_point(P[y], P[w], unit[y]) - P[w]))
         return float(_length2(P[x] - P[v]))
 
     while True:
@@ -689,12 +729,39 @@ def _treated_apices(P: np.ndarray, corners: dict[int, list[_Corner]], theta: flo
         if not new:
             break
         for v in new:
-            unit[v] = min(float(_length2(P[x] - P[v])) for x in sides[v])
+            group = [w for w in same.get(v, (v,)) if w in corners]
+            unit.update(dict.fromkeys(group, min(float(_length2(P[x] - P[w])) for w in group for x in sides[w])))
     unit = {v: unit[v] for v in corners if v in unit}           # in the order of the corners
     tags: dict[tuple[int, int], dict[int, int]] = {}
     for v in unit:
         for x in sides[v]:
             tags.setdefault((min(v, x), max(v, x)), {})[v] = x
+    return tags, unit
+
+
+def _treated_twins(P: np.ndarray, corners: dict[int, list[_Corner]], theta: float,
+                   twins: dict[tuple[int, int], Twin]
+                   ) -> tuple[dict[tuple[int, int], dict[int, int]], dict[int, float]]:
+    """``_treated_apices`` with paired sides: a side is also tagged as its twin is, so one split
+    point serves both."""
+    images: dict[tuple[int, int], tuple[int, int]] = {}
+    same: dict[int, set[int]] = {}                  # vertex -> the vertices that are one with it
+    pairs = list({id(t): t for t in twins.values()}.values())
+    for t in pairs:
+        one, two = (t.first.a, t.first.b), (t.second.a, t.second.b)
+        images.update({one: two, two: one, one[::-1]: two[::-1], two[::-1]: one[::-1]})
+        for a, b in ((t.first.a, t.second.a), (t.first.b, t.second.b)):
+            group = same.get(a, {a}) | same.get(b, {b})
+            same.update(dict.fromkeys(group, group))
+    tags, unit = _treated_apices(P, corners, theta, same, images)
+    for t in pairs:
+        ends = {t.first.a: t.second.a, t.first.b: t.second.b}
+        back = {b: a for a, b in ends.items()}
+        tag = {**tags.get(t.first.key, {}), **{back[v]: back[x] for v, x in tags.get(t.second.key, {}).items()}}
+        if tag:
+            tags[t.first.key], tags[t.second.key] = tag, {ends[v]: ends[x] for v, x in tag.items()}
+    for v in {v for ends in tags.values() for v in ends}:
+        unit[v] = min(unit[w] for w in same.get(v, {v}) if w in unit)
     return tags, unit
 
 
@@ -734,10 +801,12 @@ def _excuse_acute_corners(P: np.ndarray, T: np.ndarray, angles: np.ndarray, cent
 
 
 def _first_pieces(P: np.ndarray, acute: dict[int, list[_Corner]],
-                  apex_piece: dict[tuple[int, int], dict[int, int]]) -> tuple[np.ndarray, np.ndarray]:
+                  apex_piece: dict[tuple[int, int], dict[int, int]],
+                  twins: dict[tuple[int, int], Twin]) -> tuple[np.ndarray, np.ndarray]:
     """((K, 2) current subsegments at the apex of each acute corner, one per side, (K,) sin
     of half the angle between the two first pieces of their corner). The angle is measured
-    on the current pieces, not the input segments: a curved side turns as its piece shrinks."""
+    on the current pieces, not the input segments: a curved side turns as its piece shrinks.
+    The twin of a first piece on a paired side is listed too: splitting it splits the piece."""
     first = {(v, x): key for key, tags in apex_piece.items() for v, x in tags.items()}
     pieces, sines = [], []
     for v, cs in acute.items():
@@ -748,6 +817,11 @@ def _first_pieces(P: np.ndarray, acute: dict[int, list[_Corner]],
             half = 0.5 * math.acos(min(1.0, max(-1.0, cos)))
             pieces += [(v, a), (v, b)]
             sines += [math.sin(half)] * 2
+            for key in ((min(v, a), max(v, a)), (min(v, b), max(v, b))):
+                if key in twins:
+                    t = twins[key]
+                    pieces.append(t.second.key if key == t.first.key else t.first.key)
+                    sines.append(math.sin(half))
     return np.array(pieces, dtype=np.int64).reshape(-1, 2), np.array(sines)
 
 
