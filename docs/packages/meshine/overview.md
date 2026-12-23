@@ -105,7 +105,10 @@ interior nodes only where no incident triangle gets worse and the mesh stays
 conforming Delaunay. The result is a conforming Delaunay triangulation, with or
 without smoothing: every interior edge's two opposite angles sum to at most 180°,
 and every boundary or region-interface edge faces an angle of at most 90°, both up
-to a relative 1e-12 of the cotangents (rounding). Box-method (finite-volume)
+to a relative 1e-12 of the cotangents (rounding), and within the rounding of Qhull's
+own triangulation: with nearly cocircular points, or features below
+`QHULL_SAFE_FRACTION`, the unsmoothed triangulation can already break it, and the
+smoothing then makes no such edge worse. Box-method (finite-volume)
 schemes such as `galerkin.semiconductor` need this; a smoothing move that would
 break it is rejected, and smoothing never changes the node or triangle counts or
 the connectivity.
@@ -534,6 +537,17 @@ removing the new condition, or checking interior edges only, makes the check
 fail; and meshing takes at most 20 % longer. `galerkin.semiconductor` gives zero
 current at zero bias (6e-15 of the saturation current) and the resistor limit on
 meshine meshes (`tests/galerkin/test_semiconductor_meshine_mesh.py`).
+
+On two inputs of `tests/meshine/test_refine_cost.py` the condition is registered,
+not met, because Qhull's triangulation already breaks it before smoothing (recorded
+post hoc). The strip 0.2 / 0.06 has 639 interior edges at worst -1.3e-10 of the
+largest cotangent with `smooth=0` (nearly cocircular points) and 6 at -6.5e-12 after
+smoothing. The short side edge of 1.4e-7 has 2 interior edges at -0.11 with
+`smooth=0`, below `QHULL_SAFE_FRACTION`, and 2 at -0.037 after smoothing. For those
+two the test configuration checks the measured behaviour instead: the smoothing
+neither creates nor deepens a violation. An earlier form of the acceptance let an
+edge that was already bad by rounding get worse (-1.3e-10 to -0.094 on the strip);
+a test fails on it.
 
 `examples/meshine/compare_with_gmsh.py` draws the same rib waveguide meshed here and
 by Gmsh (through the `gmshio` package) side by side. Gmsh's Frontal-Delaunay
