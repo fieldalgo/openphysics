@@ -1,0 +1,114 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// Studio's parameter-fit page module (fit-model.mjs) without a server: G6 (English and Korean words, the fixed flags
+// and statuses in Hangul, the fit's free messages verbatim), G13 (the number formatter's exact strings), G7's band
+// rules on records built here, the spec as typed (S1) and the session's refusals. The checks on records the server
+// writes (G1, G2, G5, G7, G12a, G14) are in test_studio_fit.py through studio_fit_runner.mjs.
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const root='../../packages/simcase/src/simcase/studio/static/';
+let M;
+test.before(async()=>{M=await import(root+'fit-model.mjs');});
+const hangul=/[\uac00-\ud7a3]/;
+
+function record({status='converged',flags=[[],[]],band=true,conditional=[]}={}){
+ const p=(name,v,se,f)=>({name,path:`materials.m.${name}`,unit:'W/(m K)',value:v,value_si:v,text:`${v} W/(m K)`,
+  standard_error:se,standard_error_si:se,interval:se===null?null:[v-2*se,v+2*se],interval_si:se===null?null:[v-2*se,v+2*se],
+  at_bound:f.some(x=>/bound$/.test(x))?'upper':null,flags:f});
+ return {result:M.RECORD,run:'fit-test',kind:'thermal.steady2d',document:{physics:{h:{type:'thermal.steady2d'}}},spec:{parameters:[],data:{}},
+  csv_text:'name,value,unit,sigma\n',seconds:1.5,fit:{status,message:'scipy least_squares: `ftol` termination condition is satisfied.',
+   parameters:[p('k',1.997436479505506,0.004163464376465737,flags[0]),p('q',19957.99840974582,52.7,flags[1])],
+   residuals:[{name:'T0',result:'derived.T[0]',unit:'K',data:310,sigma:0.05,model:310.02,residual:0.4},
+              {name:'T1',result:'derived.T[1]',unit:'K',data:320,sigma:0.05,model:319.99,residual:-0.2}],
+   level:0.95,conditional_on:conditional,not_determined:[],correlation:[[1,0.5],[0.5,1]],strongly_correlated:[],
+   singular_values:[1,0.5],cost:0.1,dof:0,sigma:'absolute',scale:null,quantile:1.96,evaluations:9,starts:[],
+   jacobian:{scheme:'forward',step:1e-6,output_noise:1e-12,noise_source:'a direct solve',rule:'sqrt(output_noise)'}},
+  fitted_document:null,curve:{view:'rows',x:{label:'row',unit:null,values:[0,1]},rows_x:[0,1],model:{unit:'K',values:[310.02,319.99]},
+   at_rows:null,status,band:band?{half_width:[0.01,0.02],level:0.95,quantile:1.96,conditional_on:conditional,free:['k','q']}:null,
+   band_reason:band?null:'not_converged',si_units:{k:'W/(m K)',q:'W/m^2'},runs:0}};
+}
+
+test('G6: every page string has an English and a Korean entry; flags and statuses in Hangul',()=>{
+ assert.deepEqual(M.missingKeys('ko'),[]);
+ assert.deepEqual(Object.keys(M.STRINGS.ko).sort(),Object.keys(M.STRINGS.en).sort());
+ try{
+  M.setLanguage('ko');
+  for(const flag of M.FLAGS)assert.match(M.flagWords(flag),hangul,flag);
+  for(const s of M.STATUSES)assert.match(M.statusWords(s),hangul,s);
+  assert.match(M.flagWords('strongly correlated with q'),/^q.*[\uac00-\ud7a3]/);
+  const r=record(),s=M.statusOf(r);
+  assert.equal(s.message,r.fit.message);                      // free text verbatim, in English
+  assert.match(s.messageLabel,/영어 원문/);
+  assert.equal(M.flagWords('a flag this page does not know'),'a flag this page does not know');
+ }finally{M.setLanguage('en');}
+ assert.equal(M.flagWords('not determined'),'not determined');
+});
+
+test('G13: a value at one digit beyond the first two significant digits of its standard error',()=>{
+ const f=(v,se)=>M.formatValue(v,se).text;
+ assert.equal(f(1.997436479505506,0.004163464376465737),'1.99744');
+ assert.equal(f(0.004163464376465737,0.004163464376465737),'0.00416');
+ assert.equal(f(19957.99840974582,52.7),'19958.0');
+ assert.equal(f(19957.99840974582,5270),'19960');
+ assert.equal(f(2.5e-7,1.234e-9),'2.5000e-7');
+ assert.equal(f(312.31,null),'312.310');
+ for(const [v,se] of [[1.997436479505506,0.0041],[19957.99840974582,52.7],[2.5e-7,1.234e-9],[312.31,null]]){
+  assert.equal(M.formatValue(v,se).title,String(v));
+  assert.equal(M.formatValue(v,se,{fullPrecision:true}).text,String(v));
+ }
+ assert.equal(M.placeOf(0.001),-5);
+ assert.equal(M.placeOf(1000),1);
+ const rows=M.parameterRows(record());
+ assert.deepEqual(rows.map(r=>[r.value.text,r.standardError.text,r.interval.map(e=>e.text)]),
+  [['1.99744','0.00416',['1.98911','2.00576']],['19958.0','52.7',['19852.6','20063.4']]]);
+});
+
+test('G7: no band for a fit that did not converge, a parameter not determined or not within its bounds',()=>{
+ assert.equal(M.bandReason(record()),null);
+ assert.ok(M.plotOf(record()).band);
+ const stopped=record({status:'not_converged'});
+ assert.equal(M.bandReason(stopped).key,'band_none_not_converged');
+ assert.equal(M.plotOf(stopped).band,null);                  // S9: even with a band in the record
+ for(const flag of ['not determined','not determined within the bounds']){
+  const r=record({flags:[[flag],[]]});
+  assert.deepEqual(M.bandReason(r),{key:'band_none_not_determined',names:['k']});
+  assert.equal(M.plotOf(r).band,null);
+  assert.match(M.bandText(r),/No band: k/);
+ }
+ const bound=record({flags:[[],['at the upper bound']],conditional:['q']});
+ assert.match(M.bandText(bound),/conditional on q held at the bound/);
+ assert.equal(M.statusOf(record({status:'run_failed'})).messageLabel,'Error of the run (English, verbatim)');
+});
+
+test('G12a: the residuals drawn are data − model, not the fit\'s (model − data) / σ',()=>{
+ const p=M.plotOf(record());
+ assert.deepEqual(p.rows.map(r=>r.residual),[310-310.02,320-319.99]);
+ assert.ok(p.rows[0].residual<0);
+});
+
+test('G8 reader: the conditional flag is read from the entry alone (the fit\'s amendment 2 field)',()=>{
+ const r=record();
+ assert.equal(M.parameterRows(r)[0].conditional,null);       // nothing withheld: no flag
+ r.fit.parameters[0].conditional_on=['q'];r.fit.parameters[0].flags=['conditional on q'];
+ const row=M.parameterRows(r)[0];
+ assert.equal(row.conditional.text,'conditional on q');
+ assert.deepEqual(row.flags,[]);                              // shown beside the interval, not twice
+});
+
+test('S1: the spec carries every text as typed',()=>{
+ const spec=M.specOf({parameters:[{name:'k',path:'materials.m.k',lower:'0.5 W/(m K)',upper:'10 W/(m K)',start:'1.2345678 W/(m K)'}],result:'derived.T',level:'0.95',scheme:'central',starts:'2',maxEvaluations:''});
+ assert.deepEqual(spec,{parameters:[{name:'k',path:'materials.m.k',lower:'0.5 W/(m K)',upper:'10 W/(m K)',start:'1.2345678 W/(m K)'}],
+  data:{result:'derived.T'},level:0.95,jacobian:{scheme:'central'},starts:{count:2,seed:0}});
+});
+
+test('G5: a session keeps its records and refuses what is not one',()=>{
+ const r=record(),text=M.writeSession({document:r.document,spec:r.spec,csvText:'a,b\n',runs:[r]});
+ const back=M.readSession(text);
+ assert.equal(JSON.stringify(back.runs[0]),JSON.stringify(r));
+ assert.equal(back.csvText,'a,b\n');
+ const doc=JSON.parse(text);delete doc.csv_text;
+ assert.throws(()=>M.readSession(doc),/no CSV text/);       // S7
+ assert.throws(()=>M.readSession({...JSON.parse(text),version:2}),/version 2/);
+ assert.throws(()=>M.readSession({...JSON.parse(text),application:'physics2d'}),/not a parameter-fit session/);
+ assert.throws(()=>M.writeSession({document:r.document,runs:[r,r,r,r,r]}),/at most 4/);
+});

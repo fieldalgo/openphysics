@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenPhysics Studio · Parameter fit</title>
+<link rel="stylesheet" href="/fit-assets/fit.css"></head>
+<body>
+<header><strong>OpenPhysics <span>Studio</span></strong><span id="app-title" data-words="app">Parameter fit</span>
+ <label><span data-words="language">Language</span> <select id="language"><option value="en" lang="en">English</option><option value="ko" lang="ko">한국어</option></select></label></header>
+<p class="note" id="scope" data-words="scope"></p>
+<div class="actions" role="toolbar" aria-label="Fit commands">
+ <label><span data-words="example">Example</span> <select id="example"><option value="" data-words="choose">Choose…</option></select></label>
+ <button id="open-document" data-words="open_document">Open document</button><input id="document-file" type="file" accept=".json,application/json" hidden>
+ <button id="open-session" data-words="open_session">Open session</button><input id="session-file" type="file" accept=".json,application/json" hidden>
+ <button id="save-session" data-words="save_session" disabled>Save session</button>
+ <label><input type="checkbox" id="full-precision"> <span data-words="full_precision">Full precision</span></label>
+</div>
+<section id="refusal" role="alert" hidden></section>
+<main>
+ <section class="inputs" aria-labelledby="inputs-heading">
+  <h2 id="inputs-heading" data-words="parameters">Parameters</h2>
+  <div id="leaves" class="leaves"></div>
+  <h2 data-words="data">Data</h2>
+  <label class="wide"><span data-words="result_list">Summary list (data.result)</span> <input id="result-list" type="text" spellcheck="false"></label>
+  <label class="wide"><span data-words="csv">CSV</span><textarea id="csv" rows="8" spellcheck="false"></textarea></label>
+  <button id="open-csv" data-words="open_csv">Open CSV file</button><input id="csv-file" type="file" accept=".csv,text/csv" hidden>
+  <h2 data-words="settings">Settings</h2>
+  <div class="settings">
+   <label><span data-words="level">Level</span> <input id="level" type="text" inputmode="decimal" value="0.95"></label>
+   <label><span data-words="scheme">Finite differences</span> <select id="scheme"><option value="forward">forward</option><option value="central">central</option></select></label>
+   <label><span data-words="starts">Starts</span> <input id="starts" type="text" inputmode="numeric" value="1"></label>
+   <label><span data-words="max_evaluations">Most runs per start</span> <input id="max-evaluations" type="text" inputmode="numeric"></label>
+  </div>
+  <div class="run-line"><button id="run" data-words="run" disabled>Fit</button><button id="cancel" data-words="cancel" hidden>Cancel</button><span id="status" role="status"></span></div>
+ </section>
+ <section class="results" aria-labelledby="results-heading">
+  <h2 id="results-heading" data-words="plot">Data and model</h2>
+  <div class="run-list"><label><span data-words="runs_list">Fits</span> <select id="runs"></select></label><span id="stale" class="note"></span></div>
+  <div id="fit-status"></div>
+  <label><input type="checkbox" id="show-band" checked> <span data-words="show_band">Show the band</span></label>
+  <p id="band-text" class="note"></p>
+  <div id="plot" class="plot"></div>
+  <div id="table" class="table-wrap"></div>
+  <div id="details"></div>
+ </section>
+</main>
+<script type="module" src="/fit-assets/fit-app.mjs"></script>
+</body></html>
