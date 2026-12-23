@@ -328,7 +328,11 @@ def unsolved_refusal(exc, unknowns):
     advice = ("Use a larger mesh size or element order 1, or remove small features that keep the mesh fine; a model "
               f"whose factorization fits the {limit:,} MB limit is factored instead.")
     if used != "amg":
-        advice = advice[:-1] + "; installing PyAMG (galerkin[amg]) on the server may also solve it."
+        from simcase import amg_status
+        status = amg_status()
+        advice = advice[:-1] + ("; installing PyAMG (galerkin[amg]) on the server may also solve it."
+                                if status["reason"] is None else f"; PyAMG is installed on the server but could not "
+                                f"be loaded ({status['reason']}), and repairing it may also solve it.")
     return dict(ok=False, code="CAD_STRUCTURE", refused=f"The elastic system of {unknowns:,} second-order unknowns "
                 f"was not solved: its iteration ({used} preconditioner) was not accepted, and factoring it would need "
                 f"about {need:,} MB, over the {limit:,} MB limit. {advice}",
