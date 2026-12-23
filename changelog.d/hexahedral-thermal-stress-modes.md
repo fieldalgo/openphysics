@@ -7,7 +7,7 @@
   - 27-node cells converge on a warped laminate at orders of at least 2.99 (displacement) and 1.94 (stress), and its first frequency is within 2.1e-4;
   - 8-node displacements converge at orders of at least 1.86.
 
-  **Registered, not met:** the 8-node stress order on warped laminates (0.82 to 0.88 against 0.9), the 8-node frequency of a warped plate 20 times as long as thick (7.6 % too high against 0.5 %), and the third axial mode of a rod (1.007 % against 1 % with 8 nodes, 4.0e-5 against 1e-5 with 27). Warped 8-node cells also leave a false stress in a free body under a linear temperature (up to 0.07 E α ΔT inside a cell); use 27-node cells there.
+  **Registered, not met:** the 8-node stress order on warped laminates (0.82 to 0.88 against 0.9), the 8-node frequency of a warped plate 20 times as long as thick (7.9 % too high against 0.5 %), and the third axial mode of a rod (1.007 % against 1 % with 8 nodes, 4.0e-5 against 1e-5 with 27). Warped 8-node cells also leave a false stress in a free body under a linear temperature (up to 0.07 E α ΔT inside a cell); use 27-node cells there.
 
   [Thermal stress and natural frequencies](docs/packages/galerkin/hexahedra.md#thermal-stress-and-natural-frequencies).
 
@@ -18,6 +18,6 @@
   - 27절점 셀은 찌그러진 적층판에서 변위 차수 2.99 이상, 응력 차수 1.94 이상으로 수렴하고, 첫 진동수 오차가 2.1e-4 이내입니다;
   - 8절점 셀의 변위 차수는 1.86 이상입니다.
 
-  **등록, 미충족:** 찌그러진 적층판에서 8절점의 응력 차수(0.82–0.88, 문턱 0.9), 길이가 두께의 20배인 찌그러진 판의 8절점 진동수(7.6 % 높음, 문턱 0.5 %), 막대의 셋째 축 방향 모드(8절점 1.007 %, 문턱 1 %; 27절점 4.0e-5, 문턱 1e-5)입니다. 찌그러진 8절점 셀은 선형 온도의 자유로운 물체에 가짜 응력도 남깁니다(셀 안쪽에서 최대 0.07 E α ΔT). 그런 곳에는 27절점을 쓰십시오.
+  **등록, 미충족:** 찌그러진 적층판에서 8절점의 응력 차수(0.82–0.88, 문턱 0.9), 길이가 두께의 20배인 찌그러진 판의 8절점 진동수(7.9 % 높음, 문턱 0.5 %), 막대의 셋째 축 방향 모드(8절점 1.007 %, 문턱 1 %; 27절점 4.0e-5, 문턱 1e-5)입니다. 찌그러진 8절점 셀은 선형 온도의 자유로운 물체에 가짜 응력도 남깁니다(셀 안쪽에서 최대 0.07 E α ΔT). 그런 곳에는 27절점을 쓰십시오.
 
   [열응력과 고유진동수](packages/galerkin/hexahedra.md#열응력과-고유진동수).

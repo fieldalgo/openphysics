@@ -737,10 +737,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The errors are the elements' known dispersion, (kh)²/24 and (kh)⁴/1440, to 3 %"
   - **Next action:** not documented
   - **Impact:** Hexahedral meshes: heat, elasticity, thermal stress and frequencies: not established: "4.0e-5 (**registered, not met**)"
-- **Item** ([Validation of thermal stress and frequencies](../packages/galerkin/hexahedra.md#validation-of-thermal-stress-and-frequencies)): Case (length over thickness): 20, 8 nodes; Mesh: (16, 4); Registered: 5e-3; Regular: 1.2e-3; Warped: 7.6e-2 (**registered, not met**)
+- **Item** ([Validation of thermal stress and frequencies](../packages/galerkin/hexahedra.md#validation-of-thermal-stress-and-frequencies)): Case (length over thickness): 20, 8 nodes; Mesh: (16, 4); Registered: 5e-3; Regular: 1.2e-3; Warped: 7.91e-2 (**registered, not met**)
   - **Cause:** "Flat, warped 8-node cells are too stiff in bending, as in the elastic solve."
   - **Next action:** not documented
-  - **Impact:** Hexahedral meshes: heat, elasticity, thermal stress and frequencies: not established: "7.6e-2 (**registered, not met**)"
+  - **Impact:** Hexahedral meshes: heat, elasticity, thermal stress and frequencies: not established: "7.91e-2 (**registered, not met**)"
 - **Item** ([Validation of thermal stress and frequencies](../packages/galerkin/hexahedra.md#validation-of-thermal-stress-and-frequencies)): Case (length over thickness): 5, 8 nodes; Registered: 1.8, 0.9; Regular: 1.97, 0.96; Warped: 1.93, 0.877 (**the stress order is registered, not met**)
   - **Cause:** "so the fine mesh is more distorted"
   - **Next action:** not documented

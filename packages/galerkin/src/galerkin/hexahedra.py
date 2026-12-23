@@ -848,7 +848,7 @@ def solve_structural_modes_hex_3d(mesh, *, youngs_modulus, poisson_ratio, mass_d
     and the internal modes of 8-node cells lower it, the discretization raises it. 8-node cells issue the
     ``HexDistortionWarning`` of the elastic solve; warped thin plates need ``QuadraticHexMesh3D`` (on a laminate of
     length 20 times its thickness, warped by 20 % of the spacing, 16 x 16 x 8 cells on a quarter give the first
-    frequency 7.6 % too high).
+    frequency 7.9 % too high).
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("mass_density", mass_density), ("prescribed_displacement", prescribed_displacement),
@@ -879,7 +879,7 @@ def solve_structural_modes_hex_3d(mesh, *, youngs_modulus, poisson_ratio, mass_d
     residual = np.linalg.norm(elastic - inertial, axis=0) / (np.linalg.norm(elastic, axis=0)
                                                              + np.linalg.norm(inertial, axis=0))
     if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
-        raise ValueError("structural eigenpair residual exceeds 1e-6; check supports and mesh conditioning")
+        raise ValueError(_structural_eigen.RESIDUAL_REFUSAL)
     shapes = np.zeros((count, 3 * n))
     shapes[:, free] = vectors.T
     return HexStructuralModes3DResult(np.sqrt(values) / (2 * np.pi), shapes.reshape(count, n, 3), residual)

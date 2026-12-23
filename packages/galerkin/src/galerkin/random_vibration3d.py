@@ -200,7 +200,7 @@ def solve_random_vibration_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     residual = np.linalg.norm(elastic - inertial, axis=0) / (
         np.linalg.norm(elastic, axis=0) + np.linalg.norm(inertial, axis=0))
     if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
-        raise ValueError("structural eigenpair residual exceeds 1e-6; check supports and mesh conditioning")
+        raise ValueError(_structural_eigen.RESIDUAL_REFUSAL)
     omega_n = np.sqrt(eigenvalues)
     ratio = _damping(omega_n, modal_damping_ratio, mass_proportional_damping_coefficient,
                      stiffness_proportional_damping_coefficient)
