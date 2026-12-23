@@ -110,6 +110,7 @@ export const KOREAN=Object.freeze({
  "W-INLET-CONDUCTION":"유체가 들어오는 경계의 지정 온도가, 함께 붙잡은 고체나 유체를 통해 열의 큰 몫을 전도로 옮김.",
  "W-INLET-TEMPERATURE":"고체 옆에 있는 입구 요소에서 유체가 지정 온도가 아니라 일부 고체의 온도로 들어옴.",
  "W-INPUT-JUMP":"시간에 따라 바뀌는 입력이 실행 중에 불연속으로 뜀: 그 뒤로 BDF2가 시간 1차가 됨. 메시지가 그 시각을 알림.",
+ "W-ITERATION-LIMIT":"최적화가 수렴하기 전에 반복 한도에서 멈춤. 결과는 최적해가 아님.",
  "W-ITERATIVE-STRETCHED-CELLS":"메시에 반복 유동 풀이를 검증한 범위보다 늘어난 셀이 있음: 수렴하지 못하고 멈출 수 있음.",
  "W-ITERATIVE-VISCOSITY-CONTRAST":"영역의 점도 차이가 커서 반복 유동 풀이의 속도 오차가 직접 풀이 대비 1e-4를 넘게 측정됨.",
  "W-JOINT-OPENS":"붙여서 푼 두 부품의 이음에 인장인 곳이 있음. 실제로는 그곳이 벌어지는데 이 풀이에는 접촉이 없음.",
