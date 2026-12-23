@@ -1,0 +1,36 @@
+name: Ubuntu packages
+# For the Ubuntu jobs that need a package the runner image lacks. A run has more than thirty such jobs, and one
+# slow package mirror used to fail the run (install.sh says how it is avoided).
+description: Install missing Ubuntu packages, from the cache or with as little of apt as needed
+
+inputs:
+  packages:
+    description: the names, separated by blanks
+    required: true
+  components:
+    description: the parts of the archive to look in when the package lists must be fetched
+    default: main
+
+runs:
+  using: composite
+  steps:
+    - id: machine
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        COMPONENTS: ${{ inputs.components }}
+      run: |
+        [[ "$RUNNER_TEMP" && "$ImageOS" && "$ImageVersion" && "$PACKAGES" ]]
+        echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+        echo "wanted=$(echo $PACKAGES / $COMPONENTS | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    # The files depend on what the runner image already has, on the packages, and on install.sh.
+    - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        path: ${{ runner.temp }}/apt-packages/${{ steps.machine.outputs.wanted }}
+        key: apt-packages-${{ steps.machine.outputs.image }}-${{ steps.machine.outputs.wanted }}-${{ hashFiles('.github/actions/apt-packages/install.sh') }}
+    - shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        APT_PACKAGES_COMPONENTS: ${{ inputs.components }}
+        FOLDER: ${{ runner.temp }}/apt-packages/${{ steps.machine.outputs.wanted }}
+      run: bash .github/actions/apt-packages/install.sh "$FOLDER" $PACKAGES

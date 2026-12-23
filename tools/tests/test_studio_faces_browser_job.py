@@ -17,7 +17,8 @@ server; it is the only guard of six call sites of the Studio 3D page. Here:
     Studio server on its own port, fails if that port already answers, and stops its server when it
     ends; the job keeps the three output folders;
 (f) it also runs model3d_recovery_browser.mjs (the 3D model in browser recovery) the same way, on
-    port 8768, and keeps its folder too.
+    port 8768, and keeps its folder too;
+(g) and open_document_browser.mjs (bare JSON documents opened and run), on port 8769.
 """
 
 import json
@@ -58,7 +59,11 @@ def test_the_job_runs_the_script_against_a_local_studio_and_skips_drafts():
     assert job["runs-on"] == "ubuntu-24.04" and job["timeout-minutes"] == 15
     runs = [(step.get("working-directory"), step["run"].strip()) for step in job["steps"] if "run" in step]
     assert ("tools/studio_browser", "npm ci") in runs
-    assert ("tools/studio_browser", "npx playwright install --with-deps chromium") in runs
+    assert ("tools/studio_browser", "npx playwright install chromium") in runs
+    lacking = next(s for s in job["steps"] if s.get("id") == "chromium-packages")
+    assert "npx playwright install-deps --dry-run chromium" in lacking["run"]
+    install = next(s for s in job["steps"] if s.get("uses") == "./.github/actions/apt-packages")
+    assert install["with"]["packages"] == "${{ steps.chromium-packages.outputs.names }}"
     script = [run for _, run in runs if SCRIPT in run]
     assert len(script) == 1, script
     assert "python -m simcase.studio --no-browser --port 8765" in script[0]
@@ -72,9 +77,14 @@ def test_the_job_runs_the_script_against_a_local_studio_and_skips_drafts():
 def test_every_action_is_pinned_and_no_step_turns_a_failure_into_a_pass():
     _, job = load_job()
     assert "continue-on-error" not in job
-    for step in job["steps"]:
+    steps = list(job["steps"])
+    for step in job["steps"]:  # an action of this repository comes with the checkout; its own steps count too
+        if step.get("uses", "").startswith("./"):
+            local = yaml.safe_load((ROOT / step["uses"] / "action.yml").read_text(encoding="utf-8"))
+            steps += local["runs"]["steps"]
+    for step in steps:
         assert "continue-on-error" not in step, step.get("name") or step.get("uses")
-        if "uses" in step:
+        if "uses" in step and not step["uses"].startswith("./"):
             assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
 
 
@@ -91,12 +101,13 @@ BROWSER_STEPS = {
     "tools/studio_browser/model3d_builder_browser.mjs": (8766, "model3d-builder-browser"),
     "tools/studio_browser/model3d_heat_browser.mjs": (8767, "model3d-heat-browser"),
     "tools/studio_browser/model3d_recovery_browser.mjs": (8768, "model3d-recovery-browser"),
+    "tools/studio_browser/open_document_browser.mjs": (8769, "open-document-browser"),
 }
 
 
 def test_each_browser_script_has_its_own_step_server_port_and_folder():
     _, job = load_job()
-    steps = [s for s in job["steps"] if "run" in s and "tools/studio_browser/model3d_" in s["run"]]
+    steps = [s for s in job["steps"] if "run" in s and "node tools/studio_browser/" in s["run"]]
     names = [s["name"] for s in steps]
     assert len(steps) == len(BROWSER_STEPS) and len(set(names)) == len(names), names
     for step, (script, (port, folder)) in zip(steps, BROWSER_STEPS.items()):
@@ -104,7 +115,7 @@ def test_each_browser_script_has_its_own_step_server_port_and_folder():
         lines = [line.strip() for line in run.splitlines()]
         assert """trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null || true' EXIT""" in lines, step["name"]
         assert f"if curl -s -o /dev/null http://127.0.0.1:{port}/; then" in lines, step["name"]
-        assert run.count("tools/studio_browser/model3d_") == 1 and script in run, step["name"]
+        assert run.count("tools/studio_browser/") == 1 and script in run, step["name"]
         assert f'out="$RUNNER_TEMP/{folder}"' in run, step["name"]
         guard = run.index(f"if curl -s -o /dev/null http://127.0.0.1:{port}/; then")
         start = run.index(f"python -m simcase.studio --no-browser --port {port} ")

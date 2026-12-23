@@ -53,6 +53,7 @@ Python 패키지 이름은 `refsol`입니다(`from refsol import fiber`).
 | `refsol.buckling` | 탄성 좌굴 닫힌 꼴([문서](buckling.md)): 네 끝 조건의 Euler 기둥, Engesser·Haringx 꼴의 전단 변형 기둥(특성 방정식, 모드, 고정–고정의 `mode_symmetry`), Cowper 전단 보정 계수, 일축·이축 하중의 단순 지지 직사각 판(Bryan: N_x,cr, k, 반파 수) | mpmath로 다시 만든 모드에 원래 식의 4차 차분, 경계 행렬 특이성, 50자리로 다듬은 Chebyshev 콜로케이션 고유값 풀이, 고전 값, Euler 극한과 Haringx–Engesser 2차 차이; 엔진 import 없음 |
 | `refsol.mindlin_plate` | 판 굽힘 정확장([문서](mindlin_plate.md)): hard 단순지지 직사각(Lévy 급수로 Mindlin w_K + M_K/(kGt)), clamped·단순지지 원판, 등분포·집중하중의 Kirchhoff Navier 급수 | Lévy 대 Navier 이중 급수, Mindlin 방정식과 지지 조건의 중앙 차분, 고전 중심값; 엔진 import 없음 |
 | `refsol.laminated_plate` | 적층 강성과 적층 판 정확장([문서](laminated_plate.md)): 등방·직교 이방 적층의 A, B, D, A_s, 압력·온도 아래 단순지지 직교 적층 FSDT·CLT Navier 해, 자유 판 열 굽힘 | 인쇄된 [0/90] 강성 예제, 판 방정식의 중앙 차분, Mindlin 단층, Timoshenko 바이메탈 곡률; 엔진 import 없음 |
+| `refsol.anisotropic_elasticity` | 직교 이방·일반 이방 고체의 닫힌 3D 장([문서](anisotropic_elasticity.md)): 인장, 순수 굽힘, Stroh 지수장, 원통 직교 이방 관 |
 | `refsol.bimetal` | Timoshenko (1925) 바이메탈 온도계: 힘·모멘트 평형에서 얻은 곡률, 출판된 폐형식(Timoshenko, Villarceau, 단축 Stoney 극한), 끝면 표면하중을 포함한 정확한 평면응력 띠 장 | 무작위 데이터에서 세 폐형식 일치, Stoney 극한, 단면 힘·모멘트 0, 계면 연속, 유한차분 변형률 |
 | `refsol.thermal_convection` | NAFEMS T4 직사각형(뜨거운 변, 단열 변, 대류 변 둘): 변수분리 급수와 출처를 적은 출판 목표값 18.3 °C(`nafems_t4()`·`nafems_t4_target()`가 SI K로 읽음) | 고유값 방정식, 유한차분 Laplace·Fourier, Robin·단열·뜨거운 변 조건, 기하급수 수렴, 선형성 |
 | `refsol.joule_slab` | 고정 전위·온도 사이의 `sigma = sigma0 (1 + alpha (T - T0))` 정상 1D Joule 가열: erf/erfi 폐형식(`voltage_driven`), 상수 전도도 극한, 금속형 fold 양쪽의 전류 구동 상태(`current_driven`, `fold_current`), 유계 전도도 모델용 온도 범위 | 적분한 보존 법칙(`J = -sigma V'`, `k (T'(0) - T'(x)) = J (V_a - V(x))`), 모듈 자체 도함수의 수치 적분, 유한차분, 상수 sigma 폐형식으로의 O(alpha) 접근, 대칭·반사, 전력 평형, 1매개변수 대칭 방정식 |
@@ -81,6 +82,7 @@ print(field.stress)        # [70e6, 0, 0] Pa at each point (up to roundoff)
 참조 모듈은 sdist와 wheel 모두에 포함되며 FEM 엔진을 import하지 않습니다. 별도의 [엔진 계약](../galerkin/elasticity2d.md)은 경계 구속, 두께당 하중, 잠김 한계를 설명합니다.
 
 ```python
+import numpy as np
 from refsol import fiber, slab, lossy_slab, scattering, benchmarks
 
 # exact HE11 effective index of a step-index fiber: core radius 4 um, indices (core, cladding), lengths in m
@@ -99,6 +101,7 @@ lossy_slab.substrate_leaky_mode(refractive_index=(1.444, 3.48, 1.444, 3.48), thi
                                 vacuum_wavelength=1.55e-6)
 
 # scattered field of a PEC cylinder of radius 1 um at k0 = 3.14 rad/um, at points (Q, 2) in m
+points = np.array([[2e-6, 0.0], [0.0, 3e-6]])
 u_s = scattering.scattered(points, vacuum_angular_wavenumber=3.14e6, radius=1e-6, kind="pec_tm")
 
 # published reference: quasi-TE n_eff of the Hadley rib waveguide, slab thickness 0.3 um

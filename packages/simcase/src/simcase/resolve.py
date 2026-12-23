@@ -895,7 +895,11 @@ class _Walker:
         local = self.tree.get("materials") if isinstance(self.tree.get("materials"), dict) else {}
         for path, value in self.refs:
             where = display_path(path)
-            target, found = resolve_reference(value, local, where, policy.get("library", "none"))
+            keys = policy.get("library_properties") or ()
+            if keys and self.form == "frame":           # a member needs fewer properties than the kind reads
+                from .mechanics_frame import library_needs
+                keys = library_needs(self.tree, path)
+            target, found = resolve_reference(value, local, where, policy.get("library", "none"), keys)
             self.extend(found, path)
             if target is None:
                 continue

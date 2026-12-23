@@ -1,0 +1,91 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Natural frequencies of a supported 3D solid that carries the stress of static loads.
+
+    (K + K_sigma(sigma0)) phi = omega^2 M phi,    K_sigma = int grad(N)^T sigma0 grad(N) dV (per component),
+
+on the free components of ``prescribed_displacement``. sigma0 is the linear static solution of the given
+loads (tractions, a constant body force, a temperature change) under ``prestress_displacement``; it and
+K_sigma are those of :mod:`galerkin.buckling3d`, so a load at which the lowest frequency vanishes is a
+buckling load there. The modes vibrate about the undeformed geometry.
+"""
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+
+from . import _elasticity3d, _pencil3d, buckling3d
+from ._public import ResultSurface, refuse_text
+from .core.checks import positive_integer
+from .mesh3d import Mesh3D
+from .quadratic_mesh3d import QuadraticMesh3D
+
+__all__ = ["PrestressedModes3DResult", "solve_prestressed_modes_3d"]
+
+
+@dataclass(frozen=True, eq=False)
+class PrestressedModes3DResult(ResultSurface):
+    """Ascending frequencies, nodal Cartesian modes (mode, node, xyz) with unit generalized mass, and the
+    residual of each pair relative to its elastic, geometric and inertial forces."""
+
+    frequency: np.ndarray
+    mass_normalized_displacement: np.ndarray
+    relative_residual: np.ndarray
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"frequency": "Hz", "mass_normalized_displacement": "1/kg^(1/2)",
+                              "relative_residual": "1"})
+
+
+def solve_prestressed_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement,
+                               traction=None, body_force_density=None, temperature=None,
+                               stress_free_temperature=None, linear_expansion_coefficient=None,
+                               prestress_displacement=None, mode_count=1):
+    """The lowest natural frequencies and modes of a supported solid under the stress of the given loads.
+
+    ``mesh`` is a ``Mesh3D`` (linear tetrahedra; they lock in bending) or a straight-sided
+    ``QuadraticMesh3D``, in metres. E (Pa), Poisson's ratio and the density (kg/m^3) are scalars or region
+    mappings; tractions, a body force and temperatures are those of ``solve_elasticity_3d`` and
+    ``solve_thermoelasticity_3d``. The static stress is solved with ``prestress_displacement`` (default:
+    ``prescribed_displacement``), the vibration with the zero values of ``prescribed_displacement``. Without
+    a load the frequencies are those of the unstressed solid. Refused: loads at or above the buckling load,
+    where the stiffness is no longer positive definite and an undamped frequency does not exist.
+    """
+    for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("mass_density", mass_density), ("prescribed_displacement", prescribed_displacement),
+                        ("mode_count", mode_count)):
+        refuse_text(name, value)
+    if not isinstance(mesh, (Mesh3D, QuadraticMesh3D)):
+        raise TypeError("prestressed modes take a galerkin.Mesh3D or a QuadraticMesh3D")
+    count = positive_integer(mode_count, "mode_count")
+    _, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    if count > free.size:
+        raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
+    mass = _pencil3d.vector_mass(_pencil3d.scalar_mass(mesh, mass_density))[free][:, free]
+    elastic = buckling3d.elastic_stiffness(mesh, youngs_modulus, poisson_ratio)[free][:, free]
+    geometric = _pencil3d.static_geometric_stiffness(
+        mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+        prestress_displacement=prescribed_displacement if prestress_displacement is None else prestress_displacement,
+        traction=traction, body_force_density=body_force_density, temperature=temperature,
+        stress_free_temperature=stress_free_temperature, linear_expansion_coefficient=linear_expansion_coefficient)
+    geometric = None if geometric is None else geometric[free][:, free]
+    tangent = elastic if geometric is None else elastic + geometric
+
+    scale, (k, m) = _pencil3d.scaled(elastic, (tangent, mass))
+    unit = float(np.max(m.diagonal()))
+    try:
+        values, vectors = _pencil3d.lowest_modes(k, m / unit, count)
+    except _pencil3d.Singular as exc:
+        raise ValueError("the solid under these loads has no positive definite stiffness: the loads are at or "
+                         f"above the buckling load (solve_linear_buckling_3d gives it) ({exc})") from None
+    values, vectors = values / unit, scale[:, None] * vectors / np.sqrt(unit)
+
+    forces = [elastic @ vectors, -(mass @ vectors) * values]
+    if geometric is not None:
+        forces.append(geometric @ vectors)
+    residual = np.linalg.norm(sum(forces), axis=0) / sum(np.linalg.norm(f, axis=0) for f in forces)
+    if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
+        raise ValueError("structural eigenpair residual exceeds 1e-6; check supports and mesh conditioning")
+    shapes = np.zeros((count, 3 * mesh.num_nodes))
+    shapes[:, free] = vectors.T
+    return PrestressedModes3DResult(np.sqrt(values) / (2 * np.pi), shapes.reshape(count, mesh.num_nodes, 3), residual)

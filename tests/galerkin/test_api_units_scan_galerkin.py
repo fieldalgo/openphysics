@@ -524,6 +524,14 @@ def _structural_modes_3d():
                                           mass_density=1000., prescribed_displacement=fixed, mode_count=2)
 
 
+def _prestressed_modes_3d():
+    from galerkin.prestressed_modes3d import solve_prestressed_modes_3d
+    _, kwargs = _structural_modes_3d()
+    return solve_prestressed_modes_3d, dict(
+        kwargs, prestress_displacement=kwargs["prescribed_displacement"], traction={"x1": (1., 0., 0.)},
+        body_force_density=(1., 0., 0.), temperature=[301.] * kwargs["mesh"].num_nodes, stress_free_temperature=300.,
+        linear_expansion_coefficient=1e-6)
+
 
 def _random_vibration_3d():
     from galerkin.random_vibration3d import solve_random_vibration_3d
@@ -704,6 +712,25 @@ def _acoustic_transient_3d():
                                              time=[0.0, 1e-4, 2e-4], initial_acoustic_pressure=0.0,
                                              outward_normal_velocity={"x0": 1e-3},
                                              specific_acoustic_impedance={"x1": 411.6})
+
+
+def _tetrahedron_surface():
+    from galerkin.acoustics3d_boundary import ClosedSurface3D
+    return ClosedSurface3D(nodes=[[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
+                           triangles=[[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]], face_tags={"slant": [3]})
+
+
+def _plane_wave():
+    from galerkin.acoustics3d_boundary import PlaneWave
+    return PlaneWave, dict(direction=(0., 0., 1.), acoustic_pressure=1.0)
+
+
+def _acoustic_exterior_3d():
+    from galerkin.acoustics3d_boundary import solve_acoustic_exterior_3d
+    wave, wave_kwargs = _plane_wave()
+    return solve_acoustic_exterior_3d, dict(surface=_tetrahedron_surface(), frequency=20., mass_density=1.2,
+                                            speed_of_sound=343., outward_normal_velocity={"slant": -1e-3},
+                                            incident=wave(**wave_kwargs), memory_limit=2.0 ** 30)
 
 
 def _vibroacoustic_box():
@@ -1026,6 +1053,16 @@ _ORTHO = dict(thickness=0.05, youngs_modulus=(25e6, 1e6), poisson_ratio=0.25, sh
               linear_expansion_coefficient=(1e-6, 3e-6), rotation=0.0)
 
 
+_ELASTIC3 = dict(youngs_modulus=(3e9, 2e9, 1e9), poisson_ratio=(0.2, 0.2, 0.2), shear_modulus=(1e9, 1e9, 1e9))
+
+
+def _anisotropic(name, **kwargs):
+    def make():
+        from galerkin import anisotropic_material
+        return getattr(anisotropic_material, name), dict(kwargs)
+    return make
+
+
 def _laminated_plate():
     from galerkin.laminated_plate import OrthotropicPly, solve_laminated_plate
     from galerkin.mesh import rectangle_mesh
@@ -1112,6 +1149,22 @@ def _frame_general():
     from galerkin.frame3d import general_section
     return general_section, dict(cross_section_area=1e-3, second_moment_of_area=(1e-6, 2e-6), torsion_constant=1e-6,
                                  shear_correction_factor=(5 / 6, 5 / 6))
+
+
+def _steady_heat_hex_3d():
+    from galerkin.hexahedra import box_hex_mesh, solve_steady_heat_hex_3d
+    return solve_steady_heat_hex_3d, dict(mesh=box_hex_mesh([0, 1], [0, 1], [0, 1]), thermal_conductivity=2.0,
+                                          prescribed_temperature={0: 300.0}, heat_source_density=5.0,
+                                          inward_heat_flux={"x1": 3.0}, convection={"z1": (4.0, 310.0)})
+
+
+def _elasticity_hex_3d():
+    from galerkin.hexahedra import box_hex_mesh, solve_elasticity_hex_3d
+    mesh = box_hex_mesh([0, 1], [0, 1], [0, 1])
+    return solve_elasticity_hex_3d, dict(mesh=mesh, youngs_modulus=2.0, poisson_ratio=0.3,
+                                         prescribed_displacement={(int(n), c): 0.0 for n in mesh.boundary["z0"]
+                                                                  for c in range(3)},
+                                         body_force_density=(0.0, 0.0, 1.0), traction={"z1": (1.0, 0.0, 0.0)})
 
 
 def _laminated_shell():
@@ -1405,6 +1458,33 @@ def _transient_axisymmetric_eddy():
                                                            current={"coil": 1.0})
 
 
+def _circuit_element(name, **quantity):
+    def case():
+        from galerkin import circuit_eddy_current
+        return getattr(circuit_eddy_current, name), dict(name="x", positive="a", negative="0", **quantity)
+    return case
+
+
+def _circuit(branch):
+    from galerkin.circuit_eddy_current import Circuit, FieldBranch, Resistor, VoltageSource
+    return Circuit([VoltageSource("v", "a", "0", electric_potential=1.0), Resistor("r", "a", "b", resistance=1.0),
+                    FieldBranch(branch, "b", "0")])
+
+
+def _circuit_eddy():
+    from galerkin.circuit_eddy_current import solve_circuit_eddy_current
+    inputs = _transient_eddy()[1]
+    inputs.pop("current")
+    return solve_circuit_eddy_current, dict(inputs, length=1.0, circuit=_circuit("m"))
+
+
+def _circuit_axisymmetric_eddy():
+    from galerkin.circuit_eddy_current import solve_circuit_axisymmetric_eddy_current
+    inputs = _transient_axisymmetric_eddy()[1]
+    inputs.pop("current")
+    return solve_circuit_axisymmetric_eddy_current, dict(inputs, circuit=_circuit("coil"))
+
+
 def _machine_inputs():
     from galerkin.mesh import disk_mesh, layered_annulus_mesh
     rotor = disk_mesh([0.02, 0.025], [2, 1], 16, ["iron", "rotor_gap"])
@@ -1419,6 +1499,14 @@ def _rotating_machine():
     from galerkin.rotating_machine import solve_rotating_machine
     return solve_rotating_machine, dict(_machine_inputs(), time=np.linspace(0.0, 1e-3, 3),
                                         rotor_angle=np.arange(3)*2*np.pi/16)
+
+
+def _circuit_rotating_machine():
+    from galerkin.circuit_eddy_current import Circuit, FieldBranch, Resistor
+    from galerkin.circuit_rotating_machine import solve_circuit_rotating_machine
+    inputs = dict(_rotating_machine()[1], windings={"m": {"yoke": 1.0}})
+    return solve_circuit_rotating_machine, dict(inputs, circuit=Circuit([Resistor("r", "a", "0", resistance=1.0),
+                                                                         FieldBranch("m", "a", "0")]))
 
 
 def _rotating_machine_static():
@@ -2062,6 +2150,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.acoustics3d:PMLBox": _pml_box,
                 # transient 3D acoustics (2026-12-21)
                 "galerkin.acoustics3d:solve_acoustic_transient_3d": _acoustic_transient_3d,
+                # exterior acoustics by boundary elements (2026-12-23)
+                "galerkin.acoustics3d_boundary:PlaneWave": _plane_wave,
+                "galerkin.acoustics3d_boundary:solve_acoustic_exterior_3d": _acoustic_exterior_3d,
                 "galerkin.vibroacoustics3d:solve_vibroacoustic_3d": _vibroacoustic_3d,
                 "galerkin.vibroacoustics3d:solve_vibroacoustic_modes_3d": _vibroacoustic_modes_3d,
                 "galerkin.section_convergence3d:check_section_mesh_convergence_3d": _section_convergence_3d,
@@ -2070,6 +2161,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.elasticity3d:Elasticity3DResult.bond_resultant": _bond_resultant_3d,
                 "galerkin.elasticity3d:solve_elasticity_3d": _elasticity_3d,
                 "galerkin.buckling3d:solve_linear_buckling_3d": _linear_buckling_3d,
+                "galerkin.prestressed_modes3d:solve_prestressed_modes_3d": _prestressed_modes_3d,
                 # frictionless contact 2D (2026-12-15): the body and rigid-surface records take the quantities
                 "galerkin.contact2d:ElasticBody2D": _contact_body_2d,
                 "galerkin.contact2d:RigidSurface2D": _rigid_surface_2d,
@@ -2206,11 +2298,24 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # Reissner-Mindlin plate (2026-12-15)
                 "galerkin.mindlin_plate:solve_mindlin_plate": _mindlin_plate,
                 # laminated plate (2026-12-15)
+                "galerkin.anisotropic_material:isotropic_elasticity_tensor": _anisotropic(
+                    "isotropic_elasticity_tensor", youngs_modulus=1e9, poisson_ratio=0.3),
+                "galerkin.anisotropic_material:orthotropic_elasticity_tensor": _anisotropic(
+                    "orthotropic_elasticity_tensor", **_ELASTIC3),
+                "galerkin.anisotropic_material:rotate_elasticity_tensor": _anisotropic(
+                    "rotate_elasticity_tensor", elasticity_tensor=[[float(i == j) for j in range(6)] for i in range(6)],
+                    orientation=[[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]),
+                "galerkin.anisotropic_material:rotate_expansion_tensor": _anisotropic(
+                    "rotate_expansion_tensor", linear_expansion_coefficient=[1e-6, 2e-6, 3e-6, 0.0, 0.0, 0.0],
+                    orientation=[[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]),
                 "galerkin.laminated_plate:solve_laminated_plate": _laminated_plate,
                 "galerkin.laminated_plate:laminate_stiffness": _laminate_stiffness,
                 "galerkin.laminated_plate:OrthotropicPly": _orthotropic_ply,
                 "galerkin.laminated_plate:IsotropicPly": _isotropic_ply,
                 # curved shell (2026-12-15)
+                # hexahedra (2026-12-23)
+                "galerkin.hexahedra:solve_steady_heat_hex_3d": _steady_heat_hex_3d,
+                "galerkin.hexahedra:solve_elasticity_hex_3d": _elasticity_hex_3d,
                 "galerkin.shell:solve_shell": _shell,
                 "galerkin.shell:planar_shell_mesh": _planar_shell_mesh,
                 "galerkin.shell:solve_laminated_shell": _laminated_shell,
@@ -2243,9 +2348,24 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.transient_eddy_current:solve_transient_eddy_current": _transient_eddy,
                 "galerkin.transient_eddy_current:solve_transient_axisymmetric_eddy_current":
                     _transient_axisymmetric_eddy,
+                # circuits coupled to 2D transient eddy currents (2026-12-22)
+                "galerkin.circuit_eddy_current:Resistor": _circuit_element("Resistor", resistance=1.0),
+                "galerkin.circuit_eddy_current:Inductor": _circuit_element("Inductor", inductance=1.0),
+                "galerkin.circuit_eddy_current:Capacitor": _circuit_element("Capacitor", capacitance=1.0,
+                                                                            electric_potential=0.5),
+                "galerkin.circuit_eddy_current:VoltageSource": _circuit_element("VoltageSource",
+                                                                                electric_potential=1.0),
+                "galerkin.circuit_eddy_current:CurrentSource": _circuit_element("CurrentSource", current=1.0),
+                "galerkin.circuit_eddy_current:Diode": _circuit_element("Diode", resistance=1.0, blocking_resistance=2.0,
+                                                                        electric_potential=0.5),
+                "galerkin.circuit_eddy_current:Switch": _circuit_element("Switch", resistance=1.0,
+                                                                         blocking_resistance=2.0, time=[0.0]),
+                "galerkin.circuit_eddy_current:solve_circuit_eddy_current": _circuit_eddy,
+                "galerkin.circuit_eddy_current:solve_circuit_axisymmetric_eddy_current": _circuit_axisymmetric_eddy,
                 # 2D rotating machine (2026-12-21)
                 "galerkin.rotating_machine:solve_rotating_machine": _rotating_machine,
                 "galerkin.rotating_machine:solve_rotating_machine_static": _rotating_machine_static,
+                "galerkin.circuit_rotating_machine:solve_circuit_rotating_machine": _circuit_rotating_machine,
                 # 2D electrochemistry (2026-12-22)
                 "galerkin.electrochemistry:Species": _ec_species,
                 "galerkin.electrochemistry:ElectrodeReaction": _ec_reaction,
@@ -2375,7 +2495,8 @@ MOVED_HELPERS = {"elasticity": ["lame", "constitutive", "element_materials", "el
                  # L3 commit 11: the internal galerkin.mode_coordinates was never public (no removed name; its
                  # module name is also bound on galerkin once imported)
                  "mode_coordinates": ["mode_coordinates", "scalar_coordinate_system", "solve_scalar_coordinates"]}
-NEVER_PUBLIC = {"region_property", *MOVED_HELPERS["mode_coordinates"]}
+MOVED_HELPERS["core.checks"] = ["uniform_step"]                  # never moved: always in galerkin.core
+NEVER_PUBLIC = {"region_property", "uniform_step", *MOVED_HELPERS["mode_coordinates"]}
 
 
 HEAT_KERNELS = {"scalar_boundary_system", "source_load_3d", "dirichlet_from_faces"}

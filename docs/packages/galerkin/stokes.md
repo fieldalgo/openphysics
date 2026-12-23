@@ -33,6 +33,32 @@ When the velocity is prescribed on the whole boundary, the pressure is fixed by 
 (`int p = 0`, one Lagrange multiplier) and the prescribed velocity must carry zero net flux.
 Otherwise any natural boundary fixes the pressure.
 
+**What counts as zero.** A net flux `F` is refused when it is larger than both of these:
+
+- `1e-12 int |u . n|` (`1e-10` in 3D);
+- `4 eps R`, the flux that rounded coordinates alone can make: `eps = 2.2e-16`, and `R` is the root of the sum of squares over
+  the boundary edges of (largest speed) x (largest distance from the origin), times `2 pi r` in the axisymmetric form and
+  times the longest edge of the face in 3D.
+
+The second bound is for walls that slide along themselves. There `int |u . n|` is itself rounding, so the first bound alone would refuse
+the lid of a turned cavity. On 3,024 such cases `F` was at most 0.55 `eps R`, and it falls as the mesh gets finer.
+A small inlet beside a sliding wall is still refused. How small depends on the shape and on the distance from the origin. Measured with an inlet
+through a whole end of the domain and its other walls sliding, the slowest inlet that is refused, as a fraction of the wall's speed:
+
+| Domain (length : width) | Near the origin | 1e6 lengths away |
+|---|---|---|
+| 2D, 1 : 1 | 1e-14 | 1e-8 |
+| 2D, 1,000 : 1 | 1e-11 | 1e-5 |
+| 3D, 1 : 1 : 1 | 6e-15 | 5e-9 |
+| 3D, 1,000 : 1 : 1 | 2e-9 | 3e-3 |
+
+A slower inlet passes as rounding. A long, narrow domain loses more, because its end is small beside its length. So move a mesh that lies far from
+the origin back to it, a long one above all.
+
+Coordinates that are off by more than rounding, such as a mesh file written with 15 digits or fewer, can still make a sliding
+wall fail the check (a turned square did at 15, 14 and 12 digits). Write 17 digits, or put the nodes back on the line or plane.
+The error says so when the flux is at most 1e-6 of `int |u|` over the boundary.
+
 ## Results
 
 `StokesResult` (frozen; `.units` maps each quantity field to its unit):

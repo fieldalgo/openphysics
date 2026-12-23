@@ -10,6 +10,9 @@ Both temperatures are finite and nonnegative. Each of
 `poisson_ratio` can be a scalar or a mapping over the material region names.
 The expansion coefficient may be signed.
 
+An anisotropic solid takes `elasticity_tensor` instead of the two moduli, and six expansion components
+([anisotropic solids](anisotropic_elasticity3d.md)).
+
 The P1 mean temperature on each tetrahedron is the average of its four nodal
 values. The local free strain is α(mean(T) − Tref) times the identity. The
 elastic solver computes stress from total strain minus this free strain.
@@ -24,7 +27,9 @@ tetrahedron in `mesh.tets` order, positive and finite. On linear tetrahedra,
 free strain directly and replaces α(mean(T) − Tref). This is how a caller
 applies the integral of an instantaneous expansion coefficient from Tref, or a
 modulus evaluated at each tetrahedron's mean temperature. The temperatures are
-still required and checked. A quadratic mesh refuses `thermal_strain`. A
+still required and checked. A quadratic mesh refuses `thermal_strain`.
+`section_resultant` integrates the stress of the given strain, constant in each tetrahedron; before 2026-12-23
+it used α(T − Tref) there instead, which was wrong whenever the two differ. A
 `thermal_strain` equal to α(mean(T) − Tref), formed as galerkin forms it, gives
 the same result to the bit.
 

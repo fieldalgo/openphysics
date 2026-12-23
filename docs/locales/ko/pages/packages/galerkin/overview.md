@@ -54,8 +54,11 @@
 | 최저차 Nédélec 사면체 위 3D 시간 조화 와전류(A*–V; 내부 모듈, `exp(+j omega t)`): 전압 구동 고체 도체나 인가 벽 장, 임피던스 행렬 `Z = R + j omega L`, 손실과 B; 게이지 트리는 공기만 지남 | `galerkin.eddy_current3d.solve_eddy_current_3d` | [계약과 검증](eddy_current_3d.md) | — |
 | 최저차 Nédélec 사면체 위 3D 과도(시간 영역) 와전류(A*; 내부 모듈): 정지 상태에서 BDF2 또는 후진 Euler, 전압·전류 구동 고체 도체, 저항을 가진 전류·전압 구동 연선 코일, 시간에 따라 바뀌는 벽 장; 장·전류·전압·손실·에너지 시계열 | `galerkin.transient_eddy_current3d.solve_transient_eddy_current_3d` | [계약과 검증](transient_eddy_current_3d.md) | — |
 | 축대칭 시간 조화 와전류(`A_phi`, 전체 회전): 도체 판·원통·고리 위 동축 감은 선 코일의 임피던스 행렬 `Z = R - i omega L`, 유도 전류 밀도, 손실, 에너지; 선택적 균일 축방향 외부장 | `galerkin.eddy_current_axisymmetric.coil_impedance_matrix`, `solve_axisymmetric_eddy_current` | [계약과 검증](eddy_current_axisymmetric.md) | — |
+| 3D 과도 와전류와 함께 푸는 집중 소자 회로(R, L, C, 전원, 다이오드, 시각이 정해진 스위치; 내부 모듈): Nédélec 엔진의 연선 코일과 고체 도체 | `galerkin.circuit_eddy_current3d.solve_circuit_eddy_current_3d` | [계약과 검증](circuit_eddy_current_3d.md) | — |
 | 2D 과도(시간 영역) 와전류, 평면 `A_z`와 축대칭 `A_phi`: 정지 상태에서 BDF2 또는 후진 Euler, 시간 변화 자속벽과 전류·전압 구동 평면 도체, 권선 저항을 가진 전류·전압 구동 권선 코일; 장·전류·전압·손실·에너지 시계열 | `galerkin.transient_eddy_current.solve_transient_eddy_current`, `solve_transient_axisymmetric_eddy_current` | [계약과 검증](transient_eddy_current.md) | — |
+| 2D 과도 와전류와 함께 푸는 집중 소자 회로(R, L, C, 전압원, 전류원): 길이를 가진 평면 권선과 고체 도체, 축대칭 코일; 소자별 전류·전압·전력·에너지 시계열 | `galerkin.circuit_eddy_current.Circuit`, `solve_circuit_eddy_current`, `solve_circuit_axisymmetric_eddy_current` | [계약과 검증](circuit_eddy_current.md) | — |
 | 2D 회전기: 미끄럼 원에서 만나는 회전자·고정자 메시(고정 걸음 회전), 선형 철, 영구 자석, 전류·전압 구동 권선과 고체 도체; Arkkio 토크·쇄교 자속·역기전력·코깅 스윕 | `galerkin.rotating_machine.solve_rotating_machine`, `solve_rotating_machine_static` | [계약과 검증](rotating_machine.md) | — |
+| 2D 회전기와 함께 푸는 집중 소자 회로(R, L, C, 전원, 다이오드, 시각이 정해진 스위치): 정류기, 구형파 구동, 단락환이 있는 농형 회전자; 토크와 모든 회로 값의 시계열 | `galerkin.circuit_rotating_machine.solve_circuit_rotating_machine` | [계약과 검증](circuit_rotating_machine.md) | — |
 | 축대칭 유도 가열(단방향, 정상): 와전류 손실 밀도를 같은 메시의 축대칭 정상 열 요소 열원으로 | `galerkin.induction_heating.solve_steady_induction_heat` | [계약과 검증](induction_heating.md) | — |
 | 3D 유도 가열(단방향, 또는 Picard로 sigma(T)): 3D 와전류 풀이의 정확한 요소 손실 밀도를 같은 사면체의 3D 정상 열 열원으로; 총 손실과 영역별 손실 | `galerkin.induction_heating3d.solve_steady_induction_heat_3d`, `solve_steady_temperature_induction_heat_3d`, `induction_loss_density_3d`, `induction_flux_density_3d`, `induction_port_impedance_3d` | [계약과 검증](induction_heating_3d.md) | — |
 | 도파로 차단 모드와 유전체 도파 모드: 스칼라 P1, 혼합 Nédélec/절점 전체 벡터 | `solve_waveguide_modes`(SI, exp(−iωt); `ModalPML`, `Bend`) → `WaveguideModes`; 커널 `galerkin.kernels.solve_modes` | [도파관 정식화](waveguide_formulation.md), [고유공간 신뢰성](eigenspace_reliability.md), [단계별 검증 결과](milestone_validation.md) | `examples/galerkin/fiber_modes.py`, `examples/galerkin/waveguide_modes.py` |
@@ -90,12 +93,15 @@
 | 정적 2D 선형탄성, 평면응력 또는 평면변형률 | `galerkin.elasticity.solve_elasticity` | [계약](elasticity2d.md), [검증](elasticity2d_independent_validation.md) | [elasticity2d.py](../../../../../../examples/galerkin/elasticity2d.py) |
 | 정적 3D 선형탄성 | `galerkin.elasticity3d.solve_elasticity_3d` | [계약과 검증](elasticity3d.md) | |
 | 시간 조화 3D 음향: 압력 응답(압력·법선 속도·임피던스 면, 선택적 직교 PML 상자)과 공동 모드, P1·P2 사면체 | `galerkin.acoustics3d.solve_acoustic_pressure_3d`(`PMLBox`), `solve_acoustic_modes_3d` | [계약과 검증](acoustics3d.md) | |
+| 닫힌 표면 메시만으로 푸는 무한 공간의 3D 외부 음향: 방사와 평면파 산란, 표면과 바깥 점의 음압, 원거리 진폭, 방사 파워(P1 갈레르킨 경계요소, 밀집 행렬) | `galerkin.acoustics3d_boundary.solve_acoustic_exterior_3d`(`ClosedSurface3D`, `PlaneWave`) | [계약과 검증](acoustics3d_boundary.md) | |
 | 시간 조화 3D 음향–구조 연성: 한 일치 메시에서 탄성 고체와 음향 유체를 결합(변위와 압력, 접촉면 결합, Rayleigh 감쇠, 구조·음향 면 조건)과 연성 모드, P1·P2 사면체 | `galerkin.vibroacoustics3d.solve_vibroacoustic_3d`, `solve_vibroacoustic_modes_3d` | [계약과 검증](vibroacoustics3d.md) | |
 | 3D 고체 사이의 선형 탄성 접합 | `interface_normal_stiffness`, `interface_tangential_stiffness` | [강성과 접합력](elastic_interface3d.md) | [탄성 접합 히터](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
+| 셀마다 8 또는 27절점인 육면체 메시: 정상 열과 등방성 선형 탄성, 굽힘과 거의 비압축 재료 포함 | `galerkin.hexahedra.solve_elasticity_hex_3d`, `solve_steady_heat_hex_3d` | [메시 형식, 요소, 검증](hexahedra.md) | — |
 | 3D 고체의 2차 사면체 | `QuadraticMesh3D.from_mesh` | [변위·접합면 모멘트](quadratic_elasticity3d.md) | [히터 가열과 냉각](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D 고체 내부의 임의 평면 단면 | `section_resultant` | [축력·전단·굽힘·비틀림](solid_section3d.md) | [히터의 자유물체 하중](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D 구조 고유진동 | `galerkin.structural_modes3d.solve_structural_modes_3d` | [계약과 외팔보 검증](structural_modes3d.md) | |
 | 3D Craig–Bampton 부분구조법: 부품을 인터페이스와 몇 개의 모드로 줄여 배치하고 잇기, 강체 운동과 힌지 포함 | `galerkin.substructuring3d.reduce_substructure_3d`, `solve_assembled_modes_3d` | [계약, 검증, 한계](substructuring3d.md) | |
+| 정적 하중을 받는 3D 고유진동수 | `galerkin.prestressed_modes3d.solve_prestressed_modes_3d` | [사용법과 검증](prestressed_modes3d.md) | |
 | 3D 구조 강제진동 | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [사용법과 검증](structural_harmonic3d.md) | |
 | 이미 구한 2D·축대칭 자기장의 철손(후처리): 정현파는 Steinmetz, 주기 파형은 작은 루프를 나누는 iGSE, 히스테리시스·고전·초과로 나누는 Bertotti 분리, 영역 합계. 장에 되먹임 없음 | `galerkin.core_loss.sinusoidal_core_loss`, `waveform_core_loss`, `core_loss_total`, `SteinmetzLoss`, `BertottiLoss` | [계약·검증·한계](core_loss.md) | — |
 | 응력·소성 변형률 이력의 피로 수명(후처리): rainflow 세기(ASTM E1049 3점), Basquin S–N 또는 Coffin–Manson 저주기 손상과 Miner 합, Goodman·Gerber·SWT 평균 응력 보정, 응력 텐서의 부호 있는 스칼라 축약 | `galerkin.fatigue.rainflow_count`, `basquin_damage`, `coffin_manson_damage`, `equivalent_stress` | [계약, 검증, 한계](fatigue.md) | — |
@@ -108,6 +114,7 @@
 | 2D·3D 주기 단위 셀: 맞은편 변·면을 묶어 얻는 유효 전도도 텐서와 강성(균질화), 4분의 1·8분의 1 셀 반사 도우미 | `galerkin.homogenization.homogenize_conductivity`, `homogenize_elasticity` | [계약, 검증, 한계](homogenization.md) | — |
 | 같은 메시의 처방 절점 Kelvin 장 아래 기계해석 | `galerkin.thermoelasticity.solve_thermoelasticity` | [계약](prescribed_temperature_thermoelasticity.md), [검증](prescribed_temperature_thermoelasticity_independent_validation.md) | [prescribed_temperature_thermoelasticity.py](../../../../../../examples/galerkin/prescribed_temperature_thermoelasticity.py) |
 | 같은 메시의 절점 온도를 사용하는 3D 열탄성 | `galerkin.thermoelasticity3d.solve_thermoelasticity_3d` | [계약과 검증](thermoelasticity3d.md) | — |
+| 직교 이방·일반 이방 고체의 3D 탄성과 열탄성(영역별·사면체별 강성과 팽창, 재료 축 회전) | 위 3D 풀이의 `elasticity_tensor`, `galerkin.anisotropic_material` | [규약, 거부, 검증과 한계](anisotropic_elasticity3d.md) | — |
 | 기계적 또는 열적 초기 응력 아래 3D 고체의 선형 좌굴 | `galerkin.buckling3d.solve_linear_buckling_3d` | [계약, 검증, 한계](buckling3d.md) | — |
 | 평면 P1 탄성체끼리(비일치 메시) 또는 탄성체와 강체 꺾은선의 소변형 접촉, 마찰 없음 또는 하중 단계에 걸친 Coulomb 마찰, 대미끄러짐(현재 형상에서 짝짓기, 마찰 없음 또는 Coulomb 마찰): mortar 승수, 능동 집합 / 반평활 Newton | `galerkin.contact2d.solve_frictionless_contact_2d`, `solve_frictional_contact_2d`, `solve_large_sliding_contact_2d`, `solve_large_sliding_frictional_contact_2d` | [계약, 검증, 한계](contact2d.md) | — |
 | 평면 P1 계면의 준정적 박리: 두께 0 응집 요소, 비가역 손상의 쌍선형 혼합 모드 법칙, 하중점 또는 간접 변위 제어와 소산 제어 대체 경로 | `galerkin.cohesive_zone2d.solve_cohesive_zone_2d`, `split_mesh_at_interface` | [계약, 검증, 한계](cohesive_zone2d.md) | — |
@@ -132,6 +139,7 @@
 | 저장된 과도 열전도 시간 중 고른 시간의 준정적 기계해석(단방향) | `galerkin.transient_thermal_mechanical.solve_transient_thermoelasticity` | [계약](transient_thermal_mechanical.md) | [transient_thermal_mechanical.py](../../../../../../examples/galerkin/transient_thermal_mechanical.py) |
 | 한 메시의 절점·요소 field, 같은 메시 전달과 물리 사이 한 방향 체인(커널 인터페이스) | `galerkin.coupling.Field`, `transfer`, `OneWayChain` | [계약](coupling.md) | — |
 | 정상·과도 열전도, 탄성, 열탄성, 두 열→역학 workflow의 이름 있는 메시 영역별 구간 상수 재료 | 스칼라 k, c, Q, E, nu, alpha 대신 `{영역 이름: 값}` | [계약과 검증](multimaterial.md) | — |
+| 분야별 공개 문제, 문제마다 스크립트 하나 | 공개 풀이 함수; 스크립트 `examples/galerkin/verification_*.py` | [검증 문제 모음](verification_collection.md) | [verification_common.py](../../../../../../examples/galerkin/verification_common.py)가 목록을 출력합니다 |
 | 공개 기준값 벤치마크: Timoshenko (1925) 바이메탈 띠와 NAFEMS T4 | 기존 열·기계 단계; 정답 `refsol.bimetal`, `refsol.thermal_convection` | [검증](public_benchmarks.md) | [public_benchmarks.py](../../../../../../examples/galerkin/public_benchmarks.py) |
 | 공개 값: NAFEMS LE1·LE10, Schäfer–Turek 2D-1, 측정한 Si/Cu 띠 휨(Calabretta 외 2021) | 기존 P2 평면 탄성, 10절점 3D 탄성·열탄성, Taylor–Hood Navier–Stokes; 사례 `tests/galerkin/published_benchmark_cases.py` | [검증](public_benchmarks.md#공개-값-nafems-le1-nafems-le10-schäferturek-2d-1-측정-휨) | — |
 
@@ -196,6 +204,7 @@ src/galerkin/
   _cavity_common.py  # Box mesh, impedance-wall mass and numerical limits the cavity solvers share (package-private)
   mode_coordinates.py # Cartesian modal PML and constant-radius bend coordinates
   thermal.py      # Steady heat: Dirichlet, insulation, prescribed flux, Robin
+  hexahedra.py    # 8절점·27절점 육면체 메시와 그 위의 정상 열·선형 탄성
   thermal3d.py    # Steady heat on tetrahedral meshes: P1, Dirichlet faces, insulation
   electric.py     # Steady electric conduction
   electrostatics.py # Electrostatics with node-set conductors and the capacitance matrix
@@ -239,7 +248,10 @@ src/galerkin/
   _magnetostatics3d_common.py # Whitney integrals and curls, flux walls, tree-cotree gauge, permeability and current load shared by magnetostatics3d and eddy_current3d (package-private)
   eddy_current_axisymmetric.py # axisymmetric eddy currents and coil impedance
   transient_eddy_current.py # 2D transient (time-domain) eddy currents, planar and axisymmetric
+  circuit_eddy_current.py # lumped circuits (R, L, C, sources) coupled to 2D transient eddy currents
   rotating_machine.py # 2D rotating machines: sliding circle, magnets, windings, torque
+  circuit_rotating_machine.py # lumped circuits coupled to a 2D rotating machine
+  circuit_eddy_current3d.py # lumped circuits coupled to 3D transient eddy currents (internal)
   induction_heating.py       # axisymmetric eddy-current loss -> steady heat, one way
   electrostatics3d.py # 3D electrostatics on tetrahedra and the capacitance matrix in F
   _electrostatics_common.py # Conductor, gauge and permittivity inputs the 2D and 3D electrostatics share (package-private)
@@ -486,7 +498,13 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 
 [2D 과도 와전류: 평면·축대칭 시간 영역 풀이와 검증](transient_eddy_current.md).
 
+[2D 과도 와전류와 회로의 결합: 소자, 부호, 한계와 검증](circuit_eddy_current.md).
+
 [2D 회전기: 회전자가 도는 토크·역기전력·코깅과 검증](rotating_machine.md).
+
+[2D 회전기와 회로의 결합: 부호, 시간 간격과 피치, 검증](circuit_rotating_machine.md).
+
+[3D 과도 와전류와 회로의 결합: 가지, 비용, 검증](circuit_eddy_current_3d.md).
 
 [유도 가열: 축대칭 와전류 손실 밀도를 정상 열원으로, 검증](induction_heating.md).
 

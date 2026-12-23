@@ -11,7 +11,9 @@ segment-to-segment coupling and an active set. With a `friction_coefficient` the
 [`solve_frictional_contact_3d`](../galerkin/contact3d.md#coulomb-friction) along a load path
 ([Coulomb friction](#coulomb-friction)). It is the kind `mechanics_nonlinear3d`, beside
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md), whose geometry, supports and `prescribed_displacement` it
-shares. Studio does not open this kind.
+shares. Studio's
+[3D model](studio_3d.md#contact-plasticity-and-large-deformation) builds and runs models of this
+kind, and **File › Open** opens a JSON document of it there.
 
 ```json
 {

@@ -15,7 +15,8 @@ regions are all fluid. It has two types:
 
 Both solve on linear (P1) tetrahedra and share the geometry, mesh routes and boundary names of the other 3D
 types. A vibrating solid beside the fluid is [`mechanics.vibroacoustic3d`](mechanics_vibroacoustic3d.md).
-Studio does not open these types.
+Studio's
+[3D model](studio_3d.md#electromagnetic-and-acoustic-kinds) builds and runs both.
 
 The example [`examples/simcase/acoustic_duct.json`](../../../examples/simcase/acoustic_duct.json) is a
 200 × 150 × 1000 mm air duct, its z0 end vibrating at 1 mm/s and its z1 end closed by the impedance ρc =
@@ -54,6 +55,21 @@ box = run(Document.load("examples/simcase/acoustic_box_modes.json"))
 box.frequency                     # (7,) Hz: about 0, 343, 429, 549, 572, 667, 686 at 50 mm elements
 box.acoustic_pressure             # (7, N) real shapes, each scaled to a largest |p| of 1 Pa
 ```
+
+## Example: a loudspeaker box
+
+- **A closed box.** Take `acoustic_box_modes.json` and put the inside size of your box into `domain` and the layer's
+  `thickness`. The first mode, near 0 Hz, is the constant pressure of any closed air volume. The next follow
+  f = (c/2) √((l/a)² + (m/b)² + (n/d)²): a 300 × 200 × 400 mm box gives 429.4 and 572.5 Hz at 25 mm elements against
+  428.8 and 571.7 Hz.
+- **A ported (bass reflex) box.** Give the cabinet and the port as two `box` features of air on a void background, and hold
+  the port's outer end at zero pressure with `"prescribed_acoustic_pressure": {"z1": "0 Pa"}`. This shape needs `meshloom`,
+  the 3D mesher that is built from source. The same cabinet with a 50 × 50 × 100 mm port gives 51.0 Hz at 20 mm elements;
+  the Helmholtz formula f = (c/2π) √(A / (V L')), with L' the port's length plus 0.85 of its equivalent radius for the
+  inner end, gives 50.0 Hz. The zero pressure leaves out the air that moves outside the port, so a real box is tuned lower:
+  lengthen the port by about 0.6 to 0.85 of that radius for it.
+
+The walls are rigid and the box has no driver or damping: these are the frequencies, not the loudness.
 
 ## Materials and keys
 
@@ -179,4 +195,4 @@ by at most 9.9e-14.
   which absorbs only a wave arriving along the normal.
 - The modes are of the lossless cavity (rigid or pressure-released faces); a rigid cavity has the constant
   mode at 0 Hz first. Degenerate modes (equal frequencies) come as some basis of their space.
-- Headless: Studio does not open these types, and the export to other formats refuses their layouts.
+- The export to other formats refuses the layouts of `run`'s results.

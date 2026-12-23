@@ -428,8 +428,8 @@ def test_tt6_refusals_before_any_solve(monkeypatch):
 def test_tt7_the_elastic_stage_factors_once(monkeypatch):
     import galerkin._elasticity3d as el
     count = []
-    inner = el._factor
-    monkeypatch.setattr(el, "_factor", lambda operator: count.append(1) or inner(operator))
+    inner = el.factor_operator
+    monkeypatch.setattr(el, "factor_operator", lambda operator: count.append(1) or inner(operator))
     result, _tags = _case("extrude", 160)
     count.clear()
     doc, _tags = case_t("extrude", 0.25, uniform(160))

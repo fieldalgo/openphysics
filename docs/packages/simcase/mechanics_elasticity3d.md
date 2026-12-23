@@ -9,8 +9,9 @@ a version 1 geometry block, under surface tractions, gauge pressures and a unifo
 no heat. It is the kind `mechanics3d`. Geometry, mesh routes, boundary names and supports are
 those of [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md), which lives in the same
 module. The solve is [`galerkin.solve_elasticity_3d`](../galerkin/elasticity3d.md) on linear
-tetrahedra. The 2D sibling is [`mechanics.elasticity2d`](mechanics2d.md). Studio does not open this
-kind yet.
+tetrahedra. The 2D sibling is [`mechanics.elasticity2d`](mechanics2d.md). Studio's
+[3D model](studio_3d.md#structure-and-natural-frequencies) builds and runs models of this
+kind, and **File › Open** opens a JSON document of it there.
 
 ```json
 {
@@ -46,6 +47,12 @@ result.displacement, result.stress, result.von_mises_stress   # (N, 3) m, (T, 3,
 result.summary()["reaction_force_by_support"]                 # {"z0": {"unit": "N", "values": [...]}}
 result.save("out/")                                           # summary.json, fields.npz, model.json, log.txt
 ```
+
+Linear tetrahedra are too stiff in bending, and the run does not warn. A 100 × 10 × 10 mm cantilever
+under an end shear deflects 17.3 % less at its tip than beam theory with 4 elements through its height, 5.2 % less with 8
+and 3.5 % less with 10. Refine until the result stops changing. This kind has no second-order elements;
+[`mechanics.plasticity3d`](mechanics_plasticity3d.md) with `element_order` 2 and a yield stress that is not reached
+gives the linear answer, within 0.2 % of beam theory with 2 elements through the height.
 
 ## Geometry and mesh
 
@@ -237,5 +244,4 @@ engine's own scikit-fem check is `tests/galerkin/test_crosscheck_skfem_elasticit
   `mechanics.thermoelastic3d`, and so is the rule above 100,000 unknowns: the elastic system is
   solved by iteration alone, and a model the iteration does not solve is refused
   ([Limitations](mechanics_thermoelastic3d.md#limitations)).
-- Headless only: Studio does not open this kind, and the results are not exported to other
-  formats.
+- The results of `run` are not exported to other formats.

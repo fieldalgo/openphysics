@@ -912,10 +912,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-NEGATIVE-CONCENTRATION of the electrochemistry2d kind (a solved concentration below zero).
     # I-NODE-ON-MEMBER of simcase's frame documents, a node on a member it does not join (76 until then), and
     # E-PATH-STOPPED and W-P1-LOCKING of mechanics.finite_strain_plasticity3d (a stopped load path; linear tetrahedra
-    # locking): 77 until then.
-    assert len(codes) == 79
+    # locking): 77 until then. W-MESHER-MISSING of simcase validate (a 3d component that needs meshloom, not installed).
+    assert len(codes) == 80
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 20
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 21
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1262,7 +1262,8 @@ OUTPUT_AND_API = ("unnormalized_electric_field", "unnormalized_electric_field_li
                   "wavenumber_squared", "magnetic_field",       # magnetic_field: the H column of a BHCurve table
                   "surface_charge_density",                     # also a boundary charge load of galerkin.piezoelectric
                   "plastic_strain",                             # also the history of galerkin.fatigue.coffin_manson_damage
-                  "electrode_potential")                        # also the applied potential of galerkin.electrochemistry
+                  "electrode_potential",                        # also the applied potential of galerkin.electrochemistry
+                  "capacitance")                                # also a lumped capacitor of a circuit
 # The registry addition of L3 commit 11d0 (spec rule R(3), map M3 Q18's first name): the fiber core and
 # scattering cylinder radii.
 PHASE3_L3_RADIUS_MENUS = {"radius": L_MENU}
@@ -1303,6 +1304,8 @@ NATURAL_CONVECTION_MENUS = {"natural_convection_exponent": BARE}
 AXISYMMETRIC_EDDY_OUTPUT_ONLY = {"impedance": "Ohm"}
 # The registry addition of simcase's axisymmetric eddy-current documents: the turns of a stranded coil.
 AXISYMMETRIC_EDDY_DOCUMENT_MENUS = {"turn_count": ("1",)}
+# The registry addition of diodes and switches in circuits: the resistance of the blocking or open state.
+CIRCUIT_SWITCHING_MENUS = {"blocking_resistance": ("Ohm", "kOhm")}
 # The registry addition of galerkin.adaptive: the node limit and marking fraction of the adaptive loop, and the
 # per-solve record and estimate it returns (output only).
 ADAPTIVE_MENUS = {"node_count_limit": ("1",), "marking_fraction": ("1",)}
@@ -1584,7 +1587,8 @@ def test_r11_every_menu_equals_the_design_table():
               ACOUSTICS_PML_MENUS, STOKES3D_OUTPUT_ONLY,
               GALERKIN_PIEZO_OUTPUT_ONLY, NATURAL_CONVECTION_MENUS, GALERKIN_BUCKLING_MENUS,
               GALERKIN_BUCKLING_OUTPUT_ONLY, TM0_OUTPUT_ONLY, AXISYMMETRIC_EDDY_OUTPUT_ONLY, CREEP_MENUS,
-              AXISYMMETRIC_EDDY_DOCUMENT_MENUS, FRICTION_MENUS, PLATE_MENUS, PLATE_OUTPUT_ONLY, PLASTICITY_MENUS,
+              AXISYMMETRIC_EDDY_DOCUMENT_MENUS, CIRCUIT_SWITCHING_MENUS, FRICTION_MENUS, PLATE_MENUS,
+              PLATE_OUTPUT_ONLY, PLASTICITY_MENUS,
               ADAPTIVE_MENUS, ADAPTIVE_OUTPUT_ONLY, TRANSFER_MENUS, TOPOLOGY_MENUS, TOPOLOGY_OUTPUT_ONLY,
               PHASE_CHANGE_MENUS, PHASE_CHANGE_OUTPUT_ONLY, RANDOM_VIBRATION_MENUS, STRESS_OPTIC_MENUS,
               COHESIVE_MENUS, PLASTICITY_DOCUMENT_OUTPUT_ONLY, PLASTICITY_DOCUMENT_MENUS,
@@ -1606,7 +1610,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **STOKES_MENUS, **PIEZO_MENUS, **PERMANENT_MAGNET_MENUS, **ACOUSTICS_MENUS,
                        **FRACTURE_MENUS, **VIEW_FACTOR_MENUS, **ACOUSTICS_PML_MENUS,
                        **NATURAL_CONVECTION_MENUS, **GALERKIN_BUCKLING_MENUS, **CREEP_MENUS,
-                       **AXISYMMETRIC_EDDY_DOCUMENT_MENUS, **FRICTION_MENUS, **PLATE_MENUS,
+                       **AXISYMMETRIC_EDDY_DOCUMENT_MENUS, **CIRCUIT_SWITCHING_MENUS, **FRICTION_MENUS, **PLATE_MENUS,
                        **PLASTICITY_MENUS, **ADAPTIVE_MENUS, **TRANSFER_MENUS, **TOPOLOGY_MENUS,
                        **PHASE_CHANGE_MENUS, **RANDOM_VIBRATION_MENUS, **STRESS_OPTIC_MENUS,
                        **COHESIVE_MENUS, **PLASTICITY_DOCUMENT_MENUS,
@@ -2180,7 +2184,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin's Chaboche and Drucker-Prager solvers take eight new quantities: 597 and 783 until then.
     for name in PLASTIC_MODELS_MENUS:
         assert units.quantity(name).places == (("api", "result") if name == "cohesion" else ("api",)), name
-    assert len(units._ENTRIES) == 605 and len(names) == 791
+    # galerkin.circuit_eddy_current's diodes and switches add blocking_resistance (api): 605 and 791 until then.
+    assert units.quantity("blocking_resistance").places == ("api",)
+    assert len(units._ENTRIES) == 606 and len(names) == 792
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

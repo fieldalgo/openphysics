@@ -54,7 +54,10 @@ Studio runs those documents. The last column links the page that holds its valid
 | Core loss of a computed magnetic field | 2D, axisymmetric | post-processing | — | `core_loss` | Python only | no | [page](packages/galerkin/core_loss.md#validation) |
 | Transient eddy currents | 2D | transient | linear | `transient_eddy_current` | `em.transient_eddy2d` | yes | [page](packages/galerkin/transient_eddy_current.md#validation) |
 | Transient eddy currents | 3D | transient | linear; nonlinear B-H (Python) | `transient_eddy_current3d` | `em.transient_eddy3d` | no | [page](packages/simcase/em_transient_eddy3d.md#validation) |
+| Transient eddy currents with an electric circuit | 2D, axisymmetric | transient | linear | `circuit_eddy_current` | Python only | no | [page](packages/galerkin/circuit_eddy_current.md#validation) |
+| Transient eddy currents with an electric circuit | 3D | transient | linear | `circuit_eddy_current3d` | Python only | no | [page](packages/galerkin/circuit_eddy_current_3d.md#validation) |
 | Rotating machine with a prescribed angle | 2D | steady, transient | linear | `rotating_machine` | `em.rotating_machine2d`, `em.rotating_machine_static2d` | yes | [page](packages/galerkin/rotating_machine.md#validation) |
+| Rotating machine with an electric circuit | 2D | transient | linear | `circuit_rotating_machine` | Python only | no | [page](packages/galerkin/circuit_rotating_machine.md#validation) |
 | Induction heating | axisymmetric | frequency, steady | linear | `induction_heating` | Python only | no | [page](packages/galerkin/induction_heating.md#validation) |
 | Induction heating | 3D | frequency, steady | linear; nonlinear k(T) | `induction_heating3d` | `em.induction_heating3d` | yes | [page](packages/galerkin/induction_heating_3d.md#validation) |
 | Driven 3D fields with ports and far field | 3D | frequency | linear | `maxwell3d`, `radiation3d` | `em.driven3d` | yes | [page](packages/galerkin/maxwell3d.md#validation) |
@@ -65,9 +68,12 @@ Studio runs those documents. The last column links the page that holds its valid
 | Steady heat then thermal stress | 2D | steady | linear | `thermal_mechanical`, `thermoelasticity` | `mechanics.thermoelastic2d` | no | [page](packages/galerkin/thermal_mechanical_independent_validation.md) |
 | Transient heat then quasistatic stress | 2D | transient | linear | `transient_thermal_mechanical` | Python only | no | [page](packages/galerkin/transient_thermal_mechanical.md#independent-validation-and-reproduction) |
 | Linear elasticity | 3D | steady | linear | `elasticity3d` | `mechanics.elasticity3d` | yes | [page](packages/simcase/mechanics_elasticity3d.md#validation) |
+| Linear elasticity and steady heat on hexahedra | 3D | steady | linear | `hexahedra` | Python only | no | [page](packages/galerkin/hexahedra.md#validation) |
 | Steady heat then thermal stress | 3D | steady | linear | `thermoelasticity3d` | `mechanics.thermoelastic3d` | yes | [page](packages/simcase/mechanics_thermoelastic3d.md#validation) |
+| Orthotropic and anisotropic solids with thermal expansion | 3D | steady | linear | `anisotropic_material` | Python only | no | [page](packages/galerkin/anisotropic_elasticity3d.md#validation) |
 | Transient heat then quasistatic stress | 3D | transient | linear | `transient_thermoelasticity3d` | `mechanics.transient_thermoelastic3d` | no | [page](packages/simcase/mechanics_transient_thermoelastic3d.md#validation) |
 | Natural frequencies and mode shapes | 3D | modal | linear | `structural_modes3d` | `mechanics.modes3d` | yes | [page](packages/simcase/mechanics_modes3d.md#validation) |
+| Natural frequencies under static load | 3D | modal | linear | `prestressed_modes3d` | Python only | no | [page](packages/galerkin/prestressed_modes3d.md#validation) |
 | Forced harmonic vibration | 3D | frequency | linear | `structural_harmonic3d` | `mechanics.harmonic3d` | no | [page](packages/simcase/mechanics_harmonic3d.md#validation) |
 | Transient structural dynamics | 3D | transient | linear | `structural_transient3d` | `mechanics.transient3d` | no | [page](packages/simcase/mechanics_transient3d.md#validation) |
 | Response spectrum analysis | 3D | modal | linear | `response_spectrum3d` | Python only | no | [page](packages/galerkin/response_spectrum3d.md#validation) |
@@ -95,6 +101,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Shape derivatives | 2D, 3D | steady | linear | `shape` | Python only | no | [page](packages/galerkin/shape_derivative.md#validation) |
 | **Acoustics** | | | | | | | |
 | Acoustic pressure and modes | 3D | frequency, modal | linear | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | yes | [page](packages/simcase/acoustics3d.md#validation) |
+| Exterior radiation and scattering (boundary elements) | 3D | frequency | linear | `acoustics3d_boundary` | Python only | no | [page](packages/galerkin/acoustics3d_boundary.md#validation) |
 | Vibroacoustics (structure and air) | 3D | frequency | linear | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | no | [page](packages/simcase/mechanics_vibroacoustic3d.md#validation) |
 | **Piezoelectricity** | | | | | | | |
 | Piezoelectricity | 2D | steady | linear | `piezoelectric` | Python only | no | [page](packages/galerkin/piezoelectric.md#validation) |
@@ -125,6 +132,34 @@ Studio runs those documents. The last column links the page that holds its valid
   the page linked in its row and, for a document type, its entry in
   [simcase's supported documents](packages/simcase/overview.md#supported-documents).
 - Export formats are listed in [Viewing in ParaView](packages/simcase/overview.md#viewing-in-paraview).
+
+## 3D shapes that need meshloom
+
+The Python engines solve on the 3D mesh you give them. A JSON document or a Studio model is
+meshed first, by a route its shape decides ([mesh routes](packages/simcase/thermal_steady3d.md#mesh-routes)):
+
+- **One stack of flat slab layers** (the component's only feature is `layers`): no extra mesher.
+- **Everything else in 3D**: boxes, extrudes, cylinders, spheres, and a plain box given only by its
+  domain and background. These need `meshloom`, which is not part of the 0.0.2 release: PyPI holds
+  only an empty `0.0.1` reservation of the name, so [build it from source](packages/meshloom/overview.md#platforms-and-build).
+  Without it `run` refuses the document, and `python -m simcase validate` refuses it (cylinders and
+  spheres) or warns (`W-MESHER-MISSING`, the other shapes).
+
+A plain box can be written as one layer instead:
+
+```json
+"background": {"material": null},
+"features": [{"name": "stack", "type": "layers", "z0": 0,
+              "layers": [{"name": "body", "thickness": 10, "material": "steel"}]}]
+```
+
+Its sides are then named `left`, `right`, `bottom` and `top` instead of `x0`, `x1`, `y0` and `y1`;
+`z0` and `z1` keep their names.
+
+Eight documents in `examples/simcase` need meshloom: `eddy_current_coaxial_line`, `em_driven3d_dielectric_slab`, `em_electrostatics3d_spherical_capacitor`, `finite_plasticity_cavity_block`, `induction_rod_in_solenoid`, `magnetostatics_iron_rod_in_solenoid`, `transient_eddy3d_coaxial_line_sine`
+and `transient_eddy3d_rod_step`. So do both 3D heat cards of Studio's Library (*Via in a layer stack* and
+*Copper via through a slab*). Frames, plates, shells and the box cavity (`cavity_box`,
+`cavity_lossy_slab`) do not.
 
 ## How the table is kept current
 

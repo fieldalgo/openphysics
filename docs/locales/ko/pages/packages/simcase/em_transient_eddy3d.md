@@ -28,6 +28,7 @@ rod.voltage[:, 0]                 # 10 A 계단 뒤 솔레노이드 단자 전�
 [`transient_eddy3d_rod_step.json`](../../../../../../examples/simcase/transient_eddy3d_rod_step.json)은
 [`induction_rod_in_solenoid.json`](../../../../../../examples/simcase/induction_rod_in_solenoid.json)의 긴 솔레노이드 속
 구리 막대에 10 A 전류 계단을 주고, 확산 시간 τ = μ0σa² = 72.9 µs 하나를 100 걸음으로 풉니다.
+두 문서 모두 소스에서 빌드하는 3D 메셔 `meshloom`이 필요합니다([필요한 형상](../../capabilities.md#meshloom이-필요한-3d-형상)).
 
 ## 키
 
@@ -39,7 +40,7 @@ rod.voltage[:, 0]                 # 10 A 계단 뒤 솔레노이드 단자 전�
 | `physics.<n>.time_integration` | `"bdf2"`(기본) 또는 `"backward_euler"` |
 | `materials.<m>.electrical_conductivity` | S/m, ≥ 0, 상수; 없으면 0 S/m. 코일 영역에는 없음 |
 | `materials.<m>.relative_permeability` | 실수, > 0; 없으면 1 |
-| `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, 균일 간격(걸음의 1e-12까지), 시각 최대 20,001개 |
+| `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, 균일 간격([반올림까지](../galerkin/transient_eddy_current.md#시간-격자)), 시각 최대 20,001개 |
 | `mesh.element_size` | 필수. 특징의 `element_size`가 그 영역을 세분 |
 
 구동은 `em.transient_eddy2d`와 같습니다: 상수(첫 걸음부터 작용), `{"waveform": "sine", "amplitude", "frequency",

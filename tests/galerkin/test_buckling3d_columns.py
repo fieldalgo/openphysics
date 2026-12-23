@@ -78,26 +78,26 @@ def test_the_clamped_columns_low_order_comes_from_poissons_ratio(solved, monkeyp
 
 def test_a_wrong_prestress_scale_is_seen(monkeypatch):
     """sigma0 x 1.01 moves lambda1 of the L/b = 20 pinned column by about 1 %, outside the 0.5 % band."""
-    original = buckling3d._prestress
+    original = buckling3d.prestress_state
 
     def scaled(*a, **k):
         sigma, static = original(*a, **k)
         return 1.01 * sigma, static
 
-    monkeypatch.setattr(buckling3d, "_prestress", scaled)
+    monkeypatch.setattr(buckling3d, "prestress_state", scaled)
     rel = C.column_case(20, 4, "pinned-pinned")[1].load_factor[0] / C.engesser(20, "pinned-pinned") - 1
     assert abs(rel) > 5e-3, rel
 
 
 def test_a_deviatoric_only_prestress_is_seen(monkeypatch):
     """Dropping sigma0's mean stress triples lambda1 of the L/b = 20 pinned column."""
-    original = buckling3d._prestress
+    original = buckling3d.prestress_state
 
     def deviatoric(*a, **k):
         sigma, static = original(*a, **k)
         mean = np.trace(sigma, axis1=-2, axis2=-1) / 3
         return sigma - mean[..., None, None] * np.eye(3), static
 
-    monkeypatch.setattr(buckling3d, "_prestress", deviatoric)
+    monkeypatch.setattr(buckling3d, "prestress_state", deviatoric)
     rel = C.column_case(20, 4, "pinned-pinned")[1].load_factor[0] / C.engesser(20, "pinned-pinned") - 1
     assert abs(rel) > 5e-3, rel

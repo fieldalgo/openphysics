@@ -1,0 +1,9 @@
+name: Gmsh libraries
+description: Install the system libraries the gmsh wheel loads
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/apt-packages
+      with:
+        packages: libglu1-mesa libxrender1 libxcursor1 libxinerama1

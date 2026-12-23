@@ -660,12 +660,24 @@ def optical_material(doc, ref) -> physmat.Material:
 def kernel_index(material: physmat.Material, wavelength_um):
     """n + i k of ``material`` at a kernel wavelength in micrometres: its ``physmat.kernels`` model with
     the strict validity check, the call physmat's own micrometre methods made before the galerkin step."""
-    return material.optical.index(wavelength_um, True)
+    return _in_range(material.optical.index, material, wavelength_um)
 
 
 def kernel_permittivity(material: physmat.Material, wavelength_um):
     """(n + i k)^2 of ``material`` at a kernel wavelength in micrometres (as ``kernel_index``)."""
-    return material.optical.eps(wavelength_um, True)
+    return _in_range(material.optical.eps, material, wavelength_um)
+
+
+def _in_range(model, material, wavelength_um):
+    """``model`` with the strict validity check; outside the data, a refusal in a document's terms: physmat's own
+    names its Python switch ``strict=False``, which no document has."""
+    try:
+        return model(wavelength_um, True)
+    except physmat.OutOfRange:
+        lo, hi = material.optical.range_um
+        raise physmat.OutOfRange(f"{material.optical.label or material.name}: wavelength outside validity range [{lo}, {hi}] um; "
+                                 "its data are not extrapolated: use a wavelength in the range, or a material whose "
+                                 "data cover it") from None
 
 
 def _sellmeier(doc, ref, model):

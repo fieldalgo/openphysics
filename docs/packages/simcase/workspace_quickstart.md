@@ -51,6 +51,10 @@ py -3.12 -m venv "$HOME\op-studio"
 
 If `--help` prints the Studio options, the installation is complete.
 
+This installation has no `meshloom`, the 3D mesher, which is built from source and not on PyPI. The steps
+below do not need it, but both 3D heat cards of the Library do and stop at **Run** without it:
+[which 3D shapes need meshloom](../../capabilities.md#3d-shapes-that-need-meshloom).
+
 ## 3. Start and stop Studio
 
 ```sh
@@ -95,10 +99,10 @@ Keep the terminal open while you work; press **Ctrl+C** in it to stop Studio.
 
 ## 5. Keep your work
 
-- **File › Save** (Ctrl+S, or **Save** in the ribbon's Project group) writes one session file
-  with the inputs, all completed runs, their names and pins, and the comparison. Use it before
-  you stop. The file is named after the application and the local time, for example
-  `optical-waveguide-session-2026-11-21-1305.json`. In Chrome and Edge the browser's save
+- **File › Save** (Ctrl+S, or **Save** in the ribbon's Project group) writes one project file
+  with every model of the tab: the inputs, all completed runs, their names and pins, and the comparison. Use it before
+  you stop. The suggested name is the project's, `untitled-project.json` until you
+  name the project. In Chrome and Edge the browser's save
   dialog asks where to save it, Messages reports *Saved to …*, and the next Save writes the
   same file without asking. In Firefox and Safari Studio asks for the file name and hands the
   file to your browser's Downloads (the browser may ask where to save it, or add “ (1)” if that
@@ -112,8 +116,8 @@ Keep the terminal open while you work; press **Ctrl+C** in it to stop Studio.
   **File › Export › Model file…** keeps the model without results (`optical-waveguide.json`); **Export this run** in
   the Runs list writes one run to its own file.
 - After a reload or a restart, the start page shows **Continue where you left off**.
-  **Recover (this browser only)** brings back the last session or an earlier one from this
-  browser; **Open session file…**, at the top of the Library, or **File › Open…** (Ctrl+O)
+  **Restore newest from this browser: …** brings back the last session kept in this
+  browser, with its runs; **Open file…**, at the top of the Library, or **File › Open…** (Ctrl+O)
   opens a file, the copy that moves between computers. On a fresh page
   (default inputs, no runs) it opens at once; otherwise **Open saved session?** lists the
   runs and the comparison that come back and what is replaced. Messages names what was

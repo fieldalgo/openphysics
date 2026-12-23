@@ -6,6 +6,7 @@
 전달합니다. P1 사면체와 절점당 세 Cartesian 변위 성분으로 정적 등방성 선형탄성을
 풉니다. `youngs_modulus`는 Pa(E > 0), `poisson_ratio`는 무차원(−1 < ν < 0.5)입니다.
 스칼라 또는 모든 이름 있는 재료 영역에 값을 지정하는 매핑을 전달할 수 있습니다.
+직교 이방·일반 이방 고체에는 `elasticity_tensor`를 줍니다([이방성 고체](anisotropic_elasticity3d.md)).
 
 `prescribed_displacement`는 `(절점, 성분)`을 키로 사용하며 변위 단위는 m입니다.
 성분 0, 1, 2는 각각 x, y, z입니다. 분리된 성분마다 병진 세 개와 회전 세 개를

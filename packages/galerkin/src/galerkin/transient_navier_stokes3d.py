@@ -32,6 +32,7 @@ from . import _navier_stokes3d_common as ns_common
 from . import _navier_stokes3d_krylov as _krylov
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
+from .core.checks import uniform_step
 from .navier_stokes3d import MAX_UNKNOWNS
 from .quadratic_mesh3d import QuadraticMesh3D
 
@@ -40,7 +41,6 @@ __all__ = ["TransientNavierStokes3DConvergenceError", "TransientNavierStokes3DRe
 
 _NEWTON_STEPS = 10              # Newton solves per time step, at most (at least one is always taken)
 _TOLERANCE = 1e-10              # normalized residual
-_UNIFORM = 1e-12                # relative tolerance on equal time steps
 MAX_GMRES_UNKNOWNS = 470_799    # solver="gmres": the largest size measured within 13 GiB and 3,600 s (channel K, n = 26)
 _SCHUR = ("lsc", "pressure_mass")
 
@@ -112,12 +112,9 @@ def _times(time):
     t = np.array(time, dtype=float) if not isinstance(time, (str, bytes)) else None     # a copy: made read-only
     if t is None or t.ndim != 1 or len(t) < 2 or not np.all(np.isfinite(t)):
         raise ValueError("time must be a finite 1D array of at least two instants (s)")
-    dt = np.diff(t)
-    if np.any(dt <= 0):
+    if np.any(np.diff(t) <= 0):
         raise ValueError("time must be strictly increasing")
-    if np.max(np.abs(dt - dt[0])) > _UNIFORM*dt[0]:
-        raise ValueError("time must be uniformly spaced (to 1e-12 relative): BDF2 here has a fixed step")
-    return t, float(dt[0])
+    return t, uniform_step(t, ": BDF2 here has a fixed step")
 
 
 class _Transient:
@@ -157,10 +154,11 @@ class _Transient:
         u = np.zeros(3*problem.n2)
         u[keys] = [held[k] for k in keys.tolist()]
         if setup.enclosed:
-            flux, scale = common.boundary_flux(problem, self.exterior, u)
-            if abs(flux) > 1e-10*max(scale, np.finfo(float).tiny):
+            flux = common.net_flux(problem, self.exterior, u)
+            if flux:
                 raise ValueError(f"at t = {t:.6g} s the velocity prescribed on the whole boundary carries a net flux "
-                                 f"of {flux:.3e} m^3/s: incompressible flow has nowhere to go")
+                                 f"of {flux:.3e} m^3/s: incompressible flow has nowhere to go"
+                                 + common.net_flux_hint(problem, self.exterior, u, flux))
         setup.u = u
         setup.load = (problem.body_load(_at(self.force, t)) + problem.traction_load(_mapping_at(self.traction, t)))
 
@@ -297,7 +295,7 @@ def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, t
     QuadraticMesh3D, in SI; returns a TransientNavierStokes3DResult.
 
     mass_density: rho >= 0 in kg/m^3, or {region: rho}; dynamic_viscosity: mu in Pa s, or {region: mu}.
-    time: (S+1,) instants in s, strictly increasing and uniformly spaced (1e-12 relative), S >= 1.
+    time: (S+1,) instants in s, strictly increasing and uniformly spaced (to rounding), S >= 1.
     initial_velocity: an (N + E, 3) array at the P2 nodes (as the result's velocity[0]) or a callback
         points (n, 3) -> (n, 3) evaluated there; used as given (not projected).
     prescribed_velocity, traction, body_force_density, element_order: as in galerkin.stokes3d.solve_stokes_3d,

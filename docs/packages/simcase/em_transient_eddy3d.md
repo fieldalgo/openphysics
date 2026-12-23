@@ -30,7 +30,8 @@ coaxial line of [`eddy_current_coaxial_line.json`](../../../examples/simcase/edd
 radius, two periods at 100 steps.
 [`transient_eddy3d_rod_step.json`](../../../examples/simcase/transient_eddy3d_rod_step.json) is the copper rod in the
 long solenoid of [`induction_rod_in_solenoid.json`](../../../examples/simcase/induction_rod_in_solenoid.json) with a
-10 A current step, one diffusion time τ = μ0σa² = 72.9 µs at 100 steps.
+10 A current step, one diffusion time τ = μ0σa² = 72.9 µs at 100 steps. Both need `meshloom`, the 3D mesher that is
+built from source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloom)).
 
 ## Keys
 
@@ -42,7 +43,7 @@ long solenoid of [`induction_rod_in_solenoid.json`](../../../examples/simcase/in
 | `physics.<n>.time_integration` | `"bdf2"` (default) or `"backward_euler"` |
 | `materials.<m>.electrical_conductivity` | S/m, ≥ 0, a constant; absent: 0 S/m. A coil's region has none |
 | `materials.<m>.relative_permeability` | real, > 0; absent: 1 |
-| `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, uniformly spaced (to 1e-12 of the step), at most 20,001 instants |
+| `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, uniformly spaced ([to rounding](../galerkin/transient_eddy_current.md#time-grid)), at most 20,001 instants |
 | `mesh.element_size` | required; a feature's `element_size` refines its region |
 
 A drive is as in `em.transient_eddy2d`: a constant (acting from the first step),

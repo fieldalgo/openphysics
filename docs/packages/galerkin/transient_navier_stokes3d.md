@@ -37,9 +37,9 @@ A tetrahedron whose four vertices all lie on fully prescribed faces is refused, 
 |---|---|
 | `mesh` | a `Mesh3D` (lifted to P2) or a `QuadraticMesh3D` |
 | `mass_density`, `dynamic_viscosity`, `element_order` | as in [`solve_navier_stokes_3d`](navier_stokes3d.md) |
-| `time` | `(S+1,)` instants in s: strictly increasing, uniformly spaced (to `1e-12` relative), `S >= 1` |
+| `time` | `(S+1,)` instants in s: strictly increasing, uniformly spaced ([to rounding](transient_eddy_current.md#time-grid)), `S >= 1` |
 | `initial_velocity` | an `(N + E, 3)` array at the P2 nodes (as the result's `velocity[0]`), or a callback `points (n, 3) -> (n, 3)` evaluated there. It is used as given, not projected onto discretely divergence-free fields. |
-| `prescribed_velocity`, `traction`, `body_force_density` | as in [`solve_stokes_3d`](stokes3d.md), but every callback takes `(points, t)`. Constants stay constant in time. The prescribed components must be the same at every instant; with velocity prescribed on the whole boundary, every instant must carry zero net flux. |
+| `prescribed_velocity`, `traction`, `body_force_density` | as in [`solve_stokes_3d`](stokes3d.md), but every callback takes `(points, t)`. Constants stay constant in time. The prescribed components must be the same at every instant; with velocity prescribed on the whole boundary, every instant must carry zero net flux ([what counts as zero](stokes.md#inputs)). |
 | `solver` | `"direct"` (the default): sparse LU, up to 300,000 unknowns. `"gmres"`: block-preconditioned GMRES, up to 470,799 unknowns; needs the optional PyAMG extra (`pip install "galerkin[amg]"`), otherwise `AMGUnavailableError`. |
 | `schur_complement` | With `"gmres"` only: `"lsc"` (the default when `None`) or `"pressure_mass"`. Refused with `"direct"`. |
 

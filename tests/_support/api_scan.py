@@ -79,7 +79,7 @@ REASONS = {
 
 CATEGORIES = ("object", "positional data", "index or count", "enum", "mapping of tags", "flag", "path or text",
               "mesher, pending", "deferred to the materials step")
-MESHER_SCOPE = ("galerkin.mesh", "galerkin.mesh3d")
+MESHER_SCOPE = ("galerkin.mesh", "galerkin.mesh3d", "galerkin.hexahedra")
 #: physmat record arguments the materials step after 0.0.2 replaces (spec 1.2, 13); each names its closing condition
 DEFERRED = "deferred to the materials step"
 

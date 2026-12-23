@@ -33,7 +33,7 @@ VALIDATE = ROOT / ".github" / "workflows" / "validate.yml"
 GATE = "tests"
 DRAFT_MESSAGE = ("This run was triggered while the pull request was a draft; "
                  "mark it ready for review to validate.")
-PR_JOBS = ["cad-worker", "linux-py312", "linux-py312-tests", "linux-py312-cad-tests", "blas-kernels",
+PR_JOBS = ["repository-rules", "cad-worker", "linux-py312", "linux-py312-tests", "linux-py312-cad-tests", "blas-kernels",
            "studio-3d-faces-browser"]
 # The caller of .github/workflows/main-only.yml, whose own gate fails it unless every main-only job
 # succeeded (tools/tests/test_main_only_split.py), and the installed-wheel jobs: pull requests skip all three.
@@ -132,6 +132,8 @@ GATE_CASES = [
     (PUSH, needs(), True),
     (PUSH, needs(**{"installed-tests": "failure"}), False),
     (PUSH, needs(main_only="skipped"), False),
+    (PULL_REQUEST, needs(main_only="skipped", **{"repository-rules": "failure"}), False),
+    (PULL_REQUEST, needs(main_only="skipped", **{"repository-rules": "skipped"}), False),
     (DISPATCH, needs(), True),
     (DISPATCH, needs(**{"main-only": "cancelled"}), False),
     (DISPATCH, needs(**{"main-only": "failure"}), False),
@@ -233,6 +235,7 @@ def test_every_linux_check_runs_in_exactly_one_part():
     assert parts == ["checks", "distributions", "studio"] and job["strategy"]["fail-fast"] is False
     shared = {"Point the CAD worker tests at the worker", "Install Gmsh system libraries",
               "Install the Rust toolchain", "Install pinned validation environment",
+              "Install the other packages and check the environment",
               "Verify the optional array libraries import", "Record CPU model and BLAS kernel",
               "Fetch pinned RII database"}
     seen = {part: 0 for part in parts}
@@ -249,6 +252,39 @@ def test_every_linux_check_runs_in_exactly_one_part():
 
 def action(name):
     return load(ROOT / ".github" / "actions" / name / "action.yml")["runs"]["steps"]
+
+
+def test_ubuntu_packages_come_from_the_one_action():
+    # A run has more than thirty of these jobs; each fetched 15 MB of package lists for two files of 185 kB, and
+    # one slow mirror failed the run.
+    folder = ROOT / ".github" / "actions" / "apt-packages"
+    users = {}
+    for file in sorted(VALIDATE.parent.glob("*.yml")) + sorted(folder.parent.glob("*/action.yml")):
+        assert "apt-get" not in file.read_text(encoding="utf-8"), file
+        assert "--with-deps" not in "".join(step.get("run", "") for job in load(file).get("jobs", {}).values()
+                                            for step in job.get("steps", [])), file
+        users[file.stem] = {name for name, job in load(file).get("jobs", {}).items() for step in job.get("steps", [])
+                            if step.get("uses") == "./.github/actions/gmsh-libraries"}
+    assert users["validate"] == {"linux-py312", "installed-tests", "studio-3d-faces-browser"}
+    assert users["latest-deps"] and users["python-versions"] and users["python-full-suite"]
+    assert "./.github/actions/gmsh-libraries" in [step.get("uses") for step in action("source-tests")]
+    gmsh, = action("gmsh-libraries")
+    assert gmsh["uses"] == "./.github/actions/apt-packages"
+    assert gmsh["with"]["packages"].split() == ["libglu1-mesa", "libxrender1", "libxcursor1", "libxinerama1"]
+    cache = next(step for step in action("apt-packages") if "actions/cache" in step.get("uses", ""))["with"]
+    assert all(part in cache["key"] for part in ("outputs.image", "outputs.wanted", "install.sh"))
+    # what was downloaded is tried first, every apt call is bounded, and the end without a package is an error
+    script = (folder / "install.sh").read_text(encoding="utf-8")
+    assert script.count("apt-get -o") == 1 and 'timeout -k 5 "$limit" apt-get' in script
+    assert script.index("\ninstall_files && exit 0") < script.index("\ndownload && exit 0")
+    assert script.rstrip().endswith("exit 1") and "::error::" in script
+
+
+def test_the_jobs_with_the_whole_environment_reuse_meshlooms_kernel():
+    jobs = load()["jobs"]
+    for steps in (jobs["linux-py312"]["steps"], jobs["studio-3d-faces-browser"]["steps"], action("source-tests")):
+        assert [step.get("uses") for step in steps].count("./.github/actions/meshloom") == 1
+        assert "-e packages/meshloom" not in "".join(step.get("run", "") for step in steps)
 
 
 def test_the_solidcraft_cache_follows_the_pinned_build():

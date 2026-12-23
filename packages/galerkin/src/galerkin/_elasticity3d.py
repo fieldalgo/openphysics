@@ -13,7 +13,7 @@ from scipy.sparse.linalg import splu as _scipy_splu
 from .core.factor_notes import note as _note
 from scipy.spatial import cKDTree
 
-from . import _spd_solve
+from . import _anisotropic3d, _spd_solve
 from ._bond_resultant3d import bond_sides
 from ._elastic_interface3d import ElasticInterface, interface_geometry
 from ._elastic_patch3d import ElasticPatches
@@ -37,8 +37,8 @@ from .mesh3d import Mesh3D
 from ._tetra_materials import region_property
 
 
-_CORRECTION_LIMIT = 1e-10
-_REACH_LIMIT = 3.5
+CORRECTION_LIMIT = 1e-10
+REACH_LIMIT = 3.5
 _PART_RANK_TOLERANCE = 1e-9
 # One int64 key per sorted face, (a N + b) N + c, while N**3 fits (the key of mesh3d's face tables).
 _KEY_LIMIT = 2 ** 63
@@ -83,7 +83,7 @@ def support_reach(nodes, prescribed_dofs):
     return furthest / thickness
 
 
-def _factor(operator, spd=True):
+def factor_operator(operator, spd=True):
     """SuperLU's factor of the supported free block; ``spd``: the block is symmetric positive definite (no
     spring interface), factored with a symmetric ordering and no pivoting (``core.solve.spd_options``);
     otherwise with SciPy's default ordering and pivoting, as before."""
@@ -178,14 +178,14 @@ def constrained_dofs(mesh, prescribed, bonds=None, *, allow_rigid_modes=False):
             raise ValueError("prescribed_displacement node or component is out of range")
         fixed[3 * node + axis] = finite_scalar(value, "prescribed_displacement")
     if not allow_rigid_modes:
-        _check_constraints(mesh, fixed, bonds)
+        check_constraints(mesh, fixed, bonds)
     return fixed
 
 
 def _supported_components(mesh, prescribed, bonds):
     """``constrained_dofs`` and the number of connected components whose supports it checked."""
     fixed = constrained_dofs(mesh, prescribed, bonds, allow_rigid_modes=True)
-    return fixed, _check_constraints(mesh, fixed, bonds)
+    return fixed, check_constraints(mesh, fixed, bonds)
 
 
 def solid_components(mesh, bonds=None):
@@ -226,7 +226,7 @@ def rigid_bodies(mesh, merged=None):
     triangles and enters the operator by that identification alone), contain three that are not
     collinear. A part that hangs on the rest through one node or along one line stays a part of its own.
 
-    When this number equals the number of connected components that ``_check_constraints`` tested,
+    When this number equals the number of connected components that ``check_constraints`` tested,
     each of which has supports of rank 6, the only displacement without strain energy that vanishes
     on the prescribed components is zero: the supported operator is positive definite. That holds for
     linear tetrahedra and for straight-sided ten-node tetrahedra, whose stiffness is integrated
@@ -287,7 +287,7 @@ def _modes(points, axes):
     return modes
 
 
-def _check_parts_held(mesh, fixed, merged, labels, body_of):
+def check_parts_held(mesh, fixed, merged, labels, body_of):
     """Refuse a supported component of several rigid parts (``_rigid_parts``) whose parts can still move.
 
     The only displacements without strain energy are one rigid motion per part, equal where parts share a
@@ -355,7 +355,7 @@ def _check_parts_held(mesh, fixed, merged, labels, body_of):
                              "or at a point")
 
 
-def _check_constraints(mesh, fixed, bonds):
+def check_constraints(mesh, fixed, bonds):
     count, labels = solid_components(mesh, bonds)
     dofs = np.array(list(fixed), dtype=int)
     nodes, axes = np.divmod(dofs, 3)
@@ -515,14 +515,19 @@ def applied_load(mesh, volumes, body_force_density, traction, *, complex_amplitu
     return force
 
 
-def stiffness_matrix(mesh, gradients, volumes, shear, lame):
+def stiffness_matrix(mesh, gradients, volumes, shear, lame, tensor=None):
     """Assemble C acting on the symmetric gradients of the 12 local vector bases.
 
     Above ``p1csr.COO_UP_TO`` tetrahedra the element blocks are added straight into the CSR data, a
     chunk of tetrahedra at a time (``core.p1csr``), so the peak memory is the matrix plus one chunk;
-    up to it through one COO list, as before.
+    up to it through one COO list, as before. ``tensor`` (T, 6, 6), when given, replaces the two moduli.
     """
     count = len(mesh.tets)
+    if tensor is not None:
+        def anisotropic(start, stop):
+            blocks = _anisotropic3d.element_blocks(tensor[start:stop], gradients[start:stop])
+            return blocks.swapaxes(2, 3) * volumes[start:stop, None, None, None, None]
+        return _assembled(mesh, anisotropic)
     shear = np.broadcast_to(shear, (count,))
     lame = np.broadcast_to(lame, (count,))
     identity = np.eye(3)
@@ -551,6 +556,20 @@ def stiffness_matrix(mesh, gradients, volumes, shear, lame):
     data, indices, indptr = p1csr.vector_csr(pattern, mesh.tets, element, 144 * count)
     del pattern
     return sparse.csr_matrix((data, indices, indptr), shape=(3 * mesh.num_nodes, 3 * mesh.num_nodes))
+
+
+def _assembled(mesh, element):
+    """The (3N, 3N) CSR matrix of ``element(start, stop)`` blocks (t, a, i, b, j), by the two routes above."""
+    count, size = len(mesh.tets), 3 * mesh.num_nodes
+    if count <= p1csr.COO_UP_TO:
+        indices = (3 * mesh.tets[:, :, None] + np.arange(3)).reshape(-1, 12)
+        return sparse.coo_matrix((element(0, count).ravel(), (np.repeat(indices, 12, axis=1).ravel(),
+                                                              np.tile(indices, (1, 12)).ravel())),
+                                 shape=(size, size)).tocsr()
+    pattern = p1csr.NodePattern(mesh.tets, mesh.num_nodes)
+    data, indices, indptr = p1csr.vector_csr(pattern, mesh.tets, element, 144 * count)
+    del pattern
+    return sparse.csr_matrix((data, indices, indptr), shape=(size, size))
 
 
 def mass_matrix(mesh, density):
@@ -588,29 +607,34 @@ def elastic_moduli(mesh, youngs_modulus, poisson_ratio):
 STRESS_BLOCK = 65_536
 
 
-def strain_stress(mesh, displacement, gradients, shear, lame, thermal_strain=None):
+def strain_stress(mesh, displacement, gradients, shear, lame, thermal_strain=None, tensor=None):
     """(T, 3, 3) strain and stress, computed in blocks of ``STRESS_BLOCK`` tetrahedra (each tetrahedron's numbers
     do not depend on the block it is in)."""
     count = len(mesh.tets)
     if count <= STRESS_BLOCK:
-        return _strain_stress_block(mesh, displacement, gradients, shear, lame, thermal_strain)
+        return _strain_stress_block(mesh, displacement, gradients, shear, lame, thermal_strain, tensor)
     strain = stress = None
     for start in range(0, count, STRESS_BLOCK):
         part = slice(start, start + STRESS_BLOCK)
         values = _strain_stress_block(SimpleNamespace(tets=mesh.tets[part]), displacement, gradients[part],
-                                      shear[part], lame[part],
-                                      None if thermal_strain is None else thermal_strain[part])
+                                      *(None if v is None else v[part] for v in (shear, lame, thermal_strain, tensor)))
         if strain is None:
             strain, stress = (np.empty((count, 3, 3), dtype=v.dtype) for v in values)
         strain[part], stress[part] = values
     return strain, stress
 
 
-def _strain_stress_block(mesh, displacement, gradients, shear, lame, thermal_strain):
+def _strain_stress_block(mesh, displacement, gradients, shear, lame, thermal_strain, tensor):
     # The P1 basis gradients sum to zero. Form relative displacements first
     # to remove even a large rigid translation before taking the gradient.
     differences = displacement[mesh.tets[:, 1:]] - displacement[mesh.tets[:, :1]]
     gradient = np.einsum("tai,taj->tij", differences, gradients[:, 1:])
+    if tensor is not None:
+        strain = (gradient + gradient.transpose(0, 2, 1)) / 2
+        elastic = _anisotropic3d.components(strain)
+        if thermal_strain is not None:
+            elastic = elastic - thermal_strain
+        return strain, _anisotropic3d.stress_tensor(tensor, elastic)
     return _strain_stress_from_gradient(gradient, shear, lame, thermal_strain)
 
 
@@ -634,22 +658,29 @@ def refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacemen
 class ElasticEquilibrium:
     """One elastic operator, factored on the supported independent displacements."""
 
-    def __init__(self, mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
-                 body_force_density=None, traction=None, bonded_interfaces=None,
+    tensor = None       # (T, 6, 6) stiffness of an anisotropic solid; None: isotropic, shear and lame
+
+    def __init__(self, mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
+                 prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None,
                  interface_normal_stiffness=None, interface_tangential_stiffness=None, preconditioner="diagonal",
                  direct_fallback=True):
         refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
         self.preconditioner = preconditioner_option(preconditioner)
         self.mesh = mesh
         self.direct_fallback = direct_fallback_option(direct_fallback)
+        _anisotropic3d.require_one_material(youngs_modulus, poisson_ratio, elasticity_tensor)
         self.gradients, self.volumes = element_geometry(mesh)
-        young, poisson, self.shear, self.lame = elastic_moduli(mesh, youngs_modulus, poisson_ratio)
-        self.pressure_per_strain = young / (1 - 2 * poisson)
-        self.section_space = SectionSpace(mesh, self.gradients, self.shear, self.lame)
+        if elasticity_tensor is None:
+            young, poisson, self.shear, self.lame = elastic_moduli(mesh, youngs_modulus, poisson_ratio)
+            self.pressure_per_strain = young / (1 - 2 * poisson)
+        else:
+            self.tensor = _anisotropic3d.tensor_table(mesh, elasticity_tensor)
+            self.shear = self.lame = None
+        self.section_space = SectionSpace(mesh, self.gradients, self.shear, self.lame, tensor=self.tensor)
         self.applied = applied_load(mesh, self.volumes, body_force_density, traction)
         geometry = interface_geometry(mesh, bonded_interfaces, interface_normal_stiffness,
                                       interface_tangential_stiffness, traction)
-        self.stiffness = stiffness_matrix(mesh, self.gradients, self.volumes, self.shear, self.lame)
+        self.stiffness = stiffness_matrix(mesh, self.gradients, self.volumes, self.shear, self.lame, self.tensor)
         self._prepare(mesh, prescribed_displacement, geometry)
 
     def _prepare(self, mesh, prescribed_displacement, geometry, *, refine_unbonded=False):
@@ -667,7 +698,7 @@ class ElasticEquilibrium:
         merged = None if connections is None else connected_components(connections, directed=False)[1]
         parts, part_of = _rigid_parts(mesh, merged)
         if parts != components:
-            _check_parts_held(mesh, fixed, merged, solid_components(mesh, connections)[1], part_of)
+            check_parts_held(mesh, fixed, merged, solid_components(mesh, connections)[1], part_of)
         self.supports = np.array(sorted(fixed), dtype=int)
         reduced = self.stiffness
         self.dofs = np.arange(reduced.shape[0])
@@ -721,9 +752,9 @@ class ElasticEquilibrium:
         # what was checked (every supported component is one rigid body: no part hangs on a node or a
         # line; such an operator is refused above unless its parts are held), of a body that
         # does not reach far from its supports, is solved per right-hand side by the iteration of _spd_solve,
-        # accepted by a correction of at most _CORRECTION_LIMIT of the largest unknown; this
+        # accepted by a correction of at most CORRECTION_LIMIT of the largest unknown; this
         # factorization is then built only when that is not accepted. A body that reaches further
-        # than _REACH_LIMIT converges slowly and its factorization is cheap: it is factored here.
+        # than REACH_LIMIT converges slowly and its factorization is cheap: it is factored here.
         # A first solve still not converged at three fifths of the cap leaves too little for its correction
         # and goes to the factorization there (stop_early); without the factorization it runs to the cap.
         # preconditioner="amg" changes only the preconditioner of that iteration (_amg.elastic_preconditioner,
@@ -735,24 +766,24 @@ class ElasticEquilibrium:
         unknowns = int(self.free.size)
         no_fallback = not self.direct_fallback and unknowns > _spd_solve.ITERATIVE_ABOVE
         if (self.spring is None and unknowns > _spd_solve.ITERATIVE_ABOVE
-                and (no_fallback or support_reach(mesh.nodes, self.supports) <= _REACH_LIMIT)
+                and (no_fallback or support_reach(mesh.nodes, self.supports) <= REACH_LIMIT)
                 and (parts if springs is None    # the count on perfect ties alone, as before springs counted
                      else rigid_bodies(mesh, None if bonds is None else groups)) == components):
-            direct = (lambda: _refuse_factor(unknowns)) if no_fallback else (lambda: _factor(operator.tocsc()))
+            direct = (lambda: _refuse_factor(unknowns)) if no_fallback else (lambda: factor_operator(operator.tocsc()))
             if getattr(self, "preconditioner", "diagonal") == "amg":
                 build = _amg_builder(mesh, reduced, held, None if bonds is None else groups)
-                self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=_CORRECTION_LIMIT,
+                self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=CORRECTION_LIMIT,
                                                        preconditioner=build, stop_early=not no_fallback,
                                                        cap=_spd_solve.amg_iteration_cap(unknowns))
             else:
-                self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=_CORRECTION_LIMIT,
+                self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=CORRECTION_LIMIT,
                                                        stop_early=not no_fallback)
         elif no_fallback:
             raise ValueError(_NO_FALLBACK.format(unknowns=unknowns, why="this system cannot be given to the "
                                                  "iteration (a spring interface, or parts joined by less than a face)"))
         else:
-            self.factor = (None if not self.free.size else _factor(operator.tocsc()) if self.spring is None
-                           else _factor(operator.tocsc(), spd=False))
+            self.factor = (None if not self.free.size else factor_operator(operator.tocsc()) if self.spring is None
+                           else factor_operator(operator.tocsc(), spd=False))
 
     def _body_maximum(self, grouped):
         """Free-equation infinity norm on each solid connected by perfect ties."""
@@ -764,7 +795,7 @@ class ElasticEquilibrium:
         displacement = independent[self.dofs].reshape(-1, 3)
         tets = self.mesh.tets
         strain, stress = strain_stress(self.mesh, displacement, self.gradients,
-                                       self.shear, self.lame, thermal_strain)
+                                       self.shear, self.lame, thermal_strain, self.tensor)
         element_force = np.einsum("tij,taj,t->tai", stress, self.gradients, self.volumes)
         residual = -self.applied
         np.add.at(residual, tets, element_force)
@@ -772,7 +803,10 @@ class ElasticEquilibrium:
 
     def _load(self, thermal_strain):
         rhs = self.applied.copy()
-        if thermal_strain is not None:
+        if thermal_strain is not None and self.tensor is not None:
+            stress = _anisotropic3d.stress_tensor(self.tensor, thermal_strain)
+            np.add.at(rhs, self.mesh.tets, np.einsum("t,tij,taj->tai", self.volumes, stress, self.gradients))
+        elif thermal_strain is not None:
             pressure = self.pressure_per_strain * thermal_strain
             np.add.at(rhs, self.mesh.tets, (pressure * self.volumes)[:, None, None] * self.gradients)
         return rhs
@@ -825,7 +859,8 @@ class ElasticEquilibrium:
         spring_force = None
         if self.bond_sides is None and not self.refine_unbonded:
             displacement = independent[self.dofs].reshape(-1, 3)
-            strain, stress = strain_stress(mesh, displacement, self.gradients, self.shear, self.lame, thermal_strain)
+            strain, stress = strain_stress(mesh, displacement, self.gradients, self.shear, self.lame, thermal_strain,
+                                           self.tensor)
             residual = (self.stiffness @ displacement.ravel() - rhs.ravel()).reshape(-1, 3)
         else:
             displacement, strain, stress, residual, element_force = self._bonded_fields(independent, thermal_strain)

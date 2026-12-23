@@ -11,7 +11,9 @@ same geometry, mesh routes and heat keys, plus convection and heat flux on outer
 material constants of [region thermoelasticity in 2D](mechanics2d.md#material-regions-and-named-boundaries)
 and two kinds of supports. The solves are `galerkin.solve_steady_heat_3d` and
 [`galerkin.solve_thermoelasticity_3d`](../galerkin/thermoelasticity3d.md). The coupling is
-one-way: no mechanical feedback to heat. Studio does not open this kind yet.
+one-way: no mechanical feedback to heat. Studio's
+[3D model](studio_3d.md#solid-mechanics-thermal-stress) builds and runs models of this
+kind, and **File › Open** opens a JSON document of it there.
 
 ```json
 {
@@ -573,8 +575,7 @@ XS1–XS3 have no flux, so their values did not change.
   share an edge are refused ("physics.<name>.prescribed_temperature: conflicting temperatures at
   node 46 (…)"), since the shared nodes take one temperature; and every separate body needs its own
   fixed temperature or convection (above), since no heat crosses a gap.
-- Headless only: Studio does not open this kind, and the results are not exported to other
-  formats.
+- The results of `run` are not exported to other formats.
 - **Size.** Above 10,000 free unknowns the elastic system is first solved by preconditioned
   conjugate gradients, accepted by a correction test; the direct sparse factorisation is built only
   when that is not accepted or the iteration is not entered, and below that size it is always used

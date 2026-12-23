@@ -169,8 +169,8 @@ def boundary_system(free):
 
 def test_t1_ten_thousand_unknowns_are_factored_at_construction_and_one_more_is_iterated(monkeypatch):
     built = []
-    factor = e3._factor
-    monkeypatch.setattr(e3, "_factor", lambda operator: built.append(operator.shape[0]) or factor(operator))
+    factor = e3.factor_operator
+    monkeypatch.setattr(e3, "factor_operator", lambda operator: built.append(operator.shape[0]) or factor(operator))
     mesh, face, build = boundary_system(N)
     at = build()
     assert at.free.size == N == spd.ITERATIVE_ABOVE and built == [N] and not isinstance(at.factor, spd.RepeatedSolve)
@@ -179,7 +179,7 @@ def test_t1_ten_thousand_unknowns_are_factored_at_construction_and_one_more_is_i
     mesh, face, build = boundary_system(N + 1)
     above = build()
     assert above.free.size == N + 1 and built == [] and isinstance(above.factor, spd.RepeatedSolve)
-    assert e3._CORRECTION_LIMIT == above.factor.correction_limit == 1e-10
+    assert e3.CORRECTION_LIMIT == above.factor.correction_limit == 1e-10
     fields, exact, record = observed(above, strain_of(mesh))
     assert built == []
     gates("T1 box, 10,001", above, fields, exact, record, face)
@@ -391,15 +391,15 @@ def reach_of(mesh, support):
 
 def factored_at_construction(build, monkeypatch):
     built = []
-    factor = e3._factor
+    factor = e3.factor_operator
     with monkeypatch.context() as patch:
-        patch.setattr(e3, "_factor", lambda operator: built.append(operator.shape[0]) or factor(operator))
+        patch.setattr(e3, "factor_operator", lambda operator: built.append(operator.shape[0]) or factor(operator))
         system = build()
     return system, built
 
 
 def test_t10_a_cantilever_is_entered_at_a_reach_of_3_4_and_factored_at_3_6(monkeypatch):
-    assert e3._REACH_LIMIT == 3.5
+    assert e3.REACH_LIMIT == 3.5
     mesh, support, build = cantilever(0.034, 34)
     system, built = factored_at_construction(build, monkeypatch)
     reach = reach_of(mesh, support)

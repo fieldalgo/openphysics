@@ -84,6 +84,21 @@ def test_stress_blocks_do_not_change_a_bit(thermal, dtype, monkeypatch):
             assert a.dtype == b.dtype and a.tobytes() == b.tobytes()
 
 
+@pytest.mark.parametrize("thermal", [False, True])
+def test_stress_blocks_of_an_anisotropic_solid_do_not_change_a_bit(thermal, monkeypatch):
+    mesh, gradients, *_ = stiffness(6)
+    rng = np.random.default_rng(4)
+    u = rng.standard_normal((mesh.num_nodes, 3))
+    root = rng.standard_normal((mesh.num_tets, 6, 6))
+    tensor = root @ root.swapaxes(1, 2)                          # another full tensor in every tetrahedron
+    strain0 = rng.standard_normal((mesh.num_tets, 6)) if thermal else None
+    whole = e3.strain_stress(mesh, u, gradients, None, None, strain0, tensor)
+    for block in (1, 97, mesh.num_tets - 1):
+        monkeypatch.setattr(e3, "STRESS_BLOCK", block)
+        for a, b in zip(e3.strain_stress(mesh, u, gradients, None, None, strain0, tensor), whole):
+            assert a.dtype == b.dtype and a.tobytes() == b.tobytes()
+
+
 def test_the_copies_stay_small():
     """Peak of traced allocations, in units of the matrix's own arrays: a count of copies, not a time."""
     K = stiffness(14)[-1]

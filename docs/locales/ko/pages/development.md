@@ -170,6 +170,7 @@ python -m pytest -q -ra                    # 전체 소스 시험
 node --test tests/simcase/*.cjs            # Studio JavaScript 검사
 python tools/check_distributions.py        # 모든 패키지 빌드·검사·설치
 python tools/run_installed_tests.py        # 설치된 wheel로 tests/의 Python 시험 전체 실행
+python tools/check_rules.py                # 저장소의 규칙, 30초쯤. push 전에 돌리십시오
 python tools/preflight_tests.py origin/main..HEAD   # 범위가 더한 시험 파일의 빠른 검사
 python tools/check_licenses.py             # 설치된 라이선스를 검토 목록과 대조
 python tools/check_markdown_links.py       # 모든 Markdown 파일의 상대 링크와 #앵커
@@ -220,11 +221,12 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 ## CI가 돌리는 것
 
 `Validate packages` 워크플로(`.github/workflows/validate.yml`)는 main push, Ready PR,
-수동 실행에서 돕니다. 브랜치 push와 draft PR에서는 돌지 않습니다. 다섯 부분이 병렬로
+수동 실행에서 돕니다. 브랜치 push와 draft PR에서는 돌지 않습니다. job들이 병렬로
 실행됩니다.
 
 | Job | 플랫폼 | 검사 내용 |
 |---|---|---|
+| `repository-rules` | Ubuntu 24.04 | 저장소의 규칙을 1~2분 안에 가장 먼저 확인(`python tools/check_rules.py`, 아래) |
 | `linux-py312` | Ubuntu 24.04, job 세 개: `checks`, `distributions`, `studio` | 라이선스·release 버전·변경 기록 조각·meshloom 커널·Markdown 링크 검사; 빠른 사전 검사 묶음; 배포물 아홉 개; Studio Node 검사; 정상·과도·영역 Studio 자원 관측 각 1회 |
 | `linux-py312-tests` | Ubuntu 24.04, job 스물다섯 개, pull request에서는 서른 개 | 고정 RII 데이터베이스로 소스 시험을, CAD 작업기를 돌리는 시험 파일만 빼고, 시간이 고르게 나뉜 그 수만큼의 부분으로 동시에 실행. main push와 수동 실행에서는 모든 시험, pull request에서는 30초 이상 걸리는 시험을 뺀 빠른 시험(아래) |
 | `linux-py312-cad-tests` | Ubuntu 24.04, job 세 개, pull request에서는 여섯 개 | 소스 시험의 나머지, 곧 CAD 작업기를 돌리는 시험 파일을 같은 방식으로 실행. 이 job들은 `cad-worker`를 기다림 |
@@ -278,13 +280,14 @@ Studio 3D 페이지의 호출 지점 여섯 곳을 지키는 유일한 검사입
 컨테이너에서 30~31초)와 `model3d_heat_browser.mjs`(그 열, 실행, 결과: 검사 11개와 기록되는 W14 시간,
 34~35초)도 돌립니다. 전에는 어떤 job도 이 둘을 돌리지 않았고, 서버의 응답이 바뀐 것을 아무도 보지 못했습니다.
 2026-12-04부터는 `model3d_recovery_browser.mjs`(브라우저 복구의 3D 모델: RC6, RC7, RC9, RC10; 22~23초)도 돌립니다.
-네 단계는 각각 자기 포트(8765, 8766, 8767, 8768)에 자기 Studio 서버를 띄우며, 서버를 띄우기 전에 그 포트가 이미
+2026-12-23부터는 `open_document_browser.mjs`(File › Open으로 연 JSON 문서와 그 실행, 검사 14개, 25초)도 돌립니다.
+다섯 단계는 각각 자기 포트(8765~8769)에 자기 Studio 서버를 띄우며, 서버를 띄우기 전에 그 포트가 이미
 응답하거나 기다리는 동안 서버가 끝나면 실패하고, 끝날 때 자기 서버를 멈추고 기다립니다. 그래서 어떤 서버도
-다른 단계 대신 응답할 수 없습니다. job의 artifact에는 출력 폴더 네 개가 들어 있습니다. 로컬에서 돌리려면 저장소 루트에서
+다른 단계 대신 응답할 수 없습니다. job의 artifact에는 출력 폴더 다섯 개가 들어 있습니다. 로컬에서 돌리려면 저장소 루트에서
 `(cd tools/studio_browser && npm ci && npx playwright install chromium)` 다음
 `python -m simcase.studio --no-browser --port 8765 &`와
 `node tools/studio_browser/model3d_faces_browser.mjs http://127.0.0.1:8765 out-dir`(또는 새 서버에 대고
-`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`)를 실행합니다.
+`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`, `open_document_browser.mjs`)를 실행합니다.
 
 **main 전용 job, 정의는 하나.** main push와 수동 실행이 돌리고 pull request는 돌리지 않는 job은
 `.github/workflows/main-only.yml`(`on: workflow_call`)에만 적혀 있습니다. `validate.yml`은 이것을 job `main-only`로
@@ -374,6 +377,12 @@ meshloom 소스를 import해 시험을 건너뛰게 하기 때문입니다). 이
 자원 관측이 돕니다. 소스 시험을 뺀 이 job은 2026-11-20에 8~11분 걸렸습니다. 45분 제한은
 멈춘 실행을 끊기 위한 것이며, 호스트 러너 속도가 실행마다 다르기 때문에 여유를 둡니다.
 
+**저장소 규칙 먼저** (`repository-rules`). 패키지 안과 사이의 계층과 비공개 이름, 부호와 단위 규약, 저장된 기준값,
+Markdown 링크, 등록부, 변경 기록 조각, release 버전, 워크플로를 `tools/check_rules.py`가 저장소의 파일만 읽어 확인합니다. 이 job은
+다른 job을 기다리지 않고 CAD 작업기와 meshloom 커널도 필요 없으므로, 어긴 규칙이 소스 부분의 끝이 아니라 1~2분 안에
+드러납니다. 먼저 알려 줄 뿐 대신하지는 않습니다. 소스 부분과 `checks` 부분이 같은 검사를 다시 돌립니다. 저장소의 파일만
+읽는 새 시험은 그 도구의 목록에 넣으십시오.
+
 **소스 시험** (`linux-py312-tests`). 루트 설정의 `python -m pytest` 전체(`tests/`와
 `tools/tests/`의 모든 시험)를 job 스물여덟 개(그중 셋은 `linux-py312-cad-tests`)에서 동시에 돌립니다. 각 job은 이름으로 찾은 시험 파일 중
 `tools/shards/openphysics_shard.py`가 자기 부분에 배정한 것만 읽습니다(모두 읽을 때는 부분마다 1분쯤 걸렸습니다). 파일은 통째로(큰 파일은 아래처럼 시험별로),
@@ -424,6 +433,14 @@ PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/28
 180개 아래에서는 중앙값이 2초였습니다. 이제 main 실행은 동시에 많아야 90개쯤의 job을 쓰므로
 job 44개짜리 pull request 실행 둘이 함께 돌 자리가 남습니다.
 
+**Ubuntu 패키지.** Gmsh를 불러오는 job들은 `.github/actions/apt-packages`를 부르는 `.github/actions/gmsh-libraries`로 시스템
+라이브러리를 갖춥니다. 러너에 없는 것은 보통 작은 패키지 둘(185 kB)인데, 전에는 job마다 패키지 목록 15 MB를 받았고,
+2026-12-23에는 느린 미러가 150초 안에 다 보내지 못해 실행 하나가 실패했습니다. 이제는 러너 이미지별로 키를 둔 Actions
+캐시의 패키지 파일로 설치합니다. 캐시가 없으면 이미지에 이미 있는 목록으로 apt를 쓰고, 그다음 러너의 미러에서, 그다음 Ubuntu의
+서버에서 `noble` main의 목록만 받습니다. 시도마다 시간 제한이 있고, 끝내 패키지가 없으면 job이 그 이름을 알리며 실패합니다.
+브라우저 검사도 Playwright의 dry run이 없다고 알린 패키지(대부분 글꼴)를 같은 방법으로 설치합니다. 워크플로가 직접
+`apt-get`을 부르지 않습니다.
+
 **pull request의 빠른 시험.** pull request에서 소스 시험은 설치 부분이 비운 러너까지 써서 서른여섯 부분으로, `--fast`로 돌며, `tools/shards/slow_tests.json`에
 적힌 시험을 뺍니다. main 실행 세 번의 평균이나 빠른 시험 실행에서의 시간이 30초 이상인 시험과, 그 시험과 느린 풀이를 함께 쓰는
 시험입니다(약 32,000개 중 430개). 아주 빼는 것은 아닙니다. 병합 뒤의 main push 실행이 모든 시험과 Linux 설치 부분, Linux·macOS·Windows
@@ -468,6 +485,12 @@ python tools/shards/openphysics_shard.py --slow-tests run-1 run-2 run-3 --fast-r
 ```bash
 python tools/shards/refresh_from_runs.py <run id>
 ```
+
+목록에 있는 시험과 module·session fixture나 캐시를 함께 쓰면서 pull request에 남는 시험은 거기서 그 일을 직접 합니다.
+혼자 남은 새 시험 하나가 그 파일의 기둥을 다시 풀어 198초 걸린 일이 있습니다. 그래서 `slow_tests.json`에 이런 시험과 그
+시간을 적고(`left_sharing_work`), 저장소 규칙에 든 `tools/tests/test_slow_list_sharing.py`가 빠진 것이 있으면 실패합니다.
+그때는 같은 명령을 실행 번호 없이 돌립니다(`python tools/shards/refresh_from_runs.py`). 함께 쓰는 일을 혼자 하게 될
+시험은 목록에 들어가고, 나머지는 기록되어 다음 갱신 때 시간이 채워집니다. 시간을 손으로 적지 않습니다.
 
 45초 이상인 시험을 더합니다(한 실행이 느린 러너에서 돌았을 수 있어 기준의 1.5배로 봅니다). 풀이를 함께 쓰는 시험은 그
 풀이가 300초 이상일 때만 한꺼번에 뺍니다. 그 전까지 새 시험은 아무리 느려도 모든 pull request에서 돕니다.
@@ -524,7 +547,8 @@ Studio 브라우저 검사는 Chrome에서 작은 실제 모델을 돌립니다.
 
 **설치 시험** (`tools/run_installed_tests.py`). 모든 패키지를 빌드하고(각 wheel은 자기
 sdist에서), 압축본을 배포 검사와 같은 규칙으로 확인합니다. wheel 아홉 개를 각 metadata가
-선언한 모든 extra와 함께 checkout 밖 임시 디렉터리의 새 환경에 설치합니다. 그 옆에는
+선언한 모든 extra와 함께 checkout 밖 임시 디렉터리의 새 환경에 설치하고, 시험에만 필요해 어느
+패키지도 선언하지 않은 배포판(스크립트의 `TEST_ONLY`)도 고정 버전으로 함께 설치합니다. 그 옆에는
 `tests/`, `examples/`, `docs/` 아래의 추적 파일, 단위 배치의 고정 문서(`tools/units_batch/fixtures/`,
 시험이 읽는 JSON 데이터)와 루트 `pyproject.toml`만 복사하고 `packages/` 아래와 `tools/`의 다른
 파일은 복사하지 않습니다. 복사한 파일의 해시는

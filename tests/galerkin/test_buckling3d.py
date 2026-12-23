@@ -71,7 +71,7 @@ def test_rule14_has_positive_weights_and_is_exact_to_degree_five():
 def test_the_prestress_is_the_static_solution_s_stress(quadratic):
     mesh = column(quadratic)
     _, pre = supports(mesh)
-    sigma, static = buckling3d._prestress(
+    sigma, static = buckling3d.prestress_state(
         mesh, youngs_modulus=3.0, poisson_ratio=0.27, prestress_displacement=pre, traction=TRACTION,
         body_force_density=None, temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)
     if quadratic:
@@ -86,7 +86,7 @@ def test_the_thermal_prestress_matches_the_thermoelastic_solution():
     mesh = column(True)
     _, pre = supports(mesh)
     temperature = 300.0 + 2.0 * mesh.nodes[:, 0] + 0.5 * mesh.nodes[:, 2]
-    sigma, static = buckling3d._prestress(
+    sigma, static = buckling3d.prestress_state(
         mesh, youngs_modulus=3.0, poisson_ratio=0.27, prestress_displacement=pre, traction=None,
         body_force_density=None, temperature=temperature, stress_free_temperature=300.0,
         linear_expansion_coefficient=1e-3)
@@ -117,7 +117,7 @@ def test_a_compressed_column_buckles_with_normalized_modes(quadratic):
 def test_no_load_is_refused_before_any_solve(monkeypatch):
     mesh = column(False)
     pinned, _ = supports(mesh)
-    monkeypatch.setattr(buckling3d, "_prestress", lambda *a, **k: pytest.fail("the prestress was solved"))
+    monkeypatch.setattr(buckling3d, "prestress_state", lambda *a, **k: pytest.fail("the prestress was solved"))
     with pytest.raises(ValueError, match="the prestress is zero: there is no buckling load"):
         solve_linear_buckling_3d(mesh, youngs_modulus=1.0, poisson_ratio=0.3, prescribed_displacement=pinned)
 
@@ -147,12 +147,12 @@ def test_fewer_positive_factors_than_asked_is_refused_by_count():
     fixed = {(int(i), c): 0.0 for i in bottom for c in range(3)}
     # a shear prestress: theta of both signs, so the positive count is below the free count
     shear = {"z1": (1.0, 0, 0)}
-    sigma, _ = buckling3d._prestress(mesh, youngs_modulus=1.0, poisson_ratio=0.3, prestress_displacement=fixed,
+    sigma, _ = buckling3d.prestress_state(mesh, youngs_modulus=1.0, poisson_ratio=0.3, prestress_displacement=fixed,
                                      traction=shear, body_force_density=None, temperature=None,
                                      stress_free_temperature=None, linear_expansion_coefficient=None)
     free = np.setdiff1d(np.arange(3 * mesh.num_nodes), [3 * n + c for n, c in fixed])
-    k = buckling3d._stiffness(mesh, 1.0, 0.3)[free][:, free]
-    ks = buckling3d._geometric_stiffness(mesh, sigma)[free][:, free]
+    k = buckling3d.elastic_stiffness(mesh, 1.0, 0.3)[free][:, free]
+    ks = buckling3d.geometric_stiffness(mesh, sigma)[free][:, free]
     theta, _ = buckling3d._largest_theta(-ks, k, free.size)
     positive = int(np.sum(theta > buckling3d.ZERO_THETA * np.max(np.abs(theta))))
     assert 0 < positive < free.size

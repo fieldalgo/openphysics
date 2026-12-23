@@ -26,6 +26,7 @@ The torque on the rotor is Arkkio's band formula over the air elements between t
 ``T = L / (mu0 (r_out - r_in)) int r B_r B_theta dS`` (counter-clockwise positive). See
 docs/packages/galerkin/rotating_machine.md. NumPy and SciPy only.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -39,21 +40,24 @@ from scipy.sparse.linalg import splu
 from . import _magnetostatics_common as _common
 from . import _magnetostatics_force as _force
 from .core.backend import is_live
-from .core.checks import readonly_copy
+from .core.checks import readonly_copy, uniform_step
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_text
 
-__all__ = ["RotatingMachineResult", "RotatingMachineStaticResult", "solve_rotating_machine",
+__all__ = ["RotatingMachineResult", "RotatingMachineStaticResult", "RotorStepWarning", "solve_rotating_machine",
            "solve_rotating_machine_static"]
 
-_UNIFORM = 1e-12
 _ON_CIRCLE = 1e-9          # relative radius tolerance of the sliding-circle nodes
 _ON_PITCH = 1e-8           # angle tolerance, in pitches
 _SCHEMES = ("bdf2", "backward_euler")
-_STARTS = ("rest", "magnetostatic")
+STARTS = ("rest", "magnetostatic")
 
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"rotation_sign": 1, "shift_offset": 0, "arkkio_gap": True, "magnet_sign": 1.0, "bdf2": 1.5}
+
+
+class RotorStepWarning(UserWarning):
+    """A step of the rotor differs from both steps beside it: the induced voltages follow the jump, not the speed."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -127,14 +131,14 @@ class RotatingMachineStaticResult(ResultSurface):
 
 # -- scalar inputs -------------------------------------------------------------------------------------------------
 
-def _refuse_live(**values):
+def refuse_live_values(**values):
     for name, value in values.items():
         items = value.values() if isinstance(value, Mapping) else (value,)
         if any(is_live(v) for v in items):
             raise TypeError(f"{name}: galerkin.rotating_machine takes NumPy values only")
 
 
-def _check_text(**values):
+def refuse_text_values(**values):
     for name, value in values.items():
         if value is not None and not callable(value) and not isinstance(value, Mapping):
             refuse_text(name, value)
@@ -161,12 +165,29 @@ def _times(time):
     t = np.array(time, dtype=float) if not isinstance(time, (str, bytes)) and not is_live(time) else None
     if t is None or t.ndim != 1 or len(t) < 2 or not np.all(np.isfinite(t)):
         raise ValueError("time must be a finite 1D array of at least two instants (s)")
-    dt = np.diff(t)
-    if np.any(dt <= 0):
+    if np.any(np.diff(t) <= 0):
         raise ValueError("time must be strictly increasing")
-    if np.max(np.abs(dt - dt[0])) > _UNIFORM*dt[0]:
-        raise ValueError("time must be uniformly spaced (to 1e-12 relative)")
-    return t, float(dt[0])
+    return t, uniform_step(t)
+
+
+def _warn_jumps(shifts, pitch):
+    """Warn once if one step turns the rotor by more, or by less, than both steps beside it, by at least half of the
+    largest step: a rotor held for some steps and then turned, or a speed rounded to whole pitches. A speed that rises,
+    falls, stops for two steps or more, or reverses does not do that."""
+    turned = np.diff(shifts).astype(float)
+    if len(turned) < 3:
+        return
+    before, after = turned[1:-1] - turned[:-2], turned[1:-1] - turned[2:]
+    jump = np.where(before*after > 0, np.minimum(np.abs(before), np.abs(after)), 0.0)
+    found = np.flatnonzero((jump > 0) & (jump >= 0.5*np.max(np.abs(turned))))
+    if len(found):
+        k = found[0]
+        warnings.warn(
+            f"rotor_angle turns the rotor by {turned[k]:g}, {turned[k + 1]:g} and {turned[k + 2]:g} pitches in steps "
+            f"{k + 1} to {k + 3} (one pitch is {pitch:.6g} rad; {len(found)} such jumps in all): the change of flux "
+            "falls into the steps that turn more, and induced voltages and currents can be wrong by the size of their "
+            "peak or by multiples of it. Turn by the same number of pitches in every step: use more nodes on the "
+            "sliding circle or longer steps", RotorStepWarning, stacklevel=3)
 
 
 def _signal(value, name):
@@ -183,7 +204,7 @@ def _signal(value, name):
     return lambda t: constant
 
 
-def _angles(value, t, name):
+def rotor_angles(value, t, name):
     """(K,) angles in rad from an array or (with times t) a callback t -> rad."""
     if callable(value):
         if t is None:
@@ -446,7 +467,7 @@ def _band(sides, radii):
     return r_in, r_out
 
 
-def _torque(sides, values, band, length):
+def machine_torque(sides, values, band, length):
     """(K,) Arkkio torque from (K, n) nodal values per side."""
     r_in, r_out = band
     width = (r_out - r_in) if INJECT["arkkio_gap"] else r_out
@@ -467,14 +488,14 @@ def _torque(sides, values, band, length):
     return length/(mu_0*width)*total
 
 
-def _energy(side, b, length):
+def side_energy(side, b, length):
     d = b - side.remanence[None]
     return length*np.sum(0.5*side.nu*side.area*np.einsum("kmd,kmd->km", d, d), axis=1)
 
 
 # -- the coupled step --------------------------------------------------------------------------------------------
 
-class _SideStep:
+class SideStep:
     """One side's interior system for one coefficient c, factorized, and its dense Schur complement on the circle.
 
     Interior unknowns: A on the free non-circle nodes, then the current of each voltage-driven winding, rows
@@ -536,7 +557,7 @@ def _coupled(steps, rhs, shift):
     return sol_s, sol_r, b, b[idx]
 
 
-def _shift(angle, n):
+def band_shift(angle, n):
     pitch = 2*np.pi/n
     k = np.rint(angle/pitch)
     if np.any(np.abs(angle - k*pitch) > _ON_PITCH*pitch):
@@ -546,7 +567,7 @@ def _shift(angle, n):
     return [int(INJECT["rotation_sign"]*kk + INJECT["shift_offset"]) for kk in k]
 
 
-def _setup(rotor_mesh, stator_mesh, relative_permeability, permanent_magnet, electrical_conductivity, windings,
+def machine_setup(rotor_mesh, stator_mesh, relative_permeability, permanent_magnet, electrical_conductivity, windings,
            walls, radii):
     mats, names = _materials(rotor_mesh, stator_mesh, relative_permeability, permanent_magnet,
                              electrical_conductivity)
@@ -576,13 +597,13 @@ def _setup(rotor_mesh, stator_mesh, relative_permeability, permanent_magnet, ele
     return rotor, stator, order, band
 
 
-def _wall_values(stator, walls, t):
+def wall_values_at(stator, walls, t):
     data = {tag: (lambda x, y, f=value: f(x, y, t)) if callable(value) else value for tag, value in walls.items()}
     held = _common.prescribed_potential(stator.mesh, data, False)
     return np.array([held[int(i)] for i in stator.walls])
 
 
-def _length(length):
+def checked_length(length):
     return _number(length, "length", positive=True)
 
 
@@ -606,16 +627,16 @@ def solve_rotating_machine_static(rotor_mesh, stator_mesh, *, rotor_angle, relat
 
     With no current the torque is the cogging torque.
     """
-    _check_text(relative_permeability=relative_permeability, length=length, current=current,
+    refuse_text_values(relative_permeability=relative_permeability, length=length, current=current,
                 prescribed_magnetic_vector_potential=prescribed_magnetic_vector_potential)
-    _refuse_live(relative_permeability=relative_permeability, length=length, current=current)
-    length = _length(length)
-    angles = _angles(rotor_angle, None, "rotor_angle")
+    refuse_live_values(relative_permeability=relative_permeability, length=length, current=current)
+    length = checked_length(length)
+    angles = rotor_angles(rotor_angle, None, "rotor_angle")
     walls = None if prescribed_magnetic_vector_potential is None else {
         tag: (lambda x, y, t, f=v: f(x, y)) if callable(v) else v
         for tag, v in prescribed_magnetic_vector_potential.items()} \
         if isinstance(prescribed_magnetic_vector_potential, Mapping) else prescribed_magnetic_vector_potential
-    rotor, stator, order, band = _setup(rotor_mesh, stator_mesh, relative_permeability, permanent_magnet, None,
+    rotor, stator, order, band = machine_setup(rotor_mesh, stator_mesh, relative_permeability, permanent_magnet, None,
                                         windings, walls, integration_annulus_radii)
     sides = (rotor, stator)
     currents = {} if current is None else current
@@ -625,15 +646,15 @@ def solve_rotating_machine_static(rotor_mesh, stator_mesh, *, rotor_angle, relat
     if unknown:
         raise ValueError(f"current names unknown windings {unknown}")
     amps = {w: _number(currents.get(w, 0.0), f"current[{w!r}]") for w in order}
-    shifts = _shift(angles, len(stator.circle))
-    steps = (_SideStep(stator, 0.0, [], [], length), _SideStep(rotor, 0.0, [], [], length))
+    shifts = band_shift(angles, len(stator.circle))
+    steps = (SideStep(stator, 0.0, [], [], length), SideStep(rotor, 0.0, [], [], length))
     loads = []
     for side in (stator, rotor):
         f = side.magnet.copy()
         for w, name in enumerate(side.windings):
             f += side.winding_load[:, w]*amps[name]
         loads.append(f)
-    held = _wall_values(stator, walls, 0.0)
+    held = wall_values_at(stator, walls, 0.0)
     rhs = [_side_rhs(steps[0], stator, np.zeros(len(stator.mesh.nodes)), held, loads[0], None),
            _side_rhs(steps[1], rotor, np.zeros(len(rotor.mesh.nodes)), np.zeros(0), loads[1], None)]
     a_s = np.zeros((len(angles), len(stator.mesh.nodes)))
@@ -645,12 +666,12 @@ def solve_rotating_machine_static(rotor_mesh, stator_mesh, *, rotor_angle, relat
     if not (np.all(np.isfinite(a_s)) and np.all(np.isfinite(a_r))):
         raise ValueError("the static system is singular or the solution is not finite")
     b_r, b_s = rotor.flux_density(a_r), stator.flux_density(a_s)
-    torque = _torque(sides, (a_r, a_s), band, length)
+    torque = machine_torque(sides, (a_r, a_s), band, length)
     linkage = {}
     for side, a in ((rotor, a_r), (stator, a_s)):
         for w, name in enumerate(side.windings):
             linkage[name] = length*(a @ side.winding_load[:, w])
-    energy = _energy(rotor, b_r, length) + _energy(stator, b_s, length)
+    energy = side_energy(rotor, b_r, length) + side_energy(stator, b_s, length)
     constant = length*sum(float(np.sum(s.remanent_energy_density*s.area)) for s in sides)
     coenergy = 0.5*length*(a_s @ loads[0] + a_r @ loads[1]) + constant
     frozen = readonly_copy
@@ -666,8 +687,9 @@ def solve_rotating_machine(rotor_mesh, stator_mesh, *, time, rotor_angle, relati
                            time_integration="bdf2") -> RotatingMachineResult:
     """Transient 2D machine with a turning rotor, in SI; returns a RotatingMachineResult.
 
-    time: (S+1,) instants in s, strictly increasing and uniformly spaced (1e-12 relative), S >= 1.
-    rotor_angle: (S+1,) rad or a callback t -> rad, each an integer multiple of the pitch 2 pi / N.
+    time: (S+1,) instants in s, strictly increasing and uniformly spaced (to rounding), S >= 1.
+    rotor_angle: (S+1,) rad or a callback t -> rad, each an integer multiple of the pitch 2 pi / N. A rotor held for
+        some steps and then turned gives wrong induced voltages and currents: RotorStepWarning.
     rotor_mesh, stator_mesh, relative_permeability, length, integration_annulus_radii, permanent_magnet, windings:
         as in solve_rotating_machine_static.
     current: {winding: A, a number or a callback t -> A}; electric_potential: {winding: V, a number or a callback},
@@ -681,24 +703,26 @@ def solve_rotating_machine(rotor_mesh, stator_mesh, *, time, rotor_angle, relati
         a voltage-driven winding then carries V/R and a conductor sigma e).
     time_integration: "bdf2" (one backward-Euler step, then BDF2; the default) or "backward_euler".
     """
-    _check_text(time=time, relative_permeability=relative_permeability, length=length, current=current,
+    refuse_text_values(time=time, relative_permeability=relative_permeability, length=length, current=current,
                 electric_potential=electric_potential, resistance=resistance,
                 electrical_conductivity=electrical_conductivity, electric_field=electric_field,
                 prescribed_magnetic_vector_potential=prescribed_magnetic_vector_potential)
-    _refuse_live(relative_permeability=relative_permeability, length=length,
+    refuse_live_values(relative_permeability=relative_permeability, length=length,
                  electrical_conductivity=electrical_conductivity, resistance=resistance)
-    length = _length(length)
+    length = checked_length(length)
     t, dt = _times(time)
     if not isinstance(time_integration, str) or time_integration not in _SCHEMES:
         raise ValueError(f"time_integration must be one of {_SCHEMES}, not {time_integration!r}")
-    if not isinstance(initial_state, str) or initial_state not in _STARTS:
-        raise ValueError(f"initial_state must be one of {_STARTS}, not {initial_state!r}")
-    angles = _angles(rotor_angle, t, "rotor_angle")
+    if not isinstance(initial_state, str) or initial_state not in STARTS:
+        raise ValueError(f"initial_state must be one of {STARTS}, not {initial_state!r}")
+    angles = rotor_angles(rotor_angle, t, "rotor_angle")
     walls = prescribed_magnetic_vector_potential
-    rotor, stator, order, band = _setup(rotor_mesh, stator_mesh, relative_permeability, permanent_magnet,
+    rotor, stator, order, band = machine_setup(rotor_mesh, stator_mesh, relative_permeability, permanent_magnet,
                                         electrical_conductivity, windings, walls, integration_annulus_radii)
     sides = (rotor, stator)
-    shifts = _shift(angles, len(stator.circle))
+    shifts = band_shift(angles, len(stator.circle))
+    if order or rotor.conductors or stator.conductors:
+        _warn_jumps(shifts, 2*np.pi/len(stator.circle))
     # sources
     for label, data in (("current", current), ("electric_potential", electric_potential),
                         ("resistance", resistance)):
@@ -751,14 +775,14 @@ def solve_rotating_machine(rotor_mesh, stator_mesh, *, time, rotor_angle, relati
 
     def stepper(c):
         if c not in cache:
-            cache[c] = tuple(_SideStep(s, c, voltage_set(s) if c else [],
+            cache[c] = tuple(SideStep(s, c, voltage_set(s) if c else [],
                                        [ohms[s.windings[i]] for i in voltage_set(s)] if c else [], length)
                              for s in (stator, rotor))
         return cache[c]
 
     def solve(c, k, time_now, history, static):
         st, rt = stepper(c)
-        held = _wall_values(stator, walls, time_now)
+        held = wall_values_at(stator, walls, time_now)
         rows = {}
         for step, side in ((st, stator), (rt, rotor)):
             volts = [i for i in step.voltage]
@@ -808,7 +832,7 @@ def solve_rotating_machine(rotor_mesh, stator_mesh, *, time, rotor_angle, relati
                 amps[w][step] = signals[w](t[step])
     # outputs
     flux = {s.label: s.flux_density(a[s.label]) for s in sides}
-    torque = _torque(sides, (a["rotor"], a["stator"]), band, length)
+    torque = machine_torque(sides, (a["rotor"], a["stator"]), band, length)
     linkage, induced, terminal = {}, {}, {}
     for s in sides:
         for i, w in enumerate(s.windings):
@@ -832,7 +856,7 @@ def solve_rotating_machine(rotor_mesh, stator_mesh, *, time, rotor_angle, relati
             local[0] = 0.0
         loss += length*np.sum(s.sigma[cells]*s.area[cells]/12*(np.sum(local**2, axis=2) + local.sum(axis=2)**2),
                               axis=1)
-    energy = _energy(rotor, flux["rotor"], length) + _energy(stator, flux["stator"], length)
+    energy = side_energy(rotor, flux["rotor"], length) + side_energy(stator, flux["stator"], length)
     frozen = readonly_copy
 
     def table(data):

@@ -49,6 +49,8 @@ SUMMARY_PAGES = {
     ROOT / "docs" / "overview.md": "en",
     ROOT / "docs" / "locales" / "ko" / "pages" / "overview.md": "ko",
 }
+MESHLOOM = {"en": ROOT / "docs" / "packages" / "meshloom" / "overview.md",
+            "ko": ROOT / "docs" / "locales" / "ko" / "pages" / "packages" / "meshloom" / "overview.md"}
 SUMMARY_BEGIN, SUMMARY_END = "<!-- capability-summary:begin -->", "<!-- capability-summary:end -->"
 
 # (module, attribute, how to read it): the document types each Studio route runs.
@@ -177,9 +179,15 @@ ROWS: tuple[Row, ...] = (
         "2D", "transient", "linear", G + "transient_eddy_current.md#validation"),
     Row("em", "Transient eddy currents", "과도 와전류", ("transient_eddy_current3d",), ("em.transient_eddy3d",),
         "3D", "transient", "linear; nonlinear B-H (Python)", S + "em_transient_eddy3d.md#validation"),
+    Row("em", "Transient eddy currents with an electric circuit", "전기 회로와 결합한 과도 와전류", ("circuit_eddy_current",),
+        (), "2D, axisymmetric", "transient", "linear", G + "circuit_eddy_current.md#validation"),
+    Row("em", "Transient eddy currents with an electric circuit", "전기 회로와 결합한 과도 와전류", ("circuit_eddy_current3d",),
+        (), "3D", "transient", "linear", G + "circuit_eddy_current_3d.md#validation"),
     Row("em", "Rotating machine with a prescribed angle", "회전각을 지정한 회전기", ("rotating_machine",),
         ("em.rotating_machine2d", "em.rotating_machine_static2d"), "2D", "steady, transient", "linear",
         G + "rotating_machine.md#validation"),
+    Row("em", "Rotating machine with an electric circuit", "전기 회로와 결합한 회전기", ("circuit_rotating_machine",), (),
+        "2D", "transient", "linear", G + "circuit_rotating_machine.md#validation"),
     Row("em", "Induction heating", "유도 가열", ("induction_heating",), (),
         "axisymmetric", "frequency, steady", "linear", G + "induction_heating.md#validation"),
     Row("em", "Induction heating", "유도 가열", ("induction_heating3d",), ("em.induction_heating3d",),
@@ -199,13 +207,19 @@ ROWS: tuple[Row, ...] = (
         (), "2D", "transient", "linear", G + "transient_thermal_mechanical.md#independent-validation-and-reproduction"),
     Row("structures", "Linear elasticity", "선형 탄성", ("elasticity3d",), ("mechanics.elasticity3d",),
         "3D", "steady", "linear", S + "mechanics_elasticity3d.md#validation"),
+    Row("structures", "Linear elasticity and steady heat on hexahedra", "육면체 메시의 선형 탄성과 정상 열전도", ("hexahedra",), (),
+        "3D", "steady", "linear", G + "hexahedra.md#validation"),
     Row("structures", "Steady heat then thermal stress", "정상 열 후 열응력", ("thermoelasticity3d",),
         ("mechanics.thermoelastic3d",), "3D", "steady", "linear", S + "mechanics_thermoelastic3d.md#validation"),
+    Row("structures", "Orthotropic and anisotropic solids with thermal expansion", "직교 이방·일반 이방 고체와 열팽창",
+        ("anisotropic_material",), (), "3D", "steady", "linear", G + "anisotropic_elasticity3d.md#validation"),
     Row("structures", "Transient heat then quasistatic stress", "과도 열 후 준정적 응력", ("transient_thermoelasticity3d",),
         ("mechanics.transient_thermoelastic3d",), "3D", "transient", "linear",
         S + "mechanics_transient_thermoelastic3d.md#validation"),
     Row("structures", "Natural frequencies and mode shapes", "고유진동수와 모드 형상", ("structural_modes3d",),
         ("mechanics.modes3d",), "3D", "modal", "linear", S + "mechanics_modes3d.md#validation"),
+    Row("structures", "Natural frequencies under static load", "정적 하중을 받는 고유진동수", ("prestressed_modes3d",), (),
+        "3D", "modal", "linear", G + "prestressed_modes3d.md#validation"),
     Row("structures", "Forced harmonic vibration", "강제 조화 진동", ("structural_harmonic3d",), ("mechanics.harmonic3d",),
         "3D", "frequency", "linear", S + "mechanics_harmonic3d.md#validation"),
     Row("structures", "Transient structural dynamics", "과도 구조 동역학", ("structural_transient3d",),
@@ -266,6 +280,8 @@ ROWS: tuple[Row, ...] = (
     Row("acoustics", "Acoustic pressure and modes", "음압과 음향 모드", ("acoustics3d",),
         ("acoustics.pressure3d", "acoustics.modes3d"), "3D", "frequency, modal", "linear",
         S + "acoustics3d.md#validation"),
+    Row("acoustics", "Exterior radiation and scattering (boundary elements)", "외부 방사와 산란(경계요소)",
+        ("acoustics3d_boundary",), (), "3D", "frequency", "linear", G + "acoustics3d_boundary.md#validation"),
     Row("acoustics", "Vibroacoustics (structure and air)", "진동음향(구조와 공기)", ("vibroacoustics3d",),
         ("mechanics.vibroacoustic3d",), "3D", "frequency", "linear", S + "mechanics_vibroacoustic3d.md#validation"),
     # Piezoelectricity
@@ -568,6 +584,10 @@ def render_summary(page: Path, language: str, rows=ROWS) -> str:
             f"- **Studio** runs {n['document types Studio runs']} of the {n['document types']} document types "
             f"({n['rows Studio runs fully']} capabilities fully), besides the studies of its CAD workspace.",
             "- Every row names its dimension, time behaviour and linearity and links the page with its validation.",
+            "- **3D shapes and meshloom.** A 3D document whose component is one stack of flat slab layers (a single "
+            "`layers` feature) needs no extra mesher. Every other 3D shape, including a plain box written without "
+            f"`layers`, needs [meshloom]({relative(MESHLOOM[language], page.parent)}), built from source: PyPI holds "
+            f"only an empty name reservation for it. [Examples that need it]({target}#3d-shapes-that-need-meshloom).",
         ))
     listed = ", ".join(areas)
     return "\n".join((
@@ -577,6 +597,10 @@ def render_summary(page: Path, language: str, rows=ROWS) -> str:
         f"- **Studio**는 문서 유형 {n['document types']}개 중 {n['document types Studio runs']}개를 실행합니다"
         f"(기능 {n['rows Studio runs fully']}개는 전부). CAD 작업 공간의 study는 따로 실행합니다.",
         "- 각 행은 차원, 시간 거동, 선형성을 적고 검증이 실린 문서로 연결합니다.",
+        "- **3D 형상과 meshloom.** 구성 요소가 평평한 층 한 벌(`layers` 피처 하나)인 3D 문서에는 추가 메셔가 필요 "
+        "없습니다. `layers` 없이 쓴 단순한 상자를 포함해 그 밖의 3D 형상에는 "
+        f"[meshloom]({relative(MESHLOOM[language], page.parent)})이 필요하고 소스에서 빌드해야 합니다. PyPI에는 빈 "
+        f"이름 예약만 있습니다. [meshloom이 필요한 예제]({target}#meshloom이-필요한-3d-형상).",
     ))
 
 

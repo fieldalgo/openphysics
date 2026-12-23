@@ -3,7 +3,7 @@
 """Select the displacement space for static and prescribed-temperature solids."""
 import numpy as np
 
-from . import _elasticity3d
+from . import _anisotropic3d, _elasticity3d
 from ._quadratic_elasticity3d import QuadraticEquilibrium
 from ._tetra_materials import region_property
 from .core.checks import finite_scalar, real_array
@@ -37,20 +37,29 @@ def temperature_field(mesh, temperature, time_count=None):
 def thermoelastic_snapshots(mesh, temperatures, *, stress_free_temperature, linear_expansion_coefficient,
                             thermal_strain=None, **options):
     reference, alpha, given = thermal_inputs(mesh, stress_free_temperature, linear_expansion_coefficient,
-                                             thermal_strain)
+                                             thermal_strain, options.get("elasticity_tensor") is not None)
     system = equilibrium(mesh, **options)
     for nodal in temperatures:
         yield thermal_fields(system, mesh, nodal, reference, alpha, given)
 
 
-def thermal_inputs(mesh, stress_free_temperature, linear_expansion_coefficient, thermal_strain):
+def thermal_inputs(mesh, stress_free_temperature, linear_expansion_coefficient, thermal_strain, anisotropic=False):
     """``(reference, alpha, given)``: the checked reference temperature, expansion per tetrahedron and thermal
-    strain per tetrahedron (None without one), read-only."""
+    strain per tetrahedron (None without one), read-only; the last two (T, 6) for an anisotropic solid."""
     quadratic = isinstance(mesh, QuadraticMesh3D)
     linear = mesh.linear_mesh if quadratic else mesh
     reference = finite_scalar(stress_free_temperature, "stress_free_temperature")
     if reference < 0:
         raise ValueError("stress_free_temperature must be nonnegative in K")
+    if anisotropic:
+        if thermal_strain is not None and quadratic:
+            raise ValueError("thermal_strain per tetrahedron applies to linear tetrahedra")
+        alpha = _anisotropic3d.expansion_table(linear, linear_expansion_coefficient)
+        return reference, alpha, None if thermal_strain is None else _anisotropic3d.given_strain(linear, thermal_strain)
+    if _anisotropic3d.is_directional(linear_expansion_coefficient):
+        raise ValueError("linear_expansion_coefficient by component needs elasticity_tensor: for an isotropic "
+                         "stiffness pass galerkin.anisotropic_material.isotropic_elasticity_tensor(...) instead of "
+                         "youngs_modulus and poisson_ratio")
     alpha = region_property(linear, linear_expansion_coefficient, "linear_expansion_coefficient", positive=False)
     alpha.flags.writeable = False
     given = None
@@ -76,7 +85,10 @@ def thermal_fields(system, mesh, nodal, reference, alpha, given):
         thermal = system.bulk.thermal_strain(delta, alpha)
     else:
         with np.errstate(over="ignore", invalid="ignore"):
-            thermal = alpha * np.sum(delta[linear.tets] / 4., axis=1)
+            mean = np.sum(delta[linear.tets] / 4., axis=1)
+            thermal = alpha * (mean if alpha.ndim == 1 else mean[:, None])
         if not np.isfinite(thermal).all():
             raise ValueError("thermal expansion strain exceeds floating-point range")
+    if given is not None:
+        return system.fields(thermal, expansion=given)      # the section stress uses the given strain, not alpha
     return system.fields(thermal, temperature_delta=delta, expansion=alpha)

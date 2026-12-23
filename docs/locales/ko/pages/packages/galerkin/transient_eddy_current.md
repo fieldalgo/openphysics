@@ -49,7 +49,7 @@ curl((1/mu) curl(A e_phi)) + sigma dA/dt e_phi = J_s(t) e_phi.
 
 | 인자 | 평면 | 축대칭 |
 |---|---|---|
-| `time` | s 단위 `(S+1,)` 시각, 엄격히 증가하고 균일(상대 1e-12) | 같음 |
+| `time` | s 단위 `(S+1,)` 시각, 엄격히 증가하고 균일([시간 격자](#시간-격자)) | 같음 |
 | `electrical_conductivity`, `relative_permeability` | `solve_eddy_current`와 같음 | `solve_axisymmetric_eddy_current`와 같음 |
 | 도체 / `coils` | `solve_eddy_current`의 `conductors` | `solve_axisymmetric_eddy_current`의 `coils`(비어도 됨) |
 | `current` | `{도체: A}`, 수 또는 콜백 `t -> A` | `{코일: A}`, 마찬가지 |
@@ -59,6 +59,17 @@ curl((1/mu) curl(A e_phi)) + sigma dA/dt e_phi = J_s(t) e_phi.
 | `time_integration` | `"bdf2"`(기본값) 또는 `"backward_euler"` | 같음 |
 
 전류도 전압도 주지 않은 도체·코일은 0 A이고, 둘 다 줄 수는 없습니다.
+
+### 시간 격자
+
+걸음이 고정된 풀이들은 격자 판정을 함께 씁니다. 이 풀이와 [3D](transient_eddy_current_3d.md),
+[회전기](rotating_machine.md), [회로](circuit_eddy_current.md), [등위 집합](level_set.md), 과도
+Navier–Stokes([2D](transient_navier_stokes.md), [3D](transient_navier_stokes3d.md)) 풀이입니다. 걸음들이 첫 걸음의 1e-12까지
+같으면 균일합니다. `numpy.linspace`나 `numpy.arange`로 만든 긴 격자는 약 8,000걸음부터 시각의 반올림만으로 이를 벗어납니다.
+이때는 모든 걸음이 평균 걸음에서 `4 eps max|t|` 이내이고 걸음의 1e-9 이내이면 받습니다. 쓰는 걸음은 `time[1] - time[0]`입니다.
+
+균일하지 않은 격자, 단정밀도나 짧은 십진 글자로 적은 시각은 여전히 거부합니다. 0에서 먼 시각에 시작하는 긴 격자도 반올림만으로
+걸음의 1e-9를 넘으면(`eps max|t|`가 걸음의 약 2e-10보다 크면) 거부합니다. 이런 계산은 0에서 시작하십시오.
 
 ## 결과
 
@@ -113,6 +124,13 @@ curl((1/mu) curl(A e_phi)) + sigma dA/dt e_phi = J_s(t) e_phi.
 
 - P1 삼각형, 균일 시간 간격만이며, 정지 상태에서 시작합니다.
 - 평면 실행에는 자속벽이 필요합니다. 시간 조화 풀이기의 반환 도체 `ground`는 아직 없습니다.
-- 비선형(포화) 재료, 움직임, 코일당 권선 저항 하나를 넘는 외부 회로는 없습니다. 권선 손실은 `joule_power`에 들지 않습니다.
+- 비선형(포화) 재료와 움직임은 없고, 권선 저항은 코일당 하나까지입니다. 인덕터, 콘덴서, 여러 전원이 있는 회로는
+  [2D 과도 와전류와 회로의 결합](circuit_eddy_current.md)에서 다룹니다. 권선 손실은 `joule_power`에 들지 않습니다.
 - 축대칭 최대 절점 오차는 2차보다 느리게, 시도한 메시에서 차수 1.1과 1.9 사이로 수렴합니다(T4).
 - 후진 Euler는 BDF2에 맞는 간격에서 소산이 큽니다(T11).
+- **코일에 전류 계단을 주면 단자 전압에 충격이 생기고** `1/dt`로 커집니다. BDF2에서는 둘째 걸음에 부호가 반대인 가짜 충격이
+  뒤따릅니다. 한 걸음에 고르게 편 정확한 충격(`L I/dt`)을 1로 하면, 유도 전압은 `time[0]`의 계단(상수 전류 포함) 뒤에 1과
+  −0.5, 그 뒤의 계단에서 1.5와 −0.5이고, 후진 Euler에서는 1과 0입니다. 쇄교 자속은 둘 다 맞습니다. 둘째 걸음의 전압과 전류의
+  곱은 부호가 틀리고, `time[0]`의 계단 뒤에 전압을 걸음마다 더하면 쇄교 자속의 절반이 됩니다. 고체 도체의 `electric_field`도
+  같아서, 둘째 걸음의 값이 첫 걸음의 −0.42배입니다(후진 Euler는 +0.05배; T6의 막대, 1 µs 간격). 이런 구동에는
+  `"backward_euler"`를 쓰거나 전류를 여러 걸음에 걸쳐 올리십시오.

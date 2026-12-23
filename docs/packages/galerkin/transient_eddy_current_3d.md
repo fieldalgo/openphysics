@@ -44,7 +44,7 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   can be compared with it edge by edge on the same mesh. A T–Ω formulation would need cuts for multiply connected
   conductors and coils. A Coulomb-gauged A–φ formulation adds a nodal potential and a constraint with no gain for
   these cases.
-- **Time integration** is the same as the 2D module. The grid is uniform (to 1e-12 relative) and starts from rest:
+- **Time integration** is the same as the 2D module. The grid is uniform ([to rounding](transient_eddy_current.md#time-grid)) and starts from rest:
   `A = 0` at `time[0]`, and sources and wall values act from the first step. The scheme is backward Euler, or BDF2
   `(3 A^{n+1} - 4 A^n + A^{n-1}) / (2 dt)` after one backward-Euler step (the default). `dA/dt` in `E`, the currents,
   the loss and the coil voltages is the scheme's own difference quotient. Each distinct step coefficient is factorized
@@ -75,7 +75,8 @@ Refused with a named error:
 - conductor terminals off the walls;
 - negative or non-finite conductivity;
 - complex or ill-shaped wall values, unknown port indices and text for a quantity;
-- a singular cotree block (a domain with a hole).
+- a coil that links a void shaped like a ring which no flux wall and no conductor closes, even when it carries no current:
+  its flux linkage is not defined ([holes through the mesh](magnetostatics_3d.md#holes-through-the-mesh)).
 
 ## Results
 
@@ -253,10 +254,8 @@ plus the time series, about 8 (K + 1)(3E + 3T) bytes. This is an estimate, not a
 
 ## Limits
 
-- **TEAM problems are not evaluated.** TEAM 7 (a plate with a hole) and TEAM 4 (a brick with a hole) make the air
-  region multiply connected. The tree–cotree gauge refuses such domains, as the time-harmonic engine does, and cuts
-  are not offered. The TEAM problems without holes are nonlinear or harmonic-only. A conductor with a hole, such as a
-  ring or a plate with an opening, cannot be solved here.
+- **TEAM problems are not evaluated.** A conductor with a hole, such as a ring or the plate of TEAM 7, can be solved when
+  its hole is meshed as air: only the whole mesh, air and conductors together, must have no ring void.
 - Lowest-order edges: `B` is piecewise constant and first order in `h`. The edge dofs and the loss converge at
   second order on the slab.
 - The direct sparse LU limits the mesh size as for the time-harmonic engine (see its
@@ -267,6 +266,6 @@ plus the time series, about 8 (K + 1)(3E + 3T) bytes. This is an estimate, not a
 - A current-driven solid conductor that fills the whole domain (no air for the gauge tree) leaves the step matrix
   singular; the gauge needs air around a current-driven conductor.
 - Not offered: motion, P2 edges, adaptive time steps, or external circuits beyond one
-  resistance per coil. Losses inside the strands are not modelled.
+  resistance per coil (use [`galerkin.circuit_eddy_current3d`](circuit_eddy_current_3d.md)). Losses inside the strands are not modelled.
 - An internal module: no unit surface or registry names yet.
 - Validated on Linux. Other platforms are checked by the project's platform tests.

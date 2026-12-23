@@ -39,7 +39,8 @@ from galerkin.level_set import advect_level_set, redistance_level_set, solve_two
   - `prescribed_velocity` holds both velocity components.
   - `slip_walls` are straight walls parallel to an axis, with zero normal velocity and zero tangential traction.
   - Other boundaries are traction-free.
-  - A domain closed by walls fixes the pressure by its mean.
+  - A domain closed by walls fixes the pressure by its mean. `solve_two_phase_flow` does not check that velocities prescribed on
+    the whole boundary carry zero net flux; the other flow solvers [do](stokes.md#inputs).
 - **One time step.**
   1. Advance `phi` with the velocity extrapolated as `2 u^n - u^(n-1)` (`u^0` on the first step).
   2. Redistance every `reinitialization_interval` steps.
@@ -54,7 +55,7 @@ spurious currents grow without bound (see L5 below). The solver does not check t
 | Argument | Meaning |
 |---|---|
 | `mesh` | a galerkin `Mesh` in m; crossed ("union jack") meshes keep mirror symmetry |
-| `time` | (S+1,) s, uniformly spaced |
+| `time` | (S+1,) s, uniformly spaced ([to rounding](transient_eddy_current.md#time-grid)) |
 | `advection_velocity` | (`advect_level_set`) callback `(x, y, t) -> (..., 2)` m/s, read at the middle of each step |
 | `initial_level_set`, `level_set` | (N+E,) m at the P2 dofs or a callback `(x, y) -> m`; both phases present; best a signed distance |
 | `mass_density`, `dynamic_viscosity` | pairs (inside, outside), kg/m^3 and Pa s, each > 0 |

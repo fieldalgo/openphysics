@@ -194,6 +194,7 @@ python -m pytest -q -ra                    # full source suite
 node --test tests/simcase/*.cjs            # Studio JavaScript checks
 python tools/check_distributions.py        # build, inspect and install all packages
 python tools/run_installed_tests.py        # every Python test in tests/ against installed wheels
+python tools/check_rules.py                # the repository's own rules, about half a minute; run it before a push
 python tools/preflight_tests.py origin/main..HEAD   # quick checks of the test files a range adds
 python tools/check_licenses.py             # installed licenses vs. the reviewed inventory
 python tools/check_markdown_links.py       # relative links and #anchors in all Markdown files
@@ -251,10 +252,11 @@ preinstalled Chrome, Chromium or Edge (found in the usual places, or named by
 
 The `Validate packages` workflow (`.github/workflows/validate.yml`) runs on main
 pushes, Ready pull requests and manual dispatch. Branch pushes and draft PRs do
-not run it. It has five parts, run in parallel:
+not run it. Its jobs run in parallel:
 
 | Job | Platform | What it checks |
 |---|---|---|
+| `repository-rules` | Ubuntu 24.04 | The repository's own rules, first and in a minute or two (`python tools/check_rules.py`, below) |
 | `linux-py312` | Ubuntu 24.04, three jobs: `checks`, `distributions`, `studio` | License, release-version, changelog fragment, meshloom kernel and Markdown link checks; fast preflight groups; all nine distributions; Studio Node checks; one steady, transient and region Studio resource observation each |
 | `linux-py312-tests` | Ubuntu 24.04, twenty-five jobs, thirty on pull requests | The source suite with the pinned RII database, but for the test files that run the CAD worker, in as many time-balanced parts run at the same time: every test on main pushes and manual dispatch; on pull requests without the tests that take 30 s or longer (the fast tier, below) |
 | `linux-py312-cad-tests` | Ubuntu 24.04, three jobs, six on pull requests | The other test files of the source suite, those that run the CAD worker, in the same way; these jobs wait for `cad-worker` |
@@ -314,15 +316,17 @@ runs `tools/studio_browser/model3d_builder_browser.mjs` (the 3D model in the wor
 and the recorded W14 times, 34 to 35 s), after the faces check whatever its result: no job ran them
 before, and the server's answers had changed under both unseen. Since 2026-12-04 it also runs
 `model3d_recovery_browser.mjs` (the 3D model in browser recovery: RC6, RC7, RC9, RC10; 22 to 23 s).
-Each of the four steps starts its own Studio server on its own port (8765, 8766, 8767, 8768), fails if
+Since 2026-12-23 it also runs `open_document_browser.mjs` (bare JSON documents opened with File › Open and run;
+14 checks, 25 s).
+Each of the five steps starts its own Studio server on its own port (8765 to 8769), fails if
 that port already answers before it starts the server or if the server exits while it waits, and stops
 and waits for its server when it ends, so no server can answer for another step; the job's artifact
-keeps the four output folders. To run them
+keeps the five output folders. To run them
 locally, from the repository root:
 `(cd tools/studio_browser && npm ci && npx playwright install chromium)`, then
 `python -m simcase.studio --no-browser --port 8765 &` and
 `node tools/studio_browser/model3d_faces_browser.mjs http://127.0.0.1:8765 out-dir` (or
-`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs` or `model3d_recovery_browser.mjs` against a fresh server).
+`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs` or `open_document_browser.mjs` against a fresh server).
 
 **Main-only jobs, one definition.** The jobs main pushes and manual dispatch run and pull requests
 do not are written only in `.github/workflows/main-only.yml` (`on: workflow_call`). `validate.yml`
@@ -429,6 +433,13 @@ and the resource observations follow. Without the source suite the job took 8 to
 11 minutes on 2026-11-20; its 45-minute limit only stops hung runs, since hosted
 runner speed varies.
 
+**The repository's rules first** (`repository-rules`). Layers and private names inside and between the
+packages, sign and unit conventions, stored reference values, Markdown links, registers, changelog fragments,
+release versions and the workflows are checked from the repository's files by `tools/check_rules.py`. The job
+waits for no other and needs neither the CAD worker nor meshloom's kernel, so a broken rule shows in a minute or
+two, not at the end of a source part. It is an early answer, not a replacement: the source parts and the `checks`
+part run the same checks again. A new test that only reads the repository's files belongs in the list in that tool.
+
 **Source tests** (`linux-py312-tests`). The whole suite, `python -m pytest` with
 the root configuration (every test in `tests/` and `tools/tests/`), runs in twenty-eight
 jobs at once, three of them `linux-py312-cad-tests`. Each job runs the test files that
@@ -508,6 +519,15 @@ in two days of runs no more than 180 jobs of the repository ran at once: those t
 two minutes in the median and up to ten, against two seconds in the median below 180. A main run now has at
 most about 90 jobs at once, which leaves room for two pull request runs of 44.
 
+**Ubuntu packages.** The jobs that load Gmsh take its system libraries through
+`.github/actions/gmsh-libraries`, which calls `.github/actions/apt-packages`. Runners usually lack two small packages (185 kB), for which every job used to
+fetch 15 MB of package lists; on 2026-12-23 a slow mirror did not finish that in 150 seconds and failed a run.
+The action installs the package files from the Actions cache, keyed by the runner image. Without them it asks
+apt with the lists already on the image, then with those of `noble` main alone from the runner's mirror, then
+from Ubuntu's own server. Each attempt has a time limit, and a job that still lacks a package fails and names it.
+The browser check installs the packages Playwright's dry run reports missing, mostly fonts, the same way. A
+workflow does not call `apt-get` itself.
+
 **The fast tier of pull requests.** On a pull request the source tests run in thirty-six parts, on the
 runners the installed parts leave free, and with `--fast`, which leaves out the tests listed in `tools/shards/slow_tests.json`: those whose mean time over three main
 runs, or whose time in a run of the fast tier itself, was 30 seconds or longer, and the tests that share a
@@ -559,6 +579,13 @@ files, from a checkout that has those tests, then read the diff and commit it wi
 ```bash
 python tools/shards/refresh_from_runs.py <run id>
 ```
+
+A test that shares a module or session fixture or a cache with a listed test, but still runs on pull requests,
+does that work itself there: a new one that was alone in this solved its file's columns again and took 198 s.
+`slow_tests.json` therefore records these tests with their times (`left_sharing_work`), and
+`tools/tests/test_slow_list_sharing.py`, among the repository's rules, fails when one is missing. Run the same
+command without a run id, `python tools/shards/refresh_from_runs.py`: a test that would do the shared work
+alone joins the list, any other is recorded and gets its time from the next refresh. No time is typed by hand.
 
 It adds tests of 45 seconds or more (half again the limit, since one run may have used slow runners), and
 tests that share a solve as one group only when it takes 300 seconds or more. Until then a new test runs on
@@ -630,7 +657,8 @@ checksums and their exact sdist and wheel contents.
 wheel from its sdist, and checks the archives with the same rules as the
 distribution check. All nine wheels are installed, each with every extra its
 metadata declares, into a fresh environment in a temporary directory outside the
-checkout. Next to it, the script copies the tracked files under `tests/`,
+checkout, together with the distributions that only tests need and no package
+declares (`TEST_ONLY` in the script, at their pins). Next to it, the script copies the tracked files under `tests/`,
 `examples/` and `docs/`, the units batch's fixture documents
 (`tools/units_batch/fixtures/`, JSON data the tests read) and the root
 `pyproject.toml`, but nothing under `packages/` and no other file under `tools/`;

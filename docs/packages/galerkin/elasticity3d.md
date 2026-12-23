@@ -3,7 +3,8 @@
 [한국어](../../locales/ko/pages/packages/galerkin/elasticity3d.md)
 
 Use `galerkin.elasticity3d.solve_elasticity_3d` with a conforming `Mesh3D` in metres.
-This is a static isotropic linear elastic solve with P1 tetrahedra and three
+For orthotropic and anisotropic solids pass `elasticity_tensor`
+([anisotropic solids](anisotropic_elasticity3d.md)). This page is the static isotropic linear elastic solve with P1 tetrahedra and three
 Cartesian displacement components per node. Pass `youngs_modulus` in Pa
 (E > 0) and dimensionless `poisson_ratio` (−1 < ν < 0.5) as scalars or mappings
 covering every named material region.

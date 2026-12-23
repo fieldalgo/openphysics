@@ -11,6 +11,7 @@ import importlib.util
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -92,3 +93,22 @@ def test_no_python_test_runs_a_page_module_from_the_source_tree():
     found = [p.name for p in sorted(tests.rglob("*.mjs"))
              if f'"{p.name}"' in python and re.search(r"""\.\./packages/|["']packages["']""", p.read_text(encoding="utf-8"))]
     assert found == []
+
+
+def test_every_module_a_test_may_skip_on_is_installed():
+    """A test that skips without an optional module passes in the source environment, which pins everything, and
+    fails the installed run, which has the packages' extras and the TEST_ONLY pins alone."""
+    declared = set()
+    for project in sorted((ROOT / "packages").glob("*/pyproject.toml")):
+        data = tomllib.loads(project.read_text(encoding="utf-8"))["project"]
+        for requirement in [data["name"], *data.get("dependencies", []),
+                            *(r for extra in data.get("optional-dependencies", {}).values() for r in extra)]:
+            declared.add(re.match(r"[A-Za-z0-9._-]+", requirement)[0].lower().replace("_", "-"))
+    declared |= {pin.split("==")[0] for pin in installed.test_only_pins()}
+    # the import name differs, or the module comes with torch
+    provided = {"refsol": "galerkin-refsol", "skfem": "scikit-fem", "sympy": "torch", "mpmath": "torch"}
+    text = "\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "tests").rglob("*.py")))
+    modules = {name.split(".")[0] for name in re.findall(r"""importorskip\(\s*["']([\w.]+)""", text)}
+    assert "wavebit" in modules
+    missing = {m for m in modules - set(sys.stdlib_module_names) if provided.get(m, m) not in declared}
+    assert not missing, f"add an extra, or a pin to TEST_ONLY in tools/run_installed_tests.py: {sorted(missing)}"

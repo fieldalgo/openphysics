@@ -35,6 +35,31 @@ env:
   PIP_RETRIES: "10"
 
 jobs:
+  repository-rules:
+    # The repository's own rules (tools/check_rules.py), first and on their own: layers, private names, stored
+    # values, links, registers. It waits for nothing and installs only what those checks import, so a
+    # broken rule shows in a minute or two instead of at the end of a source part. The source parts run the same
+    # tests again, so none of them depends on this list.
+    name: repository rules
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      MPLBACKEND: Agg
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - name: Install what the rules import, at the pinned versions
+        run: >-
+          python -m pip install -c tools/requirements-py312-linux.txt array-api-compat fastapi httpx
+          jsonschema matplotlib meshio numpy pytest python-multipart pyyaml scipy setuptools shapely uvicorn
+      - name: Check the repository's rules
+        run: python tools/check_rules.py
+
   cad-worker:
     # The optional Studio CAD worker (openphysics-cad-worker) that tests/simcase/test_studio_cad_heat.py,
     # test_studio_cad_mesh.py and studio_cad_document.cjs drive. It is built from the SolidCraft commit
@@ -100,13 +125,8 @@ jobs:
         with:
           node-version: "24.19.0"
       - name: Install Gmsh system libraries
-        # Bounded: on 2026-12-03 an apt-get update hung without output until the 60-minute job
-        # limit cancelled the job. The step took 7 to 25 s in 76 green jobs of 2026-12-03 and
-        # 8 to 16 s in latest-deps; a retry or a 30-second HTTP timeout ends a stalled fetch.
-        timeout-minutes: 5
-        run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
+        timeout-minutes: 8
+        uses: ./.github/actions/gmsh-libraries
       # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
       - name: Install the Rust toolchain
         run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
@@ -117,9 +137,12 @@ jobs:
           # the CPU build (the PyPI Linux wheel pulls CUDA packages).
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1+cpu
           python -m pip install -r tools/requirements-py312-linux-backends.txt
+      # meshloom with its compiled kernel, from the cache when no file of the package changed
+      - uses: ./.github/actions/meshloom
+      - name: Install the other packages and check the environment
+        run: |
           python -m pip install --no-deps --no-build-isolation \
             -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine \
-            -e packages/meshloom \
             -e packages/gmshio -e packages/physmat -e packages/simcase -e packages/sipi
           python -m pip check
           gmsh --version
@@ -381,13 +404,8 @@ jobs:
         with:
           python-version: "3.12.14"
       - name: Install Gmsh system libraries
-        # Bounded: on 2026-12-03 an apt-get update hung without output until the 60-minute job
-        # limit cancelled the job. The step took 7 to 25 s in 76 green jobs of 2026-12-03 and
-        # 8 to 16 s in latest-deps; a retry or a 30-second HTTP timeout ends a stalled fetch.
-        timeout-minutes: 5
-        run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
+        timeout-minutes: 8
+        uses: ./.github/actions/gmsh-libraries
       # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
       - name: Install the Rust toolchain
         run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
@@ -529,6 +547,8 @@ jobs:
     # Since 2026-12-04 it also runs tools/studio_browser/model3d_recovery_browser.mjs (the 3D model in
     # browser recovery: RC6, RC7, RC9, RC10; 22-23 s in a cloud container, the Studio server's RSS
     # 168-171 MiB) the same way, on port 8768.
+    # Since 2026-12-23 it also runs tools/studio_browser/open_document_browser.mjs (bare JSON documents opened
+    # with File › Open and run; 14 checks, 25 s in a cloud container) the same way, on port 8769.
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -546,22 +566,19 @@ jobs:
           cache: npm
           cache-dependency-path: tools/studio_browser/package-lock.json
       - name: Install Gmsh system libraries
-        # Bounded: on 2026-12-03 an apt-get update hung without output until the 60-minute job
-        # limit cancelled the job. The step took 7 to 25 s in 76 green jobs of 2026-12-03 and
-        # 8 to 16 s in latest-deps; a retry or a 30-second HTTP timeout ends a stalled fetch.
-        timeout-minutes: 5
-        run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
+        timeout-minutes: 8
+        uses: ./.github/actions/gmsh-libraries
       # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
       - name: Install the Rust toolchain
         run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
-      - name: Install the pinned environment and the packages
+      - name: Install the pinned environment
+        run: python -m pip install -r tools/requirements-py312-linux.txt
+      # meshloom with its compiled kernel, from the cache when no file of the package changed
+      - uses: ./.github/actions/meshloom
+      - name: Install the other packages
         run: |
-          python -m pip install -r tools/requirements-py312-linux.txt
           python -m pip install --no-deps --no-build-isolation \
             -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine \
-            -e packages/meshloom \
             -e packages/gmshio -e packages/physmat -e packages/simcase -e packages/sipi
           python -m pip check
           python -c "import meshloom; assert meshloom.kernel_available(), meshloom.__file__"
@@ -573,9 +590,33 @@ jobs:
       - name: Install the pinned Playwright
         working-directory: tools/studio_browser
         run: npm ci
-      - name: Install Playwright's Chromium and its system libraries
+      - name: Install Playwright's Chromium
         working-directory: tools/studio_browser
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
+      # `playwright install --with-deps` fetches every package list first. Its dry run names the packages that
+      # apt would add or upgrade; those not installed at all, mostly fonts, are the ones to add.
+      - name: Ask Playwright which system packages Chromium lacks
+        id: chromium-packages
+        working-directory: tools/studio_browser
+        run: |
+          status=0
+          report=$(npx playwright install-deps --dry-run chromium) || status=$?
+          echo "$report"
+          names=$(sed -n 's/^  \([a-z0-9][a-z0-9.+-]*\)$/\1/p' <<< "$report" | sort -u | tr '\n' ' ')
+          # 1 with names, or 0 and nothing missing; anything else, such as a runner without package lists, leaves
+          # it to Playwright's own way
+          if [ -z "$names" ] && ! grep -q "All system dependencies are installed" <<< "$report"; then
+            echo "::warning::Playwright's dry run named no packages (exit $status); installing them its own way"
+            npx playwright install-deps chromium
+          fi
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+      - name: Install Chromium's missing system packages
+        if: steps.chromium-packages.outputs.names != ''
+        timeout-minutes: 8
+        uses: ./.github/actions/apt-packages
+        with:
+          packages: ${{ steps.chromium-packages.outputs.names }}
+          components: main universe
       - name: Run the faces browser check against a local Studio
         # Its own server on its own port, stopped and waited for when the step ends (trap on EXIT); a port that
         # already answers fails the step before the server starts, and a server that exits (port
@@ -667,6 +708,29 @@ jobs:
           curl -sf -o /dev/null http://127.0.0.1:8768/
           kill -0 "$server"
           node tools/studio_browser/model3d_recovery_browser.mjs http://127.0.0.1:8768 "$out"
+      - name: Run the open document browser check against a local Studio
+        if: success() || failure()
+        # Its own server on its own port, stopped and waited for when the step ends (trap on EXIT); a port that
+        # already answers fails the step before the server starts, and a server that exits (port
+        # taken) fails it while waiting, so no other step's server can answer for this one.
+        run: |
+          out="$RUNNER_TEMP/open-document-browser"
+          mkdir -p "$out"
+          if curl -s -o /dev/null http://127.0.0.1:8769/; then
+            echo "port 8769 already answers before this step starts its Studio server"
+            exit 1
+          fi
+          python -m simcase.studio --no-browser --port 8769 > "$out/studio-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            kill -0 "$server" || { cat "$out/studio-server.log"; echo "the Studio server exited"; exit 1; }
+            curl -sf -o /dev/null http://127.0.0.1:8769/ && break
+            sleep 1
+          done
+          curl -sf -o /dev/null http://127.0.0.1:8769/
+          kill -0 "$server"
+          node tools/studio_browser/open_document_browser.mjs http://127.0.0.1:8769 "$out"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
@@ -676,6 +740,7 @@ jobs:
             ${{ runner.temp }}/model3d-builder-browser/
             ${{ runner.temp }}/model3d-heat-browser/
             ${{ runner.temp }}/model3d-recovery-browser/
+            ${{ runner.temp }}/open-document-browser/
           if-no-files-found: warn
 
   main-only:
@@ -692,7 +757,7 @@ jobs:
 
   tests:
     name: tests
-    needs: [cad-worker, linux-py312, linux-py312-tests, linux-py312-cad-tests, installed-tests, blas-kernels, installed-platforms, studio-3d-faces-browser, main-only]
+    needs: [repository-rules, cad-worker, linux-py312, linux-py312-tests, linux-py312-cad-tests, installed-tests, blas-kernels, installed-platforms, studio-3d-faces-browser, main-only]
     # The required check runs on every event, drafts included, and never concludes skipped: a
     # skipped job counts as passing for a required check. On a pull_request event whose payload is
     # a draft every other job is skipped, so this gate fails with words instead; marking the pull
@@ -708,6 +773,7 @@ jobs:
           exit 1
       - name: Require complete Linux and installed-platform validation
         env:
+          RULES_RESULT: ${{ needs.repository-rules.result }}
           CAD_WORKER_RESULT: ${{ needs.cad-worker.result }}
           VALIDATION_RESULT: ${{ needs.linux-py312.result }}
           SOURCE_TESTS_RESULT: ${{ needs.linux-py312-tests.result }}
@@ -724,6 +790,7 @@ jobs:
           # gate job fails unless every one of them succeeded
           MAIN_ONLY_EXPECTED: ${{ github.event_name == 'pull_request' && 'skipped' || 'success' }}
         run: |
+          test "$RULES_RESULT" = success
           test "$CAD_WORKER_RESULT" = success
           test "$VALIDATION_RESULT" = success
           test "$SOURCE_TESTS_RESULT" = success

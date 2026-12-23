@@ -10,7 +10,8 @@
 μ와 λ는 선형 탄성처럼 E와 ν에서 나옵니다. 선형 또는 10절점 사면체를 씁니다. `model` 키로 압축성 Mooney–Rivlin
 또는 Ogden 법칙을 대신 고를 수 있습니다([모형](#모형)). 하중은 기준 형상의 사하중이고 하중
 걸음으로 가합니다. 종류 이름은 `mechanics_nonlinear3d`이며 [`mechanics.plasticity3d`](mechanics_plasticity3d.md)와
-형상, 지지, `prescribed_displacement`를 함께 씁니다. Studio는 이 종류를 열지 않습니다.
+형상, 지지, `prescribed_displacement`를 함께 씁니다. Studio의
+[3D 모델](studio_3d.md#접촉-소성-대변형)은 이 종류의 모델을 만들어 실행하고, **File › Open**은 이 종류의 JSON 문서를 그 화면에서 엽니다.
 
 ```json
 {

@@ -54,7 +54,10 @@
 | 이미 구한 자기장의 철손 | 2D, 축대칭 | 후처리 | — | `core_loss` | Python만 | 아니요 | [문서](packages/galerkin/core_loss.md#검증) |
 | 과도 와전류 | 2D | 과도 | 선형 | `transient_eddy_current` | `em.transient_eddy2d` | 예 | [문서](packages/galerkin/transient_eddy_current.md#검증) |
 | 과도 와전류 | 3D | 과도 | 선형; 비선형 B-H (Python) | `transient_eddy_current3d` | `em.transient_eddy3d` | 아니요 | [문서](packages/simcase/em_transient_eddy3d.md#검증) |
+| 전기 회로와 결합한 과도 와전류 | 2D, 축대칭 | 과도 | 선형 | `circuit_eddy_current` | Python만 | 아니요 | [문서](packages/galerkin/circuit_eddy_current.md#검증) |
+| 전기 회로와 결합한 과도 와전류 | 3D | 과도 | 선형 | `circuit_eddy_current3d` | Python만 | 아니요 | [문서](packages/galerkin/circuit_eddy_current_3d.md#검증) |
 | 회전각을 지정한 회전기 | 2D | 정상, 과도 | 선형 | `rotating_machine` | `em.rotating_machine2d`, `em.rotating_machine_static2d` | 예 | [문서](packages/galerkin/rotating_machine.md#검증) |
+| 전기 회로와 결합한 회전기 | 2D | 과도 | 선형 | `circuit_rotating_machine` | Python만 | 아니요 | [문서](packages/galerkin/circuit_rotating_machine.md#검증) |
 | 유도 가열 | 축대칭 | 주파수, 정상 | 선형 | `induction_heating` | Python만 | 아니요 | [문서](packages/galerkin/induction_heating.md#검증) |
 | 유도 가열 | 3D | 주파수, 정상 | 선형; 비선형 k(T) | `induction_heating3d` | `em.induction_heating3d` | 예 | [문서](packages/galerkin/induction_heating_3d.md#검증) |
 | 포트와 원거리장이 있는 3D 구동장 | 3D | 주파수 | 선형 | `maxwell3d`, `radiation3d` | `em.driven3d` | 예 | [문서](packages/galerkin/maxwell3d.md#검증) |
@@ -65,9 +68,12 @@
 | 정상 열 후 열응력 | 2D | 정상 | 선형 | `thermal_mechanical`, `thermoelasticity` | `mechanics.thermoelastic2d` | 아니요 | [문서](packages/galerkin/thermal_mechanical_independent_validation.md) |
 | 과도 열 후 준정적 응력 | 2D | 과도 | 선형 | `transient_thermal_mechanical` | Python만 | 아니요 | [문서](packages/galerkin/transient_thermal_mechanical.md#독립-검증-및-재현) |
 | 선형 탄성 | 3D | 정상 | 선형 | `elasticity3d` | `mechanics.elasticity3d` | 예 | [문서](packages/simcase/mechanics_elasticity3d.md#검증) |
+| 육면체 메시의 선형 탄성과 정상 열전도 | 3D | 정상 | 선형 | `hexahedra` | Python만 | 아니요 | [문서](packages/galerkin/hexahedra.md#검증) |
 | 정상 열 후 열응력 | 3D | 정상 | 선형 | `thermoelasticity3d` | `mechanics.thermoelastic3d` | 예 | [문서](packages/simcase/mechanics_thermoelastic3d.md#검증) |
+| 직교 이방·일반 이방 고체와 열팽창 | 3D | 정상 | 선형 | `anisotropic_material` | Python만 | 아니요 | [문서](packages/galerkin/anisotropic_elasticity3d.md#검증) |
 | 과도 열 후 준정적 응력 | 3D | 과도 | 선형 | `transient_thermoelasticity3d` | `mechanics.transient_thermoelastic3d` | 아니요 | [문서](packages/simcase/mechanics_transient_thermoelastic3d.md#검증) |
 | 고유진동수와 모드 형상 | 3D | 모드 | 선형 | `structural_modes3d` | `mechanics.modes3d` | 예 | [문서](packages/simcase/mechanics_modes3d.md#검증) |
+| 정적 하중을 받는 고유진동수 | 3D | 모드 | 선형 | `prestressed_modes3d` | Python만 | 아니요 | [문서](packages/galerkin/prestressed_modes3d.md#검증) |
 | 강제 조화 진동 | 3D | 주파수 | 선형 | `structural_harmonic3d` | `mechanics.harmonic3d` | 아니요 | [문서](packages/simcase/mechanics_harmonic3d.md#검증) |
 | 과도 구조 동역학 | 3D | 과도 | 선형 | `structural_transient3d` | `mechanics.transient3d` | 아니요 | [문서](packages/simcase/mechanics_transient3d.md#검증) |
 | 응답 스펙트럼 해석 | 3D | 모드 | 선형 | `response_spectrum3d` | Python만 | 아니요 | [문서](packages/galerkin/response_spectrum3d.md#검증) |
@@ -95,6 +101,7 @@
 | 형상 미분 | 2D, 3D | 정상 | 선형 | `shape` | Python만 | 아니요 | [문서](packages/galerkin/shape_derivative.md#검증) |
 | **음향** | | | | | | | |
 | 음압과 음향 모드 | 3D | 주파수, 모드 | 선형 | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | 예 | [문서](packages/simcase/acoustics3d.md#검증) |
+| 외부 방사와 산란(경계요소) | 3D | 주파수 | 선형 | `acoustics3d_boundary` | Python만 | 아니요 | [문서](packages/galerkin/acoustics3d_boundary.md#검증) |
 | 진동음향(구조와 공기) | 3D | 주파수 | 선형 | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | 아니요 | [문서](packages/simcase/mechanics_vibroacoustic3d.md#검증) |
 | **압전** | | | | | | | |
 | 압전 | 2D | 정상 | 선형 | `piezoelectric` | Python만 | 아니요 | [문서](packages/galerkin/piezoelectric.md#검증) |
@@ -123,6 +130,32 @@
 - 각 기능에는 경계 조건, 재료, 메시 크기 같은 한계가 더 있습니다. 행에 연결된 문서와, 문서
   유형이라면 [simcase가 지원하는 문서](packages/simcase/overview.md#지원하는-문서)의 항목을 읽으세요.
 - 내보내기 형식은 [ParaView에서 보기](packages/simcase/overview.md#paraview로-보기)에 있습니다.
+
+## meshloom이 필요한 3D 형상
+
+Python 엔진은 사용자가 준 3D 메시에서 풉니다. JSON 문서와 Studio 모델은 먼저 메시를 만들고, 형상이 그
+경로를 정합니다([메시 경로](packages/simcase/thermal_steady3d.md#메시-경로)).
+
+- **평평한 층 한 벌**(구성 요소의 피처가 `layers` 하나뿐): 추가 메셔가 필요 없습니다.
+- **그 밖의 모든 3D 형상**: 상자, 돌출, 원기둥, 구, 그리고 영역과 배경만으로 쓴 단순한 상자. 여기에는
+  `meshloom`이 필요합니다. 0.0.2 릴리스에는 들어 있지 않고 PyPI에는 빈 `0.0.1` 이름 예약만 있으므로
+  [소스에서 빌드](packages/meshloom/overview.md#플랫폼과-빌드)하세요. 없으면 `run`이 문서를 거부하고,
+  `python -m simcase validate`는 원기둥과 구면 거부하고 그 밖의 형상이면 경고(`W-MESHER-MISSING`)합니다.
+
+단순한 상자는 층 하나로 쓸 수 있습니다.
+
+```json
+"background": {"material": null},
+"features": [{"name": "stack", "type": "layers", "z0": 0,
+              "layers": [{"name": "body", "thickness": 10, "material": "steel"}]}]
+```
+
+그러면 옆면 이름이 `x0`, `x1`, `y0`, `y1` 대신 `left`, `right`, `bottom`, `top`이 됩니다. `z0`과 `z1`은
+그대로입니다.
+
+`examples/simcase`의 문서 여덟 개에 meshloom이 필요합니다: `eddy_current_coaxial_line`, `em_driven3d_dielectric_slab`, `em_electrostatics3d_spherical_capacitor`, `finite_plasticity_cavity_block`, `induction_rod_in_solenoid`, `magnetostatics_iron_rod_in_solenoid`, `transient_eddy3d_coaxial_line_sine`, `transient_eddy3d_rod_step`.
+Studio 라이브러리의 3D 열 카드 두 개(*Via in a layer stack*, *Copper via through a slab*)도 마찬가지입니다.
+골조, 판, 쉘, 상자 공진기(`cavity_box`, `cavity_lossy_slab`)에는 필요 없습니다.
 
 ## 표를 최신으로 유지하는 방법
 

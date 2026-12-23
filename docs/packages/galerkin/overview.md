@@ -57,8 +57,11 @@ references and fixed thresholds.
 | 3D time-harmonic eddy currents (A*–V) on lowest-order Nédélec tetrahedra (internal module, `exp(+j omega t)`): voltage-driven solid conductors or an applied wall field, the impedance matrix `Z = R + j omega L`, loss and B; the gauge tree runs through air only | `galerkin.eddy_current3d.solve_eddy_current_3d` | [Contract and validation](eddy_current_3d.md) | — |
 | 3D transient (time-domain) eddy currents (A*) on lowest-order Nédélec tetrahedra (internal module): BDF2 or backward Euler from rest, voltage- or current-driven solid conductors, current- or voltage-driven stranded coils with a resistance, time-dependent wall fields; fields, currents, voltages, loss and energy as time series | `galerkin.transient_eddy_current3d.solve_transient_eddy_current_3d` | [Contract and validation](transient_eddy_current_3d.md) | — |
 | Axisymmetric time-harmonic eddy currents (`A_phi`, full revolution): the impedance matrix `Z = R - i omega L` of stranded coaxial coils over conducting plates, cylinders and rings, induced current density, loss and energy; an optional uniform axial applied field | `galerkin.eddy_current_axisymmetric.coil_impedance_matrix`, `solve_axisymmetric_eddy_current` | [Contract and validation](eddy_current_axisymmetric.md) | — |
+| Lumped circuits (R, L, C, sources, diodes, timed switches) solved together with 3D transient eddy currents (internal module): stranded coils and solid conductors of the Nédélec engine | `galerkin.circuit_eddy_current3d.solve_circuit_eddy_current_3d` | [Contract and validation](circuit_eddy_current_3d.md) | — |
 | 2D transient (time-domain) eddy currents, planar `A_z` and axisymmetric `A_phi`: BDF2 or backward Euler from rest, current- or voltage-driven planar conductors with time-varying flux walls, current- or voltage-driven stranded coils with a winding resistance; fields, currents, voltages, loss and energy as time series | `galerkin.transient_eddy_current.solve_transient_eddy_current`, `solve_transient_axisymmetric_eddy_current` | [Contract and validation](transient_eddy_current.md) | — |
+| Lumped circuits (R, L, C, voltage and current sources) solved together with 2D transient eddy currents: planar windings and solid conductors over a length, axisymmetric coils; currents, voltages, powers and energies per element as time series | `galerkin.circuit_eddy_current.Circuit`, `solve_circuit_eddy_current`, `solve_circuit_axisymmetric_eddy_current` | [Contract and validation](circuit_eddy_current.md) | — |
 | 2D rotating machines: rotor and stator meshes on a sliding circle (locked-step rotation), linear iron, permanent magnets, current- or voltage-driven windings and solid conductors; Arkkio torque, flux linkage, back-EMF and cogging sweeps | `galerkin.rotating_machine.solve_rotating_machine`, `solve_rotating_machine_static` | [Contract and validation](rotating_machine.md) | — |
+| Lumped circuits (R, L, C, sources, diodes, timed switches) solved together with a 2D rotating machine: rectifiers, block-commutated drives, cages with end rings; torque and all circuit quantities as time series | `galerkin.circuit_rotating_machine.solve_circuit_rotating_machine` | [Contract and validation](circuit_rotating_machine.md) | — |
 | Axisymmetric induction heating (one way, steady): the eddy-current loss density as an element heat source of axisymmetric steady heat on the same mesh | `galerkin.induction_heating.solve_steady_induction_heat` | [Contract and validation](induction_heating.md) | — |
 | 3D induction heating (one way, or with sigma(T) by Picard): the exact element loss density of a 3D eddy-current solve as the heat source of 3D steady heat on the same tetrahedra; total and per-region loss | `galerkin.induction_heating3d.solve_steady_induction_heat_3d`, `solve_steady_temperature_induction_heat_3d`, `induction_loss_density_3d`, `induction_flux_density_3d`, `induction_port_impedance_3d` | [Contract and validation](induction_heating_3d.md) | — |
 | Waveguide cutoffs and dielectric waveguide modes: scalar P1 and full-vector mixed Nédélec/nodal | `solve_waveguide_modes` (SI, exp(−iωt); `ModalPML`, `Bend`) → `WaveguideModes`; the kernel `galerkin.kernels.solve_modes` | [Waveguide formulation](waveguide_formulation.md), [eigenspace reliability](eigenspace_reliability.md), [milestone validation](milestone_validation.md) | `examples/galerkin/fiber_modes.py`, `examples/galerkin/waveguide_modes.py` |
@@ -93,12 +96,15 @@ references and fixed thresholds.
 | Static 2D linear elasticity, plane stress or plane strain | `galerkin.elasticity.solve_elasticity` | [Contract](elasticity2d.md), [validation](elasticity2d_independent_validation.md) | [elasticity2d.py](../../../examples/galerkin/elasticity2d.py) |
 | Static 3D linear elasticity | `galerkin.elasticity3d.solve_elasticity_3d` | [Contract and validation](elasticity3d.md) | |
 | Time-harmonic 3D acoustics: pressure response (pressure, normal velocity, impedance faces, optional Cartesian PML box) and cavity modes, P1 or P2 tetrahedra | `galerkin.acoustics3d.solve_acoustic_pressure_3d` (`PMLBox`), `solve_acoustic_modes_3d` | [Contract and validation](acoustics3d.md) | |
+| Exterior 3D acoustics in unbounded space from a closed surface mesh alone: radiation and plane-wave scattering, surface and field pressure, far-field amplitude, radiated power (P1 Galerkin boundary elements, dense) | `galerkin.acoustics3d_boundary.solve_acoustic_exterior_3d` (`ClosedSurface3D`, `PlaneWave`) | [Contract and validation](acoustics3d_boundary.md) | |
 | Time-harmonic 3D vibro-acoustics: an elastic solid and an acoustic fluid coupled on one conforming mesh (displacement and pressure, interface coupling, Rayleigh damping, structural and acoustic face conditions) and coupled modes, P1 or P2 tetrahedra | `galerkin.vibroacoustics3d.solve_vibroacoustic_3d`, `solve_vibroacoustic_modes_3d` | [Contract and validation](vibroacoustics3d.md) | |
 | Linear elastic interface between 3D solids | `interface_normal_stiffness`, `interface_tangential_stiffness` | [Stiffness and loads](elastic_interface3d.md) | [Heater with an elastic bond](../../../examples/galerkin/elastic_interface_heater_3d.py) |
+| Hexahedral meshes, 8 or 27 nodes a cell: steady heat and isotropic linear elasticity, bending and nearly incompressible materials included | `galerkin.hexahedra.solve_elasticity_hex_3d`, `solve_steady_heat_hex_3d` | [Mesh format, elements and validation](hexahedra.md) | — |
 | Ten-node tetrahedral solids | `QuadraticMesh3D.from_mesh` | [Displacements and joint moments](quadratic_elasticity3d.md) | [Heater switch-off](../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | Internal planar cuts through 3D solids | `section_resultant` | [Axial force, shear, bending and torsion](solid_section3d.md) | [Heater free-body loads](../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D structural modes | `galerkin.structural_modes3d.solve_structural_modes_3d` | [Contract and cantilever verification](structural_modes3d.md) | |
 | 3D Craig–Bampton substructuring: parts reduced to an interface and a few modes, placed and joined, with rigid motions and hinges | `galerkin.substructuring3d.reduce_substructure_3d`, `solve_assembled_modes_3d` | [Contract, validation and limits](substructuring3d.md) | |
+| 3D natural frequencies under static load | `galerkin.prestressed_modes3d.solve_prestressed_modes_3d` | [Contract and verification](prestressed_modes3d.md) | |
 | 3D harmonic structural response | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [Contract and verification](structural_harmonic3d.md) | |
 | 3D random base vibration | `galerkin.random_vibration3d.solve_random_vibration_3d` | [Contract and verification](random_vibration3d.md) | [Beam on a shaker](../../../examples/galerkin/cantilever_random_vibration_3d.py) |
 | 3D response spectrum analysis (seismic or shock design spectrum): peak modal displacement, stress, support reaction and base shear combined by SRSS or CQC (Der Kiureghian correlation), effective-mass ratios and mass captured, optional missing-mass correction | `galerkin.response_spectrum3d.solve_response_spectrum_3d`, `DesignSpectrum`, `cqc_correlation`, `combine_modal_responses` | [Contract, validation and limits](response_spectrum3d.md) | — |
@@ -111,6 +117,7 @@ references and fixed thresholds.
 | Periodic unit cells in 2D and 3D: effective conductivity tensor and stiffness from tied opposite edges or faces (homogenization), with quarter- and octant-cell mirroring helpers | `galerkin.homogenization.homogenize_conductivity`, `homogenize_elasticity` | [Contract, validation and limits](homogenization.md) | — |
 | Mechanics under a prescribed same-mesh nodal Kelvin field | `galerkin.thermoelasticity.solve_thermoelasticity` | [Contract](prescribed_temperature_thermoelasticity.md), [validation](prescribed_temperature_thermoelasticity_independent_validation.md) | [prescribed_temperature_thermoelasticity.py](../../../examples/galerkin/prescribed_temperature_thermoelasticity.py) |
 | 3D thermoelasticity from same-mesh nodal temperatures | `galerkin.thermoelasticity3d.solve_thermoelasticity_3d` | [Contract and validation](thermoelasticity3d.md) | — |
+| 3D elasticity and thermoelasticity of orthotropic and fully anisotropic solids (stiffness and expansion by region or tetrahedron, material-axis rotation) | `elasticity_tensor` of the 3D solves above; `galerkin.anisotropic_material` | [Conventions, refusals, validation and limits](anisotropic_elasticity3d.md) | — |
 | Linear buckling of 3D solids under a mechanical or thermal prestress | `galerkin.buckling3d.solve_linear_buckling_3d` | [Contract, validation and limits](buckling3d.md) | — |
 | Small-strain contact of planar P1 elastic bodies (nonmatching meshes) or of a body and a rigid polyline, frictionless or with Coulomb friction over load steps, and large sliding (current-configuration pairing), frictionless or with Coulomb friction: mortar multipliers, active set / semismooth Newton | `galerkin.contact2d.solve_frictionless_contact_2d`, `solve_frictional_contact_2d`, `solve_large_sliding_contact_2d`, `solve_large_sliding_frictional_contact_2d` | [Contract, validation and limits](contact2d.md) | — |
 | Quasi-static delamination of a planar P1 interface: zero-thickness cohesive elements, bilinear mixed-mode law with irreversible damage, load-point or indirect displacement control with a dissipation-controlled fallback | `galerkin.cohesive_zone2d.solve_cohesive_zone_2d`, `split_mesh_at_interface` | [Contract, validation and limits](cohesive_zone2d.md) | — |
@@ -135,6 +142,7 @@ references and fixed thresholds.
 | Quasistatic mechanics at selected stored transient-heat times (one-way) | `galerkin.transient_thermal_mechanical.solve_transient_thermoelasticity` | [Contract](transient_thermal_mechanical.md) | [transient_thermal_mechanical.py](../../../examples/galerkin/transient_thermal_mechanical.py) |
 | Node and element fields on one mesh, same-mesh transfer and one-way chains between physics (kernel interface) | `galerkin.coupling.Field`, `transfer`, `OneWayChain` | [Contract](coupling.md) | — |
 | Piecewise-constant materials on named mesh regions for steady and transient heat, elasticity, thermoelasticity and both heat-to-mechanics workflows | `{region name: value}` in place of a scalar k, c, Q, E, nu or alpha | [Contract and validation](multimaterial.md) | — |
+| Published problems by field, one script each | the public solvers; scripts `examples/galerkin/verification_*.py` | [Verification collection](verification_collection.md) | [verification_common.py](../../../examples/galerkin/verification_common.py) lists them |
 | Public-reference benchmarks: Timoshenko (1925) bimetal strip and NAFEMS T4 | existing heat and mechanical stages; references `refsol.bimetal`, `refsol.thermal_convection` | [Validation](public_benchmarks.md) | [public_benchmarks.py](../../../examples/galerkin/public_benchmarks.py) |
 | Published values: NAFEMS LE1, LE10, Schäfer–Turek 2D-1, and a measured Si/Cu strip warpage (Calabretta et al. 2021) | existing P2 plane elasticity, ten-node 3D elasticity and thermoelasticity, Taylor–Hood Navier–Stokes; cases in `tests/galerkin/published_benchmark_cases.py` | [Validation](public_benchmarks.md#published-values-nafems-le1-nafems-le10-schäferturek-2d-1-and-a-measured-warpage) | — |
 
@@ -206,6 +214,7 @@ src/galerkin/
   _cavity_common.py  # Box mesh, mesh normalization, gradient kernel count, impedance-wall mass and limits the cavity solvers share (package-private)
   mode_coordinates.py # Cartesian modal PML and constant-radius bend coordinates
   thermal.py      # Steady heat: Dirichlet, insulation, prescribed flux, Robin
+  hexahedra.py    # Hexahedral meshes, 8 and 27 nodes, with steady heat and linear elasticity
   thermal3d.py    # Steady heat on tetrahedral meshes: P1, Dirichlet faces, insulation
   electric.py     # Steady electric conduction
   electrostatics.py # Electrostatics with node-set conductors and the capacitance matrix
@@ -249,7 +258,10 @@ src/galerkin/
   _magnetostatics3d_common.py # Whitney integrals and curls, flux walls, tree-cotree gauge, permeability and current load shared by magnetostatics3d and eddy_current3d (package-private)
   eddy_current_axisymmetric.py # axisymmetric eddy currents and coil impedance
   transient_eddy_current.py # 2D transient (time-domain) eddy currents, planar and axisymmetric
+  circuit_eddy_current.py # lumped circuits (R, L, C, sources) coupled to 2D transient eddy currents
   rotating_machine.py # 2D rotating machines: sliding circle, magnets, windings, torque
+  circuit_rotating_machine.py # lumped circuits coupled to a 2D rotating machine
+  circuit_eddy_current3d.py # lumped circuits coupled to 3D transient eddy currents (internal)
   induction_heating.py       # axisymmetric eddy-current loss -> steady heat, one way
   electrostatics3d.py # 3D electrostatics on tetrahedra and the capacitance matrix in F
   _electrostatics_common.py # Conductor, gauge and permittivity inputs the 2D and 3D electrostatics share (package-private)
@@ -522,7 +534,13 @@ project.
 
 [2D transient eddy currents: planar and axisymmetric time-domain solves, validation](transient_eddy_current.md).
 
+[Circuits coupled to 2D transient eddy currents: elements, signs, limits and validation](circuit_eddy_current.md).
+
 [2D rotating machines: torque, back-EMF and cogging with a turning rotor, validation](rotating_machine.md).
+
+[Circuits coupled to a 2D rotating machine: signs, the step and the pitch, validation](circuit_rotating_machine.md).
+
+[Circuits coupled to 3D transient eddy currents: branches, cost, validation](circuit_eddy_current_3d.md).
 
 [Induction heating: the axisymmetric eddy-current loss density as a steady heat source, validation](induction_heating.md).
 

@@ -51,7 +51,9 @@ The route follows the contract's [mesher route](geometry_document.md#stage-5-com
 
 The result's `route` (and the summary's `mesh_route`) says which route ran. A lone `layers`
 feature with footprint layers is not taken yet. On the extrude route the faces carry their
-tags only, so `selections` and `boundary_tags` are refused there.
+tags only, so `selections` and `boundary_tags` are refused there. A box rewritten as one `layers`
+feature therefore changes the names of its sides: `x0`, `x1`, `y0`, `y1` become `left`, `right`,
+`bottom`, `top`.
 
 ## On an existing mesh
 

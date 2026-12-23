@@ -178,6 +178,45 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The threshold is kept"
   - **Impact:** 3D Chaboche cyclic plasticity: not established: "≥ 90 % with order ≥ 1.8"
 
+### [circuit_eddy_current.md](../packages/galerkin/circuit_eddy_current.md)
+- **Item** ([Validation of diodes and switches](../packages/galerkin/circuit_eddy_current.md#validation-of-diodes-and-switches)): Id: W5; Check: E current, 1,200 steps per period; slope as in W3; Gate: ≤ 2e-4; ≥ 1.7; Measured: 1.1e-4; **slope 1.69: registered, not met**
+  - **Cause:** "The largest error follows a turn-on, where the field enters the core in a thin layer that the coarser of the seven step counts do not resolve."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "slope as in W3"
+- **Item** ([Validation of diodes and switches](../packages/galerkin/circuit_eddy_current.md#validation-of-diodes-and-switches)): Id: W9; Check: A cut primary, its flux taken over by the secondary: the energy lost against `½ L₁ I² (1 − k²)`; order in the step at 4e-3, 2e-3 and 1e-3 of the secondary's time constant; Gate: ≤ 1e-2; ≥ 0.9; Measured: 9.1e-5; **orders 0.79, −0.43: registered, not met**
+  - **Cause:** "The open switch's blocking resistance passes a current that grows as the step shrinks."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "order in the step at 4e-3, 2e-3 and 1e-3"
+- **Item** ([Validation of diodes and switches](../packages/galerkin/circuit_eddy_current.md#validation-of-diodes-and-switches)): Id: W11; Check: The exact power identity of every step, by its own scheme (H, F, K, X); smallest dissipation; Gate: ≤ 1e-11; ≥ −1e-14; Measured: 6.2e-13; **−5.1e-14: registered, not met**
+  - **Cause:** "The dissipation is a difference of much larger numbers, and its rounding is about 5e-14 of the stored energy"
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "smallest dissipation"
+### [circuit_eddy_current_3d.md](../packages/galerkin/circuit_eddy_current_3d.md)
+- **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V5; Check: The exact power identity of every step, W, T, A2, both schemes; Gate: ≤ 1e-11 of the largest energy; Measured: W, T 8.6e-14; **A2 2.9e-10: registered, not met**
+  - **Cause:** "The rest is the rounding of the small circuit system."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "The exact power identity of every step, W, T, A2, both schemes"
+- **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V7; Check: A current that ramped walls drive, cut, `L/R` of 1/10 step; 1/100 step; Gate: refused; accepted; Measured: **both accepted: registered, not met**
+  - **Cause:** "The field counts as one group, and the walls' own field is most of its energy."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "A current that ramped walls drive, cut, `L/R` of 1/10 step"
+- **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V8; Check: `"one"` against `"two"`, W with switch and diode: currents; identity; Gate: ≤ 1e-10; ≤ 1e-11; Measured: wire 2.1e-11, **resistor and diode 2.8e-10; 3.5e-11: registered, not met**
+  - **Cause:** "In V8 the node voltages across a resistance of 1.7e-7 Ohm round"
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "`"one"` against `"two"`, W with switch and diode: currents; identity"
+### [circuit_rotating_machine.md](../packages/galerkin/circuit_rotating_machine.md)
+- **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M4; Check: Phase currents against the lumped machine in 64 times finer steps, N = 192, second period, largest difference over the peak: S6; G3; Gate: ≤ 3e-2; Measured: 8.9e-3; **G3 0.40: registered, not met**
+  - **Cause:** "The capacitor rings with the windings at a period of 0.69 ms, 3.3 steps at N = 192. The step does not resolve it."
+  - **Next action:** "Compare the period of `sqrt(L C)` with the step before you trust the ripple of a rectifier."
+  - **Impact:** Circuits coupled to a 2D rotating machine: not established: "Phase currents against the lumped machine in 64 times finer steps, N = 192, second period, largest difference over the peak: S6; G3"
+- **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M7; Check: Sum of `numerical_dissipation` over the heat, second period, N = 192, BDF2: G1; G3; Gate: ≤ 1e-2; Measured: 2.2e-3; **G3 1.7e-2: registered, not met**
+  - **Cause:** "The capacitor rings with the windings at a period of 0.69 ms, 3.3 steps at N = 192. The step does not resolve it."
+  - **Next action:** "Compare the period of `sqrt(L C)` with the step before you trust the ripple of a rectifier."
+  - **Impact:** Circuits coupled to a 2D rotating machine: not established: "Sum of `numerical_dissipation` over the heat, second period, N = 192, BDF2: G1; G3"
+- **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M9; Check: A current that rises while an unrelated switch opens: accepted, and equal to the run in which that switch stays closed; Gate: ≤ 1e-10; Measured: backward Euler 7.6e-16; **BDF2 2.6e-2: registered, not met**
+  - **Cause:** "The registration overlooked that an opening switch restarts BDF2 with a backward-Euler step."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to a 2D rotating machine: not established: "equal to the run in which that switch stays closed"
 ### [cohesive_zone2d.md](../packages/galerkin/cohesive_zone2d.md)
 
 - **Item** ([Validation results](../packages/galerkin/cohesive_zone2d.md#validation-results)): Criterion: D3 DCB propagation vs same-mesh LEFM, n_t = 8/16; Registered: ≤ 2 %; Result: 2.25 % / 0.57 %; Verdict: registered, not met (n_t = 8)
@@ -663,6 +702,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The start from rest excites higher modes besides the first, so a frequency taken from one period carries that spread"
   - **Next action:** not documented
   - **Impact:** Steady 2D fluid–structure interaction: not established: "The frequency (bound 0.5 %) is **registered, not met**"
+
+### [hexahedra.md](../packages/galerkin/hexahedra.md)
+
+- **Item** ([Validation](../packages/galerkin/hexahedra.md#validation)): Case (length over thickness): Plate 5, 8 nodes; Registered: field, derivative: 1.8, 0.9; Regular: 1.94, 0.95; Warped: 1.76, 0.88 (**registered, not met**)
+  - **Cause:** "The layer interfaces stay plane, so the coarse mesh is less distorted than the fine one and the pair understates the order."
+  - **Next action:** not documented
+  - **Impact:** Hexahedral meshes: steady heat and linear elasticity: not established: "1.76, 0.88 (**registered, not met**)"
+- **Item** ([Validation](../packages/galerkin/hexahedra.md#validation)): Case (length over thickness): Plate 20, 8 nodes; Registered: field, derivative: 1.8, 0.9; Regular: 1.88, 0.899 (**the stress order is registered, not met**); Warped: 1.41, 0.59 (**registered, not met**)
+  - **Cause:** "The layer interfaces stay plane, so the coarse mesh is less distorted than the fine one and the pair understates the order."
+  - **Next action:** not documented
+  - **Impact:** Hexahedral meshes: steady heat and linear elasticity: not established: "1.41, 0.59 (**registered, not met**)"
+- **Item** ([Validation](../packages/galerkin/hexahedra.md#validation)): Case (length over thickness): Slab 20, 8 nodes; Registered: field, derivative: 1.8, 0.9; Regular: 2.04, 1.01; Warped: 1.82, 0.84 (**the flux order is registered, not met**)
+  - **Cause:** "The layer interfaces stay plane, so the coarse mesh is less distorted than the fine one and the pair understates the order."
+  - **Next action:** not documented
+  - **Impact:** Hexahedral meshes: steady heat and linear elasticity: not established: "1.82, 0.84 (**the flux order is registered, not met**)"
 
 ### [homogenization.md](../packages/galerkin/homogenization.md)
 
@@ -1428,6 +1482,41 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2): not established: "it is 322 times on n = 4 and **12 times on n = 8 (registered, not met)**"
+
+### [verification_collection.md](../packages/galerkin/verification_collection.md)
+
+- **Item** ([NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates](../packages/galerkin/verification_collection.md#nafems-fracture-tests-11-21-and-3-cracks-in-plates)): Criterion, fixed before the run: S5-a, edge crack: within 1 %; Measured at a/80, first model: 1.54 %; Verdict: **registered, not met**; Corrected model, *post hoc*: unchanged
+  - **Cause:** "Refining only the tip leaves the error of the coarse plate."
+  - **Next action:** "with the whole plate refined too"
+  - **Impact:** Verification collection: published problems to run yourself: not established: "S5-a, edge crack: within 1 %"
+- **Item** ([NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates](../packages/galerkin/verification_collection.md#nafems-fracture-tests-11-21-and-3-cracks-in-plates)): Criterion, fixed before the run: S5-b, 67.5°: K_I within 0.015; Measured at a/80, first model: 0.0285; Verdict: **registered, not met**; Corrected model, *post hoc*: 0.0202
+  - **Cause:** "On rollers the two crack tips differ, and the source does not say which one it means."
+  - **Next action:** not documented
+  - **Impact:** Verification collection: published problems to run yourself: not established: "S5-b, 67.5°: K_I within 0.015"
+- **Item** ([NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates](../packages/galerkin/verification_collection.md#nafems-fracture-tests-11-21-and-3-cracks-in-plates)): Criterion, fixed before the run: S5-b, 67.5°: K_II within 0.015; Measured at a/80, first model: 0.0278; Verdict: **registered, not met**; Corrected model, *post hoc*: 0.0034
+  - **Cause:** "The source holds that edge on rollers, so the model was wrong, and we saw that only after the first results."
+  - **Next action:** "The corrected model, which the script now uses, would bring K_II at 67.5° inside its bound; K_I stays outside."
+  - **Impact:** Verification collection: published problems to run yourself: not established: "S5-b, 67.5°: K_II within 0.015"
+- **Item** ([NAFEMS LE6: a skew plate under pressure](../packages/galerkin/verification_collection.md#nafems-le6-a-skew-plate-under-pressure)): Criterion, fixed before the run: S1-a: within 2 % at n = 128; Measured: 2.19 %; Verdict: **registered, not met**
+  - **Cause:** "This model and the target do not have the same answer."
+  - **Next action:** not documented
+  - **Impact:** Verification collection: published problems to run yourself: not established: "S1-a: within 2 % at n = 128"
+- **Item** ([NAFEMS LE6: a skew plate under pressure](../packages/galerkin/verification_collection.md#nafems-le6-a-skew-plate-under-pressure)): Criterion, fixed before the run: S1-b: last change at most 0.7 of the one before; Measured: 1.13; Verdict: **registered, not met**
+  - **Cause:** "This model and the target do not have the same answer."
+  - **Next action:** not documented
+  - **Impact:** Verification collection: published problems to run yourself: not established: "S1-b: last change at most 0.7 of the one before"
+- **Item** ([NAFEMS T3: a bar with an oscillating end temperature](../packages/galerkin/verification_collection.md#nafems-t3-a-bar-with-an-oscillating-end-temperature)): Criterion, fixed before the run: T2-b: order in the mesh size at least 1.7 on the last two levels; Measured: 1.89 against the exact series, 1.50 from the three values alone; Verdict: **not decidable as registered**
+  - **Cause:** "The criterion did not say how to measure the order, and the two usual ways fall on either side of the bound."
+  - **Next action:** not documented
+  - **Impact:** Verification collection: published problems to run yourself: not established: "T2-b: order in the mesh size at least 1.7 on the last two levels"
+- **Item** ([A skewed lid-driven cavity](../packages/galerkin/verification_collection.md#a-skewed-lid-driven-cavity)): Criterion, fixed before the run: F1-c: every change falls with the mesh size; Measured at n = 128: no: ψ at 30°, Re = 100 changes by 1.1·10⁻⁵, then 4.0·10⁻⁵; y at 30°, Re = 1000 by 1.0·10⁻⁴, then 2.1·10⁻⁴; the other ten fall; Verdict: **registered, not met**
+  - **Cause:** "the reading jumps from mesh to mesh"
+  - **Next action:** not documented
+  - **Impact:** Verification collection: published problems to run yourself: not established: "F1-c: every change falls with the mesh size"
+- **Item** ([TEAM problem 30: a three-phase induction motor](../packages/galerkin/verification_collection.md#team-problem-30-a-three-phase-induction-motor)): Criterion, fixed before the run: E4-a: torque and rotor loss within 2 % at both speeds; First model, 384: 2.32 % at most; Verdict: **registered, not met**; Later model, *post hoc*: 0.08 % at most
+  - **Cause:** "Its wall is too close."
+  - **Next action:** "then we moved the wall to 0.6 m"
+  - **Impact:** Verification collection: published problems to run yourself: not established: "E4-a: torque and rotor loss within 2 % at both speeds"
 
 ### [vibroacoustics3d.md](../packages/galerkin/vibroacoustics3d.md)
 
