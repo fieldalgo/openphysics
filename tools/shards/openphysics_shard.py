@@ -586,13 +586,14 @@ def pytest_runtest_logreport(report):
 
 def slow_newcomers(config, seconds):
     """[(seconds, test)] of the tests a pull request ran that slow_tests.json should have: from half again its limit,
-    not in a test file the pull request changes, whose listed tests run on purpose."""
+    and not on it. In a test file the pull request changes the listed ones run too, on purpose; the others there are
+    its own new slow tests, which it can list before it lands."""
     fast = getattr(config, "_openphysics_fast", None)
     if fast is None:
         return []
     limit = MARGIN * read_table(SLOW_TESTS)["limit_seconds"]
     return sorted(((value, name) for name, value in seconds.items()
-                   if value >= limit and name.split("::")[0] not in fast[1]), reverse=True)
+                   if value >= limit and name not in fast[0][0]), reverse=True)
 
 
 def _report_newcomers(terminalreporter, config):

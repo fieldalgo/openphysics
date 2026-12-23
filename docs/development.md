@@ -643,7 +643,8 @@ give its time in `tests` and the reason in `listed_below_the_limit` of the piece
 It adds tests of 45 seconds or more (half again the limit, since one run may have used slow runners), and
 tests that share a solve as one group only when it takes 300 seconds or more. Until then a new test runs on
 every pull request, however slow it is; a part that ran such a test names it in the run's summary, with the
-command to run after that run ends. This does not fail the check.
+command to run after that run ends. This does not fail the check. The pull request that brings the test is told too: list it
+before merging, or every other pull request runs it from then on.
 
 On 2026-12-04 the weights were extended with all 18 source and 18 installed parts from each
 of main runs 47311713729 and 47315648180. Of the 680 files in the latter source run, 64 had
