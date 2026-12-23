@@ -117,12 +117,19 @@ result.save("out/")                                # summary.json, fields.npz, m
 
 ## P1 경고
 
-`element_order: 1`에서 어떤 사면체의 등가 소성 변형률이 그 재료의 10 σ_y/E(항복 변형률의 10배)를 넘으면 풀이 뒤에
-`W-P1-LOCKING`(경고, `physics.<name>.element_order`)이 납니다. 개수와 비율을 줍니다: "384 of 384 tetrahedra
-(100 %) exceed 10 yield strains of equivalent plastic strain (largest 0.385, tetrahedron 153, material steel);
-linear tetrahedra lock under isochoric plastic flow …; use element_order 2". 차수 2에서는 나지 않습니다. 메시가 잠기면 소성 변형률이
-이 한계보다 작게 묶이는데도 힘은 훨씬 크게 나옵니다. 그때는 [경로를 따른 추정](../galerkin/plastic_locking.md#문서에서)이 같은 코드를 냅니다. `accept`로
-인정하며, 인정하지 않으면 `simcase run --strict`가 종료 코드 3을 냅니다.
+`element_order: 1`에서는 다음 두 경우에 풀이 뒤 `W-P1-LOCKING`(경고, `physics.<name>.element_order`)이 납니다.
+
+- **힘이 틀린 경우.** [경로를 따른 추정](../galerkin/plastic_locking.md#문서에서)이 선형 사면체가 지나치게 뻣뻣하다고 봅니다. 이때는 잠김이
+  소성 변형률을 작게 묶어 두 번째 규칙이 알아보지 못합니다.
+- **힘은 맞아도 국부 값이 틀릴 수 있는 경우.** 어떤 사면체의 등가 소성 변형률이 그 재료의 10 σ_y/E(항복 변형률의 10배)를 넘고, 상태가
+  고르지 않습니다. 곧 이웃 셀 사이 평균 응력의 차이가 제곱평균제곱근으로 σ_y의 5 %를 넘습니다. 개수와 비율을 줍니다: "61 of 1185
+  tetrahedra (5 %) exceed 10 yield strains of equivalent plastic strain (largest 0.01436, tetrahedron 320, material steel) …; use
+  element_order 2". `finite_plasticity_cavity_block.json`의 공동 둘레에서 차수 1의 힘은 2 %만 틀리지만 가장 큰 평균 응력은
+  2.80 σ_y가 아니라 4.55 σ_y로 나옵니다.
+
+롤러 사이에서 당긴 막대처럼 고른 상태는 잠기지 않으므로 알리지 않습니다. 두 규칙 모두 차수 2에서는 나지 않습니다. `accept`로
+인정하며, 인정하지 않으면 `simcase run --strict`가 종료 코드 3을 냅니다. 요약의 `p1_locking`에 수치가 있고, 메시가 너무 커서 추정하지
+못했으면 `checked: false`가 있습니다.
 
 ## 결과
 
