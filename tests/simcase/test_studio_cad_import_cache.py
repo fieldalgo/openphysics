@@ -230,6 +230,108 @@ def test_a_refusal_past_the_budget_is_not_kept(worker, cache):
     assert reply["params"]["reason"] == "invalid" and refusals(cache) == []
 
 
+def acceptable_document():
+    """An import of a box that fails only tests an import may accept (version 16 section 4.9): its 5 mm edge #39 is a
+    cubic spline with a bend 1e-5 mm wide at its middle, whose radius of curvature the kernel's check finds too small
+    (SmBSplineCurve #13 and #14)."""
+    text = (ROOT / "tests/simcase/data/cad_step/box_mm.step").read_bytes().decode()
+    edge = "#39=EDGE_CURVE('',#20,#22,#38,.T.);"
+    assert edge in text
+    step, bend = 1e-4, 1e-5
+    points = [(0, 0), (0, 1.25), (0, 2.5 - 3 * step), (0, 2.5 - 2 * step), (bend, 2.5 - step), (-bend, 2.5), (bend, 2.5 + step),
+              (0, 2.5 + 2 * step), (0, 2.5 + 3 * step), (0, 3.75), (0, 5)]
+    knots = [0] + [0.5 + k * 8e-5 for k in range(-3, 4)] + [1]
+    spline = "".join(f"#{9001 + i}=CARTESIAN_POINT('',({x!r},0.0,{float(z)!r}));\n" for i, (x, z) in enumerate(points))
+    spline += (f"#9000=B_SPLINE_CURVE_WITH_KNOTS('',3,({','.join(f'#{9001 + i}' for i in range(len(points)))}),.UNSPECIFIED.,.F.,"
+               f".F.,(4,1,1,1,1,1,1,1,4),({','.join(repr(float(k)) for k in knots)}),.UNSPECIFIED.);\n")
+    text = text.replace(edge, edge.replace("#38", "#9000") + "\n" + spline)
+    solid = cad_replay.step_list("bend.step", text)["solids"][0]
+    assert [t["number"] for t in solid["acceptable"]["tests"]] == [13, 14], solid
+    doc = small_document()
+    entry = doc["files"][0]
+    entry["name"], entry["text"] = "bend.step", text
+    entry["sha256"], entry["bytes"] = cad_replay.text_digest(text)
+    doc["commands"][0].update(item=solid["item"], occurrence=solid["occurrence"])
+    return doc
+
+
+def accepting(doc, repair=None, **keys):
+    """``doc`` with ``accept`` on its import (version 16 section 4.9), and ``repair`` on the body after it."""
+    doc = dict(copy.deepcopy(doc), version=16, studies=[])
+    doc["commands"][0].update(accept="kernel_check", **keys)
+    if repair:
+        doc["commands"].append({"op": "repair", "id": "repair4", "body": doc["commands"][0]["body"], "gap_mm": repair,
+                                "short_edge_mm": 0, "sliver_mm": 0, "patch_holes": False})
+    return doc
+
+
+def verdicts(cache):
+    return [path for path in cache.iterdir() if path.name.endswith(".accepted.json")]
+
+
+#: what may follow the import: nothing, its surfaces read otherwise, a repair, the sampling for the mesh, the export
+FOLLOWED = [({}, []), ({"surfaces": "analytic"}, []), ({"repair": 0.01}, []), ({}, ["--plc", "--h-mm=2"]),
+            ({}, ["--plc", "--h-mm=2", "--curve-tolerance-mm=0.05", "--edge-points"]), ({}, ["--step-export"])]
+
+
+@pytest.mark.parametrize("keys, args", FOLLOWED, ids=["replay", "analytic", "repair", "plc", "edge points", "export"])
+def test_an_accepted_import_is_the_same_to_the_byte_from_the_cache(worker, cache, monkeypatch, keys, args):
+    monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", "")
+    raw = json.dumps(accepting(acceptable_document(), **keys)).encode()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("OPENPHYSICS_CAD_STEP")}
+
+    def run(**more):
+        return subprocess.run([worker, *args], input=raw, capture_output=True, check=True, env=dict(env, **more), timeout=120).stdout
+
+    fresh = run()
+    # the repair takes the accepted solid and refuses it itself, since the bend stays (section 4.9)
+    assert json.loads(fresh).get("path") == ("/commands/1" if "repair" in keys else None), fresh[:300]
+    first = run(OPENPHYSICS_CAD_STEP_CACHE=str(cache))
+    assert len(verdicts(cache)) == 1
+    for path in cache.glob("*.plc.json"):  # the whole reply of a --plc request, kept apart: the import is asked again
+        path.unlink()
+    assert run(OPENPHYSICS_CAD_STEP_CACHE=str(cache)) == first == fresh
+
+
+def test_an_accepted_import_takes_its_tests_from_the_cache(worker, cache):
+    doc = accepting(acceptable_document())
+    fresh = cad_replay.replay(copy.deepcopy(doc))
+    [kept] = verdicts(cache)
+    tests = json.loads(kept.read_text())
+    assert fresh["bodies"][0]["accepted"] == tests
+    # the next one came from the kept file: with another count in it, that is the answer
+    kept.write_text(json.dumps([dict(tests[0], count=99)]))
+    assert cad_replay.replay(copy.deepcopy(doc))["bodies"][0]["accepted"] == [dict(tests[0], count=99)]
+    # a file that cannot be read, or names no test, is not used and is written again
+    for damaged in ("[", "[]", "{}"):
+        kept.write_text(damaged)
+        assert cad_replay.replay(copy.deepcopy(doc)) == fresh
+        assert json.loads(kept.read_text()) == tests
+
+
+def test_a_kept_accept_answers_only_an_import_that_accepts(worker, cache, monkeypatch):
+    doc = acceptable_document()
+    monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", "")
+    refused = cad_replay.replay(copy.deepcopy(doc))
+    monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", str(cache))
+    assert cad_replay.replay(accepting(doc))["ok"] and len(verdicts(cache)) == 1
+    assert cad_replay.replay(copy.deepcopy(doc)) == refused  # without the key
+    other = copy.deepcopy(doc)
+    entry = other["files"][0]
+    entry["text"] = entry["text"].replace("DATA;", "DATA;\n/* */", 1)
+    entry["sha256"], entry["bytes"] = cad_replay.text_digest(entry["text"])
+    assert cad_replay.replay(accepting(other))["ok"] and len(verdicts(cache)) == 2
+
+
+def test_an_accept_past_the_budget_is_not_kept(worker, cache):
+    raw = json.dumps(accepting(acceptable_document())).encode()
+    for path in cache.iterdir():
+        path.unlink()
+    env = {**os.environ, "OPENPHYSICS_CAD_STEP_CACHE": str(cache), cad_replay.CACHE_BUDGET_ENV: "0"}
+    reply = json.loads(subprocess.run([worker], input=raw, capture_output=True, check=True, env=env, timeout=120).stdout)
+    assert reply["bodies"][0]["accepted"] and verdicts(cache) == []
+
+
 @pytest.mark.parametrize("damage", ["entry gone", "entry cut short", "marker of another entry", "marker not JSON",
                                     "marker naming a path"])
 def test_a_damaged_whole_read_is_read_again_with_the_same_reply(worker, cache, damage):
