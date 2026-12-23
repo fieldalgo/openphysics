@@ -399,6 +399,21 @@ def test_the_processes_of_all_parts_run_every_shard_once_and_any_failure_counts(
         assert run_part(tmp_path, "2/3", 2, f"BAD={bad}\n{echo}").returncode == 1
 
 
+def test_no_table_names_a_file_twice():
+    """json.loads keeps the last of two equal keys without a word, so a merge could leave both."""
+    def unique(pairs):
+        names = [name for name, _ in pairs]
+        assert len(set(names)) == len(names), sorted({name for name in names if names.count(name) > 1})
+        return dict(pairs)
+
+    tables = sorted(PLUGIN_DIR.glob("*.json"))
+    assert len(tables) >= 5
+    for path in tables:
+        json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    with pytest.raises(AssertionError, match="a.py"):
+        json.loads('{"seconds": {"a.py": 1, "b.py": 2, "a.py": 3}}', object_pairs_hook=unique)
+
+
 def test_the_stored_slow_list_is_long_tests_of_existing_files():
     data = json.loads((PLUGIN_DIR / "slow_tests.json").read_text(encoding="utf-8"))
     tests, rest = shard.load_slow_tests()
