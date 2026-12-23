@@ -107,7 +107,13 @@ damping amplifies that difference many times.
 
 Compared at equal fractions of each model's own first frequency (a comparison chosen after that result), the two responses differ by 0.5 % on 40 cells and 0.9 % on 20.
 
+**Registered, not met:** a finer linear mesh of the pad, 20 × 50 × 50 cells at a Poisson ratio of 0.49 (about 164,000 components), was expected to give a
+`LockingWarning`. It gave none. The expectation was wrong: with that mesh the plate moves only 1.2 % less than with quadratic tetrahedra on 4 × 24 × 24 cells.
+With 4 × 16 × 16 linear cells it moves 11 % less, also without a warning; with 2 × 8 × 8 it moves 29 % less, with one. The large mesh was run once, outside the tests,
+without the error estimate, whose factors did not fit in 11 GB.
+
 Time on one core (reported, no criterion): with 7,749 displacement components 7 s to build, with 28,431 components 28 s; then 0.03 s for 2,000 steps.
+A solid cube is the costly shape: a quadratic one with 46,875 components took 5 to 6 minutes and 3.2 GB, and one with 107,811 did not fit in 13 GB.
 
 ## Limits
 
