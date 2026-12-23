@@ -510,6 +510,11 @@ def contact_inputs(doc, mesh, region_materials):
                           for c in [COMPONENTS[comp]] for s in factors]
             extra = (min(moves + [0.0]) - max([abs(v) for v in body_moves] + [0.0]),
                      max(moves + [0.0]) + max([abs(v) for v in body_moves] + [0.0]))
+            along = (points - point) @ tangent
+            if float(np.ptp(along)) <= 1e-9 * extent:
+                _refuse(f"{where}.rigid_line: the line is perpendicular to the slave ({entry['slave']!r} has no extent "
+                        "along it); a rigid line must face the slave, its normal against the slave's outward normal",
+                        f"{where}.rigid_line.normal", "E-DOMAIN")
             polyline, _n = rigid_line(entry[shape], points, extra, LINE_MARGIN * h)
             depth = float(np.max(-(points - point) @ normal))
         if depth > PENETRATION_TOLERANCE * extent:
