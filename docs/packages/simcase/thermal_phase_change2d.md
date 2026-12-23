@@ -293,6 +293,15 @@ so the shipped example keeps 2 kW/m², with 2.5 s steps at most 17 iterations.
   shapes*), as the other region kinds do; there is no warning diagnostic.
 - No Studio screens, no axisymmetric or 3D form, and no physmat phase-change records.
 
+## Mesh once, solve on it (Python)
+
+For `thermal.phase_change2d`, `simcase.phase_change2d_mesh(doc)` returns `(mesh, {region: material})`, the mesh `run`
+solves on (the rectangle grid with `None` for the region materials, or the region mesh), and
+`simcase.solve_phase_change2d(doc, meshed)` solves on it: galerkin's time steps and the result, equal to `run`'s arrays
+bit for bit (`tests/simcase/test_phase_change2d_exports.py`); the summary differs only in its wall times, and the
+diagnostics are `run`'s, `W-PHASE-STEP` and the region mesher's included. A wall that `run` refuses after meshing is
+refused by the solve alike, and another kind is refused at its type.
+
 ## Limits
 
 - The rectangle form takes one material on one rectangle; several materials take the [region form](#material-regions).
