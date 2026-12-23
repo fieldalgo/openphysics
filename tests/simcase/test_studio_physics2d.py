@@ -93,14 +93,15 @@ def sha(a) -> str:
 
 
 def test_the_types_route_names_the_flow_adapter(client):
-    """And the two after it: the page's own list (``workspace-physics2d-*.mjs``) is held to the same names and types in
+    """And the three after it: the page's own list (``workspace-physics2d-*.mjs``) is held to the same names and types in
     ``studio_physics2d.cjs``."""
     assert client.get("/api/physics2d/types").json() == {"adapters": [
         {"adapter": "flow2d", "title": "Steady flow (Stokes, Navier–Stokes)",
          "types": ["flow.stokes2d", "flow.navier_stokes2d"], "max_triangles": 40_000},
         {"adapter": "topology2d", "title": "Topology optimization (minimum compliance)", "types": ["mechanics.topology2d"], "max_triangles": 40_000},
         {"adapter": "homogenization2d", "title": "Effective properties of a periodic cell",
-         "types": ["mechanics.homogenization2d", "thermal.homogenization2d"], "max_triangles": 40_000}]}
+         "types": ["mechanics.homogenization2d", "thermal.homogenization2d"], "max_triangles": 40_000},
+        {"adapter": "actuation2d", "title": "Electrostatic actuation", "types": ["em.electrostatic_actuation2d"], "max_triangles": 5_000}]}
 
 
 def test_the_shipped_examples_are_the_example_files():
