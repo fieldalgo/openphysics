@@ -1126,13 +1126,15 @@ fn accepted_tests(failing: &[(String, usize)]) -> Option<Vec<Value>> {
 /// v16 section 4.9's `acceptable` for closed solid `body` as read: when the kernel's check fails only tests an
 /// import may accept, its record's own checks pass, and the kernel's volume and the signed volume of its
 /// display mesh (chord 0.01 mm) differ by at most the mesh's area times that chord. The check is asked first,
-/// on the body as given, before it is measured.
-fn acceptable(body: &kernel::Body) -> Option<Value> {
+/// on the body as given, before it is measured; `prior`, the full validity of this very body where the caller has
+/// it, answers for the record's and SMLib's checks ([`verdicts`]).
+fn acceptable(body: &kernel::Body, prior: Option<&kernel::Validity>) -> Option<Value> {
     const CHORD_MM: f64 = 0.01;
-    let failure = kernel::failing_check(body).ok()??;
+    let (record_ok, failure) = verdicts(body, prior);
+    let failure = failure?;
     let failing: Vec<(String, usize)> = failure.tests.iter().map(|t| (t.name.clone(), t.times)).collect();
     let tests = accepted_tests(&failing)?;
-    if kernel::validity(body).record.is_err() {
+    if !record_ok {
         return None;
     }
     let volume = kernel::measure(body).ok()?.volume;
@@ -1146,6 +1148,59 @@ fn acceptable(body: &kernel::Body) -> Option<Value> {
     }
     let bound = area * CHORD_MM;
     ((volume - mesh_volume).abs() <= bound).then(|| json!({"tests": tests, "volume_mm3": volume, "mesh_volume_mm3": mesh_volume, "bound_mm3": bound}))
+}
+
+/// [`kernel::failing_check`]'s answer for the body `v` was asked of, read from `v`'s own SMLib check, so the check is
+/// not run again: `kernel::validity` and `failing_check` both check a copy of the body's one SMLib form at
+/// `CheckLevel::All`, and the first gives the check's report as `SMLib check: <n> failed tests:\n<its text>`, from
+/// whose lines the second makes its tests, each test's name up to its values or owner, its number, its owners and
+/// how many times it failed, as `kernel::CheckFailure::of` does. `Some(None)` for a body the check passes; `None`
+/// where `v` holds no such report (no SMLib check, a body SMLib refuses or a check that could not run): ask
+/// `failing_check` then.
+fn failure_of(v: &kernel::Validity) -> Option<Option<kernel::CheckFailure>> {
+    let message = match v.smlib.as_ref()? {
+        kernel::SmlibCheck::Valid => return Some(None),
+        kernel::SmlibCheck::Invalid(message) => message,
+        kernel::SmlibCheck::NotSupported(_) => return None,
+    };
+    let (head, text) = message.strip_prefix("SMLib check: ")?.split_once('\n')?;
+    let failures: usize = head.strip_suffix(" failed tests:")?.parse().ok()?;
+    let mut tests: Vec<kernel::FailedTest> = Vec::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("AssertValid skipped")) {
+        let name = [line.find(" ("), line.find(" [owner")].into_iter().flatten().min().map_or(line, |end| line.get(..end).unwrap_or(line)).trim_end();
+        let owner = line.rsplit_once("[owner ").and_then(|(_, rest)| rest.strip_suffix(']')).map(str::trim).filter(|o| !o.is_empty());
+        let i = match tests.iter().position(|t| t.name == name) {
+            Some(i) => i,
+            None => {
+                let number = name.split_once("Test #").and_then(|(_, rest)| {
+                    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+                    digits.parse().ok()
+                });
+                tests.push(kernel::FailedTest { name: name.to_string(), number, owners: Vec::new(), times: 0 });
+                tests.len() - 1
+            }
+        };
+        let t = &mut tests[i];
+        t.times += 1;
+        if let Some(owner) = owner.filter(|o| !t.owners.iter().any(|known| known == o)) {
+            t.owners.push(owner.to_string());
+        }
+    }
+    Some(Some(kernel::CheckFailure { failures, tests }))
+}
+
+/// The record's verdict and SMLib's failures of `body`: from `prior` when it is the full validity of this very body
+/// (`kernel::validity`), else asked of the kernel again (the record's checks, then SMLib's check).
+fn verdicts(body: &kernel::Body, prior: Option<&kernel::Validity>) -> (bool, Option<kernel::CheckFailure>) {
+    let record_ok = match prior {
+        Some(v) => v.record.is_ok(),
+        None => record_validity(body).record.is_ok(),
+    };
+    let failure = match prior.and_then(failure_of) {
+        Some(known) => known,
+        None => kernel::failing_check(body).ok().flatten(),
+    };
+    (record_ok, failure)
 }
 
 /// What the import's own repair (section 4) makes of a closed solid.
@@ -1185,12 +1240,14 @@ const GAP_TESTS: [u32; 4] = [0, 1, 2, 3];
 /// #6, #59 and #82, by class, number and name), the record itself is valid, and the kernel's gap repair, asked
 /// up to a repair's largest `gap_mm`, certifies a gap: the largest it covers. A solid whose failures are only its
 /// cones' apex rows ([`crate::repair::answered_by_apex`]) is handed over with the largest move the apex repair makes
-/// instead. Else `None`.
-fn hand_over_tests(body: &kernel::Body) -> Option<(Vec<String>, f64)> {
-    if kernel::validity(body).record.is_err() {
+/// instead. Else `None`. `prior`, the full validity of this very body where the caller has it, answers for the record's
+/// and SMLib's checks ([`verdicts`]).
+fn hand_over_tests(body: &kernel::Body, prior: Option<&kernel::Validity>) -> Option<(Vec<String>, f64)> {
+    let (record_ok, failure) = verdicts(body, prior);
+    if !record_ok {
         return None;
     }
-    let failure = kernel::failing_check(body).ok()??;
+    let failure = failure?;
     let names: Vec<String> = failure.tests.iter().map(|t| t.name.clone()).collect();
     // a solid refused for its cones' apex rows alone: handed over with the largest move a repair needs (section 5.1,
     // method `apex`)
@@ -1212,7 +1269,7 @@ fn hand_over_tests(body: &kernel::Body) -> Option<(Vec<String>, f64)> {
 /// The import's checks and own repair (section 4) of closed solid `body`; `smlib_known` when the import's
 /// check already passed SMLib's whole check on this very body (only the record's checks run then).
 fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool, ask: Ask) -> Closed {
-    let checks = |b: &kernel::Body, smlib_known: bool, stage: &'static str| -> (Vec<&'static str>, String) {
+    let checks = |b: &kernel::Body, smlib_known: bool, stage: &'static str| -> (Vec<&'static str>, String, kernel::Validity) {
         #[cfg(test)]
         tests::CHECKS_RUN.with(|run| run.borrow_mut().push((stage, smlib_known)));
         #[cfg(not(test))]
@@ -1228,25 +1285,30 @@ fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool, ask
             names.push("smlib");
             message.push(e.clone());
         }
-        (names, message.join("; "))
+        (names, message.join("; "), v)
     };
-    let (failed, message) = checks(&body, smlib_known, "import");
+    // Each check's validity is kept for the judgments below on the same body (`hand_over_tests`, `acceptable`), which
+    // read its SMLib report rather than check the body again ([`failure_of`]).
+    let (failed, message, read_v) = checks(&body, smlib_known, "import");
     if failed.is_empty() {
         return Closed::Valid(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: None });
     }
     // v16 section 4.9: judged on the solid as read, before the snap and repair below change it, and given only
     // where they do not make it valid
     let as_read = ask.acceptable.then(|| body.clone());
-    let judged_acceptable = || as_read.as_ref().and_then(|b| acceptable(b).map(|a| (b.clone(), a)));
+    let read_full = (!smlib_known).then_some(&read_v);
+    let judged_acceptable = || as_read.as_ref().and_then(|b| acceptable(b, read_full).map(|a| (b.clone(), a)));
     // Vertex gaps within the repair's gap closed first (section 4): a vertex moved to where its
     // edges' curves meet. A valid result is accepted with what was moved.
     const GAP_MM: f64 = 1e-3;
     let snapped = snap::snap_vertices(&body, GAP_MM);
     let moved = snapped.as_ref().map_or(0, |s| s.moved);
     let snap_gap = snapped.as_ref().map(|s| s.largest);
+    // the validity of `body` as it goes on to the repair: the snapped body's where it is kept, else the body's as read
+    let mut body_v: Option<kernel::Validity> = None;
     let body = match snapped {
         Some(s) => {
-            let (still, _) = checks(&s.body, false, "snap");
+            let (still, _, snap_v) = checks(&s.body, false, "snap");
             if still.is_empty() && s.body.face_count() == face_origin.len() {
                 let repaired = json!({
                     "rebuilt": 0, "refused": 0, "sewn": 0, "healed": false,
@@ -1255,10 +1317,16 @@ fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool, ask
                 });
                 return Closed::Valid(Imported { body: s.body, face_origin, repaired, deferred: None, accepted: None });
             }
-            if s.body.face_count() == face_origin.len() { s.body } else { body }
+            if s.body.face_count() == face_origin.len() {
+                body_v = Some(snap_v);
+                s.body
+            } else {
+                body
+            }
         }
         None => body,
     };
+    let body_full = body_v.as_ref().or(read_full);
     // Repair once with the fixed options (section 4); a valid result is accepted.
     let options = kernel::RepairOptions { gap: GAP_MM, patch_holes: false, heal_first: true };
     // A repair that fails in the kernel leaves the body as read (snapped, where that kept its faces): it is
@@ -1270,7 +1338,7 @@ fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool, ask
             if matches!(e, kernel::KernelError::Internal(_)) {
                 unsure();
             }
-            let tolerance = ask.hand_over.then(|| hand_over_tests(&body)).flatten().filter(|_| body.face_count() == face_origin.len()).map(|(names, gap)| {
+            let tolerance = ask.hand_over.then(|| hand_over_tests(&body, body_full)).flatten().filter(|_| body.face_count() == face_origin.len()).map(|(names, gap)| {
                 let repaired = if moved > 0 {
                     json!({"rebuilt": 0, "refused": 0, "sewn": 0, "healed": false, "moved_vertices": moved,
                            "grown_vertices": 0, "grown_edges": 0, "largest_gap_mm": snap_gap})
@@ -1282,7 +1350,7 @@ fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool, ask
             return Closed::Invalid { failed, message, tolerance, acceptable: judged_acceptable() };
         }
     };
-    let (still, after) = checks(&repaired_body, false, "repair");
+    let (still, after, repaired_v) = checks(&repaired_body, false, "repair");
     // Repair keeps the faces of the body it repairs, in order, unless it rebuilt them; the STEP
     // face of each face follows when the count is kept.
     if still.is_empty() && repaired_body.face_count() != face_origin.len() {
@@ -1306,7 +1374,7 @@ fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool, ask
     });
     if !still.is_empty() {
         // v16 section 4.4: a solid failing only the tolerance tests can be handed to a following `repair`
-        let tolerance = match ask.hand_over.then(|| hand_over_tests(&repaired_body)).flatten() {
+        let tolerance = match ask.hand_over.then(|| hand_over_tests(&repaired_body, Some(&repaired_v))).flatten() {
             Some((names, gap)) if repaired_body.face_count() == face_origin.len() => Some((repaired_body, face_origin, repaired, names, gap)),
             _ => None,
         };
@@ -1564,6 +1632,44 @@ mod tests {
         assert!(super::time_to_judge(Duration::from_secs(6), limit));
         assert!(!super::time_to_judge(Duration::from_millis(6001), limit));
         assert!(!super::time_to_judge(Duration::from_secs(30), limit)); // already past the limit
+    }
+
+    #[test]
+    fn a_check_report_is_read_into_the_failures_the_check_gives() {
+        use solidcraft_kernel as kernel;
+        let report = "SMLib check: 3 failed tests:\nSmBrep::Test #61 Valid: Bad Edge fails pE->ValidateGeometry(FALSE) check [owner SmEdge]\n\
+            SmBrep::Test #61 Valid: Bad Edge fails pE->ValidateGeometry(FALSE) check [owner SmEdge]\n\
+            SmBrep::Test #82 Tolerance: Vertex tolerance is too wide to excuse by clearance (offset=0.15, tolerance=0.0001) [owner SmVertex]\n\
+            AssertValid skipped: ValidatePointers failed\n";
+        let v = kernel::Validity { record: Ok(()), smlib: Some(kernel::SmlibCheck::Invalid(report.into())) };
+        let failure = super::failure_of(&v).expect("a report").expect("failures");
+        assert_eq!(failure.failures, 3);
+        let seen: Vec<(&str, Option<u32>, usize, Vec<String>)> =
+            failure.tests.iter().map(|t| (t.name.as_str(), t.number, t.times, t.owners.clone())).collect();
+        assert_eq!(seen, vec![
+            ("SmBrep::Test #61 Valid: Bad Edge fails pE->ValidateGeometry(FALSE) check", Some(61), 2, vec!["SmEdge".to_string()]),
+            ("SmBrep::Test #82 Tolerance: Vertex tolerance is too wide to excuse by clearance", Some(82), 1, vec!["SmVertex".to_string()]),
+        ]);
+        let valid = kernel::Validity { record: Ok(()), smlib: Some(kernel::SmlibCheck::Valid) };
+        assert_eq!(super::failure_of(&valid), Some(None));
+        // no report to read: the check is asked again
+        let refused = kernel::Validity { record: Ok(()), smlib: Some(kernel::SmlibCheck::Invalid("SMLib: not a solid".into())) };
+        assert_eq!(super::failure_of(&refused), None);
+        assert_eq!(super::failure_of(&kernel::Validity { record: Ok(()), smlib: None }), None);
+    }
+
+    #[test]
+    fn the_report_read_gives_what_the_kernel_s_failing_check_gives() {
+        use solidcraft_kernel as kernel;
+        // U7's box with its vertex moved 0.2 mm off its three lines: SMLib fails it on two tests, one twice
+        let text = u7_box("20.2", 0.0);
+        let sha = super::sha256_hex(text.as_bytes());
+        let read = super::read_whole(&text, &sha, None).ok().expect("read");
+        let body = &read.bodies[0].body;
+        let v = kernel::validity(body);
+        let read_back = super::failure_of(&v).expect("a report");
+        assert!(read_back.is_some());
+        assert_eq!(read_back, kernel::failing_check(body).ok().flatten());
     }
 
     #[test]
