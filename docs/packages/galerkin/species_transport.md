@@ -64,7 +64,10 @@ a transient run τ is held for a whole step at the state at the start of the ste
 registration and is reported as post hoc. The weighting velocity u_K of the SUPG test function is held with it,
 at the step's start time, for both stages and the mass matrix. Before 2026-12-23 it followed each stage's time, so
 with a velocity that varies in time TR-BDF2 with SUPG was first order and the step balance closed only to about 1e-5
-to 7e-4 (independent review); now it is second order and closes to round-off. Nothing is clipped: each result reports each species' minimum and the count
+to 7e-4 (independent review). With the weight held at the step's start the balance closes to round-off, and a
+velocity that varies slowly gives order 2. A velocity that varies strongly in time does not: u = (0.6 + 0.5 sin 6t,
+0.2 cos 5t) gives orders 1.33 to 1.48 with SUPG (the second review; 0.73 to 1.6 on a 16 × 16 unit square here),
+against 2.00 without SUPG and 2.02 with a steady velocity. In that case TR-BDF2 with SUPG is first order. Nothing is clipped: each result reports each species' minimum and the count
 of nodes below zero.
 
 ### Solution
