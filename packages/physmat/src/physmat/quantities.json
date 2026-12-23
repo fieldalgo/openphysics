@@ -6849,6 +6849,28 @@
    "places": ["result"],
    "description": {"en": "Length of a planar cohesive interface that is partly damaged, 0 < damage < 1 (output).", "ko": "평면 응집 계면 중 부분 손상된(0 < 손상 < 1) 길이(출력)."}
   },
+  "delaminated_area": {
+   "dimension": {"L": 2},
+   "unit": "m^2",
+   "menu": ["m^2"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Area of a cohesive interface surface that is fully separated, damage 1 (output).", "ko": "응집 계면 중 완전히 분리된(손상 1) 넓이(출력)."}
+  },
+  "process_zone_area": {
+   "dimension": {"L": 2},
+   "unit": "m^2",
+   "menu": ["m^2"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Area of a cohesive interface surface that is partly damaged, 0 < damage < 1 (output).", "ko": "응집 계면 중 부분 손상된(0 < 손상 < 1) 넓이(출력)."}
+  },
   "dissipated_energy_per_depth": {
    "dimension": {"M": 1, "L": 1, "T": -2},
    "unit": "J/m",

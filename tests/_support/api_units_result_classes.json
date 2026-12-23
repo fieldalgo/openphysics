@@ -197,6 +197,7 @@
     {"module": "galerkin.cohesive_zone2d", "class": "CohesiveZone2DResult", "reason": "returned by solve_cohesive_zone_2d"},
     {"module": "galerkin.phase_field_fracture2d", "class": "PhaseFieldFracture2DResult", "reason": "returned by solve_phase_field_fracture_2d"},
     {"module": "galerkin.phase_field_fracture2d", "class": "PhaseFieldConvergenceError", "reason": "raised by solve_phase_field_fracture_2d with its last converged state"},
+    {"module": "galerkin.cohesive_zone3d", "class": "CohesiveZone3DResult", "reason": "returned by solve_cohesive_zone_3d"},
     {"module": "galerkin.contact3d", "class": "FrictionlessContact3DResult", "reason": "returned by solve_frictionless_contact_3d"},
     {"module": "galerkin.contact3d", "class": "ContactSurface3DResult", "reason": "returned in FrictionlessContact3DResult.contact"},
     {"module": "galerkin.contact3d", "class": "FrictionalContact3DResult", "reason": "returned by solve_frictional_contact_3d"},
