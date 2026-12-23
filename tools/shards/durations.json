@@ -1490,6 +1490,7 @@
     "tests/galerkin/test_porous_acoustics.py": 4.0,
     "tests/galerkin/test_thermoviscous_acoustics.py": 35.0,
     "tests/simcase/test_acoustics_porous_regions.py": 15.0,
+    "tests/simcase/test_acoustics_perforated_plates.py": 8.0,
     "tests/simcase/test_acoustics_thermoviscous2d.py": 60.0,
     "tests/simcase/test_compressible_flow2d.py": 205.3,
     "tests/galerkin/test_contact_search.py": 3.4,

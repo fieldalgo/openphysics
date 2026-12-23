@@ -249,6 +249,8 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-POROUS-RANGE` | an `acoustics.pressure3d` or `acoustics.thermoviscous2d` document whose porous absorber is outside its model's range at a listed frequency, or has a viscous length above the thermal one; at `physics.<name>.porous_regions.<region>` ([porous absorbers](acoustics_porous_regions.md#warnings-and-refusals)) |
 | `W-POROUS-MESH` | the same documents, when the longest element edge in a porous region is too long for the wave in the material at the highest frequency; at `mesh.element_size` |
 | `W-ABSORPTION-PLANE-WAVE` | the same documents with `absorption`, when the sound at that boundary is not a plane wave (no coefficient is given) or the frequency is above its first cut-on; at `physics.<name>.absorption` ([results](acoustics_porous_regions.md#results)) |
+| `W-PERFORATED-PLATE-RANGE` | an `acoustics.thermoviscous2d` document whose perforated plate is outside the range of its model; at `physics.<name>.perforated_plates.<plate>` ([perforated plates](acoustics_perforated_plates.md#warnings-and-refusals)) |
+| `W-PERFORATED-PLATE-LEVEL` | the same documents, after the solve, when the gas in the holes moves so fast that jets are estimated to add more than 10 % to the plate's resistance ([loud sound](acoustics_perforated_plates.md#loud-sound)) |
 
 Not checked yet: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`, `W-STRAIN-LARGE`,
 `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-TEMPERATURE-RANGE`, `W-EFFECTIVE-INDEX-RANGE`,
