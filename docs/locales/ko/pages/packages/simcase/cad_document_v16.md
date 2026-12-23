@@ -1085,7 +1085,7 @@ Studio는 다른 실행 때 거부처럼 실행 전에 보이고, 추정 경로�
   시간과, 시작부터 센 풀이 전체 시간의 하한), `iterations`를 더합니다. 메시지(영어 원문): "The elastic system of {n}
   second-order unknowns was not solved: its iteration ({preconditioner} preconditioner) would not finish within the
   run's time: after {k} iterations in {e} s it needed at least {b} s." 뒤에 위의 권고가 오고, `factor_check`가 없거나
-  `"referee"`이며 기계의 물리 메모리가 `factor_mb`를 담을 때만 " With a memory limit of at least {factor_mb} MB (the
+  `"referee"`이며 기계의 물리 메모리가 `factor_mb`를 담을 때만(서버가 메모리를 읽을 수 없으면, Windows처럼, 담지 않는 것으로 봄) " With a memory limit of at least {factor_mb} MB (the
   server's `OPENPHYSICS_CAD_MEMORY_LIMIT_MB`) it would be factored instead."가 붙습니다. 기록과 1차에서는 바뀌는 것이
   없습니다.
 - 추정 경로는 2차의 수(`element_order`, `quadratic_nodes`, `unknowns`, `limits.unknowns`)로 답하며, 그때
