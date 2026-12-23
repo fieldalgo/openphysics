@@ -340,6 +340,25 @@ def test_a_slow_iteration_names_the_soft_solid_and_what_helps(monkeypatch):
         _block_warnings((4, 3, 1), youngs=1e8)
 
 
+def test_a_soft_solid_is_judged_by_body_and_region():
+    """Two stiff blocks 20 m apart are not one soft body of 20.3 m; one soft block, or one soft region, is named with its
+    own size."""
+    cells = (0.3, 0.3, 0.3), (1, 1, 1), False
+    pair = setup.boxes([((x, 0.0, 0.0), *cells) for x in (0.0, 20.0)], quadratic=False)
+    second = (pair.nodes[pair.tets].mean(axis=1)[:, 0] > 10.0).astype(int)
+    pair = Mesh3D(pair.nodes, pair.tets, tagged_faces=pair.tagged_faces, regions=second, region_names=["near", "far"])
+    bar = box_mesh(2.0, 0.2, 0.2, 10, 1, 1)
+    end = (bar.nodes[bar.tets].mean(axis=1)[:, 0] > 1.6).astype(int)
+    bar = Mesh3D(bar.nodes, bar.tets, tagged_faces=bar.tagged_faces, regions=end, region_names=["near", "far"])
+
+    def words(mesh, near, far):
+        return module._Solid(mesh, 1200.0, {"near": near, "far": far}, 0.35, None).soft(300.0)
+    assert "lightly damped resonance" in words(pair, 3e9, 3e9)                              # 3.21 m against 0.3 m each
+    assert "0.185 m, is shorter than the part of the solid it is in, 0.3 m" in words(pair, 3e9, 1e7)
+    assert "lightly damped resonance" in words(bar, 3e9, 1e8)                    # 0.586 m in 0.4 m, 3.21 m in 1.6 m
+    assert "0.586 m, is shorter than the part of the solid it is in, 1.6 m" in words(bar, 1e8, 3e9)
+
+
 def test_documented_example_runs_in_both_languages():
     docs = Path(__file__).resolve().parents[2] / "docs"
     pages = [docs / "packages/galerkin/vibroacoustics3d_exterior.md",

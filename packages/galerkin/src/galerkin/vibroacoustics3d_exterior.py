@@ -156,12 +156,27 @@ class _Solid:
                           "the frequency", stacklevel=stacklevel)
 
     def soft(self, hz):
-        """Why the iteration is slow and what helps, as far as the solid's shear wavelength tells."""
-        wavelength, size = float(self.shear_speed.min()) / hz, float(np.ptp(self.surface.nodes, axis=0).max())
-        if wavelength < size:
-            return (f"the solid's shear wavelength, {wavelength:.3g} m, is shorter than the body, {size:.3g} m, so that many "
-                    "of its resonances lie close together. More damping of the solid shortens the iteration; a finer mesh "
-                    "does not")
+        """Why the iteration is slow and what helps, as far as the solid's shear wavelength tells: each region of each
+        body is compared with its own size."""
+        tets, nodes = self.linear.tets, self.linear.nodes
+        pairs = sp.coo_matrix((np.ones(3 * len(tets)), (np.repeat(tets[:, 0], 3), tets[:, 1:].ravel())),
+                              shape=(len(nodes),) * 2)
+        body = connected_components(pairs, directed=False)[1][tets[:, 0]]
+        region = np.zeros(len(tets), dtype=int) if self.linear.regions is None else self.linear.regions
+        parts, part = np.unique(np.stack([body, region]), axis=1, return_inverse=True)
+        part, count = part.ravel(), parts.shape[1]
+        low, high, speed = np.full((count, 3), np.inf), np.full((count, 3), -np.inf), np.full(count, np.inf)
+        corner = nodes[tets]
+        np.minimum.at(low, part, corner.min(axis=1))
+        np.maximum.at(high, part, corner.max(axis=1))
+        np.minimum.at(speed, part, self.shear_speed)
+        size = (high - low).max(axis=1)
+        n = int(np.argmax(size * hz / speed))
+        if speed[n] < size[n] * hz:
+            where = "the body" if count == 1 else "the part of the solid it is in"
+            return (f"the solid's shear wavelength, {speed[n] / hz:.3g} m, is shorter than {where}, {size[n]:.3g} m, so that "
+                    "many of its resonances lie close together. More damping of the solid shortens the iteration; a finer "
+                    "mesh does not")
         return "the frequency may be close to a lightly damped resonance. Damping of the solid shortens the iteration"
 
     def load(self, body_force_density, traction):
