@@ -410,6 +410,31 @@ class _VariableCoupled(_Coupled):
         held = self.H @ np.full(self.n_t, anchor)
         r_t = A_T @ increment - (rhs - held)
         s_t = abs(A_T) @ np.abs(increment) + np.abs(rhs - held)
+        norm = self._judged(flows, r_t, s_t, A_T, rhs, held, df_b, temperature)
+        vector = np.concatenate([f[0] for f in flows] + [f[2] for f in flows] + [r_t[self.free_t]])
+        if not jacobian:
+            return norm, vector
+        J_uu, B, J_ut = [], [], []
+        for part, f in zip(self.parts, flows):
+            fl, u_k = part.flow, u[self.velocity_slice(part)]
+            J = (f[5] + f[4] + fl.newton_part(u_k)).tocsr()
+            J_uu.append(J[part.free_u][:, part.free_u])
+            B.append(fl.B.tocsr()[part.free_p][:, part.free_u])
+            J_ut.append(self._viscosity_tangent(part, u_k, dmu_q[part.triangles]))
+        J_uu, B = _common.diagonal(J_uu), _common.diagonal(B)
+        J_ut = (_common.stacked(J_ut) - df_b).tocsr()
+        fu, ft = self.free_u, self.free_t
+        blocks = [[J_uu, B.T, J_ut[fu][:, ft]],
+                  [B, None, None],
+                  [dT_du[ft][:, fu], None, (J_TT + self.H).tocsr()[ft][:, ft]]]
+        return norm, vector, sp.bmat(blocks, format="csc")
+
+    def _judged(self, flows, r_t, s_t, A_T, rhs, held, df_b, temperature):
+        """The normalized residual and the rounding-stop state of the residual groups.
+
+        A copy of galerkin._buoyant_flow_common.CoupledSystem.residual from ``absolute_t = ...`` to
+        ``self.part_norms = ...`` (the law path assembles its own A, A_T and rhs, so it cannot call it): a change of the
+        steady engine's scales, rounding floor or stop state there must be made here too."""
         absolute_t = abs(A_T) @ np.abs(temperature) + np.abs(rhs) + np.abs(held)
         self.heat_absolute = float(np.sum(absolute_t))
         absolute_t = absolute_t[self.free_t]
@@ -432,23 +457,7 @@ class _VariableCoupled(_Coupled):
         self.heat_floor_excess = floor_excess(s_t[self.free_t], absolute_t, TOLERANCE)
         self.part_norms = [max(floored_ratio(f[0], f[1], a_u, tolerance), floored_ratio(f[2], f[3], a_p, tolerance))
                            for f, a_u, a_p in zip(flows, absolute_u, absolute_p)]
-        vector = np.concatenate([f[0] for f in flows] + [f[2] for f in flows] + [r_t[self.free_t]])
-        if not jacobian:
-            return norm, vector
-        J_uu, B, J_ut = [], [], []
-        for part, f in zip(self.parts, flows):
-            fl, u_k = part.flow, u[self.velocity_slice(part)]
-            J = (f[5] + f[4] + fl.newton_part(u_k)).tocsr()
-            J_uu.append(J[part.free_u][:, part.free_u])
-            B.append(fl.B.tocsr()[part.free_p][:, part.free_u])
-            J_ut.append(self._viscosity_tangent(part, u_k, dmu_q[part.triangles]))
-        J_uu, B = _common.diagonal(J_uu), _common.diagonal(B)
-        J_ut = (_common.stacked(J_ut) - df_b).tocsr()
-        fu, ft = self.free_u, self.free_t
-        blocks = [[J_uu, B.T, J_ut[fu][:, ft]],
-                  [B, None, None],
-                  [dT_du[ft][:, fu], None, (J_TT + self.H).tocsr()[ft][:, ft]]]
-        return norm, vector, sp.bmat(blocks, format="csc")
+        return norm
 
     def advance(self, u, pressure, multiplier, temperature, step):
         """The full step, halved (at most MAX_HALVINGS times) while the trial temperature leaves a law's range or
