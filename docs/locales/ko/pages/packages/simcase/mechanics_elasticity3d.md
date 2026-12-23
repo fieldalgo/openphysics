@@ -165,18 +165,16 @@ V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 
 | `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d`, `mechanics.transient3d`(처짐이 가장 클 때) | 부피의 1 %가 0.3 rad보다 크게 돌거나 5 %보다 크게 변형됨 |
 | `mechanics.frame3d`, `mechanics.plate2d`, `mechanics.shell3d` | 회전이 0.3 rad보다 큼 |
 | `mechanics.plate2d` | 처짐이 두께의 절반보다 클 때도 |
+| `mechanics.elasticity2d`(지지가 0), `mechanics.elasticity3d` | 큰 변형 이론이 처짐을 10 %쯤보다 크게 바꿀 때도 |
 
 끝에 하중을 받는 외팔보의 처짐은 끝 회전 0.3 rad에서 약 4 %, 0.5 rad에서 10 % 틀립니다. 전에는 처짐이 길이의 95 %에 이른 문서도
 말없이 풀렸습니다. `"accept": {"W-SMALL-STRAIN": "이유"}`가 이를 인정합니다.
 [`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md)는 큰 변형을 따라갑니다.
 
-**끝이 안으로 움직일 수 없는 얇은 물체는 3D와 쉘에서 잡지 못합니다.** 굽으면서 늘어나는데 선형 이론은 이를 빼놓고, 그때 회전은
-기준보다 훨씬 작습니다. 양 끝을 고정한 20 × 1 mm 띠를 `mechanics.hyperelasticity3d`와 비교하면 다음과 같습니다.
-
-| 선형 처짐 / 두께 | 0.46 | 0.93 | 1.85 | 3.7 |
-|---|---|---|---|---|
-| 선형 처짐이 큰 정도 | 11 % | 32 % | 74 % | 145 % |
-| 가장 큰 회전, 약 | 0.07 rad | 0.14 rad | 0.29 rad | 0.57 rad(알림) |
+**끝이 안으로 움직일 수 없는 얇은 물체**는 회전이 기준보다 훨씬 작을 때도 굽으면서 늘어납니다. 길이가 두께의 20배이고 양 끝을 고정한
+띠는 선형 처짐이 두께의 0.93배일 때 선형 이론이 처짐을 32 % 크게 줍니다. 탄성 형식 둘은 이것도 판단하며, 가는 물체의 처짐이
+영향을 줄 만큼 크면 선형 풀이를 한 번 더 합니다. 메시지에 비율이 있습니다: [무엇이고 무엇을 놓치는지](../galerkin/large_deflection.md).
+**쉘과 열탄성 형식은 판단하지 않습니다.**
 
 가장자리가 안으로 움직일 수 있고 원통 모양으로 굽는 판은 처짐이 그만큼 커도 선형 이론이 맞지만, 그래도 알립니다. 모드, 좌굴,
 접촉, 소성 문서는 판단하지 않습니다.
