@@ -69,7 +69,9 @@ result.static_displacement              # (N, 3), m: 100 MPa에서의 정적 해
 | 키 | 뜻 |
 |---|---|
 | `materials.<m>` | [`mechanics.prestressed_modes3d`](mechanics_prestressed_modes3d.md#키)와 같음 |
-| `physics.<name>.supports`, `.prestress_supports`, `.element_order` | 거기와 같음: 진동하는 물체를 잡는 것, 정적 풀이에서 대신 잡는 것, 기본값 없는 `1`이나 `2` |
+| `physics.<name>.supports`, `.prescribed_displacement` | 거기와 같음: 진동하는 물체를 면 전체로, 성분별로 잡는 것 |
+| `physics.<name>.prestress_supports`, `.prestress_displacement` | 거기와 같음: 정적 풀이에서 대신 잡는 것 |
+| `physics.<name>.element_order` | 필수: 기본값 없는 `1`이나 `2` |
 | `physics.<name>.frequency` | 필수: 0 이상의 서로 다른 값 1–100개 |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s), 없으면 감쇠 없음 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s), 없으면 감쇠 없음 |
@@ -145,6 +147,7 @@ PH4–PH6은 정확도가 아니라 일관성 검사입니다.
 
 - 변형 전 형상 둘레의 작은 진동이며 응력은 선형 정적 해입니다. 큰 정적 변위, 접촉, 회전은 다루지 않습니다. 압력은 방향을
   지키며 변형을 따라가지 않습니다.
+- [양 끝이 핀인 막대](mechanics_prestressed_modes3d.md#양-끝이-핀인-막대)는 절반만 풀 수 있고, 그 모델은 가운데에 대해 대칭인 하중에만 맞습니다.
 - 조화 하중은 모두 같은 위상입니다. 위상이 있는 하중은 [엔진](../galerkin/prestressed_harmonic3d.md)으로 푸십시오. 지지를
   흔드는 것은 받지 않습니다.
 - 시간에 따라 변하는 온도는 조화 하중으로 받지 않습니다.
