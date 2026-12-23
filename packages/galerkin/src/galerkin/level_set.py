@@ -53,6 +53,11 @@ INJECT = {"surface_tension_sign": 1.0, "delta_scale": 1.0, "crank_nicolson": Tru
           "semi_implicit_sign": 1.0, "reused_single_solve": False, "preserve_interface": True,
           "indicator_on_p2": False, "closest_fallback_all": False, "normal_floor": True, "exact_curvature": None}
 
+#: a private one-shot hook for restartable drivers: set "previous_velocity" to the (N+E, 2) velocity one step before
+#: the next call's initial_velocity, and that call continues with BDF2 from its first step (instead of backward Euler),
+#: matching an unsplit run to the Newton tolerance. Read and cleared at the start of solve_two_phase_flow.
+CONTINUATION = {"previous_velocity": None}
+
 _SURFACE_TENSION_SCHEMES = ("explicit", "semi_implicit")
 _REDISTANCING = ("geometric", "interface_preserving", "p2_closest")
 _SURFACE_TENSION_FORCES = ("laplace_beltrami", "balanced")
@@ -857,8 +862,16 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         u0 = np.asarray(initial_velocity, dtype=float)
     if u0.shape != (n2, 2) or not np.all(np.isfinite(u0)):
         raise ValueError(f"initial_velocity must be finite ({n2}, 2) values at the P2 dofs or a callback")
+    previous_velocity, CONTINUATION["previous_velocity"] = CONTINUATION["previous_velocity"], None
+    continued = previous_velocity is not None
+    if continued:
+        u_before = np.asarray(previous_velocity, dtype=float)
+        if u_before.shape != (n2, 2) or not np.all(np.isfinite(u_before)):
+            raise ValueError(f"previous_velocity must be finite ({n2}, 2) values at the P2 dofs")
     target = space.measures(phi)[0]
     velocities = [np.concatenate([u0[:, 0], u0[:, 1]])]
+    if continued:
+        velocities.insert(0, np.concatenate([u_before[:, 0], u_before[:, 1]]))
     levels, pressures, finals, fallbacks = [phi], [], [], []
 
     def measure(phi_, u_):
@@ -869,7 +882,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     for step in range(1, len(t)):
         # 1. the level set, advected with the extrapolated velocity
         u_prev = velocities[-1]
-        u_star = u_prev if step == 1 else 2*velocities[-1] - velocities[-2]
+        fresh = step == 1 and not continued
+        u_star = u_prev if fresh else 2*velocities[-1] - velocities[-2]
         u_q = np.stack([np.einsum("qi,ti->tq", space.values, u_star[:n2][space.space.cells]),
                         np.einsum("qi,ti->tq", space.values, u_star[n2:][space.space.cells])], axis=-1)
         phi = _advection_step(space, phi, u_q, dt)
@@ -894,7 +908,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
             implicit = flow.surface_matrix(INJECT["semi_implicit_sign"]*dt*sigma, delta, normal)
             flow.A = flow.A + implicit                    # + dt sigma S u in the system ...
             load = load + implicit @ u_star               # ... - dt sigma S u* moved to the right side
-        if step == 1:
+        if fresh:
             coefficient, history = 1.0/dt, flow.M @ velocities[-1]/dt
             u = velocities[-1].copy()
         else:
@@ -940,7 +954,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         levels.append(phi)
         finals.append(residuals[-1])
         stats.append(measure(phi, u))
-    vel = np.array(velocities)
+    vel = np.array(velocities[1:] if continued else velocities)
     area = np.array([s[0] for s in stats])
     centroid = np.array([s[1] for s in stats])
     mean_u = np.array([s[2] for s in stats])
