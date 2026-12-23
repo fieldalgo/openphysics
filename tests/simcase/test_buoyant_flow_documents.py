@@ -451,3 +451,51 @@ def test_kind_review_2_the_gap_nusselt_number_follows_g_and_is_left_out_where_th
         summary = run(tree).summary()
         assert summary["nusselt_number_by_part"] == {}, (label, summary["nusselt_number_by_part"])
         assert reason in summary["nusselt_number_note"], (label, summary["nusselt_number_note"])
+
+
+def _with_selection(name, boundary):
+    tree = copy.deepcopy(CAVITY)
+    tree["geometry"]["components"]["cavity"]["selections"] = {name: {"boundary": boundary}}
+    return with_(tree, "mesh.element_size", "12.5 mm")
+
+
+@pytest.mark.parametrize("key, entries, where", [
+    # a lid velocity after the top wall: the wall's value was kept, the lid ignored
+    ("flow.prescribed_velocity", {"lid": ["0.01 m/s", "0 m/s"]}, "flow.prescribed_velocity.lid"),
+    # a traction under a wall: dropped
+    ("flow.traction", {"lid": ["0 Pa", "0 Pa"]}, "flow.traction.lid"),
+])
+def test_kind_review_4_two_flow_names_on_the_same_edges_are_refused(key, entries, where):
+    tree = _with_selection("lid", "top")
+    node = tree["physics"]["convection"]
+    for k in key.split(".")[:-1]:
+        node = node[k]
+    node.setdefault(key.split(".")[-1], {}).update(entries)
+    error = refusal(tree)
+    assert ("E-CONTRACT", f"physics.convection.{where}") in codes_of(error), codes_of(error)
+    assert "'lid'" in str(error) and "top" in str(error)
+
+
+@pytest.mark.parametrize("key, value", [
+    ("inward_heat_flux", "50 W/m^2"),       # a flux on a fixed-temperature edge: it was solved, no word
+    ("convection", {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "293.15 K"}),
+])
+def test_kind_review_4_a_natural_condition_on_a_fixed_temperature_edge_is_refused(key, value):
+    tree = _with_selection("strip", "left")
+    tree["physics"]["convection"][key] = {"strip": value}
+    error = refusal(tree)
+    assert ("E-CONTRACT", f"physics.convection.{key}.strip") in codes_of(error), codes_of(error)
+    assert "prescribed_temperature.left" in str(error)
+
+
+def test_kind_review_4_two_equal_fluxes_on_the_same_edges_are_refused():
+    # they doubled: 2 x 20 W/m^2 went in
+    tree = _with_selection("strip", "left")
+    physics = tree["physics"]["convection"]
+    physics["prescribed_temperature"] = {"right": "288.15 K"}
+    physics["inward_heat_flux"] = {"left": "20 W/m^2", "strip": "20 W/m^2"}
+    error = refusal(tree)
+    assert ("E-CONTRACT", "physics.convection.inward_heat_flux.strip") in codes_of(error), codes_of(error)
+    # one entry runs
+    physics["inward_heat_flux"] = {"left": "20 W/m^2"}
+    assert run(tree).engine.continuation[-1][3]

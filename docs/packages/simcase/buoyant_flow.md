@@ -79,6 +79,10 @@ those of the steady heat kinds. The fluid–solid border is a no-slip wall the k
 Refused by name (`E-CONTRACT`): `element_order` (the temperature is P2), `flow.model`, `radiation`,
 `enclosure_radiation`, `natural_convection`, `turbulence`, `initial_temperature`, and material keys on the entry.
 
+Two names on the same mesh edges (a side and a selection of it) are refused (`E-CONTRACT`), naming both:
+two velocities or a velocity and a traction; two temperatures; a flux or a convection on a fixed-temperature
+edge; two fluxes or two convections. A flux and a convection on one edge add, as in a steady heat document.
+
 ## Diagnostics and errors
 
 | Code | When |

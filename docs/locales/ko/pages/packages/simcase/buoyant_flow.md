@@ -74,6 +74,9 @@ s["continuation"]                        # Newton이 거친 중력 단계
 이름으로 거부(`E-CONTRACT`): `element_order`(온도는 P2), `flow.model`, `radiation`, `enclosure_radiation`,
 `natural_convection`, `turbulence`, `initial_temperature`, 항목 안의 재료 키.
 
+같은 메시 변에 붙은 두 이름(한 변과 그 일부 선택)은 둘을 알리며 거부합니다(`E-CONTRACT`): 두 속도, 또는 속도와 견인력; 두 온도;
+온도가 고정된 변의 열유속이나 대류; 두 열유속이나 두 대류. 한 변의 열유속과 대류는 정상 열 문서처럼 더해집니다.
+
 ## 진단과 오류
 
 | 코드 | 언제 |
