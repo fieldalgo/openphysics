@@ -118,12 +118,14 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
 - `InflowWithoutInletValueWarning` (a `UserWarning`) names inflow boundaries without an inlet value; see Limits.
 - **A steady level that nothing fixes is refused.** Before a steady solve, `undetermined_levels` looks for a species
   with no sink and for a conserved combination that no boundary holds. A species has no sink when it has no
-  prescribed concentration, no mass transfer with k_m > 0, no outflow and no reaction that consumes it (A → B with
-  only A prescribed: B). A conserved combination is one that every reaction leaves unchanged while no boundary holds
+  prescribed concentration, no mass transfer with k_m > 0 and no reaction that consumes it (A → B with only A
+  prescribed: B). An advective outflow does not hold a level: with zero diffusive flux where no condition is given,
+  a constant solves the homogeneous problem at any velocity, since the entering fluid brings the unknown level with
+  it (independent re-check). A conserved combination is one that every reaction leaves unchanged while no boundary holds
   any of its species (closed A ⇌ B: A + B). Either is a `ValueError` naming the species. After the solve, a species
   whose balance closure exceeds `STEADY_CLOSURE_LIMIT` (1e-2; a converged closure is the sum of the residual rows, 1.2e-6 on a 405-node strip) of the largest balance term is refused
-  (`SpeciesTransportConvergenceError`). The comparison uses the largest term of any species, but at least D c of
-  the data. Before this check, such a solve reported convergence at about 1e14 mol/m^3 (independent review,
+  (`SpeciesTransportConvergenceError`). The comparison uses the largest production, source or diffusive inflow of any
+  species (not the advective terms, which grow with a drifted level), but at least D c of the data. Before this check, such a solve reported convergence at about 1e14 mol/m^3 (independent review,
   2026-12-23). A transient solve is not affected: its initial state sets the levels.
 - **Tags that share edges.** Two tags on the same mesh edges (a side and a selection that lies on it) may not both
   give one species a condition, nor both carry surface reactions (`ValueError`). Advective inflows and the inflow
