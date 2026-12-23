@@ -28,6 +28,9 @@ tip = mesh.boundary["x1"]
 print(response.rms_displacement[tip, 2].mean(), response.effective_mass / response.total_mass)
 ```
 
+4절점 사면체는 가늘거나 얇은 고체의 굽힘에서 너무 뻣뻣합니다. 두께에 걸친 요소가 6개보다 적으면 처짐은 작게, 진동수는 높게 나오며, 풀이가
+이를 [경고합니다](slender_solid3d.md).
+
 ## 모델
 
 길이 단위는 m이다. 영률(Pa), 푸아송 비, 밀도(kg/m³)는 [구조 고유진동](structural_modes3d.md)처럼 스칼라 또는 영역 매핑으로 준다. 지지된 (절점, 성분)은 모두 `excitation_direction` 방향의 강체 기저 병진 하나와 함께 움직인다. 방향 벡터는 정규화된다. 지정 변위는 기저에 대한 상대값이므로 0이어야 한다. 나머지 면은 표면력이 없다.

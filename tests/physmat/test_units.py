@@ -1214,9 +1214,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-, W- and E-PHASE-FIELD-STORAGE, I- and W-PHASE-FIELD-COST, W-STRENGTH, W-POISSON and W-PHASE-FIELD-ENGINE of
     # mechanics.phase_field_fracture3d (the saved size and run cost before the solve; the engine's warnings): 330,
     # 60, 224 and 46 until then.
-    assert len(codes) == 354
+    # W-P2-THIN-PLATE of the 3D structure kinds (ten-node tetrahedra too long for a thin plate): 160 until then.
+    assert len(codes) == 355
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 63
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 242
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 243
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 49
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

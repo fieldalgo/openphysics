@@ -60,7 +60,7 @@ result.mass_normalized_displacement     # (4, N, 3), 1/kg^(1/2)
 | `materials.<m>.thermal_conductivity`, `.linear_expansion_coefficient` | required for every region with a thermal prestress |
 | `physics.<name>.mode_count` | required: how many of the lowest modes, 1 to 100 |
 | `physics.<name>.element_order` | required: `1` (four-node tetrahedra) or `2` (ten-node tetrahedra) |
-| `physics.<name>.accept` | `{"W-PRESTRESS-UNSTABLE": "reason"}` or `W-PRESTRESS-SUPPORT-RELEASED`: acknowledges a warning below |
+| `physics.<name>.accept` | `{"W-PRESTRESS-UNSTABLE": "reason"}` or `W-PRESTRESS-SUPPORT-RELEASED`: acknowledges a warning below; `W-P1-LOCKING` and `W-P2-THIN-PLATE`, of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending), likewise |
 | `mesh.element_size` | required |
 
 At least one load is required, mechanical or thermal; without one use `mechanics.modes3d`.

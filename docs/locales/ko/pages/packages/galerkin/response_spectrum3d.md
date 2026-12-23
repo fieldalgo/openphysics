@@ -27,6 +27,9 @@ print(np.abs(result.displacement).max(), result.base_shear)     # m, N
 
 입력은 모두 SI 숫자다. 위의 스펙트럼 값은 보기일 뿐이다.
 
+4절점 사면체는 가늘거나 얇은 고체의 굽힘에서 너무 뻣뻣합니다. 두께에 걸친 요소가 6개보다 적으면 처짐은 작게, 진동수는 높게 나오며, 풀이가
+이를 [경고합니다](slender_solid3d.md).
+
 ## 설계 스펙트럼
 
 `DesignSpectrum(*, modal_damping_ratio, frequency=None, period=None, spectral_acceleration=None,
