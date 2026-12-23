@@ -3890,6 +3890,7 @@
   "station_rotation": "station_rotation",
   "step_length": "step_length",
   "step_rotation": "step_rotation",
+  "step_velocity_change": "step_velocity_change",
   "steps_per_relaxation_time": "steps_per_relaxation_time",
   "stiffness_energy_functional": "stiffness_energy_functional",
   "stiffness_energy_functional_per_depth": "stiffness_energy_functional_per_depth",

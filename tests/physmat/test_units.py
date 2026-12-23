@@ -1347,7 +1347,7 @@ LEVEL_SET_MENUS = {"level_set": ("mm", "m"), "surface_tension": ("mN/m", "N/m"),
 # The registry additions of galerkin.particle_tracing (api inputs).
 PARTICLE_MENUS = {"particle_charge": ("C",), "particle_mass": ("kg",), "particle_diameter": L_MENU,
                   "particle_density": ("kg/m^3", "g/cm^3")}
-PARTICLE_OUTPUT_ONLY = {"particle_speed": "m/s", "end_time": "s", "step_rotation": "rad",
+PARTICLE_OUTPUT_ONLY = {"particle_speed": "m/s", "end_time": "s", "step_rotation": "rad", "step_velocity_change": "m/s",
                         "steps_per_relaxation_time": "1", "particle_reynolds_number": "1"}  # simcase's tracing documents
 # The registry additions of galerkin.ray_tracing (ray_direction and path_length are also results).
 RAY_MENUS = {"ray_direction": BARE, "step_length": L_MENU, "path_length": L_MENU}
@@ -2191,7 +2191,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("document", "api", "result"), name
     for name in PARTICLE_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 611 and len(names) == 797
+    assert len(units._ENTRIES) == 612 and len(names) == 798
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

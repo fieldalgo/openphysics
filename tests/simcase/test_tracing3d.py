@@ -32,7 +32,7 @@ import numpy as np
 import pytest
 from galerkin import QuadraticMesh3D
 from galerkin.electrostatics3d import solve_electrostatics_3d
-from galerkin.particle_tracing import trace_charged_particles_3d, trace_drag_particles_3d
+from galerkin.particle_tracing import ParticleField, trace_charged_particles_3d, trace_drag_particles_3d
 from galerkin.ray_tracing import trace_rays_3d
 from simcase import Document, DocumentError, run
 from simcase import thermal3d, tracing3d
@@ -80,6 +80,12 @@ def same_paths(result, direct):
     assert [result.statuses[i] for i in a["final_status"]] == direct.status.tolist()
     walls = [result.boundary_names[i] if i >= 0 else "" for i in a["arrival_boundary"]]
     assert [result.tag_of.get(w, w) for w in walls] == direct.wall_tag.tolist()
+    if "step_rotation" in a:
+        assert np.array_equal(a["step_rotation"], direct.step_resolution)
+        assert np.array_equal(a["step_velocity_change"], direct.step_velocity_change)
+        s = result.summary()
+        assert s["step_rotation"]["value"] == direct.step_resolution.max()
+        assert s["step_velocity_change"]["value"] == direct.step_velocity_change.max()
 
 
 def recount(result):
@@ -122,7 +128,7 @@ def charged(times=(0.0, 1.0, 2.0, 4.0), **physics):
     """Two releases (electrons at two points, slower protons from one) in the 10 mm box."""
     return {"openphysics": "0.3", "name": "case", "geometry": box(), "physics": {"beam": {
         "type": "em.charged_particles3d",
-        "releases": {"electrons": {"position": [["2 mm", "5 mm", "1 mm"], ["7 mm", "5 mm", "2 mm"]],
+        "releases": {"swift": {"position": [["2 mm", "5 mm", "1 mm"], ["7 mm", "5 mm", "2 mm"]],
                                    "initial_velocity": ["1e6 m/s", "0 m/s", "2e6 m/s"],
                                    "particle_charge": "-1.602176634e-19 C", "particle_mass": "9.1093837139e-31 kg"},
                      "protons": {"position": [["5 mm", "5 mm", "5 mm"]],
@@ -201,7 +207,13 @@ def test_uniform_fields_bits(physics, engine):
     result = solve(charged(**physics))
     same_paths(result, trace_charged_particles_3d(result.mesh, **RELEASED, **engine))
     s = recount(result)
-    assert s["releases"] == {"electrons": 2, "protons": 1}
+    assert s["releases"] == {"swift": 2, "protons": 1}
+    assert s["release_names"] == ["swift", "protons"]              # as written, not in alphabetical order
+    for key in ("electric_field", "magnetic_flux_density"):
+        assert s.get(f"uniform_{key}", {}).get("values") == (list(engine[key]) if key in engine else None)
+    actions = engine.get("wall_actions", {})
+    assert {b: row["wall_action"] for b, row in s["arrivals"].items()} \
+        == {b: actions.get(b, "escape") for b in ("z0", "z1", "left", "right", "bottom", "top")}
     assert result.arrays()["release_index"].tolist() == [0, 0, 1]
 
 
@@ -215,6 +227,71 @@ def test_solved_and_magnetic_field_bits():
     same_paths(result, trace_charged_particles_3d(result.mesh, **RELEASED, electric_field=field,
                                                   magnetic_flux_density=(0, 1e-3, 0)))
     recount(result)
+
+
+def two_dielectrics(steps, **physics):
+    """Electrons from rest across 5 mm of relative permittivity 1 and 5 mm of 4, 100 V in all."""
+    tree = charged(times=(0.0, 8.0), prescribed_electric_potential={"z0": "0 V", "z1": "100 V"},
+                   wall_actions={"z1": "stop"}, **physics)
+    tree["geometry"] = box(layers=("lower", "upper"))
+    for layer, value in zip(tree["geometry"]["components"]["gap"]["features"][0]["layers"], (1, 4)):
+        layer["material"] = layer["name"]
+        tree.setdefault("materials", {})[layer["name"]] = {"relative_permittivity": value}
+    entry(tree)["releases"] = {"cathode": {"position": [["5 mm", "5 mm", "1 um"]], "initial_velocity": list(XYZ),
+                                           "particle_charge": "-1.602176634e-19 C",
+                                           "particle_mass": "9.1093837139e-31 kg"}}
+    entry(tree)["steps_per_interval"] = steps
+    return tree
+
+
+def test_two_dielectrics_shape_the_field():
+    """The permittivities of the materials reach the field: E1 = 4 E2 = V / (d1 + d2/4), and the flight follows."""
+    result = solve(two_dielectrics(3000))
+    lower = 100 / (5e-3 + 5e-3 / 4)
+    a = result.arrays()
+    expected = np.where(a["node_coordinates"][a["tetrahedra"], 2].mean(axis=1) < 5e-3, -lower, -lower / 4)
+    assert np.abs(a["electric_field"][:, 2] / expected - 1).max() < 1e-10
+    first, second = (E_CHARGE * e / E_MASS for e in (lower, lower / 4))
+    middle = np.sqrt(2 * first * (5e-3 - 1e-6))
+    last = np.sqrt(middle ** 2 + 2 * second * 5e-3)
+    assert abs(a["end_time"][0] / (middle / first + (last - middle) / second) - 1) < 1e-3
+    assert not coarse(result)
+
+
+def coarse(result):
+    return [d.message for d in result.doc.diagnostics
+            if d.code == "W-TRACE-LIMITED" and d.path == E1 + "steps_per_interval"]
+
+
+def test_coarse_steps_are_reported_with_the_steps_needed():
+    """The default of one step per interval: a turn of 3.5 rad, or most of the acceleration in one step, is reported
+    with a number of steps that is accepted; a uniform electric field is exact at any step and is not reported."""
+    tree = charged(times=(0.0, 1.0, 2.0), magnetic_flux_density=["0 T", "0 T", "20 mT"])
+    del entry(tree)["steps_per_interval"]
+    found = coarse(solve(tree))
+    assert len(found) == 1 and "3.52 rad" in found[0] and "at least 36 " in found[0]
+    entry(tree)["steps_per_interval"] = 36
+    assert not coarse(solve(tree))
+
+    found = coarse(solve(two_dielectrics(30)))
+    assert len(found) == 1 and "of its largest speed" in found[0] and "rad about" not in found[0]
+    needed = int(found[0].split("at least ")[1].split(" ")[0])
+    assert 60 < needed < 100 and not coarse(solve(two_dielectrics(needed)))
+    assert not coarse(solve(charged(times=(0.0, 1.0), electric_field=["0 V/m", "0 V/m", "2e4 V/m"],
+                                    steps_per_interval=1)))
+
+
+def test_a_mesh_with_as_many_nodes_as_tetrahedra():
+    """The field goes to the engine as an element field: 12 nodes and 12 tetrahedra once made it ambiguous."""
+    tree = charged(prescribed_electric_potential={"z0": "0 V", "z1": "100 V"})
+    component = tree["geometry"]["components"]["gap"]
+    component["domain"].update(xmax=20)
+    tree["mesh"]["element_size"] = "12 mm"
+    result = solve(tree)
+    assert result.mesh.num_nodes == result.mesh.num_tets
+    field = potential_field(result.mesh, {"z0": 0.0, "z1": 100.0}).electric_field
+    same_paths(result, trace_charged_particles_3d(result.mesh, **RELEASED,
+                                                  electric_field=ParticleField(field, "element")))
 
 
 def sphere_tree():
@@ -306,6 +383,7 @@ def test_particles_that_never_arrive_are_counted_and_engine_warnings_kept(tmp_pa
     found = [d for d in result.doc.diagnostics if d.code == "W-TRACE-LIMITED"]
     assert len(found) == 2 and all(d.path == "physics.beam" for d in found)
     assert "'reflection_limit'" in found[0].message and "'speed_limit'" in found[1].message
+    assert "point 0 of release 'trapped'" in found[0].message and "point 0 of release 'fast'" in found[1].message
     out = result.save(tmp_path / "out")
     kept = [d for d in json.loads((out / "summary.json").read_text(encoding="utf-8"))["diagnostics"]
             if d["code"] == "W-TRACE-LIMITED"]
@@ -365,19 +443,19 @@ CHARGED_REFUSALS = [
         ("capacitance_matrix", {"ground": ["z0"]}), ("relative_permittivity", 2))),
     (change("releases", {}), "E-KEY-MISSING", E1 + "releases"),
     (change("releases", None), "E-KEY-MISSING", E1 + "releases"),
-    (change("releases.electrons.grid", {"origin": ["1 mm"] * 3, "first_edge": ["1 mm"] * 3,
+    (change("releases.swift.grid", {"origin": ["1 mm"] * 3, "first_edge": ["1 mm"] * 3,
                                         "second_edge": ["1 mm"] * 3, "counts": [2, 2]}),
-     "E-CONTRACT", E1 + "releases.electrons"),
-    (change("releases.electrons.position", None), "E-KEY-MISSING", E1 + "releases.electrons"),
-    (change("releases.electrons.position", []), "E-DOMAIN", E1 + "releases.electrons.position"),
-    (change("releases.electrons.grid", counts(-1, 2)), "E-VALUE-FORM", E1 + "releases.electrons.grid.counts[0]"),
-    (change("releases.electrons.position", [["1 mm", "1 mm"]]), "E-VALUE-FORM", E1 + "releases.electrons.position[0]"),
-    (change("releases.electrons.initial_velocity", None), "E-KEY-MISSING", E1 + "releases.electrons.initial_velocity"),
-    (change("releases.electrons.initial_velocity", ["4e7 m/s", "0 m/s", "0 m/s"]), "E-DOMAIN",
-     E1 + "releases.electrons.initial_velocity"),
-    (change("releases.electrons.particle_mass", "0 kg"), "E-DOMAIN", E1 + "releases.electrons.particle_mass"),
-    (change("releases.electrons.particle_diameter", "1 um"), "E-KEY-UNKNOWN",
-     E1 + "releases.electrons.particle_diameter"),
+     "E-CONTRACT", E1 + "releases.swift"),
+    (change("releases.swift.position", None), "E-KEY-MISSING", E1 + "releases.swift"),
+    (change("releases.swift.position", []), "E-DOMAIN", E1 + "releases.swift.position"),
+    (change("releases.swift.grid", counts(-1, 2)), "E-VALUE-FORM", E1 + "releases.swift.grid.counts[0]"),
+    (change("releases.swift.position", [["1 mm", "1 mm"]]), "E-VALUE-FORM", E1 + "releases.swift.position[0]"),
+    (change("releases.swift.initial_velocity", None), "E-KEY-MISSING", E1 + "releases.swift.initial_velocity"),
+    (change("releases.swift.initial_velocity", ["4e7 m/s", "0 m/s", "0 m/s"]), "E-DOMAIN",
+     E1 + "releases.swift.initial_velocity"),
+    (change("releases.swift.particle_mass", "0 kg"), "E-DOMAIN", E1 + "releases.swift.particle_mass"),
+    (change("releases.swift.particle_diameter", "1 um"), "E-KEY-UNKNOWN",
+     E1 + "releases.swift.particle_diameter"),
     (change("wall_actions", {"nowhere": "stop"}), "E-SELECTION-UNKNOWN", E1 + "wall_actions.nowhere"),
     (change("wall_actions", {"z0": "bounce"}), "E-VALUE-FORM", E1 + "wall_actions.z0"),
     (change("steps_per_interval", 0), "E-DOMAIN", E1 + "steps_per_interval"),
@@ -511,6 +589,11 @@ def same_drag(result, direct):
     a = result.arrays()
     assert np.array_equal(a["steps_per_relaxation_time"], direct.step_resolution)
     assert np.array_equal(a["particle_reynolds_number"], direct.maximum_reynolds_number)
+    s = result.summary()
+    assert s["steps_per_relaxation_time"]["value"] == direct.step_resolution.min()
+    assert s["particle_reynolds_number"]["value"] == direct.maximum_reynolds_number.max()
+    assert [s["dynamic_viscosity"], s["mass_density"]] == [{"value": 1e-3, "unit": "Pa s"},
+                                                           {"value": 1000.0, "unit": "kg/m^3"}]
 
 
 def same_flow(result, flow):
@@ -526,6 +609,8 @@ def test_settling_beads_bits_and_flow():
     tree = shipped("tracing_settling_duct")
     result, flow = solve(tree), flow_document(tree)
     same_flow(result, flow)
+    rate = result.summary()["solved_field"]["volumetric_flow_rate"]
+    assert rate["z0"]["value"] == pytest.approx(-2e-9, rel=1e-9)                 # outward: 2 mm/s in through 1 mm^2
     direct = trace_drag_particles_3d(
         flow.solved.mesh, position=grid([.2e-3, .3e-3, .2e-3], [.6e-3, 0, 0], [0, .5e-3, 0], 5, 4),
         initial_velocity=(0, 0, 0), particle_diameter=20e-6, particle_density=2500.0,
@@ -717,6 +802,12 @@ def test_plate_bits_snell_and_optical_path():
     assert np.abs(a["optical_path_length"] / optical - 1).max() < 1e-12
     s = recount_rays(result)
     assert s["arrivals"]["z1"]["escaped"] == 3 and s["refraction_count"] == 6
+    assert {k: v["value"] for k, v in s["refractive_index_by_region"].items()} == INDICES
+    assert s["arrivals"]["z1"]["optical_path_length"]["maximum"]["unit"] == "m"
+    assert s["field_units"]["optical_path_length"] == "m"
+    specs = result._specs()
+    assert (specs["path_length"][0], specs["optical_path_length"][0]) == ("path_length", "optical_path_length")
+    assert result._arrival_values()["optical_path_length"][1] == "optical_path_length"
     swapped = plate(glass=1)
     swapped["materials"]["air"]["refractive_index"] = 1.5
     moved = solve(swapped).arrays()["position"][:, 0]
@@ -811,6 +902,8 @@ RAY_REFUSALS = [
     (change("maximum_path_length", "0 mm"), "E-DOMAIN", E3 + "maximum_path_length"),
     (change("releases", {}), "E-KEY-MISSING", E3 + "releases"),
     (change("releases.steep.ray_direction", [0, 0, 0]), "E-DOMAIN", E3 + "releases.steep.ray_direction"),
+    (change("releases.steep.ray_direction", [0, 1e160, 0]), "E-DOMAIN", E3 + "releases.steep.ray_direction"),
+    (change("releases.steep.ray_direction", [0, 1e-200, 0]), "E-DOMAIN", E3 + "releases.steep.ray_direction"),
     (change("releases.steep.ray_direction", [1, 0]), "E-VALUE-FORM", E3 + "releases.steep.ray_direction"),
     (change("releases.steep.ray_direction", None), "E-KEY-MISSING", E3 + "releases.steep.ray_direction"),
     (change("releases.steep.initial_velocity", STILL), "E-KEY-UNKNOWN", E3 + "releases.steep.initial_velocity"),
@@ -843,3 +936,13 @@ def test_a_ray_outside_the_mesh_is_named():
     with pytest.raises(DocumentError) as caught:
         solve(tree)
     assert (caught.value.code, caught.value.path) == ("E-DOMAIN", E3 + "releases.steep.position[0]")
+
+
+def test_a_material_no_region_uses_may_have_any_index():
+    """Only the used materials are read and shown: a dispersion model elsewhere once ended the run in a TypeError."""
+    tree = plate()
+    tree["materials"]["spare"] = {"refractive_index": {"model": "sellmeier", "reference_medium": "vacuum", "terms": [
+        {"strength": 1.0, "resonance_wavelength": "100 nm"}]}}
+    result = solve(tree)
+    assert np.array_equal(result.arrays()["position"], solve(plate()).arrays()["position"])
+    assert "spare" not in result.doc.summary() and "glass 1.5" in result.doc.summary()

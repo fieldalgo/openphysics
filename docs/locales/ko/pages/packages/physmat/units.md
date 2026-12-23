@@ -437,7 +437,7 @@ Garofalo 크리프 상수(`creep_coefficient`, `creep_stress_scale`, `creep_stre
 - **입자·광선 추적.** `particle_charge`, `particle_mass`, `particle_diameter`, `particle_density`, `advection_velocity`,
   `ray_direction`, `path_length`(`maximum_`)는
   `document` 자리를 가집니다. 출력 `particle_speed`(m/s, 추적한 입자 속도의 크기), `end_time`(s), `step_rotation`(rad, 한
-  단계에 가장 크게 돈 각), `steps_per_relaxation_time`, `particle_reynolds_number`, `path_position`(m, 광선 경로의 꼭짓점)과 함께
+  단계에 가장 크게 돈 각), `step_velocity_change`(m/s), `steps_per_relaxation_time`, `particle_reynolds_number`, `path_position`(m, 광선 경로의 꼭짓점)과 함께
   [추적 문서](../simcase/tracing3d.md)가 씁니다.
 - **셀마이어 파라미터** `constant`(A, 타당 범위 ≥ 1), `strength`(Bᵢ ≥ 0),
   `resonance_wavelength`(`nm um m`), `resonance_wavelength_squared`(Cᵢ, `nm^2 um^2 m^2`)는

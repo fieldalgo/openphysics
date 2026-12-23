@@ -66,6 +66,12 @@ MAXIMUM_TRACED = 10_000
 MAXIMUM_STORED_POINTS = 2_000_000
 #: the most steps: ``steps_per_interval`` times the intervals of ``study.time``
 MAXIMUM_STEPS = 100_000
+#: a charge's step is reported as coarse above this rotation about the magnetic field (rad): 0.5 % of the gyration
+#: radius per turn
+COARSE_ROTATION = 0.1
+#: and above this velocity change by a solved electric field, relative to the charge's largest speed: about 1.5 % of
+#: the arrival speed behind a jump of the field. A uniform field is integrated exactly at any step
+COARSE_VELOCITY_CHANGE = 0.05
 ACTIONS = ("escape", "stop", "reflect")
 #: how a path can end, in the order of the ``final_status`` codes (``galerkin.particle_tracing``, ``.ray_tracing``)
 STATUSES = {CHARGED: ("completed", "stopped", "escaped", "reflection_limit", "speed_limit", "lost"),
@@ -397,8 +403,12 @@ def _check_rays(doc, p, path, plan):
         _refuse(f'study: {RAYS} supports only {{"type": "single"}}', "study.type")
     for name, spec in p["releases"].items():
         at = f"{path}.releases.{name}.ray_direction"
-        if not np.any(_vector(spec["ray_direction"], at, "ray_direction")):
-            _refuse(f"{at}: the direction is zero", at, "E-DOMAIN")
+        direction = _vector(spec["ray_direction"], at, "ray_direction")
+        with np.errstate(over="ignore", under="ignore"):
+            length = float(np.sqrt((direction * direction).sum()))
+        if not 0 < length < np.inf:
+            _refuse(f"{at}: the direction is zero, or its length is outside the range of floating-point numbers", at,
+                    "E-DOMAIN")
     limit = p.get("maximum_path_length")
     if limit is not None and not limit > 0:
         _refuse(f"{path}.maximum_path_length: must be > 0", f"{path}.maximum_path_length", "E-DOMAIN")
@@ -506,6 +516,11 @@ def wall_mesh(doc, mesh, built, target=None):
     return target, tag_of
 
 
+def _point(names, index, k):
+    """``"point n of release 'name'"`` of path ``k`` over all releases."""
+    return f"point {k - int(np.flatnonzero(index == index[k])[0])} of release {names[index[k]]!r}"
+
+
 def _check_inside(doc, mesh, names, index, position):
     """Refuse a starting point outside the mesh by its release and number, before any field is solved."""
     from galerkin.coupling.transfer3d import SourceIndex, locate
@@ -518,7 +533,7 @@ def _check_inside(doc, mesh, names, index, position):
     number = first - int(np.flatnonzero(index == index[first])[0])
     at = f"{path}.releases.{release}." + ("grid" if p["releases"][release].get("position") is None
                                          else f"position[{number}]")
-    _refuse(f"{at}: point {number} of release {release!r} starts outside the mesh, at {position[first].tolist()} m "
+    _refuse(f"{at}: {_point(names, index, first)} starts outside the mesh, at {position[first].tolist()} m "
             f"({len(outside)} of {len(position)} starting points do)", at, "E-DOMAIN")
 
 
@@ -584,8 +599,9 @@ def _solve_flow(doc, view, mesh, route, built):
 
 # ----------------------------------------------------------------------------- running
 
-def _traced(doc, path, function, *args, **kwargs):
-    """``function(*args, **kwargs)`` with each warning of the engine as one ``W-TRACE-LIMITED`` diagnostic."""
+def _traced(doc, path, where, function, *args, **kwargs):
+    """``function(*args, **kwargs)`` with each warning of the engine as one ``W-TRACE-LIMITED`` diagnostic. The engine
+    counts paths over all releases; ``where(number)`` names the release and the point of the first one meant."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         try:
@@ -594,36 +610,67 @@ def _traced(doc, path, function, *args, **kwargs):
             common.solver_refusal(exc, path)
     for w in caught:
         if issubclass(w.category, RuntimeWarning):
-            _note(doc, "W-TRACE-LIMITED", path, str(w.message))
+            text = str(w.message)
+            for status in np.unique(traced.status).tolist():
+                if f"(status {status!r})" in text:
+                    text += f", {where(int(np.flatnonzero(traced.status == status)[0]))}"
+            _note(doc, "W-TRACE-LIMITED", path, text)
         else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     return traced
+
+
+def step_fineness(traced, solved_field):
+    """``(rotation in rad, velocity change by the field relative to the largest speed)`` of the coarsest step of any
+    charge; the second is 0 in a uniform field, which a step of any length integrates exactly."""
+    speed = np.linalg.norm(traced.velocity, axis=2).max(axis=0)
+    change = np.divide(traced.step_velocity_change, speed, out=np.zeros(len(speed)), where=speed > 0)
+    return float(traced.step_resolution.max()), float(change.max()) if solved_field else 0.0
+
+
+def _check_fineness(doc, p, path, traced, solved_field):
+    """``W-TRACE-LIMITED`` when a charge's steps are too coarse, with the number of steps that would not be."""
+    rotation, change = step_fineness(traced, solved_field)
+    factor = max(rotation / COARSE_ROTATION, change / COARSE_VELOCITY_CHANGE)
+    if factor <= 1:
+        return
+    found = [f"turns a charge by up to {rotation:.3g} rad about the magnetic field"] * (rotation > COARSE_ROTATION)
+    found += [f"changes a charge's velocity by up to {change:.3g} of its largest speed"] * (
+        change > COARSE_VELOCITY_CHANGE)
+    steps = int(np.ceil(p["steps_per_interval"] * factor))
+    intervals = len(traced.time) - 1
+    _note(doc, "W-TRACE-LIMITED", f"{path}.steps_per_interval",
+          f"one step {' and '.join(found)}, so the paths may be wrong; give steps_per_interval at least {steps:,} "
+          f"(limits {COARSE_ROTATION:g} rad and {COARSE_VELOCITY_CHANGE:g}) and compare with a finer run"
+          + (f". That is above {MAXIMUM_STEPS:,} steps in all: shorten study.time" if steps * intervals > MAXIMUM_STEPS
+             else ""))
 
 
 def _constant(p, key):
     return None if p.get(key) is None else tuple(float(v) for v in p[key])
 
 
-def _trace(doc, p, path, mesh, released, tag_of, materials, solved):
+def _trace(doc, p, path, where, mesh, released, tag_of, materials, solved):
     """``(the engine's keyword arguments, its result)`` for the validated document on ``mesh``."""
     from galerkin import QuadraticMesh3D, particle_tracing, ray_tracing
+    from galerkin.particle_tracing import ParticleField
     kwargs = {**released, "wall_actions": {tag_of[b]: a for b, a in (p.get("wall_actions") or {}).items()}}
     if p["type"] == RAYS:
         limit = p.get("maximum_path_length")
         kwargs.update(refractive_index=refractive_indices(doc, materials), surface_normals=p["surface_normals"],
                       maximum_path_length=None if limit is None else float(limit))
-        return kwargs, _traced(doc, path, ray_tracing.trace_rays_3d, mesh, **kwargs)
+        return kwargs, _traced(doc, path, where, ray_tracing.trace_rays_3d, mesh, **kwargs)
     kwargs.update(time=np.array(study_times_03(doc), dtype=float), steps_per_interval=p["steps_per_interval"],
                   **{key: _constant(p, key) for key in UNIFORM[p["type"]]})
     if p["type"] == CHARGED:
         if solved.solved is not None:
-            kwargs["electric_field"] = solved.solved.electric_field
-        return kwargs, _traced(doc, path, particle_tracing.trace_charged_particles_3d, mesh, **kwargs)
+            kwargs["electric_field"] = ParticleField(solved.solved.electric_field, "element")
+        return kwargs, _traced(doc, path, where, particle_tracing.trace_charged_particles_3d, mesh, **kwargs)
     kwargs.update(fluid(doc, materials), drag_law=p["drag_law"])
     if solved.solved is not None:                           # the flow is known at the P2 nodes of the solve's mesh
-        kwargs["advection_velocity"] = solved.solved.velocity
+        kwargs["advection_velocity"] = ParticleField(solved.solved.velocity, "p2_node")
         mesh = QuadraticMesh3D(mesh)
-    return kwargs, _traced(doc, path, particle_tracing.trace_drag_particles_3d, mesh, **kwargs)
+    return kwargs, _traced(doc, path, where, particle_tracing.trace_drag_particles_3d, mesh, **kwargs)
 
 
 def run(doc, verbose=True):
@@ -652,7 +699,10 @@ def run(doc, verbose=True):
         solved = _solve_flow(doc, view, mesh, route, built)
         trace_mesh, tag_of = wall_mesh(doc, mesh, built, solved.mesh)
     materials = t3._region_materials(doc, mesh)
-    kwargs, traced = _trace(doc, p, path, trace_mesh, {"position": position, **values}, tag_of, materials, solved)
+    kwargs, traced = _trace(doc, p, path, lambda k: _point(names, index, k), trace_mesh,
+                            {"position": position, **values}, tag_of, materials, solved)
+    if p["type"] == CHARGED:
+        _check_fineness(doc, p, path, traced, view is not None)
     kind = RayTracing3DRunResult if p["type"] == RAYS else ParticleTracing3DRunResult
     result = kind(doc, trace_mesh, route, materials, kwargs, tag_of, names, index, solved, traced,
                   {"mesh": t_mesh, "solve": time.perf_counter() - start})
@@ -820,7 +870,8 @@ class ParticleTracing3DRunResult(_Tracing3DRunResult):
                 "position": r.position, "velocity": r.velocity,
                 "final_status": self.final_status, "arrival_boundary": self.arrival_boundary, "end_time": r.end_time,
                 "reflection_count": r.reflection_count, "final_tetrahedron": r.final_tetrahedron,
-                **({"step_rotation": r.step_resolution} if self.physics_type == CHARGED else
+                **({"step_rotation": r.step_resolution, "step_velocity_change": r.step_velocity_change}
+                   if self.physics_type == CHARGED else
                    {"steps_per_relaxation_time": r.step_resolution,
                     "particle_reynolds_number": r.maximum_reynolds_number})}
 
@@ -833,7 +884,8 @@ class ParticleTracing3DRunResult(_Tracing3DRunResult):
                 "end_time": ("end_time", "particles", None), "reflection_count": (None, "particles", None),
                 "final_tetrahedron": (None, "particles", None),
                 **{key: (key, "particles", None)
-                   for key in ("step_rotation", "steps_per_relaxation_time", "particle_reynolds_number")}}
+                   for key in ("step_rotation", "step_velocity_change", "steps_per_relaxation_time",
+                               "particle_reynolds_number")}}
 
     _time_axes = {"position": "time", "velocity": "time"}
 
@@ -851,7 +903,8 @@ class ParticleTracing3DRunResult(_Tracing3DRunResult):
         vo = results_common.value_object
         r = self.traced
         if self.physics_type == CHARGED:
-            return {"step_rotation": vo(float(r.step_resolution.max()), "step_rotation")}
+            return {"step_rotation": vo(float(r.step_resolution.max()), "step_rotation"),
+                    "step_velocity_change": vo(float(r.step_velocity_change.max()), "step_velocity_change")}
         given = self.solver_arguments
         return {"drag_law": given["drag_law"], **{key: vo(given[key], key) for key in FLUID_KEYS},
                 "steps_per_relaxation_time": vo(float(r.step_resolution.min()), "steps_per_relaxation_time"),
@@ -923,10 +976,8 @@ def summary_text(doc) -> str:
             f"small spheres with {p.get('drag_law')} drag in a 3d component, exponential steps")
     if p["type"] == RAYS:
         what = "rays of geometrical optics in a 3d component"
-        materials = doc.si.get("materials") or {}
-        given = [f"{m} {float(np.real(v['refractive_index'])):g}" for m, v in materials.items()
-                 if "refractive_index" in v]
-        fields = ["refractive index " + (", ".join(given) or "1 everywhere")]
+        used = refractive_indices(doc, {m: m for m in t3._plan(doc, kind=RAYS).regions.values()})
+        fields = ["refractive index " + ", ".join(f"{m} {n:g}" for m, n in used.items())]
         limit = p.get("maximum_path_length")
         how = (f"{total} rays in {len(p['releases'])} release(s); {p['surface_normals']} normals; paths up to "
                f"{'100 mesh diagonals' if limit is None else format(limit, 'g') + ' m'}")
@@ -950,7 +1001,7 @@ def summary_text(doc) -> str:
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
-    name="tracing3d", types=frozenset(TYPES), precedence=65,
+    name="tracing3d", types=frozenset(TYPES), precedence=70,
     validate=validate, run=run, summary=summary_text, fresh_output=True,
     result_types=(ParticleTracing3DRunResult, RayTracing3DRunResult),
     stage_refusal="{stage} is not a tracing stage; use run(document) for 3D particle and ray tracing",

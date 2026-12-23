@@ -71,7 +71,7 @@ or a part. Paths cross region boundaries unchanged.
 | `initial_velocity` | particles: one `[x, y, z]` for the group; for charges at most a tenth of the speed of light |
 | `particle_charge`, `particle_mass` | `em.charged_particles3d`: of each particle of the group; the charge is signed |
 | `particle_diameter`, `particle_density` | `flow.particles3d`: of each sphere; the density not below the fluid's |
-| `ray_direction` | `em.rays3d`: one `[x, y, z]` for the group, of any length but zero |
+| `ray_direction` | `em.rays3d`: one `[x, y, z]` for the group, of any length but zero (or one whose square overflows) |
 | `particle_charge` | `flow.particles3d`: with `electric_field`, required then and refused without it |
 
 A starting point outside the mesh is refused by its release and its number in it, before any field is solved.
@@ -87,6 +87,20 @@ A starting point outside the mesh is refused by its release and its number in it
 Rays have no time: their `study` is `{"type": "single"}`, the default. For particles `study` is `{"type": "transient", "time": {...}}` with the output times; the first is the start. `steps_per_interval`
 (default 1) equal steps lie between two of them. A path is stored at the output times only, but walls are met at the
 exact point on the way: arrival times do not depend on where the output times lie.
+
+**The default of one step is often too coarse.** The method is second order in a smooth field; a solved electric field
+jumps from tetrahedron to tetrahedron, and there the error falls only in proportion to the step. A run reports
+`W-TRACE-LIMITED` at `steps_per_interval`, with the number of steps to give, when the coarsest step of a charge
+
+- turns it by more than 0.1 rad about the magnetic field: about 0.5 % of the gyration radius per turn at that limit,
+  12 % at 0.5 rad, and more than the radius itself at 3 rad;
+- or changes its velocity by more than 0.05 of its largest speed in a solved electric field. An electron from rest
+  across two layers of relative permittivity 1 and 4 then arrives with the right speed to about 1.5 %; with a change of
+  0.4 the error was 9 %. A uniform electric field is exact at any step.
+
+These limits catch wrong paths, not every loss of accuracy: double the steps and compare. For spheres with drag there
+is no such report, because the drag is integrated exactly; with one step the reviewed shear-flow case was off by
+2 µm in 1 mm, with ten by 0.1 µm. Look at `steps_per_relaxation_time` and refine in the same way.
 
 ## `em.charged_particles3d`: the field
 
@@ -174,6 +188,7 @@ edges.
 | `arrival_boundary` | (P,) | where it arrived, an index into `boundary_names`; −1 for nowhere |
 | `end_time` | (P,) | s |
 | `reflection_count`, `final_tetrahedron` | (P,) | |
+| `step_velocity_change` | (P,) | charges: m/s, the largest change of velocity by the electric field in one step |
 | `step_rotation` | (P,) | charges: rad, the largest turn of one step about the magnetic field, how fine the steps were |
 | `steps_per_relaxation_time` | (P,) | spheres: the fewest steps within the drag relaxation time. The drag is integrated exactly, so a value below 1 is stable; it means that the start-up of the slip is not resolved |
 | `particle_reynolds_number` | (P,) | spheres: the largest Reynolds number of the slip |
@@ -205,7 +220,7 @@ minimum, mean and maximum `arrival_time` and `arrival_speed`, or for rays `optic
 
 The last four come with a warning of the engine, which also warns when the slip leaves the range of the drag law, when
 the density ratio is below 10 and when a smooth normal had to be replaced. Every engine warning becomes one `W-TRACE-LIMITED` diagnostic at the
-physics entry, in the summary and in `log.txt`.
+physics entry, in the summary and in `log.txt`, naming the release and the point of the first path it means.
 
 The types run headless; Studio does not open them.
 
@@ -222,6 +237,7 @@ Registered before the implementation; `tests/simcase/test_tracing3d.py`.
 | Stokes settling speed (ρp − ρf) g d²/(18 μ) | 1e-10 | 1.1e-16 |
 | the same document written in mm, µm and m | 1e-12 uniform, 1e-9 solved | 0, 0 |
 | Snell's law at both faces of a plate: exit point (of 20 mm), direction, optical path | 1e-12 | 1.7e-16, 1.9e-17, 0 |
+| two dielectric layers, E₁ = V/(d₁ + d₂ ε₁/ε₂) | 1e-10 | 1.3e-14 |
 | the arrival table against a recount from the arrays; counts add up to P | exact | exact |
 | refusals, by code and path; sizes refused before meshing | all | all |
 
