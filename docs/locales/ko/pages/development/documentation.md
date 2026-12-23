@@ -28,7 +28,7 @@
 4. 사용 안내, 규범적 계약, 측정 결과, 과거 기록을 구별합니다. 새로운 이론이나 검증 결과를 목차에서 만들어내지 않습니다.
 
 5. `docs/packages/galerkin/` 문서의 첫 파이썬 코드는 적힌 그대로 실행되게 합니다. 쓰는 것을 모두 import하고 메시도 스스로 만듭니다.
-   `tests/galerkin/test_first_examples.py`가 모든 문서에서 실행하고 한글 문서의 코드와 비교합니다. 5초 이상 걸리는 코드는
+   `tests/galerkin/test_first_examples.py`와 `test_first_examples_f_to_z.py`가 모든 문서에서 실행하고 한글 문서의 코드와 비교합니다. 5초 이상 걸리는 코드는
    시험의 목록에 올리며, `OPENPHYSICS_ALL_EXAMPLES=1`이면 그것도 실행합니다.
 
 기존 패키지 경로는 인용과 연결을 위해 유지합니다. 별도 원문 이동이 필요하면 모든 상대 링크,
