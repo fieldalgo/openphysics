@@ -727,15 +727,26 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
         return R, scale
 
     parts = [part for part in (flow_rows & free, ~flow_rows & free) if np.any(part)]
+    # the three equations carry different units (momentum, continuity with the gauge row, nt)
+    momentum_rows = np.zeros(size, dtype=bool)
+    momentum_rows[:2 * n2] = True
+    unit_blocks = [part for part in (momentum_rows & free, flow_rows & ~momentum_rows & free, ~flow_rows & free)
+                   if np.any(part)]
+    control_scales = []
 
     def normalized(R, scale):
         return max((float(np.max(np.abs(R[part]))) / max(float(np.max(scale[part])), np.finfo(float).tiny)
                     for part in parts), default=0.0)
 
-    def control_norm(R):
-        # the step control uses the plain residual norm: it grows with a diverging state, which the
-        # self-normalized residual (bounded by 1) does not show
-        return float(np.linalg.norm(R[free]))
+    def control_norm(R, scale):
+        # the step control uses the residual norm of each block over that block's scale at the first assembly,
+        # held fixed: it grows with a diverging state, which the self-normalized residual (bounded by 1) does not
+        # show, and it does not depend on the units
+        if not control_scales:
+            # a block without any term at the start (nt in the laminar limit) is left out of the step control
+            control_scales.extend(float(np.max(scale[part])) or np.inf for part in unit_blocks)
+        return float(np.sqrt(sum((np.linalg.norm(R[part]) / s) ** 2
+                                 for part, s in zip(unit_blocks, control_scales))))
 
     def gauge_matrix():
         return sp.csr_matrix((np.concatenate([mean, mean]), (np.concatenate([prange, np.full(n1, size - 1)]),
@@ -768,7 +779,7 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
     for step in range(max_steps + 1):
         R, scale = assemble(x)
         res = normalized(R, scale)
-        control = control_norm(R)
+        control = control_norm(R, scale)
         if not (np.isfinite(res) and np.isfinite(control)) or (previous is not None and control > _REJECT * previous):
             if saved is None:
                 raise RansConvergenceError(f"the RANS-SA residual is not finite at step {step}", history + [res])
