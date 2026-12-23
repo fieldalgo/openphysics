@@ -1,0 +1,117 @@
+{
+  "openphysics": "0.3",
+  "name": "Elmer tutorial: induction heating of a graphite crucible",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "furnace": {
+        "dimension": "axisymmetric",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 1000,
+          "ymin": -1000,
+          "ymax": 1000
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "name": "insulation",
+            "type": "rect",
+            "x": 0,
+            "y": -60,
+            "w": 40,
+            "h": 120,
+            "material": "insulation",
+            "element_size": "2 mm"
+          },
+          {
+            "name": "crucible",
+            "type": "rect",
+            "x": 0,
+            "y": -40,
+            "w": 25,
+            "h": 80,
+            "material": "graphite",
+            "element_size": "2 mm"
+          },
+          {
+            "name": "powder",
+            "type": "rect",
+            "x": 0,
+            "y": -30,
+            "w": 20,
+            "h": 10,
+            "material": "powder",
+            "element_size": "2 mm"
+          },
+          {
+            "name": "cavity",
+            "type": "rect",
+            "x": 0,
+            "y": -20,
+            "w": 20,
+            "h": 50,
+            "material": "air",
+            "element_size": "2 mm"
+          },
+          {
+            "name": "winding",
+            "type": "rect",
+            "x": 50,
+            "y": -70,
+            "w": 5,
+            "h": 120,
+            "material": "air",
+            "element_size": "2 mm"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "thermal_conductivity": "0.026 W/(m K)"
+    },
+    "insulation": {
+      "electrical_conductivity": "2e3 S/m",
+      "thermal_conductivity": "1 W/(m K)"
+    },
+    "graphite": {
+      "electrical_conductivity": "2e4 S/m",
+      "thermal_conductivity": "10 W/(m K)"
+    },
+    "powder": {
+      "electrical_conductivity": "1e4 S/m",
+      "thermal_conductivity": "25 W/(m K)"
+    }
+  },
+  "physics": {
+    "heat": {
+      "type": "em.induction_heating_axisymmetric",
+      "frequency": "50 kHz",
+      "coils": {
+        "coil": {
+          "region": "winding",
+          "turn_count": 1,
+          "current": "150 A"
+        }
+      },
+      "prescribed_magnetic_vector_potential": {
+        "right": "0 Wb/m",
+        "bottom": "0 Wb/m",
+        "top": "0 Wb/m"
+      },
+      "prescribed_temperature": {
+        "right": "300 K",
+        "bottom": "300 K",
+        "top": "300 K"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "50 mm"
+  }
+}
