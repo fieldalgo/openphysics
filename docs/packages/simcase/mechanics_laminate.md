@@ -81,7 +81,7 @@ With `failure`, the result has these arrays per triangle beside those of the [pl
 
 | Array | Meaning |
 |---|---|
-| `mechanical_reserve_factor` | the factor on the pressure, traction and point forces at which the first ply reaches the criterion. The temperatures and the reactions to them are held. Infinite where no load factor reaches it |
+| `mechanical_reserve_factor` | the factor on the pressure, traction, point forces and values of held sides at which the first ply reaches the criterion. The temperatures and the reactions to them are held. Infinite where no load factor reaches it |
 | `failure_index` | the criterion's value at the document's loads, at the governing point; 1 is failure |
 | `governing_ply`, `governing_height` | the ply, counted from 0 at the bottom of the full stack, and 0 bottom, 1 middle, 2 top of it |
 | `failure_mode` | a number; `summary()["failure"]["failure_mode_numbers"]` names them |
