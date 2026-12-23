@@ -66,8 +66,9 @@ use exp(+iωt).
 | `prescribed_acoustic_pressure` {tag: p} | full model: normal stress −p n, no shear, no heat flux |
 | `specific_acoustic_impedance` {tag: Z} | full model: normal stress −Z (u·n) n, no shear, no heat flux; Re Z ≥ 0 |
 | `slip_walls` (tags) | rigid without shear or heat flux: symmetry lines and lossless walls; parallel to an axis |
+| `adiabatic_walls` (tags) | rigid no-slip walls without heat flux; the second model keeps the viscous part of its condition only |
 
-- A tag takes one condition. At a shared corner a no-slip wall wins over a drive, and a drive over a slip wall.
+- A tag takes one condition, and two tags with a condition may not share an edge. At a shared corner a no-slip wall wins over a drive, and a drive over a slip wall.
 - `coordinate_system="axisymmetric"` reads the mesh as (r, z). The axis r = 0 needs no condition, and powers are totals
   over the revolution (`viscous_dissipation`, W) instead of per metre of depth (`viscous_dissipation_per_depth`, W/m).
 - `bulk_viscosity` μ_B is 0 when omitted. `isobaric_expansion_coefficient` α is the ideal gas's 1/T0 when omitted. That is
@@ -88,10 +89,11 @@ This holds to rounding on any mesh, coarse ones included. It checks the bookkeep
 
 - At a wall use elements at most **half a layer** high, growing by at most 1.5 from one to the next out to five layers.
   Along the wall the wavelength sets the size, except where a wall meets a driven or open end or a corner: the layer
-  starts abruptly there, and a few elements about a layer long are needed. **No warning covers this.** In the example, elements
-  0.5 mm long at the ends instead of 14 µm raise the wall losses by about 2 %.
+  starts abruptly there, and elements at most a layer long are needed. In the example, elements 0.5 mm long at the ends
+  (ten layers) raise the wall losses by 2.2 %; one layer long, by 0.4 %.
 - `boundary_layer_resolution` gives the largest wall element over the thinner layer for each wall tag. Above 1 the solve
-  warns (`ThermoviscousResolutionWarning`). It also warns below 10 elements per wavelength (5 in the second model).
+  warns (`ThermoviscousResolutionWarning`). `boundary_layer_end_resolution` is the length of the elements along each wall where it
+  meets a driven or open end, over the same layer, with the same limit; corners between two walls are not checked. The solve also warns below 10 elements per wavelength (5 in the second model).
 
 | Wall element / layer | 2 | 1 | 1/2 | 1/4 |
 |---|---|---|---|---|
@@ -134,6 +136,8 @@ slit, derived for these tests apart from the solver.
 | G11 wall condition against Zwikker–Kosten, slit, 10 and 30: Im K | 1e-4 | 2.4e-5 |
 | G11 the same, tube, 10 and 30: Im K | 6e-2, 2e-2 | 5.6e-2, 1.8e-2 |
 | G12 Helmholtz resonator, wall condition against the full model: resonance, Q | 1 %, 10 % | 0.05 %, 1.8 % |
+| D6 adiabatic slit, a/δ_v = 1, 3, 10, against k/√(1 − f_v): K, Im K; thermal over viscous loss | 1e-3, 5e-3; 1e-3 | 1.4e-4, 6.5e-4; 9.1e-6 |
+| D13 wall loss with end elements of one layer, and of ten; warning | ≤ 5e-3, none; ≥ 1e-2, warns | 4.2e-3, none; 2.2e-2, warns |
 | G13 wall condition's solver with slip walls only against `acoustics3d` | 1e-4 | 5.3e-6 |
 
 **The two misses.** Both come from the coarse registered mesh, four elements across the duct. After the results, refining
@@ -150,7 +154,7 @@ all fifteen frequencies of G12 are in `studies/thermoviscous_acoustics_judgement
 ## Limits
 
 - The gas is at rest and the sound is linear: no mean flow, no jets at sharp edges at high level.
-- Walls are rigid and isothermal, or lossless. No slip or temperature jump: at 1 MHz in a 6.6 µm channel (G4) real air has
+- Walls are rigid: isothermal, adiabatic or lossless. No slip or temperature jump: at 1 MHz in a 6.6 µm channel (G4) real air has
   slip effects of about 1 %, so that gate checks the code, not real air.
 - One gas fills the mesh. 3D, elastic and porous walls, open space without an impedance end, JSON documents and Studio are not covered.
 - No published table of numbers was available for comparison: the references are closed forms and `acoustics3d`.

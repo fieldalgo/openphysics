@@ -1338,7 +1338,7 @@ THERMOVISCOUS_OUTPUT_ONLY = {"thermal_dissipation": "W", "thermal_dissipation_pe
                              "acoustic_input_power": "W", "acoustic_input_power_per_depth": "W/m",
                              "impedance_absorbed_power": "W", "impedance_absorbed_power_per_depth": "W/m",
                              "viscous_boundary_layer_thickness": "m", "thermal_boundary_layer_thickness": "m",
-                             "boundary_layer_resolution": "1"}
+                             "boundary_layer_resolution": "1", "boundary_layer_end_resolution": "1"}
 # The registry addition of galerkin.adaptive: the node limit and marking fraction of the adaptive loop, and the
 # per-solve record and estimate it returns (output only).
 ADAPTIVE_MENUS = {"node_count_limit": ("1",), "marking_fraction": ("1",)}
@@ -2475,7 +2475,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # explicit-dynamics J2 plasticity adds the four bases of EXPLICIT_PLASTICITY_MENUS, and equivalent_plastic_strain
     # gains the api place (the strain column of TabularHardening): 659 and 851 until then.
     assert units.quantity("equivalent_plastic_strain").places == ("api", "result")
-    assert len(units._ENTRIES) == 732 and len(names) == 984
+    # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and ten results: 660 and 852 until then.
+    assert len(units._ENTRIES) == 733 and len(names) == 985
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

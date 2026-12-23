@@ -70,6 +70,12 @@ def low_reduced_frequency(shape, a, air):
     return air.omega / air.c * np.sqrt(warm / slow), air.rho * air.c / np.sqrt(warm * slow)
 
 
+def adiabatic_wavenumber(a, air):
+    """K = k / sqrt(1 - f_v) of a slit of half-gap ``a`` with no-slip walls that pass no heat."""
+    b = np.sqrt(1j * air.omega * air.rho / air.eta) * a
+    return air.omega / air.c / np.sqrt(1 - np.tan(b) / b)
+
+
 def layer_condition_wavenumber(shape, a, air):
     """K of the two-dimensional solution of the boundary-layer wall condition in a duct."""
     k = air.omega / air.c

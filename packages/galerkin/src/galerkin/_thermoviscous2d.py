@@ -76,7 +76,7 @@ class Boundary:
     """The exterior edges by condition. Every exterior edge that no condition names is a wall; edges on the axis
     r = 0 of an axisymmetric mesh are no boundary at all."""
 
-    def __init__(self, mesh, axisymmetric, conditions, slip_walls):
+    def __init__(self, mesh, axisymmetric, conditions, slip_walls, adiabatic_walls=()):
         if not isinstance(mesh, Mesh):
             raise TypeError("mesh must be a galerkin.mesh.Mesh")
         nodes, triangles, _area, _boundary, _components, _labels = triangle_geometry(mesh)
@@ -109,12 +109,19 @@ class Boundary:
                 self.groups[name, tag] = self._claim(name, tag)
         if isinstance(slip_walls, str):
             raise TypeError("slip_walls must be a sequence of boundary tags, not a string")
+        if isinstance(adiabatic_walls, str):
+            raise TypeError("adiabatic_walls must be a sequence of boundary tags, not a string")
         for tag in slip_walls:
             index = self._claim("slip_walls", tag)
             if np.any(np.min(np.abs(self.normal[index]), axis=1) > 1e-12):
                 raise ValueError(f"slip_walls tag {tag!r} is not parallel to a coordinate axis: a slip wall fixes one "
                                  "velocity component, so it must be")
             self.groups["slip_walls", tag] = index
+        self.adiabatic = np.zeros(len(edges), dtype=bool)
+        for tag in adiabatic_walls:                      # no-slip walls that differ from the others in T only
+            index = self._claim("adiabatic_walls", tag)
+            self.kind[index], self.adiabatic[index] = "wall", True
+            self.groups["adiabatic_walls", tag] = index
         self.wall = np.flatnonzero(self.kind == "wall")
 
     def tag(self, tag, name):
@@ -137,10 +144,10 @@ class Boundary:
             raise ValueError(f"{name} tag {tag!r} has no exterior edges")
         if np.any(self.axis[index]):
             raise ValueError(f"{name} tag {tag!r} lies on the axis r = 0, which is not a boundary")
-        taken = self.kind[index] != "wall"
-        if np.any(taken):
-            raise ValueError(f"{name} tag {tag!r} shares an edge with {self.kind[index][taken][0]}: an edge takes one "
-                             "condition")
+        for (other, other_tag), claimed in self.groups.items():
+            if np.intersect1d(index, claimed).size:
+                raise ValueError(f"{name} tag {tag!r} shares an edge with {other} tag {other_tag!r}: an edge takes one "
+                                 "condition")
         self.kind[index] = name
         return index
 
@@ -184,6 +191,15 @@ class Boundary:
         q = self.p[self.t[self.owner[index]]]
         d1, d2 = q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]
         return np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / self.length[index]
+
+    def end_lengths(self):
+        """(indices into ``edges``, lengths) of the no-slip wall edges that touch a driven, pressure or impedance edge:
+        the boundary layer starts abruptly there, along the wall too."""
+        open_ends = ~np.isin(self.kind, ("wall", "slip_walls", "axis"))
+        touched = np.zeros(self.n1, dtype=bool)
+        touched[self.edges[open_ends]] = True
+        index = self.wall[touched[self.edges[self.wall]].any(axis=1)]
+        return index, self.length[index]
 
     def longest_edge(self):
         d = self.p[self.space.edges[:, 1]] - self.p[self.space.edges[:, 0]]
@@ -383,12 +399,12 @@ def solve_full(b, gas, velocity, pressure, impedance, boundary_temperature_chang
             raise ValueError("prescribed_velocity gives a radial velocity on the axis r = 0")
         held_u[axis, 0], value_u[axis, 0] = True, 0.0
     held_t = np.zeros(n2, dtype=bool)
-    held_t[wall] = True
+    held_t[b.dofs[b.wall[~b.adiabatic[b.wall]]]] = True
     held_t[drives] = True
     value_t = np.zeros(n2, dtype=complex)
     if boundary_temperature_change is not None:
         at = drives.copy()
-        at[wall] = False
+        at[wall] = False                                 # T = 0 stays on the isothermal walls
         value_t[at] = boundary_temperature_change(b.coords[at, 0], b.coords[at, 1])
 
     vol = _volume(b)
@@ -439,7 +455,7 @@ def solve_layer(b, gas, velocity, pressure, impedance):
     n2, w = b.n2, gas.omega
     mass, stiff = _scalar_matrices(b, _volume(b))
     k2 = (w / gas.c) ** 2
-    wall_slope, wall_mass = b.edge_stiffness(b.wall), b.edge_mass(b.wall)
+    wall_slope, wall_mass = b.edge_stiffness(b.wall), b.edge_mass(b.wall[~b.adiabatic[b.wall]])
     layer = gas.delta_v * wall_slope + (gas.gamma - 1) * gas.delta_t * k2 * wall_mass
     matrix = (stiff - k2 * mass).astype(complex) - 0.5 * (1 + 1j) * layer
     load = np.zeros(n2, dtype=complex)
