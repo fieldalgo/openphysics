@@ -28,14 +28,18 @@ CODES = {
     "ContactResolutionWarning": "W-CONTACT-RESOLUTION",
     "ContactStepWarning": "W-CONTACT-STEP",
     "InflowWithoutInletValueWarning": "W-INFLOW-NO-INLET",
+    "NegativeConcentrationStepWarning": "W-NEGATIVE-CONCENTRATION",
     "NegativeConcentrationWarning": "W-NEGATIVE-CONCENTRATION",
     "PhaseFieldLengthScaleWarning": "W-LENGTH-SCALE",
     "PhaseFieldResolutionWarning": "W-RESOLUTION",
     "RotorStepWarning": "W-ROTOR-STEP",
     "StaticFamilyNearCutoffWarning": "W-STATIC-MODES",
+    "StepHalvesWarning": "W-STEP-HALVES-DISAGREE",
     "ThermoviscousResolutionWarning": "W-BOUNDARY-LAYER-MESH",
     "ThinFilmWarning": "W-THIN-FILM",
 }
+#: the kind itself sums up all of a run's warnings of these classes in its own diagnostic with the code, in other words
+_SUMMED_UP = {"NegativeConcentrationStepWarning", "StepHalvesWarning"}
 ENGINE = "W-ENGINE"
 #: notices to programmers, not about a result
 _NOTICES = (DeprecationWarning, PendingDeprecationWarning, FutureWarning, ImportWarning, ResourceWarning)
@@ -85,7 +89,8 @@ def _record(docs, before, category, text, path):
         if diagnostics is None:
             continue
         said = any(d.severity == "warning" and (d.acknowledged is None or d.code == code)
-                   and (d.message == text or d.message.endswith(f": {text}")) for d in diagnostics[before:])
+                   and (d.message == text or d.message.endswith(f": {text}")
+                        or d.code == code and category.__name__ in _SUMMED_UP) for d in diagnostics[before:])
         if not said:
             diagnostics.append(found)
 
