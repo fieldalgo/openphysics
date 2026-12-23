@@ -54,7 +54,9 @@ nothing beyond NumPy and SciPy.
   the gas inside a `SupersonicInflow` is no longer supersonic toward the domain (a shock or a back pressure has
   reached the inlet, which then fixes a state the flow cannot take), the message says so instead.
 - **Steady flows** are reached by time marching to an end time you choose. `density_residual` (the area-weighted RMS
-  of `d rho/dt` at the start of every step) shows how far the run is from steady.
+  of `d rho/dt` at the start of every step) shows how far the density is from steady; it says little about a
+  viscous layer still developing at nearly constant density (Couette at 5 % of its viscous time: 2e-6, while the
+  wall shear was 3.6 % of its final value), so watch the wall values or the velocity there too.
 
 ### Viscous flow (stage 2)
 
@@ -308,7 +310,7 @@ White's coefficients for air (*Viscous Fluid Flow*, 3rd ed., table 1-2).
 |---|---|---|---|
 | N0 | Quadratic u(y), T(y) at the centroids; wall shear and heat flux at the wall edges; aspect ratios 1, 10, 100, right-angle and perturbed splits; ny = 8, 16, 32 | AR 1 and 10: within 2 % at ny = 16, order ≥ 0.9; AR 100 reported (10 %) | right-angle: shear 1.04e-2, heat 1.39e-2; perturbed: 1.18e-2, 1.57e-2; order 1.0 at every aspect ratio: met |
 | N1 | Decaying shear wave, periodic box, M ≈ 0.1, ε = 1e-3, n = 16, 32, 64 | decay rate within 1 % at n = 64; L2(u) order ≥ 1.8, structured and perturbed | rate error 4.0e-4 (structured) and −3.7e-4 (perturbed); orders 2.27, 2.02 and 2.08, 1.89: met |
-| N2 | Couette flow with viscous heating (M 0.5 on the wall sound speed), both plates isothermal, ny = 8, 16, 32 | u, T within 1e-3 at ny = 32; order ≥ 1.8; wall heat flux within 1 % | T 8.2e-3, 1.8e-3, 4.3e-4 of the rise (orders 2.22, 2.03); heat 1.6e-4; u 3e-5 at every level (the exact u is linear, so its order is not decidable): met |
+| N2 | Couette flow with viscous heating (M 0.5 on the wall sound speed), both plates isothermal, ny = 8, 16, 32; started from the exact solution and marched to t = 5, about 3 % of the viscous time H²/ν (so it checks that the discrete steady state stays near the exact one, not the approach to it) | u, T within 1e-3 at ny = 32; order ≥ 1.8; wall heat flux within 1 % | T 8.2e-3, 1.8e-3, 4.3e-4 of the rise (orders 2.22, 2.03); heat 1.6e-4; u 3e-5 at every level (the exact u is linear, so its order is not decidable): met |
 | N3 | The same with an adiabatic lower plate | adiabatic wall temperature within 0.5 %; heat flux at the isothermal plate within 1 % | wall temperature 8.8e-5 of the rise; heat 6e-7; the adiabatic wall's flux exactly 0: met |
 | N4 | Flat plate, M 0.2, Re_L 1e4, adiabatic, constant μ, k; plate from x = 0 to the outlet at x = L; dy_wall 8e-3, 4e-3, 2e-3 L (aspect ratio 10) | c_f √Re_x within 3 % over 0.4 ≤ x/L ≤ 0.8 at the finest level, errors falling (0.2–0.4 reported) | **4.9 %, 2.8 %, 3.1 % (0.2–0.8: 8.8 %, 4.3 %, 3.1 %): registered, not met** |
 | N5 | Flat plates, M 2 and 5, Re_L 1e5, Sutherland, Pr 0.72, adiabatic and isothermal (T_w = T∞); dy_wall 4e-3, 2e-3, 1e-3 L | over 0.2–0.8 at the finest level, errors falling: c_f √Re_x within 3 %; adiabatic wall temperature within 1 %; isothermal Stanton √Re_x within 5 % | **c_f 7.9 % (M 2 adiabatic), 8.2 % (M 2 isothermal), 11.5 % (M 5 adiabatic), 8.7 % (M 5 isothermal); Stanton 7.0 % and 7.4 %: registered, not met.** Wall temperature: M 2 4.0 %, 3.1 %, 0.84 %: met; M 5 4.5 %, 1.3 %, 1.06 %: **registered, not met** |
@@ -378,7 +380,13 @@ code; their numbers are those above.
 
 - 2D, one calorically perfect ideal gas; laminar only (no turbulence model), no bulk viscosity.
 - Explicit time stepping with a global time step; steady states by time marching only; the implicit range above.
-- The wall shear and heat flux are first order in the wall distance (N0).
+- The wall shear and heat flux are first order in the wall distance (N0), and need a resolved layer: with three
+  cells across a thermal layer the wall heat flux was 60 % off. Nothing warns about an unresolved layer, a cell
+  Reynolds number of 1e7 or more, or a Knudsen number near 1 (outside the continuum); check the resolution
+  yourself.
+- On stretched cells the wall fluxes stay first order (N0, aspect ratios to 100, a single evaluation), and a
+  marched heat ripple decays at every aspect ratio up to 1000, but at only about half its exact rate at aspect 10
+  and above on four cells per period (the decay test).
 - No positivity-preserving limiter: a state that loses positivity is refused, not repaired.
 - The default limiter leaves oscillations of 0.1–0.15 of the jump at weak shocks (p2/p1 ≈ 1.1); use
   `limiter="barth_jespersen"` there (above).
