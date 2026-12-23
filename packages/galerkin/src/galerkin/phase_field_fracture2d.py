@@ -46,7 +46,8 @@ from .core.triangles import vector_strain
 from .mesh import Mesh
 
 __all__ = ["MODELS", "SPLITS", "RESOLUTION_LIMIT", "KKT_TOLERANCE", "PhaseFieldFracture2DResult",
-           "PhaseFieldConvergenceError", "PhaseFieldResolutionWarning", "solve_phase_field_fracture_2d"]
+           "PhaseFieldConvergenceError", "PhaseFieldResolutionWarning", "PhaseFieldLoadStepWarning",
+           "solve_phase_field_fracture_2d"]
 
 MODELS = ("AT1", "AT2")
 SPLITS = ("none", "volumetric-deviatoric", "spectral")
@@ -75,10 +76,13 @@ ACTIVE_SET_BAND = 1e-12
 #: the residual stiffness, k sum(area psi+) / sum(area (g psi+ + psi-)): 1 in every separated case measured (k 1e-6
 #: and 1e-3), at most 0.05 in valid ones (a closed crack in compression, a crack mouth on the loaded side)
 SEPARATION_SHARE = 0.5
-#: a length scale above this fraction of the body's size warns: the damage band no longer fits, and a crack's
-#: surface energy falls to about size / (2 l) of Gc (0.50, 0.17, 0.055 Gc at l = 1, 3, 9 times the body); a
-#: uniform state that does not localise is not affected
+#: a length scale above this fraction of the body's smaller extent warns: the damage band no longer fits across a
+#: crack, whose surface energy falls to about tanh(H / (2 l)) of Gc for AT2 (H the extent across the crack; 0.965 to
+#: 0.124 Gc at l/H = 0.25 to 4); a uniform state that does not localise is not affected
 LENGTH_SCALE_WARNING = 0.25
+#: a step that grows the crack by more than JUMP_LENGTH * l (its fracture-energy increase over Gc) while raising
+#: the load factor by more than JUMP_LOAD of its size warns: the crack path and length then depend on the load step
+JUMP_LENGTH, JUMP_LOAD = 2.0, 0.1
 #: the elements whose damage driving force (1 - d) psi+ is at least this fraction of the largest are the ones a
 #: crack starts from; any of them longer than RESOLUTION_LIMIT * l warns after a step (a coarse crack tip carries
 #: a larger load, up to 34 % at 2 l, before any damage reaches 0.5)
@@ -99,6 +103,11 @@ ENERGY_INCREASE = 1e-12
 ENERGY_CHECK_ROUNDING = 16
 _C_W = {"AT1": 8.0 / 3.0, "AT2": 2.0}
 _EPS = np.finfo(float).eps
+
+
+class PhaseFieldLoadStepWarning(UserWarning):
+    """A load step in which the crack grew by more than JUMP_LENGTH * l while the load factor rose by more than
+    JUMP_LOAD of its size: the crack path and length depend on the step."""
 
 
 class PhaseFieldConvergenceError(RuntimeError):
@@ -738,6 +747,12 @@ def _separated_piece(body, d, state, fixed, load):
     return None
 
 
+def _warn_step(warning, step, factor):
+    """Warn with the step index and load factor on the warning (``warning.step_index``, ``warning.load_factor``)."""
+    warning.step_index, warning.load_factor = int(step), float(factor)
+    warnings.warn(warning, stacklevel=3)
+
+
 def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane, critical_energy_release_rate,
                                   length_scale, prescribed_displacement, load_factors, model="AT2", split="none",
                                   traction=None, prescribed_damage=None, initial_damage=None,
@@ -800,12 +815,13 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
     start = _damage_field("initial_damage", initial_damage, mesh, per_node=True)
     _check_supports(mesh, fixed)
     body = _Body(mesh, e, nu, plane, split, gc, ell, model, k)
-    size = float(np.ptp(mesh.nodes, axis=0).max())
+    size = float(np.ptp(mesh.nodes, axis=0).min())
     if ell > LENGTH_SCALE_WARNING * size:
-        warnings.warn(f"length_scale {ell:g} m is {ell / size:.3g} times the body ({size:g} m across): the damage "
-                      "band (about 2 to 4 l wide) does not fit, and a crack's surface energy falls to about "
-                      f"size / (2 l) of Gc above l = size / 2; check the unit (lengths are in m); a uniform state "
-                      "that does not localise is not affected", UserWarning, stacklevel=2)
+        warnings.warn(f"length_scale {ell:g} m is {ell / size:.3g} times the body's smaller extent ({size:g} m): "
+                      "the damage band (about 2 to 4 l wide) does not fit across it, and a crack across that extent "
+                      f"keeps about tanh(H / (2 l)) of Gc (AT2; {np.tanh(size / (2 * ell)):.3g} here); check the unit "
+                      "(lengths are in m); a uniform state that does not localise is not affected", UserWarning,
+                      stacklevel=2)
     if start is not None:
         for node, value in held.items():
             if start[node] > value:
@@ -826,6 +842,13 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
     fixed_mask[fixed] = True
     history = {name: [] for name in ("s", "u", "d", "r", "el", "fr", "w", "it", "dd", "rej", "res")}
     s_done = 0.0
+    # the crack-growth baseline of the first step: the held and initial damage relaxed at zero load (a held line
+    # alone has the gradient energy of a step in d, several times that of its band)
+    try:
+        relaxed = _solve_d(body, np.zeros(len(body.t)), d, d, held_nodes, held_values)
+    except _Failure:
+        relaxed = d
+    fracture_before, s_before = body.fracture_energy(relaxed), 0.0
     stats = _SCHEME_STATS
     stats.update(accepted=0, rejected=0, within_margin=0, displacement_solves=0)
     for step, s in enumerate(factors):
@@ -931,26 +954,38 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
         u, d, s_done = u_k, d_k, float(s)
         driving = (1.0 - d[body.t].mean(axis=1)) * state["psi_p"]
         top = float(driving.max()) if driving.size else 0.0
+        tip_parts = []
         if top > 0:
             tip = driving >= DRIVING_SHARE * top
             coarse = int(np.count_nonzero(tip & (body.h > RESOLUTION_LIMIT * ell)))
             if coarse:
-                warnings.warn(f"load factor {s:g}: {coarse} of the {int(tip.sum())} triangle(s) with the largest "
-                              f"damage driving force (1 - d) psi+ are longer than {RESOLUTION_LIMIT:g} length_scale "
-                              f"(largest {float(body.h[tip].max() / ell):.3g} l): a crack starting there carries a "
-                              "larger load than on a fine mesh; refine the mesh where the crack starts",
-                              PhaseFieldResolutionWarning, stacklevel=2)
+                tip_parts.append(f"{coarse} of the {int(tip.sum())} triangle(s) with the largest damage driving "
+                                 f"force (1 - d) psi+ are longer than {RESOLUTION_LIMIT:g} length_scale (largest "
+                                 f"{float(body.h[tip].max() / ell):.3g} l): a crack starting there carries a larger "
+                                 "load than on a fine mesh")
         reaction = np.where(fixed_mask, state["force"] - s * load, 0.0)
         external = np.where(fixed_mask, state["force"], s * load)
         work += 0.5 * float((external + prev_ext) @ (u - (history["u"][-1].ravel() if history["u"] else 0.0)))
         prev_ext = external
         damaged = (d[body.t] >= 0.5).any(axis=1)
         resolution = float((body.h[damaged] / ell).max()) if damaged.any() else 0.0
+        coarse_parts = list(tip_parts)
         if resolution > RESOLUTION_LIMIT:
             coarse = int(np.count_nonzero(damaged & (body.h > RESOLUTION_LIMIT * ell)))
-            warnings.warn(f"load factor {s:g}: {coarse} damaged triangle(s) longer than {RESOLUTION_LIMIT:g} "
-                          f"length_scale (largest {resolution:.3g} l); refine the mesh where the crack runs",
-                          PhaseFieldResolutionWarning, stacklevel=2)
+            coarse_parts.insert(0, f"{coarse} damaged triangle(s) longer than {RESOLUTION_LIMIT:g} length_scale "
+                                   f"(largest {resolution:.3g} l)")
+        if coarse_parts:
+            _warn_step(PhaseFieldResolutionWarning(f"load factor {s:g}: " + "; ".join(coarse_parts) + "; refine the "
+                                                   "mesh where the crack starts and runs"), step, s)
+        fracture = body.fracture_energy(d)
+        grown = (fracture - fracture_before) / gc
+        raised = abs(float(s) - s_before) > JUMP_LOAD * max(abs(float(s)), abs(s_before))
+        if grown > JUMP_LENGTH * ell and raised:
+            _warn_step(PhaseFieldLoadStepWarning(
+                f"load factor {s:g}: the crack grew by about {grown / ell:.3g} l (fracture energy over Gc) in one step "
+                f"from load factor {s_before:g}: the crack path and length then depend on the load step; load in "
+                "smaller steps where the crack grows"), step, s)
+        fracture_before, s_before = fracture, float(s)
         history["s"].append(float(s))
         history["u"].append(u.reshape(-1, 2).copy())
         history["d"].append(d.copy())

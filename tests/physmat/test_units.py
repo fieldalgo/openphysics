@@ -1000,9 +1000,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # flow.mhd2d: 182 and 95 until then.
     # I-LAYER-CLIPPED (a 3d component of one layers feature whose domain cuts a layer or leaves it out): 145 and 28
     # until then.
-    assert len(codes) == 188
+    # W-LENGTH-SCALE and W-LOAD-STEP of mechanics.phase_field_fracture2d (a length scale above a quarter of the
+    # body's smaller extent; a crack that jumped more than 2 l in a step that raised the load): 188 and 100 until then.
+    assert len(codes) == 190
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 100
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 102
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

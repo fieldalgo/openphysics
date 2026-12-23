@@ -19,6 +19,7 @@ import pytest
 
 from galerkin.mesh import Mesh, rectangle_mesh
 from galerkin.phase_field_fracture2d import (PhaseFieldConvergenceError, PhaseFieldFracture2DResult,
+                                            PhaseFieldLoadStepWarning,
                                              PhaseFieldResolutionWarning, _Body, energy_density,
                                              solve_phase_field_fracture_2d)
 import phase_field_cases as cases
@@ -246,7 +247,7 @@ def test_g8b_damage_in_a_coarse_region_warns():
     with pytest.warns(PhaseFieldResolutionWarning) as caught:
         r = _solve(mesh, poisson_ratio=0.0, plane="stress", prescribed_displacement={
             ("left", 0): 0.0, ("bottom", 1): 0.0, ("right", 0): length}, load_factors=[ec, 2 * ec])
-    messages = [str(w.message) for w in caught]
+    messages = [str(w.message) for w in caught if isinstance(w.message, PhaseFieldResolutionWarning)]
     assert any("damaged triangle" in m for m in messages)
     # the uniform bar can break anywhere, so the coarse region is among the largest driving forces from the start
     assert "driving force" in messages[0] and "load factor" in messages[0]
@@ -270,11 +271,28 @@ def _notched_plate(fine_at_tip):
                       prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 1): 1e-7})
 
 
+def test_a_load_step_that_raises_the_load_and_runs_the_crack_far_warns():
+    mesh, kw = _notched_plate(fine_at_tip=True)
+    kw["prescribed_displacement"][("top", 1)] = 4e-5              # a crack run of about 17 l in one step
+    with pytest.warns(Warning) as caught:              # also the coarse damaged triangles of the run-away band
+        _solve(mesh, **kw)
+    jumps = [w.message for w in caught if isinstance(w.message, PhaseFieldLoadStepWarning)]
+    assert len(jumps) == 1 and jumps[0].step_index == 0 and jumps[0].load_factor == 1.0
+    assert "the crack grew by about" in str(jumps[0])
+    kw["prescribed_displacement"][("top", 1)] = 1e-5              # below the onset: the band forms, no crack grows
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", PhaseFieldLoadStepWarning)
+        _solve(mesh, **kw)
+
+
 def test_a_coarse_crack_tip_warns_at_the_first_step_and_a_fine_one_does_not():
     coarse, kw = _notched_plate(fine_at_tip=False)
     with pytest.warns(PhaseFieldResolutionWarning) as caught:
-        r = _solve(coarse, **kw)
-    assert any("largest damage driving force" in str(w.message) for w in caught)
+        r = _solve(coarse, **dict(kw, load_factors=[0.5, 1.0]))
+    resolution = [w.message for w in caught if isinstance(w.message, PhaseFieldResolutionWarning)]
+    # one warning per step, naming both the coarse damaged triangles of the held crack and the coarse tip
+    assert [w.step_index for w in resolution] == [0, 1]
+    assert all("damaged triangle" in str(w) and "largest damage driving force" in str(w) for w in resolution)
     assert r.damage.max() == 1.0 and np.sort(r.damage)[-len(kw["prescribed_damage"]) - 1] < 0.5   # no crack grown
     fine, kw = _notched_plate(fine_at_tip=True)
     with warnings.catch_warnings():
@@ -470,13 +488,17 @@ def test_prescribed_damage_below_the_initial_damage_is_refused():
 
 def test_a_length_scale_far_larger_than_the_body_warns():
     mesh, base = _small_bar()
-    with pytest.warns(UserWarning, match="250 times the body"):
+    with pytest.warns(UserWarning, match="500 times the body's smaller extent"):
         solve_phase_field_fracture_2d(mesh, **dict(base, length_scale=1.0))
-    with pytest.warns(UserWarning, match="2 times the body.*does not fit"):
+    with pytest.warns(UserWarning, match="4 times the body's smaller extent.*does not fit"):
         solve_phase_field_fracture_2d(mesh, **dict(base, length_scale=8e-3))
+    # the smaller extent decides: the bar is 4 l long but 2 l across, so l = 1e-3 is half of it
+    with pytest.warns(UserWarning, match=r"0\.5 times the body's smaller extent.*tanh"):
+        solve_phase_field_fracture_2d(mesh, **base)
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
-        solve_phase_field_fracture_2d(mesh, **base)        # l a quarter of the bar: no warning
+        fine = rectangle_mesh(4e-3, 2e-3, 40, 20)
+        solve_phase_field_fracture_2d(fine, **dict(base, length_scale=4e-4))   # a fifth of the width: no warning
 
 
 def _cut_off_end(k):

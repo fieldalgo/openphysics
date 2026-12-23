@@ -27,19 +27,22 @@ names and the displacement and traction rules are those of
     "crack_density": "AT2", "split": "volumetric-deviatoric", "length_scale": "0.1 mm",
     "prescribed_displacement": {"bottom": {"x": "0 mm", "y": "0 mm"}, "top": {"y": "5 um"}},
     "initial_cracks": [{"from": ["0 mm", "0 mm"], "to": ["0.3 mm", "0 mm"]}],
-    "load_factors": {"values": [0.4, 0.8, 1.6]}}},
-  "mesh": {"element_size": "0.04 mm"}
+    "load_factors": {"values": [0.4, 0.8, 1.2, 1.3, 1.4, 1.5, 1.6]}}},
+  "mesh": {"element_size": "0.045 mm",
+           "controls": [{"select": {"provenance": "path.line"}, "near": "0.01 mm", "far": "0.045 mm",
+                         "refinement_distance": "0.25 mm"}]}
 }
 ```
 
 This is `examples/simcase/phase_field_edge_crack.json`. A 1 × 2 mm plate with an edge crack of 0.3 mm is pulled
-apart. The `segment` feature along y = 0 puts mesh edges on the crack line. The mesh is uniform at 0.04 mm, its
-longest edge 0.45 l, so the damage band is resolved wherever the crack runs and the run gives no warning (4,096
-triangles, about 10 s on one thread). At factors 0.4 and 0.8 the crack stays put (the top reaction 162 and 304
-kN/m). At 1.6 it runs through the ligament, and the top reaction falls to 6.8 kN/m. The length scale acts as a
+apart. The `segment` feature along y = 0 puts mesh edges on the crack line, and its `mesh.controls` grading
+refines the mesh to 0.01 mm (l/10) along it, growing to 0.045 mm (longest edge 0.45 l) beyond 0.25 mm: every
+triangle is below l/2, so the run gives no warning (3,874 nodes, 7,534 triangles; minutes on one thread). The top
+reaction rises to its peak of 463 kN/m at factor 1.4 (174, 327, 440, 458 and 463 kN/m at 0.4 to 1.4) while the
+crack stays put; at 1.5 it runs to x = 0.66 mm (235 kN/m), and at 1.6 through the ligament (1.7 kN/m). The length scale acts as a
 material constant, not a mesh setting: the stiffness before the crack runs and the largest load the plate
 carries change with l. With l = 0.06 mm (the example before 2026-12-23) the top reaction at factor 0.8 was 347
-kN/m, against 304 kN/m at l = 0.1 mm; choose l for the material (with Gc it sets the strength) and then the
+kN/m, against 327 kN/m at l = 0.1 mm; choose l for the material (with Gc it sets the strength) and then the
 mesh for l.
 
 ```python
@@ -95,7 +98,7 @@ A segment's ends may lie on the boundary of the domain (the closed domain counts
   single triangle). A crack lies inside one region.
 
 The held band raises the energy of the initial crack above Gc times its length: in the example, the band's
-fracture energy at the first factor is 1.14 J/m against Gc a = 0.81 J/m, 1.41 times.
+fracture energy at the first factor is 1.06 J/m against Gc a = 0.81 J/m, 1.31 times.
 
 ## Mesh resolution
 
@@ -133,6 +136,13 @@ The runner meshes once and, before any solve:
   and a part of the body free to move rigidly, are refused by name) and the held damage;
 - warns `W-RESOLUTION` at `mesh` when the longest triangle edge exceeds l/2, with the ratio. A graded mesh warns
   too when it is fine only along the crack path; the warning says so.
+
+The engine's warnings during the solve become diagnostics, each once: `W-RESOLUTION` at
+`physics.<name>.load_factors` for the steps that leave coarse damaged triangles or whose largest damage driving
+forces lie in coarse triangles (a coarse crack tip carries a larger load), `W-LOAD-STEP` there for the steps in
+which the crack grew by more than 2 l while the load rose by more than 10 % (the crack path and length then depend
+on the step), and `W-LENGTH-SCALE` at `physics.<name>.length_scale` when l is above a quarter of the body's smaller
+extent.
 
 It then calls `solve_phase_field_fracture_2d` with E, ν, plane, Gc, l, the model and split, the displacements and
 tractions at factor 1, the load factors, the held damage and the optional keys. A document run and this direct
@@ -179,7 +189,8 @@ iterations, the last damage change, the largest damage, the reaction of each pre
 fracture energy and external work per depth. With a component `depth` each per-depth value is followed by its
 total (`reaction_force` in N, `fracture_energy` in J, …).
 
-The example: 1,569 nodes, 3,024 triangles; 4, 5 and 103 staggered iterations; about 12 s at one thread.
+The example: 3,874 nodes, 7,534 triangles; 6, 5, 9, 12, 36, 670 and 23 staggered iterations (the step at 1.5, where
+the crack runs, takes most of them); 372 s on one thread of a four-core machine running three other jobs.
 
 ## Validation
 
@@ -191,7 +202,7 @@ Criteria were registered before the implementation (2026-12-22). Tests:
 | S1 | the example against `solve_phase_field_fracture_2d` called by the test with its own arguments: held nodes found another way (the triangles containing 4,001 points of the segment), displacements per node, constants; also on the mesh read back from `fields.npz` | SHA-256 of every array equal | equal; every crossed triangle d = 1 at every step |
 | S2 | the same body in mm and in m (one factor) | ≤ 1e-10 relative (damage absolute) | identical meshes and arrays |
 | S3 | the homogeneous bar of the engine's G1 as a document (AT1 and AT2, plane stress, ν = 0, k = 0), 70 factors with unloading and reloading: the stress from the reaction on `right` | ≤ 1e-8 relative (the engine's floor near zero stress) | met |
-| S4 | the edge-cracked plate (a = 0.3 of the width, l/a = 0.2, the example's graded mesh) in one step to 0.8 and 1.3 of the Griffith displacement U_c = U √(Gc / J(U)) of a sharp notch (`galerkin.fracture.crack_tip_integrals`, 100 × 200 grid, U_c = 7.066 µm), split `"none"`; tip = the largest x of a node with d ≥ 0.9 outside the held band | advance < 2 l at 0.8, ≥ 2 l at 1.3, both models | AT2 and AT1: 0 at 0.8 (no such node), 11.7 l at 1.3 (through the ligament) |
+| S4 | the edge-cracked plate (a = 0.3 of the width, l/a = 0.2, the mesh graded from 0.012 mm along the crack line to 0.1 mm, the shipped example before 2026-12-23) in one step to 0.8 and 1.3 of the Griffith displacement U_c = U √(Gc / J(U)) of a sharp notch (`galerkin.fracture.crack_tip_integrals`, 100 × 200 grid, U_c = 7.066 µm), split `"none"`; tip = the largest x of a node with d ≥ 0.9 outside the held band | advance < 2 l at 0.8, ≥ 2 l at 1.3, both models | AT2 and AT1: 0 at 0.8 (no such node), 11.7 l at 1.3 (through the ligament) |
 | S5 | refusals and warnings by code and path; before the solve where stated (the engine replaced by a function that fails if called); W-RESOLUTION on a mesh between l/2 and l; the coarse-mesh refusal; a stopped path; an oedometric body with the spectral split | as registered | met |
 | S6 | the four files, the result format, the unit of every saved field from the registry; the per-boundary reactions sum to the engine's | exact; ≤ 1e-12 of the reactions | met |
 
@@ -216,7 +227,10 @@ test asserts ≤ 1e-20; the same body with split `"none"` damages everywhere, �
   one load factor (no moving boundary field); no history-field irreversibility; plane stress takes split
   `"none"` only.
 - A crack band held on an unstructured mesh is one to two elements wide on each side, so the initial crack's
-  energy is above Gc a (1.41 times in the example); refine where the crack lies.
+  energy is above Gc a (1.31 times in the example); refine where the crack lies.
+- h ≤ l/2 resolves the damage band; it is not an accuracy limit. With l = 0.1 mm a uniform 0.04 mm mesh (0.45 l)
+  gave a reaction 7 % below the mesh-converged value at factor 0.8 (304 against 327 kN/m) and broke later; refine
+  further along the crack path when the load matters.
 - No `refine near initial_cracks` mesh key: refine with a `segment` feature on the expected path and its distance
   grading, or a region with its own `element_size`.
 - Not in Studio.
