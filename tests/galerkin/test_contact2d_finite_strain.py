@@ -992,3 +992,66 @@ def test_a_contact_force_below_the_round_off_floor_is_refused():
     step, _, _ = _small_contact_force_step(1e-6)
     with pytest.raises(ContactConvergenceError, match="did not settle"):
         solve_finite_strain_contact_2d([step])
+
+
+# -- Q2: the convergence rate
+
+def _q2_tail(st):
+    """Newton iterations after the sets stop changing and the line search takes full steps, and the observed orders
+    log(r2/r1)/log(r1/r0) over the successive residual triples there that all lie above 1e3 x NEWTON_TOLERANCE."""
+    r = np.array(st.residual_history, float)
+    lengths, history = np.array(st.step_lengths), st.active_set_history
+    t0 = len(r) - 1
+    while t0 > 0 and history[t0 - 1] == history[-1] and lengths[t0 - 1] == 1.0:
+        t0 -= 1
+    tail = r[t0:]
+    orders = [np.log(c / b) / np.log(b / a) for a, b, c in zip(tail, tail[1:], tail[2:])
+              if np.isfinite(a) and min(a, b, c) > 1e3 * C.NEWTON_TOLERANCE]
+    return len(r) - 1 - t0, orders
+
+
+@pytest.mark.parametrize("case", ["P_f", "R1", "P_s", "CM", "Hertz"])
+def test_q2_full_steps_reach_the_tolerance_within_six_iterations(case):
+    """Q2 (first part, met): once the sets stop changing and the line search takes full steps, the residual reaches
+    the tolerance in <= 6 iterations, in every step of these runs. The registered order >= 1.8 over residual
+    triples above 1e3 x the tolerance is not met on these runs (smallest 1.655, at P_f, CM and Hertz steps): the
+    mortar integrals are only piecewise smooth where a master end crosses a slave end, which P_f's coincident
+    footprints and the curved rigid masters' vertices do; see the post hoc test below."""
+    runs = {"P_f": lambda: solve_finite_strain_contact_2d([pf_step(s) for s in np.linspace(1.0, 0.6, 11)[1:]]),
+            "R1": lambda: solve_finite_strain_frictional_contact_2d(r1_steps()[0], friction_coefficient=MU),
+            "P_s": lambda: solve_finite_strain_frictional_contact_2d(ps_steps()[0], friction_coefficient=MU),
+            "CM": lambda: solve_finite_strain_frictional_contact_2d(cm_steps(1.0), friction_coefficient=MU),
+            "Hertz": lambda: solve_finite_strain_contact_2d(hertz_steps(1.0))}
+    for st in runs[case]().steps:
+        iterations, _ = _q2_tail(st)
+        assert iterations <= 6
+        assert st.residual_history[-1] <= C.NEWTON_TOLERANCE or st.stopped_at_floor
+
+
+def test_q2_post_hoc_order_without_end_crossings():
+    """Q2, post hoc: P_f's pair with the lower block 1.3 wide (the slave footprint inside the master, no end
+    crossing), pressed by 0.3 in 10 steps: every residual triple above 1e3 x the tolerance has order >= 1.8, and the
+    full-step tail is <= 6 iterations."""
+    m = rectangle_mesh(1.3, 0.5, 7, 3)
+    lower = Mesh(m.nodes + np.array([-0.15, 0.0]), m.triangles, m.boundary, m.boundary_edges)
+    upper = _block(0.5, 0.5, 4, 3)
+
+    def step(d):
+        fl = {(int(i), 1): 0.0 for i in lower.boundary["bottom"]}
+        fu = {(int(i), 1): -d for i in upper.boundary["top"]}
+        for fixed, mesh in ((fl, lower), (fu, upper)):
+            for tag in ("left", "right"):
+                fixed.update({(int(i), 0): 0.0 for i in mesh.boundary[tag]})
+        bodies = [ElasticBody2D(lower, youngs_modulus=1e6, poisson_ratio=0.3, prescribed_displacement=fl),
+                  ElasticBody2D(upper, youngs_modulus=3e6, poisson_ratio=0.45, prescribed_displacement=fu)]
+        return ContactLoadStep2D(bodies, [ContactPair2D((1, "bottom"), (0, "top"))])
+
+    result = solve_finite_strain_contact_2d([step(d) for d in np.linspace(0.0, 0.3, 11)[1:]])
+    count = 0
+    for st in result.steps:
+        check_step(st)
+        iterations, orders = _q2_tail(st)
+        assert iterations <= 6
+        assert all(o >= 1.8 for o in orders), orders
+        count += len(orders)
+    assert count >= 10
