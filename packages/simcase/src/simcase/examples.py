@@ -341,10 +341,11 @@ from .participating_radiation2d_examples import (PARTICIPATING_FIBROUS_INSULATIO
                                                  PARTICIPATING_GAS_SLAB)
 EXAMPLES.update(participating_gas_slab=PARTICIPATING_GAS_SLAB, participating_furnace_square=PARTICIPATING_FURNACE_SQUARE,
                 participating_fibrous_insulation=PARTICIPATING_FIBROUS_INSULATION)
-from .acoustics_thermoviscous2d_examples import (POROUS_LINED_DUCT, THERMOVISCOUS_MICROPHONE_GAP,
-                                                 THERMOVISCOUS_RESONATOR, THERMOVISCOUS_SLIT)
+from .acoustics_thermoviscous2d_examples import (PERFORATED_ABSORBER, PERFORATED_LINED_DUCT, POROUS_LINED_DUCT,
+                                                 THERMOVISCOUS_MICROPHONE_GAP, THERMOVISCOUS_RESONATOR, THERMOVISCOUS_SLIT)
 EXAMPLES.update(thermoviscous_slit=THERMOVISCOUS_SLIT, thermoviscous_resonator=THERMOVISCOUS_RESONATOR,
-                thermoviscous_microphone_gap=THERMOVISCOUS_MICROPHONE_GAP, porous_lined_duct=POROUS_LINED_DUCT)
+                thermoviscous_microphone_gap=THERMOVISCOUS_MICROPHONE_GAP, porous_lined_duct=POROUS_LINED_DUCT,
+                perforated_absorber=PERFORATED_ABSORBER, perforated_lined_duct=PERFORATED_LINED_DUCT)
 from .fsi2d_examples import FSI_FLAP_STARTUP, FSI_FLAP_STEADY
 EXAMPLES.update(fsi_flap_steady=FSI_FLAP_STEADY, fsi_flap_startup=FSI_FLAP_STARTUP)
 from .richards2d_examples import RICHARDS_RAIN_DITCH
