@@ -94,3 +94,40 @@ def test_2_no_warning_below_onset_or_when_heated_from_above():
     _m, from_above = cases.cavity(16, 1e4, hot="top")
     for result in (below_onset, from_above):
         assert not any(w.startswith("at rest above onset") for w in result.warnings), result.warnings
+
+
+# ---------------------------------------------------------------------------------- 5. small items
+
+@pytest.mark.parametrize("extra, name", [(dict(inward_heat_flux=5.0), "inward_heat_flux"),
+                                          (dict(convection=(1.0, 2.0)), "convection"),
+                                          (dict(traction=[(0.0, 0.0)]), "traction")])
+def test_5_a_value_in_place_of_a_tag_map_is_a_value_error_naming_it(extra, name):
+    with pytest.raises(ValueError, match=rf"{name} must map boundary tags"):
+        cases.cavity(8, 1e3, **extra)
+
+
+@pytest.mark.parametrize("extra, pair", [
+    (dict(inward_heat_flux={"left": 1.0}), "prescribed_temperature and inward_heat_flux"),
+    (dict(convection={"right": (1.0, 0.0)}), "prescribed_temperature and convection"),
+    (dict(traction={"top": (0.0, 0.0)}), "prescribed_velocity and traction")])
+def test_5_a_tag_with_two_conditions_is_refused(extra, pair):
+    with pytest.raises(ValueError, match=rf"in both {pair}"):
+        cases.cavity(8, 1e3, **extra)
+
+
+def test_5_an_isothermal_fluid_at_rest_converges_at_once():
+    # all walls 293.15 K with T_ref 300: the buoyancy is uniform and the pressure holds it; it failed before the
+    # conduction start (item 3)
+    _m, result = cases.cavity(16, 1e4, prescribed_temperature={"left": 293.15, "right": 293.15},
+                              reference_temperature=300.0)
+    assert len(result.continuation) == 1 and result.continuation[0][3]
+    assert np.abs(result.velocity).max() < 1e-9
+
+
+def test_5_the_balance_of_an_isothermal_through_flow_is_round_off():
+    # the net enthalpy flow is round-off, the gross flow is not: the balance was 1.0 (round-off over round-off)
+    result = solve_buoyant_flow(_channel(), prescribed_velocity={"top": (0.0, 0.0), "bottom": (0.0, 0.0),
+                                                                 "left": _parabola(1.0)},
+                                **{**COMMON, "prescribed_temperature": {"left": 1.0}})
+    print(f"5: balance {result.relative_energy_balance:.1e}")
+    assert result.relative_energy_balance < 1e-10
