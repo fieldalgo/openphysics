@@ -218,6 +218,7 @@ class Model:
             if not len(slides[-1]):
                 raise ValueError(f"sliding_boundary tag {tag!r} is not on the exterior boundary of the gap")
         slid = np.concatenate([*slides, np.zeros((0, 6), dtype=int)]).astype(int)
+        self.slides = len(slid) > 0
         grounded = np.unique(self.ground_faces)
         if np.any(np.isin(grounded, self.surface)):
             raise ValueError("the ground must not touch the solid")
