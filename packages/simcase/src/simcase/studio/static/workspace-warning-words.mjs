@@ -70,7 +70,7 @@ export const KOREAN=Object.freeze({
  "W-LOW-MACH":"유동의 마하수가 낮음(0.2 미만). 저마하 보정이 없는 이 기법의 압력 오차는 마하수가 낮을수록 커짐.",
  "W-MAGNITUDE":"값이 물리량의 타당 범위를 벗어남.",
  "W-MESH-CHANGE":"두 메시 사이에서 결과가 크게 달라짐: 메시가 옳다고 확인되지 않음.",
- "W-MESH-INPUT-UNUSED":"문서에 효과가 없는 메시 입력이 있음: 읽는 물리가 없는 mesh.grading, 또는 메시하지 않는 빈 곳이나 선분의 element_size.",
+ "W-MESH-INPUT-UNUSED":"문서에 효과가 없는 메시 입력이 있음: 읽는 물리가 없는 mesh.grading, 또는 선분이나 메시하는 영역과 닿지 않는 빈 곳의 element_size.",
  "W-MESH-SLIVERS":"정렬된 고리로 표본화한 원통 옆면 곁의 사면체 중 가장 작은 이면각이 15도보다 작은 것이 있음(meshloom이 남김): 그 근처의 해가 덜 정확함.",
  "W-MESHER-MISSING":"3D 구성 요소의 메시에 필요한 meshloom이 설치되어 있지 않음.",
  "W-MHD-ENGINE":"자기장 속 액체금속 해석기의 그 밖의 경고.",
