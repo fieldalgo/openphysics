@@ -61,6 +61,7 @@ s["energy_balance"]["relative_energy_balance"]
 | `element_order` | 1 또는 2(기본 2: P2 온도, Taylor–Hood 유동) |
 | `stabilization` | `supg`(기본) 또는 `none` |
 
+메시 변을 공유하는 이름은 그 변에 같은 속도를 주어야 하며, 속도를 지정한 변의 견인력은 거부합니다.
 `flow.prescribed_velocity`도 `flow.traction`도 없는 유체 면은 미끄럼 없는 벽이고, 유체–고체 경계면은 언제나 미끄럼이
 없습니다(이름 `interface`는 예약). 열 조건이 없는 바깥 면은 단열입니다. 유동의 모서리 규칙은 유동 종류의 것입니다
 (꼭짓점이 모두 벽에 있는 유체 요소는 나누고, 2D에서 벽 옆의 입구 변은 지정한 유량을 나릅니다).

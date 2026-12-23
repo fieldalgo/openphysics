@@ -64,6 +64,7 @@ one solid region.
 | `element_order` | 1 or 2 (default 2: P2 temperature, Taylor–Hood flow) |
 | `stabilization` | `supg` (default) or `none` |
 
+Names that share mesh edges must give them the same velocity, and a traction on edges with a prescribed velocity is refused.
 Every fluid face without a `flow.prescribed_velocity` or a `flow.traction` is a no-slip wall; the fluid–solid
 interface is always no-slip (the name `interface` is reserved). Every outer face without a heat condition is
 insulated. The flow's corner rule is the flow kinds' (a fluid element with all its vertices on walls is split;

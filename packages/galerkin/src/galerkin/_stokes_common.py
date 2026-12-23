@@ -21,7 +21,7 @@ from .core.triangles import triangle_geometry
 from .mesh import Mesh
 from ._saddle_point import refusal, unresolved
 from ._public import refuse_text
-from ._shared_edges import refuse_shared_edges
+from ._shared_edges import refuse_dropped, refuse_shared_edges
 
 _EDGE_POINTS, _EDGE_WEIGHTS = np.polynomial.legendre.leggauss(5)
 _EDGE_POINTS, _EDGE_WEIGHTS = (_EDGE_POINTS + 1) / 2, _EDGE_WEIGHTS / 2
@@ -116,6 +116,7 @@ class Stokes:
         self.fixed = self._dirichlet(prescribed)
         self.traction = self._traction_tags(traction)
         refuse_shared_edges(lambda tag: self.traction[tag][0], "traction", tuple(self.traction))
+        refuse_dropped(lambda tag: self.tag_edges(tag, "boundary"), "traction", tuple(self.traction), "prescribed_velocity", tuple(prescribed or ()))
         self._assemble(force)
 
     # boundary -------------------------------------------------------------------------------
