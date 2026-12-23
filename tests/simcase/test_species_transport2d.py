@@ -624,3 +624,13 @@ def test_review_a_surface_reaction_enthalpy_is_refused_by_name():
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data).validate()
     assert error.value.path == "physics.s.surface_reactions.top[0].reaction_enthalpy"
+
+
+def test_review_a_surface_reaction_is_element_checked():
+    data = base(surface_reactions={"top": [{"stoichiometry": {"A": -1, "B": 1}, "forward_rate_constant": "1e-6 m/s"}]})
+    for nm, count in zip("ABC", (1, 2, 1)):
+        data["physics"]["s"]["species"][nm]["elements"] = {"X": count}
+    with pytest.raises(DocumentError) as error:
+        Document.from_dict(data).validate()
+    assert error.value.path == "physics.s.surface_reactions.top[0].stoichiometry"
+    assert "does not conserve the elements" in str(error.value)
