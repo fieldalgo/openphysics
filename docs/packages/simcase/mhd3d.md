@@ -155,9 +155,31 @@ one; symmetry sides opposite each other; a missing or non-positive property; `in
 
 ## Validation
 
-**Not judged yet.** The comparison of the default grid with an independent finite volume solver (Hartmann numbers 20 to 100) and of the
-quarter with the full duct is registered and has not been run. The default tests compare the document with a hand-written engine call
-(equal in every bit) and, in a uniform field at Hartmann numbers 20 and 50, with `flow.mhd_duct2d` (within 3e-3 in the gradient).
+Registered before the kind was written, except the change of the key `magnet_end`, which was recorded before any document ran. The reference
+R2x is a finite volume solver of our own that shares no code with the engine; its own error was published before the comparison. One author
+wrote all three. **There is no comparison with an experiment.** Every gate is met.
+
+| Gate | Check | Measured | Limit |
+| --- | --- | --- | --- |
+| K1 | Both examples against hand-written engine calls on the same mesh | equal in every bit | equal |
+| K2 | **Default grid**, quarter duct leaving a magnet (1 to 0.01 of the field, L = 2.2 H), Ha 20, 50 and 100, walls insulating and c = 0.1, against R2x: pressure drop; 3D part | ≤ 8.5e-5; ≤ 1.0e-3 | 1e-2; 5e-2 |
+| K3 | A field that no study of the engine used: entering a magnet (0.2 to 1, L = 1.25 H), Ha 30, duct twice as wide, c = 0.05 on two walls: pressure drop; 3D part | 9.0e-5; 3.8e-4 | 1e-2; 5e-2 |
+| K4 | Quarter against full duct at Ha 10, by document: pressure drop, 3D part and powers | ≤ 1.6e-4 | 5e-3 |
+| K5 | Uniform field, Ha 20 and 50, against `flow.mhd_duct2d`: pressure gradient | 3.5e-4, 5.1e-5 | 3e-3 |
+| K6, K10 | Refusals and warnings, among them the wrong electric conditions on symmetry sides | 36 refusals before the solve | as listed |
+| K7 | The duct turned, five ways | 2.1e-13 | 1e-9 |
+| K8 | The flow rate reversed, without inertia | 0 | 1e-9 |
+| K9 | The same document in other units | ≤ 1e-12 | 1e-12 |
+| K11 | Estimated over measured peak memory in K2 and K3 | 1.3 to 1.6 | 1 to 2 |
+| K12 | Saved, repeated, and repeated in a new process | equal but for the times | equal |
+| K13 | Balances: charge; power | ≤ 7.0e-14; ≤ 5.0e-12 | 1e-10; 1e-8 |
+
+R2x's own uncertainty is up to 2.9e-3 in the pressure drop (Ha 100, insulating walls) and 9e-4 in the 3D part, so **agreement closer than
+that says nothing more**. In K2 to K4 without inertia only.
+
+Of eight registered faults five fail the gate named for them or are refused by the engine. Three do not, because the pressure drop hardly feels them: the
+wrong sign of the field's part along the flow, the upstream field at both ends, and the two end profiles exchanged. Direct tests catch
+these: the divergence and curl of the field, and K1.
 
 ## Limits
 

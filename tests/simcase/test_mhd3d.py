@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """``flow.mhd3d``: the document against the engine, the duct solver and itself. The names K1 to K14 are the registered
 checks; those against the finite volume reference (K2, K3), the quarter against the full duct (K4) and the memory (K11)
-take minutes and are run by hand (docs/packages/simcase/mhd3d.md#validation)."""
+take minutes and were run by hand (docs/packages/simcase/mhd3d.md#validation)."""
 import copy
 import json
 import os
