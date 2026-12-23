@@ -918,6 +918,23 @@ def test_an_initial_result_of_other_fluid_regions_is_refused():
     assert again.time[0] == 0.02
 
 
+
+def test_instants_at_a_level_are_uniform_to_their_rounding():
+    # np.linspace(600, 660, 601) was refused as non-uniform: its steps differ by 1.1e-12 of the step (0.78 eps 660 s),
+    # above the 1e-12 relative allowed. The same holds for np.linspace(600, 600.6, 7), used here; steps may now also
+    # differ by 4 eps max|t|, in the restart check too. A grid that is not uniform is still refused
+    mesh = cases.square(4, width=AIR_SIDE, height=AIR_SIDE)
+    data = dict(initial_temperature=300.0, prescribed_temperature={"left": 310.0, "right": 300.0}, **AIR)
+    whole = solve_transient_buoyant_flow(mesh, time=np.linspace(600.0, 600.6, 7), **data)
+    first = solve_transient_buoyant_flow(mesh, time=np.linspace(600.0, 600.3, 4), **data)
+    data.pop("initial_temperature")
+    second = solve_transient_buoyant_flow(mesh, time=np.linspace(600.3, 600.6, 4), initial=first, **data)
+    assert tc.relative(second.temperature[-1], whole.temperature[-1]) <= 1e-12
+    assert tc.relative(second.velocity[-1], whole.velocity[-1]) <= 1e-12
+    with pytest.raises(ValueError, match="uniformly spaced"):
+        solve_transient_buoyant_flow(mesh, time=np.array([600.0, 600.1, 600.2 + 1e-9]), initial_temperature=300.0,
+                                     **data)
+
 # ------------------------------------------------------------------------------------------------- warnings over the run
 
 def test_the_temperature_warnings_keep_their_largest_over_the_steps():

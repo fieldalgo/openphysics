@@ -48,6 +48,7 @@ __all__ = ["TransientBuoyantFlowConvergenceError", "TransientBuoyantFlowResult",
 TOLERANCE = 1e-10                 # normalized residual, as galerkin.buoyant_flow and galerkin.transient_navier_stokes
 NEWTON_STEPS = _flow.NEWTON_STEPS   # Newton solves per time step, at most (at least one is always taken)
 MATCH = 1e-12                     # equal temperatures of a dof named by two tags, relative
+SPACING_EPS = 4.0                 # steps may also differ by SPACING_EPS eps max|t|: the rounding of the instants
 CONTINUE = 1e-12                  # a continued run's first instant and step against the earlier run's, relative to dt
 HEAT_DEFECT = 1e-3                # relative_heat_defect above this at some step: warned
 JUMP_RATIO = 4.0                  # a step's input change over the previous step's above this is checked for a jump
@@ -454,7 +455,8 @@ def solve_transient_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_v
         evaluated at the new time level (constants are constant in time).
     prescribed_temperature: {tag: K or a callback (x, y, t)} or {dof index: K}, evaluated at the new time level.
     heat_source_density: W/m^3, a scalar, {region: value} or a callback (points (Q, 2), t) -> (Q,).
-    time: (S+1,) instants in s, strictly increasing and uniformly spaced (1e-12 relative), S >= 1.
+    time: (S+1,) instants in s, strictly increasing and uniformly spaced (1e-12 relative, or to 4 eps max|t|, the
+        rounding of instants such as np.linspace(600, 660, 601)), S >= 1.
     initial_temperature: K, a scalar, an (N + E,) array at the P2 dofs of mesh (as the result's temperature) or a
         callback (x, y) -> (...,); initial_velocity: None (rest), an (n_f + e_f, 2) array at the fluid_mesh's P2
         dofs (as the result's velocity) or a callback (x, y) -> (..., 2). Both are used as given, the prescribed dofs
@@ -521,7 +523,7 @@ def solve_transient_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_v
     tolerance = finite_scalar(newton_tolerance, "newton_tolerance")
     if not 0 < tolerance < 1:
         raise ValueError("newton_tolerance must be in (0, 1)")
-    t, dt = _flow.times(time)
+    t, dt = _times(time)
     t_ref = finite_scalar(reference_temperature, "reference_temperature")
     g = vector2(gravitational_acceleration, "gravitational_acceleration")
     prescribed_temperature = {} if prescribed_temperature is None else prescribed_temperature
@@ -617,6 +619,24 @@ class _Jumps:
 
 
 
+def _times(time):
+    """(t, dt) as galerkin.transient_navier_stokes' check, the steps equal to 1e-12 relative or to
+    SPACING_EPS eps max|t|: np.linspace(600, 660, 601) has steps that differ by 1.1e-12 of the step (0.78 eps 660 s),
+    the rounding of instants stored at that level."""
+    try:
+        return _flow.times(time)
+    except ValueError as error:
+        if "uniformly spaced" not in str(error):
+            raise
+        t = np.asarray(time, dtype=float)
+        steps = np.diff(t)
+        if np.max(np.abs(steps - steps[0])) > max(_flow.UNIFORM * steps[0],
+                                                   SPACING_EPS * np.finfo(float).eps * float(np.max(np.abs(t)))):
+            raise ValueError("time must be uniformly spaced (to 1e-12 relative, or to the rounding of its instants, "
+                             f"{SPACING_EPS:g} eps max|t|): BDF2 here has a fixed step") from None
+        return t, float(steps[0])
+
+
 # -- the initial state and the probes --------------------------------------------------------------
 
 def _same_mesh(result, mesh):
@@ -662,7 +682,8 @@ def _initial_state(system, mesh, t, dt, initial, initial_temperature, initial_ve
         before = np.asarray(initial.time, dtype=float)
         if len(steps) < 2 or steps[-2] != len(before) - 2 or steps[-1] != len(before) - 1:
             raise ValueError("initial must hold its last two levels")
-        if abs(t[0] - before[-1]) > CONTINUE * dt or abs(float(initial.time_step) - dt) > CONTINUE * dt:
+        slack = CONTINUE * dt + SPACING_EPS * np.finfo(float).eps * max(abs(float(t[0])), abs(float(before[-1])))
+        if abs(t[0] - before[-1]) > slack or abs(float(initial.time_step) - dt) > slack:
             raise ValueError(f"initial is a TransientBuoyantFlowResult that ends at t = {before[-1]:.12g} s with the "
                              f"step {float(initial.time_step):.12g} s: time must start there with the same step (BDF2 "
                              "continues from its last two levels)")
