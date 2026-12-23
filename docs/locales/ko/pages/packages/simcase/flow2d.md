@@ -127,7 +127,7 @@ Re = ρUL/μ를 직접 확인하세요.
 `prescribed_velocity`의 이름은 상수 벡터 대신 경계를 따라 바뀌는 분포를 가질 수 있습니다. 받는 문서는 `flow.stokes2d`,
 `flow.navier_stokes2d`, [`flow.transient_navier_stokes2d`](transient_flow.md), [`fsi.steady2d`와 `fsi.transient2d`](fsi2d.md),
 그리고 [`thermal.conjugate2d`](conjugate_heat.md), [`thermal.buoyant2d`](buoyant_flow.md),
-[`species.transport2d`](species_transport2d.md)의 `flow` 블록입니다. 3D 문서는 상수만 받습니다.
+[`thermal.transient_buoyant2d`](transient_buoyant_flow.md)(시간에 대해 일정), [`species.transport2d`](species_transport2d.md)의 `flow` 블록입니다. 3D 문서는 상수만 받습니다.
 
 ```json
 "left": {"profile": "fully_developed", "mean_velocity": ["0.2 m/s", "0 m/s"]}
