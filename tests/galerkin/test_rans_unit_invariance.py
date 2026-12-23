@@ -21,6 +21,7 @@ p/k 3.9e-9 when measured for the registration); the k-runs stop below 1e-10 and 
 bound below, 1e-7, is a regression limit, not the registered criterion: before the fix the differences were
 1e-2 to 1.
 """
+import functools
 import numpy as np
 import pytest
 
@@ -48,9 +49,10 @@ def _relative(result, base, density):
                 pressure=rel(result.pressure / density, base.pressure))
 
 
-@pytest.fixture(scope="module")
-def m1():
-    return {k: _solve(1, k) for k in (1.0, 1e-4, 1e4, 998.0, 1.2)}
+@functools.lru_cache(maxsize=None)
+def m1(density):
+    """The solve on the first level at a density, made once; the tests only read it."""
+    return _solve(1, density)
 
 
 def test_u0_penalty_momentum_rows_scale_with_density():
@@ -71,8 +73,8 @@ def test_u0_penalty_momentum_rows_scale_with_density():
 
 @pytest.mark.slow
 @pytest.mark.parametrize("density", [1e-4, 1e4], ids=["k=1e-4", "k=1e4"])
-def test_u1_mass_unit(m1, density, record_property):
-    diffs = _relative(m1[density], m1[1.0], density)
+def test_u1_mass_unit(density, record_property):
+    diffs = _relative(m1(density), m1(1.0), density)
     record_property("relative_differences", diffs)
     record_property("registered_met", all(v <= REGISTERED for v in diffs.values()))
     assert all(v <= REGRESSION for v in diffs.values()), diffs
@@ -80,8 +82,8 @@ def test_u1_mass_unit(m1, density, record_property):
 
 @pytest.mark.slow
 @pytest.mark.parametrize("density", [1e-3, 1e3, 2.0 ** -10, 2.0 ** 10], ids=["k=1e-3", "k=1e3", "k=2^-10", "k=2^10"])
-def test_u1_mass_unit_more_scales(m1, density, record_property):
-    diffs = _relative(_solve(1, density), m1[1.0], density)
+def test_u1_mass_unit_more_scales(density, record_property):
+    diffs = _relative(_solve(1, density), m1(1.0), density)
     record_property("relative_differences", diffs)
     record_property("registered_met", all(v <= REGISTERED for v in diffs.values()))
     assert all(v <= REGRESSION for v in diffs.values()), diffs
@@ -89,8 +91,8 @@ def test_u1_mass_unit_more_scales(m1, density, record_property):
 
 @pytest.mark.slow
 @pytest.mark.parametrize("density", [998.0, 1.2], ids=["water", "air"])
-def test_u4_real_density(m1, density, record_property):
-    diffs = _relative(m1[density], m1[1.0], density)
+def test_u4_real_density(density, record_property):
+    diffs = _relative(m1(density), m1(1.0), density)
     record_property("relative_differences", diffs)
     record_property("registered_met", all(v <= REGISTERED for v in diffs.values()))
     assert all(v <= REGRESSION for v in diffs.values()), diffs

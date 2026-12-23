@@ -69,6 +69,13 @@
    "split": false,
    "why": "five of its six tests use one turbulent plate solve (module fixture plates, about 10 min)"
   },
+  "tests/galerkin/test_rans_unit_invariance.py": {
+   "split": true,
+   "why": "the tests compare with one shared solve at density 1, about as long as their own; every other solve belongs to one test",
+   "shares": [
+    "cache test_rans_unit_invariance.py:m1"
+   ]
+  },
   "tests/galerkin/test_stokes3d.py": {
    "split": true,
    "why": "only the n = 16 solve with one viscosity is shared (largest_manufactured); the duct, the two-viscosity case and the smaller levels solve their own",
