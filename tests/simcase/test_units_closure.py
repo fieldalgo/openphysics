@@ -218,7 +218,9 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               # (per unit mass per depth, a scale without a meaning)
               "curve_stable", "curve_unstable_modes", "mode_shape",
               # flow.richards2d: 0 flux, 1 ponded, -1 limited at an atmospheric node
-              "atmospheric_state"}
+              "atmospheric_state",
+              "interface_lower_faces", "interface_upper_faces",      # mechanics.cohesive3d: its six-node faces
+              "interface_axes"}                              # and the unit vectors of its local frames
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 #: minutes of solving, with the types and layouts of transient_channel_startup.json and transient_duct_startup3d.json
