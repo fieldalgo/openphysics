@@ -43,7 +43,8 @@ state.displacement                                    # (2, N + E, 2) m
 - **Curve:** pseudo-arc-length steps from V = 0. Pull-in is the first maximum of V, located by root finding on the
   slope along the arc. A requested voltage is found on the curve before that maximum, never by a jump.
 - **Stability:** a state is stable when two things hold, and the usable limit is where the first of them fails:
-  - no surface motion that the mesh resolves (wavelengths of two or more of its longest surface edges) has a negative
+  - no surface motion that the mesh resolves (wavelengths of at least twice the longest edge
+    of the elements at the surface, on both of its sides, `longest_surface_element_edge`) has a negative
     eigenvalue of the solid's tangent stiffness, with field and gap condensed (`resolved_unstable_modes`). They are
     counted, not searched for: the solid's interior by a symmetric factorization, its surface by all eigenvalues of
     the dense condensed stiffness;
@@ -134,8 +135,13 @@ before the code; the reference is a differential equation per wavelength, withou
 | R4, g/H = 0.5, 0.7, 1.5, 2 g wide, 8 cells, against the equation for that width | ± 0.002, 0.005, 0.005 | below 1e-5, 2e-5, below 1e-5 | met |
 | R6, curve, voltage maximum and pull-in limit before and after this change, 8 models | 1e-9 | identical | met |
 | R7, gaps of 1e-9, 1e-3 and 1e3 m | 1e-9 | limit 2e-15, limit of all mesh motions 3e-11 | met |
-| R8, added time of a run, clamped beam and g = H layer | ≤ 10 % | beam 4 to 9 %, layer 11 to 20 % | **registered, not met** for the layer |
+| R12, after an independent review: a solid eight times finer or coarser than the gap, 1 to 4 layers in the solid, a mesh on which the search had failed | none; post hoc | g = H: 0.5 % low at worst (0.867), most meshes exact; g/H = 0.55 to 0.65: at most 0.44 % high | recorded |
+| R8, added time of a run, clamped beam and g = H layer | ≤ 10 % | beams 3 to 11 %, layer 8 to 20 %, by run | **registered, not met** |
 | R9, seven faults | each caught | each caught, one only after a harder mesh was put into the test | met |
+
+R12: resolution was first judged by the edges on the surface alone; with a coarse gap behind a fine surface that gave 0.836, so the
+elements on both sides count now. **Too high** remains possible where long ripples decide and the mesh is coarse: without any resolved
+ripple the limit is at most 0.5 % too high in a uniform state (g/H about 0.6), by the equation per wavelength.
 
 R8: a rippling layer takes longer because the limit over all motions of the mesh is located as well.
 
@@ -152,7 +158,7 @@ Tests: `tests/galerkin/test_electrostatic_actuation.py`, fast and slow parts.
   the same state.
 - **What the ripple limit does not cover.** It was checked against an independent reference in uniform states only, not in bent ones.
   Points within two surface edges of a corner of more than 30° are left out, because the field or the stress is singular there
-  (`surface_edges_near_corners`). One longest edge counts for the whole surface: on a graded surface, waves between two fine and two
+  (`surface_edges_near_corners`). One longest edge counts for the whole surface: on a graded mesh, waves between two fine and two
   coarse edges are judged by neither part. The model has no surface tension, which would select a wavelength in reality.
 - Between the mesh's own limit and the usable one, the discrete equations are already unstable to motions of single elements. The
   curve follows the smooth equilibrium there.
