@@ -277,6 +277,10 @@ def test_a_separated_part_may_rest_on_the_other_one():
     with pytest.raises(CohesiveConvergenceError, match="separates") as caught:
         pull_two_blocks([-1e-6, 1e-6], sides, damage=1.0)
     assert caught.value.separated and caught.value.step_index == 1
+    for steps, held in (([1e-6], sides), ([1e-6], []), ([-1e-6], [])):    # lifted at once; pressed, but free to slide
+        with pytest.raises(CohesiveConvergenceError, match="separates") as caught:
+            pull_two_blocks(steps, held, damage=1.0)
+        assert caught.value.separated and caught.value.step_index == 0
 
 
 # ------------------------------------------------------------------------------------------- a small DCB
