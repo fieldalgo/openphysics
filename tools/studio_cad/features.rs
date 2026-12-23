@@ -1994,10 +1994,15 @@ impl Features {
                 return Err(Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")
                     .with_params(json!({"reason":"contact","bodies":[ids[c.a], ids[c.b]]})));
             }
-            let refuse = |face: String, cause: Option<&str>| {
+            let refuse = |face: String, cause: Option<&str>, off: Option<plc::OffSurface>| {
                 let mut params = json!({"reason":"surface","face":face});
                 if let Some(cause) = cause {
                     params["cause"] = json!(cause);
+                }
+                // cause off_surface: how far the edge's sample lies off the face, and the edge's faces
+                if let Some(off) = off {
+                    params["distance_mm"] = json!(off.distance);
+                    params["edge_faces"] = json!(off.edge_faces.iter().map(|&(k, f)| name(k, f)).collect::<Vec<_>>());
                 }
                 Error::coded("CAD_MESH_UNSUPPORTED", format!("The worker cannot sample face {face} for meshing.")).with_params(params)
             };
@@ -2010,7 +2015,7 @@ impl Features {
                     reply["plc"] = built;
                     Ok(reply)
                 }
-                Err(plc::Unsampled(k, face, cause)) => Err(refuse(name(k, face), cause)),
+                Err(plc::Unsampled(k, face, cause, off)) => Err(refuse(name(k, face), cause, off)),
             };
         }
         // The display meshes, one per body, made at once on up to as many threads as the machine has

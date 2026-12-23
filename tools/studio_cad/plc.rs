@@ -18,7 +18,7 @@ use solidcraft_kernel as kernel;
 
 #[path = "sample.rs"]
 mod sample;
-pub use sample::{Sizing, Unsampled};
+pub use sample::{OffSurface, Sizing, Unsampled};
 
 /// A `--plc` request (section 8): the run's target size and, optionally, the curve tolerance.
 #[derive(Clone, Copy, Debug, PartialEq)]
