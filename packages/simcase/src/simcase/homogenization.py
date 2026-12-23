@@ -27,6 +27,7 @@ leave the tied field discontinuous between neighbouring cells). See docs/package
 
 from __future__ import annotations
 
+import copy
 import time
 
 import numpy as np
@@ -357,14 +358,47 @@ def thermal_arguments(doc, region_materials) -> dict:
 # ----------------------------------------------------------------------------- the run
 
 def run_homogenization(doc, verbose=True):
-    from galerkin.homogenization import (homogenize_conductivity, homogenize_elasticity,
-                                         homogenize_elasticity_and_expansion)
     doc.validate()
     doc = doc.copy()
     doc.validate()
-    _name, _p, path, kind = _entry(doc)
     t0 = time.perf_counter()
     mesh, region_materials, route, _built = _build(doc)
+    return _solve(doc, mesh, region_materials, route, t0, verbose)
+
+
+def _accepted(document, mesh, name):
+    """``(a validated copy, the mesh, {region: material}, route, built)`` of a 3D document on an existing mesh."""
+    from .schema import Document
+    doc = document if isinstance(document, Document) else Document.from_dict(copy.deepcopy(document))
+    doc.validate()
+    kind = doc.sole_physics()[1].get("type")
+    if kind not in (ELASTIC_3D, HEAT_3D):
+        raise DocumentError(f"{name} takes a {ELASTIC_3D} or {HEAT_3D} document", path="physics", code="E-CONTRACT")
+    doc = doc.copy()
+    doc.validate()
+    mesh, route, built = t3._accept(doc, mesh)
+    return doc, mesh, t3._region_materials(doc, mesh), route, built
+
+
+def solve_homogenization3d(doc, mesh, verbose=True):
+    """Homogenize a 3D cell document on an existing mesh of its component (``build_thermal3d_mesh``'s result for the
+    document, or its ``mesh3d_from_arrays`` read-back): ``simcase.run``'s result, bit for bit."""
+    doc, mesh, region_materials, route, built = _accepted(doc, mesh, "solve_homogenization3d")
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    return _solve(doc, mesh, region_materials, route, time.perf_counter(), verbose)
+
+
+def check_homogenization3d(document, mesh) -> int:
+    """Refuse a 3D cell document on a mesh as ``run`` refuses it before the solve: a cell that is not filled, whose
+    faces do not match, or that is too large. The solver unknowns of the full cell; nothing is solved."""
+    doc, mesh, _region_materials, _route, _built = _accepted(document, mesh, "check_homogenization3d")
+    return len(cell_mesh(doc, mesh).nodes) * (3 if is_elastic(_entry(doc)[3]) else 1)
+
+
+def _solve(doc, mesh, region_materials, route, t0, verbose):
+    from galerkin.homogenization import (homogenize_conductivity, homogenize_elasticity,
+                                         homogenize_elasticity_and_expansion)
+    _name, _p, path, kind = _entry(doc)
     mesh = cell_mesh(doc, mesh)
     kwargs, thermal = solver_arguments(doc, region_materials), thermal_arguments(doc, region_materials)
     t_mesh = time.perf_counter() - t0
