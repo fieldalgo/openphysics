@@ -13,6 +13,7 @@
 //      hot side of the cooler and a run in time give a reason and no number;
 //  S6  a document with a duplicate key is refused in the reader's words and the model that was open stays;
 //  S7  Cancel during a solve says so within 2 s, keeps no run, and Run works again;
+//  S8  a run's warning is on its page unopened, its notices are folded with their number, both as `simcase run` gives them;
 //  S9  a start temperature outside a table written as kelvin is refused with the hint, and its tree row is marked; a
 //      current with no steady state ends in the solver's words;
 //  S10 an edited current keeps its unit, runs, and Undo restores it; a value without a unit is refused beside its field;
@@ -174,6 +175,27 @@ for (const [name, document] of Object.entries(text)) {
   const end = await page.innerText('#mp-messages');
   record('S9', said.includes('"25 degC"') && said.includes('not extrapolated') && marked === 1 && off === 1 && /no steady state was found/.test(end) && /ower the current/.test(end) && !errors.length,
     {said, marked, off, end, errors, shown: said.trim().slice(0, 160)});
+  await page.close();
+}
+{
+  // a conductivity outside its usual range: the warning is on the page without opening anything, the notices are folded
+  const strange = JSON.parse(text.contact_cooling), missing = [];
+  strange.materials.copper.thermal_conductivity = '1e6 W/(m K)';
+  const want = (await commandLine('strange', JSON.stringify(strange))).diagnostics, told = kind => want.filter(d => d.severity === kind);
+  const {page, errors} = await start('strange', JSON.stringify(strange));
+  await run(page);
+  const lines = await page.locator('[data-run-warnings] li').allInnerTexts();
+  if (lines.length !== told('warning').length || !lines.length || !(await page.locator('[data-run-warnings] li').first().isVisible())) missing.push(['warnings', lines]);
+  for (const d of told('warning')) if (!lines.some(l => l.includes(d.code) && l.includes(d.path) && l.includes(d.message))) missing.push(d);
+  const fold = page.locator('#m3-te-notices');
+  if (!(await fold.locator('summary').innerText()).includes(`(${told('info').length})`) || await fold.locator('li').first().isVisible()) missing.push('the notices are not folded');
+  await fold.locator('summary').click();
+  const notices = await fold.locator('li').allInnerTexts();
+  if (notices.length !== told('info').length || !told('info').every((d, k) => notices[k] === `${d.code} · ${d.path}: ${d.message}`)) missing.push(['notices', notices]);
+  await page.selectOption('#cad-language', 'ko');
+  await page.waitForFunction(() => document.querySelector('[data-run-warnings]')?.innerText.includes('이 실행의 경고'), null, {timeout: 5000}).catch(() => missing.push('the warning stays English on the Korean page'));
+  await page.screenshot({path: join(out, 'warnings.png')});
+  record('S8', !missing.length && !errors.length, {missing, errors, shown: lines[0]});
   await page.close();
 }
 {

@@ -57,7 +57,7 @@ export const STRINGS=Object.freeze({
   terminals:'Terminals',terminal:'Terminal',potential:'Potential',current_in:'Current in',power_in:'Electric power in',resistor_power:'Power in the external resistor',
   heat_rates:'Heat out through each boundary',boundary:'Boundary',heat_out:'Heat rate out',total_out:'All boundaries together',storage:'Heat storage rate',
   contacts:'Contacts',side:'Side',lowest:'Lowest',highest:'Highest',mean:'Mean',contact_current:'Current',contact_joule:'Joule heat of the contacts',area:'Area',from_to:'from the first region to the second',
-  imbalance:'Energy balance residual',of_rates:'of the summed heat rates',signs:'Signs',
+  imbalance:'Energy balance residual',of_rates:'of the summed heat rates',signs:'Signs',notices:'Notices of this run',
   sign_current:'Current is positive into the model.',
   sign_heat:'Heat is positive out of the body, so the heat a cooler takes from its cold side shows as a negative rate there. The Peltier heat at a terminal is included.',
   sign_power:'Electric power is positive into the model; it is negative for a generator.',
@@ -96,7 +96,7 @@ export const STRINGS=Object.freeze({
   terminals:'단자',terminal:'단자',potential:'전위',current_in:'들어가는 전류',power_in:'들어가는 전력',resistor_power:'외부 저항의 소비 전력',
   heat_rates:'경계별 나가는 열',boundary:'경계',heat_out:'나가는 열',total_out:'모든 경계의 합',storage:'열 저장률',
   contacts:'접촉',side:'쪽',lowest:'최저',highest:'최고',mean:'평균',contact_current:'전류',contact_joule:'접촉의 줄열',area:'넓이',from_to:'첫 영역에서 둘째 영역으로',
-  imbalance:'에너지 수지 오차',of_rates:'열량 크기 합에 대한 비',signs:'부호',
+  imbalance:'에너지 수지 오차',of_rates:'열량 크기 합에 대한 비',signs:'부호',notices:'이 해석의 알림',
   sign_current:'전류는 모델로 들어가면 양수입니다.',
   sign_heat:'열은 물체에서 나가면 양수입니다. 따라서 냉각기가 찬 쪽에서 빼내는 열은 그 경계에서 음수로 나옵니다. 단자의 펠티에 열도 들어 있습니다.',
   sign_power:'전력은 모델로 들어가면 양수이며, 발전 소자에서는 음수입니다.',
@@ -356,6 +356,8 @@ export function thermoRunPage(n,record,state){
    say(both(w=>`${w.contact_current}: ${c.current} (${w.from_to})`),'p','class="muted"');
   out+=table(x.balance,'m3-te-balance');}
  out+=`<details class="m3-te-signs" id="m3-te-signs" open><summary>${word('signs')}</summary>${['sign_current','sign_heat','sign_power','sign_parts'].map(k=>word(k,'p','class="muted"')).join('')}</details>`;
+ const notices=(v.diagnostics??[]).filter(d=>d.severity==='info');      // the warnings are above the page (workspace-warnings.mjs)
+ if(notices.length)out+=`<details id="m3-te-notices"><summary>${say(both(w=>`${w.notices} (${notices.length})`))}</summary><ul translate="no" lang="en">${notices.map(d=>`<li>${esc(d.code)} · ${esc(d.path)}: ${esc(d.message)}</li>`).join('')}</ul></details>`;
  out+=`<section id="m3-te-performance"><h4>${word('performance')}</h4>`+(timed?word('no_performance_time','p','class="muted"'):
   `<label class="m3-field">${word('performance_side')} <select id="m3-te-side" data-m3-te-side>${option('',both(w=>w.choose),!state.side)}${Object.keys(v.balance.outward_heat_rate_by_boundary).map(f=>`<option value="${esc(f)}"${f===state.side?' selected':''}>${esc(f)}</option>`).join('')}</select></label>`+
   (p===null?word('performance_why','p','class="muted"'):p.why?say(p.why,'p','id="m3-te-figure" data-m3-te-none'):say(p.text,'p','id="m3-te-figure"')+say(p.definition,'p','class="muted" id="m3-te-definition"')))+`</section>`;

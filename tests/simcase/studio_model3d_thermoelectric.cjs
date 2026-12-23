@@ -99,6 +99,10 @@ withRecords('S4: every number of the page is the command line\'s in six digits, 
    has(i===null?expected.maximum_temperature.value:expected.maximum_temperature.values[i],'K');has(i===null?expected.minimum_temperature.value:expected.minimum_temperature.values[i],'K');
    assert.equal(page.includes('data-m3-te-range'),timed);assert.ok(!T.thermoRunPage(1,record,{...state,i,field:'electric_potential'}).includes('data-m3-te-range'));
    assert.equal(page.includes('data-m3-te-side'),!timed);assert.equal(page.includes(T.STRINGS.en.no_performance_time.replace("'",'&#39;')),timed);
+   const told=expected.diagnostics.filter(d=>d.severity==='info');      // S8: the notices, folded, with their number
+   assert.ok(told.length>0&&page.includes(`<details id="m3-te-notices">`)&&plain.includes(`${T.STRINGS.en.notices} (${told.length})`));
+   assert.equal(page.match(/<li>I-/g).length,told.length);const read=page.replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
+   for(const d of told)assert.ok(read.includes(`<li>${d.code} · ${d.path}: ${d.message}</li>`),d.message);
    for(const k of ['sign_current','sign_heat','sign_power','sign_parts'])assert.ok(page.includes(T.STRINGS.en[k]),k);
    // S11: every English text of the page has its Korean beside it
    for(const m of page.matchAll(/data-cad-ko="([^"]*)"[^>]*>([^<]*)</g))if(/[A-Za-z]{4,}/.test(m[2].replace(/[a-z_]+\.[a-z0-9]+|copper|p_type|solder|leg|other|bridge|pad_[np]/g,'')))assert.match(m[1],/[가-힣]/,m[2]);

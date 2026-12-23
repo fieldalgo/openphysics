@@ -298,3 +298,18 @@ def test_the_screens_module(client, solved, tmp_path):
     done = subprocess.run([node, "--test", str(Path(__file__).with_name("studio_model3d_thermoelectric.cjs"))], text=True,
                           capture_output=True, encoding="utf-8", env={**os.environ, "THERMO_RECORDS": str(tmp_path/"records.json")})
     assert done.returncode == 0 and "# skipped 0" in done.stdout, done.stdout[-6000:]
+
+
+@pytest.mark.parametrize("name", ["contact_cooling", "transient contact"])
+# last: its runs push the shared ones out of the server's ten
+def test_s8_the_record_lists_the_command_lines_warnings(client, solved, name):
+    doc = json.loads(json.dumps(DOCUMENTS[name]))
+    next(iter(doc["materials"].values()))["thermal_conductivity"] = "1e6 W/(m K)"        # outside its usual range
+    run, status = solve(client, doc)
+    assert status["status"] == "done", status
+    said = [d.as_dict() for d in command_line(Document.from_dict(doc), verbose=False).doc.diagnostics]
+    record = answer(client, run, "record")
+    assert record["warnings"] == [{k: d[k] for k in ("code", "path", "message", "acknowledged")}
+                                  for d in said if d["severity"] == "warning"] and len(record["warnings"]) == 1
+    assert record["values"]["diagnostics"] == said
+    assert "warnings" not in answer(client, solved(name)[0], "record")

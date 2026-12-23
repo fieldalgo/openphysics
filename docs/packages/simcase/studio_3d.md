@@ -822,14 +822,16 @@ The 3D run also takes `thermoelectric.steady3d` and `thermoelectric.transient3d`
   side, when the electric power is at most 1e-9 of that heat, when power is given out without an external resistor, and
   for a run in time.
 - **Words.** On the Korean page these screens are in Korean. The engine's refusals stay in English.
-- **Not on the screen yet:** the run's warnings and notices. They are in the run's `diagnostics`: **Run (JSON)** holds
-  them, and the command line prints them. Compare and the VTU export do not take these runs either.
+- **Warnings and notices.** A run's warnings stand above its page. Its notices, such as a face that is insulated because
+  nothing is given for it, are folded below the tables with their number. The detailed messages are the engine's and stay
+  in English.
+- **Not taken yet:** Compare and the VTU export.
 
 Checks: `tests/simcase/test_studio_thermoelectric3d.py` (the values of seven documents equal those of `simcase.run`, bit
 for bit; the surface, cut and probe against the solved arrays; both sides of a contact; Cancel ends the child within
-2 s; refusals; records) and `studio_model3d_thermoelectric.cjs` (the page, both languages, editing, sessions), and, run
+2 s; refusals; warnings; records) and `studio_model3d_thermoelectric.cjs` (the page, both languages, editing, sessions), and, run
 by hand, `tools/studio_browser/model3d_thermoelectric_browser.mjs` (the numbers on the page against the command line's,
-Cancel, refusals, editing, the Korean page). They check what reaches the screen; the physics is checked
+Cancel, refusals, warnings, editing, the Korean page). They check what reaches the screen; the physics is checked
 [elsewhere](thermoelectric3d.md#validation).
 
 ## Cylinders and spheres
