@@ -89,7 +89,7 @@ imposed by rotating that node's β into (n, τ) components and holding the τ on
 Since 2026-12-23 the matrix is factorized in a symmetric order after its diagonal is scaled to one; with pivoting when those
 factors cannot be trusted. The equations and the refinement are the same, and so are the answers: of 912 result fields of
 the tests' solves, of both plate modules, 825 agree bit for bit and the others to 3e-26 of their largest value. A solve that
-does not settle (span/thickness of 1e7) is refused. A clamped square plate with 20,808 triangles, one thread:
+does not settle is refused ([limits](#limits)). A clamped square plate with 20,808 triangles, one thread:
 
 | | Before | Now |
 |---|---|---|
@@ -124,6 +124,11 @@ Exact fields: `refsol.mindlin_plate`. Tests: `tests/galerkin/test_mindlin_plate*
   t/a = 1e-4). Deflections, rotations and moments are not affected at that level.
 - The element stiffness is rounded too. A plate clamped at one edge (32 × 32 cells) changes by up to 2e-8, 2e-6, 4e-4 and 3e-2 at
   t/a = 1e-3, 1e-4, 1e-5 and 1e-6 when only the unit of length changes; a [0/90] laminate by two to five times as much.
+- **Beyond a span/thickness of 1e6 an answer can be wrong by 10 % without a warning.** Seen: a plate clamped at one edge, 1 µm long, at
+  t/a = 5e-7 (32 × 32 cells) and 3e-7 (16 × 16), 13 % and 12 %; a simply supported [0/90] laminate at 1e-7 (16 × 16), 9 %.
+- Refusal follows what the equations do, not a fixed ratio. Plates clamped at one edge were refused at t/a = 1e-7, and one
+  already at 1e-6 (1.7 m, 32 × 32 cells) whose answer was off by 1.3 %. Isotropic plates simply supported or clamped on all
+  sides are still answered at 1e-7, to 0.3 %.
 - The shear force converges at order 1 for t/a ≥ 1e-2 and at about 0.9 for thinner
   plates on these meshes.
 - Hard simple support on a curved edge without `boundary_curves` uses the chord
