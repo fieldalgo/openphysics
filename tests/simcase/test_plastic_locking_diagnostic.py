@@ -47,10 +47,11 @@ def test_the_bar_cycle_is_silent():
 def test_strict_counts_the_warnings_that_come_after_the_solve(tmp_path, capsys):
     roof = json.loads((EXAMPLES / "shell_scordelis_lo_roof.json").read_text(encoding="utf-8"))
     roof["mesh"]["subdivision_count"] = [12, 12]
+    reason = roof["physics"]["roof"].pop("accept")
     file = tmp_path / "roof.json"
     file.write_text(json.dumps(roof), encoding="utf-8")
     assert main(["run", str(file), "--strict", "--out", str(tmp_path / "out")]) == 3
     assert "W-SMALL-STRAIN" in capsys.readouterr().err
-    roof["physics"]["roof"]["accept"] = {"W-SMALL-STRAIN": "a linear benchmark"}
+    roof["physics"]["roof"]["accept"] = reason
     file.write_text(json.dumps(roof), encoding="utf-8")
     assert main(["run", str(file), "--strict", "--out", str(tmp_path / "out2")]) == 0
