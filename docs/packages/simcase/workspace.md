@@ -578,9 +578,10 @@ panel says so. Studio does not yet edit them by hand; the rest of version 16 is 
 IGES files, and some STEP files, write cylinders, cones and flat ends as a line turned about an axis. An import
 with `"surfaces": "analytic"` reads such a face as the cylinder, cone or plane it is, when it is exactly one; any
 other face stays as written ([CAD support](cad_support.md)). **Import CAD file…** writes the key on every new
-import, and **Replace…** writes it on the imports of the file it replaces, since the new text is read afresh.
-A model opened from a file keeps its imports as they are: the key is never added on its own, so an existing
-model replays exactly as before. The key goes after an import's version 7 keys and before its name. Any other
+import. **Replace…** keeps each import's reading as written: an import with the key keeps it, one without it
+stays without it, since a reading changed by a replacement could change the kinds and references of the
+model's faces. A model opened from a file keeps its imports as they are: the key is never added on its own, so
+an existing model replays exactly as before. The key goes after an import's version 7 keys and before its name. Any other
 value is refused with `CAD_SCHEMA` at the key, worded in English and Korean; the document version that brings
 the key is one constant (`CAD_SURFACES_VERSION`, 16). After an import, the notice adds one sentence when
 faces were converted: "3 faces written as revolved lines were read as the cylinders, cones and planes they
