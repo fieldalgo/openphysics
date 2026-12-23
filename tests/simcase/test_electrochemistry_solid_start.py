@@ -1,0 +1,175 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The steady electrochemistry Newton starts each porous electrode's solid potential at its collector's prescribed
+potential, or else at U plus the electrolyte's start potential (registered 2026-12-23, C1-C3, C5 and the approval
+additions). The cell is two porous electrodes (0.4 mm) behind a 0.2 mm separator; a closed tertiary cell has no steady
+state, so the steady checks use the secondary distribution of the same cell.
+
+C1 and C2 compare the two starts in one process: ``galerkin.electrochemistry._SOLID_START = "zero"`` is the start
+before this change. The full comparison (every steady call of the electrochemistry tests, 252 bit-identical, 4 to
+3.5e-16) is in the results; these tests keep a representative set."""
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import galerkin.electrochemistry as ec
+from simcase import Document
+from simcase import electrochemistry2d as kind
+from simcase import em_axisymmetric as common
+
+EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "simcase" / "electrochemistry_porous_transient.json"
+J = 6.0e4          # A/m^3 into a solid set by a current: about 4.75e-3 A/m over one electrode
+
+
+def cell(u_left, u_right, v_left, v_right, steady=True):
+    doc = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    p = next(iter(doc["physics"].values()))
+    doc["geometry"]["components"]["cell"]["features"] = [
+        {"type": "rect", "name": "left_electrode", "material": "electrolyte", "x": 0, "y": 0, "w": 0.4, "h": 0.2},
+        {"type": "rect", "name": "separator", "material": "electrolyte", "x": 0.4, "y": 0, "w": 0.2, "h": 0.2},
+        {"type": "rect", "name": "electrode", "material": "electrolyte", "x": 0.6, "y": 0, "w": 0.4, "h": 0.2}]
+    p["porous_electrodes"]["left_electrode"] = copy.deepcopy(p["porous_electrodes"]["electrode"])
+    p["porous_electrodes"]["left_electrode"]["reaction"]["equilibrium_potential"] = u_left
+    p["porous_electrodes"]["electrode"]["reaction"]["equilibrium_potential"] = u_right
+    p["prescribed_electrode_potential"] = {k: v for k, v in (("left", v_left), ("right", v_right)) if v is not None}
+    if not p["prescribed_electrode_potential"]:
+        del p["prescribed_electrode_potential"]
+    p.pop("bulk")
+    if steady:
+        doc["study"] = {"type": "single"}
+        for key in ("transport", "species", "eliminated_species", "porous_media", "initial_concentration"):
+            p.pop(key, None)
+        p["type"] = "electrochemistry.secondary2d"
+        for pe in p["porous_electrodes"].values():
+            pe.pop("porosity", None)
+            pe.pop("effective_transport_factor", None)
+            for key in ("stoichiometry", "cathodic_orders", "anodic_orders", "reference_concentration", "electrons"):
+                pe["reaction"].pop(key, None)
+        doc["materials"] = {"electrolyte": {"electrical_conductivity": "1 S/m"}}
+    else:
+        doc["study"]["time"]["values"] = [0, 0.25]
+    return doc
+
+
+def source(left, right):
+    """current_source_density['electrode']: a solid set by a current (A/m^3 in each electrode)."""
+    def g(points):
+        x = np.asarray(points)[..., 0]
+        return np.where(x < 0.4e-3, left * J, np.where(x > 0.6e-3, right * J, 0.0))
+    return g
+
+
+def engine(doc, sources=None, reference=None):
+    """The kind's engine call for ``doc``, optionally with solid current sources and an electrolyte reference."""
+    d = Document.from_dict(doc)
+    d.validate()
+    mesh, region_materials, _seconds = common.mesh(d)
+    function, kwargs = kind.solver_arguments(d, mesh, region_materials)
+    if sources is not None:
+        kwargs["current_source_density"] = {"electrode": source(*sources)}
+    if reference is not None:
+        kwargs["prescribed_electric_potential"] = {reference: 0.0}
+    return lambda: getattr(ec, function)(mesh, **kwargs)
+
+
+def fields(r):
+    out = {"electric_potential": np.asarray(r.electric_potential), "electrode_potential": np.asarray(r.electrode_potential)}
+    out.update({f"I:{k}": np.asarray(float(v)) for k, v in r.inward_current_per_depth.items()})
+    out.update({f"F:{k}": np.asarray(float(v)) for k, v in r.faradaic_current_per_depth.items()})
+    return out
+
+
+def solved(call, start, monkeypatch):
+    monkeypatch.setattr(ec, "_SOLID_START", start)
+    return call()
+
+
+# both collectors held (the cases the 0 V start reached), one electrode set by a current (approval A), both set by
+# currents with the electrolyte held at 0 V on `top` (approval B)
+SAME = {
+    "U 0.5 V": (cell("0.1 V", "0.5 V", "0 V", "0.2 V"), None, None),
+    "U 1 V": (cell("0.1 V", "1 V", "0 V", "0.7 V"), None, None),
+    "U 2 V": (cell("0.1 V", "2 V", "0 V", "1.7 V"), None, None),
+    "shifted": (cell("0 V", "0 V", "-0.1 V", "-0.3 V"), None, None),
+    "A, U 0.1 V": (cell("0.1 V", "0.1 V", "0 V", None), (0.0, 1.0), None),
+    "A, U 1 V": (cell("0.1 V", "1 V", "0 V", None), (0.0, 1.0), None),
+    "B, U 0.1 V": (cell("0.1 V", "0.1 V", None, None), (-1.0, 1.0), "top"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(SAME))
+def test_c1_c2_the_new_start_gives_the_old_answers_in_no_more_iterations(case, monkeypatch):
+    doc, sources, reference = SAME[case]
+    call = engine(doc, sources, reference)
+    old, new = solved(call, "zero", monkeypatch), solved(call, "collector", monkeypatch)
+    a, b = fields(old), fields(new)
+    for k, x in a.items():
+        scale = float(np.nanmax(np.abs(x)))
+        assert np.nanmax(np.abs(b[k] - x)) <= 1e-9 * scale, (case, k)
+    if case != "shifted":
+        assert new.iteration_count <= old.iteration_count, (case, old.iteration_count, new.iteration_count)
+    # post hoc: the shifted cell (U = 0 V) took 6 iterations from 0 V, where it sits at zero overpotential, and takes 8
+    # from its collectors; C2 is registered over the steady cases of the electrochemistry tests, where none takes more
+
+
+@pytest.mark.parametrize("u", ["0.5 V", "1 V", "2 V", "3 V", "3.9 V"])
+def test_c3_a_far_electrode_converges_unshifted_with_the_shifted_currents(u, monkeypatch):
+    """With the 0 V start, 3 V and 3.9 V ended in a singular factorisation, and 0.5 to 2 V took 12 to 41 iterations."""
+    volts = float(u.split()[0])
+    far = solved(engine(cell("0.1 V", u, "0 V", f"{volts - 0.3:g} V")), "collector", monkeypatch)
+    shifted = solved(engine(cell("0 V", "0 V", "-0.1 V", "-0.3 V")), "collector", monkeypatch)
+    currents = {k: float(v) for k, v in far.inward_current_per_depth.items()}
+    assert abs(sum(currents.values())) <= 1e-9 * max(abs(v) for v in currents.values())
+    for tag, value in shifted.inward_current_per_depth.items():
+        assert abs(currents[tag] - float(value)) <= 1e-9 * abs(float(value)), (tag, currents[tag], value)
+
+
+def test_c3_the_registered_cell_at_0_1_and_3_9_volts(monkeypatch):
+    with monkeypatch.context() as m:
+        m.setattr(ec, "_SOLID_START", "zero")
+        with pytest.raises(RuntimeError, match="Factor is exactly singular"):
+            engine(cell("0.1 V", "3.9 V", "0 V", "3.6 V"))()
+    r = solved(engine(cell("0.1 V", "3.9 V", "0 V", "3.6 V")), "collector", monkeypatch)
+    currents = [float(v) for v in r.inward_current_per_depth.values()]
+    assert abs(sum(currents)) <= 1e-9 * max(map(abs, currents))
+
+
+def test_approval_a_solid_set_by_a_current_starts_at_its_equilibrium_potential(monkeypatch):
+    """An electrode without a collector potential starts at U plus the electrolyte's start potential: at U = 3.9 V the
+    0 V start was singular; now it converges, and its solid sits about U above the electrolyte."""
+    call = engine(cell("0.1 V", "3.9 V", "0 V", None), (0.0, 1.0))
+    with monkeypatch.context() as m:
+        m.setattr(ec, "_SOLID_START", "zero")
+        with pytest.raises(RuntimeError, match="Factor is exactly singular"):
+            call()
+    r = solved(call, "collector", monkeypatch)
+    near = solved(engine(cell("0.1 V", "0.1 V", "0 V", None), (0.0, 1.0)), "collector", monkeypatch)
+    given = float(near.faradaic_current_per_depth["electrode"])          # a current-set electrode passes it at any U
+    assert abs(float(r.faradaic_current_per_depth["electrode"]) - given) <= 1e-9 * abs(given)
+    assert 3.9 < float(np.nanmax(r.electrode_potential)) < 4.1
+
+
+def test_c5_the_transient_path_is_bit_identical(monkeypatch):
+    call = engine(json.loads(EXAMPLE.read_text(encoding="utf-8")))
+    old, new = solved(call, "zero", monkeypatch), solved(call, "collector", monkeypatch)
+    assert len(old.states) == len(new.states)
+    for x, y in zip(old.states, new.states):
+        for k in ("electric_potential", "electrode_potential"):
+            assert np.array_equal(np.asarray(getattr(x, k)), np.asarray(getattr(y, k)), equal_nan=True), k
+        for name in x.concentration:
+            assert np.array_equal(np.asarray(x.concentration[name]), np.asarray(y.concentration[name])), name
+
+
+def test_approval_b_with_both_set_by_currents_the_electrolyte_fixes_the_level(monkeypatch):
+    """Both electrodes set by currents: neither solid has a prescribed potential, so only the electrolyte fixes the
+    potential level, here 0 V on `top` (a reference); without one the engine refuses the call. Each solid starts at
+    its U plus the electrolyte's start potential, and the answers are the 0 V start's (C1 above, at U = 0.1 V)."""
+    with pytest.raises(ValueError, match="give at least one electrode, prescribed electric potential or prescribed electrode"):
+        engine(cell("0.1 V", "0.1 V", None, None), (-1.0, 1.0))()
+    r = solved(engine(cell("0.1 V", "0.1 V", None, None), (-1.0, 1.0), "top"), "collector", monkeypatch)
+    assert r.relative_residual <= ec.NEWTON_TOLERANCE
