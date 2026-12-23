@@ -471,3 +471,26 @@ def test_the_cut_on_of_a_rectangular_face():
 def test_the_shipped_file_is_the_example():
     text = (ROOT / "examples" / "simcase" / "porous_lined_duct.json").read_text(encoding="utf-8")
     assert json.loads(text) == examples.EXAMPLES["porous_lined_duct"]
+
+
+# ---- review 2026-12-23: the absorption coefficient with a second source -------------------------------------
+
+@pytest.mark.parametrize("make,other", [
+    (lambda v: tube(**{f"{SOUND}.outward_normal_velocity": {"z0": "-1 mm/s", "z1": v}}), "outward_normal_velocity.z1"),
+    (lambda v: layer("2d", **{f"{SOUND}.slip_walls": ["right", "left"],
+                              f"{SOUND}.outward_normal_velocity": {"bottom": "-1 mm/s", "top": v}}),
+     "outward_normal_velocity.top")])
+@pytest.mark.parametrize("value", ["1 mm/s", "-1 mm/s"])
+def test_a_second_source_refuses_the_absorption_coefficient(make, other, value):
+    """With 1 mm/s more at the tube's far end the coefficient read 0.660, 0.665, 0.679 for 0.207, 0.464, 0.797; with
+    -1 mm/s, 0.023, -0.013, -1.079; no diagnostic. A second nonzero drive is refused before meshing."""
+    error = refusal(make(value))
+    assert error.code == "E-CONTRACT" and error.path == f"{SOUND}.absorption.at", (error.code, error.path)
+    assert other in str(error) and "the only source" in str(error)
+
+
+def test_a_pressure_release_elsewhere_keeps_the_absorption_coefficient():
+    """0 Pa is a boundary condition, not a source: the layer behind a pressure-release top still gives its number."""
+    result = solve(layer("2d", **{f"{SOUND}.slip_walls": ["right", "left"],
+                                  f"{SOUND}.prescribed_acoustic_pressure": {"top": "0 Pa"}}))
+    assert all(a is not None for a in coefficients(result))
