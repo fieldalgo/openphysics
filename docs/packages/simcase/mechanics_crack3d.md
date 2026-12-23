@@ -54,7 +54,7 @@ The limit is 360,000 displacement unknowns. Above 140,000 the system is solved b
 | `j_integral`, `energy_release_rate` | J, and the same from K |
 | `front_end_condition` | 0 no end, 1 `symmetry_plane`, 2 `free_surface`, 3 `loaded_face`, 4 `unevenly_held_face` |
 
-`summary.json` gives the largest value of each with its position, `front_ends` with the condition of each end, `published_comparison` and `warnings`.
+`summary.json` gives the largest value of each with its position, `front_ends` with the condition of each end, `published_comparison`, `rounding` (`checked`, and how far rounding can still have moved the displacement and the strain: [rounding in slender bodies](../galerkin/elasticity3d.md#rounding-in-slender-bodies)) and `warnings`.
 
 **At a free surface K has no meaning.** Where the front meets a free side the singularity is not the square-root one. The values at that vertex are nan, the end is marked `free_surface`, and the log and the summary say that the largest K leaves it out. The vertices next to it still have values, but they depend on the element size more than the others. The same holds for an end on a loaded side.
 

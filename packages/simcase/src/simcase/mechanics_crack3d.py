@@ -683,6 +683,7 @@ class Crack3DRunResult:
         out.append(f"published equation (Newman and Raju): K_I within "
                    f"{100 * comparison['largest_relative_difference']:.2g} %" if comparison["available"]
                    else f"no published equation to compare with: {comparison['reason']}")
+        out += m3.rounding_lines(m3.rounding_summary([self.solid]))
         return out + [f"warning: {text}" for text in self.warnings]
 
     def _front_length(self):
@@ -732,6 +733,7 @@ class Crack3DRunResult:
         out["published_comparison"] = self.comparison()
         out["maximum_displacement"] = vo(float(np.linalg.norm(s.displacement, axis=1).max()), "maximum_displacement")
         out["force_imbalance"] = ta(total, "force_imbalance")
+        out["rounding"] = m3.rounding_summary([s])
         out["warnings"] = list(self.warnings)
         results_common.dumps_summary(out)
         return out

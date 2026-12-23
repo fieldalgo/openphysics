@@ -858,7 +858,7 @@ def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displac
     if len(free):
         sizes = None
         if not isinstance(solver, _spd_solve.RepeatedSolve):
-            similar = similar_elements(linear.volumes(), linear.regions)
+            similar = similar_elements(linear.volumes(), linear.regions, solid_components(view)[1][linear.hexes[:, 0]])
             step, sizes = correction()
             refined = not np.all(sizes <= ROUNDING_KEPT)
             if refined:

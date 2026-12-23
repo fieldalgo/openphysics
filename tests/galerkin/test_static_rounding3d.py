@@ -119,6 +119,36 @@ def test_a_small_part_is_judged_by_its_own_strain(monkeypatch):
     assert 1 / 3 <= wrong.relative_strain_rounding_estimate / error <= 3
 
 
+def test_a_lightly_loaded_bar_is_judged_apart_from_a_strained_block():
+    # Same material and element size: only the connected body tells the bar's strain, 1e-12 of the block's, from it.
+    alone, block = bar(1000, "tet4"), column(np.linspace(0, 9, 4), np.full(4, 3.0))
+    nodes = np.r_[alone.nodes, block.nodes + [0, 50, 0]]
+    both = Mesh3D(nodes=nodes, tets=np.r_[alone.tets, block.tets + alone.num_nodes])
+    pulled = {(int(i), 0): 1.0 for i in np.flatnonzero((both.nodes[:, 0] == 9) & (both.nodes[:, 1] > 40))}
+    inputs = dict(youngs_modulus=1.0, poisson_ratio=0.3, body_force_density=[0, 0, 1e-19])
+    expected = solve_elasticity_3d(alone, prescribed_displacement=clamped(alone), **inputs).displacement
+    result = solve_elasticity_3d(both, prescribed_displacement=clamped(both) | pulled, **inputs)
+    error = np.abs(result.displacement[:alone.num_nodes] - expected).max() / np.abs(expected).max()
+    assert 1e-8 <= error <= 1e-6 and result.relative_rounding_estimate <= 1e-3 * error
+    assert 1 / 3 <= result.relative_strain_rounding_estimate / error <= 3
+
+
+@pytest.mark.parametrize("rate", [0.9, 0.5, 0.1, -0.9])
+def test_the_estimate_covers_the_corrections_still_to_come(rate):
+    # An iteration whose error shrinks by ``rate`` a step, cut after ROUNDING_STEPS or once it is settled.
+    error = np.array([1e-3, -2e-4])
+
+    def correction():
+        step = (1 - rate) * error
+        return step, np.full(2, np.abs(step).max())
+
+    def apply(step):
+        error[:] -= step
+
+    left = _elasticity3d.refine(*correction(), apply, correction)[0]
+    assert np.abs(error).max() * (1 - 1e-6) <= left <= 20 * np.abs(error).max()
+
+
 def test_heat_without_displacement_is_not_called_rounding():
     mesh = column(np.linspace(0, 1, 4), np.ones(4))
     held = {(i, c): 0.0 for i in range(mesh.num_nodes) for c in range(3) if (i, c) != (5, 0)}

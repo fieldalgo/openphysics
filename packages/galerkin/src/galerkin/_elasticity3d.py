@@ -43,7 +43,8 @@ CORRECTION_LIMIT = 1e-10
 # wrong while its residual is small. The residual of the element stresses, from displacements relative to each
 # element's first node, does not have that rounding. One solve with it measures the error twice: the correction
 # relative to the largest displacement, and its strain relative to the largest strain of similar elements (the same
-# region and size within a factor of two), since the motion of a large body hides the error of a small part on it.
+# region, connected body and size within a factor of two), since the motion of a large body hides the error of a small
+# part on it.
 # Above ROUNDING_KEPT (displacement, strain) the correction is applied and repeated until both are ROUNDING_SETTLED or
 # they stop shrinking; a solve whose last correction is above ROUNDING_REFUSED is refused.
 ROUNDING_KEPT = np.array([1e-8, 1e-6])
@@ -51,6 +52,9 @@ ROUNDING_SETTLED = np.array([1e-12, 1e-9])
 ROUNDING_REFUSED = np.array([1e-4, 1e-2])
 ROUNDING_STEPS = 30
 ROUNDING_PATIENCE = 3
+# What is left after the last correction is its size times r + r^2 + ... = r / (1 - r) when each correction is r times
+# the one before: more than the correction itself above r = 0.5. Larger ratios than this are taken as this.
+ROUNDING_RATE = 0.99
 # Strains below this many ulps of displacement per element size are noise around zero, not a part's own strain.
 ROUNDING_STRAIN_FLOOR = 1e3 * np.finfo(float).eps
 REACH_LIMIT = 3.5
@@ -671,14 +675,16 @@ def refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacemen
 
 
 def refine(step, sizes, apply, correction):
-    """Apply ``step`` and further corrections until they are settled or stop shrinking; the sizes of the last one.
+    """Apply ``step`` and further corrections until they are settled or stop shrinking; the sizes of what is left.
 
     apply(step) changes the solution; correction() returns the next (step, sizes) of the changed solution. The
     largest component need not shrink at every step of a converging refinement: it has stopped only when
-    ``ROUNDING_PATIENCE`` steps in a row bring no new smallest correction."""
-    smallest, waited = np.max(sizes / ROUNDING_REFUSED), 0
+    ``ROUNDING_PATIENCE`` steps in a row bring no new smallest correction. What is left is the size of the last
+    correction, or the sum of those that would follow at the ratio of the last two where that is more."""
+    smallest, waited, before, applied = np.max(sizes / ROUNDING_REFUSED), 0, None, None
     for count in range(1, ROUNDING_STEPS + 1):
         apply(step)
+        before, applied = applied, step
         if np.all(sizes <= (ROUNDING_KEPT if count == 1 else ROUNDING_SETTLED)) or count == ROUNDING_STEPS:
             break
         step, following = correction()
@@ -688,13 +694,24 @@ def refine(step, sizes, apply, correction):
         if waited == ROUNDING_PATIENCE or not np.isfinite(size):
             break
         sizes = following
-    return sizes
+    return sizes * _following(before, applied)
+
+
+def _following(before, applied):
+    """The corrections still to come over the last one, ``applied``, at its signed ratio to the one ``before``; at
+    least 1, which corrections of alternating sign do not reach."""
+    largest = 0.0 if before is None else np.max(np.abs(before), initial=0.0)
+    if not largest > 0.0:
+        return 1.0
+    before = before / largest
+    ratio = min(before @ (applied / largest) / (before @ before), ROUNDING_RATE)
+    return max(1.0, ratio / (1 - ratio))
 
 
 def accepted_rounding(sizes):
     """``sizes`` of the last correction as a tuple; ``ValueError`` above ``ROUNDING_REFUSED``."""
     if not np.all(sizes <= ROUNDING_REFUSED):
-        raise ValueError("elasticity: rounding leaves the displacement unresolved: the last correction is "
+        raise ValueError("elasticity: rounding leaves the displacement unresolved: the correction left is "
                          f"{sizes[0]:.1e} of the largest displacement (limit {ROUNDING_REFUSED[0]:g}) and "
                          f"{sizes[1]:.1e} of the largest strain among similar elements (limit {ROUNDING_REFUSED[1]:g}). "
                          "The body is too slender or its stiffness contrast too large for double precision; use a "
@@ -702,13 +719,15 @@ def accepted_rounding(sizes):
     return tuple(float(v) for v in sizes)
 
 
-def similar_elements(volumes, regions):
-    """``(group of each element, number of groups, element size)``: one group per region and octave of size."""
+def similar_elements(volumes, regions, bodies):
+    """``(group of each element, number of groups, element size)``: one group per region, connected body (``bodies``:
+    the number of each element's) and octave of size."""
     length = np.cbrt(volumes)
     octave = np.floor(np.log2(length)).astype(np.int64)
     octave -= octave.min()
     regions = np.zeros(len(length), dtype=np.int64) if regions is None else np.asarray(regions)
-    _, group = np.unique(regions * (int(octave.max()) + 1) + octave, return_inverse=True)
+    kind = regions * (int(np.max(bodies)) + 1) + bodies
+    _, group = np.unique(kind * (int(octave.max()) + 1) + octave, return_inverse=True)
     return group, int(group.max()) + 1, length
 
 
@@ -881,7 +900,7 @@ class ElasticEquilibrium:
         gradients, volumes = ((self.gradients, self.volumes) if linear is self.mesh
                               else (self.bulk.gradients, self.bulk.volumes))
         if self._similar is None:
-            self._similar = similar_elements(volumes, linear.regions)
+            self._similar = similar_elements(volumes, linear.regions, solid_components(linear)[1][linear.tets[:, 0]])
         scale = np.max(np.abs(independent), initial=0.0)
         if self.translation is not None:
             scale = max(scale, 1e-12 * np.max(np.abs(self.translation), initial=0.0))
