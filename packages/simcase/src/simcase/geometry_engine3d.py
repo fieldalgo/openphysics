@@ -155,6 +155,8 @@ def mesher_missing(document) -> list:
     data = getattr(document, "data", document)
     if data["geometry"].get("version") != 1:
         return []
+    if (data.get("mesh") or {}).get("element_type") == "hexahedron":
+        return []                                           # a grid of hexahedra needs no mesher
     if any(p.get("type") in OWN_MESH_TYPES for p in (data.get("physics") or {}).values() if isinstance(p, dict)):
         return []
     return [Diagnostic("W-MESHER-MISSING", f"geometry.components.{comp.name}",
@@ -1659,6 +1661,10 @@ def _mesh_options(document: dict, comp: Component) -> dict:
     mesh = document.get("mesh") or {}
     if not isinstance(mesh, dict):
         raise GeometryError("mesh: expected an object", path="mesh", code="E-VALUE-FORM")
+    if mesh.get("element_type") == "hexahedron":        # never meshed with tetrahedra instead
+        raise GeometryError('mesh.element_type: "hexahedron" is meshed and solved by simcase.run only '
+                            "(simcase.build_hexahedra3d gives the grid); this mesh is of tetrahedra",
+                            path="mesh.element_type", code="E-CONTRACT")
     reader = _Reader(document)
     size = None
     if "element_size" in mesh:
