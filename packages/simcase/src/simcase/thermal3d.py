@@ -1251,6 +1251,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True):
     from . import conductivity_resolution, source_resolution
     source_resolution.flag(doc, solver_mesh, kwargs, solution.temperature)
     conductivity_resolution.flag(doc, solver_mesh, kwargs, solution.temperature, _region_materials(doc, solver_mesh))
+    from . import convection_corner
+    convection_corner.flag(doc, solver_mesh, kwargs, solution.temperature)
     result = Thermal3DRunResult(doc, mesh, solution, route, kwargs, by_key,
                                 {"mesh": t_mesh, "solve": t_solve}, built)
     printed = [doc.summary(),

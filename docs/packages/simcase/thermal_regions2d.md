@@ -330,6 +330,38 @@ A planar steady region document also takes `enclosure_radiation`: listed boundar
 boundary of a void feature) exchange radiation with each other and the surroundings, with galerkin's view
 factors; see [radiation exchange between surfaces](thermal_enclosure_radiation.md).
 
+### Convection beside a fixed temperature
+
+Where a boundary at a fixed temperature T₀ meets one with convection, the flux beside the corner is limited by the
+convection only within k/h_c of it (h_c the `heat_transfer_coefficient`, k the conductivity). An element longer than that
+lets out too much heat: a 40 mm × 20 mm sheet of insulation (0.04 W/(m K)) with 200 W/(m² K) along one side and 2 mm
+elements loses about 35 % more than it should. The answer converges as the elements shrink.
+
+**`W-CONVECTION-CORNER`** says so, at `physics.<name>.convection.<boundary>`, when the estimated excess is more than 5 %
+of the convective heat rate. It gives the estimate and the element length at the corner that brings it below 5 %. The
+result is returned as it is. The estimate is a fit to the excess of a right-angled plate,
+`0.16 Bi^1.66 / (1 + 0.56 Bi^0.66) · k |T₀ − T_amb|` per metre with `Bi = h_c e/k` for the element length e. It is also
+used in 3D, along the common edge, by [`thermal.steady3d`](thermal_steady3d.md),
+[`thermal.transient3d`](thermal_transient3d.md), [`joule.steady3d`](joule_steady3d.md),
+[`joule.transient3d`](joule_transient3d.md) and [`thermoelectric.*`](thermoelectric3d.md), and in 2D by
+[`thermal.transient2d`](thermal_transient2d.md), read at the last time, `joule.steady2d` and `joule.temperature2d`.
+Conjugate heat, buoyant flow and thermoelastic documents are not checked.
+
+The gates were registered before the code (2026-12-23). The first fit, which used the element size asked for instead of
+the length of the elements at the corner, missed the first gate; the one above was fitted again to the plate alone, and
+two corners (60° and 110°) and a cooled rod were kept unseen until then. Error is the convective heat rate against that
+of a mesh 32 times finer (8 times in 3D):
+
+| Gate | Cases | Measured |
+|---|---|---|
+| Every error above 7 % warns | 2D: corners of 45° to 135°, two materials, axisymmetric, a rod, steady, transient and Joule | met |
+| No warning where the error is below 3 % | the same, and 3D | met |
+| The estimate is 0.6 to 1.6 times the excess where Bi ≥ 1 | the same in 2D | 0.84 to 1.16: met |
+
+In 3D, with about two elements across the depth of a bar, two gates are **registered, not met**: at Bi = 1.07 the
+estimate is 0.55 times the excess, and `thermal.transient3d` gave no warning at an error of 8.6 % (estimate 4.4 %).
+On the finer 3D meshes the estimate is 0.82 to 1.02 times the excess.
+
 ## Named boundaries
 
 A document with a [version 1 geometry block](geometry_document.md) may give
