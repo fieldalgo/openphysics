@@ -94,7 +94,7 @@ test('a new sweep starts on the first length, and the kind is offered from versi
  assert.deepEqual(S.studyText(doc.studies[1],doc.studies,doc),W.sweepText(doc.studies[1],doc));
 });
 
-test('a new sweep is a document track A reads',async()=>{
+test('a new sweep is a document the reader reads',async()=>{
  const P=await import(base+'workspace-cad-physics.mjs'),C=await import(base+'workspace-cad-schema.mjs');
  const k=(id,kind,f)=>({id,kind,...f});
  const real={format:'openphysics-cad',version:16,name:'Bar',unit:'mm',next_id:20,files:[],workplanes:[],
