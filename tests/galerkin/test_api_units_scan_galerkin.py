@@ -786,7 +786,7 @@ def _thermoviscous_acoustics(layer=False):
                   dynamic_viscosity=1.81e-5, thermal_conductivity=0.0257, specific_heat_capacity=1005.,
                   ambient_temperature=293.15, isobaric_expansion_coefficient=1 / 293.15,
                   prescribed_acoustic_pressure={"left": 1.0}, specific_acoustic_impedance={"right": 411.6},
-                  slip_walls=("bottom",), coordinate_system="cartesian")
+                  slip_walls=("bottom",), adiabatic_walls=(), coordinate_system="cartesian")
     if layer:
         return module.solve_boundary_layer_acoustics, dict(kwargs, outward_normal_velocity={"top": 1e-3})
     return module.solve_thermoviscous_acoustics, dict(kwargs, bulk_viscosity=1.1e-5,

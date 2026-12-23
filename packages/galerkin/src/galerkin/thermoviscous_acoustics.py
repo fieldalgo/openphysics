@@ -43,7 +43,7 @@ LAYER_CLEARANCE = 10.0
 
 _UNITS = {"particle_velocity": "m/s", "acoustic_pressure": "Pa", "temperature_change": "K",
           "viscous_boundary_layer_thickness": "m", "thermal_boundary_layer_thickness": "m",
-          "boundary_layer_resolution": "1"}
+          "boundary_layer_resolution": "1", "boundary_layer_end_resolution": "1"}
 _POWERS = ("viscous_dissipation", "thermal_dissipation", "acoustic_input_power", "impedance_absorbed_power")
 
 
@@ -59,7 +59,7 @@ def _units(names, per_depth):
 
 
 _FULL = ("particle_velocity", "acoustic_pressure", "temperature_change", "viscous_boundary_layer_thickness",
-         "thermal_boundary_layer_thickness", "boundary_layer_resolution")
+         "thermal_boundary_layer_thickness", "boundary_layer_resolution", "boundary_layer_end_resolution")
 _LAYER = ("acoustic_pressure", "viscous_boundary_layer_thickness", "thermal_boundary_layer_thickness")
 
 
@@ -71,7 +71,8 @@ class ThermoviscousResult(ResultSurface):
     the midpoint of every mesh edge in the order of ``edges`` (E, 2); acoustic_pressure (N,) at the nodes. The powers
     are time averages: input = viscous + thermal + impedance-absorbed. boundary_layer_resolution {tag: ratio} is the
     largest element height normal to each no-slip or driven edge tag over the thinner layer ("untagged" for the
-    other walls).
+    other walls); boundary_layer_end_resolution is the length along each no-slip wall of the elements where it meets a
+    driven, pressure or impedance edge, over the same.
     """
     mesh: Mesh
     edges: np.ndarray
@@ -85,6 +86,7 @@ class ThermoviscousResult(ResultSurface):
     viscous_boundary_layer_thickness: float
     thermal_boundary_layer_thickness: float
     boundary_layer_resolution: dict
+    boundary_layer_end_resolution: dict
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -107,6 +109,7 @@ class AxisymmetricThermoviscousResult(ResultSurface):
     viscous_boundary_layer_thickness: float
     thermal_boundary_layer_thickness: float
     boundary_layer_resolution: dict
+    boundary_layer_end_resolution: dict
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
@@ -200,14 +203,14 @@ def _check_wavelength(boundary, gas, order):
 
 
 def _solve(mesh, gas, prescribed_velocity=None, prescribed_acoustic_pressure=None, specific_acoustic_impedance=None,
-           slip_walls=(), coordinate_system="cartesian", boundary_temperature_change=None):
+           slip_walls=(), coordinate_system="cartesian", boundary_temperature_change=None, adiabatic_walls=()):
     axisymmetric = _flow_coordinates.is_axisymmetric(coordinate_system)
     velocity = _tag_mapping("prescribed_velocity", prescribed_velocity)
     pressure = _complex_map("prescribed_acoustic_pressure", prescribed_acoustic_pressure)
     impedance = _impedances(specific_acoustic_impedance)
     boundary = _Boundary(mesh, axisymmetric, {
         "prescribed_velocity": velocity, "prescribed_acoustic_pressure": pressure,
-        "specific_acoustic_impedance": impedance}, slip_walls)
+        "specific_acoustic_impedance": impedance}, slip_walls, adiabatic_walls)
     layered = np.flatnonzero((boundary.kind == "wall") | (boundary.kind == "prescribed_velocity"))
     thinner = min(gas.delta_v, gas.delta_t)
     ratio = boundary.heights(layered) / thinner
@@ -218,9 +221,18 @@ def _solve(mesh, gas, prescribed_velocity=None, prescribed_acoustic_pressure=Non
         _warn(ThermoviscousResolutionWarning, f"the elements on wall {tag!r} are {coarse[tag]:.3g} times as high as the "
               f"thinner boundary layer, {thinner:.3g} m: the wall losses are not resolved (use at most half a layer at "
               "the wall, growing by at most 1.5 out to five layers)")
+    ends, length = boundary.end_lengths()
+    end_ratio = length / thinner
+    end_resolution = {tag: float(np.max(end_ratio[at])) for tag, at in boundary.wall_tags(ends).items()}
+    coarse = {tag: value for tag, value in end_resolution.items() if value > 1 + 1e-9}
+    if coarse:
+        tag = max(coarse, key=coarse.get)
+        _warn(ThermoviscousResolutionWarning, f"where wall {tag!r} meets a driven or open end, its elements are "
+              f"{coarse[tag]:.3g} times as long as the thinner boundary layer, {thinner:.3g} m: the wall losses near "
+              "that end are not resolved (use elements at most one layer long there)")
     _check_wavelength(boundary, gas, 1)
     fields = _solve_full(boundary, gas, velocity, pressure, impedance, boundary_temperature_change)
-    return boundary, resolution, fields
+    return boundary, (resolution, end_resolution), fields
 
 
 def _snapshot(mesh):
@@ -233,7 +245,7 @@ def solve_thermoviscous_acoustics(mesh, *, frequency, mass_density, speed_of_sou
                                   thermal_conductivity, specific_heat_capacity, ambient_temperature,
                                   bulk_viscosity=None, isobaric_expansion_coefficient=None, prescribed_velocity=None,
                                   prescribed_acoustic_pressure=None, specific_acoustic_impedance=None, slip_walls=(),
-                                  coordinate_system="cartesian"):
+                                  adiabatic_walls=(), coordinate_system="cartesian"):
     """Solve the linearised Navier-Stokes, continuity and energy equations of a gas at rest, in SI.
 
     An exterior edge that no argument names is a rigid, no-slip, isothermal wall. A tag of mesh.boundary_edges or
@@ -244,27 +256,28 @@ def solve_thermoviscous_acoustics(mesh, *, frequency, mass_density, speed_of_sou
     specific_acoustic_impedance: {tag: Z}, the normal stress -Z (u . n) n, no shear, adiabatic; Re Z >= 0.
     slip_walls: tags of rigid walls without shear or heat flux (symmetry lines, lossless walls), each parallel to a
         coordinate axis.
+    adiabatic_walls: tags of rigid no-slip walls without heat flux (a wall of poor thermal conductivity).
 
     bulk_viscosity is 0 when omitted, and isobaric_expansion_coefficient the ideal gas's 1/ambient_temperature,
     which is refused where it gives a ratio of specific heats no gas has. coordinate_system is "cartesian" (per metre of
     depth) or "axisymmetric" (r, z). ThermoviscousResolutionWarning says when a wall element is higher than the
-    thinner boundary layer. Returns a ThermoviscousResult or an AxisymmetricThermoviscousResult.
+    thinner boundary layer, or longer than it where the wall meets a driven or open end. Returns a ThermoviscousResult or an AxisymmetricThermoviscousResult.
     """
     gas = _gas(frequency, mass_density, speed_of_sound, dynamic_viscosity, bulk_viscosity, thermal_conductivity,
                specific_heat_capacity, ambient_temperature, isobaric_expansion_coefficient)
     boundary, resolution, (u, p, temperature, powers) = _solve(
         mesh, gas, prescribed_velocity, prescribed_acoustic_pressure, specific_acoustic_impedance, slip_walls,
-        coordinate_system)
+        coordinate_system, adiabatic_walls=adiabatic_walls)
     cls = AxisymmetricThermoviscousResult if boundary.axisymmetric else ThermoviscousResult
     return cls(_snapshot(mesh), readonly_copy(boundary.space.edges), readonly_copy(u), readonly_copy(p),
-               readonly_copy(temperature), *(powers[name] for name in _POWERS), gas.delta_v, gas.delta_t, resolution)
+               readonly_copy(temperature), *(powers[name] for name in _POWERS), gas.delta_v, gas.delta_t, *resolution)
 
 
 def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_sound, dynamic_viscosity,
                                    thermal_conductivity, specific_heat_capacity, ambient_temperature,
                                    isobaric_expansion_coefficient=None, outward_normal_velocity=None,
                                    prescribed_acoustic_pressure=None, specific_acoustic_impedance=None,
-                                   slip_walls=(), coordinate_system="cartesian"):
+                                   slip_walls=(), adiabatic_walls=(), coordinate_system="cartesian"):
     """Solve the Helmholtz equation for the pressure with viscous and thermal wall losses as a boundary condition.
 
     On every exterior edge that no argument names (n outward, lap_t the Laplacian along the wall)
@@ -272,8 +285,8 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
         dp/dn = -(1 + i)/2 [delta_v lap_t p - (gamma - 1) delta_t k^2 p].
 
     outward_normal_velocity {tag: v_n} (m/s, positive out of the fluid), prescribed_acoustic_pressure {tag: p} and
-    specific_acoustic_impedance {tag: Z = p/v_n} drive and end the domain; slip_walls are lossless rigid walls. The
-    losses at corners and edges are not covered. ThermoviscousResolutionWarning says when two walls, or the radius of
+    specific_acoustic_impedance {tag: Z = p/v_n} drive and end the domain; slip_walls are lossless rigid walls, and
+    adiabatic_walls keep the viscous part of the condition only. The losses at corners and edges are not covered. ThermoviscousResolutionWarning says when two walls, or the radius of
     curvature of one, are within ten layer thicknesses. Returns a BoundaryLayerAcousticResult or an
     AxisymmetricBoundaryLayerAcousticResult.
     """
@@ -285,7 +298,7 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
     impedance = _impedances(specific_acoustic_impedance)
     boundary = _Boundary(mesh, axisymmetric, {
         "outward_normal_velocity": velocity, "prescribed_acoustic_pressure": pressure,
-        "specific_acoustic_impedance": impedance}, slip_walls)
+        "specific_acoustic_impedance": impedance}, slip_walls, adiabatic_walls)
     limit = LAYER_CLEARANCE * max(gas.delta_v, gas.delta_t)
     for what, size in (("distance between walls", boundary.least_wall_distance()),
                        ("radius of curvature of a wall", boundary.least_curvature_radius())):
