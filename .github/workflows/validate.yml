@@ -89,14 +89,22 @@ jobs:
     # Everything on Linux except the source suite, which linux-py312-tests runs in eighteen
     # parts at the same time: licenses, release version, meshloom's kernel, links, the
     # preflight groups, all nine distributions, Studio Node checks and the resource
-    # observations.
+    # observations. Three parts on three runners at once, with the same setup: `checks` (licenses,
+    # release version, kernel, notices, links, registers and the preflight groups), `distributions` and
+    # `studio` (Node checks and resource observations). Every step after the setup names its part;
+    # tools/tests/test_validate_gate.py checks that.
+    name: linux-py312 (${{ matrix.part }})
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     needs: cad-worker
     runs-on: ubuntu-24.04
     # Without the source suite this job took 8.4 and 11.0 min on 2026-11-20 (runs
     # 44781086131 and 44710194170, the second on an AMD EPYC 7763); the limit only stops
-    # hung jobs.
+    # hung jobs. In one job it took 12.3 to 18.1 min in three main runs of 2026-12-22.
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [checks, distributions, studio]
     env:
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: "1"
@@ -147,14 +155,18 @@ jobs:
       - name: Verify the optional array libraries import
         run: python -c "import array_api_compat, jax, torch; print(jax.__version__, torch.__version__)"
       - name: Check installed licenses against the reviewed inventory
+        if: matrix.part == 'checks'
         run: |
           mkdir -p .validation
           python tools/check_licenses.py --report .validation/licenses-validation-env.json
       - name: Check that the distributions share one release version
+        if: matrix.part == 'checks'
         run: python tools/check_release_version.py
       - name: Check changelog fragments
+        if: matrix.part == 'checks'
         run: python tools/changelog.py --check
       - name: Check meshloom's kernel unit tests and third-party notices
+        if: matrix.part == 'checks'
         run: |
           (cd packages/meshloom && cargo test --locked --release)
           python tools/build_meshloom_notices.py --check
@@ -163,8 +175,10 @@ jobs:
       # and the worker toolchain's own standard library (rust-src). The source parts skip it without
       # OPENPHYSICS_SOLIDCRAFT_SOURCE; here a skip or a missing test fails the step.
       - name: Install the Rust toolchain the worker build pins
+        if: matrix.part == 'checks'
         run: rustup toolchain install 1.99.1 --profile minimal --component rust-src --no-self-update
       - name: Fetch the pinned SolidCraft commit and its crates
+        if: matrix.part == 'checks'
         run: |
           revision=$(python3 -c "import ast, sys; tree = ast.parse(open(sys.argv[1]).read()); print(next(n.value.value for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == 'REVISION'))" tools/studio_cad/build.py)
           git init --quiet "$RUNNER_TEMP/solidcraft"
@@ -173,24 +187,29 @@ jobs:
           git -C "$RUNNER_TEMP/solidcraft" checkout --quiet FETCH_HEAD
           (cd "$RUNNER_TEMP/solidcraft" && cargo +1.99.1 fetch --locked)
       - name: Check the worker's notices name every crate it links (PK1)
+        if: matrix.part == 'checks'
         env:
           OPENPHYSICS_SOLIDCRAFT_SOURCE: ${{ runner.temp }}/solidcraft
         run: |
           python -m pytest -q -rs -p no:cacheprovider "tools/tests/test_cad_worker_linked_notices.py::test_case[PK1]" | tee "$RUNNER_TEMP/pk1.txt"
           grep -Eq '^1 passed(, [0-9]+ warnings?)? in ' "$RUNNER_TEMP/pk1.txt"
       - name: Check Markdown links
+        if: matrix.part == 'checks'
         run: |
           python -m pytest -q -ra tools/tests/test_markdown_links.py tools/tests/test_readme_links.py
           python tools/check_markdown_links.py
       - name: Check the capability table against the registry, galerkin, Studio and the docs
+        if: matrix.part == 'checks'
         run: |
           python -m pytest -q -ra -p no:cacheprovider tools/tests/test_capability_table.py
           python tools/capability_table.py --check
       - name: Check the first-15-minutes page's tagged blocks (EN and KO) and its checker
+        if: matrix.part == 'checks'
         run: |
           python -m pytest -q -ra -p no:cacheprovider tools/tests/test_first_run_check.py
           python tools/first_run_check.py --check-pages
       - name: Check the register of criteria not met against the docs
+        if: matrix.part == 'checks'
         run: |
           python -m pytest -q -ra -p no:cacheprovider tools/tests/test_registered_not_met.py
           python tools/check_registered_not_met.py --check
@@ -201,6 +220,7 @@ jobs:
       - name: Fetch pinned RII database
         run: python tools/fetch_rii.py "$RUNNER_TEMP/rii"
       - name: Check steady boundary contract before transient and full acceptance
+        if: matrix.part == 'checks'
         run: |
           python -m pytest -q -ra --showlocals --junitxml=.validation/steady-boundary-preflight.xml \
             tests/simcase/test_thermal.py \
@@ -212,6 +232,7 @@ jobs:
             tests/simcase/test_steady_boundary_platform.py \
             tests/simcase/test_studio_steady_boundary.py
       - name: Check transient document acceptance before the full suite
+        if: matrix.part == 'checks'
         run: |
           python tools/diagnose_transient_conditioning.py --report .validation/transient-conditioning.json
           python -m pytest -q -ra --showlocals --junitxml=.validation/transient-preflight.xml \
@@ -223,6 +244,7 @@ jobs:
             tests/simcase/test_transient_headless_windows.py \
             tests/simcase/test_studio_transient.py
       - name: Check steady thermal Studio before the full suite
+        if: matrix.part == 'checks'
         run: |
           python -m pytest -q -ra --junitxml=.validation/studio-thermal-preflight.xml \
             tests/simcase/test_studio_steady_thermal_http.py \
@@ -231,11 +253,13 @@ jobs:
             tests/simcase/test_studio_rectangle_invariants.py \
             tests/simcase/test_studio_region_http.py
       - name: Check transient thermomechanical contract and separated convergence
+        if: matrix.part == 'checks'
         run: |
           python -m pytest -q --capture=tee-sys -o junit_logging=all --junitxml=.validation/transient-thermomechanical.xml \
             tests/galerkin/test_transient_thermal_mechanical.py \
             tests/galerkin/test_transient_thermal_mechanical_physics.py
       - name: Check transient thermal Studio before the full suite
+        if: matrix.part == 'checks'
         run: |
           python -m pytest -q -ra -o junit_logging=all -o junit_log_passing_tests=true --junitxml=.validation/studio-transient-preflight.xml \
             tests/simcase/test_studio_transient_server_http.py \
@@ -243,24 +267,26 @@ jobs:
             tests/simcase/test_studio_transient_lifecycle.py \
             tests/simcase/test_studio_region_acceptance.py
       - name: Build sdists and validate installed wheels
+        if: matrix.part == 'distributions'
         run: |
           python tools/check_distributions.py
           python tools/audit_distribution_artifacts.py --artifacts .validation/dist --report .validation/distribution-audit.json
       - name: Check all Studio JavaScript contracts
+        if: matrix.part == 'studio'
         run: node --test tests/simcase/*.cjs
       - name: Observe exact steady thermal Studio resources once
-        if: ${{ success() }}
+        if: matrix.part == 'studio'
         run: python tools/studio_resources/profile_studio_thermal.py --source-root "$GITHUB_WORKSPACE" --expected-commit "$GITHUB_SHA" --output .validation/studio-resource-observation
       - name: Observe exact transient thermal Studio resources once
-        if: ${{ success() }}
+        if: matrix.part == 'studio'
         run: python tools/studio_resources/run_transient_resource_workloads.py --source-root "$GITHUB_WORKSPACE" --expected-commit "$GITHUB_SHA" --output .validation/transient-resource-observation
       - name: Observe region Studio resources once
-        if: ${{ success() }}
+        if: matrix.part == 'studio'
         run: python tools/studio_resources/run_region_resource_workloads.py --source-root "$GITHUB_WORKSPACE" --expected-commit "$GITHUB_SHA" --output .validation/region-resource-observation
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
-          name: distributions-and-test-results
+          name: distributions-and-test-results-${{ matrix.part }}
           path: .validation/
           include-hidden-files: true
           if-no-files-found: warn
