@@ -48,6 +48,17 @@ MAX_POISSON_RATIO = 0.45
 #: the engine's default safety factor and contact penalty factor
 DEFAULT_SAFETY_FACTOR = 0.9
 DEFAULT_PENALTY_FACTOR = 1.0
+
+
+def _default_contact_step_limit():
+    from galerkin.explicit_dynamics3d import DEFAULT_CONTACT_STEP_LIMIT
+    return DEFAULT_CONTACT_STEP_LIMIT
+
+
+def contact_step_limit(p):
+    """The document's contact_step_limit: its value, None when written null (no cap), the engine's default when
+    absent."""
+    return p["contact_step_limit"] if "contact_step_limit" in p else _default_contact_step_limit()
 #: element-steps (steps x tetrahedra) above which a run is warned of, and the default limit above which it is refused
 WARN_ELEMENT_STEPS = 1e9
 DEFAULT_MAXIMUM_ELEMENT_STEPS = 10_000_000_000
@@ -140,6 +151,8 @@ def _slots():
               default_reason="absent: the automatic step (safety_factor times the stable-step estimate)"),
             q("safety_factor", "safety_factor", ("BD", "AV"), default=DEFAULT_SAFETY_FACTOR,
               default_reason="the engine's default safety factor"),
+            q("contact_step_limit", "contact_step_limit", ("BD", "AV", "NULL"), default=0.5,
+              default_reason="the engine's default cap omega_c dt <= 0.5 while contact is declared; null for none"),
             q("maximum_element_steps", "maximum_element_steps", ("BC",), default=DEFAULT_MAXIMUM_ELEMENT_STEPS,
               default_reason="the default limit of an explicit run's work"),
             {"pattern": f"{p}.accept", "kind": "accept"}]
@@ -498,6 +511,8 @@ def explicit_inputs(doc, mesh, built):
         surfaces.setdefault(tag, []).append(surface)
     kwargs["contact"] = ({tag: (s[0] if len(s) == 1 else s) for tag, s in surfaces.items()} or None)
     kwargs["contact_penalty_factor"] = float(p.get("contact_penalty_factor", DEFAULT_PENALTY_FACTOR))
+    beta = contact_step_limit(p)
+    kwargs["contact_step_limit"] = None if beta is None else float(beta)
     return run_mesh, kwargs, contact_tags, by_key, axes
 
 
@@ -545,12 +560,15 @@ def estimate(doc, mesh, built, kwargs=None):
         count[np.unique(faces)] += 1
     pairs = int(count.max(initial=0))
     dt_est = 2.0 / math.sqrt(bound + kappa * bound * pairs)
+    from galerkin.explicit_dynamics3d import contact_step_cap
+    beta = contact_step_limit(p)
+    omega_c, cap = contact_step_cap(bound, kappa, pairs, None if beta is None else float(beta))
     times = np.array(output_times(doc), dtype=float)
     gaps = np.diff(times)
     if p.get("time_step") is not None:
         dt_p, automatic = float(p["time_step"]), False
     else:
-        limit = float(p.get("safety_factor", DEFAULT_SAFETY_FACTOR)) * dt_est
+        limit = min(float(p.get("safety_factor", DEFAULT_SAFETY_FACTOR)) * dt_est, cap)
         median = float(np.median(gaps))
         dt_p, automatic = median / math.ceil(median / limit), True
     ratio = gaps / dt_p
@@ -558,6 +576,9 @@ def estimate(doc, mesh, built, kwargs=None):
     steps = int(np.sum(np.where(whole, np.round(ratio), np.ceil(ratio))))
     work = steps * int(mesh.num_tets)
     return {"stable_time_step": dt_est, "time_step": dt_p, "automatic": automatic, "steps": steps,
+            "contact_step_cap": cap, "contact_step_limit": None if beta is None else float(beta),
+            "contact_omega": omega_c,
+            "contact_step_limited": bool(automatic and cap < float(p.get("safety_factor", DEFAULT_SAFETY_FACTOR)) * dt_est),
             "element_steps": work, "tetrahedra": int(mesh.num_tets), "pairs_per_node": pairs,
             "output_values": len(times) * int(mesh.num_nodes) * 12, "outputs": len(times), "nodes": int(mesh.num_nodes), "seconds": work * SECONDS_PER_ELEMENT_STEP,
             "span": float(times[-1] - times[0]),
@@ -568,7 +589,9 @@ def _cost_words(cost, model):
     minutes = cost["seconds"] / 60
     shown = f"{minutes:.3g} min" if minutes < 120 else f"{minutes / 60:.3g} h"
     words = (f"stable step {cost['stable_time_step']:.6g} s, step {cost['time_step']:.6g} s "
-             f"({'automatic' if cost['automatic'] else 'fixed'}), about {cost['steps']:,} steps on "
+             f"({'automatic' if cost['automatic'] else 'fixed'}"
+             f"{', set by the contact step cap omega_c dt <= ' + format(cost['contact_step_limit'], 'g') if cost.get('contact_step_limited') else ''}"
+             f"), about {cost['steps']:,} steps on "
              f"{cost['tetrahedra']:,} tetrahedra = {cost['element_steps']:,} element-steps; roughly {shown} at "
              f"{SECONDS_PER_ELEMENT_STEP:g} s per element-step (one thread, Neo-Hookean, the engine page's machine; "
              "scale by your own rate)")
@@ -589,6 +612,12 @@ def check_cost(doc, cost):
         _refuse(f"{path}.time_step: {float(p['time_step']):.6g} s is above the stable-step estimate "
                 f"{cost['stable_time_step']:.6g} s; the central difference would grow without bound. Give a smaller "
                 "step, or leave time_step out for the automatic one", f"{path}.time_step", "E-DOMAIN")
+    if p.get("time_step") is not None and float(p["time_step"]) > cost["contact_step_cap"]:
+        _refuse(f"{path}.time_step: {float(p['time_step']):.6g} s is above the contact step cap "
+                f"{cost['contact_step_cap']:.6g} s (contact_step_limit {cost['contact_step_limit']:g} over omega_c "
+                f"{cost['contact_omega']:.6g} 1/s); a one-sided penalty spring gains energy each time it opens or "
+                "closes, more steeply at a larger omega_c dt. Give a smaller step, leave time_step out, or set "
+                f"{path}.contact_step_limit", f"{path}.time_step", "E-DOMAIN")
     limit = int(p.get("maximum_element_steps", DEFAULT_MAXIMUM_ELEMENT_STEPS))
     if cost["element_steps"] > limit:
         _refuse(f"study.time: the run would take {cost['element_steps']:,} element-steps ({cost['steps']:,} steps on "
