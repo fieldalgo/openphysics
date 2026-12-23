@@ -289,6 +289,17 @@ def test_axis_nodes_are_found_to_rounding(offset):
         assert np.abs(moved - exact).max() <= 1e-9
 
 
+@pytest.mark.parametrize("value", [1e-3, [1e-3], [0, 0, 1e-3], [[0, 1e-3]] * 9, [[0], [0, 1]], lambda x, y: 1e-3,
+                                   lambda x, y: np.zeros_like(x), lambda x, y: np.zeros((2, len(x))),
+                                   lambda x, y: np.zeros((1, 2))])
+def test_a_velocity_has_two_components(value):
+    """A scalar used to drive both components."""
+    with pytest.raises(ValueError, match=r"prescribed_velocity\['bottom'\].* two"):
+        tv.solve_thermoviscous_acoustics(SMALL, **AIR.arguments(), prescribed_velocity={"bottom": value})
+    for good in ((0, 1e-3), np.array([0, 1e-3j]), lambda x, y: (0, 1e-3), lambda x, y: np.zeros(x.shape + (2,))):
+        tv.solve_thermoviscous_acoustics(SMALL, **AIR.arguments(), prescribed_velocity={"bottom": good})
+
+
 def test_a_drive_across_a_wall_or_into_a_corner_of_two_walls_is_stopped():
     points = np.linspace(0, 1e-4, 7)
     mesh = grid_mesh(points, points)
