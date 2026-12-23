@@ -6,13 +6,14 @@
 // workspace-model3d-wave.mjs hands these kinds' rows, records, values and words here.
 // The record keeps every menu entry (a stored time, at most twelve): time_node_fields (entries x fields x surface
 // nodes) and time_triangle_fields (entries x fields x surface triangles). A stress component is not in the record.
-// Also the words for orthotropic materials, which the Structure and Solid mechanics pages show as the file has them.
+// Also the words for orthotropic materials in the tree; workspace-model3d-directions.mjs edits them and the axes.
 // The words of this module are in STRINGS (English and Korean, equal keys).
 
 export const MOISTURE='moisture.transient3d';
 export const HYGROTHERMAL='mechanics.hygrothermal3d';
 export const MOISTURE_RECORD='moisture-transient3d-run-v1';
 export const HYGROTHERMAL_RECORD='mechanics-hygrothermal3d-run-v1';
+import {axesWords} from './workspace-model3d-directions.mjs';
 export const STRINGS=Object.freeze({
  en:Object.freeze({
   moisture:'Moisture diffusion (3D)',hygrothermal:'Swelling stress (3D)',other_faces_sealed:'every other outer face is sealed',
@@ -30,7 +31,7 @@ export const STRINGS=Object.freeze({
   what_moisture:'How the solid takes up moisture (moisture.transient3d): Fick\'s law for the relative humidity in the material, from the humidity held on its outer faces. Impermeable materials take up none.',
   what_hygrothermal:'The same diffusion, then the stress of the swelling at every stored time (mechanics.hygrothermal3d), with a uniform temperature change when one is given.',
   add_moisture:'Add Moisture diffusion',add_hygrothermal:'Add Swelling stress',no_support:'no support yet',stress_free_humidity:'Humidity without swelling',
-  orthotropic:'orthotropic, as the file has it',orthotropic_note:'An orthotropic material keeps the values and the material axes the file gives; edit them there.',
+  orthotropic:'orthotropic',
   von_mises_note:'von Mises stress is a measure for isotropic materials: it does not judge the failure of the orthotropic materials here.',
  }),
  ko:Object.freeze({
@@ -49,7 +50,7 @@ export const STRINGS=Object.freeze({
   what_moisture:'고체가 수분을 흡수하는 과정(moisture.transient3d): 바깥 면에 유지하는 습도에서 재료 속 상대 습도를 Fick 법칙으로 풉니다. 불투과 재료는 흡수하지 않습니다.',
   what_hygrothermal:'같은 확산을 푼 뒤 저장 시각마다 팽윤 응력을 풉니다(mechanics.hygrothermal3d). 온도를 주면 균일한 온도 변화를 함께 넣습니다.',
   add_moisture:'수분 확산 추가',add_hygrothermal:'팽윤 응력 추가',no_support:'지지가 아직 없습니다',stress_free_humidity:'팽윤이 없는 습도',
-  orthotropic:'직교이방성, 파일에 적힌 대로',orthotropic_note:'직교이방성 재료는 파일의 값과 재료 축을 그대로 씁니다. 파일에서 고치세요.',
+  orthotropic:'직교이방성',
   von_mises_note:'von Mises 응력은 등방 재료의 척도입니다. 여기의 직교이방성 재료가 파손되는지는 판단하지 못합니다.',
  })});
 const W=STRINGS.en;
@@ -94,8 +95,6 @@ function materialWords(m,stress){
  if(stress)words.push(isObject(m.orthotropic)?W.orthotropic:`E ${m.youngs_modulus??'—'}, ν ${m.poisson_ratio??'—'}`);
  return words.join(', ');
 }
-/** The material axes 1 and 2 of a region, in words. */
-export const axesWords=a=>`1 (${(a?.axis_1||[]).join(', ')}), 2 (${(a?.axis_2||[]).join(', ')})`;
 /** The stored times and the longest step of a moisture document's study, in words. */
 export function storedTimesWords(study){
  const t=study?.time;if(!isObject(t))return '—';
