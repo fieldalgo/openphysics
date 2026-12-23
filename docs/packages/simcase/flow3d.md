@@ -139,10 +139,11 @@ counts, the requested and actual flow rates (`prescribed_flow`), and for Navierâ
 
 ## Limits
 
-- A passage between facing no-slip walls with fewer than 1.5 cells across is reported as `W-CELLS-ACROSS` at
-  `mesh.element_size`, with its gap and place. With one cell across, this page's duct (`element_size` 1 mm) has a pressure
-  drop 12.5 % too high, and 1.6 % with two. `flow.transient_navier_stokes3d` and `thermal.conjugate3d` report it too. No
-  report does not mean an accurate result: a triangular duct with one cell across gives no flow, and no report. See
+- A passage that the mesh blocks, or that has fewer than 1.5 cells across or fewer than 4 free velocity nodes in a
+  section, is reported as `W-CELLS-ACROSS` at `mesh.element_size`, with its place. With one cell across, this page's duct (`element_size` 1 mm) has a pressure
+  drop 12.5 % too high, and 1.6 % with two. `flow.transient_navier_stokes3d` and `thermal.conjugate3d` report it too. The
+  steady kinds also report an inlet whose every node belongs to boundaries named before it, which brings no fluid at
+  all: a triangular duct with one cell across and its walls named first. No report does not mean an accurate result. See
   [what is counted and missed](../galerkin/stokes3d.md#limits).
 - Steady, laminar, incompressible, Newtonian; constant boundary data and body force.
 - Sparse LU only: memory grows quickly with size (the duct at h = 0.125 mm, 165,700 unknowns, needed more than

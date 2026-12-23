@@ -362,3 +362,25 @@ def test_one_layer_of_cells_across_the_fluid_is_a_diagnostic():
     [found] = [d for d in run(tree).summary()["diagnostics"] if d["code"] == "W-CELLS-ACROSS"]
     assert (found["path"], found["severity"]) == ("mesh.element_size", "warning")
     assert "(gap 0.0008 m near" in found["message"]
+
+
+@pytest.mark.parametrize("walls_first, size, text", [(True, "1.5 mm", "no fluid enters or leaves through 'z0'"),
+                                                     (False, "1 mm", "a passage is blocked by the mesh")])
+def test_a_triangular_duct_document_with_one_cell_across_is_a_diagnostic(walls_first, size, text):
+    """flow.stokes3d; here because only meshloom meshes the triangle."""
+    rest = ["0 m/s"]*3
+    held = [("void", rest), ("z0", ["0 m/s", "0 m/s", "1 mm/s"])]
+    tree = {"openphysics": "0.3", "name": "triangular duct",
+            "geometry": {"version": 1, "components": {"duct": {
+                "dimension": "3d", "length_unit": "mm",
+                "domain": {"xmin": 0, "xmax": 2, "ymin": 0, "ymax": 2, "zmin": 0, "zmax": 3},
+                "background": {"material": None},
+                "features": [{"name": "fluid", "type": "extrude", "zmin": 0, "zmax": 3, "material": "water", "profile": {
+                    "type": "polygon", "points": [[0.5, 0.5], [1.5, 0.5], [1.0, 1.366]]}}]}}},
+            "materials": {"water": {"dynamic_viscosity": "1e-3 Pa s"}},
+            "physics": {"flow": {"type": "flow.stokes3d", "traction": {"z1": ["0 Pa"]*3},
+                                 "prescribed_velocity": dict(held if walls_first else held[::-1])}},
+            "mesh": {"element_size": size}, "study": {"type": "single"},
+            "results": {"save_fields": False, "plots": False}}
+    [found] = [d for d in run(tree).summary()["diagnostics"] if d["code"] == "W-CELLS-ACROSS"]
+    assert found["path"] == "mesh.element_size" and text in found["message"]

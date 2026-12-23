@@ -10,7 +10,7 @@ import warnings
 import numpy as np
 import pytest
 
-from galerkin import _cells_across
+from galerkin import _blocked_passages, _cells_across
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.navier_stokes3d import solve_navier_stokes_3d
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
@@ -174,3 +174,81 @@ def test_an_inlet_is_not_a_wall_and_a_sliding_wall_is():
     walls = _cells_across.wall_faces(quadratic, every, [along_x])
     ends = {tuple(sorted(f[:3].tolist())) for tag in ("x0", "x1") for f in quadratic.tagged_faces[tag]}
     assert len(walls) == 4*8 and not ends & {tuple(sorted(f)) for f in walls.tolist()}
+
+
+# -- passages that the mesh blocks, or that hang on a few velocity nodes --------------------------------------
+
+def triangular(n, length=3.0, layers=4):
+    """A right-angled triangular duct with legs 1: Kuhn boxes of 1/n cut along x = y, the half x > y kept."""
+    nodes, tets = grid(lines(n), lines(n), lines(layers, length))
+    x, y, _ = nodes[tets].mean(axis=1).T
+    used, tets = np.unique(tets[x > y], return_inverse=True)
+    return nodes[used], tets.reshape(-1, 4)
+
+
+def noticed(mesh):
+    """The warning's text without a solve."""
+    quadratic = QuadraticMesh3D(mesh)
+    nodes = np.unique(quadratic.tagged_faces["wall"])
+    return _blocked_passages.notice(quadratic, (3*nodes[:, None] + np.arange(3)).ravel(), ["wall"],
+                                    [np.zeros(3*quadratic.num_nodes)])
+
+
+def test_a_triangular_duct_with_one_cell_across_is_blocked():
+    result, caught = solved(channel(*triangular(1), 3.0))
+    fine, silent = solved(channel(*triangular(4), 3.0))
+    assert abs(result.volumetric_flow_rate["out"]) < 1e-9*fine.volumetric_flow_rate["out"]
+    assert len(caught) == 1 and "a passage is blocked by the mesh near (" in str(caught[0].message)
+    assert not silent
+
+
+def test_a_few_free_nodes_are_reported():
+    """Two cells along each leg: three free midpoints in every section, 7 % below the finer mesh."""
+    result, caught = solved(channel(*triangular(2), 3.0))
+    fine, _ = solved(channel(*triangular(6), 3.0))
+    assert -0.10 < result.volumetric_flow_rate["out"]/fine.volumetric_flow_rate["out"] - 1 < -0.04
+    assert len(caught) == 1 and "only 3 free velocity nodes near" in str(caught[0].message)
+
+
+def with_side_passage(through):
+    """A resolved square duct (three cells) along z and a triangular one with one cell across beside it: ``through``
+    joins it to the duct at both ends, else at one end only."""
+    x = np.concatenate([lines(3), [1.3, 1.8]])
+    y = np.array([0, 1/3, 5/6, 1.0])
+    nodes, tets = grid(x, y, lines(9, 3.0))
+    cx, cy, cz = nodes[tets].mean(axis=1).T
+    level = np.floor(cz*3).astype(int)
+    side = (cx > 1.3) & (cy > 1/3) & (cy < 5/6) & (level >= 1) & (level <= 7) & (cx - 1.3 > cy - 1/3)
+    mouths = (cx > 1) & (cy > 1/3) & (cy < 5/6) & ((level == 1) | (through & (level == 7)))
+    used, tets = np.unique(tets[(cx < 1) | side | mouths], return_inverse=True)
+    return channel(nodes[used], tets.reshape(-1, 4), 3.0)
+
+
+def test_a_blocked_side_passage_is_found_and_a_dead_end_is_not():
+    assert "blocked by the mesh" in noticed(with_side_passage(True))
+    assert "blocked by the mesh" not in (noticed(with_side_passage(False)) or "")
+
+
+def test_a_symmetric_quarter_counts_as_the_whole_duct():
+    """One cell in a quarter of a square duct has 2 free nodes in its section; the duct of 2 x 2 cells has 8."""
+    nodes, tets = grid(lines(1, 0.5), lines(1, 0.5), lines(4, 2.0))
+    mesh = channel(nodes, tets, 2.0, slip=lambda x: x[:, :, 0] < 1e-12)
+    faces = np.vstack([mesh.tagged_faces["wall"], mesh.tagged_faces["slip"]])
+    on_y = np.all(mesh.nodes[faces][:, :, 1] < 1e-12, axis=1)
+    on_x = np.all(mesh.nodes[faces][:, :, 0] < 1e-12, axis=1)
+    mesh = Mesh3D(mesh.nodes, mesh.tets, tagged_faces={
+        "in": mesh.tagged_faces["in"], "out": mesh.tagged_faces["out"], "x": faces[on_x], "y": faces[on_y & ~on_x],
+        "wall": faces[~on_x & ~on_y]})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", CellsAcrossWarning)
+        solve_stokes_3d(mesh, dynamic_viscosity=1.0, traction={"in": (0.0, 0.0, 1.0)},
+                        prescribed_velocity={"wall": REST, "x": (0.0, None, None), "y": (None, 0.0, None)})
+
+
+def test_a_closed_cavity_has_no_blocked_passage():
+    nodes, tets = grid(lines(3), lines(3), lines(3))
+    mesh = channel(nodes, tets, -1.0)                                      # no ends: every face is a wall
+    quadratic = QuadraticMesh3D(mesh)
+    lid = np.where(quadratic.nodes[:, 2:] > 1 - 1e-12, [1.0, 0.0, 0.0], 0.0)
+    held = np.unique(quadratic.tagged_faces["wall"])
+    assert _blocked_passages.notice(quadratic, (3*held[:, None] + np.arange(3)).ravel(), ["wall"], [lid.ravel()]) is None

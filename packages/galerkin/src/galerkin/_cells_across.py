@@ -60,7 +60,7 @@ def wall_faces(mesh, prescribed, velocities):
     return faces[wall, :3]
 
 
-def _neighbours(tets):
+def neighbours(tets):
     """The face slot 4 t + i on the other side of every face slot, -1 on the exterior."""
     faces = np.sort(tets[:, OUTWARD_FACES].reshape(-1, 3), axis=1)
     order = np.lexsort((faces[:, 2], faces[:, 1], faces[:, 0]))
@@ -75,7 +75,7 @@ def _neighbours(tets):
 def _rays(nodes, tets, walls):
     """The wall faces (F, 3) with their unit normals and areas, and the rays from their centroids that end on a facing
     wall: the wall faces each starts from and ends on (rows of the first), its length and its cells across."""
-    across = _neighbours(tets)
+    across = neighbours(tets)
     exterior = np.flatnonzero(across < 0)
     corners = tets[exterior[:, None]//4, OUTWARD_FACES[exterior % 4]]
     weight = np.array([len(nodes)**2, len(nodes), 1], dtype=np.int64)
