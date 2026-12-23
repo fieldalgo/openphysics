@@ -106,7 +106,12 @@ the outward normals).
   reaction a i_n use the edge-midpoint rule (degree 2) per triangle, with its exact derivatives in the Jacobian.
 - **Newton:** one monolithic Newton solve with the exact Jacobian and a sparse LU. A backtracking line search halves
   the step until the residual norm falls, at most 30 times. The start is the bulk state, or the previous step's state
-  in time; there is no continuation in the applied potential.
+  in time; there is no continuation in the applied potential. In a steady solve, each porous electrode's solid
+  potential starts at its collector's prescribed potential (the mean over the collector), or, for a solid without
+  one (set by a current or floating), at its U plus the electrolyte's start potential, so that it starts at zero
+  overpotential. A start at 0 V put an electrode with U far from 0 V far from its solution: with U = 3.9 V and a
+  3.6 V collector the factorisation was singular, and U = 0.5 to 2 V took 12 to 41 iterations where it now takes 8.
+  The time path keeps its start (the given initial state).
 - **Convergence:** a solve is accepted when the residual of every equation block is at most 1e-10 relative to the size
   of its terms before cancellation (|K||c|, the migration and storage terms). The potential and solid-potential
   rows evaluate K φ on differences within each element (element matrices with exactly zero row sums), so their
