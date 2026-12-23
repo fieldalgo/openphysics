@@ -137,11 +137,16 @@ def record_bytes(nodes, triangles_, points, contacts, warnings=0) -> int:
     return int((raw * 4 / 3 + rows + warnings) * RECORD_MARGIN)
 
 
+#: the bytes reserved for the one warning the solve may add (W-DEBYE-MESH from the solved densities)
+SOLVE_WARNING_BYTES = 900
+
+
 def warning_bytes(document) -> int:
-    """The JSON bytes of a validated document's warnings, which the record carries with their messages (a warning
-    the solve adds is not known before it)."""
-    return sum(len(json.dumps({"code": d.code, "path": d.path, "message": d.message}, separators=(",", ":"))) + 1
-               for d in document.diagnostics if d.severity == "warning")
+    """The JSON bytes of a validated document's warnings, which the record carries with their messages, and
+    SOLVE_WARNING_BYTES for the one the solve may add (``W-DEBYE-MESH`` from the solved densities)."""
+    return SOLVE_WARNING_BYTES + sum(
+        len(json.dumps({"code": d.code, "path": d.path, "message": d.message}, separators=(",", ":"))) + 1
+        for d in document.diagnostics if d.severity == "warning")
 
 
 def _ends(words) -> str:

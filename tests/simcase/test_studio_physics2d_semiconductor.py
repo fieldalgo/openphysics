@@ -583,8 +583,13 @@ def test_l_the_record_bound_and_its_estimate(client, monkeypatch):
     _doc, _status, record, _ = routed(client, "mos")
     size = len(physics2d_runs.text_of(record))
     m = direct("mos").mesh
-    # the coarse MOS grid (0.05 um against L_D = 12.9 nm) carries a W-DEBYE-MESH warning, counted by warning_bytes
-    assert [w["code"] for w in record["warnings"]] == ["W-DEBYE-MESH"]
+    # the coarse MOS grid (0.05 um against L_D = 12.9 nm) carries the doping's W-DEBYE-MESH warning, counted by
+    # warning_bytes, and the solve adds the one from the solved densities (the accumulation layer at -1 V), within
+    # warning_bytes' SOLVE_WARNING_BYTES
+    assert [w["code"] for w in record["warnings"]] == ["W-DEBYE-MESH", "W-DEBYE-MESH"]
+    added = record["warnings"][1]
+    assert "the bias makes" in added["message"]
+    assert len(json.dumps(added, separators=(",", ":"))) + 1 <= A.SOLVE_WARNING_BYTES
     checked = Document.from_dict(mos_coarse())
     checked.validate()
     estimate = A.record_bytes(len(m.nodes), len(m.triangles), len(record["sweep"]["points"]), 2,
@@ -702,8 +707,9 @@ def test_k_the_sweep_setter_writes_the_contact_named_and_the_reader_takes_it():
 
 def test_k_the_tree_rows_and_paths():
     rows = [k for k, *_ in page({"action": "rows", "doc": mos()})]
-    assert rows == ["type", "temperature", "recombination", "method", "doping.background", "contacts.gate",
-                    "contacts.body", "materials.si", "materials.sio2", "mesh"]
+    # the shipped MOS example's 20 nm surface layer (resolving its accumulation layer) adds the row doping.surface
+    assert rows == ["type", "temperature", "recombination", "method", "doping.background", "doping.surface",
+                    "contacts.gate", "contacts.body", "materials.si", "materials.sio2", "mesh"]
     paths = ["physics.mos.contacts", "physics.mos.contacts.body.voltage", "materials.sio2.relative_permittivity",
              "physics.mos.bias_step", "mesh.element_size", "physics.mos.doping.background", "physics.mos.statistics"]
     assert page({"action": "paths", "doc": mos(), "paths": paths}) == [

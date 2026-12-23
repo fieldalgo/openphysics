@@ -27,20 +27,25 @@ SEMICONDUCTOR_PN_DIODE = {
     "mesh": {"element_size": "0.01 um"},
 }
 
-#: a MOS capacitor: a 10 nm oxide on p-type silicon, the gate on top and the body contact below
+#: a MOS capacitor: a 10 nm oxide on p-type silicon, the gate on top and the body contact below. A 20 nm surface layer
+#: of 0.5 nm cells resolves the accumulation layer at -1 V (the solved-density W-DEBYE-MESH); the strip is 0.025 um
+#: wide so that the grid stays within Studio's node-step bound (the physics is one-dimensional)
 SEMICONDUCTOR_MOS_CAPACITOR = {
     "openphysics": "0.3", "name": "MOS capacitor, 10 nm oxide",
     "geometry": {"version": 1, "components": {"mos": {
         "dimension": "2d", "length_unit": "um", "depth": None,
-        "domain": {"xmin": 0, "xmax": 0.05, "ymin": 0, "ymax": 1.01},
+        "domain": {"xmin": 0, "xmax": 0.025, "ymin": 0, "ymax": 1.01},
         "background": {"material": "si"},
-        "features": [{"name": "oxide", "type": "rect", "x": 0, "y": 1, "w": 0.05, "h": 0.01, "material": "sio2",
+        "features": [{"name": "surface", "type": "rect", "x": 0, "y": 0.98, "w": 0.025, "h": 0.02, "material": "si",
+                      "element_size": "0.0005 um"},
+                     {"name": "oxide", "type": "rect", "x": 0, "y": 1, "w": 0.025, "h": 0.01, "material": "sio2",
                       "element_size": "0.001 um"}]}}},
     "materials": {"si": dict(SILICON), "sio2": {"relative_permittivity": 3.9, "source": "example value"}},
     "physics": {"mos": {
         "type": "semiconductor.steady2d", "temperature": "300 K", "statistics": "boltzmann",
         "recombination": ["srh"], "insulator_regions": ["oxide"],
-        "doping": {"background": {"donor_concentration": "0 1/cm^3", "acceptor_concentration": "1e17 1/cm^3"}},
+        "doping": {"background": {"donor_concentration": "0 1/cm^3", "acceptor_concentration": "1e17 1/cm^3"},
+                   "surface": {"donor_concentration": "0 1/cm^3", "acceptor_concentration": "1e17 1/cm^3"}},
         "contacts": {"gate": {"type": "gate", "boundary": "top", "gate_work_function_from_midgap": "0 V",
                               "voltage": {"unit": "V", "values": [-1, -0.5, 0, 0.3]}},
                      "body": {"type": "ohmic", "boundary": "bottom", "voltage": "0 V"}}}},

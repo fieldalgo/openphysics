@@ -736,3 +736,33 @@ def test_s6_no_w_debye_mesh_on_a_fine_grid_or_the_examples():
     for name in ("semiconductor_pn_diode", "semiconductor_mos_capacitor"):
         with open(f"examples/simcase/{name}.json", encoding="utf-8") as handle:
             assert not debye_warnings(json.load(handle)), name
+
+
+def mos_example(surface_size=None):
+    with open("examples/simcase/semiconductor_mos_capacitor.json", encoding="utf-8") as handle:
+        tree = json.load(handle)
+    if surface_size is not None:
+        for f in tree["geometry"]["components"]["mos"]["features"]:
+            if f["name"] == "surface":
+                f["element_size"] = surface_size
+    return tree
+
+
+def solved_debye_warnings(tree):
+    doc = Document.from_dict(tree)
+    run(doc, verbose=False)
+    return [d for d in doc.diagnostics if d.code == "W-DEBYE-MESH" and "the bias makes" in d.message]
+
+
+@pytest.mark.slow
+def test_w_debye_mesh_from_the_solved_density_on_the_shipped_mos_example():
+    """The shipped MOS example's 20 nm surface layer of 0.5 nm cells resolves the accumulation layer at -1 V (ratio
+    0.237, silent); with 10 nm cells there (the example before 2026-12-23) the solve adds one W-DEBYE-MESH at the
+    surface rect's element size, naming bias point 1, and accept acknowledges it. Slow: two runs, about 40 s."""
+    assert not solved_debye_warnings(mos_example())
+    tree = mos_example("0.01 um")
+    tree["physics"]["mos"]["accept"] = {"W-DEBYE-MESH": "a coarse first look"}
+    found = solved_debye_warnings(tree)
+    assert [d.acknowledged for d in found] == ["a coarse first look"]
+    assert found[0].path == "geometry.components.mos.features[0].element_size"
+    assert "first at bias point 1 of 4" in found[0].message

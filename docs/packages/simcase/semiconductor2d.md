@@ -29,7 +29,10 @@ Shipped examples:
 - [`semiconductor_mos_capacitor.json`](../../../examples/simcase/semiconductor_mos_capacitor.json): a p-type
   1e17 cm⁻³ body under a 10 nm oxide (ε_r 3.9). The gate on top (φ_ms = 0 V) is swept over −1, −0.5, 0 and
   0.3 V against an ohmic body contact at the bottom. Its currents are all under their rounding bounds: a
-  capacitor carries no steady current.
+  capacitor carries no steady current. A 20 nm silicon layer of 0.5 nm cells under the oxide resolves the
+  accumulation layer at −1 V, and the surface potential is within 0.33 mV of the Poisson–Boltzmann first integral
+  at every point. The strip is 0.025 µm wide (the physics is one-dimensional), and its per-depth quantities
+  belong to that width. Until 2026-12-23 it was 0.05 µm wide with 10 nm cells there, and 20.6 mV off at −1 V.
 
 ## Geometry and grid
 
@@ -137,6 +140,15 @@ length of its doping. It names the region, the spacing and L_D, and sits at the 
 spacing: `mesh.element_size`, the background's or the rect's. It is a warning, not a refusal; `accept`
 acknowledges it. The rule and the measured errors are under [Limitations](#limitations).
 
+**`W-DEBYE-MESH` from the solved density.** After the solve, the engine compares, at every node where the bias
+has made a layer (`n + p > 2 |N_D − N_A|`), the width of the cells along the potential gradient with the local
+Debye length `sqrt(ε k T / (q² (n + p)))`. A run where that ratio exceeds 0.25 at some point gets one
+`W-DEBYE-MESH`, naming the first such point, where it is, and a cell size across the layer that would do. It sits
+at the element size of the region there. The threshold was chosen from the engine's MOS table (post hoc), then
+checked on three MOS cases held out before they ran: every surface potential off by more than 1 mV was warned,
+and no case on 0.05 nm cells was. Points between 0.3 and 0.9 mV are warned too. It is a resolution check, not an
+error bound. `accept` acknowledges it, as the doping one.
+
 ## Results
 
 `SemiconductorRunResult` holds the engine's sweep (`sweep`), the mesh and the grid. Its points are the
@@ -160,7 +172,7 @@ The carrier fields are NaN on insulator nodes, as the engine gives them.
 
 A current under its bound is rounding noise, not leakage. In the shipped pn diode the equilibrium and 0 V
 currents (about 1e-45 and 1e-39 A/m) are flagged for both reasons; the −0.5 V leakage of 1.28e-11 A/m is 4e11 times
-its bound of 3.1e-23 A/m. The MOS capacitor's body is its only ohmic contact, so its current (at most 3e-24 A/m) is
+its bound of 3.1e-23 A/m. The MOS capacitor's body is its only ohmic contact, so its current (at most 2.5e-45 A/m) is
 flagged at every point by the second reason. The summary also gives:
 - the current imbalance and its bound (the rounding scales plus 1e-12 of the largest current);
 - the potential range;
@@ -241,7 +253,8 @@ Injected faults, each run against its registered check. Each is caught:
   only to 0.3 V, in depletion. Swept on to 2 V it converges (it stopped at 1.05 V before the engine's Newton solve
   took the symmetric elimination order; the threshold voltage is about 1.3 V, 2 φ_F = 0.83 V plus 0.48 V, the
   depletion charge over the oxide capacitance). The surface potential is within 1e-3 V only with cells of about
-  0.1 nm at the interface; `W-DEBYE-MESH` uses the doping, not the inversion density, so it does not warn there.
+  0.1 nm at the interface. The doping's `W-DEBYE-MESH` does not see the layer; the one from the solved density
+  (below) does.
   See the engine's [limits](../galerkin/semiconductor.md#limits).
 - **n_i does not follow the temperature.** `intrinsic_carrier_concentration` is an input of the material and is
   used as written. `temperature` sets only the thermal voltage k T / q (and so L_D). Changing the temperature

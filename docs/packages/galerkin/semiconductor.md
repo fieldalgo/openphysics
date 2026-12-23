@@ -32,8 +32,8 @@ carrier densities below that range. The other limits:
   interface cells of about 0.1 nm or smaller. With a graded 10 nm silicon layer of 0.08, 0.04 and 0.02 nm cells the
   error is at most 0.08 mV and falls as h^2. With uniform 0.5 nm cells it is 0.15–8.5 mV at 1 V and 1.9–15.9 mV
   at 2 V, depending on the oxide and the work function (see "Elimination order" below). The inversion layer's
-  Debye length at 2 V is about 0.4–1 nm. The simcase warning `W-DEBYE-MESH` uses the doping, not the inversion
-  density, so it does not warn there.
+  Debye length at 2 V is about 0.4–1 nm. After each point the solver checks the cells across such a layer
+  against the local Debye length of the solved density and warns once per sweep (see "Resolution check" below).
 - **Meshes.** The box method needs a Delaunay mesh. galerkin's structured rectangle meshes work. A meshine mesh is
   refused today, because its final mesh keeps a few edges that are not Delaunay; the error names them.
 - **Gummel** converges slowly at high current: on a 10 um resistor it does not reach its tolerance at 1 V within
@@ -182,7 +182,7 @@ point (indexable and iterable). With `frequency=`, each result also carries its 
 | `semiconductor_nodes` | — | bool mask |
 | `inward_electron_current_per_depth`, `inward_hole_current_per_depth`, `inward_current_per_depth` | A/m | per contact; positive enters the device |
 | `current_imbalance_per_depth` | A/m | sum over the contacts |
-| `solver` | — | iterations, `elimination_fallbacks` (Newton calls rerun with the default elimination order, below), update norms, `rounding_floor`, residual ratio, current rounding scales and their two parts, the weighted-residual currents, `equal_ohmic_voltages`, `e integral(R)` |
+| `solver` | — | iterations, `debye_cell_ratio`, `debye_cell_node` and `debye_length_min` (the resolution check, below), `elimination_fallbacks` (Newton calls rerun with the default elimination order, below), update norms, `rounding_floor`, residual ratio, current rounding scales and their two parts, the weighted-residual currents, `equal_ohmic_voltages`, `e integral(R)` |
 
 ## Validation
 
@@ -262,6 +262,35 @@ Reported: under the registered rule (every failed call rerun) the power diode to
 the reviewer's thyristor included, 49 calls used their whole budget with the symmetric order. 2 of them, on one
 thyristor, would have converged with the default order; that sweep converged through the halving, and the last
 try covers the rest.
+
+### Resolution check
+
+After each converged point, at the free semiconductor nodes where the bias has made a layer
+(`n + p > 2 |N_D − N_A|`), the solver compares the width of the cells along the potential gradient with the local
+Debye length `L = sqrt(ε k T / (q² (n + p)))`. `solver["debye_cell_ratio"]` is the largest ratio there (0 with no
+layer), `debye_cell_node` is where it is, and `debye_length_min` is the smallest `L` where the ratio exceeds 0.25.
+A sweep with such a point gives one `RuntimeWarning`, naming the first point and a cell size across the layer that
+would do. It is a resolution check, not an error bound: points of 0.3–0.9 mV are warned too.
+
+Registered before code (sha256 `bfc1384c…`), with two post hoc amendments:
+- **Amendment 1:** the cell width along the gradient replaces the longest edge. On G10's one-row strip of 10 nm
+  cells the vertical edges had set it, giving ratios of 20–61 on the graded finest mesh at 0.08 mV.
+- **Amendment 2:** only layer nodes count (the doping is simcase's `W-DEBYE-MESH`), and the threshold is 0.25, chosen
+  from the G10 table. Held-out cases decided whether it ships. They were written and committed before they ran:
+  - H1: N_A 1e24 m^-3, 5 nm oxide, gates 1–3 V;
+  - H2: a 15 nm oxide;
+  - H3: an n-substrate accumulation, gates 0.5–2 V.
+
+  Each was run on interface cells of 1, 0.5, 0.2, 0.1 and 0.05 nm.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| D1 | G10's four cases at -1, 0, 0.5, 1, 2 V on the uniform (2, 1, 0.5 nm) and graded (0.08–0.02 nm) strips | every point off by more than 1 mV warned; none of the graded finest level | **threshold 1 (registered): registered, not met.** Points of 1.2–4.2 mV are silent; errors above 1 mV start at ratio 0.38. Threshold 0.25 (amendment 2): met (graded finest at most 0.12) |
+| Held out | H1, H2, H3 | as D1, the 0.05 nm mesh silent | warned from 0.9 mV at ratios 0.37–2.6; the 0.05 nm meshes at most 0.20: met |
+| D2 | The two shipped examples | no new warning, or a refined mesh | the pn diode: none. The MOS capacitor was warned, and rightly: 20.6 mV off at -1 V. Its 20 nm layer of 0.5 nm cells (and width 0.025 µm) gives at most 0.33 mV: met |
+| D3 | A sweep with several warned points | one warning, the first point, the smallest `L` | met |
+| D4 | Injection: the doping's Debye length in place of `n + p` | must fail D1 | fails on H3: met |
+| D5 | Cost on the 20,301-node diode; every semiconductor test, both kernels | under 2 %; passes | 0.07 %; met |
 
 **Reference tools.**
 - scipy's `solve_bvp` runs live in the G8 test.
