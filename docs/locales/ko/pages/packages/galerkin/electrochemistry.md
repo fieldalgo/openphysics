@@ -150,6 +150,11 @@ f = F/(R T)를 쓰고, T는 `temperature`입니다.
 - `maximum_cell_peclet_number`와 `volumetric_flow_rate_per_depth`(이산 ∫∇·u, m²/s): 속도가 있을 때, 아니면
   `None`. 유출 태그에서 `inward_species_rate_per_depth`는 −∫ c_i u·n입니다.
 - `iteration_count`와 `relative_residual`.
+- `rounding_floor_excess`: 전류 행 묶음마다(`electric_potential`, 전해질의 행; `electrode_potential`, 다공성 고체의 행) 해에서
+  절대 수준 항의 반올림 바닥을 그 행들 자신의 크기로 나눈 값. 1보다 크면 바닥이 크기를 정했습니다. `warnings`:
+  `_rounding_floor.WARN_EXCESS`(1e6, 부력 엔진과 같은 문턱)를 넘으면 "rounding limits the resolution: ..." 메시지가 전위 차이와
+  다공성 전극을 밝히며, 차이는 대략 eps |φ| / Δφ까지 풀립니다. 두 전극을 전류로 정하고 U = 3.9 V이면 3055이고 경고가 없으며,
+  같은 전지에 고체가 1e6 S/m이면 3.05e7이고 경고가 납니다.
 
 배열은 읽기 전용이고 `.units`가 필드마다 단위를 줍니다. 물리량에 `str`을 주면 `TypeError`입니다.
 

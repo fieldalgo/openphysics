@@ -4626,6 +4626,7 @@
   "rotation": "rotation",
   "rotational_spring_stiffness": "rotational_spring_stiffness",
   "rotor_angle": "rotor_angle",
+  "rounding_floor_excess": "rounding_floor_excess",
   "safety_factor": "safety_factor",
   "saturated_moisture_concentration": "moisture_concentration",
   "saturation_flux_density": "saturation_flux_density",

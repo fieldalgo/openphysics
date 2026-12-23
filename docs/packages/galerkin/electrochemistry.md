@@ -165,6 +165,12 @@ the outward normals).
 - `maximum_cell_peclet_number` and `volumetric_flow_rate_per_depth` (the discrete ∫∇·u, m²/s): with a velocity,
   else `None`. On an outflow tag, `inward_species_rate_per_depth` is −∫ c_i u·n.
 - `iteration_count` and `relative_residual`.
+- `rounding_floor_excess`: per current row group (`electric_potential`, the electrolyte's rows; `electrode_potential`,
+  the porous solids'), the rounding floor of its terms at the absolute level over its own scale at the solution; above
+  1 the floor set the scale. `warnings`: above `_rounding_floor.WARN_EXCESS` (1e6, the buoyant engines' threshold), a
+  "rounding limits the resolution: ..." message naming the potential difference and the porous electrode, resolved to
+  about eps |φ| / Δφ. Both electrodes set by currents at U = 3.9 V: 3055, no warning; the same cell with a 1e6 S/m
+  solid: 3.05e7 and the warning.
 
 Arrays are read-only, `.units` gives each field's unit, and a `str` for any quantity raises `TypeError`.
 
