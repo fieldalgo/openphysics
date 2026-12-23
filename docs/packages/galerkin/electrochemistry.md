@@ -115,7 +115,13 @@ the outward normals).
   of its terms before cancellation (|K||c|, the migration and storage terms). The potential and solid-potential
   rows evaluate K φ on differences within each element (element matrices with exactly zero row sums), so their
   term sizes are |K||Δφ| and an offset in φ does not hide the residual in rounding. While one of these two current
-  rows has no terms yet (the solid at a zero start), it takes the other's size. It iterates on towards 1e-13 while
+  rows has no terms yet (the solid at a zero start), it takes the other's size. A potential far from 0 V is itself
+  held only to eps |φ|, and the conduction turns that into a residual of about eps |K| |φ| that no iterate goes below;
+  so each of these two scales is at least the rounding floor of the same terms at the absolute level, 100 eps / 1e-10
+  times |K| |φ| (the shared `_rounding_floor` rule), and rounding alone reads at most 1e-12. With both porous electrodes
+  set by currents and a solid near 1 or 3.9 V, that floor was 8.4e-10 and 3e-9 of |K||Δφ|, and the solve had stopped
+  just above the acceptance; no case that converged before changes (steady and transient calls of the tests:
+  bit-identical, one by 1.7e-13). It iterates on towards 1e-13 while
   that still gains a factor of 10, within 50 iterations. Otherwise it raises `ElectrochemistryConvergenceError` with
   the residual history.
 - **Time:** backward Euler; the potential is algebraic.
