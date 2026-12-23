@@ -105,6 +105,7 @@ MATERIAL_PROPERTIES = {
     "remanent_flux_density": ("SL",),
     "specific_heat_capacity": LENGTH, "shear_modulus": LENGTH,
     "permeability": ("QS", "AV", "TA"), "storage_coefficient": LENGTH, "biot_coefficient": ("BD", "AV"),
+    "fluid_mass_density": LENGTH, "volumetric_expansion_coefficient": LENGTH,
     "fatigue_strength_coefficient": LENGTH, "fatigue_strength_exponent": ("BD", "AV"),
     "ultimate_tensile_strength": LENGTH,
     "seebeck_coefficient": ("QS", "AV", "MODEL"),

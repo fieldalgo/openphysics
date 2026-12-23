@@ -664,7 +664,7 @@ def summary_text(doc) -> str:
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
-    name=TYPE, types=frozenset({TYPE}), precedence=80,
+    name=TYPE, types=frozenset({TYPE}), precedence=91,
     validate=validate, run=run, summary=summary_text, result_types=(BuoyantRunResult,), fresh_output=True,
     stage_refusal="{stage} is not a buoyant flow stage; use run(document)", slots=buoyant_slots(),
     forms_03=frozenset({"v1"}), refuse_03=_refuse_03))
