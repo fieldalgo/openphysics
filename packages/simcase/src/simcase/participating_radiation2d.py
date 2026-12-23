@@ -526,7 +526,7 @@ def summary_text(doc) -> str:
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
-    name="participating_radiation2d", types=frozenset({PHYSICS}), precedence=74,
+    name="participating_radiation2d", types=frozenset({PHYSICS}), precedence=78,
     validate=validate, run=run, summary=summary_text, result_types=(ParticipatingRadiationRunResult,),
     fresh_output=True, stage_refusal=f"{{stage}} is an EM 2D stage; use run(document) for {PHYSICS}", slots=_slots(),
     forms_03=frozenset({"v1"}), refuse_03=_refuse_03))

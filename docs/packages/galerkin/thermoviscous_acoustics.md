@@ -83,7 +83,9 @@ the nodes, and in the second model at the midpoints too. Powers are time average
 
 input = viscous + thermal + impedance-absorbed.
 
-This holds to rounding on any mesh, coarse ones included. It checks the bookkeeping, **not** the accuracy.
+`acoustic_volume_velocity` (`_per_depth` in 2D) is the complex flow ∫ v_n dS out of the gas through every driven and impedance tag.
+
+The power balance holds to rounding on any mesh, coarse ones included. It checks the bookkeeping, **not** the accuracy.
 
 ## Mesh
 
@@ -156,6 +158,7 @@ all fifteen frequencies of G12 are in `studies/thermoviscous_acoustics_judgement
 - The gas is at rest and the sound is linear: no mean flow, no jets at sharp edges at high level.
 - Walls are rigid: isothermal, adiabatic or lossless. No slip or temperature jump: at 1 MHz in a 6.6 µm channel (G4) real air has
   slip effects of about 1 %, so that gate checks the code, not real air.
-- One gas fills the mesh. 3D, elastic and porous walls, open space without an impedance end, JSON documents and Studio are not covered.
+- One gas fills the mesh. 3D, elastic and porous walls, open space without an impedance end and Studio are not covered. JSON documents run through
+  [`acoustics.thermoviscous2d`](../simcase/acoustics_thermoviscous2d.md).
 - No published table of numbers was available for comparison: the references are closed forms and `acoustics3d`.
 - macOS and Windows are not verified.

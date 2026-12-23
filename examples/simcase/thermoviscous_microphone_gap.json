@@ -1,0 +1,62 @@
+{
+  "openphysics": "0.3",
+  "name": "Squeezed air gap of a microphone, floor moving at 1 mm/s",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "gap": {
+        "dimension": "axisymmetric",
+        "length_unit": "um",
+        "domain": {
+          "xmin": 0,
+          "xmax": 100,
+          "ymin": 0,
+          "ymax": 2
+        },
+        "background": {
+          "material": "air"
+        }
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "source": "document value: dry air near 20 degC, 1 atm",
+      "mass_density": "1.2043 kg/m^3",
+      "speed_of_sound": "343.2 m/s",
+      "dynamic_viscosity": "1.814e-5 Pa s",
+      "thermal_conductivity": "0.02587 W/(m K)",
+      "specific_heat_capacity": "1006 J/(kg K)"
+    }
+  },
+  "physics": {
+    "sound": {
+      "type": "acoustics.thermoviscous2d",
+      "ambient_temperature": "293.15 K",
+      "outward_normal_velocity": {
+        "bottom": "-1 mm/s"
+      },
+      "prescribed_acoustic_pressure": {
+        "right": "0 Pa"
+      },
+      "frequency": {
+        "unit": "kHz",
+        "values": [
+          1,
+          10,
+          100
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.4 um"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

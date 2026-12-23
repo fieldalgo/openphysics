@@ -670,7 +670,8 @@ def _headless_thermal_type(doc):
                                     "species.transport2d",
                                     "mechanics.phase_field_fracture2d",
                                     "flow.thin_film2d",
-                                    "thermal.participating_radiation2d")), None)
+                                    "thermal.participating_radiation2d",
+                                    "acoustics.thermoviscous2d")), None)
 
 
 def _require_studio_physics(doc: Document):

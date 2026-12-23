@@ -33,6 +33,9 @@ matrices these assembly functions place, for galerkin's own modules.
   (all three from the package-private ``galerkin._heat_kernels`` since L2 commit 6, so
   that the clean public heat modules hold no removed name); and the region table
   look-up ``region_property`` (``galerkin.materials``);
+- acoustics: ``ThermoviscousBoundary``, the boundary edges of a planar or (r, z) mesh by
+  condition, with their normals, measures, element heights and wall clearances, as
+  ``galerkin.thermoviscous_acoustics`` sorts them (``galerkin._thermoviscous2d``);
 - quadratic triangles: ``p2_space(mesh)``, the numbering of the P2 unknowns that the 2D
   P2 solves return (the vertices, then one per edge: ``edges``, ``cells`` and
   ``edge_dof``; the package-private ``galerkin._p2_geometry``);
@@ -98,6 +101,7 @@ from .materials import region_property
 from .solver import solve_dirichlet
 from ._heat_kernels import dirichlet_from_faces, scalar_boundary_system, source_load_3d
 from ._p2_geometry import space as p2_space
+from ._thermoviscous2d import Boundary as ThermoviscousBoundary
 from ._mechanics_kernels import (at_fixed, body_load, check_solution, constitutive, displacement,
                                  element_constitutive, element_materials, lame, physical_energy,
                                  stiffness_and_stress, stress_of, thermal_coefficient, vector_stiffness,
