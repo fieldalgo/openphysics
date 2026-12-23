@@ -102,6 +102,10 @@ M (H_n - H_{n-1})/dt_n + K1 u(H_n) + Hc T(H_n) - B + G - F = 0
 
 양에 문자열을 주면 TypeError, 그 밖의 잘못된 입력은 ValueError입니다.
 
+`inward_heat_flux`와 `convection`의 변은 `solve_transient_heat`와 같은 방식으로 검사합니다. 각 변은 바깥 변(삼각형
+하나에 닿는 변)이어야 하고, 한 조건의 모든 꼬리표를 통틀어 방향과 관계없이 한 번만 나와야 합니다. 두 번 나온 변은
+예전에 두 번 적재되었습니다. 두 절점이 모두 지정된 변의 열유속이나 대류는 거부합니다.
+
 `PhaseChangeHeatResult`는 고정(frozen) 결과이고 배열은 읽기 전용 복사본이며, `.units`가 각 양 필드의 SI 단위를 줍니다. 필드는 다음과 같습니다.
 
 - `time` (Nt,).

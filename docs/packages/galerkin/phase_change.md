@@ -124,6 +124,11 @@ the lumped mass is the default.
 
 A string for a quantity raises TypeError; other malformed input raises ValueError.
 
+The edges of `inward_heat_flux` and `convection` are validated as `solve_transient_heat` validates them. Each must be an
+exterior edge (one incident triangle), and it may appear only once over all tags of one condition, in either
+orientation. An edge listed twice was once loaded twice. A flux or convection on an edge whose two nodes are both
+prescribed is refused.
+
 `PhaseChangeHeatResult` is frozen, its arrays are read-only copies, and `.units` maps each
 quantity field to its SI unit. Its fields are:
 
