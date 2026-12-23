@@ -40,7 +40,7 @@ The summary starts with `stability`:
 | `limit_of_all_mesh_motions` | the limit when single-element motions count too, and its ratio to `usable_limit`: how wrong this mesh is for short ripples |
 | `surface_edges_near_corners`, `ripples_note` | what the ripple limit leaves out: points near corners; no independent reference for nonuniform states |
 | `curve_end` | where the search ended. When no limit was found up to there, `usable_limit` is null, never a large number |
-| `located_within_travel`, `mesh_error`, `gap_element_layers`, `mesh_note` | how far the limit is known, see below |
+| `located_within_travel`, `mesh_error`, `gap_element_layers`, `solid_element_layers`, `surface_element_edge_over_gap`, `mesh_note` | how far the limit is known, see below |
 
 Each entry of `voltages` has a `status`:
 
@@ -59,8 +59,9 @@ A run with such voltages still succeeds, because the limit is the answer. `--str
   above that of a much finer mesh. Compare two meshes.
 - **Ripples** shorter than the mesh resolves are judged point by point, not by the mesh. For a layer as thick as the gap the limit
   is 0.8715 of the voltage maximum on every mesh tried. The limit of all motions of the mesh, given next to it, was 0.822 to 0.904.
-  With fewer than 8 element layers across the gap the summary still says that a coarse mesh can put the limit too high, **on
-  the unsafe side** (`mesh_note`), also when no ripples were found.
+  A coarse mesh can still put the limit too high, **on the unsafe side**: where long ripples decide it (a gap of 0.5 to 0.7 of the
+  thickness) by up to 0.5 %. The summary says so (`mesh_note`), also when no ripples were found, with fewer than 8 element layers
+  across the gap or 4 in the solid, or when elements at the surface are longer than half the gap.
 - **Near the limit everything is amplified.** `travel_sensitivity` is the relative change of the displacement per relative
   change of the voltage: 2 at small voltages, 2.2 at half the pull-in voltage of a column, 26 at 0.999 of it. Errors of the
   mesh, the gap and the material grow likewise. Above 10 the run warns, `W-ACTUATION-NEAR-LIMIT`.
@@ -108,7 +109,7 @@ Registered before the code, except that D3's error had been seen in a probe; `te
 | D9, the same shape in nm, um, mm and m | 1e-9 | within 1e-9 | met |
 | D10, save, read back, refuse a second save | as registered | as registered | met |
 | D11, seven injected faults | each caught | each caught | met |
-| D12, the note on coarse meshes, also without ripples | below 8 layers, not above | as registered | met |
+| D12, the note on coarse meshes, also without ripples | below 8 layers in the gap, not above; after a review also below 4 in the solid or with long elements at the surface | as registered | met |
 
 **D4.** The first version missed it: 0.851. The criterion was not changed; the cause was. The limit then counted all motions of the
 mesh, and the critical ones are as short as its elements, where the electric field is not resolved. The layer's width was not the
