@@ -297,6 +297,11 @@ REFUSALS = {
     "a winding on a conductor": (bars, lambda d: f(d).update(windings={"w": {
         "sides": {"a": {"turn_count": 1, "direction": "+z"}}, "nodes": ["x", "0"]}}), "E-CONTRACT",
         "physics.field.windings.w.sides.a"),
+    "a core loss beside a circuit": (discharge, lambda d: f(d).update(core_loss={
+        "period": "0.02 ms", "regions": {"winding": {"law": "steinmetz", "reference_core_loss_density": "1 W/m^3",
+                                                    "reference_frequency": "1 kHz", "reference_magnetic_flux_density": "1 T",
+                                                    "frequency_exponent": 1.4, "flux_density_exponent": 2}}}),
+        "E-CONTRACT", "physics.field.core_loss"),
     "a circuit without a field source": (discharge, lambda d: f(d).update(coils={}), "E-KEY-MISSING",
                                          "physics.field.coils"),
 }
