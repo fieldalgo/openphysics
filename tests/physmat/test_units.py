@@ -926,10 +926,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # step): 83 and 24 until then.
     # E-BIAS-LENGTHS, E-CONTACT-MATERIAL, E-CONTACT-SPAN, E-HETEROJUNCTION, E-SHAPE, E-SOLVE-STOPPED, E-STATISTICS,
     # E-UNREAD, E-VALUE and W-DEGENERATE of semiconductor.steady2d: 84, 41 and 25 until then.
-    assert len(codes) == 99
+    # I-DEFAULT-AXES of the 3D solids (an orthotropic region without material axes): 84 until then.
+    assert len(codes) == 100
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 50
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 31
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1392,6 +1393,8 @@ REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s",)}
 # The registry additions of galerkin.moisture3d (api inputs; the concentration is also a result, with a saturated_
 # role) and its outputs (inward_moisture_mass_rate has the inward_ direction).
 MOISTURE_MENUS = {"moisture_concentration": ("kg/m^3",), "hygroscopic_expansion_coefficient": ("m^3/kg",)}
+# The orthotropic record of simcase's plates, shells and 3D solids (document): its ratios may exceed 0.5.
+ORTHOTROPIC_DOCUMENT_MENUS = {"orthotropic_poisson_ratio": ("1",)}
 MOISTURE_OUTPUT_ONLY = {"moisture_mass": "kg", "exposure_mass": "kg", "moisture_mass_rate": "kg/s"}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
@@ -1646,12 +1649,30 @@ def test_r11_every_menu_equals_the_design_table():
               ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
-              EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS, FRAME_DOCUMENT_MENUS,
-              FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY, APPLIED_FIELD_MENUS,
-              CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS, THERMOELECTRIC_MENUS, MOISTURE_MENUS,
-              MOISTURE_OUTPUT_ONLY, STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, DUCT_FLOW_MENUS, FRAME_SPRING_MENUS,
-              TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
-              TRANSIENT_EDDY3D_OUTPUT_ONLY, EXPLICIT_CONTACT_CAP_MENUS)
+              EXPLICIT_DYNAMICS_MENUS,
+              EXPLICIT_DYNAMICS_OUTPUT_ONLY,
+              SEMICONDUCTOR_MENUS,
+              FRAME_DOCUMENT_MENUS,
+              FINITE_PLASTICITY_DOCUMENT_MENUS,
+              PARTICLE_MENUS,
+              RAY_MENUS,
+              RAY_OUTPUT_ONLY,
+              APPLIED_FIELD_MENUS,
+              CORE_LOSS_MENUS,
+              CORE_LOSS_OUTPUT_ONLY,
+              PLASTIC_MODELS_MENUS,
+              THERMOELECTRIC_MENUS,
+              MOISTURE_MENUS,
+              MOISTURE_OUTPUT_ONLY,
+              STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY,
+              DUCT_FLOW_MENUS,
+              FRAME_SPRING_MENUS,
+              TRANSIENT_FLOW_OUTPUT_ONLY,
+              EXPLICIT_CONTACT_MENUS,
+              TRANSIENT_EDDY3D_MENUS,
+              TRANSIENT_EDDY3D_OUTPUT_ONLY,
+              EXPLICIT_CONTACT_CAP_MENUS,
+              ORTHOTROPIC_DOCUMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1671,9 +1692,16 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
-                       **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **THERMOELECTRIC_MENUS,
-                       **MOISTURE_MENUS, **FRAME_SPRING_MENUS, **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS,
-                       **EXPLICIT_CONTACT_CAP_MENUS}.items():
+                       **APPLIED_FIELD_MENUS,
+                       **CORE_LOSS_MENUS,
+                       **PLASTIC_MODELS_MENUS,
+                       **THERMOELECTRIC_MENUS,
+                       **MOISTURE_MENUS,
+                       **FRAME_SPRING_MENUS,
+                       **EXPLICIT_CONTACT_MENUS,
+                       **TRANSIENT_EDDY3D_MENUS,
+                       **EXPLICIT_CONTACT_CAP_MENUS,
+                       **ORTHOTROPIC_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2289,7 +2317,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # gate_work_function_from_midgap (a document place; work_function_difference stays the engine keyword):
     # 621 and 809 until then.
     assert units.quantity("gate_work_function_from_midgap").places == ("document",)
-    assert len(units._ENTRIES) == 641 and len(names) == 886
+    # simcase's orthotropic records add orthotropic_poisson_ratio (document): 625 and 868 until then.
+    assert len(units._ENTRIES) == 642 and len(names) == 887
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
