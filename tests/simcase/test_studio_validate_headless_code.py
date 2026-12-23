@@ -25,7 +25,8 @@ HEADLESS = {"thermal_slab": "thermal.steady2d", "transient_thermal_regions": "th
             "laminate_damage_strip": "mechanics.laminate_damage2d",
             "fsi_flap_steady": "fsi.steady2d", "richards_rain_ditch": "flow.richards2d",
             "compressible_wedge_oblique_shock": "flow.compressible2d", "mhd_duct_thick_walls": "flow.mhd_duct2d",
-            "mhd_pump2d": "flow.mhd2d"}
+            "mhd_pump2d": "flow.mhd2d",
+            "prestressed_modes_tension_bar": "mechanics.prestressed_modes3d"}
 
 
 @pytest.fixture(scope="module")
