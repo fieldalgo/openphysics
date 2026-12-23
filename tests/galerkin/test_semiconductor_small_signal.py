@@ -676,3 +676,56 @@ def test_sj9_the_local_density_frozen_fails_s9c(monkeypatch):
 
     monkeypatch.setattr(ss_module.Linearisation, "__init__", frozen_density)
     assert abs(s9c_relative_error()) > 5e-2
+
+
+# ---- S15: cost -------------------------------------------------------------------------------------------
+
+@pytest.mark.slow
+def test_s15_one_ac_solve_costs_at_most_1_5_complex_factorisations(monkeypatch):
+    """The 20,301-node diode of Q9 at equilibrium: one AC solve at 1 MHz (assembly of J + s M, one factorisation
+    for both contacts' columns and the terminal currents) against one complex SuperLU factorisation and solve of
+    the same matrix, medians of 5 (amendment 1, item 2). Slow: about 50 s."""
+    import statistics
+    import time
+
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import splu
+
+    width, height = 2e-6, 1e-6
+
+    def donors(x, y):
+        return 1e22 * np.exp(-((y - height) / 0.3e-6) ** 2) * (1.0 + 0.5 * np.cos(np.pi * x / width))
+
+    captured = {}
+    original = ss_module.Linearisation.__init__
+
+    def keep(self, *args):
+        original(self, *args)
+        captured["lin"] = self
+
+    monkeypatch.setattr(ss_module.Linearisation, "__init__", keep)
+    solve_drift_diffusion(rectangle_mesh(width, height, 200, 100), intrinsic_carrier_concentration=1e16,
+                          donor_concentration=donors, acceptor_concentration=1e21, electron_lifetime=1e-7,
+                          hole_lifetime=1e-7, ohmic_contacts={"bottom": 0.0, "top": 0.0}, frequencies=[1e6],
+                          **SILICON_LIKE)
+    lin = captured["lin"]
+    s = -2j * np.pi * 1e6
+
+    def factorisation():
+        values = np.concatenate([lin.jac.values.astype(complex), s * lin.M_free.values])
+        rows = np.concatenate([lin.jac.rows, lin.M_free.rows])
+        cols = np.concatenate([lin.jac.cols, lin.M_free.cols])
+        splu(sp.coo_array((values, (rows, cols)), shape=lin.jac.shape).tocsc()).solve(
+            np.ones(lin.jac.shape[0], dtype=complex))
+
+    def median(fn):
+        times = []
+        for _ in range(5):
+            start = time.perf_counter()
+            fn()
+            times.append(time.perf_counter() - start)
+        return statistics.median(times)
+
+    ratio = median(lambda: lin.admittance(1e6)) / median(factorisation)
+    print(f"S15: one AC solve / one complex factorisation = {ratio:.2f}")
+    assert ratio <= 1.5
