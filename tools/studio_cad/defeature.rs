@@ -195,6 +195,34 @@ impl<'a> View<'a> {
     }
 }
 
+/// The groups the survey finds on `body` (section 5.2, "The sizes a body has"): this section's rules with each
+/// size `diagonal`, the body's box diagonal.
+fn find_all(body: &kernel::Body, diagonal: f64) -> Result<Vec<Group>, String> {
+    find(body, &Sizes { holes: Some(diagonal), fillets: Some(diagonal), chamfers: Some(diagonal) })
+}
+
+/// Whether group `g` is of a kind `sizes` names and of a size at most its size for that kind.
+fn within(g: &Group, sizes: &Sizes) -> bool {
+    let size = match g.kind {
+        Kind::Hole => sizes.holes,
+        Kind::Fillet => sizes.fillets,
+        Kind::Chamfer => sizes.chamfers,
+    };
+    size.is_some_and(|s| g.size <= s * (1.0 + 1e-12))
+}
+
+/// The groups `asked` found at the asked sizes that `taken` does not hold whole, each with the group of `all`
+/// (the survey's) that holds its first face, if any: (index in `asked`, index in `all`).
+fn left_behind(asked: &[Group], taken: &[Group], all: &[Group]) -> Vec<(usize, Option<usize>)> {
+    let held: HashSet<usize> = taken.iter().flat_map(|g| g.faces.iter().copied()).collect();
+    asked
+        .iter()
+        .enumerate()
+        .filter(|(_, g)| !g.faces.iter().all(|f| held.contains(f)))
+        .map(|(i, g)| (i, all.iter().position(|a| a.faces.contains(&g.faces[0]))))
+        .collect()
+}
+
 /// The groups of `body` that `sizes` reach, in face order of each group's first face.
 pub fn find(body: &kernel::Body, sizes: &Sizes) -> Result<Vec<Group>, String> {
     let view = View::new(body)?;
@@ -591,6 +619,35 @@ mod tests {
         assert_eq!(budget_left(Some(Duration::ZERO)), Duration::ZERO);
     }
 
+    fn group(kind: Kind, size: f64, faces: &[usize]) -> Group {
+        Group { kind, size, faces: faces.to_vec() }
+    }
+
+    #[test]
+    fn a_group_is_within_the_sizes_of_its_own_kind() {
+        let sizes = Sizes { holes: Some(4.0), fillets: Some(1.0), chamfers: None };
+        assert!(within(&group(Kind::Hole, 4.0, &[1]), &sizes));
+        assert!(!within(&group(Kind::Hole, 4.000001, &[1]), &sizes));
+        assert!(within(&group(Kind::Fillet, 1.0, &[2]), &sizes));
+        // a kind the defeature does not name is never taken
+        assert!(!within(&group(Kind::Chamfer, 0.1, &[3]), &sizes));
+    }
+
+    #[test]
+    fn a_round_found_alone_but_held_by_a_larger_survey_group_is_left_with_that_group() {
+        // at the asked size: a 0.5 mm round (faces 7, 8) on a 3 mm round (face 9), and a 0.5 mm round elsewhere (12)
+        let asked = [group(Kind::Fillet, 0.5, &[7, 8]), group(Kind::Fillet, 0.5, &[12])];
+        // the survey: the small round goes with the larger one
+        let all = [group(Kind::Hole, 2.0, &[1, 2]), group(Kind::Fillet, 3.0, &[7, 8, 9]), group(Kind::Fillet, 0.5, &[12])];
+        // the second try removes the round elsewhere only
+        let taken = [all[2].clone()];
+        assert_eq!(left_behind(&asked, &taken, &all), vec![(0, Some(1))]);
+        // everything taken: nothing left
+        assert_eq!(left_behind(&asked, &[group(Kind::Fillet, 3.0, &[7, 8, 9]), all[2].clone()], &all), vec![]);
+        // a group no survey group holds is left with none
+        assert_eq!(left_behind(&[group(Kind::Fillet, 0.2, &[20])], &taken, &all), vec![(0, None)]);
+    }
+
     /// U7's box (tests/simcase/data/cad_step/box_vertex_off.step) with its vertex where its edges meet.
     fn u7_box() -> Solid {
         let text = include_str!("../../tests/simcase/data/cad_step/box_vertex_off.step")
@@ -843,6 +900,42 @@ pub fn remove(target: &Solid, groups: &[Group], keep: &dyn Fn(usize) -> bool, na
         format!("{found}: {first}"),
         json!({"message": first, "failed": failed, "complete": false, "undecided": undecided}),
     ))
+}
+
+/// The removal again after the kernel refused the groups found at the asked sizes (`refusal`, a complete
+/// `kernel` refusal of [`remove`]): with the survey's groups (each size the box diagonal) of the asked kinds whose
+/// size is at most the asked size. A small round on a larger one, which the kernel removes only with it, is then
+/// not tried alone. `None`, and the first refusal stands, when there is no such group, when they are the groups
+/// already tried, or when the kernel refuses these too or the time runs out. A result says what it left
+/// (`regrouped`): each group found at the asked sizes that it did not remove, with the survey group that holds it.
+pub fn regrouped(
+    target: &Solid,
+    asked: &[Group],
+    sizes: &Sizes,
+    diagonal: f64,
+    refusal: &Error,
+    keep: &dyn Fn(usize) -> bool,
+    name: &dyn Fn(usize) -> Value,
+) -> Option<(Solid, Value)> {
+    let all = find_all(&target.body, diagonal).ok()?;
+    let groups: Vec<Group> = all.iter().filter(|g| within(g, sizes)).cloned().collect();
+    let same = groups.len() == asked.len() && groups.iter().zip(asked).all(|(a, b)| a.faces == b.faces);
+    if groups.is_empty() || same {
+        return None;
+    }
+    let (solid, mut reply) = remove(target, &groups, keep, name).ok()?;
+    let names = |g: &Group| g.faces.iter().map(|&f| name(f)).collect::<Vec<_>>();
+    let left: Vec<Value> = left_behind(asked, &groups, &all)
+        .into_iter()
+        .map(|(i, holder)| {
+            let g = &asked[i];
+            let with = holder.map(|h| json!({"kind": all[h].kind.name(), "size_mm": all[h].size, "faces": names(&all[h])}));
+            json!({"kind": g.kind.name(), "size_mm": g.size, "faces": names(g), "with": with})
+        })
+        .collect();
+    let message = refusal.params.as_ref().and_then(|p| p.get("message")).cloned().unwrap_or(Value::Null);
+    reply["regrouped"] = json!({"left": left, "refused": message});
+    Some((solid, reply))
 }
 
 /// The survey of `body` (named `id`), section 5.2 "The sizes a body has": the groups `find` gives with each
