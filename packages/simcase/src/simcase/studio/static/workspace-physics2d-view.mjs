@@ -347,8 +347,10 @@ export function createPhysics2dView(ctx){
   * field are the view's own and stay as they were. */
  function mapModel(whole){
   const m=fieldModel(shownAt(whole),field,{range:colourRange});
-  if(!m.absent){shownMap={whole,model:m};return m;}
-  return heldModel(m,shownMap?.whole===whole?shownMap.model:null);
+  // the last shown map of each range choice: switching the choice at such an instant holds that choice's own (with
+  // none shown at it, fieldModel holds the range of the last instant with fields before this one)
+  if(!m.absent){shownMap={...(shownMap?.whole===whole?shownMap:{whole}),[colourRange]:m};return m;}
+  return heldModel(m,shownMap?.whole===whole?shownMap[colourRange]??null:null);
  }
  /** The tree rows the shown record's warnings name ({row: codes}), when that record was run on this document. */
  function warnedRows(){

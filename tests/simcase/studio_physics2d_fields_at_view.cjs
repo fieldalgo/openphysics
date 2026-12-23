@@ -122,3 +122,38 @@ test('E3: a field without a value at the shown instant has no colour range there
   assert.equal(view.map().rangeNote,'Colour range at this instant: none (p has no value at this instant)');
   view.showInstant(1);assert.equal(view.map().rangeNote,'Colour range of instant 1, t = 0 s, the last shown with fields: none (p has no value there)');});
 });
+
+// review fix S5 (post hoc): at an instant without fields, switching the colour range never claims numbers "at this
+// instant"; the range over the kept instants is the same at every instant and keeps its line
+test('S5: switching the colour range at an instant without fields holds a range of one instant, or the kept range',async()=>{
+ const KEPT='Colour range over the 2 kept instants: -5 to 30 V';
+ const line=m=>[m.rangeNote,m.min,m.max,m.field,m.zoom,m.center];
+ const view=harness(record());view.open(doc());await tick();await view.run();
+ view.showField('q');view.showView(4,[0.3,0.4]);
+ // no map was ever shown at "at this instant": the range of the last instant with fields before this one (instant 1)
+ view.showInstant(3);assert.equal(view.map().rangeNote,KEPT);
+ view.showInstant(2);assert.equal(view.map().absent,true);
+ assert.deepEqual(line(view.map()),[KEPT,-5,30,'q',4,[0.3,0.4]]);
+ view.showRange('instant');
+ assert.deepEqual(line(view.map()),['Colour range of instant 1, t = 0 s, the last with fields before this one: 10 to 30 V',10,30,'q',4,[0.3,0.4]]);
+ assert.doesNotMatch(view.map().rangeNote,/at this instant/);
+ view.showRange('all');assert.deepEqual(line(view.map()),[KEPT,-5,30,'q',4,[0.3,0.4]]);
+ // a map shown at "at this instant" (instant 4): its range is held, with its words
+ view.showRange('instant');view.showInstant(3);assert.deepEqual([view.map().min,view.map().max],[-5,5]);
+ view.showRange('all');view.showInstant(1);assert.deepEqual(line(view.map()),[KEPT,-5,30,'q',4,[0.3,0.4]]);
+ view.showRange('instant');
+ assert.deepEqual(line(view.map()),['Colour range of instant 4, t = 3 s, the last shown with fields: -5 to 5 V',-5,5,'q',4,[0.3,0.4]]);
+ view.showRange('all');assert.deepEqual(line(view.map()),[KEPT,-5,30,'q',4,[0.3,0.4]]);
+});
+
+test('S5: with no fields kept at or before the instant there is no range at this instant, in English and Korean',()=>{
+ const rec=record();rec.steps.fields_at=[2,3];
+ const m=P.fieldModel(P.atInstant(rec,1),'q',{range:'instant'});
+ assert.deepEqual([m.none,m.min,m.max],[true,Infinity,-Infinity]);
+ assert.equal(m.rangeNote,'Colour range at this instant: none (no fields are kept at or before this instant)');
+ assert.equal(ko('range_note_unkept',{}),'이 순간의 색 범위: 없음(이 순간까지 남긴 장이 없음)');
+ assert.equal(ko('range_note_held_before',{at:ko('held_instant',{k:1,t:0,unit:'s'}),min:10,max:30,unit:'V'}),
+  '이 앞에서 장이 있는 마지막 1번째 순간(t = 0 s)의 색 범위: 10–30 V');
+ // over the kept instants: the kept range and its line
+ assert.equal(P.fieldModel(P.atInstant(rec,1),'q').rangeNote,'Colour range over the 2 kept instants: -5 to 30 V');
+});
