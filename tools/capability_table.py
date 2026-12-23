@@ -156,6 +156,8 @@ ROWS: tuple[Row, ...] = (
     Row("em", "Electrostatic force on conductors and dielectric bodies", "도체와 유전체가 받는 정전기력",
         ("electrostatic_force",), (), "2D, axisymmetric, 3D", "steady", "linear",
         G + "electrostatic_force.md#validation"),
+    Row("em", "Electrostatic actuation and pull-in of an elastic electrode", "탄성 전극의 정전 구동과 풀인",
+        ("electrostatic_actuation",), (), "2D", "steady", "nonlinear", G + "electrostatic_actuation.md#validation"),
     Row("em", "Boundary-element (panel) electrostatics", "경계요소(패널) 정전기", ("panel_electrostatics",), (),
         "3D", "steady", "linear", G + "panel_electrostatics.md#validation"),
     Row("em", "Semiconductor drift-diffusion", "반도체 drift-diffusion", ("semiconductor", "_drift_diffusion"), (),
