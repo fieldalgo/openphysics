@@ -5,7 +5,8 @@
 // the per-boundary table, the balance and the convergence history. Each problem type is an adapter
 // (registerAdapter; workspace-physics2d-flow.mjs is the first): its title, its types, its setters, its tree rows
 // and its examples. Every function here works on any adapter's record; the arrow and streamline functions refuse a
-// record without a vector field in named words.
+// record without a vector field in named words. A record's optional parts (warnings, tables, a field's fixed range,
+// ramp and labels) are described in physics2d_runs.py.
 import {isWarnings} from './workspace-warnings.mjs';
 
 export const RECORD='studio-physics2d-run-v1';
@@ -27,6 +28,8 @@ export const STRINGS=Object.freeze({
   balance_line:'sum of the outward flow rates {sum} {unit}; {ratio} of the largest inflow ({inflow} {unit})',
   balance_none:'sum {sum} {unit}; no inflow',history:'Convergence',values:'Values',stale:'Run {n} does not match the model',
   current:'Run {n} matches the model',refused:'Refused',estimate:'Estimate before the run: about {triangles} triangles, about {seconds} s',
+  estimate_triangles:'Estimate before the run: about {triangles} triangles',mesh_lines:'Mesh',component:'component',
+  view_help_scalar:'Arrow keys pan, + and − zoom, Enter reads the value at the centre.',history_step:'step {first} to {last}',
   flat_field:'{field} is zero to round-off (|values| ≤ {size} {unit}, below 1e-12 of the flow\'s scale): drawn in one colour.',
   zoom_in:'Zoom in',zoom_out:'Zoom out',zoom_reset:'Fit',view_help:'Arrow keys pan, + and − zoom, Enter places a streamline seed at the centre.',
   no_vector:'This record has no vector field; arrows and streamlines need one ({fields} are scalar fields).',
@@ -46,6 +49,8 @@ export const STRINGS=Object.freeze({
   balance_line:'바깥 방향 유량의 합 {sum} {unit}; 가장 큰 유입({inflow} {unit})의 {ratio}',
   balance_none:'합 {sum} {unit}; 유입 없음',history:'수렴',values:'값',stale:'실행 {n}은 모델과 맞지 않습니다',
   current:'실행 {n}은 모델과 맞습니다',refused:'거부됨',estimate:'실행 전 추정: 삼각형 약 {triangles}개, 약 {seconds}초',
+  estimate_triangles:'실행 전 추정: 삼각형 약 {triangles}개',mesh_lines:'메시',component:'성분',
+  view_help_scalar:'화살표 키로 이동, + 와 − 로 확대·축소, Enter로 가운데의 값을 읽습니다.',history_step:'{first}단계부터 {last}단계까지',
   flat_field:'{field}는 반올림 오차 수준에서 0입니다(|값| ≤ {size} {unit}, 유동 척도의 1e-12 미만): 한 색으로 그립니다.',
   zoom_in:'확대',zoom_out:'축소',zoom_reset:'맞춤',view_help:'화살표 키로 이동, + 와 − 로 확대·축소, Enter로 가운데에 유선 시작점을 놓습니다.',
   no_vector:'이 기록에는 벡터장이 없습니다. 화살표와 유선에는 벡터장이 필요합니다({fields}는 스칼라장).',
@@ -113,6 +118,7 @@ export function checkRecord(r,what='The record'){
  if(r.vector){const v=f32(r.vector.values),want=2*(n+(r.vector.interpolation==='p2'?m.edge_count:0));
   if(v.length!==want)fail(`${what}'s vector field has ${v.length} values, not ${want}.`);}
  if('warnings' in r&&!isWarnings(r.warnings))fail(`${what} has warnings that are not a list of them.`);
+ for(const t of r.tables??[])if(!Array.isArray(t.columns)||!t.rows.every(x=>x.values.length===t.columns.length&&x.values.every(Number.isFinite)))fail(`${what}'s table ${t.title} is not numbers under its columns.`);
  return r;
 }
 
@@ -176,9 +182,10 @@ export function fieldValues(record,name){
 export function fieldModel(record,name){
  const f=fieldSpec(record,name),values=fieldValues(record,name);
  let min=Infinity,max=-Infinity;for(const v of values){if(v<min)min=v;if(v>max)max=v;}
+ if(f.range)[min,max]=f.range;else if(f.labels)[min,max]=[0,f.labels.length-1];
  const flat=Number.isFinite(f.scale)&&f.scale>=0&&max-min<=FLAT_OF_SCALE*f.scale;   // all zero: flat as well
  const size=Math.max(Math.abs(min),Math.abs(max));
- return {name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,
+ return {name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,ramp:f.ramp??null,labels:f.labels??null,
   flatNote:flat?words('flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):''};
 }
 /** A field's value at p: linear in a triangle for a nodal field, the triangle's value otherwise; null outside. */
@@ -293,6 +300,7 @@ export function streamline(record,seed,{maxSteps=MAX_STREAMLINE_STEPS,maxLength=
 export function probeAt(record,field,p){
  const mesh=meshOf(record),hit=locate(mesh,p);if(!hit)return null;
  const f=fieldSpec(record,field),out={field:f.title,unit:f.unit,value:fieldAt(record,field,p,hit),at:p};
+ if(f.labels)out.label=f.labels[out.value];
  if(record.vector)out.vector=vectorAt(record,p,hit);
  return out;
 }
@@ -300,7 +308,7 @@ export function probeText(record,field,p){
  const r=probeAt(record,field,p);if(!r)return W.outside;
  const v=r.vector?`; ${record.vector.title} = (${sig(r.vector[0])}, ${sig(r.vector[1])}) ${record.vector.unit}`:'';
  const c=record.mesh.coordinates||['x','y'];
- return `${r.field} = ${sig(r.value)} ${r.unit}${v} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;
+ return `${r.field} = ${r.label??`${sig(r.value)}${r.unit?` ${r.unit}`:''}`}${v} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;
 }
 
 // -- the tables
@@ -322,13 +330,20 @@ export const valueRows=record=>(record.values||[]).filter(([label])=>!(label==='
 /** The convergence history: [[step, value]...], logarithmic when the adapter says so. */
 export function historyOf(record){
  const h=record.history;if(!h)return null;
- return {title:h.title,log:!!h.log,points:h.values.map((v,i)=>[i+1,v])};
+ return {title:h.title,log:!!h.log,points:h.values.map((v,i)=>[i+(h.start??1),v])};
 }
+/** A table entry to 6 digits, with an exponent where it would be a row of zeros. */
+const entryText=v=>v!==0&&(Math.abs(v)>=1e6||Math.abs(v)<1e-3)?v.toExponential(5):shown(v);
+/** The record's tables: the head (its first cell names the rows) and the rows, the numbers to 6 digits. */
+export const tablesOf=record=>(record.tables??[]).map(t=>({title:`${t.title} (${t.unit})`,head:[W.component,...t.columns],
+ rows:t.rows.map(r=>[r.name,...r.values.map(entryText)]),note:t.note??''}));
 
 // -- colour: five stops, as the other 2D pages
 const STOPS=[[0x30,0x54,0xbf],[0x21,0xa8,0xd6],[0x4d,0xba,0x5c],[0xf5,0xcc,0x33],[0xd6,0x3d,0x2e]];
-export function colourOf(v,min,max){
- const s=max>min?Math.min(1,Math.max(0,(v-min)/(max-min))):0.5,x=s*(STOPS.length-1),i=Math.min(STOPS.length-2,Math.floor(x)),f=x-i;
+export function colourOf(v,min,max,ramp=null){
+ const s=max>min?Math.min(1,Math.max(0,(v-min)/(max-min))):0.5;
+ if(ramp==='density')return Array(3).fill(Math.round(255*(1-s)));      // empty is white, solid is black
+ const x=s*(STOPS.length-1),i=Math.min(STOPS.length-2,Math.floor(x)),f=x-i;
  return STOPS[i].map((c,k)=>Math.round(c+(STOPS[i+1][k]-c)*f));
 }
 /** Paint a field into an RGBA image ({width, height, data}): each pixel centre inside a triangle takes the field
@@ -349,7 +364,7 @@ export function paintField(image,record,name,transform,{min=null,max=null,sample
    if(l1<0||l2<0||l3<0)continue;
    const value=nodal?l1*v[tri[3*t]]+l2*v[tri[3*t+1]]+l3*v[tri[3*t+2]]:v[t];
    if(sample)sample[py*image.width+px]=value;
-   const [r,g,b]=colourOf(model.flat?0:value,lo,hi),o=4*(py*image.width+px);
+   const [r,g,b]=colourOf(model.flat?0:value,lo,hi,model.ramp),o=4*(py*image.width+px);
    image.data[o]=r;image.data[o+1]=g;image.data[o+2]=b;image.data[o+3]=255;painted++;
   }
  }

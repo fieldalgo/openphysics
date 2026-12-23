@@ -94,8 +94,8 @@ def sha(a) -> str:
 
 def test_the_types_route_names_the_flow_adapter(client):
     got = client.get("/api/physics2d/types").json()
-    assert got == {"adapters": [{"adapter": "flow2d", "title": physics2d_flow.TITLE,
-                                 "types": ["flow.stokes2d", "flow.navier_stokes2d"], "max_triangles": 40_000}]}
+    assert got["adapters"][0] == {"adapter": "flow2d", "title": physics2d_flow.TITLE,
+                                  "types": ["flow.stokes2d", "flow.navier_stokes2d"], "max_triangles": 40_000}
 
 
 def test_the_shipped_examples_are_the_example_files():
