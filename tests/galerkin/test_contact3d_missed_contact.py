@@ -147,3 +147,25 @@ def test_surfaces_that_do_not_face_each_other_are_reported(friction, reversed_wi
         else:
             solve_frictionless_contact_3d([body()], pair)
     assert len(caught) == 1
+
+
+@pytest.mark.parametrize("along, pinned", [(17, 0), (150, 1)])
+def test_the_facets_of_a_hollow_surface_are_named(along, pinned):
+    """A shaft crest (R = 10 mm) under a hole with 20 um clearance, moved half of it: no contact. The hole has facets of about 1 mm.
+    With about as many cells the shaft misses them; a finer shaft is pressed against their chords."""
+    radius, clearance, n = 10 * MM, 20 * UM, along
+    m = box_mesh(8 * MM, 1 * MM, 4 * MM, n, 1, 2)
+    x = m.nodes - [4 * MM, 0, 4 * MM]
+    x[:, 2] += (np.sqrt(radius**2 - x[:, 0]**2) - radius) * (1 + x[:, 2] / (4 * MM))
+    m = Mesh3D(x, m.tets, tagged_faces=m.tagged_faces)
+    held = {(int(k), c): 0.0 for k in np.unique(m.tagged_faces["z0"]) for c in range(3)}
+    turn = np.linspace(-.45, .45, 10)
+    hole = radius + clearance
+    nodes = np.array([[hole * np.sin(t), y, hole * np.cos(t) - radius] for y in (-1 * MM, 2 * MM) for t in turn])
+    i = np.arange(9)
+    faces = np.r_[np.c_[i, i + 10, i + 11], np.c_[i, i + 11, i + 1]]                        # normals down, toward the shaft
+    body = ElasticBody3D(m, youngs_modulus=1e9, poisson_ratio=.3, prescribed_displacement=held)
+    pair = ContactPair3D((0, "z1"), RigidSurface3D(nodes, faces, prescribed_displacement=[0, 0, -10 * UM]))
+    with pytest.warns((MissedContactWarning, CoarseContactWarning), match="no deeper than the flat facets of the hollow surface"):
+        force = np.linalg.norm(solve_frictionless_contact_3d([body], [pair]).contact[0].contact_force)
+    assert (force > 0) == bool(pinned)
