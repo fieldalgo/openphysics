@@ -77,6 +77,8 @@ FIELDS = {
     "joule_power_density": ("joule_power_density", "tetrahedron_centroids", None),
     "magnetic_peclet_number": ("magnetic_peclet_number", "tetrahedron_centroids", None),
 }
+#: a natural face may carry the applied field only if |n_hat x B0_hat| is at most this
+APPLIED_FIELD_TOLERANCE = 1e-6
 #: the engine's warnings, by their first words, and the codes they become (anything else: W-MOVING-ENGINE)
 WARNING_CODES = (("moving conductor: the element Peclet number", "W-MOVING-PECLET"),
                  ("a moving conductor crosses a flux wall", "W-MOVING-FLUX-WALL-EXIT"),
@@ -277,6 +279,38 @@ def _wall_faces(doc, mesh, built, keys, path):
     return np.asarray([rows[f] for f in sorted(rows)], dtype=int).reshape(-1, 3)
 
 
+def _applied_field_boundary(mesh, walls, B0, path):
+    """Refuse an applied field that the boundary cannot carry: a uniform B0 meets the flux walls' n x A = n x A0
+    everywhere, but a natural face (n x H = 0) only where its normal is parallel to B0. With a natural face at an
+    angle to B0 the field at rest is not B0 (the solution is unique, so this is the same as solving at rest)."""
+    norm = float(np.linalg.norm(B0))
+    if not norm > 0:
+        return
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    tets = np.asarray(mesh.tets)
+    faces = np.sort(tets[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
+    keys, count = np.unique(faces, axis=0, return_counts=True)
+    exterior = keys[count == 1]
+    if walls is not None and len(walls):
+        wall = {tuple(f) for f in np.sort(walls, axis=1).tolist()}
+        exterior = np.asarray([f for f in exterior.tolist() if tuple(f) not in wall], dtype=int).reshape(-1, 3)
+    if not len(exterior):
+        return
+    p = nodes[exterior]
+    n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    n /= np.linalg.norm(n, axis=1)[:, None]
+    off = np.linalg.norm(np.cross(n, B0 / norm), axis=1) > APPLIED_FIELD_TOLERANCE
+    if not off.any():
+        return
+    directions = sorted({tuple(abs(round(v, 3)) + 0.0 for v in row) for row in n[off].tolist()})
+    shown = ", ".join("(" + ", ".join(f"{v:g}" for v in d) + ")" for d in directions[:4])
+    _refuse(f"{int(off.sum())} exterior face(s) that are not flux walls are at an angle to applied_flux_density "
+            f"(normals along {shown}{', ...' if len(directions) > 4 else ''}): a natural face holds n x H = 0, which "
+            "a uniform field meets only on faces normal to it, so the field would not be the one written. Make "
+            "those faces flux walls, or turn the field normal to them, or drive the field with coils",
+            f"{path}.flux_walls")
+
+
 def _check_regions(doc, mesh):
     """Refuse tetrahedra whose region the document does not name (never a silent zero conductivity)."""
     plan = t3._plan(doc, TYPE)
@@ -341,6 +375,7 @@ def solver_inputs(doc, mesh, built) -> SimpleNamespace:
     centre = None
     if p.get("applied_flux_density") is not None:
         B0 = np.asarray([float(v) for v in p["applied_flux_density"]], dtype=float)
+        _applied_field_boundary(mesh, walls, B0, path)
         nodes = np.asarray(mesh.nodes, dtype=float)
         centre = 0.5 * (nodes.min(axis=0) + nodes.max(axis=0))
 
@@ -465,6 +500,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             k = text[len("motion["):text.index("]")]
             if k.isdigit() and int(k) < len(inputs.entries):
                 where = f"{path}.motion.{inputs.entries[int(k)][0]}"
+        if code == "W-MOVING-FLUX-WALL-EXIT" and inputs.wall_vector_potential is not None:
+            text += (" With applied_flux_density the exit faces can be natural only where they are normal to the "
+                     "applied field (otherwise the field is refused); keep the walls and read the result with this "
+                     "warning, or drive the field with coils.")
         notes.append(Diagnostic(code, where, text))
     doc.diagnostics.extend(notes)
     result = MovingConductor3DRunResult(doc, mesh, inputs, solved, route,

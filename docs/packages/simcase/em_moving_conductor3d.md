@@ -39,7 +39,7 @@ does not.
 |---|---|
 | `physics.<n>.motion` | `{name: entry}`, 1 to 8 entries. An entry is `{"region": r, "translation": {"velocity": [vx, vy, vz]}}` or `{"region": r, "rotation": {"axis_point": [x, y, z], "axis_direction": [dx, dy, dz], "angular_velocity": w}}` (a length; a direction, scaled to unit length; rad/s or deg/s, right-handed about the direction). Each names one conducting region, once |
 | `physics.<n>.coils` | stranded solenoids `{name: coil}` with the keys of [`em.eddy_current3d`'s coils](em_magnetic3d.md#keys) and a constant `"current"` (A); all of them are one excitation |
-| `physics.<n>.applied_flux_density` | a uniform field `[Bx, By, Bz]` (T) imposed on the flux walls as n × A with A = ½ B × (x − c), c the centre of the mesh's bounding box; needs `flux_walls` |
+| `physics.<n>.applied_flux_density` | a uniform field `[Bx, By, Bz]` (T) imposed on the flux walls as n × A with A = ½ B × (x − c), c the centre of the mesh's bounding box; needs `flux_walls`; every other exterior face must be normal to the field (below) |
 | `physics.<n>.flux_walls` | boundary names where n × A is given (0, or the applied field's), each named once. Every other outer face is natural (n × H = 0) |
 | `physics.<n>.accept_peclet` | `false` (default) or `true`: run although an element magnetic Péclet number exceeds 1 |
 | `materials.<m>.electrical_conductivity` | S/m, ≥ 0, a constant; absent: 0 S/m. A moving region must conduct; a coil's region does not |
@@ -57,7 +57,11 @@ conductivity or permeability on the physics entry. Refused by value before meshi
 an entry with both or neither of `translation` and `rotation`; a zero axis direction; two entries moving one region; a
 region that does not conduct; no source, or both; `applied_flux_density` without `flux_walls`; a flux wall named
 twice; a study other than `single`. After meshing, before the solve: tetrahedra in a region the document does not
-name (with their count and region ids; never a silent zero conductivity) and the engine's refusals, at the motion
+name (with their count and region ids; never a silent zero conductivity); with `applied_flux_density`, an exterior
+face that is not a flux wall and is at an angle to the field (|n̂ × B̂| > 1e-6), at `flux_walls`, with the count and the
+normals: a natural face holds n × H = 0, which a uniform field meets only where it is normal to the face, so the field
+would not be the one written (with the plate's x faces natural, B = 1 T ẑ gave 0.49 T at rest; this is the same as
+solving at rest, as the solution is unique); and the engine's refusals, at the motion
 entry's path in the engine's words: a shape that changes under the motion (a translating body without a constant
 cross-section along v that does not run through the domain boundary; a rotating body that is not of revolution about
 its axis), a sliding contact (a moving body sharing a face, an edge or a node with another conductor or another
@@ -79,7 +83,8 @@ motion entry), and an element Péclet number above 1 without `accept_peclet` (at
   lie on a flux wall without a warning.
 - **A translating body** runs through the domain boundary with a constant cross-section along v. Where it leaves the
   domain through a flux wall the run carries `W-MOVING-FLUX-WALL-EXIT` with the face count: leave those faces
-  natural.
+  natural. With `applied_flux_density` a natural exit face must be normal to the field (else the document is
+  refused, above): keep the walls and read the result with the warning, or drive the field with coils.
 - A skin layer of fewer than two cells carries `W-MOVING-SKIN-CELLS` at `mesh.element_size`; an accepted Péclet
   number above 1 carries `W-MOVING-PECLET` at `accept_peclet`.
 - Boundary faces that lie on other boundary faces without sharing their nodes (two bodies meshed with their own
