@@ -235,20 +235,11 @@ def balance_checks(result, prescribed_velocity, supports, rho, mu, forces_on):
     sums = np.array([rows[setup.keys % 3 == i].sum() for i in range(3)])
     drag = fsi3d.fluid_boundary_force_3d(flow, forces_on, mass_density=rho, dynamic_viscosity=mu)[0]
     out["F4"] = float(np.max(np.abs(sums - convective)) / abs(drag))
-    # T: the identity for random fields on this interface, and on the converged state's force and displacement
+    # the transfer: each fluid interface node and the solid node it loads lie at the same place
     fluid_q = QuadraticMesh3D(result.fluid_mesh)
-    iface_t = fsi3d._Interface(fluid_q, np.asarray(result.fluid_node_map), np.asarray(result.solid_node_map))
-    rng = np.random.default_rng(20261223)
-    worst = 0.0
-    fields = [(rng.standard_normal((len(iface_t.nodes), 3)), rng.standard_normal((len(iface_t.vertices), 3)))
-              for _ in range(5)]
-    fields.append((np.asarray(result.fluid_interface_force),
-                   np.asarray(result.solid.displacement)[iface_t.solid_vertices]))
-    for F, v in fields:
-        left = float(np.sum(F * iface_t.interpolate(v)))
-        right = float(np.sum(iface_t.transpose(F) * v))
-        worst = max(worst, abs(left - right) / float(np.sum(np.abs(F * iface_t.interpolate(v)))))
-    out["T"] = worst
+    iface = fsi3d._Interface(fluid_q, np.asarray(result.fluid_node_map), np.asarray(result.solid_node_map), solid_q)
+    gap = np.linalg.norm(np.asarray(fluid_q.nodes)[iface.nodes] - np.asarray(solid_q.nodes)[iface.solid_nodes], axis=1)
+    out["node_gap"] = float(np.max(gap))
     return out
 
 
@@ -336,3 +327,115 @@ def rigid_plate_force(level, peak=0.2, solver="direct"):
     flow = solve_navier_stokes_3d(fluid, mass_density=RICHTER_RHO, dynamic_viscosity=RICHTER_MU,
                                   prescribed_velocity=bc, solver=solver)
     return fsi3d.fluid_boundary_force_3d(flow, "interface", mass_density=RICHTER_RHO, dynamic_viscosity=RICHTER_MU)
+
+
+# ----------------------------------------------------------------------------- amendment 3: pressure-loaded cases
+
+def pressure_cube(n=2):
+    """Gate P: a unit solid cube (n^3 Kuhn cells) under a fluid box (0, 1)^2 x (1, 1.5); tags x0, x1, y0, y1 on the
+    sides (both regions), bottom (z = 0, solid) and top (z = 1.5, fluid)."""
+    xs = np.linspace(0.0, 1.0, n + 1)
+    zs = np.concatenate([np.linspace(0.0, 1.0, n + 1), 1.0 + 0.5 * np.arange(1, max(1, n // 2) + 1) / max(1, n // 2)])
+    tags = {(0, 0.0): "x0", (0, 1.0): "x1", (1, 0.0): "y0", (1, 1.0): "y1", (2, 0.0): "bottom", (2, 1.5): "top"}
+    return tagged_box_mesh(xs, xs, zs, ((0.0, 1.0), (0.0, 1.0), (0.0, 1.0)), tags, ())
+
+
+PRESSURE_SIDES = {"x0": (0.0, None, None), "x1": (0.0, None, None), "y0": (None, 0.0, None), "y1": (None, 0.0, None)}
+
+
+def pressure_cube_closed_form(youngs, nu, p):
+    """a - 1 of F = diag(1, 1, a) with a (lambda + 2 mu)(a^2 - 1)/2 = -p (St. Venant-Kirchhoff, confined)."""
+    from scipy.optimize import brentq
+    lam, mu = youngs * nu / ((1 + nu) * (1 - 2 * nu)), youngs / (2 * (1 + nu))
+    a = brentq(lambda a: a * (lam + 2 * mu) * (a * a - 1) / 2 + p, 0.5, 1.0, xtol=1e-16, rtol=4 * np.finfo(float).eps)
+    return a - 1.0
+
+
+def run_pressure_cube(nu, *, n=2, youngs=1e6, p=10.0, **kw):
+    """Gate P: (worst relative error of the interface vertices' u_z against the closed form, the result)."""
+    from galerkin import fsi3d
+    mesh = pressure_cube(n)
+    result = fsi3d.solve_fsi_steady_3d(
+        mesh, mass_density=1.0, dynamic_viscosity=1.0, prescribed_velocity=PRESSURE_SIDES,
+        traction={"top": (0.0, 0.0, -p)}, youngs_modulus=youngs, poisson_ratio=nu,
+        prescribed_displacement=dict(PRESSURE_SIDES, bottom=(None, None, 0.0)), **kw)
+    exact = pressure_cube_closed_form(youngs, nu, p)
+    nv = result.solid_mesh.linear_mesh.num_nodes
+    top = np.asarray(result.interface_nodes)
+    top = top[top < nv]
+    uz = np.asarray(result.solid.displacement)[top, 2]
+    return float(np.max(np.abs(uz / exact - 1))), result
+
+
+def compliant_layer_2d(nx=28, ny_fluid=4, ny_solid=2, length=1.0, height=0.1, thickness=0.1):
+    """Gate C: a channel length x height over a solid layer of ``thickness``, structured right triangles; tags inflow,
+    outflow, wall (top), base (solid bottom) and ends (solid sides)."""
+    xs = np.linspace(0.0, length, nx + 1)
+    ys = np.concatenate([np.linspace(-thickness, 0.0, ny_solid + 1), np.linspace(0.0, height, ny_fluid + 1)[1:]])
+    X, Y = np.meshgrid(xs, ys, indexing="ij")
+    nodes = np.column_stack([X.ravel(), Y.ravel()])
+    nyp = len(ys)
+    nid = lambda i, j: i * nyp + j                                                 # noqa: E731
+    tri, reg = [], []
+    for i in range(nx):
+        for j in range(nyp - 1):
+            a, b, c, d = nid(i, j), nid(i + 1, j), nid(i + 1, j + 1), nid(i, j + 1)
+            tri += [[a, b, c], [a, c, d]]
+            reg += [0 if ys[j] >= 0.0 else 1] * 2
+    tri, reg = np.array(tri), np.array(reg)
+    edges = {"inflow": [], "outflow": [], "wall": [], "base": [], "ends": []}
+    for j in range(nyp - 1):
+        side = "inflow" if ys[j] >= 0.0 else "ends"
+        edges[side].append([nid(0, j), nid(0, j + 1)])
+        edges["outflow" if side == "inflow" else "ends"].append([nid(nx, j), nid(nx, j + 1)])
+    for i in range(nx):
+        edges["wall"].append([nid(i, nyp - 1), nid(i + 1, nyp - 1)])
+        edges["base"].append([nid(i, 0), nid(i + 1, 0)])
+    return fc._galerkin_mesh(nodes, tri, reg, ["fluid", "solid"], {k: np.array(v) for k, v in edges.items()})
+
+
+def _channel_profile(mean, height):
+    return lambda y: 6.0 * mean * y * (height - y) / height ** 2
+
+
+def run_compliant_layer(*, mean=0.01, youngs=1e4, nu=0.3, **kw):
+    """Gate C: the slab of the compliant layer against solve_fsi_steady_2d on the same section; u_y at x = 0.5 on the
+    interface, the largest |u_y| on the interface and the mean inflow pressure of both, and their differences."""
+    from galerkin import fsi3d
+    from galerkin.fsi import solve_fsi_steady_2d
+    m2 = compliant_layer_2d()
+    prof = _channel_profile(mean, 0.1)
+    r2 = solve_fsi_steady_2d(m2, mass_density=1.0, dynamic_viscosity=1.0,
+                             prescribed_velocity={"inflow": lambda x, y: np.stack([prof(y), 0 * y], axis=-1),
+                                                  "wall": (0.0, 0.0)},
+                             youngs_modulus=youngs, poisson_ratio=nu,
+                             prescribed_displacement={"base": (0.0, 0.0), "ends": (0.0, 0.0)})
+    mesh = slab(m2)
+    bc = {"inflow": lambda pts: np.column_stack([prof(pts[:, 1]), 0 * pts[:, 1], 0 * pts[:, 1]]),
+          "wall": (0.0, 0.0, 0.0), "z0": (None, None, 0.0), "z1": (None, None, 0.0)}
+    r3 = fsi3d.solve_fsi_steady_3d(mesh, mass_density=1.0, dynamic_viscosity=1.0, prescribed_velocity=bc,
+                                   youngs_modulus=youngs, poisson_ratio=nu,
+                                   prescribed_displacement={"base": (0.0, 0.0, 0.0), "ends": (0.0, 0.0, 0.0),
+                                                            "z0": (None, None, 0.0), "z1": (None, None, 0.0)}, **kw)
+    # 2D: interface vertices of the solid (y = 0)
+    s2 = r2.solid.mesh
+    x2 = np.asarray(s2.nodes)
+    on2 = np.flatnonzero(np.abs(x2[:, 1]) < 1e-12)
+    u2 = np.asarray(r2.solid.displacement)[on2]
+    mid2 = float(u2[np.argmin(np.abs(x2[on2, 0] - 0.5)), 1])
+    f2 = r2.flow
+    xf2 = np.asarray(f2.mesh.nodes)
+    p2 = float(np.mean(np.asarray(f2.pressure)[np.abs(xf2[:, 0]) < 1e-12]))
+    # 3D: the mean of the front and back interface vertices
+    s3 = r3.solid_mesh
+    x3 = np.asarray(s3.nodes)[:s3.linear_mesh.num_nodes]
+    on3 = np.flatnonzero(np.abs(x3[:, 1]) < 1e-12)
+    u3 = np.asarray(r3.solid.displacement)[on3]
+    mid3 = float(np.mean(u3[np.abs(x3[on3, 0] - 0.5) < 1e-12, 1]))
+    xf3 = np.asarray(r3.flow.mesh.linear_mesh.nodes)
+    p3 = float(np.mean(np.asarray(r3.flow.pressure)[np.abs(xf3[:, 0]) < 1e-12]))
+    q2 = {"uy_mid": mid2, "uy_max": float(np.max(np.abs(u2[:, 1]))), "inflow_pressure": p2}
+    q3 = {"uy_mid": mid3, "uy_max": float(np.max(np.abs(u3[:, 1]))), "inflow_pressure": p3,
+          "iterations": len(r3.coupling_history)}
+    diff = {k: abs(q3[k] / q2[k] - 1) for k in ("uy_mid", "uy_max", "inflow_pressure")}
+    return {"3d": q3, "2d": q2, "relative_difference": diff}
