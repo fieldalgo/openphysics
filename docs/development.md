@@ -267,7 +267,7 @@ not run it. Its jobs run in parallel:
 | `linux-py312-tests` | Ubuntu 24.04, twenty-five jobs, thirty on pull requests | The source suite with the pinned RII database, but for the test files that run the CAD worker, in as many time-balanced parts run at the same time: every test on main pushes and manual dispatch; on pull requests without the tests that take 30 s or longer (the fast tier, below) |
 | `linux-py312-cad-tests` | Ubuntu 24.04, three jobs, six on pull requests | The other test files of the source suite, those that run the CAD worker, in the same way; these jobs wait for `cad-worker` |
 | `installed-tests` | Ubuntu 24.04, twenty-eight jobs; main pushes and manual dispatch only | Every Python test in `tests/` against all nine wheels, built from sdists and installed with all their extras outside the checkout, in twenty-eight time-balanced parts run at the same time |
-| `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), acoustics independent-assembly, fiber-reference, length-unit independence and semiconductor drift-diffusion tests under two forced OpenBLAS kernels |
+| `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), acoustics independent-assembly, fiber-reference, length-unit independence and semiconductor drift-diffusion tests under two forced OpenBLAS kernels; on a pull request the Haswell job also runs the fast tests nearest to the change |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, three jobs each; main pushes and manual dispatch only | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout. Each OS runs the workspace session, the independent optical browser scenarios, and the other consumer checks in parallel. The Windows and macOS consumer jobs then install the pinned `gmsh` wheel (`--gmsh`, check `installed-gmsh`), audit the licenses again and run gmshio's Gmsh cases with real Gmsh, with the wheel not on PATH and the temporary folder (`%TEMP%`, `TMPDIR`) under a folder name that is not ASCII; each fails on any skip |
 | `pyodide-smoke` | Ubuntu 24.04; not needed by `tests` | One small meshine and galerkin case under Pyodide (CPython on wasm32, where NumPy's index type is 32-bit) in Node, compared with the same case under the job's Python (browser-runtime smoke check, below) |
 | `studio-3d-faces-browser` | Ubuntu 24.04 | The faces of fixed temperatures and named selections on the Studio 3D page, in Chromium through the pinned Playwright against a local Studio (`tools/studio_browser/model3d_faces_browser.mjs`), then the 3D model builder, heat and browser recovery checks (`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`), each against its own Studio (Studio 3D faces browser check, below) |
@@ -1681,7 +1681,11 @@ differ for the same commit, pins and seeds, even with one thread.
   AVX-512 AMD runners (Zen 4/5) even under a forced kernel, which crashes the
   Haswell kernel
   ([OpenMathLib/OpenBLAS#6021](https://github.com/OpenMathLib/OpenBLAS/issues/6021)).
-  Remove it once the pinned numpy bundles a fixed OpenBLAS
+  On a pull request the Haswell job then runs about four minutes of fast tests more, chosen by
+  `tools/shards/kernel_tests.py`: the changed test files, then the files named after a changed
+  module or importing it, the quickest first. In eight runs of 2026-12-23, 26 % of the test jobs
+  got the Haswell kernel and the others SkylakeX, so which of the two a test meets is chance.
+  Remove the L2 setting once the pinned numpy bundles a fixed OpenBLAS
   ([#78](https://github.com/fieldalgo/openphysics/issues/78)). To reproduce locally:
 
   ```bash
