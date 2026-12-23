@@ -1,0 +1,521 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""3D steady laminar buoyant flow: Boussinesq natural convection in fluid regions, conduction in solid regions.
+
+Solves, on one conforming straight-sided tetrahedral mesh in metres,
+
+    rho (u . grad) u - div(2 mu eps(u)) + grad p = -rho beta (T - T_ref) g (+ f),   div u = 0     in the fluid,
+    rho_c u . grad T - div(k grad T) = Q                                                         everywhere,
+
+with u = 0 in the solids and on the fluid-solid interface (no slip), and T continuous across it. The velocity is
+Taylor-Hood P2 and the pressure P1 on the fluid regions' sub-mesh (``galerkin.conjugate_heat3d.region_submesh_3d``);
+the temperature is P2 on the whole mesh. The flow terms are galerkin.navier_stokes3d's; the heat terms, their SUPG
+stabilization and the boundary conditions are galerkin.conjugate_heat3d's (element_order 2). rho, mu and beta are
+constant per fluid region, k and rho_c per region. The pressure is the dynamic pressure (the hydrostatic part at
+T_ref is not included).
+
+The coupled system in (u, p, T) is solved by Newton's method with the full Jacobian, except that the SUPG
+parameter tau is evaluated at the current iterate and not differentiated (with ``stabilization="none"`` the
+Jacobian is exact), as galerkin.buoyant_flow does in 2D, with its start, stopping rule, stall rule, gravity
+continuation and error message. Each face-connected part of the fluid gets its own flow block, pressure gauge and
+residual scale. The heat rates are those of the converged coupled residual (no separate heat solve), returned as
+a galerkin.conjugate_heat3d.ConjugateHeat3DResult; ``temperature_agreement`` compares the Newton temperature with
+a temperature-block solve at the converged velocity. Linear solves by sparse LU (``solver="direct"``, up to
+100,000 unknowns). See docs/packages/galerkin/buoyant_flow3d.md.
+"""
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+from scipy.sparse.linalg import splu
+
+from . import _buoyant_flow3d_system as _system
+from . import _stokes3d_adapter as adapter
+from . import _stokes3d_common as common
+from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from ._tetra_materials import refuse_live_3d
+from .buoyant_flow import (CONTINUATION_STEPS, NEWTON_ITERATIONS, NON_BOUSSINESQ, ONSET_RAYLEIGH, REST_PECLET,
+                           STALL_AFTER, STALL_DROP, TOLERANCE, TURBULENT_RAYLEIGH)
+from .conjugate_heat3d import ConjugateHeat3DResult
+from .core.checks import finite_scalar, readonly_copy
+from .mesh3d import OUTWARD_FACES, Mesh3D
+
+__all__ = ["BuoyantFlow3DConvergenceError", "BuoyantFlow3DResult", "solve_buoyant_flow_3d"]
+
+MAX_DIRECT_UNKNOWNS = 100_000      # interim limit (amendment item 5); set by G10 later
+REST_HEAT = 1e-2                   # at rest above onset: the wall heat within this of the conduction heat
+THERMAL_LAYER_RAYLEIGH = 1e3       # the thermal-layer check applies above this Rayleigh estimate
+THERMAL_LAYER_FACTOR = None        # c in h_n > c L Ra^(-1/4); None: not calibrated yet (G13), no warning
+INTERFACE = _system.INTERFACE
+SOLVERS = ("direct", "gmres")
+
+#: test hooks for the registered fault injections (the same dict as the system module's)
+INJECT = _system.INJECT
+#: the last solve's unknowns and Newton history (read by tests)
+LAST = {}
+
+
+class BuoyantFlow3DConvergenceError(RuntimeError):
+    """Newton with continuation did not reach the tolerance; no result is returned.
+
+    ``fraction`` is the largest fraction of g at which the coupled system converged (0.0 if none), ``residual``
+    the normalized residual of the last attempt and ``path`` the steps tried (fraction, iterations, residual,
+    converged)."""
+
+    def __init__(self, message, fraction, residual, path):
+        super().__init__(message)
+        self.fraction, self.residual, self.path = fraction, residual, tuple(path)
+
+
+@dataclass(frozen=True, eq=False)
+class BuoyantFlow3DResult(ResultSurface):
+    """A 3D steady buoyant flow. Arrays are read-only; heat rates are totals in W.
+
+    fluid_mesh: the fluid regions' sub-mesh (``region_submesh_3d``; its interface tag is ``"interface"``);
+    fluid_nodes (n_f,) the index in ``mesh`` of each fluid_mesh vertex. velocity (n_f + e_f, 3) m/s at the P2 nodes
+    of QuadraticMesh3D(fluid_mesh) (its vertices, then the midpoints of ``velocity_edges``); pressure (n_f,) Pa at
+    its vertices (the dynamic pressure: the hydrostatic rho g . x at T_ref is not included). fluid_parts: one entry
+    per face-connected part of the fluid, in the order of its first fluid tetrahedron, each a mapping with
+    ``regions``, ``nodes`` (its fluid_mesh vertex indices) and ``enclosed`` (the velocity is prescribed on its whole
+    boundary: its pressure then has zero mean over the part). temperature (N + E,) K at the P2 nodes of
+    QuadraticMesh3D(mesh) (vertices, then the midpoints of ``edges``): the Newton solution itself. heat: a
+    galerkin.conjugate_heat3d result with that temperature and the heat rates of the converged coupled residual.
+    temperature_agreement: max |T - T_block| / range(T), T_block the temperature-block solve at the converged
+    velocity. relative_energy_balance: |heat in - enthalpy out - (-int rho_c T div u)| over the gross heat (half the
+    sum of the absolute generated, reaction, prescribed-flux and convective rates per dof and of the enthalpy flows
+    through the exterior faces, plus |int rho_c T div u|). newton_residuals: the normalized residual after every
+    Newton step of the last continuation step; continuation: one entry per step tried, (fraction of g, Newton
+    iterations, final residual, converged); continuation_requested: the step limit asked for. rayleigh_number: the
+    estimate g beta dT L^3 / (nu alpha) per fluid region (dT the region's temperature range, L its extent along g);
+    peclet_number: the cell Peclet number per tetrahedron; warnings: strings.
+    """
+    mesh: Mesh3D
+    fluid_mesh: Mesh3D
+    fluid_nodes: np.ndarray
+    velocity: np.ndarray
+    velocity_edges: np.ndarray
+    fluid_parts: tuple
+    pressure: np.ndarray
+    temperature: np.ndarray
+    edges: np.ndarray
+    heat: ConjugateHeat3DResult
+    temperature_agreement: float
+    relative_energy_balance: float
+    newton_residuals: tuple
+    continuation: tuple
+    continuation_requested: int
+    rayleigh_number: Mapping
+    peclet_number: np.ndarray
+    warnings: tuple
+
+    coordinate_system = "cartesian"
+    BASIS = "3d"
+    UNITS = MappingProxyType({"velocity": "m/s", "pressure": "Pa", "temperature": "K", "peclet_number": "1",
+                              "rayleigh_number": "1", "relative_energy_balance": "1",
+                              "temperature_agreement": "1"})
+
+
+def _vector3(value, name):
+    refuse_live_3d(value, name)
+    array = np.asarray(value)
+    if array.shape != (3,) or array.dtype.kind not in "iuf" or not np.all(np.isfinite(array.astype(float))):
+        raise ValueError(f"{name} must be a finite real 3-vector")
+    return array.astype(float)
+
+
+def _refuse_two_conditions(first, a, second, b):
+    both = sorted(t for t in (a or {}) if isinstance(t, str) and t in (b or {}))
+    if both:
+        raise ValueError(f"boundary tag(s) {both} are in both {first} and {second}: give each boundary one condition")
+
+
+def _newton(system, state, s, iterations):
+    u, pressure, temperature = state
+    history = []
+    norm, vector, J = system.residual(u, pressure, temperature, s, jacobian=True)
+    history.append(norm)
+    for it in range(iterations):
+        if norm <= TOLERANCE:
+            break
+        if it >= STALL_AFTER and norm > STALL_DROP * history[0]:
+            break                                                  # stalled: the caller ramps gravity instead
+        if not (np.isfinite(norm) and np.all(np.isfinite(J.data))):
+            break
+        try:
+            lu = splu(J, permc_spec="COLAMD")
+        except RuntimeError:
+            break
+        step = lu.solve(-vector)
+        step += lu.solve(-vector - J @ step)                       # one refinement step
+        u, pressure, temperature = system.update(u, pressure, temperature, step)
+        norm, vector, J = system.residual(u, pressure, temperature, s, jacobian=True)
+        history.append(norm)
+    return (u, pressure, temperature), history, norm <= TOLERANCE
+
+
+def solve_buoyant_flow_3d(mesh, *, fluid_regions, mass_density, dynamic_viscosity, thermal_conductivity,
+                          volumetric_heat_capacity, isobaric_expansion_coefficient, reference_temperature,
+                          gravitational_acceleration, prescribed_velocity=None, traction=None,
+                          prescribed_temperature=None, inward_heat_flux=None, convection=None,
+                          heat_source_density=None, body_force_density=None, stabilization="supg", initial=None,
+                          continuation_steps=None, newton_iterations=NEWTON_ITERATIONS,
+                          solver="direct") -> BuoyantFlow3DResult:
+    """Solve 3D steady laminar Boussinesq convection in the fluid regions with conduction in the solids.
+
+    mesh: a galerkin.Mesh3D with named regions, in metres; fluid_regions: the fluid region name(s).
+    mass_density rho kg/m^3 > 0, dynamic_viscosity mu Pa s > 0, isobaric_expansion_coefficient beta 1/K >= 0:
+        scalars or {fluid region: value}.
+    thermal_conductivity k > 0 W/(m K) and volumetric_heat_capacity rho_c J/(m^3 K): scalars or {region: value}
+        on every region (rho_c > 0 in the fluid; any value >= 0 in a solid, where u = 0).
+    reference_temperature T_ref (K) and gravitational_acceleration g (m/s^2, a 3-vector such as (0, 0, -9.81)).
+    prescribed_velocity, traction: as galerkin.navier_stokes3d, on the fluid sub-mesh's face tags. A fluid face with
+        neither is open (zero traction), not a wall (warned, with the count): name every wall with (0, 0, 0). The
+        fluid-solid interface is no-slip (the tag "interface" is reserved). A fluid tetrahedron with four vertices
+        on the fully prescribed velocity boundary is refused (split it).
+    prescribed_temperature ({face tag: K} and {P2 dof index: K}), inward_heat_flux, convection,
+        heat_source_density, stabilization ("supg" or "none"): as galerkin.conjugate_heat3d with element_order=2,
+        on the whole mesh. A flux or convection on a face held at a prescribed temperature is refused.
+    body_force_density: an extra force N/m^3 on the fluid besides the buoyancy, as galerkin.navier_stokes3d (a
+        constant 3-vector or a callable of (n, 3) points); None is none.
+    initial: an earlier BuoyantFlow3DResult on the same mesh and fluid regions to start from.
+    continuation_steps: the largest number of gravity steps (default 8): Newton is tried at full gravity first, then
+        from g/2^(n-1) upward, each step started from the last; newton_iterations per step (default 30).
+    solver: "direct" (sparse LU, up to 100,000 unknowns). "gmres" is registered and not available yet.
+
+    Raises BuoyantFlow3DConvergenceError when no path reaches the normalized residual 1e-10 at full gravity, and
+    ValueError for invalid input.
+    """
+    for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
+                        ("thermal_conductivity", thermal_conductivity),
+                        ("volumetric_heat_capacity", volumetric_heat_capacity),
+                        ("isobaric_expansion_coefficient", isobaric_expansion_coefficient),
+                        ("heat_source_density", heat_source_density), ("body_force_density", body_force_density),
+                        ("reference_temperature", reference_temperature),
+                        ("gravitational_acceleration", gravitational_acceleration)):
+        if not callable(value):
+            refuse_text(name, value)
+    for name, value in (("prescribed_velocity", prescribed_velocity), ("traction", traction),
+                        ("prescribed_temperature", prescribed_temperature), ("inward_heat_flux", inward_heat_flux),
+                        ("convection", convection)):
+        refuse_tagged_text(name, value)
+    if not isinstance(mesh, Mesh3D) or mesh.regions is None or mesh.region_names is None:
+        raise ValueError("mesh must be a galerkin.Mesh3D with named regions (for a 2D mesh use "
+                         "galerkin.buoyant_flow.solve_buoyant_flow)")
+    if not isinstance(solver, str) or solver not in SOLVERS:
+        raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
+    if solver == "gmres":
+        raise ValueError("solver='gmres' is not available yet for solve_buoyant_flow_3d; use solver='direct' (up to "
+                         f"{MAX_DIRECT_UNKNOWNS:,} unknowns)")
+    if INTERFACE in mesh.tagged_faces:
+        raise ValueError(f"the face tag {INTERFACE!r} is reserved for the fluid-solid interface; rename that tag of "
+                         "the mesh")
+    for name, value, what in (("prescribed_velocity", prescribed_velocity, "velocities (m/s)"),
+                              ("traction", traction, "tractions (Pa)"),
+                              ("prescribed_temperature", prescribed_temperature, "temperatures (K)"),
+                              ("inward_heat_flux", inward_heat_flux, "inward heat fluxes (W/m^2)"),
+                              ("convection", convection, "(heat_transfer_coefficient, ambient_temperature) pairs")):
+        if value is not None and not isinstance(value, Mapping):
+            raise ValueError(f"{name} must map boundary tags to {what}, such as {{'x0': ...}}; got "
+                             f"{type(value).__name__}")
+    _refuse_two_conditions("prescribed_velocity", prescribed_velocity, "traction", traction)
+    if not isinstance(stabilization, str) or stabilization not in ("supg", "none"):
+        raise ValueError('stabilization must be "supg" or "none"')
+    if prescribed_temperature is None:
+        prescribed_temperature = {}
+    refuse_live_3d(reference_temperature, "reference_temperature")
+    t_ref = finite_scalar(reference_temperature, "reference_temperature")
+    g = _vector3(gravitational_acceleration, "gravitational_acceleration")
+    steps_limit = CONTINUATION_STEPS if continuation_steps is None else continuation_steps
+    if isinstance(steps_limit, (bool, np.bool_)) or not isinstance(steps_limit, (int, np.integer)) or steps_limit < 1:
+        raise ValueError("continuation_steps must be an int >= 1 (the largest number of gravity steps)")
+    if isinstance(newton_iterations, (bool, np.bool_)) or not isinstance(newton_iterations, (int, np.integer)) \
+            or newton_iterations < 1:
+        raise ValueError("newton_iterations must be an int >= 1")
+    system = _system.Coupled(mesh, fluid_regions, mass_density, dynamic_viscosity, isobaric_expansion_coefficient,
+                             thermal_conductivity, volumetric_heat_capacity, t_ref, g, prescribed_velocity, traction,
+                             prescribed_temperature, heat_source_density, inward_heat_flux, convection,
+                             stabilization, body_force_density)
+    if np.any(system.rho_f <= 0):
+        raise ValueError("mass_density must be > 0 in every fluid region")
+    if np.any(system.mu_f <= 0):
+        raise ValueError("dynamic_viscosity must be > 0 in every fluid region")
+    if np.any(system.beta < 0):
+        raise ValueError("isobaric_expansion_coefficient must be >= 0")
+    if system.unknowns > MAX_DIRECT_UNKNOWNS:
+        raise ValueError(f"the coupled system has {system.unknowns:,} unknowns, above the direct-solve limit of "
+                         f"{MAX_DIRECT_UNKNOWNS:,}")
+    LAST.clear()
+    LAST["unknowns"] = system.unknowns
+    start = system.held_state()
+    if initial is not None:
+        if not isinstance(initial, BuoyantFlow3DResult) or initial.temperature.shape != (system.n_t,) \
+                or initial.velocity.shape != (system.fluid_quad.num_nodes, 3):
+            raise ValueError("initial must be a BuoyantFlow3DResult of the same mesh and fluid regions")
+        u0, _p0, t0 = start
+        u, pressure = system.from_fluid(np.asarray(initial.velocity, dtype=float),
+                                        np.asarray(initial.pressure, dtype=float))
+        u[system.fixed_u] = u0[system.fixed_u]
+        temperature = np.asarray(initial.temperature, dtype=float).copy()
+        temperature[system.fixed_tt] = t0[system.fixed_tt]
+        start = (u, pressure, temperature)
+    path = []
+    state, history, ok = _newton(system, start, 1.0, newton_iterations)
+    part_norms = list(system.part_norms)
+    path.append((1.0, len(history) - 1, history[-1], ok))
+    reached = 1.0 if ok else 0.0
+    if not ok and steps_limit > 1:
+        fractions = [2.0 ** -(steps_limit - 1 - i) for i in range(steps_limit)]
+        state, reached = start, 0.0
+        for fraction in fractions:
+            trial, history, ok = _newton(system, state, fraction, newton_iterations)
+            path.append((fraction, len(history) - 1, history[-1], ok))
+            part_norms = list(system.part_norms)
+            if not ok:
+                break
+            state, reached = trial, fraction
+        ok = ok and reached == 1.0
+    if not ok:
+        where = ""
+        if len(system.parts) > 1:
+            worst = int(np.argmax(part_norms))
+            where = (f"; of the flow rows, {system.parts[worst].label(worst)} has the largest residual "
+                     f"{part_norms[worst]:.3e}")
+        raise BuoyantFlow3DConvergenceError(
+            f"Newton did not reach the normalized residual {TOLERANCE:g} at full gravity: the largest fraction of g "
+            f"reached is {reached:g}, the last residual {path[-1][2]:.3e} after {path[-1][1]} iterations at "
+            f"{path[-1][0]:g} g ({len(path)} attempt(s), continuation_steps {steps_limit}){where}; raise "
+            "continuation_steps or newton_iterations, start from a solution at lower gravity (initial=...), or the "
+            "flow may have no steady solution here", reached, path[-1][2], path)
+    LAST["newton_residuals"] = tuple(history)
+    u, pressure, temperature = state
+    if system.gauge:
+        pressure = system.zero_mean(pressure)
+    return _result(system, u, pressure, temperature, history, path, steps_limit)
+
+
+# -- the result ------------------------------------------------------------------------------
+
+def _heat(system, velocity, temperature, A_T, CS, rhs, F_supg):
+    """The heat rates of the coupled residual at the converged state, as a ConjugateHeat3DResult."""
+    r_t, _s, _floor = system.heat_residual(A_T, rhs, temperature)
+    fixed = system.fixed_tt
+    reaction = np.zeros(system.n_t)
+    reaction[fixed] = r_t[fixed]
+    anchor = system.anchor
+    increment = temperature - anchor
+    held = system.H @ np.full(system.n_t, anchor)
+    advective = CS @ increment - F_supg
+    convective = None if system.B is None else system.H @ increment - (system.B - held)
+    linear, cells = system.linear, system.cells
+    fluid = system.chosen
+    T_local = temperature[cells[fluid]]
+    u_local = velocity[cells[fluid]]
+    rc = system.rho_c[fluid]
+    w = 6 * system.volumes[fluid, None] * system.qw[None, :]
+    dphi = np.einsum("qnk,tkd->tqnd", system.p2_deriv, system.gradients[fluid])
+    div_u = np.einsum("tqnd,tnd->tq", dphi, u_local)
+    divergence = -float(np.einsum("t,tq,tq,qi,ti->", rc, w, div_u, system.p2_values, T_local))
+    fpts, fwts = common.FACE_POINTS, common.FACE_WEIGHTS
+    corners = linear.nodes[linear.tets[fluid]]
+    face_flow = np.zeros((linear.num_tets, 4))
+    for lf in range(4):
+        embed = np.zeros((len(fpts), 4))
+        embed[:, OUTWARD_FACES[lf]] = fpts
+        values, _ = adapter.tet10_basis(embed)
+        verts = corners[:, OUTWARD_FACES[lf]]
+        normal2 = np.cross(verts[:, 1] - verts[:, 0], verts[:, 2] - verts[:, 0])
+        u_f = np.einsum("qn,tnd->tqd", values, u_local)
+        T_f = np.einsum("qn,tn->tq", values, T_local)
+        face_flow[fluid, lf] = rc * np.einsum("q,tqd,td,tq->t", fwts, u_f, normal2, T_f)
+    ext = system.exterior_local
+    exterior_total = float(face_flow[ext].sum())
+    jump = float(face_flow[~ext].sum())
+    by_tag = {}
+    for tag, faces in linear.tagged_faces.items():
+        rows = [system.key_of.get(tuple(sorted(f))) for f in np.asarray(faces, dtype=int).reshape(-1, 3).tolist()]
+        by_tag[tag] = float(sum(face_flow[t, lf] for t, lf in rows if t is not None)) if rows else 0.0
+    _, d_c = adapter.tet10_basis(np.full((1, 4), 0.25))
+    gradient = np.einsum("nk,tkd,tn->td", d_c[0], system.gradients, temperature[cells])
+    heat_flux = -system.k[:, None] * gradient
+    centroid = adapter.tet10_basis(np.full((1, 4), 0.25))[0][0]
+    u_c = np.einsum("n,tnd->td", centroid, velocity[cells])
+    speed = np.linalg.norm(u_c, axis=1)
+    projected = np.abs(np.einsum("td,tad->ta", u_c, system.gradients)).sum(axis=1)
+    h_stream = np.where(projected > 0, 2 * speed / np.where(projected > 0, projected, 1.0), 0.0)
+    peclet = system.rho_c * speed * h_stream / (2 * system.k)
+
+    def ro(a):
+        return None if a is None else readonly_copy(a)
+
+    heat = ConjugateHeat3DResult(
+        temperature=ro(temperature), edges=ro(system.quad.edges), element_order=2,
+        stabilization=system.stabilization, heat_flux=ro(heat_flux), generated_heat_rate=ro(system.F),
+        residual_heat_rate=ro(r_t), reaction_heat_rate=ro(reaction), outward_prescribed_heat_rate=ro(system.G),
+        ambient_convective_heat_rate=ro(system.B), outward_convective_heat_rate=ro(convective),
+        advective_heat_rate=ro(advective), outward_enthalpy_flow=MappingProxyType(by_tag),
+        exterior_enthalpy_outflow=exterior_total, velocity_divergence_heat_rate=divergence,
+        interior_jump_heat_rate=jump, peclet_number=ro(peclet))
+    exterior_gross = float(np.abs(face_flow[ext]).sum())
+    return heat, exterior_gross
+
+
+def _sum(a):
+    return 0.0 if a is None else float(np.sum(a))
+
+
+def _gross(heat):
+    """Half the sum of the absolute generated, reaction, prescribed-flux and convective rates per dof."""
+    return 0.5 * sum(0.0 if a is None else float(np.sum(np.abs(a))) for a in (
+        heat.generated_heat_rate, heat.reaction_heat_rate, heat.outward_prescribed_heat_rate,
+        heat.outward_convective_heat_rate))
+
+
+def _result(system, u, pressure, temperature, history, path, steps_limit):
+    velocity = system.whole_velocity(u)
+    A_T, CS, rhs, F_supg, _ = system.heat_parts(velocity, temperature, jacobian=False)
+    heat, exterior_gross = _heat(system, velocity, temperature, A_T, CS, rhs, F_supg)
+    block = system.solve_temperature(A_T, rhs, temperature)
+    agreement = float(np.max(np.abs(block - temperature)) / max(float(np.ptp(temperature)), np.finfo(float).tiny))
+    heat_in = (_sum(heat.generated_heat_rate) + _sum(heat.reaction_heat_rate)
+               - _sum(heat.outward_prescribed_heat_rate) - _sum(heat.outward_convective_heat_rate))
+    imbalance = heat_in - heat.exterior_enthalpy_outflow - heat.velocity_divergence_heat_rate
+    gross = _gross(heat) + 0.5 * exterior_gross + abs(heat.velocity_divergence_heat_rate)
+    balance = abs(imbalance) / max(gross, np.finfo(float).tiny)
+    warnings, rayleigh = _warnings(system, temperature, velocity, heat)
+    fluid_velocity, fluid_pressure = system.to_fluid(u, pressure)
+    parts = tuple(MappingProxyType({"regions": part.region_names, "nodes": readonly_copy(part.fluid_vertices),
+                                    "enclosed": bool(part.setup.enclosed)}) for part in system.parts)
+    return BuoyantFlow3DResult(
+        mesh=system.mesh, fluid_mesh=system.fluid, fluid_nodes=readonly_copy(system.fluid_nodes),
+        velocity=readonly_copy(fluid_velocity), velocity_edges=readonly_copy(system.fluid_quad.edges),
+        fluid_parts=parts, pressure=readonly_copy(fluid_pressure), temperature=readonly_copy(temperature),
+        edges=readonly_copy(system.quad.edges), heat=heat, temperature_agreement=agreement,
+        relative_energy_balance=balance, newton_residuals=tuple(history), continuation=tuple(path),
+        continuation_requested=int(steps_limit), rayleigh_number=MappingProxyType(rayleigh),
+        peclet_number=heat.peclet_number, warnings=tuple(warnings))
+
+
+# -- warnings --------------------------------------------------------------------------------
+
+def _conduction_heat(system, temperature):
+    """The gross wall heat of the beta = 0 (u = 0) temperature-block solve."""
+    zero = np.zeros((system.n_t, 3))
+    A_T, CS, rhs, F_supg, _ = system.heat_parts(zero, temperature, jacobian=False, advect=False)
+    conduction = system.solve_temperature(A_T, rhs, temperature)
+    r_t, _s, _f = system.heat_residual(A_T, rhs, conduction)
+    reaction = np.zeros(system.n_t)
+    reaction[system.fixed_tt] = r_t[system.fixed_tt]
+    anchor = system.anchor
+    convective = None if system.B is None else (system.H @ (conduction - anchor)
+                                                - (system.B - system.H @ np.full(system.n_t, anchor)))
+    return 0.5 * sum(0.0 if a is None else float(np.sum(np.abs(a)))
+                     for a in (system.F, reaction, system.G, convective))
+
+
+def _open_faces(system):
+    """The fluid boundary faces with neither a prescribed velocity nor a traction, and their tags."""
+    fluid = system.fluid
+    ext = _system.exterior_mask(fluid.tets, fluid.num_nodes)
+    owner, local_face = np.nonzero(ext)
+    faces = _system.face_keys(fluid.tets[:, OUTWARD_FACES][owner, local_face])
+    covered = set()
+    for tag, tag_faces in fluid.tagged_faces.items():
+        if tag == INTERFACE or tag in system.user_velocity_tags:
+            covered |= _system.face_keys(tag_faces)
+    open_faces = faces - covered
+    tags = sorted(tag for tag, tag_faces in fluid.tagged_faces.items()
+                  if _system.face_keys(tag_faces) & open_faces)
+    return len(open_faces), tags
+
+
+def _thermal_layer(system, region_tets, name, ra, extent):
+    """The thermal-layer warning of one fluid region (amendment item 1), or None. h_n = 3 V / A of each fluid
+    tetrahedron with a face on a held or convective wall; warned when max h_n > c L Ra^(-1/4)."""
+    if THERMAL_LAYER_FACTOR is None or not ra > THERMAL_LAYER_RAYLEIGH:
+        return None
+    linear = system.linear
+    walls = system.cooled_faces
+    h = 0.0
+    for t in system.chosen[region_tets].tolist():
+        tet = linear.tets[t]
+        for lf in range(4):
+            face = tet[OUTWARD_FACES[lf]]
+            if tuple(sorted(face.tolist())) in walls:
+                x = linear.nodes[face]
+                area = 0.5 * np.linalg.norm(np.cross(x[1] - x[0], x[2] - x[0]))
+                h = max(h, 3 * system.volumes[t] / area)
+    delta = extent * ra ** -0.25
+    if h > THERMAL_LAYER_FACTOR * delta:
+        return (f"thermal layer under-resolved: fluid region {name} has a Rayleigh estimate of {ra:.3g}, whose wall "
+                f"layer is about {delta:.3g} m thick, but the wall cells are up to {h:.3g} m; refine near the heated "
+                "and cooled walls")
+    return None
+
+
+def _warnings(system, temperature, velocity, heat):
+    out = []
+    count, tags = _open_faces(system)
+    if count:
+        out.append(f"open boundary: {count} face(s) of the fluid boundary (tags {tags}) have neither a "
+                   "prescribed_velocity nor a traction: they are open (zero traction), not walls; name every wall "
+                   "with (0, 0, 0)")
+    fluid_dofs = np.unique(system.cells[system.chosen].ravel())
+    T_f = temperature[fluid_dofs]
+    beta_max = float(system.beta.max()) if len(system.beta) else 0.0
+    spread = float(np.max(np.abs(T_f - system.t_ref))) if len(T_f) else 0.0
+    if beta_max * spread > NON_BOUSSINESQ:
+        out.append(f"non-Boussinesq: beta * max|T - T_ref| over the fluid is {beta_max * spread:.3g} (above "
+                   f"{NON_BOUSSINESQ:g}); the density changes too much for the Boussinesq model, whose results "
+                   "then lose accuracy")
+    rayleigh = {}
+    g = float(np.linalg.norm(system.g))
+    fl = system.fluid
+    direction = system.g / g if g > 0 else np.array([0.0, 0.0, -1.0])
+    wall_heat = conduction_heat = None
+    for r, name in enumerate(fl.region_names):
+        tets = np.flatnonzero(fl.regions == r)
+        if not len(tets):
+            continue
+        parent = system.chosen[tets]
+        dofs = np.unique(system.cells[parent])
+        dT = float(np.ptp(temperature[dofs]))
+        nodes = fl.nodes[np.unique(fl.tets[tets])]
+        extent = float(np.ptp(nodes @ direction))
+        rho = float(system.rho_f[tets].mean())
+        mu = float(system.mu_f[tets].mean())
+        k = float(system.k[parent].mean())
+        rc = float(system.rho_c[parent].mean())
+        beta = float(system.beta[tets].mean())
+        ra = g * beta * dT * extent**3 / ((mu / rho) * (k / rc))
+        rayleigh[name] = ra
+        if ra > TURBULENT_RAYLEIGH:
+            out.append(f"turbulence likely: the Rayleigh estimate of fluid region {name!r} is {ra:.3g} (above "
+                       f"{TURBULENT_RAYLEIGH:g}); this steady laminar model may not hold there")
+        if ra > ONSET_RAYLEIGH and g > 0:
+            peclet = float(np.max(np.linalg.norm(velocity[dofs], axis=1))) * extent / (k / rc)
+            # the volume mean of grad T . g over the region (exact for P2: the gradient is linear on a tetrahedron)
+            w = 6 * system.volumes[parent, None] * system.qw[None, :]
+            dphi = np.einsum("qnk,tkd->tqnd", system.p2_deriv, system.gradients[parent])
+            gradient = np.einsum("tqnd,tn->tqd", dphi, temperature[system.cells[parent]])
+            along = float(np.einsum("tq,tqd,d->", w, gradient, direction))
+            if along > 0:
+                if wall_heat is None:
+                    wall_heat = _gross(heat)
+                    conduction_heat = _conduction_heat(system, temperature)
+                conducting = abs(wall_heat - conduction_heat) <= REST_HEAT * max(conduction_heat,
+                                                                                 np.finfo(float).tiny)
+                if peclet < REST_PECLET or conducting:
+                    why = (f"its flow is at rest (max|u| L / alpha = {peclet:.2g})" if peclet < REST_PECLET else
+                           f"its wall heat {wall_heat:.4g} W is within {REST_HEAT:.0%} of the conduction heat "
+                           f"{conduction_heat:.4g} W (max|u| L / alpha = {peclet:.2g})")
+                    out.append(f"at rest above onset: fluid region {name!r} is heated from below (its temperature "
+                               f"rises along g) with a Rayleigh estimate of {ra:.3g}, above {ONSET_RAYLEIGH:g} (the "
+                               f"onset of an unbounded layer), yet {why}. The rest state solves the equations but is "
+                               "usually unstable here, and Newton found it; to reach the convective state, solve "
+                               "once with a body_force_density of the size of the buoyancy rho beta dT |g|, shaped "
+                               "as one roll, and pass that result as initial=")
+        layer = _thermal_layer(system, tets, repr(name), ra, extent)
+        if layer:
+            out.append(layer)
+    return out, rayleigh
