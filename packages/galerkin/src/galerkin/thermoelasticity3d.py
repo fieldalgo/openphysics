@@ -5,6 +5,7 @@ from ._public import refuse_tagged_text, refuse_text
 from . import _elasticity3d, _solid_elasticity3d
 from .elasticity3d import Elasticity3DResult
 from .mesh3d import Mesh3D
+from .curved_mesh3d import CurvedMesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
 __all__ = ["ThermoelasticOperator3D", "solve_thermoelasticity_3d"]
@@ -89,8 +90,8 @@ class ThermoelasticOperator3D:
         ):
             refuse_text(name, value)
         refuse_tagged_text("traction", traction)
-        if not isinstance(mesh, (Mesh3D, QuadraticMesh3D)):
-            raise TypeError("3D thermoelasticity requires a Mesh3D or QuadraticMesh3D")
+        if not isinstance(mesh, (Mesh3D, QuadraticMesh3D, CurvedMesh3D)):
+            raise TypeError("3D thermoelasticity requires a Mesh3D, QuadraticMesh3D or CurvedMesh3D")
         self.mesh = mesh
         self._system = _solid_elasticity3d.equilibrium(
             mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,

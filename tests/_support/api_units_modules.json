@@ -80,6 +80,7 @@
       "galerkin.topology_optimization3d",
       "galerkin.mesh3d",
       "galerkin.quadratic_mesh3d",
+      "galerkin.curved_mesh3d",
       "galerkin.gmsh",
       "galerkin.interop",
       "galerkin.waveguide",

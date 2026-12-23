@@ -162,7 +162,8 @@ JAX or PyTorch t ([shape derivatives](shape_derivative.md#3d-steady-heat)).
 
 `solve_steady_heat_3d(mesh, ..., element_order=2)` solves on the straight-sided ten-node space of
 the mesh (`QuadraticMesh3D`: the mesh nodes, then one node per edge). The mesh must pass
-`Mesh3D.check`. It takes `thermal_conductivity` and `heat_source_density` (constants, region tables
+`Mesh3D.check`. A `CurvedMesh3D` in its place is solved on its own nodes, with
+[curved edges](quadratic_elasticity3d.md#curved-edges). It takes `thermal_conductivity` and `heat_source_density` (constants, region tables
 or per-tetrahedron values), `inward_heat_flux`, `convection` and `preconditioner`. A face tag in
 `prescribed_temperature` fixes every vertex and edge node of its faces; an integer key is one
 ten-node dof. A P1-style dict of vertices that names both ends of an exterior edge is refused, since

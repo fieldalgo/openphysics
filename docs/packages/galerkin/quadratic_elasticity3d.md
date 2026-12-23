@@ -30,6 +30,38 @@ The temperature array can contain one value in K per original vertex or one valu
 
 Matching faces support perfect displacement continuity or finite normal and tangential stiffness. With a finite interface, the solver integrates spring traction and its moment over the selected original face rows. A perfect bond supplies weak nodal forces. A partial patch uses each node’s share of the adjacent face areas, as described in the [interface guide](elastic_interface3d.md).
 
+### Curved edges
+
+On a round body the straight edges cut the circles to polygons, and no element order gives back the lost area or
+stiffness. `CurvedMesh3D(quadratic, edge_nodes)` takes the edge nodes where you put them, for example on the exact
+surface: one position in m per row of `quadratic.edges`. The numbering stays that of `QuadraticMesh3D`.
+
+```python
+quadratic = QuadraticMesh3D.from_mesh(mesh)
+middle = quadratic.nodes[mesh.num_nodes:].copy()
+rim = ...                                   # the rows of quadratic.edges whose two ends lie on the cylinder
+middle[rim, :2] *= (radius / np.linalg.norm(middle[rim, :2], axis=1))[:, None]
+curved = CurvedMesh3D(quadratic, middle)
+result = solve_elasticity_3d(curved, ...)
+```
+
+`solve_elasticity_3d`, `solve_thermoelasticity_3d` and `solve_steady_heat_3d(..., element_order=2)` take it. It is a
+type of its own: the other solvers of ten-node meshes integrate straight elements and refuse it. Tied or elastic
+interfaces between separate faces and section resultants are refused too; bodies that share nodes are fine.
+
+- **No folds.** The Jacobian determinant of a ten-node element is a cubic. The mesh is accepted only when its 20
+  Bernstein coefficients are positive in every element, which proves the determinant positive everywhere. Otherwise
+  it is refused with the number of such elements. An element with two faces on the same smooth
+  surface is nearly flat where they meet and often fails.
+- **Integration.** One rule serves the stiffness, the stresses and their nodal forces: eight positive points, exact for
+  cubics. The four points of straight elements are not exact here, and a uniform stress would be off by their error.
+  Volumes and the loads of a body force or a heat source are exact. Face loads use the degree-6 rule with the curved
+  face's own normal and area at each point.
+- **Uniform strain, rotation, uniform temperature gradient and free expansion** are reproduced to rounding on any
+  curved mesh. On a quarter tube under inner pressure the error of the pressure's work falls 13 times when the elements
+  are halved, against 4 times with straight edges.
+- **Stress** is the volume mean of the element, as for straight elements, so a peak at a round surface still reads low.
+
 ### Heater switch-off
 
 ```sh

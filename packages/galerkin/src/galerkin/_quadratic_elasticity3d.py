@@ -1,8 +1,10 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Static equilibrium of straight-sided ten-node tetrahedra with optional interfaces."""
+"""Static equilibrium of ten-node tetrahedra, straight-sided with optional interfaces, or curved."""
 from ._elastic_interface3d import interface_geometry
-from ._elasticity3d import ElasticEquilibrium, direct_fallback_option, preconditioner_option, refuse_mechanical_text
+from ._elasticity3d import (ElasticEquilibrium, direct_fallback_option, element_geometry, preconditioner_option,
+                             refuse_mechanical_text)
+from ._curved_bulk3d import CurvedBulk
 from ._quadratic_bulk3d import QuadraticBulk, tet10_basis
 from ._solid_section_field3d import SectionSpace
 
@@ -43,3 +45,31 @@ class QuadraticEquilibrium(ElasticEquilibrium):
     def _add_internal_magnitudes(self, force_scale, magnitudes):
         # QuadraticBulk accumulates absolute local forces in bounded batches.
         force_scale += magnitudes
+
+
+def _no_sections(_barycentric):
+    raise ValueError("section resultants are not available on a CurvedMesh3D")
+
+
+class CurvedEquilibrium(QuadraticEquilibrium):
+    """The same equations on a ``CurvedMesh3D``. Its interfaces must share nodes: tied or elastic interfaces between
+    separate faces, and section resultants, are refused."""
+
+    def __init__(self, mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
+                 body_force_density=None, traction=None, bonded_interfaces=None,
+                 interface_normal_stiffness=None, interface_tangential_stiffness=None, preconditioner="diagonal",
+                 direct_fallback=True):
+        refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
+        if bonded_interfaces or interface_normal_stiffness or interface_tangential_stiffness:
+            raise ValueError("a CurvedMesh3D takes no bonded_interfaces or interface stiffness")
+        self.preconditioner = preconditioner_option(preconditioner)
+        self.mesh = mesh
+        self.direct_fallback = direct_fallback_option(direct_fallback)
+        self.bulk = CurvedBulk(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                               body_force_density=body_force_density, traction=traction)
+        linear = mesh.linear_mesh
+        self.section_space = SectionSpace(linear, element_geometry(linear)[0], self.bulk.shear, self.bulk.lame,
+                                          _no_sections)
+        self.applied, self.stiffness = self.bulk.applied, self.bulk.stiffness
+        geometry = interface_geometry(mesh, None, None, None, traction, lift_faces=mesh.lift_faces)
+        self._prepare(mesh, prescribed_displacement, geometry, refine_unbonded=True)
