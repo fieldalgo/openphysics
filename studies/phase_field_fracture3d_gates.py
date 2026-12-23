@@ -6,7 +6,9 @@ Each case appends one JSON line to --out with the command, the date, the version
 it asserts nothing (the gates and their verdicts are on the docs page). Run from the repository root, one thread:
 
     OPENBLAS_NUM_THREADS=1 python studies/phase_field_fracture3d_gates.py t4 --out runs.jsonl
-    ... t4 [--model AT2] [--steps 200]      the opening bar 8 l x 2 l x 20 l at c = l/4 (Gc_eff, T4)
+    ... t4 [--model AT2] [--seed initial] [--steps 60]
+                                            the opening bar of amendment 4 at c = l/4 (Gc_eff, T4); --seed
+                                            prescribed is the registered case, which measures no growth
     ... t5mesh                              the penny-crack mesh of amendment 2 (B3), built and counted
     ... cost [--cells 20 32 44] [--split none] [--solver auto]
                                             one load step below cracking of a unit cube on a uniform Kuhn mesh
@@ -42,24 +44,37 @@ def _solve(mesh, **kw):
 
 
 def t4(args):
-    """The 3D counterpart of the planar G2b: a bar 8 l x 2 l x 20 l (Kuhn, c = l/4), a broken element row (d = 1
-    on the node layers z = 10 l and 10 l + c, amendment 2), bottom held, top pulled apart in steps."""
+    """Amendment 4 (post hoc): a bar 2 l x l/2 x 10 l on c = l/4 (Kuhn), the bottom held, the top pulled along z.
+    --seed "initial": initial_damage --seed-value (0.9) on the node layer z = 5 l, a section that breaks under the
+    load (Gc_eff = the last fracture energy / (cross-section Gc)); --seed "prescribed": the registered case, d = 1
+    held on the layers z = 5 l and 5 l + c, which leaves nothing to grow (its fracture energy is that of the held
+    row at every load)."""
     ell = 1e-3
     c = ell / 4
-    mesh = box_mesh(8 * ell, 2 * ell, 20 * ell, 32, 8, 80)
+    mesh = box_mesh(args.width * ell, args.width * ell / 4, 10 * ell, int(4 * args.width), int(args.width), 40)
     z = mesh.nodes[:, 2]
-    seed = np.flatnonzero(np.isclose(z, 10 * ell, atol=1e-9 * c) | np.isclose(z, 10 * ell + c, atol=1e-9 * c))
-    ec = np.sqrt(3 * GC / (8 * E * ell))
+    seed = np.flatnonzero(np.isclose(z, 5 * ell, atol=1e-9 * c) | np.isclose(z, 5 * ell + c, atol=1e-9 * c))
+    ec = np.sqrt(3 * GC / (8 * E * ell)) if args.model == "AT1" else np.sqrt(GC / (3 * E * ell))
     held = {("z0", 0): 0.0, ("z0", 1): 0.0, ("z0", 2): 0.0, ("z1", 0): 0.0, ("z1", 1): 0.0,
-            ("z1", 2): 20 * ec * 20 * ell}
+            ("z1", 2): 3 * ec * 10 * ell}
+    kw = {}
+    if args.seed == "initial":
+        start = np.zeros(len(mesh.nodes))
+        start[seed[np.isclose(z[seed], 5 * ell, atol=1e-9 * c)]] = args.seed_value
+        kw["initial_damage"] = start
+    else:
+        kw["prescribed_damage"] = {int(n): 1.0 for n in seed}
     r = _solve(mesh, length_scale=ell, model=args.model, prescribed_displacement=held,
-               load_factors=list(np.linspace(0, 1, args.steps + 1)[1:]), prescribed_damage={int(n): 1.0 for n in seed},
-               staggered_iteration_limit=20000)
-    area = 8 * ell * 2 * ell
+               load_factors=list(np.linspace(0, 1, args.steps + 1)[1:]), staggered_iteration_limit=20000, **kw)
+    area = args.width * ell * args.width * ell / 4
     reaction = np.array([h[mesh.boundary["z1"], 2].sum() for h in r.reaction_force_history])
-    return dict(tets=mesh.num_tets, linear_solver=r.linear_solver, excess=float(r.fracture_energy[-1] / (area * GC) - 1),
-                reaction_ratio=float(abs(reaction[-1]) / np.abs(reaction).max()),
-                largest_step_iterations=int(r.staggered_iterations.max()))
+    excess = r.fracture_energy / (area * GC) - 1
+    return dict(seed=args.seed, model=args.model, tets=mesh.num_tets, linear_solver=r.linear_solver,
+                excess=float(excess[-1]), excess_first=float(excess[0]), excess_range=float(np.ptp(excess)),
+                peak_reaction=float(np.abs(reaction).max()),
+                last_reaction_ratio=float(abs(reaction[-1]) / np.abs(reaction).max()),
+                peak_step=int(np.argmax(np.abs(reaction))), largest_step_iterations=int(r.staggered_iterations.max()),
+                max_damage_off_seed=float(np.delete(r.damage, seed).max()))
 
 
 def _graded(fine_lo, fine_hi, h, lo, hi, coarse):
@@ -125,7 +140,10 @@ def main():
     parser.add_argument("case", choices=["t4", "t5mesh", "cost"])
     parser.add_argument("--out", required=True)
     parser.add_argument("--model", default="AT2")
-    parser.add_argument("--steps", type=int, default=200)
+    parser.add_argument("--steps", type=int, default=60)
+    parser.add_argument("--seed", choices=["initial", "prescribed"], default="initial")
+    parser.add_argument("--seed-value", type=float, default=0.9)
+    parser.add_argument("--width", type=float, default=2.0, help="bar width in l (the depth is a quarter of it)")
     parser.add_argument("--cells", type=int, nargs="+", default=[20, 32, 44])
     parser.add_argument("--solver", default="auto")
     parser.add_argument("--split", default="none")
