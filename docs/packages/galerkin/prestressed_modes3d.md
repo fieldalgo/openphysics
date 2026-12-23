@@ -1,0 +1,91 @@
+# Natural frequencies of a 3D solid under static load
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/prestressed_modes3d.md)
+
+`galerkin.prestressed_modes3d.solve_prestressed_modes_3d` returns the lowest natural
+frequencies and mode shapes of a supported solid that carries the stress of static loads.
+Tension raises the bending frequencies of a bar, compression lowers them, and the lowest
+one reaches zero at the buckling load.
+
+```python
+import numpy as np
+
+from galerkin.mesh3d import box_mesh
+from galerkin.prestressed_modes3d import solve_prestressed_modes_3d
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
+
+mesh = QuadraticMesh3D.from_mesh(box_mesh(0.2, 0.01, 0.01, 40, 2, 2))
+clamp = {(int(n), a): 0.0 for n in np.flatnonzero(mesh.nodes[:, 0] == 0) for a in range(3)}
+steel = dict(youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7850.0)
+for pull in (0.0, 100e6):
+    modes = solve_prestressed_modes_3d(mesh, prescribed_displacement=clamp, mode_count=4,
+                                       traction={"x1": (pull, 0.0, 0.0)}, **steel)
+    print(pull, modes.frequency)
+```
+
+The mesh is a `Mesh3D` or a straight-sided `QuadraticMesh3D` in metres. Linear tetrahedra
+lock in bending: use the quadratic mesh for slender members. `youngs_modulus` (Pa),
+`poisson_ratio` and `mass_density` (kg/m³) are scalars or region mappings. The loads are
+those of the static solvers: `traction` (Pa, by face tag), `body_force_density` (N/m³), and
+a nodal `temperature` (K) with `stress_free_temperature` (K) and
+`linear_expansion_coefficient` (1/K). Without a load the result is that of the unstressed
+solid ([structural modes](structural_modes3d.md)).
+
+`prescribed_displacement` gives the supports of the vibration, all zero.
+`prestress_displacement` gives those of the static solve (default: the same); use it when
+the vibration supports would hold back the static stress, as for a bar pulled between
+two pinned ends.
+
+`frequency` is in Hz, ascending. `mass_normalized_displacement` has shape
+`(mode, node, 3)`, units kg⁻¹ᐟ², and unit generalized mass. The sign of a mode and the basis of
+a repeated frequency are arbitrary. `relative_residual` compares the unbalanced force of
+each pair with the sum of its elastic, geometric and inertial forces; above 1e-6 the call fails.
+
+## Method
+
+The problem is (K + K_σ(σ₀)) φ = ω² M φ, with the static stress σ₀ and
+K_σ = ∫ ∇Nᵀ σ₀ ∇N dV of [linear buckling](buckling3d.md) and the consistent mass M. The
+matrices are scaled by the diagonal of K, so the size of the part does not matter. The
+modes come from ARPACK around ω = 0 (dense below 97 free components). A factorization
+just below the highest returned frequency counts how many modes lie under it; if a copy of a
+repeated frequency is missing, the search runs again without the modes already found.
+
+A factorization of K + K_σ also counts its negative eigenvalues. If there is one, the
+loads are at or above the buckling load and the call is refused.
+
+## Validation
+
+Steel, E = 200 GPa, ν = 0.3, ρ = 7850 kg/m³, square bar b = 10 mm pinned at both ends. The
+reference is a pinned Timoshenko beam under an axial force, solved in closed form; its
+load at zero frequency is Engesser's buckling load P_cr. Criteria were fixed before the first
+run. Tests: `tests/galerkin/test_prestressed_modes3d.py` and
+`tests/galerkin/test_crosscheck_skfem_prestressed_modes3d.py`.
+
+| Case | Reference | Measured | Criterion |
+|---|---|---|---|
+| L/b = 20, P/P_cr = +2, 0, −0.5, −0.9, four lowest modes, P2 with 4 cells across | beam ω², relative to the unloaded ω² | ≤ 0.070 % | ≤ 1 % |
+| The same with 1, 2, 4 cells across | observed order and Richardson tail of ω² | order ≥ 3.4, tail ≤ 1.3e-4 | ≥ 3, ≤ 1e-3 |
+| L/b = 50 at 1 % tensile strain, six lowest modes, 2 cells across | beam frequencies (1.6 % to 14 % above the string (n/2L)√(P/ρA)) | ≤ 0.006 % | ≤ 0.5 % |
+| Two-material clamped block under an oblique end load, P1 and P2, six modes | scikit-fem's own static solution, K, K_σ and M | within the criterion | 1e-8, MAC ≥ 1 − 1e-8 |
+| Compression at (1 − 1e-6) of the load of `solve_linear_buckling_3d` | ω²/ω²(0) → 0; refused at (1 + 1e-6) | 1.00e-6 | ≤ 2e-6 |
+| Bar held axially and warmed to 0.5 P_cr | the same axial force | 2.4e-11 | ≤ 1e-6 |
+| No load, P1 | `solve_structural_modes_3d` | 9e-13 | ≤ 1e-9 |
+| Length 1e-9 to 1e3 m, force unit 1e-9 to 1e3, P1 and P2 | the same bar at 1 m | 3.6e-12 | ≤ 1e-8 |
+| Two and five separate equal bars | every copy of each frequency | 2.1e-13 | 1e-8 |
+| σ₀ × 1.05, K_σ with its sign flipped, M × 1.05 | the first criterion | all three exceed it | must fail |
+
+The buckling, warm-bar, no-load and unit rows check consistency, not accuracy.
+
+One support was changed after the first results: the bar was first held axially at a corner of
+its end. The whole bar then bounces axially on that point, and one mode of each bending pair
+couples to the bounce (ω² 2.5 % low without a load). It is now held at the centre of its middle
+section. The criteria did not change.
+
+## Limits
+
+- Undamped, small vibrations about the undeformed geometry with σ₀ from linear statics:
+  large static displacements, follower loads and contact are not modelled.
+- A point support is a soft spring in a 3D solid and adds modes of its own, as above.
+- Tetrahedra only.
+
+[Linear buckling](buckling3d.md) · [Structural modes](structural_modes3d.md)
