@@ -72,7 +72,10 @@ The weak form is bilinear and complex symmetric:
 - **Face matrices:** the exact tangential Whitney face mass.
 - **Port load and projections:** these integrals contain sin(πξ/a), so they use the
   7-point degree-5 triangle rule.
-- **Solve:** SuperLU, direct; or, with `solver="gmres"` and order 1, preconditioned GMRES (below).
+- **Solve:** SuperLU, direct; or, with `solver="gmres"` and order 1, preconditioned GMRES (below). A resonance is
+  refused by a pivot at rounding level; the pivots, whose reading copies the whole factor, are read only when a
+  condition estimate from three solves is at most 1e-9 (guide, m = 12, 92,460 free unknowns: peak 2.58 GiB, before
+  4.17 GiB).
 
 Every admitted problem has a port with k0 > π/a. The low-frequency limit, where the
 gradient null space of curl-curl makes the system singular, is therefore never

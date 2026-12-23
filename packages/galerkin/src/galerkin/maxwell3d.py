@@ -68,6 +68,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from ._cavity_common import C0 as _C0
+from ._pivot_check import pivots_accepted as _pivots_accepted
 from ._public import ResultSurface, refuse_text
 from .core.checks import refuse_live
 from .core.spaces import EdgeSpace3D as _EdgeSpace3D
@@ -316,9 +317,8 @@ def _factor(system, free, symmetric=False):
             lu = splu(matrix, permc_spec="MMD_AT_PLUS_A")     # the pattern is symmetric
     except RuntimeError as exc:
         raise ValueError("singular Maxwell system: the frequency is a resonance of the structure") from exc
-    pivots = np.abs(lu.U.diagonal())
     # a pivot at rounding level of the largest marks a singular system: the frequency is a resonance
-    if not pivots.size or pivots.min() <= 1e3 * np.finfo(float).eps * pivots.max():
+    if not _pivots_accepted(matrix, lu):
         raise ValueError("singular Maxwell system: the frequency is a resonance of the structure")
     return lu
 
