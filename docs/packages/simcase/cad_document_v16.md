@@ -378,9 +378,12 @@ after the version 7 keys and before `name` and `appearance`; any other value is 
 
 ### 4.9 Solids that fail only the kernel's strict check (`accept`, draft)
 
-**Status: draft; only the key's grammar is built.** Both readers take `accept` and refuse another value, and
-Studio's import writes it; the listing's `acceptable`, the replay's `accepted` and the records' `accepted_bodies`
-are not built in this version, so a solid this section would accept is still refused `invalid`. Some solids that read whole and closed fail the kernel's validity check only on
+**Status: built; the path that accepts a solid is not yet confirmed on a file.** Both readers take `accept` and
+refuse another value, and Studio's import writes it; the CAD worker gives the listing's `acceptable` and the
+replay's `accepted`, and Studio's server writes the records' `accepted_bodies`, as below. No file in the
+repository fails only this section's tests (the hand-made solids tried fail other tests too, or none), so the
+import of an acceptable solid is checked on the public files the section was measured on, which are kept outside
+the repository. Some solids that read whole and closed fail the kernel's validity check only on
 tests that do not change their shape for analysis: an edge that does not quite meet its corner, a cone whose
 apex is a hair off its axis, a curve with an almost sharp bend. Today such a solid is refused (`CAD_IMPORT`
 `invalid`). A document may accept one explicitly, by an import key; nothing is accepted without it, and every

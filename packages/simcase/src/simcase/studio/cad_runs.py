@@ -257,7 +257,8 @@ class CadRuns:
             record = cad_study.record(run.id, doc, study, built, answer, prepared["solid"], meshed["meshes"])
             record["measured"] = cad_measured.measured(run.t0 if t0 is None else t0, child_start, child)
             record["measured"]["reuse"] = reused
-            from . import cad_amounts
+            from . import cad_amounts, cad_assembly
+            record = cad_assembly.with_accepted(record, cad_assembly.accepted_bodies(prepared["solid"]))
             return cad_amounts.beside(dict(ok=True, record=record), prepared["solid"])
         finally:
             slot.release_slot(run.id)
@@ -351,6 +352,7 @@ class CadRuns:
         key), the size checks, the solve with its own time limit and its summary; a refused point is recorded
         and the next runs. Cancelling discards the running point and marks it and the rest cancelled."""
         base, points, measures, versions = sweep.get("study"), [], [], None
+        accepted = []      # the bodies any point accepted (section 4.9), each once, as the points name them
         for k, point_doc in enumerate(docs):
             if run.cancelled:
                 break
@@ -380,6 +382,7 @@ class CadRuns:
                                    mesh=dict(nodes=record["mesh"]["nodes"], tetrahedra=record["mesh"]["tetrahedra"]),
                                    summary=[[name, x] for name, x in cad_sweep.record_summary(record)]))
                 measures.append(record["measured"])
+                accepted += [b for b in record.get("accepted_bodies", []) if b["body"] not in {a["body"] for a in accepted}]
             else:
                 points.append(dict(value=value, status="refused", code=answer.get("code") or "CAD_HEAT",
                                    path=answer.get("path"), params=answer.get("params") or None))
@@ -396,7 +399,7 @@ class CadRuns:
                       values=dict(parameter=sweep["parameter"], points=points),
                       measured=_sweep_measured(run.t0, measures))
         from . import cad_assembly
-        return dict(ok=True, record=cad_assembly.with_instances(record))
+        return dict(ok=True, record=cad_assembly.with_accepted(cad_assembly.with_instances(record), accepted))
 
     @staticmethod
     def _feed(proc, payload):
