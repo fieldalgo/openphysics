@@ -25,12 +25,13 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 ## 지원하는 문서
 
 실행기는 문서마다 물리 항목 하나를 받습니다. `python -m simcase example <이름>`은 제공 예제를 출력합니다.
+†로 표시한 예제에는 소스에서 빌드하는 3D 메셔 `meshloom`이 필요합니다([필요한 형상](../../capabilities.md#meshloom이-필요한-3d-형상)).
 
 | 물리 유형 | 해석 내용 | 예제 | 계약 |
 |---|---|---|---|
 | `em.modes2d` | 수동 흡수를 포함한 2D 도파 모드, 스칼라 또는 전체 벡터. 단일 지점과 모드 추적 파장 sweep | `soi_strip`, `slab_te_check`, `fiber`, `hadley_rib`, `hadley_rib_vector`, `vector_slab`, `vector_fiber`, `vector_slab_sweep`, `vector_fiber_subspace_sweep` | 이 페이지, [부분공간 추적](vector_subspace_tracking.md) |
 | `em.cavity3d` | 직육면체 고유모드: 진공 PEC, 또는 손실 직육면체 재료와 도체 벽의 복소 주파수와 Q; SI JSON/NPZ 출력 | `cavity_box`, `cavity_lossy_slab` | [공진기 문서](cavity3d.md) |
-| `em.driven3d` | `mesh.element_size`로 메싱한 `3d` 구성 요소에서 직사각형 TE10 포트가 있는 구동 3D 도파관: 포트 산란 행렬(exp(−iωt)), 요소 차수 1 또는 2 | `em_driven3d_dielectric_slab` | [구동 도파관 문서](em_driven3d.md) |
+| `em.driven3d` | `mesh.element_size`로 메싱한 `3d` 구성 요소에서 직사각형 TE10 포트가 있는 구동 3D 도파관: 포트 산란 행렬(exp(−iωt)), 요소 차수 1 또는 2 | `em_driven3d_dielectric_slab` † | [구동 도파관 문서](em_driven3d.md) |
 | `em.eddy_current_axisymmetric` | `axisymmetric` 구성 요소에서 도체 회전체 위 다발 코일의 임피던스 행렬 Z = R − iωL, 주파수 하나 또는 여러 개(exp(−iωt)) | `coil_cylinder_impedance` | [축대칭 전자기 문서](em_axisymmetric.md) |
 | `em.tm0_axisymmetric` | `axisymmetric` 구성 요소에서 동축·방사형 포트의 TM0 산란 파라미터, 빈 영역인 완전 도체, 선택적 열린 구(exp(−iωt)) | `tm0_coax_slab` | [축대칭 전자기 문서](em_axisymmetric.md) |
 | `em.electrostatics2d` | `2d` 또는 `axisymmetric` 구성 요소의 재료 영역에서 정전기: 선형 유전체 안의 지정 전위 도체(키 순서가 공유 모서리를 정함); 도체별 전하와 저장 에너지; P1 | `em_electrostatics_two_layer_capacitor`, `em_electrostatics_coax_axisymmetric` | [2D 정전기 문서](em_electrostatics2d.md) |
@@ -40,13 +41,13 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `em.rotating_machine_static2d` | 같은 기계를 권선 전류를 상수로 두고 회전자 각도로 정자기 훑기: 각도마다 코깅 토크·쇄교 자속·에너지·공에너지; P1 | — | [2D 회전기](em_rotating_machine2d.md) |
 | `electrochemistry.secondary2d` | `2d` 성분의 재료 영역에서 1차 또는 2차 전류 분포: 옴 전해질, Butler–Volmer·선형 전극과 다공성 전극; 전극마다의 전류, 전하 균형, 최대 과전압; P1 | — | [2D 전기화학](electrochemistry2d.md) |
 | `electrochemistry.tertiary2d` | 3차 분포: Nernst–Planck(전기적 중성)이나 지지 전해질 속 희박 화학종, 정상 또는 과도, 다공성 전극과 분리막; 화학종 균형; P1 | — | [2D 전기화학](electrochemistry2d.md) |
-| `em.electrostatics3d` | `3d` 구성 요소에서 정전기: 선형 유전체 안의 지정 전위 도체(바깥 면; 키 순서가 공유 절점을 정함); 도체별 전하, 저장 에너지, 선택적 맥스웰 정전 용량 행렬; P1 | `em_electrostatics3d_layered_plate`, `em_electrostatics3d_spherical_capacitor` | [3D 정전기 문서](em_electrostatics3d.md) |
+| `em.electrostatics3d` | `3d` 구성 요소에서 정전기: 선형 유전체 안의 지정 전위 도체(바깥 면; 키 순서가 공유 절점을 정함); 도체별 전하, 저장 에너지, 선택적 맥스웰 정전 용량 행렬; P1 | `em_electrostatics3d_layered_plate`, `em_electrostatics3d_spherical_capacitor` † | [3D 정전기 문서](em_electrostatics3d.md) |
 | `flow.stokes2d` | `2d` 또는 `axisymmetric` 구성 요소의 재료 영역에서 정상 크리핑(Stokes) 유동: 지정 속도(키 순서가 공유 모서리를 정함), 견인, 체적력; Taylor–Hood P2–P1 | `flow_channel_post`, `flow_pipe_axisymmetric` | [2D 유동 문서](flow2d.md) |
 | `flow.navier_stokes2d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_lid_cavity` | [2D 유동 문서](flow2d.md) |
 | `mechanics.plasticity3d` | `3d` 구성 요소 하나의 미소 변형 J2(von Mises) 소성을 하중계수 경로(부하, 제하, 반전)를 따라 풂: 재료별 항복 응력과 선형 등방·이동 경화, 지지, 지정 변위, 견인력, 게이지 압력, 체적력; P1 또는 10절점 사면체 | `plasticity_bar_cycle` | [3D J2 소성 문서](mechanics_plasticity3d.md) |
 | `mechanics.hyperelasticity3d` | `3d` 구성 요소 하나의 압축성 Neo-Hookean·Mooney–Rivlin·Ogden 재료 대변형 정적 풀이(사하중, 하중 걸음): 지지, 지정 변위, 공칭 견인력, 체적력; P1 또는 10절점 사면체 | `hyperelastic_block_stretch` | [3D 초탄성 문서](mechanics_hyperelasticity3d.md) |
 | `mechanics.contact3d` | `3d` 구성 요소 하나의 분리된 몸체 사이, 또는 몸체와 평행 이동하는 강체 평면·구 사이의 마찰 없는 또는 (하중 경로를 따른) Coulomb 마찰 미소 변형 접촉: 지지, 지정 변위, 견인력, 게이지 압력, 체적력; 모르타르, 능동 집합; P1 | `contact_sphere_on_block` | [3D 접촉 문서](mechanics_contact3d.md) |
-| `mechanics.finite_strain_plasticity3d` | `3d` 구성 요소 하나의 대변형 J2(von Mises) 소성을 하중계수 경로를 따라 풂(F = Fe Fp, 로그 탄성 변형률): 재료별 항복 응력과 선형 등방 경화, 지지, 지정 변위, 사하중 공칭 견인력, 체적력; 기본은 평균 팽창을 쓰는 10절점 사면체, 곡면 구형 공동 | `finite_plasticity_bar_stretch`, `finite_plasticity_cavity_block` | [3D 대변형 소성 문서](mechanics_finite_plasticity3d.md) |
+| `mechanics.finite_strain_plasticity3d` | `3d` 구성 요소 하나의 대변형 J2(von Mises) 소성을 하중계수 경로를 따라 풂(F = Fe Fp, 로그 탄성 변형률): 재료별 항복 응력과 선형 등방 경화, 지지, 지정 변위, 사하중 공칭 견인력, 체적력; 기본은 평균 팽창을 쓰는 10절점 사면체, 곡면 구형 공동 | `finite_plasticity_bar_stretch`, `finite_plasticity_cavity_block` † | [3D 대변형 소성 문서](mechanics_finite_plasticity3d.md) |
 | `flow.stokes3d` | `3d` 구성요소 하나의 정상 크리핑(Stokes) 유동: 지정 속도(공유 모서리는 키 순서), 견인력, 체적력; Taylor–Hood P2–P1 사면체, 직접 풀이 | `flow_duct_stokes3d` | [3D 유동 문서](flow3d.md) |
 | `flow.navier_stokes3d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_duct_navier_stokes3d` | [3D 유동 문서](flow3d.md) |
 | `electric.steady2d` | 정상 전기전도: 균질 직사각형, 또는 형상 블록의 재료 영역 | `electric_rectangle` | [JSON/CLI](electric_joule.md) |
@@ -54,9 +55,9 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `joule.temperature2d` | 온도 의존 정상 Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |
 | 영역이 있는 `joule.temperature2d` | 이름 있는 재료 영역의 온도 의존 정상 Joule heating(재료마다 상수 또는 `linear_resistivity` 전기전도도) | `joule_temperature_regions` | [영역 문서](electric_joule.md#재료-영역-온도-의존-joule-가열) |
 | `joule.steady3d` | `3d` 구성 요소 하나의 같은 메시에서 정상 DC 전도 후 J·E에 의한 정상 열전도: 단방향 연성, 재료마다 상수 σ 하나, 고정 전위·온도, 내향 열유속·대류 | — | [3D Joule 가열](joule_steady3d.md) |
-| `em.induction_heating3d` | `3d` 구성 요소 하나의 정상 유도 가열: 다발 솔레노이드 코일이 3D 와전류(최저차 Nédélec)를 구동하고 그 시간 평균 손실이 같은 메시를 한 방향으로 가열; 재료마다 상수 σ·μr·k, 고정 온도, 내향 열유속·대류 | `induction_rod_in_solenoid` | [3D 유도 가열](em_induction_heating3d.md) |
-| `em.magnetostatics3d` | `3d` 구성 요소 하나의 3D 정자기(최저차 Nédélec): 직류 전류의 다발 솔레노이드 코일과 자속 벽 단자 사이 고체 도체; 선형 μr, Frohlich 또는 표 B-H 곡선(포트 하나), 선형 영구 자석; B, H, 에너지, 쇄교 자속, 인덕턴스 행렬 | `magnetostatics_iron_rod_in_solenoid` | [3D 정자기와 와전류](em_magnetic3d.md) |
-| `em.eddy_current3d` | 주파수 하나에서 `3d` 구성 요소 하나의 시간 조화 3D 와전류: 같은 코일과 도체를 실수 전류 진폭으로, 재료마다 상수 σ·μr; σE, B, 손실 밀도, 포트 임피던스 R − iωL | `eddy_current_coaxial_line` | [3D 정자기와 와전류](em_magnetic3d.md) |
+| `em.induction_heating3d` | `3d` 구성 요소 하나의 정상 유도 가열: 다발 솔레노이드 코일이 3D 와전류(최저차 Nédélec)를 구동하고 그 시간 평균 손실이 같은 메시를 한 방향으로 가열; 재료마다 상수 σ·μr·k, 고정 온도, 내향 열유속·대류 | `induction_rod_in_solenoid` † | [3D 유도 가열](em_induction_heating3d.md) |
+| `em.magnetostatics3d` | `3d` 구성 요소 하나의 3D 정자기(최저차 Nédélec): 직류 전류의 다발 솔레노이드 코일과 자속 벽 단자 사이 고체 도체; 선형 μr, Frohlich 또는 표 B-H 곡선(포트 하나), 선형 영구 자석; B, H, 에너지, 쇄교 자속, 인덕턴스 행렬 | `magnetostatics_iron_rod_in_solenoid` † | [3D 정자기와 와전류](em_magnetic3d.md) |
+| `em.eddy_current3d` | 주파수 하나에서 `3d` 구성 요소 하나의 시간 조화 3D 와전류: 같은 코일과 도체를 실수 전류 진폭으로, 재료마다 상수 σ·μr; σE, B, 손실 밀도, 포트 임피던스 R − iωL | `eddy_current_coaxial_line` † | [3D 정자기와 와전류](em_magnetic3d.md) |
 | `em.transient_eddy3d` | `3d` 구성 요소 하나에서 정지 상태부터 시간 영역 3D 와전류: 같은 코일과 도체를 전류나 전압(코일은 저항을 거쳐)으로, 상수·사인·표 구동; BDF2 또는 후진 Euler; 시각마다 B, σE, 포트 전류·전압, 손실, 에너지; Studio에 없음 | — | [3D 과도 와전류](em_transient_eddy3d.md) |
 | `mechanics.elasticity2d` | 균질 직사각형의 정적 선형탄성: 평면응력·평면변형률, 변별 변위 성분, 직교좌표계 변 traction, 상수 체적력 | `elastic_plate` | [JSON/CLI](mechanics2d.md) |
 | `mechanics.thermoelastic2d` | 변별 상수 경계 데이터의 정상 열전도 후 같은 메시의 열응력, 전체 변 traction | `thermoelastic_bar` | [JSON/CLI](mechanics2d.md) |
