@@ -2029,9 +2029,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "`mechanics.frame_buckling3d` leaves out the effect of bending moments, so it does not see a frame that buckles sideways and twists"
   - **Next action:** "The problem will be judged again when the missing terms are in."
   - **Impact:** Published problems as documents: heat, flow, devices and frames: not established: "M8: buckling of an L-shaped frame within 2 %"
-- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M3: rms lift coefficient behind the square cylinder within 10 % of 0.153; Measured: 0.190, +24 %; Verdict: **registered, not met**; *Post hoc*: 
-  - **Cause:** "The mesh explains a part: the rms falls from 0.206 on the shipped mesh to 0.190 on the fine one, and is still falling."
-  - **Next action:** "A finer mesh and a shorter time step are being tried; the verdict will not change."
+- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M3: rms lift coefficient behind the square cylinder within 10 % of 0.153; Measured: 0.190, +24 %; Verdict: **registered, not met**; *Post hoc*: 0.188 on a finer mesh
+  - **Cause:** "The published values scatter more than the bound allows for."
+  - **Next action:** "No change of the software follows, and the verdict stays."
   - **Impact:** Published problems as documents: heat, flow, devices and frames: not established: "M3: rms lift coefficient behind the square cylinder within 10 % of 0.153"
 
 ### [semiconductor2d.md](../packages/simcase/semiconductor2d.md)

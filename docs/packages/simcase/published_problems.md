@@ -38,7 +38,7 @@ The bounds were fixed before the first run, on the fine meshes. Differences are 
 |---|---|---|---|
 | M2: Nusselt number of the square duct within 3 % of 3.608 | 4.198, +16.4 %, with a wall of 60 W/(m K) | **registered, not met** | 3.671, +1.7 %, with 15 W/(m K) |
 | M8: buckling of an L-shaped frame within 2 % of 1.088 N (pulled) and 0.680 N (pushed), Code_Aster V3.01.105 (SSLL105) | refused, "no positive load factor"; 1.648 N | **registered, not met** | |
-| M3: rms lift coefficient behind the square cylinder within 10 % of 0.153 | 0.190, +24 % | **registered, not met** | |
+| M3: rms lift coefficient behind the square cylinder within 10 % of 0.153 | 0.190, +24 % | **registered, not met** | 0.188 on a finer mesh |
 
 **The duct.** The first document had a wall that conducted too well. Along a wall of 60 W/(m K) heat runs so far that the temperatures do not settle within the 28 mm of the duct, and the
 flux that reaches the water at the place of comparison is 13 % less than the heat put into the wall there. The shipped document has 15 W/(m K). An own solution of the cross-section, made
@@ -48,8 +48,9 @@ without this software, gives 3.583 for that wall and 3.6085 for a perfect one. N
 ([what it covers](../galerkin/frame3d.md)). **For such a frame the answer can be far too high:** here 1.65 N where 0.68 N is right, without a warning. Use it where the members carry
 axial force, as in the two frames above. The document is not shipped. The problem will be judged again when the missing terms are in.
 
-**The lift behind the square cylinder.** The mesh explains a part: the rms falls from 0.206 on the shipped mesh to 0.190 on the fine one, and is still falling. The rest is not explained yet.
-A finer mesh and a shorter time step are being tried; the verdict will not change.
+**The lift behind the square cylinder.** The published values scatter more than the bound allows for. Tried afterwards: a finer mesh, 0.06 m at the cylinder, gives 0.188, so our value has settled near 0.19;
+half the time step changes 0.2061 to 0.2065 on the shipped mesh. For the same flow a table in arXiv:2309.09197 quotes 0.188 (Sahu et al., 2009) and 0.193 (Sen et al., 2011) beside
+the 0.156 of an earlier run of our source, and computes 0.173 itself. Our reference lies at the low end. No change of the software follows, and the verdict stays.
 
 ## Notes
 
