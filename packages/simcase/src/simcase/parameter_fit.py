@@ -1,0 +1,1054 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""Parameter fitting: document values fitted to measured data by weighted least squares.
+
+    from simcase import fit
+    result = fit({"model": "slab.json",
+                  "parameters": [{"name": "k", "path": "materials.wall.thermal_conductivity",
+                                  "lower": "0.5 W/(m K)", "upper": "10 W/(m K)", "start": "1 W/(m K)"}],
+                  "data": [{"name": "T1", "result": "derived.T[0]", "value": 312.4, "unit": "K",
+                            "sigma": 0.05}]})
+    result.status, result.parameters[0]["value"], result.parameters[0]["interval"]
+
+Each run is a sweep point (``simcase.sweep_point``): the model document with each parameter's leaf
+replaced by a quantity text in the unit its bounds are written in, read by the public reader and run as
+the optimizer runs a point (``optimization._run_point``). A model may instead be a Python callable that
+maps ``{name: SI float}`` to ``{result: number or list}``.
+
+The residual of a data row is r_i = (y_model,i - y_i) / sigma_i in SI, and the fit minimizes
+1/2 sum r_i^2 with ``scipy.optimize.least_squares`` (trust-region reflective) on the parameters scaled to
+[0, 1] between their bounds. The Jacobian is by finite differences in the scaled coordinates. Its step
+comes from a stated output noise level (``jacobian.output_noise``; by default the largest
+``relative_tolerance`` of the document's physics, 1e-12 for a direct solve, the machine epsilon for a
+callable): sqrt(noise) forward, noise^(1/3) central. All the runs of one Jacobian go to the worker pool
+together.
+
+At the optimum the covariance is the linearized one: (J^T J)^-1 with sigma given, s^2 (J^T J)^-1 with
+s^2 = 2 cost / (m - n) without. The singular values of the range-scaled Jacobian say what the data
+cannot determine. A parameter at a bound gets no interval; a geometry parameter is refused (it remeshes,
+so the residual jumps). A failed run ends the fit with ``run_failed``; no penalty value replaces it.
+
+docs/packages/simcase/fit.md has the rules.
+"""
+
+from __future__ import annotations
+
+import copy
+import csv
+import json
+import math
+import re
+import time
+from dataclasses import dataclass, field
+from decimal import Decimal
+from fractions import Fraction
+from pathlib import Path
+from typing import Any, Callable
+
+from physmat import units
+
+from .diagnostics import DocumentError
+
+__all__ = ["fit", "FitResult", "FitError", "SCHEMES", "STATUSES", "FORMAT"]
+
+FORMAT = "simcase-fit-v1"
+#: finite-difference schemes of the Jacobian
+SCHEMES = ("forward", "central")
+#: how a fit ends
+STATUSES = ("converged", "not_converged", "run_failed")
+DEFAULT_LEVEL = 0.95
+#: a direction whose singular value is below this fraction of the largest is not determined by the data
+NOT_DETERMINED = 1e-6
+#: a parameter whose weight in a direction that is not determined is above this is in that direction
+DIRECTION_WEIGHT = 1e-3
+#: a pair whose correlation exceeds this in magnitude is reported as strongly correlated
+STRONG_CORRELATION = 0.99
+#: the output noise of a document whose kinds state no relative solver tolerance: a direct solve on a fixed mesh
+DIRECT_NOISE = 1e-12
+#: the output noise taken for a relative_tolerance slot that states no default
+UNSTATED_TOLERANCE = 1e-6
+#: the float64 machine epsilon: a callable's output noise, and the floor of every noise level
+EPS = 2.220446049250313e-16
+#: the largest step, in the scaled coordinates
+MAX_STEP = 0.1
+#: the largest output noise the spec may state
+MAX_NOISE = 0.1
+#: ftol, xtol and gtol of least_squares when the spec gives none
+TOLERANCE = 1e-8
+
+_SPEC_KEYS = {"model", "parameters", "data", "level", "absolute_sigma", "jacobian", "starts", "max_evaluations",
+              "tolerance", "max_nodes"}
+_PARAMETER_KEYS = {"name", "path", "lower", "upper", "start"}
+_ROW_KEYS = {"name", "result", "value", "unit", "sigma"}
+_CSV_KEYS = {"csv", "result"}
+_JACOBIAN_KEYS = {"scheme", "output_noise", "step"}
+_RESULT = re.compile(r"^([^\[\]]+)((?:\[\d+\])*)$")
+
+
+class FitError(DocumentError):
+    """A spec the fit cannot run, named by its path in the spec (``parameters[0].upper``)."""
+
+    def __init__(self, path: str, message: str, code: str = "E-CONTRACT"):
+        super().__init__(f"{path}: {message}" if path else message, path=path or None, code=code)
+        self.spec_path = path
+
+
+class _Stop(Exception):
+    """Ends the search from inside the residual: a failed run or a spent budget."""
+
+    def __init__(self, status: str, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+def _require(value, kind, path: str, what: str):
+    if not isinstance(value, kind) or isinstance(value, bool) and kind is not bool:
+        raise FitError(path, f"must be {what}")
+    return value
+
+
+def _keys(entry: dict, allowed: set, path: str) -> None:
+    unknown = sorted(set(entry) - allowed)
+    if unknown:
+        raise FitError(path, f"has unknown keys {unknown}; it takes {sorted(allowed)}")
+
+
+def _number(value, path: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise FitError(path, f"must be a finite number; got {value!r}")
+    return float(value)
+
+
+def _words(exc: BaseException) -> str:
+    """An optimizer or uncertainty refusal's message without its leading path."""
+    return str(exc).split(": ", 1)[-1] if getattr(exc, "spec_path", "") else str(exc)
+
+
+# -- the spec: model and parameters -----------------------------------------------------------------
+
+def _load(spec, model):
+    from .optimization import MAX_NODES
+    base = None
+    if isinstance(spec, (str, Path)):
+        path = Path(spec)
+        try:
+            spec = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise FitError("", f"cannot read the spec {str(path)!r}: {exc}") from None
+        base = path.parent
+    _require(spec, dict, "", "an object (the spec)")
+    _keys(spec, _SPEC_KEYS, "spec")
+    if model is None:
+        if "model" not in spec:
+            raise FitError("model", "is missing: name the model document")
+        model = spec["model"]
+        if isinstance(model, str) and base is not None:
+            model = base / model
+    elif "model" in spec:
+        raise FitError("model", "is given twice: in the spec and as an argument")
+    max_nodes = spec.get("max_nodes", MAX_NODES)
+    if max_nodes is not None and (isinstance(max_nodes, bool) or not isinstance(max_nodes, int) or max_nodes < 1):
+        raise FitError("max_nodes", "must be a positive integer, or null for no node limit")
+    if callable(model) and not isinstance(model, (str, Path)) and not hasattr(model, "data"):
+        return spec, None, model, max_nodes, base
+    if isinstance(model, (str, Path)):
+        try:
+            model = json.loads(Path(model).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise FitError("model", f"cannot read {str(model)!r}: {exc}") from None
+    if hasattr(model, "data") and not isinstance(model, dict):
+        model = model.data
+    _require(model, dict, "model", "a document (an object) or a callable")
+    return spec, copy.deepcopy(model), None, max_nodes, base
+
+
+@dataclass
+class _Parameter:
+    name: str
+    path: str | None          # None for a callable model
+    quantity: str | None
+    unit: str                 # the unit the bounds are written in ("1" for a callable's numbers)
+    lower: Fraction           # SI, exact
+    upper: Fraction
+    start: Fraction
+    lower_number: Fraction    # in ``unit``, exact
+    upper_number: Fraction
+
+    @property
+    def range(self) -> float:
+        return float(self.upper - self.lower)
+
+    def si(self, u: float) -> Fraction:
+        return self.lower + Fraction(u) * (self.upper - self.lower)
+
+    def scaled(self, si: Fraction) -> float:
+        return float((si - self.lower) / (self.upper - self.lower))
+
+    def per_si(self) -> Fraction:
+        """Numbers in ``unit`` per SI unit (a difference)."""
+        return (self.upper_number - self.lower_number) / (self.upper - self.lower)
+
+    def in_unit(self, si: Fraction) -> Fraction:
+        return self.lower_number + (si - self.lower) * self.per_si()
+
+    def text(self, si: Fraction) -> str:
+        from .optimization import shortest_text
+        text = shortest_text(self.in_unit(si), self.unit, self.quantity, float(si))
+        if text is None:
+            raise FitError(f"parameters.{self.name}", f"no text in {self.unit} reads back as {float(si)!r}")
+        return text
+
+
+def _geometry_refusal(where: str, path: str):
+    raise FitError(f"{where}.path", f"{path!r} is a geometry value: changing it remeshes the model, so the residual "
+                                    "jumps between neighbouring values and the finite-difference Jacobian is not "
+                                    "meaningful; fit takes physics and material values in this version",
+                   code="E-CONTRACT")
+
+
+def _bounds_of_callable(entry: dict, where: str) -> tuple[Fraction, Fraction, Fraction]:
+    lower = _number(entry["lower"], f"{where}.lower")
+    upper = _number(entry["upper"], f"{where}.upper")
+    if not lower < upper:
+        raise FitError(where, f"lower {entry['lower']!r} must be below upper {entry['upper']!r}")
+    start = _number(entry["start"], f"{where}.start") if "start" in entry else (lower + upper) / 2
+    if not lower <= start <= upper:
+        raise FitError(f"{where}.start", f"{entry['start']!r} is outside [{entry['lower']}, {entry['upper']}]")
+    return Fraction(lower), Fraction(upper), Fraction(start)
+
+
+def _parameters(spec: dict, tree: dict | None) -> list[_Parameter]:
+    from .optimization import OptimizationError, _convert, tree_value
+    from .sweep import sweep_point
+    from .uncertainty_analysis import UncertaintyError, _resolve
+    entries = _require(spec.get("parameters"), list, "parameters", "a non-empty list of parameters")
+    if not entries:
+        raise FitError("parameters", "must name at least one parameter")
+    out, names, leaves = [], set(), {}
+    for i, entry in enumerate(entries):
+        where = f"parameters[{i}]"
+        _require(entry, dict, where, "an object")
+        _keys(entry, _PARAMETER_KEYS, where)
+        name = _require(entry.get("name"), str, f"{where}.name", "a name")
+        if name in names:
+            raise FitError(f"{where}.name", f"repeats the parameter name {name!r}")
+        names.add(name)
+        for bound in ("lower", "upper"):
+            if bound not in entry:
+                raise FitError(f"{where}.{bound}", "is missing: every parameter needs both bounds")
+        if tree is None:
+            if "path" in entry:
+                raise FitError(f"{where}.path", "a callable model's parameters have no document path")
+            lower, upper, start = _bounds_of_callable(entry, where)
+            out.append(_Parameter(name, None, None, "1", lower, upper, start, lower, upper))
+            continue
+        path = _require(entry.get("path"), str, f"{where}.path", "a dotted document path")
+        if re.match(r"[^.\[]*", path).group(0) == "geometry":
+            _geometry_refusal(where, path)
+        try:
+            leaf, quantity = _resolve(tree, path, f"{where}.path")
+        except UncertaintyError as exc:
+            raise FitError(f"{where}.path", _words(exc)) from None
+        if leaf in leaves:
+            raise FitError(f"{where}.path", f"parameter {name!r} and parameter {leaves[leaf]!r} name the same value "
+                                            "of the model")
+        leaves[leaf] = name
+        try:
+            current = tree_value(tree, path)
+        except (KeyError, IndexError, TypeError, ValueError):
+            current = None
+        try:
+            if current is not None:
+                sweep_point(tree, path, current, check=False)
+            lower = _convert(entry["lower"], quantity, f"{where}.lower")
+            upper = _convert(entry["upper"], quantity, f"{where}.upper")
+            if lower.unit_text != upper.unit_text:
+                raise FitError(f"{where}.upper", f"is written in {upper.unit_text!r}, the lower bound in "
+                                                 f"{lower.unit_text!r}; write both bounds in one unit")
+            if not lower.exact < upper.exact:
+                raise FitError(where, f"lower {entry['lower']!r} must be below upper {entry['upper']!r}")
+            start_text = entry.get("start", current)
+            if start_text is None:
+                raise FitError(f"{where}.start", "is missing and the document's value cannot be read")
+            start = _convert(start_text if isinstance(start_text, str) else str(start_text), quantity,
+                             f"{where}.start")
+        except OptimizationError as exc:
+            raise FitError(exc.spec_path or f"{where}.path", _words(exc)) from None
+        except DocumentError as exc:
+            if isinstance(exc, FitError):
+                raise
+            raise FitError(f"{where}.path", str(exc)) from None
+        if not lower.exact <= start.exact <= upper.exact:
+            raise FitError(f"{where}.start", f"{start_text!r} is outside [{entry['lower']}, {entry['upper']}]")
+        out.append(_Parameter(name, path, quantity, lower.unit_text, Fraction(lower.exact), Fraction(upper.exact),
+                              Fraction(start.exact), units.exact_number(lower.number_text),
+                              units.exact_number(upper.number_text)))
+    return out
+
+
+# -- the spec: data ---------------------------------------------------------------------------------
+
+@dataclass
+class _Row:
+    name: str
+    result: str
+    value: float
+    unit: str | None
+    sigma: float | None
+    value_si: float | None = None
+    sigma_si: float | None = None
+    unit_si: str | None = None
+
+
+def _csv_rows(entry: dict, base) -> list[dict]:
+    _keys(entry, _CSV_KEYS, "data")
+    path = Path(_require(entry.get("csv"), str, "data.csv", "the path of a CSV file"))
+    if base is not None and not path.is_absolute():
+        path = base / path
+    try:
+        with path.open(newline="", encoding="utf-8") as f:
+            table = list(csv.DictReader(f))
+    except OSError as exc:
+        raise FitError("data.csv", f"cannot read {str(path)!r}: {exc}") from None
+    listed = entry.get("result")
+    rows = []
+    for i, line in enumerate(table):
+        where = f"data.csv[{i}]"
+        if None in line or not {"name", "value"} <= set(line):
+            raise FitError(where, "a CSV row has the columns name,value,unit,sigma (and result when data.result is "
+                                  "not given)")
+        try:
+            value = float(line["value"])
+            sigma = float(line["sigma"]) if (line.get("sigma") or "").strip() else None
+        except ValueError:
+            raise FitError(where, f"value {line.get('value')!r} or sigma {line.get('sigma')!r} is not a number") \
+                from None
+        result = (line.get("result") or "").strip() or (f"{listed}[{i}]" if isinstance(listed, str) else None)
+        if result is None:
+            raise FitError(where, "has no result: give a result column or data.result (a summary list)")
+        row = {"name": line["name"], "result": result, "value": value}
+        if (line.get("unit") or "").strip():
+            row["unit"] = line["unit"].strip()
+        if sigma is not None:
+            row["sigma"] = sigma
+        rows.append(row)
+    return rows
+
+
+def _rows(spec: dict, callable_model: bool, base) -> list[_Row]:
+    data = spec.get("data")
+    if isinstance(data, dict):
+        data = _csv_rows(data, base)
+    entries = _require(data, list, "data", "a non-empty list of rows, or {\"csv\": path}")
+    if not entries:
+        raise FitError("data", "must hold at least one row")
+    out, names = [], set()
+    for i, entry in enumerate(entries):
+        where = f"data[{i}]"
+        _require(entry, dict, where, "an object")
+        _keys(entry, _ROW_KEYS, where)
+        name = _require(entry.get("name"), str, f"{where}.name", "a name")
+        if name in names:
+            raise FitError(f"{where}.name", f"repeats the row name {name!r}")
+        names.add(name)
+        result = _require(entry.get("result"), str, f"{where}.result", "a summary path (path or path[i])")
+        if not _RESULT.match(result):
+            raise FitError(f"{where}.result", f"{result!r} is not a dotted path with optional [index] parts")
+        value = _number(entry.get("value"), f"{where}.value")
+        unit = entry.get("unit")
+        if unit is not None:
+            _require(unit, str, f"{where}.unit", "a unit text")
+            if callable_model and unit != "1":
+                raise FitError(f"{where}.unit", "a callable model's data are numbers in SI; give no unit")
+        sigma = None
+        if "sigma" in entry:
+            sigma = _number(entry["sigma"], f"{where}.sigma")
+            if not sigma > 0:
+                raise FitError(f"{where}.sigma", "must be above 0")
+        out.append(_Row(name, result, value, unit, sigma))
+    given = [r.sigma is not None for r in out]
+    if any(given) and not all(given):
+        missing = given.index(False)
+        raise FitError(f"data[{missing}].sigma", "is missing: give sigma on every row or on none")
+    return out
+
+
+def _settings(spec: dict, parameters: list, rows: list) -> dict:
+    level = spec.get("level", DEFAULT_LEVEL)
+    if isinstance(level, bool) or not isinstance(level, (int, float)) or not 0 < level < 1:
+        raise FitError("level", f"must be a number between 0 and 1; got {level!r}")
+    has_sigma = rows[0].sigma is not None
+    absolute = spec.get("absolute_sigma", has_sigma)
+    _require(absolute, bool, "absolute_sigma", "true or false")
+    if absolute and not has_sigma:
+        raise FitError("absolute_sigma", "is true, but the rows give no sigma")
+    m, n = len(rows), len(parameters)
+    if m < n or (not absolute and m <= n):
+        raise FitError("data", f"{m} row(s) for {n} parameter(s): "
+                       + ("at least as many rows as parameters are needed" if absolute else
+                          "more rows than parameters are needed to estimate the noise scale"))
+    tolerance = spec.get("tolerance", TOLERANCE)
+    if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)) or not 0 < tolerance < 1:
+        raise FitError("tolerance", "must be a number between 0 and 1 (ftol, xtol and gtol of least_squares)")
+    budget = spec.get("max_evaluations", 100 * (n + 1))
+    if isinstance(budget, bool) or not isinstance(budget, int) or budget < n + 1:
+        raise FitError("max_evaluations", f"must be an integer of at least {n + 1} (one Jacobian)")
+    return {"level": float(level), "absolute": absolute, "tolerance": float(tolerance), "budget": budget}
+
+
+def _jacobian(spec: dict, tree: dict | None) -> dict:
+    entry = spec.get("jacobian", {})
+    _require(entry, dict, "jacobian", "an object {\"scheme\", \"output_noise\", \"step\"}")
+    _keys(entry, _JACOBIAN_KEYS, "jacobian")
+    scheme = entry.get("scheme", "forward")
+    if scheme not in SCHEMES:
+        raise FitError("jacobian.scheme", f"{scheme!r} is not one of {list(SCHEMES)}")
+    if "output_noise" in entry:
+        noise = _number(entry["output_noise"], "jacobian.output_noise")
+        if not 0 < noise <= MAX_NOISE:
+            raise FitError("jacobian.output_noise", f"must be in (0, {MAX_NOISE}] (a relative noise level)")
+        source = "jacobian.output_noise"
+    elif tree is None:
+        noise, source = EPS, "the machine epsilon (a callable model)"
+    else:
+        noise, source = _document_noise(tree)
+    noise = max(noise, EPS)
+    floor, power = (EPS ** 0.5, 0.5) if scheme == "forward" else (EPS ** (1 / 3), 1 / 3)
+    if "step" in entry:
+        step = _number(entry["step"], "jacobian.step")
+        if not 0 < step <= MAX_STEP:
+            raise FitError("jacobian.step", f"must be in (0, {MAX_STEP}] (a fraction of each parameter's range)")
+        rule = "jacobian.step"
+    else:
+        step = min(max(noise ** power, floor), MAX_STEP)
+        rule = "sqrt(output_noise)" if scheme == "forward" else "output_noise^(1/3)"
+    return {"scheme": scheme, "step": step, "output_noise": noise, "noise_source": source, "rule": rule}
+
+
+def _document_noise(tree: dict) -> tuple[float, str]:
+    """The largest relative solver tolerance of the document's physics (written, else its slot's default)."""
+    from .registry import kind_of_type
+    found = []
+    for entry_name, entry in sorted((tree.get("physics") or {}).items()):
+        kind_name = entry.get("type") if isinstance(entry, dict) else None
+        kind = kind_of_type(kind_name) if isinstance(kind_name, str) else None
+        for slot in (kind.slots or ()) if kind is not None else ():
+            if slot.get("quantity") != "relative_tolerance":
+                continue
+            m = re.match(r"^physics\.\*\{([^}]*)\}\.(.+)$", slot.get("pattern", ""))
+            if not m or kind_name not in m.group(1).split(","):
+                continue
+            keys = m.group(2).split(".")
+            node: Any = entry
+            for key in keys:
+                node = node.get(key) if isinstance(node, dict) else None
+            path = f"physics.{entry_name}.{m.group(2)}"
+            if node is not None:
+                try:
+                    found.append((float(node), path))
+                    continue
+                except (TypeError, ValueError):
+                    pass
+            default = slot.get("default")
+            if default is None:
+                found.append((UNSTATED_TOLERANCE, f"{path} (no value and no stated default)"))
+            else:
+                found.append((float(default), f"{path} (the kind's default)"))
+    if not found:
+        return DIRECT_NOISE, "a direct solve (no relative_tolerance in the document's physics)"
+    return max(found, key=lambda t: t[0])
+
+
+# -- reading results --------------------------------------------------------------------------------
+
+def _plain(value):
+    """A callable's returned value as JSON-like data (arrays to lists, NumPy scalars to floats)."""
+    if hasattr(value, "tolist"):
+        return value.tolist()
+    if isinstance(value, dict):
+        return {k: _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    return value
+
+
+def _read(summary: dict, path: str, where: str) -> tuple[float, str]:
+    """(value, unit) at a result path: a scalar ``{value, unit}`` or bare number, or one entry
+    (``path[i]``, ``path[i][j]``) of a list, a ``{value: [...], unit}`` or a ``{values: [...], unit}``."""
+    m = _RESULT.match(path)
+    base, indices = m.group(1), [int(i) for i in re.findall(r"\[(\d+)\]", m.group(2))]
+    node: Any = summary
+    for key in base.split("."):
+        if not isinstance(node, dict) or key not in node:
+            raise FitError(where, f"{path!r} is not in the run's results")
+        node = node[key]
+    unit = None
+    if indices and isinstance(node, dict) and "unit" in node and ("value" in node or "values" in node):
+        unit = node["unit"]
+        node = node["value"] if "value" in node else node["values"]
+    for i in indices:
+        if not isinstance(node, list) or i >= len(node):
+            raise FitError(where, f"{path!r}: entry {i} is not in a list of the run's results")
+        node = node[i]
+    if isinstance(node, dict) and set(node) >= {"value", "unit"}:
+        unit, node = node["unit"], node["value"]
+    if isinstance(node, bool) or not isinstance(node, (int, float)):
+        raise FitError(where, f"{path!r} is not one scalar value; it is a {type(node).__name__}")
+    unit = "1" if unit is None else unit
+    if not isinstance(unit, str):
+        raise FitError(where, f"{path!r} has no unit text")
+    return float(node), unit
+
+
+def _bind(rows: list[_Row], summary: dict, document: bool) -> None:
+    """Each row's value and sigma in the SI unit its result is recorded in (at the first run)."""
+    from .optimization import _quantities_for
+    from .uncertainty_analysis import UncertaintyError, _affine
+    for i, row in enumerate(rows):
+        _, unit_si = _read(summary, row.result, f"data[{i}].result")
+        row.unit_si = unit_si
+        if row.unit is None or row.unit == unit_si or not document:
+            row.value_si, row.sigma_si = row.value, row.sigma
+            continue
+        base = _RESULT.match(row.result).group(1)
+        values, scales = set(), set()
+        for quantity in _quantities_for(unit_si, base):
+            read = units.convert(f"{row.value!r} {row.unit}", quantity)
+            if read.ok and units.quantity(quantity).unit == unit_si:
+                values.add(read.value)
+                try:
+                    scales.add(float(_affine(row.unit, quantity, f"data[{i}].unit")[0]))
+                except UncertaintyError:
+                    pass
+        if not values or len(scales) != 1:
+            raise FitError(f"data[{i}].unit", f"{row.unit!r} is not a unit of the quantity {row.result!r} is "
+                                              f"recorded in ({unit_si!r})")
+        if len(values) > 1:
+            raise FitError(f"data[{i}].unit", f"{row.value!r} {row.unit} reads as more than one value in "
+                                              f"{unit_si!r} (an offset unit); write the row in {unit_si}")
+        row.value_si = values.pop()
+        row.sigma_si = None if row.sigma is None else row.sigma * scales.pop()
+
+
+# -- finite differences ------------------------------------------------------------------------------
+
+def _steps(x0, h, num_steps: int, scheme: str, lb, ub):
+    """(steps, one_sided) at ``x0`` in the box [lb, ub], by the rule of SciPy's finite differences
+    (``scipy.optimize._numdiff``): a one-sided step that leaves the box turns round, or when neither way
+    fits, takes the larger side; a central step that does not fit becomes one-sided, and shrinks only
+    when it has to."""
+    import numpy as np
+    h = np.array(h, dtype=float)
+    if scheme == "1-sided":
+        one_sided = np.ones(h.shape, dtype=bool)
+    else:
+        h = np.abs(h)
+        one_sided = np.zeros(h.shape, dtype=bool)
+    total = h * num_steps
+    out = h.copy()
+    below, above = x0 - lb, ub - x0
+    if scheme == "1-sided":
+        x = x0 + total
+        leaves = (x < lb) | (x > ub)
+        fits = np.abs(total) <= np.maximum(below, above)
+        out[leaves & fits] *= -1
+        up = (above >= below) & ~fits
+        out[up] = above[up] / num_steps
+        down = (above < below) & ~fits
+        out[down] = -below[down] / num_steps
+    else:
+        central = (below >= total) & (above >= total)
+        up = (above >= below) & ~central
+        out[up] = np.minimum(h[up], 0.5 * above[up] / num_steps)
+        one_sided[up] = True
+        down = (above < below) & ~central
+        out[down] = -np.minimum(h[down], 0.5 * below[down] / num_steps)
+        one_sided[down] = True
+        least = np.minimum(above, below) / num_steps
+        shrunk = ~central & (np.abs(out) <= least)
+        out[shrunk] = least[shrunk]
+        one_sided[shrunk] = False
+    return out, one_sided
+
+
+def _difference_points(x0, step: float, scheme: str):
+    """The points one Jacobian at ``x0`` (scaled) needs, and how to combine them: ``(points, combine)``,
+    where ``combine(f0, values)`` gives the Jacobian columns."""
+    import numpy as np
+    n = len(x0)
+    lb, ub = np.zeros(n), np.ones(n)
+    if scheme == "forward":
+        h, _ = _steps(x0, np.full(n, step), 1, "1-sided", lb, ub)
+        points = []
+        for i in range(n):
+            x = np.copy(x0)
+            x[i] = x0[i] + h[i]
+            points.append(x)
+
+        def combine(f0, values):
+            return np.column_stack([(values[i] - f0) / ((x0[i] + h[i]) - x0[i]) for i in range(n)])
+        return points, combine
+    h, one_sided = _steps(x0, np.full(n, step), 1, "2-sided", lb, ub)
+    points = []
+    for i in range(n):
+        x1, x2 = np.copy(x0), np.copy(x0)
+        if one_sided[i]:
+            x1[i], x2[i] = x0[i] + h[i], x0[i] + 2 * h[i]
+        else:
+            x1[i], x2[i] = x0[i] - h[i], x0[i] + h[i]
+        points += [x1, x2]
+
+    def combine(f0, values):
+        cols = []
+        for i in range(n):
+            f1, f2 = values[2 * i], values[2 * i + 1]
+            lo, hi = points[2 * i], points[2 * i + 1]
+            if one_sided[i]:
+                cols.append((-3.0 * f0 + 4 * f1 - f2) / (hi[i] - x0[i]))
+            else:
+                cols.append((f2 - f1) / (hi[i] - lo[i]))
+        return np.column_stack(cols)
+    return points, combine
+
+
+# -- the model --------------------------------------------------------------------------------------
+
+class _Model:
+    """Runs points (scaled parameter vectors) and returns their residual vectors; counts the runs."""
+
+    def __init__(self, tree, function, parameters, rows, max_nodes, workers, absolute):
+        self.tree, self.function, self.parameters, self.rows = tree, function, parameters, rows
+        self.max_nodes, self.workers, self.absolute = max_nodes, workers, absolute
+        self.cache: dict[tuple, Any] = {}
+        self.history: list[dict] = []
+        self.runs = 0
+        self.run_seconds = 0.0
+        self.bound = False
+        self.pool = None
+        self.budget = None
+        self.start = 0
+
+    @staticmethod
+    def key(u) -> tuple:
+        return tuple(float(x) for x in u)
+
+    def values(self, key) -> dict:
+        return {p.name: p.si(x) for p, x in zip(self.parameters, key)}
+
+    def point(self, key) -> dict:
+        from .sweep import sweep_point
+        point = self.tree
+        for p, x in zip(self.parameters, key):
+            point = sweep_point(point, p.path, p.text(p.si(x)), check=False)
+        return point
+
+    def residual(self, results: dict, document: bool):
+        import numpy as np
+        if not self.bound:
+            _bind(self.rows, results, document)
+            self.bound = True
+        model = np.empty(len(self.rows))
+        for i, row in enumerate(self.rows):
+            value, unit = _read(results, row.result, f"data[{i}].result")
+            if document and unit != row.unit_si:
+                raise FitError(f"data[{i}].result", f"{row.result!r} is recorded in {unit!r}, at the first run in "
+                                                    f"{row.unit_si!r}")
+            model[i] = value
+        data = np.array([r.value_si for r in self.rows])
+        sigma = np.array([1.0 if r.sigma_si is None else r.sigma_si for r in self.rows])
+        return model, (model - data) / sigma
+
+    def evaluate(self, us: list) -> list:
+        """The residual vectors of the scaled points ``us``, in their order; new points run together."""
+        import numpy as np
+        keys = [self.key(u) for u in us]
+        new = []
+        for k in keys:
+            if k not in self.cache and k not in new:
+                new.append(k)
+        if new:
+            if self.budget is not None and self.runs + len(new) > self.budget:
+                raise _Stop("not_converged", f"the run budget of {self.budget} runs was spent")
+            began = time.perf_counter()
+            got = self._run(new)
+            self.run_seconds += time.perf_counter() - began
+            for k, (status, value) in zip(new, got):
+                record = {"index": len(self.history), "start": self.start, "scaled": list(k),
+                          "values": {p.name: float(s) for p, s in zip(self.parameters, self.values(k).values())},
+                          "status": status, "cost": None}
+                self.history.append(record)
+                self.runs += 1
+                if status != "ok":
+                    record["error"] = value
+                    raise _Stop("run_failed", f"run {record['index']} failed: {value}")
+                model, r = self.residual(value, self.function is None)
+                if not np.all(np.isfinite(model)):
+                    bad = self.rows[int(np.flatnonzero(~np.isfinite(model))[0])]
+                    record["status"], record["error"] = "failed", f"the result {bad.result} is not finite"
+                    raise _Stop("run_failed", f"run {record['index']} failed: {record['error']}")
+                record["cost"] = float(0.5 * r @ r)
+                self.cache[k] = (model, r)
+        return [self.cache[k][1] for k in keys]
+
+    def _run(self, keys: list) -> list:
+        """[(status, results or words)] of each key, in key order."""
+        if self.function is not None:
+            out = []
+            for k in keys:
+                values = {name: float(v) for name, v in self.values(k).items()}
+                try:
+                    out.append(("ok", _plain(self.function(values))))
+                except Exception as exc:              # noqa: BLE001 - recorded and reported, never hidden
+                    out.append(("failed", f"{type(exc).__name__}: {exc}"))
+                if out[-1][0] == "ok" and not isinstance(out[-1][1], dict):
+                    out[-1] = ("failed", f"the callable returned {type(out[-1][1]).__name__}, not a mapping of results")
+            return out
+        points = [self.point(k) for k in keys]
+        if self.workers is None:
+            from . import optimization
+            out = []
+            for point in points:
+                try:
+                    out.append(("ok", optimization._run_point(point, self.max_nodes)))
+                except Exception as exc:              # noqa: BLE001 - recorded and reported, never hidden
+                    out.append(("failed", f"{type(exc).__name__}: {exc}"))
+            return out
+        from .points import WorkerPool
+        if self.pool is None:
+            self.pool = WorkerPool(self.workers)
+        found: list = [None] * len(points)
+
+        def finish(entry: dict) -> None:
+            found[entry["index"]] = ("ok", entry["summary"]) if entry["status"] == "ok" else ("failed", entry["error"])
+        self.pool.run(points, self.max_nodes, finish)
+        return found
+
+    def close(self) -> None:
+        if self.pool is not None:
+            self.pool.close()
+            self.pool = None
+
+
+# -- the search -------------------------------------------------------------------------------------
+
+def _search(model: _Model, start, settings: dict, jac: dict) -> dict:
+    """One least-squares search from ``start`` (scaled)."""
+    import numpy as np
+    from scipy.optimize import least_squares
+    jacobians: dict[tuple, Any] = {}
+
+    def fun(u):
+        return model.evaluate([u])[0]
+
+    def jacobian(u):
+        u = np.asarray(u, dtype=float)
+        key = model.key(u)
+        if key not in jacobians:
+            points, combine = _difference_points(u, jac["step"], jac["scheme"])
+            got = model.evaluate([u, *points])
+            jacobians[key] = combine(got[0], got[1:])
+        return jacobians[key]
+
+    runs_before = model.runs
+    model.budget = runs_before + settings["budget"]
+    tol = settings["tolerance"]
+    stopped, found = None, None
+    try:
+        found = least_squares(fun, np.asarray(start, dtype=float), jac=jacobian, bounds=(0.0, 1.0), method="trf",
+                              ftol=tol, xtol=tol, gtol=tol, x_scale=1.0, max_nfev=settings["budget"])
+    except _Stop as stop:
+        stopped = stop
+    finally:
+        model.budget = None
+    if stopped is not None:
+        return {"status": stopped.status, "message": str(stopped), "x": None, "cost": None,
+                "runs": model.runs - runs_before, "scipy": None, "jacobians": jacobians}
+    status = "converged" if found.status > 0 else "not_converged"
+    return {"status": status, "message": f"scipy least_squares: {found.message}", "x": np.asarray(found.x),
+            "cost": float(found.cost), "active": [int(a) for a in found.active_mask],
+            "runs": model.runs - runs_before, "jacobians": jacobians,
+            "scipy": {"status": int(found.status), "message": str(found.message), "nfev": int(found.nfev),
+                      "njev": int(found.njev or 0), "optimality": float(found.optimality)}}
+
+
+def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settings: dict) -> dict:
+    """The linearized covariance, intervals and identifiability at the optimum ``x`` (scaled)."""
+    import numpy as np
+    from scipy import stats
+    n, m = len(parameters), len(rows)
+    _, r = model.cache[model.key(x)]
+    J = jacobian_at(x)                                # of r in the scaled parameters
+    ranges = np.array([p.range for p in parameters])
+    free = [j for j in range(n) if active[j] == 0]
+    out = {"free": [parameters[j].name for j in free],
+           "conditional_on": [parameters[j].name for j in range(n) if active[j] != 0],
+           "covariance": [[None] * n for _ in range(n)], "correlation": [[None] * n for _ in range(n)],
+           "singular_values": [], "not_determined": [], "strongly_correlated": [],
+           "standard_error": [None] * n, "in_undetermined": set(), "dof": m - len(free), "scale": None,
+           "quantile": None, "sigma": "absolute" if settings["absolute"] else "estimated"}
+    if settings["absolute"]:
+        out["quantile"] = float(stats.norm.ppf(0.5 + settings["level"] / 2))
+    elif out["dof"] > 0:
+        out["quantile"] = float(stats.t.ppf(0.5 + settings["level"] / 2, out["dof"]))
+    if not free:
+        return out
+    Js = J[:, free]                                    # range-scaled columns: the identifiability matrix
+    _, s, vt = np.linalg.svd(Js, full_matrices=False)
+    out["singular_values"] = [float(v) for v in s]
+    largest = s[0] if len(s) else 0.0
+    determined = s > NOT_DETERMINED * largest if largest > 0 else np.zeros(len(s), dtype=bool)
+    for k in np.flatnonzero(~determined):
+        v = vt[k]
+        v = v * (1.0 if v[np.argmax(np.abs(v))] >= 0 else -1.0)
+        w = v * ranges[free]
+        w = w / np.linalg.norm(w)
+        members = [parameters[free[j]].name for j in range(len(free)) if abs(v[j]) > DIRECTION_WEIGHT]
+        out["in_undetermined"].update(members)
+        out["not_determined"].append({"ratio": float(s[k] / largest) if largest > 0 else 0.0,
+                                      "scaled": {parameters[free[j]].name: float(v[j]) for j in range(len(free))},
+                                      "si": {parameters[free[j]].name: float(w[j]) for j in range(len(free))},
+                                      "parameters": members})
+    vd, sd = vt[determined], s[determined]
+    cov_scaled = (vd.T / sd ** 2) @ vd                # (J^T J)^-1 on the determined directions
+    cov = cov_scaled * np.outer(ranges[free], ranges[free])
+    if not settings["absolute"]:
+        out["scale"] = float(r @ r / out["dof"])
+        cov = cov * out["scale"]
+    shown = [j for j in range(len(free)) if parameters[free[j]].name not in out["in_undetermined"]]
+    for a in shown:
+        for b in shown:
+            out["covariance"][free[a]][free[b]] = float(cov[a, b])
+    for a in shown:
+        out["standard_error"][free[a]] = math.sqrt(cov[a, a])
+    for a in shown:
+        for b in shown:
+            sa, sb = out["standard_error"][free[a]], out["standard_error"][free[b]]
+            rho = float(cov[a, b] / (sa * sb)) if sa > 0 and sb > 0 else None
+            out["correlation"][free[a]][free[b]] = rho
+            if a < b and rho is not None and abs(rho) > STRONG_CORRELATION:
+                out["strongly_correlated"].append({"pair": [parameters[free[a]].name, parameters[free[b]].name],
+                                                   "correlation": rho})
+    return out
+
+
+# -- the result -------------------------------------------------------------------------------------
+
+@dataclass
+class FitResult:
+    """How the fit ended, each parameter with its uncertainty, and every run, as JSON data."""
+    status: str
+    message: str
+    parameters: list[dict]
+    covariance: list | None
+    correlation: list | None
+    singular_values: list
+    not_determined: list
+    strongly_correlated: list
+    residuals: list[dict]
+    cost: float | None
+    level: float
+    sigma: str
+    dof: int | None
+    scale: float | None
+    quantile: float | None
+    conditional_on: list
+    jacobian: dict
+    starts: list[dict]
+    evaluations: int
+    history: list[dict]
+    timings: dict = field(compare=False)
+    document: dict | None = field(default=None, repr=False)
+
+    @property
+    def converged(self) -> bool:
+        return self.status == "converged"
+
+    def as_dict(self) -> dict:
+        return {"format": FORMAT, "status": self.status, "message": self.message, "parameters": self.parameters,
+                "covariance": self.covariance, "correlation": self.correlation,
+                "singular_values": self.singular_values, "not_determined": self.not_determined,
+                "strongly_correlated": self.strongly_correlated, "conditional_on": self.conditional_on,
+                "residuals": self.residuals, "cost": self.cost, "level": self.level, "sigma": self.sigma,
+                "dof": self.dof, "scale": self.scale, "quantile": self.quantile, "jacobian": self.jacobian,
+                "starts": self.starts, "evaluations": self.evaluations, "history": self.history,
+                "timings": self.timings}
+
+    def save(self, out) -> Path:
+        """Write fit.json and, for a document model with an optimum, the fitted document as model.json."""
+        from . import Document
+        out = Path(out)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "fit.json").write_text(json.dumps(self.as_dict(), indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        if self.document is not None:
+            Document.from_dict(self.document).save(out / "model.json")
+        return out
+
+    def report(self) -> str:
+        j = self.jacobian
+        lines = [f"fit {self.status} after {self.evaluations} run(s): {self.message}",
+                 f"  finite differences: {j['scheme']}, step {j['step']:.3g} of each parameter's range "
+                 f"({j['rule']}; output noise {j['output_noise']:.3g} from {j['noise_source']})"]
+        for p in self.parameters:
+            if p["value"] is None:
+                continue
+            unit = "" if p["unit"] == "1" else f" {p['unit']}"
+            line = f"  {p['name']} = {p['value']:.10g}{unit}"
+            if p["standard_error"] is not None:
+                line += f" ± {p['standard_error']:.3g} (standard error)"
+            if p["interval"] is not None:
+                line += f", {self.level:.0%} interval [{p['interval'][0]:.10g}, {p['interval'][1]:.10g}]"
+            if p["flags"]:
+                line += f"; {'; '.join(p['flags'])}"
+            lines.append(line)
+        if self.conditional_on:
+            lines.append(f"  the covariance is conditional on {', '.join(self.conditional_on)} held at the bound")
+        for d in self.not_determined:
+            combo = " + ".join(f"{v:.3g} {k}" for k, v in d["scaled"].items())
+            lines.append(f"  not determined by the data: {combo} (scaled; singular value ratio {d['ratio']:.2g})")
+        for c in self.strongly_correlated:
+            lines.append(f"  strongly correlated: {c['pair'][0]} and {c['pair'][1]} (rho = {c['correlation']:.6f})")
+        if self.cost is not None:
+            lines.append(f"  cost = {self.cost:.6g}, {len(self.residuals)} row(s), sigma {self.sigma}"
+                         + (f", s^2 = {self.scale:.6g} with {self.dof} degrees of freedom" if self.scale is not None
+                            else ""))
+        if len(self.starts) > 1:
+            for st in self.starts:
+                cost = "-" if st["cost"] is None else f"{st['cost']:.6g}"
+                lines.append(f"  start {st['start']}: {st['status']}, cost {cost}, {st['runs']} run(s)")
+        return "\n".join(lines)
+
+
+# -- the driver -------------------------------------------------------------------------------------
+
+def fit(spec, model=None, workers=None) -> FitResult:
+    """Fit the parameters ``spec`` describes to its data (a dict, or a JSON file whose ``model`` and data
+    CSV are relative to it).
+
+    ``model`` (a document dict, a ``Document``, a path or a callable ``f({name: SI float}) -> {result:
+    number or list}``) replaces the spec's ``model``. Raises ``FitError`` (a ``DocumentError``) for a spec
+    it cannot run, before any run, and for a data row whose result the first run does not hold as a
+    scalar (at that run).
+
+    ``workers``: None runs every point here; N runs each Jacobian's points (and every other run) in N
+    worker processes (``simcase.run_points``), with the same result bit for bit as a serial run at one
+    BLAS thread. A callable model is evaluated here and takes no workers."""
+    import numpy as np
+    from .optimization import OptimizationError, _starts
+    from .points import check_workers
+    began = time.perf_counter()
+    try:
+        workers = check_workers(workers)
+    except DocumentError as exc:
+        raise FitError("workers", str(exc).split(": ", 1)[-1]) from None
+    spec, tree, function, max_nodes, base = _load(spec, model)
+    if workers is not None and function is not None:
+        raise FitError("workers", "a callable model is evaluated in this process; workers run document models only")
+    parameters = _parameters(spec, tree)
+    rows = _rows(spec, function is not None, base)
+    settings = _settings(spec, parameters, rows)
+    jac = _jacobian(spec, tree)
+    try:
+        starts = _starts(spec, len(parameters))
+    except OptimizationError as exc:
+        raise FitError(exc.spec_path, _words(exc)) from None
+    first = [p.scaled(p.start) for p in parameters]
+    points = [first] + (starts[2] if starts is not None else [])
+    m = _Model(tree, function, parameters, rows, max_nodes, workers, settings["absolute"])
+    searches = []
+    try:
+        for i, u in enumerate(points):
+            m.start = i
+            found = _search(m, u, settings, jac)
+            found["start"] = i
+            found["point"] = [float(x) for x in u]
+            searches.append(found)
+            if found["status"] == "run_failed":
+                break
+        best = None
+        candidates = [s for s in searches if s["x"] is not None]
+        if candidates and not any(s["status"] == "run_failed" for s in searches):
+            best = min(candidates, key=lambda s: (s["cost"], s["start"]))
+        uncertainty = None
+        if best is not None and best["status"] == "converged":
+            def jacobian_at(x):
+                key = m.key(x)
+                if key not in best["jacobians"]:
+                    pts, combine = _difference_points(np.asarray(x, dtype=float), jac["step"], jac["scheme"])
+                    got = m.evaluate([x, *pts])
+                    best["jacobians"][key] = combine(got[0], got[1:])
+                return best["jacobians"][key]
+            uncertainty = _uncertainty(m, parameters, rows, best["x"], best["active"], jacobian_at, settings)
+    finally:
+        m.close()
+    return _result(m, parameters, rows, settings, jac, searches, best, uncertainty, began)
+
+
+def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, began) -> FitResult:
+    failed = next((s for s in searches if s["status"] == "run_failed"), None)
+    if failed is not None:
+        status, message = "run_failed", (f"start {failed['start']}: " if len(searches) > 1 else "") + failed["message"]
+    elif best is None:
+        last = searches[-1]
+        status, message = last["status"], last["message"]
+    else:
+        status = best["status"]
+        message = (f"start {best['start']}: " if len(searches) > 1 else "") + best["message"]
+        if status != "converged":
+            message += "; no uncertainty is given for a fit that did not converge"
+    out_params, residuals, document, cost = [], [], None, None
+    x = best["x"] if best is not None and failed is None else None
+    for j, p in enumerate(parameters):
+        entry = {"name": p.name, "path": p.path, "unit": p.unit, "value": None, "value_si": None, "text": None,
+                 "standard_error": None, "standard_error_si": None, "interval": None, "interval_si": None,
+                 "at_bound": None, "flags": []}
+        if x is not None:
+            si = p.si(float(x[j]))
+            entry["value_si"] = float(si)
+            entry["value"] = float(p.in_unit(si))
+            entry["text"] = p.text(si) if p.path is not None else None
+            side = best["active"][j]
+            if side != 0:
+                entry["at_bound"] = "lower" if side < 0 else "upper"
+                entry["flags"].append(f"at the {entry['at_bound']} bound")
+            if unc is not None:
+                if p.name in unc["in_undetermined"]:
+                    entry["flags"].append("not determined")
+                se = unc["standard_error"][j]
+                if se is not None:
+                    scale = float(p.per_si())
+                    entry["standard_error_si"] = se
+                    entry["standard_error"] = se * abs(scale)
+                    if unc["quantile"] is not None:
+                        half = unc["quantile"] * se
+                        entry["interval_si"] = [float(si) - half, float(si) + half]
+                        ends = sorted([entry["value"] - half * scale, entry["value"] + half * scale])
+                        entry["interval"] = ends
+                        if 2 * half > p.range:
+                            entry["flags"].append("not determined within the bounds")
+                for c in unc["strongly_correlated"]:
+                    if p.name in c["pair"]:
+                        other = c["pair"][1] if c["pair"][0] == p.name else c["pair"][0]
+                        entry["flags"].append(f"strongly correlated with {other}")
+        out_params.append(entry)
+    if x is not None:
+        model_values, r = m.cache[m.key(x)]
+        cost = float(0.5 * r @ r)
+        for i, row in enumerate(rows):
+            residuals.append({"name": row.name, "result": row.result, "unit": row.unit_si or "1",
+                              "data": row.value_si, "sigma": row.sigma_si, "model": float(model_values[i]),
+                              "residual": float(r[i])})
+        if m.tree is not None:
+            document = m.point(m.key(x))
+    starts = [{"start": s["start"], "point": s["point"], "status": s["status"], "message": s["message"],
+               "cost": s["cost"], "runs": s["runs"], "scipy": s["scipy"]} for s in searches]
+    total = time.perf_counter() - began
+    return FitResult(status, message, out_params,
+                     None if unc is None else unc["covariance"], None if unc is None else unc["correlation"],
+                     [] if unc is None else unc["singular_values"], [] if unc is None else unc["not_determined"],
+                     [] if unc is None else unc["strongly_correlated"], residuals, cost, settings["level"],
+                     "absolute" if settings["absolute"] else "estimated",
+                     None if unc is None else unc["dof"], None if unc is None else unc["scale"],
+                     None if unc is None else unc["quantile"], [] if unc is None else unc["conditional_on"],
+                     dict(jac), starts, m.runs, m.history,
+                     {"total_seconds": total, "run_seconds": m.run_seconds}, document)
