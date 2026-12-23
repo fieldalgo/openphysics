@@ -255,6 +255,7 @@ function withEntry(doc,types,what){
 
 const NUMBER=String.raw`[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?`;
 const QNUM=new RegExp(String.raw`^\s*(${NUMBER})\s*(\S.*)?$`);
+// units the document reader takes (tests/simcase/test_studio_model3d_units.py)
 const UNITS=Object.freeze({
  frequency:{Hz:1,kHz:1e3,MHz:1e6,GHz:1e9},
  length:{m:1,mm:1e-3,um:1e-6,'µm':1e-6,cm:1e-2,nm:1e-9},
@@ -266,17 +267,17 @@ const UNITS=Object.freeze({
  htc:{'W/(m^2 K)':1},
  speed:{'m/s':1},
  density:{'kg/m^3':1,'g/cm^3':1e3},
- pressure:{Pa:1,kPa:1e3,MPa:1e6},
+ pressure:{Pa:1,kPa:1e3},
  velocity:{'m/s':1,'mm/s':1e-3},
  impedance:{'Pa s/m':1},
  flux_density:{T:1,mT:1e-3},
- viscosity:{'Pa s':1,'mPa s':1e-3},
+ viscosity:{'Pa s':1},
  heat_capacity:{'J/(kg K)':1,'kJ/(kg K)':1e3},
  stress:{Pa:1,kPa:1e3,MPa:1e6,GPa:1e9},
  force_density:{'N/m^3':1,'kN/m^3':1e3},
  voltage:{V:1,mV:1e-3,kV:1e3}});
 const SPELLINGS=Object.freeze({'W/(m·K)':'W/(m K)','W/m²':'W/m^2','kW/m²':'kW/m^2','W/(m² K)':'W/(m^2 K)','W/(m²·K)':'W/(m^2 K)',
- 'kg/m³':'kg/m^3','g/cm³':'g/cm^3','Pa·s/m':'Pa s/m','um':'um','Pa·s':'Pa s','mPa·s':'mPa s','J/(kg·K)':'J/(kg K)',
+ 'kg/m³':'kg/m^3','g/cm³':'g/cm^3','Pa·s/m':'Pa s/m','um':'um','Pa·s':'Pa s','J/(kg·K)':'J/(kg K)',
  'kJ/(kg·K)':'kJ/(kg K)','N/m³':'N/m^3','kN/m³':'kN/m^3'});
 /** A quantity as the document writes it ("<number> <unit>") and its SI value: {text, si, value, unit}. */
 function quantity(raw,kind,what,{sign='positive',unit=null}={}){

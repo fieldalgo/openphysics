@@ -1259,6 +1259,7 @@
     "tests/simcase/test_studio_model3d_section_regions.py": 48.8,
     "tests/simcase/test_studio_model3d_shapes.py": 3.6,
     "tests/simcase/test_studio_model3d_shapes_mesh.py": 22.6,
+    "tests/simcase/test_studio_model3d_units.py": 0.3,
     "tests/simcase/test_studio_moisture3d.py": 14.5,
     "tests/simcase/test_studio_moisture_editing.py": 2.5,
     "tests/simcase/test_studio_multiphysics.py": 5.8,
