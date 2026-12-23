@@ -247,6 +247,9 @@ pub struct Study {
     /// A structural or thermo_structural study's element order, 1 or 2 (version 16 section 15.1); a whole
     /// number that JSON may write with a fraction of zero.
     pub element_order: Option<f64>,
+    /// A second-order structural or thermo_structural study's edge shape, "curved" (version 16 section
+    /// 17.1); absent, the edges are straight.
+    pub element_shape: Option<String>,
     /// The study's mesh settings, a joule study's electric part's and a thermo_structural study's own
     /// heat part's (version 15 section 5).
     pub mesh: Option<MeshSettings>,
@@ -2468,6 +2471,11 @@ const ELEMENT_ORDER_KINDS: [&str; 2] = ["structural", "thermo_structural"];
 /// constant so that moving the key to a later version, should version 16 be released without it, is one
 /// change (version 16 section 11).
 const ELEMENT_ORDER_SINCE: u64 = 16;
+/// The first document version whose structural and thermo_structural studies take `element_shape`, and the
+/// one value it takes (version 16 section 17.1). One constant, so that moving the key to version 17,
+/// should version 16 be released first, is one change.
+const ELEMENT_SHAPE_SINCE: u64 = 16;
+const ELEMENT_SHAPES: [&str; 1] = ["curved"];
 /// The keys that follow a study's `element_order`: its mesh settings, then its coupling (version 15
 /// section 5, version 16 section 15.1).
 const AFTER_ELEMENT_ORDER: [&str; 4] = ["mesh", "electric_mesh", "heat_mesh", "coupling"];
@@ -2478,8 +2486,9 @@ const AFTER_ELEMENT_ORDER: [&str; 4] = ["mesh", "electric_mesh", "heat_mesh", "c
 fn check_element_order(map: &Map<String, Value>, q: &str) -> Result<()> {
     let path = format!("{q}/element_order");
     if let Some(keys) = written_order(q) {
-        let at = keys.iter().position(|k| k == "element_order").unwrap_or(0);
-        let after = |k: &String| AFTER_ELEMENT_ORDER.contains(&k.as_str());
+        let keys: Vec<&String> = keys.iter().filter(|k| *k != "element_shape").collect();
+        let at = keys.iter().position(|k| *k == "element_order").unwrap_or(0);
+        let after = |k: &&String| AFTER_ELEMENT_ORDER.contains(&k.as_str());
         if keys[..at].iter().any(after) || !keys[at + 1..].iter().all(after) {
             return Err(Error::new(
                 "CAD_SCHEMA",
@@ -2494,6 +2503,24 @@ fn check_element_order(map: &Map<String, Value>, q: &str) -> Result<()> {
     };
     if x != 1. && x != 2. {
         return Err(range(path, "A study's element_order is 1 or 2."));
+    }
+    Ok(())
+}
+/// A structural or thermo_structural study's `element_shape` at `q/element_shape` (version 16 section
+/// 17.1), all CAD_SCHEMA: right after an `element_order` of 2, and "curved". Its `element_order` is
+/// checked first. The key order is checked when the document being read gives it.
+fn check_element_shape(map: &Map<String, Value>, q: &str) -> Result<()> {
+    let path = format!("{q}/element_shape");
+    let second = map.get("element_order").and_then(Value::as_f64) == Some(2.);
+    let next = written_order(q).is_none_or(|keys| {
+        let at = keys.iter().position(|k| k == "element_order");
+        at.and_then(|at| keys.get(at + 1)).is_some_and(|k| k == "element_shape")
+    });
+    if !second || !next {
+        return Err(Error::new("CAD_SCHEMA", path, "A study's element_shape comes right after an element_order of 2."));
+    }
+    if !map["element_shape"].as_str().is_some_and(|v| ELEMENT_SHAPES.contains(&v)) {
+        return Err(Error::new("CAD_SCHEMA", path, "A study's element_shape is \"curved\", or the key is left out."));
     }
     Ok(())
 }
@@ -2611,6 +2638,9 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     if ordered {
         optional.push("element_order");
     }
+    if ordered && grammar >= ELEMENT_SHAPE_SINCE {
+        optional.push("element_shape");
+    }
     optional.extend_from_slice(meshes);
     if allowed.is_some() {
         optional.push("coupling");
@@ -2619,6 +2649,9 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     text(&map["id"], &format!("{q}/id"))?;
     if map.contains_key("element_order") {
         check_element_order(map, q)?;
+    }
+    if map.contains_key("element_shape") {
+        check_element_shape(map, q)?;
     }
     for k in meshes {
         if let Some(m) = map.get(*k) {
@@ -4706,7 +4739,7 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
             keys
         }
         Place::Unresolved => vec!["face", "reason", "candidates", "part"],
-        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values", "element_order", "mesh", "electric_mesh", "heat_mesh", "coupling"],
+        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values", "element_order", "element_shape", "mesh", "electric_mesh", "heat_mesh", "coupling"],
         // version 14 section 5
         Place::Coupling => vec!["thermoelastic", "tolerance_k", "iterations", "relaxation"],
         // version 15 section 5
