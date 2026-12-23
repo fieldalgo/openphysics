@@ -527,6 +527,30 @@ def _refuse_after_meshing(doc, mesh):
                         "mesh edges)", at, "E-SELECTION-UNKNOWN")
 
 
+def _potentials(kwargs):
+    """``{map: {boundary: V}}``: the electrolyte potentials (``prescribed_electric_potential`` and ``bulk``) and the
+    solid's (``prescribed_electrode_potential``), in the order the engine sets them."""
+    bulk = {tag: b.electric_potential for tag, b in (kwargs.get("bulk") or {}).items()
+            if b.electric_potential is not None}
+    return {"electrolyte": {**{t: ("bulk", v) for t, v in bulk.items()},
+                            **{t: ("prescribed_electric_potential", v)
+                               for t, v in (kwargs.get("prescribed_electric_potential") or {}).items()}},
+            "electrode": {t: ("prescribed_electrode_potential", v)
+                          for t, v in (kwargs.get("prescribed_electrode_potential") or {}).items()}}
+
+
+def _flag_potential_jump(doc, mesh, kwargs):
+    """``W-POTENTIAL-JUMP`` where two boundaries fix one potential at different values and share a node."""
+    path = common.entry(doc)[2]
+    for given in _potentials(kwargs).values():
+        volts = {tag: v for tag, (_key, v) in given.items()}
+        held = {tag: (np.unique(np.asarray(mesh.boundary_edges[tag], dtype=int)).tolist(), v)
+                for tag, v in volts.items()}
+        for a, b in common.meeting_potentials(held):
+            common.warn_potential_jump(doc, f"{path}.{given[b][0]}", [(a, b)], volts, "current",
+                                       "the currents through them")
+
+
 def run(doc, verbose=True):
     import galerkin.electrochemistry as ec
     doc.validate()
@@ -543,6 +567,7 @@ def run(doc, verbose=True):
     cls = Electrochemistry2DTransientRunResult if isinstance(solved, ec.TransientCurrentDistributionResult) \
         else Electrochemistry2DRunResult
     result = cls(doc, mesh, region_materials, function, kwargs, solved, timings, [])
+    _flag_potential_jump(doc, mesh, kwargs)
     result.flag_negative_concentration()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:

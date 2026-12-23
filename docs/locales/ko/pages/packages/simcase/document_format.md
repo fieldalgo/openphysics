@@ -220,6 +220,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `E-TEMPERATURE-NONPOSITIVE` | 과도 3D 결과의 풀이 온도가 0 K 이하. 돌려주기 전에 `physics.<name>`에서 거부하며, 메시지는 가장 낮은 값, 그 시각, 그 절점 위치를 알림(유한하지 않은 온도는 그 전에 `E-CONTRACT`로 거부) |
 | `W-PHASE-STEP` | 한 걸음 안에서 절점의 5 %보다 많이 완전 고체에서 완전 액체로(또는 그 반대로) 바뀐 `thermal.phase_change2d` 결과. `study.time`에서, 가장 나쁜 걸음의 끝 시각과 비율, 5 %를 넘은 걸음 수를 밝힘([상변화](thermal_phase_change2d.md#결과)) |
 | `W-INFLOW-NO-INLET` | 지정 농도도 물질 전달도 없는 화학종이 있는 경계로 속도가 들어오는 `species.transport2d` 문서나 결과; 그 경계의 `prescribed_concentration` 경로에서 화학종을 이름으로 댐([화학종 수송](species_transport2d.md#결과)) |
+| `W-POTENTIAL-JUMP` | 전위가 다른 두 경계가 틈 없이 맞닿은 `em.electrostatics2d`, `em.electrostatics3d`, `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` 결과. 모서리의 전하나 전류가 요소를 줄일수록 끝없이 커지므로 메시의 값임. 적은 전위와 상관없이 도체를 1 V 차이로 두는 `capacitance_matrix`에도 붙음([정전기](em_electrostatics2d.md#공유-절점-prescribed_electric_potential의-순서가-정함)) |
 | `W-PRESCRIBED-INFLOW` | 입구의 이류 유입이 `prescribed_concentration`의 유입과, 가장 큰 지정 유입의 1 %보다 많이 다른 `species.transport2d` 결과. 농도가 다른 입구와 모서리에서 만나며, 한 절점은 두 값을 가질 수 없음. 답은 돌려주고, 차이는 요소 크기와 함께 줄어듦([화학종 수송](species_transport2d.md#결과)) |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,

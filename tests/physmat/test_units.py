@@ -947,9 +947,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-BENDING-BUCKLING of mechanics.frame_buckling3d (moments whose geometric terms the solve leaves out): 111 until then.
     # W-PRESCRIBED-INFLOW of species.transport2d (an inlet that meets another one's concentration at a corner): 120 and
     # 49 until then.
-    assert len(codes) == 121
+    # W-POTENTIAL-JUMP of the electrostatic and electrochemistry kinds (two potentials that meet without a gap): 121 and
+    # 50 until then.
+    assert len(codes) == 122
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 50
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 51
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 20
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
