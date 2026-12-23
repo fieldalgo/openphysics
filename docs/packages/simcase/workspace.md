@@ -2708,8 +2708,9 @@ own tensor grid, with the same grid and sweep as `simcase.run` (`simcase.semicon
   contact that moved most. Under it, the page names the point that failed and its voltages, and the last converged
   point and its voltages, taken from the point the kind's refusal names. It gives one next step in the sweep's
   direction, for the contact that moved most: end its sweep at or below the last converged voltage, or, for a sweep
-  towards negative voltages, at or above it. For a gate it adds that a smaller bias step does not help (strong inversion is a
-  known limit of the engine). Nothing is solved again by itself.
+  towards negative voltages, at or above it. Nothing is solved again by itself. (It used to add, for a gate, that a
+  smaller bias step does not help. Strong inversion converges since the engine's Newton solve takes the symmetric
+  elimination order.)
 - **Bounds.** Each is refused after the grid is built and before the solve, with the estimate, what to change, and
   that the document still runs in full from Python and the command line:
   - a grid of more than 20,000 nodes (the kind's own limit is 50,000), at `mesh.element_size`;

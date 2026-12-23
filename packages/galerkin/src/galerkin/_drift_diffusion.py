@@ -17,7 +17,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.constants import e as ELEMENTARY_CHARGE, epsilon_0, k as BOLTZMANN
 
-from .core.solve import solve as _sparse_solve
+from .core.solve import solve as _sparse_solve, spd_options as _symmetric_order
 from .core.sparse import CooMatrix
 
 #: the next vertex and the one after it, per local vertex k (the edge opposite k joins them)
@@ -44,6 +44,27 @@ EQUATIONS = ("Poisson", "electron continuity", "hole continuity")
 
 class DriftDiffusionConvergenceError(RuntimeError):
     """A bias step (or the equilibrium) did not converge; the message names the step."""
+
+
+def _newton_solve(A, b, order):
+    """The Newton step's solve. ``order="symmetric"``: SuperLU with the minimum-degree order of A + A^T and the
+    diagonal as pivots (``galerkin.core.solve.spd_options``); an exactly singular factor takes the default solve.
+    ``order="default"``: SciPy's default (COLAMD, partial pivoting), ``galerkin.core.solve.solve``.
+
+    In strong inversion the inversion layer is tied to the body by couplings about 1e-15 of those inside it.
+    With partial pivoting a pivot there can be formed by cancelling large entries and keep no correct digit, which
+    order decides; the symmetric order eliminates along the device's coupling graph with the (row-equilibrated,
+    dominant) diagonal as pivots."""
+    if order == "default":
+        return _sparse_solve(A, b)
+    from scipy.sparse import coo_array
+    from scipy.sparse.linalg import splu
+    matrix = coo_array((A.values, (A.rows, A.cols)), shape=A.shape).tocsc()
+    try:
+        lu = splu(matrix, **_symmetric_order())
+    except RuntimeError:
+        return _sparse_solve(A, b)
+    return lu.solve(np.asarray(b, dtype=float))
 
 
 def thermal_voltage(temperature):
@@ -639,7 +660,35 @@ class Problem:
         return None
 
     def newton(self, state):
-        """Full Newton from ``state`` (Dirichlet values already set). Returns (converged, iterations, norms)."""
+        """Full Newton from ``state`` (Dirichlet values already set). Returns (converged, iterations, norms).
+
+        The linear solves take the symmetric elimination order first (``_newton_solve``). A call that stops early
+        with it (a non-finite residual, Jacobian or step, a singular solve, or no admissible update) is run again
+        from the same state with SciPy's default order and partial pivoting, the solve used before; the iterations
+        of both runs count, and ``self.fallbacks`` counts the reruns. A call that uses its whole iteration budget is
+        not run again (amendment 1, post hoc: such a rerun had never converged, and doubled the cost of every
+        halving)."""
+        saved = state.copy()
+        self.stopped_early = False
+        converged, iterations, norms = self._newton(state, "symmetric")
+        if converged or not self.stopped_early:
+            return converged, iterations, norms
+        state.assign(saved)
+        self.fallbacks = getattr(self, "fallbacks", 0) + 1
+        converged, more, norms = self._newton(state, "default")
+        return converged, iterations + more, norms
+
+    def newton_with_default_order(self, state):
+        """One Newton call with SciPy's default order and partial pivoting only (the ramp's last try)."""
+        self.stopped_early = False
+        return self._newton(state, "default")
+
+    def _stop_early(self, it, norms):
+        self.stopped_early = True
+        return False, it, norms
+
+    def _newton(self, state, order):
+        """One Newton run with the linear solves of ``order`` (see ``_newton_solve``)."""
         N, s = self.N, self.d.semi_nodes
         norms = (np.inf, np.inf, np.inf)
         history = []
@@ -649,21 +698,21 @@ class Problem:
             rhs = -self.stacked_residual(state)
             rhs[is_fixed] = 0.0
             if not np.all(np.isfinite(rhs)) or not np.all(np.isfinite(jac.values)):
-                return False, it, norms
+                return self._stop_early(it, norms)
             # row equilibration by the largest entry (the unknowns are all in V_T units)
             row = np.zeros(jac.shape[0])
             np.maximum.at(row, jac.rows, np.abs(jac.values))
             row[row == 0.0] = 1.0
             values = jac.values / row[jac.rows]
             try:
-                step = _sparse_solve(CooMatrix(jac.rows, jac.cols, values, jac.shape), rhs / row)
+                step = _newton_solve(CooMatrix(jac.rows, jac.cols, values, jac.shape), rhs / row, order)
             except ValueError:
-                return False, it, norms
+                return self._stop_early(it, norms)
             if not np.all(np.isfinite(step)):
-                return False, it, norms
+                return self._stop_early(it, norms)
             applied = self._limited_update(state, step[:N], step[N:N + len(s)], step[N + len(s):])
             if applied is None:
-                return False, it, norms
+                return self._stop_early(it, norms)
             t, damped, step_psi = applied
             norms = (float(np.max(np.abs(step_psi))),
                      float(np.max(np.abs(t * step[N:N + len(s)]))) if len(s) else 0.0,
