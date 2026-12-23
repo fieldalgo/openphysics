@@ -125,8 +125,11 @@ The summary holds:
   for each enclosed part that is a full-height layer, the heat through the unit over the conduction k ΔT H / w
   across that part (e the direction across g, w the part's width along e, H its height along g, ΔT between its two
   sides across e). It is computed only where that layout holds: the hot and cold walls must be the domain's two
-  sides across g. A part that is not a full-height layer, an open part, or a fluid heated from below is left out,
-  and `nusselt_number_note` says why;
+  sides across g, each temperature covering its whole side, and all the heat must go from the hot wall to the
+  cold one: no heat source, inward heat flux or convection anywhere, and the hot wall's intake and the cold
+  wall's release within 1 % of each other. A part that is not a full-height layer, an open part, or a fluid
+  heated from below is left out, and so is every part when heat enters or leaves elsewhere;
+  `nusselt_number_note` says why;
 - `fluid_parts` (regions, flow nodes, enclosed), `continuation` (every gravity step tried), `material_values`;
 - `pressure_note`. Each enclosed part's pressure has zero mean over that part, its own zero, so the pressure levels
   of two enclosed parts cannot be compared. A part with an open boundary is not shifted. The hydrostatic

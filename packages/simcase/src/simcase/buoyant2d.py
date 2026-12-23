@@ -56,6 +56,8 @@ LIBRARY_TEMPERATURE_NOTE = 1.0
 #: fluid properties a document may give as a physmat temperature table, evaluated at T_ref
 TABLE_KEYS = ("mass_density", "dynamic_viscosity", "specific_heat_capacity")
 #: fluid keys that a solid (no dynamic_viscosity) does not read here; they are noted (I-UNUSED-PROPERTY)
+#: the gap Nusselt number is left out when the hot wall's intake and the cold wall's release differ by more
+NUSSELT_BALANCE = 1e-2
 SOLID_NOTE_KEYS = ("mass_density", "specific_heat_capacity", "volumetric_heat_capacity")
 
 LIMITS = ("constant properties at the reference temperature, laminar, steady, Boussinesq buoyancy, planar 2d "
@@ -623,7 +625,31 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                 and side(hot) != side(cold)):
             return {}, ("the hot and cold walls are not the two sides of the domain across g (layers in series "
                         "across g are the only layout this number describes)")
-        through = 0.5 * (sum(heat[t] for t in hot) - sum(heat[t] for t in cold))
+        kw = self.prepared.kwargs
+        source = kw.get("heat_source_density")
+        elsewhere = [name for name, given in (("a heat_source_density", source if not isinstance(source, dict)
+                                                else any(v for v in source.values())),
+                                               ("an inward_heat_flux", kw.get("inward_heat_flux")),
+                                               ("a convection", kw.get("convection"))) if given]
+        if elsewhere:
+            return {}, (f"{' and '.join(elsewhere)} adds or takes heat besides the hot and cold walls, so their "
+                        "heat rates do not measure the heat through the layers")
+        exterior = {tuple(sorted(map(int, edge))) for edge in heat2d._exterior_edges(self.mesh.triangles)}
+
+        def edges_of(group):
+            return {tuple(sorted(map(int, edge))) for t in group
+                    for edge in np.asarray(self.mesh.boundary_edges[t], dtype=int).reshape(-1, 2)}
+        for group, word in ((hot, "hot"), (cold, "cold")):
+            line = lo if side(group) == {"low"} else hi
+            whole = {edge for edge in exterior if np.all(np.abs(across[list(edge)] - line) <= scale)}
+            if not whole <= edges_of(group):
+                return {}, (f"the {word} temperature covers only part of its side across g (it must hold the "
+                            "whole side for this number)")
+        intake, release = sum(heat[t] for t in hot), -sum(heat[t] for t in cold)
+        if abs(intake - release) > NUSSELT_BALANCE * 0.5 * (intake + release):
+            return {}, (f"the hot wall takes in {intake:.6g} W/m and the cold wall gives off {release:.6g} W/m, "
+                        f"which differ by more than {NUSSELT_BALANCE:.0%}: heat enters or leaves elsewhere")
+        through = 0.5 * (intake + release)
         e_ = self.engine
         fm = e_.fluid_mesh
         fnodes = np.asarray(fm.nodes, dtype=float)
