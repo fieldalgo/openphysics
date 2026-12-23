@@ -311,7 +311,8 @@ class RichardsResult(ResultSurface):
     minus its residual, shared equally among the tags that prescribe it; a substepped interval gives the dt-weighted
     mean of its substeps); cumulative_inflow_per_depth {tag: (S+1,) m^2}; stored_water_per_depth (S+1,) m^2;
     mass_balance_residual (S+1,), (dW - dt x net inflow) of each step over the largest |dW| + dt x sum of |tag rate|
-    of the run; mass_balance_step_residual (S+1,), the same over the step's own sum; iterations, substeps and
+    of the run, the scale at least BALANCE_SCALE_FLOOR x the largest stored water; mass_balance_step_residual
+    (S+1,), the same over the step's own sum (with the same floor); iterations, substeps and
     seepage_passes (S+1,) int; seepage_active {tag: (S+1, n) bool} at seepage_nodes {tag: (n,)};
     max_flux_tag_head {tag: (S+1,) m}, the largest head on each inward-flux tag; infiltration_head {tag: (S+1,) m},
     the largest head on the tag's edges that face upwards (n . (-g_hat) > 0) and take an infiltration (> 0) at that
@@ -427,6 +428,11 @@ PONDING_FACTOR = 10.0
 #: m, the most negative head an outward flux may drive its edges to (amendment 3, 15.3; an interim refusal until a
 #: switching atmospheric boundary exists): below it the soil cannot supply the forced evaporation
 EVAPORATION_HEAD_LIMIT = -150.0
+#: the balance residuals' scale is at least this fraction of the largest stored water of the run (review 4, post
+#: hoc): a body at rest moves no water, and its round-off over a round-off scale read as -1
+BALANCE_SCALE_FLOOR = 1e-6
+#: a refusal of a body with no outlet says it is full when it holds at least this fraction of its water at saturation
+CLOSED_FULL_FRACTION = 0.99
 
 
 def _flux_mean(value, transient):
@@ -934,6 +940,22 @@ def _air_entry_hint(problem):
             "head)")
 
 
+def _closed_body_hint(problem, h, t):
+    """The refusal's sentence for a body with no outlet (no prescribed head, seepage face or free drainage): how full
+    it is at the start of the failing step, against its water at saturation (h = 0 everywhere; review 4, post hoc)."""
+    if len(problem.fixed_heads) or len(problem.seep) or problem.drainage or not problem.fluxes:
+        return ""
+    held, full = problem.stored(h), problem.stored(np.zeros_like(h))
+    share = 100.0 * held / full if full > 0 else 100.0
+    if held >= CLOSED_FULL_FRACTION * full:
+        return (f"; the body is full and has no outlet: at t = {float(t)!r} s it holds {share:.4g} % of its water at "
+                "saturation, and with no prescribed_pressure_head, seepage_face or free_drainage the water that enters "
+                "has nowhere to go; give an outlet, or lower the inflow")
+    return (f"; the body has no outlet (no prescribed_pressure_head, seepage_face or free_drainage) and at t = "
+            f"{float(t)!r} s holds {share:.4g} % of its water at saturation, so it is not yet full: an inflow above "
+            "saturated_hydraulic_conductivity saturates its surface first, and ponding is not modelled")
+
+
 def _initial_head(value, points):
     if callable(value):
         pc.numpy_only(value, "initial_pressure_head", _MODULE)
@@ -1094,7 +1116,7 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
             if depth >= halvings:
                 hint = ('; nonlinear_solver="newton" may converge where modified Picard does not (the solver is not '
                         "switched automatically)") if solver == "picard" else ""
-                hint += _air_entry_hint(problem)
+                hint += _air_entry_hint(problem) + _closed_body_hint(problem, h, t0)
                 raise RichardsConvergenceError(
                     f"solve_richards: the step to t = {float(t1)!r} s failed after {depth} halvings: {why}{hint}"
                 ) from why
@@ -1137,9 +1159,10 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
         net_out = math.fsum(rates[tag][step] for tag in tags)
         defects.append(dW + dts[step - 1] * net_out)
         scales.append(abs(dW) + dts[step - 1] * sum(abs(rates[tag][step]) for tag in tags))
-    largest = max(scales[1:], default=0.0)
+    floor = BALANCE_SCALE_FLOOR * max(abs(w) for w in stored)
+    largest = max(max(scales[1:], default=0.0), floor)
     balance = [d / largest if largest > 0 else 0.0 for d in defects]
-    step_balance = [0.0] + [d / s if s > 0 else 0.0 for d, s in zip(defects[1:], scales[1:])]
+    step_balance = [0.0] + [d / max(s, floor) if max(s, floor) > 0 else 0.0 for d, s in zip(defects[1:], scales[1:])]
     pressure = np.array(heads)
     fields = [_fields(problem, x) for x in pressure]
     front = max((f[3] for f in fields[1:]), default=0.0)
