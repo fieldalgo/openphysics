@@ -189,6 +189,25 @@ def test_t7_t8_t9_t11_mbb_coarse(mbb_runs):
     assert c[1] < 0.7*c[0]
 
 
+def test_final_optimality_residual_against_an_independent_evaluation(mbb_runs):
+    """ST12: from evaluate_compliance's derivative and a cone filter written out here, 1e-12."""
+    mesh, r, _again = mbb_runs
+    _mesh, bc = mbb_problem(60, 20)
+    at_end = evaluate_compliance(mesh, **MBB, prescribed_displacement=bc, filter_radius=0.08,
+                                 design_density=r.design_density)
+    points, areas = mesh.nodes[mesh.triangles].mean(axis=1), mesh.areas()
+    weight = np.maximum(0.08 - np.hypot(*(points[:, None] - points[None]).transpose(2, 0, 1)), 0.0)*areas
+    volume = (areas/areas.sum()) @ (weight/weight.sum(axis=1)[:, None])             # d(volume fraction)/dx
+    x, slope = r.design_density, at_end.compliance_sensitivity_per_depth
+    inside = (x > 1e-9) & (x < 1 - 1e-9)
+    price = -(slope[inside] @ volume[inside])/(volume[inside] @ volume[inside])
+    left = slope + price*volume
+    wrong = np.where(inside, np.abs(left), np.where(x < 0.5, -left, left))          # at a bound only one sign is wrong
+    assert r.optimality_residual.shape == r.compliance_per_depth.shape
+    assert r.optimality_residual[-1] == pytest.approx(max(wrong.max(), 0)/np.abs(slope).max(), rel=1e-12)
+    assert 0 < r.optimality_residual[-1] < 0.2*r.optimality_residual[0]
+
+
 def test_uniform_design_filters_to_itself_and_filter_rows_sum_to_one():
     mesh, bc = mbb_problem(12, 4, load_end=0.25)
     problem = _elastic_problem(mesh, E0, 0.3, "stress", bc, None, MBB["traction"], 0.6, 3.0, 1e-9)
