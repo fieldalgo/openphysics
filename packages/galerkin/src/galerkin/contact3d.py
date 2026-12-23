@@ -1065,6 +1065,8 @@ def _friction_history(pairs, keep, history):
 
 # ----------------------------------------------------------------------------- large sliding (current configuration)
 
+#: the largest round-off floor at which a step may stop (with a last update at most this fraction of its scale)
+FLOOR_LIMIT = 1e-9
 #: a slave node whose mortar weight int phi_j dA is at most this fraction of the largest is held inactive
 WEIGHT_FLOOR = 1e-12
 
@@ -1078,7 +1080,11 @@ class LargeSlidingContactStep3DResult(ResultSurface):
     each iterate, starting with the predictor), ``step_lengths`` (the line-search step of each iteration),
     ``topology_changes`` (per iteration, whether the clip topology of the contact surfaces changed) and
     ``residual_floor`` (the round-off floor of the scaled residual at the final iterate; a step stops when its
-    sets repeat and the residual is at most max(NEWTON_TOLERANCE, residual_floor))."""
+    sets repeat and the residual is at most max(NEWTON_TOLERANCE, residual_floor)) and ``stopped_at_floor``
+    (whether it stopped above NEWTON_TOLERANCE, at the floor: accepted only for a floor at most FLOOR_LIMIT and a
+    last update at most FLOOR_LIMIT of the deformation and multiplier scales) and ``frozen_topology_steps`` (the
+    iterations whose line search, failing on the current geometry near the floor, succeeded with the clip topology
+    of the iterate held fixed)."""
     UNITS = MappingProxyType({**FrictionlessContact3DResult.UNITS, "residual_history": "1", "step_lengths": "1",
                               "residual_floor": "1"})
     BASIS = "3d"
@@ -1097,6 +1103,8 @@ class LargeSlidingContactStep3DResult(ResultSurface):
     step_lengths: tuple
     topology_changes: tuple
     residual_floor: float
+    stopped_at_floor: bool
+    frozen_topology_steps: int
 
 
 @dataclass(frozen=True)
@@ -1134,6 +1142,8 @@ class LargeSlidingFrictionalContactStep3DResult(ResultSurface):
     step_lengths: tuple
     topology_changes: tuple
     residual_floor: float
+    stopped_at_floor: bool
+    frozen_topology_steps: int
 
 
 @dataclass(frozen=True)
@@ -1226,6 +1236,18 @@ def _large_steps(steps):
     return data
 
 
+def _split(u):
+    """An iterate as (base, increment): a (base, increment) pair as given, or an array with a zero increment."""
+    if isinstance(u, tuple):
+        return u
+    return u, np.zeros_like(u)
+
+
+def _joined(u):
+    base, delta = _split(u)
+    return base + delta
+
+
 class _LargeSliding:
     """The semismooth Newton iteration of one large-sliding solve (frictionless when mu is None)."""
 
@@ -1256,35 +1278,86 @@ class _LargeSliding:
         # weight taken as the largest full nodal area of the reference slave surfaces
         self._cache = {}
         self._absK = None
+        self._cols = {}
+        self._surface = None
         self.c = max(s["e_max"] for s in self.systems) / min(pr["shortest"] for pr in self.pairs) / full.max()
+
+    def columns(self, S):
+        """K_ff^-1 restricted to rows and columns S (free-DOF indices on the contact surfaces), from cached columns."""
+        if self._surface is None:
+            dofs = []
+            for pr in self.pairs:
+                so = self.offsets[pr["si"]]
+                dofs.append(so + 3 * pr["nodes"][:, None] + np.arange(3))
+                if pr["mi"] is not None:
+                    mo = self.offsets[pr["mi"]]
+                    dofs.append(mo + 3 * np.unique(pr["mfaces"])[:, None] + np.arange(3))
+            where = -np.ones(self.size, dtype=int)
+            where[self.free] = np.arange(len(self.free))
+            surf = where[np.unique(np.concatenate([d.ravel() for d in dofs]))]
+            self._surface = np.sort(surf[surf >= 0])
+            self._spos = -np.ones(len(self.free), dtype=int)
+            self._spos[self._surface] = np.arange(len(self._surface))
+        missing = [int(j) for j in S if int(j) not in self._cols]
+        for k in range(0, len(missing), _COLUMN_BATCH):
+            batch = missing[k:k + _COLUMN_BATCH]
+            E = np.zeros((len(self.free), len(batch)))
+            E[batch, np.arange(len(batch))] = 1.0
+            X = self.lu.solve(E)
+            for i, j in enumerate(batch):
+                self._cols[j] = X[self._surface, i].copy()
+        pos = self._spos[S]
+        if np.any(pos < 0):
+            raise RuntimeError("contact DOF outside the contact surfaces")
+        return np.column_stack([self._cols[int(j)][pos] for j in S]) if len(S) else np.zeros((0, 0))
 
     def stiffness_times(self, u):
         """K u, each body's mean displacement taken out first (K annihilates a translation; this keeps the
-        rounding of K u at the level of the deformation when the bodies have moved far)."""
-        w = u.copy()
+        rounding of K u at the level of the deformation when the bodies have moved far). u is an array or a
+        (base, increment) pair (see _split)."""
+        return self.K @ self.deviation(u)
+
+    def deviation(self, u):
+        """u minus each body's mean displacement, formed from the base and the increment separately."""
+        base, delta = _split(u)
+        w = np.empty_like(base)
         for o, n in zip(self.offsets[:-1], self.offsets[1:]):
-            w[o:n] = (u[o:n].reshape(-1, 3) - u[o:n].reshape(-1, 3).mean(axis=0)).ravel()
-        return self.K @ w
+            b = base[o:n].reshape(-1, 3)
+            e = delta[o:n].reshape(-1, 3)
+            w[o:n] = ((b - b.mean(axis=0)) + (e - e.mean(axis=0))).ravel()
+        return w
 
     # -- positions
-    def positions(self, u, d, pk, translation=None):
-        """Current slave body positions and master positions (body or rigid) of pair pk."""
+    def origin(self, u, pk):
+        """The frame of pair pk's geometry: the slave body's mean reference position and mean base displacement
+        (positions are formed relative to it, so their rounding is that of the body size and the deformation)."""
         pr = self.pairs[pk]
-        so = self.offsets[pr["si"]]
-        xs = self.p[so // 3:so // 3 + self.sizes(pr["si"])] + u[so:so + 3 * self.sizes(pr["si"])].reshape(-1, 3)
+        so, n = self.offsets[pr["si"]], self.sizes(pr["si"])
+        base, _ = _split(u)
+        return self.p[so // 3:so // 3 + n].mean(axis=0), base[so:so + 3 * n].reshape(-1, 3).mean(axis=0)
+
+    def positions(self, u, d, pk, translation=None, origin=None):
+        """Slave body positions and master positions (body or rigid) of pair pk relative to the origin of pair pk
+        (that of u unless given): (X - X0) + (base - b0) + increment."""
+        pr = self.pairs[pk]
+        base, delta = _split(u)
+        X0, b0 = self.origin(u, pk) if origin is None else origin
+        so, n = self.offsets[pr["si"]], self.sizes(pr["si"])
+        xs = ((self.p[so // 3:so // 3 + n] - X0) + (base[so:so + 3 * n].reshape(-1, 3) - b0)
+              + delta[so:so + 3 * n].reshape(-1, 3))
         if pr["mi"] is None:
             rigid = d["rigid"][pk]
             shift = rigid.prescribed_displacement if translation is None else translation
-            return xs, rigid.nodes + shift
-        mo = self.offsets[pr["mi"]]
-        n = self.sizes(pr["mi"])
-        return xs, self.p[mo // 3:mo // 3 + n] + u[mo:mo + 3 * n].reshape(-1, 3)
+            return xs, (rigid.nodes - X0) + (shift - b0)
+        mo, nm = self.offsets[pr["mi"]], self.sizes(pr["mi"])
+        return xs, ((self.p[mo // 3:mo // 3 + nm] - X0) + (base[mo:mo + 3 * nm].reshape(-1, 3) - b0)
+                    + delta[mo:mo + 3 * nm].reshape(-1, 3))
 
     def sizes(self, body):
         return len(self.systems[body]["p"])
 
     # -- geometry at one iterate
-    def geometry(self, u, d, xbar_u, prev_shift, deriv_rows=None, lam=None, axes=None, hessian=True):
+    def geometry(self, u, d, xbar_u, prev_shift, deriv_rows=None, lam=None, axes=None, hessian=True, frozen=None):
         """Weighted gaps, weights, slips and (for the rows in deriv_rows) their derivatives at u.
 
         Returns a dict: gap (m,), weight (m,), s (m, 3) mortar relative motion (frictional), topology (bytes),
@@ -1298,9 +1371,10 @@ class _LargeSliding:
         BN_parts, H_parts = [], []
         Gs_parts, R_parts, KT_parts = [], [], []
         for pk, pr in enumerate(self.pairs):
-            xs, ym = self.positions(u, d, pk)
+            frame = self.origin(u, pk)
+            xs, ym = self.positions(u, d, pk, origin=frame)
             key = (pk, xs.tobytes(), ym.tobytes())
-            cand = self._cache.get(key)
+            cand = self._cache.get(key) if frozen is None else frozen[pk]
             if cand is None:
                 cand = _geo.candidate_pairs(xs, pr["faces"], ym, pr["mfaces"])
                 self._cache = {k: v for k, v in self._cache.items() if k[0] != pk}
@@ -1317,7 +1391,7 @@ class _LargeSliding:
             Y = ym[pr["mfaces"][cand["m"]]]
             xb = ybar = None
             if self.frictional:
-                xsb, ymb = self.positions(xbar_u, d, pk, translation=prev_shift[pk])
+                xsb, ymb = self.positions(xbar_u, d, pk, translation=prev_shift[pk], origin=frame)
                 xb, ybar = xsb[pr["faces"][cand["f"]]], ymb[pr["mfaces"][cand["m"]]]
             vals = _geo.piece_jets(X, Y, cand["perm"], cand["labels"], rigid=rigid, order=0, xbar=xb, ybar=ybar)
             np.add.at(gap, rows3.ravel(), vals["gap"].v.ravel())
@@ -1329,9 +1403,7 @@ class _LargeSliding:
             sel = np.flatnonzero(np.isin(rows3, deriv_rows).any(axis=1))
             if not len(sel):
                 continue
-            jets = _geo.piece_jets(X[sel], Y[sel], cand["perm"][sel], [cand["labels"][i] for i in sel],
-                                   rigid=rigid, order=2 if hessian else 1,
-                                   xbar=None if xb is None else xb[sel], ybar=None if ybar is None else ybar[sel])
+            jets = _chunked_jets(X, Y, cand, sel, rigid, 2 if hessian else 1, xb, ybar)
             so, mo = self.offsets[pr["si"]], (None if rigid else self.offsets[pr["mi"]])
             sf = pr["faces"][cand["f"][sel]]
             dofs = (so + 3 * sf[:, :, None] + np.arange(3)).reshape(len(sel), 9)
@@ -1472,6 +1544,35 @@ class _LargeSliding:
         return nrm_v, _geo.Jet(tng_v, g, h, 2), ring_dofs
 
 
+#: face pairs per jet evaluation (bounds the memory of the second-order jets)
+_JET_CHUNK = 1500
+
+
+class _Concat:
+    """Jets of several chunks along the pair axis (only the attributes the assembly reads)."""
+
+    def __init__(self, parts):
+        self.v = np.concatenate([p.v for p in parts])
+        self.g = np.concatenate([p.full()[0] for p in parts])
+        h = [p.full()[1] for p in parts]
+        self.h = None if h[0] is None else np.concatenate(h)
+
+    def full(self):
+        return self.g, self.h
+
+
+def _chunked_jets(X, Y, cand, sel, rigid, order, xb, ybar):
+    outs = []
+    for k in range(0, len(sel), _JET_CHUNK):
+        s_ = sel[k:k + _JET_CHUNK]
+        outs.append(_geo.piece_jets(X[s_], Y[s_], cand["perm"][s_], [cand["labels"][i] for i in s_], rigid=rigid,
+                                    order=order, xbar=None if xb is None else xb[s_],
+                                    ybar=None if ybar is None else ybar[s_]))
+    if len(outs) == 1:
+        return outs[0]
+    return {key: _Concat([o[key] for o in outs]) for key in outs[0]}
+
+
 def _large_sets(lam_n, lam_t, gap, slip, weight, mu, c, frictional):
     """Active, stick sets, trial values and the complementarity residuals at one iterate."""
     live = weight > WEIGHT_FLOOR * max(float(weight.max(initial=0.0)), np.finfo(float).tiny)
@@ -1511,8 +1612,9 @@ def _large_solve(steps, mu_value, linear_solver):
         u0 = np.zeros(size)
         u0[fixed] = values
         u0[free] = eng.lu.solve(f[free] - K[free][:, fixed] @ values)
-        u = u_prev + (u0 - u0_prev)
-        u[fixed] = values
+        base = u_prev + (u0 - u0_prev)
+        base[fixed] = values
+        u = (base, np.zeros(size))                    # the iterate: the step's predictor and the increment
         xbar_u = u_prev
         # frames frozen for the step: the axis least aligned with the nodal normal at the predictor
         all_rows = np.arange(m)
@@ -1526,7 +1628,10 @@ def _large_solve(steps, mu_value, linear_solver):
             lam_t = np.zeros((m, 2))
         mu = eng.mu
         history, residuals, lengths, topo_changes = [], [], [], []
+        at_floor = False
         prev_sets = prev_topo = None
+        last_update = (np.inf, np.inf)
+        best, frozen_steps = np.inf, 0
         for iteration in range(MAX_ITERATIONS + 1):
             geo = eng.geometry(u, d, xbar_u, prev_shift)
             tangents = None
@@ -1555,7 +1660,7 @@ def _large_solve(steps, mu_value, linear_solver):
                         max(float(np.abs(res_n).max(initial=0.0)), float(np.abs(res_t).max(initial=0.0))) / scale_l)
             # rounding floor of this residual: one unit of round-off in K x and in c g (x the current positions);
             # with bodies moved far relative to their deformation the stop tolerance alone is not reachable
-            floor = _large_floor(eng, u, scale_u, scale_l, geo["weight"])
+            floor = _large_floor(eng, u, d, scale_u, scale_l, geo["weight"])
             sets = (active.copy(), stick.copy())
             residuals.append(r)
             history.append((active.copy(), stick.copy(), (active & ~stick).copy()))
@@ -1563,9 +1668,19 @@ def _large_solve(steps, mu_value, linear_solver):
                 topo_changes.append(geo["topology"] != prev_topo)
             # converged when the sets repeat and the residual is at the tolerance (or the round-off floor); the clip
             # topology may still alternate between zero-area pieces when the solution lies on a topology boundary
-            if (prev_sets is not None and np.array_equal(sets[0], prev_sets[0]) and np.array_equal(sets[1], prev_sets[1])
-                    and r <= max(NEWTON_TOLERANCE, floor)):
+            repeated = (prev_sets is not None and np.array_equal(sets[0], prev_sets[0])
+                        and np.array_equal(sets[1], prev_sets[1]))
+            if repeated and r <= NEWTON_TOLERANCE:
+                at_floor = False
                 break
+            if repeated and r <= floor <= FLOOR_LIMIT:
+                # a stop at the round-off floor needs a last update at most FLOOR_LIMIT of the deformation and
+                # multiplier scales; otherwise the iteration goes on (to the iteration cap)
+                dev = float(np.abs(eng.deviation(u)).max(initial=0.0))
+                if (last_update[0] <= FLOOR_LIMIT * max(dev, np.finfo(float).tiny)
+                        and last_update[1] <= FLOOR_LIMIT * scale_l):
+                    at_floor = True
+                    break
             if iteration == MAX_ITERATIONS:
                 raise ContactConvergenceError(
                     f"step {index}: the large-sliding Newton iteration did not settle within {MAX_ITERATIONS} "
@@ -1577,20 +1692,24 @@ def _large_solve(steps, mu_value, linear_solver):
             scale_m = max(scale_l, float(np.abs(res_n).max(initial=0.0)), float(np.abs(res_t).max(initial=0.0)),
                           np.finfo(float).tiny)
             merit0 = _large_merit(R[free], res_n, res_t, scale_u, scale_m)
-            theta = 1.0
-            while True:
-                cand = (u + theta * du, lam_n + theta * dln, lam_t + theta * dlt)
-                m1 = _large_trial_merit(eng, d, cand, xbar_u, prev_shift, axes, f, mu, c, frictional, scale_u,
-                                        scale_m)
-                if m1 <= (1 - 1e-4 * theta) * merit0:
-                    break
-                theta /= 2
-                if theta < LINE_SEARCH_FLOOR:
-                    theta = 1.0
-                    break
+            best = min(best, r)
+            theta = _line_search(eng, d, u, du, dln, dlt, lam_n, lam_t, xbar_u, prev_shift, axes, f, mu, c,
+                                 frictional, scale_u, scale_m, merit0, None)
+            if theta is None and best <= 1e3 * max(NEWTON_TOLERANCE, floor):
+                # near the floor: the same search on the clip topology of this iterate (the smooth extension of
+                # the residual on one side of a topology boundary)
+                theta = _line_search(eng, d, u, du, dln, dlt, lam_n, lam_t, xbar_u, prev_shift, axes, f, mu, c,
+                                     frictional, scale_u, scale_m, merit0, geo["pieces"])
+                frozen_steps += theta is not None
+            if theta is None:
+                theta = 1.0                                   # the registered fallback: the full step
             lengths.append(theta)
-            u, lam_n, lam_t = u + theta * du, lam_n + theta * dln, lam_t + theta * dlt
+            last_update = (theta * float(np.abs(du).max(initial=0.0)),
+                           theta * max(float(np.abs(dln).max(initial=0.0)), float(np.abs(dlt).max(initial=0.0))))
+            u, lam_n, lam_t = (u[0], u[1] + theta * du), lam_n + theta * dln, lam_t + theta * dlt
         # the converged iterate: report at its geometry
+        u_iter = u
+        u = _joined(u_iter)
         contact_force = force
         reaction = np.zeros(size)
         reaction[fixed] = R[fixed]
@@ -1599,10 +1718,10 @@ def _large_solve(steps, mu_value, linear_solver):
             dslip3 = np.einsum("ja,jac->jc", slip, tangents)
             slip_total = slip_total + np.where(weight[:, None] > 0, dslip3 / np.where(weight > 0, weight, 1.0)[:, None],
                                                0.0)
-            nrm_all, _ = eng.frames(u, d, axes, all_rows, order=0)
+            nrm_all, _ = eng.frames(u_iter, d, axes, all_rows, order=0)
             lam_t3 = np.einsum("ja,jac->jc", lam_t, tangents)
         results.append(_large_step_result(eng, d, u, f, reaction, contact_force, lam_n, geo, live, active, stick,
-                                          history, residuals, lengths, topo_changes, iteration, floor,
+                                          history, residuals, lengths, topo_changes, iteration, floor, at_floor, frozen_steps,
                                           (lam_t3, nrm_all, dslip3, slip_total) if frictional else None))
         u_prev, u0_prev = u.copy(), u0
         prev_shift = [np.zeros(3) if r is None else r.prescribed_displacement.copy() for r in d["rigid"]]
@@ -1611,15 +1730,33 @@ def _large_solve(steps, mu_value, linear_solver):
     return LargeSlidingContact3DResult(tuple(results), linear_solver)
 
 
-def _large_floor(eng, u, scale_u, scale_l, weight):
-    """One unit of round-off of the scaled residual at u: eps |K| |x| on the free rows over the force scale, and
-    eps c max|x| max(int phi_j dA) over the multiplier scale (x = X + u)."""
+def _line_search(eng, d, u, du, dln, dlt, lam_n, lam_t, xbar_u, prev_shift, axes, f, mu, c, frictional, scale_u,
+                 scale_m, merit0, frozen):
+    """Backtracking from the full step to LINE_SEARCH_FLOOR; the accepted step length, or None."""
+    theta = 1.0
+    while theta >= LINE_SEARCH_FLOOR:
+        cand = ((u[0], u[1] + theta * du), lam_n + theta * dln, lam_t + theta * dlt)
+        m1 = _large_trial_merit(eng, d, cand, xbar_u, prev_shift, axes, f, mu, c, frictional, scale_u, scale_m,
+                                frozen)
+        if m1 <= (1 - 1e-4 * theta) * merit0:
+            return theta
+        theta /= 2
+    return None
+
+
+def _large_floor(eng, u, d, scale_u, scale_l, weight):
+    """One unit of round-off of the scaled residual at u: eps |K| |u - mean| (the deformation part; K annihilates
+    the translations) on the free rows over the force scale, and eps c max|x| max(int phi_j dA) over the multiplier
+    scale, x the contact positions relative to the slave body's mean position."""
     eps = np.finfo(float).eps
-    x = np.abs(eng.p.ravel() + u)
     if eng._absK is None:
         eng._absK = abs(eng.K).tocsr()
-    fu = eps * float((eng._absK @ x)[eng.free].max(initial=0.0)) / scale_u
-    fc = eps * eng.c * float(x.max(initial=0.0)) * float(weight.max(initial=0.0)) / scale_l
+    fu = eps * float((eng._absK @ np.abs(eng.deviation(u)))[eng.free].max(initial=0.0)) / scale_u
+    extent = 0.0
+    for pk in range(len(eng.pairs)):
+        xs, ym = eng.positions(u, d, pk)
+        extent = max(extent, float(np.abs(xs).max(initial=0.0)))
+    fc = eps * eng.c * extent * float(weight.max(initial=0.0)) / scale_l
     return max(fu, fc)
 
 
@@ -1635,14 +1772,15 @@ def _merit_norm(Rf, res_n, res_t, scale_u, scale_l):
     return float(np.linalg.norm(a))
 
 
-def _large_trial_merit(eng, d, cand, xbar_u, prev_shift, axes, f, mu, c, frictional, scale_u, scale_l):
+def _large_trial_merit(eng, d, cand, xbar_u, prev_shift, axes, f, mu, c, frictional, scale_u, scale_l, frozen=None):
     """The merit at a candidate iterate (values only; the derivative rows its multipliers need)."""
     u, lam_n, lam_t = cand
     m = eng.m
     rows = np.flatnonzero((lam_n != 0) | np.any(lam_t != 0, axis=1))
     geo = eng.geometry(u, d, xbar_u, prev_shift, deriv_rows=rows if len(rows) else None,
                        lam=(lam_n, lam_t, None) if not frictional else
-                       (lam_n, lam_t, eng.frames(u, d, axes, np.arange(m), order=0)[1]), axes=axes, hessian=False)
+                       (lam_n, lam_t, eng.frames(u, d, axes, np.arange(m), order=0)[1]), axes=axes, hessian=False,
+                       frozen=frozen)
     if frictional:
         _, tangents = eng.frames(u, d, axes, np.arange(m), order=0)
         slip = np.einsum("jac,jc->ja", tangents, geo["s"])
@@ -1682,7 +1820,7 @@ def _large_newton(eng, full, u, lam_n, lam_t, geo, slip, active, stick, trial, R
         rhs = np.concatenate([rhs_u, -geo["gap"][idx]])
         if system_only:
             return J, rhs, idx, {}
-        x = _bordered_solve(J, rhs)
+        x = _newton_solve(eng, J, rhs, nf, H.tocsr()[free][:, free])
         du = np.zeros(size)
         du[free] = x[:nf]
         dln = -lam_n.copy()
@@ -1737,7 +1875,7 @@ def _large_newton(eng, full, u, lam_n, lam_t, geo, slip, active, stick, trial, R
     rhs = np.concatenate([rhs_u, -geo["gap"][idx], np.concatenate(rhs_t) if rhs_t else np.zeros(0)])
     if system_only:
         return J, rhs, idx, turns
-    x = _bordered_solve(J, rhs)
+    x = _newton_solve(eng, J, rhs, nf, H.tocsr()[free][:, free])
     du = np.zeros(size)
     du[free] = x[:nf]
     dln = -lam_n.copy()
@@ -1745,6 +1883,80 @@ def _large_newton(eng, full, u, lam_n, lam_t, geo, slip, active, stick, trial, R
     dlt = -lam_t.copy()
     dlt[idx] = x[nf + na:].reshape(na, 2)
     return du, dln, dlt
+
+
+#: how the Newton system is solved: "schur" (K_ff factored once, a dense system on the contact DOFs and the
+#: multipliers) or "bordered" (the whole bordered sparse system factored each iteration; the same step to round-off)
+NEWTON_LINEAR = "schur"
+_COLUMN_BATCH = 256
+
+
+def _newton_solve(eng, J, rhs, nf, Hff):
+    if NEWTON_LINEAR == "bordered" or J.shape[0] == nf:
+        return _bordered_solve(J, rhs)
+    return _schur_solve(eng, J, rhs, nf, Hff)
+
+
+def _schur_solve(eng, J, rhs, nf, H, refinements=2):
+    """The Schur solve with iterative refinement against the sparse J (the dense contact system mixes the scales of
+    displacements and multipliers; two refinement passes bring the step to the accuracy of the bordered solve)."""
+    J = sp.csr_array(J)
+    solver = _SchurSolver(eng, J, nf, H)
+    x = solver.solve(rhs)
+    for _ in range(refinements):
+        x = x + solver.solve(rhs - J @ x)
+    return x
+
+
+class _SchurSolver:
+    """Solve [[K_ff - H, J_ul], [D, E]] [du; dl] = [r_u; r_l] with the factor of K_ff only.
+
+    H (the geometric and friction stiffness), J_ul and D touch only the contact DOFs S, so with Z = K_ff^-1 (cached
+    columns restricted to the contact-surface DOFs) and y = K_ff^-1 r_u:
+      w = du_S:  (I - Z_SS H_SS) w + Z_SS J_ul,S dl = y_S;  D_S w + E dl = r_l,
+    then du = K_ff^-1 (r_u + P_S (H_SS w - J_ul,S dl)).
+    """
+
+    def __init__(self, eng, J, nf, H):
+        self._setup(eng, J, nf, H)
+
+    def solve(self, rhs):
+        eng, nf, S = self.eng, self.nf, self.S
+        ru, rl = rhs[:nf], rhs[nf:]
+        y = eng.lu.solve(ru)
+        b = np.concatenate([y[S], rl])
+        sol = self.col * sla.lu_solve(self.lu_dense, b * self.row)
+        w, dl = sol[:len(S)], sol[len(S):]
+        extra = np.zeros(nf)
+        extra[S] = self.HS @ w - self.JS @ dl
+        return np.concatenate([eng.lu.solve(ru + extra), dl])
+
+    def _setup(self, eng, J, nf, H):
+        self.eng, self.nf = eng, nf
+        H = sp.csr_array(H)
+        H.eliminate_zeros()
+        Jul = J[:nf][:, nf:].tocsr()
+        D = J[nf:][:, :nf].tocsr()
+        E = J[nf:][:, nf:].toarray()
+        Hc = H.tocoo()
+        S = np.unique(np.concatenate([Hc.row, Hc.col, sp.coo_array(Jul).row, sp.coo_array(D).col])).astype(int)
+        Z = eng.columns(S)                                   # (|S|, |S|): K_ff^-1 restricted to S x S
+        self.S = S
+        self.HS = H[S][:, S].toarray()
+        self.JS = Jul[S].toarray()
+        DS = D[:, S].toarray()
+        ns = len(S)
+        A = np.block([[np.eye(ns) - Z @ self.HS, Z @ self.JS], [DS, E]])
+        col = np.abs(A).max(axis=0)
+        self.col = 1.0 / np.where(col > 0, col, 1.0)
+        row = np.abs(A * self.col).max(axis=1)
+        self.row = 1.0 / np.where(row > 0, row, 1.0)
+        try:
+            self.lu_dense = sla.lu_factor((A * self.col) * self.row[:, None], check_finite=True)
+        except (sla.LinAlgError, ValueError) as exc:
+            raise ValueError("singular large-sliding Newton system: redundant contact constraints") from exc
+        if np.any(np.abs(np.diag(self.lu_dense[0])) == 0):
+            raise ValueError("singular large-sliding Newton system: redundant contact constraints")
 
 
 def _absmax(A, axis):
@@ -1782,7 +1994,7 @@ def _large_history(eng, history):
 
 
 def _large_step_result(eng, d, u, f, reaction, contact_force, lam_n, geo, live, active, stick, history, residuals,
-                       lengths, topo_changes, iterations, floor, friction):
+                       lengths, topo_changes, iterations, floor, at_floor, frozen_steps, friction):
     surfaces = []
     for pk, pr in enumerate(eng.pairs):
         a, b = eng.starts[pk], eng.starts[pk + 1]
@@ -1825,7 +2037,7 @@ def _large_step_result(eng, d, u, f, reaction, contact_force, lam_n, geo, live, 
     common = (tuple(disp), tuple(strain), tuple(stress), tuple(applied), tuple(react), tuple(cforce),
               tuple(surfaces))
     tail = (iterations, comp, tuple(float(v) for v in residuals), tuple(float(v) for v in lengths),
-            tuple(bool(v) for v in topo_changes), float(floor))
+            tuple(bool(v) for v in topo_changes), float(floor), bool(at_floor), int(frozen_steps))
     if friction is None:
         hist = tuple(tuple(per[0] for per in step) for step in hist)
         return LargeSlidingContactStep3DResult(*common, hist, *tail)
