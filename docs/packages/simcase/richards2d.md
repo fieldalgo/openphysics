@@ -133,17 +133,20 @@ name and the steps).
 or head table is read at each step's end. A storm of 60 mm/h for one hour on a loam of `K_s` 10.4 mm/h ran off
 19.2 mm on fine steps (an independent solver 20.3 mm) and 0.0 mm on daily or 6 h steps, with nothing said. Before the
 solve the document now raises:
-- `W-RICHARDS-STEP-PEAK` at a rain or inward-flux table (top level or atmospheric) whose largest value inside a step
-  is above 2 times the step's mean and above the saturated conductivity of the soil at the name (rain times its
-  largest projection on the name);
+- `W-RICHARDS-STEP-PEAK` at a rain or inward-flux table (top level or atmospheric) whose part above the saturated
+  conductivity `K` of the soil at the name that the steps' means hide is more than 1 % of the table's total:
+  `H = Σ_k [∫ max(f R − K, 0) dt − Δt max(f R̄_k − K, 0)] > 0.01 ∫ f R dt`, `f` the name's largest rain projection
+  (1 for a flux), the integral exact for the table (registered after the re-check, before the code; it replaced a
+  rule of 2 times the step's mean, which missed 20 mm/h for 13 h in a daily step, 0.0 against 64.5 mm of runoff,
+  and warned the same rain on hourly steps, whose hidden part is 0.02 mm);
 - `W-RICHARDS-STEP-PEAK` at a water-level or head table that goes beyond both its step-end values inside a step by
   more than 0.1 of the table's range (a level that rises and falls back inside a step was lost: an inflow of
   3.6e-12 m² against 0.108 m² on the review's case);
 - `W-RICHARDS-SIGN-CHANGE` at an atmospheric name whose `R − E` takes both signs over a step with a table time
   inside it.
 
-Each names the steps, the peak and the mean (or the excursion), and the table's times inside those steps as the study
-times to add; the study's times are the document's and are not changed. Both are late warnings: `--strict` exits 3
+Each names the hidden amount and its share (or the excursion), the step that hides most with its peak and mean, and
+the table's times inside those steps as the study times to add; the study's times are the document's and are not changed. Both are late warnings: `--strict` exits 3
 unless `accept` names them with a reason. An evaporation table is not judged this way.
 
 **The evaporation limit and the mesh** (post hoc, review). Where evaporation is held at the critical head, the
@@ -175,6 +178,15 @@ critical head gets the estimate, its bound (1.76 times it) and the bound against
 `I-RICHARDS-EVAPORATION-RESOLUTION` with the size. The warning can come where the true excess is smaller (loam at
 `h_crit` −10 m on 0.01 m elements: +6 %, bound 24 %); the amount is never corrected. `resolution_check` compares the
 evaporated amount on the refined run. A steady run is not judged this way.
+
+That rule starts only where a surface node reaches the critical head; on a thick surface element it often never does
+while a resolved surface would be limited (the re-check: 12.0 mm against 7.5 mm on 0.2 m elements, no node
+limited). Registered after the re-check, before the code: at each step that a node ends in the flux state with an
+evaporation demand `E` (per area of the surface), `Z = ∫_{h_crit}^{h} dh / (γ + E/K(h))` is the height over which a
+steady upward flux `E` takes the node's head `h` to `h_crit` (`γ` the gravity component along the surface's normal;
+64-point Gauss–Legendre in `log |h|`, within 7.6e-7 of 128 points). Where `Z` is less than half the element height
+`d`, a resolved surface would be at its limit within the element: that node-step's evaporation `l E Δt` is at risk.
+The warning takes the at-risk amount and the bound above together against the amount less both.
 
 **A water level** is the elevation of a free water surface along `−gravity_direction` from the coordinate origin, in
 `m` or `cm`, a constant or (transient) a table read at the end of each step. The name's nodes at or below it are held at
@@ -443,6 +455,15 @@ thread; the review's cases are 1 m loam columns from −1 m with free drainage, 
 | AK15 | the review's evaporation case (B3), daily steps (the rule was measured on hourly ones): 0.1, 0.05, 0.02, 0.01 and 0.0025 m elements | the warning on the first four, the info on the last; true / estimate in the rule's range | holds: true / estimate 1.05 (0.1 m) and 1.53 (0.0025 m) |
 | AK16 | a level of 0.3 m on a column from −1 m (F3); the same from a water table at 0.3 m | `I-RICHARDS-LEVEL-START` at the level, up to 1.3 m; none | holds |
 
+**Re-check gates** (registered before the code in the lab study `openphysics-simcase-richards2d`,
+`review-atmospheric-recheck.md`; the cases are `tests/simcase/richards2d_recheck_cases.py`, their references
+`richards2d_recheck_references.json`, recomputed by the slow `test_richards2d_recheck_references.py`):
+
+| Gate | Cases | Criteria | Measured |
+|---|---|---|---|
+| AK17 | C1–C9: the storm, 20 mm/h for 13 h on daily and hourly steps, 30 mm/h for 30 min and two 10 min bursts in 6 h steps, 14 mm/h on the 45° hill, a forced 50 mm/h pulse, sand over loam and loam over clay loam | (a) each case whose runoff differs from 6 min steps by more than 1 % of the rain (or whose ponding warning differs) is warned; (b) the hourly case is silent | (b) holds (error 0.33 %). (a) holds on C1, C2, C7 (errors 53 % and 40 %, the ponding warning); **registered, not met** on C6 and C9: errors 14.5 % and 15.4 %, silent (a body that fills during the step takes less than `K_s`, which no table part hides; C9 was predicted). C4 and C5 are warned with no runoff even on fine steps (the early infiltration capacity is above `K_s`) |
+| AK18 | E1–E9: the review's soil on 0.2 and 0.1 m elements, sandy loam, the review's soil on 0.01 m, loam over a water table, silt loam, clay loam, sand over loam and loam over sand | (a) each case whose evaporated amount is more than 10 % above the reference is warned; (b) at most two warnings on cases within 2 % | holds: errors +60 %, +28 % (both meshes), +235 %, +22 % (0.01 m), +103 % and +1674 % all warned; one false warning (silt loam from −0.3 m, error 0, at risk 28 %); the water table and loam over sand silent or the info |
+
 **Fault injections** (each in a scratch copy of the kind):
 
 | Id | Fault | Must fail | Result |
@@ -474,5 +495,6 @@ and projected onto each edge, the evaporation potential per area of the surface;
 potential with a fixed limiting head (no vapour flow, heat or humidity-driven limit); ponding, limiting and exit points
 are node by node and mesh dependent; a potential that changes sign inside a step is seen through its mean only
 (warned); the evaporated amount at the critical head is first order in the surface elements' height (estimated and
-warned, not corrected); an evaporation table's peaks inside a step are not judged. A water level is a signed
+warned, not corrected); an evaporation table's peaks inside a step are not judged; a rain below the surface soil's
+`K_s` on a body that fills, or over a less permeable layer, is not judged by the step rule (AK17, C6 and C9). A water level is a signed
 elevation along −gravity from the coordinate origin.
