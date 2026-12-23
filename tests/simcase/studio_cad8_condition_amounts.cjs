@@ -34,3 +34,22 @@ test('nothing to say: no amounts, none differing, or a run that answered none',(
  const r={};assert.equal(A.amountsOf(r),undefined);A.keepAmounts(r,null);assert.equal(A.amountsOf(r),null);
  A.keepAmounts(r,amounts);assert.equal(A.amountsOf(r),amounts);
 });
+
+test('more than asked: a hole meshed inside its circle leaves a larger face or body, and the line says so',()=>{
+ // a ring whose hole is meshed as a polygon inside the circle: its face gains area
+ const more={conditions:{
+  bc5:{quantity:'heat_w',asked:10,applied:11.4,differs:true},
+  bc6:{quantity:'area_mm2',asked:250,applied:285,differs:true},
+  bc7:{quantity:'force_n',asked:100,applied:102.5,differs:true}},
+  bodies:{body3:{quantity:'heat_w',asked:2,applied:2.05,differs:true}}};
+ const lines=Object.fromEntries(A.amountLines(more,doc).map(l=>[l.id,l]));
+ assert.equal(lines.bc5.en,'bc5 (heat flux): 11.4 W went in, more than the 10.0 W asked: a hole\'s round edge is meshed as a polygon inside the circle, so the face around it is larger.');
+ assert.equal(lines.bc5.ko,'bc5(열유속): 10.0 W보다 많은 11.4 W가 들어감: 구멍의 둥근 변이 원 안쪽의 다각형으로 메시되어 그 둘레의 면이 넓어짐.');
+ assert.equal(lines.bc6.en,'bc6 (convection): its faces are meshed with 285 mm², more than the 250 mm² they have: a hole\'s round edge is meshed as a polygon inside the circle, so the face around it is larger, so it moves that much more heat.');
+ assert.match(lines.bc6.ko,/^bc6\(대류\): 면의 250 mm²보다 많은 285 mm²가 메시됨: .* 그만큼 열을 더 옮깁니다\.$/);
+ assert.equal(lines.bc7.en,'bc7 (pressure): 102.5 N pushes on the mesh, more than the 100 N asked: a hole\'s round edge is meshed as a polygon inside the circle, so the face around it is larger.');
+ assert.equal(lines.body3.en,'body3 (heat source): 2.05 W is generated, more than the 2.00 W asked: its holes are meshed as polygons inside their circles, so the meshed volume is larger.');
+ assert.match(lines.body3.ko,/^body3\(열원\): 2\.00 W보다 많은 2\.05 W가 발생함: /);
+ // no line says "of the" or "only" when more went in
+ for(const l of Object.values(lines))assert.doesNotMatch(l.en,/ of the |less|smaller/,l.id);
+});
