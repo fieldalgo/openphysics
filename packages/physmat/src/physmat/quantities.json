@@ -892,28 +892,6 @@
    "places": ["api"],
    "description": {"en": "Mass flux through a surface: mass per unit area and time, rho times the normal speed (an inflow boundary's given flux into the domain).", "ko": "면을 지나는 질량 유속: 단위 넓이·시간당 질량, rho와 법선 속력의 곱(유입 경계에서 영역 안으로 주는 유속)."}
   },
-  "sutherland_temperature": {
-   "dimension": {"Theta": 1},
-   "unit": "K",
-   "menu": ["K"],
-   "kind": "difference",
-   "rank": ["scalar"],
-   "domain": {"min_exclusive": "0"},
-   "band": null,
-   "places": ["api"],
-   "description": {"en": "Sutherland's constant S of the viscosity law mu = mu_ref (T/T_ref)^(3/2) (T_ref + S)/(T + S).", "ko": "점성 법칙 mu = mu_ref (T/T_ref)^(3/2) (T_ref + S)/(T + S)의 Sutherland 상수 S."}
-  },
-  "prandtl_number": {
-   "dimension": {},
-   "unit": "1",
-   "menu": ["1"],
-   "kind": "ordinary",
-   "rank": ["scalar"],
-   "domain": {"min_exclusive": "0"},
-   "band": null,
-   "places": ["api"],
-   "description": {"en": "Prandtl number c_p mu / k of a fluid.", "ko": "유체의 Prandtl 수 c_p mu / k."}
-  },
   "translation": {
    "dimension": {"L": 1},
    "unit": "m",
