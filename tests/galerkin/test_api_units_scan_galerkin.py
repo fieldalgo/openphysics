@@ -1599,6 +1599,26 @@ def _fluid_boundary_force():
                                       dynamic_viscosity=1.0)
 
 
+def _fsi3d_steady():
+    from galerkin.fsi3d import solve_fsi_steady_3d
+    from fsi3d_cases import small_channel, small_channel_conditions
+    return solve_fsi_steady_3d, dict(
+        mesh=small_channel(), mass_density=1000.0, dynamic_viscosity=1.0,
+        prescribed_velocity=small_channel_conditions(), youngs_modulus=1.4e6, poisson_ratio=0.4,
+        prescribed_displacement={"wall": (0.0, 0.0, 0.0)}, traction={"outflow": (0.0, 0.0, 0.0)},
+        relative_tolerance=1e-6)
+
+
+def _fluid_boundary_force_3d():
+    from galerkin.fsi3d import fluid_boundary_force_3d, region_submesh_3d
+    from galerkin.navier_stokes3d import solve_navier_stokes_3d
+    from fsi3d_cases import small_channel, small_channel_conditions
+    fluid, _map = region_submesh_3d(small_channel(), "fluid")
+    flow = solve_navier_stokes_3d(fluid, mass_density=1000.0, dynamic_viscosity=1.0,
+                                  prescribed_velocity=dict(small_channel_conditions(), interface=(0.0, 0.0, 0.0)))
+    return fluid_boundary_force_3d, dict(result=flow, tags="interface", mass_density=1000.0, dynamic_viscosity=1.0)
+
+
 def _rans_spalart_allmaras():
     from galerkin.rans import solve_rans_spalart_allmaras_2d
     from stokes_cases import box_mesh
@@ -2782,6 +2802,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.fsi:solve_st_venant_kirchhoff_dynamic_2d": _st_venant_kirchhoff_dynamic,
                 "galerkin.fsi:fluid_boundary_force_history": _fluid_boundary_force_history,
                 "galerkin.fsi:fluid_boundary_force": _fluid_boundary_force,
+                # steady 3D FSI (2026-12-23)
+                "galerkin.fsi3d:solve_fsi_steady_3d": _fsi3d_steady,
+                "galerkin.fsi3d:fluid_boundary_force_3d": _fluid_boundary_force_3d,
                 # transient 2D FSI (2026-12-22)
                 "galerkin.fsi:solve_transient_fsi_2d": _fsi_transient,
                 # 3D Navier–Stokes (2026-12-15)

@@ -35,7 +35,7 @@ from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
 __all__ = ["HyperelasticConvergenceError", "MooneyRivlin", "NeoHookean", "NeoHookean3DResult", "Ogden",
-           "StVenantKirchhoff", "solve_hyperelastic_3d", "solve_neo_hookean_3d", "st_venant_kirchhoff_stress"]
+           "StVenantKirchhoff", "solve_hyperelastic_3d", "solve_neo_hookean_3d"]
 
 # The positive four-point degree-two rule of the quadratic elastic solver: barycentric points, equal weights.
 _GAUSS2 = (1 - 1 / np.sqrt(5)) / 4 + np.eye(4) / np.sqrt(5)
@@ -623,6 +623,7 @@ def solve_neo_hookean_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_disp
 def _nodal_load(mesh, force):
     """The (N, 3) dead load of ``force`` {node: (f_x, f_y, f_z)} in N, at nodes of the mesh (vertices, and edge
     midpoints of a QuadraticMesh3D): consistent nodal forces."""
+    refuse_text("force", force)
     if not isinstance(force, Mapping):
         raise ValueError("force must map node IDs to Cartesian force vectors in N")
     load = np.zeros((mesh.num_nodes, 3))

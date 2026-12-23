@@ -493,7 +493,7 @@ def _prepare(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youn
     """The checks and set-up of ``solve_fsi_steady_3d``: (_Problem, (tolerance, limit, coupling))."""
     for name, value in (("prescribed_velocity", prescribed_velocity), ("prescribed_displacement", prescribed_displacement),
                         ("fluid_region", fluid_region), ("solid_region", solid_region), ("traction", traction)):
-        if not isinstance(value, str):
+        if not (name.endswith("_region") and isinstance(value, str)):
             refuse_text(name, value)
     if not isinstance(mesh, Mesh3D):
         raise ValueError("mesh must be a galerkin.Mesh3D with a fluid and a solid region")

@@ -29,6 +29,7 @@
       "galerkin.non_newtonian",
       "galerkin.rans",
       "galerkin.fsi",
+      "galerkin.fsi3d",
       "galerkin.navier_stokes3d",
       "galerkin.transient_navier_stokes3d",
       "galerkin.conjugate_heat3d",
