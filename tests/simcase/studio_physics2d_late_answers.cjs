@@ -138,4 +138,6 @@ test('T8: opening another document clears the old failure text and the time inde
  view.open(docB());await tick();
  assert.equal(view.status(),'');
  assert.equal(view.instant(),null);
+ view.showInstant(1);view.open(docB());await tick();   // the same text again (a session saved and opened): kept
+ assert.equal(view.instant(),1);
 });
