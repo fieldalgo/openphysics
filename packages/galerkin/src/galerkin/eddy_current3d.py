@@ -275,7 +275,7 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
         S = (S - C).tocsr()
         cot = gauge.cotree_edges
         rhs = rhs_full[cot] - S[cot][:, gauge.wall_edges] @ a[gauge.wall_edges]
-        lu = spla.splu(S[cot][:, cot].tocsc(), permc_spec="COLAMD")
+        lu = spla.splu(S[cot][:, cot].tocsc(), permc_spec=MOTION_ORDERING)
         a[cot] = lu.solve(rhs)
         if not np.all(np.isfinite(a)):
             raise ValueError("the cotree block is singular: the domain is not topologically trivial")
@@ -323,6 +323,10 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
                                H, vstr, bw, rdc, compat, info, **extra)
 
 
+#: SuperLU column ordering of the moving (not symmetric) systems
+MOTION_ORDERING = "COLAMD"
+
+
 def _components(mesh, mask):
     """Connected components (by shared nodes) of the tetrahedra in ``mask``: node -> component id (-1 outside)."""
     from scipy.sparse.csgraph import connected_components
@@ -360,7 +364,7 @@ def _solve_steady(space, gauge, K, C, sigma, a, rhs_full, wall_nodes, moving):
     bottom = sp.hstack([D[free_phi][:, cot], -L[free_phi][:, free_phi]])
     M = sp.vstack([top, bottom]).tocsc()
     rhs = np.vstack([rhs_full[cot] - A[cot][:, wl] @ a[wl], -(D[free_phi][:, wl] @ a[wl])])
-    lu = spla.splu(M, permc_spec="COLAMD")
+    lu = spla.splu(M, permc_spec=MOTION_ORDERING)
     sol = lu.solve(rhs.real) + (1j * lu.solve(rhs.imag) if np.any(rhs.imag) else 0.0)
     if not np.all(np.isfinite(sol)):
         raise ValueError("the steady A-phi system is singular: the domain is not topologically trivial")
