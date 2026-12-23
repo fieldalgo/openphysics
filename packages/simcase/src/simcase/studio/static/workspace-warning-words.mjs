@@ -17,6 +17,7 @@ export const KOREAN=Object.freeze({
  "W-FILTER-RADIUS":"위상 최적화의 밀도 필터가 이웃 요소에 거의 닿지 않음.",
  "W-GAUGE-ATMOSPHERIC":"게이지 압력이 대기압에 가까움.",
  "W-GEOMETRY-SCALE":"형상 축척이 이상해 보임.",
+ "W-ITERATION-LIMIT":"최적화가 수렴하기 전에 반복 한도에서 멈춤. 결과는 최적해가 아님.",
  "W-LAMINAR-LIMIT":"관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음.",
  "W-LIBRARY-RATIO":"재정의 값이 라이브러리 기준과 크게 다르거나 뒤바뀐 듯함.",
  "W-MAGNITUDE":"값이 물리량의 타당 범위를 벗어남.",

@@ -2425,7 +2425,8 @@ This section describes the page with the flow adapter: the two document types of
 - **Run.** The check gives an estimated Reynolds number ρ U L / μ (U the largest prescribed speed, L the domain's
   smallest extent), the estimated number of triangles (4 A / h²) and an estimated solve time, each labelled as an
   estimate; nothing is refused for them. The run meshes and solves in a child process: **Cancel** ends it, and no
-  result is kept. After meshing, a mesh above 40,000 triangles is refused before the solve, with its count. A
+  result is kept. A run belongs to the document it was started from: opening another document cancels it, and neither
+  its result nor its refusal reaches the new document. A run that ended with warnings is announced as such. After meshing, a mesh above 40,000 triangles is refused before the solve, with its count. A
   Navier–Stokes iteration that does not converge is refused in the engine's words (its steps and last residual);
   no field is drawn for it.
 - **Results.** **Colour by** offers |u|, the two velocity components and the pressure (with its gauge), drawn in the
@@ -2496,7 +2497,8 @@ document**, **Open example** or **Problem types** (which opens the first example
   The view shows the mesh of the full cell coloured by region; **Mesh** turns its lines off. The table is the effective
   tensor, rows and columns in the order it names. **Colour by** also offers the microscopic fields of each unit case: the
   stress for ε_xx = 1, ε_yy = 1 and γ_xy = 1, or the heat flux and the periodic part of the temperature for 1 K/m along x and y.
-- **Warnings.** Every warning of the document and of the run is listed above the field with its code and place, and the
+- **Warnings.** The shipped example stops at its limit of 60 updates and says so (`W-ITERATION-LIMIT`); with a limit of
+  200 it converges after 184. Every warning of the document and of the run is listed above the field with its code and place, and the
   reason if the document accepts it.
 
 The page has no progress of a running optimization, no 3D cells and no export of a design as a shape.
