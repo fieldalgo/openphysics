@@ -163,6 +163,19 @@ def test_a_regular_prism_rotates_about_its_axis_and_a_box_does_not():
         check_motion(box, [Rotation("body", (0.5, 0.5, 0.0), (0, 0, 1), 30.0)], _sigma(box))
 
 
+def test_a_cube_does_not_rotate_about_its_axis():
+    cube = box_with(lambda c: np.all(np.abs(c - 0.5) < 0.25, axis=1), n=8)
+    with pytest.raises(ValueError, match="body of revolution about the axis"):
+        check_motion(cube, [Rotation("body", (0.5, 0.5, 0.5), (0, 0, 1), 10.0)], _sigma(cube))
+
+
+def test_a_sliding_contact_is_refused():
+    mesh = box_with(lambda c: (c[:, 2] > 1 / 3) & (c[:, 2] < 2 / 3))
+    sigma = np.where(centroids(mesh)[:, 2] < 2 / 3, 1e6, 0.0)       # a conductor at rest under the plate
+    with pytest.raises(ValueError, match="sliding contact"):
+        check_motion(mesh, [Translation("body", (1.0, 0.0, 0.0))], sigma)
+
+
 @pytest.mark.parametrize("motion, error, match", [
     (Translation("body", (1, 0, 0)), TypeError, "a sequence"),
     (["body"], TypeError, r"motion\[0\] must be a Translation or a Rotation"),
