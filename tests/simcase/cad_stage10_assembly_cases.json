@@ -1,0 +1,777 @@
+{
+ "format": "simcase-cases",
+ "version": 1,
+ "registered": "2026-12-23 (draft, before the build)",
+ "registered_against": "contract v16 section 4.2 draft on claude/cad10-step-assembly-draft 1aa127eb36",
+ "about": "STEP assemblies read as assembly documents. Fixtures are written by studies/cad_assembly_step_fixtures.py; expected placements are the construction's own transforms composed by explicit matrices, independent of any reader.",
+ "status": "draft",
+ "cases": [
+  {
+   "id": "IA1",
+   "title": "Two levels: a rotated sub-assembly placing one part twice, beside a second part",
+   "contract": "v16 section 4.2 (draft 1aa127eb36), section 12 IA1",
+   "file": "stage10/ia1_two_levels.step",
+   "sha256": "89ec19f6e5d57ea19df3bd1fc14008c97371e5835727df534cf54579f4384c44",
+   "bytes": 16135,
+   "construction": "root ia1 places sub-assembly pin-pair turned +90 degrees about x (AXIS2_PLACEMENT_3D z (0,-1,0), x (1,0,0)) and moved by (60,0,0); pin-pair places part pin (4 x 6 x 12 mm) at (0,0,0) and (0,25,0); root places part block (30 x 20 x 10 mm) at (0,0,40)",
+   "expect": {
+    "part_definitions": [
+     "pin",
+     "block"
+    ],
+    "instances": 3,
+    "occurrences": [
+     {
+      "path": [
+       0,
+       0,
+       0
+      ],
+      "product": "pin",
+      "usage": "pin_a",
+      "root": false,
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        -1.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ]
+      ],
+      "translation_mm": [
+       60.0,
+       0.0,
+       0.0
+      ],
+      "placed_bbox_mm": [
+       60.0,
+       -12.0,
+       0.0,
+       64.0,
+       0.0,
+       6.0
+      ]
+     },
+     {
+      "path": [
+       0,
+       0,
+       1
+      ],
+      "product": "pin",
+      "usage": "pin_b",
+      "root": false,
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        -1.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ]
+      ],
+      "translation_mm": [
+       60.0,
+       0.0,
+       25.0
+      ],
+      "placed_bbox_mm": [
+       60.0,
+       -12.0,
+       25.0,
+       64.0,
+       0.0,
+       31.0
+      ]
+     },
+     {
+      "path": [
+       0,
+       1
+      ],
+      "product": "block",
+      "usage": "block_1",
+      "root": false,
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ],
+      "translation_mm": [
+       0.0,
+       0.0,
+       40.0
+      ],
+      "placed_bbox_mm": [
+       0.0,
+       0.0,
+       40.0,
+       30.0,
+       20.0,
+       50.0
+      ]
+     }
+    ],
+    "tolerance": {
+     "translation": "1e-9 of the model size",
+     "rotation_entry": 1e-12,
+     "bbox": "1e-9 of the model size"
+    },
+    "part_definition_bbox_mm": {
+     "pin": [
+      0,
+      0,
+      0,
+      4,
+      6,
+      12
+     ],
+     "block": [
+      0,
+      0,
+      0,
+      30,
+      20,
+      10
+     ]
+    },
+    "placement_written": "rotation {axis (1,0,0), angle 90} exactly (a multiple of 90 degrees about x)"
+   }
+  },
+  {
+   "id": "IA2",
+   "title": "One part placed three times: 90 degrees about z, 180 about x, 120 about (1,1,1)",
+   "contract": "section 12 IA2",
+   "file": "stage10/ia2_three_turns.step",
+   "sha256": "232011eb107a2ac90db4c8e6af99068c04ba76bef6f60b1d5a63b2d60bac8429",
+   "bytes": 8873,
+   "construction": "part key (10 x 4 x 2 mm) placed by z (0,0,1) x (0,1,0); by z (0,0,-1) x (1,0,0) at (40,0,0); by z (1,0,0) x (0,1,0) at (0,40,0)",
+   "expect": {
+    "part_definitions": [
+     "key"
+    ],
+    "imports_in_key": 1,
+    "instances": 3,
+    "occurrences": [
+     {
+      "path": [
+       0,
+       0
+      ],
+      "product": "key",
+      "usage": "about_z",
+      "root": false,
+      "rotation_matrix": [
+       [
+        0.0,
+        -1.0,
+        0.0
+       ],
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ],
+      "translation_mm": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "placed_bbox_mm": [
+       -4.0,
+       0.0,
+       0.0,
+       0.0,
+       10.0,
+       2.0
+      ]
+     },
+     {
+      "path": [
+       0,
+       1
+      ],
+      "product": "key",
+      "usage": "about_x",
+      "root": false,
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        -1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        -1.0
+       ]
+      ],
+      "translation_mm": [
+       40.0,
+       0.0,
+       0.0
+      ],
+      "placed_bbox_mm": [
+       40.0,
+       -4.0,
+       -2.0,
+       50.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "path": [
+       0,
+       2
+      ],
+      "product": "key",
+      "usage": "about_111",
+      "root": false,
+      "rotation_matrix": [
+       [
+        0.0,
+        0.0,
+        1.0
+       ],
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ]
+      ],
+      "translation_mm": [
+       0.0,
+       40.0,
+       0.0
+      ],
+      "placed_bbox_mm": [
+       0.0,
+       40.0,
+       0.0,
+       2.0,
+       50.0,
+       4.0
+      ]
+     }
+    ],
+    "placement_written": [
+     {
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "angle": 90
+     },
+     {
+      "axis": [
+       1,
+       0,
+       0
+      ],
+      "angle": 180
+     },
+     {
+      "axis": [
+       0.5773502691896258,
+       0.5773502691896258,
+       0.5773502691896258
+      ],
+      "angle": 120,
+      "within": 1e-12
+     }
+    ]
+   }
+  },
+  {
+   "id": "IA3",
+   "title": "A mirrored placement is refused (determinant -1)",
+   "contract": "section 12 IA3",
+   "fixture": "pending: AXIS2_PLACEMENT_3D cannot express a mirror; the encoding (a CARTESIAN_TRANSFORMATION_OPERATOR_3D in the REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION, and which axis convention the reader applies) is A's to fix before the file is written",
+   "expect": {
+    "code": "CAD_IMPORT",
+    "reason": "placement",
+    "params": {
+     "determinant": -1.0,
+     "scale": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "part_import_beside": "unchanged"
+   }
+  },
+  {
+   "id": "IA4",
+   "title": "A scaled placement is refused (a column of length 2)",
+   "contract": "section 12 IA4",
+   "fixture": "pending, as IA3 (operator scale 2)",
+   "expect": {
+    "code": "CAD_IMPORT",
+    "reason": "placement",
+    "params": {
+     "determinant": 8.0,
+     "scale": [
+      2.0,
+      2.0,
+      2.0
+     ]
+    },
+    "part_import_beside": "unchanged"
+   }
+  },
+  {
+   "id": "IA5",
+   "title": "Over the limits: 65 instances, 33 part definitions",
+   "contract": "section 12 IA5",
+   "fixtures": [
+    {
+     "file": "stage10/ia5_65_instances.step",
+     "sha256": "5874784d379269a74a63b2f763db4dd49e5c00054352901c192b897a79570b98",
+     "bytes": 41198
+    },
+    {
+     "file": "stage10/ia5_33_parts.step",
+     "sha256": "f43f0ea7194754fdcbe4634563a639eaa05d3102b7bb01f16a75388ad0c6295a",
+     "bytes": 231418
+    }
+   ],
+   "expect": [
+    {
+     "file": "stage10/ia5_65_instances.step",
+     "code": "CAD_IMPORT",
+     "reason": "assembly_size",
+     "params": {
+      "instances": 65,
+      "instance_limit": 64,
+      "part_definitions": 1,
+      "part_definition_limit": 32
+     },
+     "before_any_part_is_read": true
+    },
+    {
+     "file": "stage10/ia5_33_parts.step",
+     "code": "CAD_IMPORT",
+     "reason": "assembly_size",
+     "params": {
+      "instances": 33,
+      "instance_limit": 64,
+      "part_definitions": 33,
+      "part_definition_limit": 32
+     },
+     "before_any_part_is_read": true
+    }
+   ]
+  },
+  {
+   "id": "IA6",
+   "title": "Names and colours",
+   "contract": "section 12 IA6",
+   "file": "stage10/ia6_names_colours.step",
+   "sha256": "9a5b0ef1168e0febe8842aa2b0ae90e82925d3c02f11aa0500db8841f9af6557",
+   "bytes": 15991,
+   "construction": "part plain placed with a usage name of 81 characters (79 'a', U+AC00, 'b') and with an empty usage name; part tag coloured (0.2, 0.4, 0.6) placed twice",
+   "expect": {
+    "instance_names": [
+     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa가",
+     "plain",
+     "tag_1",
+     "tag_2"
+    ],
+    "note_name_2": "an empty usage name: section 4.2.1 names the occurrence after the product (plain); the part definition's name followed by ' 1' only where that too would be empty",
+    "appearance": {
+     "tag_1": [
+      0.2,
+      0.4,
+      0.6
+     ],
+     "tag_2": [
+      0.2,
+      0.4,
+      0.6
+     ]
+    },
+    "occurrences": [
+     {
+      "path": [
+       0,
+       0
+      ],
+      "product": "plain",
+      "usage": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\X2\\AC00\\X0\\b",
+      "root": false,
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ],
+      "translation_mm": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "placed_bbox_mm": [
+       0.0,
+       0.0,
+       0.0,
+       5.0,
+       5.0,
+       5.0
+      ]
+     },
+     {
+      "path": [
+       0,
+       1
+      ],
+      "product": "plain",
+      "usage": "",
+      "root": false,
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ],
+      "translation_mm": [
+       20.0,
+       0.0,
+       0.0
+      ],
+      "placed_bbox_mm": [
+       20.0,
+       0.0,
+       0.0,
+       25.0,
+       5.0,
+       5.0
+      ]
+     },
+     {
+      "path": [
+       0,
+       2
+      ],
+      "product": "tag",
+      "usage": "tag_1",
+      "root": false,
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ],
+      "translation_mm": [
+       0.0,
+       20.0,
+       0.0
+      ],
+      "placed_bbox_mm": [
+       0.0,
+       20.0,
+       0.0,
+       8.0,
+       28.0,
+       1.0
+      ]
+     },
+     {
+      "path": [
+       0,
+       3
+      ],
+      "product": "tag",
+      "usage": "tag_2",
+      "root": false,
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ],
+      "translation_mm": [
+       20.0,
+       20.0,
+       0.0
+      ],
+      "placed_bbox_mm": [
+       20.0,
+       20.0,
+       0.0,
+       28.0,
+       28.0,
+       1.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "IA7",
+   "title": "A root product's own solid stays where the file draws it",
+   "contract": "section 12 IA7",
+   "file": "stage10/ia7_root_solid.step",
+   "sha256": "6aa5b2faa351c13e7b2554481eb44668b91a62c2d4af1326a0c1c44b3b1baa51",
+   "bytes": 13394,
+   "construction": "root ia7 holds a 50 x 50 x 2 base of its own and places part post (3 x 3 x 20) at (10, 10, 2)",
+   "expect": {
+    "part_definitions": [
+     "(named after the file)",
+     "post"
+    ],
+    "file_part_definition": {
+     "name": "named after the file, as Studio names an imported file (section 4.2.2)",
+     "instance_placement": {}
+    },
+    "occurrences": [
+     {
+      "path": [
+       0
+      ],
+      "product": "ia7",
+      "usage": "ia7",
+      "root": true,
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ],
+      "translation_mm": [
+       0,
+       0,
+       0
+      ],
+      "placed_bbox_mm": [
+       0.0,
+       0.0,
+       0.0,
+       50.0,
+       50.0,
+       2.0
+      ]
+     },
+     {
+      "path": [
+       0,
+       0
+      ],
+      "product": "post",
+      "usage": "post_1",
+      "root": false,
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ],
+      "translation_mm": [
+       10.0,
+       10.0,
+       2.0
+      ],
+      "placed_bbox_mm": [
+       10.0,
+       10.0,
+       2.0,
+       13.0,
+       13.0,
+       22.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "IA8",
+   "title": "The file text once",
+   "contract": "section 12 IA8",
+   "fixture": "generated at test time, not stored: IA1's file padded with unused CARTESIAN_POINT entities to 6 MiB",
+   "expect": {
+    "opens": true,
+    "file_copies_in_document": 1,
+    "limit_mib": 10
+   }
+  },
+  {
+   "id": "IA9",
+   "title": "Replacement by the same file with one occurrence removed and one product renamed",
+   "contract": "section 12 IA9",
+   "fixture": "generated at test time from IA1's construction: pin_b removed, block renamed brick",
+   "expect": {
+    "instances_kept_by_source": [
+     "pin_a",
+     "block_1"
+    ],
+    "removed_in_notice": [
+     "pin_b"
+    ],
+    "unplaced_imports_repointed": true
+   }
+  },
+  {
+   "id": "IA10",
+   "title": "An unplaced and a placed import of one solid are two cache entries and two mesh keys",
+   "contract": "section 12 IA10",
+   "fixture": "IA1's file, worker unit test",
+   "expect": {
+    "import_cache_entries": 2,
+    "mesh_keys": 2
+   }
+  },
+  {
+   "id": "PA1",
+   "title": "A public assembly: NIST AM Bench build plate",
+   "contract": "section 4.2 (no case in the draft)",
+   "fixture": {
+    "url": "https://data.nist.gov/od/ds/ark:/88434/mds2-2607/CAD_Geometry/AMB2022-01-AMMT-PlateLayoutAssy.STEP",
+    "sha256": "a434876ff9a19ce27a340011d471f14014ccc12d648a8e99a3bdcc817b11e0be",
+    "bytes": 351121,
+    "license": "U.S. Government work, not subject to copyright in the United States (17 U.S.C. 105); NIST asks for acknowledgement",
+    "stored": false
+   },
+   "expect": {
+    "part_definitions": 3,
+    "instances": 7,
+    "occurrence_counts": {
+     "AMMT_4x4x0.375_Substrate_Tapped": 1,
+     "AMB2022-01-AMMT-PartCAD": 4,
+     "AMB2022-01-AMMT-RecoaterGuideCAD": 2
+    },
+    "basis": "counted from the file's NEXT_ASSEMBLY_USAGE_OCCURRENCE graph by hand (7 usages, 3 products with solids); placements to be checked against the file's own ITEM_DEFINED_TRANSFORMATIONs composed independently when the case is wired"
+   }
+  },
+  {
+   "id": "PA2",
+   "title": "A public assembly, reference only: AS1 (STEPcode copy)",
+   "contract": "section 4.2 (no case in the draft)",
+   "fixture": {
+    "url": "https://raw.githubusercontent.com/stepcode/stepcode/master/data/ap214e3/as1-oc-214.stp",
+    "sha256": "038be659c54b16c9f3da8d7b2da7b63e3fd8879d3abe5b7826108336a7c0bae9",
+    "bytes": 433606,
+    "license": "distributed in STEPcode under its 3-clause BSD collective licence; the file itself names no licence (reference only, not a gate)",
+    "stored": false
+   },
+   "expect": {
+    "part_definitions": 5,
+    "instances": 18,
+    "depth": 4,
+    "repeated_instance_names": true
+   }
+  }
+ ]
+}
