@@ -120,7 +120,7 @@ Then the requirements (`E-KEY-MISSING` at the missing path) and the defaults bel
 | Form | Example | Where |
 |---|---|---|
 | quantity string | `"0.25 um"`, `"45 W/(m K)"` | every dimensional scalar |
-| tagged array | `{"unit": "s", "values": [0, 0.1, 0.3]}` | series (`study.time`, swept values) |
+| tagged array | `{"unit": "s", "values": [0, 0.1, 0.3]}` | series (`study.time`, swept values); the [moisture types](moisture3d.md#keys) also take `"maximum_step"` in `study.time` |
 | short list of at most 3 quantity strings | `["0 um", "0.11 um"]` | vectors (`position`, `traction`) |
 | component object | `{"x": "0 mm"}` | displacement components |
 | annotated value | `{"value": "4 J/(m^3 K)", "accept": {"W-MAGNITUDE": "manufactured solution"}}`; for a vector or an array around the whole value, `{"value": ["0 m/s^2", "-0.01 m/s^2"], "accept": {…}}` | any quantity slot |

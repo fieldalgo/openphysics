@@ -1348,7 +1348,7 @@ def validate_elasticity3d(doc) -> None:
     plan = t3._plan(doc)
     comp = doc.component
     check_materials(doc, plan, ELASTIC_KEYS, ELASTIC)
-    anisotropic3d.check_axes(doc, plan, path)
+    anisotropic3d.check_axes(doc, plan, path, expansion=False)
     if not p.get("supports"):
         _refuse(f"{path}.supports: give at least one support, such as {{\"z0\": \"fixed\"}}", f"{path}.supports",
                 "E-KEY-MISSING")
