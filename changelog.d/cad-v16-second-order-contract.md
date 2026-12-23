@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **The version 16 contract's second-order elements in structural studies.** With `element_order` 2 a `structural` or `thermo_structural` study runs on straight-sided ten-node tetrahedra, one order for both the heat and the stress of a heat-stress study. The combinations section 15.3 names are refused with `CAD_ELEMENT_ORDER`, one reason per refusal in a fixed order. Results and checks run over every node; the fields keep the linear `nodes_m` and `tetrahedra` and add `quadratic_edges`, and body stress maxima are element volume means at either order. The unknowns are known before meshing: above the engine's bound, 820,000 displacement unknowns for now, a run is refused with `CAD_MESH_LIMIT` or `CAD_RESULT_LIMIT` `unknowns`, and a solve whose iteration is not accepted with `CAD_STRUCTURE` `unsolved`. Order 2 has its own fitted memory and time coefficients. A run's summary is to give `["element_order", n]` first when the study has the key; the record adds no key. Not built yet: the ten-node VTU export, that summary pair and the order 2 counts in Studio's estimate before a run. [CAD document version 16](docs/packages/simcase/cad_document_v16.md).
+
+## 한국어
+
+- `simcase`: **버전 16 계약의 구조 스터디 2차 요소.** `element_order`가 2이면 `structural`이나 `thermo_structural` 스터디는 곧은 변의 10절점 사면체로 풀며, 열-응력 스터디의 열과 응력은 한 차수를 씁니다. 15.3절이 이름 붙인 조합은 `CAD_ELEMENT_ORDER`로 거부하며, 거부마다 정해진 순서의 이유 하나를 줍니다. 결과와 검사는 모든 절점에서 합니다. 필드는 1차의 `nodes_m`과 `tetrahedra`를 그대로 두고 `quadratic_edges`를 더하며, 바디 응력 최댓값은 두 차수 모두 요소 부피 평균입니다. 미지수는 메시 전에 압니다. 엔진의 한계(지금은 변위 미지수 820,000)를 넘으면 `CAD_MESH_LIMIT`이나 `CAD_RESULT_LIMIT` `unknowns`로, 반복이 받아들여지지 않은 풀이는 `CAD_STRUCTURE` `unsolved`로 거부합니다. 2차에는 따로 맞춘 메모리와 시간 계수가 있습니다. 스터디에 키가 있으면 실행 요약은 `["element_order", n]`을 맨 앞에 줄 예정이며, 기록은 키를 더하지 않습니다. 아직 만들지 않은 것: 10절점 VTU 내보내기, 그 요약 쌍, 실행 전 Studio 추정의 2차 개수. [CAD 문서 버전 16](packages/simcase/cad_document_v16.md).
