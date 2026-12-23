@@ -245,6 +245,14 @@ def test_no_type_takes_a_grading_without_reading_warning_or_refusing_it():
     assert set(REGION_TYPES) <= set(said) and set(said.values()) <= {0, 1}
 
 
+def test_no_other_2d_type_reads_a_grading():
+    """The types without an example too: the warning is given for each kind that does not read the key."""
+    from simcase.checks import reads_grading
+    from simcase.registry import kind_of_type, physics_types
+    flat = {t for t in physics_types() if ("2d" in t or "axisymmetric" in t) and t.partition(".")[0] != "test"}
+    assert len(flat) > 25 and {t for t in flat if reads_grading(kind_of_type(t))} == {"em.modes2d"}
+
+
 def test_a_modes_entry_reads_the_grading_for_the_document():
     data = graded(TYPES["em.modes2d+thermal.steady2d"])
     data["couplings"] = {}                                      # same_mesh refuses the grading: the heat mesh would differ
