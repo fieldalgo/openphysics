@@ -10,8 +10,8 @@ CODE = "W-P1-LOCKING"
 LEAST_RATIO = 0.9
 #: a stress below this part of E alpha dT belongs to a body that expands freely
 FREE_EXPANSION = 1e-3
-#: from this Poisson ratio on, the message names the incompressibility
-NEARLY_INCOMPRESSIBLE = 0.45
+#: from this Poisson ratio on, the estimate is too mild: the limit is stricter and the message names the incompressibility
+NEARLY_INCOMPRESSIBLE, LEAST_RATIO_THERE = 0.45, 0.95
 
 
 def thermal_stress(inputs, temperature):
@@ -33,19 +33,20 @@ def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) ->
         return
     bodies = [b for b in linear_cell_stiffness(mesh, solved.stress, plane=plane, youngs_modulus=inputs["youngs_modulus"],
                                                poisson_ratio=inputs["poisson_ratio"], displacement=solved.displacement)
-              if b.deflection_ratio < LEAST_RATIO and b.stress > FREE_EXPANSION*scale]
+              if b.deflection_ratio < (LEAST_RATIO if b.largest_poisson_ratio < NEARLY_INCOMPRESSIBLE else LEAST_RATIO_THERE) and b.stress > FREE_EXPANSION*scale]
     if not bodies:
         return
     worst = bodies[0]
     cells = "triangles" if plane else "tetrahedra"
-    short = 100*(1 - worst.deflection_ratio)
+    mild = worst.largest_poisson_ratio >= NEARLY_INCOMPRESSIBLE
+    short = f"{'at least' if mild else 'about'} {100*(1 - worst.deflection_ratio):.0f} %"
     others = "" if len(bodies) == 1 else f" ({len(bodies)} separate bodies are; this is the worst)"
-    wrong = (f"Deflections come out about {short:.0f} % too small, or the reactions to a prescribed displacement too large in the "
+    wrong = (f"Deflections come out {short} too small, or the reactions to a prescribed displacement too large in the "
              "same proportion") if scale == 0 else (
-             f"The elastic energy of the thermal stress is about {short:.0f} % off, and a bending comes out too small")
+             f"The elastic energy of the thermal stress is {short} off, and a bending comes out too small")
     said = (f"the stress jumps between neighbouring linear {cells} are large{others}: they are too stiff for this load. {wrong}. "
             f"Use {instead}, or a smaller element size, at least 8 cells through a wall that bends")
-    if worst.largest_poisson_ratio >= NEARLY_INCOMPRESSIBLE:
+    if mild:
         said += (f". The material is nearly incompressible (poisson_ratio {worst.largest_poisson_ratio:g}), where linear "
                  f"{cells} stay too stiff on much finer meshes")
     _small_strain.add(doc, CODE, where, said)

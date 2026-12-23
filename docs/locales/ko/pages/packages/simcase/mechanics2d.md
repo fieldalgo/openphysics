@@ -33,6 +33,9 @@ plot과 Studio 실행은 지원하지 않는다.
 | `traction` | 선택: `{변: ["1 MPa", "0 MPa"]}` 또는 `{변: {"unit": "MPa", "values": [1, 0]}}`. 정확히 두 성분인 전역 직교좌표 벡터이며 변을 따라 상수다(법선/접선 성분이 아님). 성분 객체는 거부한다: 빠진 성분이 자유로 읽힐 수 있다. 같은 변에서 변위가 지정된 성분의 traction은 0이어야 한다(반력에 흡수될 뿐이기 때문) |
 | `body_force_density` | 선택: `["0 N/m^3", "-77000 N/m^3"]`(메뉴 `N/m^3 kN/m^3 N/mm^3`). 없으면 체적력이 없으며 `defaults_applied`에 기록한다 |
 
+이 실행은 좌굴을 찾아내지 못합니다. 좌굴 하중을 넘었어도 거의 처지지 않은 기둥에는 경고가 없습니다([작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)).
+2차원 좌굴 형식은 없으므로 [`mechanics.buckling3d`](mechanics_buckling3d.md)의 3차원 물체를 쓰십시오.
+
 변위도 traction도 없는 변은 traction이 없으며 `physics.<name>.traction.<side>`에 `I-DEFAULT-BOUNDARY`로
 한 번 보고한다. 이름을 밝혀 거부하는 것: 직사각형의 `gauge_pressure`(traction을 쓰거나 영역 문서를 쓸 것),
 `absolute_pressure`(`E-ABSOLUTE-AS-LOAD`: 절대압은 하중이 아니다), `force`와 `force_per_depth`(점 하중 없음),

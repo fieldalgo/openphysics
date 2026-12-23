@@ -65,7 +65,7 @@ stiffest.deflection_ratio                                                   # 0.
 ## 문서에서
 
 1차 셀을 쓰는 정적 `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d` 문서는
-이어진 물체의 비율이 0.9보다 작으면 풀이 뒤에 `W-P1-LOCKING`을 냅니다. 메시지는 백분율과 함께 2차 셀이나 더 촘촘한 메시를
+이어진 물체의 비율이 0.9보다 작으면(추정이 너무 약한 푸아송비 0.45 이상에서는 0.95보다 작으면) 풀이 뒤에 `W-P1-LOCKING`을 냅니다. 메시지는 백분율과 함께 2차 셀이나 더 촘촘한 메시를
 해결책으로 알려 주고, 푸아송비가 0.45 이상이면 재료가 거의 비압축성이라는 말을 덧붙입니다. 물리 항목의
 `"accept": {"W-P1-LOCKING": "이유"}`가 이를 인정합니다. 자유롭게 팽창하는 물체(응력이 E α ΔT의 1e-3 미만), 변형 없이 움직인 물체, 10절점 사면체는
 판단하지 않습니다.

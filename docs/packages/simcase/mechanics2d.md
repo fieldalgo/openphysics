@@ -38,6 +38,10 @@ The physics entry of `mechanics.elasticity2d`:
 | `traction` | optional: `{side: ["1 MPa", "0 MPa"]}` or `{side: {"unit": "MPa", "values": [1, 0]}}`, a global Cartesian vector of exactly two entries, constant along the side (not normal/tangential). A component object is refused: a missing component would read as free. A traction component on a side whose same displacement component is prescribed must be zero; it would only be a reaction |
 | `body_force_density` | optional: `["0 N/m^3", "-77000 N/m^3"]` (menu `N/m^3 kN/m^3 N/mm^3`); absent means no body force, recorded in `defaults_applied` |
 
+The run does not detect buckling: a column above its buckling load that hardly deflects gets no warning
+([small-strain theory](mechanics_elasticity3d.md#small-strain-theory)). There is no 2D buckling type; use a 3D body of
+[`mechanics.buckling3d`](mechanics_buckling3d.md).
+
 A side with no displacement and no traction is traction free and is reported once as
 `I-DEFAULT-BOUNDARY` at `physics.<name>.traction.<side>`. Refused by name: `gauge_pressure`
 on a rectangle (give a traction, or use a region document), `absolute_pressure`
