@@ -613,6 +613,10 @@ class _TwoPhase(_ns_common.NavierStokes):
             pressure -= (self.mean @ pressure)/self.mean.sum()
         return u, pressure, 0.0, free
 
+    def _everywhere(self, estimate):
+        """``estimate`` at the free dofs, which differ from Stokes' where walls slip."""
+        return estimate
+
     def step_pressure_errors(self):
         """The estimated errors of the pressure whose residual was evaluated last, by the last solve's factors."""
         factors, out = self.factors.pop(), []
@@ -637,6 +641,7 @@ class _TwoPhase(_ns_common.NavierStokes):
         inner = slice(1, None) if self.closed else slice(None)
         self.defect = parts[0], parts[1][inner], 0.0
         self.terms = scales[0], scales[1][inner]
+        self.estimate = None
         return _flow_residual.normalized(parts, scales)
 
 
@@ -749,7 +754,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
             history = flow.M @ (2.0*velocities[-1] - 0.5*velocities[-2])/dt
             u = 2.0*velocities[-1] - velocities[-2]
         flow.earlier_speed = max(float(np.max(np.abs(v))) for v in velocities[-2:])
-        residuals = []
+        residuals, settled = [], _flow_residual.Settled(flow)
         if jacobian == "exact":
             for _ in range(_NEWTON_STEPS):
                 C = flow.oseen(u)
@@ -757,7 +762,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
                 u, pressure, multiplier, free = flow.solve_step(matrix, load + history + C @ u)
                 r = flow.residual(u, pressure, multiplier, free, coefficient, load, history)
                 residuals.append(r)
-                if r <= _TOLERANCE:
+                if r <= _TOLERANCE and settled(u):
                     break
             converged = residuals[-1] <= _TOLERANCE
         else:
@@ -773,7 +778,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
             while len(residuals) < _NEWTON_STEPS:
                 u, pressure = flow.correct(factored, u, pressure, coefficient, load, history)
                 residuals.append(flow.residual(u, pressure, 0.0, free, coefficient, load, history))
-                if residuals[-1] <= _TOLERANCE or INJECT["reused_single_solve"]:
+                if residuals[-1] <= _TOLERANCE and settled(u) or INJECT["reused_single_solve"]:
                     break
                 if residuals[-1] > 0.1*previous:          # slow contraction: a fresh Jacobian at this iterate
                     factored = flow.factor(coefficient*flow.M + flow.A + flow.oseen(u) + flow.newton_part(u))
@@ -783,6 +788,10 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
             raise TwoPhaseFlowConvergenceError(
                 f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves (normalized "
                 f"residual {residuals[-1]:.3e}); a smaller time step may help", step, residuals)
+        if not settled.usable:
+            raise TwoPhaseFlowConvergenceError(
+                f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves: "
+                f"{settled.shortfall}; a smaller time step may help", step, residuals)
         velocities.append(u)
         pressures.append(pressure)
         estimates = flow.step_pressure_errors()

@@ -137,7 +137,7 @@ not mean rounding. The estimate must also be no larger than what roundings of th
 same factors as for the [pressure](stokes.md#error-of-the-pressure). Such an answer is accepted up to `1e-4`, and refused above
 once three steps in a row have not improved it, as in [Stokes flow](stokes.md#units-and-thin-domains). An estimate that is
 larger than the rounding goes on to the limit of 25 steps (30 non-Newtonian); above `1e-4` there, the solve has not converged and says so. The 2D, axisymmetric, 3D direct and non-Newtonian steady solves do this. The
-iterative 3D solve (`solver="gmres"`) keeps no factors and stops at the residual alone, and so do the turbulent, transient and two-phase flows.
+iterative 3D solve (`solver="gmres"`) keeps no factors and stops at the residual alone, and so do the turbulent flows. The [transient](transient_navier_stokes.md#convergence-of-the-velocity-in-a-step) and two-phase flows ask at every step.
 
 | Check (registered 2026-12-23 before the measurements) | Criterion | Measured |
 |---|---|---|
