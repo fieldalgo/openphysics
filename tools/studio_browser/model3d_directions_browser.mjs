@@ -14,6 +14,7 @@
 //     solid has with these moduli are refused in the reader's words on the page.
 //  H  without Solid mechanics: the elastic values go, the conductivities and their axes stay; the heat rates and the
 //     extreme temperatures are those of the saved file, and differ once the axes are deleted.
+//  M  an orthotropic Structure whose physics is removed: a fixed temperature is refused, Materials makes the material isotropic, and then it is taken.
 //  E  every edit is one Undo step, and Redo brings it back; after a reload the recovered model is the edited one.
 // No page error and no console error. It writes report.json and screenshots to out-dir and exits non-zero on a failure.
 import {createRequire} from 'node:module';
@@ -138,6 +139,22 @@ await check('H', async () => {
   return {ok: /Orthotropic values removed/.test(notice) && /along the material axes.*turned 90° about z/.test(row) && e.type === 'thermal.steady3d' && Object.keys(e.material_axes)[0] === regions[1] &&
     Object.values(first.doc.materials).every(m => m.orthotropic === undefined) && same(rows, first.summary) && same(plain, second.summary) &&
     JSON.stringify(rows) !== JSON.stringify(plain), row, rows, plain, want: first.summary.reaction_heat_rate_by_boundary};
+});
+await check('M', async () => {
+  const doc = JSON.parse(await readFile(join(out, 'laminate.json'), 'utf8')), file = join(out, 'elastic.json');
+  doc.physics = {solid: {type: 'mechanics.elasticity3d', supports: {x0: 'fixed'}, traction: {x1: ['1 MPa', '0 MPa', '0 MPa']}}};
+  for (const m of Object.values(doc.materials)) delete m.thermal_conductivity;
+  await writeFile(file, JSON.stringify(doc));
+  await page.goto(base + '/workspace'); await page.waitForSelector('[data-template="physics2d"]');
+  await page.setInputFiles('#session-file', file); await page.waitForSelector('[data-m3-node="solid"]'); await settled();
+  await node('solid'); await page.click('[data-m3-solid="remove"]'); await settled();
+  const heat = async () => { await node('heat'); await submit('[data-m3-add-fixed]', {name: 'x0', value: '300'}); return page.evaluate(() => document.body.innerText); };
+  const words = (await heat()).match(/orthotropic is read by[^\n]*/)?.[0] ?? '', before = await label('heat');
+  await node('materials'); await put('k', 'Solid', '2'); const on = await page.isChecked('[data-m3-orthotropic]');
+  await page.click('[data-m3-orthotropic]'); await settled(); const gone = await page.$('[data-m3-orthotropic]') === null;
+  await heat();
+  await page.waitForFunction(() => { const b = document.querySelector('#m3-run'); return b && !b.disabled; }, null, {timeout: 30000});
+  return {ok: words !== '' && /not set/.test(before) && on && gone, words, before};
 });
 await check('E', async () => {
   await page.goto(base + '/workspace'); await page.waitForSelector('[data-template="physics2d"]');
