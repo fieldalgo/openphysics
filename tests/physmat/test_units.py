@@ -919,9 +919,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FATIGUE-UNBOUNDED of results.fatigue (an infinite Miner sum): 81 until then.
     # W-LAMINAR-LIMIT of flow.navier_stokes2d (a pipe or channel above the laminar range) and
     # W-PRESCRIBED-FLOW of the 2D flow kinds (the solved flow rate is off the prescribed one): 82 until then.
-    assert len(codes) == 84
+    # W-ACTUATION-EARLY-INSTABILITY, W-ACTUATION-ABOVE-LIMIT and W-ACTUATION-NEAR-LIMIT of simcase's
+    # em.electrostatic_actuation2d (the voltage an actuated electrode survives): 84 until then.
+    assert len(codes) == 87
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 25
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 28
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1596,6 +1598,10 @@ PLATE_OUTPUT_ONLY = {"moment_per_width": "N", "transverse_shear_strain": "1", "e
                      "coupling_stiffness": "N", "bending_stiffness": "N m", "transverse_shear_stiffness": "N/m"}
 
 
+# simcase's em.electrostatic_actuation2d documents: the surface displacement over the gap (a document key and a result).
+ACTUATION_MENUS = {"travel": ("1",)}
+
+
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
               PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
@@ -1628,7 +1634,7 @@ def test_r11_every_menu_equals_the_design_table():
               MOISTURE_MENUS,
               MOISTURE_OUTPUT_ONLY,
               STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY,
-              DUCT_FLOW_MENUS)
+              DUCT_FLOW_MENUS, ACTUATION_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2245,7 +2251,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # flow.navier_stokes2d reports the Reynolds number of a pipe or channel: 606 and 792 until then.
     for name in ("hydraulic_diameter", "reynolds_number"):
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 625 and len(names) == 868
+    # simcase's em.electrostatic_actuation2d documents take maximum_travel and report travel: 625 and 868 until then.
+    assert units.quantity("maximum_travel").places == ("document", "result") and units.quantity("travel").unit == "1"
+    assert len(units._ENTRIES) == 626 and len(names) == 870
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
