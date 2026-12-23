@@ -1714,14 +1714,15 @@ Refusals, in the reader, with S the path `/studies/<i>`:
   body.
 - **18.2.1 The worker's contact pairs.** A `--plc` replay with the new option `--contact-pairs` (protocol 11,
   as `--edge-points`) gives two keys more; without the option neither is written and the reply is byte for byte
-  today's. Each `contacts` entry (version 6 section 8) gains `pair_areas_mm2` right after `faces`: a list as long as
+  today's. Each `contacts` entry (version 6 section 8) gains `pair_areas_mm2` beside `faces` (the worker writes its keys in sorted order): a list as long as
   `faces`, the area in mm² of the contact between each pair of faces, integrated as `area_mm2` is, the sum of
   the areas of the pieces on that pair, the list summing to `area_mm2` within its precision; where `faces` is empty
-  (`area_mm2` `null`) it is empty too. The PLC gains `facet_pairs` right after `tags`: a list as long as `facets`,
+  (`area_mm2` `null`) it is empty too. The PLC gains `facet_pairs` beside `tags`: a list as long as `facets`,
   `null` for a facet in no contact, else the index in its contact's `faces` of the pair it lies on. Every contact
   facet lies on one pair, found by the same answer that gives `faces`; a contact facet whose pair is not among them
   is refused as a pair whose contact cannot be computed (`CAD_MESH_UNSUPPORTED` `contact`, version 6 section 8),
-  never written `null` or guessed. The server asks for the option
+  with `params.face` the face it lies on, never written `null` or guessed. A worker that answers but lacks the option is
+  refused `CAD_VERSION` `worker_feature` with `feature` `"contact_pairs"` (section 10). The server asks for the option
   for a study with `bodies` only. The keys do not change the mesh and do not enter the mesh key: the server keeps
   them beside the mesh, and carries each contact triangle's pair from its facet.
 - **Contacts with left-out bodies.** A contact between a listed and an unlisted body is a free surface for the
