@@ -69,3 +69,11 @@ test("a force balance (the contact page's, per metre of depth) reads the record'
  const line=P.balanceText({balance:{what:'force',unit:'N/m',applied:[0,0],reaction:[1.5,-2.25],imbalance:[-1.23456789e-9,3e-12]}});
  assert.equal(line,'applied (0, 0) N/m, reaction (1.5, -2.25) N/m, imbalance (-1.23457e-9, 3e-12) N/m');
 });
+
+test('S19: a power balance reads input = viscous + thermal + absorbed (+ porous), its closure and whether it balances',async()=>{
+ const P=await import(root+'workspace-physics2d.mjs');
+ const b={what:'power',unit:'W/m',input:4.7792e-5,viscous:0,thermal:0,absorbed:3.5662e-5,porous:1.21296e-5,ratio:4.7e-14,bound:1e-9};
+ assert.equal(P.balanceText({balance:b}),'input 0.000047792 W/m = viscous 0 + thermal 0 + absorbed at the impedances 0.000035662 + porous 0.0000121296 W/m; closure 4.7e-14: balances (at most 1e-9)');
+ assert.equal(P.balanceText({balance:{...b,porous:null,ratio:2e-9}}),'input 0.000047792 W/m = viscous 0 + thermal 0 + absorbed at the impedances 0.000035662 W/m; closure 2e-9, above 1e-9: it does not balance');
+ assert.equal(P.balanceText({balance:{...b,bound:undefined}}).endsWith('closure 4.7e-14'),true);
+});
