@@ -308,7 +308,7 @@ def test_v6_the_plate_converges_with_order_two():
 def test_c1_a_closed_cylinder_is_joined_and_an_almost_closed_one_refused(results):
     tube = results["shell_cylinder_buckling"]
     assert len(tube.mesh.nodes) == 9 * 32 and tube.summary()["mesh"]["closed"] is True
-    assert results["shell_modes_panel"].summary()["mesh"]["closed"] is False
+    assert "closed" not in results["shell_modes_panel"].summary()["mesh"]
     data = _load("shell_cylinder_buckling")
     data["geometry"]["domain"].update(ymin=-314.159, ymax=314.159)
     err = _refusal(data)
@@ -350,6 +350,51 @@ def test_s1_a_factor_below_one_and_a_pressure_are_said(capsys):
     _entry(data).update(type="mechanics.shell_buckling3d", gauge_pressure="20 kPa", pressure_load="fixed_direction")
     s = _solve(data).summary()
     assert s["pressure_load"] == "fixed_direction" and "3/4" in s["pressure_load_note"]
+
+
+def released():
+    """A tube pulled while both ends are clamped, whose right end is then let go (an independent review's case)."""
+    data = _load("shell_cylinder_buckling")
+    p = _entry(data)
+    del p["line_force_density"]
+    p.update(traction=["1 MPa", "0 Pa", "0 Pa"], held={"left": ["clamped"]}, mode_count=1,
+             prestress_held={"left": ["clamped"], "right": ["clamped"]})
+    return data
+
+
+def _warnings(document):
+    return [(d.code, d.path, d.acknowledged) for d in document.diagnostics if d.severity == "warning"
+            and d.code.startswith(("W-PRESTRESS", "W-LOAD"))]
+
+
+def test_w_a_hold_of_the_static_solution_that_is_released_is_said():
+    """Post hoc (an independent review): the reaction there must stay on as a load, or the factor means nothing."""
+    path = f"{TUBE}.prestress_held"
+    document = Document.from_dict(released())
+    document.validate()
+    assert _warnings(document) == [("W-PRESTRESS-SUPPORT-RELEASED", path, None)]
+    said = next(d.message for d in document.diagnostics if d.code == "W-PRESTRESS-SUPPORT-RELEASED")
+    assert "right: ux, uy, uz, rx, ry, rz" in said and "constant load" in said and "left" not in said
+    data = released()
+    _entry(data)["accept"] = {"W-PRESTRESS-SUPPORT-RELEASED": "the pull stays on"}
+    assert _warnings(Document.from_dict(data)) == [("W-PRESTRESS-SUPPORT-RELEASED", path, "the pull stays on")]
+    # fewer or the same holds say nothing
+    assert _warnings(Document.from_dict(_load("shell_cylinder_buckling"))) == []
+    assert _warnings(Document.from_dict(eighth("buckling", 4))) == []
+
+
+def test_w_an_edge_force_on_a_held_component_is_said():
+    """Post hoc (an independent review): such a force goes into the support."""
+    data = _load("shell_cylinder_buckling")
+    data["mesh"]["subdivision_count"] = [4, 12]
+    p = _entry(data)
+    p["line_force_density"]["left"] = ["5 kN/m", "0 N/m", "0 N/m"]
+    document = Document.from_dict(data)
+    assert _warnings(document) == [("W-LOAD-ON-SUPPORT", f"{TUBE}.line_force_density", None)]
+    assert "(left: ux)" in str([d.message for d in document.diagnostics])
+    del p["line_force_density"]["right"]
+    err = _refusal(data)
+    assert (err.code, err.path) == ("E-DOMAIN", TUBE) and "zero" in str(err) and "give prestress_held" in str(err)
 
 
 @pytest.mark.parametrize("unit,size", [("nm", 1), ("m", 1000)])
