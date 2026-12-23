@@ -916,6 +916,7 @@
 {"code": "E-CONTRACT", "kind": "refused", "message": "vacuum_angular_wavenumber is not read by em.modes2d in this release; give vacuum_wavelength (such as \"1.55 um\")", "pattern": "physics.*{em.modes2d}.vacuum_angular_wavenumber", "physics_kind": "em.modes2d"},
 {"forms": ["QS", "AV"], "kind": "quantity", "pattern": "physics.*{em.modes2d}.vacuum_wavelength", "physics_kind": "em.modes2d", "quantity": "vacuum_wavelength", "required": true},
 {"code": "E-CONTRACT", "kind": "refused", "message": "vacuum_wavenumber is not read by em.modes2d in this release; give vacuum_wavelength (such as \"1.55 um\")", "pattern": "physics.*{em.modes2d}.vacuum_wavenumber", "physics_kind": "em.modes2d"},
+{"kind": "accept", "pattern": "physics.*{em.moving_conductor3d}.accept", "physics_kind": "em.moving_conductor3d"},
 {"default": false, "default_reason": "an element magnetic Peclet number above 1 is refused", "kind": "bool", "pattern": "physics.*{em.moving_conductor3d}.accept_peclet", "physics_kind": "em.moving_conductor3d"},
 {"forms": ["SL"], "kind": "quantity", "pattern": "physics.*{em.moving_conductor3d}.applied_flux_density", "physics_kind": "em.moving_conductor3d", "quantity": "magnetic_flux_density"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "em.moving_conductor3d is linear; a bh_model is not taken", "pattern": "physics.*{em.moving_conductor3d}.bh_model", "physics_kind": "em.moving_conductor3d"},
