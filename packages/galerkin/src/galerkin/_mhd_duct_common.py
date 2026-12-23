@@ -17,7 +17,8 @@ from ._public import refuse_text
 from .core.checks import finite_scalar, real_array, refuse_live
 from .core.quadrature import triangle_symmetric_rule
 
-__all__ = ["DuctBoundary", "ElementFields", "duct_boundary", "sample_field", "surface_matrix", "wall_layers"]
+__all__ = ["DuctBoundary", "ElementFields", "LiquidWalls", "duct_boundary", "liquid_walls", "sample_field",
+           "surface_matrix", "wall_layers"]
 
 UNTAGGED = "(untagged)"
 #: int N_i' N_j' over an edge of length 1, for start, end, midpoint
@@ -61,9 +62,9 @@ def _table(value, name):
     return out
 
 
-def _tags(value, name):
+def _tags(value, name, what="boundary edge tags"):
     if isinstance(value, str) or not isinstance(value, (list, tuple)) or not all(isinstance(t, str) for t in value):
-        raise ValueError(f"{name} must be a tuple of boundary edge tags")
+        raise ValueError(f"{name} must be a tuple of {what}")
     return tuple(value)
 
 
@@ -247,11 +248,79 @@ class ElementFields:
         return float(np.sum(boundary.conductance/boundary.length*np.sum((ends@_EDGE_STIFFNESS)*ends, axis=1)))
 
 
-def wall_layers(mesh, boundary, points, field, viscosity, conductivity):
-    """The ``LayerCells`` of the no-slip walls; ``viscosity`` and ``conductivity`` are per triangle."""
-    rows = np.flatnonzero(boundary.no_slip)
-    owner = boundary.owner[rows]
-    b = sample_field(field, points[boundary.edges[rows, 2]])
-    return count_layers(np.asarray(mesh.nodes), np.asarray(mesh.triangles),
-                        [boundary.tags[k] for k in boundary.tag[rows]], boundary.edges[rows, :2],
-                        boundary.normal[rows], owner, b, viscosity[owner], conductivity[owner])
+@dataclass(frozen=True)
+class LiquidWalls:
+    """The edges where the liquid touches a wall, exterior or solid, seen from the liquid.
+
+    ``liquid`` (T,) bool; ``edges`` (W, 3) unknowns; ``labels`` (W,) the exterior tag or "interface with <region>";
+    ``normal`` (W, 2) out of the liquid; ``length`` (W,); ``owner`` (W,) the liquid triangle; ``still`` the
+    unknowns of the velocity that are zero.
+    """
+
+    liquid: np.ndarray
+    edges: np.ndarray
+    labels: list
+    normal: np.ndarray
+    length: np.ndarray
+    owner: np.ndarray
+    still: np.ndarray
+
+
+def _solid_triangles(mesh, solid_regions):
+    names = _tags(solid_regions, "solid_regions", "mesh region names")
+    if not names:
+        return np.zeros(len(mesh.triangles), dtype=bool)
+    if mesh.regions is None or mesh.region_names is None:
+        raise ValueError("solid_regions needs a mesh with named regions")
+    unknown = [name for name in names if name not in mesh.region_names]
+    if unknown:
+        raise ValueError(f"solid_regions: {unknown[0]!r} is not one of the mesh's regions {list(mesh.region_names)}")
+    return np.isin(mesh.regions, [k for k, name in enumerate(mesh.region_names) if name in names])
+
+
+def liquid_walls(mesh, space, points, boundary, solid_regions):
+    """Where the velocity is zero: exterior walls of the liquid and its interfaces with the solid regions."""
+    solid = _solid_triangles(mesh, solid_regions)
+    if np.all(solid):
+        raise ValueError("solid_regions covers the whole section: there is no liquid")
+    wet = np.flatnonzero(boundary.no_slip & ~solid[boundary.owner])
+    edges, normal = boundary.edges[wet], boundary.normal[wet]
+    length, owner = boundary.length[wet], boundary.owner[wet]
+    labels = [boundary.tags[k] for k in boundary.tag[wet]]
+    still = [edges.ravel()]
+    if np.any(solid):
+        cells = space.cells
+        beside = np.full(space.size, -1)
+        beside[cells[solid, 3:]] = np.flatnonzero(solid)[:, None]
+        triangle, local = np.nonzero(~solid[:, None] & (beside[cells[:, 3:]] >= 0))
+        inner = np.column_stack([cells[triangle, local], cells[triangle, (local+1) % 3], cells[triangle, 3+local]])
+        vector = points[inner[:, 1]]-points[inner[:, 0]]
+        size = np.hypot(*vector.T)
+        edges, owner = np.concatenate([edges, inner]), np.concatenate([owner, triangle])
+        normal = np.concatenate([normal, np.column_stack([vector[:, 1], -vector[:, 0]])/size[:, None]])
+        length = np.concatenate([length, size])
+        labels += [f"interface with {mesh.region_names[mesh.regions[k]]}" for k in beside[inner[:, 2]]]
+        still.append(cells[solid].ravel())
+    if not len(edges):
+        raise ValueError("velocity_symmetry covers the whole boundary: the flow has no wall")
+    return LiquidWalls(~solid, edges, labels, normal, length, owner, np.concatenate(still))
+
+
+def wall_layers(mesh, walls, points, field, viscosity, conductivity):
+    """The ``LayerCells`` of the liquid's walls; ``viscosity`` and ``conductivity`` are per triangle.
+
+    The layers and the extent along the field are those of the liquid: a line stops at a solid region.
+    """
+    triangles, nodes = np.asarray(mesh.triangles), np.asarray(mesh.nodes)
+    corners, owner = walls.edges[:, :2], walls.owner
+    if not np.all(walls.liquid):
+        kept, inverse = np.unique(triangles[walls.liquid], return_inverse=True)
+        place = np.full(len(nodes), -1)
+        place[kept] = np.arange(len(kept))
+        order = np.cumsum(walls.liquid)-1
+        nodes, triangles = nodes[kept], inverse.reshape(-1, 3)
+        corners, owner = place[corners], order[owner]
+        viscosity, conductivity = viscosity[walls.liquid], conductivity[walls.liquid]
+    b = sample_field(field, points[walls.edges[:, 2]])
+    return count_layers(nodes, triangles, walls.labels, corners, walls.normal, owner, b, viscosity[owner],
+                        conductivity[owner])

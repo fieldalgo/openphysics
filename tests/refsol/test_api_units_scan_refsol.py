@@ -492,6 +492,11 @@ _MHD = [
     ("mhd_duct", "mhd_duct", dict(points=[[0.0, 0.0]], length=(0.02, 0.02), dynamic_viscosity=1e-3,
                                   electrical_conductivity=1e6, magnetic_flux_density=0.01, pressure_gradient=1.0,
                                   wall_sheet_conductance=(100.0, 0.0), terms=50)),
+    ("mhd_duct", "mhd_duct_with_thick_walls", dict(points=[[0.0, 0.0]], length=(0.02, 0.02), thickness=0.001,
+                                                   dynamic_viscosity=1e-3, electrical_conductivity=(1e6, 1e6),
+                                                   magnetic_flux_density=0.01, pressure_gradient=1.0, terms=50)),
+    ("mhd_duct", "mhd_pipe", dict(points=[[0.0, 0.0]], radius=0.01, dynamic_viscosity=1e-3, electrical_conductivity=1e6,
+                                  magnetic_flux_density=0.01, pressure_gradient=1.0, wall_sheet_conductance=100.0)),
 ]
 _STOKES3D = [
     ("stokes3d", "rectangular_duct", dict(_DUCT, points=[[0.0, 0.0]])),

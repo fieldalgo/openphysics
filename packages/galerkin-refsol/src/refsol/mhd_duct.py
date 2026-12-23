@@ -14,9 +14,14 @@ b = 0 on an insulating wall, db/dn = 0 on a perfect conductor.
 - ``mhd_duct``: a rectangle, as a series in x where the side walls (along the field) insulate (Shercliff's duct
   and Hunt's duct with conducting Hartmann walls), or in y where the Hartmann walls are perfect conductors.
   There is no such series for thin conducting walls on both pairs: refused.
+- ``mhd_duct_with_thick_walls``: insulating side walls and Hartmann walls of finite thickness, insulated outside. In
+  the wall b is harmonic and zero outside, so the mode cos(a x) sees a thin wall of ratio k tanh(a t)/a, with k the
+  ratio of the conductivities and t the thickness.
+- ``mhd_pipe``: a circular pipe with a thin wall, as a series of modified Bessel functions whose coefficients are fitted
+  to the two wall conditions; in double precision this works up to Ha = 20.
 
 Checked in tests/refsol/test_mhd_duct_exact.py against Table I of Smolentsev et al. (2015), against each other where
-both series apply and against the Poiseuille flow of a square.
+both series apply and against the Poiseuille flow of a square and a pipe.
 """
 from __future__ import annotations
 
@@ -24,10 +29,11 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.special import ive
 
 from ._checks import pair, refuse_text
 
-__all__ = ["MhdFlow", "hartmann_channel", "mhd_duct"]
+__all__ = ["MhdFlow", "hartmann_channel", "mhd_duct", "mhd_duct_with_thick_walls", "mhd_pipe"]
 
 
 @dataclass(frozen=True)
@@ -82,6 +88,7 @@ def hartmann_channel(*, position, length, dynamic_viscosity, electrical_conducti
 
 
 def _insulating_sides(x, y, ha, c, ratio, terms):
+    """``c``: the ratio of the Hartmann walls, a number or one per mode."""
     k = np.arange(terms)
     a = (k+0.5)*np.pi/ratio
     sign = np.where(k % 2 == 0, 1.0, -1.0)
@@ -89,7 +96,7 @@ def _insulating_sides(x, y, ha, c, ratio, terms):
     r = np.sqrt(ha*ha+4*a*a)
     slow, fast = 2*a*a/(ha+r), (ha+r)/2                 # U + b = s/a^2 + P e^{slow (y-1)} + R e^{-fast (y+1)}
     es, ef = np.exp(-2*slow), np.exp(-2*fast)
-    if math.isinf(c):
+    if np.ndim(c) == 0 and math.isinf(c):
         p_term, r_term = slow*(1+es), -fast*(1+ef)
     else:
         p_term, r_term = c*slow*(1+es)+(1-es), -c*fast*(1+ef)-(1-ef)
@@ -160,3 +167,94 @@ def mhd_duct(points, *, length, dynamic_viscosity, electrical_conductivity, magn
     field = float(magnetic_flux_density)
     volts = -(field*scale*line+(float(pressure_gradient)*ha*slope/(field*sigma) if field else 0.0))*half
     return MhdFlow(scale*velocity, scale*half**2*flow, volts)
+
+
+def mhd_duct_with_thick_walls(points, *, length, thickness, dynamic_viscosity, electrical_conductivity,
+                              magnetic_flux_density, pressure_gradient, terms=20000) -> MhdFlow:
+    """``mhd_duct`` with insulating side walls and solid Hartmann walls outside |y| = Ly/2.
+
+    length: (Lx, Ly), full sides of the liquid. thickness: of each Hartmann wall, m. The walls are as wide as the
+        liquid and insulated outside and at their ends.
+    electrical_conductivity: (liquid, wall) in S/m.
+    """
+    refuse_text(points=points, length=length, thickness=thickness, dynamic_viscosity=dynamic_viscosity,
+                electrical_conductivity=electrical_conductivity, magnetic_flux_density=magnetic_flux_density,
+                pressure_gradient=pressure_gradient)
+    width, height = (_real(v, "length", 0) for v in pair(length, "length"))
+    half, ratio = height/2, width/height
+    wall = _real(thickness, "thickness", 0)/half
+    liquid, solid = (_real(v, "electrical_conductivity", 0) for v in pair(electrical_conductivity,
+                                                                          "electrical_conductivity"))
+    ha, _sigma, scale = _scales(dynamic_viscosity, liquid, magnetic_flux_density, pressure_gradient, half)
+    if isinstance(terms, bool) or not isinstance(terms, (int, np.integer)) or terms < 1:
+        raise ValueError("terms must be an integer >= 1")
+    p = np.asarray(points, dtype=float).reshape(-1, 2)/half
+    if np.any(np.abs(p[:, 0]) > ratio*(1+1e-12)) or np.any(np.abs(p[:, 1]) > 1+1e-12):
+        raise ValueError("points must lie in the liquid")
+    a = (np.arange(terms)+0.5)*np.pi/ratio
+    velocity, flow, line, slope = _insulating_sides(p[:, 0], p[:, 1], ha, solid/liquid*np.tanh(a*wall)/a, ratio, terms)
+    field = float(magnetic_flux_density)
+    volts = -(field*scale*line+(float(pressure_gradient)*ha*slope/(field*liquid) if field else 0.0))*half
+    return MhdFlow(scale*velocity, scale*half**2*flow, volts)
+
+
+#: the largest Hartmann number of ``mhd_pipe``: its coefficients lose their digits beyond it
+PIPE_LIMIT = 20.0
+
+
+def mhd_pipe(points, *, radius, dynamic_viscosity, electrical_conductivity, magnetic_flux_density, pressure_gradient,
+             wall_sheet_conductance, terms=40) -> MhdFlow:
+    """Flow in a circular pipe at the ``points`` (P, 2) from its axis, the field along y, a thin wall in S.
+
+    0 insulates, math.inf conducts perfectly. Hartmann numbers B radius sqrt(sigma/mu) above 20 are refused; below 1e-3
+    the flow is that of 1e-3 (1e-7 from Poiseuille's). Accurate to about 1e-6 of the velocity on the axis.
+    """
+    refuse_text(points=points, radius=radius, dynamic_viscosity=dynamic_viscosity,
+                electrical_conductivity=electrical_conductivity, magnetic_flux_density=magnetic_flux_density,
+                pressure_gradient=pressure_gradient, wall_sheet_conductance=wall_sheet_conductance)
+    radius = _real(radius, "radius", 0)
+    ha, sigma, scale = _scales(dynamic_viscosity, electrical_conductivity, magnetic_flux_density, pressure_gradient,
+                               radius)
+    if ha > PIPE_LIMIT*(1+1e-9):
+        raise ValueError(f"the series holds up to Hartmann number {PIPE_LIMIT:g}, not {ha:.4g}")
+    ha = max(ha, 1e-3)
+    c = _real(wall_sheet_conductance, "wall_sheet_conductance", 0, infinite=True)/(sigma*radius)
+    if isinstance(terms, bool) or not isinstance(terms, (int, np.integer)) or not 10 <= terms <= 100:
+        raise ValueError("terms must be an integer from 10 to 100")
+    p = np.asarray(points, dtype=float).reshape(-1, 2)/radius
+    r = np.hypot(*p.T)
+    if np.any(r > 1+1e-12):
+        raise ValueError("points must lie in the pipe")
+    n, h = np.arange(terms), ha/2
+    sign = np.where(n % 2 == 0, 1.0, -1.0)
+
+    def waves(r, angle):
+        """U + b and U - b of every mode and their slopes along r.
+
+        U + b = -y/Ha + exp(-Ha y/2) sum A_n I_n(Ha r/2) cos(n angle), and U - b is its mirror image in y.
+        """
+        r, y = np.reshape(r, (-1, 1)), (r*np.cos(angle))[:, None]
+        size = np.exp(h*(r-1))/ive(n, h)
+        bessel, slope = ive(n, h*r)*size, h*(ive(n-1, h*r)+ive(n+1, h*r))/2*size
+        cosine, along = np.cos(np.outer(angle, n)), np.cos(angle)[:, None]
+        return (np.exp(-h*y)*bessel*cosine, np.exp(h*y)*bessel*cosine*sign,
+                np.exp(-h*y)*(slope-h*along*bessel)*cosine, np.exp(h*y)*(slope+h*along*bessel)*cosine*sign)
+
+    angle = (np.arange(8*terms)+0.5)*np.pi/(8*terms)
+    plus, minus, plus_slope, minus_slope = waves(np.ones(1), angle)
+    share, rest = (1.0, 0.0) if math.isinf(c) else (c/(1+c), 1/(1+c))
+    rows = np.concatenate([(plus+minus)/2, share*(plus_slope-minus_slope)/2+rest*(plus-minus)/2])
+    right = np.concatenate([0*angle, np.cos(angle)/ha])                     # b and its slope of the part -y/Ha
+    size = np.max(np.abs(rows), axis=0)
+    weight = np.linalg.lstsq(rows/size, right, rcond=1e-15)[0]/size
+    if np.max(np.abs(rows@weight-right)) > 1e-5/max(ha, 1.0):
+        raise ValueError("the series does not meet the wall conditions; raise terms")
+
+    def velocity(r, angle):
+        plus, minus, _slope, _other = waves(r, angle)
+        return (plus+minus)/2@weight
+
+    x, w = np.polynomial.legendre.leggauss(60)
+    x, w = (x+1)/2, w/2
+    around = np.array([np.mean(velocity(np.array([s]), angle)) for s in x])
+    return MhdFlow(scale*velocity(r, np.arctan2(p[:, 0], p[:, 1])), scale*radius**2*2*np.pi*float(np.sum(w*x*around)))
