@@ -2,7 +2,11 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/rotating_modes3d_tutorial.md)
 
-Find how the natural frequencies of a blade change as it spins, and read the speeds to avoid from a Campbell diagram.
+Find how the vibration of a blade changes as it spins, and read off the speeds to avoid.
+
+A **natural frequency** is one at which a part keeps vibrating by itself after a tap. When something pushes the part at that same
+frequency, the vibration builds up: this is **resonance**. A **Campbell diagram** draws both, the natural frequencies and the pushes,
+against speed, so that the dangerous speeds are where the lines meet.
 
 **You need** `galerkin` with its `figures` extra (Matplotlib). The full run took about 11 s and `--quick`
 about 1.5 s, on one thread of a Linux container. From the repository root:
@@ -61,6 +65,15 @@ Edit one constant at the top of a copy of the script. These values are from the 
 | `THICKNESS = 0.006` | 124.4 Hz | 177.0 Hz | 80.1 turns/s |
 
 A larger hub changes nothing at rest but pulls harder at speed. A thicker blade starts higher and gains less from the spin.
+
+**What can go wrong**
+
+- **Turns per second given as rad/s.** `angular_velocity` is in rad/s. Without the factor 2π, the 168-tetrahedra blade "at 100" shows
+  85.5 Hz instead of 150.5 Hz, and the stiffening seems to be missing.
+- **First-order elements.** On the drawn mesh without `QuadraticMesh3D`, the first frequency at rest is 182 Hz instead of 82 Hz. Thin
+  parts in bending need second-order elements.
+- **The axis in the wrong place or direction.** `position` is a point on the axis, measured in the mesh's own coordinates. Turn the
+  blade's flat side to another direction and its frequencies change.
 
 ## 4. Know the limits
 
