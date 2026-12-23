@@ -58,11 +58,15 @@ stage. Until then `no_slip_wall`, `transport` and `transport_model` in the physi
 
 - `initial` is one state (`mass_density`, `velocity`, `pressure`), or `initial_per_region: {region: state}` gives one
   state per material region (every region, once). Constants only. Density and pressure must be > 0 (`E-DOMAIN`).
+- **Pressures are absolute**, not gauge: the initial pressure, a `supersonic_inflow` pressure, a `subsonic_outflow`
+  back pressure and a `total_pressure` at or below 0 Pa are `E-DOMAIN` at their own path.
 - **Every boundary** (the domain sides, `outer` when the component has a void, and the `boundary_tags` names) is in
   exactly one map. A missing boundary is `E-KEY-MISSING` at `physics.<name>`, naming it; a boundary in two maps is
   `E-CONTRACT` at the second; an unknown name is `E-SELECTION-UNKNOWN`. A boundary selection is refused: give the
   conditions to sides and tags. A domain side that the mesh has no edge on (bordered by a void only) is left out of
-  the engine's conditions.
+  the engine's conditions. A side whose every edge a `boundary_tags` entry retags is not a boundary of its own: give
+  the condition to the tag; a condition on the side as well is `E-CONTRACT` at its path, as one edge under two
+  names is (it would reach no edge).
 
 | Map | Engine condition | Quantities |
 |---|---|---|
@@ -74,7 +78,7 @@ stage. Until then `no_slip_wall`, `transport` and `transport_model` in the physi
 | `periodic` | `Periodic(tags=(a, b), translation)` under both tags | m |
 
 - **Units.** The document is SI throughout, and other menu units are read to SI before the engine is called:
-  pressures in Pa, kPa (also MPa, bar, psi); `total_temperature` in K, mK or degC (absolute); `translation` in mm or
+  pressures, `total_pressure` included, in Pa, kPa (also MPa, bar, psi); `total_temperature` in K, mK or degC (absolute); `translation` in mm or
   m; `end_time` and study times in us, ms or s; `specific_gas_constant` in J/(kg K) or kJ/(kg K). `density` is refused
   as an alias of `mass_density`.
 - `scheme`: the engine's keys and defaults, echoed in `defaults_applied`. `courant_number` lies in (0, 1].
@@ -95,21 +99,35 @@ that grew in the last output interval is also listed in `summary.misuse_in_last_
 | Code | When | Path |
 |---|---|---|
 | `E-INFLOW-DIRECTION` | `flow_direction` does not point into the domain at some edge | `physics.<n>.subsonic_inflow.<b>.flow_direction` |
+| `E-INFLOW-DIRECTION` | a `supersonic_inflow` state enters at no edge of its boundary and leaves at some (by more than 1e-3 c; a wrong sign of the velocity). Validate on a domain side; run, before the first step, on every boundary | `physics.<n>.supersonic_inflow.<b>.prescribed_velocity` |
 | `E-INFLOW-SUBSONIC` | a `supersonic_inflow` state with \|u\| < c; the words give that state's total pressure and temperature for a `subsonic_inflow` | `physics.<n>.supersonic_inflow.<b>` |
 | `W-INFLOW-SUBSONIC-EDGES` | the state enters some edges at a normal speed between 1e-3 c and c (validate: domain sides; run: every edge). A state along the boundary (a far-field side) or leaving it is not warned | same |
 | `E-EXTRAPOLATED-INFLOW` | the initial state enters a `supersonic_outflow` at a normal Mach number ≥ 1 | `physics.<n>.supersonic_outflow[i]` |
 | `W-EXTRAPOLATED-INFLOW` | validate: the initial state enters a `supersonic_outflow` side at 1e-3 c to c; run: `extrapolated_inflow_edge_stages` > 0 | same |
-| `W-OUTFLOW-PRESSURE-IGNORED` | validate: the initial state leaves a `subsonic_outflow` side supersonically with a pressure not above its normal-shock pressure; run: `ignored_outflow_pressure_edge_stages` > 0 | `physics.<n>.subsonic_outflow.<b>.pressure` |
+| `W-OUTFLOW-PRESSURE-IGNORED` | validate: the initial state leaves a `subsonic_outflow` side supersonically with a pressure not above its normal-shock pressure, or, with the carbuncle remedy on, within 1.03 times it (the held band below); run: `ignored_outflow_pressure_edge_stages` > 0 | `physics.<n>.subsonic_outflow.<b>.pressure` |
 | `W-OUTFLOW-BACKFLOW` | validate: the initial state enters a `subsonic_outflow` side; run: `outflow_backflow_edge_stages` > 0 | `physics.<n>.subsonic_outflow.<b>` |
 | `W-INFLOW-CLIPPED` | run: `clipped_inflow_edge_stages` > 0 | `physics.<n>.subsonic_inflow.<b>` |
-| `W-LOW-MACH` | the largest inflow Mach number is below 0.2 (a `supersonic_inflow`'s \|u\|/c; a `subsonic_inflow`'s isentropic M from its total pressure and the lowest `subsonic_outflow` pressure); at run, the engine's own low-Mach warning. Not raised without an inflow | `physics.<n>` |
+| `W-LOW-MACH` | the largest inflow Mach number is below 0.2 (a `supersonic_inflow`'s \|u\|/c; a `subsonic_inflow`'s isentropic M from its total pressure and the lowest `subsonic_outflow` pressure); at run, the engine's own low-Mach warning (more than half of the cells at Mach 1e-8 to 0.2 at the end). The pressure error of the scheme grows as the Mach number falls. Not raised without an inflow | `physics.<n>` |
 | `W-SHORT-END-TIME` | a single study whose `end_time` is shorter than one transit of the domain's longer side at the inflow speed (without an inflow, at the largest initial \|u\| + c) | `physics.<n>.end_time` |
-| `W-WEAK-SHOCK-LIMITER` | the default limiter, and two different initial states, or a `supersonic_inflow` state and the initial state, with a pressure ratio below 1.3 | `physics.<n>.scheme.limiter` |
+| `W-WEAK-SHOCK-LIMITER` | the default limiter and a weak shock: two initial regions whose pressures differ with a ratio below 1.3 (equal pressures are a contact, not warned), or a `supersonic_inflow` whose normal shock into the initial state next to it (the exact Riemann problem along the inflow's direction) has a pressure ratio below 1.3. A strong inflow, as Mach 2 into gas at rest, is not warned. With `initial_per_region` the inflow is checked on the mesh | `physics.<n>.scheme.limiter` |
 
-Also: `E-UNIT-DIMENSION`, `E-DOMAIN` (γ ≤ 1, a Courant number outside (0, 1], a non-positive initial density or
-pressure), `E-KEY-UNKNOWN`, `E-VALUE` (another engine refusal, in the engine's words) and `E-SOLVE-STOPPED` (a
-density or pressure at or below zero, with the time, step, stage and cell centroid, or `max_steps` reached; no
-partial result).
+Also: `E-UNIT-DIMENSION`, `E-DOMAIN` (γ ≤ 1, a Courant number outside (0, 1], a non-positive density or
+pressure), `E-KEY-UNKNOWN`, `E-VALUE` (another engine refusal, in the engine's words, at the path of the boundary it
+names: a periodic pair whose edges do not match under its translation is refused at
+`physics.<n>.periodic[i].translation`) and `E-SOLVE-STOPPED` (a density or pressure at or below zero, with the time,
+step, stage and cell centroid, or `max_steps` reached; no partial result). A refusal after meshing reads
+`<path>: <message> (<code>)`, as `simcase run` prints it. The warnings a run raises that validate did not are printed
+after the run, and `simcase run --strict` exits 3 for any unacknowledged one, with the results written.
+
+**The back pressure of a supersonic exit.** A `subsonic_outflow` that supersonic gas leaves applies its pressure only
+above the normal-shock pressure of the state inside, `p (1 + 2 γ/(γ + 1) (M_n² − 1))`; at or below it the pressure is
+ignored (`W-OUTFLOW-PRESSURE-IGNORED`, from the document and from the engine's count). Above it the engine drives a
+normal shock upstream at its own speed: a Mach 2 tube (100 kPa, 300 K, 1 m × 0.25 m, h = 50 mm) at 6 bar, 1.33
+times the normal-shock pressure of 4.5 bar, has its shock at x = 0.791 m after 2 ms (exact 0.792 m) and no warning.
+**With the carbuncle remedy on, up to about 1.03 times the normal-shock pressure the remedy's HLLE holds the shock at
+the exit and the engine counts nothing** (the engine page's Limitations); validate warns of that band from the
+initial state, and the advice is a pressure above 1.03 times the normal-shock pressure, or
+`scheme.carbuncle_remedy` false.
 
 ## Cost
 
@@ -133,12 +151,17 @@ the run start. The summary gives the measured over predicted step ratio and the 
   `first_order_cell_stages`, `first_order_cells`, the four misuse counts and `misuse_edge_stages_by_tag`,
   `misuse_in_last_interval`, `boundary_impulse_per_depth` per tag (N s/m), `minimum_mass_density`,
   `minimum_pressure`, `maximum_mach_number` and `density_residual_drop` (last over first; reported, not judged).
+- `boundary_impulse_per_depth` of a tag is `[x, y]`, the time integral over the run of the momentum flux through its
+  edges along their **outward** normal: the momentum the gas carried out of the domain there. It is positive along a
+  direction in which momentum leaves (at a supersonic exit on the right, x > 0) and negative where it enters (at an
+  inflow on the left, x < 0); on a slip wall it is the impulse of the pressure force the gas exerts on the wall (on
+  the bottom wall, y < 0), the wall's force on the gas being its negative.
 - Ports: the pressure and temperature per triangle (outputs only).
 
 ## Validation
 
 Registered before the code (gates fixed then, with one amendment before any code). Tests:
-`tests/simcase/test_compressible_flow2d.py`; the default selection (56 tests) took 41–50 s at one thread with other
+`tests/simcase/test_compressible_flow2d.py`; the default selection (79 tests) took 49–51 s at one thread with other
 jobs on the machine; the wedge tests and three injections are slow tests. Linux, Python 3.12.
 
 | Id | Case | Gate | Measured |
@@ -161,6 +184,15 @@ triangles at h = 25 mm, and the run took 2,405 steps at 5.9e-6 s per cell-step (
 the wedge takes about 67 s on this machine, with other jobs running on its other cores. The example keeps the
 registered element size and end time.
 
+**The review of step 1** (before release; each test fails on the code before its fix): K5 gains the refusals of a
+`supersonic_inflow` leaving its side or a tag (`E-INFLOW-DIRECTION`), of pressures at or below 0 Pa at their paths,
+of a side retagged whole that also has a condition, and `total_pressure` in bar; `test_review_*` check that the weak-shock
+warning needs a weak shock (Mach 2 into gas at rest: none; into gas at Mach 1.9: warned; a contact of equal pressures:
+none), the band of back pressure the carbuncle remedy holds (warned at 1.00 and 1.02 times the normal-shock pressure,
+not at 1.05 or without the remedy), the Mach 2 tube at 6 bar (shock at 0.791 m against 0.792 m after 2 ms, within one
+cell of 50 mm; no warning), a wrong periodic translation refused at its path with its code on the command line, and
+`--strict` exiting 3 for `W-INFLOW-CLIPPED`, which only the run raises. A6 checks that the engine runs once.
+
 **Decisions where the registration left the choice open** (no gate changed):
 
 - Saved arrays use registry names (`mass_density`, `centroid`); `density` is a refused alias in the registry.
@@ -170,8 +202,9 @@ registered element size and end time.
 - `W-SHORT-END-TIME` is a single-study warning (a transient study ends where its author chose), and the length is the
   domain's longer side.
 - The list maps' paths are `physics.<n>.supersonic_outflow[i]` and `physics.<n>.slip_wall[i]`.
-- `misuse_in_last_interval`: a single study is one interval; in a transient study a non-zero count is compared with a
-  second run to the previous study time (the same run up to it).
+- `misuse_in_last_interval`: the engine's per-tag counts at the last two kept instants
+  (`misuse_edge_stages_by_tag_at_times`), summed over the tags; a single study is one interval. There is no second
+  run (the registration's second run to the previous study time was replaced before release).
 - The cost diagnostics are at `physics.<n>.end_time` in a single study, which has no `study.time`.
 - Ports: the pressure and temperature per triangle (the provider table needs at least one port).
 
@@ -180,6 +213,7 @@ registered element size and end time.
 - Inviscid, one calorically perfect ideal gas, planar 2D, one component; constant initial and boundary values.
 - Explicit time stepping with a global step: steady states by time marching only.
 - The engine's limits hold: the subsonic conditions reflect sound, `SupersonicOutflow` is not exact where gas enters,
-  the default limiter leaves oscillations at weak shocks, there is no low-Mach correction
+  the default limiter leaves oscillations at weak shocks, there is no low-Mach correction, and with the carbuncle
+  remedy on a back pressure up to about 1.03 times the normal-shock pressure of a supersonic exit is held at the exit
   ([engine limits](../galerkin/compressible_flow.md#limitations)).
 - Headless (Python and the command line; Studio does not run it).

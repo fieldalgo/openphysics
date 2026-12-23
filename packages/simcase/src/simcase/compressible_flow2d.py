@@ -64,6 +64,8 @@ MISUSE_WARNINGS = {"extrapolated_inflow_edge_stages": ("W-EXTRAPOLATED-INFLOW", 
 ENTERING = 1e-3              # inward speed over the sound speed that counts as gas entering (the engine's)
 LOW_MACH = 0.2               # the engine's low-Mach bound
 WEAK_SHOCK_RATIO = 1.3       # below this pressure ratio a jump is weak for the default limiter
+HELD_BAND = 1.03             # with the carbuncle remedy, a back pressure up to ~1.03 x the normal-shock pressure
+                             # leaves the shock held at the exit (the engine page's Limitations)
 SECONDS_PER_CELL_STEP = 4.8e-6   # the Euler rate of the engine page's R1 at h = 1/400 (84 s, 16,000 triangles)
 WARN_STEPS = 200_000
 WARN_CELL_STEPS = 200_000_000
@@ -81,6 +83,22 @@ _SIDE_NORMALS = {"left": (-1.0, 0.0), "right": (1.0, 0.0), "bottom": (0.0, -1.0)
 
 def _refuse(message, path=None, code="E-CONTRACT"):
     common.refuse(message, path, code)
+
+
+def _refuse_at_run(message, path, code):
+    """A refusal after meshing (before or during the engine's run): its text names the path and the code, as the
+    command line prints it (``<path>: <message> (<code>)``)."""
+    from physmat.units import Diagnostic
+    from .diagnostics import DocumentError
+    if code != "E-CONTRACT" and path and message.startswith(path + ": "):
+        message = message[len(path) + 2:]
+    raise DocumentError(message, diagnostics=[Diagnostic(code, path, message)])
+
+
+def _absolute_pressure(at, value, what):
+    """``E-DOMAIN`` at ``at`` unless ``value`` (Pa) is > 0: the document's pressures are absolute."""
+    if not value > 0:
+        _refuse(f"{at}: {what} must be > 0 Pa; pressures are absolute, not gauge (got {value:g} Pa)", at, "E-DOMAIN")
 
 
 # ----------------------------------------------------------------------------- slots
@@ -218,12 +236,24 @@ def boundary_names_of(p):
 
 
 def required_boundaries(h):
-    """The boundaries a document must give a condition to: the domain sides, ``outer`` when the component has a
-    void, and the ``boundary_tags`` names."""
+    """The boundaries a document must give a condition to: the domain sides (but a side whose every edge a
+    ``boundary_tags`` entry retags), ``outer`` when the component has a void, and the ``boundary_tags`` names."""
     from .thermal_regions import boundary_names, exterior_sides
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
-    return [*exterior_sides(h)[1], *tags]
+    gone = retagged_sides(h)
+    return [*(b for b in exterior_sides(h)[1] if b not in gone), *tags]
+
+
+def retagged_sides(h):
+    """``{side: [tags]}`` of the domain sides whose every curve a ``boundary_tags`` entry gives another tag."""
+    curves = [c for c in h.complex().curves if c.tag is not None]
+    out = {}
+    for b in _SIDE_NORMALS:
+        on_side = [c for c in curves if f"domain.{b}" in c.provenance]
+        if on_side and all(c.tag != b for c in on_side):
+            out[b] = sorted({c.tag for c in on_side})
+    return out
 
 
 # ----------------------------------------------------------------------------- validation
@@ -260,7 +290,7 @@ def validate(doc) -> None:
     _check_sides(doc, p, path, g, states if p.get("initial") is not None else None)
     _check_low_mach(doc, p, path, g, R)
     _check_short_end_time(doc, p, path, g, R, states, end)
-    _check_weak_shock(doc, p, path, states)
+    _check_weak_shock(doc, p, path, states, g)
 
 
 def _check_gas(doc, h, where):
@@ -331,9 +361,7 @@ def _check_initial(doc, p, path, regions):
         at, record = (f"{path}.initial", one) if one is not None else (f"{path}.initial_per_region.{r}", per[r])
         if len(record["velocity"]) != 2:
             _refuse(f"{at}.velocity: two components [x, y]", f"{at}.velocity", "E-VALUE-FORM")
-        if not float(record["pressure"]) > 0:
-            _refuse(f"{at}.pressure: an initial pressure must be > 0 (an absolute pressure; got "
-                    f"{float(record['pressure']):g} Pa)", f"{at}.pressure", "E-DOMAIN")
+        _absolute_pressure(f"{at}.pressure", float(record["pressure"]), "an initial pressure")
         states[r] = _state(record)
     return states
 
@@ -345,6 +373,7 @@ def _check_boundaries(doc, h, p, path):
     tags, outside, inside = boundary_names(h)
     allowed = set(required) | tags
     named = boundary_names_of(p)
+    _check_retagged_sides(h, named, path)
     for b, held in named.items():
         key, rel = held[0]
         at = f"{path}.{rel}"
@@ -371,14 +400,26 @@ def _check_boundaries(doc, h, p, path):
             _refuse(f"{at}.translation: two components [x, y]", f"{at}.translation", "E-VALUE-FORM")
 
 
+def _check_retagged_sides(h, named, path):
+    """A domain side named in a map whose every curve a ``boundary_tags`` entry has retagged: its condition would
+    reach no edge (the tag's condition holds them), so it is refused, as one edge under two names is."""
+    gone = retagged_sides(h)
+    for b, held in named.items():
+        if b in gone:
+            others = gone[b]
+            at = f"{path}.{held[0][1]}"
+            _refuse(f"{at}: every edge of the side {b!r} is under the boundary tag(s) {others} (boundary_tags), whose "
+                    f"condition holds them, so this condition would reach no edge; give each boundary edge exactly "
+                    f"one condition (remove {b!r} from {held[0][0]})", at)
+
+
 def _check_conditions(doc, p, path, g):
     """The state of each ``supersonic_inflow`` (|u| >= c) and the direction of each ``subsonic_inflow``."""
     for b, s in (p.get("supersonic_inflow") or {}).items():
         at = f"{path}.supersonic_inflow.{b}"
         if len(s["prescribed_velocity"]) != 2:
             _refuse(f"{at}.prescribed_velocity: two components [x, y]", f"{at}.prescribed_velocity", "E-VALUE-FORM")
-        if not float(s["pressure"]) > 0:
-            _refuse(f"{at}.pressure: an inflow pressure must be > 0 (absolute)", f"{at}.pressure", "E-DOMAIN")
+        _absolute_pressure(f"{at}.pressure", float(s["pressure"]), "an inflow pressure")
         rho, u, v, pr = float(s["mass_density"]), *map(float, s["prescribed_velocity"]), float(s["pressure"])
         c = math.sqrt(g * pr / rho)
         speed = math.hypot(u, v)
@@ -391,7 +432,11 @@ def _check_conditions(doc, p, path, g):
                     "every variable would be fixed where a subsonic inlet takes three. Give it as a subsonic_inflow "
                     f"with total_pressure \"{p0:.6g} Pa\", total_temperature \"{t0:.6g} K\" and flow_direction "
                     f"[{u / speed if speed else 1:.6g}, {v / speed if speed else 0:.6g}]", at, "E-INFLOW-SUBSONIC")
+    for b, s in (p.get("subsonic_outflow") or {}).items():
+        _absolute_pressure(f"{path}.subsonic_outflow.{b}.pressure", float(s["pressure"]), "a back pressure")
     for b, s in (p.get("subsonic_inflow") or {}).items():
+        _absolute_pressure(f"{path}.subsonic_inflow.{b}.total_pressure", float(s["total_pressure"]),
+                           "a total pressure")
         at = f"{path}.subsonic_inflow.{b}.flow_direction"
         if len(s["flow_direction"]) != 2:
             _refuse(f"{at}: two components [x, y]", at, "E-VALUE-FORM")
@@ -429,14 +474,23 @@ def _check_sides(doc, p, path, g, states):
         if b not in _SIDE_NORMALS:
             continue
         un = _inward(state[1:3], _SIDE_NORMALS[b])
-        _outflow_checks(doc, path, b, float(s["pressure"]), state, un, c, g)
+        _outflow_checks(doc, path, b, float(s["pressure"]), state, un, c, g, bool(p["scheme"]["carbuncle_remedy"]))
 
 
 def _inflow_edges_note(doc, path, b, state, normals, g, on_mesh=False):
-    """``W-INFLOW-SUBSONIC-EDGES`` when the supersonic inflow state enters some of ``normals`` (outward) at a normal
-    speed between 1e-3 c and c. A state along the boundary (a far-field side) or leaving is not warned."""
+    """``E-INFLOW-DIRECTION`` when the supersonic inflow state enters at none of ``normals`` (outward) and leaves at
+    some (by more than 1e-3 c), and ``W-INFLOW-SUBSONIC-EDGES`` when it enters some at a normal speed between 1e-3 c
+    and c. A state along the boundary (a far-field side) is neither."""
     c = math.sqrt(g * state[3] / state[0])
     entering = [_inward(state[1:3], n) for n in normals]
+    leaving = sum(1 for un in entering if un < -ENTERING * c)
+    if leaving and not any(un > ENTERING * c for un in entering):
+        at = f"{path}.supersonic_inflow.{b}.prescribed_velocity"
+        where = (f"at {leaving} of its {len(normals)} edges and enters at none" if on_mesh else
+                 f"(outward normal {[float(x) for x in normals[0]]})")
+        message = (f"{[float(x) for x in state[1:3]]} m/s leaves the domain through {b!r} {where}: a supersonic "
+                   "inflow fixes every variable of gas that enters; check the sign of the velocity")
+        (_refuse_at_run if on_mesh else _refuse)(f"{at}: {message}", at, "E-INFLOW-DIRECTION")
     slow = [un for un in entering if ENTERING * c < un < c]
     if slow:
         _note(doc, "W-INFLOW-SUBSONIC-EDGES", f"{path}.supersonic_inflow.{b}",
@@ -461,17 +515,35 @@ def _extrapolated_check(doc, path, i, b, un, c, what):
               "inflow state there")
 
 
-def _outflow_checks(doc, path, b, p_out, state, un, c, g):
-    """The load-time ``W-OUTFLOW-PRESSURE-IGNORED`` and ``W-OUTFLOW-BACKFLOW`` of a subsonic outflow side."""
+def _driving_words(remedy):
+    """The back pressure that drives a shock upstream from a supersonic exit (the engine's behaviour)."""
+    if remedy:
+        return (f"a pressure above about {HELD_BAND:g} times the normal-shock pressure drives a shock upstream (with "
+                "the carbuncle remedy on, HLLE holds the shock at the exit below that)")
+    return "a pressure above the normal-shock pressure drives a shock upstream"
+
+
+def _outflow_checks(doc, path, b, p_out, state, un, c, g, remedy=True):
+    """The load-time ``W-OUTFLOW-PRESSURE-IGNORED`` and ``W-OUTFLOW-BACKFLOW`` of a subsonic outflow side. The
+    pressure is ignored at or below the normal-shock pressure of a supersonic exit, and with the carbuncle remedy on
+    also up to ``HELD_BAND`` times it, where the remedy's HLLE holds the shock at the exit (uncounted by the
+    engine)."""
     leaving = -un
     if leaving >= c:
         shock = state[3] * (1 + 2 * g / (g + 1) * ((leaving / c) ** 2 - 1))
+        at = f"{path}.subsonic_outflow.{b}.pressure"
+        head = (f"the initial state leaves {b!r} at a normal Mach number of {leaving / c:.4g} and the pressure "
+                f"{p_out:.6g} Pa is ")
         if p_out <= shock:
-            _note(doc, "W-OUTFLOW-PRESSURE-IGNORED", f"{path}.subsonic_outflow.{b}.pressure",
-                  f"the initial state leaves {b!r} at a normal Mach number of {leaving / c:.4g} and the pressure "
-                  f"{p_out:.6g} Pa is not above its normal-shock pressure {shock:.6g} Pa, so it has no effect while "
-                  "the exit stays supersonic; give supersonic_outflow for a supersonic exit, or a higher pressure to "
-                  "drive a shock upstream")
+            _note(doc, "W-OUTFLOW-PRESSURE-IGNORED", at,
+                  head + f"not above its normal-shock pressure {shock:.6g} Pa, so it has no effect while the exit "
+                  f"stays supersonic; give supersonic_outflow for a supersonic exit; {_driving_words(remedy)}")
+        elif remedy and p_out <= HELD_BAND * shock:
+            _note(doc, "W-OUTFLOW-PRESSURE-IGNORED", at,
+                  head + f"{p_out / shock:.4g} times its normal-shock pressure {shock:.6g} Pa, within about "
+                  f"{HELD_BAND:g} times it: with the carbuncle remedy on, HLLE holds the shock at the exit and the "
+                  "engine counts nothing (the engine page's Limitations); give a pressure above "
+                  f"{HELD_BAND * shock:.6g} Pa, or scheme.carbuncle_remedy false, to drive the shock upstream")
     if un > ENTERING * c:
         _note(doc, "W-OUTFLOW-BACKFLOW", f"{path}.subsonic_outflow.{b}",
               f"the initial state enters {b!r} (a subsonic outflow) at a normal Mach number of {un / c:.4g}: gas "
@@ -499,7 +571,7 @@ def _check_low_mach(doc, p, path, g, R):
     if mach is not None and mach < LOW_MACH:
         _note(doc, "W-LOW-MACH", path,
               f"the largest inflow Mach number is {mach:.4g}, below {LOW_MACH}: the scheme has no low-Mach "
-              "correction, and its dissipation grows as the Mach number falls (see the engine page's Limitations)")
+              "correction, and its pressure error grows as the Mach number falls (see the engine page's Limitations)")
 
 
 def _inflow_speed(p, g, R):
@@ -542,26 +614,79 @@ def _check_short_end_time(doc, p, path, g, R, states, end):
               f"{speed:.6g} m/s ({transit:.6g} s): the last state may not be steady")
 
 
-def _check_weak_shock(doc, p, path, states):
-    """``W-WEAK-SHOCK-LIMITER`` (amendment 1, A6): the default limiter, and a jump of pressure ratio below 1.3
-    between two different states of the initial data, or between a supersonic inflow state and the initial state."""
+def _star_pressure(left, right, g):
+    """The pressure between the two waves of the exact 1D Riemann problem of ``left`` and ``right``, each
+    ``(rho, u, p)`` with u along the line from left to right (Toro, ch. 4); 0.0 when the waves leave a vacuum."""
+    (rl, ul, pl), (rr, ur, pr) = left, right
+    cl, cr = math.sqrt(g * pl / rl), math.sqrt(g * pr / rr)
+    if ur - ul >= 2 * (cl + cr) / (g - 1):
+        return 0.0
+
+    def f(pk, rk, ck, x):
+        if x > pk:
+            return (x - pk) * math.sqrt(2 / ((g + 1) * rk) / (x + (g - 1) / (g + 1) * pk))
+        return 2 * ck / (g - 1) * ((x / pk) ** ((g - 1) / (2 * g)) - 1)
+
+    def total(x):
+        return f(pl, rl, cl, x) + f(pr, rr, cr, x) + ur - ul
+    lo, hi = 1e-12 * min(pl, pr), max(pl, pr)
+    while total(hi) < 0:
+        hi *= 2
+    for _ in range(200):                       # bisection in log p: total() increases with p
+        mid = math.sqrt(lo * hi)
+        lo, hi = (mid, hi) if total(mid) < 0 else (lo, mid)
+        if hi / lo - 1 < 1e-12:
+            break
+    return math.sqrt(lo * hi)
+
+
+def _inflow_shock_ratio(inflow, state, g):
+    """The pressure ratio of the normal shock a supersonic inflow state ``(rho, u, v, p)`` drives into the gas
+    ``state`` next to it, along the inflow's direction; None when no shock enters that gas."""
+    speed = math.hypot(inflow[1], inflow[2])
+    n = (inflow[1] / speed, inflow[2] / speed)
+    star = _star_pressure((inflow[0], speed, inflow[3]), (state[0], state[1] * n[0] + state[2] * n[1], state[3]), g)
+    return star / state[3] if star > state[3] * (1 + 1e-9) else None
+
+
+def _weak_shock_note(doc, path, ratio, what):
+    _note(doc, "W-WEAK-SHOCK-LIMITER", f"{path}.scheme.limiter",
+          f"{what}: a weak shock of pressure ratio {ratio:.4g}, below {WEAK_SHOCK_RATIO}: with the default "
+          "Venkatakrishnan limiter a weak shock over- and undershoots by 0.04-0.15 of its jump (the engine page); "
+          "limiter \"barth_jespersen\" keeps it within 0.014")
+
+
+def _check_weak_shock(doc, p, path, states, g):
+    """``W-WEAK-SHOCK-LIMITER`` (amendment 1, A6) with the default limiter: two initial regions whose pressures
+    differ with a ratio below 1.3 (an initial discontinuity; equal pressures are a contact, not a shock), or, with
+    one initial state, a supersonic inflow whose normal shock into that state has a pressure ratio below 1.3 (a
+    strong inflow, as Mach 2 into gas at rest, is not warned). With ``initial_per_region`` the inflow is checked
+    after meshing, against the states of the cells next to its edges."""
     if p["scheme"]["limiter"] != "venkatakrishnan":
         return
     full = list(dict.fromkeys(states.values()))
-    pairs = [(a, b, "two initial regions") for i, a in enumerate(full) for b in full[i + 1:]]
+    for i, a in enumerate(full):
+        for b in full[i + 1:]:
+            ratio = max(a[3], b[3]) / min(a[3], b[3])
+            if 1 + 1e-9 < ratio < WEAK_SHOCK_RATIO:
+                _weak_shock_note(doc, path, ratio, "two initial regions differ in pressure")
+                return
+    if p.get("initial") is not None:
+        _check_inflow_shocks(doc, p, path, {name: full for name in (p.get("supersonic_inflow") or {})}, g)
+
+
+def _check_inflow_shocks(doc, p, path, adjacent, g, on_mesh=False):
+    """The inflow half of ``_check_weak_shock``: ``adjacent`` is ``{inflow boundary: states next to it}``."""
+    if p["scheme"]["limiter"] != "venkatakrishnan":
+        return
     for name, s in (p.get("supersonic_inflow") or {}).items():
         inflow = (float(s["mass_density"]), *map(float, s["prescribed_velocity"]), float(s["pressure"]))
-        pairs += [(inflow, st, f"supersonic_inflow {name!r} and the initial state") for st in full]
-    for a, b, what in pairs:
-        if all(abs(x - y) <= 1e-12 * max(abs(x), abs(y), 1e-300) for x, y in zip(a, b)):
-            continue
-        ratio = max(a[3], b[3]) / min(a[3], b[3])
-        if ratio < WEAK_SHOCK_RATIO:
-            _note(doc, "W-WEAK-SHOCK-LIMITER", f"{path}.scheme.limiter",
-                  f"{what} differ with a pressure ratio of {ratio:.4g}, below {WEAK_SHOCK_RATIO}: with the default "
-                  "Venkatakrishnan limiter a weak shock over- and undershoots by 0.04-0.15 of its jump (the engine "
-                  "page); limiter \"barth_jespersen\" keeps it within 0.014")
-            return
+        for st in adjacent.get(name, ()):
+            ratio = _inflow_shock_ratio(inflow, tuple(float(x) for x in st), g)
+            if ratio is not None and ratio < WEAK_SHOCK_RATIO:
+                what = f"supersonic_inflow {name!r} drives a normal shock into the initial state next to it"
+                _weak_shock_note(doc, path, ratio, ("on the mesh, " if on_mesh else "") + what)
+                return
 
 
 # ----------------------------------------------------------------------------- solving
@@ -702,6 +827,10 @@ def _check_mesh(doc, mesh):
         if b in edges:
             state = (float(s["mass_density"]), *map(float, s["prescribed_velocity"]), float(s["pressure"]))
             _inflow_edges_note(doc, path, b, state, list(edges[b][0]), g, on_mesh=True)
+    if p.get("initial") is None:
+        _check_inflow_shocks(doc, p, path, {b: [tuple(q) for q in np.unique(states[edges[b][1]], axis=0)]
+                                            for b in (p.get("supersonic_inflow") or {}) if b in edges}, g,
+                             on_mesh=True)
     for i, b in enumerate(p.get("supersonic_outflow") or []):
         if b not in edges:
             continue
@@ -789,15 +918,44 @@ def _engine_solve(mesh, kwargs):
     return cf.solve_compressible_flow_2d(mesh, **kwargs)
 
 
+def engine_path(p, path, text):
+    """The document path of an engine refusal whose words name a boundary (``Periodic('a', 'b'): ...``,
+    ``SubsonicInflow 'a': ...``): the periodic pair's translation (its tags when the tags are at fault) or the
+    boundary's entry in its map; ``path`` (the entry) when they name none."""
+    for i, pair in enumerate(p.get("periodic") or []):
+        a, b = (list(pair["tags"]) + [None, None])[:2]
+        if f"Periodic({a!r}, {b!r})" in text or f"Periodic({b!r}, {a!r})" in text:
+            at = f"{path}.periodic[{i}]"
+            return at + (".translation" if "translation" in text or "do not match" in text else ".tags")
+    for b, held in boundary_names_of(p).items():
+        if repr(b) in text:
+            key, rel = held[0]
+            return f"{path}.{rel}" + (".flow_direction" if key == "subsonic_inflow" and "flow_direction" in text
+                                      else "")
+    return path
+
+
 def run(doc, verbose=True):
     from galerkin import compressible_flow as cf
+    from .diagnostics import DocumentError
     doc.validate()
     name, p, path = common.entry(doc)
     mesh, region_materials, mesh_seconds = common.mesh(doc)
-    _check_mesh(doc, mesh)
-    kwargs = solver_arguments(doc, mesh)
-    cost = predicted_cost(doc, mesh, kwargs)
-    check_cost(doc, cost)
+    try:
+        _check_mesh(doc, mesh)
+        try:
+            kwargs = solver_arguments(doc, mesh)
+        except ValueError as exc:                  # an engine condition refused its value
+            if isinstance(exc, DocumentError):
+                raise
+            at = engine_path(p, path, str(exc))
+            _refuse(f"{at}: {exc}", at, "E-VALUE")
+        cost = predicted_cost(doc, mesh, kwargs)
+        check_cost(doc, cost)
+    except DocumentError as exc:                   # after meshing: the words name the path and the code
+        if len(exc.diagnostics) != 1:
+            raise
+        _refuse_at_run(exc.message, exc.path, exc.code)
     given = p.get("max_steps")
     kwargs["max_steps"] = int(given) if given is not None else max(1, int(cost["max_steps"]))
     start = time.perf_counter()
@@ -806,16 +964,16 @@ def run(doc, verbose=True):
         try:
             solved = _engine_solve(mesh, kwargs)
         except cf.CompressibleFlowPositivityError as exc:
-            _refuse(f"{path}: the {exc.quantity} of the cell at ({exc.centroid[0]:.6g}, {exc.centroid[1]:.6g}) m "
-                    f"reached zero or below after stage {exc.stage} of step {exc.step} (t = {exc.time:.6g} s); the "
-                    "run stops instead of clipping and returns no result. Lower scheme.courant_number or refine "
-                    "the mesh", path, "E-SOLVE-STOPPED")
+            _refuse_at_run(f"the {exc.quantity} of the cell at ({exc.centroid[0]:.6g}, {exc.centroid[1]:.6g}) m "
+                           f"reached zero or below after stage {exc.stage} of step {exc.step} (t = {exc.time:.6g} "
+                           "s); the run stops instead of clipping and returns no result. Lower "
+                           "scheme.courant_number or refine the mesh", path, "E-SOLVE-STOPPED")
         except ValueError as exc:
             if "max_steps" in str(exc):
-                _refuse(f"{path}.max_steps: {exc} before the end time; the run stops and returns no result (the "
-                        f"prediction was {cost['steps']:,} steps; give a larger max_steps if the flow needs more)",
-                        f"{path}.max_steps", "E-SOLVE-STOPPED")
-            _refuse(f"{path}: {exc}", path, "E-VALUE")
+                _refuse_at_run(f"{exc} before the end time; the run stops and returns no result (the prediction "
+                               f"was {cost['steps']:,} steps; give a larger max_steps if the flow needs more)",
+                               f"{path}.max_steps", "E-SOLVE-STOPPED")
+            _refuse_at_run(str(exc), engine_path(p, path, str(exc)), "E-VALUE")
     seconds = time.perf_counter() - start
     low_mach = None
     for w in caught:
@@ -828,14 +986,17 @@ def run(doc, verbose=True):
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     if low_mach is not None:
         _note(doc, "W-LOW-MACH", path, f"the engine at the end of the run: {low_mach}", run_time=True)
-    last = misuse_in_last_interval(doc, mesh, kwargs, solved)
+    last = misuse_in_last_interval(solved)
     result = CompressibleRunResult(doc, mesh, region_materials, kwargs, solved, cost,
                                    {"mesh": mesh_seconds, "solve": seconds}, [], last)
     for count in MISUSE_COUNTS:
         code, key = MISUSE_WARNINGS[count]
+        words = _MISUSE_WORDS[count]
+        if count == "ignored_outflow_pressure_edge_stages":
+            words += "; " + _driving_words(kwargs["carbuncle_remedy"])
         for tag, n in result.misuse_by_tag().get(count, {}).items():
             _note(doc, code, _misuse_path(p, path, count, key, tag),
-                  f"{n:,} edge-stages of {tag!r} ({count}): {_MISUSE_WORDS[count]}", run_time=True)
+                  f"{n:,} edge-stages of {tag!r} ({count}): {words}", run_time=True)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -849,8 +1010,10 @@ _MISUSE_WORDS = {
                                   "was clipped at zero",
     "ignored_outflow_pressure_edge_stages": "the exit was supersonic and the pressure was not above the normal-shock "
                                             "pressure, so it had no effect there; use supersonic_outflow for a "
-                                            "supersonic exit, or a higher pressure to drive a shock upstream",
-    "outflow_backflow_edge_stages": "gas entered through this subsonic outflow"}
+                                            "supersonic exit",
+    "outflow_backflow_edge_stages": "gas entered through this subsonic outflow, which fixes only the pressure there "
+                                    "(the entering gas takes the inside entropy); move the boundary further away or "
+                                    "give an inflow condition"}
 
 
 def _misuse_path(p, path, count, key, tag):
@@ -862,22 +1025,15 @@ def _misuse_path(p, path, count, key, tag):
     return f"{path}.{key}.{tag}" + (".pressure" if count == "ignored_outflow_pressure_edge_stages" else "")
 
 
-def misuse_in_last_interval(doc, mesh, kwargs, solved):
-    """The misuse counts that grew in the last output interval (amendment 1, A6): in a single study the run is one
-    interval; in a transient study the counts at the previous output time come from a second run to it (made only
-    when a count is non-zero; the run to an output time is the same run up to it)."""
-    totals = {c: int(getattr(solved, c)) for c in MISUSE_COUNTS}
-    grown = [c for c in MISUSE_COUNTS if totals[c]]
-    if not grown or kwargs.get("output_times") is None:
-        return grown
-    times = np.unique(np.concatenate([[0.0], np.asarray(kwargs["output_times"], float), [kwargs["end_time"]]]))
-    if len(times) < 3:
-        return grown
-    earlier = dict(kwargs, end_time=float(times[-2]), output_times=times[1:-1])
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        before = _engine_solve(mesh, earlier)
-    return [c for c in grown if totals[c] > int(getattr(before, c))]
+def misuse_in_last_interval(solved):
+    """The misuse counts that grew in the last output interval (amendment 1, A6), in ``MISUSE_COUNTS`` order: the
+    engine's per-tag counts at the last two kept instants (``misuse_edge_stages_by_tag_at_times``, cumulative from
+    the start), summed over the tags. A single study is one interval (from t = 0)."""
+    at = solved.misuse_edge_stages_by_tag_at_times
+    if len(at) < 2:
+        return []
+    total = lambda counts, c: sum(int(n) for n in (counts.get(c) or {}).values())     # noqa: E731
+    return [c for c in MISUSE_COUNTS if total(at[-1], c) > total(at[-2], c)]
 
 
 # ----------------------------------------------------------------------------- results
