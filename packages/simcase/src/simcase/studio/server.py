@@ -671,7 +671,7 @@ def _headless_thermal_type(doc):
                                     "flow.thin_film2d",
                                     "fsi.steady2d", "fsi.transient2d",
                                     "thermal.participating_radiation2d",
-                                    "acoustics.thermoviscous2d")), None)
+                                    "acoustics.thermoviscous2d", "flow.compressible2d")), None)
 
 
 def _require_studio_physics(doc: Document):

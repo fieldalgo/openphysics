@@ -61,6 +61,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `flow.transient_navier_stokes3d` | `flow.navier_stokes3d` 문서로 `3d` 구성 요소에서 같은 계산 | `transient_duct_startup3d` | [과도 유동 문서](transient_flow.md) |
 | `fsi.steady2d` | `2d` 구성 요소 하나의 정상 유체-구조 상호작용: 이름으로 준 고체 영역, 평면 변형률 St. Venant–Kirchhoff 고체와 움직이는 유체 메시의 Navier–Stokes, 지정 속도와 지정 변위, 변위 탐침, 유체 힘, 연성 반복 수 | `fsi_flap_steady` | [유체-구조 문서](fsi2d.md) |
 | `fsi.transient2d` | 같은 문서의 과도 계산: 정지 상태에서 시작, 시간표 지정 속도, 고체 밀도와 체적력, 에너지와 경계면 일률 이력, 경계면 일률 점검 | `fsi_flap_startup` | [유체-구조 문서](fsi2d.md) |
+| `flow.compressible2d` | 2D 재료 영역에서 이상기체 하나의 압축성 비점성 유동(Euler): 삼각형별 셀 평균, 모든 경계가 초음속·아음속 유입과 유출, 미끄럼 벽, 주기 중 하나; 잘못 쓴 유입·유출 조건은 이름으로 거부하거나 경고; 끝 시각까지 전진 또는 과도; 첫 걸음 전 비용 예측(headless) | `compressible_wedge_oblique_shock` | [압축성 유동](compressible_flow2d.md) |
 | `electric.steady2d` | 정상 전기전도: 균질 직사각형, 또는 형상 블록의 재료 영역 | `electric_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.steady2d` | 상수 물성 정상 Joule heating: 균질 직사각형, 또는 재료 영역 | `joule_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.temperature2d` | 온도 의존 정상 Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |
@@ -653,6 +654,7 @@ script / CLI  ->  runs the document      simcase.run
 | 상변화 문서 | [Contract](../../../../../packages/simcase/thermal_phase_change2d.md) | [한국어](thermal_phase_change2d.md) |
 | 화학종 수송 문서 | [Contract](../../../../../packages/simcase/species_transport2d.md) | [한국어](species_transport2d.md) |
 | 얇은 막 문서 | [Contract](../../../../../packages/simcase/thin_film2d.md) | [한국어](thin_film2d.md) |
+| 압축성 유동 문서 | [Contract](../../../../../packages/simcase/compressible_flow2d.md) | [한국어](compressible_flow2d.md) |
 | 매질 속 전도와 복사 | [Contract](../../../../../packages/simcase/participating_radiation2d.md) | [한국어](participating_radiation2d.md) |
 | 열점성 음향 문서 | [Contract](../../../../../packages/simcase/acoustics_thermoviscous2d.md) | [한국어](acoustics_thermoviscous2d.md) |
 | 정상 열전도 Studio | [Guide](../../../../../packages/simcase/thermal_studio.md) | [한국어](thermal_studio.md) |

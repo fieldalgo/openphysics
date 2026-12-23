@@ -451,6 +451,10 @@ _BUILTIN_MANIFEST = {
     # solid's displacement is saved at its P2 degrees of freedom, which no port location names
     "fsi2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
               "ports": [_out("pressure", "pressure", "Pa", "node")]},
+    # 2D compressible flow: the pressure and temperature per triangle (cell averages) at the end time; no input
+    "compressible_flow2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
+                            "ports": [_out("pressure", "pressure", "Pa", "element"),
+                                      _out("temperature", "temperature", "K", "element")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",

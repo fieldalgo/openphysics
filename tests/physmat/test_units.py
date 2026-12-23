@@ -964,9 +964,13 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FORCE-BALANCE of mechanics.shell3d and mechanics.plate2d (supports and loads disagree): 133 and 57 until then.
     # W-CONTACT-LARGE-SLIDING, W-CONTACT-NO-PAIRED and W-CONTACT-CIRCLE-SIDES of mechanics.contact2d (the run's
     # warnings, also refused by --strict): 134 and 58 until then.
-    assert len(codes) == 137
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 61
+    # E-INFLOW-DIRECTION, E-INFLOW-SUBSONIC, E-EXTRAPOLATED-INFLOW, W-INFLOW-SUBSONIC-EDGES, W-EXTRAPOLATED-INFLOW,
+    # W-OUTFLOW-PRESSURE-IGNORED, W-OUTFLOW-BACKFLOW, W-INFLOW-CLIPPED, W-LOW-MACH, W-SHORT-END-TIME and
+    # W-WEAK-SHOCK-LIMITER of flow.compressible2d (misuse of the in- and outflow conditions, low Mach number, a short
+    # steady run, a weak jump under the default limiter): 137, 52 and 61 until then.
+    assert len(codes) == 148
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 55
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 69
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1465,6 +1469,12 @@ COMPRESSIBLE_FLOW_MENUS = {"heat_capacity_ratio": ("1",), "specific_gas_constant
                            "total_pressure": ("Pa", "kPa"), "total_temperature": ("K", "mK", "degC"),
                            "end_time": ("us", "ms", "s"), "courant_number": ("1",), "translation": ("mm", "m"),
                            "sutherland_temperature": ("K",), "prandtl_number": ("1",), "mass_flux": ("kg/(m^2 s)",)}
+# simcase's flow.compressible2d: the direction of a subsonic inflow and the two limits of a run (document places).
+COMPRESSIBLE_FLOW_DOCUMENT_MENUS = {"flow_direction": ("1",), "maximum_cell_steps": ("1",), "maximum_steps": ("1",)}
+# simcase's flow.compressible2d saves the Mach number and the density residual, and sums the boundary impulse
+# (output only).
+COMPRESSIBLE_FLOW_OUTPUT_ONLY = {"mach_number": "1", "density_residual": "kg/(m^3 s)",
+                                 "boundary_impulse_per_depth": "N s/m"}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -1784,7 +1794,8 @@ def test_r11_every_menu_equals_the_design_table():
               LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
               SHELL_SUPPORT_OUTPUT_ONLY,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
-              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY)
+              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, COMPRESSIBLE_FLOW_DOCUMENT_MENUS,
+              COMPRESSIBLE_FLOW_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1810,7 +1821,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS, **PHASE_FIELD_MENUS,
                        **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS, **FRACTURE_ANGLE_MENUS,
                        **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
-                       **EXPLICIT_PLASTICITY_MENUS}.items():
+                       **EXPLICIT_PLASTICITY_MENUS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1831,7 +1842,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **MOISTURE_OUTPUT_ONLY,
                        **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
                        **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY, **LAMINATE_FAILURE_OUTPUT_ONLY,
-                       **FSI_DOCUMENT_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY}.items():
+                       **FSI_DOCUMENT_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY, **COMPRESSIBLE_FLOW_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2444,7 +2455,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # end_time, courant_number and translation (api), the api place and initial_ role of pressure and the initial_
     # role of mass_density: 608 and 793 until then.
     for name in COMPRESSIBLE_FLOW_MENUS:
-        assert units.quantity(name).places == ("api",), name
+        assert "api" in units.quantity(name).places, name   # material or document places since flow.compressible2d
     assert units.quantity("initial_pressure").places == ("document", "api", "result")
     assert "api" in units.quantity("initial_mass_density").places
     # generalized-alpha for galerkin.fsi's solid adds spectral_radius (api): 615 and 802 until then.
@@ -2527,7 +2538,19 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("time_step_limit").places == ("api",) == units.quantity("breakpoint_times").places
     # the viscous stage of galerkin.compressible_flow adds sutherland_temperature and prandtl_number (api): 745 and
     # 997 until then; its mass-flux inlet adds mass_flux (api): 747 and 999 until then.
-    assert len(units._ENTRIES) == 748 and len(names) == 1000
+    # simcase's flow.compressible2d adds flow_direction, maximum_cell_steps and maximum_steps (document) and
+    # mach_number, density_residual and boundary_impulse_per_depth (results); heat_capacity_ratio and
+    # specific_gas_constant gain the material place, total_pressure, total_temperature, end_time, courant_number and
+    # translation the document place, and courant_number its upper bound 1: 748 and 1000 until then.
+    for name in ("heat_capacity_ratio", "specific_gas_constant"):
+        assert units.quantity(name).places == ("material", "api"), name
+    for name in ("total_pressure", "total_temperature", "end_time", "courant_number", "translation"):
+        assert units.quantity(name).places == ("document", "api"), name
+    for name in COMPRESSIBLE_FLOW_DOCUMENT_MENUS:
+        assert units.quantity(name).places == ("document",), name
+    for name in COMPRESSIBLE_FLOW_OUTPUT_ONLY:
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 754 and len(names) == 1006
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

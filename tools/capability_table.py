@@ -96,6 +96,7 @@ STUDIO_NAMED_NOT_RUN = {
     "thermal.participating_radiation2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "fsi.steady2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "fsi.transient2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "flow.compressible2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
 
@@ -370,7 +371,8 @@ ROWS: tuple[Row, ...] = (
     Row("fluids", "Fluid-structure interaction", "유체-구조 연성", ("fsi",), ("fsi.steady2d", "fsi.transient2d"),
         "2D", "steady", "nonlinear", G + "fsi.md#validation"),
     Row("fluids", "Compressible inviscid flow (Euler equations)", "압축성 비점성 유동(Euler 방정식)",
-        ("compressible_flow",), (), "2D", "transient", "nonlinear", G + "compressible_flow.md#validation"),
+        ("compressible_flow",), ("flow.compressible2d",), "2D", "transient", "nonlinear",
+        G + "compressible_flow.md#validation"),
     Row("fluids", "Natural convection (Boussinesq, laminar)", "자연 대류(Boussinesq, 층류)", ("buoyant_flow",),
         ("thermal.buoyant2d",), "2D", "steady", "nonlinear", S + "buoyant_flow.md#validation"),
     # Chemistry: species transport and electrochemistry
