@@ -88,7 +88,8 @@ export function historySvg(h,{width=320,height=150}={}){
 export function createPhysics2dView(ctx){
  const $=ctx.$;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
-  selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all';
+  selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',
+  opened=0;   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  const adapter=()=>doc?adapterFor(doc):adapters()[0];
  async function loadExamples(){
@@ -100,14 +101,14 @@ export function createPhysics2dView(ctx){
   examples=lists.flat();return examples;
  }
  async function check(){
-  const asked=doc;refusal=null;
-  try{const answer=await ctx.request('/api/physics2d/check',{doc:asked});if(asked!==doc)return;checked=answer;
+  const asked=doc,token=opened;refusal=null;
+  try{const answer=await ctx.request('/api/physics2d/check',{doc:asked});if(asked!==doc||token!==opened)return;checked=answer;
    if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};}
-  catch(e){if(asked===doc)refusal={detail:e.message};}
+  catch(e){if(asked===doc&&token===opened)refusal={detail:e.message};}
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  adapterFor(next);doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
+  adapterFor(next);opened++;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;selection='type';checked=null;ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
@@ -129,6 +130,7 @@ export function createPhysics2dView(ctx){
   if(!doc)return;
   if(refusal)return say(refusal.detail,'error');
   running={started:Date.now(),id:null};render();
+  const token=opened,elsewhere=()=>token!==opened;   // S0: the answer of a run belongs to the document it ran
   try{
    const start=await ctx.request('/api/physics2d/run',{doc});
    running.id=start.run;let status;
@@ -138,6 +140,7 @@ export function createPhysics2dView(ctx){
     if(Date.now()-running.started>DEADLINE_MS)throw new Error('The run did not finish within 15 minutes.');
     await new Promise(r=>setTimeout(r,POLL_MS));
    }
+   if(elsewhere()){say(W.run_elsewhere);return;}
    if(status.status==='cancelled'){say(W.cancelled);return;}
    if(status.status!=='done'){
     const e=status.error||{};
@@ -146,9 +149,10 @@ export function createPhysics2dView(ctx){
     throw new Error(e.detail||'The run failed.');
    }
    const rec=await ctx.get(`/api/physics2d/runs/${encodeURIComponent(start.run)}/record`);
+   if(elsewhere()){say(W.run_elsewhere);return;}
    records.push(rec);if(records.length>MAX_RECORDS)records.shift();viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];instant=null;
    say(words('run_done',{n:records.length,seconds:sig(status.seconds,3)}));
-  }catch(e){say(e.message,'error');}
+  }catch(e){if(elsewhere())say(W.run_elsewhere);else say(e.message,'error');}
   finally{running=null;render();}
  }
  async function cancel(){
@@ -355,6 +359,7 @@ export function createPhysics2dView(ctx){
   leave(){visible=false;resize?.disconnect();resize=null;},
   renderPage,run,cancel,
   document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
+  selection:()=>selection,status:()=>message,edit,
   sessionText:()=>writePhysics2dSession(doc,records),
   streamlines:()=>lines.slice(),
  };
