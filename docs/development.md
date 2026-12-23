@@ -1217,9 +1217,14 @@ case: such an expression needs its own small probe here, as the edge table has. 
 change the version in `package.json`, run `npm install` there, and read the new NumPy and SciPy
 versions from the run's first lines.
 
-**Queueing.** Main runs share one concurrency group per workflow with
-`queue: max` and are never cancelled by a newer push. Other refs use
-`queue: single`, so a new push supersedes the older run.
+**Queueing.** Main runs share one concurrency group. A newer push never cancels the run in
+progress, and it replaces the one still waiting (`queue: single`), so full validation runs back
+to back on the newest commit and does not fall behind when `main` moves often. A commit whose
+run was replaced shows a cancelled run: the next complete run covers it. When that one fails,
+the cause is among the commits since the last complete run. To validate one commit in full, for
+a release above all, dispatch the workflow on its tag or branch
+(`gh workflow run validate.yml --ref <tag>`), which has its own group. On other refs a new push
+cancels the older run.
 
 ### Latest dependencies canary
 

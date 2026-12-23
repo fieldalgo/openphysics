@@ -15,7 +15,7 @@ with no test run. These tests pin the fix:
 (d) every other job is still skipped on a draft-payload run;
 (e) the concurrency group is today's string for push, dispatch and non-draft pull requests and a
     different one (suffix -draft) for a draft-payload run, so it cannot cancel a real run;
-(f) queue and cancel-in-progress are unchanged.
+(f) on main a newer push replaces the waiting run and never cancels the running one.
 """
 
 import copy
@@ -178,9 +178,8 @@ def check(workflow):
         assert render(group, context(event, ref, draft)) == f"validation-Validate packages-{ref}", (event, ref)
     assert render(group, context(*DRAFT)) == "validation-Validate packages-refs/pull/490/merge-draft"
     # (f)
-    assert workflow["concurrency"]["queue"] == "${{ github.ref == 'refs/heads/main' && 'max' || 'single' }}"
+    assert workflow["concurrency"]["queue"] == "single"
     assert workflow["concurrency"]["cancel-in-progress"] == "${{ github.ref != 'refs/heads/main' }}"
-    assert render(workflow["concurrency"]["queue"], context(*PUSH)) == "max"
     assert render(workflow["concurrency"]["cancel-in-progress"], context(*PUSH)) == "False"
 
 

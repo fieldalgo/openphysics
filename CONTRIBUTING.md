@@ -86,7 +86,9 @@ work that has not passed acceptance.
 5. GitHub replays the commits onto current `main` with new commit IDs; record the
    landed `main` SHA. Only conflicting PRs need a manual rebase and another
    validation run. There is no merge queue or pre-landing rerun of the combined
-   state: the `main` push run validates it and is never cancelled by later pushes.
+   state: the `main` push run validates it. A running one is never cancelled by later pushes, but
+   of the pushes that wait behind it only the newest runs, so a failure may come from any
+   commit since the last complete run.
    Investigate a failed `main` run and fix or revert it through a PR before
    releasing that state. A branch that waits while `main` moves can stop replaying
    cleanly over one shared line, which leaves its PR with no run at all: immediately

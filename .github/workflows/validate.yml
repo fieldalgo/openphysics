@@ -23,7 +23,9 @@ permissions:
 # For push, manual dispatch and non-draft pull requests the group string is unchanged.
 concurrency:
   group: validation-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.pull_request.draft && '-draft' || '' }}
-  queue: ${{ github.ref == 'refs/heads/main' && 'max' || 'single' }}
+  # One run waits at most, the newest: a main push replaces the one still waiting and never cancels
+  # the one running, so main is validated in full back to back however often it moves.
+  queue: single
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
