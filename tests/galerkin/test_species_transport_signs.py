@@ -60,3 +60,29 @@ def test_an_unresolved_bar_warns_of_its_undershoot():
         st.solve_species_transport(rectangle_mesh(1.0, 0.1, 8, 1), species=[one(d=1e-3)], reactions=[second_order()],
                                    prescribed_concentration={"left": {"A": 1.0}}, initial_concentration={"A": 0.0},
                                    time=[0.0, 1.0])
+
+
+# ---- a steady root with negative concentrations -------------------------------------------------------------------
+
+@pytest.mark.parametrize("nx, bound", [(16, 3e-3), (32, 1e-3)])
+def test_an_autocatalytic_steady_solve_returns_the_physical_root(nx, bound):
+    """A + B -> 2B (k = 50, D = 1) from an inlet A = 1, B = 0.01 on a 1 m bar: Newton from the inlet values found a
+    root with B between -0.014 and 0.014. The restart from the batch composition (A 0, B 1.01) finds the physical
+    one, which matches SciPy's solve_bvp of B'' = -50 B (1.01 - B), B(0) = 0.01, B'(1) = 0 (A + B = 1.01)."""
+    import warnings
+    from scipy.integrate import solve_bvp
+    x = np.linspace(0.0, 1.0, 401)
+    ref = solve_bvp(lambda x, y: np.vstack([y[1], -50.0 * y[0] * (1.01 - y[0])]),
+                    lambda a, b: np.array([a[0] - 0.01, b[1]]),
+                    x, np.vstack([np.minimum(1.0, 0.01 + 5 * x), np.zeros_like(x)]), tol=1e-10, max_nodes=100000)
+    assert ref.success and abs(ref.sol(1.0)[0] - 1.00738) < 1e-5
+    mesh = rectangle_mesh(1.0, 0.1, nx, 1)
+    rx = st.MassActionReaction(stoichiometry={"A": -1, "B": 1}, forward_rate_constant=50.0,
+                               forward_orders={"A": 1, "B": 1})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", st.NegativeConcentrationWarning)
+        result = st.solve_species_transport(mesh, species=[one("A"), one("B")], reactions=[rx],
+                                            prescribed_concentration={"left": {"A": 1.0, "B": 0.01}})
+    assert result.minimum_concentration["B"] >= 0.01 - 1e-12 and result.minimum_concentration["A"] > 0
+    error = np.max(np.abs(result.concentration["B"] - ref.sol(mesh.nodes[:, 0])[0]))
+    assert error <= bound, error
