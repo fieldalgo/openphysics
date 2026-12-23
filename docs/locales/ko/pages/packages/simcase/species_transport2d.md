@@ -31,7 +31,7 @@ reactor.summary()["balance"]["A"]["closure"]   # 깊이 1 m당 화학종 수지
 ## 물리 키
 
 - `species: {이름: {...}}`: 각각 `diffusion_coefficient`(값 하나) 또는 `diffusion_coefficient_per_region`
-  (`{영역: 값}`, 모든 재료 영역)과 선택적 `elements: {원소: 개수}`. 모든 화학종에 원소를 주면, 원소를 보존하지 않는 반응은
+  (`{영역: 값}`, 모든 재료 영역)과 선택적 `elements: {원소: 개수}`. 모든 화학종에 원소를 주면, 원소를 보존하지 않는 반응(부피나 표면)은
   거부합니다.
 - `reactions: [ ... ]`와 `surface_reactions: {경계: [ ... ]}`. 반응마다:
   - `stoichiometry: {화학종: ν}`, 반응물은 ν < 0;
