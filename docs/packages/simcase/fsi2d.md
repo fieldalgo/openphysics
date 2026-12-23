@@ -67,7 +67,8 @@ It raises `W-FSI-INTERFACE-POWER` (see [the interface-power check](#the-interfac
     may be a `physmat:` record with those properties (room temperature);
   - a missing property is `E-PROPERTY-MISSING`; nothing is guessed.
 - **Fluid boundaries:** `prescribed_velocity {name: vector}`. In `fsi.transient2d` a component may be a time table, in
-  the form of the [transient flow kinds](transient_flow.md). A point that two names hold takes the value of the name
+  the form of the [transient flow kinds](transient_flow.md). It may also be a [profile](flow2d.md#velocity-profiles), such
+  as a developed inflow. A point that two names hold takes the value of the name
   written first. With the walls written before the inlet, as in the examples, both inlet corners take the walls'
   zero. The points beside them carry what the corners lose, so the inflow is U H at every time, in both types, as in
   the [flow kinds](transient_flow.md). Where a prescribed velocity meets the solid, the
@@ -279,8 +280,11 @@ The channel checks were registered on 2026-12-23, before the changes they judge,
 | The layer held at its bottom only, or by a displacement that is not zero | refused before the solve, at the inlet's name | met |
 | The flap example, and a solid that slides along a wall at rest | the same bytes as before the change | met |
 
-- **K2 is not reachable from a document as a whole.** FSI1's inflow is parabolic and a document's prescribed
-  velocity is a constant. The test builds the document's mesh, arguments and outputs with the kind and gives the
+- **FSI1 as a document.** Since 2026-12-23 the inflow can be written: `"left": {"profile": "fully_developed",
+  "mean_velocity": ["0.2 m/s", "0 m/s"]}` ([velocity profiles](flow2d.md#velocity-profiles)). On the 5,333-triangle mesh the
+  document gives u_x −0.16 %, u_y +1.33 %, drag −0.01 % and lift +0.35 % of the published values, inside K2's bounds
+  (registered before the run, the values known from the engine), and the engine's answer to the same parabola within 1e-12.
+- **K2 was made before a document could write FSI1's inflow.** Its test builds the document's mesh, arguments and outputs with the kind and gives the
   engine the parabola. On the registration's finer mesh (5,333 triangles; post hoc, not a gate) all four quantities are
   inside their bounds: u_x −0.16 %, u_y +1.33 %, drag −0.01 %, lift +0.35 %. So the u_y miss on the B1-size mesh is a
   resolution effect of the coarser cylinder and channel. The errors fall when all three element sizes of K2 are scaled
@@ -320,7 +324,8 @@ The channel checks were registered on 2026-12-23, before the changes they judge,
 ## Limits
 
 - One fluid and one solid material; constant properties; plane strain; per metre of depth.
-- The documents start at rest. A spatial profile (such as a parabolic inflow) cannot be written.
+- The documents start at rest. An inflow may vary along its boundary ([velocity
+  profiles](flow2d.md#velocity-profiles)).
 - No numerical damping with Newmark's rule (the default), and the interface powers alternate as described above.
 - `prescribed_velocity: {}` is accepted. With no prescribed velocity (and, in `fsi.transient2d`, no body force) nothing
   drives the fluid, and every field is zero.

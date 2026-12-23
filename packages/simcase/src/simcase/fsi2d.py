@@ -43,7 +43,7 @@ from pathlib import Path
 import numpy as np
 
 from . import em_axisymmetric as common
-from . import flow2d, results_common, transient_flow as tf
+from . import flow2d, results_common, transient_flow as tf, velocity_profile
 from ._shared_boundaries import refuse_contradictions
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -104,15 +104,15 @@ def _entry_slots(kind):
     out += [refused(key, f"{kind} takes it from materials.<m>")
             for key in ("mass_density", "dynamic_viscosity", "youngs_modulus", "poisson_ratio", "solid_mass_density")]
     if kind == STEADY:
-        out += [{"pattern": f"{p}.prescribed_velocity.*", "kind": "quantity", "quantity": "prescribed_velocity",
-                 "forms": ["SL", "TA"]},
+        out += [*velocity_profile.slots(f"{p}.prescribed_velocity.*", "prescribed_velocity"),
                 refused("body_force_density", f"{STEADY}'s engine takes no body force; {TRANSIENT} takes the solid's"),
                 refused("coupling", f"{STEADY} couples by Aitken relaxation, its engine's only scheme"),
                 refused("spectral_radius", f"{STEADY} has no time integration"),
                 refused("consistent_start", f"{STEADY} has no start"),
                 refused("save_every", f"{STEADY} saves one state")]
     else:
-        out += tf._value_slots(f"{p}.prescribed_velocity.*", "prescribed_velocity", 2)
+        out += velocity_profile.slots(f"{p}.prescribed_velocity.*", "prescribed_velocity",
+                                      lambda at: tf._value_slots(at, "prescribed_velocity", 2))
         out += [{"pattern": f"{p}.body_force_density", "kind": "quantity", "quantity": "body_force_density",
                  "forms": ["SL", "TA"], "default": None,
                  "default_reason": "absent: no body force on the solid (no value is assumed)"},
@@ -244,6 +244,9 @@ def validate(doc) -> None:
         for bname, value in (p.get(key) or {}).items():
             at = f"{path}.{key}.{bname}"
             common.check_boundary_name(bname, at, allowed, axis, what=key, interior=interior)
+            if key == "prescribed_velocity" and velocity_profile.is_profile(value):
+                velocity_profile.check(value, at, lambda v, where, name: tf.check_vector(v, where, name, 2))
+                continue
             if isinstance(value, dict) and not (key == "prescribed_velocity" and kind == TRANSIENT):
                 _refuse(f"{at}: {key} is a vector of constants here" + (
                     f" (time tables are for {TRANSIENT}'s prescribed_velocity)" if key == "prescribed_velocity"
@@ -420,7 +423,11 @@ def build(doc):
                         "E-SELECTION-UNKNOWN")
             used[key][bname] = len(found)
     for key, side in (("prescribed_velocity", 0), ("prescribed_displacement", 1)):
-        refuse_contradictions(lambda name, side=side: _side_edges(mesh, name, side), p.get(key) or {}, f"{path}.{key}")
+        values = p.get(key) or {}
+        if side == 0 and any(velocity_profile.is_profile(v) for v in values.values()):
+            values = velocity_profile.on_mesh(fluid_part(mesh), {"interface": (0.0, 0.0), **values}, f"{path}.{key}")
+            del values["interface"]
+        refuse_contradictions(lambda name, side=side: _side_edges(mesh, name, side), values, f"{path}.{key}")
     open_fluid_notes(doc, mesh, interface)
     held = set()
     for bname in p["prescribed_displacement"]:
@@ -591,7 +598,10 @@ def boundary_velocities(doc, mesh):
         velocities, taken, flow = flow2d.boundary_values(fluid, {"interface": (0.0, 0.0), **values})
         del velocities["interface"]
         return velocities, taken, flow
-    return tf.BoundaryVelocities(rule, {b: tf.parts_of(v, 2) for b, v in _entry(doc)[1]["prescribed_velocity"].items()})
+    _name, p, path, _kind = _entry(doc)
+    parts = tf.boundary_parts(fluid, {"interface": (0.0, 0.0), **p["prescribed_velocity"]}, f"{path}.prescribed_velocity")
+    del parts["interface"]
+    return tf.BoundaryVelocities(rule, parts)
 
 
 def _without_time(value):
@@ -613,7 +623,7 @@ def _refuse_moving_inlet_corner(doc, mesh):
             fixed |= points
     for tag, value in p["prescribed_velocity"].items():
         shared = _edge_points(mesh, _side_edges(mesh, tag, 0)) & interface
-        if any(callable(c) or c for c in tf.parts_of(value, 2)):
+        if velocity_profile.is_profile(value) or any(callable(c) or c for c in tf.parts_of(value, 2)):
             loose = shared - fixed
         else:
             loose = shared - held if kind == TRANSIENT else set()
@@ -628,6 +638,8 @@ def _refuse_moving_inlet_corner(doc, mesh):
 # ----------------------------------------------------------------------------- the channel
 
 def _at_rest(value, times) -> bool:
+    if velocity_profile.is_profile(value):
+        return velocity_profile.at_rest(value)
     parts = tf.parts_of(value, 2)
     return not any(np.any(tf.vector_at(parts, t)) for t in times)
 
@@ -672,6 +684,8 @@ def channel_openings(doc, mesh):
         out = []
         for e in sides[side].tolist():
             v = values.get(tuple(e))
+            if velocity_profile.is_profile(v):
+                v = [max((u[c] for u in velocity_profile.vectors(v)), key=abs) for c in (0, 1)]
             if v is None or not _at_rest([v[c] if c == normal else 0.0 for c in (0, 1)] if not isinstance(v, dict)
                                          else {**v, "xy"[1 - normal]: 0.0}, times):
                 out.append(e)

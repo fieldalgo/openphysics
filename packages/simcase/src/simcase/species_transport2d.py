@@ -50,7 +50,7 @@ from pathlib import Path
 import numpy as np
 
 from . import em_axisymmetric as common
-from . import results_common
+from . import results_common, velocity_profile
 from ._unheld_boundaries import open_boundaries
 from .registry import PhysicsKind, register
 
@@ -169,7 +169,7 @@ def species_slots():
              "default_reason": "the flow has inertia unless the document asks for creeping flow (as in "
                                "thermal.conjugate2d)"},
             obj(f"{p}.flow.prescribed_velocity", required=True),
-            q(f"{p}.flow.prescribed_velocity.*", "velocity", ("SL", "TA")),
+            *velocity_profile.slots(f"{p}.flow.prescribed_velocity.*"),
             obj(f"{p}.flow.traction"), q(f"{p}.flow.traction.*", "traction", ("SL", "TA")),
             q(f"{p}.flow.body_force_density", "body_force_density", ("SL", "TA"), default=None,
               default_reason="absent: no body force (no value is assumed)")]
@@ -547,7 +547,7 @@ def _check_flow(doc, h, p, path, name, species, owner):
             if bname in held:
                 common.refuse(f"{at}: {bname!r} is also in {held[bname]}; give each boundary one condition", at)
             held[bname] = key
-            flow2d._vector(value, at, key)
+            (flow2d.check_velocity if key == "prescribed_velocity" else flow2d._vector)(value, at, key)
     if not flow.get("prescribed_velocity"):
         _refuse(f"{fpath}.prescribed_velocity: name at least one boundary with a prescribed velocity (a wall is "
                 "[0, 0] m/s); without one the flow's rigid motion is not fixed", f"{fpath}.prescribed_velocity",
@@ -563,9 +563,8 @@ def _check_flow(doc, h, p, path, name, species, owner):
         normal = _SIDE_NORMALS.get(side)
         if normal is None or side not in sides:
             continue
-        u = (float(value[0]), float(value[1]))
-        scale = max(abs(u[0]), abs(u[1]))
-        if scale == 0 or u[0] * normal[0] + u[1] * normal[1] >= -1e-12 * scale:
+        if all(u[0] * normal[0] + u[1] * normal[1] >= -1e-12 * max(abs(u[0]), abs(u[1]))
+               for u in velocity_profile.vectors(value)):
             continue
         missing = [nm for nm in species if owner.get((side, nm)) not in ("prescribed_concentration", "mass_transfer")]
         if missing:
@@ -695,11 +694,11 @@ def flow_arguments(doc, mesh, region_materials):
     """``(keyword arguments of the flow solve, corner points taken, requested flows)`` of a validated document's
     ``flow`` block on its (split) mesh: ``flow2d``'s rule, the first name written wins at a shared point."""
     from . import flow2d
-    _name, p, _path = common.entry(doc)
+    _name, p, path = common.entry(doc)
     flow = p["flow"]
     materials = doc.si.get("materials") or {}
-    prescribed, taken, requested = flow2d.boundary_values(
-        mesh, {tag: tuple(float(c) for c in v) for tag, v in flow["prescribed_velocity"].items()})
+    prescribed, taken, requested = flow2d.boundary_values(mesh, flow2d.velocities_on(
+        mesh, flow["prescribed_velocity"], f"{path}.flow.prescribed_velocity"))
     traction = {tag: tuple(float(c) for c in v) for tag, v in (flow.get("traction") or {}).items()}
     body = flow.get("body_force_density")
     kwargs = {"dynamic_viscosity": {r: float(materials[m]["dynamic_viscosity"]) for r, m in region_materials.items()},
