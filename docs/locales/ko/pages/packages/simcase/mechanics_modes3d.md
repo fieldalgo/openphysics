@@ -9,7 +9,7 @@
 `mechanics3d`의 두 번째 형식이며 [`mechanics.elasticity3d`](mechanics_elasticity3d.md)와 나란히 있습니다. 형상, 메시
 경로, 경계 이름, 지지는 같습니다. 풀이는 `galerkin.structural_modes3d.solve_structural_modes_3d`(0에서의
 shift-invert Lanczos)입니다. Studio의
-[3D 모델](studio_3d.md#구조와-고유진동수)은 이 종류의 모델을 만들어 실행하지만, 이 종류의 JSON 문서를 열지는 않습니다.
+[3D 모델](studio_3d.md#구조와-고유진동수)은 이 종류의 모델을 만들어 실행하고, **File › Open**은 이 종류의 JSON 문서를 그 화면에서 엽니다.
 
 ```json
 {
@@ -153,5 +153,5 @@ solve failed: …").
   있고, 소변형률이며, 재료는 상수이고 등방입니다.
 - 크기 한도는 변위 미지수 100,000개로, 다른 3D 역학 형식이 분해해도 되는 개수와 같습니다. 고유값 풀이는 그 한도가
   가정하는 대로 강성을 한 번 분해합니다. 정적 형식은 반복만으로 1,500,000개까지 가지만 이 형식은 그러지 않습니다.
-- Studio는 이 종류의 JSON 문서를 열지 않고(Studio의 3D 모델은 직접 만듭니다), `run`의 결과는 다른 형식으로
+- `run`의 결과는 다른 형식으로
   내보내지 않습니다.

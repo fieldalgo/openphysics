@@ -9,7 +9,7 @@
 사면체, 모르타르 면-대-면 결합, 능동 집합. `friction_coefficient`가 있으면 하중 경로를 따라
 [`solve_frictional_contact_3d`](../galerkin/contact3d.md#coulomb-마찰)로 풉니다([Coulomb 마찰](#coulomb-마찰)). 종류 이름은 `mechanics_nonlinear3d`이며
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md)와 형상, 지지, `prescribed_displacement`를 함께 씁니다. Studio의
-[3D 모델](studio_3d.md#접촉-소성-대변형)은 이 종류의 모델을 만들어 실행하지만, 이 종류의 JSON 문서를 열지는 않습니다.
+[3D 모델](studio_3d.md#접촉-소성-대변형)은 이 종류의 모델을 만들어 실행하고, **File › Open**은 이 종류의 JSON 문서를 그 화면에서 엽니다.
 
 ```json
 {

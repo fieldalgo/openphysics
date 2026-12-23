@@ -9,7 +9,7 @@
 지지는 같은 모듈에 있는 [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)와 같습니다. 풀이는 선형
 사면체 위의 [`galerkin.solve_elasticity_3d`](../galerkin/elasticity3d.md)입니다. 2D 짝은
 [`mechanics.elasticity2d`](mechanics2d.md)입니다. Studio의
-[3D 모델](studio_3d.md#구조와-고유진동수)은 이 종류의 모델을 만들어 실행하지만, 이 종류의 JSON 문서를 열지는 않습니다.
+[3D 모델](studio_3d.md#구조와-고유진동수)은 이 종류의 모델을 만들어 실행하고, **File › Open**은 이 종류의 JSON 문서를 그 화면에서 엽니다.
 
 ```json
 {
@@ -219,5 +219,5 @@ scikit-fem 검사는 `tests/galerkin/test_crosscheck_skfem_elasticity3d.py`입�
 - 변위 미지수 1,500,000개의 크기 한도(`E-MESH-COUNT`)는 `mechanics.thermoelastic3d`와 같고, 미지수 100,000개를 넘을
   때의 규칙도 같습니다: 탄성 연립방정식을 반복만으로 풀며, 반복이 풀지 못한 모델은 거절합니다
   ([한계](mechanics_thermoelastic3d.md#한계)).
-- Studio는 이 종류의 JSON 문서를 열지 않고(Studio의 3D 모델은 직접 만듭니다), `run`의 결과는 다른 형식으로
+- `run`의 결과는 다른 형식으로
   내보내지 않습니다.

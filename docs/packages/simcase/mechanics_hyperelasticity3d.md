@@ -13,7 +13,7 @@ reference configuration, applied in load steps. It is the kind `mechanics_nonlin
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md), whose geometry, supports and `prescribed_displacement`
 it shares. Studio's
 [3D model](studio_3d.md#contact-plasticity-and-large-deformation) builds and runs models of this
-kind; it does not open a JSON document of it.
+kind, and **File › Open** opens a JSON document of it there.
 
 ```json
 {
