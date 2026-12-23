@@ -121,6 +121,7 @@
   "tests/simcase/test_studio_cad_surface_grading.py",
   "tests/simcase/test_studio_cad_sweep_tables.py",
   "tests/simcase/test_studio_cad_thin_walls.py",
+  "tests/simcase/test_studio_cad_worker_info.py",
   "tests/simcase/test_studio_cad_worker_words.py",
   "tools/tests/test_cad_element_order_version.py",
   "tools/tests/test_cad_worker_linked_notices.py",
