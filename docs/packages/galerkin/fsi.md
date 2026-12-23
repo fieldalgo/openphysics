@@ -410,6 +410,7 @@ interface involves only the cells next to it, which is why leaving it out is not
 ## Limits
 
 - `solve_st_venant_kirchhoff_2d` refuses a mesh with a separate part of which no edge is held: it could be anywhere. A part that meets the rest only at a point is held only by a load that pulls straight on that point; when the solve does not converge, the error names such a part.
+  A load that pushes straight on the point is solved too, although that equilibrium is unstable: the part would topple. Nothing says so.
   The dynamic solver takes
   both; such a part then moves freely.
 - By default the transient coupling uses Newmark's average-acceleration rule, which has no numerical damping. A
