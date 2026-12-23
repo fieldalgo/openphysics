@@ -416,11 +416,11 @@ def _mounting(b, tags, cells):
 
 
 def _sheets(value, interior, axisymmetric, porous_regions, others):
-    """{tag: kg/m^2} of ``bonded_sheets``, and the names of the regions whose frame moves."""
+    """{tag: kg/m^2} of ``surface_mass_density``, and the names of the regions whose frame moves."""
     regions = porous_regions if isinstance(porous_regions, Mapping) else {}
     moving = {name for name, material in regions.items() if isinstance(material, MovingFrame)}
-    sheets = {tag: _number(f"bonded_sheets[{tag!r}]", mass) for tag, mass in _tag_mapping("bonded_sheets", value).items()}
-    for name, given in (("bonded_sheets", sheets), *others.items()):
+    sheets = {tag: _number(f"surface_mass_density[{tag!r}]", mass) for tag, mass in _tag_mapping("surface_mass_density", value).items()}
+    for name, given in (("surface_mass_density", sheets), *others.items()):
         if isinstance(given, str) or not isinstance(given, Iterable):
             raise TypeError(f"{name} must be a sequence of boundary tags, such as ('top',); got {given!r}")
         if given and not moving:
@@ -429,7 +429,7 @@ def _sheets(value, interior, axisymmetric, porous_regions, others):
         raise ValueError("a MovingFrame needs coordinate_system='cartesian'")
     for tag in sheets:
         if tag in interior:
-            raise ValueError(f"{tag!r} is in interior_impedances and in bonded_sheets")
+            raise ValueError(f"{tag!r} is in interior_impedances and in surface_mass_density")
     return sheets, moving
 
 
@@ -443,10 +443,10 @@ def _beside_frames(b, sheets, moving, porous):
     for tag, sides in b.interfaces.items():
         beside = np.sort([filled[b.owner[b.index_of(side[:, :2])]] for side in sides[1:]], axis=0)
         if tag in sheets and np.any(beside != [[0], [2]]):
-            raise ValueError(f"bonded_sheets: {tag!r} must lie between a region with a MovingFrame and the gas")
+            raise ValueError(f"surface_mass_density: {tag!r} must lie between a region with a MovingFrame and the gas")
         if tag not in sheets and np.any(beside == 2):
             raise ValueError(f"interior_impedances: {tag!r} lies on a region with a MovingFrame. An airtight sheet that is bonded to it goes "
-                             "into bonded_sheets; a perforated plate on a moving frame is not modelled")
+                             "into surface_mass_density; a perforated plate on a moving frame is not modelled")
 
 
 def _frames(b, gas, porous_regions, porous, sheets, moving, velocity, bonded, sliding):
@@ -481,7 +481,7 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
                                    prescribed_acoustic_pressure=None, specific_acoustic_impedance=None,
                                    slip_walls=(), adiabatic_walls=(), coordinate_system="cartesian",
                                    porous_regions=None, interior_impedances=None, bonded_walls=(), sliding_walls=(),
-                                   bonded_sheets=None):
+                                   surface_mass_density=None):
     """Solve the Helmholtz equation for the pressure with viscous and thermal wall losses as a boundary condition.
 
     On every exterior edge that no argument names (n outward, lap_t the Laplacian along the wall)
@@ -498,7 +498,7 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
 
     A MovingFrame in ``porous_regions`` (planar only) needs every wall it touches in ``bonded_walls`` (the frame is glued to the wall
     and follows its outward_normal_velocity) or ``sliding_walls`` (it follows along the normal only; a symmetry line slides), tags of
-    exterior edges, beside whatever condition the wall has for the gas. bonded_sheets {tag of edges inside the mesh: mass per area in
+    exterior edges, beside whatever condition the wall has for the gas. surface_mass_density {tag of edges inside the mesh: mass per area in
     kg/m^2} glues an airtight limp sheet to its face towards the gas. The losses at
     corners and edges are not covered. ThermoviscousResolutionWarning says when two walls, or the radius of curvature of
     one, are within ten layer thicknesses. Returns a BoundaryLayerAcousticResult or an
@@ -512,10 +512,10 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
     impedance = _impedances(specific_acoustic_impedance)
     _check_drive(velocity, pressure)
     interior, interfaces = _interior(interior_impedances, gas), None
-    sheets, moving = _sheets(bonded_sheets, interior, axisymmetric, porous_regions, {"bonded_walls": bonded_walls, "sliding_walls": sliding_walls})
+    sheets, moving = _sheets(surface_mass_density, interior, axisymmetric, porous_regions, {"bonded_walls": bonded_walls, "sliding_walls": sliding_walls})
     if interior or sheets:
         mesh, interfaces = _cut(mesh, [*interior, *sheets], " and ".join(
-            name for name, given in (("interior_impedances", interior), ("bonded_sheets", sheets)) if given))
+            name for name, given in (("interior_impedances", interior), ("surface_mass_density", sheets)) if given))
     boundary = _Boundary(mesh, axisymmetric, {
         "outward_normal_velocity": velocity, "prescribed_acoustic_pressure": pressure,
         "specific_acoustic_impedance": impedance}, slip_walls, adiabatic_walls, interfaces)
