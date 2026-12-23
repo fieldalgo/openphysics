@@ -97,9 +97,10 @@ async function run(){
 }
 // Follows one fit from its id to its record: a fit started here (``idOf`` asks for it) or the running fit a reload found.
 async function track(idOf){
- state.running={id:null,owner:state.docToken};$('run').disabled=true;$('cancel').hidden=false;say(M.words('running',{runs:0}));
+ state.running={id:null,owner:state.docToken,cancel:false};$('run').disabled=true;$('cancel').hidden=false;say(M.words('running',{runs:0}));
  try{
   const id=await idOf();state.running.id=id;let status;
+  if(state.running.cancel)await sendCancel(id);   // Cancel was pressed before the id arrived
   for(;;){
    status=await get(`/api/fit/runs/${encodeURIComponent(id)}`);
    if(status.status!=='running')break;
@@ -111,6 +112,7 @@ async function track(idOf){
   const record=await get(`/api/fit/runs/${encodeURIComponent(id)}/record`);
   M.checkRecord(record);
   if(state.running.owner!==state.docToken){say(M.words('fit_other_document',{status:M.statusWords(record.fit.status)}));return;}
+  showRefusal(null);                        // a refusal shown before (a busy server, say) no longer stands
   state.records.push(record);if(state.records.length>M.MAX_RUNS)state.records.shift();
   state.viewed=state.records.length-1;
   say(M.words('fit_done',{n:state.records.length,status:M.statusWords(record.fit.status),runs:record.fit.evaluations,seconds:M.formatNumber(record.seconds).text}));
@@ -126,7 +128,12 @@ async function resume(){
  await track(async()=>running.run);
 }
 async function cancel(){
- const id=state.running?.id;if(!id)return;
+ if(!state.running)return;
+ const id=state.running.id;
+ if(!id){state.running.cancel=true;say(M.words('cancelling'));return;}
+ await sendCancel(id);
+}
+async function sendCancel(id){
  try{await request(`/api/fit/runs/${encodeURIComponent(id)}/cancel`);}catch(e){showRefusal(e.body??{detail:e.message});}
 }
 

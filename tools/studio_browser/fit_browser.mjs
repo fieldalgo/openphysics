@@ -203,8 +203,12 @@ async function earlyCancelAndRefusalCheck(browser) {
   });
   await page.click('#run');
   await page.waitForFunction(() => !document.getElementById('refusal').hidden, null, {timeout: 15000});
-  await page.waitForFunction(async id => (await (await fetch(`/api/fit/runs/${id}`)).json()).status !== 'running', runId,
-    {timeout: 120000, polling: 200});
+  await page.evaluate(async id => {                 // until the other fit has ended
+    for (let i = 0; i < 600; i++) {
+      if ((await (await fetch(`/api/fit/runs/${id}`)).json()).status !== 'running') return;
+      await new Promise(r => setTimeout(r, 200));
+    }
+  }, runId);
   await runFit(page);
   const stale = await page.evaluate(() => !document.getElementById('refusal').hidden);
   check('1g-7: a refusal is cleared by a fit that finishes', !stale, {stale});
@@ -213,6 +217,12 @@ async function earlyCancelAndRefusalCheck(browser) {
 
 const browser = await chromium.launch();
 try {
+  if (process.env.FIT_BROWSER_ONLY === '1g') {     // only the checks of amendment 1g
+    await reloadCheck(browser);
+    await otherDocumentCheck(browser);
+    await earlyCancelAndRefusalCheck(browser);
+    throw null;
+  }
   const wide = await slabChecks(browser, {width: 1440, height: 900}, '1440');
   await timings(wide);
   await korean(wide);
@@ -226,7 +236,7 @@ try {
   await otherDocumentCheck(browser);
   await earlyCancelAndRefusalCheck(browser);
 } catch (e) {
-  check('the browser run completed', false, {error: String(e && e.stack || e)});
+  if (e !== null) check('the browser run completed', false, {error: String(e && e.stack || e)});
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1) + '\n');
