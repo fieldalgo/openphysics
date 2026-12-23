@@ -113,7 +113,7 @@ MATERIAL_PROPERTIES = {
     "fatigue_strength_coefficient": LENGTH, "fatigue_strength_exponent": ("BD", "AV"),
     "ultimate_tensile_strength": LENGTH,
     "seebeck_coefficient": ("QS", "AV", "MODEL"),
-    "diffusion_coefficient": LENGTH, "saturated_moisture_concentration": LENGTH,
+    "diffusion_coefficient": ("QS", "SL", "AV"), "saturated_moisture_concentration": LENGTH,
     "hygroscopic_expansion_coefficient": LENGTH,
 }
 
