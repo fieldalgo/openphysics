@@ -624,3 +624,72 @@ def test_v1_v2_v3_v7_very_slender_bodies(make, wanted, static, estimate):
     print("slender", error, found.estimated_relative_error.max())
     assert error.max() <= static
     assert estimate is None or found.estimated_relative_error.max() <= estimate
+
+
+# ---- The lowest resonance is always checked ------------------------------------------------------------------------
+
+def refaced(nodes, tets, regions, names):
+    """A mesh with its two ends along x as "x0" and "x1"."""
+    faces = Mesh3D(nodes, tets).outward_boundary_faces()
+    first, last = (np.isclose(nodes[faces, 0], end).all(axis=1) for end in (nodes[:, 0].min(), nodes[:, 0].max()))
+    return Mesh3D(nodes, tets, regions=regions, region_names=names, tagged_faces={"x0": faces[first], "x1": faces[last], "side": faces[~(first | last)]})
+
+
+def strip_on_a_pad():
+    """200 x 40 x 1 mm behind a pad 10 mm long: 10 and 2 cells along, 2 across."""
+    box = box_mesh(12.0, 0.04, 0.001, 12, 2, 1)
+    along = np.concatenate([[0, 0.005], np.linspace(0.01, 0.21, 11)])
+    nodes = np.column_stack([along[box.nodes[:, 0].round().astype(int)], box.nodes[:, 1:]])
+    return refaced(nodes, box.tets, (box.nodes[box.tets, 0].mean(axis=1) > 2).astype(int), ("pad", "strip"))
+
+
+def blocks_on_a_blade():
+    """Two cubes of 40 mm joined by a blade 20 mm long and 0.1 mm thick: 2, 4 and 2 cells along, 2 across."""
+    box = box_mesh(8.0, 0.04, 3.0, 8, 2, 3)
+    x, _y, z = box.nodes[box.tets].mean(axis=1).T
+    used, tets = np.unique(box.tets[(x < 2) | (x > 6) | ((z > 1) & (z < 2))], return_inverse=True)
+    place = box.nodes[used].round().astype(int)
+    along, up = np.array([0, 0.02, 0.04, 0.045, 0.05, 0.055, 0.06, 0.08, 0.1]), np.array([0, 0.01995, 0.02005, 0.04])
+    tets = tets.reshape(-1, 4)
+    return refaced(np.column_stack([along[place[:, 0]], box.nodes[used, 1], up[place[:, 2]]]), tets, np.zeros(len(tets), int), ("strip",))
+
+
+@pytest.mark.parametrize("make, pad, damping, error", [
+    # The largest error on 200 frequencies and the resonances against this formulation in 80-bit arithmetic, for these meshes.
+    (strip_on_a_pad, 2e6, {"mass_proportional_damping_coefficient": 0.0016079}, 0.022),       # 0.05 % at 0.256 Hz
+    (strip_on_a_pad, 7e6, {"modal_damping_ratio": 1e-3}, 1.8e-3),
+    (strip_on_a_pad, 3e6, {"modal_damping_ratio": 1e-3}, 2.1e-3),
+    (strip_on_a_pad, 2e6, {"modal_damping_ratio": 1e-3}, 0.011),
+    (blocks_on_a_blade, None, {"modal_damping_ratio": 1e-3}, 4.0e-4),
+], ids=["2 MPa at 0.05 %", "7 MPa", "3 MPa", "2 MPa", "blade"])
+def test_w6_a_stiff_body_on_something_soft_is_checked_at_its_lowest_resonance(make, pad, damping, error):
+    """The estimate was up to 450 times smaller than the error, without a warning."""
+    mesh = QuadraticMesh3D(make())
+    values = {key: {"pad": soft, "strip": ALUMINIUM[key]} if pad else ALUMINIUM[key] for key, soft in (
+        ("youngs_modulus", pad), ("poisson_ratio", 0.33), ("mass_density", 1100.0))}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", FrequencyRoundingWarning)
+        found = reduce_structure_3d(mesh, rigid_interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh), mode_count=4,
+                                    **damping, **values)
+    assert found.checked_frequency[0] == pytest.approx(found.natural_frequency[0], rel=1e-12)
+    print("W6", found.estimated_relative_error.max(), error)
+    assert found.estimated_relative_error.max() >= max(error / 3, 0.01 if error > 0.01 else 0)
+
+
+def test_w1_w2_w5_more_modes_do_not_hide_the_lowest_resonance():
+    def strip(length, cells, count, damping=0.02):
+        mesh = QuadraticMesh3D(flat_strip(length, cells))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FrequencyRoundingWarning)
+            return reduce_structure_3d(mesh, rigid_interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh),
+                                       mode_count=count, modal_damping_ratio=damping, **ALUMINIUM)
+
+    models = [strip(3.0, 75, count) for count in (4, 21)]
+    for model in models:
+        assert np.isclose(model.checked_frequency, model.natural_frequency[0], rtol=1e-12, atol=0).any()
+    few, many = (model.estimated_relative_error.max() for model in models)
+    print("W2", few, many)
+    assert 0.5 < few / many < 2
+    assert strip(4.0, 100, 21).estimated_relative_error.max() > 0.01
+    plain = strip(1.0, 25, 21, None)                              # without damping: even fractions of the limit, as before
+    assert np.allclose(plain.checked_frequency, plain.frequency_limit * np.arange(1, 6) / 5, rtol=1e-12)

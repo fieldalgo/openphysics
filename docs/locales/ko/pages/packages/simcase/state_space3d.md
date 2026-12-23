@@ -91,7 +91,7 @@ model.frequency_response(frequency=[100, 400])[model.output_names.index("tip.dis
 |---|---|
 | `W-P1-LOCKING` | 어떤 모드나 하중에서 1차 사면체가 지나치게 뻣뻣함. `element_order` 2를 쓰십시오 |
 | `W-FREQUENCY-ROUNDING` | 아주 가늘고 긴 물체의 고유 진동수가 반올림으로 1 % 넘게 달라질 수 있음 |
-| `W-MODEL-ERROR` | 입력과 출력의 한 쌍에서 오차 추정이 가장 큰 응답의 1 %를 넘음. 아주 가늘고 긴 물체에서는 비교 기준인 전체 해석이 틀린 것일 수 있습니다. 4 m × 40 mm × 1 mm의 띠에서는 추정이 32 %, 실제 오차가 0.7 %였습니다([표](../galerkin/structural_state_space3d.md#아주-가늘고-긴-물체)) |
+| `W-MODEL-ERROR` | 입력과 출력의 한 쌍에서 오차 추정이 가장 큰 응답의 1 %를 넘음. 추정은 크기의 정도만 알려 줍니다. 아주 가늘고 긴 물체나 무른 지지 위의 단단한 물체에서는 비교 기준인 전체 해석이 틀린 것일 수 있습니다. 4 m × 40 mm × 1 mm의 띠에서는 추정이 32 %, 실제 오차가 0.7 %였습니다([표](../galerkin/structural_state_space3d.md#아주-가늘고-긴-물체)) |
 | `W-NO-EFFECT` | 입력이 작용하는 모든 절점이나 출력의 점을 지지가 그 방향으로 잡고 있음. 그 항목은 아무 일도 하지 않으며 오차 추정은 0입니다 |
 
 인정하지 않은 경고가 있으면 `python -m simcase run --strict`는 오류로 끝납니다.
