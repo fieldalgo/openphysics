@@ -612,6 +612,7 @@ fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize]) -> Option<Ve
             out.push(Contact { a: i, b: r, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false });
         }
     }
+    own_surfaces(bodies, r, &own, &on_body, &mut mapped, &mut out);
     let mut covers = vec![0usize; region.face_count()];
     for c in &out {
         for p in &c.pieces_b {
@@ -628,6 +629,69 @@ fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize]) -> Option<Ve
         }
     }
     Some(out)
+}
+
+/// Moves the pieces of `out` that [`construction`] gave to a neighbour of their region face onto the face that has
+/// their surface. The point of a face can lie on its edge with a tangent neighbour, where both faces are at distance 0
+/// (NIST FTC-11 (AP242 edition 2): the point of cylinder face 35 on its edge with plane face 34), and the nearest face
+/// is then the neighbour: one region face is covered twice and the other not at all, and the whole region was imprinted
+/// (about 80 s there, for 48 faces). A piece moves only from a region face covered beyond its area, whose surface is
+/// another than the piece's, to the one region face that lies on the bodies, has nothing on it, and has the piece's
+/// surface, its area to 10⁻⁶ and the facing normal. The areas are compared after this as before it; a region without
+/// such a piece is asked nothing more of the kernel than before, so its imprint, if it comes to that, is the same.
+fn own_surfaces(bodies: &[&kernel::Body], r: usize, own: &[Option<(Vec3, Option<Vec3>)>], on_body: &[bool], mapped: &mut [f64], out: &mut [Contact]) {
+    let region = bodies[r];
+    let near = |x: f64, y: f64| (x - y).abs() <= 1e-6 * x.abs().max(y.abs());
+    let area = |g: usize| region.face_area(g).ok().flatten();
+    for c in out.iter_mut() {
+        let a = bodies[c.a];
+        let tol = (a.size().max(region.size()) * 1e-6).max(1e-6);
+        for (pa, pb) in c.pieces_a.iter_mut().zip(&mut c.pieces_b) {
+            let g = pb.face;
+            if same_surface(a, pa.face, region, g, tol) != Some(false) || area(g).is_none_or(|all| near(mapped[g], all) || mapped[g] < all) {
+                continue;
+            }
+            let mut fits = (0..region.face_count()).filter(|&h| {
+                on_body[h] && mapped[h] == 0. && same_surface(a, pa.face, region, h, tol) == Some(true) && area(h).is_some_and(|all| near(all, pa.area))
+            });
+            let (Some(h), None) = (fits.next(), fits.next()) else { continue };
+            let facing = own[h].and_then(|(q, n)| Some(dot(n?, a.face_normal_at(pa.face, q).ok()??) < 0.));
+            if facing != Some(true) {
+                continue;
+            }
+            mapped[g] -= pa.area;
+            mapped[h] += pa.area;
+            pa.other = h;
+            pb.face = h;
+        }
+    }
+}
+
+/// Whether face `f` of `a` and face `g` of `b` lie on one plane, cylinder, cone, sphere or torus, to `tol`; `None` where
+/// either is on another surface.
+fn same_surface(a: &kernel::Body, f: usize, b: &kernel::Body, g: usize, tol: f64) -> Option<bool> {
+    use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+    let (K::Analytic(x), K::Analytic(y)) = (kernel::face_surface_kind(a, f), kernel::face_surface_kind(b, g)) else { return None };
+    let size = a.size().max(b.size());
+    let len = |v: Vec3| dot(v, v).sqrt();
+    let cross = |m: Vec3, n: Vec3| Vec3::new(m.y * n.z - m.z * n.y, m.z * n.x - m.x * n.z, m.x * n.y - m.y * n.x);
+    let along = |m: Vec3, n: Vec3| size * len(cross(m, n)) <= tol;
+    let on_axis = |p: Vec3, q: Vec3, n: Vec3| len(cross(q - p, n)) <= tol;
+    let close = |x: f64, y: f64| (x - y).abs() <= tol;
+    Some(match (x, y) {
+        (S::Plane { normal: m, point: p }, S::Plane { normal: n, point: q }) => along(m.vec(), n.vec()) && close(dot(q - p, m.vec()), 0.),
+        (S::Cylinder { origin: p, axis: m, radius: s }, S::Cylinder { origin: q, axis: n, radius: t }) => {
+            along(m.vec(), n.vec()) && on_axis(p, q, m.vec()) && close(s, t)
+        }
+        (S::Cone { apex: p, axis: m, half_angle: s }, S::Cone { apex: q, axis: n, half_angle: t }) => {
+            along(m.vec(), n.vec()) && len(q - p) <= tol && close(size * s, size * t)
+        }
+        (S::Sphere { center: p, radius: s }, S::Sphere { center: q, radius: t }) => len(q - p) <= tol && close(s, t),
+        (S::Torus { center: p, axis: m, major: s, minor: u }, S::Torus { center: q, axis: n, major: t, minor: v }) => {
+            along(m.vec(), n.vec()) && len(q - p) <= tol && close(s, t) && close(u, v)
+        }
+        _ => false,
+    })
 }
 
 /// The touching and overlapping pairs of `bodies` (in the order of their `new` features).
@@ -1054,4 +1118,78 @@ pub fn plc(
     sizing: Sizing,
 ) -> Result<Result<Value, Unsampled>, Error> {
     sample::build(ids, bodies, meeting, name, sizing)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Contact, construction, face_points_normals, own_surfaces, same_surface};
+    use kernel::api::BoolOp;
+    use kernel::api::record::Vec3;
+    use solidcraft_kernel as kernel;
+
+    /// A cylinder of radius 5 and height 10 and the box around it with the cylinder cut out.
+    fn cylinder_in_box() -> (kernel::Body, kernel::Body) {
+        let body = kernel::cylinder(Vec3::new(0., 0., 0.), Vec3::new(0., 0., 1.), 5., 10.).expect("a cylinder");
+        let around = kernel::box_solid(Vec3::new(-8., -8., -3.), Vec3::new(8., 8., 13.)).expect("a box");
+        let region = kernel::boolean(&around, &body, BoolOp::Cut).expect("the cut").expect("a region");
+        (body, region)
+    }
+
+    /// `own_surfaces` on `contacts`, with the areas mapped as they lie there and the region's inner faces on the body.
+    fn moved(bodies: &[&kernel::Body], mut contacts: Vec<Contact>) -> Vec<(usize, usize, usize)> {
+        let region = bodies[1];
+        let own = face_points_normals(region, true).expect("points");
+        let inner = |g: usize| (0..bodies[0].face_count()).any(|f| same_surface(bodies[0], f, region, g, 1e-5) == Some(true));
+        let on_body: Vec<bool> = (0..region.face_count()).map(inner).collect();
+        let mut mapped = vec![0.; region.face_count()];
+        contacts.iter().flat_map(|c| &c.pieces_b).for_each(|p| mapped[p.face] += p.area);
+        own_surfaces(bodies, 1, &own, &on_body, &mut mapped, &mut contacts);
+        let mut left = vec![0.; region.face_count()];
+        contacts.iter().flat_map(|c| &c.pieces_b).for_each(|p| left[p.face] += p.area);
+        assert!(mapped.iter().zip(&left).all(|(x, y)| (x - y).abs() < 1e-9), "{mapped:?} {left:?}");
+        contacts.iter().flat_map(|c| c.pieces_a.iter().zip(&c.pieces_b).map(|(a, b)| (a.face, a.other, b.face))).collect()
+    }
+
+    #[test]
+    fn a_piece_given_to_a_neighbour_goes_to_the_face_with_its_surface() {
+        let (body, region) = cylinder_in_box();
+        let bodies = [&body, &region];
+        let right = construction(&bodies, 1, &[0]).expect("the contacts from the construction");
+        let pairs: Vec<_> = right[0].pieces_a.iter().zip(&right[0].pieces_b).map(|(a, b)| (a.face, a.other, b.face)).collect();
+        assert_eq!(pairs.len(), 3);
+        assert!(pairs.iter().all(|&(f, g, h)| g == h && same_surface(&body, f, &region, g, 1e-5) == Some(true)), "{pairs:?}");
+        // contacts that are right are left as they are
+        assert_eq!(moved(&bodies, right.clone()), pairs);
+        // each piece given to each other piece's face comes back
+        for k in 0..3 {
+            for other in (0..3).filter(|&o| o != k) {
+                let mut wrong = right.clone();
+                wrong[0].pieces_a[k].other = pairs[other].1;
+                wrong[0].pieces_b[k].face = pairs[other].1;
+                assert_eq!(moved(&bodies, wrong), pairs, "piece {k} on the face of piece {other}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_piece_that_fits_no_face_stays_where_it_was() {
+        let (body, region) = cylinder_in_box();
+        let bodies = [&body, &region];
+        let right = construction(&bodies, 1, &[0]).expect("the contacts from the construction");
+        let g = right[0].pieces_b[1].face;
+        // of another area than the face with its surface: a face another body covers in part
+        let mut part = right.clone();
+        part[0].pieces_b[0].face = g;
+        part[0].pieces_a[0].other = g;
+        part[0].pieces_a[0].area *= 0.5;
+        part[0].pieces_b[0].area *= 0.5;
+        assert_eq!(moved(&bodies, part)[0].1, g);
+        // where the face with its surface has a piece already
+        let mut twice = right.clone();
+        let (mut a, mut b) = (twice[0].pieces_a[0].clone(), twice[0].pieces_b[0].clone());
+        (a.other, b.face) = (g, g);
+        twice[0].pieces_a.push(a);
+        twice[0].pieces_b.push(b);
+        assert_eq!(moved(&bodies, twice).last().expect("the piece").1, g);
+    }
 }
