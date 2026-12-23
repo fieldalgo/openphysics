@@ -361,8 +361,8 @@ off the flux walls, without the tree gauge, by conjugate gradients. It needs the
   coefficient, so twice at most, and one is held at a time.
 - **Tolerances.** Those of the time-harmonic solve in real arithmetic: power-of-two scaling, relative tolerance
   1e-13 against the norm of the load, the iteration cap ceil(100 n^(1/3)), and up to three corrections accepted on B
-  (max |curl e| ≤ 1e-12 max |B|; on the increment steps max |B| is the larger of the new field's and the previous
-  step's, so a drive passing through zero is accepted).
+  (max |curl e| ≤ 1e-12 max |B|; on the increment steps max |B| is the largest of the new field's, the previous
+  step's and the run's largest so far, so a drive passing through zero or switched off is accepted).
 - **Ports.** Current-driven conductors and voltage-driven coils border the direct system. Here they are eliminated
   by a Schur complement: once per coefficient their columns A_c⁻¹[−M_σ d, b] are solved; each step then needs one
   solve and a small dense system of the port equations.
@@ -469,6 +469,9 @@ without a fallback; all were):
   1.2e-11 in B. `fallback="auto"` then solves directly (memory permitting); `"raise"` raises.
 - In the air, `vector_potential` and `electric_field` of the hx-pcg path are in another gauge than the direct solve's
   (the two differ by a gradient there); B, the loss, the energy and the port quantities agree.
+- The accuracy is relative to the largest field of the run so far: after a source is switched off, a field that
+  dropped to 1e-6 of the largest agreed with the direct solve to 6.2e-9 of itself (2.5e-9 with a 100 S/m conductor),
+  one that dropped to 1e-12 only to 6.4e-3 of itself without a conductor; both within 3e-14 of the largest field.
 - A very weak conductor beside a good one loses relative accuracy: at a conductivity contrast of 1e13 the weak part's
   current density was off by 0.49 of itself (the tolerances are relative to the whole field).
 - `fallback` applies to `solver="hx-pcg"` only: `"raise"` or `"direct"` with the direct solver is refused.

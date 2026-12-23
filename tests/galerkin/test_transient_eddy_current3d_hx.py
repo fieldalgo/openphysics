@@ -353,9 +353,9 @@ def test_i8_an_increment_whose_corrections_never_meet_the_full_field_b_is_refuse
     calls = []
     original = H.StepSolver.solve
 
-    def counted(self, rhs, x0=None, previous=None):
+    def counted(self, rhs, x0=None, previous=None, b_history=0.0):
         calls.append(previous is not None)
-        return original(self, rhs, x0, previous)
+        return original(self, rhs, x0, previous, b_history)
     monkeypatch.setattr(H.StepSolver, "solve", counted)
     monkeypatch.setattr(ci, "ACCEPT_B", 0.0)
     with pytest.raises(T.TransientEddyCurrent3DConvergenceError, match="no correction accepted after"):
@@ -364,11 +364,11 @@ def test_i8_an_increment_whose_corrections_never_meet_the_full_field_b_is_refuse
     calls.clear()
     real = H.StepSolver.solve
 
-    def increment_only(self, rhs, x0=None, previous=None):              # accept the first step, refuse an increment
+    def increment_only(self, rhs, x0=None, previous=None, b_history=0.0):   # accept the first step, refuse an increment
         if previous is not None:
             ci.ACCEPT_B = 0.0
         try:
-            return real(self, rhs, x0, previous)
+            return real(self, rhs, x0, previous, b_history)
         finally:
             ci.ACCEPT_B = 1e-12
     monkeypatch.setattr(H.StepSolver, "solve", increment_only)
@@ -409,6 +409,29 @@ def test_a_drive_through_zero_or_back_to_almost_zero_is_accepted(sigma_value, wa
     kw = {"time": np.linspace(0, 0.02, 21) if wall is _sine_wall else np.linspace(0, 6e-3, 7),
           "electrical_conductivity": sigma, "flux_walls": ["x0", "x1", "y0", "y1", "z0", "z1"],
           "wall_vector_potential": wall}
+    d = solve_transient_eddy_current_3d(mesh, **kw)
+    h = solve_transient_eddy_current_3d(mesh, solver="hx-pcg", fallback="raise", **kw)
+    assert h.solver_info["path"] == "hx-pcg"
+    B, Bd = h.magnetic_flux_density, d.magnetic_flux_density
+    assert np.max(np.abs(B - Bd)) <= 1e-10 * np.max(np.abs(Bd))
+
+
+def _off_wall(p, t):
+    return (1.0 if t <= 5.0 else 0.0) * box_wall(p, t)
+
+
+def _off_on_wall(p, t):
+    return (1.0 if t <= 3.0 or t > 7.0 else 0.0) * box_wall(p, t)
+
+
+@pytest.mark.parametrize("sigma_value, wall", [(0.0, _off_wall), (100.0, _off_wall), (100.0, _off_on_wall)],
+                         ids=["off, no conductor", "off, weak conductor", "off and on again"])
+def test_a_source_switched_off_and_left_off_is_accepted(sigma_value, wall):
+    """After the switch-off the previous field is rounding too: B is accepted against the run's largest field so far,
+    and agrees with the direct solve to 1e-10 of it."""
+    mesh, sigma = box(8, sigma_value)
+    kw = {"time": np.linspace(0, 10.0, 21), "electrical_conductivity": sigma,
+          "flux_walls": ["x0", "x1", "y0", "y1", "z0", "z1"], "wall_vector_potential": wall}
     d = solve_transient_eddy_current_3d(mesh, **kw)
     h = solve_transient_eddy_current_3d(mesh, solver="hx-pcg", fallback="raise", **kw)
     assert h.solver_info["path"] == "hx-pcg"
