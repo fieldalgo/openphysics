@@ -3038,6 +3038,111 @@ try {
       && /^Solved at second order/.test(rv.restored.order[0] ?? '') && rv.restored.order[1] === null && rv.restored.maps.every(Boolean), rv);
   }
 
+  // ---- BT: two bonded tubes of two materials (track H's split surface, analysis_adapter 3): the joint's inner and outer
+  // stress apart on screen, saved, opened, saved again and restored from the browser ----
+  {
+    // a quarter of tubes a-c (200 GPa) and c-b (70 GPa), plane strain by symmetry on all four flat sides, 100 MPa inside
+    // track E's registered case JS1 (cad_warning_joint_cases.json): h is a twentieth of the quarter model's box
+    // diagonal, D = sqrt(15² + 15² + 4²) = 21.587 mm; the curve tolerance lets the inner circle (r = 10) have 16 chords,
+    // their sag s²/(8r) with a 5 % margin
+    const A = 10, C = 12.5, B = 15, D = Math.hypot(B, B, 4), H = Number((D / 20).toPrecision(7));
+    const TOL = Number((1.05 * (2 * Math.PI * A / 16) ** 2 / (8 * A)).toPrecision(6));
+    const ring = (i, r0, r1) => { const s = `sketch${3 * i + 1}`, n = k => `${s}-${k}`;
+      const points = {o: [0, 0], a: [r0, 0], b: [0, r0], c: [r1, 0], d: [0, r1]}, free = new Set(['by', 'dy']);
+      return [{op: 'sketch', id: s, plane: 'XY', circles: [], points: Object.entries(points).map(([p, xy]) => ({id: n(p), xy})),
+        lines: ['ac', 'bd'].map(e => ({id: n(e), start: n(e[0]), end: n(e[1])})), arcs: ['ab', 'cd'].map(e => ({id: n(e), center: n('o'), start: n(e[0]), end: n(e[1])})),
+        constraints: Object.entries(points).flatMap(([p, xy]) => ['x', 'y'].map((axis, k) => [p, axis, xy[k]])).filter(([p, axis]) => !free.has(p + axis))
+          .map(([p, axis, value]) => ({id: n(p + axis), kind: 'coordinate', point: n(p), axis, value}))},
+        {op: 'extrude', id: `extrude${3 * i + 2}`, sketch: s, body: `body${3 * i + 3}`, operation: 'new', depth: 4, flip: false}]; };
+    const face = (i, e) => `body${3 * i + 3}/extrude${3 * i + 2}/sketch${3 * i + 1}/${e === 'start' || e === 'end' ? e : `side/sketch${3 * i + 1}-${e}`}`;
+    const both = e => [face(0, e), face(1, e)];
+    const solid = {density: 1000, specific_heat: 1000, thermal_conductivity: 1, thermal_expansion: 0, poisson_ratio: 0.3};
+    const doc = {format: 'openphysics-cad', version: 16, name: 'Bonded tubes', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [...ring(0, A, C), ...ring(1, C, B)],
+      materials: [{id: 'mat60', name: 'Steel', young_modulus: 200e9, ...solid}, {id: 'mat61', name: 'Aluminium', young_modulus: 70e9, ...solid}],
+      bodies: [{body: 'body3', material: 'mat60'}, {body: 'body6', material: 'mat61'}], interfaces: [],
+      conditions: [{id: 'bc70', kind: 'symmetry', faces: [...both('ac'), ...both('bd'), ...both('start'), ...both('end')], unresolved: []},
+        {id: 'bc71', kind: 'pressure', pa: 100e6, faces: [face(0, 'ab')], unresolved: []}],
+      studies: [{id: 'study99', name: 'Pressure', kind: 'structural'}]};
+    const KEPT = 'kept for recovery in this browser';
+    const context = await browser.newContext({viewport: {width: 1440, height: 900}, acceptDownloads: true});
+    const watch = t => { t.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); t.on('pageerror', e => errors.push(String(e))); };
+    const save = async t => { const done = t.waitForEvent('download', {timeout: 60000}).catch(() => null);
+      await t.click('#file-menu-button'); await t.click('#menu-export'); await t.click('#menu-export-session');
+      const asked = await t.waitForSelector('#save-name-dialog[open], #download-again[open]', {timeout: 3000}).then(h => h.evaluate(d => d.id), () => null);
+      if (asked) await t.click(asked === 'save-name-dialog' ? '#save-name-download' : '#download-again-confirm');
+      const d = await done; return d ? readFile(await d.path(), 'utf8') : null; };
+    // the run's von Mises legend with each body shown alone: the joint is the inner tube's lowest and the outer's highest
+    const legends = t => t.evaluate(async () => {
+      const d = document.querySelector('#cad-results details[data-run]'); if (!d) return null; d.open = true; await new Promise(x => setTimeout(x, 1500));
+      const legend = () => d.querySelector('.cad-structure-legend')?.textContent ?? null, tick = id => d.querySelector(`.cad-map-bodies input[data-body="${id}"]`)?.click();
+      const out = {all: legend()};
+      tick('body6'); await new Promise(x => setTimeout(x, 1200)); out.inner = legend();
+      tick('body6'); tick('body3'); await new Promise(x => setTimeout(x, 1200)); out.outer = legend();
+      tick('body3'); await new Promise(x => setTimeout(x, 600));
+      return out; });
+    const mpa = (t, k) => { const m = /^Blue ([\d.]+) MPa — Red ([\d.]+) MPa/.exec(t ?? ''); return m ? Number(m[k]) : NaN; };
+    // the rim's vertices per body (one vertex of each body at a place) and the mean von Mises of each side, from the record
+    const joint = r => { const s = r.surface, f32 = b => new Float32Array(Uint8Array.from(Buffer.from(b, 'base64')).buffer), u32 = b => new Uint32Array(Uint8Array.from(Buffer.from(b, 'base64')).buffer);
+      const pos = f32(s.positions), idx = u32(s.indices), tf = u32(s.triangle_faces), vm = f32(s.von_mises), names = s.regions.map(x => x.name), body = new Int32Array(pos.length / 3).fill(-1);
+      for (let t = 0; t < tf.length; t++) { const b = names.indexOf(s.faces[tf[t]].minus[0]); for (let j = 0; j < 3; j++) body[idx[3 * t + j]] = b; }
+      const key = v => [0, 1, 2].map(k => Math.round(pos[3 * v + k] * 1e7)).join(','), at = new Map(), sums = [[0, 0], [0, 0]];
+      for (let v = 0; v < body.length; v++) if (body[v] === 0) at.set(key(v), v);
+      let n = 0, above = 0;
+      for (let v = 0; v < body.length; v++) if (body[v] === 1 && at.has(key(v))) { n++; const i = vm[at.get(key(v))], o = vm[v]; sums[0][0] += i; sums[1][0] += o; if (i > o) above++; }
+      return {pairs: n, above, inner: sums[0][0] / n / 1e6, outer: sums[1][0] / n / 1e6}; };
+    const tab = await context.newPage(); watch(tab);
+    await tab.goto(base + '/workspace'); await tab.waitForTimeout(800);
+    await tab.setInputFiles('#session-file', {name: 'tubes.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+    const bt = {opened: await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).then(() => true).catch(() => false), h_mm: H, tolerance_mm: TOL};
+    await tab.fill('#cad-mesh-form [name=mesh-size-mm]', String(H)).catch(() => {});
+    await tab.fill('#cad-mesh-form [name=curve-tolerance-mm]', String(TOL)).catch(() => {});
+    await tab.press('#cad-mesh-form [name=curve-tolerance-mm]', 'Tab').catch(() => {});
+    await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {}); await tab.waitForTimeout(600);
+    await tab.click('#cad-study-run-button').catch(() => {});
+    await tab.waitForSelector('#cad-results details[data-run]', {timeout: 600000}).catch(() => {});
+    await tab.waitForTimeout(1500);
+    bt.screen = await legends(tab);
+    bt.kept = await tab.waitForFunction(k => (document.getElementById('autosave-status')?.textContent || '').endsWith(k), KEPT, {timeout: 60000}).then(() => true).catch(() => false);
+    await tab.screenshot({path: join(out, 'bonded-tubes.png')});
+    const first = await save(tab);
+    await tab.close();
+    const record = first ? JSON.parse(first).runs[0] : null;
+    bt.adapter = record?.versions?.analysis_adapter ?? null;
+    bt.mesh = record ? {nodes: record.mesh.nodes, tetrahedra: record.mesh.tetrahedra, vertices: record.surface.counts.vertices} : null;
+    bt.joint = record ? joint(record) : null;
+    // the saved session opened in a fresh tab and saved again
+    if (first) {
+      const again = await context.newPage(); watch(again);
+      await again.goto(base + '/workspace?fresh=1&lang=en'); await again.waitForTimeout(800);
+      await again.setInputFiles('#session-file', {name: 'tubes-saved.json', mimeType: 'application/json', buffer: Buffer.from(first)});
+      await again.waitForSelector('#cad-results details[data-run]', {timeout: 120000}).catch(() => {});
+      await again.waitForTimeout(1500);
+      bt.reopened = await legends(again);
+      const second = await save(again);
+      await again.close();
+      bt.same = !!second && JSON.stringify(JSON.parse(second).runs) === JSON.stringify(JSON.parse(first).runs);
+    }
+    // the first tab closed: a new tab restores the model and its run from the browser
+    const restore = await context.newPage(); watch(restore);
+    await restore.goto(base + '/workspace'); await restore.waitForTimeout(800);
+    bt.offered = await restore.waitForSelector('#resume-model3d', {timeout: 30000}).then(() => true).catch(() => false);
+    await restore.click('#resume-model3d').catch(() => {});
+    await restore.waitForSelector('#cad-results details[data-run]', {timeout: 120000}).catch(() => {});
+    await restore.waitForTimeout(1500);
+    bt.restored = await legends(restore);
+    await context.close();
+    // track E's ranges for JS1: the joint's mean von Mises per side, inner 222.346-358.164 MPa and outer 69.704-110.750
+    // MPa, so that a mean of both sides (174 MPa before the split, E's measure) is on neither side; and at every
+    // joint place the inner side's value above the outer's
+    const inner = x => x >= 222.346 && x <= 358.164, outer = x => x >= 69.704 && x <= 110.75;
+    check('BT two bonded tubes of 200 and 70 GPa: the joint\'s inner and outer stress apart on screen (adapter 3), saved, opened, saved again unchanged and restored from the browser',
+      bt.opened && bt.adapter === 3 && bt.joint?.pairs >= 20 && bt.joint.above === bt.joint.pairs && inner(bt.joint.inner) && outer(bt.joint.outer)
+      && inner(mpa(bt.screen?.inner, 1)) && outer(mpa(bt.screen?.outer, 2)) && bt.kept
+      && JSON.stringify(bt.reopened) === JSON.stringify(bt.screen) && bt.same && bt.offered && JSON.stringify(bt.restored) === JSON.stringify(bt.screen), bt);
+  }
+
   // ---- EO: second-order elements in structural studies ----
   {
     const fixture = JSON.parse(await readFile(new URL('../../tests/simcase/cad_v16_element_order.json', import.meta.url), 'utf8'));
