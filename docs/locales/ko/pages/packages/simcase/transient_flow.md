@@ -67,6 +67,14 @@ study, 선택 사항인 초기 속도, 시간표를 따를 수 있는 경계값�
   `gauge_pressure`, `coordinate_system`은 이름으로 거부합니다. Newton 설정은 없으며 엔진의 고정 설정을 씁니다.
   Newton 반복이 수렴하지 않는 단계는 그 시각과 엔진 잔차와 함께 물리 항목에서 `E-DOMAIN`으로 거부합니다.
 
+## 메시를 한 번 만들고 그 위에서 풀기(Python)
+
+`flow.transient_navier_stokes2d`에서 `simcase.transient_flow2d_mesh(doc)`는 `run`이 만드는 영역 메시(모서리 분할 전)와
+영역 재료를 `(mesh, {region: material})`로 돌려주고, `simcase.solve_transient_flow2d(doc, meshed)`는 그 위에서 풉니다.
+모서리 분할, galerkin의 시간 단계, 결과까지이며 배열은 `run`과 비트 단위로 같습니다
+(`tests/simcase/test_transient_flow2d_exports.py`). 요약은 벽시계 시간만 다릅니다. 메시 모서리가 없는 경계 이름은 `run`처럼
+둘 다 거부하고, 다른 종류는 그 type에서 거부합니다. 3D 종류에는 이런 짝이 없습니다.
+
 ## 결과
 
 `fields.npz`에 들어 있는 것:

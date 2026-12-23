@@ -531,10 +531,14 @@ def _convergence_refusal(exc, path):
                         code="E-DOMAIN") from exc
 
 
-def prepare2d(doc):
-    """``(solve mesh, region materials, kwargs, corner points taken, split count, mesh seconds)``."""
+def prepare2d(doc, meshed=None):
+    """``(solve mesh, region materials, kwargs, corner points taken, split count, mesh seconds)``; ``meshed``, when
+    given, is ``transient_flow2d_mesh(doc)`` (its mesh is not made again, and takes no mesh seconds)."""
     _name, p, _path, _kind = _entry(doc)
-    region_mesh, region_materials, mesh_seconds = common.mesh(doc)
+    if meshed is None:
+        region_mesh, region_materials, mesh_seconds = common.mesh(doc)
+    else:
+        (region_mesh, region_materials), mesh_seconds = meshed, 0.0
     flow2d._refuse_missing_edges(doc, region_mesh)
     mesh, split = flow2d.split_corner_triangles(region_mesh, list(p["prescribed_velocity"]))
     check_field_size(doc, len(mesh.nodes) + _edge_count(mesh.triangles), len(mesh.nodes), 2)
@@ -564,15 +568,51 @@ def prepare3d(doc):
     return solve_mesh, quadratic, route, region_materials, kwargs, taken, split, tag_of, time.perf_counter() - t0
 
 
+def transient_flow2d_mesh(doc):
+    """``(mesh, {region: material})`` of a ``flow.transient_navier_stokes2d`` document: the region mesh ``run`` meshes
+    (before its corner split) and the region materials; a name without mesh edges is refused, as by ``run``."""
+    doc = _document_of(doc)
+    _name, _p, path, kind = _entry(doc)
+    if kind != NS2D:
+        raise DocumentError(f"{path}.type: transient_flow2d_mesh takes {NS2D}, not {kind}", path=f"{path}.type",
+                            code="E-CONTRACT")
+    region_mesh, region_materials, _seconds = common.mesh(doc)
+    flow2d._refuse_missing_edges(doc, region_mesh)
+    return region_mesh, region_materials
+
+
+def solve_transient_flow2d(doc, meshed, verbose=False):
+    """Solve a ``flow.transient_navier_stokes2d`` document on ``meshed`` = ``transient_flow2d_mesh(doc)``: the corner
+    split, galerkin's time steps and the result, as ``run`` does on the same mesh (equal arrays)."""
+    doc = _document_of(doc)
+    _name, _p, path, kind = _entry(doc)
+    if kind != NS2D:
+        raise DocumentError(f"{path}.type: solve_transient_flow2d takes {NS2D}, not {kind}", path=f"{path}.type",
+                            code="E-CONTRACT")
+    return _run(doc, verbose, meshed)
+
+
+def _document_of(doc):
+    from .schema import Document
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    return doc
+
+
 def run(doc, verbose=True):
     doc.validate()
+    return _run(doc, verbose, None)
+
+
+def _run(doc, verbose, meshed):
     doc = doc.copy()
     doc.validate()
     _name, _p, path, kind = _entry(doc)
     if kind == NS2D:
         from galerkin.transient_navier_stokes import (TransientNavierStokesConvergenceError as Diverged,
                                                       solve_transient_navier_stokes as engine)
-        mesh, region_materials, kwargs, taken, split, mesh_seconds = prepare2d(doc)
+        mesh, region_materials, kwargs, taken, split, mesh_seconds = prepare2d(doc, meshed)
         solve_on, route, quadratic, tag_of = mesh, "region", None, None
     else:
         from galerkin.transient_navier_stokes3d import (TransientNavierStokes3DConvergenceError as Diverged,
