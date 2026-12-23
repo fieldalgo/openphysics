@@ -15,8 +15,8 @@ test('the estimate reads "under 1 s" or "about N s", in English and Korean', ()=
  F.setLanguage('ko');
  try{
   const line=F.words('estimate',{members:12,time:F.solveTimeText(0.04)});
-  assert.equal(line,'galerkin 부재 12개. 푸는 데 1초 안 걸립니다(한 기계에서 잰 실행으로 어림).');
-  assert.doesNotMatch(line,/under|약 약/);
-  assert.match(F.words('estimate',{members:12,time:F.solveTimeText(3.21)}),/푸는 데 약 .+초 걸립니다/);
+  assert.equal(line,'나눈 조각 12개. 푸는 시간은 1초 미만입니다(한 기계에서 잰 실행으로 어림).');
+  assert.doesNotMatch(line,/under|약 약|약 1초 미만/);
+  assert.match(F.words('estimate',{members:12,time:F.solveTimeText(3.21)}),/푸는 시간은 약 .+초입니다/);
  }finally{F.setLanguage('en');}
 });

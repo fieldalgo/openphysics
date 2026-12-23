@@ -31,6 +31,7 @@ import copy
 import hashlib
 import json
 import math
+import time
 
 import numpy as np
 import pytest
@@ -615,3 +616,18 @@ def test_f7_the_comparison_catches_a_changed_value():
     got = copy.deepcopy(want)
     got["stations"]["bending_moment"]["values"] = __import__("base64").b64encode(a.tobytes()).decode()
     assert any(p.startswith("stations.bending_moment.values") for p in fx.compare(got, want)[0])
+
+
+def test_a_refusal_comes_with_the_korean_sentence_of_its_code(client):
+    """The page shows it before the reader's English; a refused word that is not ASCII is quoted as it was typed."""
+    from physmat.units import DIAGNOSTIC_CODES
+    doc = c.case("portal")
+    next(iter(doc["physics"].values()))["held"]["A"] = ["고정"]
+    checked = client.post("/api/frame/check", json={"doc": doc}).json()
+    run, end = client.post("/api/frame/run", json={"doc": doc}).json()["run"], time.monotonic() + 60
+    while (status := client.get(f"/api/frame/runs/{run}").json())["status"] == "running" and time.monotonic() < end:
+        time.sleep(0.05)
+    for answer in (checked, status["error"]):
+        assert answer["code"] == "E-VALUE-FORM"
+        assert answer["korean"] == DIAGNOSTIC_CODES["E-VALUE-FORM"]["ko"]
+        assert '"고정" is not one of' in answer["detail"] and "\\u" not in answer["detail"]
