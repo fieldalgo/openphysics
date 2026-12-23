@@ -50,6 +50,9 @@ def region_property(mesh, value, label, *, positive, elements=False):
 
 #: how far a conductivity tensor may be from its transpose, of its largest entry: rounding (as homogenize_conductivity)
 SYMMETRY_TOLERANCE = 1e-12
+#: a smallest eigenvalue up to this share of the largest entry is not told from 0: turning a tensor with a zero
+#: principal value leaves one of a few 1e-16, of either sign
+DEFINITE_TOLERANCE = 1e-12
 
 
 def has_tensor(value):
@@ -92,9 +95,10 @@ def positive_tensor(value, label, unit):
         raise ValueError(f"{label} must be symmetric: entry ({row}, {column}) is {tensor[row, column]:.6g} {unit} and "
                          f"({column}, {row}) is {tensor[column, row]:.6g} {unit}")
     tensor = tensor / 2 + tensor.T / 2
-    lowest = float(np.linalg.eigvalsh(tensor / (size or 1.0))[0]) * size
-    if not lowest > 0:
-        raise ValueError(f"{label} must be positive definite: its smallest eigenvalue is {lowest:.6g} {unit}")
+    lowest = float(np.linalg.eigvalsh(tensor / (size or 1.0))[0])
+    if not lowest > DEFINITE_TOLERANCE:
+        raise ValueError(f"{label} must be positive definite: its smallest eigenvalue is {lowest * size:.6g} {unit}, not "
+                         f"above {DEFINITE_TOLERANCE:g} of its largest entry")
     return tensor
 
 
