@@ -5,7 +5,8 @@
 ``place`` puts the middle node of every edge that has a point of the exact geometry at that point, and moves the nodes
 inside the body near the edges that bend, so that no element folds: an elastic solve on the layers of elements round those
 that folded or nearly did, one layer, then two and three where one is not enough. That solve knows nothing of folding and
-may spoil an element or two; the inner nodes of those are then placed one by one (``_settle``). The skin's vertices never move. Every
+may spoil an element or two; the inner nodes of those are then placed one by one (``_settle``). Where nothing folded before, the move is kept only if the smallest value of
+the whole mesh rises by it. The skin's vertices never move. Every
 element is then proved: the twenty Bernstein coefficients of its Jacobian determinant, a cubic, are positive, and with them
 the determinant everywhere in it.
 
@@ -310,6 +311,7 @@ def place(nodes, cells, faces, edge_points, round_faces):
         lattice, proof = jacobians(out, ten)
         poor = (lattice < POOR) | ~(proof > 0)
         if poor.any():
+            before = proof
             for rings in range(1, RINGS + 1):
                 out = _move(flat, target, ten, poor, fixed, rings)
                 _, proof = jacobians(out, ten)
@@ -317,6 +319,10 @@ def place(nodes, cells, faces, edge_points, round_faces):
                     out, proof = _settle(out, ten, fixed, proof)
                 if (proof > 0).all():
                     break
+            if (before > 0).all() and not proof.min() > before.min():
+                # nothing folded before the move: it is kept only if the smallest value of the whole mesh rises, whatever
+                # it does to other elements
+                out, proof, rings = target, before, 0
         wrong = np.flatnonzero(~(proof > 0))
         if not len(wrong):
             break
