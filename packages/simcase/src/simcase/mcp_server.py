@@ -116,11 +116,14 @@ def tool_specs() -> list[dict]:
         tool("simcase_optimize",
              "Run a design optimization spec (simcase optimize): document parameters as bounded variables, "
              "summary values as objective and constraints. The spec's model path is relative to the spec. "
-             "Exit code 0 converged, 1 not converged, infeasible or a failed run, 2 refused spec.",
+             "Exit code 0 converged, 1 not converged, infeasible or a failed run, 2 refused spec, 3 refused "
+             "only because of strict.",
              {"spec": {"type": "string", "description": "the spec's path, relative to the workspace root"},
               "out": {"type": ["string", "null"], "default": None,
                       "description": "folder for optimization.json and the optimum's model.json (--out); "
                                      "default none"},
+              "strict": _flag("run nothing for a model with unacknowledged warnings, and exit 3 when a run raised "
+                              "one (--strict)"),
               "json": _flag("print the result as JSON (--json)")},
              ["spec"], False),
     ]
@@ -286,7 +289,7 @@ class Workspace:
             spec = self.spec_argument(arguments["spec"])
             out = arguments.get("out")
             extra = [] if out is None else [f"--out={self.out_argument(out)}"]
-            return ["optimize", *flag("json", "--json"), *extra, spec], self.run_timeout
+            return ["optimize", *flag("json", "--json"), *flag("strict", "--strict"), *extra, spec], self.run_timeout
         model = self.model_argument(arguments["model"])
         if name == "simcase_validate":
             return ["validate", *flag("json", "--json"), *flag("strict", "--strict"), model], self.timeout

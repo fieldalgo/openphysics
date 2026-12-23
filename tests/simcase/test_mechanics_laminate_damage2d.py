@@ -331,16 +331,10 @@ def test_strict_stops_on_every_warning_of_a_run_and_accept_with_a_reason_lets_it
 
 
 def test_the_examples_accept_what_they_raise(solved):
-    from simcase.cli import LATE_WARNINGS
     for name, r in solved.items():
-        late = [d for d in r.doc.diagnostics if d.code in LATE_WARNINGS]
+        late = [d for d in r.doc.diagnostics if d.severity == "warning"]
         assert late and all(d.acknowledged for d in late), name
         assert set(r.doc.data["physics"]["pull"]["accept"]) == {d.code for d in late}, name
-
-
-def test_every_code_of_this_kind_that_comes_after_the_solve_is_late():
-    from simcase.cli import LATE_WARNINGS
-    assert CODES <= LATE_WARNINGS
 
 
 def test_the_strip_says_where_it_breaks_first(solved):
