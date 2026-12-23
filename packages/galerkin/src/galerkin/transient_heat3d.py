@@ -287,7 +287,8 @@ def _radiating_transient(mesh, thermal_conductivity, volumetric_heat_capacity, t
 def uniform_shift_terms(mesh, *, thermal_conductivity, volumetric_heat_capacity, prescribed_temperature=None,
                         convection=None):
     """The three sums that make the heat rate needed to raise every free node by 1 K, for the inputs
-    ``solve_transient_heat_3d`` takes (same meaning and units):
+    ``solve_transient_heat_3d`` takes (same meaning and units; a (3, 3) conductivity too, but no
+    ThermalConductivityModel):
 
     - ``1^T M_FF 1`` (J/K): the free nodes' consistent capacity;
     - ``1^T H_FF 1`` (W/K): the convection conductance among free nodes;

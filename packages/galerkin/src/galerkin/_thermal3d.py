@@ -385,7 +385,7 @@ def uniform_shift_terms(mesh, *, thermal_conductivity, volumetric_heat_capacity,
     prescribed = prescribed_nodes(mesh, exterior, {} if prescribed_temperature is None else prescribed_temperature)
     fixed = np.array(sorted(prescribed), dtype=int)
     free = np.setdiff1d(np.arange(mesh.num_nodes), fixed)
-    k = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
+    k = conductivity_property(mesh, thermal_conductivity)
     capacity = region_property(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=True,
                                elements=True)
     samples = list(natural_faces(mesh, exterior, prescribed, None, convection))

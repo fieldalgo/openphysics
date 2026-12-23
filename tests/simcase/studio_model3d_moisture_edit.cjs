@@ -5,8 +5,8 @@
 // E5, a run is not of an edited model; and the pages. The document reader's side is test_studio_moisture_editing.py.
 const {test,before}=require('node:test');const assert=require('node:assert/strict');
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
-let E,Q,V,S,M,T,N;
-before(async()=>{[E,Q,V,S,M,T,N]=await Promise.all(['-moisture-edit','-moisture','-wave','-session','','-structure','-nonlinear'].map(n=>import(`${STATIC}workspace-model3d${n}.mjs`)));});
+let E,Q,V,S,M,T,N,D;
+before(async()=>{[E,Q,V,S,M,T,N,D]=await Promise.all(['-moisture-edit','-moisture','-wave','-session','','-structure','-nonlinear','-modes'].map(n=>import(`${STATIC}workspace-model3d${n}.mjs`)));});
 const freeze=x=>{if(x&&typeof x==='object'){Object.values(x).forEach(freeze);Object.freeze(x);}return x;};
 /** A swelling document with everything a file can give, and keys the page does not know. */
 const full=(type='mechanics.hygrothermal3d')=>{
@@ -112,6 +112,19 @@ test('the kinds are added, exchanged and left without values the next kind refus
    emc:{youngs_modulus:'24 GPa',poisson_ratio:0.3,note:'kept'}});assert.match(notice,/Moisture material values and the stored times removed/);
  }
  const other={doc:{physics:{}},notice:'x'};assert.equal(E.leaveMoisture({...blank,physics:{s:{type:'mechanics.elasticity3d'}}},other),other);
+});
+
+test('a kind that reads no orthotropic record takes a model without one, and without axes that turn nothing',()=>{
+ const doc=full(),moist=E.changedPhysics(doc,V.addWave(doc,Q.MOISTURE));                    // found in review: only the file could mend it
+ assert.equal(moist.doc.materials.cfrp.orthotropic,undefined);assert.equal(moist.doc.physics.soak.material_axes,undefined);
+ assert.equal(moist.doc.materials.cfrp.diffusion_coefficient,'1e-12 m^2/s');assert.match(moist.notice,/Orthotropic values removed/);
+ assert.ok(doc.materials.cfrp.orthotropic);
+ const turned=E.setMoistureField(doc,'mat:cfrp:diffusion_coefficient','3, 2, 1 m^2/s'),kept=E.changedPhysics(turned,V.addWave(turned,Q.MOISTURE)).doc;
+ assert.deepEqual(kept.physics.soak.material_axes,doc.physics.soak.material_axes);assert.equal(kept.materials.cfrp.orthotropic,undefined);
+ assert.ok(E.changedPhysics(doc,T.addStructure(doc)).doc.materials.cfrp.orthotropic);       // Structure reads it
+ assert.equal(E.changedPhysics(doc,D.addModes(doc)).doc.materials.cfrp.orthotropic,undefined);
+ assert.ok(E.changedPhysics(doc,V.removeWave(doc)).doc.materials.cfrp.orthotropic);         // no physics yet: kept
+ const plain=V.addWave({openphysics:'0.3',geometry:doc.geometry},Q.MOISTURE);assert.equal(E.changedPhysics({},plain),plain);
 });
 
 test('E4 and E5: a session gives the edited document back, and a run is not of an edited model',()=>{
