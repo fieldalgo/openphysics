@@ -367,14 +367,22 @@ result = fit({
   deviation and `noise_scale` (`own` or `pooled`).
 - **A curve that disagrees** (`curves[c].disagreement`, two curves or more), linearized at the optimum (exact for a
   linear model): the curve's residuals at the fit of the other curves, in the directions those curves determine,
-  against their covariance and the curve's own noise. With σ a chi-square test (its own misfit added); without σ a
-  Welch-type F test, with the curve's own scale from its own fit and the others' from theirs, and degrees of freedom
-  by Welch–Satterthwaite on the trace. `shift_without` gives the change of each estimate, in standard errors, if the
+  against their covariance and the curve's own noise. Only the difference between the curves is tested, in the
+  directions the curve's own fit determines (`k_removed` says how many it does not). With σ a chi-square test with
+  k degrees of freedom; the curve's own misfit is reported on its own (`own`: its chi-square at its own fit, dof and
+  probability; below 0.01 the report says "curve c: the model does not fit this curve by itself"), and when every
+  curve's own probability is below 0.01 the report says "the model fits none of the curves by itself … the model is
+  wrong for all of them, or sigma is understated" instead of any disagreement (`misfit_all`). Without σ a Welch-type
+  F test, with the curve's own scale from its own fit and the others' from theirs, and degrees of freedom by
+  Welch–Satterthwaite on the trace. `shift_without` gives the change of each estimate, in standard errors, if the
   curve were dropped. **Holm step-down:** the curve with the smallest probability is flagged when it is below
   0.01 / K (K curves), then leaves the reference set, and the remaining curves are tested again against 0.01 / (K − 1),
   and so on; so one biased curve does not flag the rest, and an unbiased fit flags a curve with a chance of at most
   0.01. Flagged curves are in `disagreeing`, in order, with a sentence each in the report; `holm` in a curve's entry
-  gives the round and threshold. Nothing here changes an estimate or an interval.
+  gives the round and threshold. `disagreeing` means "these curves do not agree with each other", not "drop these":
+  with two curves the data cannot tell which one is wrong, so both are listed and the report says "curves A and B
+  disagree (probability p): with two curves the data cannot tell which one is wrong" (which curve the step-down
+  picks can change with the BLAS kernel). Nothing here changes an estimate or an interval.
 - **Refused** (`FitError`, `E-CONTRACT`, before any run): a repeated curve name; one CSV file (the same path or the
   same bytes) in two curves; a curve equal to another (the same model and the same rows: a copy); a weight that is 0,
   negative, not finite or not a number; a curve without rows or with every row left out; a parameter no curve takes;
@@ -513,8 +521,13 @@ gates registered with their thresholds before the code. Numbers under SkylakeX (
 | M7 | the leave-one-out test against brute force: with σ the rise in the minimum chi-square (`lstsq`), without σ the Welch-type T, ν and probability from exact refits; a curve that alone fixes its two parameters | 1e-9; not testable | with σ within 1e-9; without σ 2.6e-14; not testable |
 | M7 | `shift_without` against brute-force refits | 1e-9 (in standard errors, at least) | 5.1e-14 (Haswell 3.5e-14) |
 | M7 | calibration over 400 draws: share of probabilities below 0.05, with σ and without | 1.73 % to 8.27 % | with σ 5.5 % and 3.75 %; without σ 4.25 % and 4.25 % |
+| M17 | two curves that see only a b, 12 draws, upper 10, 30, 100, 1000 × stated noise 1e-6, 1e-8, 1e-12 | no interval for a or b | as required (on 9f6238c8: 5, 12 and 11 of 12 tight at 1e-6 and upper 30, 100, 1000) |
+| M18 | the ν 0.495 cantilever as two curves (traction 1e3 and 2e3 Pa) | W-MAGNITUDE carried and named beside the interval; strict refuses after the first batch | as required |
+| M19 | the review's two curves of one truth, σ given: b capped at 0.8, an offset of 0.2 missing, σ understated 3 times; two disagreeing curves; three curves | no curve blamed; the model fits none of the curves when each misfits; both named for two; Holm for three | as required, except the offset case: curve B alone fits (own probability 0.049), so "fits none" is not said: **registered, not met** for that clause |
 | M7 | three exponential curves, the third offset by 3 σ, on held-out seeds (60–62, 63–65); the control without | its probability below 1e-3 and largest, `disagreeing` ["c3"]; the control at least 0.01 | 9.8e-12 and 7.5e-18, largest; `disagreeing` ["c3"] for both; controls 0.090 or more |
 | M7 | fits without a bias that flag any curve (Holm): 2 curves with σ and without (400 draws each); without σ also 3 and 5 curves (400 draws each) | each at most 2.49 %; the 1200 without σ at most 1.86 % | with σ 1.0 %; without σ 0.0 % (2), 1.25 % (3), 0.75 % (5), 0.67 % together |
 | M16 | a saturating term linear at the start and past its knee at the optimum (a = 7.0006), and a linear second curve | not taken as linear at the end; covariance against the analytic Jacobian within 1e-6 | `jacobian.linear` A: none, B: b; 2.9e-12 |
 | M8 | rows left out of a CSV and of three curves against the data without them; their model value against a run of the fitted document | bit for bit; 1e-12 | identical; equal |
 | R2 | 200 random linear fits of 2–4 curves: cost against the brute-force constrained optimum; left out against deleted; covariance against the closed form | 1e-6; bit for bit; 1e-6 | every converged cost; identical; covariance compared for the 198 seeds without a parameter not determined (144 with a parameter at a bound, whose row and column are `None`; the others against the closed form on the free columns, the bound parameters held): largest 7.1e-8 over the 165 with a free parameter |
+
+M19 (b), why the model is not said to fit none of the curves: curve B alone fits within its own noise (own probability 0.049), since a and b of one curve absorb much of the missing offset; only curve A does not (3.3e-4).

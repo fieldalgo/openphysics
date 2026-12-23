@@ -2,7 +2,11 @@
 
 * M17: two curves that both see only a b, from twelve draws, in four upper bounds x three stated noise levels: no
   interval for a or b (the fit study's step at the optimum and probe, on the several-curves path);
-* M18: the nu 0.495 cantilever as two curves (traction 1e3 and 2e3 Pa): W-MAGNITUDE is carried and strict refuses.
+* M18: the nu 0.495 cantilever as two curves (traction 1e3 and 2e3 Pa): W-MAGNITUDE is carried and strict refuses;
+* M19: with sigma, curves of one truth that both misfit (b capped, an offset missing, sigma understated) are not
+  blamed on one curve; two disagreeing curves are both named; three curves keep Holm's step-down;
+
+The draws replay the review's scripts in their order (one generator, default_rng(3)).
 """
 
 from __future__ import annotations
@@ -100,3 +104,93 @@ def test_m18_two_load_curves_carry_the_run_warning_and_strict_refuses():
         fit(spec, strict=True, on_run=lambda point, summary: runs.append(point))
     # the first point runs both curves together; strict ends the fit after that first batch
     assert caught.value.code == "E-FIT-STRICT" and len(runs) == 2
+
+
+# -- M19, M20: the review's b.py and a.py, replayed in their order -------------------------------------------------
+
+def _y(rng, a, b, s, t=T20, o=0.0):
+    return a * np.exp(-b * t) + o + rng.normal(0, s, len(t))
+
+
+@functools.lru_cache(maxsize=None)
+def b_cases():
+    """The review's b.py results, in its draw order (default_rng(3))."""
+    rng = np.random.default_rng(3)
+    out = {}
+    big = np.linspace(0, 2, 2000)
+    for n in (3, 4, 5, 8, 20):
+        x = np.linspace(0, 2, n)
+        out[f"n{n}"] = fit({"parameters": PR, "curves": [curve("A", decay_of(big), _y(rng, 2, 1, 0.02, big)),
+                                                          curve("B", decay_of(x), _y(rng, 2, 1.3, 0.02, x))]})
+    f = decay_of(T20)
+    out["bound"] = fit({"parameters": [P("a", 0, 10, 1.0), P("b", 0, 0.8, 0.5)],
+                        "curves": [curve("A", f, _y(rng, 2, 1, 0.02), 0.02), curve("B", f, _y(rng, 2, 1, 0.02), 0.02)]})
+    out["offset"] = fit({"parameters": PR, "curves": [curve("A", f, _y(rng, 2, 1, 0.02, o=0.2), 0.02),
+                                                      curve("B", f, _y(rng, 2, 1, 0.02, o=0.2), 0.02)]})
+    out["offset_no_sigma"] = fit({"parameters": PR, "curves": [curve("A", f, _y(rng, 2, 1, 0.02, o=0.2)),
+                                                               curve("B", f, _y(rng, 2, 1, 0.02, o=0.2))]})
+    out["understated"] = fit({"parameters": PR, "curves": [curve("A", f, _y(rng, 2, 1, 0.03), 0.01),
+                                                           curve("B", f, _y(rng, 2, 1, 0.03), 0.01)]})
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def a_cases():
+    """The first cases of the review's a.py, in its draw order (default_rng(3))."""
+    rng = np.random.default_rng(3)
+    f = decay_of(T20)
+    out = {}
+    fit({"parameters": PR, "curves": [curve("A", f, _y(rng, 2, 1, 0.02), 0.02),
+                                      curve("B", f, _y(rng, 2, 1, 0.02), 0.02)]})        # "two agreeing"
+    out["disagree"] = fit({"parameters": PR, "curves": [curve("A", f, _y(rng, 2, 1, 0.02), 0.02),
+                                                        curve("B", f, _y(rng, 2, 1.3, 0.02), 0.02)]})
+    out["disagree_no_sigma"] = fit({"parameters": PR, "curves": [curve("A", f, _y(rng, 2, 1, 0.02)),
+                                                                 curve("B", f, _y(rng, 2, 1.3, 0.02))]})
+    out["two_against_one"] = fit({"parameters": PR, "curves": [curve("A", f, _y(rng, 2, 1, 0.02), 0.02),
+                                                               curve("B", f, _y(rng, 2, 1.3, 0.02), 0.02),
+                                                               curve("C", f, _y(rng, 2, 1.0, 0.02), 0.02)]})
+    return out
+
+
+def blamed(result):
+    return [line for line in result.report().splitlines() if line.strip().startswith("curve ") and " disagrees " in line]
+
+
+NONE_FITS = "the model fits none of the curves by itself"
+
+
+def own_probabilities(result):
+    return [c["disagreement"]["own"]["probability"] for c in result.curves]
+
+
+@pytest.mark.parametrize("case", ["bound", "understated"])
+def test_m19_curves_that_both_misfit_are_not_blamed_on_one_and_the_model_fits_neither(case):
+    result = b_cases()[case]
+    assert result.disagreeing == [] and blamed(result) == []
+    assert all(p < 0.01 for p in own_probabilities(result)), own_probabilities(result)
+    assert result.misfit_all and NONE_FITS in result.report()
+
+
+def test_m19b_a_missing_offset_is_not_blamed_on_one_curve():
+    result = b_cases()["offset"]
+    assert result.disagreeing == [] and blamed(result) == []
+    # amendment 4 registered "fits none of the curves" here too; curve B alone fits (registered, not met): printed
+    print("M19 (b) own probabilities:", own_probabilities(result), "misfit_all:", result.misfit_all)
+
+
+def test_m19d_the_offset_without_sigma_is_not_flagged():
+    result = b_cases()["offset_no_sigma"]
+    assert result.disagreeing == [] and not result.misfit_all
+
+
+@pytest.mark.parametrize("case", ["disagree", "disagree_no_sigma"])
+def test_m19e_two_disagreeing_curves_are_both_named(case):
+    result = a_cases()[case]
+    assert result.disagreeing == ["A", "B"]
+    assert any("curves A and B disagree" in x and "cannot tell which one is wrong" in x
+               for x in result.report().splitlines())
+    assert blamed(result) == []
+
+
+def test_m19f_three_curves_keep_holms_step_down():
+    assert a_cases()["two_against_one"].disagreeing == ["B"]

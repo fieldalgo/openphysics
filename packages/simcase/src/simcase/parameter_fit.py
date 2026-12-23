@@ -1959,6 +1959,14 @@ def _leave_one_out(model: "_Model", Jf, r, cv, others: list, tau: float, absolut
     dof_self = mc - Hb.shape[1]
     u = e - Hb @ (Hb.T @ e)
     own = float(u @ u)
+    # amendment 4a, section 3: q lies in the directions c's own fit determines; those it does not are removed
+    if Xc.size:
+        cn = np.linalg.norm(Xc, axis=0)
+        sc = np.linalg.svd(Xc[:, cn > 0] / cn[cn > 0], compute_uv=False) if (cn > 0).any() else np.zeros(0)
+        full = int(np.sum(sc > sc[0] * 1e-12)) if sc.size else 0
+    else:
+        full = 0
+    entry["k_removed"] = int(full - Hb.shape[1])
     # the others' covariance of delta in the R directions, and each other curve's part of it
     JoR = Uk * sk                                     # Jo R
     ainv = 1.0 / sk ** 2
@@ -2007,23 +2015,31 @@ def _leave_one_out(model: "_Model", Jf, r, cv, others: list, tau: float, absolut
         if k + dof_self <= 0:
             entry["reason"] = f"curve {cv.name!r} alone determines as many directions as it has rows"
             return entry
+        # amendment 4: the difference only, with k degrees of freedom; c's own misfit is reported on its own
+        entry["own"] = {"statistic": own, "dof": int(dof_self),
+                        "probability": float(stats.chi2.sf(own, dof_self)) if dof_self > 0 else None}
+        if k < 1:
+            entry["dof"] = 0
+            entry["reason"] = f"the other curves determine no direction curve {cv.name!r} sees"
+            return entry
         V = np.eye(k) + V_o
-        Q = (float(q @ np.linalg.solve(V, q)) if k else 0.0) + own
-        entry.update(statistic=Q, dof=int(k + dof_self), testable=True,
-                     probability=float(stats.chi2.sf(Q, k + dof_self)))
+        Q = float(q @ np.linalg.solve(V, q))
+        entry.update(statistic=Q, dof=int(k), testable=True, probability=float(stats.chi2.sf(Q, k)))
         return entry
-    if k < 1 or dof_self < 1:
-        entry["reason"] = (f"curve {cv.name!r} cannot estimate its own noise" if dof_self < 1 else
+    own_dof = float(dof_self)
+    s2 = own / dof_self if dof_self >= 1 else None
+    entry["scale"] = "own"
+    if k < 1 or own_dof < 1:
+        entry["reason"] = (f"curve {cv.name!r} cannot estimate its own noise" if own_dof < 1 else
                            f"the other curves determine no direction curve {cv.name!r} sees")
         return entry
-    s2 = own / dof_self
-    if not s2 > 0:
+    if not (s2 is not None and s2 > 0):
         entry["reason"] = f"curve {cv.name!r} fits its own rows exactly; its noise is not estimated"
         return entry
     V = s2 * np.eye(k) + V_o
     Vinv = np.linalg.inv(V)
     T = float(q @ Vinv @ q) / k
-    terms = [(float(np.trace(Vinv * s2)), float(dof_self))]
+    terms = [(float(np.trace(Vinv * s2)), own_dof)]
     for mask, d in groups:
         terms.append((float(np.trace(Vinv @ part(mask))), d))
     if any(d <= 0 for t, d in terms if t > 0):
@@ -2417,7 +2433,8 @@ class FitResult:
     curves: list = field(default_factory=list)
     #: (v2) each point left out: its curve, row, line, value, reason, and the model there at the optimum
     left_out: list = field(default_factory=list)
-    #: (v2) the curves whose disagreement probability is below MISFIT_PROBABILITY
+    #: (v2) the curves that do not agree with each other (not "the curves to drop"): Holm's step-down with three
+    #: curves or more; with two curves both, since two curves cannot tell which one is wrong (amendment 4a)
     disagreeing: list = field(default_factory=list)
     #: (v2) {code, path, message} of each warning (W-FIT-REPEATED-ROWS)
     warnings: list = field(default_factory=list)
@@ -2427,6 +2444,8 @@ class FitResult:
     run_warnings: list = field(default_factory=list)
     #: INTERVAL_NOTE for a document model, else None
     interval_note: str | None = None
+    #: (v2, sigma given) the model fits none of the curves by itself; said instead of any disagreement (amendment 4)
+    misfit_all: bool = False
 
     def unacknowledged(self) -> list:
         """The codes of the last run's unacknowledged warnings, each once, in order."""
@@ -2454,7 +2473,7 @@ class FitResult:
         if self.format == FORMAT_V2:
             out["format"] = FORMAT_V2
             out.update(curves=self.curves, left_out=self.left_out, disagreeing=self.disagreeing,
-                       warnings=self.warnings)
+                       warnings=self.warnings, misfit_all=self.misfit_all)
         return out
 
     def save(self, out) -> Path:
@@ -2570,9 +2589,22 @@ class FitResult:
                              f"probability {dis['probability']:.3g}")
             elif dis is not None:
                 lines.append(f"    against the other curves: not testable ({dis['reason']})")
-        for name in self.disagreeing:
-            p = next(cv for cv in self.curves if cv["name"] == name)["disagreement"]["probability"]
-            lines.append(f"  {disagree_words(name, p)}")
+        for cv in self.curves if several else []:
+            own = (cv.get("disagreement") or {}).get("own")
+            if own and own.get("probability") is not None and own["probability"] < MISFIT_PROBABILITY:
+                lines.append(f"  curve {cv['name']}: the model does not fit this curve by itself (probability "
+                             f"{own['probability']:.3g})")
+        if self.misfit_all:
+            ps = ", ".join(f"{cv['name']} {cv['disagreement']['own']['probability']:.3g}" for cv in self.curves)
+            lines.append(f"  {NO_CURVE_WORDS.format(probabilities=ps)}")
+        elif len(self.curves) == 2 and len(self.disagreeing) == 2:
+            ps = [cv["disagreement"]["probability"] for cv in self.curves
+                  if cv["disagreement"]["probability"] is not None]
+            lines.append(f"  {pair_words(self.disagreeing[0], self.disagreeing[1], min(ps))}")
+        else:
+            for name in self.disagreeing:
+                p = next(cv for cv in self.curves if cv["name"] == name)["disagreement"]["probability"]
+                lines.append(f"  {disagree_words(name, p)}")
         for w in self.warnings:
             lines.append(f"  warning {w['code']} at {w['path']}: {w['message']}")
         return lines
@@ -2594,6 +2626,15 @@ def left_out_line(left_out: list, fitted: int, several: bool) -> str:
 def pooled_words(name: str, dof: float) -> str:
     return (f"curve {name} has {dof:.3g} effective degrees of freedom (fewer than {POOLED_DOF}): it takes the pooled "
             "noise scale")
+
+
+NO_CURVE_WORDS = ("the model fits none of the curves by itself (probabilities {probabilities}): the model is wrong for "
+                  "all of them, or sigma is understated")
+
+
+def pair_words(a: str, b: str, probability: float) -> str:
+    return (f"curves {a} and {b} disagree (probability {probability:.3g}): with two curves the data cannot tell which "
+            "one is wrong")
 
 
 def disagree_words(name: str, probability: float) -> str:
@@ -2838,6 +2879,7 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                     entry["flags"].append(f"conditional on {', '.join(unc['conditional_on'])}")
         out_params.append(entry)
     left_out, documents, disagreeing = [], [], []
+    misfit_all = False
     if x is not None:
         model_values, r = m.cache[m.key(x)]
         if m.single:
@@ -2879,6 +2921,16 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
         flagged = [(b["disagreement"]["holm"]["round"], b["name"]) for b in blocks
                    if b.get("disagreement") and b["disagreement"].get("holm")]
         disagreeing.extend(name for _, name in sorted(flagged))
+        # amendment 4a: with two curves the data cannot tell which one is wrong, so both are listed
+        if len(m.curves) == 2 and disagreeing:
+            disagreeing[:] = [cv.name for cv in m.curves]
+        # amendment 4: with sigma, when the model fits no curve by itself, that is said instead of any disagreement
+        owns = [b["disagreement"].get("own") for b in blocks if b.get("disagreement")]
+        if (len(m.curves) > 1 and owns and len(owns) == len(m.curves)
+                and all(o is not None and o["probability"] is not None and o["probability"] < MISFIT_PROBABILITY
+                        for o in owns)):
+            misfit_all = True
+            disagreeing.clear()
         if unc is not None:
             for d in unc["not_determined"]:
                 if len(d["parameters"]) == 1 and len(d.get("scaled", {})) == 1:
@@ -2914,7 +2966,8 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                       "probe": getattr(m, "probe_seconds", 0.0)}, document,
                      {} if unc is None else unc["identifiability"], None if unc is None else unc["goodness_of_fit"], warning,
                      FORMAT_V2 if m.v2 else FORMAT, blocks, left_out, disagreeing, list(m.warnings), documents,
-                     m.warnings_list(x), INTERVAL_NOTE if any(cv.function is None for cv in m.curves) else None)
+                     m.warnings_list(x), INTERVAL_NOTE if any(cv.function is None for cv in m.curves) else None,
+                     misfit_all)
 
 
 # -- the public helpers of a fit's checks and differences (the Studio page uses only these) -----------------

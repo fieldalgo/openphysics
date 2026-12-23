@@ -258,7 +258,7 @@ def v1_fields(result):
     keep["history"] = [{k: v for k, v in h.items() if k != "curve"} for h in data["history"]]
     keep["parameters"] = [{k: v for k, v in p.items() if k not in ("dof", "quantile")} for p in data["parameters"]]
     keep["not_determined"] = [{k: v for k, v in d.items() if k != "seen_by"} for d in data["not_determined"]]
-    return {k: v for k, v in keep.items() if k not in ("curves", "left_out", "disagreeing", "warnings")}
+    return {k: v for k, v in keep.items() if k not in ("curves", "left_out", "disagreeing", "warnings", "misfit_all")}
 
 
 @pytest.mark.parametrize("sigma", [0.02, None])
@@ -674,13 +674,18 @@ def test_m7a_the_disagreement_equals_brute_force_minima(sigma):
         rest, k_o, theta_o, keep_o = lstsq_rss(X[others], y[others])
         dis = b["disagreement"]
         if sigma:
+            # amendment 4 of the several-curves study: the difference only, k = dof1 - dof_self degrees of freedom;
+            # the brute force is min chi^2 (all) - min chi^2 (the others) - min chi^2 (c alone)
+            own_rss, k_c, _, _ = lstsq_rss(X[which == c], y[which == c])
             dof1 = int((which == c).sum()) - (k_all - k_o)
-            assert dis["dof"] == dof1, (c, dis["dof"], dof1)
+            dof_self = int((which == c).sum()) - k_c
             if c == "D":
                 assert dis["testable"] is False and dis["reason"]
                 continue
-            G = whole - rest
+            assert dis["dof"] == dof1 - dof_self, (c, dis["dof"], dof1 - dof_self)
+            G = whole - rest - own_rss
             assert abs(dis["statistic"] / G - 1) <= 1e-9, (c, dis["statistic"], G)
+            assert abs(dis["own"]["statistic"] / own_rss - 1) <= 1e-9 and dis["own"]["dof"] == dof_self
         else:
             # amendment 3: the leave-one-out Welch-type test, against its brute force by exact least squares
             ref = loo_reference(X, y, which, np.ones(len(y)), c)
