@@ -70,10 +70,10 @@ MAXIMUM_UNKNOWNS = 300_000
 TRANSIENT3D = "flow.transient_navier_stokes3d"
 #: the iterative solver each type offers (galerkin's own names); "direct" is every type's default
 ITERATIVE = {STOKES: "minres-amg", NAVIER_STOKES: "gmres", TRANSIENT3D: "gmres"}
-#: the iterative size bounds (unknowns): the engines' limits, or 11 GiB at the measured rate (registration section 5)
-ITERATIVE_UNKNOWNS = {STOKES: 1_071_949, NAVIER_STOKES: 600_000, TRANSIENT3D: 470_799}
+#: the iterative size bounds (unknowns): the engines' limits, or 11 GiB at the measured rate (registration section 5, R6)
+ITERATIVE_UNKNOWNS = {STOKES: 1_071_949, NAVIER_STOKES: 580_000, TRANSIENT3D: 470_799}
 #: the measured peak memory per unknown of each iterative path (KiB), on the machine of the registration's probes
-ITERATIVE_KIB_PER_UNKNOWN = {STOKES: 4.9, NAVIER_STOKES: 18.6, TRANSIENT3D: 22.3}
+ITERATIVE_KIB_PER_UNKNOWN = {STOKES: 4.9, NAVIER_STOKES: 19.6, TRANSIENT3D: 22.3}
 #: the machine those bounds assume, named in every refusal
 ASSUMED_MACHINE = "a 15 GiB, 4-vCPU Xeon at 2.1 GHz, one BLAS thread"
 #: an iterative run whose estimate exceeds this share of the machine's memory is refused (R5)

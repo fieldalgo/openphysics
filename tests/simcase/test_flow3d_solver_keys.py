@@ -132,7 +132,7 @@ def test_c_the_machine_memory_is_compared(monkeypatch, no_solve):
     monkeypatch.setattr(flow3d, "machine_memory", lambda: None)
     record = flow3d.memory_record(flow3d.NAVIER_STOKES, "gmres", 100_000)
     assert record["machine_memory_gib"] is None and "fixed bound" in record["compared_with"]
-    assert record["memory_estimate_gib"] == round(100_000 * 18.6 * 1024 / 1024 ** 3, 3)
+    assert record["memory_estimate_gib"] == round(100_000 * 19.6 * 1024 / 1024 ** 3, 3)
 
 
 def digest(result):
