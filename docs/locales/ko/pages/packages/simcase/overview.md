@@ -73,6 +73,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.frame3d` | 곧은 부재로 된 3D 골조의 선형 정적 해석(이름 붙은 절점·단면·부재의 골조 기하 블록): Timoshenko 보와 트러스 부재, 끝 해제, 잡은·지정한 성분, 절점 힘과 모멘트, 국소·전역 축의 선 하중, 중력, 온도 하중; 부재 안 처짐, 단면력, 정확한 최대 굽힘 응력, 반력 | `frame_cantilever_tip_load`, `frame_portal_lateral_load` | [3D 골조](frame3d.md) |
 | `mechanics.frame_modes3d` | 같은 골조의 고유진동수(일관 질량) | `frame_beam_modes` | [3D 골조](frame3d.md) |
 | `mechanics.frame_buckling3d` | 같은 골조가 하중의 정적 상태에서 갖는 선형 좌굴 하중 계수 | `frame_column_buckling` | [3D 골조](frame3d.md) |
+| `mechanics.response_spectrum3d` | 지지가 흔들리는 `3d` 구성 요소 하나의 최대 변위·응력·반력·밑면 전단력을 설계 응답 스펙트럼에서 구함: 가장 낮은 모드들을 SRSS나 CQC로 합치고, 누락 질량 보정을 더할 수 있음. P1 사면체 | `response_spectrum_cantilever` | [응답 스펙트럼](mechanics_response_spectrum3d.md) |
 | `mechanics.harmonic3d` | 지지된 `3d` 구성 요소 하나가 주파수 1–100개에서 같은 위상의 하중에 내는 정상 조화 응답: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, Rayleigh 감쇠, 복소 변위·응력·반력, P1 사면체 | — | [3D 조화 응답](mechanics_harmonic3d.md) |
 | `mechanics.vibroacoustic3d` | 영역이 탄성 고체와 음향 유체인 `3d` 구성 요소 하나의 주파수 1–100개 연성 조화 응답: 재료로 고체·유체 구분, 고체에 지지·하중, 유체에 압력·법선 속도·임피던스, Rayleigh 감쇠, 복소 변위·압력, P1 사면체 | — | [3D 음향–구조 연성 응답](mechanics_vibroacoustic3d.md) |
 | `acoustics.pressure3d` | 영역이 모두 유체(재료별 밀도·음속)인 `3d` 구성 요소 하나의 주파수 1–100개 정상 음압: 경계별 지정 압력·바깥 법선 속도·비음향 임피던스, 나머지 면 강체, 이름 붙은 영역의 점성·열 손실이 있는 좁은 관과 틈, 복소 압력, P1 사면체 | — | [3D 음향](acoustics3d.md) |
