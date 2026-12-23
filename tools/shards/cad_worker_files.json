@@ -41,6 +41,7 @@
   "tests/simcase/test_studio_cad_defeature_survey.py",
   "tests/simcase/test_studio_cad_defeature_survey_route.py",
   "tests/simcase/test_studio_cad_display_edges.py",
+  "tests/simcase/test_studio_cad_contact_pairs.py",
   "tests/simcase/test_studio_cad_edge_points.py",
   "tests/simcase/test_studio_cad_estimate.py",
   "tests/simcase/test_studio_cad_estimate_registered.py",
