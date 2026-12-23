@@ -386,6 +386,15 @@ def test_one_name_on_two_opposite_faces(model):
     assert one.boundary_means()["faces"][1][0] == pytest.approx(-1e-3, rel=1e-9)
 
 
+def test_a_cold_gas_with_its_own_properties_only_warns():
+    tree = example("thermoviscous_slit", ambient_temperature="20 K")
+    tree["materials"]["air"].update(mass_density="2.44 kg/m^3", speed_of_sound="263 m/s", dynamic_viscosity="3.5e-6 Pa s",
+                                    thermal_conductivity="0.026 W/(m K)", specific_heat_capacity="5250 J/(kg K)")
+    doc = Document.from_dict(tree)
+    doc.validate()
+    assert [d.path for d in doc.diagnostics if d.code == "W-CELSIUS-AS-KELVIN"] == ["physics.sound.ambient_temperature"]
+
+
 def test_a_side_named_through_a_selection_is_no_default_wall():
     """'left' driven through a selection was used, and still reported as a rigid wall."""
     def notes(selections, **entry):
