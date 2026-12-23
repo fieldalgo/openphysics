@@ -72,6 +72,8 @@ import {waveOf,addWave,removeWave,isWaveRecord,STRINGS as WAVE_STRINGS,DRIVEN,IN
 import {MOISTURE,HYGROTHERMAL,isMoistureKind,isMoistureRecord,moistureWhat,moistureNote,moistureTimeTable,vonMisesNote,lastEntry,STRINGS as MOISTURE_STRINGS} from './workspace-model3d-moisture.mjs';
 import {recordFields,axesSection,setRecordValue,setOrthotropic,setAxes,setTurn,removeAxes,shownValue,CONDUCTIVITY_KINDS,STRINGS as DIRECTION_STRINGS} from './workspace-model3d-directions.mjs';
 import {moisturePage,moistureOf,setMoistureField,setHumidity,setMoistureSupport,setTemperatures,setImpermeable,setStoredRange,setStoredList,changedPhysics} from './workspace-model3d-moisture-edit.mjs';
+import {thermoOf,isThermoRecord,isThermoTimed,thermoTimes,thermoRows,setThermoValue,thermoSettings,thermoSurface,thermoCut,thermoProbeText,thermoRunPage,
+ completeText as thermoCompleteText,colourWords,holdsTime,say as sayBoth,thermoLine,put} from './workspace-model3d-thermoelectric.mjs';   // thermoelectric devices
 const VW=WAVE_STRINGS.en,OW=MOISTURE_STRINGS.en,DW=DIRECTION_STRINGS.en;
 const NW=NL_STRINGS.en;
 const isSolidRecord=r=>r?.result===ELASTIC_RECORD||r?.result===MODES_RECORD||isNonlinearRecord(r)||isWaveRecord(r);   // W1: answered by their own modules too
@@ -173,7 +175,8 @@ export function createModel3dView(ctx){
   stressField:'von_mises_stress',               // S1: the field a thermal stress run is coloured by
   mode:new Map(),modeField:'mode_shape_magnitude',   // M1: the mode shown per run, the mode shape quantity
   step:new Map(),nlField:new Map(),   // N1: the load step shown per run, the quantity per nonlinear record format
-  waveField:new Map()};   // W1: the quantity per electromagnetic or acoustic record format (the entry shown per run is heat.mode)
+  waveField:new Map(),
+  teField:'temperature',teSide:new Map()};   // W1: the quantity per electromagnetic or acoustic record format (the entry shown per run is heat.mode)
  // C3: the Compare page's pair (the two records' run ids, view state; not in the file) and its ΔT view
  const compare={a:null,b:null,canvas:null,viewer:null,source:null};
  let section=null;              // the geometry view's section {axis, at} (document units), view state
@@ -221,6 +224,7 @@ export function createModel3dView(ctx){
   ctx.onOpened?.();      // R2: the app takes this as the model's opened state (browser recovery's baseline)
   return checked;        // a CAD document's check: resolves to {ok} (see checkCad)
  }
+ const korean=()=>globalThis.document?.documentElement?.lang==='ko';
  // ---- the tree ----
  function rows(){const failure=heat.failure&&canonicalJson(heat.failure.document)===canonicalJson(doc)?heat.failure:null;   // J1: a failed run's mark
   const items=treeRows(doc,check,refused,WORDS,{runs:heat.records,checking,failure});
@@ -248,10 +252,10 @@ export function createModel3dView(ctx){
   // Y7: the accessible name is the visible label; the note (and a problem) describe it
   const noteId=r=>`m3-note-${r.key.replace(/[^A-Za-z0-9_-]/g,'_')}`;
   const described=r=>[r.problem?noteId(r)+'-problem':'',r.note?noteId(r):''].filter(Boolean).join(' ');
-  const item=r=>`<button type="button" data-m3-node="${esc(r.key)}"${r.key.startsWith('selection:')?' translate="no"':''} ${itemAttributes(r.level,page==='Model'&&selection===r.key)} aria-label="${esc(r.label)}"${described(r)?` aria-describedby="${described(r)}"`:''} class="${r.level>2?'tree-child':''}${r.problem?' has-problem':''}">`+
-   `<span class="tree-node-mark" aria-hidden="true">${r.key.startsWith('feature:')?'▣':r.key==='form'?'◆':r.key==='mesh'?'▦':r.key==='heat'?'∿':r.key==='study'?'▷':r.key.startsWith('run:')?'▤':'·'}</span><span class="tree-label">${esc(r.label)}</span>`+
+  const item=r=>`<button type="button" data-m3-node="${esc(r.key)}"${r.key.startsWith('selection:')?' translate="no"':''} ${itemAttributes(r.level,page==='Model'&&selection===r.key)} aria-label="${esc(r.labelKo&&korean()?r.labelKo:r.label)}"${described(r)?` aria-describedby="${described(r)}"`:''} class="${r.level>2?'tree-child':''}${r.problem?' has-problem':''}">`+
+   `<span class="tree-node-mark" aria-hidden="true">${r.key.startsWith('feature:')?'▣':r.key==='form'?'◆':r.key==='mesh'?'▦':r.key==='heat'?'∿':r.key==='study'?'▷':r.key.startsWith('run:')?'▤':'·'}</span><span class="tree-label"${r.labelKo?` data-cad-ko="${esc(r.labelKo)}"`:''}>${esc(r.label)}</span>`+
    (r.problem?`<span class="problem-badge" id="${noteId(r)}-problem" role="img" aria-label="problem: ${esc(problemText())}" title="${esc(problemText())}">!</span>`:'')+
-   (r.note?`<span class="m3-note"${['materials','parameters'].includes(r.key)?' translate="no"':''} id="${noteId(r)}">${esc(r.note)}</span>`:'')+`</button>`;
+   (r.note?`<span class="m3-note"${['materials','parameters'].includes(r.key)?' translate="no"':''}${r.noteKo?` data-cad-ko="${esc(r.noteKo)}"`:''} id="${noteId(r)}">${esc(r.note)}</span>`:'')+`</button>`;
   // Component 1 · 3D · <unit> is the group heading; Parameters, Geometry 1 and Materials sit in it
   const head=all.find(r=>r.key==='component'),name='Component 1';
   return `<div class="pane-title"><span>Model builder</span><span class="pane-detail">3D model</span></div>${treeOpen()}`+
@@ -267,7 +271,7 @@ export function createModel3dView(ctx){
   ctx.render();
  }
  // the refusal a tree mark stands for: the shape's, else the one that blocks meshing, else the reader's
- function problemText(){return refused?refusalMessage(refused).text:meshRefusal(check)?.refused||(check?.run?.ok===false&&(heatOf(doc)||solidOf(doc)||nonlinearOf(doc))?check.run.refused:'');}
+ function problemText(){return refused?refusalMessage(refused).text:meshRefusal(check)?.refused||(check?.run?.ok===false&&(heatOf(doc)||solidOf(doc)||nonlinearOf(doc)||thermoOf(doc))?check.run.refused:'');}
 
  // ---- edits ----
  function move(i,delta){try{commit(moveFeature(doc,i,delta));selection=`feature:${i+delta}`;ctx.render();focusRow(selection);}catch(e){ctx.notice(e.message);}}
@@ -340,6 +344,7 @@ export function createModel3dView(ctx){
   }
   if(selection==='materials'&&moistureOf(doc))return moistureSettings('materials');
   if(selection==='materials'&&isCellKind(waveOf(doc)?.type))return cellPage(doc,waveOf(doc),'wave:material',{esc});
+  if(thermoOf(doc)&&(selection==='materials'||selection==='study'||/^te(:|$)/.test(selection)))return thermoPage();
   if(selection==='materials'||selection==='heat:k')return conductivityTable()+(isTransient(doc)?capacityTable():'');
   if(selection==='heat:c')return capacityTable();
   if(selection==='heat:initial')return `<h3>Initial temperature</h3><p class="muted">Uniform at t = 0, 1 to 2000 K; at t = 0 it must equal every fixed temperature.</p>`+heatField('initial','T0','Initial temperature',heatOf(doc)?.initial_temperature??'');
@@ -392,6 +397,32 @@ export function createModel3dView(ctx){
     `<label>to <input name="stop" value="${esc(t.length?showTime(t[t.length-1],t):'1 s')}" spellcheck="false"></label><label>in <input name="steps" value="${t.length?t.length-1:10}" inputmode="numeric"> steps</label>`+
     `<label>or a list <input name="list" value="" spellcheck="false" placeholder="0, 1 ms, 2 ms"></label><button type="submit">Set times</button></fieldset></form>`+
     `<p class="m3-si" id="m3-times-why">${esc(d?d.problem:`${t.length} times; at most 200. The slider shows these times exactly.`)}</p>`:'');
+ }
+ // thermoelectric devices: the settings of a node, a run's page, the live answers it needs
+ function thermoPage(){
+  const failure=heat.failure&&canonicalJson(heat.failure.document)===canonicalJson(doc)?heat.failure:null,row=thermoRows(doc,refused?null:check,failure).find(r=>r.key===selection);
+  const kept=keptRunFor(doc,heat.records),why=runReason({drafts:drafts.size,refused,check,running:!!heat.run,doc,failure:heat.failure},WORDS);
+  return thermoSettings(doc,selection,{drafts,refused:row?.problem?(check?.run?.ok===false?check.run.refused:failure?.message??null):null,reason:kept>=0?keptRunText(kept,heat.fresh):why||'Ready to run.'});
+ }
+ const shownThermoTime=i=>{const r=heat.records[i];return isThermoTimed(r)?(heat.time.get(i)??thermoTimes(r).length-1):null;};
+ const thermoField=i=>isThermoTimed(heat.records[i])&&/magnitude$/.test(heat.teField)?'temperature':heat.teField;
+ const thermoKey=i=>`${heat.live[i]}:te:${thermoField(i)}:${shownThermoTime(i)}`;
+ const thermoDrawn=i=>thermoSurface(heat.records[i],thermoField(i),shownThermoTime(i),{live:heat.live[i]?heat.fields.get(thermoKey(i))||null:null,mode:heat.range});
+ function thermoDeviceRunPage(i,rec){
+  const r=rec,unit=shownUnit(runLengthUnit(rec));
+  return thermoRunPage(i+1,r,{i:shownThermoTime(i),field:thermoField(i),side:heat.teSide.get(r.run)??'',mode:heat.range,live:heat.live[i],same:keptRunFor(doc,heat.records)===i,unit,
+   probe:heat.probe&&{point:heat.probe.point,text:{en:heat.probe.text??'',ko:heat.probe.ko??heat.probe.text??''}},lang:korean()?'ko':'en'});
+ }
+ async function showThermo(i,{time=null,field=null,focus=null}={}){
+  if(time!==null)heat.time.set(i,time);
+  if(field!==null)heat.teField=field;
+  heat.cut=null;heat.viewer?.setCut(null);
+  const r=heat.records[i],live=heat.live[i],f=thermoField(i),ti=shownThermoTime(i),key=thermoKey(i);
+  if(live&&isThermoTimed(r)&&!heat.fields.has(key)&&(f==='temperature'?!holdsTime(r,ti):ti>0)){
+   try{heat.fields.set(key,await ctx.get(`/api/model3d/runs/${encodeURIComponent(live)}/surface?time=${ti}${f==='temperature'?'':`&field=${f}`}`));}
+   catch(e){if(!runGone(i,live,e))lastNotice={text:e.message,undo:false};}
+  }
+  ctx.render();if(focus)document.getElementById(focus)?.focus();
  }
  function heatSettings(){
   const h=heatOf(doc),reason=runReason({drafts:drafts.size,refused,check,running:!!heat.run,doc,failure:heat.failure},WORDS);
@@ -447,11 +478,12 @@ export function createModel3dView(ctx){
    return `<h3>${esc(studyRow(doc).label)}</h3>`+studyControls()+`<p>Run meshes the component (Mesh 1, reused when unchanged) and solves Heat transfer (3D) in a separate process.</p>`+
     `<p id="m3-study-conditions">${esc(studyConditionsText(doc,refused?null:check))}</p>`+      // Q12
     `<p id="m3-study-why">${esc(i>=0?keptRunText(i,heat.fresh):reason||'Ready to run.')}</p>`;}
-  if(selection==='results')return `<h3>Results</h3>`+(heat.records.length?`<ul>${heat.records.map((r,i)=>`<li>Run ${i+1}: ${esc(isWaveRecord(r)?(waveValueRows(r.values,r.result)[0]||[]).join(' '):r.result===MODES_RECORD?frequencyRows(r.values).map(x=>x[1]).slice(0,3).join(', '):r.result===ELASTIC_RECORD?structureValueRows(r.values,r.document)[0]?.[1]??'':isNonlinearRecord(r)?nonlinearValueRows(r.values,r.document,r.result)[0]?.[1]??'':isTransientRecord(r)?`Tmax ${Number(Math.max(...r.values.maximum_temperature.values).toPrecision(6))} K over ${recordTimes(r).length} times`:valuesRows(r.values,runLengthUnit(r))[0][1])}</li>`).join('')}</ul>`:'<p class="muted">No run yet: press Run.</p>')+
+  if(selection==='results')return `<h3>Results</h3>`+(heat.records.length?`<ul>${heat.records.map((r,i)=>`<li>Run ${i+1}: ${isThermoRecord(r)?sayBoth(thermoCompleteText(i+1,r)):esc(isWaveRecord(r)?(waveValueRows(r.values,r.result)[0]||[]).join(' '):r.result===MODES_RECORD?frequencyRows(r.values).map(x=>x[1]).slice(0,3).join(', '):r.result===ELASTIC_RECORD?structureValueRows(r.values,r.document)[0]?.[1]??'':isNonlinearRecord(r)?nonlinearValueRows(r.values,r.document,r.result)[0]?.[1]??'':isTransientRecord(r)?`Tmax ${Number(Math.max(...r.values.maximum_temperature.values).toPrecision(6))} K over ${recordTimes(r).length} times`:valuesRows(r.values,runLengthUnit(r))[0][1])}</li>`).join('')}</ul>`:'<p class="muted">No run yet: press Run.</p>')+
    `<p class="muted">Up to ${MAX_RUNS} runs are kept with the model and saved with it.</p>`;
   m=/^run:(\d+)$/.exec(selection);
   if(m){const i=+m[1]-1,r=heat.records[i];if(!r)return '';
    const noted=warningsHtml(r.warnings);
+   if(isThermoRecord(r))return noted+thermoDeviceRunPage(i,r);
    if(isTransientRecord(r))return noted+transientRunPage(i,r);
    if(r.result===JOULE_RECORD)return noted+jouleRunPage(i,r);
    if(r.result===STRESS_RECORD)return noted+stressRunPage(i,r);     // S1
@@ -508,6 +540,7 @@ export function createModel3dView(ctx){
  // the surface the result view shows: a steady record's, or a time-dependent record's at its shown time (null: not held)
  function resultSurface(i){
   const r=heat.records[i];
+  if(isThermoRecord(r))return thermoDrawn(i).surface??null;
   if(r.result===JOULE_RECORD)return fieldSurface(r,heat.quantity,heat.live[i]?heat.fields.get(`${heat.live[i]}:${heat.quantity}`)||null:null);   // J1
   if(r.result===STRESS_RECORD)return stressSurface(r,heat.stressField,heat.live[i]?heat.fields.get(`${heat.live[i]}:${heat.stressField}`)||null:null);   // S1
   if(r.result===ELASTIC_RECORD)return structureSurface(r,heat.stressField,heat.live[i]?heat.fields.get(`${heat.live[i]}:${heat.stressField}`)||null:null);   // E1
@@ -1035,6 +1068,14 @@ export function createModel3dView(ctx){
   if(win)win.onsubmit=e=>{e.preventDefault();const f=win.elements;
    try{commit(f.when.value==='always'?setSourceWindow(doc,'always'):setSourceWindow(doc,f.on.value,f.off.value));}
    catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
+  host.querySelectorAll('[data-m3-te]').forEach(input=>input.addEventListener('change',()=>{
+   const group=input.dataset.m3Te,key=input.dataset.m3TeKey,draft=`te:${group}|${key}`;
+   try{const next=setThermoValue(doc,group,key,input.value);drafts.delete(draft);if(next===doc)ctx.render();else commit(next);}
+   catch(e){drafts.set(draft,{raw:input.value,problem:e.message,ko:e.ko});ctx.render();ctx.onHistory();}}));
+  host.querySelector('[data-m3-te-field]')?.addEventListener('change',e=>showThermo(heat.shown,{field:e.target.value,focus:'m3-quantity'}));
+  host.querySelector('[data-m3-te-time]')?.addEventListener('change',e=>showThermo(heat.shown,{time:+e.target.value,focus:'m3-time-slider'}));
+  host.querySelector('[data-m3-te-range]')?.addEventListener('change',e=>{heat.range=e.target.value;ctx.render();document.getElementById('m3-time-range')?.focus();});
+  host.querySelector('[data-m3-te-side]')?.addEventListener('change',e=>{heat.teSide.set(heat.records[heat.shown].run,e.target.value);ctx.render();document.getElementById('m3-te-side')?.focus();});
   const slider=host.querySelector('[data-m3-time]');
   if(slider)slider.onchange=()=>setTime(heat.shown,+slider.value);
   host.querySelector('[data-m3-range]')?.addEventListener('change',e=>{heat.range=e.target.value;ctx.render();});
@@ -1229,7 +1270,7 @@ export function createModel3dView(ctx){
   const why=meshReason({drafts:drafts.size,refused,check,running:!!mesh.job||!!heat.run},WORDS),block=emptyWorkspace()?'Extrude a solid to enable meshing.':why||'';
   const kept=keptRunFor(doc,heat.records),runWhy=runReason({drafts:drafts.size,refused,check,running:!!heat.run||!!mesh.job,doc,failure:heat.failure},WORDS);
   const onResult=mesh.pane==='result'&&heat.shown!==null&&!!heat.records[heat.shown]?.surface;
-  const surfaceShown=onResult?resultSurface(heat.shown):null,frameWhy=onResult&&!surfaceShown?(heat.records[heat.shown].result===JOULE_RECORD?NO_JOULE_MAP:heat.records[heat.shown].result===STRESS_RECORD||heat.records[heat.shown].result===ELASTIC_RECORD?stressRecomputeText(heat.stressField):heat.records[heat.shown].result===MODES_RECORD?NO_MAP_TEXT:isWaveRecord(heat.records[heat.shown])?VW.no_fields:isNonlinearRecord(heat.records[heat.shown])?nlRecomputeText(heat.records[heat.shown],nlDrawnField(heat.shown)):sliderState(heat.records[heat.shown],shownTime(heat.shown)).text):'';   // T1, J1
+  const surfaceShown=onResult?resultSurface(heat.shown):null,frameWhy=onResult&&!surfaceShown?(isThermoRecord(heat.records[heat.shown])?thermoDrawn(heat.shown).why:heat.records[heat.shown].result===JOULE_RECORD?NO_JOULE_MAP:heat.records[heat.shown].result===STRESS_RECORD||heat.records[heat.shown].result===ELASTIC_RECORD?stressRecomputeText(heat.stressField):heat.records[heat.shown].result===MODES_RECORD?NO_MAP_TEXT:isWaveRecord(heat.records[heat.shown])?VW.no_fields:isNonlinearRecord(heat.records[heat.shown])?nlRecomputeText(heat.records[heat.shown],nlDrawnField(heat.shown)):sliderState(heat.records[heat.shown],shownTime(heat.shown)).text):'';   // T1, J1
   const onMesh=!onResult&&mesh.pane==='mesh'&&!!mesh.view,stale=!!(mesh.view&&check?.mesh?.ok&&check.mesh.key!==mesh.view.key);
   const resultStale=onResult&&keptRunFor(doc,heat.records)!==heat.shown;
   const cutShown=onResult&&!!heat.cut&&heat.cut.run===heat.shown&&!!heat.live[heat.shown];
@@ -1248,8 +1289,8 @@ export function createModel3dView(ctx){
    `<input id="m3-section-at" aria-label="section position" inputmode="decimal" value="${esc(section?.at??'')}"><span class="m3-unit" id="m3-section-unit">${esc(shownUnit(comp.length_unit))}</span><button type="button" id="m3-section-go">Apply</button>${layerSelect()}${cutShown?cutLink('m3-section-csv',SECTION_CUT_NAME):''}</span>`+
    `<span class="m3-pane" role="group" aria-label="Shown"><button type="button" data-m3-pane="geometry" aria-pressed="${!onMesh&&!onResult}">Geometry</button><button type="button" data-m3-pane="mesh" aria-pressed="${onMesh}"${mesh.view?'':' disabled title="Mesh first"'}>Mesh view</button>`+
    `<button type="button" data-m3-pane="result" aria-pressed="${onResult}"${heat.records.length?'':' disabled title="Run first"'}>Result</button></span></div>`+
-   (onResult&&surfaceShown?colourBar(isTransientRecord(heat.records[heat.shown])||surfaceShown.field?{surface:surfaceShown,values:null,
-    result:heat.records[heat.shown].result}:heat.records[heat.shown]):'')+(frameWhy?`<p class="m3-notice" id="m3-frame-why">${esc(frameWhy)}</p>`:'')+(cutShown?cutBar():'')+      // V8: the legends above the view, in sight
+   (onResult&&surfaceShown?isThermoRecord(heat.records[heat.shown])?thermoBar(surfaceShown):colourBar(isTransientRecord(heat.records[heat.shown])||surfaceShown.field?{surface:surfaceShown,values:null,
+    result:heat.records[heat.shown].result}:heat.records[heat.shown]):'')+(frameWhy?(frameWhy.en?sayBoth(frameWhy,'p','class="m3-notice" id="m3-frame-why"'):`<p class="m3-notice" id="m3-frame-why">${esc(frameWhy)}</p>`):'')+(cutShown?cutBar():'')+      // V8: the legends above the view, in sight
    (hidden.size?`<p class="m3-notice" id="m3-hidden-note">Hidden: ${esc([...hidden].join(', '))}. Faces shown where ${hidden.size===1?'it was are':'they were are'} interior.</p>`:'')+   // X2
    `<div class="m3-stage${refused&&!onMesh&&!onResult?' stale':''}${(onMesh&&stale)||resultStale?' stale':''}"><div id="m3-canvas-slot"></div>${refused&&lastGood&&!onMesh&&!onResult?'<p class="m3-last">Last shape that could be formed</p>':''}`+
    `${onMesh&&stale?'<p class="m3-last">Mesh of an earlier geometry; mesh again to update it</p>':''}${resultStale?`<p class="m3-last">Run ${heat.shown+1}: inputs changed since this run</p>`:''}</div>`+
@@ -1264,7 +1305,7 @@ export function createModel3dView(ctx){
   meshCurrent=meshIsCurrent(mesh.view,check);
   resultCurrent=onResult&&runIsCurrent(heat.records[heat.shown],doc);
   if(onResult){const rv=ensureResultViewer(),rec=heat.records[heat.shown];slot.append(heat.canvas);
-   const src=isTransientRecord(rec)?`${rec.run}:${shownTime(heat.shown)}:${heat.range}:${!!surfaceShown}`:rec.result===JOULE_RECORD?`${rec.run}:${heat.quantity}:${!!surfaceShown}`:rec.result===STRESS_RECORD||rec.result===ELASTIC_RECORD?`${rec.run}:${heat.stressField}:${!!surfaceShown}`:rec.result===MODES_RECORD?`${rec.run}:${shownMode(heat.shown)}:${heat.modeField}:${!!surfaceShown}`:isNonlinearRecord(rec)?`${rec.run}:${nlDrawnField(heat.shown)}:${shownStep(heat.shown)}:${!!surfaceShown}`:isWaveRecord(rec)?`${rec.run}:${waveFieldOf(rec)}:${shownMode(heat.shown)}:${!!surfaceShown}`:rec;
+   const src=isThermoRecord(rec)?`${rec.run}:${thermoField(heat.shown)}:${shownThermoTime(heat.shown)}:${heat.range}:${!!surfaceShown}`:isTransientRecord(rec)?`${rec.run}:${shownTime(heat.shown)}:${heat.range}:${!!surfaceShown}`:rec.result===JOULE_RECORD?`${rec.run}:${heat.quantity}:${!!surfaceShown}`:rec.result===STRESS_RECORD||rec.result===ELASTIC_RECORD?`${rec.run}:${heat.stressField}:${!!surfaceShown}`:rec.result===MODES_RECORD?`${rec.run}:${shownMode(heat.shown)}:${heat.modeField}:${!!surfaceShown}`:isNonlinearRecord(rec)?`${rec.run}:${nlDrawnField(heat.shown)}:${shownStep(heat.shown)}:${!!surfaceShown}`:isWaveRecord(rec)?`${rec.run}:${waveFieldOf(rec)}:${shownMode(heat.shown)}:${!!surfaceShown}`:rec;
    if(rv.source!==src&&(surfaceShown||rv.source===null||rv.source===undefined)){rv.source=src;rv.setHidden([...hidden]);rv.load(surfaceShown||rec.surface);rv.setCut(heat.cut&&heat.cut.run===heat.shown?heat.cut.answer:null);}rv.select(resultCurrent?face:null);}
   else if(onMesh){const mv=ensureMeshViewer();slot.append(mesh.canvas);if(mv.view!==mesh.view){mv.setHidden([...hidden]);mv.load(mesh.view);}mv.select(meshCurrent?face:null);}
   else if(sketch)mountSketch(slot,sketch,{domain:check?.domain??comp.domain,unit:shownUnit(comp.length_unit),
@@ -1323,7 +1364,7 @@ export function createModel3dView(ctx){
   if(!heat.canvas){
    heat.canvas=document.createElement('canvas');heat.canvas.id='m3-result-canvas';heat.canvas.tabIndex=0;
    heat.canvas.setAttribute('aria-label','Temperature of the run on the surfaces, blue at the minimum and red at the maximum. Arrow keys rotate, Shift with arrow keys pans, plus and minus zoom, F fits, 1 to 6 choose the axis views, 0 the isometric view. Clicking a surface probes the temperature there.');
-   heat.viewer=new TemperatureView3D(heat.canvas,{onPick:f=>{if(!resultCurrent)return;face=f;viewer?.select(f);renderNames();renderFaces();
+   heat.viewer=new TemperatureView3D(heat.canvas,{onPick:picked=>{if(!resultCurrent)return;const f=heat.viewer.view?.faces?.[picked]?.of??picked;face=f;viewer?.select(f);renderNames();renderFaces();   // of: a contact's other side
     const hit=heat.viewer.lastHit;if(hit&&heat.live[heat.shown])probeAt(hit.point);},onCamera:what=>{heat.canvas.dataset.camera=what;}});
   }
   return heat.viewer;
@@ -1339,6 +1380,7 @@ export function createModel3dView(ctx){
   return [0,0.25,0.5,0.75,1].map(u=>lo+(hi-lo)*u).map(t=>`rgb(${color(t,lo,hi).map(c=>Math.round(c*255)).join(',')})`).join(',');}
  /** U5: the cut's legend, over its own colour range. */
  function cutBar(){
+  if(isThermoRecord(heat.records[heat.cut.run]))return thermoCutBar();
   const c=heat.cut.answer,lo=c.temperature_min.value,hi=c.temperature_max.value,text=cutLegend({...c,axis:heat.cut.axis,at:heat.cut.at},heat.records[heat.cut.run].surface.unit);
   return `<div class="m3-colourbar m3-cut-bar" id="m3-cut-bar" role="img" aria-label="${esc(text)} (blue to red)"><span class="m3-cb-title">${esc(text.slice(0,text.indexOf(':')))}</span><span>${Number(lo.toPrecision(6))} K</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(lo,hi,cutColor)})"></span><span>${Number(hi.toPrecision(6))} K</span></div>`+
    `<p class="m3-cb-note" id="m3-cut-span">${esc(cutSpanText(c,heat.cut.axis,heat.cut.at,heat.records[heat.cut.run].surface.unit))}</p>`+      // Y4
@@ -1346,12 +1388,13 @@ export function createModel3dView(ctx){
  }
  /** U5: the shown cut as CSV (the server's export, columns in metres), saved under the model's and the plane's name. */
  // Q5: the run page's link and the toolbar's download the same cut; each has its own accessible name
+ const thermoCutQuery=()=>{const i=heat.cut?.run;return isThermoRecord(heat.records[i])?`&field=${thermoField(i)}${isThermoTimed(heat.records[i])?`&time=${shownThermoTime(i)}`:''}`:'';};
  function cutLink(id,name){const live=heat.live[heat.cut.run];
-  return `<a${id?` id="${id}"`:''} data-m3-cut-csv aria-label="${esc(name)}" href="/api/model3d/runs/${esc(live)}/export/cut.csv?axis=${heat.cut.axis}&at=${encodeURIComponent(heat.cut.at)}">Cut (CSV)</a>`;}
+  return `<a${id?` id="${id}"`:''} data-m3-cut-csv aria-label="${esc(name)}" href="/api/model3d/runs/${esc(live)}/export/cut.csv?axis=${heat.cut.axis}&at=${encodeURIComponent(heat.cut.at)}${thermoCutQuery()}">Cut (CSV)</a>`;}
  async function saveCut(){
   const c=heat.cut;if(!c)return;const rec=heat.records[c.run],live=heat.live[c.run];
   const name=cutFileName(rec.document?.name??doc.name,c.axis,c.at,rec.surface.unit);
-  try{const r=await fetch(`/api/model3d/runs/${encodeURIComponent(live)}/export/cut.csv?axis=${c.axis}&at=${encodeURIComponent(c.at)}`);
+  try{const r=await fetch(`/api/model3d/runs/${encodeURIComponent(live)}/export/cut.csv?axis=${c.axis}&at=${encodeURIComponent(c.at)}${thermoCutQuery()}`);
    if(!r.ok){let t=`Cut (CSV) was not saved (HTTP ${r.status}).`;try{const a=await r.json();t=a.refused||(r.status===404&&a.detail===RUN_GONE?RUN_GONE:t);}catch{}throw new Error(t);}
    const url=URL.createObjectURL(await r.blob()),a=globalThis.document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
    lastNotice={text:`Cut (CSV) saved as ${name}.`,undo:false};}
@@ -1371,6 +1414,16 @@ export function createModel3dView(ctx){
   if(face!==null&&viewer&&viewer.selected===null){face=null;renderFaces();renderNames();}
   ctx.render();      // X2: the hidden-region line and the Regions count
   document.querySelector(`#m3-regions [data-m3-region="${CSS.escape(name)}"]`)?.focus();
+ }
+ function thermoBar(s){
+  const w=colourWords(heat.records[heat.shown],s,heat.range),lo=s.temperature_min.value,hi=s.temperature_max.value,n=v=>`${Number(v.toPrecision(6))} ${w.unit}`,name=korean()?w.title.ko:w.title.en;
+  return `<div class="m3-colourbar" role="img" aria-label="${esc(name)}: ${esc(n(lo))} – ${esc(n(hi))}">${sayBoth(w.title,'span','class="m3-cb-title"')}<span>${esc(n(lo))}</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(lo,hi)})"></span><span>${esc(n(hi))}</span></div>`+
+   sayBoth(w.span,'p','class="m3-cb-note" id="m3-surface-span"');
+ }
+ function thermoCutBar(){
+  const c=heat.cut.answer,w=colourWords(heat.records[heat.cut.run],c,'time'),lo=c.temperature_min.value,hi=c.temperature_max.value,n=v=>`${Number(v.toPrecision(6))} ${w.unit}`;
+  const where=` · ${heat.cut.axis} = ${heat.cut.at} ${shownUnit(heat.records[heat.cut.run].surface.unit)}`;
+  return `<div class="m3-colourbar m3-cut-bar" id="m3-cut-bar">${sayBoth({en:w.title.en+where,ko:w.title.ko+where},'span','class="m3-cb-title"')}<span>${esc(n(lo))}</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(lo,hi)})"></span><span>${esc(n(hi))}</span></div>`;
  }
  function colourBar(rec){
   const s=rec.surface,lo=s.temperature_min.value,hi=s.temperature_max.value,css=ramp(lo,hi);     // Y4: the one map, as the cut's
@@ -1394,17 +1447,19 @@ export function createModel3dView(ctx){
   section=next.section;
   if(mesh.pane==='result'&&heat.shown!==null&&heat.live[heat.shown]){
    const i=heat.shown,id=heat.live[i];
-   const timed=isTransientRecord(heat.records[i])?{time:shownTime(i)}:{};     // T1: the cut at the shown time
+   const thermo=isThermoRecord(heat.records[i]);
+   const timed=thermo?{field:thermoField(i),...(isThermoTimed(heat.records[i])?{time:shownThermoTime(i)}:{})}:isTransientRecord(heat.records[i])?{time:shownTime(i)}:{};     // T1: the cut at the shown time
    const joule=heat.records[i].result===JOULE_RECORD&&heat.quantity!=='temperature'?{field:heat.quantity}:
     heat.records[i].result===STRESS_RECORD&&heat.stressField!=='temperature'?{field:heat.stressField}:
     heat.records[i].result===ELASTIC_RECORD?{field:heat.stressField==='temperature'?'von_mises_stress':heat.stressField}:
     heat.records[i].result===MODES_RECORD?{field:heat.modeField,mode:shownMode(i)}:
     isNonlinearRecord(heat.records[i])?{field:nlDrawnField(i),...(isSteppedRecord(heat.records[i])?{step:shownStep(i)}:{})}:
     isWaveRecord(heat.records[i])?{field:waveFieldOf(heat.records[i]),...(menuOf(heat.records[i]).length?{mode:shownMode(i)}:{})}:{};   // J1, S1, E1, M1, N1, W1: the quantity's cut
-   const asCut=isWaveRecord(heat.records[i])?(a=>waveCut(a,heat.records[i])):isNonlinearRecord(heat.records[i])?(a=>nonlinearCut(a,heat.records[i])):heat.records[i].result===STRESS_RECORD?stressCut:heat.records[i].result===ELASTIC_RECORD?structureCut:heat.records[i].result===MODES_RECORD?modesCut:fieldCut;
+   const asCut=thermo?thermoCut:isWaveRecord(heat.records[i])?(a=>waveCut(a,heat.records[i])):isNonlinearRecord(heat.records[i])?(a=>nonlinearCut(a,heat.records[i])):heat.records[i].result===STRESS_RECORD?stressCut:heat.records[i].result===ELASTIC_RECORD?structureCut:heat.records[i].result===MODES_RECORD?modesCut:fieldCut;
    try{const cut=asCut(await ctx.request(`/api/model3d/runs/${encodeURIComponent(id)}/cut`,{axis,at,...timed,...joule}));
     heat.cut={run:heat.shown,axis,at,answer:cut};heat.viewer?.setCut(cut);
-    lastNotice={text:`Cut ${axis} = ${at} ${shownUnit(heat.records[heat.shown].surface.unit)}: ${Number(cut.temperature_min.value.toPrecision(6))}–${Number(cut.temperature_max.value.toPrecision(6))} ${cut.temperature_min.unit||'K'}.`,undo:false};}
+    lastNotice={text:`Cut ${axis} = ${at} ${shownUnit(heat.records[heat.shown].surface.unit)}: ${Number(cut.temperature_min.value.toPrecision(6))}–${Number(cut.temperature_max.value.toPrecision(6))} ${cut.temperature_min.unit||'K'}.`,undo:false};
+    if(thermo)lastNotice.ko=lastNotice.text.replace('Cut ','단면 ');}
    catch(e){if(!runGone(i,id,e))lastNotice={text:e.message,undo:false};}
   }else if(mesh.pane==='result'&&heat.shown!==null)lastNotice={text:'Recompute this run to cut, probe or export CSV.',undo:false};
   ctx.render();
@@ -1417,8 +1472,9 @@ export function createModel3dView(ctx){
   return `<div class="m3-mesh-job m3-run-job" aria-live="polite"><p id="m3-run-progress"${s.longer_than_estimate?' class="longer"':''}>${esc(runProgress(s))}</p>`+
    (s.status==='running'||s.status==='done'?`<ol id="m3-run-steps">${RUN_STEPS.map(([k,l],i)=>`<li class="${s.status==='done'||i<at?'done':i===at?'current':'todo'}"${i===at&&s.status==='running'?' aria-current="step"':''}>${l}</li>`).join('')}</ol>`:'')+`</div>`;
  }
+ /** Another document is opened, or the page is left: what a run that is still being answered brings belongs to neither. */
  function stopRun(){
-  clearTimeout(heat.timer);heat.timer=null;
+  heat.epoch=(heat.epoch||0)+1;clearTimeout(heat.timer);heat.timer=null;
   const run=heat.run;heat.run=null;
   if(run)ctx.request(`/api/model3d/runs/${encodeURIComponent(run.id)}/cancel`,{}).catch(()=>{});
  }
@@ -1442,9 +1498,10 @@ export function createModel3dView(ctx){
    if(kept>=0){selection=`run:${kept+1}`;showRun(kept);ctx.render();return;}
    if(runReason({drafts:drafts.size,refused,check,running:!!mesh.job,doc,failure:heat.failure},WORDS))return;
   }
-  let body;
+  let body;const epoch=heat.epoch;
   try{body=await ctx.request('/api/model3d/run',{doc:target,component:componentName(target)});}
-  catch(e){heat.failure={document:JSON.parse(JSON.stringify(target)),message:e.message};lastNotice={text:'Run not started: '+e.message,undo:false};ctx.render();return;}
+  catch(e){if(heat.epoch!==epoch)return;heat.failure={document:JSON.parse(JSON.stringify(target)),message:e.message};lastNotice={text:'Run not started: '+e.message,undo:false};ctx.render();return;}
+  if(heat.epoch!==epoch){ctx.request(`/api/model3d/runs/${encodeURIComponent(body.run)}/cancel`,{}).catch(()=>{});return;}   // it was not named yet when stopRun ran
   heat.run={id:body.run,document:JSON.parse(JSON.stringify(target)),replace};heat.failure=null;
   heat.status={status:'running',step:body.reused?'solve':'mesh',elapsed_s:0,expected_s:body.estimate.seconds};
   ctx.render();pollRun(body.run);document===null&&globalThis.document.getElementById('m3-run-cancel')?.focus();
@@ -1461,26 +1518,28 @@ export function createModel3dView(ctx){
    if(s.status==='running'){const box=globalThis.document.querySelector('.m3-run-job');if(box)box.outerHTML=runJob();else if(shown)ctx.render();pollRun(id);return;}
    if(s.status==='done'){await runDone(id);return;}
    const run=heat.run;heat.run=null;
-   if(s.status==='error'){heat.failure={document:run.document,message:s.error?.message||'unknown error'};lastNotice=null;}
+   if(s.status==='error'){heat.failure={document:run.document,message:s.error?.message||'unknown error',path:s.error?.path??null};lastNotice=null;}
    else lastNotice={text:runProgress(s),undo:false};
    ctx.render();
   },400);
  }
  async function runDone(id){
-  let record;
+  let record;const epoch=heat.epoch;
   try{record=await ctx.get(`/api/model3d/runs/${encodeURIComponent(id)}/record?maps=kept`);}
-  catch(e){heat.run=null;lastNotice={text:'The run could not be read: '+e.message,undo:false};ctx.render();return;}
+  catch(e){if(heat.run?.id!==id)return;heat.run=null;lastNotice={text:'The run could not be read: '+e.message,undo:false};ctx.render();return;}
   if(heat.run?.id!==id)return;
   const run=heat.run;heat.run=null;
   let i;
   // the regions around Tmax's and Tmin's nodes of this live run (/extremes), beside its stored record
-  if(!isTransientRecord(record)&&!isSolidRecord(record))try{heat.liveValues.set(id,await ctx.get(`/api/model3d/runs/${encodeURIComponent(id)}/extremes`));}catch{}
+  if(!isTransientRecord(record)&&!isSolidRecord(record)&&!isThermoRecord(record))try{heat.liveValues.set(id,await ctx.get(`/api/model3d/runs/${encodeURIComponent(id)}/extremes`));}catch{}
+  if(heat.epoch!==epoch)return;
   if(run.replace!==null&&heat.records[run.replace]){i=run.replace;heat.records[i]=record;heat.live[i]=id;}
   else{heat.records.push(record);heat.live.push(id);
    while(heat.records.length>MAX_RUNS){heat.records.shift();heat.live.shift();}
    i=heat.records.length-1;}
   heat.fresh=i;selection=`run:${i+1}`;showRun(i);heat.time.delete(i);heat.mode.delete(i);heat.step.delete(i);
-  lastNotice={text:isSolidRecord(record)?solidCompleteText(i,record):isTransientRecord(record)?transientCompleteText(i,record):runCompleteText(i,withExtremes(record.values,heat.liveValues.get(id))),undo:false};
+  const told=isThermoRecord(record)?thermoCompleteText(i+1,record):null;
+  lastNotice=told?{text:told.en,ko:told.ko,undo:false}:{text:isSolidRecord(record)?solidCompleteText(i,record):isTransientRecord(record)?transientCompleteText(i,record):runCompleteText(i,withExtremes(record.values,heat.liveValues.get(id))),undo:false};
   ctx.onHistory();ctx.render();
  }
  async function cancelRun(){
@@ -1498,6 +1557,12 @@ export function createModel3dView(ctx){
  async function probeAt(point,when=null){
   const i=heat.shown,id=heat.live[i];if(i===null||!id)return;
   const u=shownUnit(heat.records[i].surface.unit);
+  if(isThermoRecord(heat.records[i])){       // T, V and, steady, |J| and |q| at the point
+   try{const a=await ctx.request(`/api/model3d/runs/${encodeURIComponent(id)}/probe`,{point,...(isThermoTimed(heat.records[i])?{time:shownThermoTime(i)}:{})});
+    const said=a.ok===false?null:thermoProbeText(a,u);heat.probe={point,text:said?said.en:a.refused,ko:said?.ko};}
+   catch(e){if(!runGone(i,id,e))heat.probe={point,text:e.message};}
+   ctx.render();return;
+  }
   if(isSolidRecord(heat.records[i])){    // E1, M1: u and the stress, or the mode's shape, at the point
    const modes=heat.records[i].result===MODES_RECORD,nl=isNonlinearRecord(heat.records[i]),wave=isWaveRecord(heat.records[i]);
    const body=modes||(wave&&menuOf(heat.records[i]).length)?{point,mode:shownMode(i)}:nl&&isSteppedRecord(heat.records[i])?{point,step:shownStep(i)}:{point};   // N1: at the shown step
@@ -1805,12 +1870,12 @@ export function createModel3dView(ctx){
    const uses=meshSizeOffers(off,unit).map(o=>`<button type="button" data-m3-use-size="${o.size}">${esc(o.label)}</button>`).join('');
    parts.push(`<div class="mp-message error" data-m3-refusal data-m3-mesh-refusal><p>${esc(own?plain:m.text)}</p><div class="mp-message-actions">${uses}<button type="button" data-m3-show="${at}">Show</button></div>`+
     (m.details||own?details(refusalLead(off,doc,lastDomain),off,own):'')+`</div>`);}
-  if(!refused&&!off&&check?.run?.ok===false&&(heatOf(doc)||solidOf(doc)||nonlinearOf(doc)))
-   parts.push(`<div class="mp-message error" data-m3-refusal data-m3-run-refusal><p>${esc(check.run.refused)}</p><div class="mp-message-actions"><button type="button" data-m3-show="heat">Show</button></div>`+
+  if(!refused&&!off&&check?.run?.ok===false&&(heatOf(doc)||solidOf(doc)||nonlinearOf(doc)||thermoOf(doc)))
+   parts.push(`<div class="mp-message error" data-m3-refusal data-m3-run-refusal><p>${esc(check.run.refused)}</p><div class="mp-message-actions"><button type="button" data-m3-show="${thermoOf(doc)?rows().find(r=>/^te/.test(r.key)&&r.problem)?.key??'te':'heat'}">Show</button></div>`+
     (check.run.code?`<details><summary>Details</summary><code>${esc(check.run.code)}</code></details>`:'')+`</div>`);
   if(heat.failure&&runReason({check,doc,failure:heat.failure},WORDS)===heat.failure.message)
-   parts.push(`<div class="mp-message error" data-m3-run-failure><p>${esc(heat.failure.message)}</p><div class="mp-message-actions"><button type="button" data-m3-show="heat">Show</button></div></div>`);
-  if(lastNotice)parts.push(`<div class="mp-message ${lastNotice.error?'error" data-m3-use-refusal':'info"'}><p>${esc(lastNotice.text)}</p><div class="mp-message-actions">${lastNotice.undo?'<button type="button" data-m3-undo>Undo</button>':''}</div>${lastNotice.details?`<details><summary>Details</summary><code>${esc(lastNotice.details)}</code></details>`:''}</div>`);
+   parts.push(`<div class="mp-message error" data-m3-run-failure><p>${esc(heat.failure.message)}</p><div class="mp-message-actions"><button type="button" data-m3-show="${thermoOf(doc)?rows().find(r=>/^te/.test(r.key)&&r.problem)?.key??'te':'heat'}">Show</button></div></div>`);
+  if(lastNotice)parts.push(`<div class="mp-message ${lastNotice.error?'error" data-m3-use-refusal':'info"'}><p${lastNotice.ko?` data-cad-ko="${esc(lastNotice.ko)}"`:''}>${esc(lastNotice.text)}</p><div class="mp-message-actions">${lastNotice.undo?'<button type="button" data-m3-undo>Undo</button>':''}</div>${lastNotice.details?`<details><summary>Details</summary><code>${esc(lastNotice.details)}</code></details>`:''}</div>`);
   for(const t of facesInTwo(doc,routeNow(),lastGood,check))parts.push(`<div class="mp-message warning" data-m3-face-twice><p>${esc(t)}</p></div>`);      // a face held twice, said as the model opens
   if(drafts.size)parts.push(`<div class="mp-message warning"><p>${esc(blockReason({drafts:drafts.size}))}</p></div>`);
   box.innerHTML=parts.join('')||(checking?'<p class="muted">Checking the geometry…</p>':'<p class="muted">No problems: the geometry passes the check.</p>');
@@ -1931,8 +1996,10 @@ export function createModel3dView(ctx){
   document.querySelectorAll('[data-command-node]').forEach(b=>{b.disabled=page==='Applications';b.onclick=()=>{const key=({Geometry:'geometry',Materials:'materials',Mesh:'mesh',Study:'study'})[b.dataset.commandNode];choose(key);if(key==='mesh')meshFromRibbon();};});
   document.querySelectorAll('[data-view]').forEach(b=>b.hidden=true);
   const toolbar=document.querySelector('.workspace > .toolbar');if(toolbar)toolbar.style.display=page==='Model'?'flex':'none';
-  $('breadcrumb').textContent='Model / '+(rows().find(r=>r.key===selection)?.label||'Geometry 1');
+  const here=rows().find(r=>r.key===selection),thermo=!!thermoOf(doc),line=thermoLine('page_note');
+  put($('breadcrumb'),'Model / '+(here?.label||'Geometry 1'),here?.labelKo?`모델 / ${here.labelKo}`:null);
   document.querySelector('.workspace > .note').textContent=MODEL3D_NOTE;
+  put(document.querySelector('.workspace > .note'),thermo?line.en:MODEL3D_NOTE,thermo?line.ko:null);
   $('solver-log').hidden=true;$('workflow').hidden=true;
   for(const id of ['run-optical','run-heat','run-joule','run-multiphysics','run-multiphysics-reason','add-physics','add-coupling','run-options','run-baseline-option'])if($(id))$(id).hidden=true;
   // V11: the ribbon's Compute has Run for the 3D model (it runs, or Messages gives the header's reason)
@@ -1940,7 +2007,7 @@ export function createModel3dView(ctx){
   if(!run3){run3=document.createElement('button');run3.type='button';run3.id='run-model3d';run3.textContent='Run';
    document.querySelector('.solve-commands .ribbon-commands')?.prepend(run3);}
   run3.hidden=page==='Applications';run3.disabled=!!heat.run;run3.onclick=()=>runFromRibbon();
-  const steps=$('sequence');if(steps)steps.innerHTML=`<span class="sequence-empty">${esc(studyRow(doc).label)}: Run meshes the component and solves ${isMoistureKind(waveOf(doc)?.type)||isCellKind(waveOf(doc)?.type)?esc(waveKindName(waveOf(doc).type)):'Heat transfer (3D)'}${isTransient(doc)?' at every study time':''}.</span>`;   // T1
+  const steps=$('sequence');if(steps)steps.innerHTML=thermo?sayBoth(thermoLine('sequence'),'span','class="sequence-empty"'):`<span class="sequence-empty">${esc(studyRow(doc).label)}: Run meshes the component and solves ${isMoistureKind(waveOf(doc)?.type)||isCellKind(waveOf(doc)?.type)?esc(waveKindName(waveOf(doc).type)):'Heat transfer (3D)'}${isTransient(doc)?' at every study time':''}.</span>`;   // T1
   followNode();
   drawTree();
   const inspector=$('inspector'),keeps=ctx.kept&&selection==='materials'&&!isCadDocument(doc);

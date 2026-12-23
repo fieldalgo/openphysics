@@ -191,6 +191,11 @@ def _child_kind(doc):
     return run_kinds.for_document(doc).answers or heat3d_transient
 
 
+def _timed(result) -> bool:
+    """Whether a result answers at study times (``heat3d_transient.Held``, a transient thermoelectric run)."""
+    return bool(getattr(result, "HELD_TIMES", False))
+
+
 def _heat(run) -> bool:
     """Whether the run's kind has a temperature: every kind but those whose answers module says
     ``HEAT = False`` (E1, M1: ``elasticity3d_runs``, ``modes3d_runs``)."""
@@ -207,7 +212,7 @@ def read_document(doc: dict) -> None:
         raise Refused(400, run_kinds.no_kind())
     if run_kinds.for_document(doc) is None:
         raise Refused(400, run_kinds.not_wired(kind), code="E-CONTRACT")
-    table = conductivity_table_path(doc)
+    table = None if getattr(run_kinds.for_document(doc).answers, "TABLES", False) else conductivity_table_path(doc)
     if table is not None:                           # no Studio payload for k(T) yet; refused by name
         raise Refused(400, table + TABLE_REFUSED, code="E-CONTRACT", path=table)
     enclosure = enclosure_path(doc)
@@ -403,7 +408,10 @@ class Heat3DRuns:
             value = outcome[1] or {}
             if outcome[0] == "done":
                 held = _child_kind(run.doc).held_from(workdir, kept.mesh_arrays, copy.deepcopy(run.doc), run.component)
+                answers = _answers(run)
                 finish = {"result": held, "values": self._values(run, held, kept)}
+                if hasattr(answers, "kept_for"):        # a contact's two sides: this run's own surface
+                    finish["kept"] = answers.kept_for(kept, held)
             elif outcome[0] == "error" and value.get("message"):
                 finish = {"error": {"message": value["message"], "code": value.get("code")}}
                 if getattr(_answers(run), "ERROR_PATH", False):          # N1: the engine's path, for the tree's mark
@@ -441,7 +449,7 @@ class Heat3DRuns:
             while len(self.dropped) > MAX_DROPPED:
                 del self.dropped[next(iter(self.dropped))]
 
-    def _finish(self, run: Run, *, result=None, values=None, error=None) -> None:
+    def _finish(self, run: Run, *, result=None, values=None, error=None, kept=None) -> None:
         with self.lock:
             if run.cancel or run.status != "running":
                 return                                      # a cancelled run keeps nothing
@@ -450,13 +458,15 @@ class Heat3DRuns:
                 run.status, run.error, run.kept = "error", error, None
             else:
                 run.status, run.step, run.result, run.values = "done", "done", result, values
+                run.kept = kept or run.kept
             self._prune()
 
     # -- values
     def _values(self, run: Run, result, kept) -> dict:
-        if isinstance(result, heat3d_transient.Held):
+        if hasattr(_answers(run), "run_values") or _timed(result):
             stats = dict(kept.stats or {})
-            return heat3d_transient.values(result.summary, {
+            return getattr(_answers(run), "run_values", lambda held, studio: heat3d_transient.values(
+                held.summary, studio))(result, {
                 "run": run.id, "component": run.component, "document_sha256": document_sha256(run.doc),
                 "mesh": {**stats, "route": run.route, "reused": run.reused, "key": run.key,
                          "tetrahedra": int(result.mesh.num_tets), "nodes": int(result.mesh.num_nodes)}})
@@ -561,7 +571,7 @@ class Heat3DRuns:
 
     def _at(self, run: Run, time, *, allow_all=False):
         """``(T at the request's study time, its index)``; a steady run takes no time (index None)."""
-        if not isinstance(run.result, heat3d_transient.Held):
+        if not _timed(run.result):
             if time is not None:
                 raise Refused(400, STEADY_TIME)
             return np.asarray(run.result.temperature), None
@@ -615,6 +625,18 @@ class Heat3DRuns:
             raise Refused(400, str(exc)) from None
         return replace(run, result=view, tri_tets=run.tri_tets)
 
+    def _at_interval(self, run: Run, name: str, time):
+        """``(run, extra)``: a transient run's view for a field other than the temperature at a study time, with the
+        answer's time keys; a steady run as it is."""
+        if not _timed(run.result):
+            return run, {}
+        _, i = self._at(run, time)
+        try:
+            view = _answers(run).at_time(run.result, i)
+        except ValueError as exc:
+            raise Refused(400, str(exc)) from None
+        return replace(run, result=view), {"time_index": i, "time": {"value": float(run.result.time[i]), "unit": "s"}}
+
     def _tri_tets(self, run: Run) -> np.ndarray:
         if run.tri_tets is None:
             run.tri_tets = _answers(run).triangle_tetrahedra(run.result.mesh, run.kept)
@@ -658,7 +680,8 @@ class Heat3DRuns:
         run = self._mode(self.done(run_id, time), mode, time, step)
         name = self._field(run, field)
         if name != "temperature":
-            return self._surface_of(run, name)
+            view, extra = self._at_interval(run, name, time)
+            return {**self._surface_of(view, name), **extra}
         T, i = self._at(run, time)
         kept = run.kept
         answer = kept.answer
@@ -741,7 +764,8 @@ class Heat3DRuns:
         run = self._mode(self.done(run_id, time), mode, time, step)
         name = self._field(run, field)
         if name != "temperature":
-            return self._cut_of(run, axis, at, name)
+            view, extra = self._at_interval(run, name, time)
+            return {**self._cut_of(view, axis, at, name), **extra}
         T, i = self._at(run, time)
         cut, at_m = self._cut(run, axis, at, T)
         origin = np.asarray(run.kept.answer["origin_m"], dtype=np.float64)
@@ -801,7 +825,9 @@ class Heat3DRuns:
                 value = {"time_index": i, "time": {"value": float(run.result.time[i]), "unit": "s"},
                          "temperature": {"value": series[0], "unit": "K"}}
         if _answers(run) is not None:               # J1: the kind's values at the point (T, V, J for Joule)
-            value.update(_answers(run).probe_values(run.result, mesh, found))
+            a = _answers(run)
+            value.update(a.probe_at(run.result, found, i) if hasattr(a, "probe_at")
+                         else a.probe_values(run.result, mesh, found))
         return {"ok": True, "run": run.id, "point": point, "point_m": p.tolist(), "unit": run.unit,
                 **value, "tetrahedron": found.tetrahedron,
                 "region": mesh.region_names[int(mesh.regions[found.tetrahedron])],
@@ -825,12 +851,13 @@ class Heat3DRuns:
     def export(self, run_id: str, name: str, axis=None, at=None, time=None, point=None,
                field=None, mode=None, step=None) -> tuple[bytes, str, str]:
         run = self._mode(self.done(run_id, time), mode, time, step)
-        transient = isinstance(run.result, heat3d_transient.Held)
+        transient = _timed(run.result)
         if name in getattr(_answers(run), "EXPORTS", ()):   # M1: the kind's own exports (frequencies.csv)
             return _answers(run).export(self.done(run_id), name, lambda first: self._header(run, first))
         chosen = self._field(run, field)
         if chosen != "temperature" and name in ("cut.csv", "surface.csv"):
-            return self._export_field(run, name, chosen, axis, at)
+            view, extra = self._at_interval(run, chosen, time)
+            return self._export_field(view, name, chosen, axis, at, self._time_line(run, extra.get("time_index")))
         if name == "run.json":
             body = reader.dumps({"values": run.values, "document": run.doc}, ensure_ascii=True, allow_nan=False)
             return body.encode("utf-8"), "application/json", f"{run.id}.json"
@@ -885,7 +912,7 @@ class Heat3DRuns:
             raise Refused(404, "no such export: cut.csv, surface.csv, probe.csv or run.json")
         raise Refused(404, "no such export: cut.csv, surface.csv or run.json")
 
-    def _export_field(self, run: Run, name: str, field: str, axis, at) -> tuple[bytes, str, str]:
+    def _export_field(self, run: Run, name: str, field: str, axis, at, times=()) -> tuple[bytes, str, str]:
         """J1: cut.csv and surface.csv of a Joule field: point rows for V, triangle-centroid rows for |J|
         and the Joule heat density; positions in metres."""
         where, unit, column = _answers(run).FIELDS[field]
@@ -908,7 +935,7 @@ class Heat3DRuns:
             what = "surface nodes" if where == "nodes" else "surface triangles (centroids)"
             filename = f"{run.id}-surface-{field}.csv"
         place = "points" if where == "nodes" else "triangle centroids; constant in each tetrahedron"
-        more = getattr(_answers(run), "header_lines", lambda result: [])(run.result)   # M1: the mode
+        more = [*times, *getattr(_answers(run), "header_lines", lambda result: [])(run.result)]   # M1: the mode
         for line in self._header(run, what) + [f"# field: {field} ({unit}) at {place}"] + more:
             out.write(line + "\n")
         w.writerow(["x_m", "y_m", "z_m", column])
@@ -925,7 +952,7 @@ class Heat3DRuns:
         run = self.done(run_id)
         if maps not in ("kept", "not kept"):
             raise Refused(400, "maps: \"kept\" or \"not kept\"")
-        transient = isinstance(run.result, heat3d_transient.Held)
+        transient = _timed(run.result)
         if frames is not None and not transient:
             raise Refused(400, "frames: a steady run has no study times")
         out = {"result": run_kinds.for_document(run.doc).record, "run": run.id, "document": run.doc, "document_sha256": run.values["document_sha256"],

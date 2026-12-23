@@ -39,6 +39,7 @@ const KIND={'thermal-steady3d-run-v1':['steady','heat transfer'],'thermal-transi
  'mechanics-contact3d-friction-run-v1':['load path','frictional contact']};   // F1
 /** Why Compare does not take runs a and b (record indices), or null. */
 export function pairProblem(records,a,b){
+ if([a,b].some(i=>/^thermoelectric-/.test(records[i]?.result??'')))return 'Compare of thermoelectric runs comes later.';
  const [ta,ka]=KIND[records[a]?.result]||[],[tb,kb]=KIND[records[b]?.result]||[];
  if(ta!==tb)return `Compare takes two runs of one study type; Run ${b+1} is ${tb}, Run ${a+1} is ${ta}.`;
  if(ka!==kb)return `Compare takes two runs of one kind; Run ${b+1} is ${kb}, Run ${a+1} is ${ka}.`;
