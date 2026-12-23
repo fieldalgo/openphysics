@@ -307,7 +307,8 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `I-DEFAULT-AXES` of the orthotropic 3D solids,
 `W-STEP-UNBOUNDED` of the moisture documents,
 `W-FILTER-RADIUS` of the topology documents,
-`W-ACTUATION-EARLY-INSTABILITY`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`. This module raises 16 of them
+`W-ACTUATION-EARLY-INSTABILITY`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`,
+`W-ACTUATION-CORNERS`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English.
 
