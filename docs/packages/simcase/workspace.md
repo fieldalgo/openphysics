@@ -2550,9 +2550,9 @@ the time integration (BDF2 or backward Euler) and the study times (even times fr
 steps; uneven times are edited in the document). A **Time** slider, at the last instant first, shows the fields, the
 arrows, the boundary rows and the values at an instant (the keyboard's arrows, Home and End move it); **Over time**
 draws each named boundary's outward flow rate against time and marks the shown instant. The record keeps the fields
-of at most 101 instants (all of them when there are no more; otherwise evenly spaced, the first and the last
-included), and the history and the values every instant; beside the slider the page then says "fields kept at N of
-M instants", and a saved session keeps the same note (the record's `time.note`). The colour range is one range over
+of at most 101 instants, with the boundary rows and the values the slider shows (all of them when there are no
+more; otherwise evenly spaced, the first and the last included), and the Over time history every instant; beside the
+slider the page then says "fields, boundary rows and values kept at N of M instants", and a saved session keeps the same note (the record's `time.note`). The colour range is one range over
 all kept instants by default; **Colour range → at this instant** gives each instant its own, and a line under the map
 says which. A run whose record would still exceed 8 MB is refused after meshing and before the solve, at
 `study.time.values`, with its estimated size and what to change (fewer study times or a coarser mesh); the document
