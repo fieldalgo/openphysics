@@ -106,8 +106,8 @@ Tests: `tests/galerkin/test_electrostatic_actuation.py`, fast and slow parts.
   wrong at large strain and softens unphysically under strong compression.
 - **Soft, thick layers ripple first.** When the gap is about as deep as the solid is thick, the surface loses its
   stability to ripples before V reaches its maximum. For the column with g = H this happens at 0.872 of the maximum on
-  fine meshes (0.90 with 2 cells across the gap, 0.873 with 8), for g/H = 0.7 at 0.98 (4 cells), and for g/H ≤ 0.5 not
-  before the maximum. The path then warns, `stability_limit_electric_potential` is the usable limit and voltages above
+  fine meshes (0.90 with 2 cells across the gap, 0.873 with 8), for g/H = 0.7 at 0.98 (4 cells), for g/H = 0.5 at 0.9991 (3 cells) and
+  for g/H ≤ 0.4 within 1e-4 of the maximum. The path then warns, `stability_limit_electric_potential` is the usable limit and voltages above
   it are refused; `pull_in_electric_potential` is still the maximum of V, which is **not safe** there. For the beams above
   the two are the same state. Short ripples need a fine mesh, so refine the surface when they matter.
 - Two maxima of V within one arc step would be missed; reduce `arc_step` if in doubt.

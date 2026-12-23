@@ -52,6 +52,7 @@ _NEWTON_MAX = 12
 _STEP_MAX = 0.05                    # the largest arc step (surface displacement / gap)
 _STEP_MIN = 1e-5
 _LIMIT_WIDTH = 1e-6                 # how closely the loss of stability is located along the curve (travel)
+_PULL_IN_MARGIN = 1e-4              # stability is checked this far before pull-in; V differs there by about 1e-8
 _STATES_MAX = 2000                  # a curve that has not reached an end by then is reported as failed
 _RULE = triangle_symmetric_rule(6)
 
@@ -625,16 +626,29 @@ def _assess(model, states, pull_in):
     checks = [model.stability(s.z, s.beta) for s in states]
     before = len(states) if pull_in is None else pull_in
     lost = next((k for k in range(before) if checks[k][0] > 0), None)
-    if lost is None:
-        return states, checks, pull_in, pull_in
     if lost == 0:
         return states, checks, pull_in, 0
-    here, there = states[lost - 1], states[lost]
+    if lost is None and pull_in is None:
+        return states, checks, None, None
+    # between the last regular state and pull-in another mode can still give way first
+    k = pull_in if lost is None else lost
+    here, there = states[k - 1], states[k]
     low, high = 0.0, float(np.sum(model.metric*here.tz*(there.z - here.z)[model.free])
                            + here.tb*(there.beta - here.beta)/model.beta_scale)
+    if lost is None:
+        high -= _PULL_IN_MARGIN
+        there = _advance(model, here, high) if high > 0 else here
+        if there is None:
+            raise ActuationConvergenceError("Newton's method failed while the stability before pull-in was checked")
+        nearly = model.stability(there.z, there.beta)
+        if nearly[0] == 0:
+            return states, checks, pull_in, pull_in
+        lost = pull_in
+    else:
+        nearly = checks[lost]
     # The state itself sits where the equations are singular, so the last stable one within 1e-6 of it is kept. The
     # secant of the smallest eigenvalue narrows the bracket, bisection of the count guards it.
-    limit, f_low, f_high = here, checks[lost - 1][1], checks[lost][1]
+    limit, f_low, f_high = here, checks[lost - 1][1], nearly[1]
     for turn in range(60):
         if high - low <= _LIMIT_WIDTH:
             break
