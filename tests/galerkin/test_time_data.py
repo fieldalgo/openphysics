@@ -106,7 +106,7 @@ NOISE = {"sin^2 + cos^2 - 1": lambda t: np.sin(t) ** 2 + np.cos(t) ** 2 - 1,
 
 def test_the_amendment_constants():
     assert (td.LOCALIZATION_HALVINGS, td.LOCALIZED_SHARE, td.ROUNDING_ULPS, td.CUT_WARNING_COUNT,
-            td.NOISE_RETEST_STEPS) == (10, 0.25, 8, 1000, 32)
+            td.NOISE_RETEST_STEPS, td.WINDOW_EXIT_RATIO) == (10, 0.25, 8, 1000, 32, 100.0)
 
 
 @pytest.mark.parametrize("noise", list(NOISE))
@@ -200,25 +200,49 @@ def test_explain_names_the_datum_of_the_last_unresolved_step():
     assert probe.explain(2.0) == ""
 
 
-def _noise_then(jump_at, steps=40, h=0.25):
-    f = lambda t: np.sin(t) ** 2 + np.cos(t) ** 2 - 1 + (1.0 if t >= jump_at else 0.0)
-    probe = td.DataProbe({"q": (td.RATE, lambda t: np.array([f(t)]))}, tolerance={"q": 1e-12})
+def _noise_then(jump_at, steps=40, h=0.25, noise=NOISE["sin^2 + cos^2 - 1"], tolerance=1e-12):
+    f = lambda t: noise(t) + (1.0 if t >= jump_at else 0.0)
+    probe = td.DataProbe({"q": (td.RATE, lambda t: np.array([f(t)]))}, tolerance={"q": tolerance})
+    named = []
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         for k in range(steps):
-            probe.judge(k * h, h, k * h + STAGES * h, WEIGHTS)
+            named.append(probe.judge(k * h, h, k * h + STAGES * h, WEIGHTS))
             probe.step_accepted(k * h, h)
         probe.warn()
-    return [w for w in caught if issubclass(w.category, td.LoadResolutionWarning)]
+    return named, [w for w in caught if issubclass(w.category, td.LoadResolutionWarning)]
 
 
-def test_a_datum_taken_as_noise_that_changes_in_its_window_is_warned_with_the_interval():
-    """Noise opens a window of 32 steps without the test; a jump inside it is named with the window's interval.
-    Noise alone: nothing."""
-    assert not _noise_then(np.inf)
-    found = _noise_then(3.0)
-    assert len(found) == 1
-    assert re.search(r"'q' changed within \[0, 8\] s while the time-data probe took it as noise", str(found[0].message))
+def test_a_real_change_inside_a_noise_window_leaves_it_and_is_cut():
+    """Addendum 4: noise opens a window of 32 steps; a jump at t = 3 s inside it was taken as noise and lost. Its
+    step's difference is far above 100 times the noise's, so the datum leaves the window and the step is judged
+    normally: cut, no warning. Noise alone: no cut, no warning."""
+    named, found = _noise_then(np.inf)
+    assert not any(named) and not found
+    named, found = _noise_then(3.0)
+    assert named.count("q") >= 1 and not found
+
+
+def test_noise_of_its_own_size_is_no_change():
+    """Addendum 4 and 4b: rounding noise scaled to 1e-3 (above the tolerance 1e-12) moves by its own size between a
+    window's ends, and its sparse values localize in re-tests; neither is a change. It is warned once, as a datum
+    that does not settle, and not as changed."""
+    noise = lambda t: 1e-3 * NOISE["sin^2 + cos^2 - 1"](t) / 2.220446049250313e-16
+    _, found = _noise_then(np.inf, steps=200, noise=noise)
+    assert len(found) == 1 and "do not settle" in str(found[0].message)
+
+
+def test_the_window_is_left_per_group():
+    """Addendum 4: noise in group 0, a pulse in group 1 of the same datum: group 1 has no noise of its own, so the
+    pulse leaves the window and is cut."""
+    pulse = lambda t: 1.0 if 3.30 <= t <= 3.40 else 0.0
+    v = lambda t: np.array([NOISE["sin^2 + cos^2 - 1"](t), pulse(t)])
+    probe = td.DataProbe({"q": (td.RATE, v)}, groups={"q": np.array([0, 1])}, tolerance={"q": 1e-12})
+    named = []
+    for k in range(40):
+        named.append(probe.judge(k * 0.25, 0.25, k * 0.25 + STAGES * 0.25, WEIGHTS))
+        probe.step_accepted(k * 0.25, 0.25)
+    assert named[13] == "q"
 
 
 def test_a_fixed_run_is_judged_at_its_end_against_the_largest_value_of_the_run():
@@ -248,12 +272,12 @@ def test_explain_says_noise_for_a_datum_that_does_not_settle():
     assert "'q' not settling under 10 halvings" in text and "random values cannot converge" in text
 
 
-def test_a_re_test_that_localizes_below_the_tolerance_does_not_warn():
-    """Addendum 3 (post hoc): rounding noise for 8 s opens a window of 32 steps; after it a sparse spike of 1e-16
-    localizes in the re-test. Its unresolved part (about 1e-18 over the step) is below the tolerance 1e-12, so it does
-    not say that the datum changed; without a tolerance it does."""
+def test_a_localizing_step_after_a_noise_window_is_cut_without_a_warning():
+    """Addenda 3 and 4c (post hoc): rounding noise for 8 s opens a window of 32 steps; after it a spike of 1e-12
+    localizes in the re-test and is cut. With a window left on the spot for a change inside it, such a step's change
+    lies after the window, so it says nothing of one inside: no warning, with a tolerance or without."""
     def f(t):
-        return NOISE["sin^2 + cos^2 - 1"](t) if t < 8.0 else (1e-16 if 9.30 <= t <= 9.35 else 0.0)
+        return NOISE["sin^2 + cos^2 - 1"](t) if t < 8.0 else (1e-12 if 9.30 <= t <= 9.35 else 0.0)
 
     def run(tolerance):
         probe = td.DataProbe({"q": (td.RATE, lambda t: np.array([f(t)]))}, tolerance=tolerance)
@@ -263,7 +287,7 @@ def test_a_re_test_that_localizes_below_the_tolerance_does_not_warn():
             for k in range(40):
                 named.append(probe.judge(k * 0.25, 0.25, k * 0.25 + STAGES * 0.25, WEIGHTS))
                 probe.step_accepted(k * 0.25, 0.25)
+            probe.warn()
         assert named[37] == "q"                    # the re-test of [9.25, 9.5] localizes the spike
-        return [w for w in caught if "changed within" in str(w.message)]
-    assert not run({"q": 1e-12})
-    assert len(run(None)) == 1
+        return [w for w in caught if "changed while the time-data probe took it as noise" in str(w.message)]
+    assert not run({"q": 1e-12}) and not run(None)
