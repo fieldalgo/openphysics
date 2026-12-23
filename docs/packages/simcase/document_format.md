@@ -238,6 +238,7 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-RADIATION-THIN`, `W-RADIATION-LAYER`, `W-RADIATION-NEGATIVE`, `W-RADIATION-ENGINE` | the engine's warnings on a `thermal.participating_radiation2d` solve: P1 in a thin medium, cells coarse for the boundary layers, negative radiation, any other ([refusals and warnings](participating_radiation2d.md#refusals-and-warnings)) |
 | `W-BOUNDARY-LAYER-MESH` | an `acoustics.thermoviscous2d` document whose mesh does not resolve the boundary layers at the walls or where a wall meets a driven or open end, or the wavelength; at `mesh.element_size`, judged at the highest frequency before the solve ([thermoviscous acoustics](acoustics_thermoviscous2d.md#which-wall-model)) |
 | `W-BOUNDARY-LAYER-RANGE` | an `acoustics.thermoviscous2d` document with `"wall_model": "boundary_layer"` whose walls are within ten boundary layers of each other or as tightly curved; at `physics.<name>.wall_model` ([thermoviscous acoustics](acoustics_thermoviscous2d.md#which-wall-model)) |
+| `W-TRANSMISSION-END` | an `acoustics.thermoviscous2d` document whose `transmission.to` boundary has an impedance more than 1 % from the gas's ρc, so that the end reflects and the transmission loss is not the usual one; at `physics.<name>.transmission.to` ([thermoviscous acoustics](acoustics_thermoviscous2d.md#results)) |
 
 Not checked yet: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`, `W-STRAIN-LARGE`,
 `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-TEMPERATURE-RANGE`, `W-EFFECTIVE-INDEX-RANGE`,
