@@ -118,12 +118,9 @@ def test_hs3_hs6_the_run_as_a_material(client, ran, name, tmp_path, capsys):
     code = cli.main(["material", str(tmp_path / "saved")])
     printed = capsys.readouterr()
     reply = client.get(f"/api/model3d/runs/{run_id}/material")
-    if name == "thermal-whole":                                       # a laminate conducts differently along its layers
-        assert code == 2 and reply.status_code == 400 and f"error: {reply.json()['detail']}\n" == printed.err
-        return
     assert code == 0 and reply.json()["text"] + "\n" == printed.out
-    assert (f"note: {reply.json()['omitted']}\n" if reply.json()["omitted"] else "") == printed.err
-    assert bool(reply.json()["omitted"]) == (name == "mechanics-whole")
+    assert reply.json()["omitted"] is None and printed.err == ""
+    assert isinstance(reply.json()["material"]["thermal_conductivity"], list if name.endswith("whole") else str)
 
 
 def test_only_a_cell_gives_a_material(client):

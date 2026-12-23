@@ -1003,11 +1003,11 @@ HS1–HS11 기준은 구현 전인 2026-12-23에 정했고 Linux, Python 3.12에
 
 ### 주기 셀에서 온 재료
 
-**Materials**(재료)에 **주기 셀에서** 구역이 있습니다. [3D 균질화 문서](homogenization.md#결과를-재료로-쓰기)의 결과 폴더에서 `summary.json`과 `fields.npz`를 고르면 `simcase material`이 출력하는 것과 같은 항목이 됩니다. 명령줄이 거부하는 셀은 여기서도 같은 문장으로 거부합니다. 폴더 이름 자리에는 "the result"가 나옵니다. 열전도도가 빠지면 이유를 보여 줍니다.
+**Materials**(재료)에 **주기 셀에서** 구역이 있습니다. [3D 균질화 문서](homogenization.md#결과를-재료로-쓰기)의 결과 폴더에서 `summary.json`과 `fields.npz`를 고르면 `simcase material`이 출력하는 것과 같은 항목이 됩니다. 명령줄이 거부하는 셀은 여기서도 같은 문장으로 거부합니다. 폴더 이름 자리에는 "the result"가 나옵니다. 항목에서, 또는 값을 하나만 읽는 문서에 넣으면서 열전도도가 빠지면 이유를 보여 줍니다.
 
 - 재료는 실행에서 둔 것과 합쳐 이 탭에 여덟 개까지 남으며 다른 문서를 열어도 그대로입니다. 프로젝트나 세션에는 저장하지 않습니다. **JSON으로 내려받기**로 항목을 파일로 받을 수 있습니다.
 - **이 문서에 넣기**는 적은 이름으로 재료를 더합니다. 편집 하나이므로 실행 취소로 되돌립니다. 이미 있는 이름은 거부하고 문서는 그대로 둡니다. 피처에 그 이름을 적기 전에는 어느 지역도 이 재료를 쓰지 않습니다.
-- `POST /api/model3d/material/files`는 `{"summary_bytes": n}` 한 줄, 요약, 압축 파일을 차례로 받으며 합쳐서 128 MB까지입니다. `POST /api/model3d/material/add`는 `{doc, name, material}`을 받아 `{doc}`을 돌려줍니다. 압축 파일은 믿지 않습니다. 목록의 크기를 먼저 검사한 뒤 열고, 텐서만 풀며, 디스크에는 아무것도 쓰지 않습니다.
+- `POST /api/model3d/material/files`는 `{"summary_bytes": n}` 한 줄, 요약, 압축 파일을 차례로 받으며 합쳐서 128 MB까지입니다. `POST /api/model3d/material/add`는 `{doc, name, material}`을 받아 `{doc, omitted}`를 돌려줍니다. 압축 파일은 믿지 않습니다. 목록의 크기를 먼저 검사한 뒤 열고, 텐서만 풀며, 디스크에는 아무것도 쓰지 않습니다.
 
 검사: `tests/simcase/test_studio_homogenized_material.py`(항목과 문서를 명령줄과 글자까지 비교, 거부, 다른 파일과 지나치게 큰 파일), `studio_model3d_material.cjs`, `tools/studio_browser/homogenized_material_browser.mjs`(로컬 브라우저 검사: 넣은 재료를 쓴 부품의 반력이 명령줄과 비트까지 같음. Chromium 두 크기, 영어와 한국어).
 
