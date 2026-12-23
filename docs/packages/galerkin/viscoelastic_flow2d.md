@@ -53,7 +53,7 @@ The Weissenberg number of a solve is reported as `weissenberg_number` (below).
 | `solvent_viscosity` | `eta_s` in Pa s, > 0; required |
 | `mass_density` | `rho` in kg/m³, `>= 0` (`0`: creeping flow); required |
 | `prescribed_velocity`, `traction`, `body_force_density`, `element_order` | as in [`solve_stokes`](stokes.md); `element_order` must be 2 |
-| `inflow_conformation` | `{tag: c}`: a constant symmetric positive definite 2x2 or a callback `(x, y) -> (..., 2, 2)`, dimensionless, required on every prescribed-velocity tag with inflow (an edge whose prescribed velocity carries net inflow, `int u . n ds < -1e-9 int |u| ds`; a wall sliding along itself is no inflow) and refused on any other tag; a missing tag is refused by name |
+| `inflow_conformation` | `{tag: c}`: a constant symmetric positive definite 2x2 or a callback `(x, y) -> (..., 2, 2)`, dimensionless, required on every prescribed-velocity tag with inflow (an edge whose prescribed velocity carries net inflow, `int u . n ds < -1e-9 int |u| ds` by the 5-point Gauss rule on the edge; a wall sliding along itself is no inflow) and refused on any other tag; a missing tag is refused by name |
 | `initial_state` | `None` (the Stokes start with `eta_0`, then continuation in `lambda`) or a previous `ViscoelasticFlowResult` on the same mesh and model class (continuation by the user from its relaxation time) |
 | `coordinate_system` | `"cartesian"` only; `"axisymmetric"` is refused (the hoop terms of the conformation equation are not implemented) |
 
@@ -64,7 +64,7 @@ walls `y = wall_coordinate` and `wall_coordinate + width` (m; `None` is 0 m) wit
 Oldroyd-B in closed form, Giesekus from the closed form of steady Giesekus shear with the wall shear rate a root of
 the mean velocity. A natural boundary through which fluid enters has no inflow condition for the conformation:
 after the solve, every exterior edge without a prescribed velocity (a traction tag, or an edge with no condition,
-which is stress-free) with `u . n < 0` at a vertex is refused by name (a `ValueError`).
+which is stress-free) with `u . n < 0` at a vertex or at a point of the edge's 5-point Gauss rule is refused by name (a `ValueError`).
 
 JAX and PyTorch values are refused (`TypeError`), as are text quantities.
 
