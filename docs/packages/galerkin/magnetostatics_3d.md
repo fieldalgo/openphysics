@@ -463,16 +463,23 @@ way.
 Post hoc: much of the error at 1e6 belongs to the reference. It took the load in double precision, whose rounding is a current that
 does not close, and iron answers it in proportion to its permeability. Against a reference whose load is formed in long double too,
 the seven hx-pcg answers at 1e6 are within 3.6e-11, the block beside the coil at 3.6e-11 instead of 1.81e-10. The iteration projects
-that part of the load away. The gate stays recorded as it was registered.
+that part of the load away. A shell around the coil, solved later, is 2.0e-10 off at 1e6 (estimate 4.5e-10). The gate stays recorded as it was registered.
 
 **The direct solve.** Above a ratio of 4,500 a linear direct solve, with magnets, prescribed wall potentials or several
 excitations, is corrected once by its own factor from the same residual; below it nothing changes, bit for bit. JAX and PyTorch
 solves do the same. On 20 problems (five geometries at the four permeabilities, criteria fixed before a corrected one was seen) the
 largest error of B fell from 7.2e-10 to 6.0e-13 at 1e4, from 1.0e-8 to 4.3e-12 at 1e5 and from 7.0e-8 to 3.7e-11 at 1e6, within the
 registered 1e-16 times `mu_r`, against the reference with the load in double precision. Post hoc, against the reference of the
-paragraph above, the corrected direct solve is up to 2e-16 times `mu_r` off (2.0e-12, 1.7e-11 and 1.8e-10): its gauge keeps the part
-of the load that does not close. The correction takes 0.5 to 2.3 % of the time of the factor. The nonlinear, eddy-current and transient
+paragraph above, the corrected direct solve was up to 2e-16 times `mu_r` off on these problems and up to 9e-16 times on four further
+shapes, the most on a shell around the coil (9.0e-10 at 1e6), and up to 1.1e-14 times with `tree="dfs"`: its gauge keeps the part of
+the load that does not close. The correction takes 0.5 to 2.3 % of the time of the factor. The nonlinear, eddy-current and transient
 solves are not corrected.
+
+A direct solve whose correction exceeds 1e-3 of the largest B is refused with a ValueError. From about `mu_r` = 1e9 the factor of
+the `"dfs"` tree, and from 1e11 that of `"bfs"`, can be too inaccurate for one correction, and the field was wrong without a notice, by
+up to 100 % at 1e12. Of 72 solves (four shapes, both trees, `mu_r` 1e2 to 1e12) none was refused up to 1e6; from 1e8 the 19 accepted ones
+were within 8.2e-6 of the reference, and 11 of the 21 refused ones were within 1e-3. Where the flux path leaves the iron, `mu_r` = 1e6
+gives nearly the same field; in a closed iron path B follows `mu_r`.
 
 ## Derivatives (JAX, PyTorch)
 

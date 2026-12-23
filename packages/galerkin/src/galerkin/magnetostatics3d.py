@@ -373,7 +373,10 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
         if not np.all(np.isfinite(a)):
             raise ValueError("the cotree block is singular: the domain is not topologically trivial")
         if _common.rounding_dominates(nu):              # one correction by the same factor; a second one gains nothing
-            a[cot] += lu.solve((b - _common.curlcurl_product(space, curls, nu * vol, a))[cot])
+            step = np.zeros_like(a)
+            step[cot] = lu.solve((b - _common.curlcurl_product(space, curls, nu * vol, a))[cot])
+            a += step
+            _check_correction(space, curls, nu, a, step, tree)
         _mesh_holes3d.checked(Kcc, a[cot], rhs)
     B = np.einsum("tek,ted->tdk", a[space.tet_edges], curls)
     Ka = K @ a
@@ -388,6 +391,24 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
     return Magnetostatics3DResult(mesh, space, gauge, a, B, b, K, energy, work, compat, **extra)
 
 
+CORRECTION_LIMIT = 1e-3             # of the largest B; registered before it was measured
+
+
+def _check_correction(space, curls, nu, a, step, tree):
+    """Refuse a direct solve whose correction is large beside its B: the factor was then too inaccurate for one
+    correction. The residual does not see such a field: it stays at rounding level inside iron of an extreme permeability."""
+    def largest(edge_values):
+        return np.abs(np.einsum("tek,ted->tdk", edge_values[space.tet_edges], curls)).max(axis=(0, 1))
+    field, correction = largest(a), largest(step)
+    if np.all(correction <= CORRECTION_LIMIT * field):
+        return
+    other = ' or take tree="bfs"' if tree == "dfs" else ""
+    raise ValueError(f"the direct solve lost the flux density to rounding: the permeabilities span a factor of "
+                     f"{nu.max() / nu.min():.3g}, and its correction was "
+                     f"{np.max(correction / np.where(field > 0, field, 1.0)):.2g} of the largest B (limit "
+                     f"{CORRECTION_LIMIT:g}); lower the largest relative_permeability{other}")
+
+
 def _named(loads):
     """{name of the excitation: its edge load} for messages."""
     if loads.shape[1] == 1:
@@ -400,7 +421,8 @@ def _not_accepted(info, nu):
     if info.get("last_correction") is None:
         return ""
     return (f": its last correction was {info['last_correction']:.2g} of the largest B, above "
-            f"{info['acceptance']:.2g}; the permeabilities span a factor of {nu.max() / nu.min():.3g}, which limits what rounding allows")
+            f"{info['acceptance']:.2g}; the permeabilities span a factor of {nu.max() / nu.min():.3g}, which limits what "
+            "rounding allows")
 
 
 def _solve_hx(space, gauge, K, a, b, curls, nu, vol):
