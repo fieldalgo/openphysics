@@ -32,7 +32,7 @@ flow.pressure_drop(length=2.0), flow.friction_factor(), flow.current_density
 | wall_sheet_conductance | `{tag: S}`: wall conductivity times wall thickness. The wall carries current along itself and round a corner into the next thin wall. 0 insulates |
 | floating_electrodes | Groups of tags; each group is one perfect conductor that no net current enters |
 | prescribed_electric_potential | `{tag: V}`: perfect conductors joined to a source, as in an electromagnetic pump |
-| velocity_symmetry | Tags where the velocity has zero normal derivative. The electric condition of the plane is separate: none where the field crosses it, `prescribed_electric_potential` 0 where the field lies along it |
+| velocity_symmetry | Tags where the velocity has zero normal derivative. The electric condition of the plane is separate: none where the field crosses it, `prescribed_electric_potential` 0 where the field lies along it. Flow rate, currents and powers, given or returned, are those of the modelled section; the Hartmann number is that of the full one, mirrored across these sides, and the hydraulic diameter leaves them out of the wetted perimeter |
 | solid_regions | Names of mesh regions that are solid walls: no velocity, their own `electrical_conductivity`. A `dynamic_viscosity` table may leave them out. The electric conditions then apply to the outside of the solid |
 
 An exterior edge without an entry is an insulating wall without slip.

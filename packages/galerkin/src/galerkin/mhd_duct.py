@@ -50,9 +50,9 @@ class MhdDuctResult(ResultSurface):
     viscous_dissipation_per_depth + joule_power_per_depth + wall_joule_power_per_depth.
     With solid regions the mean velocity, hydraulic diameter, viscosity and Hartmann number are the liquid's, and
     ``joule_power_per_depth`` is the liquid's; ``wall_joule_power_per_depth`` is that of the thin and the solid walls.
-    ``hartmann_number`` uses the root mean square field, half the liquid's extent along the mean field and the mean
-    properties. ``hartmann_layer_cells`` and ``side_layer_cells`` {tag: cells across the layer, the smallest on
-    the wall}: the layer thickness over the wall cell of the coarsest mesh with growth 1.4 that the cells through
+    ``hartmann_number`` uses the root mean square field, half the liquid's extent along the mean field, mirrored
+    across the ``velocity_symmetry`` sides, and the mean properties; the rest is the modelled section's.
+    ``hartmann_layer_cells`` and ``side_layer_cells`` {tag: cells across the layer, the smallest on the wall}: the layer thickness over the wall cell of the coarsest mesh with growth 1.4 that the cells through
     the layer fit.
     ``charge_imbalance`` is the largest net current of a triangle over the largest current through a triangle's edge:
     the potential conserves charge for every nodal test function, not triangle by triangle. It is often near 1 at large
@@ -168,6 +168,22 @@ def rectangular_duct_mesh(*, width, height, hartmann_number, field_axis, refinem
     triangles = np.concatenate([np.column_stack([a, b, c]), np.column_stack([a, c, d])])
     sides = {"left": index[:, 0], "right": index[:, -1], "bottom": index[0], "top": index[-1]}
     return Mesh(nodes, triangles, sides, {tag: np.column_stack([line[:-1], line[1:]]) for tag, line in sides.items()})
+
+
+def _mirrored(corners, points, boundary):
+    """The ``corners`` and their images in the lines of the symmetry sides: the full section that they stand for."""
+    sides = np.flatnonzero(~boundary.no_slip)
+    if not len(sides):
+        return corners
+    normal, place = boundary.normal[sides], points[boundary.edges[sides, 2]]
+    size = np.ptp(corners, axis=0).max()
+    offset = np.sum(normal*(place-corners[0]), axis=1)
+    _, first = np.unique(np.round(np.column_stack([normal, offset/size]), 6), axis=0, return_index=True)
+    if len(first) > 4:                                       # a curved side mirrors nothing
+        return corners
+    for k in first:
+        corners = np.concatenate([corners, corners-2*np.outer((corners-place[k])@normal[k], normal[k])])
+    return corners
 
 
 def _reduction(boundary, walls, size):
@@ -326,7 +342,9 @@ def solve_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, magnetic
     mean_field = np.einsum("tqa,tq->a", flux_density, weights)
     rms = float(np.sqrt(np.sum(np.sum(flux_density**2, axis=-1)*weights)))
     direction = np.hypot(*mean_field)
-    extent = np.ptp(p[t[liquid]].reshape(-1, 2)@(mean_field/direction))/2 if direction > 0 else np.sqrt(liquid_area)/2
+    extent = np.sqrt(liquid_area)/2
+    if direction > 0:
+        extent = np.ptp(_mirrored(p[np.unique(t[liquid])], points, boundary)@(mean_field/direction))/2
     mean_viscosity = float(viscosity[liquid]@wetted)/liquid_area
     mean_conductivity = float(conductivity[liquid]@wetted)/liquid_area
     flow = float(section@velocity)

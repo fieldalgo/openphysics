@@ -30,7 +30,7 @@ flow.pressure_drop(length=2.0), flow.friction_factor(), flow.current_density
 | wall_sheet_conductance | `{태그: S}`: 벽의 전기 전도도 × 두께. 전류가 벽을 따라 흐르고 모서리를 돌아 옆의 얇은 벽으로 이어집니다. 0이면 절연 |
 | floating_electrodes | 태그의 묶음. 묶음마다 알짜 전류가 들어가지 않는 완전 도체 하나입니다 |
 | prescribed_electric_potential | `{태그: V}`: 전원에 이은 완전 도체. 전자기 펌프가 그 예입니다 |
-| velocity_symmetry | 속도의 법선 미분이 0인 태그. 그 면의 전기 조건은 따로 줍니다. 자기장이 면을 가로지르면 주지 않고, 자기장이 면을 따라가면 `prescribed_electric_potential` 0을 줍니다 |
+| velocity_symmetry | 속도의 법선 미분이 0인 태그. 그 면의 전기 조건은 따로 줍니다. 자기장이 면을 가로지르면 주지 않고, 자기장이 면을 따라가면 `prescribed_electric_potential` 0을 줍니다. 입력하거나 돌려받는 유량, 전류, 전력은 모델에 있는 단면의 값입니다. Hartmann 수는 이 면들에 대해 뒤집어 펼친 전체 단면의 값이고, 수력 직경의 젖은 둘레에는 이 면이 들어가지 않습니다 |
 | solid_regions | 고체 벽인 격자 영역의 이름: 속도가 없고 `electrical_conductivity`를 따로 가집니다. `dynamic_viscosity` 표에서는 빼도 됩니다. 이때 전기 조건은 고체의 바깥 면에 걸립니다 |
 
 조건이 없는 바깥 변은 미끄럼 없는 절연 벽입니다.
