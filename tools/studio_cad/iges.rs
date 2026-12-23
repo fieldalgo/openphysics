@@ -997,6 +997,7 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
         return Err(Error::new("CAD_WORKER", "/protocol", format!("An IGES list request takes protocol {}", step::PROTOCOL)));
     }
     let text = object.get("text").and_then(Value::as_str).ok_or_else(|| Error::new("CAD_SCHEMA", "/text", "An IGES list request needs its text"))?;
+    step::listing_started(text.len());
     if !is_iges(text) {
         return Err(refused("format", "The file is not an IGES file", json!({"format": null, "found": text.chars().take(80).collect::<String>()})));
     }
