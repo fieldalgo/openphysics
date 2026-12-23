@@ -11,6 +11,7 @@
 import {writtenNumber} from './workspace-number.mjs';
 import {chosenLanguage} from './workspace-warnings.mjs';
 import {unitsOf} from './workspace-units.mjs';
+import {writtenNumber} from './workspace-number.mjs';
 export const RECORD='studio-shell-run-v1';
 export const PLATE='mechanics.plate2d',SHELL='mechanics.shell3d';
 export const PATH='mechanics.shell_large_displacement3d';
@@ -479,7 +480,8 @@ export function switchUnits(doc,kind,unit){
  if(kind==='modulus'){at(e,'youngs_modulus');for(const m of Object.values(out.materials||{})){if(m.orthotropic){at(m.orthotropic,'youngs_modulus');at(m.orthotropic,'shear_modulus');}else at(m,'youngs_modulus');}}
  else if(kind==='length'){at(e,'thickness');for(const l of e.layers??[])at(l,'thickness');if(e.surface?.radius)at(e.surface,'radius');for(const p of e.point_forces??[])at(p,'position');
   const arc=e.path?.arc_length;at(arc,'maximum');at(arc?.stop_displacement,'position');at(arc?.stop_displacement,'value');at(e.imperfection,'amplitude');}
- else if(kind==='pressure'){at(e,'gauge_pressure');at(e,'traction');}
+ else if(kind==='pressure'){at(e,'gauge_pressure');if(unit in UNITS.traction)at(e,'traction');}      // a traction has no gauge unit
+ else if(kind==='traction')at(e,'traction');
  else if(kind==='force'){for(const p of e.point_forces??[])at(p,'force');}
  else if(kind==='angle'){for(const l of e.layers??[])at(l,'rotation');}
  else if(kind==='held_displacement'||kind==='held_rotation'){for(const held of Object.values(e.held??{}))if(isObject(held))for(const c of Object.keys(held))if(heldKind(c)===kind)at(held,c);}

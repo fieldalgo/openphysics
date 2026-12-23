@@ -5,7 +5,7 @@
 const {test,before}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
 const STATIC=path.join(__dirname,'../../packages/simcase/src/simcase/studio/static');
 const M={};
-before(async()=>{for(const n of ['number','model3d','model3d-joule','model3d-modes','model3d-nonlinear','model3d-stress','model3d-structure','model3d-transient','model3d-wave','model3d-explicit','magnetics2d','physics2d-flow','physics2d-conjugate','physics2d-porous','physics2d-semiconductor','shell'])
+before(async()=>{for(const n of ['number','model3d','model3d-joule','model3d-modes','model3d-moisture-edit','model3d-nonlinear','model3d-stress','model3d-structure','model3d-transient','model3d-wave','model3d-explicit','magnetics2d','physics2d-flow','physics2d-conjugate','physics2d-porous','physics2d-semiconductor','physics2d-solids','shell'])
  M[n]=await import(require('node:url').pathToFileURL(path.join(STATIC,`workspace-${n}.mjs`)).href);});
 const READER=/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)? \S/;                              // physmat.units._QTY
 const doc=(type,entry={},key='s')=>({openphysics:'0.3',materials:{m:{youngs_modulus:'1 GPa',poisson_ratio:0.3}},geometry:{version:1,components:{c:{dimension:'3d',length_unit:'mm',background:{material:'m'},
@@ -52,6 +52,7 @@ test('every setter that writes typed text writes a number the reader takes',()=>
 test('the 2D physics adapters write a quantity the reader takes',()=>{
  for(const [typed,want] of [['.5','0.5'],['5.','5']]){
   for(const n of ['conjugate','porous','semiconductor'])assert.equal(M[`physics2d-${n}`].quantity(`${typed} m`,'length','the size').text,`${want} m`,n);
+  assert.equal(M['physics2d-solids'].quantity(`${typed} mm`,M['physics2d-solids'].UNITS.length,'the size'),`${want} mm`);
  }
 });
 
