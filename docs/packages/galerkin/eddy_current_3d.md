@@ -318,6 +318,10 @@ sheet). One thread, Haswell kernel; the finest mesh of each series the largest u
 | Rotating permeable sphere in a cubic box (±2a), μr = 10, 50, a/δ = 0.5 (a third amendment, before its runs): loss; in-phase moment | finest ≤ 3e-2, order ≥ 0.8 | loss −20.7, −25.0 %; moment −11.4, −13.9 %; orders 0.14–0.32 | **not met** |
 | The same sphere inside a concentric spherical wall at 3a against the exact bounded solution (a fourth amendment, before its runs), μr = 1, 10, 50: loss; in-phase moment | finest ≤ 3e-2, order ≥ 0.8 | +0.17, −1.65, −2.08 %; −1.97, −1.28, −1.49 %; orders 1.71–1.95 | met |
 | The same, quadrature moment (0.3 % of the in-phase one at μr = 50) | finest ≤ 3e-2, order ≥ 0.8 | −0.60, −2.73, −4.70 %; orders at μr 10: 2.98, 0.79; at μr 50: 7.5, −3.45 | μr = 1 met; **μr = 10, 50 not met** |
+| TEAM problem 30a (three-phase induction motor, rotor steel μr 30), one extruded layer, n_sector 192, 288, 384 (a fifth to seventh amendment, before the judged runs): sign of the torque at Ω = 0 … 1200 rad/s | as Table I | as Table I at all seven speeds | met |
+| The same: steel / rotor loss, torque / rotor loss, V(Ω)/V(0) against Table I (ratios free of the unstated peak or rms reading) | finest ≤ 3e-2 at each speed | ≤ 0.65 % at 0, 200, 600 … 1200 rad/s; at 400 rad/s +0.56 %, −4.94 %, −3.66 % | six speeds met; **400 rad/s not met** (torque, voltage) |
+| The same, Table II′ at 200 rad/s: Br(x)/Br(r3), Hθ μ0/\|Br(r3)\| | finest ≤ 3e-2 | 3.2 %, 3.1 % (5.7, 4.0 % and 4.1, 4.0 % on the coarser meshes) | **not met** |
+| The same, layer thickness t against 2t (the 2D assumption) | ≤ 1e-3 | 5.8e-4 at Ω = 0; steel loss 2.0e-3 at 200 rad/s | Ω = 0 met; **200 rad/s not met** |
 
 - **The plate at speed misses by far.** Moving the outer walls from 4h to 6h changed the drag at 1.9 w by −12 % and
   lift/drag by +17 % (at 0.03 w: +1.2 % and +5.4 %); at 6h the drag is still 21 % above the exact slab. Both the
@@ -352,6 +356,12 @@ sheet). One thread, Haswell kernel; the finest mesh of each series the largest u
   A moving body with μr ≠ 1 warns when its walls are close (χ(ρ/d)² > 0.03, χ = (μr − 1)/(μr + 2), ρ its radius, d the
   distance to the nearest wall; `motion_info["wall_image"]`); the estimate gives 0.24, 0.10, 0.06 for the box at 2a,
   3a, 4a, against loss errors of 0.26, 0.11, 0.07.
+- **TEAM problem 30a**: the source states neither whether 310 A/cm² is a peak or an rms value nor the condition outside
+  r5, so only ratios free of both were judged. Near the field's speed (400 rad/s, rotor loss 120 W/m) the torque ratio
+  converges but stays 4.9 % off, and the voltage ratio is −3.6 % on every mesh, so that difference is not the mesh's.
+  After the runs (not judged): read as rms, the torque and losses are 5–7 % low; air from r5 to 2r5 instead of a flux
+  wall at r5 raises them 4–5 %, so most of that lies in the outer condition. The Lorentz torque is within 0.13 % of the
+  air-gap (Arkkio) torque on the finest mesh: the torque on the magnetised rotor steel is small there.
 - Fault injections: a flipped motional matrix, φ dropped and the wall rows of φ dropped are caught (by the plate at
   speed, the sphere and the strip); the rotation velocity taken at the centroid in C alone is not caught by the power
   identity, which holds whatever C is, and moves the sphere's loss by only 0.2 points.
@@ -401,6 +411,11 @@ predicted from the earlier records at 24 to 55 GB and was not attempted.
 - **A moving conductor with μr ≠ 1 is validated in a narrow range only**: μr up to 50, a rotating sphere, a concentric
   spherical flux wall (loss and in-phase moment to 2.1 %; the quadrature moment misses at μr = 10, 50); TEAM problem
   9b was not reconstructed ([moving conductors](#moving-conductors)).
+- **TEAM problem 30a misses near the field's speed** (400 rad/s: torque ratio −4.9 %, voltage ratio −3.7 %), and its
+  Table II′ field profile (3.2 %) and the layer-thickness check at 200 rad/s (2.0e-3) miss narrowly
+  ([moving conductors](#moving-conductors)). With flux walls on the z faces of an extruded layer and a 2D field the
+  walls' image estimate χ(ρ/d)² does not apply (those walls are the 2D field's own condition): its warning fires
+  without meaning that a wall is too close.
 - **E2 at a/delta = 3 misses its registered order bound** (orders ≥ 1.5; measured X 1.20–1.36, last
   R pair 0.40) while meeting its error and extrapolation bounds. Diagnosis made after the results:
   R levels off near 3e-4 because the cross-section is a polygon, not the 3D formulation — the 2D
