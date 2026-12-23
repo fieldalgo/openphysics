@@ -97,7 +97,7 @@ const TAUGHT=['title','type','voltages','travel','modes','gap','shape','element_
 const SHELL_KEYS=['flat_part','estimate_triangles','view_help_scalar','run_left','still_running','no_answer','no_value','group','curve_help','curve_stable','curve_unstable',
  'field','probe','outside','values','stale','current','no_run','cancelled','running','open_example','open_file','open_session','save_session','problem_types','page_scope','zoom_in','zoom_out','zoom_reset'];
 const pick=(keys,o)=>Object.fromEntries(keys.map(k=>[k,o[k]]));
-addWords(pick(TAUGHT,STRINGS.en),pick(TAUGHT,STRINGS.ko));addWords(pick(SHELL_KEYS,SHELL.en),pick(SHELL_KEYS,SHELL.ko));
+addWords(pick(TAUGHT,STRINGS.en),pick(TAUGHT,STRINGS.ko),'physics2d');addWords(pick(SHELL_KEYS,SHELL.en),pick(SHELL_KEYS,SHELL.ko),'physics2d');
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const fill=(text,vars)=>text.replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
