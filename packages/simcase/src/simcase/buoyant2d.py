@@ -372,7 +372,9 @@ def validate_entry(doc, type_name=TYPE) -> None:
         if value is not None and (isinstance(value, bool) or int(value) != value or value < low):
             common.refuse(f"{path}.{key}: a whole number >= {low}", f"{path}.{key}", "E-DOMAIN")
     sides = exterior_sides(h)[1]
-    sides_03(p, name, sides, boundary_names(h))
+    # in time a domain with only flux or insulated sides is well posed (the stored heat fixes its level): the
+    # transient kind takes it; the steady kind keeps the anchor it needs
+    sides_03(p, name, sides, boundary_names(h), anchor=type_name == TYPE)
     default_boundaries_03(doc, name, p, sides)
     heat2d._refuse_inlet_without_temperature(p, path)
 

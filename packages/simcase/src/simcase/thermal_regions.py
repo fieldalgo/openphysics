@@ -446,10 +446,11 @@ def _named_sides_03(value, allowed, path, interior=()):
                     where, 'E-SELECTION-UNKNOWN')
 
 
-def sides_03(p, name, allowed=SIDES, names=(set(), set(), set()), transient=False):
+def sides_03(p, name, allowed=SIDES, names=(set(), set(), set()), transient=False, anchor=True):
     """The format 0.3 boundary checks (``_sides`` of format 0.2) on SI values: the names, the
     corner agreement of side temperatures, a prescribed-temperature or positive-convection
-    anchor (steady), and no natural condition on a fully prescribed side."""
+    anchor (steady; ``anchor=False`` leaves it out for a kind whose problem in time is well posed without one),
+    and no natural condition on a fully prescribed side."""
     path = f'physics.{name}'
     tags, outside, inside = names
     prescribed = p.get('prescribed_temperature', {})
@@ -472,11 +473,12 @@ def sides_03(p, name, allowed=SIDES, names=(set(), set(), set()), transient=Fals
     from .thermal_nonlinear import anchoring, check_enclosure, check_values, has_nonlinear
     check_values(p, path, _refuse)
     check_enclosure(p, path, _refuse)
-    if not prescribed and has_nonlinear(p) and not anchoring(p):
+    if anchor and not prescribed and has_nonlinear(p) and not anchoring(p):
         _refuse('a steady region document requires a prescribed-temperature anchor, a positive convection or '
                 'natural_convection coefficient or a positive radiation emissivity; pure Neumann is unsupported',
                 f'{path}.prescribed_temperature', 'E-KEY-MISSING')
-    if not prescribed and not has_nonlinear(p) and not any(c['heat_transfer_coefficient'] > 0 for c in robin.values()):
+    if anchor and not prescribed and not has_nonlinear(p) and not any(c['heat_transfer_coefficient'] > 0
+                                                                       for c in robin.values()):
         _refuse('a steady region document requires a prescribed-temperature or positive-convection anchor; pure '
                 'Neumann is unsupported', f'{path}.prescribed_temperature', 'E-KEY-MISSING')
     overlap = sorted(set(prescribed) & (set(flux) | set(robin) | set(radiation) | set(natural) | set(enclosure)))
