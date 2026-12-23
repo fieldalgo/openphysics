@@ -81,13 +81,15 @@ With `failure`, the result has these arrays per triangle beside those of the [pl
 
 | Array | Meaning |
 |---|---|
-| `mechanical_reserve_factor` | the factor on the pressure, traction and point forces at which the first ply reaches the criterion. Temperatures are held as given. Infinite where no load factor reaches it |
+| `mechanical_reserve_factor` | the factor on the pressure, traction and point forces at which the first ply reaches the criterion. The temperatures and the reactions to them are held. Infinite where no load factor reaches it |
 | `failure_index` | the criterion's value at the document's loads, at the governing point; 1 is failure |
 | `governing_ply`, `governing_height` | the ply, counted from 0 at the bottom of the full stack, and 0 bottom, 1 middle, 2 top of it |
 | `failure_mode` | a number; `summary()["failure"]["failure_mode_numbers"]` names them |
 | `matrix_failed`, `fiber_failed` | (triangles, plies), 1 where failed at the end of the path; the study only |
 
-Stresses are those at each triangle's centroid. `summary()["failure"]` gives the lowest factor with its place and, for
+Stresses are those at each triangle's centroid. With a temperature, the loads and the temperature are solved apart:
+supports that restrain expansion react to it, and those reactions must not grow with the loads
+([why](../galerkin/laminate_failure.md#reserve-factor-with-restrained-thermal-expansion)). `summary()["failure"]` gives the lowest factor with its place and, for
 the study, the path: the first-ply load factor, every step and how the path ended. If it ended at the step limit, the
 last load is called `last_load_factor`, not `ultimate_load_factor`: it is not a failure load.
 
@@ -117,7 +119,7 @@ is largest at the clamped edge and is read at centroids, which approach the edge
 ## Validation
 
 Criteria were registered before the first run (2026-12-23) and are unchanged. Tests:
-`tests/simcase/test_mechanics_laminate.py` (47 tests, about 35 s at one thread); all pass with the Haswell and
+`tests/simcase/test_mechanics_laminate.py` (49 tests, about 40 s at one thread); all pass with the Haswell and
 SkylakeX OpenBLAS kernels.
 
 | | Check | Criterion | Measured |
@@ -133,6 +135,7 @@ SkylakeX OpenBLAS kernels.
 | D8 | the warnings | in the summary, the files and the text | met |
 | D9 | `explain`; arrays after saving | SI values; equal | met |
 | post hoc | two ply materials of different strengths (added after an injected mix-up of strengths went uncaught) | arrays equal the engine's | equal |
+| post hoc | the example's sheet heated by 60 K: reserve factor against the study's first-ply load factor (added after the review of the engine: one solve also scales the reactions to the temperature) | 1e-9 | met; the plate example's lowest factor changed from 1.640 to 1.759 |
 
 D5 is A. K. Kaw, *Mechanics of Composite Materials* (2nd ed., 2006), answers to problem 5.15: glass/epoxy, three plies
 of 0.005 in, loads in lb/in. The source does not name its failure theory. It was therefore chosen on one number, the

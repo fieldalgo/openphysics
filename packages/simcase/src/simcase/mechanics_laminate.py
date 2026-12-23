@@ -251,7 +251,7 @@ class Failure:
         _, ply = self.plies[self.ply[t]]
         low = float(self.factor[t])
         out = {"criterion": self.criterion,
-               "scaled_load": "the pressure, traction and point forces; temperatures are held as given",
+               "scaled_load": "the pressure, traction and point forces; the temperatures and the reactions to them are held",
                "failure_mode_numbers": {str(i): name for i, name in enumerate(MODES)},
                "governing_height_numbers": {str(i): name for i, name in enumerate(HEIGHTS)},
                "notes": list(self.points.notes),
@@ -301,16 +301,36 @@ class Failure:
         return out
 
 
-def evaluate(doc, p, path, kind, mesh, solved, inputs, plies):
+def _ply_stresses(solve, mesh, solved, inputs):
+    """galerkin's ``PlyStresses`` with the loads' part to scale and the temperatures' part to hold.
+
+    Supports that restrain expansion put reactions to the temperature into a solve's forces, and a reserve factor
+    taken from one solve would scale those too. So the loads and the temperatures are solved apart."""
+    from galerkin.laminate_failure import PlyStresses, recover_ply_stresses
+    layers, axis = inputs["layers"], {k: inputs[k] for k in ("material_axis",) if k in inputs}
+    heat = {k: inputs[k] for k in ("temperature_change", "temperature_gradient") if inputs.get(k)}
+    if not heat:
+        return recover_ply_stresses(solved, layers, **axis)
+    rest = {k: v for k, v in inputs.items() if k not in ("temperature_change", "temperature_gradient")}
+    loads = ("gauge_pressure", "traction", "force")
+    hot = recover_ply_stresses(solve(mesh, **{k: v for k, v in rest.items() if k not in loads}, **heat), layers, **axis,
+                               **heat)
+    if not any(k in rest for k in loads):
+        cold = 0.0 * hot.stress
+    else:
+        cold = recover_ply_stresses(solve(mesh, **rest), layers, **axis).stress
+    return PlyStresses(cold + hot.stress, cold, hot.stress, hot.position, tuple(layers))
+
+
+def evaluate(doc, p, path, kind, mesh, solve, solved, inputs, plies):
     """The ``Failure`` of a solved document; every engine warning becomes a diagnostic of ``doc``."""
-    from galerkin.laminate_failure import ply_failure, recover_ply_stresses, solve_progressive_shell
+    from galerkin.laminate_failure import ply_failure, solve_progressive_shell
     criterion = p["failure"]["criterion"]
     ks = strengths(doc, plies, criterion)
-    kw = {k: inputs[k] for k in ("material_axis", "temperature_change", "temperature_gradient") if k in inputs}
     study, result = doc.si["study"], None
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        points = ply_failure(recover_ply_stresses(solved, inputs["layers"], **kw), ks, criterion=criterion)
+        points = ply_failure(_ply_stresses(solve, mesh, solved, inputs), ks, criterion=criterion)
         if study["type"] == STUDY:
             try:
                 result = solve_progressive_shell(
