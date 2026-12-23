@@ -144,6 +144,16 @@ search finds no decrease, the run is refused with `E-SOLVE-STOPPED` at `physics.
 potentials nearer equilibrium (or smaller exchange current densities) and approach the wanted value over several runs. For a transient run the refusal says only that one of the study times failed: the engine
 does not name the step.
 
+The engine starts each porous electrode's solid potential at 0 V away from its collector (and the electrolyte at the
+first bulk potential, else 0 V), so an electrode with a large equilibrium potential starts far from its solution: in
+a cell of two porous electrodes at 0.1 V and 3.9 V, 0.5 V and more did not converge and 3 V and more ended in an
+exactly singular factorisation, which the engine raises as a bare `RuntimeError`. Both are refused with
+`E-SOLVE-STOPPED`, and when a porous electrode starts more than 0.3 V from equilibrium the refusal names it and its
+start overpotential and gives this next step: write that electrode's equilibrium potential as 0 V and lower its
+collector potential by the same amount. For an electrode whose solid touches no other, the overpotentials, currents
+and concentrations do not change (the same cell shifted to 0 V and to 0.05 V gives the same currents to 1e-9); its
+electrode potential is then measured from its equilibrium potential.
+
 The currents, rates and Faradaic currents are the engine's own numbers, so the balances check what the engine
 reports. A `prescribed_concentration` boundary that meets a bulk boundary at a corner is one of the checked cases
 (`test_a_concentration_tag_meeting_the_bulk_at_a_corner_balances`).
