@@ -306,3 +306,51 @@ def test_a_size_on_a_buried_void_is_refused():
     with pytest.raises(DocumentError, match="'?hole'?.*is void and no meshed region touches it") as err:
         Document.from_dict(document([big, HOLE], [{"select": "hole", "element_size": "0.1 mm"}])).validate()
     assert err.value.path == "mesh.controls[0].select"
+
+
+# ----------------------------------------------------------------------------- the flat block
+
+def flat(own=None, size=1, **mesh):
+    """The notch in a flat block, whose shapes need a material: an insert of 1e-6 of the plate's modulus."""
+    d = document([], size=size, materials=("steel", "insert"), **mesh)
+    d["geometry"] = {"length_unit": "mm", "depth": None, "background": {"material": "steel"},
+                     "domain": {"xmin": -HALF, "xmax": HALF, "ymin": -HALF, "ymax": HALF},
+                     "shapes": [{**NOTCH, "material": "insert", **({"element_size": f"{own} mm"} if own else {})}]}
+    doc = Document.from_dict(d)
+    doc.validate()
+    return build_region_mesh_03(doc)[0]
+
+
+def test_a_cut_circle_of_a_flat_block_follows_the_size():
+    found = []
+    for own in (0.1, 0.05, 0.025, 0.0125):
+        mesh = flat(own)
+        inside = np.asarray(mesh.regions) == list(mesh.region_names).index("cut")
+        p = millimetres(mesh)
+        arc = p[:, 1] > -HALF + 1e-9
+        r = np.hypot(p[:, 0], p[:, 1] + HALF)
+        shared = np.intersect1d(np.unique(mesh.triangles[inside]), np.unique(mesh.triangles[~inside]))
+        steps = np.diff(np.sort(np.arctan2(p[shared, 1] + HALF, p[shared, 0])))
+        assert r[shared[arc[shared]]].min() >= math.cos(own / 4) - 1e-9 and steps.max() <= max(own / 2, math.pi / 64) * 1.0001
+        left = np.unique(mesh.boundary["left"])
+        held = {**{(int(i), 0): 0.0 for i in left}, (int(left[np.argmax(mesh.nodes[left, 1])]), 1): 0.0}
+        s = solve_elasticity(mesh, youngs_modulus={n: 2e5 if n == "cut" else 2e11 for n in mesh.region_names}, poisson_ratio=0.3,
+                             plane="stress", prescribed_displacement=held, traction={"right": [1e6, 0.0]}).stress[~inside]
+        found.append(float(np.sqrt(s[:, 0]**2 - s[:, 0] * s[:, 1] + s[:, 1]**2 + 3 * s[:, 2]**2).max()) / 1e6)
+    print("flat notch", found)                                       # with 128 sides: 3.06, 3.13, 3.15, 3.17, then 3.21
+    assert max(abs(p / 3.065 - 1) for p in found) <= 0.03 and max(found[1:]) / min(found[1:]) <= 1.015
+
+
+def test_the_polygon_of_a_flat_cut_circle_changes_only_below_its_first_sides():
+    from simcase.geometry import _quad_segs, shape_polygon
+    from simcase import views
+    from simcase.thermal_regions import handoff_03
+
+    def quarter(size, own=None, **mesh):
+        d = document([], size=size, materials=("steel",), **mesh)
+        d["geometry"] = {"length_unit": "mm", "depth": None, "background": {"material": "steel"},
+                         "domain": {"xmin": -HALF, "xmax": HALF, "ymin": -HALF, "ymax": HALF},
+                         "shapes": [{**NOTCH, "material": "steel", **({"element_size": f"{own} mm"} if own else {})}]}
+        frame = views.region_mesh(handoff_03(Document.from_dict(d))).canonical
+        return _quad_segs(frame, 0, [shape_polygon(s) for s in frame.shapes])
+    assert [quarter(1), quarter(0.1), quarter(1, 0.1), quarter(0.05), quarter(1, 0.05)] == [32, 32, 32, 63, 63]

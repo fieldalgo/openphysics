@@ -42,12 +42,16 @@ def _min_area(doc: Document) -> float:
     return AREA_EPS * (dom["xmax"] - dom["xmin"]) * (dom["ymax"] - dom["ymin"])
 
 
-def shape_polygon(s: dict) -> Polygon:
+#: a cut circle's polygon has at least this many segments per quarter, and at most MOST_CIRCLE_SEGMENTS in all
+CIRCLE_QUAD_SEGS, MOST_CIRCLE_SEGMENTS = 32, 20000
+
+
+def shape_polygon(s: dict, quad_segs: int = CIRCLE_QUAD_SEGS) -> Polygon:
     t = s["type"]
     if t == "rect":
         return box(s["x"], s["y"], s["x"] + s["w"], s["y"] + s["h"])
     if t == "circle":
-        return Point(s["cx"], s["cy"]).buffer(s["r"], quad_segs=32)
+        return Point(s["cx"], s["cy"]).buffer(s["r"], quad_segs=quad_segs)
     if t == "polygon":
         return Polygon([tuple(p) for p in s["points"]])
     raise ValueError(t)
@@ -108,12 +112,40 @@ def _isolated_circle(s: dict, index: int, polys: list, clip) -> bool:
     return not np.any((near <= hi) & (far >= lo))
 
 
+def _quad_segs(doc: Document, i: int, polys: list) -> int:
+    """The segments per quarter of the polygon of circle ``i``, which other boundaries cut: steps of at most h / 2 for the
+    smallest mesh size h that acts on it, its own, that of a shape that meets it, of the background, of ``mesh.grading`` or
+    of the mesh. The mesher splits the steps at their midpoints, so on a coarser polygon the stress or the flux at the
+    corners would grow with every refinement (``geometry_engine._refined_arcs``)."""
+    s, mesh = doc.shapes[i], doc.data.get("mesh") or {}      # a view for the reader's checks has no mesh
+    line = Point(s["cx"], s["cy"]).buffer(s["r"], quad_segs=CIRCLE_QUAD_SEGS).exterior
+    sizes = [mesh.get("size"), s.get("mesh_size"), doc["geometry"]["background"].get("mesh_size")]
+    sizes += [t["mesh_size"] for t, p in zip(doc.shapes, polys) if t.get("mesh_size") and p.intersects(line)]
+    if mesh.get("grading"):
+        g, a = mesh["grading"], np.linspace(0, 2 * np.pi, 65)
+        sizes.append(float(np.min(size_graded(g["near"], g["far"], g["distance"], center=tuple(g["center"]))(
+            s["cx"] + s["r"] * np.cos(a), s["cy"] + s["r"] * np.sin(a)))))
+    h = min((v for v in sizes if v), default=None)
+    if h is None:
+        return CIRCLE_QUAD_SEGS
+    n = 4 * np.pi * s["r"] / h
+    if n > MOST_CIRCLE_SEGMENTS:
+        raise DocumentError(f"geometry.shapes[{i}]: the polygon of circle {s['name']!r} would need {n:.4g} segments at the mesh size "
+                            f"that acts on it, more than {MOST_CIRCLE_SEGMENTS}; use a larger size there")
+    return max(CIRCLE_QUAD_SEGS, math.ceil(n / 4 - 1e-9))
+
+
 def resolve_regions(doc: Document) -> list[tuple[str, str, object, float | None, dict | None]]:
     """[(region_name, material, shapely geometry, mesh_size, exact_circle_spec)] after boolean resolution."""
     dom = doc.domain
     clip = box(dom["xmin"], dom["ymin"], dom["xmax"], dom["ymax"])
     shapes = doc.shapes
     polys = [_polygonal(shape_polygon(s).intersection(clip)) for s in shapes]
+    for i, s in enumerate(shapes):
+        if s["type"] == "circle" and not polys[i].is_empty and not _isolated_circle(s, i, polys, clip):
+            quad_segs = _quad_segs(doc, i, polys)
+            if quad_segs > CIRCLE_QUAD_SEGS:
+                polys[i] = _polygonal(shape_polygon(s, quad_segs).intersection(clip))
     min_area = _min_area(doc)
     out = []
     for i, s in enumerate(shapes):
