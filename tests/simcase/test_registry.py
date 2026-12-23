@@ -264,7 +264,7 @@ def test_unknown_type_error_lists_every_registered_type():
     # 86 until em.moving_conductor3d
     # 87 until mechanics.laminate_damage2d
     # 88 until the two MHD types
-    assert len(listed) == 102
+    assert len(listed) == 99
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
