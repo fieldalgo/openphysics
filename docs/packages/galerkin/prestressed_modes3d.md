@@ -2,6 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/prestressed_modes3d.md)
 
+New here? Start with the guided example: [First vibration under load: a strip that changes pitch](prestressed_modes3d_tutorial.md).
+
 `galerkin.prestressed_modes3d.solve_prestressed_modes_3d` returns the lowest natural
 frequencies and mode shapes of a supported solid that carries the stress of static loads.
 Tension raises the bending frequencies of a bar, compression lowers them, and the lowest
