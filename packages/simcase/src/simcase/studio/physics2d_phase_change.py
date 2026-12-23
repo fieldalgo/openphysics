@@ -249,7 +249,7 @@ def record(result) -> dict:
     fields = [{"name": "temperature", "title": "T", "unit": "K", "where": "nodes", "values": b64(T[last], "f4"),
                "scale": t_scale},
               {"name": "liquid_fraction", "title": "f", "unit": "", "where": "nodes", "values": b64(f[last], "f4"),
-               "scale": 1.0, "note": "the liquid fraction, 0 solid to 1 liquid"},
+               "scale": 1.0, "range": [0.0, 1.0], "note": "the liquid fraction, 0 solid to 1 liquid"},
               {"name": "heat_flux", "title": "|q|", "unit": "W/m²", "where": "triangles", "of_vector": "magnitude",
                "values": b64(size[last], "f4"), "scale": q_scale},
               {"name": "heat_flux_x", "title": "q_x", "unit": "W/m²", "where": "triangles", "of_vector": "x",
