@@ -24,7 +24,6 @@ HEADLESS = {"thermal_slab": "thermal.steady2d", "transient_thermal_regions": "th
             "random_vibration_cantilever": "mechanics.random_vibration3d",
             "thermoelectric_generator_leg": "thermoelectric.steady3d",
             "thermoelectric_pulse_cooling": "thermoelectric.transient3d",
-            "prestressed_modes_tension_bar": "mechanics.prestressed_modes3d",
             "rotating_overhung_rotor": "mechanics.rotating_modes3d",
             "rotating_blade_oblique": "mechanics.rotating_modes3d"}
 

@@ -8,8 +8,8 @@
 구합니다. 당겨진 볼트, 틀에 눌린 판, 단단한 벽 사이에서 데워진 봉이 그 예입니다. 인장은 굽힘 진동수를 올리고 압축은
 내리며, 좌굴 하중에서 가장 낮은 진동수가 0이 됩니다.
 [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md)에 방법과 한계가 있습니다.
-기하, 메시 경로, 경계 이름, 하중, 열응력은 [`mechanics.buckling3d`](mechanics_buckling3d.md)와 같습니다. Studio는 이 유형을
-열지 않습니다.
+기하, 메시 경로, 경계 이름, 하중, 열응력은 [`mechanics.buckling3d`](mechanics_buckling3d.md)와 같습니다. [Studio](studio_3d.md#하중을-받는-고유진동수)의
+3D 화면이 이 유형을 실행합니다.
 
 예제 [`prestressed_modes_tension_bar.json`](../../../../../../examples/simcase/prestressed_modes_tension_bar.json)은
 10 × 10 × 200 mm 강철 봉을 100 MPa로 당긴 뒤 양 끝을 고정한 것입니다.

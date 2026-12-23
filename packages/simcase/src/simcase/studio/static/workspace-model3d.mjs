@@ -17,6 +17,7 @@ import {JOULE,jouleRows,isJoule} from './workspace-model3d-joule.mjs';   // J1
 import {STRESS,STRESS_RECORD,stressRows,isStress} from './workspace-model3d-stress.mjs';   // S1
 import {ELASTIC_RECORD,solidRows,solidOf,STRINGS as SOLID_WORDS} from './workspace-model3d-structure.mjs';   // E1, M1
 import {MODES_RECORD} from './workspace-model3d-modes.mjs';   // M1
+import {PRESTRESSED_RECORD,prestressedOf,prestressedRows,isPrestressedRecord,frequenciesTitle} from './workspace-model3d-prestressed.mjs';
 import {NONLINEAR_RECORDS,nonlinearRows,nonlinearOf,isNonlinearRecord,runWords as nonlinearRunWords} from './workspace-model3d-nonlinear.mjs';   // N1
 import {WAVE_RECORDS,waveRows,waveOf,isWaveRecord,runWords as waveRunWords} from './workspace-model3d-wave.mjs';   // W1
 import {TRANSIENT,transientRows,studyRow,windowNote,isTransient} from './workspace-model3d-transient.mjs';   // T1 (H1)
@@ -346,8 +347,9 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checkin
  rows.push({key:'materials',label:'Materials',level:2,note:Object.keys(doc.materials||{}).join(' · '),problem:false});
  const size=doc.mesh?.element_size,sizeText=size===undefined?'':`size ${shownText(size)}`;
  const est=!refused&&check?.mesh?.ok&&words?words.estimateText(check.mesh.estimate):'';
- if(!solidOf(doc)&&!nonlinearOf(doc)&&!waveOf(doc))rows.push(...heatRows(doc,check,refused,checking));
+ if(!solidOf(doc)&&!nonlinearOf(doc)&&!waveOf(doc)&&!prestressedOf(doc))rows.push(...heatRows(doc,check,refused,checking));
  rows.push(...solidRows(doc,check));             // E1, M1: Structure or Natural frequencies, in place of heat
+ rows.push(...prestressedRows(doc,check,failure));   // Natural frequencies under load
  rows.push(...nonlinearRows(doc,check));         // N1: Contact, Plasticity or Large deformation, in place of heat
  rows.push(...waveRows(doc,check));              // W1: Driven guide, Induction heating, Acoustic pressure or modes
  rows.push(...jouleRows(doc,check,failure));     // J1: Electric currents and Multiphysics
@@ -356,7 +358,7 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checkin
   problem:!!meshOff&&(meshOff.feature_index===null||meshOff.feature_index===undefined)});
  const study=studyRow(doc);rows.push({key:'study',label:study.label,level:2,note:study.note,problem:false});   // T1: Steady or Time dependent
  rows.push({key:'results',label:'Results',level:2,note:runs.length?`${runs.length} ${runs.length===1?'run':'runs'}`:'no run yet',problem:false});
- runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,label:isWaveRecord(r)?`Run ${i+1} · ${waveRunWords(r)}`:isNonlinearRecord(r)?`Run ${i+1} · ${nonlinearRunWords(r)}`:r?.result===STRESS_RECORD||r?.result===ELASTIC_RECORD?`Run ${i+1} · Displacement (deformed) · von Mises stress`:r?.result===MODES_RECORD?`Run ${i+1} · ${SOLID_WORDS.en.run_modes}`:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));   // S1: a stress run's row
+ runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,label:isPrestressedRecord(r)?`Run ${i+1} · ${frequenciesTitle(r)}`:isWaveRecord(r)?`Run ${i+1} · ${waveRunWords(r)}`:isNonlinearRecord(r)?`Run ${i+1} · ${nonlinearRunWords(r)}`:r?.result===STRESS_RECORD||r?.result===ELASTIC_RECORD?`Run ${i+1} · Displacement (deformed) · von Mises stress`:r?.result===MODES_RECORD?`Run ${i+1} · ${SOLID_WORDS.en.run_modes}`:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));   // S1: a stress run's row
  return rows;
 }
 
@@ -771,7 +773,7 @@ export function runReason({drafts=0,refused=null,check=null,running=false,doc=nu
 /** The index of the latest kept run whose document equals doc (key order aside), or -1. */
 export function keptRunFor(doc,records){
  const text=canonicalJson(doc);
- for(let i=records.length-1;i>=0;i--)if([RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,ELASTIC_RECORD,MODES_RECORD,...NONLINEAR_RECORDS,...WAVE_RECORDS].includes(records[i].result)&&canonicalJson(records[i].document)===text)return i;
+ for(let i=records.length-1;i>=0;i--)if([RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,ELASTIC_RECORD,MODES_RECORD,PRESTRESSED_RECORD,...NONLINEAR_RECORDS,...WAVE_RECORDS].includes(records[i].result)&&canonicalJson(records[i].document)===text)return i;
  return -1;
 }
 export const noNeedText=i=>`No need to run: Run ${i+1} already has these results.`;
