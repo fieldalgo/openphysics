@@ -1279,11 +1279,15 @@ after `element_order`. Absent, the edges are straight, as in section 15; `"strai
 study without `"element_order": 2`, or any other value, is refused with `CAD_SCHEMA` at
 `/studies/<i>/element_shape`; in a document of a version before the key's, it is an unknown key. A study with the key
 does not share its mesh with a straight one. Its PLC carries `edge_points` (section 17.2), so its mesh key differs,
-and the mesher, given a PLC with `edge_points`, splits the elements that would have two faces on one round surface
-by adding points inside them. The skin triangles, the given points and the numbering of the PLC's points stay as
-they are; the added points come after them. Without `edge_points` the mesh is byte for byte today's. The mesh's
-`stats` gain `curved_split` `{"nodes", "left"}` beside version 9's `flat_removed`: the points added and the
-tetrahedra that could not be split. The edge nodes are then placed on the curved geometry (section 17.3).
+and the mesh is prepared for curved edges in two steps. A triangle that the mesher put on
+a flat face and that would turn over beside a round edge is cut anew, by the other diagonal or with a point in the
+face. Then the elements whose two skin triangles would open flat along their common edge are split by a point inside
+them. The triangles on round faces, the locked ones of thin walls, the mesher's points and the numbering of the PLC's
+points stay as they are; the added points come after them. Without `edge_points` the mesh is byte for byte today's.
+The mesh's `stats` gain, after version 9's `flat_removed` and in this order, each only where it happened:
+`curved_split` `{"nodes", "left"}`, the points added inside and the tetrahedra that could not be split, and
+`curved_unfolded` `{"flips", "nodes", "left"}`, the diagonals changed, the points added on flat faces and the
+triangles that still fold. The edge nodes are then placed on the curved geometry (section 17.3).
 
 ### 17.2 The worker's edge points
 
