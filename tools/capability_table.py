@@ -77,6 +77,10 @@ STUDIO_NAMED_NOT_RUN = {
     "flow.darcy_transient2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.poroelasticity2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.finite_strain_plasticity3d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "mechanics.homogenization2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "mechanics.homogenization3d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "thermal.homogenization2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "thermal.homogenization3d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
 
@@ -131,7 +135,9 @@ ROWS: tuple[Row, ...] = (
     Row("heat", "Reduced-basis sweeps of region conductivity", "영역 전도도 축소기저 스윕", ("reduced_basis",), (),
         "2D", "steady", "linear", G + "reduced_basis.md#validation"),
     Row("heat", "Periodic unit cells: effective conductivity and stiffness", "주기 단위 셀: 유효 전도도와 강성",
-        ("homogenization",), (), "2D", "steady", "linear", G + "homogenization.md#validation"),
+        ("homogenization",),
+        ("mechanics.homogenization2d", "mechanics.homogenization3d", "thermal.homogenization2d",
+         "thermal.homogenization3d"), "2D, 3D", "steady", "linear", S + "homogenization.md#validation"),
     # Electric conduction and Joule heating
     Row("electric", "Steady electric conduction", "정상 전기 전도", ("electric",), ("electric.steady2d",),
         "2D", "steady", "linear", G + "electric_steady2d.md#validation-and-limits"),

@@ -40,6 +40,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one `3d` component, per-material E and ν, fixed and roller supports, the lowest positive load factors of its loads
 - [Topology optimization of a 3D component (`mechanics.topology3d`)](../packages/simcase/mechanics_topology3d.md):
   one solid material in one `3d` component, fixed supports, the stiffest layout at a volume fraction
+- [Effective properties of periodic unit cells (`mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md):
+  effective stiffness or conductivity of one `2d` or `3d` cell of material regions, whole or mirrored from its quarter or octant
 - [Harmonic response of a supported 3D component (`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md):
   one `3d` component, per-material E, ν and density, fixed and roller supports, in-phase loads at given frequencies, Rayleigh damping
 - [Vibro-acoustic response of a 3D component (`mechanics.vibroacoustic3d`)](../packages/simcase/mechanics_vibroacoustic3d.md):
