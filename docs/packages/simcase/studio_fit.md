@@ -30,7 +30,8 @@ python -m simcase.studio            # then open http://127.0.0.1:8765/fit
 5. **Fit.** Every edit is checked by the fit's own checks before a run; a refusal names the fit's path, its words
    and, for a CSV row, the CSV line (the row's line in the file, blank lines counted). One fit runs at a time, in a child process, serially;
    **Cancel** ends it and nothing is kept: the server creates the run's temp folder and deletes it when the child
-   has ended, after a result, a failure or a Cancel.
+   has ended, after a result, a failure or a Cancel. A page reloaded during a fit finds it (`GET /api/fit/running`),
+   opens its document and inputs, and follows it to its record.
 
 The page refuses, before the fit reads the CSV, at `data.csv`: more than 262,144 bytes or more than 2,000 data rows
 (`E-DOMAIN`), and bytes that are not UTF-8 (`E-CONTRACT`; a leading byte order mark is accepted). Over a cap
