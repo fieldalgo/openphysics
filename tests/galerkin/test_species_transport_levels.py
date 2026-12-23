@@ -148,3 +148,21 @@ def test_tr_bdf2_with_supg_and_a_time_varying_velocity_is_second_order_and_close
     d = [np.max(np.abs(finals[i] - finals[i + 1])) for i in range(3)]
     orders = [np.log2(d[0] / d[1]), np.log2(d[1] / d[2])]
     assert min(orders) >= 1.85, orders
+
+
+# ---- independent review, 2026-12-23, item 6: the documented sign of a diffusive boundary flux ----------------------
+
+def test_an_inward_species_flux_is_n_dot_d_grad_c_with_n_outward():
+    """A flux q on the left of a strip held at 0 on the right gives c = q (L - x) / D exactly (P1 holds it), so
+    n . D grad c = (-1) D (-q / D) = q > 0 on the left: inward is +n.D grad c with the outward normal (the pages said
+    -n.D grad c; the code was right)."""
+    L, D, q = 0.01, 1e-9, 2e-7
+    mesh = strip(L, 0.002, 10, 2)
+    result = st.solve_species_transport(mesh, species=[st.DilutedSpecies(name="A", diffusion_coefficient=D)],
+                                        inward_species_flux={"left": {"A": q}},
+                                        prescribed_concentration={"right": {"A": 0.0}})
+    x = mesh.nodes[:, 0]
+    assert np.allclose(result.concentration["A"], q * (L - x) / D, rtol=1e-9, atol=1e-12 * q * L / D)
+    gradient = -q / D                                                        # dc/dx
+    assert (-1.0) * D * gradient == pytest.approx(q)
+    assert result.balance["A"]["diffusive_inflow"]["left"] == pytest.approx(q * 0.002, rel=1e-9)

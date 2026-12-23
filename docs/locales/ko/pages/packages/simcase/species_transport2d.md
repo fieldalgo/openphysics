@@ -44,7 +44,7 @@ reactor.summary()["balance"]["A"]["closure"]   # 깊이 1 m당 화학종 수지
 - `temperature`: Arrhenius 속도에 필요하며, 아니면 쓰지 않는다고 알립니다(`I-UNUSED-PROPERTY`).
 - 경계 지도. 각각 `{경계: {화학종: ...}}`이며, 화학종–경계 쌍은 하나의 지도에만 들어갑니다:
   - `prescribed_concentration`;
-  - `inward_species_flux`(확산 플럭스 −n·D∇c, 안쪽이 양);
+  - `inward_species_flux`(확산 플럭스 n·D∇c, n은 바깥 법선, 안쪽이 양);
   - `mass_transfer`, `{mass_transfer_coefficient, bulk_concentration}`: 안쪽 플럭스 k_m (c_b − c).
 
   어떤 지도도 이름을 대지 않은 경계는 확산 플럭스가 0입니다(유출 또는 대칭, `I-DEFAULT-BOUNDARY`).

@@ -12,8 +12,8 @@ Newton with the analytic Jacobian; transient ones by TR-BDF2 (gamma = 2 - sqrt 2
 each stage a Newton solve, with a fixed step sequence or with error-controlled steps.
 
 Boundary conditions are given per boundary tag. ``inward_species_flux`` and ``mass_transfer`` are
-*diffusive* fluxes ``-n . D grad c`` (positive into the body): the equation is advective, so an inlet whose
-total flux must be ``u c_in`` (Danckwerts) takes ``mass_transfer`` with ``k_m = u`` and ``c_b = c_in``, which
+*diffusive* fluxes ``n . D grad c`` (n the outward normal; positive into the body): the equation is advective, so
+an inlet whose total flux must be ``u c_in`` (Danckwerts) takes ``mass_transfer`` with ``k_m = u`` and ``c_b = c_in``, which
 gives the diffusive flux ``u (c_in - c)`` and, with the advective ``u c``, the total ``u c_in``. An edge with
 no condition has zero diffusive flux (outflow, or symmetry).
 
