@@ -2596,7 +2596,7 @@ three document types of [3D frames](frame3d.md), `mechanics.frame3d` (statics), 
 
   **Drawn on the model** lists the same facts as text, for the keyboard and screen readers: per member its releases
   and member loads (position or range, values in SI and global axes, and the axes they were given in), per node its
-  springs with the document's stiffness text. Thermal loads and prescribed displacements are not drawn. Releases and
+  springs with the document's stiffness text (the first 200 rows, with **Show all rows**). Thermal loads and prescribed displacements are not drawn. Releases and
   springs are drawn from the document the page holds (after a run, the run's document). **Local axes** draws each
   member's x̂, ŷ and ẑ at mid-length from `galerkin.frame3d.member_axes`; **Sections** draws each section's outline
   to scale. `tests/simcase/test_studio_frame_glyphs.py` compares every glyph with the engine's own inputs (the

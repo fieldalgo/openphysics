@@ -57,7 +57,7 @@ export const STRINGS=Object.freeze({
   too_many:'{members} galerkin members: Studio runs at most {max}.',information:'Information',
   start:'start',end:'end',axes:'Local axes',sections_drawn:'Sections',
   rows_note:'End forces of {shown} of {total} member ends; the largest normal stress of the same members.',member_filter:'Members containing',show_all:'Show all rows',
-  drawn_items:'Drawn on the model',legend_release:'release',legend_spring:'spring',legend_envelope:'line load (envelope)',
+  drawn_items:'Drawn on the model',drawn_rows_note:'The first {shown} of {total} rows.',legend_release:'release',legend_spring:'spring',legend_envelope:'line load (envelope)',
   row_release:'{end}: {component} released',row_spring:'spring {component} {value}',
   row_point_force:'point force at {at} m: {value}, {axes}',row_point_moment:'point moment at {at} m: {value}, {axes}',
   row_segment:'line load from {from} m to {to} m: {start} to {end}, {axes}',row_line:'line load over the member: {value}, {axes}',
@@ -84,7 +84,7 @@ export const STRINGS=Object.freeze({
   too_many:'galerkin 부재 {members}개: Studio는 최대 {max}개를 실행합니다.',information:'알림',
   start:'시작',end:'끝',axes:'국소 축',sections_drawn:'단면',
   rows_note:'부재 끝 {total}개 중 {shown}개의 끝단력과, 같은 부재의 가장 큰 수직 응력입니다.',member_filter:'다음을 포함하는 부재',show_all:'모든 행 보기',
-  drawn_items:'모델에 그린 것',legend_release:'해제',legend_spring:'스프링',legend_envelope:'선하중(포락선)',
+  drawn_items:'모델에 그린 것',drawn_rows_note:'{total}행 중 처음 {shown}행입니다.',legend_release:'해제',legend_spring:'스프링',legend_envelope:'선하중(포락선)',
   row_release:'{end}: {component} 해제',row_spring:'스프링 {component} {value}',
   row_point_force:'{at} m의 집중 힘: {value}, {axes}',row_point_moment:'{at} m의 집중 모멘트: {value}, {axes}',
   row_segment:'{from} m에서 {to} m까지 선하중: {start}에서 {end}, {axes}',row_line:'부재 전체 선하중: {value}, {axes}',
@@ -423,11 +423,25 @@ const E3=[[1,0,0],[0,1,0],[0,0,1]];
 const memberLength=(dec,k)=>norm(sub(nodeAt(dec,dec.model.ends[2*k+1]),nodeAt(dec,dec.model.ends[2*k])));
 const entryOfDoc=doc=>{const p=doc?.physics;if(!isObject(p))return {};const v=Object.values(p)[0];return isObject(v)?v:{};};
 /** A ring of radius r about centre in the plane of a and b (24 segments, as line-segment pairs). */
-function ring(centre,a,b,r){const out=[];for(let t=0;t<24;t++){const u=2*Math.PI*t/24,w=2*Math.PI*(t+1)/24;
- for(const v of [u,w])out.push(...axpy(axpy(centre,r*Math.cos(v),a),r*Math.sin(v),b));}return out;}
+const RING_COS=Array.from({length:25},(_,t)=>Math.cos(2*Math.PI*t/24)),RING_SIN=Array.from({length:25},(_,t)=>Math.sin(2*Math.PI*t/24));
+function ring(centre,a,b,r){const out=new Float64Array(24*6);let o=0;
+ for(let t=0;t<24;t++)for(const v of [t,t+1]){const c=r*RING_COS[v],s=r*RING_SIN[v];for(let q=0;q<3;q++)out[o++]=centre[q]+c*a[q]+s*b[q];}
+ return out;}
+/** points [p0, p1, ...] as line-segment pairs in a Float64Array */
+function polyline(points){const out=new Float64Array(6*(points.length-1));let o=0;
+ for(let t=0;t+1<points.length;t++){const p=points[t],q=points[t+1];out[o++]=p[0];out[o++]=p[1];out[o++]=p[2];out[o++]=q[0];out[o++]=q[1];out[o++]=q[2];}
+ return out;}
+const glyphMemo=new WeakMap();
+/** releaseGlyphs and springGlyphs of (dec, doc), built once per pair (the legend, the drawing and the rows share them) */
+function supportGlyphs(dec,doc){
+ let m=glyphMemo.get(dec);if(m&&m.doc===doc)return m;
+ m={doc,releases:releaseGlyphsOf(dec,doc),springs:springGlyphsOf(dec,doc)};glyphMemo.set(dec,m);return m;
+}
+export const releaseGlyphs=(dec,doc)=>supportGlyphs(dec,doc).releases;
+export const springGlyphs=(dec,doc)=>supportGlyphs(dec,doc).springs;
 /** The releases of a document as drawn: per (member, end, component) a marker inside the member end.
  * rx, ry, rz: a ring of radius h/2 normal to the member's local axis (x̂, ŷ, ẑ); ux: two strokes along ŷ. */
-export function releaseGlyphs(dec,doc){
+function releaseGlyphsOf(dec,doc){
  const out=[],h=glyphSize(dec),members=doc?.geometry?.frame?.members??{};
  for(const [k,name] of dec.model.memberNames.entries()){const rel=members[name]?.released;if(!isObject(rel))continue;
   const L=memberLength(dec,k),d=Math.min(0.08*L,2*h),x=axisOf(dec,k,0);
@@ -443,14 +457,13 @@ export function releaseGlyphs(dec,doc){
 /** The springs of a document as drawn, in global axes: ux, uy, uz a zigzag of 6 teeth from the node to node − 2h·e_c
  * (amplitude h/3, in the plane of e_c and the next global axis); rx, ry, rz a coil of two turns about e_c centred at
  * the node (radius h/2, pitch h/4). The stiffness text is the document's own. */
-export function springGlyphs(dec,doc){
+function springGlyphsOf(dec,doc){
  const out=[],h=glyphSize(dec),springs=entryOfDoc(doc).springs??{};
  for(const [node,comps] of Object.entries(springs)){const a=dec.model.nodeNames.indexOf(node);if(a<0||!isObject(comps))continue;const at=nodeAt(dec,a);
   for(const c of COMPONENTS){if(!(c in comps))continue;const i=COMPONENTS.indexOf(c)%3,e=E3[i],side=E3[(i+1)%3],third=E3[(i+2)%3],pts=[];
    if(c[0]==='u'){for(let t=0;t<=12;t++){const amp=t===0||t===12?0:(t%2?1:-1)*h/3;pts.push(axpy(axpy(at,-2*h*t/12,e),amp,side));}}
    else{const turns=2,n=48,p=h/4;for(let t=0;t<=n;t++){const u=2*Math.PI*turns*t/n;pts.push(axpy(axpy(axpy(at,(h/2)*Math.cos(u),side),(h/2)*Math.sin(u),third),p*(u/(2*Math.PI)-turns/2),e));}}
-   const segs=[];for(let t=0;t+1<pts.length;t++)segs.push(...pts[t],...pts[t+1]);
-   out.push({node:a,name:node,component:c,at,axis:e,text:String(comps[c]),segments:segs});}}
+   out.push({node:a,name:node,component:c,at,axis:e,text:String(comps[c]),segments:polyline(pts)});}}
  return out;
 }
 /** The line loads as drawn: n = max(2, 1 + ceil(8 (to − from) / L)) arrows evenly spaced on [from, to] with the
