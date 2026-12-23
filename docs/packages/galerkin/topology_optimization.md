@@ -59,7 +59,9 @@ volume fraction and the displacement for one design, to drive another update rul
 
 **Results.** `TopologyOptimizationResult`: `design_density` (x), `filtered_density` (rho), `displacement` (N, 2)
 in m of the final design, the histories `compliance_per_depth` and `volume_fraction` (the start and every
-update), `relative_update` (the largest design change of each update), `iteration_count` and `reason` (one of
+update), `relative_update` (the largest design change of each update), `optimality_residual`
+(the relative first-order residual of the start and every update, as in
+[3D](topology_optimization3d.md); it does not stop the run), `iteration_count` and `reason` (one of
 `STOP_REASONS`). Quantities are per metre of out-of-plane depth.
 
 ## Validation

@@ -53,6 +53,7 @@ x_new = clip(x (max(−dC/dx, 0) / (lambda dV/dx))^(1/2), x − m, x + m)을 [0,
 
 **결과.** `TopologyOptimizationResult`: `design_density`(x), `filtered_density`(rho), 마지막 설계의 `displacement`
 (N, 2) m, 이력 `compliance_per_depth`와 `volume_fraction`(시작과 매 갱신), `relative_update`(갱신마다 최대 설계 변화),
+`optimality_residual`(시작과 매 갱신의 상대 1차 최적성 잔차, [3D](topology_optimization3d.md)와 같은 식이며 실행을 멈추지는 않음),
 `iteration_count`, `reason`(`STOP_REASONS` 중 하나). 양은 평면 밖 깊이 1 m당입니다.
 
 ## 검증
