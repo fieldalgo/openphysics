@@ -57,6 +57,9 @@ py -3.12 -m venv .venv
 python -m pip install -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine -e packages/gmshio -e "packages/physmat[rii]" -e "packages/simcase[studio]" -e packages/sipi
 ```
 
+여기까지의 설치에는 3D 메셔 `meshloom`만 빠져 있습니다. Rust 도구가 있어야 빌드되고 PyPI에서는 받을 수
+없습니다. 이 페이지에는 필요 없지만 [3D 형상 대부분에는 필요합니다](../capabilities.md#meshloom이-필요한-3d-형상).
+
 아래 명령은 모두 환경을 켠 채 저장소 루트에서 실행합니다. bash와 PowerShell에서 같습니다. `packages/` 안에서는 패키지 디렉터리가
 설치된 패키지를 가립니다.
 
