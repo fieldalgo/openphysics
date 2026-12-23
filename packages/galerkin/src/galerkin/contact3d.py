@@ -262,8 +262,8 @@ def _mortar(xs, faces, normals, master_nodes, master_faces, master_normals):
     """Integrals of every slave face paired with master faces.
 
     Returns per slave face (index, D (3, 3) = int phi_i phi_j, M (3, 3, mf) = int phi_i psi_m per
-    master face, master face indices, G0 (3,) = int phi_i g0, W (3,) = int phi_i, the vertices of the clipped
-    polygons (barycentric on the slave and on the master face, master face index), fan triangles in
+    master face, master face indices, G0 (3,) = int phi_i g0, W (3,) = int phi_i, the master face of every
+    fan triangle, fan triangles in
     the slave face's barycentric coordinates (K, 3, 3) with areas (K,)).
     """
     out = []
@@ -290,7 +290,7 @@ def _mortar(xs, faces, normals, master_nodes, master_faces, master_normals):
         D = np.zeros((3, 3))
         G0 = np.zeros(3)
         W = np.zeros(3)
-        Ms, used, fans, fan_area, corners = [], [], [], [], []
+        Ms, used, fans, fan_area = [], [], [], []
         covered = 0.0
         for m in cand:
             mq = q[m] if a2[m] > 0 else q[m][[0, 2, 1]]
@@ -317,7 +317,6 @@ def _mortar(xs, faces, normals, master_nodes, master_faces, master_normals):
             M = np.zeros((3, 3))
             M[:, list(order)] = np.einsum("q,qi,qj->ij", w, phi, psi)  # columns in the master face's own order
             Ms.append(M)
-            corners.append((_barycentric(s2, poly), _barycentric(mq, poly)[:, list(order)], np.full(len(poly), m)))
             used.append(m)
             fans.append(np.stack([_barycentric(s2, t) for t in tris]))
             fan_area.append(ar)
@@ -327,18 +326,24 @@ def _mortar(xs, faces, normals, master_nodes, master_faces, master_normals):
             raise ValueError("master projections overlap on a slave face (their areas exceed it): a folded or "
                              "doubled master surface is not supported in this first stage")
         out.append((f, D, np.array(Ms), np.array(used), G0, W,
-                    tuple(np.concatenate(part) for part in zip(*corners)), np.concatenate(fans), np.concatenate(fan_area)))
+                    np.repeat(used, [len(fan) for fan in fans]), np.concatenate(fans), np.concatenate(fan_area)))
     return out
 
 
-def _corners(faces, normals, mfaces, pieces):
+def _corners(xs, faces, normals, master_nodes, mfaces, pieces):
     """The vertices of every clipped piece, over which the linearised gap of a pair is least: slave nodes (V, 3) with their
     shape functions, master nodes (V, 3) with theirs, and slave normals (V, 3)."""
     if not pieces:
         return np.zeros((0, 3), int), np.zeros((0, 3)), np.zeros((0, 3), int), np.zeros((0, 3)), np.zeros((0, 3))
-    face = np.concatenate([np.full(len(pc[6][0]), pc[0]) for pc in pieces])
-    phi, psi, master = (np.concatenate([pc[6][k] for pc in pieces]) for k in range(3))
-    return faces[face], phi, mfaces[master], psi, normals[face]
+    face = np.repeat([pc[0] for pc in pieces], [3*len(pc[6]) for pc in pieces])
+    master = mfaces[np.concatenate([pc[6] for pc in pieces]).repeat(3)]
+    phi = np.concatenate([pc[7] for pc in pieces]).reshape(-1, 3)
+    slave, normal = faces[face], normals[face]
+    # the master point on the slave normal through each vertex: m0 + a (m1 - m0) + b (m2 - m0) = x + g n
+    m = master_nodes[master]
+    matrix = np.stack([m[:, 1] - m[:, 0], m[:, 2] - m[:, 0], -normal], axis=2)
+    a, b, _ = np.linalg.solve(matrix, (np.einsum("vi,vid->vd", phi, xs[slave]) - m[:, 0])[:, :, None])[:, :, 0].T
+    return slave, phi, master, np.column_stack([1 - a - b, a, b]), normal
 
 
 def _least_gap(pr, systems, offsets, u, free, rigid):
@@ -431,7 +436,7 @@ def _pair(index, pair, bodies, systems):
     pieces = _mortar(systems[si]["p"], faces, normals, mnodes, mfaces, _normals(mnodes, mfaces))
     edges = systems[si]["p"][faces][:, [1, 2, 0]] - systems[si]["p"][faces]
     return dict(si=si, mi=mi, faces=faces, normals=normals, mfaces=mfaces, pieces=pieces,
-                corners=_corners(faces, normals, mfaces, pieces),
+                corners=_corners(systems[si]["p"], faces, normals, mnodes, mfaces, pieces),
                 shortest=float(np.linalg.norm(edges, axis=2).min()),
                 rigid=pair.master if mi is None else None)
 
