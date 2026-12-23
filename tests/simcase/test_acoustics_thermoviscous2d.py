@@ -386,6 +386,22 @@ def test_one_name_on_two_opposite_faces(model):
     assert one.boundary_means()["faces"][1][0] == pytest.approx(-1e-3, rel=1e-9)
 
 
+def test_a_side_named_through_a_selection_is_no_default_wall():
+    """'left' driven through a selection was used, and still reported as a rigid wall."""
+    def notes(selections, **entry):
+        tree = example("thermoviscous_slit", **entry)
+        tree["geometry"]["components"]["slit"]["selections"] = selections
+        tree["physics"]["sound"].pop("transmission", None)
+        doc = Document.from_dict(tree)
+        doc.validate()
+        return {d.path: str(d.message) for d in doc.diagnostics if d.code == "I-DEFAULT-BOUNDARY"}
+
+    inlet = {"inlet": {"boundary": "domain.left"}}
+    assert set(notes(inlet, prescribed_acoustic_pressure={"inlet": "1 Pa"})) == {"physics.sound.top"}
+    assert set(notes(inlet)) == {"physics.sound.top"}
+    assert set(notes(inlet, prescribed_acoustic_pressure={}, outward_normal_velocity={"top": "1 mm/s"})) == {"physics.sound.left"}
+
+
 def test_an_end_that_misses_its_input_is_reported(monkeypatch):
     """The corner corrections of the engine keep the shipped examples within 1 %; without the impedance end's, 'right' of
     a coarse slit is 2 to 3 % off and named."""
