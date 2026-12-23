@@ -99,6 +99,28 @@ def test_e1_one_cell_dissipates_the_fracture_energy(name, size, turn):
         assert balance(r) <= 1e-6
 
 
+@pytest.mark.parametrize("transverse, given", [(-199.8e6, 1309.2), (62.3e6, 277.4)])
+def test_maximum_stress_dissipates_the_mix_when_both_stresses_reach_their_strength(transverse, given):
+    """The two stored energies add: a cell under 2 E G / X^2 for each mode can be too large for both together. It is
+    refused, or its strengths are lowered until the crack costs the mix of the two energies and no more."""
+    stored = np.array([transverse ** 2 / 2 / 9.08e9, 92.3e6 ** 2 / 2 / 5.29e9])
+    mix = stored @ [given, 787.9] / stored.sum()
+    strain = np.array([[0.0, 0.5 * 92.3e6 / 5.29e9, 0.0], [0.5 * 92.3e6 / 5.29e9, transverse / 9.08e9, 0.0], [0.0] * 3])
+    kw = dict(criterion="maximum_stress", end_load_ratio=0.0, held={"all": ("uz", "rx", "ry")}, prescribed={
+        side: (lambda p: p @ strain, np.zeros_like) for side in ("left", "right", "bottom", "top")})
+    layers = [ply(0.0, poisson_ratio=0.0)]
+    for size, lowered in ((0.3e-3, 0), (0.58e-3, 2), (0.9e-3, 2)):    # 0.596 mm is the smallest limit of one mode
+        mesh = flat(1, 1, size, size)
+        if lowered:
+            with pytest.raises(ValueError, match="together with the .* stress allows 0.000389 m"):
+                solve(mesh, layers, **kw)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            r = solve(mesh, layers, oversized_facets="lower_strength", **kw)
+        assert r.lowered_facets == lowered and (r.size_ratio.max() > 1) == bool(lowered)
+        assert abs(r.dissipated_energy[-1] / (mix * size * T) - 1) <= 1e-5
+
+
 def test_m1_a_strip_dissipates_g_per_crack_area(monkeypatch):
     """12 mm wide, a middle row of 2 % less strength, pulled across the fibres until it is broken."""
     mesh, sized = flat(24, 9, 12e-3, 4.5e-3), cb._sized
@@ -161,7 +183,7 @@ def test_updates_equal_a_fresh_factorization():
 
 def test_first_damage_is_the_first_ply_failure():
     """Uniform stress, so that the mean over a triangle is the stress: the factor of solve_progressive_shell."""
-    mesh, layers = planar_shell_mesh(rectangle_mesh(2e-3, 2e-3, 5, 5)), [ply(a) for a in (0, 90, 90, 0)]
+    mesh, layers = planar_shell_mesh(rectangle_mesh(2e-3, 2e-3, 6, 6)), [ply(a) for a in (0, 90, 90, 0)]
     strain = np.array([[4e-3, 1e-3, 0.0], [1e-3, -1e-3, 0.0], [0.0, 0.0, 0.0]])
     kw = dict(temperature_change=-100.0, prescribed={side: (lambda p: p @ strain, np.zeros_like)
                                                      for side in ("left", "right", "bottom", "top")})
