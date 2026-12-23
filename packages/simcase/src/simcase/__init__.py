@@ -36,6 +36,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "export",
            "optimize", "OptimizationResult", "OptimizationError",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
+           "fit", "FitResult", "FitError",
            "run_points", "RunPointsError"]
 
 
@@ -132,6 +133,7 @@ def _import_runner() -> None:
     from .sweep import sweep_point, sweep_values
     from .optimization import OptimizationError, OptimizationResult, optimize
     from .uncertainty_analysis import UncertaintyError, UncertaintyResult, uncertainty, uncertainty_plan
+    from .parameter_fit import FitError, FitResult, fit
     from .points import RunPointsError, run_points
     names = dict(locals())
     globals().update({k: names[k] for k in __all__ if k != "__version__"})
