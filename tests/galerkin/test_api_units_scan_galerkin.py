@@ -88,6 +88,20 @@ def _steady_temperature_joule_heat_3d():
     return solve_steady_temperature_joule_heat_3d, kwargs
 
 
+def _thermoelectric_3d():
+    from galerkin.thermoelectric3d import solve_steady_thermoelectric_3d
+    _, kwargs = _steady_heat_3d()
+    kwargs.pop("heat_source_density")
+    return solve_steady_thermoelectric_3d, dict(kwargs, electrical_conductivity=2.0, seebeck_coefficient=1e-4,
+                                                prescribed_electric_potential={"x0": 0.0}, inward_current={"x1": 1.0},
+                                                initial_temperature=300.0, temperature_tolerance=1e-8)
+
+
+def _thermoelectric_error():
+    from galerkin.thermoelectric3d import ThermoelectricConvergenceError
+    return ThermoelectricConvergenceError, dict(reason="no steady state found", history=(), temperature=[300.0, 301.0])
+
+
 def _step_error():
     from galerkin.transient_heat import TransientHeatStepError
     return TransientHeatStepError, dict(time_index=1, time=0.5)
@@ -2021,6 +2035,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.transient_heat3d:transient_heat_3d_factorization_plan": _transient_heat_3d_plan,
                 "galerkin.transient_joule_heat3d:solve_transient_joule_heat_3d": _transient_joule_heat_3d,
                 "galerkin.steady_joule_heat3d:solve_steady_temperature_joule_heat_3d": _steady_temperature_joule_heat_3d,
+                "galerkin.thermoelectric3d:solve_steady_thermoelectric_3d": _thermoelectric_3d,
+                "galerkin.thermoelectric3d:ThermoelectricConvergenceError": _thermoelectric_error,
                 "galerkin.transient_heat:TransientHeatStepError": _step_error,
                 # L2 commit 7 emptied electric, joule_heating and temperature_joule_heating
                 "galerkin.electric:solve_steady_electric": _steady_electric,
