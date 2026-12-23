@@ -6,6 +6,7 @@
 // and V per surface node and |J| per surface triangle (joule-steady3d-run-v1); the Joule heat density
 // comes from a run the server holds (/surface?field=joule_power_density), and a run opened from a file
 // says "Recompute this run to show its Joule heat density." Pure functions; the view mounts them.
+import {recordKind} from './workspace-model3d-cells.mjs';
 import {terminalLabels} from './workspace-model3d-joule.mjs';
 import {QUANTITIES as STRESS_QUANTITIES} from './workspace-model3d-stress.mjs';
 import {QUANTITIES as STRUCTURE_QUANTITIES} from './workspace-model3d-structure.mjs';
@@ -22,7 +23,7 @@ const QUANTITIES_OF=Object.freeze({'joule-steady3d-run-v1':QUANTITIES,
  'mechanics-thermoelastic3d-run-v1':STRESS_QUANTITIES,   // S1 (workspace-model3d-stress.mjs draws its surfaces)
  'mechanics-elasticity3d-run-v1':STRUCTURE_QUANTITIES,'mechanics-modes3d-run-v1':MODES_QUANTITIES,   // E1, M1
  ...NONLINEAR_QUANTITIES});   // N1
-export const quantitiesOf=record=>QUANTITIES_OF[record?.result]||QUANTITIES.slice(0,1);
+export const quantitiesOf=record=>QUANTITIES_OF[recordKind(record?.result)]||QUANTITIES.slice(0,1);
 export const NO_JOULE_MAP='Recompute this run to show its Joule heat density.';
 const TRIANGLES=new Set(['current_density_magnitude','joule_power_density']);
 const sig=(v,n=6)=>Number(Number(v).toPrecision(n));
