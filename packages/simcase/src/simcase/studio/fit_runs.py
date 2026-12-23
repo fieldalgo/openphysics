@@ -30,8 +30,8 @@ terminates the child and nothing is kept. The child then draws the curve:
   converge, or when a parameter is not determined or not determined within its bounds; ``band_reason`` says which.
 
 The record is ``studio-fit-run-v1``: ``{result, run, kind, document, document_sha256, spec, csv_text, csv_sha256, fit,
-fitted_document, curve, seconds}``. ``fit`` is ``FitResult.as_dict()`` unchanged, ``fitted_document`` what
-``FitResult.save`` writes as ``model.json``; ``spec`` is the spec ``fit`` was given, its ``data.csv`` written as
+report, fitted_document, curve, seconds}``. ``fit`` is ``FitResult.as_dict()`` unchanged, ``report`` the text of
+``FitResult.report()``, ``fitted_document`` what ``FitResult.save`` writes as ``model.json``; ``spec`` is the spec ``fit`` was given, its ``data.csv`` written as
 ``"data.csv"``; ``csv_sha256`` is the SHA-256 of the CSV bytes as sent. At most ``RECORD_BYTES``; the last
 ``MAX_DONE`` finished and ``MAX_FAILED`` failed runs are kept.
 """
@@ -155,7 +155,8 @@ def read_csv(encoded) -> tuple[str, bytes]:
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
-        raise Refused(400, f"data.csv: the CSV is not UTF-8 text (byte {exc.start} is not UTF-8); save it as UTF-8",
+        raise Refused(400, f"data.csv: 'data.csv' is not UTF-8 text (byte {exc.start}: "
+                           f"{raw[exc.start:exc.start + 1]!r}); save the CSV file as UTF-8",
                       code="E-CONTRACT", path="data.csv") from None
     try:
         rows = sum(1 for _ in csv.DictReader(io.StringIO(text, newline="")))
@@ -502,7 +503,7 @@ def child(doc, spec, csv_text, conn) -> None:
             fitted = json.loads((folder / "out" / "model.json").read_text(encoding="utf-8"))
         nodes = spec.get("max_nodes", MAX_NODES)
         curve = curve_of(doc, full, result, recorded, lambda p: recording(p, nodes))
-        conn.send(("done", {"fit": result.as_dict(), "fitted_document": fitted, "curve": curve,
+        conn.send(("done", {"fit": result.as_dict(), "report": result.report(), "fitted_document": fitted, "curve": curve,
                             "seconds": time.monotonic() - start}))
     except DocumentError as exc:
         conn.send(("refused", _fit_refusal(exc).body()))
@@ -591,7 +592,7 @@ class FitRuns:
         spec = with_file(run.spec, "data.csv")
         out = {"result": RECORD, "run": run.id, "kind": kind_of(run.doc), "document": run.doc,
                "document_sha256": hashlib.sha256(text_of(run.doc).encode("utf-8")).hexdigest(), "spec": spec,
-               "csv_text": run.csv_text, "csv_sha256": run.csv_sha256, "fit": body["fit"],
+               "csv_text": run.csv_text, "csv_sha256": run.csv_sha256, "fit": body["fit"], "report": body["report"],
                "fitted_document": body["fitted_document"], "curve": body["curve"], "seconds": body["seconds"]}
         size = len(text_of(out))
         if size > RECORD_BYTES:

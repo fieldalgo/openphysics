@@ -155,6 +155,9 @@ function renderDetails(){
  if(corr)html+=`<h3>${esc(M.words('correlation'))}</h3><div class="table-wrap"><table data-fit-correlation><tr><th></th>${corr.map(c=>`<th>${esc(c.name)}</th>`).join('')}</tr>`+
   corr.map(row=>`<tr><th>${esc(row.name)}</th>${row.cells.map(c=>`<td class="num${c.strong?' strong':''}" title="${esc(c.title)}">${esc(c.text)}</td>`).join('')}</tr>`).join('')+`</table></div>`+
   ((r.fit.strongly_correlated??[]).length?`<p class="note">${esc(M.words('strongly_correlated'))}</p>`:'');
+ const good=M.goodnessLines(r),misfit=M.misfitOf(r);
+ if(good.length||misfit)html+=`<h3>${esc(M.words('goodness'))}</h3>`+good.map(l=>`<p data-fit-goodness>${esc(l)}</p>`).join('')+
+  (misfit?`<p class="misfit" data-fit-misfit>${esc(misfit)}</p>`:'');
  const ident=M.identifiabilityLines(r);
  if(ident.length)html+=`<h3>${esc(M.words('identifiability'))}</h3>`+ident.map(l=>`<p data-fit-identifiability>${esc(l)}</p>`).join('');
  html+=M.summaryLines(r).map(l=>`<p class="note" data-fit-summary>${esc(l)}</p>`).join('');
