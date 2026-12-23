@@ -359,6 +359,7 @@ def solve_laminated_plate(mesh, *, layers, shear_correction_factor=5.0 / 6.0, ga
         if any(contains_live(v) for v in inner):
             raise TypeError(f"{name}: solve_laminated_plate takes NumPy or Python numbers (no JAX or PyTorch values)")
     a_mat, b_mat, d_mat, s_mat, h, (n0, m0, ng, mg) = laminate_section(layers, shear_correction_factor)
+    _laminate_common.require_expansion(layers, temperature_change, temperature_gradient)
     geo = PlateGeometry(mesh)
     n, np2, ntri = len(geo.nodes), geo.n_p2, len(geo.tri)
 
