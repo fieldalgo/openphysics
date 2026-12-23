@@ -300,3 +300,7 @@ from .mechanics_dynamics3d_examples import (FATIGUE_POWER_CYCLE, RANDOM_VIBRATIO
 EXAMPLES.update(response_spectrum_cantilever=RESPONSE_SPECTRUM_CANTILEVER,
                 random_vibration_cantilever=RANDOM_VIBRATION_CANTILEVER,
                 fatigue_power_cycle=FATIGUE_POWER_CYCLE)
+from .homogenization_examples import (HOMOGENIZATION_FIBER_COMPOSITE, HOMOGENIZATION_LAYER_STACK,
+                                      HOMOGENIZATION_VIA_SHEET)
+EXAMPLES.update(homogenization_fiber_composite=HOMOGENIZATION_FIBER_COMPOSITE,
+                homogenization_via_sheet=HOMOGENIZATION_VIA_SHEET, homogenization_layer_stack=HOMOGENIZATION_LAYER_STACK)
