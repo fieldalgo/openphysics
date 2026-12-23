@@ -382,3 +382,46 @@ def test_heat_flux_of_a_linear_field_is_minus_k_grad_t():
                                 volumetric_latent_heat=0.0, solidus_temperature=200.0, liquidus_temperature=200.0,
                                 time=[0.0, 1e-9], initial_temperature=initial, prescribed_temperature={})
     assert np.allclose(r.heat_flux[0], [-4.0, -6.0], rtol=0, atol=1e-12)
+
+
+# ---- boundary edges, validated as transient heat validates them (review finding 3) -----------------------------
+
+def _with_tags(mesh, **tags):
+    edges = dict(mesh.boundary_edges)
+    edges.update({k: np.asarray(v, dtype=int) for k, v in tags.items()})
+    return Mesh(mesh.nodes, mesh.triangles, mesh.boundary, edges)
+
+
+def _flux_run(mesh, flux, **extra):
+    return solve_phase_change_heat(
+        mesh, thermal_conductivity=1.0, volumetric_heat_capacity=1.0, volumetric_latent_heat=0.0,
+        solidus_temperature=0.0, liquidus_temperature=0.0, time=np.array([0.0, 1.0]),
+        initial_temperature=np.full(mesh.num_nodes, 10.0), prescribed_temperature={}, inward_heat_flux=flux, **extra)
+
+
+def test_overlapping_flux_tags_are_refused_not_counted_twice():
+    """Two tags holding the same edge once doubled the heat that edge let in (1 J/m became 2 J/m)."""
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    once = _flux_run(mesh, {"left": 1.0})
+    assert abs(float(once.stored_heat_per_depth[-1] - once.stored_heat_per_depth[0]) - 1.0) <= 1e-12
+    twin = _with_tags(mesh, wall=mesh.boundary_edges["left"])
+    with pytest.raises(ValueError, match="duplicate inward_heat_flux edge"):
+        _flux_run(twin, {"left": 1.0, "wall": 1.0})
+
+
+def test_a_repeated_or_reversed_edge_in_one_tag_is_refused():
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    left = np.asarray(mesh.boundary_edges["left"])
+    for tag in (np.vstack([left, left[:1]]), np.vstack([left, left[:1, ::-1]])):
+        with pytest.raises(ValueError, match="duplicate inward_heat_flux edge"):
+            _flux_run(_with_tags(mesh, wall=tag), {"wall": 1.0})
+
+
+def test_an_interior_edge_is_refused():
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    inner = np.array([[1, 4]])                       # nodes 1 (bottom middle) and 4 (centre): two triangles share it
+    assert sorted(mesh.triangles[np.isin(mesh.triangles, [1, 4]).sum(axis=1) == 2].tolist()).__len__() == 2
+    with pytest.raises(ValueError, match="exactly one incident triangle"):
+        _flux_run(_with_tags(mesh, inner=inner), {"inner": 1.0})
+    with pytest.raises(ValueError, match="exactly one incident triangle"):
+        _flux_run(_with_tags(mesh, inner=inner), None, convection={"inner": (1.0, 0.0)})
