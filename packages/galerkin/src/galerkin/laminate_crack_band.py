@@ -417,6 +417,7 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
                           gauge_pressure=gauge_pressure, traction=traction, force=force,
                           temperature_change=temperature_change, temperature_gradient=temperature_gradient, held=held,
                           prescribed=prescribed, held_vertices=held_vertices, caller="solve_crack_band_shell")
+    _laminate_common.require_expansion(layers, temperature_change, temperature_gradient)
     plies = _Plies(layers, correction)
     energy = _table(energies, [f.name for f in fields(PlyFractureEnergy)])
     length = _band_lengths(shell, plies.theta)

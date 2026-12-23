@@ -37,7 +37,7 @@ z의 응력은 Q̄ (ε⁰ − z κ − α ΔT(z))이고, 층 축으로 돌려 `[
 줍니다. N과 M이 만든 `mechanical_stress`와 N = M = 0에서 온도가 만든 `thermal_stress`를 따로 두며, `stress`는 둘의 합입니다.
 
 `temperature_change`는 응력이 없는 온도(보통 경화 온도)부터 잽니다. 따라서 식은 뒤에는 **음수**입니다.
-`linear_expansion_coefficient`가 없는 층은 팽창하지 않는 것으로 보고 경고를 냅니다.
+이때 모든 층에 `linear_expansion_coefficient`가 있어야 하며, 팽창하지 않는 층에는 0을 주십시오.
 
 `recover_ply_stresses`에는 층, 온도, 쉘의 축을 다시 줍니다. 함수는 이 값을 확인합니다. 결과의 변형률과 곡률에서 합력이 1e-8
 이내로 다시 나오지 않으면 거절합니다. 솔버에 callable로 준 온도는 무게중심에서의 값으로 줍니다.
