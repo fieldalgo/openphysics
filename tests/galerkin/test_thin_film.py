@@ -636,6 +636,25 @@ def test_g16_refusals(call, words):
         call()
 
 
+def test_balance_residual_of_a_film_with_one_open_edge():
+    """Nothing flows through the edge; the residual is rounding over the flow inside, not over that rounding."""
+    mesh = grid(np.linspace(0, 1, 17), [0.0, 0.1])
+    gap = lambda p: 1e-3 * (2 - p[:, 0])
+    wall = {"lower": (1.0, 0.0)}
+    r = tf.solve_liquid_film(mesh, gap=gap, dynamic_viscosity=1e-6, wall_velocity=wall, prescribed_pressure={"left": 0.0}, cavitation="none")
+    assert r.pressure.max() > 0 and abs(r.balance_residual) < 1e-12
+    g = tf.solve_gas_film(mesh, gap=gap, dynamic_viscosity=1e-6, absolute_pressure=1.0, wall_velocity=wall, prescribed_pressure={"left": 1.0})
+    assert g.pressure.max() > 1 and abs(g.balance_residual) < 1e-9
+
+
+def test_a_film_fraction_above_the_cavitation_pressure_is_refused():
+    def run(fraction):
+        return slider(8, "mass-conserving", prescribed_pressure={"left": 0.5, "right": 0.0}, prescribed_film_fraction={"left": fraction})[1]
+    with pytest.raises(ValueError, match="full there"):
+        run(0.5)
+    assert run(1.0).force > 0
+
+
 def two_pads(**tags):
     """Two separate wedges; the edge tags of the second end in 2."""
     a = grid(np.linspace(0, 1, 9), [0.0, 0.1])
