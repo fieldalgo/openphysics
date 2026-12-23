@@ -20,7 +20,7 @@ def test_every_solve_warns_once_with_the_friction_error_and_the_page():
     ours = [w for w in caught if w.category is RansExperimentalWarning]
     assert len(ours) == 1
     text = str(ours[0].message)
-    assert "13 to 17 %" in text and "skin friction" in text and "docs/packages/galerkin/rans.md#validation" in text
+    assert "13 to 17 %" in text and "2.6 to 6.6 %" in text and "skin friction" in text and "docs/packages/galerkin/rans.md#validation" in text
     assert ours[0].filename == __file__ or ours[0].filename.endswith("rans_cases.py")    # points at the caller
     assert result.iteration_count >= 0
 

@@ -76,7 +76,9 @@ class RansExperimentalWarning(UserWarning):
 
 
 EXPERIMENTAL_NOTE = ("galerkin.rans is experimental: on the turbulent flat plate the skin friction is 13 to 17 % above "
-                     "the Coles-Fernholz correlation and not grid-converged within the registered 2 %; use it for "
+                     "the Coles-Fernholz correlation at the registered momentum-thickness Reynolds number (2.6 to "
+                     "6.6 % with the momentum thickness integrated only to the edge of the layer, post hoc) and not "
+                     "grid-converged within the registered 2 %; use it for "
                      "verification and method development, not for engineering results "
                      "(docs/packages/galerkin/rans.md#validation)")
 
