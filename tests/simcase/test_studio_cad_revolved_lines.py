@@ -10,6 +10,7 @@ The tests need the pinned CAD worker (OPENPHYSICS_CAD_WORKER); without it they a
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -84,6 +85,35 @@ def test_a_part_of_revolved_lines_is_read_as_what_it_is(worker, shape, profile):
     body = check(imported(worker, text, solid, surfaces="analytic"), made, kinds, reading(len(kinds)))
     # the faces keep their names
     assert sorted(f["reference"] for f in body["face_table"]) == sorted(f"body2/import1/face/{f}" for f in made["faces"])
+
+
+def test_solids_of_one_file_imported_together_are_those_imported_alone(worker):
+    """A replay converts the file once for all its imports: each body's entry, with what was converted, is the one a
+    document of that import alone gives. A cone, a cylinder, and a solid the file writes analytic already."""
+    parts, last = [], 0
+    for text, _ in (frustum(), frustum(r1=5.0, z0=20.0), frustum(z0=40.0, side="analytic", ends="analytic")):
+        start = text.index("DATA;") + len("DATA;")
+        end = text.index("ENDSEC;", start)
+        parts.append(re.sub(r"#(\d+)", lambda m: f"#{int(m[1]) + last}", text[start:end]))
+        last += max(int(n) for n in re.findall(r"#(\d+)", text[start:end]))
+    text = text[:start] + "".join(parts) + text[end:]
+    solids = ask(worker, dict(protocol=8, text=text), "--step-list")["solids"]
+    commands = [dict(op="import", id=f"import{k}", file="file1", body=f"body{k}", item=s["item"], occurrence=s["occurrence"],
+                     surfaces="analytic") for k, s in enumerate(solids)]
+    sha256, size = cad_replay.text_digest(text)
+
+    def bodies(chosen):
+        doc = dict(format="openphysics-cad", version=16, name="part", unit="mm", next_id=3, workplanes=[], materials=[],
+                   files=[dict(id="file1", name="part", sha256=sha256, bytes=size, text=text)], bodies=[], interfaces=[],
+                   conditions=[], studies=[], commands=chosen)
+        reply = ask(worker, doc)
+        assert reply["ok"], reply
+        return reply["bodies"]
+
+    together = bodies(commands)
+    assert [b["import"]["surfaces"] for b in together] == [reading(3), reading(3), reading(0)]
+    for command, entry in zip(commands, together):
+        assert bodies([command]) == [entry]
 
 
 @pytest.mark.parametrize("profile", PROFILES)
