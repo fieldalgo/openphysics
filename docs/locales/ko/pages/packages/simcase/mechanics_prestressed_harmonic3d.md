@@ -71,11 +71,11 @@ result.static_displacement              # (N, 3), m: 100 MPa에서의 정적 해
 | `materials.<m>` | [`mechanics.prestressed_modes3d`](mechanics_prestressed_modes3d.md#키)와 같음 |
 | `physics.<name>.supports`, `.prescribed_displacement` | 거기와 같음: 진동하는 물체를 면 전체로, 성분별로 잡는 것 |
 | `physics.<name>.prestress_supports`, `.prestress_displacement` | 거기와 같음: 정적 풀이에서 대신 잡는 것 |
-| `physics.<name>.element_order` | 필수: 기본값 없는 `1`이나 `2` |
+| `physics.<name>.element_order` | 필수: 기본값 없는 `1`이나 `2`. 선형 사면체는 굽힘에서 잠기므로 가늘거나 얇은 부품에는 `2`를 쓸 것 |
 | `physics.<name>.frequency` | 필수: 0 이상의 서로 다른 값 1–100개 |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s), 없으면 감쇠 없음 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s), 없으면 감쇠 없음 |
-| `physics.<name>.accept` | `{"W-PRESTRESS-UNSTABLE": "이유"}`나 `W-PRESTRESS-SUPPORT-RELEASED`: 경고를 인정함 |
+| `physics.<name>.accept` | `{"W-PRESTRESS-UNSTABLE": "이유"}`나 `W-PRESTRESS-SUPPORT-RELEASED`: 경고를 인정함. [굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고) `W-P1-LOCKING`과 `W-P2-THIN-PLATE`도 같음 |
 | `mesh.element_size` | 필수 |
 
 **감쇠.** α와 β는 Rayleigh 계수입니다. α만으로 진동수 f에서 감쇠비 ζ를 주려면 α = 4πfζ입니다. 1322.5 Hz의 0.5 %는
@@ -83,9 +83,13 @@ result.static_displacement              # (N, 3), m: 100 MPa에서의 정적 해
 때문입니다. 요약의 `damping_note`에도 적습니다. β를 접선 강성 전체에 곱하는 프로그램은 같은 β에서 다른 감쇠를 냅니다.
 `modal_damping_ratio`는 거부합니다. 이 유형은 모드 없이 풉니다.
 
-**두 경고**는 [모드 문서](mechanics_prestressed_modes3d.md#키)의 것과 뜻이 같습니다. `W-PRESTRESS-UNSTABLE`은 정적 하중이
+**예응력의 두 경고**는 [모드 문서](mechanics_prestressed_modes3d.md#키)의 것과 뜻이 같습니다. `W-PRESTRESS-UNSTABLE`은 정적 하중이
 정적 지지만으로는 물체를 이미 좌굴시켜 응답이 실제 상태의 값이 아니라는 뜻이고, `W-PRESTRESS-SUPPORT-RELEASED`는 정적
 풀이가 진동에는 없는 것을 잡는다는 뜻입니다. `--strict`에서는 인정하지 않은 경고의 종료 코드가 3입니다.
+
+**가늘거나 얇은 물체를 선형 사면체로 풀면** 너무 뻣뻣해져 공진이 자리를 옮깁니다. 위 예제의 `element_order`를 1로 바꾸면
+1300 Hz의 진폭이 6.93e-5 m가 아니라 3.38e-6 m로 나옵니다. 풀기 전에 `W-P1-LOCKING`을 내며, `element_order: 2`에서는 얇은 판에
+비해 긴 요소에 `W-P2-THIN-PLATE`를 냅니다.
 
 푼 뒤에 거부하는 것(`E-DOMAIN`)은 둘입니다. 좌굴 하중 이상의 정적 하중은 `physics.<name>.static_load`에서, 감쇠가 없고
 계가 수치적으로 특이한 진동수는 `physics.<name>.frequency`에서 거부합니다. 감쇠가 작은 공진 가까이에서는 응답이 크지만
