@@ -50,6 +50,7 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 | `type` | `thermal.transient_buoyant2d` |
 | `initial_temperature` | 필수, 기본값 없음. 온도 하나(`"293.15 K"`); [`thermal.transient2d`](thermal_transient2d.md)의 affine 객체(`{"type": "affine", "reference_temperature": ..., "temperature_gradient": {"unit": "K/m", "values": [gx, gy]}}`, 구성 요소의 왼쪽 아래 모서리에서); 또는 `{영역: K}`, 메시의 영역마다 값 하나로 모든 영역을 주며 여러 영역이 공유하는 절점은 그 값들의 평균. 속도는 정지 상태에서 시작 |
 | `prescribed_temperature.<tag>` | 정상 상태 종류와 같거나, study 시각마다 값 하나인 태그 배열 `{"unit": "K", "values": [...]}`로 시각 사이에서는 시간에 선형. 첫 값은 그 경계의 초기 온도와 상대 1e-12까지 같아야 함(자유도 하나의 두 온도에 대한 엔진의 규칙); 상수는 초기 온도와 달라도 됨(시작에서의 계단) |
+| `inward_heat_flux`, `convection` | 정상 상태 종류와 같지만 지정 온도나 양의 대류 기준이 필요 없습니다: 모든 변이 열유속이거나 단열인 영역도 시간 속에서는 잘 정의되며, 그 수준은 초기 온도와 저장된 열이 정합니다(벽으로 데우는 밀폐 상자: 넣은 열이 저장된 열과 8 × 8, 12걸음에서 5.6e-5까지 같음). 정상 상태 종류는 계속 거부합니다 |
 | `heat_source_density` | 정상 상태 종류와 같거나, study 시각마다 값 하나인 W/m³ 태그 배열로 시각 사이에서는 시간에 선형 |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`: 시각 둘 이상, 엄격히 증가하며 엔진의 규칙으로 균일한 간격(걸음이 상대 1e-12까지 같거나 시각의 반올림 안: 4 eps max\|t\|와 걸음의 1e-9) |
 | `results.output_times` | 선택, 시각의 태그 배열이며 저마다 study 시각(걸음의 1e-9까지); 다른 시각은 가장 가까운 study 시각을 알리며 거부. 기본값: 처음과 마지막. 장은 이 시각에서만 저장 |

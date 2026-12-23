@@ -736,6 +736,41 @@ def test_kind_a_stopped_step_names_the_side_where_fluid_enters_without_a_tempera
     assert "smaller step" in str(error)
 
 
+# ---------------------------------------------------------------------------------------------- a sealed box
+
+#: the wall flux into the sealed cavity, W/m^2
+SEALED_FLUX = 50.0
+
+
+def test_kind_a_sealed_box_heated_through_a_wall_stores_the_heat_put_in():
+    # no prescribed temperature and no convection: the left wall takes SEALED_FLUX, the other walls are insulated.
+    # In time this is well posed (the stored heat sets the level), so the kind takes it; the steady kind refuses it
+    # (no anchor). The heat stored over the run is the heat put in, within the engine's heat balance level
+    # HEAT_DEFECT (1e-3; measured 5.6e-5 here, relative_heat_defect at most 1.9e-4), on 8 x 8 (2.5 mm): on 4 x 4
+    # the divergence defect alone is 1.9e-3 and warned
+    from galerkin.transient_buoyant_flow import HEAT_DEFECT
+    tree = with_(with_(small(), "mesh.element_size", "2.5 mm"), "physics.convection.prescribed_temperature", None)
+    tree["physics"]["convection"]["inward_heat_flux"] = {"left": f"{SEALED_FLUX} W/m^2"}
+    result = run(tree)
+    summary = result.summary()
+    series = summary["series"]
+    stored, times = series["stored_heat_per_depth"]["values"], series["time"]["values"]
+    height = 0.02                                       # the cavity's left wall, m
+    put_in = SEALED_FLUX * height * (times[-1] - times[0])
+    imbalance = abs((stored[-1] - stored[0]) - put_in) / put_in
+    print(f"sealed box: stored {stored[-1] - stored[0]:.6g} J/m against {put_in:.6g} put in ({imbalance:.1e}); "
+          f"largest relative heat defect {summary['largest_relative_heat_defect']['value']:.1e}")
+    assert result.complete and imbalance <= HEAT_DEFECT
+    assert summary["largest_relative_heat_defect"]["value"] <= HEAT_DEFECT
+    assert "W-HEAT-DEFECT" not in summary["warnings"]
+    sealed_steady = copy.deepcopy(examples.EXAMPLES["buoyant_cavity"])
+    physics = sealed_steady["physics"][next(iter(sealed_steady["physics"]))]
+    physics.pop("prescribed_temperature")
+    physics["inward_heat_flux"] = {"left": f"{SEALED_FLUX} W/m^2"}
+    error = refusal(sealed_steady)
+    assert error.code == "E-KEY-MISSING" and "positive-convection anchor" in str(error), str(error)
+
+
 # ---------------------------------------------------------------------------------------------- U13 solids store heat
 
 #: the layers along x (m, W/(m K), J/(m^3 K)): solid a (its heat capacity given), solid b (mass_density times
