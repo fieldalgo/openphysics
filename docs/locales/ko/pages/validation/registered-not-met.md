@@ -2602,8 +2602,8 @@
 ### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
 
 - **항목** ([검증](../packages/simcase/em_electrostatic_actuation2d.md#검증)): 확인: D4, g = H 층, 폭 4 g, 요소 8층 이상: 쓸 수 있는 한계/전압 최댓값; 등록 기준: 0.872 ± 0.01; 측정: 8층(절점 1099개)에서 0.851; 판정: **등록, 미충족**
-  - **원인:** "불규칙한 메시의 표면 절점 몇 개에 몰린 모드가 원인으로 보입니다."
-  - **다음 조치:** "잔물결에 대한 메시 요건이나 오차 추정"
+  - **원인:** "메시 위의 임계 운동은 요소만큼 짧고, 거기서는 전기장이 풀리지 않습니다."
+  - **다음 조치:** "요소 크기의 운동에 기대지 않는 한계"
   - **영향:** 정전 구동 문서(`em.electrostatic_actuation2d`): 확립되지 않음: "쓸 수 있는 한계/전압 최댓값"
 
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
