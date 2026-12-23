@@ -23,7 +23,7 @@ is refused at the type row in named words: it stays Python and the command line.
 
 ``bound`` refuses, after meshing and before the solve, unknowns × frequencies above MAX_UNKNOWN_FREQUENCIES, and a
 record that does not fit even with one frequency's fields; with fewer frequencies kept than solved, the fields are
-kept at evenly spaced frequencies. ``check_extra`` estimates the triangles (4 A / h²) and the time (a fit of runs on
+kept at evenly spaced frequencies (``steps.fields_at``) and the values, boundary rows and balance at every one. ``check_extra`` estimates the triangles (4 A / h²) and the time (a fit of runs on
 one machine), and the page asks before a run estimated over 30 s.
 """
 from __future__ import annotations
@@ -345,8 +345,9 @@ def record(result) -> dict:
     rows_by_frequency = s["frequencies"]
     transmission_warning = "; ".join(d["message"] for d in s.get("diagnostics") or [] if d["code"] == "W-TRANSMISSION-END")
     mesh_text = f"{s['mesh']['nodes']} nodes, {s['mesh']['triangles']} triangles, {n + len(edges)} P2 unknowns"
-    values = [_values(rows_by_frequency[k], s, entry, axisymmetric, mesh_text, transmission_warning) for k in kept]
-    rows = [_rows(rows_by_frequency[k], entry) for k in kept]
+    # the rows are small: values, boundary rows and balance at every frequency; the fields at the kept ones only
+    values = [_values(rows_by_frequency[k], s, entry, axisymmetric, mesh_text, transmission_warning) for k in range(count)]
+    rows = [_rows(rows_by_frequency[k], entry) for k in range(count)]
     balances = [_balance(rows_by_frequency[k], axisymmetric) for k in range(count)]
     columns = [{"key": "condition", "title": "condition", "unit": ""},
                {"key": "p_re", "title": "mean p, re", "unit": "Pa"}, {"key": "p_im", "title": "mean p, im", "unit": "Pa"},
@@ -373,9 +374,9 @@ def record(result) -> dict:
             "fields": fields, "default_field": "acoustic_pressure_magnitude", "vector": None,
             "values": values[-1], "boundary": {"columns": columns, "rows": rows[-1], "depth": None, "note": note},
             "balance": balances[kept[-1]],
-            "frequency": {"values": [f[k] for k in kept], "unit": "Hz", "of": count},
-            "steps": {"fields": steps_fields, "boundary_rows": rows, "values": values,
-                      "balance": [balances[k] for k in kept]},
+            "frequency": {"values": f, "unit": "Hz"},
+            "steps": {"fields": steps_fields, "boundary_rows": rows, "values": values, "balance": balances,
+                      **({"fields_at": kept} if len(kept) < count else {})},
             "history": {"form": "spectrum", "title": "Over frequency, at every solved frequency",
                         "x": {"values": f, "unit": "Hz"}, "series": series} if series else None,
             "warnings": _warnings(s, f"physics.{name}", list(zip(balances, f)))}
