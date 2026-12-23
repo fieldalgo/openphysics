@@ -25,7 +25,7 @@
 //  F11 member    a member removed with its member loads, the page saying what went and what stays; Undo gives the same
 //                document back byte for byte and Redo removes it again; the other models' Undo is not touched.
 //  F12 undo      an optical width edited, then each page without edits: Undo is off, Ctrl+Z changes nothing, and the
-//                width is as edited when the optical model is shown again. A frame under the Library is not undone either.
+//                width is as edited when the optical model is shown again. No model under the Library is undone.
 //  F13 late      a unit switch whose answer is held back while a value is edited, and while another frame is opened,
 //                writes nothing; edits that no file holds are asked about; the project's save dialog names the frame.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
@@ -304,6 +304,8 @@ async function undo(browser) {
     await library(page, 'optical'); steps[card].push(await width());
   }
   steps.back = !(await undoOff(page));
+  await library(page); steps.optical = [await undoOff(page)]; await pressUndo(page); await library(page, 'optical'); steps.optical.push(await width());
+  await pressUndo(page); steps.optical.push(await width()); await page.click('#redo-edit'); await page.waitForTimeout(300); steps.optical.push(await width());
   await library(page, 'frames'); steps.frame = await undoOff(page);
   await page.click('[data-frame-select="members"]'); await page.waitForTimeout(300);
   await page.click('[data-frame-remove="member"][data-name="left"]'); await page.waitForTimeout(700); steps.frameEdited = !(await undoOff(page));
@@ -313,7 +315,7 @@ async function undo(browser) {
   await page.evaluate(() => document.querySelector('#menu-save').click()); await page.waitForTimeout(500);
   steps.left = await page.$eval('#save-name-left', e => (e.hidden ? '' : e.textContent)); await page.click('#save-name-cancel');
   record('F12 undo', steps.edited === '640' && steps.before !== '640' && steps.on && pages.every(c => steps[c][0] === true && steps[c][1] === '640') &&
-    steps.back && steps.frame && steps.frameEdited && steps.covered && steps.stillRemoved && /not in this file/.test(steps.left) && !errors.length, {...steps, errors});
+    steps.back && JSON.stringify(steps.optical) === '[true,"640","500","640"]' && steps.frame && steps.frameEdited && steps.covered && steps.stillRemoved && /not in this file/.test(steps.left) && !errors.length, {...steps, errors});
   await page.close();
 }
 
