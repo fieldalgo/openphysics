@@ -126,17 +126,60 @@ def estimate(kind: str, tetrahedra: int, solver: str = "direct") -> dict:
             "note": "estimate from runs measured on one machine"}
 
 
-def fitting_size(doc, tetrahedra: int, bound: int = MAX_TETRAHEDRA) -> str:
-    """The element size that would bring the mesh under the bound (tetrahedra scale as h⁻³), in the document's own
-    unit; a suggestion, since the mesher rounds its divisions."""
+#: the search for an element size that fits: at most this many meshes, and this many seconds of meshing in all
+FIT_TRIES, FIT_SECONDS = 8, 30.0
+
+
+def _text(value: float, unit: str) -> str:
+    return f"{float(f'{value:.2g}'):g} {unit}".strip()
+
+
+def _tetrahedra_at(doc: dict, size: str) -> int:
+    """The tetrahedra after the corner split of the document meshed at ``size``, as the run would mesh and count it
+    (``simcase.build_thermal3d_mesh`` for the document's one component, ``simcase.check_flow3d``)."""
+    d = copy.deepcopy(doc)
+    d.setdefault("mesh", {})["element_size"] = size
+    built = simcase.build_thermal3d_mesh(d, None)
+    mesh = simcase.mesh3d_from_arrays(simcase.mesh3d_to_arrays(built, d, None), d, None)
+    return int(simcase.check_flow3d(Document.from_dict(copy.deepcopy(d)), mesh)["tetrahedra"])
+
+
+def fitting_size(doc, tetrahedra: int, bound: int = MAX_TETRAHEDRA, *, count=None, clock=None) -> tuple[str, int] | None:
+    """An element size whose mesh passes the bound (the solver's ``max_tetrahedra``), in the document's own unit, with its tetrahedra: ``(size,
+    tetrahedra)``, or None when none was found. Every candidate is meshed and counted (``count(size)``, by default as
+    the run meshes); the first guess scales the size as h⁻³ to 0.9 of the bound, and a candidate still over the bound
+    is scaled again from its own count (by at least 5 %), since the mesher rounds its divisions and a thin part
+    scales otherwise. At most ``FIT_TRIES`` meshes and ``FIT_SECONDS`` of meshing; a document of several components
+    is not searched (the run's component is the shell's)."""
+    import time
+    clock = clock or time.monotonic
     size = str((doc.get("mesh") or {}).get("element_size", ""))
     number, _, unit = size.partition(" ")
     try:
         value = float(number)
     except ValueError:
-        return ""
-    scaled = value * (tetrahedra / (0.9 * bound)) ** (1 / 3)
-    return f"{float(f'{scaled:.2g}'):g} {unit}".strip()
+        return None
+    if count is None:
+        components = ((doc.get("geometry") or {}).get("components") or {})
+        if len(components) != 1:
+            return None
+        count = lambda text: _tetrahedra_at(doc, text)  # noqa: E731
+    start, seen = clock(), tetrahedra
+    for _ in range(FIT_TRIES):
+        scaled = value * max(1.05, (seen / (0.9 * bound)) ** (1 / 3))
+        text = _text(scaled, unit)
+        if float(text.split(" ")[0]) <= value:          # the rounding gave the size back: the next one up
+            text = _text(value * 1.1, unit)
+        value = float(text.split(" ")[0])
+        try:
+            seen = count(text)
+        except (DocumentError, ValueError):
+            return None
+        if seen <= bound:
+            return text, seen
+        if clock() - start > FIT_SECONDS:
+            return None
+    return None
 
 
 def solve_check(doc: dict, mesh) -> tuple[str | None, dict | None]:
@@ -148,8 +191,11 @@ def solve_check(doc: dict, mesh) -> tuple[str | None, dict | None]:
     except ValueError as exc:
         return f"physics: {exc}.", None
     if tets > bound:
+        fit = fitting_size(doc, tets, bound)
+        larger = (f"A mesh.element_size of {fit[0]} fits ({fit[1]:,} tetrahedra, meshed and counted)" if fit is not None
+                  else "A larger mesh.element_size fits (none was found that Studio could mesh and count here)")
         return (f"mesh.element_size: the mesh has {tets:,} tetrahedra after the corner split; Studio solves 3D flow on "
-                f"at most {bound:,}. A larger mesh.element_size (about {fitting_size(doc, tets, bound)}) fits. The "
+                f"at most {bound:,}. {larger}. The "
                 "Python API (simcase.run, simcase.solve_flow3d) and the command line have no such bound: the document "
                 f"as it is runs there, up to the engine's own limit ({counts['unknowns']:,} of its 300,000 unknowns "
                 "here)."), None
