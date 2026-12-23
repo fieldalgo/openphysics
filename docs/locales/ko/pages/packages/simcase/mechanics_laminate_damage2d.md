@@ -69,7 +69,7 @@ r.solved                              # galerkin의 CrackBandFailure
 | `prescribed_displacement` | `{side: [x, y]}`: 움직이는 **한** 변과 하중 배수 1에서의 변위 |
 | `held` | `{side: ["x"], ["y"] 또는 ["x", "y"]}`: 움직이지 않는 변 |
 | `symmetry` | x나 y와 나란하고 부품이 대칭인 변 |
-| `temperature_change` | 균일하며, 변이 움직이는 동안 고정. 경화 뒤 식었으면 음수 |
+| `temperature_change` | 균일하며, 변이 움직이는 동안 고정. 경화 뒤 식었으면 음수. 이때 층 재료마다 `linear_expansion_coefficient`가 있어야 함 |
 | `oversized_facets` | `"refuse"`(기본값) 또는 `"lower_strength"`: [크기 한계](#요소-크기)를 넘는 삼각형의 강도를 낮춤 |
 | `load_factor_window`, `end_load_ratio`, `step_limit` | [엔진](../galerkin/laminate_crack_band.md#결과-읽기)과 같음. 기본값 0, 0.5, 10,000 |
 
@@ -162,7 +162,7 @@ r.solved                              # galerkin의 CrackBandFailure
 | D3 | 균일하게 늘인 판의 힘, ν₁₂ = 0인 [0]과 [30/−30]s, 냉각 있음과 없음, Σ t Q̄ (ε − α ΔT)와 비교 | 1e-9 | 충족 |
 | D4 | m와 Pa로 쓴 띠와 mm, MPa, kJ/m²로 쓴 띠 | 1e-9, 같은 사건 | 충족 |
 | D5 | 하나로 푼 층과 따로 푼 층 | 1e-9, 같은 사건 | 충족 |
-| D6 | 거절 | 29가지, 코드와 경로 | 충족 |
+| D6 | 거절 | 31가지, 코드와 경로 | 충족 |
 | D7 | 거절이 알려 준 `element_size`를 문서에 넣음 | 윤곽 셋에서 받아들임 | 충족 |
 | D8 | 모든 경고와 문서가 모르는 종류의 경고 하나가 요약, 기록, 출력에 있음 | 있음 | 충족 |
 | D9 | `symmetry`를 쓴 절반과 전체 시편: 첫 손상 때의 힘, 메시 다섯 | 2 % | **registered, not met: −7~+6 %** |

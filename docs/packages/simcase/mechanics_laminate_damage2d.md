@@ -71,7 +71,7 @@ r.solved                              # galerkin's CrackBandFailure
 | `prescribed_displacement` | `{side: [x, y]}`: the **one** side that moves, and by how much at load factor 1 |
 | `held` | `{side: ["x"], ["y"] or ["x", "y"]}`: sides that stay |
 | `symmetry` | sides along x or y in which the part is mirrored |
-| `temperature_change` | uniform, held while the side moves; negative after cooling from the cure |
+| `temperature_change` | uniform, held while the side moves; negative after cooling from the cure. Every ply material then needs its `linear_expansion_coefficient` |
 | `oversized_facets` | `"refuse"` (default), or `"lower_strength"`: lower the strengths of triangles above the [size limit](#element-size) |
 | `load_factor_window`, `end_load_ratio`, `step_limit` | as in the [engine](../galerkin/laminate_crack_band.md#reading-the-result); defaults 0, 0.5 and 10,000 |
 
@@ -170,7 +170,7 @@ asserted. Tests: `tests/simcase/test_mechanics_laminate_damage2d.py`.
 | D3 | force of a uniformly strained sheet, [0] with ν₁₂ = 0 and [30/−30]s, with and without cooling, against Σ t Q̄ (ε − α ΔT) | 1e-9 | met |
 | D4 | the strip in m and Pa against mm, MPa and kJ/m² | 1e-9, the same events | met |
 | D5 | plies solved as one against each on its own | 1e-9, the same events | met |
-| D6 | refusals | 29 cases, code and path | met |
+| D6 | refusals | 31 cases, code and path | met |
 | D7 | the `element_size` that a refusal names, put into the document | accepted, three outlines | met |
 | D8 | every warning, and one of a class the document does not know, in the summary, the log and the printed text | present | met |
 | D9 | half a coupon by `symmetry` against the whole one: force at the first damage, five meshes | 2 % | **registered, not met: −7 to +6 %** |

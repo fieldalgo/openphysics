@@ -197,6 +197,10 @@ REFUSED = [
     (STRIP, {PULL+"held": {"bottom": ["y"], "left": ["y"]}}, "E-CONTRACT", PULL+"held.left"),
     (HOLE, {PULL+"prescribed_displacement": {"top": ["0.01 mm", "0 mm"]}}, "E-CONTRACT", PULL+"symmetry[0]"),
     (STRIP, {COUPON+"background.material": "carbon"}, "E-CONTRACT", COUPON+"background.material"),
+    (STRIP, {CARBON+"orthotropic.linear_expansion_coefficient": None, PULL+"temperature_change": "-155 K"},
+     "E-PROPERTY-MISSING", CARBON+"orthotropic.linear_expansion_coefficient"),
+    (HOLE, {CARBON+"orthotropic": None, CARBON+"youngs_modulus": "10 GPa", CARBON+"poisson_ratio": 0.3},
+     "E-PROPERTY-MISSING", CARBON+"linear_expansion_coefficient"),
 ]
 
 
@@ -206,6 +210,10 @@ def test_d6_refusals_name_their_code_and_path(tree, changes, code, path):
         ld.laminate_damage2d_mesh(changed(tree, changes))
     found = [(d.code, d.path) for d in error.value.diagnostics if d.severity == "error"]
     assert (code, path) in found, found
+
+
+def test_a_ply_without_an_expansion_coefficient_is_taken_when_no_temperature_acts():
+    ld.laminate_damage2d_mesh(changed(STRIP, {CARBON+"orthotropic.linear_expansion_coefficient": None}))
 
 
 def test_d6_a_second_laminate():

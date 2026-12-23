@@ -202,6 +202,17 @@ def engine_material(doc):
             "fracture_energies": _energies(doc, plies), "criterion": criterion}
 
 
+def _check_expansion(doc, plies):
+    """A temperature_change needs every ply's expansion coefficient; the engine would take a missing one as 0."""
+    for name in dict.fromkeys(ply["material"] for _where, ply in plies):
+        material, path = doc.si["materials"][name], f"materials.{name}"
+        if "orthotropic" in material:
+            material, path = material["orthotropic"], f"{path}.orthotropic"
+        if "linear_expansion_coefficient" not in material:
+            _refuse(f"temperature_change needs the linear_expansion_coefficient of {name!r}; write 0 if the ply does not expand",
+                    f"{path}.linear_expansion_coefficient", "E-PROPERTY-MISSING")
+
+
 def _same_angle(a, b):
     d = (a - b) % np.pi
     return min(d, np.pi - d) < 1e-9
@@ -273,6 +284,8 @@ def validate(doc) -> None:
     _number(p, "end_load_ratio", path, 0, 1)
     if int(p.get("step_limit", 1)) < 1:
         _refuse("step_limit: at least 1", f"{path}.step_limit", "E-DOMAIN")
+    if float(p.get("temperature_change", 0.0)):
+        _check_expansion(doc, plies)
     engine_material(doc)
     _check_sides(doc, p, path, h, plies)
     if doc.si["study"] != {"type": "single"}:
