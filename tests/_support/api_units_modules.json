@@ -222,6 +222,7 @@
       "galerkin.core.boundary",
       "galerkin.core.checks",
       "galerkin.core.constraints",
+      "galerkin.core.dissection",
       "galerkin.core.eigen",
       "galerkin.core.factor_notes",
       "galerkin.core.factor_reuse",
