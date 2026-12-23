@@ -980,17 +980,60 @@ class _PlasticBody(_Body):
         c = 0.5*(c + np.swapaxes(c, 1, 2))
         return np.linalg.eigvalsh(c)[:, -1]*4.0/self.density[part]
 
+    def screening_bounds(self, u, fields):
+        """An upper bound of each element's omega_e^2 of element_bounds, from 3 x 3 quantities (registered
+        2026-12-23, piece E). element_bounds takes lambda_max of C_iMkN = S_MJ A_iJkL S_LN, S = G^1/2, A the tangent of
+        P = (tau_dev + J p I) F^-T at the committed plastic state, tau_dev = 2 mu dev eps_e, eps_e = 1/2 ln be,
+        be = F Cp^-1 F^T. With B = S F^-1 (so F^-1_Jk S_JM... enters as B_Mk) its four parts are bounded by their
+        operator norms on 3 x 3 matrices X (C X is X -> S-weighted dF = X S):
+          - material, d tau_dev F^-T S: the divided differences of ln are at most 1/lambda_min(be) and
+            |d be| <= 2 |X| |S Cp^-1 F^T|_2, so |d eps_e| <= |S Cp^-1 F^T|_2 |X| / lambda_min(be) and the part is at
+            most 2 mu |S Cp^-1 F^T|_2 |B|_2 / lambda_min(be);
+          - geometric, -tau_il B_Mk B_Nl: |tau_dev|_2 |B|_2^2;
+          - volumetric, first b b^T with b = vec B (rank one): |first| |B|_F^2; and -p_bar J B_Mk B_Ni (a
+            transposition sandwiched by B): |p_bar J| |B|_2^2.
+        The spectral norms are the square roots of the largest eigenvalues of the 3 x 3 Gram matrices. A relative
+        margin of 1e-9 covers the rounding against the 9 x 9 eigenvalue, as for the Neo-Hookean screen."""
+        h, j, p_bar, second = fields
+        f = _EYE + h
+        f_inv = np.linalg.inv(f)
+        b = np.matmul(self.g_half, f_inv)                                       # B = S F^-1
+        b2 = np.linalg.eigvalsh(np.matmul(np.swapaxes(b, 1, 2), b))[:, -1]     # |B|_2^2
+        bf2 = np.einsum("tij,tij->t", b, b)                                     # |B|_F^2
+        cp_inv = _EYE + self.deviation
+        cft = np.matmul(cp_inv, np.swapaxes(f, 1, 2))
+        scft = np.matmul(self.g_half, cft)
+        scft2 = np.linalg.eigvalsh(np.matmul(np.swapaxes(scft, 1, 2), scft))[:, -1]
+        be = np.matmul(f, cft)
+        lam = np.linalg.eigvalsh(0.5*(be + np.swapaxes(be, 1, 2)))
+        if not np.all(lam[:, 0] > 0):
+            raise _Inverted(int(np.flatnonzero(~(lam[:, 0] > 0))[0]))
+        eps = 0.5*np.log(lam)
+        tau = 2.0*self.shear[:, None]*(eps - eps.mean(axis=1, keepdims=True))
+        tau_max = np.max(np.abs(tau), axis=1)
+        first = (second*j + p_bar)*j
+        top = (2.0*self.shear*np.sqrt(np.maximum(scft2, 0.0)*np.maximum(b2, 0.0))/lam[:, 0] + tau_max*b2
+               + np.abs(first)*bf2 + np.abs(p_bar*j)*b2)
+        return (1.0 + 1e-9)*4.0/self.density*top
+
     def stable_step(self, u, extra=0.0):
         h = self._gradient(u)
         j = 1.0 + jacobian_excess(h)
         bad = np.flatnonzero(~(j > 0))
         if bad.size:
             raise _Inverted(int(bad[0]))
-        # the gradient and the nodal volume ratio of the whole mesh once, then the 9 x 9 bound by chunks
+        # the gradient and the nodal volume ratio of the whole mesh once; then the 9 x 9 bound of the elements in
+        # the order of their cheap bounds, until the next cheap bound is below the largest value found: every
+        # element left out is at most its cheap bound, hence at most that value (the same maximum, to the bit)
         _, _, p_bar, second = self._volumetric(j)
         fields = (h, j, p_bar, second)
+        cheap = self.screening_bounds(u, fields)
+        order = np.argsort(-cheap, kind="stable")
         largest = 0.0
-        for part in self._parts():
+        for first in range(0, len(order), _SCREEN):
+            if first and cheap[order[first]] <= largest:
+                break
+            part = np.sort(order[first:first + _SCREEN])
             largest = max(largest, float(np.max(self.element_bounds(u, part, fields))))
         largest += extra
         return np.inf if not largest > 0 else 2.0/np.sqrt(largest)

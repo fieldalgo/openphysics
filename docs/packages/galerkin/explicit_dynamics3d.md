@@ -763,8 +763,18 @@ The longest runs, P3 at 16 × 32 cells and P5 at R0/h = 8 and 12, run by hand wi
     unchanged to the bit. On a deformed, 99.7 % plastic cube it takes 3.4 s and 8.8 s (4.6 s and 18.7 s
     before), linear in the mesh. The neo-Hookean estimate takes 0.70 s and 1.85 s.
   - The rest is the elastic Hencky tangent of the 9 × 9 bound, evaluated on every element; the neo-Hookean
-    estimate evaluates only the elements its cheap bounds cannot rule out. Next: a cheap upper bound for the
-    plastic body, registered before it is used.
+    estimate evaluates only the elements its cheap bounds cannot rule out.
+  - A cheap upper bound for the plastic body (registered 2026-12-23) now orders the elements the same way. It
+    bounds each part of the 9 × 9 matrix by 3 × 3 norms (derived in the docstring of `screening_bounds`) and lies
+    1.24 to 1.57 times above the 9 × 9 value on plastic cubes of both volume variants (CB1, met).
+  - The estimate is unchanged to the bit: the P1-b runs of the three laws, P4 at 200 cells, P3 at 8 × 16 and P5 at
+    R0/h = 4 are bit-identical (CB2, met; P3's 16 × 32 run is a study and was not repeated).
+  - On a uniform mesh the element values lie within that factor of each other, so the bound rules out none:
+    3.2 s at 105,456 tetrahedra, **registered, not met** against 1.0 s (CB3). On a graded cube (cells about 50 times
+    apart) it evaluates 1,024 of 105,456 elements: 0.31 s.
+  - The registered injection, the bound times 0.9, leaves a valid bound (smallest ratio 1.12), so neither CB1 nor
+    CB2 can catch it: **registered, not met** (CB4); a factor below about 0.8 is caught by CB1.
+  - Next: a tighter bound of the material part, which dominates on uniform meshes.
 - Next: measure the slow files again without other jobs; if they stay above 15 min, move the P7 Taylor case
   (325 s) to the study.
 - The finest P3 and P5 meshes run longer than a test may, so they are studies, not tests.
