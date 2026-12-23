@@ -72,8 +72,11 @@ Four warnings flag likely mistakes:
   first order in space wherever advection dominates (G8 (c)).
 - Time: TR-BDF2 with gamma = 2 − √2: a trapezoidal stage to `t + gamma h`, then a BDF2 stage to `t + h`. Each stage
   holds its own SUPG weight, at the time its formula is centred on: the trapezoid at `t + gamma h / 2`, the BDF2
-  stage at `t + h`. A single weight held for the whole step (at its start or its middle) loses the second order
-  when the velocity varies in time. The adaptive steps use the embedded error estimate of TR-BDF2.
+  stage at `t + h`. A single weight held for the whole step need not keep the second order when the velocity varies
+  in time. On the manufactured G5 case at a cell Péclet number of about 0.2, a weight at the middle of the step gave
+  orders 1.90, 1.71, 1.68 and one at its start 2.01, 1.27, 1.12. At a cell Péclet number above 5, every choice gave
+  about 2 (2.16, 1.99, 2.03), and a review measured 1.99 to 2.02 for the middle on its own case. The adaptive steps
+  use the embedded error estimate of TR-BDF2.
 - Each stage is linear (constant `k` and `rho_c`). Where the matrix does not change (a frozen flow, constant
   convection coefficients, one step size), its factorization is reused: with fixed steps and a frozen flow, one
   factorization serves the whole run.
