@@ -33,7 +33,7 @@ def normalized(parts, scales):
 
 
 class Settled:
-    """Whether a steady flow whose normalized residual meets the tolerance also has a converged velocity.
+    """Whether a steady flow, or a time step, whose normalized residual meets the tolerance also has a converged velocity.
 
     Where the pressure's terms are far larger than the others, as when a flow is pushed through a long thin channel, the
     normalized residual meets 1e-10 before convection is balanced: the Stokes velocity passed, off by up to 5e-4 of the
@@ -42,8 +42,8 @@ class Settled:
     quadratically it may shrink the estimate slowly, or raise it for a step or two, so a slow step alone does not mean
     rounding: the estimate must also be no larger than what roundings of the usual size do to the velocity.
 
-    ``problem``: has ``error()``, ``rounding()`` (the errors of such roundings) and ``at_rest``, and
-    ``solver``, the flow's name in a refusal."""
+    ``problem``: has ``error()``, ``rounding()`` (the errors of such roundings) and ``at_rest``,
+    ``solver``, the flow's name in a refusal, and ``earlier_speed``, the largest speed a time step starts from (else 0)."""
 
     def __init__(self, problem):
         self.problem = problem
@@ -55,7 +55,7 @@ class Settled:
         estimate = self.problem.error()
         if estimate is None:                                        # no factors to estimate it with
             return True
-        speed = float(np.max(np.abs(velocity), initial=0.0))
+        speed = max(float(np.max(np.abs(velocity), initial=0.0)), self.problem.earlier_speed)
         error = float(np.max(np.abs(estimate[0]), initial=0.0))
         if estimate is not self.judged:                             # else the same state again, before the step it asked for
             relative = error/speed if speed > 0 else np.inf

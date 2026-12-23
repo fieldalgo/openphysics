@@ -134,6 +134,7 @@ class _Transient:
         self.setup = common.Setup(mesh, viscosity, _mapping_at(prescribed, t0), _mapping_at(traction, t0),
                                   _at(force, t0))
         self.system = ns_common.System(self.setup, density)
+        self.system.keep_factors = True                  # they estimate the velocity's error at each step
         self.prescribed, self.traction, self.force = prescribed, traction, force
         system = self.system
         local = np.einsum("tq,qa,qb->tab", system.weights, system.values, system.values)     # (T, 10, 10)
@@ -191,6 +192,9 @@ class _Transient:
         if gauge:
             parts.append(np.array([problem.mean @ pressure]))
             scales.append(np.array([problem.mean @ np.abs(pressure)]))
+        system = self.system
+        system.defect, system.estimate = (parts[0], parts[1], float(parts[2][0]) if gauge else 0.0), None
+        system.terms = scales[0], scales[1]
         return _flow_residual.normalized(parts, scales)
 
     def forces(self, u, pressure, coefficient, history):
@@ -263,6 +267,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
         if krylov is not None:
             pressure = pressures[-1] if pressures else np.zeros(system.nv)
             r = problem.residual(u, pressure, 0.0, coefficient, history)
+        settled = _flow_residual.Settled(system)
         for _ in range(_NEWTON_STEPS):
             C = system.oseen(u)
             jacobian = coefficient*problem.M + A + C + system.newton_part(u)
@@ -282,13 +287,17 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
                 LAST["gmres_iterations"].append(count)
             r = problem.residual(u, pressure, multiplier, coefficient, history)
             residuals.append(r)
-            if r <= _TOLERANCE:
+            if r <= _TOLERANCE and settled(u):
                 break
-        else:
+        if r > _TOLERANCE:
             raise TransientNavierStokes3DConvergenceError(
                 f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves "
                 f"(normalized residual {residuals[-1]:.3e} > {_TOLERANCE:g}); a smaller time step may help",
                 step, residuals)
+        if not settled.usable:
+            raise TransientNavierStokes3DConvergenceError(
+                f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves: {settled.shortfall}; a "
+                "smaller time step may help", step, residuals)
         for tag, force in problem.forces(u, pressure, coefficient, history).items():
             forces[tag].append(force)
         velocities.append(u)

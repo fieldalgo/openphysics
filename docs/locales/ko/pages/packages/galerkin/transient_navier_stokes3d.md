@@ -77,7 +77,7 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
 - 시간 적분: 첫 단계는 후진 Euler이고, 그 뒤는 BDF2 `rho (3 u^{n+1} - 4 u^n + u^{n-1}) / (2 dt)`입니다.
 - 단계마다 질량항을 포함한 정확 Jacobian Newton으로 풉니다.
   - 시작값은 외삽 `2 u^n - u^{n-1}`이고, 첫 단계에서는 `u^0`입니다.
-  - 단계마다 Newton 풀이를 최소 한 번 합니다. 정규화 잔차 `1e-10`에서 멈추고, 최대 10번 풉니다.
+  - 단계마다 Newton 풀이를 최소 한 번 합니다. 정규화 잔차 `1e-10`에서 멈추고(직접 풀이는 [속도도 수렴해야](transient_navier_stokes.md#단계-안에서-속도의-수렴) 멈춤), 최대 10번 풉니다.
   - 그 안에 수렴하지 않으면 `TransientNavierStokes3DConvergenceError`가 그 단계의 `time_index`와 잔차를 줍니다.
 - 선형계는 모두 희소 LU로 풉니다. 미지수 300,000개를 넘으면 거부합니다.
 - `solver="gmres"`에서도 시간·Newton 방식과 멈춤 규칙은 같습니다. 질량항을 포함한

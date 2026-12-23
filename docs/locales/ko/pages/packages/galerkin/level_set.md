@@ -25,7 +25,7 @@ from galerkin.level_set import advect_level_set, redistance_level_set, solve_two
 
 **2상 유동.**
 - **유동 풀이.** [2D 과도 Navier–Stokes](transient_navier_stokes.md)와 같습니다: Taylor–Hood P2/P1, 후진 Euler 한
-  걸음 뒤 BDF2, 걸음마다 정규화 잔차 1e-10까지 Newton(풀이 10번 이하).
+  걸음 뒤 BDF2, 걸음마다 정규화 잔차 1e-10과 [속도의 수렴](transient_navier_stokes.md#단계-안에서-속도의-수렴)까지 Newton(풀이 10번 이하).
 - **상별 물성.** 밀도와 점성은 구적점에서 `rho = rho_out + (rho_in - rho_out)(1 - H_eps(phi))`로 계산하고, `mu`도
   같습니다. 매끈한 Heaviside는 `|phi| <= eps`에서 `H_eps = (1 + phi/eps + sin(pi phi/eps)/pi)/2`이며 `eps = 1.5 h`
   (h는 가장 긴 메시 변)입니다.
@@ -60,7 +60,7 @@ from galerkin.level_set import advect_level_set, redistance_level_set, solve_two
 - **`redistancing="interface_preserving"`**(`advect_level_set`, `redistance_level_set`에도 있음)은 영 등고선이 자르는
   부분 삼각형의 값을 그대로 둡니다. 그러면 재거리화가 등고선과 면적을 정확히 바꾸지 않습니다.
 - **`newton_jacobian="reused"`**는 Newton Jacobian을 걸음마다 한 번 분해하고 그것으로 Newton 보정을 반복합니다. 보정이
-  잔차를 10배 넘게 줄이지 못하면 다시 분해하며, 정지 기준 1e-10과 풀이 10번 상한은 같습니다.
+  잔차를 10배 넘게 줄이지 못하면 다시 분해하며, 정지 기준과 풀이 10번 상한은 같습니다.
 
 ## 입력
 
