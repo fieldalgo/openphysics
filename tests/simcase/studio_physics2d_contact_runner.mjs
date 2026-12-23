@@ -15,6 +15,8 @@
 //   paths    {doc, paths}        -> the tree row each refusal or warning path names
 //   unsettled {unsettled}        -> the lines of a load path that did not settle
 //   probe    {record, instant?, field, points} -> the probe texts
+//   apply_unchanged {doc}        -> per row: the values its form shows, and whether Apply with them leaves the
+//                                  document canonical-JSON identical ({row, values, same, error?})
 // The argument is the URL of the Studio's static folder (the installed package's; the tests run without a checkout).
 import {readFileSync} from 'node:fs';
 
@@ -59,5 +61,14 @@ if(a==='tables'){
  answer=C.unsettledLines(request.unsettled);
 }else if(a==='probe'){
  const r=at();answer=request.points.map(p=>P.probeText(r,request.field,p));
+}else if(a==='apply_unchanged'){
+ // each row's form as the page shows it (stub helpers capturing each field's shown text), submitted unchanged
+ answer=C.rows(request.doc).filter(r=>r[3].length).map(([row])=>{
+  const values={},h={esc:x=>String(x),input:(name,label,value)=>{values[name]=String(value??'');return '';},
+   select:(name,label,options,value)=>{values[name]=value;return '';},form:()=> '',refusedAt:()=>''};
+  C.settingsOf(request.doc,row,h);
+  try{const out=C.setRow(request.doc,row,values);return {row,values,same:P.canonicalJson(out)===P.canonicalJson(request.doc)};}
+  catch(e){return {row,values,same:false,error:e.message};}
+ });
 }else throw new Error(`no action ${a}`);
 process.stdout.write(JSON.stringify(answer));
