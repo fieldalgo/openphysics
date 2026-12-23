@@ -8,7 +8,7 @@ on every mesh that is fine enough. With [ply discount](laminate_failure.md#a-who
 element size, and so does the ultimate load.
 
 > **Experimental.** For coupons with 6 and 10 mm holes the calculated strength is 19 to 28 % above the tests, and a shear
-> crack that crosses the mesh lines costs up to 7 times its energy (see [Validation](#validation) and [Limits](#limits)).
+> crack that crosses the mesh lines costs up to 12 times its energy (see [Validation](#validation) and [Limits](#limits)).
 > Every result with damage gives `CrackBandExperimentalWarning`. Do not use the ultimate load for allowables.
 
 You give five strengths and five fracture energies per ply. OpenPhysics ships no values for either.
@@ -127,6 +127,7 @@ Every run of the crack band below used `"hashin_rotem"`.
 | Strip, weak row at 45° to the mesh lines, tension on matrix, 0.5 and 0.25 mm | D/(G w t) within 10 % of 1 | **registered, not met: 1.119, 1.043** |
 | Strip in shear with clamped ends, weak row at 45° to the mesh lines, 0.5 and 0.25 mm | D/(G w t) within 10 % of 1 | **registered, not met: 1.92, 2.00** |
 | Strip in pure shear, weak row at 45° to the mesh lines, 0.5 and 0.25 mm | D/(G w t) within 10 % of 1 | **registered, not met: 6.37, 7.26**; the zigzag crack stretches the fibres, and the mesh locks |
+| The same on an irregular mesh of 0.5 mm, by a [document](../simcase/mechanics_laminate_damage2d.md#validation) (reported) | — | 11.8; still 12.0 and 9.7 with a row 20 and 50 % weaker, 7.0 with E₁ = E₂ |
 | [45] strip pulled along its length, 0.25 mm (reported) | — | D over G times the inclined crack's area: 2.06 with mesh lines along the strip, 1.41 with mesh lines along the fibres |
 | Notched strip ([90], 12 mm wide, 6 mm hole), 5, 10, 20, 40 teeth: last change of the peak load | 2 % | 1.2 % (13.74, 14.08, 13.94, 14.11 N) |
 | Notched strip, changes of the peak load from one tooth count to the next | falling | **registered, not met: 2.5, 1.0, 1.2 %** |
@@ -174,7 +175,7 @@ them only after a test was added.
 **It overestimates the strength of larger open holes: +19 to +28 % at 6 and 10 mm. Do not use it for allowables.**
 
 - **Mesh lines must follow the fibres wherever a ply may split along them.** Across the mesh lines a shear crack costs
-  up to seven times its energy, and with several fibre directions one mesh cannot follow them all.
+  up to twelve times its energy, and with several fibre directions one mesh cannot follow them all.
 - No delamination: plies crack independently and stay bonded.
 - A closed crack does not regain its stiffness. Cracks run along or across the fibres only.
 - The mix of transverse and shear energy is fixed when a crack starts. If the other stress then takes over, the crack costs

@@ -16,7 +16,7 @@ import simcase
 from galerkin import laminate_crack_band as cb
 from galerkin.laminate_failure import PlyStrength
 from galerkin.laminated_plate import OrthotropicPly
-from galerkin.mesh import ShellMesh
+from galerkin.mesh import ShellMesh, rectangle_mesh
 from simcase import Document, examples
 from simcase import mechanics_laminate_damage2d as ld
 from simcase.diagnostics import DocumentError
@@ -26,7 +26,7 @@ STRIP, HOLE = (examples.EXAMPLES[n] for n in ("laminate_damage_strip", "laminate
 PULL, COUPON, CARBON = "physics.pull.", "geometry.components.coupon.", "materials.carbon."
 PLIES = "materials.laminate.laminate."
 CODES = {"W-LAMINATE-DAMAGE-EXPERIMENTAL", "W-CRACK-MESH-LINES", "W-ULTIMATE-LOAD-MESH", "W-STRENGTH-LOWERED",
-         "W-ULTIMATE-NOT-REACHED", "W-WINDOW-ENERGY", "W-LAMINATE-ENGINE"}
+         "W-ULTIMATE-NOT-REACHED", "W-WINDOW-ENERGY", "W-LAMINATE-ENGINE", "W-CRACKS-SIDE-BY-SIDE"}
 
 
 def changed(tree, changes):
@@ -294,6 +294,55 @@ def test_first_damage_at_a_hole_is_said_with_the_edge_length_there(solved):
     assert abs(record["ratio"]/(2*np.sin(np.pi/2/count))-1) <= 1e-2
     assert f"{record['ratio']:.2g} of its radius" in found[0]["message"] and found[0]["message"] in "\n".join(hole.log)
     assert not solved["strip"].holes_at_first_damage()
+
+
+# -- W1 to W3: damage wider than one crack ------------------------------------------------------------------------
+
+def counted(rows, teeth=10, turn=0.0, family=1, size=0.5e-3):
+    """``side_by_side`` when the triangles of ``rows`` of a regular mesh lost all their ``teeth`` or some."""
+    m = rectangle_mesh(6e-3, 5e-3, 12, 10)
+    t, row = np.asarray(m.triangles), np.asarray(m.nodes)[np.asarray(m.triangles)][..., 1].mean(axis=1) // size
+    hit = np.repeat(np.flatnonzero(np.isin(row, rows)), teeth)
+    p = np.asarray(m.nodes)[t][:, :, None, :]
+    c, s = np.cos(turn), np.sin(turn)
+    along = np.stack([p[..., 0] * c + p[..., 1] * s, p[..., 1] * c - p[..., 0] * s], axis=-1)
+    return ld.side_by_side(along, t, np.full(len(t), size ** 2), hit, np.zeros_like(hit), np.full_like(hit, family), 10, 1)
+
+
+@pytest.mark.parametrize("turn, family", [(0.0, 1), (np.pi/2, 0)], ids=["matrix", "fibre"])
+def test_w3_cracks_side_by_side_of_made_up_rows(turn, family):
+    for rows, teeth, expected in (((4,), 10, 1.0), ((2, 6), 10, 1.0), ((4, 5), 10, 2.0), ((4,), 5, 0.5)):
+        found = counted(rows, teeth, turn, family)[0]
+        assert abs(found[family] - expected) <= 1e-12 and found[1 - family] == 0.0
+
+
+def test_w1_w2_a_split_that_must_cross_the_mesh_lines_is_wider_than_one_crack(monkeypatch):
+    """One ply sheared until a 2 % weaker row slips along the fibres, uy held: the count follows the dissipated energy
+    and warns. Pulled across the fibres the same strip breaks in one row and does not warn."""
+    real, engine = cb._sized, ld.engine()
+    tree = changed(STRIP, {CARBON+"orthotropic.poisson_ratio": 0.0, COUPON+"domain": {"xmin": 0, "xmax": 4, "ymin": 0, "ymax": 2},
+                           PULL+"end_load_ratio": 0.0, PULL+"step_limit": 100000})
+    y = np.asarray((mesh := ld.laminate_damage2d_mesh(tree)).nodes)[np.asarray(mesh.triangles)][..., 1]
+    row = (y.min(axis=1) < 1e-3) & (y.max(axis=1) > 1e-3)
+
+    def weaker(*args):
+        strength, *rest = real(*args)
+        strength[row] *= 0.98
+        return strength, *rest
+
+    monkeypatch.setattr(cb, "_sized", weaker)
+    pulled = run(tree)
+    monkeypatch.setattr(ld, "engine", lambda: lambda m, **kw: engine(
+        m, **{**kw, "held": {**kw["held"], ld.EVERY: ("uy", "uz", "rx", "ry")}}))
+    sheared = run(changed(tree, {PULL+"prescribed_displacement": {"top": ["0.01 mm", "0 mm"]}}))
+    for result, energy, wide in ((pulled, 277.4, False), (sheared, 787.9, True)):
+        cost = result.solved.dissipated_energy[-1]/(energy*4e-3*0.131e-3)
+        count = result.summary()["parallel_cracks"][0]["matrix"]
+        said = [d for d in result.summary()["diagnostics"] if d["code"] == "W-CRACKS-SIDE-BY-SIDE"]
+        assert abs(count/cost-1) <= 0.2 and (cost > 3) == wide == bool(said)
+        assert abs(result.dissipated_estimate().sum()/result.solved.dissipated_energy[-1]-1) <= 0.1
+    assert f"{count:.2g} matrix cracks side by side in the ply of carbon at 90 deg (" in said[0]["message"]
+    assert "% of the dissipated energy)" in said[0]["message"]
 
 
 # -- D9, D10 ------------------------------------------------------------------------------------------------------

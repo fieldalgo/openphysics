@@ -4294,6 +4294,7 @@
   "overlap": "overlap",
   "overlap_threshold": "overlap_threshold",
   "overpotential": "overpotential",
+  "parallel_cracks": "parallel_cracks",
   "particle_charge": "particle_charge",
   "particle_density": "particle_density",
   "particle_diameter": "particle_diameter",

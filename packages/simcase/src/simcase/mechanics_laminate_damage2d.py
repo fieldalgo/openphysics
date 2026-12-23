@@ -37,6 +37,8 @@ ENERGIES = ("fiber_tension_fracture_energy", "fiber_compression_fracture_energy"
 MODES = ("fiber_tension", "fiber_compression", "matrix_tension", "matrix_compression", "shear")
 OPTIONS = {"load_factor_window": 0.0, "end_load_ratio": 0.5, "step_limit": 10000}
 MAXIMUM_TRIANGLES = 60_000
+#: a ply with more cracks side by side than this gets W-CRACKS-SIDE-BY-SIDE
+MOST_PARALLEL_CRACKS = 1.5
 #: the tag of every edge of the mesh, for the components that would bend it (no boundary can have this name)
 EVERY = "every edge"
 #: what the engine gave against the coupon tests of NASA 20070035071
@@ -336,6 +338,48 @@ def _extents(mesh, angles):
     return np.stack([np.ptp(along, axis=1), np.ptp(across, axis=1)], axis=-1)
 
 
+def side_by_side(corners, triangles, turned, triangle, ply, family, teeth, plies):
+    """(plies, 2): the number of cracks side by side in each ply's fibre and matrix family, 0 without damage.
+
+    ``corners`` (triangles, 3, plies, 2) m are the coordinates along and across the fibres, ``turned`` twice the areas;
+    each event is a tooth of ``teeth`` that a ``triangle`` lost. A triangle of area A and extent h across the crack holds a
+    crack of length (teeth lost / teeth) A / h, spread over its extent along the crack. Added over damaged triangles that share edges this gives n(s) cracks at the place s; the value is the mean of n weighted by
+    crack length. Cracks with an intact triangle between them count apart."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    low, high = corners.min(axis=1), corners.max(axis=1)              # (triangles, plies, 2)
+    lost = np.zeros((len(triangles), plies, 2))
+    np.add.at(lost, (triangle, ply, family), 1.0 / teeth)
+    edges = np.sort(np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]]), axis=1)
+    owner = np.tile(np.arange(len(triangles)), 3)
+    order = np.lexsort(edges.T)
+    same = (edges[order][1:] == edges[order][:-1]).all(axis=1)
+    first, second = owner[order][:-1][same], owner[order][1:][same]    # the two triangles of every inner edge
+    out = np.zeros((plies, 2))
+    for i, f in np.ndindex(plies, 2):
+        hit = lost[:, i, f] > 0
+        if not hit.any():
+            continue
+        both = hit[first] & hit[second]
+        _, part = connected_components(coo_matrix((np.ones(both.sum()), (first[both], second[both])),
+                                                  shape=(len(hit),) * 2), directed=False)
+        across, along = (0, 1) if f == 0 else (1, 0)                  # a fibre crack runs across the fibres
+        length = lost[hit, i, f] * 0.5 * turned[hit] / (high - low)[hit, i, across]
+        a, b = low[hit, i, along], high[hit, i, along]
+        density = length / (b - a)
+        whole = square = 0.0
+        for piece in np.unique(part[hit]):
+            inside = part[hit] == piece
+            place = np.concatenate([a[inside], b[inside]])
+            step = np.concatenate([density[inside], -density[inside]])
+            order_s = np.argsort(place, kind="stable")
+            n, ds = np.cumsum(step[order_s])[:-1], np.diff(place[order_s])
+            whole, square = whole + float(n @ ds), square + float(n * n @ ds)
+        out[i, f] = square / whole
+    return out
+
+
 def _worst(doc, mesh, material):
     """``(ratio of each triangle, place of the worst (triangle, ply, mode), its extent, allowed (plies, 5))``."""
     from galerkin.laminate_crack_band import largest_facet_extent
@@ -508,6 +552,18 @@ def _diagnose(doc, result, texts):
             _note(doc, "W-CRACK-MESH-LINES", "mesh", "plies cracked along their fibres, and this mesh follows no fibre "
                   "direction. A shear crack that crosses the mesh lines can cost several times its fracture energy, which "
                   "makes the part too strong")
+        cracks, energy = result.parallel_cracks(), result.dissipated_estimate()
+        wide = [(value, i, family) for (i, family), value in np.ndenumerate(cracks)
+                if value > MOST_PARALLEL_CRACKS]
+        if wide:
+            plies = solved_plies(written_plies(doc))[0]
+            _note(doc, "W-CRACKS-SIDE-BY-SIDE", "mesh", "damage is wider than one crack: "
+                  + "; ".join(f"{value:.2g} {('fibre', 'matrix')[family]} cracks side by side in the ply of "
+                              f"{plies[i][1]['material']} at {np.rad2deg(float(plies[i][1].get('rotation', 0.0))):.4g} deg "
+                              f"({100 * energy[i, family] / energy.sum():.2g} % of the dissipated energy)"
+                              for value, i, family in sorted(wide, reverse=True))
+                  + ". Each of them cost its full fracture energy. Real cracks can lie this close, but so does one crack that "
+                  "cannot follow the mesh lines, and then the force is too high, the more the larger the share of the energy. This calculation cannot tell them apart")
         if s.ultimate_load_factor is None:
             _note(doc, "W-ULTIMATE-NOT-REACHED", path, f"the path ended before the force had passed its largest value: "
                   f"{s.end_reason}")
@@ -561,7 +617,7 @@ class LaminateDamageResult:
 
     def __init__(self, doc, mesh, solver_arguments, solved, timings):
         self.doc, self.mesh, self.solver_arguments, self.solved = doc, mesh, solver_arguments, solved
-        self.timings, self.log = timings, []
+        self.timings, self.log, self._parallel = timings, [], None
 
     save = m3._SolidResult.save
 
@@ -613,6 +669,47 @@ class LaminateDamageResult:
                 "triangle": t, "ply": i, "material": ply["material"],
                 "rotation": vo(float(ply.get("rotation", 0.0)), "rotation"), "mode": str(s.event_mode[0]),
                 "at_grip": near[0] if near else None}
+
+    def _along_and_across(self):
+        """(triangles, 3, solved plies, 2) m: the corners along and across the fibres; and twice the triangles' areas."""
+        nodes, t = np.asarray(self.mesh.nodes, dtype=float), np.asarray(self.mesh.triangles, dtype=int)
+        angles = _axis_angle(common.entry(self.doc)[1]) + np.array(
+            [float(getattr(layer, "rotation", 0.0)) for layer in self.solver_arguments["layers"]])
+        x, y, c, s = nodes[t][..., :1], nodes[t][..., 1:], np.cos(angles), np.sin(angles)
+        a, b = nodes[t[:, 1]] - nodes[t[:, 0]], nodes[t[:, 2]] - nodes[t[:, 0]]
+        return np.stack([x * c + y * s, y * c - x * s], axis=-1), np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0])
+
+    def parallel_cracks(self):
+        """(solved plies, 2): the number of cracks side by side in the fibre and the matrix family (``side_by_side``)."""
+        if self._parallel is None:
+            s, (corners, turned) = self.solved, self._along_and_across()
+            self._parallel = side_by_side(
+                corners, np.asarray(self.mesh.triangles, dtype=int), turned, s.event_facet, s.event_ply,
+                np.isin(s.event_mode, MODES[2:]).astype(int), self.solver_arguments["tooth_count"], corners.shape[2])
+        return self._parallel
+
+    def dissipated_estimate(self):
+        """(solved plies, 2) J: the energy that each ply's fibre and matrix cracks dissipated, from the teeth lost. A
+        triangle that broke in several modes counts at the mean fracture energy of its teeth."""
+        s, teeth, (corners, turned) = self.solved, self.solver_arguments["tooth_count"], self._along_and_across()
+        each = np.array([[getattr(g, name) for name in ENERGIES] for g in self.solver_arguments["fracture_energies"]])
+        mode = np.array([MODES.index(m) for m in s.event_mode], dtype=int)
+        at, shape = (s.event_facet, s.event_ply, (mode > 1).astype(int)), (*s.matrix_damage.shape, 2)
+        count, cost = np.zeros(shape), np.zeros(shape)
+        np.add.at(count, at, 1)
+        np.add.at(cost, at, each[s.event_ply, mode])
+        left = 1.0 - np.stack([s.fiber_damage, s.matrix_damage], axis=-1)
+        with np.errstate(divide="ignore", invalid="ignore"):             # the strain at which the softening line ends
+            last = 1.0 + ((1.0 - count / teeth) / left - 1.0) * teeth / count
+        last = np.where((count > 0) & (count < teeth), last, 1.0)
+        partial, whole = np.zeros(shape), np.zeros(shape)
+        for k in range(teeth):
+            strain, after = 1.0 + k / teeth * (last - 1.0), 1.0 + (k + 1) / teeth * (last - 1.0)
+            tooth = ((1.0 - k / teeth) / strain - (1.0 - (k + 1) / teeth) / after) * strain ** 2
+            whole, partial = whole + tooth, partial + np.where(k < count, tooth, 0.0)
+        lost = np.where(count < teeth, partial / whole, 1.0)
+        thickness = np.array([[layer.thickness] for layer in self.solver_arguments["layers"]])
+        return (lost * cost / np.maximum(count, 1) * 0.5 * turned[:, None, None] / np.ptp(corners, axis=1)).sum(axis=0) * thickness
 
     def holes_at_first_damage(self) -> list:
         """The void features whose edge the first damaged triangle touches: name, path, mean length (m) of the mesh edges
@@ -677,6 +774,7 @@ class LaminateDamageResult:
                "steps": int(len(s.load_factor)), "end": s.end, "end_reason": s.end_reason,
                "first_damage": self.first_damage(),
                "size_ratio": [{m: float(v) for m, v in zip(MODES, row)} for row in s.size_ratio],
+               "parallel_cracks": [dict(zip(("fiber", "matrix"), map(float, row))) for row in self.parallel_cracks()],
                "lowered_triangles": int(s.lowered_facets)}
         if len(s.load_factor):
             k = int(np.argmax(self.force))

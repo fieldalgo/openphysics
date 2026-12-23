@@ -104,7 +104,7 @@ If only distant triangles are too large, refine by `mesh.controls` where the par
 `fields.npz` has, per step, the load factor, `displacement` and `force` of the moving side, the external work and the
 strain, dissipated and released energy; per triangle and solved ply, `fiber_damage` and `matrix_damage` at the end (0 to 1); and the
 list of damage events (step, triangle, ply, mode number). The summary has the first damage, `largest_force`, how the path
-ended and `size_ratio`. If the path ended before the force had passed its largest value, the number is called
+ended, `parallel_cracks` and `size_ratio`. If the path ended before the force had passed its largest value, the number is called
 `largest_force_so_far`.
 
 | Code | When |
@@ -112,11 +112,25 @@ ended and `size_ratio`. If the path ended before the force had passed its larges
 | `W-LAMINATE-DAMAGE-EXPERIMENTAL` | every run with damage: the record against tests |
 | `W-ULTIMATE-LOAD-MESH` | every run with damage: repeat it with smaller elements and twice the teeth |
 | `W-CRACK-MESH-LINES` | plies cracked along their fibres. The mesh follows no fibre direction, so shear cracks can cost too much |
+| `W-CRACKS-SIDE-BY-SIDE` | in some ply more than 1.5 cracks lie side by side: how many, and that ply's share of the dissipated energy. [What it means](#damage-wider-than-one-crack) |
 | `W-STRENGTH-LOWERED` | `lower_strength` changed strengths: the share of the triangles and the lowest strengths |
 | `W-ULTIMATE-NOT-REACHED` | the path ended before the largest force was passed, and why |
 | `W-WINDOW-ENERGY` | a window above 0: `dissipated_energy` may count many cracks |
 | `I-FIRST-DAMAGE-AT-HOLE` | the first damage is at the edge of a hole and depends on the triangle there: the edge length and, for a circle, its ratio to the radius |
 | `W-LAMINATE-ENGINE` | every warning of the engine, in its own words |
+
+### Damage wider than one crack
+
+`parallel_cracks` in the summary counts, for each solved ply, how many cracks lie side by side in touching damaged triangles:
+the crack length that the lost teeth stand for, over the length of the damaged zone along the crack. One crack through one row
+of triangles gives 1, damage that has only begun gives less.
+
+A split that slips along the fibres is a straight line. On a mesh that does not follow the fibres its row of triangles is a
+zigzag, and slipping along it stretches the fibres, which a matrix crack does not soften. The load then passes to the next
+row, which cracks too. Each row costs the full fracture energy, so **the part holds too long and the force is too high**. A
+larger difference in strength does not help, and neither did a smaller element size.
+
+Many cracks side by side can also be real, as in a 90° ply before it breaks. The count cannot tell the two apart.
 
 ## Validation
 
