@@ -174,3 +174,30 @@ def test_p10c_the_nodal_volume_keeps_regions_apart_at_an_interface():
     assert _interface_residual() <= 1e-10
     # P9-g: pooled over the regions, the interface nodes are out of balance
     assert _interface_residual(group_by_region=False) > 1e-3
+
+
+def test_p12_repeated_plastic_runs_are_bit_identical():
+    runs = [_cube_with_velocity(0.02, 0.2, ed.VoceHardening(saturation_stress=80.0, saturation_rate=20.0))
+            for _ in range(2)]
+    for name in ("displacement", "velocity", "energy_balance_error", "plastic_dissipated_energy",
+                 "equivalent_plastic_strain", "pressure", "reaction_force"):
+        assert np.array_equal(getattr(runs[0], name), getattr(runs[1], name)), name
+
+
+def test_docs_plasticity_example_runs():
+    # the third python block of the English and the Korean page: a coarse copper bar hitting a rigid wall
+    import contextlib
+    import io
+    import re
+    from pathlib import Path
+    pages = ["docs/packages/galerkin/explicit_dynamics3d.md",
+             "docs/locales/ko/pages/packages/galerkin/explicit_dynamics3d.md"]
+    root = Path(__file__).resolve().parents[2]
+    blocks = [re.findall(r"```python\n(.*?)```", (root/p).read_text(encoding="utf-8"), re.S)[2] for p in pages]
+    assert blocks[0] == blocks[1]
+    namespace = {}
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        exec(compile(blocks[0], "explicit_dynamics3d.md", "exec"), namespace)
+    assert "length" in out.getvalue()
+    result = namespace["result"]
+    assert result.equivalent_plastic_strain[-1].max() > 1.0 and result.plastic_dissipated_energy[-1] > 0
