@@ -672,3 +672,45 @@ def test_the_running_fit_is_given_by_its_route(client):
     assert body["csv_text"] == c.SLAB_CSV and body["spec"]["parameters"]
     client.post(f"/api/fit/runs/{run_id}/cancel")
     assert client.get("/api/fit/running").json() == {"run": None}
+
+
+# -- F23 on the page (fit amendment 5): a run warning beside the interval, and strict ------------------------------
+
+RUBBER = {"openphysics": "0.3", "name": "cantilever",
+          "geometry": {"length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 2},
+                       "background": {"material": "rubber"}},
+          "materials": {"rubber": {"youngs_modulus": "10 MPa", "poisson_ratio": 0.495}},
+          "physics": {"beam": {"type": "mechanics.elasticity2d", "plane": "strain",
+                               "prescribed_displacement": {"left": {"x": "0 mm", "y": "0 mm"}},
+                               "traction": {"right": ["0 Pa", "1e4 Pa"]}}},
+          "mesh": {"element_size": "2 mm"}}
+RUBBER_SPEC = {"parameters": [{"name": "E", "path": "materials.rubber.youngs_modulus", "lower": "1 MPa",
+                               "upper": "30 MPa", "start": "5 MPa"}], "data": {}}
+
+
+def _rubber_csv():
+    summary = _summary(RUBBER)["balance"]
+    u, w = summary["maximum_displacement"], summary["strain_energy_per_depth"]
+    return ("name,value,unit,sigma,result\n"
+            f"u,{u['value']!r},{u['unit']},{0.01 * u['value']!r},balance.maximum_displacement\n"
+            f"W,{w['value']!r},{w['unit']},{0.01 * w['value']!r},balance.strain_energy_per_depth\n")
+
+
+def test_f23_page_the_record_carries_the_run_warning_and_the_page_shows_it_beside_the_interval(client):
+    csv = _rubber_csv()
+    status, record = c.route(client, RUBBER, RUBBER_SPEC, csv)
+    assert status["status"] == "done" and record["fit"]["status"] == "converged"
+    (w,) = [w for w in record["fit"]["run_warnings"] if w["code"] == "W-MAGNITUDE"]
+    assert w["acknowledged"] is None and w["last_run"] is True
+    assert record["fit"]["interval_note"] and "unacknowledged in the last run: W-MAGNITUDE" in record["report"]
+    shown = c.page({"action": "view", "record": record})
+    assert shown["rows"][0]["runWarning"] == "unacknowledged in the last run: W-MAGNITUDE"
+    assert any("W-MAGNITUDE" in line for line in shown["warnings"]) and shown["note"] == record["fit"]["interval_note"]
+
+
+def test_f23_page_strict_ends_the_fit_with_its_code(client):
+    status, record = c.route(client, RUBBER, {**RUBBER_SPEC, "strict": True}, _rubber_csv())
+    assert record is None and status["status"] == "failed" and status["runs"] == 1, status
+    assert status["error"]["code"] == "E-FIT-STRICT" and status["error"]["path"] == "materials.rubber.poisson_ratio"
+    reply = client.post("/api/fit/check", json=c.body(RUBBER, {**RUBBER_SPEC, "strict": "yes"}, _rubber_csv()))
+    assert reply.json()["ok"] is False and reply.json()["path"] == "strict", reply.text

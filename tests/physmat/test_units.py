@@ -1048,8 +1048,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # simcase.engine_warnings: 188 and 101 until then.
     # W-MESH-SLIVERS (slivers next to cylinder sides with aligned rings): 208 and 119 until then.
     # W-FIT-REPEATED-ROWS of simcase.fit (a row that two curves of one model hold alike): 210 and 121 until then.
-    assert len(codes) == 211
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
+    # E-FIT-STRICT of simcase.fit (a strict fit's run with an unacknowledged warning): 211 and 58 until then.
+    assert len(codes) == 212
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 122
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():

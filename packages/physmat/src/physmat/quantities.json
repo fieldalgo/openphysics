@@ -271,6 +271,7 @@
   "E-VALUE-FORM": {"severity": "error", "en": "A JSON value of a form the slot does not take.", "ko": "자리가 받지 않는 형태의 JSON 값.", "raised_by": ["physmat.units"]},
   "E-MATERIAL-UNKNOWN": {"severity": "error", "en": "A local material reference has no record.", "ko": "로컬 재료 참조에 해당하는 기록이 없음."},
   "E-CONTRACT": {"severity": "error", "en": "A kind-specific refusal that no unit or naming code covers.", "ko": "단위·이름 코드가 다루지 않는 문서 종류별 거부."},
+  "E-FIT-STRICT": {"severity": "error", "en": "A run of a strict fit gives a warning the document does not acknowledge: acknowledge it with accept, or fit without strict.", "ko": "strict 맞춤의 실행이 문서가 인정하지 않은 경고를 냄: accept로 인정하거나 strict 없이 맞출 것.", "raised_by": ["simcase.parameter_fit"]},
   "W-CELL-PECLET-UNSTABILIZED": {"severity": "warning", "en": "A cell Peclet number above 1 without stabilization: the solution may oscillate.", "ko": "안정화 없이 셀 Péclet 수가 1을 넘음: 해가 진동할 수 있음.", "raised_by": ["simcase.conjugate_heat2d", "simcase.conjugate_heat3d", "simcase.species_transport2d"]},
   "W-CELL-PECLET-P1-SUPG": {"severity": "warning", "en": "A cell Peclet number above 1 with P1 and SUPG: accuracy is lost where the temperature has curvature.", "ko": "P1과 SUPG에서 셀 Péclet 수가 1을 넘음: 온도가 휘는 곳에서 정확도를 잃음.", "raised_by": ["simcase.conjugate_heat2d", "simcase.conjugate_heat3d"]},
   "W-FORCE-BALANCE": {"severity": "warning", "en": "The supports' force and the loads disagree by more than round-off: do not use the forces of this run.", "ko": "지지의 힘과 하중이 반올림 오차보다 크게 어긋남: 이 실행의 힘을 쓰지 말 것.", "raised_by": ["simcase.mechanics_shell"]},

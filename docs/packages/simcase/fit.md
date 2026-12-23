@@ -205,10 +205,25 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
 | `jacobian` | `scheme`, `step`, `output_noise`, `noise_source`, `rule` |
 | `identifiability` | `ratio` (s_min / s_max of the unit-column Jacobian), `threshold`, `output_noise`, `step`, `factor`, `floor` |
 | `interval_warning` | the sentence above when a parameter is at a bound, else `None` (also in each entry with an interval) |
+| `interval_note` | for a document model: "the interval counts the data's noise only; mesh and time-step error are not in it; fit again on a finer mesh (and with a smaller time step) and compare"; `None` for a callable |
+| `run_warnings` | each warning of the document runs, once per code and path: `code`, `path`, `message`, `acknowledged` (the document's `accept` reason, or `None`), `runs` (how many runs gave it), `last_run` (whether the run at the reported optimum gave it); sorted by code, then path |
 | `goodness_of_fit` | `dof`, `chi_square`, `reduced_chi_square`, `probability` (σ given) or `residual_standard_deviation` (σ not given) |
 | `starts`, `evaluations`, `history`, `timings` | every start; the run count; every run (scaled point, SI values, cost, status); seconds |
 
 `result.save(out)` writes `fit.json` and, for a document model, the fitted document as `model.json`.
+
+**Warnings of the runs.** A document run's warnings (a value outside its plausibility band, `W-MAGNITUDE`; P1
+radiation in an optically thin medium, `W-RADIATION-THIN`; and every other `W-` code) are not dropped. Each one is
+in `run_warnings`. The report lists them after the finite-difference line, and each parameter's line names the last
+run's unacknowledged codes after its interval: "(unacknowledged in the last run: W-MAGNITUDE)". A warning the
+document acknowledges with `accept` is listed with its reason and is not named beside the interval.
+`fit(..., strict=True)` ends the fit with `FitError` (code `E-FIT-STRICT`, at the warning's path) at the first run
+that gives an unacknowledged warning; no later run is started.
+
+**What the interval leaves out.** An interval is the data's noise carried through the linearized model at the
+optimum. A document model's discretization error is not in it: a plane-strain cantilever of ν 0.495 on a 1 mm P1
+mesh fits E = 7.06 [6.99, 7.13] MPa against a true 10 MPa (the element locks). The result's `interval_note` says
+so, and fitting again on a finer mesh shows how far the value moves.
 
 **Failures and refusals.** A run that raises, or returns a result that is not finite, ends the fit with
 `run_failed` and the run's words; no penalty value replaces it. `FitError` (a `DocumentError`) refuses,
@@ -230,6 +245,7 @@ For a front end (Studio's [fit page](studio_fit.md) uses only these and `fit`):
   `combine(f0, values)` and the one-sided mask.
 - `fit_read(summary, result)`: a data row's `(value, unit)` in a run's summary.
 - `fit(..., on_run=f)`: `f(point, summary)` after each document run (`summary` `None` for a failed run).
+- `fit(..., strict=True)`: refuse a run with a warning the document does not acknowledge (above).
 
 ## Several curves
 
