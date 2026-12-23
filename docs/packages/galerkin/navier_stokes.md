@@ -149,6 +149,7 @@ iterative 3D solve (`solver="gmres"`) keeps no factors and stops at the residual
 | The estimate over the error where the error exceeds `1e-11` | 0.05 to 20 | met |
 | The rule switched off | at least two of the three found cases fail | all three: met |
 | Units that differ by powers of two | the same steps and bits | met |
+| CPU time added where no step is added: a 64×64 flow at Re 100, a 32×32 Carreau flow | at most 3 % | under 0.1 %, timed inside the solve (whole solves differ by 15 % from run to run, too much to judge by): met |
 
 ## Axisymmetric form
 
