@@ -143,6 +143,7 @@ keyword only.
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | as above |
 | `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
 | `misuse_edge_stages_by_tag` | — | the same four counts per boundary tag, {count name: {tag: edge-stages}}; tags with none are left out |
+| `misuse_edge_stages_by_tag_at_times` | — | (K,) the same, cumulative from the start, at each instant of `time` (the change over the last interval shows whether a misuse is still going on) |
 
 Arrays are read-only.
 

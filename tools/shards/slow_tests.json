@@ -623,7 +623,7 @@
   "tests/galerkin/test_cavity_mesh.py": 29.3,
   "tests/galerkin/test_cavity_mesh_slab_refinement.py": 0.0,
   "tests/galerkin/test_chaboche_plasticity3d.py": 30.6,
-  "tests/galerkin/test_compressible_flow_boundaries.py": 4.5,
+  "tests/galerkin/test_compressible_flow_boundaries.py": 5.0,
   "tests/galerkin/test_compressible_flow_carbuncle.py": 0.0,
   "tests/galerkin/test_compressible_flow_corner.py": 0.0,
   "tests/galerkin/test_compressible_flow_nozzle.py": 0.0,

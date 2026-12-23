@@ -222,6 +222,7 @@ class CompressibleFlow2DResult(ResultSurface):
     outflow_backflow_edge_stages: SubsonicOutflow edge-stages whose inside state moves inward by more than 1e-3 of
     its sound speed (gas entering through an outflow; 0 in a correct use); misuse_edge_stages_by_tag: the same four
     counts per boundary tag, {count name: {tag: edge-stages}} (tags with none left out; the totals are the fields above);
+    misuse_edge_stages_by_tag_at_times: the same, cumulative from the start, at each instant of ``time``;
     boundary_impulse_per_depth (B, 2) N s/m: the momentum the gas passed out through each boundary tag of
     ``boundary_tags`` (B,) over the run, per metre of depth (on a slip wall the time integral of the pressure force
     on it). Arrays are read-only.
@@ -245,6 +246,7 @@ class CompressibleFlow2DResult(ResultSurface):
     ignored_outflow_pressure_edge_stages: int
     outflow_backflow_edge_stages: int
     misuse_edge_stages_by_tag: Mapping
+    misuse_edge_stages_by_tag_at_times: tuple
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -537,6 +539,11 @@ def _flux(states_l, states_r, n, g, use_hlle):
     fx = f[:, 1] * nx - f[:, 2] * ny
     fy = f[:, 1] * ny + f[:, 2] * nx
     return np.stack([f[:, 0], fx, fy, f[:, 3]], axis=1)
+
+
+def _frozen_counts(by_tag):
+    """A read-only copy of per-tag counts, {count name: {tag: edge-stages}}."""
+    return MappingProxyType({name: MappingProxyType(dict(sorted(counts.items()))) for name, counts in by_tag.items()})
 
 
 def _count(by_tag, name, tag, n):
@@ -869,6 +876,7 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     scheme = _Scheme(geo, boundary, gas, riemann_solver, bool(carbuncle_remedy), reconstruction, limiter, scales)
     U = _conserved(rho, vel[:, 0], vel[:, 1], p, g)
     out = [U.copy()]
+    counts_at = [_frozen_counts(boundary.by_tag)]
     impulse = np.zeros((len(boundary.groups), 2))
     residuals = []
     t, step, w2 = 0.0, 0, _stage_two_weight()
@@ -901,6 +909,7 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             step += 1
         t = target
         out.append(U.copy())
+        counts_at.append(_frozen_counts(boundary.by_tag))
     for tag, ignored in boundary.ignored_outflow_pressure.items():
         if ignored:
             warnings.warn(f"SubsonicOutflow {tag!r}: the outflow was supersonic and the given pressure was not above "
@@ -933,6 +942,5 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                                     clipped_inflow_edge_stages=boundary.clipped_inflow,
                                     ignored_outflow_pressure_edge_stages=sum(boundary.ignored_outflow_pressure.values()),
                                     outflow_backflow_edge_stages=boundary.outflow_backflow,
-                                    misuse_edge_stages_by_tag=MappingProxyType(
-                                        {name: MappingProxyType(dict(sorted(counts.items())))
-                                         for name, counts in boundary.by_tag.items()}))
+                                    misuse_edge_stages_by_tag=_frozen_counts(boundary.by_tag),
+                                    misuse_edge_stages_by_tag_at_times=tuple(counts_at))
