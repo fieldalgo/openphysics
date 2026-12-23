@@ -33,7 +33,7 @@ front.position, front.opening_stress_intensity_factor[0]      # (P, 3) in m, (P,
 - A front may be open or closed, and there may be several. `front_index` numbers them.
 - An open front must end inside one flat exterior face. Those vertices are marked in `front_end`.
   - **Symmetry plane** (the front meets it at a right angle, to 4°, and it holds only the normal displacement) or **antisymmetry plane** (only the tangential displacement): the end gets the value of the whole body, and the K that is zero by symmetry is exactly 0.
-  - **Any other face**, such as a free surface: the values at that end are nan, see [Limits](#limits). `on_symmetry_plane` is True only for ends of the first kind.
+  - **Any other face**, such as a free surface: the values at that end are nan, see [Limits](#limits). `on_symmetry_plane` is True only for ends of the first kind. It is one mark for all pairs of radii: if the face carries a load that only the larger tubes reach, it is False, although the smaller tubes still give the right values of the symmetry plane there. `end_loaded` tells the pairs apart.
 - An element edge inside the crack that joins two front vertices is refused. On quadratic tetrahedra its single midpoint would tie the two faces together.
 
 Use `QuadraticMesh3D`. On the same mesh, linear tetrahedra are far less accurate (see [Accuracy](#accuracy-against-closed-forms)).
