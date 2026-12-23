@@ -765,6 +765,15 @@ def test_kelvin_h_a_difference_below_the_rounding_of_its_level_is_warned():
     room = _air(3, initial_temperature=310.0, prescribed_temperature={t: 310.0 for t in cases.WALLS})
     assert "rounding limits the resolution" not in kinds(room)
 
+def test_kelvin_h_the_resolution_warning_says_its_number_needs_a_developed_velocity():
+    # the warning's eps T0 / dT is relative to a velocity that has had time to develop; over the first very short
+    # steps the relative error can be far larger (measured in review: water at 300 K, 1e-9 K, steps of 1e-4 of the
+    # diffusion time, 4.3e-2 against 5.7e-5), and the warning says so, with that case
+    loud = _strong_air(300.0, 1e-8)
+    text = [w for w in loud.warnings if w.startswith("rounding limits the resolution")]
+    assert len(text) == 1 and "has had time to develop" in text[0] and "4.3e-2 against 5.7e-5" in text[0], text
+    assert text[0].endswith(")")                                                      # the step's instant, last
+
 # ------------------------------------------------------------------------------------------------- the page's example
 
 def _page_example(path):
