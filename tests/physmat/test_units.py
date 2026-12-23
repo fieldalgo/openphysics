@@ -946,10 +946,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # part; a solid one triangle thick): 102, 32 and 19 until then.
     # W-CONTACT-SPHERE-SIZE of mechanics.explicit_dynamics3d (a rigid sphere smaller than twice its faces' median
     # edge): 100 and 30 until then.
-    assert len(codes) == 123
+    # I-CHECKED-AT-RUN of simcase validate (a thermal.phase_change2d check that needs the mesh, made by run): 123 and
+    # 22 until then.
+    assert len(codes) == 124
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 49
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 22
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 23
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

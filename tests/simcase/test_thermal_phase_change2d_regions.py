@@ -763,6 +763,50 @@ def test_a_feature_fully_covered_by_a_later_one_is_named_in_the_log():
     assert "shapes fully covered by later shapes (no triangles): ['chip']" in r.log, r.log
 
 
+def _validate(tmp_path, capsys, document):
+    from simcase.cli import main
+    path = tmp_path / "model.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    code = main(["validate", str(path), "--json"])
+    report = json.loads(capsys.readouterr().out)
+    return code, [(d["code"], d["path"]) for d in report["diagnostics"]], report
+
+
+def _isothermal_wall(doc):
+    pc = doc["materials"]["paraffin"]["phase_change"]
+    del pc["solidus_temperature"], pc["liquidus_temperature"]
+    pc["melting_temperature"] = "300 K"
+    del doc["physics"]["pc"]["inward_heat_flux"]
+    doc["physics"]["pc"]["prescribed_temperature"] = {"left": {"unit": "K", "values": [295, 300, 300, 300, 300]}}
+    return doc
+
+
+def test_validate_notes_the_checks_that_need_the_mesh(tmp_path, capsys):
+    """validate cannot see which regions a wall touches or which edges two names hold; it exits 0 with an
+    I-CHECKED-AT-RUN note at the key, and run decides (review re-check)."""
+    code, found, report = _validate(tmp_path, capsys, _isothermal_wall(small()))
+    assert code == 0 and report["valid"], report
+    assert ("I-CHECKED-AT-RUN", f"{PC}.prescribed_temperature.left") in found, found
+    doc = _heater()
+    doc["physics"]["pc"]["inward_heat_flux"] = {"left": "1000 W/m^2", "heater": "1000 W/m^2"}
+    code, found, _ = _validate(tmp_path, capsys, doc)
+    assert code == 0 and ("I-CHECKED-AT-RUN", f"{PC}.inward_heat_flux.left") in found, found
+    doc = _heater()
+    doc["physics"]["pc"]["inward_heat_flux"] = {"left": "1000 W/m^2"}
+    doc["physics"]["pc"]["prescribed_temperature"] = {"heater": "295 K"}
+    code, found, _ = _validate(tmp_path, capsys, doc)
+    assert code == 0 and ("I-CHECKED-AT-RUN", f"{PC}.inward_heat_flux.left") in found, found
+
+
+def test_validate_adds_no_note_where_nothing_waits_for_the_mesh(tmp_path, capsys):
+    """Two domain sides never share an edge, and a wall away from every melting temperature needs no note."""
+    doc = small()
+    doc["physics"]["pc"]["convection"] = {"right": FILM}
+    doc["physics"]["pc"]["prescribed_temperature"] = {"bottom": {"unit": "K", "values": [295, 298, 298, 298, 298]}}
+    code, found, _ = _validate(tmp_path, capsys, doc)
+    assert code == 0 and not [f for f in found if f[0] == "I-CHECKED-AT-RUN"], found
+
+
 # ---- K7: the shipped example -----------------------------------------------------------------------------------------
 
 def test_k7_the_shipped_example_runs_in_under_60_s_and_melts_monotonically(record_property):
