@@ -139,10 +139,21 @@ for mesh in meshes[1:]:
   `wall_distance`;
 - `pressure` at the nodes;
 - per wall tag at the edge midpoints (`wall_points`): `wall_shear_stress` (the shear the fluid exerts on the wall,
-  along the edge as listed) and `skin_friction_coefficient`;
+  along the edge as listed), `skin_friction_coefficient` and `wall_y_plus` (the y⁺ of the first wall vertex: the
+  wall distance of the edge triangle's third vertex times u_τ = (|τ_w|/ρ)^½, over ν);
 - `residual_history` and `iteration_count`.
 
 `evaluate(points)` interpolates velocity, pressure and ν̃ at points.
+
+Warnings besides `RansExperimentalWarning`:
+- `RansInflowWarning`: the velocity enters through a tag that `prescribed_spalart_allmaras_working_variable` does not
+  name. ν̃ keeps its natural (zero-flux) condition there, no turbulence enters and the flow can stay laminar: on the
+  flat plate M1 without ν̃ at the inflow c_f(0.97) is the laminar 3.1e-4, 9 times below the 2.68e-3 with ν̃ = 3ν. A
+  value of 0 counts as given.
+- `RansResolutionWarning`: the largest `wall_y_plus` exceeds `WALL_Y_PLUS_LIMIT` = 5. The wall is resolved, not
+  modelled. On the flat plate M3 with its first spacing stretched 2.7 to 10.8 times (largest first-vertex y⁺
+  3.0 to 11.3), c_f(0.97) is within 1.4 % of the marching solution, and 6.5 % high at y⁺ 20.9 (post hoc); 5 leaves a
+  factor of two.
 
 ## Validation
 
