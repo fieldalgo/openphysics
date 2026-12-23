@@ -76,8 +76,6 @@ STUDIO_NAMED_NOT_RUN = {
     "mechanics.elasticity2d": "server.py refuses it on the generic 2D routes",
     "mechanics.thermoelastic2d": "server.py refuses it; multiphysics_api lists it as a compound type it does not run",
     "em.eddy_current_axisymmetric": "server.py refuses it on the generic 2D routes",
-    "em.eddy_current2d": "server.py refuses it on the generic 2D routes",
-    "em.induction_heating_axisymmetric": "server.py refuses it on the generic 2D routes",
     "em.tm0_axisymmetric": "server.py refuses it on the generic 2D routes",
     "em.cavity3d": "server.py and thermal_api.py refuse it (Python and the CLI only)",
     "flow.darcy2d": "server.py refuses it as a headless kind (Python and the CLI only)",

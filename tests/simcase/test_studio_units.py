@@ -61,8 +61,9 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d",
             "mechanics.response_spectrum3d", "mechanics.random_vibration3d", "mechanics.prestressed_modes3d",
             "em.charged_particles3d", "flow.particles3d", "em.rays3d", "mechanics.rotating_modes3d",
-            # the transient magnetics page checks these through /api/magnetics2d/check, outside this round trip
+            # the 2D magnetics page checks these through /api/magnetics2d/check, outside this round trip
             "em.rotating_machine2d", "em.rotating_machine_static2d",
+            "em.eddy_current2d", "em.induction_heating_axisymmetric",
             # the plates-and-shells page checks these through /api/shell/check, outside this round trip
             "mechanics.plate2d", "mechanics.shell3d",
             # the porous-media kinds are documents for the command line and the API (simcase.porous2d)
@@ -72,9 +73,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "mechanics.homogenization2d", "thermal.homogenization2d", "mechanics.topology2d",
             "mechanics.cohesive2d",
             # the thermoelectric kinds are documents for the command line and the API (simcase.thermoelectric3d)
-            "thermoelectric.steady3d", "thermoelectric.transient3d", "em.electrostatic_actuation2d",
-            # time-harmonic eddy currents and induction heating: documents for the command line and the API
-            "em.eddy_current2d", "em.induction_heating_axisymmetric"}
+            "thermoelectric.steady3d", "thermoelectric.transient3d", "em.electrostatic_actuation2d"}
 
 
 @pytest.fixture
