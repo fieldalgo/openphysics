@@ -755,6 +755,7 @@
     "tests/galerkin/test_traction_independent_validation.py": 0.4,
     "tests/galerkin/test_transfer3d.py": 3.4,
     "tests/galerkin/test_transient_buoyant_flow.py": 1221.0,
+    "tests/galerkin/test_transient_conjugate_heat.py": 117.7,
     "tests/galerkin/test_transient_eddy_current.py": 5.4,
     "tests/galerkin/test_transient_eddy_current3d.py": 383,
     "tests/galerkin/test_transient_eddy_current3d_current_step.py": 131.0,

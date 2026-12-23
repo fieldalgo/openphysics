@@ -2159,6 +2159,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Give `iteration_limit` about 600 for 3D, and judge convergence on `compliance` as well."
   - **Impact:** Topology optimization in 3D: minimum compliance: not established: "Q6c not met at 300 updates"
 
+### [transient_conjugate_heat.md](../packages/galerkin/transient_conjugate_heat.md)
+
+- **Item** ([Validation](../packages/galerkin/transient_conjugate_heat.md#validation)): Id: G1b; Case: the same; Criterion: `abs(TR(h/8) − BE(h/64)) <= 2 abs(BE(h/64) − BE(h/128))` + the TR-BDF2 time error estimate (max norms); Measured: **registered, not met: `1.0959e-2` K against `1.0952e-2` K**
+  - **Cause:** "Its measured orders are 0.9985 and 0.9993, and its error at `h/64` (`1.0771e-2` K, from TR-BDF2 at `h/64`) exceeds `1.0760e-2` K."
+  - **Next action:** "Next action: none in the engine; the inequality's form leaves no margin for an order just below 1."
+  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "`1.0959e-2` K against `1.0952e-2` K"
+- **Item** ([Validation](../packages/galerkin/transient_conjugate_heat.md#validation)): Id: G3a; Case: two-layer wall (steel, water), a plug flow along the layers, the exact series as the inlet temperature, P1 `n = 2 … 16`, P2 `n = 2 … 8`; Criterion: L2 order in `[1.85, 2.15]` (P1; P2 `[2.8, 3.2]`, the band of G5); max error `<= 1e-3` of the 50 K step at the finest level; Measured: P1 orders 1.96, 1.95, 1.97; P2 2.94, 2.99, max error `8.4e-3` K; **P1 max error registered, not met: `0.080` K at `n = 16`**
+  - **Cause:** "The error is largest on the outflow wall; why it is largest there was not tested."
+  - **Next action:** "Next action: a documented limit (Limits)."
+  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "P1 max error registered, not met: `0.080` K at `n = 16`"
+
 ### [transient_eddy_current.md](../packages/galerkin/transient_eddy_current.md)
 
 - **Item** ([Validation](../packages/galerkin/transient_eddy_current.md#validation)): Id: T4; Case: Axisymmetric cylinder `r < a = 0.01 m`, flux step `A_phi(a) = B₀a/2`, against the `J₁` series (2,000 terms) at 0.2 tau; Gate: max nodal error ≤ 1e-3 of `B₀a/2` at n_r = 32; order 32 → 64 ≥ 1.8; Measured: 3.6e-5, 1.4e-5; **order 1.36: registered, not met**

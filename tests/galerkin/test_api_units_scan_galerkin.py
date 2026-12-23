@@ -1743,6 +1743,17 @@ def _conjugate_heat():
 
 
 
+def _transient_conjugate_heat():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.transient_conjugate_heat import solve_transient_conjugate_heat
+    return solve_transient_conjugate_heat, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), thermal_conductivity=1.0,
+                                                volumetric_heat_capacity=1e3, prescribed_velocity=(1.0, 0.0),
+                                                prescribed_temperature={"left": 300.0}, time=[0.0, 1.0],
+                                                initial_temperature=300.0, heat_source_density=1.0,
+                                                inward_heat_flux={"top": 1.0}, convection={"bottom": (1.0, 290.0)},
+                                                relative_tolerance=1e-6, temperature_tolerance=1e-6)
+
+
 def _darcy():
     from galerkin.mesh import rectangle_mesh
     from galerkin.porous_flow import solve_darcy
@@ -2974,6 +2985,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
 
                 # 2D conjugate heat (2026-12-15)
                 "galerkin.conjugate_heat:solve_conjugate_heat": _conjugate_heat,
+                # 2D transient conjugate heat (2026-12-23)
+                "galerkin.transient_conjugate_heat:solve_transient_conjugate_heat": _transient_conjugate_heat,
                 # 2D buoyant flow (2026-12-22)
                 "galerkin.buoyant_flow:solve_buoyant_flow": _buoyant_flow,
                 # temperature laws of the 2D buoyant flow (2026-12-23)

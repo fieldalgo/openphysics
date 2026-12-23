@@ -152,6 +152,8 @@ ROWS: tuple[Row, ...] = (
         ("thermal.conjugate2d",), "2D", "steady", "linear", S + "conjugate_heat.md#validation"),
     Row("heat", "Conjugate heat transfer in a given flow", "주어진 유동 속 복합 열전달", ("conjugate_heat3d",),
         ("thermal.conjugate3d",), "3D", "steady", "linear", S + "conjugate_heat.md#validation"),
+    Row("heat", "Conjugate heat transfer in a given flow", "주어진 유동 속 복합 열전달", ("transient_conjugate_heat",),
+        (), "2D", "transient", "linear", G + "transient_conjugate_heat.md#validation"),
     Row("heat", "Adaptive mesh refinement for steady heat", "정상 열전도 적응 격자 세분", ("adaptive",), (),
         "2D", "steady", "linear", G + "adaptive2d.md#validation"),
     Row("heat", "Adaptive mesh refinement for steady heat", "정상 열전도 적응 격자 세분", ("adaptive3d",), (),

@@ -23,7 +23,6 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
-from scipy.spatial import cKDTree
 
 from . import _electrostatics_p2 as _p2
 from .core.backend import is_live
@@ -38,13 +37,11 @@ from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS a
                                      exterior_mask as _exterior_mask, local_edges as _local_edges,
                                      per_triangle as _per_triangle, prescribed_temperatures as _prescribed,
                                      source_values as _source, tag_edges as _tag_edges, supg_tau as _tau,
-                                     enthalpy_terms as _enthalpy_terms)
+                                     enthalpy_terms as _enthalpy_terms, velocity_values as _velocity)
 
 __all__ = ["ConjugateHeatResult", "region_submesh", "solve_conjugate_heat"]
 
 _RESIDUAL_TOLERANCE = 1e-10       # normalized free residual, as galerkin.thermal
-_MATCH = 1e-12                    # coordinate match of a sub-mesh, relative to the mesh extent
-_NO_SLIP = 1e-12                  # interface speed, relative to the largest speed of the sub-mesh result
 
 
 @dataclass(frozen=True)
@@ -150,90 +147,6 @@ def region_submesh(mesh, kept_regions, interface_tag="interface"):
 
 
 # -- inputs ----------------------------------------------------------------------------------
-
-
-def _local_points(p, t):
-    """(T, 6, 2) the P2 points of every triangle: the vertices, then the local edge midpoints."""
-    vertices = p[t]
-    mids = np.stack([(vertices[:, i] + vertices[:, j]) / 2 for i, j in _p2.LOCAL_EDGES], axis=1)
-    return np.concatenate([vertices, mids], axis=1)
-
-
-def _check_velocity_array(array, shape, name):
-    if is_live(array):
-        raise TypeError(f"{name}: galerkin.conjugate_heat takes NumPy values only")
-    array = np.asarray(array)
-    if array.dtype.kind not in "iuf":
-        raise ValueError(f"{name} must be real")
-    array = np.broadcast_to(array.astype(float), shape)
-    if not np.all(np.isfinite(array)):
-        raise ValueError(f"{name} must be finite")
-    return array
-
-
-def _velocity(mesh, velocity, p, t, space):
-    """The velocity as (T, 6, 2) values at every triangle's P2 points."""
-    if isinstance(velocity, (StokesResult, NavierStokesResult)):
-        return _from_flow_result(mesh, velocity, p, t, space)
-    if callable(velocity):
-        points = _local_points(p, t)
-        raw = velocity(readonly_copy(points[..., 0]), readonly_copy(points[..., 1]))
-        return _check_velocity_array(raw, points.shape, "prescribed_velocity").copy()
-    array = np.asarray(velocity) if not is_live(velocity) else velocity
-    if getattr(array, "shape", None) == (space.size, 2):
-        return _check_velocity_array(array, (space.size, 2), "prescribed_velocity")[space.cells].copy()
-    if getattr(array, "shape", None) == (2,):
-        return np.broadcast_to(_check_velocity_array(array, (2,), "prescribed_velocity"), (len(t), 6, 2)).copy()
-    raise ValueError(f"prescribed_velocity must be a galerkin.stokes or galerkin.navier_stokes result, a "
-                     f"({space.size}, 2) "
-                     "array at the P2 dofs of the mesh (the nodes, then the edge midpoints), a callable "
-                     "(x, y) -> (..., 2) or a constant 2-vector")
-
-
-def _from_flow_result(mesh, result, p, t, space):
-    """Map a planar flow result on ``mesh`` or on a sub-mesh of it to (T, 6, 2); zero outside it."""
-    if getattr(result, "coordinate_system", "cartesian") != "cartesian":
-        raise ValueError("prescribed_velocity must be a planar (cartesian) flow result")
-    sub = result.mesh
-    extent = max(float(np.ptp(p, axis=0).max()), np.finfo(float).tiny)
-    distance, parent = cKDTree(p).query(np.asarray(sub.nodes, dtype=float))
-    if np.any(distance > _MATCH * extent):
-        raise ValueError("the prescribed_velocity result's mesh is not a sub-mesh of this mesh: a node of it "
-                         "matches no node "
-                         f"(largest distance {float(distance.max()):.3e} m)")
-    lookup = {tuple(sorted(tri)): k for k, tri in enumerate(t.tolist())}
-    matched = np.full(len(t), False)
-    for tri in parent[np.asarray(sub.triangles)].tolist():
-        k = lookup.get(tuple(sorted(tri)))
-        if k is None:
-            raise ValueError("the prescribed_velocity result's mesh is not a sub-mesh of this mesh: a triangle of "
-                             "it is not a "
-                             "triangle of this mesh")
-        matched[k] = True
-    values = np.zeros((space.size, 2))
-    held = np.zeros(space.size, dtype=bool)
-    sub_u = np.asarray(result.velocity, dtype=float)
-    n_sub = len(sub.nodes)
-    values[parent] = sub_u[:n_sub]
-    held[parent] = True
-    for k, (a, b) in enumerate(np.asarray(result.edges, dtype=int).tolist()):
-        dof = space.edge_dof[tuple(sorted((int(parent[a]), int(parent[b]))))]
-        values[dof] = sub_u[n_sub + k]
-        held[dof] = True
-    inside = np.zeros(space.size, dtype=bool)
-    inside[space.cells[matched].ravel()] = True
-    outside = np.zeros(space.size, dtype=bool)
-    outside[space.cells[~matched].ravel()] = True
-    shared = inside & outside
-    speed = np.linalg.norm(values, axis=1)
-    top = float(speed.max()) if len(speed) else 0.0
-    if np.any(speed[shared] > _NO_SLIP * top):
-        raise ValueError("the velocity is not zero on the interface between the flow result's mesh and the rest of "
-                         f"this mesh (largest interface speed {float(speed[shared].max()):.3e} m/s): the "
-                         "fluid–solid interface must be a no-slip wall")
-    local = values[space.cells]
-    local[~matched] = 0.0
-    return local
 
 
 # -- boundary data ---------------------------------------------------------------------------
