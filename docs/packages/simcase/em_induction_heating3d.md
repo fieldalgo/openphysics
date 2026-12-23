@@ -13,8 +13,8 @@ On one mesh it solves two problems, one way:
 2. steady heat with the time-averaged induced loss of every tetrahedron as the source,
    [`galerkin.induction_heating3d.solve_steady_induction_heat_3d`](../galerkin/induction_heating_3d.md).
 
-The geometry, mesh routes and boundary names are those of [`thermal.steady3d`](thermal_steady3d.md). The kind is
-headless; Studio does not open it.
+The geometry, mesh routes and boundary names are those of [`thermal.steady3d`](thermal_steady3d.md). Studio's
+[3D model](studio_3d.md#electromagnetic-and-acoustic-kinds) builds and runs it too.
 
 ```json
 {
