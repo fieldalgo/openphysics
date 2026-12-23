@@ -329,3 +329,5 @@ from .acoustics_thermoviscous2d_examples import (THERMOVISCOUS_MICROPHONE_GAP, T
                                                  THERMOVISCOUS_SLIT)
 EXAMPLES.update(thermoviscous_slit=THERMOVISCOUS_SLIT, thermoviscous_resonator=THERMOVISCOUS_RESONATOR,
                 thermoviscous_microphone_gap=THERMOVISCOUS_MICROPHONE_GAP)
+from .fsi2d_examples import FSI_FLAP_STARTUP, FSI_FLAP_STEADY
+EXAMPLES.update(fsi_flap_steady=FSI_FLAP_STEADY, fsi_flap_startup=FSI_FLAP_STARTUP)

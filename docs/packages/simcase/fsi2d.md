@@ -1,0 +1,250 @@
+# Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`)
+
+[한국어](../../locales/ko/pages/packages/simcase/fsi2d.md)
+
+`fsi.steady2d` and `fsi.transient2d` solve the interaction of an incompressible viscous fluid with an elastic solid,
+in one version 1 component of dimension `2d`, per metre of depth. The solves are galerkin's
+[`solve_fsi_steady_2d` and `solve_transient_fsi_2d`](../galerkin/fsi.md):
+- the solid is St. Venant–Kirchhoff in plane strain, on P2 triangles;
+- the fluid is Navier–Stokes on Taylor–Hood P2–P1 triangles, on a fluid mesh that follows the solid (arbitrary
+  Lagrangian–Eulerian);
+- the two are coupled by partitioned iterations, Aitken relaxation when steady and IQN-ILS (or Aitken) when
+  transient.
+
+The documents use the region route of the steady flow kinds ([`flow.navier_stokes2d`](flow2d.md)). The physics entry
+names the solid regions, and every other material region is fluid.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Flexible flap clamped to the floor of a channel (2D steady fluid-structure interaction)",
+  "geometry": {"version": 1, "components": {"channel": {
+    "dimension": "2d", "length_unit": "m", "depth": null,
+    "domain": {"xmin": 0, "xmax": 2, "ymin": 0, "ymax": 0.5},
+    "background": {"material": "fluid"},
+    "features": [{"name": "flap", "type": "rect", "x": 0.5, "y": 0, "w": 0.04, "h": 0.2, "material": "rubber"}]}}},
+  "materials": {
+    "fluid": {"mass_density": "1 kg/m^3", "dynamic_viscosity": "0.05 Pa s"},
+    "rubber": {"youngs_modulus": {"value": "2 kPa", "accept": {"W-MAGNITUDE": "a model soft solid"}},
+               "poisson_ratio": 0.3}},
+  "physics": {"fsi": {
+    "type": "fsi.steady2d",
+    "solid_regions": ["flap"],
+    "prescribed_velocity": {"bottom": ["0 m/s", "0 m/s"], "top": ["0 m/s", "0 m/s"],
+                            "left": ["0.1 m/s", "0 m/s"]},
+    "prescribed_displacement": {"bottom": ["0 m", "0 m"]},
+    "displacement_probes": {"tip": ["0.52 m", "0.2 m"]},
+    "force_boundaries": {"flap": ["interface"]}}},
+  "mesh": {"element_size": "0.05 m", "controls": [{"select": "flap", "element_size": "0.02 m"}]},
+  "study": {"type": "single"}
+}
+```
+
+This is `examples/simcase/fsi_flap_steady.json`. It takes about 3 s on one thread: 1,659 fluid and 84 solid
+triangles, and 7 coupling iterations. The tip moves 15.5 mm downstream.
+
+`examples/simcase/fsi_flap_startup.json` is the same flap with the solid's density (10 kg/m³), as
+`fsi.transient2d`. Its inflow rises from rest to 0.1 m/s over 0.2 s, by a time table, and the run takes 20 steps of
+0.02 s, about 35 s on one thread. The tip probe and the force histories of the flap and the floor show the start-up.
+It raises `W-FSI-INTERFACE-POWER` (see [the interface-power check](#the-interface-power-check)).
+
+## Input
+
+- **Geometry and mesh:** one `2d` component on the region route of `flow.navier_stokes2d`, with the same mesh
+  settings (`mesh.element_size`, `mesh.controls`). A void feature is an obstacle, and its border is the boundary
+  `outer`.
+- **`solid_regions`:** a list of region names (feature names, or `background`). Every other material region is
+  fluid; nothing is inferred from the materials. Refused:
+  - a missing or empty list (`E-KEY-MISSING`);
+  - a name that is not a material region, such as a void (`E-SELECTION-UNKNOWN`);
+  - every region solid (`E-CONTRACT`).
+- **One material per role:** the fluid regions name one material and the solid regions another, because the
+  engines take one set of constants per role. Otherwise `E-CONTRACT` at `materials`.
+- **Materials:**
+  - the fluid gives `mass_density` (kg/m³) and `dynamic_viscosity` (Pa s), as numbers. physmat's fluid records are
+    temperature tables and the engines take constants, so a `physmat:` fluid is refused by name;
+  - the solid gives `youngs_modulus`, `poisson_ratio` (in (−1, 0.5)) and, in `fsi.transient2d`, `mass_density`. It
+    may be a `physmat:` record with those properties (room temperature);
+  - a missing property is `E-PROPERTY-MISSING`; nothing is guessed.
+- **Fluid boundaries:** `prescribed_velocity {name: vector}`. In `fsi.transient2d` a component may be a time table,
+  in the form of the [transient flow kinds](transient_flow.md). A point that two names hold takes the value of the
+  name written first. Every other fluid boundary is stress free (`I-DEFAULT-BOUNDARY`), and the interface is a
+  moving no-slip wall. `traction` is refused by name: the engines take none.
+- **Solid boundaries:** `prescribed_displacement {name: vector}`, constants. At least one is required, and every
+  connected solid part needs one: a part that no prescribed displacement holds would float (`E-CONTRACT`). More than
+  one part is accepted; the engine takes them as one system.
+- **A name on both sides:** a boundary name such as `outer` can touch both fluid and solid triangles. Each key acts
+  on its own side's edges only: `prescribed_velocity` on the fluid edges of the name and `prescribed_displacement`
+  on the solid edges. A name with no edges on its key's side is refused (`E-SELECTION-UNKNOWN`). The summary lists
+  the edge count each key received (`boundary_edges_used`).
+- **Solid body force:** `body_force_density` (N/m³ per reference volume), a constant vector, in `fsi.transient2d`
+  only; the steady engine takes none, so `fsi.steady2d` refuses it by name.
+- **Start:** a transient document starts at rest. `initial_velocity`, `initial_displacement` and
+  `initial_solid_velocity` are refused by name.
+- **An enclosed fluid:** in `fsi.transient2d`, a fluid whose every exterior boundary carries a prescribed velocity
+  has no solution once the interface moves, so it is refused (`E-CONTRACT` at `prescribed_velocity`). Leave one
+  boundary stress free.
+- **Not taken:** `fluid_region`, `solid_region`, `element_order` and `coordinate_system` are refused by name, as are
+  material constants written on the physics entry.
+
+### Solver settings
+
+The keys are the engines' own, with the engines' defaults:
+
+| Key | `fsi.steady2d` | `fsi.transient2d` |
+|---|---|---|
+| `relative_tolerance` | 1e-8 | 1e-6 |
+| `iteration_limit` | 50 | 100 |
+| `mesh_stiffness` | `"area"` or `"uniform"` | the same |
+| `coupling` | refused (Aitken only) | `"iqn-ils"` (default) or `"aitken"` |
+| `reuse_steps`, `restarts` | refused | 8, 2 |
+| `spectral_radius` | refused | absent: the engine's default (Newmark's average acceleration); a number in [0, 1]: generalized-α |
+| `consistent_start` | refused | absent: the engine's default; `true` or `false` |
+| `save_every` | refused | 1 |
+
+`spectral_radius` and `consistent_start` are passed to the engine only when the document gives them, so a later
+change of the engine's defaults changes such a document's result. The summary's `engine_options` records the values
+used, and `"engine default (absent)"` where the document gave none.
+
+- **`fsi.transient2d` study:** `{"type": "transient", "time": [...]}`, uniformly spaced (the engine's rule), at most
+  20,001 instants. `fsi.steady2d` takes `{"type": "single"}`.
+
+## Outputs
+
+- **`displacement_probes {name: [x, y]}`:** points of the solid's reference configuration, such as the tip of a flap.
+  The summary gives their displacement, once (steady) or at every instant (transient). A point outside the solid is
+  refused before the solve.
+- **`force_boundaries {name: [tags]}`:** the force the fluid exerts on the union of the tags, per metre of depth
+  (N/m). The solid's wetted boundary is the tag `interface`, so the drag and lift of a clamped body are
+  `["outer", "interface"]`. The force comes from the engine's consistent residual (`fluid_boundary_force` and
+  `fluid_boundary_force_history`). The transient force has no body-force term, and no fluid body force is offered.
+  Row k of a transient force belongs to `time[k + 1]`.
+- **Steady summary:** `coupling_iterations`, `coupling_history` and `interface_force_per_depth` (the net force on
+  the interface).
+- **Transient summary:**
+  - per step: `coupling_iterations`, `coupling_restarts` and `coupling_last_change`;
+  - at every instant: `fluid_kinetic_energy_per_depth`, `viscous_dissipation_per_depth`,
+    `outflow_kinetic_energy_flux_per_depth` and `interface_power_per_depth` (`solid` and `fluid`);
+  - `interface_power_mismatch` and `interface_power_alternation`, the two numbers of the check below.
+- **Fields (`fields.npz`),** named as the registry names them:
+  - `node_coordinates`: the vertices of the whole reference mesh. `fluid_node_map` and `solid_node_map` give each
+    side's vertices in it, and `fluid_triangles`, `fluid_edges`, `solid_triangles` and `solid_edges` are local to
+    each side's vertices;
+  - fluid: `velocity` (P2: the side's vertices, then its edge midpoints) and `pressure` (vertices);
+  - solid: `displacement` (P2, on the reference mesh);
+  - `position`: the moved fluid vertices, on which the fluid fields live (once when steady, at every kept instant
+    when transient);
+  - transient: `time`, `kept_time_index` and `solid_velocity`.
+- **Keeping fields (`fsi.transient2d`):** `save_every` N keeps the fields at `time[0]`, every N-th instant and the
+  last. The histories are kept at every instant. The summary and the log say "M of S instants keep fields (every
+  N)". The pressure has no value at `time[0]`, so `pressure` holds the kept instants after the first.
+- **Size:** the kept fields are estimated before the solve. Above 2 GiB the run is refused, `E-DOMAIN` at
+  `physics.<name>`, with the estimate: raise `save_every`, take fewer study times or a coarser mesh.
+
+## Meshing and the interface
+
+- The region mesh is relabelled to the engines' two regions, `fluid` and `solid`. The interface is the set of edges
+  that a fluid and a solid triangle share; a solid region that shares no edge with the fluid is refused.
+- A fluid triangle whose three vertices lie on prescribed-velocity edges or on the interface is split at its centroid,
+  as flow2d does for prescribed-velocity corners: Taylor–Hood needs a velocity node off the fluid's Dirichlet
+  boundary in every triangle. The summary gives the count.
+- A solid region one triangle thick (no vertex inside it) is stated, not refused: `I-FSI-THIN-SOLID` at its feature.
+  A P2 triangle carries a quadratic displacement across the thickness, so bending is represented but stresses across
+  it are coarse.
+- Before the solve the kind prints the unknowns of both fields and the order of the work: for a transient run,
+  steps × about 4 coupling iterations (IQN-ILS in the engine's runs), each one fluid and one solid factorization.
+
+## Failures
+
+A coupling that does not converge, a solid Newton failure or a moved fluid mesh that inverts a triangle is refused,
+`E-DOMAIN` at `physics.<name>`, in the engine's words: the iteration count and last change (steady), or the step,
+the time, the cause and the restarts used (transient). A failed run writes nothing and reports no partial history.
+
+## The interface-power check
+
+With Newmark's rule the solid's acceleration alternates from step to step, and the fluid's interface velocity, a
+difference of positions, does not follow it. The [engine page](../galerkin/fsi.md) records the resulting energy
+defect, which does not fall with the time step and whose cause is not established. A run can look plausible while
+the two sides' interface powers part, so every transient result is checked. With d_k = W_s,k − W_f,k, the two
+stored powers at the instants k ≥ 1:
+
+- the mismatch D = max |d_k| / max(|W_s,k|, |W_f,k|);
+- the alternating share A = Σ_{k≥2} |d_k − d_{k−1}| / (2 Σ_{k≥1} |d_k|): 0 for a constant mismatch, near 1 for one
+  that flips sign every step.
+
+`W-FSI-INTERFACE-POWER` (at `physics.<name>`) is raised when D > 1e-2 and A > 0.5, or when D > 5e-2. The thresholds
+were fixed before any run.
+
+What it measured (2026-12-23, one thread):
+
+| Run | D | A | Warns |
+|---|---|---|---|
+| `fsi_flap_startup.json` | 5.47e-2 | 0.89 | yes |
+| the same, `spectral_radius` 0.8 | 5.41e-2 | 0.89 | yes |
+| the same, `consistent_start` true | 5.50e-2 | 0.90 | yes |
+| the same, both | 6.04e-2 | 0.89 | yes |
+| the same, `relative_tolerance` 1e-9 | 5.47e-2 | 0.89 | yes |
+| the same, half the time step (40 steps) | 6.06e-2 | 0.95 | yes |
+| K3's plate cavity (below) | 5.62e-2 | 0.80 | yes |
+| the engine's case M at p = 0.7 | 0.87 | 0.74 | yes |
+
+None of the engine's options removes the alternation on the flap, and it does not fall with the time step. The
+tip displacement of the flap agrees across these runs to 3e-4 of its value in x and 1 % in y, and K3's energy
+balance closes to 1.2e-4 while the instantaneous powers part: the alternation cancels from step to step. Read the
+warning as a reason to compare the probes across a time step and a `spectral_radius` before relying on the energies.
+
+## Cost
+
+On one thread of a 4-vCPU Xeon at 2.1 GHz: the steady example (1,743 triangles) about 3 s; the transient example
+(20 steps) about 35 s, that is 1.7 s per step at 4.6 coupling iterations per step. The steady FSI1 benchmark on a
+5,126-triangle document mesh takes about 20 s. Short transients of a few dozen steps on coarse meshes run in
+minutes. FSI2 and FSI3 do not: the engine's records put FSI3 on its coarsest mesh (1.5 s at Δt = 0.002) at hours.
+The kind does not refuse a long run; it prints what it will cost.
+
+## Validation
+
+The gates were registered before the code on 2026-12-22, with an amendment the same day. The tests are in
+`tests/simcase/test_fsi2d.py`; K2, K8's solve and K7 on case M are slow.
+
+| Case | Criterion | Measured |
+|---|---|---|
+| K1: both examples (the transient one shortened to 3 steps, with `spectral_radius` 0.8, `consistent_start` and `save_every` 2) against hand-written engine calls on the test's own mesh | every array and history identical bytes, else within 1e-12 | pass |
+| K2: FSI1 (Turek, Hron, Razzaq, Wobker and Schäfer 2010, Table 2) on a document mesh of B1 size (1,917 triangles; the bar finer than B1's), the parabolic inflow given to the engine | u_y(A) within 3 %, u_x(A) within 5 %, drag within 1.0 %, lift within 5 % | u_x +1.38 %, drag −0.62 %, lift −0.40 %; u_y −8.56 %, **registered, not met** |
+| K3: the engine's plate-in-a-cavity case E (geometry and materials) as a document, at rest, with a uniform inflow through the top ramped from 0 to 0.1 m/s over 0.1 s, 10 steps | energy defect max \|δ\| / E_ref ≤ 2e-2 | 1.2e-4 |
+| K4: the refusals of the sections above, those before the solve with the engine replaced by a stub that fails | each with its code and path | pass |
+| K5: the steady example in mm, mm/s, g/cm³ and MPa against SI | identical bytes | pass |
+| K6: six faults injected in the kind (E and ν exchanged, the interface left out of a force, probes at deformed points, `spectral_radius` dropped, one kept instant fewer, the roles swapped) | each fails a gate | each caught (K1, K2, the summary test or K4) |
+| K7: the warning on built histories and on the engine's case M at p = 0.7 | fires on M; silent on K3 | fires on M (D 0.87, A 0.74); on K3 it fires (D 5.6e-2, A 0.80): **registered, not met** |
+| K8: on the Turek–Hron document (5,126 triangles) the name `outer` borders both sides | the fluid engine gets its 21 fluid edges and the solid engine its 4 clamp edges; the clamp does not move and the fluid velocity is 0 on the 21 edges | pass |
+| G: determinism, twice in a process and in a fresh process | identical bytes | pass |
+
+- **K2 is not reachable from a document as a whole.** FSI1's inflow is parabolic and a document's prescribed
+  velocity is a constant. The test builds the document's mesh, arguments and outputs with the kind and gives the
+  engine the parabola. On the registration's 5,126-triangle mesh (post hoc, not a gate) all four quantities are
+  inside their bounds: u_x +0.59 %, u_y +0.28 %, drag −0.57 %, lift +1.20 %. So the u_y miss on the B1-size mesh is a
+  resolution effect of the coarser cylinder and channel.
+- **K3's balance** adds to the engine's histories the power of the inflow: minus the fluid's force on the top times
+  its velocity, plus the kinetic energy carried in. The ramp is linear over the whole run, chosen after a first form
+  with a kink at 0.05 s gave 9.4e-2. That value is a one-instant spike, at the step after the kink, of the BDF2
+  inertia in the boundary force; it cancels at the next step (the balance is 1e-6 of the energy there).
+- **K7 on K3** is recorded as not met, with D and A. The table in [the interface-power check](#the-interface-power-check)
+  shows why: the warning reads the instantaneous powers, whose alternation cancels over steps.
+
+## Post-registration changes
+
+- `save_every` is a key of the physics entry, not of `results` (registered as `results.save_every`): the `results`
+  keys are shared by every kind.
+- The corner split uses the prescribed-velocity names and the interface (the registration's rule), not every boundary
+  tag as the engine's test meshes do.
+- The warning's text follows the engine page as it stands: it no longer says that `spectral_radius` 0.8 damps the
+  alternation, since on the flap it does not.
+- The fluid pressure is the kind's port, per vertex of the fluid's reference mesh.
+
+## Limits
+
+- One fluid and one solid material; constant properties; plane strain; per metre of depth.
+- The documents start at rest. A spatial profile (such as a parabolic inflow) cannot be written.
+- No numerical damping with Newmark's rule (the default), and the interface powers alternate as described above.
+- Partitioned coupling has an added-mass limit: a solid much lighter than the fluid it moves needs many coupling
+  iterations, or does not converge.
+- The engine's own limits apply: see [galerkin.fsi](../galerkin/fsi.md).
