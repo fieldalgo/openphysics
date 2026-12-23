@@ -976,8 +976,10 @@ limits are those of [3D explicit dynamics](mechanics_explicit3d.md).
   scale is named on the picture. The kind has no stress field, and the page says so.
 - **Histories.** Every output time, from the kind's `history.csv`: the energies (K, W, W_ext, D, E_c, D_f, W_s),
   the energy balance error with its scale and ratio, and with contact the total contact force and the smallest gap.
-  The contact-force graph notes that the sampled force on unstructured faces chatters at the penalty frequency, so
-  the values give the impulse, the change of the body's momentum over the run.
+  The contact-force graph notes that the sampled force on unstructured faces chatters at the penalty frequency. The
+  values give the change of the body's linear momentum over the run, the impulse of every force on it. That is the
+  contact's impulse only when no support, prescribed motion, load or damping acts. When the document has any of
+  them, the values name them.
 - **Run maxima.** The largest |u| and |v|, the energy check and the contact peaks come from the kind's summary and
   histories, which keep every output time, never from the instants a record keeps.
 - **Record.** `mechanics-explicit-dynamics3d-run-v1` gives `time` (`{values, unit}`, every output time) and `steps`,
