@@ -2816,7 +2816,7 @@ foam layer on a rigid wall (its absorption coefficient).
   (`accept` on a porous region or on `absorption`) is listed with its reason.
 - **Absorbers.** One row per [porous region](acoustics_porous_regions.md). The form asks for the model, the gas in the
   pores and that model's values, then what the frame does. *Stands still* needs nothing more. *Drifts with the air*
-  needs the frame's density. *Moves and has stiffness* (planar documents) needs also its Young's modulus, Poisson's
+  needs the frame's density. *Moves and has stiffness* needs also its Young's modulus, Poisson's
   ratio and loss factor, and one answer per wall the frame touches: *glued* or *slides*; a film glued to its face is
   optional. The page knows the walls from the geometry. The one optional value of the pores is behind **More**, which
   is open when it holds a value or a refusal. A frame that stops moving takes its wall answers and its films with it;

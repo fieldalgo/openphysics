@@ -655,3 +655,25 @@ def test_u9_remove_gives_the_region_back_its_gas():
     both = apply(DRAWN(), "porous.upper", {"frame": "moving", "wall:upper:right": "bonded", "wall:upper:top": "sliding"})
     left = ask("remove", both, "porous.lower")["doc"]
     assert sound(left)["frame_mounting"] == {"right": "bonded", "top": "sliding"} and accepted(left) is None
+
+
+def test_a8_a_round_tube_takes_a_moving_foam_on_the_page_too():
+    """The same clicks in an axisymmetric document; the page asks for the wall and the end, not for the axis."""
+    d = bare_tube()
+    (tube,), e = d["geometry"]["components"].values(), sound(d)
+    tube.update(dimension="axisymmetric", domain={"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 100})
+    tube.pop("depth", None)
+    tube["features"][0].update(x=0, y=50, w=20, h=50)
+    e.update(prescribed_acoustic_pressure={"bottom": "1 Pa"}, slip_walls=["right", "top"], absorption={"at": "bottom"})
+    face = "film:lining::background|lining"
+    fill = {k: v for k, v in built().items() if ":" not in k} | {"wall:lining:right": "sliding", "wall:lining:top": "bonded", face: "0.5 kg/m^2"}
+    assert {name for name in shows(d, "add_layer", fill) if ":" in name} == {"wall:lining:right", "wall:lining:top", face}
+    got = apply(d, "add_layer", fill)
+    assert accepted(got) is None
+    read = A.read(got)
+    rec = record(A.solve(read, A.mesh(read)))
+    values = {label: v for label, v, _unit in rec["steps"]["values"][1]}
+    assert values["Of which in the moving frame over the revolution"] > 0 and rec["steps"]["balance"][1]["ratio"] <= A.CLOSURE_BOUND
+    assert rec["mesh"]["coordinates"] == ["r", "z"] and page({"action": "check_record", "record": rec}) == {"ok": True}
+    assert abs(
+        values["Sound absorption coefficient at bottom"] - 0.9624) < 1e-3

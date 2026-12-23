@@ -161,7 +161,7 @@ def validate(doc) -> None:
     if plates.layers(p):
         plates.validate(doc, h, p, path, _gas(doc), common.frequencies(p))
         plates.check_pores(doc, p, path, h)
-    frames.validate(h, p, path, comp.dimension == "axisymmetric", plates.layers(p))
+    frames.validate(h, p, path, plates.layers(p))
     if doc.si["study"] != {"type": "single"}:
         _refuse(f'study: {PHYSICS} supports only {{"type": "single"}} (list the frequencies in '
                 "physics.<name>.frequency)", "study.type")

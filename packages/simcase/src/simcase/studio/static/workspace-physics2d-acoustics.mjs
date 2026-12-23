@@ -474,12 +474,12 @@ const screenFields=(s,h)=>h.input('specific_acoustic_impedance',labelOf(h,{label
  quantityInput(h,'surface_mass_density',W.surface_mass_density,s.surface_mass_density)+`<p class="note">${h.esc(W.screen_kinds)}</p>`;
 /** An absorber's fields: what each choice needs. `region` null: an absorber to be added, whose region is a choice too. */
 function absorberFields(doc,region,p,record,h){
- const now={model:p.model??'',frame:p.model?frameOf(p,record):''},jca={model:[JCA]},planar=component(doc).dimension!=='axisymmetric';
+ const now={model:p.model??'',frame:p.model?frameOf(p,record):''},jca={model:[JCA]};
  const field=k=>k==='poisson_ratio'?h.input(k,W[k],textOf(record[k])??'','',`${words('at_least',{v:0})}, ${words('at_most',{v:LARGEST_POISSON})}`):
   BARE.includes(k)?bareInput(h,k,record[k]):quantityInput(h,k,W[k],record[k]);
  const optional='static_thermal_permeability',open=record[optional]!==undefined||String(h.refusal?.()?.path??'').endsWith(`.${optional}`);
  return h.select('model',W.model,p.model?MODELS.map(m=>[m,W[m]]):choose(MODELS),now.model)+h.input('gas',W.porous_gas,p.gas??'')+field('airflow_resistivity')+
-  h.when(jca,now,()=>PORES.map(field).join('')+h.select('frame',W.frame,(p.model?[]:[['',`— ${W.choose} —`]]).concat(FRAMES.filter(f=>f!=='moving'||planar||p.frame===f).map(f=>[f,W[f]])),now.frame))+
+  h.when(jca,now,()=>PORES.map(field).join('')+h.select('frame',W.frame,(p.model?[]:[['',`— ${W.choose} —`]]).concat(FRAMES.map(f=>[f,W[f]])),now.frame))+
   h.when({...jca,frame:['limp','moving']},now,()=>field('frame_mass_density'))+
   h.when({...jca,frame:['moving']},now,()=>STIFFNESS.map(field).join(''))+
   (region?[region]:gasRegions(doc)).map(r=>h.when({...jca,frame:['moving'],...(region?{}:{region:[r]})},now,()=>mountingFields(doc,r,h))).join('')+
