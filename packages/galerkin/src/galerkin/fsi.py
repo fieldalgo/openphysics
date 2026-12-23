@@ -121,6 +121,9 @@ def region_submesh(mesh, region):
         raise ValueError("mesh must have regions and region_names")
     if region not in mesh.region_names:
         raise ValueError(f"region {region!r} is not one of the mesh's region_names {list(mesh.region_names)}")
+    if "interface" in mesh.boundary_edges or "interface" in mesh.boundary:
+        raise ValueError('the boundary tag "interface" is reserved for the edges between regions, which region_submesh '
+                         "tags itself; rename the mesh's own \"interface\" tag")
     rid = mesh.region_names.index(region)
     tri = np.asarray(mesh.triangles)
     inside = np.asarray(mesh.regions) == rid
