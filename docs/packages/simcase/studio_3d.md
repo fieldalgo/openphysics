@@ -1130,7 +1130,7 @@ shown values against `simcase run` of the same files, and Cancel during a solve 
 `tests/simcase/test_studio_moisture_editing.py` (documents made with the page's functions against ones written by hand, and
 63 values against the document reader), `studio_model3d_moisture_edit.cjs` and, by hand,
 `tools/studio_browser/model3d_moisture_edit_browser.mjs` (uptake, drying and swelling models made from the blank model and
-run, 4 checks, about 40 s).
+run, Undo and Redo of 20 edits, recovery; 5 checks, about 2 minutes).
 
 ## Cylinders and spheres
 
