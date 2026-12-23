@@ -311,7 +311,7 @@ export function markedNonlinearRows(check){
  if(/^physics\.[^.]+\.(load_factors|load_steps)$/.test(path))marks.add('nl:path');
  if(/^physics\.[^.]+\.friction_coefficient$/.test(path))marks.add('nl:friction');
  if(/^physics\.[^.]+\.model(\.|$)/.test(path))marks.add('nl:model');
- if(/^physics\.[^.]+(\.supports|\.contact|\.element_order)?$/.test(path))marks.add('solid');
+ if(/^physics\.[^.]+(\.supports|\.prescribed_displacement|\.contact|\.element_order)?$/.test(path))marks.add('solid');
  if(/^materials\./.test(path))marks.add('solid:material');
  return marks;
 }

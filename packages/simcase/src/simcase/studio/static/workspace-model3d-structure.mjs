@@ -163,7 +163,7 @@ export function loadLabels(doc){
 export function markedSolidRows(doc,check){
  const marks=new Set(),path=check?.run?.ok===false?check.run.path||'':'';
  let m=/^physics\.[^.]+\.supports\.(.+)$/.exec(path);
- if(m)marks.add(`solid:support:${m[1]}`);else if(/^physics\.[^.]+\.supports$/.test(path))marks.add('solid');
+ if(m)marks.add(`solid:support:${m[1]}`);else if(/^physics\.[^.]+\.(supports|prescribed_displacement)$/.test(path))marks.add('solid');
  m=/^physics\.[^.]+\.prescribed_displacement\.([^.]+)/.exec(path);if(m)marks.add(`solid:held:${m[1]}`);
  m=/^physics\.[^.]+\.(traction|gauge_pressure)\.(.+)$/.exec(path);if(m)marks.add(`solid:${m[1]}:${m[2]}`);
  if(/^physics\.[^.]+\.(mode_count|body_force_density|traction|gauge_pressure)$/.test(path))marks.add('solid');
