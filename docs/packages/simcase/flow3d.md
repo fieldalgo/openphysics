@@ -74,7 +74,8 @@ the inlet then carries its full flow rate U a², and the walls' edges at the inl
 to zero across the faces beside them, and the inlet carries less than you prescribe. In a 1 × 1 mm duct it lost 20.8, 16.7,
 10.4 and 8.3 % at 0.5, 0.333, 0.25 and 0.167 mm, and the pressure gradient fell by as much. The summary's
 `prescribed_flow` gives the `requested` and the `actual` outward flow rate of each name whose velocity has a net flow, and a
-difference above 1 % adds the warning `W-PRESCRIBED-FLOW`. The solution itself is not corrected, unlike in the
+difference above 1 % adds the warning `W-PRESCRIBED-FLOW`. A leak through a wall, when the inlet is written first and its velocity is not
+parallel to that wall, shows only in the wall's own flow rate. The solution itself is not corrected, unlike in the
 [2D flow documents](flow2d.md#shared-corners-the-order-of-prescribed_velocity-decides).
 
 ## Corner tetrahedra are split
