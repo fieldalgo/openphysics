@@ -152,6 +152,11 @@ export function diagnoseReply(reply){
    open_kind:s.open_kind==='surface_model'||s.open_kind==='open_solid'?s.open_kind:null,
    free_edges:Number.isInteger(s.free_edges)?s.free_edges:null,largest_gap_mm:Number.isFinite(s.largest_gap_mm)?s.largest_gap_mm:null,
    loops:Array.isArray(s.loops)?s.loops:null,repairable_at_mm:Number.isFinite(s.repairable_at_mm)?s.repairable_at_mm:null,
+   // version 16 section 4.4: a closed solid the import refuses on tolerance tests alone, handed to a repair at a gap of at
+   // least hand_over_gap_mm; `checks` names the failing tests as the kernel reports them (null on every other solid)
+   hand_over:s.hand_over==='tolerance'&&Number.isFinite(s.hand_over_gap_mm)?'tolerance':null,
+   hand_over_gap_mm:s.hand_over==='tolerance'&&Number.isFinite(s.hand_over_gap_mm)?s.hand_over_gap_mm:null,
+   hand_over_checks:s.hand_over==='tolerance'&&Array.isArray(s.checks)?s.checks.filter(c=>typeof c==='string'):null,
    // version 16 sections 4.5 and 10: the solid's presentation in the file, display only
    color:Array.isArray(s.color)&&s.color.length===3&&s.color.every(c=>Number.isFinite(c)&&c>=0&&c<=1)?s.color:null,
    layer:typeof s.layer==='string'&&s.layer?s.layer:null,hidden:s.hidden===true,instance:typeof s.instance==='string'&&s.instance?s.instance:null,
