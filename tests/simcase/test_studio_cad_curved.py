@@ -1,0 +1,278 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Second-order studies whose edges follow the CAD's round faces (cad_document_v16.md section 17), through cad_study.run.
+
+A quarter of a tube between its two planes of symmetry has exact answers with no end effects: under a pressure in the bore,
+its ends held flat, the bore moves by Lame's plane strain formula, and with its walls at two temperatures heat flows by
+2 pi k L (Ti - To) / ln(b / a). The mesh's own geometry decides the error, so the same mesh size with straight edges is the
+comparison. The nodes are checked alone too: skin nodes stay, every element is proved, both sides of a separated contact
+get the same bits, and a face that would fold goes back whole.
+
+Until the worker's reader takes the key, the tests take it out of the copy of the document the worker reads. They need the
+CAD worker and the compiled mesher, and are skipped without them.
+"""
+import copy
+import math
+
+import numpy as np
+import pytest
+import cad_worker
+import cad_enclosure_docs as D
+
+from test_studio_cad_defeature import plate
+
+from simcase.studio import cad_curved, cad_heat, cad_mesh, cad_replay, cad_study
+
+A, B, L = 4.0, 10.0, 6.0                                      # bore, outer radius and length, mm
+E, NU, K = 70e9, 0.3, 167.0
+
+
+class Jobs:
+    def claim_slot(self, owner):
+        return True
+
+    def release_slot(self, owner):
+        pass
+
+
+@pytest.fixture(autouse=True)
+def native(monkeypatch):
+    if not cad_worker.worker_path() or not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Pinned CAD worker and compiled mesher required")
+    real = cad_replay.replay
+
+    def replay(doc, *args, **kwargs):
+        if isinstance(doc, dict) and doc.get("studies"):
+            doc = dict(doc, studies=[{k: v for k, v in s.items() if k != "element_shape"} for s in doc["studies"]])
+        return real(doc, *args, **kwargs)
+    monkeypatch.setattr(cad_replay, "replay", replay)
+
+
+def quarter(core=False):
+    """The quarter tube x > 0, y > 0 (body3); with ``core``, a quarter rod (body8) fills its bore."""
+    c = 3 * B
+    commands = [D.circle("s1", "XY", 0, 0, B, "o"), D.ext("e2", "s1", "body3", "new", L),
+                D.circle("s4", "XY", 0, 0, A, "i"), D.ext("e5", "s4", "body3", "cut", L)]
+    if core:
+        commands += [D.circle("s6", "XY", 0, 0, A, "c"), D.ext("e7", "s6", "body8", "new", L)]
+    n = 10
+    for body in ("body3", "body8") if core else ("body3",):
+        for box in ((-c, -c, c, 0), (-c, -c, 0, c)):
+            commands += [D.rect(f"s{n}", "XY", *box, f"q{n}"), D.ext(f"e{n + 1}", f"s{n}", body, "cut", L)]
+            n += 2
+    doc, refusal = cad_heat.upgrade_to_v6(D.doc(commands))
+    assert refusal is None, refusal
+    return dict(doc, version=16)
+
+
+def faces(doc):
+    """``find(body, surface, axis, value)``: the face references by surface kind and, for a plane, its centroid."""
+    got = cad_replay.replay(doc)
+    assert got["ok"], got
+    table = {b["id"]: b["face_table"] for b in got["bodies"]}
+
+    def find(body, surface, axis=None, value=None, radius=None):
+        out = [f["reference"] for f in table[body] if f["surface"] == surface
+               and (axis is None or abs(f["centroid_mm"][axis] - value) < 1e-6)
+               and (radius is None or abs(f["area_mm2"] - math.pi / 2 * radius * L) < 1e-3)]
+        assert out, (body, surface, axis, value, radius)
+        return out
+    return find
+
+
+def study(doc, conditions, kind, shape="curved", bodies=("body3",), interfaces=()):
+    doc = copy.deepcopy(doc)
+    material = dict(id="mat90", name="Aluminium", thermal_conductivity=K, density=2700.0, specific_heat=896.0,
+                    young_modulus=E, poisson_ratio=NU, thermal_expansion=2.3e-5)
+    extra = {} if shape is None else dict(element_shape=shape)
+    return dict(doc, next_id=200, materials=[material], bodies=[dict(body=b, material="mat90") for b in bodies],
+                interfaces=list(interfaces), conditions=[dict(c, id=f"bc{80 + i}", unresolved=[]) for i, c in enumerate(conditions)],
+                studies=[dict(id="study99", name="Study", kind=kind,
+                              **(dict(reference_kelvin=300.0) if kind == "thermo_structural" else {}),
+                              element_order=2, **extra)])
+
+
+def run(doc, h):
+    reply = cad_study.run(doc, "study99", h, None, jobs=Jobs(), reuse=False)
+    assert reply["ok"], reply
+    return reply["record"]
+
+
+def unpack(text, dtype, width=None):
+    import base64
+    out = np.frombuffer(base64.b64decode(text), dtype)
+    return out if width is None else out.reshape(-1, width)
+
+
+def symmetry(find, body="body3"):
+    return [dict(kind="displacement", dx=0, faces=find(body, "plane", 0, 0.0)),
+            dict(kind="displacement", dy=0, faces=find(body, "plane", 1, 0.0)),
+            dict(kind="displacement", dz=0, faces=find(body, "plane", 2, 0.0) + find(body, "plane", 2, L))]
+
+
+def ten_nodes(record):
+    f = record["field"]
+    nodes, edges = unpack(f["nodes_m"], "<f8", 3), unpack(f["quadratic_edges"], "<u4", 2).astype(np.int64)
+    middle = unpack(f["edge_nodes_m"], "<f8", 3) if "edge_nodes_m" in f else nodes[edges].mean(axis=1)
+    return nodes, edges, middle
+
+
+def test_a_tube_under_pressure_moves_by_lames_formula():
+    doc = quarter()
+    find = faces(doc)
+    pressure = 1e7
+    conditions = symmetry(find) + [dict(kind="pressure", pa=pressure, faces=find("body3", "cylinder", radius=A))]
+    a, b = A * 1e-3, B * 1e-3
+    exact = (1 + NU) * pressure * a / E * ((1 - 2 * NU) * a * a + b * b) / (b * b - a * a)
+    error = {}
+    size = math.sqrt(2 * B * B + L * L) / 20                     # a twentieth of the body's diagonal, and twice that
+    for shape, h in (("curved", size), ("curved", 2 * size), (None, size)):
+        record = run(study(doc, conditions, "structural", shape), h)
+        nodes, edges, middle = ten_nodes(record)
+        x = np.vstack((nodes, middle))
+        u = unpack(record["field"]["displacement_m"], "<f8", 3)
+        r = np.hypot(x[:, 0], x[:, 1])
+        on = r < a * 1.0001
+        error[shape, h] = abs(((u[on, :2] * x[on, :2]).sum(axis=1) / r[on]).mean() / exact - 1)
+        values = record["values"]
+        assert values["stress_work_j"] == pytest.approx(values["load_work_j"], rel=1e-9)
+        volume = values["bodies"]["body3"]["volume_mm3"] / (math.pi / 4 * (B * B - A * A) * L) - 1
+        if shape == "curved":
+            assert record["mesh"]["straight_faces"] == []
+            assert record["mesh"]["moved"]["least_jacobian"] > 0
+            assert abs(volume) < 1e-3
+            # every edge of the bore has its node on the cylinder: a chord's middle is well inside it
+            bore = np.abs(np.hypot(*nodes[edges].transpose(2, 0, 1)[:2]) - a).max(axis=1) < 1e-9
+            assert bore.any() and np.abs(np.hypot(*middle[bore, :2].T) - a).max() < 1e-12
+        else:
+            assert "straight_faces" not in record["mesh"] and "edge_nodes_m" not in record["field"]
+    assert error["curved", size] < 1e-3
+    assert error["curved", 2 * size] > 5 * error["curved", size]
+    assert error[None, size] > 5 * error["curved", size]
+
+
+def test_heat_through_a_tube_and_its_free_growth():
+    doc = quarter()
+    find = faces(doc)
+    hot, cold = 400.0, 300.0
+    inner, outer = find("body3", "cylinder", radius=A), find("body3", "cylinder", radius=B)
+    conditions = symmetry(find) + [dict(kind="fixed_temperature", kelvin=hot, faces=inner),
+                                   dict(kind="fixed_temperature", kelvin=cold, faces=outer)]
+    exact = math.pi / 2 * K * L * 1e-3 * (hot - cold) / math.log(B / A)
+    record = run(study(doc, conditions, "thermo_structural"), 2.0)
+    heat = record["values"]["heat"]
+    assert heat["outward_w"][outer[0]] == pytest.approx(exact, rel=1e-3)
+    assert abs(heat["balance_w"]) < 1e-9 * exact
+    straight = run(study(doc, conditions, "thermo_structural", None), 2.0)["values"]["heat"]
+    assert abs(heat["outward_w"][outer[0]] / exact - 1) < abs(straight["outward_w"][outer[0]] / exact - 1) / 5
+    # convection and a flux on curved walls: what goes in through one comes out through the other, exactly
+    flux = 1e5
+    conditions[-2:] = [dict(kind="heat_flux", flux=flux, faces=inner),
+                       dict(kind="convection", coefficient=500.0, ambient_kelvin=300.0, faces=outer)]
+    values = run(study(doc, conditions, "thermo_structural"), 2.0)["values"]["heat"]
+    area = math.pi / 2 * A * L * 1e-6
+    assert values["outward_w"][inner[0]] == pytest.approx(-flux * area, rel=1e-4)
+    assert values["outward_w"][outer[0]] == pytest.approx(flux * area, rel=1e-4)
+    assert abs(values["balance_w"]) < 1e-9 * flux * area
+
+
+def built(doc, h, tolerance=None):
+    prepared, refusal = cad_mesh.prepare(doc, h, tolerance, edge_points=True)
+    assert refusal is None, refusal
+    return cad_mesh.build(prepared["solid"], prepared["doc"], prepared["settings"])
+
+
+def place(mesh):
+    p = mesh["edge_points"]
+    return cad_curved.place(mesh["nodes_m"], mesh["tetrahedra"], mesh["faces"], (p["edges"], p["points_m"]), p["round_faces"])
+
+
+def test_the_skin_stays_and_both_sides_of_a_contact_get_the_same_nodes():
+    mesh = built(quarter(core=True), 2.0)
+    placed = place(mesh)
+    skin = np.unique(np.concatenate(list(mesh["faces"].values())))
+    assert np.array_equal(placed.nodes[skin], mesh["nodes_m"][skin])
+    assert placed.straight_faces == [] and placed.moved["least_jacobian"] > 0
+    split = cad_mesh.split_nodes(mesh, set())                             # the contact separated: two sets of nodes
+    (tag,) = [t for t in mesh["faces"] if t.startswith("~")]
+    sides = []
+    for body in ("body3", "body8"):
+        tri = split["source"][split["sides"][body][tag]]
+        pairs = np.unique(np.sort(tri[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+        sides.append(placed.middles(pairs))
+    assert np.array_equal(*sides)
+    r = np.hypot(*sides[0][:, :2].T)
+    assert np.abs(r - A * 1e-3).max() < 1e-12
+
+
+@pytest.mark.parametrize("state", ["bonded", "separated"])
+def test_a_core_in_the_tube_is_solved(state):
+    """Pressed alike on the outside and on top, bonded core and tube are one quarter rod under the same pressure on every
+    side: linear in space, which curved elements hold to rounding whatever the shape of the wall."""
+    doc = quarter(core=True)
+    find = faces(doc)
+    pressure = 1e7
+    top = find("body3", "plane", 2, L) + find("body8", "plane", 2, L)
+    conditions = [dict(c, faces=[f for f in c["faces"] if f not in top]) for c in symmetry(find) + symmetry(find, "body8")] + [
+        dict(kind="pressure", pa=pressure, faces=find("body3", "cylinder", radius=B) + top)]
+    interface = [] if state == "bonded" else [dict(bodies=["body3", "body8"], state=state)]
+    record = run(study(doc, conditions, "structural", bodies=("body3", "body8"), interfaces=interface), 3.0)
+    assert record["mesh"]["straight_faces"] == []
+    nodes, _, middle = ten_nodes(record)
+    x, u = np.vstack((nodes, middle)), unpack(record["field"]["displacement_m"], "<f8", 3)
+    if state == "bonded":
+        exact = -pressure * (1 - 2 * NU) / E * x
+        assert np.abs(u - exact).max() < 1e-9 * np.abs(exact).max()
+        (pressed,) = [r for name, r in record["values"]["loads_n"].items() if name == "bc86"]
+        assert pressed == pytest.approx([-pressure * B * L * 1e-6] * 2 + [-pressure * math.pi / 4 * B * B * 1e-6], rel=1e-3)
+    else:
+        assert np.abs(u[len(nodes):]).max() > 0
+        (overlap,) = record["values"]["overlaps"].values()
+        assert overlap["max_overlap_mm"] > 0                              # the tube closes on a core that does not push
+
+
+def coarse_hole():
+    """A 60 x 40 x 5 mm plate with a hole of 8 mm cut in five pieces: a triangle beside it folds once curved."""
+    doc, _ = plate([(20, 20, 8, "through")], [], [])
+    return doc, 15.0, 1.2
+
+
+def test_a_face_that_would_fold_goes_back_whole_with_its_rims_listed():
+    doc, h, tolerance = coarse_hole()
+    mesh = built(doc, h, tolerance)
+    placed = place(mesh)
+    listed = {f["face"].split("/", 1)[1]: f for f in placed.straight_faces}
+    wall = next(f for name, f in listed.items() if "wall" in name)
+    assert (wall["kept"], wall["reason"], wall["triangles"]) == ("straight", "fold", len(mesh["faces"][wall["face"]]))
+    rims = [f for f in listed.values() if f is not wall]
+    assert len(rims) == 2 and all((f["kept"], f["reason"]) == ("partly", "rim") for f in rims)
+    assert all(0 < f["triangles"] < len(mesh["faces"][f["face"]]) for f in rims)
+    edges = np.unique(np.sort(mesh["faces"][wall["face"]][:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    assert np.array_equal(placed.middles(edges), 0.5 * (placed.nodes[edges[:, 0]] + placed.nodes[edges[:, 1]]))
+
+
+def test_a_loaded_face_that_would_fold_is_refused_and_the_advice_works():
+    doc, h, tolerance = coarse_hole()
+    find = faces(doc)
+    wall = find("body3", "cylinder")
+    conditions = [dict(kind="fixed", faces=find("body3", "plane", 0, 0.0)), dict(kind="pressure", pa=1e6, faces=wall)]
+    asked = study(doc, conditions, "structural")
+    reply = cad_study.run(asked, "study99", h, tolerance, jobs=Jobs(), reuse=False)
+    assert reply["ok"] is False and reply["code"] == "CAD_ELEMENT_SHAPE"
+    assert [(f["face"], f["kept"], f["reason"]) for f in reply["params"]["faces"]] == [(wall[0], "straight", "fold")]
+    again = cad_study.run(asked, "study99", h, reply["params"]["curve_tolerance_mm"], jobs=Jobs(), reuse=False)
+    assert again["ok"], again
+    assert again["record"]["mesh"]["straight_faces"] == []
+
+
+def test_an_edge_without_a_point_keeps_its_face_straight():
+    mesh = built(quarter(), 3.0)
+    points = mesh["edge_points"]["points_m"].copy()
+    outer = next(t for t in mesh["edge_points"]["round_faces"]
+                 if abs(np.hypot(*mesh["nodes_m"][mesh["faces"][t][0, 0], :2]) - B * 1e-3) < 1e-9)
+    inside = np.isin(mesh["edge_points"]["edges"], np.unique(mesh["faces"][outer])).all(axis=1)
+    points[np.flatnonzero(inside)[0]] = np.nan
+    mesh["edge_points"]["points_m"] = points
+    listed = {f["face"]: (f["kept"], f["reason"]) for f in place(mesh).straight_faces}
+    assert listed.pop(outer) == ("straight", "no_point")
+    assert listed and set(listed.values()) == {("partly", "rim")}

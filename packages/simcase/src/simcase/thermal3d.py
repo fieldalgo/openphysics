@@ -781,14 +781,15 @@ FACE_MASS_P2 = np.array([[6, -1, -1, 0, -4, 0], [-1, 6, -1, 0, 0, -4], [-1, -1, 
 FACE_LOAD_P2 = np.array([0.0, 0.0, 0.0, 1 / 3, 1 / 3, 1 / 3])
 
 
-def heat_rates_by_name_p2(points, faces_by_key, reaction) -> dict:
+def heat_rates_by_name_p2(points, faces_by_key, reaction, curved=None) -> dict:
     """``heat_rates_by_name`` on ten-node tetrahedra: ``faces_by_key`` holds (F, 6) six-node faces (three
     vertices, then the nodes of edges (v0 v1), (v1 v2), (v2 v0)) numbered as ``points`` and ``reaction``
     (every ten-node dof). A name that shares no dof with another gets the reaction summed over the dofs of
     its faces; names that share dofs are read through the consistent boundary flux, the six-node field q
     on their faces whose boundary mass matrix gives the reaction (M q = r), integrated over each name's
     faces. As on linear tetrahedra the result does not depend on the order of the names and the names of
-    one group sum to its reaction (the six basis functions sum to one)."""
+    one group sum to its reaction (the six basis functions sum to one). ``curved``, a ``curved_mesh3d`` of these
+    points, integrates over its curved faces."""
     reaction = np.asarray(reaction, dtype=float)
     points = np.asarray(points, dtype=float)
 
@@ -817,14 +818,16 @@ def heat_rates_by_name_p2(points, faces_by_key, reaction) -> dict:
         tri = unique_faces(np.concatenate([faces[k] for k in shared]))
         ids, local = np.unique(tri, return_inverse=True)
         local = local.reshape(-1, 6)
-        mass = coo_matrix(((areas(tri)[:, None, None] * FACE_MASS_P2[None]).ravel(),
+        products = areas(tri)[:, None, None] * FACE_MASS_P2[None] if curved is None else curved.face_shape_products(tri)
+        mass = coo_matrix((products.ravel(),
                            (np.repeat(local, 6, axis=1).ravel(), np.tile(local, (1, 6)).ravel())),
                           shape=(len(ids), len(ids))).tocsc()
         q = np.zeros(len(reaction))
         q[ids] = spsolve(mass, reaction[ids])
         for key in shared:
             f = faces[key]
-            out[key] = float((areas(f) * (q[f] @ FACE_LOAD_P2)).sum())
+            out[key] = float((areas(f) * (q[f] @ FACE_LOAD_P2)).sum()) if curved is None else \
+                float((q[f] * curved.face_shape_areas(f)).sum())
     return {key: out[key] for key in faces}
 
 
