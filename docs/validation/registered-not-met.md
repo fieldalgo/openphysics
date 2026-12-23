@@ -2247,6 +2247,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The element stiffness itself changes by 3.3e-16, which thin shells amplify."
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "1e-12 is exceeded in 18 of the 50 solves"
+- **Item** ([Validation](../packages/galerkin/shell.md#validation)): Case: Rounding of very thin plates and shells (2026-12-23): six shapes, n = 8, 16, 32, 1 nm to 1 km, span/thickness 1e2 to 1e8, 504 solves; Reference: the same equations with 80-bit residuals; displacement and rotation within 1e-6 down to h/L = 1e-5 and 1e-4 at 1e-6; Verdict and first-run result: met in 359 of the 360 solves of that range, none refused; **registered, not met: 1.7e-6 (bound 1e-6)** for the rotation of one tilted flat shell pulled in its plane at h/L = 1e-5. Post hoc: moving its nodes by one unit in the last place changes the rotation by 1.3e-6, so the nodes do not define the answer better; Post hoc (alternating diagonals): not applicable
+  - **Cause:** "moving its nodes by one unit in the last place changes the rotation by 1.3e-6, so the nodes do not define the answer better"
+  - **Next action:** not documented
+  - **Impact:** Shells in space: not established: "1.7e-6 (bound 1e-6)"
 - **Item** ([Validation of laminated shells](../packages/galerkin/shell.md#validation-of-laminated-shells)): Case: [0/90] simply supported (w, β·τ, u·τ held) under sine pressure, z = 0; Reference: same; Verdict and first-run result: **registered, not met: w 1.6e-5, β 1.7e-4, u 8.8e-4 (bound 1e-9)**. The plate has no drilling term; the shell's θ·n is continuous while the facets' in-plane rotation is not, so the penalty adds membrane stiffness once B couples bending to stretching. Post hoc: the difference scales with the drilling modulus (5e-11 at ×1e-6) and falls at order 3 with the mesh (8.1e-3, 1.4e-3, 2.2e-4 for u at n = 8, 16, 32)
   - **Cause:** "The plate has no drilling term; the shell's θ·n is continuous while the facets' in-plane rotation is not, so the penalty adds membrane stiffness once B couples bending to stretching."
   - **Next action:** not documented

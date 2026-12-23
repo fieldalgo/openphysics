@@ -75,7 +75,8 @@ The supports must stop all six rigid motions of every connected part; otherwise
 midpoints of `edges`); per triangle at its centroid, in its local `frame` (T, 3, 3) (rows
 e₁, e₂, n): `membrane_force_per_width` [N₁₁, N₂₂, N₁₂] (N/m), `moment_per_width`
 [M₁₁, M₂₂, M₁₂] (N m/m), `shear_force_per_width` [Q₁, Q₂] (N/m); `applied_force` and
-`reaction_force` (N, 3) at the vertices (N); `strain_energy` (J); `large_deflection_ratio`, the deflection of large-deformation theory over this one,
+`reaction_force` (N, 3) at the vertices (N); `strain_energy` (J); `rounding_error_estimate` ([method](#method));
+`large_deflection_ratio`, the deflection of large-deformation theory over this one,
 estimated ([large deflection](large_deflection.md#shells-and-plates)). Reactions are the nodal
 residuals at held vertex components; forces taken by held midpoints are not in them. So **the sum of `reaction_force` is not the support's force**: in four cases on
 a curved shell it missed 1 to 48 % of the largest force.
@@ -107,17 +108,15 @@ and the drilling rotation in P2 with the Hughes–Brezzi term ½ ∫ G h (θ · 
 the bending element uses w only at vertices, so each midpoint's normal displacement (along
 the mean normal of its facets) is tied to the mean of its edge's vertices: a Lagrange
 multiplier per edge. Held components are eliminated, ties whose free part vanishes are
-dropped, and the saddle system is solved by LU with iterative refinement (with a compensated
-residual, as in [Reissner–Mindlin plates](mindlin_plate.md#method); adding it changed shell
-results by at most 1.1e-11 of a field in the cases checked). Pressure and
+dropped. Pressure and
 traction are lumped to the vertices with linear shape functions.
 
-Since 2026-12-23 the factors come from a smaller matrix: each tie gives one midpoint component in terms of the others,
-which leaves a positive definite matrix, factorized in a symmetric order after its diagonal is scaled to one. The saddle
-system and its refinement are the same, and so are the answers: of 192 result fields of the tests' static solves, 165 agree bit
-for bit and the others to 3e-15 of their largest value.
-Where the pivots cannot be trusted, or one is negative, the whole saddle system is factorized with pivoting, its rows and
-columns scaled in the same way. A solve that still does not settle (a flat plate with span/thickness of 1e7) is refused.
+The factors come from a smaller matrix than the saddle system: each tie gives one midpoint component in terms of the others,
+which leaves a positive definite matrix, factorized in a symmetric order after its diagonal is scaled to one. Where the pivots
+cannot be trusted, or one is negative, the whole saddle system is factorized with pivoting, its rows and columns scaled in the
+same way. The answer is corrected through the strains until it settles, as for the
+[plates](mindlin_plate.md#solving-and-rounding): a tilted flat shell clamped at one edge with span/thickness of 1e6 was off by 2 %
+and is now right to 2e-11. `rounding_error_estimate` is the size of the last correction.
 
 ### Speed
 
@@ -125,9 +124,9 @@ The Scordelis–Lo roof below (one quarter) and a spherical cap clamped at one e
 
 | Mesh | Triangles | Before | Now |
 |---|---|---|---|
-| Roof | 128 | 0.07 s | 0.06 s |
+| Roof | 128 | 0.07 s | 0.04 s |
 | Roof | 5,202 | 15.6 s, 1.4 GB | 3.6 s, 0.7 GB |
-| Roof | 20,808 | 177 s, 7.2 GB | 20 s, 3.0 GB |
+| Roof | 20,808 | 177 s, 7.2 GB | 13 s, 2.9 GB |
 | Cap | 20,808 | 196 s, 7.8 GB | 23 s, 3.6 GB |
 
 Laminated shells and the prestress of a [buckling](plate_shell_buckling.md) solve take the same path.
@@ -157,6 +156,7 @@ changed. Flat meshes come from `rectangle_mesh` and are the same in both runs.
 | Same hemisphere, h = 0.04 and 0.004 with the load scaled by h³ (report) | equal values when nothing locks | h = 0.004: 0.0031, 0.0281, 0.0793 at n = 8, 16, 32 against 0.0717, 0.0920, 0.0936: **membrane locking on coarse meshes of very thin shells** | 0.0030, 0.0252, 0.0771 against 0.0687, 0.0913, 0.0935 |
 | Five representative plate and laminated-plate solves | SHA-256 of their result arrays before this module | met: unchanged | same |
 | Faster assembly of the element stiffness (2026-12-23): 50 static, frequency and buckling solves of the tests, before and after | the earlier code, all fields relative to their largest value | **registered, not met: 1e-12 is exceeded in 18 of the 50 solves**, by the displacement at most 6.1e-10, rotation 6.4e-9, forces and moments that are not zero 2.1e-9, frequencies 1.4e-11, load factors 1.1e-10. The element stiffness itself changes by 3.3e-16, which thin shells amplify. Post hoc: a random change of the earlier stiffness in its last bit gives the same size (7.7e-10, 3.7e-9, 1.1e-9, 7.7e-11, 9.8e-11) | not applicable |
+| Rounding of very thin plates and shells (2026-12-23): six shapes, n = 8, 16, 32, 1 nm to 1 km, span/thickness 1e2 to 1e8, 504 solves | the same equations with 80-bit residuals; displacement and rotation within 1e-6 down to h/L = 1e-5 and 1e-4 at 1e-6 | met in 359 of the 360 solves of that range, none refused; **registered, not met: 1.7e-6 (bound 1e-6)** for the rotation of one tilted flat shell pulled in its plane at h/L = 1e-5. Post hoc: moving its nodes by one unit in the last place changes the rotation by 1.3e-6, so the nodes do not define the answer better | not applicable |
 
 **Post hoc: cell diagonals (a change after the results; reason: a spurious circumferential
 wave).** On the cylinder with symmetric ends (exact answer w = w_∞ everywhere), the
@@ -352,9 +352,12 @@ Registered before the code (2026-12-23). Tests: `tests/galerkin/test_shell_singl
 - The drilling penalty (modulus G h, or A₆₆) stiffens coupled membrane fields on coarse meshes
   (laminated shells: 1.4e-3 of the in-plane displacement at n = 16 in the case above); it
   vanishes at order about 3 with refinement.
-- Nearly free thin shells are sensitive to rounding (about 1e-9 at R/h = 100).
-- Rounding grows like (span/thickness)², as in the Mindlin plate: the deflection of a flat cantilever plate (8 × 8 cells)
-  changes by up to 3e-7, 6e-5 and 1e-2 at span/thickness 1e4, 1e5 and 1e6 when only the unit of length changes.
+- Shells too thin for double precision are refused; every case checked was solved down to a span/thickness of 1e6, the curved ones to 1e8. The
+  check looks at the bending part too, so a shell that only carries membrane forces can be refused although its answer would be right.
+- A tilted flat shell pulled in its own plane bends a little because its nodes are rounded off the plane, and this limits the digits
+  of its answer: 2e-8, 2e-6 and 8e-5 of the rotation at span/thickness of 1e4, 1e5 and 1e6. Moving the nodes by one unit in the last
+  place changes the answer as much.
+- Shear forces keep fewer digits than displacements and moments, as in the [plates](mindlin_plate.md#limits).
 - `planar_shell_mesh` of a `rectangle_mesh` has one diagonal direction. For shear buckling use a flat
   `parametric_shell_mesh`, whose diagonals alternate ([why](plate_shell_buckling.md#limits)).
 - Static. [Natural frequencies](plate_shell_modes.md) and [linear buckling](plate_shell_buckling.md) use the same

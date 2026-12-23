@@ -177,4 +177,4 @@ def test_the_whole_matrix_is_right_at_a_nanometre_too(ratio, bound, tied, monkey
 @pytest.mark.parametrize("length", [1e-9, 1.0])
 def test_a_plate_too_thin_for_double_precision_is_refused(length):
     with pytest.raises(ValueError, match="too ill-conditioned to solve in double precision"):
-        flat_plate(length, 1e-7)
+        flat_plate(length, 1e-8)
