@@ -39,8 +39,8 @@ from scipy.sparse.linalg import splu
 from scipy.special import roots_jacobi
 
 from . import _spd_solve
-from .adaptive import STOP_REASONS, AdaptiveIteration
-from .core.checks import positive_integer, positive_real
+from .adaptive import Assessment, adaptive_loop
+from .core.checks import positive_real
 from .core.materials import is_per_region
 from .mesh3d import Mesh3D
 from ._public import ResultSurface, refuse_text
@@ -155,7 +155,7 @@ def _bisection_order(mesh):
 
 # -- refinement ------------------------------------------------------------------------------------
 
-class _Bisection:
+class KuhnBisection:
     """Ordered tetrahedra with tags, tagged exterior faces and the midpoints of bisected edges."""
 
     def __init__(self, mesh):
@@ -307,6 +307,19 @@ class _Bisection:
         return mesh
 
 
+def bisector(mesh):
+    """``next_mesh`` of ``galerkin.adaptive.adaptive_loop`` by newest-vertex bisection of a Kuhn mesh."""
+    state = KuhnBisection(mesh)
+
+    def next_mesh(_, marked):
+        start = seconds = time.perf_counter()
+        if marked is not None:
+            state.refine(np.flatnonzero(marked))
+            seconds = time.perf_counter()
+        return state.mesh(), seconds - start
+    return next_mesh
+
+
 # -- discretization --------------------------------------------------------------------------------
 
 def _stroud_rule(n):
@@ -416,7 +429,7 @@ def _solve(mesh, k, source, prescribed, preconditioner):
     return T, grads, volume, q2
 
 
-def _faces(mesh):
+def face_table(mesh):
     """Faces of the mesh: (sorted node triples (F, 3), occurrences (F, 2) of 4*tet+local, -1 if one)."""
     tets = np.asarray(mesh.tets, dtype=np.int64)
     n = np.int64(len(mesh.nodes))
@@ -437,7 +450,7 @@ def _faces(mesh):
     return tri[order[start]], occ
 
 
-def _face_geometry(nodes, faces):
+def face_geometry(nodes, faces):
     p = nodes[faces]
     cross = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
     norm = np.linalg.norm(cross, axis=1)
@@ -454,8 +467,8 @@ def _estimate(mesh, k, T, grads, volume, q2, prescribed_tags):
     p = mesh.nodes[tets]
     diameter = np.max(np.stack([np.linalg.norm(p[:, a] - p[:, b], axis=1) for a, b in _EDGES], axis=1), axis=1)
     element_part = diameter ** 2 / k * q2
-    faces, occ = _faces(mesh)
-    normal, area, hF = _face_geometry(mesh.nodes, faces)
+    faces, occ = face_table(mesh)
+    normal, area, hF = face_geometry(mesh.nodes, faces)
     t0 = occ[:, 0] // 4
     flux0 = np.einsum("fd,fd->f", k[t0, None] * gradT[t0], normal)
     interior = occ[:, 1] >= 0
@@ -475,13 +488,6 @@ def _estimate(mesh, k, T, grads, volume, q2, prescribed_tags):
     insulated = ~interior & ~dirichlet
     np.add.at(edge_part, t0[insulated], hF[insulated] / k[t0[insulated]] * jump2[insulated])
     return element_part, edge_part, jump2, faces, energy, gradT
-
-
-def _doerfler(eta2, fraction):
-    order = np.argsort(-eta2, kind="stable")
-    cumulative = np.cumsum(eta2[order])
-    count = int(np.searchsorted(cumulative, fraction * cumulative[-1], side="left")) + 1
-    return np.sort(order[:min(count, len(eta2))])
 
 
 def solve_steady_heat_adaptive_3d(mesh, *, thermal_conductivity, prescribed_temperature, heat_source_density=None,
@@ -519,46 +525,20 @@ def solve_steady_heat_adaptive_3d(mesh, *, thermal_conductivity, prescribed_temp
         raise ValueError("prescribed_temperature must map at least one exterior face tag to a temperature")
     if preconditioner not in ("diagonal", "amg"):
         raise ValueError('preconditioner must be "diagonal" or "amg"')
-    if on_iteration is not None and not callable(on_iteration):
-        raise ValueError("on_iteration must be None or a callable on_iteration(result)")
-    tolerance = positive_real(relative_tolerance, "relative_tolerance")
-    node_limit = positive_integer(node_count_limit, "node_count_limit")
-    iterations = positive_integer(iteration_limit, "iteration_limit")
-    fraction = positive_real(marking_fraction, "marking_fraction")
-    if fraction > 1.0:
-        raise ValueError("marking_fraction must be in (0, 1]")
 
-    state = _Bisection(mesh)
-    history, refine_time = [], 0.0
-    while True:
-        current = state.mesh()
-        t1 = time.perf_counter()
+    def assess(current):
         k = _conductivity(current, thermal_conductivity)
         T, grads, volume, q2 = _solve(current, k, heat_source_density, prescribed_temperature, preconditioner)
-        t2 = time.perf_counter()
+        solved_at = time.perf_counter()
         element_part, edge_part, _, _, energy, gradT = _estimate(current, k, T, grads, volume, q2,
                                                                  list(prescribed_temperature))
         eta2 = element_part + edge_part
-        total = float(np.sum(eta2))
-        relative = float(np.sqrt(total / energy)) if energy > 0 else (0.0 if total == 0 else float("inf"))
-        reason = None
-        if relative <= tolerance:
-            reason = STOP_REASONS[0]
-        elif len(current.nodes) >= node_limit:
-            reason = STOP_REASONS[1]
-        elif len(history) + 1 >= iterations:
-            reason = STOP_REASONS[2]
-        marked = None if reason else _doerfler(eta2, fraction)
-        t3 = time.perf_counter()
-        history.append(AdaptiveIteration(len(current.nodes), len(current.nodes), relative,
-                                          0 if marked is None else len(marked), refine_time, t2 - t1, t3 - t2))
-        result = AdaptiveSteadyHeat3DResult(mesh=current, temperature=T, heat_flux=-k[:, None] * gradT,
-                                            error_indicator_share=eta2 / total if total > 0 else np.zeros_like(eta2),
-                                            relative_error_estimate=relative, history=tuple(history), reason=reason)
-        if on_iteration is not None:
-            on_iteration(result)
-        if reason:
-            return result
-        t4 = time.perf_counter()
-        state.refine(marked)
-        refine_time = time.perf_counter() - t4
+        return Assessment(len(current.nodes), eta2, energy, solved_at,
+                          lambda total, relative, history, reason: AdaptiveSteadyHeat3DResult(
+                              mesh=current, temperature=T, heat_flux=-k[:, None] * gradT,
+                              error_indicator_share=eta2 / total if total > 0 else np.zeros_like(eta2),
+                              relative_error_estimate=relative, history=tuple(history), reason=reason))
+
+    return adaptive_loop(bisector(mesh), assess, relative_tolerance=relative_tolerance,
+                         node_count_limit=node_count_limit, iteration_limit=iteration_limit,
+                         marking_fraction=marking_fraction, on_iteration=on_iteration)
