@@ -245,3 +245,33 @@ def test_an_overlap_deeper_than_a_cell_is_refused():
     mesh, (_, off) = cases.join((a, (0, 0, 0), "a"), (b, (0.1 - 1.5*0.025, 0, 0), "b"))
     with pytest.raises(ValueError, match="50 node.s. inside the other body of a pair"):
         _run(mesh, {("a_x1", "b_x0"): ed.SurfacePair3D()}, 1.0, off, 1e-7, outputs=2)
+
+
+def _patch_warnings(mesh, contact, moving_from, end=3e-3):
+    import warnings
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[moving_from:, 2] = -1.0
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=1e7, poisson_ratio=0.3, mass_density=1000.0,
+                                      time=np.linspace(0.0, end, 11), initial_velocity=v0, contact=contact)
+    return [w.category for w in caught if issubclass(w.category, ed.ContactResolutionWarning)]
+
+
+def test_the_patch_warning_counts_the_pass_that_formed_and_sees_an_edge_landing():
+    # review of the contact (2026-12-23), point 2: a coarse ball on a plate formed its pairs in one pass only and the
+    # smaller (empty) pass hid it; a cube landing on its edge pressed flat faces that are not parallel
+    plate = box_mesh(0.2, 0.2, 0.05, 4, 4, 2)
+    ball = cases.ball_mesh(4, 0.05)
+    mesh, (_, ob) = cases.join((plate, (0, 0, 0), "p"), (ball, (0.1, 0.1, 0.1 + 1e-4), "b"))
+    assert _patch_warnings(mesh, {("b_surface", "p_z1"): ed.SurfacePair3D()}, ob) == [ed.PairResolutionWarning]
+    cube = box_mesh(0.05, 0.05, 0.05, 4, 4, 4)
+    th = np.radians(20.0)
+    turn = np.array([[1, 0, 0], [0, np.cos(th), -np.sin(th)], [0, np.sin(th), np.cos(th)]])
+    cube.nodes[:] = (cube.nodes - 0.025) @ turn.T
+    cube.nodes[:] += [0.1, 0.1, 0.05 + 1e-4 - cube.nodes[:, 2].min()]
+    mesh, (_, oc) = cases.join((plate, (0, 0, 0), "p"), (cube, (0, 0, 0), "c"))
+    assert _patch_warnings(mesh, {("c_z0", "p_z1"): ed.SurfacePair3D()}, oc) == [ed.PairResolutionWarning]
+    flat = box_mesh(0.05, 0.05, 0.05, 2, 2, 2)
+    mesh, (_, of) = cases.join((plate, (0, 0, 0), "p"), (flat, (0.075, 0.075, 0.05 + 1e-4), "f"))
+    assert _patch_warnings(mesh, {("f_z0", "p_z1"): ed.SurfacePair3D()}, of) == []
