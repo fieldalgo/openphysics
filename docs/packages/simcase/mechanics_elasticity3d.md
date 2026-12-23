@@ -180,18 +180,17 @@ the theory it was solved with. Results do not change.
 | `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d`, `mechanics.transient3d` (at its largest deflection) | 1 % of the volume turns by more than 0.3 rad or strains by more than 5 % |
 | `mechanics.frame3d`, `mechanics.plate2d`, `mechanics.shell3d` | a rotation above 0.3 rad |
 | `mechanics.plate2d` | also a deflection above half the thickness |
+| `mechanics.elasticity2d` (supports at zero), `mechanics.elasticity3d` | also when large-deformation theory would change the deflection by more than about 10 % |
 
 A cantilever with an end load is about 4 % off in deflection at an end rotation of 0.3 rad and 10 % at 0.5. A document whose
 deflection reached 95 % of the length ran in silence before. `"accept": {"W-SMALL-STRAIN": "reason"}` acknowledges it.
 [`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md) follows large deformation.
 
-**A thin body whose ends cannot move in is not caught in 3D or in shells.** It stretches as it bends, which linear theory leaves out, at
-rotations far below the bound. A 20 × 1 mm strip clamped at both ends, against `mechanics.hyperelasticity3d`:
-
-| Linear deflection / thickness | 0.46 | 0.93 | 1.85 | 3.7 |
-|---|---|---|---|---|
-| Linear deflection too large by | 11 % | 32 % | 74 % | 145 % |
-| Largest rotation, about | 0.07 rad | 0.14 rad | 0.29 rad | 0.57 rad (reported) |
+**A thin body whose ends cannot move in** stretches as it bends, at rotations far below the bound: a strip 20 times as long as thick,
+clamped at both ends, is given 32 % too much deflection by linear theory at a linear deflection of 0.93 thicknesses. The two
+elasticity types judge that too, at the cost of a second linear solve when the deflection of a slender body is large enough to matter.
+The message gives the ratio; [what it is and what it misses](../galerkin/large_deflection.md). **Shells and the thermoelastic types do not
+judge it.**
 
 A plate that bends to a cylinder with edges free to move in is right in linear theory at any such deflection, and is reported
 all the same. Modes, buckling, contact and plasticity documents are not judged.

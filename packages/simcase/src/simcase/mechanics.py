@@ -857,6 +857,8 @@ def note_limits(doc, mesh, solved, inputs, snapshot, where):
                       plane=inputs['plane'], scale=scale)
     _small_strain.note_cells(doc, mesh.nodes, mesh.triangles, solved.displacement,
                              instead='a 3D body of mechanics.hyperelasticity3d, which follows large deformation')
+    if snapshot is None:
+        _small_strain.note_stretching(doc, mesh, solved.displacement, inputs, plane=inputs['plane'])
 
 
 def run_mechanics(doc, verbose=True, *, mesh_limits=None):
