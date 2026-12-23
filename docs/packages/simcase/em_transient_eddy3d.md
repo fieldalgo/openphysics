@@ -42,7 +42,7 @@ long solenoid of [`induction_rod_in_solenoid.json`](../../../examples/simcase/in
 | `physics.<n>.time_integration` | `"bdf2"` (default) or `"backward_euler"` |
 | `materials.<m>.electrical_conductivity` | S/m, ≥ 0, a constant; absent: 0 S/m. A coil's region has none |
 | `materials.<m>.relative_permeability` | real, > 0; absent: 1 |
-| `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, uniformly spaced (to 1e-12 of the step), at most 20,001 instants |
+| `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, uniformly spaced ([to rounding](../galerkin/transient_eddy_current.md#time-grid)), at most 20,001 instants |
 | `mesh.element_size` | required; a feature's `element_size` refines its region |
 
 A drive is as in `em.transient_eddy2d`: a constant (acting from the first step),

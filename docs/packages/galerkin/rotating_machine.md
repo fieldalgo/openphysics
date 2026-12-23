@@ -86,7 +86,7 @@ the angle is a virtual-work torque.
 | Argument | Meaning |
 |---|---|
 | `rotor_mesh`, `stator_mesh` | galerkin `Mesh` objects with regions, meeting on the sliding circle |
-| `time` | (S+1,) s, uniform (transient only) |
+| `time` | (S+1,) s, uniform, [to rounding](transient_eddy_current.md#time-grid) (transient only) |
 | `rotor_angle` | rad, per instant (array or callback t -> rad) or (K,) angles for the sweep; whole pitches |
 | `relative_permeability` | a number or `{region: mu_r}` for every region but the magnets |
 | `length` | axial length L, m |

@@ -447,19 +447,7 @@ class _Branch:
         self.load, self.scale, self.conductance = load, scale, conductance
 
 
-def _times(time):
-    """galerkin.transient_eddy_current's time grid; its uniformity allows for the rounding of the instants, which on
-    long runs (about 10,000 steps and more) is larger than 1e-12 of a step."""
-    try:
-        return _transient._times(time)
-    except ValueError as error:
-        if "uniformly spaced" not in str(error):
-            raise
-        t = np.array(time, dtype=float)
-        steps = np.diff(t)
-        if np.max(np.abs(steps - (t[-1] - t[0])/len(steps))) > 4*np.finfo(float).eps*np.max(np.abs(t)):
-            raise
-        return t, float(steps[0])
+_times = _transient._times
 
 
 class _FixedField:
@@ -968,7 +956,7 @@ def solve_circuit_eddy_current(mesh, *, time, length, circuit, windings=None, co
                                time_integration="bdf2") -> CircuitEddyCurrentResult:
     """Planar transient eddy currents coupled to a circuit, from rest, in SI; returns a CircuitEddyCurrentResult.
 
-    time: (S+1,) instants in s, strictly increasing and uniformly spaced (1e-12 relative), S >= 1.
+    time: (S+1,) instants in s, strictly increasing and uniformly spaced (to rounding), S >= 1.
     length: the model length along z in m; currents, voltages, powers and energies are over it.
     circuit: a Circuit whose FieldBranch elements name every winding and conductor exactly once.
     windings: {winding: {region name: signed turns}}, stranded (uniform current density, no eddy currents in the
