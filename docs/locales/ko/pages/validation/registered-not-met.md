@@ -2758,6 +2758,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 정상 상태 움직이는 도체(`em.moving_conductor3d`): 확립되지 않음: "J1 축 위 점을 mm에서 바꾸지 않음"
 
+### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
+
+- **항목** ([검증](../packages/simcase/em_electrostatic_actuation2d.md#검증)): 확인: D4, g = H 층, 폭 4 g, 요소 8층 이상: 쓸 수 있는 한계/전압 최댓값; 등록 기준: 0.872 ± 0.01; 측정: 8층(절점 1099개)에서 0.851; 판정: **등록, 미충족**
+  - **원인:** "불규칙한 메시의 표면 절점 몇 개에 몰린 모드가 원인으로 보입니다."
+  - **다음 조치:** "잔물결에 대한 메시 요건이나 오차 추정"
+  - **영향:** 정전 구동 문서(`em.electrostatic_actuation2d`): 확립되지 않음: "쓸 수 있는 한계/전압 최댓값"
+
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
 - **항목** ([검증](../packages/simcase/em_transient_eddy2d.md#검증)): 등록은 연구 시각의 둘째 형식 `{"start", "stop", "steps"}`도 적었습니다: 등록, 미충족. 모든 과도 종류가 같이 쓰는 연구 스키마가 태그 붙은 시각 배열만 받으므로 구현하지 않았고, 문서는 시각을 나열합니다(예제는 모두 적어 둡니다).

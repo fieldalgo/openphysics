@@ -76,6 +76,7 @@ BUILTIN = {
     "laminate_damage2d": {"mechanics.laminate_damage2d"},
     "moisture3d": {"moisture.transient3d", "mechanics.hygrothermal3d"},
     "cohesive2d": {"mechanics.cohesive2d"},
+    "em.electrostatic_actuation2d": {"em.electrostatic_actuation2d"},
     "em.modes2d": {"em.modes2d"},
     "compressible_flow2d": {"flow.compressible2d"},
     "frame_large_displacement3d": {"mechanics.frame_large_displacement3d"},
@@ -166,6 +167,7 @@ def test_stage_refusals_keep_their_messages():
         "mechanics.state_space3d": "{stage} is an EM 2D stage; use run(document) for mechanics.state_space3d",
         "moisture3d": "{stage} is an EM 2D stage; use run(document) for the moisture kinds",
         "cohesive2d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive2d",
+        "em.electrostatic_actuation2d": "{stage} is not an actuation stage; use run(document) for em.electrostatic_actuation2d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -181,7 +183,8 @@ def test_stage_refusals_keep_their_messages():
         "thermoelectric3d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
         "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d",
         "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
-        "laminate_damage2d", "compressible_flow2d", "moisture3d", "cohesive2d", "frame_large_displacement3d"]
+        "laminate_damage2d", "compressible_flow2d", "moisture3d", "cohesive2d", "em.electrostatic_actuation2d",
+        "frame_large_displacement3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -267,7 +270,7 @@ def test_unknown_type_error_lists_every_registered_type():
     # 88 until the two MHD types
     # 90 until thermal.state_space3d and mechanics.state_space3d
     # 91 until mechanics.frame_large_displacement3d
-    assert len(listed) == 93
+    assert len(listed) == 94
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
