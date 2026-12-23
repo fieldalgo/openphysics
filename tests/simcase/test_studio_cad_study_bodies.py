@@ -470,10 +470,22 @@ def test_the_pairs_stay_out_of_the_mesh_key_and_a_mesh_kept_without_them_is_made
 # (body51, margin 2 mm) around both. The study lists the plate alone. Its top face, 200 mm², lies in two contacts:
 # 25 mm² under the cube and 175 mm² beside it in the air, both bodies left out; its other faces lie in the air.
 
-def _plate_on_rollers(order, load):
+def _plate_with_cube(air=True):
     import cad_enclosure_docs as D
     import test_cad_contact_faces as F
-    doc = F.plate_with([D.rect("s4", "wp10", 2, 2, 7, 7, "B"), D.ext("e5", "s4", "body6", "new", 5)], [D.wp(10, 5)])
+    from simcase.studio import cad_replay
+    cube = [D.rect("s4", "wp10", 2, 2, 7, 7, "B"), D.ext("e5", "s4", "body6", "new", 5)]
+    if air:
+        return F.plate_with(cube, [D.wp(10, 5)])
+    doc = D.doc([D.rect("s1", "XY", 0, 0, 20, 10, "A"), D.ext("e2", "s1", "body3", "new", 5), *cube], [D.wp(10, 5)])
+    upgraded = cad_replay.upgrade(doc)
+    assert upgraded["ok"], upgraded
+    return upgraded["document"]
+
+
+def _plate_on_rollers(order, load):
+    import cad_enclosure_docs as D
+    doc = _plate_with_cube()
     steel = dict(O.bimetal_cantilever(2.0)["materials"][0])
     air = dict(id="mat91", name="Air", thermal_conductivity=0.026, density=1.2, specific_heat=1005.0)
     plate = "body3/e2/s1/"
@@ -507,3 +519,40 @@ def test_the_worker_pairs_the_top_of_the_plate_with_the_cube_and_the_air(native)
     assert ("~body3|body6", top) in used and ("~body3|body51", in_air[0]) in used
     assert all(k is None for t, k in zip(plc["tags"], plc["facet_pairs"]) if not t.startswith("~"))
 
+
+@pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize("load", ["pressure", "force"])
+def test_a_load_on_a_face_two_left_out_bodies_cover_in_part_acts_on_all_of_it(native, built, pairs, order, load):
+    """A pressure on the plate's whole top (or the same total force, p x 200 mm²), half under the cube and half in
+    the air, both left out: the plate on its rollers is compressed exactly, the top in the record's surface."""
+    doc, plate, p = _plate_on_rollers(order, load)
+    record = cad_study.run(doc, "study99", 2.0, jobs=O.Jobs())
+    assert record["ok"], record
+    record = record["record"]
+    assert plate + "end" in record["field"]["boundary_faces"]
+    assert record["field"]["region_names"] == ["body3"]
+    coef, misfit = _affine(_points(record["field"]), _unpack(record["field"]["displacement_m"], "<f8").reshape(-1, 3))
+    assert misfit <= 1e-12
+    assert np.abs(np.diag(coef[:3]) - np.array([NU, NU, -1.0]) * p / E).max() <= 1e-9 * p / E
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_a_symmetry_face_a_left_out_body_covers_in_part_holds_on_all_of_it(native, built, pairs, order):
+    """No air: the cube covers 25 of the plate's top 200 mm², the worker splitting the top at the cube's outline (the
+    rest keeps the face's own name). A roller on the whole top, two on the sides and a pressure on the bottom: the
+    plate is compressed exactly, so the roller holds the top's own facets and those under the cube on one plane."""
+    doc = _plate_with_cube(air=False)
+    steel = dict(O.bimetal_cantilever(2.0)["materials"][0])
+    plate, p = "body3/e2/s1/", 1e7
+    rollers = [dict(id=f"bc{i}", kind="symmetry", faces=[plate + face], unresolved=[])
+               for i, face in enumerate(("side/Al3", "side/Al0", "end"), start=1)]
+    bottom = dict(id="bc4", kind="pressure", pa=p, faces=[plate + "start"], unresolved=[])
+    doc = dict(doc, materials=[steel], conditions=rollers + [bottom],
+               bodies=[dict(body="body3", material="mat90"), dict(body="body6", material="mat90")],
+               studies=[_part_study(order)])
+    record = cad_study.run(doc, "study99", 2.0, jobs=O.Jobs())
+    assert record["ok"], record
+    field = record["record"]["field"]
+    coef, misfit = _affine(_points(field), _unpack(field["displacement_m"], "<f8").reshape(-1, 3))
+    assert misfit <= 1e-12
+    assert np.abs(np.diag(coef[:3]) - np.array([NU, NU, -1.0]) * p / E).max() <= 1e-9 * p / E
