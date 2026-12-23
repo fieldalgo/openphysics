@@ -150,6 +150,63 @@ def test_c2c_second_order_with_a_varying_voltage_and_a_growing_step():
     assert np.log2(errors[-2] / errors[-1]) >= 1.9 and np.log2(grown[-2] / grown[-1]) >= 1.9
 
 
+FAST = dict(relative_permittivity=(3.0, 7.5), electrical_conductivity=(0.3, 0.1))
+FAST_TAU = epsilon_0 * 10.5 / 0.4                      # 2.3e-10 s
+EARLY = np.array([0.0, 1e-11, 1e-10, 2e-10, 3e-10])
+
+
+def fast_layers(time, scheme, monkeypatch):
+    """(largest interface error against the closed form, the same against the scheme's own factors for the steps of
+    ``time``, matrices built) for two layers that relax in FAST_TAU, after a step to 1 V at time[0]."""
+    mesh, layer, left, right = layered(2, 2)
+    built, build = [], common.factorize
+    monkeypatch.setattr(common, "factorize", lambda matrix: (built.append(1), build(matrix))[1])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)          # the last steps are many relaxation times long
+        r = transient(mesh, time=time, time_integration=scheme, conductors={"a": (left, 1.0)}, ground=right,
+                      **{name: np.array(pair)[layer] for name, pair in FAST.items()})
+    monkeypatch.setattr(common, "factorize", build)
+    ratio = np.diff(time) / FAST_TAU
+    factor = common.sdirk2_factor(ratio) if scheme == "sdirk2" else 1.0 / (1.0 + ratio)
+    start, end = 3.0 / 10.5, 0.75
+    own = end + (start - end) * np.r_[1.0, np.cumprod(factor)]
+    exact = eqs.two_layer_plate_step(thickness=(0.5, 0.5), electric_potential=1.0, time=time - time[0], **FAST)[0]
+    got = r.electric_potential[:, np.flatnonzero(mesh.nodes[:, 0] == 0.5)]
+    return np.max(np.abs(got - exact[:, None])), np.max(np.abs(got - own[:, None])), len(built)
+
+
+@pytest.mark.parametrize("scheme", ["sdirk2", "backward_euler"])
+@pytest.mark.parametrize("grid", ["logarithmic", "six instants", "early steps before zero"])
+def test_c2d_early_steps_do_not_depend_on_how_late_the_grid_ends(grid, scheme, monkeypatch):
+    """Post hoc, after an independent review: the matrix of the step before was reused within a tolerance set by the
+    last instant of the grid, so a grid that ends late solved its short steps with the wrong length and no warning
+    (0.26 V of 1 V on the six instants). No bound here depends on that result: it is the scheme's own product."""
+    time = {"logarithmic": np.r_[0.0, np.geomspace(1e-13, 1e4, 341)], "six instants": np.r_[EARLY, 1e6],
+            "early steps before zero": np.r_[EARLY - 3e-10, 1e6]}[grid]
+    exact, own, _ = fast_layers(time, scheme, monkeypatch)
+    within(f"C2d {grid}, {scheme}", own, 1e-12)
+    if grid == "logarithmic" and scheme == "sdirk2":
+        within("C2d closed form, 20 instants per decade", exact, 1e-3)
+
+
+@pytest.mark.parametrize("name,time,matrices", [
+    # one matrix is for the jump at the first instant
+    ("uniform", np.linspace(0.0, 1e-9, 2001), 2),
+    ("uniform from -1e-7 s", -1e-7 + np.linspace(0.0, 1e-9, 101), 2),
+    ("uniform to zero", np.linspace(-1e-8, 0.0, 201), 2),
+    ("from 100 s", 100.0 + np.arange(41) * 3e-11, None),
+    ("from -100 s", -100.0 + np.arange(41) * 3e-11, None)])
+def test_c2d_matrices_are_reused_only_within_the_rounding_of_the_times(name, time, matrices, monkeypatch):
+    """Far from zero the rounding of the instants is a visible part of a step: past the cap of 1e-8 each step gets
+    its own matrix, so the result follows the steps that the array holds."""
+    steps = np.diff(time)
+    _, own, built = fast_layers(time, "sdirk2", monkeypatch)
+    print(name, "matrices", built, "spread of the steps", np.ptp(steps) / steps[0])
+    within(f"C2d {name}", own, 1e-12)
+    assert np.ptp(steps) > 0
+    assert built == (matrices or 2 + np.count_nonzero(np.diff(steps)))
+
+
 # -- C3 ----------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("kind", ["planar", "axisymmetric", "3d"])
