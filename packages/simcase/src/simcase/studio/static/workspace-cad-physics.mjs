@@ -70,10 +70,33 @@ function ordered(doc,a,b){
 const samePair=(x,a,b)=>(x.bodies[0]===a&&x.bodies[1]===b)||(x.bodies[0]===b&&x.bodies[1]===a);
 
 /**
- * `after`, a feature edit of `before`, with `bodies` and `interfaces` kept consistent (section 7): a
- * body renamed by the edit (`rename` old -> new) is renamed in its entry and its interfaces; the entry
- * and interfaces of a body that is no longer made, or is consumed, are removed. Returns {doc, removed},
- * removed = {bodies, interfaces} as they were in `before`.
+ * `studies` with each study's `bodies` (version 16 section 18.1) kept to the bodies of `live` (a Set): a body
+ * renamed by the edit (`rename` {from, to}, or a Map from old to new) is renamed in place; an entry whose body is
+ * gone is dropped; a list left empty is removed, so the study takes every body again. Returns {studies, removed},
+ * removed = [{study, name, bodies, emptied}] per study that lost entries (its ID and name), `bodies` the entries dropped and `emptied`
+ * true where the key went; `studies` is the input itself when nothing changed.
+ */
+export function keepStudyBodies(studies,live,rename=null){
+ const map=rename instanceof Map?rename:new Map(rename&&rename.from!==rename.to?[[rename.from,rename.to]]:[]);
+ const removed=[];let changed=false;
+ const out=(studies??[]).map(x=>{
+  if(!Array.isArray(x.bodies))return x;
+  const renamed=x.bodies.map(b=>map.get(b)??b),kept=renamed.filter(b=>live.has(b)),gone=renamed.filter(b=>!live.has(b));
+  if(!gone.length&&renamed.every((b,k)=>b===x.bodies[k]))return x;
+  changed=true;
+  if(gone.length)removed.push({study:x.id,name:x.name,bodies:gone,emptied:!kept.length});
+  if(kept.length)return {...x,bodies:kept};
+  const {bodies:_,...rest}=x;return rest;
+ });
+ return {studies:changed?out:studies,removed};
+}
+
+/**
+ * `after`, a feature edit of `before`, with `bodies`, `interfaces` and the studies' `bodies` kept consistent
+ * (section 7, version 16 section 18.1): a body renamed by the edit (`rename` old -> new) is renamed in its entry,
+ * its interfaces and every study that names it; the entry, interfaces and study entries of a body that is no
+ * longer made, or is consumed, are removed, and a study list left empty goes. Returns {doc, removed}, removed =
+ * {bodies, interfaces, studies}: the first two as they were in `before`, `studies` as keepStudyBodies gives it.
  */
 export function keepBodiesConsistent(before,after,rename=null){
  let bodies=after.bodies??[],interfaces=after.interfaces??[];
@@ -83,15 +106,19 @@ export function keepBodiesConsistent(before,after,rename=null){
   interfaces=interfaces.map(x=>x.bodies.includes(rename.from)?{...x,bodies:x.bodies.map(to)}:x);
  }
  const live=new Set(liveBodies(after)),named=new Set(entryBodies(after));
- const removed={bodies:bodies.filter(b=>!named.has(b.body)),interfaces:interfaces.filter(x=>!x.bodies.every(b=>live.has(b)))};
- if(!removed.bodies.length&&!removed.interfaces.length&&bodies===(after.bodies??[])&&interfaces===(after.interfaces??[]))
+ const study=keepStudyBodies(after.studies,live,rename);
+ const removed={bodies:bodies.filter(b=>!named.has(b.body)),interfaces:interfaces.filter(x=>!x.bodies.every(b=>live.has(b))),studies:study.removed};
+ if(!removed.bodies.length&&!removed.interfaces.length&&bodies===(after.bodies??[])&&interfaces===(after.interfaces??[])&&study.studies===after.studies)
   return {doc:after,removed};
- return {doc:{...after,bodies:bodies.filter(b=>named.has(b.body)),interfaces:interfaces.filter(x=>x.bodies.every(b=>live.has(b)))},
-  removed:structuredClone(removed)};
+ return {doc:{...after,bodies:bodies.filter(b=>named.has(b.body)),interfaces:interfaces.filter(x=>x.bodies.every(b=>live.has(b))),
+  ...(after.studies?{studies:study.studies}:{})},removed:structuredClone(removed)};
 }
-/** Mark a feature edit's result with what it removed, when it removed anything. */
+/** Mark a feature edit's result with what it removed, when it removed anything: {bodies, interfaces} and, where a
+ * study lost entries (version 16 section 18.1), `studies`. */
 export function noteRemovals(doc,removed){
- return removed.bodies.length||removed.interfaces.length?withNotice(doc,{bodies:removed.bodies,interfaces:removed.interfaces}):doc;
+ const studies=removed.studies??[];
+ if(!removed.bodies.length&&!removed.interfaces.length&&!studies.length)return doc;
+ return withNotice(doc,{bodies:removed.bodies,interfaces:removed.interfaces,...(studies.length?{studies}:{})});
 }
 
 // ---- materials -------------------------------------------------------------------------------------
