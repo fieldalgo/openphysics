@@ -82,6 +82,11 @@ capacitance to `1e-15`, with the dense layer on either conductor; the product lo
 checks above refused it. [2D electrostatics](electrostatics.md) and the
 [open boundary](electrostatics_3d_open.md) still form the product.
 
+A real permittivity gives a symmetric positive definite system, factored by SuperLU with a symmetric
+minimum-degree ordering and no pivoting. A complex one keeps the default ordering with partial pivoting.
+The factor is the largest array of the solve: 74 million entries at 69,729 unknowns, against 177 million
+with the default ordering.
+
 `capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground, shared_factor=None)` returns the Maxwell
 capacitance matrix in F of the conductors `{name: node ids}` in their dictionary order, against
 the required nonempty `ground`.

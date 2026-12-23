@@ -279,13 +279,17 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
     bc = {(node,): value - offsets[labels[node]] for node, value in (prescribed | gauges).items()}
     try:
         cache = shared.setdefault("factors", {}) if shared is not None else {}
-        increment = _scipy_solve_dirichlet(K, load.astype(K.dtype), bc, factor=True, cache=cache)
+        # A real permittivity is positive and every component holds a prescribed node, so the free block is
+        # symmetric positive definite: a symmetric ordering (spd_splu) fills it far less. A lossy (complex
+        # symmetric) one keeps the default ordering with pivoting.
+        real = K.dtype.kind == "f"
+        increment = _scipy_solve_dirichlet(K, load.astype(K.dtype), bc, factor=True, cache=cache, spd=real)
         # One correction with the same factor, from the residual of the potential differences. The potential
         # stays the sum of two arrays: next to a large permittivity its differences are smaller than the
         # rounding of one array.
         differences = _edge_differences(K, increment)
         correction = _scipy_solve_dirichlet(K, load - _flux(K, differences), dict.fromkeys(bc, 0.0),
-                                            factor=True, cache=cache)
+                                            factor=True, cache=cache, spd=real)
     except (RuntimeError, ValueError) as exc:
         raise ValueError("singular or ill-conditioned electrostatic system") from exc
     differences = differences + _edge_differences(K, correction)
