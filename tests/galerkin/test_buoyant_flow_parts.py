@@ -155,7 +155,8 @@ def test_p4_heat_through_the_three_layers():
     # Registered: the pane's heat within 1e-10 of the hot wall's. Registered, not met: (pane - hot)/hot = -9.6e-5.
     # The difference is gap 1's advective rows, int u . grad T = -int T div u over gap 1 (8.5e-5 W/m): the
     # Taylor–Hood velocity is divergence-free against P1 only, and the gap's P2 temperature is not P1 (gap 2's rows
-    # are the opposite by the case's point symmetry, so the whole balance closes). The scikit-fem solution of the
+    # are the opposite by the case's point symmetry, so the whole balance closes; a single gap with two
+    # uniform walls has it zero only by symmetry: with a non-uniform wall temperature it is 1.8e-4). The scikit-fem solution of the
     # same discretization (P3) agrees with this one to 1.2e-10, so it carries the same difference.
     # Post hoc: the pane's heat is the hot wall's less gap 1's advective rows.
     assert abs(pane - (hot - gap1)) <= 1e-10 * hot
