@@ -18,6 +18,11 @@
 //   probe    {record, instant?, field, points} -> the probe texts
 //   apply_unchanged {doc}        -> per row: the values its form shows, and whether Apply with them leaves the
 //                                  document canonical-JSON identical ({row, values, same, error?})
+//   refused  {doc, refusal}      -> the row a run refusal names, its settings form's refusal paragraphs ([row, words])
+//                                  written with the view's own helpers, and the tree rows
+//   run_refused {doc, ops, error} -> the view on a stubbed server: the forms' setters applied through edit, then Run
+//                                  answered with `error`; the view's document, selection and refusal, and the
+//                                  refusal paragraphs of the selected row's form
 // The argument is the URL of the Studio's static folder (the installed package's; the tests run without a checkout).
 import {readFileSync} from 'node:fs';
 
@@ -28,6 +33,9 @@ const C=await import(root+'workspace-physics2d-contact.mjs');
 const request=JSON.parse(readFileSync(0,'utf8'));
 if(request.menus&&C.useMenus)C.useMenus(request.menus);   // the server's /api/quantities, as the shell passes it
 const SETTERS={setRow:C.setRow,setType:C.setType};
+const unescape=t=>t.replace(/&(amp|lt|gt|quot|#39);/g,(_,c)=>({amp:'&',lt:'<',gt:'>',quot:'"','#39':"'"})[c]);
+/** The refusal paragraphs of a settings form: [[row, words]]. */
+const refusedIn=html=>[...html.matchAll(/data-p2d-refused="([^"]*)">([^<]*)<\/p>/g)].map(m=>[unescape(m[1]),unescape(m[2])]);
 const at=()=>request.instant===undefined?request.record:P.atInstant(request.record,request.instant);
 let answer;
 const a=request.action;
@@ -78,5 +86,22 @@ if(a==='tables'){
   try{const out=C.setRow(request.doc,row,values);return {row,values,same:P.canonicalJson(out)===P.canonicalJson(request.doc)};}
   catch(e){return {row,values,same:false,error:e.message};}
  });
+}else if(a==='refused'){
+ const row=C.rowOfPath(request.doc,request.refusal.path);
+ answer={row,refused:refusedIn(C.settingsOf(request.doc,row,V.settingsHelpers(r=>r===row?request.refusal.detail:null))),
+  tree:C.treeRows(request.doc,request.refusal)};
+}else if(a==='run_refused'){
+ const ctx={ui:{page:''},render(){},notice(){},$:()=>null,
+  async request(url){if(url==='/api/physics2d/check')return {ok:true,adapter:C.ID,estimated_triangles:1,estimated_seconds:1};
+   if(url==='/api/physics2d/run')return {run:'p2d-1'};return {};},
+  async get(){return {run:'p2d-1',status:'failed',error:request.error};}};
+ const view=V.createPhysics2dView(ctx);view.open(request.doc);await new Promise(r=>setTimeout(r,0));
+ for(const [name,...args] of request.ops){view.edit(d=>SETTERS[name](d,...args));await new Promise(r=>setTimeout(r,0));}
+ const edited=view.document(),editRefusal=view.refusal();
+ await view.run();
+ const refusal=view.refusal(),doc=view.document(),selection=view.selection();
+ // the view's own rule (its settings helpers): the refusal's words at the row its path names
+ const helpers=V.settingsHelpers(row=>refusal&&C.rowOfPath(doc,refusal.path)===row?refusal.detail:null);
+ answer={doc:edited,editRefusal,refusal,selection,refused:refusedIn(C.settingsOf(doc,selection,helpers)),tree:C.treeRows(doc,refusal)};
 }else throw new Error(`no action ${a}`);
 process.stdout.write(JSON.stringify(answer));
