@@ -467,8 +467,20 @@ def test_which_faces_are_walls():
 BASE = dict(mass_density=0.0, dynamic_viscosity=1.0, electrical_conductivity=1.0)
 
 
+def test_a_part_of_the_field_at_rounding_level_is_not_used():
+    mesh = cases.square(6)
+    for clean, noisy in (((0.0, 0.0, 3.0), (2e-12, 0.0, 3.0)), ((0.0, 3.0, 0.0), (0.0, 3.0, 2e-12))):
+        plain, same = (quiet(solve_mhd_flow, mesh, **BASE, magnetic_flux_density=b, prescribed_velocity=CAVITY)
+                       for b in (clean, noisy))
+        assert np.array_equal(plain.velocity, same.velocity)
+        assert np.array_equal(plain.current_density, same.current_density)
+        assert plain.hartmann_layer_cells == same.hartmann_layer_cells
+        assert plain.side_layer_cells == same.side_layer_cells
+
+
 @pytest.mark.parametrize("change, message", [
     (dict(magnetic_flux_density=(1.0, 0.0, 1.0)), "out of the plane"),
+    (dict(magnetic_flux_density=(1e-11, 0.0, 1.0)), "out of the plane"),
     (dict(magnetic_flux_density=(1.0, 0.0)), r"\(Bx, By, Bz\)"),
     (dict(magnetic_flux_density=(0.0, 0.0, 1.0), spanwise_electric_field=1.0), "belong to"),
     (dict(magnetic_flux_density=(1.0, 0.0, 0.0), floating_electrodes=(("left",),)), "belong to"),
