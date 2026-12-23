@@ -41,8 +41,8 @@ export function bodySurface(record,shown){
  return {...b.surface,temperature:toBase64(temp),temperature_min:{value:lo,unit:'K'},temperature_max:{value:hi,unit:'K'}};
 }
 
-/** The boundary of the shown bodies' tetrahedra: {surface (the geometry keys), node (the field node of each surface
- * vertex), want (the shown region numbers)}, or null. */
+/** The boundary of the shown bodies' tetrahedra: {surface (the geometry keys), node and region (the field node and the
+ * body of each surface vertex), want (the shown region numbers)}, or null. */
 function boundary(record,shown){
  const f=record?.field;
  if(!f?.nodes_m||!f.tetrahedra||!f.regions)return null;
@@ -74,18 +74,21 @@ function boundary(record,shown){
   byRegion.get(s.region).push(a,b,c);
  }
  if(!byRegion.size)return null;
- const index=new Map(),pos=[],node=[],ix=[],owner=[],faces=[];
+ const index=new Map(),pos=[],node=[],region=[],ix=[],owner=[],faces=[];
  for(const r of [...byRegion.keys()].sort((p,q)=>p-q)){
   const list=byRegion.get(r),first=ix.length/3;
   for(const v of list){
-   if(!index.has(v)){index.set(v,pos.length/3);pos.push(x[3*v]-origin[0],x[3*v+1]-origin[1],x[3*v+2]-origin[2]);node.push(v);}
-   ix.push(index.get(v));
+   // one vertex per node and body: a node two shown bodies share (the rim of a bonded interface) has a vertex in
+   // each, so each body's face shows that body's own value (a stress is discontinuous there)
+   const at=v+'|'+r;
+   if(!index.has(at)){index.set(at,pos.length/3);pos.push(x[3*v]-origin[0],x[3*v+1]-origin[1],x[3*v+2]-origin[2]);node.push(v);region.push(r);}
+   ix.push(index.get(at));
   }
   const id=faces.length;
   for(let t=0;t<list.length/3;t++)owner.push(id);
   faces.push({id,axis:null,minus:[names[r]],plus:[],names:[],first_triangle:first,triangle_count:list.length/3});
  }
- return {want,node:Uint32Array.from(node),surface:{origin_m:origin,unit:record.surface?.unit??'mm',faces,
+ return {want,node:Uint32Array.from(node),region:Uint32Array.from(region),surface:{origin_m:origin,unit:record.surface?.unit??'mm',faces,
   regions:[...byRegion.keys()].sort((p,q)=>p-q).map(r=>({name:names[r],void:false})),
   counts:{faces:faces.length,triangles:ix.length/3,vertices:pos.length/3,edges:0},
   positions:toBase64(new Float32Array(pos)),indices:toBase64(new Uint32Array(ix)),triangle_faces:toBase64(new Uint32Array(owner))}};
@@ -96,9 +99,10 @@ function boundary(record,shown){
 // node (one array, or one per saved time), the potential at every node, the displacement at every node, and the von
 // Mises and the three principal stresses (largest first) on every tetrahedron (one array, or one per saved time).
 // The record's surface holds the same on the model's outer boundary, the stresses as volume-weighted means over the
-// tetrahedra at each vertex. bodyFieldSurface builds that surface for chosen bodies: their own boundary, each value
-// taken at its vertices, and each stress averaged over the chosen bodies' tetrahedra only (so a soft air body around
-// a part does not pull the part's stress at its faces), with the ranges over that surface.
+// tetrahedra at each vertex. bodyFieldSurface builds that surface for chosen bodies: their own boundary, a vertex per
+// node and body where bodies meet, each value taken at its vertices, and each stress averaged over that vertex's own
+// body's tetrahedra (so a soft air body around a part does not pull the part's stress at its faces), with the ranges
+// over that surface.
 
 const atAll=(x,f)=>Array.isArray(x)?x.map(f):f(x);
 const flat=x=>Array.isArray(x)?x:[x];
@@ -116,7 +120,7 @@ export function bodyFieldSurface(record,shown){
  if(!f?.nodes_m||!f.tetrahedra||!f.regions)return null;
  const b=boundary(record,shown);
  if(!b)return null;
- const out={...b.surface},node=b.node,nv=node.length,want=b.want;
+ const out={...b.surface},node=b.node,body=b.region,nv=node.length,want=b.want;
  const x=read(f.nodes_m,Float64Array),tets=read(f.tetrahedra,Uint32Array),regions=read(f.regions,Uint32Array);
  const range=(arrays,unit)=>{let lo=Infinity,hi=-Infinity;for(const a of arrays)for(const v of a){if(v<lo)lo=v;if(v>hi)hi=v;}
   return [{value:lo,unit},{value:hi,unit}];};
@@ -130,8 +134,9 @@ export function bodyFieldSurface(record,shown){
  if(typeof f.potential_v==='string'){const p=atNodes(f.potential_v);out.potential=toBase64(p);[out.potential_min,out.potential_max]=range([p],'V');}
  if(f.displacement_m!==undefined)out.displacement=atAll(f.displacement_m,s=>toBase64(atNodes(s,3)));
  if(f.von_mises_pa!==undefined||f.principal_stress_pa!==undefined){
-  // volume-weighted means over the shown tetrahedra at each surface vertex, as the server's over all of them
-  const local=new Map();for(let v=0;v<nv;v++)local.set(node[v],v);
+  // volume-weighted means at each surface vertex over its own body's tetrahedra (track H's rule for the record's
+  // surface: a vertex per body where bodies meet)
+  const local=new Map();for(let v=0;v<nv;v++)local.set(node[v]+'|'+body[v],v);
   const weight=new Float64Array(nv),vol=[];
   for(let t=0;t<regions.length;t++){
    if(!want.has(regions[t]))continue;
@@ -139,10 +144,10 @@ export function bodyFieldSurface(record,shown){
    const [a,b,c,d]=[0,1,2,3].map(p),u=b.map((q,i)=>q-a[i]),w=c.map((q,i)=>q-a[i]),z=d.map((q,i)=>q-a[i]);
    const V=Math.abs(u[0]*(w[1]*z[2]-w[2]*z[1])-u[1]*(w[0]*z[2]-w[2]*z[0])+u[2]*(w[0]*z[1]-w[1]*z[0]))/6;
    vol.push([t,V]);
-   for(let j=0;j<4;j++){const v=local.get(tets[4*t+j]);if(v!==undefined)weight[v]+=V;}
+   for(let j=0;j<4;j++){const v=local.get(tets[4*t+j]+'|'+regions[t]);if(v!==undefined)weight[v]+=V;}
   }
   const means=(text,k,pick)=>{const a=read(text,Float64Array),o=new Float32Array(nv),s=new Float64Array(nv);
-   for(const [t,V] of vol)for(let j=0;j<4;j++){const v=local.get(tets[4*t+j]);if(v!==undefined)s[v]+=V*a[k*t+pick];}
+   for(const [t,V] of vol)for(let j=0;j<4;j++){const v=local.get(tets[4*t+j]+'|'+regions[t]);if(v!==undefined)s[v]+=V*a[k*t+pick];}
    for(let v=0;v<nv;v++)o[v]=weight[v]>0?s[v]/weight[v]:0;return o;};
   if(f.von_mises_pa!==undefined){const m=flat(f.von_mises_pa).map(s=>means(s,1,0));out.von_mises=Array.isArray(f.von_mises_pa)?m.map(toBase64):toBase64(m[0]);
    [out.von_mises_min,out.von_mises_max]=range(m,'Pa');}
