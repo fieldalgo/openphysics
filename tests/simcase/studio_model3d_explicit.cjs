@@ -24,7 +24,9 @@
 //  X9  the colour bar names each field of the run and its unit (the contact force in N), never a temperature in K;
 //  X10 a cut answer of a field takes the server's unit (|v| in m/s), not a temperature's;
 //  X11 the output a run shows is the one chosen for it only while that is one of its own; else its last;
-//  X12 a stop is shown as current only while the document is the one that ran; after an edit it is an earlier one's.
+//  X12 a stop is shown as current only while the document is the one that ran; after an edit it is an earlier one's;
+//  X13 the contact warnings (sphere size, resolution, step) are shown each with its own id, on the contact row whose
+//      path they name or, for the penalty factor, on the step row.
 const {test,before}=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
@@ -220,4 +222,23 @@ test('X12: a stop is current only while the document is the one that ran; after 
  assert.deepEqual(X.stopNotice(f,false),{current:null,earlier:'An earlier version of this model stopped; the model has been edited since: the run stopped at t = 1 ms: element 4 inverted'});
  assert.deepEqual(X.stopNotice({code:'E-CONTRACT',message:'x'},true),{current:null,earlier:null});
  assert.deepEqual(X.stopNotice(null,false),{current:null,earlier:null});
+});
+
+test('X13: the contact warnings each with its own id, on the row whose path they name',()=>{
+ const r=record(),k=Object.keys(r.document.physics)[0],c=Object.keys(X.explicitOf(r.document).contact)[0];
+ r.values.warnings=[{code:'W-CONTACT-SPHERE-SIZE',path:`physics.${k}.contact.${c}.rigid_sphere.radius`,message:'small sphere'},
+  {code:'W-CONTACT-RESOLUTION',path:`physics.${k}.contact.${c}.rigid_sphere.radius`,message:'engine sphere'},
+  {code:'W-CONTACT-STEP',path:`physics.${k}.contact_penalty_factor`,message:'stiff',acknowledged:'on purpose'},
+  {code:'W-CONTACT-STEP',path:`physics.${k}.contact.${c}.displacement`,message:'jump'}];
+ const html=X.warningRows(r);
+ for(const id of ['sphere-size','contact-resolution','contact-step'])assert.match(html,new RegExp(`id="m3-ex-${id}"`),id);
+ assert.match(html,/W-CONTACT-STEP: stiff \(acknowledged: on purpose\)/);
+ const rows=Object.fromEntries(X.explicitRows(r.document,null,r).map(x=>[x.key,x]));
+ const row=rows[`ex:contact:${c}`];
+ assert.match(row.note,/Warning W-CONTACT-SPHERE-SIZE · Warning W-CONTACT-RESOLUTION · Warning W-CONTACT-STEP$/);
+ assert.ok(row.warning);
+ assert.match(rows['ex:step'].note,/ · Warning W-CONTACT-STEP \(acknowledged\)$/);
+ assert.equal(rows['ex:step'].warning.path,`physics.${k}.contact_penalty_factor`);
+ r.values.warnings=[];const plain=Object.fromEntries(X.explicitRows(r.document,null,r).map(x=>[x.key,x]));
+ assert.doesNotMatch(plain[`ex:contact:${c}`].note,/W-CONTACT/);assert.equal(plain['ex:step'].warning,null);
 });

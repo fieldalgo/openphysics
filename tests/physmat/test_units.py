@@ -954,9 +954,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # edge): 100 and 30 until then.
     # I-CHECKED-AT-RUN of simcase validate (a thermal.phase_change2d check that needs the mesh, made by run): 123 and
     # 22 until then.
-    assert len(codes) == 128
+    # W-CONTACT-RESOLUTION and W-CONTACT-STEP of mechanics.explicit_dynamics3d (the engine's contact warnings at the
+    # document's paths): 124 and 49 until then.
+    assert len(codes) == 130
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 53
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 55
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 23
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
