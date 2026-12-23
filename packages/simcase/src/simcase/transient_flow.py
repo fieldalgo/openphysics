@@ -6,8 +6,9 @@ incompressible viscous fluid, with inertia, in a ``2d`` component (per metre of 
 
 The geometry, mesh, materials and boundary names are those of ``flow.navier_stokes2d`` (simcase.flow2d) and
 ``flow.navier_stokes3d`` (simcase.flow3d): the same region mesh (or 3D route), the same corner-element split, the
-same shared-point rule (a point two ``prescribed_velocity`` names hold takes the value of the name written first)
-and, in 3D, the same direct-solve size limit. The solve is galerkin's
+same boundary velocities at every time (a point two ``prescribed_velocity`` names hold takes the value of the name
+written first, and an inlet beside such a wall still carries its prescribed flow; ``BoundaryVelocities``) and, in 3D,
+the same direct-solve size limit. The solve is galerkin's
 ``transient_navier_stokes.solve_transient_navier_stokes`` (2D) or
 ``transient_navier_stokes3d.solve_transient_navier_stokes_3d`` (3D): Taylor–Hood P2–P1, BDF2 with one backward
 Euler step first, Newton's method at every step with the engines' fixed settings.
@@ -36,6 +37,7 @@ step and Newton count. See docs/packages/simcase/transient_flow.md.
 
 from __future__ import annotations
 
+import functools
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -245,61 +247,53 @@ def _field3d(parts):
 
 # ----------------------------------------------------------------------------- shared points
 
-def _callback2d(parts, override):
-    def velocity(x, y, t):
-        x, y = np.broadcast_arrays(np.asarray(x, dtype=float), np.asarray(y, dtype=float))
-        out = np.empty(x.shape + (2,))
-        out[...] = vector_at(parts, t)
-        held = {}
-        for index in np.ndindex(x.shape):
-            hit = override.get((float(x[index]), float(y[index])))
-            if hit is not None:
-                if id(hit) not in held:
-                    held[id(hit)] = vector_at(hit, t)
-                out[index] = held[id(hit)]
-        return out
-    return velocity
+class BoundaryVelocities:
+    """The boundary velocities the engine is given: at every time those of the steady kinds for the values of that time.
 
+    ``rule`` is ``flow2d.boundary_values`` or ``flow3d.boundary_values`` on the solve mesh, as a function of
+    ``{tag: velocity}``: a point two tags hold keeps the value of the tag written first, and an inlet whose edge an
+    earlier tag holds is changed so that it carries its prescribed flow. ``prescribed`` is ``{tag: parts}`` in the
+    document's order."""
 
-def _callback3d(parts, override):
-    def velocity(points, t):
-        points = np.asarray(points, dtype=float).reshape(-1, 3)
-        out = np.empty((len(points), 3))
-        out[...] = vector_at(parts, t)
-        held = {}
-        for i, pt in enumerate(points.tolist()):
-            hit = override.get(tuple(pt))
-            if hit is not None:
-                if id(hit) not in held:
-                    held[id(hit)] = vector_at(hit, t)
-                out[i] = held[id(hit)]
-        return out
-    return velocity
+    #: the answers of so many distinct sets of values are kept (the engine asks tag by tag at one time)
+    KEPT = 4
 
+    def __init__(self, rule, prescribed):
+        self.rule, self.prescribed, self._answers = rule, prescribed, {}
 
-def corner_rule(points_of, prescribed, d):
-    """``({tag: velocity or callback}, {tag: {earlier tag: points}})``: a point two tags hold keeps the value of the
-    tag written first, at every time. ``points_of(tag)`` lists the points galerkin prescribes on ``tag``. A tag that
-    shares no point and has no table is handed on as its constant."""
-    claimed = {}
-    out, taken = {}, {}
-    callback = _callback2d if d == 2 else _callback3d
-    for tag, parts in prescribed.items():
-        points = [tuple(pt) for pt in points_of(tag).tolist()]
-        earlier = {pt: claimed[pt] for pt in points if pt in claimed}
-        if earlier:
-            counts = {}
-            for owner, _v in earlier.values():
-                counts[owner] = counts.get(owner, 0) + 1
-            taken[tag] = counts
-            out[tag] = callback(parts, {pt: v for pt, (_o, v) in earlier.items()})
-        elif timed(parts):
-            out[tag] = callback(parts, {})
-        else:
-            out[tag] = tuple(parts)
-        for pt in points:
-            claimed.setdefault(pt, (tag, parts))
-    return out, taken
+    def values(self, t) -> dict:
+        """``{tag: (u, v (, w))}`` of the document at a time."""
+        return {tag: tuple(vector_at(parts, t).tolist()) for tag, parts in self.prescribed.items()}
+
+    def at(self, t):
+        """``rule``'s ``(velocities, taken, changed)`` at a time."""
+        values = self.values(t)
+        key = tuple(values.values())
+        if key not in self._answers:
+            if len(self._answers) >= self.KEPT:
+                self._answers.pop(next(iter(self._answers)))
+            self._answers[key] = self.rule(values)
+        return self._answers[key]
+
+    def arguments(self, start):
+        """``({tag: velocity or callback of the engine}, {tag: {earlier tag: points}})``. A tag that shares no point and
+        has no table is handed on as its constant; which points are shared does not depend on the time ``start``."""
+        taken = self.at(start)[1]
+        return {tag: self._callback(tag) if tag in taken or timed(parts) else tuple(parts)
+                for tag, parts in self.prescribed.items()}, taken
+
+    def _callback(self, tag):
+        def velocity(*where):                                         # (x, y, t) in 2D, (points, t) in 3D
+            *where, t = where
+            value = self.at(t)[0][tag]
+            if callable(value):
+                return value(*where)
+            shape = (np.broadcast(*(np.asarray(x) for x in where)).shape if len(where) == 2
+                     else (len(np.asarray(where[0]).reshape(-1, 3)),))
+            out = np.empty((*shape, len(value)))
+            out[...] = value
+            return out
+        return velocity
 
 
 # ----------------------------------------------------------------------------- validation
@@ -446,14 +440,24 @@ def study_times(doc) -> np.ndarray:
 
 
 def _loads(doc, d):
-    """``(prescribed parts, traction parts, body force parts or None, initial velocity (d,))`` in SI."""
+    """``(traction parts, body force parts or None, initial velocity (d,))`` in SI."""
     _name, p, _path, _kind = _entry(doc)
-    prescribed = {b: parts_of(v, d) for b, v in p["prescribed_velocity"].items()}
     traction = {b: parts_of(v, d) for b, v in (p.get("traction") or {}).items()}
     body = p.get("body_force_density")
     initial = p.get("initial_velocity")
-    return (prescribed, traction, None if body is None else parts_of(body, d),
+    return (traction, None if body is None else parts_of(body, d),
             np.zeros(d) if initial is None else np.array([float(v) for v in initial]))
+
+
+def boundary_velocities(doc, mesh, tag_of=None) -> BoundaryVelocities:
+    """The document's ``BoundaryVelocities`` on its solve mesh: the triangle mesh, or the ``QuadraticMesh3D`` with
+    ``tag_of``."""
+    given = _entry(doc)[1]["prescribed_velocity"]
+    if tag_of is None:
+        return BoundaryVelocities(lambda values: flow2d.boundary_values(mesh, values),
+                                  {b: parts_of(v, 2) for b, v in given.items()})
+    return BoundaryVelocities(lambda values: flow3d.boundary_values(mesh, values),
+                              {tag_of[b]: parts_of(v, 3) for b, v in given.items()})
 
 
 def field_bytes(instants, dofs, vertices, d) -> int:
@@ -475,10 +479,10 @@ def check_field_size(doc, dofs, vertices, d):
 def solver_arguments2d(doc, mesh, region_materials):
     """``(keyword arguments of the 2D engine, corner points taken)`` of a validated document on its solve mesh."""
     materials = doc.si.get("materials") or {}
-    prescribed, traction, body, initial = _loads(doc, 2)
+    traction, body, initial = _loads(doc, 2)
     _name, p, path = common.entry(doc)
     refuse_contradictions(mesh.boundary_edges.__getitem__, p["prescribed_velocity"], f"{path}.prescribed_velocity")
-    velocity, taken = corner_rule(lambda tag: flow2d.boundary_points(mesh, tag), prescribed, 2)
+    velocity, taken = boundary_velocities(doc, mesh).arguments(study_times(doc)[0])
 
     def initial_velocity(x, y, v=initial):
         out = np.empty(np.broadcast(np.asarray(x), np.asarray(y)).shape + (2,))
@@ -496,11 +500,8 @@ def solver_arguments2d(doc, mesh, region_materials):
 def solver_arguments3d(doc, quadratic, region_materials, tag_of):
     """``(keyword arguments of the 3D engine, corner points taken)`` on the ``QuadraticMesh3D`` of the solve."""
     materials = doc.si.get("materials") or {}
-    prescribed, traction, body, initial = _loads(doc, 3)
-
-    def points_of(tag):
-        return np.asarray(quadratic.nodes[np.unique(np.asarray(quadratic.tagged_faces[tag]))], dtype=float)
-    velocity, taken = corner_rule(points_of, {tag_of[b]: v for b, v in prescribed.items()}, 3)
+    traction, body, initial = _loads(doc, 3)
+    velocity, taken = boundary_velocities(doc, quadratic, tag_of).arguments(study_times(doc)[0])
 
     def initial_velocity(points, v=initial):
         out = np.empty((len(np.asarray(points).reshape(-1, 3)), 3))
@@ -590,6 +591,7 @@ def run(doc, verbose=True):
         common.solver_refusal(exc, path)
     result = TransientFlowRunResult(doc, mesh, quadratic, route, region_materials, kwargs, taken, solved,
                                     {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [], split, tag_of)
+    result.flag_prescribed_flow()
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
@@ -740,6 +742,67 @@ class TransientFlowRunResult:
             mine.update({t: values[t] for t in self.boundary_names if t not in mine and t in values})
         return {b: np.asarray(mine[b], dtype=float) for b in self.boundary_names if b in mine}
 
+    @functools.cached_property
+    def prescribed_flow(self) -> dict:
+        """What each name whose prescribed velocity has a net flow at some time carries: ``requested`` and ``actual``,
+        (instants - 1,) outward m^2/s (2D) or m^3/s (3D), row k at ``time[k + 1]`` (the first time holds the initial
+        velocity), and what was changed for it (``BoundaryVelocities``): in 3D ``velocity_factor``, (instants - 1,), and
+        ``corrected_points``, in 2D ``corrected_points`` and ``uncorrected_points``, the largest over the times."""
+        steps, rates = self.time[1:], self.flow_rate
+        velocities = boundary_velocities(self.doc, self.mesh if self.dimension == 2 else self.quadratic, self.tag_of)
+        names = {tag: b for b, tag in zip(_entry(self.doc)[1]["prescribed_velocity"], velocities.prescribed)}
+        out, seen = {}, {}
+        for k, t in enumerate(steps):
+            values = velocities.values(t)
+            key = tuple(values.values())
+            if key not in seen:
+                changed = velocities.at(t)[2]
+                if self.dimension == 2:
+                    seen[key] = {tag: (f["requested"], None, f["corrected_points"], f["uncorrected_points"])
+                                 for tag, f in changed.items()}
+                else:
+                    seen[key] = {tag: (v, *changed.get(tag, (1.0, 0)), 0)
+                                 for tag, v in flow3d.requested_flow(self.mesh, values).items()}
+            for tag, (requested, factor, corrected, uncorrected) in seen[key].items():
+                entry = out.setdefault(names[tag], {
+                    "requested": np.zeros(len(steps)), "actual": rates[names[tag]][1:],
+                    **({"velocity_factor": np.ones(len(steps))} if self.dimension == 3 else {}), "corrected_points": 0,
+                    **({"uncorrected_points": 0} if self.dimension == 2 else {})})
+                entry["requested"][k] = requested
+                entry["corrected_points"] = max(entry["corrected_points"], corrected)
+                if self.dimension == 3:
+                    entry["velocity_factor"][k] = factor
+                else:
+                    entry["uncorrected_points"] = max(entry["uncorrected_points"], uncorrected)
+        return {b: out[b] for b in names.values() if b in out}
+
+    def flag_prescribed_flow(self):
+        """``W-PRESCRIBED-FLOW`` at a name whose solved flow rate is off the prescribed one at some time by more than
+        ``flow2d.FLOW_RATE_LIMIT`` of the largest it prescribes over the times, and at a name without a prescribed flow
+        that leaks more than that share of the largest prescribed flow rate (``flow2d.wall_leaks``); nothing is refused."""
+        from physmat.units import Diagnostic
+        _name, p, path, _kind = _entry(self.doc)
+        unit, flows, steps = "m^2/s" if self.dimension == 2 else "m^3/s", self.prescribed_flow, self.time[1:]
+
+        def warn(name, text):
+            self.doc.diagnostics.append(Diagnostic("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{name}", text))
+
+        for name, flow in flows.items():
+            off = flow["actual"] - flow["requested"]
+            k = int(np.argmax(np.abs(off)))
+            share = abs(float(off[k])) / float(np.max(np.abs(flow["requested"])))
+            if share > flow2d.FLOW_RATE_LIMIT:
+                warn(name, f"the solved flow rate through {name!r} at {float(steps[k]):.6g} s is "
+                           f"{float(flow['actual'][k]):.6g} {unit}, not the {float(flow['requested'][k]):.6g} {unit} of its "
+                           f"prescribed velocity: the difference is {100 * share:.3g} % of the largest flow rate it "
+                           "prescribes. The points it shares with a boundary written before it keep that boundary's "
+                           "velocity, and it has too few elements to make up for it. Use a finer mesh near the walls, or, only "
+                           f"if the walls are parallel to its velocity, write {name!r} before them in prescribed_velocity")
+        peak = {b: int(np.argmax(np.abs(self.flow_rate[b][1:]))) for b in p["prescribed_velocity"]}
+        largest = {b: {"requested": float(np.max(np.abs(f["requested"])))} for b, f in flows.items()}
+        for name, rate, share in flow2d.wall_leaks({b: float(self.flow_rate[b][1:][k]) for b, k in peak.items()}, largest):
+            warn(name, f"at {float(steps[peak[name]]):.6g} s " + flow2d.leak_text(name, f"{rate:.6g} {unit}", share))
+
     @property
     def wall_force(self) -> dict:
         """{prescribed_velocity name: (instants - 1, d)} the force the fluid exerts, N/m (2D) or N (3D); row k
@@ -802,6 +865,11 @@ class TransientFlowRunResult:
                  f"{float(self.pressure[-1].min()):.8g} to {float(self.pressure[-1].max()):.8g} Pa"]
         lines.append("outward volumetric flow rate at the last time: " + ", ".join(
             f"{b} {float(v[-1]):.8g} {unit}" for b, v in self.flow_rate.items()))
+        for b, flow in self.prescribed_flow.items():
+            if flow["corrected_points"]:
+                lines.append(f"prescribed flow rate at the last time: {b} {float(flow['requested'][-1]):.8g} {unit}, solved "
+                             f"{float(flow['actual'][-1]):.8g}; the velocity normal to it is changed at "
+                             f"{flow['corrected_points']} points, because its edge keeps another boundary's velocity")
         lines.append("force of the fluid at the last time: " + ", ".join(
             f"{b} [{', '.join(f'{float(c):.8g}' for c in v[-1])}] {'N/m' if d == 2 else 'N'}"
             for b, v in self.wall_force.items()))
@@ -835,7 +903,11 @@ class TransientFlowRunResult:
                "steps": int(len(t) - 1),
                "time": ta(t, "time"),
                "pressure_time_axis": "pressure[k] belongs to time[k + 1]",
-               flow_q: {b: ta(v, flow_q) for b, v in self.flow_rate.items()}}
+               flow_q: {b: ta(v, flow_q) for b, v in self.flow_rate.items()},
+               "prescribed_flow": {b: {q: ta(v, flow_q) if q in ("requested", "actual") else
+                                       [float(x) for x in v] if q == "velocity_factor" else int(v) for q, v in f.items()}
+                                   for b, f in self.prescribed_flow.items()},
+               "prescribed_flow_time_axis": "row k belongs to time[k + 1]"}
         if d == 2:
             from .thermal_regions import depth_03
             depth = depth_03(doc)
