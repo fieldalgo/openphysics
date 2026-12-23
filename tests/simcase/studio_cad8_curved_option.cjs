@@ -45,8 +45,10 @@ test('editStudy sets and clears element_shape, keeps it across a structural kind
  assert.deepEqual(P.editStudy(curved,'study15',{kind:'thermo_structural',reference_kelvin:293.15}).studies[0],
   {id:'study15',name:'Plate',kind:'thermo_structural',reference_kelvin:293.15,element_order:2,element_shape:'curved'});
  assert.deepEqual(P.editStudy(curved,'study15',{element_order:1,element_shape:null}).studies[0],{id:'study15',name:'Plate',kind:'structural'});
- assert.throws(()=>P.editStudy(curved,'study15',{element_order:1}),e=>e.code==='CAD_SCHEMA'&&e.path==='/studies/0/element_shape',
-  'the order alone leaves a key the reader refuses: Studio clears both');
+ assert.deepEqual(P.editStudy(curved,'study15',{element_order:1}).studies[0],{id:'study15',name:'Plate',kind:'structural'},
+  'the order alone clears the shape as well (version 16 section 15.1)');
+ assert.throws(()=>P.editStudy(curved,'study15',{element_order:1,element_shape:'curved'}),
+  e=>e.code==='CAD_SCHEMA'&&e.path==='/studies/0/element_shape');
  assert.deepEqual(P.editStudy(curved,'study15',{kind:'electric'}).studies[0],{id:'study15',name:'Plate',kind:'electric'});
  assert.deepEqual(P.editStudy(curved,'study15',{element_shape:null}).studies[0],{id:'study15',name:'Plate',kind:'structural',element_order:2});
 });
