@@ -91,14 +91,15 @@ correlation lies below their own computed curve for this plate, and their reacta
 
 The gas that moves outside a hole moves inside a foam or wool that touches the plate, and that adds much resistance. For each side where one of `porous_regions` touches it, `porous_contact=True` adds to Z
 
-−iω(ρ_absorber − ρ)·0.425ψ(√φ) d/φ,
+−iω(ρ_absorber − ρ)·0.425ψ(√φ) d/φ − ½β·½√(2ηωρ)/φ,
 
-with ρ_absorber the absorber's complex effective density. On a foam of 18.7 kPa s/m² this about doubles the resistance of a plate with 0.5 mm holes and 4 % open area; with 3 mm holes and 8 % it is 9 to 23 times as large.
+with ρ_absorber the absorber's complex effective density. On a foam of 18.7 kPa s/m² this about doubles the resistance of a plate with 0.5 mm holes and 4 % open area; with 3 mm holes and 8 % it is 9 to 22 times as large.
 
 - `porous_contact` is `True`, `False` or `None`. A plate beside a porous region needs one of the first two, since a drawing does not show a gap of a millimetre: `False` stands for a gap of about a hole diameter or more that the mesh leaves out.
 - `True` is refused where no porous region lies beside the plate, and where the absorbers change along it: give each part a tag of its own.
 - `interior_transfer_impedance` of the result is {tag: the Z that was used}, with this part. `transfer_impedance` of the plate is without it.
-- The term is for potential flow with a uniform velocity in the mouth of the hole. A loss-free hole meshed with the foam behind it gives 5 to 8 % less. A narrow hole's velocity is closer to a parabola, for which the term would be up to 22 % too small; no run here covers that.
+- The first part is for potential flow with a uniform velocity in the mouth of the hole: a loss-free hole meshed with the foam behind it gives 5 to 8 % less. The second takes off the friction of that end, since no free gas rubs on that face.
+  **Against a meshed hole with wall losses** the added resistance is 10 % too small to 16 % too large (holes 0.5 to 4 mm, φ 2 to 20 %, foams of 10 and 40 kPa s/m², 500 and 2000 Hz). The friction was taken off after a review had measured it 9 to 40 % too large with it.
   Holes about as narrow as the absorber's pores, partial contact and glued films are not covered.
 
 ## Limits
@@ -128,6 +129,7 @@ The criteria were fixed before the code was written.
 
 - A2 as registered counts the spring of the gas in the hole as a part of the plate's impedance. With that spring taken out, a change made after the result was seen, all 18 cases are within 8.2 %, and the end mass of the same hole with gas behind it no longer depends on the
   frequency. The test holds this second form to 10 % and prints the first.
+- The term was changed after these criteria had been judged (above); A1 follows the changed term, A2 does not see the change, having no friction.
 - Eight errors put into the code, and six more in the absorber's part, each fail a check. One of them, p₁ + p₂ in place of p₁ − p₂, passed the registered checks B2 and B3, since the sound in front of a plate that parts the gas does not see the sign behind it. Checks of the pressure behind the plate were added and catch it.
 - Checks of the study itself: slow flow against 6πη/d 2.4 % (threshold 5 %), halved elements 0.4 % (2 %), a rounded edge against the wall condition 4.6 % (5 %).
 

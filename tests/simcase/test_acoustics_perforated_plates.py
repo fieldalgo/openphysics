@@ -164,7 +164,9 @@ def test_t3_transmission_loss_against_mode_matching(contact):
         air = AIR.at(frequency=f)
         z = by_hand(5e-4, 5e-4, share).transfer_impedance(frequency=f, mass_density=air.rho)
         if contact:
+            x = 5e-4 * np.sqrt(air.omega * air.rho / (4 * air.eta))
             z += -1j * air.omega * (FOAM.fluid(air)[0] - air.rho) * 0.425 * psi * 5e-4 / share
+            z -= np.hypot(3.458, 12.788 / x) / 2 * np.sqrt(2 * air.eta * air.omega * air.rho) / 2 / share      # that end's friction
         exact, loss = LinedDuct(FOAM, 20 * MM, 25 * MM, 200 * MM, air, plate=z).transmission_loss, row["transmission_loss"]["value"]
         print(f"{f:g} Hz: {loss:.4f} dB, mode matching {exact:.4f}")
         assert abs(loss - exact) <= 0.1

@@ -29,7 +29,7 @@ The parts of the first that matter:
 ```
 
 The gas behind the plate is a feature of its own, so that a boundary selection between the two regions can name the plate. `python -m simcase run examples/simcase/perforated_absorber.json` gives absorption
-coefficients of 0.225, 0.775, 0.993, 0.822 and 0.467. The silencer's transmission losses are 2.32, 5.00, 12.19 and 25.66 dB, against 2.15, 4.37, 10.40 and 18.90 dB without the facing.
+coefficients of 0.225, 0.775, 0.993, 0.822 and 0.467. The silencer's transmission losses are 2.32, 4.98, 12.21 and 26.01 dB, against 2.15, 4.37, 10.40 and 18.90 dB without the facing.
 
 ## Keys
 
