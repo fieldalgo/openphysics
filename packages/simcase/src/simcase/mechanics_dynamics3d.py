@@ -1,8 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""Modal response of a supported ``3d`` component to a base excitation (format 0.3): the kind
-``structural_dynamics3d``.
+"""Modal response of a supported ``3d`` component to a base excitation, and its vibration under static load
+(format 0.3): the kind ``structural_dynamics3d``.
 
 ``mechanics.response_spectrum3d`` calls ``galerkin.response_spectrum3d.solve_response_spectrum_3d``: the peak response
 to a design spectrum along one base direction, the modal peaks combined by SRSS or CQC, with an optional missing-mass
@@ -15,6 +15,10 @@ A point is a mesh node: any other place is refused with the nearest node, not mo
 Geometry, mesh routes, supports, materials (``youngs_modulus``, ``poisson_ratio``, ``mass_density``) and the size bound
 are those of ``mechanics.modes3d``. Every supported component moves with the base. The engine's arrays are saved
 unchanged: a run and the direct engine call on the same mesh agree bit for bit.
+
+``mechanics.prestressed_modes3d`` calls ``galerkin.prestressed_modes3d.solve_prestressed_modes_3d``: the natural
+frequencies under the stress of static loads. The loads, the steady heat of a thermal prestress and the element orders
+are those of ``mechanics.buckling3d``; ``prestress_supports`` replaces ``supports`` in the static solve.
 """
 
 from __future__ import annotations
@@ -37,6 +41,10 @@ RANDOM = "mechanics.random_vibration3d"
 RESULT_FORMAT_RANDOM = "mechanics.random_vibration3d-result-v1"
 FIELD_LAYOUT_RANDOM = "random-vibration3d-p1-node-tet-regions-v1"
 FIELD_LAYOUT_RANDOM_P2 = "random-vibration3d-p2-node-tet-regions-v1"      # element_order 2: every ten-node dof
+PRESTRESSED = "mechanics.prestressed_modes3d"
+RESULT_FORMAT_PRESTRESSED = "mechanics.prestressed_modes3d-result-v1"
+FIELD_LAYOUT_PRESTRESSED = "prestressed-modes3d-p1-node-regions-v1"
+FIELD_LAYOUT_PRESTRESSED_P2 = "prestressed-modes3d-p2-node-regions-v1"
 MATERIAL_KEYS = m3.MODES_KEYS
 RAYLEIGH_KEYS = m3.DAMPING_KEYS
 #: galerkin's default number of integration points across the half-power bandwidth of the least damped mode
@@ -111,6 +119,26 @@ POINT_FIELDS = {
     "acceleration_spectral_density": ("acceleration_spectral_density", "acceleration_spectral_density",
                                       "frequencies_response_points", _XYZ),
 }
+#: the engine's arrays of the modes under static load
+PRESTRESSED_FIELDS = {
+    "frequency": ("frequency", "frequency", "modes", None),
+    "mass_normalized_displacement": ("mass_normalized_displacement", "mass_normalized_displacement", "modes_nodes",
+                                     _XYZ),
+    "relative_residual": ("relative_residual", "relative_residual", "modes", None),
+}
+#: and the arrays beside the engine's: what the static solve holds, and the temperature of a thermal prestress
+PRESTRESS_FIELDS = {
+    "prestress_prescribed_node_ids": (None, "prestress_prescribed_dofs", None),
+    "prestress_prescribed_components": (None, "prestress_prescribed_dofs", None),
+    "temperature": ("temperature", "nodes", None),
+}
+NO_LOAD = (f"{PRESTRESSED} needs a static load: give a traction, a gauge_pressure, a body_force_density or a thermal "
+           "prestress (stress_free_temperature with prescribed_temperature, inward_heat_flux, convection or "
+           "heat_source_density); without a load use mechanics.modes3d")
+#: what the summary says about the frequencies without the load
+UNLOADED = ("this result holds the loaded frequencies only; to see what the load changed, run the same document with "
+            "body_force_density [0, 0, 0] N/m^3 as its only load")
+UNLOADED_P1 = "; mechanics.modes3d gives the same at element_order 1"
 
 
 def _refuse(message, path=None, code="E-CONTRACT"):
@@ -194,6 +222,35 @@ def _slots_random():
             "response_nodes", "response_elements")}})
 
 
+def _slots_prestressed():
+    p = "physics.*{" + PRESTRESSED + "}"
+    # the loads, the heat and their refusals are the rows of mechanics.buckling3d
+    own = {"type", "element_order", "linear_expansion_coefficient", "plane", "prescribed_displacement",
+           "gravitational_acceleration", *MATERIAL_KEYS}
+    old = "physics.*{" + m3.BUCKLING + "}."
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PRESTRESSED], "required": True}]
+    out += [{**row, "pattern": f"{p}.{row['pattern'][len(old):]}"} for row in m3._slots_buckling()
+            if row["pattern"][len(old):] not in own]
+    out += [{"pattern": f"{p}.prestress_supports", "kind": "structural", "forms": ["OBJECT"]},
+            {"pattern": f"{p}.prestress_supports.*", "kind": "enum", "values": list(m3.SUPPORT_KINDS)},
+            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS), "required": True}]
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    out += [refused("prescribed_displacement", f"{PRESTRESSED} takes supports and prestress_supports: {{boundary: "
+                    "\"fixed\" | \"roller\"}; a support holds its components at zero"),
+            refused("gravitational_acceleration", "give the weight as body_force_density: mass_density times the "
+                    "gravitational acceleration"),
+            refused("plane", f"{PRESTRESSED} solves the 3d body; plane is a 2D key"),
+            refused("excitation_direction", f"{PRESTRESSED} finds free vibrations; it takes no excitation")]
+    out += [refused(key, f"{PRESTRESSED} takes it from materials.<m>")
+            for key in (*MATERIAL_KEYS, "linear_expansion_coefficient")]
+    out += [refused(key, f"{PRESTRESSED} does not rotate the body; rotation is not taken in documents")
+            for key in ("rotation", "angular_velocity")]
+    return out
+
+
 def _overrides(reads):
     results = {"save_fields": True, "plots": False}
     return [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": reads},
@@ -210,11 +267,12 @@ def _overrides(reads):
 
 
 def _slots():
-    return tuple(_slots_spectrum() + _slots_random()
-                 + _overrides({SPECTRUM: list(MATERIAL_KEYS), RANDOM: list(MATERIAL_KEYS)}))
+    return tuple(_slots_spectrum() + _slots_random() + _slots_prestressed()
+                 + _overrides({SPECTRUM: list(MATERIAL_KEYS), RANDOM: list(MATERIAL_KEYS),
+                               PRESTRESSED: list(MATERIAL_KEYS + m3.BUCKLING_THERMAL_MATERIAL_KEYS)}))
 
 
-TYPES = (SPECTRUM, RANDOM)
+TYPES = (SPECTRUM, RANDOM, PRESTRESSED)
 
 
 def _refuse_03(tree):
@@ -228,12 +286,13 @@ def _refuse_03(tree):
     (cname, comp), = comps.items()
     if not isinstance(comp, dict) or comp.get("dimension") != "3d":
         return (f"geometry.components.{cname}.dimension", f"{kind} takes a 3d component")
-    return None
+    return m3.thermal_halves(physics, kind) if kind == PRESTRESSED else None
 
 
 # ----------------------------------------------------------------------------- validation
 
 def _validate_common(doc, kind):
+    """The checks every type shares; returns ``(entry, its path, the plan)``."""
     if doc.si is None:
         _refuse(f"{kind} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
     doc.sole_physics()
@@ -258,16 +317,17 @@ def _validate_common(doc, kind):
     count = p["mode_count"]
     if not 1 <= count <= m3.MAXIMUM_MODES:
         _refuse(f"{path}.mode_count: give 1 to {m3.MAXIMUM_MODES} modes", f"{path}.mode_count", "E-DOMAIN")
-    where = f"{path}.excitation_direction"
-    direction = m3._vector3(p["excitation_direction"], where, "excitation_direction")
-    if not math.hypot(*direction) > 0:
-        _refuse(f"{where}: the direction is zero; give a vector such as [0, 0, 1]", where, "E-DOMAIN")
-    m3.support_notes(doc, plan, comp, list(p["supports"]), path)
+    if kind != PRESTRESSED:
+        where = f"{path}.excitation_direction"
+        direction = m3._vector3(p["excitation_direction"], where, "excitation_direction")
+        if not math.hypot(*direction) > 0:
+            _refuse(f"{where}: the direction is zero; give a vector such as [0, 0, 1]", where, "E-DOMAIN")
+        m3.support_notes(doc, plan, comp, list(p["supports"]), path)
     if doc.si["study"] != {"type": "single"}:
         _refuse(f'study.type: {kind} supports only {{"type": "single"}}', "study.type")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
-    return p, path
+    return p, path, plan
 
 
 def _breakpoints(values, where, what):
@@ -297,7 +357,7 @@ def _one_of(spec, where, pair):
 
 
 def validate_response_spectrum3d(doc) -> None:
-    p, path = _validate_common(doc, SPECTRUM)
+    p, path, _plan = _validate_common(doc, SPECTRUM)
     where = f"{path}.design_spectrum"
     spec = p["design_spectrum"]
     if not 0 < float(spec["modal_damping_ratio"]) < 1:
@@ -321,7 +381,7 @@ def damping_ratios(p):
 
 
 def validate_random_vibration3d(doc) -> None:
-    p, path = _validate_common(doc, RANDOM)
+    p, path, _plan = _validate_common(doc, RANDOM)
     _breakpoints(p["frequency"], f"{path}.frequency", "frequency")
     _ordinates(p["base_acceleration_spectral_density"], len(p["frequency"]),
                f"{path}.base_acceleration_spectral_density", "frequency")
@@ -346,6 +406,32 @@ def validate_random_vibration3d(doc) -> None:
                 "E-DOMAIN")
     for point, position in (p.get("response_points") or {}).items():
         m3._vector3(position, f"{path}.response_points.{point}", "a response point")
+
+
+def validate_prestressed_modes3d(doc) -> None:
+    p, path, plan = _validate_common(doc, PRESTRESSED)
+    comp = doc.component
+    if "prestress_supports" in p and not p["prestress_supports"]:
+        where = f"{path}.prestress_supports"
+        _refuse(f"{where}: name the supports of the static solve, or leave the key out to use supports", where,
+                "E-KEY-MISSING")
+    named = list(p["supports"])
+    for key, need in (("prestress_supports", "A support"), ("traction", "A load"), ("gauge_pressure", "Pressure")):
+        for boundary in p.get(key) or {}:
+            m3._check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", need)
+            named.append(boundary)
+    m3._validate_loads(p, path)
+    thermal = m3.buckling_thermal(doc)
+    if not (m3._mechanical_load(p) or thermal):
+        _refuse(f"{path}: {NO_LOAD}", path, "E-KEY-MISSING")
+    if thermal:
+        m3._validate_heat_keys(doc, p, path, plan, comp, PRESTRESSED)
+    m3.support_notes(doc, plan, comp, list(dict.fromkeys(named)), path)
+
+
+def prestress_group(p) -> str:
+    """The key of the entry that holds the supports of the static solve."""
+    return "prestress_supports" if "prestress_supports" in p else "supports"
 
 
 # ----------------------------------------------------------------------------- solver inputs
@@ -493,6 +579,88 @@ def check_random_vibration3d(document, mesh) -> None:
     response_point_nodes(doc, mesh if quadratic is None else quadratic)
 
 
+def solve_prestressed_modes3d(doc, mesh, verbose=True):
+    """Solve a ``mechanics.prestressed_modes3d`` document on an existing mesh (``build_thermal3d_mesh``'s result, or
+    its ``mesh3d_from_arrays`` read-back): ``simcase.run``'s result, bit for bit, with no mesh time."""
+    doc, mesh, route, built = m3._accepted(doc, mesh, "solve_prestressed_modes3d", PRESTRESSED)
+    return _solve_prestressed(doc, mesh, route, built, 0.0, verbose)
+
+
+def check_prestressed_modes3d(document, mesh) -> None:
+    """Refuse a ``mechanics.prestressed_modes3d`` document on a mesh as ``run`` refuses it before the solves. Loads at
+    or above the buckling load are known only from the loaded stiffness, so ``run`` alone refuses them."""
+    doc, mesh, route, built = m3._accepted(document, mesh, "check_prestressed_modes3d", PRESTRESSED)
+    _prepared_prestressed(doc, mesh, route, built)
+
+
+def _prepared_prestressed(doc, mesh, route, built):
+    """Everything before the solves: ``(quadratic mesh or None, the solve's mesh, engine keyword arguments, heat inputs
+    or None, supports, prestress supports)``. The static supports carry the loads, so a load is checked against them."""
+    _name, p = next(iter(doc.si["physics"].items()))
+    group, quadratic = prestress_group(p), None
+    if m3.element_order(doc) == 2:
+        from galerkin import QuadraticMesh3D
+        quadratic = QuadraticMesh3D(mesh)
+        m3.check_size(mesh, min(m3.MAXIMUM_UNKNOWNS_P2, m3.MAXIMUM_FACTORED_UNKNOWNS_P2), quadratic=quadratic)
+    else:
+        m3.check_size(mesh, m3._modes_bound())
+    fixed, supports, _axes = m3.support_inputs(doc, mesh, built)
+    m3.check_rigid_motions(doc, mesh, fixed, route)
+    held, held_by, _axes = m3.support_inputs(doc, mesh, built, supports_key=group)
+    if group != "supports":
+        m3.check_rigid_motions(doc, mesh, held, route, group)
+    traction, load_mesh = m3._load_inputs(doc, mesh, built, held, held_by)
+    if quadratic is not None:                    # every ten-node dof of a support's faces
+        fixed, supports, _axes = m3.support_inputs(doc, mesh, built, quadratic)
+        held, held_by, _axes = m3.support_inputs(doc, mesh, built, quadratic, group)
+    m3._check_mode_count(doc, mesh, fixed, quadratic)
+    body = p.get("body_force_density")
+    kwargs = {**m3.modes_inputs(doc, mesh, fixed), "traction": traction or None,
+              "body_force_density": None if body is None else [float(v) for v in body],
+              "prestress_displacement": held if group != "supports" else None}
+    heat = m3.prestress_heat_inputs(doc, mesh, route, built, quadratic) if m3.buckling_thermal(doc) else None
+    solve_mesh = load_mesh
+    if quadratic is not None:
+        solve_mesh = QuadraticMesh3D(load_mesh)
+    return quadratic, solve_mesh, kwargs, heat, supports, held_by
+
+
+def _solve_prestressed(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.prestressed_modes3d import solve_prestressed_modes_3d
+    name, _p = doc.sole_physics()
+    path = f"physics.{name}"
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    quadratic, solve_mesh, kwargs, heat_inputs, supports, held_by = _prepared_prestressed(doc, mesh, route, built)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    heat = None
+    if heat_inputs is not None:
+        heat, thermal = m3.solve_prestress_heat(doc, mesh, *heat_inputs, quadratic)
+        kwargs.update(thermal)
+    try:
+        modes = solve_prestressed_modes_3d(solve_mesh, **kwargs)
+    except ValueError as exc:
+        text = str(exc)
+        if "negative eigenvalue" in text:
+            _refuse(f"{path}: the loads are at or above the buckling load: the loaded stiffness is not positive "
+                    "definite, so an undamped frequency does not exist. Lower the loads; mechanics.buckling3d gives the "
+                    "buckling load", path, "E-DOMAIN")
+        if "no positive definite stiffness" in text:
+            _refuse(f"{path}: the loaded stiffness has no factorization: the loads are at the buckling load, or the "
+                    "stiffness is numerically singular (very different moduli, or a nearly loose part). Change the loads; "
+                    "mechanics.buckling3d gives the buckling load", path, "E-DOMAIN")
+        _engine_refusal(path, exc, "eigen solve under static load")
+    if not (np.isfinite(modes.frequency).all() and np.isfinite(modes.mass_normalized_displacement).all()):
+        _refuse(f"{path}: the eigen solve under static load is not finite; check the materials and the loads", path,
+                "E-DOMAIN")
+    result = PrestressedModes3DRunResult(doc, mesh, modes, route, supports,
+                                         {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built, None, held_by,
+                                         quadratic, heat)
+    return _finish(doc, result, ["frequencies under load " + ", ".join(f"{f:.12g}" for f in modes.frequency) + " Hz",
+                                 result.unloaded_note()], verbose)
+
+
 def _finish(doc, result, lines, verbose):
     printed = [doc.summary(), *lines]
     from .thermal import log_lines_03
@@ -601,15 +769,20 @@ class _ModalResult:
     @property
     def node_coordinates(self):
         """m: the vertices, then at element_order 2 the edge midpoints."""
-        return (self.mesh if self.quadratic is None else self.quadratic).nodes
+        return self.nodal_mesh.nodes
 
     def engine_fields(self) -> dict:
         raise NotImplementedError
 
+    #: the mesh whose nodes the nodal arrays are on
+    @property
+    def nodal_mesh(self):
+        return self.mesh if self.quadratic is None else self.quadratic
+
     def arrays(self) -> dict:
         dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
-        out = {"node_coordinates": np.asarray(self.node_coordinates, dtype=float),
-               "tetrahedra": np.asarray((self.mesh if self.quadratic is None else self.quadratic).tets, dtype=np.int64),
+        out = {"node_coordinates": np.asarray(self.nodal_mesh.nodes, dtype=float),
+               "tetrahedra": np.asarray(self.nodal_mesh.tets, dtype=np.int64),
                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64)}
         for key, spec in self.engine_fields().items():
             out[key] = np.asarray(getattr(self.response, spec[0]))
@@ -651,7 +824,7 @@ class _ModalResult:
         vo, ta = results_common.value_object, results_common.tagged_array
         doc = self.doc
         name, p = next(iter(doc.si["physics"].items()))
-        table_of = {**MESH_FIELDS, **{k: spec[1:] for k, spec in self.engine_fields().items()}}
+        table_of = {**MESH_FIELDS, **PRESTRESS_FIELDS, **{k: spec[1:] for k, spec in self.engine_fields().items()}}
         fields = {k: {"quantity": table_of[k][0], "location": table_of[k][1], "shape": list(a.shape),
                       "components": table_of[k][2]} for k, a in self.arrays().items()}
         maps = results_common.field_maps(fields)
@@ -673,8 +846,10 @@ class _ModalResult:
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"},
-                  "supports": dict(p["supports"]), "mode_count": int(p["mode_count"]),
-                  "excitation_direction": ta(p["excitation_direction"], "excitation_direction")}
+                  "supports": dict(p["supports"]), "mode_count": int(p["mode_count"])}
+        if kind == PRESTRESSED:
+            return result, p
+        result["excitation_direction"] = ta(p["excitation_direction"], "excitation_direction")
         if "element_order" in p:
             result["element_order"] = int(p["element_order"])
         if self.quadratic is not None:
@@ -780,6 +955,77 @@ class RandomVibration3DRunResult(_ModalResult):
         return result
 
 
+class PrestressedModes3DRunResult(_ModalResult):
+    """The result of a ``mechanics.prestressed_modes3d`` run: the mesh, galerkin's ``PrestressedModes3DResult``
+    (``response``; its arrays are also attributes of this result) and the route. ``quadratic`` is the ten-node mesh of
+    ``element_order`` 2, ``heat`` the steady heat result of a thermal prestress."""
+
+    result_format = RESULT_FORMAT_PRESTRESSED
+
+    def __init__(self, doc, mesh, response, route, supports, timings, built, axes, prestress_supports, quadratic, heat):
+        super().__init__(doc, mesh, response, route, supports, timings, built, axes)
+        self.prestress_supports, self.quadratic, self.heat = prestress_supports, quadratic, heat
+
+    @property
+    def field_layout(self):
+        return FIELD_LAYOUT_PRESTRESSED if self.quadratic is None else FIELD_LAYOUT_PRESTRESSED_P2
+
+    @property
+    def nodal_mesh(self):
+        return self.mesh if self.quadratic is None else self.quadratic
+
+    @property
+    def temperature(self):
+        """K at every node (every ten-node dof at element_order 2) of the thermal prestress; None without one."""
+        if self.heat is None:
+            return None
+        return self.heat.temperature if self.quadratic is None else self.heat.full_temperature
+
+    def engine_fields(self) -> dict:
+        return PRESTRESSED_FIELDS
+
+    def arrays(self) -> dict:
+        out = super().arrays()
+        held = sorted(pair for pairs in self.prestress_supports.values() for pair in pairs)
+        out["prestress_prescribed_node_ids"] = np.array([n for n, _ in held], dtype=np.int64)
+        out["prestress_prescribed_components"] = np.array([c for _, c in held], dtype=np.int64)
+        if self.heat is not None:
+            out["temperature"] = np.asarray(self.temperature, dtype=float)
+        return out
+
+    def close_pairs(self) -> list:
+        """1-based indices of consecutive modes whose frequencies agree within ``mechanics3d.CLOSE_PAIR``."""
+        f = np.asarray(self.response.frequency, dtype=float)
+        return [[i + 1, i + 2] for i in range(len(f) - 1) if f[i + 1] - f[i] <= m3.CLOSE_PAIR * f[i + 1]]
+
+    def unloaded_note(self) -> str:
+        return UNLOADED + (UNLOADED_P1 if self.quadratic is None else "")
+
+    def summary(self) -> dict:
+        import copy
+
+        from . import results_common
+        vo = results_common.value_object
+        result, p = self._common_summary(PRESTRESSED)
+        result["prestress_supports"] = dict(p[prestress_group(p)])
+        for key in m3.BUCKLING_LOADS:
+            if p.get(key) is not None:
+                result[key] = copy.deepcopy(p[key])
+        result["element_order"] = int(p["element_order"])
+        if self.quadratic is not None:
+            result["mesh"]["quadratic_nodes"] = int(self.quadratic.num_nodes)
+        if self.heat is not None:
+            result.update(m3.thermal_echo(p, self.temperature))
+        r = self.response
+        result["modes"] = [{"index": i + 1, "frequency": vo(float(f), "frequency"), "relative_residual": float(e)}
+                           for i, (f, e) in enumerate(zip(r.frequency, r.relative_residual))]
+        result["maximum_relative_residual"] = float(np.max(r.relative_residual))
+        result["close_pairs"] = self.close_pairs()
+        result["unloaded_frequencies"] = self.unloaded_note()
+        results_common.dumps_summary(result)
+        return result
+
+
 # ----------------------------------------------------------------------------- summaries
 
 def _summary_head(doc, kind, what):
@@ -833,6 +1079,29 @@ def summary_random_vibration3d(doc) -> str:
     return "\n".join(out)
 
 
+def summary_prestressed_modes3d(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    loads = [key for key in m3.BUCKLING_LOADS if p.get(key) is not None]
+    if "stress_free_temperature" in p:
+        loads.append("steady heat, stress free at " + _authored(doc, f"physics.{name}.stress_free_temperature", "K"))
+    static = (f"the static solve is held by prestress_supports {dict(p['prestress_supports'])}"
+              if "prestress_supports" in p else "the static solve has the same supports")
+    return "\n".join([
+        f'{doc.si["name"]} (openphysics 0.3)',
+        f"  physics {name}: the lowest {p['mode_count']} natural frequencies of a supported 3d component under static "
+        "load",
+        f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+        f"{_authored(doc, 'mesh.element_size')}; element_order {p['element_order']}",
+        f"  supports {dict(p['supports'])}; {static}; other exterior faces free",
+        f"  static loads: {', '.join(loads)}",
+        f"  result: {RESULT_FORMAT_PRESTRESSED}; layout: "
+        f"{FIELD_LAYOUT_PRESTRESSED_P2 if p['element_order'] == 2 else FIELD_LAYOUT_PRESTRESSED}"])
+
+
 # ============================================================================= the kind
 
 def _by_type(functions):
@@ -843,10 +1112,13 @@ def _by_type(functions):
 
 KIND = register(PhysicsKind(
     name=KIND_NAME, types=frozenset(TYPES), precedence=65,
-    validate=_by_type({SPECTRUM: validate_response_spectrum3d, RANDOM: validate_random_vibration3d}),
-    run=_by_type({SPECTRUM: _run(_solve_spectrum), RANDOM: _run(_solve_random)}),
-    summary=_by_type({SPECTRUM: summary_response_spectrum3d, RANDOM: summary_random_vibration3d}),
-    result_types=(ResponseSpectrum3DRunResult, RandomVibration3DRunResult), fresh_output=True,
-    stage_refusal="{stage} is an EM 2D stage; use run(document) for the base-excitation types",
+    validate=_by_type({SPECTRUM: validate_response_spectrum3d, RANDOM: validate_random_vibration3d,
+                       PRESTRESSED: validate_prestressed_modes3d}),
+    run=_by_type({SPECTRUM: _run(_solve_spectrum), RANDOM: _run(_solve_random), PRESTRESSED: _run(_solve_prestressed)}),
+    summary=_by_type({SPECTRUM: summary_response_spectrum3d, RANDOM: summary_random_vibration3d,
+                      PRESTRESSED: summary_prestressed_modes3d}),
+    result_types=(ResponseSpectrum3DRunResult, RandomVibration3DRunResult, PrestressedModes3DRunResult),
+    fresh_output=True,
+    stage_refusal="{stage} is an EM 2D stage; use run(document) for structural dynamics documents",
     slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
 KINDS = (KIND,)
