@@ -52,7 +52,7 @@ sipi = ["sipi>=0.0.2,<0.1"]
 
 [project.scripts]
 # Studio's workspace, the product start page; simcase-studio stays for the classic editor.
-openphysics = "simcase.studio.server:product_main"
+openphysics = "simcase.studio.__main__:product_main"
 
 [tool.setuptools]
 packages = []

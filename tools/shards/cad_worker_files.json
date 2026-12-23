@@ -119,6 +119,7 @@
  ],
  "why_not": "Files that name the worker or import a module that does, but run none: checked with the stand-in.",
  "files_that_only_name_it": [
+  "tests/simcase/test_blas_threads.py",
   "tests/simcase/test_cad_face_tracking_corpus.py",
   "tests/simcase/test_cad_parametric_corpus.py",
   "tests/simcase/test_split_regions.py",
