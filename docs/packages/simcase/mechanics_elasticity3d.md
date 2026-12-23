@@ -49,10 +49,10 @@ result.save("out/")                                           # summary.json, fi
 ```
 
 Linear tetrahedra are too stiff in bending, and the run does not warn. A 100 × 10 × 10 mm cantilever
-under an end shear bends 17 % less than beam theory with 4 elements through its height, 5 % less with 8 and 3 % less
-with 10. Refine until the result stops changing. This kind has no second-order elements;
+under an end shear deflects 17.3 % less at its tip than beam theory with 4 elements through its height, 5.2 % less with 8
+and 3.5 % less with 10. Refine until the result stops changing. This kind has no second-order elements;
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md) with `element_order` 2 and a yield stress that is not reached
-gives the linear answer, within 0.1 % of beam theory with 2 elements through the height.
+gives the linear answer, within 0.2 % of beam theory with 2 elements through the height.
 
 ## Geometry and mesh
 
