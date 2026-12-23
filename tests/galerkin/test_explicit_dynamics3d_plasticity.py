@@ -201,3 +201,17 @@ def test_docs_plasticity_example_runs():
     assert "length" in out.getvalue()
     result = namespace["result"]
     assert result.equivalent_plastic_strain[-1].max() > 1.0 and result.plastic_dissipated_energy[-1] > 0
+
+
+def test_p9d_the_step_bound_keeps_its_volumetric_part_on_an_elastic_box():
+    # post hoc, after the judgement: injection P9-d (the volumetric term zeroed in the step bound) gave 0.66 of the
+    # true step on the collapsed cylinder, still safe. On an elastic box at nu = 0.45 the volumetric stiffness sets
+    # the top frequency, and the injected bound gives 1.69 times the true step; the clean bound gives 0.52.
+    from explicit_plasticity_cases import step_check
+    mesh = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
+    body = ed._PlasticBody(mesh, 200e9, 0.45, 7800.0, ed.J2Plasticity(yield_stress=1e9))
+    u = 1e-4*np.random.default_rng(3).standard_normal((mesh.num_nodes, 3))
+    with np.errstate(over="ignore", invalid="ignore"):
+        r = step_check(body, u, [])
+    assert not np.any(body.ep > 0)
+    assert 0.4 <= r["ratio"] <= 1.0

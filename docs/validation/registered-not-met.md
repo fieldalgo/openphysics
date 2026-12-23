@@ -767,12 +767,12 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Next: register the finite-strain solution as the reference of a later P4."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "the decrease of the plateau (−0.025, −0.0008, +0.047 %) and c_p (−0.27, −0.015, +0.13 %)"
 - **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): P7; Check: the estimate at plastic states against the finite-difference tangent (with the closed contact springs); Criterion: Δt_est ≤ Δt_true and ≥ 0.4 Δt_true; the frozen map bounded at 0.99, growing at 1.01; Measured: cylinder at collapse 0.412; Taylor bar at 40 µs **registered, not met**, 0.367; both bounded at 0.99 and growing at 1.01
-  - **Cause:** "it uses the elastic deviatoric tangent, and plastic flow has made the material softer"
+  - **Cause:** "the bound uses the elastic deviatoric tangent, and plastic flow has made the material softer"
   - **Next action:** "Next: a bound with the plastic tangent would be closer; it is not planned while the estimate stays on the safe side."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "Taylor bar at 40 µs"
 - **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): P9; Check: seven injected defects; Criterion: each caught by its criterion; Measured: five caught; **registered, not met** for (d) and (e), below
   - **Cause:** "without its volumetric part the bound is still above the true top frequency"
-  - **Next action:** "Next: a case where the volumetric part sets the bound for (d), and a criterion on the Newton iteration count for (e)."
+  - **Next action:** "Post hoc, after the judgement, two checks catch them:"
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "five caught"
 - **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): P11; Check: cost; Criterion: non-slow tests ≤ 60 s; slow ≤ 15 min, files ≤ 900 s; one step at 1e5 tetrahedra ≤ 1 s; Measured: non-slow 9.8 s; slow **registered, not met**, 1,100 s against 900 s in total; each file within 900 s (411 s, 688 s); one step at 104,544 tetrahedra 0.58 s, setup included
   - **Cause:** "They ran on four cores with three one-thread studies running beside them."

@@ -12,8 +12,8 @@
   **Registered, not met:**
   - P1-b: Voce and table hardening in slow uniaxial tension, 1.04e-3 and 1.63e-3 against 1e-3 (linear 5.6e-4);
   - P4: the plateau and plastic-wave-speed errors do not decrease monotonically against the small-strain theory, being smaller than its finite-strain correction; against the finite-strain solution they do;
-  - P7: on the Taylor bar the step estimate is 0.367 of the true step against at least 0.4, on the safe side;
-  - P9: two of seven injected defects are not caught (a step bound without its volumetric part, a wrong Voce derivative).
+  - P7: on the Taylor bar the step estimate is 0.367 of the true step against at least 0.4, on the safe side: a plastic run costs up to 2.7 times the steps;
+  - P9: two of seven injected defects are not caught by the registered criteria (a step bound without its volumetric part, a wrong Voce derivative); two fast checks added after the judgement catch them.
   - P11: the two slow test files take 1,100 s against 900 s, measured beside three other runs.
 
   [Explicit dynamics](docs/packages/galerkin/explicit_dynamics3d.md#j2-plasticity).
@@ -30,8 +30,8 @@
   **등록, 미충족:**
   - P1-b: 느린 단축 인장에서 Voce와 표 경화가 1e-3 기준에 1.04e-3과 1.63e-3입니다(선형 5.6e-4);
   - P4: 평탄부와 소성파 속도 오차가 유한 변형 보정보다 작아 작은 변형 이론에 대해 단조롭게 줄지 않습니다. 유한 변형 해에 대해서는 줄어듭니다;
-  - P7: Taylor 막대에서 간격 추정이 적어도 0.4 기준에 참 간격의 0.367이며, 안전한 쪽입니다;
-  - P9: 주입한 결함 일곱 중 둘(부피 부분 없는 간격 한계, 틀린 Voce 도함수)을 잡지 못합니다.
+  - P7: Taylor 막대에서 간격 추정이 적어도 0.4 기준에 참 간격의 0.367이며, 안전한 쪽입니다: 소성 실행은 단계를 최대 2.7배 씁니다;
+  - P9: 등록한 기준은 주입한 결함 일곱 중 둘(부피 부분 없는 간격 한계, 틀린 Voce 도함수)을 잡지 못합니다. 판정 뒤에 더한 빠른 확인 둘이 이들을 잡습니다.
   - P11: 느린 시험 파일 둘이 900 s 기준에 1,100 s이며, 다른 실행 셋 옆에서 잰 값입니다.
 
   [양해법 동역학](packages/galerkin/explicit_dynamics3d.md#j2-소성).
