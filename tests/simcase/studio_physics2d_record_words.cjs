@@ -56,3 +56,10 @@ test('a flow balance with a fluid source reads the sum, the source and the net a
  const r=record({balance:{what:'flow',sum:3e-4,source:1e-4,net:2e-4,largest_inflow:4e-4,ratio:0.5,unit:'m^2/s'}});
  assert.equal(P.balanceText(r),'sum of the outward flow rates 0.0003 m²/s − source 0.0001 m²/s = 0.0002 m²/s; 0.5 of the largest inflow (0.0004 m²/s)');
 });
+
+test("a stopped sweep's next step follows the sweep's direction (towards negative voltages: at or above)",async()=>{
+ const P=await import(root+'workspace-physics2d.mjs');
+ const st=(last,failed)=>({failed_index:4,last_index:3,points:10,contact:'drain',gate:false,failed:{drain:failed,source:0},last:{drain:last,source:0}});
+ assert.equal(P.stoppedLines(st(0.6,0.8))[2],'Next step: end the sweep of drain at or below 0.6 V, its last converged voltage.');
+ assert.equal(P.stoppedLines(st(-0.6,-0.8))[2],'Next step: end the sweep of drain at or above -0.6 V, its last converged voltage.');
+});

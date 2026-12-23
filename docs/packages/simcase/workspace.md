@@ -2619,8 +2619,9 @@ own tensor grid, with the same grid and sweep as `simcase.run` (`simcase.semicon
   says so. When no point is above its scale, the graph says "every current is below its rounding scale".
 - **A sweep that stops** (`E-SOLVE-STOPPED`). The kind returns no points, and the page shows its refusal at the
   contact that moved most. Under it, the page names the point that failed and its voltages, and the last converged
-  point and its voltages, taken from the point the kind's refusal names. It gives one next step: end the sweep at or
-  below the last converged voltage. For a gate it adds that a smaller bias step does not help (strong inversion is a
+  point and its voltages, taken from the point the kind's refusal names. It gives one next step in the sweep's
+  direction, for the contact that moved most: end its sweep at or below the last converged voltage, or, for a sweep
+  towards negative voltages, at or above it. For a gate it adds that a smaller bias step does not help (strong inversion is a
   known limit of the engine). Nothing is solved again by itself.
 - **Bounds.** Each is refused after the grid is built and before the solve, with the estimate, what to change, and
   that the document still runs in full from Python and the command line:
