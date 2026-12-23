@@ -126,7 +126,8 @@ def differences(record, result) -> list:
         same(key, record[key], json.loads(json.dumps(summary[key])))
     keep = array(paths["id"], np.uint32).astype(np.int64)
     points = np.diff(traced.path_offsets) if what == "rays" else np.full(record["total"], len(traced.time))
-    same("id", keep, tracing_runs.kept_paths(points, tracing_runs.MAX_POINTS))
+    same("id", keep, tracing_runs.kept_paths(points, tracing_runs.MAX_POINTS,
+                                                tracing_runs.groups_of(result)))
     same("release", array(paths["release"], np.uint32), result.release_index[keep].astype(np.uint32))
     same("status", array(paths["status"], np.uint32), result.final_status[keep].astype(np.uint32))
     same("boundary", array(paths["boundary"], np.int32), result.arrival_boundary[keep].astype(np.int32))
@@ -251,6 +252,43 @@ def test_t4_above_the_limit_an_even_choice_is_drawn_and_all_are_counted():
     assert shown["drawn"].startswith("전체 3600개 중 2000개를 그림")
     assert sum(int(count) for _label, count in shown["statuses"]) == 3600
     assert sum(int(row["cells"][2]) + int(row["cells"][3]) for row in shown["table"]["rows"]) == 3600 - record["count_not_arrived"]
+
+
+def test_t4_a_rare_path_is_among_the_drawn_ones():
+    """9,999 protons that turn in the field and one that runs to z1: the table counts one arrival there, and the
+    drawing holds that path, which an even choice alone leaves out."""
+    doc = shipped("tracing_proton_cyclotron")
+    releases = doc["physics"]["orbit"]["releases"]
+    one = releases["source"]
+    many_ = {k: v for k, v in one.items() if k != "position"}
+    many_["grid"] = {"origin": ["15 mm", "25 mm", "5 mm"], "first_edge": ["2 mm", "0 mm", "0 mm"],
+                     "second_edge": ["0 mm", "2 mm", "0 mm"], "counts": [99, 101]}
+    doc["physics"]["orbit"].update(releases={"many": many_, "one": {**one, "initial_velocity": ["0 m/s", "0 m/s", "1e5 m/s"]}},
+                                   wall_actions={"z1": "stop"}, steps_per_interval=5)
+    doc["study"]["time"]["values"] = [0.0, 0.1, 0.2]
+    result = direct(doc)
+    record = json.loads(json.dumps({"result": tracing_runs.RECORD, "kind": result.physics_type, "document": doc,
+                                    **tracing_runs.record_of(result)}))
+    total, at = 99 * 101 + 1, record["boundary_names"].index("z1")
+    assert record["total"] == total and record["arrivals"]["z1"]["stopped"] == 1
+    keep, boundary = array(record["paths"]["id"], np.uint32), array(record["paths"]["boundary"], np.int32)
+    assert total - 1 not in np.arange(2000) * total // 2000
+    assert len(keep) <= 2000 and keep[boundary == at].tolist() == [total - 1]
+    assert set(array(record["paths"]["release"], np.uint32).tolist()) == {0, 1}
+    assert differences(record, result) == []
+
+
+def test_t4_every_label_keeps_a_path_within_both_limits():
+    rng = np.random.default_rng(3)
+    points = rng.integers(2, 400, 9000)
+    where, release = np.full(9000, -1), np.zeros(9000, dtype=int)
+    where[[17, 4001, 8999]] = 0, 1, 2
+    release[[5, 6, 7777]] = 1, 2, 3
+    for budget in (400_000, 20_000, 3_000):
+        keep = tracing_runs.kept_paths(points, budget, (where, release))
+        assert np.all(np.diff(keep) > 0) and len(keep) <= tracing_runs.MAX_PATHS and points[keep].sum() <= budget
+        assert set(where[keep]) == {-1, 0, 1, 2} and set(release[keep]) == {0, 1, 2, 3}
+    assert len(tracing_runs.kept_paths(np.full(9000, 2), 400_000, (np.arange(9000),))) == tracing_runs.MAX_PATHS
 
 
 @pytest.mark.parametrize("points, budget", [([10] * 5000, 400_000), ([1000] * 5000, 400_000), ([3, 900, 5] * 700, 5000),
