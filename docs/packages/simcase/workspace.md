@@ -2677,7 +2677,11 @@ electrode in time.
   - with porous electrodes, the electrode potential φ₁ (V). The engine gives it only inside the porous electrodes, so elsewhere it is drawn grey, with "outside the porous electrodes: no solid phase" under the map, and the probe there reads "no value". The grey is by triangle, from the triangle's region: a separator one element thick between two electrodes has no solid phase even though all its nodes lie on the electrodes. A record from before this keeps its mask by node and reads as before;
   - tertiary: each species' concentration (mol/m³).
 
-  The engine gives no current density, so there are no arrows.
+  The engine gives no current density, so there are no arrows. In a run in time the first state holds the solver's
+  start for the potentials (0 V), not a solution: φ and φ₁ are drawn grey at t = 0, with "at t = 0 the potential is the
+  solver's start, not a solution", the probe reads "no value", and their colour range over all instants leaves that
+  state out. The concentrations at t = 0 are the initial ones and are drawn. (The record's field lists the instants it
+  has no value at, `no_value_at`; a record without it reads as before.)
 - **Boundaries.** One row per boundary that a key names, every number from the run's summary:
   - its condition;
   - the inward current per depth. The column's title says "+ into the electrolyte": an electrode's anodic current is positive;
