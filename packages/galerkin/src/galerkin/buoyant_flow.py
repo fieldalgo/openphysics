@@ -258,6 +258,7 @@ class _Coupled:
     """The residual and Jacobian of the coupled (u, p, T) system for a fraction ``s`` of gravity."""
 
     tolerance = TOLERANCE      # the normalized residual Newton stops at; the rounding floor is relative to it
+    storage_fixes_level = False  # a time step's heat mass fixes the level of a component without a held temperature
 
     def __init__(self, mesh, fluid_regions, rho, mu, beta, k, rho_c, t_ref, g, prescribed_velocity, traction,
                  prescribed_temperature, heat_source_density, inward_heat_flux, convection, stabilization,
@@ -368,6 +369,8 @@ class _Coupled:
             supported[dof_labels[dof]] = True
         robin = np.flatnonzero(np.asarray(abs(self.H).sum(axis=1)).ravel() > 0)
         supported[np.unique(dof_labels[robin])] = True
+        if self.storage_fixes_level:                       # in time, a component that stores heat is well posed
+            supported[np.unique(labels[mesh.triangles[self.rho_c > 0, 0]])] = True
         if not supported.all():
             raise ValueError("each connected component requires prescribed_temperature or a positive convection "
                              "heat_transfer_coefficient")
