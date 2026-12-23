@@ -3521,6 +3521,15 @@ from 1 to 8 (got 9).*로 거부합니다. 0, 9, 2.5, 2.0, `"2"`, `true`는 거�
 study는 `settings.mode_count`와 군굴절률이 담습니다. 실행이 없는 세션은 입력만으로 설정을 정합니다(버전 7
 입력이면 2와 꺼짐).
 
+### 입력 파일의 닫힌 창 검색(버전 10)
+
+버전 10은 버전 8에 `model.searchTarget`을 더한 것입니다. 닫힌 창에서 **Modes to return**의 *Nearest to n_eff*에 넣은
+굴절률이며, 1.45보다 크고 설계의 가장 큰 굴절률보다 작은, 소수 셋째 자리까지의 수입니다. Nearest to n_eff를 골랐을 때만
+씁니다. *Highest n_eff above 1.45*이면 버전 7이나 8, 열린 경계이면 버전 9를 전과 바이트까지 같게 쓰고, 그 버전들은 전처럼
+읽습니다. 버전 9에는 열린 경계의 목표가 들어 있으므로 닫힌 창의 목표는 담지 않습니다. `model.openBoundary`가 있는 버전 10
+파일은 거부하고, 굴절률이 없거나 그런 수가 아닌 파일도 거부합니다. 버전 10 전의 Studio는 이 파일을 *Unsupported model file
+format or version.*으로 거부합니다. 그런 입력을 담은 세션은 버전 11로, 실행이 더 높은 버전을 필요로 하면 그 버전으로 씁니다.
+
 ### 열린 경계 문서(optical-shapes-v9)
 
 `/api/workspace/capabilities/v9`는 버전 8에 어댑터 `optical-shapes-v9`와 `open_boundary` 블록을
@@ -3664,10 +3673,8 @@ C2부터 페이지가 [닫힌 창 탐색](#닫힌-창-탐색-문서optical-shape
   window. The next run returns the modes nearest it.* 또는 *Modes to return: highest n_eff above 1.45. The next run returns
   the modes of highest n_eff.*가 나오고, 보관된 실행이 새 입력을 가지면 *No need to run: Run N already has these results.*가
   이어집니다. 설계 범위 밖 굴절률은 그 메시지와 함께 거절되고 선택은 그대로입니다. Highest가 선택된 동안 입력한 굴절률은
-  메모리에만 남습니다. 형상이 창 가장자리에 닿아도 기본값은 Highest입니다. 모델 파일에는 이 선택이 들어가지 않고 실행에는
-  들어가며, Nearest를 고르면 패널이 이를 알립니다. 파일이나 브라우저 초안을 열면 Highest에서 시작하고, 앞 모델에 굴절률이
-  있었으면 *Modes to return is back to highest n_eff above 1.45: a model file does not hold this choice.*라고 말합니다. 실행이
-  든 파일을 열면 보이는 실행의 선택을 가져옵니다.
+  메모리에만 남습니다. 형상이 창 가장자리에 닿아도 기본값은 Highest입니다. 이 선택은 모델과
+  함께 저장되고([버전 10](#입력-파일의-닫힌-창-검색버전-10)), **Undo**와 **Redo**가 다룹니다.
 - **바로 가기.** 닫힌 실행의 가장자리 안내 아래 round 18 행에는 **Use Open boundary**와, C2부터 C0의 *Set Modes to find to 4*
   대신 **Set search near 2.46 · 4 modes**(round 22 V5 전에는 *Search near 2.46 · 4 modes*)가 있습니다: 설계의 기본 목표로
   Nearest to n_eff를 고르고 Modes to find를 4로 정하며 *… Modes to find set to 4. Press Run study to compute.*라고 알리고
@@ -3703,17 +3710,15 @@ C2부터 페이지가 [닫힌 창 탐색](#닫힌-창-탐색-문서optical-shape
 - **문구.** Run study 옆 계획 줄은 *Closed window · near n_eff 2.46 · 2 modes*(round 28 G2부터 Modes to find와 함께), 다음 실행 입력은 *· search near 2.46*으로 끝나며, 실행
   목록, Compare 선택 목록과 제목, 상태 표시줄은 목표 없는 닫힌 실행의 *closed* 자리에 *closed near 2.46*을 씁니다.
 - **실행과 파일.** 실행 설정에 목표가 남습니다: adapter `optical-shapes-v10`, `mode_count` 뒤의 `search_target`. 세션(그리고
-  프로젝트 파일의 작업 공간 항목)은 그런 실행이 보관되어 있을 때만 **버전 11**로, 아니면 버전 10, 9, 7로 바이트까지 같게
+  프로젝트 파일의 작업 공간 항목)은 그런 실행이 보관되어 있거나 입력이 목표를 담을 때만 **버전 11**로, 아니면 버전 10, 9, 7로 바이트까지 같게
   씁니다(main 13f07f4와 비교). 버전 11은 1.45 이하 모드가 있는 목표 실행을 거절하고, 버전 10까지 읽는 Studio는 *This session
   file is version 11, newer than this Studio reads (versions 6–10). Open it in a newer Studio.*로 거절합니다. study 서명에
   목표가 들어가므로 목표를 바꾸거나 끄면 실행이 필요하고, 같은 목표일 때만 *No need to run*이 나옵니다.
-- **이번 묶음의 한계.** Modes to return과 목표는 모델 파일, 프로젝트 입력, 브라우저 초안에 저장되지 않고(입력은 버전 7, 8,
-  9 그대로), Undo와 Redo도 이를 바꾸지 않습니다. 다시 연 세션의 실행은 목표를 지킵니다: 닫힌 목표 실행에서 **Use this run's
-  inputs**를 누르면 실행의 목표로 Nearest to n_eff가 선택되고(*… Modes to return highest n_eff → nearest to 2.46 …*) *No need
-  to run*이 다시 성립합니다. round 22(V6)부터 그 메시지는 Undo가 목표를 되돌린다고 말하지 않습니다: 다른 변경이 있으면 *The
-  next run uses them; Undo takes back the other inputs. Modes to return is set and is not part of Undo.*로, 목표만 바뀌면 *The
-  next run uses it. Modes to return is set and is not part of Undo.*로 끝납니다(그 전에는 *Search near n_eff off → 2.46*와
-  *Undo takes them back*).
+- **모델과 함께 저장.** 입력 버전 10 전에는 Modes to return과 목표가 모델 파일과 브라우저 초안에 들어가지 않았고 Undo도
+  이를 바꾸지 않았습니다. 그때 쓴 파일에는 선택이 없으므로 Highest로 열립니다. 다시 연 세션의 실행은 목표를 지킵니다. 닫힌
+  목표 실행에서 **Use this run's inputs**를 누르면 실행의 목표로 Nearest to n_eff가 선택되고(*… Modes to return highest
+  n_eff → nearest to 2.46 …*) *No need to run*이 다시 성립합니다. 그 메시지는 *The next run uses them; Undo takes them
+  back.*으로 끝납니다.
 - 검사: `tests/simcase/studio_closed_target_page.cjs`(K9, K10, K12, K13과 대기 작업), `tests/simcase/test_studio_closed_target.py`
   (엔진 장의 K12), 작업 공간 브라우저 검사의 CW 단계.
 
@@ -3864,7 +3869,7 @@ C2부터 페이지가 [닫힌 창 탐색](#닫힌-창-탐색-문서optical-shape
 - Open이 아니면 파일은 이전처럼 버전 7 또는 8을 바이트 그대로 씁니다. 슬라이스 P2 이전의 Studio 4b58fb7은
   버전 9 입력 파일을 *Unsupported model file format or version.*으로 거부합니다.
 - 실행에 열린 경계가 있거나 입력이 Open을 고르면(입력 버전 9) 세션은 **버전 10**으로 씁니다. 그렇지 않으면
-  이전처럼 버전 9 또는 7을 바이트 그대로 씁니다.
+  이전처럼 버전 9 또는 7을 바이트 그대로 씁니다(입력에 [닫힌 창 검색](#입력-파일의-닫힌-창-검색버전-10)이 있으면 11).
 - 버전 10은 버전 9에 `optical-shapes-v9` 실행을 더한 것입니다. 그 `settings`에는 `adapter
   "optical-shapes-v9"`, `boundary "PML"`, `pml {"thickness": "1000 nm", "open_edges": [...], "target":
   "2.460"}`이 들어갑니다.
@@ -4508,8 +4513,8 @@ Compare는 실행 A와 B의 모드를 장으로 짝지으므로, 설계 사이�
   2.46 · 4 modes*가 나옵니다(슬래브 경고와 *Slab modes first* 대화 상자와 같은 목표 추정). 누르면 아무것도 실행하지
   않고, *Use this run's inputs*처럼 그 실행의 입력을 현재 입력으로 만들고, 바로 가기를 설정하며(Modes to return은 n_eff
   2.46에 가장 가까운 모드, Modes to find는 4), Model을 엽니다. Messages 줄은 바로 가기의 문구이며, 그런 실행이 있으면
-  *No need to run: Run 3 already has these results … Show Run 3*가 뒤따릅니다. Undo는 먼저 Modes to find를(바로 가기의
-  단계), 다음에 그 실행의 입력을(*Use this run's inputs*의 단계) 되돌립니다. Modes to return은 Undo에 들지 않습니다. 코어
+  *No need to run: Run 3 already has these results … Show Run 3*가 뒤따릅니다. Undo는 먼저 Modes to find와 Modes to return을(바로 가기의
+  단계), 다음에 그 실행의 입력을(*Use this run's inputs*의 단계) 되돌립니다. 코어
   모드가 있는 실행, 열린 실행, Compare가 모드를 짝지었을 때는 단추가 없습니다. 짝짓기, Compare의 다른 문구, 값, 파일,
   실행 기록과 대화 상자는 바뀌지 않습니다.
 - **그림 위의 코어 검색(38차, D4).** 1440 × 900에서는 그림이 Compare의 첫 화면을 채우므로 37차 단추가 보이지 않는

@@ -8,11 +8,12 @@
 //   python -m simcase.studio --no-browser --port 8769 &
 //   node tools/studio_browser/workspace_inputs_browser.mjs http://127.0.0.1:8769
 //  same     a field entered again as it stands leaves the inputs as they are, with all their digits;
-//  changed  a changed number changes that input alone (a rectangle's width also moves its left edge, to keep the centre;
-//           the search index is no input of the file), or is refused with its reason beside the field;
-//  search   the index searched near does not stay for the next file opened, and the page says so.
+//  changed  a changed number changes that input alone (a rectangle's width also moves its left edge, to keep
+//           the centre), or is refused with its reason beside the field;
+//  search   the index searched near is saved with its model, is not there for the next one opened, and is part of Undo.
 // Each list of conditions is left as it is: choosing the condition already chosen is nothing a browser reports.
 // It exits non-zero if a check fails. It takes about a minute.
+import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
@@ -69,9 +70,11 @@ async function walk(name, doc, shape = 0) {
       await page.waitForTimeout(90);
       const now = await inputs(), moved = now ? differences(doc, now).filter(k => k !== 'version') : [];
       const refused = await page.evaluate(() => !!document.querySelector('#inspector [aria-invalid="true"]'));
-      const wanted = f.id === 'shape-w' ? moved.length === 2 && moved.some(k => k.endsWith('.w')) && moved.some(k => k.endsWith('.x')) : f.id === 'closed-target-number' ? !moved.length : moved.length === 1 || !moved.length && refused;
+      // typing an index is choosing Nearest to n_eff, even the index that stands there
+      const chosen = f.id === 'closed-target-number' && doc.model.searchTarget === undefined && moved.join() === 'model.searchTarget';
+      const wanted = f.id === 'shape-w' ? moved.length === 2 && moved.some(k => k.endsWith('.w')) && moved.some(k => k.endsWith('.x')) : moved.length === 1 || !moved.length && refused;
       if (mode === 'same') same++; else changed++;
-      record(`${mode} ${name} ${place} ${f.id}`, !errors.length && (mode === 'same' ? !moved.length && !refused : wanted), {from: f.value, to: value, moved, errors, said: (await said()).slice(0, 160)});
+      record(`${mode} ${name} ${place} ${f.id}`, !errors.length && (mode === 'same' ? chosen || !moved.length && !refused : wanted), {from: f.value, to: value, moved, errors, said: (await said()).slice(0, 160)});
       if (now || refused) { await open(doc); await node(place, shape); }
     }
   }
@@ -87,12 +90,19 @@ const shapes = long(validateProject(more));
 for (let i = 0; i < shapes.model.shapes.length; i++) await walk(`optical, shape ${i + 1}`, shapes, i);
 await walk('optical, open boundary', validateProject({...structuredClone(shapes), version: 9, model: {...shapes.model, modeCount: 3, groupIndex: true, openBoundary: {edges: {left: 'open', right: 'closed', bottom: 'open', top: 'open'}, target: 2.345}}}));
 
-await open(optical); await node('Optical modes'); await page.fill('#closed-target-number', '2.6'); await page.press('#closed-target-number', 'Tab'); await page.waitForTimeout(200);
-const near = await page.isChecked('#closed-search-nearest'), noted = /does not hold this choice/.test(await page.textContent('#closed-search-help'));
-await open(shapes); const words = await said(); await node('Optical modes');
-const highest = await page.isChecked('#closed-search-highest'), index = await page.inputValue('#closed-target-number');
-record('search near an index ends with its model', near && noted && highest && index !== '2.600' && /back to highest n_eff/.test(words), {near, noted, highest, index, words: words.slice(0, 220)});
-await open(optical); record('and nothing is said when there was none', !/Modes to return/.test(await said()), {});
+await walk('optical, search near an index', validateProject({...structuredClone(shapes), version: 10, model: {...shapes.model, searchTarget: 2.345}}));
+
+await open(optical); await node('Optical modes'); await page.fill('#closed-target-number', '2.6'); await page.press('#closed-target-number', 'Enter'); await page.waitForTimeout(200);
+const panel = async () => { await node('Optical modes'); return [await page.isChecked('#closed-search-nearest'), await page.inputValue('#closed-target-number')].join(' '); };
+const near = await panel(), saved = await inputs();
+await page.click('#undo-edit'); const undone = await panel(); await page.click('#redo-edit'); const redone = await panel();
+record('Undo and Redo cover the index searched near', near === 'true 2.600' && undone.startsWith('false') && redone === near, {near, undone, redone});
+await open(shapes); const other = await panel();
+record('the index searched near ends with its model', other === 'false 2.460', {other});
+const waiting = page.waitForEvent('download', {timeout: 5000}).catch(() => null);
+await open(saved); const back = await panel(); await page.evaluate(() => document.getElementById('save-project').click());
+const file = await waiting, text = file && await readFile(await file.path(), 'utf8');
+record('and comes back with its file', saved?.version === 10 && saved.model.searchTarget === 2.6 && back === near && JSON.stringify(JSON.parse(text)) === JSON.stringify(saved), {version: saved?.version, back});
 await browser.close();
 console.log(failed ? `${failed} failed` : 'all checks passed');
 process.exit(failed ? 1 : 0);
