@@ -221,6 +221,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-BOUNDARY-LAYER-MESH` | 메시가 벽이나 벽이 구동 끝·열린 끝과 만나는 곳의 경계층, 또는 파장을 분해하지 못하는 `acoustics.thermoviscous2d` 문서; `mesh.element_size` 경로, 풀기 전에 가장 높은 주파수로 판정([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
 | `W-BOUNDARY-LAYER-MESH` | 메시가 벽이나 벽이 구동 끝·열린 끝과 만나는 곳의 경계층, 또는 파장을 분해하지 못하는 `acoustics.thermoviscous2d` 문서; `mesh.element_size` 경로, 풀기 전에 가장 높은 주파수로 판정. 또는 푼 뒤 평균 속도나 끝 임피던스가 입력과 1 % 넘게 다른 경계([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
 | `W-BOUNDARY-LAYER-RANGE` | `"wall_model": "boundary_layer"`인 `acoustics.thermoviscous2d` 문서에서 벽 사이나 벽의 곡률 반지름이 경계층 10개보다 작음; `physics.<name>.wall_model` 경로([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
+| `W-SECTOR-ODD-CELLS` | 섹터나 두 섹터 사이의 틈이 홀수 칸에 걸쳐 대칭인 기계에도 가짜 토크가 생기는 `em.rotating_machine2d`나 `em.rotating_machine_static2d` 문서. 그 층의 `sectors` 경로에서 섹터 이름과 두 배로 한 `angular_divisions`를 알림([칸의 대각선](em_rotating_machine2d.md#칸의-대각선)) |
 | `W-TRANSMISSION-END` | `transmission.to` 경계의 임피던스가 기체의 ρc와 1 % 넘게 달라 그 끝이 반사하고 투과 손실이 보통의 값이 아닌 `acoustics.thermoviscous2d` 문서, `physics.<name>.transmission.to` 경로; 또는 파워 투과 계수가 1보다 큰 문서, `physics.<name>.transmission` 경로([열점성 음향](acoustics_thermoviscous2d.md#결과)) |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,

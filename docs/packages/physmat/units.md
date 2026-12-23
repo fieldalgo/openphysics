@@ -306,7 +306,7 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of `species.transport2d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of `acoustics.thermoviscous2d`,
 and `W-RESOLUTION` of `mechanics.phase_field_fracture2d`. This module raises 16 of them
 `W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of `species.transport2d`,
-`W-RESOLUTION` of `mechanics.phase_field_fracture2d`, and `W-FSI-INTERFACE-POWER` and `I-FSI-THIN-SOLID` of
+`W-RESOLUTION` of `mechanics.phase_field_fracture2d`, `W-SECTOR-ODD-CELLS` of the rotating-machine documents, and `W-FSI-INTERFACE-POWER` and `I-FSI-THIN-SOLID` of
 `fsi.steady2d` and `fsi.transient2d`. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English.

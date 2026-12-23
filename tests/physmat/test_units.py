@@ -946,9 +946,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # part; a solid one triangle thick): 102, 32 and 19 until then.
     # W-CONTACT-SPHERE-SIZE of mechanics.explicit_dynamics3d (a rigid sphere smaller than twice its faces' median
     # edge): 100 and 30 until then.
-    assert len(codes) == 123
+    # W-SECTOR-ODD-CELLS of em.rotating_machine2d and em.rotating_machine_static2d (a sector or gap of an odd number
+    # of cells): 123 and 49 until then.
+    assert len(codes) == 124
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 49
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 50
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 22
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

@@ -74,7 +74,7 @@ its symmetry requires. That mesh is coarse: the peak converges to about 0.271 N 
 ### Cell diagonals
 
 With `"alternating"` neighbouring quadrilaterals are cut along opposite diagonals, and the mesh is its own mirror image
-about every node line. With `"one_direction"` all are cut the same way; the mesh then has a handedness, and the torque
+about every node line, and about no other line. With `"one_direction"` all are cut the same way; the mesh then has a handedness, and the torque
 carries an offset that a symmetric machine does not have. The cogging example on both, in N m:
 
 | `cell_diagonals` | 0° | 1.875° | 3.75° | 5.625° | 7.5° | 9.375° | 11.25° | 13.125° | 15° |
@@ -86,8 +86,16 @@ carries an offset that a symmetric machine does not have. The cogging example on
   `"cell_diagonals": "one_direction"` they give the old results, to the bit.
 - **An odd N is refused** with alternating diagonals, because the pattern does not close around the circle. The number is not
   raised silently: rotor angles and speeds are whole pitches 360/N, so another N would move them off the grid.
-- **The zero is exact** (to rounding) only when the machine is symmetric about a node line. For a skewed or asymmetric
-  machine the alternating mesh has no handedness, but no exact cancellation is claimed.
+- **The zero is exact** (to rounding) only when the machine is symmetric about node lines. For any other machine no exact
+  cancellation is claimed.
+- **`W-SECTOR-ODD-CELLS`: a sector, or a gap between two, of an odd number of cells.** Its middle is then no node line, and
+  a symmetric machine gets a false torque on the alternating mesh too. The cogging example with magnets of 35.625° (19
+  cells, centre 0.9375°) and slots of 13.125° (7 cells, centre 15.9375°) gives 0.080 N m at 0°, where it must be 0, a peak
+  of 0.201 N m and a mean of 0.070 N m over a period; the co-energy gives a peak of 0.137 N m and
+  −1e-5 N m at 0°. Magnets alone or slots alone
+  are enough. The warning is at the layer's `sectors`, in `validate` and in the result, and the summary's `mesh` lists the
+  layers as `odd_sector_layers`. Remedy: double `angular_divisions`, which makes every sector even and the torque at 0°
+  zero. Or use the co-energy of a static sweep.
 - **Fields** change little and are not always closer: the open-circuit field of the slotless machine at N = 192 is
   7.1e-4 from the closed form, against 5.6e-4 in one direction.
 
@@ -123,8 +131,12 @@ The summary gives per winding the values at the end and their largest magnitudes
 largest magnitude, and a note on the torque. **Torque accuracy:** the torque is Arkkio's band formula as the engine
 computes it. With `"one_direction"` [cell diagonals](#cell-diagonals) it carries the engine's mesh-orientation offset,
 which falls with refinement (see the [engine's validation](../galerkin/rotating_machine.md#validation)), and the note
-says so; flux linkages, voltages and fields carry no such offset. With alternating diagonals the offset is gone, but the
-torque of a slotted machine still needs a finer mesh to settle. The summary's `mesh` gives `cell_diagonals`.
+says so; flux linkages, voltages and fields carry no such offset. With alternating diagonals the offset is gone on
+a machine symmetric about node lines whose sectors span even numbers of cells, but the torque of a slotted machine still needs
+a finer mesh to settle: refine the angular **and** the radial divisions
+([mesh convergence](#mesh-convergence-of-the-cogging-torque)). A static sweep has a second route without any false mean: the
+torque is the difference of `magnetic_coenergy` over the difference of `rotor_angle` (rad), at constant current. The summary's
+`mesh` gives `cell_diagonals`.
 
 ## Validation
 
@@ -166,6 +178,9 @@ N = 768: 0.46875°; N = 1536: 0.234375°) each side. It checks the torque formul
 The changes are 0.040, 0.009 and 0.002 N m, so the limit is about 0.271 N m; the last digit is an extrapolation. At N = 768
 and 1536 the largest value among the angles tried is also the one at 3.75°. In one direction the peak was 0.730, 0.431 and
 0.327 N m at N = 192, 384 and 768. No outside tool has checked this value.
+
+**Refine both directions.** With the angular divisions alone multiplied by 4 and 8 the peak goes to 0.331 and 0.332 N m, a
+wrong limit 22 % too high: the layers stay one to four elements thick.
 
 ## Limitations
 
