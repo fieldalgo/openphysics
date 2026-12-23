@@ -2692,6 +2692,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Iteration growth with the factor without dropping (registered after the two failures above)."
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**"
 
+### [structural_connections3d.md](../packages/galerkin/structural_connections3d.md)
+
+- **Item** ([Validation](../packages/galerkin/structural_connections3d.md#validation)): H1; Check: the same at ν = 0.45; Result: **registered, not met**: order 1.679 (force) and 1.627 (distributing), gate 1.7; 1.809 (moment) meets it. scikit-fem gives the same errors on the same meshes to 1e-9, so linear tetrahedra are not yet in their asymptotic range this close to incompressibility
+  - **Cause:** "linear tetrahedra are not yet in their asymptotic range this close to incompressibility"
+  - **Next action:** "Use ten-node tetrahedra when ν approaches 0.5."
+  - **Impact:** Bolt preload, links and point springs of 3D solids: not established: "the same at ν = 0.45"
+
 ### [structural_harmonic3d.md](../packages/galerkin/structural_harmonic3d.md)
 
 - **Item** ([Forced vibration of a supported 3D solid](../packages/galerkin/structural_harmonic3d.md#forced-vibration-of-a-supported-3d-solid)): On all but small and slender meshes the complex symmetric matrix of each frequency is factored with diagonal pivots in a nested-dissection order made once from the node positions, and every solve takes one step of iterative refinement: one frequency on 11,000 nodes went from 18 to 6.7 s and from 1.19 to 0.83 GB. A factor that fails its pivot test or a check solve is made again in SciPy's default ordering, as before 2026-12-24. The refusals at an undamped natural frequency were the same in 144 cases within 1e-9 of one. Results changed by rounding, by at most 7e-13 of the largest value on compact solids. On thin plates (thickness 0.002 to 0.03 of the length) they changed by up to 4.5e-7: the criterion registered for the change, 1e-10, is **registered, not met** there. Those systems are ill-conditioned: in 60 plate solves the previous factor was off by up to 5.0e-7 and the new one by up to 3.0e-7 from an iteratively refined solution, the new one closer in 37 and more than twice as far in 8 (on another processor kernel 35 and 11).
@@ -2743,13 +2750,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "one false warning in 40 each, from a piece hardly finer than the global mesh and twice from a rule for body forces given twice, which is gone"
   - **Next action:** "With the final rule the earlier draws have no false warning either and miss nothing"
   - **Impact:** Submodelling: a fine piece of a coarse model: not established: "The same with three earlier forms of the rule, a draw of 40 each"
-
-### [structural_connections3d.md](../packages/galerkin/structural_connections3d.md)
-
-- **Item** ([Validation](../packages/galerkin/structural_connections3d.md#validation)): H1; Check: the same at ν = 0.45; Result: **registered, not met**: order 1.679 (force) and 1.627 (distributing), gate 1.7; 1.809 (moment) meets it. scikit-fem gives the same errors on the same meshes to 1e-9, so linear tetrahedra are not yet in their asymptotic range this close to incompressibility
-  - **Cause:** "linear tetrahedra are not yet in their asymptotic range this close to incompressibility"
-  - **Next action:** "Use ten-node tetrahedra when ν approaches 0.5."
-  - **Impact:** Bolt preload, links and point springs of 3D solids: not established: "the same at ν = 0.45"
 
 ### [thermal3d.md](../packages/galerkin/thermal3d.md)
 
@@ -3672,14 +3672,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** Delamination of a 2D interface (`mechanics.cohesive2d`): not established: "the error at 0.125 mm no larger than at 0.25 mm"
 
 ### [mechanics_contact2d.md](../packages/simcase/mechanics_contact2d.md)
-### [mechanics_prestressed_harmonic3d.md](../packages/simcase/mechanics_prestressed_harmonic3d.md)
-
-- **Item** ([Validation](../packages/simcase/mechanics_prestressed_harmonic3d.md#validation)): Check: PH5; Case: 0 Hz at 0.9 of the buckling load, a 200 mm cantilever, against the static deflection of K + K_σ solved in extended precision; Threshold: ≤ 1e-9; Measured: **not met**: 5.4e-10, 7.8e-10, 1.2e-9 and 1.7e-9 with four BLAS kernels
-  - **Cause:** "So slender a bar so close to buckling is at the limit of double precision"
-  - **Next action:** "After that result the test was given a 100 mm bar, where the difference is at most 1.7e-10 with the same four kernels."
-  - **Impact:** Harmonic response of a 3D component under static load (`mechanics.prestressed_harmonic3d`): not established: "0 Hz at 0.9 of the buckling load, a 200 mm cantilever"
-
-### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_contact2d.md#validation)): **D as registered is not met as worded.** The registered test row, "a cylinder translated so that its contact runs off the arc is refused", cannot be built: small sliding ignores a tangential translation, and large sliding moves the arc with the cylinder, so translating it never brings the contact to the arc's end; at this depth the contact is also less than one element wide, so a cylinder placed past the block's corner still runs at R·sin 60° − a. The test places the cylinder instead (post hoc): refused when the corner meets the arc h/20 short of its end, runs at 3a and at a. The refusal itself is met; the registered way of reaching it is not.
   - **Cause:** "small sliding ignores a tangential translation, and large sliding moves the arc with the cylinder"
@@ -3696,9 +3688,9 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [mechanics_crack3d.md](../packages/simcase/mechanics_crack3d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_crack3d.md#validation)): Check: C3; Case: the same, and falling with h; Threshold: falls; Measured: **registered, not met**: 0.45 % then 0.47 %
-  - **Cause:** TODO
-  - **Next action:** TODO
-  - **Impact:** TODO
+  - **Cause:** "the box explains only a part"
+  - **Next action:** not documented
+  - **Impact:** Stress intensity factors of a crack in a box (`mechanics.crack3d`): not established: "0.45 % then 0.47 %"
 
 ### [mechanics_explicit3d.md](../packages/simcase/mechanics_explicit3d.md)
 
@@ -3762,6 +3754,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "on a few thousand tetrahedra the time per iteration is set by the per-iteration work outside the linear solve, which the table does not measure, so the estimate there is too small"
   - **Next action:** not documented
   - **Impact:** Phase-field brittle fracture of a 3D component (`mechanics.phase_field_fracture3d`): not established: "within a factor 3"
+
+### [mechanics_prestressed_harmonic3d.md](../packages/simcase/mechanics_prestressed_harmonic3d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_prestressed_harmonic3d.md#validation)): Check: PH5; Case: 0 Hz at 0.9 of the buckling load, a 200 mm cantilever, against the static deflection of K + K_σ solved in extended precision; Threshold: ≤ 1e-9; Measured: **not met**: 5.4e-10, 7.8e-10, 1.2e-9 and 1.7e-9 with four BLAS kernels
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
@@ -4301,3 +4300,8 @@ workflow and fails when this page and the documentation disagree in either direc
 
 - **Item** ([Validation](../packages/simcase/mechanics_crack3d.md#validation)): Check: C3; Case: the same, and falling with h; Threshold: falls; Measured: **registered, not met**: 0.45 % then 0.47 %
   - **Cause:** "the box explains only a part"
+
+- **Item** ([Validation](../packages/simcase/mechanics_prestressed_harmonic3d.md#validation)): Check: PH5; Case: 0 Hz at 0.9 of the buckling load, a 200 mm cantilever, against the static deflection of K + K_σ solved in extended precision; Threshold: ≤ 1e-9; Measured: **not met**: 5.4e-10, 7.8e-10, 1.2e-9 and 1.7e-9 with four BLAS kernels
+  - **Cause:** "So slender a bar so close to buckling is at the limit of double precision"
+  - **Next action:** "After that result the test was given a 100 mm bar, where the difference is at most 1.7e-10 with the same four kernels."
+  - **Impact:** Harmonic response of a 3D component under static load (`mechanics.prestressed_harmonic3d`): not established: "0 Hz at 0.9 of the buckling load, a 200 mm cantilever"
