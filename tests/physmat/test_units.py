@@ -976,10 +976,14 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # the resolution check; rain on an edge along gravity): 141 and 25 until then.
     # I-RICHARDS-ATMOSPHERIC-LIMIT of flow.richards2d (an atmospheric name held at its ponding or critical head): 143
     # and 27 until then.
-    assert len(codes) == 144
+    # W-RICHARDS-STEP-PEAK, W-RICHARDS-SIGN-CHANGE, W-RICHARDS-EVAPORATION-RESOLUTION, I-RICHARDS-LEVEL-START and
+    # I-RICHARDS-EVAPORATION-RESOLUTION of flow.richards2d (a table peak inside a step; rain minus evaporation changing
+    # sign inside a step; the evaporation limit on thick surface elements; a level that starts away from the initial
+    # state): 144, 64 and 28 until then.
+    assert len(codes) == 149
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 64
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 28
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 67
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 30
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

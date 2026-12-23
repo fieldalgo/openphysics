@@ -30,7 +30,11 @@ critical_pressure_head, ponding_pressure_head}}) gives the engine's switching at
 horizontal area projected onto each edge, as the top-level rainfall_rate is, minus the evaporation potential per area of
 the surface, and ``water_level_elevation`` ({name: m}) a free
 water surface along -gravity_direction from the coordinate origin (held below, seepage above); a name held at a limit
-is ``I-RICHARDS-ATMOSPHERIC-LIMIT``. See docs/packages/simcase/richards2d.md.
+is ``I-RICHARDS-ATMOSPHERIC-LIMIT``. Post hoc (review): a table that a step sees only in part is
+``W-RICHARDS-STEP-PEAK`` or ``W-RICHARDS-SIGN-CHANGE`` before the solve, a level that starts away from the initial state
+``I-RICHARDS-LEVEL-START``, and an evaporation held at its critical head on thick surface elements
+``W-RICHARDS-EVAPORATION-RESOLUTION`` (else ``I-``, with the measured estimate).
+See docs/packages/simcase/richards2d.md.
 """
 
 from __future__ import annotations
@@ -79,6 +83,23 @@ FRONT_NOTE = ("front resolution not judged: water enters unsaturated soil in thi
               "document on a mesh refined across the front, with the time steps halved, or set resolution_check")
 #: rain on an edge whose normal is perpendicular to gravity (|g_hat . n| at most this) is zero
 SIDEWAYS = 1e-12
+#: W-RICHARDS-STEP-PEAK (post hoc, review): a rate table whose largest value inside a step is above this multiple of
+#: the step's mean (the engine takes only the mean) and above the saturated conductivity of the soil at the name
+STEP_PEAK_RATIO = 2.0
+#: W-RICHARDS-STEP-PEAK for a level or head table (read at the end of each step): a value inside a step beyond the
+#: two end values by more than this fraction of the table's range
+STEP_LEVEL_FRACTION = 0.1
+#: the most table times W-RICHARDS-STEP-PEAK lists as study times to add
+STEP_PEAK_KNOTS = 12
+#: W-RICHARDS-EVAPORATION-RESOLUTION (post hoc, review) above this estimated relative excess of the evaporated amount
+#: of a name held at its critical head; I-RICHARDS-EVAPORATION-RESOLUTION with the estimate below it
+EVAPORATION_EXCESS_LIMIT = 0.10
+#: the measured rule (post hoc, review; the table of docs/packages/simcase/richards2d.md): each time a surface node
+#: dries to its critical head, the run evaporates about (top element height) x (its wettest water content since the
+#: last time minus the water content at the critical head) per length too much, first order in the height; on 256
+#: one-dimensional cases (four soils, top elements 0.01 to 0.1 m) the true excess was this range of times the
+#: estimate; the warning takes the upper end
+EVAPORATION_RULE_RANGE = (0.0, 1.76)
 #: soil_model.type -> (engine class name, required parameters, optional parameters)
 SOIL_LAWS = {
     "van_genuchten_mualem": ("VanGenuchtenMualem",
@@ -396,15 +417,19 @@ def atmospheric_potential(entry, gravity):
 
 
 def sign_change_steps(potential, times, factors=(1.0,)):
-    """The steps (1-based) inside which the table potential R f - E takes both signs strictly within the step, on an
-    edge of any of the rain projections ``factors`` of the name."""
+    """The steps (1-based) with a table time strictly inside them over which the table potential R f - E takes both
+    signs, on an edge of any of the rain projections ``factors`` of the name (a step without a table time inside
+    sees one straight piece of the table, which a study time at a table time cannot split)."""
     if not isinstance(potential, AtmosphericPotential):
         return []
     knots = potential.knots()
     out = []
     for k in range(1, len(times)):
         t0, t1 = float(times[k - 1]), float(times[k])
-        instants = [t0, *[x for x in knots if t0 < x < t1], t1]
+        inner = [x for x in knots if t0 < x < t1]
+        if not inner:
+            continue
+        instants = [t0, *inner, t1]
         for f in factors:
             values = [potential.value(t, f) for t in instants]
             if any(v > 0 for v in values) and any(v < 0 for v in values):
@@ -804,9 +829,11 @@ def field_bytes(steps, nodes, triangles):
     return 8 * instants * (3 * nodes + 2 * triangles) + instants * nodes
 
 
-def check_after_meshing(doc, mesh):
+def check_after_meshing(doc, mesh, region_materials=None):
     """What needs the mesh, before the solve: names without edges, rain on an edge facing down, free drainage on an
-    edge facing up, a transient start the engine refuses, and the size of the fields."""
+    edge facing up, a transient start the engine refuses, the size of the fields, and the notes on tables the steps
+    see only in part (W-RICHARDS-STEP-PEAK, W-RICHARDS-SIGN-CHANGE) and on a level that starts away from the initial
+    state (I-RICHARDS-LEVEL-START)."""
     _name, p, path = _entry(doc)
     for key in MAP_KEYS + (ATMOSPHERIC_KEY, LEVEL_KEY):
         for bname in p.get(key) or {}:
@@ -871,12 +898,188 @@ def check_after_meshing(doc, mesh):
             _refuse(f"{path}.{key}: the soil starts saturated everywhere with specific_storage 0 and no "
                     "prescribed_pressure_head or seepage_face: the storage has no derivative and the head has no level",
                     f"{path}.{key}")
+    if not steady:
+        check_step_tables(doc, mesh, region_materials)
+        check_level_start(doc, mesh)
     steps = 0 if steady else len(doc.si["study"]["time"]) - 1
     size = field_bytes(steps, len(mesh.nodes), len(mesh.triangles))
     if size > MAXIMUM_FIELD_BYTES:
         _refuse(f"{path}: the run's fields would take about {size / 1024 ** 3:.3g} GiB ({steps + 1:,} instants, "
                 f"{len(mesh.nodes):,} nodes, {len(mesh.triangles):,} triangles); the limit is "
                 f"{MAXIMUM_FIELD_BYTES / 1024 ** 3:g} GiB. Take fewer study times or a coarser mesh.", path, "E-DOMAIN")
+
+
+def edge_cells(mesh, tag):
+    """``(triangles, heights)`` of the edges of ``tag``: the triangle of each edge and its height over the edge (twice
+    its area over the edge's length), the thickness of the layer of elements at the boundary."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
+    wanted = {(min(a, b), max(a, b)): k for k, (a, b) in enumerate(edges.tolist())}
+    cells = np.full(len(edges), -1, dtype=int)
+    heights = np.zeros(len(edges))
+    for i, t in enumerate(np.asarray(mesh.triangles, dtype=int).tolist()):
+        for j in range(3):
+            a, b, c = t[j], t[(j + 1) % 3], t[(j + 2) % 3]
+            k = wanted.get((min(a, b), max(a, b)))
+            if k is not None:
+                d, e = nodes[b] - nodes[a], nodes[c] - nodes[a]
+                cells[k] = i
+                heights[k] = abs(d[0] * e[1] - d[1] * e[0]) / math.hypot(d[0], d[1])
+    return cells, heights
+
+
+def _soil_models(doc, mesh, region_materials, cells):
+    """The soil_model records of the triangles ``cells`` (one record for a rectangle)."""
+    _name, p, _path = _entry(doc)
+    if region_materials is None or mesh.regions is None:
+        return [p["soil_model"]]
+    materials = doc.si.get("materials") or {}
+    names = [mesh.region_names[int(r)] for r in np.unique(np.asarray(mesh.regions)[cells])]
+    return [materials[region_materials[r]]["soil_model"] for r in dict.fromkeys(names)]
+
+
+def _instants(times, t0, t1):
+    return [t0, *[float(x) for x in times if t0 < x < t1], t1]
+
+
+def rate_peaks(spec, times):
+    """``[(step, t0, t1, peak, mean, inner table times)]`` of a rate table over the study ``times``: each step with a
+    table time strictly inside it, the largest value there and the mean (the exact integral over the step)."""
+    table = TableFlux(*_table(spec))
+    out = []
+    for k in range(1, len(times)):
+        t0, t1 = float(times[k - 1]), float(times[k])
+        inner = [float(x) for x in table.times if t0 < x < t1]
+        if not inner:
+            continue
+        peak = float(max(np.interp(_instants(table.times, t0, t1), table.times, table.values)))
+        out.append((k, t0, t1, peak, table.table_integral(t0, t1) / (t1 - t0), inner))
+    return out
+
+
+def level_peaks(spec, times):
+    """``[(step, t0, t1, excursion, inner table times)]`` of a level or head table read at the end of each step: each
+    step inside which the table goes beyond both end values by more than STEP_LEVEL_FRACTION of the table's range;
+    the excursion is the largest distance beyond them (m)."""
+    tt, values = _table(spec)
+    span = float(values.max() - values.min())
+    out = []
+    for k in range(1, len(times)):
+        t0, t1 = float(times[k - 1]), float(times[k])
+        inner = [float(x) for x in tt if t0 < x < t1]
+        if not inner or span <= 0:
+            continue
+        ends = np.interp([t0, t1], tt, values)
+        inside = np.interp(inner, tt, values)
+        excursion = max(float(inside.max() - ends.max()), float(ends.min() - inside.min()))
+        if excursion > STEP_LEVEL_FRACTION * span:
+            out.append((k, t0, t1, excursion, inner))
+    return out
+
+
+def _knots_text(knots):
+    shown = sorted(set(knots))
+    text = ", ".join(f"{x:.6g}" for x in shown[:STEP_PEAK_KNOTS])
+    return text + (f" and {len(shown) - STEP_PEAK_KNOTS} more" if len(shown) > STEP_PEAK_KNOTS else "")
+
+
+def check_step_tables(doc, mesh, region_materials=None):
+    """Post hoc (review): the engine takes a rate table's mean over each step and reads a level or head table at
+    each step's end, so what a table does inside a step is not seen. W-RICHARDS-STEP-PEAK at a rain or inward-flux
+    table whose peak inside some step is above STEP_PEAK_RATIO times the step's mean and above the saturated
+    conductivity of the soil at the name, and at a level or head table that goes beyond its step-end values inside
+    a step; W-RICHARDS-SIGN-CHANGE at an atmospheric name whose R - E changes sign inside a step. Each names the
+    steps and the table times to add as study times (the study's times are not changed)."""
+    _name, p, path = _entry(doc)
+    times = [float(v) for v in doc.si["study"]["time"]]
+    gravity = tuple(float(v) for v in p["gravity_direction"])
+    rates = [(b, f"{path}.inward_volumetric_flux.{b}", v, False)
+             for b, v in (p.get("inward_volumetric_flux") or {}).items()]
+    rates += [(b, f"{path}.rainfall_rate.{b}", v, True) for b, v in (p.get("rainfall_rate") or {}).items()]
+    rates += [(b, f"{path}.{ATMOSPHERIC_KEY}.{b}.rainfall_rate", e["rainfall_rate"], True)
+              for b, e in (p.get(ATMOSPHERIC_KEY) or {}).items() if "rainfall_rate" in e]
+    for bname, at, spec, rain in rates:
+        if not isinstance(spec, dict):
+            continue
+        cells, _heights = edge_cells(mesh, bname)
+        ks = max(float(m["saturated_hydraulic_conductivity"]) for m in _soil_models(doc, mesh, region_materials, cells))
+        reach = float(np.max(rain_factor(outward_normals(mesh, bname), gravity))) if rain else 1.0
+        found = [r for r in rate_peaks(spec, times) if r[3] > STEP_PEAK_RATIO * r[4] and reach * r[3] > ks]
+        if not found:
+            continue
+        k, t0, t1, peak, mean, _inner = max(found, key=lambda r: r[3] / max(r[4], 1e-300))
+        what = "rain" if rain else "inward flux"
+        knots = _knots_text(sum((r[5] for r in found), []))
+        _note(doc, "W-RICHARDS-STEP-PEAK", at,
+              f"the {what} table of {bname!r} peaks inside {len(found)} step(s) well above the step's mean, which is "
+              f"all the engine takes: at step {k} ({t0:.6g} to {t1:.6g} s) it reaches {peak:.4g} m/s against a mean "
+              f"of {mean:.4g} m/s and the soil's saturated conductivity {ks:.4g} m/s there, so the water the surface "
+              "could not take at the peak (runoff, or the ponding warning) is not seen and a short storm can enter "
+              f"whole; put study times at the table's times inside those steps ({knots} s)")
+    levels = [(b, f"{path}.{LEVEL_KEY}.{b}", v, "water level") for b, v in (p.get(LEVEL_KEY) or {}).items()]
+    levels += [(b, f"{path}.prescribed_pressure_head.{b}", v, "pressure head")
+               for b, v in (p.get("prescribed_pressure_head") or {}).items()]
+    for bname, at, spec, what in levels:
+        if not isinstance(spec, dict):
+            continue
+        found = level_peaks(spec, times)
+        if not found:
+            continue
+        k, t0, t1, excursion, _inner = max(found, key=lambda r: r[3])
+        knots = _knots_text(sum((r[4] for r in found), []))
+        _note(doc, "W-RICHARDS-STEP-PEAK", at,
+              f"the {what} table of {bname!r} goes beyond its values at the step ends inside {len(found)} step(s), "
+              f"and the engine reads it at each step's end only: at step {k} ({t0:.6g} to {t1:.6g} s) by "
+              f"{excursion:.4g} m, so that rise or fall is not seen; put study times at the table's times inside those "
+              f"steps ({knots} s)")
+    for bname, entry in (p.get(ATMOSPHERIC_KEY) or {}).items():
+        potential = atmospheric_potential(entry, gravity)
+        if not isinstance(potential, AtmosphericPotential):
+            continue
+        factors = sorted({float(f) for f in np.round(rain_factor(outward_normals(mesh, bname), gravity), 12)})
+        steps = sign_change_steps(potential, times, factors)
+        if not steps:
+            continue
+        knots = [x for k in steps for x in potential.knots() if times[k - 1] < x < times[k]]
+        _note(doc, "W-RICHARDS-SIGN-CHANGE", f"{path}.{ATMOSPHERIC_KEY}.{bname}",
+              f"rain minus evaporation of {bname!r} changes sign inside {len(steps)} step(s) (first step {steps[0]}, "
+              f"{times[steps[0] - 1]:.6g} to {times[steps[0]]:.6g} s): each step takes only the mean of the potential, "
+              "so a step from rain to evaporation sees their net, and neither the rain's runoff nor the evaporation "
+              "limit of that step is seen; put study times at the table's times inside those steps "
+              f"({_knots_text(knots)} s)")
+
+
+def check_level_start(doc, mesh):
+    """F3 (post hoc, review): I-RICHARDS-LEVEL-START at a water level whose value at the first time would hold its
+    nodes below it at a head other than the initial one (by more than 10 x head_tolerance): the first step starts
+    from the initial state and holds those nodes at once."""
+    _name, p, path = _entry(doc)
+    if not p.get(LEVEL_KEY):
+        return
+    h0 = initial_head(doc, mesh)
+    if h0 is None:
+        return
+    gx, gy = (float(v) for v in p["gravity_direction"])
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    z = -(nodes[:, 0] * gx + nodes[:, 1] * gy)
+    h0 = np.broadcast_to(np.asarray(h0, dtype=float), (len(nodes),))
+    t0 = float(doc.si["study"]["time"][0])
+    tolerance = PONDING_FACTOR * (ENGINE_HEAD_TOLERANCE if p.get("head_tolerance") is None
+                                  else float(p["head_tolerance"]))
+    for bname, spec in p[LEVEL_KEY].items():
+        level = level_value(spec)
+        zw = float(level(t0)) if callable(level) else float(level)
+        on = np.unique(np.asarray(mesh.boundary_edges[bname], dtype=int))
+        below = on[z[on] < zw]
+        if not len(below):
+            continue
+        gap = float(np.max(np.abs(h0[below] - (zw - z[below]))))
+        if gap > tolerance:
+            _note(doc, "I-RICHARDS-LEVEL-START", f"{path}.{LEVEL_KEY}.{bname}",
+                  f"the water level of {bname!r} at the first time ({zw:.6g} m) holds its {len(below)} node(s) below "
+                  f"it at h = z_w - z, up to {gap:.4g} m from the initial pressure head there: the first step starts "
+                  "from the initial state and holds those nodes at once, so its inflow or outflow there is a jump; "
+                  "start from a state with that level (initial_water_table) to avoid it")
 
 
 # ----------------------------------------------------------------------------- the engine call
@@ -977,7 +1180,7 @@ def solve(doc, mesh, region_materials):
     (``RichardsConvergenceError``) is E-DOMAIN at the physics entry; any other engine refusal E-CONTRACT there."""
     from galerkin.richards import RichardsConvergenceError
     _name, _p, path = _entry(doc)
-    check_after_meshing(doc, mesh)
+    check_after_meshing(doc, mesh, region_materials)
     try:
         kwargs = solver_arguments(doc, mesh, region_materials)
         return engine_function(is_steady(doc))(mesh, **kwargs), kwargs
@@ -1025,31 +1228,53 @@ def infiltrated(solved, steady, names=None) -> float:
     return float(sum(float(c[-1]) for t, c in inflow.items() if (names is None or t in names) and float(c[-1]) > 0))
 
 
+def evaporated(solved, steady, names) -> float:
+    """The evaporated amount (post hoc, review): over ``names``, the sum of each step's outflow (m^2 per m), or, steady,
+    of their outward rates (m^2/s per m)."""
+    rates = solved.outward_flow_rate_per_depth
+    if steady:
+        return float(sum(max(float(rates[t]), 0.0) for t in names))
+    dt = np.diff(np.asarray(solved.time, dtype=float))
+    return float(sum(math.fsum(np.maximum(np.asarray(rates[t], dtype=float)[1:], 0.0) * dt) for t in names))
+
+
+def _change(coarse, fine):
+    return abs(coarse - fine) / abs(fine) if fine else float("inf")
+
+
 def check_resolution(result):
     """Amendment 4: the opt-in resolution check. Records ``result.resolution`` and raises W-RICHARDS-RESOLUTION above
-    RESOLUTION_CHANGE_LIMIT; ``not applicable`` without infiltration into unsaturated soil (no second solve)."""
+    RESOLUTION_CHANGE_LIMIT; ``not applicable`` when no amount the solution sets is there to compare (no second
+    solve). Compared: the inflow through the names whose inflow the solution sets (prescribed heads, water levels and
+    atmospheric names, post hoc, review: a ponding surface takes what the soil takes) and the outflow through the
+    atmospheric names held at their critical head (post hoc, review: the evaporation limit depends on the mesh)."""
     doc = result.doc
     _name, p, path = _entry(doc)
     if not p.get("resolution_check"):
         return
     at = f"{path}.resolution_check"
-    if not result.infiltrates_unsaturated():
-        result.resolution = {"applicable": False, "reason": "no water enters unsaturated soil"}
+    limited = [b for b, r in result.atmospheric_limits().items() if r["limited_steps"] > 0]
+    if not result.infiltrates_unsaturated() and not limited:
+        result.resolution = {"applicable": False, "reason": "no water enters unsaturated soil and no evaporation is "
+                             "held at its critical head"}
         return
-    # post hoc (16.3): a flux or rain prescribes its inflow, so only names whose inflow the solution sets (a prescribed
-    # head) are compared; without one the check cannot see the front
+    # post hoc (16.3): a flux or rain prescribes its inflow, so only names whose inflow the solution sets are compared
     heads = set(p.get("prescribed_pressure_head") or {})
+    held = heads | set(p.get(LEVEL_KEY) or {}) | set(p.get(ATMOSPHERIC_KEY) or {})
     # post hoc (review 6): steady, with one head name and no drainage or seepage, that name's inflow is the given
     # outflow on any mesh, so the amount cannot show the error (the head near an evaporation limit can be far off)
-    if (result.steady and len(heads) == 1 and not p.get("free_drainage") and not p.get("seepage_face")):
+    if (result.steady and len(heads) == 1 and held == heads and not p.get("free_drainage")
+            and not p.get("seepage_face")):
         result.resolution = {"applicable": False, "reason": "steady with one prescribed-head name and no free drainage "
                              "or seepage face: its inflow equals the given fluxes on any mesh, so the infiltrated "
                              "amount does not depend on the mesh; the head can still be far off near an evaporation "
                              "limit"}
         return
-    if infiltrated(result.solved, result.steady, heads) <= 0:
+    entering = infiltrated(result.solved, result.steady, held) > 0 and result.infiltrates_unsaturated()
+    if not entering and not limited:
         result.resolution = {"applicable": False, "reason": "the inflow is prescribed (fluxes and rain), so the "
-                             "infiltrated amount does not depend on the mesh; no prescribed head takes water in"}
+                             "infiltrated amount does not depend on the mesh; no prescribed head, water level or "
+                             "atmospheric name takes water in, and no evaporation is held at its critical head"}
         return
     fine_doc = Document.from_dict(refined_data(doc))
     try:
@@ -1063,18 +1288,31 @@ def check_resolution(result):
         raise DocumentError(f"{at}: the refined mesh is not finer ({len(mesh.nodes)} nodes against "
                             f"{len(result.mesh.nodes)}): the mesh is set by the geometry, not by element_size; give a "
                             "smaller element_size", path=at, code="E-DOMAIN")
-    coarse_amount = infiltrated(result.solved, result.steady, heads)
-    fine_amount = infiltrated(fine, result.steady, heads)
-    change = abs(coarse_amount - fine_amount) / abs(fine_amount) if fine_amount else float("inf")
-    result.resolution = {"applicable": True, "coarse": coarse_amount, "refined": fine_amount,
-                         "relative_change": change, "refined_nodes": int(len(mesh.nodes)),
-                         "refined_steps": 0 if result.steady else int(len(fine.time) - 1)}
+    record = {"applicable": True}
+    changes = []
+    if entering:
+        coarse_amount = infiltrated(result.solved, result.steady, held)
+        fine_amount = infiltrated(fine, result.steady, held)
+        record.update(coarse=coarse_amount, refined=fine_amount)
+        changes.append(("infiltrated", _change(coarse_amount, fine_amount)))
+    if limited:
+        coarse_out = evaporated(result.solved, result.steady, limited)
+        fine_out = evaporated(fine, result.steady, limited)
+        record.update(evaporated_coarse=coarse_out, evaporated_refined=fine_out,
+                      evaporated_relative_change=_change(coarse_out, fine_out))
+        changes.append(("evaporated", record["evaporated_relative_change"]))
+    which, change = max(changes, key=lambda c: c[1])
+    # relative_change is the infiltrated amount's (the front's) where it is compared, else the evaporated amount's
+    record.update(relative_change=changes[0][1], compared=[c[0] for c in changes], largest_change=which,
+                  refined_nodes=int(len(mesh.nodes)), refined_steps=0 if result.steady else int(len(fine.time) - 1))
+    result.resolution = record
     if change > RESOLUTION_CHANGE_LIMIT:
         _note(doc, "W-RICHARDS-RESOLUTION", at,
-              f"the infiltrated amount changes by {100 * change:.3g} % (above {100 * RESOLUTION_CHANGE_LIMIT:g} %) on "
+              f"the {which} amount changes by {100 * change:.3g} % (above {100 * RESOLUTION_CHANGE_LIMIT:g} %) on "
               "the same document with the mesh refined once and the time steps halved; "
-              f"{RESOLUTION_ERROR_NOTE} (on the registered loam columns the change was 0.38 to 0.51 of the error); "
-              "refine the mesh across the front and take smaller steps")
+              f"{RESOLUTION_ERROR_NOTE} (on the registered loam columns the change was 0.38 to 0.51 of the error of "
+              "the infiltrated amount); refine the mesh across the front or at the drying surface and take smaller "
+              "steps")
 
 
 def run(doc, verbose=True):
@@ -1087,6 +1325,7 @@ def run(doc, verbose=True):
     result.check_substeps()
     result.check_ponding()
     result.check_atmospheric()
+    result.check_evaporation_resolution()
     check_resolution(result)
     result.check_front()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
@@ -1219,6 +1458,89 @@ class Richards2DRunResult:
                   "takes in less than the potential and the rest runs off at once (no surface storage, no run-on); a "
                   "limited node gives less than the evaporation potential.")
 
+    def evaporation_excess(self) -> dict:
+        """``{name: record}`` of each atmospheric name with a node that dried to its critical head (transient): the
+        measured rule's estimate of the evaporated amount the mesh adds (EVAPORATION_RULE_RANGE), the amount, the
+        relative excess against the amount less the estimate, the largest top element height at those nodes and
+        the number of drying episodes. Per node, length share l (half of each edge), height d (the element over the
+        edge, length-weighted) and, at each step that enters the limited state, l d (theta_wet - theta(h_crit)),
+        theta_wet the node's largest water content since the start or its previous limited step. The bound is the
+        upper end of EVAPORATION_RULE_RANGE times the estimate, and relative_excess the bound against the amount less
+        the bound."""
+        if self.steady:
+            return {}
+        s = self.solved
+        _name, p, _path = _entry(self.doc)
+        soil = self.solver_arguments["soil"]
+        nodes_xy = np.asarray(self.mesh.nodes, dtype=float)
+        theta = np.asarray(s.water_content, dtype=float)
+        out = {}
+        for bname, nodes in s.atmospheric_nodes.items():
+            nodes = np.asarray(nodes, dtype=int)
+            st = np.asarray(s.atmospheric_state[bname])
+            if not np.any(st[1:] == -1):
+                continue
+            entry = p[ATMOSPHERIC_KEY][bname]
+            hcrit = float(entry.get("critical_pressure_head", -150.0))
+            edges = np.asarray(self.mesh.boundary_edges[bname], dtype=int).reshape(-1, 2)
+            cells, heights = edge_cells(self.mesh, bname)
+            share, weighted, crit = {}, {}, {}
+            for (a, b), cell, d in zip(edges.tolist(), cells.tolist(), heights.tolist()):
+                half = 0.5 * float(np.hypot(*(nodes_xy[b] - nodes_xy[a])))
+                law = soil if not isinstance(soil, dict) else soil[self.mesh.region_names[int(self.mesh.regions[cell])]]
+                for n in (a, b):
+                    share[n] = share.get(n, 0.0) + half
+                    weighted[n] = weighted.get(n, 0.0) + half * d
+                    crit[n] = max(crit.get(n, -1.0), float(law.water_content(pressure_head=np.array([hcrit]))[0]))
+            excess, episodes, tallest = 0.0, 0, 0.0
+            for j, n in enumerate(nodes.tolist()):
+                if n not in share:
+                    continue
+                d = weighted[n] / share[n]
+                wet = float(theta[0, n])
+                for k in range(1, len(st)):
+                    if st[k, j] == -1 and st[k - 1, j] != -1:
+                        excess += share[n] * d * max(wet - crit[n], 0.0)
+                        episodes += 1
+                        tallest = max(tallest, d)
+                        wet = float(theta[k, n])
+                    else:
+                        wet = max(wet, float(theta[k, n]))
+            amount = evaporated(s, False, [bname])
+            if episodes == 0:
+                continue
+            bound = EVAPORATION_RULE_RANGE[1] * excess
+            relative = bound / (amount - bound) if amount > bound else float("inf")
+            out[bname] = {"estimated_excess": excess, "excess_bound": bound, "evaporated": amount,
+                          "relative_excess": relative, "top_element_height": tallest, "episodes": episodes}
+        return out
+
+    def check_evaporation_resolution(self):
+        """Post hoc (review): W-RICHARDS-EVAPORATION-RESOLUTION at an atmospheric name whose estimated excess of the
+        evaporated amount (evaporation_excess) is above EVAPORATION_EXCESS_LIMIT, else
+        I-RICHARDS-EVAPORATION-RESOLUTION with its size."""
+        _name, _p, path = _entry(self.doc)
+        low, high = EVAPORATION_RULE_RANGE
+        for bname, r in self.evaporation_excess().items():
+            rel = r["relative_excess"]
+            size = "more than the amount less it" if not math.isfinite(rel) else f"{100 * rel:.3g} % of the rest"
+            base = (f"{bname!r} dried to its critical head ({r['episodes']} node episode(s)) on surface elements up to "
+                    f"{r['top_element_height']:.4g} m high: the top element dries whole before the limit holds, so the "
+                    f"evaporated amount {r['evaporated']:.4g} m^2 per m is too high, by up to {r['excess_bound']:.4g} "
+                    f"m^2 per m ({size}; by the measured rule, first order in the element height, the true excess was "
+                    f"{low:g} to {high:g} times the estimate {r['estimated_excess']:.4g} m^2 per m on its cases)")
+            if rel > EVAPORATION_EXCESS_LIMIT:
+                # the bound is first order in the height; the rest taken as the amount less the estimate
+                rest = r["evaporated"] - r["estimated_excess"]
+                wanted = (r["top_element_height"] * EVAPORATION_EXCESS_LIMIT * rest / r["excess_bound"]
+                          if rest > 0 and r["excess_bound"] > 0 else None)
+                advice = (f"; elements about {wanted:.3g} m high at that surface bring the bound to about "
+                          f"{100 * EVAPORATION_EXCESS_LIMIT:g} %" if wanted else "")
+                _note(self.doc, "W-RICHARDS-EVAPORATION-RESOLUTION", f"{path}.{ATMOSPHERIC_KEY}.{bname}",
+                      f"{base}{advice}; resolution_check compares the evaporated amount on a refined mesh")
+            else:
+                _note(self.doc, "I-RICHARDS-EVAPORATION-RESOLUTION", f"{path}.{ATMOSPHERIC_KEY}.{bname}", base)
+
     def sign_changes(self) -> dict:
         """``{name: steps}`` of each atmospheric name whose table potential R - E changes sign strictly inside a step
         (the engine sees only its step mean; approved answer 9)."""
@@ -1264,7 +1586,7 @@ class Richards2DRunResult:
         """``I-RICHARDS-FRONT-NOT-JUDGED`` at the physics entry when water enters unsaturated soil and the document
         does not ask for the resolution check (review 4, post hoc)."""
         _name, p, path = _entry(self.doc)
-        if p.get("resolution_check") or not self.infiltrates_unsaturated():
+        if self.front_judged() or not self.infiltrates_unsaturated():
             return
         _note(self.doc, "I-RICHARDS-FRONT-NOT-JUDGED", path, FRONT_NOTE[0].upper() + FRONT_NOTE[1:] + ".")
 
@@ -1419,18 +1741,23 @@ class Richards2DRunResult:
             entering = any(float(np.max(c)) > 0 for c in s.cumulative_inflow_per_depth.values())
         return bool(entering and np.min(heads) < 0)
 
+    def front_judged(self) -> bool:
+        """Whether the resolution check compared the infiltrated amount (the front's resolution was judged)."""
+        r = self.resolution
+        return bool(r and r.get("applicable") and "coarse" in r)
+
     def front_note(self):
         """FRONT_NOTE when the run takes water into unsaturated soil, else None; with the resolution check, its
         result instead (amendment 4)."""
         if not self.infiltrates_unsaturated():
             return None
-        if self.resolution and self.resolution.get("applicable"):
-            change = 100.0 * self.resolution["relative_change"]
+        if self.front_judged():
+            relative = self.resolution["relative_change"]
             limit = f"{100 * RESOLUTION_CHANGE_LIMIT:g} %"
-            verdict = (f"the change stayed below {limit}" if self.resolution["relative_change"] <= RESOLUTION_CHANGE_LIMIT
+            verdict = (f"the change stayed below {limit}" if relative <= RESOLUTION_CHANGE_LIMIT
                        else f"the change exceeds {limit} (W-RICHARDS-RESOLUTION)")
-            return (f"front resolution check: {verdict}: the infiltrated amount changes by {change:.3g} % on the same "
-                    f"document with the mesh refined once and the time steps halved; {RESOLUTION_ERROR_NOTE}")
+            return (f"front resolution check: {verdict}: the infiltrated amount changes by {100.0 * relative:.3g} % on "
+                    f"the same document with the mesh refined once and the time steps halved; {RESOLUTION_ERROR_NOTE}")
         return FRONT_NOTE
 
     def result_lines(self) -> list:
@@ -1520,14 +1847,16 @@ class Richards2DRunResult:
             out["atmospheric_sign_change_note"] = self.sign_change_note()
         out["front_resolution"] = float(s.front_resolution)
         out["front_conductivity_ratio"] = float(s.front_conductivity_ratio)
-        out["front_resolution_judged"] = bool(self.resolution and self.resolution.get("applicable"))
+        out["front_resolution_judged"] = self.front_judged()
         if self.front_note():
             out["front_resolution_note"] = self.front_note()
         if self.resolution is not None:
             r = dict(self.resolution)
             if r.get("applicable"):
                 unit = "fluid_volume_per_depth" if not self.steady else "outward_volumetric_flow_rate_per_depth"
-                r["coarse"], r["refined"] = vo(r["coarse"], unit), vo(r["refined"], unit)
+                for key in ("coarse", "refined", "evaporated_coarse", "evaporated_refined"):
+                    if key in r:
+                        r[key] = vo(r[key], unit)
                 r["meaning"] = RESOLUTION_ERROR_NOTE
             out["resolution_check"] = r
         out["engine_warnings"] = list(s.warnings)
