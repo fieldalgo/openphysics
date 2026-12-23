@@ -64,7 +64,8 @@ r.reaction_force[0], r.reaction_moment[0]
     (≈ 1 torsional, ≈ 0 bending), or pass `torsional_buckling=False`, which leaves the torsional term out.
   - **Left out:**
     - warping stiffness: torsional and lateral–torsional buckling of open sections such as I-sections is
-      underestimated, and so is that of a short beam whose clamp keeps the section from warping;
+      underestimated, and so is that of a beam whose clamp keeps the section from warping. The load found is then the lower,
+      safe one: by 4.0 % for a narrow cantilever with L/h = 10 and h/b = 5 (M-S1), more for a shorter beam or an open section;
     - a shear centre off the centroid, and the extra terms of sections with one axis of symmetry or none (channels, tees,
       angles): **the true load can be lower**;
     - the height of a load: every load acts on the member's axis. **A load on the top flange buckles the beam earlier**;
