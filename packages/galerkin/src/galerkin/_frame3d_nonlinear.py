@@ -64,6 +64,13 @@ SECANT_DEPTH = 12
 OUT_OF_PLANE = 1e-8
 #: at most this many halvings of the arc length per step
 MAX_CUTS = 10
+#: an arc-length step whose chord makes more than this angle (rad) with the path's tangent at either end, in the
+#: plane of (u, λ ‖K₀⁻¹q‖), or whose load factor moved against both tangents, is repeated at half the arc length
+#: (``path_turn``; chosen after measuring at most 0.21 on the registered gates' paths)
+MAX_TURN = 0.25
+#: the default first arc length moves the largest scaled unknown of the first predictor by this fraction of the
+#: frame's size (the diagonal of the box around its nodes); maximum ten times, minimum a thousandth of it
+INITIAL_FRACTION = 0.01
 
 class PathError(Exception):
     """Internal: a step that could not be completed, with the reason (the public layer adds the path)."""
@@ -623,6 +630,7 @@ class Converged:
         self.floors = floors
         self.factor = None
         self.rate = None
+        self.tangent = None
         self.count = -1
         self.sign = 0
         self.asymmetry = math.nan
@@ -877,6 +885,7 @@ def run(system, *, control, load_factors, arc, tol, limit, critical, check_state
     f, k, local = system.evaluate(s0)
     c0 = Converged(s0, 0.0, f, k, local, 0, [system.free_force_norm(f[system.free])], system.floors(s0))
     out.append(system, c0)
+    system.start = c0
     try:
         if system.mechanism_initial is not None:
             why = system.mechanism_initial(c0.k[np.ix_(system.free, system.free)])
@@ -896,13 +905,43 @@ def run(system, *, control, load_factors, arc, tol, limit, critical, check_state
     return out
 
 
-def tangent_rate(system, conv):
-    """‖du/dλ‖ = ‖K⁻¹q‖ (scaled) at a converged state: the tangent's displacement per unit load factor."""
+def tangent_vector(system, conv):
+    """du/dλ = K⁻¹q (scaled, free unknowns) at a converged state (None when K is singular)."""
     if conv.rate is None:
         fac = conv.free_factor(system)
-        conv.rate = math.inf if fac.singular else \
-            float(np.linalg.norm(system.free_disp(fac.solve(system.q[system.free]))))
+        if fac.singular:
+            conv.tangent, conv.rate = None, math.inf
+        else:
+            conv.tangent = system.free_disp(fac.solve(system.q[system.free]))
+            conv.rate = float(np.linalg.norm(conv.tangent))
+    return conv.tangent
+
+
+def tangent_rate(system, conv):
+    """‖du/dλ‖ = ‖K⁻¹q‖ (scaled) at a converged state: the tangent's displacement per unit load factor."""
+    tangent_vector(system, conv)
     return conv.rate
+
+
+def path_turn(system, a, c, sign, scale):
+    """The turn of an arc-length step from a to c in the plane of (u, μ), μ = λ ‖K₀⁻¹q‖ (a length, so the measure
+    does not depend on the size of q): (the angle between the chord and the path's tangent at a, the same at c,
+    True when λ moved against the sense of both tangents). The tangent is ±(K⁻¹q, ‖K₀⁻¹q‖), at a with the
+    predictor's sign, at c with the sign that keeps its u part along the chord."""
+    va, vc = tangent_vector(system, a), tangent_vector(system, c)
+    du = increment(system, c.state, a.state)
+    if va is None or vc is None:
+        return math.pi, math.pi, False
+    chord = np.append(du, (c.load_factor - a.load_factor) * scale)
+    sign_c = 1.0 if float(vc @ du) >= 0 else -1.0
+    ta = sign * np.append(va, scale)
+    tc = sign_c * np.append(vc, scale)
+
+    def angle(x, y):
+        return math.acos(min(1.0, max(-1.0, float(x @ y) / (np.linalg.norm(x) * np.linalg.norm(y)))))
+
+    against = sign == sign_c and (c.load_factor - a.load_factor) * sign < 0
+    return angle(chord, ta), angle(chord, tc), against
 
 
 def secant_check(system, a, c, tol, limit, depth=0):
@@ -974,8 +1013,18 @@ def _load_path(system, out, load_factors, linear, tol, limit, critical, check_st
         check_singular(system, c)
 
 
+def default_arc_length(system):
+    """Δs₀ = INITIAL_FRACTION D ‖v₀‖/‖v₀‖_∞, v₀ = K₀⁻¹q scaled, D the diagonal of the box around the nodes: the first
+    predictor moves the largest scaled unknown by INITIAL_FRACTION D. It depends on the direction of q only, not on
+    its size, and not on how finely the members are divided (the ratio of the norms takes the number of unknowns
+    out)."""
+    v0 = tangent_vector(system, system.start)
+    size = float(np.linalg.norm(np.ptp(system.x0, axis=0)))
+    return INITIAL_FRACTION * size * float(np.linalg.norm(v0)) / float(np.max(np.abs(v0)))
+
+
 def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
-    ds = arc["initial"] if arc["initial"] is not None else min(0.1 * linear, 0.05 * system.lc)
+    ds = arc["initial"] if arc["initial"] is not None else default_arc_length(system)
     ds_min = arc["minimum"] if arc["minimum"] is not None else 1e-3 * ds
     ds_max = arc["maximum"] if arc["maximum"] is not None else 10.0 * ds
     ds = min(max(ds, ds_min), ds_max)
@@ -985,11 +1034,13 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
     stop_disp = arc["stop_displacement"]
     for _ in range(arc["max_steps"]):
         a = out.records[-1]
+        sign = 1.0
+        if previous is not None:
+            sign = 1.0 if float(tangent_vector(system, a) @ previous) >= 0 else -1.0
         cuts = 0
         while True:
             try:
                 c = arc_step(system, a, ds, previous, tol, limit)
-                break
             except StateError:
                 raise
             except PathError as exc:
@@ -998,6 +1049,12 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
                     raise PathError(f"arc-length step {len(out.records)}: {exc} (after {MAX_CUTS} halvings of the "
                                     f"arc length, down to {ds:.3e})") from None
                 ds *= 0.5
+                continue
+            turn_a, turn_c, against = path_turn(system, a, c, sign, linear)
+            if (max(turn_a, turn_c) > MAX_TURN or against) and ds > ds_min:
+                ds = max(0.5 * ds, ds_min)              # the step turned too far: repeat it shorter
+                continue
+            break
         check_state(c)
         indicators(system, c, critical)
         if critical and changed(a, c):
