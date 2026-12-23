@@ -147,7 +147,8 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
     stress-free solution the internal force is rounding noise and the relative test cannot be met. It
     can also end a step earlier than the relative test when relative_tolerance is set below rounding
     (such as 1e-14). A step that meets neither within max_iterations raises CreepConvergenceError
-    (last_displacement). Issues one CreepLayerWarning when a thin body bends with fewer than 8 cells through it.
+    (last_displacement). Issues one CreepLayerWarning when a body bends on cells too large for linear
+    tetrahedra.
     """
     if not isinstance(mesh, Mesh3D):
         raise TypeError("3D creep takes a galerkin.Mesh3D")
@@ -222,7 +223,7 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
         r = internal - external
         reaction[k, model.constrained] = r[model.constrained]
     disp = disp.reshape(count, -1, 3)
-    found = stiff_layer(mesh, {"the body": np.arange(n_t)}, disp, strain)
+    found = stiff_layer(mesh, disp, strain)
     if found:
         warnings.warn(found, CreepLayerWarning, stacklevel=2)
     return Creep3DHistory(t.copy(), disp, strain, stress, inelastic, resist, pe, work,
