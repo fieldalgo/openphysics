@@ -69,6 +69,8 @@ Two kinds of crack are described by one length, as long as the front keeps its s
 
 **Units.** K is read in `N/m^(3/2)`, `MPa m^(1/2)`, `N/mm^(3/2)`, `psi in^(1/2)` and `ksi in^(1/2)`. A published coefficient C goes in as v at ΔK_ref = 1 of its unit: C = 2e-10 for inches per cycle and ksi·√in is `"2e-10 in"` at `"1 ksi in^(1/2)"`. Other spellings such as `ksi√in` or `sqrt(in)` are refused with the right one.
 
+**A value in another unit.** Where K and the material constants are too far apart, or one cycle grows the crack by more than a tenth of its length, the run warns once with `W-CRACK-GROWTH-SCALE` and names the values. The life is not changed. The bounds, and the slips they miss, are in [Crack growth](../galerkin/crack_growth.md#when-a-value-looks-like-another-unit).
+
 **Loads below zero.** A negative load factor closes the crack, so only the part of a cycle above zero load counts: [−1, 1] gives the life of [0, 1]. The document's own loads must open the crack. If they give K_I ≤ 0, the run stops and asks you to turn them round and put the sign into the history.
 
 **Mesh.** `mesh.element_size` is the size at the document's own length. At longer lengths it keeps its ratio to the smaller of the crack's length and the distance from its front to the nearest side. Every mesh is made before the first solve, so a final length the box or the size limit cannot take is refused at once. `integration_annulus_radii` is refused here: the tubes follow the crack.
