@@ -87,6 +87,10 @@ DIRECT_TIME_EXPONENT = 2.45
 DIRECT_COST = {STOKES: (193.0, 4.28, 1.55), NAVIER_STOKES: (988.0, 4.70, 1.57), TRANSIENT3D: (988.0, 4.70, 1.57)}
 #: R2: the largest MINRES relative_tolerance a document may set (the engine accepts all of (0, 1))
 MAXIMUM_RELATIVE_TOLERANCE = 1e-6
+#: R7 V1: with viscosity ratio r a document may set relative_tolerance at most max(TOLERANCE_FLOOR, 1e-6 / r)
+TOLERANCE_FLOOR = 1e-10
+#: R7 V2: from this viscosity ratio an iterative solve gets W-ITERATIVE-VISCOSITY-CONTRAST (expected error above 1e-3)
+VISCOSITY_CONTRAST_WARNING = 1e7
 SCHUR_COMPLEMENTS = ("lsc", "pressure_mass")
 
 
@@ -150,9 +154,10 @@ def direct_cost(kind, unknowns, steps=1):
     return seconds * ratio ** DIRECT_TIME_EXPONENT * steps, gib * ratio ** memory_exponent
 
 
-def check_solver_size(doc, kind, unknowns, counted, steps=1):
+def check_solver_size(doc, kind, unknowns, counted, steps=1, stretch=None):
     """The size checks of the chosen solver (``counted`` the text of the count); returns the memory record kept in an
-    iterative run's summary, or None for direct. A direct run from DIRECT_COST_UNKNOWNS gets W-DIRECT-SOLVE-COST."""
+    iterative run's summary, or None for direct. A direct run from DIRECT_COST_UNKNOWNS gets W-DIRECT-SOLVE-COST; on
+    a mesh stretched beyond galerkin's limit (``stretch``) it gives no iterative advice (R7 10.2)."""
     from physmat.units import Diagnostic
     name, p, path = _entry(doc) if kind != TRANSIENT3D else (None, *_sole(doc))
     solver = solver_of(p)
@@ -162,12 +167,18 @@ def check_solver_size(doc, kind, unknowns, counted, steps=1):
                     f"{MAXIMUM_UNKNOWNS:,}. Use a larger mesh.element_size, or the line "
                     f'"solver": "{ITERATIVE[kind]}".', "mesh.element_size", "E-MESH-COUNT")
         if unknowns >= DIRECT_COST_UNKNOWNS:
+            from galerkin.navier_stokes3d import STRETCH_LIMIT
             seconds, gib = direct_cost(kind, unknowns, steps)
+            if stretch is not None and stretch > STRETCH_LIMIT:
+                advice = (f"the mesh has cells stretched {stretch:.3g}:1 (above {STRETCH_LIMIT:g}), on which the "
+                          "iterative solvers are not validated, so keep the direct solve")
+            else:
+                advice = (f'add the line "solver": "{ITERATIVE[kind]}" to the physics entry for the iterative solve, '
+                          "which does not change this warning's meaning for the result")
             found = Diagnostic("W-DIRECT-SOLVE-COST", path,
                                f"{unknowns:,} unknowns: the direct solve is estimated at about {seconds:,.0f} s and "
-                               f"{gib:.1f} GiB (an estimate from the compact cube of one machine, {ASSUMED_MACHINE}); "
-                               f'add the line "solver": "{ITERATIVE[kind]}" to the physics entry for the iterative '
-                               "solve, which does not change this warning's meaning for the result")
+                               f"{gib:.1f} GiB, an estimate for a compact body from the cube of one machine "
+                               f"({ASSUMED_MACHINE}); a thin or elongated body is usually cheaper. {advice}")
             if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
                 doc.diagnostics.append(found)
         return None
@@ -203,6 +214,33 @@ def check_stretch(doc, kind, mesh):
         if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
             doc.diagnostics.append(found)
     return stretch
+
+
+def check_viscosity_contrast(doc, kind, viscosity):
+    """R7: the viscosity ratio r of the fluid regions (``viscosity``: {region: Pa s}) bounds the MINRES tolerance a
+    document may set (V1, E-DOMAIN), and from VISCOSITY_CONTRAST_WARNING an iterative solve is warned (V2)."""
+    from physmat.units import Diagnostic
+    name, p, path = _entry(doc) if kind != TRANSIENT3D else (None, *_sole(doc))
+    solver = solver_of(p)
+    values = [float(v) for v in viscosity.values()]
+    ratio = max(values) / min(values) if values else 1.0
+    if solver == "direct":
+        return ratio
+    if p.get("relative_tolerance") is not None:
+        limit = max(TOLERANCE_FLOOR, MAXIMUM_RELATIVE_TOLERANCE / ratio)
+        if float(p["relative_tolerance"]) > limit:
+            _refuse(f"{path}.relative_tolerance: the regions' viscosities differ by a factor {ratio:.3g}, so MINRES may "
+                    f"set at most {limit:.3g} (1e-6 over the ratio, and never above the default 1e-10 from a ratio of "
+                    "1e4); a looser tolerance returns a wrong flow as solved. Leave relative_tolerance out, or use "
+                    '"solver": "direct"', f"{path}.relative_tolerance", "E-DOMAIN")
+    if ratio >= VISCOSITY_CONTRAST_WARNING:
+        found = Diagnostic("W-ITERATIVE-VISCOSITY-CONTRAST", f"{path}.solver",
+                           f"the regions' viscosities differ by a factor {ratio:.3g} (from {VISCOSITY_CONTRAST_WARNING:g} "
+                           f"on), where the {solver} solver's velocity error is expected above about 1e-3 even at its "
+                           'default tolerance; use "solver": "direct"')
+        if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+            doc.diagnostics.append(found)
+    return ratio
 
 
 def memory_record(kind, solver, unknowns):
@@ -632,7 +670,8 @@ def check_size(mesh, quadratic, doc=None):
             _refuse(f"mesh.element_size: {counted} = {unknowns:,} unknowns; the direct solve's limit is "
                     f"{MAXIMUM_UNKNOWNS:,}. Use a larger mesh.element_size.", "mesh.element_size", "E-MESH-COUNT")
         return None
-    record = check_solver_size(doc, _entry(doc)[1]["type"], unknowns, counted)
+    from galerkin.navier_stokes3d import cell_stretch
+    record = check_solver_size(doc, _entry(doc)[1]["type"], unknowns, counted, stretch=cell_stretch(mesh))
     check_stretch(doc, _entry(doc)[1]["type"], mesh)
     return record
 
@@ -648,6 +687,7 @@ def prepare(doc, mesh, route, built):
     check_size(solve_mesh, quadratic, doc)
     region_materials = t3._region_materials(doc, mesh)
     kwargs, taken = solver_arguments(doc, quadratic, region_materials, tag_of)
+    check_viscosity_contrast(doc, p["type"], kwargs["dynamic_viscosity"])
     return solve_mesh, quadratic, region_materials, kwargs, taken, split, tag_of
 
 
@@ -729,7 +769,8 @@ def _finish(doc, mesh, route, built, t0, verbose):
         raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DEPENDENCY-MISSING") from exc
     except ValueError as exc:
         if str(exc).startswith("MINRES stopped"):
-            raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DOMAIN") from exc
+            raise DocumentError(f'{path}.solver: {exc}. Use "solver": "direct", or a mesh without stretched cells',
+                                path=f"{path}.solver", code="E-DOMAIN") from exc
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
     result = Flow3DRunResult(doc, solve_mesh, route, region_materials, kwargs, taken, solved,
                              {"mesh": t_mesh, "solve": time.perf_counter() - start}, [], split, tag_of, memory)
