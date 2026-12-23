@@ -360,7 +360,8 @@ sheet). One thread, Haswell kernel; the finest mesh of each series the largest u
   r5, so only ratios free of both were judged. Near the field's speed (400 rad/s, rotor loss 120 W/m) the torque ratio
   converges but stays 4.9 % off, and the voltage ratio is −3.6 % on every mesh, so that difference is not the mesh's.
   After the runs (not judged): read as rms, the torque and losses are 5–7 % low; air from r5 to 2r5 instead of a flux
-  wall at r5 raises them 4–5 %, so most of that lies in the outer condition. The Lorentz torque is within 0.13 % of the
+  wall at r5 raises them 4–5 %, so most of that lies in the outer condition;
+  with that air the voltage ratio at 400 rad/s is −1.3 % instead of −3.7 %. The Lorentz torque is within 0.13 % of the
   air-gap (Arkkio) torque on the finest mesh: the torque on the magnetised rotor steel is small there.
 - Fault injections: a flipped motional matrix, φ dropped and the wall rows of φ dropped are caught (by the plate at
   speed, the sphere and the strip); the rotation velocity taken at the centroid in C alone is not caught by the power
