@@ -79,11 +79,16 @@ An answer is accepted only when both of these hold; otherwise the solve raises `
   refinement step, which is not added to the answer. In the cases below it was within a factor of about 3 of the error. It says
   nothing about the pressure.
 
+A fluid at rest is the exception to the second: when every prescribed velocity is zero and the largest speed is at the rounding of the
+loads (at most 100 machine epsilons of the speed they would drive), the answer is accepted whatever the estimate. Do not rely on such a
+velocity. In a closed 1 m cavity of viscosity `1e-3 Pa s` under the body force `-9810 + a sin(πx)` N/m³, the velocity was right to
+`2e-5` at `a = 1e-6` and refused at `1e-8`; at `1e-10` and below it was accepted with errors from a tenth of itself to many times itself.
+
 **What the one scale cannot do.** The aspect ratio is that of the whole domain, so two kinds of problem stay ill-conditioned. Their
 accepted velocities are right to the estimate, and the others are refused:
 - **a thin channel joined to a bulk.** A flow squeezed from a unit square into a channel of height `h` had errors of `2e-11` at
-  `h = 1e-2`, `4e-7` at `1e-4` and `2e-5` at `1e-6`, and is refused at `1e-8`; with a channel 10 or 100 long it is refused from
-  `1e-6`. A lid-driven bulk, whose channel hardly moves, was right to `2e-6` at `1e-8`;
+  `h = 1e-2`, `4e-7` at `1e-4` and `2e-5` at `1e-6`, and is refused at `1e-8`; with a channel 10 long it is refused from `2e-6`,
+  with 100 from `5e-6`. A flow through the channel is refused from `1e-6` and `5e-6`. A lid-driven bulk, whose channel hardly moves, was right to `2e-6` at `1e-8`;
 - **a large viscosity contrast.** Two layers under a lid, on 6×6 to 40×40 cells, were accepted with errors of at most `1e-10` up to a
   contrast of `1e12`. From `1e13` they can be refused, earlier on fine meshes and with the thin fluid on top. Units that
   differ by powers of two always give the same verdict; with other units it can differ between `1e13` and `4e15`, but an accepted
