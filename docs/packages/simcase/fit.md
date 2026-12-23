@@ -217,6 +217,18 @@ outside (0, 1), a step or noise level out of range, fewer rows than parameters (
 `workers` with a callable. At the first run it refuses a row whose result is not one scalar of
 `summary.json`, or whose unit is not one of that result's quantity.
 
+## Checks and differences without a fit
+
+For a front end (Studio's [fit page](studio_fit.md) uses only these and `fit`):
+
+- `fit_check(spec, model)`: the fit's own checks without a run; `{"rows", "parameters"}` (each with `name`, `path`,
+  `unit`, `quantity`, bounds, `range` and the maps `si(u)`, `scaled(si)`, `text(si)`), or `FitError` at its path.
+- `fit_parameter(tree, path)`: one leaf's verdict, `{"value", "quantity", "refusal"}`, or `None` without a value.
+- `fit_difference_points(x0, step, scheme)`: the points of one Jacobian at a scaled point, by the fit's rule, with
+  `combine(f0, values)` and the one-sided mask.
+- `fit_read(summary, result)`: a data row's `(value, unit)` in a run's summary.
+- `fit(..., on_run=f)`: `f(point, summary)` after each document run (`summary` `None` for a failed run).
+
 ## Worker processes
 
 `fit(spec, workers=N)` runs every run of a document model in N worker processes, those of
