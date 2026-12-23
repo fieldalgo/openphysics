@@ -139,6 +139,11 @@ Newton 잔차와 반복 수.
 요약은 진단을 포함해 벽시계 시간만 다릅니다. 격자 변이 없는 경계 이름은 `run`처럼 둘 다 거부하고, 다른 종류는 그 type에서
 거부합니다.
 
+`simcase.solve_species_transport2d(doc, meshed, progress=...)`는 `progress`를 galerkin의 풀이에 넘깁니다
+([API](../galerkin/species_transport.md#api)). 시간 해석에서는 받아들인 걸음마다 그 뒤에 도달한 시각(s)과 그때까지의
+걸음 수로 `progress(t, accepted, rejected)`를 부르고, 정상 해석에서는 부르지 않습니다. 읽기만 하므로 배열과 요약(벽시계
+시간 빼고)은 있든 없든 같습니다. `run`은 콜백을 받지 않습니다.
+
 ## 결과
 
 `species.transport2d-result-v1`, 필드 배치 `species-transport2d-p1-v1`(`flow` 블록이 있으면
