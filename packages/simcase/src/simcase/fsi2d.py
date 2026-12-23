@@ -406,6 +406,7 @@ def build(doc):
                         f"{key} acts on the {'fluid' if side == 0 else 'solid'} edges of a name only)", at,
                         "E-SELECTION-UNKNOWN")
             used[key][bname] = len(found)
+    _refuse_contradictions(p, path, mesh)
     open_fluid_notes(doc, mesh, interface)
     held = set()
     for bname in p["prescribed_displacement"]:
@@ -439,6 +440,21 @@ def build(doc):
             thin.append(sname)
     mesh, split = split_fluid_corners(mesh, list(p["prescribed_velocity"]))
     return Meshed(mesh, region_mesh, region_materials, solids, split, len(interface), used, thin, seconds)
+
+
+def _refuse_contradictions(p, path, mesh):
+    """Two names that share edges on the same side must carry the same value there; otherwise the order of the names
+    would decide silently. A single shared point (a corner) keeps the first-written rule."""
+    for key, side in (("prescribed_velocity", 0), ("prescribed_displacement", 1)):
+        names = list(p.get(key) or {})
+        edges = {b: set(_side_edges(mesh, b, side)) for b in names}
+        for i, a in enumerate(names):
+            for b in names[i + 1:]:
+                shared = edges[a] & edges[b]
+                if shared and p[key][a] != p[key][b]:
+                    at = f"{path}.{key}.{b}"
+                    _refuse(f"{at}: {b!r} and {a!r} share {len(shared)} edge(s) and give them different values; give "
+                            "the shared edges one value (or one name)", at)
 
 
 def candidate_names(doc):
