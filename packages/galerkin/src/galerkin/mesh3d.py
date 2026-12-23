@@ -326,8 +326,6 @@ class Mesh3D:
         """
         if self.regions is None:
             raise ValueError("this mesh carries no region information")
-        if len(self.regions) and self.regions.min() < 0:
-            raise ValueError("mesh.regions holds negative ids; they index no region")
         if isinstance(values, dict):
             if self.region_names is None:
                 raise ValueError("this mesh has no region names to look up")
