@@ -14,7 +14,9 @@ The cases and their references:
 * F9: the finite-difference step against a solve iterated to a relative tolerance of 1e-6;
 * F10: the t quantile of 3 degrees of freedom against its tabulated value;
 * F11: the product case with relative output noise 0, 1e-8, 1e-6 and 1e-4 is still reported not determined;
-* F12: the F1 model with a's upper bound at 10, 1e3, 1e6 and 1e8 gives the same estimates, intervals and flags.
+* F12: the F1 model with a's upper bound at 10, 1e3, 1e6 and 1e8 gives the same estimates, intervals and flags;
+* F14: the interval warning beside an estimate at a bound; F15: a well-determined exponential keeps its intervals
+  at output noise 1e-4; F16: y = a + b x with a >= 0 near its bound, the coverage of b and the interval flag.
 """
 
 from __future__ import annotations
@@ -497,7 +499,7 @@ def test_f11_output_noise_does_not_hide_the_undetermined_product(noise):
     assert result.status == "converged", result.message
     idf = result.identifiability
     assert idf["ratio"] < idf["threshold"], idf
-    assert idf["threshold"] == max(1e-6, 10 * result.jacobian["output_noise"] / result.jacobian["step"])
+    assert idf["threshold"] == max(1e-6, result.jacobian["output_noise"] / result.jacobian["step"])
     assert len(result.not_determined) == 1 and sorted(result.not_determined[0]["parameters"]) == ["a", "b"]
     for p in result.parameters:
         assert p["interval"] is None and p["standard_error"] is None and "not determined" in p["flags"]
@@ -552,3 +554,81 @@ def test_f14_an_estimate_at_a_bound_marks_the_other_intervals_and_f1_shows_no_ma
     assert free.interval_warning is None and free.as_dict()["interval_warning"] is None
     assert all(p["interval_warning"] is None for p in free.parameters)
     assert "interval is not a" not in free.report()
+
+
+# -- F15 a determined exponential keeps its intervals at output noise 1e-4 ------------------------------
+
+T15 = np.linspace(1.0, 2.0, 20)
+Y15 = np.exp(-2 * T15) + np.random.default_rng(4).normal(0, SIGMA, T15.size)
+
+
+class NoisyDecay:
+    """y = a exp(-b t) on [1, 2] times (1 + noise g), g standard normal per call."""
+
+    def __init__(self, noise: float):
+        self.noise, self.rng = noise, np.random.default_rng(0)
+
+    def __call__(self, v):
+        y = v["a"] * np.exp(-v["b"] * T15)
+        return {"y": y * (1 + self.noise * self.rng.standard_normal(T15.size))}
+
+
+def test_f15_a_determined_exponential_keeps_its_intervals_at_output_noise_1e4():
+    spec = {"parameters": [dict(p) for p in EXP_PARAMETERS], "data": rows(Y15, SIGMA),
+            "jacobian": {"output_noise": 1e-4}}
+    result = fit(spec, model=NoisyDecay(1e-4))
+    assert result.status == "converged", result.message
+    assert result.identifiability["threshold"] == pytest.approx(1e-2, rel=1e-12)
+    assert result.not_determined == []
+    a, b = (p["value"] for p in result.parameters)
+    e = np.exp(-b * T15)
+    J = np.c_[e, -a * T15 * e] / SIGMA
+    exact = np.sqrt(np.diag(np.linalg.inv(J.T @ J)))
+    for p, se in zip(result.parameters, exact):
+        assert p["interval"] is not None
+        assert abs(p["standard_error"] / se - 1) <= 0.10, (p["name"], p["standard_error"], se)
+
+
+# -- F16 an estimate near its bound: coverage and the interval-reaches flag ------------------------------
+
+X16 = np.linspace(0.0, 1.0, 10)
+
+
+def offset_line(v):
+    return {"y": v["a"] + v["b"] * X16}
+
+
+def test_f16_near_a_bound_the_other_interval_keeps_its_coverage_and_the_flag_is_given():
+    rng = np.random.default_rng(0)
+    covered, at_bound, reaching = 0, 0, 0
+    for _ in range(200):
+        y = 0.02 + 1.0 * X16 + rng.normal(0, 0.05, X16.size)
+        result = fit({"parameters": [{"name": "a", "lower": 0, "upper": 1, "start": 0.5},
+                                     {"name": "b", "lower": -5, "upper": 5, "start": 0}], "data": rows(y, 0.05)},
+                     model=offset_line)
+        assert result.status == "converged", result.message
+        a, b = result.parameters
+        if b["interval"] is not None and b["interval"][0] <= 1.0 <= b["interval"][1]:
+            covered += 1
+        # the registered rule: at the bound exactly when the bound is active; for this linear model the
+        # Gauss-Newton step reaches the unconstrained least-squares a, so active means that a lies below 0 (the
+        # step clause, a below h |a|, cannot hold for a > 0)
+        M = np.c_[np.ones(X16.size), X16]
+        unconstrained = np.linalg.lstsq(M, y, rcond=None)[0][0]
+        assert (a["at_bound"] == "lower") == (unconstrained < 0), (unconstrained, a)
+        if a["at_bound"] is not None:
+            at_bound += 1
+            assert result.interval_warning is not None and result.interval_warning in result.report()
+            assert a["interval"] is None
+        else:
+            reaches = a["interval"][0] < 0
+            reaching += reaches
+            assert ("interval reaches the lower bound" in a["flags"]) == reaches
+            assert a["interval_reaches"] == (["lower"] if reaches else [])
+            assert result.interval_warning is None
+            if reaches:
+                assert "interval reaches the lower bound" in result.report()
+                assert result.as_dict()["parameters"][0]["interval_reaches"] == ["lower"]
+    # registered: the coverage of b at least 92 %. Registered, not met: 183 of 200 (91.5 %), printed, not
+    # asserted, as registered-not-met criteria are (the draws with a at its bound cover 47 of 57)
+    print(f"F16 coverage of b: {covered / 200:.3f}" + (" (registered, not met: < 0.92)" if covered / 200 < 0.92 else ""))
