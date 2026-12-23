@@ -1484,6 +1484,7 @@
     "tests/simcase/test_studio_physics2d_semiconductor.py": 189.4,
     "tests/galerkin/test_explicit_dynamics3d_pairs.py": 24.1,
     "tests/galerkin/test_explicit_dynamics3d_pairs_cases.py": 211.5,
+    "tests/galerkin/test_explicit_dynamics3d_pairs_tipping.py": 633.6,
     "tests/galerkin/test_explicit_dynamics3d_plasticity.py": 8.5,
     "tests/galerkin/test_explicit_dynamics3d_plasticity_law.py": 1.3,
     "tests/galerkin/test_explicit_dynamics3d_plasticity_ladders.py": 411.0,
