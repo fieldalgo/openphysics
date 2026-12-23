@@ -67,6 +67,7 @@ BUILTIN = {
     "participating_radiation2d": {"thermal.participating_radiation2d"},
     "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
     "thermal.buoyant2d": {"thermal.buoyant2d"},
+    "moisture3d": {"moisture.transient3d", "mechanics.hygrothermal3d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -144,6 +145,7 @@ def test_stage_refusals_keep_their_messages():
                                      "acoustics.thermoviscous2d",
         "thermal.buoyant2d": "{stage} is not a buoyant flow stage; use run(document)",
         "richards2d": "{stage} is not a stage of flow.richards2d; use run(document)",
+        "moisture3d": "{stage} is an EM 2D stage; use run(document) for the moisture kinds",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -157,7 +159,7 @@ def test_stage_refusals_keep_their_messages():
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "thermal_phase_change2d",
         "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization", "topology2d",
         "thermoelectric3d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
-        "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d"]
+        "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "moisture3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -229,7 +231,7 @@ def test_unknown_type_error_lists_every_registered_type():
     # 73 until thermal.phase_change2d
     # 74 until mechanics.explicit_dynamics3d
     # 75 until species.transport2d
-    # 76 until mechanics.phase_field_fracture2d
+    # 76 until mechanics.phase_field_fracture2d    # 72 until the two moisture types
     # 77 until flow.thin_film2d
     # 78 until thermal.participating_radiation2d
     # 79 until acoustics.thermoviscous2d
