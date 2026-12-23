@@ -129,7 +129,7 @@ export function createFrameView(ctx){
  let opened=0;   // the number of the open document: a run started under an earlier one belongs to that one
  function open(next,{asTitle=null,runs=[],text=null}={}){
   entryOf(next);opened++;doc=JSON.parse(JSON.stringify(next));source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(records);past=[];future=[];viewed=records.length?records.length-1:null;
-  show=viewed===null?'model':records[viewed].kind===STATIC?'deformed':'mode';mode=0;scale=null;visible=true;selection='document';probe=null;ctx.ui.page='Model';check();render();
+  show=viewed===null?'model':records[viewed].kind===STATIC?'deformed':'mode';mode=0;scale=null;visible=true;ctx.onShow?.();selection='document';probe=null;ctx.ui.page='Model';check();render();
  }
  // the documents before and after the one shown, for Undo and Redo; opening another document starts them again
  let past=[],future=[];const HISTORY=100;
@@ -475,7 +475,7 @@ export function createFrameView(ctx){
   kind:'frames',active:()=>visible,
   async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title,text:list[index].text});},
   open,
-  show(){visible=true;ctx.ui.page='Model';ctx.render();},
+  show(){visible=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;view?.dispose();view=null;ctx.onState?.();},
   renderPage,run,setLanguage,mayReplace,undo,redo,canUndo:()=>past.length>0,canRedo:()=>future.length>0,
   /** File › Save on this page: the session when there are runs, else the document */
