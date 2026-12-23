@@ -653,11 +653,11 @@ class ElectrostaticActuation2DRunResult:
             out["electric_potential"] = np.array([r["volts"] for r in rows])
             out["displacement"] = np.stack([self.displacement(r["index"]) for r in rows])
         if self.modes is not None:
-            out["unbiased_natural_frequency"] = np.asarray(self.modes.unbiased_frequency)
+            out["unbiased_frequency"] = np.asarray(self.modes.unbiased_frequency)
             if self.mode_index:
                 n = len(self.mesh.nodes)
-                out["mode_electric_potential"] = np.array(list(self.mode_index))
-                out["natural_frequency"] = np.asarray(self.modes.frequency)
+                out["modal_electric_potential"] = np.array(list(self.mode_index))
+                out["modal_frequency"] = np.asarray(self.modes.frequency)
                 out["mode_shape"] = np.asarray(self.modes.mode_shapes)[:, :, :n]
         return out
 
@@ -667,10 +667,10 @@ class ElectrostaticActuation2DRunResult:
                                     "components": ["x", "y"]},
                "triangles": {"quantity": None, "location": "triangle_connectivity", "shape": [m, 3]},
                "triangle_regions": {"quantity": None, "location": "triangles", "shape": [m]},
-               "curve_electric_potential": {"quantity": "electric_potential", "location": "curve", "shape": [s]},
-               "curve_travel": {"quantity": None, "location": "curve", "shape": [s]},
-               "curve_charge_per_depth": {"quantity": "charge_per_depth", "location": "curve", "shape": [s]},
-               "curve_electric_force_per_depth": {"quantity": "force_per_depth", "location": "curve", "shape": [s, 2],
+               "curve_electric_potential": {"quantity": "curve_electric_potential", "location": "curve", "shape": [s]},
+               "curve_travel": {"quantity": "curve_travel", "location": "curve", "shape": [s]},
+               "curve_charge_per_depth": {"quantity": "curve_charge_per_depth", "location": "curve", "shape": [s]},
+               "curve_electric_force_per_depth": {"quantity": "curve_electric_force_per_depth", "location": "curve", "shape": [s, 2],
                                                   "components": ["x", "y"]},
                "curve_unstable_modes": {"quantity": None, "location": "curve", "shape": [s]},
                "curve_stable": {"quantity": None, "location": "curve", "shape": [s]}}
@@ -681,10 +681,10 @@ class ElectrostaticActuation2DRunResult:
                                    "components": ["x", "y"]}
         if self.modes is not None:
             c, k = len(self.modes.unbiased_frequency), len(self.mode_index)
-            out["unbiased_natural_frequency"] = {"quantity": "frequency", "location": "modes", "shape": [c]}
+            out["unbiased_frequency"] = {"quantity": "unbiased_frequency", "location": "modes", "shape": [c]}
             if k:
-                out["mode_electric_potential"] = {"quantity": "electric_potential", "location": "states", "shape": [k]}
-                out["natural_frequency"] = {"quantity": "frequency", "location": "states_modes", "shape": [k, c]}
+                out["modal_electric_potential"] = {"quantity": "modal_electric_potential", "location": "states", "shape": [k]}
+                out["modal_frequency"] = {"quantity": "modal_frequency", "location": "states_modes", "shape": [k, c]}
                 out["mode_shape"] = {"quantity": None, "location": "nodes", "shape": [k, c, n, 2], "components": ["x", "y"]}
         return out
 
