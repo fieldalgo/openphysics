@@ -6,6 +6,7 @@ import json
 import numpy as np
 import pytest
 
+from shared_meshes import shared_sections  # noqa: F401  (the documents differ in losses and loads, not in shape)
 from sipi import CrossSectionDocument, LineNetwork, microstrip
 from sipi.circuit_document import CircuitDocument
 from sipi.line_model import TransmissionLineDocument
