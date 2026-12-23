@@ -707,8 +707,14 @@ fn limit_request(started: std::time::Instant, doc: &document::Document) {
     let limit_s = step::request_limit_s(text);
     defeature::set_time_limit(started, limit_s);
     analytic::set_time_limit(started, limit_s);
-    plc::set_time_limit(started, limit_s);
+    // a test's own limit on the samplings alone (tests/simcase/test_studio_cad_h_list.py), never set by Studio
+    let sampling_s = std::env::var(SAMPLING_LIMIT_TEST_ENV).ok().and_then(|s| s.parse::<f64>().ok()).unwrap_or(limit_s);
+    plc::set_time_limit(started, sampling_s);
 }
+
+/// A test's limit (s) on a request's samplings in place of the server's, so that a test can ask for a sampling
+/// without the time for it and see the request's named refusal ([`plc::set_time_limit`]). Studio never sets it.
+const SAMPLING_LIMIT_TEST_ENV: &str = "OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S";
 
 /// Whether command `c` names body `b` (as its own body, a Boolean tool, an enclosure's `around`, `"all"`
 /// included, or a cavity's `from`): the commands that would see an open import's body.
