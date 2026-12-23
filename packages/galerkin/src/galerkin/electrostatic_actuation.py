@@ -50,6 +50,7 @@ from . import _actuation_vibration as _vibration
 from . import _p2_geometry as _p2
 from . import _surface_waves as _waves
 from ._public import ResultSurface, refuse_text
+from ._rigid_parts import free_motions_2d, separate_parts_2d
 from .core.checks import positive_integer, readonly_copy
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh
@@ -461,6 +462,20 @@ class _Model:
                         raise ValueError("prescribed_displacement leaves a part of the solid free to move rigidly")
                 elif not np.any(np.isin(part, ground)) and not np.any(np.isin(part, surface)):
                     raise ValueError("a part of the gap touches neither electrode")
+        # parts of one component that meet at a node only turn about it: the solid's stiffness is singular at 0 V
+        cells = tri[in_solid]
+        owner = np.full(n, -1)
+        owner[cells] = np.arange(len(cells))[:, None]
+        held = [np.flatnonzero(~free[k*self.n:k*self.n + n] & (owner >= 0)) for k in (0, 1)]
+        nodes = np.concatenate(held)
+        loose, moving = free_motions_2d(self.points[:n], cells, separate_parts_2d(cells, n),
+                                        (self.points[nodes], np.repeat([0, 1], [len(h) for h in held]), owner[nodes]))
+        if loose:
+            count = sum(loose.values())
+            x, y = np.asarray(self.mesh.nodes)[np.unique(cells[moving])].mean(axis=0)
+            raise ValueError(f"prescribed_displacement leaves {count} free motion{'s' if count > 1 else ''} of parts of the solid that "
+                             f"meet the rest only at a point (one about x = {x:.6g} m, y = {y:.6g} m): join such a part to the "
+                             "rest by an edge or hold a tagged edge of it")
 
     def _moving_gap(self, sliding, exterior, surface, field_dofs):
         """Per axis, the gap's dofs that follow the extension: the interior, and along ``sliding`` walls."""

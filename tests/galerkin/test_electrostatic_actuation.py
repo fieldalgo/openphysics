@@ -13,7 +13,7 @@ from scipy.optimize import minimize_scalar
 import galerkin._surface_waves as waves
 import galerkin.electrostatic_actuation as actuation
 from electrostatic_actuation_cases import (cantilever, column, comb_finger, graded_beam, layer_over_one_cell, plate_beside_long_cells,
-                                           plate_on_a_post, shared_path, two_plates, uneven_layer)
+                                           plate_on_a_post, shared_path, tensor, two_plates, uneven_layer)
 from galerkin.electrostatic_actuation import (ActuationConvergenceError, PullInError, UnjudgedMotionWarning,
                                               electrostatic_actuation_path_2d, solve_electrostatic_actuation_2d,
                                               solve_electrostatic_actuation_modes_2d)
@@ -466,6 +466,25 @@ def test_the_limit_does_not_rest_on_the_shortest_motions_of_the_mesh():
     assert ratios[0][0] == pytest.approx(SHORT_WAVES[1.0], abs=2e-6) and p.surface_edges_near_corners == 0
     assert ratios[0][1] < SHORT_WAVES[1.0] - 0.02                               # single elements give way far too early
     assert ratios[1] == pytest.approx(ratios[0], rel=1e-6)                     # located to 1e-6 of the gap
+
+
+@pytest.mark.parametrize("support, held", [({"left": (0, 0)}, False), ({"left": (0, 0), "right": (None, 0)}, True)])
+def test_a_part_that_hangs_on_a_point_is_refused_unless_it_is_held(support, held):
+    """Two blocks of the solid that meet at one node, over a gap: the right one turns about it when nothing holds it."""
+    x = np.linspace(0, 2, 9)*1e-3
+    y = np.array([-0.5, 0, 0.5, 1.0, 1.5, 2.0])*1e-3
+    tol = 1e-9
+    mesh = tensor(x, y, lambda px, py: (py < 0).astype(int),
+                  {"left": (lambda px, py: px < tol, True), "right": (lambda px, py: px > 2e-3 - tol, True),
+                   "ground": (lambda px, py: py < -0.5e-3 + tol, False)},
+                  keep=lambda px, py: (py < 0) | ((px < 1e-3) == (py < 1e-3)))
+    options = dict(youngs_modulus=E, poisson_ratio=NU, ground=mesh.boundary["ground"], prescribed_displacement=support)
+    if held:
+        result = solve_electrostatic_actuation_2d(mesh, electric_potential=10.0, **options)
+        assert result.electric_potential[-1] == pytest.approx(10.0, rel=1e-6)
+        return
+    with pytest.raises(ValueError, match=r"1 free motion of parts of the solid that meet the rest only at a point"):
+        solve_electrostatic_actuation_2d(mesh, electric_potential=10.0, **options)
 
 
 def test_points_near_a_corner_are_left_out_of_the_short_waves():
