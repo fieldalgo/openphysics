@@ -33,7 +33,7 @@ VALIDATE = ROOT / ".github" / "workflows" / "validate.yml"
 GATE = "tests"
 DRAFT_MESSAGE = ("This run was triggered while the pull request was a draft; "
                  "mark it ready for review to validate.")
-PR_JOBS = ["cad-worker", "linux-py312", "linux-py312-tests", "linux-py312-cad-tests", "blas-kernels",
+PR_JOBS = ["repository-rules", "cad-worker", "linux-py312", "linux-py312-tests", "linux-py312-cad-tests", "blas-kernels",
            "studio-3d-faces-browser"]
 # The caller of .github/workflows/main-only.yml, whose own gate fails it unless every main-only job
 # succeeded (tools/tests/test_main_only_split.py), and the installed-wheel jobs: pull requests skip all three.
@@ -132,6 +132,8 @@ GATE_CASES = [
     (PUSH, needs(), True),
     (PUSH, needs(**{"installed-tests": "failure"}), False),
     (PUSH, needs(main_only="skipped"), False),
+    (PULL_REQUEST, needs(main_only="skipped", **{"repository-rules": "failure"}), False),
+    (PULL_REQUEST, needs(main_only="skipped", **{"repository-rules": "skipped"}), False),
     (DISPATCH, needs(), True),
     (DISPATCH, needs(**{"main-only": "cancelled"}), False),
     (DISPATCH, needs(**{"main-only": "failure"}), False),

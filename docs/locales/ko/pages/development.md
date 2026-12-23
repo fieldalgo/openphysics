@@ -170,6 +170,7 @@ python -m pytest -q -ra                    # 전체 소스 시험
 node --test tests/simcase/*.cjs            # Studio JavaScript 검사
 python tools/check_distributions.py        # 모든 패키지 빌드·검사·설치
 python tools/run_installed_tests.py        # 설치된 wheel로 tests/의 Python 시험 전체 실행
+python tools/check_rules.py                # 저장소의 규칙, 30초쯤. push 전에 돌리십시오
 python tools/preflight_tests.py origin/main..HEAD   # 범위가 더한 시험 파일의 빠른 검사
 python tools/check_licenses.py             # 설치된 라이선스를 검토 목록과 대조
 python tools/check_markdown_links.py       # 모든 Markdown 파일의 상대 링크와 #앵커
@@ -220,11 +221,12 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 ## CI가 돌리는 것
 
 `Validate packages` 워크플로(`.github/workflows/validate.yml`)는 main push, Ready PR,
-수동 실행에서 돕니다. 브랜치 push와 draft PR에서는 돌지 않습니다. 다섯 부분이 병렬로
+수동 실행에서 돕니다. 브랜치 push와 draft PR에서는 돌지 않습니다. job들이 병렬로
 실행됩니다.
 
 | Job | 플랫폼 | 검사 내용 |
 |---|---|---|
+| `repository-rules` | Ubuntu 24.04 | 저장소의 규칙을 1~2분 안에 가장 먼저 확인(`python tools/check_rules.py`, 아래) |
 | `linux-py312` | Ubuntu 24.04, job 세 개: `checks`, `distributions`, `studio` | 라이선스·release 버전·변경 기록 조각·meshloom 커널·Markdown 링크 검사; 빠른 사전 검사 묶음; 배포물 아홉 개; Studio Node 검사; 정상·과도·영역 Studio 자원 관측 각 1회 |
 | `linux-py312-tests` | Ubuntu 24.04, job 스물다섯 개, pull request에서는 서른 개 | 고정 RII 데이터베이스로 소스 시험을, CAD 작업기를 돌리는 시험 파일만 빼고, 시간이 고르게 나뉜 그 수만큼의 부분으로 동시에 실행. main push와 수동 실행에서는 모든 시험, pull request에서는 30초 이상 걸리는 시험을 뺀 빠른 시험(아래) |
 | `linux-py312-cad-tests` | Ubuntu 24.04, job 세 개, pull request에서는 여섯 개 | 소스 시험의 나머지, 곧 CAD 작업기를 돌리는 시험 파일을 같은 방식으로 실행. 이 job들은 `cad-worker`를 기다림 |
@@ -373,6 +375,12 @@ meshloom 소스를 import해 시험을 건너뛰게 하기 때문입니다). 이
 이어서 돌려서 계약이 깨지면 몇 분 안에 실패합니다. 그 뒤 배포 검사, Studio Node 검사,
 자원 관측이 돕니다. 소스 시험을 뺀 이 job은 2026-11-20에 8~11분 걸렸습니다. 45분 제한은
 멈춘 실행을 끊기 위한 것이며, 호스트 러너 속도가 실행마다 다르기 때문에 여유를 둡니다.
+
+**저장소 규칙 먼저** (`repository-rules`). 패키지 안과 사이의 계층과 비공개 이름, 부호와 단위 규약, 저장된 기준값,
+Markdown 링크, 등록부, 변경 기록 조각, release 버전, 워크플로를 `tools/check_rules.py`가 저장소의 파일만 읽어 확인합니다. 이 job은
+다른 job을 기다리지 않고 CAD 작업기와 meshloom 커널도 필요 없으므로, 어긴 규칙이 소스 부분의 끝이 아니라 1~2분 안에
+드러납니다. 먼저 알려 줄 뿐 대신하지는 않습니다. 소스 부분과 `checks` 부분이 같은 검사를 다시 돌립니다. 저장소의 파일만
+읽는 새 시험은 그 도구의 목록에 넣으십시오.
 
 **소스 시험** (`linux-py312-tests`). 루트 설정의 `python -m pytest` 전체(`tests/`와
 `tools/tests/`의 모든 시험)를 job 스물여덟 개(그중 셋은 `linux-py312-cad-tests`)에서 동시에 돌립니다. 각 job은 이름으로 찾은 시험 파일 중
