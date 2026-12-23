@@ -1,0 +1,159 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Small-signal AC analysis of the box/Scharfetter–Gummel drift–diffusion solver at a converged bias point.
+
+Complex values are in ``exp(-i omega t)``. The linearised system is ``(J + s M) x = b v`` with ``s = -i omega``:
+``J`` is the steady Jacobian of the stacked residual (psi, delta_n, delta_p in V_T units), ``M`` the derivative of
+the lumped box charges ``e V_i n_i`` and ``e V_i p_i`` (with their psi columns, the same box volumes as Poisson), and
+``ref`` stays at its DC value. A small-signal voltage ``v`` (volts) on an ohmic contact sets ``psi = delta_n =
+delta_p = v / V_T`` on its nodes, on a gate ``psi = v / V_T``.
+
+The inward terminal current is the linearised contact carrier residual plus ``-i omega Q``, with ``Q`` the
+electrode charge: the Poisson residual summed over the contact's nodes (Gauss's law on their boxes).
+"""
+import numpy as np
+from scipy.constants import e as ELEMENTARY_CHARGE, epsilon_0
+
+from .core.solve import solve as _sparse_solve
+from .core.sparse import CooMatrix
+
+EPS = np.finfo(float).eps
+#: the rounding scale counts this many roundings per term, as the steady contact currents do
+ROUNDING_FACTOR = 64.0
+
+
+def storage(problem, state):
+    """``M`` in the stacked unknowns: the scaled continuity residual gains ``-w dn/dt`` (electrons) and
+    ``+w dp/dt`` (holes), ``w = V_i / (V_T mu0)`` in the residual's units, with ``dn = n (dpsi - ddelta_n)`` and
+    ``dp = p (ddelta_p - dpsi)``."""
+    N, Ns, s = problem.N, problem.Ns, problem.s
+    n, p = problem.densities(state)
+    w = problem.vol[s] / (problem.vt * problem.mu)
+    rn = N + np.arange(Ns)
+    rp = N + Ns + np.arange(Ns)
+    rows = np.concatenate([rn, rn, rp, rp])
+    cols = np.concatenate([s, rn, s, rp])
+    vals = np.concatenate([-w * n[s], w * n[s], -w * p[s], w * p[s]])
+    return CooMatrix(rows.astype(np.int64), cols.astype(np.int64), vals, (N + 2 * Ns, N + 2 * Ns))
+
+
+def _matvec(A, x):
+    prod = A.values * x[A.cols]
+    if not np.iscomplexobj(prod):
+        return np.bincount(A.rows, prod, minlength=A.shape[0])
+    return (np.bincount(A.rows, prod.real, minlength=A.shape[0])
+            + 1j * np.bincount(A.rows, prod.imag, minlength=A.shape[0]))
+
+
+def _abs_matvec(A, x):
+    return np.bincount(A.rows, np.abs(A.values) * np.abs(x[A.cols]), minlength=A.shape[0])
+
+
+class Linearisation:
+    """The matrices of one converged bias point and the contacts' small-signal boundary values."""
+
+    def __init__(self, problem, state, contacts):
+        self.problem = problem
+        N, Ns, s_index = problem.N, problem.Ns, problem.d.semi_index
+        self.N, self.Ns = N, Ns
+        self.jac, self.is_fixed = problem.jacobian(state, dirichlet=True)
+        self.raw, _ = problem.jacobian(state, dirichlet=False)
+        self.M = storage(problem, state)
+        free = ~self.is_fixed[self.M.rows]
+        self.M_free = CooMatrix(self.M.rows[free], self.M.cols[free], self.M.values[free], self.M.shape)
+        self.unit = ELEMENTARY_CHARGE * problem.vt * problem.c0 * problem.mu     # A/m per scaled current
+        self.charge_unit = epsilon_0 * problem.vt                                # C/m per scaled Poisson residual
+        self.contacts = {name: (np.asarray(nodes), kind) for name, nodes, kind, _ in problem.d.contacts}
+        self.driven = tuple(contacts)
+        size = N + 2 * Ns
+        self.boundary = {}
+        for name in self.driven:
+            nodes, kind = self.contacts[name]
+            b = np.zeros(size)
+            b[nodes] = 1.0 / problem.vt
+            if kind == "ohmic":
+                b[N + s_index[nodes]] = 1.0 / problem.vt
+                b[N + Ns + s_index[nodes]] = 1.0 / problem.vt
+            self.boundary[name] = b
+
+    def solve(self, s, rhs):
+        """``x`` with ``(J + s M) x = rhs`` (Dirichlet rows: identity), rows equilibrated by their modulus."""
+        values = np.concatenate([self.jac.values.astype(complex), s * self.M_free.values])
+        rows = np.concatenate([self.jac.rows, self.M_free.rows])
+        cols = np.concatenate([self.jac.cols, self.M_free.cols])
+        scale = np.zeros(self.jac.shape[0])
+        np.maximum.at(scale, rows, np.abs(values))
+        scale[scale == 0.0] = 1.0
+        A = CooMatrix(rows, cols, values / scale[rows], self.jac.shape)
+        x = _sparse_solve(A, rhs / scale)
+        residual = _matvec(A, x) - rhs / scale
+        return x, residual * scale
+
+    def terminal(self, x, s):
+        """{contact: (inward current, real-part rounding scale, imaginary-part rounding scale)} in A/m for the
+        small-signal solution ``x`` at ``s = -i omega``."""
+        N, Ns, s_index = self.N, self.Ns, self.problem.d.semi_index
+        jx = _matvec(self.raw, x)
+        jre, jim = _abs_matvec(self.raw, x.real), _abs_matvec(self.raw, x.imag)
+        out = {}
+        for name, (nodes, kind) in self.contacts.items():
+            q = self.charge_unit * complex(np.sum(jx[nodes]))
+            q_re = self.charge_unit * float(np.sum(jre[nodes]))
+            q_im = self.charge_unit * float(np.sum(jim[nodes]))
+            if kind == "ohmic":
+                k = s_index[nodes]
+                rows = np.concatenate([N + k, N + Ns + k])
+                cond = self.unit * complex(np.sum(jx[rows]))
+                c_re = self.unit * float(np.sum(jre[rows]))
+                c_im = self.unit * float(np.sum(jim[rows]))
+            else:
+                cond, c_re, c_im = 0.0, 0.0, 0.0
+            omega = abs(s)
+            current = cond + s * q
+            out[name] = (current, ROUNDING_FACTOR * EPS * (c_re + omega * q_im),
+                         ROUNDING_FACTOR * EPS * (c_im + omega * q_re))
+        return out
+
+    def admittance(self, frequency):
+        """(Y, real rounding scale, imaginary rounding scale), each (contacts, driven) at ``frequency`` (Hz)."""
+        s = -2j * np.pi * frequency
+        names = list(self.contacts)
+        Y = np.zeros((len(names), len(self.driven)), dtype=complex)
+        sr, si = np.zeros(Y.shape), np.zeros(Y.shape)
+        for j, name in enumerate(self.driven):
+            x, residual = self.solve(s, self.boundary[name].astype(complex))
+            # the linear solve's own residual, carried to each contact through the scales below
+            terms = self.terminal(x, s)
+            left = self.unit * float(np.sum(np.abs(residual[N_carrier_rows(self)])))
+            for i, other in enumerate(names):
+                Y[i, j], sr[i, j], si[i, j] = terms[other]
+                sr[i, j] += left
+                si[i, j] += left
+        return Y, sr, si
+
+    def quasi_static(self):
+        """(G, C) at omega -> 0 by the two real solves ``J x0 = b``, ``J x1 = -M x0``: Y = G - i omega C + O(omega^2)."""
+        names = list(self.contacts)
+        G = np.zeros((len(names), len(self.driven)))
+        C = np.zeros(G.shape)
+        for j, name in enumerate(self.driven):
+            x0 = _sparse_solve(self.jac, self.boundary[name])
+            x1 = _sparse_solve(self.jac, -_matvec(self.M_free, x0))
+            j0, j1 = _matvec(self.raw, x0), _matvec(self.raw, x1)
+            for i, other in enumerate(names):
+                nodes, kind = self.contacts[other]
+                q0 = self.charge_unit * float(np.sum(j0[nodes]))
+                if kind == "ohmic":
+                    k = self.problem.d.semi_index[nodes]
+                    rows = np.concatenate([self.N + k, self.N + self.Ns + k])
+                    G[i, j] = self.unit * float(np.sum(j0[rows]))
+                    c1 = self.unit * float(np.sum(j1[rows]))
+                else:
+                    c1 = 0.0
+                # I = I(x0) + s (I_cond(x1) + Q(x0)) with s = -i omega, so C = I_cond(x1) + Q(x0)
+                C[i, j] = c1 + q0
+        return G, C
+
+
+def N_carrier_rows(lin):
+    return np.arange(lin.N, lin.N + 2 * lin.Ns)

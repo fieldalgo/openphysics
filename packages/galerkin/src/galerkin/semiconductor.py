@@ -28,12 +28,13 @@ from types import MappingProxyType
 
 import numpy as np
 from . import _drift_diffusion as _dd
+from . import _small_signal as _ss
 from ._drift_diffusion import DriftDiffusionConvergenceError
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, refuse_live
 from .mesh import Mesh, refuse_untagged
 
-__all__ = ["DriftDiffusionResult", "DriftDiffusionSweep", "DriftDiffusionConvergenceError",
+__all__ = ["DriftDiffusionResult", "DriftDiffusionSweep", "SmallSignalResult", "DriftDiffusionConvergenceError",
            "solve_drift_diffusion"]
 
 _DEFAULT_BIAS_STEP = 0.05
@@ -72,6 +73,7 @@ class DriftDiffusionResult(ResultSurface):
     inward_current_per_depth: Mapping
     current_imbalance_per_depth: float
     solver: Mapping
+    small_signal: "SmallSignalResult | None" = None
 
     UNITS = MappingProxyType({
         "electrode_potential": "V", "electric_potential": "V", "electron_concentration": "1/m^3",
@@ -80,6 +82,55 @@ class DriftDiffusionResult(ResultSurface):
         "inward_hole_current_per_depth": "A/m", "inward_current_per_depth": "A/m",
         "current_imbalance_per_depth": "A/m"})
     PER_DEPTH_KIND = "currents"
+
+
+@dataclass(frozen=True)
+class SmallSignalResult(ResultSurface):
+    """The small-signal admittance of one bias point, in ``exp(-i omega t)``: ``Y = G - i omega C``.
+
+    ``admittance_per_depth[f, i, j]`` is the inward current of contact ``contacts[i]`` per volt of a small-signal
+    voltage on ``driven_contacts[j]`` (the others held), at ``frequency[f]``; a capacitance is positive when
+    ``Im Y_jj < 0``. ``conductance_per_depth`` is ``Re Y`` and ``capacitance_per_depth`` is ``-Im Y / omega``.
+    ``admittance_rounding_scale_per_depth`` holds the rounding scale of ``Re Y`` in its real part and of ``Im Y`` in
+    its imaginary part. ``quasi_static_conductance_per_depth`` and ``quasi_static_capacitance_per_depth`` are the
+    omega -> 0 limit from two real solves."""
+    frequency: tuple
+    angular_frequency: tuple
+    contacts: tuple
+    driven_contacts: tuple
+    admittance_per_depth: np.ndarray
+    admittance_rounding_scale_per_depth: np.ndarray
+    conductance_per_depth: np.ndarray
+    capacitance_per_depth: np.ndarray
+    quasi_static_conductance_per_depth: np.ndarray
+    quasi_static_capacitance_per_depth: np.ndarray
+
+    UNITS = MappingProxyType({
+        "frequency": "Hz", "angular_frequency": "rad/s", "admittance_per_depth": "S/m",
+        "admittance_rounding_scale_per_depth": "S/m", "conductance_per_depth": "S/m",
+        "capacitance_per_depth": "F/m", "quasi_static_conductance_per_depth": "S/m",
+        "quasi_static_capacitance_per_depth": "F/m"})
+    PER_DEPTH_KIND = "admittances"
+
+
+def _small_signal(problem, state, frequencies, driven):
+    lin = _ss.Linearisation(problem, state, driven)
+    Y, sr, si = [], [], []
+    for f in frequencies:
+        y, a, b = lin.admittance(f)
+        Y.append(y)
+        sr.append(a)
+        si.append(b)
+    Y = np.array(Y)
+    omega = 2.0 * np.pi * np.asarray(frequencies)
+    G0, C0 = lin.quasi_static()
+    return SmallSignalResult(
+        frequency=tuple(frequencies), angular_frequency=tuple(float(w) for w in omega),
+        contacts=tuple(lin.contacts), driven_contacts=tuple(driven), admittance_per_depth=_readonly(Y),
+        admittance_rounding_scale_per_depth=_readonly(np.array(sr) + 1j * np.array(si)),
+        conductance_per_depth=_readonly(Y.real.copy()),
+        capacitance_per_depth=_readonly(-Y.imag / omega[:, None, None]),
+        quasi_static_conductance_per_depth=_readonly(G0), quasi_static_capacitance_per_depth=_readonly(C0))
 
 
 @dataclass(frozen=True)
@@ -338,7 +389,6 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
     if frequencies is not None:
         frequencies = _frequencies(frequencies)
         small_signal_contacts = _small_signal_contacts(small_signal_contacts, [c[0] for c in contacts])
-        raise NotImplementedError("small-signal analysis: inputs checked; the analysis is not implemented yet")
 
     device = _dd.build_device(
         mesh.nodes, mesh.triangles, semi_elements=semi, eps_r=eps_r, mu_n=np.nan_to_num(mu_n),
@@ -353,7 +403,7 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         raise DriftDiffusionConvergenceError(
             f"the equilibrium (all contacts at 0 V) did not converge with {method} after {iterations} iterations; "
             f"last scaled updates (psi, delta_n, delta_p; V_T) = {_fmt(norms)}{_worst(problem)}")
-    equilibrium = _result(problem, state, zero, iterations, norms)
+    equilibrium = _result(problem, state, zero, iterations, norms, frequencies, small_signal_contacts)
 
     def sweep(predictor):
         current, results, previous = state.copy(), [], zero
@@ -361,7 +411,7 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
             target = {tag: biases[tag][k] for tag in biases}
             problem.fallbacks = 0
             its, last = _ramp(problem, current, previous, target, method, step, k, count, predictor)
-            results.append(_result(problem, current, target, its, last))
+            results.append(_result(problem, current, target, its, last, frequencies, small_signal_contacts))
             previous = target
         return tuple(results)
 
@@ -467,7 +517,7 @@ def _readonly(a):
     return a
 
 
-def _result(problem, state, volts, iterations, norms):
+def _result(problem, state, volts, iterations, norms, frequencies=None, driven=None):
     d = problem.d
     vt, c0 = problem.vt, problem.c0
     psi = state.psi * vt
@@ -510,5 +560,6 @@ def _result(problem, state, volts, iterations, norms):
         recombination_rate=_readonly(rate), semiconductor_nodes=_readonly(semi),
         inward_electron_current_per_depth=MappingProxyType(electron),
         inward_hole_current_per_depth=MappingProxyType(hole), inward_current_per_depth=MappingProxyType(total),
-        current_imbalance_per_depth=float(sum(total.values())), solver=solver)
+        current_imbalance_per_depth=float(sum(total.values())), solver=solver,
+        small_signal=None if frequencies is None else _small_signal(problem, state, frequencies, driven))
 
