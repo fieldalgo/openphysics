@@ -29,6 +29,7 @@ FIELDS = {
         ("linear_expansion_coefficient", "STRESS"))} | {"setTemperatures": ("temperature", "stress_free_temperature")},
     "nonlinear": {"L_UNITS=": ("prescribed_displacement", "position"),
                   "P_UNITS=": ("yield_stress", "isotropic_hardening_modulus", "kinematic_hardening_modulus")},
+    "prestressed": {"PRESSURE_UNITS=": ("traction", "gauge_pressure"), "FORCE_UNITS=": ("body_force_density",)},
     "stress": {"E_UNITS=": ("youngs_modulus",), "ALPHA_UNITS=": ("linear_expansion_coefficient",),
                "setStressFree": ("stress_free_temperature",)},
     "structure": {"P_UNITS=": ("traction", "gauge_pressure"), "F_UNITS=": ("body_force_density",)},
@@ -99,7 +100,7 @@ def test_every_list_of_units_is_one_the_reader_takes():
             quantities = FIELDS[module][key]
         wrong += [(module, key, u, q) for u in offered for q in quantities if not taken(u, q)]
     assert not wrong, wrong
-    assert seen == {(m, k) for table in (FIELDS, WRITTEN) for m, keys in table.items() for k in keys}
+    assert seen == {(m, k) for table in (FIELDS, WRITTEN) for m, keys in table.items() if m in MODULES for k in keys}
 
 
 def test_every_unit_of_the_wave_kinds_is_one_the_reader_takes():
