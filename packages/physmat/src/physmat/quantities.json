@@ -247,6 +247,7 @@
   "I-EXPLICIT-COST": {"severity": "info", "en": "The estimated stable step, step count and work of an explicit run, before it starts.", "ko": "양해법 실행을 시작하기 전에 추정한 안정 시간 간격, 걸음 수와 작업량.", "raised_by": ["simcase.mechanics_explicit3d"]},
   "W-EXPLICIT-COST": {"severity": "warning", "en": "An explicit run whose estimated work is large (above 1e9 element-steps).", "ko": "추정 작업량이 큰 양해법 실행(1e9 요소-걸음 초과).", "raised_by": ["simcase.mechanics_explicit3d"]},
   "E-EXPLICIT-COST": {"severity": "error", "en": "An explicit run whose estimated work exceeds its element-step limit.", "ko": "추정 작업량이 요소-걸음 한계를 넘는 양해법 실행.", "raised_by": ["simcase.mechanics_explicit3d"]},
+  "W-CONTACT-SPHERE-SIZE": {"severity": "warning", "en": "A rigid sphere whose radius is below twice the median edge of its contact faces: it can sit between face nodes.", "ko": "반지름이 접촉면 변의 중앙값의 두 배보다 작은 강체 구: 면 절점 사이에 앉을 수 있음.", "raised_by": ["simcase.mechanics_explicit3d"]},
   "W-PENETRATION": {"severity": "warning", "en": "A penalty contact penetrated by more than the stated fraction of the contact faces' size.", "ko": "벌칙 접촉의 침투가 접촉면 크기의 정해진 비율을 넘음.", "raised_by": ["simcase.mechanics_explicit3d"]},
   "W-EXPLICIT-ENERGY-BALANCE": {"severity": "warning", "en": "An explicit run's energy balance error exceeds 1e-3 of its energy scale.", "ko": "양해법 실행의 에너지 수지 오차가 에너지 척도의 1e-3을 넘음.", "raised_by": ["simcase.mechanics_explicit3d"]},
   "E-VALUE-FORM": {"severity": "error", "en": "A JSON value of a form the slot does not take.", "ko": "자리가 받지 않는 형태의 JSON 값.", "raised_by": ["physmat.units"]},
