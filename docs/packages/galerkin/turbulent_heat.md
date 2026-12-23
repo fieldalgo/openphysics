@@ -1,0 +1,148 @@
+# 2D turbulent forced-convection heat transfer
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/turbulent_heat.md)
+
+`galerkin.turbulent_heat` solves steady heat transport in 2D, per metre of depth, in SI units, on a given turbulent
+flow, with solid regions conjugate:
+
+```text
+rho_c u . grad T - div((k + c_p mu_t / Pr_t) grad T) = Q
+```
+
+> **Experimental**, like the [RANS flow](rans.md) it uses. Every call issues a `TurbulentHeatExperimentalWarning`.
+> On the validation flat plate's finest mesh, whose wall cells have an aspect ratio of order 1e4 (about 3e4) and a
+> first vertex at y⁺ ≈ 0.4, the friction and the heat transfer come out 3–7 % high; the registered comparisons T1–T3
+> are not met (see [Validation](#validation)).
+
+The velocity u and the eddy viscosity μ_t come from a RANS result (`galerkin.rans`), on the whole mesh or on its fluid
+part. The equation is that of [`galerkin.conjugate_heat`](conjugate_heat.md), with the turbulent conductivity
+c_p μ_t / Pr_t added on the fluid. The coupling is forced convection only: the flow does not depend on the
+temperature, and there is no buoyancy. Any flow result with P2 `velocity` and `eddy_viscosity` can be used, so the same
+coupling serves other RANS models.
+
+```python
+from galerkin.rans import solve_rans_spalart_allmaras_2d
+from galerkin.turbulent_heat import solve_turbulent_heat_2d
+```
+
+## Inputs
+
+`solve_turbulent_heat_2d(mesh, *, flow, thermal_conductivity, volumetric_heat_capacity, specific_heat_capacity,
+dynamic_viscosity, prescribed_temperature, turbulent_prandtl_number=0.85, heat_source_density=None,
+inward_heat_flux=None, convection=None, element_order=1, stabilization="supg")`
+
+| Input | Meaning |
+|---|---|
+| `flow` | A RANS result with P2 `velocity` (m/s) and `eddy_viscosity` (Pa s) on `mesh` or on a sub-mesh of it (`region_submesh(mesh, ["fluid"])`). Outside it the velocity and μ_t are zero, and the fluid–solid interface must be a no-slip wall. With `wall_distance` and `wall_shear_stress` (as `galerkin.rans` gives) the wall y⁺ is checked. |
+| `thermal_conductivity` k, `volumetric_heat_capacity` ρc_p | Scalars or `{region: value}`, as in `conjugate_heat`. The fluid's ρc_p over c_p is its density. |
+| `specific_heat_capacity` c_p, `dynamic_viscosity` μ | The fluid's, for c_p μ_t / Pr_t, the Prandtl number μ c_p / k and the wall y⁺. |
+| `turbulent_prandtl_number` Pr_t | A constant > 0, default 0.85. |
+| others | As `conjugate_heat`: temperatures by tag or dof, a heat source, inward heat fluxes, convection, P1 or P2, SUPG or none. |
+
+Warnings:
+- `TurbulentHeatExperimentalWarning`: on every call.
+- `TurbulentHeatPrandtlWarning`: when the fluid's Prandtl number lies outside 0.7–1, the validated range. A constant
+  Pr_t is wrong for liquid metals.
+- `TurbulentHeatResolutionWarning`: when the first wall vertex of the flow lies above y⁺ = 1. The wall is resolved,
+  not modelled: there is no thermal wall function.
+
+## Results
+
+A `TurbulentHeatResult` has every field of `ConjugateHeatResult` (temperatures, heat-rate identities, enthalpy flows)
+and also:
+- `turbulent_prandtl_number`;
+- `turbulent_conductivity`: c_p μ_t / Pr_t at each triangle's P2 points, in W/(m K);
+- `fluid_prandtl_number`;
+- `largest_wall_y_plus`.
+
+`heat_flux` is the flux −(k + c_p μ_t / Pr_t) ∇T at each centroid.
+
+## Discretization
+
+The conductivity is a field: k plus the P2 interpolant of c_p μ_t / Pr_t. The SUPG residual contains its gradient
+term ∇k·∇T. Without that term the P2 order of a manufactured solution falls from 3 to about 2.2. With μ_t ≡ 0 the solve
+is that of `conjugate_heat`, bit for bit.
+
+## Validation
+
+Checks were registered before the module was written. The registration and the reference calculations are those
+of 2026-12-23.
+
+### Code checks (`tests/galerkin/test_turbulent_heat_code.py`, `test_turbulent_heat_channel.py`)
+
+| Check | Criterion | Result | Verdict |
+|---|---|---|---|
+| H1 laminar limit | μ_t ≡ 0 equals `conjugate_heat` within 1e-12 | bit-identical (P1, P2, with solid slabs) | met |
+| H2 heat balance | both heat-rate identities within 1e-9 of the input | met; the velocity-divergence term is reported (−0.47 % of the input on the plate) | met |
+| H3 conjugate wall | slab drop against q t / k_s within 1e-6 | 1.1e-7 | met |
+| H4 units | L, T, M, temperature unit × 2^±10 bit-identical; × 10^±3 within 1e-8 | met | met |
+| H5 manufactured solution, varying μ_t | L2 order ≥ 1.8 (P1), ≥ 2.8 (P2) | 2.01, 3.00 | met |
+| H6 developed channel, given profiles | Nu within 1e-3 of the 1D quadrature | 38.5781 against 38.5790 | met |
+| H7 fault injection | c_p dropped, Pr_t inverted, ∇k·∇T dropped: each caught | caught | met |
+
+### Flat plate (`tests/galerkin/test_turbulent_heat_plate.py`, slow)
+
+The case:
+- the RANS plate (ν = 2e-7, M1 → M2 → M3 sequenced);
+- a constant wall temperature from the leading edge;
+- Pr = 0.71 and Pr_t = 0.85, on M3, at x = 0.5, 0.97, 1.5 and 1.9.
+
+The references:
+- Lienhard (A Heat Transfer Textbook v6.00, Eq. 6.111 with White's c_f), with a stated 95 % interval of ±11 %;
+- an independent boundary-layer marching solution of the same model (SA, constant Pr_t; computed outside galerkin
+  on five grids, second order). It gives c_f(0.97) = 2.7182e-3 and s = 2 St/c_f = 1.211–1.215.
+
+| Check | Criterion | Result (P2) | Verdict |
+|---|---|---|---|
+| T1 Stanton number | within ±11 % of Lienhard | +8.5, +10.9, +11.8, +10.9 % | registered, not met |
+| T2 analogy factor s | within ±3 % of the marching solution | +5.0, +4.3, +5.5, +3.0 % | registered, not met |
+| T3 grid convergence of St(0.97) | differences fall; last ≤ 2 % | −5.9 %, then +6.7 % | registered, not met |
+| T4 thermal sublayer | T⁺ = Pr y⁺ within 2 % for y⁺ ≤ 2 | 0.9994–1.0006 | met |
+
+- **Pr_t = 0.9:** P2 gives St 2.4 to 2.9 % lower and s 1.210–1.245.
+- **P1:** P1 gives the same verdicts. Its wall heat flux oscillates at the end of the heated wall, where the wall meets
+  the insulated outflow: at x = 1.9, one cell from the end, it is 35 % low. **Do not read the P1 wall heat flux within
+  the last cells of a heated wall**; there, use P2.
+- **The cause (post hoc, a reading of the results, not a verdict):**
+  - On M2, and on M3 with its first wall spacing 5.4 times larger, the plate agrees with the marching solution. c_f
+    is 2.7204e-3 and 2.7261e-3, St(0.97) is 1.6496e-3 and 1.6465e-3 (marching 1.6480e-3), and s is 1.213 and 1.208.
+  - Only the registered M3 deviates. At x = 0.97 its first wall vertex lies at y⁺ ≈ 0.37 (M2: 0.8; M3 with the
+    spacing × 5.4: 2.0). Its wall cells there have an aspect ratio of about 3e4, but M2's are about 3e4 as well, so the
+    aspect ratio alone does not separate the meshes that agree from the one that does not.
+  - So the misses follow that mesh, not the heat model's equations: s, which divides out the friction, also returns
+    to the marching value on the other meshes. Whether the flow or the heat solve on that mesh carries the
+    difference, and its link to the RANS grid-convergence miss (T4 of the RANS page), have not yet been tested.
+  - The next action is a registered study of whether the wall cells' aspect ratio and first spacing raise c_f on M3,
+    one discriminating run per candidate cause, before any change to the flow solver.
+
+Wall resolution (W1): the registered M3 is the base, and its first spacing is stretched.
+
+| First spacing × | Largest first-vertex y⁺ | St(0.97), P2 | against the base |
+|---|---|---|---|
+| 1 | 1.17 | 1.7677e-3 | — |
+| 2.7 | 3.0 | 1.6955e-3 | −4.1 % |
+| 5.4 | 5.7 | 1.6465e-3 | −6.9 % |
+| 10.8 | 11.3 | 1.6533e-3 | −6.5 % |
+| 21.6 | 20.9 | 1.5831e-3 | −10.4 % |
+
+No stretched case is within 2 % of the base, so the warning threshold stays at the registered y⁺ = 1. The cases
+stretched × 5.4 and × 10.8 (y⁺ 6 to 11) are the ones that agree with the marching solution (c_f within 0.4 %,
+s 1.208–1.212); × 2.7 lies between (c_f +1.4 %, s 1.231). At × 21.6
+(y⁺ 21) the wall is no longer resolved: c_f is 6.5 % above the marching value and s is 1.094.
+
+### Channel
+
+C2, the fully developed channel against Gnielinski within ±20 %, is a study run that has not yet been run. A 1D SA
+calculation of the same channel gives Nu_Dh 16 % above Gnielinski. C1 and C3 have no reference: no openly readable
+DNS table at those Reynolds numbers was found.
+
+## Limits
+
+- **Experimental:** the turbulent flow it uses is not validated (see [RANS](rans.md)), and every call warns.
+- **Mesh:** on wall cells with an aspect ratio of order 1e4 and a first vertex well below y⁺ = 1 the friction and the
+  heat transfer can come out 3–7 % high; the cause is not yet established.
+- **P1 wall heat flux:** do not read it within the last cells of a heated wall that ends at an insulated boundary.
+- **Fluids:** a constant turbulent Prandtl number only, validated at Pr = 0.71. Outside 0.7–1 the solver warns. Liquid
+  metals (Pr ≪ 1) are out of scope.
+- **Wall:** resolved, not modelled. There is no thermal wall function, and the first wall node should lie at y⁺ ≤ 1.
+- **Physics:** forced convection only (no buoyancy), steady and planar.

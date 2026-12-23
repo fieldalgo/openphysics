@@ -1457,6 +1457,25 @@ def _conjugate_heat():
 
 
 
+def _turbulent_heat():
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    import galerkin._electrostatics_p2 as p2
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.turbulent_heat import solve_turbulent_heat_2d
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    space = p2.space(mesh)
+    flow = SimpleNamespace(mesh=mesh, edges=space.edges, velocity=np.tile([1.0, 0.0], (space.size, 1)),
+                           eddy_viscosity=np.zeros(space.size))
+    return solve_turbulent_heat_2d, dict(mesh=mesh, flow=flow, thermal_conductivity=1.0, volumetric_heat_capacity=1.0,
+                                         specific_heat_capacity=1.0, dynamic_viscosity=0.71,
+                                         turbulent_prandtl_number=0.85, prescribed_temperature={"left": 300.0},
+                                         heat_source_density=1.0, inward_heat_flux={"top": 1.0},
+                                         convection={"bottom": (1.0, 290.0)})
+
+
 def _darcy():
     from galerkin.mesh import rectangle_mesh
     from galerkin.porous_flow import solve_darcy
@@ -2589,6 +2608,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
 
                 # 2D conjugate heat (2026-12-15)
                 "galerkin.conjugate_heat:solve_conjugate_heat": _conjugate_heat,
+                # 2D turbulent heat (2026-12-23)
+                "galerkin.turbulent_heat:solve_turbulent_heat_2d": _turbulent_heat,
                 # 2D buoyant flow (2026-12-22)
                 "galerkin.buoyant_flow:solve_buoyant_flow": _buoyant_flow,
                 "galerkin.participating_radiation:solve_radiative_transfer": _radiative_transfer,

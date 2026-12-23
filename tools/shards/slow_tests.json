@@ -1,5 +1,5 @@
 {
- "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; local run of the semiconductor 2D page files, 2026-12-23, one thread; local run of the compressible flow files, 2026-12-23, one thread",
+ "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; local run of the semiconductor 2D page files, 2026-12-23, one thread; local run of the compressible flow files, 2026-12-23, one thread; local run of the turbulent heat plate file, 2026-12-23, one thread (its three tests share one module fixture)",
  "limit_seconds": 30.0,
  "tests": {
   "tests/galerkin/test_acoustics3d.py::test_c_pulsating_sphere[2-10.0]": 136.6,
@@ -304,6 +304,9 @@
   "tests/galerkin/test_transient_navier_stokes3d_gmres_n8.py::test_t1_agreement_with_the_direct_solve_tb_n8": 69.8,
   "tests/galerkin/test_transient_navier_stokes3d_time.py::test_w2_time_orders_by_differences_of_halvings": 131.7,
   "tests/galerkin/test_transient_navier_stokes_solver.py::test_time_orders_by_richardson_differences": 275.0,
+  "tests/galerkin/test_turbulent_heat_plate.py::test_regression_pin_of_the_m3_stanton_numbers": 0.1,
+  "tests/galerkin/test_turbulent_heat_plate.py::test_t1_t2_t3_are_recorded": 1109.7,
+  "tests/galerkin/test_turbulent_heat_plate.py::test_t4_thermal_sublayer": 0.1,
   "tests/galerkin/test_unmet_causes_flow_magnetostatics3d.py::test_first_incomplete_factor_degrades_through_its_fill_cap_at_n16": 41.2,
   "tests/galerkin/test_viscoelastic3d_warpage.py::test_w2t_reduced_time_step_halving_is_second_order": 40.0,
   "tests/galerkin/two_ground/test_two_ground_edges_reference.py::test_registered_edge_finite_outer_changes[pair-asymmetric]": 31.4,
@@ -703,6 +706,7 @@
   "tests/galerkin/test_transient_navier_stokes3d_gmres_n8.py": 0.0,
   "tests/galerkin/test_transient_navier_stokes3d_time.py": 0.0,
   "tests/galerkin/test_transient_navier_stokes_solver.py": 1.3,
+  "tests/galerkin/test_turbulent_heat_plate.py": 0.0,
   "tests/galerkin/test_unmet_causes_flow_magnetostatics3d.py": 5.7,
   "tests/galerkin/test_viscoelastic3d_warpage.py": 41.3,
   "tests/galerkin/two_ground/test_two_ground_edges_reference.py": 50.0,

@@ -68,6 +68,7 @@
     {"module": "galerkin.piezoelectric3d", "class": "PiezoelectricHarmonic3DResult", "reason": "returned by solve_piezoelectric_harmonic_3d"},
     {"module": "galerkin.transient_navier_stokes", "class": "TransientNavierStokesResult", "reason": "returned by solve_transient_navier_stokes"},
     {"module": "galerkin.conjugate_heat", "class": "ConjugateHeatResult", "reason": "returned by solve_conjugate_heat"},
+    {"module": "galerkin.turbulent_heat", "class": "TurbulentHeatResult", "reason": "returned by solve_turbulent_heat_2d"},
     {"module": "galerkin.buoyant_flow", "class": "BuoyantFlowResult", "reason": "returned by solve_buoyant_flow"},
     {"module": "galerkin.porous_flow", "class": "DarcyResult", "reason": "returned by solve_darcy"},
     {"module": "galerkin.porous_flow", "class": "TransientDarcyResult", "reason": "returned by solve_transient_darcy"},
