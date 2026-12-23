@@ -234,7 +234,8 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-POROUS-MESH` | 같은 문서에서 가장 높은 주파수일 때 다공성 영역의 가장 긴 변이 재료 안의 파동에 비해 너무 김; `mesh.element_size` 경로 |
 | `W-POROUS-FRAME` | 같은 문서에서 `outward_normal_velocity`가 다공성 영역의 면을 구동함. 진동하는 벽 위의 골격은 함께 움직이지만 모델은 이를 다루지 않음; `physics.<name>.porous_regions.<region>` 경로([골격이 중요할 때](../galerkin/porous_acoustics.md#골격이-중요할-때)) |
 | `W-ABSORPTION-PLANE-WAVE` | `absorption`이 있는 같은 문서에서 그 경계의 소리가 평면파가 아니거나(계수를 주지 않음) 주파수가 첫 차단 주파수보다 높음; `physics.<name>.absorption` 경로([결과](acoustics_porous_regions.md#결과)) |
-| `W-PERFORATED-PLATE-RANGE` | 타공판이 모델의 범위 밖인 `acoustics.thermoviscous2d` 문서; `physics.<name>.perforated_plates.<plate>` 경로([타공판](acoustics_perforated_plates.md#경고와-거부)) |
+| `W-PERFORATED-PLATE-RANGE` | 타공판이 모델의 범위 밖인 `acoustics.thermoviscous2d`나 `acoustics.pressure3d` 문서; `physics.<name>.perforated_plates.<plate>` 경로([타공판](acoustics_perforated_plates.md#경고와-거부)) |
+| `W-PERFORATED-PLATE-RIM` | 타공판이 기체 안에서 끝나는 `acoustics.pressure3d` 문서, 메시를 만든 뒤. 선형 요소가 그 자리에서 부정확함; 같은 경로([3차원](acoustics_perforated_plates.md#3차원)) |
 | `W-PERFORATED-PLATE-LEVEL` | 같은 문서에서, 풀이 뒤에, 구멍 안의 기체가 빨라 제트가 판의 저항을 10 % 넘게 늘린다고 추정될 때([큰 소리](acoustics_perforated_plates.md#큰-소리)) |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,

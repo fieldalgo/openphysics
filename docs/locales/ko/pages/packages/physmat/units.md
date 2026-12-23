@@ -272,7 +272,8 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 `em.transient_eddy3d`의 `W-CURRENT-STEP`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의
 `W-INFLOW-NO-INLET`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
 `acoustics.pressure3d`·`acoustics.thermoviscous2d`의 `W-POROUS-RANGE`·`W-POROUS-MESH`·`W-POROUS-FRAME`·`W-ABSORPTION-PLANE-WAVE`,
-`acoustics.thermoviscous2d`의 `W-PERFORATED-PLATE-RANGE`·`W-PERFORATED-PLATE-LEVEL`,
+`acoustics.thermoviscous2d`·`acoustics.pressure3d`의 `W-PERFORATED-PLATE-RANGE`·`W-PERFORATED-PLATE-LEVEL`,
+`acoustics.pressure3d`의 `W-PERFORATED-PLATE-RIM`,
 `mechanics.phase_field_fracture2d`의 `W-RESOLUTION`, `fsi.steady2d`·`fsi.transient2d`의 `W-FSI-INTERFACE-POWER`와
 `I-FSI-THIN-SOLID`, `flow.richards2d`의 `W-RICHARDS-PONDING`·`W-RICHARDS-HEAD-NOT-LEVEL`·`I-RICHARDS-SUBSTEPS`, `flow.compressible2d`의 오용·저마하·끝 시각·약한 충격파 코드 11개(`E-INFLOW-DIRECTION`부터
 `W-WEAK-SHOCK-LIMITER`까지), `flow.mhd_duct2d`·`flow.mhd2d`의 `W-MHD-HARTMANN-LAYER`·`W-MHD-SIDE-LAYER`·`W-MHD-TURBULENT`·`W-MHD-WALL`·`W-MHD-ENGINE` 등이고, 그 밖에

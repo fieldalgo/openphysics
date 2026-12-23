@@ -93,6 +93,10 @@ box.acoustic_pressure             # (7, N) 실수 모드, 각각 가장 큰 |p|�
 
 `physics.<name>.porous_regions`는 영역을 폼이나 섬유 재료로 채우고, `physics.<name>.absorption`은 구동 경계의 흡음 계수를 구합니다(압력 유형에서만). [다공성 흡음재](acoustics_porous_regions.md)를 보십시오.
 
+## 타공판
+
+`physics.<name>.perforated_plates`는 두 영역 사이의 기체 안이나 흡음재 위에 타공판 또는 미세 타공판을 놓습니다(pressure 유형만): [타공판](acoustics_perforated_plates.md#3차원).
+
 ## 좁은 관과 틈
 
 `physics.<name>.narrow_ducts`(압력 형식만)는 엔진의

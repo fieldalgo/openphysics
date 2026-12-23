@@ -350,7 +350,7 @@ ROWS: tuple[Row, ...] = (
         keys_of=("acoustics.pressure3d", "acoustics.thermoviscous2d")),
     Row("acoustics", "Perforated and microperforated plates", "타공판과 미세 타공판", ("perforated_plates",), (),
         "2D, axisymmetric, 3D", "frequency", "linear", G + "perforated_plates.md#validation",
-        keys_of=("acoustics.thermoviscous2d",)),
+        keys_of=("acoustics.pressure3d", "acoustics.thermoviscous2d")),
     Row("acoustics", "Vibroacoustics (structure and air)", "진동음향(구조와 공기)", ("vibroacoustics3d",),
         ("mechanics.vibroacoustic3d",), "3D", "frequency", "linear", S + "mechanics_vibroacoustic3d.md#validation"),
     # Piezoelectricity

@@ -836,6 +836,7 @@
     "tests/refsol/test_view_factors_2d.py": 22.9,
     "tests/refsol/test_wall_loss_reference.py": 0.0,
     "tests/simcase/test_acoustics3d_documents.py": 3.7,
+    "tests/simcase/test_acoustics3d_perforated_plates.py": 10.0,
     "tests/simcase/test_acoustics3d_narrow_ducts.py": 4.2,
     "tests/simcase/test_arpack_rng_simcase.py": 1.5,
     "tests/simcase/test_cad_analysis_corpus.py": 0.1,
