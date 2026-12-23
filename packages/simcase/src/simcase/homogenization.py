@@ -34,6 +34,8 @@ import time
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import mechanics3d as m3
 from . import results_common
 from . import thermal3d as t3
@@ -295,7 +297,8 @@ def cell_mesh(doc, mesh):
     if max(np.abs(nodes.min(axis=0) - lo).max(), np.abs(nodes.max(axis=0) - hi).max()) > tol or \
             abs(measure - size) > CELL_TOLERANCE * size:
         unit = "m^2" if dim == 2 else "m^3"
-        _refuse(f"{where}: the meshed regions cover {measure:.9g} {unit} of the {size:.9g} {unit} domain; the domain "
+        told = told_apart(measure, size, spec=".9g")
+        _refuse(f"{where}: the meshed regions cover {told[0]} {unit} of the {told[1]} {unit} domain; the domain "
                 "is the periodic cell and must be filled (give a void a material of small stiffness or conductivity)",
                 where, "E-DOMAIN")
     factor = 1 if p["cell"] == "whole" else 2 ** dim

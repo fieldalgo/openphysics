@@ -49,6 +49,8 @@ from pathlib import Path
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import em_axisymmetric as common
 from . import results_common, velocity_profile
 from ._unheld_boundaries import open_boundaries
@@ -906,9 +908,10 @@ class SpeciesRunResult:
                 off = v["actual"] - v["requested"]
                 if largest > 0 and abs(off) > FLOW_RATE_LIMIT * largest:
                     others = ", ".join(repr(t) for t in self.final.shared_nodes.get(nm, {}).get(tag, {}))
+                    told = told_apart(v['actual'], v['requested'])
                     _note(self.doc, "W-PRESCRIBED-INFLOW", f"{path}.prescribed_concentration.{tag}.{nm}",
-                          f"the velocity carries {v['actual']:.6g} mol/(m s) of {nm} in through {tag!r}, not the "
-                          f"{v['requested']:.6g} mol/(m s) of its prescribed concentration: the difference is "
+                          f"the velocity carries {told[0]} mol/(m s) of {nm} in through {tag!r}, not the "
+                          f"{told[1]} mol/(m s) of its prescribed concentration: the difference is "
                           f"{100 * abs(off) / largest:.3g} % of the largest inflow prescribed for {nm}. The corner node "
                           f"it shares with {others} holds the concentration given there, and one node cannot hold two "
                           "values; the difference falls with the element size, so use a smaller element_size, or give "
@@ -945,9 +948,10 @@ class SpeciesRunResult:
                                   for off, c in ((v.max() - high, v.max()), (low - v.min(), v.min())))
             if worst > OVERSHOOT_LIMIT * scale:
                 when = f" at {float(self.solved.time[k]):.6g} s" if self.transient else ""
+                told = told_apart(value, low, high)
                 _note(self.doc, "W-CONCENTRATION-OVERSHOOT", f"{path}.species.{nm}",
-                      f"the solved concentration of {nm} reaches {value:.6g} mol/m^3{when}, {worst:.3g} mol/m^3 outside "
-                      f"the {low:.6g} to {high:.6g} mol/m^3 of its prescribed, bulk and initial values, which it cannot leave without a "
+                      f"the solved concentration of {nm} reaches {told[0]} mol/m^3{when}, {worst:.3g} mol/m^3 outside "
+                      f"the {told[1]} to {told[2]} mol/m^3 of its prescribed, bulk and initial values, which it cannot leave without a "
                       "reaction: the mesh is too coarse where the concentration changes fast, as beside a corner of an "
                       "inlet and a wall. Use a smaller element_size there"
                       + ("" if self.solver_arguments["stabilization"] == "supg" else ', and stabilization "supg"'))

@@ -49,6 +49,7 @@ from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, one_of, positive_integer, positive_real, readonly_copy, real_array
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import TET10_EDGES, QuadraticMesh3D
+from ._wording import told_apart
 
 __all__ = ["ParticleField", "ParticleTrajectories3DResult", "trace_charged_particles_3d",
            "trace_drag_particles_3d"]
@@ -175,8 +176,9 @@ class _Field:
         if values.shape[-2] != sizes[location]:
             raise ValueError(f"{name} has {values.shape[-2]} rows; this mesh has {sizes[location]} ({location})")
         if self.time is not None and (self.time[0] > span[0] or self.time[-1] < span[1]):
-            raise ValueError(f"{name} is sampled over [{self.time[0]:g}, {self.time[-1]:g}] s, which does not cover "
-                             f"the traced interval [{span[0]:g}, {span[1]:g}] s; fields are not extrapolated")
+            told = told_apart(self.time[0], self.time[-1], span[0], span[1])
+            raise ValueError(f"{name} is sampled over [{told[0]}, {told[1]}] s, which does not cover "
+                             f"the traced interval [{told[2]}, {told[3]}] s; fields are not extrapolated")
         self.values, self.location = values, location
         self.cells = {"element": None, "vertex": mesh.tets,
                       "p2_node": None if quadratic is None else quadratic.tets}[location]
@@ -368,8 +370,9 @@ def trace_charged_particles_3d(mesh, *, position, initial_velocity, particle_cha
                                               ("magnetic_flux_density", magnetic_flux_density)))
     fastest = float(np.sqrt(dot(cloud.v, cloud.v).max()))
     if fastest > SPEED_LIMIT:
-        raise ValueError(f"a particle starts at {fastest:.6g} m/s, above a tenth of the speed of light "
-                         f"({SPEED_LIMIT:.6g} m/s): the solve is not relativistic")
+        told = told_apart(fastest, SPEED_LIMIT)
+        raise ValueError(f"a particle starts at {told[0]} m/s, above a tenth of the speed of light "
+                         f"({told[1]} m/s): the solve is not relativistic")
     rotation, change = np.zeros(count), np.zeros(count)
 
     def turn(ids, clock, length):
@@ -548,6 +551,7 @@ def trace_drag_particles_3d(mesh, *, position, initial_velocity, particle_diamet
     rows = _run(cloud, steps_per_interval, step)
     limit = REYNOLDS_LIMIT[drag_law]
     if reynolds.max() > limit:
-        warnings.warn(f"the particle Reynolds number reached {reynolds.max():.4g}, above {limit:g}, where the "
+        told = told_apart(reynolds.max(), limit, spec=(".4g", ".6g"))
+        warnings.warn(f"the particle Reynolds number reached {told[0]}, above {told[1]}, where the "
                       f"{drag_law!r} drag law holds", RuntimeWarning, stacklevel=2)
     return cloud.result(mesh, *rows, 1.0 / fastest, reynolds, np.zeros(count))

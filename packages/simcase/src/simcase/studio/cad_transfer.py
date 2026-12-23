@@ -7,6 +7,7 @@ and the refusal ``CAD_TRANSFER``."""
 import numpy as np
 
 from simcase import TransferRefused, plan_transfer3d
+from physmat.kernels import told_apart
 
 #: the contact rule of version 6: a relative 1e-6 of the body's bounding-box diagonal, at least 1e-6 mm
 RELATIVE_SLACK, ABSOLUTE_SLACK_MM = 1e-6, 1e-6
@@ -65,9 +66,10 @@ class Meshes:
         """CAD_TRANSFER ``outside`` for galerkin's refusal: its first point (in point order)."""
         body = self.of(source).bodies[int(exc.bodies[0])]
         distance_mm, limit_mm = float(exc.distances[0]) * 1000.0, float(exc.limits[0]) * 1000.0
+        told = told_apart(distance_mm, limit_mm)
         return Refused(dict(ok=False, code="CAD_TRANSFER", refused=f"A point of the {target} mesh lies "
-                            f"{distance_mm:.6g} mm outside body {body} of the {source} mesh, beyond the limit of "
-                            f"{limit_mm:.6g} mm; check the geometry or the curve tolerances.",
+                            f"{told[0]} mm outside body {body} of the {source} mesh, beyond the limit of "
+                            f"{told[1]} mm; check the geometry or the curve tolerances.",
                             params=dict(reason="outside", **{"from": source}, to=target, body=body,
                                         node_mm=[float(x) * 1000.0 for x in exc.points[0]],
                                         distance_mm=distance_mm, limit_mm=limit_mm)))

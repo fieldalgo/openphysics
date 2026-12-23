@@ -39,6 +39,7 @@ import numpy as np
 import physmat
 from physmat import units
 from physmat.dispersion import OutOfRange
+from physmat.kernels import told_apart
 
 from .diagnostics import CodedError
 from .materials import LIBRARY_PREFIX
@@ -62,7 +63,8 @@ class _LocalTable:
     def __call__(self, t: float) -> float:
         lo, hi = self.range_k
         if not lo <= t <= hi:
-            raise OutOfRange(f"{self.name}.{self.key}: temperature {t:g} K outside the table [{lo:g}, {hi:g}] K; "
+            told = told_apart(t, lo, hi)
+            raise OutOfRange(f"{self.name}.{self.key}: temperature {told[0]} K outside the table [{told[1]}, {told[2]}] K; "
                              "a temperature table is not extrapolated")
         return float(np.interp(t, self.temperature, self.values))
 
