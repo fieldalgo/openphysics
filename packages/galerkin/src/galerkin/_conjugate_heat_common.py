@@ -19,6 +19,7 @@ from .core.checks import finite_scalar, readonly_copy
 from .core.materials import region_property
 from .navier_stokes import NavierStokesResult
 from .stokes import StokesResult
+from ._shared_edges import refuse_dropped, refuse_shared_edges
 
 EDGE_POINTS, EDGE_WEIGHTS = np.polynomial.legendre.leggauss(5)
 EDGE_POINTS, EDGE_WEIGHTS = (EDGE_POINTS + 1) / 2, EDGE_WEIGHTS / 2
@@ -87,6 +88,18 @@ def tag_edges(mesh, exterior_oriented, exterior_key, tag, name):
         return np.array([row for row in exterior_oriented.tolist() if row[0] in nodes and row[1] in nodes],
                         dtype=int).reshape(-1, 3)
     raise ValueError(f"{name} tag {tag!r} is not a tag of mesh.boundary_edges or mesh.boundary")
+
+
+def refuse_overlapping_loads(tag_edges, prescribed, flux, convection):
+    """Refuse a heat flux or a convection under two tags that share an edge (it would be applied twice), and one on an
+    edge of a prescribed temperature tag (it would have no effect). Temperatures given by dof index take every load:
+    the heat balance evaluates the rates at a known temperature that way."""
+    held_tags = tuple(key for key in prescribed if isinstance(key, str))
+    for name, loads in (("inward_heat_flux", flux), ("convection", convection)):
+        def edges(tag, name=name):
+            return tag_edges(tag, name)[:, :2]
+        refuse_shared_edges(edges, name, tuple(loads or ()))
+        refuse_dropped(edges, name, tuple(loads or ()), "prescribed_temperature", held_tags)
 
 
 def prescribed_temperatures(mesh, prescribed, order, space, n_dof, exterior_edges, tag_edges):

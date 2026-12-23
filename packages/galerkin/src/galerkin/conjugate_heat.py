@@ -33,7 +33,6 @@ from .mesh import Mesh, refuse_untagged
 from .navier_stokes import NavierStokesResult
 from .stokes import StokesResult
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._shared_edges import refuse_dropped, refuse_shared_edges
 from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS as _EDGE_WEIGHTS,
                                      exterior_mask as _exterior_mask, local_edges as _local_edges,
                                      per_triangle as _per_triangle, prescribed_temperatures as _prescribed,
@@ -41,7 +40,8 @@ from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS a
                                      enthalpy_terms as _enthalpy_terms, velocity_values as _velocity,
                                      advected_regions as _advected_regions,
                                      advected_regions_message as _advected_regions_message,
-                                     on_a_submesh as _on_a_submesh)
+                                     on_a_submesh as _on_a_submesh,
+                                     refuse_overlapping_loads as _refuse_overlapping_loads)
 
 __all__ = ["AdvectedRegionsWarning", "ConjugateHeatResult", "region_submesh", "solve_conjugate_heat"]
 
@@ -334,11 +334,7 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
                                                     * (_EDGE_WEIGHTS @ edge_shape)[None, :]).ravel(), minlength=n_dof)
 
     fixed_values = _prescribed(mesh, prescribed_temperature, order, space, n_dof, exterior_oriented[:, :2], tag_edges)
-    held_tags = tuple(key for key in prescribed_temperature if isinstance(key, str))
-    for name, loads in (("inward_heat_flux", inward_heat_flux), ("convection", convection)):
-        edges = lambda tag: tag_edges(tag, name)[:, :2]
-        refuse_shared_edges(edges, name, tuple(loads or ()))
-        refuse_dropped(edges, name, tuple(loads or ()), "prescribed_temperature", held_tags)
+    _refuse_overlapping_loads(tag_edges, prescribed_temperature, inward_heat_flux, convection)
     # every connected part needs a prescribed temperature or a positive convection coefficient
     dof_labels = labels if order == 1 else _p2.labels(space, labels)
     supported = np.zeros(components, dtype=bool)

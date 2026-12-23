@@ -28,7 +28,7 @@ from galerkin.transient_conjugate_heat import solve_transient_conjugate_heat
 | `prescribed_velocity` | 정상 엔진과 같습니다(정상 `StokesResult`·`NavierStokesResult`, P2 배열, 상수 2-벡터 또는 호출 가능 객체 `(x, y)`). 모두 시간에 대해 고정입니다. 각 단계 시각에서 계산하는 호출 가능 객체 `(x, y, t) -> (..., 2)`; 또는 메시나 그 부분 메시에서 푼 `TransientNavierStokesResult`. 이것은 저장된 시각 사이에서 선형 보간합니다(움직이는 메시나 저장된 시각을 벗어나는 실행은 거부). 표 `{영역 이름: 속도}`는 영역마다 이 형식들 가운데 하나로 속도를 주며, 이름이 없는 영역은 정지해 있습니다. 이때 속도는 계면에서 불연속이어도 됩니다. |
 | `prescribed_temperature` | `{태그 또는 자유도 번호: K}`. 각 값은 `t`의 호출 가능 객체여도 됩니다. |
 | `heat_source_density` | `Q`, W/m³: 스칼라, 영역 표, 또는 `(Q, 2)` 위치나 `(위치, t)`의 콜백. |
-| `inward_heat_flux` | `{태그: q}`, W/m². 각 `q`는 수 또는 `t`의 호출 가능 객체. |
+| `inward_heat_flux` | `{태그: q}`, W/m². 각 `q`는 수 또는 `t`의 호출 가능 객체. 정상 엔진과 같이, 같은 변을 가진 두 태그에 열유속이나 대류를 함께 줄 수 없고, 온도를 지정한 태그의 변에는 둘 다 줄 수 없습니다(자유도 번호로 준 온도는 모든 하중을 받습니다). 한 변의 열유속과 대류는 더해집니다. |
 | `convection` | `{태그: (h, ambient_temperature)}`. 각각 수 또는 `t`의 호출 가능 객체. |
 | `time` | 증가하는 출력 시각(s), 둘 이상. 첫 시각이 초기 상태의 시각입니다. |
 | `initial_temperature` | 온도 자유도의 K(`(n,)`: 절점, P2이면 이어서 `edges`의 중점) 또는 스칼라. 지정 자유도는 `time[0]`의 값을 받고, 주어진 장과의 가장 큰 차이를 보고합니다. |

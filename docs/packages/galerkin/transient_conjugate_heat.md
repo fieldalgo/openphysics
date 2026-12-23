@@ -30,7 +30,7 @@ these differences:
 | `prescribed_velocity` | As in the steady engine (a steady `StokesResult` or `NavierStokesResult`, a P2 array, a constant 2-vector or a callable `(x, y)`), all frozen in time; a callable `(x, y, t) -> (..., 2)`, evaluated at every stage time; or a `TransientNavierStokesResult` on the mesh or a sub-mesh of it, interpolated linearly between its stored times (a moving mesh, or a run outside the stored times, is refused). A table `{region name: velocity}` gives each region its own velocity in any of these forms, the regions not named at rest; the velocity may then jump across an interface. |
 | `prescribed_temperature` | `{tag or dof index: K}`; each value may be a callable of `t`. |
 | `heat_source_density` | `Q` in W/m³: a scalar, a region table, or a callback of the `(Q, 2)` positions or of `(positions, t)`. |
-| `inward_heat_flux` | `{tag: q}` in W/m², each `q` a number or a callable of `t`. |
+| `inward_heat_flux` | `{tag: q}` in W/m², each `q` a number or a callable of `t`. As in the steady engine, two tags on one edge may not both have a flux or a convection, and an edge of a prescribed temperature tag takes neither (temperatures given by dof index take every load). A flux and a convection on one edge add. |
 | `convection` | `{tag: (h, ambient_temperature)}`, each a number or a callable of `t`. |
 | `time` | Increasing output times in s, at least two. The first is the initial state's. |
 | `initial_temperature` | K at the temperature dofs (`(n,)`, the nodes, then with P2 the midpoints of `edges`), or a scalar. Prescribed dofs take their values at `time[0]`, and the largest difference from the field given is reported. |

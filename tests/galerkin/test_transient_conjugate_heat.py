@@ -867,3 +867,43 @@ def test_a_wall_oscillating_between_outputs_is_inside_the_data_range():
             prescribed_temperature={"left": lambda t: 300.0 + 50.0 * np.sin(2 * np.pi * t / 40.0)},
             time=np.linspace(0.0, 400.0, 5), initial_temperature=300.0, time_step=2.0)
     assert r.temperature_excursion <= 1e-9
+
+
+def strip_with_selections(**loads):
+    """Water, 10 x 2.5 mm, at rest; "all" holds the edges of "right" the other way round, "part" one of its two,
+    "low" and "high" one half each. 1000 s, 2 fixed steps."""
+    from galerkin.mesh import Mesh
+    base = rectangle_mesh(0.01, 0.0025, 8, 2)
+    right = np.asarray(base.boundary_edges["right"])
+    mesh = Mesh(base.nodes, base.triangles, base.boundary, {**base.boundary_edges, "all": right[:, ::-1],
+                                                             "part": right[1:], "low": right[:1], "high": right[1:]})
+    common = dict(thermal_conductivity=0.6, volumetric_heat_capacity=4.18e6, prescribed_velocity=(0.0, 0.0),
+                  prescribed_temperature={"left": 300.0}, time=[0.0, 500.0, 1000.0], initial_temperature=300.0,
+                  time_stepping="fixed")
+    return solve_transient_conjugate_heat(mesh, **(common | loads))
+
+
+@pytest.mark.parametrize("name, value", [("inward_heat_flux", 1e3), ("convection", (10.0, 310.0))])
+def test_a_heat_load_given_twice_or_where_it_has_no_effect_is_refused(name, value):
+    """Review: one edge set under two flux tags delivered 2 x 2500 J/m (1e3 W/m^2 over 2.5 mm for 1000 s), two
+    convections on shared edges added, and a flux on an edge of prescribed temperature entered the balance with no
+    effect. The steady engine's checks, shared, refuse them with its messages; temperatures given by dof index take
+    every load, as there."""
+    with pytest.raises(ValueError, match=f"{name}: tags 'right' and 'all' share 2 mesh edges.*applied twice"):
+        strip_with_selections(**{name: {"right": value, "all": value}})
+    with pytest.raises(ValueError, match=f"{name}: tags 'right' and 'part' share 1 mesh edge,.*applied twice"):
+        strip_with_selections(**{name: {"right": value, "part": value}})
+    with pytest.raises(ValueError, match=f"{name} tag 'part' and prescribed_temperature tag 'right' share 1 mesh "
+                                         "edge.*no effect"):
+        strip_with_selections(prescribed_temperature={"left": 300.0, "right": 300.0}, **{name: {"part": value}})
+    halves = strip_with_selections(**{name: {"low": value, "high": value}})
+    whole = strip_with_selections(**{name: {"right": value}})
+    np.testing.assert_allclose(halves.temperature, whole.temperature, rtol=1e-13)
+    flux = strip_with_selections(inward_heat_flux={"right": 1e3})
+    assert flux.outward_prescribed_heat_per_depth == pytest.approx(-2500.0, rel=1e-12)
+    both = strip_with_selections(inward_heat_flux={"right": 1e3}, convection={"right": (10.0, 310.0)})   # they add:
+    raised = strip_with_selections(convection={"right": (10.0, 310.0 + 1e3 / 10.0)})                     # q + h (Ta - T)
+    np.testing.assert_allclose(both.temperature, raised.temperature, rtol=1e-13)
+    by_dof = strip_with_selections(prescribed_temperature={i: 300.0 for i in range(len(whole.temperature[0]))},
+                                   **{name: {"right": value}})
+    assert np.all(by_dof.temperature == 300.0)

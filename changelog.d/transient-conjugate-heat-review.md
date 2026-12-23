@@ -8,6 +8,7 @@
 - `galerkin`: **a defaulted time parameter receives the time.** In transient conjugate heat, `u(x, y, t=0.0)` and `Q(p, t=0.0)` were taken as frozen and evaluated at t = 0. A positional parameter named `t` or `time` after the required ones now receives the time.
 - `galerkin`: **the excursion check of transient conjugate heat errs neither way.** An explicit zero source or zero flux no longer turns the warning off. The data's range now spans the prescribed temperatures and ambients at every stage time, so a wall that oscillates between the output times is no longer taken for an overshoot.
 - `galerkin`: **3D conjugate heat warns when one velocity moves a solid too.** A constant or callable velocity over every region of `solve_conjugate_heat_3d` with `rho_c > 0` carried a solid with the flow without a word. `AdvectedRegionsWarning` now names the regions, as in 2D, and points to a flow result on the fluid's sub-mesh. [3D conjugate heat transfer](docs/packages/galerkin/conjugate_heat3d.md).
+- `galerkin`: **transient conjugate heat refuses a heat load given twice or where it has no effect.** One edge set under two flux tags delivered 5000 J/m instead of 2500, two convections on shared edges added, and a flux on an edge of prescribed temperature entered the heat balance though it moved nothing. The steady engine's checks now apply, with its messages; temperatures given by dof index still take every load. [2D transient conjugate heat transfer](docs/packages/galerkin/transient_conjugate_heat.md#inputs).
 
 ## 한국어
 
@@ -17,3 +18,4 @@
 - `galerkin`: **기본값이 있는 시간 매개변수도 시간을 받습니다.** 과도 공액 열전달에서 `u(x, y, t=0.0)`와 `Q(p, t=0.0)`는 고정된 것으로 보고 t = 0에서 계산했습니다. 이제 필수 매개변수 다음의 `t` 또는 `time`이라는 위치 매개변수는 시간을 받습니다.
 - `galerkin`: **과도 공액 열전달의 벗어남 검사가 어느 쪽으로도 틀리지 않습니다.** 0으로 준 열원이나 열유속은 더 이상 경고를 끄지 않습니다. 자료 범위는 이제 모든 소단계 시각의 지정 온도와 주위 온도를 포함하므로, 출력 시각 사이에서 진동하는 벽을 넘침으로 보지 않습니다.
 - `galerkin`: **3D 공액 열전달이 고체까지 움직이는 속도를 경고합니다.** `solve_conjugate_heat_3d`에서 `rho_c > 0`인 모든 영역에 걸친 상수나 호출 가능 속도는 고체를 말없이 유동에 실어 보냈습니다. 이제 2D와 같이 `AdvectedRegionsWarning`이 그 영역들을 알리고, 유체 부분 메시에서 푼 유동 결과를 권합니다. [3D 공액 열전달](packages/galerkin/conjugate_heat3d.md).
+- `galerkin`: **과도 공액 열전달이 두 번 준 열 하중과 효과가 없는 열 하중을 거부합니다.** 두 열유속 태그 아래 같은 변 집합은 2500 J/m 대신 5000 J/m를 냈고, 변을 공유하는 두 대류는 더해졌으며, 온도를 지정한 변의 열유속은 아무것도 움직이지 않으면서 열수지에 들어갔습니다. 이제 정상 엔진의 검사를 같은 메시지로 적용합니다. 자유도 번호로 준 온도는 여전히 모든 하중을 받습니다. [2D 과도 공액 열전달](packages/galerkin/transient_conjugate_heat.md#입력).
