@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The study option for curved edges (cad_document_v16.md section 17.1, draft): what the editor says of a second-order
 // study with "element_shape": "curved" and the offer beside curved faces with conditions when the study has straight
-// edges, and the study edits Studio makes with the key (set, cleared with the order, kept across a structural kind
-// change, dropped by another kind).
+// edges, and the study edits Studio makes with the key (set, cleared with the order, refused beside order 1, kept across a
+// structural kind change, dropped by another kind).
 const test=require('node:test'),assert=require('node:assert/strict');
 const path=require('node:path'),fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
@@ -45,8 +45,10 @@ test('editStudy sets and clears element_shape, keeps it across a structural kind
  assert.deepEqual(P.editStudy(curved,'study15',{kind:'thermo_structural',reference_kelvin:293.15}).studies[0],
   {id:'study15',name:'Plate',kind:'thermo_structural',reference_kelvin:293.15,element_order:2,element_shape:'curved'});
  assert.deepEqual(P.editStudy(curved,'study15',{element_order:1,element_shape:null}).studies[0],{id:'study15',name:'Plate',kind:'structural'});
- assert.throws(()=>P.editStudy(curved,'study15',{element_order:1}),e=>e.code==='CAD_SCHEMA'&&e.path==='/studies/0/element_shape',
-  'the order alone leaves a key the reader refuses: Studio clears both');
+ assert.deepEqual(P.editStudy(curved,'study15',{element_order:1}).studies[0],{id:'study15',name:'Plate',kind:'structural'},
+  'the order alone clears the key (version 16 section 15.1)');
+ assert.throws(()=>P.editStudy(curved,'study15',{element_order:1,element_shape:'curved'}),e=>e.code==='CAD_SCHEMA'&&e.path==='/studies/0/element_shape',
+  'the key given beside an order other than 2 is refused');
  assert.deepEqual(P.editStudy(curved,'study15',{kind:'electric'}).studies[0],{id:'study15',name:'Plate',kind:'electric'});
  assert.deepEqual(P.editStudy(curved,'study15',{element_shape:null}).studies[0],{id:'study15',name:'Plate',kind:'structural',element_order:2});
 });
