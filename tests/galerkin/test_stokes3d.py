@@ -21,6 +21,7 @@ from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.stokes3d import MAX_UNKNOWNS, Stokes3DResult, _duffy, solve_stokes_3d
 from galerkin import _stokes3d_adapter as adapter
+from process_memory import child_env
 
 PI = np.pi
 TERMS = np.arange(1, 20002, 2)                      # n = 1, 3, ..., 20001 (10,001 terms), fixed before results
@@ -336,15 +337,12 @@ def solve_manufactured(n, regions):
 _LARGEST_CHILD = r"""
 import json, time
 import test_stokes3d as cases
-try:
-    import resource
-except ImportError:  # Windows: the errors are judged there too, the peak memory is not measured
-    resource = None
+from process_memory import peak_rss_bytes
 start = time.perf_counter()
 mesh, result, exact = cases.solve_manufactured(16, False)
 largest = {"unknowns": 3*result.mesh.num_nodes + result.mesh.linear_mesh.num_nodes,
            "seconds": time.perf_counter() - start,
-           "peak_rss_mb": resource and resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024}
+           "peak_rss_mb": peak_rss_bytes()/2**20}
 (eu, eg, ep), (nu, ng, np_) = cases.errors(result, *exact)
 print(json.dumps({**largest, "locked": cases.locked_tetrahedra(mesh, cases.MANUFACTURED_WALLS),
                   "errors": [eu/nu, eg/ng, ep/np_]}))
@@ -357,9 +355,9 @@ def largest_manufactured():
 
     Read-only numbers, no arrays. "seconds" and "peak_rss_mb" are the child's, read right after its solve and
     before the error norms, so no other test's memory is in them. A failed child raises and is not cached."""
-    path = os.pathsep.join([str(Path(__file__).parent), os.environ.get("PYTHONPATH", "")])
-    done = subprocess.run([sys.executable, "-c", _LARGEST_CHILD], capture_output=True, text=True,
-                          env=dict(os.environ, PYTHONPATH=path))
+    env = child_env()                                                      # process_memory's folder
+    env["PYTHONPATH"] = os.pathsep.join([str(Path(__file__).parent), env["PYTHONPATH"]])
+    done = subprocess.run([sys.executable, "-c", _LARGEST_CHILD], capture_output=True, text=True, env=env)
     assert done.returncode == 0, done.stderr[-4000:]
     row = json.loads(done.stdout.strip().splitlines()[-1])
     return MappingProxyType({**row, "errors": tuple(np.float64(value) for value in row["errors"])})
