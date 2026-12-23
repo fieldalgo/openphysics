@@ -595,6 +595,26 @@ def _reduced(layers, matrix_failed, ended, matrix, fiber):
                  for p, a, b in zip(layers, matrix_failed, ended))
 
 
+def _hashin_families(k, fixed, scaled, family, matrix_failed, r, mode):
+    """Hashin's reserve factor and mode of a ply's matrix (0) or fibre (1) family for the discount decision.
+
+    Fibre tension holds the full (s12/S)^2 from s11 = 0 on, so a ply in shear would lose its fibres, or not, by the
+    sign of a rounding error in s11. Where shear is the larger term it is the matrix that fails there; the fibres
+    then break at |s11| = X. The shear strength is the matrix's, so once that has failed it no longer counts."""
+    fibers = _evaluate("maximum_stress", k, fixed, scaled, (False, True))[1:]
+    if matrix_failed:
+        return fibers
+    tension = _surfaces("hashin", k)[0]
+    root = _smallest_root(tension[1], tension[2], fixed, scaled, True)
+    at = fixed + np.where(np.isfinite(root), root, 0.0)[..., None] * scaled
+    sheared = np.isfinite(root) & (np.abs(at[..., 0]) / float(k.longitudinal_tensile_strength)
+                                   < np.abs(at[..., 2]) / float(k.in_plane_shear_strength))
+    if family == 1:
+        return np.where(sheared, fibers[0], r), np.where(sheared, fibers[1], mode)
+    sooner = sheared & (root < r)
+    return np.where(sooner, root, r), np.where(sooner, np.where(at[..., 1] >= 0, 2, 3), mode)
+
+
 def _open_families(criterion, strengths, s, matrix_failed, ended):
     """Reserve factor and mode index (..., plies, 2) of each ply's matrix and fibre family, inf where it has failed.
 
@@ -609,8 +629,10 @@ def _open_families(criterion, strengths, s, matrix_failed, ended):
             if not named and family == 1 and not matrix_failed[i]:
                 continue                                           # one surface: family 0 stands for both
             check = (family == 0, family == 1) if named or matrix_failed[i] else (True, True)
-            _, r, mode = _evaluate(criterion, k, s.thermal_stress[..., i, :, :], s.mechanical_stress[..., i, :, :],
-                                   check)
+            fixed, scaled = s.thermal_stress[..., i, :, :], s.mechanical_stress[..., i, :, :]
+            _, r, mode = _evaluate(criterion, k, fixed, scaled, check)
+            if criterion == "hashin":
+                r, mode = _hashin_families(k, fixed, scaled, family, bool(matrix_failed[i]), r, mode)
             j = np.argmin(r, axis=-1)[..., None]
             factor[..., i, family] = np.take_along_axis(r, j, -1)[..., 0]
             number[..., i, family] = np.take_along_axis(mode, j, -1)[..., 0]
