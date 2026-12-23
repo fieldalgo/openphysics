@@ -101,6 +101,9 @@ def test_d2_input_impedance():
         off = abs(-(p[j] / v[j]) / expected - 1)                         # positive v_n leaves the gas
         print(f, off)
         assert off <= 2e-2
+        row = result.summary()["frequencies"][j]["boundaries"]["left"]
+        assert row["specific_acoustic_impedance_into_gas"]["re"] > 0 > row["specific_acoustic_impedance"]["re"]
+        assert row["specific_acoustic_impedance_into_gas"]["im"] == pytest.approx((-p[j] / v[j]).imag)
 
 
 def test_d2b_wavenumber_from_two_lengths():
@@ -130,17 +133,21 @@ def test_d3_viscous_and_thermal_loss():
 # ---- D4 the squeezed gap ------------------------------------------------------------------------------------
 
 def test_d4_gap_pressure():
+    """The closed form's V is the floor's velocity into the gas: V = -v_n of the document. Gate 1e-2 since the review
+    (3e-2 as first registered)."""
     result, gap, radius = solved("thermoviscous_microphone_gap"), 2e-6, 1e-4
+    inward = -float(result.doc.si["physics"]["sound"]["outward_normal_velocity"]["bottom"].real)
+    assert inward == 1e-3
     p, _v = result.boundary_means()["bottom"]
     for j, f in enumerate(result.frequency):
         air = AIR.at(frequency=f)
         k, _zc = low_reduced_frequency("slit", gap / 2, air)
         b = np.sqrt(1j * air.omega * air.rho / air.eta) * gap / 2
         density = air.rho / (1 - np.tan(b) / b)
-        expected = (1j * air.omega * density * 1e-3 / (gap * k ** 2)
+        expected = (1j * air.omega * density * inward / (gap * k ** 2)
                     * (1 - 2 * jv(1, k * radius) / (k * radius * jv(0, k * radius))))
         print(f, abs(p[j] / expected - 1))
-        assert abs(p[j] / expected - 1) <= 3e-2
+        assert abs(p[j] / expected - 1) <= 1e-2
 
 
 # ---- D7, D8, D9 --------------------------------------------------------------------------------------------
@@ -159,6 +166,18 @@ def test_d8_lossless_transmission(model):
     assert np.all(np.abs(coefficient - 1) <= 1e-3) and np.all(np.abs(loss) <= 1e-2)
     k = 2 * np.pi * 1e4 / 343.2
     assert np.all(np.abs(ratio / np.exp(1j * k * 5e-3) - 1) <= 1e-3)
+
+
+@pytest.mark.parametrize("model", kind.WALL_MODELS)
+def test_d8_a_reflecting_end(model):
+    """Z = 2 rho c at the end of a lossless duct: R = 1/3, so 8/9 of the arriving power goes in, and a warning."""
+    tree = coarse(slit(5, "826.63 Pa s/m", wall_model=model, slip_walls=["bottom", "top"], frequency="10 kHz"))
+    doc = Document.from_dict(tree)
+    _ratio, coefficient, _loss = run(doc, verbose=False).transmission()
+    print(model, coefficient * 9 / 8 - 1)
+    assert abs(coefficient[0] - 8 / 9) <= 1e-3
+    assert [d.path for d in doc.diagnostics if d.code == "W-TRANSMISSION-END"] == [f"{S}.transmission.to"]
+    assert "W-TRANSMISSION-END" not in codes(solved("thermoviscous_slit").doc)
 
 
 def test_d9_units_and_scaling():

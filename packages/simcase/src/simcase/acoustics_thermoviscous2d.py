@@ -51,6 +51,8 @@ MAXIMUM_SAVED_VALUES = 40_000_000
 LEAST_CLEARANCE = 3.0
 #: 1 + alpha^2 c^2 T0/cp above this with alpha = 1/T0 is no gas (the engine's limit)
 LARGEST_GAS_RATIO = 1.70
+#: relative difference from rho c of the impedance at ``transmission.to`` above which the loss is not the usual one
+ANECHOIC_TOLERANCE = 1e-2
 _WALL = "simcase:no-slip walls"             # a scratch tag of the corner split; never saved
 
 
@@ -216,6 +218,12 @@ def _check_boundaries(doc, h, p, path, name):
             if owner.get(ends[end]) not in keys:
                 at = f"{path}.transmission.{end}"
                 _refuse(f"{at}: {ends[end]!r} has to carry {what} ({' or '.join(keys)})", at)
+        gas = _gas(doc)
+        zc, z = gas["mass_density"] * gas["speed_of_sound"], _real(p["specific_acoustic_impedance"][ends["to"]])
+        if abs(z / zc - 1) > ANECHOIC_TOLERANCE:
+            _note(doc, "W-TRANSMISSION-END", f"{path}.transmission.to",
+                  f"the impedance at {ends['to']!r}, {z:.6g} Pa s/m, is not the gas's rho c, {zc:.6g} Pa s/m: that end reflects, so "
+                  "transmission_loss is not the usual quantity, which has an anechoic end")
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
     for side in [*(s for s in exterior_sides(h)[1] if s != axis), *tags]:
@@ -545,7 +553,9 @@ class ThermoviscousRunResult:
             row["boundaries"] = {tag: {
                 "mean_acoustic_pressure": cv(mp[j], "acoustic_pressure"),
                 "mean_outward_normal_velocity": cv(mv[j], "outward_normal_velocity"),
-                "specific_acoustic_impedance": (cv(mp[j] / mv[j], "specific_acoustic_impedance") if mv[j] != 0 else None)}
+                "specific_acoustic_impedance": (cv(mp[j] / mv[j], "specific_acoustic_impedance") if mv[j] != 0 else None),
+                "specific_acoustic_impedance_into_gas": (cv(-mp[j] / mv[j], "specific_acoustic_impedance") if mv[j] != 0
+                                                         else None)}
                 for tag, (mp, mv) in means.items()}
             if sent is not None:
                 row["pressure_transfer_ratio"] = cv(sent[0][j], "pressure_transfer_ratio")
@@ -571,6 +581,9 @@ class ThermoviscousRunResult:
                         "boundary_tags": sorted(self.mesh.boundary_edges)},
                "conditions": {**{key: {t: vo(_real(v), key) for t, v in p[key].items()} for key in CONDITIONS
                                  if p.get(key)}, **{key: list(p[key]) for key in WALL_LISTS if p.get(key)}},
+               "impedance_sign": ("specific_acoustic_impedance is mean p over mean v_n with v_n out of the gas, as in the input; "
+                                  "specific_acoustic_impedance_into_gas, its negative, is the one seen looking into the gas "
+                                  "from a drive"),
                "engine_warnings": [{"frequency": vo(f, "frequency"), "message": m} for f, m in self.engine_warnings],
                "frequencies": rows, "save_fields": doc.si["results"]["save_fields"]}
         if p.get("transmission"):
