@@ -19,7 +19,10 @@ with ``default_reason`` and ``default_if`` (a sibling key that must be present),
 and ``message`` (a refused key), ``nullable``, ``model_message`` (a quantity slot that refuses a
 model object by name), ``model_types`` (with ``model_message``: a slot whose ``MODEL`` form only
 documents with a physics entry of one of these types may use; any other document's model is
-refused by name, before its keys are read). ``physics_kind`` marks an entry a physics
+refused by name, before its keys are read), ``read_types`` with ``unread_message`` (a material key only
+documents of these types may give), ``domain_hint`` (words added to an ``E-DOMAIN`` refusal) and
+``array_keys`` ({key: quantity}: quantity strings beside a tagged array's ``unit`` and ``values``, resolved
+as siblings of the array). ``physics_kind`` marks an entry a physics
 kind brings (``PhysicsKind.slots``); it applies to that kind's documents only. A kind entry
 of kind ``override`` changes ``default``, ``required`` and the material policy fields
 (``reads``, ``library``) of the shared slot with the same pattern, for that kind.
@@ -103,6 +106,8 @@ MATERIAL_PROPERTIES = {
     "specific_heat_capacity": LENGTH, "shear_modulus": LENGTH,
     "permeability": ("QS", "AV", "TA"), "storage_coefficient": LENGTH, "biot_coefficient": ("BD", "AV"),
     "fluid_mass_density": LENGTH,
+    "diffusion_coefficient": LENGTH, "saturated_moisture_concentration": LENGTH,
+    "hygroscopic_expansion_coefficient": LENGTH,
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -148,6 +153,18 @@ MATERIAL_READERS["remanent_flux_density"] = {
     "read_types": MAGNETIC_MATERIAL_TYPES,
     "unread_message": "remanent_flux_density (a linear permanent magnet) is read by em.magnetostatics3d only; give the "
                       "property the physics reads"}
+#: the moisture types (``simcase.moisture3d``) and the material keys each reads
+MOISTURE_TYPES = {"diffusion_coefficient": ["moisture.transient3d", "mechanics.hygrothermal3d"],
+                  "saturated_moisture_concentration": ["moisture.transient3d", "mechanics.hygrothermal3d"],
+                  "hygroscopic_expansion_coefficient": ["moisture.transient3d", "mechanics.hygrothermal3d"],
+                  "impermeable": ["moisture.transient3d", "mechanics.hygrothermal3d"]}
+MATERIAL_READERS.update({
+    name: {"read_types": types,
+           "unread_message": f"{name} is a moisture property read by {' and '.join(types)} only; give the property the "
+                             "physics reads"}
+    for name, types in MOISTURE_TYPES.items()})
+MATERIAL_READERS["diffusion_coefficient"]["domain_hint"] = ("A material that takes up no moisture gives "
+                                                            "impermeable: true")
 #: the types of a material's ``bh_model`` (a nonlinear B-H curve)
 BH_MODEL_TYPES = ("frohlich", "table")
 
@@ -327,6 +344,7 @@ def _materials() -> list[dict]:
     out += [_q(f"{m}.{name}", name, forms, kind="material_property", **MATERIAL_MODELS.get(name, {}),
                **MATERIAL_ARRAYS.get(name, {}), **MATERIAL_READERS.get(name, {}))
             for name, forms in MATERIAL_PROPERTIES.items()]
+    out.append(_leaf(f"{m}.impermeable", "bool", **MATERIAL_READERS["impermeable"]))
     out += [_refused(f"{m}.{name}", "E-CONTRACT", f"{name} is a registry property that this release does not read; "
                                                   "give the property the physics reads") for name in NOT_READ_PROPERTIES]
     out += [_leaf(f"{n}.model", "enum", values=["sellmeier"], required=True,
@@ -349,7 +367,8 @@ def _materials() -> list[dict]:
 
 
 #: the physics types that read a material's ``orthotropic`` record: the plies of plates and shells, and 3D solids
-ORTHOTROPIC_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.elasticity3d", "mechanics.thermoelastic3d"]
+ORTHOTROPIC_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.elasticity3d", "mechanics.thermoelastic3d",
+                     "mechanics.hygrothermal3d"]
 
 
 def orthotropic_slots(m: str) -> list[dict]:
@@ -357,8 +376,8 @@ def orthotropic_slots(m: str) -> list[dict]:
     gives [E1, E2], nu12, [G12, G13, G23] and optional [alpha1, alpha2]; a 3D solid gives three values of each
     (nu12, nu13, nu23 for Poisson's ratio). The kind checks the counts."""
     return [_obj(m, read_types=ORTHOTROPIC_TYPES,
-                 unread_message="orthotropic is read by mechanics.plate2d, mechanics.shell3d, mechanics.elasticity3d "
-                                "and mechanics.thermoelastic3d only; give the properties the physics reads"),
+                 unread_message="orthotropic is read by mechanics.plate2d, mechanics.shell3d, mechanics.elasticity3d, "
+                                "mechanics.thermoelastic3d and mechanics.hygrothermal3d only; give the properties the physics reads"),
             _q(f"{m}.youngs_modulus", "youngs_modulus", ("SL",), required=True),
             _q(f"{m}.poisson_ratio", "orthotropic_poisson_ratio", ("BD", "SL"), required=True),
             _q(f"{m}.shear_modulus", "shear_modulus", ("SL",), required=True),
