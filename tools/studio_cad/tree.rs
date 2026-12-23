@@ -108,6 +108,12 @@ fn rotation(m: &M4) -> Option<Value> {
     Some(json!({"axis": axis, "angle": angle}))
 }
 
+/// The determinant of `m` and the lengths of its three columns, each to 1e-12: the listing's `determinant` and `scale`,
+/// and the params of an unplaced import's `placement` refusal, so the two give the same numbers.
+pub fn shape(m: &M4) -> (f64, Vec<f64>) {
+    (to_12(determinant(m)), (0..3).map(|k| to_12(norm([m[k][0], m[k][1], m[k][2]]))).collect())
+}
+
 /// How far a rigid placement's rotation may be from orthonormal (each entry of RᵀR − I) and its determinant from 1: the
 /// kernel's own test of a rigid motion (`placement::Rigid::of_matrix`), so the listing and the import agree.
 const ORTHONORMAL: f64 = 1e-9;
@@ -171,8 +177,9 @@ fn placement(m: &M4) -> Value {
 /// child positions `solids` gives it (`step::placements`) and the placement composed from the root to it; nodes that
 /// hold none are kept only through the placements they compose. A node's product is its own solids' items, in reader
 /// order: two nodes are one product when their items are the same. A solid outside every product is in no occurrence.
-/// An occurrence whose composed transform is not rigid has `placement` null.
 pub fn tree(imp: &kernel::StepImport, text: &str) -> Value {
+    // The kernel's StepImport keeps no entity list to ask, and parsing the text again for it would cost a second
+    // read: the words are looked for in the text, so a comment or a quoted name holding them gives a tree of roots.
     if !text.contains("NEXT_ASSEMBLY_USAGE_OCCURRENCE") {
         return Value::Null;
     }
@@ -201,15 +208,14 @@ pub fn tree(imp: &kernel::StepImport, text: &str) -> Value {
                     }
                 };
                 let name = w.imp.bodies[own[0]].instance.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| node.name.clone());
-                let det = determinant(&placed);
-                let scale: Vec<f64> = (0..3).map(|k| to_12(norm([placed[k][0], placed[k][1], placed[k][2]]))).collect();
+                let (det, scale) = shape(&placed);
                 w.occurrences.push(json!({
                     "occurrence": path.clone(),
                     "product": product,
                     "root": path.len() == 1,
                     "name": name,
                     "placement": placement(&placed),
-                    "determinant": to_12(det),
+                    "determinant": det,
                     "scale": scale,
                 }));
             }
