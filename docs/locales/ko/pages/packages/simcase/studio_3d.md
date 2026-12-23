@@ -1090,7 +1090,8 @@ HS1–HS11 기준은 구현 전인 2026-12-23에 정했고 Linux, Python 3.12에
 
 3D 실행은 `mechanics.rotating_modes3d`([도는 구성 요소의 진동](mechanics_rotating_modes3d.md))도 받습니다. **File › Open**으로
 문서를 엽니다. 화면에서 회전수, 회전축과 축 위의 한 점, 모드와 임계 회전수의 개수, 모드 모양을 볼 회전수, 정적 변형의 방식,
-`axisymmetric_rotor`, 지지, 재료를 고칩니다. 정적 하중과 `prestress_supports`는 파일에 적힌 대로 보이며 파일에서 고칩니다.
+`axisymmetric_rotor`, 지지, 재료를 고칩니다. 정적 하중과 `prestress_supports`,
+성분별 지지(`prescribed_displacement`, `prestress_displacement`)는 파일에 적힌 대로 보이며 파일에서 고칩니다.
 
 - **두 좌표계.** 진동수는 먼저 물체와 함께 도는 좌표계의 값으로 보입니다. **정지 좌표계**는 문서가 `axisymmetric_rotor`를
   밝힌 때만 고를 수 있습니다. 거기서 값이 하나로 정해지는 모드만 보이고, 그리지 않은 점의 개수를 적습니다.

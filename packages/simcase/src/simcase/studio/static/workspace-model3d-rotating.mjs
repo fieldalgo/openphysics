@@ -25,9 +25,9 @@ export const STRINGS=Object.freeze({
   what:'The natural frequencies of a component that spins at each given speed, its critical speeds and its mode shapes at one speed (mechanics.rotating_modes3d). The supports turn with the body.',
   speeds_key:'Rotation speeds',axis:'Rotation axis (direction)',point:'A point on the axis',mode_count:'Mode count',critical_count:'Critical speeds to find',
   shape_speed:'Speed of the mode shapes',static_form:'Static deformation',small:'small',large:'large',axisymmetric:'Axisymmetric rotor',
-  element_order:'Element order',support:'Support',static_support:'Support of the static solve',load:'Static load',materials:'Materials',
+  element_order:'Element order',support:'Support',static_support:'Support of the static solve',component_support:'Support by component',static_component:'Support by component of the static solve',load:'Static load',materials:'Materials',
   fixed:'fixed',roller:'roller',yes:'declared',no:'not declared',none_asked:'none',not_saved:'not saved',
-  read_only:'Static loads and prestress_supports are kept as the file has them; edit them there.',
+  read_only:'These are kept as the file has them; edit them there.',
   speeds_hint:'a list with one unit, such as 0, 1000, 2000 rpm (rpm, deg/s or rad/s)',point_hint:'x, y, z with units, such as 5 mm, 5 mm, 0 mm',
   empty_none:'empty: none',form_hint:'large for a body that its spin bends, such as a blade inclined to the axis',
   axisymmetric_hint:'The body and its supports are axisymmetric about the axis, or equally stiff across it. The stationary frame is then shown too.',
@@ -61,9 +61,9 @@ export const STRINGS=Object.freeze({
   what:'준 회전수마다 도는 구성 요소의 고유진동수, 임계 회전수, 한 회전수에서의 모드 모양을 구합니다(mechanics.rotating_modes3d). 지지는 물체와 함께 돕니다.',
   speeds_key:'회전수',axis:'회전축(방향)',point:'축 위의 한 점',mode_count:'모드 개수',critical_count:'구할 임계 회전수 개수',
   shape_speed:'모드 모양을 볼 회전수',static_form:'정적 변형',small:'작음(small)',large:'큼(large)',axisymmetric:'축대칭 회전체',
-  element_order:'요소 차수',support:'지지',static_support:'정적 풀이의 지지',load:'정적 하중',materials:'재료',
+  element_order:'요소 차수',support:'지지',static_support:'정적 풀이의 지지',component_support:'성분별 지지',static_component:'정적 풀이의 성분별 지지',load:'정적 하중',materials:'재료',
   fixed:'고정',roller:'롤러',yes:'밝힘',no:'밝히지 않음',none_asked:'없음',not_saved:'저장하지 않음',
-  read_only:'정적 하중과 prestress_supports는 파일에 적힌 대로 둡니다. 파일에서 고치세요.',
+  read_only:'파일에 적힌 대로 둡니다. 파일에서 고치세요.',
   speeds_hint:'단위 하나를 붙인 목록, 예: 0, 1000, 2000 rpm (rpm, deg/s, rad/s)',point_hint:'단위를 붙인 x, y, z, 예: 5 mm, 5 mm, 0 mm',
   empty_none:'비우면 없음',form_hint:'축과 비스듬한 날개처럼 도는 힘에 휘는 물체는 큼(large)',
   axisymmetric_hint:'물체와 지지가 축에 대해 축대칭이거나, 축에 수직인 두 방향의 강성이 같습니다. 밝히면 정지 좌표계도 볼 수 있습니다.',
@@ -181,28 +181,37 @@ export function setValue(doc,key,raw){
 
 // ---- the model tree ---------------------------------------------------------------------------------
 
+/** The keys of the entry that the page shows and does not edit. */
+export const KEPT=Object.freeze(['prescribed_displacement','prestress_supports','prestress_displacement','traction','gauge_pressure','body_force_density']);
+/** The components held at zero on each boundary, [boundary, 'y, z'], of prescribed_displacement or prestress_displacement. */
+export const heldRows=held=>Object.entries(isObject(held)?held:{}).map(([b,c])=>[b,Object.keys(isObject(c)?c:{}).join(', ')]);
 const ROW_OF=Object.freeze({angular_velocity:'speeds',rotation_axis:'axis',position:'point',mode_shape_speed:'shape_speed',static_deformation:'static',axisymmetric_rotor:'axisymmetric'});
 /** The rows the engine's refusal marks (the keys of rotatingRows). */
 export function markedRotatingRows(path){
  const marks=new Set();
  let m=/^physics\.[^.]+\.(supports|prestress_supports|traction|gauge_pressure)\.(.+?)(?:\[\d+\]|\.values.*|\.unit)?$/.exec(path);
  if(m)marks.add(`wave:${({supports:'support',prestress_supports:'static_support'})[m[1]]??'load'}:${m[2]}`);
+ m=/^physics\.[^.]+\.(prescribed_displacement|prestress_displacement)\.(.+?)(?:\.[xyz])?$/.exec(path);
+ if(m)marks.add(`wave:${m[1]==='prescribed_displacement'?'component_support':'static_component'}:${m[2]}`);
  m=/^physics\.[^.]+\.([a-z_]+)/.exec(path);
  if(m&&ROW_OF[m[1]])marks.add(`wave:${ROW_OF[m[1]]}`);
  if(m&&COUNTS.includes(m[1]))marks.add(`wave:${m[1]}`);
  if(m&&m[1]==='body_force_density')marks.add('wave:load:body');
- if(/^physics\.[^.]+(\.(supports|prestress_supports))?$/.test(path))marks.add('wave');
+ if(/^physics\.[^.]+(\.(supports|prestress_supports|prescribed_displacement|prestress_displacement))?$/.test(path))marks.add('wave');
  if(/^materials/.test(path))marks.add('wave:material');
  return marks;
 }
 /** The tree rows of the document; row(key,label,level,note,problem) adds one. */
 export function rotatingRows(doc,e,row){
- row('wave',W.kind,2,Object.keys(e.supports||{}).length?'':'not set: add a support',!Object.keys(e.supports||{}).length);
+ const held=Object.keys({...e.supports,...e.prescribed_displacement}).length;
+ row('wave',W.kind,2,held?'':'not set: add a support',!held);
  row('wave:speeds',W.speeds_key,3,speedsWords(e.angular_velocity)||'—',e.angular_velocity===undefined);
  row('wave:axis',W.axis,3,`(${componentsOf(e.rotation_axis).join(', ')})`,e.rotation_axis===undefined);
  row('wave:point',W.point,3,componentsOf(e.position).join(', ')||'—',e.position===undefined);
  for(const [b,v] of Object.entries(e.supports||{}))row(`wave:support:${b}`,W.support,3,`${b} · ${W[v]??v}`);
+ for(const [b,c] of heldRows(e.prescribed_displacement))row(`wave:component_support:${b}`,W.component_support,3,`${b} · ${c}`);
  for(const [b,v] of Object.entries(e.prestress_supports||{}))row(`wave:static_support:${b}`,W.static_support,3,`${b} · ${W[v]??v}`);
+ for(const [b,c] of heldRows(e.prestress_displacement))row(`wave:static_component:${b}`,W.static_component,3,`${b} · ${c}`);
  for(const key of ['traction','gauge_pressure'])for(const [b,v] of Object.entries(e[key]||{}))row(`wave:load:${b}`,W.load,3,`${key} ${b} · ${key==='traction'?`(${componentsOf(v).join(', ')})`:v}`);
  if(e.body_force_density)row('wave:load:body',W.load,3,`body_force_density (${componentsOf(e.body_force_density).join(', ')})`);
  row('wave:mode_count',W.mode_count,3,String(e.mode_count??'—'),e.mode_count===undefined);
