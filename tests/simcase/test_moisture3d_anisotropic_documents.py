@@ -59,6 +59,7 @@ def test_the_summary_names_the_axes_and_the_reader_the_defaults():
     summary = run(doc, verbose=False).summary()
     assert set(summary["material_axes"]) == {"board", "mould"} and "von_mises_note" not in summary
     np.testing.assert_allclose(summary["material_axes"]["board"]["axis_1"]["values"], TURN[:, 0], atol=1e-12)
+    assert summary["materials"]["board"]["diffusion_coefficient"] == {"unit": "m^2/s", "values": list(VALUES)}
     assert "material_axes" not in solve(package(DIFFUSION)).summary()
     summary = solve(laminate(mould=True)).summary()              # the orthotropic board, and the mould of three values
     assert set(summary["material_axes"]) == {"board", "mould"} and "orthotropic" in summary["von_mises_note"]
