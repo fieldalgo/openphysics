@@ -12,7 +12,8 @@ import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {cadText,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
-import {ELEMENT_MEANS,recordMemoryStopText,recordOrderText,recordSolverText} from './workspace-cad-element-order.mjs';
+import {ELEMENT_MEANS,NODAL_MEANS,recordMemoryStopText,recordOrderText,recordShapeText,recordSolverText,straightFaceText,straightFacesWarning} from './workspace-cad-element-order.mjs';
+import {cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT,HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 
 export const STRUCTURAL_RECORD='cad-structural-v2';
@@ -207,7 +208,7 @@ const rangeText=(lo,hi,unit)=>unit==='Pa'?`${stressText(lo.value)} — ${stressT
  * Mount the results of one structural record in `host`. state keeps, per record run ID, the map shown
  * and the deformation scale the user gave (state.map, state.scale). word(en, ko) gives the page's language.
  */
-export function mountStructureResults(host,record,state,{word,render=()=>{},title='',stale=null}){
+export function mountStructureResults(host,record,state,{word,render=()=>{},title='',stale=null,onFaces=null}){
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const table=(caption,head,rows)=>{const t=el('table',{},el('caption',{},caption));t.append(el('tr',{},...head.map(h=>el('th',{},h))));
   for(const r of rows)t.append(el('tr',{},...r.map(c=>el('td',{translate:false},c))));return t;};
@@ -217,6 +218,25 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  // version 16 section 15.5: a run at second order says so
  const order=recordOrderText(record);
  if(order){const p=el('p',{className:'cad-structure-order'});cadText(p,order);box.append(p);}
+ // version 16 section 17: a curved run says how it placed its nodes, and names the faces left with straight edges; a
+ // face is shown in the model by its button, a contact area (~a|b) is named by its two bodies
+ const shape=recordShapeText(record);
+ if(shape){const p=el('p',{className:'cad-structure-shape'});cadText(p,shape);box.append(p);}
+ const warning=straightFacesWarning(record);
+ if(warning){
+  const div=el('div',{className:'cad-structure-straight',role:'note'}),p=el('p',{});cadText(p,warning);div.append(p);
+  const label=f=>f.startsWith('~')?word(`the contact between ${f.slice(1).split('|').join(' and ')}`,`${f.slice(1).split('|').join('와 ')} 사이의 접촉면`)
+   :cadFaceLabel(f,word,record.document)===f?f:`${f.split('/')[0]} · ${cadFaceLabel(f,word,record.document)}`;
+  const ul=el('ul',{});
+  for(const e of record.mesh.straight_faces){
+   const li=el('li',{dataset:{face:e.face,kept:e.kept,reason:e.reason}}),t=straightFaceText(e,label),span=el('span',{});cadText(span,t);li.append(span);
+   if(onFaces&&!e.face.startsWith('~')&&!e.face.startsWith('?')){
+    const b=el('button',{type:'button',className:'cad-structure-straight-show'},word('Show','보기'));b.onclick=()=>onFaces([e.face]);li.append(' ',b);
+   }
+   ul.append(li);
+  }
+  div.append(ul);box.append(div);
+ }
  // section 15.5: a run whose first solve was stopped at the memory limit says why it was solved again
  const stop=recordMemoryStopText(record);
  if(stop){const p=el('p',{className:'cad-structure-memory-stop'});cadText(p,stop);box.append(p);}
@@ -237,11 +257,18 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
   box.append(p);
  }
  const bodies=bodyRows(record),energy=bodies.some(b=>Number.isFinite(b.strain_energy_j));
- box.append(table(word('Bodies','바디'),[word('Body','바디'),word('Largest displacement','최대 변위'),word('Largest von Mises','최대 폰 미제스'),
+ // version 16 section 17.5: on curved edges each body also has its largest von Mises read at the nodes, and where
+ const nodal=bodies.some(b=>Number.isFinite(b.max_von_mises_nodal_pa));
+ const at=p=>Array.isArray(p)?`(${p.map(x=>g(x)).join(', ')}) mm`:'';
+ box.append(table(word('Bodies','바디'),[word('Body','바디'),word('Largest displacement','최대 변위'),nodal?word('Largest von Mises (element mean)','최대 폰 미제스(요소 평균)'):word('Largest von Mises','최대 폰 미제스'),
+  ...nodal?[word('Largest von Mises read at the nodes','절점에서 읽은 최대 폰 미제스')]:[],
   word('Principal stress range','주응력 범위'),...energy?[word('Strain energy','변형 에너지')]:[]],
-  bodies.map(b=>[b.body,lengthMm(b.max_displacement_mm),stressText(b.max_von_mises_pa),`${stressText(b.min_principal_pa)} — ${stressText(b.max_principal_pa)}`,...energy?[`${g(b.strain_energy_j)} J`]:[]])));
- // section 15.5 (Q15): the stresses listed are element means, at either order
- {const p=el('p',{className:'cad-structure-means'});cadText(p,ELEMENT_MEANS);box.append(p);}
+  bodies.map(b=>[b.body,lengthMm(b.max_displacement_mm),stressText(b.max_von_mises_pa),
+   ...nodal?[Number.isFinite(b.max_von_mises_nodal_pa)?`${stressText(b.max_von_mises_nodal_pa)} ${word('at','위치')} ${at(b.max_von_mises_nodal_at_mm)}`:'—']:[],
+   `${stressText(b.min_principal_pa)} — ${stressText(b.max_principal_pa)}`,...energy?[`${g(b.strain_energy_j)} J`]:[]])));
+ // section 15.5 (Q15): the stresses listed are element means, at either order; on curved edges the nodal value is beside
+ // them, and the colours still come from the means
+ {const p=el('p',{className:'cad-structure-means'});cadText(p,nodal?NODAL_MEANS:ELEMENT_MEANS);box.append(p);}
  const overlaps=overlapRows(record);
  if(overlaps.length){
   const over=overlaps.filter(o=>o.max_overlap_mm>0);
