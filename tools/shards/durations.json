@@ -53,7 +53,7 @@
     "tests/galerkin/test_circuit_rotating_machine.py": 40.0,
     "tests/galerkin/test_circuit_switching.py": 40.0,
     "tests/galerkin/test_cohesive_zone2d.py": 50.3,
-    "tests/galerkin/test_compressible_flow_boundaries.py": 156.3,
+    "tests/galerkin/test_compressible_flow_boundaries.py": 227.1,
     "tests/galerkin/test_conjugate_heat3d_balance.py": 3.3,
     "tests/galerkin/test_conjugate_heat3d_causes.py": 176.5,
     "tests/galerkin/test_conjugate_heat3d_channels.py": 52.1,

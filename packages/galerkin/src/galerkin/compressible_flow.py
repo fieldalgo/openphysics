@@ -197,10 +197,11 @@ class CompressibleFlowPositivityError(ValueError):
     ``quantity`` ("density" or "pressure")."""
 
 
-def _positivity_error(time, step, stage, centroid, quantity):
+def _positivity_error(time, step, stage, centroid, quantity, cause=""):
+    advice = cause or "Lower courant_number or refine the mesh."
     error = CompressibleFlowPositivityError(
         f"{quantity} <= 0 in the cell at ({centroid[0]:.6g}, {centroid[1]:.6g}) m after stage {stage} of step "
-        f"{step} (t = {time:.6g} s); the solve stops instead of clipping. Lower courant_number or refine the mesh.")
+        f"{step} (t = {time:.6g} s); the solve stops instead of clipping. {advice}")
     error.time, error.step, error.stage, error.centroid, error.quantity = time, step, stage, centroid, quantity
     return error
 
@@ -784,6 +785,31 @@ def _field(value, centroids, shape, name):
     return out
 
 
+def _held_shock_edges(geo, w, idx, pb, g):
+    """Edges of a SubsonicOutflow (indices ``idx`` into the boundary edges, pressure pb) next to gas that is still
+    supersonic toward the edge within two cell layers of it, with pb above that gas's normal-shock pressure: a
+    shock driven by pb that the mesh holds at the exit (the final state w (T, 4) of rho, u, v, p)."""
+    neighbours = [set() for _ in range(len(geo.area))]
+    for a, b in zip(geo.f_l, geo.f_r):
+        neighbours[a].add(b)
+        neighbours[b].add(a)
+    rho, u, v, p = w.T
+    c = np.sqrt(g * p / rho)
+    held = 0
+    for e in idx:
+        cell, n = geo.b_cell[e], geo.b_n[e]
+        near = set(neighbours[cell])
+        for k in list(near):
+            near |= neighbours[k]
+        near.discard(cell)
+        for k in near:
+            mach_n = (u[k] * n[0] + v[k] * n[1]) / c[k]
+            if mach_n >= 1.0 and pb > p[k] * (1.0 + 2.0 * g / (g + 1.0) * (mach_n * mach_n - 1.0)):
+                held += 1
+                break
+    return held
+
+
 def _times(end_time, output_times):
     end = _number(end_time, "end_time")
     if output_times is None:
@@ -882,12 +908,27 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     t, step, w2 = 0.0, 0, _stage_two_weight()
     area = geo.area
 
+    def cause():
+        """A SupersonicInflow that the last good state U no longer fits: gas inside its edges that is subsonic
+        toward the domain (a shock or a back pressure has reached the inlet)."""
+        r, uu, vv, pp = _primitive(U, g)
+        for idx, cond, tag in boundary.groups:
+            if isinstance(cond, SupersonicInflow):
+                cells, n = geo.b_cell[idx], geo.b_n[idx]
+                inward = -(uu[cells] * n[:, 0] + vv[cells] * n[:, 1]) / np.sqrt(g * pp[cells] / r[cells])
+                if np.any(inward < 1.0):
+                    return (f"The gas at SupersonicInflow {tag!r} is no longer supersonic toward the domain at "
+                            f"{int(np.sum(inward < 1.0))} of its {len(idx)} edges (a shock or a back pressure has "
+                            "reached the inlet), so the state it fixes no longer fits the flow: use SubsonicInflow "
+                            "there, a lower back pressure or a longer domain.")
+        return ""
+
     def check(V, stage):
         r, uu, vv, pp = _primitive(V, g)
         for name, q in (("density", r), ("pressure", pp)):
             bad = ~(q > 0)
             if bad.any():
-                raise _positivity_error(t, step, stage, tuple(geo.centroid[np.argmax(bad)]), name)
+                raise _positivity_error(t, step, stage, tuple(geo.centroid[np.argmax(bad)]), name, cause())
 
     for target in times[1:]:
         while target - t > 1e-14 * target:
@@ -921,6 +962,15 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             warnings.warn(f"SubsonicOutflow {tag!r}: gas entered through the outflow at {entering} edge-stages (an "
                           "outflow fixes only the pressure there; move the boundary further away or use an inflow "
                           "condition)", RuntimeWarning, stacklevel=2)
+    final = np.stack(_primitive(U, g), axis=1)
+    for idx, cond, tag in boundary.groups:
+        if isinstance(cond, SubsonicOutflow):
+            held = _held_shock_edges(geo, final, idx, cond.pressure, g)
+            if held:
+                warnings.warn(f"SubsonicOutflow {tag!r}: a shock driven by its pressure may be held at the exit by the "
+                              f"mesh (at {held} of its {len(idx)} edges the gas within two cell layers is still "
+                              "supersonic and its normal-shock pressure is below the given one); a finer mesh at the "
+                              "outlet lets it move", RuntimeWarning, stacklevel=2)
     states = np.stack(out)
     rho, u, v, p = _primitive(states, g)
     c = np.sqrt(g * p / rho)
