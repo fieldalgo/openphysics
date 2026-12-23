@@ -10,8 +10,8 @@ export const STRINGS=Object.freeze({
  en:Object.freeze({complete:'Run {n} complete',attention_one:'Run {n} finished — 1 thing to check',attention:'Run {n} finished — {count} things to check',
   running:'Run {n} is running',refused:'Run {n} was refused',cancelled:'Run {n} was cancelled; nothing kept',lost:'Run {n}: the connection to the server was lost',
   title:'Things to check',none:'Nothing to check.'}),
- ko:Object.freeze({complete:'실행 {n} 완료',attention_one:'실행 {n} 끝 — 확인할 것 1개',attention:'실행 {n} 끝 — 확인할 것 {count}개',
-  running:'실행 {n} 진행 중',refused:'실행 {n} 거부됨',cancelled:'실행 {n} 취소됨. 남긴 결과 없음',lost:'실행 {n}: 서버와 연결이 끊김',
+ ko:Object.freeze({complete:'해석 {n} 완료',attention_one:'해석 {n} 끝남 — 확인할 것 1개',attention:'해석 {n} 끝남 — 확인할 것 {count}개',
+  running:'해석 {n} 진행 중',refused:'해석 {n} 거부됨',cancelled:'해석 {n} 취소됨. 남긴 결과 없음',lost:'해석 {n}: 서버와 연결이 끊김',
   title:'확인할 것',none:'확인할 것이 없습니다.'}),
 });
 /** The states a run can be in; only 'complete' is drawn green. */

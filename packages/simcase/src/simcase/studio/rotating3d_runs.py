@@ -7,7 +7,7 @@ modes at the document's ``mode_shape_speed`` (``MODES = True``); without that ke
 every field answer is refused in ``NO_SHAPES``.
 
 - Reading and the check on a kept mesh: the engine's reader and ``simcase.check_rotating_modes3d``, in its words.
-- ``cost_refusal``: Studio's own bound, below the engine's: a run estimated above 5 minutes or 4 GB is refused before the
+- ``mesh_refusal``: Studio's own bound (``solve_limits``), below the engine's: a run estimated above 5 minutes or 4 GB is refused before the
   solve. The command line keeps the engine's bound alone, and the refusal says so.
 - Solving: ``simcase.solve_rotating_modes3d`` in the transient heat run's child (``heat3d_transient.child``), which
   Cancel ends; ``write`` and ``held_from`` are this kind's files. At element order 2 the corner nodes come first, and
@@ -35,7 +35,7 @@ import numpy as np
 import simcase
 from simcase import Document, mesh3d_from_arrays, reader
 
-from . import heat3d_transient, wave3d_common as w
+from . import heat3d_transient, solve_limits, wave3d_common as w
 from .joule3d_runs import triangle_tetrahedra  # noqa: F401  (the same surface triangle -> tetrahedron map)
 
 PHYSICS = "mechanics.rotating_modes3d"
@@ -57,68 +57,45 @@ EXPORTS = ("campbell.csv", "critical_speeds.csv")
 NO_SUCH_EXPORT = "no such export: campbell.csv, critical_speeds.csv, cut.csv, surface.csv or run.json"
 #: the engine's arrays the solve child writes when the result has them
 SHAPES = ("mass_normalized_displacement", "displacement")
-#: a run is refused when its solve is estimated above either (``cost``)
-MAXIMUM_SECONDS, MAXIMUM_BYTES = 300.0, 4e9
-OVER = ("this run would take about {minutes} min and {memory} GB on Studio's server ({nodes:,} {kind}nodes, {solves} "
-        "solves), over its limits of {limit_minutes:.0f} min and {limit_memory:.0f} GB for a spinning component. Use a larger "
-        "mesh.element_size, fewer speeds or fewer modes, or run the document on the command line, which has no such limit: "
-        "python -m simcase run <file> -o <folder>")
+#: peak bytes an entry of the factor's profile (``solve_limits``) of this kind's solves, and without any
+BYTES_PER_ENTRY, BASE_MEMORY = 161.0, 0.2e9
+ADVICE = ", fewer speeds or fewer modes"
 
 read = w.read
 studio_words = w.studio_words
 
 
+def _entry(doc: dict) -> dict:
+    return next(iter(Document.from_dict(copy.deepcopy(doc)).si["physics"].values()))
+
+
+def seconds(entry: dict, rows) -> float:
+    """What the solves of the document's ``entry`` (SI) are estimated to take on a mesh of these profile rows
+    (``solve_limits.rows_of``). The constants are from runs of 1,305 to 24,505 ten-node nodes on one thread (2026-12-23),
+    slender and compact, chosen so that the measured time was at most 1.1 times the estimate; the memory's likewise.
+    docs/packages/simcase/studio_3d.md has numbers."""
+    speeds = entry["angular_velocity"]
+    solves = (len(speeds) if isinstance(speeds, (list, tuple)) else 1) + (entry.get("mode_shape_speed") is not None)
+    large = entry.get("static_deformation") == "large"
+    each = 0.65 * (1 + int(entry["mode_count"]) / 12) + 0.35 * large + 0.35 * ("prestress_supports" in entry)
+    critical = int(entry.get("critical_speed_count") or 0)
+    return (4.5e-8 * float(np.sum(rows ** 2)) * (solves * each + (1 + critical / 15 if critical else 0))
+            + solves * len(rows) * (8e-4 if large else 3e-4))
+
+
+def mesh_refusal(doc: dict, mesh) -> dict | None:
+    """Studio's bounds of the time and the memory on the run's mesh, before the solve child starts."""
+    entry = _entry(doc)
+    over = solve_limits.refusal(getattr(mesh, "mesh", mesh), int(entry["element_order"]), BYTES_PER_ENTRY,
+                                base_memory=BASE_MEMORY, seconds=lambda rows: seconds(entry, rows), advice=ADVICE)
+    return {"message": over, "code": "E-MESH-COUNT", "path": "mesh.element_size"} if over else None
+
+
 def check_on_mesh(doc: dict, mesh, refused) -> None:
     w.check_with(simcase.check_rotating_modes3d, doc, mesh, refused)
-
-
-def envelope(nodes: int, tetrahedra, order: int) -> tuple[int, float, float]:
-    """``(nodes of the solve, sum of p, sum of p^2)`` with p the row lengths of its factor in the engine's ordering
-    (reverse Cuthill-McKee, no other pivoting): the memory grows with the first sum and a factorization's time with the
-    second. At element order 2 a solve has one more node per edge."""
-    from scipy import sparse
-    from scipy.sparse.csgraph import reverse_cuthill_mckee
-    t = np.asarray(tetrahedra, dtype=np.int64)
-    if order == 2:
-        pairs = np.sort(t[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2), axis=1)
-        edges, index = np.unique(pairs[:, 0] * int(nodes) + pairs[:, 1], return_inverse=True)
-        t = np.hstack([t, int(nodes) + index.reshape(-1, 6)])
-        nodes = int(nodes) + len(edges)
-    k = t.shape[1]
-    graph = sparse.coo_matrix((np.ones(t.size * k, dtype=np.int8), (np.repeat(t, k, axis=1).ravel(), np.tile(t, (1, k)).ravel())),
-                              shape=(nodes, nodes)).tocsr()
-    rank = np.argsort(reverse_cuthill_mckee(graph, symmetric_mode=True))
-    graph = graph.tocoo()
-    first = np.arange(nodes)
-    np.minimum.at(first, rank[graph.row], rank[graph.col])
-    length = (np.arange(nodes) - first).astype(float)
-    return int(nodes), float(length.sum()), float((length ** 2).sum())
-
-
-def cost(doc: dict, nodes: int, tetrahedra) -> dict:
-    """``{nodes, solves, seconds, bytes}``: what a run is estimated to take. The constants are from runs of 1,305 to 24,505
-    ten-node nodes on one thread (2026-12-23), slender and compact, chosen so that the measured cost was at most 1.1
-    times the estimate; docs/packages/simcase/studio_3d.md has the numbers."""
-    e = next(iter(Document.from_dict(copy.deepcopy(doc)).si["physics"].values()))
-    n, total, squares = envelope(nodes, tetrahedra, int(e["element_order"]))
-    speeds = e["angular_velocity"]
-    solves = (len(speeds) if isinstance(speeds, (list, tuple)) else 1) + (e.get("mode_shape_speed") is not None)
-    large = e.get("static_deformation") == "large"
-    each = 0.65 * (1 + int(e["mode_count"]) / 12) + 0.35 * large + 0.35 * ("prestress_supports" in e)
-    critical = int(e.get("critical_speed_count") or 0)
-    seconds = 4.5e-8 * squares * (solves * each + (1 + critical / 15 if critical else 0)) + solves * n * (8e-4 if large else 3e-4)
-    return {"nodes": n, "solves": solves + bool(critical), "seconds": seconds, "bytes": 2e8 + 1450 * total}
-
-
-def cost_refusal(doc: dict, kept) -> str | None:
-    """Studio's words for a run estimated over ``MAXIMUM_SECONDS`` or ``MAXIMUM_BYTES``, or None."""
-    c = cost(doc, len(kept.nodes), kept.tetrahedra)
-    if c["seconds"] <= MAXIMUM_SECONDS and c["bytes"] <= MAXIMUM_BYTES:
-        return None
-    order = int(next(iter(doc["physics"].values()))["element_order"])
-    return OVER.format(minutes=f"{max(c['seconds'] / 60, 0.1):.2g}", memory=f"{c['bytes'] / 1e9:.2g}", nodes=c["nodes"],
-                       solves=c["solves"], kind="ten-node " if order == 2 else "",
-                       limit_minutes=MAXIMUM_SECONDS / 60, limit_memory=MAXIMUM_BYTES / 1e9)
+    over = mesh_refusal(doc, mesh)
+    if over:
+        raise refused(400, over.pop("message"), **over)
 
 
 # ----------------------------------------------------------------------------- the child's files

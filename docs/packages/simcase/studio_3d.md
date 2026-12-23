@@ -855,7 +855,7 @@ mode shapes, the form of the static deformation, `axisymmetric_rotor`, the suppo
   page gives the factor it is drawn with. The static displacement is drawn to scale. A run without shapes draws the body
   at rest.
 - **Things to check.** A run with an unstable speed, or with a static state that is out of range or has buckled, ends as
-  *Run 1 finished — 1 thing to check*, not as *complete*, and lists each one. Stability is known at the listed speeds only.
+  *Run 1 finished — 1 thing to check*, not as *complete*, and lists each one, also a warning that the document accepts. Stability is known at the listed speeds only.
 - **Solving.** The run meshes as `thermal.steady3d` does and solves with `simcase.solve_rotating_modes3d` in a process of its
   own, which **Cancel** ends. The numbers equal those of `simcase run` bit for bit.
 - **Studio's own limit.** Once the mesh is made, a run estimated above 5 minutes or 4 GB is refused before the solve. The

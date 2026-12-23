@@ -191,13 +191,15 @@ def _child_kind(doc):
     return run_kinds.for_document(doc).answers or heat3d_transient
 
 
-def _over(doc, kept) -> str | None:
-    """Why a run's kept mesh is too large to solve here, or None: the kind's ``cost_refusal`` of the mesh when it has
-    one, else its ``size_refusal`` of the node count."""
+def _over(doc, kept) -> dict | None:
+    """The refusal of a kind solved in a child on the run's mesh, before that child starts: over the values a run
+    keeps (``size_refusal``) or, where the kind has one, over Studio's bounds of a solve (``mesh_refusal``)."""
     kind = _child_kind(doc)
-    if hasattr(kind, "cost_refusal"):
-        return kind.cost_refusal(doc, kept)
-    return kind.size_refusal(doc, len(kept.nodes))
+    if hasattr(kind, "mesh_refusal"):
+        component = next(iter(doc["geometry"]["components"]))
+        return kind.mesh_refusal(doc, mesh3d_from_arrays(kept.mesh_arrays, copy.deepcopy(doc), component))
+    words = kind.size_refusal(doc, len(kept.nodes))
+    return {"message": words, "code": "E-CONTRACT"} if words else None
 
 
 def _heat(run) -> bool:
@@ -271,7 +273,7 @@ class Heat3DRuns:
             if kept is not None and run_kinds.for_document(doc).child_solve:
                 over = _over(doc, kept)
                 if over:                                           # the mesh is kept: before any process
-                    raise Refused(400, over, code="E-CONTRACT")
+                    raise Refused(400, over.pop("message"), **over)
                 if self.meshes.child_running():                    # its solve child needs the one child slot
                     raise Refused(429, mesh3d_jobs.BUSY)
             if kept is None:
@@ -377,7 +379,7 @@ class Heat3DRuns:
         kept = run.kept
         over = _over(run.doc, kept)
         if over:                                    # after the mesh step, before the solve child
-            self._finish(run, error={"message": over, "code": "E-CONTRACT"})
+            self._finish(run, error=over)
             return
         if not self.meshes.claim_slot(run.id):
             self._finish(run, error={"message": BUSY, "code": None})
@@ -831,7 +833,8 @@ class Heat3DRuns:
         if chosen != "temperature" and name in ("cut.csv", "surface.csv"):
             return self._export_field(run, name, chosen, axis, at)
         if name == "run.json":
-            body = reader.dumps({"values": run.values, "document": run.doc}, ensure_ascii=True, allow_nan=False)
+            out = run_warnings.add({"values": run.values, "document": run.doc}, run_warnings.of(self.done(run_id).result))
+            body = reader.dumps(out, ensure_ascii=True, allow_nan=False)
             return body.encode("utf-8"), "application/json", f"{run.id}.json"
         out = io.StringIO()
         w = csv.writer(out, lineterminator="\n")

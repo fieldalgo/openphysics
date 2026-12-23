@@ -36,12 +36,12 @@ const physicsRows=rows=>rows.slice(rows.findIndex(r=>r.key==='materials')+1,rows
 export const physicsNames=rows=>physicsRows(rows).filter(r=>r.level===2&&r.key!=='mph').map(r=>r.label);
 const BLANK=/^(|—|\(\)|undefined)$/;
 /** What the document still lacks: [{key, label, note, materials}] of the rows without a value. `rows` are those of treeRows with no
- * check, so that a value the server refused is not called missing. */
+ * check, so that a value the server refused is not called missing. A kind may write its rows in the page's language. */
 export function missingRows(rows){
  return physicsRows(rows).flatMap(r=>{
-  const materials=/; not set for ([^;]+?)(?: · |$)/.exec(r.note)?.[1]??null;
+  const of=/; (?:not set for ([^;]+?)|([^;]+?)에 값 없음)(?: · |$)/.exec(r.note),materials=of?of[1]??of[2]:null;
   if(materials)return [{key:r.key,label:r.label,note:null,materials}];
-  if(/^not set/.test(r.note))return [{key:r.key,label:r.label,note:r.note,materials:null}];
+  if(/^(not set|미설정)/.test(r.note))return [{key:r.key,label:r.label,note:r.note,materials:null}];
   return r.problem||(r.level===3&&BLANK.test(String(r.note).trim()))?[{key:r.key,label:r.label,note:null,materials:null}]:[];
  });
 }

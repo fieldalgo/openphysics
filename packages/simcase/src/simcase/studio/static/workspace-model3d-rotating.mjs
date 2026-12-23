@@ -53,7 +53,7 @@ export const STRINGS=Object.freeze({
   shapes_elsewhere:'Mode shapes were saved at {speed} only. Choose that speed to see them.',
   colour:'Colour by',shape_magnitude:'Mode shape |φ| (relative)',static_magnitude:'Static displacement |u|',
   campbell_csv:'Campbell diagram (CSV)',critical_csv:'Critical speeds (CSV)',shape_csv:'Mode shape (CSV)',
-  static_unstable:'The static state has buckled on its own supports ({count} modes).',lowest:'Lowest frequency',
+  accepted:'(accepted in the document: {reason})',static_unstable:'The static state has buckled on its own supports ({count} modes).',lowest:'Lowest frequency',
  }),
  ko:Object.freeze({
   kind:'도는 구성 요소 (3D)',run:'캠벨 선도 · 임계 회전수',study:'해석 1 · 회전수',
@@ -89,7 +89,7 @@ export const STRINGS=Object.freeze({
   shapes_elsewhere:'모드 모양은 {speed}에서만 저장됐습니다. 보려면 그 회전수를 고르세요.',
   colour:'색',shape_magnitude:'모드 모양 |φ|(상대값)',static_magnitude:'정적 변위 |u|',
   campbell_csv:'캠벨 선도 (CSV)',critical_csv:'임계 회전수 (CSV)',shape_csv:'모드 모양 (CSV)',
-  static_unstable:'정적 상태가 그 지지만으로는 이미 좌굴했습니다(모드 {count}개).',lowest:'가장 낮은 진동수',
+  accepted:'(문서에서 받아들임: {reason})',static_unstable:'정적 상태가 그 지지만으로는 이미 좌굴했습니다(모드 {count}개).',lowest:'가장 낮은 진동수',
  }),
 });
 const W=STRINGS.en;
@@ -226,17 +226,18 @@ export const hasShapes=r=>typeof r.surface?.rotating_mode_shapes==='string';
 /** Whether the shapes are those of the chosen speed. */
 export const shapesHere=(r,state)=>r.values.speeds[state.speed]?.angular_velocity===r.values.mode_shape_speed?.value;
 
-/** The things to check before the numbers are used, in the page's language: an unstable speed, and every warning that the
- * document does not accept (the static deformation in this page's words, any other by its code and place). */
+/** The things to check before the numbers are used, in the page's language: an unstable speed, and every warning, also one
+ * that the document accepts: it still says what the result is (the static deformation in this page's words, any other by its code
+ * and place). */
 export function attention(r,language=chosenLanguage()){
  const T=STRINGS[language],v=r.values,out=[];
  if(v.unstable_speeds.length)out.push(fill(T.unstable_item,{speeds:v.unstable_speeds.map(speedText).join(', ')}));
  for(const w of r.warnings||[]){
-  if(w.acknowledged)continue;
+  const say=t=>out.push(w.acknowledged?`${t} ${fill(T.accepted,{reason:w.acknowledged})}`:t);
   const first=v.static_deformation.first_speed_outside_range;
-  if(w.code==='W-LARGE-STATIC-DEFORMATION'&&first&&/\.angular_velocity$/.test(w.path))out.push(fill(v.static_deformation.form==='large'?T.range_large:T.range_small,{speed:speedText(first.value)}));
-  else if(w.code==='W-PRESTRESS-UNSTABLE')out.push(fill(T.static_unstable,{count:Math.max(...v.speeds.map(s=>s.unstable_static_modes))}));
-  else out.push(`${w.code} (${w.path})`);
+  if(w.code==='W-LARGE-STATIC-DEFORMATION'&&first&&/\.angular_velocity$/.test(w.path))say(fill(v.static_deformation.form==='large'?T.range_large:T.range_small,{speed:speedText(first.value)}));
+  else if(w.code==='W-PRESTRESS-UNSTABLE')say(fill(T.static_unstable,{count:Math.max(...v.speeds.map(s=>s.unstable_static_modes))}));
+  else say(`${w.code} (${w.path})`);
  }
  return out;
 }

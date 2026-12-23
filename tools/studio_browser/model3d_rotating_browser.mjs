@@ -190,7 +190,7 @@ for (const [name, words] of [['unstable', /^Unstable at 55000 rpm/], ['bent', /s
 });
 await check('D-over-the-limits', DOCS.heavy, {expected: /status of 400/}, async page => {
   await page.click('#m3-run');
-  await page.waitForFunction(() => /python -m simcase run <file>/.test(document.body.innerText), null, {timeout: 60000});
+  await page.waitForFunction(() => /simcase run model\.json/.test(document.body.innerText), null, {timeout: 60000});
   const s = await state(page), runs = (await page.$$('[data-m3-node^="run:"]')).length;
   return {ok: runs === 0 && s.state === null && !green(s.step), s, runs, said: await messages(page)};
 });
@@ -200,7 +200,7 @@ await check('K-korean', DOCS.rotor, {query: '?lang=ko'}, async page => {
   await page.click('#m3-run'); await waitRun(page); await click(page, 'run:1'); await page.waitForSelector('.rk');
   const text = await page.innerText('.rk'), s = await state(page), english = ['Frame', 'Mode', 'Speed', 'joined', 'Phase', 'Growth', 'Nothing'].filter(w => text.includes(w) || settings.includes(w));
   await page.selectOption('#cad-language', 'en'); await page.waitForFunction(() => /Rotating frame/.test(document.querySelector('.rk').innerText));
-  return {ok: s.words === '실행 1 완료' && english.length === 0 && /점을 잇지 않았습니다/.test(text), s, english};
+  return {ok: s.words === '해석 1 완료' && english.length === 0 && /점을 잇지 않았습니다/.test(text), s, english};
 });
 await browser.close();
 await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1));

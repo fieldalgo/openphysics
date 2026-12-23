@@ -123,13 +123,14 @@ test('RS6: what a run does not have is said, not drawn as nothing or as somethin
 
 test('RS8: "complete" is for a run with nothing to check',()=>{
  const cases=[[record(),[]],[record({unstable:true}),[/^Unstable at 60000 rpm/]],[record({outside:1,warnings:[LARGE]}),[/^From 30000 rpm on, the static deformation is larger.*large\.$/]],
-  [record({outside:1,warnings:[{...LARGE,acknowledged:'known'}]}),[]],[record({unstable:true,outside:2,warnings:[LARGE,{code:'W-PRESTRESS-SUPPORT-RELEASED',path:'physics.rotor.prestress_supports',message:'m',acknowledged:null}]}),[/^Unstable/,/^From 60000 rpm/,/^W-PRESTRESS-SUPPORT-RELEASED/]]];
+  [record({outside:1,warnings:[{...LARGE,acknowledged:'known'}]}),[/larger.*\(accepted in the document: known\)$/]],[record({unstable:true,outside:2,warnings:[LARGE,{code:'W-PRESTRESS-SUPPORT-RELEASED',path:'physics.rotor.prestress_supports',message:'m',acknowledged:null}]}),[/^Unstable/,/^From 60000 rpm/,/^W-PRESTRESS-SUPPORT-RELEASED/]]];
  for(const [r,want] of cases){
   const found=R.attention(r,'en');assert.equal(found.length,want.length);want.forEach((w,i)=>assert.match(found[i],w));
   const state=T.finishedState(found),html=T.stateHtml(state,{n:3,count:found.length},'en');assert.equal(/complete/.test(html),want.length===0);assert.equal(/run-state complete/.test(html),want.length===0);
   if(want.length)assert.match(html,new RegExp(`Run 3 finished — ${want.length} things? to check`));
  }
  for(const state of T.STATES)for(const language of ['en','ko'])if(state!=='complete'){const html=T.stateHtml(state,{n:1,count:2},language);assert.ok(!/complete|완료/.test(html),html);}
+ assert.match(T.stateHtml('attention',{n:2,count:3},'ko'),/해석 2 끝남 — 확인할 것 3개/);
  assert.match(T.attentionHtml([],'en'),/Nothing to check/);assert.match(T.attentionHtml(['<b>'],'en'),/&lt;b&gt;/);assert.throws(()=>T.stateText('done',{n:1}),/Not a run state/);
 });
 
@@ -161,4 +162,18 @@ test('the Study step lists the speeds, not heat transfer',()=>{
  for(const [language,words] of [['en',/Rotation speeds: \d/],['ko',/회전수: \d/]]){
   const html=R.rotatingStudy(doc,language);assert.match(html,words);assert.match(html,/id="rk-study-speeds">[^<]*\d/);assert.ok(!/[Hh]eat|temperature|열전달/.test(html),html);}
  assert.equal(TR.studyRow(doc).label,'Study 1 · Rotation speeds');
+});
+
+test('a run kept without its map keeps its warnings, and is not called complete',()=>{
+ const r=record({outside:1,warnings:[LARGE]});r.document_sha256=S.documentDigest(r.document);const bare=E.valuesOnlyRecord(r);
+ assert.deepEqual(bare.warnings,[LARGE]);assert.equal(T.finishedState(R.attention(bare,'en')),'attention');
+ const back=S.readModel3dSession(JSON.parse(S.writeModel3dSession(bare.document,null,[bare]))).runs[0];assert.deepEqual(back.warnings,[LARGE]);
+ assert.ok(!('warnings' in E.valuesOnlyRecord(record())));
+});
+
+test('a row that has no value is seen in either language of the tree',async()=>{
+ const D=await import(`${STATIC}workspace-model3d-study.mjs`),row=(key,label,level,note,problem=false)=>({key,label,level,note,problem});
+ for(const notes of [['not set: add a support','E, ν; not set for steel, air'],['미설정: 지지를 추가하세요','재료에서 (E, ν); steel, air에 값 없음']]){
+  const rows=[row('materials','Materials',2,''),row('pre','A kind',2,notes[0]),row('pre:material','Material',3,notes[1]),row('pre:order','Order',3,'2'),row('mesh','Mesh 1',2,'')];
+  assert.deepEqual(D.missingRows(rows).map(m=>[m.key,m.note,m.materials]),[['pre',notes[0],null],['pre:material',null,'steel, air']]);}
 });

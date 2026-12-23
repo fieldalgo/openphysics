@@ -21,7 +21,7 @@ pytest.importorskip("fastapi", reason="the studio extra is not installed")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from simcase import Document, build_thermal3d_mesh, run  # noqa: E402
-from simcase.studio import app, heat3d_transient, model3d_api, rotating3d_runs  # noqa: E402
+from simcase.studio import app, heat3d_transient, model3d_api, rotating3d_runs, solve_limits  # noqa: E402
 from test_studio_em_acoustics3d import answer, decoded, started  # noqa: E402
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
@@ -196,15 +196,16 @@ def test_rs11_cancel_ends_the_solve_process(client):
 
 
 def test_rs12_a_run_over_the_limits_is_refused_before_the_solve(client, monkeypatch):
-    monkeypatch.setattr(rotating3d_runs, "MAXIMUM_SECONDS", 1.0)
+    monkeypatch.setattr(solve_limits, "MAXIMUM_SECONDS", 1.0)
     model3d_api.jobs.kept.clear()
     _run, status = started(client, example())
     message = status["error"]["message"]
-    assert status["status"] == "error" and status["error"]["code"] == "E-CONTRACT"
-    assert "python -m simcase run <file>" in message and "1,681 ten-node nodes" in message and "7 solves" in message
+    assert status["status"] == "error" and (status["error"]["code"], status["error"]["path"]) == ("E-MESH-COUNT", "mesh.element_size")
+    assert "GB of memory" in message and " min and " in message and "fewer speeds" in message
+    assert message.endswith("or run the document on the command line: simcase run model.json")
     assert model3d_api.runs.get(_run).solve_process is None
     reply = client.post("/api/model3d/run", json={"doc": example()})        # its mesh is kept now: refused at once
-    assert reply.status_code == 400 and reply.json()["detail"] == message
+    assert reply.status_code == 400 and reply.json()["detail"] == message and reply.json()["path"] == "mesh.element_size"
 
 
 @pytest.mark.parametrize("size, length, order", [("5 mm", 100, 2), ("5 mm", 100, 1)])
@@ -216,7 +217,8 @@ def test_the_envelope_is_that_of_the_factor(size, length, order):
 
     built = build_thermal3d_mesh(example(size=size))
     mesh = getattr(built, "mesh", built)
-    n, total, _squares = rotating3d_runs.envelope(mesh.num_nodes, mesh.tets, order)
+    rows = solve_limits.rows_of(mesh, order)
+    n, total = len(rows), float(rows.sum()) - len(rows)          # without the diagonal
     solve = mesh if order == 1 else QuadraticMesh3D(mesh)
     assert n == solve.num_nodes
     t = np.asarray(solve.tets)
