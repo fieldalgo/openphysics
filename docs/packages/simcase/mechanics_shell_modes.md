@@ -34,7 +34,8 @@ shell buckle at a much lower load. Use the factors with the knock-down factors t
 }
 ```
 
-This is `examples/simcase/shell_cylinder_buckling.json`, on a coarse grid that runs in seconds. The other examples are
+This is `examples/simcase/shell_cylinder_buckling.json`, on a coarse grid that runs in seconds: its
+critical load factor, 8.92, is 5 % below the 9.41 of 16 × 64 cells. The other examples are
 `plate_modes_square.json` (an aluminium plate), `plate_shear_buckling.json` (a carbon plate in shear, which buckles three
 times earlier when the shear is reversed) and `shell_modes_panel.json` (a clamped cross-ply panel).
 
@@ -59,8 +60,17 @@ The keys of [`mechanics.plate2d`](mechanics_shell.md#keys) for the plates (`supp
 | `line_force_density` | shell buckling | `{side: [x, y, z]}`, N per metre of that side, global axes: an axial compression |
 | `pressure_load` | shell buckling, required with a `gauge_pressure` | only `"fixed_direction"`: the pressure keeps its direction. A pressure that follows the surface can buckle a shell earlier, a long cylinder at 3/4 of the factor found here |
 | `prestress_held` | shell buckling | the supports of the static solution that gives the membrane force, as `held`; absent, the same as `held`. Give it when the buckling supports would hold back the prestress, such as ends that may still expand |
+| `accept` | shell buckling | `{"W-PRESTRESS-SUPPORT-RELEASED": "reason"}` or `W-LOAD-ON-SUPPORT`: acknowledges a warning below |
 
 A shell buckling document needs at least one load.
+
+Two warnings of shell buckling documents, also given by `simcase validate`:
+
+- `W-PRESTRESS-SUPPORT-RELEASED`: `prestress_held` holds a component that `held` does not. The static solution then has a
+  reaction there, and the answer holds only if that reaction stays on as a constant load when the hold is let go.
+- `W-LOAD-ON-SUPPORT`: a `line_force_density` acts on a component that the static solution holds. It goes straight into the
+  support and loads nothing. To load a side that is held while buckling, give `prestress_held` without that component. A
+  point force at a held vertex goes the same way, and is not reported.
 
 Refused before any solve, each with one error at its path: a load on a modes document (the frequencies are those of the
 unloaded structure), a pressure or point forces on a plate buckling document, a density on a buckling document, temperatures,
@@ -103,8 +113,8 @@ Buckling, here of `plate_shear_buckling.json`:
   shape. `buckling_scope` says this in every summary and log.
 - With a pressure, `pressure_load` and `pressure_load_note` repeat that it keeps its direction.
 
-Every summary has `maximum_relative_residual`, the largest eigen-residual, and the mesh counts; for cylinders and spheres
-`mesh.closed`; for a laminate its plies and stiffness.
+Every summary has `maximum_relative_residual`, the largest eigen-residual, and the mesh counts; for a closed cylinder or sphere
+`mesh.closed: true`; for a laminate its plies and stiffness.
 
 ## Results
 
@@ -143,6 +153,7 @@ engine's tests, written without its code. The engine's physics has its own [vali
 | S1 | the summary's sentences for a factor given, `null`, below 1 and a pressure; the saved JSON has no NaN | exact | met |
 | U | a plate and a closed tube, 1 nm and 1 km against 1 m | ≤ 1e-9 | met |
 | R | the refusals, with code and path | exact | met |
+| post hoc | the two warnings, after an independent review solved a tube whose clamped end was let go and got 43.24 without a word | given, once, and acknowledged by `accept` | met |
 
 Injected faults (the first ply's density for all, `prestress_held` ignored, the sign of the membrane force, a reversed factor
 always `null`, point forces dropped, one-direction diagonals) each fail at least one test.
