@@ -45,14 +45,16 @@ consistent storage). The free strain is β C_sat (w − w_ref) + α (T − T_ref
 conventions of [anisotropic solids](anisotropic_elasticity3d.md#conventions). The coupling is one way: stress
 does not move moisture.
 
-- **Materials.** D and C_sat are positive scalars or mappings over the permeable region names.
+- **Materials.** D and C_sat are positive scalars or mappings over the permeable region names: every name of the
+  mesh, also of a region without tetrahedra, except those in `impermeable_regions`.
 - **`impermeable_regions`** names what takes up no moisture (metals, dies). These elements are left out of the
   diffusion, and in the mechanics they do not swell although the nodes they share with a permeable material are
   humid. Zero is not accepted for D or C_sat.
 - **Boundaries.** `prescribed_relative_humidity` maps exterior nodes to values in [0, 1], held from the first
   time on. Every other surface is sealed. To dry a body, solve again from the last state.
-- **Bonded meshes.** `bonded_interfaces` ties displacements only: moisture does not cross between two bodies whose
-  coincident nodes are numbered separately. For moisture to pass, mesh the materials with shared nodes.
+- **Split interfaces.** Where the nodes of an interface are numbered twice, the diffusion takes both sides as sealed
+  surfaces, although `bonded_interfaces` or an elastic interface joins the same two bodies in the mechanics. The
+  transient solve gives no message. For moisture to pass, mesh the materials with shared nodes.
 - **Results.** `relative_humidity` (S, N); it is 0 at nodes of impermeable regions alone.
   `moisture_concentration(sample_index)` gives (T, 4) kg/m³ at the vertices of each tetrahedron, so it keeps the
   jump between materials. `moisture_mass` is in kg and `inward_moisture_mass_rate` in kg/s per node.
@@ -74,6 +76,10 @@ does not move moisture.
 - **Resolve the thickness.** To get the curvature of a plate exposed on one face within 1 %, about 32 layers through
   the thickness were needed: with flat tetrahedra 2.5 mm wide in a 1 mm plate it is 2.9 % off with 8 layers, 1.2 %
   with 16 and 0.5 % with 32 (table, M8).
+- **And the width, near side faces.** Flat tetrahedra are least accurate at the nodes of the sealed side faces, and
+  layers alone help little there. In that plate at 2e5 s with 16 layers the largest error of w is 0.023 on the side
+  faces and 0.002 inside; with 32 layers it is still 0.011 on the side faces, and in a block of elements as wide as
+  they are high (16 layers) 0.003. Refine in the plane too where values near an edge matter.
 - C_sat and D are constant in each material: no dependence on temperature or concentration, no non-Fickian
   uptake, and one uniform temperature during the diffusion.
 - Not covered: surface mass-transfer coefficients, prescribed humidity histories, vapour pressure and
