@@ -582,3 +582,81 @@ def test_a_heat_structure_study_holds_a_face_a_left_out_body_covers_in_part(nati
     assert misfit <= 1e-12
     expected = ALPHA * 50.0 + np.array([NU, NU, -1.0]) * p / E
     assert np.abs(np.diag(coef[:3]) - expected).max() <= 1e-9 * np.abs(expected).max()
+
+
+# Two stacked 20 x 10 x 5 mm steel blocks of the same footprint, bonded: body3 below, body6 on top; 350 K on body6's
+# top face, every other face insulated, and 10 MPa on body6's top.
+
+def _stacked(order, bodies):
+    import cad_enclosure_docs as D
+    from simcase.studio import cad_replay
+    doc = D.doc([D.rect("s1", "XY", 0, 0, 20, 10, "A"), D.ext("e2", "s1", "body3", "new", 5),
+                 D.rect("s4", "wp10", 0, 0, 20, 10, "B"), D.ext("e5", "s4", "body6", "new", 5)], [D.wp(10, 5)])
+    upgraded = cad_replay.upgrade(doc)
+    assert upgraded["ok"], upgraded
+    low, top = "body3/e2/s1/", "body6/e5/s4/"
+    rollers = [dict(id=f"bc{i}", kind="symmetry", faces=[low + face], unresolved=[])
+               for i, face in enumerate(("side/Al3", "side/Al0", "start"), start=1)]
+    weight = dict(id="bc4", kind="pressure", pa=1e7, faces=[top + "end"], unresolved=[])
+    heat = dict(id="bc9", kind="fixed_temperature", kelvin=350.0, faces=[top + "end"], unresolved=[])
+    study = dict(id="study99", name="S", kind="thermo_structural", reference_kelvin=300.0)
+    if order == 2:
+        study["element_order"] = 2
+    if bodies is not None:
+        study["bodies"] = bodies
+    steel = dict(O.bimetal_cantilever(2.0)["materials"][0])
+    return dict(upgraded["document"], materials=[steel], conditions=rollers + [weight, heat],
+                bodies=[dict(body="body3", material=steel["id"]), dict(body="body6", material=steel["id"])],
+                studies=[study])
+
+
+STUDIO_READS = """
+import {readFileSync} from 'node:fs';
+const S = %s;
+const R = await import(S + 'workspace-cad-heat-record.mjs'), W = await import(S + 'workspace-cad-structure-results.mjs');
+const r = JSON.parse(readFileSync(%s, 'utf8'));
+console.log(JSON.stringify({read: R.isCadStructuralRecord(r), text: W.studyBodiesResultText(r)}));
+"""
+
+
+def _studio_reads(record, tmp_path):
+    import json
+    import subprocess
+    from pathlib import Path
+    source = tmp_path / "record.json"
+    source.write_text(json.dumps(record))
+    static = Path(cad_study.__file__).parent / "static"
+    try:
+        done = subprocess.run(["node", "--input-type=module", "-e",
+                               STUDIO_READS % (json.dumps(static.as_uri() + "/"), json.dumps(str(source)))],
+                              capture_output=True, text=True, timeout=300)
+    except FileNotFoundError:
+        pytest.fail("Node.js required")
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_the_upper_block_alone_on_the_face_the_lower_covers_is_compressed_and_its_surface_is_its_own(native, order,
+                                                                                                     tmp_path):
+    """The structure lists body6, the second body: rollers on two of its sides and on its bottom, which body3 (left
+    out) covers wholly, and 10 MPa on its top. By hand it is compressed exactly (strains nu p / E, nu p / E, -p / E);
+    the record's field and surface name body6 alone, and Studio reads the record."""
+    doc = _stacked(order, ["body6"])
+    top = "body6/e5/s4/"
+    rollers = [dict(id=f"bc{i}", kind="symmetry", faces=[top + face], unresolved=[])
+               for i, face in enumerate(("side/Bl3", "side/Bl0", "start"), start=1)]
+    weight = next(c for c in doc["conditions"] if c["id"] == "bc4")
+    study = dict(doc["studies"][0], kind="structural")
+    study.pop("reference_kelvin")
+    doc = dict(doc, conditions=rollers + [weight], studies=[study])
+    record = cad_study.run(doc, "study99", 2.0, jobs=O.Jobs())
+    assert record["ok"], record
+    record = record["record"]
+    assert record["field"]["region_names"] == ["body6"]
+    assert [r["name"] for r in record["surface"]["regions"]] == ["body6"]
+    assert top + "start" in record["field"]["boundary_faces"]
+    coef, misfit = _affine(_points(record["field"]), _unpack(record["field"]["displacement_m"], "<f8").reshape(-1, 3))
+    assert misfit <= 1e-12
+    assert np.abs(np.diag(coef[:3]) - np.array([NU, NU, -1.0]) * 1e7 / E).max() <= 1e-9 * 1e7 / E
+    assert _studio_reads(record, tmp_path)["read"] is True
