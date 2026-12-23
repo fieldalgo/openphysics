@@ -84,10 +84,12 @@ HISTORY_MB = 8e-6
 #: kernel; data/cad_memory_calibration.json)
 ESTIMATE_FACTOR = 1.86
 #: before meshing, a curved study (cad_document_v16.md section 17): its mesh's tetrahedra over the straight mesh's of
-#: the same part and size, at most: the largest measured, rounded up at the second decimal (827-9999-907 at D/20 with
-#: the tolerance of 12 pieces: 4,364 against 4,136 on the batch's mesher, 4,494 against 4,249 before it; a chip
-#: package and two imported parts 1.000 to 1.0005). Curved meshes split elements with two faces on one round face
-CURVED_TETRAHEDRA = 1.06
+#: the same part and size, at most: the largest measured, rounded up at the second decimal. 35 meshes: 827-9999-907 at
+#: D/15 with its default tolerance 2,451 against 2,221 (1.104), at D/20 1.087, D/25 to D/50 1.049 down to 1.008, and at
+#: D/20 with tolerances of 0.0716 to 0.02 mm 1.067 down to 1.000; chip packages of 4 to 12 bumps 1.000 to 1.015;
+#: nist_ftc_11 1.007 to 1.016; nist_ftc_09, ftc_10, stc_06, stc_09 and ctc_05 1.000 to 1.001. The ratio is largest
+#: on small meshes. Curved meshes split elements with two faces on one round face
+CURVED_TETRAHEDRA = 1.11
 #: before meshing: nodes per tetrahedron, at most (measured 0.205 .. 0.343)
 NODES_PER_TETRAHEDRON = 0.35
 #: MB, the default limit for one solve; OPENPHYSICS_CAD_MEMORY_LIMIT_MB sets another
