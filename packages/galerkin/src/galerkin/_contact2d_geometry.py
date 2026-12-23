@@ -123,12 +123,16 @@ def topology(X, Y):
     return low, high, alpha
 
 
-def segment_pairs(X, Y, sign, *, rigid, order, dx=None, dy=None):
+def segment_pairs(X, Y, sign, *, rigid, order, dx=None, dy=None, datum=None):
     """Mortar quantities of P segment pairs as Taylor2 over the local DOFs (x1, x2[, y1, y2]).
 
     X, Y: (P, 2, 2) current slave and master segment ends; sign (P,): +1 or -1, so that n = sign (d_y, -d_x) / L
     is the slave body's outward normal; rigid: the master positions are data (4 local DOFs); order 1 or 2;
-    dx, dy: (P, 2, 2) the increments x - xbar, y - ybar since the slip datum (or None: no slip).
+    dx, dy: (P, 2, 2) the increments x - xbar, y - ybar since the slip datum (or None: no slip); or datum = (Xbar,
+    Ybar), the segment ends at the datum: the increments are then measured in the frame that turns with the slave
+    segment, dx_k = (x_k - x_1) - R (xbar_k - xbar_1), dy_l = (y_l - x_1) - R (ybar_l - xbar_1), R the rotation of
+    the slave segment from the datum to now (a function of x_1, x_2), so that a superposed rigid motion gives no
+    slip.
     Returns dict gap (2,), W (2,), D (2, 2), M (2, 2) and, with dx, s (2, 2) [node j][component] of Taylor2, and
     the topology labels (low, high).
     """
@@ -174,7 +178,26 @@ def segment_pairs(X, Y, sign, *, rigid, order, dx=None, dy=None):
         rel = [M[j][0] * ys[0][c] + M[j][1] * ys[1][c] - D[j][0] * xs[0][c] - D[j][1] * xs[1][c] for c in range(2)]
         gap.append(normal[0] * rel[0] + normal[1] * rel[1])
     out = dict(gap=gap, W=W, D=D, M=M, labels=(low, high))
-    if dx is not None:
+    if datum is not None:
+        Xb, Yb = (np.asarray(v, float) for v in datum)
+        db = Xb[:, 1] - Xb[:, 0]
+        nb = np.linalg.norm(db, axis=1)
+        inv = L.reciprocal() * (1.0 / nb)
+        cos = (d[0] * db[:, 0] + d[1] * db[:, 1]) * inv
+        sin = (d[1] * db[:, 0] - d[0] * db[:, 1]) * inv
+
+        def turned(v):                                         # R v for the datum vectors v (P, 2)
+            return [cos * v[:, 0] - sin * v[:, 1], sin * v[:, 0] + cos * v[:, 1]]
+
+        ix, iy = [], []
+        for k in range(2):
+            r = turned(Xb[:, k] - Xb[:, 0])
+            ix.append([xs[k][c] - xs[0][c] - r[c] for c in range(2)])
+            r = turned(Yb[:, k] - Xb[:, 0])
+            iy.append([ys[k][c] - xs[0][c] - r[c] for c in range(2)])
+        out["s"] = [[D[j][0] * ix[0][c] + D[j][1] * ix[1][c] - M[j][0] * iy[0][c] - M[j][1] * iy[1][c]
+                     for c in range(2)] for j in range(2)]
+    elif dx is not None:
         dx, dy = np.asarray(dx, float), np.asarray(dy, float)
         # the increments carry the derivatives of x and y (xbar, ybar are data)
         ix = [[Taylor2(dx[:, k, c], xs[k][c].g, xs[k][c].h) for c in range(2)] for k in range(2)]
