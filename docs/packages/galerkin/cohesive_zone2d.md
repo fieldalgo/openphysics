@@ -109,7 +109,7 @@ updated damage and the consistent tangent at given separations.
   oscillations Gauss integration shows with a stiff interface (Schellekens and de Borst,
   Int. J. Numer. Meth. Eng. 36 (1993) 43). Damage lives at these points.
 - Each load step solves equilibrium with the constraint c · u = s by Newton's method on the
-  bordered system [[K_t, −f], [cᵀ, 0]] (sparse LU), K_t the bulk stiffness plus the consistent
+  bordered system [[K_t, −f], [cᵀ, 0]] (sparse LU of K_t), K_t the bulk stiffness plus the consistent
   tangent of the interface. A displacement-controlled step starts from the secant tangent (the elastic
   predictor); later iterations, and the dissipation-controlled substeps from their start, give a point on
   its damage surface the softening tangent.
@@ -151,6 +151,7 @@ interface elements:
 | `dissipated_energy_per_depth` | (S,) | J/m | ∫ (K λ²/2) dd along each point's loading branch: the mean of the exact integrals at the mode mixity where its damage last grew and at the end of the substep |
 | `external_work_per_depth` | (S,) | J/m | trapezoidal ∫ P d(f · u) over all substeps |
 | `strain_energy_per_depth` | (S,) | J/m | bulk energy plus elastic interface energy |
+| `softening_zone_element_count` | (S,) | 1 | fewest interface elements across the zone where the traction falls to zero, in any substep of the step, a real number; 0 if the zone is shorter than an element, inf while nothing softens |
 | `iteration_count`, `substep_count`, `dissipation_control_substep_count` | (S,) | 1 | Newton iterations and substeps of the step |
 | `displacement` | (N, 2) | m | last step |
 | `interface_separation`, `interface_traction` | (E, 2, 2) | m, Pa | last step, [sliding, opening] at the two points |
@@ -318,8 +319,9 @@ right again. With the two rules above:
 
 D3's rest is the sawing of the propagation curve at 15 elements per cohesive zone; use about 30 of them.
 
-The registered table above keeps the first engine's numbers. The registered run at 60 MPa (n_t = 16, 468 such substeps, part of
-criterion L) has not been judged again.
+The registered table above keeps the first engine's numbers. The 60 MPa run (n_t = 16), solved again after the correction
+of the dissipated energy, gives e_peak 4.5 % as before and e3 0.68 % (0.70 % in the table): L is still not met. The runs at 15 and
+30 MPa were not repeated.
 
 The least share of τ hardly matters: 0.03, 0.1 and 0.3 give the same result to every printed digit in the upper-arm run.
 
@@ -347,6 +349,25 @@ the load point, the last step to 770 µm gives:
 
 Compare the force and the damage with a run in smaller steps, above all where the delaminated length jumps in one step.
 A missing warning is no evidence that the path was followed.
+
+### One solver with the 3D module
+
+Since 2026-12-23 the law and the solution of the load path are those of the [3D module](cohesive_zone3d.md). The rules are the same as
+before; the order of the sums and the factorization differ (K_t alone is factored, not the bordered system), and a residual at the rounding
+error of the internal forces is accepted. The results are therefore not bit-identical. Old against new:
+
+| Run | Largest change | Verdict |
+|---|---|---|
+| Registered DCB, n_t = 4 and 8, 5 µm: force; delaminated length | 2.7e-10; none | D3 2.07 %, D2 0.916, unchanged |
+| Registered ENF, n_t = 4 and 8: force; delaminated length | 3.5e-10; none | unchanged |
+| Registered DCB, n_t = 8, 2.5 µm: force; delaminated length | 3.6e-10; none | D7 3.2e-8 % (before 2.6e-8 %), met |
+| Registered DCB at 60 MPa, n_t = 16: force; delaminated length | 6.6e-10; none | e_peak 4.5 %, e3 0.68 %: L unchanged, see [above](#dissipation-control-that-left-the-path) |
+| Every solve of the test file: force, damage, interface traction | 1.2e-10, 5.1e-10, 1.1e-9 | tests unchanged |
+| One of them, a 60 mm DCB reloaded from zero with a long crack: external work | 2.5e-5 | 125 dissipation-controlled substeps instead of 124; force within 1.5e-11 |
+
+The module now also gives a `RuntimeWarning` when fewer than 2 interface elements lie across the softening zone, by the count of the
+[3D page](cohesive_zone3d.md#solution). In the runs above the fewest are 5.6 (DCB, n_t = 4), 10.7 (n_t = 8), 12 and 23 (ENF), so none
+warns. The jump to another equilibrium described above has 6 and does not warn either.
 
 ## Limits
 
