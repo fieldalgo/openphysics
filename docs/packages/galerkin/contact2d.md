@@ -85,7 +85,7 @@ It also has `contact`, one `ContactSurface2DResult` per pair, and:
 - `contact_pressure` (Pa);
 - `weighted_gap` (m²) and `gap` (m, the weighted gap divided by `∫ φ_j`);
 - `active`;
-- `contact_force_per_depth` (2,) N/m on the slave body;
+- `contact_force_per_depth` (2,) N/m on the slave body from this pair alone;
 - `contact_width` (m, the paired slave length on edges where `p_h > 0`).
 
 ## Limits
