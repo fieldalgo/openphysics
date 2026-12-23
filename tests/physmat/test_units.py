@@ -1465,8 +1465,9 @@ REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s", "1/min"),
 # simcase's species.transport2d saves each reaction's rate per unit volume (output only).
 REACTING_SPECIES_OUTPUT_ONLY = {"reaction_rate_density": "mol/(m^3 s)"}
 # The registry additions of galerkin.compressible_flow (api inputs; pressure and mass_density gain the initial_ role).
+# total_pressure takes the menu of pressure (simcase's flow.compressible2d review).
 COMPRESSIBLE_FLOW_MENUS = {"heat_capacity_ratio": ("1",), "specific_gas_constant": ("J/(kg K)", "kJ/(kg K)"),
-                           "total_pressure": ("Pa", "kPa"), "total_temperature": ("K", "mK", "degC"),
+                           "total_pressure": ("Pa", "kPa", "MPa", "bar", "psi"), "total_temperature": ("K", "mK", "degC"),
                            "end_time": ("us", "ms", "s"), "courant_number": ("1",), "translation": ("mm", "m"),
                            "sutherland_temperature": ("K",), "prandtl_number": ("1",), "mass_flux": ("kg/(m^2 s)",)}
 # simcase's flow.compressible2d: the direction of a subsonic inflow and the two limits of a run (document places).
