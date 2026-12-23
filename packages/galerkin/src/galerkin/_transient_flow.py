@@ -117,7 +117,11 @@ def times(time):
     if np.any(dt <= 0):
         raise ValueError("time must be strictly increasing")
     if np.max(np.abs(dt - dt[0])) > UNIFORM * dt[0]:
-        raise ValueError("time must be uniformly spaced (to 1e-12 relative): BDF2 here has a fixed step")
+        # beyond that only the rounding of the instants passes: 4 eps max|t| of the mean step, at most 1e-9 of it
+        mean = (t[-1] - t[0]) / len(dt)
+        if not np.max(np.abs(dt - mean)) <= min(4 * np.finfo(float).eps * np.max(np.abs(t)), 1e-9 * mean):
+            raise ValueError("time must be uniformly spaced (to the rounding of its instants and 1e-9 of a step): "
+                             "BDF2 here has a fixed step")
     return t, float(dt[0])
 
 
