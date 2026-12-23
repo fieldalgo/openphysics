@@ -91,7 +91,10 @@ the message says so and names `solver="direct"`, since this solver is not valida
 suggests the direct solve or raising the Reynolds number gradually through `initial_velocity`.
 
 The normalized residual divides momentum, continuity and the pressure gauge each by its own scale, so the stop
-does not depend on the units ([Residual scales](navier_stokes.md#residual-scales-2026-12-22)).
+does not depend on the units ([Residual scales](navier_stokes.md#residual-scales-2026-12-22)). For the same reason
+GMRES works on the system with its continuity rows multiplied by `c = max|F_ij| / max|B_ij|`, so that its relative
+residual weighs momentum and continuity rows alike in any units; the target above is relative to that weighted
+residual.
 
 ## Validation
 
