@@ -1,0 +1,146 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The first step of a transient electrochemistry run is solved once more from the steady start when it stops
+(registered 2026-12-23, T1-T4 and the approval additions). The potentials are algebraic (no double-layer capacitance),
+so the Newton start of a step decides only whether Newton reaches it; the concentrations keep their initial state.
+
+The full gate (every transient call of the electrochemistry tests and the shipped examples, before and after) is in the
+results; these tests keep a representative set."""
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pytest
+
+import galerkin.electrochemistry as ec
+from simcase import Document, DocumentError, run
+from test_electrochemistry_solid_start import EXAMPLE, cell, engine
+
+TIMES = [0, 0.25, 0.5, 0.75]
+
+
+def transient(u_left, u_right, v_left, v_right, depleted=False):
+    doc = cell(u_left, u_right, v_left, v_right, steady=False)
+    doc["study"]["time"]["values"] = TIMES
+    if depleted:      # the reacting species at 1e-3 of the bulk, i0 proportional to it: strongly nonlinear kinetics
+        next(iter(doc["physics"].values()))["initial_concentration"] = {"M": "0.1 mol/m^3", "A": "0.2 mol/m^3"}
+    return doc
+
+
+def faradaic(state):
+    return {k: float(v) for k, v in state.faradaic_current_per_depth.items()}
+
+
+# ---- T1: a run that converges is untouched ------------------------------------------------------------------
+
+@pytest.mark.parametrize("doc", [json.loads(EXAMPLE.read_text(encoding="utf-8")), transient("0.1 V", "1 V", "0 V", "0.7 V")],
+                         ids=["shipped porous transient", "U 1 V (converges from 0 V)"])
+def test_t1_a_run_that_converges_is_bit_identical_and_not_restarted(doc, monkeypatch):
+    call = engine(doc)
+    new = call()
+    with monkeypatch.context() as m:                 # the start before this piece: no restart can happen
+        m.setattr(ec, "_SOLID_START", "zero")
+        old = call()
+    assert new.first_step_restarted is False
+    for x, y in zip(old.states, new.states):
+        assert (x.iteration_count, x.relative_residual) == (y.iteration_count, y.relative_residual)
+        for k in ("electric_potential", "electrode_potential"):
+            assert np.array_equal(np.asarray(getattr(x, k)), np.asarray(getattr(y, k)), equal_nan=True), k
+        for name in x.concentration:
+            assert np.array_equal(np.asarray(x.concentration[name]), np.asarray(y.concentration[name])), name
+
+
+# ---- T2: the far cells converge, restarted, with the shifted document's answer ------------------------------
+
+FAR = {"U 2 V": ("2 V", "1.7 V"), "U 3 V": ("3 V", "2.7 V"), "U 3.9 V": ("3.9 V", "3.6 V")}
+
+
+@pytest.mark.parametrize("case", sorted(FAR))
+def test_t2_a_far_cell_converges_restarted_with_the_shifted_currents(case):
+    """From 0 V these stopped (2 V: Newton did not reach 1e-10 in 50 iterations; 3 and 3.9 V: a singular factorisation)."""
+    u_right, v_right = FAR[case]
+    far = run(Document.from_dict(transient("0.1 V", u_right, "0 V", v_right)), verbose=False)
+    shifted = run(Document.from_dict(transient("0 V", "0 V", "-0.1 V", "-0.3 V")), verbose=False)
+    assert far.solved.first_step_restarted is True and far.summary()["first_step_restarted"] is True
+    assert [d.code for d in far.doc.diagnostics].count("I-FIRST-STEP-RESTARTED") == 1
+    assert shifted.solved.first_step_restarted is False
+    for k, (x, y) in enumerate(zip(far.solved.states[1:], shifted.solved.states[1:]), 1):
+        a, b = faradaic(x), faradaic(y)
+        for region, value in b.items():
+            assert abs(a[region] - value) <= 1e-9 * abs(value), (case, k, region, a[region], value)
+    for step in far.summary()["steps"]:
+        assert step["relative_charge_balance"]["value"] <= 1e-9, step["relative_charge_balance"]
+
+
+def first_steps(doc, offsets, monkeypatch):
+    """The first state of ``doc`` solved from the restart with each porous solid start moved by ``offset`` V (the
+    first attempt, from 0 V, stops for these cells): one result per offset."""
+    original = ec._solid_start
+    out = []
+    for offset in offsets:
+        def moved(asm, geo, u0, dirichlet, offset=offset):
+            original(asm, geo, u0, dirichlet)
+            if asm.solid is not None:
+                u0[asm.solid * asm.N + asm.solid_nodes] += offset
+        monkeypatch.setattr(ec, "_solid_start", moved)
+        result = engine(doc)()
+        assert result.first_step_restarted is True, offset
+        out.append(result.states[1])
+    monkeypatch.setattr(ec, "_solid_start", original)
+    return out
+
+
+@pytest.mark.parametrize("depleted", [False, True], ids=["far cell", "depleted, i0 proportional to c"])
+def test_t2_the_first_step_has_one_answer_from_every_start_that_converges(depleted, monkeypatch):
+    """Added at approval: the start does not choose the answer only where the step's solution is unique. The first
+    step of the 0.1 / 3.9 V cell, from the restart and from solid starts moved by -0.2 and +0.2 V, and the shifted
+    document's first step mapped back (its solids U higher), give one answer to 1e-9."""
+    doc = transient("0.1 V", "3.9 V", "0 V", "3.6 V", depleted)
+    states = first_steps(doc, (0.0, -0.2, 0.2), monkeypatch)
+    shifted = engine(transient("0 V", "0 V", "-0.1 V", "-0.3 V", depleted))().states[1]
+    reference = states[0]
+    phi = np.asarray(reference.electric_potential)
+    scale = float(np.max(np.abs(phi)))
+    for other in (*states[1:], shifted):
+        assert np.max(np.abs(np.asarray(other.electric_potential) - phi)) <= 1e-9 * scale
+        for region, value in faradaic(reference).items():
+            assert abs(faradaic(other)[region] - value) <= 1e-9 * abs(value), region
+        for name, c in reference.concentration.items():
+            c = np.asarray(c)
+            assert np.max(np.abs(np.asarray(other.concentration[name]) - c)) <= 1e-9 * float(np.max(np.abs(c))), name
+    solid = np.asarray(reference.electrode_potential)
+    for other in states[1:]:
+        assert np.nanmax(np.abs(np.asarray(other.electrode_potential) - solid)) <= 1e-9 * float(np.nanmax(np.abs(solid)))
+
+
+# ---- T3: a stop the start cannot cure stays refused, with the restart named ---------------------------------
+
+def test_t3_a_first_step_that_stops_from_both_starts_is_refused_naming_the_restart(monkeypatch):
+    monkeypatch.setattr(ec, "NEWTON_MAX_ITERATIONS", 1)          # a private limit no start can meet
+    with pytest.raises(DocumentError) as caught:
+        run(Document.from_dict(transient("0.1 V", "3.9 V", "0 V", "3.6 V")), verbose=False)
+    e = caught.value
+    assert e.code == "E-SOLVE-STOPPED", (e.code, str(e))
+    assert "The first step stopped from the initial state (each porous solid at 0 V) and again from each porous solid " \
+           "at its collector's potential" in str(e), str(e)
+    assert "lower its collector potential" not in str(e)          # the far-start shift does not apply after a restart
+
+
+def test_t3_a_run_without_porous_electrodes_is_not_restarted(monkeypatch):
+    """No porous solid: the restart would be the same start, so a stop is raised at once (as before)."""
+    calls = []
+    original = ec._Solver.solve
+
+    def counted(self, u0, prev=None, dt=None):
+        calls.append(dt)
+        return original(self, u0, prev, dt)
+    monkeypatch.setattr(ec._Solver, "solve", counted)
+    monkeypatch.setattr(ec, "NEWTON_MAX_ITERATIONS", 0)
+    doc = json.loads((EXAMPLE.parent / "electrochemistry_binary_layer.json").read_text(encoding="utf-8"))
+    doc["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 0.25]}}     # kinetic electrodes only
+    entry = next(iter(doc["physics"].values()))
+    entry["initial_concentration"] = dict(next(iter(entry["bulk"].values()))["concentration"])
+    with pytest.raises(DocumentError):
+        run(Document.from_dict(doc), verbose=False)
+    assert len(calls) == 1
