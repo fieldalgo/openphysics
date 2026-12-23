@@ -303,15 +303,14 @@ const UNITS=Object.freeze({
  velocity:{'m/s':1,'mm/s':1e-3},
  impedance:{'Pa s/m':1},
  flux_density:{T:1,mT:1e-3},
- viscosity:{'Pa s':1,'mPa s':1e-3},
- flow_viscosity:{'Pa s':1},
+ viscosity:{'Pa s':1,'mPa s':1e-3,'uPa s':1e-6},
  flow_stress:{Pa:1,kPa:1e3,MPa:1e6},
  heat_capacity:{'J/(kg K)':1,'kJ/(kg K)':1e3},
  stress:{Pa:1,kPa:1e3,MPa:1e6,GPa:1e9},
  force_density:{'N/m^3':1,'kN/m^3':1e3},
  voltage:{V:1,mV:1e-3,kV:1e3}});
 const SPELLINGS=Object.freeze({'W/(m·K)':'W/(m K)','W/m²':'W/m^2','kW/m²':'kW/m^2','W/(m² K)':'W/(m^2 K)','W/(m²·K)':'W/(m^2 K)',
- 'kg/m³':'kg/m^3','g/cm³':'g/cm^3','Pa·s/m':'Pa s/m','um':'um','Pa·s':'Pa s','mPa·s':'mPa s','J/(kg·K)':'J/(kg K)',
+ 'kg/m³':'kg/m^3','g/cm³':'g/cm^3','Pa·s/m':'Pa s/m','um':'um','Pa·s':'Pa s','mPa·s':'mPa s','µPa·s':'uPa s','µPa s':'uPa s','uPa·s':'uPa s','J/(kg·K)':'J/(kg K)',
  'kJ/(kg·K)':'kJ/(kg K)','N/m³':'N/m^3','kN/m³':'kN/m^3'});
 /** A quantity as the document writes it ("<number> <unit>") and its SI value: {text, si, value, unit}. */
 function quantity(raw,kind,what,{sign='positive',unit=null}={}){
@@ -424,7 +423,7 @@ const MATERIAL_KEYS=Object.freeze({
  relative_permeability:{kinds:COIL_KINDS,number:true,what:W.permeability,sign:'positive'},
  thermal_conductivity:{kinds:[INDUCTION,PRESSURE],kind:'thermal',what:W.thermal_conductivity,sign:'positive'},
  dynamic_viscosity:{kinds:[PRESSURE],kind:'viscosity',what:W.dynamic_viscosity,sign:'positive',
-  flow:{kinds:FLOW,kind:'flow_viscosity'}},   // 3D flow reads Pa s only
+  flow:{kinds:FLOW,kind:'viscosity'}},
  specific_heat_capacity:{kinds:[PRESSURE],kind:'heat_capacity',what:W.specific_heat,sign:'positive'},
  speed_of_sound:{kinds:[PRESSURE,AMODES],kind:'speed',what:W.speed_of_sound,sign:'positive'},
  mass_density:{kinds:[PRESSURE,AMODES,...PIEZO,NAVIER_STOKES3D],kind:'density',what:W.mass_density,sign:'positive'}});

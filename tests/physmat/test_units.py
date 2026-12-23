@@ -68,6 +68,7 @@ D = {"L": "L", "M": "M", "T": "T", "TH": "Theta", "I": "I", "1": "", "Hz": "T-1"
      "F": "M-1 L-2 T4 I2", "H": "M L2 T-2 I-2", "C": "I T", "mol": "N", "Tesla": "M T-2 I-1", "Wb": "M L2 T-2 I-1",
      "dB": "dB"}
 # symbol: (exact factor to coherent SI, dimension key, angle exponent)
+COMPOUND_SYMBOLS = {"mPa": (F("1e-3"), "Pa", 0), "uPa": (F("1e-6"), "Pa", 0)}      # read in mPa s and uPa s only
 SYMBOLS = {}
 for _prefix, _f in (("p", "1e-12"), ("n", "1e-9"), ("u", "1e-6"), ("m", "1e-3"), ("c", "1e-2"), ("", "1"),
                     ("k", "1e3")):
@@ -141,7 +142,7 @@ def expected_unit(text: str) -> tuple[Fraction, dict, int]:
         if sym.isdigit():
             factor *= exact_power(F(int(sym)), exp)
             continue
-        f, key, a = SYMBOLS[sym]
+        f, key, a = {**SYMBOLS, **COMPOUND_SYMBOLS}[sym]
         factor *= exact_power(f, exp)
         angle += a * exp
         for k, v in dim_of(key).items():
@@ -1343,7 +1344,8 @@ AXISYMMETRIC_EDDY_DOCUMENT_MENUS = {"turn_count": ("1",)}
 # The registry addition of diodes and switches in circuits: the resistance of the blocking or open state.
 CIRCUIT_SWITCHING_MENUS = {"blocking_resistance": ("Ohm", "kOhm")}
 # The registry addition of galerkin.thermoviscous_acoustics: the bulk viscosity, and its powers and layer measures.
-THERMOVISCOUS_MENUS = {"bulk_viscosity": ("Pa s",)}
+VISCOSITY_MENU = ("Pa s", "mPa s", "uPa s")
+THERMOVISCOUS_MENUS = {"bulk_viscosity": VISCOSITY_MENU}
 THERMOVISCOUS_OUTPUT_ONLY = {"thermal_dissipation": "W", "thermal_dissipation_per_depth": "W/m",
                              "acoustic_input_power": "W", "acoustic_input_power_per_depth": "W/m",
                              "impedance_absorbed_power": "W", "impedance_absorbed_power_per_depth": "W/m",
@@ -1594,7 +1596,7 @@ BUCKLING_MENUS = {"second_moment_of_area": ("mm^4", "cm^4", "m^4"), "cross_secti
 BUCKLING_OUTPUT_ONLY = {"critical_force": "N", "critical_force_per_length": "N/m", "plate_buckling_coefficient": "1"}
 # The registry addition of refsol.stokes: the viscosity, duct and wall loads, the fluid pressure and flow outputs.
 # moment_per_depth is the same entry as the planar magnetostatic moment (output, N m/m).
-STOKES_MENUS = {"dynamic_viscosity": ("Pa s",), "pressure_gradient": ("Pa/m",), "wall_velocity": ("mm/s", "m/s"),
+STOKES_MENUS = {"dynamic_viscosity": VISCOSITY_MENU, "pressure_gradient": ("Pa/m",), "wall_velocity": ("mm/s", "m/s"),
                 "angular_velocity": ("deg/s", "rad/s"), "characteristic_velocity": ("mm/s", "m/s")}
 STOKES_OUTPUT_ONLY = {"volumetric_flow_rate": "m^3/s", "volumetric_flow_rate_per_depth": "m^2/s",
                       "wall_shear_stress": "Pa", "moment_per_depth": "N"}
@@ -1695,8 +1697,8 @@ TM0_OUTPUT_ONLY = {"input_impedance": "Ohm", "propagation_constant": "1/m", "inc
 # The registry addition of galerkin.non_newtonian: the viscosity-law parameters, the shear rate and the output
 # equivalent_stress.
 NON_NEWTONIAN_MENUS = {"shear_rate": ("1/s",), "equivalent_stress": ("Pa", "kPa", "MPa"),
-                       "zero_shear_viscosity": ("Pa s",), "infinite_shear_viscosity": ("Pa s",),
-                       "plastic_viscosity": ("Pa s",), "flow_behavior_index": ("1",), "transition_exponent": ("1",),
+                       "zero_shear_viscosity": VISCOSITY_MENU, "infinite_shear_viscosity": VISCOSITY_MENU,
+                       "plastic_viscosity": VISCOSITY_MENU, "flow_behavior_index": ("1",), "transition_exponent": ("1",),
                        "rate_exponent": ("1",), "time_constant": ("us", "ms", "s"),
                        "regularization_time": ("us", "ms", "s"), "activation_temperature": ("K",)}
 
@@ -2940,3 +2942,24 @@ def test_p2_generator_refuses_broken_name_fields():
     broken(lambda s: s["quantities"]["mode_field_square_integral"].update({"unit": "mm^(1/2)", "menu": ["mm^(1/2)"]}))
     broken(lambda s: s["display_groups"]["length"].update({"menu": ["m", "s"]}))
     broken(lambda s: s["output_only_words"].append("sideways"))
+
+
+VISCOSITIES = ("dynamic_viscosity", "zero_shear_viscosity", "infinite_shear_viscosity", "plastic_viscosity", "bulk_viscosity")
+
+
+@pytest.mark.parametrize("name", VISCOSITIES)
+def test_viscosities_take_millipascal_and_micropascal_seconds(name):
+    """Oils and gases are quoted in mPa s and uPa s. mPa and uPa are read inside that compound only."""
+    assert units.quantity(name).unit == "Pa s"
+    for text, want in (("1.41 Pa s", 1.41), ("20 mPa s", 0.02), ("20 mPa*s", 0.02), ("18.2 uPa s", 1.82e-5), ("18.2 µPa s", 1.82e-5)):
+        assert units.q(text, name) == want, text
+    for text, code in (("20 mPas", "E-UNIT-AMBIGUOUS"), ("20 MPa s", "E-UNIT-NOT-ACCEPTED"), ("20 mPa", "E-UNIT-DIMENSION")):
+        assert convert(text, name).error.code == code, text
+
+
+def test_symbols_for_compounds_are_no_units_of_their_own():
+    source = registry()
+    assert set(source["compound_symbols"]) == {"mPa", "uPa"} and not set(source["compound_symbols"]) & set(source["symbols"])
+    for text in ("10 mPa", "10 uPa"):
+        for name in ("youngs_modulus", "gauge_pressure", "pressure"):
+            assert convert(text, name).error.code == "E-UNIT-NOT-ACCEPTED", (text, name)

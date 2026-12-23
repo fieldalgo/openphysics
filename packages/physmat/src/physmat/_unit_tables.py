@@ -9,6 +9,9 @@ once, at build time, and checks the hand-written registry while doing so.
 
 Generated sections:
 
+``compound_symbols`` of the registry (``mPa``, ``uPa``) are read inside a menu compound (``mPa s``) and stay refused as units of
+their own.
+
 - ``units``: every canonical unit of a quantity or a menu, with its dimension,
   exact rational factor to coherent SI, offset (``degC`` only), angle exponent
   and English name;
@@ -266,7 +269,10 @@ def name_signed(factors: list[tuple[str, int]], symbols: dict) -> str:
 
 def build(src: dict) -> dict:
     """Generate the frozen tables from the parsed registry source."""
-    symbols = src["symbols"]
+    alone, inside = src["symbols"], src["compound_symbols"]
+    if set(alone) & set(inside):
+        raise ValueError(f"symbols {sorted(set(alone) & set(inside))} are on both symbol lists")
+    symbols = {**alone, **inside}                          # inside: mPa, read in mPa s and refused as a unit of its own
     order = src["dimension_bases"]
     pi = Fraction(src["constants"]["pi_40"])
     quantities = src["quantities"]
@@ -275,7 +281,9 @@ def build(src: dict) -> dict:
     # Canonical units: every quantity unit and menu entry, and every closed-list symbol, so that a
     # symbol no menu uses ("5 mg") is still read and refused by dimension, not reported unknown.
     canon = sorted({e["unit"] for e in quantities.values()} | {u for e in quantities.values() for u in e["menu"]}
-                   | set(symbols))
+                   | set(alone))
+    if set(canon) & set(inside):
+        raise ValueError(f"menu units {sorted(set(canon) & set(inside))} are symbols for compounds only")
     parsed = {u: parse_canonical(u, symbols) for u in canon}
     units = {u: unit_record(*parsed[u], symbols, pi, order) for u in canon}
 
@@ -308,7 +316,7 @@ def build(src: dict) -> dict:
         b = symbols[base]
         for p, (pname, pfactor) in sorted(src["prefixes"].items()):
             spelling = p + base
-            if spelling in symbols:
+            if spelling in alone:
                 continue
             entry = {"code": "E-UNIT-NOT-ACCEPTED", "reading": pname + b["name"],
                      "dimension": dim_sorted(b["dimension"], order),

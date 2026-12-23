@@ -62,7 +62,7 @@ const componentOf=doc=>{const c=Object.values(doc.geometry.components);if(c.leng
 
 // the reader's spellings, the first the default
 export const UNITS=Object.freeze({
- permeability:{'m^2':1},viscosity:{'Pa s':1,'Pa*s':1},pressure:{Pa:1,kPa:1e3,MPa:1e6},flux:{'m/s':1},
+ permeability:{'m^2':1},viscosity:{'Pa s':1,'Pa*s':1,'mPa s':1e-3,'uPa s':1e-6},pressure:{Pa:1,kPa:1e3,MPa:1e6},flux:{'m/s':1},
  source:{'1/s':1},length:{m:1,mm:1e-3,cm:1e-2},storage:{'1/Pa':1},time:{s:1},modulus:{Pa:1,kPa:1e3,MPa:1e6,GPa:1e9},
  displacement:{m:1,mm:1e-3},traction:{Pa:1,kPa:1e3,MPa:1e6}});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;

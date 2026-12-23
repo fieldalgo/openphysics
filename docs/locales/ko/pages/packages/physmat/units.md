@@ -42,7 +42,8 @@ convert_complex({"n": 3.48, "k": -0.002}, "refractive_index").error         # E-
   `youngs_modulus`에 `200000`을 쓰면 `E-UNIT-MISSING`입니다. 0도 예외가 아니어서 `"0 V"`로
   씁니다. 각도는 항상 `deg` 또는 `rad`를 붙입니다.
 - **물리량마다 받는 단위 목록(메뉴)이 닫혀 있습니다.** 헷갈리는 단위는 넣지 않습니다.
-  탄성 계수나 하중에는 `mPa`가 없고 도체에는 `mS/m`가 없습니다. 대소문자만 다른 두 표기를
+  탄성 계수나 하중에는 `mPa`가 없고 도체에는 `mS/m`가 없습니다. 점성에는 `Pa s`, `mPa s`, `uPa s`를
+  받으며, `mPa`와 `uPa`는 이 단위 안에서만 읽고 압력으로는 계속 거부합니다. 대소문자만 다른 두 표기를
   같은 메뉴에 두지 않으므로 `MPa` 자리에 쓴 `mPa` 같은 대소문자 실수는 읽히지 않고 항상
   이름을 밝혀 거부됩니다.
 - **`degC`는 섭씨 눈금 위의 한 점입니다.** 절대 온도 값의 단위 전체로만 받습니다. 온도차,
@@ -408,7 +409,7 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `relative_humidity` | 1 | 맨 숫자, `%` |
 | `shear_rate`(유동의 γ = sqrt(2 ε:ε); [비뉴턴 유동](../galerkin/non_newtonian.md) 멱법칙의 `reference_` 역할 포함) | 1/s | `1/s` |
 | `equivalent_stress`(μγ, 일반화 뉴턴 유체 점성 응력의 크기; 출력) | Pa | `Pa kPa MPa` |
-| `zero_shear_viscosity`, `infinite_shear_viscosity`, `plastic_viscosity`(Carreau, Carreau–Yasuda, Cross의 μ₀와 μ∞ ≥ 0; Bingham의 μ_p)와 `dynamic_viscosity`의 `reference_`, `minimum_`, `maximum_` 역할 | Pa s | `Pa s` |
+| `zero_shear_viscosity`, `infinite_shear_viscosity`, `plastic_viscosity`(Carreau, Carreau–Yasuda, Cross의 μ₀와 μ∞ ≥ 0; Bingham의 μ_p), `bulk_viscosity`, 그리고 `dynamic_viscosity`와 그 `reference_`, `minimum_`, `maximum_` 역할 | Pa s | `Pa s mPa s uPa s` |
 | `flow_behavior_index`, `transition_exponent`, `rate_exponent`(점성 법칙의 n, a, m; > 0) | 1 | `1` |
 | `time_constant`, `regularization_time`(Carreau와 Cross의 λ; Papanastasiou m_r; > 0) | s | `us ms s` |
 | `activation_temperature`(Arrhenius 이동의 E/R; ≥ 0) | K | `K` |

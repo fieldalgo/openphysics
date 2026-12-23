@@ -45,7 +45,7 @@ export const componentNames=doc=>isAxisymmetric(doc)?['r','z']:['x','y'];
 
 // the reader's spellings, the first the default
 export const UNITS=Object.freeze({
- viscosity:{'Pa s':1,'Pa*s':1},density:{'kg/m^3':1,'g/cm^3':1000},velocity:{'m/s':1,'mm/s':1e-3},
+ viscosity:{'Pa s':1,'Pa*s':1,'mPa s':1e-3,'uPa s':1e-6},density:{'kg/m^3':1,'g/cm^3':1000},velocity:{'m/s':1,'mm/s':1e-3},
  stress:{Pa:1,kPa:1e3,MPa:1e6},body:{'N/m^3':1,'kN/m^3':1e3},length:{m:1,mm:1e-3,cm:1e-2}});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 /** "<number> <unit>" of a kind: {text, si}; refused in named words. */

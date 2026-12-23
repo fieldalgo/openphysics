@@ -67,7 +67,7 @@ export const isFluid=m=>isObject(m)&&m.dynamic_viscosity!==undefined;
 
 // the reader's spellings, the first the default
 export const UNITS=Object.freeze({
- conductivity:{'W/(m K)':1},heat_capacity:{'J/(m^3 K)':1},viscosity:{'Pa s':1,'Pa*s':1},density:{'kg/m^3':1,'g/cm^3':1000},
+ conductivity:{'W/(m K)':1},heat_capacity:{'J/(m^3 K)':1},viscosity:{'Pa s':1,'Pa*s':1,'mPa s':1e-3,'uPa s':1e-6},density:{'kg/m^3':1,'g/cm^3':1000},
  velocity:{'m/s':1,'mm/s':1e-3},stress:{Pa:1,kPa:1e3,MPa:1e6},temperature:{K:1},heat_flux:{'W/m^2':1},
  film:{'W/(m^2 K)':1},source:{'W/m^3':1},length:{m:1,mm:1e-3,cm:1e-2}});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;

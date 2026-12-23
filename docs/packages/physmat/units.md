@@ -46,7 +46,8 @@ convert_complex({"n": 3.48, "k": -0.002}, "refractive_index").error         # E-
   `E-UNIT-MISSING`. There is no zero exception: write `"0 V"`. Angles always say
   `deg` or `rad`.
 - **Each quantity has a closed unit menu.** Look-alikes are left off: there is no
-  `mPa` for a modulus or a load and no `mS/m` for a conductor. No menu holds two
+  `mPa` for a modulus or a load and no `mS/m` for a conductor. Viscosities take `Pa s`, `mPa s` and `uPa s`;
+  `mPa` and `uPa` are read inside those units only and stay refused as pressures. No menu holds two
   spellings that are equal when case is ignored, so a case slip such as `mPa` for
   `MPa` is always refused by name, never read.
 - **`degC` is a point on the Celsius scale.** It is accepted only as the whole unit
@@ -465,7 +466,7 @@ Selected menus:
 | `relative_humidity` | 1 | a bare number, `%` |
 | `shear_rate` (γ = sqrt(2 ε:ε) of a flow; + `reference_` for the power laws of [non-Newtonian flow](../galerkin/non_newtonian.md)) | 1/s | `1/s` |
 | `equivalent_stress` (μγ, the viscous stress magnitude of a generalized Newtonian fluid; output) | Pa | `Pa kPa MPa` |
-| `zero_shear_viscosity`, `infinite_shear_viscosity`, `plastic_viscosity` (μ₀, μ∞ ≥ 0 of Carreau, Carreau–Yasuda and Cross; μ_p of Bingham) and the `reference_`, `minimum_`, `maximum_` roles of `dynamic_viscosity` | Pa s | `Pa s` |
+| `zero_shear_viscosity`, `infinite_shear_viscosity`, `plastic_viscosity` (μ₀, μ∞ ≥ 0 of Carreau, Carreau–Yasuda and Cross; μ_p of Bingham), `bulk_viscosity`, and `dynamic_viscosity` with its `reference_`, `minimum_`, `maximum_` roles | Pa s | `Pa s mPa s uPa s` |
 | `flow_behavior_index`, `transition_exponent`, `rate_exponent` (n, a, m of the viscosity laws; > 0) | 1 | `1` |
 | `time_constant`, `regularization_time` (λ of Carreau and Cross; Papanastasiou m_r; > 0) | s | `us ms s` |
 | `activation_temperature` (E/R of an Arrhenius shift; ≥ 0) | K | `K` |
