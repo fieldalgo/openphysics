@@ -64,7 +64,7 @@ tube.arrays()["buckling_displacement"]     # (모드, N + E, 3), 가장 큰 성�
 
 쉘 좌굴 문서에는 하중이 하나 이상 있어야 합니다.
 
-쉘 좌굴 문서에는 경고가 둘 있습니다. `simcase validate`에서도 나옵니다.
+쉘 좌굴 문서에는 경고가 둘 있습니다. `simcase validate`에서도 나옵니다. 닫힌 곡면의 `bottom`과 `top`은 한 변, 곧 이음매로 봅니다.
 
 - `W-PRESTRESS-SUPPORT-RELEASED`: `held`가 잡지 않는 성분을 `prestress_held`가 잡습니다. 정적 해에는 그 자리에 반력이 생기며,
   지지를 놓을 때 그 반력이 일정한 하중으로 남을 때만 답이 맞습니다.

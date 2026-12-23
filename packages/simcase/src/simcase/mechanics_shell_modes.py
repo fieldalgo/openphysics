@@ -215,9 +215,14 @@ def _check_shell_loads(doc, p, path):
     shell.check_held(doc, p, path, "prestress_held")
 
 
-def _held_components(holds):
-    """{side: set of components} of a document's ``held`` or ``prestress_held``."""
-    return {side: set(shell.SHELL_COMPONENTS if list(comps) == ["clamped"] else comps) for side, comps in holds.items()}
+def _held_components(holds, closed):
+    """{side: set of components} of a document's ``held`` or ``prestress_held``; bottom and top of a closed surface are
+    one line, the seam, and hold what either names."""
+    out = {side: set(shell.SHELL_COMPONENTS if list(comps) == ["clamped"] else comps) for side, comps in holds.items()}
+    if closed:
+        seam = out.get("bottom", set()) | out.get("top", set())
+        out.update(bottom=seam, top=seam)
+    return out
 
 
 def _warn(doc, path, code, key, message):
@@ -234,13 +239,15 @@ def _warn(doc, path, code, key, message):
 
 def _warn_holds(doc, p, path):
     """Warn of holds of the static solution that buckling releases, and of edge forces on held components."""
-    held = _held_components(p["held"])
-    static = _held_components(p["prestress_held"]) if "prestress_held" in p else held
+    closed = shell.surface_ranges(doc)[2]
+    held = _held_components(p["held"], closed)
+    static = _held_components(p["prestress_held"], closed) if "prestress_held" in p else held
 
     def listed(chosen):
         return "; ".join(f"{side}: {', '.join(c for c in shell.SHELL_COMPONENTS if c in comps)}"
                          for side, comps in chosen.items() if comps)
-    released = listed({side: comps - held.get(side, set()) for side, comps in static.items()})
+    released = listed({side: comps - held.get(side, set()) for side, comps in static.items()
+                       if not closed or side in p.get("prestress_held", {})})
     if released:
         _warn(doc, path, SUPPORT_RELEASED, "prestress_held", (
             f"prestress_held holds {released} and held does not: the reaction of the static solution there is taken to "
