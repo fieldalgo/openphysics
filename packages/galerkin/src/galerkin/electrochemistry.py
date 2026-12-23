@@ -37,7 +37,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import splu
 
 from .mesh import Mesh
-from ._shared_edges import refuse_shared_edges
+from ._shared_edges import refuse_dropped, refuse_shared_edges
 from ._public import ResultSurface, refuse_text
 
 __all__ = ["FARADAY_CONSTANT", "MOLAR_GAS_CONSTANT", "Species", "ElectrodeReaction", "ElectrolyteBulk",
@@ -1059,6 +1059,20 @@ def _porous_regions(geo, porous_regions, names, species, mode):
     return out
 
 
+def _refuse_on_fixed_values(geo, potential, bulk, electrodes, current_flux, species_flux):
+    """Electrode kinetics and a current on an edge of prescribed electrolyte potential would be dropped, a species flux on a bulk edge too; two
+    prescribed potentials on one edge would split its current between two names."""
+    edges = lambda tag: geo.edges(tag)[0]
+    fixing = tuple(tag for tag, b in bulk.items() if b.electric_potential is not None)
+    refuse_shared_edges(edges, "prescribed_electric_potential", tuple(potential), why="its current would be split between them")
+    refuse_shared_edges(edges, "bulk", tuple(bulk), why="only one of them would hold there")
+    for other_name, others in (("prescribed_electric_potential", tuple(potential)), ("bulk with an electric_potential", fixing)):
+        refuse_dropped(edges, "electrodes", tuple(electrodes), other_name, others)
+        refuse_dropped(edges, "inward_current_density", tuple(current_flux), other_name, others)
+    refuse_dropped(edges, "bulk electric_potential", fixing, "prescribed_electric_potential", tuple(potential))
+    refuse_dropped(edges, "inward_species_flux", tuple(species_flux), "bulk", tuple(bulk))
+
+
 def _solid_dirichlet(asm, geo, prescribed):
     """Dirichlet entries of the solid potential: the prescribed tags, and 0 off the porous electrodes."""
     out = {}
@@ -1146,6 +1160,7 @@ def solve_secondary_current_distribution(mesh, *, electrical_conductivity, tempe
     if not potential and not electrodes and not solid_potential:
         raise ValueError("give at least one electrode, prescribed electric potential or prescribed electrode "
                          "potential")
+    _refuse_on_fixed_values(geo, potential, {}, electrodes, current_flux, {})
     asm = _Assembler(geo, (), "ohmic", kappa, T, electrodes, None, None, porous, sources, current_flux)
     dirichlet = {}
     for tag, v in potential.items():
@@ -1257,6 +1272,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
             if np.any(np.abs(q) > 1e-12 * np.maximum(ref, 1e-300)):
                 raise ValueError(f"bulk[{tag!r}] is not electroneutral (max |sum z c| = {np.abs(q).max()})")
         bulk_values[tag] = (nodes, vals, pot)
+    _refuse_on_fixed_values(geo, potential, bulk, electrodes, current_flux, inward_species_flux)
     asm = _Assembler(geo, species, transport, kappa, T, electrodes, species_source_density, inward_species_flux,
                      porous, sources, current_flux, velocity, outflow)
     N = asm.N

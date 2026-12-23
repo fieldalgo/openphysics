@@ -60,7 +60,8 @@ time table, and it runs 10 steps to 0.5 s in about 8 s.
   BDF2 has a fixed step, so a grid that is not uniform (to 1e-12 relative) is refused after meshing, `E-CONTRACT`,
   in the engine's words. Every instant is saved; there is no output interval.
 - **Shared points:** a point that two `prescribed_velocity` names hold takes the value of the name written first,
-  at every time, as in the steady kinds.
+  at every time, as in the steady kinds. In 2D two names that share whole mesh edges must give them the same velocity;
+  in 3D they may not share a face. A traction on edges with a prescribed velocity is refused.
 - **Size:** the saved fields are estimated before the solve as 8 bytes × instants × (d (N + E) + N), with N vertices
   and E edges. Above 2 GiB the run is refused, `E-DOMAIN` at `physics.<name>`, with the estimate: take fewer study
   times or a coarser mesh. The 3D kind also keeps the steady kind's limit of 300,000 unknowns for the direct

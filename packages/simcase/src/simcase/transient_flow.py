@@ -44,6 +44,7 @@ import numpy as np
 
 from . import em_axisymmetric as common
 from . import flow2d, flow3d, results_common
+from ._shared_boundaries import refuse_contradictions
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -475,6 +476,8 @@ def solver_arguments2d(doc, mesh, region_materials):
     """``(keyword arguments of the 2D engine, corner points taken)`` of a validated document on its solve mesh."""
     materials = doc.si.get("materials") or {}
     prescribed, traction, body, initial = _loads(doc, 2)
+    _name, p, path = common.entry(doc)
+    refuse_contradictions(mesh.boundary_edges.__getitem__, p["prescribed_velocity"], f"{path}.prescribed_velocity")
     velocity, taken = corner_rule(lambda tag: flow2d.boundary_points(mesh, tag), prescribed, 2)
 
     def initial_velocity(x, y, v=initial):

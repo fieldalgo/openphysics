@@ -41,6 +41,7 @@ import numpy as np
 
 from . import em_axisymmetric as common
 from . import results_common
+from ._shared_boundaries import refuse_contradictions
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -247,8 +248,9 @@ def _callback(value, override):
 
 def solver_arguments(doc, mesh, region_materials):
     """``(keyword arguments of the galerkin solve, corner points taken)`` of a validated document on its mesh."""
-    _name, p, _path = common.entry(doc)
+    _name, p, path = common.entry(doc)
     materials = doc.si.get("materials") or {}
+    refuse_contradictions(mesh.boundary_edges.__getitem__, p["prescribed_velocity"], f"{path}.prescribed_velocity")
     prescribed, taken = corner_rule(mesh, {tag: tuple(float(c) for c in v)
                                            for tag, v in p["prescribed_velocity"].items()})
     traction = {tag: tuple(float(c) for c in v) for tag, v in (p.get("traction") or {}).items()}

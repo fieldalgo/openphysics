@@ -86,7 +86,8 @@ the current leaves the electrode into the electrolyte.
   validation cases use α_a = α_c = 0.5 with n = 2 to check the implemented relation, not to model one.
 
 **Boundaries.** Exterior edges without data are insulated. Otherwise an edge tag takes one of:
-- an electrode (`electrodes`), only one per edge: two tags that hold the same edge may not both have an electrode, nor both a current density or a flux of one species;
+- an electrode (`electrodes`), only one per edge: two tags that hold the same edge may not both have an electrode, nor both a current density, a flux of one species, a prescribed potential or a bulk. Where the electrolyte potential is prescribed, also
+  by a bulk, an electrode or a current density would have no effect and is refused, as is a species flux on a bulk edge;
 - a bulk boundary (`bulk`: an `ElectrolyteBulk` with every species' concentration and, optionally, the potential;
   values are numbers or callbacks of the points). With Nernst–Planck the values must be electroneutral to 1e-12;
 - a prescribed concentration (`prescribed_concentration`, supporting-electrolyte mode only);
