@@ -2410,7 +2410,8 @@ release has one adapter, steady flow: the two document types of [2D flow](flow2d
 - **Run.** The check gives an estimated Reynolds number ρ U L / μ (U the largest prescribed speed, L the domain's
   smallest extent), the estimated number of triangles (4 A / h²) and an estimated solve time, each labelled as an
   estimate; nothing is refused for them. The run meshes and solves in a child process: **Cancel** ends it, and no
-  result is kept. After meshing, a mesh above 40,000 triangles is refused before the solve, with its count. A
+  result is kept. A run belongs to the document it was started from: opening another document cancels it, and neither
+  its result nor its refusal reaches the new document. After meshing, a mesh above 40,000 triangles is refused before the solve, with its count. A
   Navier–Stokes iteration that does not converge is refused in the engine's words (its steps and last residual);
   no field is drawn for it.
 - **Results.** **Colour by** offers |u|, the two velocity components and the pressure (with its gauge), drawn in the
