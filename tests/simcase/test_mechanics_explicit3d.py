@@ -514,8 +514,8 @@ def test_g3f_the_predicted_step_holds_the_engine_s_contact_step_cap(engine_calls
     import galerkin.explicit_dynamics3d as engine
     doc, mesh, built_ = _doc_mesh(wall_bar("50 mm"))
     cost = kind.estimate(doc, mesh, built_)
-    omega_c, cap = engine.contact_step_cap(4.0 / cost["stable_time_step"] ** 2 / (1 + cost["pairs_per_node"]), 1.0,
-                                           cost["pairs_per_node"])
+    omega_c, cap = engine.contact_step_cap(4.0 / cost["stable_time_step"] ** 2 / (1 + cost["pairs_per_node"]),
+                                           cost["pairs_per_node"], contact_penalty_factor=1.0)
     assert cost["contact_step_cap"] == pytest.approx(cap, rel=1e-12) and cost["contact_step_limited"]
     assert cost["time_step"] <= cap and "contact step cap" in kind.explicit_dynamics3d_cost(wall_bar("50 mm"))["words"]
     free = wall_bar("50 mm")
