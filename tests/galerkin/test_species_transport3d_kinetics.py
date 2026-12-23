@@ -243,3 +243,22 @@ def test_s9_a_2d_mesh_and_a_2d_flow_are_refused_by_name():
     with pytest.raises(ValueError, match="stokes3d or galerkin.navier_stokes3d result"):
         st3.solve_species_transport_3d(small(), species=species("A"), advection_velocity=flow,
                                        prescribed_concentration={"x0": {"A": 1.0}})
+
+
+def test_s9_a_mesh_with_untagged_exterior_faces_is_refused():
+    """Review, 2026-12-23: with only x1 tagged and u = (0.2, 0, 0) entering through the untagged x0, the solve gave no
+    InflowWithoutInletValueWarning and an integration-by-parts defect of -7.8e-5 against an advection of 0.050."""
+    box = box_mesh(1.0, 0.5, 0.5, 6, 3, 3)
+    mesh = Mesh3D(box.nodes, box.tets, tagged_faces={"x1": box.tagged_faces["x1"]})
+    with pytest.raises(ValueError, match="exterior faces carry no tag"):
+        st3.solve_species_transport_3d(mesh, species=species("A"), advection_velocity=(0.2, 0.0, 0.0),
+                                       reactions=[st.MassActionReaction(stoichiometry={"A": -1},
+                                                                        forward_rate_constant=1.0)],
+                                       prescribed_concentration={"x1": {"A": 1.0}})
+    all_faces = np.sort(box.tets[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
+    unique, counts = np.unique(all_faces, axis=0, return_counts=True)
+    interior = unique[counts == 2][:1]                                    # a face two tetrahedra share
+    faces = dict(box.tagged_faces, inner=interior)
+    with pytest.raises(ValueError, match="tagged faces are not exterior"):
+        st3.solve_species_transport_3d(Mesh3D(box.nodes, box.tets, tagged_faces=faces), species=species("A"),
+                                       prescribed_concentration={"x1": {"A": 1.0}})

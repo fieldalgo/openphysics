@@ -27,7 +27,9 @@ The equations, rate laws, boundary conditions and their signs are those of the
   −V/20, so it is not used.
 - **Diffusivity:** a scalar, a symmetric positive-definite 3 × 3 tensor, or `{region name: scalar or tensor}` over
   the mesh's regions.
-- **Boundaries:** by face tag of `mesh.tagged_faces`. `prescribed_concentration` holds the nodes of the tag's faces;
+- **Boundaries:** by face tag of `mesh.tagged_faces`. Every exterior face must carry a tag and every tagged face
+  must be exterior, or the mesh is refused by name: the advective balance and the inflow warning read the boundary
+  by tag, so an untagged face would drop out of them (review). `prescribed_concentration` holds the nodes of the tag's faces;
   a node on two prescribed tags takes the value of the tag given last. Two tags on the same faces may not both give
   one species a condition, nor both carry surface reactions; advective inflows count each face once (a tag table
   built without `Mesh3D.check` may overlap).

@@ -377,6 +377,7 @@ class _Problem:
         self.mesh, self.species, self.supg, self.transient = mesh, tuple(species), stabilization == "supg", transient
         self.geo = _Tetrahedra(mesh.nodes, mesh.tets)
         self.N, self.S, self.T = mesh.nodes.shape[0], len(species), len(mesh.tets)
+        self._refuse_untagged_faces()
         # the path, from the limit as it is when the solve starts
         self.linear_solver = (linear_solver if linear_solver != "auto"
                               else "direct" if self.N * self.S <= MAX_DIRECT_UNKNOWNS else "gmres")
@@ -551,6 +552,25 @@ class _Problem:
 
     def _face_key(self, faces):
         return _keys(np.sort(np.asarray(faces, dtype=np.int64), axis=1), self.N)
+
+    def _refuse_untagged_faces(self):
+        """Every exterior face must carry a tag of ``mesh.tagged_faces`` (one or, in a table built without
+        ``Mesh3D.check``, more), and every tagged face must be an exterior face: the advective inflows, the
+        integration-by-parts balance and the inflow warning read the boundary by tag, so an untagged face would drop
+        out of them without a word (review, 2026-12-23)."""
+        local = np.sort(self.geo.tets[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
+        keys, counts = np.unique(_keys(local, self.N), return_counts=True)
+        exterior = keys[counts == 1]
+        tables = [np.asarray(f, dtype=np.int64).reshape(-1, 3) for f in (self.mesh.tagged_faces or {}).values()]
+        tagged = np.unique(np.concatenate([self._face_key(f) for f in tables])) if tables else np.zeros(0, np.int64)
+        untagged = int(np.count_nonzero(~np.isin(exterior, tagged)))
+        if untagged:
+            raise ValueError(f"mesh: {untagged} of its {exterior.size} exterior faces carry no tag of "
+                             "mesh.tagged_faces; tag every exterior face (the advective balance and the inflow warning "
+                             "read the boundary by tag), for example with galerkin.mesh3d.tag_faces_by_node_sets")
+        inner = int(np.count_nonzero(~np.isin(tagged, exterior)))
+        if inner:
+            raise ValueError(f"mesh: {inner} tagged faces are not exterior faces of its tetrahedra")
 
     def _owner_centroids(self, faces):
         """The centroid of the tetrahedron that holds each face."""
