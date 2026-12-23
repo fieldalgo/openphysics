@@ -162,7 +162,7 @@ def test_a_flat_triangle_that_folds_under_its_arc_is_cut_anew(sides):
     cells, regions = piece(sides)
     middles = {(0, 1): (0.5, 0.0625, 0.0)}
     assert least_area(FLAT, PIECE, middles) < 0
-    x, after, got, (faces,), counts = cad_round.unfold(FLAT[:4 + len(sides)], cells, regions, [PIECE], [True], middles, never)
+    x, after, got, (faces,), counts = cad_round.unfold(FLAT[:4 + len(sides)], cells, regions, [PIECE], [True], middles, 0.0)
     assert counts["left"] == 0 and counts["flips"] + counts["nodes"] > 0 and len(x) == 4 + len(sides) + counts["nodes"]
     assert np.array_equal(x[:4 + len(sides)], FLAT[:4 + len(sides)]) and least_area(x, faces, middles) > 0
     # the face is the same piece of the plane, turned the same way, and the arc is still an edge of it
@@ -180,10 +180,10 @@ def test_a_flat_triangle_that_needs_nothing_or_may_not_change_stays():
     cells, regions = piece((4,))
     given = FLAT[:5], cells, regions, [PIECE]
     middles = {(0, 1): (0.5, 0.0625, 0.0)}
-    assert cad_round.unfold(*given, [True], {}, never) is None
-    assert cad_round.unfold(*given, [True], {(0, 1): (0.5, -0.0625, 0.0)}, never) is None        # the arc bulges away
-    assert cad_round.unfold(*given, [False], middles, never) is None                             # the CAD worker's triangles
-    x, after, got, (faces,), counts = cad_round.unfold(*given, [True], middles, lambda points, region: True)
+    assert cad_round.unfold(*given, [True], {}, 0.0) is None
+    assert cad_round.unfold(*given, [True], {(0, 1): (0.5, -0.0625, 0.0)}, 0.0) is None        # the arc bulges away
+    assert cad_round.unfold(*given, [False], middles, 0.0) is None                             # the CAD worker's triangles
+    x, after, got, (faces,), counts = cad_round.unfold(*given, [True], middles, math.inf)
     assert counts == {"flips": 0, "nodes": 0, "left": 1} and np.array_equal(after, cells) and sorted(map(tuple, faces.tolist())) == sorted(PIECE)
     assert np.array_equal(x, FLAT[:5]) and got.tolist() == regions
 
@@ -192,7 +192,7 @@ def test_a_flat_triangle_too_narrow_at_both_ends_of_its_arc_is_counted():
     """Only cutting a triangle further away as well would help here; the mesh must stay whole."""
     points = [(0.5, 0.125, 0.0) if i == 2 else p for i, p in enumerate(FLAT[:5])]
     cells, regions = piece((4,))
-    x, after, _, (faces,), counts = cad_round.unfold(points, cells, regions, [PIECE], [True], {(0, 1): (0.5, 0.0625, 0.0)}, never)
+    x, after, _, (faces,), counts = cad_round.unfold(points, cells, regions, [PIECE], [True], {(0, 1): (0.5, 0.0625, 0.0)}, 0.0)
     six = [cad_round.volume6(*(x[v].tolist() for v in c)) for c in after]
     assert counts["left"] == 1 and min(six) > 0 and math.fsum(six) == pytest.approx(1.0, rel=1e-12)
     assert sum(np.cross(x[b] - x[a], x[c] - x[a])[2] for a, b, c in faces) == pytest.approx(1.0, rel=1e-12)
@@ -200,12 +200,25 @@ def test_a_flat_triangle_too_narrow_at_both_ends_of_its_arc_is_counted():
 
 def test_a_flat_triangle_is_cut_the_same_to_the_last_bit_on_every_platform():
     cells, regions = piece((4, 5))
-    x, after, got, (faces,), counts = cad_round.unfold(FLAT, cells, regions, [PIECE], [True], {(0, 1): (0.5, 0.0625, 0.0)}, never)
+    x, after, got, (faces,), counts = cad_round.unfold(FLAT, cells, regions, [PIECE], [True], {(0, 1): (0.5, 0.0625, 0.0)}, 0.0)
     text = json.dumps([[[float(v).hex() for v in p] for p in x], after.tolist(), got.tolist(), faces.tolist(), counts])
     assert hashlib.sha256(text.encode()).hexdigest() == UNFOLDED
 
 
 UNFOLDED = "23510265988373c030d3f48505e36d1ef0144e130435ce3d3d6b46f7dfd8186e"
+
+
+def test_a_mesh_whose_outside_changed_is_told():
+    cells, _ = piece((4,))
+    cut = [(0, 1, 3), (0, 3, 2), (0, 2, 1)]
+    outside = cad_round.same_outside
+    assert outside(cells, cells, PIECE, PIECE)
+    assert not outside(cells, cells[:2], PIECE, PIECE[:2])               # a tetrahedron is missing
+    assert not outside(cells, cells + cells[:1] * 2, PIECE, PIECE)       # a triangle lies in three
+    assert not outside(cells, cells, PIECE, cut)                         # a facet triangle that is not in the mesh
+    flipped, skin = [(0, 1, 2, 3), (0, 2, 1, 4)], [(0, 1, 3), (1, 2, 3)]
+    new = [(0, 1, 5, 3), (5, 1, 2, 3), (0, 5, 1, 4), (5, 2, 1, 4)]
+    assert not outside(flipped, new, skin, skin)                         # the outside is cut anew, no facet triangle is
 
 
 # ---- through the worker and the mesher -----------------------------------------------------------------
@@ -270,6 +283,14 @@ def test_a_cylinder_is_split_only_when_its_edge_points_are_given(native):
     assert cad_mesh._pack_mesh(mesh, solid, "k")["stats"]["curved_split"] == mesh["curved_split"]
 
 
+def least_sine(mesh):
+    """The least sine of a dihedral angle, by normals."""
+    p = mesh["nodes_m"][mesh["tetrahedra"]]
+    n = np.stack([np.cross(p[:, f[1]] - p[:, f[0]], p[:, f[2]] - p[:, f[0]]) for f in FACES], axis=1)
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    return min(float(np.linalg.norm(np.cross(n[:, i], n[:, j]), axis=1).min()) for i, j in EDGES)
+
+
 @pytest.mark.parametrize("make, h_mm, tolerance", [(plate, 3.0, 0.4), (lambda: package(2), 4.0, None)], ids=["plate", "package"])
 def test_the_worker_s_edge_points_leave_no_folded_triangle_or_pair(native, make, h_mm, tolerance):
     """Outer flat faces beside holes, and contacts round bumps, with the points the worker itself gives."""
@@ -291,6 +312,10 @@ def test_the_worker_s_edge_points_leave_no_folded_triangle_or_pair(native, make,
     n = len(plain["nodes_m"])
     assert np.array_equal(mesh["nodes_m"][:n], plain["nodes_m"]) and list(mesh["faces"]) == list(plain["faces"])
     assert mesh["volumes_mm3"] == pytest.approx(plain["volumes_mm3"], rel=1e-12) and mesh["areas_mm2"] == pytest.approx(plain["areas_mm2"], rel=1e-9)
+    # no tetrahedron became thin, and every node added is counted
+    assert set(mesh["curved_thickened"]) == {"flips", "nodes", "moves", "left"} and len(mesh["nodes_m"]) == n + sum(
+        mesh[k]["nodes"] for k in ("curved_split", "curved_unfolded", "curved_thickened"))
+    assert least_sine(mesh) >= min(least_sine(plain), math.sin(math.radians(10)))
     # both bodies at a contact are cut along the same triangles: each lies in one tetrahedron of each, and a free one in one
     share = {}
     for c, r in zip(mesh["tetrahedra"].tolist(), mesh["regions"].tolist()):

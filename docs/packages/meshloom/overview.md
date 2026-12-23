@@ -243,6 +243,24 @@ within 15%: 33,442, 42,413 and 68,563 tetrahedra on S, Y and R) Gmsh's mean q is
 angle 12.1° to 12.9°, against meshloom's 0.818 to 0.838 and 17.1° to 22.8°. Gmsh meshes in 0.08 to 7.4 s, meshloom
 in 1.1 to 22.4 s (the table) plus its builder.
 
+## Meshes for curved second-order elements
+
+Two functions work on a finished mesh whose edges are to follow curved faces. Both take the curved edges with
+the point of each edge's middle node, keep the given nodes first and unchanged, and return the same bytes on every
+platform. `generate3d` does not call them.
+
+- `meshloom.unfold(nodes, tetrahedra, regions, facet_faces, free, curved_edges, middles, least_volume=0.0)` cuts anew
+  the triangles of flat faces that turn over by themselves beside an arc: a corner there must be wider than about
+  half the arc's angle. An edge inside the face is flipped, or gets a node moved aside in the plane; the tetrahedra
+  on both sides follow. `free` tells for each facet whether its triangles may change. It returns `None` when none folds.
+- `meshloom.thicken(nodes, tetrahedra, regions, skin, curved_edges=(), middles=(), least_volume=0.0, keep=None)` works
+  from inside on tetrahedra with a dihedral angle below 10 or above 170 degrees, or whose Jacobian, the edges
+  curved, has a Bernstein coefficient below 0.3 of the straight one's. An inner edge is removed or gets a node, and
+  nodes after the first `keep` may move. The triangles of `skin` stay.
+
+`least_volume` is the volume no new tetrahedron may go below, one number or one a region. The docstrings give the rest.
+Neither promises to cure everything: the counts they return say how many are `left`.
+
 ## Facet triangulation
 
 `meshloom.triangulate_facet(points, loops)` triangulates one planar facet with holes, the

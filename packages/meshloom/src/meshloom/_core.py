@@ -502,6 +502,53 @@ class FacetTriangulation(NamedTuple):
     axis: int
 
 
+def thicken(nodes, tetrahedra, regions, skin, curved_edges=(), middles=(), least_volume=0.0, keep=None):
+    """See ``meshloom.thicken``."""
+    k = _require()
+    x = np.ascontiguousarray(nodes, dtype="<f8").reshape(-1, 3)
+    t = np.ascontiguousarray(tetrahedra, dtype="<i8").reshape(-1, 4)
+    r = np.ascontiguousarray(regions, dtype="<i8").reshape(-1)
+    s = np.ascontiguousarray(skin, dtype="<i8").reshape(-1, 3)
+    e = np.ascontiguousarray(curved_edges, dtype="<i8").reshape(-1, 2)
+    m = np.ascontiguousarray(middles, dtype="<f8").reshape(-1, 3)
+    if not np.isfinite(x).all() or not np.isfinite(m).all():
+        raise ValueError("nodes and middles must be finite")
+    y, cells, region, (flips, added, moves, left) = k.thicken(x.tobytes(), t.tobytes(), r.tobytes(), s.tobytes(), e.tobytes(), m.tobytes(),
+                                                      _least_volume(least_volume, r), len(x) if keep is None else int(keep))
+    return (np.frombuffer(y, "<f8").reshape(-1, 3).copy(), np.frombuffer(cells, "<i8").reshape(-1, 4).astype(np.int64),
+            np.frombuffer(region, "<i8").astype(np.int64), {"flips": flips, "nodes": added, "moves": moves, "left": left})
+
+
+def unfold(nodes, tetrahedra, regions, facet_faces, free, curved_edges, middles, least_volume=0.0):
+    """See ``meshloom.unfold``."""
+    k = _require()
+    x = np.ascontiguousarray(nodes, dtype="<f8").reshape(-1, 3)
+    t = np.ascontiguousarray(tetrahedra, dtype="<i8").reshape(-1, 4)
+    r = np.ascontiguousarray(regions, dtype="<i8").reshape(-1)
+    faces = [np.asarray(f, dtype="<i8").reshape(-1, 3) for f in facet_faces]
+    f = np.concatenate(faces) if faces else np.zeros((0, 3), "<i8")
+    of = np.repeat(np.arange(len(faces), dtype="<i8"), [len(q) for q in faces])
+    e = np.ascontiguousarray(curved_edges, dtype="<i8").reshape(-1, 2)
+    m = np.ascontiguousarray(middles, dtype="<f8").reshape(-1, 3)
+    if not np.isfinite(x).all() or not np.isfinite(m).all():
+        raise ValueError("nodes and middles must be finite")
+    found = k.unfold(x.tobytes(), t.tobytes(), r.tobytes(), f.tobytes(), of.tobytes(), [bool(v) for v in free], e.tobytes(), m.tobytes(),
+                     _least_volume(least_volume, r))
+    if found is None:
+        return None
+    y, cells, region, f, of, (flips, added, left) = found
+    f, of = np.frombuffer(f, "<i8").reshape(-1, 3).astype(np.int64), np.frombuffer(of, "<i8")
+    order = np.argsort(of, kind="stable")
+    cut = np.searchsorted(of[order], np.arange(1, len(faces)))
+    return (np.frombuffer(y, "<f8").reshape(-1, 3).copy(), np.frombuffer(cells, "<i8").reshape(-1, 4).astype(np.int64),
+            np.frombuffer(region, "<i8").astype(np.int64), np.split(f[order], cut), {"flips": flips, "nodes": added, "left": left})
+
+
+def _least_volume(least, regions):
+    count = int(regions.max()) + 1 if len(regions) else 0
+    return (np.full(count, float(least)) if np.ndim(least) == 0 else np.asarray(least, dtype=float)).tolist()
+
+
 def triangulate_facet(points, loops) -> FacetTriangulation:
     """Constrained Delaunay triangulation of one planar facet.
 

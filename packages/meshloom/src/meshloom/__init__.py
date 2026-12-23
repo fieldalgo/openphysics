@@ -160,6 +160,51 @@ def triangulate_facet(points, loops):
     return _triangulate_facet(points, loops)
 
 
+def unfold(nodes, tetrahedra, regions, facet_faces, free, curved_edges, middles, least_volume=0.0):
+    """Cuts anew the triangles of flat faces that turn over by themselves once their edges are curved.
+
+    A thin triangle beside a round hole does where a corner at its arc is narrower than about half the arc's angle. Of its edges inside
+    the face one is flipped, or gets a node moved aside in the face's plane; the tetrahedra round it follow, on both sides of a face
+    between two regions. Of all that leave no triangle they touch folded, the one with the best worst tetrahedron, its edges curved, is
+    taken; where none does, the one that comes nearest, and the next step starts from there.
+
+    ``nodes``, ``tetrahedra``, ``regions``, ``curved_edges``, ``middles`` and ``least_volume`` are as for ``thicken``. ``facet_faces`` lists every
+    facet's triangles, as ``generate3d`` returns them, and ``free`` tells for each facet whether it is flat and its triangles may
+    change. All others stay, and so do the given nodes and every curved edge.
+
+    Returns None when no triangle folds, else ``(nodes, tetrahedra, regions, facet_faces, counts)``: the given nodes first and
+    unchanged; ``counts`` is ``{"flips", "nodes", "left"}``, the edges flipped, the nodes added and the triangles that still fold. The
+    result is the same on every platform.
+    """
+    if _kernel is None:
+        raise KernelUnavailable(f"meshloom's compiled kernel is not available here: {_IMPORT_ERROR}")
+    from ._core import unfold as _unfold
+    return _unfold(nodes, tetrahedra, regions, facet_faces, free, curved_edges, middles, least_volume)
+
+
+def thicken(nodes, tetrahedra, regions, skin, curved_edges=(), middles=(), least_volume=0.0, keep=None):
+    """Works on the thin tetrahedra of a mesh from inside, also for ten-node elements with curved edges.
+
+    ``nodes`` is (N, 3), ``tetrahedra`` (T, 4) of positive volume, ``regions`` (T,) integers from 0, and ``skin`` (S, 3) every triangle
+    on a face or between two regions. ``curved_edges`` (M, 2) names edges of the skin whose middle node lies at ``middles`` (M, 3);
+    every other edge is straight. ``least_volume`` (one number, or one a region) is the volume no new tetrahedron may go below.
+    The first ``keep`` nodes stay where they are (all by default), and so does every node on the skin; the others may move.
+
+    A tetrahedron is worked on when a dihedral angle is below 10 or above 170 degrees, or when, with its edges curved, a Bernstein
+    coefficient of its Jacobian is below 0.3 of the straight element's. Worst first, an inner edge of it is removed by the best other
+    set of tetrahedra round it, or gets a node where the worst of the new ones is best, until nothing gains. The
+    skin's triangles stay as they are.
+
+    Returns ``(nodes, tetrahedra, regions, counts)``: the given nodes first, the tetrahedra that stayed in their order,
+    then the new; ``counts`` is ``{"flips", "nodes", "moves", "left"}``, the edges removed, the nodes added, the moves made and the tetrahedra still below the
+    bounds. The result is the same on every platform.
+    """
+    if _kernel is None:
+        raise KernelUnavailable(f"meshloom's compiled kernel is not available here: {_IMPORT_ERROR}")
+    from ._core import thicken as _thicken
+    return _thicken(nodes, tetrahedra, regions, skin, curved_edges, middles, least_volume, keep)
+
+
 def __getattr__(name):  # the typed errors and the result type, without importing _core at package import
     if name in _LAZY:
         from . import _core
@@ -171,4 +216,4 @@ _ERRORS = ("InvalidPLC", "MeshError", "NotClosed", "RecoveryError", "RefineError
 _LAZY = (*_ERRORS, "FacetTriangulation")
 
 __all__ = ["ALPHA", "FacetTriangulation", "GUARANTEED_RATIO", "KernelUnavailable", "PRACTICAL_RATIO", "generate3d",
-           "kernel_available", "kernel_version", "triangulate_facet", "__version__", *_ERRORS]
+           "kernel_available", "kernel_version", "thicken", "triangulate_facet", "unfold", "__version__", *_ERRORS]

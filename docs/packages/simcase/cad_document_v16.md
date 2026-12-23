@@ -1342,17 +1342,20 @@ section's place, not its text.
 A `structural` or `thermo_structural` study with `"element_order": 2` may carry `"element_shape": "curved"`, right
 after `element_order`. Absent, the edges are straight, as in section 15; `"straight"` is not written. The key on a
 study without `"element_order": 2`, or any other value, is refused with `CAD_SCHEMA` at
-`/studies/<i>/element_shape`; in a document of a version before the key's, it is an unknown key. A study with the key
-does not share its mesh with a straight one. Its PLC carries `edge_points` (section 17.2), so its mesh key differs,
-and the mesh is prepared for curved edges in two steps. A triangle that the mesher put on
-a flat face and that would turn over beside a round edge is cut anew, by the other diagonal or with a point in the
-face. Then the elements whose two skin triangles would open flat along their common edge are split by a point inside
-them. The triangles on round faces, the locked ones of thin walls, the mesher's points and the numbering of the PLC's
-points stay as they are; the added points come after them. Without `edge_points` the mesh is byte for byte today's.
-The mesh's `stats` gain, after version 9's `flat_removed` and in this order, each only where it happened:
-`curved_split` `{"nodes", "left"}`, the points added inside and the tetrahedra that could not be split, and
-`curved_unfolded` `{"flips", "nodes", "left"}`, the diagonals changed, the points added on flat faces and the
-triangles that still fold. The edge nodes are then placed on the curved geometry (section 17.3).
+`/studies/<i>/element_shape`; in a document of a version before the key's, it is an unknown key. A study with the
+key does not share its mesh with a straight one. Its PLC carries `edge_points` (section 17.2), so its mesh key
+differs, and the mesh is prepared for curved edges in three steps. A triangle that the mesher put on a flat face and
+that would turn over beside a round edge is cut anew, by the other diagonal or with a point in the face. Then the
+elements whose two skin triangles would open flat along their common edge are split by a point inside them. Last,
+tetrahedra that are thin, or that an arc among their own edges would turn over, are worked on from inside: an inner
+edge is removed or gets a point. The triangles on round faces, the locked ones of thin walls, the mesher's points
+and the numbering of the PLC's points stay as they are; the added points come after them. Without `edge_points` the
+mesh is byte for byte today's. The mesh's `stats` gain, after version 9's `flat_removed` and in this order, each
+only where it happened: `curved_split` `{"nodes", "left"}`, the points added inside and the tetrahedra that could
+not be split; `curved_unfolded` `{"flips", "nodes", "left"}`, the diagonals changed, the points added on flat faces
+and the triangles that still fold; and `curved_thickened` `{"flips", "nodes", "moves", "left"}`, the inner edges
+removed, the points added, the moves of added points and the tetrahedra still thin or nearly turned over. The edge
+nodes are then placed on the curved geometry (section 17.3).
 
 ### 17.2 The worker's edge points
 
