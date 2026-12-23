@@ -68,7 +68,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from ._cohesive import (CohesiveConvergenceError, LoadPath, cohesive_scalar, evaluate_law, law_parameters,
-                        warn_of_coarse_interface, warn_of_work_defect)
+                        rigid_motions, warn_of_coarse_interface, warn_of_work_defect)
 from .core.checks import contains_live, one_of
 from .core.triangles import vector_strain
 from .mesh import Mesh
@@ -365,7 +365,9 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
     equal to the step's control_displacement (an increasing, decreasing or mixed sequence, m).
     initial_damage: None or (E,) values in [0, 1] per interface element (1 for a pre-crack, which
     still resists interpenetration). Newton stops when the residual norm is at most
-    relative_tolerance times the larger of the internal and the applied force norms.
+    relative_tolerance times the larger of the internal and the applied force norms, or at the rounding
+    error of the internal forces (four rounding units of the sum of their magnitudes). A step that does not
+    converge, or that separates a part no support holds (``separated``), raises ``CohesiveConvergenceError``.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("control_displacement", control_displacement), ("initial_damage", initial_damage)):
@@ -434,7 +436,8 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
     toughness = min(cohesive_law.mode_i_fracture_energy, cohesive_law.mode_ii_fracture_energy)
     path = LoadPath(k_bulk, jump, weight, law_parameters(cohesive_law), f_pat, c_pat, free, np.repeat(d_init, 2),
                     relative_tolerance=rtol, iteration_limit=int(iteration_limit),
-                    point_energy=toughness * weight.min(), area=length, corners=np.eye(2))
+                    point_energy=toughness * weight.min(), area=length, corners=np.eye(2),
+                    rigid=rigid_motions(np.asarray(mesh.nodes), np.asarray(mesh.triangles)))
     history, previous = [], 0.0
     for index, target in enumerate(steps):
         counts = path.advance(index, previous, target)
