@@ -64,6 +64,8 @@ MASTERS = ("master", "rigid_line", "rigid_cylinder")
 ELASTIC_KEYS = ("youngs_modulus", "poisson_ratio")
 #: the small-sliding warning: the relative tangential motion of a slave node over the length of its master edge
 LARGE_SLIDING_WARNING = "W-CONTACT-LARGE-SLIDING"
+#: a pair with no paired slave node at any step: the master never faces the slave, so the pair carries nothing
+NO_PAIRED_WARNING = "W-CONTACT-NO-PAIRED"
 _HEAT_KEYS = ("stress_free_temperature", "linear_expansion_coefficient", "thermal_conductivity",
               "prescribed_temperature", "inward_heat_flux", "convection", "heat_source_density")
 REACTION_SIGN = ("reaction_force_per_depth: force per metre of depth a prescribed displacement exerts on the body, "
@@ -848,6 +850,11 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
                                             f"(more than the master edge length {length:.6g} m) at step {k}; small "
                                             "sliding pairs the surfaces once, in the reference configuration; use "
                                             "sliding: \"large\""})
+    for pair in p["contact"]:
+        if all(not np.any(r[pair]["paired"]) for r in rows):
+            warnings.append({"code": NO_PAIRED_WARNING, "path": f"{path}.contact.{pair}",
+                             "message": f"contact.{pair}: no slave node is paired with the master at any step, so the "
+                                        "pair carries no force; check that the master faces the slave and overlaps it"})
     last = steps[-1]
     nu_t = np.zeros(len(mesh.triangles))
     materials = doc.si["materials"]
