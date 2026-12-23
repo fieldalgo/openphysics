@@ -156,6 +156,15 @@ Newton 잔차와 반복 수.
 이 경고는 `summary.json`에 들어가고, `simcase run --strict`는 3으로 끝납니다(결과는 기록됨). physics 블록의
 `"accept": {"W-NEGATIVE-CONCENTRATION": "<이유>"}`로 승인합니다.
 
+**모서리에서 만나는 지정 농도.** `prescribed_concentration` 값이 다른 두 경계의 절점은 무엇을 먼저 적었든, 그 절점 옆에서
+유체가 더 많이 들어오는 경계의 값을 갖습니다. 그래서 벽 옆의 입구는 지정한 농도를 그대로 싣습니다
+([규칙](../galerkin/species_transport.md#정식화)). 그곳으로 들어오는 유체가 없으면 나중에 적은 경계가 값을 정합니다. 요약에는
+`corner_nodes_taken_from`(`{화학종: {경계: {값을 정한 경계: 절점 수}}}`)과 `prescribed_inflow`(지정 농도가 있는 입구마다 요청한
+이류 유입과 실제 값, mol/(m s))가 있습니다.
+
+**`W-PRESCRIBED-INFLOW`.** 농도가 다른 입구 둘이 만나면 둘 다 지킬 수 없습니다. 유입이 작은 쪽의 실제 유입이 그 화학종의 가장 큰
+지정 유입의 1 %보다 많이 어긋나면 이 경고가 붙습니다. 차이는 요소 크기에 비례해 줄어듭니다.
+
 ## 검증
 
 기준은 코드보다 먼저 등록했습니다(해석기는 [엔진 검증](../galerkin/species_transport.md#검증)). 시험은
@@ -179,6 +188,15 @@ Newton 잔차와 반복 수.
 | 진단 | 흐름의 `I-DEFAULT-BOUNDARY`; 수렴하지 않는 Navier–Stokes 반복; 유입 값이 없는 입구 | `physics.<이름>.flow…`에; `physics.<이름>.flow`에 `E-DOMAIN`; validate와 run에서 `W-INFLOW-NO-INLET` | 충족 |
 | 필드 | 속도, 압력, 변 저장 | 흐름 결과와 같음 | 충족 |
 | 예제 | 제공 채널 | closure ≤ 가장 큰 수지 항의 1e-10 | 1.95e-10(A, B), 2.46e-10(C): **등록했으나 미충족**. closure는 Newton 정지 잔차(척도화 3.0e-11)이며 수지의 결함이 아닙니다 |
+
+모서리에서 만나는 지정 농도(2026-12-23, 코드보다 먼저 등록한 기준. 시험은
+`tests/simcase/test_species_transport2d_corners.py`와 `tests/galerkin/test_species_transport_corners.py`):
+
+| 사례 | 기준 | 측정 |
+|---|---|---|
+| 2 mm 채널, 입구 1, 벽 0 mol/m^3, 경계를 세 가지 순서로 적음: 상수 속도와 `flow` 블록에서 0.5, 0.25, 0.125 mm, 과도는 0.5 mm | 입구의 이류 유입이 c u H와 1e-10 안; 어느 순서에서나 농도가 비트까지 같음 | 반올림 안; 같음: 충족. 고치기 전에는 `flow` 블록에서 입구를 먼저 적으면 20.8 %(0.5 mm)에서 5.2 %(0.125 mm)를 잃었습니다 |
+| 벽을 먼저 적은 문서와 배포 예제 | 농도가 고치기 전과 비트까지 같음; 확산 유입의 합이 1e-12 안 | 같음; 3e-17: 충족 |
+| 모서리에서 만나는 입구 둘 | 잃은 양이 어느 순서에서나 \|Δc\| u h/2와 1e-10 안; 1 %를 넘으면 경고 | 충족 |
 
 ## 한계
 

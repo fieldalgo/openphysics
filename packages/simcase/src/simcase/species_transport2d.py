@@ -15,6 +15,12 @@ Arrhenius rates), the boundary maps ``prescribed_concentration``, ``inward_speci
 ``stabilization`` and, in a transient study, ``initial_concentration``, ``time_stepping``, ``relative_tolerance``
 and ``concentration_tolerance``. A boundary that no map names has zero diffusive flux (``I-DEFAULT-BOUNDARY``).
 
+A node that two names of ``prescribed_concentration`` hold with different values takes that of the name through which
+the more fluid enters beside the node, whatever their order, so an inlet beside a wall carries the concentration it
+prescribes; without inflow there it takes the value of the name written last. The summary counts those nodes
+(``corner_nodes_taken_from``) and gives the requested and the actual advective inflow (``prescribed_inflow``); a
+difference above ``flow2d.FLOW_RATE_LIMIT`` adds ``W-PRESCRIBED-INFLOW``.
+
 Instead of ``advection_velocity`` the entry may hold a ``flow`` block (amendment 1), read as ``thermal.conjugate2d``
 reads its own: ``model`` (``flow.navier_stokes2d`` or ``flow.stokes2d``), ``prescribed_velocity``, ``traction`` and
 ``body_force_density`` with ``flow2d``'s meanings. The flow is solved once, steady, before the species (one way: the
@@ -791,6 +797,7 @@ def run(doc, verbose=True):
     if flow is not None:
         timings["flow"] = flow.seconds
     result = SpeciesRunResult(doc, mesh, region_materials, kwargs, solved, timings, [], flow)
+    result.flag_prescribed_inflow()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -870,6 +877,26 @@ class SpeciesRunResult:
     def concentration(self) -> dict:
         """``{species: (N,)}`` mol/m^3 at the nodes (the last state of a transient run)."""
         return {nm: np.asarray(v) for nm, v in self.final.concentration.items()}
+
+    def flag_prescribed_inflow(self):
+        """``W-PRESCRIBED-INFLOW`` at a name whose advective inflow of a species is off that of its prescribed
+        concentration by more than ``flow2d.FLOW_RATE_LIMIT`` of the largest one prescribed for the species. The
+        velocity and the concentrations of a document are constant, so it is the same at every time."""
+        from .flow2d import FLOW_RATE_LIMIT
+        path = common.entry(self.doc)[2]
+        for nm, inlets in self.final.prescribed_inflow.items():
+            largest = max(abs(v["requested"]) for v in inlets.values())
+            for tag, v in inlets.items():
+                off = v["actual"] - v["requested"]
+                if largest > 0 and abs(off) > FLOW_RATE_LIMIT * largest:
+                    others = ", ".join(repr(t) for t in self.final.shared_nodes.get(nm, {}).get(tag, {}))
+                    _note(self.doc, "W-PRESCRIBED-INFLOW", f"{path}.prescribed_concentration.{tag}.{nm}",
+                          f"the velocity carries {v['actual']:.6g} mol/(m s) of {nm} in through {tag!r}, not the "
+                          f"{v['requested']:.6g} mol/(m s) of its prescribed concentration: the difference is "
+                          f"{100 * abs(off) / largest:.3g} % of the largest inflow prescribed for {nm}. The corner node "
+                          f"it shares with {others} holds the concentration given there, and one node cannot hold two "
+                          "values; the difference falls with the element size, so use a smaller element_size, or give "
+                          "both inlets one concentration at the corner")
 
     def result_lines(self) -> list:
         f = self.final
@@ -991,6 +1018,10 @@ class SpeciesRunResult:
                "minimum_concentration": {nm: vo(float(v), "concentration") for nm, v in f.minimum_concentration.items()},
                "negative_node_count": {nm: int(v) for nm, v in f.negative_node_count.items()},
                "maximum_cell_peclet_number": float(f.maximum_cell_peclet_number),
+               "corner_nodes_taken_from": {nm: {t: dict(of) for t, of in tags.items()}
+                                           for nm, tags in f.shared_nodes.items()},
+               "prescribed_inflow": {nm: {t: {k: vo(float(x), "species_rate_per_depth") for k, x in v.items()}
+                                          for t, v in inlets.items()} for nm, inlets in f.prescribed_inflow.items()},
                "balance_basis": ("per metre of depth, SI: mol/s (steady)" if not self.transient else
                                  "per metre of depth, SI: mol over the run (transient)"),
                "balance": {k: table(v) for k, v in self.solved.balance.items()},
