@@ -48,7 +48,7 @@ BUILTIN = {
     "porous2d": {"flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"},
     "frame3d": {"mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"},
     "structural_dynamics3d": {"mechanics.response_spectrum3d", "mechanics.random_vibration3d",
-                              "mechanics.prestressed_modes3d"},
+                              "mechanics.prestressed_modes3d", "mechanics.rotating_modes3d"},
     "thermal.conjugate3d": {"thermal.conjugate3d"},
     "transient_flow": {"flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d"},
     "semiconductor2d": {"semiconductor.steady2d"},
@@ -265,7 +265,7 @@ def test_unknown_type_error_lists_every_registered_type():
     # 86 until em.moving_conductor3d
     # 87 until mechanics.laminate_damage2d
     # 88 until the two MHD types
-    assert len(listed) == 95
+    assert len(listed) == 96
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
