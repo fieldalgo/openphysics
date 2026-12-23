@@ -92,6 +92,8 @@ DURATIONS = Path(__file__).with_name("durations.json")
 SLOW_TESTS = Path(__file__).with_name("slow_tests.json")
 MEMORY_FILES = Path(__file__).with_name("memory_files.json")
 SPLIT_FILES = Path(__file__).with_name("split_files.json")
+MARGIN = 1.5  # one run is on fast and slow runners: a test joins the slow list at this many times its limit
+_SECONDS = {}  # of each test of this session
 SPLIT_FROM = 300.0  # seconds of a file in this run
 CAD_FILES = Path(__file__).with_name("cad_worker_files.json")
 CAD_STAND_IN = Path(__file__).with_name("cad_worker_stand_in")
@@ -472,7 +474,40 @@ def pytest_sessionfinish(session, exitstatus):
         session.exitstatus = 1
 
 
+def pytest_runtest_logreport(report):
+    seconds = _SECONDS.setdefault(report.nodeid, 0.0)
+    _SECONDS[report.nodeid] = seconds + report.duration
+
+
+def slow_newcomers(config, seconds):
+    """[(seconds, test)] of the tests a pull request ran that slow_tests.json should have: from half again its limit,
+    not in a test file the pull request changes, whose listed tests run on purpose."""
+    fast = getattr(config, "_openphysics_fast", None)
+    if fast is None:
+        return []
+    limit = MARGIN * json.loads(SLOW_TESTS.read_text(encoding="utf-8"))["limit_seconds"]
+    return sorted(((value, name) for name, value in seconds.items()
+                   if value >= limit and name.split("::")[0] not in fast[1]), reverse=True)
+
+
+def _report_newcomers(terminalreporter, config):
+    found = slow_newcomers(config, _SECONDS)
+    if not found:
+        return
+    command = f"python tools/shards/refresh_from_runs.py {os.environ.get('GITHUB_RUN_ID', '<run id>')}"
+    lines = [f"Slow tests that every pull request runs until {SLOW_TESTS.name} lists them. After the run ends: {command}",
+             *(f"  {value:.0f} s  {name}" for value, name in found)]
+    terminalreporter.section("slow tests not listed")
+    for line in lines:
+        terminalreporter.write_line(line)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+            out.write(f"**Slow tests not listed.** Every pull request runs them until `{SLOW_TESTS.name}` lists them. "
+                      f"After the run ends: `{command}`\n\n" + "".join(f"- {v:.0f} s `{n}`\n" for v, n in found) + "\n")
+
+
 def pytest_terminal_summary(terminalreporter, config):
+    _report_newcomers(terminalreporter, config)
     called = _cad_calls(config)
     if called:
         terminalreporter.section("the CAD worker was called", red=True)
@@ -821,7 +856,7 @@ def update_slow_tests(run_dirs, limit, source, output=SLOW_TESTS, root=Path(".")
 
 
 def add_fast_runs(run_dirs, source, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Path("."),
-                  margin=1.5, group_from=300.0):
+                  margin=MARGIN, group_from=300.0):
     """Add to the stored tables what runs of the fast tier show, without the full runs they were made from.
 
     One run is on fast and slow runners (0.66 to 1.56 times the usual time so far), so a test joins the list

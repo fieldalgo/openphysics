@@ -343,6 +343,32 @@ def test_the_shares_of_all_runners_run_every_test_once(small_suite):
     assert "needs a number of parts" in run("--shard", "1/4", "--processes", "2").stderr
 
 
+def test_a_slow_test_missing_from_the_list_is_named_with_the_command(small_suite, tmp_path):
+    (small_suite / "test_new.py").write_text(
+        "import time\ndef test_slow():\n    time.sleep(0.3)\ndef test_quick():\n    pass\n", encoding="utf-8")
+    (small_suite / "test_changed.py").write_text("import time\ndef test_slow():\n    time.sleep(0.3)\n", encoding="utf-8")
+    listing, changed, summary = small_suite / "slow.json", small_suite / "changed.txt", small_suite / "summary.md"
+    listing.write_text(json.dumps({"limit_seconds": 0.1, "tests": {}, "other_tests_seconds": {}}), encoding="utf-8")
+    changed.write_text("test_changed.py\n", encoding="utf-8")
+    (small_suite / "small_plugin.py").write_text(
+        f"import pathlib, openphysics_shard as s\ns.SLOW_TESTS = pathlib.Path({str(listing)!r})\n"
+        "s.load_slow_tests.__defaults__ = (s.SLOW_TESTS,)\n", encoding="utf-8")
+
+    def run(*args):
+        env = dict(os.environ, PYTHONPATH=f"{PLUGIN_DIR}{os.pathsep}{small_suite}", GITHUB_STEP_SUMMARY=str(summary),
+                   GITHUB_RUN_ID="123")
+        return subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "openphysics_shard",
+                               "-p", "small_plugin", *args], cwd=small_suite, env=env, capture_output=True, text=True)
+
+    done = run("--fast", f"--changed-files={changed}")
+    assert done.returncode == 0, done.stdout + done.stderr
+    for text in (done.stdout, summary.read_text(encoding="utf-8")):
+        assert "test_new.py::test_slow" in text and "refresh_from_runs.py 123" in text
+        assert "test_changed.py" not in text and "test_quick" not in text
+    summary.unlink()
+    assert "not listed" not in run().stdout and not summary.exists()      # main runs everything on purpose
+
+
 @pytest.mark.skipif(sys.platform != "linux", reason="reads /proc")
 def test_the_memory_of_a_test_and_its_children_is_recorded(tmp_path):
     (tmp_path / "pytest.ini").write_text("[pytest]\ntestpaths = .\n", encoding="utf-8")
