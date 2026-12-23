@@ -14,7 +14,7 @@ Per metre of depth, on one conforming triangle mesh in metres:
     rho_c u . grad T - div(k grad T) = Q                                                       (every region)
 
 with u = 0 in the solids and on the fluid–solid interface (no slip) and T continuous across it. rho, mu and the
-thermal expansion coefficient beta are constant per fluid region; k and rho_c per region. This is the Boussinesq
+isobaric expansion coefficient beta (`isobaric_expansion_coefficient`) are constant per fluid region; k and rho_c per region. This is the Boussinesq
 model: the density changes only in the buoyancy term, and p is the dynamic pressure (the hydrostatic rho g . x at
 T_ref is not included).
 
@@ -23,7 +23,7 @@ from galerkin.buoyant_flow import solve_buoyant_flow
 
 result = solve_buoyant_flow(
     mesh, fluid_regions="air",                        # mesh: a galerkin.mesh.Mesh with named regions
-    mass_density=1.2, dynamic_viscosity=1.8e-5, volumetric_expansion_coefficient=1 / 300,
+    mass_density=1.2, dynamic_viscosity=1.8e-5, isobaric_expansion_coefficient=1 / 300,
     thermal_conductivity={"air": 0.026, "wall": 1.0}, volumetric_heat_capacity={"air": 1200.0, "wall": 2e6},
     reference_temperature=300.0, gravitational_acceleration=(0.0, -9.81),
     prescribed_velocity={"left": (0, 0), "right": (0, 0), "bottom": (0, 0), "top": (0, 0)},

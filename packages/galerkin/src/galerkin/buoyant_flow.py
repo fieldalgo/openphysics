@@ -275,7 +275,7 @@ class _Coupled:
                 self.rho_f[part.triangles], self.mu_f[part.triangles] = part.flow.rho, part.flow.mu
         self.k_input, self.rho_c_input, self.temperature_input = k, rho_c, prescribed_temperature
         self.source_input, self.flux_input, self.convection_input = heat_source_density, inward_heat_flux, convection
-        self.beta = _fluid_property(self.fluid, beta, "volumetric_expansion_coefficient", positive=False)
+        self.beta = _fluid_property(self.fluid, beta, "isobaric_expansion_coefficient", positive=False)
         self.t_ref = t_ref
         self.g = g
         # heat on the whole mesh (P2), as galerkin.conjugate_heat with element_order=2
@@ -656,7 +656,7 @@ def _newton(system, state, s, iterations):
 
 
 def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, thermal_conductivity,
-                       volumetric_heat_capacity, volumetric_expansion_coefficient, reference_temperature,
+                       volumetric_heat_capacity, isobaric_expansion_coefficient, reference_temperature,
                        gravitational_acceleration,
                        prescribed_velocity=None, traction=None, prescribed_temperature=None,
                        inward_heat_flux=None, convection=None, heat_source_density=None, body_force_density=None,
@@ -664,7 +664,7 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
     """Solve 2D steady laminar Boussinesq convection in the fluid regions with conduction in the solids.
 
     mesh: a galerkin.mesh.Mesh with named regions, in metres; fluid_regions: the fluid region name(s).
-    mass_density rho kg/m^3 > 0, dynamic_viscosity mu Pa s > 0, volumetric_expansion_coefficient beta 1/K >= 0:
+    mass_density rho kg/m^3 > 0, dynamic_viscosity mu Pa s > 0, isobaric_expansion_coefficient beta 1/K >= 0:
         scalars or {fluid region: value}.
     thermal_conductivity k > 0 W/(m K) and volumetric_heat_capacity rho_c J/(m^3 K): scalars or {region: value}
         on every region (rho_c > 0 in the fluid; any value >= 0 in a solid, where u = 0).
@@ -687,7 +687,7 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
                         ("thermal_conductivity", thermal_conductivity),
                         ("volumetric_heat_capacity", volumetric_heat_capacity),
-                        ("volumetric_expansion_coefficient", volumetric_expansion_coefficient),
+                        ("isobaric_expansion_coefficient", isobaric_expansion_coefficient),
                         ("heat_source_density", heat_source_density), ("body_force_density", body_force_density),
                         ("reference_temperature", reference_temperature),
                         ("gravitational_acceleration", gravitational_acceleration)):
@@ -721,14 +721,14 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
     if isinstance(newton_iterations, (bool, np.bool_)) or not isinstance(newton_iterations, (int, np.integer)) \
             or newton_iterations < 1:
         raise ValueError("newton_iterations must be an int >= 1")
-    system = _Coupled(mesh, fluid_regions, mass_density, dynamic_viscosity, volumetric_expansion_coefficient,
+    system = _Coupled(mesh, fluid_regions, mass_density, dynamic_viscosity, isobaric_expansion_coefficient,
                       thermal_conductivity, volumetric_heat_capacity, t_ref, g, prescribed_velocity, traction,
                       prescribed_temperature, heat_source_density, inward_heat_flux, convection, stabilization,
                       body_force_density)
     if np.any(system.rho_f <= 0):
         raise ValueError("mass_density must be > 0 in every fluid region")
     if np.any(system.beta < 0):
-        raise ValueError("volumetric_expansion_coefficient must be >= 0")
+        raise ValueError("isobaric_expansion_coefficient must be >= 0")
     start = system.held_state()
     if initial is not None:
         if not isinstance(initial, BuoyantFlowResult) or initial.temperature.shape != (system.n_t,) \
