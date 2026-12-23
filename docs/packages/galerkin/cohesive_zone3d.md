@@ -74,13 +74,6 @@ of the interface carry no interface traction of their own; the bodies hold them.
   pass the step's target, so the solution cannot unload to near the origin or come back from a more damaged state. If no
   such substep is found the step ends in `CohesiveConvergenceError`, which names it; its `partial` is the result of
   the steps before it.
-- Dissipation control needs a point that softens. When the halved steps stop just below the next onset, its first iteration
-  therefore lets the points nearest to their damage surface soften. When every softening point has separated, the response is elastic again and
-  displacement control takes over until the next onset. Before 2026-12-23 both cases were left to a singular system of equations whose solution was rounding
-  error: on coarse meshes whether the step converged, and to which state, depended on the processor and on the step size.
-- On a mesh with fewer than two elements across the softening zone a dissipation-controlled substep can still pass over an elastic stretch between two
-  onsets and end in another equilibrium. A DCB 19 mm long with 2 mm arms, elements of 2.5 mm and G_c = 300 N/m gives 36.7 N at an
-  opening of 0.3 mm in 1, 2, 3, 4, 6 and 10 load steps; the state on the path carries 53.9 N. The warning about the number of elements appears: do not use such a result.
 - A state in which a part of the body is held by nothing is no solution: its position is undetermined, and any position balances with forces
   of rounding errors. The supports, the points that can still carry at least 1e-6 of their strength and the faces in contact are what holds a part. Contact holds along the normal only: a
   part that is cracked off completely and pressed on the other one needs supports against sliding. Newton can
