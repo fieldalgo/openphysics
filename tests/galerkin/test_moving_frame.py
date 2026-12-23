@@ -269,3 +269,27 @@ def test_the_documented_example_runs(page, capsys):
         warnings.simplefilter("error")
         exec(re.search(r"```python\n(.*?)```", text, re.S).group(1), {})
     assert re.findall(r"share (0\.\d{3})", capsys.readouterr().out) == ["0.580", "0.285", "0.962"]
+
+
+def test_the_density_of_the_solid_given_for_the_frames():
+    """1100 kg/m^3 for 46 absorbs 0.589 for 0.285 at 367 Hz. The limit, 10^4 kg/m^3 with 0.005 of allowance on the porosity, lies above nickel."""
+    def told(make):
+        with warnings.catch_warnings(record=True) as seen:
+            warnings.simplefilter("always")
+            make()
+        return [(w.filename, "the solid of the frame" in str(w.message)) for w in seen]
+    foam = STIFF.foam
+    limp = lambda density, porosity=foam.phi: JohnsonChampouxAllard(**foam.with_(frame=density, phi=porosity).arguments(AIR))
+    frame = lambda density: moving(STIFF, AIR, frame_mass_density=density)
+    limit = 1e4 * (1 - foam.phi + 0.005)
+    for make in (limp, frame):
+        for density, count in ((46.0, 0), (limit * 0.999, 0), (limit * 1.001, 1), (1100.0, 1)):
+            assert told(lambda: make(density)) == [(__file__, True)] * count, density
+    assert told(lambda: limp(8900 * 0.05, 0.95)) == told(lambda: limp(11.958, 0.9996)) == []       # nickel foam; a very open foam
+    with pytest.warns(PorousMaterialWarning, match="1100 is the density of the solid itself, the frame has 33"):
+        frame(1100.0)
+
+
+def test_a_modulus_in_the_wrong_unit_is_named_with_the_mesh():
+    with pytest.warns(PorousMaterialWarning, match="check youngs_modulus, 214 Pa"):
+        solve(duct(), STIFF, AIR, moving(STIFF, AIR, youngs_modulus=214.0), outward_normal_velocity={"bottom": -1.0}, **SIDES)
