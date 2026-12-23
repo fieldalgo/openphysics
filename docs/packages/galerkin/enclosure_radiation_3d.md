@@ -99,7 +99,8 @@ Two icospheres (0.5 and 1.0 m, emissivity 0.8, 1000 and 990 K) lose 39 % of thei
 15 % at level 1.
 
 A narrow gap is worse than its open fraction suggests: at 1000 and 950 K a gap of 0.05 (side 0.9) gives −42 % at n = 1 and
-+7.3 % at n = 2; a gap of 0.02 gives −37 % at n = 1 and 2 and −1.3 % at n = 3.
++7.3 % at n = 2; a gap of 0.02 gives −37 % at n = 1 and 2 and −1.3 % at n = 3 (black
+cube centred in the unit cube, ambient 300 K, error of the heat into the outer wall; at 350, 300 and 280 K −2.4 % at n = 1 and 2, silent).
 
 `solve_steady_heat_3d` then gives an `EnclosureBalanceWarning` (a `UserWarning`, in `galerkin.thermal3d`); no result
 changes. Faces are judged in groups that see each other. A group is warned about when all three hold:
@@ -180,6 +181,9 @@ view factor matrix as a shared input: temperatures agree to 4.0e-15 and exchange
 
 ## Limits
 
+- **Hidden faces beside a real opening above 2 %, or beside a face that is not listed, can be far off without a warning.** A black cube of side 0.9 in a
+  unit cube, half of one outer wall not listed, 1000 and 950 K: the heat into the listed wall is 24.7 kW at n = 1 and 45.5 kW at n = 3. Compare two
+  meshes in such an enclosure.
 - Ray occlusion: a blocker smaller than the piece spacing of a pair can be missed, and partly hidden
   pieces count as wholly visible or hidden; hidden row sums converge at first order (W7).
 - Pairs that share an edge or a vertex stop at the depth limit of the outer quadrature (W5).
@@ -190,8 +194,6 @@ view factor matrix as a shared input: temperatures agree to 4.0e-15 and exchange
   - an error under 3 % (a cube of side 0.35, off centre, 800 and 790 K, n = 2: +1.8 %);
   - surfaces within 0.25 % in temperature whose loss is under 3e-4 of their emission (the cube of side 0.5 at 300.7 and
     300 K, ambient 280 K, n = 3: +5.4 %);
-  - the error of hidden faces in an enclosure that also has a real opening above 2 %, or an unlisted face (side 0.9, half
-    of one outer wall not listed, 1000 and 950 K: the heat into the listed wall is 24.7 kW at n = 1 and 45.5 kW at n = 3);
   - bodies that touch without sharing nodes: their surfaces are not joined, so only the 2 % decides (the −42 % above is
     then silent);
   - errors that cancel within one tag, and a tag that exchanges less than 1 % of what it emits.
