@@ -106,17 +106,20 @@ The summary holds:
   `temperature_agreement`;
 - `rayleigh_number` per fluid region, the engine's estimate g beta dT L³ / (nu alpha), with dT the region's
   temperature range and L its extent along g (its height when g is vertical, not a gap's width);
-- `nusselt_number_by_part`, for layers in series between a hot and a cold prescribed-temperature wall: for each
-  enclosed part, the heat through the unit over the conduction k ΔT H / w across that part (ΔT between its two
-  sides, w its width, H its height);
+- `nusselt_number_by_part`, for layers in series across g between a hot and a cold prescribed-temperature wall:
+  for each enclosed part that is a full-height layer, the heat through the unit over the conduction k ΔT H / w
+  across that part (e the direction across g, w the part's width along e, H its height along g, ΔT between its two
+  sides across e). It is computed only where that layout holds: the hot and cold walls must be the domain's two
+  sides across g. A part that is not a full-height layer, an open part, or a fluid heated from below is left out,
+  and `nusselt_number_note` says why;
 - `fluid_parts` (regions, flow nodes, enclosed), `continuation` (every gravity step tried), `material_values`;
 - `pressure_note`. Each enclosed part's pressure has zero mean over that part, its own zero, so the pressure levels
   of two enclosed parts cannot be compared. A part with an open boundary is not shifted. The hydrostatic
   rho g · x at T_ref is not included.
 
 A fluid region whose walls are all at one temperature, or that has no temperature difference, has no flow. The
-summary then shows a maximum speed of zero to round-off, a Rayleigh estimate of 0 for that region and, for a layer,
-a Nusselt number of 1.
+summary then shows a maximum speed of zero to round-off, a Rayleigh estimate of 0 for that region, and no Nusselt number (no heat
+crosses; `nusselt_number_note` says so).
 
 ## Validation
 

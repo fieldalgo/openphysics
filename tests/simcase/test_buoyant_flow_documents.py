@@ -274,7 +274,7 @@ def _s6(result):
     hot, cold = (result.heat_by_tag()[t] for t in ("left", "right"))
     balance = e.relative_energy_balance
     print(f"S6: hot {hot:.9g} W/m, cold {cold:.9g} W/m, balance {balance:.2e}; Nu per gap "
-          + ", ".join(f"{k} {v['nusselt_number']:.4f}" for k, v in result.gap_nusselt().items()))
+          + ", ".join(f"{k} {v['nusselt_number']:.4f}" for k, v in result.gap_nusselt()[0].items()))
     assert abs(hot + cold) <= max(balance, 1e-14) * 10 * abs(hot)
     fm = e.fluid_mesh
     p = np.asarray(e.pressure)
@@ -425,3 +425,29 @@ def test_kind_review_3_a_cavity_inside_a_solid_takes_an_empty_velocity_map():
     hot, cold = (result.heat_by_tag()[t] for t in ("left", "right"))
     # hot = cold within the run's energy balance (Taylor–Hood's divergence term; the case is not symmetric)
     assert abs(hot + cold) <= 10 * result.engine.relative_energy_balance * abs(hot)
+
+
+def test_kind_review_2_the_gap_nusselt_number_follows_g_and_is_left_out_where_the_layout_does_not_fit():
+    base = run(CAVITY).summary()["nusselt_number_by_part"]["part 0"]["nusselt_number"]
+    # the same cavity turned by 90 degrees: g along -x, hot top, cold bottom (it was 9.32 against 4.90)
+    turned = copy.deepcopy(CAVITY)
+    p = turned["physics"]["convection"]
+    p["gravitational_acceleration"] = ["-9.80665 m/s^2", "0 m/s^2"]
+    p["prescribed_temperature"] = {"top": "298.15 K", "bottom": "288.15 K"}
+    rotated = run(turned).summary()["nusselt_number_by_part"]["part 0"]["nusselt_number"]
+    print(f"kind review 2: Nu {base:.6f}, turned {rotated:.6f}")
+    assert abs(rotated / base - 1) < 1e-3
+    # layouts it does not describe: left out with the reason
+    below = with_(CAVITY, "physics.convection.prescribed_temperature", {"bottom": "298.15 K", "top": "288.15 K"})
+    framed = _hollow_brick({})
+    stacked = copy.deepcopy(CAVITY)
+    stacked["geometry"]["components"]["cavity"]["features"] = [
+        {"name": "shelf", "type": "rect", "x": 0, "y": 24, "w": 50, "h": 2, "material": "brick"}]
+    stacked["materials"]["brick"] = {"thermal_conductivity": "0.8 W/(m K)", "source": "test value"}
+    for label, tree, reason in (("heated from below", with_(below, "mesh.element_size", "12.5 mm"), "across g"),
+                                ("a gap in a frame", framed, "full-height"),
+                                ("two gaps one above the other", with_(stacked, "mesh.element_size", "5 mm"),
+                                 "full-height")):
+        summary = run(tree).summary()
+        assert summary["nusselt_number_by_part"] == {}, (label, summary["nusselt_number_by_part"])
+        assert reason in summary["nusselt_number_note"], (label, summary["nusselt_number_note"])

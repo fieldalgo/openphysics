@@ -534,39 +534,72 @@ class BuoyantRunResult(conjugate.ConjugateRunResult):
         self.doc.diagnostics.extend(notes)
 
     def gap_nusselt(self):
-        """Per enclosed fluid part, for layers in series between a hot and a cold prescribed-temperature wall: the
-        heat rate through the unit (the mean of the hot wall's intake and the cold wall's release) over the
-        conduction rate k (T_left - T_right) H / w of the part, with T_left and T_right the mean temperatures of the
-        part's two sides (its smallest and largest x), w its width and H its height. Empty unless the document has
-        such a pair of walls."""
-        heat = [v for t, v in self.heat_by_tag().items() if t in self.prepared.kwargs["prescribed_temperature"]]
-        intake, release = sum(v for v in heat if v > 0), -sum(v for v in heat if v < 0)
-        if not (intake > 0 and release > 0):
-            return {}
-        through = 0.5 * (intake + release)
-        e = self.engine
-        fm = e.fluid_mesh
-        nodes = np.asarray(fm.nodes, dtype=float)
-        T = np.asarray(e.temperature, dtype=float)[np.asarray(e.fluid_nodes)]
+        """``(by part, note)``. For layers in series across g between a hot and a cold prescribed-temperature wall,
+        per enclosed fluid part: the heat rate through the unit (the mean of the hot wall's intake and the cold
+        wall's release) over the conduction rate k ΔT H / w across the part, with e the direction across g, w the
+        part's width along e, H its height along g and ΔT between the mean temperatures of its two sides across e.
+        Reported only where that layout holds; the note says why it is left out otherwise."""
+        tags = self.prepared.kwargs["prescribed_temperature"]
+        heat = {t: v for t, v in self.heat_by_tag().items() if t in tags}
+        hot = [t for t, v in heat.items() if v > 0]
+        cold = [t for t, v in heat.items() if v < 0]
+        if not hot or not cold:
+            return {}, "no heat crosses between a hot and a cold prescribed-temperature wall"
+        g = np.asarray(self.prepared.kwargs["gravitational_acceleration"], dtype=float)
+        if not np.linalg.norm(g) > 0:
+            return {}, "no gravity"
+        d = g / np.linalg.norm(g)
+        e = np.array([-d[1], d[0]])                                # across g
+        nodes = np.asarray(self.mesh.nodes, dtype=float)
+        across, along = nodes @ e, nodes @ d
+        lo, hi = float(across.min()), float(across.max())
+        scale = 1e-9 * max(float(np.ptp(across)), float(np.ptp(along)))
+
+        def side(group):
+            sides = set()
+            for t in group:
+                x = across[np.unique(np.asarray(self.mesh.boundary_edges[t], dtype=int))]
+                sides |= {"low" if np.all(np.abs(x - lo) <= scale) else "high" if np.all(np.abs(x - hi) <= scale)
+                          else "other"}
+            return sides
+        if not (side(hot) in ({"low"}, {"high"}) and side(cold) in ({"low"}, {"high"})
+                and side(hot) != side(cold)):
+            return {}, ("the hot and cold walls are not the two sides of the domain across g (layers in series "
+                        "across g are the only layout this number describes)")
+        through = 0.5 * (sum(heat[t] for t in hot) - sum(heat[t] for t in cold))
+        e_ = self.engine
+        fm = e_.fluid_mesh
+        fnodes = np.asarray(fm.nodes, dtype=float)
+        T = np.asarray(e_.temperature, dtype=float)[np.asarray(e_.fluid_nodes)]
         k = self.prepared.kwargs["thermal_conductivity"]
-        out = {}
-        for index, part in enumerate(e.fluid_parts):
+        height = float(np.ptp(along))
+        out, skipped = {}, []
+        for index, part in enumerate(e_.fluid_parts):
+            label = f"part {index}"
             if not part["enclosed"]:
+                skipped.append(f"{label} is open")
                 continue
             idx = np.asarray(part["nodes"])
-            x, y = nodes[idx, 0], nodes[idx, 1]
-            width, height = float(np.ptp(x)), float(np.ptp(y))
-            scale = 1e-9 * max(width, height)
+            x, y = fnodes[idx] @ e, fnodes[idx] @ d
+            tri = fm.triangles[np.isin(fm.triangles, idx).all(axis=1)]
+            pts = fnodes[tri]
+            area = 0.5 * np.abs((pts[:, 1, 0] - pts[:, 0, 0]) * (pts[:, 2, 1] - pts[:, 0, 1])
+                                - (pts[:, 2, 0] - pts[:, 0, 0]) * (pts[:, 1, 1] - pts[:, 0, 1])).sum()
+            width, tall = float(np.ptp(x)), float(np.ptp(y))
+            if abs(tall - height) > scale or abs(area - width * tall) > 1e-9 * width * tall:
+                skipped.append(f"{label} is not a full-height layer across g")
+                continue
             left, right = np.abs(x - x.min()) <= scale, np.abs(x - x.max()) <= scale
             difference = float(T[idx][left].mean() - T[idx][right].mean())
-            conductivity = float(np.mean([k[r] for r in part["regions"]]))
-            if difference == 0.0 or width == 0.0:
+            if difference == 0.0:
+                skipped.append(f"{label} has no temperature difference across it")
                 continue
-            conduction = conductivity * abs(difference) * height / width
-            out[f"part {index}"] = {"regions": list(part["regions"]), "nusselt_number": through / conduction,
-                                    "temperature_difference": results_common.value_object(abs(difference),
-                                                                                         "temperature_difference")}
-        return out
+            conductivity = float(np.mean([k[r] for r in part["regions"]]))
+            out[label] = {"regions": list(part["regions"]),
+                          "nusselt_number": through / (conductivity * abs(difference) * height / width),
+                          "temperature_difference": results_common.value_object(abs(difference),
+                                                                               "temperature_difference")}
+        return out, "; ".join(skipped) or None
 
     def result_lines(self) -> list:
         e = self.engine
@@ -638,8 +671,11 @@ class BuoyantRunResult(conjugate.ConjugateRunResult):
                "temperature_by_region": {r: {k: vo(v, "temperature") for k, v in t.items()}
                                          for r, t in self.region_temperatures().items()},
                "inward_heat_rate_per_depth": {t: vo(v, "heat_rate_per_depth") for t, v in self.heat_by_tag().items()},
-               "nusselt_number_by_part": self.gap_nusselt(),
+               "nusselt_number_by_part": self.gap_nusselt()[0],
                "maximum_cell_peclet_number": float(pe.max()) if len(pe) else 0.0}
+        note = self.gap_nusselt()[1]
+        if note:
+            out["nusselt_number_note"] = note
         out["warnings"] = [d.code for d in self.warnings]
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
