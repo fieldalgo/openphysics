@@ -636,6 +636,70 @@ def test_k6_a2_the_same_wall_with_equal_starts_runs():
     assert '"left": {"unit": "K", "values": [295, 298, 298, 298, 298]}' in text, text
 
 
+# ---- review of the region form: boundary names that share mesh edges ----------------------------------------------
+
+def _heater(touching=False):
+    """The 30 x 10 mm wall with a selection ``heater`` on its left side and ``waxleft`` on the paraffin's part of it
+    (the paraffin reaches the left side when ``touching``), 100 s in four steps, no boundary data yet."""
+    doc = paraffin_in_aluminium(steps=4, t_end=100.0)
+    doc["mesh"]["element_size"] = "0.002 m"
+    wall = doc["geometry"]["components"]["wall"]
+    if touching:
+        wall["features"][0].update(x=0.0, w=0.025)
+    wall["selections"] = {"heater": {"boundary": "left"},
+                          "waxleft": {"boundary": {"between": ["paraffin", "exterior"]}, "optional": True}}
+    del doc["physics"]["pc"]["inward_heat_flux"]
+    return doc
+
+
+FILM = {"heat_transfer_coefficient": "50 W/(m^2 K)", "ambient_temperature": "400 K"}
+
+
+def test_a_flux_on_one_name_puts_its_exact_heat_in():
+    """1000 W/m^2 on the 10 mm left side for 100 s: 1000 J per metre of depth (the reference of the refusals below)."""
+    doc = _heater()
+    doc["physics"]["pc"]["inward_heat_flux"] = {"heater": "1000 W/m^2"}
+    stored = run(Document.from_dict(doc), verbose=False).region_arrays()["stored_heat_per_depth"].sum(axis=1)
+    assert abs((stored[-1] - stored[0]) - 1000.0) <= 1e-12 * 1000.0
+
+
+@pytest.mark.parametrize("touching,group,data,path,words", [
+    (False, "inward_heat_flux", {"left": "1000 W/m^2", "heater": "1000 W/m^2"}, f"{PC}.inward_heat_flux",
+     "'heater' and 'left' share mesh edges"),
+    (True, "inward_heat_flux", {"left": "1000 W/m^2", "waxleft": "1000 W/m^2"}, f"{PC}.inward_heat_flux",
+     "'left' and 'waxleft' share mesh edges"),
+    (False, "convection", {"left": FILM, "heater": FILM}, f"{PC}.convection", "'heater' and 'left' share mesh edges"),
+])
+def test_two_names_on_the_same_edges_are_refused_by_name_before_the_solve(monkeypatch, touching, group, data, path,
+                                                                           words):
+    """A side and a selection of it (or of part of it) given the same data would apply it twice (review: 2000 and
+    1600 J/m instead of 1000; convection 6373.6 instead of 3796.1 J/m on the reviewer's own case)."""
+    doc = _heater(touching)
+    doc["physics"]["pc"][group] = data
+
+    def never(*args, **kwargs):
+        raise AssertionError("the solve was reached")
+    monkeypatch.setattr(gpc, "solve_phase_change_heat_regions", never)
+    (code, where), text = _run_refused(doc)
+    assert (code, where) == ("E-CONTRACT", path), text
+    assert words in text and "give that boundary one entry" in text, text
+
+
+@pytest.mark.parametrize("group,value", [("inward_heat_flux", "1000 W/m^2"), ("convection", FILM)])
+def test_a_flux_or_convection_on_edges_held_at_a_temperature_under_another_name_is_refused(monkeypatch, group, value):
+    """A temperature on ``heater`` and a flux on ``left``: the same edges; the flux would not act (review)."""
+    doc = _heater()
+    doc["physics"]["pc"][group] = {"left": value}
+    doc["physics"]["pc"]["prescribed_temperature"] = {"heater": "295 K"}
+
+    def never(*args, **kwargs):
+        raise AssertionError("the solve was reached")
+    monkeypatch.setattr(gpc, "solve_phase_change_heat_regions", never)
+    (code, where), text = _run_refused(doc)
+    assert (code, where) == ("E-CONTRACT", f"{PC}.{group}.left"), text
+    assert "shares mesh edges with the prescribed-temperature boundary 'heater'" in text, text
+
+
 # ---- K7: the shipped example -----------------------------------------------------------------------------------------
 
 def test_k7_the_shipped_example_runs_in_under_60_s_and_melts_monotonically(record_property):
