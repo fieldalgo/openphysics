@@ -361,6 +361,24 @@ def _vectors(value, x, y, name):
     return a
 
 
+def _along_walls(b, dofs, velocity):
+    """The part of a drive's ``velocity`` (K, 2) at dofs it shares with no-slip walls that the walls let through: the
+    component tangential to the wall, which carries no flux into it; zero where walls of two directions meet.
+
+    With zero there instead, a piston in a tube would lose the flow of its last element (a share of h / a)."""
+    out = np.zeros_like(velocity)
+    rows = {int(d): [] for d in dofs}
+    for i in b.wall.tolist():
+        for d in b.dofs[i].tolist():
+            if d in rows:
+                rows[d].append(b.normal[i])
+    for k, d in enumerate(dofs.tolist()):
+        first = rows[d][0]
+        if all(abs(first[0] * n[1] - first[1] * n[0]) <= 1e-9 for n in rows[d]):
+            out[k] = velocity[k] - (velocity[k] @ first) * first
+    return out
+
+
 # -- the full model --------------------------------------------------------------------------
 
 def solve_full(b, gas, velocity, pressure, impedance, boundary_temperature_change=None):
@@ -392,7 +410,10 @@ def solve_full(b, gas, velocity, pressure, impedance, boundary_temperature_chang
             raise ValueError(f"prescribed_velocity[{tag!r}] disagrees with another tag at a shared corner")
         held_u[dofs], value_u[dofs], drives[dofs] = True, new, True
     wall = np.unique(b.dofs[b.wall])
-    held_u[wall], value_u[wall] = True, 0.0                                  # a no-slip wall wins at a shared corner
+    shared = wall[drives[wall]]
+    along_wall = _along_walls(b, shared, value_u[shared])
+    held_u[wall], value_u[wall] = True, 0.0
+    value_u[shared] = along_wall                                             # a piston slides along the wall beside it
     if b.axisymmetric:
         axis = b.coords[:, 0] == 0.0
         if np.any(np.abs(value_u[axis, 0]) > 1e-12 * max(np.max(np.abs(value_u)), np.finfo(float).tiny)):

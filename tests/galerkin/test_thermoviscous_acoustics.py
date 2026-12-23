@@ -258,12 +258,38 @@ def test_both_models_warn_when_the_wavelength_is_not_resolved():
                   slip_walls=("bottom", "top", "right"))
 
 
-def test_a_no_slip_wall_wins_over_a_drive_and_a_drive_over_a_slip_wall():
+@pytest.mark.parametrize("coordinates", ["cartesian", "axisymmetric"])
+def test_a_piston_delivers_its_volume_velocity(coordinates):
+    """A piston that fills a closed tube or slit, 4 cells across: the flow is its speed times its area. Until the drive
+    kept its component along the wall at the shared corner, the tube got 0.917 of it and the slit 0.958."""
+    points = np.linspace(0, 1e-4, 5)
+    result = tv.solve_thermoviscous_acoustics(
+        grid_mesh(points, points), **AIR.at(frequency=20.0).arguments(), prescribed_velocity={"bottom": (0, 1e-3)},
+        slip_walls=("left",) if coordinates == "cartesian" else (), coordinate_system=coordinates)
+    planar = coordinates == "cartesian"
+    flow = getattr(result, "acoustic_volume_velocity" + ("_per_depth" if planar else ""))["bottom"]
+    assert flow == pytest.approx(-1e-3 * (1e-4 if planar else np.pi * 1e-8), rel=1e-12)
+    # 20 Hz in a cavity far smaller than the layers: isothermal compression of its volume
+    stiffness = AIR.rho * AIR.c ** 2 / AIR.gamma
+    expected = 1j * stiffness * 1e-3 / (AIR.at(frequency=20.0).omega * 1e-4)
+    assert np.abs(result.acoustic_pressure / expected - 1).max() <= 2e-3
+
+
+def test_a_drive_across_a_wall_or_into_a_corner_of_two_walls_is_stopped():
+    points = np.linspace(0, 1e-4, 7)
+    mesh = grid_mesh(points, points)
+    node = lambda x, y: np.flatnonzero(np.all(np.isclose(mesh.nodes, (x, y), atol=1e-12), axis=1))[0]
+    lid = tv.solve_thermoviscous_acoustics(mesh, **AIR.arguments(), prescribed_velocity={"top": (1e-3, 2e-3)})
+    assert lid.particle_velocity[node(0, 1e-4)].tolist() == [0, 2e-3]         # beside vertical walls
+    assert lid.particle_velocity[node(5e-5, 1e-4)] == pytest.approx([1e-3, 2e-3])
+
+
+def test_a_drive_wins_over_a_slip_wall_and_slides_along_a_no_slip_wall():
     mesh = grid_mesh(np.linspace(0, 1e-4, 7), np.linspace(0, 1e-4, 7))
     result = tv.solve_thermoviscous_acoustics(mesh, **AIR.arguments(), prescribed_velocity={"bottom": (0, 1e-3)},
                                               specific_acoustic_impedance={"top": 400.0}, slip_walls=("left",))
     corner = lambda x: result.particle_velocity[np.flatnonzero(np.all(mesh.nodes == (x, 0.0), axis=1))[0], 1]
-    assert corner(0.0) == 1e-3 and corner(1e-4) == 0.0
+    assert corner(0.0) == 1e-3 and corner(1e-4) == 1e-3
 
 
 SMALL = grid_mesh(np.linspace(0, 1e-4, 5), np.linspace(0, 1e-4, 5))
