@@ -80,7 +80,13 @@ from galerkin.richards import (ExponentialGardner, VanGenuchtenMualem, solve_ric
 중력 방향, 모르는 태그, 두 종류에 걸친 태그, 공유 모서리의 다른 수두, 위를 향한 자유 배수 태그, 1이 아닌
 `element_order`와 모든 `time_integration`, 모르는 `mass`나 `nonlinear_solver`, 증가하지 않거나 시각이 둘 미만인
 시간 격자, 유한하지 않은 초기 수두, 지정 수두·침출·자유 배수 태그가 하나도 없는 정상 해석, `S_s = 0`으로 포화
-상태에서 시작하면서 수두나 침출 자료가 없는 과도 해석, 그리고 나눔을 다 써도 실패한 단계.
+상태에서 시작하면서 수두나 침출 자료가 없는 과도 해석.
+
+수렴하지 않은 풀이는 `ValueError`의 하위 클래스인 `galerkin.richards.RichardsConvergenceError`를 냅니다. 그래서
+위의 거부를 잡는 코드는 이것도 잡습니다. `step_halvings`번 나눈 뒤에도 실패한 과도 단계(`solve_richards: the step
+to t = … s failed after … halvings: …`, 시각과 마지막 이유), 그리고 수렴한 해가 없는 정상 이어 풀기 단계
+(`solve_steady_richards: no converged solution at continuation step … of …: …`)입니다. 그 밖의 거부는 모두 그냥
+`ValueError`입니다.
 
 ## 수치 기법
 
