@@ -132,6 +132,8 @@ to the solid, ρ u'' − Div P = b, in the total Lagrangian form on P2 triangles
   - 1e-10 of the largest force magnitude at a degree of freedom;
   - the rounding level of the residual, 1e3 eps times the magnitudes at which it rounds. These are the operands of
     the inertia term and (λ + 2μ) ∫ |∇N|, the scale at which the Green–Lagrange strain rounds.
+  The rounding level applies only after one Newton update. A load whose residual at the start guess is already below it
+  is still solved; an earlier version accepted the start guess there, and a light load left the solid at rest.
 - **Prescribed displacements.** A callable `(X, Y, t)` is allowed. Its velocity and acceleration are taken by central
   differences of step Δt/100, so it is also evaluated up to Δt/50 before the first instant and after the last. Make it
   defined and constant before the first instant: a jump or an undefined value there gives a wrong start velocity
