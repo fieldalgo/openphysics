@@ -10,14 +10,15 @@
 ```python
 import numpy as np
 from galerkin.elasticity import solve_elasticity
-from galerkin.large_deflection import large_deflection_ratio
+from galerkin.large_deflection import estimate_large_deflection
 from galerkin.mesh import rectangle_mesh
 
 mesh = rectangle_mesh(0.1, 0.005, 80, 4)                                    # 양 끝 고정
 held = {(int(k), c): 0.0 for side in ("left", "right") for k in np.unique(mesh.boundary_edges[side]) for c in (0, 1)}
 steel = {"youngs_modulus": 200e9, "poisson_ratio": 0.3}
 result = solve_elasticity(mesh, plane="stress", prescribed_displacement=held, traction={"top": (0.0, -60e6)}, **steel)
-large_deflection_ratio(mesh, result.displacement, plane="stress", prescribed_displacement=held, **steel)       # 0.69
+found = estimate_large_deflection(mesh, result.displacement, plane="stress", prescribed_displacement=held, **steel)
+found.ratio, found.second_solve                                             # 0.69, True
 ```
 
 선형 처짐은 두께의 1.27배이고, 참 처짐은 그 0.69배쯤입니다. `Mesh3D`에는 `plane`을 주지 않습니다. 1차 셀, 등방 재료(수나
@@ -36,8 +37,12 @@ a − 1 + 3 C3 a² + 2 K4 a³ = 0
 이고, 첫 양의 근 a가 큰 변형 이론의 처짐과 선형 처짐의 비입니다. `inf`는 근이 없다는 뜻입니다. 하중이 없는 상태에서 편
 초기 후좌굴 전개(Koiter, 1945)이며 맞춘 상수는 없습니다.
 
-3|C3| + 2(∫ η·D·η / U + C3²)가 0.1보다 작으면 두 번째 풀이를 하지 않고 1.0을 돌려줍니다. 이 값들은 풀이 없이 알 수 있습니다. 그래서
-뭉툭한 물체와 작은 처짐에는 풀이 시간의 약 4 %가 들고, 두께의 3분의 1쯤 넘게 처지는 가는 물체에는 첫 풀이만큼이 더 듭니다.
+3|C3| + 2(∫ η·D·η / U + C3²)가 0.1보다 작거나(풀이 없이 알 수 있는 값입니다) 가장 큰 처짐이 평균 두께 2 부피/겉넓이의 3분의 1보다
+작으면 두 번째 풀이를 하지 않고 1.0을 돌려줍니다. 그래서 뭉툭한 물체와 작은 처짐에는 풀이 시간의 약 4 %가 들고, 그보다 크게
+처지는 가는 물체에는 첫 풀이만큼이 더 듭니다. 변위 미지수가 300,000개를 넘으면 두 번째 풀이를 하지 않고 `ratio`는 `None`입니다.
+
+문서는 그 시간을 요약의 `timing.wall_time`에 `large_deflection_check`로, 기록에 한 줄로 남깁니다. 필요한 확인을 하지 못했으면
+`W-SMALL-STRAIN`으로 알립니다. 회전이나 변형률을 이미 알렸으면 이 확인을 하지 않습니다.
 
 ## 검증
 
