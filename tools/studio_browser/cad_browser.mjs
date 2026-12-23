@@ -2089,7 +2089,7 @@ try {
           body: JSON.stringify({ok: false, code: 'CAD_WORKER', refused: 'The CAD worker took longer than 20 s', params: {reason: 'timeout'}})}));
         await importInto(fresh, 'box_mm.step');
         result.refused_en = {messages: await fresh.evaluate(() => document.getElementById('file-status').textContent), before,
-          shown: await fresh.evaluate(() => document.body.innerText.includes('The CAD worker did not finish rebuilding the model within its limit for this model (20 s: 20 s plus 3 s per MiB of file text)'))};
+          shown: await fresh.evaluate(() => document.body.innerText.includes('The CAD worker did not finish rebuilding the model within its limit for this model (60 s: 60 s plus 3 s per MiB of file text)'))};
         await fresh.close();
       }
       // an open shell in the solid list: no volume, and why it cannot be imported
@@ -2206,9 +2206,9 @@ try {
     check('SR corpus refusals say what to do: a file with no solid, and a worker timeout while meshing, in English and Korean',
       result.empty_en === 'The import cannot be made: the file holds no solid. It may hold only surfaces, wires, triangle meshes or annotations; export the part from its CAD program as a solid (a B-rep solid model). The last valid model is kept.'
       && result.empty_ko === '가져오기를 할 수 없습니다: 파일에 솔리드가 없습니다. 곡면, 선, 삼각형 메시나 주석만 담고 있을 수 있습니다. 원래 CAD 프로그램에서 부품을 솔리드(B-rep 솔리드 모델)로 내보내세요. 마지막으로 유효한 모델을 유지합니다.'
-      && /^The CAD worker did not answer in time while preparing the faces for meshing \(it may take 30 s plus 3 s per MiB of file text\), so meshing was stopped\./.test(result.mesh_en?.status ?? '')
+      && /^The CAD worker did not answer in time while preparing the faces for meshing \(it may take 60 s plus 3 s per MiB of file text\), so meshing was stopped\./.test(result.mesh_en?.status ?? '')
       && /Export a simpler version of the part from its CAD program \(fewer faces\)\. The model is unchanged\.$/.test(result.mesh_en.status) && result.mesh_en.again
-      && /메시를 위해 면을 준비하는 동안 제때 답하지 않아\(30 s에 파일 텍스트 MiB당 3 s까지\)/.test(result.mesh_ko?.status ?? ''),
+      && /메시를 위해 면을 준비하는 동안 제때 답하지 않아\(60 s에 파일 텍스트 MiB당 3 s까지\)/.test(result.mesh_ko?.status ?? ''),
       result);
   }
 
@@ -2865,19 +2865,19 @@ try {
     const en = result.en ?? {}, ko = result.ko ?? {};
     const stopped = (t, done, limit) => new RegExp(`^Stopped waiting for the CAD worker after \\d+ s\\. ${done} The CAD worker may still finish this work in the background, for at most ${limit} s from when it started; until then a new CAD request may be refused as busy\\.$`).test(t ?? '');
     check('LT long CAD requests: the solid list, a mesh and a replay shown with their seconds and limit; Stop leaves nothing imported and the model unchanged, in words; an answer at once shows no bar; in English and Korean',
-      /^Reading box_mm\.step… \d+ s \(the CAD worker may take up to 20 s for this file\)\.$/.test(en.listBar ?? '')
-      && /^box_mm\.step 읽는 중… \d+ s \(CAD 작업기는 이 파일에 20 s까지 걸릴 수 있습니다\)\.$/.test(ko.listBar ?? '')
-      && en.list?.hidden === true && en.list.dialog === false && stopped(en.list.status, 'Nothing was imported\\.', 20)
+      /^Reading box_mm\.step… \d+ s \(the CAD worker may take up to 60 s for this file\)\.$/.test(en.listBar ?? '')
+      && /^box_mm\.step 읽는 중… \d+ s \(CAD 작업기는 이 파일에 60 s까지 걸릴 수 있습니다\)\.$/.test(ko.listBar ?? '')
+      && en.list?.hidden === true && en.list.dialog === false && stopped(en.list.status, 'Nothing was imported\\.', 60)
       && /^CAD 작업기 기다리기를 멈췄습니다\(\d+ s 뒤\)\. 아무것도 가져오지 않았습니다\./.test(ko.list?.status ?? '')
       && en.fastHidden === true && ko.fastHidden === true
-      && /^Preparing the faces and meshing… \d+ s \(the CAD worker may take up to 210 s for this model\)\.$/.test(en.meshBar ?? '')
-      && stopped(en.mesh?.status, 'The model is unchanged\\.', 210) && en.mesh.again === true
+      && /^Preparing the faces and meshing… \d+ s \(the CAD worker may take up to 240 s for this model\)\.$/.test(en.meshBar ?? '')
+      && stopped(en.mesh?.status, 'The model is unchanged\\.', 240) && en.mesh.again === true
       && /^면을 준비하고 메시를 만드는 중… /.test(ko.meshBar ?? '') && /^CAD 작업기 기다리기를 멈췄습니다/.test(ko.mesh?.status ?? '')
-      && /^Rebuilding the model… \d+ s \(the CAD worker may take up to 20 s for this model\)\.$/.test(en.replayBar ?? '')
+      && /^Rebuilding the model… \d+ s \(the CAD worker may take up to 60 s for this model\)\.$/.test(en.replayBar ?? '')
       && /^모델을 다시 만드는 중… /.test(ko.replayBar ?? '')
       && en.before?.tree?.length === 1 && JSON.stringify(en.after?.tree) === JSON.stringify(en.before.tree) && en.after.undo === en.before.undo
       && JSON.stringify(ko.after?.tree) === JSON.stringify(ko.before?.tree) && ko.after.undo === ko.before.undo
-      && en.after.said.some(t => stopped(t, 'The model is unchanged\\.', 20)),
+      && en.after.said.some(t => stopped(t, 'The model is unchanged\\.', 60)),
       result);
   }
 
