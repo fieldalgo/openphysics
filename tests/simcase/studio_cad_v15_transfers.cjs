@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // CAD stage 7d Studio (cad_document_v15.md section 10): the meshes and transfers of a run on several
-// meshes, read from its record (track C's shape: `meshes` after `mesh`, `transfers` after `versions`), and
+// meshes, read from its record (the server's shape: `meshes` after `mesh`, `transfers` after `versions`), and
 // the maps kept on a mesh other than the study's own; a run on one mesh shows none of it.
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
@@ -94,7 +94,7 @@ test('the compare panel: runs on different meshes compare their summaries, not t
  assert.equal(C.compareRuns(a,structuredClone(a)).fields,true);
 });
 
-// real runs of track C's implementation (5b31bc562), recorded by track E (track A's fixtures)
+// real runs of the server's implementation (5b31bc562), recorded for the acceptance cases (Studio's fixtures)
 const real=name=>JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname,'data','cad_v15_records',name+'.json'),'utf8')).record;
 
 test('a real joule run (TR3b, scheme S): its meshes, its Joule heat transfer, the electric mesh’s potential',async()=>{

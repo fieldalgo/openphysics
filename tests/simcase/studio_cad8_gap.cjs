@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// Stage 8 (track C's prototype, cad_mesh.near_contact_gap): two bodies that face each other closely without
+// Stage 8 (the server's prototype, cad_mesh.near_contact_gap): two bodies that face each other closely without
 // touching are refused with CAD_MESH_UNSUPPORTED reason gap. Studio words it for every document version and
 // keeps the two faces on the error, for the button that selects them. The size it suggests comes from the
 // params and the mesh size the run used, not from a copy of the server's threshold.

@@ -1109,7 +1109,7 @@ test('an upgraded file replays with the same measures and resolved references as
 });
 
 test('the worker builds the version 5 constructs that the stage 2 worker refused, or refuses them by the contract',{skip:!WORKER},()=>{
- // Each was CAD_REPLAY before the feature steps (track C). Now: an extruded circle and a flipped
+ // Each was CAD_REPLAY before the feature steps. Now: an extruded circle and a flipped
  // extrusion build; a revolve about a profile line is CAD_REVOLVE (the axis must be x, y or a
  // construction line); a hole or an extrusion on an under-constrained sketch is
  // CAD_SKETCH_CONSTRAINTS (contract section 5); a plane on the plate's end face resolves.

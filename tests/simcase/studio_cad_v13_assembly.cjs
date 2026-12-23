@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // CAD document version 13 (docs/packages/simcase/cad_document_v13.md sections 1, 2, 7 and 10): an
-// assembly as track A's reader takes it. The refusals, alike in the worker, are in
+// assembly as Studio's reader takes it. The refusals, alike in the worker, are in
 // test_studio_cad_upgrade.py::test_a_version_13_assembly_reads_alike.
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');

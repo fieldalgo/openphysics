@@ -21,7 +21,7 @@ implementation (test_runners_cover_the_corpus, test_documents_are_version_15) ru
 
 The implementation's Python names are used in one helper each: ``run`` (a study run, with ``reuse`` passed as
 the keyword ``reuse``), ``sweep_job`` (the run route, ``"reuse"`` in the request), ``clear_kept`` (each case
-starts from an empty store) and ``alter_kept`` (PR10), as track C named them.
+starts from an empty store) and ``alter_kept`` (PR10), as the server names them.
 """
 import copy
 import json

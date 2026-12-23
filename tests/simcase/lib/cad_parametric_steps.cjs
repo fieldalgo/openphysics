@@ -11,7 +11,7 @@ const assert=require('node:assert/strict');
 /** The step names this module runs. */
 const DOCUMENT_STEPS=new Set(['build_from_blank','edit_dimensions','edit_feature','add_commands','move_feature','delete_feature',
  'add_sketch','add_feature','edit_sketch','change_plane','unit_change','unit_round_trip','expect_document_values','undo_redo_last']);
-// save_reopen is track B's runner step (studio_cad_parametric.cjs); it is not made twice.
+// save_reopen is the worker's runner step (studio_cad_parametric.cjs); it is not made twice.
 
 /**
  * The keys each document step accepts besides `op` (and the descriptive `note`). Any other key is an
@@ -133,7 +133,7 @@ function documentStep(m,corpus,{start,value,history,index},doc,given){
    // Undo restores the byte-identical document before the last recorded step, Redo the one after
    // it (contract version 4 section 7); the runner records every step that changes the document.
    // This checks Model3dHistory's exact restore of what was recorded. That a Studio action makes
-   // exactly one entry is Studio's own editing path and is checked by track D (U1 and the D cases).
+   // exactly one entry is Studio's own editing path and is checked with Studio (U1 and the D cases).
    assert.ok(history&&history.canUndo,'undo_redo_last needs a recorded step');
    const after=history.text,before=history.items[history.at-1];
    assert.equal(JSON.stringify(history.undo()),before,'undo gives the document before the step');

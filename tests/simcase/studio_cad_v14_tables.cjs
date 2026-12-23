@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // CAD stage 7b temperature tables in Studio (cad_document_v14.md sections 3 and 4), the pure part: the
 // editor's rows of a table or a number, the table the rows make (empty rows left out, a cell that is not
-// a number named by its row), and the plot of a table. The table's own rules are the reader's (track A).
+// a number named by its row), and the plot of a table. The table's own rules are the reader's.
 const test=require('node:test'),assert=require('node:assert/strict');
 const base='../../packages/simcase/src/simcase/studio/static/';
 let T;

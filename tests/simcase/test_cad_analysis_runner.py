@@ -4,7 +4,7 @@
 
 Each wired case is read by its ID from the corpus, the one source of its steps and expected values,
 and runs as ``test_case[<ID>]``. The steps that change the document run in Node with Studio's own
-document operations (drivers/cad_analysis_driver.cjs, track A's workspace-cad-physics.mjs); meshing
+document operations (drivers/cad_analysis_driver.cjs, Studio's workspace-cad-physics.mjs); meshing
 and heat go through Studio's routes (/api/model3d/cad/mesh and /api/model3d/cad/heat) with the
 pinned worker and the compiled mesher; geometry checks replay the document on the worker.
 
