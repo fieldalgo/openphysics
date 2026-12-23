@@ -39,7 +39,9 @@ function page(){
  return {view,$,take,async pass(){(await take('/check')).answer({ok:true,estimated_seconds:1,triangles:128});await tick();},
   select(key){const row=$('tree').querySelectorAll('[data-shell-select]').find(b=>b.dataset.shellSelect===key);assert.ok(row,`no row ${key}`);row.onclick();},
   /** The grid form of the page, filled in and applied. */
-  async cells(nx,ny){this.select('cells');const form=$('inspector').querySelector('[data-shell-cells]');form.values={nx:String(nx),ny:String(ny)};form.elements=Object.entries(form.values).map(([name,value])=>({name,value,defaultValue:null}));form.onsubmit({preventDefault(){}});await this.pass();},
+  async cells(nx,ny){this.select('cells');const form=$('inspector').querySelector('[data-shell-cells]');form.values={nx:String(nx),ny:String(ny)};
+   const drawn=name=>unescape(new RegExp(`<input[^>]*name="${name}"[^>]*>`).exec($('inspector').innerHTML)[0].match(/ value="([^"]*)"/)[1]);
+   form.elements=Object.entries(form.values).map(([name,value])=>({name,type:'number',value,defaultValue:drawn(name)}));form.onsubmit({preventDefault(){}});await this.pass();},
   text:()=>$('canvas').innerHTML+$('inspector').innerHTML,runOff:()=>/data-shell-run disabled/.test($('canvas').innerHTML)};
 }
 const REFUSED={status:'failed',error:{detail:'a refusal of the first document',path:'mesh.subdivision_count',code:'E-CONTRACT'}};

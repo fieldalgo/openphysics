@@ -114,25 +114,6 @@ test('Set times on the times the form shows leaves the document as it is, with a
  assert.deepEqual(T.setTimesRange(uneven,'0 s','5 s','2').study.time.values,[0,2.5,5]);      // a range asks for equal steps
 });
 
-test('a source window the page cannot read is shown as it is written, and the tree is still drawn',()=>{
- const doc=T.switchStudy(card(),'transient').doc;doc.physics.heat.heat_source_window=['0 s','2 days'];
- assert.equal(T.sourceWindow(doc),null);
- assert.equal(T.windowNote(doc),'on 0 s–2 days');
-});
-
-test('Set times on the times the form shows leaves the document as it is, with all their digits',()=>{
- const doc=T.switchStudy(card(),'transient').doc;doc.study.time={unit:'min',values:[0,1,2]};
- assert.equal(T.setTimesRange(doc,'0 s','120 s','2'),doc);
- const long=structuredClone(doc);long.study.time={unit:'s',values:[0,0.617283945,1.23456789]};
- const shown=T.showTime(1.23456789,T.timesOf(long));assert.equal(shown,'1.23457 s');
- assert.equal(T.setTimesRange(long,'0 s',shown,'2'),long);
- assert.deepEqual(T.setTimesRange(long,'0 s',shown,'3').study.time.values,[0,0.41152263,0.82304526,1.23456789]);
- long.physics.heat.heat_source_window=['0 s','1.23456789 s'];
- assert.deepEqual(T.setSourceWindow(long,'0 s',shown).physics.heat.heat_source_window,['0 s','1.23456789 s']);
- const uneven=T.setTimesList(doc,'0, 1, 5');
- assert.deepEqual(T.setTimesRange(uneven,'0 s','5 s','2').study.time.values,[0,2.5,5]);      // a range asks for equal steps
-});
-
 test('the tree: heat capacity and initial temperature rows, the window on each heat source and the study row',()=>{
  const doc=T.setSourceWindow(T.setTimesList(T.switchStudy(card(),'transient').doc,'0, 2 ms, 20 ms'),'0','2 ms');
  const rows=M.treeRows(doc);
