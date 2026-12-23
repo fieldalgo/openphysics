@@ -57,13 +57,13 @@ def unresolved(system, x, b, velocities, pressures):
     return None
 
 
-def refusal(part):
-    """The error message for ``part`` of ``unresolved``."""
+def refusal(part, solver="Stokes"):
+    """The error message for ``part`` of ``unresolved``; ``solver`` names the flow whose velocity is refused."""
     message = "Stokes solve failed the normalized residual tolerance"
     if part == "system":
         return message + " (singular or ill-conditioned)"
     if part == "velocity":
-        return ("Stokes solve refused: rounding leaves the velocity uncertain by more than 1e-4 of the largest speed. The "
+        return (f"{solver} solve refused: rounding leaves the velocity uncertain by more than 1e-4 of the largest speed. The "
                 "system is too ill-conditioned for the direct solve, as with a channel much thinner than the rest of the "
                 "domain or viscosities more than about 1e13 apart: refine or thicken the thin part, treat it with a "
                 "lubrication model, or bring the viscosities closer")

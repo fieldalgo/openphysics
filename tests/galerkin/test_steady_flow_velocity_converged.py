@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 
 import galerkin.navier_stokes as steady
-from galerkin import _flow_residual
-from galerkin.non_newtonian import Carreau, solve_non_newtonian_flow
+from galerkin import _flow_residual, _stokes_common
+from galerkin.non_newtonian import Carreau, NonNewtonianConvergenceError, solve_non_newtonian_flow
 from galerkin.stokes import solve_stokes
 from test_pressure_error_estimate import bulk_with_channel
 
@@ -80,12 +80,13 @@ def test_units_that_differ_by_powers_of_two_take_the_same_steps():
         assert np.array_equal(one[1], other[1]) and len(one[5]) == len(other[5])
 
 
-def test_a_non_newtonian_flow_is_asked_too(monkeypatch):
+@pytest.mark.parametrize("density", [1.0, 10.0])                    # 10: its estimate jumps up twice before it converges
+def test_a_non_newtonian_flow_is_asked_too(monkeypatch, density):
     law = Carreau(zero_shear_viscosity=1.0, infinite_shear_viscosity=0.1, time_constant=0.1, flow_behavior_index=0.5)
     mesh = bulk_with_channel(1e-3, 100.0)
 
     def flow():
-        return solve_non_newtonian_flow(mesh, viscosity_model=law, mass_density=1.0, prescribed_velocity=HELD)
+        return solve_non_newtonian_flow(mesh, viscosity_model=law, mass_density=density, prescribed_velocity=HELD)
     right = flow()
     monkeypatch.setattr(_flow_residual, "VELOCITY", 1e-12)                       # out of reach: stops at the rounding
     best = flow()
@@ -101,16 +102,72 @@ def test_without_density_the_stokes_velocity_is_taken_as_it_is():
     assert flow.iteration_count == 0 and np.array_equal(flow.velocity, creeping.velocity)
 
 
+class Estimated:
+    """A problem whose velocity estimates are given, and what roundings do to its velocity; the largest speed is 2."""
+    at_rest = False
+
+    def __init__(self, rounding, *estimates):
+        self.size, self.states, self.now = rounding, iter(estimates), None
+
+    def error(self):
+        return self.now
+
+    def rounding(self):
+        return [(np.array([2*self.size]), None)]
+
+    def judged(self):
+        rule, out = _flow_residual.Settled(self, "Navier–Stokes"), []
+        for x in self.states:
+            self.now = (np.array([2*x]), None)
+            out.append(rule(np.array([2.0, -1.0])))
+            assert out[-1] or not rule(np.array([2.0, -1.0]))                     # the same state again is one judgement
+        return out, rule.usable
+
+
 def test_the_rule_itself():
-    speed = np.array([2.0, -1.0])
-    rule = _flow_residual.Settled()
-    assert rule(None, speed) and rule((np.array([1e-9]), None), speed)
-    first = (np.array([1e-3]), None)
-    assert not rule(first, speed) and not rule(first, speed)                      # the same state twice is one judgement
-    assert not rule((np.array([1e-5]), None), speed)
-    assert rule((np.array([0.9e-5]), None), speed)                                # no longer halved: rounding
-    with pytest.raises(ValueError, match="rounding leaves the velocity uncertain"):
-        stuck = _flow_residual.Settled()
-        stuck((np.array([1e-2]), None), speed)
-        stuck((np.array([0.9e-2]), None), speed)
-    assert _flow_residual.Settled()((np.array([1.0]), None), np.array([1e-20]), at_rest=True)
+    assert Estimated(0.0, 0.9e-8).judged() == ([True], True)
+    assert Estimated(1e-5, 1e-3, 1e-5, 0.9e-5).judged() == ([False, False, True], True)               # at the rounding
+    assert Estimated(1e-7, 1e-3, 1e-5, 0.9e-5, 2e-5).judged() == ([False]*4, True)                     # above it: goes on
+    assert Estimated(1e-7, 1e-2, 1.1e-2, 1.2e-2, 1e-2, 2e-2).judged() == ([False]*5, False)            # not rounding: no refusal
+    with pytest.raises(ValueError, match="Navier–Stokes solve refused: rounding leaves the velocity uncertain"):
+        Estimated(1e-1, 1e-2, 1.1e-2, 1e-2, 1.2e-2).judged()
+    rest = Estimated(0.0, 1.0)
+    rest.at_rest = True
+    assert rest.judged() == ([True], True)
+    rest.states, rest.error = iter([1.0]), lambda: None                           # no factors, no estimate
+    assert rest.judged() == ([True], True)
+
+
+def test_a_newton_that_is_only_slow_at_first_is_not_taken_for_rounding():
+    """The estimates of an independent review's flow through two chambers at Re 40: refused at the second value before."""
+    slow = [4.0e-4, 2.1e-4, 8.9e-5, 6.4e-5, 5.7e-6, 6.9e-8, 2.8e-9]
+    assert Estimated(1e-6, *slow).judged() == ([False]*6 + [True], True)
+
+
+def test_a_velocity_that_does_not_converge_is_not_returned(monkeypatch):
+    monkeypatch.setattr(steady, "_NEWTON_STEPS", 0)                               # the Stokes velocity, 5e-4 off
+    with pytest.raises(steady.NavierStokesConvergenceError, match="the velocity is not converged"):
+        solved(100.0, 1e-3, 1.0)
+
+
+@pytest.mark.parametrize("density,refused", [(1.0, True), (0.1, False)])         # estimates 2.0e-4 and 2.4e-5
+def test_a_non_newtonian_flow_that_cannot_go_on_is_judged_as_it_is(monkeypatch, density, refused):
+    """Its further Newton steps made to fail: the state comes back only if its velocity is right to 1e-4."""
+    law = Carreau(zero_shear_viscosity=1.0, infinite_shear_viscosity=0.1, time_constant=0.1, flow_behavior_index=0.5)
+    solve, calls = _stokes_common.Stokes.solve, []
+
+    def failing(self, *args, **kwargs):
+        calls.append(1)
+        if len(calls) > 2:
+            raise ValueError("made to fail")
+        return solve(self, *args, **kwargs)
+    monkeypatch.setattr(_stokes_common.Stokes, "solve", failing)
+
+    def flow():
+        return solve_non_newtonian_flow(bulk_with_channel(1e-3, 100.0), viscosity_model=law, mass_density=density,
+                                        prescribed_velocity=HELD)
+    if refused:
+        with pytest.raises(NonNewtonianConvergenceError, match="with a converged velocity"):
+            flow()
+    else:
+        assert flow().newton_residuals[-1] <= 1e-10
