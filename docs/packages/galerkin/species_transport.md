@@ -42,13 +42,15 @@ r_j = k_f,j Π_i c_i^a_ij − k_r,j Π_i c_i^b_ij.
   `c_b = c_in`: the diffusive flux `u (c_in − c)` plus the advective `u c` gives `u c_in`.
 - **Tags that meet with different prescribed concentrations.** The shared node takes the value of the tag through
   which the most fluid enters beside it, `∫ max(0, −u·n) φ ds` over the tag's edges at the node, whatever the order of
-  the tags. An inlet beside a wall therefore carries `∫ c (−u·n) ds` of its own concentration, to rounding.
-  - With a velocity callback in time, the inflow is summed over the output times.
-  - Equal inflows take the larger concentration. Without inflow at the node, or where two tags share edges (a
-    selection laid over a side), the tag given last sets the value.
+  the tags. An inlet beside a wall therefore carries `∫ c max(0, −u·n) ds` of its own concentration, to rounding.
+  - With a velocity callback in time, the inflow is integrated over the output times (trapezoidal rule), and one tag
+    is chosen for the whole run. Give output times that resolve the velocity.
+  - Equal inflows take the larger concentration. Without inflow at the node, the tag given last sets the value.
+  - Of tags that share an edge at the node (a selection laid over a side), the one given last stands for all of them,
+    with the largest of their inflows.
   - Two inlets that meet cannot both be kept: one node holds one value, and the one with the smaller inflow is off by
     `|Δc| |u·n| h/2` for an end edge of length h. A result's `prescribed_inflow` gives the requested and the actual
-    advective inflow of every inlet, and `shared_nodes` counts these nodes.
+    `∫ c max(0, −u·n) ds` of every inlet (what leaves through the same tag is not subtracted), and `shared_nodes` counts these nodes.
 - **Velocity** (`advection_velocity`): a constant vector, a callback `(x, y)` or `(x, y, t)`, a nodal `(N, 2)` array,
   or a `StokesResult` or `NavierStokesResult` on the same mesh, whose P2 velocity is evaluated at the quadrature
   points with the P2 basis.
