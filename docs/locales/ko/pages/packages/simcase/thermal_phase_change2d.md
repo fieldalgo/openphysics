@@ -207,6 +207,9 @@ galerkin은 이제 이 항을 변마다 계산하고, 한 걸음 실행은 두 O
 대류(*shares mesh edges with the prescribed-temperature boundary*); 영역을 빠뜨리거나 알 수 없는 영역을 밝힌 영역별 초기 온도; 복사, affine 초기 온도,
 시간에 따라 바뀌는 열유속·대류·열원; `results.plots`. 직사각형 형식의 거부도 모두 적용됩니다.
 
+메시가 있어야 하는 거부(녹는점의 벽, 변을 함께 쓰는 이름, 변이 없는 이름)는 메시를 만든 뒤 `run`이 합니다.
+`simcase validate`는 이를 볼 수 없으므로 앞의 둘을 그 키에 `I-CHECKED-AT-RUN`으로 알리고, 종료 코드는 0 그대로입니다.
+
 ### 결과
 
 `thermal.phase_change2d-regions-result-v1`(배치 `thermal-phase-change2d-regions-p1-nodes-v1`), `summary.json`,

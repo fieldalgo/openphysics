@@ -203,6 +203,57 @@ def validate_regions(doc) -> None:
         _refuse(f"results.plots: {PHYSICS} is headless; plots=true is not supported", "results.plots")
 
 
+def mesh_time_notes(doc) -> list:
+    """``I-CHECKED-AT-RUN`` notes for ``simcase validate``: the refusals that need the mesh, and so happen only when the
+    document runs. A wall held at the isothermal melting temperature of a region (refused if the wall touches that
+    region), and two boundary names of one group, or a natural condition and a prescribed temperature, that may share
+    mesh edges (refused if they do). Two domain sides never share an edge. Empty for any other document."""
+    from physmat.units import Diagnostic
+    from .phase_change2d import PHYSICS, _plain, melting_range
+    from .thermal_regions import exterior_sides
+    try:
+        if doc.si is None or not is_region_form(doc.si):
+            return []
+        name, p, path = _entry(doc)
+    except (DocumentError, KeyError, StopIteration, TypeError, AttributeError):
+        return []
+    if p.get("type") != PHYSICS:
+        return []
+    from .thermal_regions import handoff_03
+    out = []
+    times = doc.si["study"]["time"]
+    melting = {}
+    for region, mname in used_materials(handoff_03(doc)):
+        if material_kind(doc, mname) == "phase_change":
+            solidus, liquidus = melting_range(doc.si["materials"][mname]["phase_change"])
+            if solidus == liquidus:
+                melting.setdefault(solidus, []).append(region)
+    for key, value in (p.get("prescribed_temperature") or {}).items():
+        values = [float(v) for v in value] if isinstance(value, list) else [float(value)] * len(times)
+        for T, regions in sorted(melting.items()):
+            if any(v == T for v in values):
+                where = f"{path}.prescribed_temperature.{key}"
+                out.append(Diagnostic("I-CHECKED-AT-RUN", where,
+                                      f"{where}: {_plain(T)} K is the melting temperature of region(s) {regions}; "
+                                      f"whether {key!r} touches them is checked against the mesh when the document "
+                                      "runs (refused there if it does)"))
+    sides = set(exterior_sides(doc)[0])
+    flux, conv = list(p.get("inward_heat_flux") or {}), list(p.get("convection") or {})
+    fixed = list(p.get("prescribed_temperature") or {})
+    pairs = [(group, a, b) for group, names in (("inward_heat_flux", flux), ("convection", conv))
+             for i, a in enumerate(names) for b in names[i + 1:]]
+    pairs += [(group, a, b) for group, names in (("inward_heat_flux", flux), ("convection", conv))
+              for a in names for b in fixed if a != b]
+    for group, a, b in pairs:
+        if a in sides and b in sides:
+            continue
+        where = f"{path}.{group}.{a}"
+        out.append(Diagnostic("I-CHECKED-AT-RUN", where,
+                              f"{where}: {a!r} and {b!r} may share mesh edges (a side and a selection on it); this is "
+                              "checked against the mesh when the document runs (refused there if they do)"))
+    return out
+
+
 # ----------------------------------------------------------------------------- the solve
 
 def engine_material(doc, mname) -> dict:

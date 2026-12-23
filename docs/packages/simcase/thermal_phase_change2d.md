@@ -224,6 +224,10 @@ prescribed-temperature boundary*); an initial temperature per
 region that leaves a region out or names an unknown one; radiation, an affine initial temperature, a time-dependent
 flux, convection or source; `results.plots`. Each refusal of the rectangle form applies too.
 
+The refusals that need the mesh (a wall at a melting temperature, names that share edges, a name without edges) are
+made by `run`, after meshing. `simcase validate` cannot see them; it notes the first two with `I-CHECKED-AT-RUN` at the
+key and still exits 0.
+
 ### Results
 
 `thermal.phase_change2d-regions-result-v1` (layout `thermal-phase-change2d-regions-p1-nodes-v1`), saved as

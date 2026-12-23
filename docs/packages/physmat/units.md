@@ -309,7 +309,8 @@ and `W-RESOLUTION` of `mechanics.phase_field_fracture2d`. This module raises 16 
 `W-RESOLUTION` of `mechanics.phase_field_fracture2d`, and `W-FSI-INTERFACE-POWER` and `I-FSI-THIN-SOLID` of
 `fsi.steady2d` and `fsi.transient2d`. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
-messages are English.
+messages are English. `I-CHECKED-AT-RUN` of `simcase validate` (a `thermal.phase_change2d` check that needs the mesh
+and is made when the document runs) is in the registry too.
 
 **Fixes** come only from a closed list: `degC` inside a compound written as `K`, a
 missing space (`"2eV"` → `"2 eV"`, `"25℃"` → `"25 degC"`), a power without `^`
