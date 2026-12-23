@@ -219,6 +219,65 @@ def child_failure(returncode, stderr, limit_mb):
     return None
 
 
+def worker_error(stderr):
+    """``{"error", "galerkin"?}`` from the stderr of a solve child that ended with an exception, or None without one:
+    ``error`` its last exception line, file paths cut to their last part (so no directory or user name is shown)
+    and at most 200 characters; ``galerkin`` ``{installed, required}`` when the error is a name or module of
+    galerkin that the installed galerkin lacks (an older build than this simcase was made with)."""
+    import re
+    text = stderr.decode(errors="replace") if isinstance(stderr, (bytes, bytearray)) else (stderr or "")
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    last = next((line for line in reversed(lines)
+                 if re.match(r"^[A-Za-z_][\w.]*(Error|Exception|Exit|Interrupt)\b", line)), None)
+    if last is None:
+        return None
+    error = re.sub(r"(?:[A-Za-z]:)?(?:[\\/][^\\/\s'\":]+)+[\\/]([^\\/\s'\":]+)", r"\1", last)[:200]
+    out = dict(error=error)
+    if re.match(r"^(AttributeError|ImportError|ModuleNotFoundError)\b", error) and "galerkin" in error:
+        out["galerkin"] = galerkin_versions()
+    return out
+
+
+def galerkin_versions():
+    """``{installed, required}``: the installed galerkin's version and this simcase's requirement on it (None
+    where the metadata does not say)."""
+    from importlib import metadata
+    try:
+        installed = metadata.version("galerkin")
+    except metadata.PackageNotFoundError:
+        installed = None
+    try:
+        required = next((r.split(";")[0].strip() for r in (metadata.requires("simcase") or [])
+                         if r.split("[")[0].split("=")[0].split("<")[0].split(">")[0].strip() == "galerkin"
+                         and "extra ==" not in r), None)
+    except metadata.PackageNotFoundError:
+        required = None
+    return dict(installed=installed, required=required)
+
+
+def worker_refusal(stderr, code="CAD_HEAT"):
+    """The refusal of a solve child that ended without answering and was not stopped for memory: "The study worker
+    did not finish", with the reason its stderr gives (``worker_error``) in the words and in ``params``; a galerkin
+    that does not match this simcase is named as such."""
+    found = worker_error(stderr)
+    if found is None:
+        return dict(ok=False, code=code, refused="The study worker did not finish.")
+    if "galerkin" in found:
+        versions = found["galerkin"]
+        installed, required = versions["installed"], versions["required"]
+        if installed is not None and required == f"galerkin=={installed}":
+            # the same version number: a galerkin built before this simcase (a development install)
+            mismatch = f"the installed galerkin {installed} is an older build than this simcase needs"
+        else:
+            mismatch = (f"the installed galerkin {installed or '(unknown version)'} does not match this simcase, "
+                        f"which needs {required or 'its own galerkin'}")
+        why = f"{mismatch}; reinstall them together ({found['error']})"
+    else:
+        why = found["error"]
+    return dict(ok=False, code=code, refused=f"The study worker did not finish: {why}.",
+                params=dict(reason="worker_failed", **found))
+
+
 def _warm_blas():
     """One threaded matrix product, so that OpenBLAS's per-thread buffers are allocated before the backstop."""
     import numpy as np
