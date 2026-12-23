@@ -516,6 +516,12 @@ def test_short_parts_joined_into_a_long_one_warn_as_one_body():
     assert "10 mm thick" in said and "reaches 106 mm from its supports" in said and "count as one body" in said
 
 
+def test_a_link_over_a_bolt_and_its_plates_does_not_hide_the_bolt():
+    """The bolt stands in a gap, one element across its 10 mm. The link on both makes one wide box of it and the plates."""
+    (said,) = [d.message for d in solve(clamped()).doc.diagnostics if d.code == "W-P1-LOCKING"]
+    assert "10 mm thick" in said and "reaches 20 mm" in said
+
+
 def test_two_solves_of_a_bolted_document_warn_of_a_solid_once():
     data = example(size="6 mm")
     part, entry = data["geometry"]["components"]["joint"], data["physics"]["load"]
