@@ -1171,7 +1171,7 @@ to the bit:
     tetrahedron, and its largest value at a point can exceed the largest mean. The definition is the same at
     order 1 and 2, so the two can be compared (the coordinator's decision, Q15). It is not a nodal peak: at a
     stress concentration it is lower than what a tool reports from stress extrapolated to the nodes, and
-    Studio says these are element means. A nodal or recovered peak is a separate, later item.
+    Studio says these are element means. A nodal peak is recorded only with curved edges (section 17.4).
 - **Fields.** `nodes_m` and `tetrahedra` stay the linear mesh's (its N vertices, four per tetrahedron), so a
   reader of order 1 fields reads the first N entries of each node array as before; `displacement_m` and
   `temperature_k` hold every node, the N vertices first, then the E edge nodes; a new field
@@ -1416,3 +1416,15 @@ A record of a run with the key gives, besides the fields of section 15.5:
   nodes moved once more.
 - The mesh's JSON (`volume_mesh`) gains `edge_points` `{"edges", "points_m", "round_faces"}`; it is not in the
   record.
+- Per body, right after `max_von_mises_pa`: `max_von_mises_nodal_pa`, the largest von Mises stress read at the
+  nodes, and `max_von_mises_nodal_at_mm`, that node's position `[x, y, z]` in millimetres, in the record's mesh
+  (after moving). Each of the body's elements gives its stress at its own ten nodes; at each node the stress
+  tensors of the body's elements that meet there are averaged, each element counting once, and von Mises is taken
+  of the average. Bodies are never mixed, since the stress jumps where two materials are bonded. Of equal values
+  the first node in the mesh's order is named. Only in records of a run with the key: with straight edges the same
+  reading was 7.2 % high and 6.8 % low on two registered cases at 12 pieces a circle, outside the 5 % the
+  coordinator set, where with curved edges it was 0.2 % high at a plate's hole and 2.0 % low at a bracket's
+  fillet, against 9.1 % and 16.9 % low for `max_von_mises_pa`. Limits: at a sharp inner corner, or at the edge of
+  a held face, the value grows without bound as the mesh is refined, since the exact stress there is infinite; at
+  8 pieces a circle, the default, the plate's hole reads 8.3 % low, and 12 pieces are advised. The surface colours
+  and `von_mises_pa` stay per tetrahedron.
