@@ -4411,6 +4411,54 @@ fn check_sketch(c: &Value, path: &str, scale: f64) -> Result<()> {
 }
 
 /// Read a document of version 1-10 as a checked version 10 document.
+/// [`read`], with the key of the state after each command of a part document: the SHA-256 of
+/// the worker's sources (taken when it was built), the document's version, unit, workplanes and
+/// files (by ID, SHA-256 and size; the text's hash is checked against it) and its commands up to
+/// and including that one, each as JSON with its keys in order. Two documents that agree on all of
+/// that make the same state after that command. No keys (an empty list) without a cache to keep
+/// results in (`OPENPHYSICS_CAD_STEP_CACHE`), for an assembly, or for a worker built without its
+/// sources' hash.
+pub fn read_keyed(raw: &[u8]) -> Result<(Document, Vec<String>)> {
+    let value = upgrade(raw)?;
+    let keys = step_keys(&value);
+    let doc = serde_json::from_value(value).map_err(|e| {
+        Error::new(
+            "CAD_SCHEMA",
+            "",
+            format!("The CAD document has a wrongly typed entry: {e}"),
+        )
+    })?;
+    Ok((doc, keys))
+}
+
+fn step_keys(doc: &Value) -> Vec<String> {
+    use sha2::{Digest, Sha256};
+    let Some(sources) = option_env!("OPENPHYSICS_CAD_WORKER_SOURCES") else { return Vec::new() };
+    if std::env::var_os("OPENPHYSICS_CAD_STEP_CACHE").is_none() || doc.get("kind").and_then(Value::as_str) == Some("assembly") {
+        return Vec::new();
+    }
+    let Some(commands) = doc.get("commands").and_then(Value::as_array) else { return Vec::new() };
+    let files: Vec<Value> = doc
+        .get("files")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|f| json!({"id": f.get("id"), "sha256": f.get("sha256"), "bytes": f.get("bytes")}))
+        .collect();
+    let head = json!({"worker": sources, "revision": env!("SOLIDCRAFT_REVISION"), "version": doc.get("version"),
+        "unit": doc.get("unit"), "workplanes": doc.get("workplanes"), "files": files});
+    let mut hash = Sha256::new();
+    hash.update(head.to_string().as_bytes());
+    commands
+        .iter()
+        .map(|c| {
+            hash.update(b"\n");
+            hash.update(c.to_string().as_bytes());
+            hash.clone().finalize().iter().map(|b| format!("{b:02x}")).collect()
+        })
+        .collect()
+}
+
 pub fn read(raw: &[u8]) -> Result<Document> {
     serde_json::from_value(upgrade(raw)?).map_err(|e| {
         Error::new(
