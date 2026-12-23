@@ -108,14 +108,16 @@ def test_zero_seebeck_is_the_joule_heating_solve():
         assert ours.inward_current[tag] == pytest.approx(joule.electric.inward_current[tag], rel=1e-9)
 
 
-def test_onsager_reciprocity():
-    """T dI_a/dT_b = dQ_b/dV_a at a uniform temperature, for two contacts of an unsymmetric two-material block."""
+@pytest.mark.parametrize("axis, split", [(0, 1e-3), (1, 5e-4)])
+def test_onsager_reciprocity(axis, split):
+    """T dI_a/dT_b = dQ_b/dV_a at a uniform temperature, for two contacts of an unsymmetric block of two materials
+    one after the other (axis 0) or side by side (axis 1), where S differs between parallel current paths."""
     grid = box_mesh(2e-3, 1e-3, 1e-3, 6, 4, 4)
     tags = dict(grid.tagged_faces)
     top = tags.pop("z1")
     near = grid.nodes[top].mean(axis=1)[:, 0] < 6e-4
     tags.update(patch=top[near], rest=top[~near])
-    regions = (grid.nodes[grid.tets].mean(axis=1)[:, 0] > 1e-3).astype(int)
+    regions = (grid.nodes[grid.tets].mean(axis=1)[:, axis] > split).astype(int)
     mesh = Mesh3D(grid.nodes, grid.tets, regions=regions, region_names=["p", "n"], tagged_faces=tags)
     laws = dict(electrical_conductivity={"p": 1e5, "n": 4e4}, thermal_conductivity={"p": 1.5, "n": 3.},
                 seebeck_coefficient={"p": 2e-4, "n": -1e-4})
@@ -160,6 +162,21 @@ def test_scaling_both_conductivities_keeps_the_fields(factor):
     assert np.max(np.abs(other.electric_potential - one.electric_potential)) <= 1e-9*.05
 
 
+@pytest.mark.parametrize("a", [1e-6, 1e6])
+def test_the_unit_of_voltage_does_not_change_the_temperature(a):
+    mesh = bar(6)
+
+    def run(c):
+        return solve(mesh, electrical_conductivity=ConductivityModel(lambda t: 1e5*(300/t)**1.7/c**2, RANGE),
+                     thermal_conductivity=1.5, seebeck_coefficient=2e-4*c,
+                     prescribed_temperature=on_faces(mesh, x0=300., x1=350.), initial_temperature=320.,
+                     prescribed_electric_potential={"x0": .05*c, "x1": 0.})
+
+    one, other = run(1.), run(a)
+    assert np.max(np.abs(other.temperature/one.temperature - 1)) <= 1e-9
+    assert other.inward_current["x0"]*a == pytest.approx(one.inward_current["x0"], rel=1e-9)
+
+
 def test_a_common_potential_offset_changes_no_rate():
     mesh = bar(6)
 
@@ -182,6 +199,14 @@ def test_a_current_without_a_positive_temperature_is_an_error():
               seebeck_coefficient={"a": 2e-4, "b": -1.5e-4}, prescribed_temperature=on_faces(mesh, x0=300., x1=300.),
               initial_temperature=300., prescribed_electric_potential={"x1": 0.}, inward_current={"x0": 3.})
     assert caught.value.last_temperature.min() > 0
+
+
+def test_a_reversed_current_past_the_conductance_is_an_error():
+    """An insulated cold end at I < -K/S = -0.75 A: the closed form at -0.8 A is about -7700 K."""
+    mesh = bar(16)
+    with pytest.raises(ThermoelectricConvergenceError, match="no steady state"):
+        solve(mesh, **CONSTANT, prescribed_temperature=on_faces(mesh, x1=300.), initial_temperature=300.,
+              prescribed_electric_potential={"x1": 0.}, inward_current={"x0": -.8})
 
 
 def test_thermal_runaway_is_an_error():
