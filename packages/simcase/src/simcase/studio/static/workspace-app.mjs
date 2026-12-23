@@ -251,7 +251,7 @@ const shellView=createShellView({$,ui,notice:(text,kind)=>notice(text,kind),rend
 const p2dView=createPhysics2dView({$,ui,notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // 3D frames: its own page too; Save and Open of its sessions and documents are its own.
-const frameView=createFrameView({$,ui,notice:text=>notice(text),onState:()=>refreshSaveIndicator(),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const frameView=createFrameView({$,ui,notice:text=>notice(text),onState:()=>{refreshSaveIndicator();updateHistory();},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // Particles and rays: its own page too; it opens and runs documents and edits none.
 const traceView=createTracingView({$,ui,notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
@@ -1158,11 +1158,11 @@ function checkpointRecovery(){
 try{recoverable=readRecovery(localStorage);showRecovery();}catch(error){$('recovery-status').textContent='Recovery could not be read: '+error.message+' Current inputs kept.';}
 $('recover-inputs').onclick=()=>{try{rejectInvalidInput();if(recoverable)requestLoad(recoverable.input,{saved:false,label:'Recent valid inputs'});}catch(error){notice(error.message);}};
 
-function updateHistory(){ $('undo-edit').disabled=m3View.active()?!m3View.canUndo():multiView.active()?!multiView.canUndo():!edits.canUndo;$('redo-edit').disabled=m3View.active()?!m3View.canRedo():multiView.active()?!multiView.canRedo():!edits.canRedo;
+function updateHistory(){ $('undo-edit').disabled=frameView.active()?!frameView.canUndo():m3View.active()?!m3View.canUndo():multiView.active()?!multiView.canUndo():!edits.canUndo;$('redo-edit').disabled=frameView.active()?!frameView.canRedo():m3View.active()?!m3View.canRedo():multiView.active()?!multiView.canRedo():!edits.canRedo;
  // a labelled entry (CAD) names itself on the button: "Undo: Split side" (the Korean page translates it)
  for(const [id,action,label] of [['undo-edit','Undo',m3View.active()?m3View.undoLabel():null],['redo-edit','Redo',m3View.active()?m3View.redoLabel():null]]){
   const button=$(id);button.dataset.defaultTitle??=button.title;button.title=historyButtonTitle(action,label)??button.dataset.defaultTitle;} }
-function trackEdit(group=null){if(multiView.active()||m3View.active())return;const before=edits.signature;edits.record(inputsFile(),group);if(edits.signature!==before){checkpointRecovery();inputsChangedSinceResult();offerDue=true;}updateHistory();refreshPersistence();}
+function trackEdit(group=null){if(multiView.active()||m3View.active()||frameView.active())return;const before=edits.signature;edits.record(inputsFile(),group);if(edits.signature!==before){checkpointRecovery();inputsChangedSinceResult();offerDue=true;}updateHistory();refreshPersistence();}
 // Round 18 (X1): an edit, Undo or Redo that leaves the current inputs and study settings equal to a
 // run's (its signature: geometry, materials, wavelength, mesh, Modes to find, group index, boundary
 // and search targets) says so after the edit's own message, in the heated model's words, with Show
@@ -1219,8 +1219,8 @@ function restoreEdit(doc,label){
  Object.assign(state,doc.model);setStudy(doc);Object.assign(setup,doc.setup);pick.boundary=null;
  checkpointRecovery();render();updateHistory();refreshPersistence();if(label!==null)notice(label+' · input changes only; no solver executed.');
 }
-$('undo-edit').onclick=()=>{if(m3View.active())m3View.undo();else if(multiView.active())multiView.undo();else{restoreEdit(edits.undo(),'Undo');offerMatchingRun();}};
-$('redo-edit').onclick=()=>{if(m3View.active())m3View.redo();else if(multiView.active())multiView.redo();else{restoreEdit(edits.redo(),'Redo');offerMatchingRun();}};
+$('undo-edit').onclick=()=>{if(frameView.active())frameView.undo();else if(m3View.active())m3View.undo();else if(multiView.active())multiView.undo();else{restoreEdit(edits.undo(),'Undo');offerMatchingRun();}};
+$('redo-edit').onclick=()=>{if(frameView.active())frameView.redo();else if(m3View.active())m3View.redo();else if(multiView.active())multiView.redo();else{restoreEdit(edits.redo(),'Redo');offerMatchingRun();}};
 document.addEventListener('input',event=>trackEdit(event.target));
 document.addEventListener('change',()=>{trackEdit();edits.endGroup();if(offerDue)setTimeout(offerMatchingRun,0);});
 document.addEventListener('click',()=>{trackEdit();edits.endGroup();if(offerDue)setTimeout(offerMatchingRun,0);});
@@ -1235,7 +1235,7 @@ document.addEventListener('keydown',event=>{
   if(document.activeElement?.matches('input,textarea,select'))document.activeElement.blur();
  const item=$(fileKey==='o'?'menu-open':event.shiftKey?'menu-save-as':'menu-save');if(!item.disabled)item.click();else notice('Fix or discard the invalid inputs first.');return;}
  if(event.target.closest('input,textarea,select,[contenteditable="true"]'))return;
- const canUndo=m3View.active()?m3View.canUndo():multiView.active()?multiView.canUndo():edits.canUndo,canRedo=m3View.active()?m3View.canRedo():multiView.active()?multiView.canRedo():edits.canRedo;
+ const canUndo=frameView.active()?frameView.canUndo():m3View.active()?m3View.canUndo():multiView.active()?multiView.canUndo():edits.canUndo,canRedo=frameView.active()?frameView.canRedo():m3View.active()?m3View.canRedo():multiView.active()?multiView.canRedo():edits.canRedo;
  if(event.key.toLowerCase()==='z'){event.preventDefault();if(event.shiftKey){if(canRedo)$('redo-edit').click();}else if(canUndo)$('undo-edit').click();}
  else if(event.key.toLowerCase()==='y'){event.preventDefault();if(canRedo)$('redo-edit').click();}
 });
