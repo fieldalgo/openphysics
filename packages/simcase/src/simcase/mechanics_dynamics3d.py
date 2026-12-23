@@ -746,10 +746,10 @@ def _prepared_prestressed(doc, mesh, route, built):
         m3.check_size(mesh, m3._modes_bound())
     fixed, supports, _axes = m3.support_inputs(doc, mesh, built)
     m3.check_rigid_motions(doc, mesh, fixed, route)
-    held, held_by, _axes = m3.support_inputs(doc, mesh, built, supports_key=group)
+    held, held_by, axes = m3.support_inputs(doc, mesh, built, supports_key=group)
     if group != "supports":
         m3.check_rigid_motions(doc, mesh, held, route, group)
-    traction, load_mesh = m3._load_inputs(doc, mesh, built, held, held_by)
+    traction, load_mesh = m3._load_inputs(doc, mesh, built, axes)
     if quadratic is not None:                    # every ten-node dof of a support's faces
         fixed, supports, _axes = m3.support_inputs(doc, mesh, built, quadratic)
         held, held_by, _axes = m3.support_inputs(doc, mesh, built, quadratic, group)
