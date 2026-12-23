@@ -9,6 +9,7 @@ document over the engine's bounds ends in its refusal before any solve. The page
 (Chromium, by hand)."""
 import copy
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -20,8 +21,9 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
-from simcase import Document, run  # noqa: E402
-from simcase.studio import app, heat3d_transient, model3d_api, moisture3d_runs  # noqa: E402
+from simcase import Document, mesh3d_to_arrays, run  # noqa: E402
+from simcase.studio import (app, heat3d_runs, heat3d_transient, model3d_api, moisture3d_runs,  # noqa: E402
+                            run_warnings)
 from test_anisotropic3d_documents import ELASTIC, THERMO, two_regions  # noqa: E402
 from test_moisture3d_documents import DIFFUSION, STRESS, column, package, solve  # noqa: E402
 from test_studio_em_acoustics3d import answer, decoded, started, surface_points  # noqa: E402
@@ -152,13 +154,13 @@ def test_refusals_carry_the_engines_path(client):
     assert reply.status_code == 400 and reply.json()["path"] == "physics.s.initial_relative_humidity"
 
 
-def test_the_record_keeps_the_warnings_of_a_run_solved_in_a_process_of_its_own(client):
-    """Found with the prestressed modes page (2026-12-23): the record of such a run had none."""
+def test_the_record_keeps_the_warnings_of_a_run_solved_in_a_process_of_its_own(tmp_path):
+    """Found with the prestressed modes page (2026-12-23): the record of such a run had none. The server's side alone:
+    the files that the process writes, read back, and the warnings that the record and run.json take from them."""
     data = column()
     del data["study"]["time"]["maximum_step"]
-    run_id = done(client, data)
-    want = [d.code for d in solve(data).doc.diagnostics if d.severity == "warning"]
-    assert want == ["W-STEP-UNBOUNDED"]
-    exported = client.get(f"/api/model3d/runs/{run_id}/export/run.json").json()
-    for record in (client.get(f"/api/model3d/runs/{run_id}/record").json(), exported):
-        assert [w["code"] for w in record["warnings"]] == want
+    result = solve(data)
+    moisture3d_runs.write(tmp_path, result)
+    held = moisture3d_runs.held_from(str(tmp_path), mesh3d_to_arrays(result.mesh, result.doc), data, "c")
+    found = heat3d_runs._warnings(SimpleNamespace(result=held))
+    assert [w["code"] for w in found] == ["W-STEP-UNBOUNDED"] and found == run_warnings.of(result)

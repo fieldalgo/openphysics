@@ -39,8 +39,16 @@ def small(order):
     return data
 
 
-@pytest.mark.parametrize("data", [example(), small(1), small(2)], ids=["example", "order 1", "order 2"])
-def test_sp1_sp5_the_route_answers_what_simcase_solves(client, data):  # noqa: F811
+def test_sp1_sp5_the_route_answers_what_simcase_solves(client):  # noqa: F811
+    """The example, then two materials under heat and every load at both element orders, on one kept mesh."""
+    for data in (example(), small(1), small(2)):
+        check_route(client, data)
+    _run, status = started(client, pulled(-8e9, order=1))               # SP9, known in the solve: past the buckling load
+    assert status["status"] == "error" and status["error"]["path"] == "physics.bar"
+    assert "at or above the buckling load" in status["error"]["message"]
+
+
+def check_route(client, data):  # noqa: F811
     run_id, direct = done(client, data), solved(data)
     held = model3d_api.runs.get(run_id)
     corners = len(direct.mesh.nodes)
@@ -199,12 +207,6 @@ def test_sp9_refusals_are_the_kind_s_at_the_value_and_the_mended_document_runs(c
     reply = client.get(f"/api/model3d/runs/{first}/values")
     assert reply.status_code == 404 and reply.json()["detail"] == heat3d_transient.GONE
     assert client.get(f"/api/model3d/runs/{second}/values").status_code == 200
-
-
-def test_sp9_loads_past_the_buckling_load_end_the_run(client):  # noqa: F811
-    _run, status = started(client, pulled(-8e9, order=1))
-    assert status["status"] == "error" and status["error"]["path"] == "physics.bar"
-    assert "at or above the buckling load" in status["error"]["message"]
 
 
 def test_sp10_cancel_ends_the_solve_and_the_next_run_starts(client):  # noqa: F811
