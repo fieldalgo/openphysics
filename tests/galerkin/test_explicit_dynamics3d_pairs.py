@@ -212,3 +212,27 @@ def test_the_search_skin_gives_the_pairs_and_bits_of_a_search_every_step(monkeyp
     assert made[1].skin_checks == 0
     for key in ("linear", "angular", "angular_change", "angular_bound", "contact_energy_max", "energy"):
         assert skin[key] == every[key]
+
+
+def test_d3f_two_coarse_free_balls_keep_their_momenta_and_warn_of_the_coarse_patch():
+    # D3-f (registered 2026-12-23, post hoc): on a curved tessellation most closest points fall on edges and
+    # vertices, where the pseudo-normal differs from the face normal; frictionless, the angular momentum stays at
+    # rounding (the D3-b bound). The patch at the largest force has a handful of nodes on a curved surface: the
+    # pair warning (W1) fires once
+    r = cases.free_balls()
+    assert r["touched"]
+    assert r["linear"] <= 1e-12 and r["angular"] <= 1e-10, r
+    assert [c for c, _ in r["warnings"]] == ["PairResolutionWarning"], r["warnings"]
+    assert "('a_surface', 'b_surface')" in r["warnings"][0][1]
+
+
+def test_flat_matched_bars_raise_no_patch_warning():
+    # W2: two bars meeting end on press flat faces; the patch check stays silent at any number of nodes
+    import warnings
+    mesh, off = two_bars(cells=10, cross=(1, 2))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = _run(mesh, {("a_x1", "b_x0"): ed.SurfacePair3D()}, 1.0, off, 3*0.1/C)
+    assert np.nanmin(r.minimum_gap) < 0
+    assert not [w for w in caught if issubclass(w.category, ed.ContactResolutionWarning)], \
+        [str(w.message) for w in caught]
