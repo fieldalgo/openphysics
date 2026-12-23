@@ -126,16 +126,18 @@ estimates again from the state it starts in.
   Double `contact_penalty_factor` and compare.
 
 Before the solve, **`W-CONTACT-SPHERE-SIZE`** at `physics.<e>.contact.<c>.rigid_sphere.radius`: a rigid sphere's
-radius is below twice the median edge of its boundary's faces. The contact checks the face nodes only, so such a
-sphere can sit between them and press through the faces with little or no force: a 1 mm sphere pressed 2.5 mm into
-the indentation example's 2.5 mm mesh peaks at 1.3 N, with no other warning. Its words give the element size that
-would fit.
+radius is below twice the median edge of its boundary's faces. Such a sphere can sit between the face nodes; the
+engine then checks it against the faces as well, but on so coarse a face its force is far too large (about 3 times
+the resolved force in the engine's case). A 1 mm sphere pressed 2.5 mm into the indentation example's 2.5 mm mesh
+peaks at 11.7 N (1.3 N before the engine checked the faces). Its words give the element size that would fit.
 
 The engine's own contact warnings reach the document at its paths:
 
-- **`W-CONTACT-RESOLUTION`** at `physics.<e>.contact.<c>.rigid_sphere.radius`: the engine's check of a sphere against
-  twice the *largest* edge of its faces. A sphere that `W-CONTACT-SPHERE-SIZE` already names gets that warning only,
-  so each small sphere is named once.
+- **`W-CONTACT-RESOLUTION`** at `physics.<e>.contact.<c>.rigid_sphere.radius` for a sphere, or at
+  `physics.<e>.contact.<c>` for a plane: the engine's check of the contact patch (a curved or edge-on contact with
+  fewer than 20 formed nodes at its largest force). The engine names the surface, so only that entry is marked,
+  also when two spheres share a boundary. A sphere that `W-CONTACT-SPHERE-SIZE` already names gets that warning
+  only, so each small sphere is named once.
 - **`W-CONTACT-STEP`** at `physics.<e>.contact_penalty_factor`, when the factor is far above its default (above 100,
   the cap then shrinks the step by about its square root). It is also raised at `physics.<e>.contact.<c>.displacement`
   when a rigid surface moves farther in one step than the shortest edge of its faces and can pass nodes without a
@@ -255,7 +257,7 @@ Injected faults, each run against its registered check:
 - **Contact force per contact entry** is not given: the engine returns the nodal sum over every pair.
 - **Studio:** the 3D run takes the kind up to Studio's bound of 200,000,000 element-steps ([Studio 3D, explicit
   dynamics](studio_3d.md#explicit-dynamics)); a longer run goes through Python or the command line.
-- **A rigid sphere needs faces smaller than itself.** Contact is node to surface: a sphere smaller than about two
-  face edges can pass between the face nodes (`W-CONTACT-SPHERE-SIZE`).
+- **A rigid sphere needs faces smaller than itself.** A sphere smaller than about two face edges sits between the
+  face nodes, and the engine's check of the faces then gives a force far too large (`W-CONTACT-SPHERE-SIZE`).
 - **Studio:** headless only; Studio refuses the type with its coded headless refusal.
 - **No study loops** over these documents.

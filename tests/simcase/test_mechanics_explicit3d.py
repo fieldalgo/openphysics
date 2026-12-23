@@ -830,3 +830,22 @@ def test_g6_an_impact_that_inverts_an_element_stops_with_its_time():
     print("G6 stop:", words[:300])
     assert caught.value.code == "E-SOLVE-STOPPED" and caught.value.path == "physics.run"
     assert "the run stopped at t = " in words and "No result is returned" in words and "inverted" in words
+
+
+def test_g5_the_patch_warning_marks_only_the_sphere_the_engine_names():
+    """Review of the contact (2026-12-23), point 5: two spheres on one boundary, one never touching; the engine's patch
+    warning names its surface by index, and only that sphere's radius is marked (the tag alone marked both)."""
+    from galerkin import explicit_dynamics3d as engine
+    tree = small_sphere(6.0)
+    contact = tree["physics"]["indent"]["contact"]
+    contact["far"] = copy.deepcopy(contact["ball"])
+    contact["far"]["rigid_sphere"]["center"] = ["8.9 mm", "9.2 mm", "40 mm"]
+    doc = Document.from_dict(copy.deepcopy(tree))
+    doc.validate()
+    mesh, _route, built_ = t3.build(doc)
+    _run_mesh, _kwargs, tags, _by_key, _axes = kind.explicit_inputs(doc, mesh, built_)
+    words = (f"the contact patch of rigid surface 1 (sphere) on contact['{tags['far']}'] is below about five nodes "
+             "across: 3 formed nodes and face points at its largest force (t = 0.001 s); refine")
+    kind.engine_warnings(doc, [_engine_warning(engine.ContactResolutionWarning, words)], tags, engine)
+    got = [(d.code, d.path) for d in doc.diagnostics if d.code == "W-CONTACT-RESOLUTION"]
+    assert got == [("W-CONTACT-RESOLUTION", "physics.indent.contact.far.rigid_sphere.radius")], got
