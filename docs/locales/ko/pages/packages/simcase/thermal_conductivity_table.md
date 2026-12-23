@@ -57,12 +57,13 @@ temperature_table that covers these temperatures, with your own source*라고 �
 ## 표를 읽는 곳
 
 `thermal.steady2d`·`thermal.transient2d`(영역 문서)와 `thermal.steady3d`·`thermal.transient3d`가 읽습니다.
+[열전 문서](thermoelectric3d.md#온도-표)도 읽으며, 표 밖의 온도를 자기 문구로 거부합니다(`E-OUTSIDE-VALID`).
 다음은 풀이 전에 이름으로 거부합니다.
 
 - `joule.*`, `mechanics.thermoelastic*` 등 `thermal_conductivity`를 읽는 다른 종류:
   `materials.<m>.thermal_conductivity`의 `E-CONTRACT`("a temperature table of thermal_conductivity is
-  read by thermal.steady2d, thermal.steady3d, thermal.transient2d and thermal.transient3d (in 2D,
-  region documents); give one constant value such as "2 W/(m K)").
+  read by thermal.steady2d, thermal.steady3d, thermal.transient2d, thermal.transient3d,
+  thermoelectric.steady3d and thermoelectric.transient3d (in 2D, region documents); give one constant value such as "2 W/(m K)").
 - 사각형 문서의 `physics.<n>.thermal_conductivity`: 그 자리에서 표는 값이 아닙니다.
 - 다중물리 문서: `materials.<m>.thermal_conductivity`의 `E-CONTRACT`.
 - `simcase.shape_derivative.shape_problem`: `DocumentError`(움직이는 메시 풀이는 재료마다 상수 k를
