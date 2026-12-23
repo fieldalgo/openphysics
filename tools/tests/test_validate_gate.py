@@ -236,6 +236,22 @@ def test_the_solidcraft_cache_follows_the_pinned_build():
         if "studio_cad/build" in step.get("run", "") and "Fetch" not in step["name"]:
             assert step["if"] == rebuild, step["name"]
 
+def test_the_meshloom_build_is_reused_only_for_the_same_sources():
+    # Its sources are dated back only after an exact hit: with restore-keys or without the condition, cargo
+    # would take a build of other sources for a current one.
+    steps = load()["jobs"]["linux-py312-tests"]["steps"]
+    names = [step.get("id") or step.get("name") for step in steps]
+    cache = steps[names.index("meshloom")]["with"]
+    pin = re.search(r'channel = "([\d.]+)"', (ROOT / "packages/meshloom/rust-toolchain.toml").read_text()).group(1)
+    assert cache["path"] == "packages/meshloom/target" and "restore-keys" not in cache
+    assert f"-rust{pin}-" in cache["key"] and "hashFiles('packages/meshloom/**')" in cache["key"]
+    date = steps[names.index("meshloom") + 1]
+    assert "touch -d" in date["run"] and date["if"] == "steps.meshloom.outputs.cache-hit == 'true'"
+    install = names.index("Install pinned validation environment")
+    assert names.index("meshloom") + 2 == install
+    # Without the kernel its tests would skip: the step after the install fails, whether it was cached or not.
+    assert "import meshloom._kernel" in steps[install + 1]["run"] and "if" not in steps[install + 1]
+
 
 def gate_regains_draft_term(workflow):
     workflow["jobs"][GATE]["if"] = ("${{ always() && (github.event_name != 'pull_request' || "

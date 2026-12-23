@@ -398,6 +398,9 @@ main 실행 세 번에서 시험 전체의 16분의 1보다 긴 23.3분이어서
 PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/18
 ```
 
+각 부분은 `packages/meshloom/`의 모든 파일을 해시한 키의 캐시에서 meshloom의 컴파일된 커널을 다시 씁니다. 파일이 하나라도
+바뀌었으면 부분마다 컴파일합니다(1분쯤).
+
 **pull request의 빠른 시험.** pull request에서 소스 시험은 설치 부분이 비운 러너까지 써서 서른여섯 부분으로, `--fast`로 돌며, `tools/shards/slow_tests.json`에
 적힌 시험을 뺍니다. main 실행 세 번의 평균이나 빠른 시험 실행에서의 시간이 30초 이상인 시험과, 그 시험과 느린 풀이를 함께 쓰는
 시험입니다(약 32,000개 중 428개). 아주 빼는 것은 아닙니다. 병합 뒤의 main push 실행이 모든 시험과 Linux 설치 부분, Linux·macOS·Windows
