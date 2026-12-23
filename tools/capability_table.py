@@ -83,6 +83,7 @@ STUDIO_NAMED_NOT_RUN = {
     "mechanics.explicit_dynamics3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "species.transport2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.phase_field_fracture2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "thermal.participating_radiation2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
 
@@ -124,7 +125,8 @@ ROWS: tuple[Row, ...] = (
         "3D", "steady", "linear; nonlinear k(T), radiation, natural convection", G + "thermal3d.md#validation"),
     Row("heat", "Transient heat conduction", "과도 열전도", ("transient_heat3d",), ("thermal.transient3d",),
         "3D", "transient", "linear; nonlinear k(T), radiation", S + "thermal_transient3d.md#validation"),
-    Row("heat", "Radiation in participating media", "참여 매질의 열복사", ("participating_radiation",), (),
+    Row("heat", "Radiation in participating media", "참여 매질의 열복사", ("participating_radiation",),
+        ("thermal.participating_radiation2d",),
         "2D", "steady", "nonlinear", G + "participating_radiation.md#validation"),
     Row("heat", "Phase change (enthalpy method)", "상변화(엔탈피법)", ("phase_change",), ("thermal.phase_change2d",),
         "2D", "transient", "nonlinear", G + "phase_change.md#validation"),

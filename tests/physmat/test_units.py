@@ -913,9 +913,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-NODE-ON-MEMBER of simcase's frame documents, a node on a member it does not join (76 until then), and
     # E-PATH-STOPPED and W-P1-LOCKING of mechanics.finite_strain_plasticity3d (a stopped load path; linear tetrahedra
     # locking): 77 until then. W-MESHER-MISSING of simcase validate (a 3d component that needs meshloom, not installed).
-    assert len(codes) == 103
+    # W-RADIATION-THIN, -LAYER, -NEGATIVE and -ENGINE of thermal.participating_radiation2d: 103 and 33 until then.
+    assert len(codes) == 107
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 33
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 37
     # locking): 77 until then.
     # The conjugate heat kinds add W-CELL-PECLET-UNSTABILIZED, W-CELL-PECLET-P1-SUPG (the engine's documented
     # Peclet limits) and W-BACKFLOW-TEMPERATURE (fluid entering where no temperature is given): 79 and 20 until then.
@@ -1443,7 +1444,8 @@ FINITE_PLASTICITY_DOCUMENT_MENUS = {"inverse_plastic_right_cauchy_green": ("1",)
 # angles and cohesion of the second (all api; the cohesion is a result as well).
 # The registry addition of galerkin.participating_radiation.
 PARTICIPATING_RADIATION_MENUS = {"absorption_coefficient": ("1/m", "1/cm"), "scattering_coefficient": ("1/m", "1/cm"),
-                                 "radiative_heat_source_density": ("W/m^3", "W/cm^3", "W/mm^3")}
+                                 "radiative_heat_source_density": ("W/m^3", "W/cm^3", "W/mm^3"),
+                                 "polar_direction_count": ("1",), "azimuthal_direction_count": ("1",)}
 PARTICIPATING_RADIATION_OUTPUT_ONLY = {"incident_radiation": "W/m^2", "radiative_heat_flux": "W/m^2",
                                        "wall_radiative_heat_rate_per_depth": "W/m"}
 PLASTIC_MODELS_MENUS = {
@@ -2345,10 +2347,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert "document" in units.quantity(name).places, name
     # galerkin.participating_radiation adds the three bases of PARTICIPATING_RADIATION_MENUS (api; the heat source also
     # a result) and the three of PARTICIPATING_RADIATION_OUTPUT_ONLY: 659 and 851 until then.
-    assert units.quantity("absorption_coefficient").places == units.quantity("scattering_coefficient").places == ("api",)
+    # simcase's thermal.participating_radiation2d adds polar_direction_count and azimuthal_direction_count (document) and
+    # the material and document places of the two coefficients: 665 and 857 until then.
+    for name in ("absorption_coefficient", "scattering_coefficient"):
+        assert units.quantity(name).places == ("material", "document", "api"), name
     assert units.quantity("radiative_heat_source_density").places == ("api", "result")
     assert units.q("2 1/cm", "absorption_coefficient") == 200.0
-    assert len(units._ENTRIES) == 665 and len(names) == 857
+    assert len(units._ENTRIES) == 667 and len(names) == 859
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

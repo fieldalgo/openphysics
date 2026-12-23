@@ -312,3 +312,7 @@ EXAMPLES.update(species_tubular_reactor=SPECIES_TUBULAR_REACTOR,
                 species_channel_stokes_reactor=SPECIES_CHANNEL_STOKES_REACTOR)
 from .mechanics_fracture2d_examples import PHASE_FIELD_EDGE_CRACK
 EXAMPLES.update(phase_field_edge_crack=PHASE_FIELD_EDGE_CRACK)
+from .participating_radiation2d_examples import (PARTICIPATING_FIBROUS_INSULATION, PARTICIPATING_FURNACE_SQUARE,
+                                                 PARTICIPATING_GAS_SLAB)
+EXAMPLES.update(participating_gas_slab=PARTICIPATING_GAS_SLAB, participating_furnace_square=PARTICIPATING_FURNACE_SQUARE,
+                participating_fibrous_insulation=PARTICIPATING_FIBROUS_INSULATION)

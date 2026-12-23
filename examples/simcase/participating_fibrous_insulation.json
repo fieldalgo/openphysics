@@ -1,0 +1,63 @@
+{
+  "openphysics": "0.3",
+  "name": "Heat through fibrous insulation",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "medium": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": null,
+        "domain": {
+          "xmin": 0,
+          "xmax": 50,
+          "ymin": 0,
+          "ymax": 10
+        },
+        "background": {
+          "material": "fibres"
+        }
+      }
+    }
+  },
+  "materials": {
+    "fibres": {
+      "thermal_conductivity": "0.03 W/(m K)",
+      "absorption_coefficient": "50 1/m",
+      "scattering_coefficient": "950 1/m",
+      "source": "illustrative values, not a product: isotropic scattering, air between fibres"
+    }
+  },
+  "physics": {
+    "heat": {
+      "type": "thermal.participating_radiation2d",
+      "method": "p1",
+      "prescribed_temperature": {
+        "left": "800 K",
+        "right": "300 K"
+      },
+      "wall_radiation": {
+        "left": {
+          "emissivity": 0.8
+        },
+        "right": {
+          "emissivity": 0.8
+        }
+      },
+      "symmetry": [
+        "bottom",
+        "top"
+      ]
+    }
+  },
+  "mesh": {
+    "element_size": "0.5 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

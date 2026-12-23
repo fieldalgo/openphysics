@@ -1,0 +1,66 @@
+{
+  "openphysics": "0.3",
+  "name": "Conduction and radiation across a gas layer",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "medium": {
+        "dimension": "2d",
+        "length_unit": "m",
+        "depth": null,
+        "domain": {
+          "xmin": 0,
+          "xmax": 1,
+          "ymin": 0,
+          "ymax": 0.1
+        },
+        "background": {
+          "material": "gas"
+        }
+      }
+    }
+  },
+  "materials": {
+    "gas": {
+      "thermal_conductivity": "22.68 W/(m K)",
+      "absorption_coefficient": "1 1/m",
+      "source": "illustrative values: conduction and radiation of similar size, not a real gas"
+    }
+  },
+  "physics": {
+    "heat": {
+      "type": "thermal.participating_radiation2d",
+      "method": "discrete-ordinates",
+      "angular_quadrature": {
+        "polar": 8,
+        "azimuthal": 32
+      },
+      "prescribed_temperature": {
+        "left": "1000 K",
+        "right": "500 K"
+      },
+      "wall_radiation": {
+        "left": {
+          "emissivity": 1
+        },
+        "right": {
+          "emissivity": 1
+        }
+      },
+      "symmetry": [
+        "bottom",
+        "top"
+      ]
+    }
+  },
+  "mesh": {
+    "element_size": "25 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
