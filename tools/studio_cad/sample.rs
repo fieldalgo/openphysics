@@ -1598,6 +1598,7 @@ fn one_face_record(r: &kernel::api::record::brep::Brep, face: usize) -> Option<k
 
 /// What the sampling asks of one body and its neighbours before any point is shared: each body's is its own,
 /// whatever the others give ([`cut_with_neighbours`]).
+#[derive(Clone)]
 struct Cut {
     /// The body with its faces cut at every contact outline.
     cut: kernel::Body,
@@ -1765,25 +1766,68 @@ pub fn build(
     // lattice's smallest angle (which cad_mesh refuses: version 9 section 7), the model is sampled again, those
     // faces laid at their boundary's spacing; where one still has such a triangle, again with their rims sampled
     // alike. The first sampling that leaves no such face is the answer; failing that, the one before, so a model
-    // is answered as before unless a face it refused is now sampled.
+    // is answered as before unless a face it refused is now sampled. A sampling again starts only with the time
+    // for it left ([`time_for_another`]).
+    //
+    // What every sampling below starts from and no relay changes: each body cut at its contact outlines, with a
+    // point and normal in each face, and the normals across each contact, made once and given to each sampling
+    // (their own copies of the same bodies) rather than made again for it.
+    let timing = std::env::var_os("OPENPHYSICS_CAD_TIMING").is_some();
+    let started = std::time::Instant::now();
+    let pre = Prepared::new(bodies, meeting);
+    if timing {
+        eprintln!("sampling: bodies cut and their faces' points found in {:.3} s", started.elapsed().as_secs_f64());
+    }
+    let mut tries = 0usize;
+    // the longest sampling so far: another starts only with twice that left of the request's time ([`time_for_another`])
+    let longest = std::cell::Cell::new(std::time::Duration::ZERO);
+    let mut attempt = |relay: &Relay| -> Result<Result<Value, Unsampled>, Error> {
+        let at = std::time::Instant::now();
+        tries += 1;
+        let out = build_with(ids, bodies, name, sizing, relay, &pre);
+        longest.set(longest.get().max(at.elapsed()));
+        if timing {
+            let answer = match &out {
+                Ok(Ok(_)) => "sampled".to_string(),
+                Ok(Err(u)) => format!("refused at face {} of body {}", u.1, u.0),
+                Err(_) => "failed".to_string(),
+            };
+            eprintln!(
+                "sampling {tries} (laid again {}, rims {}, seeded {}): {:.3} s, {answer}",
+                relay.faces.len(),
+                relay.rims.len(),
+                relay.seed.len(),
+                at.elapsed().as_secs_f64()
+            );
+        }
+        out
+    };
     let mut seed: HashSet<String> = HashSet::new();
     let first_relay = Relay::default();
-    let plain = build_with(ids, bodies, meeting, name, sizing, &first_relay)?;
+    let plain = attempt(&first_relay)?;
     // the sphere faces with a turned triangle in the last sampling, seeded together with the face it refused
     // (NIST CTC-02: ten like sphere corners, each with one turned kernel triangle)
     let mut folded = first_relay.folded.take();
     let mut seeded: Option<Result<Value, Unsampled>> = None;
-    let mut tries = 0;
+    let mut seedings = 0;
     loop {
         let Err(Unsampled(k, f, None, ..)) = seeded.as_ref().unwrap_or(&plain) else { break };
         let (k, f) = (*k, *f);
-        if tries >= SEED_TRIES || !seed.insert(name(k, f)) {
+        // only a sphere face is seeded again: another refused face would be sampled the same way again
+        let sphere = matches!(
+            kernel::face_surface_kind(bodies[k], f),
+            kernel::FaceSurfaceKind::Analytic(kernel::FaceSurface::Sphere { .. })
+        );
+        if !sphere {
+            break;
+        }
+        if seedings >= SEED_TRIES || !time_for_another(longest.get()) || !seed.insert(name(k, f)) {
             break;
         }
         seed.extend(std::mem::take(&mut folded));
-        tries += 1;
+        seedings += 1;
         let relay = Relay { seed: seed.clone(), ..Relay::default() };
-        let again = build_with(ids, bodies, meeting, name, sizing, &relay)?;
+        let again = attempt(&relay)?;
         folded = relay.folded.take();
         let next = match &again {
             Ok(_) => true,
@@ -1808,8 +1852,11 @@ pub fn build(
     if flat.is_empty() {
         return Ok(first);
     }
+    if !time_for_another(longest.get()) {
+        return Ok(first);
+    }
     let mut relay = Relay { faces: flat.clone(), rims: HashSet::new(), seed: seed.clone(), ..Relay::default() };
-    let second = build_with(ids, bodies, meeting, name, sizing, &relay)?;
+    let second = attempt(&relay)?;
     let still = match &second {
         Ok(plc) => flat_lattice(plc),
         Err(_) => flat.clone(),
@@ -1817,13 +1864,55 @@ pub fn build(
     if second.is_ok() && still.is_empty() {
         return Ok(second);
     }
+    if !time_for_another(longest.get()) {
+        return Ok(first);
+    }
     relay.faces.extend(still.iter().cloned());
     relay.rims = relay.faces.clone();
-    let third = build_with(ids, bodies, meeting, name, sizing, &relay)?;
+    let third = attempt(&relay)?;
     if matches!(&third, Ok(plc) if flat_lattice(plc).is_empty()) {
         return Ok(third);
     }
     Ok(first)
+}
+
+/// What each sampling of one request starts from ([`build`]): each body's [`Cut`] (or why it could not be cut) and the
+/// normals across its contacts ([`normals_against`]), which no relay changes.
+struct Prepared {
+    cuts: Vec<Result<Cut, String>>,
+    against: Vec<Vec<Vec<Option<Vec3>>>>,
+}
+
+impl Prepared {
+    fn new(bodies: &[&kernel::Body], meeting: &Meeting) -> Prepared {
+        let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
+        // The bodies' cuts, on up to as many threads as the machine has cores, read in body order by each sampling:
+        // the first failure in that order is the answer, as when the bodies were cut one after another.
+        let tol = (size * 1e-6).max(1e-6);
+        let cuts = super::each_at_once(bodies.len(), |i| cut_with_neighbours(bodies, meeting, i, tol));
+        let against = normals_against(bodies, &cuts, tol);
+        Prepared { cuts, against }
+    }
+}
+
+/// When the request must end (the server's limit on it), where the worker knows it.
+static DEADLINE: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// The request started at `started` must end within `limit_s` seconds (the server's limit on it).
+pub fn set_time_limit(started: std::time::Instant, limit_s: f64) {
+    let _ = DEADLINE.set(started + std::time::Duration::from_secs_f64(limit_s.max(0.0)));
+}
+
+/// Whether another sampling ([`build`]), the longest so far having taken `took`, has the time: twice that left of the
+/// request's (always where no limit is known). A sampling again only lifts a refusal; begun without the time for it,
+/// the user would get a timeout in place of the refusal at hand.
+fn time_for_another(took: std::time::Duration) -> bool {
+    enough_for_another(took, DEADLINE.get().map(|end| end.saturating_duration_since(std::time::Instant::now())))
+}
+
+/// [`time_for_another`] with `left` of the request's time (`None`: no limit known).
+fn enough_for_another(took: std::time::Duration, left: Option<std::time::Duration>) -> bool {
+    left.is_none_or(|left| left >= took * 2)
 }
 
 /// The most samplings again with faces seeded ([`build`]) before the first sampling's answer stands. Each seeds
@@ -1863,10 +1952,10 @@ struct Relay {
 fn build_with(
     ids: &[&str],
     bodies: &[&kernel::Body],
-    meeting: &Meeting,
     name: &dyn Fn(usize, usize) -> String,
     sizing: Sizing,
     relay: &Relay,
+    pre: &Prepared,
 ) -> Result<Result<Value, Unsampled>, Error> {
     PROJECTED.with(|m| m.borrow_mut().clear());
     NORMALS.with(|m| m.borrow_mut().clear());
@@ -1916,12 +2005,10 @@ fn build_with(
     // The step each lattice face of revolution itself gives each of its edges, by (piece, line), before its
     // neighbours' steps are taken into account (for the rims of a face laid again: `Relay::rims`).
     let mut own_step: HashMap<(usize, usize), f64> = HashMap::new();
-    // The bodies' cuts, on up to as many threads as the machine has cores, read in body order below: the first
-    // failure in that order is the answer, as when the bodies were cut one after another.
-    let tol = (size * 1e-6).max(1e-6);
-    let cuts = super::each_at_once(bodies.len(), |i| cut_with_neighbours(bodies, meeting, i, tol));
-    let mut against = normals_against(bodies, &cuts, tol).into_iter();
-    let mut cuts = cuts.into_iter();
+    // The bodies' cuts ([`Prepared`]), each sampling with its own copies, read in body order: the first failure in
+    // that order is the answer, as when the bodies were cut one after another.
+    let mut against = pre.against.clone().into_iter();
+    let mut cuts = pre.cuts.clone().into_iter();
     for (i, body) in bodies.iter().enumerate() {
         let Cut { cut, neighbours, found, originals, on_boundary } = cuts.next().expect("one for each body")?;
         let against = against.next().expect("one for each body");
@@ -3372,6 +3459,16 @@ mod tests {
     use super::{FACE_COPY_FACES, face_alone, face_body, one_face_record};
     use kernel::api::record::Vec3;
     use solidcraft_kernel as kernel;
+
+    #[test]
+    fn a_sampling_again_starts_only_with_twice_the_longest_sampling_left() {
+        use std::time::Duration;
+        let took = Duration::from_secs(10);
+        assert!(super::enough_for_another(took, None));
+        assert!(super::enough_for_another(took, Some(Duration::from_secs(20))));
+        assert!(!super::enough_for_another(took, Some(Duration::from_millis(19_999))));
+        assert!(!super::enough_for_another(took, Some(Duration::ZERO)));
+    }
 
     #[test]
     fn a_kernel_seed_off_its_face_goes_to_its_nearest_neighbour_on_it() {
