@@ -1,0 +1,597 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""galerkin.transient_buoyant_flow: the registered checks T1-T7 and the fault injections (registration of
+2026-12-23 and its amendment 1). T8 (scikit-fem) is in test_crosscheck_skfem_transient_buoyant_flow.py; the 8:1
+cavity (T9-T12) is the study driver transient_buoyant_study.py, outside CI. Cases are in
+transient_buoyant_flow_cases.py and buoyant_flow_cases.py.
+
+References for T1b (the originals were not seen; quoted from the secondary source "Spectral element simulations of
+buoyancy-driven flow", arXiv physics/0305049, as in test_buoyant_flow.py): Hortmann, Peric and Scheuerer (1990),
+Int. J. Numer. Methods Fluids 11, 189-207, mean Nu 2.245, 4.522, 8.825 at Ra 1e4, 1e5, 1e6; de Vahl Davis (1983),
+Int. J. Numer. Methods Fluids 3, 249-264, mean Nu 1.118 at Ra 1e3.
+"""
+import numpy as np
+import pytest
+
+import buoyant_flow_cases as cases
+import transient_buoyant_flow_cases as tc
+from galerkin import _transient_flow
+from galerkin import buoyant_flow as bf
+from galerkin import transient_buoyant_flow as tbf
+from galerkin.conjugate_heat import region_submesh
+from galerkin.transient_buoyant_flow import TransientBuoyantFlowConvergenceError, solve_transient_buoyant_flow
+from galerkin.transient_navier_stokes import solve_transient_navier_stokes
+
+HORTMANN = {1e4: 2.245, 1e5: 4.522, 1e6: 8.825}
+DE_VAHL_DAVIS = {1e3: 1.118}
+T3A_END = 0.02
+
+
+def _fields_against_steady(transient, steady):
+    """Max |difference| / range of u, the mean-free p and T at the last level, and the relative difference of the two
+    wall heat rates, against a steady result."""
+    du = tc.relative(transient.velocity[-1], steady.velocity)
+    dp = tc.relative(tc.mean_free(transient.fluid_mesh, transient.pressure[-1]), cases.mean_free_pressure(steady))
+    dT = tc.relative(transient.temperature[-1], steady.temperature)
+    hot, cold = cases.nusselt(steady)
+    nu = max(abs(transient.reaction_heat_rate_per_depth["left"][-1] / hot - 1),
+             abs(-transient.reaction_heat_rate_per_depth["right"][-1] / cold - 1))
+    return du, dp, dT, nu
+
+
+def _last_change(result):
+    return max(tc.relative(result.velocity[-1], result.velocity[-2], float(np.ptp(result.velocity[-1]))),
+               tc.relative(result.temperature[-1], result.temperature[-2], float(np.ptp(result.temperature[-1]))))
+
+
+def _t4(result, label):
+    a = float(np.max(result.relative_energy_balance))
+    b = tc.heat_identity(result)
+    print(f"T4 {label}: (a) per-step balance {a:.1e}, (b) summed {b:.1e}, free-row residual sum max "
+          f"{float(np.max(np.abs(result.residual_heat_rate_per_depth))):.1e} W/m, advective-row sum last "
+          f"{float(result.advective_heat_rate_per_depth[-1]):.2e} W/m")
+    return a, b
+
+
+# ------------------------------------------------------------------------------------------------- T1 to steady
+
+@pytest.fixture(scope="module")
+def t1a():
+    mesh, result = tc.from_rest(16, 1e4, np.linspace(0.0, 5.0, 251), field_interval=1)
+    return mesh, result
+
+
+def test_t1a_the_cavity_from_rest_reaches_the_steady_solution(t1a):
+    mesh, result = t1a
+    change = _last_change(result)
+    _m, steady = cases.cavity(16, 1e4)
+    du, dp, dT, nu = _fields_against_steady(result, steady)
+    print(f"T1a Ra 1e4 16x16 dt 0.02: last change {change:.1e}; against steady u {du:.1e} p {dp:.1e} T {dT:.1e} "
+          f"Nu {nu:.1e}; Newton solves {int(result.newton_solves.sum())} over 250 steps")
+    assert change <= 1e-9
+    assert max(du, dp, dT, nu) <= 1e-8
+
+
+def test_t4_the_heat_identities_on_t1a(t1a):
+    _mesh, result = t1a
+    a, b = _t4(result, "T1a")
+    assert a <= 1e-10 and b <= 1e-10
+    # (c) the kinetic energy against an independent 1/2 int rho |u|^2
+    worst = max(abs(tc.kinetic_energy(result.fluid_mesh, result.velocity[i], 1.0)
+                    - result.kinetic_energy_per_depth[result.field_steps[i]])
+                for i in range(len(result.field_steps)))
+    scale = float(np.max(result.kinetic_energy_per_depth))
+    print(f"T4c T1a: kinetic energy {worst / scale:.1e} of its largest value")
+    assert worst <= 1e-12 * scale
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("ra,n,dt,steps", [(1e3, 32, 0.02, 250), (1e5, 32, 0.02, 250), (1e6, 32, 0.005, 1000)])
+def test_t1b_the_cavity_from_rest_at_other_rayleigh_numbers(ra, n, dt, steps):
+    _mesh, result = tc.from_rest(n, ra, np.arange(steps + 1) * dt, field_interval=steps)
+    change = _last_change(result)
+    _m, steady = cases.cavity(n, ra)
+    du, dp, dT, nu = _fields_against_steady(result, steady)
+    hot = float(result.reaction_heat_rate_per_depth["left"][-1])
+    reference = DE_VAHL_DAVIS.get(ra, HORTMANN.get(ra))
+    print(f"T1b Ra {ra:g} {n}x{n}: last change {change:.1e}; against steady u {du:.1e} p {dp:.1e} T {dT:.1e} "
+          f"Nu {nu:.1e}; hot-wall Nu {hot:.4f} against {reference} ({abs(hot / reference - 1):.1e})")
+    assert change <= 1e-9
+    assert max(du, dp, dT, nu) <= 1e-8
+    assert abs(hot / reference - 1) <= (1e-2 if ra == 1e3 else 5e-3)
+
+
+@pytest.mark.slow
+def test_t1b_the_cavity_from_rest_with_supg():
+    _mesh, result = tc.from_rest(32, 1e4, np.linspace(0.0, 5.0, 251), stabilization="supg", field_interval=250)
+    change = _last_change(result)
+    _m, steady = cases.cavity(32, 1e4, stabilization="supg")
+    du, dp, dT, nu = _fields_against_steady(result, steady)
+    print(f"T1b Ra 1e4 32x32 SUPG: last change {change:.1e}; against steady u {du:.1e} p {dp:.1e} T {dT:.1e} "
+          f"Nu {nu:.1e}")
+    assert change <= 1e-9
+    assert max(du, dp, dT, nu) <= 1e-8
+
+
+def _glazing_from_rest(**extra):
+    mesh = cases.glazing_mesh()
+    data = cases.glazing_data(1e4)
+    x = tc.dof_points(mesh)[:, 0]
+    start = np.where(np.isclose(x, 0.0), 1.0, np.where(np.isclose(x, cases.GLAZING_WIDTH), 0.0, 0.5))
+    return mesh, solve_transient_buoyant_flow(mesh, time=np.linspace(0.0, 5.0, 251), initial_temperature=start,
+                                              **data, **extra)
+
+
+def _part_means(result):
+    """max over steps and enclosed parts of |mean p| / range p of each part (from the stored fields)."""
+    worst = 0.0
+    fm = result.fluid_mesh
+    for part in result.fluid_parts:
+        nodes = part["nodes"]
+        inside = np.all(np.isin(fm.triangles, nodes), axis=1)
+        x = fm.nodes[fm.triangles[inside]]
+        area = 0.5 * np.abs((x[:, 1, 0] - x[:, 0, 0]) * (x[:, 2, 1] - x[:, 0, 1])
+                            - (x[:, 2, 0] - x[:, 0, 0]) * (x[:, 1, 1] - x[:, 0, 1]))
+        w = np.bincount(fm.triangles[inside].ravel(), weights=np.repeat(area / 3, 3), minlength=len(fm.nodes))
+        for level in range(1, len(result.field_steps)):
+            p = np.asarray(result.pressure[level])
+            worst = max(worst, abs(w @ p / w.sum()) / max(float(np.ptp(p[nodes])), np.finfo(float).tiny))
+    return worst
+
+
+@pytest.mark.slow
+def test_t1c_double_glazing_from_rest_reaches_the_steady_parts_solution():
+    mesh, result = _glazing_from_rest()
+    change = _last_change(result)
+    _m, steady = cases.glazing(1e4)
+    du = tc.relative(result.velocity[-1], steady.velocity)
+    dT = tc.relative(result.temperature[-1], steady.temperature)
+    dp = tc.relative(result.pressure[-1], steady.pressure)          # each gap at zero mean in both
+    means = _part_means(result)
+    print(f"T1c glazing Ra 1e4: last change {change:.1e}; against steady u {du:.1e} p {dp:.1e} T {dT:.1e}; "
+          f"largest gap pressure mean {means:.1e} of its range")
+    assert change <= 1e-9 and max(du, dp, dT) <= 1e-8 and means <= 1e-12
+
+
+# ------------------------------------------------------------------------------------------------- T2
+
+def test_t2_the_steady_solution_stays():
+    _m, steady = cases.cavity(16, 1e4)
+    mesh = steady.mesh
+    result = solve_transient_buoyant_flow(mesh, time=np.linspace(0.0, 0.1, 11), initial=steady,
+                                          newton_tolerance=1e-13, **tc.cavity_data(1e4))
+    du = max(tc.relative(v, steady.velocity) for v in result.velocity)
+    dT = max(tc.relative(v, steady.temperature) for v in result.temperature)
+    print(f"T2: u {du:.1e}, T {dT:.1e} over 10 steps of 0.01")
+    assert max(du, dT) <= 1e-9
+
+
+# ------------------------------------------------------------------------------------------------- T3a
+
+def _t3a(steps, **extra):
+    mesh = cases.square(16)
+    time = np.linspace(0.0, T3A_END, steps + 1)
+    return solve_transient_buoyant_flow(mesh, time=time, initial_temperature=lambda x, y: 1.0 - x,
+                                        field_interval=steps, **{**tc.cavity_data(1e5), **extra})
+
+
+def _self_refinement(results):
+    fm, mesh = results[0].fluid_mesh, results[0].mesh
+    diffs = []
+    for a, b in zip(results[:-1], results[1:]):
+        diffs.append((tc.l2(fm, a.velocity[-1] - b.velocity[-1]),
+                      tc.l2(fm, tc.mean_free(fm, a.pressure[-1]) - tc.mean_free(fm, b.pressure[-1]), order=1),
+                      tc.l2(mesh, a.temperature[-1] - b.temperature[-1])))
+    diffs = np.array(diffs)
+    return diffs, np.log2(diffs[:-1] / diffs[1:])
+
+
+@pytest.mark.slow          # about 40 s: above the 30 s a default test may take (T13), so slow (placement post hoc)
+def test_t3a_second_order_in_time_by_self_refinement():
+    diffs, orders = _self_refinement([_t3a(m) for m in (16, 32, 64, 128)])
+    for k, name in enumerate(("u", "p", "T")):
+        print(f"T3a {name}: differences {', '.join(f'{d:.3e}' for d in diffs[:, k])}; orders "
+              f"{', '.join(f'{o:.2f}' for o in orders[:, k])}")
+    assert np.all(orders[-1] >= 1.8), orders
+
+
+# ------------------------------------------------------------------------------------------------- T3b
+
+@pytest.mark.parametrize("layer", [None, 0.25])
+@pytest.mark.parametrize("stabilization", ["none", "supg"])
+def test_t3b_i_linear_in_time_is_exact_at_every_level(layer, stabilization):
+    _mesh, result, f = tc.manufactured("linear", layer, stabilization, 0.1, 6)
+    errors = np.array([tc.manufactured_errors(result, f, i) for i in range(len(result.field_steps))])
+    print(f"T3b(i) layer {layer} {stabilization}: max over levels u {errors[:, 0].max():.1e} p "
+          f"{errors[1:, 1].max():.1e} T {errors[:, 2].max():.1e}")
+    assert errors[:, [0, 2]].max() <= 1e-9 and errors[1:, 1].max() <= 1e-9
+    a, b = _t4(result, f"T3b(i) layer {layer} {stabilization}")
+    assert a <= 1e-10 and b <= 1e-10
+
+
+def _t3b_ii(layer, stabilization, sizes=(8, 16, 32, 64)):
+    rows = []
+    for m in sizes:
+        _mesh, result, f = tc.manufactured("periodic", layer, stabilization, 1.0 / m, m, newton_tolerance=1e-10,
+                                           field_interval=m)
+        rows.append(tc.manufactured_l2(result, f))
+    rows = np.array(rows)
+    return rows, np.log2(rows[:-1] / rows[1:])
+
+
+@pytest.mark.parametrize("layer", [None, 0.25])
+def test_t3b_ii_second_order_in_time(layer):
+    for stabilization in ("none", "supg"):
+        rows, orders = _t3b_ii(layer, stabilization)
+        for k, name in enumerate(("u", "p", "T")):
+            print(f"T3b(ii) layer {layer} {stabilization} {name}: L2 {', '.join(f'{e:.3e}' for e in rows[:, k])}; "
+                  f"orders {', '.join(f'{o:.2f}' for o in orders[:, k])}")
+        assert np.all(orders[-1] >= 1.8), orders
+
+
+# ------------------------------------------------------------------------------------------------- T5
+
+def _step_system(dt=T3A_END / 16):
+    """T3a's system set up for its second step (BDF2) from the state after its first, and that state."""
+    mesh = cases.square(16)
+    run = solve_transient_buoyant_flow(mesh, time=np.array([0.0, dt, 2 * dt]), initial_temperature=lambda x, y: 1 - x,
+                                       **tc.cavity_data(1e5))
+    data = tc.cavity_data(1e5)
+    system = tbf._TransientCoupled(mesh, "fluid", 1.0, tc.PR, tc.BETA, 1.0, 1.0, 0.5,
+                                   np.array(data["gravitational_acceleration"]), data["prescribed_velocity"], None,
+                                   data["prescribed_temperature"], None, None, None, "none", None, t0=0.0)
+    levels = [system.from_fluid(np.asarray(run.velocity[i]), np.nan_to_num(np.asarray(run.pressure[i])))
+              for i in range(3)]
+    temps = [np.asarray(run.temperature[i]) for i in range(3)]
+    u0, u1 = levels[0][0], levels[1][0]
+    system.set_step(1.5 / dt, (2 * u1 - 0.5 * u0) / dt, (2 * temps[1] - 0.5 * temps[0]) / dt)
+    return system, levels[2][0], levels[2][1], temps[2]
+
+
+def test_t5_the_step_jacobian_against_central_differences():
+    system, u, p, T = _step_system()
+    rng = np.random.default_rng(5)
+    _norm, vector, J = system.residual(u, p, 0.0, T, 1.0, jacobian=True)
+    worst = 0.0
+    for _ in range(3):
+        direction = rng.standard_normal(J.shape[0])
+        x = np.concatenate([u[system.free_u], p[system.free_p], T[system.free_t]])
+        h = 1e-6 * max(float(np.max(np.abs(x))), 1.0) / float(np.max(np.abs(direction)))
+        up = system.update(u, p, 0.0, T, h * direction)
+        dn = system.update(u, p, 0.0, T, -h * direction)
+        rp = system.residual(up[0], up[1], 0.0, up[3], 1.0)[1]
+        rn = system.residual(dn[0], dn[1], 0.0, dn[3], 1.0)[1]
+        fd, exact = (rp - rn) / (2 * h), J @ direction
+        worst = max(worst, float(np.max(np.abs(fd - exact)) / np.max(np.abs(exact))))
+    print(f"T5: step Jacobian against central differences {worst:.1e}")
+    assert worst <= 1e-6
+
+
+def _first_step_order():
+    mesh = cases.square(16)
+    result = solve_transient_buoyant_flow(mesh, time=np.array([0.0, 1e-3]), initial_temperature=lambda x, y: 1 - x,
+                                          newton_tolerance=1e-14, **tc.cavity_data(1e5))
+    r = [x for x in result.newton_residuals[0] if x > 1e-15]
+    return np.log(r[-1] / r[-2]) / np.log(r[-2] / r[-3]), result.newton_residuals[0]
+
+
+def test_t5_newton_converges_quadratically_in_the_first_step():
+    order, history = _first_step_order()
+    print(f"T5: first step Newton residuals {', '.join(f'{x:.2e}' for x in history)}; order {order:.2f}")
+    assert order >= 1.8
+
+
+# ------------------------------------------------------------------------------------------------- T6
+
+def test_t6_without_buoyancy_the_flow_is_transient_navier_stokes():
+    mesh = cases.square(8, 0.25)
+
+    def force(x, y, t):
+        return np.stack(np.broadcast_arrays(np.sin(np.pi * y) * (1 + t), np.cos(np.pi * x) * t * 2.0 + 0 * y),
+                        axis=-1).astype(float)
+    time = np.linspace(0.0, 0.5, 11)
+    data = tc.cavity_data(1e4, layer=0.25)
+    data.update(isobaric_expansion_coefficient=0.0, body_force_density=force, mass_density=2.0)
+    result = solve_transient_buoyant_flow(mesh, time=time, initial_temperature=0.5, **data)
+    fluid = region_submesh(mesh, ["fluid"], "interface")
+    walls = {t: (0.0, 0.0) for t in ("left", "right", "top", "interface")}
+    flow = solve_transient_navier_stokes(fluid, mass_density=2.0, dynamic_viscosity=tc.PR, time=time,
+                                         initial_velocity=np.zeros((len(result.velocity[0]), 2)),
+                                         prescribed_velocity=walls, body_force_density=force)
+    du = max(tc.relative(result.velocity[i], flow.velocity[result.field_steps[i]]) for i in range(1, 11))
+    dp = max(tc.relative(tc.mean_free(fluid, result.pressure[i]),
+                         tc.mean_free(fluid, flow.pressure[result.field_steps[i] - 1])) for i in range(1, 11))
+    print(f"T6: against transient Navier-Stokes u {du:.1e} p {dp:.1e}")
+    assert max(du, dp) <= 1e-8
+
+
+# ------------------------------------------------------------------------------------------------- T7
+
+RESTART_PROBES = {"a": (0.3, 0.7), "b": (0.81, 0.2)}
+
+
+@pytest.fixture(scope="module")
+def unbroken():
+    """T3a's case at dt = T/16: 20 steps in one run, and the first 10."""
+    dt = T3A_END / 16
+    mesh = cases.square(16)
+    data = tc.cavity_data(1e5)
+    whole = solve_transient_buoyant_flow(mesh, time=np.arange(21) * dt, initial_temperature=lambda x, y: 1 - x,
+                                         probes=RESTART_PROBES, **data)
+    first = solve_transient_buoyant_flow(mesh, time=np.arange(11) * dt, initial_temperature=lambda x, y: 1 - x,
+                                         probes=RESTART_PROBES, **data)
+    return mesh, whole, first
+
+
+def _continued(mesh, first):
+    dt = T3A_END / 16
+    return solve_transient_buoyant_flow(mesh, time=np.arange(10, 21) * dt, initial=first, probes=RESTART_PROBES,
+                                        **tc.cavity_data(1e5))
+
+
+def _restart_difference(whole, second):
+    worst = 0.0
+    for name in ("velocity", "pressure", "temperature"):
+        a, b = np.asarray(getattr(whole, name))[10:], np.asarray(getattr(second, name))
+        worst = max(worst, tc.relative(b[1:], a[1:], float(np.max(np.abs(a[1:])))))
+    for name in ("stored_heat_per_depth", "kinetic_energy_per_depth"):
+        a, b = np.asarray(getattr(whole, name))[10:], np.asarray(getattr(second, name))
+        worst = max(worst, tc.relative(b, a, float(np.max(np.abs(a)))))
+    # heat rates relative to the wall heat rates (the net rates of this centro-symmetric case are rounding)
+    scale = max(float(np.max(np.abs(v))) for v in whole.reaction_heat_rate_per_depth.values())
+    for name in ("heat_storage_rate_per_depth", "prescribed_heat_rate_per_depth", "advective_heat_rate_per_depth"):
+        a, b = np.asarray(getattr(whole, name))[10:], np.asarray(getattr(second, name))
+        worst = max(worst, tc.relative(b, a, scale))
+    for tag, series in whole.reaction_heat_rate_per_depth.items():
+        worst = max(worst, tc.relative(second.reaction_heat_rate_per_depth[tag], np.asarray(series)[10:], scale))
+    for name in ("probe_velocity", "probe_temperature"):
+        for key in getattr(whole, name):
+            a, b = np.asarray(getattr(whole, name)[key])[10:], np.asarray(getattr(second, name)[key])
+            worst = max(worst, tc.relative(b, a, float(np.max(np.abs(a)))))
+    return worst
+
+
+def test_t7_a_restart_continues_bdf2(unbroken):
+    mesh, whole, first = unbroken
+    worst = _restart_difference(whole, _continued(mesh, first))
+    print(f"T7: 10 + 10 steps against 20: {worst:.1e} relative")
+    assert worst <= 1e-12
+
+
+# ------------------------------------------------------------------------------------------------- refusals
+
+def _small(**extra):
+    mesh = cases.square(4)
+    kwargs = dict(time=np.linspace(0.0, 0.02, 3), initial_temperature=0.5, **tc.cavity_data(1e4))
+    kwargs.update(extra)
+    return mesh, kwargs
+
+
+def test_refusals():
+    mesh, kwargs = _small()
+    with pytest.raises(ValueError, match="uniformly spaced"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "time": np.array([0.0, 0.01, 0.03])})
+    with pytest.raises(ValueError, match="initial_temperature must be"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "initial_temperature": np.zeros(7)})
+    with pytest.raises(ValueError, match="initial_velocity must be"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "initial_velocity": np.zeros((3, 2))})
+    with pytest.raises(ValueError, match="initial_temperature is required"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "initial_temperature": None})
+    _m, other = cases.cavity(8, 1e3)
+    with pytest.raises(ValueError, match="same mesh"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "initial_temperature": None, "initial": other})
+    with pytest.raises(ValueError, match="either initial or"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "initial": other})
+    walls = dict(kwargs["prescribed_velocity"])
+    walls["top"] = lambda x, y: np.stack([x * 0 + 1.0, 0 * x], axis=-1)
+    with pytest.raises(ValueError, match=r"prescribed_velocity\['top'\].*\(x, y, t\)"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "prescribed_velocity": walls})
+    with pytest.raises(ValueError, match=r"body_force_density.*\(x, y, t\)"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "body_force_density": lambda x, y: np.zeros(x.shape + (2,))})
+    with pytest.raises(ValueError, match=r"prescribed_temperature\['left'\].*\(x, y, t\)"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "prescribed_temperature": {"left": lambda x, y: 1 + 0 * x,
+                                                                                    "right": 0.0}})
+    with pytest.raises(ValueError, match=r"heat_source_density.*\(points, t\)"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "heat_source_density": lambda points: 0 * points[:, 0]})
+    with pytest.raises(ValueError, match="field_interval"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "field_interval": 0})
+    with pytest.raises(TypeError, match="SI numbers only"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "time": "1 s"})
+
+
+def test_a_step_that_does_not_converge_names_the_step_and_time():
+    mesh, kwargs = _small(newton_tolerance=1e-30)
+    with pytest.raises(TransientBuoyantFlowConvergenceError, match=r"time step 1 \(t = 0.01 s\)") as caught:
+        solve_transient_buoyant_flow(mesh, **kwargs)
+    assert caught.value.time_index == 1 and caught.value.time == pytest.approx(0.01)
+    assert len(caught.value.history) == tbf.NEWTON_STEPS + 1
+
+
+def test_a_net_flux_through_an_enclosed_part_is_refused_at_every_step():
+    mesh, kwargs = _small()
+    walls = dict(kwargs["prescribed_velocity"])
+    # zero at t = 0 (the steady check passes), a net inflow through the bottom afterwards
+    walls["bottom"] = lambda x, y, t: np.stack([0 * x, t * x * (1 - x)], axis=-1)
+    with pytest.raises(ValueError, match="zero net flux"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "prescribed_velocity": walls})
+
+
+def test_probes_and_point_evaluation_agree_with_the_fields(t1a):
+    mesh, result = t1a
+    points = np.array([[0.31, 0.77], [0.5, 0.5], [0.97, 0.02]])
+    level = result.fields_at(points, -1)
+    pts = tc.dof_points(mesh)
+    pick = np.flatnonzero(np.all(np.isclose(pts, [0.5, 0.5]), axis=1))[0]
+    assert abs(level["temperature"][1] - result.temperature[-1][pick]) <= 1e-14
+    with pytest.raises(ValueError, match="outside the mesh"):
+        result.fields_at(np.array([[1.5, 0.5]]))
+    probed = tc.from_rest(16, 1e4, np.linspace(0.0, 0.04, 3), probes={"c": (0.31, 0.77)})[1]
+    again = probed.fields_at(np.array([[0.31, 0.77]]), -1)
+    assert abs(probed.probe_temperature["c"][-1] - again["temperature"][0]) <= 1e-14
+    assert np.max(np.abs(probed.probe_velocity["c"][-1] - again["velocity"][0])) <= 1e-14
+    assert abs(probed.probe_pressure["c"][-1] - again["pressure"][0]) <= 1e-14
+    assert probed.probe_velocity["c"].shape == (3, 2) and probed.probe_pressure["c"].shape == (2,)
+
+
+# ------------------------------------------------------------------------------------------------- injections
+
+def test_injection_a_no_heat_storage_is_caught_by_t3b_and_t4a(monkeypatch):
+    monkeypatch.setattr(tbf._TransientCoupled, "heat_time_term", lambda self, anchor: None)
+    _mesh, result, f = tc.manufactured("linear", None, "none", 0.1, 6)
+    error = max(tc.manufactured_errors(result, f, i)[2] for i in range(len(result.field_steps)))
+    balance = float(np.max(result.relative_energy_balance))
+    print(f"injection (a): T3b(i) T {error:.1e}, T4a {balance:.1e}")
+    assert error > 1e-9 and balance > 1e-10
+
+
+@pytest.mark.parametrize("factor", ["unweighted", "rho_c"])
+def test_injection_b_the_wrong_velocity_mass_is_caught_by_t3b(monkeypatch, factor):
+    original = _transient_flow.Transient.__init__
+
+    def scaled(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        self.M = self.M * (1.0 / tc.T3B["rho"] if factor == "unweighted" else tc.T3B["rho_c"] / tc.T3B["rho"])
+    monkeypatch.setattr(_transient_flow.Transient, "__init__", scaled)
+    _mesh, result, f = tc.manufactured("linear", None, "none", 0.1, 6)
+    error = max(tc.manufactured_errors(result, f, i)[0] for i in range(1, len(result.field_steps)))
+    print(f"injection (b) {factor}: T3b(i) u {error:.1e}")
+    assert error > 1e-9
+
+
+def _always_backward_euler(levels_u, levels_t, dt):
+    return _SCHEME(levels_u[-1:], levels_t[-1:], dt)
+
+
+_SCHEME = tbf._scheme
+
+
+def test_injection_c_backward_euler_in_every_step_is_caught_by_t3a_and_t3b(monkeypatch):
+    monkeypatch.setattr(tbf, "_scheme", _always_backward_euler)
+    rows, orders = _t3b_ii(None, "none", sizes=(32, 64))     # the judged pair
+    print(f"injection (c): T3b(ii) orders of the last pair {', '.join(f'{o:.2f}' for o in orders[-1])}")
+    assert np.all(orders[-1] < 1.8)
+
+
+def test_injection_d_explicit_buoyancy_is_caught_by_t3b(monkeypatch):
+    seen = {}
+    scheme = tbf._scheme
+
+    def recording(levels_u, levels_t, dt):
+        seen["T"] = levels_t[-1]
+        return scheme(levels_u, levels_t, dt)
+    original = bf.CoupledSystem.buoyancy
+
+    def explicit(self, temperature, s):
+        load, dload = original(self, seen.get("T", temperature), s)
+        return load, 0 * dload
+    monkeypatch.setattr(tbf, "_scheme", recording)
+    monkeypatch.setattr(tbf._TransientCoupled, "buoyancy", explicit)
+    _mesh, result, f = tc.manufactured("linear", None, "none", 0.1, 6)
+    error = max(max(tc.manufactured_errors(result, f, i)) for i in range(1, len(result.field_steps)))
+    print(f"injection (d): T3b(i) {error:.1e}")
+    assert error > 1e-9
+
+
+def test_injection_e_supg_without_the_time_derivative_is_caught_by_t3b(monkeypatch):
+    original = bf.CoupledSystem.heat_parts
+
+    def without(self, u, temperature, time_term=None):
+        A, rhs, D = original(self, u, temperature)
+        if time_term is not None:
+            c, h, anchor = time_term
+            A, rhs = (A + c * self.mass_t).tocsr(), rhs + self.mass_t @ (h - c * anchor)
+        self.last_heat = None
+        return A, rhs, D
+    monkeypatch.setattr(tbf._TransientCoupled, "heat_parts", without)
+    _mesh, result, f = tc.manufactured("linear", None, "supg", 0.1, 6)
+    error = max(tc.manufactured_errors(result, f, i)[2] for i in range(1, len(result.field_steps)))
+    print(f"injection (e): T3b(i) SUPG T {error:.1e}")
+    assert error > 1e-9
+
+
+def test_injection_f_no_mass_in_the_temperature_jacobian_is_caught_by_t5(monkeypatch):
+    import scipy.sparse as sp
+    original = tbf._TransientCoupled.residual
+
+    def wrong(self, u, pressure, multiplier, temperature, s, jacobian=False):
+        out = original(self, u, pressure, multiplier, temperature, s, jacobian)
+        if not jacobian or self.coefficient is None:
+            return out
+        ft = self.free_t
+        n = out[2].shape[0] - len(ft)
+        block = self.coefficient * self.mass_t.tocsr()[ft][:, ft]
+        return out[0], out[1], (out[2] - sp.block_diag([sp.csr_matrix((n, n)), block], format="csc")).tocsc()
+    monkeypatch.setattr(tbf._TransientCoupled, "residual", wrong)
+    try:
+        order, history = _first_step_order()
+        print(f"injection (f): T5 order {order:.2f}, residuals {', '.join(f'{x:.1e}' for x in history)}")
+        assert order < 1.8
+    except TransientBuoyantFlowConvergenceError as e:
+        print(f"injection (f): T5 no convergence: {e}")
+
+
+def test_injection_g_boundary_values_at_the_old_level_are_caught_by_t3b(monkeypatch):
+    original = tbf._Temperatures.at
+    monkeypatch.setattr(tbf._Temperatures, "at", lambda self, t: original(self, t - 0.1))
+    _mesh, result, f = tc.manufactured("linear", None, "none", 0.1, 6)
+    error = max(tc.manufactured_errors(result, f, i)[2] for i in range(1, len(result.field_steps)))
+    print(f"injection (g): T3b(i) T {error:.1e}")
+    assert error > 1e-9
+
+
+def test_injection_h_a_restart_from_one_level_is_caught_by_t7(monkeypatch, unbroken):
+    original = tbf._initial_state
+
+    def one_level(*args):
+        levels_u, levels_t, pressure, pressure0 = original(*args)
+        return levels_u[-1:], levels_t[-1:], pressure, pressure0
+    monkeypatch.setattr(tbf, "_initial_state", one_level)
+    mesh, whole, first = unbroken
+    worst = _restart_difference(whole, _continued(mesh, first))
+    print(f"injection (h): T7 {worst:.1e}")
+    assert worst > 1e-12
+
+
+def test_injection_i_the_solid_heat_capacity_ignored_is_caught_by_t3b(monkeypatch):
+    original = tbf._TransientCoupled.__init__
+
+    def fluid_only(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        rc = np.zeros_like(self.rho_c)
+        rc[self.chosen] = self.rho_c[self.chosen]
+        self.mass_t = self._matrix(np.einsum("t,tq,qi,qj->tij", rc, self.w, self.phi, self.phi))
+    monkeypatch.setattr(tbf._TransientCoupled, "__init__", fluid_only)
+    _mesh, result, f = tc.manufactured("linear", 0.25, "none", 0.1, 6)
+    error = max(tc.manufactured_errors(result, f, i)[2] for i in range(1, len(result.field_steps)))
+    print(f"injection (i): T3b(i) with the layer T {error:.1e}")
+    assert error > 1e-9
+
+
+def test_injection_j_reactions_without_the_mass_term_are_caught_by_t4a(monkeypatch):
+    original = tbf._TransientCoupled.heat_rates
+
+    def steady_reactions(self, u, temperature):
+        out = list(original(self, u, temperature))
+        anchor = self.anchor
+        A_T, rhs, _d = bf.CoupledSystem.heat_parts(self, u, temperature)
+        out[3] = A_T @ (temperature - anchor) - (rhs - self.H @ np.full(self.n_t, anchor))
+        return tuple(out)
+    monkeypatch.setattr(tbf._TransientCoupled, "heat_rates", steady_reactions)
+    # the cavity from rest stores no net heat (it is centro-symmetric), so the case that stores heat is T3b(i)
+    _mesh, result, _f = tc.manufactured("linear", None, "none", 0.1, 6)
+    balance = float(np.max(result.relative_energy_balance))
+    print(f"injection (j): T4a on T3b(i) {balance:.1e}")
+    assert balance > 1e-10
+
+
+@pytest.mark.slow
+def test_injection_k_one_pressure_gauge_for_both_gaps_is_caught_by_t1c(monkeypatch):
+    def union(self, pressure):
+        pressure = pressure.copy()
+        weights = np.concatenate([part.flow.mean for part in self.parts])
+        return pressure - (weights @ pressure) / weights.sum()
+    monkeypatch.setattr(tbf._TransientCoupled, "zero_mean", union)
+    _mesh, result = _glazing_from_rest()
+    means = _part_means(result)
+    print(f"injection (k): T1c largest gap pressure mean {means:.1e} of its range")
+    assert means > 1e-12

@@ -50,6 +50,7 @@
       "galerkin.transient_navier_stokes",
       "galerkin.conjugate_heat",
       "galerkin.buoyant_flow",
+      "galerkin.transient_buoyant_flow",
       "galerkin.porous_flow",
       "galerkin.participating_radiation",
       "galerkin.poroelasticity",
