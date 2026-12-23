@@ -566,7 +566,9 @@ def solve_edge_current_3d(mesh, *, frequency, relative_permittivity, current, ab
     The operator is that of ``maxwell3d`` without ports; the load is i omega mu0 I_e (int_f W_e . dl = delta_ef).
     pml: an optional ``galerkin.maxwell3d.PMLBox``, the Cartesian perfectly matched layer of ``maxwell3d`` (vacuum
     tetrahedra, perfectly conducting outer faces, absorbing faces in its inner box); the equivalence surface of the
-    radiated-field functions and its outer layer must then lie in the inner box. Returns an EdgeCurrentField3DResult.
+    radiated-field functions and its outer layer must then lie in the inner box. Give the layer at least 6 cells
+    through its thickness; an AbsorbingLayerWarning (``galerkin.maxwell3d``) says when it has fewer. Returns an
+    EdgeCurrentField3DResult.
     """
     if not isinstance(mesh, Mesh3D):
         raise TypeError("3D Maxwell takes a galerkin.Mesh3D")
@@ -579,6 +581,8 @@ def solve_edge_current_3d(mesh, *, frequency, relative_permittivity, current, ab
         if np.any(eps[_touching_tets(mesh, mesh.tagged_faces[tag])] != 1.0):
             raise ValueError(f"the tetrahedra touching face tag {tag!r} must be vacuum (relative_permittivity 1)")
     layer = None if pml is None else _pml.Layer(mesh, pml, eps, absorbing)
+    if layer is not None:
+        _pml.warn_thin_layer(layer, mesh, stacklevel=3)
     space, system, fixed = _edge_current_system(mesh, k0, eps, absorbing, layer)
     current = _currents(current, space.num_edges)
     columns = current.reshape(space.num_edges, -1)
