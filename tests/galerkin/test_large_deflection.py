@@ -131,3 +131,17 @@ def test_a_clamped_plate(deflection, true):
     assert estimate(edge(["left"])).ratio > estimate(edge(sides)).ratio
     with pytest.raises(ValueError, match="held"):
         estimate([])
+
+
+@pytest.mark.parametrize("load, side, least, most", [(1.5, .27, 1.5, 1.7), (1.5, .1, 1.0, 1.0), (.5, .1, 1.1, 1.2), (0, .3, 1.0, 1.0),
+                                                     (-5, .27, 1.0, 1.0)])
+def test_a_column_that_hardly_deflects(load, side, least, most):
+    """Cantilever 50 x 1 in plane stress, end thrust in Euler loads and side deflection in thicknesses: a thrust counts below a
+    third of the thickness, but a column that deflects by a tenth passes even above its buckling load, and a pulled one longer."""
+    mesh = rectangle_mesh(50.0, 1.0, 150, 6)
+    held = {(int(k), c): 0.0 for k in np.unique(mesh.boundary_edges["left"]) for c in (0, 1)}
+    euler, tip = np.pi**2/4/50**2/12, 3/12/50**3
+    result = solve_elasticity(mesh, plane="stress", prescribed_displacement=held,
+                              traction={"right": (-load*euler*MATERIAL["youngs_modulus"], -side*tip*MATERIAL["youngs_modulus"])}, **MATERIAL)
+    ratio = estimate_large_deflection(mesh, result.displacement, plane="stress", prescribed_displacement=held, **MATERIAL).ratio
+    assert least <= ratio <= most
