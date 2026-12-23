@@ -119,7 +119,9 @@ const n=x=>Number(x).toLocaleString('en-US',{maximumFractionDigits:0}),nk=x=>Num
 export function estimateText(a,{transient=false}={}){
  if(!a)return null;
  const base0=estimateBase(a);if(!base0)return null;
- const meshes=meshesText(a),base=meshes?{en:`${base0.en} ${meshes.en}`,ko:`${base0.ko} ${meshes.ko}`}:base0;
+ const meshes0=meshesText(a),solved=solvedText(a);
+ const meshes=meshes0&&solved?{en:`${meshes0.en} ${solved.en}`,ko:`${meshes0.ko} ${solved.ko}`}:meshes0??solved;
+ const base=meshes?{en:`${base0.en} ${meshes.en}`,ko:`${base0.ko} ${meshes.ko}`}:base0;
  const order=orderText(a),ordered=order?{en:`${base.en} ${order.en}`,ko:`${base.ko} ${order.ko}`}:base;
  const advice=adviceText(a),words=advice?{en:`${ordered.en} ${advice.en}`,ko:`${ordered.ko} ${advice.ko}`}:ordered;
  // version 14 (cad_document_v14.md section 9, the server's names): a coupled study's time_s is the typical
@@ -146,6 +148,13 @@ function orderText(a){
  * `coupling`), {en, ko}, or null for one mesh: the size above is the largest mesh's, and each mesh gets its
  * parts, h, curve tolerance when set, tetrahedra and nodes.
  */
+/** Version 16 section 18.5: the listed bodies' share of the tetrahedra a study that lists its bodies solves
+ * (`solved_tetrahedra`), {en, ko}, or null. */
+export function solvedText(a){
+ if(!Number.isFinite(a?.solved_tetrahedra))return null;
+ return {en:`The structure is solved on the bodies the study lists: about ${n(a.solved_tetrahedra)} of these tetrahedra.`,
+  ko:`구조는 스터디가 나열한 바디에서 풉니다: 이 가운데 사면체 약 ${nk(a.solved_tetrahedra)}개.`};
+}
 function meshesText(a){
  if(!Array.isArray(a.meshes)||a.meshes.length<2)return null;
  const PART={electric:['electric','전기'],heat:['heat','열'],structure:['structure','구조']};

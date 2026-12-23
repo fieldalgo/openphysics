@@ -223,6 +223,22 @@ const rangeText=(lo,hi,unit)=>unit==='Pa'?`${stressText(lo.value)} — ${stressT
  * Mount the results of one structural record in `host`. state keeps, per record run ID, the map shown
  * and the deformation scale the user gave (state.map, state.scale). word(en, ko) gives the page's language.
  */
+/**
+ * The bodies a run of a study that lists its bodies solved, and the structural conditions that took no part (version
+ * 16 sections 18.4 and 18.5: the embedded study's `bodies`, `values.unused_conditions`), {en, ko}, or null for a study
+ * that solves every body.
+ */
+export function studyBodiesResultText(record){
+ const study=(record?.document?.studies??[]).find(x=>x.id===record?.study);
+ if(!Array.isArray(study?.bodies))return null;
+ const v=record.values?.structure??record.values,unused=Array.isArray(v?.unused_conditions)?v.unused_conditions:[];
+ const list=study.bodies.join(', ');
+ const en=`Solved on the bodies the study lists: ${list}; the mesh and the heat are the whole model's.`+
+  (unused.length?` Structural conditions on bodies it leaves out took no part: ${unused.join(', ')}.`:'');
+ const ko=`스터디가 나열한 바디에서 풀었습니다: ${list}. 메시와 열은 모델 전체의 것입니다.`+
+  (unused.length?` 빼낸 바디에 있는 구조 조건은 쓰이지 않았습니다: ${unused.join(', ')}.`:'');
+ return {en,ko};
+}
 export function mountStructureResults(host,record,state,{word,render=()=>{},title='',stale=null,onFaces=null}){
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const table=(caption,head,rows)=>{const t=el('table',{},el('caption',{},caption));t.append(el('tr',{},...head.map(h=>el('th',{},h))));
@@ -259,6 +275,9 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  if(solver){const p=el('p',{className:'cad-structure-solver'});cadText(p,solver);box.append(p);}
  const load=loadTimeText(record);
  if(load){const p=el('p',{className:'cad-structure-load'});cadText(p,load);box.append(p);}
+ // version 16 section 18: the bodies a study that lists them solved, and the conditions that took no part
+ const listed=studyBodiesResultText(record);
+ if(listed){const p=el('p',{className:'cad-structure-bodies'});cadText(p,listed);box.append(p);}
  const {reactions,loads}=forceRows(record);
  box.append(table(word('Reactions at the supports (the force each support exerts on the solid)','지지 반력(지지 조건이 입체에 주는 힘)'),
   [word('Support','지지'),word('Kind','종류'),word('Force','힘')],reactions.map(r=>[r.condition,kindWord(r.kind),forceText(r.n)])));
