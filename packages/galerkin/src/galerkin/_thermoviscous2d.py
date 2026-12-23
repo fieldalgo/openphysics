@@ -15,6 +15,7 @@ import warnings
 
 import numpy as np
 import scipy.sparse as sp
+from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 from scipy.special import jve
@@ -189,6 +190,33 @@ class Boundary:
         """(n2,) int w phi_i over the edges, ``weight`` (len(index),) per edge."""
         local = np.einsum("b,bs,si->bi", weight, self.measure[index], _TRACE)
         return np.bincount(self.dofs[index].ravel(), weights=local.ravel(), minlength=self.n2)
+
+    def end_coverage(self, index):
+        """Per edge of an impedance end ``index``: the share c of a uniform velocity its connected piece carries, 1 without
+        no-slip walls at its rim.
+
+        The gas is at rest in a corner with a wall, while p = Z v_n asks for a flat velocity up to a skin of eta / Z, tens
+        of nanometres in air, so the piece would lose the flow of its last element. With c Z in place of Z a uniform
+        pressure drives the mean velocity p / Z and gives up the power |p|^2 / (2 Re Z) per area: c is the flow, and also
+        the square, of the projection of 1 on the velocities that vanish at the walls."""
+        out = np.ones(len(index))
+        still = np.zeros(self.n2, dtype=bool)
+        still[self.dofs[self.wall].ravel()] = True
+        if not np.any(still[self.dofs[index]]):
+            return out
+        ends = self.edges[index]
+        graph = sp.csr_matrix((np.ones(len(index)), (ends[:, 0], ends[:, 1])), (self.n1, self.n1))
+        piece = connected_components(graph, directed=False)[1][ends[:, 0]]
+        for number in np.unique(piece):
+            part = index[piece == number]
+            dofs = np.unique(self.dofs[part])
+            free = dofs[~still[dofs]]
+            if len(free) == len(dofs):
+                continue
+            load = self.edge_load(part, np.ones(len(part)))
+            mass = self.edge_mass(part)[free][:, free].tocsc()
+            out[piece == number] = load[free] @ splu(mass).solve(load[free]) / load.sum()
+        return out
 
     # mesh measures --------------------------------------------------------------------------
     def heights(self, index):
@@ -495,8 +523,9 @@ def solve_full(b, gas, velocity, pressure, impedance, boundary_temperature_chang
     load = np.zeros(3 * n2 + n1, dtype=complex)
     for tag, z in impedance.items():
         index = b.groups["specific_acoustic_impedance", tag]
-        nn = sp.bmat([[b.edge_mass(index, b.normal[index, c] * b.normal[index, d]) for d in (0, 1)] for c in (0, 1)],
-                     format="csr")
+        cover = b.end_coverage(index)
+        nn = sp.bmat([[b.edge_mass(index, cover * b.normal[index, c] * b.normal[index, d]) for d in (0, 1)]
+                      for c in (0, 1)], format="csr")
         ends = ends + z * nn
         absorbed = absorbed + z.real * nn
     for tag, p0 in pressure.items():

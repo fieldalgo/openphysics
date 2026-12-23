@@ -71,6 +71,8 @@ use exp(+iωt).
 - A tag takes one condition, and two tags with a condition may not share an edge. At a corner a drive shares with a no-slip wall it keeps its component along the
   wall, so a piston delivers its full volume velocity; the component into the wall is stopped. A drive wins over a slip wall. The delivered flow is
   in `acoustic_volume_velocity`.
+- An impedance end of the full model asks for a flat velocity, but the gas is at rest where the end meets a no-slip wall. The solve makes up for
+  the flow of that corner element: over each connected piece of the end, a uniform pressure p drives the mean velocity p/Z on any mesh.
 - `coordinate_system="axisymmetric"` reads the mesh as (r, z). The axis r = 0 needs no condition, and powers are totals
   over the revolution (`viscous_dissipation`, W) instead of per metre of depth (`viscous_dissipation_per_depth`, W/m).
 - `bulk_viscosity` μ_B is 0 when omitted. `isobaric_expansion_coefficient` α is the ideal gas's 1/T0 when omitted. That is
