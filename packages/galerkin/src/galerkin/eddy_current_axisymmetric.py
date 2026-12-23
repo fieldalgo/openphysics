@@ -36,6 +36,7 @@ from .core import kernels as _kernels
 from .core.backend import is_live
 from .core.checks import readonly_copy
 from .core.materials import region_property
+from .core.solve import spd_options
 from .mesh import Mesh
 from ._conventions import to_kernel, to_public
 from ._public import ResultSurface, refuse_text
@@ -116,6 +117,25 @@ def _frequencies(value, *, scalar):
     return array
 
 
+_BACKWARD_ERROR = 1e-12         # above this the symmetric factor is replaced by the pivoted one
+
+
+def _solve_block(block, rhs):
+    """x of ``block x = rhs`` for the free block K + i omega M: symmetric, K positive definite, M >= 0.
+
+    SuperLU's symmetric ordering with diagonal pivots (``core.solve.spd_options``) needs about a third of the memory
+    of its default ordering. A zero pivot, or a solution whose componentwise backward error
+    max |A x - b| / (|A| |x| + |b|) is above 1e-12, is solved again with the default ordering and partial pivoting."""
+    try:
+        x = splu(block, **spd_options()).solve(rhs)
+    except RuntimeError:
+        return splu(block).solve(rhs)
+    with np.errstate(all="ignore"):
+        residual, scale = np.abs(block @ x - rhs), abs(block) @ np.abs(x) + np.abs(rhs)
+        accurate = np.all(residual <= _BACKWARD_ERROR * scale)          # False for NaN as well
+    return x if accurate else splu(block).solve(rhs)
+
+
 class Problem:
     """Checked materials and coils and the assembled stiffness, mass and coil loads."""
 
@@ -191,7 +211,7 @@ class Problem:
         if not np.all(np.isfinite(block.data)):
             raise ValueError("eddy-current operator exceeds floating-point range")
         rhs = self.loads[free] if omega == 0 else self.loads[free].astype(complex)
-        out[free] = splu(block).solve(np.ascontiguousarray(rhs))
+        out[free] = _solve_block(block, np.ascontiguousarray(rhs))
         return out
 
     def solve(self, omega, load):
@@ -199,7 +219,7 @@ class Problem:
         k, free = self.system.K, self.free
         block = (k + 1j * omega * self.mass)[free][:, free].tocsc()
         out = np.zeros(k.shape[0], dtype=complex)
-        out[free] = splu(block).solve(np.ascontiguousarray(load[free]))
+        out[free] = _solve_block(block, np.ascontiguousarray(load[free]))
         return out
 
     def loss_density(self, omega, a):
