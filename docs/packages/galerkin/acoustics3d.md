@@ -360,7 +360,8 @@ run:
 
 **Not in this step.** These are refused or absent:
 
-- the full linearized thermoviscous formulation;
+- the full linearized thermoviscous formulation (in 2D and axisymmetric geometry it is in
+  [thermoviscous acoustics](thermoviscous_acoustics.md));
 - rectangular and other cross-sections;
 - slip and temperature-jump walls, the Knudsen regime of very small gaps;
 - `pml` and `solver="gmres"` together with narrow regions (refused);
