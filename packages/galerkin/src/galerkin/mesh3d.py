@@ -503,8 +503,11 @@ def tag_faces_by_node_sets(mesh: Mesh3D, node_sets: dict[str, np.ndarray]) -> di
         out[name] = faces[inside]
         claimed += inside
     if np.any(claimed != 1):
+        first = int(np.flatnonzero(claimed != 1)[0])
+        x, y, z = mesh.nodes[faces[first]].mean(axis=0)
         raise ValueError(f"{int(np.count_nonzero(claimed != 1))} exterior faces lie in no node set "
-                         "or in several")
+                         f"or in several: the first, about ({x:.6g}, {y:.6g}, {z:.6g}) m, lies in "
+                         f"{'none' if not claimed[first] else f'{claimed[first]} sets'}")
     return out
 
 
