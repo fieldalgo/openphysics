@@ -2230,6 +2230,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "no change is planned"
   - **Impact:** Electrostatic actuation documents (`em.electrostatic_actuation2d`): not established: "new fast tests"
 
+### [em_electrostatics3d.md](../packages/simcase/em_electrostatics3d.md)
+
+- **Item** ([Shared nodes: the order of `prescribed_electric_potential` decides](../packages/simcase/em_electrostatics3d.md#shared-nodes-the-order-of-prescribed_electric_potential-decides)): The gate registered for the division, equal values of two mirrored terminals within 0.1 %, is met in 2D (7e-5 at most). In 3D it is **registered, not met**: two mirrored electrodes differ by 0.46 % at 0.25 mm and 0.28 % at 0.125 mm (27 % and 9 % before), on a tetrahedral mesh that is not itself mirrored.
+  - **Cause:** "on a tetrahedral mesh that is not itself mirrored"
+  - **Next action:** not documented
+  - **Impact:** 3D electrostatics documents (`em.electrostatics3d`): not established: "two mirrored electrodes differ by 0.46 % at 0.25 mm and 0.28 % at 0.125 mm (27 % and 9 % before)"
+
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
 - **Item** ([Validation](../packages/simcase/em_transient_eddy2d.md#validation)): The registration also named a second form of the study times, `{"start", "stop", "steps"}`: registered, not met. It is not implemented, because the shared study schema of every transient kind takes a tagged time array only; a document lists its times (the examples write them out).

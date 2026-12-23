@@ -2296,6 +2296,13 @@
   - **다음 조치:** "바꿀 계획은 없습니다."
   - **영향:** 정전 구동 문서(`em.electrostatic_actuation2d`): 확립되지 않음: "새 빠른 시험"
 
+### [em_electrostatics3d.md](../packages/simcase/em_electrostatics3d.md)
+
+- **항목** ([공유 절점: `prescribed_electric_potential`의 순서가 정함](../packages/simcase/em_electrostatics3d.md#공유-절점-prescribed_electric_potential의-순서가-정함)): 나누기에 등록한 기준은 거울 대칭인 두 단자의 값이 0.1 % 안에서 같은 것이며, 2D에서는 충족합니다(최대 7e-5). 3D에서는 **등록했으나 미충족**입니다. 거울 대칭인 두 전극이 0.25 mm에서 0.46 %, 0.125 mm에서 0.28 % 다릅니다(전에는 27 %와 9 %). 사면체 메시 자체는 거울 대칭이 아닙니다.
+  - **원인:** "사면체 메시 자체는 거울 대칭이 아닙니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정전기 문서(`em.electrostatics3d`): 확립되지 않음: "거울 대칭인 두 전극이 0.25 mm에서 0.46 %, 0.125 mm에서 0.28 % 다릅니다(전에는 27 %와 9 %)"
+
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
 - **항목** ([검증](../packages/simcase/em_transient_eddy2d.md#검증)): 등록은 연구 시각의 둘째 형식 `{"start", "stop", "steps"}`도 적었습니다: 등록, 미충족. 모든 과도 종류가 같이 쓰는 연구 스키마가 태그 붙은 시각 배열만 받으므로 구현하지 않았고, 문서는 시각을 나열합니다(예제는 모두 적어 둡니다).
