@@ -1027,11 +1027,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-DEFAULT-AXES of the 3D solids (an orthotropic region without material axes): 84 until then.
     # W-STEP-UNBOUNDED of the moisture documents (no maximum time step): 85 until then.
     # W-FILTER-RADIUS of the topology kinds (a filter that reaches almost no neighbour): 86 until then.
-    # W-ACTUATION-EARLY-INSTABILITY, W-ACTUATION-ABOVE-LIMIT and W-ACTUATION-NEAR-LIMIT of simcase's
+    # W-ACTUATION-EARLY-INSTABILITY, W-ACTUATION-CORNERS, W-ACTUATION-ABOVE-LIMIT and W-ACTUATION-NEAR-LIMIT of simcase's
     # em.electrostatic_actuation2d (the voltage an actuated electrode survives): 87 until then.
-    assert len(codes) == 202
+    assert len(codes) == 203
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 113
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 114
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
