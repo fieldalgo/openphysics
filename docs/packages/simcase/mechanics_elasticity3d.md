@@ -170,8 +170,8 @@ used for it (a beam held at both ends, a plate held on its sides, a strip of ten
 deflection 7 to 17 % short, with the warning, and 7 elements 4 to 7 %, without it.
 
 The other 3D structure kinds on linear tetrahedra raise it too: `thermoelastic3d`, `transient_thermoelastic3d`, `buckling3d`,
-`harmonic3d`, `transient3d`, `response_spectrum3d`, `random_vibration3d` and `topology3d`. At `element_order: 2`,
-`thermoelastic3d` and `buckling3d` raise `W-P2-THIN-PLATE` instead, for a thin plate on long ten-node tetrahedra: the
+`harmonic3d`, `transient3d`, `response_spectrum3d`, `random_vibration3d`, `topology3d` and `hygrothermal3d`. At `element_order: 2`,
+`thermoelastic3d`, `buckling3d` and `hygrothermal3d` raise `W-P2-THIN-PLATE` instead, for a thin plate on long ten-node tetrahedra: the
 element size squared exceeds the thickness times the reach. The rule of both is
 [`galerkin.slender_solid3d.slender_solids`](../galerkin/slender_solid3d.md), with measurements up to 1000 thicknesses.
 
