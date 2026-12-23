@@ -347,7 +347,8 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
    }else target.edgePick=null;
    if(doc.version>=8&&!surface){
     mountShapeEditor(inspector,doc,shapeState,{word,ops,selection,label:treeLabels.addFeature,preview:showPreview,apply:(next,label)=>{shapeState.preview=null;treeApply(next,label);}});
-    if(doc.version>=16)mountPrepEditor(inspector,doc,prepState,{word,ops,label:treeLabels.addFeature,preview:showPreview,meshSize:mesh.sizeMm,reply});
+    if(doc.version>=16){const prep=mountPrepEditor(inspector,doc,prepState,{word,ops,label:treeLabels.addFeature,preview:showPreview,meshSize:mesh.sizeMm,reply});
+     mesh.follow(prep?.followMeshSize??null);}
     if(doc.version>=9)mountSweepEditor(inspector,doc,sweepState,{word,ops,selection,label:treeLabels.addFeature,preview:showPreview,apply:(next,label)=>{shapeState.preview=null;treeApply(next,label);}});
     // the faces of a previewed pattern's copies, shell's inner walls, or sweep or loft are lit
     const made=preview?.reply&&changedShape(preview.base,preview.doc);
