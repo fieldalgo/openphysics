@@ -2545,7 +2545,8 @@ page's numbers are `simcase.run`'s bit for bit; the record keeps the SHA-256 of 
 - **Results.** **Colour by** offers the pore pressure (for P2, drawn from its vertex values) and, per triangle, the
   Darcy flux |q| and its components. The arrows and streamlines follow the Darcy flux, which is constant on each
   triangle. The **Boundaries** table gives each named boundary's outward flow rate per metre of depth. **Balance**
-  is the sum of the outward flow rates, less the fluid source when there is one, against the largest inflow; the
+  is the sum of the outward flow rates, less the fluid source when there is one, against the largest inflow (against
+  the source when no fluid comes in through a boundary: "… of the source (no inflow through a boundary)"); the
   values add the engine's balance residual.
 
 **In time** (`flow.darcy_transient2d`; **Problem types → Darcy flow in time (storage)** opens the shipped drained
