@@ -414,3 +414,23 @@ def test_a_length_scale_far_larger_than_the_body_warns():
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
         solve_phase_field_fracture_2d(mesh, **dict(base, length_scale=8e-3))   # twice the bar: no warning
+
+
+@pytest.mark.parametrize("model", ["AT1", "AT2"])
+@pytest.mark.parametrize("damage_tolerance", [1e-8, 1e-10])
+@pytest.mark.parametrize("path", [[1, 0.5, 1], [1, 0, -1], [0.5, 1, 1]])
+def test_a_plate_held_in_y_on_both_sides_follows_reloaded_and_reversed_paths(model, damage_tolerance, path):
+    """A plate 4 l x 3 l (plane strain) held in y on both sides and pulled to 0.55 of 4 l sqrt(Gc / (E l)): the
+    damage concentrates near the held corners, where boundary nodes carry multipliers below the active-set band.
+    With a one-sided band they were freed and caught again from sweep to sweep (an active-set cycle at
+    damage_tolerance 1e-10); with the hysteresis band every path converges, and the damage never decreases."""
+    ell = 1e-3
+    mesh = rectangle_mesh(4 * ell, 3 * ell, 20, 15)
+    u = 0.55 * 4 * ell * np.sqrt(GC / (E * ell))
+    r = solve_phase_field_fracture_2d(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain",
+                                      critical_energy_release_rate=GC, length_scale=ell, model=model,
+                                      damage_tolerance=damage_tolerance, load_factors=path,
+                                      prescribed_displacement={("left", 0): 0.0, ("left", 1): 0.0,
+                                                               ("right", 1): 0.0, ("right", 0): u})
+    assert np.all(np.diff(r.damage_history, axis=0) >= 0)
+    assert r.damage.max() > 0
