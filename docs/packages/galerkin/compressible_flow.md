@@ -300,8 +300,8 @@ White's coefficients for air (*Viscous Fluid Flow*, 3rd ed., table 1-2).
 |---|---|---|---|
 | N0 | Quadratic u(y), T(y) at the centroids; wall shear and heat flux at the wall edges; aspect ratios 1, 10, 100, right-angle and perturbed splits; ny = 8, 16, 32 | AR 1 and 10: within 2 % at ny = 16, order ≥ 0.9; AR 100 reported (10 %) | right-angle: shear 1.04e-2, heat 1.39e-2; perturbed: 1.18e-2, 1.57e-2; order 1.0 at every aspect ratio: met |
 | N1 | Decaying shear wave, periodic box, M ≈ 0.1, ε = 1e-3, n = 16, 32, 64 | decay rate within 1 % at n = 64; L2(u) order ≥ 1.8, structured and perturbed | rate error 4.0e-4 (structured) and −3.7e-4 (perturbed); orders 2.27, 2.02 and 2.08, 1.89: met |
-| N2 | Couette flow with viscous heating (M 0.5 on the wall sound speed), both plates isothermal, ny = 8, 16, 32; started from the exact solution and marched to t = 5, about 3 % of the viscous time H²/ν (so it checks that the discrete steady state stays near the exact one, not the approach to it) | u, T within 1e-3 at ny = 32; order ≥ 1.8; wall heat flux within 1 % | T 8.2e-3, 1.8e-3, 4.3e-4 of the rise (orders 2.22, 2.03); heat 1.6e-4; u 3e-5 at every level (the exact u is linear, so its order is not decidable): met |
-| N3 | The same with an adiabatic lower plate | adiabatic wall temperature within 0.5 %; heat flux at the isothermal plate within 1 % | wall temperature 8.8e-5 of the rise; heat 6e-7; the adiabatic wall's flux exactly 0: met |
+| N2 | Couette flow with viscous heating (M 0.5 on the wall sound speed), both plates isothermal, ny = 8, 16, 32; started from the exact solution and marched to t = 5, about 3 % of the viscous time H²/ν (so it checks that the discrete steady state stays near the exact one, not the approach to it) | u, T within 1e-3 at ny = 32; order ≥ 1.8; wall heat flux within 1 % | T 8.6e-3, 1.8e-3, 4.4e-4 of the rise (orders 2.22, 2.06); heat 2.1e-4; u 3e-5 at every level (the exact u is linear, so its order is not decidable): met |
+| N3 | The same with an adiabatic lower plate | adiabatic wall temperature within 0.5 %; heat flux at the isothermal plate within 1 % | wall temperature 9.4e-7 of the rise; heat 1.1e-4; the adiabatic wall's flux exactly 0: met |
 | N4 | Flat plate, M 0.2, Re_L 1e4, adiabatic, constant μ, k; plate from x = 0 to the outlet at x = L; dy_wall 8e-3, 4e-3, 2e-3 L (aspect ratio 10) | c_f √Re_x within 3 % over 0.4 ≤ x/L ≤ 0.8 at the finest level, errors falling (0.2–0.4 reported) | **4.9 %, 2.8 %, 3.1 % (0.2–0.8: 8.8 %, 4.3 %, 3.1 %): registered, not met** |
 | N5 | Flat plates, M 2 and 5, Re_L 1e5, Sutherland, Pr 0.72, adiabatic and isothermal (T_w = T∞); dy_wall 4e-3, 2e-3, 1e-3 L | over 0.2–0.8 at the finest level, errors falling: c_f √Re_x within 3 %; adiabatic wall temperature within 1 %; isothermal Stanton √Re_x within 5 % | **c_f 7.9 % (M 2 adiabatic), 8.2 % (M 2 isothermal), 11.5 % (M 5 adiabatic), 8.7 % (M 5 isothermal); Stanton 7.0 % and 7.4 %: registered, not met.** Wall temperature: M 2 4.0 %, 3.1 %, 0.84 %: met; M 5 4.5 %, 1.3 %, 1.06 %: **registered, not met** |
 | N4′ | Flat plate continued to x = 1.6 L (amendment 3), M 0.2, Re_L 2e4, adiabatic; dy_wall 8e-3, 4e-3, 2e-3 L | as N4 | 18.8 %, 2.4 %, 0.22 % (0.2–0.8: 46 %, 4.2 %, 1.1 %); 1,784 s at the finest, with short test runs beside it: met |
@@ -311,8 +311,10 @@ White's coefficients for air (*Viscous Fluid Flow*, 3rd ed., table 1-2).
 | N8 | Uniform state with transport, periodic | ≤ 1e-12 after 200 steps | 1.1e-16 after 216 steps: met |
 | N9 | `transport_model=None` | stage-1 results bit-identical | bit-identical: met |
 | N10 | Refusals: μ, k, Pr, T_ref, S ≤ 0; a wall temperature ≤ 0; text and booleans; NoSlipWall without a transport model | refused before stepping | every case: met |
-| N11 | Injected defects: (a) edge-normal correction dropped; (b) viscous work missing; (c) k with Pr inverted; (d) wall velocity not mirrored | each detected by N0–N3 | Couette T error at ny = 8 (baseline 8.2e-3): (a) 4.5e-2, (b) 0.113, (c) 0.204, (d) 3.3e-2 (seen through T, not u): all detected. After the review's wall-flux change (below), (d) leaves the T error at 8.36e-3 against 8.23e-3: **(d) registered, not met** |
+| N11 | Injected defects: (a) edge-normal correction dropped; (b) viscous work missing; (c) k with Pr inverted; (d) wall velocity not mirrored | each detected by N0–N3 | Couette T error at ny = 8 (baseline 8.2e-3): (a) 4.5e-2, (b) 0.113, (c) 0.204, (d) 3.3e-2 (seen through T, not u): all detected. After the review's wall-flux change (below), (d) leaves the T error at 8.36e-3 against 8.23e-3: **(d) registered, not met**. After the edge-normal fix (below): baseline 8.62e-3; (a) 4.5e-2, (b) 0.112, (c) 0.203, (d) 8.75e-3 |
 | N12 | Cylinder, Re 40, on N6's mesh: C_D at M 0.2 and 0.1, extrapolated in M² to M → 0, against `galerkin.navier_stokes` (amendment 2) | within 2 % | **1.5259 and 1.5196, so 1.5175 at M → 0, against 1.7013 (−10.8 %): registered, not met.** L_r 1.947 D against 1.983 D (−1.8 %, reported) |
+
+**Measured before the review fixes.** N4 to N12 (and the post hoc plate runs below) were measured before the review's wall-flux and edge-normal fixes; N0, N2, N3 and N11 were measured again after them (N1's n = 64 values were not). The plate regression guard (N5's coarsest mesh, M 2 adiabatic, dy_wall 4e-3, 0.2–0.8 L; not a gate) moved from c_f 8.8 % and wall temperature 4.0 % to 16.5 % and 2.2 %. A re-run of the plates after the fixes is to be registered.
 
 **N4 and N5, not met.** The cause was found *post hoc*: the registered plate runs to the outlet. With the plate
 continued to x = 1.6 L (Re_L and the windows unchanged) the errors fall with the mesh and, at the finest level, are:
@@ -374,9 +376,12 @@ code; their numbers are those above.
   cells across a thermal layer the wall heat flux was 60 % off. Nothing warns about an unresolved layer, a cell
   Reynolds number of 1e7 or more, or a Knudsen number near 1 (outside the continuum); check the resolution
   yourself.
-- On stretched cells the wall fluxes stay first order (N0, aspect ratios to 100, a single evaluation), and a
-  marched heat ripple decays at every aspect ratio up to 1000, but at only about half its exact rate at aspect 10
-  and above on four cells per period (the decay test).
+- On stretched cells the wall fluxes stay first order (N0, aspect ratios to 100, a single evaluation). The edge
+  gradient is corrected along the edge normal: corrected along the line between the centroids instead, as before
+  the review, a 0.1 % temperature ripple in air at rest grew to 604 K on cells of aspect ratio 20 and a Couette
+  flow on cells of aspect ratio 1000 was 118 % off. Now the ripple decays (0.30 K to 4.2e-4 K) and the
+  Couette flow is within 0.23 % (two tests). How fast a ripple decays on thin cells against its exact rate is
+  not measured.
 - No positivity-preserving limiter: a state that loses positivity is refused, not repaired.
 - The default limiter leaves oscillations of 0.1–0.15 of the jump at weak shocks (p2/p1 ≈ 1.1); use
   `limiter="barth_jespersen"` there (above).

@@ -695,11 +695,14 @@ def _no_slip_ghost(rho, u, v, p, wall_velocity):
     return np.column_stack([rho, 2 * wall_velocity[0] - u, 2 * wall_velocity[1] - v, p])
 
 
-def _edge_gradient(ax, ay, q_left, q_right, dist, dx, dy):
-    """The averaged gradient (ax, ay) with its component along the centroid-to-centroid direction (dx, dy) replaced by
-    the difference quotient (q_right - q_left) / dist."""
-    jump = (q_right - q_left) / dist[:, None] - (ax * dx[:, None] + ay * dy[:, None])
-    return ax + jump * dx[:, None], ay + jump * dy[:, None]
+def _edge_gradient(ax, ay, q_left, q_right, dist, dx, dy, nx, ny):
+    """The averaged gradient (ax, ay) corrected along the edge normal (nx, ny) so that its component along the
+    centroid-to-centroid direction (dx, dy) is the difference quotient (q_right - q_left) / dist:
+    g + n (dq/d - g . e) / (n . e). Put along the centroid line instead, the correction, together with gradients
+    from every vertex neighbour, made the operator grow on stretched cells (found in review)."""
+    ne = (nx * dx + ny * dy)[:, None]
+    jump = ((q_right - q_left) / dist[:, None] - (ax * dx[:, None] + ay * dy[:, None])) / ne
+    return ax + jump * nx[:, None], ay + jump * ny[:, None]
 
 
 def _viscous_flux(gx, gy, u, v, mu, k, n):
@@ -933,7 +936,8 @@ class _Scheme:
         d = geo.centroid[rgt] + geo.f_shift - geo.centroid[lft]
         dist = np.sqrt(d[:, 0] ** 2 + d[:, 1] ** 2)
         dx, dy = d[:, 0] / dist, d[:, 1] / dist
-        fx, fy = _edge_gradient(0.5 * (gx[lft] + gx[rgt]), 0.5 * (gy[lft] + gy[rgt]), q[lft], q[rgt], dist, dx, dy)
+        fx, fy = _edge_gradient(0.5 * (gx[lft] + gx[rgt]), 0.5 * (gy[lft] + gy[rgt]), q[lft], q[rgt], dist, dx, dy,
+                                geo.f_n[:, 0], geo.f_n[:, 1])
         qf = 0.5 * (q[lft] + q[rgt])
         mu, k = _coefficients(self.transport, qf[:, 2], self.cp)
         fv = _viscous_flux(fx, fy, qf[:, 0], qf[:, 1], mu, k, geo.f_n)
