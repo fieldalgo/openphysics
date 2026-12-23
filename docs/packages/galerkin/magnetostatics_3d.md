@@ -348,7 +348,8 @@ iteration cap, up to three corrections) with an auxiliary-space (Hiptmair–Xu) 
 symmetric Gauss–Seidel sweep on the curl-curl block plus the nodal vector interpolation with one
 smoothed-aggregation V-cycle (PyAMG 5.4.1, the fixed setup of the heat AMG option, three constant
 near-null vectors). The block is semidefinite; the load is checked for compatibility as in the direct
-solve and is not projected. A correction is accepted on B (`max |curl e| <= 1e-12 max |B|`); before
+solve and is not projected. A correction is accepted on B (`max |curl e| <= 1e-12 max |B|`, or more for
+[large permeabilities](#large-permeabilities)); before
 each correction the residual is projected onto the range of the block (its rounding-level kernel part
 otherwise makes the correction equation inconsistent), by a grounded vertex Laplacian solved with the
 heat AMG preconditioner, repeated up to three times until its kernel measure is at most the load's
@@ -435,6 +436,26 @@ On the toroid meshes from 104,124 free edges hx-pcg is as fast or faster and use
 without walls: 18 s each, 0.47 GB against 1.3 GB; n = 42 with walls: 80 s and 1.1 GB against 590 s
 and 10.2 GB). The projected iteration costs two vertex-Laplacian solves per
 iteration, so the n = 42 solve went from 17 s at stage 1 to 80 s.
+
+### Large permeabilities
+
+The residual of a correction is summed from the flux density of each tetrahedron, not formed with the assembled matrix, whose
+rounding grows with the ratio of the permeabilities. With the matrix the corrections stopped at about 2.5e-12 of B at a ratio
+of 1e4 and 4e-11 at 1e5, so beside iron of `mu_r` = 1e4 or more the iteration ran to its end and was never accepted. A
+correction is now accepted at `min(max(1e-12, eps * max(nu) / min(nu)), 1e-10)`, `eps` = 2.2e-16, reported as
+`solver_info["acceptance"]`: it leaves 1e-12 above a ratio of 4,500.
+
+Seven geometries at `mu_r` = 1e3, 1e4, 1e5 and 1e6 (a core at two mesh sizes, gaps of 0.1 and 0.02 mm, a block beside the coil,
+two materials, a yoke) were fixed before any was solved. The reference is the direct answer refined in long double.
+
+| Gate | Result |
+|---|---|
+| all 21 problems up to `mu_r` = 1e5 end on the hx-pcg path | met, and so do the 7 at 1e6 |
+| every accepted answer within 1e-10 of the reference in B | **registered, not met** at `mu_r` = 1e6: 1.01e-10 and 1.81e-10 in two of 7; at most 1.8e-11 up to 1e5 |
+| every accepted answer within 1e-10 in energy | met, at most 2.2e-12 |
+
+The error grows as about 2e-16 times the ratio, the rounding of the load and of the flux density, so a smaller correction does not
+lower it. The direct solve is further off: 2e-10 to 1.4e-8 at 1e5 and 2e-9 to 1.7e-7 at 1e6.
 
 ## Derivatives (JAX, PyTorch)
 
