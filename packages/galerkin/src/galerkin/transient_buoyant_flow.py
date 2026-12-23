@@ -49,6 +49,7 @@ TOLERANCE = 1e-10                 # normalized residual, as galerkin.buoyant_flo
 NEWTON_STEPS = _flow.NEWTON_STEPS   # Newton solves per time step, at most (at least one is always taken)
 MATCH = 1e-12                     # equal temperatures of a dof named by two tags, relative
 CONTINUE = 1e-12                  # a continued run's first instant and step against the earlier run's, relative to dt
+HEAT_DEFECT = 1e-3                # relative_heat_defect above this at some step: warned
 INSIDE = 1e-10                    # a point's barycentric coordinates down to -1e-10 count as inside a triangle
 CANDIDATES = 16                   # nearest triangle centroids tried before every triangle is
 
@@ -82,11 +83,15 @@ class TransientBuoyantFlowResult(ResultSurface):
     source load), prescribed_heat_rate_per_depth (the consistent reactions summed over every prescribed-temperature
     dof, mass term included, positive in), reaction_heat_rate_per_depth {tag: (S,)} the same over each prescribed
     tag's dofs (a dof on two tags counts in both), outward_prescribed_heat_rate_per_depth (the inward_heat_flux load,
-    outward), outward_convective_heat_rate_per_depth, advective_heat_rate_per_depth int rho_c u . grad T (the
-    Taylor–Hood divergence defect: reported, not zero), residual_heat_rate_per_depth the sum of the free temperature
-    rows' residual (what Newton left); heat_rate_imbalance_per_depth = storage - (generated + prescribed + residual -
-    outward prescribed - outward convective - advective), zero up to rounding, and relative_energy_balance its size
-    over the largest term. probe_points {name: (2,)} m; probe_velocity {name: (S+1, 2)}, probe_temperature
+    outward), outward_convective_heat_rate_per_depth, advective_heat_rate_per_depth int rho_c u . grad T, which is
+    enthalpy_outflow_per_depth (int rho_c T u . n over the boundary, outward) plus divergence_heat_defect_per_depth
+    (-int rho_c T div u: Taylor–Hood's velocity is divergence-free only against P1), residual_heat_rate_per_depth
+    the sum of the free temperature rows' residual (what Newton left); heat_rate_imbalance_per_depth = storage -
+    (generated + prescribed + residual - outward prescribed - outward convective - advective), zero up to rounding
+    whatever the defect and the residual are, and relative_energy_balance its size over the largest term.
+    relative_heat_defect: |storage - (generated + prescribed - outward prescribed - outward convective - enthalpy
+    outflow)|, the defect and the residual together, over the largest term; a step above 1e-3 is warned, and so is a
+    step whose free rows leave a gross residual (half the sum of |residual|) above 1e-3 of it. probe_points {name: (2,)} m; probe_velocity {name: (S+1, 2)}, probe_temperature
     {name: (S+1,)}, probe_pressure {name: (S,)} (at time[1:]), evaluated in the P2/P1 fields (velocity zero and
     pressure NaN at a probe outside the fluid). newton_residuals: per step, the normalized residual at its start and
     after each Newton solve; newton_solves (S,). rayleigh_number and warnings as BuoyantFlowResult, at the last
@@ -116,6 +121,9 @@ class TransientBuoyantFlowResult(ResultSurface):
     residual_heat_rate_per_depth: np.ndarray
     heat_rate_imbalance_per_depth: np.ndarray
     relative_energy_balance: np.ndarray
+    enthalpy_outflow_per_depth: np.ndarray
+    divergence_heat_defect_per_depth: np.ndarray
+    relative_heat_defect: np.ndarray
     probe_points: Mapping
     probe_velocity: Mapping
     probe_temperature: Mapping
@@ -132,11 +140,13 @@ class TransientBuoyantFlowResult(ResultSurface):
     UNITS = MappingProxyType({
         "time": "s", "time_step": "s", "velocity": "m/s", "pressure": "Pa", "temperature": "K", "stored_heat_per_depth": "J/m",
         "kinetic_energy_per_depth": "J/m", "rayleigh_number": "1", "relative_energy_balance": "1",
+        "relative_heat_defect": "1",
         **{name: "W/m" for name in (
             "heat_storage_rate_per_depth", "generated_heat_rate_per_depth", "prescribed_heat_rate_per_depth",
             "reaction_heat_rate_per_depth", "outward_prescribed_heat_rate_per_depth",
             "outward_convective_heat_rate_per_depth", "advective_heat_rate_per_depth",
-            "residual_heat_rate_per_depth", "heat_rate_imbalance_per_depth")}})
+            "residual_heat_rate_per_depth", "heat_rate_imbalance_per_depth", "enthalpy_outflow_per_depth",
+            "divergence_heat_defect_per_depth")}})
 
     def fields_at(self, points, level=-1):
         """{"velocity": (P, 2) m/s, "pressure": (P,) Pa, "temperature": (P,) K} at the points (P, 2) in m, from the
@@ -310,7 +320,7 @@ class _TransientCoupled(CoupledSystem):
     def heat_rates(self, u, temperature):
         """The step's heat rates (W/m): storage, the gross values of storage and of the outward convective heat (half
         the sums of their |per dof|), generated, the residual per dof, outward prescribed, outward convective and the
-        advective sum int rho_c u . grad T."""
+        advective sum int rho_c u . grad T with its divergence defect -int rho_c T div u."""
         anchor = self.anchor
         last = getattr(self, "last_heat", None)
         if last is not None and last[0] is u and last[1] is temperature and last[2] is not None \
@@ -324,12 +334,19 @@ class _TransientCoupled(CoupledSystem):
         u_q = np.einsum("qi,tic->tqc", self.phi, np.stack([whole[:self.n_t], whole[self.n_t:]], axis=-1)[self.cells])
         grad_t = np.einsum("tqjd,tj->tqd", self.dphi, temperature[self.cells])
         advective = float(np.einsum("t,tq,tqc,tqc->", self.rho_c, self.w, u_q, grad_t))
+        # its part that is not a boundary enthalpy flow: -int rho_c T div u (Taylor–Hood's u is divergence-free only
+        # against P1, so this is not zero). The quadrature is exact for it, so the rest, int rho_c u . grad T +
+        # int rho_c T div u, is the boundary integral of rho_c T u . n (interior edges cancel: u and T are continuous)
+        divergence = np.einsum("tqjc,tjc->tq", self.dphi,
+                               np.stack([whole[:self.n_t], whole[self.n_t:]], axis=-1)[self.cells])
+        defect = -float(np.einsum("t,tq,qi,ti,tq->", self.rho_c, self.w, self.phi, temperature[self.cells],
+                                  divergence))
         stored = self.mass_t @ (self.coefficient * temperature - self.history_t)
         storage, gross = float(np.sum(stored)), float(np.sum(np.abs(stored))) / 2
         per_dof = self.H @ temperature - self.Bc
         convective, gross_convective = float(np.sum(per_dof)), float(np.sum(np.abs(per_dof))) / 2
         return (storage, (gross, gross_convective), float(np.sum(self.F)), residual, float(np.sum(self.G)), convective,
-                advective)
+                (advective, defect))
 
 
 def _arity(value, count):
@@ -652,7 +669,8 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
             stored[n] = (velocity, p_fluid, temperature.copy())
 
     series = {name: [] for name in ("storage", "generated", "prescribed", "outward", "convective", "advective",
-                                    "residual", "imbalance", "relative")}
+                                    "residual", "imbalance", "relative", "enthalpy", "defect", "heat_defect",
+                                    "free_gross")}
     tags = {tag: [] for tag in temperatures.tag_dofs}
     probe_u, probe_t, probe_p = [], [], []
 
@@ -692,10 +710,12 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
             pressure = system.zero_mean(pressure)
         histories.append(tuple(history))
         solves.append(len(history) - 1)
-        storage, (gross_storage, gross_convective), generated, residual, outward, convective, advective = \
+        storage, (gross_storage, gross_convective), generated, residual, outward, convective, (advective, defect) = \
             system.heat_rates(u, temperature)
+        enthalpy = advective - defect                     # int rho_c T u . n over the boundary, outward
         prescribed = float(np.sum(residual[fixed_t])) if len(fixed_t) else 0.0
         free = float(np.sum(residual[system.free_t]))
+        free_gross = float(np.sum(np.abs(residual[system.free_t]))) / 2
         imbalance = storage - (generated + prescribed + free - outward - convective - advective)
         # the scale also holds the gross terms (half the sums of |reaction| over the prescribed dofs, of |storage| over
         # all dofs and of |outward convective heat| per dof), as the steady engine's balance: a symmetric case whose
@@ -704,10 +724,16 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
         gross = (float(np.sum(np.abs(residual[fixed_t]))) / 2 if len(fixed_t) else 0.0, gross_storage,
                  gross_convective)
         largest = max(abs(x) for x in (storage, generated, prescribed, free, outward, convective, advective) + gross)
+        # the balance of the heat that crosses the boundary, without the divergence defect and Newton's residual (the
+        # imbalance above holds both, so it closes whatever they are): what they amount to
+        physical = storage - (generated + prescribed - outward - convective - enthalpy)
+        whole_scale = max(largest, abs(enthalpy), np.finfo(float).tiny)
         for name, value in (("storage", storage), ("generated", generated), ("prescribed", prescribed),
                             ("outward", outward), ("convective", convective), ("advective", advective),
                             ("residual", free), ("imbalance", imbalance),
-                            ("relative", abs(imbalance) / max(largest, np.finfo(float).tiny))):
+                            ("relative", abs(imbalance) / max(largest, np.finfo(float).tiny)),
+                            ("enthalpy", enthalpy), ("defect", defect), ("heat_defect", abs(physical) / whole_scale),
+                            ("free_gross", free_gross / whole_scale)):
             series[name].append(value)
         for tag, dofs in temperatures.tag_dofs.items():
             tags[tag].append(float(np.sum(residual[dofs])))
@@ -782,6 +808,21 @@ def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, p
     steps = np.array(sorted(stored), dtype=int)
     whole = system.P @ u_last
     warnings, rayleigh = flow_warnings(system, t_last, np.stack([whole[:system.n_t], whole[system.n_t:]], axis=1))
+    worst = int(np.argmax(series["heat_defect"]))
+    if series["heat_defect"][worst] > HEAT_DEFECT:
+        warnings.append(
+            f"heat balance: at time step {worst + 1} (t = {float(t[worst + 1]):.6g} s) the heat crossing the boundary "
+            f"and stored misses {series['heat_defect'][worst]:.3g} of the largest heat term (above {HEAT_DEFECT:g}): "
+            f"the divergence defect -int rho_c T div u is {series['defect'][worst]:.3e} W/m and the free temperature "
+            f"rows' residual {series['residual'][worst]:.3e} W/m. relative_energy_balance holds both and closes "
+            "anyway; refine the mesh for the first, lower newton_tolerance for the second")
+    worst = int(np.argmax(series["free_gross"]))
+    if series["free_gross"][worst] > HEAT_DEFECT:
+        warnings.append(
+            f"Newton's residual: at time step {worst + 1} (t = {float(t[worst + 1]):.6g} s) the free temperature rows "
+            f"leave {series['free_gross'][worst]:.3g} of the largest heat term (half the sum of |residual|, above "
+            f"{HEAT_DEFECT:g}): the step stopped far from its solution (newton_tolerance "
+            f"{system.tolerance:g}); relative_energy_balance holds the residual and closes anyway")
     _v, _p, velocity_edges = system.to_fluid(u_last, np.zeros(system.n_p))
     parts = tuple(MappingProxyType({"regions": part.region_names, "nodes": readonly_copy(part.nodes),
                                     "enclosed": bool(part.gauge)}) for part in system.parts)
@@ -811,7 +852,9 @@ def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, p
         outward_prescribed_heat_rate_per_depth=array("outward"),
         outward_convective_heat_rate_per_depth=array("convective"), advective_heat_rate_per_depth=array("advective"),
         residual_heat_rate_per_depth=array("residual"), heat_rate_imbalance_per_depth=array("imbalance"),
-        relative_energy_balance=array("relative"), probe_points=MappingProxyType(points),
+        relative_energy_balance=array("relative"), enthalpy_outflow_per_depth=array("enthalpy"),
+        divergence_heat_defect_per_depth=array("defect"), relative_heat_defect=array("heat_defect"),
+        probe_points=MappingProxyType(points),
         probe_velocity=MappingProxyType(velocity_p), probe_temperature=MappingProxyType(temperature_p),
         probe_pressure=MappingProxyType(pressure_p), newton_residuals=tuple(histories),
         newton_solves=ro(np.array(solves, dtype=int)), stabilization=system.stabilization,
