@@ -39,7 +39,7 @@ import {sessionFileName,recoveryOffText,modelInProjectTitle,persistenceTitle,per
 import {opticalBlock as opticalSupport,opticalDocument as buildOpticalDocument} from './workspace-optical.mjs';
 import {solverApi} from './workspace-api.mjs';
 import {installProviderList} from './workspace-providers.mjs';
-import {renderApplications,templatePhysics,sessionRunNames,sessionLine,cardRecords,APPLICATIONS,pairLine,recoveryReadGate,model3dCardKeptText} from './workspace-applications.mjs';
+import {renderApplications,templatePhysics,sessionRunNames,sessionLine,cardRecords,APPLICATIONS,pairLine,recoveryReadGate,model3dCardKeptText,viewCardAction,VIEW_TEMPLATES} from './workspace-applications.mjs';
 import {SIDES,SIDE_TYPES,DEFAULT_THERMAL,validateThermal,thermalBlock,heatDocument,sideText,thermalSummary} from './workspace-heat.mjs';
 import {DEFAULT_JOULE,validateJoule} from './workspace-joule.mjs';
 import {createJouleView,JOULE_NODES} from './workspace-joule-view.mjs';
@@ -572,10 +572,13 @@ function chooseTemplate(id){
 function topOfPage(){for(const id of ['canvas','inspector']){const el=$(id);if(el)el.scrollTop=0;}}
 function openTemplateCard(id){
  fileScope++;
- if(id==='transient-magnetics'){if(!leaveMultiphysics())return;magView.openExample(0).catch(e=>notice(e.message));return;}
- if(id==='plates-shells'){if(!leaveMultiphysics())return;shellView.openExample(0).catch(e=>notice(e.message));return;}
- if(id==='physics2d'){if(!leaveMultiphysics())return;p2dView.openExample(0).catch(e=>notice(e.message));return;}
- if(id==='frames'){if(!leaveMultiphysics())return;frameView.openExample(0).catch(e=>notice(e.message));return;}
+ // a view card (review A4): its page as it was left when it holds a document, else its first example
+ const view={'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView}[id];
+ if(view){
+  if(!leaveMultiphysics())return;
+  if(viewCardAction(view)==='show'){view.show();topOfPage();notice(`${VIEW_TEMPLATES.find(t=>t.id===id).title} shown as it was left. Nothing was computed.`);return;}
+  view.openExample(0).catch(e=>notice(e.message));return;
+ }
  if(id==='heated-waveguide'){multiView.openTemplate({note:multiView.active()?null:opticalRunsNote()});return;}
  if(!leaveMultiphysics())return;projectId('workspace');
  Object.assign(state,templatePhysics(id));shortcutModes.clear();state.modeCount=DEFAULT_MODE_COUNT;state.groupIndex=false;state.openBoundary=null;state.searchTarget=null;ui.closedNear=null;ui.pmlCheck=false;newModelInputs=signature();select('Geometry');notice(isHeat()||isOptical()||isJoule()?'Model ready. Edit settings, review the study, then run explicitly.':'Setup preview ready. Coupled calculation is unavailable.');

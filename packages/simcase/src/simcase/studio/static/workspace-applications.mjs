@@ -22,6 +22,11 @@ export const VIEW_TEMPLATES=Object.freeze([
  Object.freeze({id:'physics2d',title:'2D physics',status:'Flow, conjugate heat, Darcy flow and consolidation on a 2D mesh',available:true,description:'Open a 2D flow, conjugate heat, Darcy flow or consolidation example or document, edit its values, run it, and read its fields, flows, forces and heat rates.',scope:'Stokes or Navier–Stokes · planar or axisymmetric · conjugate heat in solids and a fluid · Darcy flow in porous media, steady or in time, and Biot consolidation · arrows, streamlines, boundary forces and heat rates, a time slider'}),
  Object.freeze({id:'frames',title:'3D frames',status:'Frames and trusses · forces, modes, buckling',available:true,description:'Build or open a 3D frame, load it, run it, and read the section-force diagrams or its modes.',scope:'Straight beams and truss bars · static, modes, buckling · loads inside members, springs'})
 ]);
+/** What a view card (VIEW_TEMPLATES) does when chosen: 'show' its page as it was left when the page holds a document
+ * (its document and runs are not replaced without asking), else 'example', the page's first shipped example. */
+export function viewCardAction(view){
+ return view&&typeof view.document==='function'&&view.document()!==null&&view.document()!==undefined?'show':'example';
+}
 export function templatePhysics(id){
  const application=APPLICATIONS.find(a=>a.id===id);
  if(!application)throw new Error('Unknown model template.');
