@@ -73,7 +73,10 @@ A model may instead be a Python callable, `fit(spec, model=f)`: `f({name: SI flo
 
 ## How it fits
 
-- **Residuals and cost.** r_i = (y_model,i − y_i) / σ_i in SI (σ_i = 1 without σ). The cost is ½ Σ r_i².
+- **Residuals and cost.** r_i = (y_model,i − y_i) / σ_i in SI. Without σ the search divides every residual by one
+  data scale, √(mean y_i²) of the data in SI, so a fit of small outputs (displacements in m) is not stopped by an
+  absolute tolerance; the covariance does not change with that scale, and residuals, cost, s² and s are reported
+  in the data's units. The cost is ½ Σ r_i².
 - **The search.** `scipy.optimize.least_squares`, trust-region reflective, with the bounds, on the
   parameters scaled to [0, 1] between their bounds, exactly in SI, so a model written in GPa and the
   same model written in Pa fit identically. `x_scale` is 1.
@@ -151,6 +154,9 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
     probability of 0.01 the report adds "the residuals are larger than sigma explains; the intervals assume
     that the model is right".
   - σ not given: `residual_standard_deviation` s = √(Σ r_i² / dof), the s the intervals use.
+- **Converged means at the optimum.** At the end the Gauss–Newton step (parameters at a bound held) is compared
+  with the standard errors; when it is more than 0.1 standard error of any parameter, the status is
+  `not_converged` ("the search stopped before the optimum: …").
 - **A fit that did not converge** gets no uncertainty and no goodness of fit.
 
 ## The result
@@ -239,6 +245,7 @@ gates were registered with their thresholds before the code.
 | F15 | y = a exp(−b t) on t ∈ [1, 2] (unit-column ratio 0.085) at output noise 1e-4 | both intervals given; standard errors within 10 % of the exact model's | given; τ = 1e-2; standard errors 2.8 % and 5.0 % from the exact ones |
 | F16 | y = a + b x, a ≥ 0 near its bound (truth 0.02), σ = 0.05, 200 draws | b covered in at least 92 %; at the bound exactly when active; the reaches flag where it applies | **91.5 % (183 of 200), registered, not met**: a at its bound in 57 draws, where b covered 47 (the conditional interval is narrow); the bound and flag rules hold in every draw (126 flagged) |
 | F13 | the F1-doc data fitted by the slab without its source; and F1-doc | the misfit's report says the residuals are larger than sigma explains; F1-doc's does not | misfit: reduced chi-square 4.6e4, probability 0, sentence shown (k and q also not determined: without a source only q/k shows); F1-doc: reduced chi-square 0.118, probability 0.949, no sentence |
+| F18 | the bar, 20 readings of its largest displacement in mm with 0.2 % noise and no σ, start 150 GPa; and the F1 model with `tolerance` 0.5 | converged, within 0.5 %, truth inside; the early stop `not_converged` | E = 200.07 GPa (+0.04 %), interval [199.91, 200.24], 12 runs; `not_converged` (before the fix: E = 150 GPa after 2 runs, `converged`) |
 | F12 | the F1 model with a's upper bound at 10, 1e3, 1e6 and 1e8 | estimates, intervals and flags agree within 1 % | largest deviation 2.5e-9 (estimates and standard errors), 3.7e-10 (interval ends); no flag in any |
 
 F16, why b's coverage stays below 92 %: with a at its bound b's interval is conditional on a = 0 and too narrow: it covered 47 of 57 such draws, the other draws 136 of 143.

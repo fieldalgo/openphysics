@@ -632,3 +632,12 @@ def test_f16_near_a_bound_the_other_interval_keeps_its_coverage_and_the_flag_is_
     # registered: the coverage of b at least 92 %. Registered, not met: 183 of 200 (91.5 %), printed, not
     # asserted, as registered-not-met criteria are (the draws with a at its bound cover 47 of 57)
     print(f"F16 coverage of b: {covered / 200:.3f}" + (" (registered, not met: < 0.92)" if covered / 200 < 0.92 else ""))
+
+
+
+def test_f18_a_search_stopped_before_the_optimum_is_not_called_converged():
+    y = np.exp(-2 * T) + np.random.default_rng(0).normal(0, SIGMA, T.size)
+    result = fit(exp_spec(y, tolerance=0.5), model=decay)
+    assert result.status == "not_converged", (result.message, [p["value"] for p in result.parameters])
+    assert "Gauss-Newton step" in result.message
+    assert all(p["interval"] is None for p in result.parameters)
