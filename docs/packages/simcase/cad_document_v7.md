@@ -144,6 +144,9 @@ depends on it. A listing, or a replay that finds nothing in the cache, reads the
 with the result of the reader's check; later listings and replays take the solids from there and do not
 read the file again. When the cache holds only the places of the file's solids, a replay reads the selected
 solid alone if the document imports fewer than half of the file's solids, and else the whole file once.
+A solid that is refused as `invalid` or `open` is refused from the cache the next time, in the same words, without
+being checked and repaired again. That refusal is kept under the text, the solid, how it is read, and the worker's
+own sources beside its kernel. A refusal that more time or another try might change is not kept.
 The cache holds at most 1 GiB: the files written longest ago are removed first. A directory that cannot be
 written, or a full disk, only means reading again.
 
