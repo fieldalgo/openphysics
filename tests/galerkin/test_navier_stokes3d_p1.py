@@ -6,8 +6,9 @@ The formulation (SUPG, PSPG and grad-div with element parameters from the centro
 and their gates were registered before any code. This file holds the light rows of the default run: S1 at
 n <= 8 (orders reported, a sane decrease asserted; the gates are on the finest pairs of the n = 32 ladder, not
 here), S10, S12 (element_order=2 unchanged against its own building blocks), S14(a), S15, S16, S17, the unit
-tests of section_flow_rate and solver="gmres" against the direct solve. The cases are those of
-test_navier_stokes3d.py (M, B) and test_stokes3d.py.
+tests of section_flow_rate and solver="gmres" against the direct solve; S16 and S17 at their registered sizes are
+slow tests. The cases are those of test_navier_stokes3d.py (M, B), test_stokes3d.py and
+navier_stokes3d_p1_cases.py.
 """
 import sys
 from types import SimpleNamespace
@@ -15,6 +16,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+import navier_stokes3d_p1_cases as pc
 import test_navier_stokes3d as ns_cases
 import test_stokes3d as cases
 from galerkin import _navier_stokes3d_common as ns_common
@@ -411,3 +413,41 @@ def test_gmres_iteration_cap_raises_with_history(monkeypatch):
     with pytest.raises(NavierStokesConvergenceError, match="iterative linear solve.*solver=\"direct\"") as info:
         solve_navier_stokes_3d(mesh, element_order=1, solver="gmres", **kwargs)
     assert isinstance(info.value.history, tuple)
+
+
+# -- registered sizes of S16 and S17 (slow) ------------------------------------------------------------------
+
+@pytest.mark.slow
+@pytest.mark.parametrize("case", ["M", "cavity"])
+def test_s16_units_at_the_registered_sizes(case, record_property):
+    # S16: M (rho = 20) at n = 8 and the registered lid-driven cube at Re 100, n = 8, in SI and with lengths x10,
+    # density x1000 and speed x0.5 (Re kept): nondimensional velocity, pressure and wall forces within 1e-10.
+    mesh, kwargs, _ = pc.manufactured(8, 20.0) if case == "M" else pc.cavity(100.0, 8)
+    fields = []
+    for length, density, speed in ((1.0, 1.0, 1.0), (10.0, 1000.0, 0.5)):
+        moved, scaled = pc.scaled(mesh, kwargs, length, density, speed)
+        result = solve_navier_stokes_3d(moved, element_order=1, **scaled)
+        forces = p1.residual_forces(moved, result.velocity, result.pressure, **scaled)["forces"]
+        stress = density*speed**2
+        fields.append((result.velocity/speed, result.pressure/stress,
+                       np.array([forces[t] for t in sorted(forces)])/(stress*length**2)))
+    out = [float(np.max(np.abs(a - b))/np.max(np.abs(b))) for a, b in zip(*fields)]
+    record_property(f"s16_{case}_n8", out)
+    assert max(out) <= 1e-10, out
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("case", ["st3", "duct"])
+def test_s17_balance_at_the_registered_sizes(case, record_property):
+    # S17: Schaefer-Turek 3D-1Z at m = 4 and the square duct at n = 8: the residual forces on the prescribed tags,
+    # the applied tractions and int f balance int rho (u . grad) u within 1e-9 of the largest force.
+    mesh, kwargs, _ = pc.st3(4) if case == "st3" else pc.duct(8)
+    result = solve_navier_stokes_3d(mesh, element_order=1, **kwargs)
+    parts = p1.residual_forces(mesh, result.velocity, result.pressure, **kwargs)
+    balance = parts["prescribed"] + parts["convection"] - parts["body"] - parts["traction"]
+    largest = max(np.max(np.abs(v)) for v in (*parts["forces"].values(), parts["traction"], parts["body"],
+                                               parts["convection"]))
+    relative = float(np.max(np.abs(balance))/largest)
+    record_property(f"s17_{case}", {"relative_balance": relative,
+                                    "forces": {t: f.tolist() for t, f in parts["forces"].items()}})
+    assert relative <= 1e-9, relative
