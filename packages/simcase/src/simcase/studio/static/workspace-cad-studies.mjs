@@ -20,8 +20,10 @@ export const STUDY_KINDS=Object.freeze({transient_heat:['Transient heat','과도
 export const studyKinds=version=>Object.entries(STUDY_KINDS).filter(([k])=>(version>=11||!['structural','thermo_structural'].includes(k))&&(version>=12||k!=='sweep'));
 /**
  * Why a structural study cannot run on this model, {en, ko}, or null: an enclosure (version 16 section 6.1) whose body
- * has no Young's modulus (air, as a heat region) and leaves out the bodies it encloses covers their faces, so a
- * structural run finds no exposed face for a support. Until a study can name its bodies, the model is run without it.
+ * has no Young's modulus (air, as a heat region) and leaves out the bodies it encloses. A structural study solves every
+ * body, so it is refused for that body's missing Young's modulus whatever the margins and whichever bodies it encloses
+ * (a part standing on the box's bottom, margin 0 there, keeps a free face for a support and is still refused). Faces
+ * the enclosure covers also carry no support or load. Until a study can name its bodies, the model is run without it.
  */
 export function airCoversStructure(doc){
  const mats=new Map((doc?.materials??[]).map(m=>[m.id,m])),entry=new Map((doc?.bodies??[]).map(b=>[b.body,b]));
@@ -29,8 +31,8 @@ export function airCoversStructure(doc){
  const air=(doc?.commands??[]).filter(c=>c.op==='enclosure'&&c.subtract!==false&&!elastic(c.body)).map(c=>c.body);
  if(!air.length)return null;
  const list=air.join(', ');
- return {en:`${list} has no Young's modulus and encloses the parts, so their faces are covered and a structural study finds no face to hold them: it cannot run on this model. Run the structural study on a model without the enclosure (for example a copy with it deleted).`,
-  ko:`${list}에는 영률이 없고 부품을 감싸고 있어 부품의 면이 덮이므로, 구조 스터디가 부품을 붙잡을 면을 찾지 못합니다. 이 모델에서는 실행할 수 없습니다. 둘러싼 영역이 없는 모델(예: 그것을 지운 사본)에서 구조 스터디를 실행하세요.`};
+ return {en:`${list} has no Young's modulus, and a structural study solves every body of the model, so it cannot run on this model. Faces the enclosure covers can carry no support or load either. Run the structural study on a model without the enclosure (for example a copy with it deleted).`,
+  ko:`${list}에는 영률이 없고 구조 스터디는 모델의 모든 바디를 풀기 때문에, 이 모델에서는 실행할 수 없습니다. 둘러싼 영역이 덮은 면에는 지지나 하중도 둘 수 없습니다. 둘러싼 영역이 없는 모델(예: 그것을 지운 사본)에서 구조 스터디를 실행하세요.`};
 }
 
 /** The kinds a thermo-structural study's heat may name (version 11 section 5). */
