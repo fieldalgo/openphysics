@@ -303,15 +303,16 @@ def conditions(doc):
     return fixed, bool(doc.get("pending_temperatures"))
 
 
-#: what to do when the server has no CAD worker, or one of another release (the order worker_path() looks in)
-WORKER_INSTALL = ("Install the openphysics-cad-worker wheel of the same release as simcase, or set OPENPHYSICS_CAD_WORKER "
-                  "to the path of a worker built from these sources (tools/studio_cad/build.py).")
+#: what to do when the server has no CAD worker, or one of another release (the order worker_path() looks in); the
+#: worker wheel is not published, so it is the one built from the same commit
+WORKER_INSTALL = ("Install the openphysics-cad-worker wheel built from the same commit (tools/studio_cad/build_wheel.py), or set "
+                  "OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).")
 
 
 def worker_missing():
     """CAD_WORKER ``missing``: no worker is installed or named; the message says what to install."""
     return dict(ok=False, code="CAD_WORKER",
-                refused="The CAD worker is not installed on this Studio server. Install the openphysics-cad-worker wheel of the same release as simcase, or set OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).",
+                refused="The CAD worker is not installed on this Studio server. Install the openphysics-cad-worker wheel built from the same commit (tools/studio_cad/build_wheel.py), or set OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).",
                 params={"reason": "missing"})
 
 
