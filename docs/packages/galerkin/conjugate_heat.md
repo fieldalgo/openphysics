@@ -205,6 +205,25 @@ decides it. The ratio criterion has no rounding floor, and none is added here.
 
 - Steady, planar 2D, one-way coupling: no buoyancy (Boussinesq), no axisymmetric form, no time dependence,
   radiation or `k(T)`; NumPy only, no derivatives; straight-sided triangles.
+- **A cell Péclet number `rho_c |u| h / (2 k)` above 1 needs smaller cells or quadratic elements.** The linear default does not
+  resolve a thin layer there, with or without SUPG. A 300 K stream over a 400 K plate falls to 282, 284, 288 and 298 K at
+  cell Péclet numbers 50, 25, 12.5 and 4 and does not fall below 300 K at 2 or less; the chip's temperature rise (V6) is 24 %, 6 % and
+  1.5 % too small at 32, 16 and 8. Quadratic elements give 286, 289, 294.5 and 299.9 K for the stream, so they reduce the
+  undershoot but do not remove it. At cell Péclet number 1 a linear element is still 5 to 10 % off in a thin layer (V2c at 0.78 and 1.56).
+- **Prefer `element_order=2` when time matters** (measured 2026-12-23, one thread; the default stays 1):
+
+  | Case | linear: error, time | quadratic: error, time |
+  |---|---|---|
+  | V6 chip rise, 0.25 mm cells (flow solve 26 s) | 1.45 %, 0.55 s | 0.14 %, 1.08 s |
+  | V6 chip rise, 0.5 mm cells (flow solve 4.9 s) | 6.2 %, 0.14 s | 0.43 %, 0.29 s |
+  | V2c, Pe 50, 32 and 64 columns | 5.4e-2, 17 ms; 1.8e-2, 71 ms | 1.0e-2, 40 ms; 1.9e-3, 162 ms |
+  | V2c, Pe 200, 16 columns, layer not resolved | 0.16, 10 ms | 0.14, 19 ms |
+- `ConjugateHeatResolutionWarning`, issued once per solve, says so in two cases; the result is not changed. (1) Linear elements, a cell
+  Péclet number above 1 and a temperature that changes by at least a tenth of its range inside such a cell: it names the number and
+  the cell size to use. (2) A temperature more than 1 % of the range below every prescribed and ambient temperature without a heat sink, or above
+  them without a heat source. A flow almost along its isotherms is not reported.
+  A field outside its data does not always spoil the wall flux: in a Graetz problem at cell Péclet number 187 (3D, V2c) the field overshoots by
+  1.5 % of its range and is reported, while the Nusselt number is right to 0.5 %. No warning does not mean a converged result.
 - Without stabilization the solution oscillates once the cell Péclet number exceeds about 1 near a layer
   (V2c-3: `-1.80` at cell Pe 12.5).
 - SUPG adds streamline diffusion only. It does not remove crosswind over- and undershoot at sharp layers, P2 SUPG

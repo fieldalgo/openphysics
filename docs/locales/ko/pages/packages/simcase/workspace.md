@@ -2063,7 +2063,7 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
   그 경계로 들어오는 열(지정 온도의 반력, 열유속, 대류), 나가는 엔탈피, 바깥 방향 유량을 줍니다. **Balance**는 에너지
   수지입니다: 발열 + 전도로 들어온 열 − 나간 엔탈피, 그리고 가장 큰 항에 대한 그 크기(요약의 상대 에너지 수지). 값에는
   영역마다 온도 범위와 평균, 압력 강하, 출구 혼합 평균 온도, 고체마다 유체에 준 열, 가장 큰 셀 페클레 수가 있습니다.
-- **경고.** 이 종류의 경고(`W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`, `W-ENERGY-BALANCE`, `W-BACKFLOW-TEMPERATURE`)는 값 위에
+- **경고.** 이 종류의 경고(`W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`, `W-ENERGY-BALANCE`, `W-TEMPERATURE-OUTSIDE-DATA`, `W-BACKFLOW-TEMPERATURE`)는 값 위에
   경로와 함께 나열됩니다. 트리는 경로가 가리키는 행에 표시를 하고, 경고의 버튼은 그 행을 고릅니다.
 
 검사: `tests/simcase/test_studio_physics2d_conjugate.py`(경로를 `simcase.run`과 비교, 보이는 수를 모두 요약과 비교, 경고,
