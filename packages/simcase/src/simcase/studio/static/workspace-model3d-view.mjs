@@ -1470,11 +1470,13 @@ export function createModel3dView(ctx){
  /** U5: the shown cut as CSV (the server's export, columns in metres), saved under the model's and the plane's name. */
  // Q5: the run page's link and the toolbar's download the same cut; each has its own accessible name
  function cutLink(id,name){const live=heat.live[heat.cut.run];
-  return `<a${id?` id="${id}"`:''} data-m3-cut-csv aria-label="${esc(name)}" href="/api/model3d/runs/${esc(live)}/export/cut.csv?axis=${heat.cut.axis}&at=${encodeURIComponent(heat.cut.at)}">Cut (CSV)</a>`;}
+  return `<a${id?` id="${id}"`:''} data-m3-cut-csv aria-label="${esc(name)}" href="/api/model3d/runs/${esc(live)}/export/cut.csv?axis=${heat.cut.axis}&at=${encodeURIComponent(heat.cut.at)}${esc(cutQuery(heat.cut))}">Cut (CSV)</a>`;}
+ /** The cut's own time, field, mode and step, as the cut request gave them, for its CSV. */
+ function cutQuery(c){return Object.entries(c.query||{}).map(([k,v])=>`&${k}=${encodeURIComponent(v)}`).join('');}
  async function saveCut(){
   const c=heat.cut;if(!c)return;const rec=heat.records[c.run],live=heat.live[c.run];
   const name=cutFileName(rec.document?.name??doc.name,c.axis,c.at,rec.surface.unit);
-  try{const r=await fetch(`/api/model3d/runs/${encodeURIComponent(live)}/export/cut.csv?axis=${c.axis}&at=${encodeURIComponent(c.at)}`);
+  try{const r=await fetch(`/api/model3d/runs/${encodeURIComponent(live)}/export/cut.csv?axis=${c.axis}&at=${encodeURIComponent(c.at)}${cutQuery(c)}`);
    if(!r.ok){let t=`Cut (CSV) was not saved (HTTP ${r.status}).`;try{const a=await r.json();t=a.refused||(r.status===404&&a.detail===RUN_GONE?RUN_GONE:t);}catch{}throw new Error(t);}
    const url=URL.createObjectURL(await r.blob()),a=globalThis.document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
    lastNotice={text:`Cut (CSV) saved as ${name}.`,undo:false};}
@@ -1518,7 +1520,8 @@ export function createModel3dView(ctx){
   if(mesh.pane==='result'&&heat.shown!==null&&heat.live[heat.shown]){
    const i=heat.shown,id=heat.live[i];
    const timed=isTransientRecord(heat.records[i])?{time:shownTime(i)}:{};     // T1: the cut at the shown time
-   const joule=heat.records[i].result===JOULE_RECORD&&heat.quantity!=='temperature'?{field:heat.quantity}:
+   const joule=isExplicitRecord(heat.records[i])?{field:exFieldOf(heat.records[i]),time:exShownTime(i)}:   // X1: the field and the output time shown
+    heat.records[i].result===JOULE_RECORD&&heat.quantity!=='temperature'?{field:heat.quantity}:
     heat.records[i].result===STRESS_RECORD&&heat.stressField!=='temperature'?{field:heat.stressField}:
     heat.records[i].result===ELASTIC_RECORD?{field:heat.stressField==='temperature'?'von_mises_stress':heat.stressField}:
     heat.records[i].result===MODES_RECORD?{field:heat.modeField,mode:shownMode(i)}:
@@ -1526,7 +1529,7 @@ export function createModel3dView(ctx){
     isWaveRecord(heat.records[i])?{field:waveFieldOf(heat.records[i]),...(menuOf(heat.records[i]).length?{mode:shownMode(i)}:{})}:{};   // J1, S1, E1, M1, N1, W1: the quantity's cut
    const asCut=isWaveRecord(heat.records[i])?(a=>waveCut(a,heat.records[i])):isNonlinearRecord(heat.records[i])?(a=>nonlinearCut(a,heat.records[i])):heat.records[i].result===STRESS_RECORD?stressCut:heat.records[i].result===ELASTIC_RECORD?structureCut:heat.records[i].result===MODES_RECORD?modesCut:fieldCut;
    try{const cut=asCut(await ctx.request(`/api/model3d/runs/${encodeURIComponent(id)}/cut`,{axis,at,...timed,...joule}));
-    heat.cut={run:heat.shown,axis,at,answer:cut};heat.viewer?.setCut(cut);
+    heat.cut={run:heat.shown,axis,at,answer:cut,query:{...timed,...joule}};heat.viewer?.setCut(cut);   // the CSV asks for the same cut
     lastNotice={text:`Cut ${axis} = ${at} ${shownUnit(heat.records[heat.shown].surface.unit)}: ${Number(cut.temperature_min.value.toPrecision(6))}–${Number(cut.temperature_max.value.toPrecision(6))} ${cut.temperature_min.unit||'K'}.`,undo:false};}
    catch(e){if(!runGone(i,id,e))lastNotice={text:e.message,undo:false};}
   }else if(mesh.pane==='result'&&heat.shown!==null)lastNotice={text:'Recompute this run to cut, probe or export CSV.',undo:false};

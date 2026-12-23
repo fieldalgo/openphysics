@@ -69,7 +69,7 @@ export function fieldSurface(record,field,live=null){
 /** The cut answer of a quantity as the view's cut (per point; a per-triangle field expanded per triangle). */
 export function fieldCut(answer){
  if(!answer.field||answer.field==='temperature')return answer;
- const values=decode(answer.values,Float32Array),{lo,hi}=range(values),unit=quantityOf(answer.field).unit;
+ const values=decode(answer.values,Float32Array),{lo,hi}=range(values),unit=answer.minimum?.unit??quantityOf(answer.field).unit;   // the server's unit for its field
  const out={...answer,temperature_min:{value:lo,unit},temperature_max:{value:hi,unit}};
  if(answer.location!=='triangles')return {...out,temperature:answer.values};
  const ex=perTriangle({positions:answer.positions,indices:answer.indices,counts:answer.counts},values);
