@@ -309,7 +309,8 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `W-FILTER-RADIUS` of the topology documents,
 `W-ACTUATION-EARLY-INSTABILITY`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`,
 `W-ACTUATION-CORNERS`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`,
-`W-TRACE-LIMITED` of the tracing documents. This module raises 16 of them
+`W-TRACE-LIMITED` of the tracing documents,
+`W-ACTUATION-MESH-MODES`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`, and `W-TRACE-LIMITED` of the tracing documents. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English.
 
