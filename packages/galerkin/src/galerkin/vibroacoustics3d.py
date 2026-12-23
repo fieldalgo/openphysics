@@ -49,6 +49,12 @@ from .core.eigen import arpack_rng
 __all__ = ["Vibroacoustic3DResult", "VibroacousticModes3DResult", "solve_vibroacoustic_3d",
            "solve_vibroacoustic_modes_3d"]
 
+#: an undamped system is refused when 64 eps ||A^-1||_1 (A scaled) reaches RESONANCE. From NEAR_RESONANCE on it is solved
+#: again at a frequency SHIFT higher, with every matrix entry moved by 4 eps, and refused when the displacement or the
+#: pressure changes by more than SENSITIVE. The entries are moved because near 0 Hz omega^2 M is lost in the rounding of
+#: K - omega^2 M in the same way at both frequencies.
+RESONANCE, NEAR_RESONANCE, SHIFT, SENSITIVE = 1.0, 1e-4, 1e-6, 1e-3
+
 _LOCAL_FACES = ((1, 2, 3, 0), (0, 2, 3, 1), (0, 1, 3, 2), (0, 1, 2, 3))   # three corners, then the opposite one
 
 
@@ -381,8 +387,13 @@ def solve_vibroacoustic_3d(mesh, *, frequency, solid_region_names, mass_density,
     displacement = np.zeros((count, n, 3), dtype=complex)
     acoustic_pressure = np.zeros((count, n), dtype=complex)
     relative = np.zeros(count)
-    for j, hz in enumerate(frequencies):
-        omega = 2.0 * np.pi * hz
+
+    def balanced(omega, hz):
+        """(system, left, right): the coupled matrix and the diagonals that scale its rows and unknowns to order one.
+
+        The coupling blocks are S and omega^2 S^T. A power of two near omega, moved from the pressure rows to the
+        pressure unknowns, makes them equal, whatever the size of the part.
+        """
         k_weight = 1.0 - 1j * omega * beta
         m_weight = -omega * omega - 1j * omega * alpha
         if not (np.isfinite(k_weight) and np.isfinite(m_weight)):
@@ -390,33 +401,50 @@ def solve_vibroacoustic_3d(mesh, *, frequency, solid_region_names, mass_density,
         a_uu = k_weight * blocks["kss"] + m_weight * blocks["mss"]
         a_pp = blocks["kff"] - omega ** 2 * blocks["mff"] - 1j * omega * blocks["bff"]
         system = sp.bmat([[a_uu, -blocks["s_up"]], [-omega ** 2 * blocks["s_up"].T, a_pp]], format="csc")
-        known = p_fixed[p_known]
-        a_pk = blocks["kfk"] - omega ** 2 * blocks["mfk"] - 1j * omega * blocks["bfk"]
-        rhs = np.concatenate([f_u + blocks["s_uk"] @ known, 1j * omega * vel_load[p_free] - a_pk @ known])
         diagonal = np.concatenate([abs(k_weight) * blocks["kss"].diagonal() + abs(m_weight) * blocks["mss"].diagonal(),
                                    blocks["kff"].diagonal() + omega ** 2 * blocks["mff"].diagonal()
                                    + omega * abs(blocks["bff"].diagonal())])
         if not np.all(np.isfinite(diagonal) & (diagonal > 0)):
             raise ValueError(f"degenerate vibro-acoustic system at {hz:g} Hz: an unknown has no stiffness or mass")
         scale = 1.0 / np.sqrt(diagonal)
-        scaling = sp.diags(scale)
-        scaled = (scaling @ system @ scaling).tocsc()
+        balance = np.concatenate([np.ones(u_free.size), np.full(p_free.size, 2.0 ** np.round(np.log2(omega)))])
+        return system, scale / balance, scale * balance
+
+    def factor(system, left, right):
+        return splu((sp.diags(left) @ system @ sp.diags(right)).tocsc())
+
+    for j, hz in enumerate(frequencies):
+        omega = 2.0 * np.pi * hz
+        system, left, right = balanced(omega, hz)
+        known = p_fixed[p_known]
+        a_pk = blocks["kfk"] - omega ** 2 * blocks["mfk"] - 1j * omega * blocks["bfk"]
+        rhs = np.concatenate([f_u + blocks["s_uk"] @ known, 1j * omega * vel_load[p_free] - a_pk @ known])
         singular = ValueError(f"singular vibro-acoustic system at {hz:g} Hz: the frequency is a resonance")
         try:
-            lu = splu(scaled)
+            lu = factor(system, left, right)
         except RuntimeError as exc:
             raise singular from exc
         pivots = np.abs(lu.U.diagonal())
         if not pivots.size or pivots.min() <= 1e3 * np.finfo(float).eps * pivots.max():
             raise singular
         lossless = alpha == 0 and beta == 0 and not imp_groups
-        if lossless and _inverse_one_norm(lu) * (64 * np.finfo(float).eps) >= 1:
+        size = _inverse_one_norm(lu) * (64 * np.finfo(float).eps) if lossless else 0.0
+        if size >= RESONANCE:
             raise singular
-        x = scale * lu.solve(scale * rhs)
+        x = right * lu.solve(left * rhs)
+        if size >= NEAR_RESONANCE:
+            beside, left_beside, right_beside = balanced(omega * (1 + SHIFT), hz)
+            signs = np.random.default_rng(0).choice([-1.0, 1.0], beside.data.size)
+            beside.data = beside.data * (1.0 + 4 * np.finfo(float).eps * signs)
+            y = right_beside * factor(beside, left_beside, right_beside).solve(left_beside * rhs)
+            for part in (slice(0, u_free.size), slice(u_free.size, None)):
+                if np.max(np.abs(y[part] - x[part]), initial=0.0) > SENSITIVE * np.max(np.abs(x[part]), initial=0.0):
+                    raise ValueError(f"vibro-acoustic system too close to singular at {hz:g} Hz: the frequency is within "
+                                     "rounding of a resonance (0 Hz counts for an enclosed fluid or a free solid)")
         if not np.all(np.isfinite(x)):
             raise singular
-        residual = system @ x - rhs
-        denominator = np.linalg.norm(abs(system) @ abs(x)) + np.linalg.norm(rhs)
+        residual = left * (system @ x - rhs)                    # scaled rows: forces and pressures are not mixed
+        denominator = np.linalg.norm(left * (abs(system) @ abs(x))) + np.linalg.norm(left * rhs)
         relative[j] = np.linalg.norm(residual) / denominator if denominator else 0.0
         if not np.isfinite(relative[j]) or relative[j] > 1e-8:
             raise ValueError(f"vibro-acoustic residual exceeds 1e-8 at {hz:g} Hz")
@@ -464,17 +492,22 @@ def solve_vibroacoustic_modes_3d(mesh, *, solid_region_names, mass_density, youn
     diag_m = np.concatenate([m_ss.diagonal(), m_ff.diagonal()])
     if not np.all(diag_m > 0):
         raise ValueError("degenerate vibro-acoustic system: an unknown has no mass")
-    shift = -1e-6 * float(np.max(diag_k / diag_m))
-    scale = sp.diags(1.0 / np.sqrt(diag_m))
-    stiffness = scale @ sp.bmat([[k_ss, -s_up], [None, k_ff]], format="csc") @ scale
-    mass = scale @ sp.bmat([[m_ss, None], [s_up.T, m_ff]], format="csc") @ scale
+    # lambda is solved in ``unit`` (a power of two near its largest scale, 1/s^2), because ARPACK's convergence test has
+    # an absolute floor; sqrt(unit) moved from the pressure rows to the pressure unknowns balances -S and S^T.
+    unit = 2.0 ** np.round(np.log2(float(np.max(diag_k / diag_m))))
+    balance = np.concatenate([np.ones(u_free.size), np.full(p_free.size, 2.0 ** np.round(0.5 * np.log2(unit)))])
+    shift = -1e-6 * float(np.max(diag_k / diag_m)) / unit
+    left, scale = sp.diags(1.0 / np.sqrt(diag_m) / balance), sp.diags(1.0 / np.sqrt(diag_m) * balance)
+    stiffness = left @ (sp.bmat([[k_ss, -s_up], [None, k_ff]], format="csc") / unit) @ scale
+    mass = left @ sp.bmat([[m_ss, None], [s_up.T, m_ff]], format="csc") @ scale
     try:
         lu = splu((stiffness - shift * mass).tocsc())
     except RuntimeError as exc:
         raise ValueError("singular shifted vibro-acoustic pencil") from exc
     operator = sp.linalg.LinearOperator((size, size), matvec=lambda v: lu.solve(mass @ v), dtype=float)
     theta, vectors = eigs(operator, k=count, which="LM", v0=np.ones(size), **arpack_rng("eigs"))
-    values = shift + 1.0 / theta
+    values = (shift + 1.0 / theta) * unit
+    shift *= unit
     order = np.argsort(values.real)
     values, vectors = values[order], vectors[:, order]
     if np.any(np.abs(values.imag) > 1e-6 * np.maximum(np.abs(values.real), abs(shift))):

@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from scipy.linalg import eig
 
+from galerkin.mesh3d import Mesh3D
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.vibroacoustics3d import _operators, solve_vibroacoustic_3d
 from vibroacoustics3d_cases import ALUMINIUM, ROD_LENGTH, WATER, rod_column, two_region_box
@@ -307,3 +308,41 @@ def test_v6_an_undamped_coupled_resonance_is_refused():
     with pytest.raises(ValueError, match="resonance"):
         solve_vibroacoustic_3d(mesh, frequency=resonance, **MATERIAL, prescribed_displacement=support,
                                traction={"x0_solid": (1.0, 0.0, 0.0)})
+
+
+# -- size of the part and the neighbourhood of a resonance (2026-12-23) -----------------------------------------------
+
+def scaled_rod(size, frequency, nx=24, support=rollers):
+    """The rod in the same materials, every length times ``size``, driven at frequency / size."""
+    mesh = rod_mesh(nx, 1)
+    small = Mesh3D(np.asarray(mesh.nodes) * size, mesh.tets, mesh.boundary, regions=mesh.regions,
+                   region_names=mesh.region_names, tagged_faces=mesh.tagged_faces)
+    return solve_vibroacoustic_3d(small, frequency=frequency / size, **MATERIAL, prescribed_displacement=support(mesh),
+                                  traction={"x0_solid": (1.0, 0.0, 0.0)})
+
+
+@pytest.mark.parametrize("exponent", [-30, -20, -10, 10])
+def test_the_size_of_the_part_does_not_change_the_response(exponent):
+    """1 nm to 1 km (registered 1e-9). Parts of about 30 um and below, and some of 1 mm, were refused as resonances."""
+    size = 2.0**exponent
+    a, b = scaled_rod(1.0, FREQUENCY), scaled_rod(size, FREQUENCY)
+    assert np.max(np.abs(b.displacement / size - a.displacement)) <= 1e-9 * np.max(np.abs(a.displacement))
+    assert np.max(np.abs(b.acoustic_pressure - a.acoustic_pressure)) <= 1e-9 * np.max(np.abs(a.acoustic_pressure))
+
+
+def test_near_a_resonance_an_answer_is_right_or_refused():
+    """Against the same discrete system solved with 50 digits: displacement peaks near f = 2286.6137047899983 Hz.
+
+    From 1e-8 (relative) away on, the answer must be right; from 1e-10 on, it must be refused. The enclosed fluid's 0 Hz
+    mode is a resonance too: at 1e-4 Hz the displacement would be wrong by half, at either frequency of the check alike,
+    while a free solid at 0.1 Hz, as ill-conditioned, is solved right (4.7e-6)."""
+    resonance, exact = 2286.6137047899983, {1e-8: 4.8236e-06, 1e-7: 4.8236e-07}
+    for step, peak in exact.items():
+        assert np.abs(scaled_rod(1.0, resonance * (1 + step)).displacement).max() == pytest.approx(peak, rel=2e-5)
+    for step in (0.0, 1e-13, -1e-12, 1e-11, -1e-10):
+        with pytest.raises(ValueError, match="resonance"):
+            scaled_rod(1.0, resonance * (1 + step))
+    with pytest.raises(ValueError, match="resonance"):
+        scaled_rod(1.0, 1e-4, nx=96)
+    free = scaled_rod(1.0, 0.1, support=lambda mesh: {})
+    assert np.abs(free.displacement).max() == pytest.approx(4.516e-10, rel=2e-4)
