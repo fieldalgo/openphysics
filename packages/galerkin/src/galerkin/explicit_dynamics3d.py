@@ -37,7 +37,7 @@ from . import _pair_contact
 from ._explicit_plasticity import J2Plasticity, LinearHardening, TabularHardening, VoceHardening
 from .mesh3d import Mesh3D
 
-__all__ = ["ContactResolutionWarning", "ContactStepWarning", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
+__all__ = ["ContactResolutionWarning", "ContactStepWarning", "EnergyBalanceWarning", "ENERGY_BALANCE_LEVEL", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
            "LinearHardening", "RigidPlane3D", "RigidSphere3D", "SurfacePair3D", "TabularHardening", "VoceHardening",
            "PairResolutionWarning", "PlasticLockingWarning", "contact_step_cap", "solve_explicit_dynamics_3d"]
 
@@ -47,6 +47,13 @@ MAX_POISSON_RATIO = 0.45
 CONTACT_PENALTY_WARNING = 100.0
 #: steps between re-estimations of the stable step (also at every output time)
 ESTIMATE_INTERVAL = 20
+#: EnergyBalanceWarning: the largest |energy_balance_error| over the steps of a run above this fraction of the run's
+#: energy scale, the largest K + W + E_c + |W_ext| + |W_s| over its steps (the simcase document kind uses the same)
+ENERGY_BALANCE_LEVEL = 1e-3
+#: no EnergyBalanceWarning when the whole run's energy scale is below the strain energy of this uniform strain over
+#: the mesh, (lambda + 2 mu)/2 strain^2 V: there the energies are rounding (about 1e-2 of W at a strain of 1e-7, see
+#: the page's Limits), and a body at rest has error and scale of the same rounding size
+ENERGY_BALANCE_FLOOR_STRAIN = 1e-7
 #: rollbacks allowed in a row when the step used exceeded a later estimate
 ROLLBACK_LIMIT = 8
 #: the default largest omega_c dt of the contact penalty springs (contact_step_limit)
@@ -406,6 +413,11 @@ def _warn_coarse_patches(peaks, touch, pairs):
             warnings.warn(f"the contact patch of the pair ({a!r}, {b!r}) has {n} formed nodes at its largest force "
                           f"(t = {t:.9g} s): {advice}",
                           PairResolutionWarning, stacklevel=4)
+
+
+class EnergyBalanceWarning(UserWarning):
+    """The energy balance of a run is off: its largest |energy_balance_error| over the steps is above
+    ENERGY_BALANCE_LEVEL of the run's energy scale (the largest K + W + E_c + |W_ext| + |W_s| over the steps)."""
 
 
 class PlasticLockingWarning(UserWarning):
@@ -1423,6 +1435,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                               "cfreq")}
     last_reaction = [np.zeros(3*n)]
     acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0, plastic=0.0)
+    # EnergyBalanceWarning: the largest |balance error| over the steps (and its time) and the largest energy scale;
+    # kept in acc so that a step redone from the checkpoint drops its values
+    acc.update(err_max=0.0, err_t=float(t), scale_max=0.0)
     # the contact state at the current step: nodal contact force, pair forces, stick forces, energy, smallest gap
     cs = dict(f_c=np.zeros(3*n), pair=None, stick=None, energy=0.0, gap=np.nan, pstate=pair_state,
               pomega=float(np.sqrt(pair_omega_sq)), fsurf=face_force0, peaks={})
@@ -1436,6 +1451,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         # the pairs formed at the start act from t0, and their energy is in the starting books
         cs.update(f_c=cs["f_c"] + pair_force0, energy=cs["energy"] + pair_energy0)
     start_energy = 0.5*float(mass @ (v*v)) + energy + cs["energy"]
+    acc["scale_max"] = start_energy
     last_dt = [0.0]
 
     def balance(kin, energy, contact_energy):
@@ -1766,6 +1782,11 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             cs.update(peaks=_patch_peaks(cs["peaks"], touch, faces_on, pairs, pstate_new if pairs is not None else None,
                                          t_new))
         steps[0] += 1
+        kin = 0.5*float(mass @ (v*v))
+        err = abs(balance(kin, energy, cs["energy"]))
+        acc["scale_max"] = max(acc["scale_max"], kin + energy + cs["energy"] + abs(acc["ext"]) + abs(acc["surf"]))
+        if err > acc["err_max"]:
+            acc.update(err_max=err, err_t=float(t))
         last_dt[0] = dt
         max_used = max(max_used, dt)
         since_check += 1
@@ -1818,6 +1839,13 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             output += 1
             plan = None
     _warn_coarse_patches(cs["peaks"], touch, pairs)
+    floor = 0.5*ENERGY_BALANCE_FLOOR_STRAIN**2*float(body.volumes @ (body.lame + 2.0*body.shear))
+    if acc["err_max"] > ENERGY_BALANCE_LEVEL*acc["scale_max"] and acc["scale_max"] > floor:
+        warnings.warn(f"the largest |energy_balance_error| over the steps is {acc['err_max']:.6g} J at "
+                      f"t = {acc['err_t']:.6g} s, {acc['err_max']/acc['scale_max']:.3g} of the energy scale "
+                      f"{acc['scale_max']:.6g} J (the largest K + W + E_c + |W_ext| + |W_s| over the steps), above "
+                      f"ENERGY_BALANCE_LEVEL = {ENERGY_BALANCE_LEVEL:g}: the results are not converged in the step, "
+                      "the mesh or the contact resolution", EnergyBalanceWarning, stacklevel=3)
     if plastic and not body.nodal and np.any(body.ep > 0):
         warnings.warn(f"J2Plasticity(nodal_volume=False) yielded in {int(np.count_nonzero(body.ep > 0))} of "
                       f"{len(body.ep)} elements: the element volume ratio locks linear tetrahedra in plastic flow (on "
