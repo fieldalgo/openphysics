@@ -69,8 +69,8 @@ FIELDS = {
     "reaction_force_per_depth": ("reaction_force_per_depth", "load_steps_nodes", "load_factor", ["x", "y"]),
     # at the end of the path
     "stress": ("stress", "triangles", None, ["stress_xx", "stress_yy", "stress_xy"]),
-    # the nodes whose damage the initial cracks hold at 1
-    "held_damage_nodes": (None, "held_nodes", None, None),
+    # the damage the path starts from: 1 on the nodes the initial cracks hold, 0 elsewhere
+    "initial_damage": ("initial_damage", "nodes", None, None),
 }
 
 
@@ -584,6 +584,12 @@ class FractureRunResult:
         held = self.solver_arguments.get("prescribed_damage") or {}
         return np.array(sorted(held), dtype=np.int64)
 
+    def initial_damage(self):
+        """(N,): the damage the path starts from, 1 on the held nodes and 0 elsewhere."""
+        d = np.zeros(len(self.mesh.nodes))
+        d[self.held_nodes()] = 1.0
+        return d
+
     def arrays(self) -> dict:
         s = self.solid
         stress = np.asarray(s.stress, dtype=float)
@@ -595,7 +601,7 @@ class FractureRunResult:
                 "damage": np.asarray(s.damage_history, dtype=float),
                 "reaction_force_per_depth": np.asarray(s.reaction_force_per_depth_history, dtype=float),
                 "stress": np.column_stack([stress[:, 0, 0], stress[:, 1, 1], stress[:, 0, 1]]),
-                "held_damage_nodes": self.held_nodes()}
+                "initial_damage": self.initial_damage()}
 
     def _owners(self):
         """{name: [(node, component), ...]}: the prescribed (node, component) pairs each name holds first."""
