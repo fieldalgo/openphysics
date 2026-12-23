@@ -92,6 +92,8 @@ def static_bubble(n, steps=10, dt=0.01, sigma=1.0, **kw):
     walls = {tag: (0.0, 0.0) for tag in ("left", "right", "bottom", "top")}
     kw.setdefault("mass_density", (1.0, 1.0))
     kw.setdefault("dynamic_viscosity", (0.1, 0.1))
+    # the registered static-bubble cases (stage-1 L5, stage-2 G1/G2) step above the explicit capillary bound on purpose
+    kw.setdefault("capillary_time_step", "warn")
     return mesh, solve_two_phase_flow(mesh, time=t, initial_level_set=circle(0.5, 0.5, 0.25), surface_tension=sigma,
                                       prescribed_velocity=walls, **kw)
 
