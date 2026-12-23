@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The shipped ``acoustics.thermoviscous2d`` examples (``examples/simcase/thermoviscous_*.json``), as
 ``simcase.examples`` lists them."""
+import copy
 
 AIR = {"source": "document value: dry air near 20 degC, 1 atm", "mass_density": "1.2043 kg/m^3",
        "speed_of_sound": "343.2 m/s", "dynamic_viscosity": "1.814e-5 Pa s", "thermal_conductivity": "0.02587 W/(m K)",
@@ -64,3 +65,25 @@ POROUS_LINED_DUCT = _document(
      "frequency": {"unit": "Hz", "values": [250, 500, 1000, 2000]}, "transmission": {"from": "left", "to": "right"}},
     {"element_size": "4 mm"})
 POROUS_LINED_DUCT["materials"]["foam"] = FOAM
+
+#: a tube 20 mm high with a microperforated plate 50 mm before its rigid end
+PERFORATED_ABSORBER = _document(
+    "Microperforated absorber: a plate with 0.3 mm holes before a rigid wall",
+    {"tube": {"dimension": "2d", "length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 20},
+              "background": {"material": "air"},
+              "features": [{"name": "cavity", "type": "rect", "x": 50, "y": 0, "w": 50, "h": 20, "material": "air"}],
+              "selections": {"plate": {"boundary": {"between": ["cavity", "background"]}}}}},
+    {"prescribed_acoustic_pressure": {"left": "1 Pa"}, "slip_walls": ["bottom", "top", "right"], "wall_model": "boundary_layer",
+     "perforated_plates": {"plate": {"hole_diameter": "0.3 mm", "plate_thickness": "0.5 mm", "open_area_ratio": 0.01,
+                                     "hole_ends": "computed_sharp_edges"}},
+     "frequency": {"unit": "Hz", "values": [250, 500, 750, 1000, 1500]}, "absorption": {"at": "left"}},
+    {"element_size": "5 mm"})
+
+#: the silencer of ``POROUS_LINED_DUCT`` with a perforated facing that the foam touches
+PERFORATED_LINED_DUCT = copy.deepcopy(POROUS_LINED_DUCT)
+PERFORATED_LINED_DUCT["name"] = "Silencer: a duct lined with foam behind a perforated facing"
+PERFORATED_LINED_DUCT["geometry"]["components"]["silencer"]["selections"] = {
+    "facing": {"boundary": {"between": ["lining", "background"]}}}
+PERFORATED_LINED_DUCT["physics"]["sound"]["perforated_plates"] = {
+    "facing": {"hole_diameter": "0.5 mm", "plate_thickness": "0.5 mm", "hole_spacing": "2.2156 mm", "hole_pattern": "square",
+               "hole_ends": "computed_sharp_edges", "porous_contact": True}}

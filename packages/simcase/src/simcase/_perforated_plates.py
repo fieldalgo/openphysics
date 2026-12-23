@@ -1,0 +1,325 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Perforated plates inside the gas of ``acoustics.thermoviscous2d`` documents: the key ``perforated_plates``, its checks and
+its results. The plate is ``galerkin.perforated_plates.PerforatedPlate``; an entry names a boundary selection between two
+regions."""
+import math
+import warnings
+
+import numpy as np
+
+from .diagnostics import DocumentError
+from ._porous_absorbers import accepted, note
+
+COMPUTED, GIVEN = "computed_sharp_edges", "given_factors"
+#: area of a hole over the square of the spacing, open share = this times (diameter / spacing)^2
+PATTERNS = {"square": math.pi / 4, "triangular": math.pi / (2 * math.sqrt(3))}
+#: open share above which the computed end factors are refused: the largest they were checked at
+LARGEST_COMPUTED_SHARE = 0.08
+#: the runs behind the computed factors: x = diameter sqrt(omega rho / 4 eta), open share, thickness over diameter
+COMPUTED_X, COMPUTED_SHARE, LEAST_THICKNESS = (0.3, 30.0), (0.01, 0.04), 0.5
+#: x below which the literature's end mass, 0.85 rho d psi, is more than about 5 % too small for Z
+LITERATURE_MASS_X = 10.0
+#: spacing over wavelength; spacings across a plate; hole diameters over the viscous length of an absorber in contact
+LARGEST_SPACING, LEAST_SPACINGS, LEAST_PORES = 0.1, 3.0, 4.0
+#: the level at which a warning comes: resistance added by jets over the linear one. A choice of this package
+ADDED_RESISTANCE = 0.1
+#: Temiz et al., J. Sound Vib. 366, 418 (2016), eqs. 13 and 15a: contraction of the jet, the two constants of the fit, and
+#: the range of x of its data
+CONTRACTION, FIT, FITTED_X = 0.7, (0.06, 3.74), (0.75, 8.0)
+
+
+def _refuse(message, path, code="E-CONTRACT"):
+    raise DocumentError(f"{path}: {message}", path=path, code=code)
+
+
+def _say(doc, code, path, name, message):
+    """A warning of the plate ``name``, acknowledged by its own ``accept``."""
+    note(doc, code, f"{path}.perforated_plates.{name}", message, accepted(doc, path, "perforated_plates", name))
+
+
+def slots(p):
+    e = f"{p}.perforated_plates.*"
+    q = lambda key, **extra: {"pattern": f"{e}.{key}", "kind": "quantity", "quantity": key, "forms": ["QS", "AV"], **extra}
+    bare = lambda key: {"pattern": f"{e}.{key}", "kind": "quantity", "quantity": key, "forms": ["BD", "AV"]}
+    return [{"pattern": f"{p}.perforated_plates", "kind": "structural", "forms": ["OBJECT"]},
+            {"pattern": e, "kind": "structural", "forms": ["OBJECT"]},
+            q("hole_diameter", required=True), q("plate_thickness", required=True), bare("open_area_ratio"), q("hole_spacing"),
+            {"pattern": f"{e}.hole_pattern", "kind": "enum", "values": list(PATTERNS)},
+            {"pattern": f"{e}.hole_ends", "kind": "enum", "values": [COMPUTED, GIVEN], "required": True},
+            bare("end_resistance_factor"), bare("end_mass_factor"), {"pattern": f"{e}.porous_contact", "kind": "bool"},
+            {"pattern": f"{e}.accept", "kind": "accept"}]
+
+
+# ----------------------------------------------------------------------------- the plate
+
+def open_area_ratio(entry):
+    if "open_area_ratio" in entry:
+        return float(entry["open_area_ratio"])
+    return PATTERNS[entry["hole_pattern"]] * (float(entry["hole_diameter"]) / float(entry["hole_spacing"])) ** 2
+
+
+def spacing(entry):
+    """Centre to centre: as given, or of the square pattern with this open share."""
+    if "hole_spacing" in entry:
+        return float(entry["hole_spacing"])
+    return float(entry["hole_diameter"]) * math.sqrt(PATTERNS["square"] / open_area_ratio(entry))
+
+
+def plate(entry, dynamic_viscosity):
+    from galerkin import perforated_plates as engine
+    computed = entry["hole_ends"] == COMPUTED
+    mass = entry.get("end_mass_factor")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", engine.PerforatedPlateWarning)              # ``validate`` has noted it
+        return engine.PerforatedPlate(
+            hole_diameter=float(entry["hole_diameter"]), plate_thickness=float(entry["plate_thickness"]),
+            open_area_ratio=open_area_ratio(entry), dynamic_viscosity=dynamic_viscosity,
+            end_resistance_factor=(engine.computed_sharp_edge_end_resistance_factor if computed else
+                                   float(entry["end_resistance_factor"])),
+            end_mass_factor=(engine.computed_sharp_edge_end_mass_factor if computed else None if mass is None else float(mass)),
+            porous_contact=entry.get("porous_contact"))
+
+
+def plates(p, gas):
+    """``{boundary: PerforatedPlate}`` of the document's entry ``p``, its holes filled with ``gas``."""
+    return {name: plate(entry, gas["dynamic_viscosity"]) for name, entry in (p.get("perforated_plates") or {}).items()}
+
+
+# ----------------------------------------------------------------------------- validation
+
+def validate(doc, h, p, path, gas, frequencies):
+    """Every check before meshing. ``h`` is the region hand-off, ``gas`` the document's gas."""
+    from .em_axisymmetric import boundary_choices, interior_selections
+    entries = p.get("perforated_plates") or {}
+    if entries and p["wall_model"] != "boundary_layer":
+        _refuse('the resolved model takes no perforated plate; use "wall_model": "boundary_layer"', f"{path}.perforated_plates")
+    allowed, axis = boundary_choices(h)
+    inside, rc, owner = interior_selections(h), h.complex() if entries else None, {}
+    for name, entry in entries.items():
+        where = f"{path}.perforated_plates.{name}"
+        if name in allowed or name == axis:
+            _refuse(f"{name!r} is a boundary of the gas; a plate lies inside it, on a selection between two regions, such as "
+                    '{"boundary": {"between": ["cavity", "background"]}}. The end of the gas takes specific_acoustic_impedance', where)
+        if name not in inside:
+            _refuse(f"{name!r} is not a boundary selection between two regions (such selections here: {sorted(inside) or 'none'})", where,
+                    "E-SELECTION-UNKNOWN")
+        curves = rc.selections[name][1]
+        if set(curves) & set(rc.exterior_curves()):
+            _refuse(f"a part of {name!r} is a boundary of the gas or of a void; a plate has gas or an absorber on both sides", where)
+        for i in curves:
+            if owner.setdefault(i, name) != name:
+                _refuse(f"{name!r} and {owner[i]!r} share a part; one plate lies at one place", where)
+        _check_entry(entry, where)
+        _check_contact(entry, where, [[rc.cells[k].region for k in (rc.curves[i].left, rc.curves[i].right)] for i in curves],
+                       p, {c.region: c.material for c in rc.cells})
+        _check_range(doc, path, name, entry, gas, frequencies)
+
+
+def _check_entry(entry, where):
+    for key in ("hole_diameter", "plate_thickness", "hole_spacing", "open_area_ratio", "end_resistance_factor", "end_mass_factor"):
+        if key not in entry:
+            continue
+        value, factor = entry[key], key.startswith("end_")
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0 or value == 0 and not factor:
+            _refuse("one finite number, " + ("not negative" if factor else "above 0"), f"{where}.{key}", "E-DOMAIN")
+    ways = [key for key in ("open_area_ratio", "hole_spacing") if key in entry]
+    if len(ways) != 1:
+        _refuse("give open_area_ratio, or hole_spacing with hole_pattern" + (", not both" if ways else ""), where,
+                "E-CONTRACT" if ways else "E-KEY-MISSING")
+    if ways == ["open_area_ratio"]:
+        if "hole_pattern" in entry:
+            _refuse("hole_pattern goes with hole_spacing; open_area_ratio needs none", f"{where}.hole_pattern")
+        if entry["open_area_ratio"] >= PATTERNS["triangular"]:
+            _refuse(f"the open share of the plate is below {PATTERNS['triangular']:.4f}, where round holes touch", f"{where}.open_area_ratio",
+                    "E-DOMAIN")
+    else:
+        if "hole_pattern" not in entry:
+            _refuse("hole_spacing needs it: square or triangular", f"{where}.hole_pattern", "E-KEY-MISSING")
+        if entry["hole_spacing"] <= entry["hole_diameter"]:
+            _refuse(f"{entry['hole_spacing']:.4g} m, centre to centre, is not above the hole_diameter, {entry['hole_diameter']:.4g} m: the "
+                    "holes would touch", f"{where}.hole_spacing", "E-DOMAIN")
+    if entry["hole_ends"] == COMPUTED:
+        for key in ("end_resistance_factor", "end_mass_factor"):
+            if key in entry:
+                _refuse(f'"hole_ends": "{COMPUTED}" gives it; with a value of your own write "{GIVEN}"', f"{where}.{key}")
+        share = open_area_ratio(entry)
+        if share > LARGEST_COMPUTED_SHARE * (1 + 1e-9):
+            at = f"{where}.{ways[0]}"
+            _refuse(f'the open share is {share:.4g}; "{COMPUTED}" was checked up to {LARGEST_COMPUTED_SHARE:g}. For a more open plate give '
+                    f'end_resistance_factor, and end_mass_factor if known, with "hole_ends": "{GIVEN}"', at, "E-DOMAIN")
+    elif "end_resistance_factor" not in entry:
+        _refuse(f'"hole_ends": "{GIVEN}" needs it (published values run from 1 to 8)', f"{where}.end_resistance_factor", "E-KEY-MISSING")
+
+
+def _check_contact(entry, where, beside, p, material_of):
+    """``beside``: the two regions at every curve of the plate."""
+    absorbers = p.get("porous_regions") or {}
+    kinds = {tuple(sorted((material_of[r], absorbers[r]["model"]) for r in pair if r in absorbers)) for pair in beside}
+    touching = sorted({r for pair in beside for r in pair if r in absorbers})
+    at = f"{where}.porous_contact"
+    if touching and "porous_contact" not in entry:
+        _refuse(f"the plate lies on the porous region {', '.join(map(repr, touching))}: write true when the absorber touches it, which can multiply its "
+                "resistance, or false when a gap of about a hole diameter or more, not drawn, is between them", at, "E-KEY-MISSING")
+    if "porous_contact" in entry and not touching:
+        _refuse("no porous region lies beside this plate", at)
+    if entry.get("porous_contact") and len(kinds) > 1:
+        _refuse("the absorbers beside the plate change along it, so it has no single impedance: give each part a selection of its own", at)
+
+
+def _check_range(doc, path, name, entry, gas, frequencies):
+    say = lambda message: _say(doc, "W-PERFORATED-PLATE-RANGE", path, name, message)
+    from galerkin.perforated_plates import LARGEST_THICKNESS, NARROWEST_HOLE, hole_wavelength
+    d, h, share, step = float(entry["hole_diameter"]), float(entry["plate_thickness"]), open_area_ratio(entry), spacing(entry)
+    computed, literature = entry["hole_ends"] == COMPUTED, entry["hole_ends"] == GIVEN and "end_mass_factor" not in entry
+    x = {f: _x(d, f, gas) for f in (min(frequencies), max(frequencies))}
+    if d < NARROWEST_HOLE:
+        say(f"hole_diameter, {d * 1e6:.3g} um, is under ten mean free paths of air at 1 atm: the gas slips along the walls, which the "
+            "model leaves out")
+    if computed:
+        for f, value in x.items():
+            if not COMPUTED_X[0] * (1 - 1e-9) <= value <= COMPUTED_X[1] * (1 + 1e-9):
+                say(f"at {f:.6g} Hz x = hole_diameter sqrt(omega rho / (4 eta)) is {value:.3g}, outside {COMPUTED_X[0]:g} to {COMPUTED_X[1]:g}, the runs "
+                    "behind the computed hole ends")
+        if not COMPUTED_SHARE[0] * (1 - 1e-9) <= share <= COMPUTED_SHARE[1] * (1 + 1e-9):
+            say(f"the open share, {share:.3g}, is outside {COMPUTED_SHARE[0]:g} to {COMPUTED_SHARE[1]:g}, the runs behind the computed hole ends")
+        if h < LEAST_THICKNESS * d * (1 - 1e-9):
+            say(f"plate_thickness is {h / d:.3g} hole diameters; the computed hole ends were checked from {LEAST_THICKNESS:g} on, where the two ends do not "
+                "disturb each other")
+    if literature:
+        f = min(frequencies)
+        if x[f] < LITERATURE_MASS_X:
+            say(f"without end_mass_factor the literature's end mass is used, which is too small for narrow holes: at {f:.6g} Hz x is {x[f]:.3g}, and "
+                "below 10 the impedance was found up to 10 % off")
+        if share > LARGEST_COMPUTED_SHARE * (1 + 1e-9):
+            say(f"without end_mass_factor the literature's end mass is used; it was not checked here above an open share of {LARGEST_COMPUTED_SHARE:g} "
+                f"(this plate: {share:.3g})")
+    f = max(frequencies)
+    wave = hole_wavelength(plate(entry, gas["dynamic_viscosity"]), 2 * math.pi * f, gas["mass_density"], gas["speed_of_sound"])
+    if h > LARGEST_THICKNESS * wave * (1 + 1e-9):
+        say(f"plate_thickness, {h * 1e3:.3g} mm, is {h / wave:.3g} times the wavelength of the sound in the holes at {f:.6g} Hz, {wave * 1e3:.3g} mm (at most "
+            f"{LARGEST_THICKNESS:g}): the model lets the gas in a hole move as one piece")
+    if step > LARGEST_SPACING * gas["speed_of_sound"] / f * (1 + 1e-9):
+        say(f"at {f:.6g} Hz the holes, {step * 1e3:.3g} mm apart, are more than {LARGEST_SPACING:g} wavelengths apart: the plate is no uniform surface "
+            "for the sound")
+
+
+def check_pores(doc, p, path, h):
+    """Holes about as narrow as the pores of an absorber that touches the plate."""
+    rc = h.complex()
+    records = doc.si.get("materials") or {}
+    for name, entry in (p.get("perforated_plates") or {}).items():
+        if not entry.get("porous_contact"):
+            continue
+        for region in sorted({rc.cells[k].region for i in rc.selections[name][1] for k in (rc.curves[i].left, rc.curves[i].right)}):
+            length = (records.get(next(c.material for c in rc.cells if c.region == region)) or {}).get("viscous_characteristic_length")
+            if region in (p.get("porous_regions") or {}) and length and entry["hole_diameter"] < LEAST_PORES * length * (1 - 1e-9):
+                _say(doc, "W-PERFORATED-PLATE-RANGE", path, name,
+                     f"hole_diameter is {entry['hole_diameter'] / length:.3g} times the viscous_characteristic_length of the absorber {region!r} that touches "
+                     f"the plate (at least {LEAST_PORES:g}): a hole meets single pores, not the absorber's mean properties")
+
+
+# ----------------------------------------------------------------------------- after meshing
+
+def tagged(mesh, p, path):
+    """``mesh`` with the edges of the plates as tags, and the same mesh cut along them with {plate: its two sides}."""
+    from galerkin.kernels import cut_along_interfaces
+    from galerkin.mesh import Mesh
+    entries = p.get("perforated_plates") or {}
+    if not entries:
+        return mesh, mesh, None
+    edges, held = dict(mesh.boundary_edges), mesh.selection_edges or {}
+    for name in entries:
+        edges[name] = np.asarray(held.get(name, ()), dtype=int).reshape(-1, 2)
+        if not len(edges[name]):
+            _refuse(f"no mesh edge lies on {name!r}", f"{path}.perforated_plates.{name}", "E-SELECTION-UNKNOWN")
+    out = Mesh(mesh.nodes, mesh.triangles, mesh.boundary, edges, mesh.regions, mesh.region_names,
+               provenance_edges=mesh.provenance_edges, selection_edges=mesh.selection_edges)
+    try:
+        cut, sides = cut_along_interfaces(out, list(entries), f"{path}.perforated_plates")
+    except ValueError as exc:
+        raise DocumentError(str(exc), path=f"{path}.perforated_plates", code="E-CONTRACT") from exc
+    return out, cut, sides
+
+
+def sides_of(mesh, p):
+    """{plate: its two sides} of the engine's cut mesh, whose tags list one side after the other."""
+    return {name: tuple(np.split(np.asarray(mesh.boundary_edges[name]), 2)) for name in p.get("perforated_plates") or {}} or None
+
+
+def check_width(doc, mesh, p, path, axisymmetric):
+    """Too few holes across a plate for its mean properties. A disc about the axis counts with its diameter."""
+    nodes = np.asarray(mesh.nodes)
+    for name, entry in (p.get("perforated_plates") or {}).items():
+        q = nodes[np.asarray(mesh.boundary_edges[name])]
+        width = float(np.linalg.norm(q[:, 1] - q[:, 0], axis=1).sum())
+        if axisymmetric and q[..., 0].min() <= 1e-9 * nodes[:, 0].max():
+            width *= 2
+        if width < LEAST_SPACINGS * spacing(entry) * (1 - 1e-9):
+            _say(doc, "W-PERFORATED-PLATE-RANGE", path, name,
+                 f"the plate is {width * 1e3:.3g} mm wide, {width / spacing(entry):.3g} times the distance between its holes (at least {LEAST_SPACINGS:g}): "
+                 "too few holes for the mean of many")
+
+
+# ----------------------------------------------------------------------------- the level
+
+def _x(diameter, frequency, gas):
+    return diameter * math.sqrt(2 * math.pi * frequency * gas["mass_density"] / (4 * gas["dynamic_viscosity"]))
+
+
+def velocity_limit(entry, frequency, gas):
+    """The peak velocity in the holes (m/s) at which jets add ``ADDED_RESISTANCE`` of the linear resistance R of a hole: the
+    positive root u of rho u / (2 C^2) / (1 + 2 A omega d / u) = share R, A = 1 + 0.06 exp(3.74 / x), x at least 0.75."""
+    d, omega, rho = float(entry["hole_diameter"]), 2 * math.pi * frequency, gas["mass_density"]
+    from galerkin.perforated_plates import PerforatedPlateWarning
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PerforatedPlateWarning)
+        z = plate(entry, gas["dynamic_viscosity"]).transfer_impedance(frequency=frequency, mass_density=rho)
+    q = CONTRACTION ** 2 * ADDED_RESISTANCE * open_area_ratio(entry) * z.real / rho
+    a = 1 + FIT[0] * math.exp(FIT[1] / max(_x(d, frequency, gas), FITTED_X[0]))
+    return q + math.sqrt(q * q + 4 * q * a * omega * d)
+
+
+def levels(b, p, gas, frequencies, solved):
+    """{plate: (largest peak velocity in a hole, its limit)}, (F,) each. ``b`` is the kernel's boundary of the cut mesh."""
+    out = {}
+    for name, entry in (p.get("perforated_plates") or {}).items():
+        _index, one, two = b.interfaces[name]
+        rows = []
+        for f, s in zip(frequencies, solved):
+            jump = s.acoustic_pressure[one] - s.acoustic_pressure[two]
+            rows.append((float(np.abs(jump).max() / abs(s.interior_transfer_impedance[name]) / open_area_ratio(entry)),
+                         velocity_limit(entry, float(f), gas)))
+        out[name] = tuple(np.array(rows).T)
+    return out
+
+
+def check_levels(doc, p, path, gas, frequencies, found):
+    for name, (velocity, limit) in found.items():
+        over = np.flatnonzero(velocity > limit)
+        if not len(over):
+            continue
+        j = int(over[np.argmax((velocity / limit)[over])])
+        f, x = frequencies[j], _x(float(p["perforated_plates"][name]["hole_diameter"]), frequencies[j], gas)
+        _say(doc, "W-PERFORATED-PLATE-LEVEL", path, name,
+             f"at {f:.6g} Hz the gas in the holes moves at up to {velocity[j]:.3g} m/s (peak). Above {limit[j]:.3g} m/s jets add more than "
+             f"{100 * ADDED_RESISTANCE:g} % to the resistance of a sharp-edged hole, which this linear model leaves out: the drive would have to be "
+             f"{velocity[j] / limit[j]:.3g} times smaller" + (f" ({len(over)} of {len(frequencies)} frequencies are above their limit)" if len(over) > 1 else "")
+             + (f". The measurements behind this limit end at x = {FITTED_X[1]:g}; here x is {x:.3g}" if x > FITTED_X[1] else ""))
+
+
+# ----------------------------------------------------------------------------- results
+
+def summary(p):
+    """Per plate what the document gives and what follows from it."""
+    from .results_common import value_object as vo
+    out = {}
+    for name, entry in (p.get("perforated_plates") or {}).items():
+        row = {key: vo(float(entry[key]), key) for key in ("hole_diameter", "plate_thickness")}
+        row.update(open_area_ratio=vo(open_area_ratio(entry), "open_area_ratio"), hole_spacing=vo(spacing(entry), "hole_spacing"),
+                   hole_pattern=entry.get("hole_pattern", "square"), hole_ends=entry["hole_ends"])
+        row.update({key: vo(float(entry[key]), key) for key in ("end_resistance_factor", "end_mass_factor") if key in entry})
+        if "porous_contact" in entry:
+            row["porous_contact"] = bool(entry["porous_contact"])
+        out[name] = row
+    return out
