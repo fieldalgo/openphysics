@@ -120,3 +120,31 @@ def test_a_default_non_integer_order_below_one_is_refused_like_a_given_one():
     with pytest.raises(ValueError, match="non-integer order must be at least 1"):
         st.solve_species_transport(strip(0.01, 0.002, 4, 1), species=species(*names), reactions=[given],
                                    prescribed_concentration={"left": {n: 1.0 for n in names}})
+
+
+# ---- independent review, 2026-12-23, item 5: TR-BDF2 with SUPG and a velocity that varies in time --------------
+
+def test_tr_bdf2_with_supg_and_a_time_varying_velocity_is_second_order_and_closes():
+    """The SUPG weight (tau and the weighting velocity) is frozen at each step's start for both stages and the mass
+    matrix. Before, the mass matrix followed each stage's time: the review measured orders 1.87, 1.49, 0.98, 1.03,
+    and the step balance closed only to 7e-4; this case gave 2.18, 1.74, 0.76 and closures 1e-5. After the fix:
+    2.03, 1.98 (and 1.91 with one more level) and closures about 1e-14. Gates fixed after that measurement (post
+    hoc): both orders >= 1.85, closures <= 1e-10."""
+    mesh = strip(0.01, 0.002, 40, 8)
+
+    def velocity(x, y, t):
+        return np.stack([1e-3 * (1 + 0.5 * np.sin(2 * np.pi * t)) * np.ones_like(x), 0 * x], axis=-1)
+    kwargs = dict(species=[st.DilutedSpecies(name="A", diffusion_coefficient=1e-8)],
+                  reactions=[st.MassActionReaction(stoichiometry={"A": -1}, forward_rate_constant=0.5)],
+                  advection_velocity=velocity, prescribed_concentration={"left": {"A": 1.0}},
+                  initial_concentration={"A": lambda p: np.exp(-p[:, 0] / 0.005)}, stabilization="supg",
+                  time_stepping="fixed")
+    finals = []
+    for n in (8, 16, 32, 64):
+        result = st.solve_species_transport(mesh, time=np.linspace(0.0, 1.0, n + 1), **kwargs)
+        finals.append(result.states[-1].concentration["A"])
+        b = result.balance["A"]
+        assert abs(b["closure"]) <= 1e-10 * abs(b["production"]), (n, b["closure"])
+    d = [np.max(np.abs(finals[i] - finals[i + 1])) for i in range(3)]
+    orders = [np.log2(d[0] / d[1]), np.log2(d[1] / d[2])]
+    assert min(orders) >= 1.85, orders
