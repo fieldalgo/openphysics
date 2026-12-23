@@ -601,7 +601,8 @@ def test_v13_the_non_boussinesq_warning_says_the_density_stays_constant_with_law
     _m, constant, _s = vcases.cavity(8, 1e4, 0.6, viscosity=mu0, conductivity=mu0 * vcases.CP / vcases.PR,
                                      length_law=vcases.benchmark_law())
     plain = [w for w in constant.warnings if w.startswith("non-Boussinesq")]
-    assert len(plain) == 1 and "still constant" not in plain[0] and plain[0].endswith("then lose accuracy")
+    assert len(plain) == 1 and "still constant" not in plain[0]
+    assert plain[0].endswith("models the variable density (an ideal gas in enclosed fluid parts, steady)")
 
 
 # ------------------------------------------------------------------------------------------------- V14 reported

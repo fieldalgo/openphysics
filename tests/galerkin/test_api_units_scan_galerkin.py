@@ -1922,6 +1922,19 @@ def _buoyant_flow():
                                     heat_source_density=1.0, body_force_density=(0.0, 0.0))
 
 
+def _low_mach_buoyant_flow():
+    import buoyant_flow_cases
+    from galerkin.low_mach_buoyant_flow import solve_low_mach_buoyant_flow
+    mesh = buoyant_flow_cases.square(4, width=0.01, height=0.01)    # an enclosed part, corners split
+    return solve_low_mach_buoyant_flow, dict(
+        mesh=mesh, fluid_regions="fluid", dynamic_viscosity=1.8e-5, thermal_conductivity=0.026,
+        specific_heat_capacity=1004.5, specific_gas_constant=287.0, reference_temperature=300.0,
+        gravitational_acceleration=(0.0, -9.81), fill_absolute_pressure=101325.0, fill_temperature=300.0,
+        prescribed_velocity={t: (0.0, 0.0) for t in ("left", "right", "bottom", "top")},
+        prescribed_temperature={"left": 310.0}, inward_heat_flux={"right": 1.0}, convection={"top": (1.0, 290.0)},
+        heat_source_density=1.0, body_force_density=(0.0, 0.0))
+
+
 def _transient_buoyant_flow():
     import numpy as np
     from galerkin.transient_buoyant_flow import solve_transient_buoyant_flow
@@ -3303,6 +3316,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.conjugate_heat:solve_conjugate_heat": _conjugate_heat,
                 # 2D buoyant flow (2026-12-22)
                 "galerkin.buoyant_flow:solve_buoyant_flow": _buoyant_flow,
+                # 2D low-Mach buoyant flow (2026-12-23)
+                "galerkin.low_mach_buoyant_flow:solve_low_mach_buoyant_flow": _low_mach_buoyant_flow,
                 # temperature laws of the 2D buoyant flow (2026-12-23)
                 "galerkin.property_laws:SutherlandLaw": _sutherland_law,
                 "galerkin.property_laws:SutherlandLaw.values": lambda: _sutherland_law_method("values"),

@@ -84,6 +84,7 @@
     {"module": "galerkin.transient_navier_stokes", "class": "TransientNavierStokesResult", "reason": "returned by solve_transient_navier_stokes"},
     {"module": "galerkin.conjugate_heat", "class": "ConjugateHeatResult", "reason": "returned by solve_conjugate_heat"},
     {"module": "galerkin.buoyant_flow", "class": "BuoyantFlowResult", "reason": "returned by solve_buoyant_flow"},
+    {"module": "galerkin.low_mach_buoyant_flow", "class": "LowMachBuoyantFlowResult", "reason": "returned by solve_low_mach_buoyant_flow"},
     {"module": "galerkin.transient_buoyant_flow", "class": "TransientBuoyantFlowResult", "reason": "returned by solve_transient_buoyant_flow"},
     {"module": "galerkin.porous_flow", "class": "DarcyResult", "reason": "returned by solve_darcy"},
     {"module": "galerkin.porous_flow", "class": "TransientDarcyResult", "reason": "returned by solve_transient_darcy"},
