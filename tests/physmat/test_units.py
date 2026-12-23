@@ -913,9 +913,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-NODE-ON-MEMBER of simcase's frame documents, a node on a member it does not join (76 until then), and
     # E-PATH-STOPPED and W-P1-LOCKING of mechanics.finite_strain_plasticity3d (a stopped load path; linear tetrahedra
     # locking): 77 until then.
-    assert len(codes) == 79
+    # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents (79 until then).
+    assert len(codes) == 80
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 20
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 21
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -2168,9 +2169,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("maximum_path_length").places == ("api", "result")
     assert units.quantity("optical_path_length").places == ("result",)
     # galerkin's 2D and axisymmetric eddy currents add applied_magnetic_flux_density (api, complex vector): 589 and
-    # 771 until then.
+    # 771 until then. simcase's em.eddy_current2d documents read it.
     applied = units.quantity("applied_magnetic_flux_density")
-    assert (applied.unit, applied.places, applied.rank, applied.complex) == ("T", ("api",), ("vector",), True)
+    assert (applied.unit, applied.places, applied.rank, applied.complex) == ("T", ("document", "api"), ("vector",), True)
     # galerkin.core_loss adds core_loss_density, hysteresis_loss_density and excess_loss_density (api, result; reference_
     # role), classical_loss_density and periodicity_gap (results), frequency_exponent and flux_density_exponent (api) and
     # the reference_ role of magnetic_flux_density: 590 and 772 until then.

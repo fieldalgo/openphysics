@@ -76,6 +76,7 @@
 - [2D 정전기 문서(`em.electrostatics2d`)](../packages/simcase/em_electrostatics2d.md)
 - [2D 정자기 문서(`em.magnetostatics2d`)](../packages/simcase/em_magnetostatics2d.md)
 - [2D 과도 와전류(`em.transient_eddy2d`)](../packages/simcase/em_transient_eddy2d.md)
+- [주파수에서의 2D 와전류(`em.eddy_current2d`)](../packages/simcase/em_eddy_current2d.md)
 - [2D 회전기(`em.rotating_machine2d`, `em.rotating_machine_static2d`)](../packages/simcase/em_rotating_machine2d.md)
 - [3D 정전기 문서(`em.electrostatics3d`)](../packages/simcase/em_electrostatics3d.md)
 - [3D 정자기·와전류 문서(`em.magnetostatics3d`, `em.eddy_current3d`)](../packages/simcase/em_magnetic3d.md)

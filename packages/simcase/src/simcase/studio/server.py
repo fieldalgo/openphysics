@@ -657,7 +657,7 @@ def _headless_thermal_type(doc):
                  if isinstance(p, dict) and p.get("type") in ("thermal.steady2d", "thermal.transient2d",
                                     "electric.steady2d", "joule.steady2d", "joule.temperature2d",
                                     "mechanics.elasticity2d", "mechanics.thermoelastic2d",
-                                    "em.eddy_current_axisymmetric", "em.tm0_axisymmetric",
+                                    "em.eddy_current_axisymmetric", "em.tm0_axisymmetric", "em.eddy_current2d",
                                     "flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d",
                                     "mechanics.finite_strain_plasticity3d")), None)
 
