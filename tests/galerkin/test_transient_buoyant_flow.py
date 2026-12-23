@@ -157,6 +157,7 @@ def test_t1c_double_glazing_from_rest_reaches_the_steady_parts_solution():
 
 # ------------------------------------------------------------------------------------------------- T2
 
+@pytest.mark.slow  # 1.6 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_t2_the_steady_solution_stays():
     _m, steady = cases.cavity(16, 1e4)
     mesh = steady.mesh
@@ -221,6 +222,7 @@ def _t3b_ii(layer, stabilization, sizes=(8, 16, 32, 64)):
     return rows, np.log2(rows[:-1] / rows[1:])
 
 
+@pytest.mark.slow  # 7.1-7.5 s each here: the default tests took 97 s, the budget is about 45 s (post hoc)
 @pytest.mark.parametrize("layer", [None, 0.25])
 def test_t3b_ii_second_order_in_time(layer):
     for stabilization in ("none", "supg"):
@@ -470,6 +472,7 @@ def _always_backward_euler(levels_u, levels_t, dt):
 _SCHEME = tbf._scheme
 
 
+@pytest.mark.slow  # 3.4 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_injection_c_backward_euler_in_every_step_is_caught_by_t3a_and_t3b(monkeypatch):
     monkeypatch.setattr(tbf, "_scheme", _always_backward_euler)
     rows, orders = _t3b_ii(None, "none", sizes=(32, 64))     # the judged pair
@@ -514,6 +517,7 @@ def test_injection_e_supg_without_the_time_derivative_is_caught_by_t3b(monkeypat
     assert error > 1e-9
 
 
+@pytest.mark.slow  # 1.6 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_injection_f_no_mass_in_the_temperature_jacobian_is_caught_by_t5(monkeypatch):
     import scipy.sparse as sp
     original = tbf._TransientCoupled.residual
@@ -626,6 +630,7 @@ def _bdf2_factor(rate, dt):
     return (2.0 + np.sqrt(4.0 - 2.0 * a)) / (2.0 * a)
 
 
+@pytest.mark.slow  # 1.8 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_kelvin_a_heating_from_every_wall_reaches_the_wall_temperature():
     # every wall 310 K from 300 K raised at step 14 (residual stuck at 1.57e-10): the heat rows were scaled by
     # |T - 310 K| while their rounding is eps 310 K. The slowest conduction mode decays at 2 alpha pi^2 / L^2 =
@@ -639,6 +644,7 @@ def test_kelvin_a_heating_from_every_wall_reaches_the_wall_temperature():
     assert deviation <= 1e-12 and speed <= 1e-15
 
 
+@pytest.mark.slow  # 2.4 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_kelvin_b_heating_from_one_wall_decays_at_the_conduction_rate():
     # the left wall at 310 K, the others insulated, from 300 K, raised at step 79 (dt 1 s; step 39 at dt 2 s). The slowest mode,
     # sin(pi x / 2L), decays at alpha (pi / 2L)^2 = 0.134 /s, by the factor _bdf2_factor per BDF2 step of 2 s; the
@@ -675,6 +681,7 @@ def _quench_velocity(x, y):
     return 1e-3 * np.stack([np.sin(s * x) ** 2 * np.sin(2 * s * y), -np.sin(2 * s * x) * np.sin(s * y) ** 2], axis=-1)
 
 
+@pytest.mark.slow  # 2.3 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_kelvin_d_a_quench_without_buoyancy_decays_to_rounding():
     # beta = 0: a divergence-free 1 mm/s roll decays with nothing to drive it, while 10 K conducts across. Before the
     # floors, and with the heat floor alone, it stalled at step 67 (65 on 8 x 8, at 5e-31 m/s): the momentum and
@@ -688,6 +695,7 @@ def test_kelvin_d_a_quench_without_buoyancy_decays_to_rounding():
     assert speeds[-1] <= 1e-25 and np.max(speeds[40:]) <= 1e-15
 
 
+@pytest.mark.slow  # 1.4 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_kelvin_e_a_late_ramp_after_equilibrium_responds_as_at_zero_kelvin():
     # the left wall at 310 K, the others insulated, isothermal at 310 K for 10 s, then the left wall rises by 1e-3 K
     # over 10 s. At 310 K this raised at the first step; now it runs, and T - 310 K and u agree with the same case at
@@ -783,6 +791,7 @@ def _page_example(path):
     return re.search(r"```python\n(.*?)```", text, re.S).group(1)
 
 
+@pytest.mark.slow  # 2.6 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_the_first_example_of_the_page_runs_as_printed():
     # the page's example was a 1 m air cavity at 10 K (Ra about 1e9) on a mesh it did not define; on 16 x 16 it
     # raised at step 5. It is now a 20 mm cavity (Ra 8.0e3) with its mesh; it runs here exactly as printed, and the
@@ -1133,6 +1142,7 @@ def _liquid_between_slabs(gravity, beta, steps=8):
         gravitational_acceleration=(0.0, -gravity), prescribed_temperature={"left": 310.0, "right": 300.0})
 
 
+@pytest.mark.slow  # 3.7 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_kelvin_l_a_fluid_that_nothing_drives_converges_at_rest():
     # g = 0, or beta = 0: the liquid stays at rest, its momentum and continuity rows have zero terms, and the run had
     # no velocity scale to floor them with. From step 6 a coupled solve left 1e-34 m/s there, which was measured

@@ -222,14 +222,14 @@ implementation (2026-12-23, with an amendment the same day). The square cases us
 | T7 | 20 steps of T3a's case (dt T/16) against 10 steps and 10 more from that result | every field and series within 1e-12 relative | 0 (bit for bit) |
 | T8 | scikit-fem 12.0.2, same discretization, written and stored before this engine computed it: the cavity Ra 1e4, 16 × 16, from rest, dt 0.01, 20 steps | u, p (mean-free), T at steps 10 and 20 within 1e-9 of the range | ≤ 1.9e-14 at step 10, ≤ 8.8e-13 at step 20 |
 | T9–T12 | the 8:1 cavity (below) | see below | not run (see the study) |
-| T13 | cost | the additions to the default suite ≤ 60 s in total, each default test ≤ 30 s, longer ones `slow` | 41–50 s of pytest wall time for the default tests of this page and T8 together, over two runs on a shared machine with T7 and injection (h) slow (with them 52–61 s under the same load, so they moved: post hoc; earlier, 47 s over two runs on a shared machine, the same tests before the Kelvin-level, heat-balance, jump and input checks took 31 s there at the same time, 33 s on a quiet machine; 54–62 s with T1a in the default suite); slow: T7 and injection (h) 12 s, the jump's order 8 s, T1a and T4 on it 27 s, T1b 2.8 (Ra 1e3), 2.6 (1e5), 10.3 (1e6) and 3.7 min (SUPG), T1c 18 s, T3a 40–52 s, injection (k) 18 s |
+| T13 | cost | the additions to the default suite ≤ 60 s in total, each default test ≤ 30 s, longer ones `slow` | 41–50 s of pytest wall time for the default tests of this page and T8 together, over two runs on a shared machine with T7 and injection (h) slow (with them 52–61 s under the same load, so they moved: post hoc; earlier, 47 s over two runs on a shared machine, the same tests before the Kelvin-level, heat-balance, jump and input checks took 31 s there at the same time, 33 s on a quiet machine; 54–62 s with T1a in the default suite); slow: T7 and injection (h) 12 s, the jump's order 8 s, T1a and T4 on it 27 s, T1b 2.8 (Ra 1e3), 2.6 (1e5), 10.3 (1e6) and 3.7 min (SUPG), T1c 18 s, T3a 40–52 s, injection (k) 18 s. Since a review (2026-12-23): with the simcase page's default tests the piece took 97 s here (107 s on the reviewer's machine) against a budget of about 45 s, so these moved to `slow` too (post hoc): T2 1.6 s, T3b(ii) 7.1 and 7.5 s, T8 6.3 s, injections (c) 3.4 s and (f) 1.6 s, the Kelvin-level (a) 1.8 s, (b) 2.4 s, (d) 2.3 s, (e) 1.4 s and (l) 3.7 s, and the page's example 2.6 s; the default tests of this page and the simcase page now take 39 s together, single-thread (20 s and 21 s alone) |
 
 T3a takes about 40 s (four runs, 240 steps), more than the 30 s a default test may take (T13), so it is `slow`
 (placement chosen after measuring; the registration listed it as default). Its order is measured as registered.
 
 T1a and T4 on T1a are `slow` too, for the same reason and chosen after measuring: T1a's run is 23–28 s, and with
-it the default tests took 54–62 s against T13's 60 s. T4 stays in the default suite on T3b(i), and T2 checks the
-fixed point there. Both run on main as registered, with the same thresholds.
+it the default tests took 54–62 s against T13's 60 s. T4 stays in the default suite on T3b(i), and T2 (slow since the review, below) checks
+the fixed point there. Both run on main as registered, with the same thresholds.
 
 T5's order uses the residuals above 1e-15; with the tolerance at 1e-14 the step's last residual is at the
 rounding floor and its ratio says nothing.
