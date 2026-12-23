@@ -53,7 +53,8 @@ def _spread(a, b):
 
 
 def _mass_misfit(result):
-    return max(abs(m / f - 1) for m, f in zip(result.mass, result.fill_mass) if f is not None)
+    """The largest |mass / fill mass - 1| over the parts with a mass row (nan with none: every P_k given)."""
+    return max((abs(m / f - 1) for m, f in zip(result.mass, result.fill_mass) if f is not None), default=float("nan"))
 
 
 def _air_viscosity_table():
