@@ -189,6 +189,8 @@ Fault injections on the final sources:
 
 ## Limits
 
+- `solve_st_venant_kirchhoff_2d` refuses a mesh with a separate part of which no edge is held: it could be anywhere. The dynamic solver takes
+  one, which then moves freely.
 - The coupling is steady only. The solid has dynamics and the flow can run on a moving mesh
   ([moving-mesh flow](ale_navier_stokes.md)), but the transient coupling, with the oscillating benchmarks FSI2 and
   FSI3, is a later stage.

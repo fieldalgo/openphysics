@@ -609,7 +609,7 @@ def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_dis
         if not callable(value):
             refuse_live(value, name)
     solid = _Solid(mesh, youngs_modulus, poisson_ratio, body_force_density, traction, model)
-    fixed_map = _elasticity3d.constrained_dofs(mesh, prescribed_displacement)
+    fixed_map = _elasticity3d.held_dofs(mesh, prescribed_displacement)
     fixed = np.array(sorted(fixed_map), dtype=int)
     values = np.array([fixed_map[d] for d in fixed], dtype=float)
     targets = _load_factors(load_steps)
