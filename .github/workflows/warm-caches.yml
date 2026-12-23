@@ -26,6 +26,10 @@ concurrency:
   queue: single
   cancel-in-progress: false
 
+# See validate.yml: downloads are tried ten more times.
+env:
+  PIP_RETRIES: "10"
+
 jobs:
   cad-worker:
     runs-on: ubuntu-24.04

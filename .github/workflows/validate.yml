@@ -28,6 +28,12 @@ concurrency:
   queue: single
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# A failed download is tried ten more times, after 0.5 s and then twice as long each time, about four minutes in
+# all; pip's own five gave up after eight seconds of 502 answers from the PyTorch server (run 51260840990). Only
+# requests are repeated: a package that cannot be fetched in the end still fails the job.
+env:
+  PIP_RETRIES: "10"
+
 jobs:
   cad-worker:
     # The optional Studio CAD worker (openphysics-cad-worker) that tests/simcase/test_studio_cad_heat.py,

@@ -22,6 +22,10 @@ on:
 permissions:
   contents: read
 
+# See validate.yml: downloads are tried ten more times.
+env:
+  PIP_RETRIES: "10"
+
 jobs:
   meshloom-v26-wheel:
     # V26 of the 3D plan in full (docs/packages/meshine/validation3d.md): C1-C9 at h = 0.1,
