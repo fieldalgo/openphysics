@@ -5,7 +5,8 @@
 The given field is not changed by the currents. Taylor-Hood velocity and pressure on tetrahedra are solved
 together with the current, which is linear in each tetrahedron, exactly divergence free in it and continuous across
 the faces, by one direct solve per step: small meshes only, so Hartmann numbers of some tens.
-Not covered: thin conducting walls (only the fully developed ``galerkin.mhd_duct`` has them), heat, turbulence, time.
+Walls insulate, conduct along themselves (thin walls) or are perfect conductors.
+Not covered: meshed solid walls (only the fully developed ``galerkin.mhd_duct`` has them), heat, turbulence, time.
 Equations, limits and measured errors: docs/packages/galerkin/mhd.md. 2D: ``galerkin.mhd``.
 
 SI units, NumPy values only.
@@ -18,15 +19,15 @@ import numpy as np
 from . import _navier_stokes3d_common as _flow
 from . import _stokes3d_adapter as _adapter
 from . import _stokes3d_common as _stokes
-from ._mhd_common import (FlowSystem, MhdConvergenceError, PotentialTrace, face_table, power_imbalance, read_electrodes,
-                          solve_coupled)
+from ._mhd_common import (FlowSystem, MhdConvergenceError, MhdWallWarning, PotentialTrace, face_table,
+                          power_imbalance, read_electrodes, read_walls, solve_coupled, wall_scale, warn_walls)
 from ._mhd_layers import MhdLayerWarning, count_layers, warn_layers
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .core.checks import readonly_copy, real_array, refuse_live
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["MhdConvergenceError", "MhdFlow3DResult", "MhdLayerWarning", "solve_mhd_flow_3d"]
+__all__ = ["MhdConvergenceError", "MhdFlow3DResult", "MhdLayerWarning", "MhdWallWarning", "solve_mhd_flow_3d"]
 
 MAX_UNKNOWNS = 100_000
 #: the rule of the coupling terms (degree 7): exact for a field that is linear in space
@@ -41,11 +42,13 @@ class MhdFlow3DResult(ResultSurface):
     ``current_density`` (T, 3) A/m^2 and ``electric_potential`` (T,) V are means in each tetrahedron; the potential has
     mean zero over the body when none is prescribed. ``reaction_current`` {electrode: A} is positive into the fluid.
     ``volumetric_flow_rate`` {tag: m^3/s} is positive outward and ``wall_shear_stress`` {tag: (F_tag, 3) Pa}, as in
-    ``galerkin.stokes3d``. ``charge_imbalance`` is the largest net current of a tetrahedron over sigma max|u| max|B|
-    times the largest face, and ``power_imbalance`` the gap in the balance of boundary work, supplied electric power,
-    viscous and Joule power and convected kinetic energy over the largest of them. ``newton_residuals`` has every step,
-    Picard first. ``hartmann_layer_cells`` and ``side_layer_cells`` {tag: cells across the layer} as in
-    ``galerkin.mhd_duct``.
+    ``galerkin.stokes3d``. ``wall_sheet_current_density`` {tag: (F_tag, 3) A/m} is the mean
+    current vector along each face of a thin wall, in the order of the tag's faces, and ``wall_joule_power`` the walls'
+    share, not part of ``joule_power``. ``charge_imbalance`` is the largest net current of a tetrahedron over sigma
+    max|u| max|B| times the largest face, and ``power_imbalance`` the gap in the balance of boundary work, supplied
+    electric power, viscous and Joule power and convected kinetic energy over the largest of them.
+    ``newton_residuals`` has every step, Picard first. ``hartmann_layer_cells`` and ``side_layer_cells`` {tag: cells
+    across the layer} as in ``galerkin.mhd_duct``.
     """
 
     mesh: QuadraticMesh3D
@@ -59,6 +62,8 @@ class MhdFlow3DResult(ResultSurface):
     wall_shear_stress: dict
     viscous_dissipation: float
     joule_power: float
+    wall_sheet_current_density: dict
+    wall_joule_power: float
     inward_electric_power: float
     charge_imbalance: float
     power_imbalance: float
@@ -72,7 +77,8 @@ class MhdFlow3DResult(ResultSurface):
     UNITS = MappingProxyType({
         "velocity": "m/s", "pressure": "Pa", "current_density": "A/m^2", "electric_potential": "V",
         "reaction_current": "A", "volumetric_flow_rate": "m^3/s", "wall_shear_stress": "Pa", "viscous_dissipation": "W",
-        "joule_power": "W", "inward_electric_power": "W", "iteration_count": "1"})
+        "joule_power": "W", "wall_sheet_current_density": "A/m", "wall_joule_power": "W",
+        "inward_electric_power": "W", "iteration_count": "1"})
 
 
 def _field(value, points):
@@ -104,16 +110,31 @@ def _layers(mesh, faces, setup, field, conductivity):
     cross = np.cross(corners[:, 1]-corners[:, 0], corners[:, 2]-corners[:, 0])
     size = np.linalg.norm(cross, axis=1)
     return count_layers(linear.nodes, np.asarray(linear.tets), [names.get(key, "(untagged)") for key in keys],
-                        triangles, cross/size[:, None], owner, _field(field, corners.mean(axis=1)), 
+                        triangles, cross/size[:, None], owner, _field(field, corners.mean(axis=1)),
                         problem.viscosity[owner], conductivity[owner])
+
+
+def _sheets(linear, electric, trace, conductance):
+    """{tag: (F, 3) A/m} the sheet current of every thin wall face in the order of the mesh's tag."""
+    current = electric.wall_currents(trace)
+    walls = {} if electric.surface is None else {wall.tag: wall for wall in electric.surface.walls}
+    out = {}
+    for tag in conductance or {}:
+        faces = np.sort(np.asarray(linear.tagged_faces[tag]).reshape(-1, 3), axis=1).tolist()
+        out[tag] = np.zeros((len(faces), 3))
+        if tag in walls:
+            place = {tuple(v): k for k, v in enumerate(electric.faces.vertices[walls[tag].faces].tolist())}
+            out[tag] = current[tag][[place[tuple(f)] for f in faces]]
+    return {tag: readonly_copy(value) for tag, value in out.items()}
 
 
 def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, magnetic_flux_density,
            prescribed_velocity, traction, body_force_density, prescribed_electric_potential, floating_electrodes,
-           initial_velocity, impressed_field=None):
+           initial_velocity, wall_sheet_conductance=None, impressed_field=None, wall_source=None):
     """(mesh, setup, flow, electric, field, layers, solution) for ``solve_mhd_flow_3d`` and the tests.
 
-    ``impressed_field``, a callback of (n, 3) points, is a source in Ohm's law in V/m, for the tests.
+    ``impressed_field``, a callback of (n, 3) points, is a source in Ohm's law in V/m, and
+    ``wall_source``(tag, points (n, 3)) -> (n,) A/m^2 a current into the thin walls, for the tests.
     """
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
                         ("electrical_conductivity", electrical_conductivity),
@@ -154,6 +175,8 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
         return np.array(found)
 
     electrodes = read_electrodes(prescribed_electric_potential, floating_electrodes, faces_of)
+    walls = read_walls(wall_sheet_conductance, electrodes, faces_of,
+                       wall_scale(linear.nodes, linear.tets, conductivity))
     points = np.einsum("qk,tkd->tqd", POINTS, linear.nodes[linear.tets])
     field = _field(magnetic_flux_density, points)
     conducting = np.any(conductivity > 0)
@@ -169,14 +192,16 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
     electric = PotentialTrace(linear.nodes, np.asarray(linear.tets), problem.gradients, problem.volumes, faces,
                               conductivity=conductivity if conducting else np.ones(linear.num_tets), cross=cross,
                               basis=basis, barycentric=POINTS, weights=6*problem.volumes[:, None]*WEIGHTS, dofs=dofs,
-                              size=3*mesh.num_nodes, electrodes=electrodes if conducting else [], source=source)
+                              size=3*mesh.num_nodes, electrodes=electrodes if conducting else [],
+                              walls=walls if conducting else [], source=source, wall_source=wall_source)
     layers = _layers(mesh, faces, setup, magnetic_flux_density, conductivity)
     warn_layers(layers, stacklevel=3)
+    warn_walls(electric, stacklevel=3)
     return mesh, setup, flow, electric, field, layers, solve_coupled(flow, electric, initial_velocity=initial_velocity)
 
 
 def solve_mhd_flow_3d(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, magnetic_flux_density,
-                      prescribed_velocity=None, traction=None, body_force_density=None,
+                      prescribed_velocity=None, traction=None, body_force_density=None, wall_sheet_conductance=None,
                       prescribed_electric_potential=None, floating_electrodes=(), initial_velocity=None
                       ) -> MhdFlow3DResult:
     """Solve the steady flow and the current on a Mesh3D (lifted to P2) or a QuadraticMesh3D in metres, in SI.
@@ -186,6 +211,9 @@ def solve_mhd_flow_3d(mesh, *, mass_density, dynamic_viscosity, electrical_condu
     electrical_conductivity: S/m, > 0, a scalar or an exact region table; or 0 everywhere, for no current.
     magnetic_flux_density: (Bx, By, Bz) in T, or a callback of (n, 3) points -> (n, 3). Its divergence and curl are not
         checked.
+    wall_sheet_conductance: {face tag: S}, wall conductivity times thickness of a thin conducting wall, which carries
+        current along itself, round an edge into the next one and into an electrode it touches; 0 insulates. For a very
+        good conductor use an electrode instead.
     prescribed_electric_potential: {face tag: V} of perfect conductors, a number or a callback of (n, 3) points.
     floating_electrodes: groups of face tags, each group one perfect conductor without net current. Every other exterior
         face insulates, inlets and outlets included.
@@ -193,26 +221,27 @@ def solve_mhd_flow_3d(mesh, *, mass_density, dynamic_viscosity, electrical_condu
 
     Raises MhdConvergenceError when Picard then Newton do not reach a normalized residual of 1e-12, TypeError for text
     and for JAX or PyTorch values, ValueError for other bad input and above 100,000 unknowns; ``MhdLayerWarning`` names
-    walls with too few cells.
+    walls with too few cells, ``MhdWallWarning`` one that joins electrodes and conducts too well for the arithmetic.
     """
     mesh, setup, flow, electric, field, layers, (u, p, trace, history) = _solve(
         mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity,
         electrical_conductivity=electrical_conductivity, magnetic_flux_density=magnetic_flux_density,
         prescribed_velocity=prescribed_velocity, traction=traction, body_force_density=body_force_density,
         prescribed_electric_potential=prescribed_electric_potential, floating_electrodes=floating_electrodes,
-        initial_velocity=initial_velocity)
+        initial_velocity=initial_velocity, wall_sheet_conductance=wall_sheet_conductance)
     volumes = setup.problem.volumes
     current, potential = electric.current(u, trace), electric.potential(u, trace)
     if not electric.grounded:
         potential = potential-float(volumes@potential)/float(volumes.sum())
     currents, supplied = electric.electrode_currents(current, trace)
-    joule = electric.joule(current)
+    joule, wall_joule = electric.joule(current), electric.wall_joule(trace)
     velocity, rates, shear, viscous = _stokes.summaries(setup.problem, mesh, u, p)
     speed = float(np.max(np.linalg.norm(velocity, axis=1)))
     return MhdFlow3DResult(
         mesh, readonly_copy(velocity), readonly_copy(mesh.edges), readonly_copy(p), readonly_copy(current.mean(axis=1)),
         readonly_copy(potential), MappingProxyType(currents), MappingProxyType(rates),
-        MappingProxyType({tag: readonly_copy(value) for tag, value in shear.items()}), viscous, joule, float(supplied),
-        electric.imbalance(current, speed*float(np.max(np.linalg.norm(field, axis=-1)))),
-        power_imbalance(flow, electric, u, p, trace, joule, supplied), MappingProxyType(layers.hartmann),
+        MappingProxyType({tag: readonly_copy(value) for tag, value in shear.items()}), viscous, joule,
+        MappingProxyType(_sheets(mesh.linear_mesh, electric, trace, wall_sheet_conductance)), wall_joule,
+        float(supplied), electric.imbalance(current, speed*float(np.max(np.linalg.norm(field, axis=-1)))),
+        power_imbalance(flow, electric, u, p, trace, joule+wall_joule, supplied), MappingProxyType(layers.hartmann),
         MappingProxyType(layers.side), tuple(history), len(history))
