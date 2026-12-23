@@ -315,7 +315,8 @@ cell mean and 135 MPa at the corners, 120 MPa by beam theory, without a word. Th
 - One `mesh.element_size` for the whole grid: `mesh.controls` and a feature's own `element_size` are refused (a lone `layers`
   feature keeps its own). `results.derived` is refused. A temperature-dependent conductivity table and an
   `orthotropic` material are refused.
-- Studio does not open these documents and `simcase.export` does not convert these layouts; both name the reason.
+- Studio takes `mechanics.elasticity3d` and `mechanics.modes3d` on hexahedra
+  ([how](studio_3d.md#on-hexahedra)), not `mechanics.thermoelastic3d`; `simcase.export` does not convert these layouts. Both name the reason.
 - `solve_elasticity3d` and its siblings take a given mesh of tetrahedra only.
 - Size, in displacement unknowns (3 × nodes): at most 520,000 in a static solve at order 1 and 310,000 at order 2; above 65,000 and 73,000 it is solved by iteration alone, and those are the bounds of `mechanics.modes3d` (`E-MESH-COUNT`, before the mesh is built). They are the largest points of a steel cube that kept the peak memory of a fresh process within 4,096 MiB, one thread: static 526,848 (2,751 MiB, 157 s) and 311,469 (3,772 MiB, 156 s), modes 65,856 (4,077 MiB, 229 s) and 73,167 (3,449 MiB, 200 s). The next points, 862,488, 397,953, 73,167 and 89,373, were over
 - Near a Poisson ratio of 0.5 and for very flat cells see the [limits of the elements](../galerkin/hexahedra.md#limits).
@@ -337,7 +338,7 @@ cell mean and 135 MPa at the corners, 120 MPa by beam theory, without a word. Th
 | D10 reactions against loads and moments; the same model in µm and m | 1e-9 | met |
 | D11–D13 refusals: shapes, orders, other types, free motions | code and path; free motions in the words of the tetrahedral run | met |
 | D14 the count before and after | equal | equal |
-| D15, D16 Studio refuses by name; no meshloom needed | as stated | met |
+| D15, D16 what Studio does not take it refuses by name; no meshloom needed | as stated | met |
 
 A box inside another has no exact solution here beyond D4: a via stack was compared with ten-node tetrahedra on finer and finer meshes
 only (largest displacement 9.07e-11 m at order 2 and 0.5 µm against 9.02e-11 m on tetrahedra at 0.6 µm, both still rising).

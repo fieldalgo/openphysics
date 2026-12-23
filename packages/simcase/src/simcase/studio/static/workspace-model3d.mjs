@@ -22,6 +22,7 @@ import {WAVE_RECORDS,waveRows,waveOf,isWaveRecord,runWords as waveRunWords} from
 import {EXPLICIT_RECORD,explicitRows,explicitOf,isExplicitRecord,runWords as explicitRunWords,costText as explicitCostText,studyRowOf as explicitStudyRow} from './workspace-model3d-explicit.mjs';   // X1
 import {TRANSIENT,transientRows,studyRow,windowNote,isTransient} from './workspace-model3d-transient.mjs';   // T1 (H1)
 import {extrudeFields,extrudeSummary,newExtrude,profileProblem,profileWords} from './workspace-model3d-extrude.mjs';
+import {recordKind,cellCount,cellWords} from './workspace-model3d-cells.mjs';
 // Slice C's mesh words (estimateText, meshBlocked) live in /model3d-assets/model3d-mesh-model.mjs;
 // the page passes them in (words), so this module keeps to the workspace assets and Node tests it.
 
@@ -358,7 +359,7 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checkin
   problem:!!meshOff&&(meshOff.feature_index===null||meshOff.feature_index===undefined)});
  const study=explicitOf(doc)?explicitStudyRow(doc):studyRow(doc);rows.push({key:'study',label:study.label,level:2,note:study.note,problem:false});   // T1: Steady or Time dependent
  rows.push({key:'results',label:'Results',level:2,note:runs.length?`${runs.length} ${runs.length===1?'run':'runs'}`:'no run yet',problem:false});
- runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,label:isExplicitRecord(r)?`Run ${i+1} · ${explicitRunWords(r)}`:isWaveRecord(r)?`Run ${i+1} · ${waveRunWords(r)}`:isNonlinearRecord(r)?(stoppedOf(r)?`Run ${i+1} · ${stoppedText(stoppedOf(r))}`:`Run ${i+1} · ${nonlinearRunWords(r)}`):r?.result===STRESS_RECORD||r?.result===ELASTIC_RECORD?`Run ${i+1} · Displacement (deformed) · von Mises stress`:r?.result===MODES_RECORD?`Run ${i+1} · ${SOLID_WORDS.en.run_modes}`:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));   // S1: a stress run's row
+ runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,label:isExplicitRecord(r)?`Run ${i+1} · ${explicitRunWords(r)}`:isWaveRecord(r)?`Run ${i+1} · ${waveRunWords(r)}`:isNonlinearRecord(r)?(stoppedOf(r)?`Run ${i+1} · ${stoppedText(stoppedOf(r))}`:`Run ${i+1} · ${nonlinearRunWords(r)}`):r?.result===STRESS_RECORD||recordKind(r?.result)===ELASTIC_RECORD?`Run ${i+1} · Displacement (deformed) · von Mises stress`:recordKind(r?.result)===MODES_RECORD?`Run ${i+1} · ${SOLID_WORDS.en.run_modes}`:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));   // S1: a stress run's row
  return rows;
 }
 
@@ -543,7 +544,7 @@ export const estimateChangeText=c=>c?` · changed from ${twoFigures(c.from)} at 
 export function meshRelation(va,vb){
  const a=va?.mesh,b=vb?.mesh;if(!a||!b)return 'unknown';
  if(typeof a.digest==='string'&&typeof b.digest==='string')return a.digest===b.digest?'same':'different';
- if(a.nodes!==b.nodes||a.tetrahedra!==b.tetrahedra)return 'different';
+ if(a.nodes!==b.nodes||cellCount(a)!==cellCount(b)||a.nodes_per_cell!==b.nodes_per_cell)return 'different';
  return a.key===b.key?'same':'unknown';
 }
 /** Q11: on Run N's page, the other kept runs whose mesh is different from this one's (meshRelation), with the
@@ -552,13 +553,14 @@ export function otherMeshText(records,i){
  const m=records[i]?.values?.mesh;if(!m)return '';
  const n=x=>Number(x).toLocaleString('en-US');
  const others=records.map((r,j)=>({j,mesh:r.values?.mesh,values:r.values})).filter(o=>o.j!==i&&o.mesh&&meshRelation(records[i].values,o.values)==='different');
- return others.map(o=>`Run ${o.j+1} has a different mesh: ${n(o.mesh.tetrahedra)} tetrahedra (this run ${n(m.tetrahedra)}).`).join(' ');
+ return others.map(o=>`Run ${o.j+1} has a different mesh: ${n(cellCount(o.mesh))} ${cellWords(o.mesh)} (this run ${n(cellCount(m))}${cellWords(m)===cellWords(o.mesh)?'':` ${cellWords(m)}`}).`).join(' ');
 }
 /** Q11: above Compare's table when the two runs' meshes are different (meshRelation): the heat-rate rows compare runs on different meshes. */
 export const rateMeshText=(a,b)=>{const n=x=>Number(x).toLocaleString('en-US');
- return `Different meshes (A: ${n(a.values.mesh.tetrahedra)} tetrahedra, B: ${n(b.values.mesh.tetrahedra)}): the heat-rate rows compare runs on different meshes.`;};
-/** Y2: Mesh 1's estimate line: "Estimate 75,000 tetrahedra · about 45 s". */
-export const studioEstimateText=e=>`Estimate ${twoFigures(e.tetrahedra)} tetrahedra · ${meshTimeText(e.seconds)}`;
+ return `Different meshes (A: ${n(cellCount(a.values.mesh))} ${cellWords(a.values.mesh)}, B: ${n(cellCount(b.values.mesh))}${cellWords(a.values.mesh)===cellWords(b.values.mesh)?'':` ${cellWords(b.values.mesh)}`}): the heat-rate rows compare runs on different meshes.`;};
+/** Y2: Mesh 1's estimate line: "Estimate 75,000 tetrahedra · about 45 s"; on hexahedra the count is exact:
+ * "200 hexahedra of 27 nodes · about 2 s". */
+export const studioEstimateText=e=>`${e.hexahedra===undefined?`Estimate ${twoFigures(e.tetrahedra)}`:thousands(e.hexahedra)} ${cellWords(e)} · ${meshTimeText(e.seconds)}`;
 /** Y2: the header's meshing step: "Meshing (expected about 45 s)". */
 export const meshingLabel=status=>`Meshing (expected ${meshTimeText(status.expected_s)})`;
 /** Y2: the header's mesh line while the mesh is refused (no stale Ready or Meshing). */
@@ -789,7 +791,7 @@ export function runReason({drafts=0,refused=null,check=null,running=false,doc=nu
 /** The index of the latest kept run whose document equals doc (key order aside), or -1. */
 export function keptRunFor(doc,records){
  const text=canonicalJson(doc);
- for(let i=records.length-1;i>=0;i--)if([RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,ELASTIC_RECORD,MODES_RECORD,...NONLINEAR_RECORDS,...WAVE_RECORDS,EXPLICIT_RECORD].includes(records[i].result)&&canonicalJson(records[i].document)===text)return i;
+ for(let i=records.length-1;i>=0;i--)if([RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,ELASTIC_RECORD,MODES_RECORD,...NONLINEAR_RECORDS,...WAVE_RECORDS,EXPLICIT_RECORD].includes(recordKind(records[i].result))&&canonicalJson(records[i].document)===text)return i;
  return -1;
 }
 export const noNeedText=i=>`No need to run: Run ${i+1} already has these results.`;
@@ -895,7 +897,7 @@ export function durationText(seconds){
 export function meshDoneText(view,status){
  const s=view.stats,n=x=>Number(x).toLocaleString('en-US');
  const how=status?.reused?' (the kept mesh of this geometry and mesh block)':` in ${durationText(status?.elapsed_s)}`;
- return `Meshed Component 1${how}: ${n(s.nodes)} nodes, ${n(s.tetrahedra)} tetrahedra, ${plural(s.regions,'region')}.`;
+ return `Meshed Component 1${how}: ${n(s.nodes)} nodes, ${n(cellCount(s))} ${cellWords(s)}, ${plural(s.regions,'region')}.`;
 }
 /** V7: the label over the Mesh 1 page's stats when they are no longer the document's mesh, or null. */
 export const keptMeshLabel=(view,check)=>!view||!check?.mesh?null:check.mesh.ok&&check.mesh.key===view.key?null:'Kept mesh (before the last change)';
@@ -986,11 +988,13 @@ export const hasLayers=doc=>!!component(doc)?.features?.some(f=>f.type==='layers
 export const runCutName=(i,cut,unit)=>`Cut (CSV) of Run ${i+1} at ${cut.axis} = ${cut.at} ${shownUnit(unit)}`;
 export const SECTION_CUT_NAME='Cut (CSV) of the section shown';
 // Q7: in plain words; why mesh-scale steps show goes under the line's Details (CUT_STEPS_HELP)
-export const cutSpanText=(cut,axis,at,unit)=>{const lo=cut.temperature_min.value,hi=cut.temperature_max.value,u=cut.temperature_min.unit||'K';
- return `Colours use this cut's range, ${sig6(lo)}–${sig6(hi)} ${u} (${String(Number((hi-lo).toPrecision(3)))} ${u}).`;};
+/** The unit of a cut's values after a number: " K", " Pa"; '' for a plain number. */
+export const cutUnit=cut=>{const unit=cut.temperature_min.unit??'K';return unit===''||unit==='1'?'':` ${unit}`;};
+export const cutSpanText=(cut,axis,at,unit)=>{const lo=cut.temperature_min.value,hi=cut.temperature_max.value;
+ return `Colours use this cut's range, ${sig6(lo)}–${sig6(hi)}${cutUnit(cut)} (${String(Number((hi-lo).toPrecision(3)))}${cutUnit(cut)}).`;};
 export const CUT_STEPS_SUMMARY='Why steps show';
 export const CUT_STEPS_HELP='The colours stretch the cut\'s own range, so the mesh-scale steps of the P1 field show; they halve or better when the element size halves.';
-export const cutLegend=(cut,unit)=>`Cut ${cut.axis} = ${cut.at} ${shownUnit(unit)}: ${sig6(cut.temperature_min.value)}–${sig6(cut.temperature_max.value)} ${cut.temperature_min.unit||'K'}`;
+export const cutLegend=(cut,unit)=>`Cut ${cut.axis} = ${cut.at} ${shownUnit(unit)}: ${sig6(cut.temperature_min.value)}–${sig6(cut.temperature_max.value)}${cutUnit(cut)}`;
 /** U5: a saved cut's file name, with the model and the plane: "via-in-a-layer-stack-3d-heat-cut-z-505um.csv"
  * (the unit as the document writes it, in ASCII). The CSV's columns stay in metres (F7). */
 export function cutFileName(model,axis,at,unit){
