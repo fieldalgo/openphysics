@@ -23,6 +23,7 @@ injected run's balance 5.15e-15 is not above the threshold 1e-11; the exact solu
 that form is not asserted.
 """
 import os
+from functools import lru_cache
 
 import numpy as np
 import pytest
@@ -83,6 +84,13 @@ def balance(name, n, preconditioner, monkeypatch, *, exact=False, inject=False):
     return float(result.relative_conservation_residual)
 
 
+@lru_cache(maxsize=None)
+def exact_balance(name, n):
+    """The balance of the exact solutions, which no preconditioner enters: one solve per row."""
+    with pytest.MonkeyPatch.context() as patch:
+        return balance(name, n, "diagonal", patch, exact=True)
+
+
 ROWS = [("Q1", 14), ("Q2r8", 14)]
 GATED = [("Q1", 18), ("Q1", 22), ("Q1", 26), ("Q2r4", 14), ("Q2r4", 18), ("Q2r8", 18), ("Q3", 16)]
 
@@ -91,12 +99,12 @@ GATED = [("Q1", 18), ("Q1", 22), ("Q1", 26), ("Q2r4", 14), ("Q2r4", 18), ("Q2r8"
 # The other registered rows are defined only with OPENPHYSICS_P2_G3PRIME_ALL=1 (never skipped).
 @pytest.mark.parametrize("name,n", ROWS + (GATED if ALL else []))
 def test_g3prime_the_iterated_balance_stays_at_the_exact_solutions(name, n, preconditioner, monkeypatch):
-    b_ex = balance(name, n, "diagonal", monkeypatch, exact=True)
+    b_ex = exact_balance(name, n)
     b_it = balance(name, n, preconditioner, monkeypatch)
     assert b_it <= max(FLOOR, FACTOR * b_ex), (b_it, b_ex)
 
 
 def test_g3prime_sees_the_injected_fault_in_q1(monkeypatch):
-    b_ex = balance("Q1", 14, "diagonal", monkeypatch, exact=True)
+    b_ex = exact_balance("Q1", 14)
     b_it = balance("Q1", 14, "amg", monkeypatch, inject=True)
     assert b_it > max(FLOOR, FACTOR * b_ex), (b_it, b_ex)
