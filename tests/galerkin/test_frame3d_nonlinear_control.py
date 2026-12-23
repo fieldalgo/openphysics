@@ -159,3 +159,51 @@ def test_the_toggle_stepped_across_its_snap_from_below_warns_or_raises(start, en
 def test_smooth_load_controlled_paths_do_not_warn(name, model, factors):
     outcome, jumps, r = load_controlled(model, factors)
     assert outcome == "silent" and r.warnings == (), r.warnings
+
+
+# ------------------------------------------------------------------------------------------- the arc-length default
+
+@pytest.mark.parametrize("per_member", [2, 7])
+def test_the_default_arc_length_does_not_depend_on_the_size_of_the_load(per_member):
+    """The toggle under q × c, c = 100, 1000 and 1e4, with the default start and step bounds: the same path in λ c.
+
+    The arc-length constraint has no load term, so with a start and bounds that do not depend on c every step is
+    the same up to the convergence test, whose scale ‖c q̂‖ + ‖f_int‖ does depend on c. With the same iteration
+    counts (asserted) the states then differ only within the residual tolerance, 1e-10 of that scale; 1e-9 of the
+    largest λ c and of the rise leaves a factor 10 over it (measured: at most 8e-15)."""
+    nodes, members, held, loads, apex, rise = cases.toggle(per_member, 0.02985)
+    runs = {}
+    for c in (100.0, 1000.0, 1e4):
+        r = solve_frame_3d_nonlinear(nodes, members, held=held, force={apex: (0.0, -c, 0.0)}, control="arc_length",
+                                     arc_length=dict(stop_displacement=(apex, "uy", -2.0 * rise)))
+        assert [p.kind for p in r.critical_points] == ["limit", "limit"], (c, r.critical_points)
+        assert r.warnings == ()
+        runs[c] = r
+    ref = runs[100.0]
+    for c, r in runs.items():
+        assert np.array_equal(r.iteration_count, ref.iteration_count), c
+        scale = float(np.max(np.abs(ref.load_factor))) * 100.0
+        assert np.max(np.abs(r.load_factor * c - ref.load_factor * 100.0)) <= 1e-9 * scale
+        assert np.max(np.abs(r.displacement - ref.displacement)) <= 1e-9 * rise
+        for p, q in zip(r.critical_points, ref.critical_points):
+            assert abs(p.load_factor * c - q.load_factor * 100.0) <= 1e-9 * scale
+
+
+@pytest.mark.parametrize("name, model, options, limits", [
+    ("the toggle, 2 elements per member, Δs from 1 to 2", cases.toggle(2, 0.02985),
+     dict(initial=1.0, maximum=2.0), (34.3028729, 31.4126393)),
+    ("the truss, Δs from 5", cases.two_bar_truss(), dict(initial=5.0), cases.TRUSS_LIMITS),
+])
+def test_a_long_arc_step_is_shortened_by_the_turn_of_the_path(name, model, options, limits):
+    """An arc length long enough to step over both limit points in one step: the turn limit repeats such a step
+    shorter, so both are found (the toggle's limits as found with the default steps)."""
+    nodes, members, held, loads = model[:4]
+    node = 2 if len(model) == 4 else model[4]
+    stop = -0.25 if len(model) == 4 else -2.0 * model[5]
+    r = solve_frame_3d_nonlinear(nodes, members, held=held, control="arc_length", **loads,
+                                 arc_length=dict(stop_displacement=(node, "uy", stop), **options))
+    found = [(p.kind, p.load_factor) for p in r.critical_points]
+    assert [k for k, _ in found] == ["limit", "limit"], found
+    for (_, lam), ref in zip(found, limits):
+        ref = ref[0] if isinstance(ref, tuple) else ref
+        assert lam == pytest.approx(ref, rel=1e-6)

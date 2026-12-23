@@ -318,17 +318,31 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
     whose increment makes the smallest angle with the previous converged increment is taken.
   - **Failure.** Complex roots, or no convergence, halve Δs, at most 10 times. Then the typed error is raised.
   - **Step size.** After a step Δs ← Δs √(desired_iterations / iterations), clipped to [minimum, maximum].
+  - **The turn of the path.** A converged step is repeated at half the arc length (down to `minimum`) when its
+    chord makes more than 0.25 rad with the path's tangent at either end, or when its load factor moved against
+    the sense of both tangents (an even number of limit points inside the step). The angles are taken in the
+    plane of (u, μ) with μ = λ ‖K₀⁻¹ q‖, a length, so they do not depend on the size of q; the tangent is
+    ±(K⁻¹ q, ‖K₀⁻¹ q‖), with the predictor's sign at the start and the sign that keeps its u part along the chord
+    at the end. A step that jumps over a limit point and the next one turns the path by about π and is caught.
+    *Post hoc:* 0.25 rad was chosen after measuring at most 0.21 on the registered gates' paths (G11 to G13 with
+    their explicit steps), which therefore run unchanged.
   - **Stop.** The path stops at `stop_load_factor`, at `stop_displacement` or after `max_steps`.
 - **The arc-length start value.** When `initial` is not given, the first step is
 
-  Δs₀ = min(0.1 ‖K₀⁻¹ q‖, 0.05 L_c),
+  Δs₀ = 0.01 D ‖v₀‖/‖v₀‖_∞, v₀ = K₀⁻¹ q (scaled),
 
-  with the scaled norm above. The first predictor then reaches λ = 0.1 if the response stays linear, and never
-  moves the structure by more than 5 % of a member length in that norm. `minimum` defaults to Δs₀/1000 and
-  `maximum` to 10 Δs₀. Δs₀ comes from a norm over all free unknowns, so the same physical step needs about √n
-  times as much on a mesh n times as fine. Give `initial` and `maximum` explicitly for a mesh study (the tests
-  scale them by √n). *Post hoc:* this default was chosen after a first trial on the two-bar truss, with a larger
-  start, jumped over both limit points in one step. No threshold changed.
+  with D the diagonal of the box around the nodes. The first predictor then moves the largest scaled unknown by
+  1 % of the frame's size. Δs₀ depends on the direction of q only, not on its size, and the ratio of the two norms
+  takes the number of unknowns out, so a finer mesh gets the same physical step. `minimum` defaults to Δs₀/1000
+  and `maximum` to 10 Δs₀; the turn limit above keeps a long step from jumping a limit point.
+  - **It replaces** the first default, Δs₀ = min(0.1 ‖K₀⁻¹ q‖, 0.05 L_c), which had been chosen post hoc after a
+    first trial on the two-bar truss. That default grew with the size of q: Williams' toggle with 2 elements per
+    member found both limit points (34.30 and 31.41) with a reference load of 100, and none, without a warning,
+    with 1000 or 1e4. There the cap 0.05 L_c set the start, and its tenfold `maximum`, 3.2, was eight times the
+    toggle's rise of 0.39.
+    With the new default and the turn limit the toggle's path in λ c is the same for c = 100, 1000 and 1e4 (to
+    8e-15) and both limits are found. *Post hoc:* the fraction 0.01 and the box diagonal are design choices made
+    after the review that found the dependence; no registered threshold uses the default.
 - **Convergence test** (with rounding floors).
   - **Force.** ‖r‖ ≤ `relative_tolerance` (‖q‖ + ‖f_int‖) + F, with rotational entries divided by L_c. q is the
     reference load, without λ, so the test does not vanish where the path crosses λ = 0. F = 64 eps Σ_e (EA/L0)_e
