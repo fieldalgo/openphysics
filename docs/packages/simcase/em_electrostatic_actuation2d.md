@@ -36,6 +36,9 @@ The summary starts with `stability`:
 | `usable_limit.reason` | `pull_in`: the voltage has its maximum there. `another_mode_before_the_voltage_maximum`: something else gives way first, usually surface ripples of a soft, thick layer |
 | `voltage_maximum` | the largest voltage on the curve. **It is not a safe limit unless `reason` is `pull_in`**; only then is it also given as `pull_in_electric_potential` |
 | `usable_limit_over_voltage_maximum`, `stable_up_to_the_voltage_maximum` | how far the two are apart |
+| `limited_by` | the engine's finer reason: `pull_in`, `resolved_motions` or `short_waves` |
+| `limit_of_all_mesh_motions` | the limit when single-element motions count too, and its ratio to `usable_limit`: how wrong this mesh is for short ripples |
+| `surface_edges_near_corners`, `ripples_note` | what the ripple limit leaves out: points near corners; no independent reference for nonuniform states |
 | `curve_end` | where the search ended. When no limit was found up to there, `usable_limit` is null, never a large number |
 | `located_within_travel`, `mesh_error`, `gap_element_layers`, `mesh_note` | how far the limit is known, see below |
 
@@ -54,10 +57,10 @@ A run with such voltages still succeeds, because the limit is the answer. `--str
 - **Finding it on the curve: 1e-6 of the gap** (`located_within_travel`). This says nothing about the mesh.
 - **The mesh: not known to the run.** On the beam h/L = 1/20 with two elements through its thickness, the limit is 0.11 %
   above that of a much finer mesh. Compare two meshes.
-- **Ripples depend on the mesh more.** For a layer as thick as the gap, the limit is 0.8715 of the voltage maximum.
-  Meshes gave 0.839 to 0.904, so it can be too high, **on the unsafe side**, or too low. With fewer than 8
-  element layers across the gap the summary says so (`mesh_note`), also when no ripples were found: a coarse mesh can be
-  the reason. Eight layers are no guarantee and refining may not help, see D4.
+- **Ripples** shorter than the mesh resolves are judged point by point, not by the mesh. For a layer as thick as the gap the limit
+  is 0.8715 of the voltage maximum on every mesh tried. The limit of all motions of the mesh, given next to it, was 0.822 to 0.904.
+  With fewer than 8 element layers across the gap the summary still says that a coarse mesh can put the limit too high, **on
+  the unsafe side** (`mesh_note`), also when no ripples were found.
 - **Near the limit everything is amplified.** `travel_sensitivity` is the relative change of the displacement per relative
   change of the voltage: 2 at small voltages, 2.2 at half the pull-in voltage of a column, 26 at 0.999 of it. Errors of the
   mesh, the gap and the material grow likewise. Above 10 the run warns, `W-ACTUATION-NEAR-LIMIT`.
@@ -97,7 +100,7 @@ Registered before the code, except that D3's error had been seen in a probe; `te
 | D1, a run against a direct engine call with the test's own arguments | bit for bit | equal | met |
 | D2, elastic column: displacement, force, charge and limit against its scalar equation | 1e-9 | within 1e-9 | met |
 | D3, beam h/L = 1/20, two elements through the thickness, limit against the engine's finest graded mesh | 0.2 % | +0.11 % | met |
-| D4, layer with g = H, 4 g wide, 8 or more element layers: usable limit over voltage maximum | 0.872 ± 0.01 | 0.851 with 8 layers (1099 nodes) | **registered, not met** |
+| D4, layer with g = H, 4 g wide, 8 or more element layers: usable limit over voltage maximum | 0.872 ± 0.01 | 0.8715 with 8 layers (1099 nodes); first 0.851 | met since the ripple limit was changed; missed before |
 | D5, voltages below the limit, between it and the maximum, above both | stable; null; null | as registered | met |
 | D6, `travel_sensitivity` against the column's derivative at 0.5 and 0.999 of pull-in | 1 %; the second warns | 2.1781 (2.1781); 26.270 (26.276) | met |
 | D7, no limit up to the end of the curve | null, with the reason | as registered | met |
@@ -107,13 +110,9 @@ Registered before the code, except that D3's error had been seen in a probe; `te
 | D11, seven injected faults | each caught | each caught | met |
 | D12, the note on coarse meshes, also without ripples | below 8 layers, not above | as registered | met |
 
-**D4.** The run reports the right reason, but the number is 2.4 % too low. On layers 2 g wide, 4, 8, 8 and 15 element layers gave
-0.873, 0.873, 0.848 and 0.872. The cause is the mesh, not the width (found after the result). Solved per wavelength without a mesh,
-the limit is 0.8715 for every width from 0.5 g to 8 g, because all wavelengths below about 0.8 g give way at the same voltage.
-The critical motion on a mesh is therefore as short as its elements, where the electric field is not resolved. The discrete field
-energy is never below the exact one and equals it in the uniform state, so this error can only lower the limit. On the mesh of
-D4, the surface motions with wavelengths of two or more surface edges alone give 0.872. Splitting every triangle in four does not
-help: 0.848 became 0.839. The displacement's error can only raise the limit: 0.90 with 2 layers of a regular mesh. Next: a limit
-that does not rest on element-size motions.
+**D4.** The first version missed it: 0.851. The criterion was not changed; the cause was. The limit then counted all motions of the
+mesh, and the critical ones are as short as its elements, where the electric field is not resolved. The layer's width was not the
+reason: without a mesh the limit is 0.8715 for every width from 0.5 g to 8 g. The engine now judges those short waves point by
+point, see [the ripple limit](../galerkin/electrostatic_actuation.md#the-ripple-limit).
 
 Not verified: Studio, VTU export, installed wheels, macOS and Windows.
