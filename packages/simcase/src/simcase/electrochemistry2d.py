@@ -564,13 +564,16 @@ def _next_step(_kwargs=None) -> str:
 
 
 #: the words of a refusal whose first step stopped twice: from the initial state, and from the steady start
-RESTARTED = ("The first step stopped from the initial state (each porous solid at 0 V) and again from each porous solid "
-             "at its collector's potential, or else U plus the electrolyte's start: the start is not what stops it. ")
+RESTARTED = ("The first step stopped from the initial state (each porous solid at 0 V{first}) and again from each porous "
+             "solid at its collector's potential, or else U plus the electrolyte's start: the start is not what stops it. ")
 
 
 def _advice(exc, _kwargs=None):
     """The next step of a stop refusal, after the words of the restart when the first step was restarted."""
-    return (RESTARTED if getattr(exc, "first_step_restarted", False) else "") + _next_step()
+    if not getattr(exc, "first_step_restarted", False):
+        return _next_step()
+    first = getattr(exc, "first_attempt", "")
+    return RESTARTED.format(first=f": {first}" if first else "") + _next_step()
 
 
 def _stopped(doc, path, exc, kwargs=None):
@@ -821,10 +824,12 @@ class Electrochemistry2DRunResult:
         if not (self.transient and getattr(self.solved, "first_step_restarted", False)):
             return
         name = common.entry(self.doc)[0]
+        why = getattr(self.solved, "first_attempt", "")
         found = Diagnostic("I-FIRST-STEP-RESTARTED", f"physics.{name}",
-                           "the first time step stopped from the initial state (each porous solid at 0 V) and was solved "
-                           "from each porous solid at its collector's potential, or else U plus the electrolyte's start; "
-                           "the potentials are algebraic, so the start does not choose the step's answer")
+                           "the first time step stopped from the initial state (each porous solid at 0 V"
+                           + (f"; {why}" if why else "") + ") and was solved from each porous solid at its collector's "
+                           "potential, or else U plus the electrolyte's start; the potentials are algebraic, so the "
+                           "start does not choose the step's answer")
         self.doc.diagnostics.append(found)
         self.diagnostics.append(found)
 

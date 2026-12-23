@@ -277,6 +277,8 @@ class TransientCurrentDistributionResult(ResultSurface):
     time: np.ndarray
     states: tuple
     first_step_restarted: bool = False
+    #: why the first attempt of a restarted first step stopped (the engine's words), else ""
+    first_attempt: str = ""
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -610,6 +612,31 @@ class _Assembler:
     def solid_potential(self, u):
         return None if self.solid is None else u[self.solid * self.N:(self.solid + 1) * self.N]
 
+    def out_of_range(self, u):
+        """None, or why the porous kinetics are not finite at ``u``: the overpotential at which exp(alpha f eta)
+        overflows (the exponentials are evaluated under np.errstate in ``kinetics``, so this is the engine's own check
+        and no non-finite residual is assembled)."""
+        if not self.porous:
+            return None
+        c, phi = self.split(u)
+        p1 = self.solid_potential(u)
+        for name, (t, rx, i_n, di_dphi, _di_dc, _w) in self.faradaic(u).items():
+            if np.all(np.isfinite(i_n)) and np.all(np.isfinite(di_dphi)):
+                continue
+            eta = (p1[t] - phi[t]) @ _MID.T - _equilibrium(rx)
+            worst = float(eta.flat[int(np.argmax(np.abs(np.where(np.isfinite(eta), eta, 0.0))))])
+            power = self.f * max(rx.anodic_transfer_coefficient, rx.cathodic_transfer_coefficient) * abs(worst)
+            low = sorted(nm for nm in self._kinetic_species(rx) if float(np.min(c[self.index[nm]][t])) < 0)
+            below = f"the concentration of {', '.join(low)} below zero" if low else ""
+            if power > _LARGEST_EXPONENT:
+                return (f"took the overpotential of porous electrode {name!r} to {worst:.4g} V, where the Butler-Volmer "
+                        f"exponent alpha f eta = {power:.4g} overflows (above {_LARGEST_EXPONENT:.4g})"
+                        + (f", and {below}" if below else ""))
+            if below:
+                return f"took {below} in porous electrode {name!r}, where its reaction order makes the current non-finite"
+            return f"made the reaction current of porous electrode {name!r} non-finite"
+        return None
+
     def faradaic(self, u):
         """Region -> (per-triangle midpoint values of a i_n, its derivatives, the quadrature weights)."""
         geo = self.geo
@@ -848,6 +875,10 @@ class _Solver:
             step = 1.0
             for _ in range(LINE_SEARCH_HALVINGS + 1):
                 trial = u + step * du
+                reason = self.asm.out_of_range(trial)
+                if reason is not None:          # the step left the range where the kinetics are finite: a stop
+                    raise ElectrochemistryConvergenceError(f"the Newton step at iteration {it + 1} {reason}: the step "
+                                                           "left the physical range", history)
                 _, Rt, At, _ = self.system(trial, prev, dt)
                 _, mt = self.measure(Rt, sc)
                 if mt < merit:
@@ -1164,6 +1195,9 @@ def _solid_dirichlet(asm, geo, prescribed):
     return out
 
 
+#: the largest argument of exp in double precision (log of the largest float)
+_LARGEST_EXPONENT = float(np.log(np.finfo(float).max))
+
 #: how a steady solve starts each porous electrode's solid potential: "collector" (its collector's prescribed potential,
 #: else U plus the electrolyte's start potential, so that it starts at zero overpotential) or "zero" (0 V, the start
 #: before 2026-12-23, kept for the tests that compare the two)
@@ -1436,17 +1470,18 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
         inward_current_density=MappingProxyType({}), faradaic_current_per_depth=MappingProxyType({}),
         maximum_cell_peclet_number=pe0, volumetric_flow_rate_per_depth=div0, iteration_count=0,
         relative_residual=0.0)]
-    u, restarted = u0, False
+    u, restarted, first = u0, False, ""
     for k in range(1, len(times)):
         dt = times[k] - times[k - 1]
         prev, _ = asm.split(u)
         prev = [p.copy() for p in prev]
         if k == 1:
-            (u, it, rel), restarted = _first_step(asm, geo, solver, dirichlet, u0, prev, dt)
+            (u, it, rel), restarted, first = _first_step(asm, geo, solver, dirichlet, u0, prev, dt)
         else:
             u, it, rel = solver.solve(u, prev, dt)
         states.append(_result(asm, solver, u, it, rel, prev, dt, ptags, btags, ctags, stags))
-    return TransientCurrentDistributionResult(time=_ro(times), states=tuple(states), first_step_restarted=restarted)
+    return TransientCurrentDistributionResult(time=_ro(times), states=tuple(states), first_step_restarted=restarted,
+                                              first_attempt=first)
 
 
 def _stopped_step(exc):
@@ -1456,20 +1491,20 @@ def _stopped_step(exc):
 
 
 def _first_step(asm, geo, solver, dirichlet, u0, prev, dt):
-    """``((u, iterations, residual), restarted)`` of the first time step. It is solved from ``u0`` (each porous solid at
+    """``((u, iterations, residual), restarted, why the first attempt stopped)`` of the first time step. It is solved from ``u0`` (each porous solid at
     0 V) as always; only if that stops is it solved once more from ``u0`` with each porous solid started as a steady
     solve starts it (``_solid_start``), the concentrations at their initial state. The potentials are algebraic (no
     double-layer capacitance), so the start decides only whether Newton reaches the step. A second stop is raised as
     it is, with ``first_step_restarted = True`` on the error."""
     try:
-        return solver.solve(u0, prev, dt), False
+        return solver.solve(u0, prev, dt), False, ""
     except (ElectrochemistryConvergenceError, RuntimeError) as first:
         if not _stopped_step(first) or asm.solid is None or _SOLID_START == "zero":
             raise
         start = u0.copy()
         _solid_start(asm, geo, start, dirichlet)
         try:
-            return solver.solve(start, prev, dt), True
+            return solver.solve(start, prev, dt), True, str(first)
         except (ElectrochemistryConvergenceError, RuntimeError) as second:
             if _stopped_step(second):
                 second.first_step_restarted = True

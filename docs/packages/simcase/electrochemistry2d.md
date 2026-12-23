@@ -159,7 +159,9 @@ capacitance), so the start does not choose the step's answer. In a cell of two p
 restart, with the currents of the same cell shifted to 0 V to 1e-9. Only a stopped first step is retried, so a run that
 converged before is unchanged bit for bit.
 
-The summary gives `first_step_restarted` and the info note `I-FIRST-STEP-RESTARTED` at `physics.<entry>`. A first step
+The summary gives `first_step_restarted` and the info note `I-FIRST-STEP-RESTARTED` at `physics.<entry>`. The note
+states why the first attempt stopped, for example the Butler-Volmer exponent overflowing at an overpotential the Newton
+step reached. A first step
 that stops from both starts is refused with `E-SOLVE-STOPPED`, saying it stopped from both, so the start is not the
 cause. A singular factorisation, which the engine raises as a bare `RuntimeError`, is refused the same way. Shifting an
 electrode's equilibrium potential and its collector potential by one amount keeps its overpotentials, currents and
