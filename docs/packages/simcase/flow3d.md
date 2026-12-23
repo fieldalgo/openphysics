@@ -109,12 +109,14 @@ The physics entry takes `"solver"`:
 
 - **PyAMG:** the iterative solvers need it, through `pip install "galerkin[amg]"`. Without it, the document is
   refused before meshing with `E-DEPENDENCY-MISSING` at `physics.<name>.solver`, naming that command.
-- **`relative_tolerance`:** for `"minres-amg"` only, at most 1e-6.
+- **`relative_tolerance`:** for `"minres-amg"` only, at most `max(1e-10, 1e-6 / r)`. Here r is the largest
+  viscosity of the fluid regions over the smallest: 1e-6 for one material, and only the default 1e-10 or tighter
+  from r = 1e4. A looser value is `E-DOMAIN` at `physics.<name>.relative_tolerance`, naming r and the limit.
 - **`schur_complement`:** for `"gmres"` only, passed to galerkin.
 - Another type's solver, plain `"minres"`, an unknown name, or one of these keys with `"direct"` is refused by
   name.
-- **No convergence:** an iterative solve that does not converge is `E-DOMAIN` at `physics.<name>`, in galerkin's
-  words. Nothing falls back to direct.
+- **No convergence:** an iterative solve that does not converge is `E-DOMAIN` at `physics.<name>.solver`, in
+  galerkin's words, and names `"direct"` as the next step. Nothing falls back to direct.
 - **Results:** the summary gives `linear_iterations`, the count of each linear solve, and for Stokes also
   `linear_relative_residual`. They are reported, not part of the result's meaning.
 
@@ -141,13 +143,18 @@ iterative solvers are validated up to Re 100.
 ### Warnings
 
 - **`W-DIRECT-SOLVE-COST`:** a direct solve from 60,000 unknowns gets this warning, with an estimate of its time and
-  memory and the exact line `"solver": "…"` to add. The estimate is "about", from laws fitted on the machine above.
+  memory and the exact line `"solver": "…"` to add. The estimate is "about", from laws fitted on the machine above,
+  and is for a compact body: a thin or elongated one is usually cheaper. On a mesh with cells stretched beyond 4:1
+  the warning gives no iterative advice, since the iterative solvers are not validated there.
   At 73,834 unknowns the laws give 193 s for Stokes and 988 s for Navier–Stokes, with a time exponent of 2.45. The
   last measured Stokes pair gives 2.67, so estimates above about 95,000 unknowns are low.
 - **`W-ITERATIVE-STRETCHED-CELLS`:** with an iterative solver, a mesh in which some tetrahedron's longest edge is
   more than 4 times its shortest gets this warning. Thin layers on the extrude route are the usual case. The
   measure and the limit are galerkin's (`galerkin.navier_stokes3d.cell_stretch`, `STRETCH_LIMIT`). The iterative
   solvers are not validated on such cells and may stop without converging; use `"direct"`.
+- **`W-ITERATIVE-VISCOSITY-CONTRAST`:** with an iterative solver, regions whose viscosities differ by 1e7 or more get
+  this warning at `physics.<name>.solver`. There the expected velocity error is above about 1e-3 even at the default
+  tolerance; use `"direct"`.
 
 ### Times and memory
 
@@ -180,6 +187,11 @@ The criteria were registered before the code, in `tests/simcase/test_flow3d_iter
 | W: the stretched-cell warning on a layer ten times thinner than the element size, silent on the duct and with direct | as stated | pass |
 | G: each iterative path twice in a process and in a fresh process | identical bytes | pass |
 | D0: documents without `solver` | identical bytes to before | pass |
+| V1a (R7): two equal layers of a 3 × 2 × 1 mm box (19,881 unknowns; first run on 24,273 unknowns: 1.3e-5, 1.8e-6, 1.7e-4), viscosity ratio r, `"minres-amg"` at the largest tolerance the rule allows, against direct | each ≤ 1e-4 | r = 1e2: 1.0e-5; r = 1e4: 3.1e-6; r = 1e6: 2.1e-4, **registered, not met** |
+| V1b (R7): a tolerance above the rule | `E-DOMAIN` at `relative_tolerance`, no solve | pass |
+| V2 (R7): the contrast warning at r = 1e8, both solvers; silent at r = 1e6 | as stated | pass |
+| V3 (R7): a 0.25 mm cube 1e4 times more viscous in the duct, `"minres-amg"` at the default tolerance (slow) | each ≤ 1e-4 | refused: MINRES stops at 5,000 iterations (residual 1.8e-8 against 1e-9), `E-DOMAIN` at the solver; no wrong field returned. **Registered, not met** |
+| V4 (R7): `"gmres"` on the layers at r = 1e2, 1e4, 1e6 (slow) | reported | r = 1e2: 3.7e-8; r = 1e4 and 1e6: refused, GMRES stalls at 1,000 iterations; no wrong field returned |
 
 ## Mesh once, solve on it (Python)
 
@@ -231,6 +243,8 @@ counts, the requested and actual flow rates (`prescribed_flow`), and for Navier�
   [what is counted and missed](../galerkin/stokes3d.md#limits).
 - Steady, laminar, incompressible, Newtonian; constant boundary data and body force.
 - With `"direct"`, memory grows quickly with size (the duct at h = 0.125 mm, 165,700 unknowns, needed more than
-  11 GiB). The iterative solvers are not validated above Re 100, nor on cells stretched beyond 4:1.
+  11 GiB). The iterative solvers are not validated above Re 100, nor on cells stretched beyond 4:1. Across
+  viscosity contrasts they lose accuracy or stop: MINRES is 2.1e-4 off at a ratio of 1e6, and both stop on a small
+  very viscous inclusion or at ratios from 1e4 (GMRES).
 - No slip (free) velocity components, no outflow stabilization (a stress-free outlet with backflow is solved
   as written), no continuation in Reynolds number.
