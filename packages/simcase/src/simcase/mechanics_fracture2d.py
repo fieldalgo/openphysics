@@ -509,7 +509,8 @@ def _resolution_after(doc, solid, caught=()):
 def _engine_warnings(doc, caught):
     """The engine's other warnings as document diagnostics: the length scale (W-LENGTH-SCALE) and the load steps in
     which the crack jumped (W-LOAD-STEP, one for all steps); any other warning is passed on unchanged."""
-    from galerkin.phase_field_fracture2d import PhaseFieldLoadStepWarning, PhaseFieldResolutionWarning
+    from galerkin.phase_field_fracture2d import (PhaseFieldCrackClosureWarning, PhaseFieldLoadStepWarning,
+                                                 PhaseFieldResolutionWarning)
     from physmat.units import Diagnostic
     _name, _p, path = _entry(doc)
     seen = set()
@@ -521,8 +522,15 @@ def _engine_warnings(doc, caught):
             f"at load steps {jumps} the crack grew by more than {2:g} length_scale in one step while the load rose "
             f"by more than 10 %; the crack path and length then depend on the load step: add load factors there "
             f"(first: {first})")))
+    closing = [w.message for w in caught if isinstance(w.message, PhaseFieldCrackClosureWarning)]
+    if closing:
+        steps = sorted({int(i) for w in closing for i in w.step_indices})
+        doc.diagnostics.append(Diagnostic("W-CRACK-CLOSING", f"{path}.split", (
+            f"at load steps {steps} a crack closes under compression, and the split keeps too little of it across "
+            f"the broken band; the reaction there is wrong: use split 'spectral' ({closing[0]})")))
     for w in caught:
-        if isinstance(w.message, (PhaseFieldResolutionWarning, PhaseFieldLoadStepWarning)):
+        if isinstance(w.message, (PhaseFieldResolutionWarning, PhaseFieldLoadStepWarning,
+                                  PhaseFieldCrackClosureWarning)):
             continue
         text = str(w.message)
         if not (isinstance(w.message, UserWarning) and text.startswith("length_scale")):
@@ -554,9 +562,10 @@ def solve(doc, mesh, region_materials):
     def call(arguments):
         with warnings.catch_warnings(record=True) as found:
             warnings.simplefilter("always")
-            out = engine()(mesh, **arguments)
-        caught[:] = found
-        return out
+            try:
+                return engine()(mesh, **arguments)
+            finally:                    # kept also when the engine stops: its warnings come with the error
+                caught[:] = found
     try:
         solid = call(kwargs)
     except PhaseFieldConvergenceError as exc:
@@ -564,6 +573,7 @@ def solve(doc, mesh, region_materials):
         factors = kwargs["load_factors"]
         reason = f"step {k}: {exc}; {stop_advice(str(exc))}"
         if k == 0:
+            _engine_warnings(doc, caught)
             _refuse(f"{path}.load_factors: the path stopped at its first load factor ({reason}); nothing converged, so "
                     "nothing is kept", f"{path}.load_factors", "E-PATH-STOPPED")
         # the converged steps again: the same arithmetic, so the same arrays

@@ -527,6 +527,25 @@ def test_s5_the_engine_warnings_reach_the_document_once_each():
     assert "tanh" in found[0].message
 
 
+def test_s5_a_path_that_stops_at_its_first_factor_keeps_the_engine_warnings():
+    """Review R3: the engine's warnings reach the document also when the path stops at its first load factor."""
+    data = gate_document()
+    entry(data)["load_factors"] = {"values": [1.6]}
+    entry(data)["length_scale"] = "0.3 mm"
+    entry(data)["staggered_iteration_limit"] = 1
+    doc = Document.from_dict(data)
+    with pytest.raises(DocumentError) as err:
+        run(doc, verbose=False)
+    assert err.value.code == "E-PATH-STOPPED"
+    assert [d.path for d in doc.diagnostics if d.code == "W-LENGTH-SCALE"] == ["physics.crack.length_scale"]
+
+
+def test_the_run_warnings_of_this_kind_fail_strict():
+    """Review R4: the warnings this kind raises after its solve are refused under --strict."""
+    from simcase.cli import LATE_WARNINGS
+    assert {"W-RESOLUTION", "W-LOAD-STEP", "W-LENGTH-SCALE", "W-CRACK-CLOSING"} <= LATE_WARNINGS
+
+
 def test_s5_a_path_that_stops_keeps_its_converged_steps(gate_run, tmp_path):
     data = gate_document()
     entry(data)["staggered_iteration_limit"] = 20                         # the cracking step needs about 100

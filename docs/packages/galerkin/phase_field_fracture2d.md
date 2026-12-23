@@ -112,8 +112,10 @@ node (h_e the longest edge).
   step; a uniform body with a coarse region warns from the start, since its crack can start anywhere. A run warns
   once, after its last step (also when it stops), listing the load factors and each different condition with the
   first factor it appeared at; `step_indices` and `load_factors` on the warning list the steps.
-- `PhaseFieldLoadStepWarning` after a step in which the crack grew by more than 2 l (`JUMP_LENGTH`; the increase of
-  the fracture energy over Gc, from the damage relaxed at zero load for the first step) while the load factor rose
+- `PhaseFieldLoadStepWarning` after a step in which the crack grew by more than 2 l (`JUMP_LENGTH`; the growth of the
+  area with d ≥ 0.5 over the band's width there, 2 l ln 2 for AT2 and 4 l (1 − 1/√2) for AT1, from the damage
+  relaxed at zero load for the first step; diffuse damage below 0.5, which AT2 makes from zero load, does not
+  count) while the load factor rose
   by more than 10 % of its size (`JUMP_LOAD`): the crack path and its length then depend on the load step (an
   independent check: one step to 4 or 16 times a load spread the crack to y = 0.32 and 0.63 mm, fracture energy
   3.71 and 4.19 J/m against 3.24 J/m in small steps). A crack that runs at a small load increase past the peak is
@@ -132,12 +134,23 @@ node (h_e the longest edge).
   nothing is checked: a through crack opened by a prescribed displacement, or a large rigid motion, converges.
   The converged steps before it are kept in the error.
 - `PhaseFieldConvergenceError` also when a piece is cut off: the nodes with d ≥ 0.99 (`PIECE_DAMAGE`) cut the
-  body into pieces, and a piece under a traction whose prescribed components do not hold all its rigid motions (a
-  piece held only in y along a symmetry line still slides in x), and whose band (the broken triangles that touch it
+  body into pieces, and a piece under a traction that does work on a rigid motion its prescribed components leave
+  free (a piece held only in y along a symmetry line, pulled in x; a piece on y rollers loaded in y is held), and
+  whose band (the broken triangles that touch it
   and those joined to them through broken nodes) carries more than `SEPARATION_SHARE` of the energy of the piece and
   its band in the residual stiffness, k Σ ψ⁺, has separated, even when another load stores more energy elsewhere
-  (the body-wide share above then misses it). With k = 0 such a piece always stops, also when its displacement
-  solve fails first, and the message names the piece.
+  (the body-wide share above then misses it). With k = 0 the share is taken for k = 1e-6: a crack pressed shut
+  (no ψ⁺ in the band, spectral split) holds its piece and converges, one pulled open stops; a k = 0 piece whose
+  displacement solve fails is named in the error.
+- `PhaseFieldCrackClosureWarning` (once per run) with split `"none"` or `"volumetric-deviatoric"` when at least 10 %
+  (`CLOSURE_SHARE`) of the broken area (triangles of mean d ≥ 0.9) is compressed across the crack (the smaller
+  principal strain negative, larger in size than the larger one, and more than twice, `CLOSURE_STRAIN`, the largest
+  principal strain of the intact body, so the band interpenetrates): those splits lose the contact of a closing
+  crack (`"none"` all of it, `"volumetric-deviatoric"` its deviatoric part), so the reaction there is wrong. A plate
+  with a through crack and free sides pressed by a displacement carries 0 (none), 0.21 (volumetric-deviatoric) and
+  0.83 (spectral) of the intact plate's reaction; an independent 3D check of a block gave −0.94, −1.11 and −2.00 N
+  against 2.10 N. A broken band left unloaded after a full break is not counted. Use `"spectral"` where a crack
+  closes.
 - `PhaseFieldConvergenceError` when the displacement matrix is singular (with k = 0 a fully broken band carries no
   stiffness): the message names `residual_stiffness`, and the converged steps are kept.
 - TypeError: a mesh that is not a `galerkin.mesh.Mesh`, text quantities, JAX and PyTorch values.
@@ -296,6 +309,12 @@ and it did not lower the G2b floor.
   50,176 triangles ended with the crack 3.7 l further and the energy 1.8e-4 lower under the default (see
   [Staggered scheme and tolerance](#staggered-scheme-and-tolerance)). Neither is the better solution; compare
   such steps with `staggered_scheme="alternate"`, or load them in smaller steps.
+- With split `"none"` a compressed fibre damages as a stretched one (G5c). A thin arm bent in compression damages
+  there before a crack grows along its plane: in a double cantilever beam the bending stress at the arm's root at the
+  crack's onset is √(3 E′ Gc / h), whatever the crack length, 5.33 √(l / h) times the AT2 strength, so unless the
+  arm is at least about 60 l high (the ratio below 0.7) the arms break instead of the crack running (measured: at
+  h = 10 l and 20 l the tip stayed put while the arms damaged). Use the spectral split for bending, or arms well above
+  60 l.
 - A narrow remaining section is not warned: a ligament of l left the reaction 54 % below that of a fine sharp-crack
   reference, one of 2 l 30 % below (an independent check). The band takes part of the section; keep the ligament
   several l wide, or treat such loads as an upper bound of the damage and a lower bound of the strength.

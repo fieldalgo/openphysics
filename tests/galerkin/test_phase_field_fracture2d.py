@@ -19,7 +19,7 @@ import pytest
 
 from galerkin.mesh import Mesh, rectangle_mesh
 from galerkin.phase_field_fracture2d import (PhaseFieldConvergenceError, PhaseFieldFracture2DResult,
-                                            PhaseFieldLoadStepWarning,
+                                            PhaseFieldCrackClosureWarning, PhaseFieldLoadStepWarning,
                                              PhaseFieldResolutionWarning, _Body, energy_density,
                                              solve_phase_field_fracture_2d)
 import phase_field_cases as cases
@@ -607,11 +607,76 @@ def test_a_closed_through_crack_in_compression_carries_the_traction(split):
     """A laterally confined plate with a through crack, compressed by a traction: the closed crack carries the
     load (the reaction equals it) and the residual stiffness carries almost none of the energy: no separation."""
     mesh, base, size = _through_cracked_plate()
-    r = solve_phase_field_fracture_2d(mesh, split=split, traction={"top": (0.0, -7.53e7)},
-                                      prescribed_displacement={("bottom", 1): 0.0, ("left", 0): 0.0,
-                                                               ("right", 0): 0.0}, **base)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_phase_field_fracture_2d(mesh, split=split, traction={"top": (0.0, -7.53e7)},
+                                          prescribed_displacement={("bottom", 1): 0.0, ("left", 0): 0.0,
+                                                                   ("right", 0): 0.0}, **base)
     reaction = r.reaction_force_per_depth_history[-1][mesh.boundary["bottom"], 1].sum()
     assert reaction == pytest.approx(7.53e7 * size, rel=1e-9)
+    # confined and traction-loaded, the band is not compressed much beyond the body: no closure warning
+    assert not [w for w in caught if issubclass(w.category, PhaseFieldCrackClosureWarning)]
+
+
+@pytest.mark.parametrize("split, ratio, warns", [("none", (0.0, 1e-3), True),
+                                                 ("volumetric-deviatoric", (0.15, 0.3), True),
+                                                 ("spectral", (0.75, 0.9), False)])
+def test_a_crack_pressed_shut_by_a_displacement_warns_where_the_split_loses_the_contact(split, ratio, warns):
+    """Review K1 in 2D: a plate with a through crack and free sides, pressed by a prescribed displacement. The
+    reaction against the intact plate: 0 with "none", 0.21 with "volumetric-deviatoric", 0.83 with "spectral"; the
+    first two warn PhaseFieldCrackClosureWarning, spectral does not."""
+    mesh, base, size = _through_cracked_plate()
+    bottom = mesh.boundary["bottom"]
+    corner = int(bottom[np.argmin(mesh.nodes[bottom, 0])])
+    press = {("bottom", 1): 0.0, (corner, 0): 0.0, ("top", 1): -1e-7}
+    intact = {key: value for key, value in base.items() if key != "prescribed_damage"}
+    r0 = solve_phase_field_fracture_2d(mesh, split="none", prescribed_displacement=press, **intact)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_phase_field_fracture_2d(mesh, split=split, prescribed_displacement=press, **base)
+    measured = (r.reaction_force_per_depth_history[-1][bottom, 1].sum()
+                / r0.reaction_force_per_depth_history[-1][bottom, 1].sum())
+    assert ratio[0] <= measured <= ratio[1], measured
+    closing = [w for w in caught if issubclass(w.category, PhaseFieldCrackClosureWarning)]
+    assert len(closing) == int(warns)
+    if warns:
+        assert "compressed across the crack" in str(closing[0].message) and "spectral" in str(closing[0].message)
+
+
+def test_a_cut_off_piece_on_rollers_loaded_across_them_and_a_pressed_crack_at_k_0_converge():
+    """Review R1: a piece whose rollers hold the direction of its traction is in equilibrium (no stop); and with
+    residual_stiffness 0 a crack pressed shut (spectral) converges without a stop."""
+    mesh, kw = _cut_off_end(1e-6)
+    x, y = mesh.nodes.T
+    beyond = np.flatnonzero(np.isclose(y, 0.0) & (x > 6.3 * ELL))
+    kw["prescribed_displacement"].update({(int(n), 1): 0.0 for n in beyond})
+    kw["traction"] = {"right": (0.0, 1e5)}
+    r = _solve(mesh, **kw)
+    right = mesh.boundary["right"]
+    assert np.abs(r.displacement[right]).max() < 1e-6        # the end piece barely moves (1.9e-4 l in the review)
+    plate, base, size = _through_cracked_plate()
+    r = solve_phase_field_fracture_2d(plate, **dict(base, residual_stiffness=0.0), split="spectral",
+                                      traction={"top": (0.0, -7.53e7)},
+                                      prescribed_displacement={("bottom", 1): 0.0, ("left", 0): 0.0, ("right", 0): 0.0})
+    assert r.reaction_force_per_depth_history[-1][plate.boundary["bottom"], 1].sum() == pytest.approx(7.53e7 * size,
+                                                                                                       rel=1e-9)
+
+
+def test_uniform_at2_damage_below_the_peak_is_not_a_crack_growth():
+    """Review R2: AT2 damages from zero load; uniform damage of about 0.16 before the peak is not a crack and does
+    not warn PhaseFieldLoadStepWarning, however large the body."""
+    ell = 1e-4
+    mesh = rectangle_mesh(20 * ell, 20 * ell, 80, 80)
+    ec = np.sqrt(GC / (3 * E * ell))                           # the AT2 strain scale of this length scale
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_phase_field_fracture_2d(mesh, youngs_modulus=E, poisson_ratio=0.0, plane="stress",
+                                          critical_energy_release_rate=GC, length_scale=ell, residual_stiffness=0.0,
+                                          prescribed_displacement={("left", 0): 0.0, ("bottom", 1): 0.0,
+                                                                   ("right", 0): 20 * ell},
+                                          load_factors=[0.8 * ec])
+    assert 0.1 < r.damage.mean() < 0.3 and np.ptp(r.damage) < 1e-8          # diffuse and uniform
+    assert not [w for w in caught if issubclass(w.category, PhaseFieldLoadStepWarning)]
 
 
 @pytest.mark.parametrize("traction", [1e5, 1e6])
