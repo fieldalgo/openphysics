@@ -102,7 +102,9 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   callback (x, y)), used as given, prescribed dofs included (not projected: an initial pressure layer is possible).
   Or `initial=` a `BuoyantFlowResult` (one level, so the first step is backward Euler) or a
   `TransientBuoyantFlowResult`: its last two levels continue BDF2, `time[0]` must be its last instant and the step
-  is its `time_step`, so a run continued from a result equals an unbroken one bit for bit (check T7).
+  is its `time_step`, so a run continued from a result equals an unbroken one bit for bit (check T7). The result
+  must be of the same mesh and the same fluid: its `fluid_nodes` and its fluid parts (regions and nodes) are
+  compared, so a result of other fluid regions with the same counts is refused.
 - **Inputs in time.** `prescribed_velocity`, `traction` and `body_force_density` callbacks take (x, y, t);
   `prescribed_temperature` takes a constant or a callback (x, y, t) per tag (a dof index takes a constant);
   `heat_source_density` takes a callback (points (Q, 2), t). A callback in (x, y) where (x, y, t) is needed is
