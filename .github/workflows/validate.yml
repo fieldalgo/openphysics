@@ -334,6 +334,8 @@ jobs:
           shard: ${{ matrix.shard }}
           parts: ${{ strategy.job-total }}
           cad-worker: without
+          # main runs the heavy tests too, which need the memory to themselves
+          processes: ${{ github.event_name == 'pull_request' && 2 || 1 }}
 
   linux-py312-cad-tests:
     # The test files listed in tools/shards/cad_worker_files.json: those with a test that runs the CAD worker,
@@ -361,6 +363,8 @@ jobs:
           shard: ${{ matrix.shard }}
           parts: ${{ strategy.job-total }}
           cad-worker: only
+          # main runs the heavy tests too, which need the memory to themselves
+          processes: ${{ github.event_name == 'pull_request' && 2 || 1 }}
 
   installed-tests:
     # The whole tests/ folder against wheels built from the sdists and installed
