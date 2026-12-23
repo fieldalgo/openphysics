@@ -120,7 +120,7 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
     prescribed_concentration=None, inward_species_flux=None, mass_transfer=None, surface_reactions=None,
     species_source_density=None, initial_concentration=None, time=None, time_stepping="adaptive",
     relative_tolerance=None, concentration_tolerance=None, stabilization="none", time_step_limit=None,
-    breakpoint_times=None)
+    breakpoint_times=None, progress=None)
 ```
 
 - 레코드: `DilutedSpecies(name, diffusion_coefficient, elements=None)`, `MassActionReaction(stoichiometry,
@@ -135,6 +135,9 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   `maximum_cell_peclet_number`, `iteration_count`, `relative_residual`.
 - `time` 수열을 주면 `TransientSpeciesTransportResult`: `time`, `states`(출력 시각마다 정상형 결과 하나), `step_sizes`,
   `accepted_steps`, `rejected_steps`, 계산 전체의 `balance`.
+- `progress`(시간 해석, 선택): 받아들인 걸음마다 그 뒤에 도달한 시각(s)과 그때까지 받아들인 걸음 수, 버린 걸음 수로
+  `progress(t, accepted, rejected)`를 부릅니다. 읽기만 하므로 결과 배열은 있든 없든 같습니다(SHA-256으로 시험). 호출할 수
+  없는 값은 `ValueError`입니다.
 - `InflowWithoutInletValueWarning`(`UserWarning`)은 유입 값이 없는 유입 경계를 알립니다. 한계 절을 보십시오.
 - **아무것도 정하지 않는 정상 수준은 거부합니다.** 정상 해석 전에 `undetermined_levels`가 빠져나갈 곳이 없는 화학종과,
   어떤 경계도 붙잡지 않는 보존 조합을 찾습니다. 지정 농도, k_m > 0인 물질 전달, 그것을 소비하는 반응이 모두 없으면
