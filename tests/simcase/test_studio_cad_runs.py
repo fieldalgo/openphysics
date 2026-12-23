@@ -289,6 +289,8 @@ def test_a_study_the_reader_refuses_is_refused_by_a_run_and_its_estimate(client,
 
 
 def test_an_error_in_a_study_the_reader_accepts_is_not_hidden(monkeypatch):
+    if not cad_worker.worker_path():
+        pytest.skip("Pinned CAD worker required: its reader accepts the study before the error is let through")
     from simcase.studio import cad_parts, cad_study
 
     def broken(*args):
