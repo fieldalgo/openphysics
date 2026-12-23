@@ -5,7 +5,7 @@
 [Documentation home](../../README.md)
 
 `galerkin.electrostatic_actuation3d` couples a stiff elastic structure with the electric field around it, in 3D: the deflection at a
-voltage, the voltage–displacement curve and the pull-in voltage. Use it where the field at the sides matters, such as for a beam
+voltage, the voltage–displacement curve, the pull-in voltage and the natural frequencies under a voltage. Use it where the field at the sides matters, such as for a beam
 narrower than about five gaps; [the 2D engine](electrostatic_actuation.md) leaves that field out. The solid may carry a uniform initial stress,
 such as the residual stress of a film.
 
@@ -53,6 +53,29 @@ state.travel, state.electric_force                            # over the gap; N 
 - **Another branch nearby:** a structure that tilts has a second branch beside its curve. A step in which the limit cannot be located is taken back
   and halved.
 
+## Natural frequencies
+
+`solve_electrostatic_actuation_modes_3d` gives the frequencies of small undamped vibration about the stable static state at each voltage.
+The source holds the voltage while the solid vibrates. With the beam above:
+
+```python
+from galerkin.electrostatic_actuation3d import solve_electrostatic_actuation_modes_3d
+
+modes = solve_electrostatic_actuation_modes_3d(mesh, mass_density=2330.0, electric_potential=[200.0, 350.0], mode_count=2, **model)
+modes.unbiased_frequency                                      # Hz: 1.852e6 and 9.795e6, without a voltage (about 3 s)
+modes.frequency                                               # (voltage, mode): 1.769e6 and 9.784e6 at 200 V, 1.447e6 and 9.792e6 at 350 V
+```
+
+- The field softens the solid; tension and the stretch of a large deflection stiffen it. The square of the lowest frequency reaches zero
+  where stability is lost. In between it need not fall steadily: the beam of T9 has 7.04 MHz at 0 V, 6.89 at 100 V, 7.58 at 200 V and zero
+  at 210.8 V.
+- `K_c φ = (2πf)² M φ`: `K_c` is the exact tangent of the static problem, with the field and the motion of the gap condensed, `M` the consistent
+  mass of the given shape. `K_c` is inverted by conjugate gradients. A second iteration counts the eigenvalues below the
+  highest one given, so that a missed mode is noticed.
+- `mass_normalized_displacement` holds the modes with unit generalized mass. **A model cut at planes of symmetry has only the modes with that
+  symmetry**: the quarter above has no sideways, twisting or antisymmetric bending mode. Model the whole beam to find those.
+- `electrical_condition="fixed_charge"` (open circuit) is refused: the frequencies differ and are not computed.
+
 ## Inputs
 
 - **`mesh`**: a `QuadraticMesh3D` with two regions, the solid and the gap, sharing their nodes. Boundaries are its `tagged_faces`.
@@ -82,24 +105,35 @@ The criteria were registered before the code. Linux, Python 3.12, one thread.
 | T4, force at a small voltage against `solve_electrostatic_force_3d` | differences fall, finest ≤ 2 % | 8.1, 2.4, 0.85 % | met |
 | T5, compression that makes the stiffness singular, against `buckling3d` on the same mesh | 1e-6 | within 1e-6 | met |
 | T8, travel at half the maximum against a staggered scikit-fem solve | ≤ 0.5 % | 0.11 %; 0.03 % on a finer mesh | met |
-| T9, a published narrow beam, three stresses: voltage and deflection at pull-in | ≤ 5 % | voltage +2.0, +1.3, +1.0 %; deflection 0.0, +0.3, +2.2 % for +100, 0, −100 MPa | met |
+| T6, frequencies without a voltage, three stresses, against `prestressed_modes3d` on the same mesh | 1e-8 | 2e-12 | met |
+| T7, the beam of T9 without a voltage against the beam equation, +100, 0, −100 MPa | ≤ 1, 1, 2 % | +0.33, +0.50, +0.97 % | met |
+| T9, a published narrow beam, three stresses: frequency without a voltage | ≤ 3 % | +1.3, +0.6, −0.3 % for +100, 0, −100 MPa | met |
+| T9, the same: voltage and deflection at pull-in | ≤ 5 % | voltage +2.0, +1.3, +1.0 %; deflection 0.0, +0.3, +2.2 % for +100, 0, −100 MPa | met |
 | T10, lowest eigenvalue at the maximum; count of negative ones against a dense solve, also past a second instability | ≤ 1e-3; equal | as registered | met |
-| T11, lengths 1e-9 to 1 m; a half against the whole | 1e-9; 1e-6 | as registered | met |
+| T10, the square of the lowest frequency at the maximum over that without a voltage | ≤ 1e-3 | 1.4e-6 | met |
+| T11, lengths 1e-9 to 1 m; a half against the whole (also for the frequencies) | 1e-9; 1e-6 | as registered | met |
 | T12, refusals and stalled iterations | typed errors, no state | as registered | met |
-| T13, injected faults | all caught | ten of ten | met |
-| T14, new fast tests | ≤ 30 s | 28 s when judged; 36 s with the tests added after a review | registered, not met |
+| T13, injected faults | all caught | ten of ten; frequencies: nine of nine, one only after a test was added | met |
 | T14, one run of the beam of T9 | ≤ 15 min | 33 s on the mesh of T9 (4,845 nodes), 8.1 min on one with half the element size (35,409 nodes, 6 GB) | met |
+| T14, all new fast tests together, those of the frequencies included | ≤ 30 s | 51 to 61 s | registered, not met |
 | T15, a stress out of balance on a free block | its stretch is in the result | equal to 1e-12 | met |
 | T17, layers and beams in the 2D engine, which judges ripples, up to 0.98e-3 of the modulus | pull-in is the limit in each | four of four | met |
+| T18, a slice held in plane strain against the 2D engine: lowest frequency over that without a voltage, at 0.5 and 0.9 of the maximum | differences fall, finest ≤ 0.5 % | 0.36, 0.08, 0.02 %; 3.9, 0.91, 0.21 % | met |
+| T19, small meshes against a dense solve: six modes at 99.9 % of the maximum, and frequencies that come twice | 1e-8, none missed | as registered | met |
+| T20, column in a uniform field at 1900 V: square of the frequency | 1e-7 | 2.3e-8 | met |
 
-- **T14, the tests.** The registered tests took 28 s. Those for the tilting plate and for a point that is not located came after an independent review and
-  were kept.
+- **T14, the tests.** The registered 30 s left too little for the frequencies; those of the curve alone took 28 s when judged. Tests for the tilting plate
+  and for a point that is not located came after an independent review. No test was dropped or marked slow to meet the gate.
 - **T14, the run, is the time after a change.** The finer mesh first took 17.8 min, over the gate. Another elimination order (nested dissection) brought it down; the voltage is the same to 1e-11.
+- **Cost of the frequencies** on the beam of T9: three modes at 0, 100 and 200 V in 31 s; one mode at 0 V on the finer mesh in 88 s and 4 GB.
+- **T18 to T20** were registered after the curve was finished and before any code of the frequencies. T20 compares with the exact equation of the
+  rod, `k cot(k H)` = field spring over modulus, instead of its P2 discretization, which is stricter.
 - **T8, changed after a result.** The first scikit-fem solve took the force from the elements at the surface alone. It agreed within
   0.4 % on the first mesh, by chance: on finer ones it was 0.9 and 1.0 % off. At a sharp edge that force converges very slowly:
   about as the cube root of the element size. It was 1 to 4 % low on the meshes tried. The reference now uses the force of the whole gap; the criterion is the registered one.
 - **T9** compares with a computation, not a measurement: R. C. Batra, M. Porfiri, D. Spinello, J. Sound Vib. 309 (2008) 600–612, tables 4 to 6,
-  whose own error is not given. Clamped beam 25 × 0.25 × 0.5 µm, gap 1 µm. Halving the elements moves the voltage by 0.10 % (211.01 V without a stress).
+  whose own error is not given. Clamped beam 25 × 0.25 × 0.5 µm, gap 1 µm. Halving the elements moves the voltage by 0.10 % (211.01 V without a stress)
+  and the frequency by −0.62 % (6.997 MHz).
 
 ## Limits
 
@@ -112,6 +146,6 @@ The criteria were registered before the code. Linux, Python 3.12, one thread.
 - Motions that the mesh does not resolve are not found. Compare two meshes.
 - The solid must be a conductor of one material. No contact after pull-in, no dynamics, no stress that varies through the
   thickness (which curls a cantilever), no curved elements, no layered or deformable dielectric.
-- Natural frequencies are not computed in 3D yet.
+- Frequencies are undamped, for a fixed voltage, and those of the modelled part. The motion of air is not included.
 - Large travel can fold the gap's mesh near a sharp edge. The curve then ends with `ActuationConvergenceError` and what was found.
 - Not verified: macOS, Windows, installed wheels.
