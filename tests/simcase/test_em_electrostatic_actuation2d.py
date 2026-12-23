@@ -184,6 +184,12 @@ def test_d5_ripples_come_first():
     assert "independent reference in uniform states only" in s["ripples_note"]
 
 
+def test_a_model_cut_at_planes_of_symmetry_says_so():
+    r = rippling_layer(2.5, 20)
+    s = check_ripples(r)
+    assert "stable within the symmetry" in s["symmetry_note"] and f"symmetry: {s['symmetry_note']}" in r.result_lines()
+
+
 @pytest.mark.slow
 def test_d4_the_registered_layer():
     """D4: 0.872 +- 0.01 with 8 or more element layers, 4 g wide. First missed (0.8514) while the limit counted single-element

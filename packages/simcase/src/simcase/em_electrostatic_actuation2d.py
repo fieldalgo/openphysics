@@ -558,7 +558,7 @@ class ElectrostaticActuation2DRunResult:
         if self.limit_reason == "another_mode_before_the_voltage_maximum":
             where = (f", {limit/top:.4g} of the voltage maximum {top:.6g} V" if top is not None else "")
             add(Diagnostic("W-ACTUATION-EARLY-INSTABILITY", path,
-                           f"the solid loses its stability at {limit:.6g} V{where}: another mode, such as surface ripples, "
+                           f"the solid loses its stability at {limit:.6g} V{where}: another mode, such as a tilt or surface ripples, "
                            "gives way before pull-in; the voltage maximum is not a safe limit"
                            + (f"; {note}" if note else "")))
         if self.soft_with_corners:
@@ -616,6 +616,8 @@ class ElectrostaticActuation2DRunResult:
         lines = [self.limit_line()]
         if self.mesh_note():
             lines.append(f"note: {self.mesh_note()}")
+        if self.curve.symmetry_note:
+            lines.append(f"symmetry: {self.curve.symmetry_note}")
         lines.append(f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles (P2), "
                      f"{self.gap_element_layers} element layer(s) across the gap {self.curve.gap:.6g} m, {self.solid_element_layers} in the "
                      f"solid; the mesh error is not "
@@ -713,6 +715,7 @@ class ElectrostaticActuation2DRunResult:
         out["surface_edges_near_corners"] = c.surface_edges_near_corners
         out["ripples_note"] = (NO_RIPPLES_NOTE if c.surface_edges_near_corners == c.surface_edge_count else RIPPLES_NOTE).format(
             edges=c.surface_edges_near_corners, all=c.surface_edge_count)
+        out["symmetry_note"] = c.symmetry_note
         out["gap_element_layers"] = self.gap_element_layers
         out["solid_element_layers"] = self.solid_element_layers
         out["surface_element_edge_over_gap"] = self.surface_edge_over_gap
