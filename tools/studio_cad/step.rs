@@ -719,6 +719,24 @@ pub fn read_whole(text: &str, sha: &str, dir: Option<&std::path::Path>) -> Resul
     read
 }
 
+/// The different solids the whole request imports of each text, by its SHA-256, where that is more than one
+/// document's replay counts (an assembly's part definitions each import one product of the same file): the reader's
+/// choice between reading one solid alone and reading the whole text once ([`import_with`]) is made on it, so a file
+/// that several part definitions read is parsed once per request, not once per part definition.
+static REQUEST_SOLIDS: std::sync::Mutex<Vec<(String, usize)>> = std::sync::Mutex::new(Vec::new());
+
+/// Note, for this request, the number of different solids it imports of each text (`(sha256, count)`).
+pub fn note_request_solids(counts: Vec<(String, usize)>) {
+    if let Ok(mut all) = REQUEST_SOLIDS.lock() {
+        *all = counts;
+    }
+}
+
+/// The number of different solids this request imports of text `sha`, as [`note_request_solids`] noted it (0 if not).
+fn request_solids(sha: &str) -> usize {
+    REQUEST_SOLIDS.lock().ok().and_then(|all| all.iter().find(|(s, _)| s == sha).map(|(_, n)| *n)).unwrap_or(0)
+}
+
 /// The whole reads of this request, by the text's SHA-256 (`read_whole`).
 static HELD: std::sync::Mutex<Vec<(String, std::sync::Arc<kernel::StepImport>)>> = std::sync::Mutex::new(Vec::new());
 
@@ -1035,6 +1053,8 @@ fn import_placed(text: &str, item: u64, occurrence: &[usize], open_ok: bool, acc
     pin_reader();
     let sha = sha256_hex(text.as_bytes());
     let sha = sha.as_str();
+    // the request's count where it is larger (an assembly's part definitions read one file between them)
+    let solids = solids.max(request_solids(sha));
     let dir = cache();
     let read_error = |e: kernel::KernelError| {
         let message = e.to_string();
