@@ -2515,7 +2515,8 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
   opened before it ends, its result (or its refusal) is not kept, and the status line says "A run of an earlier
   document finished; its result was not kept"; a late check answer of an earlier document is dropped the same way.
   Opening the other document also cancels that run, so **Run** runs the new document at once, and clears what belonged
-  to the old one: its status text (a failure's words) and its time or sweep index. A run of a document
+  to the old one: its status text (a failure's words) and its time or sweep index (the index stays when the same text
+  is opened again, as when its session is saved and opened). A run of a document
   edited since it started keeps its result (labelled out of date), but its refusal marks no row of the edited
   document and does not hold back the next Run: the status line gives the refusal as the earlier text's. The
   run meshes and solves in a child process: **Cancel** ends it, and no
