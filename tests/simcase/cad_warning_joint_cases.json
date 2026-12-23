@@ -54,6 +54,19 @@
    "why": "The coordinator's condition: the kernel's volume must agree with an independent one.",
    "status": "registered"
   },
+ {
+  "id": "WR5",
+  "title": "A closed solid that passes every kernel test while its kernel volume disagrees with its display volume (no warning path)",
+  "fixture": "s8_box_face_lift.step: a 10 mm cube declaring a distance accuracy of 0.005 mm whose top plane lies 0.15 mm above its edges (z 10.15 against 10), no other change",
+  "now": {
+   "measured": "2026-12-23 by the acceptance track",
+   "diagnostic_worker_c4c0206fe": "no kernel test fails; one shell; display mesh closed; kernel volume 1015.0 mm3, display volume 1000.0 mm3, display area 600.0 mm2, |dV| / (A c) = 2.5 at c = 0.01 mm (version 16 section 4.9's bound is 1, applied on the warned path only)",
+   "batch_5_48439eb3a": "opens without a warning and meshes at h 0.866 mm: reported volume 1015.0 mm3, area 600.0 mm2, bounding box z 0 to 10.0; the mesh's own volume 1015.0 mm3 (9253 tetrahedra), so the solve uses the lifted shape while the bounding box, area and display follow the edges"
+  },
+  "expect": "undecided: the user's decision (whether the volume check of section 4.9 applies to every import, which can refuse or warn on files that open today)",
+  "why": "A silent disagreement: no warning, and the reported volume, the mesh and the display do not describe one shape. Registered with its facts so the decision can be asked with numbers; the public files measured so far stay at 0.0079 to 0.087.",
+  "status": "registered"
+ },
   {
    "id": "JS1",
    "title": "Two bonded tubes at order 1: each body's surface stress at the joint, and no averaging across it",

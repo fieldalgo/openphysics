@@ -34,8 +34,9 @@ def lame_tubes():
 
 
 def test_ids_and_status():
-    assert [c["id"] for c in W["cases"]] == ["WR1", "WR2", "WR3", "WR4", "JS1", "JS2", "JS3", "JS4"]
+    assert [c["id"] for c in W["cases"]] == ["WR1", "WR2", "WR3", "WR4", "WR5", "JS1", "JS2", "JS3", "JS4"]
     assert all(c["status"] == "registered" and c["why"] for c in W["cases"])
+    assert C["WR5"]["expect"].startswith("undecided")
 
 
 def test_exact_values():
