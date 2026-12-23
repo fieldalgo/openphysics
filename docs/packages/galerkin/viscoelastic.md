@@ -7,6 +7,13 @@ viscoelastic solid on a `Mesh3D` of linear tetrahedra. The solid relaxes through
 and in bulk, and temperature shifts its time scale (time–temperature superposition). The module is
 **private**: no public solver or `simcase` key calls it yet, and it may change without notice.
 
+> **Thin layers in bending are far too stiff here.** This solver uses linear tetrahedra only. A cantilever ten times as long as thick, of
+> cube-shaped cells, deflects 0.22, 0.50, 0.79 and 0.90 of beam theory with 1, 2, 4 and 8 cells through its thickness; with
+> cells four times as long as thick, 4 cells through give 0.44. The curvature of the bonded bilayer below is off by up to 45 %,
+> 18 % and 7 % with 2, 4 and 8 cells through each layer (W1). Use at least 8 cells through a thin layer
+> that bends (about 10 % remains there) and compare two meshes. `ViscoelasticLayerWarning` says so when a layer at least 5 times as long as thick bends with fewer; it does not change the result.
+> Layers tilted to the coordinate axes or curved are not recognized. Uniform stretching and shear are not affected.
+
 ## Constitutive law
 
 Small strain, isotropic and thermorheologically simple, in SI units:
@@ -148,5 +155,5 @@ registered before the results.
 
 - Small strain and linear viscoelasticity only.
 - A constant expansion coefficient: no glass transition in α, and no cure shrinkage.
-- Linear tetrahedra only, so bending of thin parts locks, as in 3D creep.
+- Linear tetrahedra only, so bending of thin parts locks, as in 3D creep: at least 8 cells through a thin layer (top of the page).
 - No public API and no physmat registry names.
