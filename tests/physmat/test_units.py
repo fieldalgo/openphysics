@@ -1439,7 +1439,7 @@ ELECTROCHEMISTRY_MENUS = {"concentration": ("mol/m^3", "mmol/cm^3"), "diffusion_
                           "porosity": ("1",), "effective_transport_factor": ("1",),
                           "specific_interfacial_area": ("1/m", "1/cm"), "current_source_density": ("A/m^3",)}
 ELECTROCHEMISTRY_OUTPUT_ONLY = {"species_rate_per_depth": "mol/(m s)", "faradaic_current_per_depth": "A/m",
-                                "cell_peclet_number": "1"}
+                                "cell_peclet_number": "1", "rounding_floor_excess": "1"}
 # The registry additions of simcase's electrochemistry2d kind: the document inputs of an electrode reaction and the
 # overpotential and balance results.
 ELECTROCHEMISTRY_DOCUMENT_MENUS = {"stoichiometric_number": ("1",), "reaction_order": ("1",),
@@ -2573,7 +2573,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # the air-entry form of the van Genuchten-Mualem law adds air_entry_head (a material and api name): 761 and 1016
     # until then.
     assert units.quantity("air_entry_head").places == ("material", "api")
-    assert len(units._ENTRIES) == 762 and len(names) == 1017
+    # galerkin.electrochemistry reports the rounding floor of its current rows over their scale,
+    # rounding_floor_excess (a result place): 762 and 1017 until then.
+    assert units.quantity("rounding_floor_excess").places == ("result",)
+    assert len(units._ENTRIES) == 763 and len(names) == 1018
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
