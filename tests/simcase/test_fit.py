@@ -840,3 +840,43 @@ def test_a_repeated_csv_column_is_refused(tmp_path):
     with pytest.raises(FitError) as caught:
         fit(spec, model=straight)
     assert caught.value.spec_path == "data.csv" and "repeats the column 'value'" in str(caught.value)
+
+
+
+# -- F21 a flat start is not reported as converged ------------------------------------------------------
+
+X21 = np.linspace(0.0, 1.0, 12)
+Y21 = 2.0 * np.exp(-3.0 * (X21 + 0.1)) + np.random.default_rng(0).normal(0, 0.01, X21.size)
+
+
+def decay21(v):
+    return {"y": v["a"] * np.exp(-v["b"] * (X21 + 0.1))}
+
+
+def spec21(**extra):
+    return {"parameters": [{"name": "a", "lower": 0, "upper": 10, "start": 1},
+                           {"name": "b", "lower": 0, "upper": 1000, "start": 500}], "data": rows(Y21, 0.01), **extra}
+
+
+def test_f21_a_flat_start_is_not_converged_and_other_starts_find_the_optimum():
+    flat = fit(spec21(), model=decay21)
+    assert flat.status == "not_converged", (flat.status, flat.message, [p["value"] for p in flat.parameters])
+    assert "try other starts" in flat.message
+    found = fit(spec21(starts={"count": 8, "seed": 0}), model=decay21)
+    assert found.status == "converged", found.message
+    b = found.parameters[1]
+    assert abs(b["value"] - 3.03) <= 3 * b["standard_error"], b
+
+
+def test_f21_a_column_seen_only_with_a_larger_step_names_that_step():
+    spec = {"parameters": [{"name": "a", "lower": 0, "upper": 10, "start": 1},
+                           {"name": "b", "lower": 0, "upper": 10, "start": 5}], "data": rows(Y19, 0.05),
+            "jacobian": {"output_noise": 1e-5}}
+
+    class Weak(NoisyOffset):
+        def __call__(self, v):
+            y = 300 + v["a"] * X19 + 0.1 * v["b"] * X19
+            return {"y": y * (1 + self.noise * self.rng.standard_normal(X19.size))}
+    result = fit(spec, model=Weak(1e-5))
+    assert result.status == "not_converged", (result.status, result.message)
+    assert "with a step of" in result.message and "b" in result.message
